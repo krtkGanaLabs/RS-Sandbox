@@ -69,3 +69,49 @@ class LlmBackend(Protocol):
     def provenance(self) -> dict[str, Any]: ...
 
     def close(self) -> None: ...
+
+
+# ---------------------------------------------------------------- tool calling
+# Vendor-neutral conversation types. A provider adapter translates these to and
+# from its own wire format; nothing above ``llm/`` sees a vendor format.
+
+@dataclass(slots=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(slots=True)
+class ChatMessage:
+    role: str                                  # "user" | "assistant" | "tool"
+    content: str = ""
+    tool_calls: list[ToolCall] | None = None   # assistant turns that call tools
+    tool_call_id: str | None = None            # tool results answer one call
+    is_error: bool = False                     # tool result that failed
+
+
+@dataclass(slots=True)
+class ToolSchema:
+    """What the model is told about a tool. ``parameters`` is a JSON schema."""
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+@dataclass(slots=True)
+class ModelTurn:
+    text: str
+    tool_calls: list[ToolCall]
+    stop_reason: str = ""                      # provider's own value, for traces
+    usage: dict[str, int] | None = None
+
+
+class ChatModel(Protocol):
+    """A model that can be offered tools. ``system`` is kept separate so the
+    stable prefix (system prompt + tool list) stays byte-identical across turns
+    and providers can cache it."""
+
+    def chat(self, messages: list[ChatMessage], tools: list[ToolSchema],
+             system: str | None = None, cancel: CancelToken | None = None,
+             **options: object) -> ModelTurn: ...

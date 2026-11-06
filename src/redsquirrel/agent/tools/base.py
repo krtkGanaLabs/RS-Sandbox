@@ -50,6 +50,9 @@ class ToolContext:
     graph: SqliteGraphQueries
     retrieval: RetrievalSettings
     recorder: TraceRecorder | None = None
+    proposals: Any = None
+    """``ProposalService`` when edit tools are allowed in this session, else None."""
+    conversation_id: str | None = None
 
 
 def tool_step(name: str) -> Callable[[F], F]:

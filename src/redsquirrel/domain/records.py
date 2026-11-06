@@ -34,6 +34,9 @@ def _convert(value: Any, hint: Any) -> Any:
     if origin is list and isinstance(value, list):
         item_hint = (get_args(hint) or (Any,))[0]
         return [_convert(item, item_hint) for item in value]
+    if origin is dict and isinstance(value, dict):
+        value_hint = (get_args(hint) or (Any, Any))[1]
+        return {key: _convert(item, value_hint) for key, item in value.items()}
     if dataclasses.is_dataclass(hint) and isinstance(value, dict):
         return hint(**value)
     if isinstance(value, str):

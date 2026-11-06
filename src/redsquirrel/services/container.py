@@ -85,9 +85,14 @@ class Container:
             return LlamaBackend(self.settings.llm)
         if self.settings.llm_backend != "remote":
             raise ValueError(f"llm_backend must be 'remote' or 'local', not {self.settings.llm_backend!r}")
-        from redsquirrel.llm.providers import build_provider
+        return self.models.resolve("answer")
 
-        return build_provider(self.settings.provider)
+    @cached_property
+    def models(self) -> "ModelRouter":
+        """Per-task model routing (``classify``, ``answer``, ``deep``, ``logs``)."""
+        from redsquirrel.llm.providers import ModelRouter
+
+        return ModelRouter(self.settings.providers, self.settings.models)
 
     @cached_property
     def coding_guidelines(self) -> str:
@@ -259,4 +264,6 @@ class Container:
     def close(self) -> None:
         self.graph_client.close()
         self.agent_models.close()
+        if "models" in self.__dict__:
+            self.models.close()
         self.db.close()

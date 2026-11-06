@@ -7,6 +7,7 @@ Nested settings use ``__``, e.g. ``REDSQUIRREL_LLM__MODEL_PATH``. The config fil
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sys
@@ -38,32 +39,42 @@ class LlmSettings:
 
 @record
 class ModelProfiles:
-    """Which model each kind of task uses. Plain strings, passed through to the
-    provider unchanged; nothing in the code depends on a particular model."""
+    """Which model each kind of task uses, as ``provider:model``. Plain strings
+    passed through unchanged; no code depends on a particular model."""
 
-    classify: str = "claude-haiku-5-5"
-    answer: str = "claude-sonnet-5-5"
-    deep: str = "claude-opus-5-5"
+    classify: str = "anthropic:claude-haiku-5-5"
+    answer: str = "anthropic:claude-sonnet-5-5"
+    deep: str = "anthropic:claude-opus-5-5"
+    logs: str = "anthropic:claude-sonnet-5-5"
+    """Customer logs. Point this at a local provider to keep them on site."""
 
 
 @record
 class ProviderSettings:
-    """Remote model access, independent of the vendor. The key is read from the
-    environment by name and is never stored in config, workspaces or traces."""
+    """One model server, independent of the vendor. The key is read from the
+    environment by name and never stored in config, workspaces or traces."""
 
-    provider: str = "anthropic"
-    """Which module in ``redsquirrel.llm.providers`` serves requests."""
-    model: str = "claude-sonnet-5-5"
-    profiles: ModelProfiles = field(default_factory=ModelProfiles)
+    kind: str = "anthropic"
+    """Wire protocol: ``anthropic`` or ``chat_completions`` (llama.cpp server,
+    vLLM, Azure and most other servers)."""
     base_url: str = "https://api.anthropic.com"
     api_key_env: str = "ANTHROPIC_API_KEY"
+    """Empty for a local server that needs no key."""
     max_tokens: int = 4096
     temperature: float = 0.0
     timeout_seconds: float = 120.0
     max_retries: int = 3
-    cache_system_prompt: bool = True
+    cache_prompt: bool = True
     fixture_dir: Path | None = None
     """When set, responses are replayed from disk (tests, evals)."""
+
+
+def _default_providers() -> dict[str, ProviderSettings]:
+    return {
+        "anthropic": ProviderSettings(),
+        "local": ProviderSettings(kind="chat_completions", base_url="http://localhost:8080/v1",
+                                  api_key_env="", timeout_seconds=300.0),
+    }
 
 
 @record
@@ -225,11 +236,19 @@ class Settings:
     llm_backend: str = "remote"
     """``remote`` (a provider in ``provider``) or ``local`` (a GGUF in ``llm``)."""
     llm: LlmSettings = field(default_factory=LlmSettings)
-    provider: ProviderSettings = field(default_factory=ProviderSettings)
+    providers: dict[str, ProviderSettings] = field(default_factory=_default_providers)
+    models: ModelProfiles = field(default_factory=ModelProfiles)
     agent_models: AgentModelsSettings = field(default_factory=AgentModelsSettings)
     privacy: PrivacySettings = field(default_factory=PrivacySettings)
     index: IndexSettings = field(default_factory=IndexSettings)
     retrieval: RetrievalSettings = field(default_factory=RetrievalSettings)
+
+    def __post_init__(self) -> None:
+        # A config file or env var that names one provider adds to the defaults
+        # instead of replacing them all.
+        merged = _default_providers()
+        merged.update(self.providers)
+        self.providers = merged
 
     @classmethod
     def load(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -252,6 +271,13 @@ class Settings:
             for part in parts[:-1]:
                 node = node.setdefault(part, {})
             node[parts[-1]] = _parse_env_value(raw)
+        # A partial provider entry (say only base_url) keeps the rest of its defaults.
+        defaults = _default_providers()
+        for name, raw in (data.get("providers") or {}).items():
+            if isinstance(raw, dict):
+                base = dataclasses.asdict(defaults.get(name, ProviderSettings()))
+                base.update(raw)
+                data["providers"][name] = base
         return cls(**data)
 
     @property
