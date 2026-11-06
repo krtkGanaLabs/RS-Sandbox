@@ -75,6 +75,10 @@ if(NOT EXISTS "${NLOHMANN_INCLUDE_DIR}/nlohmann/json.hpp")
 endif()
 
 # --- targets ----------------------------------------------------------------
+# Async logger (from GEAR). Standard library only, so it can move into APACE as is.
+add_library(rs_log STATIC log/Logger.cpp)
+target_include_directories(rs_log PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/log")
+
 add_executable(cairn_gui WIN32
     main.cpp
     CairnPanel.cpp
@@ -125,8 +129,8 @@ target_include_directories(cairn_gui_embed PRIVATE
     "${IMGUI_DIR}/backends"
 )
 
-target_link_libraries(cairn_gui PRIVATE d3d11 dxgi d3dcompiler pybind11::embed)
-target_link_libraries(cairn_gui_embed PRIVATE d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui PRIVATE rs_log d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui_embed PRIVATE rs_log d3d11 dxgi d3dcompiler pybind11::embed)
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
