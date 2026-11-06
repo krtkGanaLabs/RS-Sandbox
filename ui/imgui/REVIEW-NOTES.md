@@ -2,7 +2,7 @@
 
 The load-bearing invariants are:
 
-- `CairnBridge` preserves the existing job queue, event queue, `PollEvents()`,
+- `RedSquirrelBridge` preserves the existing job queue, event queue, `PollEvents()`,
   correlation fields, and `EventType` values.
 - Only the worker thread acquires the GIL or calls Python.
 - The UI receives authoritative `done` payloads after progressive token events.

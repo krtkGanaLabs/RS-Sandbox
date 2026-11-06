@@ -1,9 +1,9 @@
 #pragma once
 
 // Usage:
-//   RedSquirrelLogger::Init({ logFolder });
+//   RedSquirrelGearLog::Init({ logFolder });
 //   REDSQUIRREL_LOG_INFO("indexed ", fileCount, " files");
-//   RedSquirrelLogger::Shutdown();
+//   RedSquirrelGearLog::Shutdown();
 // Messages logged before Init() are kept and written once the file opens.
 
 #include <cstdint>
@@ -11,12 +11,12 @@
 #include <string>
 #include <vector>
 
-#include "RedSquirrelLogFileWriter.h"
-#include "RedSquirrelLogMessage.h"
+#include "RedSquirrelGearLogFileWriter.h"
+#include "RedSquirrelGearLogMessage.h"
 
 namespace redsquirrel
 {
-	class RedSquirrelLogger
+	class RedSquirrelGearLog
 	{
 	public:
 		static constexpr size_t HistoryCapacity = 10000;
@@ -40,14 +40,14 @@ namespace redsquirrel
 			Write(level, text.str());
 		}
 
-		static std::vector<RedSquirrelLogMessage> Snapshot(size_t maxCount = HistoryCapacity);
+		static std::vector<RedSquirrelGearLogMessage> Snapshot(size_t maxCount = HistoryCapacity);
 		static uint64_t Sequence();
 		static void ClearHistory();
 		static std::string FilePath();
 	};
 }
 
-#define REDSQUIRREL_LOG_DEBUG(...) ::redsquirrel::RedSquirrelLogger::Log(::redsquirrel::LogLevel::Debug, __func__, __VA_ARGS__)
-#define REDSQUIRREL_LOG_INFO(...)  ::redsquirrel::RedSquirrelLogger::Log(::redsquirrel::LogLevel::Info, __func__, __VA_ARGS__)
-#define REDSQUIRREL_LOG_WARN(...)  ::redsquirrel::RedSquirrelLogger::Log(::redsquirrel::LogLevel::Warning, __func__, __VA_ARGS__)
-#define REDSQUIRREL_LOG_ERROR(...) ::redsquirrel::RedSquirrelLogger::Log(::redsquirrel::LogLevel::Error, __func__, __VA_ARGS__)
+#define REDSQUIRREL_LOG_DEBUG(...) ::redsquirrel::RedSquirrelGearLog::Log(::redsquirrel::LogLevel::Debug, __func__, __VA_ARGS__)
+#define REDSQUIRREL_LOG_INFO(...)  ::redsquirrel::RedSquirrelGearLog::Log(::redsquirrel::LogLevel::Info, __func__, __VA_ARGS__)
+#define REDSQUIRREL_LOG_WARN(...)  ::redsquirrel::RedSquirrelGearLog::Log(::redsquirrel::LogLevel::Warning, __func__, __VA_ARGS__)
+#define REDSQUIRREL_LOG_ERROR(...) ::redsquirrel::RedSquirrelGearLog::Log(::redsquirrel::LogLevel::Error, __func__, __VA_ARGS__)

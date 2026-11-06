@@ -10,7 +10,7 @@
 
 #include "imgui.h"
 
-namespace cairn {
+namespace redsquirrel::legacy {
 
 enum class Theme {
     Dark,       // Cairn Dark  - the default: cool blue-grey, azure accent
@@ -116,4 +116,4 @@ struct Metrics {
 // uses, and duplicating it there would let the two drift apart.
 ImU32 TintU32(const ImVec4& colour, float alpha);
 
-}  // namespace cairn
+}  // namespace redsquirrel::legacy

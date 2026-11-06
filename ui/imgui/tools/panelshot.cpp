@@ -5,7 +5,7 @@
 // actual CairnPanel and calls Draw(), so a layout regression is visible here
 // before anyone builds the client.
 //
-// The embedded core does not need a model for layout capture: CairnBridge reports
+// The embedded core does not need a model for layout capture: RedSquirrelBridge reports
 // setup errors while the panels continue to render their empty states.
 // most of what a first-time user sees - so they are worth being able to look at.
 #include "imgui.h"
@@ -93,11 +93,11 @@ void Rasterize(ImDrawData* dd) {
 int main(int argc, char** argv) {
     const std::string theme_arg = argc > 1 ? argv[1] : "dark";
     const std::string out = argc > 2 ? argv[2] : "panel.raw";
-    cairn::Theme theme = cairn::Theme::Dark;
-    if (theme_arg == "light")    theme = cairn::Theme::Light;
-    if (theme_arg == "midnight") theme = cairn::Theme::Midnight;
-    if (theme_arg == "ember")    theme = cairn::Theme::Ember;
-    if (theme_arg == "contrast") theme = cairn::Theme::Contrast;
+    redsquirrel::legacy::Theme theme = redsquirrel::legacy::Theme::Dark;
+    if (theme_arg == "light")    theme = redsquirrel::legacy::Theme::Light;
+    if (theme_arg == "midnight") theme = redsquirrel::legacy::Theme::Midnight;
+    if (theme_arg == "ember")    theme = redsquirrel::legacy::Theme::Ember;
+    if (theme_arg == "contrast") theme = redsquirrel::legacy::Theme::Contrast;
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -111,10 +111,10 @@ int main(int argc, char** argv) {
     io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
     io.DisplaySize = ImVec2((float)W, (float)H);
 
-    cairn::ApplyCairnStyle(ImGui::GetStyle(), theme);
-    const cairn::Palette& p = cairn::CcaPalette();
+    redsquirrel::legacy::ApplyCairnStyle(ImGui::GetStyle(), theme);
+    const redsquirrel::legacy::Palette& p = redsquirrel::legacy::CcaPalette();
 
-    cairn::CairnPanel panel;
+    redsquirrel::legacy::CairnPanel panel;
     panel.SetTheme(theme);
 
     // Enough frames for the dock builder to run and the animations to settle.

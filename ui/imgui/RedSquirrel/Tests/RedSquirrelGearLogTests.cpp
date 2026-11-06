@@ -6,7 +6,7 @@
 #include <thread>
 #include <vector>
 
-#include "RedSquirrelLogger.h"
+#include "RedSquirrelGearLog.h"
 
 using namespace redsquirrel;
 
@@ -29,38 +29,38 @@ namespace
 	}
 
 	// Every test starts with an empty history and no open file.
-	class RedSquirrelLoggerTest : public ::testing::Test
+	class RedSquirrelGearLogTest : public ::testing::Test
 	{
 	protected:
 		void SetUp() override
 		{
-			RedSquirrelLogger::Shutdown();
-			RedSquirrelLogger::ClearHistory();
-			RedSquirrelLogger::SetMinimumLevel(LogLevel::Debug);
+			RedSquirrelGearLog::Shutdown();
+			RedSquirrelGearLog::ClearHistory();
+			RedSquirrelGearLog::SetMinimumLevel(LogLevel::Debug);
 		}
-		void TearDown() override { RedSquirrelLogger::Shutdown(); }
+		void TearDown() override { RedSquirrelGearLog::Shutdown(); }
 	};
 }
 
-TEST_F(RedSquirrelLoggerTest, KeepsMessagesFromBeforeInitAndWritesThemToTheFile)
+TEST_F(RedSquirrelGearLogTest, KeepsMessagesFromBeforeInitAndWritesThemToTheFile)
 {
 	REDSQUIRREL_LOG_INFO("before init ", 1);
 	const auto folder = FreshFolder("early");
-	RedSquirrelLogger::Init({ folder, "app.log" });
-	RedSquirrelLogger::Shutdown();
+	RedSquirrelGearLog::Init({ folder, "app.log" });
+	RedSquirrelGearLog::Shutdown();
 
 	const auto lines = ReadLines(folder / "app.log");
 	ASSERT_EQ(lines.size(), 1u);
 	EXPECT_NE(lines[0].find("[INFO] TestBody(): before init 1"), std::string::npos);
 }
 
-TEST_F(RedSquirrelLoggerTest, FileLinesCarryTheRealLevel)
+TEST_F(RedSquirrelGearLogTest, FileLinesCarryTheRealLevel)
 {
 	const auto folder = FreshFolder("levels");
-	RedSquirrelLogger::Init({ folder, "app.log" });
+	RedSquirrelGearLog::Init({ folder, "app.log" });
 	REDSQUIRREL_LOG_WARN("careful");
 	REDSQUIRREL_LOG_ERROR("broken");
-	RedSquirrelLogger::Shutdown();
+	RedSquirrelGearLog::Shutdown();
 
 	const auto lines = ReadLines(folder / "app.log");
 	ASSERT_EQ(lines.size(), 2u);
@@ -68,20 +68,20 @@ TEST_F(RedSquirrelLoggerTest, FileLinesCarryTheRealLevel)
 	EXPECT_NE(lines[1].find("[ERROR]"), std::string::npos);
 }
 
-TEST_F(RedSquirrelLoggerTest, MessagesBelowTheMinimumLevelAreDropped)
+TEST_F(RedSquirrelGearLogTest, MessagesBelowTheMinimumLevelAreDropped)
 {
-	RedSquirrelLogger::SetMinimumLevel(LogLevel::Warning);
+	RedSquirrelGearLog::SetMinimumLevel(LogLevel::Warning);
 	REDSQUIRREL_LOG_INFO("ignored");
 	REDSQUIRREL_LOG_WARN("kept");
-	const auto history = RedSquirrelLogger::Snapshot();
+	const auto history = RedSquirrelGearLog::Snapshot();
 	ASSERT_EQ(history.size(), 1u);
 	EXPECT_EQ(history[0].level, LogLevel::Warning);
 }
 
-TEST_F(RedSquirrelLoggerTest, ConcurrentProducersLoseNothing)
+TEST_F(RedSquirrelGearLogTest, ConcurrentProducersLoseNothing)
 {
 	const auto folder = FreshFolder("threads");
-	RedSquirrelLogger::Init({ folder, "app.log" });
+	RedSquirrelGearLog::Init({ folder, "app.log" });
 	constexpr int producerCount = 4;
 	constexpr int messagesPerProducer = 500;
 	std::vector<std::thread> producers;
@@ -92,39 +92,39 @@ TEST_F(RedSquirrelLoggerTest, ConcurrentProducersLoseNothing)
 		});
 	for (auto& producer : producers)
 		producer.join();
-	RedSquirrelLogger::Shutdown();
+	RedSquirrelGearLog::Shutdown();
 
-	EXPECT_EQ(RedSquirrelLogger::Snapshot().size(), static_cast<size_t>(producerCount * messagesPerProducer));
+	EXPECT_EQ(RedSquirrelGearLog::Snapshot().size(), static_cast<size_t>(producerCount * messagesPerProducer));
 	EXPECT_EQ(ReadLines(folder / "app.log").size(), static_cast<size_t>(producerCount * messagesPerProducer));
 }
 
-TEST_F(RedSquirrelLoggerTest, RotatesAndKeepsOnlyTheConfiguredBackups)
+TEST_F(RedSquirrelGearLogTest, RotatesAndKeepsOnlyTheConfiguredBackups)
 {
 	const auto folder = FreshFolder("rotation");
-	RedSquirrelLogger::Init({ folder, "app.log", 2048, 2 });
+	RedSquirrelGearLog::Init({ folder, "app.log", 2048, 2 });
 	for (int index = 0; index < 400; ++index)
 		REDSQUIRREL_LOG_INFO("filler line number ", index);
-	RedSquirrelLogger::Shutdown();
+	RedSquirrelGearLog::Shutdown();
 
 	EXPECT_TRUE(std::filesystem::exists(folder / "app.log.1"));
 	EXPECT_TRUE(std::filesystem::exists(folder / "app.log.2"));
 	EXPECT_FALSE(std::filesystem::exists(folder / "app.log.3"));
 }
 
-TEST_F(RedSquirrelLoggerTest, SnapshotReturnsTheNewestMessagesOldestFirst)
+TEST_F(RedSquirrelGearLogTest, SnapshotReturnsTheNewestMessagesOldestFirst)
 {
 	for (int index = 0; index < 5; ++index)
 		REDSQUIRREL_LOG_INFO("m", index);
-	const auto newest = RedSquirrelLogger::Snapshot(2);
+	const auto newest = RedSquirrelGearLog::Snapshot(2);
 	ASSERT_EQ(newest.size(), 2u);
 	EXPECT_NE(newest[0].text.find("m3"), std::string::npos);
 	EXPECT_NE(newest[1].text.find("m4"), std::string::npos);
 }
 
-TEST_F(RedSquirrelLoggerTest, SequenceChangesOnlyWhenSomethingWasLogged)
+TEST_F(RedSquirrelGearLogTest, SequenceChangesOnlyWhenSomethingWasLogged)
 {
-	const uint64_t before = RedSquirrelLogger::Sequence();
-	EXPECT_EQ(RedSquirrelLogger::Sequence(), before);
+	const uint64_t before = RedSquirrelGearLog::Sequence();
+	EXPECT_EQ(RedSquirrelGearLog::Sequence(), before);
 	REDSQUIRREL_LOG_INFO("tick");
-	EXPECT_NE(RedSquirrelLogger::Sequence(), before);
+	EXPECT_NE(RedSquirrelGearLog::Sequence(), before);
 }

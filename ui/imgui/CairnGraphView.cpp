@@ -9,7 +9,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace cairn {
+namespace redsquirrel::legacy {
 namespace {
 
 constexpr float kRepulsion   = 16000.0f;
@@ -233,4 +233,4 @@ std::string GraphView::Draw(float height) {
     return activated;
 }
 
-}  // namespace cairn
+}  // namespace redsquirrel::legacy

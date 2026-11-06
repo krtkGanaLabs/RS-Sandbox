@@ -1,7 +1,7 @@
 # Cairn ImGui host
 
 `main.cpp` owns the Win32/D3D11 frame loop and an embedded Python interpreter.
-`CairnBridge` owns the job worker and event queue. The UI thread calls only
+`RedSquirrelBridge` owns the job worker and event queue. The UI thread calls only
 request methods and `PollEvents()`; it never touches Python or holds the GIL.
 
 The bridge imports `cairn.bindings`, calls `CairnCore`, and passes JSON strings

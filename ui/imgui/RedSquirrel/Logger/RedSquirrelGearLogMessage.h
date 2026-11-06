@@ -15,14 +15,14 @@ namespace redsquirrel
 		Error
 	};
 
-	struct RedSquirrelLogMessage
+	struct RedSquirrelGearLogMessage
 	{
 		LogLevel level = LogLevel::Info;
 		std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now();
 		std::string text;
 
-		RedSquirrelLogMessage() = default;
-		RedSquirrelLogMessage(LogLevel messageLevel, std::string messageText)
+		RedSquirrelGearLogMessage() = default;
+		RedSquirrelGearLogMessage(LogLevel messageLevel, std::string messageText)
 			: level(messageLevel), timestamp(std::chrono::system_clock::now()), text(std::move(messageText))
 		{
 		}

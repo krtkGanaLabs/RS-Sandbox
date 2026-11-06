@@ -5,20 +5,20 @@
 #include <mutex>
 #include <vector>
 
-#include "RedSquirrelLogMessage.h"
+#include "RedSquirrelGearLogMessage.h"
 
 namespace redsquirrel
 {
 	// Fixed-size history for the GUI. Readers get a copy, never the live buffer.
-	class RedSquirrelLogRingBuffer
+	class RedSquirrelGearLogRingBuffer
 	{
 	public:
-		explicit RedSquirrelLogRingBuffer(size_t capacity)
+		explicit RedSquirrelGearLogRingBuffer(size_t capacity)
 			: entries(capacity)
 		{
 		}
 
-		void Push(RedSquirrelLogMessage message)
+		void Push(RedSquirrelGearLogMessage message)
 		{
 			std::scoped_lock lock(mutex);
 			entries[writeIndex] = std::move(message);
@@ -32,11 +32,11 @@ namespace redsquirrel
 		uint64_t Sequence() const { return sequence.load(std::memory_order_acquire); }
 
 		// The newest `maxCount` messages, oldest first.
-		std::vector<RedSquirrelLogMessage> Snapshot(size_t maxCount = SIZE_MAX) const
+		std::vector<RedSquirrelGearLogMessage> Snapshot(size_t maxCount = SIZE_MAX) const
 		{
 			std::scoped_lock lock(mutex);
 			const size_t taken = (maxCount < count) ? maxCount : count;
-			std::vector<RedSquirrelLogMessage> copy;
+			std::vector<RedSquirrelGearLogMessage> copy;
 			copy.reserve(taken);
 			const size_t start = (writeIndex + entries.size() - taken) % entries.size();
 			for (size_t offset = 0; offset < taken; ++offset)
@@ -54,7 +54,7 @@ namespace redsquirrel
 
 	private:
 		mutable std::mutex mutex;
-		std::vector<RedSquirrelLogMessage> entries;
+		std::vector<RedSquirrelGearLogMessage> entries;
 		size_t writeIndex = 0;
 		size_t count = 0;
 		std::atomic<uint64_t> sequence{ 0 };

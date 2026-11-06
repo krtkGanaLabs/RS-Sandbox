@@ -20,7 +20,7 @@
 
 #include "imgui.h"
 
-namespace cairn::motion {
+namespace redsquirrel::legacy::motion {
 
 // Call once per frame, before any panel draws.
 void NewFrame();
@@ -50,4 +50,4 @@ inline float EaseOut(float t) {
 // asserting that a layout has settled - while a transition is running.
 bool InFlight(ImGuiID id, float epsilon = 0.004f);
 
-}  // namespace cairn::motion
+}  // namespace redsquirrel::legacy::motion

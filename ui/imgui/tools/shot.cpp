@@ -87,16 +87,16 @@ void Rasterize(ImDrawData* dd) {
     }
 }
 
-void Frame(bool final_pass, const char* title, cairn::Theme theme, ImVec2 mouse, bool down) {
+void Frame(bool final_pass, const char* title, redsquirrel::legacy::Theme theme, ImVec2 mouse, bool down) {
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2((float)W, (float)H);
     io.DeltaTime = 1.0f / 60.0f;
     io.MousePos = mouse;
     io.MouseDown[0] = down;
     ImGui::NewFrame();
-    cairn::motion::NewFrame();
+    redsquirrel::legacy::motion::NewFrame();
 
-    const cairn::Palette& p = cairn::CcaPalette();
+    const redsquirrel::legacy::Palette& p = redsquirrel::legacy::CcaPalette();
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::Begin("##shot", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
@@ -108,20 +108,20 @@ void Frame(bool final_pass, const char* title, cairn::Theme theme, ImVec2 mouse,
 
     ImGui::TextUnformatted("Button tiers  -  resting, and hovered where the cursor sits");
     ImGui::Spacing();
-    using cairn::ui::Tier;
-    cairn::ui::Button("Send question", Tier::Primary);   ImGui::SameLine();
-    cairn::ui::Button("New chat", Tier::Ghost);          ImGui::SameLine();
-    cairn::ui::Button("Full reindex", Tier::Neutral);    ImGui::SameLine();
-    cairn::ui::Button("Apply change", Tier::Positive);   ImGui::SameLine();
-    cairn::ui::Button("Discard", Tier::Destructive);
+    using redsquirrel::legacy::ui::Tier;
+    redsquirrel::legacy::ui::Button("Send question", Tier::Primary);   ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("New chat", Tier::Ghost);          ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("Full reindex", Tier::Neutral);    ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("Apply change", Tier::Positive);   ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("Discard", Tier::Destructive);
 
     ImGui::Spacing(); ImGui::Spacing();
     ImGui::BeginDisabled(true);
-    cairn::ui::Button("Send question##d", Tier::Primary);   ImGui::SameLine();
-    cairn::ui::Button("New chat##d", Tier::Ghost);          ImGui::SameLine();
-    cairn::ui::Button("Full reindex##d", Tier::Neutral);    ImGui::SameLine();
-    cairn::ui::Button("Apply change##d", Tier::Positive);   ImGui::SameLine();
-    cairn::ui::Button("Discard##d", Tier::Destructive);
+    redsquirrel::legacy::ui::Button("Send question##d", Tier::Primary);   ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("New chat##d", Tier::Ghost);          ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("Full reindex##d", Tier::Neutral);    ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("Apply change##d", Tier::Positive);   ImGui::SameLine();
+    redsquirrel::legacy::ui::Button("Discard##d", Tier::Destructive);
     ImGui::EndDisabled();
     ImGui::SameLine(); ImGui::TextDisabled("  disabled");
 
@@ -187,12 +187,12 @@ void Frame(bool final_pass, const char* title, cairn::Theme theme, ImVec2 mouse,
 int main(int argc, char** argv) {
     const std::string theme_arg = argc > 1 ? argv[1] : "dark";
     const std::string out = argc > 2 ? argv[2] : "shot.raw";
-    cairn::Theme theme = cairn::Theme::Dark;
+    redsquirrel::legacy::Theme theme = redsquirrel::legacy::Theme::Dark;
     const char* title = "Cairn Dark";
-    if (theme_arg == "light")    { theme = cairn::Theme::Light;    title = "Cairn Paper"; }
-    if (theme_arg == "midnight") { theme = cairn::Theme::Midnight; title = "Midnight"; }
-    if (theme_arg == "ember")    { theme = cairn::Theme::Ember;    title = "Ember"; }
-    if (theme_arg == "contrast") { theme = cairn::Theme::Contrast; title = "High contrast"; }
+    if (theme_arg == "light")    { theme = redsquirrel::legacy::Theme::Light;    title = "Cairn Paper"; }
+    if (theme_arg == "midnight") { theme = redsquirrel::legacy::Theme::Midnight; title = "Midnight"; }
+    if (theme_arg == "ember")    { theme = redsquirrel::legacy::Theme::Ember;    title = "Ember"; }
+    if (theme_arg == "contrast") { theme = redsquirrel::legacy::Theme::Contrast; title = "High contrast"; }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -204,9 +204,9 @@ int main(int argc, char** argv) {
     io.Fonts->SetTexID((ImTextureID)(intptr_t)1);
     io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
 
-    cairn::ApplyCairnStyle(ImGui::GetStyle(), theme);
+    redsquirrel::legacy::ApplyCairnStyle(ImGui::GetStyle(), theme);
 
-    const cairn::Palette& p = cairn::CcaPalette();
+    const redsquirrel::legacy::Palette& p = redsquirrel::legacy::CcaPalette();
     g_pixels.assign((size_t)W * H * 4, 0);
     for (int i = 0; i < W * H; ++i) {
         g_pixels[i*4+0] = (unsigned char)(p.background.x * 255);

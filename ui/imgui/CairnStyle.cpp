@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace cairn {
+namespace redsquirrel::legacy {
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -493,4 +493,4 @@ void PopFontIfPushed() {
     if (pushed) ImGui::PopFont();
 }
 
-}  // namespace cairn
+}  // namespace redsquirrel::legacy

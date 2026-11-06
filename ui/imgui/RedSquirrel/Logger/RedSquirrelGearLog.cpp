@@ -1,24 +1,24 @@
-#include "RedSquirrelLogger.h"
+#include "RedSquirrelGearLog.h"
 
 #include <atomic>
 #include <memory>
 #include <mutex>
 
-#include "RedSquirrelLogRingBuffer.h"
+#include "RedSquirrelGearLogRingBuffer.h"
 
 namespace redsquirrel
 {
 	// ---------------------------------------------------------------- file writer
-	RedSquirrelLogFileWriter::RedSquirrelLogFileWriter(LogFileOptions fileOptions)
+	RedSquirrelGearLogFileWriter::RedSquirrelGearLogFileWriter(LogFileOptions fileOptions)
 		: options(std::move(fileOptions)), path(options.folder / options.fileName)
 	{
 		std::error_code error;
 		std::filesystem::create_directories(options.folder, error);
 		OpenFile();
-		worker = std::thread(&RedSquirrelLogFileWriter::Run, this);
+		worker = std::thread(&RedSquirrelGearLogFileWriter::Run, this);
 	}
 
-	RedSquirrelLogFileWriter::~RedSquirrelLogFileWriter()
+	RedSquirrelGearLogFileWriter::~RedSquirrelGearLogFileWriter()
 	{
 		{
 			std::scoped_lock lock(queueMutex);
@@ -29,7 +29,7 @@ namespace redsquirrel
 			worker.join();
 	}
 
-	void RedSquirrelLogFileWriter::Write(RedSquirrelLogMessage message)
+	void RedSquirrelGearLogFileWriter::Write(RedSquirrelGearLogMessage message)
 	{
 		{
 			std::scoped_lock lock(queueMutex);
@@ -44,7 +44,7 @@ namespace redsquirrel
 		wake.notify_one();
 	}
 
-	void RedSquirrelLogFileWriter::Run()
+	void RedSquirrelGearLogFileWriter::Run()
 	{
 		std::unique_lock lock(queueMutex);   // unique_lock: the condition variable unlocks it while waiting
 		while (true)
@@ -53,16 +53,16 @@ namespace redsquirrel
 			if (queue.empty() && stopping)
 				return;
 
-			std::deque<RedSquirrelLogMessage> batch;
+			std::deque<RedSquirrelGearLogMessage> batch;
 			batch.swap(queue);
 			const size_t dropped = droppedSinceReport;
 			droppedSinceReport = 0;
 			lock.unlock();
 
 			if (dropped > 0)
-				batch.push_front(RedSquirrelLogMessage(LogLevel::Warning,
+				batch.push_front(RedSquirrelGearLogMessage(LogLevel::Warning,
 					"log queue overflow: " + std::to_string(dropped) + " older message(s) were dropped"));
-			for (const RedSquirrelLogMessage& message : batch)
+			for (const RedSquirrelGearLogMessage& message : batch)
 			{
 				if (!stream.is_open())
 					OpenFile();
@@ -78,7 +78,7 @@ namespace redsquirrel
 		}
 	}
 
-	void RedSquirrelLogFileWriter::OpenFile()
+	void RedSquirrelGearLogFileWriter::OpenFile()
 	{
 		stream.open(path, std::ios::app);
 		std::error_code error;
@@ -86,7 +86,7 @@ namespace redsquirrel
 		bytesWritten = error ? 0 : existingBytes;
 	}
 
-	void RedSquirrelLogFileWriter::Rotate()
+	void RedSquirrelGearLogFileWriter::Rotate()
 	{
 		stream.close();
 		std::error_code error;
@@ -104,16 +104,16 @@ namespace redsquirrel
 	namespace
 	{
 		// Created on first use, so logging from a static initializer is safe.
-		RedSquirrelLogRingBuffer& History()
+		RedSquirrelGearLogRingBuffer& History()
 		{
-			static RedSquirrelLogRingBuffer history(RedSquirrelLogger::HistoryCapacity);
+			static RedSquirrelGearLogRingBuffer history(RedSquirrelGearLog::HistoryCapacity);
 			return history;
 		}
 
 		struct FileState
 		{
 			std::mutex mutex;
-			std::unique_ptr<RedSquirrelLogFileWriter> writer;
+			std::unique_ptr<RedSquirrelGearLogFileWriter> writer;
 		};
 
 		FileState& File()
@@ -125,18 +125,18 @@ namespace redsquirrel
 		std::atomic<LogLevel> minimumLevel{ LogLevel::Info };
 	}
 
-	void RedSquirrelLogger::Init(const LogFileOptions& options)
+	void RedSquirrelGearLog::Init(const LogFileOptions& options)
 	{
-		auto writer = std::make_unique<RedSquirrelLogFileWriter>(options);
+		auto writer = std::make_unique<RedSquirrelGearLogFileWriter>(options);
 		std::scoped_lock lock(File().mutex);   // held so nothing logged meanwhile is lost or doubled
-		for (RedSquirrelLogMessage& earlyMessage : History().Snapshot())
+		for (RedSquirrelGearLogMessage& earlyMessage : History().Snapshot())
 			writer->Write(std::move(earlyMessage));
 		File().writer = std::move(writer);
 	}
 
-	void RedSquirrelLogger::Shutdown()
+	void RedSquirrelGearLog::Shutdown()
 	{
-		std::unique_ptr<RedSquirrelLogFileWriter> writer;
+		std::unique_ptr<RedSquirrelGearLogFileWriter> writer;
 		{
 			std::scoped_lock lock(File().mutex);
 			writer.swap(File().writer);
@@ -144,12 +144,12 @@ namespace redsquirrel
 		writer.reset();   // joins the writer thread after the queue is flushed
 	}
 
-	void RedSquirrelLogger::SetMinimumLevel(LogLevel level) { minimumLevel.store(level); }
-	LogLevel RedSquirrelLogger::MinimumLevel() { return minimumLevel.load(); }
+	void RedSquirrelGearLog::SetMinimumLevel(LogLevel level) { minimumLevel.store(level); }
+	LogLevel RedSquirrelGearLog::MinimumLevel() { return minimumLevel.load(); }
 
-	void RedSquirrelLogger::Write(LogLevel level, std::string text)
+	void RedSquirrelGearLog::Write(LogLevel level, std::string text)
 	{
-		RedSquirrelLogMessage message(level, std::move(text));
+		RedSquirrelGearLogMessage message(level, std::move(text));
 		{
 			std::scoped_lock lock(File().mutex);
 			if (File().writer)
@@ -158,11 +158,11 @@ namespace redsquirrel
 		History().Push(std::move(message));
 	}
 
-	std::vector<RedSquirrelLogMessage> RedSquirrelLogger::Snapshot(size_t maxCount) { return History().Snapshot(maxCount); }
-	uint64_t RedSquirrelLogger::Sequence() { return History().Sequence(); }
-	void RedSquirrelLogger::ClearHistory() { History().Clear(); }
+	std::vector<RedSquirrelGearLogMessage> RedSquirrelGearLog::Snapshot(size_t maxCount) { return History().Snapshot(maxCount); }
+	uint64_t RedSquirrelGearLog::Sequence() { return History().Sequence(); }
+	void RedSquirrelGearLog::ClearHistory() { History().Clear(); }
 
-	std::string RedSquirrelLogger::FilePath()
+	std::string RedSquirrelGearLog::FilePath()
 	{
 		std::scoped_lock lock(File().mutex);
 		return File().writer ? File().writer->Path().string() : std::string();

@@ -5,7 +5,7 @@
 
 #include "imgui_internal.h"
 
-namespace cairn::ui {
+namespace redsquirrel::legacy::ui {
 namespace {
 
 struct Look {
@@ -165,4 +165,4 @@ bool SmallButton(const char* label, Tier tier) {
     return Draw(label, tier, ImVec2(0, 0), /*compact=*/true);
 }
 
-}  // namespace cairn::ui
+}  // namespace redsquirrel::legacy::ui

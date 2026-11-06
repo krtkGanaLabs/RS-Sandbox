@@ -18,7 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace cairn {
+namespace redsquirrel::legacy {
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -185,10 +185,10 @@ CairnPanel::CairnPanel() {
     revise_note_buf_.assign(4096, '\0');
 }
 
-CairnPanel::CairnPanel(CairnBridge* bridge) : client_ref_(bridge) {}
+CairnPanel::CairnPanel(RedSquirrelBridge* bridge) : client_ref_(bridge) {}
 
-CairnBridge& CairnPanel::Client() { return client_ref_ ? *client_ref_ : client_; }
-const CairnBridge& CairnPanel::Client() const { return client_ref_ ? *client_ref_ : client_; }
+RedSquirrelBridge& CairnPanel::Client() { return client_ref_ ? *client_ref_ : client_; }
+const RedSquirrelBridge& CairnPanel::Client() const { return client_ref_ ? *client_ref_ : client_; }
 
 CairnPanel::~CairnPanel() = default;
 
@@ -3932,4 +3932,4 @@ void CairnPanel::AlignDiff(ProposalFile& pf) {
     }
 }
 
-}  // namespace cairn
+}  // namespace redsquirrel::legacy

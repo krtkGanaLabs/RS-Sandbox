@@ -14,7 +14,7 @@
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
 
-#include "CairnBridge.h"
+#include "RedSquirrelBridge.h"
 #include "CairnPanel.h"
 #include "CairnStyle.h"
 
@@ -68,9 +68,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     MakeRT(); ShowWindow(hwnd, SW_SHOWDEFAULT); UpdateWindow(hwnd);
     IMGUI_CHECKVERSION(); ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO(); io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    cairn::LoadCairnFonts(io); cairn::ApplyCairnStyle(ImGui::GetStyle(), cairn::Theme::Dark);
+    redsquirrel::legacy::LoadCairnFonts(io); redsquirrel::legacy::ApplyCairnStyle(ImGui::GetStyle(), redsquirrel::legacy::Theme::Dark);
     ImGui_ImplWin32_Init(hwnd); ImGui_ImplDX11_Init(g_dev, g_ctx);
-    cairn::CairnBridge bridge; cairn::CairnPanel panel(&bridge);
+    redsquirrel::RedSquirrelBridge bridge; redsquirrel::legacy::CairnPanel panel(&bridge);
     bool done = false;
     while (!done) {
         MSG msg; while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessage(&msg); if (msg.message == WM_QUIT) done = true; }
@@ -79,7 +79,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         ImGui_ImplDX11_NewFrame(); ImGui_ImplWin32_NewFrame(); ImGui::NewFrame();
         panel.DrawEmbedded();
         ImGui::Render();
-        const ImVec4 c = cairn::CcaPalette().background; const float cc[4] = {c.x, c.y, c.z, 1.0f};
+        const ImVec4 c = redsquirrel::legacy::CcaPalette().background; const float cc[4] = {c.x, c.y, c.z, 1.0f};
         g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr); g_ctx->ClearRenderTargetView(g_rtv, cc);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         g_swap->Present(1, 0);

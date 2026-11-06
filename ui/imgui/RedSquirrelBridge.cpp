@@ -1,4 +1,4 @@
-#include "CairnBridge.h"
+#include "RedSquirrelBridge.h"
 
 #include <utility>
 
@@ -7,9 +7,9 @@
 
 namespace py = pybind11;
 
-namespace cairn {
+namespace redsquirrel {
 
-struct CairnBridge::PythonState {
+struct RedSquirrelBridge::PythonState {
     py::object module;
     py::object core;
     py::object toJson;
@@ -17,12 +17,12 @@ struct CairnBridge::PythonState {
 
 namespace {
 
-Json ParseResult(const CairnBridge::PythonState& state, const py::object& value) {
+Json ParseResult(const RedSquirrelBridge::PythonState& state, const py::object& value) {
     return Json::parse(py::str(state.toJson(value)).cast<std::string>());
 }
 
 py::object MakeDto(
-    const CairnBridge::PythonState& state,
+    const RedSquirrelBridge::PythonState& state,
     const char* name,
     const std::string& body
 ) {
@@ -32,11 +32,11 @@ py::object MakeDto(
 
 }  // namespace
 
-CairnBridge::CairnBridge() {
-    worker_ = std::thread(&CairnBridge::WorkerLoop, this);
+RedSquirrelBridge::RedSquirrelBridge() {
+    worker_ = std::thread(&RedSquirrelBridge::WorkerLoop, this);
 }
 
-CairnBridge::~CairnBridge() {
+RedSquirrelBridge::~RedSquirrelBridge() {
     {
         std::lock_guard<std::mutex> lock(job_mutex_);
         stop_ = true;
@@ -45,7 +45,7 @@ CairnBridge::~CairnBridge() {
     if (worker_.joinable()) worker_.join();
 }
 
-void CairnBridge::Enqueue(Job job) {
+void RedSquirrelBridge::Enqueue(Job job) {
     job.requestId = next_request_id_.fetch_add(1, std::memory_order_relaxed);
     in_flight_.fetch_add(1, std::memory_order_relaxed);
     {
@@ -55,12 +55,12 @@ void CairnBridge::Enqueue(Job job) {
     job_cv_.notify_one();
 }
 
-void CairnBridge::PushEvent(Event event) {
+void RedSquirrelBridge::PushEvent(Event event) {
     std::lock_guard<std::mutex> lock(event_mutex_);
     events_.push_back(std::move(event));
 }
 
-std::vector<Event> CairnBridge::PollEvents() {
+std::vector<Event> RedSquirrelBridge::PollEvents() {
     std::vector<Event> result;
     {
         std::lock_guard<std::mutex> lock(event_mutex_);
@@ -69,7 +69,7 @@ std::vector<Event> CairnBridge::PollEvents() {
     return result;
 }
 
-std::string CairnBridge::StartupError() const {
+std::string RedSquirrelBridge::StartupError() const {
     std::lock_guard<std::mutex> lock(event_mutex_);
     for (const Event& event : events_) {
         if (event.error.find("redsquirrel.bindings") != std::string::npos ||
@@ -80,7 +80,7 @@ std::string CairnBridge::StartupError() const {
     return std::string();
 }
 
-void CairnBridge::HandleStreamEvent(
+void RedSquirrelBridge::HandleStreamEvent(
     const Job& job,
     const Json& value,
     Event& terminal
@@ -111,7 +111,7 @@ void CairnBridge::HandleStreamEvent(
     }
 }
 
-Event CairnBridge::RunJob(const Job& job) {
+Event RedSquirrelBridge::RunJob(const Job& job) {
     Event event;
     event.type = job.type;
     event.ctxStr = job.ctxStr;
@@ -245,7 +245,7 @@ Event CairnBridge::RunJob(const Job& job) {
     return event;
 }
 
-void CairnBridge::WorkerLoop() {
+void RedSquirrelBridge::WorkerLoop() {
     {
         py::gil_scoped_acquire acquire;
         try {
@@ -312,11 +312,11 @@ void CairnBridge::WorkerLoop() {
     }
 }
 
-void CairnBridge::GetHealth() {
+void RedSquirrelBridge::GetHealth() {
     Enqueue(Job{EventType::Health});
 }
 
-void CairnBridge::OpenRepository(
+void RedSquirrelBridge::OpenRepository(
     const std::string& rootPath,
     const std::string& name
 ) {
@@ -329,11 +329,11 @@ void CairnBridge::OpenRepository(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::ListRepositories() {
+void RedSquirrelBridge::ListRepositories() {
     Enqueue(Job{EventType::ListRepositories});
 }
 
-void CairnBridge::StartIndex(const std::string& repoId, bool full) {
+void RedSquirrelBridge::StartIndex(const std::string& repoId, bool full) {
     Job job;
     job.type = EventType::StartIndex;
     job.body = Json({{"full", full}}).dump();
@@ -341,14 +341,14 @@ void CairnBridge::StartIndex(const std::string& repoId, bool full) {
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetIndexStatus(const std::string& repoId) {
+void RedSquirrelBridge::GetIndexStatus(const std::string& repoId) {
     Job job;
     job.type = EventType::IndexStatus;
     job.ctxRepo = repoId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::ListFiles(
+void RedSquirrelBridge::ListFiles(
     const std::string& repoId,
     const std::string& prefix,
     int limit
@@ -361,7 +361,7 @@ void CairnBridge::ListFiles(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::ReadFile(
+void RedSquirrelBridge::ReadFile(
     const std::string& repoId,
     const std::string& relPath,
     int startLine,
@@ -378,7 +378,7 @@ void CairnBridge::ReadFile(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetOutline(
+void RedSquirrelBridge::GetOutline(
     const std::string& repoId,
     const std::string& relPath
 ) {
@@ -389,7 +389,7 @@ void CairnBridge::GetOutline(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::NewConversation(
+void RedSquirrelBridge::NewConversation(
     const std::string& repoId,
     const std::string& title
 ) {
@@ -400,21 +400,21 @@ void CairnBridge::NewConversation(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::ListConversations(const std::string& repoId) {
+void RedSquirrelBridge::ListConversations(const std::string& repoId) {
     Job job;
     job.type = EventType::ListConversations;
     job.ctxRepo = repoId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetMessages(const std::string& conversationId) {
+void RedSquirrelBridge::GetMessages(const std::string& conversationId) {
     Job job;
     job.type = EventType::Messages;
     job.ctxStr = conversationId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::Ask(
+void RedSquirrelBridge::Ask(
     const std::string& conversationId,
     const std::string& question,
     const std::string& mode,
@@ -428,7 +428,7 @@ void CairnBridge::Ask(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::Resume(
+void RedSquirrelBridge::Resume(
     const std::string& conversationId,
     const std::string& decision,
     const std::string& note
@@ -440,14 +440,14 @@ void CairnBridge::Resume(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetPending(const std::string& conversationId) {
+void RedSquirrelBridge::GetPending(const std::string& conversationId) {
     Job job;
     job.type = EventType::Pending;
     job.ctxStr = conversationId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::AddPin(
+void RedSquirrelBridge::AddPin(
     const std::string& conversationId,
     const std::string& relPath
 ) {
@@ -458,7 +458,7 @@ void CairnBridge::AddPin(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::RemovePin(
+void RedSquirrelBridge::RemovePin(
     const std::string& conversationId,
     const std::string& relPath
 ) {
@@ -469,48 +469,48 @@ void CairnBridge::RemovePin(
     Enqueue(std::move(job));
 }
 
-void CairnBridge::ListPins(const std::string& conversationId) {
+void RedSquirrelBridge::ListPins(const std::string& conversationId) {
     Job job;
     job.type = EventType::PinList;
     job.ctxStr = conversationId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetProposal(const std::string& proposalId) {
+void RedSquirrelBridge::GetProposal(const std::string& proposalId) {
     Job job;
     job.type = EventType::Proposal;
     job.ctxStr = proposalId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetTrace(const std::string& traceId) {
+void RedSquirrelBridge::GetTrace(const std::string& traceId) {
     Job job;
     job.type = EventType::Trace;
     job.ctxStr = traceId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetModels() {
+void RedSquirrelBridge::GetModels() {
     Job job;
     job.type = EventType::Models;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::CheckModel(const std::string& target) {
+void RedSquirrelBridge::CheckModel(const std::string& target) {
     Job job;
     job.type = EventType::CheckModel;
     job.ctxStr = target;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetAtlas(const std::string& repoId) {
+void RedSquirrelBridge::GetAtlas(const std::string& repoId) {
     Job job;
     job.type = EventType::Atlas;
     job.ctxRepo = repoId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::Recall(const std::string& repoId, const std::string& query) {
+void RedSquirrelBridge::Recall(const std::string& repoId, const std::string& query) {
     Job job;
     job.type = EventType::Recall;
     job.ctxRepo = repoId;
@@ -518,14 +518,14 @@ void CairnBridge::Recall(const std::string& repoId, const std::string& query) {
     Enqueue(std::move(job));
 }
 
-void CairnBridge::GetGraphQueries(const std::string& repoId) {
+void RedSquirrelBridge::GetGraphQueries(const std::string& repoId) {
     Job job;
     job.type = EventType::GraphQueries;
     job.ctxRepo = repoId;
     Enqueue(std::move(job));
 }
 
-void CairnBridge::RunGraphQuery(
+void RedSquirrelBridge::RunGraphQuery(
     const std::string& repoId,
     const std::string& name,
     const Json& params
@@ -541,4 +541,4 @@ void CairnBridge::RunGraphQuery(
     Enqueue(std::move(job));
 }
 
-}  // namespace cairn
+}  // namespace redsquirrel

@@ -8,7 +8,7 @@
 #include <mutex>
 #include <thread>
 
-#include "RedSquirrelLogMessage.h"
+#include "RedSquirrelGearLogMessage.h"
 
 namespace redsquirrel
 {
@@ -23,16 +23,16 @@ namespace redsquirrel
 	};
 
 	// Writes on its own thread and rotates by size. Producers only enqueue.
-	class RedSquirrelLogFileWriter
+	class RedSquirrelGearLogFileWriter
 	{
 	public:
-		explicit RedSquirrelLogFileWriter(LogFileOptions fileOptions);
-		~RedSquirrelLogFileWriter();
+		explicit RedSquirrelGearLogFileWriter(LogFileOptions fileOptions);
+		~RedSquirrelGearLogFileWriter();
 
-		RedSquirrelLogFileWriter(const RedSquirrelLogFileWriter&) = delete;
-		RedSquirrelLogFileWriter& operator=(const RedSquirrelLogFileWriter&) = delete;
+		RedSquirrelGearLogFileWriter(const RedSquirrelGearLogFileWriter&) = delete;
+		RedSquirrelGearLogFileWriter& operator=(const RedSquirrelGearLogFileWriter&) = delete;
 
-		void Write(RedSquirrelLogMessage message);
+		void Write(RedSquirrelGearLogMessage message);
 		const std::filesystem::path& Path() const { return path; }
 
 	private:
@@ -47,7 +47,7 @@ namespace redsquirrel
 
 		std::mutex queueMutex;
 		std::condition_variable wake;
-		std::deque<RedSquirrelLogMessage> queue;
+		std::deque<RedSquirrelGearLogMessage> queue;
 		size_t droppedSinceReport = 0;
 		bool stopping = false;
 		std::thread worker;

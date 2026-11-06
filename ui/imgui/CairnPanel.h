@@ -20,16 +20,16 @@
 
 #include "imgui.h"
 
-#include "CairnBridge.h"
+#include "RedSquirrelBridge.h"
 #include "CairnStyle.h"
 #include "CairnGraphView.h"
 
-namespace cairn {
+namespace redsquirrel::legacy {
 
 class CairnPanel {
 public:
     CairnPanel();
-    explicit CairnPanel(CairnBridge* bridge);
+    explicit CairnPanel(RedSquirrelBridge* bridge);
     ~CairnPanel();
 
     CairnPanel(const CairnPanel&) = delete;
@@ -251,8 +251,8 @@ private:
     static std::string TitleFromQuestion(const std::string& question);
 
     // ---- state ------------------------------------------------------------
-    CairnBridge client_;
-    CairnBridge* client_ref_ = nullptr;
+    RedSquirrelBridge client_;
+    RedSquirrelBridge* client_ref_ = nullptr;
 
     bool  owns_dockspace_ = true;
     bool  owns_menu_bar_ = true;
@@ -407,8 +407,8 @@ private:
     bool        status_is_error_ = false;
     double      status_time_ = -1.0;
 
-    CairnBridge& Client();
-    const CairnBridge& Client() const;
+    RedSquirrelBridge& Client();
+    const RedSquirrelBridge& Client() const;
 };
 
-}  // namespace cairn
+}  // namespace redsquirrel::legacy

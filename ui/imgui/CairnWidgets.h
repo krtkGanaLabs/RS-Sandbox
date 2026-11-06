@@ -23,7 +23,7 @@
 
 #include "imgui.h"
 
-namespace cairn::ui {
+namespace redsquirrel::legacy::ui {
 
 enum class Tier {
     Neutral,
@@ -36,4 +36,4 @@ enum class Tier {
 bool Button(const char* label, Tier tier = Tier::Neutral, const ImVec2& size = ImVec2(0, 0));
 bool SmallButton(const char* label, Tier tier = Tier::Ghost);
 
-}  // namespace cairn::ui
+}  // namespace redsquirrel::legacy::ui

@@ -1,4 +1,4 @@
-#include "GUI_RedSquirrelGUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelThemeRuntime.h"
 
 #include <cmath>
 #include <fstream>
@@ -12,6 +12,17 @@ namespace redsquirrel
 	namespace
 	{
 		Rgba FromVec4(const ImVec4& value) { return Rgba{ value.x, value.y, value.z, value.w }; }
+
+		// The global font scale moved from ImGuiIO to ImGuiStyle in ImGui 1.92.
+		float FontScale()
+		{
+#if IMGUI_VERSION_NUM >= 19200
+			const ImGuiStyle& style = ImGui::GetStyle();
+			return (style.FontScaleMain * style.FontScaleDpi);
+#else
+			return ImGui::GetIO().FontGlobalScale;
+#endif
+		}
 
 		void HashCombine(size_t& seed, float value)
 		{
@@ -47,7 +58,7 @@ namespace redsquirrel
 			HashCombine(seed, value.y);
 			HashCombine(seed, value.z);
 		}
-		HashCombine(seed, ImGui::GetIO().FontGlobalScale);
+		HashCombine(seed, FontScale());
 		return seed;
 	}
 
@@ -70,8 +81,7 @@ namespace redsquirrel
 			text << file.rdbuf();
 			overrides = Overrides::Parse(text.str(), &problems);
 		}
-		theme = Resolve(ReadHost(ImGui::GetStyle(), followHostAccent), overrides,
-			ImGui::GetIO().FontGlobalScale, &problems);
+		theme = Resolve(ReadHost(ImGui::GetStyle(), followHostAccent), overrides, FontScale(), &problems);
 		hostFingerprint = fingerprint;
 		overridesStamp = stamp;
 		isResolved = true;

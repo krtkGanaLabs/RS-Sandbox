@@ -3,7 +3,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace cairn::motion {
+namespace redsquirrel::legacy::motion {
 namespace {
 
 struct Value {
@@ -105,4 +105,4 @@ bool InFlight(ImGuiID id, float epsilon) {
     return std::fabs(it->second.target - it->second.current) > epsilon;
 }
 
-}  // namespace cairn::motion
+}  // namespace redsquirrel::legacy::motion

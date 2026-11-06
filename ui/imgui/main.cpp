@@ -63,12 +63,12 @@ static int RunApp(bool embedded) {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
     io.IniFilename = "cairn_layout.ini";
-    cairn::LoadCairnFonts(io);
-    cairn::ApplyCairnStyle(ImGui::GetStyle(), cairn::Theme::Dark);
+    redsquirrel::legacy::LoadCairnFonts(io);
+    redsquirrel::legacy::ApplyCairnStyle(ImGui::GetStyle(), redsquirrel::legacy::Theme::Dark);
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
-    cairn::CairnPanel panel;
+    redsquirrel::legacy::CairnPanel panel;
     if (embedded) {
         panel.SetOwnsDockspace(false);
         panel.SetOwnsMenuBar(false);
@@ -95,7 +95,7 @@ static int RunApp(bool embedded) {
         if (embedded) panel.DrawEmbedded();
         else panel.Draw();
         ImGui::Render();
-        const ImVec4 clear = cairn::CcaPalette().background;
+        const ImVec4 clear = redsquirrel::legacy::CcaPalette().background;
         const float c[4] = {clear.x, clear.y, clear.z, 1.0f};
         g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
         g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, c);

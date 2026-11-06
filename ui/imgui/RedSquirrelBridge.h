@@ -1,4 +1,4 @@
-// CairnBridge.h - non-blocking bridge to the embedded Python CairnCore.
+// RedSquirrelBridge.h - non-blocking bridge to the embedded Python CairnCore.
 #pragma once
 
 #include <atomic>
@@ -13,7 +13,7 @@
 
 #include "nlohmann/json.hpp"
 
-namespace cairn {
+namespace redsquirrel {
 
 using Json = nlohmann::json;
 
@@ -59,15 +59,15 @@ struct Event {
     std::uint64_t requestId = 0;
 };
 
-class CairnBridge {
+class RedSquirrelBridge {
 public:
     struct PythonState;
 
-    CairnBridge();
-    ~CairnBridge();
+    RedSquirrelBridge();
+    ~RedSquirrelBridge();
 
-    CairnBridge(const CairnBridge&) = delete;
-    CairnBridge& operator=(const CairnBridge&) = delete;
+    RedSquirrelBridge(const RedSquirrelBridge&) = delete;
+    RedSquirrelBridge& operator=(const RedSquirrelBridge&) = delete;
 
     std::vector<Event> PollEvents();
     int InFlight() const { return in_flight_.load(std::memory_order_relaxed); }
@@ -144,4 +144,4 @@ private:
     std::atomic<std::uint64_t> next_request_id_{1};
 };
 
-}  // namespace cairn
+}  // namespace redsquirrel

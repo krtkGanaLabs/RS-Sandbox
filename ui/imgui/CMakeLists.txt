@@ -76,8 +76,8 @@ endif()
 
 # --- targets ----------------------------------------------------------------
 # Async logger (from GEAR). Standard library only, so it can move into APACE as is.
-add_library(RedSquirrelLogger STATIC RedSquirrel/Logger/RedSquirrelLogger.cpp)
-target_include_directories(RedSquirrelLogger PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Logger")
+add_library(RedSquirrelGearLog STATIC RedSquirrel/Logger/RedSquirrelGearLog.cpp)
+target_include_directories(RedSquirrelGearLog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Logger")
 
 # Theme tokens. No ImGui dependency, so they are unit-tested on their own.
 add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSquirrel/Theme/RedSquirrelTheme.cpp)
@@ -86,7 +86,7 @@ target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/
 add_executable(cairn_gui WIN32
     main.cpp
     CairnPanel.cpp
-    CairnBridge.cpp
+    RedSquirrelBridge.cpp
     CairnStyle.cpp
     CairnMotion.cpp
     CairnWidgets.cpp
@@ -105,7 +105,7 @@ add_executable(cairn_gui WIN32
 add_executable(cairn_gui_embed WIN32
     standalone_host.cpp
     CairnPanel.cpp
-    CairnBridge.cpp
+    RedSquirrelBridge.cpp
     CairnStyle.cpp
     CairnMotion.cpp
     CairnWidgets.cpp
@@ -135,8 +135,8 @@ target_include_directories(cairn_gui_embed PRIVATE
     "${IMGUI_DIR}/backends"
 )
 
-target_link_libraries(cairn_gui PRIVATE RedSquirrelLogger RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
-target_link_libraries(cairn_gui_embed PRIVATE RedSquirrelLogger RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui PRIVATE RedSquirrelGearLog RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui_embed PRIVATE RedSquirrelGearLog RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
@@ -182,8 +182,8 @@ if(REDSQUIRREL_BUILD_TESTS)
         find_package(GTest REQUIRED)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelLoggerTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp)
-    target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelLogger RedSquirrelTheme ${REDSQUIRREL_GTEST_LIBS})
+    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp)
+    target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)
 endif()

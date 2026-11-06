@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace cairn {
+namespace redsquirrel::legacy {
 
 struct GraphNode {
     std::string qualified_name;
@@ -70,4 +70,4 @@ private:
     int    hover_ = -1;
 };
 
-}  // namespace cairn
+}  // namespace redsquirrel::legacy
