@@ -1,0 +1,71 @@
+"""Backend contract and model-neutral inference result types."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+
+@dataclass(slots=True, frozen=True)
+class ModelInfo:
+    name: str
+    path: str
+    sha256: str
+    size_bytes: int
+
+
+@dataclass(slots=True)
+class Completion:
+    text: str
+    prompt_eval_count: int = 0
+    eval_count: int = 0
+    total_duration_ns: int = 0
+
+    @property
+    def tokens_per_second(self) -> float:
+        if not self.total_duration_ns or not self.eval_count:
+            return 0.0
+        return self.eval_count / (self.total_duration_ns / 1e9)
+
+
+class CancelToken:
+    def __init__(self) -> None:
+        self._cancelled = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancelled.set()
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled.is_set()
+
+
+class LlmBackend(Protocol):
+    def health(self) -> bool: ...
+
+    def ensure_model(self) -> ModelInfo: ...
+
+    def generate(
+        self,
+        prompt: str,
+        system: str | None = None,
+        cancel: CancelToken | None = None,
+        **options: object,
+    ) -> Completion: ...
+
+    def stream(
+        self,
+        prompt: str,
+        system: str | None = None,
+        stats: dict[str, int] | None = None,
+        cancel: CancelToken | None = None,
+        **options: object,
+    ) -> Iterator[str]: ...
+
+    def tokenize(self, text: str) -> list[int]: ...
+
+    def provenance(self) -> dict[str, Any]: ...
+
+    def close(self) -> None: ...

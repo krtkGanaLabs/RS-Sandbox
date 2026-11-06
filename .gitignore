@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.venv/
+vendor/
+.vs/
+out/
+build/
+*.gguf
+*.zip
+*.db
+*.sqlite
+desktop.ini

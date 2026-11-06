@@ -1,0 +1,269 @@
+"""Chat use cases: ask a question, resume an approval, read history.
+
+Owns the LangGraph thread lifecycle. One LangGraph thread per conversation, so
+a suspended approval belongs to the conversation it came from and resuming is a
+matter of replaying that thread id.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from cairn.agent.graph import build_agent_graph
+from cairn.agent.state import AgentDeps, AgentState
+from cairn.config import agent_runtime_limits
+from cairn.domain.ids import ConversationId, RepoId
+from cairn.llm.base import CancelToken
+from cairn.domain.models import Role
+from cairn.logging import get_logger
+from cairn.observability.trace import TraceRecorder
+
+if TYPE_CHECKING:
+    from cairn.services.container import Container
+
+log = get_logger(__name__)
+
+
+class ChatService:
+    def __init__(self, container: "Container") -> None:
+        self.c = container
+
+    # ------------------------------------------------------------ plumbing
+    def _tool_context_factory(self, repo_id: str, root: Path, recorder: TraceRecorder | None) -> Any:
+        from cairn.agent.tools.base import ToolContext
+
+        return ToolContext(
+            repo_id=RepoId(repo_id), root=root, files=self.c.files, symbols=self.c.symbols,
+            search=self.c.search, graph=self.c.graph_queries,
+            retrieval=self.c.settings.retrieval, recorder=recorder,
+        )
+
+    def _deps(
+        self, recorder: TraceRecorder, cancel: CancelToken | None = None
+    ) -> AgentDeps:
+        return AgentDeps(
+            settings=self.c.settings, llm=self.c.llm, files=self.c.files,
+            symbols=self.c.symbols, chat=self.c.chat, search=self.c.search,
+            expander=self.c.expander, context_builder=self.c.context_builder,
+            tool_context_factory=self._tool_context_factory,
+            proposal_service=self.c.proposal_service, models=self.c.agent_models,
+            ast_pruner=self.c.ast_pruner, coding_guidelines=self.c.coding_guidelines,
+            recorder=recorder, cancel_token=cancel,
+        )
+
+    def _graph(self, deps: AgentDeps) -> Any:
+        """Compile whichever topology is configured."""
+        if self.c.settings.agent_models.enabled and self.c.settings.agent_models.max_agents > 1:
+            from cairn.agent.agent_system import build_refactored_agent_graph
+            return build_refactored_agent_graph(
+                deps, self.c.apply_service, self.c.checkpointer
+            )
+        return build_agent_graph(deps, self.c.apply_service, self.c.checkpointer)
+
+    def _thread(self, conversation_id: ConversationId) -> dict[str, Any]:
+        """Thread identity, plus a step budget the topology can actually reach."""
+        models = getattr(self.c.settings, "agent_models", None)
+        limits = agent_runtime_limits(self.c.settings)
+        subtasks = getattr(models, "max_subtasks", 4)
+        corrections = getattr(models, "max_correction_attempts", 2)
+        evidence = getattr(models, "max_evidence_rounds", 2)
+        if getattr(models, "low_ram_mode", False):
+            subtasks = min(subtasks, 2)
+            corrections = min(corrections, 1)
+            evidence = min(evidence, 1)
+        budget = subtasks * (3 + 2 * corrections + 3 * evidence) + limits.recursion_limit_base
+        return {
+            "configurable": {"thread_id": f"conv-{conversation_id}"},
+            "recursion_limit": max(limits.recursion_limit_base, budget),
+        }
+
+    # ------------------------------------------------------------ use cases
+    def create_conversation(self, repo_id: RepoId, title: str = "New conversation") -> Any:
+        return self.c.chat.create_conversation(repo_id, title)
+
+    def _build_ask(
+        self,
+        conversation_id: ConversationId,
+        question: str,
+        cancel: CancelToken | None = None,
+    ) -> tuple[Any, AgentDeps, AgentState, TraceRecorder]:
+        """Shared setup for blocking and streaming ask paths."""
+        conversation = self.c.chat.get_conversation(conversation_id)
+        if conversation is None:
+            raise KeyError(f"unknown conversation {conversation_id}")
+        repo = self.c.repository_service.get(conversation.repo_id)
+
+        recorder = TraceRecorder(
+            conversation_id,
+            conversation.repo_id,
+            question,
+            store_payloads=self.c.settings.privacy.store_trace_payloads,
+            model_provenance=self.c.llm.provenance(),
+        )
+        deps = self._deps(recorder, cancel)
+        graph = self._graph(deps)
+
+        self.c.chat.add_message(conversation_id, Role.USER, question)
+
+        state: AgentState = {
+            "question": question,
+            "raw_query": question,
+            "repo_id": conversation.repo_id,
+            "repo_root": repo.root_path,
+            "conversation_id": conversation_id,
+            "pinned_paths": [p.rel_path for p in self.c.chat.pinned(conversation_id)],
+            "history": [
+                {"role": m.role.value, "content": m.content}
+                for m in self.c.chat.recent_turns(conversation_id, 6)[:-1]
+            ],
+            "trace_id": recorder.trace.id,
+        }
+        return graph, deps, state, recorder
+
+    def ask(
+        self,
+        conversation_id: ConversationId,
+        question: str,
+        cancel: CancelToken | None = None,
+    ) -> dict[str, Any]:
+        graph, _deps, state, recorder = self._build_ask(
+            conversation_id, question, cancel
+        )
+        return self._run(graph, state, conversation_id, recorder)
+
+    def ask_stream(
+        self,
+        conversation_id: ConversationId,
+        question: str,
+        cancel: CancelToken | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        """The same run as :meth:`ask`, reported as it happens."""
+        import threading
+
+        from cairn.agent.events import DONE, ERROR, START, EventStream
+
+        graph, deps, state, recorder = self._build_ask(
+            conversation_id, question, cancel
+        )
+        stream = EventStream()
+        deps.emit = stream.emit
+
+        def run() -> None:
+            try:
+                result = graph.invoke(state, config=self._thread(conversation_id))
+                payload = self._finish(result, conversation_id, recorder)
+                stream.emit({"type": DONE, **payload})
+            except Exception as exc:                    # noqa: BLE001 - reported, not swallowed
+                log.exception("streaming run failed for %s", conversation_id)
+                try:
+                    self.c.traces.save(recorder.finish("error", str(exc)))
+                except Exception:                       # noqa: BLE001
+                    log.exception("could not save the failed trace")
+                stream.emit({"type": ERROR, "message": str(exc),
+                             "trace_id": recorder.trace.id})
+            finally:
+                stream.close()
+
+        worker = threading.Thread(target=run, name=f"cairn-ask-{conversation_id}", daemon=True)
+        worker.start()
+
+        yield {"type": START, "trace_id": recorder.trace.id}
+        yield from stream.drain()
+        if stream.dropped:
+            log.warning("dropped %d progress events for %s", stream.dropped, conversation_id)
+
+    def resume(
+        self, conversation_id: ConversationId, decision: str, note: str = ""
+    ) -> dict[str, Any]:
+        """Continue a run suspended at the approval interrupt."""
+        from langgraph.types import Command
+
+        recorder = TraceRecorder(
+            conversation_id,
+            None,
+            f"resume:{decision}",
+            store_payloads=self.c.settings.privacy.store_trace_payloads,
+            model_provenance=self.c.llm.provenance(),
+        )
+        deps = self._deps(recorder)
+        graph = self._graph(deps)
+        command = Command(resume={"decision": decision, "note": note})
+        return self._run(graph, command, conversation_id, recorder)
+
+    def _run(
+        self, graph: Any, payload: Any, conversation_id: ConversationId, recorder: TraceRecorder
+    ) -> dict[str, Any]:
+        try:
+            result = graph.invoke(payload, config=self._thread(conversation_id))
+        except Exception as exc:
+            self.c.traces.save(recorder.finish("error", str(exc)))
+            raise
+        return self._finish(result, conversation_id, recorder)
+
+    def _finish(
+        self, result: dict[str, Any], conversation_id: ConversationId, recorder: TraceRecorder
+    ) -> dict[str, Any]:
+        """Persist the outcome of a completed run and describe it.
+
+        Shared by the blocking and the streaming paths so that the two cannot
+        drift - the streamed answer and the stored answer are produced by the
+        same few lines.
+        """
+        config = self._thread(conversation_id)
+
+        pending = result.get("__interrupt__")
+        if pending:
+            interrupt_value = pending[0].value if hasattr(pending[0], "value") else pending[0]
+            self.c.traces.save(recorder.finish("awaiting_approval"))
+            return {
+                "status": "awaiting_approval",
+                "interrupt": interrupt_value,
+                "trace_id": recorder.trace.id,
+            }
+
+        answer = result.get("answer", "")
+        if answer:
+            self.c.chat.add_message(
+                conversation_id, Role.ASSISTANT, answer, trace_id=recorder.trace.id
+            )
+        self.c.traces.save(recorder.finish("ok"))
+        if self.c.settings.privacy.purge_checkpoints_on_completion:
+            from cairn.agent.checkpointer import purge_thread
+
+            purge_thread(self.c.settings.checkpoint_db_path,
+                         config["configurable"]["thread_id"])
+        return {
+            "status": "completed",
+            "answer": answer,
+            "citations": result.get("citations", []),
+            "intent": result.get("intent"),
+            "proposal_id": result.get("proposal_id"),
+            "trace_id": recorder.trace.id,
+            "context_tokens": (result.get("context") or {}).get("token_estimate", 0),
+            "dropped_chunks": (result.get("context") or {}).get("dropped_chunks", 0),
+            "final_payload": result.get("final_payload") or {},
+            "context_provenance": result.get("context_provenance") or [],
+            "degraded_reasons": result.get("degraded_reasons") or [],
+        }
+
+    # ------------------------------------------------------------- history
+    def messages(self, conversation_id: ConversationId) -> list[dict[str, Any]]:
+        return [
+            {"id": m.id, "role": m.role.value, "content": m.content,
+             "created_at": m.created_at.isoformat(), "trace_id": m.trace_id}
+            for m in self.c.chat.messages(conversation_id)
+        ]
+
+    def pending_interrupt(self, conversation_id: ConversationId) -> dict[str, Any] | None:
+        """What this conversation is waiting on, if anything."""
+        recorder = TraceRecorder(conversation_id)
+        graph = self._graph(self._deps(recorder))
+        snapshot = graph.get_state(self._thread(conversation_id))
+        if not snapshot or not snapshot.next:
+            return None
+        for task in snapshot.tasks:
+            for intr in getattr(task, "interrupts", ()):
+                return {"interrupt": intr.value}
+        return None

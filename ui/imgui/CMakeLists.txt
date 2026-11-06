@@ -1,0 +1,158 @@
+cmake_minimum_required(VERSION 3.18)
+# RC is needed for cairn.rc, which carries the application icon. MSVC and
+# MinGW both handle it; CMake refuses to compile a .rc without it declared.
+project(cairn_gui LANGUAGES CXX RC)
+
+# ---------------------------------------------------------------------------
+# No FetchContent anywhere in this file. The target machine sits behind a
+# corporate proxy, so every dependency is either already on disk or is a header
+# you drop into third_party/ by hand (see third_party/README.md).
+# ---------------------------------------------------------------------------
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Embed)
+find_package(pybind11 CONFIG REQUIRED)
+
+if(NOT WIN32)
+    message(FATAL_ERROR
+        "cairn_gui targets Windows only: it uses the Win32 and Direct3D 11 ImGui backends.")
+endif()
+
+# Path to a Dear ImGui checkout on the DOCKING branch. Override with
+#   cmake -B build -DIMGUI_DIR=C:/src/imgui
+set(IMGUI_DIR "" CACHE PATH "Path to a Dear ImGui checkout (docking branch)")
+
+if(NOT IMGUI_DIR)
+    # Convenience fallbacks so the common layouts just work.
+    foreach(_candidate
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/imgui"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../external/imgui")
+        if(EXISTS "${_candidate}/imgui.cpp")
+            set(IMGUI_DIR "${_candidate}")
+            break()
+        endif()
+    endforeach()
+endif()
+
+if(NOT IMGUI_DIR OR NOT EXISTS "${IMGUI_DIR}/imgui.cpp")
+    message(FATAL_ERROR
+        "Dear ImGui was not found.\n"
+        "Clone the docking branch and point IMGUI_DIR at it, for example:\n"
+        "  git clone -b docking https://github.com/ocornut/imgui third_party/imgui\n"
+        "  cmake -B build -DIMGUI_DIR=${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
+endif()
+
+if(NOT EXISTS "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
+    message(FATAL_ERROR
+        "IMGUI_DIR=${IMGUI_DIR} has no backends/ directory. "
+        "Point it at the root of the ImGui repository, not at a subfolder.")
+endif()
+
+# The docking branch is required: the panels dock into a dockspace.
+file(READ "${IMGUI_DIR}/imgui.h" _imgui_header_text LIMIT 65536)
+string(FIND "${_imgui_header_text}" "IMGUI_HAS_DOCK" _has_dock)
+if(_has_dock EQUAL -1)
+    message(WARNING
+        "The ImGui checkout at ${IMGUI_DIR} does not look like the docking branch. "
+        "Panels will still draw, but they will not dock.")
+endif()
+
+# --- vendored single headers ------------------------------------------------
+set(CAIRN_THIRD_PARTY "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
+set(
+    NLOHMANN_INCLUDE_DIR
+    "${CAIRN_THIRD_PARTY}"
+    CACHE PATH
+    "Directory containing nlohmann/json.hpp")
+
+if(NOT EXISTS "${NLOHMANN_INCLUDE_DIR}/nlohmann/json.hpp")
+    message(FATAL_ERROR
+        "Missing ${NLOHMANN_INCLUDE_DIR}/nlohmann/json.hpp - see third_party/README.md.")
+endif()
+
+# --- targets ----------------------------------------------------------------
+add_executable(cairn_gui WIN32
+    main.cpp
+    CairnPanel.cpp
+    CairnBridge.cpp
+    CairnStyle.cpp
+    CairnMotion.cpp
+    CairnWidgets.cpp
+    CairnGraphView.cpp
+    cairn.rc
+
+    "${IMGUI_DIR}/imgui.cpp"
+    "${IMGUI_DIR}/imgui_draw.cpp"
+    "${IMGUI_DIR}/imgui_tables.cpp"
+    "${IMGUI_DIR}/imgui_widgets.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
+)
+
+add_executable(cairn_gui_embed WIN32
+    standalone_host.cpp
+    CairnPanel.cpp
+    CairnBridge.cpp
+    CairnStyle.cpp
+    CairnMotion.cpp
+    CairnWidgets.cpp
+    CairnGraphView.cpp
+    cairn.rc
+
+    "${IMGUI_DIR}/imgui.cpp"
+    "${IMGUI_DIR}/imgui_draw.cpp"
+    "${IMGUI_DIR}/imgui_tables.cpp"
+    "${IMGUI_DIR}/imgui_widgets.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
+)
+
+target_include_directories(cairn_gui PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${NLOHMANN_INCLUDE_DIR}"
+    "${IMGUI_DIR}"
+    "${IMGUI_DIR}/backends"
+)
+
+target_include_directories(cairn_gui_embed PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${NLOHMANN_INCLUDE_DIR}"
+    "${IMGUI_DIR}"
+    "${IMGUI_DIR}/backends"
+)
+
+target_link_libraries(cairn_gui PRIVATE d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui_embed PRIVATE d3d11 dxgi d3dcompiler pybind11::embed)
+
+if(MSVC)
+    # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
+    # narrow encoding still mangles anything the backend returns if a literal
+    # ever gains one.
+    target_compile_options(cairn_gui PRIVATE /W4 /permissive- /utf-8 /MP)
+    target_compile_options(cairn_gui_embed PRIVATE /W4 /permissive- /utf-8 /MP)
+    set_property(TARGET cairn_gui PROPERTY VS_DPI_AWARE "PerMonitor")
+    set_property(TARGET cairn_gui_embed PROPERTY VS_DPI_AWARE "PerMonitor")
+else()
+    target_compile_options(cairn_gui PRIVATE -Wall -Wextra)
+    target_compile_options(cairn_gui_embed PRIVATE -Wall -Wextra)
+endif()
+
+target_compile_definitions(cairn_gui PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+)
+
+target_compile_definitions(cairn_gui_embed PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+)
+
+install(TARGETS cairn_gui RUNTIME DESTINATION .)
