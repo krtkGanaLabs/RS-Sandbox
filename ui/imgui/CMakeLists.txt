@@ -74,6 +74,26 @@ if(NOT EXISTS "${NLOHMANN_INCLUDE_DIR}/nlohmann/json.hpp")
         "Missing ${NLOHMANN_INCLUDE_DIR}/nlohmann/json.hpp - see third_party/README.md.")
 endif()
 
+# Compiled-in assets (fonts, icons): no file paths at run time.
+set(REDSQUIRREL_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Assets")
+set(REDSQUIRREL_EMBEDDED_DIR "${CMAKE_CURRENT_BINARY_DIR}/RedSquirrelEmbedded")
+set(REDSQUIRREL_EMBEDDED_HEADERS "")
+function(redsquirrel_embed sourceFile symbol)
+    set(header "${REDSQUIRREL_EMBEDDED_DIR}/${symbol}.h")
+    add_custom_command(
+        OUTPUT "${header}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${REDSQUIRREL_EMBEDDED_DIR}"
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${sourceFile} -DOUTPUT=${header} -DSYMBOL=${symbol}
+                -P "${REDSQUIRREL_ASSETS}/RedSquirrelEmbedFile.cmake"
+        DEPENDS "${sourceFile}" "${REDSQUIRREL_ASSETS}/RedSquirrelEmbedFile.cmake"
+        VERBATIM)
+    set(REDSQUIRREL_EMBEDDED_HEADERS ${REDSQUIRREL_EMBEDDED_HEADERS} "${header}" PARENT_SCOPE)
+endfunction()
+redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/Inter-Regular.ttf" RedSquirrelFontInterRegular)
+redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/Inter-Bold.ttf" RedSquirrelFontInterBold)
+redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/FontAwesome7-Solid-900.otf" RedSquirrelFontAwesomeSolid)
+add_custom_target(RedSquirrelEmbeddedAssets DEPENDS ${REDSQUIRREL_EMBEDDED_HEADERS})
+
 # --- targets ----------------------------------------------------------------
 # Async logger (from GEAR). Standard library only, so it can move into APACE as is.
 add_library(RedSquirrelGearLog STATIC RedSquirrel/Logger/RedSquirrelGearLog.cpp)
@@ -92,6 +112,7 @@ add_executable(cairn_gui WIN32
     CairnWidgets.cpp
     CairnGraphView.cpp
     RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
     cairn.rc
 
     "${IMGUI_DIR}/imgui.cpp"
@@ -111,6 +132,7 @@ add_executable(cairn_gui_embed WIN32
     CairnWidgets.cpp
     CairnGraphView.cpp
     RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
     cairn.rc
 
     "${IMGUI_DIR}/imgui.cpp"
@@ -123,6 +145,9 @@ add_executable(cairn_gui_embed WIN32
 
 target_include_directories(cairn_gui PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${REDSQUIRREL_EMBEDDED_DIR}"
+    "${REDSQUIRREL_ASSETS}/Fonts"
+    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/GUI"
     "${NLOHMANN_INCLUDE_DIR}"
     "${IMGUI_DIR}"
     "${IMGUI_DIR}/backends"
@@ -130,11 +155,16 @@ target_include_directories(cairn_gui PRIVATE
 
 target_include_directories(cairn_gui_embed PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${REDSQUIRREL_EMBEDDED_DIR}"
+    "${REDSQUIRREL_ASSETS}/Fonts"
+    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/GUI"
     "${NLOHMANN_INCLUDE_DIR}"
     "${IMGUI_DIR}"
     "${IMGUI_DIR}/backends"
 )
 
+add_dependencies(cairn_gui RedSquirrelEmbeddedAssets)
+add_dependencies(cairn_gui_embed RedSquirrelEmbeddedAssets)
 target_link_libraries(cairn_gui PRIVATE RedSquirrelGearLog RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
 target_link_libraries(cairn_gui_embed PRIVATE RedSquirrelGearLog RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
 
