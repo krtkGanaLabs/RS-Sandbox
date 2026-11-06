@@ -35,6 +35,33 @@ class LlmSettings:
 
 
 @record
+class ModelProfiles:
+    """Which Claude model each kind of task uses. Changing a model is one line."""
+
+    classify: str = "claude-haiku-5-5"
+    answer: str = "claude-sonnet-5-5"
+    deep: str = "claude-opus-5-5"
+
+
+@record
+class ApiSettings:
+    """Remote model access. The key is read from the environment by name and
+    is never stored in config, workspaces or traces."""
+
+    model: str = "claude-sonnet-5-5"
+    profiles: ModelProfiles = field(default_factory=ModelProfiles)
+    base_url: str = "https://api.anthropic.com"
+    api_key_env: str = "ANTHROPIC_API_KEY"
+    max_tokens: int = 4096
+    temperature: float = 0.0
+    timeout_seconds: float = 120.0
+    max_retries: int = 3
+    cache_system_prompt: bool = True
+    fixture_dir: Path | None = None
+    """When set, responses are replayed from disk (tests, evals)."""
+
+
+@record
 class AgentModelTierSettings:
     """Per-role prompt budget and sampler override for one shared context."""
 
@@ -191,6 +218,7 @@ class Settings:
     data_dir: Path = field(default_factory=lambda: _default_data_dir())
     log_level: str = "INFO"
     llm: LlmSettings = field(default_factory=LlmSettings)
+    api: ApiSettings = field(default_factory=ApiSettings)
     agent_models: AgentModelsSettings = field(default_factory=AgentModelsSettings)
     privacy: PrivacySettings = field(default_factory=PrivacySettings)
     index: IndexSettings = field(default_factory=IndexSettings)
