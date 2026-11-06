@@ -1673,11 +1673,11 @@ def _agentic_evidence_loop():
     # Bound 3: the step budget has to admit the runs the settings allow.
     from cairn.services.chat_service import ChatService
     thread_src = inspect.getsource(ChatService._thread)
-    assert "recursion_limit" in thread_src, \
-        "a bounded-but-long run will die at LangGraph's default of 25 steps"
+    assert "max_steps" in thread_src, \
+        "a bounded-but-long run would die at the runner's default step limit"
     container = SimpleNamespace(settings=SimpleNamespace(agent_models=SimpleNamespace(
         max_subtasks=4, max_correction_attempts=2, max_evidence_rounds=2)))
-    limit = ChatService._thread(SimpleNamespace(c=container), "conv-1")["recursion_limit"]
+    limit = ChatService._thread(SimpleNamespace(c=container), "conv-1")["max_steps"]
     assert limit >= 4 * (3 + 2 * 2 + 3 * 2) + 12, limit
 
 

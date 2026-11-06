@@ -3,7 +3,7 @@
 This is where the run genuinely suspends. ``interrupt()`` raises out of the
 graph; LangGraph checkpoints the state to SQLite and the HTTP request returns
 the diff to the UI. Nothing further executes until someone resumes the same
-thread with ``Command(resume={"decision": ...})``.
+thread with ``Resume({"decision": ...})``.
 
 Doing it this way rather than "finish the run, then ask" is what makes REVISE
 possible: on resume the graph is still standing at this node with the full
@@ -24,7 +24,7 @@ log = get_logger(__name__)
 
 def make_await_approval(deps: AgentDeps) -> Callable[[AgentState], dict]:
     def await_approval(state: AgentState) -> dict:
-        from langgraph.types import interrupt
+        from cairn.agent.runner import interrupt
 
         limits = agent_runtime_limits(deps.settings)
         payload = {
@@ -39,7 +39,7 @@ def make_await_approval(deps: AgentDeps) -> Callable[[AgentState], dict]:
         log.info("suspending for approval of proposal %s", state.get("proposal_id"))
 
         # Blocks here. The value returned is whatever the caller passes to
-        # Command(resume=...) when the user clicks a button.
+        # Resume(...) when the user clicks a button.
         response = interrupt(payload)
 
         if isinstance(response, str):

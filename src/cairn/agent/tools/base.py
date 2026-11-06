@@ -10,8 +10,8 @@ V1 depends on:
   answer.
 
 Tools are exposed twice from the same implementation: as plain callables for the
-deterministic nodes, and as LangChain ``StructuredTool``s for the optional
-model-driven path. Sharing the implementation is what keeps the boundary honest
+deterministic nodes, and through ``tools.registry`` for the model-driven
+loop. Sharing the implementation is what keeps the boundary honest
 - there is no "internal" bypass with different rules.
 """
 

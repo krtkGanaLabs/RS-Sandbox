@@ -739,9 +739,10 @@ def _staged(name: str, fn: Any, deps: AgentDeps) -> Any:
 
 
 def build_refactored_agent_graph(deps: AgentDeps, apply_service: Any, checkpointer: Any) -> Any:
-    from langgraph.graph import END, START, StateGraph
+    """The supervisor workflow, wired explicitly. Read top to bottom, this is the run."""
+    from cairn.agent.runner import END, StateMachine
 
-    builder = StateGraph(RefactoredAgentState)
+    machine = StateMachine(start="supervisor", checkpoints=checkpointer)
     nodes = {
         "supervisor": make_supervisor(deps),
         "ast_pruner": make_ast_pruner(deps),
@@ -754,28 +755,20 @@ def build_refactored_agent_graph(deps: AgentDeps, apply_service: Any, checkpoint
         "finalize": make_finalize(deps),
     }
     for name, fn in nodes.items():
-        builder.add_node(name, _staged(name, fn, deps))
+        machine.node(name, _staged(name, fn, deps))
 
-    builder.add_edge(START, "supervisor")
-    builder.add_edge("supervisor", "ast_pruner")
-    builder.add_edge("ast_pruner", "worker")
-    builder.add_edge("worker", "verifier")
-    builder.add_conditional_edges(
-        "verifier", route_after_verifier,
-        {"worker": "worker", "ast_pruner": "ast_pruner", "synthesizer": "synthesizer"},
-    )
-    builder.add_conditional_edges(
-        "synthesizer", _route_after_synthesizer,
-        {"propose_change": "propose_change", "end": END},
-    )
-    builder.add_conditional_edges(
-        "propose_change", _route_after_propose,
-        {"await_approval": "await_approval", "finalize": "finalize"},
-    )
-    builder.add_conditional_edges(
-        "await_approval", _route_after_approval,
-        {"apply_change": "apply_change", "propose_change": "propose_change", "finalize": "finalize"},
-    )
-    builder.add_edge("apply_change", END)
-    builder.add_edge("finalize", END)
-    return builder.compile(checkpointer=checkpointer)
+    machine.edge("supervisor", "ast_pruner")
+    machine.edge("ast_pruner", "worker")
+    machine.edge("worker", "verifier")
+    machine.route("verifier", route_after_verifier,
+                  {"worker": "worker", "ast_pruner": "ast_pruner", "synthesizer": "synthesizer"})
+    machine.route("synthesizer", _route_after_synthesizer,
+                  {"propose_change": "propose_change", "end": END})
+    machine.route("propose_change", _route_after_propose,
+                  {"await_approval": "await_approval", "finalize": "finalize"})
+    machine.route("await_approval", _route_after_approval,
+                  {"apply_change": "apply_change", "propose_change": "propose_change",
+                   "finalize": "finalize"})
+    machine.edge("apply_change", END)
+    machine.edge("finalize", END)
+    return machine.validate()

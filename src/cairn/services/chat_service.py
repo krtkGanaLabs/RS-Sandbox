@@ -75,8 +75,8 @@ class ChatService:
             evidence = min(evidence, 1)
         budget = subtasks * (3 + 2 * corrections + 3 * evidence) + limits.recursion_limit_base
         return {
-            "configurable": {"thread_id": f"conv-{conversation_id}"},
-            "recursion_limit": max(limits.recursion_limit_base, budget),
+            "thread_id": f"conv-{conversation_id}",
+            "max_steps": max(limits.recursion_limit_base, budget),
         }
 
     # ------------------------------------------------------------ use cases
@@ -152,7 +152,7 @@ class ChatService:
 
         def run() -> None:
             try:
-                result = graph.invoke(state, config=self._thread(conversation_id))
+                result = graph.invoke(state, **self._thread(conversation_id))
                 payload = self._finish(result, conversation_id, recorder)
                 stream.emit({"type": DONE, **payload})
             except Exception as exc:                    # noqa: BLE001 - reported, not swallowed
@@ -178,7 +178,7 @@ class ChatService:
         self, conversation_id: ConversationId, decision: str, note: str = ""
     ) -> dict[str, Any]:
         """Continue a run suspended at the approval interrupt."""
-        from langgraph.types import Command
+        from cairn.agent.runner import Resume
 
         recorder = TraceRecorder(
             conversation_id,
@@ -189,14 +189,14 @@ class ChatService:
         )
         deps = self._deps(recorder)
         graph = self._graph(deps)
-        command = Command(resume={"decision": decision, "note": note})
+        command = Resume({"decision": decision, "note": note})
         return self._run(graph, command, conversation_id, recorder)
 
     def _run(
         self, graph: Any, payload: Any, conversation_id: ConversationId, recorder: TraceRecorder
     ) -> dict[str, Any]:
         try:
-            result = graph.invoke(payload, config=self._thread(conversation_id))
+            result = graph.invoke(payload, **self._thread(conversation_id))
         except Exception as exc:
             self.c.traces.save(recorder.finish("error", str(exc)))
             raise
@@ -233,7 +233,7 @@ class ChatService:
             from cairn.agent.checkpointer import purge_thread
 
             purge_thread(self.c.settings.checkpoint_db_path,
-                         config["configurable"]["thread_id"])
+                         config["thread_id"])
         return {
             "status": "completed",
             "answer": answer,

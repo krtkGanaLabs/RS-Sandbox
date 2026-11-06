@@ -5,23 +5,11 @@ description = "Fully local, offline AI-assisted code analysis for proprietary C+
 requires-python = ">=3.11"
 dependencies = [
   "llama-cpp-python==0.3.21",
-  "langgraph>=0.2",
-  "langgraph-checkpoint-sqlite>=2.0",
   "tree-sitter>=0.23",
   "tree-sitter-cpp>=0.23",
 ]
-# Deliberately NOT required:
-#   langchain-core  - only used by agent/tools/registry.py, which the
-#                     deterministic workflow never calls. Leaving it out keeps
-#                     langsmith (LangChain's hosted tracing client) out of the
-#                     dependency tree of a tool whose whole point is that
-#                     nothing leaves the machine.
-#   langchain-ollama - not used; llama.cpp runs directly in this process.
-# The graph lives in SQLite alongside everything else - there is no second
-# backend to install or audit.
 
 [project.optional-dependencies]
-langchain-tools = ["langchain-core>=0.3"]
 dev = ["pytest>=8.2", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
 gui-build = ["pybind11>=2.13"]
 
