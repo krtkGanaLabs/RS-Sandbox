@@ -70,6 +70,14 @@ class ProviderSettings:
 
 
 @record
+class RetentionSettings:
+    archive_after_days: int = 30
+    """Conversations idle this long are archived (not deleted)."""
+    trace_days: int = 7
+    """Traces and tool payloads, which can contain code, are deleted after this."""
+
+
+@record
 class GitSettings:
     """Generated changes on their own local branch. Never pushes."""
 
@@ -254,6 +262,7 @@ class Settings:
     plan_changes: bool = True
     """Change requests get a plan to approve first, then one commit per step."""
     git: GitSettings = field(default_factory=lambda: GitSettings())
+    retention: RetentionSettings = field(default_factory=lambda: RetentionSettings())
     """``remote`` (a provider in ``provider``) or ``local`` (a GGUF in ``llm``)."""
     llm: LlmSettings = field(default_factory=LlmSettings)
     providers: dict[str, ProviderSettings] = field(default_factory=_default_providers)

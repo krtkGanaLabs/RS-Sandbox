@@ -21,9 +21,11 @@ class ChatDao:
         )
         return Conversation(id=cid, repo_id=rid, title=title, created_at=ts, updated_at=ts)
 
-    def list_conversations(self, rid: RepoId, limit: int = 100) -> list[Conversation]:
+    def list_conversations(self, rid: RepoId, limit: int = 100,
+                           include_archived: bool = False) -> list[Conversation]:
+        archived = "" if include_archived else " AND archived_at IS NULL"
         rows = self.db.connection.execute(
-            "SELECT * FROM conversations WHERE repo_id=? ORDER BY updated_at DESC LIMIT ?",
+            f"SELECT * FROM conversations WHERE repo_id=?{archived} ORDER BY updated_at DESC LIMIT ?",
             (rid, limit),
         ).fetchall()
         return [self._map_conv(r) for r in rows]
@@ -49,7 +51,9 @@ class ChatDao:
                 "INSERT INTO messages(id, conversation_id, role, content, created_at, trace_id) VALUES (?,?,?,?,?,?)",
                 (mid, cid, role.value, content, to_db(ts), trace_id),
             )
-            conn.execute("UPDATE conversations SET updated_at=? WHERE id=?", (to_db(ts), cid))
+            # A new message brings an archived conversation back.
+            conn.execute("UPDATE conversations SET updated_at=?, archived_at=NULL WHERE id=?",
+                         (to_db(ts), cid))
         return Message(id=mid, conversation_id=cid, role=role, content=content,
                        created_at=ts, trace_id=trace_id)
 

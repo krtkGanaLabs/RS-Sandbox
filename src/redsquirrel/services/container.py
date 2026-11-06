@@ -60,6 +60,12 @@ class Container:
     def db(self) -> Database:
         db = Database(self.settings.db_path)
         migrate(db)
+        from redsquirrel.storage.retention import apply_retention
+
+        done = apply_retention(db, self.settings.retention.archive_after_days,
+                               self.settings.retention.trace_days)
+        if any(done.values()):
+            log.info("retention: %s", done)
         return db
 
     @cached_property
@@ -130,6 +136,12 @@ class Container:
     @cached_property
     def chat(self) -> ChatDao:
         return ChatDao(self.db)
+
+    @cached_property
+    def memory(self) -> "MemoryDao":
+        from redsquirrel.storage.repositories.memory_repo import MemoryDao
+
+        return MemoryDao(self.db)
 
     @cached_property
     def index_runs(self) -> IndexRunDao:

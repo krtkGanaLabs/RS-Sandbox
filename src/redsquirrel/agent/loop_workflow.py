@@ -19,6 +19,7 @@ apply changes through one audited path.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -33,7 +34,7 @@ from redsquirrel.agent.nodes.propose_change import MAX_REVISIONS
 from redsquirrel.agent.runner import END, StateMachine, interrupt
 from redsquirrel.agent.state import APPROVE, REJECT, REVISE, AgentDeps, AgentState
 from redsquirrel.agent.tool_loop import LoopLimits, run_tool_loop
-from redsquirrel.agent.tools.catalog import EDIT, READ, tools_for
+from redsquirrel.agent.tools.catalog import EDIT, MEMORY, READ, tools_for
 from redsquirrel.llm.base import ChatMessage
 
 _CITING_TOOLS = {"read_file", "file_outline"}
@@ -107,10 +108,19 @@ def _supersede(deps: AgentDeps, state: AgentState) -> None:
         deps.proposal_service.reject(state["proposal_id"])
 
 
+_REMEMBER = re.compile(r"\b(remember|keep in mind|note (?:this|that)|save (?:this|that))\b", re.I)
+
+
+def session_tiers(tiers: set[str], question: str) -> set[str]:
+    """Memory writes are offered only when the user asked for them in this message."""
+    return tiers | {MEMORY} if _REMEMBER.search(question) else tiers
+
+
 def make_tool_loop(deps: AgentDeps, tiers: set[str], limits: LoopLimits) -> Callable[[AgentState], dict]:
     def tool_loop(state: AgentState) -> dict:
         _supersede(deps, state)
-        result = run_tool_loop(deps.llm, _system_prompt(), _messages(state), tools_for(tiers),
+        allowed = session_tiers(tiers, state.get("question", ""))
+        result = run_tool_loop(deps.llm, _system_prompt(), _messages(state), tools_for(allowed),
                                _context(deps, state), limits=limits, cancel=deps.cancel_token,
                                on_event=_on_event(deps, "tool_loop"))
         return _loop_update(state, result)

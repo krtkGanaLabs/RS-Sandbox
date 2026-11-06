@@ -37,7 +37,7 @@ class ChatService:
         return ToolContext(
             repo_id=RepoId(repo_id), root=root, files=self.c.files, symbols=self.c.symbols,
             search=self.c.search, graph=self.c.graph_queries,
-            retrieval=self.c.settings.retrieval, recorder=recorder,
+            retrieval=self.c.settings.retrieval, recorder=recorder, memory=self.c.memory,
         )
 
     def _deps(

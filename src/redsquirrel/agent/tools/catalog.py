@@ -13,11 +13,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from redsquirrel.agent.tools import edit_tools, graph_tools, repo_tools, search_tools
+from redsquirrel.agent.tools import edit_tools, graph_tools, memory_tools, repo_tools, search_tools
 from redsquirrel.llm.base import ToolSchema
 
 READ = "read"
 EDIT = "edit"
+MEMORY = "memory"
+"""Writing to memory: offered only when the user explicitly asks to remember something."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +78,15 @@ CATALOG: tuple[ToolSpec, ...] = (
              graph_tools.impact_of_file),
     ToolSpec("repo_stats", "Counts of indexed files, symbols and graph nodes.", _params([]), READ,
              repo_tools.repo_stats),
+    ToolSpec("recall", "Facts, decisions and notes remembered for this repository and user. "
+             "Entries marked stale describe a file that has changed since.",
+             _params([], query=_STR, limit=_INT), READ, memory_tools.recall),
+    ToolSpec("remember", "Store something the user asked you to remember. Use only for an "
+             "explicit request, and store it in the user's own words.",
+             _params(["content"], content=_STR,
+                     kind={"type": "string", "enum": ["fact", "decision", "note", "preference"]},
+                     scope={"type": "string", "enum": ["repository", "user"]},
+                     source_path=_PATH), MEMORY, memory_tools.remember),
     ToolSpec("propose_change", "Propose an edit to one file by replacing one exact text span. "
              "Never applied directly: the user reviews the diff and approves or rejects it. "
              "old_text must occur exactly once in the file; read the file first.",
