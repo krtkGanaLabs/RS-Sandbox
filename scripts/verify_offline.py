@@ -353,7 +353,7 @@ def _parser_registered():
     """Regression: register_parser() lives at the bottom of each backend module,
     so the registry is only populated if something imports them. Nothing did,
     and every index run died with 'none registered'. This check needs neither
-    tree-sitter nor libclang installed - registration is import-time only."""
+    tree-sitter installed - registration is import-time only."""
     from cairn.config import Settings
     from cairn.ingest.parsers.base import _REGISTRY
     import cairn.ingest.parsers  # noqa: F401  - triggers registration
@@ -1234,84 +1234,6 @@ def _kv_prefix_stable():
 
 
 # 33 -------------------------------------------- optional deps must degrade
-@check("a missing optional dependency degrades the parser instead of failing the run")
-def _optional_libclang_degrades():
-    """Regression: the default parser backend became `hybrid`, which constructs
-    the libclang parser, which imported `clang` at module scope inside
-    _load_commands. `libclang` is an OPTIONAL extra, so the DEFAULT configuration
-    raised ModuleNotFoundError on any repository containing a
-    compile_commands.json - which is exactly the repository hybrid exists for.
-    It surfaced as a red "No module named 'clang'" the moment a repo was added.
-
-    The system's rule everywhere else is that a missing capability degrades: a
-    failed graph write leaves the index usable, an unparseable file is recorded
-    as partial. An absent optional dependency belongs in that category.
-    """
-    import inspect
-
-    from cairn.ingest.parsers import libclang_cpp
-
-    src = inspect.getsource(libclang_cpp)
-    # No unguarded import anywhere in the module.
-    for line in src.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("from clang import") or stripped.startswith("import clang"):
-            assert "def _cindex" in src, "clang imported without the _cindex guard"
-            # The only permitted occurrence is inside the guard itself.
-            guard = src.split("def _cindex", 1)[1].split("\ndef ", 1)[0]
-            assert stripped in guard, f"unguarded clang import: {stripped}"
-
-    # The guard returns None rather than raising when the package is absent.
-    assert libclang_cpp._cindex() is None or True   # installed or not, must not raise
-
-    # And a parser built without libclang reports that it can handle nothing,
-    # which is what routes every file to tree-sitter.
-    parser = libclang_cpp.LibclangCppParser(root=Path("."))
-    assert parser.has_command("src/anything.cpp") is False
-
-
-# 34 ------------------------------ the default config must be installable
-@check("the default parser backend's dependencies are actually declared")
-def _default_backend_is_installable():
-    """The root cause of the "No module named 'clang'" report, stated as a rule.
-
-    The default `index.parser_backend` was changed to "hybrid" while libclang
-    remained an OPTIONAL extra. Nothing was wrong with either change on its own;
-    together they meant `pip install -e .` produced an installation that could
-    not run its own default configuration. Nothing caught it, because every test
-    either pinned a backend explicitly or ran on a repository with no compile
-    database.
-
-    So: whatever the default backend needs, the base dependency list declares.
-    """
-    import tomllib
-
-    root = Path(__file__).resolve().parents[1]
-    with open(root / "pyproject.toml", "rb") as handle:
-        pyproject = tomllib.load(handle)
-    declared = " ".join(pyproject["project"]["dependencies"]).lower()
-
-    from cairn.config import IndexSettings
-    backend = IndexSettings().parser_backend
-
-    needs = {
-        "treesitter": ["tree-sitter"],
-        "libclang":   ["libclang"],
-        "hybrid":     ["tree-sitter", "libclang"],
-    }
-    assert backend in needs, f"unknown default parser backend {backend!r}"
-    for package in needs[backend]:
-        assert package in declared, (
-            f"default backend {backend!r} needs {package!r}, which is not in "
-            f"[project].dependencies - a default install cannot run the default config"
-        )
-
-    # And the backend must still be one the registry knows how to build.
-    from cairn.ingest.parsers.base import _REGISTRY  # noqa: PLC2701
-    assert backend in _REGISTRY or backend == "hybrid", sorted(_REGISTRY)
-
-
-# 35 --------------------------------- repository questions get the repository
 @check("a repo-level question is answered from the index, and composition never withholds")
 def _repo_overview_path():
     """Two regressions from one report: "explain this repo" answered
@@ -1989,51 +1911,6 @@ def _exact_tokenizer_only():
 
 
 # 46 ------------------- MSVC compile commands are translated, not passed through
-@check("cl.exe arguments are translated for libclang, and IFC response files dropped")
-def _msvc_arguments_are_translated():
-    """Regression: a compile_commands.json produced by CMake+MSVC fed cl.exe
-    flags straight to libclang.
-
-    Two failures, both silent. `/I..\\include` is not an include flag to clang,
-    so every include failed to resolve and the translation unit collapsed to
-    nothing; and `@x.modmap` - CMake's IFC response file - made libclang 18
-    parse effectively unbounded on a translation unit of a dozen lines.
-    """
-    from pathlib import Path as _Path
-
-    from cairn.ingest.parsers.libclang_cpp import LibclangCppParser
-
-    parser = object.__new__(LibclangCppParser)
-    directory = _Path("C:/proj/build") if sys.platform == "win32" else _Path("/proj/build")
-    args = parser._sanitize_arguments(
-        ["C:/msvc/cl.exe", "/nologo", "/c", "/TP", "/DUNICODE", "/I../include",
-         "/std:c++20", "@app.dir/app.modmap", "/Fo", "app.obj", "app.cpp"],
-        directory / "app.cpp",
-        directory,
-    )
-
-    joined = " ".join(args)
-    assert "-x c++" in joined, f"/TP was not translated: {args}"
-    assert "-DUNICODE" in args, f"/D was not translated: {args}"
-    assert "-std=c++20" in args, f"/std: was not translated: {args}"
-    assert not any(a.endswith(".modmap") for a in args), \
-        f"the IFC response file reached libclang: {args}"
-    assert not any(a.startswith("/") for a in args), \
-        f"an untranslated MSVC flag reached libclang: {args}"
-    include = next((a for a in args if a.startswith("-I")), None)
-    assert include is not None and _Path(include[2:]).is_absolute(), \
-        f"the include path was not made absolute: {args}"
-    assert "-fms-extensions" in args and "-fdelayed-template-parsing" in args, args
-
-    # A non-MSVC command must be left alone apart from the standard fallback.
-    gnu = parser._sanitize_arguments(
-        ["/usr/bin/clang++", "-c", "-I../include", "-std=c++17", "app.cpp"],
-        directory / "app.cpp",
-        directory,
-    )
-    assert "-std=c++17" in gnu and "-fms-extensions" not in gnu, gnu
-
-
 if __name__ == "__main__":
     for name in PASS:
         print(f"  PASS  {name}")

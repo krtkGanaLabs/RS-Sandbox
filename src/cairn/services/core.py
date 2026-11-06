@@ -477,9 +477,7 @@ class CairnCore:
             low_ram_mode=status.get("low_ram_mode", True),
             approved_models=self._container.settings.agent_models.approved_models,
             graph_error=status.get("graph_error"),
-            parser_backend=status.get("parser_backend", "hybrid"),
-            libclang=status.get("libclang", False),
-            parser_degraded=status.get("parser_degraded"),
+            parser_backend=status.get("parser_backend", "treesitter"),
         )
 
     def _tool_context(self, repo_id: str) -> Any:

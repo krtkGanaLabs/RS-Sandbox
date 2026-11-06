@@ -11,17 +11,6 @@ dependencies = [
   "langgraph-checkpoint-sqlite>=2.0",
   "tree-sitter>=0.23",
   "tree-sitter-cpp>=0.23",
-  # Required, not optional. `index.parser_backend` defaults to "hybrid", which
-  # uses compiler-exact parsing wherever a compile_commands.json exists and
-  # tree-sitter everywhere else. Leaving this as an extra meant the DEFAULT
-  # configuration depended on a package the DEFAULT install did not provide -
-  # which surfaced as "No module named 'clang'" the first time anyone added a
-  # repository that had a compile database.
-  #
-  # It ships the LLVM C library as a wheel (~20 MB, no system LLVM, no compiler
-  # needed at install time) and reaches nothing off the machine, so it costs
-  # download size and nothing else this project cares about.
-  "libclang>=18.1",
 ]
 # Deliberately NOT required:
 #   langchain-core  - only used by agent/tools/registry.py, which the
@@ -34,9 +23,6 @@ dependencies = [
 # backend to install or audit.
 
 [project.optional-dependencies]
-# Kept as a no-op alias so `pip install -e ".[libclang]"` - which the docs and
-# older release notes tell people to run - still resolves instead of erroring.
-libclang = []
 langchain-tools = ["langchain-core>=0.3"]
 dev = ["pytest>=8.2", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
 gui-build = ["pybind11>=2.13"]

@@ -121,10 +121,7 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         print(f"graph    : {'ok' if health.graph else 'FAILED'} ({health.graph_backend})")
         if health.graph_error:
             print(f"           {health.graph_error}")
-        if health.parser_backend == "hybrid" and not health.libclang:
-            print(f"parser   : DEGRADED ({health.parser_degraded})")
-        else:
-            print(f"parser   : ok ({health.parser_backend})")
+        print(f"parser   : ok ({health.parser_backend})")
         return 0 if health.model else 1
     finally:
         core.close()

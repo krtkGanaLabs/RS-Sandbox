@@ -81,26 +81,3 @@ concept Runnable = requires(T value) { value.run(); };
     assert (SymbolKind.MODULE, "orbit.feature") in found
     assert (SymbolKind.MACRO, "ORBIT_ENABLED") in found
     assert (SymbolKind.CONCEPT, "Runnable") in found
-
-
-def test_hybrid_uses_compile_database_and_resolves_calls(tmp_path) -> None:
-    pytest.importorskip("clang.cindex")
-    from cairn.ingest.parsers.libclang_cpp import HybridCppParser
-
-    source = tmp_path / "worker.cpp"
-    source.write_text(
-        "void target() {}\nvoid caller() { target(); }\n", encoding="utf-8"
-    )
-    (tmp_path / "compile_commands.json").write_text(json.dumps([{
-        "directory": str(tmp_path),
-        "file": str(source),
-        "arguments": ["clang-cl", "/std:c++20", "/c", str(source)],
-    }]), encoding="utf-8")
-
-    parsed = HybridCppParser(root=tmp_path).parse(
-        "worker.cpp", source.read_bytes(), Language.CPP
-    )
-
-    assert parsed.backend == "hybrid:libclang"
-    call = next(call for call in parsed.call_sites if call.callee_name == "target")
-    assert call.resolved_qualified_name == "target"

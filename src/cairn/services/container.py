@@ -239,16 +239,6 @@ class Container:
             status["graph_error"] = str(exc)
 
         status["parser_backend"] = self.settings.index.parser_backend
-        try:
-            from cairn.ingest.parsers.libclang_cpp import _cindex
-            status["libclang"] = _cindex() is not None
-        except Exception as exc:                       # pragma: no cover
-            status["libclang"] = False
-            status["libclang_error"] = str(exc)
-        if self.settings.index.parser_backend == "hybrid" and not status["libclang"]:
-            status["parser_degraded"] = (
-                "libclang is not installed; every file will parse with tree-sitter"
-            )
         return status
 
     def close(self) -> None:

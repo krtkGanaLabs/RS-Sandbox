@@ -98,7 +98,7 @@ class PrivacySettings(BaseModel):
 
 
 class IndexSettings(BaseModel):
-    parser_backend: str = "hybrid"
+    parser_backend: str = "treesitter"
     max_file_bytes: int = 2_000_000
     worker_threads: int = 0  # 0 = os.cpu_count()
     include_globs: list[str] = Field(

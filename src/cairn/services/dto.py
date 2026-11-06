@@ -105,9 +105,7 @@ class HealthResponse(BaseModel):
     low_ram_mode: bool = True
     approved_models: list[str] = Field(default_factory=list)
     graph_error: str | None = None
-    parser_backend: str = "hybrid"
-    libclang: bool = False
-    parser_degraded: str | None = None
+    parser_backend: str = "treesitter"
     version: str = "0.1.0"
 
 
