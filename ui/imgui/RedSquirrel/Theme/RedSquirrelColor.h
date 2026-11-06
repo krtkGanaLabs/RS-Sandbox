@@ -1,10 +1,10 @@
 #pragma once
 
-// Colour maths for the theme. No ImGui dependency, so it is unit-tested on its own.
+// Colour maths for the theme. No ImGui dependency.
 
 #include <string_view>
 
-namespace rs::theme
+namespace redsquirrel
 {
 	struct Rgba
 	{

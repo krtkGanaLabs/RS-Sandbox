@@ -1,13 +1,7 @@
 #pragma once
 
-// Semantic theme tokens (see docs/design/ui-spec.md).
-//
-// Resolved once per theme change from three layers:
-//   1. host colours (the current ImGuiStyle - APACE's theme or ours),
-//   2. derived values (surface levels, phases, states, mix ratios, contrast guard),
-//   3. optional overrides (ui.toml).
-// Widgets ask for tokens, never for literal colours or sizes. Resolution is a pure
-// function, so it is unit-tested without ImGui; only the UI thread holds the result.
+// Theme tokens: host colours -> derived values -> ui.toml overrides.
+// See docs/design/RedSquirrel_UiSpec.md. Widgets use tokens, never literal colours or sizes.
 
 #include <array>
 #include <map>
@@ -15,9 +9,9 @@
 #include <string_view>
 #include <vector>
 
-#include "Color.h"
+#include "RedSquirrelColor.h"
 
-namespace rs::theme
+namespace redsquirrel
 {
 	enum class Token
 	{
@@ -73,7 +67,7 @@ namespace rs::theme
 		float Scaled(float value) const { return (value * scale); }
 	};
 
-	struct Theme
+	struct RedSquirrelTheme
 	{
 		bool dark = true;
 		std::array<Rgba, static_cast<size_t>(Token::Count)> colors{};
@@ -95,6 +89,6 @@ namespace rs::theme
 
 	constexpr float MinimumTextContrast = 4.5f;   // WCAG AA
 
-	Theme Resolve(const HostColors& host, const Overrides& overrides = {}, float scale = 1.0f,
+	RedSquirrelTheme Resolve(const HostColors& host, const Overrides& overrides = {}, float scale = 1.0f,
 		std::vector<std::string>* problems = nullptr);
 }

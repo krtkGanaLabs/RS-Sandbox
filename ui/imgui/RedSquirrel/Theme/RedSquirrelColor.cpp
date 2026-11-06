@@ -1,9 +1,9 @@
-#include "Color.h"
+#include "RedSquirrelColor.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace rs::theme
+namespace redsquirrel
 {
 	namespace
 	{

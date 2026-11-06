@@ -1,4 +1,4 @@
-#include "ThemeImGui.h"
+#include "GUI_RedSquirrelGUI_RedSquirrelThemeRuntime.h"
 
 #include <cmath>
 #include <fstream>
@@ -7,7 +7,7 @@
 
 #include "imgui_internal.h"   // ShadeVertsLinearColorGradientKeepAlpha
 
-namespace rs::theme
+namespace redsquirrel
 {
 	namespace
 	{
@@ -31,12 +31,12 @@ namespace rs::theme
 		return host;
 	}
 
-	ThemeRuntime::ThemeRuntime(std::filesystem::path overridesFile, bool useHostAccent)
-		: overridesFile_(std::move(overridesFile)), useHostAccent_(useHostAccent)
+	GUI_RedSquirrelThemeRuntime::GUI_RedSquirrelThemeRuntime(std::filesystem::path overridesFile, bool useHostAccent)
+		: overridesPath(std::move(overridesFile)), followHostAccent(useHostAccent)
 	{
 	}
 
-	size_t ThemeRuntime::HostFingerprint() const
+	size_t GUI_RedSquirrelThemeRuntime::HostFingerprint() const
 	{
 		const ImGuiStyle& style = ImGui::GetStyle();
 		size_t seed = 0;
@@ -51,30 +51,30 @@ namespace rs::theme
 		return seed;
 	}
 
-	void ThemeRuntime::Refresh()
+	void GUI_RedSquirrelThemeRuntime::Refresh()
 	{
 		std::error_code error;
-		const bool hasOverrides = std::filesystem::exists(overridesFile_, error);
-		const auto stamp = hasOverrides ? std::filesystem::last_write_time(overridesFile_, error)
+		const bool hasOverrides = std::filesystem::exists(overridesPath, error);
+		const auto stamp = hasOverrides ? std::filesystem::last_write_time(overridesPath, error)
 			: std::filesystem::file_time_type{};
 		const size_t fingerprint = HostFingerprint();
-		if (resolved_ && fingerprint == hostFingerprint_ && stamp == overridesStamp_)
+		if (isResolved && fingerprint == hostFingerprint && stamp == overridesStamp)
 			return;
 
-		problems_.clear();
+		problems.clear();
 		Overrides overrides;
 		if (hasOverrides)
 		{
-			std::ifstream file(overridesFile_);
+			std::ifstream file(overridesPath);
 			std::stringstream text;
 			text << file.rdbuf();
-			overrides = Overrides::Parse(text.str(), &problems_);
+			overrides = Overrides::Parse(text.str(), &problems);
 		}
-		theme_ = Resolve(ReadHost(ImGui::GetStyle(), useHostAccent_), overrides,
-			ImGui::GetIO().FontGlobalScale, &problems_);
-		hostFingerprint_ = fingerprint;
-		overridesStamp_ = stamp;
-		resolved_ = true;
+		theme = Resolve(ReadHost(ImGui::GetStyle(), followHostAccent), overrides,
+			ImGui::GetIO().FontGlobalScale, &problems);
+		hostFingerprint = fingerprint;
+		overridesStamp = stamp;
+		isResolved = true;
 	}
 
 	void GradientRoundRect(ImDrawList* drawList, ImVec2 min, ImVec2 max, float rounding,

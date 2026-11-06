@@ -3,10 +3,10 @@
 #include <string>
 #include <vector>
 
-#include "Color.h"
-#include "Theme.h"
+#include "RedSquirrelColor.h"
+#include "RedSquirrelTheme.h"
 
-using namespace rs::theme;
+using namespace redsquirrel;
 
 namespace
 {
@@ -21,12 +21,12 @@ namespace
 	HostColors LightHost() { return { Hex("#F5F5F7"), Hex("#202124"), Hex("#C8C8CC"), {}, false }; }
 }
 
-TEST(ColorTest, ContrastOfBlackAndWhiteIsTwentyOne)
+TEST(RedSquirrelColor, ContrastOfBlackAndWhiteIsTwentyOne)
 {
 	EXPECT_NEAR(ContrastRatio(Rgba{ 0, 0, 0, 1 }, Rgba{ 1, 1, 1, 1 }), 21.0f, 0.01f);
 }
 
-TEST(ColorTest, HslRoundTripKeepsTheColor)
+TEST(RedSquirrelColor, HslRoundTripKeepsTheColor)
 {
 	const Rgba original = Hex("#D2552B");
 	const Rgba back = FromHsl(ToHsl(original));
@@ -35,14 +35,14 @@ TEST(ColorTest, HslRoundTripKeepsTheColor)
 	EXPECT_NEAR(back.blue, original.blue, 0.002f);
 }
 
-TEST(ColorTest, EnsureContrastLiftsUnreadableText)
+TEST(RedSquirrelColor, EnsureContrastLiftsUnreadableText)
 {
 	const Rgba surface = Hex("#1E1F22");
 	const Rgba fixed = EnsureContrast(Hex("#303035"), surface, 4.5f);
 	EXPECT_GE(ContrastRatio(fixed, surface), 4.5f);
 }
 
-TEST(ColorTest, ParseHexRejectsBadInput)
+TEST(RedSquirrelColor, ParseHexRejectsBadInput)
 {
 	Rgba color{ 0.5f, 0.5f, 0.5f, 1 };
 	EXPECT_FALSE(ParseHex("D2552B", color));
@@ -52,17 +52,17 @@ TEST(ColorTest, ParseHexRejectsBadInput)
 	EXPECT_NEAR(color.alpha, 128.0f / 255.0f, 0.001f);
 }
 
-TEST(ThemeTest, DetectsDarkAndLightHosts)
+TEST(RedSquirrelTheme, DetectsDarkAndLightHosts)
 {
 	EXPECT_TRUE(Resolve(DarkHost()).dark);
 	EXPECT_FALSE(Resolve(LightHost()).dark);
 }
 
-TEST(ThemeTest, AllTextIsReadableInBothThemes)
+TEST(RedSquirrelTheme, AllTextIsReadableInBothThemes)
 {
 	for (const HostColors& host : { DarkHost(), LightHost() })
 	{
-		const Theme theme = Resolve(host);
+		const RedSquirrelTheme theme = Resolve(host);
 		EXPECT_GE(ContrastRatio(theme.Get(Token::Text), theme.Get(Token::Surface2)), MinimumTextContrast);
 		EXPECT_GE(ContrastRatio(theme.Get(Token::TextSecondary), theme.Get(Token::Surface1)), MinimumTextContrast);
 		EXPECT_GE(ContrastRatio(theme.Get(Token::SynKeyword), theme.Get(Token::Surface2)), MinimumTextContrast);
@@ -74,29 +74,29 @@ TEST(ThemeTest, AllTextIsReadableInBothThemes)
 	}
 }
 
-TEST(ThemeTest, SurfacesStepAwayFromTheBackground)
+TEST(RedSquirrelTheme, SurfacesStepAwayFromTheBackground)
 {
-	const Theme dark = Resolve(DarkHost());
+	const RedSquirrelTheme dark = Resolve(DarkHost());
 	EXPECT_GT(RelativeLuminance(dark.Get(Token::Surface2)), RelativeLuminance(dark.Get(Token::Surface0)));
-	const Theme light = Resolve(LightHost());
+	const RedSquirrelTheme light = Resolve(LightHost());
 	EXPECT_LT(RelativeLuminance(light.Get(Token::Surface2)), RelativeLuminance(light.Get(Token::Surface0)));
 }
 
-TEST(ThemeTest, PhaseKeepsItsHueAcrossThemes)
+TEST(RedSquirrelTheme, PhaseKeepsItsHueAcrossThemes)
 {
 	const float darkHue = ToHsl(Resolve(DarkHost()).PhasePill(Phase::Planning).text).hueDegrees;
 	const float lightHue = ToHsl(Resolve(LightHost()).PhasePill(Phase::Planning).text).hueDegrees;
 	EXPECT_NEAR(darkHue, lightHue, 3.0f);
 }
 
-TEST(ThemeTest, TintsAreSolidMixesNotAlpha)
+TEST(RedSquirrelTheme, TintsAreSolidMixesNotAlpha)
 {
-	const Theme theme = Resolve(DarkHost());
+	const RedSquirrelTheme theme = Resolve(DarkHost());
 	EXPECT_NEAR(theme.Get(Token::UserTintStart).alpha, 1.0f, 0.0001f);
 	EXPECT_NEAR(theme.Get(Token::DiffAdd).alpha, 1.0f, 0.0001f);
 }
 
-TEST(ThemeTest, HostAccentWinsOverTheDefault)
+TEST(RedSquirrelTheme, HostAccentWinsOverTheDefault)
 {
 	HostColors host = DarkHost();
 	host.accent = Hex("#3D7EFF");
@@ -105,21 +105,21 @@ TEST(ThemeTest, HostAccentWinsOverTheDefault)
 	EXPECT_NEAR(Resolve(DarkHost()).Get(Token::Accent).red, Hex("#D2552B").red, 0.001f);
 }
 
-TEST(ThemeTest, OverridesApplyAndProblemsAreReportedNotFatal)
+TEST(RedSquirrelTheme, OverridesApplyAndProblemsAreReportedNotFatal)
 {
 	std::vector<std::string> problems;
 	const Overrides overrides = Overrides::Parse(
 		"# my team colours\n[theme]\naccent = \"#00FF00\"\nradius_medium = 12\n"
 		"surface1 = \"not-a-colour\"\nmystery = 3\nbroken line\n", &problems);
-	const Theme theme = Resolve(DarkHost(), overrides, 1.0f, &problems);
+	const RedSquirrelTheme theme = Resolve(DarkHost(), overrides, 1.0f, &problems);
 	EXPECT_NEAR(theme.Get(Token::Accent).green, 1.0f, 0.001f);
 	EXPECT_NEAR(theme.metrics.radiusMedium, 12.0f, 0.001f);
 	EXPECT_EQ(problems.size(), 3u);   // broken line, bad colour, unknown key
 }
 
-TEST(ThemeTest, MetricsScaleWithTheHost)
+TEST(RedSquirrelTheme, MetricsScaleWithTheHost)
 {
-	const Theme theme = Resolve(DarkHost(), {}, 1.5f);
+	const RedSquirrelTheme theme = Resolve(DarkHost(), {}, 1.5f);
 	EXPECT_NEAR(theme.metrics.Space(4), 24.0f, 0.001f);
 	EXPECT_NEAR(theme.metrics.Space(99), 48.0f, 0.001f);
 }

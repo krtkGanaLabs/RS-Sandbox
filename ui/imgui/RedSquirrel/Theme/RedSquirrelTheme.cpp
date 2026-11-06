@@ -1,10 +1,10 @@
-#include "Theme.h"
+#include "RedSquirrelTheme.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
 
-namespace rs::theme
+namespace redsquirrel
 {
 	namespace
 	{
@@ -115,10 +115,10 @@ namespace rs::theme
 		return result;
 	}
 
-	Theme Resolve(const HostColors& host, const Overrides& overrides, float scale,
+	RedSquirrelTheme Resolve(const HostColors& host, const Overrides& overrides, float scale,
 		std::vector<std::string>* problems)
 	{
-		Theme theme;
+		RedSquirrelTheme theme;
 		theme.metrics.scale = scale;
 		const bool dark = IsDark(host.windowBackground);
 		theme.dark = dark;
