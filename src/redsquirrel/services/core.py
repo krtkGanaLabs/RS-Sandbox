@@ -348,6 +348,12 @@ class CairnCore:
             for pin in self._container.chat.pinned(ConversationId(conversation_id))
         ]
 
+    def atlas(self, repo_id: str) -> dict[str, Any]:
+        """The repository overview built after the last index run (empty before the first)."""
+        from redsquirrel.graph.atlas import load_atlas
+
+        return load_atlas(self._container.db, repo_id) or {}
+
     def get_proposal(self, proposal_id: str) -> dict[str, Any]:
         proposal = self._container.proposal_service.get(ProposalId(proposal_id))
         if proposal is None:

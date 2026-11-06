@@ -56,3 +56,11 @@ def impact_of_file(ctx: ToolContext, rel_path: str, limit: int = 40) -> dict[str
     callers. This is the tool behind 'what breaks if I change this'."""
     rows = ctx.graph.run("impact_of_file", repo_id=ctx.repo_id, rel_path=rel_path, limit=limit)
     return rows[0] if rows else {"dependent_files": [], "external_callers": []}
+
+
+@tool_step("repo_overview")
+def repo_overview(ctx: ToolContext) -> dict[str, Any]:
+    """The atlas from the last index run: modules, hotspots, hierarchies, entry points."""
+    from redsquirrel.graph.atlas import load_atlas
+
+    return load_atlas(ctx.files.db, str(ctx.repo_id)) or {"note": "not built yet; index the repository"}

@@ -78,6 +78,7 @@ class IndexingService:
                 try:
                     pipeline.run(repo, IndexOptions(full=full, max_files=max_files), progress)
                     self.repos.mark_indexed(repo_id)
+                    self._rebuild_atlas(repo_id)
                 except Exception:
                     log.exception("indexing failed for %s", repo.name)
 
@@ -86,6 +87,16 @@ class IndexingService:
             self._progress[repo_id] = {"stage": "queued"}
             thread.start()
             return repo_id
+
+    def _rebuild_atlas(self, repo_id: RepoId) -> None:
+        """The atlas follows the index; a failure here never fails the index run."""
+        from redsquirrel.graph.atlas import build_atlas, save_atlas
+
+        try:
+            save_atlas(self.files.db, repo_id, build_atlas(
+                self.files.db, repo_id, self.settings.retrieval.min_edge_confidence))
+        except Exception:  # noqa: BLE001
+            log.exception("atlas rebuild failed for %s", repo_id)
 
     def status(self, repo_id: RepoId) -> dict[str, Any]:
         run = self.runs.latest(repo_id)

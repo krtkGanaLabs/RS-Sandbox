@@ -76,6 +76,10 @@ CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec("impact_of_file", "What a change to this file could affect: dependent files and "
              "external callers.", _params(["rel_path"], rel_path=_PATH, limit=_INT), READ,
              graph_tools.impact_of_file),
+    ToolSpec("repo_overview", "Overview of the whole repository: modules and how they include "
+             "each other, most-called and most-calling functions, class hierarchies, entry points. "
+             "Start here for questions about architecture or where things live.",
+             _params([]), READ, graph_tools.repo_overview),
     ToolSpec("repo_stats", "Counts of indexed files, symbols and graph nodes.", _params([]), READ,
              repo_tools.repo_stats),
     ToolSpec("recall", "Facts, decisions and notes remembered for this repository and user. "
