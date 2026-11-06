@@ -41,6 +41,10 @@ enum class EventType {
     Trace,
     GraphQueries,
     GraphQuery,
+    Models,
+    CheckModel,
+    Atlas,
+    Recall,
 };
 
 struct Event {
@@ -86,7 +90,13 @@ public:
     void NewConversation(const std::string& repoId, const std::string& title);
     void ListConversations(const std::string& repoId);
     void GetMessages(const std::string& conversationId);
-    void Ask(const std::string& conversationId, const std::string& question);
+    // mode: "ask" or "build"; model: "provider:model", empty for the default profile.
+    void Ask(const std::string& conversationId, const std::string& question,
+             const std::string& mode = "ask", const std::string& model = "");
+    void GetModels();
+    void CheckModel(const std::string& target);
+    void GetAtlas(const std::string& repoId);
+    void Recall(const std::string& repoId, const std::string& query);
     void Resume(
         const std::string& conversationId,
         const std::string& decision,

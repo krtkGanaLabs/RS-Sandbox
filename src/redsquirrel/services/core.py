@@ -369,6 +369,10 @@ class CairnCore:
         except Exception as exc:  # noqa: BLE001 - reported to the UI, not raised
             return {"target": target, "ok": False, "error": str(exc)}
 
+    def recall(self, repo_id: str, query: str = "") -> list[dict[str, Any]]:
+        """Remembered entries for this repository and user, newest first."""
+        return [dataclasses.asdict(entry) for entry in self._container.memory.recall(repo_id, query)]
+
     def atlas(self, repo_id: str) -> dict[str, Any]:
         """The repository overview built after the last index run (empty before the first)."""
         from redsquirrel.graph.atlas import load_atlas

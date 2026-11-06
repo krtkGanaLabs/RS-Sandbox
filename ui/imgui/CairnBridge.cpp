@@ -216,6 +216,18 @@ Event CairnBridge::RunJob(const Job& job) {
         case EventType::GraphQueries:
             result = python_->core.attr("graph_queries")();
             break;
+        case EventType::Models:
+            result = python_->core.attr("models")();
+            break;
+        case EventType::CheckModel:
+            result = python_->core.attr("check_model")(job.ctxStr);
+            break;
+        case EventType::Atlas:
+            result = python_->core.attr("atlas")(job.ctxRepo);
+            break;
+        case EventType::Recall:
+            result = python_->core.attr("recall")(job.ctxRepo, job.ctxStr);
+            break;
         case EventType::GraphQuery:
             result = python_->core.attr("run_graph_query")(
                 job.ctxRepo,
@@ -404,11 +416,13 @@ void CairnBridge::GetMessages(const std::string& conversationId) {
 
 void CairnBridge::Ask(
     const std::string& conversationId,
-    const std::string& question
+    const std::string& question,
+    const std::string& mode,
+    const std::string& model
 ) {
     Job job;
     job.type = EventType::Ask;
-    job.body = Json({{"question", question}}).dump();
+    job.body = Json({{"question", question}, {"mode", mode}, {"model", model}}).dump();
     job.ctxStr = conversationId;
     job.streaming = true;
     Enqueue(std::move(job));
@@ -473,6 +487,34 @@ void CairnBridge::GetTrace(const std::string& traceId) {
     Job job;
     job.type = EventType::Trace;
     job.ctxStr = traceId;
+    Enqueue(std::move(job));
+}
+
+void CairnBridge::GetModels() {
+    Job job;
+    job.type = EventType::Models;
+    Enqueue(std::move(job));
+}
+
+void CairnBridge::CheckModel(const std::string& target) {
+    Job job;
+    job.type = EventType::CheckModel;
+    job.ctxStr = target;
+    Enqueue(std::move(job));
+}
+
+void CairnBridge::GetAtlas(const std::string& repoId) {
+    Job job;
+    job.type = EventType::Atlas;
+    job.ctxRepo = repoId;
+    Enqueue(std::move(job));
+}
+
+void CairnBridge::Recall(const std::string& repoId, const std::string& query) {
+    Job job;
+    job.type = EventType::Recall;
+    job.ctxRepo = repoId;
+    job.ctxStr = query;
     Enqueue(std::move(job));
 }
 
