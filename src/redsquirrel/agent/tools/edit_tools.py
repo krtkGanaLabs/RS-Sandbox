@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from redsquirrel.agent.tools.base import ToolContext, tool_step
+from redsquirrel.agent.tools.diff_tools import DiffToolContext, create_proposal
 
 
 class EditRefused(ValueError):
@@ -28,9 +29,9 @@ def propose_change(ctx: ToolContext, rel_path: str, old_text: str, new_text: str
     if matches != 1:
         raise EditRefused(f"old_text must occur exactly once in {rel_path}; found {matches}. "
                           "Read the file again and copy the span exactly.")
-    proposal = ctx.proposals.create_many(
-        ctx.repo_id, ctx.conversation_id, ctx.root,
-        {rel_path: original.replace(old_text, new_text, 1)}, summary,
+    if old_text == new_text:
+        raise EditRefused("new_text is identical to old_text; there is nothing to change")
+    return create_proposal(
+        DiffToolContext(tools=ctx, proposals=ctx.proposals, conversation_id=ctx.conversation_id),
+        rel_path=rel_path, proposed_text=original.replace(old_text, new_text, 1), summary=summary,
     )
-    return {"proposal_id": str(proposal.id), "rel_path": rel_path,
-            "status": "awaiting_approval"}

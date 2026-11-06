@@ -40,7 +40,8 @@ class LoopLimits:
 @dataclass(slots=True)
 class LoopResult:
     answer: str
-    proposal_id: str | None = None
+    proposal: dict[str, Any] | None = None
+    """The edit tool's full result (id, path, diff) when the run ended in a proposal."""
     rounds: int = 0
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     usage: list[dict[str, int]] = field(default_factory=list)
@@ -81,14 +82,14 @@ def run_tool_loop(model: ChatModel, system: str, history: list[ChatMessage],
         calls = turn.tool_calls[: limits.max_calls_per_round]
         messages.append(ChatMessage("assistant", turn.text, tool_calls=calls))
         for call in calls:
-            text, failed = _execute(call, tools, ctx, cache)
+            text, failed, raw = _execute(call, tools, ctx, cache)
             result.tool_calls.append({"name": call.name, "arguments": call.arguments,
                                       "error": failed})
             emit({"type": "tool", "name": call.name, "error": failed})
             messages.append(ChatMessage("tool", text, tool_call_id=call.id, is_error=failed))
             spec = tools.get(call.name)
-            if spec is not None and spec.tier == EDIT and not failed:
-                result.proposal_id = json.loads(text).get("proposal_id")
+            if spec is not None and spec.tier == EDIT and not failed:  # stop: a person decides next
+                result.proposal = raw if isinstance(raw, dict) else {"result": raw}
                 result.answer = turn.text or "I prepared a change for your review."
                 return result
 
@@ -103,20 +104,22 @@ def run_tool_loop(model: ChatModel, system: str, history: list[ChatMessage],
 
 
 def _execute(call: ToolCall, tools: dict[str, ToolSpec], ctx: ToolContext,
-             cache: dict[str, tuple[str, bool]]) -> tuple[str, bool]:
+             cache: dict[str, tuple[str, bool, Any]]) -> tuple[str, bool, Any]:
+    """Returns (text for the model, failed, raw result)."""
     spec = tools.get(call.name)
     if spec is None:
-        return f"unknown tool {call.name!r}; available: {sorted(tools)}", True
+        return f"unknown tool {call.name!r}; available: {sorted(tools)}", True, None
     key = call.name + json.dumps(call.arguments, sort_keys=True, default=str)
     if spec.tier != EDIT and key in cache:
         return cache[key]
     try:
-        outcome = (_render(spec.fn(ctx, **call.arguments), spec.max_result_chars), False)
+        raw = spec.fn(ctx, **call.arguments)
+        outcome = (_render(raw, spec.max_result_chars), False, raw)
     except TypeError as exc:   # wrong or missing arguments from the model
-        outcome = (f"bad arguments for {call.name}: {exc}", True)
+        outcome = (f"bad arguments for {call.name}: {exc}", True, None)
     except Exception as exc:   # noqa: BLE001 - a failing tool is reported to the model, not raised
         log.info("tool %s failed: %s", call.name, exc)
-        outcome = (f"{call.name} failed: {exc}", True)
+        outcome = (f"{call.name} failed: {exc}", True, None)
     if spec.tier != EDIT:
         cache[key] = outcome
     return outcome

@@ -55,6 +55,18 @@ class ChatService:
 
     def _graph(self, deps: AgentDeps) -> Any:
         """Compile whichever topology is configured."""
+        if self.c.settings.agent_mode == "tool_loop":
+            if hasattr(deps.llm, "chat"):
+                from redsquirrel.agent.loop_workflow import build_tool_loop_workflow
+                from redsquirrel.agent.tool_loop import LoopLimits
+
+                return build_tool_loop_workflow(
+                    deps, self.c.apply_service, self.c.checkpointer,
+                    tiers=set(self.c.settings.tool_tiers),
+                    limits=LoopLimits(max_rounds=self.c.settings.loop_max_rounds),
+                )
+            log.warning("backend %s has no tool calling; using the fixed workflow",
+                        type(deps.llm).__name__)
         if self.c.settings.agent_models.enabled and self.c.settings.agent_models.max_agents > 1:
             from redsquirrel.agent.agent_system import build_refactored_agent_graph
             return build_refactored_agent_graph(

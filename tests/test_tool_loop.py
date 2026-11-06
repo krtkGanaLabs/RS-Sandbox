@@ -69,7 +69,7 @@ def test_results_are_truncated_before_the_model_sees_them() -> None:
 def test_an_edit_stops_the_loop_with_a_proposal_for_approval() -> None:
     model = ScriptedModel(_call("propose_change", rel_path="a", old_text="x", new_text="y", summary="s"))
     result = run_tool_loop(model, "sys", [ChatMessage("user", "fix it")], _tools([]), CTX)
-    assert result.proposal_id == "p-1" and result.rounds == 1
+    assert result.proposal["proposal_id"] == "p-1" and result.rounds == 1
 
 
 def test_budget_ends_with_a_final_answer_and_no_tools_offered() -> None:
