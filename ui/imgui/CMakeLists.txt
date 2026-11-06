@@ -160,3 +160,24 @@ target_compile_definitions(cairn_gui_embed PRIVATE
 )
 
 install(TARGETS cairn_gui RUNTIME DESTINATION .)
+
+# --- unit tests (GoogleTest) ------------------------------------------------
+# Offline by design: point GTEST_ROOT at a local googletest source folder, e.g.
+# APACE's ExternalLibraries/src/googletest, or have an installed GTest package.
+#   cmake -DREDSQUIRREL_BUILD_TESTS=ON -DGTEST_ROOT=<path> ..
+option(REDSQUIRREL_BUILD_TESTS "Build the GoogleTest unit tests" OFF)
+if(REDSQUIRREL_BUILD_TESTS)
+    set(GTEST_ROOT "" CACHE PATH "Local googletest source folder")
+    if(GTEST_ROOT AND EXISTS "${GTEST_ROOT}/src/gtest-all.cc")
+        add_library(rs_gtest STATIC "${GTEST_ROOT}/src/gtest-all.cc" "${GTEST_ROOT}/src/gtest_main.cc")
+        target_include_directories(rs_gtest PUBLIC "${GTEST_ROOT}/include" PRIVATE "${GTEST_ROOT}")
+        set(RS_GTEST_LIBS rs_gtest)
+    else()
+        find_package(GTest REQUIRED)
+        set(RS_GTEST_LIBS GTest::gtest_main)
+    endif()
+    add_executable(redsquirrel_tests tests/LoggerTests.cpp)
+    target_link_libraries(redsquirrel_tests PRIVATE rs_log ${RS_GTEST_LIBS})
+    enable_testing()
+    add_test(NAME redsquirrel_tests COMMAND redsquirrel_tests)
+endif()
