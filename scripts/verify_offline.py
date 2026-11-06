@@ -1856,7 +1856,7 @@ def _allowed_models_enforced():
     `allowed_models` existed as a setting with nothing reading it, so an
     unapproved model was only discovered when generation failed - by which
     point the operator believes the tool is approved-models-only and it is not.
-    Asserted on the source, because `model_registry` imports pydantic and this
+    Asserted on the source, because `model_registry` pulls in the llm package and this
     verifier runs with zero third-party packages installed.
     """
     source = (SRC / "cairn" / "llm" / "llama_backend.py").read_text(encoding="utf-8")

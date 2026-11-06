@@ -1,19 +1,24 @@
 """Configuration. Local-only by construction.
 
-Precedence: environment (``CAIRN_*``) > ``config/local.toml`` > defaults.
-Nested settings use ``__``, e.g. ``CAIRN_LLM__MODEL_PATH``.
+Precedence: environment (``CAIRN_*``) > ``config.toml`` > defaults.
+Nested settings use ``__``, e.g. ``CAIRN_LLM__MODEL_PATH``. The config file is
+``<data_dir>/config.toml`` (per user), or the path in ``CAIRN_CONFIG``.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
+from typing import Mapping
 
-from pydantic import BaseModel, Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from dataclasses import field
 
-class LlmSettings(BaseModel):
+from cairn.domain.records import check_range, record
+
+@record
+class LlmSettings:
     model_path: Path = Path("D:/0_Code/CodeAnalysis_Agentic/third_party/GGUF/qwen2.5-1.5b-instruct-q5_k_m.gguf")
     n_ctx: int = 8192
     n_threads: int = 0
@@ -25,40 +30,49 @@ class LlmSettings(BaseModel):
     top_k: int = 40
     min_p: float = 0.05
     repeat_penalty: float = 1.1
-    allowed_models: list[str] = Field(default_factory=list)
+    allowed_models: list[str] = field(default_factory=list)
     """Allowlist of approved GGUF filenames or SHA-256 hashes."""
 
 
-class AgentModelTierSettings(BaseModel):
+@record
+class AgentModelTierSettings:
     """Per-role prompt budget and sampler override for one shared context."""
 
     num_ctx: int
     temperature: float = 0.0
 
 
-class AgentModelsSettings(BaseModel):
+@record
+class AgentModelsSettings:
     """Small planner, capable code worker, and small presentation model."""
 
-    supervisor: AgentModelTierSettings = Field(default_factory=lambda: AgentModelTierSettings(
+    supervisor: AgentModelTierSettings = field(default_factory=lambda: AgentModelTierSettings(
         num_ctx=1024
     ))
-    worker: AgentModelTierSettings = Field(default_factory=lambda: AgentModelTierSettings(
+    worker: AgentModelTierSettings = field(default_factory=lambda: AgentModelTierSettings(
         num_ctx=4096, temperature=0.1
     ))
-    synthesizer: AgentModelTierSettings = Field(default_factory=lambda: AgentModelTierSettings(
+    synthesizer: AgentModelTierSettings = field(default_factory=lambda: AgentModelTierSettings(
         num_ctx=2048
     ))
-    max_subtasks: int = Field(default=4, ge=1, le=8)
-    max_correction_attempts: int = Field(default=2, ge=0, le=4)
-    max_evidence_rounds: int = Field(default=2, ge=0, le=3)
-    max_agents: int = Field(default=2, ge=1, le=2)
-    approved_models: list[str] = Field(default_factory=list)
+    max_subtasks: int = 4
+    max_correction_attempts: int = 2
+    max_evidence_rounds: int = 2
+    max_agents: int = 2
+    approved_models: list[str] = field(default_factory=list)
     low_ram_mode: bool = True
 
     enabled: bool = True
 
+    def __post_init__(self) -> None:
+        check_range("agent_models", "max_subtasks", self.max_subtasks, 1, 8)
+        check_range("agent_models", "max_correction_attempts", self.max_correction_attempts, 0, 4)
+        check_range("agent_models", "max_evidence_rounds", self.max_evidence_rounds, 0, 3)
+        check_range("agent_models", "max_agents", self.max_agents, 1, 2)
 
-class AgentRuntimeLimits(BaseModel):
+
+@record
+class AgentRuntimeLimits:
     context_token_budget: int = 3500
     max_chunks: int = 8
     max_graph_facts: int = 20
@@ -84,7 +98,8 @@ def agent_runtime_limits(settings: "Settings") -> AgentRuntimeLimits:
     return AgentRuntimeLimits()
 
 
-class PrivacySettings(BaseModel):
+@record
+class PrivacySettings:
     """Controls over what the tool keeps on disk."""
 
     store_trace_payloads: bool = False
@@ -97,16 +112,17 @@ class PrivacySettings(BaseModel):
     """Delete a conversation's suspended agent state once its run finishes."""
 
 
-class IndexSettings(BaseModel):
+@record
+class IndexSettings:
     parser_backend: str = "treesitter"
     max_file_bytes: int = 2_000_000
     worker_threads: int = 0  # 0 = os.cpu_count()
-    include_globs: list[str] = Field(
+    include_globs: list[str] = field(
         default_factory=lambda: ["**/*.c", "**/*.cc", "**/*.cpp", "**/*.cxx",
                                  "**/*.ixx", "**/*.cppm",
                                  "**/*.h", "**/*.hh", "**/*.hpp", "**/*.hxx", "**/*.inl"]
     )
-    doc_globs: list[str] = Field(
+    doc_globs: list[str] = field(
         default_factory=lambda: [
             "**/*.md", "**/*.markdown", "**/*.rst", "**/*.txt", "**/*.adoc",
             "**/CMakeLists.txt", "**/*.cmake", "**/meson.build",
@@ -115,10 +131,10 @@ class IndexSettings(BaseModel):
     )
     """Documentation and build files: indexed and searchable, never parsed."""
 
-    doc_max_bytes: int = Field(default=400_000, ge=1_000)
+    doc_max_bytes: int = 400_000
     """Cap document size so one large file does not dominate the index."""
 
-    exclude_globs: list[str] = Field(
+    exclude_globs: list[str] = field(
         default_factory=lambda: [
             # protobuf / flatbuffers / gRPC
             "**/*.pb.cc", "**/*.pb.h", "**/*_generated.h", "**/*.grpc.pb.*",
@@ -129,9 +145,9 @@ class IndexSettings(BaseModel):
             # lexer/parser output
             "**/lex.yy.c", "**/*.tab.c", "**/*.tab.h",
         ],
-        description="Path patterns excluded even when the directory is indexed.",
+        metadata={"description": "Path patterns excluded even when the directory is indexed."},
     )
-    exclude_dirs: list[str] = Field(
+    exclude_dirs: list[str] = field(
         default_factory=lambda: [
             # version control and editor state
             ".git", ".svn", ".vs", ".vscode", ".idea",
@@ -150,8 +166,12 @@ class IndexSettings(BaseModel):
         ]
     )
 
+    def __post_init__(self) -> None:
+        check_range("index", "doc_max_bytes", self.doc_max_bytes, 1_000)
 
-class RetrievalSettings(BaseModel):
+
+@record
+class RetrievalSettings:
     context_token_budget: int = 5000
     """Hard ceiling on retrieved code + facts."""
     max_chunks: int = 12
@@ -166,21 +186,38 @@ class RetrievalSettings(BaseModel):
     """How many declared types a repository overview lists."""
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_prefix="CAIRN_",
-        env_nested_delimiter="__",
-        env_file=".env",
-        extra="ignore",
-    )
-
-    data_dir: Path = Field(default_factory=lambda: _default_data_dir())
+@record
+class Settings:
+    data_dir: Path = field(default_factory=lambda: _default_data_dir())
     log_level: str = "INFO"
-    llm: LlmSettings = Field(default_factory=LlmSettings)
-    agent_models: AgentModelsSettings = Field(default_factory=AgentModelsSettings)
-    privacy: PrivacySettings = Field(default_factory=PrivacySettings)
-    index: IndexSettings = Field(default_factory=IndexSettings)
-    retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
+    llm: LlmSettings = field(default_factory=LlmSettings)
+    agent_models: AgentModelsSettings = field(default_factory=AgentModelsSettings)
+    privacy: PrivacySettings = field(default_factory=PrivacySettings)
+    index: IndexSettings = field(default_factory=IndexSettings)
+    retrieval: RetrievalSettings = field(default_factory=RetrievalSettings)
+
+    @classmethod
+    def load(cls, env: Mapping[str, str] | None = None) -> "Settings":
+        """Defaults, then the per-user config file, then ``CAIRN_*`` variables."""
+        env = os.environ if env is None else env
+        data: dict = {}
+        config_path = env.get("CAIRN_CONFIG")
+        if config_path is None:
+            data_dir = Path(env["CAIRN_DATA_DIR"]) if "CAIRN_DATA_DIR" in env else _default_data_dir()
+            config_path = str(data_dir / "config.toml")
+        if Path(config_path).is_file():
+            import tomllib
+
+            data = tomllib.loads(Path(config_path).read_text(encoding="utf-8"))
+        for key, raw in env.items():
+            if not key.startswith("CAIRN_") or key == "CAIRN_CONFIG":
+                continue
+            parts = key[len("CAIRN_"):].lower().split("__")
+            node = data
+            for part in parts[:-1]:
+                node = node.setdefault(part, {})
+            node[parts[-1]] = _parse_env_value(raw)
+        return cls(**data)
 
     @property
     def db_path(self) -> Path:
@@ -218,6 +255,14 @@ class Settings(BaseSettings):
                 os.environ[var] = "false"  # these mean "trace" when true
 
 
+def _parse_env_value(raw: str):
+    """JSON when it parses (numbers, booleans, lists), otherwise the raw text."""
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw
+
+
 def _default_data_dir() -> Path:
     """Per-platform application data directory.
 
@@ -240,7 +285,7 @@ _settings: Settings | None = None
 def get_settings() -> Settings:
     global _settings
     if _settings is None:
-        _settings = Settings()
+        _settings = Settings.load()
         _settings.ensure_dirs()
         _settings.disable_third_party_telemetry()
     return _settings

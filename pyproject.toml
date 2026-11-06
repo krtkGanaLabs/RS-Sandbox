@@ -4,8 +4,6 @@ version = "0.1.0"
 description = "Fully local, offline AI-assisted code analysis for proprietary C++ codebases"
 requires-python = ">=3.11"
 dependencies = [
-  "pydantic>=2.7",
-  "pydantic-settings>=2.3",
   "llama-cpp-python==0.3.21",
   "langgraph>=0.2",
   "langgraph-checkpoint-sqlite>=2.0",

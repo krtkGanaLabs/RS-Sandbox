@@ -17,6 +17,7 @@ from cairn.services.dto import (
     OpenRepoRequest,
     PinRequest,
     ResumeRequest,
+    to_json,
 )
 
 RESET, DIM, RED, GREEN, CYAN, BOLD = (
@@ -150,7 +151,7 @@ def cmd_index(args: argparse.Namespace) -> int:
             IndexRequest(full=args.full, max_files=args.max_files),
         )
         status = _wait_for_index(core, repository.id)
-        print(core.repository(repository.id).model_dump_json(indent=2))
+        print(json.dumps(json.loads(to_json(core.repository(repository.id))), indent=2))
         run = status.get("run") or {}
         return 0 if run.get("status") != "failed" else 1
     finally:

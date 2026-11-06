@@ -5,15 +5,19 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from dataclasses import field
+
+from cairn.domain.records import record, to_plain
 
 
-class OpenRepoRequest(BaseModel):
+@record
+class OpenRepoRequest:
     root_path: str
     name: str | None = None
 
 
-class RepoSummary(BaseModel):
+@record
+class RepoSummary:
     id: str
     name: str
     root_path: str
@@ -23,19 +27,22 @@ class RepoSummary(BaseModel):
     symbols: int = 0
 
 
-class IndexRequest(BaseModel):
+@record
+class IndexRequest:
     full: bool = False
     max_files: int | None = None
 
 
-class FileEntry(BaseModel):
+@record
+class FileEntry:
     rel_path: str
     language: str
     size_bytes: int
     parse_status: str
 
 
-class FileContent(BaseModel):
+@record
+class FileContent:
     rel_path: str
     start_line: int
     end_line: int
@@ -44,16 +51,23 @@ class FileContent(BaseModel):
     text: str
 
 
-class NewConversation(BaseModel):
+@record
+class NewConversation:
     repo_id: str
     title: str = "New conversation"
 
 
-class AskRequest(BaseModel):
-    question: str = Field(min_length=1)
+@record
+class AskRequest:
+    question: str
+
+    def __post_init__(self) -> None:
+        if not self.question:
+            raise ValueError("question must not be empty")
 
 
-class Citation(BaseModel):
+@record
+class Citation:
     rel_path: str
     start_line: int | None = None
     end_line: int | None = None
@@ -61,36 +75,41 @@ class Citation(BaseModel):
     source: str = "lexical"
 
 
-class AskResponse(BaseModel):
+@record
+class AskResponse:
     status: Literal["completed", "awaiting_approval"]
     answer: str = ""
-    citations: list[Citation] = Field(default_factory=list)
+    citations: list[Citation] = field(default_factory=list)
     intent: str | None = None
     proposal_id: str | None = None
     trace_id: str | None = None
     context_tokens: int = 0
     dropped_chunks: int = 0
-    final_payload: dict[str, Any] = Field(default_factory=dict)
-    context_provenance: list[dict[str, Any]] = Field(default_factory=list)
-    degraded_reasons: list[str] = Field(default_factory=list)
+    final_payload: dict[str, Any] = field(default_factory=dict)
+    context_provenance: list[dict[str, Any]] = field(default_factory=list)
+    degraded_reasons: list[str] = field(default_factory=list)
     interrupt: dict[str, Any] | None = None
 
 
-class ResumeRequest(BaseModel):
+@record
+class ResumeRequest:
     decision: Literal["approve", "reject", "revise"]
     note: str = ""
 
 
-class PinRequest(BaseModel):
+@record
+class PinRequest:
     rel_path: str
 
 
-class GraphQueryRequest(BaseModel):
+@record
+class GraphQueryRequest:
     name: str
-    params: dict[str, Any] = Field(default_factory=dict)
+    params: dict[str, Any] = field(default_factory=dict)
 
 
-class HealthResponse(BaseModel):
+@record
+class HealthResponse:
     ok: bool
     sqlite: bool
     model: bool
@@ -103,16 +122,11 @@ class HealthResponse(BaseModel):
     n_gpu_layers: int
     agent_budget: int = 2
     low_ram_mode: bool = True
-    approved_models: list[str] = Field(default_factory=list)
+    approved_models: list[str] = field(default_factory=list)
     graph_error: str | None = None
     parser_backend: str = "treesitter"
     version: str = "0.1.0"
 
 
 def to_json(value: Any) -> str:
-    def convert(item: Any) -> Any:
-        if isinstance(item, BaseModel):
-            return item.model_dump(mode="json")
-        raise TypeError(f"{type(item).__name__} is not JSON serializable")
-
-    return json.dumps(value, default=convert, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(value, default=to_plain, ensure_ascii=False, separators=(",", ":"))
