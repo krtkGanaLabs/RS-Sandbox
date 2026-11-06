@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from cairn.agent.agent_system import (
+from redsquirrel.agent.agent_system import (
     _route_after_approval,
     _route_after_propose,
     _route_after_synthesizer,
@@ -13,13 +13,13 @@ from cairn.agent.agent_system import (
     make_verifier,
     route_after_verifier,
 )
-from cairn.agent.state import APPROVE, REJECT, REVISE
-from cairn.config import RetrievalSettings, Settings
-from cairn.domain.ids import FileId, RepoId, SymbolId
-from cairn.domain.models import Language, SourceFile, Symbol, SymbolKind
-from cairn.llm.model_registry import AgentModelRegistry
-from cairn.retrieval.ast_pruner import AstPruner
-from cairn.retrieval.graph_expand import Expansion
+from redsquirrel.agent.state import APPROVE, REJECT, REVISE
+from redsquirrel.config import RetrievalSettings, Settings
+from redsquirrel.domain.ids import FileId, RepoId, SymbolId
+from redsquirrel.domain.models import Language, SourceFile, Symbol, SymbolKind
+from redsquirrel.llm.model_registry import AgentModelRegistry
+from redsquirrel.retrieval.ast_pruner import AstPruner
+from redsquirrel.retrieval.graph_expand import Expansion
 
 
 class _Completion:

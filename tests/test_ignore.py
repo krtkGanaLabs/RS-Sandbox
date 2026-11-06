@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cairn.config import IndexSettings
-from cairn.domain.models import Language
-from cairn.ingest.ignore import IgnoreRules, language_for
+from redsquirrel.config import IndexSettings
+from redsquirrel.domain.models import Language
+from redsquirrel.ingest.ignore import IgnoreRules, language_for
 
 
 def _default_rules() -> IgnoreRules:

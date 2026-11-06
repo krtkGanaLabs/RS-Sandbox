@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "cairn"
+SRC = Path(__file__).resolve().parents[1] / "src" / "redsquirrel"
 
 # Each layer may import itself and anything to its left.
 LAYERS: list[tuple[str, ...]] = [
@@ -37,11 +37,11 @@ def _imports(path: Path) -> list[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     out: list[str] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("cairn."):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("redsquirrel."):
             out.append(node.module.split(".")[1])
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.startswith("cairn."):
+                if alias.name.startswith("redsquirrel."):
                     out.append(alias.name.split(".")[1])
     return out
 
@@ -56,7 +56,7 @@ def test_no_upward_imports(path: Path) -> None:
         if imported not in _RANK:
             continue
         assert _RANK[imported] <= own_rank, (
-            f"{path.relative_to(SRC)} (layer '{layer}') imports 'cairn.{imported}', "
+            f"{path.relative_to(SRC)} (layer '{layer}') imports 'redsquirrel.{imported}', "
             f"which sits in a higher layer. Dependencies must point downward."
         )
 
@@ -65,7 +65,7 @@ def test_domain_imports_nothing_from_cca() -> None:
     for path in (SRC / "domain").rglob("*.py"):
         for imported in _imports(path):
             assert imported == "domain", (
-                f"cairn/domain/{path.name} imports cairn.{imported}; the domain layer must "
+                f"redsquirrel/domain/{path.name} imports redsquirrel.{imported}; the domain layer must "
                 "depend only on the standard library."
             )
 
@@ -85,7 +85,7 @@ def test_cli_imports_only_services() -> None:
 def test_only_container_constructs_concrete_llm_backend() -> None:
     importers = []
     for path in SRC.rglob("*.py"):
-        if "cairn.llm.llama_backend" in path.read_text(encoding="utf-8"):
+        if "redsquirrel.llm.llama_backend" in path.read_text(encoding="utf-8"):
             importers.append(path.relative_to(SRC).as_posix())
     assert importers == ["services/container.py"]
 

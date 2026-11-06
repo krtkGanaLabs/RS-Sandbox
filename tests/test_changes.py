@@ -4,16 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from cairn.changes.apply_service import ApplyService
-from cairn.changes.differ import make_diff
-from cairn.changes.proposal_service import ProposalService, extract_code_block
-from cairn.domain.ids import repo_id
-from cairn.domain.proposals import ProposalStatus
-from cairn.errors import ApprovalRequired, PathEscapesRepository, ProposalStale
-from cairn.retrieval.slicer import safe_join
-from cairn.storage.repositories.chat_repo import ChatDao
-from cairn.storage.repositories.proposal_repo import ProposalDao
-from cairn.storage.repositories.repo_repo import RepositoryDao
+from redsquirrel.changes.apply_service import ApplyService
+from redsquirrel.changes.differ import make_diff
+from redsquirrel.changes.proposal_service import ProposalService, extract_code_block
+from redsquirrel.domain.ids import repo_id
+from redsquirrel.domain.proposals import ProposalStatus
+from redsquirrel.errors import ApprovalRequired, PathEscapesRepository, ProposalStale
+from redsquirrel.retrieval.slicer import safe_join
+from redsquirrel.storage.repositories.chat_repo import ChatDao
+from redsquirrel.storage.repositories.proposal_repo import ProposalDao
+from redsquirrel.storage.repositories.repo_repo import RepositoryDao
 
 
 def test_diff_counts_lines() -> None:

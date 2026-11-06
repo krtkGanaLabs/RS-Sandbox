@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from cairn.domain.ids import file_id, repo_id
-from cairn.domain.models import Language
+from redsquirrel.domain.ids import file_id, repo_id
+from redsquirrel.domain.models import Language
 
 pytest.importorskip("tree_sitter_cpp")
 
-from cairn.ingest.parsers.treesitter_cpp import TreeSitterCppParser  # noqa: E402
-from cairn.ingest.resolver import CONFIDENCE, Resolver  # noqa: E402
+from redsquirrel.ingest.parsers.treesitter_cpp import TreeSitterCppParser  # noqa: E402
+from redsquirrel.ingest.resolver import CONFIDENCE, Resolver  # noqa: E402
 
 
 @pytest.fixture()

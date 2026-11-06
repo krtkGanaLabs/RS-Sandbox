@@ -6,14 +6,14 @@ tested as pure functions rather than only through an end-to-end run.
 
 from __future__ import annotations
 
-from cairn.agent.graph import (
+from redsquirrel.agent.graph import (
     _route_after_approval,
     _route_after_context,
     _route_after_propose,
     _route_after_seed,
 )
-from cairn.agent.nodes.classify_intent import _heuristic
-from cairn.agent.state import APPROVE, REJECT, REVISE
+from redsquirrel.agent.nodes.classify_intent import _heuristic
+from redsquirrel.agent.state import APPROVE, REJECT, REVISE
 
 
 def test_intent_heuristics() -> None:

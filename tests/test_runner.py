@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from cairn.agent.runner import (
+from redsquirrel.agent.runner import (
     END, INTERRUPT_KEY, Resume, SqliteCheckpointStore, StateMachine, StepLimitExceeded, interrupt,
 )
 

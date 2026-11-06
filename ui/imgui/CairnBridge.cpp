@@ -72,7 +72,7 @@ std::vector<Event> CairnBridge::PollEvents() {
 std::string CairnBridge::StartupError() const {
     std::lock_guard<std::mutex> lock(event_mutex_);
     for (const Event& event : events_) {
-        if (event.error.find("cairn.bindings") != std::string::npos ||
+        if (event.error.find("redsquirrel.bindings") != std::string::npos ||
             event.error.find("CairnCore") != std::string::npos) {
             return event.error;
         }
@@ -238,7 +238,7 @@ void CairnBridge::WorkerLoop() {
         py::gil_scoped_acquire acquire;
         try {
             python_ = std::make_unique<PythonState>();
-            python_->module = py::module_::import("cairn.bindings");
+            python_->module = py::module_::import("redsquirrel.bindings");
             python_->core = python_->module.attr("CairnCore")();
             python_->toJson = python_->module.attr("to_json");
         } catch (const py::error_already_set& error) {

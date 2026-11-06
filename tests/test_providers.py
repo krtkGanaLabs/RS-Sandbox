@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 
-from cairn.config import ProviderSettings
-from cairn.llm.providers import build_provider
-from cairn.llm.providers.anthropic import AnthropicBackend
+from redsquirrel.config import ProviderSettings
+from redsquirrel.llm.providers import build_provider
+from redsquirrel.llm.providers.anthropic import AnthropicBackend
 
 
 class _Response:

@@ -4,11 +4,11 @@ import json
 
 import pytest
 
-from cairn.domain.models import Language, SymbolKind
+from redsquirrel.domain.models import Language, SymbolKind
 
 pytest.importorskip("tree_sitter_cpp")
 
-from cairn.ingest.parsers.treesitter_cpp import TreeSitterCppParser  # noqa: E402
+from redsquirrel.ingest.parsers.treesitter_cpp import TreeSitterCppParser  # noqa: E402
 
 
 @pytest.fixture(scope="module")

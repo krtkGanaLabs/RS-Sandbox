@@ -80,8 +80,8 @@ $pth = Join-Path $output ($version + "._pth")
 $modelName = Split-Path -Leaf $ModelPath
 $modelHash = (Get-FileHash -Algorithm SHA256 $ModelPath).Hash.ToLowerInvariant()
 @(
-    "CAIRN_LLM__MODEL_PATH=models\$modelName",
-    "CAIRN_LLM__ALLOWED_MODELS=[`"$modelHash`"]"
+    "REDSQUIRREL_LLM__MODEL_PATH=models\$modelName",
+    "REDSQUIRREL_LLM__ALLOWED_MODELS=[`"$modelHash`"]"
 ) | Set-Content -Path (Join-Path $output ".env") -Encoding ASCII
 
 Write-Host "Packaged Cairn at $output"

@@ -7,8 +7,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cairn.storage.engine import Database  # noqa: E402
-from cairn.storage.migrator import migrate  # noqa: E402
+from redsquirrel.storage.engine import Database  # noqa: E402
+from redsquirrel.storage.migrator import migrate  # noqa: E402
 
 
 @pytest.fixture()

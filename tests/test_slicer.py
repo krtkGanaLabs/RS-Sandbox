@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cairn.domain.ids import FileId, RepoId, SymbolId
-from cairn.domain.models import Symbol, SymbolKind
-from cairn.domain.retrieval import ChunkSource
-from cairn.retrieval.slicer import MAX_CHUNK_LINES, CodeSlicer
+from redsquirrel.domain.ids import FileId, RepoId, SymbolId
+from redsquirrel.domain.models import Symbol, SymbolKind
+from redsquirrel.domain.retrieval import ChunkSource
+from redsquirrel.retrieval.slicer import MAX_CHUNK_LINES, CodeSlicer
 
 
 def _symbol(

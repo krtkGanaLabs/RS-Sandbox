@@ -1,7 +1,7 @@
 [project]
-name = "cairn"
+name = "redsquirrel"
 version = "0.1.0"
-description = "Fully local, offline AI-assisted code analysis for proprietary C++ codebases"
+description = "AI-assisted code analysis for C++ codebases, independent of any one model provider"
 requires-python = ">=3.11"
 dependencies = [
   "tree-sitter>=0.23",
@@ -15,7 +15,7 @@ dev = ["pytest>=8.2", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
 gui-build = ["pybind11>=2.13"]
 
 [project.scripts]
-cairn = "cairn.cli:main"
+redsquirrel = "redsquirrel.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -25,7 +25,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cairn = ["storage/migrations/*.sql", "llm/prompts/*.md", "llm/*.md"]
+redsquirrel = ["storage/migrations/*.sql", "llm/prompts/*.md", "llm/*.md"]
 
 [tool.ruff]
 line-length = 100
@@ -33,6 +33,6 @@ src = ["src", "tests"]
 
 [tool.mypy]
 python_version = "3.11"
-packages = ["cairn"]
+packages = ["redsquirrel"]
 strict_optional = true
 warn_unused_ignores = true

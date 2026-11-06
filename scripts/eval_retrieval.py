@@ -133,10 +133,10 @@ def main() -> int:
         repo_root = Path(tmp) / "orbit"
         repo_root.mkdir()
         _write_fixture(repo_root)
-        os.environ["CAIRN_DATA_DIR"] = str(Path(tmp) / "data")
+        os.environ["REDSQUIRREL_DATA_DIR"] = str(Path(tmp) / "data")
 
-        from cairn.ingest.pipeline import IndexOptions, IndexPipeline
-        from cairn.services.container import Container
+        from redsquirrel.ingest.pipeline import IndexOptions, IndexPipeline
+        from redsquirrel.services.container import Container
 
         container = Container()
         repo = container.repository_service.open(str(repo_root), "orbit-eval")

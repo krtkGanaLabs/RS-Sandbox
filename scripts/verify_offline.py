@@ -49,39 +49,39 @@ RANK = {m: i for i, g in enumerate(LAYERS) for m in g}
 def _imports(path: Path) -> list[str]:
     out = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("cairn."):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("redsquirrel."):
             out.append(node.module.split(".")[1])
         elif isinstance(node, ast.Import):
-            out += [a.name.split(".")[1] for a in node.names if a.name.startswith("cairn.")]
+            out += [a.name.split(".")[1] for a in node.names if a.name.startswith("redsquirrel.")]
     return out
 
 
 @check("no upward imports across layers")
 def _layering():
     violations = []
-    for path in sorted((SRC / "cairn").rglob("*.py")):
-        rel = path.relative_to(SRC / "cairn")
+    for path in sorted((SRC / "redsquirrel").rglob("*.py")):
+        rel = path.relative_to(SRC / "redsquirrel")
         top = rel.parts[0] if len(rel.parts) > 1 else rel.stem
         if top not in RANK:
             continue
         for imp in _imports(path):
             if imp in RANK and RANK[imp] > RANK[top]:
-                violations.append(f"{rel} ({top}) -> cairn.{imp}")
+                violations.append(f"{rel} ({top}) -> redsquirrel.{imp}")
     assert not violations, "upward imports: " + "; ".join(violations)
 
 
 @check("domain layer imports only the stdlib")
 def _domain_pure():
     bad = []
-    for path in (SRC / "cairn" / "domain").rglob("*.py"):
-        bad += [f"{path.name} -> cairn.{i}" for i in _imports(path) if i != "domain"]
+    for path in (SRC / "redsquirrel" / "domain").rglob("*.py"):
+        bad += [f"{path.name} -> redsquirrel.{i}" for i in _imports(path) if i != "domain"]
     assert not bad, "; ".join(bad)
 
 
 # 3 ------------------------------------------------------------------ ids
 @check("path ids are Windows-safe and deterministic")
 def _ids():
-    from cairn.domain.ids import file_id, normalise_path, repo_id, symbol_id
+    from redsquirrel.domain.ids import file_id, normalise_path, repo_id, symbol_id
     assert normalise_path("Src\\Core\\Foo.cpp") == "src/core/foo.cpp"
     assert repo_id("C:/work/engine") == repo_id("C:\\work\\Engine")
     r = repo_id("C:/x")
@@ -93,8 +93,8 @@ def _ids():
 # 4 -------------------------------------------------------------- migration
 @check("sqlite migration applies and is idempotent")
 def _migration():
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
     with tempfile.TemporaryDirectory() as tmp, closing(Database(Path(tmp) / "t.db")) as db:
         first = migrate(db)
         assert first, "no migrations applied"
@@ -108,14 +108,14 @@ def _migration():
 
 @check("storage round-trip: files, symbols, FTS, chat")
 def _storage():
-    from cairn.domain.ids import file_id
-    from cairn.domain.models import Language, Role, SourceFile, Symbol, SymbolKind
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.chat_repo import ChatDao
-    from cairn.storage.repositories.file_repo import FileDao
-    from cairn.storage.repositories.repo_repo import RepositoryDao
-    from cairn.storage.repositories.symbol_repo import SymbolDao
+    from redsquirrel.domain.ids import file_id
+    from redsquirrel.domain.models import Language, Role, SourceFile, Symbol, SymbolKind
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.chat_repo import ChatDao
+    from redsquirrel.storage.repositories.file_repo import FileDao
+    from redsquirrel.storage.repositories.repo_repo import RepositoryDao
+    from redsquirrel.storage.repositories.symbol_repo import SymbolDao
 
     with tempfile.TemporaryDirectory() as tmp, closing(Database(Path(tmp) / "t.db")) as db:
         migrate(db)
@@ -149,7 +149,7 @@ def _storage():
 # 5 -------------------------------------------------------------- diff/apply
 @check("diff engine counts and renders")
 def _differ():
-    from cairn.changes.differ import make_diff
+    from redsquirrel.changes.differ import make_diff
     d = make_diff("a.cpp", "int a = 1;\nint b = 2;\n", "int a = 1;\nint b = 3;\n")
     assert d.lines_added == 1 and d.lines_removed == 1
     assert "int b = 3;" in d.unified and d.hunks
@@ -157,8 +157,8 @@ def _differ():
 
 @check("path containment refuses traversal")
 def _containment():
-    from cairn.errors import PathEscapesRepository
-    from cairn.retrieval.slicer import safe_join
+    from redsquirrel.errors import PathEscapesRepository
+    from redsquirrel.retrieval.slicer import safe_join
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "repo"
         root.mkdir()
@@ -171,14 +171,14 @@ def _containment():
 
 @check("change safety: draft cannot apply, stale refuses, revert restores")
 def _change_safety():
-    from cairn.changes.apply_service import ApplyService
-    from cairn.changes.proposal_service import ProposalService, extract_code_block
-    from cairn.errors import ApprovalRequired, ProposalStale
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.chat_repo import ChatDao
-    from cairn.storage.repositories.proposal_repo import ProposalDao
-    from cairn.storage.repositories.repo_repo import RepositoryDao
+    from redsquirrel.changes.apply_service import ApplyService
+    from redsquirrel.changes.proposal_service import ProposalService, extract_code_block
+    from redsquirrel.errors import ApprovalRequired, ProposalStale
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.chat_repo import ChatDao
+    from redsquirrel.storage.repositories.proposal_repo import ProposalDao
+    from redsquirrel.storage.repositories.repo_repo import RepositoryDao
 
     assert extract_code_block("I need the header first.") is None
     assert extract_code_block("x\n```cpp\nint x;\n```") == "int x;"
@@ -224,9 +224,9 @@ def _change_safety():
 # 6 -------------------------------------------------------------- routing
 @check("agent routing: only approve reaches disk")
 def _routing():
-    from cairn.agent.graph import (_route_after_approval, _route_after_context,
+    from redsquirrel.agent.graph import (_route_after_approval, _route_after_context,
                                  _route_after_propose, _route_after_seed)
-    from cairn.agent.state import APPROVE, REJECT, REVISE
+    from redsquirrel.agent.state import APPROVE, REJECT, REVISE
     assert _route_after_seed({"needs_graph": False}) == "build_context"
     assert _route_after_context({"intent": "modify"}) == "propose_change"
     assert _route_after_context({"intent": "explain"}) == "answer"
@@ -243,7 +243,7 @@ def _routing():
 
 @check("intent heuristics")
 def _intent():
-    from cairn.agent.nodes.classify_intent import _heuristic
+    from redsquirrel.agent.nodes.classify_intent import _heuristic
     assert _heuristic("please refactor SessionManager::reconnect") == "modify"
     assert _heuristic("what calls SessionManager::send?") == "trace"
     assert _heuristic("where is Transport defined") == "locate"
@@ -254,8 +254,8 @@ def _intent():
 def _no_network_capability():
     forbidden = {"socket", "ssl", "http.client", "http.server", "httpx", "requests", "urllib.request",
                  "urllib3", "aiohttp", "websockets", "fastapi", "uvicorn"}
-    providers = SRC / "cairn" / "llm" / "providers"
-    for path in (SRC / "cairn").rglob("*.py"):
+    providers = SRC / "redsquirrel" / "llm" / "providers"
+    for path in (SRC / "redsquirrel").rglob("*.py"):
         if providers in path.parents:
             continue  # client-only by design; servers are checked in tests/test_layering.py
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -276,9 +276,9 @@ def _no_network_capability():
 
 @check("context rendering is plain text with confidences")
 def _render():
-    from cairn.domain.ids import FileId
-    from cairn.domain.retrieval import ChunkSource, CodeChunk, ContextBundle, GraphFact
-    from cairn.retrieval.context_builder import render_context
+    from redsquirrel.domain.ids import FileId
+    from redsquirrel.domain.retrieval import ChunkSource, CodeChunk, ContextBundle, GraphFact
+    from redsquirrel.retrieval.context_builder import render_context
     out = render_context(ContextBundle(
         chunks=[CodeChunk(file_id=FileId("f"), rel_path="a.cpp", start_line=1, end_line=2,
                           text="     1 | int a;", source=ChunkSource.LEXICAL)],
@@ -293,9 +293,9 @@ def _render():
 def _root_path_roundtrip():
     import tempfile
     from pathlib import Path as P
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.repo_repo import RepositoryDao
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.repo_repo import RepositoryDao
     with tempfile.TemporaryDirectory() as tmp, closing(Database(P(tmp) / "t.db")) as db:
         migrate(db)
         real = str(P(tmp).resolve() / "MyRepo")
@@ -310,12 +310,12 @@ def _root_path_roundtrip():
 def _file_case():
     import tempfile
     from pathlib import Path as P
-    from cairn.domain.ids import file_id
-    from cairn.domain.models import Language, SourceFile
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.file_repo import FileDao
-    from cairn.storage.repositories.repo_repo import RepositoryDao
+    from redsquirrel.domain.ids import file_id
+    from redsquirrel.domain.models import Language, SourceFile
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.file_repo import FileDao
+    from redsquirrel.storage.repositories.repo_repo import RepositoryDao
     with tempfile.TemporaryDirectory() as tmp, closing(Database(P(tmp) / "t.db")) as db:
         migrate(db)
         repo = RepositoryDao(db).upsert("r", "/Users/x/Repo")
@@ -333,7 +333,7 @@ def _file_case():
 @check("recursive traversals are depth-bounded by a literal")
 def _recursion_bounds():
     import re
-    from cairn.graph.sqlite_backend import REGISTRY
+    from redsquirrel.graph.sqlite_backend import REGISTRY
     # Recursion must stop at a constant. A parameterised depth would let a
     # caller ask for an unbounded walk, and SQLite would happily oblige.
     bad = [name for name, q in REGISTRY.items()
@@ -343,7 +343,7 @@ def _recursion_bounds():
 
 @check("every registered graph query is reachable and bounded")
 def _query_sanity():
-    from cairn.graph.sqlite_backend import REGISTRY
+    from redsquirrel.graph.sqlite_backend import REGISTRY
     for name, q in REGISTRY.items():
         if name == "repo_stats":
             continue
@@ -358,9 +358,9 @@ def _parser_registered():
     so the registry is only populated if something imports them. Nothing did,
     and every index run died with 'none registered'. This check needs neither
     tree-sitter installed - registration is import-time only."""
-    from cairn.config import Settings
-    from cairn.ingest.parsers.base import _REGISTRY
-    import cairn.ingest.parsers  # noqa: F401  - triggers registration
+    from redsquirrel.config import Settings
+    from redsquirrel.ingest.parsers.base import _REGISTRY
+    import redsquirrel.ingest.parsers  # noqa: F401  - triggers registration
 
     assert _REGISTRY, "parser registry is empty; no backend module was imported"
     wanted = Settings().index.parser_backend
@@ -376,14 +376,14 @@ def _sqlite_graph():
     the entire argument for this backend."""
     import tempfile
     from pathlib import Path as P
-    from cairn.domain.ids import file_id, symbol_id
-    from cairn.domain.models import Language, SourceFile, Symbol, SymbolKind
-    from cairn.graph.sqlite_backend import SqliteGraphQueries, SqliteGraphWriter
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.file_repo import FileDao
-    from cairn.storage.repositories.repo_repo import RepositoryDao
-    from cairn.storage.repositories.symbol_repo import SymbolDao
+    from redsquirrel.domain.ids import file_id, symbol_id
+    from redsquirrel.domain.models import Language, SourceFile, Symbol, SymbolKind
+    from redsquirrel.graph.sqlite_backend import SqliteGraphQueries, SqliteGraphWriter
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.file_repo import FileDao
+    from redsquirrel.storage.repositories.repo_repo import RepositoryDao
+    from redsquirrel.storage.repositories.symbol_repo import SymbolDao
 
     with tempfile.TemporaryDirectory() as tmp, closing(Database(P(tmp) / "g.db")) as db:
         migrate(db)
@@ -459,7 +459,7 @@ def _sqlite_graph():
         stats = q.stats(rid)
         assert (stats["Class"], stats["Function"], stats["INHERITS"]) == (3, 2, 2), stats
 
-        from cairn.graph.base import QUERY_NAMES
+        from redsquirrel.graph.base import QUERY_NAMES
         for name in QUERY_NAMES:
             q.run(name, repo_id=rid, qualified_name="Base", rel_path="a.h")
 
@@ -478,10 +478,10 @@ def _resolver_rules():
       * a base class written unqualified inside a namespace missed the exact
         match and resolved heuristically at 0.8 instead of 1.0.
     """
-    from cairn.domain.ids import file_id, repo_id
-    from cairn.domain.ir import CallSiteIR, IncludeIR, InheritIR, ParsedFile, SourceSpan, SymbolIR
-    from cairn.domain.models import Language, SymbolKind
-    from cairn.ingest.resolver import Resolver, _receiver_class
+    from redsquirrel.domain.ids import file_id, repo_id
+    from redsquirrel.domain.ir import CallSiteIR, IncludeIR, InheritIR, ParsedFile, SourceSpan, SymbolIR
+    from redsquirrel.domain.models import Language, SymbolKind
+    from redsquirrel.ingest.resolver import Resolver, _receiver_class
 
     assert _receiver_class("Logger::instance()") == "Logger"
     assert _receiver_class("obj") == "obj"
@@ -547,10 +547,10 @@ def _resolution_complexity():
     """
     import time as _time
 
-    from cairn.domain.ids import file_id
-    from cairn.domain.ir import CallSiteIR, IncludeIR, ParsedFile, SourceSpan, SymbolIR
-    from cairn.domain.models import Language, SymbolKind
-    from cairn.ingest.resolver import Resolver
+    from redsquirrel.domain.ids import file_id
+    from redsquirrel.domain.ir import CallSiteIR, IncludeIR, ParsedFile, SourceSpan, SymbolIR
+    from redsquirrel.domain.models import Language, SymbolKind
+    from redsquirrel.ingest.resolver import Resolver
 
     def build(n: int) -> tuple[dict, dict]:
         files = {}
@@ -604,7 +604,7 @@ def _symbol_name_recovery():
     indexed under a name nobody searches for, and calls to the real name never
     resolve against it. Same for unknown return types like `VkDescriptorSet`.
     """
-    from cairn.ingest.parsers.treesitter_cpp import _clean_symbol_name
+    from redsquirrel.ingest.parsers.treesitter_cpp import _clean_symbol_name
 
     assert _clean_symbol_name("IMGUI_CDECL ChildWindowComparer") == "ChildWindowComparer"
     assert _clean_symbol_name("VkDescriptorSet  ImGui_ImplVulkan_AddTexture") == \
@@ -629,7 +629,7 @@ def _arity_narrowing():
     an uncountable call, an unreadable signature, or a filter that would leave
     nothing must all leave the candidates alone. Narrowing to the wrong answer
     is worse than not narrowing."""
-    from cairn.ingest.resolver import _narrow_by_arity, _param_range
+    from redsquirrel.ingest.resolver import _narrow_by_arity, _param_range
 
     assert _param_range("void f(int a, int b = 0)") == (1, 2)
     assert _param_range("void f(void)") == (0, 0)
@@ -657,12 +657,12 @@ def _reference_projection():
     separately, so the two views cannot disagree. A mention that lands on no
     indexed symbol is dropped: listing `std::vector` would be noise nobody can
     act on."""
-    from cairn.domain.ids import file_id
-    from cairn.domain.ir import (
+    from redsquirrel.domain.ids import file_id
+    from redsquirrel.domain.ir import (
         CallSiteIR, IncludeIR, ParsedFile, ReferenceIR, SourceSpan, SymbolIR,
     )
-    from cairn.domain.models import Language, SymbolKind
-    from cairn.ingest.resolver import Resolver
+    from redsquirrel.domain.models import Language, SymbolKind
+    from redsquirrel.ingest.resolver import Resolver
 
     span = SourceSpan(1, 0, 20, 0)
     files = {
@@ -718,7 +718,7 @@ def _call_operator_arity():
     measured as nullary and was removed from any overload set of two or more.
     The same scan also treated ``>`` as an unconditional closing bracket, so a
     comparison in a default argument ended it on the wrong parenthesis."""
-    from cairn.ingest.resolver import _narrow_by_arity, _param_range
+    from redsquirrel.ingest.resolver import _narrow_by_arity, _param_range
 
     assert _param_range("void operator()(int a, int b)") == (2, 2)
     assert _param_range("void Foo::operator()()") == (0, 0)
@@ -746,13 +746,13 @@ def _incremental_reference_scope():
     deletes the whole repository's references and rewrites them from the run's
     result. An incremental run resolves call sites only for changed files, so
     that deleted every call, type and inherit reference belonging to a file it
-    did not re-parse - silently, and only visible through ``cairn refs``."""
+    did not re-parse - silently, and only visible through ``redsquirrel refs``."""
     import tempfile
     from pathlib import Path
 
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.reference_repo import ReferenceDao
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.reference_repo import ReferenceDao
 
     db = Database(Path(tempfile.mkdtemp()) / "refs.db")
     migrate(db)
@@ -805,14 +805,14 @@ def _backup_mirrors_tree():
     would have gone live the day multi-file proposals did."""
     import uuid
 
-    from cairn.changes.apply_service import ApplyService
-    from cairn.domain.proposals import ChangeProposal, ProposedFile, ProposalStatus
-    from cairn.changes.proposal_service import sha256_text
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.chat_repo import ChatDao
-    from cairn.storage.repositories.proposal_repo import ProposalDao
-    from cairn.storage.repositories.repo_repo import RepositoryDao
+    from redsquirrel.changes.apply_service import ApplyService
+    from redsquirrel.domain.proposals import ChangeProposal, ProposedFile, ProposalStatus
+    from redsquirrel.changes.proposal_service import sha256_text
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.chat_repo import ChatDao
+    from redsquirrel.storage.repositories.proposal_repo import ProposalDao
+    from redsquirrel.storage.repositories.repo_repo import RepositoryDao
 
     with tempfile.TemporaryDirectory() as tmp, closing(Database(Path(tmp) / "t.db")) as db:
         base = Path(tmp)
@@ -862,15 +862,15 @@ def _backup_mirrors_tree():
 # 28 ------------------------------------------------ reference row hygiene
 @check("references carry a real file and line, and neither group is truncated away")
 def _reference_hygiene():
-    """Three regressions in one place, all of which made `cairn refs` quietly
+    """Three regressions in one place, all of which made `redsquirrel refs` quietly
     misreport: rows with a blank file_id were hidden by `find` but counted by
     `count_for`; inherit rows were written at line 0 against a documented
     promise that every row cites a line you can open; and a single ORDER BY
     confidence + LIMIT removed the *possible* group first - the group the
     feature exists to show."""
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.reference_repo import ReferenceDao
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.reference_repo import ReferenceDao
 
     with tempfile.TemporaryDirectory() as tmp, closing(Database(Path(tmp) / "t.db")) as db:
         migrate(db)
@@ -906,9 +906,9 @@ def _reference_hygiene():
         assert dao.count_for("R", "w")["call"] == 10
 
     # A reference with no file is never emitted, and inherit rows carry a line.
-    from cairn.domain.ir import ParsedFile, SymbolIR, SourceSpan, InheritIR
-    from cairn.domain.models import Language, SymbolKind
-    from cairn.ingest.resolver import Resolver
+    from redsquirrel.domain.ir import ParsedFile, SymbolIR, SourceSpan, InheritIR
+    from redsquirrel.domain.models import Language, SymbolKind
+    from redsquirrel.ingest.resolver import Resolver
 
     def cls(name, line):
         return SymbolIR(kind=SymbolKind.CLASS, name=name, qualified_name=name,
@@ -939,14 +939,14 @@ def _multi_file_proposal():
     header and the source in ONE proposal so they are reviewed together and,
     because `apply` re-hashes every file before writing any of them, so one
     stale file refuses the whole set rather than applying half a change."""
-    from cairn.changes.apply_service import ApplyService
-    from cairn.changes.proposal_service import ProposalService, extract_labelled_blocks
-    from cairn.errors import ProposalStale
-    from cairn.storage.engine import Database
-    from cairn.storage.migrator import migrate
-    from cairn.storage.repositories.chat_repo import ChatDao
-    from cairn.storage.repositories.proposal_repo import ProposalDao
-    from cairn.storage.repositories.repo_repo import RepositoryDao
+    from redsquirrel.changes.apply_service import ApplyService
+    from redsquirrel.changes.proposal_service import ProposalService, extract_labelled_blocks
+    from redsquirrel.errors import ProposalStale
+    from redsquirrel.storage.engine import Database
+    from redsquirrel.storage.migrator import migrate
+    from redsquirrel.storage.repositories.chat_repo import ChatDao
+    from redsquirrel.storage.repositories.proposal_repo import ProposalDao
+    from redsquirrel.storage.repositories.repo_repo import RepositoryDao
 
     # Labelled blocks are attributed to files; unlabelled ones are not accepted.
     got = extract_labelled_blocks(
@@ -1043,9 +1043,9 @@ def _supervisor_topology():
     """
     import inspect
 
-    from cairn.agent import agent_system
-    from cairn.config import Settings
-    from cairn.services import chat_service
+    from redsquirrel.agent import agent_system
+    from redsquirrel.config import Settings
+    from redsquirrel.services import chat_service
 
     # 1 - selected, and from one place
     source = inspect.getsource(chat_service)
@@ -1117,10 +1117,10 @@ def _ast_skeletonization():
     import inspect
     from pathlib import Path as _P
 
-    from cairn.config import RetrievalSettings
-    from cairn.domain.models import Symbol, SymbolKind
-    from cairn.retrieval import ast_pruner as pruner_mod
-    from cairn.retrieval.ast_pruner import AstPruner
+    from redsquirrel.config import RetrievalSettings
+    from redsquirrel.domain.models import Symbol, SymbolKind
+    from redsquirrel.retrieval import ast_pruner as pruner_mod
+    from redsquirrel.retrieval.ast_pruner import AstPruner
 
     # 2 - no model reaches this module at all.
     src = inspect.getsource(pruner_mod)
@@ -1205,7 +1205,7 @@ def _kv_prefix_stable():
     So the guidelines are captured once when the graph is built, and this asserts
     the captured string is what every call actually sends.
     """
-    from cairn.agent.agent_system import make_worker
+    from redsquirrel.agent.agent_system import make_worker
 
     seen_systems: list[str] = []
     guidelines = "STATIC GUIDELINES BLOCK\nrule one\nrule two"
@@ -1251,7 +1251,7 @@ def _repo_overview_path():
     Cause B - the synthesiser. A 3b model handed thin results will refuse, which
     throws away work the worker did and reads as total failure.
     """
-    from cairn.retrieval.ast_pruner import is_overview_query
+    from redsquirrel.retrieval.ast_pruner import is_overview_query
 
     for question in ("What is this repo about?", "Explain the repository",
                      "explain this codebase", "give me a high-level overview",
@@ -1264,13 +1264,13 @@ def _repo_overview_path():
     # An overview question must not be routed at whatever symbols matched a word
     # in it: the pruner clears targets so the repository context is what is sent.
     import inspect
-    from cairn.retrieval import ast_pruner
+    from redsquirrel.retrieval import ast_pruner
     prune_src = inspect.getsource(ast_pruner.AstPruner.prune)
     assert "overview_query" in prune_src and "targets = []" in prune_src, prune_src
 
     # Composition must not lose the worker's content.
     synth_src = inspect.getsource(ast_pruner) if False else None
-    from cairn.agent import agent_system
+    from redsquirrel.agent import agent_system
     src = inspect.getsource(agent_system.make_synthesizer)
     assert "worker_text" in src, "the synthesiser can still drop the worker's answers"
     assert "Never refuse" in agent_system.SYNTHESIZER_SYSTEM
@@ -1280,7 +1280,7 @@ def _repo_overview_path():
         "worker", {"subtasks": [{"task": "explain X"}, {"task": "y"}],
                    "current_subtask_index": 0})
     assert "1 of 2" in detail and "explain X" in detail, detail
-    from cairn.agent.events import stage_event
+    from redsquirrel.agent.events import stage_event
     assert stage_event("worker", "1 of 2")["label"].startswith("Code worker")
 
 
@@ -1302,8 +1302,8 @@ def _build_question_yields_commands():
     import inspect
     from pathlib import Path as _P
 
-    from cairn.config import RetrievalSettings
-    from cairn.retrieval.ast_pruner import AstPruner, is_howto_query
+    from redsquirrel.config import RetrievalSettings
+    from redsquirrel.retrieval.ast_pruner import AstPruner, is_howto_query
 
     for question in ("How do I build this in Visual Studio?", "how to run the tests",
                      "what are the prerequisites", "cmake build steps",
@@ -1362,7 +1362,7 @@ def _build_question_yields_commands():
     assert "do not tell them to open the file" in text
 
     # The worker is told to produce steps when that section is present.
-    from cairn.agent import agent_system
+    from redsquirrel.agent import agent_system
     worker_src = inspect.getsource(agent_system.make_worker)
     assert "procedural question" in worker_src, worker_src
 
@@ -1382,13 +1382,13 @@ def _repository_profile():
     2. The profile stores source-derived text - README excerpts, documented
        commands, declared type names - so it is a RETENTION LOCATION. Every
        other one in this system is listed in DATA-RETENTION.md and removable by
-       `cairn purge`. Derived data is not exempt from that: it is still your
+       `redsquirrel purge`. Derived data is not exempt from that: it is still your
        source, sitting in a database, until something deletes it.
     """
     import inspect
     from pathlib import Path as _P
 
-    from cairn.ingest.profile import RepositoryProfiler, SECTIONS
+    from redsquirrel.ingest.profile import RepositoryProfiler, SECTIONS
 
     with tempfile.TemporaryDirectory() as tmp:
         root = _P(tmp)
@@ -1434,10 +1434,10 @@ def _repository_profile():
             assert third[name].source_hash == first[name].source_hash, name
 
     # 2 - it is addressable by purge, and declared in the retention document.
-    from cairn.services.core import CairnCore
+    from redsquirrel.services.core import CairnCore
     purge_src = inspect.getsource(CairnCore.purge)
     assert "repo_profile" in purge_src, "the profile cannot be purged"
-    from cairn import cli
+    from redsquirrel import cli
     assert '"profile"' in inspect.getsource(cli.main)
 
     doc = (Path(__file__).resolve().parents[1] / "docs" / "DATA-RETENTION.md").read_text(
@@ -1450,7 +1450,7 @@ def _repository_profile():
 @check("profile facts are attached regardless of query classification")
 def _standing_profile_header():
     import inspect
-    from cairn.retrieval.ast_pruner import AstPruner
+    from redsquirrel.retrieval.ast_pruner import AstPruner
 
     src = inspect.getsource(AstPruner.prune)
     # The profile read must not be gated on the classifier: the three build
@@ -1494,11 +1494,11 @@ def _documents_indexed():
     import sqlite3
     from pathlib import Path as _P
 
-    from cairn.config import IndexSettings
-    from cairn.domain.models import Language
-    from cairn.ingest.documents import split_document
-    from cairn.ingest.ignore import IgnoreRules, is_document, language_for
-    from cairn.storage.repositories.doc_repo import DocDao
+    from redsquirrel.config import IndexSettings
+    from redsquirrel.domain.models import Language
+    from redsquirrel.ingest.documents import split_document
+    from redsquirrel.ingest.ignore import IgnoreRules, is_document, language_for
+    from redsquirrel.storage.repositories.doc_repo import DocDao
 
     settings = IndexSettings()
     rules = IgnoreRules(settings.include_globs, settings.exclude_dirs,
@@ -1530,7 +1530,7 @@ def _documents_indexed():
         def __init__(self) -> None:
             self.connection = sqlite3.connect(":memory:")
             self.connection.row_factory = sqlite3.Row
-            sql = (_P(__file__).resolve().parents[1] / "src" / "cairn" / "storage" /
+            sql = (_P(__file__).resolve().parents[1] / "src" / "redsquirrel" / "storage" /
                    "migrations" / "0005_documents.sql").read_text(encoding="utf-8")
             self.connection.executescript(sql)
 
@@ -1568,10 +1568,10 @@ def _document_retention():
     import inspect
     from pathlib import Path as _P
 
-    from cairn.services.core import CairnCore
+    from redsquirrel.services.core import CairnCore
     purge_src = inspect.getsource(CairnCore.purge)
     assert "doc_chunks" in purge_src, "stored document text cannot be purged"
-    from cairn import cli
+    from redsquirrel import cli
     assert '"docs"' in inspect.getsource(cli.main), "purge has no --docs flag"
     assert "args.all" in inspect.getsource(cli.cmd_purge), "--all leaves document text behind"
 
@@ -1580,13 +1580,13 @@ def _document_retention():
     assert "doc_chunks" in doc, "a retention location the retention document omits"
     assert "purge --docs" in doc
 
-    migration = (root / "src" / "cairn" / "storage" / "migrations" /
+    migration = (root / "src" / "redsquirrel" / "storage" / "migrations" /
                  "0005_documents.sql").read_text(encoding="utf-8")
     assert "DATA-RETENTION" in migration, \
         "the schema does not point at the retention document it depends on"
     # Documents only. Storing source text here would make the 0001 rule a
     # comment rather than a rule.
-    from cairn.config import IndexSettings
+    from redsquirrel.config import IndexSettings
     assert all(not g.endswith((".cpp", ".h", ".hpp", ".c"))
                for g in IndexSettings().doc_globs), "source globs in doc_globs"
 
@@ -1615,7 +1615,7 @@ def _agentic_evidence_loop():
     import json as _json
     from types import SimpleNamespace
 
-    from cairn.agent import agent_system as ag
+    from redsquirrel.agent import agent_system as ag
 
     assert ag.CONTEXT_KINDS == ("symbols", "overview", "build", "docs", "relations")
     assert '"context"' in ag.SUPERVISOR_SYSTEM, "the planner is not asked for a context kind"
@@ -1628,7 +1628,7 @@ def _agentic_evidence_loop():
 
     # The union property: the pruner must not depend on the planner being right.
     prune_src = inspect.getsource(
-        __import__("cairn.retrieval.ast_pruner", fromlist=["AstPruner"]).AstPruner.prune)
+        __import__("redsquirrel.retrieval.ast_pruner", fromlist=["AstPruner"]).AstPruner.prune)
     assert 'kind == "build" or is_howto_query(asked)' in prune_src, \
         "a mislabelled subtask can now lose the build path"
 
@@ -1675,7 +1675,7 @@ def _agentic_evidence_loop():
     assert ag.route_after_verifier(broken) == "worker"
 
     # Bound 3: the step budget has to admit the runs the settings allow.
-    from cairn.services.chat_service import ChatService
+    from redsquirrel.services.chat_service import ChatService
     thread_src = inspect.getsource(ChatService._thread)
     assert "max_steps" in thread_src, \
         "a bounded-but-long run would die at the runner's default step limit"
@@ -1688,7 +1688,7 @@ def _agentic_evidence_loop():
 # 42 ------------------------- both index entry points build the same database
 @check("the CLI index path builds everything the API path does")
 def _index_entry_points_agree():
-    """`cairn index` constructed the pipeline without references, without the
+    """`redsquirrel index` constructed the pipeline without references, without the
     profile and without the document index, while the API constructed it with
     all three. Same repository, same command in the user's mind, two different
     databases - and the missing profile is exactly what repository-level and
@@ -1697,7 +1697,7 @@ def _index_entry_points_agree():
     """
     import inspect
 
-    from cairn import cli
+    from redsquirrel import cli
 
     for name in ("cmd_index", "cmd_demo"):
         fn = getattr(cli, name, None)
@@ -1726,7 +1726,7 @@ def _relations_are_evidence():
     """
     import inspect
 
-    from cairn.retrieval import ast_pruner as ap
+    from redsquirrel.retrieval import ast_pruner as ap
 
     for phrasing in ("What calls Scheduler::tick?", "who uses this class",
                      "what breaks if I change tick", "callers of Widget::draw",
@@ -1736,7 +1736,7 @@ def _relations_are_evidence():
     for other in ("What does Scheduler::tick do?", "How do I build this?"):
         assert not ap.is_relations_query(other), other
 
-    from cairn.agent.agent_system import CONTEXT_KINDS, _context_from_text, _evidence_request
+    from redsquirrel.agent.agent_system import CONTEXT_KINDS, _context_from_text, _evidence_request
     assert "relations" in CONTEXT_KINDS
     assert _context_from_text("what calls Scheduler::tick") == "relations"
     # The worker can ask for them by name, bounded like every other request.
@@ -1785,7 +1785,7 @@ def _relations_are_evidence():
     bare.references = None
     assert bare._relations_section("R", ["x"]) == ("", [])
 
-    from cairn.services.core import CairnCore
+    from redsquirrel.services.core import CairnCore
     assert callable(getattr(CairnCore, "references", None)), \
         "find-references is not exposed by CairnCore"
 
@@ -1804,9 +1804,9 @@ def _exported_namespace_scopes():
     alone - including braces that only look like scopes because they sit in a
     string or a comment.
     """
-    from cairn.domain.ir import CallSiteIR, ParsedFile, SourceSpan, SymbolIR
-    from cairn.domain.models import Language, SymbolKind
-    from cairn.ingest.parsers.treesitter_cpp import TreeSitterCppParser
+    from redsquirrel.domain.ir import CallSiteIR, ParsedFile, SourceSpan, SymbolIR
+    from redsquirrel.domain.models import Language, SymbolKind
+    from redsquirrel.ingest.parsers.treesitter_cpp import TreeSitterCppParser
 
     text = (
         'export module app;\n'                    # 1
@@ -1863,7 +1863,7 @@ def _allowed_models_enforced():
     Asserted on the source, because `model_registry` pulls in the llm package and this
     verifier runs with zero third-party packages installed.
     """
-    source = (SRC / "cairn" / "llm" / "llama_backend.py").read_text(encoding="utf-8")
+    source = (SRC / "redsquirrel" / "llm" / "llama_backend.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     ensure = next((n for n in ast.walk(tree)
                    if isinstance(n, ast.FunctionDef) and n.name == "ensure_model"), None)
@@ -1872,27 +1872,27 @@ def _allowed_models_enforced():
     assert "path.name.casefold()" in rendered and "sha256.casefold()" in rendered
     assert "raise ModelUnavailable" in rendered
 
-    settings = (SRC / "cairn" / "config.py").read_text(encoding="utf-8")
+    settings = (SRC / "redsquirrel" / "config.py").read_text(encoding="utf-8")
     assert "allowed_models" in settings, "the setting the guard reads no longer exists"
 
 
 # 47 ---------------------------- the embedded boundary cannot reach past services
 @check("bindings import only the services facade")
 def _bindings_are_narrow():
-    source = (SRC / "cairn" / "bindings" / "__init__.py").read_text(encoding="utf-8")
+    source = (SRC / "redsquirrel" / "bindings" / "__init__.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     imported = {
         node.module
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom) and node.module
     }
-    assert imported and all(name.startswith("cairn.services") for name in imported), imported
+    assert imported and all(name.startswith("redsquirrel.services") for name in imported), imported
 
 
 # 48 -------------------------- llama.cpp has one serialized context owner
 @check("generation is serialized through one context owner queue")
 def _single_context_owner():
-    source = (SRC / "cairn" / "llm" / "llama_backend.py").read_text(encoding="utf-8")
+    source = (SRC / "redsquirrel" / "llm" / "llama_backend.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     owner = next(
         node for node in ast.walk(tree)
@@ -1906,11 +1906,11 @@ def _single_context_owner():
 # 49 ------------------------------ token counts come from the loaded GGUF
 @check("the llama tokenizer replaces every character estimate")
 def _exact_tokenizer_only():
-    for path in (SRC / "cairn").rglob("*.py"):
+    for path in (SRC / "redsquirrel").rglob("*.py"):
         source = path.read_text(encoding="utf-8")
         assert "CHARS_PER_TOKEN" not in source, path
         assert "len(text) // 3" not in source, path
-    source = (SRC / "cairn" / "llm" / "llama_backend.py").read_text(encoding="utf-8")
+    source = (SRC / "redsquirrel" / "llm" / "llama_backend.py").read_text(encoding="utf-8")
     assert ".tokenize(" in source and "add_bos=False" in source
 
 

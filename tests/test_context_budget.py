@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from cairn.config import RetrievalSettings
-from cairn.domain.ids import FileId, RepoId, SymbolId
-from cairn.domain.models import Language, SourceFile, Symbol, SymbolKind
-from cairn.domain.retrieval import ChunkSource, CodeChunk, ContextBundle, GraphFact
-from cairn.retrieval.context_builder import ContextBuilder, RetrievalInput, render_context
+from redsquirrel.config import RetrievalSettings
+from redsquirrel.domain.ids import FileId, RepoId, SymbolId
+from redsquirrel.domain.models import Language, SourceFile, Symbol, SymbolKind
+from redsquirrel.domain.retrieval import ChunkSource, CodeChunk, ContextBundle, GraphFact
+from redsquirrel.retrieval.context_builder import ContextBuilder, RetrievalInput, render_context
 
 
 class _Files:

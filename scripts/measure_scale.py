@@ -44,8 +44,8 @@ def peak_rss_mb() -> float:
 
 
 def index_repo(repo_path: str, data_dir: str) -> tuple[dict, str, str]:
-    os.environ["CAIRN_DATA_DIR"] = data_dir
-    from cairn.services.container import Container
+    os.environ["REDSQUIRREL_DATA_DIR"] = data_dir
+    from redsquirrel.services.container import Container
 
     container = Container()
     repo = container.repository_service.open(os.path.abspath(repo_path), "scale")
@@ -203,7 +203,7 @@ def main() -> None:
     args = ap.parse_args()
 
     RESULTS.mkdir(exist_ok=True)
-    data_dir = tempfile.mkdtemp(prefix="cairn-scale-")
+    data_dir = tempfile.mkdtemp(prefix="redsquirrel-scale-")
 
     cost, repo_id, db = index_repo(args.repo, data_dir)
     counts = graph_counts(db, repo_id)

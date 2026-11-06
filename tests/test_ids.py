@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from cairn.domain.ids import file_id, normalise_path, repo_id, symbol_id
+from redsquirrel.domain.ids import file_id, normalise_path, repo_id, symbol_id
 
 
 def test_path_normalisation_is_windows_safe() -> None:

@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from cairn.config import LlmSettings
-from cairn.errors import ModelUnavailable
-from cairn.llm.base import CancelToken
-from cairn.llm.llama_backend import LlamaBackend
+from redsquirrel.config import LlmSettings
+from redsquirrel.errors import ModelUnavailable
+from redsquirrel.llm.base import CancelToken
+from redsquirrel.llm.llama_backend import LlamaBackend
 
 
 class _FakeLlama:
@@ -84,7 +84,7 @@ def test_cancel_token_reaches_llama_abort_callback(backend) -> None:
 def test_unchanged_model_digest_is_reused(backend, monkeypatch) -> None:
     expected = backend.ensure_model()
     monkeypatch.setattr(
-        "cairn.llm.llama_backend._sha256",
+        "redsquirrel.llm.llama_backend._sha256",
         lambda _path: pytest.fail("unchanged model was hashed again"),
     )
     assert backend.ensure_model() == expected

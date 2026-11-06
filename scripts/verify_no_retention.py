@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cairn.config import get_settings  # noqa: E402
+from redsquirrel.config import get_settings  # noqa: E402
 
 
 def distinctive_strings(root: Path, count: int = 40, min_len: int = 24) -> list[str]:
@@ -151,8 +151,8 @@ def main() -> int:
                 print(f"           e.g. {sample!r}")
             print()
 
-    log_paths = sorted(data_dir.glob("cairn.log*"))
-    print(f"--- logs: {data_dir}/cairn.log*")
+    log_paths = sorted(data_dir.glob("redsquirrel.log*"))
+    print(f"--- logs: {data_dir}/redsquirrel.log*")
     if not log_paths:
         print("    none present\n")
     else:

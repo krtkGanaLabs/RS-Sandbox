@@ -30,10 +30,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from cairn.domain.models import Language  # noqa: E402
-from cairn.ingest.ignore import IgnoreRules, language_for  # noqa: E402
-from cairn.ingest.parsers.base import get_parser  # noqa: E402
-from cairn.config import IndexSettings  # noqa: E402
+from redsquirrel.domain.models import Language  # noqa: E402
+from redsquirrel.ingest.ignore import IgnoreRules, language_for  # noqa: E402
+from redsquirrel.ingest.parsers.base import get_parser  # noqa: E402
+from redsquirrel.config import IndexSettings  # noqa: E402
 
 # An out-of-line definition: `void ns::Class::method(`, `T& Class::make(`.
 # Deliberately naive - its value is being wrong in different places than

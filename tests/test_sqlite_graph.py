@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import pytest
 
-from cairn.domain.ids import file_id, symbol_id
-from cairn.domain.models import Language, SourceFile, Symbol, SymbolKind
-from cairn.graph.sqlite_backend import SqliteGraphQueries, SqliteGraphWriter
-from cairn.storage.repositories.file_repo import FileDao
-from cairn.storage.repositories.repo_repo import RepositoryDao
-from cairn.storage.repositories.symbol_repo import SymbolDao
+from redsquirrel.domain.ids import file_id, symbol_id
+from redsquirrel.domain.models import Language, SourceFile, Symbol, SymbolKind
+from redsquirrel.graph.sqlite_backend import SqliteGraphQueries, SqliteGraphWriter
+from redsquirrel.storage.repositories.file_repo import FileDao
+from redsquirrel.storage.repositories.repo_repo import RepositoryDao
+from redsquirrel.storage.repositories.symbol_repo import SymbolDao
 
 PATHS = ["include/minisched/logger.h", "src/logger.cpp",
          "include/minisched/task.h", "src/task.cpp",

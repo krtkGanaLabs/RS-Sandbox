@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from cairn.domain.ids import FileId, RepoId, SymbolId
-from cairn.domain.models import Symbol, SymbolKind
-from cairn.retrieval.search import CodeSearch, to_fts_query
+from redsquirrel.domain.ids import FileId, RepoId, SymbolId
+from redsquirrel.domain.models import Symbol, SymbolKind
+from redsquirrel.retrieval.search import CodeSearch, to_fts_query
 
 
 def _symbol(symbol_id: str, name: str, qualified_name: str) -> Symbol:

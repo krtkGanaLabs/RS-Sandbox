@@ -2,16 +2,16 @@
 minisched. The resolver consumes ParsedFile IR, not source, so this exercises
 the actual production code path without tree-sitter installed.
 
-The IR below reproduces what cairn/ingest/parsers/treesitter_cpp.py would produce
+The IR below reproduces what redsquirrel/ingest/parsers/treesitter_cpp.py would produce
 for the real files - in particular that `Logger::instance().info(msg)` yields
 callee_name="info" with receiver_hint="Logger::instance()", because tree-sitter
 sees a field_expression whose argument is itself a call expression.
 """
 import sys; sys.path.insert(0, "src")
-from cairn.domain.ids import file_id, repo_id
-from cairn.domain.ir import CallSiteIR, IncludeIR, InheritIR, ParsedFile, SourceSpan, SymbolIR
-from cairn.domain.models import Language, SymbolKind
-from cairn.ingest.resolver import CONFIDENCE, Resolver
+from redsquirrel.domain.ids import file_id, repo_id
+from redsquirrel.domain.ir import CallSiteIR, IncludeIR, InheritIR, ParsedFile, SourceSpan, SymbolIR
+from redsquirrel.domain.models import Language, SymbolKind
+from redsquirrel.ingest.resolver import CONFIDENCE, Resolver
 
 RID = repo_id("/tmp/minisched")
 C, S, M, F = SymbolKind.CLASS, SymbolKind.STRUCT, SymbolKind.FUNCTION, SymbolKind.FUNCTION
@@ -177,7 +177,7 @@ g = r.resolve(pf, idx)
 by_id = {}
 for p, parsed in pf.items():
     for s in parsed.symbols:
-        from cairn.domain.ids import symbol_id
+        from redsquirrel.domain.ids import symbol_id
         by_id[symbol_id(fids[p], s.qualified_name, s.kind.value, s.span.start_line)] = s.qualified_name
 
 print(f"nodes: {len(g.files)} files, {len(g.classes)} classes, {len(g.functions)} functions")

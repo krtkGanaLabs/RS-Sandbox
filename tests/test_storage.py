@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from cairn.domain.ids import file_id, repo_id
-from cairn.domain.models import Language, ParseStatus, Role, SourceFile, Symbol, SymbolKind
-from cairn.storage.repositories.chat_repo import ChatDao
-from cairn.storage.repositories.file_repo import FileDao
-from cairn.storage.repositories.repo_repo import RepositoryDao
-from cairn.storage.repositories.symbol_repo import SymbolDao
+from redsquirrel.domain.ids import file_id, repo_id
+from redsquirrel.domain.models import Language, ParseStatus, Role, SourceFile, Symbol, SymbolKind
+from redsquirrel.storage.repositories.chat_repo import ChatDao
+from redsquirrel.storage.repositories.file_repo import FileDao
+from redsquirrel.storage.repositories.repo_repo import RepositoryDao
+from redsquirrel.storage.repositories.symbol_repo import SymbolDao
 
 
 def _repo(db):
