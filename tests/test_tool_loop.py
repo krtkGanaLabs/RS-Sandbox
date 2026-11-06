@@ -79,3 +79,22 @@ def test_budget_ends_with_a_final_answer_and_no_tools_offered() -> None:
                            limits=LoopLimits(max_rounds=2))
     assert result.stopped_by_limit and result.answer == "best effort"
     assert model.seen[-1][1] == []     # no tools on the final turn
+
+
+def test_an_agent_backend_runs_its_own_loop_but_the_host_runs_the_tools() -> None:
+    class AgentBackend:
+        def run_loop(self, messages, tools, execute, system=None, max_calls=30, cancel=None):
+            self.offered = [t.name for t in tools]
+            first = execute(ToolCall("1", "find_symbol", {"name": "Foo"}))
+            edit = execute(ToolCall("2", "propose_change", {"rel_path": "a", "old_text": "x",
+                                                            "new_text": "y", "summary": "s"}))
+            after = execute(ToolCall("3", "find_symbol", {"name": "Bar"}))
+            self.results = (first, edit, after)
+            return ModelTurn("summary", [])
+
+    calls: list[str] = []
+    backend = AgentBackend()
+    result = run_tool_loop(backend, "sys", [ChatMessage("user", "q")], _tools(calls), CTX)
+    assert calls == ["Foo"] and result.proposal["proposal_id"] == "p-1"
+    assert backend.results[2][1] is True          # no more tools once a proposal is waiting
+    assert result.answer == "summary"

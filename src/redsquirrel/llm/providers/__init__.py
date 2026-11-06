@@ -18,6 +18,7 @@ from redsquirrel.llm.tokens import estimate_tokens
 _KINDS: dict[str, tuple[str, str]] = {
     "anthropic": ("redsquirrel.llm.providers.anthropic", "AnthropicBackend"),
     "chat_completions": ("redsquirrel.llm.providers.chat_completions", "ChatCompletionsBackend"),
+    "copilot": ("redsquirrel.llm.providers.copilot", "CopilotBackend"),   # optional extra
 }
 
 

@@ -11,6 +11,8 @@ dependencies = [
 [project.optional-dependencies]
 # Local models. Off by default; packaged only with package_windows.ps1 -LocalLlm.
 local = ["llama-cpp-python==0.3.21"]
+# GitHub Copilot as a provider. Brings its own CLI and pydantic; sandbox use only.
+copilot = ["github-copilot-sdk>=1.0"]
 dev = ["pytest>=8.2", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
 gui-build = ["pybind11>=2.13"]
 

@@ -55,8 +55,8 @@ class ProviderSettings:
     environment by name and never stored in config, workspaces or traces."""
 
     kind: str = "anthropic"
-    """Wire protocol: ``anthropic`` or ``chat_completions`` (llama.cpp server,
-    vLLM, Azure and most other servers)."""
+    """Wire protocol: ``anthropic``, ``chat_completions`` (llama.cpp server,
+    vLLM, Azure and most other servers) or ``copilot`` (GitHub Copilot SDK)."""
     base_url: str = "https://api.anthropic.com"
     api_key_env: str = "ANTHROPIC_API_KEY"
     """Empty for a local server that needs no key."""
@@ -83,6 +83,8 @@ def _default_providers() -> dict[str, ProviderSettings]:
         "anthropic": ProviderSettings(),
         "local": ProviderSettings(kind="chat_completions", base_url="http://localhost:8080/v1",
                                   api_key_env="", timeout_seconds=300.0),
+        # Uses the GitHub login of the Copilot CLI; no key in config.
+        "copilot": ProviderSettings(kind="copilot", base_url="", api_key_env=""),
     }
 
 

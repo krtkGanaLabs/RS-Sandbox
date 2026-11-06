@@ -61,6 +61,8 @@ def run_tool_loop(model: ChatModel, system: str, history: list[ChatMessage],
                   on_event: Callable[[dict[str, Any]], None] | None = None,
                   **options: object) -> LoopResult:
     limits = limits or LoopLimits()
+    if hasattr(model, "run_loop"):  # the backend runs the loop; the host still runs the tools
+        return _external_loop(model, system, history, tools, ctx, limits, cancel, on_event)
     messages = list(history)
     schemas = [spec.schema() for spec in tools.values()]
     cache: dict[str, tuple[str, bool]] = {}
@@ -123,3 +125,30 @@ def _execute(call: ToolCall, tools: dict[str, ToolSpec], ctx: ToolContext,
     if spec.tier != EDIT:
         cache[key] = outcome
     return outcome
+
+
+def _external_loop(model: Any, system: str, history: list[ChatMessage], tools: dict[str, ToolSpec],
+                   ctx: ToolContext, limits: LoopLimits, cancel: CancelToken | None,
+                   on_event: Callable[[dict[str, Any]], None] | None) -> LoopResult:
+    cache: dict[str, tuple[str, bool, Any]] = {}
+    result = LoopResult(answer="")
+    emit = on_event or (lambda event: None)
+
+    def execute(call: ToolCall) -> tuple[str, bool]:
+        if result.proposal is not None:
+            return "A proposal is already waiting for the user's review. Stop and summarise it.", True
+        text, failed, raw = _execute(call, tools, ctx, cache)
+        result.tool_calls.append({"name": call.name, "arguments": call.arguments, "error": failed})
+        emit({"type": "tool", "name": call.name, "error": failed})
+        spec = tools.get(call.name)
+        if spec is not None and spec.tier == EDIT and not failed:
+            result.proposal = raw if isinstance(raw, dict) else {"result": raw}
+            return "Proposal created and shown to the user for review. Stop now and summarise it.", False
+        return text, failed
+
+    turn = model.run_loop(list(history), [spec.schema() for spec in tools.values()], execute,
+                          system=system, max_calls=limits.max_rounds * limits.max_calls_per_round,
+                          cancel=cancel)
+    result.rounds = 1
+    result.answer = turn.text or ("I prepared a change for your review." if result.proposal else "")
+    return result

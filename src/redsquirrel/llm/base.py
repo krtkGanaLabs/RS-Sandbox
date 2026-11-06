@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -115,3 +115,17 @@ class ChatModel(Protocol):
     def chat(self, messages: list[ChatMessage], tools: list[ToolSchema],
              system: str | None = None, cancel: CancelToken | None = None,
              **options: object) -> ModelTurn: ...
+
+
+ToolExecutor = Callable[[ToolCall], "tuple[str, bool]"]
+"""Runs one tool call for an external agent loop: (text for the model, failed)."""
+
+
+class AgentModel(Protocol):
+    """A backend that runs the tool loop itself (e.g. an agent SDK). The host still
+    executes every tool through ``execute``, so tiers, caps and the approval
+    rule for edits apply unchanged."""
+
+    def run_loop(self, messages: list[ChatMessage], tools: list[ToolSchema],
+                 execute: ToolExecutor, system: str | None = None, max_calls: int = 30,
+                 cancel: CancelToken | None = None) -> ModelTurn: ...
