@@ -1,0 +1,129 @@
+#include "RedSquirrelChatTimeline.h"
+
+namespace redsquirrel
+{
+	Phase RedSquirrelChatTimeline::PhaseForNode(std::string_view node)
+	{
+		if (node == "plan")
+			return Phase::Planning;
+		if (node.substr(0, 4) == "step" || node == "apply_change")
+			return Phase::Building;
+		if (node == "await_plan" || node == "await_approval")
+			return Phase::Review;
+		if (node == "finalize")
+			return Phase::Done;
+		return Phase::Thinking;
+	}
+
+	void RedSquirrelChatTimeline::AddUserMessage(std::string text)
+	{
+		ChatEntry entry;
+		entry.fromUser = true;
+		entry.text = std::move(text);
+		entries.push_back(std::move(entry));
+	}
+
+	void RedSquirrelChatTimeline::BeginReply(std::string model)
+	{
+		ChatEntry entry;
+		entry.model = std::move(model);
+		entry.streaming = true;
+		entry.phases.push_back({ Phase::Thinking, "", false });
+		entries.push_back(std::move(entry));
+	}
+
+	ChatEntry* RedSquirrelChatTimeline::ActiveReply()
+	{
+		if (entries.empty() || entries.back().fromUser || !entries.back().streaming)
+			return nullptr;
+		return &entries.back();
+	}
+
+	void RedSquirrelChatTimeline::OnStage(std::string_view node, std::string detail)
+	{
+		ChatEntry* reply = ActiveReply();
+		if (reply == nullptr)
+			return;
+		const Phase phase = PhaseForNode(node);
+		if (!reply->phases.empty() && reply->phases.back().phase == phase && !reply->phases.back().finished)
+		{
+			reply->phases.back().detail = std::move(detail);   // same phase, newer detail
+			return;
+		}
+		if (!reply->phases.empty())
+			reply->phases.back().finished = true;
+		reply->phases.push_back({ phase, std::move(detail), false });
+	}
+
+	void RedSquirrelChatTimeline::OnToken(std::string_view text)
+	{
+		if (ChatEntry* reply = ActiveReply())
+			reply->text.append(text);
+	}
+
+	void RedSquirrelChatTimeline::FinishPhases(Phase finalPhase)
+	{
+		ChatEntry* reply = ActiveReply();
+		if (reply == nullptr)
+			return;
+		for (PhaseMark& mark : reply->phases)
+			mark.finished = true;
+		if (reply->phases.empty() || reply->phases.back().phase != finalPhase)
+			reply->phases.push_back({ finalPhase, "", true });
+		reply->streaming = false;
+	}
+
+	void RedSquirrelChatTimeline::OnAnswer(std::string text)
+	{
+		ChatEntry* reply = ActiveReply();
+		if (reply == nullptr)
+			return;
+		if (!text.empty())
+			reply->text = std::move(text);   // the final answer replaces streamed partial text
+		FinishPhases(Phase::Done);
+	}
+
+	void RedSquirrelChatTimeline::OnDecision(PendingDecision decision)
+	{
+		ChatEntry* reply = ActiveReply();
+		if (reply == nullptr)
+			return;
+		reply->decision = std::move(decision);
+		FinishPhases(Phase::Review);
+	}
+
+	void RedSquirrelChatTimeline::OnError(std::string message)
+	{
+		ChatEntry* reply = ActiveReply();
+		if (reply == nullptr)
+			return;
+		reply->failed = true;
+		if (reply->text.empty())
+			reply->text = std::move(message);
+		FinishPhases(Phase::Failed);
+	}
+
+	void RedSquirrelChatTimeline::ResolveDecision()
+	{
+		for (auto entry = entries.rbegin(); entry != entries.rend(); ++entry)
+		{
+			if (entry->decision)
+			{
+				entry->decision.reset();
+				return;
+			}
+		}
+	}
+
+	bool RedSquirrelChatTimeline::IsBusy() const
+	{
+		return (!entries.empty() && !entries.back().fromUser && entries.back().streaming);
+	}
+
+	std::optional<Phase> RedSquirrelChatTimeline::CurrentPhase() const
+	{
+		if (!IsBusy() || entries.back().phases.empty())
+			return std::nullopt;
+		return entries.back().phases.back().phase;
+	}
+}

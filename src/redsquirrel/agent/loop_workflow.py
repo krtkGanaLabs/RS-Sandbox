@@ -240,19 +240,36 @@ def _after_apply(state: AgentState) -> str:
     return "next" if plan and more and not state.get("error") else "end"
 
 
+def _announced(deps: AgentDeps, name: str, node: Callable[[AgentState], Any]) -> Callable[[AgentState], Any]:
+    """Tells the UI which node is starting, so it can show the matching phase."""
+    def run(state: AgentState) -> Any:
+        if deps.emit:
+            from redsquirrel.agent.events import stage_event
+            detail = ""
+            if name == "step" and state.get("plan"):
+                detail = f"{state.get('step_index', 0) + 1} of {len(state['plan']['steps'])}"
+            deps.emit(stage_event(name, detail))
+        return node(state)
+    return run
+
+
 def build_tool_loop_workflow(deps: AgentDeps, apply_service: Any, checkpointer: Any,
                              tiers: set[str], limits: LoopLimits | None = None) -> StateMachine:
     limits = limits or LoopLimits()
     machine = StateMachine(start="route", checkpoints=checkpointer)
     machine.node("route", lambda state: None)
-    machine.node("tool_loop", make_tool_loop(deps, tiers, limits))
-    machine.node("plan", make_plan(deps, limits))
-    machine.node("await_plan", make_await_plan(deps))
-    machine.node("step", make_step(deps, tiers, limits))
+    nodes = {
+        "tool_loop": make_tool_loop(deps, tiers, limits),
+        "plan": make_plan(deps, limits),
+        "await_plan": make_await_plan(deps),
+        "step": make_step(deps, tiers, limits),
+        "await_approval": make_await_approval(deps),
+        "apply_change": make_apply_change(deps, apply_service),
+        "finalize": make_finalize(deps),
+    }
+    for name, node in nodes.items():
+        machine.node(name, _announced(deps, name, node))
     machine.node("next_step", _next_step)
-    machine.node("await_approval", make_await_approval(deps))
-    machine.node("apply_change", make_apply_change(deps, apply_service))
-    machine.node("finalize", make_finalize(deps))
     machine.route("route", _route_start, {"plan": "plan", "ask": "tool_loop"})
     machine.route("tool_loop", _after_loop, {"approve": "await_approval", "end": END})
     machine.route("plan", _after_plan, {"review": "await_plan", "end": END})

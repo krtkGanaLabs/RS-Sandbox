@@ -102,6 +102,11 @@ target_include_directories(RedSquirrelGearLog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR
 add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSquirrel/Theme/RedSquirrelTheme.cpp)
 target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Theme")
 
+# Chat timeline: what the chat shows, kept apart from drawing so it is unit-tested.
+add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp)
+target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat")
+target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme)
+
 add_executable(cairn_gui WIN32
     main.cpp
     CairnPanel.cpp
@@ -172,8 +177,8 @@ target_include_directories(cairn_gui_embed PRIVATE
 
 add_dependencies(cairn_gui RedSquirrelEmbeddedAssets)
 add_dependencies(cairn_gui_embed RedSquirrelEmbeddedAssets)
-target_link_libraries(cairn_gui PRIVATE RedSquirrelGearLog RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
-target_link_libraries(cairn_gui_embed PRIVATE RedSquirrelGearLog RedSquirrelTheme d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui_embed PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
@@ -219,8 +224,8 @@ if(REDSQUIRREL_BUILD_TESTS)
         find_package(GTest REQUIRED)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp)
-    target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme ${REDSQUIRREL_GTEST_LIBS})
+    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp)
+    target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)
 endif()

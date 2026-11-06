@@ -1,0 +1,66 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "RedSquirrelTheme.h"
+
+namespace redsquirrel
+{
+	struct PhaseMark
+	{
+		Phase phase = Phase::Thinking;
+		std::string detail;
+		bool finished = false;
+	};
+
+	enum class DecisionKind { Plan, Change };
+
+	struct PendingDecision
+	{
+		DecisionKind kind = DecisionKind::Change;
+		std::string proposalId;      // for a change
+		std::string summary;         // plan title or change summary
+		std::string details;         // plan or diff payload as JSON text, drawn by the card
+	};
+
+	struct ChatEntry
+	{
+		bool fromUser = false;
+		std::string text;
+		std::string model;           // provider:model that answered
+		std::vector<PhaseMark> phases;
+		bool streaming = false;
+		bool failed = false;
+		std::optional<PendingDecision> decision;
+	};
+
+	// The conversation as the chat shows it. No ImGui, no JSON: the GUI feeds it
+	// decoded bridge events and draws what is here. UI thread only.
+	class RedSquirrelChatTimeline
+	{
+	public:
+		void AddUserMessage(std::string text);
+		void BeginReply(std::string model);
+		void OnStage(std::string_view node, std::string detail);
+		void OnToken(std::string_view text);
+		void OnAnswer(std::string text);
+		void OnDecision(PendingDecision decision);
+		void OnError(std::string message);
+		void ResolveDecision();      // the user answered; the run continues
+
+		bool IsBusy() const;
+		std::optional<Phase> CurrentPhase() const;
+		const std::vector<ChatEntry>& Entries() const { return entries; }
+
+		static Phase PhaseForNode(std::string_view node);
+
+	private:
+		ChatEntry* ActiveReply();
+		void FinishPhases(Phase finalPhase);
+
+		std::vector<ChatEntry> entries;
+	};
+}

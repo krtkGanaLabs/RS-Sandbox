@@ -125,6 +125,10 @@ STAGE_LABELS = {
     "await_approval": "Waiting for your decision",
     "apply_change": "Applying the change",
     "finalize": "Finishing",
+    "tool_loop": "Looking into the code",
+    "plan": "Planning the change",
+    "await_plan": "Waiting for your decision on the plan",
+    "step": "Building step",
 }
 
 

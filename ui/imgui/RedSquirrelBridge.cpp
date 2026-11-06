@@ -99,6 +99,7 @@ void RedSquirrelBridge::HandleStreamEvent(
         event.type = EventType::AskStage;
         event.ok = true;
         event.text = value.value("label", "");
+        event.payload = value;   // carries "node", so the UI can map it to a phase
         event.ctxStr = job.ctxStr;
         event.requestId = job.requestId;
         PushEvent(std::move(event));
