@@ -1,0 +1,100 @@
+#pragma once
+
+// Semantic theme tokens (see docs/design/ui-spec.md).
+//
+// Resolved once per theme change from three layers:
+//   1. host colours (the current ImGuiStyle - APACE's theme or ours),
+//   2. derived values (surface levels, phases, states, mix ratios, contrast guard),
+//   3. optional overrides (ui.toml).
+// Widgets ask for tokens, never for literal colours or sizes. Resolution is a pure
+// function, so it is unit-tested without ImGui; only the UI thread holds the result.
+
+#include <array>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "Color.h"
+
+namespace rs::theme
+{
+	enum class Token
+	{
+		Surface0, Surface1, Surface2, Border,
+		Text, TextSecondary, TextMuted,
+		Accent, Success, Warning, Error, Info,
+		UserTintStart, UserTintEnd, ModelTintStart, ModelTintEnd,
+		CardStart, CardEnd,
+		DiffAdd, DiffRemove, DiffAddStrong, DiffRemoveStrong,
+		SynKeyword, SynType, SynString, SynComment, SynNumber, SynFunction,
+		SquirrelBody, SquirrelTail, SquirrelShade, SquirrelMuzzle, SquirrelOutline,
+		Count
+	};
+
+	enum class Phase { Thinking, Planning, Building, Review, Done, Failed, Count };
+
+	// Name used in ui.toml, e.g. "surface1", "diff_add_strong".
+	std::string_view TokenName(Token token);
+	std::string_view PhaseName(Phase phase);
+
+	struct HostColors
+	{
+		Rgba windowBackground;
+		Rgba text;
+		Rgba border;
+		Rgba accent;
+		bool hasAccent = false;   // false: use the RedSquirrel default accent
+	};
+
+	struct PillColors
+	{
+		Rgba fillStart;
+		Rgba fillEnd;
+		Rgba border;
+		Rgba text;
+	};
+
+	struct Metrics
+	{
+		float scale = 1.0f;                                   // host DPI / font scale
+		std::array<float, 6> spacing{ 4, 8, 12, 16, 24, 32 }; // S1..S6
+		float radiusSmall = 6.0f;
+		float radiusMedium = 10.0f;
+		float radiusLarge = 16.0f;
+		float fontSmall = 12.0f;
+		float fontBody = 14.0f;
+		float fontTitle = 16.0f;
+		float fontMono = 13.0f;
+		float pulseSeconds = 1.5f;
+		bool reduceMotion = false;
+
+		float Space(int level) const;        // 1..6, scaled
+		float Scaled(float value) const { return (value * scale); }
+	};
+
+	struct Theme
+	{
+		bool dark = true;
+		std::array<Rgba, static_cast<size_t>(Token::Count)> colors{};
+		std::array<PillColors, static_cast<size_t>(Phase::Count)> phases{};
+		Metrics metrics;
+
+		const Rgba& Get(Token token) const { return colors[static_cast<size_t>(token)]; }
+		const PillColors& PhasePill(Phase phase) const { return phases[static_cast<size_t>(phase)]; }
+	};
+
+	// "key = value" pairs from ui.toml. Values are "#RRGGBB[AA]" for colours or
+	// numbers for metrics. Unknown keys are reported, never fatal.
+	struct Overrides
+	{
+		std::map<std::string, std::string, std::less<>> values;
+
+		static Overrides Parse(std::string_view text, std::vector<std::string>* problems = nullptr);
+	};
+
+	constexpr float MinimumTextContrast = 4.5f;   // WCAG AA
+
+	Theme Resolve(const HostColors& host, const Overrides& overrides = {}, float scale = 1.0f,
+		std::vector<std::string>* problems = nullptr);
+}

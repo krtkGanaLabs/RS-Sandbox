@@ -1,0 +1,228 @@
+#include "Theme.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+
+namespace rs::theme
+{
+	namespace
+	{
+		constexpr std::array<std::string_view, static_cast<size_t>(Token::Count)> TokenNames{
+			"surface0", "surface1", "surface2", "border",
+			"text", "text_secondary", "text_muted",
+			"accent", "success", "warning", "error", "info",
+			"user_tint_start", "user_tint_end", "model_tint_start", "model_tint_end",
+			"card_start", "card_end",
+			"diff_add", "diff_remove", "diff_add_strong", "diff_remove_strong",
+			"syn_keyword", "syn_type", "syn_string", "syn_comment", "syn_number", "syn_function",
+			"squirrel_body", "squirrel_tail", "squirrel_shade", "squirrel_muzzle", "squirrel_outline",
+		};
+
+		constexpr std::array<std::string_view, static_cast<size_t>(Phase::Count)> PhaseNames{
+			"thinking", "planning", "building", "review", "done", "failed",
+		};
+
+		struct HueSpec
+		{
+			float hue;
+			float darkLightness;
+			float lightLightness;
+		};
+
+		// Phases and states keep their hue in both themes; only lightness flips.
+		constexpr std::array<HueSpec, 5> PhaseHues{ {
+			{ 270.0f, 0.72f, 0.45f }, { 215.0f, 0.70f, 0.42f }, { 35.0f, 0.68f, 0.40f },
+			{ 175.0f, 0.66f, 0.36f }, { 140.0f, 0.64f, 0.34f } } };
+		constexpr HueSpec SuccessHue{ 140.0f, 0.62f, 0.34f };
+		constexpr HueSpec WarningHue{ 38.0f, 0.62f, 0.40f };
+		constexpr HueSpec ErrorHue{ 0.0f, 0.66f, 0.44f };
+		constexpr HueSpec InfoHue{ 205.0f, 0.66f, 0.40f };
+		constexpr float StateSaturation = 0.65f;
+
+		constexpr const char* DefaultAccent = "#D2552B";   // red-squirrel copper
+
+		Rgba FromSpec(const HueSpec& spec, bool dark, float saturation = StateSaturation)
+		{
+			return FromHsl({ spec.hue, saturation, dark ? spec.darkLightness : spec.lightLightness });
+		}
+
+		Rgba Hex(const char* text)
+		{
+			Rgba color;
+			ParseHex(text, color);
+			return color;
+		}
+
+		std::string_view Trim(std::string_view text)
+		{
+			while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())))
+				text.remove_prefix(1);
+			while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())))
+				text.remove_suffix(1);
+			return text;
+		}
+
+		void Report(std::vector<std::string>* problems, std::string message)
+		{
+			if (problems != nullptr)
+				problems->push_back(std::move(message));
+		}
+
+		bool ParseNumber(const std::string& text, float& out)
+		{
+			char* end = nullptr;
+			const float value = std::strtof(text.c_str(), &end);
+			if (end == text.c_str() || *end != '\0')
+				return false;
+			out = value;
+			return true;
+		}
+	}
+
+	std::string_view TokenName(Token token) { return TokenNames[static_cast<size_t>(token)]; }
+	std::string_view PhaseName(Phase phase) { return PhaseNames[static_cast<size_t>(phase)]; }
+
+	float Metrics::Space(int level) const
+	{
+		const int index = std::clamp(level, 1, static_cast<int>(spacing.size())) - 1;
+		return (spacing[static_cast<size_t>(index)] * scale);
+	}
+
+	Overrides Overrides::Parse(std::string_view text, std::vector<std::string>* problems)
+	{
+		Overrides result;
+		int lineNumber = 0;
+		while (!text.empty())
+		{
+			++lineNumber;
+			const size_t lineEnd = text.find('\n');
+			std::string_view line = Trim(text.substr(0, lineEnd));
+			text = (lineEnd == std::string_view::npos) ? std::string_view{} : text.substr(lineEnd + 1);
+			if (line.empty() || line.front() == '#' || line.front() == '[')
+				continue;   // comment or section header
+			const size_t equals = line.find('=');
+			if (equals == std::string_view::npos)
+			{
+				Report(problems, "ui.toml line " + std::to_string(lineNumber) + ": expected key = value");
+				continue;
+			}
+			std::string_view value = Trim(line.substr(equals + 1));
+			if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+				value = value.substr(1, value.size() - 2);
+			result.values[std::string(Trim(line.substr(0, equals)))] = std::string(value);
+		}
+		return result;
+	}
+
+	Theme Resolve(const HostColors& host, const Overrides& overrides, float scale,
+		std::vector<std::string>* problems)
+	{
+		Theme theme;
+		theme.metrics.scale = scale;
+		const bool dark = IsDark(host.windowBackground);
+		theme.dark = dark;
+		auto& c = theme.colors;
+		auto set = [&c](Token token, const Rgba& color) { c[static_cast<size_t>(token)] = color; };
+		auto get = [&c](Token token) { return c[static_cast<size_t>(token)]; };
+
+		// Surfaces: same hue as the host background, one and two steps "up".
+		const Rgba surface0 = host.windowBackground;
+		set(Token::Surface0, surface0);
+		set(Token::Surface1, Elevate(surface0, dark, 0.04f));
+		set(Token::Surface2, Elevate(surface0, dark, 0.08f));
+		set(Token::Border, Mix(surface0, host.border, 0.6f));
+
+		// Text levels, each guaranteed readable on the raised surface.
+		const Rgba hostText = EnsureContrast(host.text, get(Token::Surface2), MinimumTextContrast);
+		set(Token::Text, hostText);
+		set(Token::TextSecondary, EnsureContrast(Mix(surface0, hostText, 0.72f), get(Token::Surface1), MinimumTextContrast));
+		set(Token::TextMuted, EnsureContrast(Mix(surface0, hostText, 0.50f), get(Token::Surface1), 3.0f));
+
+		const Rgba accent = host.hasAccent ? host.accent : Hex(DefaultAccent);
+		set(Token::Accent, accent);
+		set(Token::Success, FromSpec(SuccessHue, dark));
+		set(Token::Warning, FromSpec(WarningHue, dark));
+		set(Token::Error, FromSpec(ErrorHue, dark));
+		set(Token::Info, FromSpec(InfoHue, dark));
+
+		// Tints are solid mixes against the surface they sit on (spec section 5).
+		set(Token::UserTintStart, Mix(surface0, accent, 0.18f));
+		set(Token::UserTintEnd, Mix(surface0, accent, 0.06f));
+		set(Token::ModelTintStart, Mix(surface0, hostText, 0.06f));
+		set(Token::ModelTintEnd, Mix(surface0, hostText, 0.02f));
+		set(Token::CardStart, Mix(surface0, get(Token::Surface2), 0.80f));
+		set(Token::CardEnd, Mix(surface0, get(Token::Surface2), 0.50f));
+
+		set(Token::DiffAdd, Mix(surface0, get(Token::Success), 0.18f));
+		set(Token::DiffRemove, Mix(surface0, get(Token::Error), 0.18f));
+		set(Token::DiffAddStrong, Mix(surface0, get(Token::Success), 0.40f));
+		set(Token::DiffRemoveStrong, Mix(surface0, get(Token::Error), 0.40f));
+
+		const Rgba codeSurface = get(Token::Surface2);
+		auto syntax = [&](float hue, float saturation) {
+			return EnsureContrast(FromSpec({ hue, 0.70f, 0.38f }, dark, saturation), codeSurface, MinimumTextContrast);
+		};
+		set(Token::SynKeyword, syntax(280.0f, 0.55f));
+		set(Token::SynType, syntax(190.0f, 0.55f));
+		set(Token::SynString, syntax(30.0f, 0.60f));
+		set(Token::SynComment, EnsureContrast(get(Token::TextMuted), codeSurface, 3.0f));
+		set(Token::SynNumber, syntax(150.0f, 0.50f));
+		set(Token::SynFunction, syntax(50.0f, 0.60f));
+
+		set(Token::SquirrelBody, Hex("#B8321E"));
+		set(Token::SquirrelTail, Hex("#E8792B"));
+		set(Token::SquirrelShade, Hex("#7A1F12"));
+		set(Token::SquirrelMuzzle, Hex("#F3D9C4"));
+		set(Token::SquirrelOutline, dark ? Rgba{ 1, 1, 1, 1 } : Rgba{ 0, 0, 0, 1 });
+
+		// Layer 3: overrides, by token name.
+		for (size_t index = 0; index < c.size(); ++index)
+		{
+			const auto found = overrides.values.find(TokenNames[index]);
+			if (found == overrides.values.end())
+				continue;
+			Rgba color;
+			if (ParseHex(found->second, color))
+				c[index] = color;
+			else
+				Report(problems, "ui.toml: " + found->first + " is not a #RRGGBB colour");
+		}
+
+		// Phase pills, derived after overrides so an overridden surface is respected.
+		const Rgba pillSurface = get(Token::Surface0);
+		for (size_t index = 0; index < PhaseHues.size(); ++index)
+		{
+			const Rgba phaseColor = EnsureContrast(FromSpec(PhaseHues[index], dark), pillSurface, MinimumTextContrast);
+			theme.phases[index] = { Mix(pillSurface, phaseColor, 0.22f), Mix(pillSurface, phaseColor, 0.06f),
+				Mix(pillSurface, phaseColor, 0.35f), phaseColor };
+		}
+		const Rgba failed = EnsureContrast(get(Token::Error), pillSurface, MinimumTextContrast);
+		theme.phases[static_cast<size_t>(Phase::Failed)] = { Mix(pillSurface, failed, 0.22f),
+			Mix(pillSurface, failed, 0.06f), Mix(pillSurface, failed, 0.35f), failed };
+
+		// Metric overrides.
+		auto metric = [&](const char* key, float& target) {
+			const auto found = overrides.values.find(key);
+			if (found != overrides.values.end() && !ParseNumber(found->second, target))
+				Report(problems, std::string("ui.toml: ") + key + " is not a number");
+		};
+		metric("radius_small", theme.metrics.radiusSmall);
+		metric("radius_medium", theme.metrics.radiusMedium);
+		metric("radius_large", theme.metrics.radiusLarge);
+		metric("font_body", theme.metrics.fontBody);
+		metric("pulse_seconds", theme.metrics.pulseSeconds);
+		if (const auto found = overrides.values.find("reduce_motion"); found != overrides.values.end())
+			theme.metrics.reduceMotion = (found->second == "true" || found->second == "1");
+
+		for (const auto& [key, value] : overrides.values)
+		{
+			const bool knownColor = std::find(TokenNames.begin(), TokenNames.end(), key) != TokenNames.end();
+			const bool knownMetric = key == "radius_small" || key == "radius_medium" || key == "radius_large"
+				|| key == "font_body" || key == "pulse_seconds" || key == "reduce_motion";
+			if (!knownColor && !knownMetric)
+				Report(problems, "ui.toml: unknown key " + key);
+		}
+		return theme;
+	}
+}

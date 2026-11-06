@@ -79,6 +79,10 @@ endif()
 add_library(rs_log STATIC log/Logger.cpp)
 target_include_directories(rs_log PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/log")
 
+# Theme tokens: the pure part (no ImGui) is its own library so it is unit-tested alone.
+add_library(rs_theme STATIC theme/Color.cpp theme/Theme.cpp)
+target_include_directories(rs_theme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/theme")
+
 add_executable(cairn_gui WIN32
     main.cpp
     CairnPanel.cpp
@@ -87,6 +91,7 @@ add_executable(cairn_gui WIN32
     CairnMotion.cpp
     CairnWidgets.cpp
     CairnGraphView.cpp
+    theme/ThemeImGui.cpp
     cairn.rc
 
     "${IMGUI_DIR}/imgui.cpp"
@@ -105,6 +110,7 @@ add_executable(cairn_gui_embed WIN32
     CairnMotion.cpp
     CairnWidgets.cpp
     CairnGraphView.cpp
+    theme/ThemeImGui.cpp
     cairn.rc
 
     "${IMGUI_DIR}/imgui.cpp"
@@ -129,8 +135,8 @@ target_include_directories(cairn_gui_embed PRIVATE
     "${IMGUI_DIR}/backends"
 )
 
-target_link_libraries(cairn_gui PRIVATE rs_log d3d11 dxgi d3dcompiler pybind11::embed)
-target_link_libraries(cairn_gui_embed PRIVATE rs_log d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui PRIVATE rs_log rs_theme d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(cairn_gui_embed PRIVATE rs_log rs_theme d3d11 dxgi d3dcompiler pybind11::embed)
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
@@ -176,8 +182,8 @@ if(REDSQUIRREL_BUILD_TESTS)
         find_package(GTest REQUIRED)
         set(RS_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(redsquirrel_tests tests/LoggerTests.cpp)
-    target_link_libraries(redsquirrel_tests PRIVATE rs_log ${RS_GTEST_LIBS})
+    add_executable(redsquirrel_tests tests/LoggerTests.cpp tests/ThemeTests.cpp)
+    target_link_libraries(redsquirrel_tests PRIVATE rs_log rs_theme ${RS_GTEST_LIBS})
     enable_testing()
     add_test(NAME redsquirrel_tests COMMAND redsquirrel_tests)
 endif()
