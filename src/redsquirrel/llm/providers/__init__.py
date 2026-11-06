@@ -8,6 +8,7 @@ means one module and one line in ``_KINDS`` - nothing above ``llm/`` changes.
 from __future__ import annotations
 
 import importlib
+import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -39,19 +40,27 @@ class ModelRouter:
         self.providers = providers
         self.profiles = profiles
         self._backends: dict[str, Any] = {}
+        self._lock = threading.Lock()
 
     def resolve(self, profile: str) -> Any:
         target = getattr(self.profiles, profile, None)
-        if not target or ":" not in target:
-            raise ValueError(f"model profile {profile!r} must be 'provider:model', got {target!r}")
+        if not target:
+            raise ValueError(f"unknown model profile {profile!r}")
+        return self.resolve_target(target)
+
+    def resolve_target(self, target: str) -> Any:
+        """A backend for ``provider:model``, created on first use and then reused."""
+        if ":" not in target:
+            raise ValueError(f"model must be 'provider:model', got {target!r}")
         provider, model = target.split(":", 1)
         if provider not in self.providers:
-            raise ValueError(f"profile {profile!r} names unknown provider {provider!r}; "
-                             f"configured: {sorted(self.providers)}")
-        if target not in self._backends:
-            self._backends[target] = build_backend(self.providers[provider], model)
-        return self._backends[target]
+            raise ValueError(f"unknown provider {provider!r}; configured: {sorted(self.providers)}")
+        with self._lock:
+            if target not in self._backends:
+                self._backends[target] = build_backend(self.providers[provider], model)
+            return self._backends[target]
 
     def close(self) -> None:
-        for backend in self._backends.values():
-            backend.close()
+        with self._lock:
+            for backend in self._backends.values():
+                backend.close()

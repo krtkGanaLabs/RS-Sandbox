@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -294,7 +296,7 @@ class CairnCore:
         cancel: CancelToken | None = None,
     ) -> AskResponse:
         result = self._container.chat_service.ask(
-            ConversationId(conversation_id), request.question, cancel
+            ConversationId(conversation_id), request.question, cancel, request.mode, request.model
         )
         return AskResponse(**result)
 
@@ -306,7 +308,7 @@ class CairnCore:
         cancel: CancelToken | None = None,
     ) -> None:
         for event in self._container.chat_service.ask_stream(
-            ConversationId(conversation_id), request.question, cancel
+            ConversationId(conversation_id), request.question, cancel, request.mode, request.model
         ):
             on_event(event)
 
@@ -347,6 +349,25 @@ class CairnCore:
             {"rel_path": pin.rel_path, "file_id": pin.file_id}
             for pin in self._container.chat.pinned(ConversationId(conversation_id))
         ]
+
+    def models(self) -> list[dict[str, str]]:
+        """Every configured task profile with its provider:model, for the model selector."""
+        settings = self._container.settings
+        rows = []
+        for profile, target in dataclasses.asdict(settings.models).items():
+            provider = target.split(":", 1)[0]
+            kind = settings.providers[provider].kind if provider in settings.providers else "unknown"
+            rows.append({"profile": profile, "target": target, "provider": provider, "kind": kind})
+        return rows
+
+    def check_model(self, target: str) -> dict[str, Any]:
+        """The model selector's "home" check. Verifies configuration and key presence
+        without spending tokens; the first real call confirms the rest."""
+        try:
+            self._container.models.resolve_target(target).health()
+            return {"target": target, "ok": True, "error": ""}
+        except Exception as exc:  # noqa: BLE001 - reported to the UI, not raised
+            return {"target": target, "ok": False, "error": str(exc)}
 
     def atlas(self, repo_id: str) -> dict[str, Any]:
         """The repository overview built after the last index run (empty before the first)."""

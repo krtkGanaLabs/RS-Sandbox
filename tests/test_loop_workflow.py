@@ -18,6 +18,7 @@ class ScriptedModel:
 
     def chat(self, messages, tools, system=None, cancel=None, **options):
         self.prompts.append(list(messages))
+        self.offered = [tool.name for tool in tools]
         return self.turns.pop(0)
 
 
@@ -181,3 +182,12 @@ def test_a_reply_that_is_not_a_plan_is_shown_as_the_answer() -> None:
     machine, state, _, _ = _setup(ScriptedModel(ModelTurn("Which file do you mean?", [])))
     done = machine.invoke(_plan_state(state), thread_id="q")
     assert done["answer"] == "Which file do you mean?" and INTERRUPT_KEY not in done
+
+
+def test_ask_mode_offers_no_edit_tools_build_mode_does() -> None:
+    model = ScriptedModel(ModelTurn("read only", []), ModelTurn("may edit", []))
+    machine, state, _, _ = _setup(model)
+    machine.invoke({**state, "tool_tiers": ["read"]}, thread_id="ask")
+    assert "propose_change" not in model.offered and "find_symbol" in model.offered
+    machine.invoke({**state, "tool_tiers": ["read", "edit"]}, thread_id="build")
+    assert "propose_change" in model.offered

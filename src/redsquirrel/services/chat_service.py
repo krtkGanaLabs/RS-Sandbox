@@ -41,10 +41,11 @@ class ChatService:
         )
 
     def _deps(
-        self, recorder: TraceRecorder, cancel: CancelToken | None = None
+        self, recorder: TraceRecorder, cancel: CancelToken | None = None, model: str = ""
     ) -> AgentDeps:
+        llm = self.c.models.resolve_target(model) if model else self.c.llm
         return AgentDeps(
-            settings=self.c.settings, llm=self.c.llm, files=self.c.files,
+            settings=self.c.settings, llm=llm, files=self.c.files,
             symbols=self.c.symbols, chat=self.c.chat, search=self.c.search,
             expander=self.c.expander, context_builder=self.c.context_builder,
             tool_context_factory=self._tool_context_factory,
@@ -100,6 +101,8 @@ class ChatService:
         conversation_id: ConversationId,
         question: str,
         cancel: CancelToken | None = None,
+        mode: str = "ask",
+        model: str = "",
     ) -> tuple[Any, AgentDeps, AgentState, TraceRecorder]:
         """Shared setup for blocking and streaming ask paths."""
         conversation = self.c.chat.get_conversation(conversation_id)
@@ -114,7 +117,7 @@ class ChatService:
             store_payloads=self.c.settings.privacy.store_trace_payloads,
             model_provenance=self.c.llm.provenance(),
         )
-        deps = self._deps(recorder, cancel)
+        deps = self._deps(recorder, cancel, model)
         graph = self._graph(deps)
 
         self.c.chat.add_message(conversation_id, Role.USER, question)
@@ -131,18 +134,27 @@ class ChatService:
                 for m in self.c.chat.recent_turns(conversation_id, 6)[:-1]
             ],
             "trace_id": recorder.trace.id,
-            "plan_changes": self.c.settings.plan_changes,
+            "plan_changes": self.c.settings.plan_changes and mode == "build",
+            "tool_tiers": self._tiers_for(mode),
+            "model_target": model,
         }
         return graph, deps, state, recorder
+
+    def _tiers_for(self, mode: str) -> list[str]:
+        """Ask mode reads only; Build mode may also propose edits (always approved by a person)."""
+        allowed = set(self.c.settings.tool_tiers)
+        return sorted(allowed if mode == "build" else allowed & {"read"})
 
     def ask(
         self,
         conversation_id: ConversationId,
         question: str,
         cancel: CancelToken | None = None,
+        mode: str = "ask",
+        model: str = "",
     ) -> dict[str, Any]:
         graph, _deps, state, recorder = self._build_ask(
-            conversation_id, question, cancel
+            conversation_id, question, cancel, mode, model
         )
         return self._run(graph, state, conversation_id, recorder)
 
@@ -151,6 +163,8 @@ class ChatService:
         conversation_id: ConversationId,
         question: str,
         cancel: CancelToken | None = None,
+        mode: str = "ask",
+        model: str = "",
     ) -> Iterator[dict[str, Any]]:
         """The same run as :meth:`ask`, reported as it happens."""
         import threading
@@ -158,7 +172,7 @@ class ChatService:
         from redsquirrel.agent.events import DONE, ERROR, START, EventStream
 
         graph, deps, state, recorder = self._build_ask(
-            conversation_id, question, cancel
+            conversation_id, question, cancel, mode, model
         )
         stream = EventStream()
         deps.emit = stream.emit
@@ -200,7 +214,10 @@ class ChatService:
             store_payloads=self.c.settings.privacy.store_trace_payloads,
             model_provenance=self.c.llm.provenance(),
         )
-        deps = self._deps(recorder)
+        # Resume with the model the run started with.
+        saved = self.c.checkpointer.load(self._thread(conversation_id)["thread_id"])
+        model = (saved[1].get("model_target") or "") if saved else ""
+        deps = self._deps(recorder, model=model)
         graph = self._graph(deps)
         command = Resume({"decision": decision, "note": note})
         return self._run(graph, command, conversation_id, recorder)

@@ -60,10 +60,16 @@ class NewConversation:
 @record
 class AskRequest:
     question: str
+    mode: str = "ask"
+    """``ask`` (read only) or ``build`` (plan, then reviewed edits)."""
+    model: str = ""
+    """``provider:model``; empty uses the ``answer`` profile."""
 
     def __post_init__(self) -> None:
         if not self.question:
             raise ValueError("question must not be empty")
+        if self.mode not in ("ask", "build"):
+            raise ValueError("mode must be 'ask' or 'build'")
 
 
 @record

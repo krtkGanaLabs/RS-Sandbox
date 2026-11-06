@@ -119,7 +119,7 @@ def session_tiers(tiers: set[str], question: str) -> set[str]:
 def make_tool_loop(deps: AgentDeps, tiers: set[str], limits: LoopLimits) -> Callable[[AgentState], dict]:
     def tool_loop(state: AgentState) -> dict:
         _supersede(deps, state)
-        allowed = session_tiers(tiers, state.get("question", ""))
+        allowed = session_tiers(set(state.get("tool_tiers") or tiers), state.get("question", ""))
         result = run_tool_loop(deps.llm, _system_prompt(), _messages(state), tools_for(allowed),
                                _context(deps, state), limits=limits, cancel=deps.cancel_token,
                                on_event=_on_event(deps, "tool_loop"))
@@ -192,7 +192,8 @@ def make_step(deps: AgentDeps, tiers: set[str], limits: LoopLimits) -> Callable[
                        "Read the exact lines, then call propose_change once. "
                        "Use a commit message in the team format as the summary.")
         messages = _messages({**state, "question": instruction, "history": []})
-        result = run_tool_loop(deps.llm, _system_prompt(), messages, tools_for(tiers & {READ, EDIT}),
+        step_tiers = set(state.get("tool_tiers") or tiers)
+        result = run_tool_loop(deps.llm, _system_prompt(), messages, tools_for(step_tiers & {READ, EDIT}),
                                _context(deps, state), limits=limits, cancel=deps.cancel_token,
                                on_event=_on_event(deps, f"step {index + 1}"))
         return _loop_update(state, result)
