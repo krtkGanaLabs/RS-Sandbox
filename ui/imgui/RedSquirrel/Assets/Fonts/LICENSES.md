@@ -2,7 +2,7 @@
 
 | File | Licence |
 |---|---|
-| `Inter-Regular.ttf`, `Inter-Bold.ttf` | SIL Open Font License 1.1 (Inter, Rasmus Andersson) |
+| `Roboto-Medium.ttf` | Apache License 2.0 (Christian Robertson; copy shipped with Dear ImGui) |
 | `FontAwesome7-Solid-900.otf` | Font Awesome Free: fonts SIL OFL 1.1, icons CC BY 4.0 |
 | `IconsFontAwesome7.h` | IconFontCppHeaders, zlib licence (generated codepoint names) |
 

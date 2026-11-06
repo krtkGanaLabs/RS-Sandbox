@@ -6,8 +6,7 @@
 
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelFontAwesomeSolid.h"
-#include "RedSquirrelFontInterBold.h"
-#include "RedSquirrelFontInterRegular.h"
+#include "RedSquirrelFontRoboto.h"
 
 namespace redsquirrel
 {
@@ -54,8 +53,8 @@ namespace redsquirrel
 	RedSquirrelFonts LoadRedSquirrelFonts(ImGuiIO& io, float bodyPixels, float monoPixels)
 	{
 		RedSquirrelFonts fonts;
-		fonts.body = AddWithIcons(io, RedSquirrelFontInterRegular, RedSquirrelFontInterRegularSize, bodyPixels);
-		fonts.bold = AddWithIcons(io, RedSquirrelFontInterBold, RedSquirrelFontInterBoldSize, bodyPixels);
+		fonts.body = AddWithIcons(io, RedSquirrelFontRoboto, RedSquirrelFontRobotoSize, bodyPixels);
+		fonts.bold = fonts.body;
 		fonts.mono = AddSystemMono(io, monoPixels);
 		if (fonts.mono == nullptr)
 			fonts.mono = fonts.body;

@@ -6,8 +6,8 @@ namespace redsquirrel
 {
 	struct RedSquirrelFonts
 	{
-		ImFont* body = nullptr;      // Inter + Font Awesome icons merged in
-		ImFont* bold = nullptr;      // Inter Bold + icons
+		ImFont* body = nullptr;      // Roboto + Font Awesome icons merged in, as in APACE
+		ImFont* bold = nullptr;      // same as body until a bold weight is added
 		ImFont* mono = nullptr;      // system monospace font, falls back to body
 	};
 
