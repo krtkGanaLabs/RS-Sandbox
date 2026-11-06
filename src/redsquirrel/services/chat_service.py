@@ -235,6 +235,8 @@ class ChatService:
                 "trace_id": recorder.trace.id,
             }
 
+        if result.get("applied_paths"):
+            self._refresh_index(result.get("repo_id", ""))
         answer = result.get("answer", "")
         if answer:
             self.c.chat.add_message(
@@ -259,6 +261,15 @@ class ChatService:
             "context_provenance": result.get("context_provenance") or [],
             "degraded_reasons": result.get("degraded_reasons") or [],
         }
+
+    def _refresh_index(self, repo_id: str) -> None:
+        """Incremental re-index after an apply, so the next question sees the change."""
+        if not repo_id:
+            return
+        try:
+            self.c.indexing_service.start(RepoId(repo_id))
+        except Exception as exc:  # noqa: BLE001 - an index already running covers it
+            log.info("index refresh after apply skipped: %s", exc)
 
     # ------------------------------------------------------------- history
     def messages(self, conversation_id: ConversationId) -> list[dict[str, Any]]:

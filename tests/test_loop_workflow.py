@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from redsquirrel.agent.loop_workflow import build_tool_loop_workflow
 from redsquirrel.agent.runner import INTERRUPT_KEY, MemoryCheckpointStore, Resume
-from redsquirrel.config import Settings
+from redsquirrel.config import GitSettings, Settings
 from redsquirrel.llm.base import ModelTurn, ToolCall
 
 
@@ -48,7 +48,7 @@ class FakeApply:
 
     def apply(self, pid, root):
         self.applied.append(str(pid))
-        return SimpleNamespace(applied_backup_dir="backup")
+        return SimpleNamespace(applied_backup_dir="backup", files=[], summary="fix(a): x")
 
 
 def _edit_turn(new: str) -> ModelTurn:
@@ -61,7 +61,7 @@ def _setup(model):
     files = SimpleNamespace(get_by_path=lambda repo, path: object())
     ctx_factory = lambda repo, root, rec: SimpleNamespace(
         repo_id=repo, root=root, files=files, proposals=None, conversation_id=None, recorder=None)
-    deps = SimpleNamespace(settings=Settings(), llm=model, proposal_service=proposals,
+    deps = SimpleNamespace(settings=Settings(git=GitSettings(enabled=False)), llm=model, proposal_service=proposals,
                            tool_context_factory=ctx_factory, recorder=None, cancel_token=None,
                            emit=None)
     machine = build_tool_loop_workflow(deps, apply, MemoryCheckpointStore(), tiers={"read", "edit"})
@@ -98,3 +98,42 @@ def test_reject_writes_nothing() -> None:
     machine.invoke(state, thread_id="t")
     done = machine.invoke(Resume({"decision": "reject"}), thread_id="t")
     assert not apply.applied and "rejected" in done["answer"].lower()
+
+
+def test_approved_step_lands_as_one_commit_on_an_llmgen_branch(tmp_path) -> None:
+    import subprocess
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True,
+                              text=True).stdout.strip()
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    (tmp_path / "a.cpp").write_text("int x = 1;\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "init")
+
+    class WritingApply(FakeApply):
+        def apply(self, pid, root):
+            (root / "a.cpp").write_text("int x = 2;\n")
+            return SimpleNamespace(applied_backup_dir="backup", summary="fix(core): set x to 2",
+                                   files=[SimpleNamespace(rel_path="a.cpp")])
+
+    machine, state, proposals, _ = _setup(ScriptedModel(_edit_turn("x = 2")))
+    apply = WritingApply()
+    from redsquirrel.agent.loop_workflow import build_tool_loop_workflow
+    files = SimpleNamespace(get_by_path=lambda repo, path: object())
+    real = SimpleNamespace(
+        settings=Settings(), llm=ScriptedModel(_edit_turn("x = 2")), proposal_service=proposals,
+        tool_context_factory=lambda repo, root, rec: SimpleNamespace(
+            repo_id=repo, root=root, files=files, proposals=None, conversation_id=None, recorder=None),
+        recorder=None, cancel_token=None, emit=None)
+    machine = build_tool_loop_workflow(real, apply, MemoryCheckpointStore(), tiers={"read", "edit"})
+    state = {**state, "repo_root": str(tmp_path), "conversation_id": "conv42"}
+    machine.invoke(state, thread_id="g")
+    done = machine.invoke(Resume({"decision": "approve"}), thread_id="g")
+
+    assert git("rev-parse", "--abbrev-ref", "HEAD") == "llmgen/change-x-conv42"
+    assert git("log", "-1", "--pretty=%s") == "fix(core): set x to 2"
+    assert done["applied_paths"] == ["a.cpp"] and done["commit"]
+    assert git("log", "--oneline", "main").count("\n") == 0   # main untouched

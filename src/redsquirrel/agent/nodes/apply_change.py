@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from redsquirrel.agent.state import AgentDeps, AgentState
+from redsquirrel.changes.git_workspace import GitRefused, GitWorkspace, commit_message, slug
 from redsquirrel.domain.ids import ProposalId
 from redsquirrel.errors import ApprovalRequired, ProposalStale
 from redsquirrel.logging import get_logger
@@ -23,6 +24,19 @@ def make_apply_change(deps: AgentDeps, apply_service: object) -> Callable[[Agent
     def apply_change(state: AgentState) -> dict:
         pid = ProposalId(state["proposal_id"])
         root = Path(state["repo_root"])
+        git_settings = deps.settings.git
+        workspace = GitWorkspace(root) if git_settings.enabled else None
+        if workspace is not None and not workspace.is_repository():
+            workspace = None
+        branch = ""
+        if workspace is not None:
+            try:
+                branch = workspace.ensure_branch(
+                    git_settings.branch_prefix
+                    + slug(state.get("plan_title") or state.get("question", "")) + "-"
+                    + str(state.get("conversation_id", ""))[:6])
+            except GitRefused as exc:
+                return {"answer": f"Not applied: {exc}", "error": "git_refused"}
         try:
             apply_service.approve(pid)  # type: ignore[attr-defined]
             proposal = apply_service.apply(pid, root)  # type: ignore[attr-defined]
@@ -38,12 +52,23 @@ def make_apply_change(deps: AgentDeps, apply_service: object) -> Callable[[Agent
             return {"answer": f"Not applied: {exc}", "error": "approval_required"}
 
         diff = state.get("proposal_diff", {})
+        paths = [f.rel_path for f in proposal.files] or [state["target_path"]]
+        commit = ""
+        if workspace is not None and git_settings.commit_each_step:
+            try:
+                commit = workspace.commit(paths, commit_message(proposal.summary, paths))
+            except GitRefused as exc:
+                log.warning("applied but not committed: %s", exc)
+        where = f" Committed {commit} on `{branch}`." if commit else ""
         return {
+            "applied_paths": paths,
+            "branch": branch,
+            "commit": commit,
             "answer": (
                 f"Applied to `{state['target_path']}` "
                 f"(+{diff.get('lines_added', 0)}/-{diff.get('lines_removed', 0)}). "
-                f"A backup of the original is in {proposal.applied_backup_dir}. "
-                f"Re-index the repository to keep the graph in step with the change."
+                f"A backup of the original is in {proposal.applied_backup_dir}.{where} "
+                f"The index is being refreshed."
             )
         }
 

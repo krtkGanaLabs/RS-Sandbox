@@ -80,7 +80,10 @@ CATALOG: tuple[ToolSpec, ...] = (
              "Never applied directly: the user reviews the diff and approves or rejects it. "
              "old_text must occur exactly once in the file; read the file first.",
              _params(["rel_path", "old_text", "new_text", "summary"], rel_path=_PATH,
-                     old_text=_STR, new_text=_STR, summary=_STR), EDIT,
+                     old_text=_STR, new_text=_STR,
+                     summary={"type": "string", "description": "One-line commit message: "
+                              "type(scope): summary, type one of feat|fix|refactor|test|docs|chore"}),
+             EDIT,
              edit_tools.propose_change),
 )
 
