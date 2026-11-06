@@ -1,11 +1,13 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$PythonEmbedZip,
-    [Parameter(Mandatory = $true)]
+    # Local model support is packaged only on request. Without -LocalLlm the
+    # llama binding and the GGUF never enter the folder, so the local backend
+    # cannot be switched on by accident in a build that was not meant to have it.
+    [switch]$LocalLlm,
     [string]$LlamaWheel,
     [Parameter(Mandatory = $true)]
     [string]$Wheelhouse,
-    [Parameter(Mandatory = $true)]
     [string]$ModelPath,
     [Parameter(Mandatory = $true)]
     [string]$GuiExe,
@@ -19,7 +21,14 @@ $output = Join-Path $root $OutputDir
 $sitePackages = Join-Path $output "site-packages"
 $models = Join-Path $output "models"
 
-foreach ($path in @($PythonEmbedZip, $LlamaWheel, $Wheelhouse, $ModelPath, $GuiExe)) {
+$inputs = @($PythonEmbedZip, $Wheelhouse, $GuiExe)
+if ($LocalLlm) {
+    if (-not $LlamaWheel -or -not $ModelPath) {
+        throw "-LocalLlm needs -LlamaWheel and -ModelPath"
+    }
+    $inputs += @($LlamaWheel, $ModelPath)
+}
+foreach ($path in $inputs) {
     if (-not (Test-Path $path)) {
         throw "Required package input does not exist: $path"
     }
@@ -34,20 +43,23 @@ if (Test-Path $output) {
 New-Item -ItemType Directory -Path $output, $sitePackages, $models | Out-Null
 Expand-Archive -Path $PythonEmbedZip -DestinationPath $output
 
+$packages = @($root)
+if ($LocalLlm) { $packages = @($LlamaWheel) + $packages }
 & $PythonExe -m pip install `
     --disable-pip-version-check `
     --no-index `
     --no-build-isolation `
     --find-links $Wheelhouse `
     --target $sitePackages `
-    $LlamaWheel `
-    $root
+    @packages
 if ($LASTEXITCODE -ne 0) {
     throw "Offline dependency installation failed; verify every wheel is in $Wheelhouse"
 }
 
 Copy-Item $GuiExe (Join-Path $output "cairn_gui.exe")
-Copy-Item $ModelPath (Join-Path $models (Split-Path -Leaf $ModelPath))
+if ($LocalLlm) {
+    Copy-Item $ModelPath (Join-Path $models (Split-Path -Leaf $ModelPath))
+}
 Copy-Item (Join-Path $root "ui\imgui\cairn_layout.ini") $output
 
 $pythonDll = Get-ChildItem $output -Filter "python3*.dll" |

@@ -17,9 +17,9 @@ from cairn.graph.sqlite_backend import (
     SqliteGraphQueries,
     SqliteGraphWriter,
 )
+from cairn.errors import ModelUnavailable
 from cairn.llm.model_registry import AgentModelRegistry
 from cairn.llm.base import LlmBackend
-from cairn.llm.llama_backend import LlamaBackend
 from cairn.logging import configure_logging, get_logger
 from cairn.observability.store import TraceStore
 from cairn.retrieval.context_builder import ContextBuilder
@@ -72,7 +72,22 @@ class Container:
 
     @cached_property
     def llm(self) -> LlmBackend:
-        return LlamaBackend(self.settings.llm)
+        """The configured backend. Everything else sees only ``LlmBackend``."""
+        if self.settings.llm_backend == "local":
+            import importlib.util
+
+            if importlib.util.find_spec("llama_cpp") is None:
+                raise ModelUnavailable(
+                    "llm_backend is 'local' but this build has no local model support "
+                    "(package with -LocalLlm)")
+            from cairn.llm.llama_backend import LlamaBackend
+
+            return LlamaBackend(self.settings.llm)
+        if self.settings.llm_backend != "remote":
+            raise ValueError(f"llm_backend must be 'remote' or 'local', not {self.settings.llm_backend!r}")
+        from cairn.llm.providers import build_provider
+
+        return build_provider(self.settings.provider)
 
     @cached_property
     def coding_guidelines(self) -> str:

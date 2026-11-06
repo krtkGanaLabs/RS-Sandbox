@@ -19,7 +19,9 @@ from cairn.domain.records import check_range, record
 
 @record
 class LlmSettings:
-    model_path: Path = Path("D:/0_Code/CodeAnalysis_Agentic/third_party/GGUF/qwen2.5-1.5b-instruct-q5_k_m.gguf")
+    """Local GGUF model (llama.cpp). Used only when ``llm_backend = "local"``."""
+
+    model_path: Path = Path("models/local.gguf")
     n_ctx: int = 8192
     n_threads: int = 0
     n_batch: int = 512
@@ -220,6 +222,8 @@ class RetrievalSettings:
 class Settings:
     data_dir: Path = field(default_factory=lambda: _default_data_dir())
     log_level: str = "INFO"
+    llm_backend: str = "remote"
+    """``remote`` (a provider in ``provider``) or ``local`` (a GGUF in ``llm``)."""
     llm: LlmSettings = field(default_factory=LlmSettings)
     provider: ProviderSettings = field(default_factory=ProviderSettings)
     agent_models: AgentModelsSettings = field(default_factory=AgentModelsSettings)

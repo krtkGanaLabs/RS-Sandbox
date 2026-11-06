@@ -4,12 +4,13 @@ version = "0.1.0"
 description = "Fully local, offline AI-assisted code analysis for proprietary C++ codebases"
 requires-python = ">=3.11"
 dependencies = [
-  "llama-cpp-python==0.3.21",
   "tree-sitter>=0.23",
   "tree-sitter-cpp>=0.23",
 ]
 
 [project.optional-dependencies]
+# Local models. Off by default; packaged only with package_windows.ps1 -LocalLlm.
+local = ["llama-cpp-python==0.3.21"]
 dev = ["pytest>=8.2", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
 gui-build = ["pybind11>=2.13"]
 
