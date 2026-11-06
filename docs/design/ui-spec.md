@@ -66,7 +66,12 @@ Saturation 65 % for all phases.
 
 ## 5. The gradient language
 
-One recipe, used by every rounded element. Transparent, **not glassy** (no blur).
+One recipe, used by every rounded element. Transparent-looking, **not glassy** (no blur).
+
+**Percentages are mix ratios, not alpha.** When a theme is resolved, every tint is
+computed once as a solid colour: `mix(colour, surface it sits on, ratio)`. The
+result looks transparent but is identical on every machine, does not depend on
+what happens to be behind it, and can be contrast-checked.
 
 | Element | Fill (left → right) | Border | Text |
 |---|---|---|---|
@@ -99,6 +104,9 @@ One recipe, used by every rounded element. Transparent, **not glassy** (no blur)
 ## 7. Components
 
 ### Messages
+Two clearly different tints, each with a light and a dark variant derived from the theme:
+`UserTint` (from `Accent`) and `ModelTint` (neutral, from `Text`).
+
 * **User:** right-aligned, compact bubble, `RLarge`, max 75 % of the width.
 * **Reply:** left-aligned, full width, `RMedium` card. Header: a small pill with the squirrel and the model name. Body: rendered Markdown (headings, lists, code blocks in `Mono` on `Surface2`). Footer: one muted line `3 sources · 2 tools · 1.2 s`; clicking it expands citations and trace.
 * **Text is selectable and copyable** in both.
@@ -110,7 +118,13 @@ A phase pill followed by a muted detail: `(Building · step 1/2) reading schedul
 Title, then **Concepts**, **Functions** (name · file · why), **Steps**, **Risks**, each collapsible; plus a small figure preview. Actions: **Approve** (accent), **Edit** (opens the inline editor), **Revise** (asks for a note), **Reject** (quiet).
 
 ### Diff card
-Collapsed: `src/scheduler.cpp  +3 −1`. Expanded: unified or side-by-side (toggle), `DiffAdd`/`DiffRemove` backgrounds, line numbers in `TextMuted`. Actions as in the plan card. After apply, it collapses to `✓ committed a1b2c3 on llmgen/…`.
+Collapsed: `src/scheduler.cpp  +3 −1`. Expanded: unified or side-by-side (toggle), line numbers in `TextMuted`, three colour layers:
+
+1. **Line background:** `DiffAdd` / `DiffRemove`.
+2. **Changed words** within a changed line: `DiffAddStrong` / `DiffRemoveStrong` (word-level spans from `difflib`).
+3. **Syntax colours** on top, from tree-sitter token spans sent with the diff rows. Tokens: `SynKeyword`, `SynType`, `SynString`, `SynComment`, `SynNumber`, `SynFunction`, each with light and dark variants.
+
+All spans are computed by the core when the diff is made, never per frame. The same highlighter serves the code view and code blocks in chat. Actions as in the plan card. After apply, it collapses to `✓ committed a1b2c3 on llmgen/…`.
 
 ### Pills above the input
 * **Model:** dot + name + a small icon-only "home" button. Dot: **glowing green** = checked and ready, grey = not checked, red = failed (tooltip says why). A model is selectable only after its check passes.
@@ -144,13 +158,48 @@ Vector drawing, compiled in (no image file), scales to any size, adapts to the t
 * **Long lists** (messages, diff lines, files) use `ImGuiListClipper`.
 * **Every long job has a cancel token** and an owner; nothing is `detach()`ed.
 
-## 10. Stored assets and figures
+## 10. Dialogs
+
+Sync, open repository, settings and other dialogs use the same tokens: rounded
+windows or popups that close once the setting is applied. No permanent form panels.
+
+## 11. Repository atlas
+
+Code understanding drawn natively, per repository:
+
+* **Deterministic layer**, rebuilt on each sync from the index with no model:
+  module and folder map, class hierarchies, call neighbourhoods, include graph,
+  hotspots (highest fan-in / fan-out), entry points.
+* **Model layer**, one run saved as data: a short purpose per module and class,
+  plus grouping into concepts. Each entry stores the source hash it describes;
+  after a sync, changed parts are flagged stale and refreshed, the rest is kept.
+* **User edits win**: renamed groups, moved nodes and notes are stored on top
+  and never overwritten by a re-run.
+* **Private per user** for now, in the data folder. Exporting to the repository,
+  with an editor to leave out chosen parts, is a later phase.
+
+## 12. Sessions and memory
+
+| Scope | Holds | Readable by |
+|---|---|---|
+| Session | the conversation | that session |
+| Repository | atlas, facts, decisions, notes | every agent and model on that repository |
+| User | preferences | everything |
+
+* Agents **read** memory through read tools. They **write** only when the user
+  says "remember" or approves a proposed note.
+* Entries are tied to source hashes, so stale facts are flagged instead of trusted.
+* **Retention defaults** (configurable): conversations are kept until deleted and
+  auto-archived after 30 days without activity; traces and tool payloads, which
+  can contain code, are deleted after 7 days.
+
+## 13. Stored assets and figures
 
 * **Icons, fonts and the mascot** are compiled into the binary, so no paths are involved.
 * **Figures are data, not images:** the figure JSON (nodes, edges, user edits) is stored with the session in SQLite. It is drawn on demand in the current theme and exported (PNG, SVG, Mermaid, Markdown) only when asked.
 * **Attached images** are stored as SQLite blobs keyed by content hash.
 
-## 11. Open points
+## 14. Open points
 
 * How APACE hosts external windows and menus (module GUI vs. a plugin hook).
 * Markdown renderer choice (`imgui_md` vs `imgui_markdown`) and text selection (`ImGuiTextSelect`), after a licence check.
