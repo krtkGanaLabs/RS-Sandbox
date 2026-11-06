@@ -371,10 +371,29 @@ class CairnCore:
                     "unified": diff.unified,
                     "lines_added": diff.lines_added,
                     "lines_removed": diff.lines_removed,
+                    "hunks": self._coloured_hunks(proposal, diff.rel_path),
                 }
                 for diff in proposal.diffs
             ],
         }
+
+    @staticmethod
+    def _coloured_hunks(proposal: Any, rel_path: str) -> list[dict[str, Any]]:
+        """Hunks with word-level and syntax spans, rebuilt from the stored texts.
+
+        Built when the proposal is opened (on the bridge worker, never per frame).
+        Empty when the original text was not kept (privacy setting); the UI then
+        falls back to the plain unified text.
+        """
+        from redsquirrel.changes.differ import make_diff
+
+        file = next((f for f in proposal.files if f.rel_path == rel_path), None)
+        if file is None or not file.original_text:
+            return []
+        diff = make_diff(rel_path, file.original_text, file.proposed_text)
+        return [{"old_start": h.old_start, "new_start": h.new_start, "lines": h.lines,
+                 "spans": [[list(span) for span in line] for line in h.spans]}
+                for h in diff.hunks]
 
     def apply(self, proposal_id: str, repo_id: str) -> dict[str, Any]:
         pid = ProposalId(proposal_id)

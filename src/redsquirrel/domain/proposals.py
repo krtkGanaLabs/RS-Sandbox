@@ -37,6 +37,10 @@ class DiffHunk:
     new_count: int
     lines: list[str] = field(default_factory=list)
     """Unified-diff lines including their leading ' ', '-' or '+'."""
+    spans: list[list[tuple[int, int, str]]] = field(default_factory=list)
+    """Per line in ``lines``: ``(start, end, kind)`` character spans over the text
+    after the marker. Kinds: the syntax kinds from ``ingest.highlight`` plus
+    ``add_strong`` / ``remove_strong`` for the words that changed."""
 
 
 @dataclass(slots=True)
