@@ -23,6 +23,7 @@
 
 #include "RedSquirrelBridge.h"
 #include "GUI_RedSquirrelSettings.h"
+#include "GUI_RedSquirrelChat.h"
 #include "CairnStyle.h"
 #include "CairnGraphView.h"
 
@@ -260,6 +261,8 @@ private:
     void DrawRedSquirrelParts();
     std::unique_ptr<GUI_RedSquirrelThemeRuntime> red_squirrel_theme_;
     std::unique_ptr<GUI_RedSquirrelSettings> red_squirrel_settings_;
+    std::unique_ptr<GUI_RedSquirrelChat> red_squirrel_chat_;
+    bool show_red_squirrel_chat_ = true;
 
     bool  owns_dockspace_ = true;
     bool  owns_menu_bar_ = true;

@@ -706,6 +706,7 @@ void CairnPanel::DrawMenuBar() {
 
     if (ImGui::BeginMenu("RedSquirrel")) {
         if (ImGui::MenuItem("Settings...") && red_squirrel_settings_) red_squirrel_settings_->Open();
+        ImGui::MenuItem("Chat", nullptr, &show_red_squirrel_chat_);
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
@@ -972,6 +973,7 @@ void CairnPanel::PollAndApplyEvents() {
     std::vector<Event> events = Client().PollEvents();
     for (const Event& ev : events) {
         if (red_squirrel_settings_) red_squirrel_settings_->OnEvent(ev);
+        if (red_squirrel_chat_) red_squirrel_chat_->OnEvent(ev);
         HandleEvent(ev);
     }
 }
@@ -981,9 +983,13 @@ void CairnPanel::DrawRedSquirrelParts() {
         red_squirrel_theme_ = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
         red_squirrel_settings_ = std::make_unique<GUI_RedSquirrelSettings>(Client());
         red_squirrel_settings_->Start();
+        red_squirrel_chat_ = std::make_unique<GUI_RedSquirrelChat>(Client(), *red_squirrel_settings_);
     }
     red_squirrel_theme_->Refresh();
     red_squirrel_settings_->Draw(red_squirrel_theme_->Current());
+    red_squirrel_chat_->SetRepository(repo_id_);
+    if (show_red_squirrel_chat_)
+        red_squirrel_chat_->Draw(red_squirrel_theme_->Current());
 }
 
 void CairnPanel::HandleEvent(const Event& ev) {

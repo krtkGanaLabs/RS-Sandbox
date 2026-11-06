@@ -119,6 +119,7 @@ add_executable(cairn_gui WIN32
     RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
     RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp
     RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelChat.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
     cairn.rc
 
@@ -142,6 +143,7 @@ add_executable(cairn_gui_embed WIN32
     RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
     RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp
     RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelChat.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
     cairn.rc
 

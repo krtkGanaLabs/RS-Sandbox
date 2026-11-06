@@ -1,0 +1,330 @@
+#include "GUI_RedSquirrelChat.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include "IconsFontAwesome7.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		// Draws the content of `drawContent` with a gradient card behind it, sized to fit.
+		template <typename Content>
+		void Card(const RedSquirrelTheme& theme, Token startToken, Token endToken, float width, Content&& drawContent)
+		{
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const float padding = theme.metrics.Space(3);
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			drawList->ChannelsSplit(2);
+			drawList->ChannelsSetCurrent(1);
+			ImGui::SetCursorScreenPos(ImVec2(origin.x + padding, origin.y + padding));
+			ImGui::BeginGroup();
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - padding * 2.0f);
+			drawContent();
+			ImGui::PopTextWrapPos();
+			ImGui::EndGroup();
+			const ImVec2 contentMax = ImGui::GetItemRectMax();
+			const ImVec2 cardMax(origin.x + width, contentMax.y + padding);
+			drawList->ChannelsSetCurrent(0);
+			GradientRoundRect(drawList, origin, cardMax, theme.metrics.Scaled(theme.metrics.radiusMedium),
+				ToU32(theme.Get(startToken)), ToU32(theme.Get(endToken)));
+			drawList->ChannelsMerge();
+			ImGui::SetCursorScreenPos(ImVec2(origin.x, cardMax.y));
+			ImGui::Dummy(ImVec2(width, theme.metrics.Space(2)));
+		}
+
+		const char* PhaseLabel(Phase phase)
+		{
+			switch (phase)
+			{
+			case Phase::Thinking: return "Thinking";
+			case Phase::Planning: return "Planning";
+			case Phase::Building: return "Building";
+			case Phase::Review:   return "Review";
+			case Phase::Done:     return "Done";
+			case Phase::Failed:   return "Failed";
+			default:              return "";
+			}
+		}
+	}
+
+	GUI_RedSquirrelChat::GUI_RedSquirrelChat(RedSquirrelBridge& bridgeToUse, const GUI_RedSquirrelSettings& settingsToUse)
+		: bridge(bridgeToUse), settings(settingsToUse)
+	{
+	}
+
+	void GUI_RedSquirrelChat::SetRepository(const std::string& newRepoId)
+	{
+		if (newRepoId == repoId)
+			return;
+		repoId = newRepoId;
+		conversationId.clear();   // a conversation belongs to one repository
+	}
+
+	void GUI_RedSquirrelChat::Send()
+	{
+		const std::string question(input.data());
+		if (question.empty() || timeline.IsBusy() || repoId.empty())
+			return;
+		std::fill(input.begin(), input.end(), '\0');
+		timeline.AddUserMessage(question);
+		timeline.BeginReply(selectedModel.empty() ? "default model" : selectedModel);
+		scrollToBottom = true;
+		if (conversationId.empty())
+		{
+			pendingQuestion = question;
+			bridge.NewConversation(repoId, question.substr(0, 60));
+			return;
+		}
+		bridge.Ask(conversationId, question, mode == ChatMode::Build ? "build" : "ask", selectedModel);
+	}
+
+	void GUI_RedSquirrelChat::Decide(const char* decision)
+	{
+		const std::string note(revisionNote.data());
+		std::fill(revisionNote.begin(), revisionNote.end(), '\0');
+		timeline.ResolveDecision();
+		timeline.BeginReply(selectedModel.empty() ? "default model" : selectedModel);
+		scrollToBottom = true;
+		bridge.Resume(conversationId, decision, note);
+	}
+
+	void GUI_RedSquirrelChat::OnRunFinished(const Event& event)
+	{
+		if (!event.ok)
+		{
+			timeline.OnError(event.error.empty() ? "The run failed." : event.error);
+			return;
+		}
+		const Json& payload = event.payload;
+		if (payload.value("status", "") == "awaiting_approval" && payload.contains("interrupt"))
+		{
+			const Json& interrupt = payload["interrupt"];
+			PendingDecision decision;
+			if (interrupt.value("kind", "") == "plan_approval")
+			{
+				decision.kind = DecisionKind::Plan;
+				decision.summary = interrupt.contains("plan") ? interrupt["plan"].value("title", "Plan") : "Plan";
+				decision.details = interrupt.contains("plan") ? interrupt["plan"].dump() : "{}";
+			}
+			else
+			{
+				decision.kind = DecisionKind::Change;
+				decision.proposalId = interrupt.value("proposal_id", "");
+				decision.summary = interrupt.value("rel_path", "");
+				decision.details = interrupt.contains("diff") ? interrupt["diff"].dump() : "{}";
+			}
+			timeline.OnDecision(std::move(decision));
+		}
+		else
+		{
+			timeline.OnAnswer(payload.value("answer", ""));
+		}
+		scrollToBottom = true;
+	}
+
+	void GUI_RedSquirrelChat::OnEvent(const Event& event)
+	{
+		switch (event.type)
+		{
+		case EventType::NewConversation:
+			if (!pendingQuestion.empty() && event.ok)
+			{
+				conversationId = event.payload.value("id", "");
+				bridge.Ask(conversationId, pendingQuestion, mode == ChatMode::Build ? "build" : "ask", selectedModel);
+				pendingQuestion.clear();
+			}
+			else if (!pendingQuestion.empty())
+			{
+				pendingQuestion.clear();
+				timeline.OnError(event.error);
+			}
+			break;
+		case EventType::AskStage:
+			if (event.ctxStr == conversationId)
+				timeline.OnStage(event.payload.value("node", ""), event.text);
+			break;
+		case EventType::AskToken:
+			if (event.ctxStr == conversationId)
+			{
+				timeline.OnToken(event.text);
+				scrollToBottom = true;
+			}
+			break;
+		case EventType::Ask:
+		case EventType::Resume:
+			if (event.ctxStr == conversationId)
+				OnRunFinished(event);
+			break;
+		default:
+			break;
+		}
+	}
+
+	void GUI_RedSquirrelChat::Draw(const RedSquirrelTheme& theme)
+	{
+		if (!ImGui::Begin(ICON_FA_COMMENTS "  Chat###RedSquirrel/Chat"))
+		{
+			ImGui::End();
+			return;
+		}
+		const float footerHeight = ImGui::GetFrameHeightWithSpacing() * 4.0f + theme.metrics.Space(4);
+		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
+			DrawMessages(theme);
+		ImGui::EndChild();
+		DrawPills(theme);
+		DrawInput(theme);
+		ImGui::End();
+	}
+
+	void GUI_RedSquirrelChat::DrawMessages(const RedSquirrelTheme& theme)
+	{
+		if (repoId.empty())
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository to start.");
+		const auto& entries = timeline.Entries();
+		for (size_t index = 0; index < entries.size(); ++index)
+		{
+			if (entries[index].fromUser)
+				DrawUserBubble(theme, entries[index]);
+			else
+				DrawReply(theme, entries[index], index);
+		}
+		if (scrollToBottom)
+		{
+			ImGui::SetScrollHereY(1.0f);
+			scrollToBottom = false;
+		}
+	}
+
+	void GUI_RedSquirrelChat::DrawUserBubble(const RedSquirrelTheme& theme, const ChatEntry& entry)
+	{
+		const float available = ImGui::GetContentRegionAvail().x;
+		const float padding = theme.metrics.Space(3);
+		const float maxWidth = available * 0.75f;
+		const ImVec2 textSize = ImGui::CalcTextSize(entry.text.c_str(), nullptr, false, maxWidth - padding * 2.0f);
+		const float width = (std::min)(maxWidth, textSize.x + padding * 2.0f);
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + available - width);
+		Card(theme, Token::UserTintStart, Token::UserTintEnd, width, [&] { ImGui::TextWrapped("%s", entry.text.c_str()); });
+	}
+
+	void GUI_RedSquirrelChat::DrawReply(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index)
+	{
+		const float width = ImGui::GetContentRegionAvail().x;
+		Card(theme, Token::ModelTintStart, Token::ModelTintEnd, width, [&] {
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", entry.model.c_str());
+			for (size_t phaseIndex = 0; phaseIndex < entry.phases.size(); ++phaseIndex)
+			{
+				const PhaseMark& mark = entry.phases[phaseIndex];
+				const bool active = entry.streaming && phaseIndex + 1 == entry.phases.size();
+				std::string label = PhaseLabel(mark.phase);
+				if (active && !mark.detail.empty())
+					label += "  " + mark.detail;
+				if (phaseIndex > 0)
+					ImGui::SameLine(0.0f, theme.metrics.Space(1));
+				Pill(theme, theme.PhasePill(mark.phase), label.c_str(), active);
+			}
+			if (!entry.text.empty())
+			{
+				ImGui::Spacing();
+				if (entry.failed)
+					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", entry.text.c_str());
+				else
+					ImGui::TextWrapped("%s", entry.text.c_str());
+			}
+			if (entry.decision)
+				DrawDecision(theme, *entry.decision, index);
+		});
+	}
+
+	void GUI_RedSquirrelChat::DrawDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index)
+	{
+		ImGui::PushID(static_cast<int>(index));
+		ImGui::Spacing();
+		const char* heading = decision.kind == DecisionKind::Plan ? ICON_FA_LIST_CHECK "  Plan: " : ICON_FA_CODE_COMPARE "  Change: ";
+		ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%s%s", heading, decision.summary.c_str());
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Review it, then decide. Nothing is written before you approve.");
+		if (ImGui::Button(ICON_FA_CHECK "  Approve"))
+			Decide("approve");
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_XMARK "  Reject"))
+			Decide("reject");
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(260.0f));
+		ImGui::InputTextWithHint("##note", "What should change?", revisionNote.data(), revisionNote.size());
+		ImGui::SameLine();
+		ImGui::BeginDisabled(revisionNote[0] == '\0');
+		if (ImGui::Button(ICON_FA_PEN "  Revise"))
+			Decide("revise");
+		ImGui::EndDisabled();
+		ImGui::PopID();
+	}
+
+	void GUI_RedSquirrelChat::DrawPills(const RedSquirrelTheme& theme)
+	{
+		// Model: only checked models can be chosen.
+		const std::string label = selectedModel.empty() ? std::string("default model") : selectedModel;
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(240.0f));
+		if (ImGui::BeginCombo("##RedSquirrelModel", label.c_str()))
+		{
+			if (ImGui::Selectable("default model", selectedModel.empty()))
+				selectedModel.clear();
+			for (const ModelRow& model : settings.Models())
+			{
+				ImGui::BeginDisabled(model.state != StatusState::Ready);
+				if (ImGui::Selectable(model.target.c_str(), model.target == selectedModel))
+					selectedModel = model.target;
+				ImGui::EndDisabled();
+				if (model.state != StatusState::Ready && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip("Check this model in Settings first.");
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		bool modelReady = selectedModel.empty();
+		for (const ModelRow& model : settings.Models())
+			if (model.target == selectedModel && model.state == StatusState::Ready)
+				modelReady = true;
+		StatusDot(theme, modelReady ? StatusState::Ready : StatusState::Unchecked,
+			modelReady ? "Ready" : "Not checked");
+
+		// Mode: Ask reads only, Build plans and proposes changes for review.
+		ImGui::SameLine(0.0f, theme.metrics.Space(4));
+		if (ImGui::RadioButton("Ask", mode == ChatMode::Ask))
+			mode = ChatMode::Ask;
+		ImGui::SameLine();
+		if (ImGui::RadioButton("Build", mode == ChatMode::Build))
+			mode = ChatMode::Build;
+
+		if (const auto phase = timeline.CurrentPhase())
+		{
+			ImGui::SameLine(0.0f, theme.metrics.Space(4));
+			Pill(theme, theme.PhasePill(*phase), PhaseLabel(*phase), true);
+		}
+	}
+
+	void GUI_RedSquirrelChat::DrawInput(const RedSquirrelTheme& theme)
+	{
+		const float radius = theme.metrics.Scaled(theme.metrics.radiusLarge);
+		const float buttonSize = ImGui::GetFrameHeight() * 1.6f;
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, radius);
+		ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface2)));
+		const ImVec2 inputSize(ImGui::GetContentRegionAvail().x - buttonSize - theme.metrics.Space(2),
+			ImGui::GetFrameHeight() * 3.0f);
+		const bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(), inputSize,
+			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+		ImGui::PopStyleColor();
+		ImGui::SameLine();
+		const bool busy = timeline.IsBusy();
+		ImGui::BeginDisabled(busy || repoId.empty());
+		const bool clicked = ImGui::Button(busy ? ICON_FA_STOP : ICON_FA_PAPER_PLANE, ImVec2(buttonSize, buttonSize));
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip(busy ? "Working..." : "Send (Enter). Ctrl+Enter adds a new line.");
+		ImGui::PopStyleVar();
+		if (submitted || clicked)
+		{
+			Send();
+			ImGui::SetKeyboardFocusHere(-1);
+		}
+	}
+}
