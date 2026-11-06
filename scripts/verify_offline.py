@@ -250,10 +250,14 @@ def _intent():
     assert _heuristic("how does the retry logic behave") is None
 
 
-@check("the cairn package has no network capability")
+@check("only provider modules have network capability, and nothing listens")
 def _no_network_capability():
-    forbidden = {"socket", "httpx", "requests", "urllib.request", "fastapi", "uvicorn"}
+    forbidden = {"socket", "ssl", "http.client", "http.server", "httpx", "requests", "urllib.request",
+                 "urllib3", "aiohttp", "websockets", "fastapi", "uvicorn"}
+    providers = SRC / "cairn" / "llm" / "providers"
     for path in (SRC / "cairn").rglob("*.py"):
+        if providers in path.parents:
+            continue  # client-only by design; servers are checked in tests/test_layering.py
         tree = ast.parse(path.read_text(encoding="utf-8"))
         imports = {
             node.module

@@ -90,9 +90,21 @@ def test_only_container_constructs_concrete_llm_backend() -> None:
     assert importers == ["services/container.py"]
 
 
-def test_removed_network_stack_stays_removed() -> None:
-    forbidden = {"socket", "httpx", "requests", "urllib.request", "fastapi", "uvicorn"}
+def test_network_access_only_in_provider_modules() -> None:
+    """Only ``llm/providers/`` may open a connection, and only as a client.
+
+    Everything else - indexing, retrieval, storage, the agent - works on local
+    data. A server stack is forbidden everywhere: the package never listens.
+    """
+    forbidden = {"socket", "ssl", "http.client", "http.server", "httpx", "requests", "urllib.request",
+                 "urllib3", "aiohttp", "websockets", "fastapi", "uvicorn"}
+    servers = {"http.server", "fastapi", "uvicorn", "websockets"}
+    providers = SRC / "llm" / "providers"
     for path in SRC.rglob("*.py"):
+        if providers in path.parents:
+            forbidden_here = servers
+        else:
+            forbidden_here = forbidden
         tree = ast.parse(path.read_text(encoding="utf-8"))
         imports = {
             node.module
@@ -105,9 +117,9 @@ def test_removed_network_stack_stays_removed() -> None:
             if isinstance(node, ast.Import)
             for alias in node.names
         )
-        assert not imports.intersection(forbidden), (
+        assert not imports.intersection(forbidden_here), (
             f"{path.relative_to(SRC)} imports network capability "
-            f"{imports.intersection(forbidden)}"
+            f"{imports.intersection(forbidden_here)}"
         )
 
 
