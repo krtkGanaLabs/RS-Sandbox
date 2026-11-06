@@ -228,6 +228,12 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
         case EventType::Recall:
             result = python_->core.attr("recall")(job.ctxRepo, job.ctxStr);
             break;
+        case EventType::Providers:
+            result = python_->core.attr("providers")();
+            break;
+        case EventType::SetApiKey:
+            result = python_->core.attr("set_api_key")(job.ctxStr, job.body);
+            break;
         case EventType::GraphQuery:
             result = python_->core.attr("run_graph_query")(
                 job.ctxRepo,
@@ -515,6 +521,20 @@ void RedSquirrelBridge::Recall(const std::string& repoId, const std::string& que
     job.type = EventType::Recall;
     job.ctxRepo = repoId;
     job.ctxStr = query;
+    Enqueue(std::move(job));
+}
+
+void RedSquirrelBridge::GetProviders() {
+    Job job;
+    job.type = EventType::Providers;
+    Enqueue(std::move(job));
+}
+
+void RedSquirrelBridge::SetApiKey(const std::string& apiKeyEnv, const std::string& value) {
+    Job job;
+    job.type = EventType::SetApiKey;
+    job.ctxStr = apiKeyEnv;
+    job.body = value;
     Enqueue(std::move(job));
 }
 

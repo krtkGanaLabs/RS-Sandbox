@@ -15,12 +15,14 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "imgui.h"
 
 #include "RedSquirrelBridge.h"
+#include "GUI_RedSquirrelSettings.h"
 #include "CairnStyle.h"
 #include "CairnGraphView.h"
 
@@ -253,6 +255,11 @@ private:
     // ---- state ------------------------------------------------------------
     RedSquirrelBridge client_;
     RedSquirrelBridge* client_ref_ = nullptr;
+
+    // New RedSquirrel parts, hosted here until the new main window replaces this panel.
+    void DrawRedSquirrelParts();
+    std::unique_ptr<GUI_RedSquirrelThemeRuntime> red_squirrel_theme_;
+    std::unique_ptr<GUI_RedSquirrelSettings> red_squirrel_settings_;
 
     bool  owns_dockspace_ = true;
     bool  owns_menu_bar_ = true;

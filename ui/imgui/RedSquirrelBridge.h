@@ -45,6 +45,8 @@ enum class EventType {
     CheckModel,
     Atlas,
     Recall,
+    Providers,
+    SetApiKey,
 };
 
 struct Event {
@@ -97,6 +99,9 @@ public:
     void CheckModel(const std::string& target);
     void GetAtlas(const std::string& repoId);
     void Recall(const std::string& repoId, const std::string& query);
+    void GetProviders();
+    // Hands a key to the Python side of this process only. Never logged or written.
+    void SetApiKey(const std::string& apiKeyEnv, const std::string& value);
     void Resume(
         const std::string& conversationId,
         const std::string& decision,

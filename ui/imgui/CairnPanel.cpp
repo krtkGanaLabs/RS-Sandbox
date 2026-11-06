@@ -292,6 +292,7 @@ void CairnPanel::Draw() {
     DrawGraphPanel();
     DrawTracePanel();
     DrawAboutWindow();
+    DrawRedSquirrelParts();
 }
 
 void CairnPanel::DrawEmbedded() {
@@ -334,6 +335,7 @@ void CairnPanel::DrawEmbedded() {
     DrawGraphPanel();
     DrawTracePanel();
     DrawAboutWindow();
+    DrawRedSquirrelParts();
 }
 
 // ---------------------------------------------------------------------------
@@ -702,6 +704,10 @@ void CairnPanel::DrawMenuBar() {
         ImGui::EndMenu();
     }
 
+    if (ImGui::BeginMenu("RedSquirrel")) {
+        if (ImGui::MenuItem("Settings...") && red_squirrel_settings_) red_squirrel_settings_->Open();
+        ImGui::EndMenu();
+    }
     if (ImGui::BeginMenu("View")) {
         ImGui::MenuItem("Backend status",  nullptr, &show_.status);
         ImGui::MenuItem("Repository",      nullptr, &show_.repository);
@@ -964,7 +970,20 @@ void CairnPanel::PollAndApplyEvents() {
     // One drain per frame. PollEvents() swaps the worker's vector out under its
     // mutex, so everything below runs lock-free on the UI thread.
     std::vector<Event> events = Client().PollEvents();
-    for (const Event& ev : events) HandleEvent(ev);
+    for (const Event& ev : events) {
+        if (red_squirrel_settings_) red_squirrel_settings_->OnEvent(ev);
+        HandleEvent(ev);
+    }
+}
+
+void CairnPanel::DrawRedSquirrelParts() {
+    if (!red_squirrel_settings_) {
+        red_squirrel_theme_ = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
+        red_squirrel_settings_ = std::make_unique<GUI_RedSquirrelSettings>(Client());
+        red_squirrel_settings_->Start();
+    }
+    red_squirrel_theme_->Refresh();
+    red_squirrel_settings_->Draw(red_squirrel_theme_->Current());
 }
 
 void CairnPanel::HandleEvent(const Event& ev) {

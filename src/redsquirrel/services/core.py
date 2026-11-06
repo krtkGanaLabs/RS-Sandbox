@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 
 from collections.abc import Callable
 from importlib import resources
@@ -359,6 +360,25 @@ class CairnCore:
             kind = settings.providers[provider].kind if provider in settings.providers else "unknown"
             rows.append({"profile": profile, "target": target, "provider": provider, "kind": kind})
         return rows
+
+    def providers(self) -> list[dict[str, Any]]:
+        """Configured model servers and whether their key is present in this process."""
+        return [{"name": name, "kind": provider.kind, "base_url": provider.base_url,
+                 "api_key_env": provider.api_key_env,
+                 "has_key": bool(provider.api_key_env and os.environ.get(provider.api_key_env))}
+                for name, provider in self._container.settings.providers.items()]
+
+    def set_api_key(self, api_key_env: str, value: str) -> dict[str, Any]:
+        """Hands a key to this process only (the UI keeps it in Windows Credential Manager).
+        Accepted only for a variable a configured provider actually reads."""
+        known = {p.api_key_env for p in self._container.settings.providers.values() if p.api_key_env}
+        if api_key_env not in known:
+            return {"ok": False, "error": f"{api_key_env!r} is not used by any provider"}
+        if value:
+            os.environ[api_key_env] = value
+        else:
+            os.environ.pop(api_key_env, None)
+        return {"ok": True, "error": ""}
 
     def check_model(self, target: str) -> dict[str, Any]:
         """The model selector's "home" check. Verifies configuration and key presence
