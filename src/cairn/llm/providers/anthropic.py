@@ -1,8 +1,9 @@
-"""Claude over HTTPS, standard library only.
+"""Anthropic (Claude) provider over HTTPS, standard library only.
 
 No SDK and no HTTP package: one documented REST call is easier to audit than a
-dependency tree. This module is the only place in the package allowed to open
-a network connection (enforced by ``tests/test_layering.py``).
+dependency tree. Provider modules are the only place in the package allowed to
+open a network connection (enforced by ``tests/test_layering.py``). Anything
+specific to this vendor - headers, stream format, prompt caching - stays here.
 
 Implements the same ``LlmBackend`` contract as the local backend, so nothing
 above this layer changes when the backend is switched.
@@ -21,9 +22,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from cairn.config import ApiSettings
+from cairn.config import ProviderSettings
 from cairn.errors import ModelUnavailable
 from cairn.llm.base import CancelToken, Completion, ModelInfo
+from cairn.llm.tokens import estimate_tokens
 from cairn.logging import get_logger
 
 log = get_logger(__name__)
@@ -32,18 +34,8 @@ _API_VERSION = "2023-06-01"
 _RETRY_STATUSES = {429, 500, 502, 503, 504, 529}
 
 
-def estimate_tokens(text: str) -> list[int]:
-    """Approximate count (~4 characters per token), shaped like a tokenizer.
-
-    Only the length is ever used. The exact numbers come back from the API in
-    ``usage`` and are recorded in ``provenance()``; this is for budgeting a
-    prompt before it is sent.
-    """
-    return [0] * max(1, (len(text) + 3) // 4)
-
-
-class ApiBackend:
-    def __init__(self, settings: ApiSettings,
+class AnthropicBackend:
+    def __init__(self, settings: ProviderSettings,
                  tokenize: Callable[[str], list[int]] = estimate_tokens) -> None:
         self.settings = settings
         self._tokenize = tokenize

@@ -1,11 +1,12 @@
-"""Claude backend without network: request shape, streaming, usage accounting."""
+"""Provider backends without network: request shape, streaming, usage accounting."""
 
 from __future__ import annotations
 
 import json
 
-from cairn.config import ApiSettings
-from cairn.llm.api_backend import ApiBackend
+from cairn.config import ProviderSettings
+from cairn.llm.providers import build_provider
+from cairn.llm.providers.anthropic import AnthropicBackend
 
 
 class _Response:
@@ -23,8 +24,8 @@ class _Connection:
 
 
 def test_request_body_uses_profile_model_and_caches_system_prompt() -> None:
-    settings = ApiSettings()
-    body = ApiBackend(settings)._body("question", "system", True,
+    settings = ProviderSettings()
+    body = AnthropicBackend(settings)._body("question", "system", True,
                                       {"model": settings.profiles.classify})
     assert body["model"] == settings.profiles.classify
     assert body["system"][0]["cache_control"] == {"type": "ephemeral"}
@@ -32,7 +33,7 @@ def test_request_body_uses_profile_model_and_caches_system_prompt() -> None:
 
 
 def test_stream_yields_text_and_records_usage() -> None:
-    backend = ApiBackend(ApiSettings())
+    backend = AnthropicBackend(ProviderSettings())
     events = [
         {"type": "message_start", "message": {"usage": {"input_tokens": 12,
                                                          "cache_read_input_tokens": 8}}},
@@ -45,3 +46,7 @@ def test_stream_yields_text_and_records_usage() -> None:
     assert "".join(backend.stream("q", "s", stats=stats)) == "Hello"
     assert stats["prompt_eval_count"] == 12 and stats["eval_count"] == 2
     assert backend.provenance()["usage"][-1]["cache_read_input_tokens"] == 8
+
+
+def test_build_provider_selects_by_name() -> None:
+    assert isinstance(build_provider(ProviderSettings(provider="anthropic")), AnthropicBackend)

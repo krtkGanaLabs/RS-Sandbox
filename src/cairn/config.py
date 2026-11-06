@@ -36,7 +36,8 @@ class LlmSettings:
 
 @record
 class ModelProfiles:
-    """Which Claude model each kind of task uses. Changing a model is one line."""
+    """Which model each kind of task uses. Plain strings, passed through to the
+    provider unchanged; nothing in the code depends on a particular model."""
 
     classify: str = "claude-haiku-5-5"
     answer: str = "claude-sonnet-5-5"
@@ -44,10 +45,12 @@ class ModelProfiles:
 
 
 @record
-class ApiSettings:
-    """Remote model access. The key is read from the environment by name and
-    is never stored in config, workspaces or traces."""
+class ProviderSettings:
+    """Remote model access, independent of the vendor. The key is read from the
+    environment by name and is never stored in config, workspaces or traces."""
 
+    provider: str = "anthropic"
+    """Which module in ``cairn.llm.providers`` serves requests."""
     model: str = "claude-sonnet-5-5"
     profiles: ModelProfiles = field(default_factory=ModelProfiles)
     base_url: str = "https://api.anthropic.com"
@@ -218,7 +221,7 @@ class Settings:
     data_dir: Path = field(default_factory=lambda: _default_data_dir())
     log_level: str = "INFO"
     llm: LlmSettings = field(default_factory=LlmSettings)
-    api: ApiSettings = field(default_factory=ApiSettings)
+    provider: ProviderSettings = field(default_factory=ProviderSettings)
     agent_models: AgentModelsSettings = field(default_factory=AgentModelsSettings)
     privacy: PrivacySettings = field(default_factory=PrivacySettings)
     index: IndexSettings = field(default_factory=IndexSettings)
