@@ -249,6 +249,8 @@ class Settings:
     tool_tiers: list[str] = field(default_factory=lambda: ["read", "edit"])
     """Tool tiers a session may use. Edits always need a person's approval."""
     loop_max_rounds: int = 8
+    plan_changes: bool = True
+    """Change requests get a plan to approve first, then one commit per step."""
     git: GitSettings = field(default_factory=lambda: GitSettings())
     """``remote`` (a provider in ``provider``) or ``local`` (a GGUF in ``llm``)."""
     llm: LlmSettings = field(default_factory=LlmSettings)

@@ -137,3 +137,47 @@ def test_approved_step_lands_as_one_commit_on_an_llmgen_branch(tmp_path) -> None
     assert git("log", "-1", "--pretty=%s") == "fix(core): set x to 2"
     assert done["applied_paths"] == ["a.cpp"] and done["commit"]
     assert git("log", "--oneline", "main").count("\n") == 0   # main untouched
+
+
+PLAN = ('{"title": "set x", "concepts": ["config value"], '
+        '"functions": [{"name": "x", "rel_path": "a.cpp", "why": "holds it"}], '
+        '"steps": [{"goal": "set x to 2", "files": ["a.cpp"]}, {"goal": "set x to 3", "files": ["a.cpp"]}], '
+        '"risks": []}')
+
+
+def _plan_state(state):
+    return {**state, "question": "please refactor x in a.cpp", "plan_changes": True}
+
+
+def test_change_request_is_planned_then_applied_step_by_step() -> None:
+    model = ScriptedModel(ModelTurn(PLAN, []), _edit_turn("x = 2"), _edit_turn("x = 3"))
+    machine, state, _, apply = _setup(model)
+    paused = machine.invoke(_plan_state(state), thread_id="p")
+    review = paused[INTERRUPT_KEY][0]
+    assert review["kind"] == "plan_approval" and len(review["plan"]["steps"]) == 2
+    assert not apply.applied                                   # nothing before the plan is approved
+
+    step1 = machine.invoke(Resume({"decision": "approve"}), thread_id="p")
+    assert step1[INTERRUPT_KEY][0]["proposal_id"] == "p1"
+    step2 = machine.invoke(Resume({"decision": "approve"}), thread_id="p")
+    assert step2[INTERRUPT_KEY][0]["proposal_id"] == "p2" and apply.applied == ["p1"]
+    done = machine.invoke(Resume({"decision": "approve"}), thread_id="p")
+    assert apply.applied == ["p1", "p2"] and INTERRUPT_KEY not in done
+    assert "set x to 2" in model.prompts[1][-1].content and "step 2 of 2" in model.prompts[2][-1].content
+
+
+def test_plan_can_be_revised_or_rejected() -> None:
+    model = ScriptedModel(ModelTurn(PLAN, []), ModelTurn(PLAN, []))
+    machine, state, _, apply = _setup(model)
+    machine.invoke(_plan_state(state), thread_id="r")
+    again = machine.invoke(Resume({"decision": "revise", "note": "one step only"}), thread_id="r")
+    assert again[INTERRUPT_KEY][0]["kind"] == "plan_approval"
+    assert "one step only" in model.prompts[1][-1].content
+    done = machine.invoke(Resume({"decision": "reject"}), thread_id="r")
+    assert INTERRUPT_KEY not in done and not apply.applied
+
+
+def test_a_reply_that_is_not_a_plan_is_shown_as_the_answer() -> None:
+    machine, state, _, _ = _setup(ScriptedModel(ModelTurn("Which file do you mean?", [])))
+    done = machine.invoke(_plan_state(state), thread_id="q")
+    assert done["answer"] == "Which file do you mean?" and INTERRUPT_KEY not in done

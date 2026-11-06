@@ -1,10 +1,15 @@
-"""The tool-loop workflow: the model gathers its own evidence, a person approves edits.
+"""The tool-loop workflow: the model gathers its own evidence, a person approves.
 
-    tool_loop --(answer)--------------------------------> END
-       |
-       +--(proposal)--> await_approval --approve--> apply_change --> END
-                             |      +---reject---> finalize -----> END
-                             +--revise--> tool_loop (with the reviewer's note)
+Questions go straight to the loop. Change requests are planned first:
+
+    route --question--> tool_loop --(answer)----------------------------> END
+      |                    +--(proposal)--> await_approval ...
+      +--change--> plan --> await_plan --approve--> step --> await_approval
+                     ^          |  +--reject--> END            |   approve -> apply_change (commit)
+                     +--revise--+                              |   revise  -> step (with the note)
+                                                               |   reject  -> finalize -> END
+                          apply_change --more steps--> next_step --> step
+                                       --done / failed--> END
 
 The loop and approval nodes are the only new pieces; approval, apply and
 finalize are the same nodes the supervisor workflow uses, so both workflows
@@ -13,6 +18,7 @@ apply changes through one audited path.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -20,20 +26,24 @@ from typing import Any
 
 from redsquirrel.agent.nodes.apply_change import make_apply_change
 from redsquirrel.agent.nodes.await_approval import make_await_approval
+from redsquirrel.agent.nodes.classify_intent import _heuristic
 from redsquirrel.agent.nodes.finalize import make_finalize
 from redsquirrel.agent.nodes.propose_change import MAX_REVISIONS
-from redsquirrel.agent.runner import END, StateMachine
-from redsquirrel.agent.state import APPROVE, REVISE, AgentDeps, AgentState
+from redsquirrel.agent.runner import END, StateMachine, interrupt
+from redsquirrel.agent.state import APPROVE, REJECT, REVISE, AgentDeps, AgentState
 from redsquirrel.agent.tool_loop import LoopLimits, run_tool_loop
-from redsquirrel.agent.tools.catalog import tools_for
+from redsquirrel.agent.tools.catalog import EDIT, READ, tools_for
 from redsquirrel.llm.base import ChatMessage
 
 _CITING_TOOLS = {"read_file", "file_outline"}
 
 
+def _prompt(name: str) -> str:
+    return resources.files("redsquirrel.llm.prompts").joinpath(name).read_text(encoding="utf-8")
+
+
 def _system_prompt() -> str:
-    return resources.files("redsquirrel.llm.prompts").joinpath("system_tool_loop.md").read_text(
-        encoding="utf-8")
+    return _prompt("system_tool_loop.md")
 
 
 def _messages(state: AgentState) -> list[ChatMessage]:
@@ -65,55 +75,178 @@ def _citations(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _context(deps: AgentDeps, state: AgentState) -> Any:
+    ctx = deps.tool_context_factory(state["repo_id"], Path(state["repo_root"]), deps.recorder)
+    ctx.proposals = deps.proposal_service
+    ctx.conversation_id = state["conversation_id"]
+    return ctx
+
+
+def _on_event(deps: AgentDeps, node: str) -> Callable[[dict[str, Any]], None]:
+    def emit(event: dict[str, Any]) -> None:
+        if deps.emit:
+            from redsquirrel.agent.events import stage_event
+            deps.emit(stage_event(node, event.get("name", "")))
+    return emit
+
+
+def _loop_update(state: AgentState, result: Any) -> dict[str, Any]:
+    update: dict[str, Any] = {"answer": result.answer, "citations": _citations(result.tool_calls),
+                              "decision": "", "proposal_id": ""}
+    if result.proposal:
+        update.update(proposal_id=str(result.proposal["proposal_id"]),
+                      target_path=result.proposal.get("rel_path", ""),
+                      proposal_diff=result.proposal,
+                      revision_count=state.get("revision_count", 0) + 1)
+    return update
+
+
+def _supersede(deps: AgentDeps, state: AgentState) -> None:
+    if state.get("decision") == REVISE and state.get("proposal_id"):
+        deps.proposal_service.reject(state["proposal_id"])
+
+
 def make_tool_loop(deps: AgentDeps, tiers: set[str], limits: LoopLimits) -> Callable[[AgentState], dict]:
     def tool_loop(state: AgentState) -> dict:
-        if state.get("decision") == REVISE and state.get("proposal_id"):
-            deps.proposal_service.reject(state["proposal_id"])  # superseded by the revision
-        ctx = deps.tool_context_factory(state["repo_id"], Path(state["repo_root"]), deps.recorder)
-        ctx.proposals = deps.proposal_service
-        ctx.conversation_id = state["conversation_id"]
-
-        def on_event(event: dict[str, Any]) -> None:
-            if deps.emit:
-                from redsquirrel.agent.events import stage_event
-                deps.emit(stage_event("tool_loop", event.get("name", "")))
-
-        result = run_tool_loop(deps.llm, _system_prompt(), _messages(state), tools_for(tiers), ctx,
-                               limits=limits, cancel=deps.cancel_token, on_event=on_event)
-        update: dict[str, Any] = {"answer": result.answer, "citations": _citations(result.tool_calls),
-                                  "decision": "", "proposal_id": ""}
-        if result.proposal:
-            update.update(proposal_id=str(result.proposal["proposal_id"]),
-                          target_path=result.proposal.get("rel_path", ""),
-                          proposal_diff=result.proposal,
-                          revision_count=state.get("revision_count", 0) + 1)
-        return update
+        _supersede(deps, state)
+        result = run_tool_loop(deps.llm, _system_prompt(), _messages(state), tools_for(tiers),
+                               _context(deps, state), limits=limits, cancel=deps.cancel_token,
+                               on_event=_on_event(deps, "tool_loop"))
+        return _loop_update(state, result)
 
     return tool_loop
+
+
+# ---------------------------------------------------------------- planning
+def parse_plan(text: str) -> dict[str, Any] | None:
+    """The plan JSON from a model reply, tolerating a code fence around it."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        plan = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    steps = plan.get("steps") if isinstance(plan, dict) else None
+    if not isinstance(steps, list) or not steps:
+        return None
+    plan["steps"] = [s for s in steps if isinstance(s, dict) and s.get("goal")]
+    return plan if plan["steps"] else None
+
+
+def make_plan(deps: AgentDeps, limits: LoopLimits) -> Callable[[AgentState], dict]:
+    def plan(state: AgentState) -> dict:
+        messages = _messages(state)
+        if state.get("decision") == REVISE and state.get("plan"):
+            messages.append(ChatMessage("user", "Revise this plan: " + json.dumps(state["plan"]) +
+                                        "\nReviewer note: " + (state.get("revision_note") or "")))
+        result = run_tool_loop(deps.llm, _prompt("system_plan.md"), messages, tools_for({READ}),
+                               _context(deps, state), limits=limits, cancel=deps.cancel_token,
+                               on_event=_on_event(deps, "plan"))
+        parsed = parse_plan(result.answer)
+        if parsed is None:  # the model answered instead of planning; show that
+            return {"answer": result.answer, "plan": {}, "decision": ""}
+        return {"plan": parsed, "plan_title": parsed.get("title", ""), "step_index": 0,
+                "decision": "", "citations": _citations(result.tool_calls)}
+
+    return plan
+
+
+def make_await_plan(deps: AgentDeps) -> Callable[[AgentState], dict]:
+    def await_plan(state: AgentState) -> dict:
+        response = interrupt({"kind": "plan_approval", "plan": state["plan"],
+                              "figure": state.get("figure"),
+                              "options": [APPROVE, REJECT, REVISE]}) or {}
+        if isinstance(response, str):
+            response = {"decision": response}
+        decision = response.get("decision", REJECT)
+        return {"decision": decision if decision in (APPROVE, REJECT, REVISE) else REJECT,
+                "revision_note": response.get("note", "")}
+
+    return await_plan
+
+
+def make_step(deps: AgentDeps, tiers: set[str], limits: LoopLimits) -> Callable[[AgentState], dict]:
+    def step(state: AgentState) -> dict:
+        _supersede(deps, state)
+        steps = state["plan"]["steps"]
+        index = state.get("step_index", 0)
+        current = steps[index]
+        instruction = (f"Approved plan: {json.dumps(state['plan'])}\n\n"
+                       f"Implement step {index + 1} of {len(steps)} only: {current['goal']}\n"
+                       f"Files: {', '.join(current.get('files', [])) or 'as needed'}. "
+                       "Read the exact lines, then call propose_change once. "
+                       "Use a commit message in the team format as the summary.")
+        messages = _messages({**state, "question": instruction, "history": []})
+        result = run_tool_loop(deps.llm, _system_prompt(), messages, tools_for(tiers & {READ, EDIT}),
+                               _context(deps, state), limits=limits, cancel=deps.cancel_token,
+                               on_event=_on_event(deps, f"step {index + 1}"))
+        return _loop_update(state, result)
+
+    return step
+
+
+def _next_step(state: AgentState) -> dict:
+    return {"step_index": state.get("step_index", 0) + 1, "decision": "", "proposal_id": "",
+            "revision_count": 0}
+
+
+def _route_start(state: AgentState) -> str:
+    return "plan" if state.get("plan_changes") and _heuristic(state["question"]) == "modify" else "ask"
+
+
+def _after_plan(state: AgentState) -> str:
+    return "review" if state.get("plan") else "end"
+
+
+def _after_plan_review(state: AgentState) -> str:
+    return {APPROVE: "start", REVISE: "revise"}.get(state.get("decision", ""), "stop")
 
 
 def _after_loop(state: AgentState) -> str:
     return "approve" if state.get("proposal_id") else "end"
 
 
+def _after_step(state: AgentState) -> str:
+    return "approve" if state.get("proposal_id") else "skip"
+
+
 def _after_approval(state: AgentState) -> str:
     if state.get("decision") == APPROVE:
         return "apply"
     if state.get("decision") == REVISE and state.get("revision_count", 0) <= MAX_REVISIONS:
-        return "revise"
+        return "revise_step" if state.get("plan") else "revise"
     return "finalize"
+
+
+def _after_apply(state: AgentState) -> str:
+    plan = state.get("plan") or {}
+    more = state.get("step_index", 0) + 1 < len(plan.get("steps", []))
+    return "next" if plan and more and not state.get("error") else "end"
 
 
 def build_tool_loop_workflow(deps: AgentDeps, apply_service: Any, checkpointer: Any,
                              tiers: set[str], limits: LoopLimits | None = None) -> StateMachine:
-    machine = StateMachine(start="tool_loop", checkpoints=checkpointer)
-    machine.node("tool_loop", make_tool_loop(deps, tiers, limits or LoopLimits()))
+    limits = limits or LoopLimits()
+    machine = StateMachine(start="route", checkpoints=checkpointer)
+    machine.node("route", lambda state: None)
+    machine.node("tool_loop", make_tool_loop(deps, tiers, limits))
+    machine.node("plan", make_plan(deps, limits))
+    machine.node("await_plan", make_await_plan(deps))
+    machine.node("step", make_step(deps, tiers, limits))
+    machine.node("next_step", _next_step)
     machine.node("await_approval", make_await_approval(deps))
     machine.node("apply_change", make_apply_change(deps, apply_service))
     machine.node("finalize", make_finalize(deps))
+    machine.route("route", _route_start, {"plan": "plan", "ask": "tool_loop"})
     machine.route("tool_loop", _after_loop, {"approve": "await_approval", "end": END})
+    machine.route("plan", _after_plan, {"review": "await_plan", "end": END})
+    machine.route("await_plan", _after_plan_review, {"start": "step", "revise": "plan", "stop": END})
+    machine.route("step", _after_step, {"approve": "await_approval", "skip": "next_step"})
     machine.route("await_approval", _after_approval,
-                  {"apply": "apply_change", "revise": "tool_loop", "finalize": "finalize"})
-    machine.edge("apply_change", END)
+                  {"apply": "apply_change", "revise": "tool_loop", "revise_step": "step",
+                   "finalize": "finalize"})
+    machine.route("apply_change", _after_apply, {"next": "next_step", "end": END})
+    machine.edge("next_step", "step")
     machine.edge("finalize", END)
     return machine.validate()

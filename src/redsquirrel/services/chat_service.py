@@ -131,6 +131,7 @@ class ChatService:
                 for m in self.c.chat.recent_turns(conversation_id, 6)[:-1]
             ],
             "trace_id": recorder.trace.id,
+            "plan_changes": self.c.settings.plan_changes,
         }
         return graph, deps, state, recorder
 
