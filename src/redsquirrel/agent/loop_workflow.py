@@ -24,6 +24,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from redsquirrel.agent.figure import build_figure
 from redsquirrel.agent.nodes.apply_change import make_apply_change
 from redsquirrel.agent.nodes.await_approval import make_await_approval
 from redsquirrel.agent.nodes.classify_intent import _heuristic
@@ -146,8 +147,11 @@ def make_plan(deps: AgentDeps, limits: LoopLimits) -> Callable[[AgentState], dic
         parsed = parse_plan(result.answer)
         if parsed is None:  # the model answered instead of planning; show that
             return {"answer": result.answer, "plan": {}, "decision": ""}
+        ctx = _context(deps, state)
+        figure = build_figure(ctx.graph, state["repo_id"], parsed.get("functions") or []) \
+            if getattr(ctx, "graph", None) is not None else None
         return {"plan": parsed, "plan_title": parsed.get("title", ""), "step_index": 0,
-                "decision": "", "citations": _citations(result.tool_calls)}
+                "figure": figure, "decision": "", "citations": _citations(result.tool_calls)}
 
     return plan
 
