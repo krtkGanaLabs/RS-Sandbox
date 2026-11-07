@@ -15,7 +15,11 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is much faster without the progress bar
 
-$release = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest" -Headers @{ "User-Agent" = "RedSquirrel" }
+# "latest" can be a release without builds (only a pointer file), so take the newest one that has Windows builds.
+$wanted = if ($Cpu) { "cpu" } else { "cuda" }
+$releases = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30" -Headers @{ "User-Agent" = "RedSquirrel" }
+$release = $releases | Where-Object { $_.assets | Where-Object { $_.name -like "*.zip" -and $_.name -match "win" -and $_.name -match $wanted } } | Select-Object -First 1
+if (-not $release) { throw "None of the last 30 llama.cpp releases has a Windows $wanted build" }
 Write-Host "llama.cpp release: $($release.tag_name)"
 $assets = $release.assets | Where-Object { $_.name -like "*.zip" -and $_.name -match "win" -and $_.name -match "x64" }
 
