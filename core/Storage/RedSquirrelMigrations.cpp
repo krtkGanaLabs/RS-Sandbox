@@ -1,0 +1,401 @@
+#include "RedSquirrelMigrations.h"
+
+#include <iterator>
+
+#include "RedSquirrelLog.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		// Forward only, applied in this order, each in its own transaction. Never edit one that shipped; add a new one.
+		const Migration kMigrations[] = {
+			{ "0001_init.sql", R"sql(
+-- V1 application schema.
+--
+-- Deliberately holds NODES (files, symbols) but NOT EDGES. CALLS / INHERITS /
+-- INCLUDES arrive in migration 0002, keyed to these same rows.
+--
+-- Source text is also NOT stored: the repository is on disk already, and copying
+-- proprietary code into a second location is a security liability with no
+-- retrieval benefit. Symbol ranges are enough to slice files on demand.
+
+CREATE TABLE repositories (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    root_path       TEXT NOT NULL UNIQUE,
+    parser_backend  TEXT NOT NULL DEFAULT 'treesitter',
+    created_at      TEXT NOT NULL,
+    last_indexed_at TEXT
+);
+
+CREATE TABLE files (
+    id           TEXT PRIMARY KEY,
+    repo_id      TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    rel_path     TEXT NOT NULL,
+    language     TEXT NOT NULL,
+    size_bytes   INTEGER NOT NULL,
+    sha256       TEXT NOT NULL,
+    mtime_ns     INTEGER NOT NULL,
+    parse_status TEXT NOT NULL DEFAULT 'pending',
+    parse_error  TEXT,
+    indexed_at   TEXT,
+    UNIQUE (repo_id, rel_path)
+);
+CREATE INDEX idx_files_repo_status ON files(repo_id, parse_status);
+
+CREATE TABLE symbols (
+    id                TEXT PRIMARY KEY,
+    repo_id           TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    file_id           TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    kind              TEXT NOT NULL,
+    name              TEXT NOT NULL,
+    qualified_name    TEXT NOT NULL,
+    start_line        INTEGER NOT NULL,
+    end_line          INTEGER NOT NULL,
+    signature         TEXT,
+    parent_symbol_id  TEXT REFERENCES symbols(id) ON DELETE SET NULL,
+    is_definition     INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX idx_symbols_file ON symbols(file_id);
+CREATE INDEX idx_symbols_qname ON symbols(repo_id, qualified_name);
+CREATE INDEX idx_symbols_name ON symbols(repo_id, name);
+
+-- Lexical symbol search. Contentless FTS mirrored from `symbols` by trigger:
+-- keeps one copy of the text and cannot drift.
+CREATE VIRTUAL TABLE symbols_fts USING fts5(
+    name, qualified_name, signature,
+    content='symbols', content_rowid='rowid', tokenize='unicode61'
+);
+CREATE TRIGGER symbols_fts_ai AFTER INSERT ON symbols BEGIN
+    INSERT INTO symbols_fts(rowid, name, qualified_name, signature)
+    VALUES (new.rowid, new.name, new.qualified_name, new.signature);
+END;
+CREATE TRIGGER symbols_fts_ad AFTER DELETE ON symbols BEGIN
+    INSERT INTO symbols_fts(symbols_fts, rowid, name, qualified_name, signature)
+    VALUES ('delete', old.rowid, old.name, old.qualified_name, old.signature);
+END;
+CREATE TRIGGER symbols_fts_au AFTER UPDATE ON symbols BEGIN
+    INSERT INTO symbols_fts(symbols_fts, rowid, name, qualified_name, signature)
+    VALUES ('delete', old.rowid, old.name, old.qualified_name, old.signature);
+    INSERT INTO symbols_fts(rowid, name, qualified_name, signature)
+    VALUES (new.rowid, new.name, new.qualified_name, new.signature);
+END;
+
+CREATE TABLE conversations (
+    id         TEXT PRIMARY KEY,
+    repo_id    TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_conversations_repo ON conversations(repo_id, updated_at DESC);
+
+CREATE TABLE messages (
+    id              TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    role            TEXT NOT NULL,
+    content         TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    trace_id        TEXT
+);
+CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
+
+CREATE TABLE pinned_context (
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    file_id         TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    added_at        TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, file_id)
+);
+
+CREATE TABLE index_runs (
+    id             TEXT PRIMARY KEY,
+    repo_id        TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    status         TEXT NOT NULL,
+    backend        TEXT NOT NULL,
+    started_at     TEXT NOT NULL,
+    finished_at    TEXT,
+    files_total    INTEGER NOT NULL DEFAULT 0,
+    files_parsed   INTEGER NOT NULL DEFAULT 0,
+    files_failed   INTEGER NOT NULL DEFAULT 0,
+    symbols_written INTEGER NOT NULL DEFAULT 0,
+    edges_written  INTEGER NOT NULL DEFAULT 0,
+    error          TEXT
+);
+CREATE INDEX idx_index_runs_repo ON index_runs(repo_id, started_at DESC);
+
+CREATE TABLE change_proposals (
+    id                 TEXT PRIMARY KEY,
+    repo_id            TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    conversation_id    TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    message_id         TEXT,
+    summary            TEXT NOT NULL,
+    rationale          TEXT NOT NULL DEFAULT '',
+    status             TEXT NOT NULL DEFAULT 'draft',
+    created_at         TEXT NOT NULL,
+    decided_at         TEXT,
+    applied_backup_dir TEXT
+);
+CREATE INDEX idx_proposals_conv ON change_proposals(conversation_id, created_at DESC);
+
+CREATE TABLE proposal_files (
+    proposal_id   TEXT NOT NULL REFERENCES change_proposals(id) ON DELETE CASCADE,
+    rel_path      TEXT NOT NULL,
+    original_text TEXT NOT NULL,
+    proposed_text TEXT NOT NULL,
+    base_sha256   TEXT NOT NULL,
+    unified_diff  TEXT NOT NULL DEFAULT '',
+    lines_added   INTEGER NOT NULL DEFAULT 0,
+    lines_removed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (proposal_id, rel_path)
+);
+
+-- Observability: one row per agent run, one per tool/node step.
+CREATE TABLE traces (
+    id              TEXT PRIMARY KEY,
+    conversation_id TEXT,
+    repo_id         TEXT,
+    question        TEXT NOT NULL DEFAULT '',
+    started_at      TEXT NOT NULL,
+    finished_at     TEXT,
+    status          TEXT NOT NULL DEFAULT 'running',
+    intent          TEXT,
+    context_tokens  INTEGER NOT NULL DEFAULT 0,
+    error           TEXT
+);
+CREATE TABLE trace_steps (
+    id          TEXT PRIMARY KEY,
+    trace_id    TEXT NOT NULL REFERENCES traces(id) ON DELETE CASCADE,
+    seq         INTEGER NOT NULL,
+    kind        TEXT NOT NULL,           -- 'node' | 'tool' | 'llm'
+    name        TEXT NOT NULL,
+    started_at  TEXT NOT NULL,
+    duration_ms INTEGER,
+    input_json  TEXT,
+    output_json TEXT,
+    error       TEXT
+);
+CREATE INDEX idx_trace_steps ON trace_steps(trace_id, seq);
+
+CREATE TABLE app_config (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+)sql" },
+			{ "0002_graph_edges.sql", R"sql(
+-- Graph edges in SQLite.
+--
+-- The nodes already exist: `files` and `symbols` ARE the File, Class and
+-- Function nodes. Only the
+-- relationships were missing, so this migration adds exactly one table.
+--
+-- That is the whole reason this backend is cheap: collapsing the graph into
+-- SQLite removes the two-store consistency problem a separate graph database
+-- would create, rather than managing it.
+
+CREATE TABLE graph_edges (
+    repo_id    TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    type       TEXT NOT NULL,              -- CONTAINS | CALLS | INHERITS | INCLUDES
+    src_id     TEXT NOT NULL,
+    dst_id     TEXT NOT NULL,
+    line       INTEGER NOT NULL DEFAULT 0,
+    confidence REAL    NOT NULL DEFAULT 1.0,
+    resolution TEXT,                       -- which resolver rule produced a CALLS edge
+    access     TEXT,                       -- public/protected/private for INHERITS
+    PRIMARY KEY (type, src_id, dst_id, line)
+) WITHOUT ROWID;
+
+-- Traversals go both ways - "what does X call" and "what calls X" are equally
+-- common - so both directions are indexed. Type is in the key because every
+-- query filters on it.
+CREATE INDEX idx_edges_out ON graph_edges(repo_id, type, src_id, confidence DESC);
+CREATE INDEX idx_edges_in  ON graph_edges(repo_id, type, dst_id, confidence DESC);
+
+-- Case-insensitive path lookup, matching how file ids are derived.
+CREATE INDEX idx_files_lower_path ON files(repo_id, lower(rel_path));
+)sql" },
+			{ "0003_references.sql", R"sql(
+-- Every place a symbol is mentioned, not only where it is called.
+--
+-- Deliberately a separate table rather than another `type` in graph_edges.
+-- References outnumber call edges by roughly an order of magnitude, and folding
+-- them in would grow the indexes every existing traversal shares - making
+-- "what calls this" slower in order to make "what references this" possible.
+--
+-- Only references that resolve to an indexed symbol are stored. A mention of
+-- std::vector or a Win32 API resolves to nothing we know about, and listing it
+-- would be noise in an answer nobody could act on.
+
+CREATE TABLE symbol_references (
+    repo_id       TEXT    NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    symbol_id     TEXT    NOT NULL,          -- what is being referred to
+    file_id       TEXT    NOT NULL,          -- where the mention appears
+    line          INTEGER NOT NULL,
+    kind          TEXT    NOT NULL,          -- call | type | member | inherit | declaration
+    enclosing_id  TEXT,                      -- the function it sits inside, if any
+    confidence    REAL    NOT NULL DEFAULT 1.0,
+    resolution    TEXT,                      -- which resolver rule produced it
+    PRIMARY KEY (repo_id, symbol_id, file_id, line, kind)
+) WITHOUT ROWID;
+
+-- "Find all references to X" is the whole point, and it must stay a single
+-- index seek however large the table gets.
+CREATE INDEX idx_refs_symbol ON symbol_references(repo_id, symbol_id, confidence DESC);
+
+-- The reverse direction: everything referenced from one file, used to drop a
+-- file's references when it is re-parsed or deleted.
+CREATE INDEX idx_refs_file ON symbol_references(repo_id, file_id);
+)sql" },
+			{ "0004_repo_profile.sql", R"sql(
+-- What the repository IS, computed once at index time and refreshed by hash.
+--
+-- Every question about the codebase as a whole - "what is this", "how do I
+-- build it", "what are the main parts" - was being answered by rebuilding the
+-- same context from scratch, per query, from whatever the question happened to
+-- match. That is expensive, non-deterministic across two identical questions,
+-- and it put the decision about what evidence to gather in a regex.
+--
+-- Instead the understanding is built once, when the index is built, and stored.
+-- Each section records the hash of the inputs it was derived from, so a later
+-- run recomputes only the sections whose inputs actually changed - the same
+-- contract the file index already uses, applied one level up.
+CREATE TABLE repo_profile (
+    repo_id     TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    section     TEXT NOT NULL,      -- structure | types | entrypoints | build | docs
+    source_hash TEXT NOT NULL,      -- sha256 of the inputs this was derived from
+    content     TEXT NOT NULL,      -- rendered, ready to drop into a prompt
+    tokens      INTEGER NOT NULL DEFAULT 0,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (repo_id, section)
+) WITHOUT ROWID;
+
+-- Which documents fed the profile, so "where did that come from" is answerable
+-- and so a changed file invalidates exactly the sections that used it.
+CREATE TABLE repo_profile_source (
+    repo_id     TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    section     TEXT NOT NULL,
+    rel_path    TEXT NOT NULL,
+    sha256      TEXT NOT NULL,
+    PRIMARY KEY (repo_id, section, rel_path)
+) WITHOUT ROWID;
+
+CREATE INDEX idx_profile_source_repo ON repo_profile_source(repo_id, rel_path);
+)sql" },
+			{ "0005_documents.sql", R"sql(
+-- Documents as first-class index entries.
+--
+-- Until now `files` held C and C++ only, and `read_file` treats the index as an
+-- allowlist. The consequence was that a repository's own README, design notes
+-- and CMakeLists.txt could not be opened by the viewer, could not be grepped by
+-- text search, and could not be cited by the agent - so "how do I build this"
+-- was answered from source files while the answer sat in a file the tool had
+-- decided not to look at.
+--
+-- Two things change. Document files become `files` rows, which is enough on its
+-- own for the viewer, the read tool and the literal scan. Their headings become
+-- `symbols` rows, which puts them in the existing `symbols_fts` index at no
+-- extra storage cost and makes a section sliceable exactly like a function body.
+--
+-- This table adds the third piece: prose search. `symbols_fts` indexes heading
+-- text, so it finds "Building on Windows" but not a paragraph three lines below
+-- it that names the toolchain. That paragraph is the answer more often than the
+-- heading is.
+--
+-- NOTE ON RETENTION. This is the first table that stores document TEXT rather
+-- than ranges into files on disk, which is a deliberate reversal of the rule
+-- stated in 0001_init.sql. The reasoning there was about duplication, and it
+-- still applies: this database lives in the user data directory, outside the
+-- repository, so text in here is no longer governed by the repository's own
+-- access controls and outlives the checkout. Inference is local and there is no
+-- outward network, so the exposure is a second copy at rest rather than a leak.
+-- It is bounded (documents only, never source code), it is addressable by
+-- `redsquirrel purge --docs`, and it is listed in docs/DATA-RETENTION.md.
+--
+-- An FTS5 table cannot carry a foreign key, so deletes are explicit: the
+-- pipeline replaces rows per file_id on re-index, and purge deletes wholesale.
+CREATE VIRTUAL TABLE doc_chunks USING fts5(
+    heading,                 -- the section title, weighted by being its own column
+    body,                    -- the prose under it, down to the next heading
+    repo_id    UNINDEXED,
+    file_id    UNINDEXED,
+    rel_path   UNINDEXED,
+    start_line UNINDEXED,
+    end_line   UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+)sql" },
+			{ "0006_trace_model_provenance.sql", R"sql(
+ALTER TABLE traces ADD COLUMN model_provenance_json TEXT NOT NULL DEFAULT '{}';
+)sql" },
+			{ "0007_memory_and_retention.sql", R"sql(
+-- Conversations idle for longer than the retention window are archived, not deleted.
+ALTER TABLE conversations ADD COLUMN archived_at TEXT;
+
+-- Remembered facts, decisions and notes. Written only on an explicit user request.
+CREATE TABLE memory (
+    id          TEXT PRIMARY KEY,
+    scope       TEXT NOT NULL CHECK (scope IN ('repository', 'user')),
+    repo_id     TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL CHECK (kind IN ('fact', 'decision', 'note', 'preference')),
+    content     TEXT NOT NULL,
+    source_path TEXT,            -- file the entry is about, if any
+    source_hash TEXT,            -- that file's sha256 when the entry was written
+    created_at  TEXT NOT NULL,
+    CHECK ((scope = 'repository') = (repo_id IS NOT NULL))
+);
+CREATE INDEX idx_memory_scope ON memory(scope, repo_id, created_at DESC);
+)sql" },
+			{ "0008_atlas.sql", R"sql(
+-- The repository atlas: an overview derived from the index after each sync.
+-- One JSON document per repository; the model's descriptions and the user's
+-- edits are stored next to it later, never inside it.
+CREATE TABLE atlas (
+    repo_id   TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
+    data      TEXT NOT NULL,
+    built_at  TEXT NOT NULL
+);
+)sql" },
+			{ "0009_working_set.sql", R"sql(
+-- Files a conversation has actually used (read, cited or edited by the agent).
+-- They seed the next question of that conversation. "excluded" keeps a file
+-- the person removed from coming back on its own.
+CREATE TABLE IF NOT EXISTS working_set (
+    conversation_id TEXT NOT NULL,
+    rel_path        TEXT NOT NULL,
+    source          TEXT NOT NULL,
+    excluded        INTEGER NOT NULL DEFAULT 0,
+    updated_at      TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, rel_path)
+);
+)sql" },
+		};
+	}
+	const std::vector<Migration>& AllMigrations()
+	{
+		static const std::vector<Migration> migrations(std::begin(kMigrations), std::end(kMigrations));
+		return migrations;
+	}
+
+	std::vector<std::string> ApplyMigrations(Connection& connection)
+	{
+		connection.Execute(
+			"CREATE TABLE IF NOT EXISTS schema_migrations ("
+			" name TEXT PRIMARY KEY,"
+			" applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
+		std::vector<std::string> applied;
+		for (const Migration& migration : AllMigrations())
+		{
+			Statement known = connection.Prepare("SELECT 1 FROM schema_migrations WHERE name = ?");
+			known.Bind(1, migration.name);
+			if (known.Step())
+				continue;
+			Log(LogLevel::Info, "Applying migration " + std::string(migration.name));
+			Transaction transaction(connection);
+			connection.Execute(migration.sql);
+			connection.Prepare("INSERT INTO schema_migrations(name) VALUES (?)").Bind(1, migration.name).Run();
+			transaction.Commit();
+			applied.emplace_back(migration.name);
+		}
+		return applied;
+	}
+}
