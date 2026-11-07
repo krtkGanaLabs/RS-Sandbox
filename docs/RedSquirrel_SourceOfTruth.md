@@ -1,0 +1,384 @@
+# RedSquirrel — Source of Truth
+
+Architecture, design and status in one place. When this document and the code disagree, the code wins and this document gets fixed. Anything not built yet is marked **planned**.
+
+---
+
+## 1. Purpose
+
+RedSquirrel is a C++ code assistant for large C++ code bases. It answers questions about the code and builds changes to it, with a Dear ImGui interface. It runs as a standalone app or as a static plugin inside APACE. It does not depend on one model vendor.
+
+## 2. Principles
+
+| Principle | What it means in practice |
+|---|---|
+| Local compute first | Indexing, resolving, graph queries and context building run on the PC, once at init and then in small incremental steps. Model tokens are spent only on reasoning. |
+| Precise for small and broad questions | Exact symbol hits come first, then the call/include graph, then lexical search, within fixed token budgets. |
+| Minimal dependencies | SQLite (C API), tree-sitter, TinyXML2, nlohmann/json, googletest for tests. No Python at runtime, no LangChain, no DLLs. |
+| Thread safety | Queued commands, published copies, no lock across work, fixed lock order (section 8). |
+| Readable C++ | C++20, one singleton (`RSCore`), plain structs, RAII, scoped locks, descriptive names, one folder per area. |
+| Vendor and model independence | Neutral chat types; providers translate. Cloud or local models behind the same interface. |
+| Every setting in the GUI | All settings are plain structs, drawn by one generic settings layer (**planned**). |
+| Agents are flows | Agents, tools and approvals are nodes in a graph, like the APACE Process Manager, not hidden code. |
+| Don't overengineer | Build what the next step needs. |
+
+## 3. System overview
+
+```mermaid
+flowchart TB
+    subgraph Hosts
+        SA[Standalone app<br/>ImGui window]
+        AP[APACE<br/>static plugin, IPlugin hooks]
+    end
+    subgraph UI["UI (ui/imgui)"]
+        Chat[Chat + flow picker]
+        Nav[Navigator / atlas]
+        View[Code & diff viewers]
+        FE[Flow editor - planned]
+        SL[Settings layer - planned]
+    end
+    SA --> UI
+    AP --> UI
+    UI --> Core[RSCore::Instance]
+    subgraph RSCore
+        Common
+        Storage
+        Index
+        Overview
+        Retrieval
+        Flow
+        Llm[Llm - in progress]
+    end
+    Core --> RSCore
+    Storage --> DB[(SQLite, WAL<br/>per-user data folder)]
+    Index --> Repo[[Repository files]]
+    Index --> Shared[[.redsquirrel/ shared index<br/>in the repository]]
+    Llm --> Prov[Model providers<br/>Anthropic / OpenAI-compatible / local - planned]
+    Flow --> Layouts[[Flow XML<br/>.redsquirrel/flows or user folder]]
+```
+
+### Folder layout
+
+```
+RSCore/
+  RSCore.h/.cpp        singleton: Start/Stop, owns every store and service
+  CMakeLists.txt       RSCore, RedSquirrelTreeSitter, RedSquirrelTinyXml, RSCoreTests
+  Common/              hash, ids, log sink, paths, settings structs, mailbox
+  Storage/             SQLite wrapper, migrations, stores
+  Index/               file rules, scanner, watcher, C++ parser, facts, resolver, pipeline, shared index
+  Overview/            atlas and repository profile
+  Retrieval/           search, graph queries, slicer, context builder, context seed
+  Flow/                node model, registry, graph, XML, runner
+  Llm/                 chat types, HTTP transport, providers (in progress)
+  Tests/               googletest suites, one per area
+ui/imgui/              ImGui front end (still on the Python bridge; to be rewired)
+integration/apace/     APACE plugin glue
+third_party/           vendored sources (tree-sitter, sqlite, tinyxml2, nlohmann, googletest)
+```
+
+## 4. The core singleton
+
+`RSCore::Instance()` is the single entry point.
+
+- `Start(CoreSettings)` opens the database, applies migrations and creates the stores and services. `Stop()` tears them down in reverse; the indexing service is created last and reset first.
+- Accessors: `Settings()`, `GetDatabase()`, `Repositories()`, `WorkingSet()`, `Files()`, `Symbols()`, `IndexRuns()`, `Facts()`, `Documents()`, `Graph()`, `Profiles()`, `Indexing()`, `IndexingStores()`.
+- `CoreSettings` holds `StorageSettings` (database file, layout folder), `IndexSettings` (globs, excluded folders, max file size, parse threads, document size limit, watch and intervals, shared index on/off and folder) and `RetrievalSettings` (budgets).
+
+## 5. Modules
+
+### 5.1 Common
+
+| Piece | Role |
+|---|---|
+| `RedSquirrelHash` | SHA-256 (file contents), BLAKE2b (ids) |
+| `RedSquirrelIds` | `RepositoryId`, `FileId`, `SymbolId` (BLAKE2b of parts joined by `\x1f`, first 24 hex), `RandomId`, `NowUtc`, `NormalisePath` |
+| `RedSquirrelLog` | `Log` through a sink set by the host (`SetLogSink`), so APACE gets the messages in its own log |
+| `RedSquirrelPaths` | UTF-8 path conversion, `InsideRoot`, `DefaultDataFolder` |
+| `RedSquirrelSettings.h` | the settings structs |
+| `RedSquirrelMailbox.h` | hand one request to running work (section 8) |
+
+### 5.2 Storage
+
+- A thin RAII wrapper over the sqlite3 C API: `Statement` (Bind/Step/Run/Reset, binds only up to `ParameterCount()`), `Connection`, `Transaction`, `Database`.
+- `Database::ForThisThread()` gives each thread its own connection; WAL keeps readers from blocking the writer.
+- Stores, one per table group: Repository, WorkingSet, File, Symbol, IndexRun, Fact, Document, Graph, Profile, FlowRun.
+
+### 5.3 Index — the index run
+
+```mermaid
+flowchart LR
+    A[Scan repository<br/>globs, excludes, size limit] --> B[Compare SHA-256<br/>with stored states]
+    B -->|unchanged| Z[Skip file]
+    B -->|new / changed| C{Shared index has<br/>same sha256 + parser version?}
+    C -->|yes| D[Take facts from<br/>.redsquirrel/facts]
+    C -->|no| E[Parallel parse<br/>tree-sitter-cpp, one slot per thread]
+    D --> F[Save symbols + file_facts]
+    E --> F
+    F --> G{Anything changed?}
+    G -->|no| H[Done, no resolve]
+    G -->|yes| I[Resolve whole repository<br/>from stored facts]
+    I --> J[Diff-sync graph_edges<br/>and symbol_references]
+    J --> K[Documents: split + doc_chunks]
+    K --> L[Profile + atlas]
+```
+
+- **Parser.** `CppParser` uses the tree-sitter C API and the vendored C++ grammar. Output per file is a `ParsedFile`: symbols, includes, calls, inheritance, variables and references. Namespaces are recovered without doubling.
+- **Facts.** `FactsCodec` writes a file's parse result as tab-separated lines (`S` symbol, `I` include, `C` call, `H` inheritance, `V` variable, `R` reference). Stored in `file_facts`, and exported to the shared index.
+- **Resolver.** Turns names into edges with a rule ladder and a confidence per rule:
+
+| Rule | Confidence |
+|---|---|
+| qualified_name | 0.95 |
+| same_file | 0.90 |
+| receiver_type | 0.88 |
+| receiver_class | 0.85 |
+| method_of_scope | 0.80 |
+| namespace_scope | 0.78 |
+| include_closure | 0.70 |
+| global_unique | 0.55 |
+| ambiguous (up to 3 candidates) | 0.25 |
+
+- **Services.** `IndexService` starts, cancels and watches runs (one thread per run, one `IndexWatcher` per repository). `SharedIndex` loads and exports `.redsquirrel/facts/<module>.facts` with a `format.txt`.
+- **Measured.** googletest repository (167 files, 30,252 edges): first run 1.2 s, unchanged second run 24 ms (debug build, Linux).
+
+### 5.4 Overview
+
+- `BuildAtlas`: modules, folders and their sizes for the navigator.
+- `BuildProfile` / `ProfileStore`: the repository's conventions and key facts, used as cheap context.
+
+### 5.5 Retrieval — the question flow
+
+```mermaid
+flowchart LR
+    Q[Question] --> T[QueryTerms]
+    T --> S1[Exact symbol hits<br/>score >= 50]
+    T --> S2[FTS5 symbols + documents]
+    T --> S3[Grep]
+    S1 --> G[Graph: callers, callees,<br/>class tree, includes, impact]
+    S1 & S2 & S3 & G --> CB[ContextBuilder<br/>Pinned < Exact < Graph < Lexical]
+    CB --> SL[Slicer: only the lines that matter]
+    SL --> SEED[Context seed<br/>within token budgets]
+    SEED --> FR[Flow run: Agent + Tool nodes]
+    FR --> AP{Approval node}
+    AP -->|approved| ANS[Answer / diff card]
+    AP -->|rejected + note| FR
+```
+
+- `CodeSearch`: Symbols, Exact, Documents, Grep. Declarations shadowed by a definition are dropped; definitions get +1.
+- `GraphQueries`: CallersOf, CalleesOf, CallHierarchy, ClassAncestors/Descendants/Methods, FileSymbols, IncludedBy/IncludesOf, Neighbourhood, ImpactOfFile, FactsAround. Results render as short `GraphFact` lines.
+- Budgets (default): context 5000 tokens, pinned 1200, seed 1500. Token estimate: 1 per 4 alphanumeric characters plus 1 per punctuation mark or line break.
+- `ContextBuilder` trims exact chunks to fit rather than dropping them.
+
+### 5.6 Flow — agents as node graphs
+
+Same conventions as the APACE Process Manager, in a small model of its own (no APACECore dependency):
+
+| Item | Convention |
+|---|---|
+| Node ids | Start = 1, End = 2, custom nodes from 3 |
+| Pin keys | `InputPinKey = (pin << 24) \| node`; output pins add `0x80` to the pin |
+| Link key | `(outKey << 32) \| inKey` |
+| Node states | Idle, Ready, Running, Done, DoneAlt, Error |
+| File | `<APACE FileType="RedSquirrelFlow" Version="1.0">`, links `out=\|in=\|node=`, positions `X=..\|Y=..` |
+| Registry | `Register<T>("Path/Name")`; each type has static `typeDescription` and `typeSummary` |
+
+Node kinds:
+
+| Node | Status | Pins / properties |
+|---|---|---|
+| Start, End | done | — |
+| Approval | done | out: Approved / Rejected; `value`, `noteTo` |
+| Branch | done | out: Yes / No; `value`, `match`, `contains` |
+| Agent | **planned** | model, system prompt, tools list, streams into the reply card |
+| Tool | **planned** | one registered tool, arguments from flow values |
+
+Runner state machine:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Running: Start / Resume (checkpoint)
+    Running --> Waiting: Approval node reached
+    Waiting --> Running: Decide(approved / rejected + note)
+    Running --> Paused: node Error
+    Paused --> Running: Continue (failed try not counted)
+    Running --> Done: End reached
+    Running --> Failed: maxVisits exceeded
+    Running --> Cancelled: Cancel
+    Waiting --> Cancelled: Cancel
+    Paused --> Cancelled: Cancel
+    Done --> [*]
+    Failed --> [*]
+    Cancelled --> [*]
+```
+
+- One `std::jthread` per run. Commands (`FlowCmd`: Start, Resume, Decide, Continue, Cancel) are structs in a `std::variant`, queued and handled one at a time.
+- The run thread works on its own copy; readers get the `published` snapshot under the mutex.
+- Every step is checkpointed to `flow_runs` (`RunSnapshot::Encode/Decode`), so a run resumes after a restart.
+- `Steer` puts a note into the running node's mailbox (the user typing during a run).
+
+### 5.7 Llm — providers (in progress)
+
+```mermaid
+flowchart LR
+    AG[Agent node] --> REQ[ChatRequest<br/>neutral types]
+    REQ --> P{Provider}
+    P --> AN[Anthropic Messages]
+    P --> OA[OpenAI-compatible]
+    P --> LC[Local llama.cpp - planned]
+    AN & OA --> RT[PostWithRetries] --> HT[HttpTransport<br/>WinHTTP / test doubles]
+    HT --> SSE[SseReader] --> TURN[ModelTurn<br/>text, tool calls, usage, error]
+```
+
+- **Neutral types** (`RedSquirrelChat.h`, written): `ChatMessage`, `ChatRole`, `ToolCall`, `ToolSchema`, `ChatRequest`, `TokenUsage`, `ModelTurn` (errors as a string, empty = success).
+- **Transport** (`RedSquirrelHttp`, written): `HttpTransport` interface, `RetryPolicy`, `PostWithRetries` (429/500/502/503/504/529 and failed connections; backoff 1, 2, 4… up to 16 s; no retry once streaming has started), `SseReader`. WinHTTP on Windows (**in progress**, uses the system proxy); `MissingTransport` elsewhere.
+- **Anthropic** (**in progress**): `/v1/messages`, `x-api-key`, `anthropic-version: 2023-06-01`, `cache_control: ephemeral` on the system prompt and last tool, content blocks with `tool_use` / `tool_result`, streaming.
+- **OpenAI-compatible** (**in progress**): `/chat/completions`, Bearer key, `tool_calls` with JSON-string arguments, `stream_options.include_usage`. Covers most hosted and self-hosted servers.
+- **ProviderSettings** (**planned**): kind, base URL, model, API key environment variable, max tokens, temperature, prompt caching, timeout, retries. Keys are read from the environment, never stored.
+- **Test doubles**: Capture (records the request) and Replay (returns a recorded reply). No network in tests.
+- **Tools** (**planned**): a registry of tools backed by Retrieval and the graph (search, callers, slice, open file, propose diff). Each tool has a `ToolSchema` and a C++ handler.
+- **MCP** (**planned**): RedSquirrel as a client of the existing APACE remote-control MCP server; its own MCP server later, if needed. Both can work side by side.
+- **Local models** (**planned**): llama.cpp behind a build flag, GGUF files; production models of EU/US origin with an open licence. The Qwen GGUF in `third_party/GGUF` is only for plumbing tests.
+
+## 6. Chat and flows
+
+The chat is the front end; flows are what runs behind it.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Chat as Chat panel
+    participant Run as FlowRun (own thread)
+    participant Agent as Agent node
+    participant Box as Mailbox
+    User->>Chat: pick flow (Ask / Build / team flow), send message
+    Chat->>Run: Start(flow, conversation, seed)
+    Run->>Agent: run node
+    Agent-->>Chat: stream text into reply card (phase pills = flow steps)
+    User->>Chat: types while running
+    Chat->>Box: Steer(note)
+    Box-->>Agent: note taken between steps
+    Run-->>Chat: Approval node → plan / diff card
+    User->>Chat: Approve / Reject + note
+    Chat->>Run: Decide(...)
+    Run-->>Chat: Done → final answer
+```
+
+- The **flow picker** replaces the old Ask/Build toggle. Default flows: **Ask** (seed → agent with read-only tools → answer) and **Build** (seed → plan agent → approval → edit agent → diff approval → apply) (**planned**).
+- Team flows live in `.redsquirrel/flows/` in the repository; personal flows in the user's data folder.
+- A message starts a `FlowRun` linked to its conversation; the run's events become the card's steps.
+
+## 7. Data
+
+### 7.1 Where data lives
+
+| Place | What | Shared? |
+|---|---|---|
+| Per-user data folder (`DefaultDataFolder`) | SQLite database: index, conversations, runs, settings | no |
+| APACE workspace | UI layouts when hosted in APACE | per workspace |
+| `.redsquirrel/` in the repository | `facts/<module>.facts` + `format.txt` (shared index), `flows/` (team flows) | yes, through git |
+
+The shared index lets a teammate skip parsing: files with the same SHA-256 and parser version are taken as-is, and only the resolve runs locally.
+
+### 7.2 Tables
+
+| Migrations | Tables | Owner |
+|---|---|---|
+| 0001–0009 (from the Python schema) | repositories, files, symbols, symbols_fts (FTS5, triggers), index_runs | Repository/File/Symbol/IndexRun stores |
+| | graph_edges, symbol_references | GraphStore |
+| | doc_chunks (FTS5) | DocumentStore |
+| | repo_profile, repo_profile_source, atlas | Overview |
+| | working_set, pinned_context | WorkingSetStore / Retrieval |
+| | conversations, messages, memory | chat (**to be ported**) |
+| | change_proposals, proposal_files | Build flow (**to be ported**) |
+| | traces, trace_steps, app_config | diagnostics, settings |
+| 0010_file_facts | file_facts | FactStore |
+| 0011_flow_runs | flow_runs | FlowRunStore |
+| | schema_migrations | Migrations |
+
+## 8. Threading
+
+Full rules: `docs/engineering/08-threading.md`. Summary:
+
+1. **Callers queue, workers act.** Commands are plain structs; workers publish copies for readers.
+2. **Mailbox for running work.** One request at a time, the sender waits in real time and withdraws if not taken, closing answers anything pending.
+3. **No lock across work, fixed lock order.** Service lock before worker lock.
+4. **Atomic flags** with release/acquire; results go into slots fixed before threads start.
+5. **One SQLite connection per thread**, WAL, short transactions, never across a model call.
+
+```mermaid
+sequenceDiagram
+    participant UI as Sender (UI thread)
+    participant MB as Mailbox
+    participant W as Worker (run thread)
+    W->>MB: Open() (RAII OpenScope)
+    UI->>MB: Send(request, timeout)
+    Note over MB: Pending
+    alt taken in time
+        W->>MB: Take() → Processing
+        W->>MB: Answer(reply) → Done
+        MB-->>UI: reply
+    else not taken in time
+        MB-->>UI: withdrawn (Empty)
+    end
+    W->>MB: Close() — a pending request gets the closing reply
+```
+
+## 9. APACE integration
+
+- Static library linked with `/WHOLEARCHIVE`, `/MD`, `/std:c++20`, `/utf-8`. No DLL, no second Python.
+- The plugin implements the `IPlugin` UI hooks (`DrawMenu`, `DrawGui`) and passes a log sink to `SetLogSink`.
+- Layouts are stored in the APACE workspace; the core data stays in the user's data folder.
+- Gated by the APACE licence check.
+- Standalone and plugin share the same `RSCore` and UI code; only the host differs.
+
+## 10. Testing
+
+- googletest suites per area: Hash, Storage, Index, TreeSitter, CppParser, IndexPipeline, Document, Resolver, Overview, Retrieval, Flow, Mailbox.
+- Threaded tests repeated (`--gtest_repeat=30`).
+- Model calls tested with Capture/Replay, never the network.
+- Bugs fixed while porting from Python, now covered by tests: hashes saved before comparing (no re-parse), graph neighbours ranked above named symbols, doubled namespaces, stale `doc_chunks` after deleting documents.
+
+## 11. Status
+
+| Area | Status |
+|---|---|
+| Common, Storage, migrations 0001–0011 | done |
+| Index: scan, parse, facts, resolve, edge diff sync, watcher, shared index | done |
+| Overview: atlas, profile | done |
+| Retrieval: search, graph queries, slicer, context builder, seed | done |
+| Flow: model, registry, graph, XML, runner, checkpoints, steering | done |
+| Mailbox, threading rules | done |
+| Llm: chat types, retries, SSE | written, not yet in CMake |
+| Llm: WinHTTP, Anthropic, OpenAI-compatible, tests | in progress |
+| Agent and Tool nodes, tool registry, Ask/Build flows | planned |
+| Chat ↔ flow link | planned |
+| Viewer, solution reader, git in C++ | planned |
+| UI rewired to RSCore (drop Python bridge), delete Python | planned |
+| Node editor canvas (imgui-node-editor 0.9.2) | planned |
+| Generic settings layer | planned |
+| Local models (llama.cpp) | planned |
+| First MSVC build and APACE plugin build | waiting for Windows build |
+
+## 12. Roadmap
+
+1. Finish providers (WinHTTP, Anthropic, OpenAI-compatible, Capture/Replay tests), add Llm to CMake.
+2. Agent and Tool nodes, tool registry, default Ask and Build flows.
+3. Chat ↔ flow link: flow picker, cards, approvals, steering.
+4. Port viewer, solution reader and git to C++.
+5. Rewire the ImGui UI to `RSCore`; delete the Python code.
+6. Node editor canvas for flows.
+7. Generic settings layer (dropdowns, rename, every setting drawn).
+8. Local models behind a build flag.
+
+## 13. Open decisions and risks
+
+| Topic | Note |
+|---|---|
+| MSVC build not yet run | Code built and tested with GCC on Linux only; Windows-specific parts (WinHTTP, paths) need the first MSVC build. |
+| MCP | Client of the APACE remote-control MCP first; own server only if a use appears. |
+| Local model choice | EU/US origin, open licence; size vs quality on developer PCs to be measured. |
+| Shared index format | Versioned by `format.txt` and parser version; a grammar update invalidates it (by design). |
+| Resolver accuracy | Heuristic for templates, macros and overloads; ambiguous edges are kept with low confidence rather than guessed. |
+| Token cost | Budgets are fixed defaults; to be tuned per flow once Agent nodes run. |
+| Flow editor dependency | imgui-node-editor must be added to `third_party`. |
