@@ -26,6 +26,7 @@ Two forms of the same document:
 | 6 | `06-change-history.md` | ~50 | Every release from 26 August, with dates and author; the zip-era history and the git history | Answering "when did this change" |
 | 7 | `07-mcp.md` | ~45 | Serving the code tools to Claude Desktop or Claude Code over MCP; read-only by default, proposals optional | Connecting an outside agent |
 | 8 | `08-threading.md` | ~45 | How RSCore uses threads: queued commands, the mailbox for running work, lock order, atomics, SQLite per thread | Adding a worker or anything shared between threads |
+| 9 | `09-commands-cli-mcp.md` | ~80 | Commands, their tiers and the activity log; the rs command line and rs mcp for Claude Code and Copilot | Adding a command or connecting an AI host |
 
 Assets live one level up and are shared: `../figures/` (architecture diagrams),
 `../diagrams/` (internals diagrams), `../ui/` (screenshots and guide diagrams).

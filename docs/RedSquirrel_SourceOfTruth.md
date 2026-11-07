@@ -49,6 +49,7 @@ flowchart TB
         Flow
         Agent
         Chat
+        Command
         Llm
     end
     Core --> RSCore
@@ -73,6 +74,8 @@ RSCore/
   Flow/                node model, registry, graph, XML, runner
   Agent/               Agent and Tool nodes, tool registry, code tools, default flows, flow library
   Chat/                chat service: messages start flow runs, events for the UI, notes, approvals
+  Command/             command registry, policy, activity log, code commands
+  Cli/                 rs command line and rs mcp server (adapters on the commands)
   Llm/                 chat types, HTTP transport, providers, recorded transport
   Tests/               googletest suites, one per area
 ui/imgui/              ImGui front end (still on the Python bridge; to be rewired)
@@ -227,7 +230,7 @@ stateDiagram-v2
 - **`NodeAgent`** builds one prompt from the values it reads (`## question`, `## context`, ...), then loops: take steering notes, call the model, run the requested tools (only those in its list; others are refused as an error result), until the model answers or the call limit is reached. The answer goes to its output value. A model error pauses the run (Continue retries).
 - **`NodeTool`** runs one tool without a model, arguments filled from values.
 - **`ToolRegistry`** holds `ToolDefinition`s (schema, C++ handler, `changesFiles`). Filled once, then read-only, so runs share it. Unknown tools, bad arguments and exceptions come back as error results; results are cut to a budget (`LimitText`).
-- **Code tools** (`AddCodeTools`), all read-only, about 1500 tokens per result at most: `search_symbols`, `read_symbol`, `read_code`, `find_text`, `search_docs`, `callers`, `callees`, `class_hierarchy`, `file_overview`. Short names resolve to up to three qualified names.
+- **Code tools** are the code commands (section 5.9), given to agents through `AddCommandTools`; all read-only, about 1500 tokens per result at most: `search_symbols`, `read_symbol`, `read_code`, `find_text`, `search_docs`, `callers`, `callees`, `class_hierarchy`, `file_overview`. Short names resolve to up to three qualified names.
 - **Default flows** (`MakeAskFlow`, `MakeBuildFlow`):
 
 ```mermaid
@@ -268,6 +271,33 @@ flowchart LR
 - **Test double**: `RecordedTransport` keeps every request and answers with queued replies. No network in tests.
 - **MCP** (**planned**): RedSquirrel as a client of the existing APACE remote-control MCP server; its own MCP server later, if needed. Both can work side by side.
 - **Local models** (**planned**): llama.cpp behind a build flag, GGUF files; production models of EU/US origin with an open licence. The Qwen GGUF in `third_party/GGUF` is only for plumbing tests.
+
+### 5.9 Command — one registry for every front end
+
+RedSquirrel is a C++ code analyser first; AI is one way to use it. Every action is a command, the same for a button, the chat, the `rs` command line and MCP hosts (Claude Code, Copilot, Copilot Studio). Details: `docs/engineering/09-commands-cli-mcp.md`.
+
+```mermaid
+flowchart TB
+    UI[ImGui] --> REG
+    AG[Agent nodes<br/>AddCommandTools] --> REG
+    CLI[rs] --> REG
+    MCP[rs mcp<br/>Claude Code, Copilot] --> REG
+    REG[CommandRegistry::Run<br/>check arguments · tier ceiling · activity log] --> SETS[Command sets per area<br/>code, later view, settings, flow, APACE navigation]
+    SETS --> SVC[RSCore services]
+```
+
+- A **command** is data: area, unique name, summary, parameters (kinds, ranges, choices), tier, handler. Schema, help text and checks come from it; no handler parses its own input.
+- **Tiers**: Navigate, Change, Approve. People may approve; scripts and AI hosts at most change, so an AI never approves its own work.
+- **Activity log**: one JSON line per command run, one file per day, with user, machine, client, repository, commit, conversation, run, command, outcome, tokens and duration. Written by the policy layer only. Packing old days is planned.
+- **Code commands** (area `code`, read-only): the nine former code tools, now also with data for scripts. Agent nodes get them through `AddCommandTools`, so their calls are checked and logged too.
+- **`rs`**: `rs callers Axis::Home`, `rs --json search_symbols Home`, `rs index`, `rs help`; the index is refreshed before each command.
+- **`rs mcp`**: JSON-RPC over stdio; hosts see only the commands up to their tier.
+- **Live APACE** stays a separate safety domain. The Netherlands server is to be reached through RedSquirrel (an allowlist of its commands, logged and gated), not directly by AI hosts.
+- Size so far: about 1,300 lines for the registry, policy, log, code commands, CLI and MCP together.
+
+### 5.10 Works without AI
+
+The index, graph and atlas need no model. Planned views on the existing queries: code map (atlas), impact view (`ImpactOfFile`, `CallersOf`), navigator (definition, call hierarchy, class tree, references), and a review helper that lists the functions a branch touches and who calls them, as a checklist for a pull request.
 
 ## 6. Chat and flows
 
@@ -369,7 +399,7 @@ sequenceDiagram
 
 ## 10. Testing
 
-- googletest suites per area: Hash, Storage, Index, TreeSitter, CppParser, IndexPipeline, Document, Resolver, Overview, Retrieval, Flow, Mailbox, Llm, Agent, CodeTools, Chat.
+- googletest suites per area: Hash, Storage, Index, TreeSitter, CppParser, IndexPipeline, Document, Resolver, Overview, Retrieval, Flow, Mailbox, Llm, Agent, Chat, Command, CodeCommands, Cli.
 - Threaded tests repeated (`--gtest_repeat=30`).
 - Model calls tested with Capture/Replay, never the network.
 - Bugs fixed while porting from Python, now covered by tests: hashes saved before comparing (no re-parse), graph neighbours ranked above named symbols, doubled namespaces, stale `doc_chunks` after deleting documents.
@@ -390,6 +420,9 @@ sequenceDiagram
 | Applying an approved diff (git tools) | planned |
 | Chat ↔ flow link in RSCore (service, events, notes, reopen, flow library, conversations) | done |
 | Chat cards in the ImGui UI on top of the events | planned |
+| Command registry, policy, activity log, code commands, `rs` CLI, `rs mcp` | done |
+| UI, settings, flow and APACE-navigation command sets; activity log packing | planned |
+| Views without AI: code map, impact view, navigator, review helper | planned |
 | Viewer, solution reader, git in C++ | planned |
 | UI rewired to RSCore (drop Python bridge), delete Python | planned |
 | Node editor canvas (imgui-node-editor 0.9.2) | planned |
@@ -399,13 +432,14 @@ sequenceDiagram
 
 ## 12. Roadmap
 
-1. First MSVC build (RSCore, tests, WinHTTP) and a live call to each provider.
-2. Draw the chat on `ChatService` events: flow picker, reply cards with phase pills, plan and diff cards, notes.
-3. Port viewer, solution reader and git to C++; a tool node that applies an approved diff.
-4. Rewire the ImGui UI to `RSCore`; delete the Python code.
-5. Node editor canvas for flows (APACE's `imgui_node_editor` 0.9.2, own editor context).
-6. Generic settings layer (dropdowns, rename, every setting drawn).
-7. Local models behind a build flag.
+1. First MSVC build (RSCore, tests, `rs`, WinHTTP) and a live call to the provider at hand (GitHub Copilot now, Claude later).
+2. Hook `rs` / `rs mcp` into the AI command lines (instruction files, MCP config) and measure: about 20 real questions, with and without the tools.
+3. Views without AI on the existing queries: code map, impact view, navigator, review helper.
+4. View, settings and flow command sets; draw the chat on `ChatService` events (flow picker, reply cards, plan and diff cards, notes).
+5. Port viewer, solution reader and git to C++; a command that applies an approved diff.
+6. Rewire the ImGui UI to `RSCore`; delete the Python code.
+7. Netherlands server through RedSquirrel: read-only allowlist first, motion only behind a sim gate and an approval.
+8. Later, when needed: node editor canvas, generic settings layer on the command descriptors, local models.
 
 ## 13. Open decisions and risks
 
