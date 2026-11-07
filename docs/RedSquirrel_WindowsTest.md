@@ -44,6 +44,9 @@ build-ui\Release\RedSquirrelTests.exe
 - [ ] Trace window shows the steps of a finished run
 - [ ] Ask "open the file that defines <function> and draw who calls it": the code view opens it and the Atlas draws the impact picture
 - [ ] Settings → Changes → Activity log: switch to Full and back; `rs log` shows runs (`flow.started`, `flow.finished`) next to the commands
+- [ ] Flows window (RedSquirrel menu → Flows): open Build, drag nodes, link from a green to a blue pin, right-click to add and remove, change an instruction, Save for me; the chat's flow picker shows it and it runs
+- [ ] `rs settings` lists the settings; `rs log pack days=30` merges older days
+- [ ] An MCP server started with `npx` in `mcp-servers.json` starts (it goes through cmd.exe)
 
 ## 4. Host stub (`RedSquirrelHostStub.exe`)
 
