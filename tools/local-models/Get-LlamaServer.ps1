@@ -35,15 +35,18 @@ if ($Cpu) {
         $driverCuda = [version]"99.0"
         Write-Warning "Could not read the driver's CUDA version from nvidia-smi; taking the newest CUDA build."
     }
-    $cudaBuilds = $assets | Where-Object { $_.name -match "cuda-?([\d.]+)" -and $_.name -notmatch "^cudart" } | ForEach-Object {
-        $null = $_.name -match "cuda-?(\d+\.\d+)"
-        [pscustomobject]@{ Asset = $_; Cuda = [version]$Matches[1] }
+    # Names like "...-bin-win-cuda-12.8-x64.zip"; a name without a version counts as any version.
+    $cudaBuilds = $assets | Where-Object { $_.name -match "cuda" -and $_.name -notmatch "^cudart" } | ForEach-Object {
+        $version = if ($_.name -match "cuda-?(\d+\.\d+)") { [version]$Matches[1] } else { [version]"0.0" }
+        [pscustomobject]@{ Asset = $_; Cuda = $version }
     } | Where-Object { $_.Cuda -le $driverCuda } | Sort-Object Cuda -Descending
-    if (-not $cudaBuilds) { throw "No CUDA build in $($release.tag_name) fits a driver with CUDA $driverCuda; update the driver" }
+    if (-not $cudaBuilds) {
+        throw "No CUDA build in $($release.tag_name) fits a driver with CUDA $driverCuda. Files: $(($release.assets | ForEach-Object name) -join ', ')"
+    }
     $chosen = $cudaBuilds[0]
     $main = $chosen.Asset
-    $runtime = $assets | Where-Object { $_.name -match "^cudart" -and $_.name -match [regex]::Escape("cuda-$($chosen.Cuda)") } | Select-Object -First 1
-    if ($chosen.Cuda -lt [version]"12.8") {
+    $runtime = $assets | Where-Object { $_.name -match "^cudart" -and ($chosen.Cuda -eq [version]"0.0" -or $_.name -match [regex]::Escape("cuda-$($chosen.Cuda)")) } | Select-Object -First 1
+    if ($chosen.Cuda -ne [version]"0.0" -and $chosen.Cuda -lt [version]"12.8") {
         Write-Warning "This build uses CUDA $($chosen.Cuda); RTX 50 series cards are best with 12.8 or later (it still runs, the first load may be slower)."
     }
     $flavour = "cuda"
