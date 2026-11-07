@@ -368,6 +368,17 @@ CREATE TABLE IF NOT EXISTS working_set (
     PRIMARY KEY (conversation_id, rel_path)
 );
 )sql" },
+			{ "0010_file_facts.sql", R"sql(
+-- What the parser found in each code file (calls, includes, variables, type mentions),
+-- so every index run can resolve the whole repository again without parsing unchanged files.
+CREATE TABLE IF NOT EXISTS file_facts (
+    file_id        TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+    repo_id        TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    parser_version TEXT NOT NULL,
+    facts          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_file_facts_repo ON file_facts(repo_id);
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()
