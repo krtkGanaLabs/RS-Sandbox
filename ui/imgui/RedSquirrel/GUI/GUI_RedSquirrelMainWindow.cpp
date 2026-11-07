@@ -7,8 +7,8 @@
 namespace redsquirrel
 {
 	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
-		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings, session), code(bridgeToUse, chat),
-		  navigator(bridgeToUse, chat, code, session, [this] { settings.Open(); }), atlas(bridgeToUse, chat)
+		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings, bridgeToUse.Session()), code(bridgeToUse, chat),
+		  navigator(bridgeToUse, chat, code, bridgeToUse.Session(), [this] { settings.Open(); }), atlas(bridgeToUse, chat)
 	{
 	}
 

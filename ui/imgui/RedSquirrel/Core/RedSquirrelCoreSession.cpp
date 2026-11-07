@@ -2,7 +2,9 @@
 
 #include <system_error>
 
+#include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelProviderConfig.h"
 
 namespace redsquirrel
 {
@@ -64,20 +66,61 @@ namespace redsquirrel
 		RegisterAgentNodes(*registry);
 		flows = std::make_unique<FlowLibrary>(*registry, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");
 
-		std::shared_ptr<HttpTransport> transport(MakeSystemTransport());
-		for (const ProviderSettings& provider : active.providers)
-			providers.push_back(std::make_shared<ChatProvider>(provider, transport));
+		providersLoaded = false;   // the saved list belongs to this core's database
+		BuildProviders();
 
 		chat = std::make_unique<ChatService>(ChatSetup{ repository.id, root, core.Conversations(), core.FlowRuns(), *flows,
 			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools });
 		return true;
 	}
 
-	std::vector<std::string> RedSquirrelCoreSession::ProviderNames() const
+	std::vector<ProviderSettings> RedSquirrelCoreSession::Providers()
+	{
+		if (!providersLoaded && RSCore::Instance().IsRunning())
+		{
+			providerSettings = RSCore::Instance().Settings().providers;
+			if (const std::optional<std::string> saved = RSCore::Instance().AppConfig().Get("providers"))
+			{
+				const Json rows = Json::parse(*saved, nullptr, false);
+				if (const std::string problem = ProvidersFromJson(rows, providerSettings); !problem.empty())
+					Log(LogLevel::Warning, "The saved model list is not usable (" + problem + "); using the defaults");
+			}
+			providersLoaded = true;
+		}
+		return providerSettings;
+	}
+
+	std::string RedSquirrelCoreSession::SaveProviders(const Json& rows)
+	{
+		if (!RSCore::Instance().IsRunning())
+			return "RedSquirrel's core is not running";
+		std::vector<ProviderSettings> checked;
+		if (std::string problem = ProvidersFromJson(rows, checked); !problem.empty())
+			return problem;
+		RSCore::Instance().AppConfig().Set("providers", ProvidersToJson(checked).dump());
+		providerSettings = std::move(checked);
+		providersLoaded = true;
+		if (IsOpen())
+		{
+			BuildProviders();
+			chat->SetProviders(providers);
+		}
+		return "";
+	}
+
+	void RedSquirrelCoreSession::BuildProviders()
+	{
+		providers.clear();
+		std::shared_ptr<HttpTransport> transport(MakeSystemTransport());
+		for (const ProviderSettings& provider : Providers())
+			providers.push_back(std::make_shared<ChatProvider>(provider, transport));
+	}
+
+	std::vector<std::string> RedSquirrelCoreSession::ProviderNames()
 	{
 		std::vector<std::string> names;
-		for (const std::shared_ptr<const ChatProvider>& provider : providers)
-			names.push_back(provider->Settings().name);
+		for (const ProviderSettings& provider : Providers())
+			names.push_back(provider.name);
 		return names;
 	}
 }

@@ -20,6 +20,16 @@ namespace redsquirrel
 		std::array<char, 256> keyInput{};
 	};
 
+	// One model as the Models tab edits it, saved as a whole list.
+	struct ProviderEdit
+	{
+		std::array<char, 64> name{};
+		int kind = 0;                    // 0 Anthropic, 1 OpenAI-compatible
+		std::array<char, 256> baseUrl{};
+		std::array<char, 128> model{};
+		std::array<char, 64> apiKeyEnv{};
+	};
+
 	struct ModelRow
 	{
 		std::string profile;
@@ -55,6 +65,7 @@ namespace redsquirrel
 
 	private:
 		void DrawModels(const RedSquirrelTheme& theme);
+		void SaveModels();
 		void DrawKeys(const RedSquirrelTheme& theme);
 		void DrawAppearance();
 		void SaveAppearance();
@@ -64,6 +75,8 @@ namespace redsquirrel
 		bool isOpen = false;
 		bool savedKeysHandedOver = false;
 		std::vector<ProviderRow> providers;
+		std::vector<ProviderEdit> edits;   // the Models tab, filled from the providers
+		bool editsChanged = false;
 		std::vector<ModelRow> models;
 		AppearanceSettings appearance;
 		std::filesystem::path appearanceFile;

@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelSettings.h"
 
+#include <cstdio>
+
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -36,8 +38,13 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSettings::OnEvent(const Event& event)
 	{
-		if (!event.ok && !event.error.empty() && event.type == EventType::SetApiKey)
+		if (!event.ok && !event.error.empty() && (event.type == EventType::SetApiKey || event.type == EventType::SaveProviders))
 			lastMessage = event.error;
+		if (event.ok && event.type == EventType::SaveProviders)
+		{
+			lastMessage = "Saved. New questions use the new list.";
+			editsChanged = false;
+		}
 
 		switch (event.type)
 		{
@@ -45,8 +52,21 @@ namespace redsquirrel
 			if (!event.payload.is_array())
 				return;
 			providers.clear();
+			if (!editsChanged)
+				edits.clear();
 			for (const Json& row : event.payload)
 			{
+				if (!editsChanged)
+				{
+					ProviderEdit edit;
+					const auto copy = [](auto& target, const std::string& text) { std::snprintf(target.data(), target.size(), "%s", text.c_str()); };
+					copy(edit.name, row.value("name", ""));
+					edit.kind = row.value("kind", "") == "anthropic" ? 0 : 1;
+					copy(edit.baseUrl, row.value("base_url", ""));
+					copy(edit.model, row.value("model", ""));
+					copy(edit.apiKeyEnv, row.value("api_key_env", ""));
+					edits.push_back(edit);
+				}
 				ProviderRow provider;
 				provider.name = row.value("name", "");
 				provider.kind = row.value("kind", "");
@@ -129,33 +149,106 @@ namespace redsquirrel
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)
 	{
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
-			"Which model each kind of task uses. Check a model before using it.");
+			"The models the chat can use; the first is the default. Anthropic, or any OpenAI-compatible server "
+			"(OpenAI, Mistral, vLLM, llama.cpp, Ollama). Keys go in the Keys tab.");
 		ImGui::Spacing();
-		if (!ImGui::BeginTable("##RedSquirrelModels", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
-			return;
-		ImGui::TableSetupColumn("Task", ImGuiTableColumnFlags_WidthFixed);
-		ImGui::TableSetupColumn("Model");
-		ImGui::TableSetupColumn("##status", ImGuiTableColumnFlags_WidthFixed);
-		for (ModelRow& model : models)
+		static const char* kinds[] = { "Anthropic", "OpenAI-compatible" };
+		int removeAt = -1;
+		if (ImGui::BeginTable("##RedSquirrelModels", 7, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
-			ImGui::TableNextRow();
-			ImGui::TableNextColumn();
-			ImGui::TextUnformatted(model.profile.c_str());
-			ImGui::TableNextColumn();
-			ImGui::TextUnformatted(model.target.c_str());
-			ImGui::TableNextColumn();
-			const char* tooltip = model.state == StatusState::Ready ? "Ready"
-				: model.state == StatusState::Failed ? model.error.c_str()
-				: model.state == StatusState::Checking ? "Checking..." : "Not checked yet";
-			StatusDot(theme, model.state, tooltip);
-			ImGui::SameLine();
-			if (IconButton(model.target.c_str(), ICON_FA_HOUSE, "Check this model"))
+			ImGui::TableSetupColumn("Name");
+			ImGui::TableSetupColumn("Kind");
+			ImGui::TableSetupColumn("Address");
+			ImGui::TableSetupColumn("Model");
+			ImGui::TableSetupColumn("Key variable");
+			ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableHeadersRow();
+			for (size_t index = 0; index < edits.size(); ++index)
 			{
-				model.state = StatusState::Checking;
-				bridge.CheckModel(model.target);
+				ProviderEdit& edit = edits[index];
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1.0f);
+				editsChanged |= ImGui::InputText("##name", edit.name.data(), edit.name.size());
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1.0f);
+				editsChanged |= ImGui::Combo("##kind", &edit.kind, kinds, 2);
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1.0f);
+				editsChanged |= ImGui::InputTextWithHint("##url", "https://api.anthropic.com", edit.baseUrl.data(), edit.baseUrl.size());
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1.0f);
+				editsChanged |= ImGui::InputText("##model", edit.model.data(), edit.model.size());
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1.0f);
+				editsChanged |= ImGui::InputTextWithHint("##key", "empty: no key", edit.apiKeyEnv.data(), edit.apiKeyEnv.size());
+
+				ImGui::TableNextColumn();
+				const std::string name(edit.name.data());
+				ModelRow* checked = nullptr;
+				for (ModelRow& model : models)
+					if (model.target == name)
+						checked = &model;
+				if (checked != nullptr)
+				{
+					const char* tooltip = checked->state == StatusState::Ready ? "Ready"
+						: checked->state == StatusState::Failed ? checked->error.c_str()
+						: checked->state == StatusState::Checking ? "Checking..." : "Not checked yet";
+					StatusDot(theme, checked->state, tooltip);
+					ImGui::SameLine();
+				}
+				ImGui::BeginDisabled(editsChanged || checked == nullptr);
+				if (IconButton("##check", ICON_FA_HOUSE, editsChanged ? "Save first, then check" : "Send a tiny request to check address, key and model")
+					&& checked != nullptr)
+				{
+					checked->state = StatusState::Checking;
+					bridge.CheckModel(name);
+				}
+				ImGui::EndDisabled();
+				ImGui::TableNextColumn();
+				if (IconButton("##remove", ICON_FA_TRASH, "Remove this model"))
+					removeAt = static_cast<int>(index);
+				ImGui::PopID();
 			}
+			ImGui::EndTable();
 		}
-		ImGui::EndTable();
+		if (removeAt >= 0)
+		{
+			edits.erase(edits.begin() + removeAt);
+			editsChanged = true;
+		}
+		if (ImGui::Button(ICON_FA_PLUS "  Add model"))
+		{
+			ProviderEdit edit;
+			std::snprintf(edit.name.data(), edit.name.size(), "Local");
+			edit.kind = 1;
+			std::snprintf(edit.baseUrl.data(), edit.baseUrl.size(), "http://127.0.0.1:8080/v1");
+			edits.push_back(edit);
+			editsChanged = true;
+		}
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!editsChanged);
+		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+			SaveModels();
+		ImGui::SameLine();
+		if (ImGui::Button("Undo changes"))
+		{
+			editsChanged = false;
+			bridge.GetProviders();   // reloads the saved list into the table
+		}
+		ImGui::EndDisabled();
+	}
+
+	void GUI_RedSquirrelSettings::SaveModels()
+	{
+		Json rows = Json::array();
+		for (const ProviderEdit& edit : edits)
+			rows.push_back({ { "name", std::string(edit.name.data()) }, { "kind", edit.kind == 0 ? "anthropic" : "openai-compatible" },
+				{ "base_url", std::string(edit.baseUrl.data()) }, { "model", std::string(edit.model.data()) },
+				{ "api_key_env", std::string(edit.apiKeyEnv.data()) } });
+		bridge.SaveProviders(rows);
 	}
 
 	void GUI_RedSquirrelSettings::DrawKeys(const RedSquirrelTheme& theme)

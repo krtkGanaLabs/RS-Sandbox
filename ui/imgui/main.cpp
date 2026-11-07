@@ -18,7 +18,6 @@
 #include "imgui_impl_dx11.h"
 
 #include "GUI_RedSquirrelFonts.h"
-#include "RedSquirrelPythonRuntime.h"
 #include "GUI_RedSquirrelMainWindow.h"
 #include "RedSquirrelBridge.h"
 #include "resource.h"
@@ -38,7 +37,6 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 
 static int RunApp(bool embedded) {
-    redsquirrel::RedSquirrelPythonRuntime python;   // before the bridge, so it outlives it
     ImGui_ImplWin32_EnableDpiAwareness();
 
     const HICON icon = ::LoadIconW(GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_REDSQUIRREL));

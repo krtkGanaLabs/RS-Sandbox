@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.18)
 # RC is needed for RedSquirrel.rc, which carries the application icon. MSVC and
 # MinGW both handle it; CMake refuses to compile a .rc without it declared.
-project(RedSquirrelApp LANGUAGES CXX RC)
+project(RedSquirrelApp LANGUAGES C CXX RC)   # C: SQLite and tree-sitter inside RSCore
 
 # ---------------------------------------------------------------------------
 # No FetchContent anywhere in this file. The target machine sits behind a
@@ -13,8 +13,6 @@ set(CMAKE_CXX_STANDARD 20)   # RSCore needs C++20, like APACE
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Embed)
-find_package(pybind11 CONFIG REQUIRED)
 
 if(NOT WIN32)
     message(FATAL_ERROR
@@ -106,15 +104,14 @@ target_include_directories(RedSquirrelGearLog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR
 add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSquirrel/Theme/RedSquirrelTheme.cpp)
 target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Theme")
 
-# Chat timeline: what the chat shows, kept apart from drawing so it is unit-tested.
-add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Atlas/RedSquirrelGraphLayout.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp)
-target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Atlas" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
+# What the panels show and the bridge to RSCore, kept apart from drawing so it is unit-tested.
+add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Atlas/RedSquirrelGraphLayout.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp RedSquirrelBridge.cpp)
+target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Atlas" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
 target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme RSCore)
 
-# Everything RedSquirrel draws, plus the Python bridge. ImGui itself is NOT in here:
+# Everything RedSquirrel draws. ImGui itself is NOT in here:
 # the standalone app compiles its own copy, and inside APACE the plugin uses APACE's.
 add_library(RedSquirrelUI STATIC
-    RedSquirrelBridge.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp
     RedSquirrel/GUI/GUI_RedSquirrelHostedAssistant.cpp
     RedSquirrel/GUI/GUI_RedSquirrelNavigator.cpp
@@ -131,7 +128,6 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
-    RedSquirrel/Platform/RedSquirrelPythonRuntime.cpp
 )
 target_include_directories(RedSquirrelUI PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -143,11 +139,9 @@ target_include_directories(RedSquirrelUI PUBLIC
     "${NLOHMANN_INCLUDE_DIR}"
     "${IMGUI_DIR}"
 )
-target_compile_definitions(RedSquirrelUI PRIVATE
-    REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
-    UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_definitions(RedSquirrelUI PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_dependencies(RedSquirrelUI RedSquirrelEmbeddedAssets)
-target_link_libraries(RedSquirrelUI PUBLIC RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat pybind11::embed)
+target_link_libraries(RedSquirrelUI PUBLIC RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat)
 
 set(REDSQUIRREL_IMGUI_SOURCES
     "${IMGUI_DIR}/imgui.cpp"
@@ -162,9 +156,7 @@ add_executable(RedSquirrelApp WIN32 main.cpp RedSquirrel.rc ${REDSQUIRREL_IMGUI_
 add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp RedSquirrel.rc ${REDSQUIRREL_IMGUI_SOURCES})
 foreach(target RedSquirrelApp RedSquirrelHostStub)
     target_include_directories(${target} PRIVATE "${IMGUI_DIR}/backends")
-    target_compile_definitions(${target} PRIVATE
-        REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
-        UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_compile_definitions(${target} PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(${target} PRIVATE RedSquirrelUI d3d11 dxgi d3dcompiler)
 endforeach()
 
@@ -201,7 +193,7 @@ if(REDSQUIRREL_BUILD_TESTS)
         find_package(GTest REQUIRED)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelGraphLayoutTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp)
+    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelBridgeTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelGraphLayoutTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp)
     target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)

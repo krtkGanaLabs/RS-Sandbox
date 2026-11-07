@@ -35,10 +35,20 @@ namespace redsquirrel
 		ConversationStore& Conversations() { return RSCore::Instance().Conversations(); }
 		const CommandRegistry& Commands() const { return *commands; }
 		std::vector<FlowEntry> Flows() const { return flows->List(); }
-		std::vector<std::string> ProviderNames() const;
+
+		// The models: saved in RSCore's config, or the defaults until something is saved. Saving
+		// checks the list, keeps it, and gives it to the chat for runs started from then on.
+		// RSCore must be running (the bridge starts it); a repository need not be open.
+		std::vector<ProviderSettings> Providers();
+		std::string SaveProviders(const Json& rows);   // a reason when the list cannot be used
+		std::vector<std::string> ProviderNames();
 
 	private:
+		void BuildProviders();
+
 		bool startedCore = false;
+		bool providersLoaded = false;
+		std::vector<ProviderSettings> providerSettings;
 		RepositoryRecord repository;
 		std::filesystem::path root;
 		// Destroyed bottom up: the chat stops its runs before the tools and models they use go away.

@@ -1,0 +1,139 @@
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <fstream>
+#include <thread>
+
+#include "RedSquirrelBridge.h"
+#include "RedSquirrelSyntaxSpans.h"
+
+using namespace redsquirrel;
+using namespace std::chrono_literals;
+
+namespace
+{
+	// The next answer of this type, polling as the UI does once per frame.
+	Event WaitFor(RedSquirrelBridge& bridge, EventType type)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + 10s;
+		static std::vector<Event> backlog;
+		while (std::chrono::steady_clock::now() < deadline)
+		{
+			for (Event& event : bridge.PollEvents())
+				backlog.push_back(std::move(event));
+			for (auto event = backlog.begin(); event != backlog.end(); ++event)
+				if (event->type == type)
+				{
+					Event found = *event;
+					backlog.erase(event);
+					return found;
+				}
+			std::this_thread::sleep_for(2ms);
+		}
+		ADD_FAILURE() << "no event " << static_cast<int>(type);
+		return {};
+	}
+}
+
+TEST(RedSquirrelSyntaxSpans, KeywordsTypesStringsAndCommentsAreColoured)
+{
+	const auto lines = CppSyntaxSpans("// note\nint main() { return \"hi\"[0]; }\n");
+	ASSERT_GE(lines.size(), 2u);
+	ASSERT_EQ(lines[0].size(), 1u);
+	EXPECT_EQ(lines[0][0].kind, "comment");
+	EXPECT_EQ(lines[0][0].end, 7);
+	std::vector<std::string> kinds;
+	for (const SyntaxSpan& span : lines[1])
+		kinds.push_back(span.kind);
+	EXPECT_EQ(kinds, (std::vector<std::string>{ "type", "function", "keyword", "string", "number" }));
+}
+
+TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_bridge";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder / "repo" / "motion");
+	std::ofstream(folder / "repo" / "motion" / "Axis.cpp") << "// Homing\nvoid Home() { Move(0); }\nvoid Move(int target) {}\n";
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "data" / "redsquirrel.db";
+	{
+		RedSquirrelBridge bridge(settings);
+		EXPECT_EQ(bridge.StartupError(), "");
+
+		bridge.OpenRepository(folder.string() + "/repo", "");
+		const Event opened = WaitFor(bridge, EventType::OpenRepository);
+		ASSERT_TRUE(opened.ok) << opened.error;
+		EXPECT_EQ(opened.payload.value("name", ""), "repo");
+		const std::string repoId = opened.ctxRepo;
+
+		bridge.StartIndex(repoId, false);
+		WaitFor(bridge, EventType::StartIndex);
+		Json status;
+		for (int attempt = 0; attempt < 500; ++attempt)
+		{
+			bridge.GetIndexStatus(repoId);
+			status = WaitFor(bridge, EventType::IndexStatus).payload;
+			if (!status.value("running", true))
+				break;
+			std::this_thread::sleep_for(10ms);
+		}
+		EXPECT_EQ(status["run"].value("status", ""), "completed");
+
+		bridge.ListRepositories();
+		const Event listed = WaitFor(bridge, EventType::ListRepositories);
+		ASSERT_EQ(listed.payload.size(), 1u);
+		EXPECT_EQ(listed.payload[0].value("files", 0), 1);
+		EXPECT_GE(listed.payload[0].value("symbols", 0), 2);
+
+		bridge.ListFiles(repoId, "", 100);
+		EXPECT_EQ(WaitFor(bridge, EventType::FileList).payload[0].value("rel_path", ""), "motion/Axis.cpp");
+
+		bridge.ViewFile(repoId, "motion/Axis.cpp");
+		const Event view = WaitFor(bridge, EventType::ViewFile);
+		ASSERT_TRUE(view.ok) << view.error;
+		EXPECT_EQ(view.ctxStr, "motion/Axis.cpp");
+		EXPECT_NE(view.payload.value("text", "").find("void Home()"), std::string::npos);
+		EXPECT_EQ(view.payload["spans"][0][0][2], "comment");
+		EXPECT_EQ(view.payload["outline"].size(), 2u);
+		bridge.ViewFile(repoId, "../outside.txt");
+		EXPECT_FALSE(WaitFor(bridge, EventType::ViewFile).ok);
+
+		bridge.GetAtlas(repoId);
+		const Event atlas = WaitFor(bridge, EventType::Atlas);
+		ASSERT_TRUE(atlas.ok) << atlas.error;
+		EXPECT_EQ(atlas.payload["modules"].size(), 1u);
+
+		const std::string conversation = RSCore::Instance().Conversations().Create(repoId, "Pins").id;
+		bridge.AddPin(conversation, "motion/Axis.cpp");
+		EXPECT_TRUE(WaitFor(bridge, EventType::PinAdd).ok);
+		bridge.ListPins(conversation);
+		EXPECT_EQ(WaitFor(bridge, EventType::PinList).payload[0].value("rel_path", ""), "motion/Axis.cpp");
+		bridge.AddPin(conversation, "missing.cpp");
+		EXPECT_FALSE(WaitFor(bridge, EventType::PinAdd).ok);
+
+		bridge.GetProviders();
+		const Event providers = WaitFor(bridge, EventType::Providers);
+		ASSERT_EQ(providers.payload.size(), 1u);
+		EXPECT_EQ(providers.payload[0].value("name", ""), "Claude");
+		Json rows = providers.payload;
+		rows.push_back({ { "name", "Local" }, { "kind", "openai-compatible" }, { "base_url", "http://127.0.0.1:8080/v1" },
+			{ "model", "qwen" }, { "api_key_env", "" } });
+		bridge.SaveProviders(rows);
+		EXPECT_TRUE(WaitFor(bridge, EventType::SaveProviders).ok);
+		EXPECT_EQ(WaitFor(bridge, EventType::Providers).payload.size(), 2u);
+		EXPECT_EQ(WaitFor(bridge, EventType::Models).payload[1].value("target", ""), "Local");
+		rows[1]["base_url"] = "not a url";
+		bridge.SaveProviders(rows);
+		EXPECT_FALSE(WaitFor(bridge, EventType::SaveProviders).ok);
+		EXPECT_EQ(bridge.Session().ProviderNames().size(), 2u);   // the bad list was not taken
+
+		bridge.SetApiKey("REDSQUIRREL_BRIDGE_TEST_KEY", "secret");
+		EXPECT_TRUE(WaitFor(bridge, EventType::SetApiKey).payload.value("ok", false));
+		EXPECT_EQ(ReadEnvironment("REDSQUIRREL_BRIDGE_TEST_KEY"), "secret");
+
+		bridge.Undo(repoId);
+		EXPECT_FALSE(WaitFor(bridge, EventType::Undo).ok);   // says it comes with the git step
+	}
+	EXPECT_FALSE(RSCore::Instance().IsRunning());
+	std::filesystem::remove_all(folder);
+}

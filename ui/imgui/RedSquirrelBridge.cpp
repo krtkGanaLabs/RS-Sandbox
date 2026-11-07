@@ -1,719 +1,445 @@
 #include "RedSquirrelBridge.h"
 
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <optional>
+#include <sstream>
+#include <system_error>
 #include <utility>
 
-#include <windows.h>
-#include <pybind11/embed.h>
-
-namespace py = pybind11;
+#include "RedSquirrelFileRules.h"
+#include "RedSquirrelIds.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelProvider.h"
+#include "RedSquirrelProviderConfig.h"
+#include "RedSquirrelSyntaxSpans.h"
 
 namespace redsquirrel {
 
-struct RedSquirrelBridge::PythonState {
-    py::object module;
-    py::object core;
-    py::object toJson;
-};
-
 namespace {
 
-Json ParseResult(const RedSquirrelBridge::PythonState& state, const py::object& value) {
-    return Json::parse(py::str(state.toJson(value)).cast<std::string>());
+constexpr std::uintmax_t kMaxViewBytes = 4'000'000;   // larger files open truncated
+constexpr int kMaxViewLines = 50'000;
+
+Event Answer(EventType type, Json payload, std::string ctxRepo = {}, std::string ctxStr = {}) {
+    Event event;
+    event.type = type;
+    event.ok = true;
+    event.payload = std::move(payload);
+    event.ctxRepo = std::move(ctxRepo);
+    event.ctxStr = std::move(ctxStr);
+    return event;
 }
 
-py::object MakeDto(
-    const RedSquirrelBridge::PythonState& state,
-    const char* name,
-    const std::string& body
-) {
-    py::dict values = py::module_::import("json").attr("loads")(body).cast<py::dict>();
-    return state.module.attr(name)(**values);
+Event Failure(EventType type, std::string error, std::string ctxRepo = {}, std::string ctxStr = {}) {
+    Event event;
+    event.type = type;
+    event.ok = false;
+    event.error = std::move(error);
+    event.ctxRepo = std::move(ctxRepo);
+    event.ctxStr = std::move(ctxStr);
+    return event;
 }
 
-// Python polls this token while it streams and between steps; it only reads the flag.
-py::object MakeCancelToken(const RedSquirrelBridge::PythonState& state, std::shared_ptr<std::atomic<bool>> requested) {
-    return state.module.attr("CancelToken")(
-        py::cpp_function([requested]() { return requested->load(); })
-    );
+int CountRows(const char* sql, const std::string& value) {
+    Statement row = RSCore::Instance().GetDatabase().ForThisThread().Prepare(sql);
+    row.Bind(1, value);
+    return row.Step() ? static_cast<int>(row.Int(0)) : 0;
+}
+
+Json RepositoryRow(const RepositoryRecord& repository) {
+    return { { "id", repository.id }, { "name", repository.name }, { "root_path", repository.rootPath },
+        { "last_indexed_at", repository.lastIndexedAt },
+        { "files", CountRows("SELECT COUNT(*) FROM files WHERE repo_id = ?", repository.id) },
+        { "symbols", CountRows("SELECT COUNT(*) FROM symbols WHERE repo_id = ?", repository.id) } };
+}
+
+Json IndexStateRow(const IndexState& state) {
+    Json run = Json::object();
+    if (state.running) {
+        run = { { "files_parsed", state.progress.done }, { "files_total", state.progress.total },
+            { "stage", state.progress.stage }, { "error", "" } };
+    } else if (state.lastRun) {
+        run = { { "files_parsed", state.lastRun->filesParsed }, { "files_total", state.lastRun->filesTotal },
+            { "status", IndexStatusName(state.lastRun->status) }, { "error", state.lastRun->error } };
+    }
+    return { { "running", state.running }, { "run", run } };
+}
+
+Json AtlasRows(const std::vector<AtlasSymbol>& symbols, const char* countKey) {
+    Json rows = Json::array();
+    for (const AtlasSymbol& symbol : symbols)
+        rows.push_back({ { "name", symbol.name }, { "rel_path", symbol.relPath }, { "line", symbol.line }, { countKey, symbol.count } });
+    return rows;
+}
+
+Json AtlasJson(const Atlas& atlas) {
+    Json modules = Json::array();
+    for (const AtlasModule& module : atlas.modules) {
+        Json includes = Json::object();
+        for (const auto& [target, count] : module.includes)
+            includes[target] = count;
+        modules.push_back({ { "name", module.name }, { "files", module.files }, { "symbols", module.symbols },
+            { "classes", module.classes }, { "includes", includes } });
+    }
+    return { { "modules", modules }, { "most_called", AtlasRows(atlas.mostCalled, "count") },
+        { "most_calling", AtlasRows(atlas.mostCalling, "count") }, { "hierarchies", AtlasRows(atlas.hierarchies, "derived") },
+        { "entry_points", AtlasRows(atlas.entryPoints, "count") } };
+}
+
+// The branch HEAD points at, read from .git; empty for a detached HEAD or no repository.
+std::string BranchOf(const std::filesystem::path& root) {
+    std::ifstream head(root / ".git" / "HEAD");
+    std::string line;
+    std::getline(head, line);
+    const std::string prefix = "ref: refs/heads/";
+    if (line.rfind(prefix, 0) != 0)
+        return {};
+    line = line.substr(prefix.size());
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+        line.pop_back();
+    return line;
+}
+
+std::optional<RepositoryRecord> Repository(const std::string& repoId) {
+    return RSCore::Instance().Repositories().Get(repoId);
+}
+
+// The repository a conversation belongs to.
+std::string RepositoryOfConversation(const std::string& conversationId) {
+    const std::optional<ConversationRecord> conversation = RSCore::Instance().Conversations().Get(conversationId);
+    return conversation ? conversation->repositoryId : std::string();
+}
+
+Json PinRows(const std::string& conversationId) {
+    Statement rows = RSCore::Instance().GetDatabase().ForThisThread().Prepare(
+        "SELECT f.rel_path FROM pinned_context p JOIN files f ON f.id = p.file_id WHERE p.conversation_id = ? ORDER BY p.added_at");
+    rows.Bind(1, conversationId);
+    Json pins = Json::array();
+    while (rows.Step())
+        pins.push_back({ { "rel_path", rows.Text(0) } });
+    return pins;
+}
+
+Json WorkingSetRows(const std::string& conversationId) {
+    Json rows = Json::array();
+    for (const WorkingSetEntry& entry : RSCore::Instance().WorkingSet().List(conversationId))
+        rows.push_back({ { "rel_path", entry.relPath }, { "source", entry.use == FileUse::Edited ? "edited" : "read" } });
+    return rows;
 }
 
 }  // namespace
 
-RedSquirrelBridge::RedSquirrelBridge() {
-    lanes_[static_cast<int>(Lane::Quick)].threads.emplace_back(&RedSquirrelBridge::WorkerLoop, this, Lane::Quick);
-    for (int worker = 0; worker < kAgentWorkers; ++worker)
-        lanes_[static_cast<int>(Lane::Agent)].threads.emplace_back(&RedSquirrelBridge::WorkerLoop, this, Lane::Agent);
-    lanes_[static_cast<int>(Lane::Background)].threads.emplace_back(&RedSquirrelBridge::WorkerLoop, this, Lane::Background);
+RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
+    try {
+        if (!RSCore::Instance().IsRunning())
+            RSCore::Instance().Start(settings);
+    } catch (const std::exception& problem) {
+        startup_error_ = std::string("RedSquirrel's core could not start: ") + problem.what();
+    }
+    worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop); });
 }
 
 RedSquirrelBridge::~RedSquirrelBridge() {
-    stop_ = true;
-    {
-        std::lock_guard<std::mutex> lock(cancel_mutex_);
-        for (auto& [conversation, flag] : cancels_)
-            flag->store(true);   // running asks stop at their next safe point
-    }
-    for (LaneQueue& queue : lanes_) {
-        { std::lock_guard<std::mutex> lock(queue.mutex); }
-        queue.cv.notify_all();
-    }
-    for (LaneQueue& queue : lanes_)
-        for (std::thread& thread : queue.threads)
-            if (thread.joinable()) thread.join();
-    if (python_) {
-        py::gil_scoped_acquire acquire;
-        try {
-            python_->core.attr("close")();
-        } catch (const std::exception&) {
-            // Teardown must still release Python objects under the GIL.
-        }
-        python_.reset();
-    }
-}
-
-RedSquirrelBridge::Lane RedSquirrelBridge::LaneFor(const Job& job) {
-    switch (job.type) {
-        case EventType::Ask:
-        case EventType::Resume:
-            return Lane::Agent;
-        case EventType::StartIndex:
-        case EventType::Atlas:
-            return Lane::Background;
-        default:
-            return Lane::Quick;
-    }
-}
-
-bool RedSquirrelBridge::IsBuild(const Job& job) {
-    // A Resume continues a plan or change, which only Build runs ask for.
-    return job.type == EventType::Resume ||
-        (job.type == EventType::Ask && Json::parse(job.body).value("mode", "") == "build");
-}
-
-void RedSquirrelBridge::Enqueue(Job job) {
-    job.requestId = next_request_id_.fetch_add(1, std::memory_order_relaxed);
-    in_flight_.fetch_add(1, std::memory_order_relaxed);
-    LaneQueue& queue = lanes_[static_cast<int>(LaneFor(job))];
-    {
-        std::lock_guard<std::mutex> lock(queue.mutex);
-        queue.jobs.push_back(std::move(job));
-    }
-    queue.cv.notify_all();
-}
-
-bool RedSquirrelBridge::TakeJob(LaneQueue& queue, Lane lane, Job& job) {
-    std::unique_lock<std::mutex> lock(queue.mutex);
-    for (;;) {
-        if (stop_) return false;
-        for (auto it = queue.jobs.begin(); it != queue.jobs.end(); ++it) {
-            const bool build = lane == Lane::Agent && IsBuild(*it);
-            if (build && building_) continue;   // waits for the running Build
-            if (build) building_ = true;
-            job = std::move(*it);
-            queue.jobs.erase(it);
-            return true;
-        }
-        queue.cv.wait(lock);
-    }
-}
-
-std::shared_ptr<std::atomic<bool>> RedSquirrelBridge::CancelFlag(const std::string& conversationId, bool reset) {
-    std::lock_guard<std::mutex> lock(cancel_mutex_);
-    auto& flag = cancels_[conversationId];
-    if (!flag || reset) flag = std::make_shared<std::atomic<bool>>(false);
-    return flag;
-}
-
-void RedSquirrelBridge::PushEvent(Event event) {
-    std::lock_guard<std::mutex> lock(event_mutex_);
-    events_.push_back(std::move(event));
+    worker_.request_stop();
+    job_ready_.notify_all();
+    if (worker_.joinable())
+        worker_.join();
+    session_.Close();   // stops the chat's runs while the core still runs
+    if (RSCore::Instance().IsRunning())
+        RSCore::Instance().Stop();
 }
 
 std::vector<Event> RedSquirrelBridge::PollEvents() {
-    std::vector<Event> result;
+    std::vector<Event> taken;
+    const std::scoped_lock lock(event_mutex_);
+    taken.swap(events_);
+    return taken;
+}
+
+void RedSquirrelBridge::PushEvent(Event event) {
+    const std::scoped_lock lock(event_mutex_);
+    events_.push_back(std::move(event));
+}
+
+void RedSquirrelBridge::Enqueue(Job job) {
+    if (!startup_error_.empty())
+        return;   // nothing can answer; the window shows the startup error
+    in_flight_.fetch_add(1, std::memory_order_relaxed);
     {
-        std::lock_guard<std::mutex> lock(event_mutex_);
-        result.swap(events_);
+        const std::scoped_lock lock(job_mutex_);
+        jobs_.push_back(std::move(job));
     }
-    return result;
+    job_ready_.notify_one();
 }
 
-std::string RedSquirrelBridge::StartupError() const {
-    std::lock_guard<std::mutex> lock(event_mutex_);
-    for (const Event& event : events_) {
-        if (event.error.find("redsquirrel.bindings") != std::string::npos ||
-            event.error.find("CairnCore") != std::string::npos) {
-            return event.error;
+void RedSquirrelBridge::WorkerLoop(std::stop_token stop) {
+    for (;;) {
+        Job job;
+        {
+            std::unique_lock<std::mutex> lock(job_mutex_);
+            if (!job_ready_.wait(lock, stop, [this] { return !jobs_.empty(); }))
+                return;   // stopped
+            job = std::move(jobs_.front());
+            jobs_.pop_front();
         }
-    }
-    return std::string();
-}
-
-void RedSquirrelBridge::HandleStreamEvent(
-    const Job& job,
-    const Json& value,
-    Event& terminal
-) {
-    const std::string type = value.value("type", "");
-    if (type == "token") {
         Event event;
-        event.type = EventType::AskToken;
-        event.ok = true;
-        event.text = value.value("text", "");
-        event.ctxStr = job.ctxStr;
-        event.requestId = job.requestId;
+        try {
+            event = job();
+        } catch (const std::exception& problem) {
+            event = Failure(EventType::Health, problem.what());
+        }
         PushEvent(std::move(event));
-    } else if (type == "stage") {
-        Event event;
-        event.type = EventType::AskStage;
-        event.ok = true;
-        event.text = value.value("label", "");
-        event.payload = value;   // carries "node", so the UI can map it to a phase
-        event.ctxStr = job.ctxStr;
-        event.requestId = job.requestId;
-        PushEvent(std::move(event));
-    } else if (type == "context") {
-        Event event;
-        event.type = EventType::AskContext;
-        event.ok = true;
-        event.payload = value;   // files and tokens the question started with
-        event.ctxStr = job.ctxStr;
-        event.requestId = job.requestId;
-        PushEvent(std::move(event));
-    } else if (type == "done") {
-        terminal.ok = true;
-        terminal.payload = value;
-    } else if (type == "error") {
-        terminal.ok = false;
-        terminal.error = value.value("message", "The embedded core reported an error.");
-    }
-}
-
-Event RedSquirrelBridge::RunJob(const Job& job) {
-    Event event;
-    event.type = job.type;
-    event.ctxStr = job.ctxStr;
-    event.ctxRepo = job.ctxRepo;
-    event.ctxInt = job.ctxInt;
-    event.requestId = job.requestId;
-
-    py::object result;
-    switch (job.type) {
-        case EventType::Health:
-            result = python_->core.attr("health")();
-            break;
-        case EventType::OpenRepository:
-            result = python_->core.attr("open_repository")(
-                MakeDto(*python_, "OpenRepoRequest", job.body)
-            );
-            break;
-        case EventType::ListRepositories:
-            result = python_->core.attr("repositories")();
-            break;
-        case EventType::StartIndex:
-            result = python_->core.attr("index")(
-                job.ctxRepo,
-                MakeDto(*python_, "IndexRequest", job.body)
-            );
-            break;
-        case EventType::IndexStatus:
-            result = python_->core.attr("index_status")(job.ctxRepo);
-            break;
-        case EventType::FileList:
-            result = python_->core.attr("list_files")(
-                job.ctxRepo, job.ctxStr, job.ctxInt
-            );
-            break;
-        case EventType::FileContent: {
-            Json options = Json::parse(job.body);
-            py::object endLine = options["end_line"].is_null()
-                ? py::none()
-                : py::cast(options["end_line"].get<int>());
-            result = python_->core.attr("read_file")(
-                job.ctxRepo,
-                job.ctxStr,
-                options.value("start_line", 1),
-                endLine
-            );
-            break;
-        }
-        case EventType::FileOutline:
-            result = python_->core.attr("outline")(job.ctxRepo, job.ctxStr);
-            break;
-        case EventType::NewConversation:
-            result = python_->core.attr("new_conversation")(
-                MakeDto(*python_, "NewConversation", job.body)
-            );
-            break;
-        case EventType::ListConversations:
-            result = python_->core.attr("conversations")(job.ctxRepo);
-            break;
-        case EventType::Undo:
-            result = python_->core.attr("undo")(job.ctxRepo);
-            break;
-        case EventType::Solution:
-            result = python_->core.attr("solution")(job.ctxRepo);
-            break;
-        case EventType::GitStatus:
-            result = python_->core.attr("git_status")(job.ctxRepo);
-            break;
-        case EventType::ViewFile:
-            result = python_->core.attr("view_file")(job.ctxRepo, job.ctxStr);
-            break;
-        case EventType::Redo:
-            result = python_->core.attr("redo")(job.ctxRepo);
-            break;
-        case EventType::Messages:
-            result = python_->core.attr("messages")(job.ctxStr);
-            break;
-        case EventType::Ask: {
-            py::object request = MakeDto(*python_, "AskRequest", job.body);
-            py::object cancel = MakeCancelToken(*python_, CancelFlag(job.ctxStr, false));
-            py::cpp_function callback([this, &job, &event](py::object value) {
-                HandleStreamEvent(job, ParseResult(*python_, value), event);
-            });
-            python_->core.attr("ask_stream")(job.ctxStr, request, callback, cancel);
-            if (event.payload.is_null() && event.error.empty()) {
-                event.error = "The embedded core finished without a terminal event.";
-            }
-            return event;
-        }
-        case EventType::Resume:
-            result = python_->core.attr("resume")(
-                job.ctxStr,
-                MakeDto(*python_, "ResumeRequest", job.body),
-                MakeCancelToken(*python_, CancelFlag(job.ctxStr, false))
-            );
-            break;
-        case EventType::Pending:
-            result = python_->core.attr("pending")(job.ctxStr);
-            break;
-        case EventType::PinAdd:
-            result = python_->core.attr("pin")(
-                job.ctxStr,
-                MakeDto(*python_, "PinRequest", job.body)
-            );
-            break;
-        case EventType::PinRemove:
-            result = python_->core.attr("unpin")(
-                job.ctxStr, Json::parse(job.body).value("rel_path", "")
-            );
-            break;
-        case EventType::PinList:
-            result = python_->core.attr("pins")(job.ctxStr);
-            break;
-        case EventType::WorkingSet:
-            result = python_->core.attr("working_set")(job.ctxStr);
-            break;
-        case EventType::WorkingSetExclude:
-            result = python_->core.attr("exclude_from_working_set")(
-                job.ctxStr, Json::parse(job.body).value("rel_path", "")
-            );
-            break;
-        case EventType::Proposal:
-            result = python_->core.attr("get_proposal")(job.ctxStr);
-            break;
-        case EventType::Trace:
-            result = python_->core.attr("trace")(job.ctxStr);
-            break;
-        case EventType::GraphQueries:
-            result = python_->core.attr("graph_queries")();
-            break;
-        case EventType::Models:
-            result = python_->core.attr("models")();
-            break;
-        case EventType::CheckModel:
-            result = python_->core.attr("check_model")(job.ctxStr);
-            break;
-        case EventType::Atlas:
-            result = python_->core.attr("atlas")(job.ctxRepo);
-            break;
-        case EventType::Recall:
-            result = python_->core.attr("recall")(job.ctxRepo, job.ctxStr);
-            break;
-        case EventType::Providers:
-            result = python_->core.attr("providers")();
-            break;
-        case EventType::SetApiKey:
-            result = python_->core.attr("set_api_key")(job.ctxStr, job.body);
-            break;
-        case EventType::GraphQuery:
-            result = python_->core.attr("run_graph_query")(
-                job.ctxRepo,
-                MakeDto(*python_, "GraphQueryRequest", job.body)
-            );
-            break;
-        case EventType::AskStage:
-        case EventType::AskToken:
-            event.error = "Progress events cannot be queued as jobs.";
-            return event;
-    }
-
-    event.payload = ParseResult(*python_, result);
-    event.ok = true;
-    return event;
-}
-
-void RedSquirrelBridge::StartPython() {
-    py::gil_scoped_acquire acquire;
-    try {
-        python_ = std::make_unique<PythonState>();
-        python_->module = py::module_::import("redsquirrel.bindings");
-        python_->core = python_->module.attr("CairnCore")();
-        python_->toJson = python_->module.attr("to_json");
-    } catch (const py::error_already_set& error) {
-        ::OutputDebugStringA(error.what());
-        ::OutputDebugStringA("\n");
-        python_.reset();
-        Event event;
-        event.type = EventType::Health;
-        event.error = error.what();
-        PushEvent(std::move(event));
-    }
-}
-
-void RedSquirrelBridge::WorkerLoop(Lane lane) {
-    std::call_once(python_once_, &RedSquirrelBridge::StartPython, this);
-    LaneQueue& queue = lanes_[static_cast<int>(lane)];
-    Job job;
-    while (TakeJob(queue, lane, job)) {
-        Event event;
-        if (!python_) {
-            event.type = job.type;
-            event.error = StartupError();
-            if (event.error.empty()) {
-                event.error = "The embedded Python core could not be initialized.";
-            }
-        } else {
-            py::gil_scoped_acquire acquire;
-            try {
-                event = RunJob(job);
-            } catch (const py::error_already_set& error) {
-                event.type = job.type;
-                event.error = error.what();
-            } catch (const std::exception& error) {
-                event.type = job.type;
-                event.error = error.what();
-            }
-        }
-        if (lane == Lane::Agent && IsBuild(job)) {
-            {
-                std::lock_guard<std::mutex> lock(queue.mutex);
-                building_ = false;
-            }
-            queue.cv.notify_all();
-        }
-        event.ctxStr = job.ctxStr;
-        event.ctxRepo = job.ctxRepo;
-        event.ctxInt = job.ctxInt;
-        event.requestId = job.requestId;
         in_flight_.fetch_sub(1, std::memory_order_relaxed);
-        PushEvent(std::move(event));
     }
 }
 
 void RedSquirrelBridge::GetHealth() {
-    Enqueue(Job{EventType::Health});
+    Enqueue([] { return Answer(EventType::Health, { { "status", "ok" }, { "core", "RSCore" } }); });
 }
 
-void RedSquirrelBridge::OpenRepository(
-    const std::string& rootPath,
-    const std::string& name
-) {
-    Json body = {{"root_path", rootPath}};
-    if (!name.empty()) body["name"] = name;
-    Job job;
-    job.type = EventType::OpenRepository;
-    job.body = body.dump();
-    job.ctxStr = rootPath;
-    Enqueue(std::move(job));
+void RedSquirrelBridge::OpenRepository(const std::string& rootPath, const std::string& name) {
+    Enqueue([rootPath, name] {
+        std::error_code error;
+        const std::filesystem::path root = std::filesystem::weakly_canonical(FromUtf8(rootPath), error);
+        if (error || !std::filesystem::is_directory(root, error))
+            return Failure(EventType::OpenRepository, "Not a folder: " + rootPath);
+        const RepositoryRecord repository = RSCore::Instance().Repositories().Upsert(
+            name.empty() ? ToUtf8(root.filename()) : name, ToUtf8(root));
+        return Answer(EventType::OpenRepository, RepositoryRow(repository), repository.id);
+    });
 }
 
 void RedSquirrelBridge::ListRepositories() {
-    Enqueue(Job{EventType::ListRepositories});
+    Enqueue([] {
+        Json rows = Json::array();
+        for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List())
+            rows.push_back(RepositoryRow(repository));
+        return Answer(EventType::ListRepositories, rows);
+    });
 }
 
 void RedSquirrelBridge::StartIndex(const std::string& repoId, bool full) {
-    Job job;
-    job.type = EventType::StartIndex;
-    job.body = Json({{"full", full}}).dump();
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
+    Enqueue([repoId, full] {
+        RSCore::Instance().Indexing().Start(repoId, full);   // false when one already runs: that is fine
+        return Answer(EventType::StartIndex, IndexStateRow(RSCore::Instance().Indexing().State(repoId)), repoId);
+    });
 }
 
 void RedSquirrelBridge::GetIndexStatus(const std::string& repoId) {
-    Job job;
-    job.type = EventType::IndexStatus;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
+    Enqueue([repoId] { return Answer(EventType::IndexStatus, IndexStateRow(RSCore::Instance().Indexing().State(repoId)), repoId); });
 }
 
-void RedSquirrelBridge::ListFiles(
-    const std::string& repoId,
-    const std::string& prefix,
-    int limit
-) {
-    Job job;
-    job.type = EventType::FileList;
-    job.ctxRepo = repoId;
-    job.ctxStr = prefix;
-    job.ctxInt = limit;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::ReadFile(
-    const std::string& repoId,
-    const std::string& relPath,
-    int startLine,
-    int endLine
-) {
-    Job job;
-    job.type = EventType::FileContent;
-    job.ctxRepo = repoId;
-    job.ctxStr = relPath;
-    job.body = Json({
-        {"start_line", startLine > 0 ? startLine : 1},
-        {"end_line", endLine > 0 ? Json(endLine) : Json(nullptr)},
-    }).dump();
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::GetOutline(
-    const std::string& repoId,
-    const std::string& relPath
-) {
-    Job job;
-    job.type = EventType::FileOutline;
-    job.ctxRepo = repoId;
-    job.ctxStr = relPath;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::NewConversation(
-    const std::string& repoId,
-    const std::string& title
-) {
-    Job job;
-    job.type = EventType::NewConversation;
-    job.body = Json({{"repo_id", repoId}, {"title", title}}).dump();
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::ListConversations(const std::string& repoId) {
-    Job job;
-    job.type = EventType::ListConversations;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
-    Job job;
-    job.type = EventType::GitStatus;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
+void RedSquirrelBridge::ListFiles(const std::string& repoId, const std::string& prefix, int limit) {
+    Enqueue([repoId, prefix, limit] {
+        Json rows = Json::array();
+        for (const FileRecord& file : RSCore::Instance().Files().List(repoId, prefix, limit))
+            rows.push_back({ { "rel_path", file.relPath } });
+        return Answer(EventType::FileList, rows, repoId);
+    });
 }
 
 void RedSquirrelBridge::GetSolution(const std::string& repoId) {
-    Job job;
-    job.type = EventType::Solution;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
+    Enqueue([repoId] { return Answer(EventType::Solution, { { "solutions", Json::array() } }, repoId); });
+}
+
+void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
+    Enqueue([repoId] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::GitStatus, "Unknown repository", repoId);
+        return Answer(EventType::GitStatus, { { "branch", BranchOf(FromUtf8(repository->rootPath)) }, { "uncommitted", 0 } }, repoId);
+    });
 }
 
 void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& relPath) {
-    Job job;
-    job.type = EventType::ViewFile;
-    job.ctxRepo = repoId;
-    job.ctxStr = relPath;
-    Enqueue(std::move(job));
+    Enqueue([repoId, relPath] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::ViewFile, "Unknown repository", repoId, relPath);
+        const std::optional<std::filesystem::path> file = InsideRoot(FromUtf8(repository->rootPath), relPath);
+        if (!file)
+            return Failure(EventType::ViewFile, "That file is outside the repository", repoId, relPath);
+        std::ifstream stream(*file, std::ios::binary);
+        if (!stream)
+            return Failure(EventType::ViewFile, "Could not read " + relPath, repoId, relPath);
+        std::string text(kMaxViewBytes + 1, '\0');
+        stream.read(text.data(), static_cast<std::streamsize>(text.size()));
+        text.resize(static_cast<std::size_t>(stream.gcount()));
+        bool truncated = text.size() > kMaxViewBytes;
+        if (truncated)
+            text.resize(kMaxViewBytes);
+        int lines = 0;
+        for (std::size_t index = 0; index < text.size(); ++index) {
+            if (text[index] == '\n' && ++lines == kMaxViewLines) {
+                text.resize(index + 1);
+                truncated = true;
+                break;
+            }
+        }
+
+        Json spans = Json::array();
+        const Language language = LanguageFor(relPath);
+        if (language == Language::Cpp || language == Language::C || language == Language::Header) {
+            for (const std::vector<SyntaxSpan>& line : CppSyntaxSpans(text)) {
+                Json row = Json::array();
+                for (const SyntaxSpan& span : line)
+                    row.push_back(Json::array({ span.begin, span.end, span.kind }));
+                spans.push_back(std::move(row));
+            }
+        }
+        Json outline = Json::array();
+        if (const std::optional<FileRecord> record = RSCore::Instance().Files().GetByPath(repoId, relPath)) {
+            for (const SymbolRecord& symbol : RSCore::Instance().Symbols().ForFile(record->id))
+                outline.push_back({ { "name", symbol.qualifiedName }, { "kind", symbol.kind }, { "start_line", symbol.startLine } });
+        }
+        return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "truncated", truncated } },
+            repoId, relPath);
+    });
 }
 
 void RedSquirrelBridge::Undo(const std::string& repoId) {
-    Job job;
-    job.type = EventType::Undo;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
+    Enqueue([repoId] { return Failure(EventType::Undo, "Undo of approved changes comes with the git step; nothing is applied yet", repoId); });
 }
 
 void RedSquirrelBridge::Redo(const std::string& repoId) {
-    Job job;
-    job.type = EventType::Redo;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::GetMessages(const std::string& conversationId) {
-    Job job;
-    job.type = EventType::Messages;
-    job.ctxStr = conversationId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::Ask(
-    const std::string& conversationId,
-    const std::string& question,
-    const std::string& mode,
-    const std::string& model
-) {
-    Job job;
-    job.type = EventType::Ask;
-    job.body = Json({{"question", question}, {"mode", mode}, {"model", model}}).dump();
-    job.ctxStr = conversationId;
-    job.streaming = true;
-    CancelFlag(conversationId, true);
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::Resume(
-    const std::string& conversationId,
-    const std::string& decision,
-    const std::string& note
-) {
-    Job job;
-    job.type = EventType::Resume;
-    job.body = Json({{"decision", decision}, {"note", note}}).dump();
-    job.ctxStr = conversationId;
-    CancelFlag(conversationId, true);
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::Cancel(const std::string& conversationId) {
-    CancelFlag(conversationId, false)->store(true);
-}
-
-
-void RedSquirrelBridge::GetPending(const std::string& conversationId) {
-    Job job;
-    job.type = EventType::Pending;
-    job.ctxStr = conversationId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::AddPin(
-    const std::string& conversationId,
-    const std::string& relPath
-) {
-    Job job;
-    job.type = EventType::PinAdd;
-    job.body = Json({{"rel_path", relPath}}).dump();
-    job.ctxStr = conversationId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::RemovePin(
-    const std::string& conversationId,
-    const std::string& relPath
-) {
-    Job job;
-    job.type = EventType::PinRemove;
-    job.body = Json({{"rel_path", relPath}}).dump();
-    job.ctxStr = conversationId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::ListPins(const std::string& conversationId) {
-    Job job;
-    job.type = EventType::PinList;
-    job.ctxStr = conversationId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::GetWorkingSet(const std::string& conversationId) {
-    Job job;
-    job.type = EventType::WorkingSet;
-    job.ctxStr = conversationId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::ExcludeFromWorkingSet(
-    const std::string& conversationId,
-    const std::string& relPath
-) {
-    Job job;
-    job.type = EventType::WorkingSetExclude;
-    job.body = Json({{"rel_path", relPath}}).dump();
-    job.ctxStr = conversationId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::GetProposal(const std::string& proposalId) {
-    Job job;
-    job.type = EventType::Proposal;
-    job.ctxStr = proposalId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::GetTrace(const std::string& traceId) {
-    Job job;
-    job.type = EventType::Trace;
-    job.ctxStr = traceId;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::GetModels() {
-    Job job;
-    job.type = EventType::Models;
-    Enqueue(std::move(job));
-}
-
-void RedSquirrelBridge::CheckModel(const std::string& target) {
-    Job job;
-    job.type = EventType::CheckModel;
-    job.ctxStr = target;
-    Enqueue(std::move(job));
+    Enqueue([repoId] { return Failure(EventType::Redo, "Redo of approved changes comes with the git step; nothing is applied yet", repoId); });
 }
 
 void RedSquirrelBridge::GetAtlas(const std::string& repoId) {
-    Job job;
-    job.type = EventType::Atlas;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
+    Enqueue([repoId] {
+        std::shared_ptr<const Atlas> atlas = RSCore::Instance().Indexing().AtlasOf(repoId);
+        if (!atlas)
+            atlas = std::make_shared<const Atlas>(BuildAtlas(RSCore::Instance().GetDatabase().ForThisThread(), repoId,
+                RSCore::Instance().Settings().retrieval.minEdgeConfidence));
+        return Answer(EventType::Atlas, AtlasJson(*atlas), repoId);
+    });
 }
 
 void RedSquirrelBridge::Recall(const std::string& repoId, const std::string& query) {
-    Job job;
-    job.type = EventType::Recall;
-    job.ctxRepo = repoId;
-    job.ctxStr = query;
-    Enqueue(std::move(job));
+    Enqueue([repoId, query] {
+        // Entries about a file are stale once the file's content changed since they were written.
+        Statement rows = RSCore::Instance().GetDatabase().ForThisThread().Prepare(
+            "SELECT m.content, m.scope, m.kind, m.source_hash, f.sha256 FROM memory m "
+            "LEFT JOIN files f ON f.repo_id = m.repo_id AND f.rel_path = m.source_path "
+            "WHERE (m.repo_id = ?1 OR m.scope = 'user') AND m.content LIKE ?2 ORDER BY m.created_at DESC LIMIT 200");
+        rows.Bind(1, repoId).Bind(2, "%" + query + "%");
+        Json entries = Json::array();
+        while (rows.Step()) {
+            const bool stale = !rows.IsNull(3) && rows.Text(3) != rows.Text(4);
+            entries.push_back({ { "content", rows.Text(0) }, { "scope", rows.Text(1) }, { "kind", rows.Text(2) }, { "stale", stale } });
+        }
+        return Answer(EventType::Recall, entries, repoId);
+    });
 }
 
 void RedSquirrelBridge::GetProviders() {
-    Job job;
-    job.type = EventType::Providers;
-    Enqueue(std::move(job));
+    // The model list lives in the session, on this thread; it is a small read.
+    Json rows = Json::array();
+    for (const ProviderSettings& provider : session_.Providers())
+        rows.push_back({ { "name", provider.name }, { "kind", ProviderKindName(provider.kind) }, { "base_url", provider.baseUrl },
+            { "model", provider.model }, { "api_key_env", provider.apiKeyEnv },
+            { "has_key", provider.apiKeyEnv.empty() || !ReadEnvironment(provider.apiKeyEnv).empty() } });
+    PushEvent(Answer(EventType::Providers, rows));
+}
+
+void RedSquirrelBridge::GetModels() {
+    Json rows = Json::array();
+    for (const ProviderSettings& provider : session_.Providers())
+        rows.push_back({ { "profile", provider.model }, { "target", provider.name } });
+    PushEvent(Answer(EventType::Models, rows));
+}
+
+void RedSquirrelBridge::SaveProviders(const Json& rows) {
+    const std::string problem = session_.SaveProviders(rows);
+    if (!problem.empty()) {
+        PushEvent(Failure(EventType::SaveProviders, problem));
+        return;
+    }
+    PushEvent(Answer(EventType::SaveProviders, Json::object()));
+    GetProviders();
+    GetModels();
+}
+
+void RedSquirrelBridge::CheckModel(const std::string& target) {
+    const std::vector<ProviderSettings> providers = session_.Providers();
+    const auto found = std::find_if(providers.begin(), providers.end(), [&](const ProviderSettings& provider) { return provider.name == target; });
+    if (found == providers.end()) {
+        PushEvent(Failure(EventType::CheckModel, "No model called " + target, {}, target));
+        return;
+    }
+    ProviderSettings settings = *found;
+    settings.stream = false;
+    settings.maxRetries = 0;
+    Enqueue([settings, target] {
+        // A tiny real request: a few tokens prove the address, the key and the model name.
+        const ChatProvider provider(settings, std::shared_ptr<HttpTransport>(MakeSystemTransport()));
+        ChatRequest request;
+        request.maxTokens = 5;
+        request.messages.push_back({ ChatRole::User, "Reply with OK.", {}, {}, false });
+        const ModelTurn turn = provider.Complete(request);
+        Event event = Answer(EventType::CheckModel, { { "target", target }, { "ok", turn.error.empty() }, { "error", turn.error } }, {}, target);
+        return event;
+    });
 }
 
 void RedSquirrelBridge::SetApiKey(const std::string& apiKeyEnv, const std::string& value) {
-    Job job;
-    job.type = EventType::SetApiKey;
-    job.ctxStr = apiKeyEnv;
-    job.body = value;
-    Enqueue(std::move(job));
+    if (apiKeyEnv.empty()) {
+        PushEvent(Failure(EventType::SetApiKey, "No variable name for the key"));
+        return;
+    }
+#ifdef _WIN32
+    const bool set = _putenv_s(apiKeyEnv.c_str(), value.c_str()) == 0;   // an empty value removes it
+#else
+    const bool set = value.empty() ? unsetenv(apiKeyEnv.c_str()) == 0 : setenv(apiKeyEnv.c_str(), value.c_str(), 1) == 0;
+#endif
+    PushEvent(Answer(EventType::SetApiKey, { { "ok", set }, { "error", set ? "" : "Could not set " + apiKeyEnv } }));
 }
 
-void RedSquirrelBridge::GetGraphQueries(const std::string& repoId) {
-    Job job;
-    job.type = EventType::GraphQueries;
-    job.ctxRepo = repoId;
-    Enqueue(std::move(job));
+void RedSquirrelBridge::AddPin(const std::string& conversationId, const std::string& relPath) {
+    Enqueue([conversationId, relPath] {
+        const std::string repoId = RepositoryOfConversation(conversationId);
+        const std::optional<FileRecord> file = RSCore::Instance().Files().GetByPath(repoId, relPath);
+        if (!file)
+            return Failure(EventType::PinAdd, relPath + " is not in the index", {}, conversationId);
+        RSCore::Instance().GetDatabase().ForThisThread()
+            .Prepare("INSERT OR IGNORE INTO pinned_context(conversation_id, file_id, added_at) VALUES (?, ?, ?)")
+            .Bind(1, conversationId).Bind(2, file->id).Bind(3, NowUtc()).Run();
+        return Answer(EventType::PinAdd, Json::object(), repoId, conversationId);
+    });
 }
 
-void RedSquirrelBridge::RunGraphQuery(
-    const std::string& repoId,
-    const std::string& name,
-    const Json& params
-) {
-    Job job;
-    job.type = EventType::GraphQuery;
-    job.body = Json({
-        {"name", name},
-        {"params", params.is_null() ? Json::object() : params},
-    }).dump();
-    job.ctxRepo = repoId;
-    job.ctxStr = name;
-    Enqueue(std::move(job));
+void RedSquirrelBridge::RemovePin(const std::string& conversationId, const std::string& relPath) {
+    Enqueue([conversationId, relPath] {
+        const std::string repoId = RepositoryOfConversation(conversationId);
+        if (const std::optional<FileRecord> file = RSCore::Instance().Files().GetByPath(repoId, relPath))
+            RSCore::Instance().GetDatabase().ForThisThread()
+                .Prepare("DELETE FROM pinned_context WHERE conversation_id = ? AND file_id = ?")
+                .Bind(1, conversationId).Bind(2, file->id).Run();
+        return Answer(EventType::PinRemove, Json::object(), repoId, conversationId);
+    });
+}
+
+void RedSquirrelBridge::ListPins(const std::string& conversationId) {
+    Enqueue([conversationId] { return Answer(EventType::PinList, PinRows(conversationId), {}, conversationId); });
+}
+
+void RedSquirrelBridge::GetWorkingSet(const std::string& conversationId) {
+    Enqueue([conversationId] { return Answer(EventType::WorkingSet, WorkingSetRows(conversationId), {}, conversationId); });
+}
+
+void RedSquirrelBridge::ExcludeFromWorkingSet(const std::string& conversationId, const std::string& relPath) {
+    Enqueue([conversationId, relPath] {
+        RSCore::Instance().WorkingSet().Exclude(conversationId, relPath);
+        return Answer(EventType::WorkingSetExclude, Json::object(), {}, conversationId);
+    });
+}
+
+void RedSquirrelBridge::GetTrace(const std::string& traceId) {
+    Enqueue([traceId] {
+        return Failure(EventType::Trace, "Flow runs keep their steps in the activity log (Activity folder) instead of traces", {}, traceId);
+    });
 }
 
 }  // namespace redsquirrel
