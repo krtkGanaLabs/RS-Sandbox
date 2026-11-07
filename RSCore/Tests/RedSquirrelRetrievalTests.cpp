@@ -200,6 +200,21 @@ TEST_F(RetrievalTest, ExplainViewsShowCallsImpactAndModulesWithTheirPlaces)
 	EXPECT_TRUE(std::any_of(modules.edges.begin(), modules.edges.end(),
 		[](const ExplainEdge& edge) { return edge.from == "app" && edge.to == "motion" && edge.relation == "INCLUDES"; }));
 	EXPECT_EQ(ExplainToJson(modules)["kind"], "module_map");
+
+	const ExplainView tree = ClassTree(graph, repository.id, "Axis");
+	ASSERT_EQ(tree.error, "");
+	EXPECT_TRUE(has(tree, "LinearAxis"));
+	EXPECT_EQ(tree.summary, "Axis has 0 base classes and 1 derived class.");
+	EXPECT_NE(ClassTree(graph, repository.id, "Axis::Home").error, "");   // a function is not a class
+	EXPECT_EQ(IncludeCycles(RSCore::Instance().GetDatabase().ForThisThread(), repository.id).summary, "No include cycles.");
+	EXPECT_TRUE(has(FileDependents(graph, repository.id, "motion/Axis.h"), "app/Machine.cpp"));
+
+	ExplainView unsafe = flow;
+	unsafe.nodes[0].label = "a<script>\"x\"";
+	const std::string mermaid = ExplainToMermaid(unsafe);
+	EXPECT_EQ(mermaid.rfind("flowchart LR\n", 0), 0u);
+	EXPECT_EQ(mermaid.find("<script>"), std::string::npos);   // repository text is escaped
+	EXPECT_NE(mermaid.find("#lt;script#gt;"), std::string::npos);
 }
 
 TEST_F(RetrievalTest, ClassTreesIncludeCyclesFileDependentsAndMermaidComeFromTheIndex)
