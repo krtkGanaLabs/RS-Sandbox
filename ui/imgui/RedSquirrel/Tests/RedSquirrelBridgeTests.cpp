@@ -147,6 +147,11 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		EXPECT_TRUE(solution.payload["solutions"].empty());
 		EXPECT_EQ(solution.payload["loose"][0], "motion/Axis.cpp");   // no solution lists it
 
+		bridge.PrepareReview(repoId, "", "");
+		const Event review = WaitFor(bridge, EventType::Review);
+		EXPECT_FALSE(review.ok);
+		EXPECT_NE(review.error.find("not a git working tree"), std::string::npos);
+
 		bridge.Undo(repoId);
 		EXPECT_FALSE(WaitFor(bridge, EventType::Undo).ok);   // not a git repository
 		bridge.GetGitStatus(repoId);

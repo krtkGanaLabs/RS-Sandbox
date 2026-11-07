@@ -42,7 +42,8 @@ namespace redsquirrel
 		void DrawList(const char* id, const std::vector<AtlasEntry>& entries, const char* countLabel, const char* explainKind);
 		void DrawExplainControls();
 		void DrawExplained(const RedSquirrelTheme& theme);
-		void OpenInBrowser(const RedSquirrelTheme& theme);
+		// Writes the picture as a page; sharing puts it in the share folder and opens that folder instead.
+		void OpenInBrowser(const RedSquirrelTheme& theme, bool sharing);
 		std::string LayoutPath() const;
 		void SaveLayoutFile() const;
 

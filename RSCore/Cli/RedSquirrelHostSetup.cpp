@@ -5,6 +5,7 @@
 
 #include "RedSquirrelChat.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelProvider.h"
 
 namespace redsquirrel
 {
@@ -23,6 +24,12 @@ namespace redsquirrel
 			"- Pictures and impact: `explain_view` (call_flow, impact, class_tree, file_impact, module_map, include_cycles)\n"
 			"- Reviews: `review_changes` lists the touched functions and the callers to check\n"
 			"- `git_status` shows the branch. Changes are proposed as diffs; RedSquirrel applies them only after a person approves.\n";
+
+		std::string ReadHome()
+		{
+			const std::string profile = ReadEnvironment("USERPROFILE");   // Windows
+			return profile.empty() ? ReadEnvironment("HOME") : profile;
+		}
 
 		bool ReadFile(const std::filesystem::path& file, std::string& text)
 		{
@@ -94,9 +101,22 @@ namespace redsquirrel
 				{ { "type", "stdio" }, { "command", ToUtf8(rsProgram) }, { "args", arguments } }, error));
 			instructions = std::filesystem::path(".github") / "copilot-instructions.md";
 		}
+		else if (host == "copilot-cli")
+		{
+			// The Copilot CLI reads its servers from the user's home, not from the repository.
+			const std::string home = ReadHome();
+			if (home.empty())
+			{
+				error = "No home folder (USERPROFILE or HOME) for the Copilot CLI settings";
+				return {};
+			}
+			files.push_back(McpFile(root, FromUtf8(home) / ".copilot" / "mcp-config.json", "mcpServers",
+				{ { "type", "stdio" }, { "command", ToUtf8(rsProgram) }, { "args", arguments } }, error));
+			instructions = std::filesystem::path(".github") / "copilot-instructions.md";
+		}
 		else
 		{
-			error = "Unknown host '" + host + "'; use claude or copilot";
+			error = "Unknown host '" + host + "'; use claude, copilot (VS Code) or copilot-cli";
 			return {};
 		}
 		if (!error.empty())

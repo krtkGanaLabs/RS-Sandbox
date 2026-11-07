@@ -7,15 +7,7 @@
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "IconsFontAwesome7.h"
-#include "RedSquirrelProcess.h"
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <shellapi.h>
-#endif
+#include "RedSquirrelShare.h"
 
 namespace redsquirrel
 {
@@ -327,7 +319,10 @@ namespace redsquirrel
 			ImGui::SetClipboardText(mermaid.c_str());
 		ImGui::SameLine();
 		if (ImGui::SmallButton(ICON_FA_GLOBE "  Open in browser"))
-			OpenInBrowser(theme);
+			OpenInBrowser(theme, false);
+		ImGui::SameLine();
+		if (ImGui::SmallButton(ICON_FA_SHARE_NODES "  Save for sharing"))
+			OpenInBrowser(theme, true);
 		ImGui::SameLine();
 		ImGui::TextDisabled("Click a box to open its code. Dashed arrows are inferred.");
 
@@ -369,7 +364,7 @@ namespace redsquirrel
 		ImGui::EndTable();
 	}
 
-	void GUI_RedSquirrelAtlas::OpenInBrowser(const RedSquirrelTheme& theme)
+	void GUI_RedSquirrelAtlas::OpenInBrowser(const RedSquirrelTheme& theme, bool sharing)
 	{
 		SvgColors colors;
 		colors.background = Hex(theme.Get(Token::Surface1));
@@ -378,9 +373,13 @@ namespace redsquirrel
 		colors.text = Hex(theme.Get(Token::Text));
 		colors.edge = Hex(theme.Get(Token::TextMuted));
 		std::error_code ignored;
-		const std::filesystem::path folder = std::filesystem::temp_directory_path(ignored) / "RedSquirrel";
+		const std::filesystem::path folder = sharing ? ShareFolder() : std::filesystem::temp_directory_path(ignored) / "RedSquirrel";
 		std::filesystem::create_directories(folder, ignored);
-		const std::filesystem::path page = folder / (explained.kind + ".html");
+		std::string focus;
+		for (const ExplainNode& node : explained.nodes)
+			if (node.focus)
+				focus = node.id;
+		const std::filesystem::path page = folder / (FileNamePart(explained.kind + (focus.empty() ? "" : "-" + focus)) + ".html");
 		std::ofstream file(page, std::ios::binary | std::ios::trunc);
 		file << ExplainToHtml(explained, colors);
 		file.close();
@@ -389,17 +388,10 @@ namespace redsquirrel
 			message = "Could not write " + page.string();
 			return;
 		}
-#ifdef _WIN32
-		ShellExecuteW(nullptr, L"open", page.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-		message.clear();
-#else
-#ifdef __APPLE__
-		const char* opener = "open";
-#else
-		const char* opener = "xdg-open";
-#endif
-		const ProcessResult opened = RunProcess(opener, { page.string() }, {}, {}, std::chrono::seconds(10));
-		message = opened.Succeeded() ? std::string() : "Saved " + page.string();
-#endif
+		std::string error;
+		if (!OpenWithSystem(sharing ? folder : page, error))   // sharing: the folder, to drag the page from
+			message = error;
+		else
+			message = sharing ? "Saved " + page.filename().string() + " in " + folder.string() + " for sharing" : std::string();
 	}
 }

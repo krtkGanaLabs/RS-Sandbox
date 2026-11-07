@@ -16,6 +16,8 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelProviderConfig.h"
+#include "RedSquirrelReview.h"
+#include "RedSquirrelShare.h"
 #include "RedSquirrelSolution.h"
 #include "RedSquirrelSyntaxSpans.h"
 
@@ -515,6 +517,32 @@ std::string RedSquirrelBridge::ApplyMode() const {
 void RedSquirrelBridge::SetApplyMode(const std::string& mode) {
     if (RSCore::Instance().IsRunning() && (mode == "commit" || mode == "working_tree"))
         RSCore::Instance().AppConfig().Set("apply_mode", mode);
+}
+
+}  // namespace redsquirrel
+
+namespace redsquirrel {
+
+void RedSquirrelBridge::PrepareReview(const std::string& repoId, const std::string& base, const std::string& head) {
+    Enqueue([repoId, base, head] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::Review, "Unknown repository", repoId);
+        GraphQueries graph(RSCore::Instance().GetDatabase(), RSCore::Instance().Settings().retrieval.minEdgeConfidence);
+        const ReviewReport report = BuildReview(graph, repoId, FromUtf8(repository->rootPath), base, 8, head.empty() ? "HEAD" : head);
+        if (!report.error.empty())
+            return Failure(EventType::Review, report.error, repoId);
+        const std::filesystem::path file = ShareFolder() / (FileNamePart(report.branch + "-" + report.head) + ".rsreview.md");
+        std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+        stream << ReviewToMarkdown(report);
+        if (!stream)
+            return Failure(EventType::Review, "Could not write " + ToUtf8(file), repoId);
+        int functions = 0;
+        for (const ReviewFile& changed : report.files)
+            functions += static_cast<int>(changed.functions.size());
+        return Answer(EventType::Review, { { "path", ToUtf8(file) }, { "folder", ToUtf8(file.parent_path()) },
+            { "summary", std::to_string(report.files.size()) + " files, " + std::to_string(functions) + " functions touched on " + report.branch } }, repoId);
+    });
 }
 
 }  // namespace redsquirrel

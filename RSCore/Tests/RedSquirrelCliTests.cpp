@@ -121,3 +121,14 @@ TEST(RedSquirrelHostSetup, ConnectsAHostWithoutLosingWhatIsThere)
 	EXPECT_NE(error.find("Unknown host"), std::string::npos);
 	std::filesystem::remove_all(root);
 }
+
+TEST(RedSquirrelHostSetup, TheCopilotCliIsSetUpInTheUsersHome)
+{
+	std::string error;
+	const std::vector<HostFile> files = HostSetupFiles("copilot-cli", std::filesystem::temp_directory_path(), "/opt/rs", error);
+	ASSERT_EQ(error, "");
+	ASSERT_EQ(files.size(), 2u);
+	EXPECT_TRUE(files[0].relPath.is_absolute());
+	EXPECT_EQ(files[0].relPath.filename(), "mcp-config.json");
+	EXPECT_EQ(Json::parse(files[0].content)["mcpServers"]["redsquirrel"]["type"], "stdio");
+}

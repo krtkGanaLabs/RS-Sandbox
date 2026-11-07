@@ -59,6 +59,7 @@ enum class EventType {
     SetApiKey,
     SaveProviders,
     Explain,
+    Review,
 };
 
 struct Event {
@@ -111,6 +112,9 @@ public:
     // A picture of the code from the index (module_map, call_flow, impact, class_tree, include_cycles,
     // file_impact); the payload is the view as JSON plus its Mermaid text.
     // A picture of the code; the answer carries the requester in text ("atlas", or the chat's own tag).
+    // Writes the review of head against base (empty: main, then master) as a .rsreview.md in the share
+    // folder; the answer carries its path.
+    void PrepareReview(const std::string& repoId, const std::string& base, const std::string& head);
     // Where an approved change goes: "commit" (a commit on an llmgen/ branch) or "working_tree"
     // (uncommitted on the current branch, for Visual Studio's Git Changes). UI thread, immediate.
     std::string ApplyMode() const;

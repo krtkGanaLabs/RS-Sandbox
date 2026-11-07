@@ -72,7 +72,8 @@ namespace
 			"  help [command]   this list, or one command's parameters\n"
 			"  index            update the index and say what changed\n"
 			"  mcp              serve the commands to an MCP host over stdio\n"
-			"  host <claude|copilot> [write]   connect Claude Code or Copilot in VS Code to rs mcp (shows the files; write saves them)\n";
+			"  host <claude|copilot|copilot-cli> [write]   connect Claude Code, Copilot in VS Code or the Copilot CLI to rs mcp\n"
+			"                   (shows the files; write saves them)\n";
 		std::string area;
 		for (const Command* command : registry.List())
 		{

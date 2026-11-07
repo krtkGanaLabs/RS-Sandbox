@@ -15,7 +15,8 @@ namespace redsquirrel
 		bool exists = false;
 	};
 
-	// The files for a host ("claude" or "copilot"): its MCP server list with RedSquirrel added, and
+	// The files for a host ("claude", "copilot" for VS Code, "copilot-cli"): its MCP server list with
+	// RedSquirrel added (the Copilot CLI's lives in the user's home, so its path is absolute), and
 	// its instructions file with a RedSquirrel section added or replaced. Empty with error set when
 	// the host is unknown or an existing file cannot be read as JSON.
 	std::vector<HostFile> HostSetupFiles(const std::string& host, const std::filesystem::path& root,

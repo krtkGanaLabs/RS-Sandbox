@@ -6,6 +6,8 @@
 #include <sstream>
 
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelShare.h"
 
 namespace redsquirrel
 {
@@ -132,6 +134,18 @@ namespace redsquirrel
 		const std::string question(input.data());
 		if (question.empty() || repoId.empty())
 			return;   // while a step works, the service turns the message into a note for it
+		if (question.rfind("/review", 0) == 0)
+		{
+			std::fill(input.begin(), input.end(), '\0');
+			std::istringstream words(question.substr(7));
+			std::string base, head;
+			words >> base >> head;   // "/review", "/review origin/main", "/review origin/main origin/feature/x"
+			timeline.AddUserMessage(question);
+			timeline.AddNotice("Preparing the review" + (head.empty() ? std::string() : " of " + head) + "...");
+			bridge.PrepareReview(repoId, base, head);
+			scrollToBottom = true;
+			return;
+		}
 		if (question.rfind("/explain", 0) == 0)
 		{
 			std::fill(input.begin(), input.end(), '\0');
@@ -343,6 +357,20 @@ namespace redsquirrel
 				pendingPictures.erase(pending);
 				scrollToBottom = true;
 			}
+			break;
+		case EventType::Review:
+			if (event.ctxRepo != repoId)
+				break;
+			if (event.ok)
+			{
+				timeline.AddNotice("Saved " + event.payload.value("summary", "") + " as " + event.payload.value("path", "") +
+					"; drag it into Copilot, Teams or the pull request.");
+				std::string error;
+				OpenWithSystem(FromUtf8(event.payload.value("folder", "")), error);
+			}
+			else
+				timeline.AddNotice("Could not prepare the review: " + event.error);
+			scrollToBottom = true;
 			break;
 		case EventType::Undo:
 		case EventType::Redo:

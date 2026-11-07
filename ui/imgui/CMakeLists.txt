@@ -117,9 +117,12 @@ add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSq
 target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Theme")
 
 # What the panels show and the bridge to RSCore, kept apart from drawing so it is unit-tested.
-add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp RedSquirrelBridge.cpp)
-target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
+add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp RedSquirrelBridge.cpp RedSquirrel/Platform/RedSquirrelShare.cpp)
+target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
 target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme RSCore)
+if(WIN32)
+    target_link_libraries(RedSquirrelChat PUBLIC shell32)   # opening shared files with the system
+endif()
 
 # Everything RedSquirrel draws. ImGui itself is NOT in here:
 # the standalone app compiles its own copy, and inside APACE the plugin uses APACE's.
