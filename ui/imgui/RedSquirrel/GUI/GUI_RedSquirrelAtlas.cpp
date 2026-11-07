@@ -7,6 +7,7 @@
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelProcess.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -392,7 +393,13 @@ namespace redsquirrel
 		ShellExecuteW(nullptr, L"open", page.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 		message.clear();
 #else
-		message = "Saved " + page.string();
+#ifdef __APPLE__
+		const char* opener = "open";
+#else
+		const char* opener = "xdg-open";
+#endif
+		const ProcessResult opened = RunProcess(opener, { page.string() }, {}, {}, std::chrono::seconds(10));
+		message = opened.Succeeded() ? std::string() : "Saved " + page.string();
 #endif
 	}
 }
