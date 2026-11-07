@@ -1,7 +1,8 @@
 #include "RedSquirrelFlowXml.h"
 
-#include <cstdio>
+#include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include "tinyxml2.h"
@@ -30,13 +31,53 @@ namespace redsquirrel
 			return static_cast<unsigned>(std::strtoul(text.c_str(), nullptr, 10));
 		}
 
-		// "out=1|in=1|node=5"
+		// "out=1|in=1|node=5" or "X=10|Y=20" as name -> value.
+		std::map<std::string, std::string> Fields(const std::string& text)
+		{
+			std::map<std::string, std::string> fields;
+			std::size_t start = 0;
+			while (start < text.size())
+			{
+				const std::size_t bar = text.find('|', start);
+				const std::string field = text.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
+				const std::size_t equals = field.find('=');
+				if (equals != std::string::npos)
+					fields[field.substr(0, equals)] = field.substr(equals + 1);
+				if (bar == std::string::npos)
+					break;
+				start = bar + 1;
+			}
+			return fields;
+		}
+
+		bool WholeNumber(const std::map<std::string, std::string>& fields, const char* name, unsigned& value)
+		{
+			const auto found = fields.find(name);
+			if (found == fields.end() || found->second.empty())
+				return false;
+			char* end = nullptr;
+			value = static_cast<unsigned>(std::strtoul(found->second.c_str(), &end, 10));
+			return *end == '\0';
+		}
+
+		bool Decimal(const std::map<std::string, std::string>& fields, const char* name, float& value)
+		{
+			const auto found = fields.find(name);
+			if (found == fields.end() || found->second.empty())
+				return false;
+			char* end = nullptr;
+			value = std::strtof(found->second.c_str(), &end);
+			return *end == '\0';
+		}
+
 		bool ParseConnection(const std::string& text, NodeLink& connection)
 		{
+			const std::map<std::string, std::string> fields = Fields(text);
 			unsigned out = 0;
 			unsigned in = 0;
 			unsigned node = 0;
-			if (std::sscanf(text.c_str(), "out=%u|in=%u|node=%u", &out, &in, &node) != 3 || out == 0 || in == 0 || out > 127 || in > 127)
+			if (!WholeNumber(fields, "out", out) || !WholeNumber(fields, "in", in) || !WholeNumber(fields, "node", node) ||
+				out == 0 || in == 0 || out > 127 || in > 127)
 				return false;
 			connection = { static_cast<PinId>(out), node, static_cast<PinId>(in) };
 			return true;
@@ -142,7 +183,8 @@ namespace redsquirrel
 				node->maxVisits = static_cast<int>(NumberOf(visits));
 			float x = 0.0f;
 			float y = 0.0f;
-			if (std::sscanf(TextOf(item, "nodePosition").c_str(), "X=%f|Y=%f", &x, &y) == 2)
+			const std::map<std::string, std::string> position = Fields(TextOf(item, "nodePosition"));
+			if (Decimal(position, "X", x) && Decimal(position, "Y", y))
 				node->position = { x, y };
 			const XMLElement* properties = item->FirstChildElement("properties");
 			for (const XMLElement* property = properties ? properties->FirstChildElement() : nullptr; property; property = property->NextSiblingElement())
