@@ -1,11 +1,14 @@
 #pragma once
 
+#include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelGraphCanvas.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelExplainView.h"
 #include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelTheme.h"
 
@@ -29,10 +32,17 @@ namespace redsquirrel
 		void SetRepository(const std::string& repoId);
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
+		// Where a clicked node or row opens its code.
+		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
+		// Shows a picture of the code: "call_flow", "impact", "class_tree", "include_cycles", "file_impact".
+		void Explain(const std::string& kind, const std::string& target);
 
 	private:
 		void Load(const Json& atlas);
-		void DrawList(const char* id, const std::vector<AtlasEntry>& entries, const char* countLabel);
+		void DrawList(const char* id, const std::vector<AtlasEntry>& entries, const char* countLabel, const char* explainKind);
+		void DrawExplainControls();
+		void DrawExplained(const RedSquirrelTheme& theme);
+		void OpenInBrowser(const RedSquirrelTheme& theme);
 		std::string LayoutPath() const;
 		void SaveLayoutFile() const;
 
@@ -47,5 +57,15 @@ namespace redsquirrel
 		std::vector<AtlasEntry> entryPoints;
 		std::string message;
 		bool loaded = false;
+
+		int pictureKind = 0;                 // 0 is the module map; else an index into kExplainKinds
+		std::array<char, 256> target{};
+		int depth = 3;
+		bool explaining = false;             // a request is out
+		ExplainView explained;               // what the last answer showed
+		std::string mermaid;
+		GraphFigure explainFigure;
+		GraphView explainCanvas;
+		std::function<void(const std::string&, int)> openFile;
 	};
 }

@@ -9,6 +9,7 @@
 #include <system_error>
 #include <utility>
 
+#include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelIds.h"
@@ -351,6 +352,22 @@ void RedSquirrelBridge::Redo(const std::string& repoId) {
         }
         undone.pop_back();
         return Answer(EventType::Redo, { { "summary", redone.message }, { "branch", redone.branch }, { "commit", redone.commit } }, repoId);
+    });
+}
+
+void RedSquirrelBridge::Explain(const std::string& repoId, const std::string& kind, const std::string& target, int depth) {
+    Enqueue([repoId, kind, target, depth] {
+        RSCore& core = RSCore::Instance();
+        const double minConfidence = core.Settings().retrieval.minEdgeConfidence;
+        GraphQueries graph(core.GetDatabase(), minConfidence);
+        ExplainLimits limits;
+        limits.depth = depth;
+        const ExplainView view = MakeExplainView(core.GetDatabase(), graph, repoId, kind, target, limits, minConfidence);
+        if (!view.error.empty())
+            return Failure(EventType::Explain, view.error, repoId, kind);
+        Json payload = ExplainToJson(view);
+        payload["mermaid"] = ExplainToMermaid(view);
+        return Answer(EventType::Explain, payload, repoId, kind);
     });
 }
 

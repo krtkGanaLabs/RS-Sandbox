@@ -8,6 +8,14 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "IconsFontAwesome7.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
 namespace redsquirrel
 {
 	namespace
@@ -26,6 +34,11 @@ namespace redsquirrel
 				entries.push_back({ Text(item, "name"), Text(item, "rel_path"), item.value("line", 0), item.value(countKey, 0) });
 			return entries;
 		}
+
+		// The picker's entries after "Modules", in the order of ExplainKinds() minus the module map.
+		const char* const kExplainKinds[] = { "call_flow", "impact", "class_tree", "include_cycles", "file_impact" };
+		const char* const kPictureNames[] = { "Modules", "Call flow", "Impact (who calls it)", "Class tree", "Include cycles", "File impact" };
+		const char* const kTargetHints[] = { "", "Function, e.g. Axis::Home", "Function, e.g. Axis::Move", "Class, e.g. Axis", "", "File, e.g. motion/Axis.h" };
 
 		std::string Hex(const Rgba& color)
 		{
@@ -97,7 +110,21 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::OnEvent(const Event& event)
 	{
-		if (event.type == EventType::Atlas && event.ctxRepo == repoId)
+		if (event.type == EventType::Explain && event.ctxRepo == repoId)
+		{
+			explaining = false;
+			if (!event.ok)
+			{
+				message = event.error;
+				return;
+			}
+			explained = ExplainFromJson(event.payload);
+			mermaid = event.payload.value("mermaid", "");
+			explainFigure = FigureOf(explained);
+			explainCanvas = {};
+			message.clear();
+		}
+		else if (event.type == EventType::Atlas && event.ctxRepo == repoId)
 		{
 			if (event.ok)
 				Load(event.payload);
@@ -110,7 +137,7 @@ namespace redsquirrel
 		}
 	}
 
-	void GUI_RedSquirrelAtlas::DrawList(const char* id, const std::vector<AtlasEntry>& entries, const char* countLabel)
+	void GUI_RedSquirrelAtlas::DrawList(const char* id, const std::vector<AtlasEntry>& entries, const char* countLabel, const char* explainKind)
 	{
 		if (entries.empty())
 		{
@@ -139,6 +166,9 @@ namespace redsquirrel
 			if (entry.count > 0)
 				ImGui::Text("%d", entry.count);
 			ImGui::TableNextColumn();
+			if (explainKind != nullptr && ImGui::SmallButton(ICON_FA_DIAGRAM_PROJECT " Show"))
+				Explain(explainKind, entry.name);
+			ImGui::SameLine();
 			if (ImGui::SmallButton(ICON_FA_COMMENTS " Ask"))
 				chat.Prefill("What does `" + entry.name + "` in " + entry.relPath + " do, and who relies on it?");
 			ImGui::PopID();
@@ -166,6 +196,13 @@ namespace redsquirrel
 			return;
 		}
 
+		DrawExplainControls();
+		if (pictureKind != 0)
+		{
+			DrawExplained(theme);
+			ImGui::End();
+			return;
+		}
 		if (ImGui::SmallButton(ICON_FA_WAND_MAGIC_SPARKLES "  Arrange again"))
 		{
 			for (GraphNode& node : modules.nodes)
@@ -204,26 +241,158 @@ namespace redsquirrel
 		{
 			if (ImGui::BeginTabItem("Most called"))
 			{
-				DrawList("##called", mostCalled, "Callers");
+				DrawList("##called", mostCalled, "Callers", "impact");
 				ImGui::EndTabItem();
 			}
 			if (ImGui::BeginTabItem("Most calling"))
 			{
-				DrawList("##calling", mostCalling, "Calls");
+				DrawList("##calling", mostCalling, "Calls", "call_flow");
 				ImGui::EndTabItem();
 			}
 			if (ImGui::BeginTabItem("Class hierarchies"))
 			{
-				DrawList("##hierarchies", hierarchies, "Derived");
+				DrawList("##hierarchies", hierarchies, "Derived", "class_tree");
 				ImGui::EndTabItem();
 			}
 			if (ImGui::BeginTabItem("Entry points"))
 			{
-				DrawList("##entries", entryPoints, "##count");
+				DrawList("##entries", entryPoints, "##count", "call_flow");
 				ImGui::EndTabItem();
 			}
 			ImGui::EndTabBar();
 		}
 		ImGui::End();
+	}
+	void GUI_RedSquirrelAtlas::Explain(const std::string& kind, const std::string& targetName)
+	{
+		for (int index = 0; index < static_cast<int>(std::size(kExplainKinds)); ++index)
+			if (kind == kExplainKinds[index])
+				pictureKind = index + 1;
+		std::snprintf(target.data(), target.size(), "%s", targetName.c_str());
+		if (repoId.empty() || pictureKind == 0)
+			return;
+		explaining = true;
+		bridge.Explain(repoId, kind, targetName, depth);
+		ImGui::SetWindowFocus("###RedSquirrel/Atlas");
+	}
+
+	void GUI_RedSquirrelAtlas::DrawExplainControls()
+	{
+		ImGui::SetNextItemWidth(180.0f);
+		ImGui::Combo("##picture", &pictureKind, kPictureNames, static_cast<int>(std::size(kPictureNames)));
+		if (pictureKind == 0)
+			return;
+		const char* kind = kExplainKinds[pictureKind - 1];
+		const bool needsTarget = kTargetHints[pictureKind][0] != '\0';
+		bool show = false;
+		if (needsTarget)
+		{
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(260.0f);
+			show = ImGui::InputTextWithHint("##target", kTargetHints[pictureKind], target.data(), target.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+		}
+		if (std::string(kind) == "call_flow" || std::string(kind) == "impact" || std::string(kind) == "class_tree")
+		{
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(90.0f);
+			ImGui::SliderInt("##depth", &depth, 1, 5, "%d steps");
+		}
+		ImGui::SameLine();
+		ImGui::BeginDisabled(explaining || (needsTarget && target[0] == '\0'));
+		show = ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Show") || show;
+		ImGui::EndDisabled();
+		if (show && !explaining && (!needsTarget || target[0] != '\0'))
+			Explain(kind, target.data());
+	}
+
+	void GUI_RedSquirrelAtlas::DrawExplained(const RedSquirrelTheme& theme)
+	{
+		if (!message.empty())
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", message.c_str());
+		if (explaining)
+		{
+			ImGui::TextDisabled("Reading the index...");
+			return;
+		}
+		if (explained.nodes.empty())
+		{
+			ImGui::TextDisabled("Pick a picture and a target, then Show. Or use Show on a row of the lists.");
+			return;
+		}
+		ImGui::TextUnformatted(explained.summary.c_str());
+		for (const std::string& note : explained.notes)
+			ImGui::TextDisabled("%s", note.c_str());
+		if (ImGui::SmallButton(ICON_FA_COPY "  Copy Mermaid"))
+			ImGui::SetClipboardText(mermaid.c_str());
+		ImGui::SameLine();
+		if (ImGui::SmallButton(ICON_FA_GLOBE "  Open in browser"))
+			OpenInBrowser(theme);
+		ImGui::SameLine();
+		ImGui::TextDisabled("Click a box to open its code. Dashed arrows are inferred.");
+
+		const ImVec2 available = ImGui::GetContentRegionAvail();
+		DrawGraphCanvas(theme, explainFigure, explainCanvas, ImVec2(available.x, available.y * 0.62f), true);
+		const auto open = [&](const ExplainNode& node) {
+			if (openFile && !node.relPath.empty())
+				openFile(node.relPath, node.line);
+		};
+		if (explainCanvas.clicked >= 0 && explainCanvas.clicked < static_cast<int>(explained.nodes.size()))
+			open(explained.nodes[static_cast<std::size_t>(explainCanvas.clicked)]);
+
+		explainCanvas.highlighted = -1;
+		if (!ImGui::BeginTable("##explained", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY))
+			return;
+		ImGui::TableSetupColumn("Name");
+		ImGui::TableSetupColumn("Where");
+		ImGui::TableSetupColumn("Steps", ImGuiTableColumnFlags_WidthFixed);
+		ImGui::TableHeadersRow();
+		for (std::size_t index = 0; index < explained.nodes.size(); ++index)
+		{
+			const ExplainNode& node = explained.nodes[index];
+			ImGui::PushID(static_cast<int>(index));
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			if (ImGui::Selectable(node.label.c_str(), node.focus, ImGuiSelectableFlags_SpanAllColumns))
+				open(node);
+			if (ImGui::IsItemHovered())
+				explainCanvas.highlighted = static_cast<int>(index);   // the row lights its box in the picture
+			ImGui::TableNextColumn();
+			if (node.line > 0)
+				ImGui::TextDisabled("%s:%d", node.relPath.c_str(), node.line);
+			else
+				ImGui::TextDisabled("%s", node.relPath.c_str());
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", node.depth < 0 ? -node.depth : node.depth);
+			ImGui::PopID();
+		}
+		ImGui::EndTable();
+	}
+
+	void GUI_RedSquirrelAtlas::OpenInBrowser(const RedSquirrelTheme& theme)
+	{
+		SvgColors colors;
+		colors.background = Hex(theme.Get(Token::Surface1));
+		colors.node = Hex(theme.Get(Token::Surface2));
+		colors.border = Hex(theme.Get(Token::Border));
+		colors.text = Hex(theme.Get(Token::Text));
+		colors.edge = Hex(theme.Get(Token::TextMuted));
+		std::error_code ignored;
+		const std::filesystem::path folder = std::filesystem::temp_directory_path(ignored) / "RedSquirrel";
+		std::filesystem::create_directories(folder, ignored);
+		const std::filesystem::path page = folder / (explained.kind + ".html");
+		std::ofstream file(page, std::ios::binary | std::ios::trunc);
+		file << ExplainToHtml(explained, colors);
+		file.close();
+		if (!file)
+		{
+			message = "Could not write " + page.string();
+			return;
+		}
+#ifdef _WIN32
+		ShellExecuteW(nullptr, L"open", page.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+		message.clear();
+#else
+		message = "Saved " + page.string();
+#endif
 	}
 }

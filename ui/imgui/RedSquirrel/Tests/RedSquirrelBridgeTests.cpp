@@ -131,6 +131,14 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		EXPECT_TRUE(WaitFor(bridge, EventType::SetApiKey).payload.value("ok", false));
 		EXPECT_EQ(ReadEnvironment("REDSQUIRREL_BRIDGE_TEST_KEY"), "secret");
 
+		bridge.Explain(repoId, "call_flow", "Home", 2);
+		const Event explained = WaitFor(bridge, EventType::Explain);
+		ASSERT_TRUE(explained.ok) << explained.error;
+		EXPECT_EQ(explained.payload["nodes"].size(), 2u);   // Home -> Move
+		EXPECT_EQ(explained.payload.value("mermaid", "").rfind("flowchart LR", 0), 0u);
+		bridge.Explain(repoId, "impact", "", 2);
+		EXPECT_FALSE(WaitFor(bridge, EventType::Explain).ok);   // needs a target
+
 		bridge.GetSolution(repoId);
 		const Event solution = WaitFor(bridge, EventType::Solution);
 		EXPECT_TRUE(solution.payload["solutions"].empty());

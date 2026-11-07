@@ -59,6 +59,7 @@ enum class EventType {
     Providers,
     SetApiKey,
     SaveProviders,
+    Explain,
 };
 
 struct Event {
@@ -108,6 +109,9 @@ public:
     void Undo(const std::string& repoId);
     void Redo(const std::string& repoId);
     void GetAtlas(const std::string& repoId);
+    // A picture of the code from the index (module_map, call_flow, impact, class_tree, include_cycles,
+    // file_impact); the payload is the view as JSON plus its Mermaid text.
+    void Explain(const std::string& repoId, const std::string& kind, const std::string& target, int depth);
     void Recall(const std::string& repoId, const std::string& query);
     void GetProviders();
     void GetModels();

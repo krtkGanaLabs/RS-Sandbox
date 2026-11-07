@@ -12,6 +12,8 @@ namespace redsquirrel
 		float zoom = 0.0f;        // 0: fit the figure on the next draw
 		int dragging = -1;
 		bool moved = false;
+		int highlighted = -1;   // set by the caller, e.g. the hovered table row
+		int clicked = -1;       // the node clicked without moving it, this frame only
 	};
 
 	// Wheel zooms, right or middle drag pans, left drag moves a node when `editable`

@@ -77,6 +77,9 @@ namespace redsquirrel
 			if (hovered && std::fabs(io.MousePos.x - at.x) <= half.x && std::fabs(io.MousePos.y - at.y) <= half.y)
 				hoveredNode = static_cast<int>(index);
 		}
+		view.clicked = -1;
+		if (hoveredNode >= 0 && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !view.moved && ImGui::IsItemHovered())
+			view.clicked = hoveredNode;
 		if (editable && hoveredNode >= 0 && ImGui::IsItemClicked(ImGuiMouseButton_Left))
 		{
 			view.dragging = hoveredNode;
@@ -119,11 +122,27 @@ namespace redsquirrel
 			const float dy = end.y - start.y;
 			const float length = (std::max)(std::sqrt(dx * dx + dy * dy), 1.0f);
 			const ImVec2 half = NodeHalfSize(to);
+			const float thickness = (std::min)(1.0f + std::log1p(edge.weight) * 0.5f, 3.0f);
+			if (std::fabs(dx) < 40.0f * view.zoom && std::fabs(dy) > 1.0f)
+			{
+				// Same column: bow out to the left so the line does not cross the boxes between them.
+				const ImVec2 fromSide(start.x - NodeHalfSize(from).x, start.y);
+				const ImVec2 toSide(end.x - half.x, end.y);
+				const ImVec2 bow((std::min)(fromSide.x, toSide.x) - 30.0f - std::fabs(dy) * 0.15f, (start.y + end.y) * 0.5f);
+				drawList->AddBezierQuadratic(fromSide, bow, toSide, edgeColor, thickness);
+				drawList->AddTriangleFilled(toSide, ImVec2(toSide.x - 8.0f, toSide.y - 4.0f), ImVec2(toSide.x - 8.0f, toSide.y + 4.0f), edgeColor);
+				continue;
+			}
 			// Stop the arrow at the target's box edge.
 			const float scale = (std::min)(half.x / (std::fabs(dx) + 0.001f), half.y / (std::fabs(dy) + 0.001f));
 			const ImVec2 tip(end.x - dx * (std::min)(scale, 1.0f), end.y - dy * (std::min)(scale, 1.0f));
-			const float thickness = (std::min)(1.0f + std::log1p(edge.weight) * 0.5f, 3.0f);
-			drawList->AddLine(start, tip, edgeColor, thickness);
+			if (edge.dashed)   // inferred by the resolver
+				for (float at = 0.0f; at < 1.0f; at += 0.08f)
+					drawList->AddLine(ImVec2(start.x + (tip.x - start.x) * at, start.y + (tip.y - start.y) * at),
+						ImVec2(start.x + (tip.x - start.x) * (std::min)(at + 0.05f, 1.0f), start.y + (tip.y - start.y) * (std::min)(at + 0.05f, 1.0f)),
+						edgeColor, thickness);
+			else
+				drawList->AddLine(start, tip, edgeColor, thickness);
 			const ImVec2 back(tip.x - dx / length * 8.0f, tip.y - dy / length * 8.0f);
 			const ImVec2 side(-dy / length * 4.0f, dx / length * 4.0f);
 			drawList->AddTriangleFilled(tip, ImVec2(back.x + side.x, back.y + side.y), ImVec2(back.x - side.x, back.y - side.y), edgeColor);
@@ -137,9 +156,11 @@ namespace redsquirrel
 			const ImVec2 half = NodeHalfSize(node);
 			const ImVec2 min(at.x - half.x, at.y - half.y);
 			const ImVec2 max(at.x + half.x, at.y + half.y);
-			const bool lit = static_cast<int>(index) == hoveredNode || static_cast<int>(index) == view.dragging;
+			const bool marked = static_cast<int>(index) == view.highlighted;
+			const bool lit = marked || static_cast<int>(index) == hoveredNode || static_cast<int>(index) == view.dragging;
 			drawList->AddRectFilled(min, max, ToU32(theme.Get(lit ? Token::CardEnd : Token::Surface2)), rounding);
-			drawList->AddRect(min, max, ToU32(theme.Get(BorderFor(node.kind))), rounding, 0, node.kind == "focus" ? 2.5f : 1.5f);
+			drawList->AddRect(min, max, ToU32(theme.Get(marked ? Token::Accent : BorderFor(node.kind))), rounding, 0,
+				node.kind == "focus" || marked ? 2.5f : 1.5f);
 			drawList->AddText(ImVec2(min.x + 10.0f, min.y + 6.0f), ToU32(theme.Get(Token::Text)), node.label.c_str());
 		}
 		drawList->PopClipRect();

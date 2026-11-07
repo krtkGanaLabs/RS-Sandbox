@@ -101,8 +101,8 @@ add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSq
 target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Theme")
 
 # What the panels show and the bridge to RSCore, kept apart from drawing so it is unit-tested.
-add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Atlas/RedSquirrelGraphLayout.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp RedSquirrelBridge.cpp)
-target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Atlas" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
+add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp RedSquirrelBridge.cpp)
+target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
 target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme RSCore)
 
 # Everything RedSquirrel draws. ImGui itself is NOT in here:
@@ -189,7 +189,7 @@ if(REDSQUIRREL_BUILD_TESTS)
         find_package(GTest REQUIRED)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelBridgeTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelGraphLayoutTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp)
+    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelBridgeTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp)
     target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)
