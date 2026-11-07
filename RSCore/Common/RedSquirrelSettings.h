@@ -5,11 +5,16 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelPaths.h"
+
 namespace redsquirrel
 {
+	// The index and chats live per user, so switching an APACE workspace keeps them. Layouts and UI
+	// settings belong to the workspace inside APACE; the host points layoutFolder there.
 	struct StorageSettings
 	{
-		std::filesystem::path databaseFile;   // created with its folder on first start
+		std::filesystem::path databaseFile = DefaultDataFolder() / "redsquirrel.db";   // created on first start
+		std::filesystem::path layoutFolder = DefaultDataFolder() / "Layouts";
 	};
 
 	struct IndexSettings
@@ -35,6 +40,9 @@ namespace redsquirrel
 		bool watch = true;                // reindex changed files in the background
 		double watchIntervalSeconds = 3.0;
 		double watchSettleSeconds = 1.5;  // wait this long after the last change
+		// A shared index in the repository: files whose content matches it are not parsed.
+		bool useSharedIndex = true;
+		std::string sharedIndexFolder = ".redsquirrel";
 	};
 
 	struct CoreSettings

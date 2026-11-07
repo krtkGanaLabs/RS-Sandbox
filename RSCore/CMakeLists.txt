@@ -64,6 +64,7 @@ add_library(RSCore STATIC
     Index/RedSquirrelIndexService.cpp
     Index/RedSquirrelIndexWatcher.cpp
     Index/RedSquirrelResolver.cpp
+    Index/RedSquirrelSharedIndex.cpp
     Index/RedSquirrelScanner.cpp
 )
 target_include_directories(RSCore PUBLIC

@@ -14,6 +14,7 @@
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelResolver.h"
+#include "RedSquirrelSharedIndex.h"
 
 namespace redsquirrel
 {
@@ -102,9 +103,17 @@ namespace redsquirrel
 			Log(LogLevel::Info, "Indexing " + repository.name + ": " + std::to_string(scan.files.size()) + " files, " +
 				std::to_string(codeTargets.size()) + " to parse, " + std::to_string(documentTargets.size()) + " documents");
 
+			const bool graphChanged = options.full || !codeTargets.empty() || !removed.empty();
+			std::vector<ParsedFile> shared = TakeFromSharedIndex(root, codeTargets);
+
 			setStatus(IndexStatus::Parsing);
 			ParseOutcome outcome = ParseAll(root, codeTargets, progress, cancel);
 			checkCancel();
+			for (ParsedFile& file : shared)
+			{
+				outcome.statuses.push_back({ fileIdByPath.at(file.relPath), ParseStatus::Ok, "" });
+				outcome.parsed.push_back(std::move(file));
+			}
 			run.filesParsed = static_cast<int>(outcome.parsed.size());
 			run.filesFailed = outcome.failed;
 			run.symbolsWritten = SaveSymbols(repository.id, outcome.parsed, fileIdByPath);
@@ -115,7 +124,6 @@ namespace redsquirrel
 			IndexDocuments(repository.id, root, documentTargets);
 			checkCancel();
 
-			const bool graphChanged = options.full || !codeTargets.empty() || !removed.empty();
 			if (graphChanged)
 			{
 				setStatus(IndexStatus::Resolving);
@@ -145,6 +153,37 @@ namespace redsquirrel
 			stores.runs.Save(run);
 		}
 		return run;
+	}
+
+	// Takes the targets whose content matches the shared index out of the list and returns their facts.
+	std::vector<ParsedFile> IndexPipeline::TakeFromSharedIndex(const std::filesystem::path& root,
+		std::vector<const ScannedFile*>& targets) const
+	{
+		std::vector<ParsedFile> taken;
+		if (!settings.useSharedIndex || targets.empty())
+			return taken;
+		const std::unordered_map<std::string, SharedFacts> shared = LoadSharedIndex(root / FromUtf8(settings.sharedIndexFolder));
+		if (shared.empty())
+			return taken;
+		std::vector<const ScannedFile*> remaining;
+		for (const ScannedFile* file : targets)
+		{
+			const auto found = shared.find(file->relPath);
+			ParsedFile parsed;
+			parsed.relPath = file->relPath;
+			parsed.language = file->language;
+			parsed.backend = CppParser::kBackend;
+			parsed.parserVersion = CppParser::kVersion;
+			if (found != shared.end() && found->second.sha256 == file->sha256 && found->second.parserVersion == CppParser::kVersion &&
+				DecodeFacts(found->second.facts, parsed))
+				taken.push_back(std::move(parsed));
+			else
+				remaining.push_back(file);
+		}
+		Log(LogLevel::Info, "Shared index: " + std::to_string(taken.size()) + " files taken, " + std::to_string(remaining.size()) +
+			" to parse");
+		targets = std::move(remaining);
+		return taken;
 	}
 
 	IndexPipeline::ParseOutcome IndexPipeline::ParseAll(const std::filesystem::path& root,

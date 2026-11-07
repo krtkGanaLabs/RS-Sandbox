@@ -8,6 +8,7 @@
 #include "RedSquirrelIds.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelSharedIndex.h"
 
 using namespace redsquirrel;
 
@@ -127,4 +128,33 @@ TEST_F(IndexPipelineTest, TheGraphStaysExactAcrossIncrementalRuns)
 	std::filesystem::remove(folder / "repo" / "README.md");
 	Index();
 	EXPECT_EQ(RSCore::Instance().Documents().Count(repository.id), 0);   // removed with its file
+}
+
+TEST_F(IndexPipelineTest, ATeamMemberStartsFromTheSharedIndex)
+{
+	Write("src/Axis.h", "class Axis { public: void Home(); };\n");
+	Write("src/Axis.cpp", "#include \"Axis.h\"\nvoid Axis::Home() {}\n");
+	Write("src/Machine.cpp", "#include \"Axis.h\"\nvoid Start(Axis& axis) { axis.Home(); }\n");
+	Index();
+	RSCore& core = RSCore::Instance();
+	const std::filesystem::path shared = folder / "repo" / ".redsquirrel";
+	const SharedIndexExport exported = ExportSharedIndex(repository.id, core.Files(), core.Facts(), shared);
+	EXPECT_EQ(exported.files, 3);
+	EXPECT_TRUE(std::filesystem::exists(shared / "facts" / "src.facts"));
+	const int edges = core.Graph().EdgeCount(repository.id);
+
+	// Someone else, another database and another place on disk, one file edited locally.
+	core.Stop();
+	std::filesystem::rename(folder / "repo", folder / "checkout");
+	std::ofstream(folder / "checkout" / "src" / "Machine.cpp", std::ios::binary)
+		<< "#include \"Axis.h\"\nvoid Start(Axis& axis) { axis.Home(); axis.Home(); }\n";
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "colleague.db";
+	core.Start(settings);
+	repository = core.Repositories().Upsert("demo", ToUtf8(folder / "checkout"));
+	const IndexRun run = Index();
+	EXPECT_EQ(run.status, IndexStatus::Completed);
+	EXPECT_EQ(run.filesParsed, 3);   // two from the shared index, one parsed
+	EXPECT_EQ(core.Graph().EdgeCount(repository.id), edges);   // the second call is on the same line
+	EXPECT_EQ(core.Symbols().ByQualifiedName(repository.id, "Axis::Home").size(), 2u);
 }

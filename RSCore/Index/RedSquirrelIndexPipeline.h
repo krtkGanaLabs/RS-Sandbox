@@ -43,7 +43,8 @@ namespace redsquirrel
 		IndexRunStore& runs;
 	};
 
-	// One index run: scan, compare hashes, parse changed code files in parallel, split changed
+	// One index run: scan, compare hashes, take what the repository's shared index already knows,
+	// parse the remaining changed code files in parallel, split changed
 	// documents, then resolve the whole repository from the saved facts and write only the edges
 	// and references that differ. Parsing is the expensive part and only the first run parses
 	// everything; resolving is in memory, so the graph is always exact for the whole repository.
@@ -64,6 +65,7 @@ namespace redsquirrel
 			int failed = 0;
 		};
 
+		std::vector<ParsedFile> TakeFromSharedIndex(const std::filesystem::path& root, std::vector<const ScannedFile*>& targets) const;
 		ParseOutcome ParseAll(const std::filesystem::path& root, const std::vector<const ScannedFile*>& targets,
 			const IndexProgressCallback& progress, const std::atomic<bool>* cancel) const;
 		int SaveSymbols(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
