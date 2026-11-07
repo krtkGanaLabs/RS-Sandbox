@@ -95,7 +95,7 @@ TEST(RedSquirrelHostSetup, ConnectsAHostWithoutLosingWhatIsThere)
 	std::filesystem::remove_all(root);
 	std::filesystem::create_directories(root / ".vscode");
 	std::ofstream(root / ".vscode" / "mcp.json") << "// mine\n{ \"servers\": { \"other\": { \"type\": \"stdio\", \"command\": \"x\" } } }\n";
-	std::ofstream(root / "CLAUDE.md") << "# Team notes\n";
+	std::ofstream(root / "CLAUDE.md", std::ios::binary) << "# Team notes\n";   // binary: text mode would write \r\n on Windows
 
 	std::string error;
 	const std::vector<HostFile> copilot = HostSetupFiles("copilot", root, "/opt/rs", error);
