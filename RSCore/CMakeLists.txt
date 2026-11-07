@@ -47,6 +47,7 @@ add_library(RSCore STATIC
     Storage/RedSquirrelMigrations.cpp
     Storage/RedSquirrelRepositoryStore.cpp
     Storage/RedSquirrelWorkingSetStore.cpp
+    Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelFileRules.cpp
     Index/RedSquirrelIndexWatcher.cpp
     Index/RedSquirrelScanner.cpp
@@ -72,6 +73,7 @@ endif()
 if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelHashTests.cpp
+        Tests/RedSquirrelCppParserTests.cpp
         Tests/RedSquirrelIndexTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp
