@@ -1,0 +1,77 @@
+#include "RedSquirrelDefaultFlows.h"
+
+#include "RedSquirrelFlowRegistry.h"
+#include "RedSquirrelLog.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		void Link(FlowGraph& flow, NodeId source, PinId outputPin, NodeId target)
+		{
+			const std::string problem = flow.Connect(source, outputPin, target, kPin1);
+			if (!problem.empty())
+				Log(LogLevel::Error, "Default flow '" + flow.name + "': " + problem);
+		}
+
+		FlowNode* AddAgent(FlowGraph& flow, const std::string& name, Position position, const std::string& instructions,
+			const std::string& inputs, const std::string& output)
+		{
+			FlowNode* agent = flow.Add("NodeAgent", name, position);
+			agent->Property("instructions")->value = instructions;
+			agent->Property("inputs")->value = inputs;
+			agent->Property("output")->value = output;
+			return agent;
+		}
+
+		FlowNode* AddApproval(FlowGraph& flow, const std::string& name, Position position, const std::string& value, const std::string& noteTo)
+		{
+			FlowNode* approval = flow.Add("NodeApproval", name, position);
+			approval->Property("value")->value = value;
+			approval->Property("noteTo")->value = noteTo;
+			return approval;
+		}
+	}
+
+	std::unique_ptr<FlowGraph> MakeAskFlow(const FlowRegistry& registry)
+	{
+		auto flow = std::make_unique<FlowGraph>(registry);
+		flow->name = "Ask";
+		flow->description = "Answers a question about the code, checking facts with the code tools.";
+		const FlowNode* answer = AddAgent(*flow, "Answer", { 200, 0 },
+			"You answer questions about this C++ code base. The context holds search results that may help; check facts "
+			"with the tools before you state them. Name files and lines, keep the answer short, and say what is uncertain.",
+			"question\ncontext", "answer");
+		Link(*flow, kStartNodeId, kPin1, answer->id);
+		Link(*flow, answer->id, kPin1, kEndNodeId);
+		return flow;
+	}
+
+	std::unique_ptr<FlowGraph> MakeBuildFlow(const FlowRegistry& registry)
+	{
+		auto flow = std::make_unique<FlowGraph>(registry);
+		flow->name = "Build";
+		flow->description = "Plans a change, waits for approval, writes it as a diff and waits for approval again.";
+		const FlowNode* plan = AddAgent(*flow, "Plan", { 200, 0 },
+			"You plan a change to this C++ code base. Read the code the change touches with the tools first. Then write a short "
+			"numbered plan: which files and functions change, how, and what could break. Do not write the code yet. "
+			"If there is feedback on an earlier plan, write the plan again with it.",
+			"question\ncontext\nplan\nplanFeedback", "plan");
+		const FlowNode* approvePlan = AddApproval(*flow, "Approve plan", { 400, 0 }, "plan", "planFeedback");
+		const FlowNode* change = AddAgent(*flow, "Change", { 600, 0 },
+			"You make the approved change to this C++ code base. Read every place you change with the tools first, then reply "
+			"with one line that sums up the change and a unified diff (--- a/path, +++ b/path, @@ hunks) with three lines of "
+			"context. Follow the style of the surrounding code. If there is feedback on an earlier diff, write it again with it.",
+			"question\nplan\ndiff\nchangeFeedback", "diff");
+		const FlowNode* approveChange = AddApproval(*flow, "Approve change", { 800, 0 }, "diff", "changeFeedback");
+
+		Link(*flow, kStartNodeId, kPin1, plan->id);
+		Link(*flow, plan->id, kPin1, approvePlan->id);
+		Link(*flow, approvePlan->id, kPin1, change->id);   // Approved
+		Link(*flow, approvePlan->id, kPin2, plan->id);     // Rejected: plan again with the note
+		Link(*flow, change->id, kPin1, approveChange->id);
+		Link(*flow, approveChange->id, kPin1, kEndNodeId);
+		Link(*flow, approveChange->id, kPin2, change->id);
+		return flow;
+	}
+}

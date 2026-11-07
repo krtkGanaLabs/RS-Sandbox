@@ -10,6 +10,8 @@
 
 namespace redsquirrel
 {
+	struct AgentServices;   // models and tools for agent nodes (Agent/RedSquirrelAgentNodes.h)
+
 	// The states of APACE's NodeBase, with its meaning: Ready waits (here for a person's decision),
 	// Done and DoneAlt are the two ways to finish, Error pauses the run.
 	enum class NodeState { Idle, Ready, Running, Done, DoneAlt, Error };
@@ -71,7 +73,7 @@ namespace redsquirrel
 		std::string decisionNote;
 		const std::atomic<bool>* cancel = nullptr;
 		SteeringMailbox* steering = nullptr;   // notes sent while the run works; a long node takes them between steps
-		void* services = nullptr;  // the host's model and tool access; nodes cast it to what they need
+		AgentServices* services = nullptr;     // models and tools; flows without agents leave it empty
 
 		bool Cancelled() const { return cancel != nullptr && cancel->load(std::memory_order_acquire); }
 	};

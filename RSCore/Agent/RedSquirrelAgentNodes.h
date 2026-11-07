@@ -1,0 +1,63 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "RedSquirrelFlowRegistry.h"
+#include "RedSquirrelProvider.h"
+#include "RedSquirrelTools.h"
+
+namespace redsquirrel
+{
+	// Models and tools for the agent nodes of a run. The callbacks are called on the run's thread:
+	// the UI queues what it shows and never draws from them.
+	struct AgentServices
+	{
+		std::vector<std::shared_ptr<const ChatProvider>> providers;   // the first is the default
+		const ToolRegistry* tools = nullptr;
+		std::function<void(NodeId node, std::string_view text)> onText;
+		std::function<void(NodeId node, const ToolCall& call, const ToolResult& result)> onToolCall;
+		std::function<void(NodeId node, const TokenUsage& usage)> onUsage;
+
+		const ChatProvider* Provider(const std::string& name) const;   // empty: the default
+	};
+
+	// A model with instructions and a list of tools. It reads named values, works with its tools
+	// until it answers, and writes the answer to a value. Notes sent while it works are added
+	// before its next model call.
+	class NodeAgent : public FlowNode
+	{
+	public:
+		static constexpr std::string_view typeDescription =
+			"A model with instructions and tools. It reads the listed values, uses its tools until it can answer, "
+			"and writes the answer to the output value.";
+		static constexpr std::string_view typeSummary = "Answers with a model and its tools";
+		NodeAgent();
+		NodeResult Execute(FlowContext& context) override;
+		std::vector<std::string> Problems() const override;
+
+	private:
+		std::string Prompt(const FlowContext& context) const;
+	};
+
+	// Runs one tool without a model, with arguments taken from values: {{question}} in the
+	// arguments is replaced by that value.
+	class NodeTool : public FlowNode
+	{
+	public:
+		static constexpr std::string_view typeDescription =
+			"Runs one tool with fixed arguments, where {{name}} is replaced by a value, and writes its result to the output value.";
+		static constexpr std::string_view typeSummary = "Runs a tool";
+		NodeTool();
+		NodeResult Execute(FlowContext& context) override;
+		std::vector<std::string> Problems() const override;
+	};
+
+	void RegisterAgentNodes(FlowRegistry& registry);
+
+	// The arguments text with every {{name}} replaced by that value, escaped for JSON strings.
+	std::string FillPlaceholders(const std::string& text, const std::map<std::string, std::string>& values);
+}
