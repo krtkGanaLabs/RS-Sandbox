@@ -45,6 +45,8 @@ add_library(RSCore STATIC
     Agent/RedSquirrelFlowLibrary.cpp
     Agent/RedSquirrelTools.cpp
     Chat/RedSquirrelChatService.cpp
+    Cli/RedSquirrelCliArguments.cpp
+    Cli/RedSquirrelMcpServer.cpp
     Command/RedSquirrelActivityLog.cpp
     Command/RedSquirrelCodeCommands.cpp
     Command/RedSquirrelCommand.cpp
@@ -97,6 +99,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/Agent"
     "${CMAKE_CURRENT_SOURCE_DIR}/Chat"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Cli"
     "${CMAKE_CURRENT_SOURCE_DIR}/Command"
     "${CMAKE_CURRENT_SOURCE_DIR}/Common"
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
@@ -117,6 +120,19 @@ else()
     target_compile_options(RSCore PRIVATE -Wall -Wextra -Werror)
 endif()
 
+# rs: the command line and MCP server on the same commands as the app.
+add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
+set_target_properties(RedSquirrelCli PROPERTIES OUTPUT_NAME rs)
+target_link_libraries(RedSquirrelCli PRIVATE RSCore)
+if(WIN32)
+    target_link_libraries(RedSquirrelCli PRIVATE shell32)
+endif()
+if(MSVC)
+    target_compile_options(RedSquirrelCli PRIVATE /W3 /WX /utf-8)
+else()
+    target_compile_options(RedSquirrelCli PRIVATE -Wall -Wextra -Werror)
+endif()
+
 if(EXISTS "${REDSQUIRREL_THIRD_PARTY}/googletest/CMakeLists.txt")
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)   # /MD, like APACE
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
@@ -126,6 +142,7 @@ if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAgentTests.cpp
         Tests/RedSquirrelChatTests.cpp
+        Tests/RedSquirrelCliTests.cpp
         Tests/RedSquirrelCommandTests.cpp
         Tests/RedSquirrelHashTests.cpp
         Tests/RedSquirrelCppParserTests.cpp

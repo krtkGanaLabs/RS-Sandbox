@@ -1,0 +1,173 @@
+// rs: RedSquirrel on the command line, for people, scripts, CI and AI command lines (Claude Code,
+// Copilot), and "rs mcp" as an MCP server for hosts that load one. Same commands as the app.
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#include <shellapi.h>
+#endif
+
+#include "RSCore.h"
+#include "RedSquirrelCliArguments.h"
+#include "RedSquirrelCodeCommands.h"
+#include "RedSquirrelLog.h"
+#include "RedSquirrelMcpServer.h"
+#include "RedSquirrelPaths.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	// The arguments as UTF-8; on Windows argv is in the ANSI code page, so read the wide command line.
+	std::vector<std::string> Arguments(int argc, char** argv)
+	{
+#ifdef _WIN32
+		(void)argc;
+		(void)argv;
+		int count = 0;
+		wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count);
+		std::vector<std::string> arguments;
+		for (int index = 1; index < count; ++index)
+			arguments.push_back(ToUtf8(std::filesystem::path(wide[index])));
+		LocalFree(wide);
+		return arguments;
+#else
+		return std::vector<std::string>(argv + 1, argv + argc);
+#endif
+	}
+
+	void PrepareConsole(bool binaryStreams)
+	{
+#ifdef _WIN32
+		SetConsoleOutputCP(CP_UTF8);
+		if (binaryStreams)
+		{
+			_setmode(_fileno(stdin), _O_BINARY);    // MCP: exact lines, no CR added or removed
+			_setmode(_fileno(stdout), _O_BINARY);
+		}
+#else
+		(void)binaryStreams;
+#endif
+	}
+
+	void PrintHelp(const CommandRegistry& registry)
+	{
+		std::cout << "rs [--repo <folder>] [--data <folder>] [--json] [--no-index] <command> [value ...] [name=value ...]\n\n"
+			"  help [command]   this list, or one command's parameters\n"
+			"  index            update the index and say what changed\n"
+			"  mcp              serve the commands to an MCP host over stdio\n";
+		std::string area;
+		for (const Command* command : registry.List())
+		{
+			if (command->area != area)
+			{
+				area = command->area;
+				std::cout << "\n" << area << ":\n";
+			}
+			std::cout << "  " << command->name << std::string(command->name.size() < 17 ? 17 - command->name.size() : 1, ' ') << command->summary << "\n";
+		}
+	}
+
+	int RunCommand(const CommandRegistry& registry, const CliOptions& options)
+	{
+		const Command* command = registry.Find(options.command);
+		if (command == nullptr)
+		{
+			std::cerr << "Unknown command '" << options.command << "'; 'rs help' lists them\n";
+			return 2;
+		}
+		Json arguments;
+		if (const std::string problem = CliArguments(*command, options.values, arguments); !problem.empty())
+		{
+			std::cerr << problem << "\n\n" << CommandUsage(*command);
+			return 2;
+		}
+		const CommandResult result = registry.Run(command->name, arguments, { "cli", DefaultMaxTier("cli"), {}, {} });
+		if (options.json)
+			std::cout << Json{ { "ok", result.error.empty() }, { "text", result.text }, { "data", result.data }, { "error", result.error } }.dump(2) << "\n";
+		else if (result.error.empty())
+			std::cout << result.text << (result.text.empty() || result.text.back() == '\n' ? "" : "\n");
+		else
+			std::cerr << result.error << "\n";
+		return result.error.empty() ? 0 : 1;
+	}
+}
+
+int main(int argc, char** argv)
+{
+	const CliOptions options = ParseCommandLine(Arguments(argc, argv));
+	PrepareConsole(options.command == "mcp");
+	if (!options.error.empty())
+	{
+		std::cerr << options.error << "; 'rs help' shows the options\n";
+		return 2;
+	}
+	// Only problems go to stderr; stdout is the answer (and the MCP channel).
+	SetLogSink([](LogLevel level, std::string_view message)
+	{
+		if (level >= LogLevel::Warning)
+			std::cerr << "[RedSquirrel] " << message << "\n";
+	});
+
+	CoreSettings settings;
+	const std::filesystem::path dataFolder = options.dataFolder.empty() ? DefaultDataFolder() : options.dataFolder;
+	settings.storage.databaseFile = dataFolder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+
+	std::error_code error;
+	const std::filesystem::path root = std::filesystem::weakly_canonical(options.repository, error);
+	const RepositoryRecord repository = core.Repositories().Upsert(ToUtf8(root.filename()), ToUtf8(root));
+	const auto refresh = [&core, &repository]
+	{
+		return IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+	};
+
+	int exitCode = 0;
+	if (options.command == "index")
+	{
+		const IndexRun run = refresh();
+		std::cout << IndexStatusName(run.status) << ": " << run.filesTotal << " files, " << run.filesParsed << " parsed, "
+			<< run.filesFailed << " failed, " << run.symbolsWritten << " symbols, " << run.edgesWritten << " edges written\n";
+		if (!run.error.empty())
+			std::cerr << run.error << "\n";
+		exitCode = run.status == IndexStatus::Completed ? 0 : 1;
+	}
+	else
+	{
+		if (options.refreshIndex && options.command != "help")
+			refresh();
+		CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
+		GraphQueries graph(core.GetDatabase(), core.Settings().retrieval.minEdgeConfidence);
+		CommandRegistry registry({ repository.id, root }, std::make_shared<ActivityLog>(dataFolder / "Activity"));
+		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
+
+		if (options.command == "help" && options.values.empty())
+			PrintHelp(registry);
+		else if (options.command == "help")
+		{
+			const Command* command = registry.Find(options.values.front());
+			std::cout << (command != nullptr ? CommandUsage(*command) : "Unknown command '" + options.values.front() + "'\n");
+		}
+		else if (options.command == "mcp")
+		{
+			McpServer server(registry, [&refresh] { refresh(); });
+			server.Serve(std::cin, std::cout);
+		}
+		else
+			exitCode = RunCommand(registry, options);
+	}
+	core.Stop();
+	return exitCode;
+}

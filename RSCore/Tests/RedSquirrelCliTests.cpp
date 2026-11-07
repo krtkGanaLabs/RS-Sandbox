@@ -1,0 +1,87 @@
+#include <gtest/gtest.h>
+
+#include <sstream>
+
+#include "RedSquirrelCliArguments.h"
+#include "RedSquirrelMcpServer.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	Command Lookup()
+	{
+		return { "code", "lookup", "Looks a symbol up",
+			{ { "symbol", ParameterKind::Text, "Name", true, {}, {}, {}, {} },
+			  { "limit", ParameterKind::Integer, "At most", false, 5, {}, 1.0, 50.0 },
+			  { "kinds", ParameterKind::List, "Which kinds", false, {}, {}, {}, {} } },
+			CommandTier::Navigate, [](const Json& arguments)
+			{
+				CommandResult result;
+				result.text = arguments["symbol"].get<std::string>() + " x" + std::to_string(arguments["limit"].get<int>());
+				return result;
+			} };
+	}
+
+	Command Approve()
+	{
+		return { "flow", "approve", "Approves the waiting plan", {}, CommandTier::Approve, [](const Json&) { return CommandResult{}; } };
+	}
+}
+
+TEST(RedSquirrelCli, TheCommandLineIsReadIntoOptionsAndArguments)
+{
+	const CliOptions options = ParseCommandLine({ "--json", "--repo", "/work/apace", "lookup", "Axis::Home", "limit=3", "kinds=function,class" });
+	EXPECT_EQ(options.error, "");
+	EXPECT_TRUE(options.json);
+	EXPECT_EQ(options.repository, std::filesystem::path("/work/apace"));
+	EXPECT_EQ(options.command, "lookup");
+	EXPECT_EQ(ParseCommandLine({}).command, "help");
+	EXPECT_NE(ParseCommandLine({ "--fast", "lookup" }).error, "");
+
+	Json arguments;
+	EXPECT_EQ(CliArguments(Lookup(), options.values, arguments), "");
+	EXPECT_EQ(arguments, Json({ { "symbol", "Axis::Home" }, { "limit", 3 }, { "kinds", { "function", "class" } } }));
+	EXPECT_EQ(CliArguments(Lookup(), { "Home", "limit=3x" }, arguments), "'limit' must be a whole number, not '3x'");
+	EXPECT_EQ(CliArguments(Lookup(), { "Home", "Move" }, arguments), "Too many values for lookup; see 'rs help lookup'");
+	EXPECT_NE(CommandUsage(Lookup()).find("lookup <symbol> [limit=...] [kinds=...]"), std::string::npos);
+}
+
+TEST(RedSquirrelCli, TheMcpServerOffersOnlyWhatTheHostMayRun)
+{
+	CommandRegistry registry({ "repo", {} }, nullptr);
+	registry.Add(Lookup());
+	registry.Add(Approve());
+	int refreshes = 0;
+	McpServer server(registry, [&] { ++refreshes; });
+
+	const Json initialized = *server.Handle({ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "initialize" },
+		{ "params", { { "protocolVersion", "2025-03-26" }, { "clientInfo", { { "name", "claude-code" } } } } } });
+	EXPECT_EQ(initialized["result"]["protocolVersion"], "2025-03-26");
+	EXPECT_TRUE(initialized["result"]["capabilities"].contains("tools"));
+	EXPECT_FALSE(server.Handle({ { "jsonrpc", "2.0" }, { "method", "notifications/initialized" } }).has_value());
+
+	const Json listed = *server.Handle({ { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "tools/list" } });
+	ASSERT_EQ(listed["result"]["tools"].size(), 1u);   // approve is for people only
+	EXPECT_EQ(listed["result"]["tools"][0]["name"], "lookup");
+	EXPECT_EQ(listed["result"]["tools"][0]["inputSchema"]["required"], Json::array({ "symbol" }));
+
+	const Json called = *server.Handle({ { "jsonrpc", "2.0" }, { "id", 3 }, { "method", "tools/call" },
+		{ "params", { { "name", "lookup" }, { "arguments", { { "symbol", "Home" } } } } } });
+	EXPECT_EQ(called["result"]["content"][0]["text"], "Home x5");
+	EXPECT_EQ(called["result"]["isError"], false);
+	EXPECT_EQ(refreshes, 1);
+
+	const Json refused = *server.Handle({ { "jsonrpc", "2.0" }, { "id", 4 }, { "method", "tools/call" },
+		{ "params", { { "name", "approve" }, { "arguments", Json::object() } } } });
+	EXPECT_EQ(refused["result"]["isError"], true);
+	EXPECT_NE(refused["result"]["content"][0]["text"].get<std::string>().find("mcp:claude-code does not have"), std::string::npos);
+	EXPECT_EQ(refreshes, 1);   // at most once every few seconds
+
+	EXPECT_EQ((*server.Handle({ { "jsonrpc", "2.0" }, { "id", 5 }, { "method", "resources/list" } }))["error"]["code"], -32601);
+
+	std::istringstream input("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\r\nnot json\n");
+	std::ostringstream output;
+	server.Serve(input, output);
+	EXPECT_EQ(output.str(), "{\"id\":7,\"jsonrpc\":\"2.0\",\"result\":{}}\n{\"error\":{\"code\":-32700,\"message\":\"Not valid JSON\"},\"id\":null,\"jsonrpc\":\"2.0\"}\n");
+}
