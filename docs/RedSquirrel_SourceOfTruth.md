@@ -423,7 +423,7 @@ sequenceDiagram
 | Command registry, policy, activity log, code commands, `rs` CLI, `rs mcp` | done |
 | UI, settings, flow and APACE-navigation command sets; activity log packing | planned |
 | Views without AI: code map, impact view, navigator, review helper | planned |
-| Solution reader in C++ | planned |
+| Solution reader (.sln, .vcxproj, .filters) for the Solution Explorer | done |
 | Panels on RSCore (repositories, index status, files, code viewer with tree-sitter colours, atlas, memory, pins, working set); models editable in Settings and kept in `app_config`; Python removed | done; undo/redo, git status count and the solution reader wait for the git and solution ports |
 | Node editor canvas (imgui-node-editor 0.9.2) | planned |
 | Generic settings layer | planned |
@@ -437,7 +437,7 @@ sequenceDiagram
 2. Hook `rs` / `rs mcp` into the AI command lines (instruction files, MCP config) and measure: about 20 real questions, with and without the tools.
 3. Views without AI on the existing queries: code map, impact view, navigator, review helper.
 4. View, settings and flow command sets.
-5. Solution reader in C++ for the Solution Explorer.
+5. Atlas Explainer (figure-first views from the index) and the PR review export.
 6. First MSVC build and run of the UI (the panels are on RSCore, Python is gone).
 7. Netherlands server through RedSquirrel: read-only allowlist first, motion only behind a sim gate and an approval.
 8. Later, when needed: node editor canvas, generic settings layer on the command descriptors, local models.
