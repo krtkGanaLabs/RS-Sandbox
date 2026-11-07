@@ -1,6 +1,8 @@
 #include "RedSquirrelViewCommands.h"
 
 #include "RedSquirrelExplainView.h"
+#include "RedSquirrelReport.h"
+#include "RedSquirrelPaths.h"
 #include "RedSquirrelReview.h"
 
 namespace redsquirrel
@@ -46,6 +48,36 @@ namespace redsquirrel
 				CommandResult result;
 				result.data = ReviewToJson(report);
 				result.text = arguments["format"] == "json" ? result.data.dump(1) : ReviewToMarkdown(report);
+				return result;
+			} });
+	
+		registry.Add({ "view", "export_report",
+			"Make a report file (.rsreport.md) to share: your text plus pictures of the code drawn from the index and embedded in the file. "
+			"Write the findings in text; list the pictures as 'kind' or 'kind:target', e.g. 'module_map', 'call_flow:Axis::Home', 'file_impact:motion/Axis.h'.",
+			{ { "title", ParameterKind::Text, "The report's title", true, {}, {}, {}, {} },
+			  { "text", ParameterKind::Text, "Findings in Markdown, shown before the pictures", false, "", {}, {}, {} },
+			  { "views", ParameterKind::List, "Pictures to include, 'kind' or 'kind:target'", false, Json::array(), {}, {}, {} },
+			  { "author", ParameterKind::Text, "Who made it", false, "", {}, {}, {} } },
+			CommandTier::Navigate, [sources](const Json& arguments)
+			{
+				Report report{ arguments["title"].get<std::string>(), ToUtf8(sources.root.filename()), arguments["author"].get<std::string>(), {}, {} };
+				if (const std::string text = arguments["text"].get<std::string>(); !text.empty())
+					report.sections.push_back({ "Findings", text, false, {} });
+				for (const Json& item : arguments["views"])
+				{
+					const std::string wanted = item.get<std::string>();
+					const size_t colon = wanted.find(':');
+					const std::string target = colon == std::string::npos ? std::string() : wanted.substr(colon + 1);
+					ExplainView view = MakeExplainView(sources.database, sources.graph, sources.repositoryId, wanted.substr(0, colon), target, {}, sources.minConfidence);
+					if (!view.error.empty())
+						return CommandResult::Failed(wanted + ": " + view.error);
+					report.sections.push_back({ view.title, {}, true, std::move(view) });
+				}
+				if (report.sections.empty())
+					return CommandResult::Failed("Give text or at least one view");
+				CommandResult result;
+				result.text = ReportToMarkdown(report);
+				result.data = ReportDataFromMarkdown(result.text);
 				return result;
 			} });
 	}

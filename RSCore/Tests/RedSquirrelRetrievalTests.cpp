@@ -9,6 +9,7 @@
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelReport.h"
 #include "RedSquirrelSlicer.h"
 #include "RedSquirrelTokens.h"
 
@@ -246,4 +247,27 @@ TEST_F(RetrievalTest, ClassTreesIncludeCyclesFileDependentsAndMermaidComeFromThe
 	EXPECT_EQ(mermaid.find("<script>"), std::string::npos);   // repository text is escaped
 	EXPECT_NE(mermaid.find("#lt;script#gt;#quot;x#quot;"), std::string::npos);
 	EXPECT_NE(mermaid.find(":::focus"), std::string::npos);
+}
+
+TEST_F(RetrievalTest, AReportCarriesItsPicturesAndItsDataInOneFile)
+{
+	EXPECT_EQ(Base64("Man"), "TWFu");
+	EXPECT_EQ(Base64("Ma"), "TWE=");
+	EXPECT_EQ(Base64("M"), "TQ==");
+
+	GraphQueries graph = Graph();
+	Report report{ "Start \"sequence\"", "demo", "karthik", "2026-11-08T10:00:00Z", {} };
+	report.sections.push_back({ "Findings", "StartMachine homes every axis.", false, {} });
+	ExplainView flow = CallFlow(graph, repository.id, "StartMachine");
+	report.sections.push_back({ flow.title, {}, true, flow });
+	const std::string markdown = ReportToMarkdown(report);
+
+	EXPECT_EQ(markdown.rfind("---\ntitle: \"Start \\\"sequence\\\"\"\n", 0), 0u);
+	EXPECT_NE(markdown.find("\n## Findings\n\nStartMachine homes every axis.\n"), std::string::npos);
+	EXPECT_NE(markdown.find("](data:image/svg+xml;base64,"), std::string::npos);   // embedded, no file next to it
+	const Json data = ReportDataFromMarkdown(markdown);
+	ASSERT_TRUE(data.is_object());
+	EXPECT_EQ(data["sections"].size(), 2u);
+	EXPECT_EQ(ExplainFromJson(data["sections"][1]["view"]).nodes.size(), flow.nodes.size());
+	EXPECT_TRUE(ReportDataFromMarkdown("no data").is_null());
 }

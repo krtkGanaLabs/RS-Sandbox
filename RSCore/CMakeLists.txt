@@ -64,6 +64,7 @@ add_library(RSCore STATIC
     Overview/RedSquirrelGraphLayout.cpp
     Review/RedSquirrelReview.cpp
     Overview/RedSquirrelProfile.cpp
+    Overview/RedSquirrelReport.cpp
     Retrieval/RedSquirrelContextBuilder.cpp
     Retrieval/RedSquirrelContextSeed.cpp
     Retrieval/RedSquirrelGraphQueries.cpp
