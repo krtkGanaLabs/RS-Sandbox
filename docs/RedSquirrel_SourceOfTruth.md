@@ -47,7 +47,7 @@ flowchart TB
         Overview
         Retrieval
         Flow
-        Llm[Llm - in progress]
+        Llm
     end
     Core --> RSCore
     Storage --> DB[(SQLite, WAL<br/>per-user data folder)]
@@ -69,7 +69,7 @@ RSCore/
   Overview/            atlas and repository profile
   Retrieval/           search, graph queries, slicer, context builder, context seed
   Flow/                node model, registry, graph, XML, runner
-  Llm/                 chat types, HTTP transport, providers (in progress)
+  Llm/                 chat types, HTTP transport, providers, recorded transport
   Tests/               googletest suites, one per area
 ui/imgui/              ImGui front end (still on the Python bridge; to be rewired)
 integration/apace/     APACE plugin glue
@@ -217,7 +217,7 @@ stateDiagram-v2
 - Every step is checkpointed to `flow_runs` (`RunSnapshot::Encode/Decode`), so a run resumes after a restart.
 - `Steer` puts a note into the running node's mailbox (the user typing during a run).
 
-### 5.7 Llm — providers (in progress)
+### 5.7 Llm — providers
 
 ```mermaid
 flowchart LR
@@ -231,11 +231,12 @@ flowchart LR
 ```
 
 - **Neutral types** (`RedSquirrelChat.h`, written): `ChatMessage`, `ChatRole`, `ToolCall`, `ToolSchema`, `ChatRequest`, `TokenUsage`, `ModelTurn` (errors as a string, empty = success).
-- **Transport** (`RedSquirrelHttp`, written): `HttpTransport` interface, `RetryPolicy`, `PostWithRetries` (429/500/502/503/504/529 and failed connections; backoff 1, 2, 4… up to 16 s; no retry once streaming has started), `SseReader`. WinHTTP on Windows (**in progress**, uses the system proxy); `MissingTransport` elsewhere.
-- **Anthropic** (**in progress**): `/v1/messages`, `x-api-key`, `anthropic-version: 2023-06-01`, `cache_control: ephemeral` on the system prompt and last tool, content blocks with `tool_use` / `tool_result`, streaming.
-- **OpenAI-compatible** (**in progress**): `/chat/completions`, Bearer key, `tool_calls` with JSON-string arguments, `stream_options.include_usage`. Covers most hosted and self-hosted servers.
-- **ProviderSettings** (**planned**): kind, base URL, model, API key environment variable, max tokens, temperature, prompt caching, timeout, retries. Keys are read from the environment, never stored.
-- **Test doubles**: Capture (records the request) and Replay (returns a recorded reply). No network in tests.
+- **Transport** (`RedSquirrelHttp`, written): `HttpTransport` interface, `RetryPolicy`, `PostWithRetries` (429/500/502/503/504/529 and failed connections; backoff 1, 2, 4… up to 16 s; no retry once streaming has started), `SseReader`. WinHTTP on Windows (`RedSquirrelWinHttp.cpp`, system proxy, cancel checked between reads; not yet built on Windows); `MissingTransport` elsewhere.
+- **Anthropic** (`AnthropicFormat`): `/v1/messages`, `x-api-key`, `anthropic-version: 2023-06-01`, `cache_control: ephemeral` on the system prompt and last tool, content blocks with `tool_use` / `tool_result`, streaming.
+- **OpenAI-compatible** (`OpenAiFormat`): `/chat/completions`, Bearer key, `tool_calls` with JSON-string arguments, `stream_options.include_usage`. Covers most hosted and self-hosted servers.
+- **ChatProvider** runs one request: builds the body, posts with retries, streams text to a callback, returns a `ModelTurn`.
+- **ProviderSettings** (in `CoreSettings::providers`): name, kind, base URL, model, API key environment variable, stream, prompt caching, timeout, retries. Keys are read from the environment, never stored. Max tokens and temperature travel with each `ChatRequest`.
+- **Test double**: `RecordedTransport` keeps every request and answers with queued replies. No network in tests.
 - **Tools** (**planned**): a registry of tools backed by Retrieval and the graph (search, callers, slice, open file, propose diff). Each tool has a `ToolSchema` and a C++ handler.
 - **MCP** (**planned**): RedSquirrel as a client of the existing APACE remote-control MCP server; its own MCP server later, if needed. Both can work side by side.
 - **Local models** (**planned**): llama.cpp behind a build flag, GGUF files; production models of EU/US origin with an open licence. The Qwen GGUF in `third_party/GGUF` is only for plumbing tests.
@@ -349,8 +350,8 @@ sequenceDiagram
 | Retrieval: search, graph queries, slicer, context builder, seed | done |
 | Flow: model, registry, graph, XML, runner, checkpoints, steering | done |
 | Mailbox, threading rules | done |
-| Llm: chat types, retries, SSE | written, not yet in CMake |
-| Llm: WinHTTP, Anthropic, OpenAI-compatible, tests | in progress |
+| Llm: chat types, retries, SSE, Anthropic, OpenAI-compatible, recorded transport, tests | done |
+| Llm: WinHTTP transport | written, waiting for the first MSVC build |
 | Agent and Tool nodes, tool registry, Ask/Build flows | planned |
 | Chat ↔ flow link | planned |
 | Viewer, solution reader, git in C++ | planned |
@@ -362,7 +363,7 @@ sequenceDiagram
 
 ## 12. Roadmap
 
-1. Finish providers (WinHTTP, Anthropic, OpenAI-compatible, Capture/Replay tests), add Llm to CMake.
+1. First MSVC build (RSCore, tests, WinHTTP) and a live call to each provider.
 2. Agent and Tool nodes, tool registry, default Ask and Build flows.
 3. Chat ↔ flow link: flow picker, cards, approvals, steering.
 4. Port viewer, solution reader and git to C++.
