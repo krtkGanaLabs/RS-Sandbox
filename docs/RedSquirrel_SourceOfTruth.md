@@ -48,6 +48,7 @@ flowchart TB
         Retrieval
         Flow
         Agent
+        Chat
         Llm
     end
     Core --> RSCore
@@ -70,7 +71,8 @@ RSCore/
   Overview/            atlas and repository profile
   Retrieval/           search, graph queries, slicer, context builder, context seed
   Flow/                node model, registry, graph, XML, runner
-  Agent/               Agent and Tool nodes, tool registry, code tools, default Ask and Build flows
+  Agent/               Agent and Tool nodes, tool registry, code tools, default flows, flow library
+  Chat/                chat service: messages start flow runs, events for the UI, notes, approvals
   Llm/                 chat types, HTTP transport, providers, recorded transport
   Tests/               googletest suites, one per area
 ui/imgui/              ImGui front end (still on the Python bridge; to be rewired)
@@ -291,9 +293,14 @@ sequenceDiagram
     Run-->>Chat: Done → final answer
 ```
 
-- The **flow picker** replaces the old Ask/Build toggle. Default flows: **Ask** (seed → agent with read-only tools → answer) and **Build** (seed → plan agent → approval → edit agent → diff approval → apply) (**planned**).
-- Team flows live in `.redsquirrel/flows/` in the repository; personal flows in the user's data folder.
-- A message starts a `FlowRun` linked to its conversation; the run's events become the card's steps.
+`ChatService` (one per open repository) does this; the UI only draws.
+
+- **Send** starts the chosen flow with three values: `question`, `context` (the context seed, built locally) and `history` (the newest earlier messages, up to 3000 characters). While a run works, a new message becomes a **note**: it is handed to the working agent on a helper thread (the UI never waits) and a `Note` event says whether the agent took it. While a run waits or is paused, `Send` answers `Busy`.
+- **Events** (`Started`, `Step`, `Text`, `ToolCall`, `Waiting`, `Paused`, `Finished`, `Cancelled`, `Note`) are queued by the run threads and taken by the UI thread once per frame (`TakeEvents`). `Waiting` carries the plan or diff the approval node shows; `Finished` carries the reply (the `answer` value, or the last approved value), already saved as a message, and the run's token usage.
+- **Decide / Continue / Cancel** act on the conversation's run. **Reopen** carries on a run that waited or was paused when the app closed (closing never cancels a waiting run).
+- **Flow picker**: `FlowLibrary` lists the built-in Ask and Build, the team's flows in `.redsquirrel/flows/` and personal flows in the data folder. A file overrides a built-in flow of the same name, a personal one a team one.
+- Messages and conversations are stored by `ConversationStore`.
+- Not yet: pinned files and the working set in the seed, the ImGui cards on top of these events.
 
 ## 7. Data
 
@@ -316,7 +323,8 @@ The shared index lets a teammate skip parsing: files with the same SHA-256 and p
 | | doc_chunks (FTS5) | DocumentStore |
 | | repo_profile, repo_profile_source, atlas | Overview |
 | | working_set, pinned_context | WorkingSetStore / Retrieval |
-| | conversations, messages, memory | chat (**to be ported**) |
+| | conversations, messages | ConversationStore |
+| | memory | (**to be ported**) |
 | | change_proposals, proposal_files | Build flow (**to be ported**) |
 | | traces, trace_steps, app_config | diagnostics, settings |
 | 0010_file_facts | file_facts | FactStore |
@@ -361,7 +369,7 @@ sequenceDiagram
 
 ## 10. Testing
 
-- googletest suites per area: Hash, Storage, Index, TreeSitter, CppParser, IndexPipeline, Document, Resolver, Overview, Retrieval, Flow, Mailbox, Llm, Agent, CodeTools.
+- googletest suites per area: Hash, Storage, Index, TreeSitter, CppParser, IndexPipeline, Document, Resolver, Overview, Retrieval, Flow, Mailbox, Llm, Agent, CodeTools, Chat.
 - Threaded tests repeated (`--gtest_repeat=30`).
 - Model calls tested with Capture/Replay, never the network.
 - Bugs fixed while porting from Python, now covered by tests: hashes saved before comparing (no re-parse), graph neighbours ranked above named symbols, doubled namespaces, stale `doc_chunks` after deleting documents.
@@ -380,7 +388,8 @@ sequenceDiagram
 | Llm: WinHTTP transport | written, waiting for the first MSVC build |
 | Agent and Tool nodes, tool registry, code tools, Ask/Build flows | done |
 | Applying an approved diff (git tools) | planned |
-| Chat ↔ flow link | planned |
+| Chat ↔ flow link in RSCore (service, events, notes, reopen, flow library, conversations) | done |
+| Chat cards in the ImGui UI on top of the events | planned |
 | Viewer, solution reader, git in C++ | planned |
 | UI rewired to RSCore (drop Python bridge), delete Python | planned |
 | Node editor canvas (imgui-node-editor 0.9.2) | planned |
@@ -391,7 +400,7 @@ sequenceDiagram
 ## 12. Roadmap
 
 1. First MSVC build (RSCore, tests, WinHTTP) and a live call to each provider.
-2. Chat ↔ flow link: flow picker, cards, approvals, steering; the seed goes into the `context` value.
+2. Draw the chat on `ChatService` events: flow picker, reply cards with phase pills, plan and diff cards, notes.
 3. Port viewer, solution reader and git to C++; a tool node that applies an approved diff.
 4. Rewire the ImGui UI to `RSCore`; delete the Python code.
 5. Node editor canvas for flows (APACE's `imgui_node_editor` 0.9.2, own editor context).
