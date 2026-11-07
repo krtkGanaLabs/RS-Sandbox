@@ -2,6 +2,8 @@
 
 #include <array>
 #include <functional>
+#include <mutex>
+#include <future>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
@@ -80,6 +82,22 @@ namespace redsquirrel
 		void DrawFileChips(const RedSquirrelTheme& theme, const std::vector<ChatCitation>& files, float width);
 		void DrawInput(const RedSquirrelTheme& theme);
 		void Send();
+		// Starts the question in a flow; Auto is decided before this.
+		void SendTo(const std::string& flow, const std::string& question);
+		// Quick tasks (titles, the Auto flow) run on their own threads; their answers come back here and
+		// are taken once per frame, so the chat never waits for them.
+		struct QuickResult
+		{
+			std::string kind;   // "title" or "flow"
+			std::string conversationId;
+			std::string question;
+			std::string answer;
+		};
+		void RunQuick(std::function<QuickResult()> task);
+		void TakeQuickResults();
+		std::mutex quickMutex;
+		std::vector<QuickResult> quickResults;
+		std::vector<std::future<void>> quickTasks;
 		void Decide(const char* decision);
 		void TryAgain();
 		void TakeChatEvents();

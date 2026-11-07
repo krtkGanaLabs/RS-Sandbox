@@ -462,6 +462,23 @@ namespace redsquirrel
 		}
 		if (!localModelMessage.empty())
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", localModelMessage.c_str());
+
+		ImGui::Separator();
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+			"Quick tasks: conversation titles, commit messages and the Auto flow. Each waits at most 2.5 s, then RedSquirrel's own rule is used.");
+		const std::string current = bridge.QuickModelName();
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(260.0f));
+		if (ImGui::BeginCombo("Quick tasks use", current.empty() ? "nothing (rules only)" : current.c_str()))
+		{
+			if (ImGui::Selectable("nothing (rules only)", current.empty()))
+				bridge.SetQuickModel("");
+			for (const ProviderRow& provider : providers)
+				if (ImGui::Selectable(provider.name.c_str(), provider.name == current))
+					bridge.SetQuickModel(provider.name);
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		ImGui::TextDisabled("a local model is best: it is fast and costs nothing");
 	}
 
 	void GUI_RedSquirrelSettings::DrawChanges(const RedSquirrelTheme& theme)

@@ -159,17 +159,71 @@ namespace redsquirrel
 		}
 		std::fill(input.begin(), input.end(), '\0');
 		scrollToBottom = true;
+		const std::shared_ptr<const QuickModel> quick = session.Quick();
 		if (conversationId.empty())
 		{
-			conversationId = session.Conversations().Create(session.RepositoryId(), question.substr(0, 60)).id;
+			conversationId = session.Conversations().Create(session.RepositoryId(), TitleFallback(question)).id;
 			if (conversationsChanged)
 				conversationsChanged();
+			if (quick)
+				RunQuick([quick, id = conversationId, question] { return QuickResult{ "title", id, question, quick->Title(question) }; });
 		}
-		switch (session.Chat().Send(conversationId, selectedFlow, question, selectedModel))
+		if (selectedFlow != "Auto")
+			SendTo(selectedFlow, question);
+		else if (!quick)
+			SendTo(FlowByKeywords(question), question);
+		else
+		{
+			timeline.AddUserMessage(question);   // shown at once; the flow follows when the quick model has chosen
+			RunQuick([quick, id = conversationId, question] { return QuickResult{ "flow", id, question, quick->ChooseFlow(question) }; });
+		}
+	}
+
+	void GUI_RedSquirrelChat::RunQuick(std::function<QuickResult()> task)
+	{
+		for (auto done = quickTasks.begin(); done != quickTasks.end();)   // drop the finished ones
+			done = done->wait_for(std::chrono::seconds(0)) == std::future_status::ready ? quickTasks.erase(done) : std::next(done);
+		quickTasks.push_back(std::async(std::launch::async, [this, task = std::move(task)] {
+			QuickResult result = task();
+			std::scoped_lock lock(quickMutex);
+			quickResults.push_back(std::move(result));
+		}));
+	}
+
+	void GUI_RedSquirrelChat::TakeQuickResults()
+	{
+		std::vector<QuickResult> results;
+		{
+			std::scoped_lock lock(quickMutex);
+			results.swap(quickResults);
+		}
+		for (const QuickResult& result : results)
+		{
+			if (result.kind == "title" && session.IsOpen())
+			{
+				session.Conversations().Rename(result.conversationId, result.answer);
+				if (conversationsChanged)
+					conversationsChanged();
+			}
+			else if (result.kind == "flow" && result.conversationId == conversationId)
+			{
+				timeline.AddNotice("Auto chose " + result.answer + ".");
+				SendTo(result.answer, result.question);
+			}
+		}
+	}
+
+	void GUI_RedSquirrelChat::SendTo(const std::string& flow, const std::string& question)
+	{
+		if (!session.IsOpen())
+			return;
+		const bool shownAlready = selectedFlow == "Auto" && session.Quick() != nullptr;
+		switch (session.Chat().Send(conversationId, flow, question, selectedModel))
 		{
 		case SendOutcome::Started:
-			timeline.AddUserMessage(question);
-			timeline.BeginReply(selectedFlow + (selectedModel.empty() ? "" : " · " + selectedModel));
+			if (!shownAlready)
+				timeline.AddUserMessage(question);
+			timeline.BeginReply(flow + (selectedModel.empty() ? "" : " · " + selectedModel));
 			canTryAgain = false;
 			break;
 		case SendOutcome::Steered:
@@ -180,7 +234,7 @@ namespace redsquirrel
 			timeline.AddNotice("A plan or change waits for your decision, or the last step failed; decide or try again first.");
 			break;
 		case SendOutcome::UnknownFlow:
-			timeline.AddNotice("There is no flow called " + selectedFlow + ".");
+			timeline.AddNotice("There is no flow called " + flow + ".");
 			break;
 		}
 	}
@@ -218,6 +272,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::TakeChatEvents()
 	{
+		TakeQuickResults();
 		if (!session.IsOpen())
 			return;
 		for (const ChatEvent& event : session.Chat().TakeEvents())
@@ -841,6 +896,10 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(theme.metrics.Scaled(160.0f));
 		if (ImGui::BeginCombo("##RedSquirrelFlow", selectedFlow.c_str()))
 		{
+			if (ImGui::Selectable("Auto", selectedFlow == "Auto"))
+				selectedFlow = "Auto";
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Ask or Build, chosen for each message: by the quick model when one is set, else by its first word");
 			if (session.IsOpen())
 			{
 				for (const FlowEntry& flow : session.Flows())

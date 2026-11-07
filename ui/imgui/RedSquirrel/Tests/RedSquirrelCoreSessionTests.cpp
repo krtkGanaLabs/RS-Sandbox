@@ -28,6 +28,14 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		EXPECT_EQ(session.Flows().size(), 2u);
 		EXPECT_EQ(session.ProviderNames(), std::vector<std::string>{ "Claude" });
 		EXPECT_EQ(session.Commands().List("code").size(), 9u);
+		EXPECT_EQ(session.Quick(), nullptr);   // no quick model until one is chosen
+		session.SetQuickModel("Claude");
+		ASSERT_NE(session.Quick(), nullptr);
+		EXPECT_EQ(session.Quick()->Name(), "Claude");
+		EXPECT_EQ(session.QuickModelName(), "Claude");   // kept in the app config
+		session.SetQuickModel("No such model");
+		EXPECT_EQ(session.Quick(), nullptr);
+		session.SetQuickModel("");
 
 		const std::string conversation = session.Conversations().Create(session.RepositoryId(), "Homing").id;
 		ASSERT_EQ(session.Chat().Send(conversation, "Ask", "Where is Home?"), SendOutcome::Started);

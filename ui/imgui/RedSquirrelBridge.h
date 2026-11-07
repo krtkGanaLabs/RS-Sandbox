@@ -124,6 +124,9 @@ public:
     void StartLocalModel();
     void StopLocalModel();
     LocalModelServer::Status LocalModelState() const { return localModel_.State(); }
+    // The model for quick tasks (titles, commit messages, the Auto flow); empty is none. UI thread.
+    std::string QuickModelName() const { return session_.QuickModelName(); }
+    void SetQuickModel(const std::string& providerName) { session_.SetQuickModel(providerName); }
     std::string LocalModelAddress() const { return localModel_.Address(); }
     // Where an approved change goes: "commit" (a commit on an llmgen/ branch) or "working_tree"
     // (uncommitted on the current branch, for Visual Studio's Git Changes). UI thread, immediate.

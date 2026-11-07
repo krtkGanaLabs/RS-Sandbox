@@ -3,6 +3,7 @@
 #include <system_error>
 
 #include "RedSquirrelGitCommands.h"
+#include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -65,6 +66,9 @@ namespace redsquirrel
 		AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, root, active.retrieval.chunkContextLines });
 		AddGitCommands(*commands, root, [] {
 			return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");   // Settings > Changes; read on every apply
+		}, [holder = quickModel](const std::string& summary, const std::vector<std::string>& files) {
+			const std::shared_ptr<const QuickModel> quick = holder->Get();   // the quick model words it, else the template
+			return quick ? quick->CommitMessage(summary, files) : CommitMessage(summary, files);
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		std::string remoteError;
@@ -87,6 +91,7 @@ namespace redsquirrel
 
 		providersLoaded = false;   // the saved list belongs to this core's database
 		BuildProviders();
+		SetQuickModel(QuickModelName());
 
 		chat = std::make_unique<ChatService>(ChatSetup{ repository.id, root, core.Conversations(), core.FlowRuns(), *flows,
 			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions });
@@ -124,6 +129,7 @@ namespace redsquirrel
 			BuildProviders();
 			chat->SetProviders(providers);
 		}
+		SetQuickModel(QuickModelName());   // its settings may have changed with the list
 		return "";
 	}
 
@@ -141,5 +147,24 @@ namespace redsquirrel
 		for (const ProviderSettings& provider : Providers())
 			names.push_back(provider.name);
 		return names;
+	}
+
+	std::string RedSquirrelCoreSession::QuickModelName() const
+	{
+		if (!RSCore::Instance().IsRunning())
+			return {};
+		return RSCore::Instance().AppConfig().Get("quick_model").value_or("");
+	}
+
+	void RedSquirrelCoreSession::SetQuickModel(const std::string& providerName)
+	{
+		if (RSCore::Instance().IsRunning())
+			RSCore::Instance().AppConfig().Set("quick_model", providerName);
+		std::shared_ptr<const QuickModel> model;
+		if (!providerName.empty())
+			for (const ProviderSettings& provider : Providers())
+				if (provider.name == providerName)
+					model = std::make_shared<QuickModel>(provider, std::shared_ptr<HttpTransport>(MakeSystemTransport()));
+		quickModel->Set(std::move(model));
 	}
 }

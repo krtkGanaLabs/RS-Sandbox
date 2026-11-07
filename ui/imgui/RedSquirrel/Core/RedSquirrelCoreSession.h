@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "RSCore.h"
+#include "RedSquirrelQuickModel.h"
 #include "RedSquirrelRemoteTools.h"
 #include "RedSquirrelChatService.h"
 #include "RedSquirrelCodeCommands.h"
@@ -42,6 +43,11 @@ namespace redsquirrel
 		// RSCore must be running (the bridge starts it); a repository need not be open.
 		std::vector<ProviderSettings> Providers();
 		std::string SaveProviders(const Json& rows);   // a reason when the list cannot be used
+		// The model for quick tasks (titles, commit messages, the Auto flow), by provider name; empty is
+		// none. Saved in the app config. Quick() is null when there is none.
+		void SetQuickModel(const std::string& providerName);
+		std::string QuickModelName() const;
+		std::shared_ptr<const QuickModel> Quick() const { return quickModel->Get(); }
 		std::vector<std::string> ProviderNames();
 
 	private:
@@ -59,6 +65,7 @@ namespace redsquirrel
 		std::shared_ptr<ToolRegistry> tools;
 		std::shared_ptr<ToolRegistry> actions;   // apply_diff for the Build flow's Apply step, after a person approved
 		std::vector<std::shared_ptr<McpClient>> remoteClients;   // other MCP servers, behind their tiers
+		std::shared_ptr<QuickModelHolder> quickModel = std::make_shared<QuickModelHolder>();   // read by flows too
 		std::unique_ptr<FlowRegistry> registry;
 		std::unique_ptr<FlowLibrary> flows;
 		std::vector<std::shared_ptr<const ChatProvider>> providers;
