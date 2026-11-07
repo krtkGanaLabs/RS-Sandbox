@@ -70,7 +70,10 @@ namespace redsquirrel
 		// The callbacks run on the run's thread and only queue events. They hold a plain pointer:
 		// the run stops before the ActiveRun that owns it is destroyed.
 		ActiveRun* owner = active.get();
-		active->services.providers = setup.providers;
+		{
+			const std::scoped_lock lock(mutex);
+			active->services.providers = setup.providers;
+		}
 		active->services.tools = setup.tools.get();
 		active->services.onText = [this, owner](NodeId node, std::string_view text)
 		{
@@ -391,6 +394,12 @@ namespace redsquirrel
 				return true;
 		}
 		return false;
+	}
+
+	void ChatService::SetProviders(std::vector<std::shared_ptr<const ChatProvider>> providers)
+	{
+		const std::scoped_lock lock(mutex);
+		setup.providers = std::move(providers);
 	}
 
 	std::optional<RunSnapshot> ChatService::RunOf(const std::string& conversationId) const

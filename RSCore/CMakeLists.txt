@@ -63,6 +63,7 @@ add_library(RSCore STATIC
     Retrieval/RedSquirrelSearch.cpp
     Retrieval/RedSquirrelSlicer.cpp
     Retrieval/RedSquirrelTokens.cpp
+    Storage/RedSquirrelAppConfigStore.cpp
     Storage/RedSquirrelConversationStore.cpp
     Storage/RedSquirrelDatabase.cpp
     Storage/RedSquirrelDocumentStore.cpp
@@ -93,6 +94,7 @@ add_library(RSCore STATIC
     Llm/RedSquirrelHttp.cpp
     Llm/RedSquirrelOpenAi.cpp
     Llm/RedSquirrelProvider.cpp
+    Llm/RedSquirrelProviderConfig.cpp
     Llm/RedSquirrelWinHttp.cpp
 )
 target_include_directories(RSCore PUBLIC

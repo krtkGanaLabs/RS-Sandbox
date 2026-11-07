@@ -90,6 +90,8 @@ namespace redsquirrel
 
 		std::vector<ChatEvent> TakeEvents();
 		std::optional<RunSnapshot> RunOf(const std::string& conversationId) const;
+		// The models for runs started from now on; running ones keep theirs.
+		void SetProviders(std::vector<std::shared_ptr<const ChatProvider>> providers);
 		bool NoteWaiting(const std::string& conversationId) const;   // for "note waiting to be read" in the UI
 
 		// Several conversations may run at once. When the UI opens one, this says where its run is,

@@ -99,3 +99,14 @@ TEST_F(StorageTest, EachThreadGetsItsOwnConnection)
 	writer.join();
 	EXPECT_EQ(repositories.List().size(), 1u);
 }
+
+TEST_F(StorageTest, ConfigValuesAreKeptByKey)
+{
+	AppConfigStore& config = RSCore::Instance().AppConfig();
+	EXPECT_FALSE(config.Get("providers").has_value());
+	config.Set("providers", "[1]");
+	config.Set("providers", "[2]");
+	EXPECT_EQ(config.Get("providers"), "[2]");
+	config.Remove("providers");
+	EXPECT_FALSE(config.Get("providers").has_value());
+}

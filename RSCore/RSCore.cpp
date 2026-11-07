@@ -31,6 +31,7 @@ namespace redsquirrel
 		profiles = std::make_unique<ProfileStore>(*database);
 		conversations = std::make_unique<ConversationStore>(*database);
 		flowRuns = std::make_unique<FlowRunStore>(*database);
+		appConfig = std::make_unique<AppConfigStore>(*database);
 		indexing = std::make_unique<IndexService>(*database, *repositories, IndexingStores(), *profiles, settings.index);
 		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
 	}
@@ -38,6 +39,7 @@ namespace redsquirrel
 	void RSCore::Stop()
 	{
 		indexing.reset();   // first: stops its threads while the stores still exist
+		appConfig.reset();
 		flowRuns.reset();
 		conversations.reset();
 		profiles.reset();

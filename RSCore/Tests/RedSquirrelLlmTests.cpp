@@ -7,6 +7,7 @@
 #include "RedSquirrelAnthropic.h"
 #include "RedSquirrelOpenAi.h"
 #include "RedSquirrelProvider.h"
+#include "RedSquirrelProviderConfig.h"
 #include "RedSquirrelRecordedTransport.h"
 
 using namespace redsquirrel;
@@ -239,4 +240,32 @@ TEST(RedSquirrelLlm, CancelStopsAStreamedReply)
 		[&](std::string_view) { if (++pieces == 1) cancel.store(true, std::memory_order_release); }, &cancel);
 	EXPECT_EQ(turn.error, "Cancelled");
 	EXPECT_EQ(pieces, 1);
+}
+
+TEST(RedSquirrelLlm, TheModelListRoundTripsAndIsChecked)
+{
+	ProviderSettings local;
+	local.name = "Local";
+	local.kind = ProviderKind::OpenAiCompatible;
+	local.baseUrl = "http://127.0.0.1:8080/v1";
+	local.model = "qwen";
+	local.apiKeyEnv.clear();
+	const std::vector<ProviderSettings> saved = { ProviderSettings{}, local };
+
+	std::vector<ProviderSettings> read;
+	ASSERT_EQ(ProvidersFromJson(ProvidersToJson(saved), read), "");
+	ASSERT_EQ(read.size(), 2u);
+	EXPECT_EQ(read[0].name, "Claude");
+	EXPECT_EQ(read[1].kind, ProviderKind::OpenAiCompatible);
+	EXPECT_EQ(read[1].baseUrl, "http://127.0.0.1:8080/v1");
+	EXPECT_TRUE(read[1].apiKeyEnv.empty());
+
+	Json twice = ProvidersToJson(saved);
+	twice[1]["name"] = "Claude";
+	EXPECT_EQ(ProvidersFromJson(twice, read), "The name Claude is used twice");
+	EXPECT_EQ(read.size(), 2u);   // a bad list leaves the old one
+	Json badUrl = ProvidersToJson(saved);
+	badUrl[1]["base_url"] = "ftp://x";
+	EXPECT_NE(ProvidersFromJson(badUrl, read), "");
+	EXPECT_EQ(ProvidersFromJson(Json::array(), read), "The model list is empty");
 }
