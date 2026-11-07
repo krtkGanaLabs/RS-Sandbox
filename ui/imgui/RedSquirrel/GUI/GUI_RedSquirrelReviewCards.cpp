@@ -45,7 +45,8 @@ namespace redsquirrel
 #endif
 		}
 
-		void DrawRow(const RedSquirrelTheme& theme, const DiffRow& row, float gutterWidth, float rowWidth)
+		void DrawRow(const RedSquirrelTheme& theme, const DiffRow& row, float gutterWidth, float rowWidth,
+			bool singleNumber = false, bool highlighted = false)
 		{
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -59,15 +60,18 @@ namespace redsquirrel
 				ImGui::Dummy(ImVec2(rowWidth, lineHeight));
 				return;
 			}
-			if (row.kind != DiffRowKind::Context)
+			if (row.kind != DiffRowKind::Context || highlighted)
 				drawList->AddRectFilled(origin, ImVec2(origin.x + rowWidth, origin.y + lineHeight),
-					ToU32(theme.Get(row.kind == DiffRowKind::Added ? Token::DiffAdd : Token::DiffRemove)));
+					ToU32(theme.Get(highlighted ? Token::CardEnd : row.kind == DiffRowKind::Added ? Token::DiffAdd : Token::DiffRemove)));
 
 			char numbers[32];
-			std::snprintf(numbers, sizeof(numbers), "%5s %5s %c",
-				row.oldLine ? std::to_string(row.oldLine).c_str() : "",
-				row.newLine ? std::to_string(row.newLine).c_str() : "",
-				row.kind == DiffRowKind::Added ? '+' : row.kind == DiffRowKind::Removed ? '-' : ' ');
+			if (singleNumber)
+				std::snprintf(numbers, sizeof(numbers), "%5d  ", row.newLine);
+			else
+				std::snprintf(numbers, sizeof(numbers), "%5s %5s %c",
+					row.oldLine ? std::to_string(row.oldLine).c_str() : "",
+					row.newLine ? std::to_string(row.newLine).c_str() : "",
+					row.kind == DiffRowKind::Added ? '+' : row.kind == DiffRowKind::Removed ? '-' : ' ');
 			drawList->AddText(origin, ToU32(theme.Get(Token::TextMuted)), numbers);
 
 			const char* text = row.text.c_str();
@@ -225,6 +229,37 @@ namespace redsquirrel
 				ImGui::BulletText("%s", idea.c_str());
 			ImGui::TreePop();
 		}
+	}
+
+	void DrawCodeRows(const RedSquirrelTheme& theme, const std::vector<DiffRow>& rows, ImFont* codeFont, ImVec2 size,
+		int& scrollToLine, int highlightLine)
+	{
+		if (codeFont != nullptr)
+			PushCodeFont(codeFont);
+		const float lineHeight = ImGui::GetTextLineHeight();
+		const float gutterWidth = ImGui::CalcTextSize("00000  ").x;
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		if (ImGui::BeginChild("##codeRows", size, false, ImGuiWindowFlags_HorizontalScrollbar))
+		{
+			if (scrollToLine > 0)
+			{
+				ImGui::SetScrollY((std::max)(0.0f, (scrollToLine - 1) * lineHeight - ImGui::GetWindowHeight() * 0.3f));
+				scrollToLine = 0;
+			}
+			const float rowWidth = ImGui::GetContentRegionAvail().x;
+			ImGuiListClipper clipper;
+			clipper.Begin(static_cast<int>(rows.size()), lineHeight);
+			while (clipper.Step())
+				for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+				{
+					const DiffRow& row = rows[static_cast<size_t>(index)];
+					DrawRow(theme, row, gutterWidth, rowWidth, true, row.newLine == highlightLine);
+				}
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar();
+		if (codeFont != nullptr)
+			ImGui::PopFont();
 	}
 
 	void DrawDiffFile(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, int maxRows)

@@ -39,6 +39,8 @@ namespace redsquirrel
 		void SetCodeFont(ImFont* font) { codeFont = font; }
 		// Puts a question into the input for the person to edit and send.
 		void Prefill(const std::string& text);
+		// Gives a file to the current conversation as context.
+		void PinFile(const std::string& relPath);
 
 	private:
 		void DrawMessages(const RedSquirrelTheme& theme);

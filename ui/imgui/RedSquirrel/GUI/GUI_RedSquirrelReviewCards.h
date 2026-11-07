@@ -39,6 +39,11 @@ namespace redsquirrel
 
 	void DrawPlanCard(const RedSquirrelTheme& theme, PlanView& plan);
 
+	// A whole file as code: one line-number column, syntax colours, `highlightLine` tinted.
+	// `scrollToLine` is consumed (set back to 0) once the view has scrolled there.
+	void DrawCodeRows(const RedSquirrelTheme& theme, const std::vector<DiffRow>& rows, ImFont* codeFont, ImVec2 size,
+		int& scrollToLine, int highlightLine);
+
 	// `codeFont` may be null (the current font is used). Long diffs scroll inside `maxRows` rows.
 	void DrawDiffFile(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, int maxRows = 18);
 }

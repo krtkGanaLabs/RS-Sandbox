@@ -5,7 +5,8 @@
 #include "GUI_RedSquirrelAtlas.h"
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelSettings.h"
-#include "GUI_RedSquirrelSidebar.h"
+#include "GUI_RedSquirrelCodeViewer.h"
+#include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
 
@@ -24,7 +25,7 @@ namespace redsquirrel
 		void DrawWindows();           // hosted: only the RedSquirrel windows
 		void DrawMenuContents();      // items for a "RedSquirrel" menu, inside the caller's BeginMenu
 		bool WantQuit() const { return quitRequested; }
-		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); }
+		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); }
 
 	private:
 		void PumpEvents();
@@ -34,10 +35,12 @@ namespace redsquirrel
 		std::unique_ptr<GUI_RedSquirrelThemeRuntime> theme;
 		GUI_RedSquirrelSettings settings;
 		GUI_RedSquirrelChat chat;
-		GUI_RedSquirrelSidebar sidebar;
+		GUI_RedSquirrelCodeViewer code;
+		GUI_RedSquirrelNavigator navigator;
 		GUI_RedSquirrelAtlas atlas;
 		bool showChat = true;
-		bool showSidebar = true;
+		bool showNavigator = true;
+		bool showCode = true;
 		bool showAtlas = true;
 		bool darkStyle = true;
 		bool layoutChecked = false;

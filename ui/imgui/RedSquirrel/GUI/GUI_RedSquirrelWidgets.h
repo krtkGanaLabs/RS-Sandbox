@@ -19,4 +19,12 @@ namespace redsquirrel
 	void BeginCard(const RedSquirrelTheme& theme);
 	void EndCard(const RedSquirrelTheme& theme);
 	float CardInnerWidth();   // usable width inside the open card
+
+	// Square icon button for the navigator rail: soft hover, accent bar when selected.
+	bool RailButton(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* tooltip, bool selected);
+
+	// One full-width list row: rounded pill on hover or when selected, icon, label, muted trailing text.
+	// Right-click opens a context menu if the caller calls BeginPopupContextItem() right after.
+	bool NavRow(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* label,
+		const char* trailing = nullptr, bool selected = false, float indent = 0.0f, bool muted = false);
 }

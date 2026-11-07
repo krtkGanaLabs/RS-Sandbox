@@ -1,0 +1,523 @@
+#include "GUI_RedSquirrelNavigator.h"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <ctime>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr std::array<const char*, 4> kSectionNames = { "Chats", "Projects", "Explorer", "Memory" };
+		constexpr std::array<const char*, 4> kSectionIcons = { ICON_FA_COMMENTS, ICON_FA_CODE_BRANCH, ICON_FA_FOLDER_TREE, ICON_FA_BRAIN };
+
+		std::string Text(const Json& value, const char* key)
+		{
+			return (value.contains(key) && value[key].is_string() ? value[key].get<std::string>() : std::string());
+		}
+
+		std::string ShortDate(const std::string& isoTime)
+		{
+			return (isoTime.size() >= 16 ? isoTime.substr(0, 10) + " " + isoTime.substr(11, 5) : isoTime);
+		}
+
+		// "YYYY-MM-DD" for today minus `daysBack`, in local time.
+		std::string LocalDate(int daysBack)
+		{
+			const std::time_t when = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now() - std::chrono::hours(24 * daysBack));
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &when);
+#else
+			localtime_r(&when, &local);
+#endif
+			char text[16];
+			std::strftime(text, sizeof(text), "%Y-%m-%d", &local);
+			return text;
+		}
+
+		bool Contains(const std::string& text, const char* query)
+		{
+			if (query == nullptr || *query == '\0')
+				return true;
+			std::string lowerText(text), lowerQuery(query);
+			auto lower = [](std::string& value) {
+				std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			};
+			lower(lowerText);
+			lower(lowerQuery);
+			return (lowerText.find(lowerQuery) != std::string::npos);
+		}
+
+		const char* IconFor(ExplorerNodeKind kind, bool open)
+		{
+			switch (kind)
+			{
+			case ExplorerNodeKind::Solution: return ICON_FA_CUBES;
+			case ExplorerNodeKind::Project:  return ICON_FA_CUBE;
+			case ExplorerNodeKind::File:     return ICON_FA_FILE_CODE;
+			default:                         return open ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER;
+			}
+		}
+	}
+
+	GUI_RedSquirrelNavigator::GUI_RedSquirrelNavigator(RedSquirrelBridge& bridgeToUse, GUI_RedSquirrelChat& chatToUse,
+		GUI_RedSquirrelCodeViewer& codeToUse, std::function<void()> openSettingsWindow)
+		: bridge(bridgeToUse), chat(chatToUse), code(codeToUse), openSettings(std::move(openSettingsWindow))
+	{
+	}
+
+	void GUI_RedSquirrelNavigator::Start()
+	{
+		bridge.ListRepositories();
+	}
+
+	void GUI_RedSquirrelNavigator::SelectRepository(const std::string& id)
+	{
+		if (id == repoId || chat.IsBusy())
+			return;
+		repoId = id;
+		conversations.clear();
+		memory.clear();
+		solutions.clear();
+		looseFiles.clear();
+		allFiles.clear();
+		RebuildExplorer();
+		index = {};
+		chat.SetRepository(id);
+		code.SetRepository(id);
+		bridge.ListConversations(id);
+		bridge.GetIndexStatus(id);
+		bridge.Recall(id, "");
+		bridge.GetSolution(id);
+		bridge.ListFiles(id, "", 200000);
+	}
+
+	void GUI_RedSquirrelNavigator::RebuildExplorer()
+	{
+		explorerTree = folderView ? BuildFolderTree(allFiles) : BuildSolutionTree(solutions, looseFiles);
+		if (explorerTree.children.size() == 1)
+			expanded.insert(explorerTree.children[0].id);   // open the only solution
+		explorerShown = explorerQuery[0] == '\0' ? explorerTree : FilterTree(explorerTree, explorerQuery.data());
+	}
+
+	void GUI_RedSquirrelNavigator::OnEvent(const Event& event)
+	{
+		switch (event.type)
+		{
+		case EventType::ListRepositories:
+		case EventType::OpenRepository:
+		{
+			if (!event.ok)
+				break;
+			const Json list = event.payload.is_array() ? event.payload : Json::array({ event.payload });
+			for (const Json& item : list)
+			{
+				RepositoryRow row{ Text(item, "id"), Text(item, "name"), Text(item, "root_path"), Text(item, "last_indexed_at"),
+					item.value("files", 0), item.value("symbols", 0) };
+				const auto existing = std::find_if(repositories.begin(), repositories.end(),
+					[&](const RepositoryRow& known) { return known.id == row.id; });
+				if (existing != repositories.end())
+					*existing = row;
+				else
+					repositories.push_back(row);
+			}
+			if (event.type == EventType::OpenRepository && !list.empty())
+			{
+				SelectRepository(Text(list[0], "id"));
+				bridge.StartIndex(repoId, false);
+			}
+			else if (repoId.empty() && !repositories.empty())
+			{
+				SelectRepository(repositories.front().id);
+			}
+			break;
+		}
+		case EventType::StartIndex:
+		case EventType::IndexStatus:
+			if (event.ctxRepo != repoId)
+				break;
+			if (!event.ok)
+			{
+				index.error = event.error;
+				break;
+			}
+			index.running = event.payload.value("running", false) || event.type == EventType::StartIndex;
+			if (event.payload.contains("run") && event.payload["run"].is_object())
+			{
+				const Json& run = event.payload["run"];
+				index.filesParsed = run.value("files_parsed", 0);
+				index.filesTotal = run.value("files_total", 0);
+				index.error = Text(run, "error");
+			}
+			nextIndexPoll = index.running ? ImGui::GetTime() + 1.0 : 0.0;
+			if (!index.running)
+			{
+				bridge.ListRepositories();   // fresh counts
+				bridge.GetSolution(repoId);   // "indexed" marks may have changed
+				bridge.ListFiles(repoId, "", 200000);
+			}
+			break;
+		case EventType::Solution:
+			if (event.ctxRepo != repoId || !event.ok)
+				break;
+			solutions.clear();
+			for (const Json& solution : event.payload.value("solutions", Json::array()))
+			{
+				ExplorerSolutionInput input{ Text(solution, "name"), Text(solution, "rel_path"), {} };
+				for (const Json& project : solution.value("projects", Json::array()))
+				{
+					ExplorerProjectInput projectInput{ Text(project, "name"), Text(project, "rel_path"), Text(project, "solution_folder"), {} };
+					for (const Json& file : project.value("files", Json::array()))
+						projectInput.files.push_back({ Text(file, "rel_path"), Text(file, "filter"), file.value("indexed", true) });
+					input.projects.push_back(std::move(projectInput));
+				}
+				solutions.push_back(std::move(input));
+			}
+			looseFiles.clear();
+			for (const Json& path : event.payload.value("loose", Json::array()))
+				if (path.is_string())
+					looseFiles.push_back(path.get<std::string>());
+			RebuildExplorer();
+			break;
+		case EventType::FileList:
+			if (event.ctxRepo != repoId || !event.ok || !event.payload.is_array())
+				break;
+			allFiles.clear();
+			for (const Json& file : event.payload)
+				allFiles.push_back(Text(file, "rel_path"));
+			if (folderView)
+				RebuildExplorer();
+			break;
+		case EventType::NewConversation:
+			if (event.ok)
+				bridge.ListConversations(repoId);
+			break;
+		case EventType::ListConversations:
+			if (event.ctxRepo != repoId || !event.ok)
+				break;
+			conversations.clear();
+			for (const Json& item : event.payload)
+				conversations.push_back({ Text(item, "id"), Text(item, "title"), Text(item, "updated_at"), item.value("archived", false) });
+			break;
+		case EventType::Recall:
+			if (event.ctxRepo != repoId || !event.ok)
+				break;
+			memory.clear();
+			for (const Json& item : event.payload)
+				memory.push_back({ Text(item, "content"), Text(item, "scope"), Text(item, "kind"), item.value("stale", false) });
+			break;
+		case EventType::Ask:
+		case EventType::Resume:
+			if (event.ok && !repoId.empty())
+			{
+				bridge.ListConversations(repoId);
+				bridge.Recall(repoId, memoryQuery.data());
+			}
+			break;
+		default:
+			break;
+		}
+	}
+
+	void GUI_RedSquirrelNavigator::DrawRail(const RedSquirrelTheme& theme)
+	{
+		ImGui::BeginGroup();
+		for (size_t index = 0; index < kSectionNames.size(); ++index)
+		{
+			const auto section = static_cast<NavigatorSection>(index);
+			ImGui::PushID(static_cast<int>(index));
+			if (RailButton(theme, "##rail", kSectionIcons[index], kSectionNames[index], active == section && !poppedOut[index]))
+			{
+				if (poppedOut[index])
+					focusWindow = std::string(kSectionNames[index]) + "###RedSquirrel/" + kSectionNames[index];
+				else
+					active = section;
+			}
+			ImGui::PopID();
+		}
+		const float settingsTop = ImGui::GetWindowContentRegionMax().y - ImGui::GetFrameHeight() * 1.6f;
+		if (ImGui::GetCursorPosY() < settingsTop)
+			ImGui::SetCursorPosY(settingsTop);
+		if (RailButton(theme, "##settings", ICON_FA_GEAR, "Settings", false) && openSettings)
+			openSettings();
+		ImGui::EndGroup();
+	}
+
+	void GUI_RedSquirrelNavigator::DrawHeader(const RedSquirrelTheme& theme, NavigatorSection section, bool isPoppedOut)
+	{
+		const size_t index = static_cast<size_t>(section);
+		ImGui::TextUnformatted(kSectionNames[index]);
+		const float buttonWidth = ImGui::GetFrameHeight();
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonWidth);
+		if (IconButton("##popOut", isPoppedOut ? ICON_FA_XMARK : ICON_FA_UP_RIGHT_FROM_SQUARE,
+			isPoppedOut ? "Put back into the side bar" : "Open as its own window"))
+		{
+			poppedOut[index] = !isPoppedOut;
+			if (isPoppedOut)
+				active = section;
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+	}
+
+	void GUI_RedSquirrelNavigator::DrawSection(const RedSquirrelTheme& theme, NavigatorSection section, bool isPoppedOut)
+	{
+		DrawHeader(theme, section, isPoppedOut);
+		switch (section)
+		{
+		case NavigatorSection::Chats:    DrawChats(theme); break;
+		case NavigatorSection::Projects: DrawProjects(theme); break;
+		case NavigatorSection::Explorer: DrawExplorer(theme); break;
+		case NavigatorSection::Memory:   DrawMemory(theme); break;
+		default: break;
+		}
+	}
+
+	void GUI_RedSquirrelNavigator::DrawChats(const RedSquirrelTheme& theme)
+	{
+		ImGui::BeginDisabled(repoId.empty() || chat.IsBusy());
+		if (NavRow(theme, "##newChat", ICON_FA_PLUS, "New chat"))
+			chat.StartNewConversation();
+		ImGui::EndDisabled();
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::InputTextWithHint("##chatSearch", ICON_FA_MAGNIFYING_GLASS "  Search chats", chatQuery.data(), chatQuery.size());
+
+		const std::string today = LocalDate(0);
+		const std::string yesterday = LocalDate(1);
+		const char* groups[] = { "Today", "Yesterday", "Earlier", "Archived" };
+		for (int group = 0; group < 4; ++group)
+		{
+			if (group == 3 && !showArchived)
+				break;
+			bool headerShown = false;
+			for (const ConversationRow& row : conversations)
+			{
+				const std::string day = row.updatedAt.substr(0, 10);
+				const int rowGroup = row.archived ? 3 : day == today ? 0 : day == yesterday ? 1 : 2;
+				if (rowGroup != group || !Contains(row.title, chatQuery.data()))
+					continue;
+				if (!headerShown)
+				{
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", groups[group]);
+					headerShown = true;
+				}
+				ImGui::PushID(row.id.c_str());
+				if (NavRow(theme, "##chat", nullptr, row.title.empty() ? "Untitled" : row.title.c_str(), nullptr,
+					row.id == chat.ConversationId(), 0.0f, row.archived))
+					chat.OpenConversation(row.id);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", ShortDate(row.updatedAt).c_str());
+				ImGui::PopID();
+			}
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		ImGui::Checkbox("Show archived", &showArchived);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Chats idle for 30 days move here. Writing in one brings it back.");
+	}
+
+	void GUI_RedSquirrelNavigator::DrawProjects(const RedSquirrelTheme& theme)
+	{
+		if (NavRow(theme, "##openProject", ICON_FA_PLUS, "Open a repository"))
+			ImGui::OpenPopup("OpenRepository");
+		if (ImGui::BeginPopup("OpenRepository"))
+		{
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
+			ImGui::InputTextWithHint("##path", "Folder, e.g. D:\\Code\\APACE", openPath.data(), openPath.size());
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
+			ImGui::InputTextWithHint("##name", "Name (optional)", openName.data(), openName.size());
+			ImGui::BeginDisabled(openPath[0] == '\0');
+			if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Open and index"))
+			{
+				bridge.OpenRepository(openPath.data(), openName.data());
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndDisabled();
+			ImGui::EndPopup();
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		for (const RepositoryRow& row : repositories)
+		{
+			ImGui::PushID(row.id.c_str());
+			const std::string files = std::to_string(row.files) + " files";
+			if (NavRow(theme, "##project", ICON_FA_CODE_BRANCH, row.name.c_str(), files.c_str(), row.id == repoId))
+				SelectRepository(row.id);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", row.rootPath.c_str());
+			if (row.id == repoId)
+			{
+				ImGui::Indent(theme.metrics.Space(4));
+				if (index.running)
+				{
+					const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
+					ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), "Indexing...");
+				}
+				else
+				{
+					ImGui::TextColored(muted, "%d symbols, indexed %s", row.symbols,
+						row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
+					if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
+						bridge.StartIndex(repoId, false);
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Full re-index"))
+						bridge.StartIndex(repoId, true);
+				}
+				if (!index.error.empty())
+					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
+				ImGui::Unindent(theme.metrics.Space(4));
+			}
+			ImGui::PopID();
+		}
+	}
+
+	void GUI_RedSquirrelNavigator::DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen)
+	{
+		const float indent = theme.metrics.Space(3) * static_cast<float>(depth);
+		ImGui::PushID(node.id.c_str());
+		if (node.kind == ExplorerNodeKind::File)
+		{
+			if (NavRow(theme, "##file", IconFor(node.kind, false), node.label.c_str(), nullptr, false, indent + ImGui::GetFontSize(), !node.indexed))
+				code.Open(node.relPath);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s%s", node.relPath.c_str(), node.indexed ? "" : "\nNot indexed, so the assistant does not see it");
+			if (ImGui::BeginPopupContextItem("##fileMenu"))
+			{
+				if (ImGui::MenuItem(ICON_FA_FILE_CODE "  Open"))
+					code.Open(node.relPath);
+				if (ImGui::MenuItem(ICON_FA_COMMENTS "  Ask about this file"))
+					chat.Prefill("Explain what " + node.relPath + " does and how it fits in.");
+				if (ImGui::MenuItem(ICON_FA_THUMBTACK "  Pin to chat"))
+					chat.PinFile(node.relPath);
+				if (ImGui::MenuItem(ICON_FA_COPY "  Copy path"))
+					ImGui::SetClipboardText(node.relPath.c_str());
+				ImGui::EndPopup();
+			}
+			ImGui::PopID();
+			return;
+		}
+		const bool open = forceOpen || expanded.count(node.id) > 0;
+		const std::string icon = std::string(open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT) + "  " + IconFor(node.kind, open);
+		const std::string count = node.kind == ExplorerNodeKind::Project ? std::to_string(CountFiles(node)) : std::string();
+		if (NavRow(theme, "##group", icon.c_str(), node.label.c_str(), count.c_str(), false, indent))
+		{
+			if (open)
+				expanded.erase(node.id);
+			else
+				expanded.insert(node.id);
+		}
+		ImGui::PopID();
+		if (open)
+			for (const ExplorerNode& child : node.children)
+				DrawExplorerNode(theme, child, depth + 1, forceOpen);
+	}
+
+	void GUI_RedSquirrelNavigator::DrawExplorer(const RedSquirrelTheme& theme)
+	{
+		if (repoId.empty())
+		{
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
+			return;
+		}
+		// Two-way switch drawn as soft pills, not radio boxes.
+		for (int option = 0; option < 2; ++option)
+		{
+			const bool chosen = folderView == (option == 1);
+			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(chosen ? Token::CardEnd : Token::Surface1)));
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
+			if (ImGui::SmallButton(option == 0 ? ICON_FA_CUBES "  Solution" : ICON_FA_FOLDER "  Folders") && !chosen)
+			{
+				folderView = option == 1;
+				RebuildExplorer();
+			}
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor();
+			ImGui::SameLine();
+		}
+		ImGui::NewLine();
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::InputTextWithHint("##explorerSearch", ICON_FA_MAGNIFYING_GLASS "  Find a file", explorerQuery.data(), explorerQuery.size()))
+			explorerShown = explorerQuery[0] == '\0' ? explorerTree : FilterTree(explorerTree, explorerQuery.data());
+
+		if (ImGui::BeginChild("##explorerTree"))
+		{
+			const bool searching = explorerQuery[0] != '\0';
+			if (explorerShown.children.empty())
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", searching ? "No file matches." :
+					folderView ? "No files indexed yet." : "No Visual Studio solution found. Try Folders.");
+			for (const ExplorerNode& child : explorerShown.children)
+				DrawExplorerNode(theme, child, 0, searching);
+		}
+		ImGui::EndChild();
+	}
+
+	void GUI_RedSquirrelNavigator::DrawMemory(const RedSquirrelTheme& theme)
+	{
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::InputTextWithHint("##memoryQuery", ICON_FA_MAGNIFYING_GLASS "  Search what was remembered", memoryQuery.data(),
+			memoryQuery.size(), ImGuiInputTextFlags_EnterReturnsTrue) && !repoId.empty())
+			bridge.Recall(repoId, memoryQuery.data());
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		for (const MemoryRow& row : memory)
+		{
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+			ImGui::TextWrapped("%s", row.content.c_str());
+			ImGui::TextColored(muted, "%s - %s", row.scope.c_str(), row.kind.c_str());
+			if (row.stale)
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  file changed since");
+			}
+		}
+		if (memory.empty())
+			ImGui::TextColored(muted, "Nothing yet. Say \"remember ...\" in a chat.");
+	}
+
+	void GUI_RedSquirrelNavigator::Draw(const RedSquirrelTheme& theme)
+	{
+		if (index.running && nextIndexPoll > 0.0 && ImGui::GetTime() >= nextIndexPoll)
+		{
+			nextIndexPoll = 0.0;
+			bridge.GetIndexStatus(repoId);
+		}
+
+		if (ImGui::Begin(ICON_FA_FOLDER_TREE "  RedSquirrel###RedSquirrel/Navigator"))
+		{
+			DrawRail(theme);
+			ImGui::SameLine(0.0f, theme.metrics.Space(3));
+			if (ImGui::BeginChild("##section", ImVec2(0.0f, 0.0f)))
+			{
+				if (poppedOut[static_cast<size_t>(active)])
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "This section is open in its own window.");
+				else
+					DrawSection(theme, active, false);
+			}
+			ImGui::EndChild();
+		}
+		ImGui::End();
+
+		for (size_t index = 0; index < poppedOut.size(); ++index)
+		{
+			if (!poppedOut[index])
+				continue;
+			const std::string title = std::string(kSectionIcons[index]) + "  " + kSectionNames[index] + "###RedSquirrel/" + kSectionNames[index];
+			if (focusWindow == std::string(kSectionNames[index]) + "###RedSquirrel/" + kSectionNames[index])
+			{
+				ImGui::SetNextWindowFocus();
+				focusWindow.clear();
+			}
+			bool open = true;
+			if (ImGui::Begin(title.c_str(), &open))
+				DrawSection(theme, static_cast<NavigatorSection>(index), true);
+			ImGui::End();
+			if (!open)
+				poppedOut[index] = false;
+		}
+	}
+}

@@ -121,6 +121,18 @@ namespace redsquirrel
 		focusInput = true;
 	}
 
+	void GUI_RedSquirrelChat::PinFile(const std::string& relPath)
+	{
+		if (conversationId.empty())
+		{
+			timeline.AddNotice("Start or open a chat first, then pin " + relPath + ".");
+			return;
+		}
+		bridge.AddPin(conversationId, relPath);
+		timeline.AddNotice("Pinned " + relPath + " for this chat.");
+		scrollToBottom = true;
+	}
+
 	void GUI_RedSquirrelChat::Undo()
 	{
 		if (!CanUndo())

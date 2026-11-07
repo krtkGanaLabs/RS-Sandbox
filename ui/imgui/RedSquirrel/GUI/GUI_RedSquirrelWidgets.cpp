@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelWidgets.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace redsquirrel
@@ -104,5 +105,62 @@ namespace redsquirrel
 	float CardInnerWidth()
 	{
 		return (openCards.empty() ? ImGui::GetContentRegionAvail().x : openCards.back().width - openCards.back().padding * 2.0f);
+	}
+
+	bool RailButton(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* tooltip, bool selected)
+	{
+		const float size = ImGui::GetFrameHeight() * 1.6f;
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const bool clicked = ImGui::InvisibleButton(id, ImVec2(size, size));
+		const bool hovered = ImGui::IsItemHovered();
+		const ImVec2 max(min.x + size, min.y + size);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
+		if (selected || hovered)
+			drawList->AddRectFilled(min, max, ToU32(theme.Get(selected ? Token::CardEnd : Token::Surface2)), rounding);
+		if (selected)
+			drawList->AddRectFilled(ImVec2(min.x - 4.0f, min.y + size * 0.25f), ImVec2(min.x - 1.0f, max.y - size * 0.25f),
+				ToU32(theme.Get(Token::Accent)), 2.0f);
+		const ImVec2 iconSize = ImGui::CalcTextSize(icon);
+		drawList->AddText(ImVec2(min.x + (size - iconSize.x) * 0.5f, min.y + (size - iconSize.y) * 0.5f),
+			ToU32(theme.Get(selected || hovered ? Token::Text : Token::TextMuted)), icon);
+		if (hovered)
+			ImGui::SetTooltip("%s", tooltip);
+		return clicked;
+	}
+
+	bool NavRow(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* label,
+		const char* trailing, bool selected, float indent, bool muted)
+	{
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float height = ImGui::GetFrameHeight() * 1.15f;
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const bool clicked = ImGui::InvisibleButton(id, ImVec2((std::max)(width, 1.0f), height),
+			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+		const bool hovered = ImGui::IsItemHovered();
+		const ImVec2 max(min.x + width, min.y + height);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		if (selected || hovered)
+			drawList->AddRectFilled(min, max, ToU32(theme.Get(selected ? Token::CardEnd : Token::Surface2)),
+				theme.metrics.Scaled(theme.metrics.radiusMedium));
+		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
+		float x = min.x + theme.metrics.Space(2) + indent;
+		if (icon != nullptr && *icon != '\0')
+		{
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : Token::TextSecondary)), icon);
+			x += ImGui::GetFontSize() * 1.5f;
+		}
+		float right = max.x - theme.metrics.Space(2);
+		if (trailing != nullptr && *trailing != '\0')
+		{
+			const float trailingWidth = ImGui::CalcTextSize(trailing).x;
+			right -= trailingWidth;
+			drawList->AddText(ImVec2(right, textY), ToU32(theme.Get(Token::TextMuted)), trailing);
+			right -= theme.metrics.Space(2);
+		}
+		drawList->PushClipRect(ImVec2(x, min.y), ImVec2((std::max)(x, right), max.y), true);
+		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : Token::Text)), label);
+		drawList->PopClipRect();
+		return (clicked && ImGui::IsMouseReleased(ImGuiMouseButton_Left));
 	}
 }

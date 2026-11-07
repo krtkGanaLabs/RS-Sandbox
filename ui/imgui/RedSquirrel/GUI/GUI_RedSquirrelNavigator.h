@@ -1,0 +1,109 @@
+#pragma once
+
+#include <array>
+#include <functional>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+#include "GUI_RedSquirrelChat.h"
+#include "GUI_RedSquirrelCodeViewer.h"
+#include "RedSquirrelBridge.h"
+#include "RedSquirrelExplorerTree.h"
+#include "RedSquirrelTheme.h"
+
+namespace redsquirrel
+{
+	enum class NavigatorSection { Chats, Projects, Explorer, Memory, Count };
+
+	struct RepositoryRow
+	{
+		std::string id;
+		std::string name;
+		std::string rootPath;
+		std::string lastIndexed;
+		int files = 0;
+		int symbols = 0;
+	};
+
+	struct ConversationRow
+	{
+		std::string id;
+		std::string title;
+		std::string updatedAt;
+		bool archived = false;
+	};
+
+	struct MemoryRow
+	{
+		std::string content;
+		std::string scope;
+		std::string kind;
+		bool stale = false;
+	};
+
+	struct IndexProgress
+	{
+		bool running = false;
+		int filesParsed = 0;
+		int filesTotal = 0;
+		std::string error;
+	};
+
+	// The left side: a slim icon rail and the selected section next to it. Any section can be
+	// popped out into its own dockable window and put back. UI thread only.
+	class GUI_RedSquirrelNavigator
+	{
+	public:
+		GUI_RedSquirrelNavigator(RedSquirrelBridge& bridge, GUI_RedSquirrelChat& chat, GUI_RedSquirrelCodeViewer& code,
+			std::function<void()> openSettings);
+
+		void Start();
+		void Draw(const RedSquirrelTheme& theme);
+		void OnEvent(const Event& event);
+		const std::string& RepositoryId() const { return repoId; }
+
+	private:
+		void SelectRepository(const std::string& id);
+		void DrawRail(const RedSquirrelTheme& theme);
+		void DrawSection(const RedSquirrelTheme& theme, NavigatorSection section, bool poppedOut);
+		void DrawHeader(const RedSquirrelTheme& theme, NavigatorSection section, bool poppedOut);
+		void DrawChats(const RedSquirrelTheme& theme);
+		void DrawProjects(const RedSquirrelTheme& theme);
+		void DrawExplorer(const RedSquirrelTheme& theme);
+		void DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen);
+		void DrawMemory(const RedSquirrelTheme& theme);
+		void RebuildExplorer();
+
+		RedSquirrelBridge& bridge;
+		GUI_RedSquirrelChat& chat;
+		GUI_RedSquirrelCodeViewer& code;
+		std::function<void()> openSettings;
+
+		NavigatorSection active = NavigatorSection::Chats;
+		std::array<bool, static_cast<size_t>(NavigatorSection::Count)> poppedOut{};
+		std::string focusWindow;
+
+		std::string repoId;
+		std::vector<RepositoryRow> repositories;
+		std::vector<ConversationRow> conversations;
+		std::vector<MemoryRow> memory;
+		IndexProgress index;
+		double nextIndexPoll = 0.0;
+
+		std::vector<ExplorerSolutionInput> solutions;
+		std::vector<std::string> looseFiles;
+		std::vector<std::string> allFiles;
+		ExplorerNode explorerTree;
+		ExplorerNode explorerShown;        // explorerTree, filtered by the search
+		std::unordered_set<std::string> expanded;
+		bool folderView = false;
+
+		bool showArchived = false;
+		std::array<char, 1024> openPath{};
+		std::array<char, 128> openName{};
+		std::array<char, 128> chatQuery{};
+		std::array<char, 128> explorerQuery{};
+		std::array<char, 256> memoryQuery{};
+	};
+}
