@@ -26,8 +26,15 @@ if ($Cpu) {
 } else {
     $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
     if (-not $smi) { throw "nvidia-smi not found: is the NVIDIA driver installed?" }
-    $driverCuda = [version]((& nvidia-smi | Select-String "CUDA Version:\s+([\d.]+)").Matches[0].Groups[1].Value)
-    Write-Host "Driver supports CUDA up to $driverCuda"
+    # Older drivers print "CUDA Version: 12.8", newer ones "CUDA UMD Version: 13.5".
+    $found = & nvidia-smi | Select-String "CUDA (UMD )?Version:\s+([\d.]+)" | Select-Object -First 1
+    if ($found) {
+        $driverCuda = [version]$found.Matches[0].Groups[2].Value
+        Write-Host "Driver supports CUDA up to $driverCuda"
+    } else {
+        $driverCuda = [version]"99.0"
+        Write-Warning "Could not read the driver's CUDA version from nvidia-smi; taking the newest CUDA build."
+    }
     $cudaBuilds = $assets | Where-Object { $_.name -match "cuda-?([\d.]+)" -and $_.name -notmatch "^cudart" } | ForEach-Object {
         $null = $_.name -match "cuda-?(\d+\.\d+)"
         [pscustomobject]@{ Asset = $_; Cuda = [version]$Matches[1] }
