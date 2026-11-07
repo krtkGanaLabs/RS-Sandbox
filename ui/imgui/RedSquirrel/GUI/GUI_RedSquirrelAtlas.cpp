@@ -84,8 +84,8 @@ namespace redsquirrel
 		}
 		for (const Json& module : atlas.value("modules", Json::array()))
 			if (module.contains("includes") && module["includes"].is_object())
-				for (const auto& [target, count] : module["includes"].items())
-					modules.Connect(Text(module, "name"), target, static_cast<float>(count.get<int>()));
+				for (const auto& [includedModule, count] : module["includes"].items())
+					modules.Connect(Text(module, "name"), includedModule, static_cast<float>(count.get<int>()));
 
 		std::ifstream file(LayoutPath());
 		std::stringstream saved;
