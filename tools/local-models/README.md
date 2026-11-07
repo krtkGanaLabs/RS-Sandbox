@@ -19,3 +19,11 @@ no CUDA Toolkit needed. Then go to step 3. To build from source instead:
 
 If scripts may not run: `powershell -ExecutionPolicy Bypass -File .\Build-LlamaServer.ps1 ...` runs one script once
 without changing the machine's policy.
+
+## What the first measurements say
+
+A 1.5B model on an RTX 5060 Ti answers short tasks in 0.2 s and reads about 11,000 prompt tokens per second, so a GPU
+machine can use a local model for anything, long contexts included. On a 6-core desktop CPU the same model needs
+0.8–1.5 s for a title or a commit message but over 6 s before the first word of a 1,000-token summary: on machines
+without a GPU, give the local model short prompts only. Loading takes about 10 s, so keep the server running while
+RedSquirrel is open. The full tables are in `local-model-results.md`.
