@@ -747,7 +747,7 @@ namespace redsquirrel
 		ImGui::PopStyleVar();
 		if (clicked && busy)
 		{
-			bridge.Cancel();
+			bridge.Cancel(conversationId);
 			stopping = true;
 		}
 		else if (submitted || clicked)

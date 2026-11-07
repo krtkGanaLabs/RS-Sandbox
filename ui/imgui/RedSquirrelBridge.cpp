@@ -31,35 +31,97 @@ py::object MakeDto(
 }
 
 // Python polls this token while it streams and between steps; it only reads the flag.
-py::object MakeCancelToken(const RedSquirrelBridge::PythonState& state, const std::atomic<bool>& requested) {
+py::object MakeCancelToken(const RedSquirrelBridge::PythonState& state, std::shared_ptr<std::atomic<bool>> requested) {
     return state.module.attr("CancelToken")(
-        py::cpp_function([&requested]() { return requested.load(); })
+        py::cpp_function([requested]() { return requested->load(); })
     );
 }
 
 }  // namespace
 
 RedSquirrelBridge::RedSquirrelBridge() {
-    worker_ = std::thread(&RedSquirrelBridge::WorkerLoop, this);
+    lanes_[static_cast<int>(Lane::Quick)].threads.emplace_back(&RedSquirrelBridge::WorkerLoop, this, Lane::Quick);
+    for (int worker = 0; worker < kAgentWorkers; ++worker)
+        lanes_[static_cast<int>(Lane::Agent)].threads.emplace_back(&RedSquirrelBridge::WorkerLoop, this, Lane::Agent);
+    lanes_[static_cast<int>(Lane::Background)].threads.emplace_back(&RedSquirrelBridge::WorkerLoop, this, Lane::Background);
 }
 
 RedSquirrelBridge::~RedSquirrelBridge() {
+    stop_ = true;
     {
-        std::lock_guard<std::mutex> lock(job_mutex_);
-        stop_ = true;
+        std::lock_guard<std::mutex> lock(cancel_mutex_);
+        for (auto& [conversation, flag] : cancels_)
+            flag->store(true);   // running asks stop at their next safe point
     }
-    job_cv_.notify_all();
-    if (worker_.joinable()) worker_.join();
+    for (LaneQueue& queue : lanes_) {
+        { std::lock_guard<std::mutex> lock(queue.mutex); }
+        queue.cv.notify_all();
+    }
+    for (LaneQueue& queue : lanes_)
+        for (std::thread& thread : queue.threads)
+            if (thread.joinable()) thread.join();
+    if (python_) {
+        py::gil_scoped_acquire acquire;
+        try {
+            python_->core.attr("close")();
+        } catch (const std::exception&) {
+            // Teardown must still release Python objects under the GIL.
+        }
+        python_.reset();
+    }
+}
+
+RedSquirrelBridge::Lane RedSquirrelBridge::LaneFor(const Job& job) {
+    switch (job.type) {
+        case EventType::Ask:
+        case EventType::Resume:
+            return Lane::Agent;
+        case EventType::StartIndex:
+        case EventType::Atlas:
+            return Lane::Background;
+        default:
+            return Lane::Quick;
+    }
+}
+
+bool RedSquirrelBridge::IsBuild(const Job& job) {
+    // A Resume continues a plan or change, which only Build runs ask for.
+    return job.type == EventType::Resume ||
+        (job.type == EventType::Ask && Json::parse(job.body).value("mode", "") == "build");
 }
 
 void RedSquirrelBridge::Enqueue(Job job) {
     job.requestId = next_request_id_.fetch_add(1, std::memory_order_relaxed);
     in_flight_.fetch_add(1, std::memory_order_relaxed);
+    LaneQueue& queue = lanes_[static_cast<int>(LaneFor(job))];
     {
-        std::lock_guard<std::mutex> lock(job_mutex_);
-        jobs_.push_back(std::move(job));
+        std::lock_guard<std::mutex> lock(queue.mutex);
+        queue.jobs.push_back(std::move(job));
     }
-    job_cv_.notify_one();
+    queue.cv.notify_all();
+}
+
+bool RedSquirrelBridge::TakeJob(LaneQueue& queue, Lane lane, Job& job) {
+    std::unique_lock<std::mutex> lock(queue.mutex);
+    for (;;) {
+        if (stop_) return false;
+        for (auto it = queue.jobs.begin(); it != queue.jobs.end(); ++it) {
+            const bool build = lane == Lane::Agent && IsBuild(*it);
+            if (build && building_) continue;   // waits for the running Build
+            if (build) building_ = true;
+            job = std::move(*it);
+            queue.jobs.erase(it);
+            return true;
+        }
+        queue.cv.wait(lock);
+    }
+}
+
+std::shared_ptr<std::atomic<bool>> RedSquirrelBridge::CancelFlag(const std::string& conversationId, bool reset) {
+    std::lock_guard<std::mutex> lock(cancel_mutex_);
+    auto& flag = cancels_[conversationId];
+    if (!flag || reset) flag = std::make_shared<std::atomic<bool>>(false);
+    return flag;
 }
 
 void RedSquirrelBridge::PushEvent(Event event) {
@@ -206,7 +268,7 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
             break;
         case EventType::Ask: {
             py::object request = MakeDto(*python_, "AskRequest", job.body);
-            py::object cancel = MakeCancelToken(*python_, cancel_requested_);
+            py::object cancel = MakeCancelToken(*python_, CancelFlag(job.ctxStr, false));
             py::cpp_function callback([this, &job, &event](py::object value) {
                 HandleStreamEvent(job, ParseResult(*python_, value), event);
             });
@@ -220,7 +282,7 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
             result = python_->core.attr("resume")(
                 job.ctxStr,
                 MakeDto(*python_, "ResumeRequest", job.body),
-                MakeCancelToken(*python_, cancel_requested_)
+                MakeCancelToken(*python_, CancelFlag(job.ctxStr, false))
             );
             break;
         case EventType::Pending:
@@ -292,35 +354,29 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
     return event;
 }
 
-void RedSquirrelBridge::WorkerLoop() {
-    {
-        py::gil_scoped_acquire acquire;
-        try {
-            python_ = std::make_unique<PythonState>();
-            python_->module = py::module_::import("redsquirrel.bindings");
-            python_->core = python_->module.attr("CairnCore")();
-            python_->toJson = python_->module.attr("to_json");
-        } catch (const py::error_already_set& error) {
-            ::OutputDebugStringA(error.what());
-            ::OutputDebugStringA("\n");
-            python_.reset();
-            Event event;
-            event.type = EventType::Health;
-            event.error = error.what();
-            PushEvent(std::move(event));
-        }
+void RedSquirrelBridge::StartPython() {
+    py::gil_scoped_acquire acquire;
+    try {
+        python_ = std::make_unique<PythonState>();
+        python_->module = py::module_::import("redsquirrel.bindings");
+        python_->core = python_->module.attr("CairnCore")();
+        python_->toJson = python_->module.attr("to_json");
+    } catch (const py::error_already_set& error) {
+        ::OutputDebugStringA(error.what());
+        ::OutputDebugStringA("\n");
+        python_.reset();
+        Event event;
+        event.type = EventType::Health;
+        event.error = error.what();
+        PushEvent(std::move(event));
     }
+}
 
-    for (;;) {
-        Job job;
-        {
-            std::unique_lock<std::mutex> lock(job_mutex_);
-            job_cv_.wait(lock, [this] { return stop_ || !jobs_.empty(); });
-            if (stop_) break;
-            job = std::move(jobs_.front());
-            jobs_.pop_front();
-        }
-
+void RedSquirrelBridge::WorkerLoop(Lane lane) {
+    std::call_once(python_once_, &RedSquirrelBridge::StartPython, this);
+    LaneQueue& queue = lanes_[static_cast<int>(lane)];
+    Job job;
+    while (TakeJob(queue, lane, job)) {
         Event event;
         if (!python_) {
             event.type = job.type;
@@ -340,22 +396,19 @@ void RedSquirrelBridge::WorkerLoop() {
                 event.error = error.what();
             }
         }
+        if (lane == Lane::Agent && IsBuild(job)) {
+            {
+                std::lock_guard<std::mutex> lock(queue.mutex);
+                building_ = false;
+            }
+            queue.cv.notify_all();
+        }
         event.ctxStr = job.ctxStr;
         event.ctxRepo = job.ctxRepo;
         event.ctxInt = job.ctxInt;
         event.requestId = job.requestId;
         in_flight_.fetch_sub(1, std::memory_order_relaxed);
         PushEvent(std::move(event));
-    }
-
-    if (python_) {
-        py::gil_scoped_acquire acquire;
-        try {
-            python_->core.attr("close")();
-        } catch (const std::exception&) {
-            // Teardown must still release Python objects under the GIL.
-        }
-        python_.reset();
     }
 }
 
@@ -508,7 +561,7 @@ void RedSquirrelBridge::Ask(
     job.body = Json({{"question", question}, {"mode", mode}, {"model", model}}).dump();
     job.ctxStr = conversationId;
     job.streaming = true;
-    cancel_requested_ = false;
+    CancelFlag(conversationId, true);
     Enqueue(std::move(job));
 }
 
@@ -521,12 +574,12 @@ void RedSquirrelBridge::Resume(
     job.type = EventType::Resume;
     job.body = Json({{"decision", decision}, {"note", note}}).dump();
     job.ctxStr = conversationId;
-    cancel_requested_ = false;
+    CancelFlag(conversationId, true);
     Enqueue(std::move(job));
 }
 
-void RedSquirrelBridge::Cancel() {
-    cancel_requested_ = true;
+void RedSquirrelBridge::Cancel(const std::string& conversationId) {
+    CancelFlag(conversationId, false)->store(true);
 }
 
 

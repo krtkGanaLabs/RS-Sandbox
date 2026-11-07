@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "nlohmann/json.hpp"
@@ -125,8 +126,8 @@ public:
         const std::string& note
     );
     void GetPending(const std::string& conversationId);
-    // Stops the running Ask or Resume at its next safe point. Any thread.
-    void Cancel();
+    // Stops that conversation's running Ask or Resume at its next safe point. Any thread.
+    void Cancel(const std::string& conversationId);
     void AddPin(const std::string& conversationId, const std::string& relPath);
     void RemovePin(const std::string& conversationId, const std::string& relPath);
     void ListPins(const std::string& conversationId);
@@ -153,23 +154,37 @@ private:
         bool streaming = false;
         std::uint64_t requestId = 0;
     };
+    // Quick calls never wait behind a run or an index; runs go side by side.
+    enum class Lane { Quick, Agent, Background };
+    struct LaneQueue {
+        std::mutex mutex;
+        std::condition_variable cv;
+        std::deque<Job> jobs;
+        std::vector<std::thread> threads;
+    };
+    static constexpr int kAgentWorkers = 2;
+    static Lane LaneFor(const Job& job);
+    static bool IsBuild(const Job& job);
     void Enqueue(Job job);
-    void WorkerLoop();
+    void StartPython();
+    void WorkerLoop(Lane lane);
+    bool TakeJob(LaneQueue& queue, Lane lane, Job& job);
+    std::shared_ptr<std::atomic<bool>> CancelFlag(const std::string& conversationId, bool reset);
     Event RunJob(const Job& job);
     void HandleStreamEvent(const Job& job, const Json& value, Event& terminal);
     void PushEvent(Event event);
 
-    std::thread worker_;
-    std::mutex job_mutex_;
-    std::condition_variable job_cv_;
-    std::deque<Job> jobs_;
-    bool stop_ = false;
+    LaneQueue lanes_[3];
+    std::atomic<bool> stop_{false};
+    std::once_flag python_once_;
+    bool building_ = false;   // one Build run at a time until each gets its own worktree; Agent lane mutex
 
     mutable std::mutex event_mutex_;
     std::vector<Event> events_;
     std::unique_ptr<PythonState> python_;
     std::atomic<int> in_flight_{0};
-    std::atomic<bool> cancel_requested_{false};
+    std::mutex cancel_mutex_;
+    std::unordered_map<std::string, std::shared_ptr<std::atomic<bool>>> cancels_;   // by conversation
     std::atomic<std::uint64_t> next_request_id_{1};
 };
 
