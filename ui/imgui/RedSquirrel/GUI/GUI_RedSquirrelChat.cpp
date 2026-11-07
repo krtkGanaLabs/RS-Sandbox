@@ -162,14 +162,39 @@ namespace redsquirrel
 		}
 	}
 
+	void GUI_RedSquirrelChat::UpdateMascot(double now)
+	{
+		const auto& entries = timeline.Entries();
+		const ChatEntry* last = entries.empty() ? nullptr : &entries.back();
+		const bool busy = timeline.IsBusy();
+		if (busy)
+		{
+			const auto phase = timeline.CurrentPhase();
+			mascot.SetMood(phase ? GUI_RedSquirrelMascot::MoodForPhase(*phase) : MascotMood::Thinking, now);
+		}
+		else if (last && last->decision)
+			mascot.SetMood(MascotMood::Review, now);
+		else if (last && last->failed)
+			mascot.SetMood(MascotMood::Failed, now);
+		else if (wasBusy)
+		{
+			mascot.SetMood(MascotMood::Done, now);
+			idleAfter = now + 1.5;
+		}
+		else if (mascot.Mood() == MascotMood::Done && now > idleAfter)
+			mascot.SetMood(MascotMood::Idle, now);
+		wasBusy = busy;
+	}
+
 	void GUI_RedSquirrelChat::Draw(const RedSquirrelTheme& theme)
 	{
+		UpdateMascot(ImGui::GetTime());
 		if (!ImGui::Begin(ICON_FA_COMMENTS "  Chat###RedSquirrel/Chat"))
 		{
 			ImGui::End();
 			return;
 		}
-		const float footerHeight = ImGui::GetFrameHeightWithSpacing() * 4.0f + theme.metrics.Space(4);
+		const float footerHeight = ImGui::GetFrameHeightWithSpacing() * 5.0f + theme.metrics.Space(4);
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
 			DrawMessages(theme);
 		ImGui::EndChild();
@@ -180,9 +205,20 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::DrawMessages(const RedSquirrelTheme& theme)
 	{
+		const auto& entries = timeline.Entries();
+		if (entries.empty() && settings.Appearance().showMascot)
+		{
+			const ImVec2 available = ImGui::GetContentRegionAvail();
+			const float size = (std::min)({ available.x * 0.6f, available.y * 0.6f, theme.metrics.Scaled(220.0f) });
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			mascot.Draw(ImGui::GetWindowDrawList(), ImVec2(origin.x + (available.x - size) * 0.5f, origin.y + (available.y - size) * 0.35f),
+				size, theme, ImGui::GetTime());
+			ImGui::Dummy(ImVec2(available.x, (available.y - size) * 0.35f + size));
+		}
 		if (repoId.empty())
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository to start.");
-		const auto& entries = timeline.Entries();
+		else if (entries.empty())
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Ask me about your code.");
 		for (size_t index = 0; index < entries.size(); ++index)
 		{
 			if (entries[index].fromUser)
@@ -261,6 +297,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::DrawPills(const RedSquirrelTheme& theme)
 	{
+		if (settings.Appearance().showMascot)
+		{
+			const float size = ImGui::GetFrameHeight() * 1.8f;
+			mascot.Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), size, theme, ImGui::GetTime());
+			ImGui::Dummy(ImVec2(size, size));
+			ImGui::SameLine();
+		}
+
 		// Model: only checked models can be chosen.
 		const std::string label = selectedModel.empty() ? std::string("default model") : selectedModel;
 		ImGui::SetNextItemWidth(theme.metrics.Scaled(240.0f));

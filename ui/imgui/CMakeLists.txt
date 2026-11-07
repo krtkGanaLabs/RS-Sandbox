@@ -120,6 +120,7 @@ add_executable(cairn_gui WIN32
     RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp
     RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChat.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
     cairn.rc
 
@@ -144,6 +145,7 @@ add_executable(cairn_gui_embed WIN32
     RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp
     RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChat.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
     cairn.rc
 
@@ -160,6 +162,7 @@ target_include_directories(cairn_gui PRIVATE
     "${REDSQUIRREL_EMBEDDED_DIR}"
     "${REDSQUIRREL_ASSETS}/Fonts"
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/GUI"
+    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Mascot"
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform"
     "${NLOHMANN_INCLUDE_DIR}"
     "${IMGUI_DIR}"
@@ -171,6 +174,7 @@ target_include_directories(cairn_gui_embed PRIVATE
     "${REDSQUIRREL_EMBEDDED_DIR}"
     "${REDSQUIRREL_ASSETS}/Fonts"
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/GUI"
+    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Mascot"
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform"
     "${NLOHMANN_INCLUDE_DIR}"
     "${IMGUI_DIR}"

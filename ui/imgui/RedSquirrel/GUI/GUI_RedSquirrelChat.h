@@ -3,6 +3,7 @@
 #include <array>
 #include <string>
 
+#include "GUI_RedSquirrelMascot.h"
 #include "GUI_RedSquirrelSettings.h"
 #include "RedSquirrelChatTimeline.h"
 
@@ -31,6 +32,7 @@ namespace redsquirrel
 		void Send();
 		void Decide(const char* decision);
 		void OnRunFinished(const Event& event);
+		void UpdateMascot(double now);
 
 		RedSquirrelBridge& bridge;
 		const GUI_RedSquirrelSettings& settings;
@@ -43,5 +45,8 @@ namespace redsquirrel
 		std::array<char, 8192> input{};
 		std::array<char, 1024> revisionNote{};
 		bool scrollToBottom = false;
+		GUI_RedSquirrelMascot mascot;
+		bool wasBusy = false;
+		double idleAfter = 0.0;
 	};
 }
