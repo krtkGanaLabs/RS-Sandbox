@@ -279,3 +279,72 @@ TEST_F(ChatTest, AMessageWhileTheAgentWorksBecomesANote)
 	const Json messages = Json::parse(transport->Requests().at(1).body)["messages"];
 	EXPECT_EQ(messages.back()["content"], "A note from the person while you work: Only in motion/");
 }
+
+TEST_F(ChatTest, TwoConversationsRunAtOnceAndEachCanBeShownAgain)
+{
+	const std::string other = RSCore::Instance().Conversations().Create(repository.id, "Other").id;
+	transport->Queue({ 200, TextReply("1. Clamp"), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Build", "Clamp the target"), SendOutcome::Started);
+	WaitFor(ChatEventKind::Waiting);
+	transport->Queue({ 500, R"({"error":{"message":"overloaded"}})", {}, {} });
+	ASSERT_EQ(service->Send(other, "Ask", "Who calls Move?"), SendOutcome::Started);   // the first one waits meanwhile
+	WaitFor(ChatEventKind::Paused);
+
+	EXPECT_EQ(service->StatusOf(conversation.id), RunStatus::Waiting);
+	EXPECT_EQ(service->StatusOf(other), RunStatus::Paused);
+	EXPECT_FALSE(service->AnyRunning());
+	const std::optional<ChatEvent> waiting = service->CurrentState(conversation.id);
+	ASSERT_TRUE(waiting.has_value());
+	EXPECT_EQ(waiting->kind, ChatEventKind::Waiting);
+	EXPECT_EQ(waiting->nodeName, "Approve plan");
+	EXPECT_EQ(waiting->text, "1. Clamp");
+	const std::optional<ChatEvent> paused = service->CurrentState(other);
+	ASSERT_TRUE(paused.has_value());
+	EXPECT_EQ(paused->kind, ChatEventKind::Paused);
+	EXPECT_NE(paused->text.find("overloaded"), std::string::npos);
+	EXPECT_FALSE(service->CurrentState("no-such-chat").has_value());
+
+	transport->Queue({ 200, TextReply("Diff\n--- a/x\n+++ b/x"), {}, {} });
+	ASSERT_TRUE(service->Decide(conversation.id, true));   // deciding one leaves the other alone
+	WaitFor(ChatEventKind::Waiting);
+	EXPECT_EQ(service->StatusOf(other), RunStatus::Paused);
+	service->Cancel(conversation.id);
+	service->Cancel(other);
+	WaitFor(ChatEventKind::Cancelled);
+	WaitFor(ChatEventKind::Cancelled);
+}
+
+TEST_F(ChatTest, AWorkingRunReportsItsStep)
+{
+	auto holding = std::make_shared<std::atomic<bool>>(true);
+	struct HoldingTransport : RecordedTransport
+	{
+		std::shared_ptr<std::atomic<bool>> hold;
+		std::atomic<bool> entered{ false };
+		HttpResponse Post(const HttpRequest& request, const ChunkHandler& onChunk, const std::atomic<bool>* cancel) override
+		{
+			entered.store(true, std::memory_order_release);
+			while (hold->load(std::memory_order_acquire))
+				std::this_thread::sleep_for(1ms);
+			return RecordedTransport::Post(request, onChunk, cancel);
+		}
+	};
+	auto slow = std::make_shared<HoldingTransport>();
+	slow->hold = holding;
+	transport = slow;
+	service.reset();
+	StartService();
+	transport->Queue({ 200, TextReply("Axis::Home."), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Ask", "Who calls Move?"), SendOutcome::Started);
+	while (!slow->entered.load(std::memory_order_acquire))
+		std::this_thread::sleep_for(1ms);
+
+	EXPECT_TRUE(service->AnyRunning());
+	const std::optional<ChatEvent> working = service->CurrentState(conversation.id);
+	ASSERT_TRUE(working.has_value());
+	EXPECT_EQ(working->kind, ChatEventKind::Step);
+	EXPECT_EQ(working->nodeName, "Answer");
+	holding->store(false, std::memory_order_release);
+	WaitFor(ChatEventKind::Finished);
+	EXPECT_FALSE(service->CurrentState(conversation.id).has_value());   // gone once its last event was taken
+}

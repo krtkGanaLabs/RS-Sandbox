@@ -334,6 +334,65 @@ namespace redsquirrel
 		return active && active->run->NoteWaiting();
 	}
 
+	std::optional<ChatEvent> ChatService::CurrentState(const std::string& conversationId)
+	{
+		const std::shared_ptr<ActiveRun> active = Find(conversationId);
+		if (!active)
+			return std::nullopt;
+		const RunSnapshot snapshot = active->run->Snapshot();
+		ChatEvent event{ conversationId, ChatEventKind::Step, 0, {}, NodeState::Running, {}, {}, {}, active->serial };
+		switch (snapshot.status)
+		{
+		case RunStatus::Waiting:
+			event.kind = ChatEventKind::Waiting;
+			Describe(event, *active, snapshot);
+			return event;
+		case RunStatus::Paused:
+			event.kind = ChatEventKind::Paused;
+			event.text = snapshot.message;
+			return event;
+		case RunStatus::Idle:
+		case RunStatus::Running:
+			for (const auto& [nodeId, state] : snapshot.states)
+			{
+				const FlowNode* node = active->flow->Find(nodeId);
+				if (state == NodeState::Running && node != nullptr)
+				{
+					event.node = nodeId;
+					event.nodeName = node->name;
+				}
+			}
+			return event;
+		default:
+			return std::nullopt;
+		}
+	}
+
+	std::optional<RunStatus> ChatService::StatusOf(const std::string& conversationId) const
+	{
+		const std::shared_ptr<ActiveRun> active = Find(conversationId);
+		if (!active)
+			return std::nullopt;
+		return active->run->Status();
+	}
+
+	bool ChatService::AnyRunning() const
+	{
+		std::vector<std::shared_ptr<ActiveRun>> open;
+		{
+			const std::scoped_lock lock(mutex);
+			for (const auto& [serial, active] : runs)
+				open.push_back(active);
+		}
+		for (const std::shared_ptr<ActiveRun>& active : open)   // outside the lock: Status takes the run's own
+		{
+			const RunStatus status = active->run->Status();
+			if (status == RunStatus::Running || status == RunStatus::Idle)
+				return true;
+		}
+		return false;
+	}
+
 	std::optional<RunSnapshot> ChatService::RunOf(const std::string& conversationId) const
 	{
 		const std::shared_ptr<ActiveRun> active = Find(conversationId);

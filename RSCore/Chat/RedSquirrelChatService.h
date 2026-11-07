@@ -92,6 +92,13 @@ namespace redsquirrel
 		std::optional<RunSnapshot> RunOf(const std::string& conversationId) const;
 		bool NoteWaiting(const std::string& conversationId) const;   // for "note waiting to be read" in the UI
 
+		// Several conversations may run at once. When the UI opens one, this says where its run is,
+		// as the event the UI would have seen: Step (working, with the step's name), Waiting (with
+		// the plan or diff), Paused (with why). Nothing when no run is open; the messages show the rest.
+		std::optional<ChatEvent> CurrentState(const std::string& conversationId);
+		std::optional<RunStatus> StatusOf(const std::string& conversationId) const;
+		bool AnyRunning() const;   // a run is working right now (not waiting for a person)
+
 	private:
 		// One run with everything it uses. Members are destroyed bottom up: the note senders and
 		// the run's thread stop before the services and the flow they use go away.
