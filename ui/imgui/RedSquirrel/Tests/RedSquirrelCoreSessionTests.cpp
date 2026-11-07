@@ -37,6 +37,20 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		EXPECT_EQ(session.Quick(), nullptr);
 		session.SetQuickModel("");
 
+		// The app's own commands only queue what to show; the window takes it on the UI thread.
+		const CommandCaller agent{ "agent", CommandTier::Navigate, {}, {} };
+		EXPECT_EQ(session.Commands().Run("open_file", { { "path", "Axis.cpp" }, { "line", 1 } }, agent).error, "");
+		EXPECT_NE(session.Commands().Run("open_file", { { "path", "../outside.cpp" } }, agent).error, "");
+		EXPECT_EQ(session.Commands().Run("show_picture", { { "view", "call_flow" }, { "target", "Home" } }, agent).error, "");
+		const std::vector<UiRequest> requests = session.TakeUiRequests();
+		ASSERT_EQ(requests.size(), 2u);
+		EXPECT_EQ(requests[0].path, "Axis.cpp");
+		EXPECT_EQ(requests[1].target, "Home");
+		EXPECT_TRUE(session.TakeUiRequests().empty());
+		session.SetLogDetail(ActivityDetail::Full);
+		EXPECT_EQ(RSCore::Instance().AppConfig().Get("log_detail").value_or(""), "full");
+		session.SetLogDetail(ActivityDetail::Summary);
+
 		const std::string conversation = session.Conversations().Create(session.RepositoryId(), "Homing").id;
 		ASSERT_EQ(session.Chat().Send(conversation, "Ask", "Where is Home?"), SendOutcome::Started);
 		// No key in this test, so the agent's model call fails and the run pauses with the reason.

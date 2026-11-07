@@ -35,6 +35,13 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::PumpEvents()
 	{
+		for (const UiRequest& request : bridge.Session().TakeUiRequests())
+		{
+			if (request.action == "open_file")
+				code.Open(request.path, request.line);
+			else if (request.action == "show_picture")
+				atlas.Explain(request.view, request.target);
+		}
 		for (const Event& event : bridge.PollEvents())
 		{
 			settings.OnEvent(event);

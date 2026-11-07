@@ -258,15 +258,16 @@ namespace redsquirrel
 	}
 	void GUI_RedSquirrelAtlas::Explain(const std::string& kind, const std::string& targetName)
 	{
+		pictureKind = 0;   // the module map, unless the kind names another picture
 		for (int index = 0; index < static_cast<int>(std::size(kExplainKinds)); ++index)
 			if (kind == kExplainKinds[index])
 				pictureKind = index + 1;
 		std::snprintf(target.data(), target.size(), "%s", targetName.c_str());
+		ImGui::SetWindowFocus("###RedSquirrel/Atlas");
 		if (repoId.empty() || pictureKind == 0)
 			return;
 		explaining = true;
 		bridge.Explain(repoId, kind, targetName, depth);
-		ImGui::SetWindowFocus("###RedSquirrel/Atlas");
 	}
 
 	void GUI_RedSquirrelAtlas::DrawExplainControls()

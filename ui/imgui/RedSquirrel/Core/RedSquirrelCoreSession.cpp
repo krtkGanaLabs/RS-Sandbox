@@ -75,6 +75,7 @@ namespace redsquirrel
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root });
+		AddUiCommands(*commands, uiRequests, root);
 		std::string remoteError;
 		std::vector<std::string> remoteProblems;
 		remoteClients = AddRemoteServerCommands(*commands, ReadRemoteServers(root, remoteError), remoteProblems);
@@ -84,6 +85,7 @@ namespace redsquirrel
 			Log(LogLevel::Warning, problem);
 		std::vector<std::string> agentTools = CodeCommandNames();
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself
+		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
 		tools = std::make_shared<ToolRegistry>();
 		AddCommandTools(*tools, *commands, agentTools, { "agent", CommandTier::Navigate, {}, {} });
 		actions = std::make_shared<ToolRegistry>();
