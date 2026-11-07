@@ -51,7 +51,8 @@ namespace redsquirrel
 		std::unordered_map<std::string, StoredFileState> StoredStates(const std::string& repositoryId);
 		// One transaction. A file whose content changed goes back to pending.
 		void Save(const std::string& repositoryId, const std::vector<ScannedFile>& files);
-		int RemoveMissing(const std::string& repositoryId, const std::unordered_set<std::string>& presentIds);
+		// Removes files no longer on disk (their symbols and facts go with them); returns their ids.
+		std::vector<std::string> RemoveMissing(const std::string& repositoryId, const std::unordered_set<std::string>& presentIds);
 		void SetStatuses(const std::vector<FileStatusUpdate>& updates);   // one transaction
 
 		std::optional<FileRecord> Get(const std::string& fileId);

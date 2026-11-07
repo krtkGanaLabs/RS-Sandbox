@@ -5,11 +5,15 @@
 #include <mutex>
 #include <sstream>
 #include <thread>
+#include <unordered_set>
 
 #include "RedSquirrelCppParser.h"
+#include "RedSquirrelDocumentSplitter.h"
+#include "RedSquirrelFactsCodec.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelResolver.h"
 
 namespace redsquirrel
 {
@@ -28,7 +32,7 @@ namespace redsquirrel
 			return true;
 		}
 
-		bool NeedsParsing(const ScannedFile& file, const std::unordered_map<std::string, StoredFileState>& stored)
+		bool ContentChanged(const ScannedFile& file, const std::unordered_map<std::string, StoredFileState>& stored)
 		{
 			const auto found = stored.find(file.id);
 			if (found == stored.end() || found->second.sha256 != file.sha256)
@@ -41,7 +45,7 @@ namespace redsquirrel
 	IndexRun IndexPipeline::Run(const RepositoryRecord& repository, const IndexOptions& options,
 		const IndexProgressCallback& progress, const std::atomic<bool>* cancel)
 	{
-		IndexRun run = runs.Start(repository.id, CppParser::kBackend);
+		IndexRun run = stores.runs.Start(repository.id, CppParser::kBackend);
 		const auto report = [&](const char* stage, int done, int total)
 		{
 			if (progress)
@@ -52,11 +56,15 @@ namespace redsquirrel
 			if (cancel && cancel->load())
 				throw RunCancelled{};
 		};
+		const auto setStatus = [&](IndexStatus status)
+		{
+			run.status = status;
+			stores.runs.Save(run);
+		};
 		try
 		{
 			const std::filesystem::path root = FromUtf8(repository.rootPath);
-			run.status = IndexStatus::Scanning;
-			runs.Save(run);
+			setStatus(IndexStatus::Scanning);
 			report("scanning", 0, 0);
 			ScanResult scan = ScanRepository(repository.id, root, FileRules(settings), settings.maxFileBytes);
 			if (options.maxFiles > 0 && static_cast<int>(scan.files.size()) > options.maxFiles)
@@ -64,45 +72,69 @@ namespace redsquirrel
 			checkCancel();
 
 			// Compare with what is stored before saving the scan, or every file would look unchanged.
-			const std::unordered_map<std::string, StoredFileState> stored = files.StoredStates(repository.id);
-			std::vector<const ScannedFile*> targets;
+			const std::unordered_map<std::string, StoredFileState> stored = stores.files.StoredStates(repository.id);
+			const std::unordered_map<std::string, std::string> factVersions = stores.facts.ParserVersions(repository.id);
+			std::vector<const ScannedFile*> codeFiles;
+			std::vector<const ScannedFile*> codeTargets;
+			std::vector<const ScannedFile*> documentTargets;
 			std::unordered_set<std::string> presentIds;
 			std::unordered_map<std::string, std::string> fileIdByPath;
 			for (const ScannedFile& file : scan.files)
 			{
 				presentIds.insert(file.id);
 				fileIdByPath[file.relPath] = file.id;
-				if (CppParser::Supports(file.language) && (options.full || NeedsParsing(file, stored)))
-					targets.push_back(&file);
+				const bool changed = options.full || ContentChanged(file, stored);
+				if (CppParser::Supports(file.language))
+				{
+					codeFiles.push_back(&file);
+					const auto version = factVersions.find(file.id);
+					if (changed || version == factVersions.end() || version->second != CppParser::kVersion)
+						codeTargets.push_back(&file);
+				}
+				else if (IsDocument(file.language) && changed)
+					documentTargets.push_back(&file);
 			}
-			files.Save(repository.id, scan.files);
-			files.RemoveMissing(repository.id, presentIds);   // their symbols go with them
+			stores.files.Save(repository.id, scan.files);
+			const std::vector<std::string> removed = stores.files.RemoveMissing(repository.id, presentIds);
+			stores.documents.RemoveForFiles(removed);   // the search table has no foreign key
 			run.filesTotal = static_cast<int>(scan.files.size());
-			runs.Save(run);
+			stores.runs.Save(run);
 			Log(LogLevel::Info, "Indexing " + repository.name + ": " + std::to_string(scan.files.size()) + " files, " +
-				std::to_string(targets.size()) + " to parse");
+				std::to_string(codeTargets.size()) + " to parse, " + std::to_string(documentTargets.size()) + " documents");
 
-			run.status = IndexStatus::Parsing;
-			runs.Save(run);
-			ParseOutcome outcome = ParseAll(root, targets, progress, cancel);
+			setStatus(IndexStatus::Parsing);
+			ParseOutcome outcome = ParseAll(root, codeTargets, progress, cancel);
 			checkCancel();
 			run.filesParsed = static_cast<int>(outcome.parsed.size());
 			run.filesFailed = outcome.failed;
-
-			report("saving", 0, run.filesParsed);
 			run.symbolsWritten = SaveSymbols(repository.id, outcome.parsed, fileIdByPath);
-			files.SetStatuses(outcome.statuses);
+			SaveFacts(repository.id, outcome.parsed, fileIdByPath);
+			stores.files.SetStatuses(outcome.statuses);
+
+			report("documents", 0, static_cast<int>(documentTargets.size()));
+			IndexDocuments(repository.id, root, documentTargets);
+			checkCancel();
+
+			const bool graphChanged = options.full || !codeTargets.empty() || !removed.empty();
+			if (graphChanged)
+			{
+				setStatus(IndexStatus::Resolving);
+				report("resolving", 0, static_cast<int>(codeFiles.size()));
+				run.edgesWritten = ResolveRepository(repository.id, outcome.parsed, codeFiles, fileIdByPath);
+			}
+			else
+				run.edgesWritten = stores.graph.EdgeCount(repository.id);
 
 			run.status = IndexStatus::Completed;
 			run.finishedAt = NowUtc();
-			runs.Save(run);
+			stores.runs.Save(run);
 			report("completed", run.filesParsed, run.filesParsed);
 		}
 		catch (const RunCancelled&)
 		{
 			run.status = IndexStatus::Cancelled;
 			run.finishedAt = NowUtc();
-			runs.Save(run);
+			stores.runs.Save(run);
 		}
 		catch (const std::exception& error)
 		{
@@ -110,7 +142,7 @@ namespace redsquirrel
 			run.status = IndexStatus::Failed;
 			run.error = error.what();
 			run.finishedAt = NowUtc();
-			runs.Save(run);
+			stores.runs.Save(run);
 		}
 		return run;
 	}
@@ -192,6 +224,100 @@ namespace redsquirrel
 			}
 			batches.push_back(std::move(batch));
 		}
-		return symbols.ReplaceForFiles(batches);
+		return stores.symbols.ReplaceForFiles(batches);
+	}
+
+	void IndexPipeline::SaveFacts(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
+		const std::unordered_map<std::string, std::string>& fileIdByPath)
+	{
+		std::vector<FileFacts> facts;
+		facts.reserve(parsed.size());
+		for (const ParsedFile& file : parsed)
+			facts.push_back({ fileIdByPath.at(file.relPath), CppParser::kVersion, EncodeFacts(file) });
+		stores.facts.Save(repositoryId, facts);
+	}
+
+	// Headings become symbols, so symbol search, outlines and citations work on documents as they
+	// are; the prose under them goes to the document search table.
+	int IndexPipeline::IndexDocuments(const std::string& repositoryId, const std::filesystem::path& root,
+		const std::vector<const ScannedFile*>& documents)
+	{
+		std::vector<FileSymbols> symbolBatches;
+		std::vector<FileSections> sectionBatches;
+		std::vector<FileStatusUpdate> statuses;
+		std::string content;
+		for (const ScannedFile* file : documents)
+		{
+			if (file->sizeBytes > settings.documentMaxBytes)
+			{
+				statuses.push_back({ file->id, ParseStatus::Skipped, "document larger than the document size limit" });
+				symbolBatches.push_back({ file->id, {} });
+				sectionBatches.push_back({ file->id, file->relPath, {} });
+				continue;
+			}
+			if (!ReadWholeFile(root / FromUtf8(file->relPath), content))
+			{
+				statuses.push_back({ file->id, ParseStatus::Failed, "cannot read the file" });
+				continue;
+			}
+			FileSections sections{ file->id, file->relPath, SplitDocument(content, file->relPath, file->language) };
+			FileSymbols symbols{ file->id, {} };
+			for (const DocumentSection& section : sections.sections)
+			{
+				const std::string qualifiedName = section.QualifiedName();
+				symbols.symbols.push_back({ SymbolId(file->id, qualifiedName, "section", section.startLine), repositoryId, file->id,
+					"section", section.heading, qualifiedName, section.startLine, section.endLine,
+					file->relPath + "#" + qualifiedName, "", true });
+			}
+			symbolBatches.push_back(std::move(symbols));
+			sectionBatches.push_back(std::move(sections));
+			statuses.push_back({ file->id, ParseStatus::Ok, "" });
+		}
+		stores.symbols.ReplaceForFiles(symbolBatches);
+		stores.files.SetStatuses(statuses);
+		return stores.documents.ReplaceForFiles(repositoryId, sectionBatches);
+	}
+
+	int IndexPipeline::ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
+		const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath)
+	{
+		// Files parsed in this run are in memory; the others come back from their saved facts.
+		std::unordered_set<std::string> parsedPaths;
+		for (const ParsedFile& file : parsed)
+			parsedPaths.insert(file.relPath);
+		std::unordered_map<std::string, const ScannedFile*> codeById;
+		for (const ScannedFile* file : codeFiles)
+			if (parsedPaths.count(file->relPath) == 0)
+				codeById.emplace(file->id, file);
+		std::vector<ParsedFile> restored;
+		restored.reserve(codeById.size());
+		for (FileFacts& facts : stores.facts.ForRepository(repositoryId))
+		{
+			const auto file = codeById.find(facts.fileId);
+			if (file == codeById.end())
+				continue;
+			ParsedFile parsedFile;
+			parsedFile.relPath = file->second->relPath;
+			parsedFile.language = file->second->language;
+			if (DecodeFacts(facts.facts, parsedFile))
+				restored.push_back(std::move(parsedFile));
+			else
+				Log(LogLevel::Warning, "Saved facts of " + parsedFile.relPath + " are damaged; a full index run repairs them");
+		}
+		std::vector<const ParsedFile*> all;
+		all.reserve(parsed.size() + restored.size());
+		for (const ParsedFile& file : parsed)
+			all.push_back(&file);
+		for (const ParsedFile& file : restored)
+			all.push_back(&file);
+		std::sort(all.begin(), all.end(), [](const ParsedFile* left, const ParsedFile* right) { return left->relPath < right->relPath; });
+
+		const ResolvedGraph graph = Resolver::Resolve(all, fileIdByPath);
+		const SyncCounts edges = stores.graph.SyncEdges(repositoryId, graph.edges);
+		const SyncCounts references = stores.graph.SyncReferences(repositoryId, graph.references);
+		Log(LogLevel::Info, "Graph: " + std::to_string(edges.total) + " edges (" + std::to_string(edges.added) + " new, " +
+			std::to_string(edges.removed) + " gone), " + std::to_string(references.total) + " references, " +
+			std::to_string(graph.unresolvedCalls) + " calls outside the repository");
+		return edges.total;
 	}
 }

@@ -67,7 +67,7 @@ namespace redsquirrel
 		transaction.Commit();
 	}
 
-	int FileStore::RemoveMissing(const std::string& repositoryId, const std::unordered_set<std::string>& presentIds)
+	std::vector<std::string> FileStore::RemoveMissing(const std::string& repositoryId, const std::unordered_set<std::string>& presentIds)
 	{
 		Connection& connection = database.ForThisThread();
 		std::vector<std::string> gone;
@@ -77,7 +77,7 @@ namespace redsquirrel
 			if (presentIds.count(row.Text(0)) == 0)
 				gone.push_back(row.Text(0));
 		if (gone.empty())
-			return 0;
+			return gone;
 		Transaction transaction(connection);
 		Statement remove = connection.Prepare("DELETE FROM files WHERE id = ?");
 		for (const std::string& id : gone)
@@ -86,7 +86,7 @@ namespace redsquirrel
 			remove.Reset();
 		}
 		transaction.Commit();
-		return static_cast<int>(gone.size());
+		return gone;
 	}
 
 	void FileStore::SetStatuses(const std::vector<FileStatusUpdate>& updates)

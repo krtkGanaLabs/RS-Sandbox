@@ -6,7 +6,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include "RedSquirrelDocumentStore.h"
+#include "RedSquirrelFactStore.h"
 #include "RedSquirrelFileStore.h"
+#include "RedSquirrelGraphStore.h"
 #include "RedSquirrelIndexRunStore.h"
 #include "RedSquirrelParsedFile.h"
 #include "RedSquirrelRepositoryStore.h"
@@ -23,20 +26,31 @@ namespace redsquirrel
 
 	struct IndexProgress
 	{
-		std::string stage;   // scanning, parsing, saving, completed
+		std::string stage;   // scanning, parsing, documents, resolving, graph, completed
 		int done = 0;
 		int total = 0;
 	};
 
 	using IndexProgressCallback = std::function<void(const IndexProgress&)>;
 
-	// One index run: scan, compare hashes, parse what changed in parallel, save symbols.
-	// The first run does the heavy work; later runs only touch files whose content changed.
+	struct IndexStores
+	{
+		FileStore& files;
+		SymbolStore& symbols;
+		FactStore& facts;
+		DocumentStore& documents;
+		GraphStore& graph;
+		IndexRunStore& runs;
+	};
+
+	// One index run: scan, compare hashes, parse changed code files in parallel, split changed
+	// documents, then resolve the whole repository from the saved facts and write only the edges
+	// and references that differ. Parsing is the expensive part and only the first run parses
+	// everything; resolving is in memory, so the graph is always exact for the whole repository.
 	class IndexPipeline
 	{
 	public:
-		IndexPipeline(FileStore& files, SymbolStore& symbols, IndexRunStore& runs, const IndexSettings& settings)
-			: files(files), symbols(symbols), runs(runs), settings(settings) {}
+		IndexPipeline(const IndexStores& stores, const IndexSettings& settings) : stores(stores), settings(settings) {}
 
 		// Never throws; a failed or cancelled run says so in its status.
 		IndexRun Run(const RepositoryRecord& repository, const IndexOptions& options, const IndexProgressCallback& progress,
@@ -54,10 +68,14 @@ namespace redsquirrel
 			const IndexProgressCallback& progress, const std::atomic<bool>* cancel) const;
 		int SaveSymbols(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
 			const std::unordered_map<std::string, std::string>& fileIdByPath);
+		void SaveFacts(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
+			const std::unordered_map<std::string, std::string>& fileIdByPath);
+		int IndexDocuments(const std::string& repositoryId, const std::filesystem::path& root,
+			const std::vector<const ScannedFile*>& documents);
+		int ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
+			const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath);
 
-		FileStore& files;
-		SymbolStore& symbols;
-		IndexRunStore& runs;
+		IndexStores stores;
 		const IndexSettings& settings;
 	};
 }

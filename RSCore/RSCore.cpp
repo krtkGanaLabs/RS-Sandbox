@@ -25,11 +25,17 @@ namespace redsquirrel
 		files = std::make_unique<FileStore>(*database);
 		symbols = std::make_unique<SymbolStore>(*database);
 		indexRuns = std::make_unique<IndexRunStore>(*database);
+		facts = std::make_unique<FactStore>(*database);
+		documents = std::make_unique<DocumentStore>(*database);
+		graph = std::make_unique<GraphStore>(*database);
 		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
 	}
 
 	void RSCore::Stop()
 	{
+		graph.reset();
+		documents.reset();
+		facts.reset();
 		indexRuns.reset();
 		symbols.reset();
 		files.reset();

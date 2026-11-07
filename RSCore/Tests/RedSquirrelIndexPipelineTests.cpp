@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
 #include "RSCore.h"
+#include "RedSquirrelIds.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelPaths.h"
 
@@ -41,7 +43,7 @@ namespace
 		IndexRun Index(bool full = false)
 		{
 			RSCore& core = RSCore::Instance();
-			IndexPipeline pipeline(core.Files(), core.Symbols(), core.IndexRuns(), core.Settings().index);
+			IndexPipeline pipeline(core.IndexingStores(), core.Settings().index);
 			return pipeline.Run(repository, { full, 0 }, nullptr);
 		}
 
@@ -92,7 +94,37 @@ TEST_F(IndexPipelineTest, ACancelledRunSaysSo)
 	Write("src/Axis.cpp", "void Home() {}\n");
 	std::atomic<bool> cancel{ true };
 	RSCore& core = RSCore::Instance();
-	IndexPipeline pipeline(core.Files(), core.Symbols(), core.IndexRuns(), core.Settings().index);
+	IndexPipeline pipeline(core.IndexingStores(), core.Settings().index);
 	EXPECT_EQ(pipeline.Run(repository, {}, nullptr, &cancel).status, IndexStatus::Cancelled);
 	EXPECT_EQ(core.IndexRuns().Latest(repository.id)->status, IndexStatus::Cancelled);
+}
+
+TEST_F(IndexPipelineTest, TheGraphStaysExactAcrossIncrementalRuns)
+{
+	Write("src/Axis.h", "class Axis { public: void Home(); void Move(int target); };\n");
+	Write("src/Axis.cpp", "#include \"Axis.h\"\nvoid Axis::Home() { Move(0); }\nvoid Axis::Move(int target) {}\n");
+	Write("src/Machine.cpp", "#include \"Axis.h\"\nvoid Start(Axis& axis) { axis.Home(); }\n");
+	Write("README.md", "# Demo\nHow to home the axis.\n");
+	Index();
+	GraphStore& graph = RSCore::Instance().Graph();
+	const int callsBefore = graph.EdgeCount(repository.id, EdgeType::kCalls);
+	EXPECT_EQ(callsBefore, 2);   // Home -> Move, Start -> Home
+	EXPECT_EQ(RSCore::Instance().Documents().Count(repository.id), 1);
+
+	// Machine.cpp is not parsed again, but its call into Axis must follow Home to its new line.
+	Write("src/Axis.cpp", "#include \"Axis.h\"\n\nvoid Axis::Move(int target) {}\nvoid Axis::Home() { }\n");
+	const IndexRun changed = Index();
+	EXPECT_EQ(changed.filesParsed, 1);
+	EXPECT_EQ(graph.EdgeCount(repository.id, EdgeType::kCalls), 1);   // Home no longer calls Move
+	auto home = RSCore::Instance().Symbols().ByQualifiedName(repository.id, "Axis::Home");
+	home.erase(std::remove_if(home.begin(), home.end(), [](const SymbolRecord& symbol) { return !symbol.isDefinition; }), home.end());
+	ASSERT_EQ(home.size(), 1u);
+	EXPECT_EQ(home[0].startLine, 4);
+	const auto callers = graph.EdgesTo(home[0].id, EdgeType::kCalls);
+	ASSERT_EQ(callers.size(), 1u);
+	EXPECT_EQ(RSCore::Instance().Symbols().ForFile(FileId(repository.id, "src/Machine.cpp"))[0].id, callers[0].sourceId);
+
+	std::filesystem::remove(folder / "repo" / "README.md");
+	Index();
+	EXPECT_EQ(RSCore::Instance().Documents().Count(repository.id), 0);   // removed with its file
 }
