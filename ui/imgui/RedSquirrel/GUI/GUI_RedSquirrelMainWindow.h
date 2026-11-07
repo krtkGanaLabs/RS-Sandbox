@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "GUI_RedSquirrelAtlas.h"
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelSettings.h"
 #include "GUI_RedSquirrelSidebar.h"
@@ -34,8 +35,10 @@ namespace redsquirrel
 		GUI_RedSquirrelSettings settings;
 		GUI_RedSquirrelChat chat;
 		GUI_RedSquirrelSidebar sidebar;
+		GUI_RedSquirrelAtlas atlas;
 		bool showChat = true;
 		bool showSidebar = true;
+		bool showAtlas = true;
 		bool darkStyle = true;
 		bool layoutChecked = false;
 		bool quitRequested = false;

@@ -6,7 +6,7 @@
 namespace redsquirrel
 {
 	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
-		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings), sidebar(bridgeToUse, chat)
+		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings), sidebar(bridgeToUse, chat), atlas(bridgeToUse, chat)
 	{
 	}
 
@@ -25,6 +25,7 @@ namespace redsquirrel
 			settings.OnEvent(event);
 			chat.OnEvent(event);
 			sidebar.OnEvent(event);
+			atlas.OnEvent(event);
 		}
 	}
 
@@ -32,6 +33,7 @@ namespace redsquirrel
 	{
 		ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
 		ImGui::MenuItem(ICON_FA_FOLDER_TREE "  Repository panel", nullptr, &showSidebar);
+		ImGui::MenuItem(ICON_FA_MAP "  Atlas", nullptr, &showAtlas);
 		ImGui::Separator();
 		const bool canUndo = chat.CanUndo();
 		if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo last step", "Ctrl+Z", false, canUndo))
@@ -50,6 +52,9 @@ namespace redsquirrel
 		const RedSquirrelTheme& current = theme->Current();
 		if (showSidebar)
 			sidebar.Draw(current);
+		atlas.SetRepository(sidebar.RepositoryId());
+		if (showAtlas)
+			atlas.Draw(current);
 		if (showChat)
 			chat.Draw(current);
 		settings.Draw(current);
@@ -67,7 +72,8 @@ namespace redsquirrel
 		ImGuiID chatNode = dockspaceId;
 		const ImGuiID leftNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Left, 0.24f, nullptr, &chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Sidebar", leftNode);
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);   // docked last, so the chat tab is in front
 		ImGui::DockBuilderFinish(dockspaceId);
 #else
 		(void)dockspaceId;

@@ -37,6 +37,8 @@ namespace redsquirrel
 
 		// Font for diffs; null keeps the current font.
 		void SetCodeFont(ImFont* font) { codeFont = font; }
+		// Puts a question into the input for the person to edit and send.
+		void Prefill(const std::string& text);
 
 	private:
 		void DrawMessages(const RedSquirrelTheme& theme);
@@ -69,6 +71,7 @@ namespace redsquirrel
 		bool wasBusy = false;
 		bool stopping = false;
 		bool historyBusy = false;   // an undo or redo is on its way
+		bool focusInput = false;
 		ImFont* codeFont = nullptr;
 		std::map<size_t, PlanView> plans;                                   // by timeline entry
 		std::unordered_map<std::string, std::vector<DiffFile>> diffs;      // by proposal id

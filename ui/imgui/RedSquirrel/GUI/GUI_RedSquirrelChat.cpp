@@ -113,6 +113,14 @@ namespace redsquirrel
 		return !repoId.empty() && !timeline.IsBusy() && !historyBusy;
 	}
 
+	void GUI_RedSquirrelChat::Prefill(const std::string& text)
+	{
+		const size_t length = (std::min)(text.size(), input.size() - 1);
+		std::fill(input.begin(), input.end(), '\0');
+		std::copy_n(text.begin(), length, input.begin());
+		focusInput = true;
+	}
+
 	void GUI_RedSquirrelChat::Undo()
 	{
 		if (!CanUndo())
@@ -160,7 +168,7 @@ namespace redsquirrel
 		{
 			decision.kind = DecisionKind::Plan;
 			decision.summary = interrupt.contains("plan") ? interrupt["plan"].value("title", "Plan") : "Plan";
-			decision.details = interrupt.contains("plan") ? interrupt["plan"].dump() : "{}";
+			decision.details = interrupt.dump();   // plan and figure
 		}
 		else
 		{
@@ -415,7 +423,12 @@ namespace redsquirrel
 		{
 			auto plan = plans.find(index);
 			if (plan == plans.end())
-				plan = plans.emplace(index, PlanFromJson(Json::parse(decision.details, nullptr, false))).first;
+			{
+				const Json parsed = Json::parse(decision.details, nullptr, false);
+				PlanView view = PlanFromJson(parsed.is_object() ? parsed.value("plan", Json::object()) : Json::object());
+				view.figure = FigureFromJson(parsed.is_object() ? parsed.value("figure", Json::object()) : Json::object());
+				plan = plans.emplace(index, std::move(view)).first;
+			}
 			DrawPlanCard(theme, plan->second);
 		}
 		else
@@ -500,6 +513,11 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface2)));
 		const ImVec2 inputSize(ImGui::GetContentRegionAvail().x - buttonSize - theme.metrics.Space(2),
 			ImGui::GetFrameHeight() * 3.0f);
+		if (focusInput)
+		{
+			ImGui::SetKeyboardFocusHere();
+			focusInput = false;
+		}
 		const bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(), inputSize,
 			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
 		ImGui::PopStyleColor();

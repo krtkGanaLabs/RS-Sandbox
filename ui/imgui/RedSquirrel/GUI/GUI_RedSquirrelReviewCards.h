@@ -6,6 +6,8 @@
 #include "imgui.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelDiffModel.h"
+#include "GUI_RedSquirrelGraphCanvas.h"
+#include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelTheme.h"
 
 namespace redsquirrel
@@ -20,9 +22,14 @@ namespace redsquirrel
 		std::vector<Function> functions;
 		std::vector<Step> steps;
 		std::vector<std::string> risks;
+		GraphFigure figure;     // the functions the change touches and their calls
+		GraphView figureView;
 	};
 
 	PlanView PlanFromJson(const Json& plan);
+
+	// The plan figure from the core: nodes {id, label, rel_path, kind} and edges {from, to}; laid out here.
+	GraphFigure FigureFromJson(const Json& figure);
 
 	// From get_proposal: coloured hunks when the core kept the original text, else the unified text.
 	std::vector<DiffFile> DiffFilesFromProposal(const Json& proposal);
@@ -30,7 +37,7 @@ namespace redsquirrel
 	// From the approval interrupt: unified text only, shown until the coloured diff arrives.
 	DiffFile DiffFileFromInterrupt(const std::string& relPath, const Json& diff);
 
-	void DrawPlanCard(const RedSquirrelTheme& theme, const PlanView& plan);
+	void DrawPlanCard(const RedSquirrelTheme& theme, PlanView& plan);
 
 	// `codeFont` may be null (the current font is used). Long diffs scroll inside `maxRows` rows.
 	void DrawDiffFile(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, int maxRows = 18);

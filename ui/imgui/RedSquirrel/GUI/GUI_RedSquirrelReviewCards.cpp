@@ -168,7 +168,18 @@ namespace redsquirrel
 		return file;
 	}
 
-	void DrawPlanCard(const RedSquirrelTheme& theme, const PlanView& plan)
+	GraphFigure FigureFromJson(const Json& figure)
+	{
+		GraphFigure result;
+		for (const Json& node : figure.value("nodes", Json::array()))
+			result.nodes.push_back({ node.value("id", ""), node.value("label", ""), node.value("kind", ""), node.value("rel_path", "") });
+		for (const Json& edge : figure.value("edges", Json::array()))
+			result.Connect(edge.value("from", ""), edge.value("to", ""));
+		LayoutGraph(result);
+		return result;
+	}
+
+	void DrawPlanCard(const RedSquirrelTheme& theme, PlanView& plan)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 		ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_LIST_CHECK "  %s", plan.title.c_str());
@@ -188,6 +199,16 @@ namespace redsquirrel
 		}
 		for (const std::string& risk : plan.risks)
 			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", risk.c_str());
+		if (!plan.figure.nodes.empty())
+		{
+			ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+			if (ImGui::TreeNode("##figure", "Figure (%zu functions)", plan.figure.nodes.size()))
+			{
+				DrawGraphCanvas(theme, plan.figure, plan.figureView,
+					ImVec2(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(220.0f)), true);
+				ImGui::TreePop();
+			}
+		}
 		if (!plan.functions.empty() && ImGui::TreeNode("##functions", "Functions (%zu)", plan.functions.size()))
 		{
 			for (const PlanView::Function& function : plan.functions)

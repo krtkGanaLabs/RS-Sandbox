@@ -1,0 +1,20 @@
+#pragma once
+
+#include "imgui.h"
+#include "RedSquirrelGraphLayout.h"
+#include "RedSquirrelTheme.h"
+
+namespace redsquirrel
+{
+	struct GraphView
+	{
+		ImVec2 pan{ 0.0f, 0.0f };
+		float zoom = 0.0f;        // 0: fit the figure on the next draw
+		int dragging = -1;
+		bool moved = false;
+	};
+
+	// Wheel zooms, right or middle drag pans, left drag moves a node when `editable`
+	// (the node is then pinned). Returns true once when a moved node is let go.
+	bool DrawGraphCanvas(const RedSquirrelTheme& theme, GraphFigure& figure, GraphView& view, ImVec2 size, bool editable);
+}
