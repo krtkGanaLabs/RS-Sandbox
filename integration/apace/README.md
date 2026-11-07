@@ -8,7 +8,7 @@ executable links, which registers itself through `StaticPluginRegistry`.
 | Gate | Where |
 |---|---|
 | Developer variant only | Only the developer variant's `APACE.vcxproj` links `RedSquirrelPlugin.lib`. Customer variants never contain the code. |
-| Licence feature | `RedSquirrelPlugin::IsAllowed()`: `LicenseManager::IsValid()` and `HasFeature("ai_assistant")`. Checked when modules are listed and again every frame. |
+| Licence feature | `RedSquirrelPlugin::IsAllowed()`: `LicenseManager::IsValid()` and `HasFeature("ai_assistant")`, checked every frame. |
 | Human approval | Every edit is a proposal; nothing is written before a person approves it. Applied steps land on an `llmgen/` branch, one commit each. |
 
 ## Setting it up
@@ -27,8 +27,43 @@ executable links, which registers itself through `StaticPluginRegistry`.
 6. In the developer variant's `APACE.vcxproj` only:
    `<AdditionalOptions>/WHOLEARCHIVE:RedSquirrelPlugin.lib %(AdditionalOptions)</AdditionalOptions>`
 
-## Still open
+## The one change APACE needs
 
-`RedSquirrelModule` assumes a constructor taking the module name and two `ModuleBase` hooks, a
-per-frame GUI hook and a menu hook. Their names are marked `VERIFY`; with `override` in place the
-compiler will point at any mismatch. Fill them in from APACE's `ModuleBase.h`.
+RedSquirrel is a developer tool, not a Resource, Module or Node: `ModuleBase` is built for machine
+modules (action bits, cyclic thread, simulation, collision values) and TopLayer is the operator
+canvas. `IPlugin` has no way for a plugin to draw its own windows, so APACE needs two optional,
+plugin-agnostic hooks. Every existing plugin keeps working unchanged.
+
+`PluginManager.h`, in `IPlugin`:
+
+```cpp
+	/**
+	* Optional windows the plugin draws inside APACE's ImGui frame. UI thread, once per frame.
+	*/
+	virtual void DrawGui() {}
+
+	/**
+	* Optional items the plugin adds to APACE's main menu bar. UI thread, inside BeginMainMenuBar.
+	*/
+	virtual void DrawMenu() {}
+```
+
+`PluginManager.h/.cpp`, in `PluginManager`:
+
+```cpp
+void PluginManager::DrawAllPluginGui()
+{
+	for (const auto& plugin : loadedPlugins)
+		plugin->DrawGui();
+}
+
+void PluginManager::DrawAllPluginMenus()
+{
+	for (const auto& plugin : loadedPlugins)
+		plugin->DrawMenu();
+}
+```
+
+`IPlugin::DrawGui` and `DrawMenu` must not be `const` (the plugin keeps its UI state).
+APACE then calls `DrawAllPluginGui()` once per frame after its own windows, and
+`DrawAllPluginMenus()` inside its main menu bar. To agree with the APACE team before use.

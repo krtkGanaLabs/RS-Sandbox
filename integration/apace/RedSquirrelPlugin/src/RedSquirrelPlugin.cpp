@@ -1,10 +1,12 @@
 #include "RedSquirrelPlugin.h"
 
-#include <memory>
-
 #include <LicenseManager/LicenseManager.h>
 
-#include "RedSquirrelModule.h"
+#include "GUI_RedSquirrelHostedAssistant.h"
+#include "imgui.h"
+
+RedSquirrelPlugin::RedSquirrelPlugin() = default;
+RedSquirrelPlugin::~RedSquirrelPlugin() = default;
 
 bool RedSquirrelPlugin::IsAllowed()
 {
@@ -12,10 +14,22 @@ bool RedSquirrelPlugin::IsAllowed()
 	return (LicenseManager::IsValid() && LicenseManager::HasFeature("ai_assistant"));
 }
 
-std::vector<ModuleInfo> RedSquirrelPlugin::GetModules() const
+void RedSquirrelPlugin::DrawGui()
 {
 	if (!IsAllowed())
-		return {};
-	return { ModuleInfo{ "RedSquirrelAssistant",
-		[](const std::string& name) { return std::make_shared<RedSquirrelModule>(name); } } };
+		return;   // checked every frame, so a licence change takes effect at once
+	if (!assistant)
+		assistant = std::make_unique<redsquirrel::GUI_RedSquirrelHostedAssistant>();   // needs the ImGui context
+	assistant->DrawWindows();
+}
+
+void RedSquirrelPlugin::DrawMenu()
+{
+	if (!assistant || !IsAllowed())
+		return;
+	if (ImGui::BeginMenu("RedSquirrel"))
+	{
+		assistant->DrawMenuContents();
+		ImGui::EndMenu();
+	}
 }
