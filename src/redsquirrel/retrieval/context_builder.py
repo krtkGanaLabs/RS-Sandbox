@@ -122,10 +122,10 @@ class ContextBuilder:
             chunk.token_count = self._count(chunk.text)
         chunks.sort(key=lambda c: (_PRIORITY[c.source], -c.score))
 
-        from redsquirrel.config import agent_runtime_limits
+        from redsquirrel.config import agent_runtime_limits, get_settings
 
         settings = getattr(self.files, "settings", None) or getattr(self.symbols, "settings", None)
-        limits = agent_runtime_limits(settings)
+        limits = agent_runtime_limits(settings or get_settings())
         facts = self._rank_facts(request.facts)[: min(self.settings.max_graph_facts, limits.max_graph_facts)]
         fact_tokens = sum(self._count(f.render()) for f in facts)
 
