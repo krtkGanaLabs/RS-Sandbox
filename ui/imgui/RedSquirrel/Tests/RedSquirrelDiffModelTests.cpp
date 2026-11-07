@@ -76,3 +76,22 @@ TEST(RedSquirrelDiffModel, TabsBecomeSpacesAndSpansFollow)
 	EXPECT_EQ(rows[0].text.substr(rows[0].spans[0].begin, 2), "if");
 	EXPECT_EQ(rows[0].text.substr(rows[0].spans[1].begin, 6), "return");
 }
+
+TEST(RedSquirrelDiffModel, FallbackMarksTheChangedPartOfEachLinePair)
+{
+	const auto rows = RowsFromUnified("@@ -1,3 +1,3 @@\n-int speed = 10;\n-float größe = 1.0f;\n+int speed = 25;\n+float größe = 2.5f;\n-gone\n");
+	ASSERT_EQ(rows.size(), 5u);
+	ASSERT_EQ(rows[0].spans.size(), 1u);
+	EXPECT_EQ(rows[0].spans[0].kind, SpanKind::RemoveStrong);
+	EXPECT_EQ(rows[0].text.substr(rows[0].spans[0].begin, rows[0].spans[0].end - rows[0].spans[0].begin), "10");
+	EXPECT_EQ(rows[2].text.substr(rows[2].spans[0].begin, rows[2].spans[0].end - rows[2].spans[0].begin), "25");
+	EXPECT_EQ(rows[3].text.substr(rows[3].spans[0].begin, rows[3].spans[0].end - rows[3].spans[0].begin), "2.5");
+	EXPECT_TRUE(rows[4].spans.empty());   // no partner line
+}
+
+TEST(RedSquirrelDiffModel, CompletelyDifferentLinesKeepOnlyTheirBackground)
+{
+	auto rows = RowsFromUnified("@@ -1 +1 @@\n-abc\n+xyz\n");
+	EXPECT_TRUE(rows[0].spans.empty());
+	EXPECT_TRUE(rows[1].spans.empty());
+}

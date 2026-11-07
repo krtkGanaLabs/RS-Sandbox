@@ -54,6 +54,10 @@ namespace redsquirrel
 	// Fallback when only the unified text is known (no colours, numbers from the @@ headers).
 	std::vector<DiffRow> RowsFromUnified(std::string_view unified);
 
+	// For a removed block followed by an added block, marks what changed inside each
+	// line pair (common start and end stay plain). Used when the core sent no spans.
+	void MarkChangedWords(std::vector<DiffRow>& rows);
+
 	// Replaces tabs with spaces up to the next tab stop and moves the spans with the text.
 	void ExpandTabs(DiffRow& row, int tabWidth);
 

@@ -41,6 +41,56 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		bool IsContinuation(char byte) { return (static_cast<unsigned char>(byte) & 0xC0) == 0x80; }
+
+		void MarkPair(DiffRow& removed, DiffRow& added)
+		{
+			const std::string& before = removed.text;
+			const std::string& after = added.text;
+			size_t prefix = 0;
+			while (prefix < before.size() && prefix < after.size() && before[prefix] == after[prefix])
+				++prefix;
+			while (prefix > 0 && prefix < before.size() && IsContinuation(before[prefix]))
+				--prefix;
+			size_t suffix = 0;
+			while (suffix < before.size() - prefix && suffix < after.size() - prefix &&
+				before[before.size() - 1 - suffix] == after[after.size() - 1 - suffix])
+				++suffix;
+			while (suffix > 0 && IsContinuation(before[before.size() - suffix]))
+				--suffix;
+			if (prefix + suffix == 0)
+				return;   // nothing in common: the whole line is the change, its background says enough
+			if (prefix < before.size() - suffix)
+				removed.spans.push_back({ prefix, before.size() - suffix, SpanKind::RemoveStrong });
+			if (prefix < after.size() - suffix)
+				added.spans.push_back({ prefix, after.size() - suffix, SpanKind::AddStrong });
+		}
+	}
+
+	void MarkChangedWords(std::vector<DiffRow>& rows)
+	{
+		size_t index = 0;
+		while (index < rows.size())
+		{
+			if (rows[index].kind != DiffRowKind::Removed)
+			{
+				++index;
+				continue;
+			}
+			const size_t removedStart = index;
+			while (index < rows.size() && rows[index].kind == DiffRowKind::Removed)
+				++index;
+			const size_t addedStart = index;
+			while (index < rows.size() && rows[index].kind == DiffRowKind::Added)
+				++index;
+			const size_t pairs = (std::min)(addedStart - removedStart, index - addedStart);
+			for (size_t pair = 0; pair < pairs; ++pair)
+				MarkPair(rows[removedStart + pair], rows[addedStart + pair]);
+		}
+	}
+
 	void ExpandTabs(DiffRow& row, int tabWidth)
 	{
 		if (row.text.find('\t') == std::string::npos)
@@ -159,6 +209,7 @@ namespace redsquirrel
 			AppendLine(rows, line, oldLine, newLine);
 			ExpandTabs(rows.back(), 4);
 		}
+		MarkChangedWords(rows);
 		return rows;
 	}
 }
