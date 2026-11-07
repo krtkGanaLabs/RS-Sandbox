@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+#include "RedSquirrelExplainView.h"
+
 #include "RedSquirrelTheme.h"
 
 namespace redsquirrel
@@ -49,6 +51,8 @@ namespace redsquirrel
 		int contextTokens = 0;
 		std::string traceId;      // what the run did, for the trace window
 		std::optional<PendingDecision> decision;
+		bool isPicture = false;            // a picture of the code; text says what while it is drawn
+		std::optional<ExplainView> picture;
 	};
 
 	// The conversation as the chat shows it. No ImGui, no JSON: the GUI feeds it
@@ -58,6 +62,10 @@ namespace redsquirrel
 	public:
 		void AddUserMessage(std::string text);
 		void AddNotice(std::string text);
+		// A picture of the code that is still being made; returns its place for SetPicture.
+		size_t AddPicture(std::string what);
+		void SetPicture(size_t index, ExplainView view);
+		void SetPictureFailed(size_t index, std::string reason);
 		void AddFinishedReply(std::string text, std::string model);   // from saved history
 		void Clear();
 		void BeginReply(std::string model);

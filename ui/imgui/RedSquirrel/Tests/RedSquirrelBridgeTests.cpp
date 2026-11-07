@@ -136,6 +136,9 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		ASSERT_TRUE(explained.ok) << explained.error;
 		EXPECT_EQ(explained.payload["nodes"].size(), 2u);   // Home -> Move
 		EXPECT_EQ(explained.payload.value("mermaid", "").rfind("flowchart LR", 0), 0u);
+		EXPECT_EQ(explained.text, "atlas");   // who asked, so the chat's pictures do not land in the Atlas
+		bridge.Explain(repoId, "call_flow", "Home", 2, "chat:1");
+		EXPECT_EQ(WaitFor(bridge, EventType::Explain).text, "chat:1");
 		bridge.Explain(repoId, "impact", "", 2);
 		EXPECT_FALSE(WaitFor(bridge, EventType::Explain).ok);   // needs a target
 

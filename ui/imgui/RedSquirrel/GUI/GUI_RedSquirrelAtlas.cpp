@@ -110,7 +110,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::OnEvent(const Event& event)
 	{
-		if (event.type == EventType::Explain && event.ctxRepo == repoId)
+		if (event.type == EventType::Explain && event.ctxRepo == repoId && event.text == "atlas")
 		{
 			explaining = false;
 			if (!event.ok)

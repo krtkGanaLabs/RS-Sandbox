@@ -355,19 +355,21 @@ void RedSquirrelBridge::Redo(const std::string& repoId) {
     });
 }
 
-void RedSquirrelBridge::Explain(const std::string& repoId, const std::string& kind, const std::string& target, int depth) {
-    Enqueue([repoId, kind, target, depth] {
+void RedSquirrelBridge::Explain(const std::string& repoId, const std::string& kind, const std::string& target, int depth,
+    const std::string& requester) {
+    Enqueue([repoId, kind, target, depth, requester] {
         RSCore& core = RSCore::Instance();
         const double minConfidence = core.Settings().retrieval.minEdgeConfidence;
         GraphQueries graph(core.GetDatabase(), minConfidence);
         ExplainLimits limits;
         limits.depth = depth;
         const ExplainView view = MakeExplainView(core.GetDatabase(), graph, repoId, kind, target, limits, minConfidence);
-        if (!view.error.empty())
-            return Failure(EventType::Explain, view.error, repoId, kind);
-        Json payload = ExplainToJson(view);
-        payload["mermaid"] = ExplainToMermaid(view);
-        return Answer(EventType::Explain, payload, repoId, kind);
+        Event answer = view.error.empty() ? Answer(EventType::Explain, ExplainToJson(view), repoId, kind)
+                                          : Failure(EventType::Explain, view.error, repoId, kind);
+        if (view.error.empty())
+            answer.payload["mermaid"] = ExplainToMermaid(view);
+        answer.text = requester;
+        return answer;
     });
 }
 

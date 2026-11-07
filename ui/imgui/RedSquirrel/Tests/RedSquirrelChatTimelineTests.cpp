@@ -123,3 +123,21 @@ TEST(RedSquirrelChatTimeline, EventsWithoutAnActiveReplyAreIgnored)
 	timeline.OnStage("plan", "");
 	EXPECT_TRUE(timeline.Entries().empty());
 }
+
+TEST(RedSquirrelChatTimeline, APictureIsFilledInWhenItArrives)
+{
+	RedSquirrelChatTimeline timeline;
+	const size_t index = timeline.AddPicture("Drawing impact of Axis::Home...");
+	EXPECT_TRUE(timeline.Entries()[index].isPicture);
+	EXPECT_FALSE(timeline.Entries()[index].picture.has_value());
+	ExplainView view;
+	view.kind = "impact";
+	view.title = "Who depends on Axis::Home";
+	timeline.SetPicture(index, view);
+	EXPECT_EQ(timeline.Entries()[index].text, "Who depends on Axis::Home");
+	ASSERT_TRUE(timeline.Entries()[index].picture.has_value());
+	const size_t failed = timeline.AddPicture("Drawing calls of Nothing...");
+	timeline.SetPictureFailed(failed, "No symbol called Nothing");
+	EXPECT_TRUE(timeline.Entries()[failed].failed);
+	timeline.SetPicture(99, view);   // out of range: ignored
+}

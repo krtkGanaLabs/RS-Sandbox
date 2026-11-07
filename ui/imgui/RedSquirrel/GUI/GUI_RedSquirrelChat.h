@@ -60,6 +60,8 @@ namespace redsquirrel
 		void PinFile(const std::string& relPath);
 		// Where a citation chip opens its file.
 		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
+		// Where a picture's "Open in Atlas" goes: the view kind and its target.
+		void SetOpenPicture(std::function<void(const std::string&, const std::string&)> open) { openPicture = std::move(open); }
 		void SetOpenDiff(std::function<void(const std::string&, const std::vector<DiffFile>&)> open) { openDiff = std::move(open); }
 		void SetOpenTrace(std::function<void(const std::string&)> open) { openTrace = std::move(open); }
 		// Called when a conversation was created or got a new reply, so lists can refresh.
@@ -110,6 +112,18 @@ namespace redsquirrel
 		bool historyBusy = false;   // an undo or redo is on its way
 		bool focusInput = false;
 		std::function<void(const std::string&, int)> openFile;
+		std::function<void(const std::string&, const std::string&)> openPicture;
+		struct PictureCanvas
+		{
+			GraphFigure figure;
+			GraphView view;
+		};
+		std::map<std::string, size_t> pendingPictures;   // request tag -> timeline entry
+		std::map<size_t, PictureCanvas> pictureCanvases;  // timeline entry -> its laid-out figure
+		int pictureSerial = 0;
+		void RunExplainCommand(const std::string& text);
+		void RequestPicture(const std::string& kind, const std::string& target, int depth);
+		void DrawPicture(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index);
 		std::function<void(const std::string&, const std::vector<DiffFile>&)> openDiff;
 		std::function<void(const std::string&)> openTrace;
 		std::function<void()> conversationsChanged;

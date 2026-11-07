@@ -110,7 +110,9 @@ public:
     void GetAtlas(const std::string& repoId);
     // A picture of the code from the index (module_map, call_flow, impact, class_tree, include_cycles,
     // file_impact); the payload is the view as JSON plus its Mermaid text.
-    void Explain(const std::string& repoId, const std::string& kind, const std::string& target, int depth);
+    // A picture of the code; the answer carries the requester in text ("atlas", or the chat's own tag).
+    void Explain(const std::string& repoId, const std::string& kind, const std::string& target, int depth,
+        const std::string& requester = "atlas");
     void Recall(const std::string& repoId, const std::string& query);
     void GetProviders();
     void GetModels();

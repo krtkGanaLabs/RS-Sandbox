@@ -42,6 +42,31 @@ namespace redsquirrel
 		entries.push_back(std::move(entry));
 	}
 
+	size_t RedSquirrelChatTimeline::AddPicture(std::string what)
+	{
+		ChatEntry entry;
+		entry.isPicture = true;
+		entry.text = std::move(what);
+		entries.push_back(std::move(entry));
+		return (entries.size() - 1);
+	}
+
+	void RedSquirrelChatTimeline::SetPicture(size_t index, ExplainView view)
+	{
+		if (index >= entries.size() || !entries[index].isPicture)
+			return;
+		entries[index].text = view.title;
+		entries[index].picture = std::move(view);
+	}
+
+	void RedSquirrelChatTimeline::SetPictureFailed(size_t index, std::string reason)
+	{
+		if (index >= entries.size() || !entries[index].isPicture)
+			return;
+		entries[index].failed = true;
+		entries[index].text = std::move(reason);
+	}
+
 	void RedSquirrelChatTimeline::AddFinishedReply(std::string text, std::string model)
 	{
 		ChatEntry entry;

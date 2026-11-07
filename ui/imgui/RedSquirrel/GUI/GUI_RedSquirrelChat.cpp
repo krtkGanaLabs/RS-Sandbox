@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <map>
+#include <sstream>
 
 #include "IconsFontAwesome7.h"
 
@@ -58,6 +60,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::ResetView()
 	{
 		timeline.Clear();
+		pendingPictures.clear();
+		pictureCanvases.clear();
 		plans.clear();
 		diffs.clear();
 		markdown.clear();
@@ -128,6 +132,12 @@ namespace redsquirrel
 		const std::string question(input.data());
 		if (question.empty() || repoId.empty())
 			return;   // while a step works, the service turns the message into a note for it
+		if (question.rfind("/explain", 0) == 0)
+		{
+			std::fill(input.begin(), input.end(), '\0');
+			RunExplainCommand(question);   // drawn from the index here; no model, no tokens
+			return;
+		}
 		if (!session.IsOpen())
 		{
 			timeline.AddNotice(sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
@@ -202,6 +212,13 @@ namespace redsquirrel
 				conversationsChanged();   // any conversation: its reply moved it to the top
 			if (event.conversationId != conversationId)
 				continue;   // another conversation's run; CurrentState shows it when that one opens
+			if (event.kind == ChatEventKind::ToolCall && event.text.rfind("explain_view ", 0) == 0)
+			{
+				// The model asked for a picture; draw the same one here from the index.
+				const Json arguments = Json::parse(event.text.substr(13), nullptr, false);
+				if (arguments.is_object())
+					RequestPicture(arguments.value("view", ""), arguments.value("target", ""), arguments.value("depth", 3));
+			}
 			if (feed.Apply(event))
 				scrollToBottom = true;
 			if (event.kind == ChatEventKind::Paused)
@@ -312,6 +329,21 @@ namespace redsquirrel
 					found->second = std::move(files);
 			}
 			break;
+		case EventType::Explain:
+			if (const auto pending = pendingPictures.find(event.text); pending != pendingPictures.end())
+			{
+				if (event.ok)
+				{
+					ExplainView view = ExplainFromJson(event.payload);
+					pictureCanvases[pending->second] = { FigureOf(view), {} };
+					timeline.SetPicture(pending->second, std::move(view));
+				}
+				else
+					timeline.SetPictureFailed(pending->second, event.error);
+				pendingPictures.erase(pending);
+				scrollToBottom = true;
+			}
+			break;
 		case EventType::Undo:
 		case EventType::Redo:
 			if (event.ctxRepo != repoId)
@@ -394,7 +426,9 @@ namespace redsquirrel
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Ask me about your code.");
 		for (size_t index = 0; index < entries.size(); ++index)
 		{
-			if (entries[index].notice)
+			if (entries[index].isPicture)
+				DrawPicture(theme, entries[index], index);
+			else if (entries[index].notice)
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_CLOCK_ROTATE_LEFT "  %s", entries[index].text.c_str());
 			else if (entries[index].fromUser)
 				DrawUserBubble(theme, entries[index]);
@@ -406,6 +440,83 @@ namespace redsquirrel
 			ImGui::SetScrollHereY(1.0f);
 			scrollToBottom = false;
 		}
+	}
+
+	void GUI_RedSquirrelChat::RunExplainCommand(const std::string& text)
+	{
+		// "/explain impact Axis::Home depth=2"; short names work too: calls, classes, cycles, modules, file.
+		static const std::map<std::string, std::string> kinds = { { "modules", "module_map" }, { "module_map", "module_map" },
+			{ "calls", "call_flow" }, { "call_flow", "call_flow" }, { "impact", "impact" }, { "classes", "class_tree" },
+			{ "class_tree", "class_tree" }, { "cycles", "include_cycles" }, { "include_cycles", "include_cycles" },
+			{ "file", "file_impact" }, { "file_impact", "file_impact" } };
+		std::vector<std::string> words;
+		std::istringstream stream(text);
+		for (std::string word; stream >> word;)
+			words.push_back(word);
+		const auto kind = words.size() > 1 ? kinds.find(words[1]) : kinds.end();
+		if (kind == kinds.end())
+		{
+			timeline.AddNotice("Use /explain <modules|calls|impact|classes|cycles|file> [function, class or file] [depth=N]");
+			scrollToBottom = true;
+			return;
+		}
+		int depth = 3;
+		std::string target;
+		for (size_t index = 2; index < words.size(); ++index)
+		{
+			if (words[index].rfind("depth=", 0) == 0)
+				depth = (std::max)(1, (std::min)(5, std::atoi(words[index].c_str() + 6)));
+			else
+				target += (target.empty() ? "" : " ") + words[index];
+		}
+		timeline.AddUserMessage(text);
+		RequestPicture(kind->second, target, depth);
+	}
+
+	void GUI_RedSquirrelChat::RequestPicture(const std::string& kind, const std::string& target, int depth)
+	{
+		if (kind.empty() || repoId.empty())
+			return;
+		const std::string tag = "chat:" + std::to_string(++pictureSerial);
+		pendingPictures[tag] = timeline.AddPicture("Drawing " + kind + (target.empty() ? "" : " of " + target) + "...");
+		bridge.Explain(repoId, kind, target, depth, tag);
+		scrollToBottom = true;
+	}
+
+	void GUI_RedSquirrelChat::DrawPicture(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index)
+	{
+		const float width = ImGui::GetContentRegionAvail().x;
+		Card(theme, Token::ModelTintStart, Token::ModelTintEnd, width, [&] {
+			ImGui::TextUnformatted(ICON_FA_DIAGRAM_PROJECT "  ");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::TextWrapped("%s", entry.text.c_str());
+			if (!entry.picture)
+			{
+				if (entry.failed)
+					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "Could not draw it.");
+				return;
+			}
+			const ExplainView& view = *entry.picture;
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", view.summary.c_str());
+			PictureCanvas& canvas = pictureCanvases[index];
+			ImGui::PushID(static_cast<int>(index));
+			DrawGraphCanvas(theme, canvas.figure, canvas.view, ImVec2(width - theme.metrics.Space(6), theme.metrics.Scaled(220.0f)), false);
+			if (canvas.view.clicked >= 0 && canvas.view.clicked < static_cast<int>(view.nodes.size()) && openFile)
+			{
+				const ExplainNode& node = view.nodes[static_cast<size_t>(canvas.view.clicked)];
+				if (!node.relPath.empty())
+					openFile(node.relPath, node.line);
+			}
+			for (const std::string& note : view.notes)
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", note.c_str());
+			std::string target;
+			for (const ExplainNode& node : view.nodes)
+				if (node.focus)
+					target = node.id;
+			if (openPicture && ImGui::SmallButton(ICON_FA_DIAGRAM_PROJECT " Open in Atlas"))
+				openPicture(view.kind, target);
+			ImGui::PopID();
+		});
 	}
 
 	void GUI_RedSquirrelChat::DrawUserBubble(const RedSquirrelTheme& theme, const ChatEntry& entry)
