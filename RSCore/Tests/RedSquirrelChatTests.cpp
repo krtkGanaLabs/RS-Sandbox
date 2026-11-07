@@ -359,3 +359,25 @@ TEST_F(ChatTest, AWorkingRunReportsItsStep)
 	WaitFor(ChatEventKind::Finished);
 	EXPECT_FALSE(service->CurrentState(conversation.id).has_value());   // gone once its last event was taken
 }
+
+TEST_F(ChatTest, TheFlowEditorSavesForThePersonOrTheTeam)
+{
+	std::unique_ptr<FlowGraph> flow = library->Load("Build");
+	ASSERT_NE(flow, nullptr);
+	flow->name = "Build carefully";
+	std::filesystem::path saved;
+	EXPECT_EQ(library->Save(*flow, FlowOrigin::Personal, &saved), "");
+	EXPECT_EQ(saved, folder / "personal" / "Build_carefully.xml");
+	flow->name = "Team review";
+	EXPECT_EQ(library->Save(*flow, FlowOrigin::Team, &saved), "");
+	EXPECT_EQ(saved, folder / "repo" / ".redsquirrel" / "flows" / "Team_review.xml");
+	EXPECT_NE(library->Save(*flow, FlowOrigin::BuiltIn), "");
+	flow->name = "??";
+	EXPECT_EQ(library->Save(*flow, FlowOrigin::Personal), "Give the flow a name first");
+
+	const std::vector<FlowEntry> flows = library->List();
+	ASSERT_EQ(flows.size(), 4u);
+	EXPECT_EQ(flows[2].name, "Team review");
+	EXPECT_EQ(flows[3].name, "Build carefully");
+	EXPECT_EQ(library->Load("Build carefully")->Nodes().size(), library->Load("Build")->Nodes().size());
+}

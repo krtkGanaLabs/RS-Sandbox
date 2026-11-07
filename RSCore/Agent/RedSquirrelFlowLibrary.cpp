@@ -1,6 +1,7 @@
 #include "RedSquirrelFlowLibrary.h"
 
 #include <algorithm>
+#include <cctype>
 #include <system_error>
 
 #include "RedSquirrelDefaultFlows.h"
@@ -75,5 +76,25 @@ namespace redsquirrel
 			return std::move(loaded.flow);
 		}
 		return nullptr;
+	}
+
+	std::string FlowLibrary::Save(const FlowGraph& flow, FlowOrigin where, std::filesystem::path* savedTo) const
+	{
+		if (where == FlowOrigin::BuiltIn)
+			return "Built-in flows are saved as a personal or team copy";
+		std::string stem;
+		for (const char character : flow.name)
+			stem += std::isalnum(static_cast<unsigned char>(character)) || character == '-' || character == '_' ? character : '_';
+		if (stem.empty() || stem.find_first_not_of('_') == std::string::npos)
+			return "Give the flow a name first";
+		const std::filesystem::path folder = where == FlowOrigin::Team ? teamFolder : personalFolder;
+		std::error_code error;
+		std::filesystem::create_directories(folder, error);
+		const std::filesystem::path file = folder / (stem + ".xml");
+		if (!SaveFlow(flow, file))
+			return ("Could not write " + ToUtf8(file));
+		if (savedTo != nullptr)
+			*savedTo = file;
+		return {};
 	}
 }

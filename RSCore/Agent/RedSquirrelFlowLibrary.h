@@ -30,6 +30,10 @@ namespace redsquirrel
 		std::vector<FlowEntry> List() const;   // reads the folders each time, so new files show at once
 		// A fresh copy to run; empty for an unknown name. Warnings tell what a file got wrong.
 		std::unique_ptr<FlowGraph> Load(const std::string& name, std::vector<std::string>* warnings = nullptr) const;
+		// Saves the flow as <name>.xml in the person's own folder (Personal) or the repository's (Team, to
+		// commit). Returns the problem, empty when it was saved; savedTo gets the file.
+		std::string Save(const FlowGraph& flow, FlowOrigin where, std::filesystem::path* savedTo = nullptr) const;
+		const FlowRegistry& Registry() const { return registry; }
 
 	private:
 		const FlowRegistry& registry;
