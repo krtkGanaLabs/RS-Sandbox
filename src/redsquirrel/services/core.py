@@ -324,6 +324,58 @@ class CairnCore:
         )
         return AskResponse(**result)
 
+    # ------------------------------------------------------------ MCP
+    def mcp_tools(self, allow_proposals: bool = False) -> list[dict[str, Any]]:
+        """The code tools offered to an outside agent: reading always, proposing only when allowed."""
+        from redsquirrel.agent.tools.catalog import EDIT, READ, tools_for
+
+        tiers = {READ, EDIT} if allow_proposals else {READ}
+        return [{"name": spec.name, "description": spec.description, "inputSchema": spec.parameters}
+                for spec in tools_for(tiers).values()]
+
+    def call_tool(self, repo_id: str, name: str, arguments: dict[str, Any],
+                  allow_proposals: bool = False) -> dict[str, Any]:
+        """Run one catalog tool for an outside agent. Proposals land as drafts for review in RedSquirrel."""
+        import json
+
+        from redsquirrel.agent.tools.catalog import EDIT, READ, tools_for
+
+        tools = tools_for({READ, EDIT} if allow_proposals else {READ})
+        spec = tools.get(name)
+        if spec is None:
+            return {"text": f"unknown tool {name!r}; available: {sorted(tools)}", "failed": True}
+        rid = RepoId(repo_id)
+        repo = self._container.repository_service.get(rid)
+        chat = self._container.chat_service
+        ctx = chat._tool_context_factory(repo_id, Path(repo.root_path), None)
+        if spec.tier == EDIT:
+            ctx.proposals = self._container.proposal_service
+            ctx.conversation_id = self._mcp_conversation(rid)
+        try:
+            raw = spec.fn(ctx, **arguments)
+        except Exception as exc:  # noqa: BLE001 - reported to the outside agent, not raised
+            return {"text": f"{name} failed: {exc}", "failed": True}
+        text = raw if isinstance(raw, str) else json.dumps(raw, default=str, ensure_ascii=False)
+        if len(text) > spec.max_result_chars:
+            text = text[: spec.max_result_chars] + "\n... [truncated; narrow the request]"
+        return {"text": text, "failed": False}
+
+    def _mcp_conversation(self, repo_id: RepoId) -> str:
+        """One conversation per repository collects what outside agents propose."""
+        title = "Proposals from MCP"
+        for conversation in self._container.chat.list_conversations(repo_id, include_archived=True):
+            if conversation.title == title:
+                return str(conversation.id)
+        return str(self._container.chat_service.create_conversation(repo_id, title).id)
+
+    def resolve_repository(self, id_or_path: str) -> str:
+        """A repository id from an id or a root folder that RedSquirrel already knows."""
+        wanted = Path(id_or_path).expanduser().resolve() if id_or_path else None
+        for repo in self.repositories():
+            if repo.id == id_or_path or (wanted is not None and Path(repo.root_path).resolve() == wanted):
+                return repo.id
+        raise ValueError(f"unknown repository {id_or_path!r}; open and index it in RedSquirrel first")
+
     def undo(self, repo_id: str) -> dict[str, str]:
         return self._container.chat_service.undo(RepoId(repo_id))
 

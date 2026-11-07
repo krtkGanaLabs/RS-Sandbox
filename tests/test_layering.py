@@ -21,7 +21,7 @@ LAYERS: list[tuple[str, ...]] = [
     ("ingest", "retrieval", "changes", "observability"),
     ("agent",),
     ("services",),
-    ("cli",),
+    ("cli", "mcp_server"),
 ]
 
 _RANK = {module: i for i, group in enumerate(LAYERS) for module in group}
@@ -77,9 +77,15 @@ def test_bindings_import_only_services() -> None:
         )
 
 
+def test_mcp_server_imports_only_services() -> None:
+    imports = set(_imports(SRC / "mcp_server.py"))
+    assert imports <= {"services"}, f"mcp_server.py reaches around CairnCore: {imports}"
+
+
 def test_cli_imports_only_services() -> None:
     imports = set(_imports(SRC / "cli.py"))
-    assert imports <= {"services"}, f"cli.py reaches around CairnCore: {imports}"
+    # the mcp command starts its sibling entry point, which itself only uses services
+    assert imports <= {"services", "mcp_server"}, f"cli.py reaches around CairnCore: {imports}"
 
 
 def test_only_container_constructs_concrete_llm_backend() -> None:

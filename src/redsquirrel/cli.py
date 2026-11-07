@@ -389,9 +389,21 @@ def cmd_demo(args: argparse.Namespace) -> int:
         core.close()
 
 
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from redsquirrel.mcp_server import main as serve_mcp
+
+    return serve_mcp(args.repo, args.allow_proposals)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="redsquirrel", description="Local C++ code analysis")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    command = sub.add_parser("mcp", help="serve the code tools to Claude Desktop or Claude Code over MCP (stdio)")
+    command.add_argument("--repo", required=True, help="repository id or its root folder (opened and indexed in RedSquirrel)")
+    command.add_argument("--allow-proposals", action="store_true",
+                         help="also offer propose_change; proposals wait for review in RedSquirrel")
+    command.set_defaults(func=cmd_mcp)
 
     command = sub.add_parser("doctor", help="check the model, SQLite and parser")
     command.set_defaults(func=cmd_doctor)
