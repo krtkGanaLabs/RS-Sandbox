@@ -47,6 +47,7 @@ flowchart TB
         Overview
         Retrieval
         Flow
+        Agent
         Llm
     end
     Core --> RSCore
@@ -69,6 +70,7 @@ RSCore/
   Overview/            atlas and repository profile
   Retrieval/           search, graph queries, slicer, context builder, context seed
   Flow/                node model, registry, graph, XML, runner
+  Agent/               Agent and Tool nodes, tool registry, code tools, default Ask and Build flows
   Llm/                 chat types, HTTP transport, providers, recorded transport
   Tests/               googletest suites, one per area
 ui/imgui/              ImGui front end (still on the Python bridge; to be rewired)
@@ -189,8 +191,8 @@ Node kinds:
 | Start, End | done | — |
 | Approval | done | out: Approved / Rejected; `value`, `noteTo` |
 | Branch | done | out: Yes / No; `value`, `match`, `contains` |
-| Agent | **planned** | model, system prompt, tools list, streams into the reply card |
-| Tool | **planned** | one registered tool, arguments from flow values |
+| Agent | done | provider, instructions, Reads (values), Writes (value), tools list, max model calls, max answer tokens |
+| Tool | done | tool, JSON arguments with `{{value}}` placeholders, Writes |
 
 Runner state machine:
 
@@ -202,13 +204,12 @@ stateDiagram-v2
     Waiting --> Running: Decide(approved / rejected + note)
     Running --> Paused: node Error
     Paused --> Running: Continue (failed try not counted)
-    Running --> Done: End reached
-    Running --> Failed: maxVisits exceeded
+    Running --> Paused: maxVisits exceeded (node Error)
+    Running --> Finished: End reached
     Running --> Cancelled: Cancel
     Waiting --> Cancelled: Cancel
     Paused --> Cancelled: Cancel
-    Done --> [*]
-    Failed --> [*]
+    Finished --> [*]
     Cancelled --> [*]
 ```
 
@@ -216,8 +217,34 @@ stateDiagram-v2
 - The run thread works on its own copy; readers get the `published` snapshot under the mutex.
 - Every step is checkpointed to `flow_runs` (`RunSnapshot::Encode/Decode`), so a run resumes after a restart.
 - `Steer` puts a note into the running node's mailbox (the user typing during a run).
+- A node stopped by Cancel ends the run as Cancelled, not as a failed node.
 
-### 5.7 Llm — providers
+### 5.7 Agent — agents, tools and default flows
+
+- **`AgentServices`** is what a run's `FlowContext` points to: the providers (first is the default), the `ToolRegistry`, and callbacks `onText`, `onToolCall`, `onUsage`. The callbacks run on the run's thread; the UI queues what it shows.
+- **`NodeAgent`** builds one prompt from the values it reads (`## question`, `## context`, ...), then loops: take steering notes, call the model, run the requested tools (only those in its list; others are refused as an error result), until the model answers or the call limit is reached. The answer goes to its output value. A model error pauses the run (Continue retries).
+- **`NodeTool`** runs one tool without a model, arguments filled from values.
+- **`ToolRegistry`** holds `ToolDefinition`s (schema, C++ handler, `changesFiles`). Filled once, then read-only, so runs share it. Unknown tools, bad arguments and exceptions come back as error results; results are cut to a budget (`LimitText`).
+- **Code tools** (`AddCodeTools`), all read-only, about 1500 tokens per result at most: `search_symbols`, `read_symbol`, `read_code`, `find_text`, `search_docs`, `callers`, `callees`, `class_hierarchy`, `file_overview`. Short names resolve to up to three qualified names.
+- **Default flows** (`MakeAskFlow`, `MakeBuildFlow`):
+
+```mermaid
+flowchart LR
+    subgraph Ask
+        S1((Start)) --> A1[Agent: Answer<br/>reads question, context] --> E1((End))
+    end
+    subgraph Build
+        S2((Start)) --> P[Agent: Plan] --> AP{Approve plan}
+        AP -->|Rejected + note → planFeedback| P
+        AP -->|Approved| C[Agent: Change<br/>writes unified diff] --> AC{Approve change}
+        AC -->|Rejected + note → changeFeedback| C
+        AC -->|Approved| E2((End))
+    end
+```
+
+Applying the approved diff to the files comes with the git tools (**planned**).
+
+### 5.8 Llm — providers
 
 ```mermaid
 flowchart LR
@@ -237,7 +264,6 @@ flowchart LR
 - **ChatProvider** runs one request: builds the body, posts with retries, streams text to a callback, returns a `ModelTurn`.
 - **ProviderSettings** (in `CoreSettings::providers`): name, kind, base URL, model, API key environment variable, stream, prompt caching, timeout, retries. Keys are read from the environment, never stored. Max tokens and temperature travel with each `ChatRequest`.
 - **Test double**: `RecordedTransport` keeps every request and answers with queued replies. No network in tests.
-- **Tools** (**planned**): a registry of tools backed by Retrieval and the graph (search, callers, slice, open file, propose diff). Each tool has a `ToolSchema` and a C++ handler.
 - **MCP** (**planned**): RedSquirrel as a client of the existing APACE remote-control MCP server; its own MCP server later, if needed. Both can work side by side.
 - **Local models** (**planned**): llama.cpp behind a build flag, GGUF files; production models of EU/US origin with an open licence. The Qwen GGUF in `third_party/GGUF` is only for plumbing tests.
 
@@ -335,7 +361,7 @@ sequenceDiagram
 
 ## 10. Testing
 
-- googletest suites per area: Hash, Storage, Index, TreeSitter, CppParser, IndexPipeline, Document, Resolver, Overview, Retrieval, Flow, Mailbox.
+- googletest suites per area: Hash, Storage, Index, TreeSitter, CppParser, IndexPipeline, Document, Resolver, Overview, Retrieval, Flow, Mailbox, Llm, Agent, CodeTools.
 - Threaded tests repeated (`--gtest_repeat=30`).
 - Model calls tested with Capture/Replay, never the network.
 - Bugs fixed while porting from Python, now covered by tests: hashes saved before comparing (no re-parse), graph neighbours ranked above named symbols, doubled namespaces, stale `doc_chunks` after deleting documents.
@@ -352,7 +378,8 @@ sequenceDiagram
 | Mailbox, threading rules | done |
 | Llm: chat types, retries, SSE, Anthropic, OpenAI-compatible, recorded transport, tests | done |
 | Llm: WinHTTP transport | written, waiting for the first MSVC build |
-| Agent and Tool nodes, tool registry, Ask/Build flows | planned |
+| Agent and Tool nodes, tool registry, code tools, Ask/Build flows | done |
+| Applying an approved diff (git tools) | planned |
 | Chat ↔ flow link | planned |
 | Viewer, solution reader, git in C++ | planned |
 | UI rewired to RSCore (drop Python bridge), delete Python | planned |
@@ -364,13 +391,12 @@ sequenceDiagram
 ## 12. Roadmap
 
 1. First MSVC build (RSCore, tests, WinHTTP) and a live call to each provider.
-2. Agent and Tool nodes, tool registry, default Ask and Build flows.
-3. Chat ↔ flow link: flow picker, cards, approvals, steering.
-4. Port viewer, solution reader and git to C++.
-5. Rewire the ImGui UI to `RSCore`; delete the Python code.
-6. Node editor canvas for flows.
-7. Generic settings layer (dropdowns, rename, every setting drawn).
-8. Local models behind a build flag.
+2. Chat ↔ flow link: flow picker, cards, approvals, steering; the seed goes into the `context` value.
+3. Port viewer, solution reader and git to C++; a tool node that applies an approved diff.
+4. Rewire the ImGui UI to `RSCore`; delete the Python code.
+5. Node editor canvas for flows (APACE's `imgui_node_editor` 0.9.2, own editor context).
+6. Generic settings layer (dropdowns, rename, every setting drawn).
+7. Local models behind a build flag.
 
 ## 13. Open decisions and risks
 
@@ -382,4 +408,4 @@ sequenceDiagram
 | Shared index format | Versioned by `format.txt` and parser version; a grammar update invalidates it (by design). |
 | Resolver accuracy | Heuristic for templates, macros and overloads; ambiguous edges are kept with low confidence rather than guessed. |
 | Token cost | Budgets are fixed defaults; to be tuned per flow once Agent nodes run. |
-| Flow editor dependency | imgui-node-editor must be added to `third_party`. |
+| Flow editor | APACE already builds `imgui_node_editor` 0.9.2; standalone needs it in `third_party`. APACE sets one current editor, so RedSquirrel switches with `SetCurrentEditor` and uses `SetGlobalTooltip` in the canvas. |
