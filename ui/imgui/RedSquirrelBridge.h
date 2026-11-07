@@ -40,6 +40,8 @@ enum class EventType {
     Proposal,
     Undo,
     Redo,
+    Solution,
+    ViewFile,
     Trace,
     GraphQueries,
     GraphQuery,
@@ -94,6 +96,10 @@ public:
     void NewConversation(const std::string& repoId, const std::string& title);
     void ListConversations(const std::string& repoId);
     // Move the generated branch back or forward by one approved step.
+    // Solution Explorer view: solutions, projects, filters, files (indexed or not).
+    void GetSolution(const std::string& repoId);
+    // A file for the code viewer: text, syntax spans and outline.
+    void ViewFile(const std::string& repoId, const std::string& relPath);
     void Undo(const std::string& repoId);
     void Redo(const std::string& repoId);
     void GetMessages(const std::string& conversationId);

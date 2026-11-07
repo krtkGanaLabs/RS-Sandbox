@@ -224,6 +224,36 @@ class CairnCore:
             )
         )
 
+    def solution(self, repo_id: str) -> dict[str, Any]:
+        """Solutions, projects, filters and files as Visual Studio's Solution Explorer shows them."""
+        from redsquirrel.ingest.solution import solution_view
+
+        rid = RepoId(repo_id)
+        indexed = {row["rel_path"] for row in self._container.repository_service.tree(rid, "", 1_000_000)}
+        return solution_view(self._container.repository_service.root(rid), indexed)
+
+    def view_file(self, repo_id: str, rel_path: str) -> dict[str, Any]:
+        """A file for the code viewer: raw text, syntax spans per line (C/C++), and its outline."""
+        from redsquirrel.ingest.highlight import highlight
+        from redsquirrel.ingest.ignore import language_for
+
+        root = self._container.repository_service.root(RepoId(repo_id)).resolve()
+        path = (root / rel_path).resolve()
+        if root not in path.parents:
+            raise ValueError(f"{rel_path} is outside the repository")
+        limit = 2 * 1024 * 1024
+        data = path.read_bytes()
+        text = data[:limit].decode("utf-8", errors="replace")
+        language = str(getattr(language_for(path), "value", language_for(path)))
+        spans = highlight(text) if language in ("c", "cpp", "cpp_header") else []
+        try:
+            outline = self.outline(repo_id, rel_path)
+        except Exception:  # noqa: BLE001 - a file that is not indexed simply has no outline
+            outline = []
+        return {"rel_path": rel_path, "text": text, "truncated": len(data) > limit,
+                "total_lines": text.count("\n") + 1, "language": language,
+                "spans": [[list(span) for span in line] for line in spans], "outline": outline}
+
     def outline(self, repo_id: str, rel_path: str) -> list[dict[str, Any]]:
         from redsquirrel.agent.tools.repo_tools import file_outline
 

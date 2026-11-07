@@ -181,6 +181,12 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
         case EventType::Undo:
             result = python_->core.attr("undo")(job.ctxRepo);
             break;
+        case EventType::Solution:
+            result = python_->core.attr("solution")(job.ctxRepo);
+            break;
+        case EventType::ViewFile:
+            result = python_->core.attr("view_file")(job.ctxRepo, job.ctxStr);
+            break;
         case EventType::Redo:
             result = python_->core.attr("redo")(job.ctxRepo);
             break;
@@ -426,6 +432,21 @@ void RedSquirrelBridge::ListConversations(const std::string& repoId) {
     Job job;
     job.type = EventType::ListConversations;
     job.ctxRepo = repoId;
+    Enqueue(std::move(job));
+}
+
+void RedSquirrelBridge::GetSolution(const std::string& repoId) {
+    Job job;
+    job.type = EventType::Solution;
+    job.ctxRepo = repoId;
+    Enqueue(std::move(job));
+}
+
+void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& relPath) {
+    Job job;
+    job.type = EventType::ViewFile;
+    job.ctxRepo = repoId;
+    job.ctxStr = relPath;
     Enqueue(std::move(job));
 }
 
