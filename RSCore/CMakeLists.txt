@@ -123,6 +123,14 @@ target_include_directories(RSCore PUBLIC
 )
 target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
+if(NOT WIN32)
+    find_package(CURL QUIET)   # model calls on Linux and macOS; without it they fail with a reason
+    if(CURL_FOUND)
+        target_sources(RSCore PRIVATE Llm/RedSquirrelCurlHttp.cpp)
+        target_compile_definitions(RSCore PRIVATE REDSQUIRREL_HAVE_CURL)
+        target_link_libraries(RSCore PRIVATE CURL::libcurl)
+    endif()
+endif()
 if(WIN32)
     target_link_libraries(RSCore PRIVATE winhttp)
 endif()

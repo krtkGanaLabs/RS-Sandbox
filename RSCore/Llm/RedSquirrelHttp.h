@@ -28,7 +28,8 @@ namespace redsquirrel
 	// Receives the response body in pieces while it arrives; false stops reading.
 	using ChunkHandler = std::function<bool(std::string_view chunk)>;
 
-	// One POST. WinHTTP on Windows (system proxy and certificates included); tests use recorded replies.
+	// One POST. WinHTTP on Windows, libcurl on Linux and macOS (system proxy and certificates included);
+	// tests use recorded replies.
 	class HttpTransport
 	{
 	public:

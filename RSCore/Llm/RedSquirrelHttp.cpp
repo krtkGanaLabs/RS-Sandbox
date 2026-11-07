@@ -15,7 +15,7 @@ namespace redsquirrel
 			return status == 429 || status == 500 || status == 502 || status == 503 || status == 504 || status == 529;
 		}
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(REDSQUIRREL_HAVE_CURL)
 		class MissingTransport : public HttpTransport
 		{
 		public:
@@ -27,7 +27,7 @@ namespace redsquirrel
 #endif
 	}
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(REDSQUIRREL_HAVE_CURL)
 	std::unique_ptr<HttpTransport> MakeSystemTransport()
 	{
 		return std::make_unique<MissingTransport>();
