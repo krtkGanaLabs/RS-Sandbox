@@ -415,7 +415,7 @@ sequenceDiagram
 | Flow: model, registry, graph, XML, runner, checkpoints, steering | done |
 | Mailbox, threading rules | done |
 | Llm: chat types, retries, SSE, Anthropic, OpenAI-compatible, recorded transport, tests | done |
-| Llm: WinHTTP transport | written, waiting for the first MSVC build |
+| Llm: WinHTTP transport | builds with MSVC; first live call still to do |
 | Agent and Tool nodes, tool registry, code tools, Ask/Build flows | done |
 | Applying an approved diff (git tools) | planned |
 | Chat ↔ flow link in RSCore (service, events, notes, reopen, flow library, conversations) | done |
@@ -428,11 +428,12 @@ sequenceDiagram
 | Node editor canvas (imgui-node-editor 0.9.2) | planned |
 | Generic settings layer | planned |
 | Local models (llama.cpp) | planned |
-| First MSVC build and APACE plugin build | waiting for Windows build |
+| First MSVC build (VS 2026, MSVC 19.51): RSCore, 94 tests, `rs` | done |
+| APACE plugin build | to do |
 
 ## 12. Roadmap
 
-1. First MSVC build (RSCore, tests, `rs`, WinHTTP) and a live call to the provider at hand (GitHub Copilot now, Claude later).
+1. A live call to the provider at hand (GitHub Copilot now, Claude later) and `rs index` on APACE for real timings.
 2. Hook `rs` / `rs mcp` into the AI command lines (instruction files, MCP config) and measure: about 20 real questions, with and without the tools.
 3. Views without AI on the existing queries: code map, impact view, navigator, review helper.
 4. View, settings and flow command sets; draw the chat on `ChatService` events (flow picker, reply cards, plan and diff cards, notes).
@@ -445,7 +446,7 @@ sequenceDiagram
 
 | Topic | Note |
 |---|---|
-| MSVC build not yet run | Code built and tested with GCC on Linux only; Windows-specific parts (WinHTTP, paths) need the first MSVC build. |
+| Windows | Builds and passes all tests with MSVC 19.51 (VS 2026); tests also run under AddressSanitizer on Linux. Not yet measured on the full APACE repository. |
 | MCP | Client of the APACE remote-control MCP first; own server only if a use appears. A comparison (own agent vs MCP host) is to be discussed once the core runs; its suggestion is RSCore as the core, its `ToolRegistry` also served over MCP, live-APACE control kept a separate server. |
 | Providers available | GitHub Copilot now, Claude from Dec/Jan; one setup for everyone, no separate hosted setups. Which Copilot endpoint the licence allows is to be checked (OpenAI-compatible is covered by `OpenAiFormat`). |
 | Provider features | Stay general without holding a provider back: a capabilities description per provider (prompt caching, reasoning effort, parallel tool calls, context size) that each format maps to what it has, and ignores otherwise. |
