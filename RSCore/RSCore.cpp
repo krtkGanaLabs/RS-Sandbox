@@ -28,11 +28,15 @@ namespace redsquirrel
 		facts = std::make_unique<FactStore>(*database);
 		documents = std::make_unique<DocumentStore>(*database);
 		graph = std::make_unique<GraphStore>(*database);
+		profiles = std::make_unique<ProfileStore>(*database);
+		indexing = std::make_unique<IndexService>(*database, *repositories, IndexingStores(), *profiles, settings.index);
 		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
 	}
 
 	void RSCore::Stop()
 	{
+		indexing.reset();   // first: stops its threads while the stores still exist
+		profiles.reset();
 		graph.reset();
 		documents.reset();
 		facts.reset();

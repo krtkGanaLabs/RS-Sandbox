@@ -44,6 +44,8 @@ add_library(RSCore STATIC
     Common/RedSquirrelIds.cpp
     Common/RedSquirrelLog.cpp
     Common/RedSquirrelPaths.cpp
+    Overview/RedSquirrelAtlas.cpp
+    Overview/RedSquirrelProfile.cpp
     Storage/RedSquirrelDatabase.cpp
     Storage/RedSquirrelDocumentStore.cpp
     Storage/RedSquirrelFactStore.cpp
@@ -59,6 +61,7 @@ add_library(RSCore STATIC
     Index/RedSquirrelFactsCodec.cpp
     Index/RedSquirrelFileRules.cpp
     Index/RedSquirrelIndexPipeline.cpp
+    Index/RedSquirrelIndexService.cpp
     Index/RedSquirrelIndexWatcher.cpp
     Index/RedSquirrelResolver.cpp
     Index/RedSquirrelScanner.cpp
@@ -68,6 +71,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Common"
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Overview"
 )
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
 if(MSVC)
@@ -88,6 +92,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelDocumentTests.cpp
         Tests/RedSquirrelIndexPipelineTests.cpp
         Tests/RedSquirrelIndexTests.cpp
+        Tests/RedSquirrelOverviewTests.cpp
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp

@@ -8,8 +8,10 @@
 #include "RedSquirrelFileStore.h"
 #include "RedSquirrelGraphStore.h"
 #include "RedSquirrelIndexPipeline.h"
+#include "RedSquirrelIndexService.h"
 #include "RedSquirrelIndexRunStore.h"
 #include "RedSquirrelRepositoryStore.h"
+#include "RedSquirrelProfile.h"
 #include "RedSquirrelSettings.h"
 #include "RedSquirrelSymbolStore.h"
 #include "RedSquirrelWorkingSetStore.h"
@@ -38,6 +40,8 @@ namespace redsquirrel
 		FactStore& Facts() { return *facts; }
 		DocumentStore& Documents() { return *documents; }
 		GraphStore& Graph() { return *graph; }
+		ProfileStore& Profiles() { return *profiles; }
+		IndexService& Indexing() { return *indexing; }
 		IndexStores IndexingStores() { return { *files, *symbols, *facts, *documents, *graph, *indexRuns }; }
 
 		RSCore(const RSCore&) = delete;
@@ -57,5 +61,7 @@ namespace redsquirrel
 		std::unique_ptr<FactStore> facts;
 		std::unique_ptr<DocumentStore> documents;
 		std::unique_ptr<GraphStore> graph;
+		std::unique_ptr<ProfileStore> profiles;
+		std::unique_ptr<IndexService> indexing;   // last: it uses everything above
 	};
 }
