@@ -70,6 +70,25 @@ TEST(RedSquirrelCppParser, FindsMethodsCallsAndIncludes)
 	EXPECT_TRUE(parsed.includes[1].isSystem);
 }
 
+TEST(RedSquirrelCppParser, FunctionsInANamespaceAreNotMethods)
+{
+	const ParsedFile parsed = Parse(
+		"namespace minisched {\n"
+		"class Scheduler {\n"
+		"public:\n"
+		"    void run();\n"
+		"};\n"
+		"Scheduler makeDefaultScheduler();\n"
+		"int helper() { return 1; }\n"
+		"}\n");
+	ASSERT_NE(Find(parsed, "minisched::Scheduler::run"), nullptr);
+	EXPECT_EQ(Find(parsed, "minisched::Scheduler::run")->kind, SymbolKind::Method);
+	ASSERT_NE(Find(parsed, "minisched::makeDefaultScheduler"), nullptr);
+	EXPECT_EQ(Find(parsed, "minisched::makeDefaultScheduler")->kind, SymbolKind::Function);
+	ASSERT_NE(Find(parsed, "minisched::helper"), nullptr);
+	EXPECT_EQ(Find(parsed, "minisched::helper")->kind, SymbolKind::Function);
+}
+
 TEST(RedSquirrelCppParser, FindsAFunctionWithAReferenceReturnType)
 {
 	const ParsedFile parsed = Parse("Logger& Logger::instance() { static Logger value; return value; }\n");

@@ -204,7 +204,11 @@ namespace redsquirrel
 					const TSNode name = Field(node, "name");
 					const TSNode body = Field(node, "body");
 					if (!ts_node_is_null(body))
-						Children(body, ts_node_is_null(name) ? scope : Inner(scope, Text(name)), enclosingFunction);
+					{
+						const std::vector<std::string> inner = ts_node_is_null(name) ? scope : Inner(scope, Text(name));
+						classScopes.insert(Join(inner));
+						Children(body, inner, enclosingFunction);
+					}
 					return;
 				}
 				if (type == "function_definition")
@@ -408,7 +412,8 @@ namespace redsquirrel
 					return std::string();
 				const std::string written = CleanSymbolName(TextView(nameNode));
 				const std::string qualifiedName = Join(scope, written);
-				const bool isMethod = written.find("::") != std::string::npos || !scope.empty();
+				// Inside a class body, or defined as Class::name; a function in a namespace stays a function.
+				const bool isMethod = written.find("::") != std::string::npos || classScopes.count(Join(scope)) > 0;
 				const TSNode parameters = Field(declarator, "parameters");
 				const TSNode returnType = Field(node, "type");
 				const std::string typesBelongTo = isDefinition ? qualifiedName : std::string();
@@ -523,6 +528,7 @@ namespace redsquirrel
 
 			std::string_view source;
 			ParsedFile& out;
+			std::set<std::string> classScopes;   // the scopes that are class bodies, as qualified names
 		};
 
 		std::string_view Identifier(std::string_view text, std::size_t& index, bool allowDots)

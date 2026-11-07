@@ -18,7 +18,7 @@ namespace redsquirrel
 	{
 	public:
 		static constexpr const char* kBackend = "treesitter";
-		static constexpr const char* kVersion = "1";
+		static constexpr const char* kVersion = "2";   // raise when parse results change, so stored files are parsed again
 
 		CppParser();
 		~CppParser();
