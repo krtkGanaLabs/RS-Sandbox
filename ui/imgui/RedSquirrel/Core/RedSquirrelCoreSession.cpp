@@ -2,6 +2,7 @@
 
 #include <system_error>
 
+#include "RedSquirrelGitCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProviderConfig.h"
@@ -21,6 +22,7 @@ namespace redsquirrel
 		providers.clear();
 		flows.reset();
 		registry.reset();
+		actions.reset();
 		tools.reset();
 		commands.reset();
 		graph.reset();
@@ -61,6 +63,9 @@ namespace redsquirrel
 		AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, root, active.retrieval.chunkContextLines });
 		tools = std::make_shared<ToolRegistry>();
 		AddCommandTools(*tools, *commands, CodeCommandNames(), { "agent", CommandTier::Navigate, {}, {} });
+		AddGitCommands(*commands, root);
+		actions = std::make_shared<ToolRegistry>();
+		AddCommandTools(*actions, *commands, { "apply_diff" }, { "flow", CommandTier::Approve, {}, {} });
 
 		registry = std::make_unique<FlowRegistry>();
 		RegisterAgentNodes(*registry);
@@ -70,7 +75,7 @@ namespace redsquirrel
 		BuildProviders();
 
 		chat = std::make_unique<ChatService>(ChatSetup{ repository.id, root, core.Conversations(), core.FlowRuns(), *flows,
-			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools });
+			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions });
 		return true;
 	}
 

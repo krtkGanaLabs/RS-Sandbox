@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -98,11 +99,11 @@ public:
     void ListFiles(const std::string& repoId, const std::string& prefix, int limit);
     // Solution Explorer view; not ported yet, so it answers with no solutions and the folders show.
     void GetSolution(const std::string& repoId);
-    // Branch of the repository; the count of uncommitted files comes with the git port.
+    // Branch and count of uncommitted files.
     void GetGitStatus(const std::string& repoId);
     // A file for the code viewer: text, syntax spans and outline.
     void ViewFile(const std::string& repoId, const std::string& relPath);
-    // Moving the generated branch back or forward comes with the git port.
+    // Moves the generated llmgen/ branch back by one approved change, or forward again.
     void Undo(const std::string& repoId);
     void Redo(const std::string& repoId);
     void GetAtlas(const std::string& repoId);
@@ -137,6 +138,7 @@ private:
     mutable std::mutex event_mutex_;
     std::vector<Event> events_;
     std::atomic<int> in_flight_{0};
+    std::map<std::string, std::vector<std::string>> undone_;   // per repository, newest last; worker thread only
     std::jthread worker_;              // last: stops before what the jobs use goes away
 };
 

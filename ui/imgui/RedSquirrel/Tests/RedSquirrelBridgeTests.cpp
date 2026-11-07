@@ -132,7 +132,9 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		EXPECT_EQ(ReadEnvironment("REDSQUIRREL_BRIDGE_TEST_KEY"), "secret");
 
 		bridge.Undo(repoId);
-		EXPECT_FALSE(WaitFor(bridge, EventType::Undo).ok);   // says it comes with the git step
+		EXPECT_FALSE(WaitFor(bridge, EventType::Undo).ok);   // not a git repository
+		bridge.GetGitStatus(repoId);
+		EXPECT_EQ(WaitFor(bridge, EventType::GitStatus).payload.value("uncommitted", -1), 0);
 	}
 	EXPECT_FALSE(RSCore::Instance().IsRunning());
 	std::filesystem::remove_all(folder);

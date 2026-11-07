@@ -17,7 +17,11 @@ namespace redsquirrel
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
-		chat.SetConversationsChanged([this] { navigator.RefreshConversations(); });
+		chat.SetConversationsChanged([this] {
+			navigator.RefreshConversations();
+			if (!gitRepoId.empty())
+				bridge.GetGitStatus(gitRepoId);   // a finished Build run may have committed a change
+		});
 		chat.SetOpenTrace([this](const std::string& traceId) {
 			tracePanel.Show(traceId);
 			bridge.GetTrace(traceId);
@@ -41,8 +45,7 @@ namespace redsquirrel
 				branch = event.payload.value("branch", "");
 				uncommitted = event.payload.value("uncommitted", 0);
 			}
-			const bool workTreeMayHaveChanged = event.type == EventType::Ask || event.type == EventType::Resume ||
-				event.type == EventType::Undo || event.type == EventType::Redo;
+			const bool workTreeMayHaveChanged = event.type == EventType::Undo || event.type == EventType::Redo;
 			if (workTreeMayHaveChanged && !gitRepoId.empty())
 				bridge.GetGitStatus(gitRepoId);
 			atlas.OnEvent(event);

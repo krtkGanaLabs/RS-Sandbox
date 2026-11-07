@@ -56,6 +56,7 @@ namespace redsquirrel
 		std::unique_ptr<GraphQueries> graph;
 		std::unique_ptr<CommandRegistry> commands;
 		std::shared_ptr<ToolRegistry> tools;
+		std::shared_ptr<ToolRegistry> actions;   // apply_diff for the Build flow's Apply step, after a person approved
 		std::unique_ptr<FlowRegistry> registry;
 		std::unique_ptr<FlowLibrary> flows;
 		std::vector<std::shared_ptr<const ChatProvider>> providers;

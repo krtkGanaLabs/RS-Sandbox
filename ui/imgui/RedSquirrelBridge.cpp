@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "RedSquirrelFileRules.h"
+#include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
@@ -89,19 +90,6 @@ Json AtlasJson(const Atlas& atlas) {
 }
 
 // The branch HEAD points at, read from .git; empty for a detached HEAD or no repository.
-std::string BranchOf(const std::filesystem::path& root) {
-    std::ifstream head(root / ".git" / "HEAD");
-    std::string line;
-    std::getline(head, line);
-    const std::string prefix = "ref: refs/heads/";
-    if (line.rfind(prefix, 0) != 0)
-        return {};
-    line = line.substr(prefix.size());
-    while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
-        line.pop_back();
-    return line;
-}
-
 std::optional<RepositoryRecord> Repository(const std::string& repoId) {
     return RSCore::Instance().Repositories().Get(repoId);
 }
@@ -249,7 +237,11 @@ void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
         const std::optional<RepositoryRecord> repository = Repository(repoId);
         if (!repository)
             return Failure(EventType::GitStatus, "Unknown repository", repoId);
-        return Answer(EventType::GitStatus, { { "branch", BranchOf(FromUtf8(repository->rootPath)) }, { "uncommitted", 0 } }, repoId);
+        const GitWorkspace workspace(FromUtf8(repository->rootPath));
+        if (!workspace.IsRepository())
+            return Answer(EventType::GitStatus, { { "branch", "" }, { "uncommitted", 0 } }, repoId);
+        return Answer(EventType::GitStatus,
+            { { "branch", workspace.CurrentBranch() }, { "uncommitted", static_cast<int>(workspace.Uncommitted().size()) } }, repoId);
     });
 }
 
@@ -300,11 +292,37 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
 }
 
 void RedSquirrelBridge::Undo(const std::string& repoId) {
-    Enqueue([repoId] { return Failure(EventType::Undo, "Undo of approved changes comes with the git step; nothing is applied yet", repoId); });
+    Enqueue([this, repoId] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::Undo, "Unknown repository", repoId);
+        GitWorkspace workspace(FromUtf8(repository->rootPath));
+        const AppliedChange undone = workspace.Undo();
+        if (!undone.error.empty())
+            return Failure(EventType::Undo, undone.error, repoId);
+        undone_[repoId].push_back(undone.commit);   // worker thread only
+        return Answer(EventType::Undo, { { "summary", undone.message }, { "branch", undone.branch }, { "commit", undone.commit } }, repoId);
+    });
 }
 
 void RedSquirrelBridge::Redo(const std::string& repoId) {
-    Enqueue([repoId] { return Failure(EventType::Redo, "Redo of approved changes comes with the git step; nothing is applied yet", repoId); });
+    Enqueue([this, repoId] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::Redo, "Unknown repository", repoId);
+        std::vector<std::string>& undone = undone_[repoId];
+        if (undone.empty())
+            return Failure(EventType::Redo, "Nothing undone to bring back", repoId);
+        GitWorkspace workspace(FromUtf8(repository->rootPath));
+        const AppliedChange redone = workspace.Redo(undone.back());
+        if (!redone.error.empty())
+        {
+            undone.clear();   // the branch moved on; older undos no longer fit
+            return Failure(EventType::Redo, redone.error, repoId);
+        }
+        undone.pop_back();
+        return Answer(EventType::Redo, { { "summary", redone.message }, { "branch", redone.branch }, { "commit", redone.commit } }, repoId);
+    });
 }
 
 void RedSquirrelBridge::GetAtlas(const std::string& repoId) {
