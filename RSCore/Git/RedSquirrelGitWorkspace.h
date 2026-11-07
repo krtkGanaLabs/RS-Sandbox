@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,11 +35,14 @@ namespace redsquirrel
 
 		// Checks the diff, switches to a generated branch (made from HEAD when not on one already),
 		// applies the diff and commits exactly its files.
-		AppliedChange Apply(const std::string& diffText);
+		// How the commit message is worded from the diff's summary line; the team-format template when empty.
+		using Wording = std::function<std::string(const std::string& summary, const std::vector<std::string>& files)>;
+
+		AppliedChange Apply(const std::string& diffText, const Wording& wording = nullptr);
 		// Applies the diff to the files of the current branch and commits nothing, so the person reviews
 		// it in their own tools (Visual Studio's Git Changes) and commits or undoes it there. Refuses
 		// when a file the diff touches has uncommitted edits; other edits do not matter.
-		AppliedChange ApplyToWorkingTree(const std::string& diffText);
+		AppliedChange ApplyToWorkingTree(const std::string& diffText, const Wording& wording = nullptr);
 
 		// Moves the generated branch back by its newest own commit; the commit stays, so Redo can
 		// move forward again. Returns the commit and its subject, or an error.

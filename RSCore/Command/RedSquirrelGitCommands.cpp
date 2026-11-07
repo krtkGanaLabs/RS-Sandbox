@@ -45,7 +45,8 @@ namespace redsquirrel
 		}
 	}
 
-	void AddGitCommands(CommandRegistry& registry, const std::filesystem::path& root, std::function<std::string()> applyMode)
+	void AddGitCommands(CommandRegistry& registry, const std::filesystem::path& root, std::function<std::string()> applyMode,
+		std::function<std::string(const std::string&, const std::vector<std::string>&)> wording)
 	{
 		registry.Add({ "git", "branch_grep", "Search the text of any branch without switching to it (git grep); gives file:line: text.",
 			{ TextParameter("pattern", "Regular expression, e.g. 'MoveAbsolute|Home\\('", true),
@@ -137,12 +138,12 @@ namespace redsquirrel
 
 		registry.Add({ "git", "apply_diff", "Apply an approved unified diff as one commit on a generated llmgen/ branch.",
 			{ { "diff", ParameterKind::Text, "A summary line, then the unified diff (--- a/path, +++ b/path, @@ hunks)", true, {}, {}, {}, {} } },
-			CommandTier::Approve, [root, applyMode](const Json& arguments)
+			CommandTier::Approve, [root, applyMode, wording](const Json& arguments)
 			{
 				GitWorkspace workspace(root);
 				const bool inWorkingTree = applyMode && applyMode() == "working_tree";
-				const AppliedChange change = inWorkingTree ? workspace.ApplyToWorkingTree(arguments["diff"].get<std::string>())
-														   : workspace.Apply(arguments["diff"].get<std::string>());
+				const AppliedChange change = inWorkingTree ? workspace.ApplyToWorkingTree(arguments["diff"].get<std::string>(), wording)
+														   : workspace.Apply(arguments["diff"].get<std::string>(), wording);
 				if (!change.error.empty())
 					return CommandResult::Failed(change.error);
 				CommandResult result;

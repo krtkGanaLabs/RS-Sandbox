@@ -14,5 +14,7 @@ namespace redsquirrel
 	// person, or a flow after a person's approval, may run.
 	// applyMode answers "commit" (one commit on a generated llmgen/ branch, the default) or
 	// "working_tree" (left uncommitted on the current branch for the person's own diff tools).
-	void AddGitCommands(CommandRegistry& registry, const std::filesystem::path& root, std::function<std::string()> applyMode = nullptr);
+	// wording words the commit message (a quick model); the team-format template when empty.
+	void AddGitCommands(CommandRegistry& registry, const std::filesystem::path& root, std::function<std::string()> applyMode = nullptr,
+		std::function<std::string(const std::string&, const std::vector<std::string>&)> wording = nullptr);
 }

@@ -104,6 +104,7 @@ add_library(RSCore STATIC
     Llm/RedSquirrelChatCompletions.cpp
     Llm/RedSquirrelLocalModel.cpp
     Llm/RedSquirrelM365Copilot.cpp
+    Llm/RedSquirrelQuickModel.cpp
     Mcp/RedSquirrelMcpClient.cpp
     Mcp/RedSquirrelRemoteTools.cpp
     Llm/RedSquirrelProvider.cpp
@@ -186,6 +187,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelReviewTests.cpp
         Tests/RedSquirrelRemoteToolsTests.cpp
         Tests/RedSquirrelLocalModelTests.cpp
+        Tests/RedSquirrelQuickModelTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp

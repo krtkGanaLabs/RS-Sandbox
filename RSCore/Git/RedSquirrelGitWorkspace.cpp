@@ -158,7 +158,7 @@ namespace redsquirrel
 		return files;
 	}
 
-	AppliedChange GitWorkspace::Apply(const std::string& diffText)
+	AppliedChange GitWorkspace::Apply(const std::string& diffText, const Wording& wording)
 	{
 		AppliedChange change;
 		const ParsedDiff diff = ParseDiff(diffText);
@@ -213,7 +213,7 @@ namespace redsquirrel
 			return change;
 		}
 		change.files = diff.files;
-		change.message = CommitMessage(diff.summary, diff.files);
+		change.message = wording ? wording(diff.summary, diff.files) : CommitMessage(diff.summary, diff.files);
 		std::vector<std::string> add = { "add", "-A", "--" };
 		add.insert(add.end(), diff.files.begin(), diff.files.end());
 		std::vector<std::string> commit = { "commit", "--no-verify", "-m", change.message, "--" };
@@ -233,7 +233,7 @@ namespace redsquirrel
 		return change;
 	}
 
-	AppliedChange GitWorkspace::ApplyToWorkingTree(const std::string& diffText)
+	AppliedChange GitWorkspace::ApplyToWorkingTree(const std::string& diffText, const Wording& wording)
 	{
 		AppliedChange change;
 		const ParsedDiff diff = ParseDiff(diffText);
@@ -274,7 +274,7 @@ namespace redsquirrel
 		}
 		change.branch = CurrentBranch();
 		change.files = diff.files;
-		change.message = CommitMessage(diff.summary, diff.files);   // a suggestion for when the person commits
+		change.message = wording ? wording(diff.summary, diff.files) : CommitMessage(diff.summary, diff.files);   // a suggestion for when the person commits
 		return change;
 	}
 
