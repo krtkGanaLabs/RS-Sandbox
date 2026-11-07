@@ -98,11 +98,13 @@ TEST(RedSquirrelRemoteTools, AnotherServersToolsBecomeGuardedCommands)
 	EXPECT_NE(registry.Run("apace_axes_stop", { { "axis", "Q" } }, person).error, "");   // the server's own refusal comes back
 
 	clients[0]->Stop();
-	std::ifstream log(root / "calls.log");
-	std::string line;
 	std::vector<std::string> calls;
-	while (std::getline(log, line))
-		calls.push_back(line);
+	{
+		std::ifstream log(root / "calls.log");   // closed before the folder is removed; Windows refuses to delete open files
+		std::string line;
+		while (std::getline(log, line))
+			calls.push_back(line);
+	}
 	EXPECT_EQ(calls, (std::vector<std::string>{ "state.get {}", "axes.stop {\"axis\": \"X\"}", "axes.move {\"axis\": \"X\", \"target\": 5.0}",
 		"axes.stop {\"axis\": \"Q\"}" }));   // the refused calls never reached the server
 	std::filesystem::remove_all(root);
