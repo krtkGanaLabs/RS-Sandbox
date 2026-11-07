@@ -6,7 +6,7 @@ namespace redsquirrel
 {
 	namespace
 	{
-		const char* kReadTools = "search_symbols\nread_symbol\nread_code\nfind_text\nsearch_docs\ncallers\ncallees\nclass_hierarchy\nfile_overview";
+		const char* kReadTools = "search_symbols\nread_symbol\nread_code\nfind_text\nsearch_docs\ncallers\ncallees\nclass_hierarchy\nfile_overview\nexplain_view";
 	}
 
 	const ChatProvider* AgentServices::Provider(const std::string& name) const
