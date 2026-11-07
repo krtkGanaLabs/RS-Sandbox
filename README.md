@@ -21,8 +21,8 @@ cmake -S RSCore -B build -G "Visual Studio 18 2026" -A x64 -DSQLITE_DIR=$PWD\thi
 cmake --build build --config Release
 build\Release\RSCoreTests.exe
 
-# UI (builds RSCore too)
-cmake -S ui/imgui -B build-ui -G "Visual Studio 18 2026" -A x64 -DSQLITE_DIR=$PWD\third_party\sqlite -DREDSQUIRREL_BUILD_TESTS=ON
+# UI (builds RSCore too; the same on Linux and macOS without -G/-A)
+cmake -S ui/imgui -B build-ui -G "Visual Studio 18 2026" -A x64 -DSQLITE_DIR=$PWD\third_party\sqlite -DGLFW_DIR=<APACE ExternalLibraries>\glfw -DREDSQUIRREL_BUILD_TESTS=ON
 cmake --build build-ui --config Release
 build-ui\Release\RedSquirrelTests.exe
 build-ui\Release\RedSquirrelApp.exe

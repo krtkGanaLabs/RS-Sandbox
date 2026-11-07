@@ -1,0 +1,30 @@
+#pragma once
+
+#include <string>
+
+struct GLFWwindow;
+
+namespace redsquirrel
+{
+	// The standalone window: GLFW and OpenGL 3, like APACE, so the same code runs on Windows, Linux
+	// and macOS. It owns the ImGui context; load fonts after Open and before the first frame.
+	class RedSquirrelAppWindow
+	{
+	public:
+		RedSquirrelAppWindow() = default;
+		~RedSquirrelAppWindow();
+		RedSquirrelAppWindow(const RedSquirrelAppWindow&) = delete;
+		RedSquirrelAppWindow& operator=(const RedSquirrelAppWindow&) = delete;
+
+		bool Open(const char* title, int width, int height, std::string& error);
+		// Takes the window's events and starts an ImGui frame; false once the window is closing.
+		bool BeginFrame();
+		// Draws the frame with the given background and shows it.
+		void EndFrame(float red, float green, float blue);
+		void RequestClose();
+
+	private:
+		GLFWwindow* window = nullptr;
+		bool backendsReady = false;
+	};
+}

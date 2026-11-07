@@ -5,3 +5,6 @@
 #include "resource.h"
 
 IDI_REDSQUIRREL ICON "RedSquirrel.ico"
+
+// GLFW gives the window its icon from this name.
+GLFW_ICON ICON "RedSquirrel.ico"

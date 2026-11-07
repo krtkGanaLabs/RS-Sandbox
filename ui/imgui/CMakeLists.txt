@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.18)
 # RC is needed for RedSquirrel.rc, which carries the application icon. MSVC and
 # MinGW both handle it; CMake refuses to compile a .rc without it declared.
-project(RedSquirrelApp LANGUAGES C CXX RC)   # C: SQLite and tree-sitter inside RSCore
+project(RedSquirrelApp LANGUAGES C CXX)   # C: SQLite and tree-sitter inside RSCore
+if(WIN32)
+    enable_language(RC)   # the icon in RedSquirrel.rc
+endif()
 
 # ---------------------------------------------------------------------------
 # No FetchContent anywhere in this file. The target machine sits behind a
@@ -14,10 +17,23 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 
-if(NOT WIN32)
-    message(FATAL_ERROR
-        "RedSquirrelApp targets Windows only: it uses the Win32 and Direct3D 11 ImGui backends.")
+# The window is GLFW with OpenGL 3, as in APACE, so the app builds on Windows, Linux and macOS.
+# Point GLFW_DIR at a GLFW source folder (APACE's copy, or third_party/glfw); without one an
+# installed GLFW package is used.
+set(GLFW_DIR "" CACHE PATH "GLFW source folder")
+if(NOT GLFW_DIR AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/glfw/CMakeLists.txt")
+    set(GLFW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/glfw")
 endif()
+if(GLFW_DIR)
+    set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${GLFW_DIR}" glfw EXCLUDE_FROM_ALL)
+else()
+    find_package(glfw3 3.3 REQUIRED)
+endif()
+find_package(OpenGL REQUIRED)
 
 # Path to a Dear ImGui checkout on the DOCKING branch. Override with
 #   cmake -B build -DIMGUI_DIR=C:/src/imgui
@@ -135,7 +151,9 @@ target_include_directories(RedSquirrelUI PUBLIC
     "${NLOHMANN_INCLUDE_DIR}"
     "${IMGUI_DIR}"
 )
-target_compile_definitions(RedSquirrelUI PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+if(WIN32)
+    target_compile_definitions(RedSquirrelUI PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
 add_dependencies(RedSquirrelUI RedSquirrelEmbeddedAssets)
 target_link_libraries(RedSquirrelUI PUBLIC RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat)
 
@@ -144,16 +162,26 @@ set(REDSQUIRREL_IMGUI_SOURCES
     "${IMGUI_DIR}/imgui_draw.cpp"
     "${IMGUI_DIR}/imgui_tables.cpp"
     "${IMGUI_DIR}/imgui_widgets.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_glfw.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform/RedSquirrelAppWindow.cpp"
 )
+set(REDSQUIRREL_ICON "")
+if(WIN32)
+    set(REDSQUIRREL_ICON RedSquirrel.rc)
+endif()
 
-add_executable(RedSquirrelApp WIN32 main.cpp RedSquirrel.rc ${REDSQUIRREL_IMGUI_SOURCES})
-add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp RedSquirrel.rc ${REDSQUIRREL_IMGUI_SOURCES})
+add_executable(RedSquirrelApp WIN32 main.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
+add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
 foreach(target RedSquirrelApp RedSquirrelHostStub)
     target_include_directories(${target} PRIVATE "${IMGUI_DIR}/backends")
-    target_compile_definitions(${target} PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(${target} PRIVATE RedSquirrelUI d3d11 dxgi d3dcompiler)
+    target_link_libraries(${target} PRIVATE RedSquirrelUI glfw OpenGL::GL)
+    if(APPLE)
+        target_compile_definitions(${target} PRIVATE GL_SILENCE_DEPRECATION)
+    endif()
+    if(MSVC)
+        target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup)   # a window app with a plain main()
+    endif()
 endforeach()
 
 if(MSVC)
