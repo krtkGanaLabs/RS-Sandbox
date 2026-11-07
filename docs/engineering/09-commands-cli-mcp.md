@@ -18,6 +18,7 @@ Every action of RedSquirrel is a **command**: the same for a button, the chat, t
 - **Tiers**: `Navigate` reads, `Change` changes RedSquirrel state, `Approve` decides on a plan, a change or the machine. People in the UI may approve; scripts and AI hosts may at most change, so an AI never approves its own work. An MCP host does not even see commands above its tier.
 - **Arguments** are checked once, in the registry: unknown names, missing required values, wrong types, numbers out of range or not finite are refused before a handler runs. No handler parses its own input.
 - **A handler** is a few lines that call a service. When one grows, the logic belongs in the service.
+- **Git** (`Command/RedSquirrelGitCommands.cpp`, on `Git/RedSquirrelGitWorkspace`): `git_status` reads; `apply_diff` is an `Approve` command. The Build flow's Apply step runs it after the person approved the diff, through the run's action tools, which no model is offered. A change becomes one commit on an `llmgen/` branch; a working tree with uncommitted changes is never touched, nothing is fetched or pushed, and only the diff's files are committed. Undo and redo move that branch back and forward (`git reset --keep`).
 
 ## Activity log
 

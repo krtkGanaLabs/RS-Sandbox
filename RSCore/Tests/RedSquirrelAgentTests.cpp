@@ -49,6 +49,12 @@ namespace
 				return { "Axis::Home calls Move" };
 			} });
 			services.tools = &tools;
+			actions.Add({ { "apply_diff", "Apply a diff", { { "type", "object" } } }, [this](const Json& arguments) -> ToolResult
+			{
+				applied.push_back(arguments);
+				return { "Committed abc1234 on llmgen/clamp-targets" };
+			} });
+			services.actions = &actions;
 			services.onToolCall = [this](NodeId, const ToolCall&, const ToolResult& result) { toolResults.push_back(result); };
 			services.onUsage = [this](NodeId, const TokenUsage& usage) { outputTokens += usage.output; };
 		}
@@ -69,6 +75,8 @@ namespace
 		FlowRegistry registry;
 		std::shared_ptr<RecordedTransport> transport = std::make_shared<RecordedTransport>();
 		ToolRegistry tools;
+		ToolRegistry actions;
+		std::vector<Json> applied;
 		AgentServices services;
 		std::vector<Json> lookups;            // written on the run thread, read after it stopped
 		std::vector<ToolResult> toolResults;
@@ -218,6 +226,11 @@ TEST_F(AgentTest, TheBuildFlowPlansAgainOnRejectionAndEndsWithADiff)
 	run.Decide(true);
 	run.WaitUntilStopped();
 	EXPECT_EQ(run.Status(), RunStatus::Finished);
+	ASSERT_EQ(applied.size(), 1u);   // the approved diff is applied, not shown to a model as a tool
+	EXPECT_NE(applied[0]["diff"].get<std::string>().find("+++ b/motion/Axis.cpp"), std::string::npos);
+	EXPECT_EQ(run.Snapshot().values.at("applied"), "Committed abc1234 on llmgen/clamp-targets");
+	for (std::size_t request = 0; request < transport->Requests().size(); ++request)
+		EXPECT_EQ(transport->Requests()[request].body.find("apply_diff"), std::string::npos);
 }
 
 TEST_F(AgentTest, AToolNodeRunsWithValuesAsArguments)

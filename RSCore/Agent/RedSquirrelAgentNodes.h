@@ -17,7 +17,8 @@ namespace redsquirrel
 	struct AgentServices
 	{
 		std::vector<std::shared_ptr<const ChatProvider>> providers;   // the first is the default
-		const ToolRegistry* tools = nullptr;
+		const ToolRegistry* tools = nullptr;     // offered to the models
+		const ToolRegistry* actions = nullptr;   // for Tool nodes only, never offered to a model (applying a diff)
 		std::function<void(NodeId node, std::string_view text)> onText;
 		std::function<void(NodeId node, const ToolCall& call, const ToolResult& result)> onToolCall;
 		std::function<void(NodeId node, const TokenUsage& usage)> onUsage;

@@ -51,7 +51,7 @@ namespace redsquirrel
 	{
 		auto flow = std::make_unique<FlowGraph>(registry);
 		flow->name = "Build";
-		flow->description = "Plans a change, waits for approval, writes it as a diff and waits for approval again.";
+		flow->description = "Plans a change, waits for approval, writes it as a diff, waits for approval again and commits it on an llmgen/ branch.";
 		const FlowNode* plan = AddAgent(*flow, "Plan", { 200, 0 },
 			"You plan a change to this C++ code base. Read the code the change touches with the tools first. Then write a short "
 			"numbered plan: which files and functions change, how, and what could break. Do not write the code yet. "
@@ -64,13 +64,18 @@ namespace redsquirrel
 			"context. Follow the style of the surrounding code. If there is feedback on an earlier diff, write it again with it.",
 			"question\nplan\ndiff\nchangeFeedback", "diff");
 		const FlowNode* approveChange = AddApproval(*flow, "Approve change", { 800, 0 }, "diff", "changeFeedback");
+		FlowNode* apply = flow->Add("NodeTool", "Apply", { 1000, 0 });
+		apply->Property("tool")->value = "apply_diff";
+		apply->Property("arguments")->value = R"({ "diff": "{{diff}}" })";
+		apply->Property("output")->value = "applied";
 
 		Link(*flow, kStartNodeId, kPin1, plan->id);
 		Link(*flow, plan->id, kPin1, approvePlan->id);
 		Link(*flow, approvePlan->id, kPin1, change->id);   // Approved
 		Link(*flow, approvePlan->id, kPin2, plan->id);     // Rejected: plan again with the note
 		Link(*flow, change->id, kPin1, approveChange->id);
-		Link(*flow, approveChange->id, kPin1, kEndNodeId);
+		Link(*flow, approveChange->id, kPin1, apply->id);
+		Link(*flow, apply->id, kPin1, kEndNodeId);
 		Link(*flow, approveChange->id, kPin2, change->id);
 		return flow;
 	}

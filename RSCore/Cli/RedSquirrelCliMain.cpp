@@ -21,6 +21,7 @@
 #include "RSCore.h"
 #include "RedSquirrelCliArguments.h"
 #include "RedSquirrelCodeCommands.h"
+#include "RedSquirrelGitCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
 #include "RedSquirrelPaths.h"
@@ -152,6 +153,7 @@ int main(int argc, char** argv)
 		GraphQueries graph(core.GetDatabase(), core.Settings().retrieval.minEdgeConfidence);
 		CommandRegistry registry({ repository.id, root }, std::make_shared<ActivityLog>(dataFolder / "Activity"));
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
+		AddGitCommands(registry, root);
 
 		if (options.command == "help" && options.values.empty())
 			PrintHelp(registry);

@@ -75,6 +75,7 @@ namespace redsquirrel
 			active->services.providers = setup.providers;
 		}
 		active->services.tools = setup.tools.get();
+		active->services.actions = setup.actions.get();
 		active->services.onText = [this, owner](NodeId node, std::string_view text)
 		{
 			Push({ owner->conversationId, ChatEventKind::Text, node, {}, NodeState::Running, std::string(text), {}, {}, owner->serial });
@@ -279,9 +280,12 @@ namespace redsquirrel
 		else if (event.kind == ChatEventKind::Finished)
 		{
 			const auto answer = snapshot.values.find("answer");
+			const auto applied = snapshot.values.find("applied");
 			const auto shown = snapshot.values.find(active.shownValue);
 			if (answer != snapshot.values.end() && !answer->second.empty())
 				event.text = answer->second;
+			else if (applied != snapshot.values.end() && !applied->second.empty())
+				event.text = applied->second;
 			else if (shown != snapshot.values.end())
 				event.text = "Approved:\n" + shown->second;
 			else

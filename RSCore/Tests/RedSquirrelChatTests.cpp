@@ -58,6 +58,10 @@ namespace
 			auto tools = std::make_shared<ToolRegistry>();
 			AddCommandTools(*tools, *commands, CodeCommandNames(), { "agent", CommandTier::Navigate, {}, {} });
 			this->tools = tools;
+			auto actions = std::make_shared<ToolRegistry>();
+			actions->Add({ { "apply_diff", "Apply a diff", { { "type", "object" } } },
+				[](const Json&) -> ToolResult { return { "Committed abc1234 on llmgen/clamp" }; } });
+			this->actions = actions;
 			conversation = core.Conversations().Create(repository.id, "Homing");
 			StartService();
 		}
@@ -81,7 +85,7 @@ namespace
 			settings.maxRetries = 0;
 			service = std::make_unique<ChatService>(ChatSetup{ repository.id, folder / "repo", core.Conversations(), core.FlowRuns(), *library,
 				{ *search, *graph, core.Files(), core.Symbols(), core.Settings().retrieval, nullptr },
-				{ std::make_shared<ChatProvider>(settings, transport) }, tools });
+				{ std::make_shared<ChatProvider>(settings, transport) }, tools, actions });
 		}
 
 		void Write(const std::string& relPath, const std::string& text)
@@ -128,6 +132,7 @@ namespace
 		std::unique_ptr<GraphQueries> graph;
 		std::unique_ptr<CommandRegistry> commands;
 		std::shared_ptr<const ToolRegistry> tools;
+		std::shared_ptr<const ToolRegistry> actions;
 		std::shared_ptr<RecordedTransport> transport = std::make_shared<RecordedTransport>();
 		std::unique_ptr<ChatService> service;
 		std::vector<ChatEvent> seen;
@@ -178,7 +183,7 @@ TEST_F(ChatTest, BuildShowsThePlanAndTheDiffForApproval)
 	EXPECT_NE(diff.text.find("+++ b/motion/Axis.cpp"), std::string::npos);
 	ASSERT_TRUE(service->Decide(conversation.id, true));
 	const ChatEvent finished = WaitFor(ChatEventKind::Finished);
-	EXPECT_EQ(finished.text.rfind("Approved:\nClamp", 0), 0u);
+	EXPECT_EQ(finished.text, "Committed abc1234 on llmgen/clamp");
 	EXPECT_FALSE(service->RunOf(conversation.id).has_value());   // gone once its last event was taken
 }
 

@@ -129,12 +129,17 @@ namespace redsquirrel
 
 	NodeResult NodeTool::Execute(FlowContext& context)
 	{
-		if (context.services == nullptr || context.services->tools == nullptr)
+		const AgentServices* services = context.services;
+		if (services == nullptr || (services->tools == nullptr && services->actions == nullptr))
 			return "This flow needs tools; start it from the chat";
 		const Json arguments = Json::parse(FillPlaceholders(Text("arguments"), context.values), nullptr, false);
 		if (arguments.is_discarded())
 			return "The arguments are not valid JSON";
-		const ToolResult result = context.services->tools->Run(Text("tool"), arguments);
+		const bool isAction = services->actions != nullptr && services->actions->Find(Text("tool")) != nullptr;
+		const ToolRegistry* registry = isAction ? services->actions : services->tools;
+		if (registry == nullptr)
+			return ("No tool called '" + Text("tool") + "'");
+		const ToolResult result = registry->Run(Text("tool"), arguments);
 		if (context.services->onToolCall)
 			context.services->onToolCall(id, { "", Text("tool"), arguments }, result);
 		if (result.isError)

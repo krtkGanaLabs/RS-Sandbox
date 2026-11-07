@@ -1,0 +1,237 @@
+#include "RedSquirrelProcess.h"
+
+#include <thread>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <csignal>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace redsquirrel
+{
+#ifdef _WIN32
+	namespace
+	{
+		std::wstring Wide(const std::string& text)
+		{
+			if (text.empty())
+				return {};
+			const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+			std::wstring wide(static_cast<std::size_t>(length), L'\0');
+			MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+			return wide;
+		}
+
+		// One argument quoted the way the C runtime splits a command line again.
+		void AppendQuoted(std::wstring& line, const std::wstring& argument)
+		{
+			if (!argument.empty() && argument.find_first_of(L" \t\n\v\"") == std::wstring::npos)
+			{
+				line += argument;
+				return;
+			}
+			line += L'"';
+			std::size_t backslashes = 0;
+			for (const wchar_t character : argument)
+			{
+				if (character == L'\\')
+				{
+					++backslashes;
+					continue;
+				}
+				line.append(character == L'"' ? backslashes * 2 + 1 : backslashes, L'\\');
+				backslashes = 0;
+				line += character;
+			}
+			line.append(backslashes * 2, L'\\');
+			line += L'"';
+		}
+
+		void ReadAll(HANDLE pipe, std::string& into)
+		{
+			char buffer[4096];
+			DWORD read = 0;
+			while (ReadFile(pipe, buffer, sizeof(buffer), &read, nullptr) && read > 0)
+				into.append(buffer, read);
+		}
+	}
+
+	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout)
+	{
+		ProcessResult result;
+		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+		HANDLE inRead = nullptr, inWrite = nullptr, outRead = nullptr, outWrite = nullptr, errRead = nullptr, errWrite = nullptr;
+		if (!CreatePipe(&inRead, &inWrite, &inherit, 0) || !CreatePipe(&outRead, &outWrite, &inherit, 0)
+			|| !CreatePipe(&errRead, &errWrite, &inherit, 0))
+		{
+			result.errors = "Could not create the pipes for " + program;
+			return result;
+		}
+		// Our ends stay in this process only.
+		SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
+		SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
+		SetHandleInformation(errRead, HANDLE_FLAG_INHERIT, 0);
+
+		std::wstring commandLine;
+		AppendQuoted(commandLine, Wide(program));
+		for (const std::string& argument : arguments)
+		{
+			commandLine += L' ';
+			AppendQuoted(commandLine, Wide(argument));
+		}
+		STARTUPINFOW startup{};
+		startup.cb = sizeof(startup);
+		startup.dwFlags = STARTF_USESTDHANDLES;
+		startup.hStdInput = inRead;
+		startup.hStdOutput = outWrite;
+		startup.hStdError = errWrite;
+		PROCESS_INFORMATION process{};
+		const BOOL started = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+			folder.empty() ? nullptr : folder.c_str(), &startup, &process);
+		CloseHandle(inRead);
+		CloseHandle(outWrite);
+		CloseHandle(errWrite);
+		if (!started)
+		{
+			CloseHandle(inWrite);
+			CloseHandle(outRead);
+			CloseHandle(errRead);
+			result.errors = "Could not start " + program + " (is it on the PATH?)";
+			return result;
+		}
+
+		std::thread writer([&] {
+			DWORD written = 0;
+			if (!input.empty())
+				WriteFile(inWrite, input.data(), static_cast<DWORD>(input.size()), &written, nullptr);
+			CloseHandle(inWrite);
+		});
+		std::thread errorReader([&] { ReadAll(errRead, result.errors); });
+		std::thread outputReader([&] { ReadAll(outRead, result.output); });
+
+		if (WaitForSingleObject(process.hProcess, static_cast<DWORD>(timeout.count())) == WAIT_TIMEOUT)
+		{
+			TerminateProcess(process.hProcess, 1);
+			WaitForSingleObject(process.hProcess, INFINITE);
+			result.timedOut = true;
+		}
+		writer.join();
+		outputReader.join();
+		errorReader.join();
+		DWORD exitCode = 1;
+		GetExitCodeProcess(process.hProcess, &exitCode);
+		result.exitCode = static_cast<int>(exitCode);
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
+		CloseHandle(outRead);
+		CloseHandle(errRead);
+		return result;
+	}
+#else
+	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout)
+	{
+		ProcessResult result;
+		int inPipe[2], outPipe[2], errPipe[2];
+		if (pipe(inPipe) != 0 || pipe(outPipe) != 0 || pipe(errPipe) != 0)
+		{
+			result.errors = "Could not create the pipes for " + program;
+			return result;
+		}
+		std::vector<char*> argv;
+		argv.push_back(const_cast<char*>(program.c_str()));
+		for (const std::string& argument : arguments)
+			argv.push_back(const_cast<char*>(argument.c_str()));
+		argv.push_back(nullptr);
+
+		const pid_t child = fork();
+		if (child == 0)
+		{
+			dup2(inPipe[0], STDIN_FILENO);
+			dup2(outPipe[1], STDOUT_FILENO);
+			dup2(errPipe[1], STDERR_FILENO);
+			for (const int descriptor : { inPipe[0], inPipe[1], outPipe[0], outPipe[1], errPipe[0], errPipe[1] })
+				close(descriptor);
+			if (!folder.empty() && chdir(folder.c_str()) != 0)
+				_exit(126);
+			execvp(program.c_str(), argv.data());
+			_exit(127);
+		}
+		close(inPipe[0]);
+		close(outPipe[1]);
+		close(errPipe[1]);
+		if (child < 0)
+		{
+			close(inPipe[1]);
+			close(outPipe[0]);
+			close(errPipe[0]);
+			result.errors = "Could not start " + program;
+			return result;
+		}
+
+		std::thread writer([&] {
+			signal(SIGPIPE, SIG_IGN);   // a program that does not read its input must not end us
+			std::size_t sent = 0;
+			while (sent < input.size())
+			{
+				const ssize_t written = write(inPipe[1], input.data() + sent, input.size() - sent);
+				if (written <= 0)
+					break;
+				sent += static_cast<std::size_t>(written);
+			}
+			close(inPipe[1]);
+		});
+
+		const auto deadline = std::chrono::steady_clock::now() + timeout;
+		pollfd pipes[2] = { { outPipe[0], POLLIN, 0 }, { errPipe[0], POLLIN, 0 } };
+		std::string* targets[2] = { &result.output, &result.errors };
+		int open = 2;
+		while (open > 0)
+		{
+			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+			if (left.count() <= 0)
+			{
+				kill(child, SIGKILL);
+				result.timedOut = true;
+				break;
+			}
+			if (poll(pipes, 2, static_cast<int>(left.count())) < 0)
+				break;
+			for (int index = 0; index < 2; ++index)
+			{
+				if (pipes[index].fd < 0 || pipes[index].revents == 0)
+					continue;
+				char buffer[4096];
+				const ssize_t read = ::read(pipes[index].fd, buffer, sizeof(buffer));
+				if (read > 0)
+					targets[index]->append(buffer, static_cast<std::size_t>(read));
+				else
+				{
+					close(pipes[index].fd);
+					pipes[index].fd = -1;
+					--open;
+				}
+			}
+		}
+		for (const pollfd& stillOpen : pipes)
+			if (stillOpen.fd >= 0)
+				close(stillOpen.fd);
+		int status = 0;
+		waitpid(child, &status, 0);
+		writer.join();
+		result.exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+		if (result.exitCode == 127 && result.output.empty() && result.errors.empty())
+			result.errors = "Could not start " + program + " (is it on the PATH?)";
+		return result;
+	}
+#endif
+}

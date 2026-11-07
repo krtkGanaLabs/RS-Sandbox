@@ -64,6 +64,7 @@ namespace redsquirrel
 		SeedSources seed;
 		std::vector<std::shared_ptr<const ChatProvider>> providers;
 		std::shared_ptr<const ToolRegistry> tools;
+		std::shared_ptr<const ToolRegistry> actions;   // run by Tool nodes after an approval, never by a model
 		std::size_t historyCharacters = 3000;   // earlier messages handed to follow-up questions
 	};
 
