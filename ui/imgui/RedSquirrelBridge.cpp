@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <system_error>
 #include <utility>
@@ -14,6 +15,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelProviderConfig.h"
+#include "RedSquirrelSolution.h"
 #include "RedSquirrelSyntaxSpans.h"
 
 namespace redsquirrel {
@@ -229,7 +231,34 @@ void RedSquirrelBridge::ListFiles(const std::string& repoId, const std::string& 
 }
 
 void RedSquirrelBridge::GetSolution(const std::string& repoId) {
-    Enqueue([repoId] { return Answer(EventType::Solution, { { "solutions", Json::array() } }, repoId); });
+    Enqueue([repoId] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::Solution, "Unknown repository", repoId);
+        std::set<std::string> indexed;
+        for (const FileRecord& file : RSCore::Instance().Files().List(repoId, "", 1000000))
+            indexed.insert(file.relPath);
+        std::set<std::string> listed;
+        Json solutions = Json::array();
+        for (const Solution& solution : ReadSolutions(FromUtf8(repository->rootPath))) {
+            Json projects = Json::array();
+            for (const SolutionProject& project : solution.projects) {
+                Json files = Json::array();
+                for (const SolutionFile& file : project.files) {
+                    files.push_back({ { "rel_path", file.relPath }, { "filter", file.filter }, { "indexed", indexed.count(file.relPath) > 0 } });
+                    listed.insert(file.relPath);
+                }
+                projects.push_back({ { "name", project.name }, { "rel_path", project.relPath }, { "solution_folder", project.solutionFolder },
+                    { "files", files }, { "error", project.error } });
+            }
+            solutions.push_back({ { "name", solution.name }, { "rel_path", solution.relPath }, { "projects", projects } });
+        }
+        Json loose = Json::array();   // indexed files no project lists
+        for (const std::string& relPath : indexed)
+            if (!listed.count(relPath))
+                loose.push_back(relPath);
+        return Answer(EventType::Solution, { { "solutions", solutions }, { "loose", loose } }, repoId);
+    });
 }
 
 void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {

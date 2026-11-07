@@ -97,7 +97,8 @@ public:
     void StartIndex(const std::string& repoId, bool full);
     void GetIndexStatus(const std::string& repoId);
     void ListFiles(const std::string& repoId, const std::string& prefix, int limit);
-    // Solution Explorer view; not ported yet, so it answers with no solutions and the folders show.
+    // Solution Explorer view: solutions, solution folders, projects, filters, files, and the
+    // indexed files no project lists.
     void GetSolution(const std::string& repoId);
     // Branch and count of uncommitted files.
     void GetGitStatus(const std::string& repoId);

@@ -131,6 +131,11 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		EXPECT_TRUE(WaitFor(bridge, EventType::SetApiKey).payload.value("ok", false));
 		EXPECT_EQ(ReadEnvironment("REDSQUIRREL_BRIDGE_TEST_KEY"), "secret");
 
+		bridge.GetSolution(repoId);
+		const Event solution = WaitFor(bridge, EventType::Solution);
+		EXPECT_TRUE(solution.payload["solutions"].empty());
+		EXPECT_EQ(solution.payload["loose"][0], "motion/Axis.cpp");   // no solution lists it
+
 		bridge.Undo(repoId);
 		EXPECT_FALSE(WaitFor(bridge, EventType::Undo).ok);   // not a git repository
 		bridge.GetGitStatus(repoId);
