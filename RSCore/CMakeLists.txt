@@ -77,6 +77,11 @@ add_library(RSCore STATIC
     Index/RedSquirrelResolver.cpp
     Index/RedSquirrelSharedIndex.cpp
     Index/RedSquirrelScanner.cpp
+    Llm/RedSquirrelAnthropic.cpp
+    Llm/RedSquirrelHttp.cpp
+    Llm/RedSquirrelOpenAi.cpp
+    Llm/RedSquirrelProvider.cpp
+    Llm/RedSquirrelWinHttp.cpp
 )
 target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -84,10 +89,15 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Flow"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Llm"
     "${CMAKE_CURRENT_SOURCE_DIR}/Overview"
     "${CMAKE_CURRENT_SOURCE_DIR}/Retrieval"
 )
+target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
+if(WIN32)
+    target_link_libraries(RSCore PRIVATE winhttp)
+endif()
 if(MSVC)
     target_compile_options(RSCore PRIVATE /W3 /WX /utf-8)
 else()
@@ -108,6 +118,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelIndexPipelineTests.cpp
         Tests/RedSquirrelMailboxTests.cpp
         Tests/RedSquirrelIndexTests.cpp
+        Tests/RedSquirrelLlmTests.cpp
         Tests/RedSquirrelOverviewTests.cpp
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
