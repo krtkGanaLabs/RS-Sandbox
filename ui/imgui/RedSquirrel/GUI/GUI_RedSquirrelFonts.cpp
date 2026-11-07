@@ -35,8 +35,18 @@ namespace redsquirrel
 
 		ImFont* AddSystemMono(ImGuiIO& io, float pixels)
 		{
-			const char* windowsFolder = std::getenv("WINDIR");
-			if (windowsFolder == nullptr)
+			std::string windowsFolder;
+#ifdef _WIN32
+			char* variable = nullptr;
+			size_t variableLength = 0;
+			if (_dupenv_s(&variable, &variableLength, "WINDIR") == 0 && variable != nullptr)
+				windowsFolder = variable;
+			std::free(variable);
+#else
+			if (const char* variable = std::getenv("WINDIR"))
+				windowsFolder = variable;
+#endif
+			if (windowsFolder.empty())
 				return nullptr;
 			const std::filesystem::path fonts = std::filesystem::path(windowsFolder) / "Fonts";
 			for (const char* name : { "CascadiaMono.ttf", "CascadiaCode.ttf", "consola.ttf" })
