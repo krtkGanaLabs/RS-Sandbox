@@ -57,6 +57,10 @@ claude mcp add redsquirrel -- rs mcp --repo D:\Code\APACE
 
 The server speaks JSON-RPC 2.0, one message per line (`initialize`, `tools/list`, `tools/call`, `ping`), protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. The index is refreshed before a call at most every 5 seconds.
 
+### Connecting a host in one step
+
+`rs --repo <folder> host claude` or `host copilot` shows the files it would write; add `write` to save them. It adds a `redsquirrel` server to `.mcp.json` (Claude Code) or `.vscode/mcp.json` (Copilot in VS Code), keeping the other entries (comments in the file are not kept), and a marked section to `CLAUDE.md` or `.github/copilot-instructions.md` that says which tools to use. Running it again replaces that section. `apply_diff` is an Approve command, so MCP hosts never see it.
+
 ## Adding a command
 
 1. Add a descriptor and a short handler to the command set of its area (or a new file for a new area).

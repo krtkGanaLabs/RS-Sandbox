@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 
 #include "RedSquirrelCliArguments.h"
+#include "RedSquirrelHostSetup.h"
 #include "RedSquirrelMcpServer.h"
 
 using namespace redsquirrel;
@@ -84,4 +87,37 @@ TEST(RedSquirrelCli, TheMcpServerOffersOnlyWhatTheHostMayRun)
 	std::ostringstream output;
 	server.Serve(input, output);
 	EXPECT_EQ(output.str(), "{\"id\":7,\"jsonrpc\":\"2.0\",\"result\":{}}\n{\"error\":{\"code\":-32700,\"message\":\"Not valid JSON\"},\"id\":null,\"jsonrpc\":\"2.0\"}\n");
+}
+
+TEST(RedSquirrelHostSetup, ConnectsAHostWithoutLosingWhatIsThere)
+{
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "redsquirrel_host";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / ".vscode");
+	std::ofstream(root / ".vscode" / "mcp.json") << "// mine\n{ \"servers\": { \"other\": { \"type\": \"stdio\", \"command\": \"x\" } } }\n";
+	std::ofstream(root / "CLAUDE.md") << "# Team notes\n";
+
+	std::string error;
+	const std::vector<HostFile> copilot = HostSetupFiles("copilot", root, "/opt/rs", error);
+	ASSERT_EQ(error, "");
+	ASSERT_EQ(copilot.size(), 2u);
+	const Json servers = Json::parse(copilot[0].content)["servers"];
+	EXPECT_EQ(servers["other"]["command"], "x");   // kept
+	EXPECT_EQ(servers["redsquirrel"]["command"], "/opt/rs");
+	EXPECT_EQ(servers["redsquirrel"]["args"].back(), "mcp");
+	EXPECT_EQ(copilot[1].relPath, std::filesystem::path(".github") / "copilot-instructions.md");
+
+	const std::vector<HostFile> claude = HostSetupFiles("claude", root, "/opt/rs", error);
+	ASSERT_EQ(claude.size(), 2u);
+	EXPECT_TRUE(Json::parse(claude[0].content)["mcpServers"].contains("redsquirrel"));
+	EXPECT_EQ(claude[1].content.rfind("# Team notes\n", 0), 0u);
+	const std::string again = WithInstructions(claude[1].content);
+	EXPECT_EQ(again, claude[1].content);   // a second run replaces its section, it does not add one
+
+	std::ofstream(root / ".mcp.json") << "{ broken";
+	EXPECT_TRUE(HostSetupFiles("claude", root, "/opt/rs", error).empty());
+	EXPECT_NE(error.find("not valid JSON"), std::string::npos);
+	HostSetupFiles("cursor", root, "/opt/rs", error);
+	EXPECT_NE(error.find("Unknown host"), std::string::npos);
+	std::filesystem::remove_all(root);
 }

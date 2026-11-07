@@ -1,6 +1,7 @@
 // rs: RedSquirrel on the command line, for people, scripts, CI and AI command lines (Claude Code,
 // Copilot), and "rs mcp" as an MCP server for hosts that load one. Same commands as the app.
 #include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "RedSquirrelCliArguments.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelGitCommands.h"
+#include "RedSquirrelHostSetup.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -68,7 +70,8 @@ namespace
 		std::cout << "rs [--repo <folder>] [--data <folder>] [--json] [--no-index] <command> [value ...] [name=value ...]\n\n"
 			"  help [command]   this list, or one command's parameters\n"
 			"  index            update the index and say what changed\n"
-			"  mcp              serve the commands to an MCP host over stdio\n";
+			"  mcp              serve the commands to an MCP host over stdio\n"
+			"  host <claude|copilot> [write]   connect Claude Code or Copilot in VS Code to rs mcp (shows the files; write saves them)\n";
 		std::string area;
 		for (const Command* command : registry.List())
 		{
@@ -106,6 +109,59 @@ namespace
 	}
 }
 
+namespace
+{
+	std::filesystem::path ThisProgram(const char* fallback)
+	{
+#ifdef _WIN32
+		wchar_t path[MAX_PATH] = {};
+		if (GetModuleFileNameW(nullptr, path, MAX_PATH) > 0)
+			return std::filesystem::path(path);
+#else
+		std::error_code error;
+		if (const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", error); !error)
+			return self;
+#endif
+		std::error_code error2;
+		return std::filesystem::absolute(fallback, error2);
+	}
+
+	int SetUpHost(const CliOptions& options, const char* programName)
+	{
+		const std::string host = options.values.empty() ? std::string() : options.values[0];
+		const bool write = options.values.size() > 1 && options.values[1] == "write";
+		std::error_code ignored;
+		const std::filesystem::path root = std::filesystem::weakly_canonical(options.repository, ignored);
+		std::string error;
+		const std::vector<HostFile> files = HostSetupFiles(host, root, ThisProgram(programName), error);
+		if (!error.empty())
+		{
+			std::cerr << error << "\n";
+			return 2;
+		}
+		for (const HostFile& file : files)
+		{
+			if (!write)
+			{
+				std::cout << "== " << ToUtf8(file.relPath) << (file.exists ? " (updated)" : " (new)") << "\n" << file.content << "\n";
+				continue;
+			}
+			std::filesystem::create_directories((root / file.relPath).parent_path(), ignored);
+			std::ofstream stream(root / file.relPath, std::ios::binary);
+			stream << file.content;
+			if (!stream)
+			{
+				std::cerr << "Could not write " << ToUtf8(file.relPath) << "\n";
+				return 1;
+			}
+			std::cout << "Wrote " << ToUtf8(file.relPath) << "\n";
+		}
+		if (!write)
+			std::cout << "Nothing written yet; run again with 'write' to save these files.\n";
+		return 0;
+	}
+}
+
 int main(int argc, char** argv)
 {
 	const CliOptions options = ParseCommandLine(Arguments(argc, argv));
@@ -115,6 +171,9 @@ int main(int argc, char** argv)
 		std::cerr << options.error << "; 'rs help' shows the options\n";
 		return 2;
 	}
+	if (options.command == "host")
+		return SetUpHost(options, argc > 0 ? argv[0] : "rs");
+
 	// Only problems go to stderr; stdout is the answer (and the MCP channel).
 	SetLogSink([](LogLevel level, std::string_view message)
 	{

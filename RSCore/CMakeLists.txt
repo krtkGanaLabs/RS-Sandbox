@@ -46,6 +46,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelTools.cpp
     Chat/RedSquirrelChatService.cpp
     Cli/RedSquirrelCliArguments.cpp
+    Cli/RedSquirrelHostSetup.cpp
     Cli/RedSquirrelMcpServer.cpp
     Command/RedSquirrelActivityLog.cpp
     Command/RedSquirrelCodeCommands.cpp
