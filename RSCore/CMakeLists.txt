@@ -52,6 +52,7 @@ add_library(RSCore STATIC
     Command/RedSquirrelCodeCommands.cpp
     Command/RedSquirrelGitCommands.cpp
     Command/RedSquirrelMemoryCommands.cpp
+    Command/RedSquirrelSettingsCommands.cpp
     Command/RedSquirrelViewCommands.cpp
     Command/RedSquirrelCommand.cpp
     Command/RedSquirrelCommandRegistry.cpp
@@ -80,6 +81,7 @@ add_library(RSCore STATIC
     Storage/RedSquirrelFactStore.cpp
     Storage/RedSquirrelFileStore.cpp
     Storage/RedSquirrelMemoryStore.cpp
+    Storage/RedSquirrelAppSettings.cpp
     Storage/RedSquirrelGraphStore.cpp
     Storage/RedSquirrelIndexRunStore.cpp
     Storage/RedSquirrelMigrations.cpp

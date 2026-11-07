@@ -5,6 +5,8 @@
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelMemoryCommands.h"
+#include "RedSquirrelAppSettings.h"
+#include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -64,11 +66,11 @@ namespace redsquirrel
 		search = std::make_unique<CodeSearch>(core.GetDatabase(), core.Files(), core.Symbols());
 		graph = std::make_unique<GraphQueries>(core.GetDatabase(), active.retrieval.minEdgeConfidence);
 		activity = std::make_shared<ActivityLog>(dataFolder / "Activity");
-		activity->SetDetail(ActivityDetailFrom(core.AppConfig().Get("log_detail").value_or("summary")));
+		activity->SetDetail(ActivityDetailFrom(ReadSetting(core.AppConfig(), "log_detail")));
 		commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, root }, activity);
 		AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, root, active.retrieval.chunkContextLines });
 		AddGitCommands(*commands, root, [] {
-			return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");   // Settings > Changes; read on every apply
+			return ReadSetting(RSCore::Instance().AppConfig(), "apply_mode");   // Settings > Changes; read on every apply
 		}, [holder = quickModel](const std::string& summary, const std::vector<std::string>& files) {
 			const std::shared_ptr<const QuickModel> quick = holder->Get();   // the quick model words it, else the template
 			return quick ? quick->CommitMessage(summary, files) : CommitMessage(summary, files);
@@ -76,6 +78,12 @@ namespace redsquirrel
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root });
 		AddUiCommands(*commands, uiRequests, root);
+		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
+			if (key == "log_detail" && activity)   // the rest is read where it is used
+				activity->SetDetail(ActivityDetailFrom(value));
+			else if (key == "quick_model")
+				SetQuickModel(value);
+		});
 		std::string remoteError;
 		std::vector<std::string> remoteProblems;
 		remoteClients = AddRemoteServerCommands(*commands, ReadRemoteServers(root, remoteError), remoteProblems);
@@ -162,13 +170,13 @@ namespace redsquirrel
 	{
 		if (!RSCore::Instance().IsRunning())
 			return {};
-		return RSCore::Instance().AppConfig().Get("quick_model").value_or("");
+		return ReadSetting(RSCore::Instance().AppConfig(), "quick_model");
 	}
 
 	void RedSquirrelCoreSession::SetLogDetail(ActivityDetail detail)
 	{
 		if (RSCore::Instance().IsRunning())
-			RSCore::Instance().AppConfig().Set("log_detail", ActivityDetailName(detail));
+			WriteSetting(RSCore::Instance().AppConfig(), "log_detail", ActivityDetailName(detail));
 		if (activity)
 			activity->SetDetail(detail);
 	}
@@ -176,7 +184,7 @@ namespace redsquirrel
 	void RedSquirrelCoreSession::SetQuickModel(const std::string& providerName)
 	{
 		if (RSCore::Instance().IsRunning())
-			RSCore::Instance().AppConfig().Set("quick_model", providerName);
+			WriteSetting(RSCore::Instance().AppConfig(), "quick_model", providerName);
 		std::shared_ptr<const QuickModel> model;
 		if (!providerName.empty())
 			for (const ProviderSettings& provider : Providers())

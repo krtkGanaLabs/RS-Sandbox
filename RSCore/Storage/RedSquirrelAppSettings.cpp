@@ -1,0 +1,54 @@
+#include "RedSquirrelAppSettings.h"
+
+#include <algorithm>
+
+namespace redsquirrel
+{
+	const std::vector<SettingDefinition>& SettingDefinitions()
+	{
+		static const std::vector<SettingDefinition> definitions = {
+			{ "apply_mode", "Where an approved change goes: a commit on an llmgen/ branch, or uncommitted on the current branch for Visual Studio",
+				{ "commit", "working_tree" }, "commit" },
+			{ "log_detail", "How much the activity log keeps: summary (no answers) or full (answers too, sealed for this person)",
+				{ "summary", "full" }, "summary" },
+			{ "quick_model", "The model for quick tasks (titles, commit messages, choosing a flow); empty uses templates", {}, "" },
+		};
+		return definitions;
+	}
+
+	const SettingDefinition* FindSetting(const std::string& key)
+	{
+		const std::vector<SettingDefinition>& definitions = SettingDefinitions();
+		const auto found = std::find_if(definitions.begin(), definitions.end(), [&key](const SettingDefinition& definition) { return definition.key == key; });
+		return found != definitions.end() ? &*found : nullptr;
+	}
+
+	std::string ReadSetting(AppConfigStore& config, const std::string& key)
+	{
+		const SettingDefinition* definition = FindSetting(key);
+		const std::optional<std::string> stored = config.Get(key);
+		if (definition == nullptr)
+			return stored.value_or("");
+		const bool allowed = stored && (definition->choices.empty()
+			|| std::find(definition->choices.begin(), definition->choices.end(), *stored) != definition->choices.end());
+		return allowed ? *stored : definition->defaultValue;
+	}
+
+	std::string WriteSetting(AppConfigStore& config, const std::string& key, const std::string& value)
+	{
+		const SettingDefinition* definition = FindSetting(key);
+		if (definition == nullptr)
+			return ("No setting " + key);
+		if (!definition->choices.empty() && std::find(definition->choices.begin(), definition->choices.end(), value) == definition->choices.end())
+		{
+			std::string choices;
+			for (const std::string& choice : definition->choices)
+				choices += (choices.empty() ? "" : ", ") + choice;
+			return (key + " is one of: " + choices);
+		}
+		if (value.find_first_of("\r\n") != std::string::npos || value.size() > 200)
+			return (key + " takes one short line");
+		config.Set(key, value);
+		return {};
+	}
+}

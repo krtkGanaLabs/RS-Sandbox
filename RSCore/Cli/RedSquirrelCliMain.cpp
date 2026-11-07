@@ -27,6 +27,8 @@
 #include "RedSquirrelHostSetup.h"
 #include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelSeal.h"
+#include "RedSquirrelAppSettings.h"
+#include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -178,14 +180,13 @@ namespace
 		{
 			if (options.values.size() > 1)
 			{
-				if (options.values[1] != "summary" && options.values[1] != "full")
+				if (const std::string problem = WriteSetting(config, "log_detail", options.values[1]); !problem.empty())
 				{
-					std::cerr << "The level is summary or full\n";
+					std::cerr << problem << "\n";
 					return 2;
 				}
-				config.Set("log_detail", options.values[1]);
 			}
-			const std::string level = config.Get("log_detail").value_or("summary");
+			const std::string level = ReadSetting(config, "log_detail");
 			std::cout << "Activity log level: " << level << (level == "full" ? (CanSeal() ? " (answers sealed for you on this machine)" : " (owner-only files)") : "") << "\n";
 			return 0;
 		}
@@ -271,12 +272,13 @@ int main(int argc, char** argv)
 		CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
 		GraphQueries graph(core.GetDatabase(), core.Settings().retrieval.minEdgeConfidence);
 		auto activity = std::make_shared<ActivityLog>(dataFolder / "Activity");
-		activity->SetDetail(ActivityDetailFrom(core.AppConfig().Get("log_detail").value_or("summary")));
+		activity->SetDetail(ActivityDetailFrom(ReadSetting(core.AppConfig(), "log_detail")));
 		CommandRegistry registry({ repository.id, root }, activity);
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
 		AddGitCommands(registry, root);
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root });
+		AddSettingsCommands(registry, core.AppConfig());
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers. Started only
 		// when they may be needed, so a plain code question stays quick.
 		std::vector<std::shared_ptr<McpClient>> remoteClients;

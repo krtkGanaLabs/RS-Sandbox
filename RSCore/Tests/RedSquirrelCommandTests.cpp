@@ -8,6 +8,8 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelBase64.h"
 #include "RedSquirrelSeal.h"
+#include "RedSquirrelAppSettings.h"
+#include "RedSquirrelSettingsCommands.h"
 
 using namespace redsquirrel;
 
@@ -259,5 +261,32 @@ TEST(RedSquirrelCommand, OldDaysArePackedIntoOneFilePerMonth)
 	EXPECT_EQ(entries[0]["time"], "2020-01-30T10:00:00Z");   // oldest first, today last
 	EXPECT_EQ(entries[3]["action"], "today");
 	EXPECT_EQ(PackActivity(folder, 30, error), 0);            // today stays a day file
+	std::filesystem::remove_all(folder);
+}
+
+TEST(RedSquirrelCommand, SettingsAreCheckedAndOnlyAPersonChangesThem)
+{
+	const std::filesystem::path folder = TestFolder("settings");
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	std::string changed;
+	CommandRegistry registry({ "repo", folder }, nullptr);
+	AddSettingsCommands(registry, core.AppConfig(), [&changed](const std::string& key, const std::string& value) { changed = key + "=" + value; });
+
+	EXPECT_EQ(ReadSetting(core.AppConfig(), "apply_mode"), "commit");   // the default
+	core.AppConfig().Set("apply_mode", "nonsense");
+	EXPECT_EQ(ReadSetting(core.AppConfig(), "apply_mode"), "commit");   // an unknown stored value reads as the default
+	EXPECT_NE(registry.Run("settings", Json::object(), { "cli", CommandTier::Change, {}, {} }).text.find("apply_mode = commit   [commit|working_tree]"), std::string::npos);
+
+	const Json change = { { "key", "log_detail" }, { "value", "full" } };
+	EXPECT_NE(registry.Run("set_setting", change, { "mcp:claude", CommandTier::Change, {}, {} }).error, "");
+	EXPECT_EQ(registry.Run("set_setting", change, { "ui", CommandTier::Approve, {}, {} }).error, "");
+	EXPECT_EQ(changed, "log_detail=full");
+	EXPECT_EQ(registry.Run("set_setting", { { "key", "log_detail" }, { "value", "all" } }, { "ui", CommandTier::Approve, {}, {} }).error,
+		"log_detail is one of: summary, full");
+	EXPECT_EQ(WriteSetting(core.AppConfig(), "no_such", "x"), "No setting no_such");
+	core.Stop();
 	std::filesystem::remove_all(folder);
 }

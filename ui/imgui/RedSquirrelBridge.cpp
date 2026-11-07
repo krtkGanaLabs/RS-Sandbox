@@ -9,6 +9,7 @@
 #include <system_error>
 #include <utility>
 
+#include "RedSquirrelAppSettings.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelGitWorkspace.h"
@@ -511,18 +512,18 @@ namespace redsquirrel {
 std::string RedSquirrelBridge::ApplyMode() const {
     if (!RSCore::Instance().IsRunning())
         return "commit";
-    return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");
+    return ReadSetting(RSCore::Instance().AppConfig(), "apply_mode");
 }
 
 std::string RedSquirrelBridge::LogDetail() const {
     if (!RSCore::Instance().IsRunning())
         return "summary";
-    return RSCore::Instance().AppConfig().Get("log_detail").value_or("summary");
+    return ReadSetting(RSCore::Instance().AppConfig(), "log_detail");
 }
 
 void RedSquirrelBridge::SetApplyMode(const std::string& mode) {
-    if (RSCore::Instance().IsRunning() && (mode == "commit" || mode == "working_tree"))
-        RSCore::Instance().AppConfig().Set("apply_mode", mode);
+    if (RSCore::Instance().IsRunning())
+        WriteSetting(RSCore::Instance().AppConfig(), "apply_mode", mode);
 }
 
 }  // namespace redsquirrel
