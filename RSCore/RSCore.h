@@ -2,10 +2,12 @@
 
 #include <memory>
 
+#include "RedSquirrelConversationStore.h"
 #include "RedSquirrelDatabase.h"
 #include "RedSquirrelDocumentStore.h"
 #include "RedSquirrelFactStore.h"
 #include "RedSquirrelFileStore.h"
+#include "RedSquirrelFlowRun.h"
 #include "RedSquirrelGraphStore.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelIndexService.h"
@@ -42,6 +44,8 @@ namespace redsquirrel
 		DocumentStore& Documents() { return *documents; }
 		GraphStore& Graph() { return *graph; }
 		ProfileStore& Profiles() { return *profiles; }
+		ConversationStore& Conversations() { return *conversations; }
+		FlowRunStore& FlowRuns() { return *flowRuns; }
 		IndexService& Indexing() { return *indexing; }
 		IndexStores IndexingStores() { return { *files, *symbols, *facts, *documents, *graph, *indexRuns }; }
 
@@ -63,6 +67,8 @@ namespace redsquirrel
 		std::unique_ptr<DocumentStore> documents;
 		std::unique_ptr<GraphStore> graph;
 		std::unique_ptr<ProfileStore> profiles;
+		std::unique_ptr<ConversationStore> conversations;
+		std::unique_ptr<FlowRunStore> flowRuns;
 		std::unique_ptr<IndexService> indexing;   // last: it uses everything above
 	};
 }

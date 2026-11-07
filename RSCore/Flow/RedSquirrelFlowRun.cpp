@@ -151,6 +151,13 @@ namespace redsquirrel
 		return row.Step() ? RunSnapshot::Decode(row.Text(0)) : std::nullopt;
 	}
 
+	std::string FlowRunStore::FlowNameOf(const std::string& runId)
+	{
+		Statement row = database.ForThisThread().Prepare("SELECT flow_name FROM flow_runs WHERE id = ?");
+		row.Bind(1, runId);
+		return row.Step() ? row.Text(0) : std::string();
+	}
+
 	void FlowRunStore::Remove(const std::string& runId)
 	{
 		database.ForThisThread().Prepare("DELETE FROM flow_runs WHERE id = ?").Bind(1, runId).Run();

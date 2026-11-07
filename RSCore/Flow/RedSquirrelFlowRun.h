@@ -62,6 +62,7 @@ namespace redsquirrel
 		void Save(const std::string& flowName, const std::string& conversationId, const RunSnapshot& snapshot);
 		std::optional<RunSnapshot> Load(const std::string& runId);
 		std::optional<RunSnapshot> LatestOpen(const std::string& conversationId);   // waiting or paused
+		std::string FlowNameOf(const std::string& runId);                            // empty when unknown
 		void Remove(const std::string& runId);
 
 	private:
