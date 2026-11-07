@@ -96,7 +96,7 @@ add_library(RSCore STATIC
     Index/RedSquirrelScanner.cpp
     Llm/RedSquirrelAnthropic.cpp
     Llm/RedSquirrelHttp.cpp
-    Llm/RedSquirrelOpenAi.cpp
+    Llm/RedSquirrelChatCompletions.cpp
     Llm/RedSquirrelProvider.cpp
     Llm/RedSquirrelProviderConfig.cpp
     Llm/RedSquirrelWinHttp.cpp

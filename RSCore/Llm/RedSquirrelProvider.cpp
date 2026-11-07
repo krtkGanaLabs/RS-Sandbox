@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "RedSquirrelAnthropic.h"
-#include "RedSquirrelOpenAi.h"
+#include "RedSquirrelChatCompletions.h"
 
 namespace redsquirrel
 {
@@ -64,7 +64,7 @@ namespace redsquirrel
 			return Failed("No transport for " + settings.name);
 		if (settings.kind == ProviderKind::Anthropic)
 			return CompleteWith<AnthropicFormat>(request, onText, cancel);
-		return CompleteWith<OpenAiFormat>(request, onText, cancel);
+		return CompleteWith<ChatCompletionsFormat>(request, onText, cancel);
 	}
 
 	template <typename Format>

@@ -56,7 +56,7 @@ flowchart TB
     Storage --> DB[(SQLite, WAL<br/>per-user data folder)]
     Index --> Repo[[Repository files]]
     Index --> Shared[[.redsquirrel/ shared index<br/>in the repository]]
-    Llm --> Prov[Model providers<br/>Anthropic / OpenAI-compatible / local - planned]
+    Llm --> Prov[Model providers<br/>Claude (Messages) / chat completions (Copilot-style, local)]
     Flow --> Layouts[[Flow XML<br/>.redsquirrel/flows or user folder]]
 ```
 
@@ -256,7 +256,7 @@ flowchart LR
     AG[Agent node] --> REQ[ChatRequest<br/>neutral types]
     REQ --> P{Provider}
     P --> AN[Anthropic Messages]
-    P --> OA[OpenAI-compatible]
+    P --> OA[Chat completions]
     P --> LC[Local llama.cpp - planned]
     AN & OA --> RT[PostWithRetries] --> HT[HttpTransport<br/>WinHTTP / test doubles]
     HT --> SSE[SseReader] --> TURN[ModelTurn<br/>text, tool calls, usage, error]
@@ -265,7 +265,7 @@ flowchart LR
 - **Neutral types** (`RedSquirrelChat.h`, written): `ChatMessage`, `ChatRole`, `ToolCall`, `ToolSchema`, `ChatRequest`, `TokenUsage`, `ModelTurn` (errors as a string, empty = success).
 - **Transport** (`RedSquirrelHttp`, written): `HttpTransport` interface, `RetryPolicy`, `PostWithRetries` (429/500/502/503/504/529 and failed connections; backoff 1, 2, 4… up to 16 s; no retry once streaming has started), `SseReader`. WinHTTP on Windows (`RedSquirrelWinHttp.cpp`, system proxy, cancel checked between reads; not yet built on Windows); `MissingTransport` elsewhere.
 - **Anthropic** (`AnthropicFormat`): `/v1/messages`, `x-api-key`, `anthropic-version: 2023-06-01`, `cache_control: ephemeral` on the system prompt and last tool, content blocks with `tool_use` / `tool_result`, streaming.
-- **OpenAI-compatible** (`OpenAiFormat`): `/chat/completions`, Bearer key, `tool_calls` with JSON-string arguments, `stream_options.include_usage`. Covers most hosted and self-hosted servers.
+- **Chat completions** (`ChatCompletionsFormat`, kind `chat-completions`): the wire format of Copilot-style endpoints and local servers. `/chat/completions`, Bearer key, `tool_calls` with JSON-string arguments, `stream_options.include_usage`. Covers most hosted and self-hosted servers.
 - **ChatProvider** runs one request: builds the body, posts with retries, streams text to a callback, returns a `ModelTurn`.
 - **ProviderSettings** (in `CoreSettings::providers`): name, kind, base URL, model, API key environment variable, stream, prompt caching, timeout, retries. Keys are read from the environment, never stored. Max tokens and temperature travel with each `ChatRequest`.
 - **Test double**: `RecordedTransport` keeps every request and answers with queued replies. No network in tests.
@@ -414,7 +414,7 @@ sequenceDiagram
 | Retrieval: search, graph queries, slicer, context builder, seed | done |
 | Flow: model, registry, graph, XML, runner, checkpoints, steering | done |
 | Mailbox, threading rules | done |
-| Llm: chat types, retries, SSE, Anthropic, OpenAI-compatible, recorded transport, tests | done |
+| Llm: chat types, retries, SSE, Claude (Messages), chat completions, recorded transport, tests | done |
 | Llm: WinHTTP transport | builds with MSVC; first live call still to do |
 | Agent and Tool nodes, tool registry, code tools, Ask/Build flows | done |
 | Applying an approved diff: Build flow Apply step, `apply_diff` (Approve), one commit on `llmgen/`, undo/redo and status in the UI (git.exe, no libgit2) | done |
@@ -448,7 +448,7 @@ sequenceDiagram
 |---|---|
 | Windows | Builds and passes all tests with MSVC 19.51 (VS 2026); tests also run under AddressSanitizer on Linux. Not yet measured on the full APACE repository. |
 | MCP | Client of the APACE remote-control MCP first; own server only if a use appears. A comparison (own agent vs MCP host) is to be discussed once the core runs; its suggestion is RSCore as the core, its `ToolRegistry` also served over MCP, live-APACE control kept a separate server. |
-| Providers available | GitHub Copilot now, Claude from Dec/Jan; one setup for everyone, no separate hosted setups. Which Copilot endpoint the licence allows is to be checked (OpenAI-compatible is covered by `OpenAiFormat`). |
+| Providers available | GitHub Copilot now, Claude from Dec/Jan; one setup for everyone, no separate hosted setups. Which Copilot endpoint the licence allows is to be checked (chat completions is covered by `ChatCompletionsFormat`). |
 | Provider features | Stay general without holding a provider back: a capabilities description per provider (prompt caching, reasoning effort, parallel tool calls, context size) that each format maps to what it has, and ignores otherwise. |
 | Netherlands MCP | Connect, but do not trust it: our client allows read-only verbs only; motion verbs blocked until the server has a sim gate; every call behind an Approval node; arguments checked on our side. |
 | Local model choice | EU/US origin, open licence; size vs quality on developer PCs to be measured. |

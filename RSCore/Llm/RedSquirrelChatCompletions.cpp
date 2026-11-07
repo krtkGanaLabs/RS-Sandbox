@@ -1,4 +1,4 @@
-#include "RedSquirrelOpenAi.h"
+#include "RedSquirrelChatCompletions.h"
 
 namespace redsquirrel
 {
@@ -57,7 +57,7 @@ namespace redsquirrel
 		}
 	}
 
-	Json OpenAiFormat::Body(const ChatRequest& request, const ProviderSettings& settings)
+	Json ChatCompletionsFormat::Body(const ChatRequest& request, const ProviderSettings& settings)
 	{
 		Json messages = Json::array();
 		if (!request.system.empty())
@@ -83,7 +83,7 @@ namespace redsquirrel
 		return body;
 	}
 
-	HttpRequest OpenAiFormat::Request(const ChatRequest& request, const ProviderSettings& settings, const std::string& apiKey)
+	HttpRequest ChatCompletionsFormat::Request(const ChatRequest& request, const ProviderSettings& settings, const std::string& apiKey)
 	{
 		HttpRequest http;
 		http.url = JoinUrl(settings.baseUrl, "chat/completions");
@@ -95,7 +95,7 @@ namespace redsquirrel
 		return http;
 	}
 
-	ModelTurn OpenAiFormat::Turn(const Json& response)
+	ModelTurn ChatCompletionsFormat::Turn(const Json& response)
 	{
 		ModelTurn turn;
 		const Json choices = response.value("choices", Json::array());
@@ -119,7 +119,7 @@ namespace redsquirrel
 		return turn;
 	}
 
-	void OpenAiFormat::Stream::Add(const Json& chunk, const TextHandler& onText)
+	void ChatCompletionsFormat::Stream::Add(const Json& chunk, const TextHandler& onText)
 	{
 		if (chunk.contains("error"))
 		{
@@ -157,7 +157,7 @@ namespace redsquirrel
 		}
 	}
 
-	ModelTurn OpenAiFormat::Stream::Finish()
+	ModelTurn ChatCompletionsFormat::Stream::Finish()
 	{
 		for (PendingCall& pending : calls)
 		{

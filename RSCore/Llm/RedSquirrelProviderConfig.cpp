@@ -6,7 +6,7 @@ namespace redsquirrel
 {
 	const char* ProviderKindName(ProviderKind kind)
 	{
-		return kind == ProviderKind::Anthropic ? "anthropic" : "openai-compatible";
+		return kind == ProviderKind::Anthropic ? "anthropic" : "chat-completions";
 	}
 
 	Json ProvidersToJson(const std::vector<ProviderSettings>& providers)
@@ -45,10 +45,10 @@ namespace redsquirrel
 				return ("The name " + provider.name + " is used twice");
 			if (kind == "anthropic")
 				provider.kind = ProviderKind::Anthropic;
-			else if (kind == "openai-compatible")
-				provider.kind = ProviderKind::OpenAiCompatible;
+			else if (kind == "chat-completions")
+				provider.kind = ProviderKind::ChatCompletions;
 			else
-				return (provider.name + ": the kind must be anthropic or openai-compatible");
+				return (provider.name + ": the kind must be anthropic or chat-completions");
 			if (provider.baseUrl.rfind("https://", 0) != 0 && provider.baseUrl.rfind("http://", 0) != 0)
 				return (provider.name + ": the address must start with https:// or http://");
 			if (provider.model.empty())

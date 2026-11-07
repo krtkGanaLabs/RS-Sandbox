@@ -5,7 +5,7 @@
 #include <memory>
 
 #include "RedSquirrelAnthropic.h"
-#include "RedSquirrelOpenAi.h"
+#include "RedSquirrelChatCompletions.h"
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelProviderConfig.h"
 #include "RedSquirrelRecordedTransport.h"
@@ -160,9 +160,9 @@ TEST(RedSquirrelLlm, AnthropicReplyWithoutStreaming)
 	EXPECT_FALSE(Json::parse(transport->Requests().at(0).body).contains("stream"));
 }
 
-TEST(RedSquirrelLlm, OpenAiBodyUsesSystemMessageAndJsonStringArguments)
+TEST(RedSquirrelLlm, ChatCompletionsBodyUsesSystemMessageAndJsonStringArguments)
 {
-	const Json body = OpenAiFormat::Body(ToolConversation(), TestSettings(ProviderKind::OpenAiCompatible, true));
+	const Json body = ChatCompletionsFormat::Body(ToolConversation(), TestSettings(ProviderKind::ChatCompletions, true));
 	const Json& messages = body["messages"];
 	ASSERT_EQ(messages.size(), 5u);   // system, user, assistant, two tool messages
 	EXPECT_EQ(messages[0]["role"], "system");
@@ -174,7 +174,7 @@ TEST(RedSquirrelLlm, OpenAiBodyUsesSystemMessageAndJsonStringArguments)
 	EXPECT_EQ(body["stream_options"]["include_usage"], true);
 }
 
-TEST(RedSquirrelLlm, OpenAiStreamAssemblesToolCallPieces)
+TEST(RedSquirrelLlm, ChatCompletionsStreamAssemblesToolCallPieces)
 {
 	auto transport = std::make_shared<RecordedTransport>();
 	const std::string stream =
@@ -186,7 +186,7 @@ TEST(RedSquirrelLlm, OpenAiStreamAssemblesToolCallPieces)
 		"data: [DONE]\n\n";
 	transport->Queue({ 200, {}, { stream }, {} });
 
-	const ModelTurn turn = ChatProvider(TestSettings(ProviderKind::OpenAiCompatible, true), transport).Complete(ToolConversation());
+	const ModelTurn turn = ChatProvider(TestSettings(ProviderKind::ChatCompletions, true), transport).Complete(ToolConversation());
 	EXPECT_EQ(turn.error, "");
 	EXPECT_EQ(turn.text, "Checking");
 	ASSERT_EQ(turn.toolCalls.size(), 1u);
@@ -219,7 +219,7 @@ TEST(RedSquirrelLlm, ALocalServerNeedsNoKey)
 {
 	auto transport = std::make_shared<RecordedTransport>();
 	transport->Queue({ 200, R"({"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]})", {}, {} });
-	ProviderSettings local = TestSettings(ProviderKind::OpenAiCompatible, false);
+	ProviderSettings local = TestSettings(ProviderKind::ChatCompletions, false);
 	local.apiKeyEnv.clear();
 	const ModelTurn turn = ChatProvider(local, transport).Complete(ToolConversation());
 	EXPECT_EQ(turn.error, "");
@@ -236,7 +236,7 @@ TEST(RedSquirrelLlm, CancelStopsAStreamedReply)
 	transport->Queue({ 200, {}, { piece, piece, piece }, {} });
 	std::atomic<bool> cancel{ false };
 	int pieces = 0;
-	const ModelTurn turn = ChatProvider(TestSettings(ProviderKind::OpenAiCompatible, true), transport).Complete(ToolConversation(),
+	const ModelTurn turn = ChatProvider(TestSettings(ProviderKind::ChatCompletions, true), transport).Complete(ToolConversation(),
 		[&](std::string_view) { if (++pieces == 1) cancel.store(true, std::memory_order_release); }, &cancel);
 	EXPECT_EQ(turn.error, "Cancelled");
 	EXPECT_EQ(pieces, 1);
@@ -246,7 +246,7 @@ TEST(RedSquirrelLlm, TheModelListRoundTripsAndIsChecked)
 {
 	ProviderSettings local;
 	local.name = "Local";
-	local.kind = ProviderKind::OpenAiCompatible;
+	local.kind = ProviderKind::ChatCompletions;
 	local.baseUrl = "http://127.0.0.1:8080/v1";
 	local.model = "qwen";
 	local.apiKeyEnv.clear();
@@ -256,7 +256,7 @@ TEST(RedSquirrelLlm, TheModelListRoundTripsAndIsChecked)
 	ASSERT_EQ(ProvidersFromJson(ProvidersToJson(saved), read), "");
 	ASSERT_EQ(read.size(), 2u);
 	EXPECT_EQ(read[0].name, "Claude");
-	EXPECT_EQ(read[1].kind, ProviderKind::OpenAiCompatible);
+	EXPECT_EQ(read[1].kind, ProviderKind::ChatCompletions);
 	EXPECT_EQ(read[1].baseUrl, "http://127.0.0.1:8080/v1");
 	EXPECT_TRUE(read[1].apiKeyEnv.empty());
 

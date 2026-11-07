@@ -9,9 +9,9 @@
 
 namespace redsquirrel
 {
-	// The OpenAI chat completions format (/chat/completions), spoken by OpenAI, Mistral, vLLM,
-	// llama.cpp server, Ollama and most other servers. Pure functions, so tests need no network.
-	struct OpenAiFormat
+	// The chat completions wire format (/chat/completions), spoken by Copilot-style endpoints, local
+	// servers (llama.cpp server) and most other model servers. Pure functions, so tests need no network.
+	struct ChatCompletionsFormat
 	{
 		static HttpRequest Request(const ChatRequest& request, const ProviderSettings& settings, const std::string& apiKey);
 		static Json Body(const ChatRequest& request, const ProviderSettings& settings);

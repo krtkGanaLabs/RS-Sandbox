@@ -57,7 +57,7 @@ namespace redsquirrel
 		double minEdgeConfidence = 0.4;  // weaker graph edges are left out of answers
 	};
 
-	enum class ProviderKind { Anthropic, OpenAiCompatible };
+	enum class ProviderKind { Anthropic, ChatCompletions };
 
 	// One model endpoint. Agent nodes pick a provider by name. The key is never stored: it is read
 	// from the environment variable named here (empty for a local server without a key).
@@ -65,7 +65,7 @@ namespace redsquirrel
 	{
 		std::string name = "Claude";
 		ProviderKind kind = ProviderKind::Anthropic;
-		std::string baseUrl = "https://api.anthropic.com";   // OpenAI-compatible: up to and including /v1
+		std::string baseUrl = "https://api.anthropic.com";   // chat completions: up to and including /v1
 		std::string model = "claude-sonnet-5-5";
 		std::string apiKeyEnv = "ANTHROPIC_API_KEY";
 		bool stream = true;          // text reaches the chat while the model writes

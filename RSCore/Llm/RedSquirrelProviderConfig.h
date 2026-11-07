@@ -15,5 +15,5 @@ namespace redsquirrel
 	// named. A reason when the list cannot be used; the list is then left as it was.
 	std::string ProvidersFromJson(const Json& rows, std::vector<ProviderSettings>& providers);
 
-	const char* ProviderKindName(ProviderKind kind);   // "anthropic", "openai-compatible"
+	const char* ProviderKindName(ProviderKind kind);   // "anthropic", "chat-completions"
 }

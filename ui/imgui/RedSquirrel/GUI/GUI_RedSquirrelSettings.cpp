@@ -149,10 +149,10 @@ namespace redsquirrel
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)
 	{
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
-			"The models the chat can use; the first is the default. Anthropic, or any OpenAI-compatible server "
-			"(OpenAI, Mistral, vLLM, llama.cpp, Ollama). Keys go in the Keys tab.");
+			"The models the chat can use; the first is the default. Claude (Messages API), or any server that speaks "
+			"chat completions (Copilot-style endpoints, a local llama.cpp server). Keys go in the Keys tab.");
 		ImGui::Spacing();
-		static const char* kinds[] = { "Anthropic", "OpenAI-compatible" };
+		static const char* kinds[] = { "Claude (Messages)", "Chat completions" };
 		int removeAt = -1;
 		if (ImGui::BeginTable("##RedSquirrelModels", 7, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
@@ -245,7 +245,7 @@ namespace redsquirrel
 	{
 		Json rows = Json::array();
 		for (const ProviderEdit& edit : edits)
-			rows.push_back({ { "name", std::string(edit.name.data()) }, { "kind", edit.kind == 0 ? "anthropic" : "openai-compatible" },
+			rows.push_back({ { "name", std::string(edit.name.data()) }, { "kind", edit.kind == 0 ? "anthropic" : "chat-completions" },
 				{ "base_url", std::string(edit.baseUrl.data()) }, { "model", std::string(edit.model.data()) },
 				{ "api_key_env", std::string(edit.apiKeyEnv.data()) } });
 		bridge.SaveProviders(rows);

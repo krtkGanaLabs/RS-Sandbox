@@ -1,7 +1,7 @@
 # RedSquirrel
 
 A C++ code assistant for large C++ codebases. A local index (tree-sitter, SQLite) does the heavy
-lifting; models (Claude, Copilot, any OpenAI-compatible endpoint) are only asked what the index cannot answer.
+lifting; models (Claude, Copilot, a local chat-completions server) are only asked what the index cannot answer.
 Runs as a standalone Dear ImGui app, as an APACE plugin, and as `rs` / `rs mcp` for CLI agents.
 
 ## Layout

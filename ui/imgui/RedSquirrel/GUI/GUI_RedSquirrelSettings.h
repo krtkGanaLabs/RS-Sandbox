@@ -24,7 +24,7 @@ namespace redsquirrel
 	struct ProviderEdit
 	{
 		std::array<char, 64> name{};
-		int kind = 0;                    // 0 Anthropic, 1 OpenAI-compatible
+		int kind = 0;                    // 0 Anthropic (Claude), 1 chat completions
 		std::array<char, 256> baseUrl{};
 		std::array<char, 128> model{};
 		std::array<char, 64> apiKeyEnv{};

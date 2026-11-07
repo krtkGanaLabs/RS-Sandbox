@@ -78,7 +78,7 @@ namespace
 			RSCore& core = RSCore::Instance();
 			ProviderSettings settings;
 			settings.name = "Local";
-			settings.kind = ProviderKind::OpenAiCompatible;
+			settings.kind = ProviderKind::ChatCompletions;
 			settings.baseUrl = "http://localhost:8080/v1";
 			settings.apiKeyEnv.clear();
 			settings.stream = false;

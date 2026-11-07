@@ -116,7 +116,7 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		ASSERT_EQ(providers.payload.size(), 1u);
 		EXPECT_EQ(providers.payload[0].value("name", ""), "Claude");
 		Json rows = providers.payload;
-		rows.push_back({ { "name", "Local" }, { "kind", "openai-compatible" }, { "base_url", "http://127.0.0.1:8080/v1" },
+		rows.push_back({ { "name", "Local" }, { "kind", "chat-completions" }, { "base_url", "http://127.0.0.1:8080/v1" },
 			{ "model", "qwen" }, { "api_key_env", "" } });
 		bridge.SaveProviders(rows);
 		EXPECT_TRUE(WaitFor(bridge, EventType::SaveProviders).ok);
