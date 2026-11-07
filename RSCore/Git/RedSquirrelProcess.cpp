@@ -1,6 +1,7 @@
 #include "RedSquirrelProcess.h"
 
 #include <algorithm>
+#include <cwctype>
 #include <thread>
 
 #ifdef _WIN32
@@ -84,6 +85,53 @@ namespace redsquirrel
 			return started;
 		}
 
+		// The command line Windows runs. An .exe is started as it is. A .cmd or .bat (npx and many other
+		// tools) needs cmd.exe, which reads & | < > ^ % ! " as its own syntax, so such a line takes only plain
+		// arguments and nothing can be chained onto it.
+		bool BuildCommandLine(const std::string& program, const std::vector<std::string>& arguments, std::wstring& line, std::string& error)
+		{
+			const std::wstring wideProgram = Wide(program);
+			wchar_t found[MAX_PATH] = {};
+			std::wstring extension = std::filesystem::path(wideProgram).extension().wstring();
+			for (wchar_t& character : extension)
+				character = static_cast<wchar_t>(std::towlower(character));
+			std::wstring script;
+			if (extension == L".cmd" || extension == L".bat")
+				script = wideProgram;
+			else if (extension.empty() && SearchPathW(nullptr, wideProgram.c_str(), L".exe", MAX_PATH, found, nullptr) == 0)
+			{
+				for (const wchar_t* candidate : { L".cmd", L".bat" })
+					if (script.empty() && SearchPathW(nullptr, wideProgram.c_str(), candidate, MAX_PATH, found, nullptr) != 0)
+						script = found;
+			}
+			line.clear();
+			if (script.empty())
+			{
+				AppendQuoted(line, wideProgram);
+				for (const std::string& argument : arguments)
+				{
+					line += L' ';
+					AppendQuoted(line, Wide(argument));
+				}
+				return true;
+			}
+			for (const std::string& argument : arguments)
+				if (argument.find_first_of("&|<>^%!\"\r\n") != std::string::npos)
+				{
+					error = program + " is a .cmd or .bat script; its arguments cannot hold & | < > ^ % ! or quotes";
+					return false;
+				}
+			line = L"cmd.exe /d /s /c \"";
+			AppendQuoted(line, script);
+			for (const std::string& argument : arguments)
+			{
+				line += L' ';
+				AppendQuoted(line, Wide(argument));
+			}
+			line += L'"';
+			return true;
+		}
+
 		void ReadAll(HANDLE pipe, std::string& into)
 		{
 			char buffer[4096];
@@ -111,11 +159,11 @@ namespace redsquirrel
 		SetHandleInformation(errRead, HANDLE_FLAG_INHERIT, 0);
 
 		std::wstring commandLine;
-		AppendQuoted(commandLine, Wide(program));
-		for (const std::string& argument : arguments)
+		if (!BuildCommandLine(program, arguments, commandLine, result.errors))
 		{
-			commandLine += L' ';
-			AppendQuoted(commandLine, Wide(argument));
+			for (HANDLE handle : { inRead, inWrite, outRead, outWrite, errRead, errWrite })
+				CloseHandle(handle);
+			return result;
 		}
 		STARTUPINFOW startup{};
 		startup.cb = sizeof(startup);
@@ -331,14 +379,14 @@ namespace redsquirrel
 		}
 		SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
 		SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
-		HANDLE nowhere = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
 		std::wstring commandLine;
-		AppendQuoted(commandLine, Wide(program));
-		for (const std::string& argument : arguments)
+		if (!BuildCommandLine(program, arguments, commandLine, error))
 		{
-			commandLine += L' ';
-			AppendQuoted(commandLine, Wide(argument));
+			for (HANDLE handle : { inRead, inWrite, outRead, outWrite })
+				CloseHandle(handle);
+			return false;
 		}
+		HANDLE nowhere = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
 		STARTUPINFOW startup{};
 		startup.cb = sizeof(startup);
 		startup.dwFlags = STARTF_USESTDHANDLES;
