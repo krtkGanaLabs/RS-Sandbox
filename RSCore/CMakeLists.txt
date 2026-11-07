@@ -43,12 +43,17 @@ add_library(RSCore STATIC
     Common/RedSquirrelHash.cpp
     Common/RedSquirrelIds.cpp
     Common/RedSquirrelLog.cpp
+    Common/RedSquirrelPaths.cpp
     Storage/RedSquirrelDatabase.cpp
+    Storage/RedSquirrelFileStore.cpp
+    Storage/RedSquirrelIndexRunStore.cpp
     Storage/RedSquirrelMigrations.cpp
     Storage/RedSquirrelRepositoryStore.cpp
+    Storage/RedSquirrelSymbolStore.cpp
     Storage/RedSquirrelWorkingSetStore.cpp
     Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelFileRules.cpp
+    Index/RedSquirrelIndexPipeline.cpp
     Index/RedSquirrelIndexWatcher.cpp
     Index/RedSquirrelScanner.cpp
 )
@@ -74,6 +79,7 @@ if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelHashTests.cpp
         Tests/RedSquirrelCppParserTests.cpp
+        Tests/RedSquirrelIndexPipelineTests.cpp
         Tests/RedSquirrelIndexTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "RedSquirrelFileRules.h"
+#include "RedSquirrelPaths.h"
 
 namespace redsquirrel
 {
@@ -45,13 +46,13 @@ namespace redsquirrel
 			const std::filesystem::directory_entry& entry = *walker;
 			if (entry.is_directory(error))
 			{
-				if (rules.SkipsFolder(entry.path().filename().string()))
+				if (rules.SkipsFolder(ToUtf8(entry.path().filename())))
 					walker.disable_recursion_pending();
 				continue;
 			}
 			if (!entry.is_regular_file(error))
 				continue;
-			std::string relPath = entry.path().lexically_relative(root).generic_string();
+			std::string relPath = ToUtf8(entry.path().lexically_relative(root));
 			visit(entry, relPath);
 		}
 	}
