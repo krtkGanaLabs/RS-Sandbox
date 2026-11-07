@@ -59,6 +59,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelPaths.cpp
     Overview/RedSquirrelAtlas.cpp
     Overview/RedSquirrelExplainView.cpp
+    Overview/RedSquirrelGraphLayout.cpp
     Overview/RedSquirrelProfile.cpp
     Retrieval/RedSquirrelContextBuilder.cpp
     Retrieval/RedSquirrelContextSeed.cpp
@@ -158,6 +159,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelDocumentTests.cpp
         Tests/RedSquirrelFlowTests.cpp
         Tests/RedSquirrelGitTests.cpp
+        Tests/RedSquirrelGraphLayoutTests.cpp
         Tests/RedSquirrelSolutionTests.cpp
         Tests/RedSquirrelIndexPipelineTests.cpp
         Tests/RedSquirrelMailboxTests.cpp

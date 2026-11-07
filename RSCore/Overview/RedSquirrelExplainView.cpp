@@ -362,6 +362,139 @@ namespace redsquirrel
 		return text;
 	}
 
+	const std::vector<std::string>& ExplainKinds()
+	{
+		static const std::vector<std::string> kinds = { "module_map", "call_flow", "impact", "class_tree", "include_cycles", "file_impact" };
+		return kinds;
+	}
+
+	ExplainView MakeExplainView(Database& database, GraphQueries& graph, const std::string& repositoryId, const std::string& kind,
+		const std::string& target, ExplainLimits limits, double minConfidence)
+	{
+		ExplainView view;
+		if (kind != "module_map" && kind != "include_cycles" && target.empty())
+			view.error = "Name the target for " + kind;
+		else if (kind == "module_map")
+			view = ModuleMap(BuildAtlas(database.ForThisThread(), repositoryId, minConfidence));
+		else if (kind == "include_cycles")
+			view = IncludeCycles(database.ForThisThread(), repositoryId);
+		else if (kind == "class_tree")
+			view = ClassTree(graph, repositoryId, target, limits);
+		else if (kind == "file_impact")
+			view = FileDependents(graph, repositoryId, target);
+		else if (kind == "impact")
+			view = Impact(graph, repositoryId, target, limits);
+		else if (kind == "call_flow")
+			view = CallFlow(graph, repositoryId, target, limits);
+		else
+			view.error = "Unknown view " + kind;
+		return view;
+	}
+
+	GraphFigure FigureOf(const ExplainView& view)
+	{
+		GraphFigure figure;
+		bool layered = false;
+		for (const ExplainNode& node : view.nodes)
+		{
+			std::string detail = node.relPath.empty() ? node.group : node.relPath + (node.line > 0 ? ":" + std::to_string(node.line) : "");
+			if (node.weight > 0)
+				detail += "  (" + std::to_string(node.weight) + ")";
+			figure.nodes.push_back({ node.id, node.label, node.focus ? "focus" : node.group, detail,
+				static_cast<float>(std::max(node.weight, 1)), 0.0f, 0.0f, false });
+			layered = layered || node.depth != 0;
+		}
+		for (const ExplainEdge& edge : view.edges)
+		{
+			const std::optional<std::size_t> from = figure.IndexOf(edge.from);
+			const std::optional<std::size_t> to = figure.IndexOf(edge.to);
+			if (from && to)
+				figure.edges.push_back({ *from, *to, static_cast<float>(edge.count), edge.confidence < 0.8 });
+		}
+		if (!layered)
+		{
+			LayoutGraph(figure);
+			return figure;
+		}
+		// One column per step from the focus (callers to the left, callees and bases to the right), rows spread evenly.
+		const bool leftward = view.kind == "impact" || view.kind == "file_impact";
+		std::map<int, int> rows;
+		std::map<int, int> placed;
+		for (const ExplainNode& node : view.nodes)
+			++rows[node.depth];
+		for (std::size_t index = 0; index < view.nodes.size(); ++index)
+		{
+			const int depth = view.nodes[index].depth;
+			const int row = placed[depth]++;
+			const float column = static_cast<float>(leftward ? -depth : depth);
+			GraphNode& node = figure.nodes[index];
+			if (view.kind == "class_tree")
+			{
+				node.x = (row - (rows[depth] - 1) * 0.5f) * 240.0f;
+				node.y = -column * 110.0f;   // bases above, derived classes below
+			}
+			else
+			{
+				node.x = column * 300.0f;
+				node.y = (row - (rows[depth] - 1) * 0.5f) * 56.0f;
+			}
+			node.pinned = true;
+		}
+		return figure;
+	}
+
+	ExplainView ExplainFromJson(const Json& json)
+	{
+		ExplainView view;
+		view.kind = json.value("kind", "");
+		view.title = json.value("title", "");
+		view.summary = json.value("summary", "");
+		for (const Json& node : json.value("nodes", Json::array()))
+			view.nodes.push_back({ node.value("id", ""), node.value("label", ""), node.value("group", ""), node.value("path", ""),
+				node.value("line", 0), node.value("depth", 0), node.value("weight", 0), node.value("focus", false) });
+		for (const Json& edge : json.value("edges", Json::array()))
+			view.edges.push_back({ edge.value("from", ""), edge.value("to", ""), edge.value("relation", ""), edge.value("confidence", 1.0),
+				edge.value("count", 1) });
+		for (const Json& note : json.value("notes", Json::array()))
+			if (note.is_string())
+				view.notes.push_back(note.get<std::string>());
+		return view;
+	}
+
+	std::string ExplainToHtml(const ExplainView& view, const SvgColors& colors)
+	{
+		const auto escape = [](const std::string& text) {
+			std::string escaped;
+			for (const char character : text)
+			{
+				switch (character)
+				{
+				case '<': escaped += "&lt;"; break;
+				case '>': escaped += "&gt;"; break;
+				case '&': escaped += "&amp;"; break;
+				case '"': escaped += "&quot;"; break;
+				case '\'': escaped += "&#39;"; break;
+				default: escaped += character;
+				}
+			}
+			return escaped;
+		};
+		std::string html = "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>" + escape(view.title) + "</title>\n"
+			"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">\n"
+			"<style>body{font-family:Segoe UI,Roboto,Arial,sans-serif;margin:24px;background:" + colors.background + ";color:" + colors.text +
+			"}svg{width:100%;height:auto;max-height:70vh;border:1px solid " + colors.border + ";border-radius:8px}"
+			"table{border-collapse:collapse;margin-top:16px}td,th{padding:4px 12px;text-align:left;border-bottom:1px solid " + colors.edge +
+			"}.note{opacity:.7}</style></head><body>\n<h1>" + escape(view.title) + "</h1>\n<p>" + escape(view.summary) + "</p>\n";
+		for (const std::string& note : view.notes)
+			html += "<p class=\"note\">" + escape(note) + "</p>\n";
+		html += ExportSvg(FigureOf(view), colors);
+		html += "<table><tr><th>Name</th><th>Where</th><th>Steps</th></tr>\n";
+		for (const ExplainNode& node : view.nodes)
+			html += "<tr><td>" + escape(node.label) + "</td><td>" + escape(node.relPath + (node.line > 0 ? ":" + std::to_string(node.line) : "")) +
+				"</td><td>" + std::to_string(node.depth < 0 ? -node.depth : node.depth) + "</td></tr>\n";
+		return html + "</table>\n<p class=\"note\">Made by RedSquirrel from the code index. Dashed arrows are inferred calls.</p>\n</body></html>\n";
+	}
+
 	Json ExplainToJson(const ExplainView& view)
 	{
 		Json nodes = Json::array();

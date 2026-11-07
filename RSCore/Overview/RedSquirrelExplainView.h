@@ -5,6 +5,7 @@
 
 #include "RedSquirrelAtlas.h"
 #include "RedSquirrelChat.h"
+#include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelGraphQueries.h"
 
 namespace redsquirrel
@@ -64,7 +65,20 @@ namespace redsquirrel
 	// What depends on a file: the files that include it and the functions elsewhere that call into it.
 	ExplainView FileDependents(GraphQueries& graph, const std::string& repositoryId, const std::string& relPath, int maxNodes = 40);
 
+	// The picture a kind names, the same for the UI, the command and reports. Kinds: module_map,
+	// call_flow, impact, class_tree, include_cycles, file_impact.
+	ExplainView MakeExplainView(Database& database, GraphQueries& graph, const std::string& repositoryId, const std::string& kind,
+		const std::string& target, ExplainLimits limits = {}, double minConfidence = 0.4);
+	const std::vector<std::string>& ExplainKinds();
+
+	// Positions for drawing: columns by distance from the focus where the view has one, else a force layout.
+	GraphFigure FigureOf(const ExplainView& view);
+
 	Json ExplainToJson(const ExplainView& view);
+	ExplainView ExplainFromJson(const Json& json);
+	// A static page: title, summary, the picture as inline SVG and a table of places. No script, no
+	// network; every name from the repository is escaped.
+	std::string ExplainToHtml(const ExplainView& view, const SvgColors& colors = {});
 	// Mermaid flowchart text, for hosts that draw Mermaid (Claude, Copilot chat, Markdown viewers).
 	// Weak edges are dashed; every label is escaped.
 	std::string ExplainToMermaid(const ExplainView& view);

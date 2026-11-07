@@ -24,6 +24,7 @@ namespace redsquirrel
 		size_t from = 0;
 		size_t to = 0;
 		float weight = 1.0f;
+		bool dashed = false;   // inferred by the resolver, not certain
 	};
 
 	struct GraphFigure

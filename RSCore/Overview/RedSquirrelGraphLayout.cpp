@@ -158,6 +158,14 @@ namespace redsquirrel
 			minY = index == 0 ? node.y - nodeHeight : (std::min)(minY, node.y - nodeHeight);
 			maxY = index == 0 ? node.y + nodeHeight : (std::max)(maxY, node.y + nodeHeight);
 		}
+		for (const FigureEdge& edge : figure.edges)   // room for the curves that bow out to the left
+		{
+			const GraphNode& from = figure.nodes[edge.from];
+			const GraphNode& to = figure.nodes[edge.to];
+			if (std::fabs(to.x - from.x) < 40.0f && std::fabs(to.y - from.y) > 1.0f)
+				minX = (std::min)(minX, (std::min)(from.x - from.label.size() * characterWidth * 0.5f, to.x - to.label.size() * characterWidth * 0.5f) -
+					60.0f - std::fabs(to.y - from.y) * 0.15f);
+		}
 		char buffer[512];
 		std::snprintf(buffer, sizeof(buffer),
 			"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"%.0f %.0f %.0f %.0f\" font-family=\"Roboto, Arial, sans-serif\" font-size=\"13\">\n"
@@ -165,20 +173,45 @@ namespace redsquirrel
 			minX - 20, minY - 20, maxX - minX + 40, maxY - minY + 40, minX - 20, minY - 20, maxX - minX + 40, maxY - minY + 40,
 			colors.background.c_str());
 		std::string svg = buffer;
+		std::snprintf(buffer, sizeof(buffer), "<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerWidth=\"7\" "
+			"markerHeight=\"7\" orient=\"auto\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"%s\"/></marker></defs>\n", colors.edge.c_str());
+		svg += buffer;
 		for (const FigureEdge& edge : figure.edges)
 		{
 			const GraphNode& from = figure.nodes[edge.from];
 			const GraphNode& to = figure.nodes[edge.to];
-			std::snprintf(buffer, sizeof(buffer), "<line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"%s\" stroke-width=\"1.5\"/>\n",
-				from.x, from.y, to.x, to.y, colors.edge.c_str());
+			const char* dash = edge.dashed ? " stroke-dasharray=\"5 4\"" : "";
+			if (std::fabs(to.x - from.x) < 40.0f && std::fabs(to.y - from.y) > 1.0f)
+			{
+				// Same column: bow out to the left so the line does not cross the boxes between them.
+				const float fromEdge = from.x - (12.0f + from.label.size() * characterWidth * 0.5f);
+				const float toEdge = to.x - (12.0f + to.label.size() * characterWidth * 0.5f);
+				const float bow = (std::min)(fromEdge, toEdge) - 40.0f - std::fabs(to.y - from.y) * 0.15f;
+				std::snprintf(buffer, sizeof(buffer),
+					"<path d=\"M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f\" fill=\"none\" stroke=\"%s\" stroke-width=\"1.5\"%s marker-end=\"url(#arrow)\"/>\n",
+					fromEdge, from.y, bow, (from.y + to.y) * 0.5f, toEdge, to.y, colors.edge.c_str(), dash);
+				svg += buffer;
+				continue;
+			}
+			// End at the target's box, so the arrow head shows.
+			const float dx = to.x - from.x;
+			const float dy = to.y - from.y;
+			const float halfWidth = 12.0f + to.label.size() * characterWidth * 0.5f;
+			const float scale = (std::min)(halfWidth / (std::fabs(dx) + 0.001f), nodeHeight * 0.5f / (std::fabs(dy) + 0.001f));
+			const float tipX = to.x - dx * (std::min)(scale, 1.0f);
+			const float tipY = to.y - dy * (std::min)(scale, 1.0f);
+			std::snprintf(buffer, sizeof(buffer),
+				"<line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"%s\" stroke-width=\"1.5\"%s marker-end=\"url(#arrow)\"/>\n",
+				from.x, from.y, tipX, tipY, colors.edge.c_str(), dash);
 			svg += buffer;
 		}
 		for (const GraphNode& node : figure.nodes)
 		{
 			const float halfWidth = 12.0f + node.label.size() * characterWidth * 0.5f;
 			std::snprintf(buffer, sizeof(buffer),
-				"<rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" rx=\"10\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1.5\"/>\n",
-				node.x - halfWidth, node.y - nodeHeight * 0.5f, halfWidth * 2.0f, nodeHeight, colors.node.c_str(), colors.border.c_str());
+				"<rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" rx=\"10\" fill=\"%s\" stroke=\"%s\" stroke-width=\"%s\"/>\n",
+				node.x - halfWidth, node.y - nodeHeight * 0.5f, halfWidth * 2.0f, nodeHeight, colors.node.c_str(), colors.border.c_str(),
+				node.kind == "focus" ? "3" : "1.5");
 			svg += buffer;
 			std::snprintf(buffer, sizeof(buffer), "<text x=\"%.1f\" y=\"%.1f\" text-anchor=\"middle\" fill=\"%s\">", node.x, node.y + 4.5f,
 				colors.text.c_str());
