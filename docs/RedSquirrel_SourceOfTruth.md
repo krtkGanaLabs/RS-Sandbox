@@ -412,7 +412,10 @@ sequenceDiagram
 | Topic | Note |
 |---|---|
 | MSVC build not yet run | Code built and tested with GCC on Linux only; Windows-specific parts (WinHTTP, paths) need the first MSVC build. |
-| MCP | Client of the APACE remote-control MCP first; own server only if a use appears. |
+| MCP | Client of the APACE remote-control MCP first; own server only if a use appears. A comparison (own agent vs MCP host) is to be discussed once the core runs; its suggestion is RSCore as the core, its `ToolRegistry` also served over MCP, live-APACE control kept a separate server. |
+| Providers available | GitHub Copilot now, Claude from Dec/Jan; one setup for everyone, no separate hosted setups. Which Copilot endpoint the licence allows is to be checked (OpenAI-compatible is covered by `OpenAiFormat`). |
+| Provider features | Stay general without holding a provider back: a capabilities description per provider (prompt caching, reasoning effort, parallel tool calls, context size) that each format maps to what it has, and ignores otherwise. |
+| Netherlands MCP | Connect, but do not trust it: our client allows read-only verbs only; motion verbs blocked until the server has a sim gate; every call behind an Approval node; arguments checked on our side. |
 | Local model choice | EU/US origin, open licence; size vs quality on developer PCs to be measured. |
 | Shared index format | Versioned by `format.txt` and parser version; a grammar update invalidates it (by design). |
 | Resolver accuracy | Heuristic for templates, macros and overloads; ambiguous edges are kept with low confidence rather than guessed. |
