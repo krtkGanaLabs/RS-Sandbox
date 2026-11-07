@@ -103,6 +103,8 @@ add_library(RSCore STATIC
     Llm/RedSquirrelHttp.cpp
     Llm/RedSquirrelChatCompletions.cpp
     Llm/RedSquirrelM365Copilot.cpp
+    Mcp/RedSquirrelMcpClient.cpp
+    Mcp/RedSquirrelRemoteTools.cpp
     Llm/RedSquirrelProvider.cpp
     Llm/RedSquirrelProviderConfig.cpp
     Llm/RedSquirrelWinHttp.cpp
@@ -119,6 +121,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Git"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
     "${CMAKE_CURRENT_SOURCE_DIR}/Llm"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Mcp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Overview"
     "${CMAKE_CURRENT_SOURCE_DIR}/Retrieval"
     "${CMAKE_CURRENT_SOURCE_DIR}/Review"
@@ -180,6 +183,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelOverviewTests.cpp
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelReviewTests.cpp
+        Tests/RedSquirrelRemoteToolsTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp

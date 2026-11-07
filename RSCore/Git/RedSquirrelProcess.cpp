@@ -234,4 +234,243 @@ namespace redsquirrel
 		return result;
 	}
 #endif
+
+	ChildProcess::~ChildProcess()
+	{
+		Stop();
+	}
+
+	std::optional<std::string> ChildProcess::ReadLine(std::chrono::milliseconds timeout)
+	{
+		std::unique_lock lock(mutex);
+		lineReady.wait_for(lock, timeout, [this] { return !lines.empty() || ended; });
+		if (lines.empty())
+			return std::nullopt;
+		std::string line = std::move(lines.front());
+		lines.pop_front();
+		return line;
+	}
+
+	bool ChildProcess::Running() const
+	{
+		std::scoped_lock lock(mutex);
+		return !ended;
+	}
+
+	void ChildProcess::ReadOutput()
+	{
+		std::string partial;
+		char buffer[4096];
+		while (true)
+		{
+#ifdef _WIN32
+			DWORD read = 0;
+			if (!ReadFile(output, buffer, sizeof(buffer), &read, nullptr) || read == 0)
+				break;
+#else
+			const ssize_t read = ::read(output, buffer, sizeof(buffer));
+			if (read <= 0)
+				break;
+#endif
+			partial.append(buffer, static_cast<std::size_t>(read));
+			for (std::size_t end = partial.find('\n'); end != std::string::npos; end = partial.find('\n'))
+			{
+				std::string line = partial.substr(0, end);
+				partial.erase(0, end + 1);
+				if (!line.empty() && line.back() == '\r')
+					line.pop_back();
+				std::scoped_lock lock(mutex);
+				lines.push_back(std::move(line));
+				lineReady.notify_all();
+			}
+		}
+		std::scoped_lock lock(mutex);
+		ended = true;
+		lineReady.notify_all();
+	}
+
+#ifdef _WIN32
+	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
+		std::string& error)
+	{
+		Stop();
+		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+		HANDLE inRead = nullptr, inWrite = nullptr, outRead = nullptr, outWrite = nullptr;
+		if (!CreatePipe(&inRead, &inWrite, &inherit, 0) || !CreatePipe(&outRead, &outWrite, &inherit, 0))
+		{
+			error = "Could not create the pipes for " + program;
+			return false;
+		}
+		SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
+		SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
+		HANDLE nowhere = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
+		std::wstring commandLine;
+		AppendQuoted(commandLine, Wide(program));
+		for (const std::string& argument : arguments)
+		{
+			commandLine += L' ';
+			AppendQuoted(commandLine, Wide(argument));
+		}
+		STARTUPINFOW startup{};
+		startup.cb = sizeof(startup);
+		startup.dwFlags = STARTF_USESTDHANDLES;
+		startup.hStdInput = inRead;
+		startup.hStdOutput = outWrite;
+		startup.hStdError = nowhere;
+		PROCESS_INFORMATION created{};
+		const BOOL started = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+			folder.empty() ? nullptr : folder.c_str(), &startup, &created);
+		CloseHandle(inRead);
+		CloseHandle(outWrite);
+		if (nowhere != INVALID_HANDLE_VALUE)
+			CloseHandle(nowhere);
+		if (!started)
+		{
+			CloseHandle(inWrite);
+			CloseHandle(outRead);
+			error = "Could not start " + program + " (is it on the PATH?)";
+			return false;
+		}
+		CloseHandle(created.hThread);
+		process = created.hProcess;
+		input = inWrite;
+		output = outRead;
+		{
+			std::scoped_lock lock(mutex);
+			ended = false;
+			lines.clear();
+		}
+		reader = std::thread([this] { ReadOutput(); });
+		return true;
+	}
+
+	bool ChildProcess::WriteLine(const std::string& line)
+	{
+		if (input == nullptr)
+			return false;
+		const std::string text = line + "\n";
+		DWORD written = 0;
+		return (WriteFile(input, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) && written == text.size());
+	}
+
+	void ChildProcess::Stop()
+	{
+		if (input != nullptr)
+		{
+			CloseHandle(input);   // most servers end when their input closes
+			input = nullptr;
+		}
+		if (process != nullptr)
+		{
+			if (WaitForSingleObject(process, 1000) == WAIT_TIMEOUT)
+				TerminateProcess(process, 1);
+			WaitForSingleObject(process, INFINITE);
+			CloseHandle(process);
+			process = nullptr;
+		}
+		if (reader.joinable())
+			reader.join();
+		if (output != nullptr)
+		{
+			CloseHandle(output);
+			output = nullptr;
+		}
+	}
+#else
+	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
+		std::string& error)
+	{
+		Stop();
+		int inPipe[2], outPipe[2];
+		if (pipe(inPipe) != 0 || pipe(outPipe) != 0)
+		{
+			error = "Could not create the pipes for " + program;
+			return false;
+		}
+		std::vector<char*> argv;
+		argv.push_back(const_cast<char*>(program.c_str()));
+		for (const std::string& argument : arguments)
+			argv.push_back(const_cast<char*>(argument.c_str()));
+		argv.push_back(nullptr);
+		const pid_t child = fork();
+		if (child == 0)
+		{
+			dup2(inPipe[0], STDIN_FILENO);
+			dup2(outPipe[1], STDOUT_FILENO);
+			const int nowhere = open("/dev/null", O_WRONLY);
+			if (nowhere >= 0)
+				dup2(nowhere, STDERR_FILENO);
+			for (const int descriptor : { inPipe[0], inPipe[1], outPipe[0], outPipe[1] })
+				close(descriptor);
+			if (!folder.empty() && chdir(folder.c_str()) != 0)
+				_exit(126);
+			execvp(program.c_str(), argv.data());
+			_exit(127);
+		}
+		close(inPipe[0]);
+		close(outPipe[1]);
+		if (child < 0)
+		{
+			close(inPipe[1]);
+			close(outPipe[0]);
+			error = "Could not start " + program;
+			return false;
+		}
+		signal(SIGPIPE, SIG_IGN);   // a server that went away must not end us
+		processId = child;
+		input = inPipe[1];
+		output = outPipe[0];
+		{
+			std::scoped_lock lock(mutex);
+			ended = false;
+			lines.clear();
+		}
+		reader = std::thread([this] { ReadOutput(); });
+		return true;
+	}
+
+	bool ChildProcess::WriteLine(const std::string& line)
+	{
+		if (input < 0)
+			return false;
+		const std::string text = line + "\n";
+		std::size_t sent = 0;
+		while (sent < text.size())
+		{
+			const ssize_t written = write(input, text.data() + sent, text.size() - sent);
+			if (written <= 0)
+				return false;
+			sent += static_cast<std::size_t>(written);
+		}
+		return true;
+	}
+
+	void ChildProcess::Stop()
+	{
+		if (input >= 0)
+		{
+			close(input);   // most servers end when their input closes
+			input = -1;
+		}
+		if (processId > 0)
+		{
+			int status = 0;
+			for (int waited = 0; waited < 100 && waitpid(processId, &status, WNOHANG) == 0; ++waited)
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			if (waitpid(processId, &status, WNOHANG) == 0)
+			{
+				kill(processId, SIGKILL);
+				waitpid(processId, &status, 0);
+			}
+			processId = -1;
+		}
+		if (reader.joinable())
+			reader.join();
+		if (output >= 0)
+		{
+			close(output);
+			output = -1;
+		}
+	}
+#endif
 }

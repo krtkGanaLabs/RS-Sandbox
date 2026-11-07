@@ -27,6 +27,7 @@
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
+#include "RedSquirrelRemoteTools.h"
 #include "RedSquirrelPaths.h"
 
 using namespace redsquirrel;
@@ -215,6 +216,19 @@ int main(int argc, char** argv)
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
 		AddGitCommands(registry, root);
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
+		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers. Started only
+		// when they may be needed, so a plain code question stays quick.
+		std::vector<std::shared_ptr<McpClient>> remoteClients;
+		if (options.command == "mcp" || options.command == "help" || registry.Find(options.command) == nullptr)
+		{
+			std::string remoteError;
+			std::vector<std::string> problems;
+			remoteClients = AddRemoteServerCommands(registry, ReadRemoteServers(root, remoteError), problems);
+			if (!remoteError.empty())
+				problems.push_back(remoteError);
+			for (const std::string& problem : problems)
+				std::cerr << "[RedSquirrel] " << problem << "\n";
+		}
 
 		if (options.command == "help" && options.values.empty())
 			PrintHelp(registry);
