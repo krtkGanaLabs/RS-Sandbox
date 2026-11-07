@@ -54,6 +54,12 @@ CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec("search_text", "Literal text search across indexed files: strings, macros, log "
              "messages, error texts.", _params(["needle"], needle=_STR, limit=_INT), READ,
              search_tools.search_text),
+    ToolSpec("grep_files", "Regular-expression search in files; returns only the matching snippets with "
+             "a few lines around them. Pass paths to search specific files (e.g. the ones already in "
+             "context) instead of the whole repository.",
+             _params(["pattern"], pattern=_STR, paths={"type": "array", "items": _STR}, context_lines=_INT,
+                     max_matches=_INT, ignore_case={"type": "boolean"}), READ,
+             search_tools.grep_files, max_result_chars=10000),
     ToolSpec("read_file", "Read a line range of an indexed file. Read only the range you need; "
              "use file_outline first to find it.",
              _params(["rel_path"], rel_path=_PATH, start_line=_INT, end_line=_INT), READ,

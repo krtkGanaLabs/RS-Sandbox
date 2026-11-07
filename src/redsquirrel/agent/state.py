@@ -68,6 +68,10 @@ class AgentState(TypedDict, total=False):
     change_instruction: str
     proposal_id: str
     proposal_diff: dict[str, Any]
+    # -- starting context, found before the model is asked ----------------
+    seed_text: str
+    seed_files: list[dict[str, Any]]
+    seed_tokens: int
     decision: Annotated[str, _last_wins]
     """Set by resuming the interrupt: approve | reject | revise."""
     revision_note: str

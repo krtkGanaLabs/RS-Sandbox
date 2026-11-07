@@ -450,6 +450,14 @@ class CairnCore:
         self._container.chat.unpin(cid, source.id)
         return {"unpinned": rel_path}
 
+    def working_set(self, conversation_id: str) -> list[dict[str, str]]:
+        """Files this conversation already used; they start the next question."""
+        return self._container.working_set.list(conversation_id)
+
+    def exclude_from_working_set(self, conversation_id: str, rel_path: str) -> dict[str, str]:
+        self._container.working_set.exclude(conversation_id, rel_path)
+        return {"rel_path": rel_path, "status": "excluded"}
+
     def pins(self, conversation_id: str) -> list[dict[str, Any]]:
         return [
             {"rel_path": pin.rel_path, "file_id": pin.file_id}

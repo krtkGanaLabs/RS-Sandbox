@@ -138,6 +138,12 @@ class Container:
         return ChatDao(self.db)
 
     @cached_property
+    def working_set(self) -> "WorkingSetDao":
+        from redsquirrel.storage.repositories.working_set_repo import WorkingSetDao
+
+        return WorkingSetDao(self.db)
+
+    @cached_property
     def memory(self) -> "MemoryDao":
         from redsquirrel.storage.repositories.memory_repo import MemoryDao
 

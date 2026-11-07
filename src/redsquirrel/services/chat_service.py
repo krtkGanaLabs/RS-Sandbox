@@ -143,7 +143,24 @@ class ChatService:
             "tool_tiers": self._tiers_for(mode),
             "model_target": model,
         }
+        if self.c.settings.agent_mode == "tool_loop":
+            state.update(self._seed(deps, conversation_id, conversation.repo_id, repo.root_path, question,
+                                    state["pinned_paths"]))
         return graph, deps, state, recorder
+
+    def _seed(self, deps: AgentDeps, conversation_id: ConversationId, repo_id: str, root: str, question: str,
+              pinned: list[str]) -> dict[str, Any]:
+        """Starting context for the first message; a failure only means the model searches itself."""
+        from redsquirrel.agent.context_seed import build_seed
+
+        working = [entry["rel_path"] for entry in self.c.working_set.list(str(conversation_id))
+                   if entry["rel_path"] not in pinned]
+        try:
+            seed = build_seed(deps, repo_id, root, question, pinned, working)
+        except Exception as exc:  # noqa: BLE001
+            log.info("no starting context for %s: %s", conversation_id, exc)
+            return {}
+        return {"seed_text": seed["text"], "seed_files": seed["files"], "seed_tokens": seed["tokens"]}
 
     def _tiers_for(self, mode: str) -> list[str]:
         """Ask mode reads only; Build mode may also propose edits (always approved by a person)."""
@@ -183,6 +200,8 @@ class ChatService:
 
         def run() -> None:
             try:
+                if state.get("seed_files") is not None:
+                    stream.emit({"type": "context", "files": state["seed_files"], "tokens": state.get("seed_tokens", 0)})
                 result = graph.invoke(state, cancel=cancel, **self._thread(conversation_id))
                 payload = self._finish(result, conversation_id, recorder)
                 stream.emit({"type": DONE, **payload})
@@ -271,6 +290,7 @@ class ChatService:
             with self._redo_lock:
                 self._redo.pop(result.get("repo_id", ""), None)   # a new step ends the redo history
             self._refresh_index(result.get("repo_id", ""))
+        self._remember_working_set(conversation_id, result)
         answer = result.get("answer", "")
         if answer:
             self.c.chat.add_message(
@@ -294,7 +314,16 @@ class ChatService:
             "final_payload": result.get("final_payload") or {},
             "context_provenance": result.get("context_provenance") or [],
             "degraded_reasons": result.get("degraded_reasons") or [],
+            "context": {"files": result.get("seed_files") or [], "tokens": result.get("seed_tokens", 0)},
         }
+
+    def _remember_working_set(self, conversation_id: ConversationId, result: dict[str, Any]) -> None:
+        """Files the agent actually read, cited or changed become this conversation's working set."""
+        read = [c["rel_path"] for c in result.get("citations") or [] if c.get("rel_path")]
+        if read:
+            self.c.working_set.add(str(conversation_id), read, "read")
+        if result.get("applied_paths"):
+            self.c.working_set.add(str(conversation_id), list(result["applied_paths"]), "edited")
 
     # ------------------------------------------------------------ undo / redo
     def undo(self, repo_id: RepoId) -> dict[str, str]:

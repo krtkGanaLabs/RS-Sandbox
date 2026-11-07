@@ -242,6 +242,8 @@ class RetrievalSettings:
     min_edge_confidence: float = 0.4
     chunk_context_lines: int = 4
     pinned_token_budget: int = 1200
+    seed_token_budget: int = 1500
+    """Context found by local search and put in the first message, so the model rarely has to search."""
     target_body_token_budget: int = 2400
     dependency_signature_limit: int = 24
     overview_symbol_limit: int = 40

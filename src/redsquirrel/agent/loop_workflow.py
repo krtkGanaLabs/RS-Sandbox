@@ -53,7 +53,9 @@ def _messages(state: AgentState) -> list[ChatMessage]:
                 if turn.get("role") in ("user", "assistant") and turn.get("content")]
     question = state["question"]
     pinned = state.get("pinned_paths") or []
-    if pinned:
+    if state.get("seed_text"):
+        question += "\n\n" + state["seed_text"]          # pins are already inside it
+    elif pinned:
         question += "\n\nPinned files: " + ", ".join(pinned)
     messages.append(ChatMessage("user", question))
     if state.get("decision") == REVISE:
