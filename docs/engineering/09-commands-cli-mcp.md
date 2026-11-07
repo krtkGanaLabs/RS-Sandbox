@@ -61,6 +61,10 @@ The server speaks JSON-RPC 2.0, one message per line (`initialize`, `tools/list`
 
 `rs --repo <folder> host claude` or `host copilot` shows the files it would write; add `write` to save them. It adds a `redsquirrel` server to `.mcp.json` (Claude Code) or `.vscode/mcp.json` (Copilot in VS Code), keeping the other entries (comments in the file are not kept), and a marked section to `CLAUDE.md` or `.github/copilot-instructions.md` that says which tools to use. Running it again replaces that section. `apply_diff` is an Approve command, so MCP hosts never see it.
 
+### Other MCP servers behind RedSquirrel
+
+List another server in `.redsquirrel/mcp-servers.json` (example in `integration/mcp/`). RedSquirrel starts it, reads its tools and adds each as a command `<key>_<tool>` in area `remote`, with a tier from the patterns: `always` and `navigate` are Navigate, `change` is Change, `approve` and anything not listed is Approve (a person only; MCP hosts do not see it). Values with a line break or NUL are refused before they reach the server, and the tool's own schema is checked by the registry. Tools with parameters RedSquirrel cannot check (objects) are left out and logged. `rs` starts the servers only for `mcp`, `help` or a remote command.
+
 ## Adding a command
 
 1. Add a descriptor and a short handler to the command set of its area (or a new file for a new area).

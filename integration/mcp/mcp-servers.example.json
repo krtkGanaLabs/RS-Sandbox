@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "apace": {
+      "command": "python",
+      "args": ["path/to/apace_mcp.py"],
+      "folder": "",
+      "always": ["*stop*", "*abort*", "process.pause"],
+      "navigate": ["state.*", "*.list", "*.get", "*.status"],
+      "change": [],
+      "approve": ["axes.*", "multiaxis.*", "process.start", "process.continue", "config.load", "click", "key", "type", "setvalue"]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "apace": {
+      "command": "python",
+      "args": ["path/to/apace_mcp.py"]
+    },
+    "redsquirrel": {
+      "command": "C:/path/to/rs.exe",
+      "args": ["--repo", "D:/path/to/APACE", "mcp"]
+    }
+  }
+}
