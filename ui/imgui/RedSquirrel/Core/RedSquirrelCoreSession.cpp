@@ -4,6 +4,7 @@
 
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelGitWorkspace.h"
+#include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -71,6 +72,7 @@ namespace redsquirrel
 			return quick ? quick->CommitMessage(summary, files) : CommitMessage(summary, files);
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
+		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root });
 		std::string remoteError;
 		std::vector<std::string> remoteProblems;
 		remoteClients = AddRemoteServerCommands(*commands, ReadRemoteServers(root, remoteError), remoteProblems);

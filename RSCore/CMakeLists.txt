@@ -51,6 +51,7 @@ add_library(RSCore STATIC
     Command/RedSquirrelActivityLog.cpp
     Command/RedSquirrelCodeCommands.cpp
     Command/RedSquirrelGitCommands.cpp
+    Command/RedSquirrelMemoryCommands.cpp
     Command/RedSquirrelViewCommands.cpp
     Command/RedSquirrelCommand.cpp
     Command/RedSquirrelCommandRegistry.cpp
@@ -75,6 +76,7 @@ add_library(RSCore STATIC
     Storage/RedSquirrelDocumentStore.cpp
     Storage/RedSquirrelFactStore.cpp
     Storage/RedSquirrelFileStore.cpp
+    Storage/RedSquirrelMemoryStore.cpp
     Storage/RedSquirrelGraphStore.cpp
     Storage/RedSquirrelIndexRunStore.cpp
     Storage/RedSquirrelMigrations.cpp
@@ -188,6 +190,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelRemoteToolsTests.cpp
         Tests/RedSquirrelLocalModelTests.cpp
         Tests/RedSquirrelQuickModelTests.cpp
+        Tests/RedSquirrelMemoryTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp

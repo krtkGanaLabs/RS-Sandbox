@@ -1,0 +1,100 @@
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+
+#include "RSCore.h"
+#include "RedSquirrelMemoryCommands.h"
+#include "RedSquirrelPaths.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	class MemoryCommandsTest : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			folder = std::filesystem::temp_directory_path() / "redsquirrel_memory";
+			std::filesystem::remove_all(folder);
+			Write("motion/Axis.cpp", "void Home() {}\n");
+			CoreSettings settings;
+			settings.storage.databaseFile = folder / "redsquirrel.db";
+			RSCore& core = RSCore::Instance();
+			core.Start(settings);
+			repository = core.Repositories().Upsert("demo", ToUtf8(folder / "repo"));
+			commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, folder / "repo" }, nullptr);
+			AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, folder / "repo" });
+		}
+
+		void TearDown() override
+		{
+			RSCore::Instance().Stop();
+			std::filesystem::remove_all(folder);
+		}
+
+		void Write(const std::string& relPath, const std::string& text)
+		{
+			std::filesystem::create_directories((folder / "repo" / relPath).parent_path());
+			std::ofstream(folder / "repo" / relPath, std::ios::binary) << text;
+		}
+
+		CommandResult Run(const std::string& name, const Json& arguments, CommandTier tier = CommandTier::Change)
+		{
+			return commands->Run(name, arguments, { "test", tier, {}, {} });
+		}
+
+		std::filesystem::path folder;
+		RepositoryRecord repository;
+		std::unique_ptr<CommandRegistry> commands;
+	};
+}
+
+TEST_F(MemoryCommandsTest, RememberedFactsGoStaleWhenTheirFileChanges)
+{
+	const CommandResult remembered = Run("remember", { { "text", "Home always moves to zero first" }, { "path", "motion/Axis.cpp" } });
+	ASSERT_EQ(remembered.error, "");
+	EXPECT_EQ(Run("remember", { { "text", "x" }, { "path", "missing.cpp" } }).error, "No file missing.cpp in the repository");
+
+	CommandResult recalled = Run("recall", { { "query", "HOME zero" } });
+	EXPECT_NE(recalled.text.find("[fact] Home always moves to zero first (motion/Axis.cpp)"), std::string::npos);
+	EXPECT_FALSE(recalled.data[0]["stale"].get<bool>());
+	EXPECT_EQ(Run("recall", { { "query", "nothing like it" } }).text, "Nothing remembered about that");
+
+	Write("motion/Axis.cpp", "void Home() { Move(0); }\n");
+	recalled = Run("recall", Json::object());
+	EXPECT_NE(recalled.text.find("changed since: stale"), std::string::npos);
+	EXPECT_TRUE(recalled.data[0]["stale"].get<bool>());
+
+	const std::string id = remembered.data["id"].get<std::string>();
+	EXPECT_EQ(Run("forget", { { "id", id.substr(0, 8) } }).error, "");
+	EXPECT_EQ(Run("recall", Json::object()).text, "Nothing remembered yet");
+}
+
+TEST_F(MemoryCommandsTest, OnlyAPersonSharesWithTheTeam)
+{
+	const std::string id = Run("remember", { { "text", "Use the simulation profile for tests" }, { "kind", "decision" } }).data["id"].get<std::string>();
+	EXPECT_NE(Run("share_memory", { { "id", id } }).error, "");   // a Change caller cannot approve
+	ASSERT_EQ(Run("share_memory", { { "id", id } }, CommandTier::Approve).error, "");
+	EXPECT_TRUE(std::filesystem::exists(folder / "repo" / ".redsquirrel" / "team-memory.jsonl"));
+
+	Run("forget", { { "id", id } });
+	const CommandResult recalled = Run("recall", { { "query", "simulation" } });
+	EXPECT_NE(recalled.text.find("[team decision] Use the simulation profile for tests"), std::string::npos);
+	EXPECT_TRUE(recalled.data[0]["team"].get<bool>());
+}
+
+TEST_F(MemoryCommandsTest, AHandoffNamesTheFilesThatChangedSince)
+{
+	EXPECT_EQ(Run("handoff_load", Json::object()).error, "No handoffs yet");
+	ASSERT_EQ(Run("handoff_save", { { "title", "Homing rework" }, { "text", "Done: Home. Open: limits." },
+		{ "files", { "motion/Axis.cpp" } }, { "from", "claude" } }).error, "");
+	Write("motion/Axis.cpp", "changed\n");
+
+	const CommandResult loaded = Run("handoff_load", Json::object(), CommandTier::Navigate);
+	ASSERT_EQ(loaded.error, "");
+	EXPECT_NE(loaded.text.find("# Homing rework\nFrom claude"), std::string::npos);
+	EXPECT_NE(loaded.text.find("- motion/Axis.cpp (changed since)"), std::string::npos);
+	EXPECT_NE(Run("handoffs", Json::object(), CommandTier::Navigate).text.find("Homing rework  (claude)"), std::string::npos);
+}

@@ -24,6 +24,7 @@
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelHostSetup.h"
+#include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -217,6 +218,7 @@ int main(int argc, char** argv)
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
 		AddGitCommands(registry, root);
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
+		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root });
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers. Started only
 		// when they may be needed, so a plain code question stays quick.
 		std::vector<std::shared_ptr<McpClient>> remoteClients;

@@ -391,6 +391,20 @@ CREATE TABLE IF NOT EXISTS flow_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_flow_runs_conversation ON flow_runs(conversation_id, updated_at DESC);
 )sql" },
+			{ "0012_handoffs.sql", R"sql(
+-- Where one session (the app, Claude, Copilot) leaves work for the next: what was done, what is
+-- open, and the files it was about with their hashes, so the next one sees what changed since.
+CREATE TABLE IF NOT EXISTS handoffs (
+    id         TEXT PRIMARY KEY,
+    repo_id    TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL,
+    files      TEXT NOT NULL,   -- JSON: [{"path": ..., "sha256": ...}]
+    author     TEXT NOT NULL,   -- who wrote it: "ui", "mcp:claude", ...
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_handoffs_repo ON handoffs(repo_id, created_at DESC);
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()
