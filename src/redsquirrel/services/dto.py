@@ -83,7 +83,7 @@ class Citation:
 
 @record
 class AskResponse:
-    status: Literal["completed", "awaiting_approval"]
+    status: Literal["completed", "awaiting_approval", "cancelled"]
     answer: str = ""
     citations: list[Citation] = field(default_factory=list)
     intent: str | None = None

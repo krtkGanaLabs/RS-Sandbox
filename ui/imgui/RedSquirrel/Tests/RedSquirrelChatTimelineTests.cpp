@@ -57,6 +57,22 @@ TEST(RedSquirrelChatTimeline, ErrorsAreShownAndEndTheRun)
 	EXPECT_FALSE(timeline.IsBusy());
 }
 
+TEST(RedSquirrelChatTimeline, CancelKeepsWhatStreamedAndEndsTheRun)
+{
+	RedSquirrelChatTimeline timeline;
+	timeline.AddUserMessage("explain");
+	timeline.BeginReply("m");
+	timeline.OnStage("tool_loop", "Reading code");
+	timeline.OnToken("Half an ans");
+	timeline.OnCancelled();
+	const ChatEntry& reply = timeline.Entries().back();
+	EXPECT_TRUE(reply.cancelled);
+	EXPECT_FALSE(reply.failed);
+	EXPECT_EQ(reply.text, "Half an ans");
+	EXPECT_TRUE(reply.phases.back().finished);
+	EXPECT_FALSE(timeline.IsBusy());
+}
+
 TEST(RedSquirrelChatTimeline, EventsWithoutAnActiveReplyAreIgnored)
 {
 	RedSquirrelChatTimeline timeline;

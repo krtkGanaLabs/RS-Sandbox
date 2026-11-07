@@ -313,9 +313,11 @@ class CairnCore:
         ):
             on_event(event)
 
-    def resume(self, conversation_id: str, request: ResumeRequest) -> AskResponse:
+    def resume(
+        self, conversation_id: str, request: ResumeRequest, cancel: CancelToken | None = None
+    ) -> AskResponse:
         result = self._container.chat_service.resume(
-            ConversationId(conversation_id), request.decision, request.note
+            ConversationId(conversation_id), request.decision, request.note, cancel
         )
         return AskResponse(**result)
 

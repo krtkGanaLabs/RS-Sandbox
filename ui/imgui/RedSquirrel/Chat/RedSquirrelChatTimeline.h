@@ -34,6 +34,7 @@ namespace redsquirrel
 		std::vector<PhaseMark> phases;
 		bool streaming = false;
 		bool failed = false;
+		bool cancelled = false;
 		std::optional<PendingDecision> decision;
 	};
 
@@ -49,6 +50,7 @@ namespace redsquirrel
 		void OnAnswer(std::string text);
 		void OnDecision(PendingDecision decision);
 		void OnError(std::string message);
+		void OnCancelled();
 		void ResolveDecision();      // the user answered; the run continues
 
 		bool IsBusy() const;

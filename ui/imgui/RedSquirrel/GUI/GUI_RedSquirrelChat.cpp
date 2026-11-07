@@ -98,7 +98,9 @@ namespace redsquirrel
 			return;
 		}
 		const Json& payload = event.payload;
-		if (payload.value("status", "") == "awaiting_approval" && payload.contains("interrupt"))
+		if (payload.value("status", "") == "cancelled")
+			timeline.OnCancelled();
+		else if (payload.value("status", "") == "awaiting_approval" && payload.contains("interrupt"))
 		{
 			const Json& interrupt = payload["interrupt"];
 			PendingDecision decision;
@@ -176,6 +178,8 @@ namespace redsquirrel
 			mascot.SetMood(MascotMood::Review, now);
 		else if (last && last->failed)
 			mascot.SetMood(MascotMood::Failed, now);
+		else if (last && last->cancelled)
+			mascot.SetMood(MascotMood::Idle, now);
 		else if (wasBusy)
 		{
 			mascot.SetMood(MascotMood::Done, now);
@@ -268,6 +272,8 @@ namespace redsquirrel
 				else
 					ImGui::TextWrapped("%s", entry.text.c_str());
 			}
+			if (entry.cancelled)
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_STOP "  Stopped");
 			if (entry.decision)
 				DrawDecision(theme, *entry.decision, index);
 		});
@@ -359,13 +365,20 @@ namespace redsquirrel
 		ImGui::PopStyleColor();
 		ImGui::SameLine();
 		const bool busy = timeline.IsBusy();
-		ImGui::BeginDisabled(busy || repoId.empty());
+		if (!busy)
+			stopping = false;
+		ImGui::BeginDisabled(repoId.empty() || stopping);
 		const bool clicked = ImGui::Button(busy ? ICON_FA_STOP : ICON_FA_PAPER_PLANE, ImVec2(buttonSize, buttonSize));
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			ImGui::SetTooltip(busy ? "Working..." : "Send (Enter). Ctrl+Enter adds a new line.");
+			ImGui::SetTooltip(stopping ? "Stopping..." : busy ? "Stop" : "Send (Enter). Ctrl+Enter adds a new line.");
 		ImGui::PopStyleVar();
-		if (submitted || clicked)
+		if (clicked && busy)
+		{
+			bridge.Cancel();
+			stopping = true;
+		}
+		else if (submitted || clicked)
 		{
 			Send();
 			ImGui::SetKeyboardFocusHere(-1);

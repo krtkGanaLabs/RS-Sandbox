@@ -49,6 +49,10 @@ class StepLimitExceeded(RuntimeError):
     """The run took more steps than allowed - almost always a routing loop."""
 
 
+class RunCancelled(RuntimeError):
+    """The person stopped the run; nothing is kept for resuming."""
+
+
 @dataclass(frozen=True)
 class Resume:
     """Pass to :meth:`StateMachine.invoke` to continue a suspended run."""
@@ -157,7 +161,7 @@ class StateMachine:
 
     # running
     def invoke(self, payload: Mapping[str, Any] | Resume, *, thread_id: str,
-               max_steps: int = 50) -> dict[str, Any]:
+               max_steps: int = 50, cancel: Any = None) -> dict[str, Any]:
         if isinstance(payload, Resume):
             saved = self.checkpoints.load(thread_id)
             if saved is None:
@@ -169,6 +173,9 @@ class StateMachine:
             token = _resume_value.set(_NO_RESUME)
         try:
             for _ in range(max_steps):
+                if cancel is not None and cancel.cancelled:
+                    self.checkpoints.delete(thread_id)
+                    raise RunCancelled(thread_id)
                 try:
                     update = self._nodes[node](state)
                 except Interrupted as stop:

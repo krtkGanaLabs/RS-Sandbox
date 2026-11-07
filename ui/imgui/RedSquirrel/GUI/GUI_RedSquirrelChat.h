@@ -47,6 +47,7 @@ namespace redsquirrel
 		bool scrollToBottom = false;
 		GUI_RedSquirrelMascot mascot;
 		bool wasBusy = false;
+		bool stopping = false;
 		double idleAfter = 0.0;
 	};
 }

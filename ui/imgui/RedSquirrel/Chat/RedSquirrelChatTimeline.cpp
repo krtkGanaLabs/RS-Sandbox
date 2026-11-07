@@ -103,6 +103,17 @@ namespace redsquirrel
 		FinishPhases(Phase::Failed);
 	}
 
+	void RedSquirrelChatTimeline::OnCancelled()
+	{
+		ChatEntry* reply = ActiveReply();
+		if (reply == nullptr)
+			return;
+		reply->cancelled = true;
+		for (PhaseMark& mark : reply->phases)
+			mark.finished = true;
+		reply->streaming = false;
+	}
+
 	void RedSquirrelChatTimeline::ResolveDecision()
 	{
 		for (auto entry = entries.rbegin(); entry != entries.rend(); ++entry)

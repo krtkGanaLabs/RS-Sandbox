@@ -1,5 +1,6 @@
 """Narrow surface imported by the embedded C++ host."""
 
+from redsquirrel.llm.base import CancelToken
 from redsquirrel.services.core import CairnCore
 from redsquirrel.services.dto import (
     AskRequest,
@@ -14,6 +15,7 @@ from redsquirrel.services.dto import (
 
 __all__ = [
     "AskRequest",
+    "CancelToken",
     "CairnCore",
     "GraphQueryRequest",
     "IndexRequest",

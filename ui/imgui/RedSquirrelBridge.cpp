@@ -30,6 +30,13 @@ py::object MakeDto(
     return state.module.attr(name)(**values);
 }
 
+// Python polls this token while it streams and between steps; it only reads the flag.
+py::object MakeCancelToken(const RedSquirrelBridge::PythonState& state, const std::atomic<bool>& requested) {
+    return state.module.attr("CancelToken")(
+        py::cpp_function([&requested]() { return requested.load(); })
+    );
+}
+
 }  // namespace
 
 RedSquirrelBridge::RedSquirrelBridge() {
@@ -176,10 +183,11 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
             break;
         case EventType::Ask: {
             py::object request = MakeDto(*python_, "AskRequest", job.body);
+            py::object cancel = MakeCancelToken(*python_, cancel_requested_);
             py::cpp_function callback([this, &job, &event](py::object value) {
                 HandleStreamEvent(job, ParseResult(*python_, value), event);
             });
-            python_->core.attr("ask_stream")(job.ctxStr, request, callback);
+            python_->core.attr("ask_stream")(job.ctxStr, request, callback, cancel);
             if (event.payload.is_null() && event.error.empty()) {
                 event.error = "The embedded core finished without a terminal event.";
             }
@@ -188,7 +196,8 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
         case EventType::Resume:
             result = python_->core.attr("resume")(
                 job.ctxStr,
-                MakeDto(*python_, "ResumeRequest", job.body)
+                MakeDto(*python_, "ResumeRequest", job.body),
+                MakeCancelToken(*python_, cancel_requested_)
             );
             break;
         case EventType::Pending:
@@ -432,6 +441,7 @@ void RedSquirrelBridge::Ask(
     job.body = Json({{"question", question}, {"mode", mode}, {"model", model}}).dump();
     job.ctxStr = conversationId;
     job.streaming = true;
+    cancel_requested_ = false;
     Enqueue(std::move(job));
 }
 
@@ -444,8 +454,14 @@ void RedSquirrelBridge::Resume(
     job.type = EventType::Resume;
     job.body = Json({{"decision", decision}, {"note", note}}).dump();
     job.ctxStr = conversationId;
+    cancel_requested_ = false;
     Enqueue(std::move(job));
 }
+
+void RedSquirrelBridge::Cancel() {
+    cancel_requested_ = true;
+}
+
 
 void RedSquirrelBridge::GetPending(const std::string& conversationId) {
     Job job;

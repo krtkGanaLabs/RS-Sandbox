@@ -108,6 +108,8 @@ public:
         const std::string& note
     );
     void GetPending(const std::string& conversationId);
+    // Stops the running Ask or Resume at its next safe point. Any thread.
+    void Cancel();
     void AddPin(const std::string& conversationId, const std::string& relPath);
     void RemovePin(const std::string& conversationId, const std::string& relPath);
     void ListPins(const std::string& conversationId);
@@ -146,6 +148,7 @@ private:
     std::vector<Event> events_;
     std::unique_ptr<PythonState> python_;
     std::atomic<int> in_flight_{0};
+    std::atomic<bool> cancel_requested_{false};
     std::atomic<std::uint64_t> next_request_id_{1};
 };
 

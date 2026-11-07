@@ -5,8 +5,10 @@ from __future__ import annotations
 import pytest
 
 from redsquirrel.agent.runner import (
-    END, INTERRUPT_KEY, Resume, SqliteCheckpointStore, StateMachine, StepLimitExceeded, interrupt,
+    END, INTERRUPT_KEY, Resume, RunCancelled, SqliteCheckpointStore, StateMachine, StepLimitExceeded,
+    interrupt,
 )
+from redsquirrel.llm.base import CancelToken
 
 
 def _approval_machine(store) -> StateMachine:
@@ -52,3 +54,26 @@ def test_validate_rejects_unknown_targets() -> None:
     machine = StateMachine(start="a").node("a", lambda s: None).edge("a", "missing")
     with pytest.raises(ValueError):
         machine.validate()
+
+
+def test_cancel_stops_between_steps_and_drops_the_suspended_run(tmp_path) -> None:
+    store = SqliteCheckpointStore(tmp_path / "c.db")
+    machine = _approval_machine(store)
+    machine.invoke({}, thread_id="t5")
+    assert store.load("t5") is not None
+
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(RunCancelled):
+        machine.invoke(Resume("approve"), thread_id="t5", cancel=token)
+    assert store.load("t5") is None
+
+
+def test_cancel_token_asks_the_host_check() -> None:
+    requested = {"stop": False}
+    token = CancelToken(lambda: requested["stop"])
+    assert token.cancelled is False
+    requested["stop"] = True
+    assert token.cancelled is True
+    requested["stop"] = False
+    assert token.cancelled is True  # once stopped, stays stopped

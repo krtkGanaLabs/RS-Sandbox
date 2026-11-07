@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from redsquirrel.agent.graph import build_agent_graph
+from redsquirrel.agent.runner import RunCancelled
 from redsquirrel.agent.state import AgentDeps, AgentState
 from redsquirrel.config import agent_runtime_limits
 from redsquirrel.domain.ids import ConversationId, RepoId
@@ -156,7 +157,7 @@ class ChatService:
         graph, _deps, state, recorder = self._build_ask(
             conversation_id, question, cancel, mode, model
         )
-        return self._run(graph, state, conversation_id, recorder)
+        return self._run(graph, state, conversation_id, recorder, cancel)
 
     def ask_stream(
         self,
@@ -179,9 +180,11 @@ class ChatService:
 
         def run() -> None:
             try:
-                result = graph.invoke(state, **self._thread(conversation_id))
+                result = graph.invoke(state, cancel=cancel, **self._thread(conversation_id))
                 payload = self._finish(result, conversation_id, recorder)
                 stream.emit({"type": DONE, **payload})
+            except RunCancelled:
+                stream.emit({"type": DONE, **self._cancelled(recorder)})
             except Exception as exc:                    # noqa: BLE001 - reported, not swallowed
                 log.exception("streaming run failed for %s", conversation_id)
                 try:
@@ -202,7 +205,8 @@ class ChatService:
             log.warning("dropped %d progress events for %s", stream.dropped, conversation_id)
 
     def resume(
-        self, conversation_id: ConversationId, decision: str, note: str = ""
+        self, conversation_id: ConversationId, decision: str, note: str = "",
+        cancel: CancelToken | None = None,
     ) -> dict[str, Any]:
         """Continue a run suspended at the approval interrupt."""
         from redsquirrel.agent.runner import Resume
@@ -217,20 +221,27 @@ class ChatService:
         # Resume with the model the run started with.
         saved = self.c.checkpointer.load(self._thread(conversation_id)["thread_id"])
         model = (saved[1].get("model_target") or "") if saved else ""
-        deps = self._deps(recorder, model=model)
+        deps = self._deps(recorder, cancel, model=model)
         graph = self._graph(deps)
         command = Resume({"decision": decision, "note": note})
-        return self._run(graph, command, conversation_id, recorder)
+        return self._run(graph, command, conversation_id, recorder, cancel)
 
     def _run(
-        self, graph: Any, payload: Any, conversation_id: ConversationId, recorder: TraceRecorder
+        self, graph: Any, payload: Any, conversation_id: ConversationId, recorder: TraceRecorder,
+        cancel: CancelToken | None = None,
     ) -> dict[str, Any]:
         try:
-            result = graph.invoke(payload, **self._thread(conversation_id))
+            result = graph.invoke(payload, cancel=cancel, **self._thread(conversation_id))
+        except RunCancelled:
+            return self._cancelled(recorder)
         except Exception as exc:
             self.c.traces.save(recorder.finish("error", str(exc)))
             raise
         return self._finish(result, conversation_id, recorder)
+
+    def _cancelled(self, recorder: TraceRecorder) -> dict[str, Any]:
+        self.c.traces.save(recorder.finish("cancelled"))
+        return {"status": "cancelled", "answer": "", "trace_id": recorder.trace.id}
 
     def _finish(
         self, result: dict[str, Any], conversation_id: ConversationId, recorder: TraceRecorder

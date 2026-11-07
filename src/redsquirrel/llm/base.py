@@ -31,14 +31,18 @@ class Completion:
 
 
 class CancelToken:
-    def __init__(self) -> None:
+    def __init__(self, check: Callable[[], bool] | None = None) -> None:
+        """``check`` lets the host stop a run from its own thread, e.g. a C++ flag."""
         self._cancelled = threading.Event()
+        self._check = check
 
     def cancel(self) -> None:
         self._cancelled.set()
 
     @property
     def cancelled(self) -> bool:
+        if not self._cancelled.is_set() and self._check is not None and self._check():
+            self._cancelled.set()
         return self._cancelled.is_set()
 
 
