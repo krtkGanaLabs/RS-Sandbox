@@ -48,9 +48,13 @@ namespace redsquirrel
 		const AgentServices* services = context.services;
 		if (services == nullptr)
 			return "This flow needs models and tools; start it from the chat";
-		const ChatProvider* provider = services->Provider(Text("provider"));
+		// The node's own model, else the one chosen in the chat for this run, else the default.
+		std::string providerName = Text("provider");
+		if (const auto chosen = context.values.find("provider"); providerName.empty() && chosen != context.values.end())
+			providerName = chosen->second;
+		const ChatProvider* provider = services->Provider(providerName);
 		if (provider == nullptr)
-			return ("No model called '" + Text("provider") + "' in the settings");
+			return ("No model called '" + providerName + "' in the settings");
 
 		const std::vector<std::string> allowed = List("tools");
 		ChatRequest request;

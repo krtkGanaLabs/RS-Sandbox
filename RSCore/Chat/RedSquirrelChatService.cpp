@@ -132,7 +132,8 @@ namespace redsquirrel
 		return history;
 	}
 
-	SendOutcome ChatService::Send(const std::string& conversationId, const std::string& flowName, const std::string& text)
+	SendOutcome ChatService::Send(const std::string& conversationId, const std::string& flowName, const std::string& text,
+		const std::string& provider)
 	{
 		if (const std::shared_ptr<ActiveRun> active = Find(conversationId))
 		{
@@ -161,6 +162,8 @@ namespace redsquirrel
 		request.question = text;
 		const ContextSeed seed = BuildContextSeed(setup.seed, request);
 		context.values["question"] = text;
+		if (!provider.empty())
+			context.values["provider"] = provider;
 		context.values["context"] = seed.text;
 
 		const std::shared_ptr<ActiveRun> active = Prepare(conversationId, std::move(flow), std::move(context));

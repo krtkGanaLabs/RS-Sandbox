@@ -79,7 +79,9 @@ namespace redsquirrel
 		ChatService(const ChatService&) = delete;
 		ChatService& operator=(const ChatService&) = delete;
 
-		SendOutcome Send(const std::string& conversationId, const std::string& flowName, const std::string& text);
+		// provider: the model for agents without one of their own; empty for the default.
+		SendOutcome Send(const std::string& conversationId, const std::string& flowName, const std::string& text,
+			const std::string& provider = {});
 		bool Decide(const std::string& conversationId, bool approved, const std::string& note = {});
 		bool Continue(const std::string& conversationId);
 		bool Cancel(const std::string& conversationId);
