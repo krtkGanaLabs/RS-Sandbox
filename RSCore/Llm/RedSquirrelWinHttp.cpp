@@ -115,22 +115,33 @@ namespace redsquirrel
 					headerText += name + ": " + value + "\r\n";
 				const std::wstring headers = Widen(headerText);
 				const DWORD bodyBytes = static_cast<DWORD>(request.body.size());
-				if (!WinHttpSendRequest(call.Get(), headers.c_str(), static_cast<DWORD>(-1L),
-						const_cast<char*>(request.body.data()), bodyBytes, bodyBytes, 0))
-				{
-					response.error = Failure("Sending");
-					return response;
-				}
-				if (!WinHttpReceiveResponse(call.Get(), nullptr))
-				{
-					response.error = Failure("Waiting for the answer");
-					return response;
-				}
-
+				// A company proxy may ask who is calling (407): answer once with the Windows sign-in, so no
+				// password is stored and nothing is asked of the person.
+				DWORD logonPolicy = WINHTTP_AUTOLOGON_SECURITY_LEVEL_LOW;
+				WinHttpSetOption(call.Get(), WINHTTP_OPTION_AUTOLOGON_POLICY, &logonPolicy, sizeof(logonPolicy));
 				DWORD status = 0;
-				DWORD statusBytes = sizeof(status);
-				WinHttpQueryHeaders(call.Get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-					WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusBytes, WINHTTP_NO_HEADER_INDEX);
+				for (int attempt = 0; attempt < 2; ++attempt)
+				{
+					if (!WinHttpSendRequest(call.Get(), headers.c_str(), static_cast<DWORD>(-1L),
+							const_cast<char*>(request.body.data()), bodyBytes, bodyBytes, 0))
+					{
+						response.error = Failure("Sending");
+						return response;
+					}
+					if (!WinHttpReceiveResponse(call.Get(), nullptr))
+					{
+						response.error = Failure("Waiting for the answer");
+						return response;
+					}
+					DWORD statusBytes = sizeof(status);
+					WinHttpQueryHeaders(call.Get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+						WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusBytes, WINHTTP_NO_HEADER_INDEX);
+					DWORD supported = 0, preferred = 0, target = 0;
+					if (status != HTTP_STATUS_PROXY_AUTH_REQ || attempt > 0
+						|| !WinHttpQueryAuthSchemes(call.Get(), &supported, &preferred, &target)
+						|| !WinHttpSetCredentials(call.Get(), WINHTTP_AUTH_TARGET_PROXY, preferred, nullptr, nullptr, nullptr))
+						break;
+				}
 				response.status = static_cast<int>(status);
 				const bool streamBody = onChunk && status >= 200 && status < 300;
 
