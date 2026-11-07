@@ -85,6 +85,10 @@ namespace redsquirrel
 		std::map<std::string, std::string, std::less<>> values;
 
 		static Overrides Parse(std::string_view text, std::vector<std::string>* problems = nullptr);
+
+		// `existing` with these keys set: lines for them are replaced in place, missing ones are
+		// appended; comments and every other line stay as they were.
+		static std::string Update(std::string_view existing, const std::map<std::string, std::string, std::less<>>& changes);
 	};
 
 	constexpr float MinimumTextContrast = 4.5f;   // WCAG AA

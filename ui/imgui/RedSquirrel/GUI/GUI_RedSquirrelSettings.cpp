@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCredentials.h"
@@ -198,10 +200,54 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		std::string ReadText(const std::filesystem::path& path)
+		{
+			std::ifstream file(path);
+			std::stringstream text;
+			text << file.rdbuf();
+			return text.str();
+		}
+
+		const char* Flag(bool value) { return value ? "true" : "false"; }
+
+		bool FlagOr(const Overrides& overrides, std::string_view key, bool fallback)
+		{
+			const auto found = overrides.values.find(key);
+			return (found == overrides.values.end() ? fallback : (found->second == "true" || found->second == "1"));
+		}
+	}
+
+	void GUI_RedSquirrelSettings::SetAppearanceFile(std::filesystem::path path)
+	{
+		appearanceFile = std::move(path);
+		const Overrides saved = Overrides::Parse(ReadText(appearanceFile));
+		appearance.followHostAccent = FlagOr(saved, "follow_host_accent", appearance.followHostAccent);
+		appearance.showMascot = FlagOr(saved, "show_mascot", appearance.showMascot);
+		appearance.reduceMotion = FlagOr(saved, "reduce_motion", appearance.reduceMotion);
+	}
+
+	void GUI_RedSquirrelSettings::SaveAppearance()
+	{
+		if (appearanceFile.empty())
+			return;
+		const std::string updated = Overrides::Update(ReadText(appearanceFile), {
+			{ "follow_host_accent", Flag(appearance.followHostAccent) },
+			{ "show_mascot", Flag(appearance.showMascot) },
+			{ "reduce_motion", Flag(appearance.reduceMotion) } });
+		std::ofstream file(appearanceFile, std::ios::trunc);
+		file << updated;
+		if (!file)
+			lastMessage = "Could not save " + appearanceFile.string();
+	}
+
 	void GUI_RedSquirrelSettings::DrawAppearance()
 	{
-		ImGui::Checkbox("Use the host's accent colour", &appearance.followHostAccent);
-		ImGui::Checkbox("Show the red squirrel", &appearance.showMascot);
-		ImGui::Checkbox("Reduce motion", &appearance.reduceMotion);
+		bool changed = ImGui::Checkbox("Use the host's accent colour", &appearance.followHostAccent);
+		changed |= ImGui::Checkbox("Show the red squirrel", &appearance.showMascot);
+		changed |= ImGui::Checkbox("Reduce motion", &appearance.reduceMotion);
+		if (changed)
+			SaveAppearance();
 	}
 }

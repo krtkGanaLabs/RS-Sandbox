@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,8 @@ namespace redsquirrel
 
 		// Requests providers and models; saved keys are handed over once providers arrive.
 		void Start();
+		// Appearance lives in the same ui.toml the theme reads; changes are saved at once.
+		void SetAppearanceFile(std::filesystem::path path);
 		void Open() { isOpen = true; }
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
@@ -54,6 +57,7 @@ namespace redsquirrel
 		void DrawModels(const RedSquirrelTheme& theme);
 		void DrawKeys(const RedSquirrelTheme& theme);
 		void DrawAppearance();
+		void SaveAppearance();
 		void HandOverSavedKeys();
 
 		RedSquirrelBridge& bridge;
@@ -62,6 +66,7 @@ namespace redsquirrel
 		std::vector<ProviderRow> providers;
 		std::vector<ModelRow> models;
 		AppearanceSettings appearance;
+		std::filesystem::path appearanceFile;
 		std::string lastMessage;
 	};
 }

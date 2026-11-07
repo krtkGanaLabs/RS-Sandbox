@@ -115,6 +115,34 @@ namespace redsquirrel
 		return result;
 	}
 
+	std::string Overrides::Update(std::string_view existing, const std::map<std::string, std::string, std::less<>>& changes)
+	{
+		std::string result;
+		std::map<std::string, std::string, std::less<>> pending = changes;
+		while (!existing.empty())
+		{
+			const size_t lineEnd = existing.find('\n');
+			const std::string_view line = existing.substr(0, lineEnd);
+			existing = (lineEnd == std::string_view::npos) ? std::string_view{} : existing.substr(lineEnd + 1);
+			const std::string_view trimmed = Trim(line);
+			const size_t equals = trimmed.find('=');
+			if (equals != std::string_view::npos && trimmed.front() != '#')
+			{
+				const auto found = pending.find(Trim(trimmed.substr(0, equals)));
+				if (found != pending.end())
+				{
+					result += found->first + " = " + found->second + "\n";
+					pending.erase(found);
+					continue;
+				}
+			}
+			result += std::string(line) + "\n";
+		}
+		for (const auto& [key, value] : pending)
+			result += key + " = " + value + "\n";
+		return result;
+	}
+
 	RedSquirrelTheme Resolve(const HostColors& host, const Overrides& overrides, float scale,
 		std::vector<std::string>* problems)
 	{
@@ -219,7 +247,8 @@ namespace redsquirrel
 		{
 			const bool knownColor = std::find(TokenNames.begin(), TokenNames.end(), key) != TokenNames.end();
 			const bool knownMetric = key == "radius_small" || key == "radius_medium" || key == "radius_large"
-				|| key == "font_body" || key == "pulse_seconds" || key == "reduce_motion";
+				|| key == "font_body" || key == "pulse_seconds" || key == "reduce_motion"
+				|| key == "show_mascot" || key == "follow_host_accent";
 			if (!knownColor && !knownMetric)
 				Report(problems, "ui.toml: unknown key " + key);
 		}

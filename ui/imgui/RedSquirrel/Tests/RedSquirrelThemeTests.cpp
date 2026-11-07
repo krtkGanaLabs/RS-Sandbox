@@ -123,3 +123,13 @@ TEST(RedSquirrelTheme, MetricsScaleWithTheHost)
 	EXPECT_NEAR(theme.metrics.Space(4), 24.0f, 0.001f);
 	EXPECT_NEAR(theme.metrics.Space(99), 48.0f, 0.001f);
 }
+
+TEST(RedSquirrelTheme, OverridesUpdateKeepsCommentsAndOtherLines)
+{
+	const std::string updated = Overrides::Update("# my colours\naccent = \"#336699\"\nreduce_motion = false\n",
+		{ { "reduce_motion", "true" }, { "show_mascot", "false" } });
+	EXPECT_EQ(updated, "# my colours\naccent = \"#336699\"\nreduce_motion = true\nshow_mascot = false\n");
+	const Overrides parsed = Overrides::Parse(updated);
+	EXPECT_EQ(parsed.values.at("accent"), "#336699");
+	EXPECT_EQ(parsed.values.at("show_mascot"), "false");
+}

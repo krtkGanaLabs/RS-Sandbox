@@ -13,6 +13,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::Start()
 	{
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
+		settings.SetAppearanceFile("ui.toml");
 		settings.Start();
 		sidebar.Start();
 	}

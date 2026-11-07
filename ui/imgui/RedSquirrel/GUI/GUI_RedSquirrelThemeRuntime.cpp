@@ -80,6 +80,8 @@ namespace redsquirrel
 			std::stringstream text;
 			text << file.rdbuf();
 			overrides = Overrides::Parse(text.str(), &problems);
+			if (const auto found = overrides.values.find("follow_host_accent"); found != overrides.values.end())
+				followHostAccent = (found->second == "true" || found->second == "1");
 		}
 		theme = Resolve(ReadHost(ImGui::GetStyle(), followHostAccent), overrides, FontScale(), &problems);
 		hostFingerprint = fingerprint;
