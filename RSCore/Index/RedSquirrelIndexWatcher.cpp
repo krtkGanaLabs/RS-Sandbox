@@ -1,0 +1,118 @@
+#include "RedSquirrelIndexWatcher.h"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+
+#include "RedSquirrelLog.h"
+#include "RedSquirrelScanner.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		bool IsProjectFile(std::string relPath)
+		{
+			std::transform(relPath.begin(), relPath.end(), relPath.begin(),
+				[](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+			for (const std::string_view suffix : { ".sln", ".vcxproj", ".vcxproj.filters" })
+				if (relPath.size() >= suffix.size() && relPath.compare(relPath.size() - suffix.size(), suffix.size(), suffix) == 0)
+					return true;
+			return false;
+		}
+
+		double SteadySeconds()
+		{
+			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+	}
+
+	IndexWatcher::IndexWatcher(std::filesystem::path root, FileRules rules, Callbacks callbacks, double settleSeconds,
+		Clock clock)
+		: root(std::move(root)), rules(std::move(rules)), callbacks(std::move(callbacks)), settleSeconds(settleSeconds),
+		clock(clock ? std::move(clock) : Clock(SteadySeconds))
+	{
+		TakeFingerprints(files, projects);
+	}
+
+	IndexWatcher::~IndexWatcher()
+	{
+		Stop();
+	}
+
+	void IndexWatcher::TakeFingerprints(Fingerprint& foundFiles, Fingerprint& foundProjects) const
+	{
+		ForEachFile(root, rules, [&](const std::filesystem::directory_entry& entry, const std::string& relPath)
+		{
+			const bool project = IsProjectFile(relPath);
+			const bool indexed = rules.Accepts(relPath);
+			if (!project && !indexed)
+				return;
+			std::error_code error;
+			const auto stamp = std::make_pair(ModifiedNs(entry.path()), entry.file_size(error));
+			if (project)
+				foundProjects[relPath] = stamp;
+			if (indexed)
+				foundFiles[relPath] = stamp;
+		});
+	}
+
+	void IndexWatcher::Poll()
+	{
+		const double now = clock();
+		Fingerprint nowFiles;
+		Fingerprint nowProjects;
+		TakeFingerprints(nowFiles, nowProjects);
+		if (nowFiles != files)
+		{
+			files = std::move(nowFiles);
+			filesChangedAt = now;
+		}
+		if (nowProjects != projects)
+		{
+			projects = std::move(nowProjects);
+			projectsChangedAt = now;
+		}
+		if (projectsChangedAt && now - *projectsChangedAt >= settleSeconds)
+		{
+			projectsChangedAt.reset();
+			callbacks.projectsChanged();
+		}
+		if (filesChangedAt && now - *filesChangedAt >= settleSeconds && callbacks.filesChanged())
+			filesChangedAt.reset();
+	}
+
+	void IndexWatcher::Start(double intervalSeconds)
+	{
+		Stop();
+		thread = std::jthread([this, intervalSeconds](std::stop_token stop)
+		{
+			const auto interval = std::chrono::duration<double>(intervalSeconds);
+			std::unique_lock<std::mutex> lock(mutex);
+			for (;;)
+			{
+				wake.wait_for(lock, stop, interval, [] { return false; });   // wakes early only to stop
+				if (stop.stop_requested())
+					return;
+				lock.unlock();
+				try
+				{
+					Poll();
+				}
+				catch (const std::exception& error)
+				{
+					Log(LogLevel::Warning, std::string("Watching the repository failed once: ") + error.what());
+				}
+				lock.lock();
+			}
+		});
+	}
+
+	void IndexWatcher::Stop()
+	{
+		if (!thread.joinable())
+			return;
+		thread.request_stop();
+		thread.join();
+	}
+}

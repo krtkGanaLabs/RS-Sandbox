@@ -1,4 +1,4 @@
-# RSCore, the RedSquirrel core: everything except the UI. Plain C++20 plus sqlite3, so the same
+# RSCore: everything except the UI. Plain C++20 plus sqlite3, so the same
 # sources build standalone here and inside APACE (whose ExternalLibraries has sqlite3).
 cmake_minimum_required(VERSION 3.20)
 project(RSCore LANGUAGES C CXX)
@@ -29,11 +29,15 @@ add_library(RSCore STATIC
     Storage/RedSquirrelMigrations.cpp
     Storage/RedSquirrelRepositoryStore.cpp
     Storage/RedSquirrelWorkingSetStore.cpp
+    Index/RedSquirrelFileRules.cpp
+    Index/RedSquirrelIndexWatcher.cpp
+    Index/RedSquirrelScanner.cpp
 )
 target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/Common"
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Index"
 )
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE})
 if(MSVC)
@@ -46,6 +50,7 @@ find_package(GTest CONFIG QUIET)
 if(GTest_FOUND)
     add_executable(RSCoreTests
         Tests/RedSquirrelHashTests.cpp
+        Tests/RedSquirrelIndexTests.cpp
         Tests/RedSquirrelStorageTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
