@@ -155,7 +155,7 @@ int main(int argc, char** argv)
 		CommandRegistry registry({ repository.id, root }, std::make_shared<ActivityLog>(dataFolder / "Activity"));
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
 		AddGitCommands(registry, root);
-		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence });
+		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 
 		if (options.command == "help" && options.values.empty())
 			PrintHelp(registry);

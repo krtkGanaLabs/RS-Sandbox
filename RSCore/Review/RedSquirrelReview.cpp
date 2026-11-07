@@ -1,0 +1,231 @@
+#include "RedSquirrelReview.h"
+
+#include <algorithm>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+
+#include "RedSquirrelProcess.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		struct GitOutput
+		{
+			bool ok = false;
+			std::string text;
+		};
+
+		GitOutput Git(const std::filesystem::path& root, std::vector<std::string> arguments)
+		{
+			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
+			const ProcessResult run = RunProcess("git", arguments, root);
+			return { run.Succeeded(), run.Succeeded() ? run.output : run.errors };
+		}
+
+		std::string Trimmed(std::string text)
+		{
+			while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+				text.pop_back();
+			return text;
+		}
+
+		std::vector<std::string> Lines(const std::string& text)
+		{
+			std::vector<std::string> lines;
+			std::istringstream stream(text);
+			for (std::string line; std::getline(stream, line);)
+			{
+				if (!line.empty() && line.back() == '\r')
+					line.pop_back();
+				lines.push_back(line);
+			}
+			return lines;
+		}
+
+		bool IsCode(const std::string& relPath)
+		{
+			const std::size_t dot = relPath.rfind('.');
+			static const std::set<std::string> extensions = { ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp" };
+			return dot != std::string::npos && extensions.count(relPath.substr(dot)) > 0;
+		}
+	}
+
+	std::vector<std::pair<int, int>> ChangedLines(const std::string& unifiedDiff, const std::string& relPath)
+	{
+		std::vector<std::pair<int, int>> ranges;
+		bool inFile = false;
+		for (const std::string& line : Lines(unifiedDiff))
+		{
+			if (line.rfind("+++ ", 0) == 0)
+				inFile = line == "+++ b/" + relPath;
+			else if (inFile && line.rfind("@@ ", 0) == 0)
+			{
+				const std::size_t plus = line.find(" +");
+				if (plus == std::string::npos)
+					continue;
+				const int first = std::atoi(line.c_str() + plus + 2);
+				const std::size_t comma = line.find(',', plus);
+				const std::size_t space = line.find(' ', plus + 2);
+				const int count = comma != std::string::npos && comma < space ? std::atoi(line.c_str() + comma + 1) : 1;
+				// A pure removal (count 0) still touches the function around the line it left.
+				ranges.push_back({ first, first + std::max(count, 1) - 1 });
+			}
+		}
+		return ranges;
+	}
+
+	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
+		const std::string& base, int callersPerFunction)
+	{
+		ReviewReport report;
+		if (!Git(root, { "rev-parse", "--is-inside-work-tree" }).ok)
+		{
+			report.error = "The repository is not a git working tree";
+			return report;
+		}
+		report.base = base;
+		if (report.base.empty())
+			for (const char* candidate : { "main", "master", "HEAD~1" })
+				if (Git(root, { "rev-parse", "--verify", "--quiet", candidate }).ok)
+				{
+					report.base = candidate;
+					break;
+				}
+		const GitOutput mergeBase = Git(root, { "merge-base", report.base, "HEAD" });
+		if (!mergeBase.ok)
+		{
+			report.error = "No common commit with " + report.base + ": " + Trimmed(mergeBase.text);
+			return report;
+		}
+		const std::string from = Trimmed(mergeBase.text);
+		report.head = Trimmed(Git(root, { "rev-parse", "--short", "HEAD" }).text);
+		report.branch = Trimmed(Git(root, { "rev-parse", "--abbrev-ref", "HEAD" }).text);
+
+		const GitOutput status = Git(root, { "diff", "--name-status", "-M", from, "HEAD" });
+		const GitOutput counts = Git(root, { "diff", "--numstat", "-M", from, "HEAD" });
+		const GitOutput diff = Git(root, { "diff", "--unified=0", "--no-color", "-M", from, "HEAD" });
+		if (!status.ok || !diff.ok)
+		{
+			report.error = "git diff failed: " + Trimmed(status.ok ? diff.text : status.text);
+			return report;
+		}
+		std::map<std::string, std::pair<int, int>> lineCounts;
+		for (const std::string& line : Lines(counts.text))
+		{
+			std::istringstream fields(line);
+			std::string added, removed, path;
+			fields >> added >> removed;
+			std::getline(fields >> std::ws, path);
+			if (const std::size_t arrow = path.find(" => "); arrow != std::string::npos)
+				path = path.substr(arrow + 4);
+			lineCounts[path] = { added == "-" ? 0 : std::atoi(added.c_str()), removed == "-" ? 0 : std::atoi(removed.c_str()) };
+		}
+
+		for (const std::string& line : Lines(status.text))
+		{
+			if (line.empty())
+				continue;
+			std::vector<std::string> fields;
+			std::istringstream split(line);
+			for (std::string field; std::getline(split, field, '\t');)
+				fields.push_back(field);
+			if (fields.size() < 2)
+				continue;
+			ReviewFile file;
+			const char code = fields[0][0];
+			file.status = code == 'A' ? "added" : code == 'D' ? "deleted" : code == 'R' ? "renamed" : "modified";
+			file.relPath = fields.back();
+			std::tie(file.added, file.removed) = lineCounts[file.relPath];
+			if (code != 'D' && IsCode(file.relPath))
+			{
+				const std::vector<std::pair<int, int>> changed = ChangedLines(diff.text, file.relPath);
+				std::set<std::string> inChange;
+				for (const GraphRow& symbol : graph.FileSymbols(repositoryId, file.relPath, 2000))
+				{
+					if (symbol.detail != "function" && symbol.detail != "method")
+						continue;
+					const bool touched = std::any_of(changed.begin(), changed.end(), [&](const std::pair<int, int>& range) {
+						return range.first <= symbol.distance && range.second >= symbol.line;   // distance holds the end line
+					});
+					if (touched && inChange.insert(symbol.name).second)
+						file.functions.push_back({ symbol.name, symbol.detail, symbol.line, symbol.distance, {} });
+				}
+			}
+			report.files.push_back(std::move(file));
+		}
+
+		std::set<std::string> touchedNames;   // a caller that is itself in the change is reviewed anyway
+		for (const ReviewFile& file : report.files)
+			for (const ReviewFunction& function : file.functions)
+				touchedNames.insert(function.name);
+		for (ReviewFile& file : report.files)
+			for (ReviewFunction& function : file.functions)
+				for (const GraphRow& caller : graph.CallersOf(repositoryId, function.name, callersPerFunction * 2))
+					if (!touchedNames.count(caller.name) && static_cast<int>(function.callers.size()) < callersPerFunction)
+						function.callers.push_back({ caller.name, caller.relPath, caller.line });
+
+		std::ifstream rules(root / ".redsquirrel" / "review.md", std::ios::binary);
+		std::ostringstream text;
+		text << rules.rdbuf();
+		report.instructions = text.str();
+		return report;
+	}
+
+	std::string ReviewToMarkdown(const ReviewReport& report)
+	{
+		if (!report.error.empty())
+			return report.error;
+		int functions = 0;
+		int callers = 0;
+		for (const ReviewFile& file : report.files)
+			for (const ReviewFunction& function : file.functions)
+			{
+				++functions;
+				callers += static_cast<int>(function.callers.size());
+			}
+		std::string text = "---\nkind: rsreview\nbranch: " + report.branch + "\nhead: " + report.head + "\nbase: " + report.base + "\n---\n\n";
+		text += "# Review of " + report.branch + "\n\n";
+		text += std::to_string(report.files.size()) + " files changed, " + std::to_string(functions) + " functions touched, " +
+			std::to_string(callers) + " callers outside the change to check.\n\n";
+		text += "## Files\n\n| File | Change | + | - |\n|---|---|---|---|\n";
+		for (const ReviewFile& file : report.files)
+			text += "| `" + file.relPath + "` | " + file.status + " | " + std::to_string(file.added) + " | " + std::to_string(file.removed) + " |\n";
+		text += "\n## Checklist\n\n";
+		for (const ReviewFile& file : report.files)
+			for (const ReviewFunction& function : file.functions)
+			{
+				text += "- [ ] `" + function.name + "` (" + file.relPath + ":" + std::to_string(function.startLine) + ")\n";
+				for (const ReviewCaller& caller : function.callers)
+					text += "  - [ ] still right for `" + caller.name + "` (" + caller.relPath + ":" + std::to_string(caller.line) + ")\n";
+			}
+		if (functions == 0)
+			text += "No indexed functions are touched (only other files, or the index is behind).\n";
+		if (!report.instructions.empty())
+			text += "\n## Team review rules\n\n" + report.instructions + (report.instructions.back() == '\n' ? "" : "\n");
+		text += "\n```rs-report\n" + ReviewToJson(report).dump() + "\n```\n";
+		return text;
+	}
+
+	Json ReviewToJson(const ReviewReport& report)
+	{
+		Json files = Json::array();
+		for (const ReviewFile& file : report.files)
+		{
+			Json functions = Json::array();
+			for (const ReviewFunction& function : file.functions)
+			{
+				Json callers = Json::array();
+				for (const ReviewCaller& caller : function.callers)
+					callers.push_back({ { "name", caller.name }, { "path", caller.relPath }, { "line", caller.line } });
+				functions.push_back({ { "name", function.name }, { "kind", function.kind }, { "start", function.startLine },
+					{ "end", function.endLine }, { "callers", callers } });
+			}
+			files.push_back({ { "path", file.relPath }, { "status", file.status }, { "added", file.added }, { "removed", file.removed },
+				{ "functions", functions } });
+		}
+		return { { "kind", "rsreview" }, { "branch", report.branch }, { "head", report.head }, { "base", report.base }, { "files", files } };
+	}
+}

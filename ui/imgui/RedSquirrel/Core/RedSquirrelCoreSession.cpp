@@ -63,7 +63,7 @@ namespace redsquirrel
 		commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, root }, std::make_shared<ActivityLog>(dataFolder / "Activity"));
 		AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, root, active.retrieval.chunkContextLines });
 		AddGitCommands(*commands, root);
-		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence });
+		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		std::vector<std::string> agentTools = CodeCommandNames();
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself
 		tools = std::make_shared<ToolRegistry>();

@@ -1,6 +1,7 @@
 #include "RedSquirrelViewCommands.h"
 
 #include "RedSquirrelExplainView.h"
+#include "RedSquirrelReview.h"
 
 namespace redsquirrel
 {
@@ -28,6 +29,21 @@ namespace redsquirrel
 				result.data = ExplainToJson(view);
 				result.text = format == "mermaid" ? ExplainToMermaid(view) : format == "json" ? result.data.dump(1)
 					: format == "svg" ? ExportSvg(FigureOf(view)) : format == "html" ? ExplainToHtml(view) : ExplainToText(view);
+				return result;
+			} });
+
+		registry.Add({ "view", "review_changes",
+			"Prepare a review of the branch: changed files, touched functions, their callers to check, and the team's review rules.",
+			{ { "base", ParameterKind::Text, "Branch or commit to compare with; empty is main, then master", false, "", {}, {}, {} },
+			  { "format", ParameterKind::Choice, "markdown is the .rsreview.md file", false, "markdown", { "markdown", "json" }, {}, {} } },
+			CommandTier::Navigate, [sources](const Json& arguments)
+			{
+				const ReviewReport report = BuildReview(sources.graph, sources.repositoryId, sources.root, arguments["base"].get<std::string>());
+				if (!report.error.empty())
+					return CommandResult::Failed(report.error);
+				CommandResult result;
+				result.data = ReviewToJson(report);
+				result.text = arguments["format"] == "json" ? result.data.dump(1) : ReviewToMarkdown(report);
 				return result;
 			} });
 	}

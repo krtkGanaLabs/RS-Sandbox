@@ -60,6 +60,7 @@ add_library(RSCore STATIC
     Overview/RedSquirrelAtlas.cpp
     Overview/RedSquirrelExplainView.cpp
     Overview/RedSquirrelGraphLayout.cpp
+    Review/RedSquirrelReview.cpp
     Overview/RedSquirrelProfile.cpp
     Retrieval/RedSquirrelContextBuilder.cpp
     Retrieval/RedSquirrelContextSeed.cpp
@@ -118,6 +119,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Llm"
     "${CMAKE_CURRENT_SOURCE_DIR}/Overview"
     "${CMAKE_CURRENT_SOURCE_DIR}/Retrieval"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Review"
 )
 target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
@@ -167,6 +169,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelLlmTests.cpp
         Tests/RedSquirrelOverviewTests.cpp
         Tests/RedSquirrelResolverTests.cpp
+        Tests/RedSquirrelReviewTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp
