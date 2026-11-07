@@ -1,9 +1,20 @@
 #include "RedSquirrelChatTimeline.h"
 
+#include <cctype>
+
 namespace redsquirrel
 {
-	Phase RedSquirrelChatTimeline::PhaseForNode(std::string_view node)
+	Phase RedSquirrelChatTimeline::PhaseForNode(std::string_view nodeName)
 	{
+		// Flow node names ("Plan", "Approve change") and the older agent node ids ("await_plan").
+		std::string lower(nodeName);
+		for (char& character : lower)
+			character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+		const std::string_view node = lower;
+		if (node.substr(0, 7) == "approve")
+			return Phase::Review;
+		if (node == "change")
+			return Phase::Building;
 		if (node == "plan")
 			return Phase::Planning;
 		if (node.substr(0, 4) == "step" || node == "apply_change")
@@ -94,7 +105,7 @@ namespace redsquirrel
 		reply->streaming = false;
 	}
 
-	void RedSquirrelChatTimeline::OnContext(std::vector<Citation> files, int tokens)
+	void RedSquirrelChatTimeline::OnContext(std::vector<ChatCitation> files, int tokens)
 	{
 		ChatEntry* reply = ActiveReply();
 		if (reply == nullptr)
@@ -103,7 +114,7 @@ namespace redsquirrel
 		reply->contextTokens = tokens;
 	}
 
-	void RedSquirrelChatTimeline::OnAnswer(std::string text, std::vector<Citation> citations)
+	void RedSquirrelChatTimeline::OnAnswer(std::string text, std::vector<ChatCitation> citations)
 	{
 		ChatEntry* reply = ActiveReply();
 		if (reply == nullptr)

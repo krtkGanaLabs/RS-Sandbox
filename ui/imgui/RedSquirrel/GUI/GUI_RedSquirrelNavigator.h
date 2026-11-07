@@ -42,7 +42,7 @@ namespace redsquirrel
 		bool stale = false;
 	};
 
-	struct IndexProgress
+	struct IndexStatusView
 	{
 		bool running = false;
 		int filesParsed = 0;
@@ -56,14 +56,15 @@ namespace redsquirrel
 	{
 	public:
 		GUI_RedSquirrelNavigator(RedSquirrelBridge& bridge, GUI_RedSquirrelChat& chat, GUI_RedSquirrelCodeViewer& code,
-			std::function<void()> openSettings);
+			RedSquirrelCoreSession& session, std::function<void()> openSettings);
 
 		void Start();
+		void RefreshConversations();   // from RSCore, where the chat keeps them
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 		const std::string& RepositoryId() const { return repoId; }
 		const RepositoryRow* CurrentRepository() const;
-		const IndexProgress& Index() const { return index; }
+		const IndexStatusView& Index() const { return index; }
 
 	private:
 		void SelectRepository(const std::string& id);
@@ -80,6 +81,7 @@ namespace redsquirrel
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;
 		GUI_RedSquirrelCodeViewer& code;
+		RedSquirrelCoreSession& session;
 		std::function<void()> openSettings;
 
 		NavigatorSection active = NavigatorSection::Chats;
@@ -90,7 +92,7 @@ namespace redsquirrel
 		std::vector<RepositoryRow> repositories;
 		std::vector<ConversationRow> conversations;
 		std::vector<MemoryRow> memory;
-		IndexProgress index;
+		IndexStatusView index;
 		double nextIndexPoll = 0.0;
 
 		std::vector<ExplorerSolutionInput> solutions;

@@ -85,7 +85,7 @@ namespace redsquirrel
 					moveY[second] -= dy / distance * push;
 				}
 			}
-			for (const GraphEdge& edge : figure.edges)
+			for (const FigureEdge& edge : figure.edges)
 			{
 				const float dx = figure.nodes[edge.from].x - figure.nodes[edge.to].x;
 				const float dy = figure.nodes[edge.from].y - figure.nodes[edge.to].y;
@@ -165,7 +165,7 @@ namespace redsquirrel
 			minX - 20, minY - 20, maxX - minX + 40, maxY - minY + 40, minX - 20, minY - 20, maxX - minX + 40, maxY - minY + 40,
 			colors.background.c_str());
 		std::string svg = buffer;
-		for (const GraphEdge& edge : figure.edges)
+		for (const FigureEdge& edge : figure.edges)
 		{
 			const GraphNode& from = figure.nodes[edge.from];
 			const GraphNode& to = figure.nodes[edge.to];

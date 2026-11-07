@@ -19,7 +19,7 @@ namespace redsquirrel
 	enum class DecisionKind { Plan, Change };
 
 	// A file (and line, if known) an answer was based on.
-	struct Citation
+	struct ChatCitation
 	{
 		std::string relPath;
 		int line = 0;
@@ -30,7 +30,8 @@ namespace redsquirrel
 		DecisionKind kind = DecisionKind::Change;
 		std::string proposalId;      // for a change
 		std::string summary;         // plan title or change summary
-		std::string details;         // plan or diff payload as JSON text, drawn by the card
+		std::string details;         // plan or diff payload as JSON text, drawn by the card (older runs)
+		std::string text;            // the plan (Markdown) or the change (unified diff) of a flow run
 	};
 
 	struct ChatEntry
@@ -43,8 +44,8 @@ namespace redsquirrel
 		bool streaming = false;
 		bool failed = false;
 		bool cancelled = false;
-		std::vector<Citation> citations;
-		std::vector<Citation> contextFiles;   // what the question started with, found locally
+		std::vector<ChatCitation> citations;
+		std::vector<ChatCitation> contextFiles;   // what the question started with, found locally
 		int contextTokens = 0;
 		std::string traceId;      // what the run did, for the trace window
 		std::optional<PendingDecision> decision;
@@ -62,8 +63,8 @@ namespace redsquirrel
 		void BeginReply(std::string model);
 		void OnStage(std::string_view node, std::string detail);
 		void OnToken(std::string_view text);
-		void OnContext(std::vector<Citation> files, int tokens);
-		void OnAnswer(std::string text, std::vector<Citation> citations = {});
+		void OnContext(std::vector<ChatCitation> files, int tokens);
+		void OnAnswer(std::string text, std::vector<ChatCitation> citations = {});
 		void SetTraceId(std::string traceId);   // of the active reply
 		void OnDecision(PendingDecision decision);
 		void OnError(std::string message);

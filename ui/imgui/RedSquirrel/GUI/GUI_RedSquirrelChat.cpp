@@ -49,8 +49,9 @@ namespace redsquirrel
 		}
 	}
 
-	GUI_RedSquirrelChat::GUI_RedSquirrelChat(RedSquirrelBridge& bridgeToUse, const GUI_RedSquirrelSettings& settingsToUse)
-		: bridge(bridgeToUse), settings(settingsToUse)
+	GUI_RedSquirrelChat::GUI_RedSquirrelChat(RedSquirrelBridge& bridgeToUse, const GUI_RedSquirrelSettings& settingsToUse,
+		RedSquirrelCoreSession& sessionToUse)
+		: bridge(bridgeToUse), settings(settingsToUse), session(sessionToUse)
 	{
 	}
 
@@ -60,10 +61,11 @@ namespace redsquirrel
 		plans.clear();
 		diffs.clear();
 		markdown.clear();
+		decisionMarkdown.clear();
 		openContext.clear();
 		pinnedFiles.clear();
 		workingFiles.clear();
-		pendingQuestion.clear();
+		canTryAgain = false;
 		scrollToBottom = true;
 	}
 
@@ -81,7 +83,19 @@ namespace redsquirrel
 			return;
 		conversationId = id;
 		ResetView();
-		bridge.GetMessages(id);
+		if (session.IsOpen())
+		{
+			for (const MessageRecord& message : session.Conversations().Messages(id))
+			{
+				if (message.role == "user")
+					timeline.AddUserMessage(message.content);
+				else
+					timeline.AddFinishedReply(message.content, "");
+			}
+			// A plan or change that waited when the app closed carries on.
+			if (session.Chat().Reopen(id))
+				timeline.BeginReply("");
+		}
 		RefreshContext();
 	}
 
@@ -93,13 +107,16 @@ namespace redsquirrel
 		bridge.GetWorkingSet(conversationId);
 	}
 
-	void GUI_RedSquirrelChat::SetRepository(const std::string& newRepoId)
+	void GUI_RedSquirrelChat::SetRepository(const std::string& newRepoId, const std::string& rootPath)
 	{
 		if (newRepoId == repoId)
 			return;
 		repoId = newRepoId;
 		conversationId.clear();   // a conversation belongs to one repository
 		ResetView();
+		sessionError.clear();
+		if (!session.Open(FromUtf8(rootPath), sessionError))
+			timeline.AddNotice("The chat cannot open this repository: " + sessionError);
 	}
 
 	void GUI_RedSquirrelChat::Send()
@@ -107,17 +124,66 @@ namespace redsquirrel
 		const std::string question(input.data());
 		if (question.empty() || timeline.IsBusy() || repoId.empty())
 			return;
+		if (!session.IsOpen())
+		{
+			timeline.AddNotice(sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
+			return;
+		}
 		std::fill(input.begin(), input.end(), '\0');
-		timeline.AddUserMessage(question);
-		timeline.BeginReply(selectedModel.empty() ? "default model" : selectedModel);
 		scrollToBottom = true;
 		if (conversationId.empty())
 		{
-			pendingQuestion = question;
-			bridge.NewConversation(repoId, question.substr(0, 60));
-			return;
+			conversationId = session.Conversations().Create(session.RepositoryId(), question.substr(0, 60)).id;
+			if (conversationsChanged)
+				conversationsChanged();
 		}
-		bridge.Ask(conversationId, question, mode == ChatMode::Build ? "build" : "ask", selectedModel);
+		switch (session.Chat().Send(conversationId, selectedFlow, question, selectedModel))
+		{
+		case SendOutcome::Started:
+			timeline.AddUserMessage(question);
+			timeline.BeginReply(selectedFlow + (selectedModel.empty() ? "" : " · " + selectedModel));
+			canTryAgain = false;
+			break;
+		case SendOutcome::Steered:
+			timeline.AddNotice("Note for the running step: " + question);
+			break;
+		case SendOutcome::Busy:
+			timeline.AddNotice("A plan or change waits for your decision, or the last step failed; decide or try again first.");
+			break;
+		case SendOutcome::UnknownFlow:
+			timeline.AddNotice("There is no flow called " + selectedFlow + ".");
+			break;
+		}
+	}
+
+	void GUI_RedSquirrelChat::TryAgain()
+	{
+		if (!session.IsOpen() || !session.Chat().Continue(conversationId))
+			return;
+		canTryAgain = false;
+		timeline.BeginReply(selectedFlow);
+		scrollToBottom = true;
+	}
+
+	void GUI_RedSquirrelChat::TakeChatEvents()
+	{
+		if (!session.IsOpen())
+			return;
+		for (const ChatEvent& event : session.Chat().TakeEvents())
+		{
+			if (event.conversationId != conversationId)
+				continue;   // another conversation's run; it is saved and shows when that one opens
+			if (feed.Apply(event))
+				scrollToBottom = true;
+			if (event.kind == ChatEventKind::Paused)
+				canTryAgain = true;
+			if (event.kind == ChatEventKind::Finished)
+			{
+				RefreshContext();
+				if (conversationsChanged)
+					conversationsChanged();
+			}
+		}
 	}
 
 	bool GUI_RedSquirrelChat::CanUndo() const
@@ -178,61 +244,11 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::Decide(const char* decision)
 	{
 		const std::string note(revisionNote.data());
+		if (!session.IsOpen() || !session.Chat().Decide(conversationId, std::strcmp(decision, "approve") == 0, note))
+			return;
 		std::fill(revisionNote.begin(), revisionNote.end(), '\0');
 		timeline.ResolveDecision();
-		timeline.BeginReply(selectedModel.empty() ? "default model" : selectedModel);
-		scrollToBottom = true;
-		bridge.Resume(conversationId, decision, note);
-	}
-
-	void GUI_RedSquirrelChat::ShowDecision(const Json& interrupt)
-	{
-		PendingDecision decision;
-		if (interrupt.value("kind", "") == "plan_approval")
-		{
-			decision.kind = DecisionKind::Plan;
-			decision.summary = interrupt.contains("plan") ? interrupt["plan"].value("title", "Plan") : "Plan";
-			decision.details = interrupt.dump();   // plan and figure
-		}
-		else
-		{
-			decision.kind = DecisionKind::Change;
-			decision.proposalId = interrupt.value("proposal_id", "");
-			decision.summary = interrupt.value("rel_path", "");
-			decision.details = interrupt.contains("diff") ? interrupt["diff"].dump() : "{}";
-			// Show the plain diff now; the coloured one replaces it when it arrives.
-			diffs[decision.proposalId] = { DiffFileFromInterrupt(decision.summary,
-				interrupt.contains("diff") ? interrupt["diff"] : Json::object()) };
-			bridge.GetProposal(decision.proposalId);
-		}
-		timeline.OnDecision(std::move(decision));
-	}
-
-	void GUI_RedSquirrelChat::OnRunFinished(const Event& event)
-	{
-		if (!event.ok)
-		{
-			timeline.OnError(event.error.empty() ? "The run failed." : event.error);
-			return;
-		}
-		RefreshContext();   // the run may have read or edited more files
-		const Json& payload = event.payload;
-		timeline.SetTraceId(payload.value("trace_id", ""));
-		if (payload.value("status", "") == "cancelled")
-			timeline.OnCancelled();
-		else if (payload.value("status", "") == "awaiting_approval" && payload.contains("interrupt"))
-		{
-			ShowDecision(payload["interrupt"]);
-		}
-		else
-		{
-			std::vector<Citation> citations;
-			for (const Json& citation : payload.value("citations", Json::array()))
-				if (citation.is_object())
-					citations.push_back({ citation.value("rel_path", ""),
-						citation.contains("start_line") && citation["start_line"].is_number() ? citation["start_line"].get<int>() : 0 });
-			timeline.OnAnswer(payload.value("answer", ""), std::move(citations));
-		}
+		timeline.BeginReply(selectedFlow);
 		scrollToBottom = true;
 	}
 
@@ -240,23 +256,6 @@ namespace redsquirrel
 	{
 		switch (event.type)
 		{
-		case EventType::NewConversation:
-			if (!pendingQuestion.empty() && event.ok)
-			{
-				conversationId = event.payload.value("id", "");
-				bridge.Ask(conversationId, pendingQuestion, mode == ChatMode::Build ? "build" : "ask", selectedModel);
-				pendingQuestion.clear();
-			}
-			else if (!pendingQuestion.empty())
-			{
-				pendingQuestion.clear();
-				timeline.OnError(event.error);
-			}
-			break;
-		case EventType::AskStage:
-			if (event.ctxStr == conversationId)
-				timeline.OnStage(event.payload.value("node", ""), event.text);
-			break;
 		case EventType::PinList:
 			if (event.ctxStr == conversationId && event.ok)
 			{
@@ -279,43 +278,6 @@ namespace redsquirrel
 			if (event.ctxStr == conversationId)
 				RefreshContext();
 			break;
-		case EventType::AskContext:
-			if (event.ctxStr == conversationId)
-			{
-				std::vector<Citation> files;
-				for (const Json& file : event.payload.value("files", Json::array()))
-					files.push_back({ file.value("rel_path", ""), file.value("start_line", 0) });
-				timeline.OnContext(std::move(files), event.payload.value("tokens", 0));
-			}
-			break;
-		case EventType::AskToken:
-			if (event.ctxStr == conversationId)
-			{
-				timeline.OnToken(event.text);
-				scrollToBottom = true;
-			}
-			break;
-		case EventType::Messages:
-			if (event.ctxStr != conversationId || !event.ok || timeline.IsBusy())
-				break;
-			timeline.Clear();
-			for (const Json& message : event.payload)
-			{
-				if (message.value("role", "") == "user")
-					timeline.AddUserMessage(message.value("content", ""));
-				else
-					timeline.AddFinishedReply(message.value("content", ""), "");
-			}
-			bridge.GetPending(conversationId);   // a plan or change may still wait for a decision
-			scrollToBottom = true;
-			break;
-		case EventType::Pending:
-			if (event.ctxStr == conversationId && event.ok && event.payload.contains("interrupt") && !timeline.IsBusy())
-			{
-				timeline.BeginReply("");
-				ShowDecision(event.payload["interrupt"]);
-			}
-			break;
 		case EventType::Proposal:
 			if (event.ok)
 			{
@@ -336,11 +298,6 @@ namespace redsquirrel
 			else
 				timeline.AddNotice((event.type == EventType::Undo ? "Could not undo: " : "Could not redo: ") + event.error);
 			scrollToBottom = true;
-			break;
-		case EventType::Ask:
-		case EventType::Resume:
-			if (event.ctxStr == conversationId)
-				OnRunFinished(event);
 			break;
 		default:
 			break;
@@ -375,6 +332,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::Draw(const RedSquirrelTheme& theme)
 	{
+		TakeChatEvents();   // before drawing, also while the window is hidden, so no event waits
 		UpdateMascot(ImGui::GetTime());
 		if (!ImGui::Begin(ICON_FA_COMMENTS "  Chat###RedSquirrel/Chat"))
 		{
@@ -437,6 +395,17 @@ namespace redsquirrel
 	}
 
 	// Parsed again only when the text grew (streaming), never per frame.
+	const std::vector<MarkdownBlock>& GUI_RedSquirrelChat::DecisionMarkdownFor(size_t index, const std::string& text)
+	{
+		ParsedText& parsed = decisionMarkdown[index];
+		if (parsed.length != text.size() || parsed.blocks.empty())
+		{
+			parsed.blocks = ParseMarkdown(text);
+			parsed.length = text.size();
+		}
+		return parsed.blocks;
+	}
+
 	const std::vector<MarkdownBlock>& GUI_RedSquirrelChat::MarkdownFor(size_t index, const std::string& text)
 	{
 		ParsedText& parsed = markdown[index];
@@ -546,7 +515,7 @@ namespace redsquirrel
 		ImGui::PopStyleVar(2);
 	}
 
-	void GUI_RedSquirrelChat::DrawFileChips(const RedSquirrelTheme& theme, const std::vector<Citation>& files, float width)
+	void GUI_RedSquirrelChat::DrawFileChips(const RedSquirrelTheme& theme, const std::vector<ChatCitation>& files, float width)
 	{
 		// Chips that wrap like words; each opens its file at the line.
 		const float right = ImGui::GetCursorScreenPos().x + width - theme.metrics.Space(3) * 2.0f;
@@ -554,7 +523,7 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
 		for (size_t chip = 0; chip < files.size(); ++chip)
 		{
-			const Citation& file = files[chip];
+			const ChatCitation& file = files[chip];
 			const size_t slash = file.relPath.rfind('/');
 			std::string label = std::string(ICON_FA_FILE_CODE " ") + (slash == std::string::npos ? file.relPath : file.relPath.substr(slash + 1));
 			if (file.line > 0)
@@ -624,11 +593,37 @@ namespace redsquirrel
 		});
 	}
 
+	void GUI_RedSquirrelChat::DrawFlowDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index)
+	{
+		// A flow run's plan is Markdown and its change a unified diff, both straight from the agent.
+		if (decision.kind == DecisionKind::Plan)
+		{
+			ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_LIST_CHECK "  %s", decision.summary.c_str());
+			DrawMarkdown(theme, DecisionMarkdownFor(index, decision.text), ImGui::GetContentRegionAvail().x, codeFont);
+			return;
+		}
+		ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_CODE_COMPARE "  %s", decision.summary.c_str());
+		const std::vector<DiffFile> files = FilesFromUnified(decision.text);
+		if (files.empty())
+		{
+			// No diff in the answer: show what the agent wrote instead.
+			DrawMarkdown(theme, DecisionMarkdownFor(index, decision.text), ImGui::GetContentRegionAvail().x, codeFont);
+			return;
+		}
+		ImGui::SameLine();
+		if (ImGui::SmallButton(ICON_FA_UP_RIGHT_FROM_SQUARE " Full view") && openDiff)
+			openDiff(decision.summary, files);
+		for (const DiffFile& file : files)
+			DrawDiffFile(theme, file, codeFont);
+	}
+
 	void GUI_RedSquirrelChat::DrawDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index)
 	{
 		ImGui::PushID(static_cast<int>(index));
 		ImGui::Spacing();
-		if (decision.kind == DecisionKind::Plan)
+		if (!decision.text.empty())
+			DrawFlowDecision(theme, decision, index);
+		else if (decision.kind == DecisionKind::Plan)
 		{
 			auto plan = plans.find(index);
 			if (plan == plans.end())
@@ -678,39 +673,52 @@ namespace redsquirrel
 			ImGui::SameLine();
 		}
 
-		// Model: only checked models can be chosen.
+		// Flow: what runs for a question (Ask, Build, team and personal flows).
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(160.0f));
+		if (ImGui::BeginCombo("##RedSquirrelFlow", selectedFlow.c_str()))
+		{
+			if (session.IsOpen())
+			{
+				for (const FlowEntry& flow : session.Flows())
+				{
+					const char* origin = flow.origin == FlowOrigin::Team ? "  (team)" : flow.origin == FlowOrigin::Personal ? "  (mine)" : "";
+					if (ImGui::Selectable((flow.name + origin).c_str(), flow.name == selectedFlow))
+						selectedFlow = flow.name;
+					if (!flow.description.empty() && ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", flow.description.c_str());
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		// Model: for the agents of a flow that name none themselves.
+		ImGui::SameLine();
 		const std::string label = selectedModel.empty() ? std::string("default model") : selectedModel;
-		ImGui::SetNextItemWidth(theme.metrics.Scaled(240.0f));
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(200.0f));
 		if (ImGui::BeginCombo("##RedSquirrelModel", label.c_str()))
 		{
 			if (ImGui::Selectable("default model", selectedModel.empty()))
 				selectedModel.clear();
-			for (const ModelRow& model : settings.Models())
-			{
-				ImGui::BeginDisabled(model.state != StatusState::Ready);
-				if (ImGui::Selectable(model.target.c_str(), model.target == selectedModel))
-					selectedModel = model.target;
-				ImGui::EndDisabled();
-				if (model.state != StatusState::Ready && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Check this model in Settings first.");
-			}
+			if (session.IsOpen())
+				for (const std::string& name : session.ProviderNames())
+					if (ImGui::Selectable(name.c_str(), name == selectedModel))
+						selectedModel = name;
 			ImGui::EndCombo();
 		}
-		ImGui::SameLine();
-		bool modelReady = selectedModel.empty();
-		for (const ModelRow& model : settings.Models())
-			if (model.target == selectedModel && model.state == StatusState::Ready)
-				modelReady = true;
-		StatusDot(theme, modelReady ? StatusState::Ready : StatusState::Unchecked,
-			modelReady ? "Ready" : "Not checked");
 
-		// Mode: Ask reads only, Build plans and proposes changes for review.
-		ImGui::SameLine(0.0f, theme.metrics.Space(4));
-		if (ImGui::RadioButton("Ask", mode == ChatMode::Ask))
-			mode = ChatMode::Ask;
-		ImGui::SameLine();
-		if (ImGui::RadioButton("Build", mode == ChatMode::Build))
-			mode = ChatMode::Build;
+		if (canTryAgain && !timeline.IsBusy())
+		{
+			ImGui::SameLine(0.0f, theme.metrics.Space(4));
+			if (ImGui::Button(ICON_FA_ROTATE_RIGHT "  Try again"))
+				TryAgain();
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Runs the step that failed once more; the steps before it are kept.");
+		}
+		if (session.IsOpen() && session.Chat().NoteWaiting(conversationId))
+		{
+			ImGui::SameLine(0.0f, theme.metrics.Space(4));
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_ENVELOPE "  note waiting for the next step");
+		}
 
 		if (const auto phase = timeline.CurrentPhase())
 		{
@@ -747,7 +755,8 @@ namespace redsquirrel
 		ImGui::PopStyleVar();
 		if (clicked && busy)
 		{
-			bridge.Cancel(conversationId);
+			if (session.IsOpen())
+				session.Chat().Cancel(conversationId);
 			stopping = true;
 		}
 		else if (submitted || clicked)

@@ -67,9 +67,18 @@ namespace redsquirrel
 	}
 
 	GUI_RedSquirrelNavigator::GUI_RedSquirrelNavigator(RedSquirrelBridge& bridgeToUse, GUI_RedSquirrelChat& chatToUse,
-		GUI_RedSquirrelCodeViewer& codeToUse, std::function<void()> openSettingsWindow)
-		: bridge(bridgeToUse), chat(chatToUse), code(codeToUse), openSettings(std::move(openSettingsWindow))
+		GUI_RedSquirrelCodeViewer& codeToUse, RedSquirrelCoreSession& sessionToUse, std::function<void()> openSettingsWindow)
+		: bridge(bridgeToUse), chat(chatToUse), code(codeToUse), session(sessionToUse), openSettings(std::move(openSettingsWindow))
 	{
+	}
+
+	void GUI_RedSquirrelNavigator::RefreshConversations()
+	{
+		conversations.clear();
+		if (!session.IsOpen())
+			return;
+		for (const ConversationRecord& conversation : session.Conversations().List(session.RepositoryId()))
+			conversations.push_back({ conversation.id, conversation.title, conversation.updatedAt, false });
 	}
 
 	void GUI_RedSquirrelNavigator::Start()
@@ -89,9 +98,10 @@ namespace redsquirrel
 		allFiles.clear();
 		RebuildExplorer();
 		index = {};
-		chat.SetRepository(id);
+		const RepositoryRow* row = CurrentRepository();
+		chat.SetRepository(id, row != nullptr ? row->rootPath : std::string());
 		code.SetRepository(id);
-		bridge.ListConversations(id);
+		RefreshConversations();
 		bridge.GetIndexStatus(id);
 		bridge.Recall(id, "");
 		bridge.GetSolution(id);
@@ -201,17 +211,6 @@ namespace redsquirrel
 			if (folderView)
 				RebuildExplorer();
 			break;
-		case EventType::NewConversation:
-			if (event.ok)
-				bridge.ListConversations(repoId);
-			break;
-		case EventType::ListConversations:
-			if (event.ctxRepo != repoId || !event.ok)
-				break;
-			conversations.clear();
-			for (const Json& item : event.payload)
-				conversations.push_back({ Text(item, "id"), Text(item, "title"), Text(item, "updated_at"), item.value("archived", false) });
-			break;
 		case EventType::Recall:
 			if (event.ctxRepo != repoId || !event.ok)
 				break;
@@ -222,10 +221,7 @@ namespace redsquirrel
 		case EventType::Ask:
 		case EventType::Resume:
 			if (event.ok && !repoId.empty())
-			{
-				bridge.ListConversations(repoId);
 				bridge.Recall(repoId, memoryQuery.data());
-			}
 			break;
 		default:
 			break;

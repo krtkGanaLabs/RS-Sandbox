@@ -7,8 +7,8 @@
 namespace redsquirrel
 {
 	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
-		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings), code(bridgeToUse, chat),
-		  navigator(bridgeToUse, chat, code, [this] { settings.Open(); }), atlas(bridgeToUse, chat)
+		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings, session), code(bridgeToUse, chat),
+		  navigator(bridgeToUse, chat, code, session, [this] { settings.Open(); }), atlas(bridgeToUse, chat)
 	{
 	}
 
@@ -17,6 +17,7 @@ namespace redsquirrel
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
+		chat.SetConversationsChanged([this] { navigator.RefreshConversations(); });
 		chat.SetOpenTrace([this](const std::string& traceId) {
 			tracePanel.Show(traceId);
 			bridge.GetTrace(traceId);
@@ -89,7 +90,7 @@ namespace redsquirrel
 				ImGui::TextColored(muted, ICON_FA_CODE_BRANCH "  %s", repository ? repository->name.c_str() : "No repository");
 				if (repository != nullptr)
 				{
-					const IndexProgress& index = navigator.Index();
+					const IndexStatusView& index = navigator.Index();
 					ImGui::SameLine(0.0f, current.metrics.Space(5));
 					if (index.running)
 						ImGui::TextColored(muted, ICON_FA_ARROWS_ROTATE "  Indexing %d / %d", index.filesParsed, index.filesTotal);

@@ -53,6 +53,9 @@ namespace redsquirrel
 
 	// Fallback when only the unified text is known (no colours, numbers from the @@ headers).
 	std::vector<DiffRow> RowsFromUnified(std::string_view unified);
+	// A unified diff over several files, one DiffFile each, named by its "+++ b/<path>" line;
+	// text before the first file (a summary line) is left out.
+	std::vector<DiffFile> FilesFromUnified(std::string_view unified);
 
 	// For a removed block followed by an added block, marks what changed inside each
 	// line pair (common start and end stay plain). Used when the core sent no spans.

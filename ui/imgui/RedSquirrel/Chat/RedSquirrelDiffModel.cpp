@@ -239,4 +239,51 @@ namespace redsquirrel
 		MarkChangedWords(rows);
 		return rows;
 	}
+
+	std::vector<DiffFile> FilesFromUnified(std::string_view unified)
+	{
+		std::vector<DiffFile> files;
+		std::string current;   // the diff text of the file being read, headers included
+		std::string relPath;
+		const auto flush = [&]
+		{
+			if (relPath.empty())
+				return;
+			DiffFile file;
+			file.relPath = relPath;
+			file.rows = RowsFromUnified(current);
+			for (const DiffRow& row : file.rows)
+			{
+				file.added += row.kind == DiffRowKind::Added ? 1 : 0;
+				file.removed += row.kind == DiffRowKind::Removed ? 1 : 0;
+			}
+			files.push_back(std::move(file));
+		};
+		std::string_view previous;
+		while (!unified.empty())
+		{
+			const size_t end = unified.find('\n');
+			const std::string_view line = unified.substr(0, end);
+			unified = end == std::string_view::npos ? std::string_view() : unified.substr(end + 1);
+			if (line.rfind("+++ ", 0) == 0 && previous.rfind("--- ", 0) == 0)
+			{
+				// The "--- " line went into the previous file; take it back out.
+				if (!current.empty())
+					current.resize(current.size() - previous.size() - 1);
+				flush();
+				std::string_view path = line.substr(4);
+				if (path.rfind("b/", 0) == 0)
+					path.remove_prefix(2);
+				while (!path.empty() && (path.back() == '\r' || path.back() == ' '))
+					path.remove_suffix(1);
+				relPath = std::string(path);
+				current.clear();
+			}
+			else if (!relPath.empty() || line.rfind("--- ", 0) == 0)
+				current.append(line).append("\n");
+			previous = line;
+		}
+		flush();
+		return files;
+	}
 }

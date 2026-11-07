@@ -36,6 +36,7 @@ namespace redsquirrel
 
 		RedSquirrelBridge& bridge;
 		std::unique_ptr<GUI_RedSquirrelThemeRuntime> theme;
+		RedSquirrelCoreSession session;   // before the panels that use it, so it outlives them
 		GUI_RedSquirrelSettings settings;
 		GUI_RedSquirrelChat chat;
 		GUI_RedSquirrelCodeViewer code;

@@ -19,7 +19,7 @@ namespace redsquirrel
 		bool pinned = false;    // placed by the person; layout keeps it
 	};
 
-	struct GraphEdge
+	struct FigureEdge
 	{
 		size_t from = 0;
 		size_t to = 0;
@@ -29,7 +29,7 @@ namespace redsquirrel
 	struct GraphFigure
 	{
 		std::vector<GraphNode> nodes;
-		std::vector<GraphEdge> edges;
+		std::vector<FigureEdge> edges;
 
 		std::optional<size_t> IndexOf(std::string_view id) const;
 		// Adds the edge when both ends exist; returns false otherwise.

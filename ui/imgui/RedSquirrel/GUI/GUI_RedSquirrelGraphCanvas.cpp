@@ -109,7 +109,7 @@ namespace redsquirrel
 			theme.metrics.Scaled(theme.metrics.radiusMedium));
 
 		const ImU32 edgeColor = ToU32(theme.Get(Token::TextMuted));
-		for (const GraphEdge& edge : figure.edges)
+		for (const FigureEdge& edge : figure.edges)
 		{
 			const GraphNode& from = figure.nodes[edge.from];
 			const GraphNode& to = figure.nodes[edge.to];

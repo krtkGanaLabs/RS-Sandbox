@@ -11,7 +11,9 @@
 #include "GUI_RedSquirrelMascot.h"
 #include "GUI_RedSquirrelReviewCards.h"
 #include "GUI_RedSquirrelSettings.h"
+#include "RedSquirrelChatFeed.h"
 #include "RedSquirrelChatTimeline.h"
+#include "RedSquirrelCoreSession.h"
 
 namespace redsquirrel
 {
@@ -23,16 +25,16 @@ namespace redsquirrel
 		bool edited = false;
 	};
 
-	enum class ChatMode { Ask, Build };
-
-	// The chat window: messages with phases and decisions, the pills and the input.
-	// UI thread only; all work goes through the bridge and returns as events.
+	// The chat window: messages with phases and decisions, the pills and the input. Questions run
+	// as flows in RSCore (the session's chat service); their events are taken once per frame.
+	// Pins, the working set and undo still go through the bridge. UI thread only.
 	class GUI_RedSquirrelChat
 	{
 	public:
-		GUI_RedSquirrelChat(RedSquirrelBridge& bridge, const GUI_RedSquirrelSettings& settings);
+		GUI_RedSquirrelChat(RedSquirrelBridge& bridge, const GUI_RedSquirrelSettings& settings, RedSquirrelCoreSession& session);
 
-		void SetRepository(const std::string& repoId);
+		// The repository and its folder; the session opens the folder for the chat.
+		void SetRepository(const std::string& repoId, const std::string& rootPath);
 		void OpenConversation(const std::string& id);
 		void StartNewConversation();
 		const std::string& ConversationId() const { return conversationId; }
@@ -55,6 +57,8 @@ namespace redsquirrel
 		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
 		void SetOpenDiff(std::function<void(const std::string&, const std::vector<DiffFile>&)> open) { openDiff = std::move(open); }
 		void SetOpenTrace(std::function<void(const std::string&)> open) { openTrace = std::move(open); }
+		// Called when a conversation was created or got a new reply, so lists can refresh.
+		void SetConversationsChanged(std::function<void()> changed) { conversationsChanged = std::move(changed); }
 		const std::string& SelectedModel() const { return selectedModel; }
 
 	private:
@@ -66,25 +70,30 @@ namespace redsquirrel
 		void DrawContextRow(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index, float width);
 		void DrawContextChips(const RedSquirrelTheme& theme);
 		void RefreshContext();
-		void DrawFileChips(const RedSquirrelTheme& theme, const std::vector<Citation>& files, float width);
+		void DrawFileChips(const RedSquirrelTheme& theme, const std::vector<ChatCitation>& files, float width);
 		void DrawInput(const RedSquirrelTheme& theme);
 		void Send();
 		void Decide(const char* decision);
-		void OnRunFinished(const Event& event);
-		void ShowDecision(const Json& interrupt);
+		void TryAgain();
+		void TakeChatEvents();
+		void DrawFlowDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index);
 		void ResetView();
 		void UpdateMascot(double now);
 		void HandleShortcuts();
 		const std::vector<MarkdownBlock>& MarkdownFor(size_t index, const std::string& text);
+		const std::vector<MarkdownBlock>& DecisionMarkdownFor(size_t index, const std::string& text);
 
 		RedSquirrelBridge& bridge;
 		const GUI_RedSquirrelSettings& settings;
+		RedSquirrelCoreSession& session;
 		RedSquirrelChatTimeline timeline;
+		RedSquirrelChatFeed feed{ timeline };
 		std::string repoId;
 		std::string conversationId;
-		std::string pendingQuestion;     // waiting for the conversation to be created
-		std::string selectedModel;       // provider:model, empty = default profile
-		ChatMode mode = ChatMode::Ask;
+		std::string sessionError;        // why the repository could not be opened for the chat
+		std::string selectedModel;       // a provider name from the settings, empty = the default
+		std::string selectedFlow = "Ask";
+		bool canTryAgain = false;        // the last run paused on an error
 		std::array<char, 8192> input{};
 		std::array<char, 1024> revisionNote{};
 		bool scrollToBottom = false;
@@ -98,12 +107,14 @@ namespace redsquirrel
 		std::function<void(const std::string&, int)> openFile;
 		std::function<void(const std::string&, const std::vector<DiffFile>&)> openDiff;
 		std::function<void(const std::string&)> openTrace;
+		std::function<void()> conversationsChanged;
 		ImFont* codeFont = nullptr;
 		std::map<size_t, PlanView> plans;                                   // by timeline entry
 		std::unordered_map<std::string, std::vector<DiffFile>> diffs;      // by proposal id
 		struct ParsedText { size_t length = 0; std::vector<MarkdownBlock> blocks; };
 		std::unordered_set<size_t> openContext;                             // replies showing their starting files
 		std::unordered_map<size_t, ParsedText> markdown;                    // by timeline entry
+		std::unordered_map<size_t, ParsedText> decisionMarkdown;            // plans of flow runs, by timeline entry
 		double idleAfter = 0.0;
 	};
 }

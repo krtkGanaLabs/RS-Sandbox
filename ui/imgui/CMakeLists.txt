@@ -9,7 +9,7 @@ project(RedSquirrelApp LANGUAGES CXX RC)
 # you drop into third_party/ by hand (see third_party/README.md).
 # ---------------------------------------------------------------------------
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)   # RSCore needs C++20, like APACE
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -93,6 +93,10 @@ redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/Roboto-Medium.ttf" RedSquirrelFon
 redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/FontAwesome7-Solid-900.otf" RedSquirrelFontAwesomeSolid)
 add_custom_target(RedSquirrelEmbeddedAssets DEPENDS ${REDSQUIRREL_EMBEDDED_HEADERS})
 
+# --- RSCore -----------------------------------------------------------------
+# The C++ core: index, retrieval, flows, models, chat. Pass SQLITE_DIR as for RSCore itself.
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../RSCore" RSCore)
+
 # --- targets ----------------------------------------------------------------
 # Async logger (from GEAR). Standard library only, so it can move into APACE as is.
 add_library(RedSquirrelGearLog STATIC RedSquirrel/Logger/RedSquirrelGearLog.cpp)
@@ -103,9 +107,9 @@ add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSq
 target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Theme")
 
 # Chat timeline: what the chat shows, kept apart from drawing so it is unit-tested.
-add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Atlas/RedSquirrelGraphLayout.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp)
-target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Atlas" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
-target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme)
+add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Atlas/RedSquirrelGraphLayout.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp)
+target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Atlas" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
+target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme RSCore)
 
 # Everything RedSquirrel draws, plus the Python bridge. ImGui itself is NOT in here:
 # the standalone app compiles its own copy, and inside APACE the plugin uses APACE's.
@@ -187,7 +191,9 @@ install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
 option(REDSQUIRREL_BUILD_TESTS "Build the GoogleTest unit tests" OFF)
 if(REDSQUIRREL_BUILD_TESTS)
     set(GTEST_ROOT "" CACHE PATH "Local googletest source folder")
-    if(GTEST_ROOT AND EXISTS "${GTEST_ROOT}/src/gtest-all.cc")
+    if(TARGET GTest::gtest_main)
+        set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)   # the googletest RSCore already builds
+    elseif(GTEST_ROOT AND EXISTS "${GTEST_ROOT}/src/gtest-all.cc")
         add_library(RedSquirrelGTest STATIC "${GTEST_ROOT}/src/gtest-all.cc" "${GTEST_ROOT}/src/gtest_main.cc")
         target_include_directories(RedSquirrelGTest PUBLIC "${GTEST_ROOT}/include" PRIVATE "${GTEST_ROOT}")
         set(REDSQUIRREL_GTEST_LIBS RedSquirrelGTest)
@@ -195,7 +201,7 @@ if(REDSQUIRREL_BUILD_TESTS)
         find_package(GTest REQUIRED)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelGraphLayoutTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp)
+    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelGraphLayoutTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp)
     target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)
