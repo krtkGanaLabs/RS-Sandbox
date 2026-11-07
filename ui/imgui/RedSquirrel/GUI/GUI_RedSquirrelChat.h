@@ -15,6 +15,14 @@
 
 namespace redsquirrel
 {
+	// A file the next question starts with: pinned by the person or used earlier in the chat.
+	struct ContextFile
+	{
+		std::string relPath;
+		bool pinned = false;
+		bool edited = false;
+	};
+
 	enum class ChatMode { Ask, Build };
 
 	// The chat window: messages with phases and decisions, the pills and the input.
@@ -56,6 +64,8 @@ namespace redsquirrel
 		void DrawDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index);
 		void DrawPills(const RedSquirrelTheme& theme);
 		void DrawContextRow(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index, float width);
+		void DrawContextChips(const RedSquirrelTheme& theme);
+		void RefreshContext();
 		void DrawFileChips(const RedSquirrelTheme& theme, const std::vector<Citation>& files, float width);
 		void DrawInput(const RedSquirrelTheme& theme);
 		void Send();
@@ -81,6 +91,8 @@ namespace redsquirrel
 		GUI_RedSquirrelMascot mascot;
 		bool wasBusy = false;
 		bool stopping = false;
+		std::vector<ContextFile> pinnedFiles;
+		std::vector<ContextFile> workingFiles;
 		bool historyBusy = false;   // an undo or redo is on its way
 		bool focusInput = false;
 		std::function<void(const std::string&, int)> openFile;

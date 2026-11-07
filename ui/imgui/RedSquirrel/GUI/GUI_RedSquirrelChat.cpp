@@ -61,6 +61,8 @@ namespace redsquirrel
 		diffs.clear();
 		markdown.clear();
 		openContext.clear();
+		pinnedFiles.clear();
+		workingFiles.clear();
 		pendingQuestion.clear();
 		scrollToBottom = true;
 	}
@@ -80,6 +82,15 @@ namespace redsquirrel
 		conversationId = id;
 		ResetView();
 		bridge.GetMessages(id);
+		RefreshContext();
+	}
+
+	void GUI_RedSquirrelChat::RefreshContext()
+	{
+		if (conversationId.empty())
+			return;
+		bridge.ListPins(conversationId);
+		bridge.GetWorkingSet(conversationId);
 	}
 
 	void GUI_RedSquirrelChat::SetRepository(const std::string& newRepoId)
@@ -204,6 +215,7 @@ namespace redsquirrel
 			timeline.OnError(event.error.empty() ? "The run failed." : event.error);
 			return;
 		}
+		RefreshContext();   // the run may have read or edited more files
 		const Json& payload = event.payload;
 		timeline.SetTraceId(payload.value("trace_id", ""));
 		if (payload.value("status", "") == "cancelled")
@@ -244,6 +256,28 @@ namespace redsquirrel
 		case EventType::AskStage:
 			if (event.ctxStr == conversationId)
 				timeline.OnStage(event.payload.value("node", ""), event.text);
+			break;
+		case EventType::PinList:
+			if (event.ctxStr == conversationId && event.ok)
+			{
+				pinnedFiles.clear();
+				for (const Json& pin : event.payload)
+					pinnedFiles.push_back({ pin.value("rel_path", ""), true, false });
+			}
+			break;
+		case EventType::WorkingSet:
+			if (event.ctxStr == conversationId && event.ok)
+			{
+				workingFiles.clear();
+				for (const Json& file : event.payload)
+					workingFiles.push_back({ file.value("rel_path", ""), false, file.value("source", "") == "edited" });
+			}
+			break;
+		case EventType::PinAdd:
+		case EventType::PinRemove:
+		case EventType::WorkingSetExclude:
+			if (event.ctxStr == conversationId)
+				RefreshContext();
 			break;
 		case EventType::AskContext:
 			if (event.ctxStr == conversationId)
@@ -348,10 +382,12 @@ namespace redsquirrel
 			return;
 		}
 		HandleShortcuts();
-		const float footerHeight = ImGui::GetFrameHeightWithSpacing() * 5.0f + theme.metrics.Space(4);
+		const bool hasContext = !pinnedFiles.empty() || !workingFiles.empty();
+		const float footerHeight = ImGui::GetFrameHeightWithSpacing() * (hasContext ? 6.0f : 5.0f) + theme.metrics.Space(4);
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
 			DrawMessages(theme);
 		ImGui::EndChild();
+		DrawContextChips(theme);
 		DrawPills(theme);
 		DrawInput(theme);
 		ImGui::End();
@@ -435,6 +471,79 @@ namespace redsquirrel
 		if (open)
 			DrawFileChips(theme, entry.contextFiles, width);
 		ImGui::PopID();
+	}
+
+	void GUI_RedSquirrelChat::DrawContextChips(const RedSquirrelTheme& theme)
+	{
+		std::vector<const ContextFile*> shown;
+		for (const ContextFile& file : pinnedFiles)
+			shown.push_back(&file);
+		for (const ContextFile& file : workingFiles)
+		{
+			const bool alsoPinned = std::any_of(pinnedFiles.begin(), pinnedFiles.end(),
+				[&](const ContextFile& pin) { return pin.relPath == file.relPath; });
+			if (!alsoPinned)
+				shown.push_back(&file);
+		}
+		if (shown.empty())
+			return;
+		const size_t maxChips = 8;
+		const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(theme.metrics.Space(1), ImGui::GetStyle().ItemSpacing.y));
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface1)));
+		ImGui::PushID("##context");
+		for (size_t chip = 0; chip < shown.size() && chip < maxChips; ++chip)
+		{
+			const ContextFile& file = *shown[chip];
+			const size_t slash = file.relPath.rfind('/');
+			const char* icon = file.pinned ? ICON_FA_THUMBTACK : file.edited ? ICON_FA_PEN : ICON_FA_EYE;
+			const std::string label = std::string(icon) + " " + (slash == std::string::npos ? file.relPath : file.relPath.substr(slash + 1));
+			const float padding = ImGui::GetStyle().FramePadding.x * 2.0f;
+			const float chipWidth = ImGui::CalcTextSize(label.c_str()).x + ImGui::CalcTextSize(ICON_FA_XMARK).x + padding * 2.0f;
+			if (chip > 0)
+			{
+				ImGui::SameLine();
+				if (ImGui::GetCursorScreenPos().x + chipWidth > right)
+					ImGui::NewLine();
+			}
+			ImGui::PushID(static_cast<int>(chip));
+			if (ImGui::SmallButton(label.c_str()) && openFile)
+				openFile(file.relPath, 0);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s\n%s", file.relPath.c_str(),
+					file.pinned ? "Pinned by you" : file.edited ? "Edited in this chat" : "Read in this chat");
+			ImGui::SameLine(0.0f, 0.0f);
+			ImGui::PushStyleColor(ImGuiCol_Text, muted);
+			const bool remove = ImGui::SmallButton(ICON_FA_XMARK);
+			ImGui::PopStyleColor();
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip(file.pinned ? "Unpin" : "Leave out of the next questions");
+			if (remove && !timeline.IsBusy())
+			{
+				if (file.pinned)
+					bridge.RemovePin(conversationId, file.relPath);
+				else
+					bridge.ExcludeFromWorkingSet(conversationId, file.relPath);
+			}
+			ImGui::PopID();
+		}
+		if (shown.size() > maxChips)
+		{
+			ImGui::SameLine();
+			ImGui::TextColored(muted, "+%d", static_cast<int>(shown.size() - maxChips));
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::BeginTooltip();
+				for (size_t rest = maxChips; rest < shown.size(); ++rest)
+					ImGui::TextUnformatted(shown[rest]->relPath.c_str());
+				ImGui::EndTooltip();
+			}
+		}
+		ImGui::PopID();
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar(2);
 	}
 
 	void GUI_RedSquirrelChat::DrawFileChips(const RedSquirrelTheme& theme, const std::vector<Citation>& files, float width)
