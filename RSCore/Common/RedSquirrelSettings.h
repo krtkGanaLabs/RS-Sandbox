@@ -30,6 +30,7 @@ namespace redsquirrel
 			"DerivedData", "Pods", "Carthage", "packages", "node_modules", "ThirdParty", "third_party",
 			"extern", "external", "vendor" };
 		std::uintmax_t maxFileBytes = 2'000'000;
+		int parseThreads = 0;             // 0: one per processor core
 		bool watch = true;                // reindex changed files in the background
 		double watchIntervalSeconds = 3.0;
 		double watchSettleSeconds = 1.5;  // wait this long after the last change

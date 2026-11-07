@@ -3,8 +3,11 @@
 #include <memory>
 
 #include "RedSquirrelDatabase.h"
+#include "RedSquirrelFileStore.h"
+#include "RedSquirrelIndexRunStore.h"
 #include "RedSquirrelRepositoryStore.h"
 #include "RedSquirrelSettings.h"
+#include "RedSquirrelSymbolStore.h"
 #include "RedSquirrelWorkingSetStore.h"
 
 namespace redsquirrel
@@ -25,6 +28,9 @@ namespace redsquirrel
 		const CoreSettings& Settings() const { return settings; }
 		RepositoryStore& Repositories() { return *repositories; }
 		WorkingSetStore& WorkingSet() { return *workingSet; }
+		FileStore& Files() { return *files; }
+		SymbolStore& Symbols() { return *symbols; }
+		IndexRunStore& IndexRuns() { return *indexRuns; }
 
 		RSCore(const RSCore&) = delete;
 		RSCore& operator=(const RSCore&) = delete;
@@ -37,5 +43,8 @@ namespace redsquirrel
 		std::unique_ptr<Database> database;
 		std::unique_ptr<RepositoryStore> repositories;
 		std::unique_ptr<WorkingSetStore> workingSet;
+		std::unique_ptr<FileStore> files;
+		std::unique_ptr<SymbolStore> symbols;
+		std::unique_ptr<IndexRunStore> indexRuns;
 	};
 }

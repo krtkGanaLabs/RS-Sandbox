@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <ctime>
 #include <initializer_list>
+#include <random>
+#include <string>
 
 #include "RedSquirrelHash.h"
 
@@ -49,6 +51,20 @@ namespace redsquirrel
 	std::string FileId(std::string_view repositoryId, std::string_view relPath)
 	{
 		return Digest({ "file", repositoryId, NormalisePath(relPath) });
+	}
+
+	std::string SymbolId(std::string_view fileId, std::string_view qualifiedName, std::string_view kind, int startLine)
+	{
+		return Digest({ "sym", fileId, qualifiedName, kind, std::to_string(startLine) });
+	}
+
+	std::string RandomId()
+	{
+		static thread_local std::mt19937_64 generator(std::random_device{}());
+		char text[33];
+		std::snprintf(text, sizeof(text), "%016llx%016llx", static_cast<unsigned long long>(generator()),
+			static_cast<unsigned long long>(generator()));
+		return text;
 	}
 
 	std::string NowUtc()

@@ -2,16 +2,12 @@
 
 #include <sqlite3.h>
 
+#include "RedSquirrelPaths.h"
+
 namespace redsquirrel
 {
 	namespace
 	{
-		std::string Utf8(const std::filesystem::path& path)
-		{
-			const auto text = path.u8string();
-			return std::string(text.begin(), text.end());
-		}
-
 		std::string Message(sqlite3* connection, std::string_view context)
 		{
 			return std::string(context) + ": " + (connection ? sqlite3_errmsg(connection) : "out of memory");
@@ -88,6 +84,12 @@ namespace redsquirrel
 		}
 	}
 
+	void Statement::Reset()
+	{
+		sqlite3_reset(statement);
+		sqlite3_clear_bindings(statement);
+	}
+
 	std::string Statement::Text(int column) const
 	{
 		const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(statement, column));
@@ -112,9 +114,9 @@ namespace redsquirrel
 	Connection::Connection(const std::filesystem::path& file)
 	{
 		const int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX;
-		if (sqlite3_open_v2(Utf8(file).c_str(), &handle, flags, nullptr) != SQLITE_OK)
+		if (sqlite3_open_v2(ToUtf8(file).c_str(), &handle, flags, nullptr) != SQLITE_OK)
 		{
-			const std::string error = Message(handle, "Cannot open " + Utf8(file));
+			const std::string error = Message(handle, "Cannot open " + ToUtf8(file));
 			sqlite3_close(handle);
 			throw DatabaseError(error);
 		}

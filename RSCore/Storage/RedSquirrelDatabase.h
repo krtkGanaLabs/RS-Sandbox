@@ -40,6 +40,7 @@ namespace redsquirrel
 
 		bool Step();   // true while a row is ready
 		void Run();    // to the end, for statements without rows
+		void Reset();  // ready to bind and run again; keeps the compiled SQL
 
 		std::string Text(int column) const;
 		std::int64_t Int(int column) const;

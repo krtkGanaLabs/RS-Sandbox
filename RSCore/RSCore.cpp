@@ -2,6 +2,7 @@
 
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMigrations.h"
+#include "RedSquirrelPaths.h"
 
 namespace redsquirrel
 {
@@ -21,11 +22,17 @@ namespace redsquirrel
 		database = std::move(opened);
 		repositories = std::make_unique<RepositoryStore>(*database);
 		workingSet = std::make_unique<WorkingSetStore>(*database);
-		Log(LogLevel::Info, "Started with " + database->File().string());
+		files = std::make_unique<FileStore>(*database);
+		symbols = std::make_unique<SymbolStore>(*database);
+		indexRuns = std::make_unique<IndexRunStore>(*database);
+		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
 	}
 
 	void RSCore::Stop()
 	{
+		indexRuns.reset();
+		symbols.reset();
+		files.reset();
 		workingSet.reset();
 		repositories.reset();
 		database.reset();
