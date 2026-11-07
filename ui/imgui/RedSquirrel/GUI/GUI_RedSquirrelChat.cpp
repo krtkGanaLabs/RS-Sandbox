@@ -311,6 +311,18 @@ namespace redsquirrel
 		Card(theme, Token::UserTintStart, Token::UserTintEnd, width, [&] { ImGui::TextWrapped("%s", entry.text.c_str()); });
 	}
 
+	// Parsed again only when the text grew (streaming), never per frame.
+	const std::vector<MarkdownBlock>& GUI_RedSquirrelChat::MarkdownFor(size_t index, const std::string& text)
+	{
+		ParsedText& parsed = markdown[index];
+		if (parsed.length != text.size() || parsed.blocks.empty())
+		{
+			parsed.blocks = ParseMarkdown(text);
+			parsed.length = text.size();
+		}
+		return parsed.blocks;
+	}
+
 	void GUI_RedSquirrelChat::DrawReply(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
@@ -333,7 +345,7 @@ namespace redsquirrel
 				if (entry.failed)
 					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", entry.text.c_str());
 				else
-					ImGui::TextWrapped("%s", entry.text.c_str());
+					DrawMarkdown(theme, MarkdownFor(index, entry.text), width - theme.metrics.Space(3) * 2.0f, codeFont);
 			}
 			if (entry.cancelled)
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_STOP "  Stopped");

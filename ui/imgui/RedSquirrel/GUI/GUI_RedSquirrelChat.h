@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <string>
 
+#include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelMascot.h"
 #include "GUI_RedSquirrelReviewCards.h"
 #include "GUI_RedSquirrelSettings.h"
@@ -45,6 +46,7 @@ namespace redsquirrel
 		void OnRunFinished(const Event& event);
 		void UpdateMascot(double now);
 		void HandleShortcuts();
+		const std::vector<MarkdownBlock>& MarkdownFor(size_t index, const std::string& text);
 
 		RedSquirrelBridge& bridge;
 		const GUI_RedSquirrelSettings& settings;
@@ -64,6 +66,8 @@ namespace redsquirrel
 		ImFont* codeFont = nullptr;
 		std::map<size_t, PlanView> plans;                                   // by timeline entry
 		std::unordered_map<std::string, std::vector<DiffFile>> diffs;      // by proposal id
+		struct ParsedText { size_t length = 0; std::vector<MarkdownBlock> blocks; };
+		std::unordered_map<size_t, ParsedText> markdown;                    // by timeline entry
 		double idleAfter = 0.0;
 	};
 }

@@ -1,0 +1,210 @@
+#include "RedSquirrelMarkdown.h"
+
+#include <cctype>
+#include <utility>
+
+namespace redsquirrel
+{
+	namespace
+	{
+		size_t LeadingSpaces(std::string_view line)
+		{
+			size_t count = 0;
+			while (count < line.size() && line[count] == ' ')
+				++count;
+			return count;
+		}
+
+		bool StartsWith(std::string_view text, std::string_view prefix) { return text.substr(0, prefix.size()) == prefix; }
+
+		bool IsRule(std::string_view line)
+		{
+			size_t marks = 0;
+			for (char character : line)
+			{
+				if (character == '-' || character == '*' || character == '_')
+					++marks;
+				else if (character != ' ')
+					return false;
+			}
+			return (marks >= 3);
+		}
+
+		// "12. text" -> number 12 and the text after the marker.
+		bool NumberedItem(std::string_view line, int& number, std::string_view& rest)
+		{
+			size_t digits = 0;
+			while (digits < line.size() && digits < 9 && std::isdigit(static_cast<unsigned char>(line[digits])))
+				++digits;
+			if (digits == 0 || digits + 1 >= line.size() || (line[digits] != '.' && line[digits] != ')') || line[digits + 1] != ' ')
+				return false;
+			number = std::stoi(std::string(line.substr(0, digits)));
+			rest = line.substr(digits + 2);
+			return true;
+		}
+
+		void AppendRun(std::vector<InlineRun>& runs, std::string text, uint8_t style)
+		{
+			if (text.empty())
+				return;
+			if (!runs.empty() && runs.back().style == style)
+				runs.back().text += text;
+			else
+				runs.push_back({ std::move(text), style });
+		}
+	}
+
+	std::vector<InlineRun> ParseInline(std::string_view text)
+	{
+		std::vector<InlineRun> runs;
+		uint8_t style = StylePlain;
+		std::string pending;
+		size_t index = 0;
+		while (index < text.size())
+		{
+			if (text[index] == '`')
+			{
+				const size_t close = text.find('`', index + 1);
+				if (close != std::string_view::npos)
+				{
+					AppendRun(runs, std::move(pending), style);
+					pending.clear();
+					AppendRun(runs, std::string(text.substr(index + 1, close - index - 1)), static_cast<uint8_t>(style | StyleCode));
+					index = close + 1;
+					continue;
+				}
+			}
+			if (StartsWith(text.substr(index), "**"))
+			{
+				const bool closing = (style & StyleBold) != 0;
+				if (closing || text.find("**", index + 2) != std::string_view::npos)
+				{
+					AppendRun(runs, std::move(pending), style);
+					pending.clear();
+					style = static_cast<uint8_t>(style ^ StyleBold);
+					index += 2;
+					continue;
+				}
+			}
+			if (text[index] == '*')
+			{
+				const bool closing = (style & StyleItalic) != 0;
+				const bool opens = index + 1 < text.size() && text[index + 1] != ' ' && text[index + 1] != '*' &&
+					text.find('*', index + 1) != std::string_view::npos;
+				if (closing || opens)
+				{
+					AppendRun(runs, std::move(pending), style);
+					pending.clear();
+					style = static_cast<uint8_t>(style ^ StyleItalic);
+					++index;
+					continue;
+				}
+			}
+			pending.push_back(text[index]);
+			++index;
+		}
+		AppendRun(runs, std::move(pending), style);
+		return runs;
+	}
+
+	std::vector<MarkdownBlock> ParseMarkdown(std::string_view text)
+	{
+		std::vector<MarkdownBlock> blocks;
+		constexpr size_t none = static_cast<size_t>(-1);
+		size_t paragraph = none;   // open paragraph that the next text line continues
+		size_t code = none;        // open fenced code block
+		std::string paragraphText;
+
+		auto closeParagraph = [&]() {
+			if (paragraph != none)
+				blocks[paragraph].runs = ParseInline(paragraphText);
+			paragraph = none;
+			paragraphText.clear();
+		};
+		auto addBlock = [&](BlockKind kind, int level, std::string_view content) -> MarkdownBlock& {
+			closeParagraph();
+			MarkdownBlock block;
+			block.kind = kind;
+			block.level = level;
+			block.runs = ParseInline(content);
+			blocks.push_back(std::move(block));
+			return blocks.back();
+		};
+
+		while (!text.empty())
+		{
+			const size_t end = text.find('\n');
+			std::string_view line = text.substr(0, end);
+			text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
+			if (!line.empty() && line.back() == '\r')
+				line.remove_suffix(1);
+
+			const size_t indent = LeadingSpaces(line);
+			const std::string_view body = line.substr(indent);
+
+			if (code != none)
+			{
+				if (StartsWith(body, "```"))
+				{
+					code = none;
+					continue;
+				}
+				std::string& lines = blocks[code].code;
+				lines += (lines.empty() ? "" : "\n") + std::string(line);
+				continue;
+			}
+			if (StartsWith(body, "```"))
+			{
+				addBlock(BlockKind::Code, 0, "").language = std::string(body.substr(3));
+				code = blocks.size() - 1;
+				continue;
+			}
+			if (body.empty())
+			{
+				closeParagraph();
+				continue;
+			}
+			if (body[0] == '#')
+			{
+				size_t level = 0;
+				while (level < body.size() && level < 6 && body[level] == '#')
+					++level;
+				if (level < body.size() && body[level] == ' ')
+				{
+					addBlock(BlockKind::Heading, static_cast<int>(level), body.substr(level + 1));
+					continue;
+				}
+			}
+			if (IsRule(body))
+			{
+				addBlock(BlockKind::Rule, 0, "");
+				continue;
+			}
+			if (body.size() > 1 && (body[0] == '-' || body[0] == '*' || body[0] == '+') && body[1] == ' ')
+			{
+				addBlock(BlockKind::Bullet, static_cast<int>(indent / 2), body.substr(2));
+				continue;
+			}
+			int number = 0;
+			std::string_view rest;
+			if (NumberedItem(body, number, rest))
+			{
+				addBlock(BlockKind::Numbered, static_cast<int>(indent / 2), rest).number = number;
+				continue;
+			}
+			if (body[0] == '>')
+			{
+				addBlock(BlockKind::Quote, 0, body.substr(body.size() > 1 && body[1] == ' ' ? 2 : 1));
+				continue;
+			}
+			if (paragraph == none)
+			{
+				blocks.push_back({});
+				paragraph = blocks.size() - 1;
+			}
+			paragraphText += (paragraphText.empty() ? "" : " ") + std::string(body);
+		}
+		closeParagraph();
+		return blocks;
+	}
+}

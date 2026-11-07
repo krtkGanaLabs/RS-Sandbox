@@ -1,0 +1,166 @@
+#include "GUI_RedSquirrelMarkdown.h"
+
+#include <algorithm>
+#include <cfloat>
+#include <string>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "IconsFontAwesome7.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		float HeadingScale(int level)
+		{
+			switch (level)
+			{
+			case 1:  return 1.45f;
+			case 2:  return 1.3f;
+			case 3:  return 1.15f;
+			default: return 1.05f;
+			}
+		}
+
+		// Lays the runs out word by word from the cursor, wrapping at `width`; returns the height used.
+		float FlowRuns(const RedSquirrelTheme& theme, const std::vector<InlineRun>& runs, float fontSize, Token baseColor,
+			bool allBold, float width)
+		{
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			ImFont* font = ImGui::GetFont();
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const float lineHeight = fontSize * 1.3f;
+			float x = origin.x;
+			float y = origin.y;
+
+			for (const InlineRun& run : runs)
+			{
+				const bool code = (run.style & StyleCode) != 0;
+				const bool bold = allBold || (run.style & StyleBold) != 0;
+				const Token color = code ? Token::SynFunction : (run.style & StyleItalic) ? Token::TextSecondary : baseColor;
+				const char* text = run.text.c_str();
+				const char* end = text + run.text.size();
+				while (text < end)
+				{
+					const char* space = std::find(text, end, ' ');
+					const char* wordEnd = space < end ? space + 1 : end;
+					const float wordWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, wordEnd).x;
+					if (x + wordWidth > origin.x + width && x > origin.x)
+					{
+						x = origin.x;
+						y += lineHeight;
+						if (*text == ' ')
+						{
+							text = wordEnd;
+							continue;
+						}
+					}
+					if (code)
+						drawList->AddRectFilled(ImVec2(x - 1.0f, y), ImVec2(x + wordWidth + 1.0f, y + fontSize + 1.0f),
+							ToU32(theme.Get(Token::Surface2)), 3.0f);
+					drawList->AddText(font, fontSize, ImVec2(x, y), ToU32(theme.Get(color)), text, wordEnd);
+					if (bold)
+						drawList->AddText(font, fontSize, ImVec2(x + 0.6f, y), ToU32(theme.Get(color)), text, wordEnd);
+					x += wordWidth;
+					text = wordEnd;
+				}
+			}
+			const float height = y - origin.y + lineHeight;
+			ImGui::Dummy(ImVec2(width, height));
+			return height;
+		}
+
+		void DrawCode(const RedSquirrelTheme& theme, const MarkdownBlock& block, size_t index, ImFont* codeFont)
+		{
+			ImGui::PushID(static_cast<int>(index));
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", block.language.empty() ? "code" : block.language.c_str());
+			ImGui::SameLine();
+			if (ImGui::SmallButton(ICON_FA_COPY))
+				ImGui::SetClipboardText(block.code.c_str());
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Copy");
+
+			if (codeFont != nullptr)
+			{
+#if IMGUI_VERSION_NUM >= 19200
+				ImGui::PushFont(codeFont, 0.0f);
+#else
+				ImGui::PushFont(codeFont);
+#endif
+			}
+			const int lines = 1 + static_cast<int>(std::count(block.code.begin(), block.code.end(), '\n'));
+			const float padding = theme.metrics.Space(2);
+			const float height = (std::min)(lines, 24) * ImGui::GetTextLineHeight() + padding * 2.0f + ImGui::GetStyle().ScrollbarSize;
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface1)));
+			ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme.metrics.Scaled(theme.metrics.radiusMedium));
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
+			if (ImGui::BeginChild("##code", ImVec2(0.0f, height), true, ImGuiWindowFlags_HorizontalScrollbar))
+				ImGui::TextUnformatted(block.code.c_str(), block.code.c_str() + block.code.size());
+			ImGui::EndChild();
+			ImGui::PopStyleVar(2);
+			ImGui::PopStyleColor();
+			if (codeFont != nullptr)
+				ImGui::PopFont();
+			ImGui::PopID();
+		}
+	}
+
+	void DrawMarkdown(const RedSquirrelTheme& theme, const std::vector<MarkdownBlock>& blocks, float width, ImFont* codeFont)
+	{
+		const float fontSize = ImGui::GetFontSize();
+		const float indentStep = theme.metrics.Space(4);
+		for (size_t index = 0; index < blocks.size(); ++index)
+		{
+			const MarkdownBlock& block = blocks[index];
+			if (index > 0)
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+			switch (block.kind)
+			{
+			case BlockKind::Heading:
+				FlowRuns(theme, block.runs, fontSize * HeadingScale(block.level), Token::Text, true, width);
+				break;
+			case BlockKind::Bullet:
+			case BlockKind::Numbered:
+			{
+				const float indent = indentStep * static_cast<float>(block.level + 1);
+				const ImVec2 marker = ImGui::GetCursorScreenPos();
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
+				const ImU32 markerColor = ToU32(theme.Get(Token::TextSecondary));
+				if (block.kind == BlockKind::Bullet)
+				{
+					drawList->AddCircleFilled(ImVec2(marker.x + indent - indentStep * 0.5f, marker.y + fontSize * 0.55f),
+						(std::max)(2.0f, fontSize * 0.14f), markerColor);
+				}
+				else
+				{
+					const std::string number = std::to_string(block.number) + ".";
+					const float numberWidth = ImGui::CalcTextSize(number.c_str()).x;
+					drawList->AddText(ImVec2(marker.x + indent - numberWidth - fontSize * 0.4f, marker.y), markerColor, number.c_str());
+				}
+				ImGui::Indent(indent);
+				FlowRuns(theme, block.runs, fontSize, Token::Text, false, width - indent);
+				ImGui::Unindent(indent);
+				break;
+			}
+			case BlockKind::Quote:
+			{
+				const ImVec2 top = ImGui::GetCursorScreenPos();
+				ImGui::Indent(indentStep * 0.6f);
+				const float height = FlowRuns(theme, block.runs, fontSize, Token::TextSecondary, false, width - indentStep * 0.6f);
+				ImGui::Unindent(indentStep * 0.6f);
+				ImGui::GetWindowDrawList()->AddRectFilled(top, ImVec2(top.x + 3.0f, top.y + height), ToU32(theme.Get(Token::Accent)), 1.5f);
+				break;
+			}
+			case BlockKind::Rule:
+				ImGui::Separator();
+				break;
+			case BlockKind::Code:
+				DrawCode(theme, block, index, codeFont);
+				break;
+			default:
+				FlowRuns(theme, block.runs, fontSize, Token::Text, false, width);
+				break;
+			}
+		}
+	}
+}
