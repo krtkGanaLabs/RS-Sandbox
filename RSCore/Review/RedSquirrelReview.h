@@ -48,9 +48,14 @@ namespace redsquirrel
 	};
 
 	// The change from the merge base with `base` (main, then master, then the previous commit when
-	// empty) to HEAD. Blocks on git; call it off the UI thread.
+	// empty) to `head`, which need not be checked out: a fetched PR branch (origin/feature/x) works.
+	// Touched functions are read from head's own files; callers come from the indexed checkout.
+	// Blocks on git; call it off the UI thread.
 	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
-		const std::string& base = {}, int callersPerFunction = 8);
+		const std::string& base = {}, int callersPerFunction = 8, const std::string& head = "HEAD");
+
+	// A branch or commit name safe to hand to git: not an option, no spaces or control characters.
+	bool IsSafeRef(const std::string& ref);
 
 	std::string ReviewToMarkdown(const ReviewReport& report);
 	Json ReviewToJson(const ReviewReport& report);

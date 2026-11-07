@@ -35,10 +35,12 @@ namespace redsquirrel
 		registry.Add({ "view", "review_changes",
 			"Prepare a review of the branch: changed files, touched functions, their callers to check, and the team's review rules.",
 			{ { "base", ParameterKind::Text, "Branch or commit to compare with; empty is main, then master", false, "", {}, {}, {} },
+			  { "head", ParameterKind::Text, "Branch to review, e.g. origin/feature/x after a fetch; need not be checked out", false, "HEAD", {}, {}, {} },
 			  { "format", ParameterKind::Choice, "markdown is the .rsreview.md file", false, "markdown", { "markdown", "json" }, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
-				const ReviewReport report = BuildReview(sources.graph, sources.repositoryId, sources.root, arguments["base"].get<std::string>());
+				const ReviewReport report = BuildReview(sources.graph, sources.repositoryId, sources.root, arguments["base"].get<std::string>(), 8,
+					arguments["head"].get<std::string>());
 				if (!report.error.empty())
 					return CommandResult::Failed(report.error);
 				CommandResult result;

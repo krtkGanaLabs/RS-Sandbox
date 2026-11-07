@@ -6,6 +6,8 @@
 #include <set>
 #include <sstream>
 
+#include "RedSquirrelCppParser.h"
+#include "RedSquirrelFileRules.h"
 #include "RedSquirrelProcess.h"
 
 namespace redsquirrel
@@ -77,10 +79,25 @@ namespace redsquirrel
 		return ranges;
 	}
 
+	bool IsSafeRef(const std::string& ref)
+	{
+		if (ref.empty() || ref.front() == '-' || ref.find("..") != std::string::npos)
+			return false;
+		for (const char character : ref)
+			if (static_cast<unsigned char>(character) <= ' ')
+				return false;
+		return true;
+	}
+
 	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
-		const std::string& base, int callersPerFunction)
+		const std::string& base, int callersPerFunction, const std::string& head)
 	{
 		ReviewReport report;
+		if ((!base.empty() && !IsSafeRef(base)) || !IsSafeRef(head))
+		{
+			report.error = "Not a branch or commit name: " + (IsSafeRef(head) ? base : head);
+			return report;
+		}
 		if (!Git(root, { "rev-parse", "--is-inside-work-tree" }).ok)
 		{
 			report.error = "The repository is not a git working tree";
@@ -94,24 +111,25 @@ namespace redsquirrel
 					report.base = candidate;
 					break;
 				}
-		const GitOutput mergeBase = Git(root, { "merge-base", report.base, "HEAD" });
+		const GitOutput mergeBase = Git(root, { "merge-base", report.base, head });
 		if (!mergeBase.ok)
 		{
 			report.error = "No common commit with " + report.base + ": " + Trimmed(mergeBase.text);
 			return report;
 		}
 		const std::string from = Trimmed(mergeBase.text);
-		report.head = Trimmed(Git(root, { "rev-parse", "--short", "HEAD" }).text);
-		report.branch = Trimmed(Git(root, { "rev-parse", "--abbrev-ref", "HEAD" }).text);
+		report.head = Trimmed(Git(root, { "rev-parse", "--short", head }).text);
+		report.branch = head == "HEAD" ? Trimmed(Git(root, { "rev-parse", "--abbrev-ref", "HEAD" }).text) : head;
 
-		const GitOutput status = Git(root, { "diff", "--name-status", "-M", from, "HEAD" });
-		const GitOutput counts = Git(root, { "diff", "--numstat", "-M", from, "HEAD" });
-		const GitOutput diff = Git(root, { "diff", "--unified=0", "--no-color", "-M", from, "HEAD" });
+		const GitOutput status = Git(root, { "diff", "--name-status", "-M", from, head });
+		const GitOutput counts = Git(root, { "diff", "--numstat", "-M", from, head });
+		const GitOutput diff = Git(root, { "diff", "--unified=0", "--no-color", "-M", from, head });
 		if (!status.ok || !diff.ok)
 		{
 			report.error = "git diff failed: " + Trimmed(status.ok ? diff.text : status.text);
 			return report;
 		}
+		CppParser parser;
 		std::map<std::string, std::pair<int, int>> lineCounts;
 		for (const std::string& line : Lines(counts.text))
 		{
@@ -141,17 +159,20 @@ namespace redsquirrel
 			std::tie(file.added, file.removed) = lineCounts[file.relPath];
 			if (code != 'D' && IsCode(file.relPath))
 			{
+				// The file as it is on head, parsed here: right even when head is not checked out.
+				const GitOutput content = Git(root, { "show", head + ":" + file.relPath });
+				const ParsedFile parsed = content.ok ? parser.Parse(file.relPath, content.text, LanguageFor(file.relPath)) : ParsedFile{};
 				const std::vector<std::pair<int, int>> changed = ChangedLines(diff.text, file.relPath);
 				std::set<std::string> inChange;
-				for (const GraphRow& symbol : graph.FileSymbols(repositoryId, file.relPath, 2000))
+				for (const SymbolInfo& symbol : parsed.symbols)
 				{
-					if (symbol.detail != "function" && symbol.detail != "method")
+					if ((symbol.kind != SymbolKind::Function && symbol.kind != SymbolKind::Method) || !symbol.isDefinition)
 						continue;
 					const bool touched = std::any_of(changed.begin(), changed.end(), [&](const std::pair<int, int>& range) {
-						return range.first <= symbol.distance && range.second >= symbol.line;   // distance holds the end line
+						return range.first <= symbol.span.endLine && range.second >= symbol.span.startLine;
 					});
-					if (touched && inChange.insert(symbol.name).second)
-						file.functions.push_back({ symbol.name, symbol.detail, symbol.line, symbol.distance, {} });
+					if (touched && inChange.insert(symbol.qualifiedName).second)
+						file.functions.push_back({ symbol.qualifiedName, SymbolKindName(symbol.kind), symbol.span.startLine, symbol.span.endLine, {} });
 				}
 			}
 			report.files.push_back(std::move(file));

@@ -143,3 +143,24 @@ TEST_F(GitTest, OnlyAPersonOrAnApprovedFlowMayApply)
 	ASSERT_EQ(applied.error, "");
 	EXPECT_EQ(applied.data["branch"], "llmgen/fix-motion-clamp-the-move-target");
 }
+
+TEST_F(GitTest, BranchesAreSearchedReadAndComparedWithoutSwitching)
+{
+	Git({ "switch", "-q", "-c", "feature" });
+	Write("motion/Axis.cpp", "void Move(int target)\n{\n\tDrive(Clamp(target));\n}\n");
+	Git({ "commit", "-q", "-am", "fix(motion): clamp" });
+	Git({ "switch", "-q", "main" });   // the person works on main; feature is not checked out
+
+	CommandRegistry commands(CommandScope{ "repo", folder / "repo" }, std::make_shared<ActivityLog>(folder / "activity"));
+	AddGitCommands(commands, folder / "repo");
+	const CommandCaller caller{ "mcp:claude", CommandTier::Navigate, {}, {} };
+	EXPECT_EQ(commands.Run("branch_grep", { { "pattern", "Clamp" }, { "ref", "feature" } }, caller).text, "motion/Axis.cpp:3:\tDrive(Clamp(target));\n");
+	EXPECT_EQ(commands.Run("branch_grep", { { "pattern", "Clamp" } }, caller).text, "No matches");   // main has no Clamp
+	EXPECT_NE(commands.Run("branch_diff", { { "base", "main" }, { "head", "feature" } }, caller).text.find("+\tDrive(Clamp(target));"), std::string::npos);
+	EXPECT_NE(commands.Run("branch_diff", { { "base", "main" }, { "head", "feature" }, { "stat", true } }, caller).text.find("1 file changed"), std::string::npos);
+	EXPECT_EQ(commands.Run("branch_file", { { "path", "motion/Axis.cpp" }, { "ref", "feature" }, { "start_line", 3 }, { "end_line", 3 } }, caller).text,
+		"3: \tDrive(Clamp(target));\n");
+	EXPECT_NE(commands.Run("branch_grep", { { "pattern", "x" }, { "ref", "--output=/tmp/x" } }, caller).error, "");   // no options through refs
+	EXPECT_NE(commands.Run("branch_file", { { "path", "../secret" }, { "ref", "feature" } }, caller).error, "");
+	EXPECT_EQ(GitWorkspace(folder / "repo").CurrentBranch(), "main");
+}
