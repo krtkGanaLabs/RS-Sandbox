@@ -37,6 +37,10 @@ lines of answer instead of whole files.
 
 ## Local models (optional)
 
-`tools/local-models/` has two scripts: one builds llama.cpp's server (CUDA or CPU), one measures a model on
+Settings → Local model → *Quick tasks use* lets a fast model (best a local one) write conversation titles, word commit
+messages in the team format and pick Ask or Build for the *Auto* flow. Each task waits at most 2.5 s; without an answer
+RedSquirrel uses its own rule, so nothing depends on it.
+
+`tools/local-models/` has scripts: one builds llama.cpp's server (CUDA or CPU), one measures a model on
 your machine. A running local server is added in Settings → Models as *Chat completions* at
 `http://127.0.0.1:8080/v1`.
