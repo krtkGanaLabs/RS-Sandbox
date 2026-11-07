@@ -1,7 +1,6 @@
 """Narrow surface imported by the embedded C++ host."""
 
-from redsquirrel.llm.base import CancelToken
-from redsquirrel.services.core import CairnCore
+from redsquirrel.services.core import CairnCore, CancelToken
 from redsquirrel.services.dto import (
     AskRequest,
     GraphQueryRequest,
