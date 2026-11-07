@@ -1,5 +1,6 @@
 #include "RedSquirrelProcess.h"
 
+#include <algorithm>
 #include <thread>
 
 #ifdef _WIN32
@@ -55,6 +56,34 @@ namespace redsquirrel
 			line += L'"';
 		}
 
+		// Starts the child with only these handles inherited. With plain handle inheritance the child would
+		// also get the pipe ends another thread is making for its own child at that moment, keep them open,
+		// and that thread's read would wait for this child to end.
+		BOOL StartChild(std::wstring& commandLine, const std::filesystem::path& folder, const STARTUPINFOW& startup,
+			std::vector<HANDLE> handles, PROCESS_INFORMATION& process)
+		{
+			std::sort(handles.begin(), handles.end());
+			handles.erase(std::unique(handles.begin(), handles.end()), handles.end());   // the list takes each handle once
+			handles.erase(std::remove_if(handles.begin(), handles.end(), [](HANDLE handle) { return handle == nullptr || handle == INVALID_HANDLE_VALUE; }),
+				handles.end());
+			SIZE_T size = 0;
+			InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+			std::vector<char> buffer(size);
+			const auto attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(buffer.data());
+			if (!InitializeProcThreadAttributeList(attributes, 1, 0, &size))
+				return FALSE;
+			STARTUPINFOEXW extended{};
+			extended.StartupInfo = startup;
+			extended.StartupInfo.cb = sizeof(extended);
+			extended.lpAttributeList = attributes;
+			const BOOL started = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles.data(), handles.size() * sizeof(HANDLE),
+				nullptr, nullptr)
+				&& CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+					folder.empty() ? nullptr : folder.c_str(), &extended.StartupInfo, &process);
+			DeleteProcThreadAttributeList(attributes);
+			return started;
+		}
+
 		void ReadAll(HANDLE pipe, std::string& into)
 		{
 			char buffer[4096];
@@ -95,8 +124,7 @@ namespace redsquirrel
 		startup.hStdOutput = outWrite;
 		startup.hStdError = errWrite;
 		PROCESS_INFORMATION process{};
-		const BOOL started = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
-			folder.empty() ? nullptr : folder.c_str(), &startup, &process);
+		const BOOL started = StartChild(commandLine, folder, startup, { inRead, outWrite, errWrite }, process);
 		CloseHandle(inRead);
 		CloseHandle(outWrite);
 		CloseHandle(errWrite);
@@ -318,8 +346,7 @@ namespace redsquirrel
 		startup.hStdOutput = outWrite;
 		startup.hStdError = mergeErrors ? outWrite : nowhere;
 		PROCESS_INFORMATION created{};
-		const BOOL started = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
-			folder.empty() ? nullptr : folder.c_str(), &startup, &created);
+		const BOOL started = StartChild(commandLine, folder, startup, { inRead, outWrite, startup.hStdError }, created);
 		CloseHandle(inRead);
 		CloseHandle(outWrite);
 		if (nowhere != INVALID_HANDLE_VALUE)
