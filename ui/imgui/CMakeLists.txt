@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-# RC is needed for cairn.rc, which carries the application icon. MSVC and
+# RC is needed for RedSquirrel.rc, which carries the application icon. MSVC and
 # MinGW both handle it; CMake refuses to compile a .rc without it declared.
 project(RedSquirrelApp LANGUAGES CXX RC)
 
@@ -121,7 +121,7 @@ add_executable(RedSquirrelApp WIN32
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
-    cairn.rc
+    RedSquirrel.rc
 
     "${IMGUI_DIR}/imgui.cpp"
     "${IMGUI_DIR}/imgui_draw.cpp"
@@ -145,7 +145,7 @@ add_executable(RedSquirrelHostStub WIN32
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
-    cairn.rc
+    RedSquirrel.rc
 
     "${IMGUI_DIR}/imgui.cpp"
     "${IMGUI_DIR}/imgui_draw.cpp"

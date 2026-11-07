@@ -54,8 +54,9 @@ static int RunApp(bool embedded) {
     pybind11::gil_scoped_release release;
     ImGui_ImplWin32_EnableDpiAwareness();
 
+    const HICON icon = ::LoadIconW(GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_REDSQUIRREL));
     WNDCLASSEXW wc = {sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr),
-                      nullptr, nullptr, nullptr, nullptr, L"CairnGuiWindowClass", nullptr};
+                      icon, nullptr, nullptr, nullptr, L"RedSquirrelWindowClass", icon};
     ::RegisterClassExW(&wc);
     HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"RedSquirrel", WS_OVERLAPPEDWINDOW,
                                 100, 100, 1600, 1000, nullptr, nullptr, wc.hInstance, nullptr);

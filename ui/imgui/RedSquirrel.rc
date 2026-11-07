@@ -1,0 +1,7 @@
+// RedSquirrel.rc - the application icon, compiled into RedSquirrelApp.exe.
+//
+// Explorer, the taskbar, Alt+Tab and the title bar all read it.
+// The icon is rendered from tools/mascot/RedSquirrelLogo.svg (red, orange and the outline colour).
+#include "resource.h"
+
+IDI_REDSQUIRREL ICON "RedSquirrel.ico"
