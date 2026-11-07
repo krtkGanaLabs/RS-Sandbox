@@ -221,10 +221,19 @@ namespace redsquirrel
 				}
 				if (type == "declaration" || type == "field_declaration")
 				{
-					if (!ts_node_is_null(FunctionDeclarator(node)))
+					const TSNode declaredType = Field(node, "type");   // "struct ActiveRun { ... };" nested in a class or a function
+					if (!ts_node_is_null(declaredType) && !ts_node_is_null(Field(declaredType, "body")))
+						Visit(declaredType, scope, enclosingFunction);
+					const bool inFunction = !enclosingFunction.empty() && type == "declaration";
+					const TSNode prototype = FunctionDeclarator(node);
+					if (!ts_node_is_null(prototype) && inFunction)
+						OnLocalObject(node, prototype, enclosingFunction);   // "Axis axis(root);" is an object, not a prototype
+					else if (!ts_node_is_null(prototype))
 						OnFunction(node, scope, false);   // a prototype
 					else
 						OnVariable(node, scope, enclosingFunction, type == "field_declaration");
+					if (inFunction && ts_node_is_null(prototype))
+						Children(node, scope, enclosingFunction);   // calls in the initialiser, lambdas included
 					return;
 				}
 				if (type == "call_expression")
@@ -410,21 +419,22 @@ namespace redsquirrel
 				const TSNode nameNode = DeclaratorName(declarator);
 				if (ts_node_is_null(nameNode))
 					return std::string();
-				const std::string written = CleanSymbolName(TextView(nameNode));
-				const std::string qualifiedName = Join(scope, written);
-				// Inside a class body, or defined as Class::name; a function in a namespace stays a function.
-				const bool isMethod = written.find("::") != std::string::npos || classScopes.count(Join(scope)) > 0;
 				const TSNode parameters = Field(declarator, "parameters");
 				const TSNode returnType = Field(node, "type");
+				const std::string macroName = MacroFunctionName(CleanSymbolName(TextView(nameNode)), returnType, parameters);
+				const std::string written = macroName.empty() ? CleanSymbolName(TextView(nameNode)) : macroName;
+				const std::string qualifiedName = Join(scope, written);
+				// Inside a class body, or defined as Class::name; a function in a namespace stays a function.
+				const bool isMethod = macroName.empty() && (written.find("::") != std::string::npos || classScopes.count(Join(scope)) > 0);
 				const std::string typesBelongTo = isDefinition ? qualifiedName : std::string();
 				CollectTypes(returnType, typesBelongTo);
 				CollectTypes(parameters, typesBelongTo);
-				if (isDefinition)
+				if (isDefinition && macroName.empty())
 					AddParameters(parameters, qualifiedName);
 				std::string signature = isDefinition ? std::string(TextView(node).substr(0, 300)) : Text(node);
 				if (!ts_node_is_null(parameters))
-					signature = (ts_node_is_null(returnType) ? std::string() : Text(returnType) + " ") + written + Text(parameters);
-				const std::size_t lastScope = written.rfind("::");
+					signature = macroName.empty() ? (ts_node_is_null(returnType) ? std::string() : Text(returnType) + " ") + written + Text(parameters) : written;
+				const std::size_t lastScope = macroName.empty() ? written.rfind("::") : std::string::npos;
 				out.symbols.push_back({ isMethod ? SymbolKind::Method : SymbolKind::Function,
 					lastScope == std::string::npos ? written : written.substr(lastScope + 2), qualifiedName, Span(node),
 					std::string(Trim(signature)), Join(scope), isDefinition });
@@ -501,6 +511,39 @@ namespace redsquirrel
 					if (!typeName.empty())
 						out.variables.push_back({ Text(name), typeName, function, false, Line(parameter) });
 				}
+			}
+
+			void OnLocalObject(TSNode node, TSNode declarator, const std::string& enclosingFunction)
+			{
+				const TSNode typeNode = Field(node, "type");
+				const TSNode name = DeclaratorName(declarator);
+				if (ts_node_is_null(typeNode) || ts_node_is_null(name))
+					return;
+				CollectTypes(typeNode, enclosingFunction);
+				const std::string typeName = CleanType(TextView(typeNode));
+				if (!typeName.empty())
+					out.variables.push_back({ Text(name), typeName, enclosingFunction, false, Line(node) });
+			}
+
+			// "TEST_F(AxisTest, Homes) { ... }": a macro that makes a function. It has no return type, an
+			// upper-case name and bare names as arguments; its whole text names it, so tests read as tests.
+			std::string MacroFunctionName(const std::string& written, TSNode returnType, TSNode parameters) const
+			{
+				if (!ts_node_is_null(returnType) || ts_node_is_null(parameters) || written.size() < 2)
+					return {};
+				for (const char character : written)
+					if (!std::isupper(static_cast<unsigned char>(character)) && !std::isdigit(static_cast<unsigned char>(character)) && character != '_')
+						return {};
+				std::string arguments;
+				const uint32_t count = ts_node_named_child_count(parameters);
+				for (uint32_t index = 0; index < count; ++index)
+				{
+					const std::string_view argument = Trim(TextView(ts_node_named_child(parameters, index)));
+					if (argument.empty() || !IsIdentifier(argument))
+						return {};
+					arguments += (index == 0 ? "" : ", ") + std::string(argument);
+				}
+				return count == 0 ? std::string() : written + "(" + arguments + ")";
 			}
 
 			void OnVariable(TSNode node, const std::vector<std::string>& scope, const std::string& enclosingFunction, bool isMember)

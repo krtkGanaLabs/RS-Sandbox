@@ -192,3 +192,30 @@ TEST(RedSquirrelResolver, ParsedFactsSurviveTheRoundTrip)
 		EXPECT_EQ(restored.callSites.size(), file.callSites.size());
 	}
 }
+
+TEST(RedSquirrelResolver, CallsInInitialisersLambdasLocalObjectsAndMemberChainsResolveByType)
+{
+	Repository repository;
+	repository.Add("axis.h", "#include <memory>\n#include <vector>\nclass Axis { public: Axis(int id); void Home(); };\n"
+		"class Gripper { public: void Home(); };\nAxis* MakeAxis();\n"
+		"class Machine {\n  struct Slot { std::unique_ptr<Axis> axis; };\n  Slot slot;\n  std::vector<Gripper> grippers;\npublic:\n  void Run();\n};\n");
+	repository.Add("axis.cpp", "#include \"axis.h\"\nvoid Axis::Home() {}\nvoid Gripper::Home() {}\nAxis* MakeAxis() { return nullptr; }\n"
+		"void Machine::Run() { slot.axis->Home(); grippers[0].Home(); }\n");
+	repository.Add("start.cpp", "#include \"axis.h\"\n"
+		"void Start(int id) {\n  Axis built(id);\n  built.Home();\n  auto* made = MakeAxis();\n  auto job = [&] { Gripper gripper; gripper.Home(); };\n}\n");
+	repository.Add("start_test.cpp", "#include \"axis.h\"\nTEST_F(MachineTest, Homes) { Gripper gripper; gripper.Home(); }\n");
+	const ResolvedGraph graph = repository.Resolve();
+	const std::string axisHome = repository.Id("axis.cpp", "Axis::Home");
+	const std::string gripperHome = repository.Id("axis.cpp", "Gripper::Home");
+
+	const GraphEdge* local = FindEdge(graph, EdgeType::kCalls, repository.Id("start.cpp", "Start"), axisHome);   // "Axis built(id);"
+	ASSERT_NE(local, nullptr);
+	EXPECT_EQ(local->resolution, "receiver_type");
+	EXPECT_NE(FindEdge(graph, EdgeType::kCalls, repository.Id("start.cpp", "Start"), repository.Id("axis.cpp", "MakeAxis")), nullptr);   // in an initialiser
+	EXPECT_NE(FindEdge(graph, EdgeType::kCalls, repository.Id("start.cpp", "Start"), gripperHome), nullptr);   // in a lambda
+	const GraphEdge* chain = FindEdge(graph, EdgeType::kCalls, repository.Id("axis.cpp", "Machine::Run"), axisHome);   // slot.axis->Home()
+	ASSERT_NE(chain, nullptr);
+	EXPECT_EQ(chain->resolution, "receiver_type");
+	EXPECT_NE(FindEdge(graph, EdgeType::kCalls, repository.Id("axis.cpp", "Machine::Run"), gripperHome), nullptr);   // grippers[0].Home()
+	EXPECT_NE(FindEdge(graph, EdgeType::kCalls, repository.Id("start_test.cpp", "TEST_F(MachineTest, Homes)"), gripperHome), nullptr);
+}

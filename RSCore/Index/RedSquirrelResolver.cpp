@@ -666,7 +666,67 @@ namespace redsquirrel
 			// base class, or the receiver read as a class name (Logger::Instance().Info()).
 			std::string ReceiverOwner(const CallSite& call, const std::string& enclosing, const std::string& enclosingClass) const
 			{
-				const std::string_view hint = Trim(call.receiverHint);
+				const std::vector<std::string> chain = MemberChain(call.receiverHint);
+				if (chain.size() < 2)
+					return OwnerOf(chain.size() == 1 ? chain.front() : call.receiverHint, enclosing, enclosingClass);   // "axes[0]" is axes
+				// "active->run" or "axes[0].drive": the first name's class, then each member's type in turn.
+				std::string owner = OwnerOf(chain.front(), enclosing, enclosingClass);
+				for (std::size_t index = 1; index < chain.size() && !owner.empty(); ++index)
+					owner = MemberClass(owner, chain[index]);
+				return owner;
+			}
+
+			// The names of a receiver like "a->b.c", without indexing; empty when a part is a call or a cast.
+			static std::vector<std::string> MemberChain(std::string_view hint)
+			{
+				std::vector<std::string> parts;
+				std::string current;
+				int depth = 0;
+				for (std::size_t index = 0; index < hint.size(); ++index)
+				{
+					const char character = hint[index];
+					if (character == '[' || character == '(')
+						++depth;
+					else if (character == ']' || character == ')')
+						--depth;
+					else if (depth == 0 && (character == '.' || (character == '-' && index + 1 < hint.size() && hint[index + 1] == '>')))
+					{
+						parts.push_back(std::string(Trim(current)));
+						current.clear();
+						index += character == '-' ? 1 : 0;
+					}
+					else if (depth == 0)
+						current += character;
+					if (depth > 0 && character == '(')
+						return {};   // the result of a call: its type is not known here
+				}
+				parts.push_back(std::string(Trim(current)));
+				for (std::string& part : parts)
+				{
+					part = std::string(TrimEnd(Trim(part), "*& \t"));
+					while (!part.empty() && part.front() == '*')
+						part.erase(0, 1);
+					if (part.empty())
+						return {};
+				}
+				return parts;
+			}
+
+			// The class of a member of this class or of one of its base classes.
+			std::string MemberClass(const std::string& owner, const std::string& member) const
+			{
+				if (const std::string type = VariableType(memberTypes, owner, member); !type.empty())
+					return ClassForType(type, owner);
+				if (const auto parents = bases.find(owner); parents != bases.end())
+					for (const std::string& base : parents->second)
+						if (const std::string type = VariableType(memberTypes, base, member); !type.empty())
+							return ClassForType(type, base);
+				return std::string();
+			}
+
+			std::string OwnerOf(std::string_view receiver, const std::string& enclosing, const std::string& enclosingClass) const
+			{
+				const std::string_view hint = Trim(receiver);
 				if (hint == "this" || hint == "(*this)" || hint == "*this")
 					return enclosingClass;
 				const std::string bare(TrimEnd(hint, "*& \t"));
