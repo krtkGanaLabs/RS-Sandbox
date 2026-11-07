@@ -223,7 +223,8 @@ TEST(RedSquirrelLlm, ALocalServerNeedsNoKey)
 	const ModelTurn turn = ChatProvider(local, transport).Complete(ToolConversation());
 	EXPECT_EQ(turn.error, "");
 	EXPECT_EQ(turn.text, "hi");
-	for (const auto& header : transport->Requests().at(0).headers)
+	const std::vector<HttpRequest> sent = transport->Requests();   // a range-for over a temporary's member would dangle
+	for (const auto& header : sent.at(0).headers)
 		EXPECT_NE(header.first, "authorization");
 }
 

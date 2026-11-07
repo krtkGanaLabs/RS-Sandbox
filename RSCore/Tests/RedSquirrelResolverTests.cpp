@@ -93,7 +93,8 @@ TEST(RedSquirrelResolver, IncludesFindTheIndexedFileWhateverTheCase)
 TEST(RedSquirrelResolver, BaseClassesResolveInsideTheirNamespace)
 {
 	const Repository repository = Sample();
-	const GraphEdge* edge = FindEdge(repository.Resolve(), EdgeType::kInherits,
+	const ResolvedGraph graph = repository.Resolve();
+	const GraphEdge* edge = FindEdge(graph, EdgeType::kInherits,
 		repository.Id("core/session.h", "net::SessionManager"), repository.Id("core/transport.h", "net::Transport"));
 	ASSERT_NE(edge, nullptr);
 	EXPECT_DOUBLE_EQ(edge->confidence, 1.0);
@@ -138,7 +139,8 @@ TEST(RedSquirrelResolver, ParametersGiveTheReceiverItsType)
 	repository.Add("axis.h", "class Axis { public: void Home(); };\nclass Gripper { public: void Home(); };\n");
 	repository.Add("axis.cpp", "void Axis::Home() {}\nvoid Gripper::Home() {}\n");
 	repository.Add("machine.cpp", "void Start(const Axis& axis) { axis.Home(); }\n");
-	const GraphEdge* edge = FindEdge(repository.Resolve(), EdgeType::kCalls, repository.Id("machine.cpp", "Start"),
+	const ResolvedGraph graph = repository.Resolve();
+	const GraphEdge* edge = FindEdge(graph, EdgeType::kCalls, repository.Id("machine.cpp", "Start"),
 		repository.Id("axis.cpp", "Axis::Home"));
 	ASSERT_NE(edge, nullptr);
 	EXPECT_EQ(edge->resolution, "receiver_type");
