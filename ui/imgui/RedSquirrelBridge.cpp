@@ -110,6 +110,14 @@ void RedSquirrelBridge::HandleStreamEvent(
         event.ctxStr = job.ctxStr;
         event.requestId = job.requestId;
         PushEvent(std::move(event));
+    } else if (type == "context") {
+        Event event;
+        event.type = EventType::AskContext;
+        event.ok = true;
+        event.payload = value;   // files and tokens the question started with
+        event.ctxStr = job.ctxStr;
+        event.requestId = job.requestId;
+        PushEvent(std::move(event));
     } else if (type == "done") {
         terminal.ok = true;
         terminal.payload = value;
@@ -231,6 +239,14 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
             break;
         case EventType::PinList:
             result = python_->core.attr("pins")(job.ctxStr);
+            break;
+        case EventType::WorkingSet:
+            result = python_->core.attr("working_set")(job.ctxStr);
+            break;
+        case EventType::WorkingSetExclude:
+            result = python_->core.attr("exclude_from_working_set")(
+                job.ctxStr, Json::parse(job.body).value("rel_path", "")
+            );
             break;
         case EventType::Proposal:
             result = python_->core.attr("get_proposal")(job.ctxStr);
@@ -546,6 +562,24 @@ void RedSquirrelBridge::RemovePin(
 void RedSquirrelBridge::ListPins(const std::string& conversationId) {
     Job job;
     job.type = EventType::PinList;
+    job.ctxStr = conversationId;
+    Enqueue(std::move(job));
+}
+
+void RedSquirrelBridge::GetWorkingSet(const std::string& conversationId) {
+    Job job;
+    job.type = EventType::WorkingSet;
+    job.ctxStr = conversationId;
+    Enqueue(std::move(job));
+}
+
+void RedSquirrelBridge::ExcludeFromWorkingSet(
+    const std::string& conversationId,
+    const std::string& relPath
+) {
+    Job job;
+    job.type = EventType::WorkingSetExclude;
+    job.body = Json({{"rel_path", relPath}}).dump();
     job.ctxStr = conversationId;
     Enqueue(std::move(job));
 }

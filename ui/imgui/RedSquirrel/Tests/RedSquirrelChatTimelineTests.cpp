@@ -104,6 +104,18 @@ TEST(RedSquirrelChatTimeline, AnswersKeepTheirCitations)
 	EXPECT_EQ(timeline.Entries().back().citations[0].line, 42);
 }
 
+TEST(RedSquirrelChatTimeline, TheStartingContextStaysOnTheReply)
+{
+	RedSquirrelChatTimeline timeline;
+	timeline.OnContext({ { "src/Axis.cpp", 40 } }, 300);
+	EXPECT_TRUE(timeline.Entries().empty());
+	timeline.BeginReply("m");
+	timeline.OnContext({ { "src/Axis.cpp", 40 }, { "src/Axis.h", 1 } }, 300);
+	timeline.OnAnswer("Done");
+	EXPECT_EQ(timeline.Entries().back().contextFiles.size(), 2u);
+	EXPECT_EQ(timeline.Entries().back().contextTokens, 300);
+}
+
 TEST(RedSquirrelChatTimeline, EventsWithoutAnActiveReplyAreIgnored)
 {
 	RedSquirrelChatTimeline timeline;

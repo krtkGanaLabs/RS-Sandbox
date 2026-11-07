@@ -94,6 +94,15 @@ namespace redsquirrel
 		reply->streaming = false;
 	}
 
+	void RedSquirrelChatTimeline::OnContext(std::vector<Citation> files, int tokens)
+	{
+		ChatEntry* reply = ActiveReply();
+		if (reply == nullptr)
+			return;
+		reply->contextFiles = std::move(files);
+		reply->contextTokens = tokens;
+	}
+
 	void RedSquirrelChatTimeline::OnAnswer(std::string text, std::vector<Citation> citations)
 	{
 		ChatEntry* reply = ActiveReply();

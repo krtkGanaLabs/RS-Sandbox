@@ -32,11 +32,14 @@ enum class EventType {
     Ask,
     AskStage,
     AskToken,
+    AskContext,
     Resume,
     Pending,
     PinAdd,
     PinRemove,
     PinList,
+    WorkingSet,
+    WorkingSetExclude,
     Proposal,
     Undo,
     Redo,
@@ -127,6 +130,10 @@ public:
     void AddPin(const std::string& conversationId, const std::string& relPath);
     void RemovePin(const std::string& conversationId, const std::string& relPath);
     void ListPins(const std::string& conversationId);
+    // Files this conversation already used; they seed the next question.
+    void GetWorkingSet(const std::string& conversationId);
+    // Keeps a file out of the working set until the person adds it again.
+    void ExcludeFromWorkingSet(const std::string& conversationId, const std::string& relPath);
     void GetProposal(const std::string& proposalId);
     void GetTrace(const std::string& traceId);
     void GetGraphQueries(const std::string& repoId);

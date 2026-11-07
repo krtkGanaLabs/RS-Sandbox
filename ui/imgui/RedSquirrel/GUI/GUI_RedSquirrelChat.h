@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <string>
 
 #include "GUI_RedSquirrelMarkdown.h"
@@ -54,6 +55,8 @@ namespace redsquirrel
 		void DrawReply(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index);
 		void DrawDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index);
 		void DrawPills(const RedSquirrelTheme& theme);
+		void DrawContextRow(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index, float width);
+		void DrawFileChips(const RedSquirrelTheme& theme, const std::vector<Citation>& files, float width);
 		void DrawInput(const RedSquirrelTheme& theme);
 		void Send();
 		void Decide(const char* decision);
@@ -87,6 +90,7 @@ namespace redsquirrel
 		std::map<size_t, PlanView> plans;                                   // by timeline entry
 		std::unordered_map<std::string, std::vector<DiffFile>> diffs;      // by proposal id
 		struct ParsedText { size_t length = 0; std::vector<MarkdownBlock> blocks; };
+		std::unordered_set<size_t> openContext;                             // replies showing their starting files
 		std::unordered_map<size_t, ParsedText> markdown;                    // by timeline entry
 		double idleAfter = 0.0;
 	};

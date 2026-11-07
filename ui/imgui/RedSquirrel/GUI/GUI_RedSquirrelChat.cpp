@@ -60,6 +60,7 @@ namespace redsquirrel
 		plans.clear();
 		diffs.clear();
 		markdown.clear();
+		openContext.clear();
 		pendingQuestion.clear();
 		scrollToBottom = true;
 	}
@@ -244,6 +245,15 @@ namespace redsquirrel
 			if (event.ctxStr == conversationId)
 				timeline.OnStage(event.payload.value("node", ""), event.text);
 			break;
+		case EventType::AskContext:
+			if (event.ctxStr == conversationId)
+			{
+				std::vector<Citation> files;
+				for (const Json& file : event.payload.value("files", Json::array()))
+					files.push_back({ file.value("rel_path", ""), file.value("start_line", 0) });
+				timeline.OnContext(std::move(files), event.payload.value("tokens", 0));
+			}
+			break;
 		case EventType::AskToken:
 			if (event.ctxStr == conversationId)
 			{
@@ -402,6 +412,62 @@ namespace redsquirrel
 		return parsed.blocks;
 	}
 
+	void GUI_RedSquirrelChat::DrawContextRow(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index, float width)
+	{
+		if (entry.contextFiles.empty())
+			return;
+		const bool open = openContext.count(index) > 0;
+		const std::string label = std::string(open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT) + "  Looked at " +
+			std::to_string(entry.contextFiles.size()) + (entry.contextFiles.size() == 1 ? " file" : " files") +
+			"  \xC2\xB7  " + std::to_string(entry.contextTokens) + " tokens";
+		ImGui::PushID(static_cast<int>(index));
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+		if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(label.c_str()).x, 0.0f)))
+		{
+			if (open)
+				openContext.erase(index);
+			else
+				openContext.insert(index);
+		}
+		ImGui::PopStyleColor();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Found by a local search before the model was asked");
+		if (open)
+			DrawFileChips(theme, entry.contextFiles, width);
+		ImGui::PopID();
+	}
+
+	void GUI_RedSquirrelChat::DrawFileChips(const RedSquirrelTheme& theme, const std::vector<Citation>& files, float width)
+	{
+		// Chips that wrap like words; each opens its file at the line.
+		const float right = ImGui::GetCursorScreenPos().x + width - theme.metrics.Space(3) * 2.0f;
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
+		for (size_t chip = 0; chip < files.size(); ++chip)
+		{
+			const Citation& file = files[chip];
+			const size_t slash = file.relPath.rfind('/');
+			std::string label = std::string(ICON_FA_FILE_CODE " ") + (slash == std::string::npos ? file.relPath : file.relPath.substr(slash + 1));
+			if (file.line > 0)
+				label += ":" + std::to_string(file.line);
+			const float chipWidth = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+			if (chip > 0)
+			{
+				ImGui::SameLine();
+				if (ImGui::GetCursorScreenPos().x + chipWidth > right)
+					ImGui::NewLine();
+			}
+			ImGui::PushID(static_cast<int>(chip));
+			if (ImGui::SmallButton(label.c_str()) && openFile)
+				openFile(file.relPath, file.line);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", file.relPath.c_str());
+			ImGui::PopID();
+		}
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
+	}
+
 	void GUI_RedSquirrelChat::DrawReply(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
@@ -428,6 +494,7 @@ namespace redsquirrel
 					ImGui::SameLine(0.0f, theme.metrics.Space(1));
 				Pill(theme, theme.PhasePill(mark.phase), label.c_str(), active);
 			}
+			DrawContextRow(theme, entry, index, width);
 			if (!entry.text.empty())
 			{
 				ImGui::Spacing();
@@ -440,34 +507,8 @@ namespace redsquirrel
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_STOP "  Stopped");
 			if (!entry.citations.empty())
 			{
-				// Chips that wrap like words; each opens its file at the line.
 				ImGui::Spacing();
-				const float right = ImGui::GetCursorScreenPos().x + width - theme.metrics.Space(3) * 2.0f;
-				ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
-				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
-				for (size_t chip = 0; chip < entry.citations.size(); ++chip)
-				{
-					const Citation& citation = entry.citations[chip];
-					const size_t slash = citation.relPath.rfind('/');
-					std::string label = std::string(ICON_FA_FILE_CODE " ") + (slash == std::string::npos ? citation.relPath : citation.relPath.substr(slash + 1));
-					if (citation.line > 0)
-						label += ":" + std::to_string(citation.line);
-					const float chipWidth = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-					if (chip > 0)
-					{
-						ImGui::SameLine();
-						if (ImGui::GetCursorScreenPos().x + chipWidth > right)
-							ImGui::NewLine();
-					}
-					ImGui::PushID(static_cast<int>(chip));
-					if (ImGui::SmallButton(label.c_str()) && openFile)
-						openFile(citation.relPath, citation.line);
-					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("%s", citation.relPath.c_str());
-					ImGui::PopID();
-				}
-				ImGui::PopStyleColor();
-				ImGui::PopStyleVar();
+				DrawFileChips(theme, entry.citations, width);
 			}
 			if (entry.decision)
 				DrawDecision(theme, *entry.decision, index);
