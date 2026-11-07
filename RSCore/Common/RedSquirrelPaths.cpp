@@ -1,5 +1,6 @@
 #include "RedSquirrelPaths.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace redsquirrel
@@ -13,6 +14,24 @@ namespace redsquirrel
 	std::filesystem::path FromUtf8(std::string_view text)
 	{
 		return std::filesystem::path(std::u8string(text.begin(), text.end()));
+	}
+
+	std::optional<std::filesystem::path> InsideRoot(const std::filesystem::path& root, std::string_view relPath)
+	{
+		const std::filesystem::path relative = FromUtf8(relPath);
+		if (relative.empty() || relative.is_absolute() || relative.has_root_name() || relative.has_root_directory())
+			return std::nullopt;
+		std::error_code error;
+		const std::filesystem::path base = std::filesystem::weakly_canonical(root, error);
+		if (error)
+			return std::nullopt;
+		const std::filesystem::path candidate = std::filesystem::weakly_canonical(base / relative, error);
+		if (error)
+			return std::nullopt;
+		const auto mismatch = std::mismatch(base.begin(), base.end(), candidate.begin(), candidate.end());
+		if (mismatch.first != base.end())
+			return std::nullopt;
+		return candidate;
 	}
 
 	std::filesystem::path DefaultDataFolder()

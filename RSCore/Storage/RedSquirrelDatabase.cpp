@@ -67,6 +67,11 @@ namespace redsquirrel
 		return *this;
 	}
 
+	int Statement::ParameterCount() const
+	{
+		return sqlite3_bind_parameter_count(statement);
+	}
+
 	bool Statement::Step()
 	{
 		const int result = sqlite3_step(statement);

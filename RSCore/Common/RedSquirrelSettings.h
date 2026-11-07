@@ -45,9 +45,22 @@ namespace redsquirrel
 		std::string sharedIndexFolder = ".redsquirrel";
 	};
 
+	// How much code goes to the model. Tokens are the expensive part, so every limit is explicit.
+	struct RetrievalSettings
+	{
+		int contextTokenBudget = 5000;   // all excerpts and graph facts together
+		int pinnedTokenBudget = 1200;    // pinned files, so a large pin cannot crowd out the search
+		int seedTokenBudget = 1500;      // the starting context of a question
+		int maxChunks = 12;
+		int maxGraphFacts = 40;
+		int chunkContextLines = 4;       // lines around a symbol, never into the next symbol
+		double minEdgeConfidence = 0.4;  // weaker graph edges are left out of answers
+	};
+
 	struct CoreSettings
 	{
 		StorageSettings storage;
 		IndexSettings index;
+		RetrievalSettings retrieval;
 	};
 }

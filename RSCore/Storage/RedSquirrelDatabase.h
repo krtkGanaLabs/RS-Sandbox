@@ -37,6 +37,7 @@ namespace redsquirrel
 		Statement& Bind(int index, std::int64_t value);
 		Statement& Bind(int index, double value);
 		Statement& BindNull(int index);
+		int ParameterCount() const;   // the highest parameter number in the SQL
 
 		bool Step();   // true while a row is ready
 		void Run();    // to the end, for statements without rows
