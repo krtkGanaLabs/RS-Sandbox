@@ -231,14 +231,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelNavigator::DrawRail(const RedSquirrelTheme& theme)
 	{
 		ImGui::BeginGroup();
-		for (size_t index = 0; index < kSectionNames.size(); ++index)
+		for (size_t sectionIndex = 0; sectionIndex < kSectionNames.size(); ++sectionIndex)
 		{
-			const auto section = static_cast<NavigatorSection>(index);
-			ImGui::PushID(static_cast<int>(index));
-			if (RailButton(theme, "##rail", kSectionIcons[index], kSectionNames[index], active == section && !poppedOut[index]))
+			const auto section = static_cast<NavigatorSection>(sectionIndex);
+			ImGui::PushID(static_cast<int>(sectionIndex));
+			if (RailButton(theme, "##rail", kSectionIcons[sectionIndex], kSectionNames[sectionIndex], active == section && !poppedOut[sectionIndex]))
 			{
-				if (poppedOut[index])
-					focusWindow = std::string(kSectionNames[index]) + "###RedSquirrel/" + kSectionNames[index];
+				if (poppedOut[sectionIndex])
+					focusWindow = std::string(kSectionNames[sectionIndex]) + "###RedSquirrel/" + kSectionNames[sectionIndex];
 				else
 					active = section;
 			}
@@ -254,14 +254,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::DrawHeader(const RedSquirrelTheme& theme, NavigatorSection section, bool isPoppedOut)
 	{
-		const size_t index = static_cast<size_t>(section);
-		ImGui::TextUnformatted(kSectionNames[index]);
+		const size_t sectionIndex = static_cast<size_t>(section);
+		ImGui::TextUnformatted(kSectionNames[sectionIndex]);
 		const float buttonWidth = ImGui::GetFrameHeight();
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonWidth);
 		if (IconButton("##popOut", isPoppedOut ? ICON_FA_XMARK : ICON_FA_UP_RIGHT_FROM_SQUARE,
 			isPoppedOut ? "Put back into the side bar" : "Open as its own window"))
 		{
-			poppedOut[index] = !isPoppedOut;
+			poppedOut[sectionIndex] = !isPoppedOut;
 			if (isPoppedOut)
 				active = section;
 		}
@@ -508,22 +508,22 @@ namespace redsquirrel
 		}
 		ImGui::End();
 
-		for (size_t index = 0; index < poppedOut.size(); ++index)
+		for (size_t sectionIndex = 0; sectionIndex < poppedOut.size(); ++sectionIndex)
 		{
-			if (!poppedOut[index])
+			if (!poppedOut[sectionIndex])
 				continue;
-			const std::string title = std::string(kSectionIcons[index]) + "  " + kSectionNames[index] + "###RedSquirrel/" + kSectionNames[index];
-			if (focusWindow == std::string(kSectionNames[index]) + "###RedSquirrel/" + kSectionNames[index])
+			const std::string title = std::string(kSectionIcons[sectionIndex]) + "  " + kSectionNames[sectionIndex] + "###RedSquirrel/" + kSectionNames[sectionIndex];
+			if (focusWindow == std::string(kSectionNames[sectionIndex]) + "###RedSquirrel/" + kSectionNames[sectionIndex])
 			{
 				ImGui::SetNextWindowFocus();
 				focusWindow.clear();
 			}
 			bool open = true;
 			if (ImGui::Begin(title.c_str(), &open))
-				DrawSection(theme, static_cast<NavigatorSection>(index), true);
+				DrawSection(theme, static_cast<NavigatorSection>(sectionIndex), true);
 			ImGui::End();
 			if (!open)
-				poppedOut[index] = false;
+				poppedOut[sectionIndex] = false;
 		}
 	}
 }
