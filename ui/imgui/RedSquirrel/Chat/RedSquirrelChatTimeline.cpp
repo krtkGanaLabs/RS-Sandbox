@@ -31,6 +31,19 @@ namespace redsquirrel
 		entries.push_back(std::move(entry));
 	}
 
+	void RedSquirrelChatTimeline::AddFinishedReply(std::string text, std::string model)
+	{
+		ChatEntry entry;
+		entry.text = std::move(text);
+		entry.model = std::move(model);
+		entries.push_back(std::move(entry));
+	}
+
+	void RedSquirrelChatTimeline::Clear()
+	{
+		entries.clear();
+	}
+
 	void RedSquirrelChatTimeline::BeginReply(std::string model)
 	{
 		ChatEntry entry;

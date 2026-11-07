@@ -14,4 +14,9 @@ namespace redsquirrel
 
 	// Rounded gradient pill with text; breathes while `busy`.
 	void Pill(const RedSquirrelTheme& theme, const PillColors& colors, const char* text, bool busy = false);
+
+	// Rounded gradient card around whatever is drawn between the two calls. Cards do not nest.
+	void BeginCard(const RedSquirrelTheme& theme);
+	void EndCard(const RedSquirrelTheme& theme);
+	float CardInnerWidth();   // usable width inside the open card
 }

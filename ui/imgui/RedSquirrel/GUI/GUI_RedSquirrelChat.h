@@ -23,6 +23,10 @@ namespace redsquirrel
 		GUI_RedSquirrelChat(RedSquirrelBridge& bridge, const GUI_RedSquirrelSettings& settings);
 
 		void SetRepository(const std::string& repoId);
+		void OpenConversation(const std::string& id);
+		void StartNewConversation();
+		const std::string& ConversationId() const { return conversationId; }
+		bool IsBusy() const { return timeline.IsBusy(); }
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 
@@ -44,6 +48,8 @@ namespace redsquirrel
 		void Send();
 		void Decide(const char* decision);
 		void OnRunFinished(const Event& event);
+		void ShowDecision(const Json& interrupt);
+		void ResetView();
 		void UpdateMascot(double now);
 		void HandleShortcuts();
 		const std::vector<MarkdownBlock>& MarkdownFor(size_t index, const std::string& text);

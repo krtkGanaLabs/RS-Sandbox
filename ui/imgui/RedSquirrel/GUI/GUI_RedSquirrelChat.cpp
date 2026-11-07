@@ -54,12 +54,40 @@ namespace redsquirrel
 	{
 	}
 
+	void GUI_RedSquirrelChat::ResetView()
+	{
+		timeline.Clear();
+		plans.clear();
+		diffs.clear();
+		markdown.clear();
+		pendingQuestion.clear();
+		scrollToBottom = true;
+	}
+
+	void GUI_RedSquirrelChat::StartNewConversation()
+	{
+		if (timeline.IsBusy())
+			return;
+		conversationId.clear();
+		ResetView();
+	}
+
+	void GUI_RedSquirrelChat::OpenConversation(const std::string& id)
+	{
+		if (timeline.IsBusy() || id == conversationId)
+			return;
+		conversationId = id;
+		ResetView();
+		bridge.GetMessages(id);
+	}
+
 	void GUI_RedSquirrelChat::SetRepository(const std::string& newRepoId)
 	{
 		if (newRepoId == repoId)
 			return;
 		repoId = newRepoId;
 		conversationId.clear();   // a conversation belongs to one repository
+		ResetView();
 	}
 
 	void GUI_RedSquirrelChat::Send()
@@ -125,6 +153,29 @@ namespace redsquirrel
 		bridge.Resume(conversationId, decision, note);
 	}
 
+	void GUI_RedSquirrelChat::ShowDecision(const Json& interrupt)
+	{
+		PendingDecision decision;
+		if (interrupt.value("kind", "") == "plan_approval")
+		{
+			decision.kind = DecisionKind::Plan;
+			decision.summary = interrupt.contains("plan") ? interrupt["plan"].value("title", "Plan") : "Plan";
+			decision.details = interrupt.contains("plan") ? interrupt["plan"].dump() : "{}";
+		}
+		else
+		{
+			decision.kind = DecisionKind::Change;
+			decision.proposalId = interrupt.value("proposal_id", "");
+			decision.summary = interrupt.value("rel_path", "");
+			decision.details = interrupt.contains("diff") ? interrupt["diff"].dump() : "{}";
+			// Show the plain diff now; the coloured one replaces it when it arrives.
+			diffs[decision.proposalId] = { DiffFileFromInterrupt(decision.summary,
+				interrupt.contains("diff") ? interrupt["diff"] : Json::object()) };
+			bridge.GetProposal(decision.proposalId);
+		}
+		timeline.OnDecision(std::move(decision));
+	}
+
 	void GUI_RedSquirrelChat::OnRunFinished(const Event& event)
 	{
 		if (!event.ok)
@@ -137,26 +188,7 @@ namespace redsquirrel
 			timeline.OnCancelled();
 		else if (payload.value("status", "") == "awaiting_approval" && payload.contains("interrupt"))
 		{
-			const Json& interrupt = payload["interrupt"];
-			PendingDecision decision;
-			if (interrupt.value("kind", "") == "plan_approval")
-			{
-				decision.kind = DecisionKind::Plan;
-				decision.summary = interrupt.contains("plan") ? interrupt["plan"].value("title", "Plan") : "Plan";
-				decision.details = interrupt.contains("plan") ? interrupt["plan"].dump() : "{}";
-			}
-			else
-			{
-				decision.kind = DecisionKind::Change;
-				decision.proposalId = interrupt.value("proposal_id", "");
-				decision.summary = interrupt.value("rel_path", "");
-				decision.details = interrupt.contains("diff") ? interrupt["diff"].dump() : "{}";
-				// Show the plain diff now; the coloured one replaces it when it arrives.
-				diffs[decision.proposalId] = { DiffFileFromInterrupt(decision.summary,
-					interrupt.contains("diff") ? interrupt["diff"] : Json::object()) };
-				bridge.GetProposal(decision.proposalId);
-			}
-			timeline.OnDecision(std::move(decision));
+			ShowDecision(payload["interrupt"]);
 		}
 		else
 		{
@@ -191,6 +223,27 @@ namespace redsquirrel
 			{
 				timeline.OnToken(event.text);
 				scrollToBottom = true;
+			}
+			break;
+		case EventType::Messages:
+			if (event.ctxStr != conversationId || !event.ok || timeline.IsBusy())
+				break;
+			timeline.Clear();
+			for (const Json& message : event.payload)
+			{
+				if (message.value("role", "") == "user")
+					timeline.AddUserMessage(message.value("content", ""));
+				else
+					timeline.AddFinishedReply(message.value("content", ""), "");
+			}
+			bridge.GetPending(conversationId);   // a plan or change may still wait for a decision
+			scrollToBottom = true;
+			break;
+		case EventType::Pending:
+			if (event.ctxStr == conversationId && event.ok && event.payload.contains("interrupt") && !timeline.IsBusy())
+			{
+				timeline.BeginReply("");
+				ShowDecision(event.payload["interrupt"]);
 			}
 			break;
 		case EventType::Proposal:

@@ -108,6 +108,7 @@ class ChatDao:
             id=ConversationId(row["id"]), repo_id=RepoId(row["repo_id"]), title=row["title"],
             created_at=from_db(row["created_at"]),  # type: ignore[arg-type]
             updated_at=from_db(row["updated_at"]),  # type: ignore[arg-type]
+            archived="archived_at" in row.keys() and row["archived_at"] is not None,
         )
 
     @staticmethod

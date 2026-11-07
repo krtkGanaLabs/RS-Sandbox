@@ -29,6 +29,7 @@ from redsquirrel.domain.records import to_plain
 
 END = "__end__"
 INTERRUPT_KEY = "__interrupt__"
+PENDING_KEY = "__pending__"   # the interrupt payload, kept with the checkpoint so the UI can show it again
 
 Node = Callable[[dict[str, Any]], Mapping[str, Any] | None]
 Router = Callable[[dict[str, Any]], str]
@@ -167,6 +168,7 @@ class StateMachine:
             if saved is None:
                 raise KeyError(f"no suspended run for {thread_id}")
             node, state = saved
+            state = {key: value for key, value in state.items() if key != PENDING_KEY}
             token = _resume_value.set(payload.value)
         else:
             node, state = self.start, dict(payload)
@@ -179,7 +181,7 @@ class StateMachine:
                 try:
                     update = self._nodes[node](state)
                 except Interrupted as stop:
-                    self.checkpoints.save(thread_id, node, state)
+                    self.checkpoints.save(thread_id, node, {**state, PENDING_KEY: stop.payload})
                     return {**state, INTERRUPT_KEY: [stop.payload]}
                 if update:
                     state.update(update)

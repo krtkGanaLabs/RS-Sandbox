@@ -51,6 +51,10 @@ def test_retention_archives_idle_chats_and_deletes_old_traces(tmp_path) -> None:
     rows = db.connection.execute("SELECT id, archived_at FROM conversations ORDER BY id").fetchall()
     assert [(r["id"], r["archived_at"] is not None) for r in rows] == [("new", False), ("old", True)]
 
+    from redsquirrel.storage.repositories.chat_repo import ChatDao
+    listed = ChatDao(db).list_conversations("r", include_archived=True)
+    assert {c.id: c.archived for c in listed} == {"new": False, "old": True}
+
 
 def test_memory_writes_are_offered_only_on_an_explicit_request() -> None:
     assert MEMORY in session_tiers({READ}, "Please remember that retries stay at 3")

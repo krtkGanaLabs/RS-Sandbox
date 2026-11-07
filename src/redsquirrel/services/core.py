@@ -283,8 +283,11 @@ class CairnCore:
                 "id": conversation.id,
                 "title": conversation.title,
                 "updated_at": conversation.updated_at.isoformat(),
+                "archived": conversation.archived,
             }
-            for conversation in self._container.chat.list_conversations(RepoId(repo_id))
+            for conversation in self._container.chat.list_conversations(
+                RepoId(repo_id), include_archived=True
+            )
         ]
 
     def messages(self, conversation_id: str) -> list[dict[str, Any]]:

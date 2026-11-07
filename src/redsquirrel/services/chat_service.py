@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from redsquirrel.agent.graph import build_agent_graph
-from redsquirrel.agent.runner import RunCancelled
+from redsquirrel.agent.runner import PENDING_KEY, RunCancelled
 from redsquirrel.changes.git_workspace import GitRefused, GitWorkspace
 from redsquirrel.agent.state import AgentDeps, AgentState
 from redsquirrel.config import agent_runtime_limits
@@ -343,12 +343,6 @@ class ChatService:
 
     def pending_interrupt(self, conversation_id: ConversationId) -> dict[str, Any] | None:
         """What this conversation is waiting on, if anything."""
-        recorder = TraceRecorder(conversation_id)
-        graph = self._graph(self._deps(recorder))
-        snapshot = graph.get_state(self._thread(conversation_id))
-        if not snapshot or not snapshot.next:
-            return None
-        for task in snapshot.tasks:
-            for intr in getattr(task, "interrupts", ()):
-                return {"interrupt": intr.value}
-        return None
+        saved = self.c.checkpointer.load(self._thread(conversation_id)["thread_id"])
+        pending = saved[1].get(PENDING_KEY) if saved else None
+        return {"interrupt": pending} if pending else None

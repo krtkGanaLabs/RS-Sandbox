@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from redsquirrel.agent.runner import (
-    END, INTERRUPT_KEY, Resume, RunCancelled, SqliteCheckpointStore, StateMachine, StepLimitExceeded,
+    END, INTERRUPT_KEY, PENDING_KEY, Resume, RunCancelled, SqliteCheckpointStore, StateMachine, StepLimitExceeded,
     interrupt,
 )
 from redsquirrel.llm.base import CancelToken
@@ -77,3 +77,12 @@ def test_cancel_token_asks_the_host_check() -> None:
     assert token.cancelled is True
     requested["stop"] = False
     assert token.cancelled is True  # once stopped, stays stopped
+
+
+def test_the_waiting_question_is_kept_with_the_checkpoint(tmp_path) -> None:
+    store = SqliteCheckpointStore(tmp_path / "c.db")
+    machine = _approval_machine(store)
+    machine.invoke({}, thread_id="t6")
+    assert store.load("t6")[1][PENDING_KEY] == {"proposal": "diff"}
+    done = machine.invoke(Resume("approve"), thread_id="t6")
+    assert PENDING_KEY not in done

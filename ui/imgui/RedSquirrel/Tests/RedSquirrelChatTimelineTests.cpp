@@ -83,6 +83,18 @@ TEST(RedSquirrelChatTimeline, NoticesAreNotRepliesAndDoNotStartARun)
 	EXPECT_EQ(timeline.Entries().back().text, "Undid: fix(core): set y to 2");
 }
 
+TEST(RedSquirrelChatTimeline, SavedHistoryLoadsAsFinishedEntries)
+{
+	RedSquirrelChatTimeline timeline;
+	timeline.AddUserMessage("old question");
+	timeline.AddFinishedReply("old answer", "");
+	EXPECT_FALSE(timeline.IsBusy());
+	timeline.OnToken("ignored");
+	EXPECT_EQ(timeline.Entries().back().text, "old answer");
+	timeline.Clear();
+	EXPECT_TRUE(timeline.Entries().empty());
+}
+
 TEST(RedSquirrelChatTimeline, EventsWithoutAnActiveReplyAreIgnored)
 {
 	RedSquirrelChatTimeline timeline;

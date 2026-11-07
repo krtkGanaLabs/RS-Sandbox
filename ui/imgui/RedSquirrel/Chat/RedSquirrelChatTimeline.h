@@ -46,6 +46,8 @@ namespace redsquirrel
 	public:
 		void AddUserMessage(std::string text);
 		void AddNotice(std::string text);
+		void AddFinishedReply(std::string text, std::string model);   // from saved history
+		void Clear();
 		void BeginReply(std::string model);
 		void OnStage(std::string_view node, std::string detail);
 		void OnToken(std::string_view text);

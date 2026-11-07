@@ -118,6 +118,7 @@ class Conversation:
     title: str
     created_at: datetime
     updated_at: datetime
+    archived: bool = False
 
 
 @dataclass(slots=True)
