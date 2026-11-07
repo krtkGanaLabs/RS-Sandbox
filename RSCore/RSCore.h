@@ -32,6 +32,7 @@ namespace redsquirrel
 		bool IsRunning() const { return database != nullptr; }
 
 		const CoreSettings& Settings() const { return settings; }
+		Database& GetDatabase() { return *database; }
 		RepositoryStore& Repositories() { return *repositories; }
 		WorkingSetStore& WorkingSet() { return *workingSet; }
 		FileStore& Files() { return *files; }

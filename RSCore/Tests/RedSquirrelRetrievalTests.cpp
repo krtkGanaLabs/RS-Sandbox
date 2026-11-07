@@ -1,0 +1,162 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+
+#include "RSCore.h"
+#include "RedSquirrelContextSeed.h"
+#include "RedSquirrelIds.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelSlicer.h"
+#include "RedSquirrelTokens.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	class RetrievalTest : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			folder = std::filesystem::temp_directory_path() / ("redsquirrel_" +
+				std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()));
+			std::filesystem::remove_all(folder);
+			std::filesystem::create_directories(folder / "repo" / "motion");
+			Write("motion/Axis.h", "class Axis {\npublic:\n    virtual void Home();\n    void Move(int target);\n};\n"
+				"class LinearAxis : public Axis {\npublic:\n    void Home() override;\n};\n");
+			Write("motion/Axis.cpp", "#include \"Axis.h\"\n\n// Homing drives to the reference switch.\nvoid Axis::Home()\n{\n    Move(0);\n}\n\n"
+				"void Axis::Move(int target)\n{\n}\n\nvoid LinearAxis::Home()\n{\n    Axis::Home();\n}\n");
+			Write("app/Machine.cpp", "#include \"motion/Axis.h\"\nvoid StartMachine(LinearAxis& axis)\n{\n    axis.Home();\n}\n");
+			Write("README.md", "# Demo\n\n## Homing\nEvery axis homes on its reference switch before moving.\n");
+			CoreSettings settings;
+			settings.storage.databaseFile = folder / "redsquirrel.db";
+			RSCore::Instance().Start(settings);
+			repository = RSCore::Instance().Repositories().Upsert("demo", ToUtf8(folder / "repo"));
+			RSCore& core = RSCore::Instance();
+			IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+		}
+
+		void TearDown() override
+		{
+			RSCore::Instance().Stop();
+			std::filesystem::remove_all(folder);
+		}
+
+		void Write(const std::string& relPath, const std::string& text)
+		{
+			std::filesystem::create_directories((folder / "repo" / relPath).parent_path());
+			std::ofstream(folder / "repo" / relPath, std::ios::binary) << text;
+		}
+
+		CodeSearch Search() { return CodeSearch(RSCore::Instance().GetDatabase(), RSCore::Instance().Files(), RSCore::Instance().Symbols()); }
+		GraphQueries Graph() { return GraphQueries(RSCore::Instance().GetDatabase(), 0.4); }
+
+		std::filesystem::path folder;
+		RepositoryRecord repository;
+	};
+}
+
+TEST(RedSquirrelTokens, EstimatesGrowWithTheText)
+{
+	EXPECT_EQ(EstimateTokens(""), 0);
+	EXPECT_EQ(EstimateTokens("Home"), 1);
+	EXPECT_EQ(EstimateTokens("void Axis::Home();"), 8);   // void, Axis, :, :, Home, (, ), ;
+	EXPECT_LT(EstimateTokens("int a;"), EstimateTokens("int a;\nint b;"));
+}
+
+TEST_F(RetrievalTest, TheNamedSymbolComesFirst)
+{
+	const std::vector<SymbolHit> hits = Search().Symbols(repository.id, "Where does the Axis Home?");
+	ASSERT_FALSE(hits.empty());
+	EXPECT_EQ(hits[0].symbol.qualifiedName, "Axis::Home");
+	EXPECT_EQ(hits[0].relPath, "motion/Axis.cpp");   // the definition beats the declaration
+	EXPECT_GE(hits[0].score, 50.0);
+	EXPECT_TRUE(Search().Symbols(repository.id, "a b").empty());   // words too short to search
+	const std::vector<DocumentHit> documents = Search().Documents(repository.id, "homing reference switch");
+	ASSERT_EQ(documents.size(), 1u);
+	EXPECT_EQ(documents[0].heading, "Demo > Homing");
+}
+
+TEST_F(RetrievalTest, GrepReturnsSnippetsAndStaysInsideTheRepository)
+{
+	std::ofstream(folder / "outside.cpp") << "Move(0);\n";
+	GrepRequest request;
+	request.pattern = "Move\\(";
+	request.contextLines = 1;
+	GrepResult result = Search().Grep(repository.id, folder / "repo", request);
+	ASSERT_EQ(result.matches.size(), 3u);   // the call, the definition and the declaration
+	EXPECT_EQ(result.matches[0].relPath, "motion/Axis.cpp");
+	EXPECT_EQ(result.matches[0].snippet, "      5 | {\n>     6 |     Move(0);\n      7 | }");
+	request.pattern = "Move(";          // not a valid expression: searched as text
+	request.paths = { "../outside.cpp", "motion/Axis.cpp" };
+	result = Search().Grep(repository.id, folder / "repo", request);
+	ASSERT_EQ(result.matches.size(), 2u);   // the call and the definition line, both in Axis.cpp
+	EXPECT_EQ(result.filesSearched, 1);
+}
+
+TEST_F(RetrievalTest, GraphQueriesAnswerWhoCallsWhatAndWhatBreaks)
+{
+	GraphQueries graph = Graph();
+	const std::vector<GraphRow> callers = graph.CallersOf(repository.id, "Axis::Home");
+	ASSERT_EQ(callers.size(), 1u);
+	EXPECT_EQ(callers[0].name, "LinearAxis::Home");
+	const std::vector<GraphRow> upwards = graph.CallHierarchy(repository.id, "Axis::Move", true);
+	ASSERT_EQ(upwards.size(), 3u);   // Axis::Home directly, LinearAxis::Home through it, StartMachine through that
+	EXPECT_EQ(upwards[1].distance, 2);
+	EXPECT_EQ(upwards[2].name, "StartMachine");
+	EXPECT_EQ(graph.ClassDescendants(repository.id, "Axis").front().name, "LinearAxis");
+	EXPECT_EQ(graph.ClassMethods(repository.id, "Axis").size(), 4u);   // declarations and definitions
+	const FileImpact impact = graph.ImpactOfFile(repository.id, "motion/Axis.h");
+	EXPECT_NE(std::find(impact.dependentFiles.begin(), impact.dependentFiles.end(), "app/Machine.cpp"), impact.dependentFiles.end());
+	EXPECT_FALSE(graph.FactsAround(repository.id, { "Axis::Home" }, 10).empty());
+}
+
+TEST_F(RetrievalTest, ExcerptsStopAtTheNextSymbol)
+{
+	const auto symbols = RSCore::Instance().Symbols().ForFile(FileId(repository.id, "motion/Axis.cpp"));
+	CodeSlicer slicer(folder / "repo", 4);
+	const auto home = std::find_if(symbols.begin(), symbols.end(), [](const SymbolRecord& symbol) { return symbol.qualifiedName == "Axis::Home"; });
+	const std::optional<CodeChunk> chunk = slicer.Range(home->fileId, "motion/Axis.cpp", home->startLine, home->endLine,
+		ChunkSource::Exact, 1.0, home->qualifiedName, symbols);
+	ASSERT_TRUE(chunk.has_value());
+	EXPECT_EQ(chunk->startLine, 1);   // includes the comment above
+	EXPECT_EQ(chunk->endLine, 8);     // but not Axis::Move from line 9
+	EXPECT_FALSE(slicer.Range("x", "../outside.cpp", 1, 1, ChunkSource::Lexical, 0, "", {}).has_value());
+}
+
+TEST_F(RetrievalTest, TheBudgetKeepsTheNamedSymbolsAndSaysWhatWasDropped)
+{
+	RSCore& core = RSCore::Instance();
+	RetrievalSettings tight = core.Settings().retrieval;
+	tight.contextTokenBudget = 40;
+	RetrievalInput input;
+	input.repositoryId = repository.id;
+	input.root = folder / "repo";
+	input.symbolHits = Search().Symbols(repository.id, "Axis Home");
+	input.graphSymbols = core.Symbols().ByQualifiedName(repository.id, "StartMachine");
+	ContextBuilder builder(core.Files(), core.Symbols(), tight);
+	const ContextBundle bundle = builder.Build(input);
+	ASSERT_FALSE(bundle.chunks.empty());
+	EXPECT_EQ(bundle.chunks[0].symbolName, "Axis::Home");
+	EXPECT_LE(bundle.tokens, 40);
+	EXPECT_GT(bundle.droppedChunks, 0);
+	EXPECT_NE(RenderContext(bundle).find("did not fit the context budget"), std::string::npos);
+}
+
+TEST_F(RetrievalTest, TheSeedHasOverviewWorkingSetAndExcerpts)
+{
+	RSCore& core = RSCore::Instance();
+	CodeSearch search = Search();
+	GraphQueries graph = Graph();
+	const Atlas atlas = BuildAtlas(core.GetDatabase().ForThisThread(), repository.id);
+	const ContextSeed seed = BuildContextSeed({ search, graph, core.Files(), core.Symbols(), core.Settings().retrieval, &atlas },
+		{ repository.id, folder / "repo", "How is the axis homed?", {}, { "app/Machine.cpp" } });
+	EXPECT_EQ(seed.text.rfind("## Starting context", 0), 0u);
+	EXPECT_NE(seed.text.find("Repository overview (largest modules): motion (2 files)"), std::string::npos);
+	EXPECT_NE(seed.text.find("Files this conversation already used: app/Machine.cpp"), std::string::npos);
+	EXPECT_NE(seed.text.find("### motion/Axis.cpp"), std::string::npos);
+	EXPECT_FALSE(seed.files.empty());
+	EXPECT_LE(seed.tokens, core.Settings().retrieval.seedTokenBudget + 200);   // the budget plus the fixed lines
+}
