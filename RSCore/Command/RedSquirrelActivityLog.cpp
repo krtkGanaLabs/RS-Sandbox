@@ -1,6 +1,7 @@
 #include "RedSquirrelActivityLog.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <system_error>

@@ -1,5 +1,6 @@
 #include "RedSquirrelMemoryCommands.h"
 
+#include <cctype>
 #include <fstream>
 #include <memory>
 #include <sstream>

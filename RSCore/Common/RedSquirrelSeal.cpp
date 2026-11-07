@@ -7,7 +7,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dpapi.h>
+#include <wincrypt.h>   // CryptProtectData; windows.h leaves it out under WIN32_LEAN_AND_MEAN
 #endif
 
 namespace redsquirrel
