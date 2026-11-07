@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "RedSquirrelFlowIds.h"
+#include "RedSquirrelMailbox.h"
 
 namespace redsquirrel
 {
@@ -69,9 +70,10 @@ namespace redsquirrel
 		std::string decision;      // "approved" or "rejected", set before an approval node runs again
 		std::string decisionNote;
 		const std::atomic<bool>* cancel = nullptr;
+		SteeringMailbox* steering = nullptr;   // notes sent while the run works; a long node takes them between steps
 		void* services = nullptr;  // the host's model and tool access; nodes cast it to what they need
 
-		bool Cancelled() const { return cancel != nullptr && cancel->load(); }
+		bool Cancelled() const { return cancel != nullptr && cancel->load(std::memory_order_acquire); }
 	};
 
 	// One step of a flow. A node holds its settings and runs; how it looks is the UI's business.

@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <variant>
 
 #include "RedSquirrelDatabase.h"
 #include "RedSquirrelFlowGraph.h"
@@ -39,6 +40,18 @@ namespace redsquirrel
 		std::string Encode() const;
 		static std::optional<RunSnapshot> Decode(const std::string& text);
 	};
+
+	// What other threads ask a run to do. Queued and handled one by one on the run's thread.
+	namespace FlowCmd
+	{
+		struct Start {};
+		struct Resume { RunSnapshot snapshot; };
+		struct Decide { bool approved = false; std::string note; };
+		struct Continue {};
+		struct Cancel {};
+	}
+
+	using FlowCommand = std::variant<FlowCmd::Start, FlowCmd::Resume, FlowCmd::Decide, FlowCmd::Continue, FlowCmd::Cancel>;
 
 	// Saved runs, so a waiting approval survives closing the app.
 	class FlowRunStore
@@ -74,14 +87,22 @@ namespace redsquirrel
 		void Decide(bool approved, std::string note = {});
 		void Continue();                                  // runs the failed node again
 		void Cancel();
+		// A note for the node that is working right now (an agent takes it at its next step). Not
+		// taken in time, or the run stopped first: the outcome says so and the UI sends it as a new message.
+		SteeringMailbox::Result Steer(std::string note, std::chrono::milliseconds wait = std::chrono::milliseconds(500));
 		void WaitUntilStopped();                          // until it waits, pauses, finishes or is cancelled
 
 		RunSnapshot Snapshot() const;
 		RunStatus Status() const;
 
 	private:
-		void Post(std::function<void()> command);
+		void Post(FlowCommand command);
 		void Loop(std::stop_token stop);
+		void Handle(const FlowCmd::Start& command);
+		void Handle(const FlowCmd::Resume& command);
+		void Handle(const FlowCmd::Decide& command);
+		void Handle(const FlowCmd::Continue& command);
+		void Handle(const FlowCmd::Cancel& command);
 		void Advance();
 		void Finish(RunStatus status, const std::string& message = {});
 		void SetNodeState(NodeId node, NodeState state, const std::string& message = {});
@@ -94,11 +115,12 @@ namespace redsquirrel
 		FlowRunStore* store;
 		std::string conversationId;
 		std::atomic<bool> cancel{ false };
+		SteeringMailbox steering;
 
 		mutable std::mutex mutex;
 		std::condition_variable_any wake;
 		std::condition_variable stopped;
-		std::deque<std::function<void()>> commands;
+		std::deque<FlowCommand> commands;
 		RunSnapshot working;     // the run thread's own
 		RunSnapshot published;   // what readers see, under the mutex
 		bool busy = false;

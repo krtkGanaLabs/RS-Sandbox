@@ -160,6 +160,7 @@ namespace redsquirrel
 		: flow(flow), context(std::move(context)), onEvent(std::move(onEvent)), store(store), conversationId(std::move(conversationId))
 	{
 		this->context.cancel = &cancel;
+		this->context.steering = &steering;
 		working.runId = RandomId();
 		published = working;
 		thread = std::jthread([this](std::stop_token stop) { Loop(stop); });
@@ -167,12 +168,12 @@ namespace redsquirrel
 
 	FlowRun::~FlowRun()
 	{
-		cancel = true;
+		cancel.store(true, std::memory_order_release);
 		thread.request_stop();
 		wake.notify_all();
 	}
 
-	void FlowRun::Post(std::function<void()> command)
+	void FlowRun::Post(FlowCommand command)
 	{
 		{
 			std::lock_guard<std::mutex> lock(mutex);
@@ -186,7 +187,7 @@ namespace redsquirrel
 	{
 		for (;;)
 		{
-			std::function<void()> command;
+			FlowCommand command;
 			{
 				std::unique_lock<std::mutex> lock(mutex);
 				wake.wait(lock, stop, [this] { return !commands.empty(); });
@@ -195,7 +196,7 @@ namespace redsquirrel
 				command = std::move(commands.front());
 				commands.pop_front();
 			}
-			command();
+			std::visit([this](const auto& next) { Handle(next); }, command);   // no lock held while nodes run
 			std::lock_guard<std::mutex> lock(mutex);
 			busy = !commands.empty();
 			if (!busy)
@@ -205,57 +206,73 @@ namespace redsquirrel
 
 	void FlowRun::Start()
 	{
-		Post([this]
-		{
-			working.values.insert(context.values.begin(), context.values.end());
-			working.pending = { kStartNodeId };
-			working.status = RunStatus::Running;
-			Advance();
-		});
+		Post(FlowCmd::Start{});
 	}
 
 	void FlowRun::Resume(const RunSnapshot& snapshot)
 	{
-		Post([this, snapshot]
-		{
-			working = snapshot;
-			for (const auto& [key, value] : context.values)
-				working.values.emplace(key, value);   // saved values win over the starting ones
-		});
+		Post(FlowCmd::Resume{ snapshot });
 	}
 
 	void FlowRun::Decide(bool approved, std::string note)
 	{
-		Post([this, approved, note = std::move(note)]
-		{
-			if (working.status != RunStatus::Waiting)
-				return;
-			context.decision = approved ? "approved" : "rejected";
-			context.decisionNote = note;
-			working.status = RunStatus::Running;
-			Advance();
-		});
+		Post(FlowCmd::Decide{ approved, std::move(note) });
 	}
 
 	void FlowRun::Continue()
 	{
-		Post([this]
-		{
-			if (working.status != RunStatus::Paused)
-				return;
-			working.status = RunStatus::Running;
-			Advance();
-		});
+		Post(FlowCmd::Continue{});
 	}
 
 	void FlowRun::Cancel()
 	{
-		cancel = true;
-		Post([this]
-		{
-			if (working.status != RunStatus::Finished && working.status != RunStatus::Cancelled)
-				Finish(RunStatus::Cancelled, "Stopped");
-		});
+		cancel.store(true, std::memory_order_release);   // a running node sees it right away
+		Post(FlowCmd::Cancel{});
+	}
+
+	SteeringMailbox::Result FlowRun::Steer(std::string note, std::chrono::milliseconds wait)
+	{
+		return steering.Send(std::move(note), wait);
+	}
+
+	void FlowRun::Handle(const FlowCmd::Start&)
+	{
+		working.values.insert(context.values.begin(), context.values.end());
+		working.pending = { kStartNodeId };
+		working.status = RunStatus::Running;
+		Advance();
+	}
+
+	void FlowRun::Handle(const FlowCmd::Resume& command)
+	{
+		working = command.snapshot;
+		for (const auto& [key, value] : context.values)
+			working.values.emplace(key, value);   // saved values win over the starting ones
+		Publish();
+	}
+
+	void FlowRun::Handle(const FlowCmd::Decide& command)
+	{
+		if (working.status != RunStatus::Waiting)
+			return;
+		context.decision = command.approved ? "approved" : "rejected";
+		context.decisionNote = command.note;
+		working.status = RunStatus::Running;
+		Advance();
+	}
+
+	void FlowRun::Handle(const FlowCmd::Continue&)
+	{
+		if (working.status != RunStatus::Paused)
+			return;
+		working.status = RunStatus::Running;
+		Advance();
+	}
+
+	void FlowRun::Handle(const FlowCmd::Cancel&)
+	{
+		if (working.status != RunStatus::Finished && working.status != RunStatus::Cancelled)
+			Finish(RunStatus::Cancelled, "Stopped");
 	}
 
 	void FlowRun::WaitUntilStopped()
@@ -285,10 +302,11 @@ namespace redsquirrel
 	// Runs nodes until one waits, fails, the flow ends or the run is cancelled.
 	void FlowRun::Advance()
 	{
+		SteeringMailbox::OpenScope steeringOpen(steering, "The run has just stopped; send it as a new message");
 		context.values = working.values;
 		while (!working.pending.empty())
 		{
-			if (cancel)
+			if (cancel.load(std::memory_order_acquire))
 			{
 				Finish(RunStatus::Cancelled, "Stopped");
 				return;

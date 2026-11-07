@@ -106,6 +106,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelDocumentTests.cpp
         Tests/RedSquirrelFlowTests.cpp
         Tests/RedSquirrelIndexPipelineTests.cpp
+        Tests/RedSquirrelMailboxTests.cpp
         Tests/RedSquirrelIndexTests.cpp
         Tests/RedSquirrelOverviewTests.cpp
         Tests/RedSquirrelResolverTests.cpp

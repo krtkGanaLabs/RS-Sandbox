@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <thread>
 
 #include "RSCore.h"
 #include "RedSquirrelFlowRun.h"
@@ -36,10 +37,33 @@ namespace
 		int failed = 0;
 	};
 
+	// Works for a while like an agent and takes a steering note between its steps.
+	class NodeTestListen : public FlowNode
+	{
+	public:
+		static constexpr std::string_view typeDescription = "Waits for a steering note; for tests.";
+		static constexpr std::string_view typeSummary = "Waits for a note";
+		NodeResult Execute(FlowContext& context) override
+		{
+			for (int step = 0; step < 400 && !context.Cancelled(); ++step)
+			{
+				if (const std::optional<std::string> note = context.steering->Take())
+				{
+					context.values["note"] = *note;
+					context.steering->Answer("Added to the running step");
+					return NodeState::Done;
+				}
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			}
+			return NodeState::Done;
+		}
+	};
+
 	FlowRegistry TestRegistry()
 	{
 		FlowRegistry registry;
 		registry.Register<NodeTestStep>("Test/TestStep");
+		registry.Register<NodeTestListen>("Test/TestListen");
 		return registry;
 	}
 
@@ -209,4 +233,31 @@ TEST(RedSquirrelFlow, ACancelledRunStops)
 	run.Decide(true);   // too late: nothing happens
 	run.WaitUntilStopped();
 	EXPECT_EQ(run.Status(), RunStatus::Cancelled);
+}
+
+TEST(RedSquirrelFlow, ANoteReachesTheWorkingNodeOrComesBack)
+{
+	const FlowRegistry registry = TestRegistry();
+	FlowGraph flow(registry);
+	FlowNode* listen = flow.Add("NodeTestListen");
+	flow.Connect(kStartNodeId, kPin1, listen->id, kPin1);
+	flow.Connect(listen->id, kPin1, kEndNodeId, kPin1);
+	FlowRun run(flow, {});
+	EXPECT_EQ(run.Steer("too early", std::chrono::milliseconds(10)).outcome, SteeringMailbox::Outcome::Closed);
+	run.Start();
+	SteeringMailbox::Result result;
+	for (int attempt = 0; attempt < 50; ++attempt)   // until the run has opened its mailbox
+	{
+		result = run.Steer("also check the header");
+		if (result.outcome != SteeringMailbox::Outcome::Closed)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	EXPECT_EQ(result.outcome, SteeringMailbox::Outcome::Answered);
+	EXPECT_EQ(result.reply, "Added to the running step");
+	run.WaitUntilStopped();
+	EXPECT_EQ(run.Snapshot().values.at("note"), "also check the header");
+	const auto late = run.Steer("one more", std::chrono::milliseconds(10));
+	EXPECT_EQ(late.outcome, SteeringMailbox::Outcome::Closed);
+	EXPECT_EQ(late.reply, "The run has just stopped; send it as a new message");
 }
