@@ -70,7 +70,9 @@ namespace redsquirrel
 					matchedPath += (matchedPath.empty() ? "" : "::") + term;
 			const bool exactPath = !matchedPath.empty() && matchedPath == Lower(symbol.qualifiedName);
 			const bool exactName = std::find(terms.begin(), terms.end(), Lower(symbol.name)) != terms.end();
-			return (ftsScore + 100.0 * exactPath + 50.0 * exactName + 10.0 * exactParts + 2.0 * prefixParts);
+			// A type named exactly beats its own constructor, which carries the same name twice.
+			const bool type = symbol.kind == "class" || symbol.kind == "struct" || symbol.kind == "enum" || symbol.kind == "union";
+			return (ftsScore + 100.0 * exactPath + 50.0 * exactName + 10.0 * exactParts + 2.0 * prefixParts + 5.0 * (exactName && type));
 		}
 	}
 

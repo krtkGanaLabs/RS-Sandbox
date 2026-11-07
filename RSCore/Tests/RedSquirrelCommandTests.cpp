@@ -122,6 +122,8 @@ namespace
 				"class LinearAxis : public Axis {\npublic:\n    void Home() override;\n};\n");
 			Write("motion/Axis.cpp", "#include \"Axis.h\"\n\nvoid Axis::Home()\n{\n    Move(0);\n}\n\nvoid Axis::Move(int target)\n{\n}\n");
 			Write("README.md", "# Demo\n\n## Homing\nEvery axis homes on its reference switch.\n");
+			Write("drive/Motor.h", "class Motor {\npublic:\n    Motor();\n    void Spin(int speed);\n    void Spin(double speed);\n};\n");
+			Write("drive/Motor.cpp", "#include \"Motor.h\"\n\nMotor::Motor()\n{\n}\n\nvoid Motor::Spin(int speed)\n{\n}\n\nvoid Motor::Spin(double speed)\n{\n}\n");
 			CoreSettings settings;
 			settings.storage.databaseFile = folder / "redsquirrel.db";
 			RSCore& core = RSCore::Instance();
@@ -173,6 +175,15 @@ TEST_F(CodeCommandsTest, TheCodeCommandsAnswerFromTheIndex)
 	EXPECT_NE(Run("file_overview", { { "path", "motion/Axis.cpp" } }).find("motion/Axis.h"), std::string::npos);
 	EXPECT_NE(Run("find_text", { { "pattern", "Move\\(0\\)" } }).find("motion/Axis.cpp:5"), std::string::npos);
 	EXPECT_NE(Run("search_docs", { { "query", "reference switch" } }).find("README.md"), std::string::npos);
+
+	// Written for a model to read: no repeats, no indentation, no line 0, the type before its constructor.
+	EXPECT_EQ(Run("search_symbols", { { "query", "Motor" } }).rfind("class Motor  drive/Motor.h:1", 0), 0u);
+	const std::string methods = Run("class_hierarchy", { { "class", "Motor" } });
+	EXPECT_NE(methods.find("Motor::Spin  drive/Motor.cpp:7\nMotor::Spin  drive/Motor.cpp:11"), std::string::npos);   // both overloads, each once
+	EXPECT_EQ(methods.find("drive/Motor.h:4"), std::string::npos);                                                     // not the declarations too
+	const std::string overview = Run("file_overview", { { "path", "drive/Motor.h" } });
+	EXPECT_NE(overview.find("# Symbols\nclass Motor  drive/Motor.h:1\n"), std::string::npos);
+	EXPECT_NE(overview.find("# Included by\ndrive/Motor.cpp\n"), std::string::npos);
 
 	const CommandResult callers = commands->Run("callers", { { "symbol", "Axis::Move" } }, { "cli", CommandTier::Navigate, {}, {} });
 	EXPECT_EQ(callers.data["Axis::Move"][0]["name"], "Axis::Home");   // scripts get the same answer as data

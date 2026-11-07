@@ -1,6 +1,7 @@
 #include "RedSquirrelCodeCommands.h"
 
 #include <algorithm>
+#include <map>
 
 #include "RedSquirrelSlicer.h"
 
@@ -18,16 +19,54 @@ namespace redsquirrel
 			return { name, ParameterKind::Integer, description, false, fallback, {}, 1.0, {} };
 		}
 
-		std::string RowsText(const std::vector<GraphRow>& rows, const std::string& empty)
+		bool IsHeader(const std::string& path)
+		{
+			const std::string extension = path.substr((std::min)(path.rfind('.'), path.size()));
+			return extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx" || extension == ".inl";
+		}
+
+		// "void process(int value)" -> "(int value)": the same for a declaration and its definition,
+		// different for overloads.
+		std::string ParameterList(const std::string& signature)
+		{
+			const std::size_t open = signature.find('(');
+			const std::size_t close = signature.rfind(')');
+			return open != std::string::npos && close != std::string::npos && close > open ? signature.substr(open, close - open + 1) : signature;
+		}
+
+		// One row per function: a declaration in a header and its definition in a source file are the
+		// same fact, so only the definition stays.
+		std::vector<GraphRow> OneRowPerFunction(const std::vector<GraphRow>& rows)
+		{
+			std::vector<GraphRow> kept;
+			std::map<std::string, std::size_t> seen;
+			for (const GraphRow& row : rows)
+			{
+				const std::string key = row.name + ParameterList(row.detail);
+				const auto found = seen.find(key);
+				if (found == seen.end())
+				{
+					seen[key] = kept.size();
+					kept.push_back(row);
+				}
+				else if (IsHeader(kept[found->second].relPath) && !IsHeader(row.relPath))
+					kept[found->second] = row;
+			}
+			return kept;
+		}
+
+		std::string RowsText(const std::vector<GraphRow>& rows, const std::string& empty, bool withKind = false)
 		{
 			if (rows.empty())
 				return empty;
 			std::string text;
 			for (const GraphRow& row : rows)
 			{
-				text += (row.distance > 1 ? std::string(static_cast<std::size_t>(row.distance - 1) * 2, ' ') : "") + row.name;
-				if (!row.relPath.empty())
-					text += "  " + row.relPath + ":" + std::to_string(row.line);
+				text += (withKind && !row.detail.empty() ? row.detail + " " : "") + row.name;
+				if (!row.relPath.empty() && row.relPath != row.name)
+					text += "  " + row.relPath + (row.line > 0 ? ":" + std::to_string(row.line) : "");
+				else if (row.line > 0)
+					text += ":" + std::to_string(row.line);
 				if (row.confidence < 0.7)
 					text += "  (uncertain, " + std::to_string(static_cast<int>(row.confidence * 100)) + "%)";
 				text += "\n";
@@ -68,7 +107,7 @@ namespace redsquirrel
 			result.data = Json::object();
 			for (const std::string& qualified : names)
 			{
-				const std::vector<GraphRow> rows = (sources.graph.*query)(sources.repositoryId, qualified, 25);
+				const std::vector<GraphRow> rows = OneRowPerFunction((sources.graph.*query)(sources.repositoryId, qualified, 50));
 				const std::string text = RowsText(rows, empty);
 				result.text += names.size() > 1 ? "## " + qualified + "\n" + text + "\n" : text;
 				result.data[qualified] = RowsData(rows);
@@ -211,7 +250,7 @@ namespace redsquirrel
 			CommandTier::Navigate, [sources, limit](const Json& arguments)
 			{
 				const std::string path = arguments["path"].get<std::string>();
-				return Text("# Symbols\n" + RowsText(sources.graph.FileSymbols(sources.repositoryId, path), "none\n") +
+				return Text("# Symbols\n" + RowsText(sources.graph.FileSymbols(sources.repositoryId, path), "none\n", true) +
 					"# Includes\n" + RowsText(sources.graph.IncludesOf(sources.repositoryId, path), "none\n") +
 					"# Included by\n" + RowsText(sources.graph.IncludedBy(sources.repositoryId, path), "none\n"), limit);
 			} });
