@@ -26,6 +26,7 @@ namespace redsquirrel
 		actions.reset();
 		tools.reset();
 		commands.reset();
+		remoteClients.clear();   // after the commands that call them
 		graph.reset();
 		search.reset();
 		repository = {};
@@ -66,6 +67,13 @@ namespace redsquirrel
 			return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");   // Settings > Changes; read on every apply
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
+		std::string remoteError;
+		std::vector<std::string> remoteProblems;
+		remoteClients = AddRemoteServerCommands(*commands, ReadRemoteServers(root, remoteError), remoteProblems);
+		if (!remoteError.empty())
+			remoteProblems.push_back(remoteError);
+		for (const std::string& problem : remoteProblems)
+			Log(LogLevel::Warning, problem);
 		std::vector<std::string> agentTools = CodeCommandNames();
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself
 		tools = std::make_shared<ToolRegistry>();

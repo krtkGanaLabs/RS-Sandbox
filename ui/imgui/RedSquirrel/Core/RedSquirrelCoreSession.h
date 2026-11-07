@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "RSCore.h"
+#include "RedSquirrelRemoteTools.h"
 #include "RedSquirrelChatService.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelFlowLibrary.h"
@@ -57,6 +58,7 @@ namespace redsquirrel
 		std::unique_ptr<CommandRegistry> commands;
 		std::shared_ptr<ToolRegistry> tools;
 		std::shared_ptr<ToolRegistry> actions;   // apply_diff for the Build flow's Apply step, after a person approved
+		std::vector<std::shared_ptr<McpClient>> remoteClients;   // other MCP servers, behind their tiers
 		std::unique_ptr<FlowRegistry> registry;
 		std::unique_ptr<FlowLibrary> flows;
 		std::vector<std::shared_ptr<const ChatProvider>> providers;
