@@ -71,16 +71,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::StartNewConversation()
 	{
-		if (timeline.IsBusy())
-			return;
-		conversationId.clear();
+		conversationId.clear();   // a run of the current one keeps going in the background
 		ResetView();
 	}
 
 	void GUI_RedSquirrelChat::OpenConversation(const std::string& id)
 	{
-		if (timeline.IsBusy() || id == conversationId)
-			return;
+		if (id == conversationId)
+			return;   // switching away leaves a running conversation running
 		conversationId = id;
 		ResetView();
 		if (session.IsOpen())
@@ -92,8 +90,14 @@ namespace redsquirrel
 				else
 					timeline.AddFinishedReply(message.content, "");
 			}
-			// A plan or change that waited when the app closed carries on.
-			if (session.Chat().Reopen(id))
+			// A run still open in this session shows where it is; one saved when the app closed carries on.
+			if (const std::optional<ChatEvent> state = session.Chat().CurrentState(id))
+			{
+				timeline.BeginReply(selectedFlow);
+				feed.Apply(*state);
+				canTryAgain = state->kind == ChatEventKind::Paused;
+			}
+			else if (session.Chat().Reopen(id))
 				timeline.BeginReply("");
 		}
 		RefreshContext();
@@ -122,8 +126,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::Send()
 	{
 		const std::string question(input.data());
-		if (question.empty() || timeline.IsBusy() || repoId.empty())
-			return;
+		if (question.empty() || repoId.empty())
+			return;   // while a step works, the service turns the message into a note for it
 		if (!session.IsOpen())
 		{
 			timeline.AddNotice(sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
@@ -145,7 +149,8 @@ namespace redsquirrel
 			canTryAgain = false;
 			break;
 		case SendOutcome::Steered:
-			timeline.AddNotice("Note for the running step: " + question);
+			// Not a separate line: that would end the streaming reply. The pills show "note waiting"
+			// until the step takes it, then the step's details show it.
 			break;
 		case SendOutcome::Busy:
 			timeline.AddNotice("A plan or change waits for your decision, or the last step failed; decide or try again first.");
@@ -154,6 +159,28 @@ namespace redsquirrel
 			timeline.AddNotice("There is no flow called " + selectedFlow + ".");
 			break;
 		}
+	}
+
+	const char* GUI_RedSquirrelChat::RunBadge(const std::string& id) const
+	{
+		if (!session.IsOpen())
+			return nullptr;
+		const std::optional<RunStatus> status = session.Chat().StatusOf(id);
+		if (!status)
+			return nullptr;
+		switch (*status)
+		{
+		case RunStatus::Idle:
+		case RunStatus::Running: return ICON_FA_CIRCLE_NOTCH;
+		case RunStatus::Waiting: return ICON_FA_HAND;
+		case RunStatus::Paused:  return ICON_FA_TRIANGLE_EXCLAMATION;
+		default:                 return nullptr;
+		}
+	}
+
+	bool GUI_RedSquirrelChat::AnyRunWorking() const
+	{
+		return session.IsOpen() && session.Chat().AnyRunning();
 	}
 
 	void GUI_RedSquirrelChat::TryAgain()
@@ -171,18 +198,16 @@ namespace redsquirrel
 			return;
 		for (const ChatEvent& event : session.Chat().TakeEvents())
 		{
+			if (event.kind == ChatEventKind::Finished && conversationsChanged)
+				conversationsChanged();   // any conversation: its reply moved it to the top
 			if (event.conversationId != conversationId)
-				continue;   // another conversation's run; it is saved and shows when that one opens
+				continue;   // another conversation's run; CurrentState shows it when that one opens
 			if (feed.Apply(event))
 				scrollToBottom = true;
 			if (event.kind == ChatEventKind::Paused)
 				canTryAgain = true;
 			if (event.kind == ChatEventKind::Finished)
-			{
 				RefreshContext();
-				if (conversationsChanged)
-					conversationsChanged();
-			}
 		}
 	}
 
@@ -751,7 +776,8 @@ namespace redsquirrel
 		const bool clicked = ImGui::Button(busy ? ICON_FA_STOP : ICON_FA_PAPER_PLANE, ImVec2(buttonSize, buttonSize));
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			ImGui::SetTooltip(stopping ? "Stopping..." : busy ? "Stop" : "Send (Enter). Ctrl+Enter adds a new line.");
+			ImGui::SetTooltip(stopping ? "Stopping..." : busy ? "Stop. Enter sends what you typed as a note to the working step."
+				: "Send (Enter). Ctrl+Enter adds a new line.");
 		ImGui::PopStyleVar();
 		if (clicked && busy)
 		{

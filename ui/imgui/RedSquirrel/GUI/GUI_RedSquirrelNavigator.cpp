@@ -88,8 +88,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::SelectRepository(const std::string& id)
 	{
-		if (id == repoId || chat.IsBusy())
-			return;
+		if (id == repoId || chat.AnyRunWorking())
+			return;   // switching repositories would stop the runs that work right now
 		repoId = id;
 		conversations.clear();
 		memory.clear();
@@ -283,7 +283,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::DrawChats(const RedSquirrelTheme& theme)
 	{
-		ImGui::BeginDisabled(repoId.empty() || chat.IsBusy());
+		ImGui::BeginDisabled(repoId.empty());
 		if (NavRow(theme, "##newChat", ICON_FA_PLUS, "New chat"))
 			chat.StartNewConversation();
 		ImGui::EndDisabled();
@@ -311,11 +311,14 @@ namespace redsquirrel
 					headerShown = true;
 				}
 				ImGui::PushID(row.id.c_str());
-				if (NavRow(theme, "##chat", nullptr, row.title.empty() ? "Untitled" : row.title.c_str(), nullptr,
+				const char* badge = chat.RunBadge(row.id);
+				if (NavRow(theme, "##chat", nullptr, row.title.empty() ? "Untitled" : row.title.c_str(), badge,
 					row.id == chat.ConversationId(), 0.0f, row.archived))
 					chat.OpenConversation(row.id);
 				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s", ShortDate(row.updatedAt).c_str());
+					ImGui::SetTooltip("%s%s", ShortDate(row.updatedAt).c_str(),
+						badge == nullptr ? "" : badge == std::string_view(ICON_FA_HAND) ? "  -  waits for your decision"
+							: badge == std::string_view(ICON_FA_TRIANGLE_EXCLAMATION) ? "  -  a step failed" : "  -  working");
 				ImGui::PopID();
 			}
 		}

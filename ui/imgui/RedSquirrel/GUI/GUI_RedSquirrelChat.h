@@ -38,7 +38,10 @@ namespace redsquirrel
 		void OpenConversation(const std::string& id);
 		void StartNewConversation();
 		const std::string& ConversationId() const { return conversationId; }
-		bool IsBusy() const { return timeline.IsBusy(); }
+		bool IsBusy() const { return timeline.IsBusy(); }   // the shown conversation
+		bool AnyRunWorking() const;                          // any conversation of the repository
+		// An icon for a conversation's run (working, waits for you, failed), or null when it has none.
+		const char* RunBadge(const std::string& conversationId) const;
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 
