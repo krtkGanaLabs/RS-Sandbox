@@ -151,6 +151,10 @@ namespace redsquirrel
 				decision.proposalId = interrupt.value("proposal_id", "");
 				decision.summary = interrupt.value("rel_path", "");
 				decision.details = interrupt.contains("diff") ? interrupt["diff"].dump() : "{}";
+				// Show the plain diff now; the coloured one replaces it when it arrives.
+				diffs[decision.proposalId] = { DiffFileFromInterrupt(decision.summary,
+					interrupt.contains("diff") ? interrupt["diff"] : Json::object()) };
+				bridge.GetProposal(decision.proposalId);
 			}
 			timeline.OnDecision(std::move(decision));
 		}
@@ -187,6 +191,15 @@ namespace redsquirrel
 			{
 				timeline.OnToken(event.text);
 				scrollToBottom = true;
+			}
+			break;
+		case EventType::Proposal:
+			if (event.ok)
+			{
+				const auto found = diffs.find(event.payload.value("id", ""));
+				auto files = DiffFilesFromProposal(event.payload);
+				if (found != diffs.end() && !files.empty())
+					found->second = std::move(files);
 			}
 			break;
 		case EventType::Undo:
@@ -333,8 +346,20 @@ namespace redsquirrel
 	{
 		ImGui::PushID(static_cast<int>(index));
 		ImGui::Spacing();
-		const char* heading = decision.kind == DecisionKind::Plan ? ICON_FA_LIST_CHECK "  Plan: " : ICON_FA_CODE_COMPARE "  Change: ";
-		ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%s%s", heading, decision.summary.c_str());
+		if (decision.kind == DecisionKind::Plan)
+		{
+			auto plan = plans.find(index);
+			if (plan == plans.end())
+				plan = plans.emplace(index, PlanFromJson(Json::parse(decision.details, nullptr, false))).first;
+			DrawPlanCard(theme, plan->second);
+		}
+		else
+		{
+			ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_CODE_COMPARE "  Change: %s", decision.summary.c_str());
+			if (const auto files = diffs.find(decision.proposalId); files != diffs.end())
+				for (const DiffFile& file : files->second)
+					DrawDiffFile(theme, file, codeFont);
+		}
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Review it, then decide. Nothing is written before you approve.");
 		if (ImGui::Button(ICON_FA_CHECK "  Approve"))
 			Decide("approve");

@@ -103,7 +103,7 @@ add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSq
 target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Theme")
 
 # Chat timeline: what the chat shows, kept apart from drawing so it is unit-tested.
-add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp)
+add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp)
 target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat")
 target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme)
 
@@ -121,6 +121,7 @@ add_executable(cairn_gui WIN32
     RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChat.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
     cairn.rc
 
@@ -146,6 +147,7 @@ add_executable(cairn_gui_embed WIN32
     RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChat.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
     cairn.rc
 
@@ -230,7 +232,7 @@ if(REDSQUIRREL_BUILD_TESTS)
         find_package(GTest REQUIRED)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp)
+    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp)
     target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)

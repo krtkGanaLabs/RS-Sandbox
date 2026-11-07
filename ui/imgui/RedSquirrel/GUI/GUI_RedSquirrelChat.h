@@ -1,9 +1,12 @@
 #pragma once
 
 #include <array>
+#include <map>
+#include <unordered_map>
 #include <string>
 
 #include "GUI_RedSquirrelMascot.h"
+#include "GUI_RedSquirrelReviewCards.h"
 #include "GUI_RedSquirrelSettings.h"
 #include "RedSquirrelChatTimeline.h"
 
@@ -26,6 +29,9 @@ namespace redsquirrel
 		void Undo();
 		void Redo();
 		bool CanUndo() const;
+
+		// Font for diffs; null keeps the current font.
+		void SetCodeFont(ImFont* font) { codeFont = font; }
 
 	private:
 		void DrawMessages(const RedSquirrelTheme& theme);
@@ -55,6 +61,9 @@ namespace redsquirrel
 		bool wasBusy = false;
 		bool stopping = false;
 		bool historyBusy = false;   // an undo or redo is on its way
+		ImFont* codeFont = nullptr;
+		std::map<size_t, PlanView> plans;                                   // by timeline entry
+		std::unordered_map<std::string, std::vector<DiffFile>> diffs;      // by proposal id
 		double idleAfter = 0.0;
 	};
 }

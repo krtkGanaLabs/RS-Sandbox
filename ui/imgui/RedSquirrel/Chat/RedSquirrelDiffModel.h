@@ -1,0 +1,62 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace redsquirrel
+{
+	enum class DiffRowKind { Context, Added, Removed, Gap };
+
+	enum class SpanKind { Keyword, Type, String, Comment, Number, Function, AddStrong, RemoveStrong };
+
+	// [begin, end) in bytes of the row text.
+	struct DiffSpan
+	{
+		size_t begin = 0;
+		size_t end = 0;
+		SpanKind kind = SpanKind::Keyword;
+	};
+
+	struct DiffRow
+	{
+		DiffRowKind kind = DiffRowKind::Context;
+		int oldLine = 0;   // 0 when the row has no old line
+		int newLine = 0;   // 0 when the row has no new line
+		std::string text;  // without the leading ' ', '+' or '-'
+		std::vector<DiffSpan> spans;
+	};
+
+	// One hunk as the core sends it; span columns count characters, not bytes.
+	struct DiffHunkInput
+	{
+		int oldStart = 0;
+		int newStart = 0;
+		std::vector<std::string> lines;
+		struct Span { int begin = 0; int end = 0; std::string kind; };
+		std::vector<std::vector<Span>> spans;
+	};
+
+	struct DiffFile
+	{
+		std::string relPath;
+		int added = 0;
+		int removed = 0;
+		std::vector<DiffRow> rows;
+	};
+
+	std::optional<SpanKind> SpanKindFromName(std::string_view name);
+
+	// Rows with line numbers; a Gap row separates hunks.
+	std::vector<DiffRow> RowsFromHunks(const std::vector<DiffHunkInput>& hunks);
+
+	// Fallback when only the unified text is known (no colours, numbers from the @@ headers).
+	std::vector<DiffRow> RowsFromUnified(std::string_view unified);
+
+	// Replaces tabs with spaces up to the next tab stop and moves the spans with the text.
+	void ExpandTabs(DiffRow& row, int tabWidth);
+
+	// Byte offset of character `column` in UTF-8 `text`, clamped to its size.
+	size_t ByteOffsetOfColumn(std::string_view text, int column);
+}
