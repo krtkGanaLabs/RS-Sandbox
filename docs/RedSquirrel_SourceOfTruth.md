@@ -425,6 +425,13 @@ sequenceDiagram
 | Views without AI: code map, impact view, navigator, review helper | planned |
 | Solution reader (.sln, .vcxproj, .filters) for the Solution Explorer | done |
 | Panels on RSCore (repositories, index status, files, code viewer with tree-sitter colours, atlas, memory, pins, working set); models editable in Settings and kept in `app_config`; Python removed | done; undo/redo, git status count and the solution reader wait for the git and solution ports |
+| Explain views (module map, call flow, impact, class tree, include cycles, file impact), SVG/HTML/Mermaid, Atlas and chat cards | done |
+| Branch tools (branch_grep, branch_diff, branch_file) and branch reviews (`.rsreview.md`, `/review`) without switching branches | done |
+| Approved changes: commit on `llmgen/` or left uncommitted for Visual Studio (Settings → Changes) | done |
+| Hosts: `rs host claude / copilot / copilot-cli`; M365 by sharing files; M365 Copilot provider (text only, needs admin consent) | done |
+| Other MCP servers behind tiers (`.redsquirrel/mcp-servers.json`), deny by default, Stop always allowed; AGENTS.md; Python adapter | done |
+| Standalone window on GLFW + OpenGL 3; libcurl transport on Linux/macOS | done |
+| Local models: build/measure scripts, LocalModelServer (GPU/CPU profiles, AVX2 and hash checks), Settings → Local model | done; to be measured on the RTX 5060 Ti, the 20 GB station and the laptops |
 | Node editor canvas (imgui-node-editor 0.9.2) | planned |
 | Generic settings layer | planned |
 | Local models (llama.cpp) | planned |

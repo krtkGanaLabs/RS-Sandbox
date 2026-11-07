@@ -10,8 +10,9 @@ For trying a local model before RedSquirrel uses one. Nothing here is needed to 
 4. Measure: `.\Measure-LocalModel.ps1 -Model <file.gguf>` (add `-Cpu -Threads <performance cores>` on a laptop).
    It appends a table to `local-model-results.md`: first-token time and tokens/s for a title, a commit
    message and a 1500-token summary, plus the model's SHA-256.
-5. To use it in RedSquirrel: start `llama-server -m <file.gguf> --host 127.0.0.1 --port 8080 -ngl 99`
-   and add a model in Settings → Models: kind *Chat completions*, address `http://127.0.0.1:8080/v1`, no key variable.
+5. To use it in RedSquirrel: Settings → Local model: point it at `llama-server.exe` and the model file, pick graphics card or
+   processor, Start, then *Add to models* and save. RedSquirrel checks the files (and the SHA-256 when given) first, and on a
+   processor without AVX2 it refuses instead of crashing. It stops the server when RedSquirrel closes.
 
 If scripts may not run: `powershell -ExecutionPolicy Bypass -File .\Build-LlamaServer.ps1 ...` runs one script once
 without changing the machine's policy.
