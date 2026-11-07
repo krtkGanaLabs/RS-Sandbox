@@ -85,7 +85,7 @@ namespace
 			settings.maxRetries = 0;
 			service = std::make_unique<ChatService>(ChatSetup{ repository.id, folder / "repo", core.Conversations(), core.FlowRuns(), *library,
 				{ *search, *graph, core.Files(), core.Symbols(), core.Settings().retrieval, nullptr },
-				{ std::make_shared<ChatProvider>(settings, transport) }, tools, actions });
+				{ std::make_shared<ChatProvider>(settings, transport) }, tools, actions, 3000, std::make_shared<ActivityLog>(folder / "Activity") });
 		}
 
 		void Write(const std::string& relPath, const std::string& text)
@@ -160,6 +160,12 @@ TEST_F(ChatTest, AskAnswersWithToolsAndFollowUpsGetTheHistory)
 	ASSERT_EQ(messages.size(), 2u);
 	EXPECT_EQ(messages[0].role, "user");
 	EXPECT_EQ(messages[1].content, "Axis::Home calls Move.");
+
+	const std::vector<Json> runs = ReadActivity(folder / "Activity", { 1, "flow", 10 });   // the run is in the log beside its commands
+	ASSERT_EQ(runs.size(), 2u);
+	EXPECT_EQ(runs[0]["action"], "flow.started");
+	EXPECT_EQ(runs[1]["action"], "flow.finished");
+	EXPECT_EQ(runs[1]["tokens"]["output"], 5);
 
 	transport->Queue({ 200, TextReply("Only Axis::Home."), {}, {} });
 	ASSERT_EQ(service->Send(conversation.id, "Ask", "And nobody else?"), SendOutcome::Started);

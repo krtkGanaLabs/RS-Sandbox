@@ -29,25 +29,6 @@ namespace redsquirrel
 		}
 	}
 
-	std::string Base64(std::string_view bytes)
-	{
-		static constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-		std::string encoded;
-		encoded.reserve((bytes.size() + 2) / 3 * 4);
-		for (size_t index = 0; index < bytes.size(); index += 3)
-		{
-			const size_t left = bytes.size() - index;
-			const unsigned int chunk = (static_cast<unsigned char>(bytes[index]) << 16)
-				| (left > 1 ? static_cast<unsigned char>(bytes[index + 1]) << 8 : 0)
-				| (left > 2 ? static_cast<unsigned char>(bytes[index + 2]) : 0);
-			encoded += kDigits[(chunk >> 18) & 63];
-			encoded += kDigits[(chunk >> 12) & 63];
-			encoded += left > 1 ? kDigits[(chunk >> 6) & 63] : '=';
-			encoded += left > 2 ? kDigits[chunk & 63] : '=';
-		}
-		return encoded;
-	}
-
 	std::string ReportToMarkdown(const Report& report, const SvgColors& colors)
 	{
 		const std::string createdAt = report.createdAt.empty() ? NowUtc() : report.createdAt;

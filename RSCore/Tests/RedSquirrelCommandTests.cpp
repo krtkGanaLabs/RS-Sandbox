@@ -6,6 +6,8 @@
 #include "RSCore.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelBase64.h"
+#include "RedSquirrelSeal.h"
 
 using namespace redsquirrel;
 
@@ -195,4 +197,40 @@ TEST_F(CodeCommandsTest, TheCodeCommandsAnswerFromTheIndex)
 	EXPECT_EQ(tools.Names(), std::vector<std::string>{ "callers" });
 	EXPECT_EQ(tools.Find("callers")->schema.parameters["required"], Json::array({ "symbol" }));
 	EXPECT_NE(tools.Run("callers", { { "symbol", "Move" } }).content.find("Axis::Home"), std::string::npos);
+}
+
+TEST(RedSquirrelCommand, TheFullLevelKeepsAnswersAndRsLogReadsThemBack)
+{
+	const std::filesystem::path folder = TestFolder("full_log");
+	auto log = std::make_shared<ActivityLog>(folder);
+	CommandRegistry registry({ "repo", folder }, log);
+	registry.Add(Move());
+	const CommandCaller person{ "ui", CommandTier::Approve, {}, {} };
+	registry.Run("move", { { "axis", "X" }, { "position", 1 } }, person);
+	log->SetDetail(ActivityDetail::Full);
+	registry.Run("move", { { "axis", "Y" }, { "position", 2 } }, person);
+
+	const std::vector<Json> entries = ReadActivity(folder, {});
+	ASSERT_EQ(entries.size(), 2u);
+	EXPECT_EQ(entries[0].value("result", ""), "");       // Summary keeps no answers
+	EXPECT_EQ(entries[1]["result"], "Y to 2");            // Full does, opened again for the same person
+	EXPECT_NE(entries[1]["arguments"].get<std::string>().find("\"Y\""), std::string::npos);
+	EXPECT_EQ(ReadActivity(folder, { 1, "MOVE result", 50 }).size(), 1u);   // every word, any case
+	EXPECT_EQ(ReadActivity(folder, { 1, "", 1 }).front()["result"], "Y to 2");   // the newest
+	EXPECT_NE(ActivityToText(entries).find("ui  move  ok"), std::string::npos);
+
+	std::string onDisk;
+	for (const auto& file : std::filesystem::directory_iterator(folder))
+		onDisk += std::string(std::istreambuf_iterator<char>(std::ifstream(file.path(), std::ios::binary).rdbuf()), {});
+	EXPECT_EQ(onDisk.find("Y to 2") == std::string::npos, CanSeal());   // sealed where DPAPI is
+	EXPECT_EQ(Unseal(Seal("text")).value_or(""), "text");
+	std::filesystem::remove_all(folder);
+}
+
+TEST(RedSquirrelCommand, Base64GoesBothWays)
+{
+	for (const std::string text : { "", "M", "Ma", "Man", "any carnal pleas\xff" })
+		EXPECT_EQ(FromBase64(Base64(text)).value_or("?"), text);
+	EXPECT_FALSE(FromBase64("abc").has_value());
+	EXPECT_FALSE(FromBase64("ab!=").has_value());
 }

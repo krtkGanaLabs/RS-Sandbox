@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelActivityLog.h"
 #include "RSCore.h"
 #include "RedSquirrelQuickModel.h"
 #include "RedSquirrelRemoteTools.h"
@@ -46,6 +47,8 @@ namespace redsquirrel
 		// The model for quick tasks (titles, commit messages, the Auto flow), by provider name; empty is
 		// none. Saved in the app config. Quick() is null when there is none.
 		void SetQuickModel(const std::string& providerName);
+		// How much the activity log keeps from now on; saved as log_detail. UI thread.
+		void SetLogDetail(ActivityDetail detail);
 		std::string QuickModelName() const;
 		std::shared_ptr<const QuickModel> Quick() const { return quickModel->Get(); }
 		std::vector<std::string> ProviderNames();
@@ -65,6 +68,7 @@ namespace redsquirrel
 		std::shared_ptr<ToolRegistry> tools;
 		std::shared_ptr<ToolRegistry> actions;   // apply_diff for the Build flow's Apply step, after a person approved
 		std::vector<std::shared_ptr<McpClient>> remoteClients;   // other MCP servers, behind their tiers
+		std::shared_ptr<ActivityLog> activity;                   // commands, runs and decisions
 		std::shared_ptr<QuickModelHolder> quickModel = std::make_shared<QuickModelHolder>();   // read by flows too
 		std::unique_ptr<FlowRegistry> registry;
 		std::unique_ptr<FlowLibrary> flows;

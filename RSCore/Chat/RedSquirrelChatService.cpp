@@ -57,6 +57,26 @@ namespace redsquirrel
 		return found != runs.end() ? found->second : nullptr;
 	}
 
+	// Runs and decisions in the activity log, beside the commands their agents ran.
+	void ChatService::Record(const ActiveRun& active, const std::string& action, const std::string& arguments, const std::string& outcome)
+	{
+		if (!setup.activity)
+			return;
+		ActivityEntry entry;
+		entry.client = "chat";
+		entry.repositoryId = setup.repositoryId;
+		entry.conversationId = active.conversationId;
+		entry.action = action;
+		entry.arguments = arguments.substr(0, setup.activity->Detail() == ActivityDetail::Full ? 20000 : 300);
+		entry.outcome = outcome;
+		if (action != "flow.started" && action != "flow.approved" && action != "flow.rejected")
+		{
+			entry.tokens = active.usage;   // the run thread wrote it, and this runs on that thread
+			entry.durationMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - active.started).count());
+		}
+		setup.activity->Write(std::move(entry));
+	}
+
 	std::shared_ptr<ChatService::ActiveRun> ChatService::Prepare(const std::string& conversationId, std::unique_ptr<FlowGraph> flow, FlowContext context)
 	{
 		auto active = std::make_shared<ActiveRun>();
@@ -90,6 +110,9 @@ namespace redsquirrel
 		context.services = &active->services;
 		const FlowRun::EventHandler onEvent = [this, owner](const RunEvent& event)
 		{
+			if (event.node == 0 && event.status != RunStatus::Running && event.status != RunStatus::Idle)
+				Record(*owner, std::string("flow.") + RunStatusName(event.status), owner->flow->name + (event.message.empty() ? "" : ": " + event.message),
+					event.status == RunStatus::Paused ? event.message : "ok");
 			ChatEvent chat{ owner->conversationId, ChatEventKind::Step, event.node, {}, event.state, event.message, {}, {}, owner->serial };
 			if (event.node != 0)
 			{
@@ -172,6 +195,7 @@ namespace redsquirrel
 
 		const std::shared_ptr<ActiveRun> active = Prepare(conversationId, std::move(flow), std::move(context));
 		Push({ conversationId, ChatEventKind::Started, 0, {}, NodeState::Running, text, active->flow->name, {}, active->serial });
+		Record(*active, "flow.started", active->flow->name + (setup.activity && setup.activity->Detail() == ActivityDetail::Full ? ": " + text : ""));
 		active->run->Start();
 		return SendOutcome::Started;
 	}
@@ -210,6 +234,7 @@ namespace redsquirrel
 			return false;
 		if (!note.empty())
 			setup.conversations.AddMessage(conversationId, "user", (approved ? "Approved: " : "Rejected: ") + note);
+		Record(*active, approved ? "flow.approved" : "flow.rejected", active->flow->name + (note.empty() ? "" : ": " + note));
 		active->run->Decide(approved, note);
 		return true;
 	}

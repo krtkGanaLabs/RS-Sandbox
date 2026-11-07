@@ -9,6 +9,7 @@ namespace redsquirrel
 	namespace
 	{
 		constexpr std::size_t kLoggedArgumentCharacters = 300;
+		constexpr std::size_t kFullLogCharacters = 20000;   // the Full level, per field
 	}
 
 	CommandRegistry::CommandRegistry(CommandScope scope, std::shared_ptr<ActivityLog> log)
@@ -72,7 +73,10 @@ namespace redsquirrel
 			entry.runId = caller.runId;
 			entry.action = name;
 			entry.tier = command != nullptr ? CommandTierName(command->tier) : "";
-			entry.arguments = LimitText(arguments.dump(), kLoggedArgumentCharacters);
+			const bool full = log->Detail() == ActivityDetail::Full;
+			entry.arguments = LimitText(arguments.dump(), full ? kFullLogCharacters : kLoggedArgumentCharacters);
+			if (full)
+				entry.result = LimitText(result.text, kFullLogCharacters);
 			entry.outcome = result.error.empty() ? "ok" : result.error;
 			entry.durationMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count());
 			log->Write(std::move(entry));

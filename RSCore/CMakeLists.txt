@@ -55,9 +55,11 @@ add_library(RSCore STATIC
     Command/RedSquirrelViewCommands.cpp
     Command/RedSquirrelCommand.cpp
     Command/RedSquirrelCommandRegistry.cpp
+    Common/RedSquirrelBase64.cpp
     Common/RedSquirrelHash.cpp
     Common/RedSquirrelIds.cpp
     Common/RedSquirrelLog.cpp
+    Common/RedSquirrelSeal.cpp
     Common/RedSquirrelPaths.cpp
     Overview/RedSquirrelAtlas.cpp
     Overview/RedSquirrelExplainView.cpp
@@ -142,7 +144,7 @@ if(NOT WIN32)
     endif()
 endif()
 if(WIN32)
-    target_link_libraries(RSCore PRIVATE winhttp)
+    target_link_libraries(RSCore PRIVATE winhttp crypt32)   # crypt32: DPAPI for the full activity log
 endif()
 if(MSVC)
     target_compile_options(RSCore PRIVATE /W3 /WX /utf-8)

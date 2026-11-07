@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "RedSquirrelBase64.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelGraphLayout.h"
 
@@ -32,5 +33,4 @@ namespace redsquirrel
 	std::string ReportToMarkdown(const Report& report, const SvgColors& colors = {});
 	// The ```rs-report block of a report file; null when there is none.
 	Json ReportDataFromMarkdown(std::string_view markdown);
-	std::string Base64(std::string_view bytes);
 }

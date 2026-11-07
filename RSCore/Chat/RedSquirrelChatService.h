@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -10,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "RedSquirrelActivityLog.h"
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelContextSeed.h"
 #include "RedSquirrelConversationStore.h"
@@ -66,6 +68,7 @@ namespace redsquirrel
 		std::shared_ptr<const ToolRegistry> tools;
 		std::shared_ptr<const ToolRegistry> actions;   // run by Tool nodes after an approval, never by a model
 		std::size_t historyCharacters = 3000;   // earlier messages handed to follow-up questions
+		std::shared_ptr<ActivityLog> activity;   // runs and decisions go to the activity log when set
 	};
 
 	// Links the chat to flow runs. A message starts the chosen flow for its conversation with the
@@ -112,6 +115,7 @@ namespace redsquirrel
 			std::unique_ptr<FlowGraph> flow;
 			AgentServices services;
 			TokenUsage usage;                  // written on the run thread, read after it stopped
+			std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
 			std::string shownValue;            // the value the last approval showed (UI thread)
 			std::mutex notesMutex;             // guards noteSenders
 			std::unique_ptr<FlowRun> run;
@@ -119,6 +123,7 @@ namespace redsquirrel
 		};
 
 		std::shared_ptr<ActiveRun> Find(const std::string& conversationId) const;
+		void Record(const ActiveRun& active, const std::string& action, const std::string& arguments, const std::string& outcome = "ok");
 		std::shared_ptr<ActiveRun> FindRun(std::uint64_t serial) const;
 		std::shared_ptr<ActiveRun> Prepare(const std::string& conversationId, std::unique_ptr<FlowGraph> flow, FlowContext context);
 		std::string History(const std::string& conversationId);

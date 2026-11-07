@@ -514,6 +514,12 @@ std::string RedSquirrelBridge::ApplyMode() const {
     return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");
 }
 
+std::string RedSquirrelBridge::LogDetail() const {
+    if (!RSCore::Instance().IsRunning())
+        return "summary";
+    return RSCore::Instance().AppConfig().Get("log_detail").value_or("summary");
+}
+
 void RedSquirrelBridge::SetApplyMode(const std::string& mode) {
     if (RSCore::Instance().IsRunning() && (mode == "commit" || mode == "working_tree"))
         RSCore::Instance().AppConfig().Set("apply_mode", mode);

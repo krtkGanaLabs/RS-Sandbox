@@ -1,8 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "RedSquirrelChat.h"
 
@@ -24,9 +26,17 @@ namespace redsquirrel
 		std::string tier;
 		std::string arguments;        // shortened
 		std::string outcome;          // "ok" or the error
+		std::string result;           // the answer, kept only at the Full level
 		TokenUsage tokens;
 		int durationMs = 0;
 	};
+
+	// How much the log keeps. Summary (the default): who did what, arguments shortened, no answers.
+	// Full: whole arguments and answers, which hold code; sealed with DPAPI on Windows so only the same
+	// person on the same machine reads them back (rs log), owner-only files elsewhere.
+	enum class ActivityDetail { Summary, Full };
+	const char* ActivityDetailName(ActivityDetail detail);
+	ActivityDetail ActivityDetailFrom(const std::string& name);   // Summary for anything unknown
 
 	// The activity log: one JSON line per entry, one file per day (activity-YYYY-MM-DD.jsonl), so a
 	// day can later be packed or handed on as a whole. Safe to write from any thread; agents never
@@ -38,11 +48,26 @@ namespace redsquirrel
 
 		void Write(ActivityEntry entry);
 		const std::filesystem::path& Folder() const { return folder; }
+		void SetDetail(ActivityDetail value) { detail.store(value, std::memory_order_relaxed); }
+		ActivityDetail Detail() const { return detail.load(std::memory_order_relaxed); }
 
 	private:
 		std::filesystem::path folder;
+		std::atomic<ActivityDetail> detail{ ActivityDetail::Summary };
 		std::mutex mutex;
 	};
+
+	struct ActivityQuery
+	{
+		int days = 1;           // the newest this many days that have entries
+		std::string words;      // all must appear in the line (case-insensitive); empty takes all
+		int limit = 50;         // the newest this many
+	};
+
+	// Entries of the log, oldest first, with sealed parts opened when this person can open them.
+	std::vector<Json> ReadActivity(const std::filesystem::path& folder, const ActivityQuery& query);
+	// One line per entry for people: time, client, action, outcome, arguments.
+	std::string ActivityToText(const std::vector<Json>& entries);
 
 	// The commit the repository is on, read from .git without running git; empty when there is none.
 	std::string ReadGitHead(const std::filesystem::path& root);

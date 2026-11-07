@@ -132,6 +132,9 @@ public:
     // (uncommitted on the current branch, for Visual Studio's Git Changes). UI thread, immediate.
     std::string ApplyMode() const;
     void SetApplyMode(const std::string& mode);
+    // How much the activity log keeps: "summary" (default) or "full" (answers too, sealed for this person). UI thread.
+    std::string LogDetail() const;
+    void SetLogDetail(const std::string& detail) { session_.SetLogDetail(ActivityDetailFrom(detail)); }
     void Explain(const std::string& repoId, const std::string& kind, const std::string& target, int depth,
         const std::string& requester = "atlas");
     void Recall(const std::string& repoId, const std::string& query);

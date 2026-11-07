@@ -63,7 +63,9 @@ namespace redsquirrel
 		const std::filesystem::path dataFolder = active.storage.databaseFile.parent_path();
 		search = std::make_unique<CodeSearch>(core.GetDatabase(), core.Files(), core.Symbols());
 		graph = std::make_unique<GraphQueries>(core.GetDatabase(), active.retrieval.minEdgeConfidence);
-		commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, root }, std::make_shared<ActivityLog>(dataFolder / "Activity"));
+		activity = std::make_shared<ActivityLog>(dataFolder / "Activity");
+		activity->SetDetail(ActivityDetailFrom(core.AppConfig().Get("log_detail").value_or("summary")));
+		commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, root }, activity);
 		AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, root, active.retrieval.chunkContextLines });
 		AddGitCommands(*commands, root, [] {
 			return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");   // Settings > Changes; read on every apply
@@ -96,7 +98,7 @@ namespace redsquirrel
 		SetQuickModel(QuickModelName());
 
 		chat = std::make_unique<ChatService>(ChatSetup{ repository.id, root, core.Conversations(), core.FlowRuns(), *flows,
-			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions });
+			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions, 3000, activity });
 		return true;
 	}
 
@@ -156,6 +158,14 @@ namespace redsquirrel
 		if (!RSCore::Instance().IsRunning())
 			return {};
 		return RSCore::Instance().AppConfig().Get("quick_model").value_or("");
+	}
+
+	void RedSquirrelCoreSession::SetLogDetail(ActivityDetail detail)
+	{
+		if (RSCore::Instance().IsRunning())
+			RSCore::Instance().AppConfig().Set("log_detail", ActivityDetailName(detail));
+		if (activity)
+			activity->SetDetail(detail);
 	}
 
 	void RedSquirrelCoreSession::SetQuickModel(const std::string& providerName)

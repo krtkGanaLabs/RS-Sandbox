@@ -1,6 +1,7 @@
 // rs: RedSquirrel on the command line, for people, scripts, CI and AI command lines (Claude Code,
 // Copilot), and "rs mcp" as an MCP server for hosts that load one. Same commands as the app.
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -25,6 +26,7 @@
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelHostSetup.h"
 #include "RedSquirrelMemoryCommands.h"
+#include "RedSquirrelSeal.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -74,7 +76,8 @@ namespace
 			"  index            update the index and say what changed\n"
 			"  mcp              serve the commands to an MCP host over stdio\n"
 			"  host <claude|copilot|copilot-cli> [write]   connect Claude Code, Copilot in VS Code or the Copilot CLI to rs mcp\n"
-			"                   (shows the files; write saves them)\n";
+			"                   (shows the files; write saves them)\n"
+			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps\n";
 		std::string area;
 		for (const Command* command : registry.List())
 		{
@@ -165,6 +168,45 @@ namespace
 	}
 }
 
+namespace
+{
+	// rs log: reads the person's own log; it is not written to it.
+	int ShowLog(const CliOptions& options, const std::filesystem::path& folder, AppConfigStore& config)
+	{
+		if (!options.values.empty() && options.values.front() == "level")
+		{
+			if (options.values.size() > 1)
+			{
+				if (options.values[1] != "summary" && options.values[1] != "full")
+				{
+					std::cerr << "The level is summary or full\n";
+					return 2;
+				}
+				config.Set("log_detail", options.values[1]);
+			}
+			const std::string level = config.Get("log_detail").value_or("summary");
+			std::cout << "Activity log level: " << level << (level == "full" ? (CanSeal() ? " (answers sealed for you on this machine)" : " (owner-only files)") : "") << "\n";
+			return 0;
+		}
+		ActivityQuery query;
+		for (const std::string& value : options.values)
+		{
+			if (value.rfind("days=", 0) == 0)
+				query.days = std::atoi(value.c_str() + 5);
+			else if (value.rfind("limit=", 0) == 0)
+				query.limit = std::atoi(value.c_str() + 6);
+			else
+				query.words += (query.words.empty() ? "" : " ") + value;
+		}
+		const std::vector<Json> entries = ReadActivity(folder, query);
+		if (options.json)
+			std::cout << Json(entries).dump(1) << "\n";
+		else
+			std::cout << ActivityToText(entries);
+		return 0;
+	}
+}
+
 int main(int argc, char** argv)
 {
 	const CliOptions options = ParseCommandLine(Arguments(argc, argv));
@@ -190,6 +232,9 @@ int main(int argc, char** argv)
 	RSCore& core = RSCore::Instance();
 	core.Start(settings);
 
+	if (options.command == "log")
+		return ShowLog(options, dataFolder / "Activity", core.AppConfig());
+
 	std::error_code error;
 	const std::filesystem::path root = std::filesystem::weakly_canonical(options.repository, error);
 	const RepositoryRecord repository = core.Repositories().Upsert(ToUtf8(root.filename()), ToUtf8(root));
@@ -214,7 +259,9 @@ int main(int argc, char** argv)
 			refresh();
 		CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
 		GraphQueries graph(core.GetDatabase(), core.Settings().retrieval.minEdgeConfidence);
-		CommandRegistry registry({ repository.id, root }, std::make_shared<ActivityLog>(dataFolder / "Activity"));
+		auto activity = std::make_shared<ActivityLog>(dataFolder / "Activity");
+		activity->SetDetail(ActivityDetailFrom(core.AppConfig().Get("log_detail").value_or("summary")));
+		CommandRegistry registry({ repository.id, root }, activity);
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
 		AddGitCommands(registry, root);
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });

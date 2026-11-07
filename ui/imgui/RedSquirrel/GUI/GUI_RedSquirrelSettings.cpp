@@ -492,6 +492,17 @@ namespace redsquirrel
 		if (ImGui::RadioButton("Leave it uncommitted on my branch, for Visual Studio", inWorkingTree))
 			bridge.SetApplyMode("working_tree");
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Review it in Git Changes with Visual Studio's diff, then commit or undo it there.");
+
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "Activity log: what was run, by whom, and the outcome. Personal; 'rs log' reads it.");
+		const bool full = bridge.LogDetail() == "full";
+		if (ImGui::RadioButton("Summary", !full))
+			bridge.SetLogDetail("summary");
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Commands and runs with shortened arguments; no code, no answers.");
+		if (ImGui::RadioButton("Full", full))
+			bridge.SetLogDetail("full");
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Also whole arguments and answers, which hold code. Sealed so only you on this PC can read them.");
 	}
 
 	void GUI_RedSquirrelSettings::DrawAppearance()
