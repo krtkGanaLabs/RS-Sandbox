@@ -14,8 +14,8 @@ namespace redsquirrel
 	// the requests once per frame on the UI thread.
 	struct UiRequest
 	{
-		std::string action;   // "open_file" or "show_picture"
-		std::string path;     // open_file: repository-relative
+		std::string action;   // "open_file", "pin_file" or "show_picture"
+		std::string path;     // open_file, pin_file: repository-relative
 		int line = 0;
 		std::string view;     // show_picture: an explain kind
 		std::string target;
@@ -33,7 +33,8 @@ namespace redsquirrel
 	};
 
 	// The app's own commands (area "ui", Navigate): open_file shows a file at a line in the code view,
-	// show_picture draws an explain view in the Atlas. They only show; nothing changes.
+	// pin_file keeps a file in the open conversation's context, show_picture draws an explain view in
+	// the Atlas. They only show or pin; no code changes.
 	void AddUiCommands(CommandRegistry& registry, std::shared_ptr<UiRequestQueue> queue, const std::filesystem::path& root);
 	const std::vector<std::string>& UiCommandNames();
 }

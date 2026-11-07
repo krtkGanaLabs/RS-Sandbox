@@ -31,7 +31,7 @@ namespace redsquirrel
 
 	const std::vector<std::string>& UiCommandNames()
 	{
-		static const std::vector<std::string> names = { "open_file", "show_picture" };
+		static const std::vector<std::string> names = { "open_file", "pin_file", "show_picture" };
 		return names;
 	}
 
@@ -50,6 +50,21 @@ namespace redsquirrel
 				queue->Push({ "open_file", path, arguments["line"].get<int>(), {}, {} });
 				CommandResult result;
 				result.text = "Shown " + path + " at line " + std::to_string(arguments["line"].get<int>());
+				return result;
+			} });
+
+		registry.Add({ "ui", "pin_file", "Keep a file of the repository in the open conversation's context, so later answers see it.",
+			{ { "path", ParameterKind::Text, "Repository-relative file", true, {}, {}, {}, {} } },
+			CommandTier::Navigate, [queue, root](const Json& arguments)
+			{
+				const std::string path = arguments["path"].get<std::string>();
+				const std::optional<std::filesystem::path> file = InsideRoot(root, path);
+				std::error_code error;
+				if (!file || !std::filesystem::is_regular_file(*file, error))
+					return CommandResult::Failed("No file " + path + " in the repository");
+				queue->Push({ "pin_file", path, 0, {}, {} });
+				CommandResult result;
+				result.text = "Pinned " + path + " to the conversation";
 				return result;
 			} });
 

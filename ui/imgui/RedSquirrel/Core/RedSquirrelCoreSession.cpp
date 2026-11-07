@@ -86,6 +86,9 @@ namespace redsquirrel
 		std::vector<std::string> agentTools = CodeCommandNames();
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself
 		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
+		for (const Command* remote : commands->List("remote"))
+			if (remote->tier == CommandTier::Navigate)   // other servers' read-only tools; moving or changing stays with people
+				agentTools.push_back(remote->name);
 		tools = std::make_shared<ToolRegistry>();
 		AddCommandTools(*tools, *commands, agentTools, { "agent", CommandTier::Navigate, {}, {} });
 		actions = std::make_shared<ToolRegistry>();

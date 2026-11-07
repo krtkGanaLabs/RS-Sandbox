@@ -39,6 +39,8 @@ namespace redsquirrel
 		{
 			if (request.action == "open_file")
 				code.Open(request.path, request.line);
+			else if (request.action == "pin_file" && !chat.ConversationId().empty())
+				bridge.AddPin(chat.ConversationId(), request.path);
 			else if (request.action == "show_picture")
 				atlas.Explain(request.view, request.target);
 		}
