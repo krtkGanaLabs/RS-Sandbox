@@ -94,13 +94,14 @@ namespace redsquirrel
 		reply->streaming = false;
 	}
 
-	void RedSquirrelChatTimeline::OnAnswer(std::string text)
+	void RedSquirrelChatTimeline::OnAnswer(std::string text, std::vector<Citation> citations)
 	{
 		ChatEntry* reply = ActiveReply();
 		if (reply == nullptr)
 			return;
 		if (!text.empty())
 			reply->text = std::move(text);   // the final answer replaces streamed partial text
+		reply->citations = std::move(citations);
 		FinishPhases(Phase::Done);
 	}
 

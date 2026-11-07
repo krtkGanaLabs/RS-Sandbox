@@ -212,7 +212,12 @@ namespace redsquirrel
 		}
 		else
 		{
-			timeline.OnAnswer(payload.value("answer", ""));
+			std::vector<Citation> citations;
+			for (const Json& citation : payload.value("citations", Json::array()))
+				if (citation.is_object())
+					citations.push_back({ citation.value("rel_path", ""),
+						citation.contains("start_line") && citation["start_line"].is_number() ? citation["start_line"].get<int>() : 0 });
+			timeline.OnAnswer(payload.value("answer", ""), std::move(citations));
 		}
 		scrollToBottom = true;
 	}
@@ -422,6 +427,37 @@ namespace redsquirrel
 			}
 			if (entry.cancelled)
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_STOP "  Stopped");
+			if (!entry.citations.empty())
+			{
+				// Chips that wrap like words; each opens its file at the line.
+				ImGui::Spacing();
+				const float right = ImGui::GetCursorScreenPos().x + width - theme.metrics.Space(3) * 2.0f;
+				ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
+				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
+				for (size_t chip = 0; chip < entry.citations.size(); ++chip)
+				{
+					const Citation& citation = entry.citations[chip];
+					const size_t slash = citation.relPath.rfind('/');
+					std::string label = std::string(ICON_FA_FILE_CODE " ") + (slash == std::string::npos ? citation.relPath : citation.relPath.substr(slash + 1));
+					if (citation.line > 0)
+						label += ":" + std::to_string(citation.line);
+					const float chipWidth = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+					if (chip > 0)
+					{
+						ImGui::SameLine();
+						if (ImGui::GetCursorScreenPos().x + chipWidth > right)
+							ImGui::NewLine();
+					}
+					ImGui::PushID(static_cast<int>(chip));
+					if (ImGui::SmallButton(label.c_str()) && openFile)
+						openFile(citation.relPath, citation.line);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", citation.relPath.c_str());
+					ImGui::PopID();
+				}
+				ImGui::PopStyleColor();
+				ImGui::PopStyleVar();
+			}
 			if (entry.decision)
 				DrawDecision(theme, *entry.decision, index);
 		});

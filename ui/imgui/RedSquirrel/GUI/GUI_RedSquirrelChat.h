@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <map>
 #include <unordered_map>
 #include <string>
@@ -41,6 +42,8 @@ namespace redsquirrel
 		void Prefill(const std::string& text);
 		// Gives a file to the current conversation as context.
 		void PinFile(const std::string& relPath);
+		// Where a citation chip opens its file.
+		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
 
 	private:
 		void DrawMessages(const RedSquirrelTheme& theme);
@@ -74,6 +77,7 @@ namespace redsquirrel
 		bool stopping = false;
 		bool historyBusy = false;   // an undo or redo is on its way
 		bool focusInput = false;
+		std::function<void(const std::string&, int)> openFile;
 		ImFont* codeFont = nullptr;
 		std::map<size_t, PlanView> plans;                                   // by timeline entry
 		std::unordered_map<std::string, std::vector<DiffFile>> diffs;      // by proposal id

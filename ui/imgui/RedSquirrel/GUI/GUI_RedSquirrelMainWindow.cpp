@@ -14,6 +14,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::Start()
 	{
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
+		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
 		settings.SetAppearanceFile("ui.toml");
 		settings.Start();
 		navigator.Start();

@@ -95,6 +95,15 @@ TEST(RedSquirrelChatTimeline, SavedHistoryLoadsAsFinishedEntries)
 	EXPECT_TRUE(timeline.Entries().empty());
 }
 
+TEST(RedSquirrelChatTimeline, AnswersKeepTheirCitations)
+{
+	RedSquirrelChatTimeline timeline;
+	timeline.BeginReply("m");
+	timeline.OnAnswer("It is in Axis.cpp", { { "src/Axis.cpp", 42 }, { "src/Axis.h", 0 } });
+	ASSERT_EQ(timeline.Entries().back().citations.size(), 2u);
+	EXPECT_EQ(timeline.Entries().back().citations[0].line, 42);
+}
+
 TEST(RedSquirrelChatTimeline, EventsWithoutAnActiveReplyAreIgnored)
 {
 	RedSquirrelChatTimeline timeline;

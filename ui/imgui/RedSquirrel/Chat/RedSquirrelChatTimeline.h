@@ -18,6 +18,13 @@ namespace redsquirrel
 
 	enum class DecisionKind { Plan, Change };
 
+	// A file (and line, if known) an answer was based on.
+	struct Citation
+	{
+		std::string relPath;
+		int line = 0;
+	};
+
 	struct PendingDecision
 	{
 		DecisionKind kind = DecisionKind::Change;
@@ -36,6 +43,7 @@ namespace redsquirrel
 		bool streaming = false;
 		bool failed = false;
 		bool cancelled = false;
+		std::vector<Citation> citations;
 		std::optional<PendingDecision> decision;
 	};
 
@@ -51,7 +59,7 @@ namespace redsquirrel
 		void BeginReply(std::string model);
 		void OnStage(std::string_view node, std::string detail);
 		void OnToken(std::string_view text);
-		void OnAnswer(std::string text);
+		void OnAnswer(std::string text, std::vector<Citation> citations = {});
 		void OnDecision(PendingDecision decision);
 		void OnError(std::string message);
 		void OnCancelled();
