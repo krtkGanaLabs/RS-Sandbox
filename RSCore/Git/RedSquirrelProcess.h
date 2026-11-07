@@ -40,8 +40,9 @@ namespace redsquirrel
 		ChildProcess(const ChildProcess&) = delete;
 		ChildProcess& operator=(const ChildProcess&) = delete;
 
+		// mergeErrors: stderr comes with stdout, for programs that report on stderr (llama-server).
 		bool Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
-			std::string& error);
+			std::string& error, bool mergeErrors = false);
 		bool WriteLine(const std::string& line);
 		// The next line of output, without its line end; empty when the time is up or the program ended.
 		std::optional<std::string> ReadLine(std::chrono::milliseconds timeout);

@@ -291,7 +291,7 @@ namespace redsquirrel
 
 #ifdef _WIN32
 	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
-		std::string& error)
+		std::string& error, bool mergeErrors)
 	{
 		Stop();
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
@@ -316,7 +316,7 @@ namespace redsquirrel
 		startup.dwFlags = STARTF_USESTDHANDLES;
 		startup.hStdInput = inRead;
 		startup.hStdOutput = outWrite;
-		startup.hStdError = nowhere;
+		startup.hStdError = mergeErrors ? outWrite : nowhere;
 		PROCESS_INFORMATION created{};
 		const BOOL started = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
 			folder.empty() ? nullptr : folder.c_str(), &startup, &created);
@@ -378,7 +378,7 @@ namespace redsquirrel
 	}
 #else
 	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
-		std::string& error)
+		std::string& error, bool mergeErrors)
 	{
 		Stop();
 		int inPipe[2], outPipe[2];
@@ -397,9 +397,8 @@ namespace redsquirrel
 		{
 			dup2(inPipe[0], STDIN_FILENO);
 			dup2(outPipe[1], STDOUT_FILENO);
-			const int nowhere = open("/dev/null", O_WRONLY);
-			if (nowhere >= 0)
-				dup2(nowhere, STDERR_FILENO);
+			const int nowhere = mergeErrors ? -1 : open("/dev/null", O_WRONLY);
+			dup2(mergeErrors ? outPipe[1] : nowhere, STDERR_FILENO);
 			for (const int descriptor : { inPipe[0], inPipe[1], outPipe[0], outPipe[1] })
 				close(descriptor);
 			if (!folder.empty() && chdir(folder.c_str()) != 0)
