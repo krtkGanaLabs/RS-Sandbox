@@ -92,6 +92,7 @@ add_library(RSCore STATIC
     Index/RedSquirrelIndexWatcher.cpp
     Index/RedSquirrelResolver.cpp
     Index/RedSquirrelSharedIndex.cpp
+    Index/RedSquirrelSolution.cpp
     Index/RedSquirrelScanner.cpp
     Llm/RedSquirrelAnthropic.cpp
     Llm/RedSquirrelHttp.cpp
@@ -155,6 +156,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelDocumentTests.cpp
         Tests/RedSquirrelFlowTests.cpp
         Tests/RedSquirrelGitTests.cpp
+        Tests/RedSquirrelSolutionTests.cpp
         Tests/RedSquirrelIndexPipelineTests.cpp
         Tests/RedSquirrelMailboxTests.cpp
         Tests/RedSquirrelIndexTests.cpp
