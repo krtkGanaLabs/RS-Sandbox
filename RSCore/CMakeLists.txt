@@ -102,6 +102,7 @@ add_library(RSCore STATIC
     Llm/RedSquirrelAnthropic.cpp
     Llm/RedSquirrelHttp.cpp
     Llm/RedSquirrelChatCompletions.cpp
+    Llm/RedSquirrelM365Copilot.cpp
     Llm/RedSquirrelProvider.cpp
     Llm/RedSquirrelProviderConfig.cpp
     Llm/RedSquirrelWinHttp.cpp

@@ -60,8 +60,8 @@ namespace redsquirrel
 		ChatRequest request;
 		request.system = Text("instructions");
 		request.maxTokens = Number("maxTokens", 2048);
-		if (services->tools != nullptr)
-			request.tools = services->tools->Schemas(allowed);
+		if (services->tools != nullptr && provider->Settings().UsesTools())
+			request.tools = services->tools->Schemas(allowed);   // a text-only model answers from the context alone
 		const std::string prompt = Prompt(context);
 		if (prompt.empty())
 			return "Nothing to work on: the values this agent reads are empty";

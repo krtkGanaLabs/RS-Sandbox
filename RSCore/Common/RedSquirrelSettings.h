@@ -57,7 +57,8 @@ namespace redsquirrel
 		double minEdgeConfidence = 0.4;  // weaker graph edges are left out of answers
 	};
 
-	enum class ProviderKind { Anthropic, ChatCompletions };
+	// The wire format of a provider. M365 Copilot is the Microsoft Graph Chat API (beta): text only.
+	enum class ProviderKind { Anthropic, ChatCompletions, M365Copilot };
 
 	// One model endpoint. Agent nodes pick a provider by name. The key is never stored: it is read
 	// from the environment variable named here (empty for a local server without a key).
@@ -72,6 +73,10 @@ namespace redsquirrel
 		bool cachePrompt = true;     // Anthropic: cache the system prompt and tools between turns
 		int timeoutSeconds = 120;
 		int maxRetries = 3;
+		bool tools = true;           // the model may call tools; off for text-only models
+
+		// What flows read instead of the vendor: a provider without tools only serves text-only steps.
+		bool UsesTools() const { return tools && kind != ProviderKind::M365Copilot; }
 	};
 
 	struct CoreSettings

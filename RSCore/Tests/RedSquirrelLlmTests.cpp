@@ -269,3 +269,40 @@ TEST(RedSquirrelLlm, TheModelListRoundTripsAndIsChecked)
 	EXPECT_NE(ProvidersFromJson(badUrl, read), "");
 	EXPECT_EQ(ProvidersFromJson(Json::array(), read), "The model list is empty");
 }
+
+TEST(RedSquirrelLlm, M365CopilotStartsAConversationAndAnswersAsText)
+{
+	ProviderSettings settings = TestSettings(ProviderKind::M365Copilot, false);
+	settings.baseUrl = "https://graph.microsoft.com/beta";
+	EXPECT_FALSE(settings.UsesTools());   // text only, whatever the tools setting says
+	auto transport = std::make_shared<RecordedTransport>();
+	transport->Queue({ 201, R"({"id":"conv-1","turnCount":0})", {}, {} });
+	transport->Queue({ 200, R"({"id":"conv-1","messages":[{"text":"Summarise the spec"},{"text":"The spec covers **homing**."}]})", {}, {} });
+	ChatRequest request;
+	request.system = "Answer from the team's documents.";
+	request.messages.push_back({ ChatRole::User, "Summarise the spec", {}, {}, false });
+	std::string shown;
+	const ModelTurn turn = ChatProvider(settings, transport).Complete(request, [&](std::string_view text) { shown += text; });
+	ASSERT_EQ(turn.error, "");
+	EXPECT_EQ(turn.text, "The spec covers **homing**.");
+	EXPECT_EQ(shown, turn.text);
+	const std::vector<HttpRequest> sent = transport->Requests();
+	ASSERT_EQ(sent.size(), 2u);
+	EXPECT_EQ(sent[0].url, "https://graph.microsoft.com/beta/copilot/conversations");
+	EXPECT_EQ(sent[1].url, "https://graph.microsoft.com/beta/copilot/conversations/conv-1/chat");
+	const Json body = Json::parse(sent[1].body);
+	EXPECT_EQ(body["message"]["text"], "Instructions:\nAnswer from the team's documents.\n\nSummarise the spec");
+	EXPECT_TRUE(body["locationHint"].contains("timeZone"));
+	EXPECT_NE(std::find(sent[1].headers.begin(), sent[1].headers.end(), std::make_pair(std::string("Authorization"), std::string("Bearer secret"))),
+		sent[1].headers.end());
+
+	settings.apiKeyEnv = "REDSQUIRREL_NO_SUCH_TOKEN";
+	EXPECT_NE(ChatProvider(settings, transport).Complete(request).error.find("Microsoft Graph access token"), std::string::npos);
+
+	std::vector<ProviderSettings> read;
+	EXPECT_EQ(ProvidersFromJson(Json::array({ { { "name", "M365" }, { "kind", "m365-copilot" }, { "base_url", "https://graph.microsoft.com/beta" },
+		{ "model", "" }, { "api_key_env", "M365_TOKEN" } } }), read), "");   // no model needed
+	ASSERT_EQ(read.size(), 1u);
+	EXPECT_EQ(read[0].kind, ProviderKind::M365Copilot);
+	EXPECT_EQ(ProvidersToJson(read)[0]["kind"], "m365-copilot");
+}

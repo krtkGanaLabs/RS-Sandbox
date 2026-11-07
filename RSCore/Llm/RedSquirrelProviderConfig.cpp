@@ -6,7 +6,7 @@ namespace redsquirrel
 {
 	const char* ProviderKindName(ProviderKind kind)
 	{
-		return kind == ProviderKind::Anthropic ? "anthropic" : "chat-completions";
+		return kind == ProviderKind::Anthropic ? "anthropic" : kind == ProviderKind::M365Copilot ? "m365-copilot" : "chat-completions";
 	}
 
 	Json ProvidersToJson(const std::vector<ProviderSettings>& providers)
@@ -15,7 +15,8 @@ namespace redsquirrel
 		for (const ProviderSettings& provider : providers)
 			rows.push_back({ { "name", provider.name }, { "kind", ProviderKindName(provider.kind) }, { "base_url", provider.baseUrl },
 				{ "model", provider.model }, { "api_key_env", provider.apiKeyEnv }, { "stream", provider.stream },
-				{ "cache_prompt", provider.cachePrompt }, { "timeout_seconds", provider.timeoutSeconds }, { "max_retries", provider.maxRetries } });
+				{ "cache_prompt", provider.cachePrompt }, { "timeout_seconds", provider.timeoutSeconds }, { "max_retries", provider.maxRetries },
+				{ "tools", provider.tools } });
 		return rows;
 	}
 
@@ -39,6 +40,7 @@ namespace redsquirrel
 			provider.cachePrompt = row.value("cache_prompt", true);
 			provider.timeoutSeconds = row.value("timeout_seconds", 120);
 			provider.maxRetries = row.value("max_retries", 3);
+			provider.tools = row.value("tools", true);
 			if (provider.name.empty())
 				return "Every model needs a name";
 			if (!names.insert(provider.name).second)
@@ -47,11 +49,13 @@ namespace redsquirrel
 				provider.kind = ProviderKind::Anthropic;
 			else if (kind == "chat-completions")
 				provider.kind = ProviderKind::ChatCompletions;
+			else if (kind == "m365-copilot")
+				provider.kind = ProviderKind::M365Copilot;
 			else
-				return (provider.name + ": the kind must be anthropic or chat-completions");
+				return (provider.name + ": the kind must be anthropic, chat-completions or m365-copilot");
 			if (provider.baseUrl.rfind("https://", 0) != 0 && provider.baseUrl.rfind("http://", 0) != 0)
 				return (provider.name + ": the address must start with https:// or http://");
-			if (provider.model.empty())
+			if (provider.model.empty() && provider.kind != ProviderKind::M365Copilot)   // M365 Copilot picks its own model
 				return (provider.name + ": no model named");
 			if (provider.timeoutSeconds < 5 || provider.maxRetries < 0)
 				return (provider.name + ": timeout must be at least 5 s and retries not negative");

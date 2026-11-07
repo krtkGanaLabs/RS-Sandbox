@@ -23,6 +23,7 @@ namespace redsquirrel
 		const ProviderSettings& Settings() const { return settings; }
 
 	private:
+		ModelTurn CompleteWithM365(const ChatRequest& request, const TextHandler& onText, const std::atomic<bool>* cancel) const;
 		template <typename Format>
 		ModelTurn CompleteWith(const ChatRequest& request, const TextHandler& onText, const std::atomic<bool>* cancel) const;
 

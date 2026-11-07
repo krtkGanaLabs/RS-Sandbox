@@ -5,6 +5,7 @@
 
 #include "RedSquirrelAnthropic.h"
 #include "RedSquirrelChatCompletions.h"
+#include "RedSquirrelM365Copilot.h"
 
 namespace redsquirrel
 {
@@ -64,7 +65,35 @@ namespace redsquirrel
 			return Failed("No transport for " + settings.name);
 		if (settings.kind == ProviderKind::Anthropic)
 			return CompleteWith<AnthropicFormat>(request, onText, cancel);
+		if (settings.kind == ProviderKind::M365Copilot)
+			return CompleteWithM365(request, onText, cancel);
 		return CompleteWith<ChatCompletionsFormat>(request, onText, cancel);
+	}
+
+	ModelTurn ChatProvider::CompleteWithM365(const ChatRequest& request, const TextHandler& onText, const std::atomic<bool>* cancel) const
+	{
+		const std::string token = ReadEnvironment(settings.apiKeyEnv);
+		if (token.empty())
+			return Failed("Set the environment variable " + (settings.apiKeyEnv.empty() ? std::string("for the token") : settings.apiKeyEnv) +
+				" to a Microsoft Graph access token for " + settings.name);
+		const RetryPolicy retries{ settings.maxRetries, 1.0 };
+		const HttpResponse created = PostWithRetries(*transport, M365CopilotFormat::CreateConversation(settings, token), nullptr, cancel, retries);
+		if (!created.error.empty() || created.status < 200 || created.status >= 300)
+			return Failed(created.error.empty() ? ErrorFromReply(created.status, created.body) : created.error);
+		const Json conversation = Json::parse(created.body, nullptr, false);
+		const std::string conversationId = conversation.is_object() ? conversation.value("id", "") : std::string();
+		if (conversationId.empty())
+			return Failed("M365 Copilot did not start a conversation");
+		const std::string zone = ReadEnvironment("TZ");   // where "tomorrow" is; UTC unless the machine says
+		const HttpResponse answered = PostWithRetries(*transport,
+			M365CopilotFormat::Chat(settings, token, conversationId, M365CopilotFormat::Prompt(request), zone.empty() ? "UTC" : zone), nullptr,
+			cancel, retries);
+		if (!answered.error.empty() || answered.status < 200 || answered.status >= 300)
+			return Failed(answered.error.empty() ? ErrorFromReply(answered.status, answered.body) : answered.error);
+		ModelTurn turn = M365CopilotFormat::Turn(Json::parse(answered.body, nullptr, false));
+		if (turn.error.empty() && onText)
+			onText(turn.text);   // no streaming here: the whole answer at once
+		return turn;
 	}
 
 	template <typename Format>
