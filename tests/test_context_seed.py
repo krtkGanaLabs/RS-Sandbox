@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from redsquirrel.agent.context_seed import build_seed
 from redsquirrel.agent.loop_workflow import _messages
+from redsquirrel.config import RetrievalSettings
+from redsquirrel.graph.atlas import save_atlas
+from redsquirrel.storage.repositories.file_repo import FileDao
+from redsquirrel.storage.repositories.repo_repo import RepositoryDao
+from redsquirrel.storage.repositories.symbol_repo import SymbolDao
 from redsquirrel.agent.tools.search_tools import grep_files
 from redsquirrel.storage.repositories.working_set_repo import WorkingSetDao
 
@@ -19,6 +25,24 @@ def test_working_set_keeps_order_edits_and_removals(db) -> None:
     files.exclude("c1", "a.cpp")
     files.add("c1", ["a.cpp"], "read")                     # removed by the person: stays out
     assert [e["rel_path"] for e in files.list("c1")] == ["b.cpp"]
+
+
+def test_seed_has_the_overview_and_the_files_already_used(db, tmp_path) -> None:
+    repo = RepositoryDao(db).upsert("demo", str(tmp_path))
+    save_atlas(db, repo.id, {"modules": [{"name": "Motion", "files": 4, "symbols": 30},
+                                         {"name": "Io", "files": 1, "symbols": 2}],
+                             "entry_points": [{"name": "main", "rel_path": "src/main.cpp"}]})
+    tokenize = lambda text: text.split()
+    deps = SimpleNamespace(
+        settings=SimpleNamespace(retrieval=RetrievalSettings()),
+        search=SimpleNamespace(symbols_matching=lambda *_args, **_kw: []),
+        files=FileDao(db), symbols=SymbolDao(db),
+        context_builder=SimpleNamespace(tokenize=tokenize))
+    seed = build_seed(deps, repo.id, str(tmp_path), "Where is homing?", [], ["src/Axis.cpp"])
+    assert seed["text"].startswith("## Starting context")
+    assert "Motion (4 files), Io (1 files)" in seed["text"] and "main (src/main.cpp)" in seed["text"]
+    assert "already used: src/Axis.cpp" in seed["text"]
+    assert seed["files"] == [] and seed["tokens"] > 0
 
 
 def test_seed_goes_into_the_first_message_instead_of_pin_names() -> None:
