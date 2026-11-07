@@ -414,6 +414,8 @@ namespace redsquirrel
 				const std::string typesBelongTo = isDefinition ? qualifiedName : std::string();
 				CollectTypes(returnType, typesBelongTo);
 				CollectTypes(parameters, typesBelongTo);
+				if (isDefinition)
+					AddParameters(parameters, qualifiedName);
 				std::string signature = isDefinition ? std::string(TextView(node).substr(0, 300)) : Text(node);
 				if (!ts_node_is_null(parameters))
 					signature = (ts_node_is_null(returnType) ? std::string() : Text(returnType) + " ") + written + Text(parameters);
@@ -472,6 +474,27 @@ namespace redsquirrel
 					const uint32_t count = ts_node_named_child_count(current);
 					for (uint32_t index = 0; index < count; ++index)
 						stack.push_back(ts_node_named_child(current, index));
+				}
+			}
+
+			// Parameters work like locals: in "void Start(Axis& axis) { axis.Home(); }" the type of axis names the class.
+			void AddParameters(TSNode parameters, const std::string& function)
+			{
+				if (ts_node_is_null(parameters))
+					return;
+				const uint32_t count = ts_node_named_child_count(parameters);
+				for (uint32_t index = 0; index < count; ++index)
+				{
+					const TSNode parameter = ts_node_named_child(parameters, index);
+					if (std::string_view(ts_node_type(parameter)) != "parameter_declaration")
+						continue;
+					const TSNode typeNode = Field(parameter, "type");
+					const TSNode name = DeclaredName(Field(parameter, "declarator"));
+					if (ts_node_is_null(typeNode) || ts_node_is_null(name))
+						continue;
+					const std::string typeName = CleanType(TextView(typeNode));
+					if (!typeName.empty())
+						out.variables.push_back({ Text(name), typeName, function, false, Line(parameter) });
 				}
 			}
 

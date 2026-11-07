@@ -1,0 +1,67 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "RedSquirrelDatabase.h"
+
+namespace redsquirrel
+{
+	namespace EdgeType
+	{
+		constexpr const char* kContains = "CONTAINS";
+		constexpr const char* kCalls = "CALLS";
+		constexpr const char* kInherits = "INHERITS";
+		constexpr const char* kIncludes = "INCLUDES";
+	}
+
+	struct GraphEdge
+	{
+		std::string type;
+		std::string sourceId;
+		std::string targetId;
+		int line = 0;
+		double confidence = 1.0;
+		std::string resolution;   // which resolver rule made a CALLS edge
+		std::string access;       // for INHERITS
+	};
+
+	struct SymbolReference
+	{
+		std::string symbolId;     // what is referred to
+		std::string fileId;       // where
+		int line = 0;
+		std::string kind;         // call, type, inherit, declaration
+		std::string enclosingId;  // the function it sits in
+		double confidence = 1.0;
+		std::string resolution;
+	};
+
+	struct SyncCounts
+	{
+		int added = 0;
+		int changed = 0;
+		int removed = 0;
+		int total = 0;
+	};
+
+	// Edges and references of a repository. Sync compares with what is stored and writes only
+	// the difference, so an index run that changed one file touches a handful of rows.
+	class GraphStore
+	{
+	public:
+		explicit GraphStore(Database& database) : database(database) {}
+
+		SyncCounts SyncEdges(const std::string& repositoryId, const std::vector<GraphEdge>& edges);
+		SyncCounts SyncReferences(const std::string& repositoryId, const std::vector<SymbolReference>& references);
+		int EdgeCount(const std::string& repositoryId, const std::string& type = "");
+		// Strongest first. An empty type means every type.
+		std::vector<GraphEdge> EdgesFrom(const std::string& sourceId, const std::string& type = "", int limit = 100);
+		std::vector<GraphEdge> EdgesTo(const std::string& targetId, const std::string& type = "", int limit = 100);
+
+	private:
+		std::vector<GraphEdge> Edges(const char* column, const std::string& id, const std::string& type, int limit);
+
+		Database& database;
+	};
+}
