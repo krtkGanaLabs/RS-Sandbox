@@ -1,0 +1,20 @@
+# Only the sources the builds use are kept in git.
+/GGUF/
+/imgui/
+/httplib.h
+/tree-sitter/*
+!/tree-sitter/LICENSE
+!/tree-sitter/lib/
+/tree-sitter/lib/*
+!/tree-sitter/lib/src/
+!/tree-sitter/lib/include/
+/tree-sitter-cpp/*
+!/tree-sitter-cpp/LICENSE
+!/tree-sitter-cpp/src/
+/tree-sitter-cpp/src/grammar.json
+/tree-sitter-cpp/src/node-types.json
+/tinyxml2/*
+!/tinyxml2/tinyxml2.h
+!/tinyxml2/tinyxml2.cpp
+!/tinyxml2/LICENSE.txt
+/googletest/docs/

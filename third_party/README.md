@@ -1,0 +1,14 @@
+# Third-party sources
+
+Kept in the repository, so nothing is downloaded at build time (the build machines sit behind a proxy).
+
+| Folder | Version | Used for |
+|---|---|---|
+| `tree-sitter/lib` | 0.25.3 | parsing C/C++ (C API) |
+| `tree-sitter-cpp/src` | 0.23.4 | the C++ grammar |
+| `tinyxml2` | 10.0.0 | .vcxproj/.filters and XML layouts |
+| `googletest` | 1.15.2 | unit tests |
+| `nlohmann/json.hpp` | 3.x | JSON |
+| `imgui` | docking branch | the UI; not in git, clone it here or set `IMGUI_DIR` |
+
+To update one, replace its folder with the same parts of the new release and change the version here.
