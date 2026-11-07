@@ -7,21 +7,6 @@ namespace redsquirrel
 		constexpr int kModuleDepth = 2;
 		constexpr int kTop = 12;
 
-		std::string ModuleOf(const std::string& relPath)
-		{
-			std::string module;
-			std::size_t start = 0;
-			for (int depth = 0; depth < kModuleDepth; ++depth)
-			{
-				const std::size_t slash = relPath.find('/', start);
-				if (slash == std::string::npos)
-					break;
-				module = relPath.substr(0, slash);
-				start = slash + 1;
-			}
-			return module.empty() ? "." : module;
-		}
-
 		std::vector<AtlasSymbol> Read(Statement& row)
 		{
 			std::vector<AtlasSymbol> symbols;
@@ -44,6 +29,21 @@ namespace redsquirrel
 		}
 	}
 
+	std::string AtlasModuleOf(const std::string& relPath)
+	{
+		std::string module;
+		std::size_t start = 0;
+		for (int depth = 0; depth < kModuleDepth; ++depth)
+		{
+			const std::size_t slash = relPath.find('/', start);
+			if (slash == std::string::npos)
+				break;
+			module = relPath.substr(0, slash);
+			start = slash + 1;
+		}
+		return module.empty() ? "." : module;
+	}
+
 	Atlas BuildAtlas(Connection& connection, const std::string& repositoryId, double minConfidence)
 	{
 		Atlas atlas;
@@ -54,7 +54,7 @@ namespace redsquirrel
 		files.Bind(1, repositoryId);
 		while (files.Step())
 		{
-			AtlasModule& module = modules[ModuleOf(files.Text(0))];
+			AtlasModule& module = modules[AtlasModuleOf(files.Text(0))];
 			module.files += 1;
 			module.symbols += static_cast<int>(files.Int(1));
 			module.classes += static_cast<int>(files.Int(2));
@@ -65,8 +65,8 @@ namespace redsquirrel
 		includes.Bind(1, repositoryId);
 		while (includes.Step())
 		{
-			const std::string from = ModuleOf(includes.Text(0));
-			const std::string to = ModuleOf(includes.Text(1));
+			const std::string from = AtlasModuleOf(includes.Text(0));
+			const std::string to = AtlasModuleOf(includes.Text(1));
 			if (from != to && modules.count(from) > 0)
 				++modules[from].includes[to];
 		}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,9 @@ namespace redsquirrel
 		std::vector<GraphRow> IncludedBy(const std::string& repositoryId, const std::string& relPath, int limit = 50);
 		std::vector<GraphRow> IncludesOf(const std::string& repositoryId, const std::string& relPath, int limit = 50);
 		std::vector<GraphRow> Neighbourhood(const std::string& repositoryId, const std::string& qualifiedName, int limit = 30);
+		// Where a symbol is, by its qualified name, its end ("Axis::Home" finds "motion::Axis::Home")
+		// or its short name; the definition before a declaration.
+		std::optional<GraphRow> Locate(const std::string& repositoryId, const std::string& name);
 		FileImpact ImpactOfFile(const std::string& repositoryId, const std::string& relPath, int limit = 50);
 
 		// The neighbourhood of each seed as facts, without repeats; neighbourNames gets the other ends.

@@ -95,6 +95,18 @@ namespace redsquirrel
 			"ORDER BY e.confidence DESC, callee.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
+	std::optional<GraphRow> GraphQueries::Locate(const std::string& repositoryId, const std::string& name)
+	{
+		std::vector<GraphRow> found = Rows("SELECT s.qualified_name, f.rel_path, s.start_line, 1.0, '', 0, 0, s.kind FROM symbols s "
+			"JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND (s.qualified_name = ?2 OR s.name = ?2 OR s.qualified_name LIKE '%::' || ?2) "
+			"ORDER BY s.qualified_name = ?2 DESC, s.qualified_name LIKE '%::' || ?2 DESC, s.is_definition DESC, "
+			"s.kind IN ('class', 'struct', 'function', 'method') DESC LIMIT ?4",
+			repositoryId, name, 1, 8);
+		if (found.empty())
+			return std::nullopt;
+		return found.front();
+	}
+
 	std::vector<GraphRow> GraphQueries::CallHierarchy(const std::string& repositoryId, const std::string& qualifiedName, bool callers, int limit)
 	{
 		return Rows(HierarchySql(callers), repositoryId, qualifiedName, limit, 8);

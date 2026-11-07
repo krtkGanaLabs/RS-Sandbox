@@ -6,6 +6,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelContextSeed.h"
+#include "RedSquirrelExplainView.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSlicer.h"
@@ -159,4 +160,44 @@ TEST_F(RetrievalTest, TheSeedHasOverviewWorkingSetAndExcerpts)
 	EXPECT_NE(seed.text.find("### motion/Axis.cpp"), std::string::npos);
 	EXPECT_FALSE(seed.files.empty());
 	EXPECT_LE(seed.tokens, core.Settings().retrieval.seedTokenBudget + 200);   // the budget plus the fixed lines
+}
+
+TEST_F(RetrievalTest, ExplainViewsShowCallsImpactAndModulesWithTheirPlaces)
+{
+	GraphQueries graph = Graph();
+	const ExplainView flow = CallFlow(graph, repository.id, "StartMachine");
+	ASSERT_EQ(flow.error, "");
+	ASSERT_FALSE(flow.nodes.empty());
+	EXPECT_TRUE(flow.nodes[0].focus);
+	EXPECT_EQ(flow.nodes[0].relPath, "app/Machine.cpp");
+	const auto has = [](const ExplainView& view, const std::string& id) {
+		return std::any_of(view.nodes.begin(), view.nodes.end(), [&](const ExplainNode& node) { return node.id == id; });
+	};
+	EXPECT_TRUE(has(flow, "Axis::Move"));   // StartMachine -> Home -> ... -> Move
+	EXPECT_NE(flow.summary.find("StartMachine reaches"), std::string::npos);
+
+	const ExplainView impact = Impact(graph, repository.id, "Axis::Move");
+	ASSERT_EQ(impact.error, "");
+	EXPECT_TRUE(has(impact, "Axis::Home"));
+	EXPECT_TRUE(has(impact, "StartMachine"));
+	for (const ExplainEdge& edge : impact.edges)
+		EXPECT_EQ(edge.relation, "CALLS");
+	const std::string text = ExplainToText(impact);
+	EXPECT_NE(text.find("Axis::Move (motion/Axis.cpp:"), std::string::npos);
+	std::size_t placed = 0;
+	for (std::size_t at = text.find("Axis::Move ("); at != std::string::npos; at = text.find("Axis::Move (", at + 1))
+		++placed;
+	EXPECT_EQ(placed, 1u);   // the location is written once, not on every edge
+
+	ExplainLimits tight;
+	tight.maxNodes = 2;
+	EXPECT_EQ(Impact(graph, repository.id, "Axis::Move", tight).nodes.size(), 2u);
+	EXPECT_FALSE(Impact(graph, repository.id, "Axis::Move", tight).notes.empty());
+	EXPECT_NE(CallFlow(graph, repository.id, "NoSuchFunction").error, "");
+
+	const ExplainView modules = ModuleMap(BuildAtlas(RSCore::Instance().GetDatabase().ForThisThread(), repository.id));
+	EXPECT_TRUE(has(modules, "motion"));
+	EXPECT_TRUE(std::any_of(modules.edges.begin(), modules.edges.end(),
+		[](const ExplainEdge& edge) { return edge.from == "app" && edge.to == "motion" && edge.relation == "INCLUDES"; }));
+	EXPECT_EQ(ExplainToJson(modules)["kind"], "module_map");
 }

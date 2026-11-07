@@ -36,5 +36,8 @@ namespace redsquirrel
 		std::vector<AtlasSymbol> entryPoints;   // main, WinMain, DllMain, ...
 	};
 
+	// The module a file belongs to: its first two folder levels, "." at the root.
+	std::string AtlasModuleOf(const std::string& relPath);
+
 	Atlas BuildAtlas(Connection& connection, const std::string& repositoryId, double minConfidence = 0.4);
 }

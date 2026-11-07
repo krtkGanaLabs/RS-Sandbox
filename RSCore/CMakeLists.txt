@@ -50,6 +50,7 @@ add_library(RSCore STATIC
     Command/RedSquirrelActivityLog.cpp
     Command/RedSquirrelCodeCommands.cpp
     Command/RedSquirrelGitCommands.cpp
+    Command/RedSquirrelViewCommands.cpp
     Command/RedSquirrelCommand.cpp
     Command/RedSquirrelCommandRegistry.cpp
     Common/RedSquirrelHash.cpp
@@ -57,6 +58,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelLog.cpp
     Common/RedSquirrelPaths.cpp
     Overview/RedSquirrelAtlas.cpp
+    Overview/RedSquirrelExplainView.cpp
     Overview/RedSquirrelProfile.cpp
     Retrieval/RedSquirrelContextBuilder.cpp
     Retrieval/RedSquirrelContextSeed.cpp
