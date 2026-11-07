@@ -10,5 +10,6 @@ Kept in the repository, so nothing is downloaded at build time (the build machin
 | `googletest` | 1.15.2 | unit tests |
 | `nlohmann/json.hpp` | 3.x | JSON |
 | `imgui` | docking branch | the UI; not in git, clone it here or set `IMGUI_DIR` |
+| `sqlite` | 3.50.4 amalgamation | the database; not in git (9 MB). Put `sqlite3.c` and `sqlite3.h` from the "amalgamation" zip on sqlite.org here and pass `-DSQLITE_DIR=<this folder>`; inside APACE use the copy in its ExternalLibraries |
 
 To update one, replace its folder with the same parts of the new release and change the version here.
