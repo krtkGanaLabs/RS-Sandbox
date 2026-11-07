@@ -42,6 +42,7 @@ enum class EventType {
     Redo,
     Solution,
     ViewFile,
+    GitStatus,
     Trace,
     GraphQueries,
     GraphQuery,
@@ -98,6 +99,8 @@ public:
     // Move the generated branch back or forward by one approved step.
     // Solution Explorer view: solutions, projects, filters, files (indexed or not).
     void GetSolution(const std::string& repoId);
+    // Branch and uncommitted file count.
+    void GetGitStatus(const std::string& repoId);
     // A file for the code viewer: text, syntax spans and outline.
     void ViewFile(const std::string& repoId, const std::string& relPath);
     void Undo(const std::string& repoId);

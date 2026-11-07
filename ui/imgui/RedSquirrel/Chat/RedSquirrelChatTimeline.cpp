@@ -125,6 +125,12 @@ namespace redsquirrel
 		FinishPhases(Phase::Failed);
 	}
 
+	void RedSquirrelChatTimeline::SetTraceId(std::string traceId)
+	{
+		if (ChatEntry* reply = ActiveReply(); reply != nullptr)
+			reply->traceId = std::move(traceId);
+	}
+
 	void RedSquirrelChatTimeline::OnCancelled()
 	{
 		ChatEntry* reply = ActiveReply();

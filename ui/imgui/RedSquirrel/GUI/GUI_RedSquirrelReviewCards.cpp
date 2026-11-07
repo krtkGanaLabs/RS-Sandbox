@@ -45,8 +45,10 @@ namespace redsquirrel
 #endif
 		}
 
+		enum class LineNumbers { Both, Old, New };
+
 		void DrawRow(const RedSquirrelTheme& theme, const DiffRow& row, float gutterWidth, float rowWidth,
-			bool singleNumber = false, bool highlighted = false)
+			LineNumbers numbers = LineNumbers::Both, bool highlighted = false)
 		{
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -64,15 +66,15 @@ namespace redsquirrel
 				drawList->AddRectFilled(origin, ImVec2(origin.x + rowWidth, origin.y + lineHeight),
 					ToU32(theme.Get(highlighted ? Token::CardEnd : row.kind == DiffRowKind::Added ? Token::DiffAdd : Token::DiffRemove)));
 
-			char numbers[32];
-			if (singleNumber)
-				std::snprintf(numbers, sizeof(numbers), "%5d  ", row.newLine);
-			else
-				std::snprintf(numbers, sizeof(numbers), "%5s %5s %c",
+			char gutter[32];
+			if (numbers == LineNumbers::Both)
+				std::snprintf(gutter, sizeof(gutter), "%5s %5s %c",
 					row.oldLine ? std::to_string(row.oldLine).c_str() : "",
 					row.newLine ? std::to_string(row.newLine).c_str() : "",
 					row.kind == DiffRowKind::Added ? '+' : row.kind == DiffRowKind::Removed ? '-' : ' ');
-			drawList->AddText(origin, ToU32(theme.Get(Token::TextMuted)), numbers);
+			else
+				std::snprintf(gutter, sizeof(gutter), "%5d  ", numbers == LineNumbers::Old ? row.oldLine : row.newLine);
+			drawList->AddText(origin, ToU32(theme.Get(Token::TextMuted)), gutter);
 
 			const char* text = row.text.c_str();
 			auto xAt = [&](size_t byte) { return textX + ImGui::CalcTextSize(text, text + byte).x; };
@@ -253,8 +255,69 @@ namespace redsquirrel
 				for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
 				{
 					const DiffRow& row = rows[static_cast<size_t>(index)];
-					DrawRow(theme, row, gutterWidth, rowWidth, true, row.newLine == highlightLine);
+					DrawRow(theme, row, gutterWidth, rowWidth, LineNumbers::New, row.newLine == highlightLine);
 				}
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar();
+		if (codeFont != nullptr)
+			ImGui::PopFont();
+	}
+
+	void DrawDiffBody(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, ImVec2 size, bool sideBySide)
+	{
+		if (codeFont != nullptr)
+			PushCodeFont(codeFont);
+		const float lineHeight = ImGui::GetTextLineHeight();
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		if (ImGui::BeginChild(("##diffBody/" + file.relPath).c_str(), size, false, sideBySide ? 0 : ImGuiWindowFlags_HorizontalScrollbar))
+		{
+			const float width = ImGui::GetContentRegionAvail().x;
+			ImGuiListClipper clipper;
+			if (!sideBySide)
+			{
+				const float gutterWidth = ImGui::CalcTextSize("00000 00000 + ").x;
+				clipper.Begin(static_cast<int>(file.rows.size()), lineHeight);
+				while (clipper.Step())
+					for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+						DrawRow(theme, file.rows[static_cast<size_t>(index)], gutterWidth, width);
+			}
+			else
+			{
+				// Each half is clipped to its own column; long lines are cut, not wrapped.
+				const std::vector<SideBySideRow> pairs = PairSideBySide(file.rows);
+				const float gutterWidth = ImGui::CalcTextSize("00000  ").x;
+				const float half = (width - 2.0f) * 0.5f;
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
+				clipper.Begin(static_cast<int>(pairs.size()), lineHeight);
+				while (clipper.Step())
+				{
+					for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+					{
+						const SideBySideRow& pair = pairs[static_cast<size_t>(index)];
+						const ImVec2 start = ImGui::GetCursorScreenPos();
+						for (int side = 0; side < 2; ++side)
+						{
+							const int rowIndex = side == 0 ? pair.left : pair.right;
+							const ImVec2 columnMin(start.x + side * (half + 2.0f), start.y);
+							const ImVec2 columnMax(columnMin.x + half, start.y + lineHeight);
+							drawList->PushClipRect(columnMin, columnMax, true);
+							ImGui::SetCursorScreenPos(columnMin);
+							if (rowIndex < 0)
+								drawList->AddRectFilled(columnMin, columnMax, ToU32(theme.Get(Token::Surface2)));
+							else
+								DrawRow(theme, file.rows[static_cast<size_t>(rowIndex)], gutterWidth, half,
+									side == 0 ? LineNumbers::Old : LineNumbers::New);
+							drawList->PopClipRect();
+						}
+						ImGui::SetCursorScreenPos(start);
+						ImGui::Dummy(ImVec2(width, lineHeight));
+					}
+				}
+				drawList->AddLine(ImVec2(ImGui::GetWindowPos().x + half + 1.0f, ImGui::GetWindowPos().y),
+					ImVec2(ImGui::GetWindowPos().x + half + 1.0f, ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
+					ToU32(theme.Get(Token::Border)));
+			}
 		}
 		ImGui::EndChild();
 		ImGui::PopStyleVar();

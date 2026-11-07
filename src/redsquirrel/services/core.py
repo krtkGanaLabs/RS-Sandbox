@@ -406,6 +406,18 @@ class CairnCore:
                 return repo.id
         raise ValueError(f"unknown repository {id_or_path!r}; open and index it in RedSquirrel first")
 
+    def git_status(self, repo_id: str) -> dict[str, Any]:
+        """Branch and uncommitted file count for the status strip; empty branch outside git."""
+        from redsquirrel.changes.git_workspace import GitRefused, GitWorkspace
+
+        workspace = GitWorkspace(self._container.repository_service.root(RepoId(repo_id)))
+        if not workspace.is_repository():
+            return {"branch": "", "uncommitted": 0}
+        try:
+            return {"branch": workspace.current_branch(), "uncommitted": len(workspace.uncommitted())}
+        except GitRefused:
+            return {"branch": "", "uncommitted": 0}
+
     def undo(self, repo_id: str) -> dict[str, str]:
         return self._container.chat_service.undo(RepoId(repo_id))
 

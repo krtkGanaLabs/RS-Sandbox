@@ -62,6 +62,8 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 		const std::string& RepositoryId() const { return repoId; }
+		const RepositoryRow* CurrentRepository() const;
+		const IndexProgress& Index() const { return index; }
 
 	private:
 		void SelectRepository(const std::string& id);

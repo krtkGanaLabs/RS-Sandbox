@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 
 #include "IconsFontAwesome7.h"
+#include "GUI_RedSquirrelWidgets.h"
 #include "imgui_internal.h"   // DockBuilder, for the first-run layout only
 
 namespace redsquirrel
@@ -15,6 +16,11 @@ namespace redsquirrel
 	{
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
+		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
+		chat.SetOpenTrace([this](const std::string& traceId) {
+			tracePanel.Show(traceId);
+			bridge.GetTrace(traceId);
+		});
 		settings.SetAppearanceFile("ui.toml");
 		settings.Start();
 		navigator.Start();
@@ -28,8 +34,85 @@ namespace redsquirrel
 			chat.OnEvent(event);
 			navigator.OnEvent(event);
 			code.OnEvent(event);
+			OnTrace(event);
+			if (event.type == EventType::GitStatus && event.ctxRepo == gitRepoId && event.ok)
+			{
+				branch = event.payload.value("branch", "");
+				uncommitted = event.payload.value("uncommitted", 0);
+			}
+			const bool workTreeMayHaveChanged = event.type == EventType::Ask || event.type == EventType::Resume ||
+				event.type == EventType::Undo || event.type == EventType::Redo;
+			if (workTreeMayHaveChanged && !gitRepoId.empty())
+				bridge.GetGitStatus(gitRepoId);
 			atlas.OnEvent(event);
 		}
+	}
+
+	void GUI_RedSquirrelMainWindow::OnTrace(const Event& event)
+	{
+		if (event.type != EventType::Trace || event.ctxStr != tracePanel.Wanted())
+			return;
+		std::vector<TraceStepRow> steps;
+		int totalMs = 0;
+		std::string summary;
+		if (event.ok)
+		{
+			for (const Json& step : event.payload.value("steps", Json::array()))
+			{
+				auto text = [&](const char* key) {
+					return (step.contains(key) && step[key].is_string() ? step[key].get<std::string>() : std::string());
+				};
+				const int duration = step.contains("duration_ms") && step["duration_ms"].is_number() ? step["duration_ms"].get<int>() : 0;
+				totalMs += duration;
+				steps.push_back({ text("kind"), text("name"), text("input_summary"), text("output_summary"), text("error"), duration });
+			}
+			const Json provenance = event.payload.value("model_provenance", Json::object());
+			summary = "Status: " + event.payload.value("status", std::string("?")) + "   Time: " + std::to_string(totalMs) + " ms" +
+				"   Context: " + std::to_string(event.payload.value("context_tokens", 0)) + " tokens";
+			if (provenance.is_object() && provenance.contains("model") && provenance["model"].is_string())
+				summary += "   Model: " + provenance["model"].get<std::string>();
+		}
+		tracePanel.Load(event.ctxStr, event.ok, event.error, steps, summary);
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawStatusStrip()
+	{
+#ifdef IMGUI_HAS_DOCK
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
+		if (ImGui::BeginViewportSideBar("##RedSquirrelStatus", ImGui::GetMainViewport(), ImGuiDir_Down, ImGui::GetFrameHeight(), flags))
+		{
+			if (ImGui::BeginMenuBar())
+			{
+				const RedSquirrelTheme& current = theme->Current();
+				const ImVec4 muted = ToVec4(current.Get(Token::TextMuted));
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				ImGui::TextColored(muted, ICON_FA_CODE_BRANCH "  %s", repository ? repository->name.c_str() : "No repository");
+				if (repository != nullptr)
+				{
+					const IndexProgress& index = navigator.Index();
+					ImGui::SameLine(0.0f, current.metrics.Space(5));
+					if (index.running)
+						ImGui::TextColored(muted, ICON_FA_ARROWS_ROTATE "  Indexing %d / %d", index.filesParsed, index.filesTotal);
+					else
+						ImGui::TextColored(muted, "%d files, %d symbols", repository->files, repository->symbols);
+					if (!branch.empty())
+					{
+						ImGui::SameLine(0.0f, current.metrics.Space(5));
+						if (uncommitted > 0)
+							ImGui::TextColored(ToVec4(current.Get(Token::Warning)), ICON_FA_CODE_BRANCH "  %s  (%d uncommitted)", branch.c_str(), uncommitted);
+						else
+							ImGui::TextColored(muted, ICON_FA_CODE_BRANCH "  %s", branch.c_str());
+					}
+				}
+				const std::string model = chat.SelectedModel().empty() ? std::string("default model") : chat.SelectedModel();
+				const float modelWidth = ImGui::CalcTextSize(model.c_str()).x + ImGui::GetFontSize() * 2.0f;
+				ImGui::SameLine(ImGui::GetWindowWidth() - modelWidth - current.metrics.Space(3));
+				ImGui::TextColored(muted, ICON_FA_BRAIN "  %s", model.c_str());
+				ImGui::EndMenuBar();
+			}
+		}
+		ImGui::End();
+#endif
 	}
 
 	void GUI_RedSquirrelMainWindow::DrawMenuContents()
@@ -57,6 +140,16 @@ namespace redsquirrel
 		if (showNavigator)
 			navigator.Draw(current);
 		atlas.SetRepository(navigator.RepositoryId());
+		if (navigator.RepositoryId() != gitRepoId)
+		{
+			gitRepoId = navigator.RepositoryId();
+			branch.clear();
+			uncommitted = 0;
+			if (!gitRepoId.empty())
+				bridge.GetGitStatus(gitRepoId);
+		}
+		diffViewer.Draw(current);
+		tracePanel.Draw(current);
 		if (showCode)
 			code.Draw(current);
 		if (showAtlas)
@@ -116,6 +209,7 @@ namespace redsquirrel
 			ImGui::EndMainMenuBar();
 		}
 #ifdef IMGUI_HAS_DOCK
+		DrawStatusStrip();
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
 		if (!layoutChecked)
 		{

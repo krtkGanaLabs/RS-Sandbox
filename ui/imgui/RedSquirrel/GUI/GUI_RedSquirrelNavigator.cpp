@@ -98,6 +98,13 @@ namespace redsquirrel
 		bridge.ListFiles(id, "", 200000);
 	}
 
+	const RepositoryRow* GUI_RedSquirrelNavigator::CurrentRepository() const
+	{
+		const auto found = std::find_if(repositories.begin(), repositories.end(),
+			[&](const RepositoryRow& row) { return row.id == repoId; });
+		return (found == repositories.end() ? nullptr : &*found);
+	}
+
 	void GUI_RedSquirrelNavigator::RebuildExplorer()
 	{
 		explorerTree = folderView ? BuildFolderTree(allFiles) : BuildSolutionTree(solutions, looseFiles);

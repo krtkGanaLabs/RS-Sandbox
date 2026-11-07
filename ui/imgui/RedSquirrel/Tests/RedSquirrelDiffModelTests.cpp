@@ -95,3 +95,19 @@ TEST(RedSquirrelDiffModel, CompletelyDifferentLinesKeepOnlyTheirBackground)
 	EXPECT_TRUE(rows[0].spans.empty());
 	EXPECT_TRUE(rows[1].spans.empty());
 }
+
+TEST(RedSquirrelDiffModel, SideBySideLinesUpChangedBlocks)
+{
+	const auto rows = RowsFromUnified("@@ -1,5 +1,5 @@\n a\n-b\n-c\n+B\n d\n+e\n@@ -20 +20 @@\n-x\n");
+	const auto pairs = PairSideBySide(rows);
+	ASSERT_EQ(pairs.size(), 7u);
+	EXPECT_EQ(pairs[0].left, 0);          // context on both sides
+	EXPECT_EQ(pairs[0].right, 0);
+	EXPECT_EQ(pairs[1].left, 1);          // b | B
+	EXPECT_EQ(pairs[1].right, 3);
+	EXPECT_EQ(pairs[2].left, 2);          // c | (nothing)
+	EXPECT_EQ(pairs[2].right, -1);
+	EXPECT_EQ(pairs[4].left, -1);         // (nothing) | e
+	EXPECT_EQ(pairs[5].left, pairs[5].right);   // the gap between hunks
+	EXPECT_EQ(pairs[6].right, -1);        // x removed
+}

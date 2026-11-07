@@ -204,6 +204,7 @@ namespace redsquirrel
 			return;
 		}
 		const Json& payload = event.payload;
+		timeline.SetTraceId(payload.value("trace_id", ""));
 		if (payload.value("status", "") == "cancelled")
 			timeline.OnCancelled();
 		else if (payload.value("status", "") == "awaiting_approval" && payload.contains("interrupt"))
@@ -406,6 +407,16 @@ namespace redsquirrel
 		const float width = ImGui::GetContentRegionAvail().x;
 		Card(theme, Token::ModelTintStart, Token::ModelTintEnd, width, [&] {
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", entry.model.c_str());
+			if (!entry.traceId.empty() && !entry.streaming)
+			{
+				ImGui::SameLine();
+				ImGui::PushID(static_cast<int>(index));
+				if (ImGui::SmallButton(ICON_FA_LIST) && openTrace)
+					openTrace(entry.traceId);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("What it did: steps, tools and time");
+				ImGui::PopID();
+			}
 			for (size_t phaseIndex = 0; phaseIndex < entry.phases.size(); ++phaseIndex)
 			{
 				const PhaseMark& mark = entry.phases[phaseIndex];
@@ -483,8 +494,13 @@ namespace redsquirrel
 		{
 			ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_CODE_COMPARE "  Change: %s", decision.summary.c_str());
 			if (const auto files = diffs.find(decision.proposalId); files != diffs.end())
+			{
+				ImGui::SameLine();
+				if (ImGui::SmallButton(ICON_FA_UP_RIGHT_FROM_SQUARE " Full view") && openDiff)
+					openDiff(decision.summary, files->second);
 				for (const DiffFile& file : files->second)
 					DrawDiffFile(theme, file, codeFont);
+			}
 		}
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Review it, then decide. Nothing is written before you approve.");
 		if (ImGui::Button(ICON_FA_CHECK "  Approve"))

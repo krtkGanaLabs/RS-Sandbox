@@ -44,6 +44,9 @@ namespace redsquirrel
 	void DrawCodeRows(const RedSquirrelTheme& theme, const std::vector<DiffRow>& rows, ImFont* codeFont, ImVec2 size,
 		int& scrollToLine, int highlightLine);
 
+	// A whole diff at `size`: unified with both line numbers, or side by side (old | new).
+	void DrawDiffBody(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, ImVec2 size, bool sideBySide);
+
 	// `codeFont` may be null (the current font is used). Long diffs scroll inside `maxRows` rows.
 	void DrawDiffFile(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, int maxRows = 18);
 }

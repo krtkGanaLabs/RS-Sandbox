@@ -184,6 +184,9 @@ Event RedSquirrelBridge::RunJob(const Job& job) {
         case EventType::Solution:
             result = python_->core.attr("solution")(job.ctxRepo);
             break;
+        case EventType::GitStatus:
+            result = python_->core.attr("git_status")(job.ctxRepo);
+            break;
         case EventType::ViewFile:
             result = python_->core.attr("view_file")(job.ctxRepo, job.ctxStr);
             break;
@@ -431,6 +434,13 @@ void RedSquirrelBridge::NewConversation(
 void RedSquirrelBridge::ListConversations(const std::string& repoId) {
     Job job;
     job.type = EventType::ListConversations;
+    job.ctxRepo = repoId;
+    Enqueue(std::move(job));
+}
+
+void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
+    Job job;
+    job.type = EventType::GitStatus;
     job.ctxRepo = repoId;
     Enqueue(std::move(job));
 }

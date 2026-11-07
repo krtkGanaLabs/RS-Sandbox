@@ -44,6 +44,7 @@ namespace redsquirrel
 		bool failed = false;
 		bool cancelled = false;
 		std::vector<Citation> citations;
+		std::string traceId;      // what the run did, for the trace window
 		std::optional<PendingDecision> decision;
 	};
 
@@ -60,6 +61,7 @@ namespace redsquirrel
 		void OnStage(std::string_view node, std::string detail);
 		void OnToken(std::string_view text);
 		void OnAnswer(std::string text, std::vector<Citation> citations = {});
+		void SetTraceId(std::string traceId);   // of the active reply
 		void OnDecision(PendingDecision decision);
 		void OnError(std::string message);
 		void OnCancelled();

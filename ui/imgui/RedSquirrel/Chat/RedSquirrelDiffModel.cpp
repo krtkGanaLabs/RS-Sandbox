@@ -69,6 +69,33 @@ namespace redsquirrel
 		}
 	}
 
+	std::vector<SideBySideRow> PairSideBySide(const std::vector<DiffRow>& rows)
+	{
+		std::vector<SideBySideRow> pairs;
+		size_t index = 0;
+		while (index < rows.size())
+		{
+			if (rows[index].kind == DiffRowKind::Context || rows[index].kind == DiffRowKind::Gap)
+			{
+				pairs.push_back({ static_cast<int>(index), static_cast<int>(index) });
+				++index;
+				continue;
+			}
+			const size_t removedStart = index;
+			while (index < rows.size() && rows[index].kind == DiffRowKind::Removed)
+				++index;
+			const size_t addedStart = index;
+			while (index < rows.size() && rows[index].kind == DiffRowKind::Added)
+				++index;
+			const size_t removed = addedStart - removedStart;
+			const size_t added = index - addedStart;
+			for (size_t row = 0; row < (std::max)(removed, added); ++row)
+				pairs.push_back({ row < removed ? static_cast<int>(removedStart + row) : -1,
+					row < added ? static_cast<int>(addedStart + row) : -1 });
+		}
+		return pairs;
+	}
+
 	void MarkChangedWords(std::vector<DiffRow>& rows)
 	{
 		size_t index = 0;

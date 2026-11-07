@@ -6,6 +6,7 @@
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelSettings.h"
 #include "GUI_RedSquirrelCodeViewer.h"
+#include "GUI_RedSquirrelDiffViewer.h"
 #include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
@@ -25,11 +26,13 @@ namespace redsquirrel
 		void DrawWindows();           // hosted: only the RedSquirrel windows
 		void DrawMenuContents();      // items for a "RedSquirrel" menu, inside the caller's BeginMenu
 		bool WantQuit() const { return quitRequested; }
-		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); }
+		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); }
 
 	private:
 		void PumpEvents();
 		void BuildDefaultLayout(unsigned int dockspaceId);
+		void DrawStatusStrip();
+		void OnTrace(const Event& event);
 
 		RedSquirrelBridge& bridge;
 		std::unique_ptr<GUI_RedSquirrelThemeRuntime> theme;
@@ -38,6 +41,11 @@ namespace redsquirrel
 		GUI_RedSquirrelCodeViewer code;
 		GUI_RedSquirrelNavigator navigator;
 		GUI_RedSquirrelAtlas atlas;
+		GUI_RedSquirrelDiffViewer diffViewer;
+		GUI_RedSquirrelTracePanel tracePanel;
+		std::string gitRepoId;        // the repository the branch below belongs to
+		std::string branch;
+		int uncommitted = 0;
 		bool showChat = true;
 		bool showNavigator = true;
 		bool showCode = true;

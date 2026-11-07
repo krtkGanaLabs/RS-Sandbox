@@ -58,6 +58,16 @@ namespace redsquirrel
 	// line pair (common start and end stay plain). Used when the core sent no spans.
 	void MarkChangedWords(std::vector<DiffRow>& rows);
 
+	// One line of a side-by-side view: indexes into the rows, -1 for an empty side.
+	struct SideBySideRow
+	{
+		int left = -1;    // context, removed or gap
+		int right = -1;   // context, added or gap
+	};
+
+	// Context and gaps sit on both sides; a removed block lines up with the added block after it.
+	std::vector<SideBySideRow> PairSideBySide(const std::vector<DiffRow>& rows);
+
 	// Replaces tabs with spaces up to the next tab stop and moves the spans with the text.
 	void ExpandTabs(DiffRow& row, int tabWidth);
 
