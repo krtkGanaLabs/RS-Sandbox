@@ -66,6 +66,12 @@ namespace redsquirrel
 
 	// Entries of the log, oldest first, with sealed parts opened when this person can open them.
 	std::vector<Json> ReadActivity(const std::filesystem::path& folder, const ActivityQuery& query);
+	// Merges the day files older than this many days into one file per month
+	// (activity-YYYY-MM-00-packed.jsonl, which sorts before that month's remaining days), so a month can be
+	// archived or handed on as one file. Lines are copied as they are; sealed parts stay sealed. Returns the
+	// number of day files packed; error is set when one could not be.
+	int PackActivity(const std::filesystem::path& folder, int keepDays, std::string& error);
+
 	// One line per entry for people: time, client, action, outcome, arguments.
 	std::string ActivityToText(const std::vector<Json>& entries);
 

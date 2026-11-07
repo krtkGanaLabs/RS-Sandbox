@@ -77,7 +77,8 @@ namespace
 			"  mcp              serve the commands to an MCP host over stdio\n"
 			"  host <claude|copilot|copilot-cli> [write]   connect Claude Code, Copilot in VS Code or the Copilot CLI to rs mcp\n"
 			"                   (shows the files; write saves them)\n"
-			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps\n";
+			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps;\n"
+			"                   log pack [days=30] merges older days into one file per month\n";
 		std::string area;
 		for (const Command* command : registry.List())
 		{
@@ -187,6 +188,16 @@ namespace
 			const std::string level = config.Get("log_detail").value_or("summary");
 			std::cout << "Activity log level: " << level << (level == "full" ? (CanSeal() ? " (answers sealed for you on this machine)" : " (owner-only files)") : "") << "\n";
 			return 0;
+		}
+		if (!options.values.empty() && options.values.front() == "pack")
+		{
+			const int keepDays = options.values.size() > 1 && options.values[1].rfind("days=", 0) == 0 ? std::atoi(options.values[1].c_str() + 5) : 30;
+			std::string error;
+			const int packed = PackActivity(folder, keepDays, error);
+			std::cout << "Packed " << packed << " day files older than " << keepDays << " days into monthly files\n";
+			if (!error.empty())
+				std::cerr << error << "\n";
+			return error.empty() ? 0 : 1;
 		}
 		ActivityQuery query;
 		for (const std::string& value : options.values)

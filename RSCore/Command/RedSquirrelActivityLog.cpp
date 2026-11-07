@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -149,6 +150,58 @@ namespace redsquirrel
 		if (entries.size() > static_cast<size_t>(std::max(query.limit, 1)))
 			entries.erase(entries.begin(), entries.end() - std::max(query.limit, 1));
 		return entries;
+	}
+
+	int PackActivity(const std::filesystem::path& folder, int keepDays, std::string& error)
+	{
+		const std::string cutoff = NowUtc().substr(0, 10);   // YYYY-MM-DD; days are compared as text
+		const auto daysBefore = [](std::string day, int count)
+		{
+			std::tm date{};
+			date.tm_year = std::stoi(day.substr(0, 4)) - 1900;
+			date.tm_mon = std::stoi(day.substr(5, 2)) - 1;
+			date.tm_mday = std::stoi(day.substr(8, 2)) - count;
+			date.tm_hour = 12;
+			std::mktime(&date);   // normalises the day into the right month and year
+			char text[11] = {};
+			std::strftime(text, sizeof(text), "%Y-%m-%d", &date);
+			return std::string(text);
+		};
+		const std::string oldestKept = daysBefore(cutoff, std::max(keepDays, 1) - 1);
+
+		std::vector<std::filesystem::path> days;
+		std::error_code listError;
+		for (const auto& item : std::filesystem::directory_iterator(folder, listError))
+		{
+			const std::string name = ToUtf8(item.path().filename());   // activity-YYYY-MM-DD.jsonl
+			if (name.size() == 25 && name.rfind("activity-", 0) == 0 && name.substr(19) == ".jsonl" && name.substr(9, 10) < oldestKept)
+				days.push_back(item.path());
+		}
+		std::sort(days.begin(), days.end());
+		int packed = 0;
+		for (const std::filesystem::path& day : days)
+		{
+			const std::string name = ToUtf8(day.filename());
+			const std::filesystem::path month = folder / ("activity-" + name.substr(9, 7) + "-00-packed.jsonl");
+			{
+				std::ifstream source(day, std::ios::binary);
+				std::ofstream target(month, std::ios::binary | std::ios::app);
+				target << source.rdbuf();
+				if (!target)
+				{
+					error = "Could not write " + ToUtf8(month);
+					return packed;
+				}
+			}
+			std::error_code removeError;
+			if (!std::filesystem::remove(day, removeError))
+			{
+				error = "Packed " + name + " but could not remove it: " + removeError.message();
+				return packed;
+			}
+			++packed;
+		}
+		return packed;
 	}
 
 	std::string ActivityToText(const std::vector<Json>& entries)

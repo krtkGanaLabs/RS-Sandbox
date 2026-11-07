@@ -234,3 +234,30 @@ TEST(RedSquirrelCommand, Base64GoesBothWays)
 	EXPECT_FALSE(FromBase64("abc").has_value());
 	EXPECT_FALSE(FromBase64("ab!=").has_value());
 }
+
+TEST(RedSquirrelCommand, OldDaysArePackedIntoOneFilePerMonth)
+{
+	const std::filesystem::path folder = TestFolder("pack_log");
+	const auto writeDay = [&folder](const std::string& day)
+	{
+		std::ofstream(folder / ("activity-" + day + ".jsonl"), std::ios::binary) << Json{ { "time", day + "T10:00:00Z" }, { "action", "read_code" } }.dump() << "\n";
+	};
+	writeDay("2020-01-30");
+	writeDay("2020-01-31");
+	writeDay("2020-02-01");
+	ActivityLog(folder).Write({ {}, {}, {}, "cli", {}, {}, {}, {}, "today", {}, {}, "ok", {}, {}, 0 });
+
+	std::string error;
+	EXPECT_EQ(PackActivity(folder, 30, error), 3);
+	EXPECT_EQ(error, "");
+	EXPECT_TRUE(std::filesystem::exists(folder / "activity-2020-01-00-packed.jsonl"));
+	EXPECT_TRUE(std::filesystem::exists(folder / "activity-2020-02-00-packed.jsonl"));
+	EXPECT_FALSE(std::filesystem::exists(folder / "activity-2020-01-30.jsonl"));
+
+	const std::vector<Json> entries = ReadActivity(folder, { 10, "", 50 });
+	ASSERT_EQ(entries.size(), 4u);
+	EXPECT_EQ(entries[0]["time"], "2020-01-30T10:00:00Z");   // oldest first, today last
+	EXPECT_EQ(entries[3]["action"], "today");
+	EXPECT_EQ(PackActivity(folder, 30, error), 0);            // today stays a day file
+	std::filesystem::remove_all(folder);
+}
