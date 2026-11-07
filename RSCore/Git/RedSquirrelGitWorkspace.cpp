@@ -1,5 +1,6 @@
 #include "RedSquirrelGitWorkspace.h"
 
+#include <algorithm>
 #include <cctype>
 #include <regex>
 #include <sstream>
@@ -229,6 +230,51 @@ namespace redsquirrel
 			return change;
 		}
 		change.commit = Git({ "rev-parse", "--short", "HEAD" }).output;
+		return change;
+	}
+
+	AppliedChange GitWorkspace::ApplyToWorkingTree(const std::string& diffText)
+	{
+		AppliedChange change;
+		const ParsedDiff diff = ParseDiff(diffText);
+		if (diff.files.empty())
+		{
+			change.error = "The change has no diff (--- a/path, +++ b/path)";
+			return change;
+		}
+		for (const std::string& file : diff.files)
+			if (!InsideRoot(root, file) || file.find(".git/") != std::string::npos || file == ".git")
+			{
+				change.error = "The diff touches " + file + ", which is outside the repository";
+				return change;
+			}
+		if (!IsRepository())
+		{
+			change.error = "The repository is not a git working tree";
+			return change;
+		}
+		std::vector<std::string> mine;
+		for (const std::string& dirty : Uncommitted())
+			if (std::find(diff.files.begin(), diff.files.end(), dirty) != diff.files.end())
+				mine.push_back(dirty);
+		if (!mine.empty())
+		{
+			change.error = "You have uncommitted edits in " + Joined(mine, 5) + "; commit or stash them first, so the change does not mix with them";
+			return change;
+		}
+		if (const GitResult checked = Git({ "apply", "--recount", "--whitespace=nowarn", "--check", "-" }, diff.patch); !checked.ok)
+		{
+			change.error = "The diff does not fit the code: " + checked.error;
+			return change;
+		}
+		if (const GitResult applied = Git({ "apply", "--recount", "--whitespace=nowarn", "-" }, diff.patch); !applied.ok)
+		{
+			change.error = applied.error;
+			return change;
+		}
+		change.branch = CurrentBranch();
+		change.files = diff.files;
+		change.message = CommitMessage(diff.summary, diff.files);   // a suggestion for when the person commits
 		return change;
 	}
 

@@ -45,7 +45,7 @@ namespace redsquirrel
 		}
 	}
 
-	void AddGitCommands(CommandRegistry& registry, const std::filesystem::path& root)
+	void AddGitCommands(CommandRegistry& registry, const std::filesystem::path& root, std::function<std::string()> applyMode)
 	{
 		registry.Add({ "git", "branch_grep", "Search the text of any branch without switching to it (git grep); gives file:line: text.",
 			{ TextParameter("pattern", "Regular expression, e.g. 'MoveAbsolute|Home\\('", true),
@@ -137,15 +137,21 @@ namespace redsquirrel
 
 		registry.Add({ "git", "apply_diff", "Apply an approved unified diff as one commit on a generated llmgen/ branch.",
 			{ { "diff", ParameterKind::Text, "A summary line, then the unified diff (--- a/path, +++ b/path, @@ hunks)", true, {}, {}, {}, {} } },
-			CommandTier::Approve, [root](const Json& arguments)
+			CommandTier::Approve, [root, applyMode](const Json& arguments)
 			{
 				GitWorkspace workspace(root);
-				const AppliedChange change = workspace.Apply(arguments["diff"].get<std::string>());
+				const bool inWorkingTree = applyMode && applyMode() == "working_tree";
+				const AppliedChange change = inWorkingTree ? workspace.ApplyToWorkingTree(arguments["diff"].get<std::string>())
+														   : workspace.Apply(arguments["diff"].get<std::string>());
 				if (!change.error.empty())
 					return CommandResult::Failed(change.error);
 				CommandResult result;
-				result.data = { { "commit", change.commit }, { "branch", change.branch }, { "message", change.message }, { "files", change.files } };
-				result.text = "Committed " + change.commit + " on " + change.branch + ": " + change.message;
+				result.data = { { "commit", change.commit }, { "branch", change.branch }, { "message", change.message }, { "files", change.files },
+					{ "mode", inWorkingTree ? "working_tree" : "commit" } };
+				result.text = inWorkingTree
+					? "Applied to " + std::to_string(change.files.size()) + (change.files.size() == 1 ? " file" : " files") + " on " + change.branch +
+						", not committed: review it in Visual Studio's Git Changes and commit or undo it there. Suggested message: " + change.message
+					: "Committed " + change.commit + " on " + change.branch + ": " + change.message;
 				return result;
 			} });
 	}

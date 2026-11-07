@@ -164,3 +164,27 @@ TEST_F(GitTest, BranchesAreSearchedReadAndComparedWithoutSwitching)
 	EXPECT_NE(commands.Run("branch_file", { { "path", "../secret" }, { "ref", "feature" } }, caller).error, "");
 	EXPECT_EQ(GitWorkspace(folder / "repo").CurrentBranch(), "main");
 }
+
+TEST_F(GitTest, AChangeCanBeLeftUncommittedForTheIdesOwnDiff)
+{
+	Write("notes.txt", "my own notes\n");
+	Git({ "add", "notes.txt" });
+	Git({ "commit", "-q", "-m", "chore: notes" });
+	Write("notes.txt", "my own notes, being edited\n");   // the person's edit in another file does not block
+
+	CommandRegistry commands(CommandScope{ "repo", folder / "repo" }, std::make_shared<ActivityLog>(folder / "activity"));
+	AddGitCommands(commands, folder / "repo", [] { return std::string("working_tree"); });
+	const CommandCaller flow{ "flow", CommandTier::Approve, {}, {} };
+	const std::string before = Git({ "rev-parse", "HEAD" });
+	const CommandResult applied = commands.Run("apply_diff", { { "diff", clampDiff } }, flow);
+	ASSERT_EQ(applied.error, "");
+	EXPECT_EQ(applied.data["mode"], "working_tree");
+	EXPECT_EQ(applied.data["branch"], "main");
+	EXPECT_NE(applied.text.find("Git Changes"), std::string::npos);
+	EXPECT_EQ(Git({ "rev-parse", "HEAD" }), before);   // nothing committed
+	EXPECT_NE(Read("motion/Axis.cpp").find("Drive(Clamp(target));"), std::string::npos);
+	EXPECT_EQ(Read("notes.txt"), "my own notes, being edited\n");
+
+	const CommandResult again = commands.Run("apply_diff", { { "diff", clampDiff } }, flow);   // Axis.cpp is now uncommitted
+	EXPECT_NE(again.error.find("uncommitted edits in motion/Axis.cpp"), std::string::npos);
+}
