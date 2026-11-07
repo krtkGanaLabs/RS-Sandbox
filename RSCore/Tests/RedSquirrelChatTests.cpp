@@ -9,7 +9,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelChatService.h"
-#include "RedSquirrelCodeTools.h"
+#include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelDefaultFlows.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
@@ -53,8 +53,10 @@ namespace
 			library = std::make_unique<FlowLibrary>(registry, folder / "repo" / ".redsquirrel" / "flows", folder / "personal");
 			search = std::make_unique<CodeSearch>(core.GetDatabase(), core.Files(), core.Symbols());
 			graph = std::make_unique<GraphQueries>(core.GetDatabase(), 0.4);
+			commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, folder / "repo" }, std::make_shared<ActivityLog>(folder / "activity"));
+			AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
 			auto tools = std::make_shared<ToolRegistry>();
-			AddCodeTools(*tools, { *search, *graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
+			AddCommandTools(*tools, *commands, CodeCommandNames(), { "agent", CommandTier::Navigate, {}, {} });
 			this->tools = tools;
 			conversation = core.Conversations().Create(repository.id, "Homing");
 			StartService();
@@ -124,6 +126,7 @@ namespace
 		std::unique_ptr<FlowLibrary> library;
 		std::unique_ptr<CodeSearch> search;
 		std::unique_ptr<GraphQueries> graph;
+		std::unique_ptr<CommandRegistry> commands;
 		std::shared_ptr<const ToolRegistry> tools;
 		std::shared_ptr<RecordedTransport> transport = std::make_shared<RecordedTransport>();
 		std::unique_ptr<ChatService> service;

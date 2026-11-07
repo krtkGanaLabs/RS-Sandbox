@@ -1,0 +1,187 @@
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+
+#include "RSCore.h"
+#include "RedSquirrelCodeCommands.h"
+#include "RedSquirrelPaths.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	std::filesystem::path TestFolder(const std::string& name)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("redsquirrel_" + name);
+		std::filesystem::remove_all(folder);
+		std::filesystem::create_directories(folder);
+		return folder;
+	}
+
+	std::vector<Json> ReadLog(const std::filesystem::path& folder)
+	{
+		std::vector<Json> entries;
+		for (const auto& file : std::filesystem::directory_iterator(folder))
+		{
+			std::ifstream stream(file.path());
+			for (std::string line; std::getline(stream, line);)
+				entries.push_back(Json::parse(line));
+		}
+		return entries;
+	}
+
+	Command Move()
+	{
+		return { "machine", "move", "Moves an axis",
+			{ { "axis", ParameterKind::Choice, "Which axis", true, {}, { "X", "Y" }, {}, {} },
+			  { "position", ParameterKind::Number, "Target in mm", true, {}, {}, -100.0, 100.0 },
+			  { "fast", ParameterKind::Toggle, "Full speed", false, false, {}, {}, {} } },
+			CommandTier::Approve, [](const Json& arguments)
+			{
+				CommandResult result;
+				result.text = arguments["axis"].get<std::string>() + " to " + arguments["position"].dump() + (arguments["fast"].get<bool>() ? " fast" : "");
+				return result;
+			} };
+	}
+}
+
+TEST(RedSquirrelCommand, ArgumentsAreCheckedInOnePlace)
+{
+	const std::filesystem::path folder = TestFolder("command_arguments");
+	CommandRegistry registry({ "repo", folder }, nullptr);
+	registry.Add(Move());
+	const CommandCaller person{ "ui", CommandTier::Approve, {}, {} };
+
+	EXPECT_EQ(registry.Run("move", { { "axis", "X" }, { "position", 12.5 } }, person).text, "X to 12.5");
+	EXPECT_EQ(registry.Run("move", { { "axis", "Z" }, { "position", 1 } }, person).error, "'axis' must be one of the choices");
+	EXPECT_EQ(registry.Run("move", { { "axis", "X" }, { "position", "abc" } }, person).error, "'position' must be a number");
+	EXPECT_EQ(registry.Run("move", { { "axis", "X" }, { "position", 250 } }, person).error, "'position' must be at most 100.0");
+	EXPECT_EQ(registry.Run("move", { { "axis", "X" } }, person).error, "'position' is required");
+	EXPECT_EQ(registry.Run("move", { { "axis", "X" }, { "position", 1 }, { "speed", 3 } }, person).error, "'speed' is not a parameter of move");
+	EXPECT_EQ(registry.Run("nothing", Json::object(), person).error, "There is no command called nothing");
+
+	const Json schema = ParameterSchema(registry.Find("move")->parameters);
+	EXPECT_EQ(schema["properties"]["axis"]["enum"], Json::array({ "X", "Y" }));
+	EXPECT_EQ(schema["properties"]["position"]["maximum"], 100.0);
+	EXPECT_EQ(schema["required"], Json::array({ "axis", "position" }));
+}
+
+TEST(RedSquirrelCommand, ScriptsAndModelsNeverApprove)
+{
+	const std::filesystem::path folder = TestFolder("command_policy");
+	auto log = std::make_shared<ActivityLog>(folder / "activity");
+	CommandRegistry registry({ "repo", folder }, log);
+	registry.Add(Move());
+	EXPECT_EQ(DefaultMaxTier("ui"), CommandTier::Approve);
+	EXPECT_EQ(DefaultMaxTier("mcp:claude-code"), CommandTier::Change);
+
+	const CommandResult refused = registry.Run("move", { { "axis", "X" }, { "position", 1 } }, { "mcp:claude-code", DefaultMaxTier("mcp:claude-code"), "chat-1", {} });
+	EXPECT_EQ(refused.error, "move needs 'approve' rights, which mcp:claude-code does not have");
+
+	const std::vector<Json> entries = ReadLog(folder / "activity");
+	ASSERT_EQ(entries.size(), 1u);
+	EXPECT_EQ(entries[0]["client"], "mcp:claude-code");
+	EXPECT_EQ(entries[0]["action"], "move");
+	EXPECT_EQ(entries[0]["tier"], "approve");
+	EXPECT_EQ(entries[0]["conversation"], "chat-1");
+	EXPECT_EQ(entries[0]["outcome"], refused.error);
+}
+
+TEST(RedSquirrelCommand, TheLogNamesTheCommit)
+{
+	const std::filesystem::path folder = TestFolder("command_git");
+	std::filesystem::create_directories(folder / ".git" / "refs" / "heads");
+	std::ofstream(folder / ".git" / "HEAD") << "ref: refs/heads/main\n";
+	std::ofstream(folder / ".git" / "packed-refs") << "# pack-refs with: peeled\n1111111111111111111111111111111111111111 refs/heads/main\n";
+	EXPECT_EQ(ReadGitHead(folder), "1111111111111111111111111111111111111111");
+	std::ofstream(folder / ".git" / "refs" / "heads" / "main") << "2222222222222222222222222222222222222222\n";
+	EXPECT_EQ(ReadGitHead(folder), "2222222222222222222222222222222222222222");   // a loose ref is newer
+	EXPECT_EQ(ReadGitHead(folder / "nothing"), "");
+
+	auto log = std::make_shared<ActivityLog>(folder / "activity");
+	CommandRegistry registry({ "repo", folder }, log);
+	registry.Add(Move());
+	registry.Run("move", { { "axis", "Y" }, { "position", 2 } }, { "ui", CommandTier::Approve, {}, {} });
+	const std::vector<Json> entries = ReadLog(folder / "activity");
+	ASSERT_EQ(entries.size(), 1u);
+	EXPECT_EQ(entries[0]["commit"], "2222222222222222222222222222222222222222");
+	EXPECT_EQ(entries[0]["outcome"], "ok");
+	EXPECT_FALSE(entries[0]["time"].get<std::string>().empty());
+}
+
+namespace
+{
+	class CodeCommandsTest : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			folder = TestFolder("code_commands");
+			Write("motion/Axis.h", "class Axis {\npublic:\n    virtual void Home();\n    void Move(int target);\n};\n"
+				"class LinearAxis : public Axis {\npublic:\n    void Home() override;\n};\n");
+			Write("motion/Axis.cpp", "#include \"Axis.h\"\n\nvoid Axis::Home()\n{\n    Move(0);\n}\n\nvoid Axis::Move(int target)\n{\n}\n");
+			Write("README.md", "# Demo\n\n## Homing\nEvery axis homes on its reference switch.\n");
+			CoreSettings settings;
+			settings.storage.databaseFile = folder / "redsquirrel.db";
+			RSCore& core = RSCore::Instance();
+			core.Start(settings);
+			repository = core.Repositories().Upsert("demo", ToUtf8(folder / "repo"));
+			IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+			search = std::make_unique<CodeSearch>(core.GetDatabase(), core.Files(), core.Symbols());
+			graph = std::make_unique<GraphQueries>(core.GetDatabase(), 0.4);
+			commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, folder / "repo" }, nullptr);
+			AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
+		}
+
+		void TearDown() override
+		{
+			RSCore::Instance().Stop();
+			std::filesystem::remove_all(folder);
+		}
+
+		void Write(const std::string& relPath, const std::string& text)
+		{
+			std::filesystem::create_directories((folder / "repo" / relPath).parent_path());
+			std::ofstream(folder / "repo" / relPath, std::ios::binary) << text;
+		}
+
+		std::string Run(const std::string& name, const Json& arguments)
+		{
+			const CommandResult result = commands->Run(name, arguments, { "cli", CommandTier::Navigate, {}, {} });
+			EXPECT_EQ(result.error, "") << name;
+			return result.text;
+		}
+
+		std::filesystem::path folder;
+		RepositoryRecord repository;
+		std::unique_ptr<CodeSearch> search;
+		std::unique_ptr<GraphQueries> graph;
+		std::unique_ptr<CommandRegistry> commands;
+	};
+}
+
+TEST_F(CodeCommandsTest, TheCodeCommandsAnswerFromTheIndex)
+{
+	EXPECT_EQ(commands->List("code").size(), CodeCommandNames().size());
+	EXPECT_NE(Run("search_symbols", { { "query", "Home" } }).find("Axis::Home  motion/Axis.cpp:3"), std::string::npos);
+	EXPECT_NE(Run("read_symbol", { { "symbol", "Axis::Home" } }).find("Move(0);"), std::string::npos);
+	EXPECT_NE(Run("read_code", { { "path", "motion/Axis.cpp" }, { "start_line", 8 }, { "end_line", 8 } }).find("void Axis::Move(int target)"), std::string::npos);
+	EXPECT_NE(Run("callers", { { "symbol", "Move" } }).find("Axis::Home"), std::string::npos);
+	EXPECT_NE(Run("callees", { { "symbol", "Axis::Home" } }).find("Axis::Move"), std::string::npos);
+	EXPECT_NE(Run("class_hierarchy", { { "class", "LinearAxis" } }).find("# Bases\nAxis"), std::string::npos);
+	EXPECT_NE(Run("file_overview", { { "path", "motion/Axis.cpp" } }).find("motion/Axis.h"), std::string::npos);
+	EXPECT_NE(Run("find_text", { { "pattern", "Move\\(0\\)" } }).find("motion/Axis.cpp:5"), std::string::npos);
+	EXPECT_NE(Run("search_docs", { { "query", "reference switch" } }).find("README.md"), std::string::npos);
+
+	const CommandResult callers = commands->Run("callers", { { "symbol", "Axis::Move" } }, { "cli", CommandTier::Navigate, {}, {} });
+	EXPECT_EQ(callers.data["Axis::Move"][0]["name"], "Axis::Home");   // scripts get the same answer as data
+	EXPECT_EQ(commands->Run("callers", Json::object(), { "cli", CommandTier::Navigate, {}, {} }).error, "'symbol' is required");
+	EXPECT_NE(commands->Run("read_code", { { "path", "../secret.txt" } }, { "cli", CommandTier::Navigate, {}, {} }).error, "");
+
+	ToolRegistry tools;
+	AddCommandTools(tools, *commands, { "callers", "unknown" }, { "agent", CommandTier::Navigate, {}, {} });
+	EXPECT_EQ(tools.Names(), std::vector<std::string>{ "callers" });
+	EXPECT_EQ(tools.Find("callers")->schema.parameters["required"], Json::array({ "symbol" }));
+	EXPECT_NE(tools.Run("callers", { { "symbol", "Move" } }).content.find("Axis::Home"), std::string::npos);
+}

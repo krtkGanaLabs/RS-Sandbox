@@ -41,11 +41,14 @@ target_include_directories(RedSquirrelTinyXml PUBLIC "${REDSQUIRREL_THIRD_PARTY}
 add_library(RSCore STATIC
     RSCore.cpp
     Agent/RedSquirrelAgentNodes.cpp
-    Agent/RedSquirrelCodeTools.cpp
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
     Agent/RedSquirrelTools.cpp
     Chat/RedSquirrelChatService.cpp
+    Command/RedSquirrelActivityLog.cpp
+    Command/RedSquirrelCodeCommands.cpp
+    Command/RedSquirrelCommand.cpp
+    Command/RedSquirrelCommandRegistry.cpp
     Common/RedSquirrelHash.cpp
     Common/RedSquirrelIds.cpp
     Common/RedSquirrelLog.cpp
@@ -94,6 +97,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/Agent"
     "${CMAKE_CURRENT_SOURCE_DIR}/Chat"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Command"
     "${CMAKE_CURRENT_SOURCE_DIR}/Common"
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Flow"
@@ -122,6 +126,7 @@ if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAgentTests.cpp
         Tests/RedSquirrelChatTests.cpp
+        Tests/RedSquirrelCommandTests.cpp
         Tests/RedSquirrelHashTests.cpp
         Tests/RedSquirrelCppParserTests.cpp
         Tests/RedSquirrelDocumentTests.cpp

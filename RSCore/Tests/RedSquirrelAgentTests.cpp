@@ -2,16 +2,11 @@
 
 #include <atomic>
 #include <chrono>
-#include <filesystem>
-#include <fstream>
 #include <thread>
 
-#include "RSCore.h"
 #include "RedSquirrelAgentNodes.h"
-#include "RedSquirrelCodeTools.h"
 #include "RedSquirrelDefaultFlows.h"
 #include "RedSquirrelFlowRun.h"
-#include "RedSquirrelPaths.h"
 #include "RedSquirrelRecordedTransport.h"
 
 using namespace redsquirrel;
@@ -241,72 +236,4 @@ TEST_F(AgentTest, AToolNodeRunsWithValuesAsArguments)
 	EXPECT_EQ(lookups[0]["symbol"], "Axis::\"Move\"");
 	EXPECT_EQ(run.Snapshot().values.at("toolResult"), "Axis::Home calls Move");
 	EXPECT_TRUE(transport->Requests().empty());   // no model needed
-}
-
-namespace
-{
-	class CodeToolsTest : public ::testing::Test
-	{
-	protected:
-		void SetUp() override
-		{
-			folder = std::filesystem::temp_directory_path() / "redsquirrel_code_tools";
-			std::filesystem::remove_all(folder);
-			Write("motion/Axis.h", "class Axis {\npublic:\n    virtual void Home();\n    void Move(int target);\n};\n"
-				"class LinearAxis : public Axis {\npublic:\n    void Home() override;\n};\n");
-			Write("motion/Axis.cpp", "#include \"Axis.h\"\n\nvoid Axis::Home()\n{\n    Move(0);\n}\n\nvoid Axis::Move(int target)\n{\n}\n");
-			Write("README.md", "# Demo\n\n## Homing\nEvery axis homes on its reference switch.\n");
-			CoreSettings settings;
-			settings.storage.databaseFile = folder / "redsquirrel.db";
-			RSCore& core = RSCore::Instance();
-			core.Start(settings);
-			repository = core.Repositories().Upsert("demo", ToUtf8(folder / "repo"));
-			IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
-			search = std::make_unique<CodeSearch>(core.GetDatabase(), core.Files(), core.Symbols());
-			graph = std::make_unique<GraphQueries>(core.GetDatabase(), 0.4);
-			AddCodeTools(tools, { *search, *graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
-		}
-
-		void TearDown() override
-		{
-			RSCore::Instance().Stop();
-			std::filesystem::remove_all(folder);
-		}
-
-		void Write(const std::string& relPath, const std::string& text)
-		{
-			std::filesystem::create_directories((folder / "repo" / relPath).parent_path());
-			std::ofstream(folder / "repo" / relPath, std::ios::binary) << text;
-		}
-
-		std::string Run(const std::string& tool, const Json& arguments)
-		{
-			const ToolResult result = tools.Run(tool, arguments);
-			EXPECT_FALSE(result.isError) << tool << ": " << result.content;
-			return result.content;
-		}
-
-		std::filesystem::path folder;
-		RepositoryRecord repository;
-		std::unique_ptr<CodeSearch> search;
-		std::unique_ptr<GraphQueries> graph;
-		ToolRegistry tools;
-	};
-}
-
-TEST_F(CodeToolsTest, TheCodeToolsAnswerFromTheIndex)
-{
-	EXPECT_EQ(tools.Names().size(), 9u);
-	EXPECT_NE(Run("search_symbols", { { "query", "Home" } }).find("Axis::Home  motion/Axis.cpp:3"), std::string::npos);
-	EXPECT_NE(Run("read_symbol", { { "symbol", "Axis::Home" } }).find("Move(0);"), std::string::npos);
-	EXPECT_NE(Run("read_code", { { "path", "motion/Axis.cpp" }, { "start_line", 8 }, { "end_line", 8 } }).find("void Axis::Move(int target)"), std::string::npos);
-	EXPECT_NE(Run("callers", { { "symbol", "Move" } }).find("Axis::Home"), std::string::npos);
-	EXPECT_NE(Run("callees", { { "symbol", "Axis::Home" } }).find("Axis::Move"), std::string::npos);
-	EXPECT_NE(Run("class_hierarchy", { { "class", "LinearAxis" } }).find("# Bases\nAxis"), std::string::npos);
-	EXPECT_NE(Run("file_overview", { { "path", "motion/Axis.cpp" } }).find("motion/Axis.h"), std::string::npos);
-	EXPECT_NE(Run("find_text", { { "pattern", "Move\\(0\\)" } }).find("motion/Axis.cpp:5"), std::string::npos);
-	EXPECT_NE(Run("search_docs", { { "query", "reference switch" } }).find("README.md"), std::string::npos);
-
-	EXPECT_EQ(tools.Run("callers", Json::object()).content, "callers failed: 'symbol' is required");
-	EXPECT_TRUE(tools.Run("read_code", { { "path", "../secret.txt" } }).isError);
 }
