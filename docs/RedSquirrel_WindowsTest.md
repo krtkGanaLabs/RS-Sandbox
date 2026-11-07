@@ -26,6 +26,10 @@ build-ui\Release\RedSquirrelTests.exe
 - [ ] `rs --repo <repo> explain_view view=impact target=<Class::Method>` and `format=html > impact.html` (open it: picture, no scripts)
 - [ ] `rs --repo <repo> review_changes base=main` on a feature branch lists touched functions and callers
 - [ ] `rs --repo <repo> host claude` and `host copilot` show the files; `write` saves them
+- [ ] `rs --repo <repo> remember text="..." path=<file>`, then `recall`; edit the file and `recall` marks it stale; `forget <id>`
+- [ ] `rs --repo <repo> handoff_save title=... text=... files=<file>`, edit the file, `handoff_load` says "changed since"
+- [ ] `rs --repo <repo> export_report title=Test text="..." views=module_map,call_flow:<function> > test.rsreport.md`: opens in VS Code's preview with the pictures
+- [ ] `rs log level full`, run a command, `rs log` shows its answer; the file in `Activity` holds `"sealed":"dpapi:..."`, not the answer; `rs log level summary`
 
 ## 3. App (`build-ui\Release\RedSquirrelApp.exe`)
 
@@ -38,6 +42,8 @@ build-ui\Release\RedSquirrelTests.exe
 - [ ] With a key set: Ask a question (answer streams, citations); Build a small change (plan → approve → diff → approve → commit on `llmgen/…`); Undo and Redo
 - [ ] A second conversation runs while the first waits for a decision; the badges show it
 - [ ] Trace window shows the steps of a finished run
+- [ ] Ask "open the file that defines <function> and draw who calls it": the code view opens it and the Atlas draws the impact picture
+- [ ] Settings → Changes → Activity log: switch to Full and back; `rs log` shows runs (`flow.started`, `flow.finished`) next to the commands
 
 ## 4. Host stub (`RedSquirrelHostStub.exe`)
 

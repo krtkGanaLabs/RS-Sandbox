@@ -24,6 +24,22 @@ Every action of RedSquirrel is a **command**: the same for a button, the chat, t
 
 Every command run is one JSON line in `<data folder>/Activity/activity-YYYY-MM-DD.jsonl`: time (UTC), user, machine, client (`ui`, `cli`, `mcp:<host>`, `agent`), repository, commit (read from `.git`), conversation, run, command, tier, shortened arguments, outcome, tokens and duration. Prompts and answers stay in the database. Agents never write the log; the policy layer does. One file per day, so old days can be packed or handed on as a whole (packing is not built yet).
 
+Flow runs are written next to the commands their agents ran (client `chat`): `flow.started`, `flow.waiting`, `flow.approved` / `flow.rejected`, `flow.finished`, `flow.paused`, `flow.cancelled`, with tokens and time. The log is personal. Two levels, set in Settings → Changes or with `rs log level summary|full` (stored as `log_detail`):
+
+- **Summary** (default): arguments shortened to 300 characters, no answers, no code.
+- **Full**: whole arguments and answers (up to 20,000 characters each). On Windows they are sealed with DPAPI (`crypt32`, no key of our own), so only the same person on the same PC reads them back; elsewhere the files are owner-only.
+
+`rs log [words] [days=N] [limit=N]` reads it back, newest last; `--json` for scripts.
+
+## Memory, handoffs and reports
+
+- `remember`, `recall`, `forget`: personal notes about the repository in RedSquirrel's database. A note about a file records its SHA-256; `recall` marks it stale once the file changed.
+- `share_memory` (Approve, so only a person): copies a note to `.redsquirrel/team-memory.jsonl` to commit; `recall` reads that file too.
+- `handoff_save`, `handoff_load`, `handoffs`: leave work for the next session (Claude, Copilot or a person); loading names the files that changed since.
+- `export_report`: one `.rsreport.md` with front matter, the text, explain pictures as embedded SVG `data:` images and an `rs-report` JSON block at the end, so tools read the figures back without parsing prose.
+
+In the app, agents also get `open_file` and `show_picture` (area `ui`, Navigate): they only queue what to show, and the window takes it once per frame.
+
 ## The `rs` command line
 
 ```
