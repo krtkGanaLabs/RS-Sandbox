@@ -25,6 +25,7 @@ Two forms of the same document:
 | 5 | `05-function-reference.md` | ~9,800 | Every module, class and function — signature, purpose, first lines of the body, what it calls. **Generated** | Finding what a function does or who calls it |
 | 6 | `06-change-history.md` | ~50 | Every release from 26 August, with dates and author; the zip-era history and the git history | Answering "when did this change" |
 | 7 | `07-mcp.md` | ~45 | Serving the code tools to Claude Desktop or Claude Code over MCP; read-only by default, proposals optional | Connecting an outside agent |
+| 8 | `08-threading.md` | ~45 | How RSCore uses threads: queued commands, the mailbox for running work, lock order, atomics, SQLite per thread | Adding a worker or anything shared between threads |
 
 Assets live one level up and are shared: `../figures/` (architecture diagrams),
 `../diagrams/` (internals diagrams), `../ui/` (screenshots and guide diagrams).
