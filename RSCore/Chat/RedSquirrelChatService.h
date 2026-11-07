@@ -88,6 +88,7 @@ namespace redsquirrel
 
 		std::vector<ChatEvent> TakeEvents();
 		std::optional<RunSnapshot> RunOf(const std::string& conversationId) const;
+		bool NoteWaiting(const std::string& conversationId) const;   // for "note waiting to be read" in the UI
 
 	private:
 		// One run with everything it uses. Members are destroyed bottom up: the note senders and

@@ -242,6 +242,11 @@ namespace redsquirrel
 		return steering.Send(std::move(note), wait);
 	}
 
+	bool FlowRun::NoteWaiting() const
+	{
+		return steering.HasRequest();
+	}
+
 	void FlowRun::Handle(const FlowCmd::Start&)
 	{
 		working.values.insert(context.values.begin(), context.values.end());

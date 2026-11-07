@@ -77,6 +77,13 @@ namespace redsquirrel
 			changed.notify_all();
 		}
 
+		// A request waits to be taken.
+		bool HasRequest() const
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			return state == State::Pending;
+		}
+
 		// The request, if one waits; from now on its sender waits for Answer.
 		std::optional<Request> Take()
 		{
@@ -117,7 +124,7 @@ namespace redsquirrel
 	private:
 		enum class State { Closed, Empty, Pending, Processing, Done };
 
-		std::mutex mutex;
+		mutable std::mutex mutex;
 		std::condition_variable changed;
 		State state = State::Closed;
 		std::optional<Request> pending;

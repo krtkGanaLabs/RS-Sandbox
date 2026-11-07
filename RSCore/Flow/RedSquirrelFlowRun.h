@@ -91,6 +91,7 @@ namespace redsquirrel
 		// A note for the node that is working right now (an agent takes it at its next step). Not
 		// taken in time, or the run stopped first: the outcome says so and the UI sends it as a new message.
 		SteeringMailbox::Result Steer(std::string note, std::chrono::milliseconds wait = std::chrono::milliseconds(500));
+		bool NoteWaiting() const;                         // a note waits for the working node to take it
 		void WaitUntilStopped();                          // until it waits, pauses, finishes or is cancelled
 
 		RunSnapshot Snapshot() const;

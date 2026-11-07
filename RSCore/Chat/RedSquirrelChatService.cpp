@@ -178,7 +178,16 @@ namespace redsquirrel
 		const std::scoped_lock lock(active->notesMutex);
 		active->noteSenders.emplace_back([this, run, conversationId, serial, text]
 		{
-			const SteeringMailbox::Result result = run->Steer(text, kNoteWait);
+			// A run that has just started opens its mailbox a moment later; try again while it still runs.
+			SteeringMailbox::Result result = run->Steer(text, kNoteWait);
+			for (int attempt = 0; attempt < 100 && result.outcome == SteeringMailbox::Outcome::Closed; ++attempt)
+			{
+				const RunStatus status = run->Status();
+				if (status != RunStatus::Running && status != RunStatus::Idle)
+					break;
+				std::this_thread::sleep_for(std::chrono::milliseconds(20));
+				result = run->Steer(text, kNoteWait);
+			}
 			const bool taken = result.outcome == SteeringMailbox::Outcome::Answered;
 			Push({ conversationId, ChatEventKind::Note, 0, {}, NodeState::Idle, text,
 				taken ? result.reply : "Not taken (" + result.reply + "); send it again as a new message", {}, serial });
@@ -314,6 +323,12 @@ namespace redsquirrel
 				Retire(event.run);
 		}
 		return taken;
+	}
+
+	bool ChatService::NoteWaiting(const std::string& conversationId) const
+	{
+		const std::shared_ptr<ActiveRun> active = Find(conversationId);
+		return active && active->run->NoteWaiting();
 	}
 
 	std::optional<RunSnapshot> ChatService::RunOf(const std::string& conversationId) const

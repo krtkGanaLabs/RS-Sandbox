@@ -248,8 +248,10 @@ TEST_F(ChatTest, AMessageWhileTheAgentWorksBecomesANote)
 	struct HoldingTransport : RecordedTransport
 	{
 		std::shared_ptr<std::atomic<bool>> hold;
+		std::atomic<bool> entered{ false };
 		HttpResponse Post(const HttpRequest& request, const ChunkHandler& onChunk, const std::atomic<bool>* cancel) override
 		{
+			entered.store(true, std::memory_order_release);
 			while (hold->load(std::memory_order_acquire))
 				std::this_thread::sleep_for(1ms);
 			return RecordedTransport::Post(request, onChunk, cancel);
@@ -264,10 +266,11 @@ TEST_F(ChatTest, AMessageWhileTheAgentWorksBecomesANote)
 	transport->Queue({ 200, ToolCallReply("callers", { { "symbol", "Move" } }), {}, {} });
 	transport->Queue({ 200, TextReply("Only motion/ has callers."), {}, {} });
 	ASSERT_EQ(service->Send(conversation.id, "Ask", "Who calls Move?"), SendOutcome::Started);
-	while (!service->RunOf(conversation.id) || service->RunOf(conversation.id)->status != RunStatus::Running)
+	while (!slow->entered.load(std::memory_order_acquire))   // the agent is inside its first model call
 		std::this_thread::sleep_for(1ms);
 	EXPECT_EQ(service->Send(conversation.id, "Ask", "Only in motion/"), SendOutcome::Steered);
-	std::this_thread::sleep_for(20ms);
+	while (!service->NoteWaiting(conversation.id))   // the note sender runs on its own thread
+		std::this_thread::sleep_for(1ms);
 	holding->store(false, std::memory_order_release);
 
 	const ChatEvent note = WaitFor(ChatEventKind::Note);
