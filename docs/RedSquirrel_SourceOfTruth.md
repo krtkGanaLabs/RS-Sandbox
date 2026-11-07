@@ -419,12 +419,12 @@ sequenceDiagram
 | Agent and Tool nodes, tool registry, code tools, Ask/Build flows | done |
 | Applying an approved diff (git tools) | planned |
 | Chat ↔ flow link in RSCore (service, events, notes, reopen, flow library, conversations) | done |
-| Chat cards in the ImGui UI on top of the events | planned |
+| Chat in the ImGui UI on RSCore (`RedSquirrelCoreSession`, `RedSquirrelChatFeed`, flow and model pickers, plan and diff cards, Try again, note indicator) | done, compile-checked; first UI build after the bridge is gone |
 | Command registry, policy, activity log, code commands, `rs` CLI, `rs mcp` | done |
 | UI, settings, flow and APACE-navigation command sets; activity log packing | planned |
 | Views without AI: code map, impact view, navigator, review helper | planned |
 | Viewer, solution reader, git in C++ | planned |
-| UI rewired to RSCore (drop Python bridge), delete Python | planned |
+| Other panels off the Python bridge (navigator files and memory, code viewer, atlas, settings, pins, undo), delete Python | planned |
 | Node editor canvas (imgui-node-editor 0.9.2) | planned |
 | Generic settings layer | planned |
 | Local models (llama.cpp) | planned |
@@ -436,9 +436,9 @@ sequenceDiagram
 1. A live call to the provider at hand (GitHub Copilot now, Claude later) and `rs index` on APACE for real timings.
 2. Hook `rs` / `rs mcp` into the AI command lines (instruction files, MCP config) and measure: about 20 real questions, with and without the tools.
 3. Views without AI on the existing queries: code map, impact view, navigator, review helper.
-4. View, settings and flow command sets; draw the chat on `ChatService` events (flow picker, reply cards, plan and diff cards, notes).
+4. View, settings and flow command sets.
 5. Port viewer, solution reader and git to C++; a command that applies an approved diff.
-6. Rewire the ImGui UI to `RSCore`; delete the Python code.
+6. Move the remaining panels off the Python bridge, drop pybind11 from the UI build, delete the Python code; first UI build and run.
 7. Netherlands server through RedSquirrel: read-only allowlist first, motion only behind a sim gate and an approval.
 8. Later, when needed: node editor canvas, generic settings layer on the command descriptors, local models.
 
