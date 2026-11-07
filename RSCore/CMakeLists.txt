@@ -20,6 +20,24 @@ else()
     set(REDSQUIRREL_SQLITE SQLite::SQLite3)
 endif()
 
+# Vendored sources, no downloads: tree-sitter (C API + C++ grammar), tinyxml2, googletest.
+set(REDSQUIRREL_THIRD_PARTY "${CMAKE_CURRENT_SOURCE_DIR}/../third_party" CACHE PATH "Folder with the vendored libraries")
+set(TREE_SITTER_DIR "${REDSQUIRREL_THIRD_PARTY}/tree-sitter/lib")
+set(TREE_SITTER_CPP_DIR "${REDSQUIRREL_THIRD_PARTY}/tree-sitter-cpp/src")
+
+add_library(RedSquirrelTreeSitter STATIC
+    "${TREE_SITTER_DIR}/src/lib.c"
+    "${TREE_SITTER_CPP_DIR}/parser.c"
+    "${TREE_SITTER_CPP_DIR}/scanner.c"
+)
+target_include_directories(RedSquirrelTreeSitter
+    PUBLIC "${TREE_SITTER_DIR}/include"
+    PRIVATE "${TREE_SITTER_DIR}/src" "${TREE_SITTER_CPP_DIR}")
+set_target_properties(RedSquirrelTreeSitter PROPERTIES C_STANDARD 11)
+
+add_library(RedSquirrelTinyXml STATIC "${REDSQUIRREL_THIRD_PARTY}/tinyxml2/tinyxml2.cpp")
+target_include_directories(RedSquirrelTinyXml PUBLIC "${REDSQUIRREL_THIRD_PARTY}/tinyxml2")
+
 add_library(RSCore STATIC
     RSCore.cpp
     Common/RedSquirrelHash.cpp
@@ -39,18 +57,23 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
 )
-target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE})
+target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
 if(MSVC)
     target_compile_options(RSCore PRIVATE /W3 /WX /utf-8)
 else()
     target_compile_options(RSCore PRIVATE -Wall -Wextra -Werror)
 endif()
 
-find_package(GTest CONFIG QUIET)
-if(GTest_FOUND)
+if(EXISTS "${REDSQUIRREL_THIRD_PARTY}/googletest/CMakeLists.txt")
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)   # /MD, like APACE
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${REDSQUIRREL_THIRD_PARTY}/googletest" googletest EXCLUDE_FROM_ALL)
+endif()
+if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelHashTests.cpp
         Tests/RedSquirrelIndexTests.cpp
+        Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
