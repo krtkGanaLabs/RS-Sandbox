@@ -338,6 +338,12 @@ namespace redsquirrel
 				result = NodeResult(std::string("Failed: ") + error.what());
 			}
 			working.values = context.values;
+			if (cancel.load(std::memory_order_acquire))   // a node stopped by Cancel did not fail
+			{
+				SetNodeState(nodeId, NodeState::Idle);
+				Finish(RunStatus::Cancelled, "Stopped");
+				return;
+			}
 			if (result.state == NodeState::Ready)
 			{
 				SetNodeState(nodeId, NodeState::Ready, result.message);
