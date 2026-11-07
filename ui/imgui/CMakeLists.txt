@@ -134,6 +134,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelDiffViewer.cpp
     RedSquirrel/GUI/GUI_RedSquirrelGraphCanvas.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlas.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelFlowEditor.cpp
     RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.cpp
     RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
     RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp

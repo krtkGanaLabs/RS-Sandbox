@@ -41,6 +41,7 @@ namespace redsquirrel
 		// What commands asked the window to show since the last frame. UI thread.
 		std::vector<UiRequest> TakeUiRequests() { return uiRequests->TakeAll(); }
 		std::vector<FlowEntry> Flows() const { return flows->List(); }
+		const FlowLibrary& FlowFiles() const { return *flows; }   // load, save and the node types, for the flow editor
 
 		// The models: saved in RSCore's config, or the defaults until something is saved. Saving
 		// checks the list, keeps it, and gives it to the chat for runs started from then on.

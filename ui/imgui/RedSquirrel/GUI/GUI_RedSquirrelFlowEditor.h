@@ -1,0 +1,43 @@
+#pragma once
+
+#include <memory>
+#include <string>
+
+#include "imgui.h"
+#include "RedSquirrelCoreSession.h"
+#include "RedSquirrelTheme.h"
+
+namespace redsquirrel
+{
+	// The node editor for flows: pick a flow, move nodes, drag from an output pin to an input pin to
+	// link, right-click to add or remove, edit the selected node's settings, and save it for yourself or
+	// for the team (.redsquirrel/flows, to commit). Built-in flows are never changed, only copied.
+	class GUI_RedSquirrelFlowEditor
+	{
+	public:
+		explicit GUI_RedSquirrelFlowEditor(RedSquirrelCoreSession& session) : session(session) {}
+
+		void Draw(const RedSquirrelTheme& theme, bool* open);
+
+	private:
+		void Open(const std::string& name);
+		void DrawToolbar(const RedSquirrelTheme& theme);
+		void DrawCanvas(const RedSquirrelTheme& theme);
+		void DrawSelected(const RedSquirrelTheme& theme);
+		void Save(FlowOrigin where);
+
+		RedSquirrelCoreSession& session;
+		std::unique_ptr<FlowGraph> flow;
+		std::string openName;
+		bool dirty = false;
+		std::string status;
+
+		ImVec2 pan{ 40.0f, 80.0f };
+		NodeId selected = 0;
+		NodeId dragging = 0;
+		NodeId linkFrom = 0;          // a link is being drawn from this node's output pin
+		PinId linkPin = kPin1;
+		NodeId menuNode = 0;          // the node the context menu is for
+		ImVec2 addAt{ 0.0f, 0.0f };   // where an added node goes, in flow coordinates
+	};
+}

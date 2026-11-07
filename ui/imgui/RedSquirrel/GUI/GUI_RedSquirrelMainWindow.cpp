@@ -8,7 +8,8 @@ namespace redsquirrel
 {
 	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
 		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings, bridgeToUse.Session()), code(bridgeToUse, chat),
-		  navigator(bridgeToUse, chat, code, bridgeToUse.Session(), [this] { settings.Open(); }), atlas(bridgeToUse, chat)
+		  navigator(bridgeToUse, chat, code, bridgeToUse.Session(), [this] { settings.Open(); }), atlas(bridgeToUse, chat),
+		  flowEditor(bridgeToUse.Session())
 	{
 	}
 
@@ -125,6 +126,7 @@ namespace redsquirrel
 		ImGui::MenuItem(ICON_FA_FOLDER_TREE "  Navigator", nullptr, &showNavigator);
 		ImGui::MenuItem(ICON_FA_FILE_CODE "  Code", nullptr, &showCode);
 		ImGui::MenuItem(ICON_FA_MAP "  Atlas", nullptr, &showAtlas);
+		ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Flows", nullptr, &showFlows);
 		ImGui::Separator();
 		const bool canUndo = chat.CanUndo();
 		if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo last step", "Ctrl+Z", false, canUndo))
@@ -160,6 +162,8 @@ namespace redsquirrel
 			atlas.Draw(current);
 		if (showChat)
 			chat.Draw(current);
+		if (showFlows)
+			flowEditor.Draw(current, &showFlows);
 		settings.Draw(current);
 	}
 

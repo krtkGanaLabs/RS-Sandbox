@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "GUI_RedSquirrelFlowEditor.h"
 #include "GUI_RedSquirrelAtlas.h"
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelSettings.h"
@@ -41,6 +42,7 @@ namespace redsquirrel
 		GUI_RedSquirrelCodeViewer code;
 		GUI_RedSquirrelNavigator navigator;
 		GUI_RedSquirrelAtlas atlas;
+		GUI_RedSquirrelFlowEditor flowEditor;
 		GUI_RedSquirrelDiffViewer diffViewer;
 		GUI_RedSquirrelTracePanel tracePanel;
 		std::string gitRepoId;        // the repository the branch below belongs to
@@ -50,6 +52,7 @@ namespace redsquirrel
 		bool showNavigator = true;
 		bool showCode = true;
 		bool showAtlas = true;
+		bool showFlows = false;
 		bool darkStyle = true;
 		bool layoutChecked = false;
 		bool quitRequested = false;
