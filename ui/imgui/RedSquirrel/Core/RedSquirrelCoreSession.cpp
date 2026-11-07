@@ -3,6 +3,7 @@
 #include <system_error>
 
 #include "RedSquirrelGitCommands.h"
+#include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProviderConfig.h"
@@ -64,6 +65,7 @@ namespace redsquirrel
 		tools = std::make_shared<ToolRegistry>();
 		AddCommandTools(*tools, *commands, CodeCommandNames(), { "agent", CommandTier::Navigate, {}, {} });
 		AddGitCommands(*commands, root);
+		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence });
 		actions = std::make_shared<ToolRegistry>();
 		AddCommandTools(*actions, *commands, { "apply_diff" }, { "flow", CommandTier::Approve, {}, {} });
 
