@@ -5,7 +5,7 @@
    `CAIRN_LLM__ALLOWED_MODELS` to a JSON list of filenames or SHA-256 hashes.
 3. Run `cairn doctor`.
 4. Run `cairn index <repository>`.
-5. Start `cairn_gui.exe`, or use `cairn ask`.
+5. Start `RedSquirrelApp.exe`, or use `cairn ask`.
 
 There is no `cairn serve` step and no Ollama installation.
 

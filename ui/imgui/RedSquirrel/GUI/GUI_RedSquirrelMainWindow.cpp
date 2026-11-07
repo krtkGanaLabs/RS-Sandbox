@@ -1,0 +1,115 @@
+#include "GUI_RedSquirrelMainWindow.h"
+
+#include "IconsFontAwesome7.h"
+#include "imgui_internal.h"   // DockBuilder, for the first-run layout only
+
+namespace redsquirrel
+{
+	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
+		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings), sidebar(bridgeToUse, chat)
+	{
+	}
+
+	void GUI_RedSquirrelMainWindow::Start()
+	{
+		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
+		settings.Start();
+		sidebar.Start();
+	}
+
+	void GUI_RedSquirrelMainWindow::PumpEvents()
+	{
+		for (const Event& event : bridge.PollEvents())
+		{
+			settings.OnEvent(event);
+			chat.OnEvent(event);
+			sidebar.OnEvent(event);
+		}
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawMenuContents()
+	{
+		ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
+		ImGui::MenuItem(ICON_FA_FOLDER_TREE "  Repository panel", nullptr, &showSidebar);
+		ImGui::Separator();
+		const bool canUndo = chat.CanUndo();
+		if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo last step", "Ctrl+Z", false, canUndo))
+			chat.Undo();
+		if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo step", "Ctrl+Y", false, canUndo))
+			chat.Redo();
+		ImGui::Separator();
+		if (ImGui::MenuItem(ICON_FA_GEAR "  Settings..."))
+			settings.Open();
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawWindows()
+	{
+		PumpEvents();
+		theme->Refresh();
+		const RedSquirrelTheme& current = theme->Current();
+		if (showSidebar)
+			sidebar.Draw(current);
+		if (showChat)
+			chat.Draw(current);
+		settings.Draw(current);
+	}
+
+	void GUI_RedSquirrelMainWindow::BuildDefaultLayout(unsigned int dockspaceId)
+	{
+#ifdef IMGUI_HAS_DOCK
+		ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspaceId);
+		if (node != nullptr && node->IsSplitNode())
+			return;   // the person's saved layout wins
+		ImGui::DockBuilderRemoveNode(dockspaceId);
+		ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
+		ImGui::DockBuilderSetNodeSize(dockspaceId, ImGui::GetMainViewport()->WorkSize);
+		ImGuiID chatNode = dockspaceId;
+		const ImGuiID leftNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Left, 0.24f, nullptr, &chatNode);
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Sidebar", leftNode);
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
+		ImGui::DockBuilderFinish(dockspaceId);
+#else
+		(void)dockspaceId;
+#endif
+	}
+
+	void GUI_RedSquirrelMainWindow::Frame()
+	{
+		if (ImGui::BeginMainMenuBar())
+		{
+			if (ImGui::BeginMenu("RedSquirrel"))
+			{
+				DrawMenuContents();
+				ImGui::Separator();
+				if (ImGui::MenuItem("Exit", "Alt+F4"))
+					quitRequested = true;
+				ImGui::EndMenu();
+			}
+			if (ImGui::BeginMenu("View"))
+			{
+				if (ImGui::MenuItem("Dark", nullptr, darkStyle))
+				{
+					darkStyle = true;
+					ImGui::StyleColorsDark();
+				}
+				if (ImGui::MenuItem("Light", nullptr, !darkStyle))
+				{
+					darkStyle = false;
+					ImGui::StyleColorsLight();
+				}
+				ImGui::EndMenu();
+			}
+			ImGui::EndMainMenuBar();
+		}
+#ifdef IMGUI_HAS_DOCK
+		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
+		if (!layoutChecked)
+		{
+			layoutChecked = true;
+			BuildDefaultLayout(dockspaceId);
+		}
+		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport());
+#endif
+		DrawWindows();
+	}
+}

@@ -56,7 +56,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Offline dependency installation failed; verify every wheel is in $Wheelhouse"
 }
 
-Copy-Item $GuiExe (Join-Path $output "cairn_gui.exe")
+Copy-Item $GuiExe (Join-Path $output "RedSquirrelApp.exe")
 if ($LocalLlm) {
     Copy-Item $ModelPath (Join-Path $models (Split-Path -Leaf $ModelPath))
 }

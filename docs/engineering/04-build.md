@@ -34,7 +34,7 @@ wheelhouse, GGUF, and built executable, then run:
   -LlamaWheel C:\packages\llama_cpp_python-0.3.21-py3-none-win_amd64.whl `
   -Wheelhouse C:\packages\wheelhouse `
   -ModelPath D:\models\approved.gguf `
-  -GuiExe ui\imgui\build\Release\cairn_gui.exe `
+  -GuiExe ui\imgui\build\Release\RedSquirrelApp.exe `
   -PythonExe C:\Python312\python.exe
 ```
 

@@ -15,7 +15,8 @@
 #include "imgui_impl_win32.h"
 
 #include "RedSquirrelBridge.h"
-#include "CairnPanel.h"
+#include "GUI_RedSquirrelFonts.h"
+#include "GUI_RedSquirrelMainWindow.h"
 #include "CairnStyle.h"
 
 static ID3D11Device* g_dev = nullptr;
@@ -52,7 +53,11 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 static void AddPythonPath() {
     try {
-        const std::filesystem::path src = L"D:/0_Code/CodeAnalysis_Agentic/Cain_V0.7/src";
+        // REDSQUIRREL_SRC overrides the source tree CMake points at.
+        wchar_t custom[1024] = {};
+        const DWORD length = ::GetEnvironmentVariableW(L"REDSQUIRREL_SRC", custom, 1024);
+        const std::filesystem::path src = (length > 0 && length < 1024) ? std::filesystem::path(custom)
+                                                                        : std::filesystem::path(REDSQUIRREL_PYTHON_SRC);
         pybind11::module_::import("sys").attr("path").attr("insert")(0, src.string());
     } catch (...) {
     }
@@ -63,23 +68,31 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     AddPythonPath();
     WNDCLASSEXW wc = {sizeof(wc), CS_CLASSDC, WndProc, 0, 0, hInst, nullptr, nullptr, nullptr, nullptr, L"CairnStub", nullptr};
     RegisterClassExW(&wc);
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"Cairn Stub", WS_OVERLAPPEDWINDOW, 100, 100, 1400, 900, nullptr, nullptr, hInst, nullptr);
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"Host stub (APACE-like)", WS_OVERLAPPEDWINDOW, 100, 100, 1400, 900, nullptr, nullptr, hInst, nullptr);
     if (!MakeD3D(hwnd)) return 1;
     MakeRT(); ShowWindow(hwnd, SW_SHOWDEFAULT); UpdateWindow(hwnd);
     IMGUI_CHECKVERSION(); ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO(); io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    redsquirrel::legacy::LoadCairnFonts(io); redsquirrel::legacy::ApplyCairnStyle(ImGui::GetStyle(), redsquirrel::legacy::Theme::Dark);
+    const redsquirrel::RedSquirrelFonts fonts = redsquirrel::LoadRedSquirrelFonts(io, 16.0f, 15.0f); ImGui::StyleColorsLight();
     ImGui_ImplWin32_Init(hwnd); ImGui_ImplDX11_Init(g_dev, g_ctx);
-    redsquirrel::RedSquirrelBridge bridge; redsquirrel::legacy::CairnPanel panel(&bridge);
+    // Acts like APACE: the host owns the menu bar and dockspace, RedSquirrel adds its menu and windows.
+    redsquirrel::RedSquirrelBridge bridge; redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
+    app.Start(); app.SetCodeFont(fonts.mono);
     bool done = false;
     while (!done) {
         MSG msg; while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessage(&msg); if (msg.message == WM_QUIT) done = true; }
         if (done) break;
         if (g_w && g_h) { KillRT(); g_swap->ResizeBuffers(0, g_w, g_h, DXGI_FORMAT_UNKNOWN, 0); g_w = g_h = 0; MakeRT(); }
         ImGui_ImplDX11_NewFrame(); ImGui_ImplWin32_NewFrame(); ImGui::NewFrame();
-        panel.DrawEmbedded();
+        if (ImGui::BeginMainMenuBar()) {
+            if (ImGui::BeginMenu("File")) { if (ImGui::MenuItem("Exit")) done = true; ImGui::EndMenu(); }
+            if (ImGui::BeginMenu("RedSquirrel")) { app.DrawMenuContents(); ImGui::EndMenu(); }
+            ImGui::EndMainMenuBar();
+        }
+        ImGui::DockSpaceOverViewport();
+        app.DrawWindows();
         ImGui::Render();
-        const ImVec4 c = redsquirrel::legacy::CcaPalette().background; const float cc[4] = {c.x, c.y, c.z, 1.0f};
+        const ImVec4 c = ImGui::GetStyle().Colors[ImGuiCol_WindowBg]; const float cc[4] = {c.x, c.y, c.z, 1.0f};
         g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr); g_ctx->ClearRenderTargetView(g_rtv, cc);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         g_swap->Present(1, 0);

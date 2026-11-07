@@ -10,7 +10,7 @@ socket, starts no backend daemon, and requires no Ollama installation.
 2. Set `CAIRN_LLM__MODEL_PATH` to a local GGUF.
 3. Run `cairn doctor`.
 4. Run `cairn index <repository>`.
-5. Launch `cairn_gui.exe` or use `cairn ask`.
+5. Launch `RedSquirrelApp.exe` or use `cairn ask`.
 
 For the portable Windows deliverable, use
 [`scripts/package_windows.ps1`](scripts/package_windows.ps1) with an embeddable

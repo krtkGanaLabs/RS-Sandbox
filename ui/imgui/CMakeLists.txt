@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.18)
 # RC is needed for cairn.rc, which carries the application icon. MSVC and
 # MinGW both handle it; CMake refuses to compile a .rc without it declared.
-project(cairn_gui LANGUAGES CXX RC)
+project(RedSquirrelApp LANGUAGES CXX RC)
 
 # ---------------------------------------------------------------------------
 # No FetchContent anywhere in this file. The target machine sits behind a
@@ -18,7 +18,7 @@ find_package(pybind11 CONFIG REQUIRED)
 
 if(NOT WIN32)
     message(FATAL_ERROR
-        "cairn_gui targets Windows only: it uses the Win32 and Direct3D 11 ImGui backends.")
+        "RedSquirrelApp targets Windows only: it uses the Win32 and Direct3D 11 ImGui backends.")
 endif()
 
 # Path to a Dear ImGui checkout on the DOCKING branch. Override with
@@ -107,14 +107,11 @@ add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp 
 target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat")
 target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme)
 
-add_executable(cairn_gui WIN32
+add_executable(RedSquirrelApp WIN32
     main.cpp
-    CairnPanel.cpp
     RedSquirrelBridge.cpp
-    CairnStyle.cpp
-    CairnMotion.cpp
-    CairnWidgets.cpp
-    CairnGraphView.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelSidebar.cpp
     RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.cpp
     RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
     RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp
@@ -134,14 +131,11 @@ add_executable(cairn_gui WIN32
     "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
 )
 
-add_executable(cairn_gui_embed WIN32
+add_executable(RedSquirrelHostStub WIN32
     standalone_host.cpp
-    CairnPanel.cpp
     RedSquirrelBridge.cpp
-    CairnStyle.cpp
-    CairnMotion.cpp
-    CairnWidgets.cpp
-    CairnGraphView.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelSidebar.cpp
     RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.cpp
     RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
     RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp
@@ -161,7 +155,7 @@ add_executable(cairn_gui_embed WIN32
     "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
 )
 
-target_include_directories(cairn_gui PRIVATE
+target_include_directories(RedSquirrelApp PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${REDSQUIRREL_EMBEDDED_DIR}"
     "${REDSQUIRREL_ASSETS}/Fonts"
@@ -173,7 +167,7 @@ target_include_directories(cairn_gui PRIVATE
     "${IMGUI_DIR}/backends"
 )
 
-target_include_directories(cairn_gui_embed PRIVATE
+target_include_directories(RedSquirrelHostStub PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${REDSQUIRREL_EMBEDDED_DIR}"
     "${REDSQUIRREL_ASSETS}/Fonts"
@@ -185,39 +179,41 @@ target_include_directories(cairn_gui_embed PRIVATE
     "${IMGUI_DIR}/backends"
 )
 
-add_dependencies(cairn_gui RedSquirrelEmbeddedAssets)
-add_dependencies(cairn_gui_embed RedSquirrelEmbeddedAssets)
-target_link_libraries(cairn_gui PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
-target_link_libraries(cairn_gui_embed PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
+add_dependencies(RedSquirrelApp RedSquirrelEmbeddedAssets)
+add_dependencies(RedSquirrelHostStub RedSquirrelEmbeddedAssets)
+target_link_libraries(RedSquirrelApp PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
+target_link_libraries(RedSquirrelHostStub PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
     # narrow encoding still mangles anything the backend returns if a literal
     # ever gains one.
-    target_compile_options(cairn_gui PRIVATE /W4 /permissive- /utf-8 /MP)
-    target_compile_options(cairn_gui_embed PRIVATE /W4 /permissive- /utf-8 /MP)
-    set_property(TARGET cairn_gui PROPERTY VS_DPI_AWARE "PerMonitor")
-    set_property(TARGET cairn_gui_embed PROPERTY VS_DPI_AWARE "PerMonitor")
+    target_compile_options(RedSquirrelApp PRIVATE /W4 /permissive- /utf-8 /MP)
+    target_compile_options(RedSquirrelHostStub PRIVATE /W4 /permissive- /utf-8 /MP)
+    set_property(TARGET RedSquirrelApp PROPERTY VS_DPI_AWARE "PerMonitor")
+    set_property(TARGET RedSquirrelHostStub PROPERTY VS_DPI_AWARE "PerMonitor")
 else()
-    target_compile_options(cairn_gui PRIVATE -Wall -Wextra)
-    target_compile_options(cairn_gui_embed PRIVATE -Wall -Wextra)
+    target_compile_options(RedSquirrelApp PRIVATE -Wall -Wextra)
+    target_compile_options(RedSquirrelHostStub PRIVATE -Wall -Wextra)
 endif()
 
-target_compile_definitions(cairn_gui PRIVATE
+target_compile_definitions(RedSquirrelApp PRIVATE
+    REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
     UNICODE
     _UNICODE
     WIN32_LEAN_AND_MEAN
     NOMINMAX
 )
 
-target_compile_definitions(cairn_gui_embed PRIVATE
+target_compile_definitions(RedSquirrelHostStub PRIVATE
+    REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
     UNICODE
     _UNICODE
     WIN32_LEAN_AND_MEAN
     NOMINMAX
 )
 
-install(TARGETS cairn_gui RUNTIME DESTINATION .)
+install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
 
 # --- unit tests (GoogleTest) ------------------------------------------------
 # Offline by design: point GTEST_ROOT at a local googletest source folder, e.g.

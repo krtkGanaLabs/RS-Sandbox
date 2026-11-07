@@ -87,7 +87,7 @@ package does not possess the network capability.
 
 ## Packaging and tradeoffs
 
-The Windows app folder contains `cairn_gui.exe`, the embeddable Python runtime,
+The Windows app folder contains `RedSquirrelApp.exe`, the embeddable Python runtime,
 `site-packages` (including the prebuilt llama binding and DLLs), configuration,
 and the GGUF. `scripts/package_windows.ps1` creates this folder without network
 access from a local wheelhouse.

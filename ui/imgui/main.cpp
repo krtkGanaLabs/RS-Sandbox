@@ -1,4 +1,4 @@
-// Standalone host for Cairn.
+// Standalone RedSquirrel application.
 
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
@@ -18,8 +18,9 @@
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 
-#include "CairnPanel.h"
-#include "CairnStyle.h"
+#include "GUI_RedSquirrelFonts.h"
+#include "GUI_RedSquirrelMainWindow.h"
+#include "RedSquirrelBridge.h"
 #include "resource.h"
 
 static ID3D11Device* g_pd3dDevice = nullptr;
@@ -37,7 +38,11 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 static void AddPythonPath() {
     try {
-        const std::filesystem::path src = L"D:/0_Code/CodeAnalysis_Agentic/Cain_V0.7/src";
+        // REDSQUIRREL_SRC overrides the source tree CMake points at.
+        wchar_t custom[1024] = {};
+        const DWORD length = ::GetEnvironmentVariableW(L"REDSQUIRREL_SRC", custom, 1024);
+        const std::filesystem::path src = (length > 0 && length < 1024) ? std::filesystem::path(custom)
+                                                                        : std::filesystem::path(REDSQUIRREL_PYTHON_SRC);
         pybind11::module_::import("sys").attr("path").attr("insert")(0, src.string());
     } catch (...) {
     }
@@ -52,7 +57,7 @@ static int RunApp(bool embedded) {
     WNDCLASSEXW wc = {sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr),
                       nullptr, nullptr, nullptr, nullptr, L"CairnGuiWindowClass", nullptr};
     ::RegisterClassExW(&wc);
-    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"Cairn", WS_OVERLAPPEDWINDOW,
+    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"RedSquirrel", WS_OVERLAPPEDWINDOW,
                                 100, 100, 1600, 1000, nullptr, nullptr, wc.hInstance, nullptr);
     if (!CreateDeviceD3D(hwnd)) return 1;
     ::ShowWindow(hwnd, SW_SHOWDEFAULT);
@@ -62,17 +67,16 @@ static int RunApp(bool embedded) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
-    io.IniFilename = "cairn_layout.ini";
-    redsquirrel::legacy::LoadCairnFonts(io);
-    redsquirrel::legacy::ApplyCairnStyle(ImGui::GetStyle(), redsquirrel::legacy::Theme::Dark);
+    io.IniFilename = "redsquirrel_layout.ini";
+    const redsquirrel::RedSquirrelFonts fonts = redsquirrel::LoadRedSquirrelFonts(io, 16.0f, 15.0f);
+    ImGui::StyleColorsDark();
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
-    redsquirrel::legacy::CairnPanel panel;
-    if (embedded) {
-        panel.SetOwnsDockspace(false);
-        panel.SetOwnsMenuBar(false);
-    }
+    redsquirrel::RedSquirrelBridge bridge;
+    redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
+    app.Start();
+    app.SetCodeFont(fonts.mono);
 
     bool done = false;
     while (!done) {
@@ -82,7 +86,7 @@ static int RunApp(bool embedded) {
             ::DispatchMessage(&msg);
             if (msg.message == WM_QUIT) done = true;
         }
-        if (done || panel.WantQuit()) break;
+        if (done || app.WantQuit()) break;
         if (g_ResizeWidth && g_ResizeHeight) {
             CleanupRenderTarget();
             g_pSwapChain->ResizeBuffers(0, g_ResizeWidth, g_ResizeHeight, DXGI_FORMAT_UNKNOWN, 0);
@@ -92,10 +96,10 @@ static int RunApp(bool embedded) {
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
-        if (embedded) panel.DrawEmbedded();
-        else panel.Draw();
+        if (embedded) app.DrawWindows();
+        else app.Frame();
         ImGui::Render();
-        const ImVec4 clear = redsquirrel::legacy::CcaPalette().background;
+        const ImVec4 clear = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         const float c[4] = {clear.x, clear.y, clear.z, 1.0f};
         g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
         g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, c);
