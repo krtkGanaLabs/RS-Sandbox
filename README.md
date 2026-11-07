@@ -1,29 +1,31 @@
-# Cairn
+# RedSquirrel
 
-Offline AI-assisted analysis of proprietary C++ codebases. The Windows GUI
-embeds Python, SQLite, and llama.cpp in one process. It opens no listening
-socket, starts no backend daemon, and requires no Ollama installation.
+A C++ code assistant for large C++ codebases. A local index (tree-sitter, SQLite) does the heavy
+lifting; models (Claude, Copilot, any OpenAI-compatible endpoint) are only asked what the index cannot answer.
+Runs as a standalone Dear ImGui app, as an APACE plugin, and as `rs` / `rs mcp` for CLI agents.
 
-## Start
+## Layout
 
-1. Install the approved prebuilt `llama-cpp-python` wheel.
-2. Set `CAIRN_LLM__MODEL_PATH` to a local GGUF.
-3. Run `cairn doctor`.
-4. Run `cairn index <repository>`.
-5. Launch `RedSquirrelApp.exe` or use `cairn ask`.
+- `RSCore/` – the core: index, retrieval, flows, agents, models, chat, commands, `rs` CLI and MCP server.
+- `ui/imgui/` – the ImGui front end (standalone app and APACE plugin), on RSCore.
+- `integration/apace/` – the APACE static plugin.
+- `docs/RedSquirrel_SourceOfTruth.md` – decisions, status and roadmap.
 
-For the portable Windows deliverable, use
-[`scripts/package_windows.ps1`](scripts/package_windows.ps1) with an embeddable
-Python ZIP, offline wheelhouse, built GUI, and approved GGUF.
+## Build (Windows, VS 2026)
 
-## Architecture and verification
-
-- [Architecture](docs/architecture.md)
-- [Usage](docs/engineering/03-usage.md)
-- [Build and packaging](docs/engineering/04-build.md)
-- [Data retention](docs/DATA-RETENTION.md)
+Third-party sources live in `third_party/` (see its README); SQLite is the 3.50.4 amalgamation.
 
 ```powershell
-python scripts\verify_offline.py
-python -m pytest
+# Core, CLI and core tests
+cmake -S RSCore -B build -G "Visual Studio 18 2026" -A x64 -DSQLITE_DIR=$PWD\third_party\sqlite
+cmake --build build --config Release
+build\Release\RSCoreTests.exe
+
+# UI (builds RSCore too)
+cmake -S ui/imgui -B build-ui -G "Visual Studio 18 2026" -A x64 -DSQLITE_DIR=$PWD\third_party\sqlite -DREDSQUIRREL_BUILD_TESTS=ON
+cmake --build build-ui --config Release
+build-ui\Release\RedSquirrelTests.exe
+build-ui\Release\RedSquirrelApp.exe
 ```
+
+Model keys are read from environment variables named in Settings → Models.

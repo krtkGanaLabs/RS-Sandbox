@@ -14,7 +14,7 @@ RedSquirrel is a C++ code assistant for large C++ code bases. It answers questio
 |---|---|
 | Local compute first | Indexing, resolving, graph queries and context building run on the PC, once at init and then in small incremental steps. Model tokens are spent only on reasoning. |
 | Precise for small and broad questions | Exact symbol hits come first, then the call/include graph, then lexical search, within fixed token budgets. |
-| Minimal dependencies | SQLite (C API), tree-sitter, TinyXML2, nlohmann/json, googletest for tests. No Python at runtime, no LangChain, no DLLs. |
+| Minimal dependencies | SQLite (C API), tree-sitter, TinyXML2, nlohmann/json, googletest for tests. No Python, no LangChain, no DLLs. |
 | Thread safety | Queued commands, published copies, no lock across work, fixed lock order (section 8). |
 | Readable C++ | C++20, one singleton (`RSCore`), plain structs, RAII, scoped locks, descriptive names, one folder per area. |
 | Vendor and model independence | Neutral chat types; providers translate. Cloud or local models behind the same interface. |
@@ -78,7 +78,7 @@ RSCore/
   Cli/                 rs command line and rs mcp server (adapters on the commands)
   Llm/                 chat types, HTTP transport, providers, recorded transport
   Tests/               googletest suites, one per area
-ui/imgui/              ImGui front end (still on the Python bridge; to be rewired)
+ui/imgui/              ImGui front end on RSCore (bridge worker for the panels, CoreSession for the chat)
 integration/apace/     APACE plugin glue
 third_party/           vendored sources (tree-sitter, sqlite, tinyxml2, nlohmann, googletest)
 ```
@@ -391,7 +391,7 @@ sequenceDiagram
 
 ## 9. APACE integration
 
-- Static library linked with `/WHOLEARCHIVE`, `/MD`, `/std:c++20`, `/utf-8`. No DLL, no second Python.
+- Static library linked with `/WHOLEARCHIVE`, `/MD`, `/std:c++20`, `/utf-8`. No DLL.
 - The plugin implements the `IPlugin` UI hooks (`DrawMenu`, `DrawGui`) and passes a log sink to `SetLogSink`.
 - Layouts are stored in the APACE workspace; the core data stays in the user's data folder.
 - Gated by the APACE licence check.
@@ -419,12 +419,12 @@ sequenceDiagram
 | Agent and Tool nodes, tool registry, code tools, Ask/Build flows | done |
 | Applying an approved diff (git tools) | planned |
 | Chat ↔ flow link in RSCore (service, events, notes, reopen, flow library, conversations) | done |
-| Chat in the ImGui UI on RSCore (`RedSquirrelCoreSession`, `RedSquirrelChatFeed`, flow and model pickers, plan and diff cards, Try again, note indicator) | done, compile-checked; first UI build after the bridge is gone |
+| Chat in the ImGui UI on RSCore (`RedSquirrelCoreSession`, `RedSquirrelChatFeed`, flow and model pickers, plan and diff cards, Try again, note indicator) | done; first MSVC UI build to do |
 | Command registry, policy, activity log, code commands, `rs` CLI, `rs mcp` | done |
 | UI, settings, flow and APACE-navigation command sets; activity log packing | planned |
 | Views without AI: code map, impact view, navigator, review helper | planned |
 | Viewer, solution reader, git in C++ | planned |
-| Other panels off the Python bridge (navigator files and memory, code viewer, atlas, settings, pins, undo), delete Python | planned |
+| Panels on RSCore (repositories, index status, files, code viewer with tree-sitter colours, atlas, memory, pins, working set); models editable in Settings and kept in `app_config`; Python removed | done; undo/redo, git status count and the solution reader wait for the git and solution ports |
 | Node editor canvas (imgui-node-editor 0.9.2) | planned |
 | Generic settings layer | planned |
 | Local models (llama.cpp) | planned |
@@ -438,7 +438,7 @@ sequenceDiagram
 3. Views without AI on the existing queries: code map, impact view, navigator, review helper.
 4. View, settings and flow command sets.
 5. Port viewer, solution reader and git to C++; a command that applies an approved diff.
-6. Move the remaining panels off the Python bridge, drop pybind11 from the UI build, delete the Python code; first UI build and run.
+6. First MSVC build and run of the UI (the panels are on RSCore, Python is gone).
 7. Netherlands server through RedSquirrel: read-only allowlist first, motion only behind a sim gate and an approval.
 8. Later, when needed: node editor canvas, generic settings layer on the command descriptors, local models.
 
@@ -455,4 +455,5 @@ sequenceDiagram
 | Shared index format | Versioned by `format.txt` and parser version; a grammar update invalidates it (by design). |
 | Resolver accuracy | Heuristic for templates, macros and overloads; ambiguous edges are kept with low confidence rather than guessed. |
 | Token cost | Budgets are fixed defaults; to be tuned per flow once Agent nodes run. |
+| ImGui add-ons | ImPlot (MIT) for charts and report images, imgui-node-editor (MIT) for flows; check each licence and APACE's copies before adding to `third_party`. |
 | Flow editor | APACE already builds `imgui_node_editor` 0.9.2; standalone needs it in `third_party`. APACE sets one current editor, so RedSquirrel switches with `SetCurrentEditor` and uses `SetGlobalTooltip` in the canvas. |

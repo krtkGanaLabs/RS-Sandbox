@@ -25,7 +25,7 @@ namespace redsquirrel
 		std::uint64_t totalBytes = 0;
 	};
 
-	// Stable ids; the same algorithm the Python core used, so both share one database.
+	// Stable ids; keep the algorithm, or ids already in a database no longer match.
 	class Blake2b
 	{
 	public:

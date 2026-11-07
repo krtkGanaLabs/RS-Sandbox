@@ -19,9 +19,8 @@ executable links, which registers itself through `StaticPluginRegistry`.
    **APACE's ImGui** (the same 1.93.0 WIP docking build): everything listed under `RedSquirrelUI`,
    `RedSquirrelChat`, `RedSquirrelTheme` and `RedSquirrelGearLog` in `ui/imgui/CMakeLists.txt`.
    Do not add ImGui's own `.cpp` files or the Win32/DX11 backends; APACE already has them.
-4. Include paths: RedSquirrel's `ui/imgui` folders as in `RedSquirrelUI`, nlohmann/json, pybind11 and
-   the Python headers. Link the Python library. Define `REDSQUIRREL_PYTHON_SRC` to RedSquirrel's `src`,
-   or set the `REDSQUIRREL_SRC` environment variable on the machine.
+4. Include paths: RedSquirrel's `ui/imgui` folders as in `RedSquirrelUI` and `RedSquirrelChat`, `RSCore`
+   and its folders, nlohmann/json. Link `RSCore.lib` (built from `RSCore/` with APACE's SQLite).
 5. Fonts: generate the two embedded font headers once (CMake target `RedSquirrelEmbeddedAssets`) and
    add their folder to the include path.
 6. In the developer variant's `APACE.vcxproj` only:

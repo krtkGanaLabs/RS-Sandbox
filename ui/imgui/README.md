@@ -1,17 +1,8 @@
-# Cairn ImGui host
+# RedSquirrel ImGui front end
 
-`main.cpp` owns the Win32/D3D11 frame loop and an embedded Python interpreter.
-`RedSquirrelBridge` owns the job worker and event queue. The UI thread calls only
-request methods and `PollEvents()`; it never touches Python or holds the GIL.
+`main.cpp` owns the Win32/D3D11 frame loop. `RedSquirrelBridge` starts RSCore and answers the panels'
+requests on one worker thread; the UI takes the answers once per frame with `PollEvents()`. The chat
+talks to RSCore directly through `RedSquirrelCoreSession` (flow runs, events, notes, approvals).
 
-The bridge imports `cairn.bindings`, calls `CairnCore`, and passes JSON strings
-across the boundary. Streaming events are Python callbacks, not NDJSON.
-
-Build prerequisites:
-
-- Dear ImGui docking branch
-- nlohmann JSON
-- Python 3.11 development/embedding files
-- pybind11
-
-See [../../docs/engineering/04-build.md](../../docs/engineering/04-build.md).
+Needs: Dear ImGui (docking branch) and nlohmann/json, both found in `../../third_party`, plus SQLite
+(`-DSQLITE_DIR`). Build commands are in the repository's README.

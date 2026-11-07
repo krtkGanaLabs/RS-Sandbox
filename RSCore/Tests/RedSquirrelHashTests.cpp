@@ -20,7 +20,7 @@ TEST(RedSquirrelHash, Sha256MatchesKnownDigests)
 	EXPECT_EQ(long_.HexDigest(), "44f8354494a5ba03ba1792a8d3e9c534c47a9181980fde7a3f44b06ef2ae7c7f");
 }
 
-TEST(RedSquirrelHash, Blake2bMatchesPython)
+TEST(RedSquirrelHash, Blake2bMatchesTheReferenceValues)
 {
 	Blake2b hash;
 	hash.Update(std::string(300, 'x'));
@@ -36,7 +36,7 @@ TEST(RedSquirrelHash, FileHashReadsTheWholeFile)
 	EXPECT_EQ(Sha256OfFile(file), "");
 }
 
-TEST(RedSquirrelIds, IdsMatchThePythonCoreForAnySpelling)
+TEST(RedSquirrelIds, IdsAreStableForAnySpelling)
 {
 	EXPECT_EQ(NormalisePath("\\D:\\Code\\APACE\\"), "d:/code/apace");
 	const std::string repository = RepositoryId("D:\\Code\\APACE");

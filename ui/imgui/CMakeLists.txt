@@ -60,12 +60,8 @@ if(_has_dock EQUAL -1)
 endif()
 
 # --- vendored single headers ------------------------------------------------
-set(CAIRN_THIRD_PARTY "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
-set(
-    NLOHMANN_INCLUDE_DIR
-    "${CAIRN_THIRD_PARTY}"
-    CACHE PATH
-    "Directory containing nlohmann/json.hpp")
+set(REDSQUIRREL_UI_THIRD_PARTY "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party")
+set(NLOHMANN_INCLUDE_DIR "${REDSQUIRREL_UI_THIRD_PARTY}" CACHE PATH "Directory containing nlohmann/json.hpp")
 
 if(NOT EXISTS "${NLOHMANN_INCLUDE_DIR}/nlohmann/json.hpp")
     message(FATAL_ERROR

@@ -6,14 +6,10 @@
       "displayName": "Visual Studio Debug",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/x64-Debug",
-      "environment": {
-        "PYTHONPATH": "D:/0_Code/CodeAnalysis_Agentic/Cain_V0.7/src"
-      },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "IMGUI_DIR": "D:/0_Code/CodeAnalysis_Agentic/third_party/imgui",
-        "NLOHMANN_INCLUDE_DIR": "D:/0_Code/CodeAnalysis_Agentic/third_party",
-        "pybind11_DIR": "C:/Users/karth/anaconda3/Lib/site-packages/pybind11/share/cmake/pybind11"
+        "SQLITE_DIR": "${sourceDir}/../../third_party/sqlite",
+        "REDSQUIRREL_BUILD_TESTS": "ON"
       }
     }
   ]
