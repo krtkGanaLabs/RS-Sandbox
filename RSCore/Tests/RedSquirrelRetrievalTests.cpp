@@ -201,3 +201,34 @@ TEST_F(RetrievalTest, ExplainViewsShowCallsImpactAndModulesWithTheirPlaces)
 		[](const ExplainEdge& edge) { return edge.from == "app" && edge.to == "motion" && edge.relation == "INCLUDES"; }));
 	EXPECT_EQ(ExplainToJson(modules)["kind"], "module_map");
 }
+
+TEST_F(RetrievalTest, ClassTreesIncludeCyclesFileDependentsAndMermaidComeFromTheIndex)
+{
+	Write("motion/A.h", "#include \"B.h\"\n");
+	Write("motion/B.h", "#include \"A.h\"\n");
+	RSCore& core = RSCore::Instance();
+	IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+	GraphQueries graph = Graph();
+
+	const ExplainView tree = ClassTree(graph, repository.id, "Axis");
+	ASSERT_EQ(tree.error, "");
+	ASSERT_EQ(tree.edges.size(), 1u);
+	EXPECT_EQ(tree.edges[0].from, "LinearAxis");
+	EXPECT_EQ(tree.edges[0].to, "Axis");
+	EXPECT_NE(ClassTree(graph, repository.id, "Axis::Move").error, "");   // a function is not a class
+
+	const ExplainView cycles = IncludeCycles(core.GetDatabase().ForThisThread(), repository.id);
+	EXPECT_EQ(cycles.summary, "1 include cycle with 2 files.");
+	EXPECT_EQ(cycles.edges.size(), 2u);
+
+	const ExplainView dependents = FileDependents(graph, repository.id, "motion/Axis.h");
+	EXPECT_NE(dependents.summary.find("files include motion/Axis.h"), std::string::npos);
+
+	ExplainView hostile = CallFlow(graph, repository.id, "StartMachine");
+	hostile.nodes[0].label = "<script>\"x\"</script>";
+	const std::string mermaid = ExplainToMermaid(hostile);
+	EXPECT_EQ(mermaid.rfind("flowchart LR\n", 0), 0u);
+	EXPECT_EQ(mermaid.find("<script>"), std::string::npos);   // repository text is escaped
+	EXPECT_NE(mermaid.find("#lt;script#gt;#quot;x#quot;"), std::string::npos);
+	EXPECT_NE(mermaid.find(":::focus"), std::string::npos);
+}

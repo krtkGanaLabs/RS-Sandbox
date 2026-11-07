@@ -147,6 +147,221 @@ namespace redsquirrel
 		return Walk(graph, repositoryId, symbol, limits, true);
 	}
 
+	ExplainView ClassTree(GraphQueries& graph, const std::string& repositoryId, const std::string& className, ExplainLimits limits)
+	{
+		ExplainView view;
+		view.kind = "class_tree";
+		const std::optional<GraphRow> focus = graph.Locate(repositoryId, className);
+		if (!focus || (focus->detail != "class" && focus->detail != "struct"))
+		{
+			view.error = "No class called " + className + "; try search_symbols";
+			return view;
+		}
+		view.title = "Class tree of " + focus->name;
+		view.nodes.push_back({ focus->name, focus->name, AtlasModuleOf(focus->relPath), focus->relPath, focus->line, 0, 0, true });
+		std::map<std::string, std::size_t> indexOf = { { focus->name, 0 } };
+		bool cut = false;
+		int bases = 0;
+		int derived = 0;
+		for (const bool upwards : { true, false })
+		{
+			std::deque<std::pair<std::string, int>> queue = { { focus->name, 0 } };
+			while (!queue.empty())
+			{
+				const auto [current, depth] = queue.front();
+				queue.pop_front();
+				if (depth >= limits.depth)
+					continue;
+				const std::vector<GraphRow> rows = upwards ? graph.ClassAncestors(repositoryId, current, limits.perNode * 4)
+														   : graph.ClassDescendants(repositoryId, current, limits.perNode * 4);
+				for (const GraphRow& row : rows)
+				{
+					if (row.distance != 1)
+						continue;   // only the direct ones; the walk takes the next step
+					if (!indexOf.count(row.name))
+					{
+						if (static_cast<int>(view.nodes.size()) >= limits.maxNodes)
+						{
+							cut = true;
+							continue;
+						}
+						indexOf[row.name] = view.nodes.size();
+						view.nodes.push_back({ row.name, row.name, AtlasModuleOf(row.relPath), row.relPath, row.line, upwards ? -(depth + 1) : depth + 1, 0, false });
+						queue.push_back({ row.name, depth + 1 });
+						++(upwards ? bases : derived);
+					}
+					view.edges.push_back({ upwards ? current : row.name, upwards ? row.name : current, "INHERITS", 1.0, 1 });
+				}
+			}
+		}
+		view.summary = focus->name + " has " + std::to_string(bases) + (bases == 1 ? " base class" : " base classes") + " and " +
+			std::to_string(derived) + (derived == 1 ? " derived class." : " derived classes.");
+		if (cut)
+			view.notes.push_back("Cut at " + std::to_string(limits.maxNodes) + " classes");
+		return view;
+	}
+
+	ExplainView IncludeCycles(Connection& connection, const std::string& repositoryId, int maxNodes)
+	{
+		ExplainView view;
+		view.kind = "include_cycles";
+		view.title = "Include cycles";
+		std::map<std::string, std::vector<std::string>> includes;
+		Statement row = connection.Prepare("SELECT source.rel_path, target.rel_path FROM graph_edges e JOIN files source ON source.id = e.src_id "
+			"JOIN files target ON target.id = e.dst_id WHERE e.type = 'INCLUDES' AND e.repo_id = ? AND source.id <> target.id");
+		row.Bind(1, repositoryId);
+		while (row.Step())
+		{
+			includes[row.Text(0)].push_back(row.Text(1));
+			includes[row.Text(1)];
+		}
+
+		// Tarjan's strongly connected components, without recursion so deep include chains cannot overflow the stack.
+		std::map<std::string, int> order;
+		std::map<std::string, int> lowest;
+		std::set<std::string> onStack;
+		std::vector<std::string> stack;
+		std::vector<std::vector<std::string>> cycles;
+		int counter = 0;
+		for (const auto& [start, unused] : includes)
+		{
+			if (order.count(start))
+				continue;
+			std::vector<std::pair<std::string, std::size_t>> work = { { start, 0 } };
+			order[start] = lowest[start] = counter++;
+			stack.push_back(start);
+			onStack.insert(start);
+			while (!work.empty())
+			{
+				auto& [file, next] = work.back();
+				const std::vector<std::string>& targets = includes[file];
+				if (next < targets.size())
+				{
+					const std::string target = targets[next++];
+					if (!order.count(target))
+					{
+						order[target] = lowest[target] = counter++;
+						stack.push_back(target);
+						onStack.insert(target);
+						work.push_back({ target, 0 });
+					}
+					else if (onStack.count(target))
+						lowest[file] = std::min(lowest[file], order[target]);
+					continue;
+				}
+				const std::string finished = file;
+				work.pop_back();
+				if (!work.empty())
+					lowest[work.back().first] = std::min(lowest[work.back().first], lowest[finished]);
+				if (lowest[finished] != order[finished])
+					continue;
+				std::vector<std::string> component;
+				std::string member;
+				do
+				{
+					member = stack.back();
+					stack.pop_back();
+					onStack.erase(member);
+					component.push_back(member);
+				} while (member != finished);
+				if (component.size() > 1)
+					cycles.push_back(std::move(component));
+			}
+		}
+
+		std::set<std::string> shown;
+		for (std::size_t index = 0; index < cycles.size(); ++index)
+			for (const std::string& file : cycles[index])
+			{
+				if (static_cast<int>(view.nodes.size()) >= maxNodes)
+					break;
+				view.nodes.push_back({ file, file, "cycle " + std::to_string(index + 1), file, 0, 0, 0, false });
+				shown.insert(file);
+			}
+		for (const std::string& file : shown)
+			for (const std::string& target : includes[file])
+				if (shown.count(target))
+					view.edges.push_back({ file, target, "INCLUDES", 1.0, 1 });
+		std::size_t inCycles = 0;
+		for (const std::vector<std::string>& cycle : cycles)
+			inCycles += cycle.size();
+		view.summary = cycles.empty() ? "No include cycles."
+			: std::to_string(cycles.size()) + (cycles.size() == 1 ? " include cycle" : " include cycles") + " with " +
+				std::to_string(inCycles) + " files.";
+		if (static_cast<int>(inCycles) > maxNodes)
+			view.notes.push_back("Showing " + std::to_string(maxNodes) + " of " + std::to_string(inCycles) + " files");
+		return view;
+	}
+
+	ExplainView FileDependents(GraphQueries& graph, const std::string& repositoryId, const std::string& relPath, int maxNodes)
+	{
+		ExplainView view;
+		view.kind = "file_impact";
+		view.title = "What depends on " + relPath;
+		const FileImpact impact = graph.ImpactOfFile(repositoryId, relPath, maxNodes);
+		view.nodes.push_back({ relPath, relPath, AtlasModuleOf(relPath), relPath, 0, 0, 0, true });
+		for (const std::string& file : impact.dependentFiles)
+		{
+			if (static_cast<int>(view.nodes.size()) >= maxNodes)
+				break;
+			view.nodes.push_back({ file, file, AtlasModuleOf(file), file, 0, 1, 0, false });
+			view.edges.push_back({ file, relPath, "INCLUDES", 1.0, 1 });
+		}
+		for (const std::string& caller : impact.externalCallers)
+		{
+			if (static_cast<int>(view.nodes.size()) >= maxNodes)
+				break;
+			view.nodes.push_back({ caller, caller, "callers", "", 0, 1, 0, false });
+			view.edges.push_back({ caller, relPath, "CALLS", 1.0, 1 });
+		}
+		const std::size_t files = impact.dependentFiles.size();
+		const std::size_t callers = impact.externalCallers.size();
+		view.summary = std::to_string(files) + (files == 1 ? " file includes " : " files include ") + relPath +
+			" directly or through others, and " + std::to_string(callers) + (callers == 1 ? " function" : " functions") + " elsewhere call into it.";
+		if (static_cast<int>(impact.dependentFiles.size() + impact.externalCallers.size()) + 1 > maxNodes)
+			view.notes.push_back("Cut at " + std::to_string(maxNodes) + " entries");
+		return view;
+	}
+
+	std::string ExplainToMermaid(const ExplainView& view)
+	{
+		const auto escape = [](const std::string& text) {
+			std::string escaped;
+			for (const char character : text)
+			{
+				switch (character)
+				{
+				case '"': escaped += "#quot;"; break;
+				case '<': escaped += "#lt;"; break;
+				case '>': escaped += "#gt;"; break;
+				case '&': escaped += "#amp;"; break;
+				case '\n': case '\r': escaped += ' '; break;
+				default: escaped += character;
+				}
+			}
+			return escaped;
+		};
+		std::map<std::string, std::string> idOf;
+		std::string text = "flowchart " + std::string(view.kind == "class_tree" ? "TB" : "LR") + "\n";
+		for (const ExplainNode& node : view.nodes)
+		{
+			const std::string id = "n" + std::to_string(idOf.size());
+			idOf[node.id] = id;
+			text += "  " + id + "[\"" + escape(node.label) + "\"]" + (node.focus ? ":::focus" : "") + "\n";
+		}
+		for (const ExplainEdge& edge : view.edges)
+		{
+			const auto from = idOf.find(edge.from);
+			const auto to = idOf.find(edge.to);
+			if (from == idOf.end() || to == idOf.end())
+				continue;
+			const std::string arrow = edge.confidence < 0.8 ? "-.->" : "-->";   // dashed: the resolver inferred it
+			text += "  " + from->second + " " + arrow + (edge.count > 1 ? "|x" + std::to_string(edge.count) + "| " : " ") + to->second + "\n";
+		}
+		text += "  classDef focus stroke-width:3px\n";
+		return text;
+	}
+
 	Json ExplainToJson(const ExplainView& view)
 	{
 		Json nodes = Json::array();

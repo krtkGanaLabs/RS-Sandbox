@@ -34,7 +34,7 @@ namespace redsquirrel
 
 	struct ExplainView
 	{
-		std::string kind;      // "module_map", "call_flow", "impact"
+		std::string kind;      // "module_map", "call_flow", "impact", "class_tree", "include_cycles", "file_impact"
 		std::string title;
 		std::string summary;   // one sentence, made from the data
 		std::vector<ExplainNode> nodes;
@@ -57,7 +57,17 @@ namespace redsquirrel
 	// Who calls a function, and who calls those: what may break when it changes.
 	ExplainView Impact(GraphQueries& graph, const std::string& repositoryId, const std::string& symbol, ExplainLimits limits = {});
 
+	// A class with its base classes above and its derived classes below.
+	ExplainView ClassTree(GraphQueries& graph, const std::string& repositoryId, const std::string& className, ExplainLimits limits = {});
+	// Files that include each other in a circle, directly or through others.
+	ExplainView IncludeCycles(Connection& connection, const std::string& repositoryId, int maxNodes = 60);
+	// What depends on a file: the files that include it and the functions elsewhere that call into it.
+	ExplainView FileDependents(GraphQueries& graph, const std::string& repositoryId, const std::string& relPath, int maxNodes = 40);
+
 	Json ExplainToJson(const ExplainView& view);
+	// Mermaid flowchart text, for hosts that draw Mermaid (Claude, Copilot chat, Markdown viewers).
+	// Weak edges are dashed; every label is escaped.
+	std::string ExplainToMermaid(const ExplainView& view);
 	// Compact text for a model: the summary, then one line per edge.
 	std::string ExplainToText(const ExplainView& view);
 }
