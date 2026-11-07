@@ -13,10 +13,10 @@ namespace redsquirrel
 	// database and every service; the services themselves are plain classes.
 	// Start and Stop belong to the thread that owns the app; the accessors may be used
 	// from any thread while it runs.
-	class RedSquirrelCore
+	class RSCore
 	{
 	public:
-		static RedSquirrelCore& Instance();
+		static RSCore& Instance();
 
 		void Start(const CoreSettings& settings);   // opens the database and brings its schema up to date
 		void Stop();
@@ -26,12 +26,12 @@ namespace redsquirrel
 		RepositoryStore& Repositories() { return *repositories; }
 		WorkingSetStore& WorkingSet() { return *workingSet; }
 
-		RedSquirrelCore(const RedSquirrelCore&) = delete;
-		RedSquirrelCore& operator=(const RedSquirrelCore&) = delete;
+		RSCore(const RSCore&) = delete;
+		RSCore& operator=(const RSCore&) = delete;
 
 	private:
-		RedSquirrelCore() = default;
-		~RedSquirrelCore() = default;
+		RSCore() = default;
+		~RSCore() = default;
 
 		CoreSettings settings;
 		std::unique_ptr<Database> database;

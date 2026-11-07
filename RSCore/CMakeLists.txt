@@ -1,7 +1,7 @@
-# RedSquirrelCore: everything except the UI. Plain C++20 plus sqlite3, so the same
+# RSCore, the RedSquirrel core: everything except the UI. Plain C++20 plus sqlite3, so the same
 # sources build standalone here and inside APACE (whose ExternalLibraries has sqlite3).
 cmake_minimum_required(VERSION 3.20)
-project(RedSquirrelCore LANGUAGES C CXX)
+project(RSCore LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,8 +20,8 @@ else()
     set(REDSQUIRREL_SQLITE SQLite::SQLite3)
 endif()
 
-add_library(RedSquirrelCore STATIC
-    RedSquirrelCore.cpp
+add_library(RSCore STATIC
+    RSCore.cpp
     Common/RedSquirrelHash.cpp
     Common/RedSquirrelIds.cpp
     Common/RedSquirrelLog.cpp
@@ -30,25 +30,25 @@ add_library(RedSquirrelCore STATIC
     Storage/RedSquirrelRepositoryStore.cpp
     Storage/RedSquirrelWorkingSetStore.cpp
 )
-target_include_directories(RedSquirrelCore PUBLIC
+target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/Common"
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
 )
-target_link_libraries(RedSquirrelCore PUBLIC ${REDSQUIRREL_SQLITE})
+target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE})
 if(MSVC)
-    target_compile_options(RedSquirrelCore PRIVATE /W3 /WX /utf-8)
+    target_compile_options(RSCore PRIVATE /W3 /WX /utf-8)
 else()
-    target_compile_options(RedSquirrelCore PRIVATE -Wall -Wextra -Werror)
+    target_compile_options(RSCore PRIVATE -Wall -Wextra -Werror)
 endif()
 
 find_package(GTest CONFIG QUIET)
 if(GTest_FOUND)
-    add_executable(RedSquirrelCoreTests
+    add_executable(RSCoreTests
         Tests/RedSquirrelHashTests.cpp
         Tests/RedSquirrelStorageTests.cpp
     )
-    target_link_libraries(RedSquirrelCoreTests PRIVATE RedSquirrelCore GTest::gtest_main)
+    target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
     enable_testing()
-    add_test(NAME RedSquirrelCoreTests COMMAND RedSquirrelCoreTests)
+    add_test(NAME RSCoreTests COMMAND RSCoreTests)
 endif()

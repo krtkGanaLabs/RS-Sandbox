@@ -1,17 +1,17 @@
-#include "RedSquirrelCore.h"
+#include "RSCore.h"
 
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMigrations.h"
 
 namespace redsquirrel
 {
-	RedSquirrelCore& RedSquirrelCore::Instance()
+	RSCore& RSCore::Instance()
 	{
-		static RedSquirrelCore core;
+		static RSCore core;
 		return core;
 	}
 
-	void RedSquirrelCore::Start(const CoreSettings& newSettings)
+	void RSCore::Start(const CoreSettings& newSettings)
 	{
 		if (IsRunning())
 			Stop();
@@ -24,7 +24,7 @@ namespace redsquirrel
 		Log(LogLevel::Info, "Started with " + database->File().string());
 	}
 
-	void RedSquirrelCore::Stop()
+	void RSCore::Stop()
 	{
 		workingSet.reset();
 		repositories.reset();

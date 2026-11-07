@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <thread>
 
-#include "RedSquirrelCore.h"
+#include "RSCore.h"
 #include "RedSquirrelMigrations.h"
 
 using namespace redsquirrel;
@@ -20,12 +20,12 @@ namespace
 			std::filesystem::remove_all(folder);
 			CoreSettings settings;
 			settings.storage.databaseFile = folder / "data" / "redsquirrel.db";
-			RedSquirrelCore::Instance().Start(settings);
+			RSCore::Instance().Start(settings);
 		}
 
 		void TearDown() override
 		{
-			RedSquirrelCore::Instance().Stop();
+			RSCore::Instance().Stop();
 			std::filesystem::remove_all(folder);
 		}
 
@@ -60,7 +60,7 @@ TEST_F(StorageTest, AFailedChangeIsRolledBack)
 
 TEST_F(StorageTest, RepositoriesKeepTheirPathAndOneIdPerSpelling)
 {
-	RepositoryStore& repositories = RedSquirrelCore::Instance().Repositories();
+	RepositoryStore& repositories = RSCore::Instance().Repositories();
 	const RepositoryRecord first = repositories.Upsert("APACE", "D:\\Code\\APACE");
 	const RepositoryRecord again = repositories.Upsert("Apace", "d:/code/apace/");
 	EXPECT_EQ(first.id, again.id);
@@ -76,7 +76,7 @@ TEST_F(StorageTest, RepositoriesKeepTheirPathAndOneIdPerSpelling)
 
 TEST_F(StorageTest, WorkingSetKeepsEditsAndRemovals)
 {
-	WorkingSetStore& files = RedSquirrelCore::Instance().WorkingSet();
+	WorkingSetStore& files = RSCore::Instance().WorkingSet();
 	files.Add("c1", { "a.cpp", "b.cpp", "a.cpp" }, FileUse::Read);
 	files.Add("c1", { "b.cpp" }, FileUse::Edited);
 	files.Add("c1", { "b.cpp" }, FileUse::Read);   // a later read keeps "edited"
@@ -94,7 +94,7 @@ TEST_F(StorageTest, WorkingSetKeepsEditsAndRemovals)
 
 TEST_F(StorageTest, EachThreadGetsItsOwnConnection)
 {
-	RepositoryStore& repositories = RedSquirrelCore::Instance().Repositories();
+	RepositoryStore& repositories = RSCore::Instance().Repositories();
 	std::thread writer([&] { repositories.Upsert("One", "C:/one"); });
 	writer.join();
 	EXPECT_EQ(repositories.List().size(), 1u);
