@@ -41,7 +41,7 @@ namespace redsquirrel
 		const FlowNode* answer = AddAgent(*flow, "Answer", { 200, 0 },
 			"You answer questions about this C++ code base. The context holds search results that may help; check facts "
 			"with the tools before you state them. Name files and lines, keep the answer short, and say what is uncertain.",
-			"question\ncontext", "answer");
+			"history\nquestion\ncontext", "answer");
 		Link(*flow, kStartNodeId, kPin1, answer->id);
 		Link(*flow, answer->id, kPin1, kEndNodeId);
 		return flow;
@@ -56,7 +56,7 @@ namespace redsquirrel
 			"You plan a change to this C++ code base. Read the code the change touches with the tools first. Then write a short "
 			"numbered plan: which files and functions change, how, and what could break. Do not write the code yet. "
 			"If there is feedback on an earlier plan, write the plan again with it.",
-			"question\ncontext\nplan\nplanFeedback", "plan");
+			"history\nquestion\ncontext\nplan\nplanFeedback", "plan");
 		const FlowNode* approvePlan = AddApproval(*flow, "Approve plan", { 400, 0 }, "plan", "planFeedback");
 		const FlowNode* change = AddAgent(*flow, "Change", { 600, 0 },
 			"You make the approved change to this C++ code base. Read every place you change with the tools first, then reply "

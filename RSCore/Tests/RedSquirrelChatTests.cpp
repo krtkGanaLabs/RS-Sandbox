@@ -1,0 +1,275 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+
+#include "RSCore.h"
+#include "RedSquirrelChatService.h"
+#include "RedSquirrelCodeTools.h"
+#include "RedSquirrelDefaultFlows.h"
+#include "RedSquirrelFlowXml.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelRecordedTransport.h"
+
+using namespace redsquirrel;
+using namespace std::chrono_literals;
+
+namespace
+{
+	std::string TextReply(const std::string& text)
+	{
+		return Json{ { "choices", { { { "message", { { "content", text } } }, { "finish_reason", "stop" } } } },
+			{ "usage", { { "prompt_tokens", 50 }, { "completion_tokens", 5 } } } }.dump();
+	}
+
+	std::string ToolCallReply(const std::string& tool, const Json& arguments)
+	{
+		const Json call = { { "id", "call_1" }, { "type", "function" }, { "function", { { "name", tool }, { "arguments", arguments.dump() } } } };
+		return Json{ { "choices", { { { "message", { { "content", nullptr }, { "tool_calls", { call } } } }, { "finish_reason", "tool_calls" } } } } }.dump();
+	}
+
+	class ChatTest : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			folder = std::filesystem::temp_directory_path() / ("redsquirrel_chat_" +
+				std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()));
+			std::filesystem::remove_all(folder);
+			Write("motion/Axis.h", "class Axis {\npublic:\n    void Home();\n    void Move(int target);\n};\n");
+			Write("motion/Axis.cpp", "#include \"Axis.h\"\n\nvoid Axis::Home()\n{\n    Move(0);\n}\n\nvoid Axis::Move(int target)\n{\n}\n");
+			CoreSettings settings;
+			settings.storage.databaseFile = folder / "redsquirrel.db";
+			RSCore& core = RSCore::Instance();
+			core.Start(settings);
+			repository = core.Repositories().Upsert("demo", ToUtf8(folder / "repo"));
+			IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+
+			RegisterAgentNodes(registry);
+			library = std::make_unique<FlowLibrary>(registry, folder / "repo" / ".redsquirrel" / "flows", folder / "personal");
+			search = std::make_unique<CodeSearch>(core.GetDatabase(), core.Files(), core.Symbols());
+			graph = std::make_unique<GraphQueries>(core.GetDatabase(), 0.4);
+			auto tools = std::make_shared<ToolRegistry>();
+			AddCodeTools(*tools, { *search, *graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
+			this->tools = tools;
+			conversation = core.Conversations().Create(repository.id, "Homing");
+			StartService();
+		}
+
+		void TearDown() override
+		{
+			service.reset();
+			RSCore::Instance().Stop();
+			std::filesystem::remove_all(folder);
+		}
+
+		void StartService()
+		{
+			RSCore& core = RSCore::Instance();
+			ProviderSettings settings;
+			settings.name = "Local";
+			settings.kind = ProviderKind::OpenAiCompatible;
+			settings.baseUrl = "http://localhost:8080/v1";
+			settings.apiKeyEnv.clear();
+			settings.stream = false;
+			settings.maxRetries = 0;
+			service = std::make_unique<ChatService>(ChatSetup{ repository.id, folder / "repo", core.Conversations(), core.FlowRuns(), *library,
+				{ *search, *graph, core.Files(), core.Symbols(), core.Settings().retrieval, nullptr },
+				{ std::make_shared<ChatProvider>(settings, transport) }, tools });
+		}
+
+		void Write(const std::string& relPath, const std::string& text)
+		{
+			std::filesystem::create_directories((folder / "repo" / relPath).parent_path());
+			std::ofstream(folder / "repo" / relPath, std::ios::binary) << text;
+		}
+
+		// The first event of this kind not returned yet, taking events until it arrives; all stay in seen.
+		ChatEvent WaitFor(ChatEventKind kind)
+		{
+			const auto deadline = std::chrono::steady_clock::now() + 5s;
+			while (std::chrono::steady_clock::now() < deadline)
+			{
+				for (ChatEvent& event : service->TakeEvents())
+					seen.push_back(std::move(event));
+				used.resize(seen.size(), false);
+				for (std::size_t index = 0; index < seen.size(); ++index)
+				{
+					if (!used[index] && seen[index].kind == kind)
+					{
+						used[index] = true;
+						return seen[index];
+					}
+				}
+				std::this_thread::sleep_for(1ms);
+			}
+			ADD_FAILURE() << "no event of kind " << static_cast<int>(kind);
+			return {};
+		}
+
+		std::string Prompt(std::size_t request) const
+		{
+			const Json messages = Json::parse(transport->Requests().at(request).body)["messages"];
+			return messages[1]["content"].get<std::string>();
+		}
+
+		std::filesystem::path folder;
+		RepositoryRecord repository;
+		ConversationRecord conversation;
+		FlowRegistry registry;
+		std::unique_ptr<FlowLibrary> library;
+		std::unique_ptr<CodeSearch> search;
+		std::unique_ptr<GraphQueries> graph;
+		std::shared_ptr<const ToolRegistry> tools;
+		std::shared_ptr<RecordedTransport> transport = std::make_shared<RecordedTransport>();
+		std::unique_ptr<ChatService> service;
+		std::vector<ChatEvent> seen;
+		std::vector<bool> used;   // events WaitFor already returned; others may come in any order
+	};
+}
+
+TEST_F(ChatTest, AskAnswersWithToolsAndFollowUpsGetTheHistory)
+{
+	transport->Queue({ 200, ToolCallReply("callers", { { "symbol", "Move" } }), {}, {} });
+	transport->Queue({ 200, TextReply("Axis::Home calls Move."), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Ask", "Who calls Move?"), SendOutcome::Started);
+	const ChatEvent finished = WaitFor(ChatEventKind::Finished);
+	EXPECT_EQ(finished.text, "Axis::Home calls Move.");
+	EXPECT_EQ(finished.usage.output, 5);
+	EXPECT_EQ(seen.front().kind, ChatEventKind::Started);
+	EXPECT_EQ(seen.front().detail, "Ask");
+	const auto toolCall = std::find_if(seen.begin(), seen.end(), [](const ChatEvent& event) { return event.kind == ChatEventKind::ToolCall; });
+	ASSERT_NE(toolCall, seen.end());
+	EXPECT_NE(toolCall->detail.find("Axis::Home"), std::string::npos);   // the real graph answered
+	EXPECT_NE(Prompt(0).find("## context\n"), std::string::npos);        // the seed went in
+	EXPECT_EQ(Prompt(0).find("## history"), std::string::npos);          // nothing before the first question
+
+	const std::vector<MessageRecord> messages = RSCore::Instance().Conversations().Messages(conversation.id);
+	ASSERT_EQ(messages.size(), 2u);
+	EXPECT_EQ(messages[0].role, "user");
+	EXPECT_EQ(messages[1].content, "Axis::Home calls Move.");
+
+	transport->Queue({ 200, TextReply("Only Axis::Home."), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Ask", "And nobody else?"), SendOutcome::Started);
+	WaitFor(ChatEventKind::Finished);
+	EXPECT_NE(Prompt(2).find("## history\nPerson: Who calls Move?\n\nAssistant: Axis::Home calls Move."), std::string::npos);
+}
+
+TEST_F(ChatTest, BuildShowsThePlanAndTheDiffForApproval)
+{
+	transport->Queue({ 200, TextReply("1. Clamp the target in Move"), {}, {} });
+	transport->Queue({ 200, TextReply("Clamp\n--- a/motion/Axis.cpp\n+++ b/motion/Axis.cpp"), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Build", "Clamp the target"), SendOutcome::Started);
+	const ChatEvent plan = WaitFor(ChatEventKind::Waiting);
+	EXPECT_EQ(plan.nodeName, "Approve plan");
+	EXPECT_EQ(plan.text, "1. Clamp the target in Move");
+	EXPECT_EQ(service->Send(conversation.id, "Build", "hello?"), SendOutcome::Busy);
+
+	ASSERT_TRUE(service->Decide(conversation.id, true));
+	const ChatEvent diff = WaitFor(ChatEventKind::Waiting);
+	EXPECT_EQ(diff.nodeName, "Approve change");
+	EXPECT_NE(diff.text.find("+++ b/motion/Axis.cpp"), std::string::npos);
+	ASSERT_TRUE(service->Decide(conversation.id, true));
+	const ChatEvent finished = WaitFor(ChatEventKind::Finished);
+	EXPECT_EQ(finished.text.rfind("Approved:\nClamp", 0), 0u);
+	EXPECT_FALSE(service->RunOf(conversation.id).has_value());   // gone once its last event was taken
+}
+
+TEST_F(ChatTest, ARunWaitingWhenTheAppClosedCarriesOn)
+{
+	transport->Queue({ 200, TextReply("1. Clamp"), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Build", "Clamp the target"), SendOutcome::Started);
+	WaitFor(ChatEventKind::Waiting);
+	service.reset();   // the app closes
+	StartService();
+
+	ASSERT_TRUE(service->Reopen(conversation.id));
+	EXPECT_FALSE(service->Reopen(conversation.id));   // already open
+	const ChatEvent plan = WaitFor(ChatEventKind::Waiting);
+	EXPECT_EQ(plan.text, "1. Clamp");
+	transport->Queue({ 200, TextReply("1. Clamp, also in Home"), {}, {} });
+	ASSERT_TRUE(service->Decide(conversation.id, false, "Home too"));
+	const ChatEvent again = WaitFor(ChatEventKind::Waiting);
+	EXPECT_EQ(again.text, "1. Clamp, also in Home");
+	EXPECT_NE(Prompt(1).find("## planFeedback\nHome too"), std::string::npos);
+	service->Cancel(conversation.id);
+	WaitFor(ChatEventKind::Cancelled);
+}
+
+TEST_F(ChatTest, AModelErrorPausesAndContinueRetries)
+{
+	transport->Queue({ 500, R"({"error":{"message":"overloaded"}})", {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Ask", "Who calls Move?"), SendOutcome::Started);
+	const ChatEvent paused = WaitFor(ChatEventKind::Paused);
+	EXPECT_NE(paused.text.find("overloaded"), std::string::npos);
+	transport->Queue({ 200, TextReply("Axis::Home."), {}, {} });
+	ASSERT_TRUE(service->Continue(conversation.id));
+	EXPECT_EQ(WaitFor(ChatEventKind::Finished).text, "Axis::Home.");
+}
+
+TEST_F(ChatTest, TeamAndPersonalFlowsOverrideTheBuiltInOnes)
+{
+	std::unique_ptr<FlowGraph> ask = MakeAskFlow(registry);
+	ask->description = "Team version";
+	ask->Find(3)->Property("instructions")->value = "Answer like the team wants.";
+	std::filesystem::create_directories(folder / "repo" / ".redsquirrel" / "flows");
+	ASSERT_TRUE(SaveFlow(*ask, folder / "repo" / ".redsquirrel" / "flows" / "Ask.xml"));
+	ask->name = "Review";
+	ask->description = "Mine";
+	std::filesystem::create_directories(folder / "personal");
+	ASSERT_TRUE(SaveFlow(*ask, folder / "personal" / "Review.xml"));
+
+	const std::vector<FlowEntry> flows = library->List();
+	ASSERT_EQ(flows.size(), 3u);
+	EXPECT_EQ(flows[0].name, "Ask");
+	EXPECT_EQ(flows[0].origin, FlowOrigin::Team);
+	EXPECT_EQ(flows[1].origin, FlowOrigin::BuiltIn);
+	EXPECT_EQ(flows[2].name, "Review");
+	EXPECT_EQ(flows[2].origin, FlowOrigin::Personal);
+	EXPECT_EQ(service->Send(conversation.id, "Nope", "hi"), SendOutcome::UnknownFlow);
+
+	transport->Queue({ 200, TextReply("ok"), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Ask", "Who calls Move?"), SendOutcome::Started);
+	WaitFor(ChatEventKind::Finished);
+	EXPECT_EQ(Json::parse(transport->Requests().at(0).body)["messages"][0]["content"], "Answer like the team wants.");
+}
+
+TEST_F(ChatTest, AMessageWhileTheAgentWorksBecomesANote)
+{
+	// The first model call holds until the note is waiting, so the agent takes it before its second call.
+	auto holding = std::make_shared<std::atomic<bool>>(true);
+	struct HoldingTransport : RecordedTransport
+	{
+		std::shared_ptr<std::atomic<bool>> hold;
+		HttpResponse Post(const HttpRequest& request, const ChunkHandler& onChunk, const std::atomic<bool>* cancel) override
+		{
+			while (hold->load(std::memory_order_acquire))
+				std::this_thread::sleep_for(1ms);
+			return RecordedTransport::Post(request, onChunk, cancel);
+		}
+	};
+	auto slow = std::make_shared<HoldingTransport>();
+	slow->hold = holding;
+	transport = slow;
+	service.reset();
+	StartService();
+
+	transport->Queue({ 200, ToolCallReply("callers", { { "symbol", "Move" } }), {}, {} });
+	transport->Queue({ 200, TextReply("Only motion/ has callers."), {}, {} });
+	ASSERT_EQ(service->Send(conversation.id, "Ask", "Who calls Move?"), SendOutcome::Started);
+	while (!service->RunOf(conversation.id) || service->RunOf(conversation.id)->status != RunStatus::Running)
+		std::this_thread::sleep_for(1ms);
+	EXPECT_EQ(service->Send(conversation.id, "Ask", "Only in motion/"), SendOutcome::Steered);
+	std::this_thread::sleep_for(20ms);
+	holding->store(false, std::memory_order_release);
+
+	const ChatEvent note = WaitFor(ChatEventKind::Note);
+	EXPECT_EQ(note.detail, "The agent reads it before its next step");
+	WaitFor(ChatEventKind::Finished);
+	const Json messages = Json::parse(transport->Requests().at(1).body)["messages"];
+	EXPECT_EQ(messages.back()["content"], "A note from the person while you work: Only in motion/");
+}

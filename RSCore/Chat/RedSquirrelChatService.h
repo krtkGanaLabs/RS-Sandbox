@@ -1,0 +1,125 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelContextSeed.h"
+#include "RedSquirrelConversationStore.h"
+#include "RedSquirrelFlowLibrary.h"
+#include "RedSquirrelFlowRun.h"
+
+namespace redsquirrel
+{
+	// What the chat shows, in the order it happened. The UI takes them once per frame.
+	enum class ChatEventKind
+	{
+		Started,    // a flow run began for a message
+		Step,       // a node changed state: the reply card's phase pills
+		Text,       // a piece of the model's answer while it is written
+		ToolCall,   // a tool ran: name, arguments, first line of the result
+		Waiting,    // an approval node waits: text is the plan or diff to show
+		Paused,     // a node failed: text is why; Continue tries again
+		Finished,   // text is the reply, already saved as a message
+		Cancelled,
+		Note,       // a note sent while the run worked: detail says whether the agent took it
+	};
+
+	struct ChatEvent
+	{
+		std::string conversationId;
+		ChatEventKind kind = ChatEventKind::Started;
+		NodeId node = 0;
+		std::string nodeName;
+		NodeState state = NodeState::Idle;
+		std::string text;
+		std::string detail;    // the tool result's first line, or the flow name for Started
+		TokenUsage usage;      // total of the run so far, on Finished
+		std::uint64_t run = 0; // which run of the conversation the event belongs to
+	};
+
+	enum class SendOutcome
+	{
+		Started,       // a new run answers the message
+		Steered,       // handed to the working agent as a note; a Note event says whether it took it
+		Busy,          // a run waits for a decision or is paused; decide or continue first
+		UnknownFlow,
+	};
+
+	// One repository's chat: the models, the tools and where things are read from.
+	struct ChatSetup
+	{
+		std::string repositoryId;
+		std::filesystem::path root;
+		ConversationStore& conversations;
+		FlowRunStore& runs;
+		const FlowLibrary& flows;
+		SeedSources seed;
+		std::vector<std::shared_ptr<const ChatProvider>> providers;
+		std::shared_ptr<const ToolRegistry> tools;
+		std::size_t historyCharacters = 3000;   // earlier messages handed to follow-up questions
+	};
+
+	// Links the chat to flow runs. A message starts the chosen flow for its conversation with the
+	// question, the starting context and the recent history; while that run works, a new message
+	// becomes a note for the working agent. Run events are queued on the run's thread and taken by
+	// the UI thread, so nothing is drawn from a worker. All methods may be called from any thread.
+	class ChatService
+	{
+	public:
+		explicit ChatService(ChatSetup setup);
+		~ChatService();   // stops the runs; waiting ones stay saved for Reopen
+		ChatService(const ChatService&) = delete;
+		ChatService& operator=(const ChatService&) = delete;
+
+		SendOutcome Send(const std::string& conversationId, const std::string& flowName, const std::string& text);
+		bool Decide(const std::string& conversationId, bool approved, const std::string& note = {});
+		bool Continue(const std::string& conversationId);
+		bool Cancel(const std::string& conversationId);
+		// Carries on a run that waited or was paused when the app closed; false when there is none.
+		bool Reopen(const std::string& conversationId);
+
+		std::vector<ChatEvent> TakeEvents();
+		std::optional<RunSnapshot> RunOf(const std::string& conversationId) const;
+
+	private:
+		// One run with everything it uses. Members are destroyed bottom up: the note senders and
+		// the run's thread stop before the services and the flow they use go away.
+		struct ActiveRun
+		{
+			std::uint64_t serial = 0;
+			std::string conversationId;
+			std::unique_ptr<FlowGraph> flow;
+			AgentServices services;
+			TokenUsage usage;                  // written on the run thread, read after it stopped
+			std::string shownValue;            // the value the last approval showed (UI thread)
+			std::mutex notesMutex;             // guards noteSenders
+			std::unique_ptr<FlowRun> run;
+			std::vector<std::jthread> noteSenders;
+		};
+
+		std::shared_ptr<ActiveRun> Find(const std::string& conversationId) const;
+		std::shared_ptr<ActiveRun> FindRun(std::uint64_t serial) const;
+		std::shared_ptr<ActiveRun> Prepare(const std::string& conversationId, std::unique_ptr<FlowGraph> flow, FlowContext context);
+		std::string History(const std::string& conversationId);
+		void SendNote(const std::shared_ptr<ActiveRun>& active, const std::string& text);
+		void Push(ChatEvent event);
+		void Describe(ChatEvent& event, ActiveRun& active, const RunSnapshot& snapshot);
+		void Retire(std::uint64_t serial);
+
+		ChatSetup setup;
+		mutable std::mutex mutex;       // guards the maps; never held while a run is created, started or joined
+		std::uint64_t nextSerial = 1;
+		std::map<std::uint64_t, std::shared_ptr<ActiveRun>> runs;   // until its last event was taken
+		std::map<std::string, std::uint64_t> current;               // the conversation's latest run
+		std::mutex eventsMutex;         // guards events only; taken by run threads
+		std::vector<ChatEvent> events;
+	};
+}
