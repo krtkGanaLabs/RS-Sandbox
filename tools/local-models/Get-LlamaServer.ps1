@@ -74,4 +74,5 @@ if ($server.DirectoryName -ne $target) {
 }
 Set-Content -Path (Join-Path $target "release.txt") -Value "$($release.tag_name) $($main.name)"
 Write-Host "Ready: $(Join-Path $target 'llama-server.exe')" -ForegroundColor Green
-& (Join-Path $target "llama-server.exe") --version 2>&1 | Select-Object -First 3
+$ErrorActionPreference = "Continue"   # llama-server prints its version on stderr, which PowerShell 5 shows as an error
+& cmd /c "`"$(Join-Path $target 'llama-server.exe')`" --version 2>&1" | Select-Object -First 3
