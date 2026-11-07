@@ -500,10 +500,4 @@ void RedSquirrelBridge::ExcludeFromWorkingSet(const std::string& conversationId,
     });
 }
 
-void RedSquirrelBridge::GetTrace(const std::string& traceId) {
-    Enqueue([traceId] {
-        return Failure(EventType::Trace, "Flow runs keep their steps in the activity log (Activity folder) instead of traces", {}, traceId);
-    });
-}
-
 }  // namespace redsquirrel

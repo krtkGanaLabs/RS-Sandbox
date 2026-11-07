@@ -40,6 +40,8 @@ namespace redsquirrel
 		const std::string& ConversationId() const { return conversationId; }
 		bool IsBusy() const { return timeline.IsBusy(); }   // the shown conversation
 		bool AnyRunWorking() const;                          // any conversation of the repository
+		// What a run shown in this window did, for the trace window; null when unknown.
+		const RunTrace* Trace(const std::string& traceId) const { return feed.Trace(traceId); }
 		// An icon for a conversation's run (working, waits for you, failed), or null when it has none.
 		const char* RunBadge(const std::string& conversationId) const;
 		void Draw(const RedSquirrelTheme& theme);

@@ -49,7 +49,6 @@ enum class EventType {
     Solution,
     ViewFile,
     GitStatus,
-    Trace,
     GraphQueries,
     GraphQuery,
     Models,
@@ -127,7 +126,6 @@ public:
     void GetWorkingSet(const std::string& conversationId);
     // Keeps a file out of the working set until the person adds it again.
     void ExcludeFromWorkingSet(const std::string& conversationId, const std::string& relPath);
-    void GetTrace(const std::string& traceId);
 
 private:
     using Job = std::function<Event()>;

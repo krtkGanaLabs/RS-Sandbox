@@ -32,7 +32,7 @@ namespace redsquirrel
 		void PumpEvents();
 		void BuildDefaultLayout(unsigned int dockspaceId);
 		void DrawStatusStrip();
-		void OnTrace(const Event& event);
+		void LoadTrace(const std::string& traceId);
 
 		RedSquirrelBridge& bridge;
 		std::unique_ptr<GUI_RedSquirrelThemeRuntime> theme;

@@ -25,7 +25,7 @@ namespace redsquirrel
 		});
 		chat.SetOpenTrace([this](const std::string& traceId) {
 			tracePanel.Show(traceId);
-			bridge.GetTrace(traceId);
+			LoadTrace(traceId);
 		});
 		settings.SetAppearanceFile("ui.toml");
 		settings.Start();
@@ -40,7 +40,6 @@ namespace redsquirrel
 			chat.OnEvent(event);
 			navigator.OnEvent(event);
 			code.OnEvent(event);
-			OnTrace(event);
 			if (event.type == EventType::GitStatus && event.ctxRepo == gitRepoId && event.ok)
 			{
 				branch = event.payload.value("branch", "");
@@ -53,31 +52,21 @@ namespace redsquirrel
 		}
 	}
 
-	void GUI_RedSquirrelMainWindow::OnTrace(const Event& event)
+	void GUI_RedSquirrelMainWindow::LoadTrace(const std::string& traceId)
 	{
-		if (event.type != EventType::Trace || event.ctxStr != tracePanel.Wanted())
-			return;
-		std::vector<TraceStepRow> steps;
-		int totalMs = 0;
-		std::string summary;
-		if (event.ok)
+		const RunTrace* trace = chat.Trace(traceId);
+		if (trace == nullptr)
 		{
-			for (const Json& step : event.payload.value("steps", Json::array()))
-			{
-				auto text = [&](const char* key) {
-					return (step.contains(key) && step[key].is_string() ? step[key].get<std::string>() : std::string());
-				};
-				const int duration = step.contains("duration_ms") && step["duration_ms"].is_number() ? step["duration_ms"].get<int>() : 0;
-				totalMs += duration;
-				steps.push_back({ text("kind"), text("name"), text("input_summary"), text("output_summary"), text("error"), duration });
-			}
-			const Json provenance = event.payload.value("model_provenance", Json::object());
-			summary = "Status: " + event.payload.value("status", std::string("?")) + "   Time: " + std::to_string(totalMs) + " ms" +
-				"   Context: " + std::to_string(event.payload.value("context_tokens", 0)) + " tokens";
-			if (provenance.is_object() && provenance.contains("model") && provenance["model"].is_string())
-				summary += "   Model: " + provenance["model"].get<std::string>();
+			tracePanel.Load(traceId, false, "This run's steps were not seen in this session.", {}, {});
+			return;
 		}
-		tracePanel.Load(event.ctxStr, event.ok, event.error, steps, summary);
+		std::vector<TraceStepRow> steps;
+		for (const RunTraceStep& step : trace->steps)
+			steps.push_back({ step.kind, step.name, step.input, step.output, step.error, step.durationMs });
+		const std::string summary = "Flow: " + trace->flow + "   Status: " + trace->status + "   Time: " + std::to_string(trace->totalMs) +
+			" ms   Tokens: " + std::to_string(trace->usage.input) + " in, " + std::to_string(trace->usage.output) + " out" +
+			(trace->usage.cacheRead > 0 ? ", " + std::to_string(trace->usage.cacheRead) + " from cache" : "");
+		tracePanel.Load(traceId, true, {}, steps, summary);
 	}
 
 	void GUI_RedSquirrelMainWindow::DrawStatusStrip()

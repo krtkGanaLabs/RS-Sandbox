@@ -34,7 +34,70 @@ namespace redsquirrel
 			|| kind == ChatEventKind::Cancelled;
 	}
 
+	const RunTrace* RedSquirrelChatFeed::Trace(const std::string& traceId) const
+	{
+		for (const auto& [run, trace] : traces)
+			if (std::to_string(run) == traceId)
+				return &trace;
+		return nullptr;
+	}
+
+	void RedSquirrelChatFeed::Record(const ChatEvent& event)
+	{
+		using Clock = std::chrono::steady_clock;
+		const auto millisecondsSince = [](Clock::time_point start) {
+			return static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
+		};
+		RunTrace& trace = traces[event.run];
+		switch (event.kind)
+		{
+		case ChatEventKind::Started:
+			trace = {};
+			trace.flow = event.detail;
+			runStarted[event.run] = stepStarted[event.run] = Clock::now();
+			break;
+		case ChatEventKind::Step:
+			if (event.state == NodeState::Running && !event.nodeName.empty())
+			{
+				trace.steps.push_back({ "node", event.nodeName, {}, {}, {}, 0 });
+				stepStarted[event.run] = Clock::now();
+			}
+			else if (!trace.steps.empty() && trace.steps.back().name == event.nodeName)
+				trace.steps.back().durationMs = millisecondsSince(stepStarted[event.run]);
+			break;
+		case ChatEventKind::ToolCall:
+			trace.steps.push_back({ "tool", Shortened(event.text, 60), event.text, event.detail, {}, 0 });
+			break;
+		case ChatEventKind::Waiting:
+			trace.status = "waiting";
+			break;
+		case ChatEventKind::Paused:
+			trace.status = "paused";
+			if (!trace.steps.empty())
+				trace.steps.back().error = event.text;
+			break;
+		case ChatEventKind::Finished:
+		case ChatEventKind::Cancelled:
+			trace.status = event.kind == ChatEventKind::Finished ? "finished" : "cancelled";
+			trace.usage = event.usage;
+			trace.totalMs = millisecondsSince(runStarted[event.run]);
+			break;
+		default:
+			break;
+		}
+	}
+
 	bool RedSquirrelChatFeed::Apply(const ChatEvent& event)
+	{
+		Record(event);
+		const bool scroll = ApplyToTimeline(event);
+		if (event.kind != ChatEventKind::Started && event.kind != ChatEventKind::Step && event.kind != ChatEventKind::Text &&
+			event.kind != ChatEventKind::ToolCall && event.kind != ChatEventKind::Note)
+			timeline.SetTraceId(std::to_string(event.run));   // the reply now exists and shows the trace button
+		return scroll;
+	}
+
+	bool RedSquirrelChatFeed::ApplyToTimeline(const ChatEvent& event)
 	{
 		switch (event.kind)
 		{
