@@ -39,11 +39,11 @@ try {
     if (-not $ready) { throw "llama-server did not become ready in 2 minutes" }
     $loadSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
 
-    $code = (1..40 | ForEach-Object { "void Axis::Step$_(int target) { if (target > limit) target = limit; Drive(target); }" }) -join "`n"
+    $code = (1..64 | ForEach-Object { "void Axis::Step$_(int target) { if (target > limit) target = limit; Drive(target); }" }) -join "`n"
     $requests = @(
         @{ Name = "Title (short)";        Prompt = "Give a five-word title for: who calls Axis::Home and why?"; Tokens = 16 },
         @{ Name = "Commit message";       Prompt = "Write one commit message in the form type(scope): summary for this diff:`n-    Drive(target);`n+    Drive(Clamp(target));"; Tokens = 32 },
-        @{ Name = "Summary (1500-token seed)"; Prompt = "Summarise in three sentences what this code does:`n$code"; Tokens = 96 }
+        @{ Name = "Summary (long seed)"; Prompt = "Summarise in three sentences what this code does:`n$code"; Tokens = 96 }
     )
     $rows = @()
     foreach ($request in $requests) {
