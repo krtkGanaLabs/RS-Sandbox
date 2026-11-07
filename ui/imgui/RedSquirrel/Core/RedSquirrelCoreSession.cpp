@@ -62,7 +62,9 @@ namespace redsquirrel
 		graph = std::make_unique<GraphQueries>(core.GetDatabase(), active.retrieval.minEdgeConfidence);
 		commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, root }, std::make_shared<ActivityLog>(dataFolder / "Activity"));
 		AddCodeCommands(*commands, { *search, *graph, core.Files(), core.Symbols(), repository.id, root, active.retrieval.chunkContextLines });
-		AddGitCommands(*commands, root);
+		AddGitCommands(*commands, root, [] {
+			return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");   // Settings > Changes; read on every apply
+		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		std::vector<std::string> agentTools = CodeCommandNames();
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself

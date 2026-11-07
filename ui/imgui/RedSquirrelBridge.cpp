@@ -503,3 +503,18 @@ void RedSquirrelBridge::ExcludeFromWorkingSet(const std::string& conversationId,
 }
 
 }  // namespace redsquirrel
+
+namespace redsquirrel {
+
+std::string RedSquirrelBridge::ApplyMode() const {
+    if (!RSCore::Instance().IsRunning())
+        return "commit";
+    return RSCore::Instance().AppConfig().Get("apply_mode").value_or("commit");
+}
+
+void RedSquirrelBridge::SetApplyMode(const std::string& mode) {
+    if (RSCore::Instance().IsRunning() && (mode == "commit" || mode == "working_tree"))
+        RSCore::Instance().AppConfig().Set("apply_mode", mode);
+}
+
+}  // namespace redsquirrel

@@ -70,6 +70,7 @@ namespace redsquirrel
 		void SaveModels();
 		void DrawKeys(const RedSquirrelTheme& theme);
 		void DrawAppearance();
+		void DrawChanges(const RedSquirrelTheme& theme);
 		void SaveAppearance();
 		void HandOverSavedKeys();
 

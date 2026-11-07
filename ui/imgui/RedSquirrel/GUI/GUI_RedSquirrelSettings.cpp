@@ -149,6 +149,11 @@ namespace redsquirrel
 				DrawKeys(theme);
 				ImGui::EndTabItem();
 			}
+			if (ImGui::BeginTabItem("Changes"))
+			{
+				DrawChanges(theme);
+				ImGui::EndTabItem();
+			}
 			if (ImGui::BeginTabItem("Appearance"))
 			{
 				DrawAppearance();
@@ -368,6 +373,19 @@ namespace redsquirrel
 		file << updated;
 		if (!file)
 			lastMessage = "Could not save " + appearanceFile.string();
+	}
+
+	void GUI_RedSquirrelSettings::DrawChanges(const RedSquirrelTheme& theme)
+	{
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "Where an approved change goes. Files you are editing are never touched.");
+		ImGui::Spacing();
+		const bool inWorkingTree = bridge.ApplyMode() == "working_tree";
+		if (ImGui::RadioButton("Commit it on its own llmgen/ branch", !inWorkingTree))
+			bridge.SetApplyMode("commit");
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    One commit per change; Undo and Redo in the chat move that branch.");
+		if (ImGui::RadioButton("Leave it uncommitted on my branch, for Visual Studio", inWorkingTree))
+			bridge.SetApplyMode("working_tree");
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Review it in Git Changes with Visual Studio's diff, then commit or undo it there.");
 	}
 
 	void GUI_RedSquirrelSettings::DrawAppearance()
