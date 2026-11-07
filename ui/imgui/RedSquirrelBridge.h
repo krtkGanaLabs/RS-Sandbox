@@ -38,6 +38,8 @@ enum class EventType {
     PinRemove,
     PinList,
     Proposal,
+    Undo,
+    Redo,
     Trace,
     GraphQueries,
     GraphQuery,
@@ -91,6 +93,9 @@ public:
     void GetOutline(const std::string& repoId, const std::string& relPath);
     void NewConversation(const std::string& repoId, const std::string& title);
     void ListConversations(const std::string& repoId);
+    // Move the generated branch back or forward by one approved step.
+    void Undo(const std::string& repoId);
+    void Redo(const std::string& repoId);
     void GetMessages(const std::string& conversationId);
     // mode: "ask" or "build"; model: "provider:model", empty for the default profile.
     void Ask(const std::string& conversationId, const std::string& question,

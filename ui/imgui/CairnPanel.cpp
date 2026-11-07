@@ -707,6 +707,10 @@ void CairnPanel::DrawMenuBar() {
     if (ImGui::BeginMenu("RedSquirrel")) {
         if (ImGui::MenuItem("Settings...") && red_squirrel_settings_) red_squirrel_settings_->Open();
         ImGui::MenuItem("Chat", nullptr, &show_red_squirrel_chat_);
+        ImGui::Separator();
+        const bool canUndo = red_squirrel_chat_ && red_squirrel_chat_->CanUndo();
+        if (ImGui::MenuItem("Undo last step", "Ctrl+Z", false, canUndo)) red_squirrel_chat_->Undo();
+        if (ImGui::MenuItem("Redo step", "Ctrl+Y", false, canUndo)) red_squirrel_chat_->Redo();
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {

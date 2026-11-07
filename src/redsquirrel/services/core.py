@@ -321,6 +321,12 @@ class CairnCore:
         )
         return AskResponse(**result)
 
+    def undo(self, repo_id: str) -> dict[str, str]:
+        return self._container.chat_service.undo(RepoId(repo_id))
+
+    def redo(self, repo_id: str) -> dict[str, str]:
+        return self._container.chat_service.redo(RepoId(repo_id))
+
     def pending(self, conversation_id: str) -> dict[str, Any]:
         return (
             self._container.chat_service.pending_interrupt(

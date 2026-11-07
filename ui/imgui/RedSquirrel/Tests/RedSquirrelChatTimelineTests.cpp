@@ -73,6 +73,16 @@ TEST(RedSquirrelChatTimeline, CancelKeepsWhatStreamedAndEndsTheRun)
 	EXPECT_FALSE(timeline.IsBusy());
 }
 
+TEST(RedSquirrelChatTimeline, NoticesAreNotRepliesAndDoNotStartARun)
+{
+	RedSquirrelChatTimeline timeline;
+	timeline.AddNotice("Undid: fix(core): set y to 2");
+	EXPECT_TRUE(timeline.Entries().back().notice);
+	EXPECT_FALSE(timeline.IsBusy());
+	timeline.OnToken("ignored");
+	EXPECT_EQ(timeline.Entries().back().text, "Undid: fix(core): set y to 2");
+}
+
 TEST(RedSquirrelChatTimeline, EventsWithoutAnActiveReplyAreIgnored)
 {
 	RedSquirrelChatTimeline timeline;

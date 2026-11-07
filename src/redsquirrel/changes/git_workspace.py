@@ -74,6 +74,37 @@ class GitWorkspace:
         self._git("switch", name) if exists else self._git("switch", "-c", name)
         return name
 
+    def undo_last(self, prefix: str) -> tuple[str, str]:
+        """Move a generated branch back by its newest commit; returns (commit, subject).
+
+        The commit is not deleted, so :meth:`redo` can move the branch forward again.
+        """
+        branch = self._generated_branch(prefix)
+        head = self._git("rev-parse", "HEAD")
+        own = self._git("rev-list", "HEAD", "--not", f"--exclude={branch}", "--branches").split()
+        if head not in own:
+            raise GitRefused(f"nothing on {branch} to undo")
+        subject = self._git("log", "-1", "--format=%s", head)
+        self._git("reset", "--keep", "HEAD~1")
+        return head, subject
+
+    def redo(self, commit: str, prefix: str) -> str:
+        """Move the branch forward to a commit undone before; returns its subject."""
+        branch = self._generated_branch(prefix)
+        if self._git("rev-parse", f"{commit}^") != self._git("rev-parse", "HEAD"):
+            raise GitRefused(f"{branch} changed since the undo, so redo is not safe")
+        self._git("reset", "--keep", commit)
+        return self._git("log", "-1", "--format=%s", commit)
+
+    def _generated_branch(self, prefix: str) -> str:
+        branch = self.current_branch()
+        if not branch.startswith(prefix):
+            raise GitRefused(f"undo and redo only move {prefix} branches; you are on {branch}")
+        dirty = self.uncommitted()
+        if dirty:
+            raise GitRefused("uncommitted changes in " + ", ".join(dirty[:5]) + " - commit or stash them first")
+        return branch
+
     def commit(self, rel_paths: list[str], message: str) -> str:
         """Commit exactly these files; returns the short commit id."""
         self._git("add", "--", *rel_paths)

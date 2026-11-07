@@ -80,6 +80,41 @@ namespace redsquirrel
 		bridge.Ask(conversationId, question, mode == ChatMode::Build ? "build" : "ask", selectedModel);
 	}
 
+	bool GUI_RedSquirrelChat::CanUndo() const
+	{
+		return !repoId.empty() && !timeline.IsBusy() && !historyBusy;
+	}
+
+	void GUI_RedSquirrelChat::Undo()
+	{
+		if (!CanUndo())
+			return;
+		historyBusy = true;
+		bridge.Undo(repoId);
+	}
+
+	void GUI_RedSquirrelChat::Redo()
+	{
+		if (!CanUndo())
+			return;
+		historyBusy = true;
+		bridge.Redo(repoId);
+	}
+
+	void GUI_RedSquirrelChat::HandleShortcuts()
+	{
+		// The input box keeps its own Ctrl+Z for text; these act on applied steps.
+		if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || ImGui::IsAnyItemActive())
+			return;
+		const ImGuiIO& io = ImGui::GetIO();
+		if (!io.KeyCtrl)
+			return;
+		if (ImGui::IsKeyPressed(ImGuiKey_Y, false) || (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false)))
+			Redo();
+		else if (ImGui::IsKeyPressed(ImGuiKey_Z, false))
+			Undo();
+	}
+
 	void GUI_RedSquirrelChat::Decide(const char* decision)
 	{
 		const std::string note(revisionNote.data());
@@ -154,6 +189,18 @@ namespace redsquirrel
 				scrollToBottom = true;
 			}
 			break;
+		case EventType::Undo:
+		case EventType::Redo:
+			if (event.ctxRepo != repoId)
+				break;
+			historyBusy = false;
+			if (event.ok)
+				timeline.AddNotice(std::string(event.type == EventType::Undo ? "Undid: " : "Redid: ") +
+					event.payload.value("summary", "") + "  (" + event.payload.value("branch", "") + ")");
+			else
+				timeline.AddNotice((event.type == EventType::Undo ? "Could not undo: " : "Could not redo: ") + event.error);
+			scrollToBottom = true;
+			break;
 		case EventType::Ask:
 		case EventType::Resume:
 			if (event.ctxStr == conversationId)
@@ -198,6 +245,7 @@ namespace redsquirrel
 			ImGui::End();
 			return;
 		}
+		HandleShortcuts();
 		const float footerHeight = ImGui::GetFrameHeightWithSpacing() * 5.0f + theme.metrics.Space(4);
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
 			DrawMessages(theme);
@@ -225,7 +273,9 @@ namespace redsquirrel
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Ask me about your code.");
 		for (size_t index = 0; index < entries.size(); ++index)
 		{
-			if (entries[index].fromUser)
+			if (entries[index].notice)
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_CLOCK_ROTATE_LEFT "  %s", entries[index].text.c_str());
+			else if (entries[index].fromUser)
 				DrawUserBubble(theme, entries[index]);
 			else
 				DrawReply(theme, entries[index], index);

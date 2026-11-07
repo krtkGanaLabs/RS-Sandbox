@@ -22,6 +22,11 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 
+		// Take back or bring back the newest approved step (Ctrl+Z, Ctrl+Y).
+		void Undo();
+		void Redo();
+		bool CanUndo() const;
+
 	private:
 		void DrawMessages(const RedSquirrelTheme& theme);
 		void DrawUserBubble(const RedSquirrelTheme& theme, const ChatEntry& entry);
@@ -33,6 +38,7 @@ namespace redsquirrel
 		void Decide(const char* decision);
 		void OnRunFinished(const Event& event);
 		void UpdateMascot(double now);
+		void HandleShortcuts();
 
 		RedSquirrelBridge& bridge;
 		const GUI_RedSquirrelSettings& settings;
@@ -48,6 +54,7 @@ namespace redsquirrel
 		GUI_RedSquirrelMascot mascot;
 		bool wasBusy = false;
 		bool stopping = false;
+		bool historyBusy = false;   // an undo or redo is on its way
 		double idleAfter = 0.0;
 	};
 }

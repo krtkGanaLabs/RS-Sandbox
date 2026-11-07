@@ -29,6 +29,7 @@ namespace redsquirrel
 	struct ChatEntry
 	{
 		bool fromUser = false;
+		bool notice = false;      // a one-line note from RedSquirrel itself, e.g. an undo
 		std::string text;
 		std::string model;           // provider:model that answered
 		std::vector<PhaseMark> phases;
@@ -44,6 +45,7 @@ namespace redsquirrel
 	{
 	public:
 		void AddUserMessage(std::string text);
+		void AddNotice(std::string text);
 		void BeginReply(std::string model);
 		void OnStage(std::string_view node, std::string detail);
 		void OnToken(std::string_view text);

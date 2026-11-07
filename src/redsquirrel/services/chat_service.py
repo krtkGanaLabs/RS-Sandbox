@@ -7,12 +7,14 @@ matter of replaying that thread id.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from redsquirrel.agent.graph import build_agent_graph
 from redsquirrel.agent.runner import RunCancelled
+from redsquirrel.changes.git_workspace import GitRefused, GitWorkspace
 from redsquirrel.agent.state import AgentDeps, AgentState
 from redsquirrel.config import agent_runtime_limits
 from redsquirrel.domain.ids import ConversationId, RepoId
@@ -30,6 +32,8 @@ log = get_logger(__name__)
 class ChatService:
     def __init__(self, container: "Container") -> None:
         self.c = container
+        self._redo: dict[str, list[str]] = {}   # repo id -> undone commits, newest last
+        self._redo_lock = threading.Lock()
 
     # ------------------------------------------------------------ plumbing
     def _tool_context_factory(self, repo_id: str, root: Path, recorder: TraceRecorder | None) -> Any:
@@ -168,7 +172,6 @@ class ChatService:
         model: str = "",
     ) -> Iterator[dict[str, Any]]:
         """The same run as :meth:`ask`, reported as it happens."""
-        import threading
 
         from redsquirrel.agent.events import DONE, ERROR, START, EventStream
 
@@ -265,6 +268,8 @@ class ChatService:
             }
 
         if result.get("applied_paths"):
+            with self._redo_lock:
+                self._redo.pop(result.get("repo_id", ""), None)   # a new step ends the redo history
             self._refresh_index(result.get("repo_id", ""))
         answer = result.get("answer", "")
         if answer:
@@ -290,6 +295,34 @@ class ChatService:
             "context_provenance": result.get("context_provenance") or [],
             "degraded_reasons": result.get("degraded_reasons") or [],
         }
+
+    # ------------------------------------------------------------ undo / redo
+    def undo(self, repo_id: RepoId) -> dict[str, str]:
+        """Take back the newest approved step on the generated branch."""
+        workspace = self._workspace(repo_id)
+        with self._redo_lock:
+            commit, subject = workspace.undo_last(self.c.settings.git.branch_prefix)
+            self._redo.setdefault(str(repo_id), []).append(commit)
+        self._refresh_index(str(repo_id))
+        return {"action": "undo", "commit": commit[:10], "summary": subject,
+                "branch": workspace.current_branch()}
+
+    def redo(self, repo_id: RepoId) -> dict[str, str]:
+        """Bring back the step undone last, if the branch has not moved since."""
+        workspace = self._workspace(repo_id)
+        with self._redo_lock:
+            stack = self._redo.get(str(repo_id)) or []
+            if not stack:
+                raise GitRefused("nothing to redo")
+            subject = workspace.redo(stack[-1], self.c.settings.git.branch_prefix)
+            commit = stack.pop()
+        self._refresh_index(str(repo_id))
+        return {"action": "redo", "commit": commit[:10], "summary": subject,
+                "branch": workspace.current_branch()}
+
+    def _workspace(self, repo_id: RepoId) -> GitWorkspace:
+        repo = self.c.repository_service.get(repo_id)
+        return GitWorkspace(Path(repo.root_path))
 
     def _refresh_index(self, repo_id: str) -> None:
         """Incremental re-index after an apply, so the next question sees the change."""
