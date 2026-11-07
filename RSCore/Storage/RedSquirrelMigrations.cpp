@@ -379,6 +379,18 @@ CREATE TABLE IF NOT EXISTS file_facts (
 );
 CREATE INDEX IF NOT EXISTS idx_file_facts_repo ON file_facts(repo_id);
 )sql" },
+			{ "0011_flow_runs.sql", R"sql(
+-- Runs of agent flows, saved after every step, so a run waiting for approval survives a restart.
+CREATE TABLE IF NOT EXISTS flow_runs (
+    id              TEXT PRIMARY KEY,
+    flow_name       TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    status          TEXT NOT NULL,
+    snapshot        TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_flow_runs_conversation ON flow_runs(conversation_id, updated_at DESC);
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()

@@ -1,0 +1,396 @@
+#include "RedSquirrelFlowRun.h"
+
+#include "RedSquirrelIds.h"
+#include "RedSquirrelLog.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		std::string Escape(const std::string& text)
+		{
+			std::string out;
+			for (const char character : text)
+			{
+				switch (character)
+				{
+				case '\\': out += "\\\\"; break;
+				case '\t': out += "\\t"; break;
+				case '\n': out += "\\n"; break;
+				case '\r': out += "\\r"; break;
+				default: out.push_back(character);
+				}
+			}
+			return out;
+		}
+
+		std::vector<std::string> SplitEscaped(const std::string& line)
+		{
+			std::vector<std::string> fields(1);
+			for (std::size_t index = 0; index < line.size(); ++index)
+			{
+				if (line[index] == '\t')
+					fields.emplace_back();
+				else if (line[index] == '\\' && index + 1 < line.size())
+				{
+					const char escaped = line[++index];
+					fields.back().push_back(escaped == 't' ? '\t' : escaped == 'n' ? '\n' : escaped == 'r' ? '\r' : escaped);
+				}
+				else
+					fields.back().push_back(line[index]);
+			}
+			return fields;
+		}
+
+		template <typename Enum>
+		std::optional<Enum> EnumFrom(const std::string& name, const char* (*toName)(Enum), int last)
+		{
+			for (int value = 0; value <= last; ++value)
+				if (name == toName(static_cast<Enum>(value)))
+					return static_cast<Enum>(value);
+			return std::nullopt;
+		}
+	}
+
+	const char* RunStatusName(RunStatus status)
+	{
+		switch (status)
+		{
+		case RunStatus::Idle: return "idle";
+		case RunStatus::Running: return "running";
+		case RunStatus::Waiting: return "waiting";
+		case RunStatus::Paused: return "paused";
+		case RunStatus::Finished: return "finished";
+		case RunStatus::Cancelled: return "cancelled";
+		}
+		return "idle";
+	}
+
+	std::string RunSnapshot::Encode() const
+	{
+		std::string text = "run\t" + Escape(runId) + "\t" + RunStatusName(status) + "\t" + Escape(message) + "\n";
+		std::string queue;
+		for (const NodeId node : pending)
+			queue += (queue.empty() ? "" : ",") + std::to_string(node);
+		text += "pending\t" + queue + "\n";
+		for (const auto& [node, state] : states)
+			text += "state\t" + std::to_string(node) + "\t" + NodeStateName(state) + "\n";
+		for (const auto& [node, count] : visits)
+			text += "visits\t" + std::to_string(node) + "\t" + std::to_string(count) + "\n";
+		for (const auto& [key, value] : values)
+			text += "value\t" + Escape(key) + "\t" + Escape(value) + "\n";
+		return text;
+	}
+
+	std::optional<RunSnapshot> RunSnapshot::Decode(const std::string& text)
+	{
+		RunSnapshot snapshot;
+		std::size_t start = 0;
+		while (start < text.size())
+		{
+			const std::size_t end = (std::min)(text.find('\n', start), text.size());
+			const std::vector<std::string> fields = SplitEscaped(text.substr(start, end - start));
+			start = end + 1;
+			const std::string& tag = fields[0];
+			if (tag == "run" && fields.size() == 4)
+			{
+				const auto status = EnumFrom<RunStatus>(fields[2], RunStatusName, static_cast<int>(RunStatus::Cancelled));
+				if (!status)
+					return std::nullopt;
+				snapshot.runId = fields[1];
+				snapshot.status = *status;
+				snapshot.message = fields[3];
+			}
+			else if (tag == "pending" && fields.size() == 2)
+			{
+				for (std::size_t from = 0; from < fields[1].size();)
+				{
+					const std::size_t comma = (std::min)(fields[1].find(',', from), fields[1].size());
+					snapshot.pending.push_back(static_cast<NodeId>(std::stoul(fields[1].substr(from, comma - from))));
+					from = comma + 1;
+				}
+			}
+			else if (tag == "state" && fields.size() == 3)
+			{
+				const auto state = EnumFrom<NodeState>(fields[2], NodeStateName, static_cast<int>(NodeState::Error));
+				if (!state)
+					return std::nullopt;
+				snapshot.states[static_cast<NodeId>(std::stoul(fields[1]))] = *state;
+			}
+			else if (tag == "visits" && fields.size() == 3)
+				snapshot.visits[static_cast<NodeId>(std::stoul(fields[1]))] = std::stoi(fields[2]);
+			else if (tag == "value" && fields.size() == 3)
+				snapshot.values[fields[1]] = fields[2];
+			else if (!tag.empty())
+				return std::nullopt;
+		}
+		return snapshot;
+	}
+
+	void FlowRunStore::Save(const std::string& flowName, const std::string& conversationId, const RunSnapshot& snapshot)
+	{
+		database.ForThisThread()
+			.Prepare("INSERT INTO flow_runs(id, flow_name, conversation_id, status, snapshot, updated_at) VALUES (?, ?, ?, ?, ?, ?) "
+				"ON CONFLICT(id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot, updated_at = excluded.updated_at")
+			.Bind(1, snapshot.runId).Bind(2, flowName).Bind(3, conversationId).Bind(4, RunStatusName(snapshot.status))
+			.Bind(5, snapshot.Encode()).Bind(6, NowUtc()).Run();
+	}
+
+	std::optional<RunSnapshot> FlowRunStore::Load(const std::string& runId)
+	{
+		Statement row = database.ForThisThread().Prepare("SELECT snapshot FROM flow_runs WHERE id = ?");
+		row.Bind(1, runId);
+		return row.Step() ? RunSnapshot::Decode(row.Text(0)) : std::nullopt;
+	}
+
+	std::optional<RunSnapshot> FlowRunStore::LatestOpen(const std::string& conversationId)
+	{
+		Statement row = database.ForThisThread().Prepare("SELECT snapshot FROM flow_runs WHERE conversation_id = ? "
+			"AND status IN ('waiting', 'paused') ORDER BY updated_at DESC LIMIT 1");
+		row.Bind(1, conversationId);
+		return row.Step() ? RunSnapshot::Decode(row.Text(0)) : std::nullopt;
+	}
+
+	void FlowRunStore::Remove(const std::string& runId)
+	{
+		database.ForThisThread().Prepare("DELETE FROM flow_runs WHERE id = ?").Bind(1, runId).Run();
+	}
+
+	FlowRun::FlowRun(const FlowGraph& flow, FlowContext context, EventHandler onEvent, FlowRunStore* store, std::string conversationId)
+		: flow(flow), context(std::move(context)), onEvent(std::move(onEvent)), store(store), conversationId(std::move(conversationId))
+	{
+		this->context.cancel = &cancel;
+		working.runId = RandomId();
+		published = working;
+		thread = std::jthread([this](std::stop_token stop) { Loop(stop); });
+	}
+
+	FlowRun::~FlowRun()
+	{
+		cancel = true;
+		thread.request_stop();
+		wake.notify_all();
+	}
+
+	void FlowRun::Post(std::function<void()> command)
+	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			commands.push_back(std::move(command));
+			busy = true;
+		}
+		wake.notify_all();
+	}
+
+	void FlowRun::Loop(std::stop_token stop)
+	{
+		for (;;)
+		{
+			std::function<void()> command;
+			{
+				std::unique_lock<std::mutex> lock(mutex);
+				wake.wait(lock, stop, [this] { return !commands.empty(); });
+				if (stop.stop_requested())
+					return;
+				command = std::move(commands.front());
+				commands.pop_front();
+			}
+			command();
+			std::lock_guard<std::mutex> lock(mutex);
+			busy = !commands.empty();
+			if (!busy)
+				stopped.notify_all();
+		}
+	}
+
+	void FlowRun::Start()
+	{
+		Post([this]
+		{
+			working.values.insert(context.values.begin(), context.values.end());
+			working.pending = { kStartNodeId };
+			working.status = RunStatus::Running;
+			Advance();
+		});
+	}
+
+	void FlowRun::Resume(const RunSnapshot& snapshot)
+	{
+		Post([this, snapshot]
+		{
+			working = snapshot;
+			for (const auto& [key, value] : context.values)
+				working.values.emplace(key, value);   // saved values win over the starting ones
+		});
+	}
+
+	void FlowRun::Decide(bool approved, std::string note)
+	{
+		Post([this, approved, note = std::move(note)]
+		{
+			if (working.status != RunStatus::Waiting)
+				return;
+			context.decision = approved ? "approved" : "rejected";
+			context.decisionNote = note;
+			working.status = RunStatus::Running;
+			Advance();
+		});
+	}
+
+	void FlowRun::Continue()
+	{
+		Post([this]
+		{
+			if (working.status != RunStatus::Paused)
+				return;
+			working.status = RunStatus::Running;
+			Advance();
+		});
+	}
+
+	void FlowRun::Cancel()
+	{
+		cancel = true;
+		Post([this]
+		{
+			if (working.status != RunStatus::Finished && working.status != RunStatus::Cancelled)
+				Finish(RunStatus::Cancelled, "Stopped");
+		});
+	}
+
+	void FlowRun::WaitUntilStopped()
+	{
+		std::unique_lock<std::mutex> lock(mutex);
+		stopped.wait(lock, [this] { return !busy; });
+	}
+
+	RunSnapshot FlowRun::Snapshot() const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		return published;
+	}
+
+	RunStatus FlowRun::Status() const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		return published.status;
+	}
+
+	void FlowRun::Publish()
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		published = working;
+	}
+
+	// Runs nodes until one waits, fails, the flow ends or the run is cancelled.
+	void FlowRun::Advance()
+	{
+		context.values = working.values;
+		while (!working.pending.empty())
+		{
+			if (cancel)
+			{
+				Finish(RunStatus::Cancelled, "Stopped");
+				return;
+			}
+			const NodeId nodeId = working.pending.front();
+			const FlowNode* node = flow.Find(nodeId);
+			if (node == nullptr)
+			{
+				working.pending.pop_front();
+				continue;
+			}
+			int& visits = working.visits[nodeId];
+			if (visits >= node->maxVisits && working.states[nodeId] != NodeState::Ready)
+			{
+				SetNodeState(nodeId, NodeState::Error, "Ran " + std::to_string(visits) + " times; the flow allows " + std::to_string(node->maxVisits));
+				Finish(RunStatus::Paused, working.message);
+				return;
+			}
+			if (working.states[nodeId] != NodeState::Ready)
+				++visits;   // a waiting node answering its decision is the same visit
+			SetNodeState(nodeId, NodeState::Running);
+			NodeResult result = NodeState::Error;
+			try
+			{
+				result = const_cast<FlowNode*>(node)->Execute(context);
+			}
+			catch (const std::exception& error)
+			{
+				result = NodeResult(std::string("Failed: ") + error.what());
+			}
+			working.values = context.values;
+			if (result.state == NodeState::Ready)
+			{
+				SetNodeState(nodeId, NodeState::Ready, result.message);
+				Finish(RunStatus::Waiting, result.message);
+				return;
+			}
+			if (result.state == NodeState::Error || result.state == NodeState::Idle || result.state == NodeState::Running)
+			{
+				--visits;   // trying again with Continue is not another pass
+				SetNodeState(nodeId, NodeState::Error, result.message.empty() ? "Failed" : result.message);
+				Finish(RunStatus::Paused, working.message);
+				return;
+			}
+			working.pending.pop_front();
+			std::vector<NodeId> next;
+			for (const NodeLink& connection : node->connections)
+				if (connection.outputPin == result.outputPin)
+					next.push_back(connection.target);
+			if (next.empty() && node->NeedsSuccessor())
+			{
+				working.pending.push_front(nodeId);
+				--visits;
+				SetNodeState(nodeId, NodeState::Error, (result.message.empty() ? "" : result.message + " - ") + "No next step linked to this output");
+				Finish(RunStatus::Paused, working.message);
+				return;
+			}
+			if (result.logWarning && !result.message.empty())
+				Log(LogLevel::Warning, node->name + ": " + result.message);
+			SetNodeState(nodeId, result.state, result.message);
+			for (const NodeId target : next)
+			{
+				working.pending.push_back(target);
+				working.states[target] = NodeState::Idle;
+			}
+			Publish();
+			SaveCheckpoint();
+		}
+		Finish(RunStatus::Finished);
+	}
+
+	void FlowRun::Finish(RunStatus status, const std::string& message)
+	{
+		working.status = status;
+		working.message = message;
+		Publish();
+		SaveCheckpoint();
+		if (onEvent)
+			onEvent({ 0, NodeState::Idle, status, message });
+	}
+
+	void FlowRun::SetNodeState(NodeId node, NodeState state, const std::string& message)
+	{
+		working.states[node] = state;
+		if (state == NodeState::Error || state == NodeState::Ready)
+			working.message = message;
+		Publish();
+		if (onEvent)
+			onEvent({ node, state, working.status, message });
+	}
+
+	void FlowRun::SaveCheckpoint()
+	{
+		if (store == nullptr)
+			return;
+		try
+		{
+			store->Save(flow.name, conversationId, working);
+		}
+		catch (const std::exception& error)
+		{
+			Log(LogLevel::Warning, std::string("Saving the run failed: ") + error.what());
+		}
+	}
+}

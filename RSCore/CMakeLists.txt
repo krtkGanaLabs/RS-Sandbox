@@ -62,6 +62,11 @@ add_library(RSCore STATIC
     Storage/RedSquirrelRepositoryStore.cpp
     Storage/RedSquirrelSymbolStore.cpp
     Storage/RedSquirrelWorkingSetStore.cpp
+    Flow/RedSquirrelFlowGraph.cpp
+    Flow/RedSquirrelFlowNode.cpp
+    Flow/RedSquirrelFlowRegistry.cpp
+    Flow/RedSquirrelFlowRun.cpp
+    Flow/RedSquirrelFlowXml.cpp
     Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelDocumentSplitter.cpp
     Index/RedSquirrelFactsCodec.cpp
@@ -77,6 +82,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/Common"
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Flow"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
     "${CMAKE_CURRENT_SOURCE_DIR}/Overview"
     "${CMAKE_CURRENT_SOURCE_DIR}/Retrieval"
@@ -98,6 +104,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelHashTests.cpp
         Tests/RedSquirrelCppParserTests.cpp
         Tests/RedSquirrelDocumentTests.cpp
+        Tests/RedSquirrelFlowTests.cpp
         Tests/RedSquirrelIndexPipelineTests.cpp
         Tests/RedSquirrelIndexTests.cpp
         Tests/RedSquirrelOverviewTests.cpp
