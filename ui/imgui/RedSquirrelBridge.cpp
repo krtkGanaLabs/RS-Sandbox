@@ -546,3 +546,42 @@ void RedSquirrelBridge::PrepareReview(const std::string& repoId, const std::stri
 }
 
 }  // namespace redsquirrel
+
+namespace redsquirrel {
+
+Json RedSquirrelBridge::LocalModelSettingsJson() const {
+    Json settings = Json::object();
+    if (RSCore::Instance().IsRunning())
+        if (const std::optional<std::string> saved = RSCore::Instance().AppConfig().Get("local_model"))
+            settings = Json::parse(*saved, nullptr, false);
+    return settings.is_object() ? settings : Json::object();
+}
+
+void RedSquirrelBridge::SaveLocalModelSettings(const Json& settings) {
+    if (RSCore::Instance().IsRunning() && settings.is_object())
+        RSCore::Instance().AppConfig().Set("local_model", settings.dump());
+}
+
+void RedSquirrelBridge::StartLocalModel() {
+    const Json saved = LocalModelSettingsJson();
+    LocalModelSettings settings;
+    settings.program = FromUtf8(saved.value("program", ""));
+    settings.model = FromUtf8(saved.value("model", ""));
+    settings.useGpu = saved.value("use_gpu", true);
+    settings.contextTokens = saved.value("context", 8192);
+    settings.threads = saved.value("threads", 0);
+    settings.port = saved.value("port", 8080);
+    settings.sha256 = saved.value("sha256", "");
+    Enqueue([this, settings] {
+        std::string error;
+        if (!localModel_.Start(settings, error))
+            return Failure(EventType::LocalModel, error);
+        return Answer(EventType::LocalModel, { { "status", "running" }, { "address", localModel_.Address() } });
+    });
+}
+
+void RedSquirrelBridge::StopLocalModel() {
+    localModel_.Stop();
+}
+
+}  // namespace redsquirrel

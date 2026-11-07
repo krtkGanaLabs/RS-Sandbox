@@ -71,6 +71,20 @@ namespace redsquirrel
 		void DrawKeys(const RedSquirrelTheme& theme);
 		void DrawAppearance();
 		void DrawChanges(const RedSquirrelTheme& theme);
+		void DrawLocalModel(const RedSquirrelTheme& theme);
+		struct LocalModelEdit
+		{
+			std::array<char, 512> program{};
+			std::array<char, 512> model{};
+			bool useGpu = true;
+			int context = 8192;
+			int threads = 0;
+			int port = 8080;
+			std::array<char, 80> sha256{};
+			bool loaded = false;
+		};
+		LocalModelEdit localModel;
+		std::string localModelMessage;
 		void SaveAppearance();
 		void HandOverSavedKeys();
 

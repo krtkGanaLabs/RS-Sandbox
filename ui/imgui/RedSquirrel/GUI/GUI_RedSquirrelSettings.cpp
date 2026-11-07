@@ -52,6 +52,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSettings::OnEvent(const Event& event)
 	{
+		if (event.type == EventType::LocalModel)
+			localModelMessage = event.ok ? "Running at " + event.payload.value("address", "") : event.error;
 		if (!event.ok && !event.error.empty() && (event.type == EventType::SetApiKey || event.type == EventType::SaveProviders))
 			lastMessage = event.error;
 		if (event.ok && event.type == EventType::SaveProviders)
@@ -147,6 +149,11 @@ namespace redsquirrel
 			if (ImGui::BeginTabItem("Keys"))
 			{
 				DrawKeys(theme);
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem("Local model"))
+			{
+				DrawLocalModel(theme);
 				ImGui::EndTabItem();
 			}
 			if (ImGui::BeginTabItem("Changes"))
@@ -373,6 +380,88 @@ namespace redsquirrel
 		file << updated;
 		if (!file)
 			lastMessage = "Could not save " + appearanceFile.string();
+	}
+
+	void GUI_RedSquirrelSettings::DrawLocalModel(const RedSquirrelTheme& theme)
+	{
+		const auto copy = [](auto& target, const std::string& text) { std::snprintf(target.data(), target.size(), "%s", text.c_str()); };
+		if (!localModel.loaded)
+		{
+			const Json saved = bridge.LocalModelSettingsJson();
+			copy(localModel.program, saved.value("program", ""));
+			copy(localModel.model, saved.value("model", ""));
+			localModel.useGpu = saved.value("use_gpu", true);
+			localModel.context = saved.value("context", 8192);
+			localModel.threads = saved.value("threads", 0);
+			localModel.port = saved.value("port", 8080);
+			copy(localModel.sha256, saved.value("sha256", ""));
+			localModel.loaded = true;
+		}
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+			"A model on this PC, through llama.cpp's llama-server. Build it with tools/local-models; the model file is yours to add.");
+		ImGui::Spacing();
+		bool changed = false;
+		changed |= ImGui::InputTextWithHint("llama-server", "...\\RedSquirrel\\llama\\cuda\\llama-server.exe", localModel.program.data(), localModel.program.size());
+		changed |= ImGui::InputTextWithHint("Model file", "...\\models\\Phi-4-mini-instruct-Q4_K_M.gguf", localModel.model.data(), localModel.model.size());
+		if (ImGui::RadioButton("Graphics card (all layers)", localModel.useGpu))
+		{
+			localModel.useGpu = true;
+			changed = true;
+		}
+		ImGui::SameLine();
+		if (ImGui::RadioButton("Processor only", !localModel.useGpu))
+		{
+			localModel.useGpu = false;
+			changed = true;
+		}
+		if (!localModel.useGpu)
+		{
+			changed |= ImGui::InputInt("Threads", &localModel.threads);
+			ImGui::SameLine();
+			ImGui::TextDisabled("0 = performance cores (%d here)%s", RecommendedThreads(), CpuHasAvx2() ? "" : "; no AVX2 on this CPU");
+		}
+		changed |= ImGui::InputInt("Context (tokens)", &localModel.context, 1024);
+		changed |= ImGui::InputInt("Port", &localModel.port);
+		changed |= ImGui::InputTextWithHint("SHA-256", "optional: the model must have this hash", localModel.sha256.data(), localModel.sha256.size());
+		if (changed)
+			bridge.SaveLocalModelSettings({ { "program", std::string(localModel.program.data()) }, { "model", std::string(localModel.model.data()) },
+				{ "use_gpu", localModel.useGpu }, { "context", localModel.context }, { "threads", localModel.threads }, { "port", localModel.port },
+				{ "sha256", std::string(localModel.sha256.data()) } });
+
+		ImGui::Spacing();
+		const LocalModelServer::Status state = bridge.LocalModelState();
+		ImGui::Text("Status: %s", LocalModelStatusName(state));
+		ImGui::SameLine();
+		ImGui::BeginDisabled(state == LocalModelServer::Status::Starting);
+		if (state == LocalModelServer::Status::Running ? ImGui::Button(ICON_FA_STOP "  Stop") : ImGui::Button(ICON_FA_PLAY "  Start"))
+		{
+			if (state == LocalModelServer::Status::Running)
+				bridge.StopLocalModel();
+			else
+			{
+				localModelMessage = "Loading the model...";
+				bridge.StartLocalModel();
+			}
+		}
+		ImGui::EndDisabled();
+		if (state == LocalModelServer::Status::Running)
+		{
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_PLUS "  Add to models"))
+			{
+				ProviderEdit edit;
+				std::snprintf(edit.name.data(), edit.name.size(), "Local");
+				edit.kind = 1;   // chat completions
+				copy(edit.baseUrl, bridge.LocalModelAddress());
+				copy(edit.model, "local");
+				edit.tools = false;   // small models call tools badly; they answer from the context
+				edits.push_back(edit);
+				editsChanged = true;
+				localModelMessage = "Added to Models; save it there.";
+			}
+		}
+		if (!localModelMessage.empty())
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", localModelMessage.c_str());
 	}
 
 	void GUI_RedSquirrelSettings::DrawChanges(const RedSquirrelTheme& theme)

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelLocalModel.h"
 #include "nlohmann/json.hpp"
 
 namespace redsquirrel {
@@ -60,6 +61,7 @@ enum class EventType {
     SaveProviders,
     Explain,
     Review,
+    LocalModel,
 };
 
 struct Event {
@@ -115,6 +117,14 @@ public:
     // Writes the review of head against base (empty: main, then master) as a .rsreview.md in the share
     // folder; the answer carries its path.
     void PrepareReview(const std::string& repoId, const std::string& base, const std::string& head);
+    // The local model server (llama-server): its saved settings, starting it on the worker (it can take a
+    // while to load), stopping it, and where it is. The answer to Start carries status and address.
+    Json LocalModelSettingsJson() const;
+    void SaveLocalModelSettings(const Json& settings);
+    void StartLocalModel();
+    void StopLocalModel();
+    LocalModelServer::Status LocalModelState() const { return localModel_.State(); }
+    std::string LocalModelAddress() const { return localModel_.Address(); }
     // Where an approved change goes: "commit" (a commit on an llmgen/ branch) or "working_tree"
     // (uncommitted on the current branch, for Visual Studio's Git Changes). UI thread, immediate.
     std::string ApplyMode() const;
@@ -152,6 +162,7 @@ private:
     std::vector<Event> events_;
     std::atomic<int> in_flight_{0};
     std::map<std::string, std::vector<std::string>> undone_;   // per repository, newest last; worker thread only
+    LocalModelServer localModel_;      // before the worker, so a start in progress ends before it goes away
     std::jthread worker_;              // last: stops before what the jobs use goes away
 };
 
