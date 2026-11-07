@@ -24,10 +24,12 @@ namespace redsquirrel
 	struct ProviderEdit
 	{
 		std::array<char, 64> name{};
-		int kind = 0;                    // 0 Anthropic (Claude), 1 chat completions
+		int kind = 0;                    // index into the kind names: Claude, chat completions, M365 Copilot
 		std::array<char, 256> baseUrl{};
 		std::array<char, 128> model{};
 		std::array<char, 64> apiKeyEnv{};
+		bool tools = true;
+		Json kept;                       // the row as loaded, so settings the table does not show survive a save
 	};
 
 	struct ModelRow

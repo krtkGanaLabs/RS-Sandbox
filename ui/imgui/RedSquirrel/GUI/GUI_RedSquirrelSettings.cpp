@@ -12,6 +12,20 @@
 
 namespace redsquirrel
 {
+	namespace
+	{
+		const char* const kKindNames[] = { "anthropic", "chat-completions", "m365-copilot" };
+		const char* const kKindLabels[] = { "Claude (Messages)", "Chat completions", "M365 Copilot (text only)" };
+
+		int KindIndex(const std::string& name)
+		{
+			for (int index = 0; index < 3; ++index)
+				if (name == kKindNames[index])
+					return index;
+			return 1;
+		}
+	}
+
 	GUI_RedSquirrelSettings::GUI_RedSquirrelSettings(RedSquirrelBridge& bridgeToUse)
 		: bridge(bridgeToUse)
 	{
@@ -61,7 +75,9 @@ namespace redsquirrel
 					ProviderEdit edit;
 					const auto copy = [](auto& target, const std::string& text) { std::snprintf(target.data(), target.size(), "%s", text.c_str()); };
 					copy(edit.name, row.value("name", ""));
-					edit.kind = row.value("kind", "") == "anthropic" ? 0 : 1;
+					edit.kind = KindIndex(row.value("kind", ""));
+					edit.tools = row.value("tools", true);
+					edit.kept = row;
 					copy(edit.baseUrl, row.value("base_url", ""));
 					copy(edit.model, row.value("model", ""));
 					copy(edit.apiKeyEnv, row.value("api_key_env", ""));
@@ -152,15 +168,15 @@ namespace redsquirrel
 			"The models the chat can use; the first is the default. Claude (Messages API), or any server that speaks "
 			"chat completions (Copilot-style endpoints, a local llama.cpp server). Keys go in the Keys tab.");
 		ImGui::Spacing();
-		static const char* kinds[] = { "Claude (Messages)", "Chat completions" };
 		int removeAt = -1;
-		if (ImGui::BeginTable("##RedSquirrelModels", 7, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
+		if (ImGui::BeginTable("##RedSquirrelModels", 8, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
 			ImGui::TableSetupColumn("Name");
 			ImGui::TableSetupColumn("Kind");
 			ImGui::TableSetupColumn("Address");
 			ImGui::TableSetupColumn("Model");
 			ImGui::TableSetupColumn("Key variable");
+			ImGui::TableSetupColumn("Tools", ImGuiTableColumnFlags_WidthFixed);
 			ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
 			ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
 			ImGui::TableHeadersRow();
@@ -174,7 +190,7 @@ namespace redsquirrel
 				editsChanged |= ImGui::InputText("##name", edit.name.data(), edit.name.size());
 				ImGui::TableNextColumn();
 				ImGui::SetNextItemWidth(-1.0f);
-				editsChanged |= ImGui::Combo("##kind", &edit.kind, kinds, 2);
+				editsChanged |= ImGui::Combo("##kind", &edit.kind, kKindLabels, 3);
 				ImGui::TableNextColumn();
 				ImGui::SetNextItemWidth(-1.0f);
 				editsChanged |= ImGui::InputTextWithHint("##url", "https://api.anthropic.com", edit.baseUrl.data(), edit.baseUrl.size());
@@ -184,6 +200,17 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				ImGui::SetNextItemWidth(-1.0f);
 				editsChanged |= ImGui::InputTextWithHint("##key", "empty: no key", edit.apiKeyEnv.data(), edit.apiKeyEnv.size());
+				ImGui::TableNextColumn();
+				ImGui::BeginDisabled(edit.kind == 2);   // M365 Copilot never calls tools
+				bool tools = edit.tools && edit.kind != 2;
+				if (ImGui::Checkbox("##tools", &tools))
+				{
+					edit.tools = tools;
+					editsChanged = true;
+				}
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip(edit.kind == 2 ? "M365 Copilot answers with text only" : "Let this model call the code tools; off for text-only models");
+				ImGui::EndDisabled();
 
 				ImGui::TableNextColumn();
 				const std::string name(edit.name.data());
@@ -245,9 +272,17 @@ namespace redsquirrel
 	{
 		Json rows = Json::array();
 		for (const ProviderEdit& edit : edits)
-			rows.push_back({ { "name", std::string(edit.name.data()) }, { "kind", edit.kind == 0 ? "anthropic" : "chat-completions" },
-				{ "base_url", std::string(edit.baseUrl.data()) }, { "model", std::string(edit.model.data()) },
-				{ "api_key_env", std::string(edit.apiKeyEnv.data()) } });
+		{
+			Json row = edit.kept.is_object() ? edit.kept : Json::object();   // stream, retries and the rest stay as they were
+			row.erase("has_key");
+			row["name"] = std::string(edit.name.data());
+			row["kind"] = kKindNames[edit.kind];
+			row["base_url"] = std::string(edit.baseUrl.data());
+			row["model"] = std::string(edit.model.data());
+			row["api_key_env"] = std::string(edit.apiKeyEnv.data());
+			row["tools"] = edit.tools;
+			rows.push_back(std::move(row));
+		}
 		bridge.SaveProviders(rows);
 	}
 
