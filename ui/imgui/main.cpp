@@ -10,7 +10,6 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <tchar.h>
-#include <pybind11/embed.h>
 #include <string>
 #include <filesystem>
 
@@ -19,6 +18,7 @@
 #include "imgui_impl_dx11.h"
 
 #include "GUI_RedSquirrelFonts.h"
+#include "RedSquirrelPythonRuntime.h"
 #include "GUI_RedSquirrelMainWindow.h"
 #include "RedSquirrelBridge.h"
 #include "resource.h"
@@ -36,22 +36,9 @@ static void CleanupDeviceD3D();
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-static void AddPythonPath() {
-    try {
-        // REDSQUIRREL_SRC overrides the source tree CMake points at.
-        wchar_t custom[1024] = {};
-        const DWORD length = ::GetEnvironmentVariableW(L"REDSQUIRREL_SRC", custom, 1024);
-        const std::filesystem::path src = (length > 0 && length < 1024) ? std::filesystem::path(custom)
-                                                                        : std::filesystem::path(REDSQUIRREL_PYTHON_SRC);
-        pybind11::module_::import("sys").attr("path").attr("insert")(0, src.string());
-    } catch (...) {
-    }
-}
 
 static int RunApp(bool embedded) {
-    pybind11::scoped_interpreter python;
-    AddPythonPath();
-    pybind11::gil_scoped_release release;
+    redsquirrel::RedSquirrelPythonRuntime python;   // before the bridge, so it outlives it
     ImGui_ImplWin32_EnableDpiAwareness();
 
     const HICON icon = ::LoadIconW(GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_REDSQUIRREL));

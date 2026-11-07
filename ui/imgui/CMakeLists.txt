@@ -107,10 +107,12 @@ add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp 
 target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Atlas")
 target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme)
 
-add_executable(RedSquirrelApp WIN32
-    main.cpp
+# Everything RedSquirrel draws, plus the Python bridge. ImGui itself is NOT in here:
+# the standalone app compiles its own copy, and inside APACE the plugin uses APACE's.
+add_library(RedSquirrelUI STATIC
     RedSquirrelBridge.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelHostedAssistant.cpp
     RedSquirrel/GUI/GUI_RedSquirrelSidebar.cpp
     RedSquirrel/GUI/GUI_RedSquirrelGraphCanvas.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlas.cpp
@@ -123,43 +125,9 @@ add_executable(RedSquirrelApp WIN32
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
-    RedSquirrel.rc
-
-    "${IMGUI_DIR}/imgui.cpp"
-    "${IMGUI_DIR}/imgui_draw.cpp"
-    "${IMGUI_DIR}/imgui_tables.cpp"
-    "${IMGUI_DIR}/imgui_widgets.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
+    RedSquirrel/Platform/RedSquirrelPythonRuntime.cpp
 )
-
-add_executable(RedSquirrelHostStub WIN32
-    standalone_host.cpp
-    RedSquirrelBridge.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelSidebar.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelGraphCanvas.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelAtlas.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelChat.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
-    RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
-    RedSquirrel/Platform/RedSquirrelCredentials.cpp
-    RedSquirrel.rc
-
-    "${IMGUI_DIR}/imgui.cpp"
-    "${IMGUI_DIR}/imgui_draw.cpp"
-    "${IMGUI_DIR}/imgui_tables.cpp"
-    "${IMGUI_DIR}/imgui_widgets.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
-)
-
-target_include_directories(RedSquirrelApp PRIVATE
+target_include_directories(RedSquirrelUI PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${REDSQUIRREL_EMBEDDED_DIR}"
     "${REDSQUIRREL_ASSETS}/Fonts"
@@ -168,30 +136,37 @@ target_include_directories(RedSquirrelApp PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform"
     "${NLOHMANN_INCLUDE_DIR}"
     "${IMGUI_DIR}"
-    "${IMGUI_DIR}/backends"
+)
+target_compile_definitions(RedSquirrelUI PRIVATE
+    REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
+    UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+add_dependencies(RedSquirrelUI RedSquirrelEmbeddedAssets)
+target_link_libraries(RedSquirrelUI PUBLIC RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat pybind11::embed)
+
+set(REDSQUIRREL_IMGUI_SOURCES
+    "${IMGUI_DIR}/imgui.cpp"
+    "${IMGUI_DIR}/imgui_draw.cpp"
+    "${IMGUI_DIR}/imgui_tables.cpp"
+    "${IMGUI_DIR}/imgui_widgets.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
+    "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
 )
 
-target_include_directories(RedSquirrelHostStub PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${REDSQUIRREL_EMBEDDED_DIR}"
-    "${REDSQUIRREL_ASSETS}/Fonts"
-    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/GUI"
-    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Mascot"
-    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform"
-    "${NLOHMANN_INCLUDE_DIR}"
-    "${IMGUI_DIR}"
-    "${IMGUI_DIR}/backends"
-)
-
-add_dependencies(RedSquirrelApp RedSquirrelEmbeddedAssets)
-add_dependencies(RedSquirrelHostStub RedSquirrelEmbeddedAssets)
-target_link_libraries(RedSquirrelApp PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
-target_link_libraries(RedSquirrelHostStub PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat d3d11 dxgi d3dcompiler pybind11::embed)
+add_executable(RedSquirrelApp WIN32 main.cpp RedSquirrel.rc ${REDSQUIRREL_IMGUI_SOURCES})
+add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp RedSquirrel.rc ${REDSQUIRREL_IMGUI_SOURCES})
+foreach(target RedSquirrelApp RedSquirrelHostStub)
+    target_include_directories(${target} PRIVATE "${IMGUI_DIR}/backends")
+    target_compile_definitions(${target} PRIVATE
+        REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
+        UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(${target} PRIVATE RedSquirrelUI d3d11 dxgi d3dcompiler)
+endforeach()
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
     # narrow encoding still mangles anything the backend returns if a literal
     # ever gains one.
+    target_compile_options(RedSquirrelUI PRIVATE /W4 /permissive- /utf-8 /MP)
     target_compile_options(RedSquirrelApp PRIVATE /W4 /permissive- /utf-8 /MP)
     target_compile_options(RedSquirrelHostStub PRIVATE /W4 /permissive- /utf-8 /MP)
     set_property(TARGET RedSquirrelApp PROPERTY VS_DPI_AWARE "PerMonitor")
@@ -200,22 +175,6 @@ else()
     target_compile_options(RedSquirrelApp PRIVATE -Wall -Wextra)
     target_compile_options(RedSquirrelHostStub PRIVATE -Wall -Wextra)
 endif()
-
-target_compile_definitions(RedSquirrelApp PRIVATE
-    REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
-    UNICODE
-    _UNICODE
-    WIN32_LEAN_AND_MEAN
-    NOMINMAX
-)
-
-target_compile_definitions(RedSquirrelHostStub PRIVATE
-    REDSQUIRREL_PYTHON_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../../src"
-    UNICODE
-    _UNICODE
-    WIN32_LEAN_AND_MEAN
-    NOMINMAX
-)
 
 install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
 
