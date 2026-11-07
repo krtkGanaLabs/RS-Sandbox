@@ -2,6 +2,9 @@
 
 For trying a local model before RedSquirrel uses one. Nothing here is needed to build RedSquirrel.
 
+Quickest: `.\Get-LlamaServer.ps1` (or `-Cpu`) downloads llama.cpp's own prebuilt server for the installed NVIDIA driver;
+no CUDA Toolkit needed. Then go to step 3. To build from source instead:
+
 1. Clone llama.cpp once (MIT): `git clone https://github.com/ggml-org/llama.cpp D:\src\llama.cpp`
 2. Build: `.\Build-LlamaServer.ps1 -Source D:\src\llama.cpp` (NVIDIA, CUDA 12.8+ for RTX 50 series) or add `-Cpu` for laptops.
    The result goes to `%LOCALAPPDATA%\RedSquirrel\llama\cuda` (or `cpu`) and includes the CUDA runtime DLLs,

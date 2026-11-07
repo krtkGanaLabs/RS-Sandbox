@@ -1,0 +1,63 @@
+<#
+.SYNOPSIS
+  Downloads llama.cpp's own prebuilt llama-server for Windows (MIT) into
+  %LOCALAPPDATA%\RedSquirrel\llama\cuda (or \cpu), so no CUDA Toolkit or build is needed.
+  Only the NVIDIA driver must be installed. Building from source stays possible with Build-LlamaServer.ps1.
+
+.EXAMPLE
+  .\Get-LlamaServer.ps1          # CUDA build that the installed driver supports
+  .\Get-LlamaServer.ps1 -Cpu     # CPU build, for laptops
+#>
+param(
+    [switch] $Cpu,
+    [string] $Output = (Join-Path $env:LOCALAPPDATA "RedSquirrel\llama")
+)
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is much faster without the progress bar
+
+$release = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest" -Headers @{ "User-Agent" = "RedSquirrel" }
+Write-Host "llama.cpp release: $($release.tag_name)"
+$assets = $release.assets | Where-Object { $_.name -like "*.zip" -and $_.name -match "win" -and $_.name -match "x64" }
+
+if ($Cpu) {
+    $main = $assets | Where-Object { $_.name -match "cpu" -and $_.name -notmatch "cuda|vulkan|hip|sycl|arm|cudart" } | Select-Object -First 1
+    $runtime = $null
+    $flavour = "cpu"
+} else {
+    $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if (-not $smi) { throw "nvidia-smi not found: is the NVIDIA driver installed?" }
+    $driverCuda = [version]((& nvidia-smi | Select-String "CUDA Version:\s+([\d.]+)").Matches[0].Groups[1].Value)
+    Write-Host "Driver supports CUDA up to $driverCuda"
+    $cudaBuilds = $assets | Where-Object { $_.name -match "cuda-?([\d.]+)" -and $_.name -notmatch "^cudart" } | ForEach-Object {
+        $null = $_.name -match "cuda-?(\d+\.\d+)"
+        [pscustomobject]@{ Asset = $_; Cuda = [version]$Matches[1] }
+    } | Where-Object { $_.Cuda -le $driverCuda } | Sort-Object Cuda -Descending
+    if (-not $cudaBuilds) { throw "No CUDA build in $($release.tag_name) fits a driver with CUDA $driverCuda; update the driver" }
+    $chosen = $cudaBuilds[0]
+    $main = $chosen.Asset
+    $runtime = $assets | Where-Object { $_.name -match "^cudart" -and $_.name -match [regex]::Escape("cuda-$($chosen.Cuda)") } | Select-Object -First 1
+    if ($chosen.Cuda -lt [version]"12.8") {
+        Write-Warning "This build uses CUDA $($chosen.Cuda); RTX 50 series cards are best with 12.8 or later (it still runs, the first load may be slower)."
+    }
+    $flavour = "cuda"
+}
+if (-not $main) { throw "No matching Windows build in $($release.tag_name); names were: $(($assets | ForEach-Object name) -join ', ')" }
+
+$target = Join-Path $Output $flavour
+New-Item -ItemType Directory -Force -Path $target | Out-Null
+$temp = Join-Path $env:TEMP "redsquirrel-llama"
+New-Item -ItemType Directory -Force -Path $temp | Out-Null
+foreach ($asset in @($main, $runtime) | Where-Object { $_ }) {
+    $zip = Join-Path $temp $asset.name
+    Write-Host "Downloading $($asset.name) ($([math]::Round($asset.size / 1MB)) MB)"
+    Invoke-WebRequest $asset.browser_download_url -OutFile $zip -Headers @{ "User-Agent" = "RedSquirrel" }
+    Expand-Archive $zip -DestinationPath $target -Force
+}
+$server = Get-ChildItem $target -Recurse -Filter "llama-server.exe" | Select-Object -First 1
+if (-not $server) { throw "The download has no llama-server.exe" }
+if ($server.DirectoryName -ne $target) {
+    Get-ChildItem $server.DirectoryName | Copy-Item -Destination $target -Force -Recurse   # flat folder, as the scripts expect
+}
+Set-Content -Path (Join-Path $target "release.txt") -Value "$($release.tag_name) $($main.name)"
+Write-Host "Ready: $(Join-Path $target 'llama-server.exe')" -ForegroundColor Green
+& (Join-Path $target "llama-server.exe") --version 2>&1 | Select-Object -First 3
