@@ -66,6 +66,14 @@ namespace redsquirrel
 		void SetOpenPicture(std::function<void(const std::string&, const std::string&)> open) { openPicture = std::move(open); }
 		void SetOpenDiff(std::function<void(const std::string&, const std::vector<DiffFile>&)> open) { openDiff = std::move(open); }
 		void SetOpenTrace(std::function<void(const std::string&)> open) { openTrace = std::move(open); }
+		// What keeps running while you chat (an index, a flow run elsewhere): shown as a tray above the input.
+		struct BackgroundTask
+		{
+			std::string label;
+			MascotHead state = MascotHead::Working;
+			std::function<void()> open;   // a click on it; may be empty
+		};
+		void SetBackgroundTasks(std::function<std::vector<BackgroundTask>()> tasks) { backgroundTasks = std::move(tasks); }
 		// Called when a conversation was created or got a new reply, so lists can refresh.
 		void SetConversationsChanged(std::function<void()> changed) { conversationsChanged = std::move(changed); }
 		const std::string& SelectedModel() const { return selectedModel; }
@@ -144,6 +152,8 @@ namespace redsquirrel
 		void DrawPicture(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index);
 		std::function<void(const std::string&, const std::vector<DiffFile>&)> openDiff;
 		std::function<void(const std::string&)> openTrace;
+		std::function<std::vector<BackgroundTask>()> backgroundTasks;
+		void DrawBackgroundTray(const RedSquirrelTheme& theme);
 		std::function<void()> conversationsChanged;
 		ImFont* codeFont = nullptr;
 		std::map<size_t, PlanView> plans;                                   // by timeline entry

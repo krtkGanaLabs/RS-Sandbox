@@ -457,11 +457,11 @@ namespace redsquirrel
 			mascot.SetMood(phase ? GUI_RedSquirrelMascot::MoodForPhase(*phase) : MascotMood::Thinking, now);
 		}
 		else if (last && last->decision)
-			mascot.SetMood(MascotMood::Review, now);
+			mascot.SetMood(MascotMood::Waiting, now);   // ears up: it needs you
 		else if (last && last->failed)
 			mascot.SetMood(MascotMood::Failed, now);
 		else if (last && last->cancelled)
-			mascot.SetMood(MascotMood::Idle, now);
+			mascot.SetMood(MascotMood::Paused, now);
 		else if (wasBusy)
 		{
 			mascot.SetMood(MascotMood::Done, now);
@@ -487,10 +487,42 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
 			DrawMessages(theme);
 		ImGui::EndChild();
+		DrawBackgroundTray(theme);
 		DrawContextChips(theme);
 		DrawPills(theme);
 		DrawInput(theme);
 		ImGui::End();
+	}
+
+	// The tray: one chip per thing running in the background, each with a small head that says how it is going.
+	void GUI_RedSquirrelChat::DrawBackgroundTray(const RedSquirrelTheme& theme)
+	{
+		if (!backgroundTasks)
+			return;
+		const std::vector<BackgroundTask> tasks = backgroundTasks();
+		if (tasks.empty())
+			return;
+		const float head = ImGui::GetTextLineHeight() * 1.25f;
+		for (size_t index = 0; index < tasks.size(); ++index)
+		{
+			const BackgroundTask& task = tasks[index];
+			ImGui::PushID(static_cast<int>(index));
+			const ImVec2 textSize = ImGui::CalcTextSize(task.label.c_str());
+			const ImVec2 chip(head + textSize.x + theme.metrics.Scaled(22.0f), head + theme.metrics.Scaled(8.0f));
+			if (index > 0 && ImGui::GetContentRegionAvail().x > chip.x)
+				ImGui::SameLine();
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			if (ImGui::InvisibleButton("##task", chip) && task.open)
+				task.open();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(origin, ImVec2(origin.x + chip.x, origin.y + chip.y),
+				ToU32(theme.Get(ImGui::IsItemHovered() ? Token::CardEnd : Token::Surface2)), chip.y * 0.5f);
+			GUI_RedSquirrelMascot::DrawHead(drawList, ImVec2(origin.x + theme.metrics.Scaled(6.0f), origin.y + (chip.y - head) * 0.5f), head, task.state,
+				theme, ImGui::GetTime());
+			drawList->AddText(ImVec2(origin.x + head + theme.metrics.Scaled(12.0f), origin.y + (chip.y - textSize.y) * 0.5f),
+				ToU32(theme.Get(task.state == MascotHead::Waiting ? Token::Warning : Token::TextSecondary)), task.label.c_str());
+			ImGui::PopID();
+		}
 	}
 
 	void GUI_RedSquirrelChat::DrawMessages(const RedSquirrelTheme& theme)
@@ -776,6 +808,17 @@ namespace redsquirrel
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
 		Card(theme, false, width, [&] {
+			{
+				const MascotHead state = entry.failed ? MascotHead::Failed : entry.cancelled ? MascotHead::Paused
+					: entry.decision ? MascotHead::Waiting : !entry.streaming ? MascotHead::Done
+					: entry.phases.empty() || entry.phases.back().phase == Phase::Thinking || entry.phases.back().phase == Phase::Planning ? MascotHead::Thinking
+					: MascotHead::Working;
+				const float head = ImGui::GetTextLineHeight() * 1.2f;
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				GUI_RedSquirrelMascot::DrawHead(ImGui::GetWindowDrawList(), ImVec2(at.x, at.y - head * 0.1f), head, state, theme, ImGui::GetTime());
+				ImGui::Dummy(ImVec2(head + theme.metrics.Scaled(4.0f), ImGui::GetTextLineHeight()));
+				ImGui::SameLine();
+			}
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", entry.model.c_str());
 			if (!entry.traceId.empty() && !entry.streaming)
 			{

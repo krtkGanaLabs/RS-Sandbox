@@ -58,6 +58,17 @@ namespace redsquirrel
 			showAtlas = true;
 			atlas.Open("file", relPath);
 		});
+		// The chat's background tray: the index while it runs, the side panel's open question.
+		chat.SetBackgroundTasks([this]
+		{
+			std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks;
+			const RepositoryRow* repository = navigator.CurrentRepository();
+			if (repository != nullptr && navigator.Index().running)
+				tasks.push_back({ "Indexing " + repository->name + " · " + navigator.Index().Describe(), MascotHead::Working, {} });
+			if (showFlows)
+				tasks.push_back({ "Flow editor open", MascotHead::Agent, [this] { ImGui::SetWindowFocus("###RedSquirrel/Flows"); } });
+			return tasks;
+		});
 		chat.SetOpenPicture([this](const std::string& kind, const std::string& target) { atlas.Explain(kind, target); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
 		chat.SetConversationsChanged([this] {
