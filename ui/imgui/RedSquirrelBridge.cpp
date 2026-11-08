@@ -216,6 +216,21 @@ void RedSquirrelBridge::ListRepositories() {
     });
 }
 
+void RedSquirrelBridge::CancelIndex(const std::string& repoId) {
+    RSCore::Instance().Indexing().Cancel(repoId);
+}
+
+void RedSquirrelBridge::RemoveRepository(const std::string& repoId) {
+    Enqueue([repoId] {
+        RSCore::Instance().Indexing().Cancel(repoId);
+        RSCore::Instance().Repositories().Remove(repoId);
+        Json rows = Json::array();
+        for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List())
+            rows.push_back(RepositoryRow(repository));
+        return Answer(EventType::ListRepositories, rows);
+    });
+}
+
 void RedSquirrelBridge::StartIndex(const std::string& repoId, bool full) {
     Enqueue([repoId, full] {
         RSCore::Instance().Indexing().Start(repoId, full);   // false when one already runs: that is fine

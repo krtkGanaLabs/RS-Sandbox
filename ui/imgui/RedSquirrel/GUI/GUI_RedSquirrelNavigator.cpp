@@ -133,6 +133,8 @@ namespace redsquirrel
 			if (!event.ok)
 				break;
 			const Json list = event.payload.is_array() ? event.payload : Json::array({ event.payload });
+			if (event.type == EventType::ListRepositories)
+				repositories.clear();   // the whole list: a removed repository must go
 			for (const Json& item : list)
 			{
 				RepositoryRow row{ Text(item, "id"), Text(item, "name"), Text(item, "root_path"), Text(item, "last_indexed_at"),
@@ -349,39 +351,66 @@ namespace redsquirrel
 			ImGui::EndPopup();
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		std::string removeId;
 		for (const RepositoryRow& row : repositories)
 		{
 			ImGui::PushID(row.id.c_str());
-			const std::string files = std::to_string(row.files) + " files";
-			if (NavRow(theme, "##project", ICON_FA_CODE_BRANCH, row.name.c_str(), files.c_str(), row.id == repoId))
-				SelectRepository(row.id);
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("%s", row.rootPath.c_str());
 			if (row.id == repoId)
 			{
-				ImGui::Indent(theme.metrics.Space(4));
-				if (index.running)
+				// The open project as a card: what it is, how far its index is, and what can be done with it.
+				if (BeginFlatCard(theme, "##current"))
 				{
-					const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
-					ThinProgress(theme, fraction, index.Describe().c_str());
+					ImGui::TextUnformatted(row.name.c_str());
+					ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize("000000 files").x);
+					ImGui::TextDisabled("%d files", row.files);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", row.rootPath.c_str());
+					if (index.running)
+					{
+						const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
+						ThinProgress(theme, fraction, index.Describe().c_str());
+						if (ImGui::SmallButton("Stop"))
+							bridge.CancelIndex(repoId);
+					}
+					else
+					{
+						ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
+						if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
+							bridge.StartIndex(repoId, false);
+						ImGui::SameLine();
+						if (ImGui::SmallButton("Full re-index"))
+							bridge.StartIndex(repoId, true);
+					}
+					if (!index.error.empty())
+						ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
 				}
-				else
-				{
-					ImGui::TextColored(muted, "%d symbols, indexed %s", row.symbols,
-						row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
-					if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
-						bridge.StartIndex(repoId, false);
-					ImGui::SameLine();
-					if (ImGui::SmallButton("Full re-index"))
-						bridge.StartIndex(repoId, true);
-				}
-				if (!index.error.empty())
-					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
-				ImGui::Unindent(theme.metrics.Space(4));
+				EndFlatCard();
+			}
+			else
+			{
+				const std::string trailing = std::to_string(row.files) + " files" + (row.lastIndexed.empty() ? "" : " · " + ShortDate(row.lastIndexed).substr(0, 10));
+				if (NavRow(theme, "##project", ICON_FA_CODE_BRANCH, row.name.c_str(), trailing.c_str(), false))
+					SelectRepository(row.id);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", row.rootPath.c_str());
+			}
+			if (ImGui::BeginPopupContextItem("##projectMenu"))
+			{
+				if (ImGui::MenuItem(ICON_FA_XMARK "  Remove from the list"))
+					removeId = row.id;
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Forgets it and its index here. The folder on disk is not touched.");
+				ImGui::EndPopup();
 			}
 			ImGui::PopID();
 		}
+		if (!removeId.empty())
+		{
+			if (removeId == repoId)
+				repoId.clear();
+			bridge.RemoveRepository(removeId);
+		}
+		ImGui::TextDisabled("Right-click a project to remove it from the list.");
 	}
 
 	void GUI_RedSquirrelNavigator::DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen)
@@ -390,7 +419,7 @@ namespace redsquirrel
 		ImGui::PushID(node.id.c_str());
 		if (node.kind == ExplorerNodeKind::File)
 		{
-			if (NavRow(theme, "##file", IconFor(node.kind, false), node.label.c_str(), nullptr, false, indent + ImGui::GetFontSize(), !node.indexed))
+			if (NavRow(theme, "##file", IconFor(node.kind, false), node.label.c_str(), node.indexed ? nullptr : "not indexed", false, indent + ImGui::GetFontSize(), !node.indexed))
 				code.Open(node.relPath);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s%s", node.relPath.c_str(), node.indexed ? "" : "\nNot indexed, so the assistant does not see it");

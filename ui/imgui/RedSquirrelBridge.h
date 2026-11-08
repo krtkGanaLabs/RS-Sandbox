@@ -100,6 +100,10 @@ public:
     void OpenRepository(const std::string& rootPath, const std::string& name);
     void ListRepositories();
     void StartIndex(const std::string& repoId, bool full);
+    // Asks the running index of a repository to stop; the next status says when it has. Not queued: the queue may be busy.
+    void CancelIndex(const std::string& repoId);
+    // Forgets a repository and its index; the folder on disk is not touched. Answers with the new list.
+    void RemoveRepository(const std::string& repoId);
     void GetIndexStatus(const std::string& repoId);
     void ListFiles(const std::string& repoId, const std::string& prefix, int limit);
     // Solution Explorer view: solutions, solution folders, projects, filters, files, and the
