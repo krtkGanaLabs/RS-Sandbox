@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelFlowEditor.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdlib>
 
@@ -13,6 +14,9 @@ namespace redsquirrel
 	namespace
 	{
 		constexpr float kNodeWidth = 190.0f;
+		constexpr float kZoomLeast = 0.4f;
+		constexpr float kZoomReadable = 0.75f;
+		constexpr float kZoomMost = 1.6f;
 		constexpr float kHeaderHeight = 26.0f;
 		constexpr float kPinRow = 22.0f;
 		constexpr float kPinRadius = 6.0f;
@@ -43,6 +47,24 @@ namespace redsquirrel
 			return (kHeaderHeight + static_cast<float>(rows) * kPinRow + 6.0f);
 		}
 
+		float NodeWidth(const FlowNode&)
+		{
+			return kNodeWidth;
+		}
+
+		// Tidy, left to right: the pins sit on the sides of the boxes, so Start is on the left, End on the right and
+		// links run sideways. The core lays out in rows (top to bottom); laying out with width and height swapped and
+		// then turning the picture gives the columns.
+		void TidySideways(FlowGraph& flow)
+		{
+			float tallest = 0.0f;
+			for (const auto& node : flow.Nodes())
+				tallest = (std::max)(tallest, NodeHeight(*node));
+			flow.Arrange(tallest, &NodeWidth, 36.0f, 70.0f);
+			for (const auto& node : flow.Nodes())
+				std::swap(node->position.x, node->position.y);
+		}
+
 		ImVec2 PinPoint(ImVec2 nodeCorner, size_t index, bool output)
 		{
 			return ImVec2(nodeCorner.x + (output ? kNodeWidth : 0.0f), nodeCorner.y + kHeaderHeight + (static_cast<float>(index) + 0.5f) * kPinRow);
@@ -61,6 +83,92 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		std::vector<std::string> Lines(const std::string& text)
+		{
+			std::vector<std::string> lines;
+			std::size_t start = 0;
+			while (start <= text.size())
+			{
+				std::size_t end = text.find('\n', start);
+				if (end == std::string::npos)
+					end = text.size();
+				if (end > start)
+					lines.push_back(text.substr(start, end - start));
+				start = end + 1;
+			}
+			return lines;
+		}
+
+		std::string JoinLines(const std::vector<std::string>& lines)
+		{
+			std::string text;
+			for (const std::string& line : lines)
+				text += (text.empty() ? "" : "\n") + line;
+			return text;
+		}
+
+		// A value name: typed, or picked from the names the flow already uses.
+		bool ValueName(const char* id, std::string& value, const std::vector<std::string>& known)
+		{
+			bool changed = false;
+			const float arrow = ImGui::GetFrameHeight();
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - arrow - ImGui::GetStyle().ItemInnerSpacing.x);
+			changed |= InputString(id, value);
+			ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+			ImGui::PushID(id);
+			if (ImGui::ArrowButton("##known", ImGuiDir_Down))
+				ImGui::OpenPopup("##knownValues");
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Values this flow already uses");
+			if (ImGui::BeginPopup("##knownValues"))
+			{
+				for (const std::string& name : known)
+					if (ImGui::Selectable(name.c_str(), name == value))
+					{
+						value = name;
+						changed = true;
+					}
+				ImGui::EndPopup();
+			}
+			ImGui::PopID();
+			return changed;
+		}
+
+		// Ticks for a list property: each offered name once, the ones in the list ticked; names the list holds
+		// that are not offered stay, ticked, at the end.
+		bool TickList(std::string& value, const std::vector<std::pair<std::string, std::string>>& offered, const RedSquirrelTheme& theme)
+		{
+			std::vector<std::string> chosen = Lines(value);
+			std::vector<std::pair<std::string, std::string>> rows = offered;
+			for (const std::string& name : chosen)
+				if (std::none_of(rows.begin(), rows.end(), [&](const auto& row) { return row.first == name; }))
+					rows.push_back({ name, "" });
+			bool changed = false;
+			for (const auto& [name, note] : rows)
+			{
+				bool on = std::find(chosen.begin(), chosen.end(), name) != chosen.end();
+				if (ImGui::Checkbox(name.c_str(), &on))
+				{
+					if (on)
+						chosen.push_back(name);
+					else
+						chosen.erase(std::remove(chosen.begin(), chosen.end(), name), chosen.end());
+					changed = true;
+				}
+				if (!note.empty())
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(ToVec4(theme.Get(note == "changes" ? Token::Warning : Token::TextMuted)), "%s", note.c_str());
+				}
+			}
+			if (changed)
+				value = JoinLines(chosen);
+			return changed;
+		}
+	}
+
 	void GUI_RedSquirrelFlowEditor::Open(const std::string& name)
 	{
 		std::vector<std::string> warnings;
@@ -69,6 +177,23 @@ namespace redsquirrel
 		dirty = false;
 		selected = dragging = linkFrom = 0;
 		status = warnings.empty() ? std::string() : warnings.front();
+		if (!flow)
+			return;
+		// A flow saved with boxes on top of each other (or never placed) opens tidied; a placed one keeps its places.
+		const auto& nodes = flow->Nodes();
+		bool overlapping = false;
+		for (std::size_t first = 0; first < nodes.size() && !overlapping; ++first)
+			for (std::size_t second = first + 1; second < nodes.size() && !overlapping; ++second)
+			{
+				const Position& a = nodes[first]->position;
+				const Position& b = nodes[second]->position;
+				const float gap = 16.0f;
+				overlapping = std::abs(a.x - b.x) < kNodeWidth + gap
+					&& std::abs(a.y - b.y) < (std::max)(NodeHeight(*nodes[first]), NodeHeight(*nodes[second])) + gap;
+			}
+		if (overlapping)
+			TidySideways(*flow);
+		centerView = true;
 	}
 
 	void GUI_RedSquirrelFlowEditor::Save(FlowOrigin where)
@@ -92,7 +217,7 @@ namespace redsquirrel
 		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
 			ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.75f, viewport->WorkSize.y * 0.8f), ImGuiCond_Appearing);
-		if (ImGui::Begin(ICON_FA_DIAGRAM_PROJECT "  Flows###RedSquirrel/Flows", open))
+		if (BeginFloatingWindow(theme, ICON_FA_DIAGRAM_PROJECT "  Flows###RedSquirrel/Flows", open))
 		{
 			if (!session.IsOpen())
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
@@ -157,14 +282,15 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(240.0f);
 		dirty |= InputString("##description", flow->description);
 		ImGui::SameLine();
-		// One click puts the nodes in rows from Start to End, links running downwards.
+		// One click puts the nodes in columns from Start to End, links running to the right.
 		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
 		{
-			flow->Arrange(kNodeWidth, &NodeHeight);
+			TidySideways(*flow);
+			centerView = true;
 			dirty = true;
 		}
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Lay the nodes out in rows from Start to End");
+			ImGui::SetTooltip("Lay the nodes out in columns from Start to End");
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save for me"))
 			Save(FlowOrigin::Personal);
@@ -184,8 +310,36 @@ namespace redsquirrel
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
 		const bool hovered = ImGui::IsItemHovered();
 		const ImGuiIO& io = ImGui::GetIO();
+		if (centerView && !flow->Nodes().empty() && size.x > 50.0f)
+		{
+			// After opening or tidying: the whole flow in the middle, or its start in the top-left when it is bigger.
+			centerView = false;
+			ImVec2 low(FLT_MAX, FLT_MAX);
+			ImVec2 high(-FLT_MAX, -FLT_MAX);
+			for (const auto& node : flow->Nodes())
+			{
+				low = ImVec2((std::min)(low.x, node->position.x), (std::min)(low.y, node->position.y));
+				high = ImVec2((std::max)(high.x, node->position.x + kNodeWidth), (std::max)(high.y, node->position.y + NodeHeight(*node)));
+			}
+			const float margin = 40.0f;
+			// Fit, but never so small the names cannot be read: a long flow then starts at Start and the rest is a pan away.
+			zoom = std::clamp((std::min)(size.x / (high.x - low.x + margin * 2), size.y / (high.y - low.y + margin * 2)), kZoomReadable, 1.0f);
+			const ImVec2 room(size.x / zoom, size.y / zoom);
+			pan.x = high.x - low.x + margin * 2 < room.x ? (room.x - (high.x - low.x)) * 0.5f - low.x : margin - low.x;
+			pan.y = high.y - low.y + margin * 2 < room.y ? (room.y - (high.y - low.y)) * 0.5f - low.y : margin - low.y;
+		}
+		// The wheel zooms around the mouse. The flow is drawn at full size and its vertices scaled afterwards, so the
+		// mouse is turned back into full-size coordinates for everything below.
+		if (hovered)
+			ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);   // the wheel zooms the canvas, it does not scroll the window
+		if (hovered && io.MouseWheel != 0.0f)
+		{
+			const ImVec2 pointed((io.MousePos.x - corner.x) / zoom - pan.x, (io.MousePos.y - corner.y) / zoom - pan.y);
+			zoom = std::clamp(zoom * (io.MouseWheel > 0.0f ? 1.1f : 1.0f / 1.1f), kZoomLeast, kZoomMost);
+			pan = ImVec2((io.MousePos.x - corner.x) / zoom - pointed.x, (io.MousePos.y - corner.y) / zoom - pointed.y);
+		}
 		const ImVec2 origin(corner.x + pan.x, corner.y + pan.y);
-		const ImVec2 mouse = io.MousePos;
+		const ImVec2 mouse(corner.x + (io.MousePos.x - corner.x) / zoom, corner.y + (io.MousePos.y - corner.y) / zoom);
 		const auto nodeCorner = [&origin](const FlowNode& node) { return ImVec2(origin.x + node.position.x, origin.y + node.position.y); };
 
 		draw->PushClipRect(corner, ImVec2(corner.x + size.x, corner.y + size.y), true);
@@ -194,6 +348,10 @@ namespace redsquirrel
 		for (float x = std::fmod(pan.x, 20.0f); x < size.x; x += 20.0f)
 			for (float y = std::fmod(pan.y, 20.0f); y < size.y; y += 20.0f)
 				draw->AddRectFilled(ImVec2(corner.x + x, corner.y + y), ImVec2(corner.x + x + 1.5f, corner.y + y + 1.5f), dot);
+
+		const int firstVertex = draw->VtxBuffer.Size;
+		const int firstCommand = draw->CmdBuffer.Size;
+		draw->PushClipRect(corner, ImVec2(corner.x + size.x / zoom, corner.y + size.y / zoom), false);
 
 		// Links first, so nodes sit on top of them.
 		const auto inputPoint = [&](NodeId target, PinId pin, ImVec2& point)
@@ -212,6 +370,13 @@ namespace redsquirrel
 		};
 		const auto curve = [draw](ImVec2 from, ImVec2 to, ImU32 color)
 		{
+			if (to.x < from.x + 20.0f)
+			{
+				// A link back (a rejection going round again): a loop under the boxes, not a line across them.
+				const float drop = 90.0f + std::abs(to.x - from.x) * 0.15f;
+				draw->AddBezierCubic(from, ImVec2(from.x + 70.0f, from.y + drop), ImVec2(to.x - 70.0f, to.y + drop), to, color, 2.0f);
+				return;
+			}
 			const float bend = std::max(40.0f, std::abs(to.x - from.x) * 0.5f);
 			draw->AddBezierCubic(from, ImVec2(from.x + bend, from.y), ImVec2(to.x - bend, to.y), to, color, 2.0f);
 		};
@@ -268,8 +433,8 @@ namespace redsquirrel
 		if (dragging != 0 && ImGui::IsMouseDown(ImGuiMouseButton_Left) && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f))
 			if (FlowNode* node = flow->Find(dragging))
 			{
-				node->position.x += io.MouseDelta.x;
-				node->position.y += io.MouseDelta.y;
+				node->position.x += io.MouseDelta.x / zoom;
+				node->position.y += io.MouseDelta.y / zoom;
 				dirty = true;
 			}
 		if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
@@ -284,8 +449,8 @@ namespace redsquirrel
 		}
 		if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle))
 		{
-			pan.x += io.MouseDelta.x;
-			pan.y += io.MouseDelta.y;
+			pan.x += io.MouseDelta.x / zoom;
+			pan.y += io.MouseDelta.y / zoom;
 		}
 		if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
 		{
@@ -345,6 +510,19 @@ namespace redsquirrel
 			}
 		}
 		draw->PopClipRect();
+		if (zoom != 1.0f)
+		{
+			for (int index = firstVertex; index < draw->VtxBuffer.Size; ++index)
+			{
+				ImVec2& point = draw->VtxBuffer[index].pos;
+				point = ImVec2(corner.x + (point.x - corner.x) * zoom, corner.y + (point.y - corner.y) * zoom);
+			}
+			const ImVec4 canvasClip(corner.x, corner.y, corner.x + size.x, corner.y + size.y);
+			for (int index = firstCommand; index < draw->CmdBuffer.Size; ++index)
+				draw->CmdBuffer[index].ClipRect = canvasClip;
+			draw->_CmdHeader.ClipRect = canvasClip;
+		}
+		draw->PopClipRect();
 
 		if (ImGui::BeginPopup("##addMenu"))
 		{
@@ -400,10 +578,12 @@ namespace redsquirrel
 		if (node == nullptr)
 		{
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Select a node to change it.");
-			ImGui::TextWrapped("Drag a node to move it, drag from a green pin to a blue one to link, right-click for more, middle-drag to pan.");
+			ImGui::TextWrapped("Drag a node to move it, drag from a green pin to a blue one to link, right-click for more, middle-drag to pan, wheel to zoom.");
 			return;
 		}
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", node->Type().c_str());
+		const std::string& type = node->Type();
+		const std::string kind = type.rfind("Node", 0) == 0 ? type.substr(4) : type;   // "NodeAgent" reads as "Agent"
+		TitleText(theme, kind.c_str());
 		ImGui::TextWrapped("%s", node->Description().c_str());
 		ImGui::Separator();
 		ImGui::TextUnformatted("Name");
@@ -416,13 +596,89 @@ namespace redsquirrel
 			node->maxVisits = std::clamp(node->maxVisits, 1, 50);
 			dirty = true;
 		}
+		// What the settings can offer instead of free text: the models, the tools and the values this flow uses.
+		std::vector<std::string> models;
+		std::vector<std::pair<std::string, std::string>> tools;
+		if (session.IsOpen())
+		{
+			models = session.ProviderNames();
+			for (const Command* command : session.Commands().List())
+				tools.push_back({ command->name, command->tier == CommandTier::Navigate ? "" : "changes" });
+		}
+		std::vector<std::string> values = { "question", "context", "feedback", "plan", "diff", "answer", "tests" };
+		for (const auto& other : flow->Nodes())
+			for (const NodeProperty& otherProperty : other->properties)
+				if ((otherProperty.key == "output" || otherProperty.key == "noteTo" || otherProperty.key == "key") && !otherProperty.value.empty()
+					&& std::find(values.begin(), values.end(), otherProperty.value) == values.end())
+					values.push_back(otherProperty.value);
+		std::vector<std::pair<std::string, std::string>> valueRows;
+		for (const std::string& name : values)
+			valueRows.push_back({ name, "" });
+
 		for (NodeProperty& property : node->properties)
 		{
 			ImGui::PushID(property.key.c_str());
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			ImGui::TextUnformatted(property.label.empty() ? property.key.c_str() : property.label.c_str());
 			if (!property.tooltip.empty() && ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s", property.tooltip.c_str());
 			ImGui::SetNextItemWidth(-1.0f);
+			if (property.key == "provider")
+			{
+				// The model: the default, or one of the providers in the settings.
+				if (ImGui::BeginCombo("##value", property.value.empty() ? "default model" : property.value.c_str()))
+				{
+					if (ImGui::Selectable("default model", property.value.empty()))
+					{
+						property.value.clear();
+						dirty = true;
+					}
+					for (const std::string& name : models)
+						if (ImGui::Selectable(name.c_str(), name == property.value))
+						{
+							property.value = name;
+							dirty = true;
+						}
+					ImGui::EndCombo();
+				}
+				ImGui::PopID();
+				continue;
+			}
+			if (property.key == "tool" && !tools.empty())
+			{
+				if (ImGui::BeginCombo("##value", property.value.c_str(), ImGuiComboFlags_HeightLarge))
+				{
+					for (const auto& [name, note] : tools)
+						if (ImGui::Selectable((name + (note.empty() ? "" : "  (" + note + ")")).c_str(), name == property.value))
+						{
+							property.value = name;
+							dirty = true;
+						}
+					ImGui::EndCombo();
+				}
+				ImGui::PopID();
+				continue;
+			}
+			if (property.key == "tools" && !tools.empty())
+			{
+				if (ImGui::BeginChild("##tools", ImVec2(-1.0f, ImGui::GetFrameHeightWithSpacing() * 6.5f), ImGuiChildFlags_Borders))
+					dirty |= TickList(property.value, tools, theme);
+				ImGui::EndChild();
+				ImGui::PopID();
+				continue;
+			}
+			if (property.key == "inputs")
+			{
+				dirty |= TickList(property.value, valueRows, theme);
+				ImGui::PopID();
+				continue;
+			}
+			if (property.key == "output" || property.key == "value" || property.key == "noteTo" || property.key == "key")
+			{
+				dirty |= ValueName("##value", property.value, values);
+				ImGui::PopID();
+				continue;
+			}
 			switch (property.kind)
 			{
 			case PropertyKind::Text:
