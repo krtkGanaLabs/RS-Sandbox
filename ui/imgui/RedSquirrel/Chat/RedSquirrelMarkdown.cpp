@@ -74,6 +74,34 @@ namespace redsquirrel
 					continue;
 				}
 			}
+			// A link keeps its words; an image (a README badge) is dropped, also inside a link.
+			if (text[index] == '[' || (text[index] == '!' && index + 1 < text.size() && text[index + 1] == '['))
+			{
+				const bool image = text[index] == '!';
+				const size_t open = index + (image ? 1 : 0);
+				size_t depth = 0;
+				size_t close = std::string_view::npos;
+				for (size_t at = open; at < text.size(); ++at)
+				{
+					if (text[at] == '[')
+						++depth;
+					else if (text[at] == ']' && --depth == 0)
+					{
+						close = at;
+						break;
+					}
+				}
+				const size_t target = close == std::string_view::npos ? close : close + 1;
+				const size_t end = target < text.size() && text[target] == '(' ? text.find(')', target) : std::string_view::npos;
+				if (end != std::string_view::npos)
+				{
+					const std::string_view words = text.substr(open + 1, close - open - 1);
+					if (!image && !StartsWith(words, "!["))
+						pending += words;
+					index = end + 1;
+					continue;
+				}
+			}
 			if (StartsWith(text.substr(index), "**"))
 			{
 				const bool closing = (style & StyleBold) != 0;

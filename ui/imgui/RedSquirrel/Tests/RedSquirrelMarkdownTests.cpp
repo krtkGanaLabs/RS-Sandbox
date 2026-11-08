@@ -66,3 +66,10 @@ TEST(RedSquirrelMarkdown, UnmatchedMarkersStayText)
 	ASSERT_EQ(runs.size(), 1u);
 	EXPECT_EQ(runs[0].text, "snake_case and **open and `tick");
 }
+
+TEST(RedSquirrelMarkdown, LinksKeepTheirWordsAndBadgesGo)
+{
+	const auto runs = ParseInline("[![CI](ci.svg)](ci) See [the docs](docs/a.md) and [x] here");
+	ASSERT_EQ(runs.size(), 1u);
+	EXPECT_EQ(runs[0].text, " See the docs and [x] here");
+}
