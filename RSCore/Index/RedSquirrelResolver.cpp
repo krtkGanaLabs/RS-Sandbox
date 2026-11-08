@@ -21,6 +21,16 @@ namespace redsquirrel
 		constexpr std::size_t kMaxOverrides = 16;   // a virtual call may run this many overrides, at most
 		const std::unordered_set<std::string_view> kNotifyNames = { "notify_one", "notify_all" };
 		const std::unordered_set<std::string_view> kWaitNames = { "wait", "wait_for", "wait_until" };
+		// Members of standard containers, strings, smart pointers, streams and locks. Called on a receiver whose type is
+		// unknown, they are the library's: matching them by name to a class of ours was wrong far more often than right.
+		const std::unordered_set<std::string_view> kLibraryMemberNames = { "size", "empty", "data", "get", "release", "reset",
+			"begin", "end", "cbegin", "cend", "rbegin", "rend", "push_back", "emplace_back", "push_front", "emplace_front",
+			"pop_back", "pop_front", "insert", "emplace", "erase", "find", "count", "contains", "clear", "at", "front", "back",
+			"resize", "reserve", "swap", "string", "c_str", "str", "substr", "append", "length", "compare", "load", "store",
+			"exchange", "lock", "unlock", "try_lock", "join", "detach", "joinable", "value", "has_value", "value_or",
+			"first", "second", "top", "push", "pop", "assign", "capacity", "shrink_to_fit", "u8string", "filename",
+			"extension", "parent_path", "stem", "is_open", "close", "flush", "read", "write", "good", "fail", "eof" };
+
 		// Standard functions whose result type is their template argument: make_shared<T>, get_if<T>, ...
 		const std::unordered_set<std::string_view> kTypedByArgument = { "make_shared", "make_unique", "get_if", "get", "any_cast",
 			"dynamic_pointer_cast", "static_pointer_cast", "make_optional", "move" };
@@ -922,6 +932,9 @@ namespace redsquirrel
 						return { { exact, "qualified_name" } };
 					if (const Symbol* scoped = Only(candidates, [&](const Symbol* symbol) { return EndsWith(symbol->qualifiedName, "::" + written); }))
 						return { { scoped, "qualified_name" } };
+					// The written qualifier says where it lives, and nothing of ours lives there: std::move, std::string,
+					// boost::split. Guessing by the bare name linked std::move to moe_cache_lru::move.
+					return {};
 				}
 
 				if (!call.receiverHint.empty())
@@ -937,6 +950,10 @@ namespace redsquirrel
 					}
 					// An unknown receiver is no reason to pick the same-file method: peer_->Update() in
 					// Widget.cpp is exactly where Widget::Update is the wrong answer.
+					// Nor a container's or smart pointer's member: path.size() or handle.release() on a type we do not know
+					// is the library's, never the one class elsewhere with a size() or a release().
+					if (kLibraryMemberNames.count(name) > 0)
+						return {};
 				}
 				else
 				{

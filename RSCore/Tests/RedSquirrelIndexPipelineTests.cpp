@@ -233,3 +233,19 @@ TEST_F(IndexPipelineTest, AnArgumentsTypePicksTheOverload)
 	for (const GraphRow& row : guessed)
 		EXPECT_EQ(row.name, "context::decode");
 }
+
+TEST_F(IndexPipelineTest, LibraryCallsAreNotMatchedToOurClassesByName)
+{
+	// Like ggml-backend-reg.cpp: std::move and members of std types have namesakes in unrelated classes elsewhere.
+	Write("src/cache.h", "struct cache_lru { void move(int from); int size() const; void release(); };\n");
+	Write("src/cache.cpp", "#include \"cache.h\"\nvoid cache_lru::move(int from) {}\nint cache_lru::size() const { return 0; }\nvoid cache_lru::release() {}\n");
+	Write("src/registry.cpp", "#include \"cache.h\"\n#include <memory>\n#include <string>\n"
+		"int keep(std::unique_ptr<int> handle, std::string path) { auto moved = std::move(handle); moved.release(); return path.size(); }\n"
+		"void use(cache_lru& cache) { cache.move(1); }\n");
+	Index();
+	GraphQueries queries(RSCore::Instance().GetDatabase(), 0.0);
+	EXPECT_TRUE(queries.CalleesOf(repository.id, "keep", 50).empty());   // std::move, release(), size(): all the library's
+	const std::vector<GraphRow> used = queries.CalleesOf(repository.id, "use", 50);
+	ASSERT_EQ(used.size(), 1u);   // a receiver whose type is known still finds its method
+	EXPECT_EQ(used[0].name, "cache_lru::move");
+}
