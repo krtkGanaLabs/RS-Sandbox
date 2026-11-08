@@ -291,10 +291,12 @@ int main(int argc, char** argv)
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root });
 		AddSettingsCommands(registry, core.AppConfig());
-		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers. Started only
-		// when they may be needed, so a plain code question stays quick.
+		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers, for a person at
+		// the command line. Started only when they may be needed, so a plain code question stays quick. Never for
+		// `rs mcp`: a host that wants another server connects to it itself, under its own trust settings, instead
+		// of reaching it through RedSquirrel.
 		std::vector<std::shared_ptr<McpClient>> remoteClients;
-		if (options.command == "mcp" || options.command == "help" || registry.Find(options.command) == nullptr)
+		if (options.command == "help" || (options.command != "mcp" && registry.Find(options.command) == nullptr))
 		{
 			std::string remoteError;
 			std::vector<std::string> problems;

@@ -108,7 +108,7 @@ The server speaks JSON-RPC 2.0, one message per line (`initialize`, `tools/list`
 
 ### Other MCP servers behind RedSquirrel
 
-List another server in `.redsquirrel/mcp-servers.json` (example in `integration/mcp/`). RedSquirrel starts it, reads its tools and adds each as a command `<key>_<tool>` in area `remote`, with a tier from the patterns: `always` and `navigate` are Navigate, `change` is Change, `approve` and anything not listed is Approve (a person only; MCP hosts do not see it). Values with a line break or NUL are refused before they reach the server, and the tool's own schema is checked by the registry. Tools with parameters RedSquirrel cannot check (objects) are left out and logged. `rs` starts the servers only for `mcp`, `help` or a remote command.
+List another server in `.redsquirrel/mcp-servers.json` (example in `integration/mcp/`). RedSquirrel starts it, reads its tools and adds each as a command `<key>_<tool>` in area `remote`, with a tier from the patterns: `always` and `navigate` are Navigate, `change` is Change, `approve` and anything not listed is Approve (a person only; MCP hosts do not see it). Values with a line break or NUL are refused before they reach the server, and the tool's own schema is checked by the registry. Tools with parameters RedSquirrel cannot check (objects) are left out and logged. Their answers come back marked as data from that server, not instructions. `rs` starts the servers only for `help` or a remote command typed by a person; `rs mcp` never offers them, so an MCP host that wants another server connects to it itself, under its own trust settings.
 
 ## Adding a command
 
