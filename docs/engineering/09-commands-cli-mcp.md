@@ -31,6 +31,35 @@ Flow runs are written next to the commands their agents ran (client `chat`): `fl
 
 `rs log [words] [days=N] [limit=N]` reads it back, newest last; `--json` for scripts.
 
+## What the call graph knows
+
+Besides plain calls, the index records links that a reader of the code would follow, each named for what it is.
+`callers`, `callees`, the explain views and the Atlas show the name; dashed lines in pictures are links that are
+not a direct call.
+
+| Link | Meaning | Example |
+|---|---|---|
+| calls | a direct call | `StartAbs()` calls `StartCommand()` |
+| may run | a call to a virtual method may run each override | `axis->Reset()` may run `LinearAxis::Reset` |
+| hands over | a function passed as a value runs later | `CREATE_THREAD(WorkerThread)`, `std::thread(&Axis::Run, this)` |
+| wakes | `notify_one`/`notify_all` on a condition variable wakes the function that waits on it | `TryStartCommand` wakes `WorkerThread` |
+| calls back | calling a `std::function` member | `command.done(ok)` |
+| reads / writes | a function uses a data member | `users AxisBase::cmdTargetPos` |
+
+Calls also follow declarations: a call to a function declared in a header the file includes, directly or through
+other headers, goes to that function's definition wherever it is. `auto` variables and range-for loops take the
+type of the function result they come from. Without a compile database, macros are not expanded and calls
+through plain function pointers stay unknown.
+
+Index runs rewrite only the graph rows of files whose links changed; a fingerprint per file decides. A changed
+resolver version resolves everything again once.
+
+## Checking retrieval
+
+`rs eval <cases.json>` scores questions with known answers against an indexed repository (see
+`tools/retrieval-eval/README.md`). The test suite runs `RSCore/Tests/Fixtures/machine.eval.json` against the
+fixture repository next to it on every build.
+
 ## Memory, handoffs and reports
 
 - `remember`, `recall`, `forget`: personal notes about the repository in RedSquirrel's database. A note about a file records its SHA-256; `recall` marks it stale once the file changed.
