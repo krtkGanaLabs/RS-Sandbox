@@ -1,0 +1,1078 @@
+#include "RedSquirrelAtlasPage.h"
+
+#include <algorithm>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+
+#include "RedSquirrelAtlas.h"
+#include "RedSquirrelExplainView.h"
+#include "RedSquirrelGraphQueries.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr int kShownRows = 8;
+
+		std::string LastPart(const std::string& name)
+		{
+			const std::size_t split = name.rfind("::");
+			return split == std::string::npos ? name : name.substr(split + 2);
+		}
+
+		std::string OwnerOf(const std::string& name)
+		{
+			const std::size_t split = name.rfind("::");
+			return split == std::string::npos ? std::string() : name.substr(0, split);
+		}
+
+		std::string FileName(const std::string& relPath)
+		{
+			const std::size_t slash = relPath.rfind('/');
+			return slash == std::string::npos ? relPath : relPath.substr(slash + 1);
+		}
+
+		std::string Stem(const std::string& relPath)
+		{
+			const std::size_t dot = relPath.rfind('.');
+			return dot == std::string::npos ? relPath : relPath.substr(0, dot);
+		}
+
+		// What a file is for, from where it lives: tests and programs are told apart from the code they use.
+		std::string RoleOf(const std::string& relPath)
+		{
+			if (relPath.rfind("tests/", 0) == 0 || relPath.rfind("test/", 0) == 0 || relPath.find("/tests/") != std::string::npos
+				|| FileName(relPath).rfind("test_", 0) == 0)
+				return "test";
+			if (relPath.rfind("apps/", 0) == 0 || relPath.rfind("examples/", 0) == 0 || relPath.rfind("tools/", 0) == 0)
+				return "program";
+			return std::string();
+		}
+
+		std::string Plural(int count, const char* one, const char* many)
+		{
+			return std::to_string(count) + " " + (count == 1 ? one : many);
+		}
+
+		// "`A`, `B` and `C`": names for a sentence.
+		std::string NameList(const std::vector<std::string>& names, std::size_t most = 3)
+		{
+			std::string text;
+			const std::size_t shown = (std::min)(names.size(), most);
+			for (std::size_t index = 0; index < shown; ++index)
+			{
+				if (index > 0)
+					text += index + 1 == shown && names.size() <= most ? " and " : ", ";
+				text += "`" + names[index] + "`";
+			}
+			if (names.size() > most)
+				text += " and " + std::to_string(names.size() - most) + " more";
+			return text;
+		}
+
+		std::vector<std::string> ReadLines(const std::filesystem::path& root, const std::string& relPath)
+		{
+			std::vector<std::string> lines;
+			std::ifstream file(root / std::filesystem::path(relPath), std::ios::binary);
+			std::string line;
+			while (std::getline(file, line))
+			{
+				if (!line.empty() && line.back() == '\r')
+					line.pop_back();
+				lines.push_back(std::move(line));
+			}
+			return lines;
+		}
+
+		struct Definition
+		{
+			std::string name;
+			std::string kind;
+			std::string relPath;
+			int startLine = 0;
+			int endLine = 0;
+			std::string signature;
+		};
+
+		std::optional<Definition> FindDefinition(Connection& connection, const std::string& repositoryId, const std::string& name)
+		{
+			Statement row = connection.Prepare("SELECT s.qualified_name, s.kind, f.rel_path, s.start_line, s.end_line, COALESCE(s.signature, '') "
+				"FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND s.qualified_name = ?2 "
+				"ORDER BY s.is_definition DESC, s.end_line - s.start_line DESC LIMIT 1");
+			row.Bind(1, repositoryId).Bind(2, name);
+			if (!row.Step())
+				return std::nullopt;
+			return Definition{ row.Text(0), row.Text(1), row.Text(2), static_cast<int>(row.Int(3)), static_cast<int>(row.Int(4)), row.Text(5) };
+		}
+
+		bool IsClassKind(const std::string& kind)
+		{
+			return kind == "class" || kind == "struct" || kind == "template";
+		}
+
+		// Module -> module it includes -> number of includes, from the stored include links.
+		std::map<std::string, std::map<std::string, int>> ModuleDependencies(Connection& connection, const std::string& repositoryId)
+		{
+			std::map<std::string, std::map<std::string, int>> uses;
+			Statement row = connection.Prepare("SELECT fs.rel_path, fd.rel_path FROM graph_edges e JOIN files fs ON fs.id = e.src_id "
+				"JOIN files fd ON fd.id = e.dst_id WHERE e.repo_id = ? AND e.type = 'INCLUDES'");
+			row.Bind(1, repositoryId);
+			while (row.Step())
+			{
+				const std::string from = AtlasModuleOf(row.Text(0));
+				const std::string to = AtlasModuleOf(row.Text(1));
+				if (from != to)
+					++uses[from][to];
+			}
+			return uses;
+		}
+
+		struct ModuleFacts
+		{
+			int files = 0;
+			int classes = 0;
+			int functions = 0;
+		};
+
+		std::map<std::string, ModuleFacts> ModulesOf(Connection& connection, const std::string& repositoryId)
+		{
+			std::map<std::string, ModuleFacts> modules;
+			Statement row = connection.Prepare("SELECT f.rel_path, SUM(s.kind IN ('class', 'struct', 'template')), SUM(s.kind IN ('function', 'method')) "
+				"FROM files f JOIN symbols s ON s.file_id = f.id AND s.is_definition = 1 WHERE f.repo_id = ? GROUP BY f.id");
+			row.Bind(1, repositoryId);
+			while (row.Step())
+			{
+				ModuleFacts& facts = modules[AtlasModuleOf(row.Text(0))];
+				++facts.files;
+				facts.classes += static_cast<int>(row.Int(1));
+				facts.functions += static_cast<int>(row.Int(2));
+			}
+			return modules;
+		}
+
+		// The classes of each module that the rest of the code calls most: what a module is known for.
+		std::map<std::string, std::vector<std::string>> KeyClasses(Connection& connection, const std::string& repositoryId, double minConfidence)
+		{
+			std::map<std::string, std::map<std::string, int>> callsByClass;   // module -> class -> calls into it
+			Statement row = connection.Prepare("SELECT callee.qualified_name, f.rel_path, COUNT(*) FROM graph_edges e "
+				"JOIN symbols callee ON callee.id = e.dst_id JOIN files f ON f.id = callee.file_id "
+				"WHERE e.repo_id = ? AND e.type = 'CALLS' AND e.confidence >= ? AND callee.kind = 'method' GROUP BY callee.id");
+			row.Bind(1, repositoryId).Bind(2, minConfidence);
+			while (row.Step())
+				callsByClass[AtlasModuleOf(row.Text(1))][OwnerOf(row.Text(0))] += static_cast<int>(row.Int(2));
+			std::map<std::string, std::vector<std::string>> key;
+			for (auto& [module, classes] : callsByClass)
+			{
+				std::vector<std::pair<int, std::string>> ranked;
+				for (const auto& [name, calls] : classes)
+					ranked.emplace_back(-calls, LastPart(name));
+				std::sort(ranked.begin(), ranked.end());
+				for (std::size_t index = 0; index < ranked.size() && index < 3; ++index)
+					key[module].push_back(ranked[index].second);
+			}
+			return key;
+		}
+
+		// README's first paragraph of prose, and its title.
+		std::pair<std::string, std::string> ReadMe(const std::filesystem::path& root)
+		{
+			for (const char* name : { "README.md", "Readme.md", "readme.md", "README.txt", "README" })
+			{
+				const std::vector<std::string> lines = ReadLines(root, name);
+				if (lines.empty())
+					continue;
+				std::string title;
+				std::string paragraph;
+				bool inFence = false;
+				for (const std::string& line : lines)
+				{
+					if (line.rfind("```", 0) == 0)
+					{
+						inFence = !inFence;
+						continue;
+					}
+					if (inFence)
+						continue;
+					if (line.rfind("#", 0) == 0)
+					{
+						if (title.empty() && paragraph.empty())
+							title = line.substr(line.find_first_not_of("# "));
+						if (!paragraph.empty())
+							break;
+						continue;
+					}
+					const bool blank = line.find_first_not_of(" \t") == std::string::npos;
+					if (blank || line.rfind("![", 0) == 0 || line.rfind("[!", 0) == 0 || line.rfind("<", 0) == 0)
+					{
+						if (!paragraph.empty())
+							break;
+						continue;
+					}
+					paragraph += (paragraph.empty() ? "" : " ") + line.substr(line.find_first_not_of(" \t"));
+				}
+				if (paragraph.size() > 600)
+					paragraph = paragraph.substr(0, paragraph.rfind(' ', 597)) + "...";
+				return { title, paragraph };
+			}
+			return {};
+		}
+
+		AtlasRow ModuleRow(const std::string& module, const std::string& detail = std::string())
+		{
+			return { "module", module, module, detail, std::string(), std::string(), 0 };
+		}
+
+		AtlasRow FileRow(const std::string& relPath, const std::string& detail = std::string())
+		{
+			return { "file", relPath, relPath, detail, std::string(), relPath, 0 };
+		}
+
+		AtlasRow SymbolRow(const std::string& name, const std::string& label, const std::string& detail, const std::string& relPath = {}, int line = 0)
+		{
+			return { "symbol", name, label, detail, std::string(), relPath, line };
+		}
+
+		void Trim(AtlasSection& section, int shown = kShownRows)
+		{
+			if (static_cast<int>(section.rows.size()) > shown)
+			{
+				section.hidden = static_cast<int>(section.rows.size()) - shown;
+				section.rows.resize(static_cast<std::size_t>(shown));
+			}
+		}
+
+		class Builder
+		{
+		public:
+			Builder(Database& database, const std::string& repositoryId, const std::filesystem::path& root, double minConfidence)
+				: database(database), connection(database.ForThisThread()), repositoryId(repositoryId), root(root),
+				  minConfidence(minConfidence), graph(database, minConfidence) {}
+
+			AtlasPage Read(const std::string& kind, const std::string& name)
+			{
+				page.kind = kind;
+				page.name = name;
+				if (kind == "overview")
+					Overview();
+				else if (kind == "module")
+					Module(name);
+				else if (kind == "file")
+					File(name);
+				else
+					Symbol(name);
+				return std::move(page);
+			}
+
+		private:
+			void Overview()
+			{
+				page.location = { ModuleRow("", "") };
+				page.location.front().kind = "overview";
+				page.location.front().label = "Overview";
+				const auto [title, summary] = ReadMe(root);
+				page.title = title.empty() ? FileName(root.generic_string()) : title;
+				if (!summary.empty())
+					page.sentences.push_back(summary);
+				const std::map<std::string, ModuleFacts> modules = ModulesOf(connection, repositoryId);
+				int files = 0;
+				int classes = 0;
+				for (const auto& [module, facts] : modules)
+				{
+					files += facts.files;
+					classes += facts.classes;
+				}
+				page.subtitle = (summary.empty() ? std::string() : "From the README · ") + Plural(files, "file", "files") + " with code · "
+					+ Plural(classes, "class", "classes") + " · " + Plural(static_cast<int>(modules.size()), "part", "parts");
+
+				const std::map<std::string, std::vector<std::string>> key = KeyClasses(connection, repositoryId, minConfidence);
+				AtlasSection parts{ "parts", "Main parts", "The biggest parts first, each with the classes the rest of the code calls most.", {}, 0, "" };
+				std::vector<std::pair<int, std::string>> bySize;
+				for (const auto& [module, facts] : modules)
+					if (RoleOf(module + "/") != "test")
+						bySize.emplace_back(-(facts.classes * 4 + facts.functions), module);
+				std::sort(bySize.begin(), bySize.end());
+				for (const auto& [size, module] : bySize)
+				{
+					const ModuleFacts& facts = modules.at(module);
+					std::string detail = Plural(facts.files, "file", "files");
+					if (const auto found = key.find(module); found != key.end())
+					{
+						detail += " · ";
+						for (std::size_t index = 0; index < found->second.size(); ++index)
+							detail += (index > 0 ? ", " : "") + found->second[index];
+					}
+					parts.rows.push_back(ModuleRow(module, detail));
+				}
+				Trim(parts, 9);
+				parts.hiddenNote = "smaller parts";
+				page.sections.push_back(std::move(parts));
+
+				Layers(modules);
+
+				AtlasSection start{ "start", "Where to start reading", "", {}, 0, "" };
+				Statement entries = connection.Prepare("SELECT s.qualified_name, f.rel_path, s.start_line FROM symbols s JOIN files f ON f.id = s.file_id "
+					"WHERE s.repo_id = ? AND s.is_definition = 1 AND s.name IN ('main', 'wmain', 'WinMain', 'wWinMain') ORDER BY f.rel_path");
+				entries.Bind(1, repositoryId);
+				while (entries.Step())
+				{
+					const std::string relPath = entries.Text(1);
+					if (RoleOf(relPath) != "test")
+						start.rows.push_back({ "file", relPath, relPath, "a program's main", std::string(), relPath, static_cast<int>(entries.Int(2)) });
+				}
+				// The functions that hold the most together: they call the most others. Getters are called often, not these.
+				Statement orchestrators = connection.Prepare("SELECT caller.qualified_name, f.rel_path, caller.start_line, COUNT(DISTINCT e.dst_id) AS callees "
+					"FROM graph_edges e JOIN symbols caller ON caller.id = e.src_id JOIN files f ON f.id = caller.file_id "
+					"WHERE e.repo_id = ? AND e.type = 'CALLS' AND e.confidence >= ? AND caller.kind IN ('function', 'method') AND caller.name NOT IN ('main', 'wmain') "
+					"GROUP BY caller.id ORDER BY callees DESC LIMIT 12");
+				orchestrators.Bind(1, repositoryId).Bind(2, minConfidence);
+				int picked = 0;
+				while (orchestrators.Step() && picked < 3)
+				{
+					const std::string relPath = orchestrators.Text(1);
+					if (!RoleOf(relPath).empty())
+						continue;
+					++picked;
+					start.rows.push_back(SymbolRow(orchestrators.Text(0), orchestrators.Text(0), "brings " + Plural(static_cast<int>(orchestrators.Int(3)), "function", "functions") + " together",
+						relPath, static_cast<int>(orchestrators.Int(2))));
+				}
+				Trim(start);
+				if (!start.rows.empty())
+					page.sections.push_back(std::move(start));
+			}
+
+			// Rows of modules: each row uses only rows below it. Tests are left out; they use everything.
+			void Layers(const std::map<std::string, ModuleFacts>& modules)
+			{
+				const auto dependencies = ModuleDependencies(connection, repositoryId);
+				std::map<std::string, int> level;
+				std::set<std::string> visiting;
+				std::function<int(const std::string&)> levelOf = [&](const std::string& module) -> int
+				{
+					if (const auto known = level.find(module); known != level.end())
+						return known->second;
+					if (!visiting.insert(module).second)
+						return 0;   // a cycle: stop climbing
+					int highest = 0;
+					if (const auto uses = dependencies.find(module); uses != dependencies.end())
+						for (const auto& [used, count] : uses->second)
+							if (modules.count(used) > 0 && RoleOf(used + "/") != "test")
+								highest = (std::max)(highest, levelOf(used) + 1);
+					visiting.erase(module);
+					return level[module] = highest;
+				};
+				std::map<int, std::vector<std::string>> rows;
+				std::vector<std::string> programs;
+				for (const auto& [module, facts] : modules)
+				{
+					const std::string role = RoleOf(module + "/");
+					if (role == "program" && dependencies.count(module) > 0)
+						programs.push_back(module);
+					else if (role.empty() && module != ".")
+						rows[levelOf(module)].push_back(module);
+				}
+				if (rows.size() < 2)
+					return;   // flat: nothing to draw
+				if (!programs.empty())
+					page.layers.push_back({ "Programs", programs });
+				for (auto row = rows.rbegin(); row != rows.rend(); ++row)
+					page.layers.push_back({ row->first == 0 ? "Base" : "", row->second });
+				std::vector<std::string> standalone;
+				for (const auto& [module, facts] : modules)
+					if (level.count(module) > 0 && level[module] == 1 && dependencies.count(module) > 0 && dependencies.at(module).size() == 1)
+						standalone.push_back(module);
+				page.layersNote = "From the includes: each row uses only the rows below it.";
+				if (!standalone.empty())
+					page.layersNote += " " + NameList(standalone) + (standalone.size() == 1 ? " uses" : " use") + " just one other part.";
+			}
+
+			void Module(const std::string& module)
+			{
+				page.title = module;
+				page.location = { { "overview", "", "Overview", "", "", "", 0 }, ModuleRow(module) };
+				const auto dependencies = ModuleDependencies(connection, repositoryId);
+				AtlasSection files{ "files", "Files", "", {}, 0, "" };
+				Statement row = connection.Prepare("SELECT f.rel_path, GROUP_CONCAT(CASE WHEN s.kind IN ('class', 'struct') THEN s.name END), "
+					"SUM(s.kind IN ('function', 'method')) FROM files f JOIN symbols s ON s.file_id = f.id AND s.is_definition = 1 "
+					"WHERE f.repo_id = ?1 AND (?2 = '.' OR f.rel_path LIKE ?2 || '/%') GROUP BY f.id ORDER BY COUNT(s.id) DESC");
+				row.Bind(1, repositoryId).Bind(2, module);
+				int count = 0;
+				while (row.Step())
+				{
+					const std::string relPath = row.Text(0);
+					if (AtlasModuleOf(relPath) != module)
+						continue;
+					++count;
+					std::string classes = row.IsNull(1) ? std::string() : row.Text(1);
+					std::string detail;
+					for (std::size_t from = 0, shown = 0; from <= classes.size() && !classes.empty(); ++shown)
+					{
+						const std::size_t comma = (std::min)(classes.find(',', from), classes.size());
+						if (shown == 3)
+						{
+							detail += ", ...";
+							break;
+						}
+						detail += (detail.empty() ? "" : ", ") + classes.substr(from, comma - from);
+						from = comma + 1;
+					}
+					if (const int functions = static_cast<int>(row.Int(2)); functions > 0)
+						detail += (detail.empty() ? "" : " · ") + Plural(functions, "function", "functions");
+					files.rows.push_back({ "file", relPath, relPath.substr(module == "." ? 0 : module.size() + 1), detail, "", relPath, 0 });
+				}
+				page.subtitle = Plural(count, "file", "files") + " with code";
+				Trim(files, 15);
+				files.hiddenNote = "smaller files";
+				page.sections.push_back(std::move(files));
+
+				AtlasSection uses{ "uses", "What it uses", "", {}, 0, "" };
+				if (const auto found = dependencies.find(module); found != dependencies.end())
+					for (const auto& [used, includes] : found->second)
+						uses.rows.push_back(ModuleRow(used, Plural(includes, "include", "includes")));
+				AtlasSection usedBy{ "used_by", "Who uses it", "", {}, 0, "" };
+				for (const auto& [user, used] : dependencies)
+					if (const auto found = used.find(module); found != used.end())
+						usedBy.rows.push_back(ModuleRow(user, Plural(found->second, "include", "includes") + (RoleOf(user + "/").empty() ? "" : " · " + RoleOf(user + "/"))));
+				std::vector<std::string> usedNames;
+				for (const AtlasRow& used : uses.rows)
+					usedNames.push_back(used.name);
+				page.sentences.push_back(uses.rows.empty() ? "It uses no other part: it can be read on its own."
+					: "It builds on " + NameList(usedNames) + ".");
+				if (usedBy.rows.empty())
+					page.sentences.push_back("No other part includes it.");
+				Trim(uses);
+				Trim(usedBy);
+				page.sections.push_back(std::move(usedBy));
+				page.sections.push_back(std::move(uses));
+			}
+
+			std::string FileId(const std::string& relPath)
+			{
+				Statement row = connection.Prepare("SELECT id FROM files WHERE repo_id = ? AND rel_path = ?");
+				row.Bind(1, repositoryId).Bind(2, relPath);
+				return row.Step() ? row.Text(0) : std::string();
+			}
+
+			// The header of a .cpp or the .cpp of a header beside it: one unit for "who uses this".
+			std::string Partner(const std::string& relPath)
+			{
+				for (const char* extension : { ".h", ".hpp", ".hh", ".cpp", ".cc", ".cxx", ".c" })
+				{
+					const std::string other = Stem(relPath) + extension;
+					if (other != relPath && !FileId(other).empty())
+						return other;
+				}
+				return std::string();
+			}
+
+			void File(const std::string& relPath)
+			{
+				if (FileId(relPath).empty())
+				{
+					page.error = "Not in the index: " + relPath;
+					return;
+				}
+				const std::string module = AtlasModuleOf(relPath);
+				page.title = FileName(relPath);
+				page.relPath = relPath;
+				page.location = { { "overview", "", "Overview", "", "", "", 0 }, ModuleRow(module), FileRow(relPath) };
+				page.location.back().label = FileName(relPath);
+				const std::string partner = Partner(relPath);
+				const int lineCount = static_cast<int>(ReadLines(root, relPath).size());
+
+				// Inside: what the file defines, the important first.
+				std::vector<std::string> classNames;
+				AtlasSection inside{ "inside", "Inside", "", {}, 0, "" };
+				std::vector<AtlasRow> small;
+				Statement defined = connection.Prepare("SELECT s.kind, s.qualified_name, s.start_line, s.end_line, "
+					"(SELECT COUNT(DISTINCT e.src_id) FROM graph_edges e WHERE e.repo_id = s.repo_id AND e.type = 'CALLS' AND e.dst_id = s.id AND e.confidence >= ?3) "
+					"FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND f.rel_path = ?2 AND s.is_definition = 1 "
+					"AND s.kind IN ('class', 'struct', 'template', 'function', 'method') ORDER BY s.start_line");
+				defined.Bind(1, repositoryId).Bind(2, relPath).Bind(3, minConfidence);
+				std::vector<std::tuple<int, int, AtlasRow>> functions;
+				std::vector<std::string> implemented;   // classes whose methods this file defines
+				int functionCount = 0;
+				while (defined.Step())
+				{
+					const std::string kind = defined.Text(0);
+					const std::string name = defined.Text(1);
+					const int start = static_cast<int>(defined.Int(2));
+					const int lines = static_cast<int>(defined.Int(3)) - start + 1;
+					const int callers = static_cast<int>(defined.Int(4));
+					if (IsClassKind(kind))
+					{
+						classNames.push_back(LastPart(name));
+						inside.rows.push_back(SymbolRow(name, name, kind, relPath, start));
+						continue;
+					}
+					++functionCount;
+					const std::string owner = OwnerOf(name);
+					const bool method = kind == "method" && !owner.empty();
+					if (method && std::find(implemented.begin(), implemented.end(), LastPart(owner)) == implemented.end())
+						implemented.push_back(LastPart(owner));
+					const bool special = method && (LastPart(name) == LastPart(owner) || LastPart(name).rfind('~', 0) == 0);
+					const std::string use = special ? std::string(LastPart(name).rfind('~', 0) == 0 ? "destructor" : "constructor")
+						: callers == 0 ? std::string("no calls found") : "called from " + Plural(callers, "place", "places");
+					AtlasRow row = SymbolRow(name, method ? LastPart(name) : name, use + " · " + Plural(lines, "line", "lines"), relPath, start);
+					if (method && implemented.size() > 1)
+						row.label = LastPart(owner) + "::" + LastPart(name);
+					if (lines <= 5 && callers <= 1)
+						small.push_back(std::move(row));
+					else
+						functions.emplace_back(-callers, -lines, std::move(row));
+				}
+				std::sort(functions.begin(), functions.end(), [](const auto& left, const auto& right)
+					{ return std::tie(std::get<0>(left), std::get<1>(left)) < std::tie(std::get<0>(right), std::get<1>(right)); });
+				for (auto& function : functions)
+					inside.rows.push_back(std::move(std::get<2>(function)));
+				Trim(inside, 10);
+				inside.hidden += static_cast<int>(small.size());
+				if (!small.empty())
+					inside.hiddenNote = "small functions";
+
+				page.subtitle = (module == "." ? std::string() : module + " · ") + Plural(lineCount, "line", "lines")
+					+ (classNames.empty() ? std::string() : " · " + Plural(static_cast<int>(classNames.size()), "class", "classes"))
+					+ (functionCount == 0 ? std::string() : " · " + Plural(functionCount, "function", "functions"));
+
+				// Who calls into this file (or its header) and what it calls, file by file.
+				const std::string unit = "(?2, ?3)";
+				Statement callers = connection.Prepare("SELECT fs.rel_path, COUNT(*) FROM graph_edges e JOIN symbols s ON s.id = e.src_id JOIN files fs ON fs.id = s.file_id "
+					"JOIN symbols d ON d.id = e.dst_id JOIN files fd ON fd.id = d.file_id WHERE e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?4 "
+					"AND fd.rel_path IN " + unit + " AND fs.rel_path NOT IN " + unit + " GROUP BY fs.rel_path ORDER BY COUNT(*) DESC");
+				callers.Bind(1, repositoryId).Bind(2, relPath).Bind(3, partner.empty() ? relPath : partner).Bind(4, minConfidence);
+				AtlasSection usedBy{ "used_by", "Who uses this file", "", {}, 0, "" };
+				while (callers.Step())
+				{
+					const std::string user = callers.Text(0);
+					const std::string role = RoleOf(user);
+					usedBy.rows.push_back(FileRow(user, Plural(static_cast<int>(callers.Int(1)), "call", "calls") + (role.empty() ? "" : " · " + role)));
+				}
+				// The code the file serves comes first: tests and programs after it.
+				std::stable_sort(usedBy.rows.begin(), usedBy.rows.end(), [](const AtlasRow& left, const AtlasRow& right)
+					{ return RoleOf(left.name).empty() && !RoleOf(right.name).empty(); });
+				usedBy.note = usedBy.rows.empty() ? "Nothing outside it calls into it." : "Calls into it" + std::string(partner.empty() ? "" : " or " + FileName(partner)) + ", by file.";
+				Trim(usedBy);
+
+				Statement callees = connection.Prepare("SELECT fd.rel_path, COUNT(*), SUM(e.resolution IN ('hands_over', 'wakes')) FROM graph_edges e "
+					"JOIN symbols s ON s.id = e.src_id JOIN files fs ON fs.id = s.file_id JOIN symbols d ON d.id = e.dst_id JOIN files fd ON fd.id = d.file_id "
+					"WHERE e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?4 AND fs.rel_path IN " + unit + " AND fd.rel_path NOT IN " + unit
+					+ " GROUP BY fd.rel_path ORDER BY COUNT(*) DESC");
+				callees.Bind(1, repositoryId).Bind(2, relPath).Bind(3, partner.empty() ? relPath : partner).Bind(4, minConfidence);
+				AtlasSection uses{ "uses", "What this file uses", "", {}, 0, "" };
+				while (callees.Step())
+				{
+					AtlasRow row = FileRow(callees.Text(0), Plural(static_cast<int>(callees.Int(1)), "call", "calls"));
+					if (callees.Int(2) > 0)
+					{
+						row.tone = "thread";
+						row.detail = "hands work to another thread · " + row.detail;
+					}
+					uses.rows.push_back(std::move(row));
+				}
+				uses.note = uses.rows.empty() ? "It calls nothing else in the index." : "Calls out of it, by file.";
+				Trim(uses);
+
+				if (!classNames.empty())
+					page.sentences.push_back("Defines " + NameList(classNames) + ".");
+				else if (!implemented.empty())
+					page.sentences.push_back("Implements " + NameList(implemented) + (partner.empty() ? "." : ", declared in " + FileName(partner) + "."));
+				int outside = 0;
+				for (const AtlasRow& row : usedBy.rows)
+					outside += RoleOf(row.name).empty() ? 1 : 0;
+				if (!usedBy.rows.empty())
+					page.sentences.push_back("Used by " + Plural(static_cast<int>(usedBy.rows.size()) + usedBy.hidden, "other file", "other files")
+						+ (outside < static_cast<int>(usedBy.rows.size()) ? ", some of them tests or programs." : "."));
+				page.sections.push_back(std::move(usedBy));
+				page.sections.push_back(std::move(uses));
+				page.sections.push_back(std::move(inside));
+			}
+
+			void Locate(const Definition& definition)
+			{
+				const std::string module = AtlasModuleOf(definition.relPath);
+				page.location = { { "overview", "", "Overview", "", "", "", 0 }, ModuleRow(module), FileRow(definition.relPath) };
+				page.location.back().label = FileName(definition.relPath);
+				const std::string owner = OwnerOf(definition.name);
+				if (!owner.empty() && !IsClassKind(definition.kind))
+					if (const std::optional<Definition> ownerClass = FindDefinition(connection, repositoryId, owner); ownerClass && IsClassKind(ownerClass->kind))
+						page.location.push_back(SymbolRow(owner, LastPart(owner), ""));
+				page.location.push_back(SymbolRow(definition.name, LastPart(definition.name), ""));
+			}
+
+			void Symbol(const std::string& requested)
+			{
+				std::optional<Definition> definition = FindDefinition(connection, repositoryId, requested);
+				if (!definition)
+					if (const std::optional<GraphRow> located = graph.Locate(repositoryId, requested))
+						definition = FindDefinition(connection, repositoryId, located->name);
+				if (!definition)
+				{
+					page.error = "Not in the index: " + requested;
+					return;
+				}
+				page.name = definition->name;
+				page.title = definition->name;
+				page.relPath = definition->relPath;
+				page.line = definition->startLine;
+				Locate(*definition);
+				if (IsClassKind(definition->kind))
+					Class(*definition);
+				else if (definition->kind == "field")
+					Field(*definition);
+				else
+					Function(*definition);
+			}
+
+			std::vector<std::string> Related(const std::string& name, bool bases)
+			{
+				std::vector<std::string> found;
+				Statement row = connection.Prepare(bases
+					? "SELECT DISTINCT s.qualified_name FROM graph_edges e JOIN symbols s ON s.id = e.dst_id WHERE e.repo_id = ?1 AND e.type = 'INHERITS' "
+					  "AND e.src_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) ORDER BY s.qualified_name"
+					: "SELECT DISTINCT s.qualified_name FROM graph_edges e JOIN symbols s ON s.id = e.src_id WHERE e.repo_id = ?1 AND e.type = 'INHERITS' "
+					  "AND e.dst_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) ORDER BY s.qualified_name");
+				row.Bind(1, repositoryId).Bind(2, name);
+				while (row.Step())
+					if (row.Text(0) != name)
+						found.push_back(row.Text(0));
+				return found;
+			}
+
+			// Members by their qualified names, Class::x (a range on the index; ';' follows ':').
+			std::vector<Definition> Members(const std::string& className)
+			{
+				std::vector<Definition> members;
+				std::set<std::string> seen;
+				Statement row = connection.Prepare("SELECT m.qualified_name, m.kind, f.rel_path, m.start_line, m.end_line, COALESCE(m.signature, ''), m.is_definition "
+					"FROM symbols m JOIN files f ON f.id = m.file_id WHERE m.repo_id = ?1 AND m.qualified_name >= ?2 || '::' AND m.qualified_name < ?2 || ':;' "
+					"ORDER BY m.is_definition, m.start_line");
+				row.Bind(1, repositoryId).Bind(2, className);
+				while (row.Step())
+				{
+					const std::string name = row.Text(0);
+					if (name.find("::", className.size() + 2) != std::string::npos || !seen.insert(name).second)
+						continue;
+					members.push_back({ name, row.Text(1), row.Text(2), static_cast<int>(row.Int(3)), static_cast<int>(row.Int(4)), row.Text(5) });
+				}
+				return members;
+			}
+
+			bool HasDefinition(const std::string& name)
+			{
+				Statement row = connection.Prepare("SELECT 1 FROM symbols WHERE repo_id = ? AND qualified_name = ? AND is_definition = 1 LIMIT 1");
+				row.Bind(1, repositoryId).Bind(2, name);
+				return row.Step();
+			}
+
+			bool Exists(const std::string& name)
+			{
+				Statement row = connection.Prepare("SELECT 1 FROM symbols WHERE repo_id = ? AND qualified_name = ? LIMIT 1");
+				row.Bind(1, repositoryId).Bind(2, name);
+				return row.Step();
+			}
+
+			void Class(const Definition& definition)
+			{
+				const std::string& name = definition.name;
+				page.kind = "class";
+				page.subtitle = definition.kind + " · " + definition.relPath + ":" + std::to_string(definition.startLine);
+
+				// The family: bases above, derived classes below, a few steps each way.
+				std::vector<std::string> ancestors;
+				for (std::string current = name; ancestors.size() < 4;)
+				{
+					const std::vector<std::string> bases = Related(current, true);
+					if (bases.empty())
+						break;
+					ancestors.push_back(bases.front());
+					current = bases.front();
+				}
+				for (std::size_t index = ancestors.size(); index-- > 0;)
+					page.family.push_back({ ancestors[index], -static_cast<int>(index) - 1 });
+				page.family.push_back({ name, 0 });
+				std::vector<std::pair<std::string, std::string>> descendants;   // class, its parent
+				std::function<void(const std::string&, int)> down = [&](const std::string& parent, int depth)
+				{
+					if (depth > 3 || descendants.size() >= 24)
+						return;
+					for (const std::string& child : Related(parent, false))
+					{
+						descendants.emplace_back(child, parent);
+						page.family.push_back({ child, depth });
+						down(child, depth + 1);
+					}
+				};
+				down(name, 1);
+				if (page.family.size() == 1)
+					page.family.clear();   // no family: nothing to draw
+
+				const std::vector<std::string> directBases = Related(name, true);
+				std::vector<std::string> direct;
+				std::vector<std::string> further;
+				for (const auto& [child, parent] : descendants)
+					(parent == name ? direct : further).push_back(child);
+				const auto shortNames = [](std::vector<std::string> names)
+				{
+					for (std::string& each : names)
+						each = LastPart(each);
+					return names;
+				};
+				std::string story = directBases.empty() ? "It has no base class." : "Derived from " + NameList(shortNames(directBases)) + ".";
+				if (!direct.empty())
+					story += " " + NameList(shortNames(direct)) + (direct.size() == 1 ? " builds" : " build") + " on it directly";
+				if (!further.empty())
+					story += ", and " + Plural(static_cast<int>(further.size()), "more class builds", "more classes build") + " on those";
+				if (!direct.empty())
+					story += ".";
+				page.sentences.push_back(story);
+
+				// What each derived class does differently: the base's methods that a derived class defines again.
+				const std::vector<Definition> members = Members(name);
+				if (!descendants.empty())
+				{
+					page.grid.columns.push_back("Method");
+					page.grid.columns.push_back(LastPart(name));
+					const std::size_t shownColumns = (std::min)(descendants.size(), std::size_t(6));
+					for (std::size_t index = 0; index < shownColumns; ++index)
+						page.grid.columns.push_back(LastPart(descendants[index].first));
+					for (const Definition& member : members)
+					{
+						const std::string method = LastPart(member.name);
+						if ((member.kind != "method" && member.kind != "function") || method == LastPart(name) || method.rfind('~', 0) == 0)
+							continue;
+						std::vector<std::string> cells = { method, HasDefinition(member.name) ? "default" : "must override" };
+						bool anyOwn = false;
+						for (std::size_t index = 0; index < shownColumns; ++index)
+						{
+							const bool own = Exists(descendants[index].first + "::" + method);
+							anyOwn = anyOwn || own;
+							cells.push_back(own ? "own" : "-");
+						}
+						if (anyOwn || cells[1] == "must override")
+							page.grid.rows.push_back(std::move(cells));
+					}
+					page.grid.note = "own: the class defines it again; -: it uses the one above it.";
+					if (page.grid.rows.empty())
+						page.grid = {};
+				}
+
+				// Who uses it: callers of its methods outside the family, grouped by their class.
+				std::set<std::string> family = { name };
+				for (const auto& [child, parent] : descendants)
+					family.insert(child);
+				std::map<std::string, std::pair<std::set<std::string>, bool>> users;   // user -> methods called, on another thread
+				std::set<std::string> tests;
+				Statement row = connection.Prepare("SELECT caller.qualified_name, callee.qualified_name, COALESCE(e.resolution, ''), f.rel_path FROM graph_edges e "
+					"JOIN symbols callee ON callee.id = e.dst_id JOIN symbols caller ON caller.id = e.src_id JOIN files f ON f.id = caller.file_id "
+					"WHERE e.repo_id = ?1 AND e.type = 'CALLS' "
+					"AND e.confidence >= ?3 AND callee.qualified_name >= ?2 || '::' AND callee.qualified_name < ?2 || ':;'");
+				row.Bind(1, repositoryId).Bind(2, name).Bind(3, minConfidence);
+				std::set<std::string> handedOver;
+				std::set<std::string> woken;
+				while (row.Step())
+				{
+					const std::string caller = row.Text(0);
+					const std::string callerOwner = OwnerOf(caller);
+					const std::string resolution = row.Text(2);
+					const bool thread = resolution == "hands_over" || resolution == "wakes";
+					if (resolution == "hands_over")
+						handedOver.insert(LastPart(row.Text(1)));
+					else if (resolution == "wakes")
+						woken.insert(LastPart(row.Text(1)));
+					if (family.count(callerOwner) > 0 || caller == name)
+						continue;
+					if (RoleOf(row.Text(3)) == "test")
+					{
+						tests.insert(caller);
+						continue;
+					}
+					auto& entry = users[callerOwner.empty() ? caller : callerOwner];
+					entry.first.insert(LastPart(row.Text(1)));
+					entry.second = entry.second || thread;
+				}
+				AtlasSection usedBy{ "used_by", "Who uses it", "", {}, 0, "" };
+				std::vector<std::pair<int, std::string>> ranked;
+				for (const auto& [user, methods] : users)
+					ranked.emplace_back(-static_cast<int>(methods.first.size()), user);
+				std::sort(ranked.begin(), ranked.end());
+				for (const auto& [count, user] : ranked)
+				{
+					std::vector<std::string> methods(users[user].first.begin(), users[user].first.end());
+					std::string detail = "calls ";
+					for (std::size_t index = 0; index < methods.size() && index < 3; ++index)
+						detail += (index > 0 ? ", " : "") + methods[index];
+					if (methods.size() > 3)
+						detail += " and " + std::to_string(methods.size() - 3) + " more";
+					AtlasRow entry = SymbolRow(user, user, detail);
+					if (users[user].second)
+						entry.tone = "thread";
+					usedBy.rows.push_back(std::move(entry));
+				}
+				usedBy.note = usedBy.rows.empty() && tests.empty() ? "Nothing outside its family calls it." : "";
+				Trim(usedBy);
+				if (!tests.empty())
+					usedBy.rows.push_back({ "", "", "Tests", Plural(static_cast<int>(tests.size()), "test uses", "tests use") + " it", "", "", 0 });
+				page.sections.push_back(std::move(usedBy));
+				if (!handedOver.empty() || !woken.empty())
+				{
+					std::string text;
+					if (!handedOver.empty())
+						text += NameList(std::vector<std::string>(handedOver.begin(), handedOver.end())) + (handedOver.size() == 1 ? " runs" : " run") + " on its own thread";
+					if (!woken.empty())
+						text += (text.empty() ? "" : "; ") + NameList(std::vector<std::string>(woken.begin(), woken.end())) + (woken.size() == 1 ? " waits" : " wait") + " until another thread wakes it";
+					page.banners.push_back({ "thread", "Thread", text + ". Data they share with the calling thread needs a lock or an atomic." });
+				}
+
+				AtlasSection methods{ "methods", "Methods", "", {}, 0, "" };
+				AtlasSection data{ "data", "Data", "", {}, 0, "" };
+				for (const Definition& member : members)
+				{
+					if (member.kind == "field")
+					{
+						const std::vector<GraphRow> uses = graph.UsersOf(repositoryId, member.name, 200);
+						const int writers = static_cast<int>(std::count_if(uses.begin(), uses.end(), [](const GraphRow& use) { return use.detail == "writes"; }));
+						const int readers = static_cast<int>(uses.size()) - writers;
+						std::string detail = uses.empty() ? std::string("no uses found")
+							: writers == 0 ? "read by " + Plural(readers, "function", "functions")
+							: readers == 0 ? "written by " + Plural(writers, "function", "functions")
+							: "written by " + std::to_string(writers) + ", read by " + Plural(readers, "function", "functions");
+						data.rows.push_back(SymbolRow(member.name, LastPart(member.name), detail, member.relPath, member.startLine));
+					}
+					else if (member.kind == "method" || member.kind == "function")
+						methods.rows.push_back(SymbolRow(member.name, LastPart(member.name), member.signature, member.relPath, member.startLine));
+				}
+				Trim(methods, 12);
+				Trim(data, 12);
+				if (!methods.rows.empty())
+					page.sections.push_back(std::move(methods));
+				if (!data.rows.empty())
+					page.sections.push_back(std::move(data));
+			}
+
+			void Function(const Definition& definition)
+			{
+				page.kind = "function";
+				const int lines = definition.endLine - definition.startLine + 1;
+				page.subtitle = definition.relPath + ":" + std::to_string(definition.startLine) + " · " + Plural(lines, "line", "lines")
+					+ (definition.signature.empty() ? "" : " · " + definition.signature);
+				const std::vector<std::string> fileLines = ReadLines(root, definition.relPath);
+				const int last = (std::min)(definition.endLine, definition.startLine + 399);
+				page.codeFirstLine = definition.startLine;
+				for (int line = definition.startLine; line <= last && line <= static_cast<int>(fileLines.size()); ++line)
+					page.code.push_back(fileLines[static_cast<std::size_t>(line) - 1]);
+				page.codeCut = last < definition.endLine;
+
+				// Who calls it, and whether any of them starts it on another thread.
+				const std::vector<GraphRow> callers = graph.CallersOf(repositoryId, definition.name, 30);
+				std::vector<std::string> callerNames;
+				std::vector<std::string> starters;
+				for (const GraphRow& caller : callers)
+				{
+					callerNames.push_back(LastPart(OwnerOf(caller.name)).empty() ? caller.name : LastPart(OwnerOf(caller.name)) + "::" + LastPart(caller.name));
+					if (caller.detail == "hands_over" || caller.detail == "wakes")
+						starters.push_back(callerNames.back() + (caller.detail == "wakes" ? " wakes it" : " starts it"));
+				}
+				if (callers.empty())
+					page.sentences.push_back("Nothing in the index calls it.");
+				else
+					page.sentences.push_back("Called by " + NameList(callerNames) + ".");
+				if (!starters.empty())
+				{
+					std::string text = "It runs on its own thread: ";
+					for (std::size_t index = 0; index < starters.size() && index < 3; ++index)
+						text += (index > 0 ? "; " : "") + starters[index];
+					page.banners.push_back({ "thread", "Thread", text + "." });
+				}
+
+				// What it can run, in the order the code calls it; the overrides of one call share a row.
+				AtlasSection runs{ "runs", "What it can run", "", {}, 0, "" };
+				Statement row = connection.Prepare("SELECT callee.qualified_name, f.rel_path, callee.start_line, COALESCE(e.resolution, ''), e.line FROM graph_edges e "
+					"JOIN symbols callee ON callee.id = e.dst_id JOIN files f ON f.id = callee.file_id WHERE e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?3 "
+					"AND e.src_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) GROUP BY callee.id, e.line ORDER BY e.line, e.resolution = 'virtual_override'");
+				row.Bind(1, repositoryId).Bind(2, definition.name).Bind(3, minConfidence);
+				std::map<std::string, std::size_t> rowOf;   // short name -> its row
+				std::map<std::size_t, std::vector<std::string>> variants;
+				while (row.Step())
+				{
+					const std::string callee = row.Text(0);
+					const std::string shortName = LastPart(callee);
+					const std::string resolution = row.Text(3);
+					if (const auto known = rowOf.find(shortName); known != rowOf.end())
+					{
+						if (resolution == "virtual_override")
+							variants[known->second].push_back(LastPart(OwnerOf(callee)));
+						continue;
+					}
+					std::string label = LastPart(OwnerOf(callee)).empty() ? callee : LastPart(OwnerOf(callee)) + "::" + shortName;
+					AtlasRow entry = SymbolRow(callee, label, LinkLabel(resolution), row.Text(1), static_cast<int>(row.Int(2)));
+					if (resolution == "hands_over" || resolution == "wakes")
+					{
+						entry.tone = "thread";
+						entry.detail = resolution == "wakes" ? "wakes another thread" : "runs it on another thread";
+					}
+					rowOf[shortName] = runs.rows.size();
+					runs.rows.push_back(std::move(entry));
+				}
+				for (const auto& [index, owners] : variants)
+				{
+					std::string detail = "or the version of ";
+					for (std::size_t variant = 0; variant < owners.size() && variant < 3; ++variant)
+						detail += (variant > 0 ? ", " : "") + owners[variant];
+					if (owners.size() > 3)
+						detail += " and " + std::to_string(owners.size() - 3) + " more";
+					runs.rows[index].detail = detail + ", by object";
+				}
+				runs.note = runs.rows.empty() ? "It calls nothing in the index." : "";
+				Trim(runs, 12);
+				page.sections.push_back(std::move(runs));
+
+				AtlasSection data{ "data", "Data it touches", "", {}, 0, "" };
+				for (const GraphRow& member : graph.MembersUsedBy(repositoryId, definition.name, 50))
+					data.rows.push_back(SymbolRow(member.name, LastPart(OwnerOf(member.name)) + "::" + LastPart(member.name), member.detail, member.relPath, member.line));
+				Trim(data);
+				if (!data.rows.empty())
+					page.sections.push_back(std::move(data));
+
+				Uses(callers, fileLines, definition.relPath);
+			}
+
+			void Field(const Definition& definition)
+			{
+				page.kind = "field";
+				page.subtitle = "data member · " + definition.relPath + ":" + std::to_string(definition.startLine)
+					+ (definition.signature.empty() ? "" : " · " + definition.signature);
+				const std::vector<GraphRow> users = graph.UsersOf(repositoryId, definition.name, 30);
+				std::vector<std::string> writers;
+				std::vector<std::string> readers;
+				for (const GraphRow& user : users)
+					(user.detail == "writes" ? writers : readers).push_back(LastPart(OwnerOf(user.name)) + "::" + LastPart(user.name));
+				if (users.empty())
+					page.sentences.push_back("No reads or writes found in the index. Uses through a lock, an atomic or a pointer may not show.");
+				else
+					page.sentences.push_back((writers.empty() ? std::string("Nothing writes it") : "Written by " + NameList(writers))
+						+ (readers.empty() ? "." : "; read by " + NameList(readers) + "."));
+				Uses(users, {}, std::string());
+			}
+
+			// Each caller or user with the lines around the call.
+			void Uses(const std::vector<GraphRow>& rows, const std::vector<std::string>&, const std::string&)
+			{
+				std::map<std::string, std::vector<std::string>> files;
+				for (const GraphRow& row : rows)
+				{
+					auto found = files.find(row.relPath);
+					if (found == files.end())
+						found = files.emplace(row.relPath, ReadLines(root, row.relPath)).first;
+					AtlasUse use{ row.name, row.relPath, row.line, LinkLabel(row.detail), (std::max)(row.line - 2, 1), {} };
+					for (int line = use.firstLine; line <= row.line + 2 && line <= static_cast<int>(found->second.size()); ++line)
+						use.lines.push_back(found->second[static_cast<std::size_t>(line) - 1]);
+					page.uses.push_back(std::move(use));
+				}
+			}
+
+			Database& database;
+			Connection& connection;
+			const std::string& repositoryId;
+			std::filesystem::path root;
+			double minConfidence;
+			GraphQueries graph;
+			AtlasPage page;
+		};
+
+		Json RowToJson(const AtlasRow& row)
+		{
+			return { { "kind", row.kind }, { "name", row.name }, { "label", row.label }, { "detail", row.detail }, { "tone", row.tone },
+				{ "rel_path", row.relPath }, { "line", row.line } };
+		}
+
+		AtlasRow RowFromJson(const Json& json)
+		{
+			return { json.value("kind", ""), json.value("name", ""), json.value("label", ""), json.value("detail", ""), json.value("tone", ""),
+				json.value("rel_path", ""), json.value("line", 0) };
+		}
+	}
+
+	AtlasPage ReadAtlasPage(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
+		const std::string& kind, const std::string& name, double minConfidence)
+	{
+		Builder builder(database, repositoryId, root, minConfidence);
+		return builder.Read(kind, name);
+	}
+
+	Json AtlasPageToJson(const AtlasPage& page)
+	{
+		Json location = Json::array();
+		for (const AtlasRow& row : page.location)
+			location.push_back(RowToJson(row));
+		Json banners = Json::array();
+		for (const AtlasBanner& banner : page.banners)
+			banners.push_back({ { "tone", banner.tone }, { "label", banner.label }, { "text", banner.text } });
+		Json layers = Json::array();
+		for (const AtlasLayer& layer : page.layers)
+			layers.push_back({ { "label", layer.label }, { "modules", layer.modules } });
+		Json family = Json::array();
+		for (const AtlasFamilyEntry& entry : page.family)
+			family.push_back({ { "name", entry.name }, { "depth", entry.depth } });
+		Json sections = Json::array();
+		for (const AtlasSection& section : page.sections)
+		{
+			Json rows = Json::array();
+			for (const AtlasRow& row : section.rows)
+				rows.push_back(RowToJson(row));
+			sections.push_back({ { "id", section.id }, { "title", section.title }, { "note", section.note }, { "rows", rows },
+				{ "hidden", section.hidden }, { "hidden_note", section.hiddenNote } });
+		}
+		Json uses = Json::array();
+		for (const AtlasUse& use : page.uses)
+			uses.push_back({ { "user", use.user }, { "rel_path", use.relPath }, { "line", use.line }, { "how", use.how },
+				{ "first_line", use.firstLine }, { "lines", use.lines } });
+		return { { "kind", page.kind }, { "name", page.name }, { "title", page.title }, { "subtitle", page.subtitle }, { "location", location },
+			{ "sentences", page.sentences }, { "banners", banners }, { "layers", layers }, { "layers_note", page.layersNote }, { "family", family },
+			{ "grid", { { "columns", page.grid.columns }, { "rows", page.grid.rows }, { "note", page.grid.note } } }, { "sections", sections },
+			{ "rel_path", page.relPath }, { "line", page.line }, { "code_first_line", page.codeFirstLine }, { "code", page.code },
+			{ "code_cut", page.codeCut }, { "uses", uses }, { "error", page.error } };
+	}
+
+	AtlasPage AtlasPageFromJson(const Json& json)
+	{
+		AtlasPage page;
+		page.kind = json.value("kind", "");
+		page.name = json.value("name", "");
+		page.title = json.value("title", "");
+		page.subtitle = json.value("subtitle", "");
+		for (const Json& row : json.value("location", Json::array()))
+			page.location.push_back(RowFromJson(row));
+		page.sentences = json.value("sentences", std::vector<std::string>());
+		for (const Json& banner : json.value("banners", Json::array()))
+			page.banners.push_back({ banner.value("tone", ""), banner.value("label", ""), banner.value("text", "") });
+		for (const Json& layer : json.value("layers", Json::array()))
+			page.layers.push_back({ layer.value("label", ""), layer.value("modules", std::vector<std::string>()) });
+		page.layersNote = json.value("layers_note", "");
+		for (const Json& entry : json.value("family", Json::array()))
+			page.family.push_back({ entry.value("name", ""), entry.value("depth", 0) });
+		const Json grid = json.value("grid", Json::object());
+		page.grid.columns = grid.value("columns", std::vector<std::string>());
+		page.grid.rows = grid.value("rows", std::vector<std::vector<std::string>>());
+		page.grid.note = grid.value("note", "");
+		for (const Json& section : json.value("sections", Json::array()))
+		{
+			AtlasSection read{ section.value("id", ""), section.value("title", ""), section.value("note", ""), {}, section.value("hidden", 0),
+				section.value("hidden_note", "") };
+			for (const Json& row : section.value("rows", Json::array()))
+				read.rows.push_back(RowFromJson(row));
+			page.sections.push_back(std::move(read));
+		}
+		page.relPath = json.value("rel_path", "");
+		page.line = json.value("line", 0);
+		page.codeFirstLine = json.value("code_first_line", 0);
+		page.code = json.value("code", std::vector<std::string>());
+		page.codeCut = json.value("code_cut", false);
+		for (const Json& use : json.value("uses", Json::array()))
+			page.uses.push_back({ use.value("user", ""), use.value("rel_path", ""), use.value("line", 0), use.value("how", ""),
+				use.value("first_line", 0), use.value("lines", std::vector<std::string>()) });
+		page.error = json.value("error", "");
+		return page;
+	}
+}

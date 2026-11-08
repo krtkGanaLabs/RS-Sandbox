@@ -1,0 +1,91 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "RedSquirrelAtlasTree.h"
+#include "RedSquirrelChat.h"
+#include "RedSquirrelDatabase.h"
+
+namespace redsquirrel
+{
+	// One line of a page that opens another page: a module, a file or a symbol.
+	struct AtlasRow
+	{
+		std::string kind;     // module, file, symbol
+		std::string name;     // what opens it: module name, path or qualified name
+		std::string label;    // what is shown
+		std::string detail;   // muted text after it: "3 calls · test"
+		std::string tone;     // "" or "thread"
+		std::string relPath;
+		int line = 0;
+	};
+
+	struct AtlasSection
+	{
+		std::string id;
+		std::string title;
+		std::string note;              // one muted sentence under the title
+		std::vector<AtlasRow> rows;
+		int hidden = 0;                // rows left out; the page says how many
+		std::string hiddenNote;        // "8 small functions"
+	};
+
+	struct AtlasBanner
+	{
+		std::string tone;     // thread, watch
+		std::string label;
+		std::string text;     // Markdown: `names` in code font
+	};
+
+	struct AtlasLayer
+	{
+		std::string label;
+		std::vector<std::string> modules;
+	};
+
+	struct AtlasFamilyEntry
+	{
+		std::string name;
+		int depth = 0;        // negative: a base; 0: the class; positive: derived
+	};
+
+	struct AtlasGrid
+	{
+		std::vector<std::string> columns;
+		std::vector<std::vector<std::string>> rows;   // first cell is the row's name
+		std::string note;
+	};
+
+	// A page of the Atlas: an answer to one question about one thing, with the noise left out.
+	struct AtlasPage
+	{
+		std::string kind;              // overview, module, file, class, function, field
+		std::string name;
+		std::string title;
+		std::string subtitle;
+		std::vector<AtlasRow> location;              // overview › module › file › class
+		std::vector<std::string> sentences;          // Markdown
+		std::vector<AtlasBanner> banners;
+		std::vector<AtlasLayer> layers;              // overview: how the modules depend on each other
+		std::string layersNote;
+		std::vector<AtlasFamilyEntry> family;        // class
+		AtlasGrid grid;                              // class: what each derived class overrides
+		std::vector<AtlasSection> sections;
+		std::string relPath;
+		int line = 0;
+		int codeFirstLine = 0;
+		std::vector<std::string> code;               // function
+		bool codeCut = false;
+		std::vector<AtlasUse> uses;                  // function and field: each caller or user with its lines
+		std::string error;
+	};
+
+	// kind: overview, module (by name), file (by path) or symbol (a qualified or short name).
+	AtlasPage ReadAtlasPage(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
+		const std::string& kind, const std::string& name, double minConfidence);
+
+	Json AtlasPageToJson(const AtlasPage& page);
+	AtlasPage AtlasPageFromJson(const Json& json);
+}

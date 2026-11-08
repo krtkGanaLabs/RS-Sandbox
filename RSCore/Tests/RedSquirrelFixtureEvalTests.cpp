@@ -4,6 +4,7 @@
 #include <filesystem>
 
 #include "RSCore.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelAtlasTree.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelContextSeed.h"
@@ -112,5 +113,35 @@ TEST(RedSquirrelFixtureEval, TheAtlasReaderOpensEachLevel)
 	EXPECT_TRUE(std::any_of(init.messages.begin(), init.messages.end(), [&](const SequenceMessage& message)
 		{ return message.how == "may run" && laneName(message.to) == "machine::LinearAxis (thread)"; }));
 	EXPECT_NE(SequenceToMermaid(init).find("WorkerThread (hands over)"), std::string::npos);
+
+	// The Atlas pages: answers in sentences, the noise left out.
+	const auto page = [&](const std::string& kind, const std::string& name)
+	{
+		return ReadAtlasPage(core.GetDatabase(), repository.id, folder / "repo", kind, name, 0.4);
+	};
+	const auto says = [](const AtlasPage& read, const std::string& words)
+	{
+		return std::any_of(read.sentences.begin(), read.sentences.end(), [&](const std::string& sentence) { return sentence.find(words) != std::string::npos; });
+	};
+	const AtlasPage axisClass = page("symbol", "AxisBase");
+	ASSERT_TRUE(axisClass.error.empty()) << axisClass.error;
+	EXPECT_EQ(axisClass.kind, "class");
+	EXPECT_TRUE(says(axisClass, "`LinearAxis`")) << axisClass.sentences.front();
+	ASSERT_FALSE(axisClass.banners.empty());
+	EXPECT_NE(axisClass.banners.front().text.find("WorkerThread"), std::string::npos);
+	EXPECT_FALSE(axisClass.grid.rows.empty());
+	const AtlasPage homingPage = page("symbol", "machine::AxisBase::SetHomingIsDone");
+	EXPECT_EQ(homingPage.kind, "function");
+	EXPECT_TRUE(says(homingPage, "`AxisBase::Reset`"));
+	EXPECT_FALSE(homingPage.code.empty());
+	EXPECT_FALSE(homingPage.uses.empty());
+	ASSERT_GE(homingPage.location.size(), 4u);
+	EXPECT_EQ(homingPage.location[1].name, "Axis");
+	const AtlasPage axisFile = page("file", "Axis/AxisBase.cpp");
+	EXPECT_TRUE(says(axisFile, "Implements `AxisBase`")) << (axisFile.sentences.empty() ? axisFile.error : axisFile.sentences.front());
+	EXPECT_FALSE(page("overview", "").sections.empty());
+	const AtlasPage roundTrip = AtlasPageFromJson(AtlasPageToJson(axisClass));
+	EXPECT_EQ(roundTrip.grid.rows, axisClass.grid.rows);
+	EXPECT_EQ(roundTrip.sentences, axisClass.sentences);
 	core.Stop();
 }
