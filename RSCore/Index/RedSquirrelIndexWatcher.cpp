@@ -40,10 +40,18 @@ namespace redsquirrel
 		Stop();
 	}
 
+	namespace
+	{
+		struct WalkStopped {};   // the app is closing: a walk of a large tree ends here instead of keeping it open
+	}
+
 	void IndexWatcher::TakeFingerprints(Fingerprint& foundFiles, Fingerprint& foundProjects) const
 	{
+		const std::stop_token stop = thread.get_stop_token();
 		ForEachFile(root, rules, [&](const std::filesystem::directory_entry& entry, const std::string& relPath)
 		{
+			if (stop.stop_requested())
+				throw WalkStopped{};
 			const bool project = IsProjectFile(relPath);
 			const bool indexed = rules.Accepts(relPath);
 			if (!project && !indexed)
@@ -62,7 +70,18 @@ namespace redsquirrel
 		const double now = clock();
 		Fingerprint nowFiles;
 		Fingerprint nowProjects;
-		TakeFingerprints(nowFiles, nowProjects);
+		const auto started = std::chrono::steady_clock::now();
+		try
+		{
+			TakeFingerprints(nowFiles, nowProjects);
+		}
+		catch (const WalkStopped&)
+		{
+			return;
+		}
+		if (const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); seconds > 1.0)
+			Log(LogLevel::Warning, "Watching " + root.generic_string() + ": one look at " + std::to_string(nowFiles.size()) + " files took "
+				+ std::to_string(seconds).substr(0, 5) + " s");
 		if (nowFiles != files)
 		{
 			files = std::move(nowFiles);

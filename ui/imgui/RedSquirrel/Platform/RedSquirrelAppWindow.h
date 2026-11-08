@@ -22,6 +22,7 @@ namespace redsquirrel
 		// Draws the frame with the given background and shows it.
 		void EndFrame(float red, float green, float blue);
 		void RequestClose();
+		void Hide();   // gone from the screen at once, while the rest shuts down
 
 	private:
 		GLFWwindow* window = nullptr;

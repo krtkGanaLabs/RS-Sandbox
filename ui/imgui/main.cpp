@@ -1,7 +1,10 @@
 // The standalone RedSquirrel application. --embed draws only the windows, as inside a host.
 
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <thread>
 
 #include "imgui.h"
 
@@ -45,5 +48,15 @@ int main(int argc, char** argv)
 		const ImVec4 background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
 		window.EndFrame(background.x, background.y, background.z);
 	}
+	// Closing: the window goes at once. Background work (an index run, a watcher's walk, a bridge request) gets a few
+	// seconds to stop; whatever still hangs is named in the log and the process ends anyway.
+	window.Hide();
+	redsquirrel::Log(redsquirrel::LogLevel::Info, "Closing");
+	std::thread([]
+	{
+		std::this_thread::sleep_for(std::chrono::seconds(4));
+		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing took over 4 s; ending the process");
+		std::_Exit(0);
+	}).detach();
 	return 0;
 }

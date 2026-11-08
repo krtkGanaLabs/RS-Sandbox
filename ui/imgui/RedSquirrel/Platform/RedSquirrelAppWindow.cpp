@@ -85,6 +85,12 @@ namespace redsquirrel
 		glfwSwapBuffers(window);
 	}
 
+	void RedSquirrelAppWindow::Hide()
+	{
+		if (window != nullptr)
+			glfwHideWindow(window);
+	}
+
 	void RedSquirrelAppWindow::RequestClose()
 	{
 		glfwSetWindowShouldClose(window, GLFW_TRUE);
