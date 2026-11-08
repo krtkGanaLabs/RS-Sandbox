@@ -241,6 +241,20 @@ namespace redsquirrel
 			ImGui::SameLine();
 			ImGui::TextDisabled("save the table first");
 		}
+
+		const std::string strong = bridge.StrongModelName();
+		part("Strong", "plans, reviews");
+		if (ImGui::BeginCombo("##strongPart", strong.empty() ? "same as Standard" : strong.c_str()))
+		{
+			if (ImGui::Selectable("same as Standard", strong.empty()))
+				bridge.SetStrongModel("");
+			for (const ProviderRow& provider : providers)
+				if (ImGui::Selectable(provider.name.c_str(), provider.name == strong))
+					bridge.SetStrongModel(provider.name);
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		ImGui::TextDisabled("the Build flow plans with it");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
 		ImGui::Separator();
 		ImGui::Spacing();

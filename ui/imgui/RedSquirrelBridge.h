@@ -140,6 +140,8 @@ public:
     // The model for quick tasks (titles, commit messages, the Auto flow); empty is none. UI thread.
     std::string QuickModelName() const { return session_.QuickModelName(); }
     void SetQuickModel(const std::string& providerName) { session_.SetQuickModel(providerName); }
+    std::string StrongModelName() const { return session_.StrongModelName(); }
+    void SetStrongModel(const std::string& providerName) { session_.SetStrongModel(providerName); }
     std::string LocalModelAddress() const { return localModel_.Address(); }
     // Where an approved change goes: "commit" (a commit on an llmgen/ branch) or "working_tree"
     // (uncommitted on the current branch, for Visual Studio's Git Changes). UI thread, immediate.

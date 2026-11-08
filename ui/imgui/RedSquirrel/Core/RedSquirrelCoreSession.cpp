@@ -83,6 +83,8 @@ namespace redsquirrel
 				activity->SetDetail(ActivityDetailFrom(value));
 			else if (key == "quick_model")
 				SetQuickModel(value);
+			else if (key == "strong_model")
+				ApplyModelParts();
 		});
 		std::string remoteError;
 		std::vector<std::string> remoteProblems;
@@ -112,6 +114,7 @@ namespace redsquirrel
 
 		chat = std::make_unique<ChatService>(ChatSetup{ repository.id, root, core.Conversations(), core.FlowRuns(), *flows,
 			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions, 3000, activity });
+		ApplyModelParts();
 		return true;
 	}
 
@@ -181,10 +184,32 @@ namespace redsquirrel
 			activity->SetDetail(detail);
 	}
 
+	std::string RedSquirrelCoreSession::StrongModelName() const
+	{
+		if (!RSCore::Instance().IsRunning())
+			return {};
+		return ReadSetting(RSCore::Instance().AppConfig(), "strong_model");
+	}
+
+	void RedSquirrelCoreSession::SetStrongModel(const std::string& providerName)
+	{
+		if (RSCore::Instance().IsRunning())
+			WriteSetting(RSCore::Instance().AppConfig(), "strong_model", providerName);
+		ApplyModelParts();
+	}
+
+	// Which provider plays each part in flows: Small is the quick model, Strong its own setting, Standard the default.
+	void RedSquirrelCoreSession::ApplyModelParts()
+	{
+		if (chat)
+			chat->SetModelParts({ { "small", QuickModelName() }, { "standard", std::string() }, { "strong", StrongModelName() } });
+	}
+
 	void RedSquirrelCoreSession::SetQuickModel(const std::string& providerName)
 	{
 		if (RSCore::Instance().IsRunning())
 			WriteSetting(RSCore::Instance().AppConfig(), "quick_model", providerName);
+		ApplyModelParts();
 		std::shared_ptr<const QuickModel> model;
 		if (!providerName.empty())
 			for (const ProviderSettings& provider : Providers())

@@ -625,14 +625,22 @@ namespace redsquirrel
 			ImGui::SetNextItemWidth(-1.0f);
 			if (property.key == "provider")
 			{
-				// The model: the default, or one of the providers in the settings.
-				if (ImGui::BeginCombo("##value", property.value.empty() ? "default model" : property.value.c_str()))
+				// The model: a part (which provider plays it is set in Settings > Models), or one provider by name.
+				static const std::pair<const char*, const char*> kParts[] = { { "", "default model" }, { "small", "Small part" },
+					{ "standard", "Standard part" }, { "strong", "Strong part" } };
+				const char* shown = property.value.c_str();
+				for (const auto& [value, label] : kParts)
+					if (property.value == value)
+						shown = label;
+				if (ImGui::BeginCombo("##value", shown))
 				{
-					if (ImGui::Selectable("default model", property.value.empty()))
-					{
-						property.value.clear();
-						dirty = true;
-					}
+					for (const auto& [value, label] : kParts)
+						if (ImGui::Selectable(label, property.value == value))
+						{
+							property.value = value;
+							dirty = true;
+						}
+					ImGui::Separator();
 					for (const std::string& name : models)
 						if (ImGui::Selectable(name.c_str(), name == property.value))
 						{
