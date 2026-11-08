@@ -46,6 +46,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelTools.cpp
     Chat/RedSquirrelChatService.cpp
     Cli/RedSquirrelCliArguments.cpp
+    Cli/RedSquirrelEval.cpp
     Cli/RedSquirrelHostSetup.cpp
     Cli/RedSquirrelMcpServer.cpp
     Command/RedSquirrelActivityLog.cpp
@@ -196,6 +197,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelLocalModelTests.cpp
         Tests/RedSquirrelQuickModelTests.cpp
         Tests/RedSquirrelMemoryTests.cpp
+        Tests/RedSquirrelEvalTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp

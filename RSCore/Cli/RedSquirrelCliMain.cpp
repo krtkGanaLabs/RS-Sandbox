@@ -1,8 +1,11 @@
 // rs: RedSquirrel on the command line, for people, scripts, CI and AI command lines (Claude Code,
 // Copilot), and "rs mcp" as an MCP server for hosts that load one. Same commands as the app.
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -23,6 +26,8 @@
 #include "RSCore.h"
 #include "RedSquirrelCliArguments.h"
 #include "RedSquirrelCodeCommands.h"
+#include "RedSquirrelContextSeed.h"
+#include "RedSquirrelEval.h"
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelHostSetup.h"
 #include "RedSquirrelMemoryCommands.h"
@@ -34,6 +39,7 @@
 #include "RedSquirrelMcpServer.h"
 #include "RedSquirrelRemoteTools.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelProcess.h"
 
 using namespace redsquirrel;
 
@@ -80,7 +86,8 @@ namespace
 			"  host <claude|copilot|copilot-cli> [write]   connect Claude Code, Copilot in VS Code or the Copilot CLI to rs mcp\n"
 			"                   (shows the files; write saves them)\n"
 			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps;\n"
-			"                   log pack [days=30] merges older days into one file per month\n";
+			"                   log pack [days=30] merges older days into one file per month\n"
+			"  eval <cases.json> [seed=off]   score questions with known answers against this repository\n";
 		std::string area;
 		for (const Command* command : registry.List())
 		{
@@ -302,6 +309,33 @@ int main(int argc, char** argv)
 		{
 			const Command* command = registry.Find(options.values.front());
 			std::cout << (command != nullptr ? CommandUsage(*command) : "Unknown command '" + options.values.front() + "'\n");
+		}
+		else if (options.command == "eval")
+		{
+			// rs eval <cases.json> [seed=off]: questions with known answers, scored against this repository.
+			std::string error;
+			const std::vector<EvalCase> cases = options.values.empty() ? std::vector<EvalCase>() : ReadEvalCases(options.values.front(), error);
+			if (options.values.empty() || !error.empty())
+			{
+				std::cerr << (options.values.empty() ? "Give the cases file: rs eval <cases.json>" : error) << "\n";
+				exitCode = 2;
+			}
+			else
+			{
+				const bool withSeed = std::find(options.values.begin(), options.values.end(), "seed=off") == options.values.end();
+				std::string branch = RunProcess("git", { "rev-parse", "--abbrev-ref", "HEAD" }, root).output;
+				while (!branch.empty() && std::isspace(static_cast<unsigned char>(branch.back())))
+					branch.pop_back();
+				const SeedSources seedSources{ search, graph, core.Files(), core.Symbols(), core.Settings().retrieval, nullptr };
+				const auto seedFor = [&](const std::string& question)
+				{
+					return BuildContextSeed(seedSources, { repository.id, root, question, {}, {} }).text;
+				};
+				std::vector<EvalOutcome> outcomes;
+				for (const EvalCase& evalCase : cases)
+					outcomes.push_back(RunEvalCase(evalCase, registry, withSeed ? std::function<std::string(const std::string&)>(seedFor) : nullptr, branch));
+				std::cout << EvalReport(cases, outcomes, branch);
+			}
 		}
 		else if (options.command == "mcp")
 		{
