@@ -217,6 +217,80 @@ namespace redsquirrel
 		color(ImGuiCol_TableRowBgAlt, Mix(surface, theme.Get(Token::Text), 0.02f));
 	}
 
+	void ApplyAppChrome(const RedSquirrelTheme& theme)
+	{
+		ImGuiStyle& style = ImGui::GetStyle();
+		const Metrics& metrics = theme.metrics;
+		style.FrameRounding = metrics.Scaled(6.0f);
+		style.TabRounding = metrics.Scaled(8.0f);
+		style.ScrollbarRounding = metrics.Scaled(8.0f);
+		style.GrabRounding = metrics.Scaled(6.0f);
+		style.PopupRounding = metrics.Scaled(8.0f);
+		style.WindowRounding = 0.0f;   // docked panels sit edge to edge
+		style.WindowBorderSize = 0.0f;
+		style.TabBorderSize = 0.0f;
+
+		const Rgba ground = theme.Get(Token::Surface0);
+		const Rgba card = theme.Get(Token::Surface1);
+		const Rgba raised = theme.Get(Token::Surface2);
+		const Rgba accent = theme.Get(Token::Accent);
+		const Rgba text = theme.Get(Token::Text);
+		const auto set = [&](ImGuiCol which, const Rgba& value) { style.Colors[which] = ToVec4(value); };
+		const auto faint = [&](ImGuiCol which, const Rgba& value, float alpha) { style.Colors[which] = ToVec4({ value.red, value.green, value.blue, alpha }); };
+		set(ImGuiCol_MenuBarBg, ground);
+		set(ImGuiCol_TitleBg, ground);
+		set(ImGuiCol_TitleBgActive, ground);
+		set(ImGuiCol_TitleBgCollapsed, ground);
+		set(ImGuiCol_PopupBg, card);
+		set(ImGuiCol_Tab, ground);
+		set(ImGuiCol_TabHovered, raised);
+#if IMGUI_VERSION_NUM >= 19090
+		set(ImGuiCol_TabSelected, card);
+		set(ImGuiCol_TabSelectedOverline, accent);
+		set(ImGuiCol_TabDimmed, ground);
+		set(ImGuiCol_TabDimmedSelected, card);
+		faint(ImGuiCol_TabDimmedSelectedOverline, accent, 0.0f);
+#else
+		set(ImGuiCol_TabActive, card);
+		set(ImGuiCol_TabUnfocused, ground);
+		set(ImGuiCol_TabUnfocusedActive, card);
+#endif
+#ifdef IMGUI_HAS_DOCK
+		faint(ImGuiCol_DockingPreview, accent, 0.35f);
+		set(ImGuiCol_DockingEmptyBg, ground);
+		style.DockingSeparatorSize = 1.0f;
+#endif
+		set(ImGuiCol_ScrollbarBg, ground);
+		set(ImGuiCol_ScrollbarGrab, raised);
+		set(ImGuiCol_ScrollbarGrabHovered, Mix(raised, text, 0.12f));
+		set(ImGuiCol_ScrollbarGrabActive, Mix(raised, text, 0.20f));
+		set(ImGuiCol_Separator, theme.Get(Token::Border));
+		set(ImGuiCol_SeparatorHovered, Mix(theme.Get(Token::Border), accent, 0.6f));
+		set(ImGuiCol_SeparatorActive, accent);
+		faint(ImGuiCol_ResizeGrip, raised, 0.0f);
+		set(ImGuiCol_ResizeGripHovered, Mix(raised, accent, 0.5f));
+		set(ImGuiCol_ResizeGripActive, accent);
+		set(ImGuiCol_Header, Mix(raised, accent, 0.18f));
+		set(ImGuiCol_HeaderHovered, Mix(raised, text, 0.08f));
+		set(ImGuiCol_HeaderActive, Mix(raised, accent, 0.30f));
+		set(ImGuiCol_Button, raised);
+		set(ImGuiCol_ButtonHovered, Mix(raised, text, 0.10f));
+		set(ImGuiCol_ButtonActive, Mix(raised, accent, 0.35f));
+		set(ImGuiCol_FrameBg, raised);
+		set(ImGuiCol_FrameBgHovered, Mix(raised, text, 0.08f));
+		set(ImGuiCol_FrameBgActive, Mix(raised, text, 0.14f));
+		set(ImGuiCol_CheckMark, accent);
+		set(ImGuiCol_SliderGrab, accent);
+		set(ImGuiCol_SliderGrabActive, accent);
+#if IMGUI_VERSION_NUM >= 19140
+		set(ImGuiCol_NavCursor, accent);
+#else
+		set(ImGuiCol_NavHighlight, accent);
+#endif
+		set(ImGuiCol_TextSelectedBg, Mix(card, accent, 0.35f));
+		set(ImGuiCol_DragDropTarget, accent);
+	}
+
 	StyleScope::~StyleScope()
 	{
 		ImGui::PopStyleColor(colors);

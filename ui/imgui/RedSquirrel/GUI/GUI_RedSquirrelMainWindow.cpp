@@ -231,6 +231,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::Frame()
 	{
+		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
 		if (ImGui::BeginMainMenuBar())
 		{
 			if (ImGui::BeginMenu("RedSquirrel"))

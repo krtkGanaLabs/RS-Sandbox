@@ -33,6 +33,11 @@ namespace redsquirrel
 	// The RedSquirrel look for everything drawn while it lives: the spec's rounding, padding and spacing, and the
 	// ImGui colours mapped to the theme's tokens. The tokens follow the host, so inside APACE it still blends in;
 	// nothing global changes, and the host's own windows keep their style.
+	// The standalone app is its own host: the frame around the panels (menu bar, dock tabs, title bars, scrollbars,
+	// splitters) gets the RedSquirrel colours too, instead of Dear ImGui's blue. The colours the theme reads from the host
+	// (window background, text, border) are left alone. Not for the embedded mode: there the host owns its frame.
+	void ApplyAppChrome(const RedSquirrelTheme& theme);
+
 	class StyleScope
 	{
 	public:
