@@ -539,9 +539,11 @@ namespace redsquirrel
 
 				// Who calls into this file (or its header) and what it calls, file by file.
 				const std::string unit = "(?2, ?3)";
-				Statement callers = connection.Prepare("SELECT fs.rel_path, COUNT(*) FROM graph_edges e JOIN symbols s ON s.id = e.src_id JOIN files fs ON fs.id = s.file_id "
-					"JOIN symbols d ON d.id = e.dst_id JOIN files fd ON fd.id = d.file_id WHERE e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?4 "
-					"AND fd.rel_path IN " + unit + " AND fs.rel_path NOT IN " + unit + " GROUP BY fs.rel_path ORDER BY COUNT(*) DESC");
+				// From the file's own symbols outwards, through the edge indexes: scanning every edge took seconds on llama.cpp.
+				Statement callers = connection.Prepare("SELECT fs.rel_path, COUNT(*) FROM files fd CROSS JOIN symbols d ON d.file_id = fd.id "
+					"CROSS JOIN graph_edges e ON e.dst_id = d.id JOIN symbols s ON s.id = e.src_id JOIN files fs ON fs.id = s.file_id "
+					"WHERE fd.repo_id = ?1 AND fd.rel_path IN " + unit + " AND e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?4 "
+					"AND fs.rel_path NOT IN " + unit + " GROUP BY fs.rel_path ORDER BY COUNT(*) DESC");
 				callers.Bind(1, repositoryId).Bind(2, relPath).Bind(3, partner.empty() ? relPath : partner).Bind(4, minConfidence);
 				AtlasSection usedBy{ "used_by", "Who uses this file", "", {}, 0, "" };
 				while (callers.Step())
@@ -556,10 +558,10 @@ namespace redsquirrel
 				usedBy.note = usedBy.rows.empty() ? "Nothing outside it calls into it." : "Calls into it" + std::string(partner.empty() ? "" : " or " + FileName(partner)) + ", by file.";
 				Trim(usedBy);
 
-				Statement callees = connection.Prepare("SELECT fd.rel_path, COUNT(*), SUM(e.resolution IN ('hands_over', 'wakes')) FROM graph_edges e "
-					"JOIN symbols s ON s.id = e.src_id JOIN files fs ON fs.id = s.file_id JOIN symbols d ON d.id = e.dst_id JOIN files fd ON fd.id = d.file_id "
-					"WHERE e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?4 AND fs.rel_path IN " + unit + " AND fd.rel_path NOT IN " + unit
-					+ " GROUP BY fd.rel_path ORDER BY COUNT(*) DESC");
+				Statement callees = connection.Prepare("SELECT fd.rel_path, COUNT(*), SUM(e.resolution IN ('hands_over', 'wakes')) FROM files fs "
+					"CROSS JOIN symbols s ON s.file_id = fs.id CROSS JOIN graph_edges e ON e.src_id = s.id JOIN symbols d ON d.id = e.dst_id "
+					"JOIN files fd ON fd.id = d.file_id WHERE fs.repo_id = ?1 AND fs.rel_path IN " + unit + " AND e.repo_id = ?1 AND e.type = 'CALLS' "
+					"AND e.confidence >= ?4 AND fd.rel_path NOT IN " + unit + " GROUP BY fd.rel_path ORDER BY COUNT(*) DESC");
 				callees.Bind(1, repositoryId).Bind(2, relPath).Bind(3, partner.empty() ? relPath : partner).Bind(4, minConfidence);
 				AtlasSection uses{ "uses", "What this file uses", "", {}, 0, "" };
 				while (callees.Step())
