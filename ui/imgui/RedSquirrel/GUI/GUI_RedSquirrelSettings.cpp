@@ -1,5 +1,9 @@
 #include "GUI_RedSquirrelSettings.h"
 
+#include <iterator>
+
+#include "GUI_RedSquirrelWidgets.h"
+
 #include <cstdio>
 
 #include <algorithm>
@@ -134,39 +138,43 @@ namespace redsquirrel
 	{
 		if (!isOpen)
 			return;
-		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(560.0f), theme.metrics.Scaled(420.0f)), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(760.0f), theme.metrics.Scaled(520.0f)), ImGuiCond_FirstUseEver);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusSmall));
 		const bool visible = ImGui::Begin(ICON_FA_GEAR "  Settings###RedSquirrel/Settings", &isOpen,
 			ImGuiWindowFlags_NoCollapse);
-		if (visible && ImGui::BeginTabBar("##RedSquirrelSettingsTabs"))
+		if (visible)
 		{
-			if (ImGui::BeginTabItem("Models"))
+			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs.
+			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance" };
+			const float listWidth = theme.metrics.Scaled(150.0f);
+			const float footer = lastMessage.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing();
+			if (ImGui::BeginChild("##settingsSections", ImVec2(listWidth, -footer)))
 			{
-				DrawModels(theme);
-				ImGui::EndTabItem();
+				for (int index = 0; index < static_cast<int>(std::size(kSections)); ++index)
+				{
+					ImGui::PushID(index);
+					if (NavRow(theme, "##section", nullptr, kSections[index], nullptr, section == index))
+						section = index;
+					ImGui::PopID();
+				}
 			}
-			if (ImGui::BeginTabItem("Keys"))
+			ImGui::EndChild();
+			ImGui::SameLine(0.0f, theme.metrics.Space(4));
+			if (ImGui::BeginChild("##settingsPage", ImVec2(0.0f, -footer)))
 			{
-				DrawKeys(theme);
-				ImGui::EndTabItem();
+				TitleText(theme, kSections[section]);
+				ImGui::Spacing();
+				switch (section)
+				{
+				case 0: DrawModels(theme); break;
+				case 1: DrawKeys(theme); break;
+				case 2: DrawLocalModel(theme); break;
+				case 3: DrawChanges(theme); break;
+				default: DrawAppearance(); break;
+				}
 			}
-			if (ImGui::BeginTabItem("Local model"))
-			{
-				DrawLocalModel(theme);
-				ImGui::EndTabItem();
-			}
-			if (ImGui::BeginTabItem("Changes"))
-			{
-				DrawChanges(theme);
-				ImGui::EndTabItem();
-			}
-			if (ImGui::BeginTabItem("Appearance"))
-			{
-				DrawAppearance();
-				ImGui::EndTabItem();
-			}
-			ImGui::EndTabBar();
+			ImGui::EndChild();
 		}
 		if (visible && !lastMessage.empty())
 			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", lastMessage.c_str());

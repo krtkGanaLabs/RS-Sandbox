@@ -90,6 +90,7 @@ namespace redsquirrel
 
 		RedSquirrelBridge& bridge;
 		bool isOpen = false;
+		int section = 0;   // the page shown: models, keys, local model, changes, appearance
 		bool savedKeysHandedOver = false;
 		std::vector<ProviderRow> providers;
 		std::vector<ProviderEdit> edits;   // the Models tab, filled from the providers
