@@ -184,6 +184,56 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)
 	{
+		// Work asks for a size of model, not a vendor: which model plays each part.
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "Work asks for a size of model, not a vendor. Pick which model plays each part.");
+		ImGui::Spacing();
+		const float labelWidth = theme.metrics.Scaled(220.0f);
+		const auto part = [&](const char* name, const char* what)
+		{
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted(name);
+			ImGui::SameLine();
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", what);
+			ImGui::SameLine(labelWidth);
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(220.0f));
+		};
+		const std::string small = bridge.QuickModelName();
+		part("Small", "titles, commit messages");
+		if (ImGui::BeginCombo("##smallPart", small.empty() ? "nothing (rules only)" : small.c_str()))
+		{
+			if (ImGui::Selectable("nothing (rules only)", small.empty()))
+				bridge.SetQuickModel("");
+			for (const ProviderRow& provider : providers)
+				if (ImGui::Selectable(provider.name.c_str(), provider.name == small))
+					bridge.SetQuickModel(provider.name);
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		ImGui::TextDisabled("waits at most 2.5 s, then RedSquirrel's own rule is used");
+
+		const std::string standard = edits.empty() ? std::string() : std::string(edits.front().name.data());
+		part("Standard", "most chats");
+		ImGui::BeginDisabled(editsChanged || edits.empty());
+		if (ImGui::BeginCombo("##standardPart", standard.empty() ? "add a model below" : standard.c_str()))
+		{
+			for (size_t index = 0; index < edits.size(); ++index)
+				if (ImGui::Selectable(edits[index].name.data(), index == 0) && index > 0)
+				{
+					std::rotate(edits.begin(), edits.begin() + static_cast<std::ptrdiff_t>(index), edits.begin() + static_cast<std::ptrdiff_t>(index) + 1);
+					SaveModels();   // the first model is the chat's default
+				}
+			ImGui::EndCombo();
+		}
+		ImGui::EndDisabled();
+		if (editsChanged)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("save the table first");
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
+		ImGui::Separator();
+		ImGui::Spacing();
+
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
 			"The models the chat can use; the first is the default. Claude (Messages API), or any server that speaks "
 			"chat completions (Copilot-style endpoints, a local llama.cpp server). Keys go in the Keys tab.");
@@ -473,20 +523,7 @@ namespace redsquirrel
 
 		ImGui::Separator();
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
-			"Quick tasks: conversation titles, commit messages and the Auto flow. Each waits at most 2.5 s, then RedSquirrel's own rule is used.");
-		const std::string current = bridge.QuickModelName();
-		ImGui::SetNextItemWidth(theme.metrics.Scaled(260.0f));
-		if (ImGui::BeginCombo("Quick tasks use", current.empty() ? "nothing (rules only)" : current.c_str()))
-		{
-			if (ImGui::Selectable("nothing (rules only)", current.empty()))
-				bridge.SetQuickModel("");
-			for (const ProviderRow& provider : providers)
-				if (ImGui::Selectable(provider.name.c_str(), provider.name == current))
-					bridge.SetQuickModel(provider.name);
-			ImGui::EndCombo();
-		}
-		ImGui::SameLine();
-		ImGui::TextDisabled("a local model is best: it is fast and costs nothing");
+			"A local model makes a good Small model (Models, at the top): it is fast and costs nothing.");
 	}
 
 	void GUI_RedSquirrelSettings::DrawChanges(const RedSquirrelTheme& theme)
