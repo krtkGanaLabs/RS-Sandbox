@@ -36,6 +36,10 @@ namespace redsquirrel
 	// The standalone app is its own host: the frame around the panels (menu bar, dock tabs, title bars, scrollbars,
 	// splitters) gets the RedSquirrel colours too, instead of Dear ImGui's blue. The colours the theme reads from the host
 	// (window background, text, border) are left alone. Not for the embedded mode: there the host owns its frame.
+	// Begin() for a window that floats over the panels (Flows, Settings, Diff): a rounded edge and a hairline border
+	// so it reads as a sheet on top, in both themes. End it with ImGui::End() as usual.
+	bool BeginFloatingWindow(const RedSquirrelTheme& theme, const char* name, bool* open, ImGuiWindowFlags flags = 0);
+
 	void ApplyAppChrome(const RedSquirrelTheme& theme);
 
 	class StyleScope

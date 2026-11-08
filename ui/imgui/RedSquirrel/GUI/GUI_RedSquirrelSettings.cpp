@@ -149,7 +149,7 @@ namespace redsquirrel
 			(std::min)(viewport->WorkSize.y * 0.8f, theme.metrics.Scaled(760.0f))), ImGuiCond_Appearing);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusSmall));
-		const bool visible = ImGui::Begin(ICON_FA_GEAR "  Settings###RedSquirrel/Settings", &isOpen,
+		const bool visible = BeginFloatingWindow(theme, ICON_FA_GEAR "  Settings###RedSquirrel/Settings", &isOpen,
 			ImGuiWindowFlags_NoCollapse);
 		if (visible)
 		{

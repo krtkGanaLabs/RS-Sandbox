@@ -217,6 +217,17 @@ namespace redsquirrel
 		color(ImGuiCol_TableRowBgAlt, Mix(surface, theme.Get(Token::Text), 0.02f));
 	}
 
+	bool BeginFloatingWindow(const RedSquirrelTheme& theme, const char* name, bool* open, ImGuiWindowFlags flags)
+	{
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(10.0f));
+		ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(Mix(theme.Get(Token::Border), theme.Get(Token::Text), 0.18f)));
+		const bool visible = ImGui::Begin(name, open, flags);
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar(2);
+		return visible;
+	}
+
 	void ApplyAppChrome(const RedSquirrelTheme& theme)
 	{
 		ImGuiStyle& style = ImGui::GetStyle();

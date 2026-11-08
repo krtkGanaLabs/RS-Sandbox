@@ -38,7 +38,7 @@ namespace redsquirrel
 			focusWindow = false;
 		}
 		bool open = true;
-		if (ImGui::Begin(ICON_FA_CODE_COMPARE "  Diff###RedSquirrel/Diff", &open))
+		if (BeginFloatingWindow(theme, ICON_FA_CODE_COMPARE "  Diff###RedSquirrel/Diff", &open))
 		{
 			ImGui::TextUnformatted(title.c_str());
 			ImGui::SameLine(0.0f, theme.metrics.Space(4));
@@ -103,7 +103,7 @@ namespace redsquirrel
 			focusWindow = false;
 		}
 		bool open = true;
-		if (ImGui::Begin(ICON_FA_LIST "  What it did###RedSquirrel/Trace", &open))
+		if (BeginFloatingWindow(theme, ICON_FA_LIST "  What it did###RedSquirrel/Trace", &open))
 		{
 			const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 			if (loading)
