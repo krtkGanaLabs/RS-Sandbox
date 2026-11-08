@@ -37,7 +37,12 @@ namespace redsquirrel
 		{
 			code.DrawFile(current, relPath, place);
 		});
-		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
+		chat.SetOpenFile([this](const std::string& relPath, int line)
+		{
+			showAtlas = true;
+			atlas.Show();
+			atlas.OpenFile(relPath, line);
+		});
 		// A link on an Atlas page (a call site, a flowchart box) moves this tab to that line.
 		atlas.SetOpenFile([this](const std::string& relPath, int line)
 		{
@@ -90,7 +95,11 @@ namespace redsquirrel
 		for (const UiRequest& request : bridge.Session().TakeUiRequests())
 		{
 			if (request.action == "open_file")
-				code.Open(request.path, request.line);
+			{
+				showAtlas = true;
+				atlas.Show();
+				atlas.OpenFile(request.path, request.line);
+			}
 			else if (request.action == "pin_file" && !chat.ConversationId().empty())
 				bridge.AddPin(chat.ConversationId(), request.path);
 			else if (request.action == "show_picture")

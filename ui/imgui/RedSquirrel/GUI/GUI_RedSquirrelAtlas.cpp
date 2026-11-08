@@ -785,8 +785,8 @@ namespace redsquirrel
 		if (page.kind != "overview" && page.kind != "module")
 		{
 			ImGui::Spacing();
-			if (!page.relPath.empty() && ImGui::Button(ICON_FA_FILE_CODE "  Open in Code") && openFile)
-				openFile(page.relPath, page.line);
+			if (!page.relPath.empty() && ImGui::Button(ICON_FA_FILE_CODE "  Show in its file"))
+				GoTo(page.relPath, page.kind == "function" ? "fn:" + page.name : "code:" + std::to_string(page.line));
 			ImGui::SameLine();
 			if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))
 				chat.Prefill("Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.");
