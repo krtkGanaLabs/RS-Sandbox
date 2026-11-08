@@ -41,8 +41,17 @@ namespace redsquirrel
 
 	// A whole file as code: one line-number column, syntax colours, `highlightLine` tinted.
 	// `scrollToLine` is consumed (set back to 0) once the view has scrolled there.
+	// Lines picked in the code with the mouse: a click picks one, shift-click or a drag extends. 0 is none.
+	struct CodeLines
+	{
+		int first = 0;
+		int last = 0;
+		bool Has() const { return first > 0; }
+		bool Contains(int line) const { return first > 0 && line >= first && line <= last; }
+	};
+
 	void DrawCodeRows(const RedSquirrelTheme& theme, const std::vector<DiffRow>& rows, ImFont* codeFont, ImVec2 size,
-		int& scrollToLine, int highlightLine);
+		int& scrollToLine, int highlightLine, CodeLines* picked = nullptr);
 
 	// A whole diff at `size`: unified with both line numbers, or side by side (old | new).
 	void DrawDiffBody(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, ImVec2 size, bool sideBySide);

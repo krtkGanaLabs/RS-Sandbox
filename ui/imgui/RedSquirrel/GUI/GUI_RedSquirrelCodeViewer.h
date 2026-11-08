@@ -8,6 +8,7 @@
 #include "GUI_RedSquirrelChat.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelBridge.h"
+#include "GUI_RedSquirrelReviewCards.h"
 #include "RedSquirrelDiffModel.h"
 #include "RedSquirrelTheme.h"
 
@@ -21,9 +22,17 @@ namespace redsquirrel
 		int endLine = 0;
 		std::string description;              // one line, made from the code (or the author's comment)
 		std::string source;                   // comment, structure
+		bool small = false;                   // folds with the other small functions of its class
 		std::vector<MarkdownBlock> blocks;    // the description, parsed once
 		std::vector<DiffRow> body;            // a function's lines, cut from the file when it is first opened
 		bool bodyReady = false;
+	};
+
+	// A line that hands work to another thread or wakes one.
+	struct ThreadNote
+	{
+		int line = 0;
+		std::vector<MarkdownBlock> blocks;   // "Line 99 hands `RunAnt` to another thread."
 	};
 
 	struct CodeTab
@@ -37,6 +46,8 @@ namespace redsquirrel
 		int scrollToLine = 0;
 		int highlightLine = 0;
 		int view = 0;   // 0: summary (each part with its line), 1: the code
+		std::vector<ThreadNote> threads;
+		CodeLines picked;
 	};
 
 	// Read-only code tabs with syntax colours and an outline. UI thread only.
@@ -56,6 +67,7 @@ namespace redsquirrel
 	private:
 		void DrawTab(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab);
+		void DrawPicked(const RedSquirrelTheme& theme, CodeTab& tab);
 
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;

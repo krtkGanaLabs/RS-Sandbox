@@ -346,8 +346,18 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
         for (const SymbolDescription& symbol : DescribeFile(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath,
                  core.Settings().retrieval.minEdgeConfidence))
             outline.push_back({ { "name", symbol.qualifiedName }, { "kind", symbol.kind }, { "start_line", symbol.startLine },
-                { "end_line", symbol.endLine }, { "description", symbol.text }, { "source", symbol.source } });
-        return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "truncated", truncated } },
+                { "end_line", symbol.endLine }, { "description", symbol.text }, { "source", symbol.source },
+                { "small", symbol.small } });
+        // The lines that hand work to another thread or wake one: worth a note next to the code.
+        Json threads = Json::array();
+        Statement handOvers = core.GetDatabase().ForThisThread().Prepare("SELECT e.line, callee.qualified_name, e.resolution FROM files f "
+            "CROSS JOIN graph_edges e ON e.file_id = f.id JOIN symbols callee ON callee.id = e.dst_id WHERE f.repo_id = ?1 AND f.rel_path = ?2 "
+            "AND e.type = 'CALLS' AND e.resolution IN ('hands_over', 'wakes') GROUP BY e.line, callee.qualified_name ORDER BY e.line LIMIT 50");
+        handOvers.Bind(1, repoId).Bind(2, relPath);
+        while (handOvers.Step())
+            threads.push_back({ { "line", handOvers.Int(0) }, { "target", handOvers.Text(1) }, { "kind", handOvers.Text(2) } });
+        return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "threads", threads },
+            { "truncated", truncated } },
             repoId, relPath);
     });
 }

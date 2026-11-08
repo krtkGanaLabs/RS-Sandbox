@@ -234,7 +234,7 @@ namespace redsquirrel
 	}
 
 	void DrawCodeRows(const RedSquirrelTheme& theme, const std::vector<DiffRow>& rows, ImFont* codeFont, ImVec2 size,
-		int& scrollToLine, int highlightLine)
+		int& scrollToLine, int highlightLine, CodeLines* picked)
 	{
 		if (codeFont != nullptr)
 			PushCodeFont(codeFont);
@@ -249,14 +249,36 @@ namespace redsquirrel
 				scrollToLine = 0;
 			}
 			const float rowWidth = ImGui::GetContentRegionAvail().x;
+			const bool hovered = picked != nullptr && ImGui::IsWindowHovered();
+			const float mouseY = ImGui::GetMousePos().y;
+			static int dragFrom = 0;   // the line a drag started on; one drag at a time
 			ImGuiListClipper clipper;
 			clipper.Begin(static_cast<int>(rows.size()), lineHeight);
 			while (clipper.Step())
 				for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
 				{
 					const DiffRow& row = rows[static_cast<size_t>(index)];
-					DrawRow(theme, row, gutterWidth, rowWidth, LineNumbers::New, row.newLine == highlightLine);
+					const float top = ImGui::GetCursorScreenPos().y;
+					DrawRow(theme, row, gutterWidth, rowWidth, LineNumbers::New,
+						row.newLine == highlightLine || (picked != nullptr && picked->Contains(row.newLine)));
+					if (!hovered || row.newLine <= 0 || mouseY < top || mouseY >= top + lineHeight)
+						continue;
+					if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+					{
+						if (ImGui::GetIO().KeyShift && picked->Has())
+						{
+							picked->first = (std::min)(picked->first, row.newLine);
+							picked->last = (std::max)(picked->last, row.newLine);
+						}
+						else
+							*picked = { row.newLine, row.newLine };
+						dragFrom = row.newLine;
+					}
+					else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left) && dragFrom > 0)
+						*picked = { (std::min)(dragFrom, row.newLine), (std::max)(dragFrom, row.newLine) };
 				}
+			if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+				dragFrom = 0;
 		}
 		ImGui::EndChild();
 		ImGui::PopStyleVar();

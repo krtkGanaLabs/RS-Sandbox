@@ -139,8 +139,20 @@ namespace redsquirrel
 			entry.endLine = symbol.value("end_line", entry.line);
 			entry.description = symbol.value("description", "");
 			entry.source = symbol.value("source", "");
+			entry.small = symbol.value("small", false);
 			entry.blocks = ParseMarkdown(entry.description);
 			tab->outline.push_back(std::move(entry));
+		}
+		tab->threads.clear();
+		tab->picked = {};
+		for (const Json& handOver : event.payload.value("threads", Json::array()))
+		{
+			const int line = handOver.value("line", 0);
+			const std::string target = LastPart(handOver.value("target", ""));
+			const std::string text = handOver.value("kind", "") == "wakes"
+				? "Line " + std::to_string(line) + " wakes `" + target + "`, which runs on its own thread."
+				: "Line " + std::to_string(line) + " hands `" + target + "` to another thread; it runs there, not on this one.";
+			tab->threads.push_back({ line, ParseMarkdown(text) });
 		}
 	}
 
@@ -229,11 +241,71 @@ namespace redsquirrel
 					}
 					ImGui::PopID();
 				}
+				if (!tab.threads.empty())
+				{
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
+					ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_SHUFFLE "  Threads");
+					for (size_t index = 0; index < tab.threads.size(); ++index)
+					{
+						ImGui::PushID(static_cast<int>(1000 + index));
+						DrawMarkdown(theme, tab.threads[index].blocks, ImGui::GetContentRegionAvail().x, codeFont);
+						if (ImGui::IsItemClicked())
+						{
+							tab.scrollToLine = tab.threads[index].line;
+							tab.highlightLine = tab.threads[index].line;
+						}
+						ImGui::PopID();
+					}
+				}
 			}
 			ImGui::EndChild();
 			ImGui::SameLine();
 		}
-		DrawCodeRows(theme, tab.rows, codeFont, ImGui::GetContentRegionAvail(), tab.scrollToLine, tab.highlightLine);
+		ImGui::BeginGroup();
+		DrawPicked(theme, tab);
+		DrawCodeRows(theme, tab.rows, codeFont, ImGui::GetContentRegionAvail(), tab.scrollToLine, tab.highlightLine, &tab.picked);
+		ImGui::EndGroup();
+	}
+
+	// The lines picked in the code, with what can be done with them, and any thread note that falls inside them.
+	void GUI_RedSquirrelCodeViewer::DrawPicked(const RedSquirrelTheme& theme, CodeTab& tab)
+	{
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		if (!tab.picked.Has())
+		{
+			ImGui::TextColored(muted, "Click a line, or drag over several, to ask about them.");
+			return;
+		}
+		const std::string range = tab.picked.first == tab.picked.last ? "line " + std::to_string(tab.picked.first)
+			: "lines " + std::to_string(tab.picked.first) + "-" + std::to_string(tab.picked.last);
+		const auto pickedText = [&]
+		{
+			std::string text;
+			for (const DiffRow& row : tab.rows)
+				if (tab.picked.Contains(row.newLine))
+					text += row.text + "\n";
+			return text;
+		};
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(muted, "%s", range.c_str());
+		ImGui::SameLine();
+		if (ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()))
+			chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_COPY "  Copy"))
+			ImGui::SetClipboardText(pickedText().c_str());
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_XMARK "##clear"))
+			tab.picked = {};
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Clear the selection");
+		for (const ThreadNote& note : tab.threads)
+			if (tab.picked.Contains(note.line))
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Warning)));
+				DrawMarkdown(theme, note.blocks, ImGui::GetContentRegionAvail().x, codeFont);
+				ImGui::PopStyleColor();
+			}
 	}
 
 	// The file as its parts: each class as a heading, each function folded with its one line; opening a function shows
@@ -259,12 +331,36 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip(entry.source == "comment" ? "The author's comment" : "Made from what the code calls and changes");
 		};
+		// Getters, setters and other few-line functions without a comment fold into one row per class.
+		std::vector<const OutlineEntry*> small;
+		const auto flushSmall = [&](size_t id)
+		{
+			if (small.empty())
+				return;
+			ImGui::PushID(static_cast<int>(100000 + id));
+			if (ImGui::TreeNodeEx("##small", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding, "%d small functions",
+				static_cast<int>(small.size())))
+			{
+				for (const OutlineEntry* entry : small)
+				{
+					PushCodeFont(codeFont);
+					ImGui::TextUnformatted(LastPart(entry->name).c_str());
+					PopCodeFont(codeFont);
+					ImGui::SameLine();
+					description(*entry);
+				}
+				ImGui::TreePop();
+			}
+			ImGui::PopID();
+			small.clear();
+		};
 		for (size_t index = 0; index < tab.outline.size(); ++index)
 		{
 			OutlineEntry& entry = tab.outline[index];
 			ImGui::PushID(static_cast<int>(index));
 			if (entry.kind == "class" || entry.kind == "struct")
 			{
+				flushSmall(index);
 				currentClass = entry.name;
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(6.0f)));
 				SectionTitle(theme, (entry.kind + " " + LastPart(entry.name)).c_str());
@@ -283,6 +379,12 @@ namespace redsquirrel
 				ImGui::SameLine();
 				description(entry);
 				ImGui::Unindent(indent);
+				ImGui::PopID();
+				continue;
+			}
+			if (entry.small)
+			{
+				small.push_back(&entry);
 				ImGui::PopID();
 				continue;
 			}
@@ -317,6 +419,7 @@ namespace redsquirrel
 			ImGui::Unindent(indent);
 			ImGui::PopID();
 		}
+		flushSmall(tab.outline.size());
 		ImGui::EndChild();
 	}
 
