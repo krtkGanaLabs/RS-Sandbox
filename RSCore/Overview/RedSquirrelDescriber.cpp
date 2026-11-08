@@ -467,6 +467,52 @@ namespace redsquirrel
 		}
 	}
 
+	std::string FileHeadline(const std::filesystem::path& root, const std::string& relPath)
+	{
+		// The comments before the first line of code; #include and #pragma lines may sit between them.
+		LinesByFile cache;
+		const std::vector<std::string>& lines = LinesOf(cache, root, relPath);
+		std::vector<std::string> block;
+		const auto take = [&]
+		{
+			std::string text = block.empty() ? std::string() : Cleaned(block);
+			block.clear();
+			return std::count(text.begin(), text.end(), ' ') >= 3 ? text : std::string();
+		};
+		bool inBlock = false;
+		for (std::size_t index = 0; index < lines.size() && index < 60; ++index)
+		{
+			const std::string line = Trimmed(lines[index]);
+			if (inBlock)
+			{
+				block.push_back(line);
+				if (line.find("*/") != std::string::npos)
+					inBlock = false;   // judged by the line after it, like a // block
+				continue;
+			}
+			if (StartsWith(line, "//"))
+			{
+				block.push_back(line);
+				continue;
+			}
+			// A comment right above code documents that code; the file's own words stand apart from it.
+			if (!block.empty() && !line.empty() && !StartsWith(line, "#"))
+				block.clear();
+			if (std::string text = take(); !text.empty())
+				return text;
+			if (StartsWith(line, "/*"))
+			{
+				block.push_back(line);
+				inBlock = line.find("*/", 2) == std::string::npos;
+				continue;
+			}
+			if (line.empty() || StartsWith(line, "#"))
+				continue;
+			break;   // code: the opening is over
+		}
+		return take();
+	}
+
 	std::vector<SymbolDescription> DescribeFile(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& relPath, double minConfidence)
 	{

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -8,47 +9,42 @@
 
 namespace redsquirrel
 {
-	// One box of a job's row: a function of the file, or where the row leaves the file.
-	struct FileMapBox
+	// One function under "Inside": its name, what it is for in a few words, and how deep it sits under the one above.
+	struct FileMapRow
 	{
-		std::string name;        // qualified name; empty for a box outside the file
-		std::string label;       // short: "load_backend", "ggml-backend.cpp · ggml_backend_dev_init"
-		bool entry = false;      // called from other files
-		bool shownBefore = false;// drawn in an earlier row; shown again only as a pointer
-		bool outside = false;    // leaves the file
+		std::string name;          // qualified
+		int depth = 0;             // 1: run by the row above it (main work only)
+		std::string detail;        // "called from llama_context and 5 more", or the author's comment
+		bool thread = false;       // runs on another thread, or hands work to one
+		int callers = 0;           // distinct calling functions, anywhere
+		int calls = 0;             // distinct functions it calls
 	};
 
-	// One job: functions of the file that call each other, from the ones other files call to what they end up running.
-	struct FileMapJob
+	// The functions of one role: main work, setup and teardown, checks, threads, helpers, debug output, small ones.
+	struct FileMapGroup
 	{
-		std::string name;                              // the word their names share: "load", "dev"
-		int functions = 0;
-		std::vector<std::string> callersIn;            // who calls in from other files, the busiest first
-		int moreCallers = 0;
-		std::vector<std::vector<FileMapBox>> columns;  // left to right; one column may stack several boxes
-		bool shared = false;                           // the helpers most jobs use
+		std::string id;            // main, setup, thread, check, helper, debug, small
+		std::string title;
+		std::string note;          // one muted line under the title
+		std::vector<FileMapRow> rows;
+		bool folded = false;       // shown as one "Show N small functions" row
 	};
 
-	struct FileMapFunction
-	{
-		std::string name;
-		std::string job;
-		int callers = 0;          // distinct calling functions, anywhere
-		int callersOutside = 0;   // of them, in other files
-		int calls = 0;            // distinct functions it calls
-	};
-
-	// The file as a picture: its jobs, who calls into each, and where each goes out. From the index alone.
+	// What a file is for, read from the index: who calls into it and its functions grouped by role, the main work first in
+	// reading order (each function other files call, with what it runs under it).
 	struct FileMap
 	{
 		int functions = 0;
 		int callingFunctions = 0;   // functions in other files that call into this one
 		int callingFiles = 0;
-		std::vector<FileMapJob> jobs;
-		std::vector<FileMapFunction> byFunction;   // in the order of the jobs
+		std::string headline;       // the file's opening comment, when it has one
+		std::vector<FileMapGroup> groups;
 	};
 
-	FileMap BuildFileMap(Database& database, const std::string& repositoryId, const std::string& relPath, double minConfidence);
+	struct SymbolDescription;
+	// `described` (from DescribeFile) gives each function the author's comment, when it has one.
+	FileMap BuildFileMap(Database& database, const std::string& repositoryId, const std::filesystem::path& root, const std::string& relPath,
+		double minConfidence, const std::vector<SymbolDescription>& described);
 
 	// The ways to reach a function: chains of callers from one that nothing calls (main, a test, a public API) down
 	// to it, the most direct first and tests last.

@@ -29,6 +29,9 @@ namespace redsquirrel
 	std::vector<SymbolDescription> DescribeFile(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& relPath, double minConfidence);
 
+	// What a file says about itself: its opening comment (not a licence), or empty.
+	std::string FileHeadline(const std::filesystem::path& root, const std::string& relPath);
+
 	// One symbol, from its definition when it has one. Empty text when the name is not in the index.
 	SymbolDescription DescribeSymbol(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& qualifiedName, double minConfidence);

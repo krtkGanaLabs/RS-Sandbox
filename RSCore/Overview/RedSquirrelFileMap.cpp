@@ -9,16 +9,13 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "RedSquirrelDescriber.h"
 #include "RedSquirrelGraphQueries.h"
 
 namespace redsquirrel
 {
 	namespace
 	{
-		constexpr std::size_t kMostJobs = 8;
-		constexpr std::size_t kMostColumns = 6;
-		constexpr std::size_t kMostStacked = 4;
-		constexpr std::size_t kCallersShown = 2;
 
 		std::string LastPart(const std::string& name)
 		{
@@ -69,58 +66,79 @@ namespace redsquirrel
 		struct Graph
 		{
 			std::vector<std::string> functions;                         // in the order they are written
+			std::vector<int> lines;
+			std::vector<std::string> signatures;
 			std::unordered_map<std::string, std::size_t> indexOf;
 			std::vector<std::set<std::size_t>> callees;                 // inside the file
 			std::vector<std::set<std::size_t>> callers;                 // inside the file
 			std::vector<std::map<std::string, int>> callersOutside;     // short caller name -> calls
 			std::vector<std::set<std::string>> callerFiles;
-			std::vector<std::map<std::string, std::set<std::string>>> callsOut;   // file -> functions there
+			std::vector<int> callsOutside;                              // distinct functions elsewhere
+			std::vector<std::string> startedBy;                         // hands_over or wakes into it
+			std::vector<bool> handsOver;                                // hands work to another thread
 		};
 
 		Graph ReadGraph(Connection& connection, const std::string& repositoryId, const std::string& relPath, double minConfidence)
 		{
 			Graph graph;
 			{
-				Statement row = connection.Prepare("SELECT s.qualified_name FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.repo_id = ?1 "
-					"AND f.rel_path = ?2 AND s.kind IN ('function', 'method') ORDER BY s.start_line");
+				Statement row = connection.Prepare("SELECT s.qualified_name, s.end_line - s.start_line + 1, COALESCE(s.signature, '') FROM symbols s "
+					"JOIN files f ON f.id = s.file_id WHERE f.repo_id = ?1 AND f.rel_path = ?2 AND s.kind IN ('function', 'method') "
+					"ORDER BY s.start_line");
 				row.Bind(1, repositoryId).Bind(2, relPath);
 				while (row.Step())
-					if (graph.indexOf.emplace(row.Text(0), graph.functions.size()).second)
-						graph.functions.push_back(row.Text(0));
+				{
+					const auto known = graph.indexOf.find(row.Text(0));
+					if (known != graph.indexOf.end())
+					{
+						// A declaration and its definition in one file: the definition's size counts.
+						graph.lines[known->second] = (std::max)(graph.lines[known->second], static_cast<int>(row.Int(1)));
+						continue;
+					}
+					graph.indexOf.emplace(row.Text(0), graph.functions.size());
+					graph.functions.push_back(row.Text(0));
+					graph.lines.push_back(static_cast<int>(row.Int(1)));
+					graph.signatures.push_back(row.Text(2));
+				}
 			}
 			const std::size_t count = graph.functions.size();
 			graph.callees.resize(count);
 			graph.callers.resize(count);
 			graph.callersOutside.resize(count);
 			graph.callerFiles.resize(count);
-			graph.callsOut.resize(count);
+			graph.callsOutside.resize(count, 0);
+			graph.startedBy.resize(count);
+			graph.handsOver.resize(count, false);
 			const std::string ofThisFile = "(SELECT s.qualified_name FROM symbols s JOIN files f ON f.id = s.file_id WHERE f.repo_id = ?1 "
 				"AND f.rel_path = ?2 AND s.kind IN ('function', 'method'))";
 			{
-				// What the file's functions call: in the file, or elsewhere.
-				Statement row = connection.Prepare("SELECT own.qualified_name, other.qualified_name, of.rel_path FROM symbols own "
-					"CROSS JOIN graph_edges e ON e.src_id = own.id JOIN symbols other ON other.id = e.dst_id JOIN files of ON of.id = other.file_id "
+				Statement row = connection.Prepare("SELECT own.qualified_name, other.qualified_name, COALESCE(e.resolution, '') FROM symbols own "
+					"CROSS JOIN graph_edges e ON e.src_id = own.id JOIN symbols other ON other.id = e.dst_id "
 					"WHERE own.repo_id = ?1 AND own.qualified_name IN " + ofThisFile + " AND e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?3");
 				row.Bind(1, repositoryId).Bind(2, relPath).Bind(3, minConfidence);
+				std::set<std::pair<std::size_t, std::string>> outside;
 				while (row.Step())
 				{
 					const std::size_t from = graph.indexOf.at(row.Text(0));
 					const std::string callee = row.Text(1);
+					const std::string resolution = row.Text(2);
+					if (resolution == "hands_over" || resolution == "wakes")
+						graph.handsOver[from] = true;
 					if (const auto inside = graph.indexOf.find(callee); inside != graph.indexOf.end())
 					{
-						if (inside->second != from)
-						{
-							graph.callees[from].insert(inside->second);
-							graph.callers[inside->second].insert(from);
-						}
+						if (inside->second == from)
+							continue;
+						graph.callees[from].insert(inside->second);
+						graph.callers[inside->second].insert(from);
+						if ((resolution == "hands_over" || resolution == "wakes") && graph.startedBy[inside->second].empty())
+							graph.startedBy[inside->second] = LastPart(graph.functions[from]);
 					}
-					else
-						graph.callsOut[from][row.Text(2)].insert(LastPart(callee));
+					else if (outside.insert({ from, callee }).second)
+						++graph.callsOutside[from];
 				}
 			}
 			{
-				// Who calls them from other files.
-				Statement row = connection.Prepare("SELECT own.qualified_name, other.qualified_name, of.rel_path FROM symbols own "
+				Statement row = connection.Prepare("SELECT own.qualified_name, other.qualified_name, of.rel_path, COALESCE(e.resolution, '') FROM symbols own "
 					"CROSS JOIN graph_edges e ON e.dst_id = own.id JOIN symbols other ON other.id = e.src_id JOIN files of ON of.id = other.file_id "
 					"WHERE own.repo_id = ?1 AND own.qualified_name IN " + ofThisFile + " AND e.repo_id = ?1 AND e.type = 'CALLS' AND e.confidence >= ?3");
 				row.Bind(1, repositoryId).Bind(2, relPath).Bind(3, minConfidence);
@@ -132,34 +150,51 @@ namespace redsquirrel
 					const std::size_t to = graph.indexOf.at(row.Text(0));
 					++graph.callersOutside[to][LastPart(caller)];
 					graph.callerFiles[to].insert(row.Text(2));
+					const std::string resolution = row.Text(3);
+					if ((resolution == "hands_over" || resolution == "wakes") && graph.startedBy[to].empty())
+						graph.startedBy[to] = LastPart(caller);
 				}
 			}
 			return graph;
 		}
 
-		// The word that names a job: in the function's name, not shared by most of the file ("ggml", "backend").
-		std::string JobWord(const std::string& function, const std::set<std::string>& common)
+		bool HasWord(const std::vector<std::string>& words, std::initializer_list<const char*> wanted)
 		{
-			static const std::set<std::string> kNotAJob = { "to", "of", "by", "the", "and", "from", "for", "with", "impl", "a", "an", "on", "in" };
-			for (const std::string& word : Words(LastPart(function)))
-				if (common.count(word) == 0 && kNotAJob.count(word) == 0 && word.size() > 1 && !std::isdigit(static_cast<unsigned char>(word[0])))
-					return word;
-			return "other";
+			for (const std::string& word : words)
+				for (const char* each : wanted)
+					if (word == each)
+						return true;
+			return false;
 		}
 
-		std::string OutLabel(const std::map<std::string, std::set<std::string>>& byFile, const std::string& file)
+		// "llama_context and 5 more"
+		std::string Some(const std::vector<std::string>& names)
 		{
-			const std::set<std::string>& names = byFile.at(file);
-			return (FileName(file) + (names.size() == 1 ? " · " + *names.begin() : " · " + std::to_string(names.size()) + " functions"));
+			std::string text;
+			for (std::size_t index = 0; index < names.size() && index < 2; ++index)
+				text += (index == 0 ? "" : names.size() == 2 ? " and " : ", ") + names[index];
+			if (names.size() > 2)
+				text += " and " + std::to_string(names.size() - 2) + " more";
+			return text;
+		}
+
+		std::string Shortened(std::string text, std::size_t most)
+		{
+			text.erase(std::remove(text.begin(), text.end(), '`'), text.end());
+			if (text.size() > most)
+				text = text.substr(0, most - 3) + "...";
+			return text;
 		}
 	}
 
-	FileMap BuildFileMap(Database& database, const std::string& repositoryId, const std::string& relPath, double minConfidence)
+	FileMap BuildFileMap(Database& database, const std::string& repositoryId, const std::filesystem::path& root, const std::string& relPath,
+		double minConfidence, const std::vector<SymbolDescription>& described)
 	{
 		const Graph graph = ReadGraph(database.ForThisThread(), repositoryId, relPath, minConfidence);
 		const std::size_t count = graph.functions.size();
 		FileMap map;
 		map.functions = static_cast<int>(count);
+		map.headline = FileHeadline(root, relPath);
 		{
 			std::set<std::string> callingFunctions;
 			std::set<std::string> callingFiles;
@@ -172,186 +207,128 @@ namespace redsquirrel
 			map.callingFunctions = static_cast<int>(callingFunctions.size());
 			map.callingFiles = static_cast<int>(callingFiles.size());
 		}
-		if (count == 0)
-			return map;
+		std::unordered_map<std::string, std::string> comments;
+		for (const SymbolDescription& description : described)
+			if (description.source == "comment" && comments.count(description.qualifiedName) == 0)
+				comments[description.qualifiedName] = description.text;
 
-		// Words most of the file's names share say nothing about a job.
-		std::map<std::string, int> wordCount;
-		for (const std::string& function : graph.functions)
+		// Each function's role, from its name and its place in the calls.
+		std::vector<std::string> roleOf(count);
+		for (std::size_t index = 0; index < count; ++index)
 		{
-			const std::vector<std::string> words = Words(LastPart(function));
-			for (const std::string& word : std::set<std::string>(words.begin(), words.end()))
-				++wordCount[word];
+			const std::string& name = graph.functions[index];
+			const std::string shortName = LastPart(name);
+			const std::string owner = LastPart(name.substr(0, name.size() - (std::min)(name.size(), shortName.size() + 2)));
+			const std::vector<std::string> words = Words(shortName);
+			const std::string& signature = graph.signatures[index];
+			const bool returnsBool = signature.rfind("bool ", 0) == 0 || signature.find(" bool ") != std::string::npos
+				|| signature.rfind("static bool", 0) == 0;
+			const bool entry = !graph.callersOutside[index].empty();
+			const bool few = graph.lines[index] <= kSmallFunctionLines;
+			if (!graph.startedBy[index].empty())
+				roleOf[index] = "thread";
+			else if ((!owner.empty() && shortName == owner) || shortName.rfind('~', 0) == 0
+				|| HasWord(words, { "init", "initialize", "setup", "create", "destroy", "free", "release", "load", "unload", "open", "close",
+					"shutdown", "register", "unregister", "alloc", "allocate", "deinit", "cleanup", "reset", "construct", "teardown" }))
+				roleOf[index] = "setup";
+			else if (HasWord(words, { "print", "dump", "debug", "trace", "log", "describe" }))
+				roleOf[index] = "debug";
+			else if (HasWord(words, { "is", "has", "can", "check", "validate", "verify", "supports", "should", "needs", "valid", "equals" })
+				|| (returnsBool && few && graph.callees[index].empty() && graph.callsOutside[index] == 0))
+				roleOf[index] = "check";
+			else if (few && graph.callees[index].empty() && graph.callsOutside[index] <= 1)
+				roleOf[index] = "small";
+			else if (entry || graph.callers[index].empty())
+				roleOf[index] = "main";
+			else
+				roleOf[index] = "helper";
 		}
-		// So does a word many names start with, the library's prefix: "llama" in llama_get_logits.
-		std::map<std::string, int> firstWordCount;
-		for (const std::string& function : graph.functions)
-			if (const std::vector<std::string> words = Words(LastPart(function)); words.size() > 1)
-				++firstWordCount[words.front()];
-		std::set<std::string> common;
-		for (const auto& [word, uses] : wordCount)
-			if (count >= 4 && uses * 2 > static_cast<int>(count))
-				common.insert(word);
-		for (const auto& [word, uses] : firstWordCount)
-			if (count >= 4 && uses * 5 > static_cast<int>(count))
-				common.insert(word);
 
-		// A helper most of the file calls gets its own row instead of joining every job.
-		const std::size_t sharedFrom = (std::max)(std::size_t(3), count / 4);
-		std::vector<bool> shared(count, false);
-		for (std::size_t index = 0; index < count; ++index)
-			shared[index] = graph.callers[index].size() >= sharedFrom;
-
-		// Where jobs start: called from other files, or by nothing in this one.
-		std::map<std::string, std::vector<std::size_t>> startsByJob;
-		std::map<std::string, int> outsideCallsByJob;
-		for (std::size_t index = 0; index < count; ++index)
+		const auto rowFor = [&](std::size_t index, int depth)
 		{
-			const bool calledFromOutside = !graph.callersOutside[index].empty();
-			const bool calledInside = !graph.callers[index].empty();
-			if (shared[index] || (!calledFromOutside && calledInside))
-				continue;
-			const std::string job = JobWord(graph.functions[index], common);
-			startsByJob[job].push_back(index);
+			FileMapRow row;
+			row.name = graph.functions[index];
+			row.depth = depth;
+			row.thread = roleOf[index] == "thread" || graph.handsOver[index];
+			row.callers = static_cast<int>(graph.callers[index].size() + graph.callersOutside[index].size());
+			row.calls = static_cast<int>(graph.callees[index].size()) + graph.callsOutside[index];
+			std::vector<std::string> outside;
 			for (const auto& [caller, calls] : graph.callersOutside[index])
-				outsideCallsByJob[job] += calls;
-		}
-		std::vector<std::string> jobOrder;
-		for (const auto& [job, starts] : startsByJob)
-			jobOrder.push_back(job);
-		std::stable_sort(jobOrder.begin(), jobOrder.end(), [&](const std::string& left, const std::string& right)
-		{
-			return outsideCallsByJob[left] > outsideCallsByJob[right];
-		});
-
-		std::vector<std::string> jobOf(count);
-		const auto row = [&](const std::string& name, const std::vector<std::size_t>& starts, bool sharedRow)
-		{
-			FileMapJob job;
-			job.name = name;
-			job.shared = sharedRow;
-			std::set<std::size_t> inRow(starts.begin(), starts.end());
-			// The row's own starts: those no other start of the row calls.
-			std::vector<std::size_t> level0;
-			for (const std::size_t start : starts)
-			{
-				const bool calledInRow = std::any_of(graph.callers[start].begin(), graph.callers[start].end(),
-					[&](std::size_t caller) { return inRow.count(caller) > 0; });
-				if (!calledInRow || sharedRow)
-					level0.push_back(start);
-			}
-			if (level0.empty())
-				level0 = starts;
-			std::map<std::size_t, std::size_t> depth;
-			std::deque<std::size_t> queue;
-			for (const std::size_t start : level0)
-			{
-				depth[start] = 0;
-				queue.push_back(start);
-			}
-			std::map<std::string, std::set<std::string>> outByFile;
-			std::map<std::string, int> callersIn;
-			while (!queue.empty())
-			{
-				const std::size_t at = queue.front();
-				queue.pop_front();
-				const bool pointer = !jobOf[at].empty() && jobOf[at] != name;
-				if (pointer)
-					continue;   // drawn in its own row; this one only points at it
-				for (const auto& [file, names] : graph.callsOut[at])
-					outByFile[file].insert(names.begin(), names.end());
-				for (const auto& [caller, calls] : graph.callersOutside[at])
-					callersIn[caller] += calls;
-				for (const std::size_t callee : graph.callees[at])
-					if (depth.count(callee) == 0 && (sharedRow || !shared[callee]) && depth[at] + 1 < kMostColumns)
-					{
-						depth[callee] = depth[at] + 1;
-						queue.push_back(callee);
-					}
-			}
-			std::vector<std::vector<FileMapBox>> columns;
-			for (const auto& [index, level] : depth)
-			{
-				if (columns.size() <= level)
-					columns.resize(level + 1);
-				FileMapBox box;
-				box.name = graph.functions[index];
-				box.label = LastPart(box.name);
-				box.entry = !graph.callersOutside[index].empty();
-				box.shownBefore = !jobOf[index].empty() && jobOf[index] != name;
-				if (!box.shownBefore)
-				{
-					jobOf[index] = name;
-					++job.functions;
-				}
-				const bool sameLabel = std::any_of(columns[level].begin(), columns[level].end(),
-					[&](const FileMapBox& shown) { return shown.label == box.label; });   // overloads share one box
-				if (!sameLabel)
-					columns[level].push_back(box);
-			}
-			for (std::vector<FileMapBox>& column : columns)
-			{
-				std::stable_sort(column.begin(), column.end(), [](const FileMapBox& left, const FileMapBox& right) { return left.entry > right.entry; });
-				if (column.size() > kMostStacked)
-				{
-					const std::size_t hidden = column.size() - (kMostStacked - 1);
-					column.resize(kMostStacked - 1);
-					column.push_back({ {}, "+ " + std::to_string(hidden) + " more", false, false, false });
-				}
-			}
-			// Where the row leaves the file: the files it calls most.
-			std::vector<std::pair<std::size_t, std::string>> outs;
-			for (const auto& [file, names] : outByFile)
-				outs.emplace_back(names.size(), file);
-			std::sort(outs.begin(), outs.end(), [](const auto& left, const auto& right) { return left.first > right.first; });
-			if (!outs.empty())
-			{
-				std::vector<FileMapBox> outColumn;
-				for (std::size_t index = 0; index < outs.size() && index < 2; ++index)
-					outColumn.push_back({ {}, OutLabel(outByFile, outs[index].second), false, false, true });
-				columns.push_back(std::move(outColumn));
-			}
-			job.columns = std::move(columns);
-			std::vector<std::pair<int, std::string>> busiest;
-			for (const auto& [caller, calls] : callersIn)
-				busiest.emplace_back(calls, caller);
-			std::sort(busiest.begin(), busiest.end(), [](const auto& left, const auto& right) { return left.first > right.first; });
-			for (std::size_t index = 0; index < busiest.size() && index < kCallersShown; ++index)
-				job.callersIn.push_back(busiest[index].second);
-			job.moreCallers = static_cast<int>(busiest.size() > kCallersShown ? busiest.size() - kCallersShown : 0);
-			return job;
+				outside.push_back(caller);
+			std::sort(outside.begin(), outside.end(), [&](const std::string& left, const std::string& right)
+				{ return graph.callersOutside[index].at(left) > graph.callersOutside[index].at(right); });
+			std::vector<std::string> inside;
+			for (const std::size_t caller : graph.callers[index])
+				inside.push_back(LastPart(graph.functions[caller]));
+			const std::string shortName = LastPart(row.name);
+			if (const auto comment = comments.find(row.name); comment != comments.end())
+				row.detail = Shortened(comment->second, 110);
+			else if (roleOf[index] == "thread")
+				row.detail = "runs on another thread, started by " + graph.startedBy[index];
+			else if (shortName.rfind('~', 0) == 0)
+				row.detail = "cleans up the " + shortName.substr(1);
+			else if (row.name.size() > shortName.size() + 2 && LastPart(row.name.substr(0, row.name.size() - shortName.size() - 2)) == shortName)
+				row.detail = "sets up a " + shortName;
+			else if (!outside.empty())
+				row.detail = "called from " + Some(outside);
+			else if (!inside.empty())
+				row.detail = "used by " + Some(inside);
+			else
+				row.detail = "nothing in the index calls it";
+			if (graph.handsOver[index] && roleOf[index] != "thread")
+				row.detail += " · hands work to another thread";
+			return row;
 		};
 
-		for (const std::string& name : jobOrder)
-			if (map.jobs.size() < kMostJobs)
-				map.jobs.push_back(row(name, startsByJob[name], false));
-		std::vector<std::size_t> sharedStarts;
+		// Main work in reading order: what other files call, the busiest first, each with what it runs inside the file.
+		std::vector<bool> placed(count, false);
+		FileMapGroup main{ "main", "Main work", "What other files call, the busiest first; under each, what it runs in this file.", {}, false };
+		std::vector<std::size_t> entries;
 		for (std::size_t index = 0; index < count; ++index)
-			if (shared[index])
-				sharedStarts.push_back(index);
-		if (!sharedStarts.empty())
-			map.jobs.push_back(row("shared", sharedStarts, true));
-		map.jobs.erase(std::remove_if(map.jobs.begin(), map.jobs.end(), [](const FileMapJob& job) { return job.functions == 0; }), map.jobs.end());
+			if (roleOf[index] == "main")
+				entries.push_back(index);
+		const auto outsideCalls = [&](std::size_t index)
+		{
+			int calls = 0;
+			for (const auto& [caller, each] : graph.callersOutside[index])
+				calls += each;
+			return calls;
+		};
+		std::stable_sort(entries.begin(), entries.end(), [&](std::size_t left, std::size_t right) { return outsideCalls(left) > outsideCalls(right); });
+		const std::function<void(std::size_t, int)> place = [&](std::size_t index, int depth)
+		{
+			placed[index] = true;
+			main.rows.push_back(rowFor(index, depth));
+			if (depth >= 2)
+				return;
+			for (const std::size_t callee : graph.callees[index])
+				if (!placed[callee] && roleOf[callee] == "helper")
+					place(callee, depth + 1);
+		};
+		for (const std::size_t entry : entries)
+			if (!placed[entry])
+				place(entry, 0);
 
-		for (const FileMapJob& job : map.jobs)
+		const auto group = [&](const char* id, const char* title, const char* note, bool folded)
+		{
+			FileMapGroup each{ id, title, note, {}, folded };
 			for (std::size_t index = 0; index < count; ++index)
-				if (jobOf[index] == job.name)
+				if (!placed[index] && roleOf[index] == id)
 				{
-					FileMapFunction function;
-					function.name = graph.functions[index];
-					function.job = job.name;
-					function.callers = static_cast<int>(graph.callers[index].size() + graph.callersOutside[index].size());
-					function.callersOutside = static_cast<int>(graph.callersOutside[index].size());
-					function.calls = static_cast<int>(graph.callees[index].size());
-					for (const auto& [file, names] : graph.callsOut[index])
-						function.calls += static_cast<int>(names.size());
-					map.byFunction.push_back(std::move(function));
+					placed[index] = true;
+					each.rows.push_back(rowFor(index, 0));
 				}
-		for (std::size_t index = 0; index < count; ++index)
-			if (jobOf[index].empty())
-				map.byFunction.push_back({ graph.functions[index], "other",
-					static_cast<int>(graph.callers[index].size() + graph.callersOutside[index].size()),
-					static_cast<int>(graph.callersOutside[index].size()), static_cast<int>(graph.callees[index].size()) });
+			return each;
+		};
+		map.groups.push_back(std::move(main));
+		map.groups.push_back(group("setup", "Setup and teardown", "Making, starting, loading and freeing.", false));
+		map.groups.push_back(group("thread", "Runs on other threads", "Handed to a thread, a pool or a callback: it does not run where it is called.", false));
+		map.groups.push_back(group("check", "Checks", "Questions with a yes or no answer, and validation.", false));
+		map.groups.push_back(group("helper", "Helpers", "Used only inside this file.", false));
+		map.groups.push_back(group("debug", "Debug output", "Printing and describing state.", false));
+		map.groups.push_back(group("small", "Small functions", "Getters, setters and other few-line functions.", true));
+		map.groups.erase(std::remove_if(map.groups.begin(), map.groups.end(), [](const FileMapGroup& each) { return each.rows.empty(); }),
+			map.groups.end());
 		return map;
 	}
 
@@ -418,27 +395,17 @@ namespace redsquirrel
 
 	Json FileMapToJson(const FileMap& map)
 	{
-		Json jobs = Json::array();
-		for (const FileMapJob& job : map.jobs)
+		Json groups = Json::array();
+		for (const FileMapGroup& group : map.groups)
 		{
-			Json columns = Json::array();
-			for (const std::vector<FileMapBox>& column : job.columns)
-			{
-				Json boxes = Json::array();
-				for (const FileMapBox& box : column)
-					boxes.push_back({ { "name", box.name }, { "label", box.label }, { "entry", box.entry }, { "shown_before", box.shownBefore },
-						{ "outside", box.outside } });
-				columns.push_back(std::move(boxes));
-			}
-			jobs.push_back({ { "name", job.name }, { "functions", job.functions }, { "callers_in", job.callersIn }, { "more_callers", job.moreCallers },
-				{ "columns", columns }, { "shared", job.shared } });
+			Json rows = Json::array();
+			for (const FileMapRow& row : group.rows)
+				rows.push_back({ { "name", row.name }, { "depth", row.depth }, { "detail", row.detail }, { "thread", row.thread },
+					{ "callers", row.callers }, { "calls", row.calls } });
+			groups.push_back({ { "id", group.id }, { "title", group.title }, { "note", group.note }, { "rows", rows }, { "folded", group.folded } });
 		}
-		Json functions = Json::array();
-		for (const FileMapFunction& function : map.byFunction)
-			functions.push_back({ { "name", function.name }, { "job", function.job }, { "callers", function.callers },
-				{ "callers_outside", function.callersOutside }, { "calls", function.calls } });
 		return Json{ { "functions", map.functions }, { "calling_functions", map.callingFunctions }, { "calling_files", map.callingFiles },
-			{ "jobs", jobs }, { "by_function", functions } };
+			{ "headline", map.headline }, { "groups", groups } };
 	}
 
 	FileMap FileMapFromJson(const Json& json)
@@ -447,26 +414,15 @@ namespace redsquirrel
 		map.functions = json.value("functions", 0);
 		map.callingFunctions = json.value("calling_functions", 0);
 		map.callingFiles = json.value("calling_files", 0);
-		for (const Json& entry : json.value("jobs", Json::array()))
+		map.headline = json.value("headline", "");
+		for (const Json& entry : json.value("groups", Json::array()))
 		{
-			FileMapJob job;
-			job.name = entry.value("name", "");
-			job.functions = entry.value("functions", 0);
-			job.callersIn = entry.value("callers_in", std::vector<std::string>());
-			job.moreCallers = entry.value("more_callers", 0);
-			job.shared = entry.value("shared", false);
-			for (const Json& column : entry.value("columns", Json::array()))
-			{
-				std::vector<FileMapBox>& boxes = job.columns.emplace_back();
-				for (const Json& box : column)
-					boxes.push_back({ box.value("name", ""), box.value("label", ""), box.value("entry", false), box.value("shown_before", false),
-						box.value("outside", false) });
-			}
-			map.jobs.push_back(std::move(job));
+			FileMapGroup group{ entry.value("id", ""), entry.value("title", ""), entry.value("note", ""), {}, entry.value("folded", false) };
+			for (const Json& row : entry.value("rows", Json::array()))
+				group.rows.push_back({ row.value("name", ""), row.value("depth", 0), row.value("detail", ""), row.value("thread", false),
+					row.value("callers", 0), row.value("calls", 0) });
+			map.groups.push_back(std::move(group));
 		}
-		for (const Json& entry : json.value("by_function", Json::array()))
-			map.byFunction.push_back({ entry.value("name", ""), entry.value("job", ""), entry.value("callers", 0), entry.value("callers_outside", 0),
-				entry.value("calls", 0) });
 		return map;
 	}
 

@@ -70,18 +70,26 @@ TEST(RedSquirrelDescriber, AFileMapsIntoJobsAndPaths)
 	const RepositoryRecord repository = core.Repositories().Upsert("machine", ToUtf8(folder / "repo"));
 	IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, { true, 0 }, nullptr);
 
-	const FileMap map = BuildFileMap(core.GetDatabase(), repository.id, "Axis/AxisBase.cpp", 0.4);
+	const std::vector<SymbolDescription> described = DescribeFile(core.GetDatabase(), repository.id, folder / "repo", "Axis/AxisBase.cpp", 0.4);
+	const FileMap map = BuildFileMap(core.GetDatabase(), repository.id, folder / "repo", "Axis/AxisBase.cpp", 0.4, described);
 	EXPECT_GT(map.functions, 5);
-	ASSERT_FALSE(map.jobs.empty());
-	EXPECT_EQ(map.byFunction.size(), static_cast<std::size_t>(map.functions));   // every function is listed once
-	bool startShown = false;
-	for (const FileMapJob& job : map.jobs)
-		for (const std::vector<FileMapBox>& column : job.columns)
-			for (const FileMapBox& box : column)
-				startShown = startShown || box.name == "machine::AxisBase::StartAbs";
-	EXPECT_TRUE(startShown);
-	const FileMap again = FileMapFromJson(FileMapToJson(map));
-	EXPECT_EQ(again.jobs.size(), map.jobs.size());
+	ASSERT_FALSE(map.groups.empty());
+	std::size_t rows = 0;
+	std::string roleOfInit;
+	std::string roleOfStart;
+	for (const FileMapGroup& group : map.groups)
+		for (const FileMapRow& row : group.rows)
+		{
+			++rows;
+			if (row.name == "machine::AxisBase::Init")
+				roleOfInit = group.id;
+			if (row.name == "machine::AxisBase::StartAbs")
+				roleOfStart = group.id;
+		}
+	EXPECT_EQ(rows, static_cast<std::size_t>(map.functions));   // every function once
+	EXPECT_EQ(roleOfInit, "setup");
+	EXPECT_EQ(roleOfStart, "main");
+	EXPECT_EQ(FileMapFromJson(FileMapToJson(map)).groups.size(), map.groups.size());
 
 	const CallerPaths paths = FindCallerPaths(core.GetDatabase(), repository.id, "machine::AxisBase::StartCommand", 0.4);
 	ASSERT_FALSE(paths.paths.empty());
