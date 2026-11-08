@@ -257,11 +257,21 @@ namespace redsquirrel
 			}
 		};
 		// The standalone app's panels show no dock tabs at all: the side bar, the chat and the reader are places, not tabs.
-		const auto plainPanel = [this]
+		// Inside a host the panels first open side by side over its window: the side bar, the chat, the reader.
+		// After that the host's saved layout (its .ini) places them.
+		const auto plainPanel = [this](float from, float to)
 		{
-#ifdef IMGUI_HAS_DOCK
 			if (!standalone)
+			{
+				const ImGuiViewport* viewport = ImGui::GetMainViewport();
+				const float gap = 8.0f;
+				// On the very first frame the host's menu bar is not yet taken off the work area.
+				const float top = (viewport->WorkPos.y > viewport->Pos.y ? 0.0f : ImGui::GetFrameHeight()) + gap;
+				ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * from + gap, viewport->WorkPos.y + top), ImGuiCond_FirstUseEver);
+				ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * (to - from) - 2 * gap, viewport->WorkSize.y - top - gap), ImGuiCond_FirstUseEver);
 				return;
+			}
+#ifdef IMGUI_HAS_DOCK
 			ImGuiWindowClass panel;
 			panel.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar;
 			ImGui::SetNextWindowClass(&panel);
@@ -269,7 +279,7 @@ namespace redsquirrel
 		};
 		if (showNavigator)
 		{
-			plainPanel();
+			plainPanel(0.0f, 0.2f);
 			timed("Explorer", [&] { navigator.Draw(current); });
 		}
 		atlas.SetRepository(navigator.RepositoryId());
@@ -286,12 +296,12 @@ namespace redsquirrel
 		if (showAtlas)
 		{
 			if (atlas.Visible())
-				plainPanel();
+				plainPanel(0.55f, 1.0f);
 			timed("Atlas", [&] { atlas.Draw(current); });
 		}
 		if (showChat)
 		{
-			plainPanel();
+			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
 		}
 		if (showFlows)
