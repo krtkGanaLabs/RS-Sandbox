@@ -42,8 +42,17 @@ target_include_directories(RedSquirrelTreeSitter
     PRIVATE "${TREE_SITTER_DIR}/src" "${TREE_SITTER_CPP_DIR}")
 set_target_properties(RedSquirrelTreeSitter PROPERTIES C_STANDARD 11)
 
-add_library(RedSquirrelTinyXml STATIC "${REDSQUIRREL_THIRD_PARTY}/tinyxml2/tinyxml2.cpp")
-target_include_directories(RedSquirrelTinyXml PUBLIC "${REDSQUIRREL_THIRD_PARTY}/tinyxml2")
+# Inside a host that already compiles tinyxml2 (APACE: 9.0 in ExternalLibraries/src/TinyXML2), point
+# TINYXML2_FROM_HOST at its folder: RSCore then uses only that header and the host's copy at link time.
+# tinyxml2 has no versioned namespace, so two compiled copies in one executable would clash.
+set(TINYXML2_FROM_HOST "" CACHE PATH "Folder with the host's tinyxml2.h; empty compiles RedSquirrel's own copy")
+if(TINYXML2_FROM_HOST)
+    add_library(RedSquirrelTinyXml INTERFACE)
+    target_include_directories(RedSquirrelTinyXml INTERFACE "${TINYXML2_FROM_HOST}")
+else()
+    add_library(RedSquirrelTinyXml STATIC "${REDSQUIRREL_THIRD_PARTY}/tinyxml2/tinyxml2.cpp")
+    target_include_directories(RedSquirrelTinyXml PUBLIC "${REDSQUIRREL_THIRD_PARTY}/tinyxml2")
+endif()
 
 add_library(RSCore STATIC
     RSCore.cpp
