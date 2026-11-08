@@ -128,11 +128,19 @@ namespace redsquirrel
 				if (matches)
 					found.push_back(walker->path());
 			}
-			std::sort(found.begin(), found.end(), [&](const auto& left, const auto& right)
+			// Shallowest first, then by name. Each depth is counted once, from one relative path: begin() and end() taken
+			// from two temporaries never meet, and the sort spun forever once two files matched.
+			std::vector<std::pair<std::ptrdiff_t, std::filesystem::path>> byDepth;
+			byDepth.reserve(found.size());
+			for (std::filesystem::path& path : found)
 			{
-				const auto depthOf = [&](const std::filesystem::path& path) { return std::distance(path.lexically_relative(root).begin(), path.lexically_relative(root).end()); };
-				return depthOf(left) != depthOf(right) ? depthOf(left) < depthOf(right) : left < right;
-			});
+				const std::filesystem::path relative = path.lexically_relative(root);
+				byDepth.emplace_back(std::distance(relative.begin(), relative.end()), std::move(path));
+			}
+			std::sort(byDepth.begin(), byDepth.end());
+			found.clear();
+			for (auto& [depth, path] : byDepth)
+				found.push_back(std::move(path));
 			if (found.size() > 4)
 				found.resize(4);
 			return found;

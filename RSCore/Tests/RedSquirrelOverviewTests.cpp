@@ -93,6 +93,22 @@ TEST_F(OverviewTest, BackgroundIndexBuildsTheAtlasAndTheProfile)
 	EXPECT_EQ(RSCore::Instance().Profiles().Save(repository.id, BuildProfile(check.ForThisThread(), repository.id, folder / "repo")), 0);   // nothing moved
 }
 
+// Several build files of the same kind (llama.cpp has dozens of CMakeLists.txt): the profile still finishes, the
+// shallowest file first. Sorting them once spun forever and kept the index run, and the app, from ending.
+TEST_F(OverviewTest, AProfileWithManyBuildFilesFinishes)
+{
+	for (const char* relPath : { "motion/CMakeLists.txt", "motion/axis/CMakeLists.txt", "app/CMakeLists.txt" })
+		Write(relPath, "add_library(part STATIC x.cpp)\n");
+	Database check(folder / "redsquirrel.db");
+	const auto started = std::chrono::steady_clock::now();
+	const std::vector<ProfileSection> sections = BuildProfile(check.ForThisThread(), repository.id, folder / "repo");
+	EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), 5.0);
+	std::string profile;
+	for (const ProfileSection& section : sections)
+		profile += section.content + "\n";
+	EXPECT_NE(profile.find("- project: Demo"), std::string::npos);   // the top CMakeLists.txt wins
+}
+
 TEST_F(OverviewTest, TheWatcherReindexesChangedFilesByItself)
 {
 	IndexService& indexing = RSCore::Instance().Indexing();
