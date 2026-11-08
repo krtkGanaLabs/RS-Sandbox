@@ -1,5 +1,11 @@
 #include "RedSquirrelFunctionFlow.h"
 
+#include <tuple>
+
+#include <set>
+
+#include <map>
+
 #include <memory>
 #include <utility>
 
@@ -313,6 +319,52 @@ namespace redsquirrel
 		const TSNode function = FirstFunction(root);
 		Builder builder(code, firstLine, maxSteps);
 		return builder.Build(ts_node_is_null(function) ? root : function);
+	}
+
+	void JoinRepeatedReturns(FunctionFlow& flow)
+	{
+		std::map<std::string, std::vector<std::size_t>> byText;
+		int widest = 0;
+		for (std::size_t index = 0; index < flow.steps.size(); ++index)
+		{
+			widest = (std::max)(widest, flow.steps[index].column);
+			if (flow.steps[index].kind == "return")
+				byText[flow.steps[index].text].push_back(index);
+		}
+		std::map<std::string, std::string> joinedInto;   // id -> the id kept
+		std::set<std::size_t> dropped;
+		for (const auto& [text, places] : byText)
+		{
+			if (places.size() < 2)
+				continue;
+			FlowStep& kept = flow.steps[places.front()];
+			kept.text = text + "  (" + std::to_string(places.size()) + " places)";
+			kept.column = widest + 1;
+			for (std::size_t place = 1; place < places.size(); ++place)
+			{
+				joinedInto[flow.steps[places[place]].id] = kept.id;
+				dropped.insert(places[place]);
+			}
+		}
+		if (dropped.empty())
+			return;
+		std::vector<FlowStep> steps;
+		for (std::size_t index = 0; index < flow.steps.size(); ++index)
+			if (dropped.count(index) == 0)
+				steps.push_back(std::move(flow.steps[index]));
+		flow.steps = std::move(steps);
+		std::set<std::tuple<std::string, std::string, std::string>> seen;
+		std::vector<FlowLink> links;
+		for (FlowLink& link : flow.links)
+		{
+			if (const auto into = joinedInto.find(link.from); into != joinedInto.end())
+				link.from = into->second;
+			if (const auto into = joinedInto.find(link.to); into != joinedInto.end())
+				link.to = into->second;
+			if (seen.insert({ link.from, link.to, link.label }).second)
+				links.push_back(std::move(link));
+		}
+		flow.links = std::move(links);
 	}
 
 	GraphFigure FigureOfFlow(const FunctionFlow& flow)

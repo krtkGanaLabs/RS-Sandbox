@@ -38,6 +38,10 @@ namespace redsquirrel
 	// Runs of plain statements share a box; if, loops, switch, try, return, break and continue get their own.
 	FunctionFlow BuildFunctionFlow(std::string_view code, int firstLine, int maxSteps = 120);
 
+	// Returns that say the same thing ("return nullptr;" after each failed check) become one box to the right, so the
+	// main path reads straight down and the ways out read as one. Its text says in how many places.
+	void JoinRepeatedReturns(FunctionFlow& flow);
+
 	// The flowchart placed for the graph canvas: rows downwards, branches to the right, loops dashed back.
 	GraphFigure FigureOfFlow(const FunctionFlow& flow);
 }

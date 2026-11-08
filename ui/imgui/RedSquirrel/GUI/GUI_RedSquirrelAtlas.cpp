@@ -641,7 +641,8 @@ namespace redsquirrel
 			std::string code;
 			for (const std::string& line : page.code)
 				code += line + "\n";
-			const FunctionFlow flow = BuildFunctionFlow(code, page.codeFirstLine);
+			FunctionFlow flow = BuildFunctionFlow(code, page.codeFirstLine);
+			JoinRepeatedReturns(flow);
 			flowFigure = FigureOfFlow(flow);
 			flowCanvas = {};
 			flowBranches = static_cast<int>(std::count_if(flow.steps.begin(), flow.steps.end(),

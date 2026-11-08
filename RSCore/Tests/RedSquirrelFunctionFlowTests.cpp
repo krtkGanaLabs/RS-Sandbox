@@ -65,3 +65,19 @@ TEST(RedSquirrelFunctionFlow, BranchesLoopsAndJumpsGetTheirOwnBoxes)
 	const GraphFigure figure = FigureOfFlow(flow);
 	EXPECT_EQ(figure.nodes.size(), flow.steps.size());
 }
+
+// Like load_backend: every failed check returns nullptr. The ways out become one box beside the main path.
+TEST(RedSquirrelFunctionFlow, RepeatedReturnsBecomeOneBox)
+{
+	FunctionFlow flow = BuildFunctionFlow("int* load(int a, int b) {\n  if (!a) {\n    return nullptr;\n  }\n  if (!b) {\n    return nullptr;\n  }\n"
+		"  int* result = make(a, b);\n  return result;\n}\n", 1);
+	const auto returns = [&] { return std::count_if(flow.steps.begin(), flow.steps.end(), [](const FlowStep& step) { return step.kind == "return"; }); };
+	ASSERT_EQ(returns(), 3);
+	JoinRepeatedReturns(flow);
+	EXPECT_EQ(returns(), 2);
+	const FlowStep* out = StepWith(flow, "return nullptr;  (2 places)");
+	ASSERT_NE(out, nullptr);
+	const int linksIn = static_cast<int>(std::count_if(flow.links.begin(), flow.links.end(), [&](const FlowLink& link) { return link.to == out->id; }));
+	EXPECT_EQ(linksIn, 2);   // both checks lead to it
+	EXPECT_NE(StepWith(flow, "return result;"), nullptr);
+}
