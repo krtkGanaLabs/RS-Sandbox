@@ -1,5 +1,9 @@
 #include "RedSquirrelFlowGraph.h"
 
+#include <map>
+
+#include <functional>
+
 #include <algorithm>
 #include <set>
 
@@ -141,5 +145,87 @@ namespace redsquirrel
 				problems.push_back(Quoted(*node) + ": " + own);
 		}
 		return problems;
+	}
+
+	void FlowGraph::Arrange(float nodeWidth, float (*height)(const FlowNode&), float columnGap, float rowGap)
+	{
+		std::map<NodeId, const FlowNode*> byId;
+		for (const auto& node : nodes)
+			byId[node->id] = node.get();
+		// Rows by the longest way from Start, walking forward links only (a link to a node on the current path is a loop).
+		std::map<NodeId, int> row;
+		std::set<NodeId> onPath;
+		std::function<void(NodeId, int)> walk = [&](NodeId id, int depth)
+		{
+			if (onPath.count(id) > 0)
+				return;
+			const auto known = row.find(id);
+			if (known != row.end() && known->second >= depth)
+				return;
+			row[id] = depth;
+			onPath.insert(id);
+			if (const auto node = byId.find(id); node != byId.end())
+				for (const NodeLink& link : node->second->connections)
+					if (byId.count(link.target) > 0)
+						walk(link.target, depth + 1);
+			onPath.erase(id);
+		};
+		walk(1, 0);
+		int deepest = 0;
+		for (const auto& [id, depth] : row)
+			deepest = (std::max)(deepest, depth);
+		for (const auto& node : nodes)
+			if (row.count(node->id) == 0 && node->id != 2)
+				row[node->id] = deepest + 1;   // nothing leads to it: below the rest, before End
+		for (const auto& [id, depth] : row)
+			deepest = (std::max)(deepest, depth);
+		row[2] = deepest + 1;   // End at the bottom
+
+		// The order in each row: by where the nodes above that lead to it sit (twice, so it settles).
+		std::map<int, std::vector<NodeId>> rows;
+		for (const auto& node : nodes)
+			rows[row[node->id]].push_back(node->id);
+		std::map<NodeId, float> place;
+		for (auto& [depth, ids] : rows)
+			for (std::size_t index = 0; index < ids.size(); ++index)
+				place[ids[index]] = static_cast<float>(index);
+		for (int sweep = 0; sweep < 2; ++sweep)
+			for (auto& [depth, ids] : rows)
+			{
+				if (depth == 0)
+					continue;
+				std::map<NodeId, float> centre;
+				for (const NodeId id : ids)
+				{
+					float sum = 0.0f;
+					int count = 0;
+					for (const auto& source : nodes)
+						for (const NodeLink& link : source->connections)
+							if (link.target == id && row[source->id] < depth)
+							{
+								sum += place[source->id];
+								++count;
+							}
+					centre[id] = count > 0 ? sum / static_cast<float>(count) : place[id];
+				}
+				std::stable_sort(ids.begin(), ids.end(), [&](NodeId left, NodeId right) { return centre[left] < centre[right]; });
+				for (std::size_t index = 0; index < ids.size(); ++index)
+					place[ids[index]] = static_cast<float>(index);
+			}
+
+		float top = 0.0f;
+		for (auto& [depth, ids] : rows)
+		{
+			float tallest = 0.0f;
+			const float rowWidth = static_cast<float>(ids.size()) * nodeWidth + static_cast<float>(ids.size() - 1) * columnGap;
+			for (std::size_t index = 0; index < ids.size(); ++index)
+			{
+				FlowNode* node = Find(ids[index]);
+				node->position.x = -rowWidth * 0.5f + static_cast<float>(index) * (nodeWidth + columnGap) + 400.0f;
+				node->position.y = top + 20.0f;
+				tallest = (std::max)(tallest, height(*node));
+			}
+			top += tallest + rowGap;
+		}
 	}
 }

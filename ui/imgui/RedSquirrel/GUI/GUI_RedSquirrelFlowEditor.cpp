@@ -145,6 +145,15 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(240.0f);
 		dirty |= InputString("##description", flow->description);
 		ImGui::SameLine();
+		// One click puts the nodes in rows from Start to End, links running downwards.
+		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
+		{
+			flow->Arrange(kNodeWidth, &NodeHeight);
+			dirty = true;
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Lay the nodes out in rows from Start to End");
+		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save for me"))
 			Save(FlowOrigin::Personal);
 		ImGui::SameLine();

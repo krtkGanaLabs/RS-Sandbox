@@ -29,6 +29,11 @@ namespace redsquirrel
 		// Static checks like APACE's graph problems: dead ends, nodes no run can reach, unlinked outputs.
 		std::vector<std::string> Problems() const;
 
+		// Places the nodes in rows from Start (top) to End (bottom): each node one row below the deepest node that leads
+		// to it, side by side in a row in the order of the nodes above, so links run downwards and seldom cross. Links
+		// that go back (loops) are left out of the rows. `height` gives each node's drawn height.
+		void Arrange(float nodeWidth, float (*height)(const FlowNode&), float columnGap = 60.0f, float rowGap = 70.0f);
+
 		std::string name;
 		std::string description;
 
