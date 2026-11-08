@@ -81,13 +81,15 @@ namespace redsquirrel
 
 	// The symbol's ids come first in every query below (IN on the qualified-name index), then its links through
 	// idx_edges_in/out. Written as a join, SQLite scanned every link of the type and checked names: 20 ms a step.
+	// Who points at a symbol: start from the symbol and walk idx_edges_in. Written as "dst_id IN (...)", SQLite scanned every
+	// edge of the type through the primary key (type, src_id, ...): 15 ms a field on llama.cpp instead of under 1.
 	std::vector<GraphRow> GraphQueries::CallersOf(const std::string& repositoryId, const std::string& qualifiedName, int limit)
 	{
 		// One row per calling function, so a function that calls fifty times cannot push every other caller out of the limit;
 		// line and resolution come from its strongest call (SQLite takes them from the MAX row).
-		return Rows("SELECT caller.qualified_name, f.rel_path, e.line, MAX(e.confidence), 'CALLS', 0, 1, e.resolution FROM graph_edges e "
-			"JOIN symbols callee ON callee.id = e.dst_id JOIN symbols caller ON caller.id = e.src_id JOIN files f ON f.id = caller.file_id "
-			"WHERE e.type = 'CALLS' AND e.repo_id = ?1 AND e.dst_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) AND e.confidence >= ?3 "
+		return Rows("SELECT caller.qualified_name, f.rel_path, e.line, MAX(e.confidence), 'CALLS', 0, 1, e.resolution FROM symbols callee "
+			"CROSS JOIN graph_edges e ON e.dst_id = callee.id JOIN symbols caller ON caller.id = e.src_id JOIN files f ON f.id = caller.file_id "
+			"WHERE callee.repo_id = ?1 AND callee.qualified_name = ?2 AND e.type = 'CALLS' AND e.repo_id = ?1 AND e.confidence >= ?3 "
 			"GROUP BY caller.id ORDER BY MAX(e.confidence) DESC, caller.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
@@ -102,9 +104,9 @@ namespace redsquirrel
 	std::vector<GraphRow> GraphQueries::UsersOf(const std::string& repositoryId, const std::string& qualifiedName, int limit)
 	{
 		return Rows("SELECT user.qualified_name, f.rel_path, MIN(e.line), MAX(e.confidence), 'USES', 0, 1, "
-			"CASE WHEN MAX(e.resolution = 'writes') THEN 'writes' ELSE 'reads' END FROM graph_edges e "
-			"JOIN symbols member ON member.id = e.dst_id JOIN symbols user ON user.id = e.src_id JOIN files f ON f.id = user.file_id "
-			"WHERE e.type = 'USES' AND e.repo_id = ?1 AND e.dst_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) AND e.confidence >= ?3 "
+			"CASE WHEN MAX(e.resolution = 'writes') THEN 'writes' ELSE 'reads' END FROM symbols member "
+			"CROSS JOIN graph_edges e ON e.dst_id = member.id JOIN symbols user ON user.id = e.src_id JOIN files f ON f.id = user.file_id "
+			"WHERE member.repo_id = ?1 AND member.qualified_name = ?2 AND e.type = 'USES' AND e.repo_id = ?1 AND e.confidence >= ?3 "
 			"GROUP BY user.id ORDER BY MAX(e.resolution = 'writes') DESC, user.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
