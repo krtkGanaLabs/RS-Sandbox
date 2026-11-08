@@ -996,8 +996,112 @@ namespace redsquirrel
 		return language == Language::C || language == Language::Cpp || language == Language::Header;
 	}
 
-	ParsedFile CppParser::Parse(const std::string& relPath, std::string_view source, Language language)
+	namespace
 	{
+		bool IsIdentifierCharacter(char character)
+		{
+			return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
+		}
+
+		// Macros that wrap a whole declaration and expand to it, as llama.h and ggml.h define them:
+		//   #define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))
+		// Names with DEPRECATED count too, because such a macro is often defined in another header.
+		std::unordered_set<std::string> DeclarationWrappers(std::string_view source)
+		{
+			std::unordered_set<std::string> wrappers;
+			std::size_t from = 0;
+			while ((from = source.find("define", from)) != std::string_view::npos)
+			{
+				const std::size_t lineStart = source.rfind('\n', from) == std::string_view::npos ? 0 : source.rfind('\n', from) + 1;
+				std::size_t at = from + 6;
+				from = at;
+				if (source.substr(lineStart, from - 6 - lineStart).find('#') == std::string_view::npos)
+					continue;
+				auto skipBlanks = [&] { while (at < source.size() && (source[at] == ' ' || source[at] == '\t')) ++at; };
+				auto word = [&] { const std::size_t start = at; while (at < source.size() && IsIdentifierCharacter(source[at])) ++at; return source.substr(start, at - start); };
+				skipBlanks();
+				const std::string_view name = word();
+				if (name.empty() || at >= source.size() || source[at] != '(')
+					continue;
+				++at;
+				skipBlanks();
+				const std::string_view first = word();
+				skipBlanks();
+				if (first.empty() || at >= source.size() || source[at] != ',')
+					continue;
+				const std::size_t close = source.find(')', at);
+				if (close == std::string_view::npos)
+					continue;
+				at = close + 1;
+				skipBlanks();
+				if (word() == first)
+					wrappers.emplace(name);
+			}
+			return wrappers;
+		}
+
+		// DEPRECATED(LLAMA_API int f(int x), "use g") becomes the declaration alone, with the wrapper blanked
+		// out so every line and column stays where it was. Without this, tree-sitter loses the declaration
+		// and everything after it in the enclosing extern "C" block. Nothing when there is nothing to unwrap.
+		std::optional<std::string> UnwrapDeclarationMacros(std::string_view source)
+		{
+			std::unordered_set<std::string> wrappers = DeclarationWrappers(source);
+			std::optional<std::string> unwrapped;
+			std::size_t from = 0;
+			while ((from = source.find('(', from)) != std::string_view::npos)
+			{
+				const std::size_t open = from++;
+				std::size_t nameStart = open;
+				while (nameStart > 0 && IsIdentifierCharacter(source[nameStart - 1]))
+					--nameStart;
+				const std::string name(source.substr(nameStart, open - nameStart));
+				if (name.empty() || (wrappers.count(name) == 0 && name.find("DEPRECATED") == std::string::npos))
+					continue;
+				const std::size_t lineStart = source.rfind('\n', nameStart) == std::string_view::npos ? 0 : source.rfind('\n', nameStart) + 1;
+				if (source.substr(lineStart, nameStart - lineStart).find('#') != std::string_view::npos)
+					continue;   // the #define itself
+				int depth = 0;
+				std::size_t comma = std::string_view::npos;
+				std::size_t close = std::string_view::npos;
+				bool nestedCall = false;
+				for (std::size_t at = open; at < source.size() && close == std::string_view::npos; ++at)
+				{
+					const char character = source[at];
+					if (character == '"' || character == '\'')
+					{
+						for (++at; at < source.size() && source[at] != character; ++at)
+							if (source[at] == '\\')
+								++at;
+					}
+					else if (character == '(')
+					{
+						nestedCall = nestedCall || (depth == 1 && comma == std::string_view::npos);
+						++depth;
+					}
+					else if (character == ')' && --depth == 0)
+						close = at;
+					else if (character == ',' && depth == 1 && comma == std::string_view::npos)
+						comma = at;
+				}
+				if (!nestedCall || comma == std::string_view::npos || close == std::string_view::npos)
+					continue;   // only a wrapped declaration has a parameter list in its first argument
+				if (!unwrapped)
+					unwrapped.emplace(source);
+				for (std::size_t at = nameStart; at <= open; ++at)
+					(*unwrapped)[at] = ' ';
+				for (std::size_t at = comma; at <= close; ++at)
+					if ((*unwrapped)[at] != '\n')
+						(*unwrapped)[at] = ' ';
+				from = open + 1;
+			}
+			return unwrapped;
+		}
+	}
+
+	ParsedFile CppParser::Parse(const std::string& relPath, std::string_view original, Language language)
+	{
+		const std::optional<std::string> unwrapped = UnwrapDeclarationMacros(original);
+		const std::string_view source = unwrapped ? std::string_view(*unwrapped) : original;
 		ParsedFile out;
 		out.relPath = relPath;
 		out.language = language;

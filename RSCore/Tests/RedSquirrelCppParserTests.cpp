@@ -179,3 +179,25 @@ TEST(RedSquirrelCppParser, SignaturesKeepReferencesPointersAndConst)
 	EXPECT_EQ(signatureOf("Logger::Name", false), "const char* Name() const");
 	EXPECT_EQ(signatureOf("Logger::Write", false), "void Write(const std::string& text, int* count) noexcept");
 }
+
+TEST(RedSquirrelCppParser, UnwrapsADeprecatedDeclarationAndKeepsWhatFollows)
+{
+	// The shape of llama.h: one wrapped declaration used to lose itself and every declaration after it.
+	const ParsedFile parsed = Parse(
+		"#define DEPRECATED(func, hint) func __attribute__((deprecated(hint)))\n"
+		"extern \"C\" {\n"
+		"    API int api_before(struct ctx * c);\n"
+		"    DEPRECATED(API struct model * api_old(\n"
+		"                   const char * path,\n"
+		"                   struct params p),\n"
+		"            \"use api_new, instead\");\n"
+		"    API int api_decode(struct ctx * c, struct batch b);\n"
+		"}\n", "api.h");
+	const SymbolInfo* old = Find(parsed, "api_old");
+	ASSERT_NE(old, nullptr);
+	EXPECT_EQ(old->span.startLine, 4);
+	const SymbolInfo* decode = Find(parsed, "api_decode");
+	ASSERT_NE(decode, nullptr);
+	EXPECT_EQ(decode->span.startLine, 8);
+	EXPECT_NE(Find(parsed, "api_before"), nullptr);
+}
