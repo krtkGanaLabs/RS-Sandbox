@@ -32,7 +32,7 @@ namespace redsquirrel
 	private:
 		void PumpEvents();
 		void BuildDefaultLayout(unsigned int dockspaceId);
-		void DrawStatusStrip();
+		void DrawHeaderBar();
 		void LoadTrace(const std::string& traceId);
 
 		RedSquirrelBridge& bridge;

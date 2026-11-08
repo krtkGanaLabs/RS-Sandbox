@@ -29,6 +29,13 @@ namespace redsquirrel
 		// A code name in the chat (or anywhere Markdown is drawn) opens in the side panel, in its own tab.
 		SetInlineCodeAction([this](const std::string& name) { atlas.OpenName(name); });
 		code.SetShowInAtlas([this](const std::string& relPath) { atlas.Open("file", relPath); });
+		navigator.SetOpenAtlas([this]
+		{
+			showAtlas = true;
+			atlas.Show();
+			atlas.Open("overview", "");
+		});
+		navigator.SetOpenFlows([this] { showFlows = true; });
 		navigator.SetShowInAtlas([this](const std::string& relPath)
 		{
 			showAtlas = true;
@@ -96,41 +103,67 @@ namespace redsquirrel
 		tracePanel.Load(traceId, true, {}, steps, summary);
 	}
 
-	void GUI_RedSquirrelMainWindow::DrawStatusStrip()
+	// The bar across the top, as in the design: the app and the open project with its branch on the left; the index,
+	// a View menu and Settings on the right. It replaces Dear ImGui's menu bar and the status strip at the bottom.
+	void GUI_RedSquirrelMainWindow::DrawHeaderBar()
 	{
 #ifdef IMGUI_HAS_DOCK
-		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
-		if (ImGui::BeginViewportSideBar("##RedSquirrelStatus", ImGui::GetMainViewport(), ImGuiDir_Down, ImGui::GetFrameHeight(), flags))
+		const RedSquirrelTheme& current = theme->Current();
+		const ImVec4 muted = ToVec4(current.Get(Token::TextMuted));
+		const float height = ImGui::GetFrameHeight() + current.metrics.Scaled(14.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(current.metrics.Scaled(16.0f), current.metrics.Scaled(7.0f)));
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(current.Get(Token::Surface0)));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse;
+		const bool open = ImGui::BeginViewportSideBar("##RedSquirrelHeader", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags);
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
+		if (open)
 		{
-			if (ImGui::BeginMenuBar())
+			const StyleScope style(current);
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("RedSquirrel");
+			const RepositoryRow* repository = navigator.CurrentRepository();
+			ImGui::SameLine(0.0f, current.metrics.Scaled(14.0f));
+			if (repository == nullptr)
+				ImGui::TextColored(muted, "No project open");
+			else if (!branch.empty() && uncommitted > 0)
+				ImGui::TextColored(ToVec4(current.Get(Token::Warning)), "%s · %s · %d uncommitted", repository->name.c_str(), branch.c_str(), uncommitted);
+			else
+				ImGui::TextColored(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : " · ", branch.c_str());
+
+			// Right side: what the index is doing, then the menu and the settings.
+			std::string status;
+			if (repository != nullptr)
+				status = navigator.Index().running ? navigator.Index().Describe()
+					: std::to_string(repository->files) + " files · " + std::to_string(repository->symbols) + " symbols";
+			const char* viewLabel = ICON_FA_BARS "  View";
+			const char* settingsLabel = ICON_FA_GEAR "  Settings";
+			const ImGuiStyle& imguiStyle = ImGui::GetStyle();
+			const float buttons = ImGui::CalcTextSize(viewLabel).x + ImGui::CalcTextSize(settingsLabel).x + imguiStyle.FramePadding.x * 4.0f
+				+ imguiStyle.ItemSpacing.x;
+			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x + current.metrics.Scaled(16.0f);
+			ImGui::SameLine(ImGui::GetWindowWidth() - imguiStyle.WindowPadding.x - buttons - statusWidth);
+			if (!status.empty())
 			{
-				const RedSquirrelTheme& current = theme->Current();
-				const ImVec4 muted = ToVec4(current.Get(Token::TextMuted));
-				const RepositoryRow* repository = navigator.CurrentRepository();
-				ImGui::TextColored(muted, ICON_FA_CODE_BRANCH "  %s", repository ? repository->name.c_str() : "No repository");
-				if (repository != nullptr)
-				{
-					const IndexStatusView& index = navigator.Index();
-					ImGui::SameLine(0.0f, current.metrics.Space(5));
-					if (index.running)
-						ImGui::TextColored(muted, ICON_FA_ARROWS_ROTATE "  %s", index.Describe().c_str());
-					else
-						ImGui::TextColored(muted, "%d files, %d symbols", repository->files, repository->symbols);
-					if (!branch.empty())
-					{
-						ImGui::SameLine(0.0f, current.metrics.Space(5));
-						if (uncommitted > 0)
-							ImGui::TextColored(ToVec4(current.Get(Token::Warning)), ICON_FA_CODE_BRANCH "  %s  (%d uncommitted)", branch.c_str(), uncommitted);
-						else
-							ImGui::TextColored(muted, ICON_FA_CODE_BRANCH "  %s", branch.c_str());
-					}
-				}
-				const std::string model = chat.SelectedModel().empty() ? std::string("default model") : chat.SelectedModel();
-				const float modelWidth = ImGui::CalcTextSize(model.c_str()).x + ImGui::GetFontSize() * 2.0f;
-				ImGui::SameLine(ImGui::GetWindowWidth() - modelWidth - current.metrics.Space(3));
-				ImGui::TextColored(muted, ICON_FA_BRAIN "  %s", model.c_str());
-				ImGui::EndMenuBar();
+				ImGui::TextColored(muted, "%s", status.c_str());
+				ImGui::SameLine(0.0f, current.metrics.Scaled(16.0f));
 			}
+			if (ImGui::Button(viewLabel))
+				ImGui::OpenPopup("##viewMenu");
+			if (ImGui::BeginPopup("##viewMenu"))
+			{
+				DrawMenuContents();
+				ImGui::Separator();
+				if (ImGui::MenuItem("Exit", "Alt+F4"))
+					quitRequested = true;
+				ImGui::EndPopup();
+			}
+			ImGui::SameLine();
+			if (ImGui::Button(settingsLabel))
+				settings.Open();
+			const ImVec2 windowPos = ImGui::GetWindowPos();
+			ImGui::GetWindowDrawList()->AddLine(ImVec2(windowPos.x, windowPos.y + height - 1.0f),
+				ImVec2(windowPos.x + ImGui::GetWindowWidth(), windowPos.y + height - 1.0f), ToU32(current.Get(Token::Border)));
 		}
 		ImGui::End();
 #endif
@@ -232,41 +265,16 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::Frame()
 	{
 		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
-		if (ImGui::BeginMainMenuBar())
-		{
-			if (ImGui::BeginMenu("RedSquirrel"))
-			{
-				DrawMenuContents();
-				ImGui::Separator();
-				if (ImGui::MenuItem("Exit", "Alt+F4"))
-					quitRequested = true;
-				ImGui::EndMenu();
-			}
-			if (ImGui::BeginMenu("View"))
-			{
-				if (ImGui::MenuItem("Dark", nullptr, darkStyle))
-				{
-					darkStyle = true;
-					ImGui::StyleColorsDark();
-				}
-				if (ImGui::MenuItem("Light", nullptr, !darkStyle))
-				{
-					darkStyle = false;
-					ImGui::StyleColorsLight();
-				}
-				ImGui::EndMenu();
-			}
-			ImGui::EndMainMenuBar();
-		}
+		DrawHeaderBar();
 #ifdef IMGUI_HAS_DOCK
-		DrawStatusStrip();
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
 		if (!layoutChecked || resetLayout)
 		{
 			layoutChecked = true;
 			BuildDefaultLayout(dockspaceId);
 		}
-		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport());
+		// A panel alone in its place shows no tab: the side bar and the chat read as panels, not as tabs.
+		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(), ImGuiDockNodeFlags_AutoHideTabBar);
 #endif
 		DrawWindows();
 	}
