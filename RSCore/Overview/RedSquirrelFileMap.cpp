@@ -182,7 +182,12 @@ namespace redsquirrel
 		{
 			text.erase(std::remove(text.begin(), text.end(), '`'), text.end());
 			if (text.size() > most)
-				text = text.substr(0, most - 3) + "...";
+			{
+				std::size_t cut = most - 3;
+				while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80)
+					--cut;   // never in the middle of a UTF-8 character
+				text = text.substr(0, cut) + "...";
+			}
 			return text;
 		}
 	}

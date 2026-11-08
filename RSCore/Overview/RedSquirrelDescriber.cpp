@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -39,6 +40,16 @@ namespace redsquirrel
 		{
 			const std::size_t split = name.rfind("::");
 			return split == std::string::npos ? std::string() : name.substr(0, split);
+		}
+
+		// At most `bytes`, never in the middle of a UTF-8 character.
+		std::string CutAt(const std::string& text, std::size_t bytes)
+		{
+			if (text.size() <= bytes)
+				return text;
+			while (bytes > 0 && (static_cast<unsigned char>(text[bytes]) & 0xC0) == 0x80)
+				--bytes;
+			return text.substr(0, bytes);
 		}
 
 		std::string Trimmed(const std::string& text)
@@ -183,10 +194,18 @@ namespace redsquirrel
 				return std::string();
 			if (!text.empty() && (text.back() == ';' || text.back() == '{' || text.back() == '}'))
 				return std::string();   // code that was commented out
-			if (const std::size_t end = text.find(". "); end != std::string::npos)
+			// The first sentence: a full stop that is not part of "e.g.", "i.e." or "etc.".
+			for (std::size_t end = text.find(". "); end != std::string::npos; end = text.find(". ", end + 1))
+			{
+				const std::string before = text.substr(0, end + 1);
+				const auto endsWith = [&](const char* tail) { return before.size() >= std::strlen(tail) && before.compare(before.size() - std::strlen(tail), std::strlen(tail), tail) == 0; };
+				if (endsWith("e.g.") || endsWith("i.e.") || endsWith("etc.") || endsWith("vs."))
+					continue;
 				text.resize(end + 1);
+				break;
+			}
 			if (text.size() > kLongestComment)
-				text = text.substr(0, kLongestComment - 3) + "...";
+				text = CutAt(text, kLongestComment - 3) + "...";
 			if (!text.empty())
 				text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
 			return text;
