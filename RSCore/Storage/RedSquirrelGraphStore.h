@@ -24,6 +24,7 @@ namespace redsquirrel
 		double confidence = 1.0;
 		std::string resolution;   // which resolver rule made a CALLS edge
 		std::string access;       // for INHERITS
+		std::string fileId;       // the file whose facts produced it, so one file's edges are replaced together
 	};
 
 	struct SymbolReference
@@ -54,6 +55,13 @@ namespace redsquirrel
 
 		SyncCounts SyncEdges(const std::string& repositoryId, const std::vector<GraphEdge>& edges);
 		SyncCounts SyncReferences(const std::string& repositoryId, const std::vector<SymbolReference>& references);
+		// Edges and references grouped by the file that produced them, each group with a fingerprint: only the
+		// groups whose fingerprint changed are rewritten. After a one-file edit that is that file plus the files
+		// whose links point into it, instead of comparing every row of a large repository.
+		SyncCounts SyncGraph(const std::string& repositoryId, const std::vector<GraphEdge>& edges,
+			const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion);
+		// The resolver version the stored graph was made with; empty before the first graph.
+		std::string ResolverVersion(const std::string& repositoryId);
 		int EdgeCount(const std::string& repositoryId, const std::string& type = "");
 		// Strongest first. An empty type means every type.
 		std::vector<GraphEdge> EdgesFrom(const std::string& sourceId, const std::string& type = "", int limit = 100);

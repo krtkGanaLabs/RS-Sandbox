@@ -129,6 +129,19 @@ TEST_F(IndexPipelineTest, TheGraphStaysExactAcrossIncrementalRuns)
 	std::filesystem::remove(folder / "repo" / "README.md");
 	Index();
 	EXPECT_EQ(RSCore::Instance().Documents().Count(repository.id), 0);   // removed with its file
+
+	// Only the files whose links changed are rewritten; the result must equal a full rebuild.
+	std::filesystem::remove(folder / "repo" / "src" / "Machine.cpp");
+	Write("src/Gui.cpp", "#include \"Axis.h\"\nvoid OnClick(Axis& axis) { axis.Move(1); axis.Home(); }\n");
+	Index();
+	EXPECT_TRUE(graph.EdgesTo(RSCore::Instance().Symbols().ByQualifiedName(repository.id, "Axis::Home").back().id, EdgeType::kCalls).size() <= 1u);
+	const int edgesIncremental = graph.EdgeCount(repository.id);
+	const int callsIncremental = graph.EdgeCount(repository.id, EdgeType::kCalls);
+	RSCore::Instance().GetDatabase().ForThisThread().Execute("DELETE FROM graph_file_hashes");   // forces a rewrite of everything
+	Index(true);
+	EXPECT_EQ(graph.EdgeCount(repository.id), edgesIncremental);
+	EXPECT_EQ(graph.EdgeCount(repository.id, EdgeType::kCalls), callsIncremental);
+	EXPECT_EQ(callsIncremental, 2);   // OnClick -> Move, OnClick -> Home; Start is gone with Machine.cpp
 }
 
 TEST_F(IndexPipelineTest, ATeamMemberStartsFromTheSharedIndex)

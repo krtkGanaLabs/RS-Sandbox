@@ -228,6 +228,7 @@ namespace redsquirrel
 			{
 				for (const ParsedFile* file : files)
 				{
+					currentFileId = fileIdByPath.at(file->relPath);
 					AddContains(*file);
 					AddIncludes(*file);
 					AddInherits(*file);
@@ -458,7 +459,7 @@ namespace redsquirrel
 			void AddEdge(const char* type, const std::string& source, const std::string& target, int line = 0,
 				double confidence = 1.0, std::string resolution = {}, std::string access = {})
 			{
-				GraphEdge edge{ type, source, target, line, confidence, std::move(resolution), std::move(access) };
+				GraphEdge edge{ type, source, target, line, confidence, std::move(resolution), std::move(access), currentFileId };
 				const std::string key = edge.type + '\x1f' + edge.sourceId + '\x1f' + edge.targetId + '\x1f' + std::to_string(edge.line);
 				if (edgeKeys.insert(key).second)
 					graph.edges.push_back(std::move(edge));
@@ -811,6 +812,7 @@ namespace redsquirrel
 			const std::unordered_map<std::string, std::string>& fileIdByPath;
 			ResolvedGraph graph;
 			std::unordered_set<std::string> edgeKeys;
+			std::string currentFileId;   // the file whose facts are being turned into edges
 
 			std::deque<Symbol> storage;   // stable addresses for the lookups below
 			std::unordered_map<std::string, Symbols> byQualifiedName;

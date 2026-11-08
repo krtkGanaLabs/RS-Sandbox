@@ -405,6 +405,20 @@ CREATE TABLE IF NOT EXISTS handoffs (
 );
 CREATE INDEX IF NOT EXISTS idx_handoffs_repo ON handoffs(repo_id, created_at DESC);
 )sql" },
+			{ "0013_graph_groups.sql", R"sql(
+-- Edges remember the file whose facts produced them, and each file keeps a fingerprint of its edges and
+-- references. An index run then rewrites only the files whose fingerprint changed. Edges stored before this
+-- have no file; the first run replaces them all once.
+ALTER TABLE graph_edges ADD COLUMN file_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_edges_file ON graph_edges(file_id);   -- file ids already name their repository
+CREATE TABLE IF NOT EXISTS graph_file_hashes (
+    repo_id         TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    file_id         TEXT NOT NULL,
+    edges_hash      TEXT NOT NULL,
+    references_hash TEXT NOT NULL,
+    PRIMARY KEY (repo_id, file_id)
+) WITHOUT ROWID;
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()

@@ -32,6 +32,7 @@ namespace redsquirrel
 	class Resolver
 	{
 	public:
+		static constexpr const char* kVersion = "3";   // raise when the rules change, so stored graphs are resolved again
 		// fileIdByPath must hold every file in the repository, so includes find their target.
 		static ResolvedGraph Resolve(const std::vector<const ParsedFile*>& files,
 			const std::unordered_map<std::string, std::string>& fileIdByPath);

@@ -103,7 +103,9 @@ namespace redsquirrel
 			Log(LogLevel::Info, "Indexing " + repository.name + ": " + std::to_string(scan.files.size()) + " files, " +
 				std::to_string(codeTargets.size()) + " to parse, " + std::to_string(documentTargets.size()) + " documents");
 
-			const bool graphChanged = options.full || !codeTargets.empty() || !removed.empty();
+			// A newer resolver makes different links from the same facts, so it resolves again once.
+			const bool graphChanged = options.full || !codeTargets.empty() || !removed.empty() ||
+				stores.graph.ResolverVersion(repository.id) != Resolver::kVersion;
 			std::vector<ParsedFile> shared = TakeFromSharedIndex(root, codeTargets);
 
 			setStatus(IndexStatus::Parsing);
@@ -352,10 +354,10 @@ namespace redsquirrel
 		std::sort(all.begin(), all.end(), [](const ParsedFile* left, const ParsedFile* right) { return left->relPath < right->relPath; });
 
 		const ResolvedGraph graph = Resolver::Resolve(all, fileIdByPath);
-		const SyncCounts edges = stores.graph.SyncEdges(repositoryId, graph.edges);
-		const SyncCounts references = stores.graph.SyncReferences(repositoryId, graph.references);
-		Log(LogLevel::Info, "Graph: " + std::to_string(edges.total) + " edges (" + std::to_string(edges.added) + " new, " +
-			std::to_string(edges.removed) + " gone), " + std::to_string(references.total) + " references, " +
+		SyncCounts references;
+		const SyncCounts edges = stores.graph.SyncGraph(repositoryId, graph.edges, graph.references, references, Resolver::kVersion);
+		Log(LogLevel::Info, "Graph: " + std::to_string(edges.total) + " edges (" + std::to_string(edges.changed) + " rewritten), " +
+			std::to_string(references.total) + " references (" + std::to_string(references.changed) + " rewritten), " +
 			std::to_string(graph.unresolvedCalls) + " calls outside the repository");
 		return edges.total;
 	}
