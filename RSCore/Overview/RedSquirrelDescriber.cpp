@@ -224,7 +224,14 @@ namespace redsquirrel
 					above.push_back(lines[static_cast<std::size_t>(index)]);
 			}
 			std::reverse(above.begin(), above.end());
-			return Cleaned(above);
+			// A section banner ("//", "// Device enumeration", "//") names a group of declarations, not this one.
+			if (above.size() >= 3 && Trimmed(above.front()) == "//" && Trimmed(above.back()) == "//")
+				return std::string();
+			// So is a label of three words or fewer without a full stop: "Internal API", "Device enumeration".
+			const std::string text = Cleaned(above);
+			if (!text.empty() && text.back() != '.' && std::count(text.begin(), text.end(), ' ') < 3)
+				return std::string();
+			return text;
 		}
 
 		std::optional<Located> DefinitionOf(Connection& connection, const std::string& repositoryId, const std::string& qualifiedName)
