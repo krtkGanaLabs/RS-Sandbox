@@ -483,7 +483,11 @@ namespace redsquirrel
 		}
 		HandleShortcuts();
 		const bool hasContext = !pinnedFiles.empty() || !workingFiles.empty();
-		const float footerHeight = ImGui::GetFrameHeightWithSpacing() * (hasContext ? 6.0f : 5.0f) + theme.metrics.Space(4);
+		const float spacing = ImGui::GetStyle().ItemSpacing.y;
+		const float composerHeight = ImGui::GetTextLineHeight() * 3.0f + ImGui::GetFrameHeight() * 1.25f + theme.metrics.Space(3) * 3;
+		const float statusHeight = settings.Appearance().showMascot ? ImGui::GetFrameHeight() * 1.8f : ImGui::GetFrameHeight();
+		const float footerHeight = composerHeight + statusHeight + spacing * 3 + (hasContext ? ImGui::GetFrameHeightWithSpacing() : 0.0f)
+			+ (backgroundTasks && !backgroundTasks().empty() ? ImGui::GetFrameHeightWithSpacing() : 0.0f);
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
 			DrawMessages(theme);
 		ImGui::EndChild();
@@ -963,44 +967,6 @@ namespace redsquirrel
 			const float size = ImGui::GetFrameHeight() * 1.8f;
 			mascot.Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), size, theme, ImGui::GetTime());
 			ImGui::Dummy(ImVec2(size, size));
-			ImGui::SameLine();
-		}
-
-		// Flow: what runs for a question (Ask, Build, team and personal flows).
-		ImGui::SetNextItemWidth(theme.metrics.Scaled(160.0f));
-		if (ImGui::BeginCombo("##RedSquirrelFlow", selectedFlow.c_str()))
-		{
-			if (ImGui::Selectable("Auto", selectedFlow == "Auto"))
-				selectedFlow = "Auto";
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Ask or Build, chosen for each message: by the quick model when one is set, else by its first word");
-			if (session.IsOpen())
-			{
-				for (const FlowEntry& flow : session.Flows())
-				{
-					const char* origin = flow.origin == FlowOrigin::Team ? "  (team)" : flow.origin == FlowOrigin::Personal ? "  (mine)" : "";
-					if (ImGui::Selectable((flow.name + origin).c_str(), flow.name == selectedFlow))
-						selectedFlow = flow.name;
-					if (!flow.description.empty() && ImGui::IsItemHovered())
-						ImGui::SetTooltip("%s", flow.description.c_str());
-				}
-			}
-			ImGui::EndCombo();
-		}
-
-		// Model: for the agents of a flow that name none themselves.
-		ImGui::SameLine();
-		const std::string label = selectedModel.empty() ? std::string("default model") : selectedModel;
-		ImGui::SetNextItemWidth(theme.metrics.Scaled(200.0f));
-		if (ImGui::BeginCombo("##RedSquirrelModel", label.c_str()))
-		{
-			if (ImGui::Selectable("default model", selectedModel.empty()))
-				selectedModel.clear();
-			if (session.IsOpen())
-				for (const std::string& name : session.ProviderNames())
-					if (ImGui::Selectable(name.c_str(), name == selectedModel))
-						selectedModel = name;
-			ImGui::EndCombo();
 		}
 
 		if (canTryAgain && !timeline.IsBusy())
@@ -1024,33 +990,108 @@ namespace redsquirrel
 		}
 	}
 
+	// The flow and the model, as two small pills at the bottom of the input card.
+	void GUI_RedSquirrelChat::DrawPickers(const RedSquirrelTheme& theme)
+	{
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(theme.metrics.Space(3), ImGui::GetStyle().FramePadding.y));
+		ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface2)));
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
+		// Flow: what runs for a question (Ask, Build, team and personal flows).
+		ImGui::SetNextItemWidth(ImGui::CalcTextSize(selectedFlow.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2);
+		if (ImGui::BeginCombo("##RedSquirrelFlow", selectedFlow.c_str()))
+		{
+			if (ImGui::Selectable("Auto", selectedFlow == "Auto"))
+				selectedFlow = "Auto";
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Ask or Build, chosen for each message: by the quick model when one is set, else by its first word");
+			if (session.IsOpen())
+			{
+				for (const FlowEntry& flow : session.Flows())
+				{
+					const char* origin = flow.origin == FlowOrigin::Team ? "  (team)" : flow.origin == FlowOrigin::Personal ? "  (mine)" : "";
+					if (ImGui::Selectable((flow.name + origin).c_str(), flow.name == selectedFlow))
+						selectedFlow = flow.name;
+					if (!flow.description.empty() && ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", flow.description.c_str());
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		// Model: for the agents of a flow that name none themselves.
+		ImGui::SameLine();
+		const std::string label = selectedModel.empty() ? std::string("default model") : selectedModel;
+		ImGui::SetNextItemWidth(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2);
+		if (ImGui::BeginCombo("##RedSquirrelModel", label.c_str()))
+		{
+			if (ImGui::Selectable("default model", selectedModel.empty()))
+				selectedModel.clear();
+			if (session.IsOpen())
+				for (const std::string& name : session.ProviderNames())
+					if (ImGui::Selectable(name.c_str(), name == selectedModel))
+						selectedModel = name;
+			ImGui::EndCombo();
+		}
+
+		ImGui::PopStyleColor(2);
+		ImGui::PopStyleVar(2);
+	}
+
+	// One card, as in the design: what you type on top, the flow and model pills and the send button under it.
 	void GUI_RedSquirrelChat::DrawInput(const RedSquirrelTheme& theme)
 	{
-		const float radius = theme.metrics.Scaled(12.0f);
-		const float buttonSize = ImGui::GetFrameHeight() * 1.6f;
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, radius);
-		ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface2)));
-		const ImVec2 inputSize(ImGui::GetContentRegionAvail().x - buttonSize - theme.metrics.Space(2),
-			ImGui::GetFrameHeight() * 3.0f);
+		const float radius = theme.metrics.Scaled(14.0f);
+		const float buttonSize = ImGui::GetFrameHeight() * 1.25f;
+		const float lineHeight = ImGui::GetTextLineHeight();
+		const float padding = theme.metrics.Space(3);
+		const float cardHeight = lineHeight * 3.0f + buttonSize + padding * 3;
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, radius);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface1)));
+		ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(focusedInput ? theme.Get(Token::Accent) : theme.Get(Token::Border)));
+		ImGui::BeginChild("##RedSquirrelComposer", ImVec2(0.0f, cardHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		ImGui::PopStyleColor(2);
+		ImGui::PopStyleVar(2);
+
 		if (focusInput)
 		{
 			ImGui::SetKeyboardFocusHere();
 			focusInput = false;
 		}
-		const bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(), inputSize,
-			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+		ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+		const bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(),
+			ImVec2(ImGui::GetContentRegionAvail().x, lineHeight * 3.0f), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+		focusedInput = ImGui::IsItemActive();
+		ImGui::PopStyleVar();
 		ImGui::PopStyleColor();
-		ImGui::SameLine();
+		if (input[0] == '\0' && !focusedInput)
+			ImGui::GetWindowDrawList()->AddText(ImGui::GetItemRectMin(), ToU32(theme.Get(Token::TextMuted)),
+				repoId.empty() ? "Open a repository to ask about it" : "Ask about the code, or say what to build...");
+
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + padding * 0.5f);
+		DrawPickers(theme);
+
 		const bool busy = timeline.IsBusy();
 		if (!busy)
 			stopping = false;
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize);
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, buttonSize * 0.5f);
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));
+		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
 		ImGui::BeginDisabled(repoId.empty() || stopping);
 		const bool clicked = ImGui::Button(busy ? ICON_FA_STOP : ICON_FA_PAPER_PLANE, ImVec2(buttonSize, buttonSize));
 		ImGui::EndDisabled();
+		ImGui::PopStyleColor(3);
+		ImGui::PopStyleVar();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip(stopping ? "Stopping..." : busy ? "Stop. Enter sends what you typed as a note to the working step."
 				: "Send (Enter). Ctrl+Enter adds a new line.");
-		ImGui::PopStyleVar();
+		ImGui::EndChild();
 		if (clicked && busy)
 		{
 			if (session.IsOpen())
@@ -1060,7 +1101,7 @@ namespace redsquirrel
 		else if (submitted || clicked)
 		{
 			Send();
-			ImGui::SetKeyboardFocusHere(-1);
+			focusInput = true;
 		}
 	}
 }

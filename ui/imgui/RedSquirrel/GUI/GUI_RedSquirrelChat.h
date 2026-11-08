@@ -89,6 +89,7 @@ namespace redsquirrel
 		void RefreshContext();
 		void DrawFileChips(const RedSquirrelTheme& theme, const std::vector<ChatCitation>& files, float width);
 		void DrawInput(const RedSquirrelTheme& theme);
+		void DrawPickers(const RedSquirrelTheme& theme);
 		void Send();
 		// Starts the question in a flow; Auto is decided before this.
 		void SendTo(const std::string& flow, const std::string& question);
@@ -137,6 +138,7 @@ namespace redsquirrel
 		std::vector<ContextFile> workingFiles;
 		bool historyBusy = false;   // an undo or redo is on its way
 		bool focusInput = false;
+		bool focusedInput = false;   // the input has the keyboard: the card border turns orange
 		std::function<void(const std::string&, int)> openFile;
 		std::function<void(const std::string&, const std::string&)> openPicture;
 		struct PictureCanvas
