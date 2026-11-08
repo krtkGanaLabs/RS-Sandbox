@@ -13,6 +13,7 @@ namespace redsquirrel
 		constexpr const char* kCalls = "CALLS";
 		constexpr const char* kInherits = "INHERITS";
 		constexpr const char* kIncludes = "INCLUDES";
+		constexpr const char* kUses = "USES";   // a function reads or writes a data member (resolution "reads" or "writes")
 	}
 
 	struct GraphEdge

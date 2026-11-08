@@ -24,7 +24,8 @@ namespace redsquirrel
 		size_t from = 0;
 		size_t to = 0;
 		float weight = 1.0f;
-		bool dashed = false;   // inferred by the resolver, not certain
+		bool dashed = false;   // inferred by the resolver, not certain, or a hand-over rather than a call
+		std::string label{};   // drawn at the middle of the line: "may run", "hands over", "reads" ...
 	};
 
 	struct GraphFigure

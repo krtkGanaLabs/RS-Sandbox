@@ -52,6 +52,10 @@ namespace redsquirrel
 
 		std::vector<GraphRow> CallersOf(const std::string& repositoryId, const std::string& qualifiedName, int limit = 25);
 		std::vector<GraphRow> CalleesOf(const std::string& repositoryId, const std::string& qualifiedName, int limit = 25);
+		// The functions that read or write a data member; detail is "writes" when any of its uses writes.
+		std::vector<GraphRow> UsersOf(const std::string& repositoryId, const std::string& qualifiedName, int limit = 25);
+		// The data members a function reads or writes.
+		std::vector<GraphRow> MembersUsedBy(const std::string& repositoryId, const std::string& qualifiedName, int limit = 25);
 		std::vector<GraphRow> CallHierarchy(const std::string& repositoryId, const std::string& qualifiedName, bool callers, int limit = 25);
 		std::vector<GraphRow> ClassAncestors(const std::string& repositoryId, const std::string& qualifiedName, int limit = 25);
 		std::vector<GraphRow> ClassDescendants(const std::string& repositoryId, const std::string& qualifiedName, int limit = 25);

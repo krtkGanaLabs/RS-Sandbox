@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <deque>
 #include <optional>
 #include <unordered_set>
@@ -16,13 +17,23 @@ namespace redsquirrel
 		constexpr std::size_t kAmbiguousFanOut = 3;
 		constexpr int kMaxBaseWalk = 6;   // deep enough for real hierarchies; a cycle cannot hang the indexer
 		constexpr int kUnbounded = 1 << 20;
+		constexpr int kMaxIncludeDepth = 12;   // how far a file "sees" declarations through nested includes
+		constexpr std::size_t kMaxOverrides = 16;   // a virtual call may run this many overrides, at most
+		const std::unordered_set<std::string_view> kNotifyNames = { "notify_one", "notify_all" };
+		const std::unordered_set<std::string_view> kWaitNames = { "wait", "wait_for", "wait_until" };
+		// Standard functions whose result type is their template argument: make_shared<T>, get_if<T>, ...
+		const std::unordered_set<std::string_view> kTypedByArgument = { "make_shared", "make_unique", "get_if", "get", "any_cast",
+			"dynamic_pointer_cast", "static_pointer_cast", "make_optional", "move" };
 
 		double Confidence(std::string_view rule)
 		{
 			static const std::unordered_map<std::string_view, double> confidence = {
 				{ "qualified_name", 0.95 }, { "same_file", 0.90 }, { "receiver_type", 0.88 }, { "receiver_class", 0.85 },
-				{ "method_of_scope", 0.80 }, { "namespace_scope", 0.78 }, { "include_closure", 0.70 },
-				{ "global_unique", 0.55 }, { "ambiguous", 0.25 } };
+				{ "declared_in_include", 0.85 }, { "method_of_scope", 0.80 }, { "namespace_scope", 0.78 }, { "include_closure", 0.70 },
+				{ "global_unique", 0.55 }, { "ambiguous", 0.25 },
+				// Links that are not plain calls, each named for what it is so views can draw it differently.
+				{ "callback", 0.80 }, { "virtual_override", 0.75 }, { "hands_over", 0.75 }, { "wakes", 0.70 },
+				{ "reads", 0.90 }, { "writes", 0.90 } };
 			return confidence.at(rule);
 		}
 
@@ -111,6 +122,36 @@ namespace redsquirrel
 		{
 			const std::string name = FileName(path);
 			return name.substr(0, name.rfind('.'));
+		}
+
+		// "src/tools" + "../include/llama.h" gives "src/include/llama.h"; empty when ".." leaves the repository.
+		std::string JoinRelative(const std::string& folder, const std::string& target)
+		{
+			std::vector<std::string> kept;
+			for (const std::string& path : { folder, target })
+			{
+				std::size_t start = 0;
+				while (start <= path.size())
+				{
+					const std::size_t slash = path.find('/', start);
+					const std::string part = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
+					if (part == "..")
+					{
+						if (kept.empty())
+							return std::string();
+						kept.pop_back();
+					}
+					else if (!part.empty() && part != ".")
+						kept.push_back(part);
+					if (slash == std::string::npos)
+						break;
+					start = slash + 1;
+				}
+			}
+			std::string joined;
+			for (const std::string& part : kept)
+				joined += (joined.empty() ? "" : "/") + part;
+			return joined;
 		}
 
 		bool IsHeader(const std::string& path)
@@ -233,7 +274,10 @@ namespace redsquirrel
 					AddIncludes(*file);
 					AddInherits(*file);
 					AddCalls(*file);
+					AddPassedFunctions(*file);
+					AddMemberUses(*file);
 				}
+				AddWakeUps();
 				AddReferences();
 				return std::move(graph);
 			}
@@ -244,6 +288,7 @@ namespace redsquirrel
 			{
 				for (const auto& [path, id] : fileIdByPath)
 				{
+					fileIndex.emplace(path, static_cast<int>(fileIndex.size()));
 					const std::string normal = NormalisePath(path);
 					pathByNormal.emplace(normal, path);
 					pathsByFileName[FileName(normal)].emplace_back(normal, path);
@@ -262,11 +307,15 @@ namespace redsquirrel
 							(variable.isMember ? memberTypes : localTypes)[variable.scopeQualifiedName].emplace(variable.name, variable.typeName);
 					for (const IncludeInfo& include : file->includes)
 					{
-						const std::string target = IncludedPath(include.target);
+						const std::string target = IncludedPath(file->relPath, include.target);
 						if (!target.empty())
 							includes[file->relPath].insert(target);
 					}
 				}
+				includedIndexes.resize(fileIndex.size());
+				for (const auto& [path, targets] : includes)
+					for (const std::string& target : targets)
+						includedIndexes[fileIndex.at(path)].push_back(fileIndex.at(target));
 				for (const auto& [path, symbols] : byFile)
 					if (!IsHeader(path))
 						sourcesByStem[Stem(path)].push_back(path);
@@ -279,7 +328,10 @@ namespace redsquirrel
 						const std::string written(Trim(inheritance.baseName.substr(0, inheritance.baseName.find('<'))));
 						const std::string base = ClassForType(written, inheritance.derivedQualifiedName);
 						if (!base.empty() && base != inheritance.derivedQualifiedName)
+						{
 							bases[inheritance.derivedQualifiedName].push_back(base);
+							derived[base].push_back(inheritance.derivedQualifiedName);
+						}
 					}
 				}
 			}
@@ -294,17 +346,25 @@ namespace redsquirrel
 					classesByName[symbol.name].push_back(&symbol);
 					classByQualifiedName.emplace(symbol.qualifiedName, &symbol);
 				}
+				else if (symbol.kind == SymbolKind::Field)
+					fieldsByClass[SplitLast(symbol.qualifiedName).first].emplace(symbol.name, &symbol);
 				else if (symbol.IsCallable())
 				{
 					const auto [owner, name] = SplitLast(symbol.qualifiedName);
 					if (!owner.empty())
 						methodsByClass[owner][symbol.name].push_back(&symbol);
+					if (!symbol.isDefinition)
+						prototypesByName[symbol.name].push_back(&symbol);
 				}
 			}
 
-			// #include "core/foo.h" matched by path suffix, ignoring case; no include paths without a compile database.
-			std::string IncludedPath(const std::string& target) const
+			// #include "core/foo.h": first next to the including file, as compilers look it up ("../src/foo.h" too),
+			// then by path suffix, ignoring case; no include paths without a compile database.
+			std::string IncludedPath(const std::string& from, const std::string& target) const
 			{
+				if (const std::string beside = JoinRelative(Folder(NormalisePath(from)), NormalisePath(target)); !beside.empty())
+					if (const auto found = pathByNormal.find(beside); found != pathByNormal.end())
+						return found->second;
 				const std::string needle = NormalisePath(target);
 				if (const auto exact = pathByNormal.find(needle); exact != pathByNormal.end())
 					return exact->second;
@@ -551,12 +611,28 @@ namespace redsquirrel
 				const std::unordered_set<std::string>& closure = ImplementationClosure(file.relPath);
 				for (const CallSite& call : file.callSites)
 				{
-					if (call.enclosingQualifiedName.empty())
+					const Symbol* caller = CallerOf(call.enclosingQualifiedName);
+					if (caller == nullptr)
 						continue;   // at file scope, e.g. static initialisation
-					const auto callers = byQualifiedName.find(call.enclosingQualifiedName);
-					if (callers == byQualifiedName.end())
+					const std::string name = SplitLast(call.calleeName).second;
+					const std::string enclosingClass = SplitLast(call.enclosingQualifiedName).first;
+					if (!call.receiverHint.empty() && (kNotifyNames.count(name) > 0 || kWaitNames.count(name) > 0))
+					{
+						// A condition variable: the notifying function hands work to the waiting one.
+						std::string member = call.receiverHint;
+						if (member.rfind("this->", 0) == 0)
+							member.erase(0, 6);
+						(kNotifyNames.count(name) > 0 ? notifiers : waiters)[enclosingClass + "::" + member].push_back({ caller, call.line, currentFileId });
 						continue;
-					const Symbol* caller = Definitions(callers->second).front();
+					}
+					// done(true) where done is a std::function member of the receiver's class, or of our own.
+					const std::string owner = call.receiverHint.empty() ? enclosingClass : ReceiverOwner(call.receiverHint, call.enclosingQualifiedName, enclosingClass);
+					if (call.calleeName.find("::") == std::string::npos && !owner.empty() && MethodOn(owner, name).empty())
+						if (const Symbol* callback = FieldOn(owner, name))
+						{
+							AddEdge(EdgeType::kCalls, caller->id, callback->id, call.line, Confidence("callback"), "callback");
+							continue;
+						}
 					const std::vector<Match> targets = ResolveCallee(call, file.relPath, closure);
 					if (targets.empty())
 					{
@@ -564,8 +640,138 @@ namespace redsquirrel
 						continue;
 					}
 					for (const auto& [target, rule] : targets)
+					{
 						AddEdge(EdgeType::kCalls, caller->id, target->id, call.line, Confidence(rule), rule);
+						// axis->Reset() or an unqualified CmdStartAbs() may run any override; AxisBase::Reset() may not.
+						const std::string_view how = rule;
+						if (how == "receiver_class" || how == "receiver_type" || how == "method_of_scope")
+							for (const Symbol* override : Overrides(*target))
+								AddEdge(EdgeType::kCalls, caller->id, override->id, call.line, Confidence("virtual_override"), "virtual_override");
+					}
 				}
+			}
+
+			const Symbol* CallerOf(const std::string& enclosing) const
+			{
+				if (enclosing.empty())
+					return nullptr;
+				const auto callers = byQualifiedName.find(enclosing);
+				if (callers == byQualifiedName.end())
+					return nullptr;
+				return Definitions(callers->second).front();
+			}
+
+			// CREATE_THREAD(WorkerThread), std::thread(&Axis::Run, this): the function runs later, started from here.
+			// Only names that clearly mean a function of this class or file count, never a guess.
+			void AddPassedFunctions(const ParsedFile& file)
+			{
+				const std::unordered_set<std::string>& closure = ImplementationClosure(file.relPath);
+				for (const PassedFunction& passed : file.passedFunctions)
+				{
+					const Symbol* caller = CallerOf(passed.enclosingQualifiedName);
+					if (caller == nullptr)
+						continue;
+					const std::string enclosingClass = SplitLast(passed.enclosingQualifiedName).first;
+					if (passed.name.find("::") == std::string::npos && FieldOn(enclosingClass, passed.name) != nullptr)
+						continue;   // a member variable passed on, not a function
+					const std::vector<Match> targets = ResolveCallee({ passed.name, passed.enclosingQualifiedName, passed.line, "", -1 }, file.relPath, closure);
+					if (targets.size() != 1)
+						continue;
+					const std::string_view rule = targets.front().second;
+					if (rule == "qualified_name" || rule == "method_of_scope" || rule == "same_file" || rule == "namespace_scope" || rule == "declared_in_include")
+						AddEdge(EdgeType::kCalls, caller->id, targets.front().first->id, passed.line, Confidence("hands_over"), "hands_over");
+				}
+			}
+
+			// "cmdTargetPos = target" in a method, "status.homed" through a receiver: which member, read or written.
+			void AddMemberUses(const ParsedFile& file)
+			{
+				for (const MemberUse& use : file.memberUses)
+				{
+					const Symbol* user = CallerOf(use.enclosingQualifiedName);
+					if (user == nullptr)
+						continue;
+					const std::string enclosingClass = SplitLast(use.enclosingQualifiedName).first;
+					const std::string owner = use.receiverHint.empty() ? enclosingClass : ReceiverOwner(use.receiverHint, use.enclosingQualifiedName, enclosingClass);
+					if (const Symbol* field = FieldOn(owner, use.name))
+						AddEdge(EdgeType::kUses, user->id, field->id, use.line, Confidence(use.isWrite ? "writes" : "reads"), use.isWrite ? "writes" : "reads");
+				}
+			}
+
+			// notify_one() on a member wakes every function of the class that waits on that member.
+			void AddWakeUps()
+			{
+				for (const auto& [member, notifying] : notifiers)
+				{
+					const auto waiting = waiters.find(member);
+					if (waiting == waiters.end())
+						continue;
+					for (const Signal& notify : notifying)
+						for (const Signal& wait : waiting->second)
+							if (notify.function != wait.function)
+							{
+								currentFileId = notify.fileId;
+								AddEdge(EdgeType::kCalls, notify.function->id, wait.function->id, notify.line, Confidence("wakes"), "wakes");
+							}
+				}
+			}
+
+			// The data member of a class or of the nearest base class that has it.
+			const Symbol* FieldOn(const std::string& className, const std::string& member) const
+			{
+				std::unordered_set<std::string> seen;
+				std::vector<std::string> frontier = { className };
+				for (int level = 0; level < kMaxBaseWalk && !frontier.empty(); ++level)
+				{
+					std::vector<std::string> next;
+					for (const std::string& current : frontier)
+					{
+						if (current.empty() || !seen.insert(current).second)
+							continue;
+						if (const auto fields = fieldsByClass.find(current); fields != fieldsByClass.end())
+							if (const auto found = fields->second.find(member); found != fields->second.end())
+								return found->second;
+						if (const auto parents = bases.find(current); parents != bases.end())
+							next.insert(next.end(), parents->second.begin(), parents->second.end());
+					}
+					frontier = std::move(next);
+				}
+				return nullptr;
+			}
+
+			// The methods of derived classes with the same name as this method: what a virtual call may run.
+			Symbols Overrides(const Symbol& method)
+			{
+				const auto cached = overrideCache.find(method.id);
+				if (cached != overrideCache.end())
+					return cached->second;
+				Symbols overrides;
+				const std::string owner = SplitLast(method.qualifiedName).first;
+				std::unordered_set<std::string> seen;
+				std::vector<std::string> frontier = { owner };
+				for (int level = 0; level < kMaxBaseWalk && !frontier.empty() && overrides.size() < kMaxOverrides; ++level)
+				{
+					std::vector<std::string> next;
+					for (const std::string& current : frontier)
+					{
+						const auto children = derived.find(current);
+						if (children == derived.end())
+							continue;
+						for (const std::string& child : children->second)
+						{
+							if (!seen.insert(child).second)
+								continue;
+							next.push_back(child);
+							if (const auto methods = methodsByClass.find(child); methods != methodsByClass.end())
+								if (const auto found = methods->second.find(method.name); found != methods->second.end())
+									for (const Symbol* candidate : Definitions(found->second))
+										if (candidate != &method && overrides.size() < kMaxOverrides)
+											overrides.push_back(candidate);
+						}
+					}
+					frontier = std::move(next);
+				}
+				return overrideCache.emplace(method.id, std::move(overrides)).first->second;
 			}
 
 			// The order matters more than the rules: a receiver or a written qualifier says which class is
@@ -598,7 +804,7 @@ namespace redsquirrel
 
 				if (!call.receiverHint.empty())
 				{
-					const std::string owner = ReceiverOwner(call, enclosing, enclosingClass);
+					const std::string owner = ReceiverOwner(call.receiverHint, enclosing, enclosingClass);
 					if (!owner.empty())
 					{
 						const Symbols found = NarrowByArgumentCount(MethodOn(owner, name), call.argumentCount);
@@ -632,6 +838,8 @@ namespace redsquirrel
 				Symbols candidates = NarrowByArgumentCount(FunctionsNamed(name), call.argumentCount);
 				if (candidates.empty())
 					return {};
+				if (const Symbol* declared = DeclaredInReach(written, name, relPath, candidates))
+					return { { declared, "declared_in_include" } };
 				if (const Symbol* included = Only(candidates, [&](const Symbol* symbol) { return closure.count(symbol->relPath) > 0; }))
 					return { { included, "include_closure" } };
 				if (candidates.size() == 1)
@@ -646,6 +854,59 @@ namespace redsquirrel
 				for (std::size_t index = 0; index < candidates.size() && index < kAmbiguousFanOut; ++index)
 					ambiguous.emplace_back(candidates[index], "ambiguous");
 				return ambiguous;
+			}
+
+			// The definition a prototype names, when the calling file can see that prototype: in itself or in a
+			// header it includes, directly or through other headers. A tool that includes llama.h and calls
+			// llama_decode() means the one definition of the function llama.h declares, wherever that is.
+			const Symbol* DeclaredInReach(const std::string& written, const std::string& name, const std::string& relPath, const Symbols& candidates)
+			{
+				const auto prototypes = prototypesByName.find(name);
+				const auto file = fileIndex.find(relPath);
+				if (prototypes == prototypesByName.end() || file == fileIndex.end())
+					return nullptr;
+				const std::vector<std::uint64_t>& reach = Reach(file->second);
+				std::unordered_set<std::string> declared;
+				for (const Symbol* prototype : prototypes->second)
+				{
+					const int index = fileIndex.at(prototype->relPath);
+					if ((reach[static_cast<std::size_t>(index) / 64] >> (index % 64)) & 1U)
+						declared.insert(prototype->qualifiedName);
+				}
+				const bool qualified = written.find("::") != std::string::npos;
+				return Only(candidates, [&](const Symbol* symbol)
+				{
+					return declared.count(symbol->qualifiedName) > 0 && (!qualified || EndsWith("::" + symbol->qualifiedName, "::" + written));
+				});
+			}
+
+			// The files one file sees through its includes, itself included, as a bit per file. Cached: a bit set
+			// stays small even for thousands of files.
+			const std::vector<std::uint64_t>& Reach(int file)
+			{
+				const auto cached = reachCache.find(file);
+				if (cached != reachCache.end())
+					return cached->second;
+				std::vector<std::uint64_t> reach((fileIndex.size() + 63) / 64, 0);
+				std::vector<int> frontier = { file };
+				reach[static_cast<std::size_t>(file) / 64] |= std::uint64_t(1) << (file % 64);
+				for (int depth = 0; depth < kMaxIncludeDepth && !frontier.empty(); ++depth)
+				{
+					std::vector<int> next;
+					for (const int current : frontier)
+						for (const int included : includedIndexes[static_cast<std::size_t>(current)])
+						{
+							std::uint64_t& word = reach[static_cast<std::size_t>(included) / 64];
+							const std::uint64_t bit = std::uint64_t(1) << (included % 64);
+							if ((word & bit) == 0)
+							{
+								word |= bit;
+								next.push_back(included);
+							}
+						}
+					frontier = std::move(next);
+				}
+				return reachCache.emplace(file, std::move(reach)).first->second;
 			}
 
 			template <typename Predicate>
@@ -665,11 +926,11 @@ namespace redsquirrel
 
 			// The class a receiver refers to: "this", a local of the function, a member of the class or of a
 			// base class, or the receiver read as a class name (Logger::Instance().Info()).
-			std::string ReceiverOwner(const CallSite& call, const std::string& enclosing, const std::string& enclosingClass) const
+			std::string ReceiverOwner(const std::string& receiverHint, const std::string& enclosing, const std::string& enclosingClass) const
 			{
-				const std::vector<std::string> chain = MemberChain(call.receiverHint);
+				const std::vector<std::string> chain = MemberChain(receiverHint);
 				if (chain.size() < 2)
-					return OwnerOf(chain.size() == 1 ? chain.front() : call.receiverHint, enclosing, enclosingClass);   // "axes[0]" is axes
+					return OwnerOf(chain.size() == 1 ? chain.front() : receiverHint, enclosing, enclosingClass);   // "axes[0]" is axes
 				// "active->run" or "axes[0].drive": the first name's class, then each member's type in turn.
 				std::string owner = OwnerOf(chain.front(), enclosing, enclosingClass);
 				for (std::size_t index = 1; index < chain.size() && !owner.empty(); ++index)
@@ -717,11 +978,11 @@ namespace redsquirrel
 			std::string MemberClass(const std::string& owner, const std::string& member) const
 			{
 				if (const std::string type = VariableType(memberTypes, owner, member); !type.empty())
-					return ClassForType(type, owner);
+					return ClassForType(TypeOf(type, owner, owner), owner);
 				if (const auto parents = bases.find(owner); parents != bases.end())
 					for (const std::string& base : parents->second)
 						if (const std::string type = VariableType(memberTypes, base, member); !type.empty())
-							return ClassForType(type, base);
+							return ClassForType(TypeOf(type, base, base), base);
 				return std::string();
 			}
 
@@ -734,7 +995,7 @@ namespace redsquirrel
 				const std::string& lookupScope = enclosingClass.empty() ? enclosing : enclosingClass;
 				if (!enclosing.empty())
 					if (const std::string type = VariableType(localTypes, enclosing, bare); !type.empty())
-						if (std::string found = ClassForType(type, lookupScope); !found.empty())
+						if (std::string found = ClassForType(TypeOf(type, enclosing, enclosingClass), lookupScope); !found.empty())
 							return found;
 				if (!enclosingClass.empty())
 				{
@@ -747,7 +1008,114 @@ namespace redsquirrel
 								if (std::string found = ClassForType(type, base); !found.empty())
 									return found;
 				}
+				// A variable of the namespace, or of an anonymous namespace in it, innermost first.
+				const std::vector<std::string> scopes = Segments(enclosing);
+				for (std::size_t cut = scopes.size(); cut-- > 0;)
+				{
+					const std::string space = cut == 0 ? std::string("(global)") : JoinSegments(scopes, cut);
+					for (const std::string& key : { space, space + "::(anonymous)" })
+						if (const std::string type = VariableType(localTypes, key, bare); !type.empty())
+							if (std::string found = ClassForType(TypeOf(type, enclosing, enclosingClass), lookupScope); !found.empty())
+								return found;
+				}
 				return ClassForType(ReceiverClass(hint), lookupScope);
+			}
+
+			// A written type, or "@call:F" / "@var:x" from an auto: the type F returns or x holds, without
+			// pointers, references and single-argument wrappers (shared_ptr<T>, vector<T>, optional<T>).
+			std::string TypeOf(const std::string& type, const std::string& enclosing, const std::string& enclosingClass, int depth = 0) const
+			{
+				if (type.rfind("@call:", 0) == 0 && depth < 3)
+				{
+					const std::string function = type.substr(6);
+					const std::size_t open = function.find('<');
+					const std::string name = function.substr(0, open);
+					if (open != std::string::npos && kTypedByArgument.count(SplitLast(name).second) > 0)
+						return UnwrapType(function.substr(open + 1, function.rfind('>') - open - 1));
+					return UnwrapType(ReturnType(name, enclosingClass));
+				}
+				if (type.rfind("@var:", 0) == 0 && depth < 3)
+				{
+					const std::vector<std::string> chain = MemberChain(type.substr(5));
+					if (chain.empty())
+						return std::string();
+					std::string held = VariableType(localTypes, enclosing, chain.front());
+					if (held.empty() && !enclosingClass.empty())
+						held = VariableType(memberTypes, enclosingClass, chain.front());
+					return UnwrapType(TypeOf(held, enclosing, enclosingClass, depth + 1));
+				}
+				return type;
+			}
+
+			// The return type in a function's signature, from the function's name as called.
+			std::string ReturnType(const std::string& written, const std::string& enclosingClass) const
+			{
+				const std::string name = SplitLast(written).second;
+				const auto found = byName.find(name);
+				if (found == byName.end())
+					return std::string();
+				const std::string owner = SplitLast(written).first;
+				const std::string ownerClass = owner.empty() ? enclosingClass : ClassForType(owner, enclosingClass);
+				const Symbol* best = nullptr;
+				for (const Symbol* candidate : found->second)
+				{
+					if (!candidate->IsCallable() || candidate->signature.empty())
+						continue;
+					const std::string candidateOwner = SplitLast(candidate->qualifiedName).first;
+					if (!owner.empty() && candidateOwner != ownerClass && !EndsWith(candidate->qualifiedName, "::" + written))
+						continue;
+					if (best != nullptr && best->qualifiedName != candidate->qualifiedName)
+						return std::string();   // two different functions of that name: no guess
+					best = candidate;
+				}
+				if (best == nullptr)
+					return std::string();
+				const std::size_t at = best->signature.find(name + "(");
+				if (at == std::string::npos)
+					return std::string();
+				std::string returned = std::string(Trim(best->signature.substr(0, at)));
+				while (returned.size() >= 2 && returned.compare(returned.size() - 2, 2, "::") == 0)   // "Foo Bar::" -> "Foo"
+				{
+					returned.resize(returned.size() - 2);
+					const std::size_t start = returned.find_last_of(" *&>");
+					returned = std::string(Trim(returned.substr(0, start == std::string::npos ? 0 : start + 1)));
+				}
+				return returned;
+			}
+
+			static std::string UnwrapType(std::string type)
+			{
+				for (bool changed = true; changed;)
+				{
+					changed = false;
+					std::string_view view = Trim(type);
+					for (const std::string_view prefix : { "const ", "volatile ", "static ", "virtual ", "inline ", "constexpr ", "typename ", "struct ", "class " })
+						if (view.substr(0, prefix.size()) == prefix)
+						{
+							view = Trim(view.substr(prefix.size()));
+							changed = true;
+						}
+					view = Trim(TrimEnd(view, " *&"));
+					const std::size_t open = view.find('<');
+					if (open != std::string_view::npos && !view.empty() && view.back() == '>')
+					{
+						const std::string_view inner = view.substr(open + 1, view.size() - open - 2);
+						int depth = 0;
+						bool single = true;
+						for (const char character : inner)
+						{
+							depth += character == '<' ? 1 : character == '>' ? -1 : 0;
+							single = single && !(character == ',' && depth == 0);
+						}
+						if (single)
+						{
+							view = Trim(inner);
+							changed = true;
+						}
+					}
+					type = std::string(view);
+				}
+				return type;
 			}
 
 			static std::string VariableType(const std::unordered_map<std::string, std::unordered_map<std::string, std::string>>& table,
@@ -787,6 +1155,8 @@ namespace redsquirrel
 						add({ edge.targetId, source->second->fileId, edge.line, "call", edge.sourceId, edge.confidence, edge.resolution });
 					else if (edge.type == EdgeType::kInherits)
 						add({ edge.targetId, source->second->fileId, source->second->startLine, "inherit", edge.sourceId, edge.confidence, "inherits" });
+					else if (edge.type == EdgeType::kUses)
+						add({ edge.targetId, source->second->fileId, edge.line, "member", edge.sourceId, edge.confidence, edge.resolution });
 				}
 				for (const Symbol& symbol : storage)   // the declaration is a reference too
 					add({ symbol.id, symbol.fileId, symbol.startLine, "declaration", "", 1.0, "definition" });
@@ -824,12 +1194,22 @@ namespace redsquirrel
 			std::unordered_map<std::string, std::unordered_map<std::string, std::string>> memberTypes;   // class: member -> type
 			std::unordered_map<std::string, std::unordered_map<std::string, std::string>> localTypes;    // function: local -> type
 			std::unordered_map<std::string, std::vector<std::string>> bases;
+			std::unordered_map<std::string, std::vector<std::string>> derived;   // class -> classes that derive from it
+			std::unordered_map<std::string, std::unordered_map<std::string, const Symbol*>> fieldsByClass;
+			std::unordered_map<std::string, Symbols> overrideCache;
+			struct Signal { const Symbol* function; int line; std::string fileId; };
+			std::unordered_map<std::string, std::vector<Signal>> notifiers;   // "Class::member" of a condition variable
+			std::unordered_map<std::string, std::vector<Signal>> waiters;
 			std::unordered_map<std::string, std::vector<std::string>> sourcesByStem;
 			std::unordered_map<std::string, std::unordered_set<std::string>> includes;   // file -> included files
 			std::unordered_map<std::string, std::string> pathByNormal;
 			std::unordered_map<std::string, std::vector<std::pair<std::string, std::string>>> pathsByFileName;
 			std::unordered_map<std::string, std::unordered_set<std::string>> closureCache;
 			std::unordered_map<std::string, Symbols> callableCache;
+			std::unordered_map<std::string, Symbols> prototypesByName;   // declarations without a body, by short name
+			std::unordered_map<std::string, int> fileIndex;               // path -> bit in a reach set
+			std::vector<std::vector<int>> includedIndexes;                // file -> files it includes
+			std::unordered_map<int, std::vector<std::uint64_t>> reachCache;
 			std::unordered_map<std::string, std::optional<std::pair<int, int>>> parameterCache;
 		};
 	}

@@ -57,7 +57,7 @@ namespace redsquirrel
 
 		bool SymbolKindFrom(const std::string& name, SymbolKind& kind)
 		{
-			for (int value = 0; value <= static_cast<int>(SymbolKind::Section); ++value)
+			for (int value = 0; value <= static_cast<int>(SymbolKind::Field); ++value)
 			{
 				if (name == SymbolKindName(static_cast<SymbolKind>(value)))
 				{
@@ -127,6 +127,22 @@ namespace redsquirrel
 			Field(out, reference.enclosingQualifiedName);
 			Field(out, reference.line);
 		}
+		for (const PassedFunction& passed : file.passedFunctions)
+		{
+			line('P');
+			Field(out, passed.name);
+			Field(out, passed.enclosingQualifiedName);
+			Field(out, passed.line);
+		}
+		for (const MemberUse& use : file.memberUses)
+		{
+			line('U');
+			Field(out, use.name);
+			Field(out, use.enclosingQualifiedName);
+			Field(out, use.line);
+			Field(out, use.receiverHint);
+			Field(out, use.isWrite ? 1 : 0);
+		}
 		return out;
 	}
 
@@ -165,6 +181,10 @@ namespace redsquirrel
 				file.variables.push_back({ fields[1], fields[2], fields[3], fields[4] == "1", Number(fields[5]) });
 			else if (tag == "R" && count == 4)
 				file.references.push_back({ fields[1], fields[2], Number(fields[3]) });
+			else if (tag == "P" && count == 4)
+				file.passedFunctions.push_back({ fields[1], fields[2], Number(fields[3]) });
+			else if (tag == "U" && count == 6)
+				file.memberUses.push_back({ fields[1], fields[2], Number(fields[3]), fields[4], fields[5] == "1" });
 			else
 				return false;
 		}

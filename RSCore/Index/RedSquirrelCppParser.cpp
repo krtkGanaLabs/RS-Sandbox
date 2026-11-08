@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 
 #include <tree_sitter/api.h>
@@ -28,6 +29,7 @@ namespace redsquirrel
 		case SymbolKind::Macro: return "macro";
 		case SymbolKind::Module: return "module";
 		case SymbolKind::Section: return "section";
+		case SymbolKind::Field: return "field";
 		}
 		return "function";
 	}
@@ -42,6 +44,9 @@ namespace redsquirrel
 		const std::unordered_set<std::string_view> kNameNodes = {
 			"identifier", "field_identifier", "qualified_identifier", "type_identifier", "destructor_name", "operator_name",
 			"primitive_type" };
+		constexpr std::string_view kAnonymousNamespace = "(anonymous)";
+		constexpr std::string_view kGlobalScope = "(global)";   // the scope key of variables outside any namespace
+		const std::unordered_set<std::string_view> kWaitNames = { "wait", "wait_for", "wait_until" };
 		const std::unordered_set<std::string_view> kBuiltinTypes = {
 			"void", "bool", "char", "signed", "unsigned", "short", "int", "long", "float", "double", "auto", "size_t",
 			"std::size_t", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t",
@@ -194,8 +199,9 @@ namespace redsquirrel
 				}
 				if (type == "namespace_definition")
 				{
+					// An anonymous namespace keeps its helpers local to the file; the name says so.
 					const TSNode name = Field(node, "name");
-					Children(node, ts_node_is_null(name) ? scope : Inner(scope, Text(name)), enclosingFunction);
+					Children(node, Inner(scope, ts_node_is_null(name) ? std::string(kAnonymousNamespace) : Text(name)), enclosingFunction);
 					return;
 				}
 				if (type == "class_specifier" || type == "struct_specifier")
@@ -238,6 +244,10 @@ namespace redsquirrel
 				}
 				if (type == "call_expression")
 					OnCall(node, enclosingFunction);   // and on into the arguments, for nested calls
+				else if (type == "for_range_loop" && !enclosingFunction.empty())
+					OnRangeFor(node, enclosingFunction);   // and on into the body
+				else if ((type == "field_expression" || type == "identifier") && !enclosingFunction.empty())
+					OnMemberUse(node, type == "field_expression", enclosingFunction);
 				Children(node, scope, enclosingFunction);
 			}
 
@@ -490,13 +500,26 @@ namespace redsquirrel
 					receiver = ts_node_is_null(argument) ? std::string() : Text(argument);
 					callee = Text(field);
 				}
-				else if (kNameNodes.count(type) > 0)
-					callee = Text(function);
+				else if (kNameNodes.count(type) > 0 || type == "template_function")
+					callee = WithoutTemplateArguments(TextView(function));   // GetAll<Axis>() calls GetAll
 				else
 					return;
 				const TSNode arguments = Field(node, "arguments");
 				const int argumentCount = ts_node_is_null(arguments) ? -1 : static_cast<int>(ts_node_named_child_count(arguments));
 				out.callSites.push_back({ callee, enclosingFunction, Line(node), receiver, argumentCount });
+				// A function handed over as an argument: CREATE_THREAD(WorkerThread), std::thread(&Axis::Run, this).
+				for (int index = 0; index < argumentCount; ++index)
+				{
+					TSNode argument = ts_node_named_child(arguments, static_cast<uint32_t>(index));
+					if (std::string_view(ts_node_type(argument)) == "pointer_expression")
+						argument = Field(argument, "argument");
+					const std::string_view argumentType = ts_node_is_null(argument) ? std::string_view() : ts_node_type(argument);
+					if (argumentType != "identifier" && argumentType != "qualified_identifier")
+						continue;
+					const std::string name = Text(argument);
+					if (!enclosingFunction.empty() && locals[enclosingFunction].count(name) == 0)
+						out.passedFunctions.push_back({ name, enclosingFunction, Line(argument) });
+				}
 			}
 
 			// Types named in a declaration, a signature or a base clause; not every identifier in the file.
@@ -539,6 +562,7 @@ namespace redsquirrel
 					const TSNode name = DeclaredName(Field(parameter, "declarator"));
 					if (ts_node_is_null(typeNode) || ts_node_is_null(name))
 						continue;
+					locals[function].insert(Text(name));
 					const std::string typeName = CleanType(TextView(typeNode));
 					if (!typeName.empty())
 						out.variables.push_back({ Text(name), typeName, function, false, Line(parameter) });
@@ -552,6 +576,7 @@ namespace redsquirrel
 				if (ts_node_is_null(typeNode) || ts_node_is_null(name))
 					return;
 				CollectTypes(typeNode, enclosingFunction);
+				locals[enclosingFunction].insert(Text(name));
 				const std::string typeName = CleanType(TextView(typeNode));
 				if (!typeName.empty())
 					out.variables.push_back({ Text(name), typeName, enclosingFunction, false, Line(node) });
@@ -584,11 +609,11 @@ namespace redsquirrel
 				if (ts_node_is_null(typeNode))
 					return;
 				CollectTypes(typeNode, enclosingFunction);
-				const std::string typeName = CleanType(TextView(typeNode));
-				if (typeName.empty())
-					return;
-				// A member belongs to the class body we are in, a local to its function. "Foo *a, *b;" declares two.
-				const std::string owner = isMember ? Join(scope) : enclosingFunction;
+				const std::string written = CleanType(TextView(typeNode));
+				const bool deduced = IsAuto(TextView(typeNode));
+				// A member belongs to the class body we are in, a local to its function, anything else to its namespace
+				// ("PlotBuffer simulationPlot;" in an anonymous namespace). "Foo *a, *b;" declares two.
+				const std::string owner = isMember ? Join(scope) : !enclosingFunction.empty() ? enclosingFunction : NamespaceKey(scope);
 				const uint32_t count = ts_node_named_child_count(node);
 				for (uint32_t index = 0; index < count; ++index)
 				{
@@ -596,14 +621,149 @@ namespace redsquirrel
 					if (ts_node_eq(child, typeNode))
 						continue;
 					const TSNode name = DeclaredName(child);
-					if (!ts_node_is_null(name))
+					if (ts_node_is_null(name))
+						continue;
+					if (isMember && !owner.empty())   // a data member is a symbol of its own: where it is, what type it has
+						out.symbols.push_back({ SymbolKind::Field, Text(name), owner + "::" + Text(name), Span(node),
+							OneLine(TrimEnd(TextView(node), "; \t\r\n")), owner, true });
+					else if (!isMember && !enclosingFunction.empty())
+						locals[enclosingFunction].insert(Text(name));
+					// "auto axis = Make();" and "if (const auto* abs = std::get_if<Abs>(&c))": the type comes from the value.
+					const TSNode value = std::string_view(ts_node_type(child)) == "init_declarator" ? Field(child, "value") : Field(node, "value");
+					const std::string typeName = deduced ? DeducedType(value) : written;
+					if (!typeName.empty())
 						out.variables.push_back({ Text(name), typeName, owner, isMember, Line(node) });
 				}
+			}
+
+			// "for (const auto& axis : GetAllAxes())": the loop variable has the element type of the range.
+			void OnRangeFor(TSNode node, const std::string& enclosingFunction)
+			{
+				const TSNode typeNode = Field(node, "type");
+				const TSNode name = DeclaredName(Field(node, "declarator"));
+				if (ts_node_is_null(typeNode) || ts_node_is_null(name))
+					return;
+				locals[enclosingFunction].insert(Text(name));
+				const std::string typeName = IsAuto(TextView(typeNode)) ? DeducedType(Field(node, "right")) : CleanType(TextView(typeNode));
+				if (!typeName.empty())
+					out.variables.push_back({ Text(name), typeName, enclosingFunction, false, Line(node) });
+			}
+
+			// "Manager::GetAll<Axis>" gives "Manager::GetAll"; nested brackets count.
+			static std::string WithoutTemplateArguments(std::string_view text)
+			{
+				std::string name;
+				int depth = 0;
+				for (const char character : text)
+				{
+					if (character == '<')
+						++depth;
+					else if (character == '>' && depth > 0)
+						--depth;
+					else if (depth == 0 && !std::isspace(static_cast<unsigned char>(character)))
+						name += character;
+				}
+				return name;
+			}
+
+			static bool IsAuto(std::string_view type)
+			{
+				return CleanType(type).empty() && type.find("auto") != std::string_view::npos;
+			}
+
+			// The type a value has, as far as the code says without compiling: "@call:F" for the result of F,
+			// "@var:x" for what x holds, or the class of a new or a make_shared. The resolver finishes the job.
+			std::string DeducedType(TSNode value) const
+			{
+				if (ts_node_is_null(value))
+					return std::string();
+				const std::string_view type = ts_node_type(value);
+				if (type == "call_expression")
+				{
+					const TSNode function = Field(value, "function");
+					const std::string_view functionType = ts_node_is_null(function) ? std::string_view() : ts_node_type(function);
+					if (functionType == "identifier" || functionType == "qualified_identifier" || functionType == "template_function")
+						return ("@call:" + OneLine(TextView(function)));
+					return std::string();
+				}
+				if (type == "new_expression")
+					return CleanType(TextView(Field(value, "type")));
+				if (type == "identifier" || type == "field_expression")
+					return ("@var:" + Text(value));
+				return std::string();
+			}
+
+			// A member read or written: "cmdTargetPos = x", "this->homed", "status.homed". Calls are not uses
+			// (OnCall has them), nor are names of locals and parameters. One entry per function, name and kind.
+			void OnMemberUse(TSNode node, bool isField, const std::string& enclosingFunction)
+			{
+				const TSNode parent = ts_node_parent(node);
+				const std::string_view parentType = ts_node_is_null(parent) ? std::string_view() : ts_node_type(parent);
+				if (parentType == "call_expression" && ts_node_eq(Field(parent, "function"), node))
+					return;   // the function of a call
+				std::string name;
+				std::string receiver;
+				if (isField)
+				{
+					const TSNode field = Field(node, "field");
+					const TSNode argument = Field(node, "argument");
+					if (ts_node_is_null(field) || ts_node_is_null(argument))
+						return;
+					name = Text(field);
+					receiver = OneLine(TextView(argument));
+					if (receiver == "this" || receiver == "(*this)")
+						receiver.clear();
+				}
+				else
+				{
+					if (parentType == "field_expression" || parentType.find("declarator") != std::string_view::npos ||
+						parentType == "qualified_identifier" || parentType == "parameter_declaration" || parentType == "lambda_capture_specifier")
+						return;   // part of a.b (the field_expression has it), a name being declared, or a namespace
+					name = Text(node);
+					if (locals[enclosingFunction].count(name) > 0)
+						return;
+				}
+				const bool write = IsWritten(node);
+				const std::string key = enclosingFunction + '\x1f' + name + '\x1f' + receiver + (write ? "\x1fw" : "\x1fr");
+				if (memberUseKeys.insert(key).second)
+					out.memberUses.push_back({ name, enclosingFunction, Line(node), receiver, write });
+			}
+
+			// Assigned to, or changed by ++ and --.
+			static bool IsWritten(TSNode node)
+			{
+				const TSNode parent = ts_node_parent(node);
+				if (ts_node_is_null(parent))
+					return false;
+				const std::string_view type = ts_node_type(parent);
+				if (type == "assignment_expression")
+					return ts_node_eq(Field(parent, "left"), node);
+				return type == "update_expression";
+			}
+
+			static std::string NamespaceKey(const std::vector<std::string>& scope)
+			{
+				return scope.empty() ? std::string(kGlobalScope) : Join(scope);
+			}
+
+			static std::string OneLine(std::string_view text)
+			{
+				std::string line;
+				for (const char character : text)
+				{
+					if (!std::isspace(static_cast<unsigned char>(character)))
+						line += character;
+					else if (!line.empty() && line.back() != ' ')
+						line += ' ';
+				}
+				return (line.substr(0, 200));
 			}
 
 			std::string_view source;
 			ParsedFile& out;
 			std::set<std::string> classScopes;   // the scopes that are class bodies, as qualified names
+			std::unordered_map<std::string, std::unordered_set<std::string>> locals;   // function -> its locals and parameters
+			std::unordered_set<std::string> memberUseKeys;
 		};
 
 		std::string_view Identifier(std::string_view text, std::size_t& index, bool allowDots)

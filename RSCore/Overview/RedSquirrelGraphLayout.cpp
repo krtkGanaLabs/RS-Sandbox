@@ -157,6 +157,20 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// "may run", "hands over": a small word on the line, in the line's colour. The words are fixed, so no escaping.
+		std::string EdgeLabel(const std::string& label, float x, float y, const SvgColors& colors)
+		{
+			if (label.empty())
+				return std::string();
+			char buffer[256];
+			std::snprintf(buffer, sizeof(buffer), "<text x=\"%.1f\" y=\"%.1f\" font-size=\"10\" text-anchor=\"middle\" fill=\"%s\">%s</text>\n",
+				x, y, colors.edge.c_str(), label.c_str());
+			return buffer;
+		}
+	}
+
 	std::string ExportSvg(const GraphFigure& figure, const SvgColors& colors)
 	{
 		constexpr float nodeHeight = 28.0f;
@@ -204,6 +218,7 @@ namespace redsquirrel
 					"<path d=\"M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f\" fill=\"none\" stroke=\"%s\" stroke-width=\"1.5\"%s marker-end=\"url(#arrow)\"/>\n",
 					fromEdge, from.y, bow, (from.y + to.y) * 0.5f, toEdge, to.y, colors.edge.c_str(), dash);
 				svg += buffer;
+				svg += EdgeLabel(edge.label, bow, (from.y + to.y) * 0.5f, colors);
 				continue;
 			}
 			// End at the target's box, so the arrow head shows.
@@ -217,6 +232,7 @@ namespace redsquirrel
 				"<line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"%s\" stroke-width=\"1.5\"%s marker-end=\"url(#arrow)\"/>\n",
 				from.x, from.y, tipX, tipY, colors.edge.c_str(), dash);
 			svg += buffer;
+			svg += EdgeLabel(edge.label, (from.x + tipX) * 0.5f, (from.y + tipY) * 0.5f - 4.0f, colors);
 		}
 		for (const GraphNode& node : figure.nodes)
 		{

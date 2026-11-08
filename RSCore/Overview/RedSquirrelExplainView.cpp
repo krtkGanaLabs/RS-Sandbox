@@ -1,6 +1,7 @@
 #include "RedSquirrelExplainView.h"
 
 #include <algorithm>
+#include <cctype>
 #include <deque>
 #include <map>
 #include <set>
@@ -35,8 +36,13 @@ namespace redsquirrel
 				const int depth = view.nodes[indexOf[current]].depth;
 				if (depth >= limits.depth)
 					continue;
-				const std::vector<GraphRow> rows = callers ? graph.CallersOf(repositoryId, current, limits.perNode + 1)
-														   : graph.CalleesOf(repositoryId, current, limits.perNode + 1);
+				std::vector<GraphRow> rows = callers ? graph.CallersOf(repositoryId, current, limits.perNode + 1)
+													 : graph.CalleesOf(repositoryId, current, limits.perNode + 1);
+				if (callers)   // a data member is reached through the functions that read or write it
+				{
+					const std::vector<GraphRow> users = graph.UsersOf(repositoryId, current, limits.perNode + 1);
+					rows.insert(rows.begin(), users.begin(), users.end());
+				}
 				if (static_cast<int>(rows.size()) > limits.perNode)
 					cut = true;
 				for (std::size_t index = 0; index < rows.size() && static_cast<int>(index) < limits.perNode; ++index)
@@ -60,7 +66,7 @@ namespace redsquirrel
 					const std::string to = callers ? current : row.name;
 					if (!linked.insert({ from, to }).second)
 						continue;
-					view.edges.push_back({ from, to, "CALLS", row.confidence, 1 });
+					view.edges.push_back({ from, to, row.relation.empty() ? "CALLS" : row.relation, row.confidence, 1, LinkLabel(row.detail)[0] ? row.detail : "" });
 					++view.nodes[known->second].weight;
 					weakest = std::min(weakest, static_cast<int>(row.confidence * 100 + 0.5));
 				}
@@ -86,6 +92,23 @@ namespace redsquirrel
 				view.notes.push_back("Some calls are inferred (confidence down to 0." + std::to_string(weakest / 10) + std::to_string(weakest % 10) + ")");
 			return view;
 		}
+	}
+
+	const char* LinkLabel(std::string_view how)
+	{
+		if (how == "virtual_override")
+			return "may run";
+		if (how == "hands_over")
+			return "hands over";
+		if (how == "wakes")
+			return "wakes";
+		if (how == "callback")
+			return "calls back";
+		if (how == "reads")
+			return "reads";
+		if (how == "writes")
+			return "writes";
+		return "";
 	}
 
 	ExplainView ModuleMap(const Atlas& atlas, int maxModules)
@@ -355,8 +378,11 @@ namespace redsquirrel
 			const auto to = idOf.find(edge.to);
 			if (from == idOf.end() || to == idOf.end())
 				continue;
-			const std::string arrow = edge.confidence < 0.8 ? "-.->" : "-->";   // dashed: the resolver inferred it
-			text += "  " + from->second + " " + arrow + (edge.count > 1 ? "|x" + std::to_string(edge.count) + "| " : " ") + to->second + "\n";
+			const std::string arrow = edge.confidence < 0.8 || !edge.how.empty() ? "-.->" : "-->";   // dashed: inferred, or not a plain call
+			std::string label = LinkLabel(edge.how);
+			if (edge.count > 1)
+				label += (label.empty() ? "x" : " x") + std::to_string(edge.count);
+			text += "  " + from->second + " " + arrow + (label.empty() ? " " : "|" + label + "| ") + to->second + "\n";
 		}
 		text += "  classDef focus stroke-width:3px\n";
 		return text;
@@ -409,7 +435,11 @@ namespace redsquirrel
 			const std::optional<std::size_t> from = figure.IndexOf(edge.from);
 			const std::optional<std::size_t> to = figure.IndexOf(edge.to);
 			if (from && to)
-				figure.edges.push_back({ *from, *to, static_cast<float>(edge.count), edge.confidence < 0.8 });
+			{
+				const std::string_view how = edge.how;
+				const bool handOver = how == "hands_over" || how == "wakes" || how == "callback";
+				figure.edges.push_back({ *from, *to, static_cast<float>(edge.count), edge.confidence < 0.8 || handOver, LinkLabel(how) });
+			}
 		}
 		if (!layered)
 		{
@@ -454,7 +484,7 @@ namespace redsquirrel
 				node.value("line", 0), node.value("depth", 0), node.value("weight", 0), node.value("focus", false) });
 		for (const Json& edge : json.value("edges", Json::array()))
 			view.edges.push_back({ edge.value("from", ""), edge.value("to", ""), edge.value("relation", ""), edge.value("confidence", 1.0),
-				edge.value("count", 1) });
+				edge.value("count", 1), edge.value("how", "") });
 		for (const Json& note : json.value("notes", Json::array()))
 			if (note.is_string())
 				view.notes.push_back(note.get<std::string>());
@@ -503,10 +533,28 @@ namespace redsquirrel
 				{ "line", node.line }, { "depth", node.depth }, { "weight", node.weight }, { "focus", node.focus } });
 		Json edges = Json::array();
 		for (const ExplainEdge& edge : view.edges)
-			edges.push_back({ { "from", edge.from }, { "to", edge.to }, { "relation", edge.relation }, { "confidence", edge.confidence },
-				{ "count", edge.count } });
+		{
+			Json entry = { { "from", edge.from }, { "to", edge.to }, { "relation", edge.relation }, { "confidence", edge.confidence },
+				{ "count", edge.count } };
+			if (!edge.how.empty())
+				entry["how"] = edge.how;
+			edges.push_back(std::move(entry));
+		}
 		return { { "kind", view.kind }, { "title", view.title }, { "summary", view.summary }, { "nodes", nodes }, { "edges", edges },
 			{ "notes", view.notes } };
+	}
+
+	namespace
+	{
+		std::string RelationWords(const ExplainEdge& edge)
+		{
+			std::string words = LinkLabel(edge.how);
+			if (words.empty())
+				return edge.relation;
+			for (char& character : words)
+				character = static_cast<char>(std::toupper(static_cast<unsigned char>(character)));
+			return words;
+		}
 	}
 
 	std::string ExplainToText(const ExplainView& view)
@@ -525,7 +573,7 @@ namespace redsquirrel
 		};
 		std::string text = view.title + "\n" + view.summary + "\n";
 		for (const ExplainEdge& edge : view.edges)
-			text += where(edge.from) + " " + edge.relation + " " + where(edge.to) +
+			text += where(edge.from) + " " + RelationWords(edge) + " " + where(edge.to) +
 				(edge.count > 1 ? " x" + std::to_string(edge.count) : std::string()) + "\n";
 		for (const std::string& note : view.notes)
 			text += "Note: " + note + "\n";

@@ -27,7 +27,7 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		ASSERT_TRUE(session.Open(folder / "repo", error, settings)) << error;
 		EXPECT_EQ(session.Flows().size(), 2u);
 		EXPECT_EQ(session.ProviderNames(), std::vector<std::string>{ "Claude" });
-		EXPECT_EQ(session.Commands().List("code").size(), 9u);
+		EXPECT_EQ(session.Commands().List("code").size(), 10u);   // users included
 		EXPECT_EQ(session.Quick(), nullptr);   // no quick model until one is chosen
 		session.SetQuickModel("Claude");
 		ASSERT_NE(session.Quick(), nullptr);

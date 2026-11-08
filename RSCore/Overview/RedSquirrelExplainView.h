@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "RedSquirrelAtlas.h"
@@ -31,7 +32,11 @@ namespace redsquirrel
 		std::string relation;   // CALLS, INCLUDES
 		double confidence = 1.0;
 		int count = 1;
+		std::string how{};      // what kind of link a CALLS or USES edge is: virtual_override, hands_over, wakes, callback, reads, writes
 	};
+
+	// The words for a link that is not a plain call ("may run", "hands over"); empty for a plain call.
+	const char* LinkLabel(std::string_view how);
 
 	struct ExplainView
 	{

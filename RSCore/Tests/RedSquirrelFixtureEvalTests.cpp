@@ -1,0 +1,59 @@
+#include <gtest/gtest.h>
+
+#include <filesystem>
+
+#include "RSCore.h"
+#include "RedSquirrelCodeCommands.h"
+#include "RedSquirrelContextSeed.h"
+#include "RedSquirrelEval.h"
+#include "RedSquirrelIndexPipeline.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelViewCommands.h"
+
+using namespace redsquirrel;
+
+// The machine fixture copies the shapes of a large process-automation code base (an axis base with virtual
+// hooks, a worker thread woken by a condition variable, command variants with callbacks, macros, a resource
+// registry) with generic names. Every question in machine.eval.json must keep its answer.
+TEST(RedSquirrelFixtureEval, TheMachineFixtureAnswersEveryQuestion)
+{
+	const std::filesystem::path fixtures = REDSQUIRREL_FIXTURES;
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_fixture_eval";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);   // copy makes the last folder, not its parents
+	std::filesystem::copy(fixtures / "machine", folder / "repo", std::filesystem::copy_options::recursive);
+
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	const RepositoryRecord repository = core.Repositories().Upsert("machine", ToUtf8(folder / "repo"));
+	IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, { true, 0 }, nullptr);
+
+	CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
+	GraphQueries graph(core.GetDatabase(), core.Settings().retrieval.minEdgeConfidence);
+	CommandRegistry registry({ repository.id, folder / "repo" }, nullptr);
+	AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, folder / "repo", 4, 6000 });
+	AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, folder / "repo" });
+	const SeedSources seedSources{ search, graph, core.Files(), core.Symbols(), core.Settings().retrieval, nullptr };
+	const auto seedFor = [&](const std::string& question)
+	{
+		return BuildContextSeed(seedSources, { repository.id, folder / "repo", question, {}, {} }).text;
+	};
+
+	std::string error;
+	const std::vector<EvalCase> cases = ReadEvalCases(fixtures / "machine.eval.json", error);
+	ASSERT_EQ(error, "");
+	ASSERT_EQ(cases.size(), 20u);
+	std::vector<EvalOutcome> outcomes;
+	for (const EvalCase& evalCase : cases)
+	{
+		outcomes.push_back(RunEvalCase(evalCase, registry, seedFor, ""));
+		EXPECT_TRUE(!outcomes.back().command.ran || outcomes.back().command.Passed()) << "case " << evalCase.id;
+		EXPECT_TRUE(!outcomes.back().seed.ran || outcomes.back().seed.Passed()) << "case " << evalCase.id;
+	}
+	if (::testing::Test::HasFailure())
+		std::cout << EvalReport(cases, outcomes, "");
+	core.Stop();
+	std::filesystem::remove_all(folder);
+}

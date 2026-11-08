@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 
+#include "RedSquirrelExplainView.h"
 #include "RedSquirrelSlicer.h"
 
 namespace redsquirrel
@@ -67,7 +68,9 @@ namespace redsquirrel
 					text += "  " + row.relPath + (row.line > 0 ? ":" + std::to_string(row.line) : "");
 				else if (row.line > 0)
 					text += ":" + std::to_string(row.line);
-				if (row.confidence < 0.7)
+				if (const std::string label = LinkLabel(row.detail); !label.empty())
+					text += "  (" + label + ")";   // may run, hands over, calls back, reads, writes
+				else if (row.confidence < 0.7)
 					text += "  (uncertain, " + std::to_string(static_cast<int>(row.confidence * 100)) + "%)";
 				text += "\n";
 			}
@@ -78,7 +81,12 @@ namespace redsquirrel
 		{
 			Json data = Json::array();
 			for (const GraphRow& row : rows)
-				data.push_back({ { "name", row.name }, { "path", row.relPath }, { "line", row.line }, { "confidence", row.confidence } });
+			{
+				Json entry = { { "name", row.name }, { "path", row.relPath }, { "line", row.line }, { "confidence", row.confidence } };
+				if (LinkLabel(row.detail)[0] != '\0')
+					entry["how"] = row.detail;
+				data.push_back(std::move(entry));
+			}
 			return data;
 		}
 
@@ -127,7 +135,7 @@ namespace redsquirrel
 	const std::vector<std::string>& CodeCommandNames()
 	{
 		static const std::vector<std::string> names = { "search_symbols", "read_symbol", "read_code", "find_text", "search_docs",
-			"callers", "callees", "class_hierarchy", "file_overview" };
+			"callers", "callees", "users", "class_hierarchy", "file_overview" };
 		return names;
 	}
 
@@ -233,6 +241,17 @@ namespace redsquirrel
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
 				return PerSymbol(sources, arguments["symbol"].get<std::string>(), &GraphQueries::CalleesOf, "No calls found\n");
+			} });
+
+		registry.Add({ "code", "users", "List the functions that read or write a data member, writers first; or, for a function, the members it uses.",
+			{ TextParameter("symbol", "A member such as 'Axis::targetPos', or a function") },
+			CommandTier::Navigate, [sources](const Json& arguments)
+			{
+				const std::string symbol = arguments["symbol"].get<std::string>();
+				CommandResult result = PerSymbol(sources, symbol, &GraphQueries::UsersOf, "");
+				if (result.text.empty())
+					result = PerSymbol(sources, symbol, &GraphQueries::MembersUsedBy, "No member uses found\n");
+				return result;
 			} });
 
 		registry.Add({ "code", "class_hierarchy", "Show a class's base classes, derived classes and methods.",

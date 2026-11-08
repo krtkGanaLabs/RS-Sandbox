@@ -198,11 +198,14 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelQuickModelTests.cpp
         Tests/RedSquirrelMemoryTests.cpp
         Tests/RedSquirrelEvalTests.cpp
+        Tests/RedSquirrelFixtureEvalTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
+    # Test repositories with known answers (Tests/Fixtures), read from the source tree.
+    target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures")
     enable_testing()
     add_test(NAME RSCoreTests COMMAND RSCoreTests)
 endif()

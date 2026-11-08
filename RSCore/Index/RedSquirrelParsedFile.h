@@ -11,7 +11,7 @@ namespace redsquirrel
 	// them into edges needs the whole repository, which is the resolver's job.
 	// An empty string means "none" throughout (no parent, outside any function).
 
-	enum class SymbolKind { Class, Struct, Function, Method, Template, Concept, Macro, Module, Section };
+	enum class SymbolKind { Class, Struct, Function, Method, Template, Concept, Macro, Module, Section, Field };
 	const char* SymbolKindName(SymbolKind kind);   // as stored: "class", "struct", ...
 
 	struct SourceSpan
@@ -67,6 +67,26 @@ namespace redsquirrel
 		int line = 0;
 	};
 
+	// A function named where it is not called: handed to a thread, a callback registration or a macro
+	// such as CREATE_THREAD(WorkerThread). It runs later, so it counts as a hand-over, not a call.
+	struct PassedFunction
+	{
+		std::string name;
+		std::string enclosingQualifiedName;
+		int line = 0;
+	};
+
+	// A data member read or written inside a function: "cmdTargetPos = target" or "status.homed".
+	// receiverHint is empty for the function's own members; the resolver drops names that are no member.
+	struct MemberUse
+	{
+		std::string name;
+		std::string enclosingQualifiedName;
+		int line = 0;
+		std::string receiverHint;
+		bool isWrite = false;
+	};
+
 	struct Inheritance
 	{
 		std::string derivedQualifiedName;
@@ -93,6 +113,8 @@ namespace redsquirrel
 		std::vector<Inheritance> inherits;
 		std::vector<VariableInfo> variables;
 		std::vector<TypeReference> references;
+		std::vector<PassedFunction> passedFunctions;
+		std::vector<MemberUse> memberUses;
 		std::vector<ParseDiagnostic> diagnostics;
 
 		bool HasErrors() const { return !diagnostics.empty(); }

@@ -97,6 +97,24 @@ namespace redsquirrel
 			"GROUP BY callee.id ORDER BY MAX(e.confidence) DESC, callee.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
+	std::vector<GraphRow> GraphQueries::UsersOf(const std::string& repositoryId, const std::string& qualifiedName, int limit)
+	{
+		return Rows("SELECT user.qualified_name, f.rel_path, MIN(e.line), MAX(e.confidence), 'USES', 0, 1, "
+			"CASE WHEN MAX(e.resolution = 'writes') THEN 'writes' ELSE 'reads' END FROM graph_edges e "
+			"JOIN symbols member ON member.id = e.dst_id JOIN symbols user ON user.id = e.src_id JOIN files f ON f.id = user.file_id "
+			"WHERE e.type = 'USES' AND e.repo_id = ?1 AND member.qualified_name = ?2 AND e.confidence >= ?3 "
+			"GROUP BY user.id ORDER BY MAX(e.resolution = 'writes') DESC, user.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
+	}
+
+	std::vector<GraphRow> GraphQueries::MembersUsedBy(const std::string& repositoryId, const std::string& qualifiedName, int limit)
+	{
+		return Rows("SELECT member.qualified_name, f.rel_path, member.start_line, MAX(e.confidence), 'USES', 1, 1, "
+			"CASE WHEN MAX(e.resolution = 'writes') THEN 'writes' ELSE 'reads' END FROM graph_edges e "
+			"JOIN symbols user ON user.id = e.src_id JOIN symbols member ON member.id = e.dst_id JOIN files f ON f.id = member.file_id "
+			"WHERE e.type = 'USES' AND e.repo_id = ?1 AND user.qualified_name = ?2 AND e.confidence >= ?3 "
+			"GROUP BY member.id ORDER BY member.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
+	}
+
 	std::optional<GraphRow> GraphQueries::Locate(const std::string& repositoryId, const std::string& name)
 	{
 		std::vector<GraphRow> found = Rows("SELECT s.qualified_name, f.rel_path, s.start_line, 1.0, '', 0, 0, s.kind FROM symbols s "

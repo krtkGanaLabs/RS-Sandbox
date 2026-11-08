@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <map>
 
 #include "RSCore.h"
 #include "RedSquirrelIds.h"
@@ -188,4 +189,27 @@ TEST_F(IndexPipelineTest, ABusyCallerDoesNotHideTheOthers)
 	ASSERT_EQ(callers.size(), 2u);   // 81 calls, but two calling functions
 	EXPECT_EQ(callers[0].name, "Busy");
 	EXPECT_EQ(callers[1].name, "Quiet");
+}
+
+TEST_F(IndexPipelineTest, ACallFollowsTheDeclarationItsFileCanSee)
+{
+	// Like llama.h: the header declares, a differently named .cpp defines, tools include it relatively or through another header.
+	std::filesystem::create_directories(folder / "repo" / "include");
+	std::filesystem::create_directories(folder / "repo" / "tools");
+	Write("include/api.h", "int api_decode(int batch);\n");
+	Write("src/context.cpp", "int api_decode(int batch) { return batch; }\n");
+	Write("tools/common.h", "#include \"../include/api.h\"\n");
+	Write("tools/direct.cpp", "#include \"../include/api.h\"\nint Direct() { return api_decode(1); }\n");
+	Write("tools/nested.cpp", "#include \"common.h\"\nint Nested() { return api_decode(2); }\n");
+	Write("tools/blind.cpp", "int Blind() { return api_decode(3); }\n");   // sees no declaration
+	Index();
+	const auto definitions = RSCore::Instance().Symbols().ByQualifiedName(repository.id, "api_decode");
+	const auto definition = std::find_if(definitions.begin(), definitions.end(), [](const SymbolRecord& symbol) { return symbol.isDefinition; });
+	ASSERT_NE(definition, definitions.end());
+	std::map<std::string, std::string> ruleByCaller;
+	for (const GraphEdge& edge : RSCore::Instance().Graph().EdgesTo(definition->id, EdgeType::kCalls))
+		ruleByCaller[RSCore::Instance().Symbols().ForFile(edge.fileId).front().name] = edge.resolution;
+	EXPECT_EQ(ruleByCaller["Direct"], "declared_in_include");
+	EXPECT_EQ(ruleByCaller["Nested"], "declared_in_include");
+	EXPECT_EQ(ruleByCaller["Blind"], "global_unique");
 }
