@@ -10,7 +10,7 @@
 #include <utility>
 
 #include "RedSquirrelAppSettings.h"
-#include "RedSquirrelAtlasTree.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelSequence.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
@@ -378,15 +378,15 @@ void RedSquirrelBridge::Explain(const std::string& repoId, const std::string& ki
     });
 }
 
-void RedSquirrelBridge::ReadAtlasNode(const std::string& repoId, const std::string& kind, const std::string& name) {
+void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name) {
     Enqueue([repoId, kind, name] {
         RSCore& core = RSCore::Instance();
         const std::optional<RepositoryRecord> repository = core.Repositories().Get(repoId);
         if (!repository)
-            return Failure(EventType::AtlasNode, "Unknown repository", repoId, kind + "\n" + name);
-        const AtlasNode node = redsquirrel::ReadAtlasNode(core.GetDatabase(), repoId, FromUtf8(repository->rootPath),
-            kind, name, core.Settings().retrieval.minEdgeConfidence);
-        return Answer(EventType::AtlasNode, AtlasNodeToJson(node), repoId, kind + "\n" + name);
+            return Failure(EventType::AtlasPage, "Unknown repository", repoId, kind + "\n" + name);
+        const AtlasPage page = redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), kind, name,
+            core.Settings().retrieval.minEdgeConfidence);
+        return Answer(EventType::AtlasPage, AtlasPageToJson(page), repoId, kind + "\n" + name);
     });
 }
 

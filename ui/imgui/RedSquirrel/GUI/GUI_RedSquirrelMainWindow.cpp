@@ -18,6 +18,11 @@ namespace redsquirrel
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
 		atlas.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
+		navigator.SetShowInAtlas([this](const std::string& relPath)
+		{
+			showAtlas = true;
+			atlas.Open("file", relPath);
+		});
 		chat.SetOpenPicture([this](const std::string& kind, const std::string& target) { atlas.Explain(kind, target); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
 		chat.SetConversationsChanged([this] {
@@ -143,6 +148,7 @@ namespace redsquirrel
 		PumpEvents();
 		theme->Refresh();
 		const RedSquirrelTheme& current = theme->Current();
+		const StyleScope style(current);   // the RedSquirrel look for its own windows only
 		if (showNavigator)
 			navigator.Draw(current);
 		atlas.SetRepository(navigator.RepositoryId());

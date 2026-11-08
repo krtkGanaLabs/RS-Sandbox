@@ -55,6 +55,8 @@ namespace redsquirrel
 	class GUI_RedSquirrelNavigator
 	{
 	public:
+		// Where "Show in Atlas" on a file goes.
+		void SetShowInAtlas(std::function<void(const std::string&)> show) { showInAtlas = std::move(show); }
 		GUI_RedSquirrelNavigator(RedSquirrelBridge& bridge, GUI_RedSquirrelChat& chat, GUI_RedSquirrelCodeViewer& code,
 			RedSquirrelCoreSession& session, std::function<void()> openSettings);
 
@@ -83,6 +85,7 @@ namespace redsquirrel
 		GUI_RedSquirrelCodeViewer& code;
 		RedSquirrelCoreSession& session;
 		std::function<void()> openSettings;
+		std::function<void(const std::string&)> showInAtlas;
 
 		NavigatorSection active = NavigatorSection::Chats;
 		std::array<bool, static_cast<size_t>(NavigatorSection::Count)> poppedOut{};

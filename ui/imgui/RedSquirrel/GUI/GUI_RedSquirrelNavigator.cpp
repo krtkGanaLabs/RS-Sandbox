@@ -363,7 +363,8 @@ namespace redsquirrel
 				if (index.running)
 				{
 					const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
-					ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), "Indexing...");
+					const std::string progress = "Indexing " + std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files";
+					ThinProgress(theme, fraction, progress.c_str());
 				}
 				else
 				{
@@ -397,6 +398,8 @@ namespace redsquirrel
 			{
 				if (ImGui::MenuItem(ICON_FA_FILE_CODE "  Open"))
 					code.Open(node.relPath);
+				if (showInAtlas && node.indexed && ImGui::MenuItem(ICON_FA_MAP "  Show in Atlas"))
+					showInAtlas(node.relPath);
 				if (ImGui::MenuItem(ICON_FA_COMMENTS "  Ask about this file"))
 					chat.Prefill("Explain what " + node.relPath + " does and how it fits in.");
 				if (ImGui::MenuItem(ICON_FA_THUMBTACK "  Pin to chat"))

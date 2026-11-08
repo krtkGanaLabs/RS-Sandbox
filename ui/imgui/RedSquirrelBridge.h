@@ -62,7 +62,7 @@ enum class EventType {
     Explain,
     Review,
     LocalModel,
-    AtlasNode,
+    AtlasPage,
     Sequence,
 };
 
@@ -113,8 +113,8 @@ public:
     void Undo(const std::string& repoId);
     void Redo(const std::string& repoId);
     void GetAtlas(const std::string& repoId);
-    // One node of the Atlas tree (repository, module, class, function, field): children, code and uses.
-    void ReadAtlasNode(const std::string& repoId, const std::string& kind, const std::string& name);
+    // One Atlas page: overview, module (name), file (path) or symbol (qualified or short name).
+    void ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name);
     // A function's calls in order, lane by class and thread, depth steps deep; the payload carries its Mermaid text.
     void ReadSequence(const std::string& repoId, const std::string& function, int depth);
     // A picture of the code from the index (module_map, call_flow, impact, class_tree, include_cycles,

@@ -4,7 +4,7 @@
 #include <fstream>
 #include <thread>
 
-#include "RedSquirrelAtlasTree.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelSequence.h"
 #include "RedSquirrelSyntaxSpans.h"
@@ -105,18 +105,19 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		ASSERT_TRUE(atlas.ok) << atlas.error;
 		EXPECT_EQ(atlas.payload["modules"].size(), 1u);
 
-		// The Atlas tree: a function's code, what it calls and who calls it, by a short name.
-		bridge.ReadAtlasNode(repoId, "symbol", "Move");
-		const Event move = WaitFor(bridge, EventType::AtlasNode);
+		// An Atlas page: a function's code, who calls it and the lines around the call, by a short name.
+		bridge.ReadAtlasPage(repoId, "symbol", "Move");
+		const Event move = WaitFor(bridge, EventType::AtlasPage);
 		ASSERT_TRUE(move.ok) << move.error;
 		EXPECT_EQ(move.ctxStr, "symbol\nMove");
-		const AtlasNode node = AtlasNodeFromJson(move.payload);
-		EXPECT_EQ(node.item.kind, "function");
-		ASSERT_EQ(node.code.size(), 1u);
-		EXPECT_EQ(node.code[0], "void Move(int target) {}");
-		ASSERT_EQ(node.usedBy.size(), 1u);
-		EXPECT_EQ(node.usedBy[0].user, "Home");
-		EXPECT_EQ(node.usedBy[0].line, 2);
+		const AtlasPage page = AtlasPageFromJson(move.payload);
+		EXPECT_EQ(page.kind, "function");
+		ASSERT_EQ(page.code.size(), 1u);
+		EXPECT_EQ(page.code[0], "void Move(int target) {}");
+		ASSERT_EQ(page.uses.size(), 1u);
+		EXPECT_EQ(page.uses[0].user, "Home");
+		EXPECT_EQ(page.uses[0].line, 2);
+		EXPECT_EQ(page.sentences.front(), "Called by `Home`.");
 		bridge.ReadSequence(repoId, "Home", 2);
 		const Event home = WaitFor(bridge, EventType::Sequence);
 		ASSERT_TRUE(home.ok) << home.error;

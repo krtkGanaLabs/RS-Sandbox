@@ -9,29 +9,20 @@
 
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelGraphCanvas.h"
-#include "RedSquirrelAtlasTree.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelExplainView.h"
-#include "RedSquirrelFunctionFlow.h"
 #include "RedSquirrelGraphLayout.h"
-#include "RedSquirrelSequence.h"
 #include "RedSquirrelTheme.h"
 
 struct ImFont;
 
 namespace redsquirrel
 {
-	struct AtlasEntry
-	{
-		std::string name;
-		std::string relPath;
-		int line = 0;
-		int count = 0;
-	};
-
-	// The Atlas: a tree of the code (repository, modules, classes, functions, members) beside a reader with
-	// the open node's code, the call sites that use it and a picture of it. Nodes load when opened, so the
-	// repository's size does not matter. The repository's own page keeps the module map and the lists.
+	// The Atlas: one page per question, for a person rather than a model. The overview says what the repository is
+	// and how its parts depend on each other; a module lists its files; a file says who uses it and what it uses;
+	// a class says where it sits in its family and what each derived class changes; a function shows its code,
+	// what it can run and who calls it. The Explorer is the tree; the bar on top says where you are.
 	class GUI_RedSquirrelAtlas
 	{
 	public:
@@ -40,79 +31,59 @@ namespace redsquirrel
 		void SetRepository(const std::string& repoId);
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
-		// Where a clicked node or row opens its code.
 		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
 		void SetCodeFont(ImFont* font) { codeFont = font; }
-		// Shows a picture of the code: "call_flow", "impact", "class_tree", "include_cycles", "file_impact".
+		// A picture asked for elsewhere (the chat): call_flow, impact and class_tree open that symbol's page.
 		void Explain(const std::string& kind, const std::string& target);
-		// Opens a node in the reader: kind is repository, module or symbol (a class, function or member).
+		// Opens a page: overview, module, file or symbol.
 		void Open(const std::string& kind, const std::string& name);
 
 	private:
-		enum class Tab { Code, UsedBy, Picture };
-
 		static std::string Key(const std::string& kind, const std::string& name);
-		const AtlasNode* Node(const std::string& key);   // asks the core the first time
+		const AtlasPage* Page(const std::string& key);   // asks the core the first time
 		void Navigate(const std::string& key);
-		void DrawToolbar(const RedSquirrelTheme& theme);
-		void DrawTree(const RedSquirrelTheme& theme);
-		void DrawTreeItem(const RedSquirrelTheme& theme, const AtlasItem& item, int depth);
-		void DrawReader(const RedSquirrelTheme& theme);
-		void DrawCode(const RedSquirrelTheme& theme, const AtlasNode& node);
-		void DrawUsedBy(const RedSquirrelTheme& theme, const AtlasNode& node);
-		void DrawPicture(const RedSquirrelTheme& theme, const AtlasNode& node);
-		void DrawSequence(const RedSquirrelTheme& theme, const AtlasNode& node);
-		void DrawOverview(const RedSquirrelTheme& theme);
+		void Follow(const AtlasRow& row);
 
-		void Load(const Json& atlas);
-		void DrawList(const char* id, const std::vector<AtlasEntry>& entries, const char* countLabel, const char* explainKind);
-		void DrawExplainControls();
-		void DrawExplained(const RedSquirrelTheme& theme, float canvasShare);
-		// Writes the picture as a page; sharing puts it in the share folder and opens that folder instead.
-		void OpenInBrowser(const RedSquirrelTheme& theme, bool sharing);
-		std::string LayoutPath() const;
-		void SaveLayoutFile() const;
+		void DrawBar(const RedSquirrelTheme& theme);
+		void DrawPage(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawSentences(const RedSquirrelTheme& theme, const std::vector<std::string>& sentences, float width);
+		void DrawRows(const RedSquirrelTheme& theme, const AtlasSection& section);
+		void DrawSections(const RedSquirrelTheme& theme, const std::vector<const AtlasSection*>& sections);
+		void DrawLayers(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawFamily(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawGrid(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawCode(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawUses(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawFlowchart(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawImpact(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void PushCode() const;
+		void PopCode() const;
 
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;
 		ImFont* codeFont = nullptr;
 		std::string repoId;
-		GraphFigure modules;
-		GraphView view;
-		std::vector<AtlasEntry> mostCalled;
-		std::vector<AtlasEntry> mostCalling;
-		std::vector<AtlasEntry> hierarchies;
-		std::vector<AtlasEntry> entryPoints;
-		std::string message;
-		bool loaded = false;
-
-		std::map<std::string, AtlasNode> nodes;   // by Key; the core's answers
-		std::set<std::string> asked;              // requests out
-		std::vector<std::string> trail;           // the path followed, for back and forward
-		std::size_t trailAt = 0;
-		Tab tab = Tab::Code;
-		bool selectTab = false;              // Explain asked for the picture tab
-		int nodePicture = 0;                 // which picture the Picture tab shows for the open node
-		std::array<char, 256> find{};
-
-		int pictureKind = 0;                 // 0 is the module map; else an index into kExplainKinds
-		std::array<char, 256> target{};
-		int depth = 3;
-		bool explaining = false;             // a request is out
-		std::string explainedFor;            // kind and target of the picture shown
-		ExplainView explained;               // what the last answer showed
-		std::string mermaid;
-		GraphFigure explainFigure;
-		GraphView explainCanvas;
 		std::function<void(const std::string&, int)> openFile;
-		std::string flowFor;                 // the node whose flowchart is drawn
+
+		std::map<std::string, AtlasPage> pages;   // by Key
+		std::set<std::string> asked;
+		std::vector<std::string> history;         // pages opened, for back and forward
+		std::size_t historyAt = 0;
+		std::array<char, 256> find{};
+		int functionView = 0;                     // callers, flowchart, impact
+
+		std::string flowFor;
 		GraphFigure flowFigure;
 		GraphView flowCanvas;
-		bool flowCut = false;
-		std::string sequenceFor;             // function and depth of the sequence shown or asked for
-		bool sequenceAsked = false;
-		Sequence sequence;
-		std::string sequenceMermaid;
-		std::string sequenceError;
+		int flowBranches = 0;
+		int flowSteps = 0;
+
+		bool explaining = false;
+		std::string explainedFor;
+		ExplainView explained;
+		GraphFigure explainFigure;
+		GraphView explainCanvas;
+		std::string mermaid;
+		std::string message;
 	};
 }
