@@ -209,8 +209,9 @@ namespace redsquirrel
 			}
 		std::string text = "---\nkind: rsreview\nbranch: " + report.branch + "\nhead: " + report.head + "\nbase: " + report.base + "\n---\n\n";
 		text += "# Review of " + report.branch + "\n\n";
-		text += std::to_string(report.files.size()) + " files changed, " + std::to_string(functions) + " functions touched, " +
-			std::to_string(callers) + " callers outside the change to check.\n\n";
+		const auto count = [](std::size_t number, const char* one, const char* many) { return std::to_string(number) + " " + (number == 1 ? one : many); };
+		text += count(report.files.size(), "file", "files") + " changed, " + count(static_cast<std::size_t>(functions), "function", "functions") + " touched, " +
+			count(static_cast<std::size_t>(callers), "caller", "callers") + " outside the change to check.\n\n";
 		text += "## Files\n\n| File | Change | + | - |\n|---|---|---|---|\n";
 		for (const ReviewFile& file : report.files)
 			text += "| `" + file.relPath + "` | " + file.status + " | " + std::to_string(file.added) + " | " + std::to_string(file.removed) + " |\n";
