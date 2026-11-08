@@ -7,6 +7,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelDescriber.h"
+#include "RedSquirrelFileMap.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelPaths.h"
 
@@ -51,5 +52,40 @@ TEST(RedSquirrelDescriber, EachSymbolOfAFileGetsOneLine)
 	const SymbolDescription homing = DescribeSymbol(core.GetDatabase(), repository.id, folder / "repo", "machine::AxisBase::SetHomingIsDone", 0.4);
 	EXPECT_FALSE(homing.text.empty());
 	EXPECT_EQ(DescribeSymbol(core.GetDatabase(), repository.id, folder / "repo", "machine::NoSuchThing", 0.4).text, "");
+	core.Stop();
+}
+
+// A file as jobs: the functions other files call, what they run inside the file, and the ways to reach a function.
+TEST(RedSquirrelDescriber, AFileMapsIntoJobsAndPaths)
+{
+	const std::filesystem::path fixtures = REDSQUIRREL_FIXTURES;
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_filemap";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);
+	std::filesystem::copy(fixtures / "machine", folder / "repo", std::filesystem::copy_options::recursive);
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	const RepositoryRecord repository = core.Repositories().Upsert("machine", ToUtf8(folder / "repo"));
+	IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, { true, 0 }, nullptr);
+
+	const FileMap map = BuildFileMap(core.GetDatabase(), repository.id, "Axis/AxisBase.cpp", 0.4);
+	EXPECT_GT(map.functions, 5);
+	ASSERT_FALSE(map.jobs.empty());
+	EXPECT_EQ(map.byFunction.size(), static_cast<std::size_t>(map.functions));   // every function is listed once
+	bool startShown = false;
+	for (const FileMapJob& job : map.jobs)
+		for (const std::vector<FileMapBox>& column : job.columns)
+			for (const FileMapBox& box : column)
+				startShown = startShown || box.name == "machine::AxisBase::StartAbs";
+	EXPECT_TRUE(startShown);
+	const FileMap again = FileMapFromJson(FileMapToJson(map));
+	EXPECT_EQ(again.jobs.size(), map.jobs.size());
+
+	const CallerPaths paths = FindCallerPaths(core.GetDatabase(), repository.id, "machine::AxisBase::StartCommand", 0.4);
+	ASSERT_FALSE(paths.paths.empty());
+	EXPECT_EQ(paths.paths.front().names.back(), "machine::AxisBase::StartCommand");
+	EXPECT_GE(paths.paths.front().names.size(), 2u);
 	core.Stop();
 }
