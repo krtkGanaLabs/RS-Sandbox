@@ -39,6 +39,7 @@ namespace redsquirrel
 		void SetRepository(const std::string& repoId, const std::string& rootPath);
 		void OpenConversation(const std::string& id);
 		void StartNewConversation();
+		bool ShowRequested() const { return showRequested; }   // a chat was opened or started: the window should show
 		const std::string& ConversationId() const { return conversationId; }
 		bool IsBusy() const { return timeline.IsBusy(); }   // the shown conversation
 		bool AnyRunWorking() const;                          // any conversation of the repository
@@ -138,7 +139,8 @@ namespace redsquirrel
 		std::vector<ContextFile> workingFiles;
 		bool historyBusy = false;   // an undo or redo is on its way
 		bool focusInput = false;
-		bool focusedInput = false;   // the input has the keyboard: the card border turns orange
+		bool focusedInput = false;
+		bool showRequested = false;   // the input has the keyboard: the card border turns orange
 		std::function<void(const std::string&, int)> openFile;
 		std::function<void(const std::string&, const std::string&)> openPicture;
 		struct PictureCanvas

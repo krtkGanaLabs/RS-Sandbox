@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 
+#include <algorithm>
+#include <vector>
 #include <string>
 
 #include <map>
@@ -299,6 +301,8 @@ namespace redsquirrel
 				plainPanel(0.55f, 1.0f);
 			timed("Atlas", [&] { atlas.Draw(current); });
 		}
+		if (chat.ShowRequested())
+			showChat = true;
 		if (showChat)
 		{
 			plainPanel(0.2f, 0.55f);
@@ -358,5 +362,20 @@ namespace redsquirrel
 		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(), ImGuiDockNodeFlags_AutoHideTabBar);
 #endif
 		DrawWindows();
+#ifdef IMGUI_HAS_DOCK
+		// The panels have no tabs, so two of them in one place would hide one for good (a layout saved before the
+		// tabs went): put them back side by side.
+		const char* panels[] = { "###RedSquirrel/Navigator", "###RedSquirrel/Chat", "###RedSquirrel/Atlas" };
+		std::vector<ImGuiID> places;
+		for (const char* name : panels)
+		{
+			const ImGuiWindow* window = ImGui::FindWindowByName(name);
+			if (window == nullptr || window->DockId == 0)
+				continue;
+			if (std::find(places.begin(), places.end(), window->DockId) != places.end())
+				resetLayout = true;
+			places.push_back(window->DockId);
+		}
+#endif
 	}
 }

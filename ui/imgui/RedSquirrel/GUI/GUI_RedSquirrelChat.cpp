@@ -79,12 +79,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::StartNewConversation()
 	{
+		showRequested = true;
 		conversationId.clear();   // a run of the current one keeps going in the background
 		ResetView();
 	}
 
 	void GUI_RedSquirrelChat::OpenConversation(const std::string& id)
 	{
+		showRequested = true;   // also for the one already open: clicking it brings the chat forward
 		if (id == conversationId)
 			return;   // switching away leaves a running conversation running
 		conversationId = id;
@@ -306,6 +308,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::Prefill(const std::string& text)
 	{
+		showRequested = true;
 		const size_t length = (std::min)(text.size(), input.size() - 1);
 		std::fill(input.begin(), input.end(), '\0');
 		std::copy_n(text.begin(), length, input.begin());
@@ -476,6 +479,11 @@ namespace redsquirrel
 	{
 		TakeChatEvents();   // before drawing, also while the window is hidden, so no event waits
 		UpdateMascot(ImGui::GetTime());
+		if (showRequested)
+		{
+			ImGui::SetNextWindowFocus();   // in front of whatever shares its place
+			showRequested = false;
+		}
 		if (!ImGui::Begin(ICON_FA_COMMENTS "  Chat###RedSquirrel/Chat"))
 		{
 			ImGui::End();
