@@ -11,6 +11,7 @@ namespace redsquirrel
 	{
 		constexpr float kPi = 3.14159265f;
 		constexpr float kSpacing = 140.0f;   // preferred distance between linked nodes
+		constexpr float kGravity = 0.5f;    // pull toward the middle, so nodes without links stay in the picture
 
 		std::string Escape(std::string_view text)
 		{
@@ -95,6 +96,18 @@ namespace redsquirrel
 				moveY[edge.from] -= dy / distance * pull;
 				moveX[edge.to] += dx / distance * pull;
 				moveY[edge.to] += dy / distance * pull;
+			}
+			float middleX = 0.0f;
+			float middleY = 0.0f;
+			for (const GraphNode& node : figure.nodes)
+			{
+				middleX += node.x / static_cast<float>(count);
+				middleY += node.y / static_cast<float>(count);
+			}
+			for (size_t index = 0; index < count; ++index)
+			{
+				moveX[index] -= (figure.nodes[index].x - middleX) * kGravity;
+				moveY[index] -= (figure.nodes[index].y - middleY) * kGravity;
 			}
 			for (size_t index = 0; index < count; ++index)
 			{

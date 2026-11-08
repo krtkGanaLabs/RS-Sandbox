@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <string>
 
 #include "RedSquirrelGraphLayout.h"
 
@@ -80,4 +82,34 @@ TEST(RedSquirrelGraphLayout, SvgEscapesLabels)
 	const std::string svg = ExportSvg(figure);
 	EXPECT_TRUE(svg.find("Map&lt;K, V&gt; &amp; more") != std::string::npos);
 	EXPECT_TRUE(svg.rfind("</svg>") != std::string::npos);
+}
+
+TEST(RedSquirrelGraphLayout, NodesWithoutLinksStayInThePicture)
+{
+	GraphFigure figure;
+	for (int index = 0; index < 30; ++index)
+		figure.nodes.push_back({ "m" + std::to_string(index), "m", "module", "", 1.0f });
+	for (int index = 1; index < 30; ++index)
+		figure.Connect("m" + std::to_string(index), "m" + std::to_string((index - 1) / 3));   // a tree of modules
+	for (const char* loose : { ".", "tools" })
+		figure.nodes.push_back({ loose, loose, "module", "", 1.0f });
+	LayoutGraph(figure);
+
+	float centreX = 0.0f, centreY = 0.0f;
+	for (int index = 0; index < 30; ++index)
+	{
+		centreX += figure.nodes[index].x / 30.0f;
+		centreY += figure.nodes[index].y / 30.0f;
+	}
+	float linkedReach = 0.0f;
+	for (int index = 0; index < 30; ++index)
+		linkedReach = (std::max)(linkedReach, std::hypot(figure.nodes[index].x - centreX, figure.nodes[index].y - centreY));
+	for (size_t index = 30; index < figure.nodes.size(); ++index)
+	{
+		const float reach = std::hypot(figure.nodes[index].x - centreX, figure.nodes[index].y - centreY);
+		EXPECT_LT(reach, linkedReach * 1.5f);   // near the rest, not thousands of units away
+	}
+	for (size_t first = 0; first < figure.nodes.size(); ++first)
+		for (size_t second = first + 1; second < figure.nodes.size(); ++second)
+			EXPECT_GT(Distance(figure.nodes[first], figure.nodes[second]), 40.0f);
 }
