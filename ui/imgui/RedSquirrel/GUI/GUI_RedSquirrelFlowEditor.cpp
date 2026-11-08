@@ -163,10 +163,11 @@ namespace redsquirrel
 		const auto nodeCorner = [&origin](const FlowNode& node) { return ImVec2(origin.x + node.position.x, origin.y + node.position.y); };
 
 		draw->PushClipRect(corner, ImVec2(corner.x + size.x, corner.y + size.y), true);
-		for (float x = std::fmod(pan.x, 40.0f); x < size.x; x += 40.0f)
-			draw->AddLine(ImVec2(corner.x + x, corner.y), ImVec2(corner.x + x, corner.y + size.y), ToU32(theme.Get(Token::Surface2)));
-		for (float y = std::fmod(pan.y, 40.0f); y < size.y; y += 40.0f)
-			draw->AddLine(ImVec2(corner.x, corner.y + y), ImVec2(corner.x + size.x, corner.y + y), ToU32(theme.Get(Token::Surface2)));
+		// A quiet dot grid, as in the design spec, instead of lines across the whole canvas.
+		const ImU32 dot = ToU32(theme.Get(Token::Surface2));
+		for (float x = std::fmod(pan.x, 20.0f); x < size.x; x += 20.0f)
+			for (float y = std::fmod(pan.y, 20.0f); y < size.y; y += 20.0f)
+				draw->AddRectFilled(ImVec2(corner.x + x, corner.y + y), ImVec2(corner.x + x + 1.5f, corner.y + y + 1.5f), dot);
 
 		// Links first, so nodes sit on top of them.
 		const auto inputPoint = [&](NodeId target, PinId pin, ImVec2& point)
@@ -287,11 +288,19 @@ namespace redsquirrel
 			const ImVec2 at = nodeCorner(*node);
 			const ImVec2 end(at.x + kNodeWidth, at.y + NodeHeight(*node));
 			const bool isSelected = node->id == selected;
-			draw->AddRectFilled(at, end, ToU32(theme.Get(Token::Surface1)), 6.0f);
-			draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), ToU32(theme.Get(Token::Surface2)), 6.0f, ImDrawFlags_RoundCornersTop);
-			draw->AddRect(at, end, ToU32(theme.Get(isSelected ? Token::Accent : Token::Border)), 6.0f, 0, isSelected ? 2.0f : 1.0f);
-			const std::string title = node->name.empty() ? node->Type().substr(node->Type().rfind("Node") == 0 ? 4 : 0) : node->name;
-			draw->AddText(ImVec2(at.x + 8.0f, at.y + 5.0f), ToU32(theme.Get(Token::Text)), title.c_str());
+			// A step is a card: rounded, its kind in muted text on the right of the header, the selected one outlined in the accent.
+			const float rounding = theme.metrics.Scaled(10.0f);
+			draw->AddRectFilled(at, end, ToU32(theme.Get(Token::Surface1)), rounding);
+			draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), ToU32(theme.Get(Token::Surface2)), rounding, ImDrawFlags_RoundCornersTop);
+			draw->AddRect(at, end, ToU32(theme.Get(isSelected ? Token::Accent : Token::Border)), rounding, 0, isSelected ? 2.0f : 1.0f);
+			const std::string kind = node->Type().substr(node->Type().rfind("Node", 0) == 0 ? 4 : 0);
+			const std::string title = node->name.empty() ? kind : node->name;
+			draw->AddText(ImVec2(at.x + 10.0f, at.y + 5.0f), ToU32(theme.Get(Token::Text)), title.c_str());
+			if (!node->name.empty())
+			{
+				const float kindWidth = ImGui::CalcTextSize(kind.c_str()).x;
+				draw->AddText(ImVec2(end.x - 10.0f - kindWidth, at.y + 5.0f), ToU32(theme.Get(Token::TextMuted)), kind.c_str());
+			}
 
 			const std::vector<PinInfo> inputs = node->InputPins();
 			const std::vector<PinInfo> outputs = node->OutputPins();
