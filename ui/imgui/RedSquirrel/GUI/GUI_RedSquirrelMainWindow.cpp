@@ -105,7 +105,7 @@ namespace redsquirrel
 					const IndexStatusView& index = navigator.Index();
 					ImGui::SameLine(0.0f, current.metrics.Space(5));
 					if (index.running)
-						ImGui::TextColored(muted, ICON_FA_ARROWS_ROTATE "  Indexing %d / %d", index.filesParsed, index.filesTotal);
+						ImGui::TextColored(muted, ICON_FA_ARROWS_ROTATE "  %s", index.Describe().c_str());
 					else
 						ImGui::TextColored(muted, "%d files, %d symbols", repository->files, repository->symbols);
 					if (!branch.empty())

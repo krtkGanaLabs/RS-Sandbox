@@ -170,6 +170,7 @@ namespace redsquirrel
 				const Json& run = event.payload["run"];
 				index.filesParsed = run.value("files_parsed", 0);
 				index.filesTotal = run.value("files_total", 0);
+				index.stage = Text(run, "stage");
 				index.error = Text(run, "error");
 			}
 			nextIndexPoll = index.running ? ImGui::GetTime() + 1.0 : 0.0;
@@ -363,8 +364,7 @@ namespace redsquirrel
 				if (index.running)
 				{
 					const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
-					const std::string progress = "Indexing " + std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files";
-					ThinProgress(theme, fraction, progress.c_str());
+					ThinProgress(theme, fraction, index.Describe().c_str());
 				}
 				else
 				{
@@ -486,6 +486,23 @@ namespace redsquirrel
 		}
 		if (memory.empty())
 			ImGui::TextColored(muted, "Nothing yet. Say \"remember ...\" in a chat.");
+	}
+
+	std::string IndexStatusView::Describe() const
+	{
+		if (stage == "queued")
+			return "Waiting to start";
+		if (stage == "scanning")
+			return "Looking for files";
+		if (stage == "parsing")
+			return "Parsing " + std::to_string(filesParsed) + " of " + std::to_string(filesTotal) + " files";
+		if (stage == "documents")
+			return "Reading documents";
+		if (stage == "resolving")
+			return "Linking calls";
+		if (stage == "graph" || stage == "completed")
+			return "Saving";
+		return "Indexing";
 	}
 
 	void GUI_RedSquirrelNavigator::Draw(const RedSquirrelTheme& theme)

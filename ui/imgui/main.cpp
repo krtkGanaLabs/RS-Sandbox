@@ -9,6 +9,8 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "RedSquirrelAppWindow.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelLog.h"
+#include "RedSquirrelPaths.h"
 
 int main(int argc, char** argv)
 {
@@ -29,6 +31,7 @@ int main(int argc, char** argv)
 	const redsquirrel::RedSquirrelFonts fonts = redsquirrel::LoadRedSquirrelFonts(io, 16.0f, 15.0f);
 	ImGui::StyleColorsDark();
 
+	redsquirrel::LogToFile(redsquirrel::DefaultDataFolder() / "redsquirrel.log");   // a windowed app has no console
 	redsquirrel::RedSquirrelBridge bridge;
 	redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
 	app.Start();

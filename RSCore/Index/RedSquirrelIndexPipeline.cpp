@@ -1,5 +1,7 @@
 #include "RedSquirrelIndexPipeline.h"
 
+#include <chrono>
+
 #include <algorithm>
 #include <fstream>
 #include <mutex>
@@ -47,8 +49,12 @@ namespace redsquirrel
 		const IndexProgressCallback& progress, const std::atomic<bool>* cancel)
 	{
 		IndexRun run = stores.runs.Start(repository.id, CppParser::kBackend);
+		const auto started = std::chrono::steady_clock::now();
+		const auto seconds = [&] { return std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()).substr(0, 5); };
 		const auto report = [&](const char* stage, int done, int total)
 		{
+			// Each phase in the log with the time so far: a run that stalls shows where.
+			Log(LogLevel::Info, "Index " + repository.name + ": " + stage + " after " + seconds() + " s");
 			if (progress)
 				progress({ stage, done, total });
 		};

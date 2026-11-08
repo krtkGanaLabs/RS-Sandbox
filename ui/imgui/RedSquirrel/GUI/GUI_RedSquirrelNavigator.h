@@ -44,9 +44,13 @@ namespace redsquirrel
 
 	struct IndexStatusView
 	{
+		// "Parsing 120 of 191 files", "Resolving links": what the run is doing, for the progress line.
+		std::string Describe() const;
+
 		bool running = false;
 		int filesParsed = 0;
 		int filesTotal = 0;
+		std::string stage;   // queued, scanning, parsing, documents, resolving, graph, completed
 		std::string error;
 	};
 
