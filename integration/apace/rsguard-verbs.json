@@ -1,0 +1,44 @@
+{
+  "about": "What each remote-control verb does, shared by APACE's remote-control guard and RedSquirrel's client for the Netherlands MCP server. Classes: read (looks only), view (changes what is shown), input (mouse and keys: can press any button), edit (changes a process), config (swaps configuration or quits), file (writes or reads a path), motion (moves the machine: simulation or armed only), stop (always allowed), ask (a person at the machine decides), simulation (allowed in simulation, otherwise asked). A verb not listed is refused.",
+  "version": 1,
+  "verbs": {
+    "ping": "read", "help": "read", "list": "read", "find": "read", "get": "read", "exists": "read", "text": "read",
+    "stats": "read", "sysinfo": "read", "wait_for": "read", "wait_gone": "read", "autowait": "read",
+    "focus": "read", "hover": "read", "moveat": "read",
+    "*.list": "read", "*.info": "read", "nodes.links": "read", "nodes.rects": "read",
+    "process.refs": "read", "process.peek": "file", "graph.*": "read", "config.list": "read", "log.file": "read",
+    "visu.cameras": "read", "sim.speed": "read",
+
+    "visu.show": "view", "visu.hide": "view", "visu.solo": "view", "visu.camera": "view",
+    "log.level": "view", "multiaxis.debuglog": "view",
+
+    "click": "input", "dblclick": "input", "rclick": "input", "clickat": "input", "rclickat": "input",
+    "drag": "input", "rdrag": "input", "dragkey": "input", "type": "input", "key": "input",
+    "setvalue": "input", "settext": "input", "check": "input",
+
+    "nodes.add": "edit", "nodes.delete": "edit", "nodes.connect": "edit", "nodes.move": "edit",
+    "nodes.paste": "edit", "nodes.group": "edit", "nodes.undo": "edit", "nodes.redo": "edit",
+    "nodes.select": "edit", "nodes.copy": "edit", "process.open": "edit", "process.delete": "edit",
+
+    "process.import": "file", "process.export": "file", "screenshot": "file", "visu.shot": "file",
+
+    "config.load": "config", "config.reload": "config", "multiaxis.syncstart": "config", "quit": "config",
+    "strictclick": "config",
+
+    "axes.move": "motion", "multiaxis.move": "motion", "process.start": "motion", "process.continue": "motion",
+
+    "process.pause": "stop", "process.reset": "edit"
+  },
+  "withArgument": {
+    "sim.speed": "view"
+  },
+  "axisVerb": "axes.cmd",
+  "axisCommands": {
+    "Stop": "stop", "Abort": "stop",
+    "StartAbs": "motion", "StartRel": "motion", "StartRef": "motion", "PwrOn": "motion", "PwrOff": "motion",
+    "Commutate": "motion", "StartGear": "motion", "StartContactSearch": "motion", "StartSensorSearch": "motion",
+    "StartDigitalInputSearch": "motion", "StartSoftTouch": "motion", "StartContourMove": "motion", "StartTriggerLine": "motion",
+    "BrakeRel": "ask", "ResetController": "ask",
+    "BrakeEng": "simulation", "ClearError": "simulation"
+  }
+}

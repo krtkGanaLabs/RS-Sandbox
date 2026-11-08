@@ -25,6 +25,17 @@ namespace redsquirrel
 		CommandTier TierOf(const std::string& tool) const;
 	};
 
+	// A tool that passes any command line on ("rawCommand" in mcp-servers.json), such as the Netherlands
+	// server's apace_do. Its tool name says nothing about what it does, so besides the tool itself (under
+	// its policy tier, Approve unless listed) RedSquirrel adds <key>_<tool>_read at Navigate: the same tool,
+	// refusing every command the verb table does not class as "read". That is the one agents can use.
+	struct RawCommandTool
+	{
+		std::string tool;                   // empty: the server has none
+		std::string argument;               // the parameter holding the command (a text or a list of texts)
+		std::filesystem::path verbTable;    // rsguard-verbs.json, relative to the repository
+	};
+
 	struct RemoteServer
 	{
 		std::string key;   // the commands are named <key>_<tool>
@@ -32,6 +43,7 @@ namespace redsquirrel
 		std::vector<std::string> arguments;
 		std::filesystem::path folder;
 		RemoteToolPolicy policy;
+		RawCommandTool raw;
 	};
 
 	// The servers in the repository's .redsquirrel/mcp-servers.json; a reason when the file is wrong.

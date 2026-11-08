@@ -137,6 +137,7 @@ add_library(RSCore STATIC
     Llm/RedSquirrelQuickModel.cpp
     Mcp/RedSquirrelMcpClient.cpp
     Mcp/RedSquirrelRemoteTools.cpp
+    Mcp/RedSquirrelVerbTable.cpp
     Llm/RedSquirrelProvider.cpp
     Llm/RedSquirrelProviderConfig.cpp
     Llm/RedSquirrelWinHttp.cpp
