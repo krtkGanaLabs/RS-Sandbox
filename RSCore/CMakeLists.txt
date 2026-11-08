@@ -64,6 +64,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelSeal.cpp
     Common/RedSquirrelPaths.cpp
     Overview/RedSquirrelAtlas.cpp
+    Overview/RedSquirrelAtlasTree.cpp
     Overview/RedSquirrelExplainView.cpp
     Overview/RedSquirrelGraphLayout.cpp
     Review/RedSquirrelReview.cpp

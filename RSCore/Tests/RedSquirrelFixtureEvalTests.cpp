@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 
 #include "RSCore.h"
+#include "RedSquirrelAtlasTree.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelContextSeed.h"
 #include "RedSquirrelEval.h"
@@ -56,4 +58,46 @@ TEST(RedSquirrelFixtureEval, TheMachineFixtureAnswersEveryQuestion)
 		std::cout << EvalReport(cases, outcomes, "");
 	core.Stop();
 	std::filesystem::remove_all(folder);
+}
+
+// The Atlas reader opens the tree one node at a time: modules, a class's family and members, a function's
+// code with the call sites that use it.
+TEST(RedSquirrelFixtureEval, TheAtlasReaderOpensEachLevel)
+{
+	const std::filesystem::path fixtures = REDSQUIRREL_FIXTURES;
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_atlas_tree";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);
+	std::filesystem::copy(fixtures / "machine", folder / "repo", std::filesystem::copy_options::recursive);
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	const RepositoryRecord repository = core.Repositories().Upsert("machine", ToUtf8(folder / "repo"));
+	IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, { true, 0 }, nullptr);
+	const auto read = [&](const std::string& kind, const std::string& name)
+	{
+		return ReadAtlasNode(core.GetDatabase(), repository.id, folder / "repo", kind, name, 0.4);
+	};
+	const auto has = [](const std::vector<AtlasItem>& items, const std::string& name)
+	{
+		return std::any_of(items.begin(), items.end(), [&](const AtlasItem& item) { return item.name == name; });
+	};
+
+	const AtlasNode root = read("repository", "");
+	EXPECT_TRUE(has(root.children, "Axis"));
+	const AtlasNode module = read("module", "Axis");
+	EXPECT_TRUE(has(module.children, "machine::AxisBase"));
+	const AtlasNode axis = read("class", "machine::AxisBase");
+	EXPECT_TRUE(has(axis.children, "machine::LinearAxis"));
+	EXPECT_TRUE(has(axis.children, "machine::AxisBase::cmdTargetPos"));
+	const AtlasNode homing = read("function", "machine::AxisBase::SetHomingIsDone");
+	ASSERT_FALSE(homing.code.empty());
+	EXPECT_NE(homing.code.front().find("SetHomingIsDone"), std::string::npos);
+	ASSERT_FALSE(homing.usedBy.empty());
+	EXPECT_TRUE(std::any_of(homing.usedBy.begin(), homing.usedBy.end(), [](const AtlasUse& use)
+		{ return use.user == "machine::AxisBase::Reset" && !use.lines.empty(); }));
+	const AtlasNode target = read("field", "machine::AxisBase::cmdTargetPos");
+	EXPECT_FALSE(target.usedBy.empty());
+	core.Stop();
 }
