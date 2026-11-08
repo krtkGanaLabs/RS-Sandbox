@@ -141,7 +141,12 @@ namespace redsquirrel
 	{
 		if (!isOpen)
 			return;
-		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(760.0f), theme.metrics.Scaled(520.0f)), ImGuiCond_FirstUseEver);
+		// Like the design's Settings page: large and centred each time it opens, solid, above the panels.
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+			ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2((std::min)(viewport->WorkSize.x * 0.7f, theme.metrics.Scaled(1100.0f)),
+			(std::min)(viewport->WorkSize.y * 0.8f, theme.metrics.Scaled(760.0f))), ImGuiCond_Appearing);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusSmall));
 		const bool visible = ImGui::Begin(ICON_FA_GEAR "  Settings###RedSquirrel/Settings", &isOpen,
