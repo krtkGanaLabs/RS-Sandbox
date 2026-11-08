@@ -86,7 +86,11 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelFlowEditor::Draw(const RedSquirrelTheme& theme, bool* open)
 	{
-		ImGui::SetNextWindowSize(ImVec2(1000.0f, 640.0f), ImGuiCond_FirstUseEver);
+		// Each time it opens: centred and large, never a small window over the side bar (a docked one stays docked).
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+			ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.75f, viewport->WorkSize.y * 0.8f), ImGuiCond_Appearing);
 		if (ImGui::Begin(ICON_FA_DIAGRAM_PROJECT "  Flows###RedSquirrel/Flows", open))
 		{
 			if (!session.IsOpen())

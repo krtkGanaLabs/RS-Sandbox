@@ -254,6 +254,7 @@ namespace redsquirrel
 		const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Navigator", leftNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Flows", chatNode);   // opens as a tab beside the chat
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Code", sideNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		ImGui::DockBuilderFinish(dockspaceId);

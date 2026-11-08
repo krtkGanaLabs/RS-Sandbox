@@ -236,6 +236,7 @@ namespace redsquirrel
 		const Rgba accent = theme.Get(Token::Accent);
 		const Rgba text = theme.Get(Token::Text);
 		const auto set = [&](ImGuiCol which, const Rgba& value) { style.Colors[which] = ToVec4(value); };
+		style.Colors[ImGuiCol_WindowBg].w = 1.0f;   // a floating window hides what is under it
 		const auto faint = [&](ImGuiCol which, const Rgba& value, float alpha) { style.Colors[which] = ToVec4({ value.red, value.green, value.blue, alpha }); };
 		set(ImGuiCol_MenuBarBg, ground);
 		set(ImGuiCol_TitleBg, ground);
