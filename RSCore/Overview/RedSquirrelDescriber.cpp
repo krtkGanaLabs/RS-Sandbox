@@ -15,7 +15,7 @@ namespace redsquirrel
 	{
 		constexpr std::size_t kMostNames = 3;
 		constexpr std::size_t kLongestComment = 180;
-		constexpr int kSmallBody = 5;   // lines: a getter or a setter fits
+		constexpr int kSmallBody = kSmallFunctionLines;   // a getter or a setter fits
 
 		struct Located
 		{
@@ -437,7 +437,7 @@ namespace redsquirrel
 				if (const std::optional<Located> definition = DefinitionOf(connection, repositoryId, written.qualifiedName); definition && definition->isDefinition)
 					symbol = *definition;
 
-			SymbolDescription description{ written.qualifiedName, written.kind, written.startLine, written.endLine, {}, "comment" };
+			SymbolDescription description{ written.qualifiedName, written.kind, written.startLine, written.endLine, {}, "comment", false };
 			description.text = CommentAt(LinesOf(cache, root, written.relPath), written.startLine);
 			if (description.text.empty() && symbol.relPath != written.relPath)
 				description.text = CommentAt(LinesOf(cache, root, symbol.relPath), symbol.startLine);
@@ -448,7 +448,10 @@ namespace redsquirrel
 
 			description.source = "structure";
 			if (symbol.kind == "function" || symbol.kind == "method")
+			{
 				description.text = DescribeFunction(connection, graph, repositoryId, symbol, minConfidence);
+				description.small = symbol.isDefinition && symbol.endLine - symbol.startLine + 1 <= kSmallFunctionLines;
+			}
 			else if (symbol.kind == "class" || symbol.kind == "struct")
 				description.text = DescribeClass(connection, repositoryId, symbol);
 			else if (symbol.kind == "field")
@@ -487,7 +490,7 @@ namespace redsquirrel
 		Connection& connection = database.ForThisThread();
 		const std::optional<Located> symbol = DefinitionOf(connection, repositoryId, qualifiedName);
 		if (!symbol)
-			return SymbolDescription{ qualifiedName, {}, 0, 0, {}, {} };
+			return SymbolDescription{ qualifiedName, {}, 0, 0, {}, {}, false };
 		GraphQueries graph(database, minConfidence);
 		LinesByFile cache;
 		return Describe(connection, graph, cache, root, repositoryId, *symbol, minConfidence);
