@@ -70,6 +70,19 @@ namespace redsquirrel
 		void SaveModels();
 		void DrawKeys(const RedSquirrelTheme& theme);
 		void DrawAppearance();
+		void DrawUsage(const RedSquirrelTheme& theme);
+		// The Usage page: tokens per day and per client this week, read from the activity log when the page opens.
+		struct UsageDay
+		{
+			std::string day;
+			long long input = 0;
+			long long output = 0;
+			long long cacheRead = 0;
+			int runs = 0;
+		};
+		std::vector<UsageDay> usageDays;
+		std::vector<std::pair<std::string, long long>> usageByClient;
+		bool usageRead = false;
 		void DrawChanges(const RedSquirrelTheme& theme);
 		void DrawLocalModel(const RedSquirrelTheme& theme);
 		struct LocalModelEdit
@@ -90,7 +103,7 @@ namespace redsquirrel
 
 		RedSquirrelBridge& bridge;
 		bool isOpen = false;
-		int section = 0;   // the page shown: models, keys, local model, changes, appearance
+		int section = 0;   // the page shown: models, keys, local model, changes, appearance, usage
 		bool savedKeysHandedOver = false;
 		std::vector<ProviderRow> providers;
 		std::vector<ProviderEdit> edits;   // the Models tab, filled from the providers

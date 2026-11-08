@@ -51,6 +51,8 @@ namespace redsquirrel
 		// The model for quick tasks (titles, commit messages, the Auto flow), by provider name; empty is
 		// none. Saved in the app config. Quick() is null when there is none.
 		void SetQuickModel(const std::string& providerName);
+		// Where the activity log writes its day files (empty before Open): the Usage page reads them.
+		std::filesystem::path ActivityFolder() const { return activity ? activity->Folder() : std::filesystem::path(); }
 		// How much the activity log keeps from now on; saved as log_detail. UI thread.
 		void SetLogDetail(ActivityDetail detail);
 		std::string QuickModelName() const;

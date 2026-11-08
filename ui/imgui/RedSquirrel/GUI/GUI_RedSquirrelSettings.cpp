@@ -7,11 +7,14 @@
 #include <cstdio>
 
 #include <algorithm>
+#include <filesystem>
+#include <map>
 #include <cstring>
 #include <fstream>
 #include <sstream>
 
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelActivityLog.h"
 #include "RedSquirrelCredentials.h"
 
 namespace redsquirrel
@@ -146,7 +149,7 @@ namespace redsquirrel
 		if (visible)
 		{
 			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs.
-			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance" };
+			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance", "Usage" };
 			const float listWidth = theme.metrics.Scaled(150.0f);
 			const float footer = lastMessage.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing();
 			if (ImGui::BeginChild("##settingsSections", ImVec2(listWidth, -footer)))
@@ -171,6 +174,7 @@ namespace redsquirrel
 				case 1: DrawKeys(theme); break;
 				case 2: DrawLocalModel(theme); break;
 				case 3: DrawChanges(theme); break;
+				case 5: DrawUsage(theme); break;
 				default: DrawAppearance(); break;
 				}
 			}
@@ -524,6 +528,97 @@ namespace redsquirrel
 		ImGui::Separator();
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
 			"A local model makes a good Small model (Models, at the top): it is fast and costs nothing.");
+	}
+
+	// What the models cost this week, from the activity log every run writes: per day, and per client (the chat, rs, MCP).
+	void GUI_RedSquirrelSettings::DrawUsage(const RedSquirrelTheme& theme)
+	{
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+			"Tokens this week, so the small model's summaries and the agents' runs are never a surprise.");
+		if (!usageRead || ImGui::Button(ICON_FA_ARROWS_ROTATE "  Read again"))
+		{
+			usageRead = true;
+			usageDays.clear();
+			usageByClient.clear();
+			const std::filesystem::path folder = bridge.Session().ActivityFolder();
+			std::map<std::string, UsageDay> byDay;
+			std::map<std::string, long long> byClient;
+			if (!folder.empty())
+				for (const Json& entry : ReadActivity(folder, { 7, "", 100000 }))
+				{
+					const Json tokens = entry.value("tokens", Json::object());
+					const long long input = tokens.value("input", 0LL);
+					const long long output = tokens.value("output", 0LL);
+					if (input == 0 && output == 0)
+						continue;
+					const std::string time = entry.value("time", "");
+					UsageDay& day = byDay[time.substr(0, (std::min)(time.size(), std::size_t(10)))];
+					day.day = time.substr(0, (std::min)(time.size(), std::size_t(10)));
+					day.input += input;
+					day.output += output;
+					day.cacheRead += tokens.value("cacheRead", 0LL);
+					++day.runs;
+					std::string client = entry.value("client", "");
+					client = client.substr(0, client.find(':'));
+					byClient[client.empty() ? "other" : client] += input + output;
+				}
+			for (auto& [key, day] : byDay)
+				usageDays.push_back(day);
+			for (auto& [client, total] : byClient)
+				usageByClient.emplace_back(client, total);
+			std::sort(usageByClient.begin(), usageByClient.end(), [](const auto& left, const auto& right) { return left.second > right.second; });
+		}
+		ImGui::Spacing();
+		if (usageDays.empty())
+		{
+			ImGui::TextColored(muted, "No model runs this week. Chats, rs and MCP runs show here once a model answers.");
+			return;
+		}
+		long long input = 0;
+		long long output = 0;
+		long long cached = 0;
+		long long most = 1;
+		int runs = 0;
+		for (const UsageDay& day : usageDays)
+		{
+			input += day.input;
+			output += day.output;
+			cached += day.cacheRead;
+			runs += day.runs;
+			most = (std::max)(most, day.input + day.output);
+		}
+		const auto thousands = [](long long value) { return value >= 10000 ? std::to_string(value / 1000) + "k" : std::to_string(value); };
+		ImGui::Text("%s in · %s out · %s read from the cache · %d runs", thousands(input).c_str(), thousands(output).c_str(),
+			thousands(cached).c_str(), runs);
+		ImGui::Spacing();
+		// One bar per day: input and output together, the longest day full width.
+		const float barWidth = (std::min)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(200.0f), theme.metrics.Scaled(520.0f));
+		for (const UsageDay& day : usageDays)
+		{
+			ImGui::TextColored(muted, "%s", day.day.c_str());
+			ImGui::SameLine(theme.metrics.Scaled(110.0f));
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const float height = ImGui::GetTextLineHeight();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(origin, ImVec2(origin.x + barWidth, origin.y + height), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(4.0f));
+			const float filled = barWidth * static_cast<float>(day.input + day.output) / static_cast<float>(most);
+			drawList->AddRectFilled(origin, ImVec2(origin.x + (std::max)(filled, 2.0f), origin.y + height), ToU32(theme.Get(Token::Accent)),
+				theme.metrics.Scaled(4.0f));
+			ImGui::Dummy(ImVec2(barWidth, height));
+			ImGui::SameLine();
+			ImGui::TextColored(muted, "%s · %d runs", thousands(day.input + day.output).c_str(), day.runs);
+		}
+		ImGui::Spacing();
+		SectionTitle(theme, "By where it ran");
+		for (const auto& [client, total] : usageByClient)
+		{
+			ImGui::TextUnformatted(client == "chat" ? "This app's chat" : client == "cli" ? "rs (command line)" : client == "mcp" ? "MCP clients" : client.c_str());
+			ImGui::SameLine(theme.metrics.Scaled(220.0f));
+			ImGui::TextColored(muted, "%s tokens", thousands(total).c_str());
+		}
+		ImGui::Spacing();
+		ImGui::TextColored(muted, "Per part (Small, Standard, Strong) once runs record which model played it.");
 	}
 
 	void GUI_RedSquirrelSettings::DrawChanges(const RedSquirrelTheme& theme)
