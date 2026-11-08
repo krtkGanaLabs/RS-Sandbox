@@ -173,6 +173,7 @@ namespace redsquirrel
 			{
 				TitleText(theme, kSections[section]);
 				ImGui::Spacing();
+				ImGui::PushTextWrapPos(0.0f);   // explanations wrap at the page edge
 				switch (section)
 				{
 				case 0: DrawModels(theme); break;
@@ -182,6 +183,7 @@ namespace redsquirrel
 				case 5: DrawUsage(theme); break;
 				default: DrawAppearance(theme); break;
 				}
+				ImGui::PopTextWrapPos();
 			}
 			ImGui::EndChild();
 		}
@@ -250,11 +252,12 @@ namespace redsquirrel
 		int removeAt = -1;
 		if (ImGui::BeginTable("##RedSquirrelModels", 8, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
-			ImGui::TableSetupColumn("Name");
-			ImGui::TableSetupColumn("Kind");
-			ImGui::TableSetupColumn("Address");
-			ImGui::TableSetupColumn("Model");
-			ImGui::TableSetupColumn("Key variable");
+			// Shares of the width: the address is the longest, the name the shortest.
+			ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+			ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthStretch, 1.3f);
+			ImGui::TableSetupColumn("Address", ImGuiTableColumnFlags_WidthStretch, 2.6f);
+			ImGui::TableSetupColumn("Model", ImGuiTableColumnFlags_WidthStretch, 1.7f);
+			ImGui::TableSetupColumn("Key variable", ImGuiTableColumnFlags_WidthStretch, 1.7f);
 			ImGui::TableSetupColumn("Tools", ImGuiTableColumnFlags_WidthFixed);
 			ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
 			ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
