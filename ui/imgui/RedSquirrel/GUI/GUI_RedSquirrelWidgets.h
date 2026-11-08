@@ -65,6 +65,9 @@ namespace redsquirrel
 	// Text that acts as a link: accent colour, underline and hand cursor on hover. Optional font (code names).
 	bool Link(const RedSquirrelTheme& theme, const char* id, const char* text, ImFont* font = nullptr);
 
+	// A page title: the current font, larger (the spec's 20 px over a 14 px body).
+	void TitleText(const RedSquirrelTheme& theme, const char* text);
+
 	// Section heading in the spec's type: 15 px semibold feel, with space above.
 	void SectionTitle(const RedSquirrelTheme& theme, const char* text);
 

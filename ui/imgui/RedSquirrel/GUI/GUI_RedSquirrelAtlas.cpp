@@ -303,7 +303,8 @@ namespace redsquirrel
 		const float cardWidth = twoColumns ? (width - gap) * 0.5f : width;
 		for (std::size_t index = 0; index < sections.size(); ++index)
 		{
-			ImGui::PushID(static_cast<int>(index));
+			// The id is the section's own: two cards with one id would be one card, the second appended to the first.
+			ImGui::PushID(sections[index]->id.empty() ? sections[index]->title.c_str() : sections[index]->id.c_str());
 			if (twoColumns && index % 2 == 1)
 				ImGui::SameLine(0.0f, gap);
 			const bool last = index + 1 == sections.size();
@@ -595,7 +596,7 @@ namespace redsquirrel
 		const bool codeTitle = page.kind != "overview" && page.kind != "module";
 		if (codeTitle)
 			PushCode();
-		ImGui::TextUnformatted(page.title.c_str());
+		TitleText(theme, page.title.c_str());
 		if (codeTitle)
 			PopCode();
 		if (!page.subtitle.empty())

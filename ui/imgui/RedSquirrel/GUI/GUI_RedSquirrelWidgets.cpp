@@ -372,6 +372,20 @@ namespace redsquirrel
 		return clicked;
 	}
 
+	void TitleText(const RedSquirrelTheme& theme, const char* text)
+	{
+		const float scale = theme.metrics.fontTitle > 0.0f && theme.metrics.fontBody > 0.0f ? 20.0f / theme.metrics.fontBody : 1.4f;
+#if IMGUI_VERSION_NUM >= 19200
+		ImGui::PushFont(nullptr, ImGui::GetFontSize() * scale);
+		ImGui::TextUnformatted(text);
+		ImGui::PopFont();
+#else
+		ImGui::SetWindowFontScale(scale);
+		ImGui::TextUnformatted(text);
+		ImGui::SetWindowFontScale(1.0f);
+#endif
+	}
+
 	void SectionTitle(const RedSquirrelTheme& theme, const char* text)
 	{
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
