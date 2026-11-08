@@ -2,12 +2,14 @@
 
 #include <functional>
 
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelGraphCanvas.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelFileMap.h"
 #include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelMarkdown.h"
@@ -30,6 +32,7 @@ namespace redsquirrel
 		std::vector<MarkdownBlock> blocks;    // the description, parsed once
 		std::vector<DiffRow> body;            // a function's lines, cut from the file when it is first opened
 		bool bodyReady = false;
+		bool open = false;                    // its row under "Inside" shows the flow, the paths or the code
 		int view = 0;                         // opened: 0 flow, 1 how you get here, 2 code
 		bool flowReady = false;
 		int flowBranches = 0;
@@ -62,6 +65,8 @@ namespace redsquirrel
 		std::vector<ThreadNote> threads;
 		CodeLines picked;
 		FileMap map;
+		AtlasPage page;                                     // the file's Atlas page: who uses it, what it uses
+		std::set<std::string> shownInFull;                  // groups and cards opened past their first rows
 		std::unordered_map<std::string, size_t> entryOf;   // a function's name -> its outline entry
 		std::string expandName;                             // a box clicked in the picture: open this row and scroll to it
 		bool scrollToExpand = false;
@@ -85,8 +90,9 @@ namespace redsquirrel
 		void DrawTab(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawPicked(const RedSquirrelTheme& theme, CodeTab& tab);
-		void DrawFileMap(const RedSquirrelTheme& theme, CodeTab& tab);
-		void DrawFunctionRow(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry, const FileMapFunction& stats);
+		void DrawFileCard(const RedSquirrelTheme& theme, CodeTab& tab, const AtlasSection& section, float width);
+		void DrawInsideRow(const RedSquirrelTheme& theme, CodeTab& tab, const FileMapRow& row, OutlineEntry* entry);
+		void DrawOpenedFunction(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry);
 		void DrawFlow(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry);
 		void DrawPaths(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry);
 		void EnsureBody(const CodeTab& tab, OutlineEntry& entry) const;

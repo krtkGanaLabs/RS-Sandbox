@@ -344,8 +344,9 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
         // Each class, function and data member with one line on what it does, made from the code alone (works offline).
         Json outline = Json::array();
         RSCore& core = RSCore::Instance();
-        for (const SymbolDescription& symbol : DescribeFile(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath,
-                 core.Settings().retrieval.minEdgeConfidence))
+        const double minConfidence = core.Settings().retrieval.minEdgeConfidence;
+        const std::vector<SymbolDescription> described = DescribeFile(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath, minConfidence);
+        for (const SymbolDescription& symbol : described)
             outline.push_back({ { "name", symbol.qualifiedName }, { "kind", symbol.kind }, { "start_line", symbol.startLine },
                 { "end_line", symbol.endLine }, { "description", symbol.text }, { "source", symbol.source },
                 { "small", symbol.small } });
@@ -357,10 +358,12 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
         handOvers.Bind(1, repoId).Bind(2, relPath);
         while (handOvers.Step())
             threads.push_back({ { "line", handOvers.Int(0) }, { "target", handOvers.Text(1) }, { "kind", handOvers.Text(2) } });
-        // The file as a picture: its jobs, who calls in, where each goes out.
-        const Json map = FileMapToJson(BuildFileMap(core.GetDatabase(), repoId, relPath, core.Settings().retrieval.minEdgeConfidence));
+        // The file read for a person: its functions by role, and (from its Atlas page) who uses it and what it uses.
+        const Json map = FileMapToJson(BuildFileMap(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath, minConfidence, described));
+        const Json page = AtlasPageToJson(redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), "file", relPath,
+            minConfidence));
         return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "threads", threads },
-            { "map", map }, { "truncated", truncated } },
+            { "map", map }, { "page", page }, { "truncated", truncated } },
             repoId, relPath);
     });
 }
