@@ -42,6 +42,9 @@ namespace redsquirrel
 		// A name from a sentence or the chat: a path opens the file, anything else the symbol.
 		void OpenName(const std::string& name);
 		bool Visible() const { return visible; }
+		// Back and forward across the app: the page shown now ("kind:name", empty when none) and showing one again.
+		std::string CurrentKey() { return tabs.empty() ? std::string() : Current(); }
+		void OpenKey(const std::string& key) { OpenTab(key); }
 		void Show() { visible = true; }
 		void Hide() { visible = false; }
 

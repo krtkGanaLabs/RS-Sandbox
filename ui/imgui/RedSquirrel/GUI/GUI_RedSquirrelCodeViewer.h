@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -51,6 +52,19 @@ namespace redsquirrel
 		std::vector<MarkdownBlock> blocks;   // "Line 99 hands `RunAnt` to another thread."
 	};
 
+	// Where the code panel is: a file, summary or code, the line shown, the function opened in the summary.
+	struct CodePlace
+	{
+		std::string relPath;
+		int view = 0;
+		int line = 0;
+		std::string opened;
+		bool operator==(const CodePlace& other) const
+		{
+			return relPath == other.relPath && view == other.view && line == other.line && opened == other.opened;
+		}
+	};
+
 	struct CodeTab
 	{
 		std::string relPath;
@@ -69,6 +83,7 @@ namespace redsquirrel
 		std::set<std::string> shownInFull;                  // groups and cards opened past their first rows
 		std::unordered_map<std::string, size_t> entryOf;   // a function's name -> its outline entry
 		std::string expandName;                             // a box clicked in the picture: open this row and scroll to it
+		std::string lastOpened;                             // the function opened last in the summary, for back and forward
 		bool scrollToExpand = false;
 	};
 
@@ -85,6 +100,9 @@ namespace redsquirrel
 		void SetCodeFont(ImFont* font) { codeFont = font; }
 		// Where "Show in Atlas" goes: the side panel's page for the file.
 		void SetShowInAtlas(std::function<void(const std::string&)> show) { showInAtlas = std::move(show); }
+		// Back and forward: where the panel is now (empty when no file is shown), and going back to a place.
+		std::optional<CodePlace> CurrentPlace() const;
+		void Restore(const CodePlace& place);
 
 	private:
 		void DrawTab(const RedSquirrelTheme& theme, CodeTab& tab);
@@ -102,6 +120,7 @@ namespace redsquirrel
 		std::string repoId;
 		std::vector<CodeTab> tabs;
 		std::string selectRelPath;    // tab to bring to front on the next frame
+		std::string shownRelPath;     // the tab drawn last frame
 		bool showOutline = true;
 		bool focusWindow = false;
 		ImFont* codeFont = nullptr;

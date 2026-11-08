@@ -36,6 +36,7 @@ namespace redsquirrel
 			atlas.Open("overview", "");
 		});
 		navigator.SetOpenFlows([this] { showFlows = true; });
+		navigator.SetHistory([this](int step) { GoHistory(step); }, [this](int step) { return CanGoHistory(step); });
 		navigator.SetShowInAtlas([this](const std::string& relPath)
 		{
 			showAtlas = true;
@@ -169,6 +170,57 @@ namespace redsquirrel
 #endif
 	}
 
+	void GUI_RedSquirrelMainWindow::RememberPlaces()
+	{
+		constexpr std::size_t kMostPlaces = 200;
+		const auto remember = [&](Place place)
+		{
+			if (!history.empty())
+				history.resize(historyAt + 1);   // a new place after going back drops the way forward
+			history.push_back(std::move(place));
+			if (history.size() > kMostPlaces)
+				history.erase(history.begin());
+			historyAt = history.size() - 1;
+		};
+		if (const std::optional<CodePlace> now = code.CurrentPlace(); now && (!lastCode || !(*lastCode == *now)))
+		{
+			lastCode = now;
+			remember({ false, *now, {} });
+		}
+		if (const std::string key = atlas.CurrentKey(); !key.empty() && key != lastAtlas)
+		{
+			lastAtlas = key;
+			remember({ true, {}, key });
+		}
+	}
+
+	bool GUI_RedSquirrelMainWindow::CanGoHistory(int step) const
+	{
+		return (step < 0 ? historyAt > 0 : historyAt + 1 < history.size());
+	}
+
+	void GUI_RedSquirrelMainWindow::GoHistory(int step)
+	{
+		if (!CanGoHistory(step))
+			return;
+		historyAt = step < 0 ? historyAt - 1 : historyAt + 1;
+		const Place& place = history[historyAt];
+		if (place.atlas)
+		{
+			lastAtlas = place.atlasKey;   // seen already: going there is not a new place
+			showAtlas = true;
+			atlas.Show();
+			atlas.OpenKey(place.atlasKey);
+			ImGui::SetWindowFocus("###RedSquirrel/Atlas");
+		}
+		else
+		{
+			lastCode = place.code;
+			showCode = true;
+			code.Restore(place.code);
+		}
+	}
+
 	void GUI_RedSquirrelMainWindow::DrawMenuContents()
 	{
 		ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
@@ -200,6 +252,12 @@ namespace redsquirrel
 		PumpEvents();
 		theme->Refresh();
 		const RedSquirrelTheme& current = theme->Current();
+		// Back and forward from anywhere: Alt+Left / Alt+Right and the mouse's side buttons.
+		const ImGuiIO& io = ImGui::GetIO();
+		if ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX1, false))
+			GoHistory(-1);
+		if ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX2, false))
+			GoHistory(1);
 		const StyleScope style(current);   // the RedSquirrel look for its own windows only
 		// A panel that takes long to draw is named in the log, at most once a second each: a frozen window shows where.
 		const auto timed = [](const char* panel, const auto& draw)
@@ -236,6 +294,7 @@ namespace redsquirrel
 		if (showFlows)
 			flowEditor.Draw(current, &showFlows);
 		settings.Draw(current);
+		RememberPlaces();
 	}
 
 	void GUI_RedSquirrelMainWindow::BuildDefaultLayout(unsigned int dockspaceId)

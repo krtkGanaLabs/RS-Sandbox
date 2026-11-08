@@ -1,5 +1,9 @@
 #pragma once
 
+#include <vector>
+
+#include <optional>
+
 #include <memory>
 
 #include "GUI_RedSquirrelFlowEditor.h"
@@ -33,6 +37,20 @@ namespace redsquirrel
 		void PumpEvents();
 		void BuildDefaultLayout(unsigned int dockspaceId);
 		void DrawHeaderBar();
+		// Back and forward across the app: every place the code panel or the Atlas showed, in order.
+		struct Place
+		{
+			bool atlas = false;
+			CodePlace code;
+			std::string atlasKey;
+		};
+		void RememberPlaces();
+		void GoHistory(int step);
+		bool CanGoHistory(int step) const;
+		std::vector<Place> history;
+		std::size_t historyAt = 0;
+		std::optional<CodePlace> lastCode;
+		std::string lastAtlas;
 		void LoadTrace(const std::string& traceId);
 
 		RedSquirrelBridge& bridge;

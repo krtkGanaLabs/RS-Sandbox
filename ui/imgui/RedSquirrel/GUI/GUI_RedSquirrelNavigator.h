@@ -65,6 +65,8 @@ namespace redsquirrel
 		// The links at the foot of the side bar.
 		void SetOpenAtlas(std::function<void()> open) { openAtlas = std::move(open); }
 		void SetOpenFlows(std::function<void()> open) { openFlows = std::move(open); }
+		// The app's back and forward: `step` is -1 or +1; `can` says whether that step exists.
+		void SetHistory(std::function<void(int)> go, std::function<bool(int)> can) { goHistory = std::move(go); canHistory = std::move(can); }
 		GUI_RedSquirrelNavigator(RedSquirrelBridge& bridge, GUI_RedSquirrelChat& chat, GUI_RedSquirrelCodeViewer& code,
 			RedSquirrelCoreSession& session, std::function<void()> openSettings);
 
@@ -99,6 +101,8 @@ namespace redsquirrel
 		std::function<void(const std::string&)> showInAtlas;
 		std::function<void()> openAtlas;
 		std::function<void()> openFlows;
+		std::function<void(int)> goHistory;
+		std::function<bool(int)> canHistory;
 
 		NavigatorSection active = NavigatorSection::Chats;
 		std::array<bool, static_cast<size_t>(NavigatorSection::Count)> poppedOut{};

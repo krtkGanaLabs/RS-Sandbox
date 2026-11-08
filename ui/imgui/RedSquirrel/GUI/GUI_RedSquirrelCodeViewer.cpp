@@ -117,6 +117,41 @@ namespace redsquirrel
 		focusWindow = true;
 	}
 
+	std::optional<CodePlace> GUI_RedSquirrelCodeViewer::CurrentPlace() const
+	{
+		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == shownRelPath; });
+		if (tab == tabs.end())
+			return std::nullopt;
+		return CodePlace{ tab->relPath, tab->view, tab->view == 1 ? tab->highlightLine : 0, tab->view == 0 ? tab->lastOpened : std::string() };
+	}
+
+	void GUI_RedSquirrelCodeViewer::Restore(const CodePlace& place)
+	{
+		if (repoId.empty())
+			return;
+		auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == place.relPath; });
+		if (tab == tabs.end())
+		{
+			CodeTab fresh;
+			fresh.relPath = place.relPath;
+			tabs.push_back(std::move(fresh));
+			tab = tabs.end() - 1;
+			bridge.ViewFile(repoId, place.relPath);
+		}
+		tab->view = place.view;
+		tab->highlightLine = place.line;
+		tab->scrollToLine = place.line;
+		tab->lastOpened = place.opened;
+		if (!place.opened.empty())
+		{
+			tab->expandName = place.opened;
+			tab->scrollToExpand = true;
+		}
+		selectRelPath = place.relPath;
+		shownRelPath = place.relPath;
+		focusWindow = true;
+	}
+
 	void GUI_RedSquirrelCodeViewer::OnEvent(const Event& event)
 	{
 		if (event.type == EventType::CallerPaths && event.ctxRepo == repoId)
@@ -500,10 +535,19 @@ namespace redsquirrel
 		const float rowWidth = ImGui::GetContentRegionAvail().x;
 		const bool wanted = entry != nullptr && tab.expandName == row.name;
 		if (wanted)
+		{
 			entry->open = true;
+			tab.lastOpened = entry->name;
+		}
 		const bool opened = entry != nullptr && entry->open;
 		if (ImGui::Selectable("##inside", opened, ImGuiSelectableFlags_AllowOverlap, ImVec2(rowWidth, rowHeight)) && entry != nullptr)
+		{
 			entry->open = !entry->open;
+			if (entry->open)
+				tab.lastOpened = entry->name;
+			else if (tab.lastOpened == entry->name)
+				tab.lastOpened.clear();
+		}
 		if (wanted && tab.scrollToExpand)
 		{
 			ImGui::SetScrollHereY(0.1f);
@@ -714,6 +758,7 @@ namespace redsquirrel
 				const ImGuiTabItemFlags flags = tab.relPath == selectRelPath ? ImGuiTabItemFlags_SetSelected : 0;
 				if (ImGui::BeginTabItem(label.c_str(), &open, flags))
 				{
+					shownRelPath = tab.relPath;
 					DrawTab(theme, tab);
 					ImGui::EndTabItem();
 				}

@@ -585,11 +585,23 @@ namespace redsquirrel
 			// Chats | Files | Memory, as in the design; Files holds the projects and the tree.
 			static const char* const kTabs[] = { "Chats", "Files", "Memory" };
 			int tab = active == NavigatorSection::Chats ? 0 : active == NavigatorSection::Memory ? 2 : 1;
-			const float width = ImGui::GetContentRegionAvail().x;
-			ImGui::PushItemWidth(width);
 			if (SegmentedControl(theme, "##sections", kTabs, 3, &tab))
 				active = tab == 0 ? NavigatorSection::Chats : tab == 2 ? NavigatorSection::Memory : NavigatorSection::Explorer;
-			ImGui::PopItemWidth();
+			// Back and forward for the whole app: files, summary or code, opened functions, Atlas pages.
+			if (goHistory && canHistory)
+			{
+				const float button = ImGui::GetFrameHeight();
+				ImGui::SameLine(ImGui::GetContentRegionMax().x - button * 2.0f - ImGui::GetStyle().ItemSpacing.x);
+				ImGui::BeginDisabled(!canHistory(-1));
+				if (IconButton("##back", ICON_FA_ARROW_LEFT, "Back (Alt+Left)"))
+					goHistory(-1);
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				ImGui::BeginDisabled(!canHistory(1));
+				if (IconButton("##forward", ICON_FA_ARROW_RIGHT, "Forward (Alt+Right)"))
+					goHistory(1);
+				ImGui::EndDisabled();
+			}
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			const float footHeight = ImGui::GetFrameHeightWithSpacing() * 3.0f + theme.metrics.Space(3);
 			if (ImGui::BeginChild("##section", ImVec2(0.0f, -footHeight)))
