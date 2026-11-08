@@ -12,6 +12,7 @@
 
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelAtlasPage.h"
+#include "RedSquirrelDescriber.h"
 #include "RedSquirrelSequence.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
@@ -339,11 +340,13 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
                 spans.push_back(std::move(row));
             }
         }
+        // Each class, function and data member with one line on what it does, made from the code alone (works offline).
         Json outline = Json::array();
-        if (const std::optional<FileRecord> record = RSCore::Instance().Files().GetByPath(repoId, relPath)) {
-            for (const SymbolRecord& symbol : RSCore::Instance().Symbols().ForFile(record->id))
-                outline.push_back({ { "name", symbol.qualifiedName }, { "kind", symbol.kind }, { "start_line", symbol.startLine } });
-        }
+        RSCore& core = RSCore::Instance();
+        for (const SymbolDescription& symbol : DescribeFile(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath,
+                 core.Settings().retrieval.minEdgeConfidence))
+            outline.push_back({ { "name", symbol.qualifiedName }, { "kind", symbol.kind }, { "start_line", symbol.startLine },
+                { "end_line", symbol.endLine }, { "description", symbol.text }, { "source", symbol.source } });
         return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "truncated", truncated } },
             repoId, relPath);
     });
