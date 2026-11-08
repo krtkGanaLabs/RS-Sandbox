@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 #include <string>
+#include <string_view>
 
 #include <map>
 
@@ -242,11 +243,17 @@ namespace redsquirrel
 		PumpEvents();
 		theme->Refresh();
 		const RedSquirrelTheme& current = theme->Current();
-		// Back and forward from anywhere: Alt+Left / Alt+Right and the mouse's side buttons.
+		// Back and forward: Alt+Left / Alt+Right and the mouse's side buttons. Standalone, from anywhere; inside
+		// a host only while a RedSquirrel window has the focus or the mouse, so APACE's own panels keep those keys.
 		const ImGuiIO& io = ImGui::GetIO();
-		if ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX1, false))
+		const auto ours = [](const ImGuiWindow* window)
+		{
+			return (window != nullptr && window->RootWindow != nullptr && std::string_view(window->RootWindow->Name).find("###RedSquirrel/") != std::string_view::npos);
+		};
+		const bool forUs = standalone || ours(GImGui->NavWindow) || ours(GImGui->HoveredWindow);
+		if (forUs && ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX1, false)))
 			atlas.Step(-1);
-		if ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX2, false))
+		if (forUs && ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX2, false)))
 			atlas.Step(1);
 		const StyleScope style(current);   // the RedSquirrel look for its own windows only
 		// A panel that takes long to draw is named in the log, at most once a second each: a frozen window shows where.
