@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <string>
 #include <vector>
 
 #include "imgui.h"
@@ -10,4 +12,20 @@ namespace redsquirrel
 {
 	// Draws parsed Markdown into `width` pixels. `codeFont` may be null (the current font is used).
 	void DrawMarkdown(const RedSquirrelTheme& theme, const std::vector<MarkdownBlock>& blocks, float width, ImFont* codeFont);
+
+	// What a click on an `inline code` name does (open it in the side panel). Empty: names are plain text. UI thread only.
+	void SetInlineCodeAction(std::function<void(const std::string&)> action);
+
+	// Swaps the action while it lives, e.g. the side panel moves forward in its tab instead of opening another.
+	class ScopedInlineCodeAction
+	{
+	public:
+		explicit ScopedInlineCodeAction(std::function<void(const std::string&)> action);
+		~ScopedInlineCodeAction();
+		ScopedInlineCodeAction(const ScopedInlineCodeAction&) = delete;
+		ScopedInlineCodeAction& operator=(const ScopedInlineCodeAction&) = delete;
+
+	private:
+		std::function<void(const std::string&)> previous;
+	};
 }

@@ -55,6 +55,7 @@ namespace redsquirrel
 		bool showFlows = false;
 		bool darkStyle = true;
 		bool layoutChecked = false;
+		bool resetLayout = false;       // View > Reset layout: build the default arrangement again
 		bool quitRequested = false;
 	};
 }

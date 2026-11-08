@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 
 #include "IconsFontAwesome7.h"
+#include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "imgui_internal.h"   // DockBuilder, for the first-run layout only
 
@@ -18,6 +19,8 @@ namespace redsquirrel
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
 		atlas.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
+		// A code name in the chat (or anywhere Markdown is drawn) opens in the side panel, in its own tab.
+		SetInlineCodeAction([this](const std::string& name) { atlas.OpenName(name); });
 		navigator.SetShowInAtlas([this](const std::string& relPath)
 		{
 			showAtlas = true;
@@ -130,7 +133,15 @@ namespace redsquirrel
 		ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
 		ImGui::MenuItem(ICON_FA_FOLDER_TREE "  Navigator", nullptr, &showNavigator);
 		ImGui::MenuItem(ICON_FA_FILE_CODE "  Code", nullptr, &showCode);
-		ImGui::MenuItem(ICON_FA_MAP "  Atlas", nullptr, &showAtlas);
+		if (ImGui::MenuItem(ICON_FA_MAP "  Side panel (Atlas)", nullptr, atlas.Visible()))
+		{
+			if (atlas.Visible())
+				atlas.Hide();
+			else
+				atlas.Show();
+		}
+		if (ImGui::MenuItem(ICON_FA_TABLE_COLUMNS "  Reset layout"))
+			resetLayout = true;
 		ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Flows", nullptr, &showFlows);
 		ImGui::Separator();
 		const bool canUndo = chat.CanUndo();
@@ -177,17 +188,20 @@ namespace redsquirrel
 	{
 #ifdef IMGUI_HAS_DOCK
 		ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspaceId);
-		if (node != nullptr && node->IsSplitNode())
-			return;   // the person's saved layout wins
+		if (node != nullptr && node->IsSplitNode() && !resetLayout)
+			return;   // the person's saved layout wins, until they ask for the default again
+		resetLayout = false;
 		ImGui::DockBuilderRemoveNode(dockspaceId);
 		ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
 		ImGui::DockBuilderSetNodeSize(dockspaceId, ImGui::GetMainViewport()->WorkSize);
+		// Explorer on the left, the chat in the middle, the side panel (Atlas, with Code behind it) on the right.
 		ImGuiID chatNode = dockspaceId;
-		const ImGuiID leftNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Left, 0.24f, nullptr, &chatNode);
+		const ImGuiID leftNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Left, 0.20f, nullptr, &chatNode);
+		const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Navigator", leftNode);
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Code", chatNode);
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);   // docked last, so the chat tab is in front
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Code", sideNode);
+		ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		ImGui::DockBuilderFinish(dockspaceId);
 #else
 		(void)dockspaceId;
@@ -225,7 +239,7 @@ namespace redsquirrel
 #ifdef IMGUI_HAS_DOCK
 		DrawStatusStrip();
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
-		if (!layoutChecked)
+		if (!layoutChecked || resetLayout)
 		{
 			layoutChecked = true;
 			BuildDefaultLayout(dockspaceId);

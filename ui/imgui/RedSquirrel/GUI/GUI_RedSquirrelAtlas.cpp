@@ -57,8 +57,8 @@ namespace redsquirrel
 		repoId = newRepoId;
 		pages.clear();
 		asked.clear();
-		history = { Key("overview", "") };
-		historyAt = 0;
+		tabs.clear();
+		OpenTab(Key("overview", ""));
 		explainedFor.clear();
 		flowFor.clear();
 	}
@@ -75,14 +75,63 @@ namespace redsquirrel
 		return nullptr;
 	}
 
+	GUI_RedSquirrelAtlas::Tab* GUI_RedSquirrelAtlas::Active()
+	{
+		for (Tab& tab : tabs)
+			if (tab.id == activeTab)
+				return &tab;
+		return nullptr;
+	}
+
+	std::string GUI_RedSquirrelAtlas::Current()
+	{
+		const Tab* tab = Active();
+		return (tab == nullptr ? std::string() : tab->history[tab->at]);
+	}
+
 	void GUI_RedSquirrelAtlas::Navigate(const std::string& key)
 	{
-		if (!history.empty() && history[historyAt] == key)
+		Tab* tab = Active();
+		if (tab == nullptr)
+		{
+			OpenTab(key);
 			return;
-		history.resize(history.empty() ? 0 : historyAt + 1);
-		history.push_back(key);
-		historyAt = history.size() - 1;
-		functionView = 0;
+		}
+		if (tab->history[tab->at] == key)
+			return;
+		tab->history.resize(tab->at + 1);
+		tab->history.push_back(key);
+		tab->at = tab->history.size() - 1;
+		tab->view = 0;
+	}
+
+	void GUI_RedSquirrelAtlas::OpenTab(const std::string& key)
+	{
+		visible = true;
+		selectActive = true;
+		for (const Tab& tab : tabs)
+			if (tab.history[tab.at] == key)
+			{
+				activeTab = tab.id;
+				return;
+			}
+		tabs.push_back({ nextTabId, { key }, 0, 0 });
+		activeTab = nextTabId++;
+	}
+
+	std::string GUI_RedSquirrelAtlas::KeyForName(const std::string& name)
+	{
+		std::string trimmed = name;
+		if (trimmed.size() > 2 && trimmed.compare(trimmed.size() - 2, 2, "()") == 0)
+			trimmed.resize(trimmed.size() - 2);
+		const bool path = trimmed.find('/') != std::string::npos || trimmed.find(".c") != std::string::npos || trimmed.find(".h") != std::string::npos;
+		return Key(path ? "file" : "symbol", trimmed);
+	}
+
+	void GUI_RedSquirrelAtlas::OpenName(const std::string& name)
+	{
+		OpenTab(KeyForName(name));
+		ImGui::SetWindowFocus("###RedSquirrel/Atlas");
 	}
 
 	void GUI_RedSquirrelAtlas::Follow(const AtlasRow& row)
@@ -95,7 +144,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::Open(const std::string& kind, const std::string& name)
 	{
-		Navigate(Key(kind, name));
+		OpenTab(Key(kind, name));
 		ImGui::SetWindowFocus("###RedSquirrel/Atlas");
 	}
 
@@ -106,7 +155,8 @@ namespace redsquirrel
 		else if (kind == "call_flow" || kind == "impact" || kind == "class_tree")
 		{
 			Open("symbol", target);
-			functionView = kind == "impact" ? 2 : 0;
+			if (Tab* tab = Active())
+				tab->view = kind == "impact" ? 2 : 0;
 		}
 		else
 			Open("overview", "");
@@ -168,7 +218,9 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::Draw(const RedSquirrelTheme& theme)
 	{
-		if (!ImGui::Begin(ICON_FA_MAP "  Atlas###RedSquirrel/Atlas"))
+		if (!visible)
+			return;   // hidden, its tabs kept; the chat's links or the View menu bring it back
+		if (!ImGui::Begin(ICON_FA_MAP "  Atlas###RedSquirrel/Atlas", &visible))
 		{
 			ImGui::End();
 			return;
@@ -179,12 +231,23 @@ namespace redsquirrel
 			ImGui::End();
 			return;
 		}
+		DrawTabs(theme);
+		if (Active() == nullptr)
+		{
+			ImGui::Spacing();
+			ImGui::TextDisabled("Nothing open. Click a name in the chat, or right-click a file in the Explorer and choose Show in Atlas.");
+			if (ImGui::Button(ICON_FA_MAP "  Project overview"))
+				OpenTab(Key("overview", ""));
+			ImGui::End();
+			return;
+		}
 		DrawBar(theme);
 		ImGui::Separator();
 		if (ImGui::BeginChild("##atlasPage", ImVec2(0, 0), ImGuiChildFlags_None))
 		{
-			const std::string key = history.empty() ? Key("overview", "") : history[historyAt];
-			if (const AtlasPage* page = Page(key))
+			// Names in this page's sentences move forward in this tab, like links on a web page.
+			const ScopedInlineCodeAction inTab([this](const std::string& name) { Navigate(KeyForName(name)); });
+			if (const AtlasPage* page = Page(Current()))
 				DrawPage(theme, *page);
 			else
 				ImGui::TextDisabled("Reading the index...");
@@ -193,24 +256,68 @@ namespace redsquirrel
 		ImGui::End();
 	}
 
+	void GUI_RedSquirrelAtlas::DrawTabs(const RedSquirrelTheme&)
+	{
+		if (!ImGui::BeginTabBar("##sideTabs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_FittingPolicyScroll))
+			return;
+		int closed = 0;
+		for (const Tab& tab : tabs)
+		{
+			const std::string key = tab.history[tab.at];
+			const auto loaded = pages.find(key);
+			std::string label = loaded != pages.end() && !loaded->second.title.empty() ? loaded->second.title : key.substr(key.find(':') + 1);
+			if (key.rfind("overview:", 0) == 0)
+				label = "Overview";
+			if (label.size() > 32)
+				label = "..." + label.substr(label.size() - 29);
+			label += "###tab" + std::to_string(tab.id);
+			bool open = true;
+			const ImGuiTabItemFlags flags = selectActive && tab.id == activeTab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+			if (ImGui::BeginTabItem(label.c_str(), &open, flags))
+			{
+				if (!selectActive)
+					activeTab = tab.id;
+				ImGui::EndTabItem();
+			}
+			if (!open)
+				closed = tab.id;
+		}
+		selectActive = false;
+		ImGui::EndTabBar();
+		if (closed != 0)
+		{
+			// The closed tab goes; the one before it (or after, at the start) takes its place.
+			const auto found = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& tab) { return tab.id == closed; });
+			const std::size_t index = static_cast<std::size_t>(found - tabs.begin());
+			tabs.erase(found);
+			if (activeTab == closed && !tabs.empty())
+			{
+				activeTab = tabs[index > 0 ? index - 1 : 0].id;
+				selectActive = true;
+			}
+		}
+	}
+
 	void GUI_RedSquirrelAtlas::DrawBar(const RedSquirrelTheme& theme)
 	{
-		ImGui::BeginDisabled(historyAt == 0);
+		Tab* tab = Active();
+		ImGui::BeginDisabled(tab->at == 0);
 		if (ImGui::Button(ICON_FA_ARROW_LEFT))
-			--historyAt;
+			--tab->at;
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Back");
 		ImGui::SameLine();
-		ImGui::BeginDisabled(historyAt + 1 >= history.size());
+		ImGui::BeginDisabled(tab->at + 1 >= tab->history.size());
 		if (ImGui::Button(ICON_FA_ARROW_RIGHT))
-			++historyAt;
+			++tab->at;
 		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Forward");
 		ImGui::SameLine();
 
-		// Where you are: overview › module › file › class › function. Each step opens its page.
-		const std::string key = history.empty() ? Key("overview", "") : history[historyAt];
-		const AtlasPage* page = Page(key);
+		// Where you are: overview › module › file › class › function. Each step opens its page in this tab.
+		const AtlasPage* page = Page(Current());
 		if (page != nullptr && !page->location.empty())
 		{
 			for (std::size_t index = 0; index < page->location.size(); ++index)
@@ -240,9 +347,7 @@ namespace redsquirrel
 		if (ImGui::InputTextWithHint("##atlasFind", ICON_FA_MAGNIFYING_GLASS "  Find a class, function or file", find.data(), find.size(),
 				ImGuiInputTextFlags_EnterReturnsTrue) && find[0] != '\0')
 		{
-			const std::string wanted = find.data();
-			const bool path = wanted.find('/') != std::string::npos || wanted.find(".c") != std::string::npos || wanted.find(".h") != std::string::npos;
-			Navigate(Key(path ? "file" : "symbol", wanted));
+			OpenTab(KeyForName(find.data()));   // a search starts a new tab
 		}
 	}
 
@@ -663,12 +768,13 @@ namespace redsquirrel
 				const std::string callers = std::string(page.kind == "field" ? "Uses (" : "Callers (") + std::to_string(page.uses.size()) + ")";
 				const char* labels[] = { callers.c_str(), "Flowchart", "Who depends on it" };
 				const int count = page.kind == "field" ? 1 : 3;
-				functionView = (std::min)(functionView, count - 1);
-				SegmentedControl(theme, "##view", labels, count, &functionView);
+				int& view = Active()->view;
+				view = (std::min)(view, count - 1);
+				SegmentedControl(theme, "##view", labels, count, &view);
 				ImGui::Spacing();
-				if (functionView == 0)
+				if (view == 0)
 					DrawUses(theme, page);
-				else if (functionView == 1)
+				else if (view == 1)
 					DrawFlowchart(theme, page);
 				else
 					DrawImpact(theme, page);

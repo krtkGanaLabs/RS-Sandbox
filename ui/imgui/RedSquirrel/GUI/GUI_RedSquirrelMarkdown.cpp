@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelMarkdown.h"
 
+#include <cctype>
+
 #include <algorithm>
 #include <cfloat>
 #include <string>
@@ -22,6 +24,22 @@ namespace redsquirrel
 			}
 		}
 
+		std::function<void(const std::string&)>& InlineCodeAction()
+		{
+			static std::function<void(const std::string&)> action;
+			return action;
+		}
+
+		// A code run that names something: Colony::Update, AxisBase, src/aco/Colony.cpp; not a snippet like "x + 1".
+		bool NamesSomething(const std::string& text)
+		{
+			if (text.empty() || text.size() > 120)
+				return false;
+			return std::all_of(text.begin(), text.end(), [](char character)
+				{ return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == ':' || character == '/' || character == '.'
+					|| character == '(' || character == ')' || character == '~'; });
+		}
+
 		// Lays the runs out word by word from the cursor, wrapping at `width`; returns the height used.
 		float FlowRuns(const RedSquirrelTheme& theme, const std::vector<InlineRun>& runs, float fontSize, Token baseColor,
 			bool allBold, float width)
@@ -36,6 +54,8 @@ namespace redsquirrel
 			for (const InlineRun& run : runs)
 			{
 				const bool code = (run.style & StyleCode) != 0;
+				const bool link = code && InlineCodeAction() && NamesSomething(run.text);
+				bool hovered = false;
 				const bool bold = allBold || (run.style & StyleBold) != 0;
 				const Token color = code ? Token::SynFunction : (run.style & StyleItalic) ? Token::TextSecondary : baseColor;
 				const char* text = run.text.c_str();
@@ -58,11 +78,26 @@ namespace redsquirrel
 					if (code)
 						drawList->AddRectFilled(ImVec2(x - 1.0f, y), ImVec2(x + wordWidth + 1.0f, y + fontSize + 1.0f),
 							ToU32(theme.Get(Token::Surface2)), 3.0f);
-					drawList->AddText(font, fontSize, ImVec2(x, y), ToU32(theme.Get(color)), text, wordEnd);
+					const bool overWord = link && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + wordWidth, y + fontSize + 1.0f));
+					hovered = hovered || overWord;
+					drawList->AddText(font, fontSize, ImVec2(x, y), ToU32(theme.Get(link ? Token::Accent : color)), text, wordEnd);
+					if (link)
+						drawList->AddLine(ImVec2(x, y + fontSize + 1.0f), ImVec2(x + wordWidth, y + fontSize + 1.0f),
+							ToU32(theme.Get(overWord ? Token::Accent : Token::Border)));
 					if (bold)
 						drawList->AddText(font, fontSize, ImVec2(x + 0.6f, y), ToU32(theme.Get(color)), text, wordEnd);
 					x += wordWidth;
 					text = wordEnd;
+				}
+				if (hovered)
+				{
+					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+					ImGui::SetTooltip("Open %s", run.text.c_str());
+					if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+					{
+						const std::function<void(const std::string&)> action = InlineCodeAction();   // a copy: the action may swap it
+						action(run.text);
+					}
 				}
 			}
 			const float height = y - origin.y + lineHeight;
@@ -162,5 +197,21 @@ namespace redsquirrel
 				break;
 			}
 		}
+	}
+
+	void SetInlineCodeAction(std::function<void(const std::string&)> action)
+	{
+		InlineCodeAction() = std::move(action);
+	}
+
+	ScopedInlineCodeAction::ScopedInlineCodeAction(std::function<void(const std::string&)> action)
+		: previous(InlineCodeAction())
+	{
+		InlineCodeAction() = std::move(action);
+	}
+
+	ScopedInlineCodeAction::~ScopedInlineCodeAction()
+	{
+		InlineCodeAction() = std::move(previous);
 	}
 }
