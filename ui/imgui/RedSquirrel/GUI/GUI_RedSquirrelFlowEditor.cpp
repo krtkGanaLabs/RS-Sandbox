@@ -98,6 +98,37 @@ namespace redsquirrel
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			else
 			{
+				// As in the design: the flows on the left, the open one in the middle, the chosen step on the right.
+				const std::vector<FlowEntry> entries = session.Flows();
+				if (!flow && !entries.empty())
+					Open(entries.front().name);
+				ImGui::BeginChild("##flowList", ImVec2(220.0f, 0.0f), ImGuiChildFlags_Borders);
+				ImGui::TextUnformatted("Flows");
+				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(ICON_FA_PLUS "  New").x - ImGui::GetStyle().FramePadding.x * 2.0f);
+				if (ImGui::SmallButton(ICON_FA_PLUS "  New"))
+				{
+					flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
+					flow->name = "New flow";
+					openName.clear();
+					dirty = true;
+					selected = 0;
+					status.clear();
+				}
+				ImGui::Spacing();
+				for (const FlowEntry& entry : entries)
+				{
+					ImGui::PushID(entry.name.c_str());
+					if (NavRow(theme, "##flowRow", ICON_FA_DIAGRAM_PROJECT, entry.name.c_str(), OriginName(entry.origin).c_str(), entry.name == openName))
+						Open(entry.name);
+					ImGui::PopID();
+				}
+				ImGui::Spacing();
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextDisabled("Every flow is also a command: an LLM or rs mcp can run it as run_flow.");
+				ImGui::PopTextWrapPos();
+				ImGui::EndChild();
+				ImGui::SameLine();
+				ImGui::BeginGroup();
 				DrawToolbar(theme);
 				if (flow)
 				{
@@ -110,6 +141,7 @@ namespace redsquirrel
 					DrawSelected(theme);
 					ImGui::EndChild();
 				}
+				ImGui::EndGroup();
 			}
 		}
 		ImGui::End();
@@ -117,28 +149,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelFlowEditor::DrawToolbar(const RedSquirrelTheme& theme)
 	{
-		const std::vector<FlowEntry> entries = session.Flows();
-		ImGui::SetNextItemWidth(220.0f);
-		if (ImGui::BeginCombo("##flow", openName.empty() ? "Pick a flow" : openName.c_str()))
-		{
-			for (const FlowEntry& entry : entries)
-				if (ImGui::Selectable((entry.name + "  (" + OriginName(entry.origin) + ")").c_str(), entry.name == openName))
-					Open(entry.name);
-			ImGui::EndCombo();
-		}
-		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_PLUS "  New"))
-		{
-			flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
-			flow->name = "New flow";
-			openName.clear();
-			dirty = true;
-			selected = 0;
-			status.clear();
-		}
 		if (!flow)
 			return;
-		ImGui::SameLine();
 		ImGui::SetNextItemWidth(180.0f);
 		dirty |= InputString("##name", flow->name);
 		ImGui::SameLine();
