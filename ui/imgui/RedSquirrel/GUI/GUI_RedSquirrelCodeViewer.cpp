@@ -264,6 +264,7 @@ namespace redsquirrel
 		if (tab == tabs.end())
 			return;   // closed while loading
 		tab->loading = false;
+		tab->documentRead = false;
 		tab->appliedPlace = "\x01";   // the outline is new: apply the place again
 		if (!event.ok)
 		{
@@ -352,8 +353,9 @@ namespace redsquirrel
 			ImGui::SetClipboardText(tab.relPath.c_str());
 		ImGui::SameLine();
 		static const char* const views[] = { "Summary", "Code" };
+		static const char* const documentViews[] = { "Read", "Source" };
 		int view = tab.view;
-		if (SegmentedControl(theme, "##view", views, 2, &view) && view != tab.view)
+		if (SegmentedControl(theme, "##view", IsDocument(tab.relPath) ? documentViews : views, 2, &view) && view != tab.view)
 			Go(tab, view == 1 ? "code:" + std::to_string(tab.highlightLine) : std::string());
 		if (tab.view == 1)
 		{
@@ -674,6 +676,16 @@ namespace redsquirrel
 
 	// The file the way board 2 of the design reads it: what it is, who uses it and what it uses, then what is inside by
 	// role, the main work first in reading order. Each function opens in place to its flowchart, its callers or its code.
+	bool IsDocument(const std::string& relPath)
+	{
+		const std::size_t dot = relPath.find_last_of('.');
+		if (dot == std::string::npos)
+			return false;
+		std::string extension = relPath.substr(dot + 1);
+		std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+		return (extension == "md" || extension == "markdown");
+	}
+
 	void GUI_RedSquirrelCodeViewer::DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
@@ -682,6 +694,24 @@ namespace redsquirrel
 		ImGui::PopStyleVar();
 		if (!visible)
 		{
+			ImGui::EndChild();
+			return;
+		}
+		if (IsDocument(tab.relPath))
+		{
+			// A Markdown file reads as a page: headings, lists, tables and code, links keep their words.
+			if (!tab.documentRead && !tab.loading)
+			{
+				std::string text;
+				for (const DiffRow& row : tab.rows)
+					text += row.text + "\n";
+				tab.document = ParseMarkdown(text);
+				tab.documentRead = true;
+			}
+			const float pageWidth = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(900.0f));
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + pageWidth);
+			DrawMarkdown(theme, tab.document, pageWidth, codeFont);
+			ImGui::PopTextWrapPos();
 			ImGui::EndChild();
 			return;
 		}

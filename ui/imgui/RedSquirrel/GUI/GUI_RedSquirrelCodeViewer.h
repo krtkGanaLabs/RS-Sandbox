@@ -65,6 +65,9 @@ namespace redsquirrel
 		}
 	};
 
+	// A Markdown file: its Summary is the page itself, read as a document.
+	bool IsDocument(const std::string& relPath);
+
 	struct CodeTab
 	{
 		std::string relPath;
@@ -76,6 +79,8 @@ namespace redsquirrel
 		int scrollToLine = 0;
 		int highlightLine = 0;
 		int view = 0;   // 0: summary (each part with its line), 1: the code
+		std::vector<MarkdownBlock> document;   // a Markdown file, read once its lines arrive
+		bool documentRead = false;
 		std::vector<ThreadNote> threads;
 		CodeLines picked;
 		FileMap map;
