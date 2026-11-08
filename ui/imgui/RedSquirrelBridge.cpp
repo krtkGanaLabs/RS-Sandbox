@@ -1,6 +1,7 @@
 #include "RedSquirrelBridge.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <optional>
@@ -16,6 +17,7 @@
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelIds.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelProviderConfig.h"
@@ -181,11 +183,17 @@ void RedSquirrelBridge::WorkerLoop(std::stop_token stop) {
             jobs_.pop_front();
         }
         Event event;
+        const auto started = std::chrono::steady_clock::now();
         try {
             event = job();
         } catch (const std::exception& problem) {
             event = Failure(EventType::Health, problem.what());
         }
+        // A slow answer is named in the log: which request, for what, and how long it took.
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        if (seconds > 0.5)
+            Log(LogLevel::Warning, "Slow request " + std::to_string(static_cast<int>(event.type)) + " (" + event.ctxStr + ") took "
+                + std::to_string(seconds).substr(0, 5) + " s");
         PushEvent(std::move(event));
         in_flight_.fetch_sub(1, std::memory_order_relaxed);
     }

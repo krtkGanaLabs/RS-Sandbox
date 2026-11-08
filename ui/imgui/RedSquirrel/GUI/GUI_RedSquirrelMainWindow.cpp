@@ -1,8 +1,15 @@
 #include "GUI_RedSquirrelMainWindow.h"
 
+#include <string>
+
+#include <map>
+
+#include <chrono>
+
 #include "IconsFontAwesome7.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "RedSquirrelLog.h"
 #include "imgui_internal.h"   // DockBuilder, for the first-run layout only
 
 namespace redsquirrel
@@ -161,8 +168,21 @@ namespace redsquirrel
 		theme->Refresh();
 		const RedSquirrelTheme& current = theme->Current();
 		const StyleScope style(current);   // the RedSquirrel look for its own windows only
+		// A panel that takes long to draw is named in the log, at most once a second each: a frozen window shows where.
+		const auto timed = [](const char* panel, const auto& draw)
+		{
+			static std::map<std::string, double> lastReported;
+			const auto started = std::chrono::steady_clock::now();
+			draw();
+			const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+			if (seconds > 0.25 && ImGui::GetTime() - lastReported[panel] > 1.0)
+			{
+				lastReported[panel] = ImGui::GetTime();
+				Log(LogLevel::Warning, std::string("Slow frame: ") + panel + " took " + std::to_string(seconds).substr(0, 5) + " s");
+			}
+		};
 		if (showNavigator)
-			navigator.Draw(current);
+			timed("Explorer", [&] { navigator.Draw(current); });
 		atlas.SetRepository(navigator.RepositoryId());
 		if (navigator.RepositoryId() != gitRepoId)
 		{
@@ -172,14 +192,14 @@ namespace redsquirrel
 			if (!gitRepoId.empty())
 				bridge.GetGitStatus(gitRepoId);
 		}
-		diffViewer.Draw(current);
+		timed("Diff", [&] { diffViewer.Draw(current); });
 		tracePanel.Draw(current);
 		if (showCode)
-			code.Draw(current);
+			timed("Code", [&] { code.Draw(current); });
 		if (showAtlas)
-			atlas.Draw(current);
+			timed("Atlas", [&] { atlas.Draw(current); });
 		if (showChat)
-			chat.Draw(current);
+			timed("Chat", [&] { chat.Draw(current); });
 		if (showFlows)
 			flowEditor.Draw(current, &showFlows);
 		settings.Draw(current);
