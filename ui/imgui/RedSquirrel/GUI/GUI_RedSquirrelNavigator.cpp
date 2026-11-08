@@ -603,7 +603,8 @@ namespace redsquirrel
 				ImGui::EndDisabled();
 			}
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-			const float footHeight = ImGui::GetFrameHeightWithSpacing() * 3.0f + theme.metrics.Space(3);
+			// The foot's height as drawn last frame (rows and separator vary with the font), so it is never cut.
+			const float footHeight = (std::max)(footDrawnHeight, ImGui::GetFrameHeightWithSpacing() * 3.0f + theme.metrics.Space(3));
 			if (ImGui::BeginChild("##section", ImVec2(0.0f, -footHeight)))
 			{
 				if (poppedOut[static_cast<size_t>(active)])
@@ -616,7 +617,9 @@ namespace redsquirrel
 					DrawChats(theme);
 			}
 			ImGui::EndChild();
+			const float footTop = ImGui::GetCursorPosY();
 			DrawFoot(theme);
+			footDrawnHeight = ImGui::GetCursorPosY() - footTop;
 		}
 		ImGui::End();
 

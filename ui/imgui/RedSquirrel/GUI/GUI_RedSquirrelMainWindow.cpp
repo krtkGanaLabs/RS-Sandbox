@@ -181,7 +181,10 @@ namespace redsquirrel
 			const float buttons = ImGui::CalcTextSize(viewLabel).x + ImGui::CalcTextSize(settingsLabel).x + imguiStyle.FramePadding.x * 4.0f
 				+ imguiStyle.ItemSpacing.x;
 			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x + current.metrics.Scaled(16.0f);
-			ImGui::SameLine(ImGui::GetWindowWidth() - imguiStyle.WindowPadding.x - buttons - statusWidth);
+			// Measured last frame where possible: icon widths and padding differ by font, and an estimate cut "Settings".
+			const float rightWidth = headerRightWidth > 0.0f ? headerRightWidth : buttons + statusWidth;
+			ImGui::SameLine(ImGui::GetWindowWidth() - imguiStyle.WindowPadding.x - rightWidth);
+			const float rightStart = ImGui::GetCursorScreenPos().x;
 			if (!status.empty())
 			{
 				ImGui::TextColored(muted, "%s", status.c_str());
@@ -200,6 +203,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			if (ImGui::Button(settingsLabel))
 				settings.Open();
+			headerRightWidth = ImGui::GetItemRectMax().x - rightStart;
 			const ImVec2 windowPos = ImGui::GetWindowPos();
 			ImGui::GetWindowDrawList()->AddLine(ImVec2(windowPos.x, windowPos.y + height - 1.0f),
 				ImVec2(windowPos.x + ImGui::GetWindowWidth(), windowPos.y + height - 1.0f), ToU32(current.Get(Token::Border)));

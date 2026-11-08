@@ -58,6 +58,7 @@ namespace redsquirrel
 		bool showCode = true;
 		bool showAtlas = true;
 		bool showFlows = false;
+		float headerRightWidth = 0.0f;   // status, View and Settings as drawn last frame
 		bool standalone = false;   // set by Frame(): the app is its own window, not inside a host
 		bool darkStyle = true;
 		bool layoutChecked = false;

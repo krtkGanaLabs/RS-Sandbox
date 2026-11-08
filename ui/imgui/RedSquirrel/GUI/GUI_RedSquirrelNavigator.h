@@ -103,6 +103,7 @@ namespace redsquirrel
 		std::function<void()> openFlows;
 		std::function<void(int)> goHistory;
 		std::function<bool(int)> canHistory;
+		float footDrawnHeight = 0.0f;
 
 		NavigatorSection active = NavigatorSection::Chats;
 		std::array<bool, static_cast<size_t>(NavigatorSection::Count)> poppedOut{};
