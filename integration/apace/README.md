@@ -1,36 +1,72 @@
 # RedSquirrel in APACE
 
-RedSquirrel joins APACE as a **static plugin** (the APACEPlugins pattern): a static library the
-executable links, which registers itself through `StaticPluginRegistry`.
+RedSquirrel joins APACE the way APACE's build system intends plugins to: from its own repository, as
+a **product variant** of APACE. `APACE_RedSquirrel/APACE_RedSquirrel.vcxproj` has the same shape as
+`APACE\APACE\APACE.vcxproj`: it imports `APACE.common.props` (everything APACE builds) and adds
+RedSquirrel on top. RedSquirrel registers itself through `StaticPluginRegistry` like any static plugin.
 
 ## Gates
 
 | Gate | Where |
 |---|---|
-| Developer variant only | Only the developer variant's `APACE.vcxproj` links `RedSquirrelPlugin.lib`. Customer variants never contain the code. |
-| Licence feature | `RedSquirrelPlugin::IsAllowed()`: `LicenseManager::IsValid()` and `HasFeature("ai_assistant")`, checked every frame. The `ai_assistant` feature has to be issued in the licence; APACE already gates `no_password` the same way. |
+| Developer variant only | Only `APACE_RedSquirrel.vcxproj` contains RedSquirrel. Customer variants never name it, so they never contain the code. |
+| Licence feature | `RedSquirrelPlugin::IsAllowed()`: `LicenseManager::IsValid()` and `HasFeature("ai_assistant")`, checked every frame. Licences are RSA-signed and bound to one PC; `ai_assistant` has to be added to the licence generator's feature list and issued. |
 | Human approval | Every edit is a proposal; nothing is written before a person approves it. Applied steps land on an `llmgen/` branch, one commit each. |
 
-## Setting it up
+## Folders
 
-1. Generate a plugin project named `RedSquirrel` with `Template\create_plugin.py` in APACEPlugins.
-2. Replace its `src` with the files in `RedSquirrelPlugin/src`.
-3. Add RedSquirrel's UI sources to the plugin project, so they compile with APACE's flags and
-   **APACE's ImGui** (the same 1.93.0 WIP docking build): everything listed under `RedSquirrelUI`,
-   `RedSquirrelChat`, `RedSquirrelTheme` and `RedSquirrelGearLog` in `ui/imgui/CMakeLists.txt`.
-   Do not add ImGui's own `.cpp` files or the GLFW/OpenGL backends; APACE already has them. APACE's
-   `imconfig.h` defines `IM_VEC2_CLASS_EXTRA` and `IM_VEC4_CLASS_EXTRA`, so these sources must see
-   APACE's `imconfig.h`, never RedSquirrel's copy of ImGui.
-4. Include paths: RedSquirrel's `ui/imgui` folders as in `RedSquirrelUI` and `RedSquirrelChat`, `RSCore`
-   and its folders, nlohmann/json. Link `RSCore.lib`, built from `RSCore/` with
-   `-DSQLITE_DIR=<APACE>/ExternalLibraries/src/SQLite -DSQLITE_FROM_HOST=ON`: RSCore then uses only the
-   header and links against the SQLite that `ExternalLibraries` already compiles, so the executable
-   does not get two copies. Build RSCore as Debug for APACE Debug and Release for Release (APACE uses
-   C++20, v143, `/MDd` and `/MD`).
-5. Fonts: generate the two embedded font headers once (CMake target `RedSquirrelEmbeddedAssets`) and
-   add their folder to the include path. APACE merges Font Awesome 7 like RedSquirrel, so the icons match.
-6. In the developer variant's `APACE.vcxproj` only:
-   `<AdditionalOptions>/WHOLEARCHIVE:RedSquirrelPlugin.lib %(AdditionalOptions)</AdditionalOptions>`
+```
+<repos>\
+  APACE\                         APACE (with the changes below)
+  RedSquirrel\                   this repository, cloned next to APACE
+    integration\apace\
+      APACE_RedSquirrel\          the variant project
+      RedSquirrelPlugin\src\      the plugin glue (IPlugin, StaticPluginRegistry)
+    build-apace\                 RSCore, built against APACE's SQLite and tinyxml2
+```
+
+If RedSquirrel is not next to APACE, set the environment variable `APACE_DIR` to the APACE folder.
+
+## Dependencies
+
+| Library | Inside APACE |
+|---|---|
+| ImGui 1.93.0 WIP docking, GLFW + OpenGL | APACE's |
+| nlohmann/json 3.12.0 | APACE's (the same version) |
+| SQLite 3.46.1 | APACE's, with `SQLITE_ENABLE_FTS5` added (see below) |
+| tinyxml2 9.0 | APACE's |
+| Font Awesome 7 | APACE's (the same icons) |
+| tree-sitter | RedSquirrel's own, inside `RedSquirrelTreeSitter.lib` |
+| WinHTTP, DPAPI, Credential Manager | Windows (`winhttp.lib`, `crypt32.lib`, `advapi32.lib`) |
+
+## Building
+
+1. Make the APACE changes below (FTS5, the two plugin hooks).
+2. Build RSCore once per configuration, against APACE's SQLite and tinyxml2 (in a Developer PowerShell,
+   from the RedSquirrel folder):
+   ```powershell
+   $apace = "..\APACE"
+   cmake -S RSCore -B build-apace -G "Visual Studio 17 2022" -A x64 `
+     -DSQLITE_DIR="$apace\ExternalLibraries\src\SQLite" -DSQLITE_FROM_HOST=ON `
+     -DTINYXML2_FROM_HOST="$apace\ExternalLibraries\src\TinyXML2"
+   cmake --build build-apace --config Debug --target RSCore
+   cmake --build build-apace --config Release --target RSCore
+   ```
+   This leaves `RSCore.lib` and `RedSquirrelTreeSitter.lib` in `build-apace\Debug` and `build-apace\Release`.
+   Only the `RSCore` target: the tests and the `rs` tool link SQLite themselves and are not needed here.
+3. Open `integration\apace\APACE_RedSquirrel\APACE_RedSquirrel.vcxproj` in Visual Studio (or add it to a
+   solution next to APACE's projects) and build Debug or Release x64. Run it like APACE.
+
+What the variant does with RedSquirrel's files:
+- compiles the plugin glue and RedSquirrel's UI sources straight into the executable, so the
+  self-registration is always linked (no `/WHOLEARCHIVE` needed for them);
+- turns APACE's precompiled header off for them (they do not include `pch.h`) and adds `/utf-8`;
+- leaves RedSquirrel's font loader out: inside APACE it draws with APACE's fonts;
+- links `RSCore.lib`, `RedSquirrelTreeSitter.lib`, `winhttp.lib` and `crypt32.lib`.
+
+APACE builds with warnings as errors at `/W3`; RedSquirrel's sources build clean at `/W4`. If APACE's
+headers already define `NOMINMAX` or `WIN32_LEAN_AND_MEAN` and the build reports C4005, remove those
+two from the variant's `PreprocessorDefinitions`.
 
 ## What APACE needs to change
 
@@ -78,6 +114,8 @@ void PluginManager::DrawAllPluginMenus()
 ```
 
 `IPlugin::DrawGui` and `DrawMenu` must not be `const` (the plugin keeps its UI state).
+`GUI.cpp` reaches the manager through `ServiceLocator::GetPluginManager()`, like ModuleManager and
+ResourceManager already do.
 
 Where APACE calls them, in `APACEApp/src/GUI/GUI.cpp`:
 - `DrawAllPluginGui()`: at the end of the window list in `GUI::DrawGui`, after the ImPlot demo line.
