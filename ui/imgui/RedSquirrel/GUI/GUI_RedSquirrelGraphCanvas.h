@@ -19,4 +19,8 @@ namespace redsquirrel
 	// Wheel zooms, right or middle drag pans, left drag moves a node when `editable`
 	// (the node is then pinned). Returns true once when a moved node is let go.
 	bool DrawGraphCanvas(const RedSquirrelTheme& theme, GraphFigure& figure, GraphView& view, ImVec2 size, bool editable);
+
+	// A flowchart (rows top to bottom, branches in columns to the right) spaced by the real size of its boxes, so no
+	// box covers another: each row as tall as its box plus a gap, each column as wide as its widest box plus a gap.
+	void TidyFlowchart(GraphFigure& figure);
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 
@@ -17,7 +18,24 @@ namespace redsquirrel
 				return Token::Info;
 			if (kind == "callee")
 				return Token::Success;
+			// Flowcharts: where it starts, how it leaves, and the jumps, each in its own colour.
+			if (kind == "start")
+				return Token::Accent;
+			if (kind == "return" || kind == "end")
+				return Token::Success;
+			if (kind == "jump")
+				return Token::Warning;
 			return Token::Border;
+		}
+
+		// A light wash of the border colour inside the box, so the kinds read at a glance.
+		Rgba FillFor(const RedSquirrelTheme& theme, const std::string& kind, bool lit)
+		{
+			const Rgba base = theme.Get(lit ? Token::CardEnd : Token::Surface2);
+			const Token border = BorderFor(kind);
+			if (border == Token::Border)
+				return base;
+			return Mix(base, theme.Get(border), 0.16f);
 		}
 
 		// Boxes keep their screen size at every zoom so labels stay readable; only positions scale.
@@ -40,6 +58,60 @@ namespace redsquirrel
 			}
 			view.zoom = std::clamp((std::min)(size.x / (maxX - minX + 240.0f), size.y / (maxY - minY + 120.0f)), 0.2f, 1.5f);
 			view.pan = ImVec2(-(minX + maxX) * 0.5f, -(minY + maxY) * 0.5f);
+			if (view.zoom < 0.85f)
+			{
+				// Too big to fit readably: keep the boxes apart at full size and start at the top; drag to see the rest.
+				view.zoom = 1.0f;
+				const float margin = 150.0f;   // about half a box: the first column starts at the left edge
+				view.pan = ImVec2(maxX - minX + 2.0f * margin > size.x ? -minX - size.x * 0.5f + margin : -(minX + maxX) * 0.5f,
+					-minY - size.y * 0.5f + 40.0f);
+			}
+		}
+	}
+
+	void TidyFlowchart(GraphFigure& figure)
+	{
+		constexpr float kRowGap = 18.0f;
+		constexpr float kColumnGap = 48.0f;
+		constexpr float kRowStep = 64.0f;      // FigureOfFlow's spacing, used only to read the row and column back
+		constexpr float kColumnStep = 300.0f;
+		constexpr std::size_t kLongestLabel = 38;   // a side panel holds two columns of these
+		std::map<int, float> columnWidth;
+		std::map<int, float> rowHeight;
+		for (GraphNode& node : figure.nodes)
+			if (node.label.size() > kLongestLabel)
+			{
+				std::size_t cut = kLongestLabel - 3;
+				while (cut > 0 && (static_cast<unsigned char>(node.label[cut]) & 0xC0) == 0x80)
+					--cut;
+				node.label = node.label.substr(0, cut) + "...";
+			}
+		for (const GraphNode& node : figure.nodes)
+		{
+			const ImVec2 half = NodeHalfSize(node);
+			const int column = static_cast<int>(std::lround(node.x / kColumnStep));
+			const int row = static_cast<int>(std::lround(node.y / kRowStep));
+			columnWidth[column] = (std::max)(columnWidth[column], half.x * 2.0f);
+			rowHeight[row] = (std::max)(rowHeight[row], half.y * 2.0f);
+		}
+		std::map<int, float> columnX;
+		float x = 0.0f;
+		for (const auto& [column, width] : columnWidth)
+		{
+			columnX[column] = x;   // the column's left edge: boxes line up on it
+			x += width + kColumnGap;
+		}
+		std::map<int, float> rowY;
+		float y = 0.0f;
+		for (const auto& [row, height] : rowHeight)
+		{
+			rowY[row] = y + height * 0.5f;
+			y += height + kRowGap;
+		}
+		for (GraphNode& node : figure.nodes)
+		{
+			node.x = columnX[static_cast<int>(std::lround(node.x / kColumnStep))] + NodeHalfSize(node).x;
+			node.y = rowY[static_cast<int>(std::lround(node.y / kRowStep))];
 		}
 	}
 
@@ -164,7 +236,7 @@ namespace redsquirrel
 			const ImVec2 max(at.x + half.x, at.y + half.y);
 			const bool marked = static_cast<int>(index) == view.highlighted;
 			const bool lit = marked || static_cast<int>(index) == hoveredNode || static_cast<int>(index) == view.dragging;
-			drawList->AddRectFilled(min, max, ToU32(theme.Get(lit ? Token::CardEnd : Token::Surface2)), rounding);
+			drawList->AddRectFilled(min, max, ToU32(FillFor(theme, node.kind, lit)), rounding);
 			drawList->AddRect(min, max, ToU32(theme.Get(marked ? Token::Accent : BorderFor(node.kind))), rounding, 0,
 				node.kind == "focus" || marked ? 2.5f : 1.5f);
 			drawList->AddText(ImVec2(min.x + 10.0f, min.y + 6.0f), ToU32(theme.Get(Token::Text)), node.label.c_str());

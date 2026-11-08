@@ -349,21 +349,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelAtlas::DrawBar(const RedSquirrelTheme& theme)
 	{
 		Tab* tab = Active();
-		ImGui::BeginDisabled(tab->at == 0);
-		if (ImGui::Button(ICON_FA_ARROW_LEFT))
-			Step(-1);
-		ImGui::EndDisabled();
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			ImGui::SetTooltip("Back");
-		ImGui::SameLine();
-		ImGui::BeginDisabled(tab->at + 1 >= tab->history.size());
-		if (ImGui::Button(ICON_FA_ARROW_RIGHT))
-			Step(1);
-		ImGui::EndDisabled();
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			ImGui::SetTooltip("Forward");
-		ImGui::SameLine();
-
+		(void)tab;   // back and forward sit in the side bar, for the whole app
 		// Where you are: overview › module › file › class › function. Each step opens its page in this tab.
 		const AtlasPage* page = Page(Current());
 		if (page != nullptr && !page->location.empty())
@@ -389,8 +375,10 @@ namespace redsquirrel
 				}
 			}
 		}
-		const float findWidth = theme.metrics.Scaled(280.0f);
-		ImGui::SameLine((std::max)(ImGui::GetContentRegionMax().x - findWidth, ImGui::GetCursorPosX() + theme.metrics.Space(4)));
+		const float findWidth = (std::min)(theme.metrics.Scaled(260.0f), ImGui::GetContentRegionAvail().x * 0.4f);
+		const float right = ImGui::GetContentRegionMax().x - findWidth;
+		if (ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + theme.metrics.Space(4) < right)
+			ImGui::SameLine(right);   // room beside the location; otherwise on its own line
 		ImGui::SetNextItemWidth(findWidth);
 		if (ImGui::InputTextWithHint("##atlasFind", ICON_FA_MAGNIFYING_GLASS "  Find a class, function or file", find.data(), find.size(),
 				ImGuiInputTextFlags_EnterReturnsTrue) && find[0] != '\0')
@@ -723,6 +711,7 @@ namespace redsquirrel
 			FunctionFlow flow = BuildFunctionFlow(code, page.codeFirstLine);
 			JoinRepeatedReturns(flow);
 			flowFigure = FigureOfFlow(flow);
+			TidyFlowchart(flowFigure);
 			flowCanvas = {};
 			flowBranches = static_cast<int>(std::count_if(flow.steps.begin(), flow.steps.end(),
 				[](const FlowStep& step) { return step.kind == "decision" || step.kind == "loop" || step.kind == "jump"; }));

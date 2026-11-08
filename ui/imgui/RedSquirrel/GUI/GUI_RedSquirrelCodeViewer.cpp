@@ -484,6 +484,7 @@ namespace redsquirrel
 			entry.flowBranches = static_cast<int>(std::count_if(flow.steps.begin(), flow.steps.end(),
 				[](const FlowStep& step) { return step.kind == "decision" || step.kind == "loop" || step.kind == "jump"; }));
 			entry.flow = FigureOfFlow(flow);
+			TidyFlowchart(entry.flow);
 			entry.flowReady = true;
 		}
 		if (entry.flowBranches == 0)
@@ -800,14 +801,37 @@ namespace redsquirrel
 		for (const FileMapGroup& group : tab.map.groups)
 		{
 			ImGui::PushID(group.id.c_str());
+			// Each role has its colour: a stripe down the card and a dot by its name.
+			const Token roleColour = group.id == "main" ? Token::Accent : group.id == "setup" ? Token::Info : group.id == "thread" ? Token::Info
+				: group.id == "check" ? Token::Success : group.id == "debug" ? Token::Warning : Token::TextMuted;
+			// A card out of sight is not drawn at all; when it holds the function asked for, scroll to it first.
+			if (tab.scrollToExpand && !tab.expandName.empty() && std::any_of(group.rows.begin(), group.rows.end(),
+				[&](const FileMapRow& row) { return row.name == tab.expandName; }) && !ImGui::IsRectVisible(ImVec2(width, theme.metrics.Scaled(40.0f))))
+				ImGui::SetScrollHereY(0.0f);
 			if (BeginFlatCard(theme, "##group", width))
 			{
+				{
+					const ImVec2 cardPos = ImGui::GetWindowPos();
+					const float cardHeight = ImGui::GetWindowHeight();
+					ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(cardPos.x + 1.0f, cardPos.y + theme.metrics.Scaled(10.0f)),
+						ImVec2(cardPos.x + theme.metrics.Scaled(4.0f), cardPos.y + cardHeight - theme.metrics.Scaled(10.0f)),
+						ToU32(theme.Get(roleColour)), theme.metrics.Scaled(2.0f));
+					const ImVec2 dot = ImGui::GetCursorScreenPos();
+					const float radius = theme.metrics.Scaled(4.0f);
+					ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dot.x + radius, dot.y + ImGui::GetTextLineHeight() * 0.5f), radius,
+						ToU32(theme.Get(roleColour)));
+					ImGui::Dummy(ImVec2(radius * 2.0f, 0.0f));
+					ImGui::SameLine();
+				}
 				ImGui::TextUnformatted(group.title.c_str());
 				ImGui::SameLine();
 				ImGui::TextColored(muted, "%d", static_cast<int>(group.rows.size()));
 				ImGui::TextColored(muted, "%s", group.note.c_str());
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-				const bool full = tab.shownInFull.count(group.id) > 0;
+				// A function asked for (a box clicked, back to an opened one) shows even in a long or folded group.
+				const bool wanted = !tab.expandName.empty() && std::any_of(group.rows.begin(), group.rows.end(),
+					[&](const FileMapRow& row) { return row.name == tab.expandName; });
+				const bool full = tab.shownInFull.count(group.id) > 0 || wanted;
 				if (group.folded && !full)
 				{
 					std::string names;
