@@ -148,8 +148,8 @@ namespace redsquirrel
 			drawList->AddTriangleFilled(tip, ImVec2(back.x + side.x, back.y + side.y), ImVec2(back.x - side.x, back.y - side.y), edgeColor);
 			if (!edge.label.empty() && view.zoom > 0.6f)   // "may run", "hands over", "reads": what kind of link this is
 			{
-				const ImVec2 size = ImGui::CalcTextSize(edge.label.c_str());
-				drawList->AddText(ImVec2((start.x + tip.x - size.x) * 0.5f, (start.y + tip.y) * 0.5f - size.y), ToU32(theme.Get(Token::TextMuted)),
+				const ImVec2 labelSize = ImGui::CalcTextSize(edge.label.c_str());
+				drawList->AddText(ImVec2((start.x + tip.x - labelSize.x) * 0.5f, (start.y + tip.y) * 0.5f - labelSize.y), ToU32(theme.Get(Token::TextMuted)),
 					edge.label.c_str());
 			}
 		}
