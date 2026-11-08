@@ -79,13 +79,15 @@ namespace redsquirrel
 		return rows;
 	}
 
+	// The symbol's ids come first in every query below (IN on the qualified-name index), then its links through
+	// idx_edges_in/out. Written as a join, SQLite scanned every link of the type and checked names: 20 ms a step.
 	std::vector<GraphRow> GraphQueries::CallersOf(const std::string& repositoryId, const std::string& qualifiedName, int limit)
 	{
 		// One row per calling function, so a function that calls fifty times cannot push every other caller out of the limit;
 		// line and resolution come from its strongest call (SQLite takes them from the MAX row).
 		return Rows("SELECT caller.qualified_name, f.rel_path, e.line, MAX(e.confidence), 'CALLS', 0, 1, e.resolution FROM graph_edges e "
 			"JOIN symbols callee ON callee.id = e.dst_id JOIN symbols caller ON caller.id = e.src_id JOIN files f ON f.id = caller.file_id "
-			"WHERE e.type = 'CALLS' AND e.repo_id = ?1 AND callee.qualified_name = ?2 AND e.confidence >= ?3 "
+			"WHERE e.type = 'CALLS' AND e.repo_id = ?1 AND e.dst_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) AND e.confidence >= ?3 "
 			"GROUP BY caller.id ORDER BY MAX(e.confidence) DESC, caller.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
@@ -93,7 +95,7 @@ namespace redsquirrel
 	{
 		return Rows("SELECT callee.qualified_name, f.rel_path, callee.start_line, MAX(e.confidence), 'CALLS', 1, 1, e.resolution FROM graph_edges e "
 			"JOIN symbols caller ON caller.id = e.src_id JOIN symbols callee ON callee.id = e.dst_id JOIN files f ON f.id = callee.file_id "
-			"WHERE e.type = 'CALLS' AND e.repo_id = ?1 AND caller.qualified_name = ?2 AND e.confidence >= ?3 "
+			"WHERE e.type = 'CALLS' AND e.repo_id = ?1 AND e.src_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) AND e.confidence >= ?3 "
 			"GROUP BY callee.id ORDER BY MAX(e.confidence) DESC, callee.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
@@ -102,7 +104,7 @@ namespace redsquirrel
 		return Rows("SELECT user.qualified_name, f.rel_path, MIN(e.line), MAX(e.confidence), 'USES', 0, 1, "
 			"CASE WHEN MAX(e.resolution = 'writes') THEN 'writes' ELSE 'reads' END FROM graph_edges e "
 			"JOIN symbols member ON member.id = e.dst_id JOIN symbols user ON user.id = e.src_id JOIN files f ON f.id = user.file_id "
-			"WHERE e.type = 'USES' AND e.repo_id = ?1 AND member.qualified_name = ?2 AND e.confidence >= ?3 "
+			"WHERE e.type = 'USES' AND e.repo_id = ?1 AND e.dst_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) AND e.confidence >= ?3 "
 			"GROUP BY user.id ORDER BY MAX(e.resolution = 'writes') DESC, user.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
@@ -111,7 +113,7 @@ namespace redsquirrel
 		return Rows("SELECT member.qualified_name, f.rel_path, member.start_line, MAX(e.confidence), 'USES', 1, 1, "
 			"CASE WHEN MAX(e.resolution = 'writes') THEN 'writes' ELSE 'reads' END FROM graph_edges e "
 			"JOIN symbols user ON user.id = e.src_id JOIN symbols member ON member.id = e.dst_id JOIN files f ON f.id = member.file_id "
-			"WHERE e.type = 'USES' AND e.repo_id = ?1 AND user.qualified_name = ?2 AND e.confidence >= ?3 "
+			"WHERE e.type = 'USES' AND e.repo_id = ?1 AND e.src_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) AND e.confidence >= ?3 "
 			"GROUP BY member.id ORDER BY member.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
@@ -146,7 +148,7 @@ namespace redsquirrel
 	{
 		return Rows("SELECT m.qualified_name, f.rel_path, m.start_line, 1.0, 'CONTAINS', 1, 1, COALESCE(m.signature, '') FROM graph_edges e "
 			"JOIN symbols c ON c.id = e.src_id JOIN symbols m ON m.id = e.dst_id JOIN files f ON f.id = m.file_id "
-			"WHERE e.type = 'CONTAINS' AND e.repo_id = ?1 AND c.qualified_name = ?2 AND m.kind IN ('function', 'method') "
+			"WHERE e.type = 'CONTAINS' AND e.repo_id = ?1 AND e.src_id IN (SELECT id FROM symbols WHERE repo_id = ?1 AND qualified_name = ?2) AND m.kind IN ('function', 'method') "
 			"ORDER BY m.start_line LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
