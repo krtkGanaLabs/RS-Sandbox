@@ -117,7 +117,9 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		ASSERT_EQ(page.uses.size(), 1u);
 		EXPECT_EQ(page.uses[0].user, "Home");
 		EXPECT_EQ(page.uses[0].line, 2);
-		EXPECT_EQ(page.sentences.front(), "Called by `Home`.");
+		ASSERT_EQ(page.sentences.size(), 2u);
+		EXPECT_EQ(page.sentences[0], "Does nothing.");   // the one line on what it does comes first: its body is empty
+		EXPECT_EQ(page.sentences[1], "Called by `Home`.");
 		bridge.ReadSequence(repoId, "Home", 2);
 		const Event home = WaitFor(bridge, EventType::Sequence);
 		ASSERT_TRUE(home.ok) << home.error;
