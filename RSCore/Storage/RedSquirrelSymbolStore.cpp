@@ -73,6 +73,13 @@ namespace redsquirrel
 		return Query("repo_id = ? AND name = ?", { repositoryId, name });
 	}
 
+	std::vector<SymbolRecord> SymbolStore::ByQualifiedSuffix(const std::string& repositoryId, const std::string& qualifiedSuffix)
+	{
+		// substr rather than LIKE: '_' is common in C++ names and is a LIKE wildcard.
+		const std::string scopedSuffix = "::" + qualifiedSuffix;
+		return Query("repo_id = ? AND substr(qualified_name, -length(?)) = ?", { repositoryId, scopedSuffix, scopedSuffix });
+	}
+
 	int SymbolStore::Count(const std::string& repositoryId)
 	{
 		Statement row = database.ForThisThread().Prepare("SELECT COUNT(*) FROM symbols WHERE repo_id = ?");

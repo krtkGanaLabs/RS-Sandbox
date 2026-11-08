@@ -41,6 +41,7 @@ namespace redsquirrel
 		std::vector<SymbolRecord> ForRepository(const std::string& repositoryId);
 		std::vector<SymbolRecord> ByQualifiedName(const std::string& repositoryId, const std::string& qualifiedName);
 		std::vector<SymbolRecord> ByName(const std::string& repositoryId, const std::string& name);
+		std::vector<SymbolRecord> ByQualifiedSuffix(const std::string& repositoryId, const std::string& qualifiedSuffix);   // "Class::Method" inside any namespace
 		int Count(const std::string& repositoryId);
 
 	private:

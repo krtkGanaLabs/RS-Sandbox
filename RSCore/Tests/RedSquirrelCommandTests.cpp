@@ -128,6 +128,8 @@ namespace
 			Write("README.md", "# Demo\n\n## Homing\nEvery axis homes on its reference switch.\n");
 			Write("drive/Motor.h", "class Motor {\npublic:\n    Motor();\n    void Spin(int speed);\n    void Spin(double speed);\n};\n");
 			Write("drive/Motor.cpp", "#include \"Motor.h\"\n\nMotor::Motor()\n{\n}\n\nvoid Motor::Spin(int speed)\n{\n}\n\nvoid Motor::Spin(double speed)\n{\n}\n");
+			Write("io/Log.cpp", "namespace io {\nclass Log {\npublic:\n    void Write();\n    void Info();\n};\n\n"
+				"void Log::Write()\n{\n}\n\nvoid Log::Info()\n{\n    Write();\n}\n}\n");
 			CoreSettings settings;
 			settings.storage.databaseFile = folder / "redsquirrel.db";
 			RSCore& core = RSCore::Instance();
@@ -188,6 +190,10 @@ TEST_F(CodeCommandsTest, TheCodeCommandsAnswerFromTheIndex)
 	const std::string overview = Run("file_overview", { { "path", "drive/Motor.h" } });
 	EXPECT_NE(overview.find("# Symbols\nclass Motor  drive/Motor.h:1\n"), std::string::npos);
 	EXPECT_NE(overview.find("# Included by\ndrive/Motor.cpp\n"), std::string::npos);
+
+	// Class::Method finds a method inside a namespace without the namespace being typed.
+	EXPECT_NE(Run("callers", { { "symbol", "Log::Write" } }).find("io::Log::Info"), std::string::npos);
+	EXPECT_NE(Run("callees", { { "symbol", "Log::Info" } }).find("io::Log::Write"), std::string::npos);
 
 	const CommandResult callers = commands->Run("callers", { { "symbol", "Axis::Move" } }, { "cli", CommandTier::Navigate, {}, {} });
 	EXPECT_EQ(callers.data["Axis::Move"][0]["name"], "Axis::Home");   // scripts get the same answer as data

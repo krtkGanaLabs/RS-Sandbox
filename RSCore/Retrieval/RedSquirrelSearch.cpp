@@ -156,7 +156,9 @@ namespace redsquirrel
 	std::vector<SymbolRecord> CodeSearch::Exact(const std::string& repositoryId, const std::string& name)
 	{
 		std::vector<SymbolRecord> found = symbols.ByQualifiedName(repositoryId, name);
-		return found.empty() ? symbols.ByName(repositoryId, name) : found;
+		if (found.empty() && name.find("::") != std::string::npos)
+			found = symbols.ByQualifiedSuffix(repositoryId, name);
+		return (found.empty() ? symbols.ByName(repositoryId, name) : found);
 	}
 
 	std::vector<DocumentHit> CodeSearch::Documents(const std::string& repositoryId, const std::string& query, int limit)
