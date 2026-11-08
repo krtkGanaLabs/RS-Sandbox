@@ -147,8 +147,9 @@ namespace redsquirrel
 		float x = min.x + theme.metrics.Space(2) + indent;
 		if (icon != nullptr && *icon != '\0')
 		{
+			// Measured, not assumed: a folder row passes an arrow and an icon, and both must clear the label.
 			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : Token::TextSecondary)), icon);
-			x += ImGui::GetFontSize() * 1.5f;
+			x += (std::max)(ImGui::CalcTextSize(icon).x, ImGui::GetFontSize()) + theme.metrics.Space(2);
 		}
 		float right = max.x - theme.metrics.Space(2);
 		if (trailing != nullptr && *trailing != '\0')
@@ -162,5 +163,232 @@ namespace redsquirrel
 		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : Token::Text)), label);
 		drawList->PopClipRect();
 		return (clicked && ImGui::IsMouseReleased(ImGuiMouseButton_Left));
+	}
+
+	StyleScope::StyleScope(const RedSquirrelTheme& theme)
+	{
+		const Metrics& metrics = theme.metrics;
+		const auto var = [&](ImGuiStyleVar which, float value) { ImGui::PushStyleVar(which, value); ++vars; };
+		const auto pair = [&](ImGuiStyleVar which, float x, float y) { ImGui::PushStyleVar(which, ImVec2(metrics.Scaled(x), metrics.Scaled(y))); ++vars; };
+		var(ImGuiStyleVar_FrameRounding, metrics.Scaled(6.0f));
+		var(ImGuiStyleVar_ChildRounding, metrics.Scaled(12.0f));
+		var(ImGuiStyleVar_PopupRounding, metrics.Scaled(8.0f));
+		var(ImGuiStyleVar_WindowRounding, metrics.Scaled(8.0f));
+		var(ImGuiStyleVar_GrabRounding, metrics.Scaled(6.0f));
+		var(ImGuiStyleVar_ScrollbarRounding, metrics.Scaled(8.0f));
+		var(ImGuiStyleVar_TabRounding, metrics.Scaled(8.0f));
+		var(ImGuiStyleVar_FrameBorderSize, 0.0f);
+		pair(ImGuiStyleVar_FramePadding, 10.0f, 6.0f);
+		pair(ImGuiStyleVar_ItemSpacing, 8.0f, 8.0f);
+		pair(ImGuiStyleVar_ItemInnerSpacing, 6.0f, 6.0f);
+		pair(ImGuiStyleVar_WindowPadding, 12.0f, 12.0f);
+		pair(ImGuiStyleVar_CellPadding, 8.0f, 6.0f);
+
+		const Rgba surface = theme.Get(Token::Surface1);
+		const Rgba raised = theme.Get(Token::Surface2);
+		const Rgba accent = theme.Get(Token::Accent);
+		const auto color = [&](ImGuiCol which, const Rgba& value) { ImGui::PushStyleColor(which, ToVec4(value)); ++colors; };
+		color(ImGuiCol_Text, theme.Get(Token::Text));
+		color(ImGuiCol_TextDisabled, theme.Get(Token::TextMuted));
+		color(ImGuiCol_Border, theme.Get(Token::Border));
+		color(ImGuiCol_FrameBg, raised);
+		color(ImGuiCol_FrameBgHovered, Mix(raised, theme.Get(Token::Text), 0.08f));
+		color(ImGuiCol_FrameBgActive, Mix(raised, theme.Get(Token::Text), 0.14f));
+		color(ImGuiCol_Button, raised);
+		color(ImGuiCol_ButtonHovered, Mix(raised, theme.Get(Token::Text), 0.10f));
+		color(ImGuiCol_ButtonActive, Mix(raised, accent, 0.35f));
+		color(ImGuiCol_Header, Mix(raised, accent, 0.18f));
+		color(ImGuiCol_HeaderHovered, Mix(raised, theme.Get(Token::Text), 0.08f));
+		color(ImGuiCol_HeaderActive, Mix(raised, accent, 0.30f));
+		color(ImGuiCol_CheckMark, accent);
+		color(ImGuiCol_SliderGrab, accent);
+		color(ImGuiCol_SliderGrabActive, accent);
+		color(ImGuiCol_Separator, theme.Get(Token::Border));
+		color(ImGuiCol_PlotHistogram, theme.Get(Token::Info));
+		color(ImGuiCol_Tab, surface);
+		color(ImGuiCol_TabHovered, Mix(raised, theme.Get(Token::Text), 0.08f));
+#if IMGUI_VERSION_NUM >= 19090
+		color(ImGuiCol_TabSelected, raised);
+#else
+		color(ImGuiCol_TabActive, raised);
+#endif
+		color(ImGuiCol_TableHeaderBg, surface);
+		color(ImGuiCol_TableBorderLight, theme.Get(Token::Border));
+		color(ImGuiCol_TableRowBgAlt, Mix(surface, theme.Get(Token::Text), 0.02f));
+	}
+
+	StyleScope::~StyleScope()
+	{
+		ImGui::PopStyleColor(colors);
+		ImGui::PopStyleVar(vars);
+	}
+
+	bool SegmentedControl(const RedSquirrelTheme& theme, const char* id, const char* const* labels, int count, int* selected)
+	{
+		const Metrics& metrics = theme.metrics;
+		const float pad = metrics.Scaled(3.0f);
+		const float height = ImGui::GetFrameHeight();
+		std::vector<float> widths;
+		float total = pad;
+		for (int index = 0; index < count; ++index)
+		{
+			widths.push_back(ImGui::CalcTextSize(labels[index]).x + metrics.Scaled(24.0f));
+			total += widths.back() + pad;
+		}
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + height + pad * 2.0f), ToU32(theme.Get(Token::Surface2)),
+			metrics.Scaled(8.0f));
+		bool changed = false;
+		ImGui::PushID(id);
+		float x = origin.x + pad;
+		for (int index = 0; index < count; ++index)
+		{
+			ImGui::SetCursorScreenPos(ImVec2(x, origin.y + pad));
+			ImGui::PushID(index);
+			if (ImGui::InvisibleButton("##segment", ImVec2(widths[static_cast<std::size_t>(index)], height)) && *selected != index)
+			{
+				*selected = index;
+				changed = true;
+			}
+			const bool hovered = ImGui::IsItemHovered();
+			ImGui::PopID();
+			const bool on = *selected == index;
+			const ImVec2 min(x, origin.y + pad);
+			const ImVec2 max(x + widths[static_cast<std::size_t>(index)], origin.y + pad + height);
+			if (on || hovered)
+				drawList->AddRectFilled(min, max, ToU32(on ? Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.14f)
+					: Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.06f)), metrics.Scaled(6.0f));
+			const ImVec2 textSize = ImGui::CalcTextSize(labels[index]);
+			drawList->AddText(ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
+				ToU32(theme.Get(on ? Token::Text : Token::TextSecondary)), labels[index]);
+			x += widths[static_cast<std::size_t>(index)] + pad;
+		}
+		ImGui::PopID();
+		ImGui::SetCursorScreenPos(origin);
+		ImGui::Dummy(ImVec2(total, height + pad * 2.0f));
+		return changed;
+	}
+
+	bool Stepper(const RedSquirrelTheme& theme, const char* id, int* value, int minimum, int maximum, const char* unit)
+	{
+		bool changed = false;
+		ImGui::PushID(id);
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(theme.metrics.Scaled(2.0f), 0.0f));
+		ImGui::BeginDisabled(*value <= minimum);
+		if (ImGui::Button("-"))
+		{
+			--*value;
+			changed = true;
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::Text(" %d %s ", *value, unit);
+		ImGui::SameLine();
+		ImGui::BeginDisabled(*value >= maximum);
+		if (ImGui::Button("+"))
+		{
+			++*value;
+			changed = true;
+		}
+		ImGui::EndDisabled();
+		ImGui::PopStyleVar();
+		ImGui::PopID();
+		return changed;
+	}
+
+	void Banner(const RedSquirrelTheme& theme, Token tone, const char* label, const char* text)
+	{
+		const Metrics& metrics = theme.metrics;
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float pad = metrics.Scaled(10.0f);
+		const float labelWidth = ImGui::CalcTextSize(label).x + metrics.Scaled(12.0f);
+		const float wrap = (std::max)(width - labelWidth - pad * 2.0f, 40.0f);
+		const ImVec2 textSize = ImGui::CalcTextSize(text, nullptr, false, wrap);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const ImVec2 max(origin.x + width, origin.y + textSize.y + pad * 2.0f);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(origin, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.10f)), metrics.Scaled(8.0f));
+		drawList->AddRect(origin, max, ToU32(Mix(theme.Get(Token::Border), theme.Get(tone), 0.45f)), metrics.Scaled(8.0f));
+		drawList->AddText(ImVec2(origin.x + pad, origin.y + pad), ToU32(theme.Get(tone)), label);
+		drawList->AddText(nullptr, 0.0f, ImVec2(origin.x + pad + labelWidth, origin.y + pad), ToU32(theme.Get(Token::Text)), text, nullptr, wrap);
+		ImGui::Dummy(ImVec2(width, max.y - origin.y));
+	}
+
+	void Tag(const RedSquirrelTheme& theme, const char* text)
+	{
+		ImGui::SameLine();
+		const ImVec2 size = ImGui::CalcTextSize(text);
+		const float pad = theme.metrics.Scaled(5.0f);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const ImVec2 max(origin.x + size.x + pad * 2.0f, origin.y + size.y + theme.metrics.Scaled(2.0f));
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRect(origin, max, ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(4.0f));
+		drawList->AddText(ImVec2(origin.x + pad, origin.y + theme.metrics.Scaled(1.0f)), ToU32(theme.Get(Token::TextMuted)), text);
+		ImGui::Dummy(ImVec2(max.x - origin.x, max.y - origin.y));
+	}
+
+	bool BeginFlatCard(const RedSquirrelTheme& theme, const char* id, float width)
+	{
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface1)));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(16.0f), theme.metrics.Scaled(14.0f)));
+		const bool open = ImGui::BeginChild(id, ImVec2(width, 0.0f),
+			ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+		ImGui::PopStyleVar();
+		ImGui::PopStyleColor();
+		return open;
+	}
+
+	void EndFlatCard()
+	{
+		ImGui::EndChild();
+	}
+
+	bool Link(const RedSquirrelTheme& theme, const char* id, const char* text, ImFont* font)
+	{
+		if (font != nullptr)
+		{
+#if IMGUI_VERSION_NUM >= 19200
+			ImGui::PushFont(font, 0.0f);
+#else
+			ImGui::PushFont(font);
+#endif
+		}
+		const ImVec2 size = ImGui::CalcTextSize(text);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const bool clicked = ImGui::InvisibleButton(id, ImVec2((std::max)(size.x, 1.0f), size.y));
+		const bool hovered = ImGui::IsItemHovered();
+		const ImU32 color = ToU32(hovered ? Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.3f) : theme.Get(Token::Accent));
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddText(origin, color, text);
+		if (hovered)
+		{
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			drawList->AddLine(ImVec2(origin.x, origin.y + size.y), ImVec2(origin.x + size.x, origin.y + size.y), color);
+		}
+		if (font != nullptr)
+			ImGui::PopFont();
+		return clicked;
+	}
+
+	void SectionTitle(const RedSquirrelTheme& theme, const char* text)
+	{
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		ImGui::TextUnformatted(text);
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+	}
+
+	void ThinProgress(const RedSquirrelTheme& theme, float fraction, const char* label)
+	{
+		ImGui::TextDisabled("%s", label);
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float height = theme.metrics.Scaled(3.0f);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height), ToU32(theme.Get(Token::Surface2)), height);
+		drawList->AddRectFilled(origin, ImVec2(origin.x + width * (std::clamp)(fraction, 0.0f, 1.0f), origin.y + height),
+			ToU32(theme.Get(Token::Info)), height);
+		ImGui::Dummy(ImVec2(width, height));
 	}
 }

@@ -2,6 +2,8 @@
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 
+struct ImFont;
+
 namespace redsquirrel
 {
 	enum class StatusState { Unchecked, Checking, Ready, Failed };
@@ -27,4 +29,45 @@ namespace redsquirrel
 	// Right-click opens a context menu if the caller calls BeginPopupContextItem() right after.
 	bool NavRow(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* label,
 		const char* trailing = nullptr, bool selected = false, float indent = 0.0f, bool muted = false);
+
+	// The RedSquirrel look for everything drawn while it lives: the spec's rounding, padding and spacing, and the
+	// ImGui colours mapped to the theme's tokens. The tokens follow the host, so inside APACE it still blends in;
+	// nothing global changes, and the host's own windows keep their style.
+	class StyleScope
+	{
+	public:
+		explicit StyleScope(const RedSquirrelTheme& theme);
+		~StyleScope();
+		StyleScope(const StyleScope&) = delete;
+		StyleScope& operator=(const StyleScope&) = delete;
+
+	private:
+		int vars = 0;
+		int colors = 0;
+	};
+
+	// Exclusive choice as one rounded strip of buttons, instead of radio buttons. Returns true when it changed.
+	bool SegmentedControl(const RedSquirrelTheme& theme, const char* id, const char* const* labels, int count, int* selected);
+
+	// A small number with - and + around it, instead of a slider: "2 steps". Returns true when it changed.
+	bool Stepper(const RedSquirrelTheme& theme, const char* id, int* value, int minimum, int maximum, const char* unit);
+
+	// A rounded note with a coloured label: "Thread  ChooseNext is called from several threads...".
+	void Banner(const RedSquirrelTheme& theme, Token tone, const char* label, const char* text);
+
+	// A small outlined tag after text on the same line, e.g. "AI".
+	void Tag(const RedSquirrelTheme& theme, const char* text);
+
+	// A flat card that grows with its content; nothing else to close but EndFlatCard. Cards may sit side by side.
+	bool BeginFlatCard(const RedSquirrelTheme& theme, const char* id, float width = 0.0f);
+	void EndFlatCard();
+
+	// Text that acts as a link: accent colour, underline and hand cursor on hover. Optional font (code names).
+	bool Link(const RedSquirrelTheme& theme, const char* id, const char* text, ImFont* font = nullptr);
+
+	// Section heading in the spec's type: 15 px semibold feel, with space above.
+	void SectionTitle(const RedSquirrelTheme& theme, const char* text);
+
+	// A thin progress line with a label above it, instead of a filled bar.
+	void ThinProgress(const RedSquirrelTheme& theme, float fraction, const char* label);
 }
