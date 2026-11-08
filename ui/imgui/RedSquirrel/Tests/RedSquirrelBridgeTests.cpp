@@ -4,6 +4,7 @@
 #include <fstream>
 #include <thread>
 
+#include "RedSquirrelAtlasTree.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelSyntaxSpans.h"
 
@@ -102,6 +103,19 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		const Event atlas = WaitFor(bridge, EventType::Atlas);
 		ASSERT_TRUE(atlas.ok) << atlas.error;
 		EXPECT_EQ(atlas.payload["modules"].size(), 1u);
+
+		// The Atlas tree: a function's code, what it calls and who calls it, by a short name.
+		bridge.ReadAtlasNode(repoId, "symbol", "Move");
+		const Event move = WaitFor(bridge, EventType::AtlasNode);
+		ASSERT_TRUE(move.ok) << move.error;
+		EXPECT_EQ(move.ctxStr, "symbol\nMove");
+		const AtlasNode node = AtlasNodeFromJson(move.payload);
+		EXPECT_EQ(node.item.kind, "function");
+		ASSERT_EQ(node.code.size(), 1u);
+		EXPECT_EQ(node.code[0], "void Move(int target) {}");
+		ASSERT_EQ(node.usedBy.size(), 1u);
+		EXPECT_EQ(node.usedBy[0].user, "Home");
+		EXPECT_EQ(node.usedBy[0].line, 2);
 
 		const std::string conversation = RSCore::Instance().Conversations().Create(repoId, "Pins").id;
 		bridge.AddPin(conversation, "motion/Axis.cpp");

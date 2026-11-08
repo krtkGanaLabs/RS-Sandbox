@@ -27,7 +27,7 @@ namespace redsquirrel
 		void DrawWindows();           // hosted: only the RedSquirrel windows
 		void DrawMenuContents();      // items for a "RedSquirrel" menu, inside the caller's BeginMenu
 		bool WantQuit() const { return quitRequested; }
-		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); }
+		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); }
 
 	private:
 		void PumpEvents();

@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "RedSquirrelAppSettings.h"
+#include "RedSquirrelAtlasTree.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelGitWorkspace.h"
@@ -373,6 +374,18 @@ void RedSquirrelBridge::Explain(const std::string& repoId, const std::string& ki
             answer.payload["mermaid"] = ExplainToMermaid(view);
         answer.text = requester;
         return answer;
+    });
+}
+
+void RedSquirrelBridge::ReadAtlasNode(const std::string& repoId, const std::string& kind, const std::string& name) {
+    Enqueue([repoId, kind, name] {
+        RSCore& core = RSCore::Instance();
+        const std::optional<RepositoryRecord> repository = core.Repositories().Get(repoId);
+        if (!repository)
+            return Failure(EventType::AtlasNode, "Unknown repository", repoId, kind + "\n" + name);
+        const AtlasNode node = redsquirrel::ReadAtlasNode(core.GetDatabase(), repoId, FromUtf8(repository->rootPath),
+            kind, name, core.Settings().retrieval.minEdgeConfidence);
+        return Answer(EventType::AtlasNode, AtlasNodeToJson(node), repoId, kind + "\n" + name);
     });
 }
 

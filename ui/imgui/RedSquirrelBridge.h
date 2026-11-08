@@ -62,6 +62,7 @@ enum class EventType {
     Explain,
     Review,
     LocalModel,
+    AtlasNode,
 };
 
 struct Event {
@@ -111,6 +112,8 @@ public:
     void Undo(const std::string& repoId);
     void Redo(const std::string& repoId);
     void GetAtlas(const std::string& repoId);
+    // One node of the Atlas tree (repository, module, class, function, field): children, code and uses.
+    void ReadAtlasNode(const std::string& repoId, const std::string& kind, const std::string& name);
     // A picture of the code from the index (module_map, call_flow, impact, class_tree, include_cycles,
     // file_impact); the payload is the view as JSON plus its Mermaid text.
     // A picture of the code; the answer carries the requester in text ("atlas", or the chat's own tag).
