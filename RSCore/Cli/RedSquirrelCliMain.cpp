@@ -259,8 +259,11 @@ int main(int argc, char** argv)
 	if (options.command == "index")
 	{
 		const IndexRun run = refresh();
+		const bool unchanged = run.filesParsed == 0 && run.filesFailed == 0;
+		const int symbols = unchanged ? core.Symbols().Count(repository.id) : run.symbolsWritten;
 		std::cout << IndexStatusName(run.status) << ": " << run.filesTotal << " files, " << run.filesParsed << " parsed, "
-			<< run.filesFailed << " failed, " << run.symbolsWritten << " symbols, " << run.edgesWritten << " edges written\n";
+			<< run.filesFailed << " failed, " << symbols << " symbols, " << run.edgesWritten << " edges"
+			<< (unchanged ? " (nothing changed; stored totals)" : "") << "\n";
 		if (!run.error.empty())
 			std::cerr << run.error << "\n";
 		exitCode = run.status == IndexStatus::Completed ? 0 : 1;
