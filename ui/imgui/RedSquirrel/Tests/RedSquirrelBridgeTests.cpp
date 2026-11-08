@@ -6,6 +6,7 @@
 
 #include "RedSquirrelAtlasTree.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelSequence.h"
 #include "RedSquirrelSyntaxSpans.h"
 
 using namespace redsquirrel;
@@ -116,6 +117,13 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		ASSERT_EQ(node.usedBy.size(), 1u);
 		EXPECT_EQ(node.usedBy[0].user, "Home");
 		EXPECT_EQ(node.usedBy[0].line, 2);
+		bridge.ReadSequence(repoId, "Home", 2);
+		const Event home = WaitFor(bridge, EventType::Sequence);
+		ASSERT_TRUE(home.ok) << home.error;
+		const Sequence sequence = SequenceFromJson(home.payload);
+		ASSERT_EQ(sequence.messages.size(), 1u);
+		EXPECT_EQ(sequence.messages[0].target, "Move");
+		EXPECT_NE(home.payload.value("mermaid", "").find("sequenceDiagram"), std::string::npos);
 
 		const std::string conversation = RSCore::Instance().Conversations().Create(repoId, "Pins").id;
 		bridge.AddPin(conversation, "motion/Axis.cpp");

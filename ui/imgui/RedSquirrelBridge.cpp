@@ -11,6 +11,7 @@
 
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelAtlasTree.h"
+#include "RedSquirrelSequence.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelGitWorkspace.h"
@@ -386,6 +387,18 @@ void RedSquirrelBridge::ReadAtlasNode(const std::string& repoId, const std::stri
         const AtlasNode node = redsquirrel::ReadAtlasNode(core.GetDatabase(), repoId, FromUtf8(repository->rootPath),
             kind, name, core.Settings().retrieval.minEdgeConfidence);
         return Answer(EventType::AtlasNode, AtlasNodeToJson(node), repoId, kind + "\n" + name);
+    });
+}
+
+void RedSquirrelBridge::ReadSequence(const std::string& repoId, const std::string& function, int depth) {
+    Enqueue([repoId, function, depth] {
+        RSCore& core = RSCore::Instance();
+        const Sequence sequence = BuildSequence(core.GetDatabase(), repoId, function, depth, core.Settings().retrieval.minEdgeConfidence);
+        if (!sequence.error.empty())
+            return Failure(EventType::Sequence, sequence.error, repoId, function);
+        Event answer = Answer(EventType::Sequence, SequenceToJson(sequence), repoId, function);
+        answer.payload["mermaid"] = SequenceToMermaid(sequence);
+        return answer;
     });
 }
 

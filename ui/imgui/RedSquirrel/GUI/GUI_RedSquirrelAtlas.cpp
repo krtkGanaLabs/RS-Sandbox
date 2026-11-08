@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -101,7 +102,7 @@ namespace redsquirrel
 				return { { "class_tree", "Class tree" } };
 			if (kind == "field")
 				return { { "impact", "Who depends on it" } };
-			return { { "flowchart", "Flowchart" }, { "call_flow", "Call flow" }, { "impact", "Who depends on it" } };
+			return { { "flowchart", "Flowchart" }, { "sequence", "Sequence" }, { "call_flow", "Call flow" }, { "impact", "Who depends on it" } };
 		}
 
 		std::string Hex(const Rgba& color)
@@ -191,6 +192,16 @@ namespace redsquirrel
 			if (event.ok && node.item.kind != "repository" && node.item.kind != "module" && node.item.name != name)
 				nodes[Key("symbol", node.item.name)] = node;   // a short name found its qualified one
 			nodes[key] = std::move(node);
+			return;
+		}
+		if (event.type == EventType::Sequence && event.ctxRepo == repoId)
+		{
+			if (event.ctxStr + "\n" + std::to_string(depth) != sequenceFor)
+				return;   // an older question
+			sequenceAsked = false;
+			sequence = event.ok ? SequenceFromJson(event.payload) : Sequence{};
+			sequenceMermaid = event.ok ? event.payload.value("mermaid", "") : std::string();
+			sequenceError = event.ok ? std::string() : event.error;
 			return;
 		}
 		if (event.type == EventType::Explain && event.ctxRepo == repoId && event.text == "atlas")
@@ -661,6 +672,11 @@ namespace redsquirrel
 			}
 			return;
 		}
+		if (std::string(kind) == "sequence")
+		{
+			DrawSequence(theme, node);
+			return;
+		}
 		const std::string wanted = std::string(kind) + "\n" + node.item.name;
 		if (explainedFor != wanted && !explaining)
 		{
@@ -669,6 +685,142 @@ namespace redsquirrel
 			bridge.Explain(repoId, kind, node.item.name, depth);
 		}
 		DrawExplained(theme, 0.7f);
+	}
+
+	void GUI_RedSquirrelAtlas::DrawSequence(const RedSquirrelTheme& theme, const AtlasNode& node)
+	{
+		const std::string wanted = node.item.name + "\n" + std::to_string(depth);
+		if (sequenceFor != wanted)
+		{
+			sequenceFor = wanted;
+			sequenceAsked = true;
+			sequence = {};
+			sequenceError.clear();
+			bridge.ReadSequence(repoId, node.item.name, depth);
+		}
+		if (!sequenceError.empty())
+		{
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", sequenceError.c_str());
+			return;
+		}
+		if (sequenceAsked)
+		{
+			ImGui::TextDisabled("Reading the calls...");
+			return;
+		}
+		if (sequence.messages.empty())
+		{
+			ImGui::TextDisabled("It calls nothing in the index.");
+			return;
+		}
+		if (ImGui::SmallButton(ICON_FA_COPY "  Copy Mermaid"))
+			ImGui::SetClipboardText(sequenceMermaid.c_str());
+		ImGui::SameLine();
+		ImGui::TextDisabled("Calls in the order the code makes them. Dashed: another thread, a callback or one of several overrides.%s",
+			sequence.cut ? " Cut at 60 calls." : "");
+
+		constexpr float laneWidth = 210.0f;
+		constexpr float headerHeight = 40.0f;
+		constexpr float rowHeight = 26.0f;
+		const float width = laneWidth * static_cast<float>(sequence.lanes.size());
+		const float height = headerHeight + rowHeight * static_cast<float>(sequence.messages.size() + 1);
+		if (!ImGui::BeginChild("##sequence", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+		{
+			ImGui::EndChild();
+			return;
+		}
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const ImU32 text = ImGui::GetColorU32(ToVec4(theme.Get(Token::Text)));
+		const ImU32 muted = ImGui::GetColorU32(ToVec4(theme.Get(Token::TextMuted)));
+		const ImU32 border = ImGui::GetColorU32(ToVec4(theme.Get(Token::Border)));
+		const ImU32 fill = ImGui::GetColorU32(ToVec4(theme.Get(Token::Surface2)));
+		const ImU32 threadColor = ImGui::GetColorU32(ToVec4(theme.Get(Token::Info)));
+		const ImU32 accent = ImGui::GetColorU32(ToVec4(theme.Get(Token::Accent)));
+		const auto center = [&](int lane) { return origin.x + laneWidth * (static_cast<float>(lane) + 0.5f); };
+
+		for (std::size_t lane = 0; lane < sequence.lanes.size(); ++lane)
+		{
+			const SequenceLane& column = sequence.lanes[lane];
+			const float left = origin.x + laneWidth * static_cast<float>(lane) + 8.0f;
+			drawList->AddRectFilled(ImVec2(left, origin.y), ImVec2(left + laneWidth - 16.0f, origin.y + headerHeight - 10.0f), fill, 4.0f);
+			drawList->AddRect(ImVec2(left, origin.y), ImVec2(left + laneWidth - 16.0f, origin.y + headerHeight - 10.0f),
+				column.thread ? threadColor : border, 4.0f, 0, column.thread ? 2.0f : 1.0f);
+			const std::string label = ShortName(column.name);
+			drawList->PushClipRect(ImVec2(left + 4.0f, origin.y), ImVec2(left + laneWidth - 20.0f, origin.y + headerHeight), true);
+			drawList->AddText(ImVec2(left + 6.0f, origin.y + 6.0f), column.thread ? threadColor : text, label.c_str());
+			drawList->PopClipRect();
+			const float x = center(static_cast<int>(lane));
+			for (float y = origin.y + headerHeight - 10.0f; y < origin.y + height; y += 8.0f)   // dashed lifeline
+				drawList->AddLine(ImVec2(x, y), ImVec2(x, (std::min)(y + 4.0f, origin.y + height)), border);
+		}
+
+		std::string openKey;
+		for (std::size_t index = 0; index < sequence.messages.size(); ++index)
+		{
+			const SequenceMessage& message = sequence.messages[index];
+			const float y = origin.y + headerHeight + rowHeight * (static_cast<float>(index) + 0.75f);
+			const float from = center(message.from);
+			const float to = center(message.to);
+			const bool dashed = !message.how.empty();
+			const ImU32 color = dashed ? threadColor : muted;
+			const auto line = [&](ImVec2 start, ImVec2 end)
+			{
+				if (!dashed)
+				{
+					drawList->AddLine(start, end, color, 1.5f);
+					return;
+				}
+				const float length = std::sqrt((end.x - start.x) * (end.x - start.x) + (end.y - start.y) * (end.y - start.y));
+				for (float at = 0.0f; at < length; at += 9.0f)
+				{
+					const float stop = (std::min)(at + 5.0f, length);
+					drawList->AddLine(ImVec2(start.x + (end.x - start.x) * at / length, start.y + (end.y - start.y) * at / length),
+						ImVec2(start.x + (end.x - start.x) * stop / length, start.y + (end.y - start.y) * stop / length), color, 1.5f);
+				}
+			};
+			float labelX = (std::min)(from, to) + 6.0f;
+			if (message.from == message.to)
+			{
+				// A call on the same lane: a small loop to the right.
+				line(ImVec2(from, y - 6.0f), ImVec2(from + 26.0f, y - 6.0f));
+				line(ImVec2(from + 26.0f, y - 6.0f), ImVec2(from + 26.0f, y + 6.0f));
+				line(ImVec2(from + 26.0f, y + 6.0f), ImVec2(from + 4.0f, y + 6.0f));
+				drawList->AddTriangleFilled(ImVec2(from, y + 6.0f), ImVec2(from + 7.0f, y + 2.0f), ImVec2(from + 7.0f, y + 10.0f), color);
+				labelX = from + 32.0f;
+			}
+			else
+			{
+				line(ImVec2(from, y), ImVec2(to, y));
+				const float direction = to > from ? -1.0f : 1.0f;
+				drawList->AddTriangleFilled(ImVec2(to, y), ImVec2(to + direction * 8.0f, y - 4.0f), ImVec2(to + direction * 8.0f, y + 4.0f), color);
+			}
+			const std::string label = std::string(static_cast<std::size_t>((message.depth - 1) * 2), ' ') + LastPart(message.target)
+				+ (message.how.empty() ? "" : "  (" + message.how + ")");
+			const ImVec2 labelSize = ImGui::CalcTextSize(label.c_str());
+			const ImVec2 labelAt(labelX, y - labelSize.y - 2.0f);
+			ImGui::SetCursorScreenPos(labelAt);
+			ImGui::PushID(static_cast<int>(index));
+			ImGui::InvisibleButton("##call", ImVec2((std::max)(labelSize.x, 8.0f), labelSize.y));
+			const bool hovered = ImGui::IsItemHovered();
+			if (ImGui::IsItemClicked())
+				openKey = Key("symbol", message.target);
+			if (hovered)
+			{
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+				ImGui::SetTooltip("%s\ncalled at %s:%d\nclick: read it, double-click: open the call", message.target.c_str(),
+					message.relPath.c_str(), message.line);
+				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && openFile)
+					openFile(message.relPath, message.line);
+			}
+			ImGui::PopID();
+			drawList->AddText(labelAt, hovered ? accent : text, label.c_str());
+		}
+		ImGui::SetCursorScreenPos(origin);
+		ImGui::Dummy(ImVec2(width, height));
+		ImGui::EndChild();
+		if (!openKey.empty())
+			Navigate(openKey);
 	}
 
 	void GUI_RedSquirrelAtlas::DrawOverview(const RedSquirrelTheme& theme)

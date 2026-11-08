@@ -14,6 +14,7 @@
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFunctionFlow.h"
 #include "RedSquirrelGraphLayout.h"
+#include "RedSquirrelSequence.h"
 #include "RedSquirrelTheme.h"
 
 struct ImFont;
@@ -60,6 +61,7 @@ namespace redsquirrel
 		void DrawCode(const RedSquirrelTheme& theme, const AtlasNode& node);
 		void DrawUsedBy(const RedSquirrelTheme& theme, const AtlasNode& node);
 		void DrawPicture(const RedSquirrelTheme& theme, const AtlasNode& node);
+		void DrawSequence(const RedSquirrelTheme& theme, const AtlasNode& node);
 		void DrawOverview(const RedSquirrelTheme& theme);
 
 		void Load(const Json& atlas);
@@ -107,5 +109,10 @@ namespace redsquirrel
 		GraphFigure flowFigure;
 		GraphView flowCanvas;
 		bool flowCut = false;
+		std::string sequenceFor;             // function and depth of the sequence shown or asked for
+		bool sequenceAsked = false;
+		Sequence sequence;
+		std::string sequenceMermaid;
+		std::string sequenceError;
 	};
 }
