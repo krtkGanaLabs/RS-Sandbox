@@ -516,16 +516,29 @@ namespace redsquirrel
 				return kept.empty() ? candidates : kept;
 			}
 
+			// The short type names of a function's parameters, read once per symbol: a call is checked against
+			// every function of its name, and llama.cpp has hundreds of some names.
+			const std::optional<std::vector<std::string>>& ParameterTypesOf(const Symbol& symbol)
+			{
+				const auto cached = parameterTypeCache.find(&symbol);
+				if (cached != parameterTypeCache.end())
+					return cached->second;
+				std::optional<std::vector<std::string>> types = ParameterList(symbol.signature);
+				if (types)
+					for (std::string& parameter : *types)
+						parameter = parameter == "..." ? parameter : ParameterTypeName(parameter);
+				return parameterTypeCache.emplace(&symbol, std::move(types)).first->second;
+			}
+
 			// The class or one of its bases, by short name: a Derived& argument fits a Base& parameter.
 			bool IsOrDerivesFrom(const std::string& qualifiedClass, const std::string& shortName, int depth = 0) const
 			{
-				if (SplitLast(qualifiedClass).second == shortName)
-					return true;
-				if (depth < kMaxIncludeDepth)
-					if (const auto parents = bases.find(qualifiedClass); parents != bases.end())
-						for (const std::string& base : parents->second)
-							if (IsOrDerivesFrom(base, shortName, depth + 1))
-								return true;
+				const auto parents = bases.find(qualifiedClass);
+				if (parents == bases.end() || depth >= kMaxIncludeDepth)
+					return false;
+				for (const std::string& base : parents->second)
+					if (SplitLast(base).second == shortName || IsOrDerivesFrom(base, shortName, depth + 1))
+						return true;
 				return false;
 			}
 
@@ -538,25 +551,31 @@ namespace redsquirrel
 					return candidates;
 				const std::string enclosingClass = SplitLast(call.enclosingQualifiedName).first;
 				std::vector<std::string> argumentClasses;
+				std::vector<std::string> argumentShortNames;
+				bool anyKnown = false;
 				std::size_t from = 0;
 				while (from <= call.argumentNames.size())
 				{
 					const std::size_t comma = (std::min)(call.argumentNames.find(',', from), call.argumentNames.size());
 					const std::string name = call.argumentNames.substr(from, comma - from);
 					argumentClasses.push_back(name.empty() ? std::string() : OwnerOf(name, call.enclosingQualifiedName, enclosingClass));
+					argumentShortNames.push_back(SplitLast(argumentClasses.back()).second);
+					anyKnown = anyKnown || !argumentClasses.back().empty();
 					from = comma + 1;
 				}
+				if (!anyKnown)
+					return candidates;
 				Symbols kept;
 				for (const Symbol* candidate : candidates)
 				{
-					const std::optional<std::vector<std::string>> parameters = ParameterList(candidate->signature);
+					const std::optional<std::vector<std::string>>& parameters = ParameterTypesOf(*candidate);
 					bool fits = true;
 					for (std::size_t index = 0; fits && parameters && index < argumentClasses.size() && index < parameters->size(); ++index)
 					{
-						if (argumentClasses[index].empty() || (*parameters)[index] == "...")
+						const std::string& wanted = (*parameters)[index];
+						if (argumentClasses[index].empty() || wanted == "..." || wanted.empty() || wanted == argumentShortNames[index])
 							continue;
-						const std::string wanted = ParameterTypeName((*parameters)[index]);
-						fits = wanted.empty() || IsOrDerivesFrom(argumentClasses[index], wanted);
+						fits = IsOrDerivesFrom(argumentClasses[index], wanted);
 					}
 					if (fits)
 						kept.push_back(candidate);
@@ -1318,6 +1337,7 @@ namespace redsquirrel
 			std::vector<std::vector<int>> includedIndexes;                // file -> files it includes
 			std::unordered_map<int, std::vector<std::uint64_t>> reachCache;
 			std::unordered_map<std::string, std::optional<std::pair<int, int>>> parameterCache;
+			std::unordered_map<const Symbol*, std::optional<std::vector<std::string>>> parameterTypeCache;
 		};
 	}
 
