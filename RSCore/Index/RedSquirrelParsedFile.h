@@ -47,6 +47,7 @@ namespace redsquirrel
 		int line = 0;
 		std::string receiverHint;   // "peer_" in peer_->update(): narrows the class without type inference
 		int argumentCount = -1;     // -1 is unknown and never rules out an overload
+		std::string argumentNames;  // "batch,,n": each argument that is a plain variable, so its type can pick an overload
 	};
 
 	// The written type of a variable, so a call through it can be resolved later.

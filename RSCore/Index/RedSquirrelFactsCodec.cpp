@@ -102,6 +102,7 @@ namespace redsquirrel
 			Field(out, call.line);
 			Field(out, call.receiverHint);
 			Field(out, call.argumentCount);
+			Field(out, call.argumentNames);
 		}
 		for (const Inheritance& inheritance : file.inherits)
 		{
@@ -173,8 +174,8 @@ namespace redsquirrel
 			}
 			else if (tag == "I" && count == 4)
 				file.includes.push_back({ fields[1], fields[2] == "1", Number(fields[3]) });
-			else if (tag == "C" && count == 6)
-				file.callSites.push_back({ fields[1], fields[2], Number(fields[3]), fields[4], Number(fields[5]) });
+			else if (tag == "C" && count == 7)
+				file.callSites.push_back({ fields[1], fields[2], Number(fields[3]), fields[4], Number(fields[5]), fields[6] });
 			else if (tag == "H" && count == 5)
 				file.inherits.push_back({ fields[1], fields[2], fields[3], Number(fields[4]) });
 			else if (tag == "V" && count == 6)

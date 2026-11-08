@@ -30,7 +30,7 @@ namespace redsquirrel
 			static const std::unordered_map<std::string_view, double> confidence = {
 				{ "qualified_name", 0.95 }, { "same_file", 0.90 }, { "receiver_type", 0.88 }, { "receiver_class", 0.85 },
 				{ "declared_in_include", 0.85 }, { "method_of_scope", 0.80 }, { "namespace_scope", 0.78 }, { "include_closure", 0.70 },
-				{ "global_unique", 0.55 }, { "ambiguous", 0.25 },
+				{ "overload", 0.60 }, { "global_unique", 0.55 }, { "ambiguous", 0.25 },
 				// Links that are not plain calls, each named for what it is so views can draw it differently.
 				{ "callback", 0.80 }, { "virtual_override", 0.75 }, { "hands_over", 0.75 }, { "wakes", 0.70 },
 				{ "reads", 0.90 }, { "writes", 0.90 } };
@@ -193,7 +193,7 @@ namespace redsquirrel
 		// How many arguments a declaration takes, as (fewest, most); nothing when it cannot be read,
 		// which must mean "takes anything". Defaults widen the range, "..." removes the upper bound,
 		// and commas inside templates or nested brackets do not separate parameters.
-		std::optional<std::pair<int, int>> ParameterRange(const std::string& signature)
+		std::optional<std::vector<std::string>> ParameterList(const std::string& signature)
 		{
 			const std::size_t open = ParametersOpen(signature);
 			if (open == std::string::npos)
@@ -243,17 +243,56 @@ namespace redsquirrel
 			if (!closed)
 				return std::nullopt;
 			parameters.push_back(std::move(current));
-			std::vector<std::string_view> cleaned;
+			std::vector<std::string> cleaned;
 			for (const std::string& parameter : parameters)
 				if (!Trim(parameter).empty())
-					cleaned.push_back(Trim(parameter));
+					cleaned.emplace_back(Trim(parameter));
 			if (cleaned.size() == 1 && cleaned[0] == "void")
 				cleaned.clear();
-			const bool variadic = std::find(cleaned.begin(), cleaned.end(), "...") != cleaned.end();
-			cleaned.erase(std::remove(cleaned.begin(), cleaned.end(), "..."), cleaned.end());
-			const int required = static_cast<int>(std::count_if(cleaned.begin(), cleaned.end(),
-				[](std::string_view parameter) { return parameter.find('=') == std::string_view::npos; }));
-			return std::make_pair(required, variadic ? kUnbounded : static_cast<int>(cleaned.size()));
+			return cleaned;
+		}
+
+		std::optional<std::pair<int, int>> ParameterRange(const std::string& signature)
+		{
+			std::optional<std::vector<std::string>> cleaned = ParameterList(signature);
+			if (!cleaned)
+				return std::nullopt;
+			const bool variadic = std::find(cleaned->begin(), cleaned->end(), "...") != cleaned->end();
+			cleaned->erase(std::remove(cleaned->begin(), cleaned->end(), "..."), cleaned->end());
+			const int required = static_cast<int>(std::count_if(cleaned->begin(), cleaned->end(),
+				[](const std::string& parameter) { return parameter.find('=') == std::string::npos; }));
+			return std::make_pair(required, variadic ? kUnbounded : static_cast<int>(cleaned->size()));
+		}
+
+		// The type a parameter names, without qualifiers, template arguments or the parameter's own name:
+		// "const llama_batch & batch" is llama_batch. Empty when it cannot be read.
+		std::string ParameterTypeName(const std::string& parameter)
+		{
+			std::string_view text = parameter;
+			text = text.substr(0, text.find('='));
+			std::vector<std::string> words;
+			std::string word;
+			int angle = 0;
+			for (const char character : text)
+			{
+				if (character == '<')
+					++angle;
+				else if (character == '>')
+					angle = (std::max)(0, angle - 1);
+				else if (angle == 0 && (std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == ':'))
+				{
+					word.push_back(character);
+					continue;
+				}
+				if (!word.empty())
+					words.push_back(std::move(word));
+				word.clear();
+			}
+			if (!word.empty())
+				words.push_back(std::move(word));
+			static const std::unordered_set<std::string_view> qualifiers = { "const", "volatile", "struct", "class", "enum", "typename" };
+			words.erase(std::remove_if(words.begin(), words.end(), [](const std::string& each) { return qualifiers.count(each) > 0; }), words.end());
+			return words.empty() ? std::string() : SplitLast(words.front()).second;
 		}
 
 		class Resolution
@@ -477,6 +516,68 @@ namespace redsquirrel
 				return kept.empty() ? candidates : kept;
 			}
 
+			// The class or one of its bases, by short name: a Derived& argument fits a Base& parameter.
+			bool IsOrDerivesFrom(const std::string& qualifiedClass, const std::string& shortName, int depth = 0) const
+			{
+				if (SplitLast(qualifiedClass).second == shortName)
+					return true;
+				if (depth < kMaxIncludeDepth)
+					if (const auto parents = bases.find(qualifiedClass); parents != bases.end())
+						for (const std::string& base : parents->second)
+							if (IsOrDerivesFrom(base, shortName, depth + 1))
+								return true;
+				return false;
+			}
+
+			// Drops overloads whose parameter types do not fit the arguments whose class is known:
+			// decode(batch) with a llama_batch picks decode(const llama_batch&) over decode(const llama_batch_ext&).
+			// Same safety as the count: unknown types rule nothing out, and an empty result keeps the set.
+			Symbols NarrowByArgumentTypes(const Symbols& candidates, const CallSite& call)
+			{
+				if (call.argumentNames.empty() || candidates.size() < 2)
+					return candidates;
+				const std::string enclosingClass = SplitLast(call.enclosingQualifiedName).first;
+				std::vector<std::string> argumentClasses;
+				std::size_t from = 0;
+				while (from <= call.argumentNames.size())
+				{
+					const std::size_t comma = (std::min)(call.argumentNames.find(',', from), call.argumentNames.size());
+					const std::string name = call.argumentNames.substr(from, comma - from);
+					argumentClasses.push_back(name.empty() ? std::string() : OwnerOf(name, call.enclosingQualifiedName, enclosingClass));
+					from = comma + 1;
+				}
+				Symbols kept;
+				for (const Symbol* candidate : candidates)
+				{
+					const std::optional<std::vector<std::string>> parameters = ParameterList(candidate->signature);
+					bool fits = true;
+					for (std::size_t index = 0; fits && parameters && index < argumentClasses.size() && index < parameters->size(); ++index)
+					{
+						if (argumentClasses[index].empty() || (*parameters)[index] == "...")
+							continue;
+						const std::string wanted = ParameterTypeName((*parameters)[index]);
+						fits = wanted.empty() || IsOrDerivesFrom(argumentClasses[index], wanted);
+					}
+					if (fits)
+						kept.push_back(candidate);
+				}
+				return kept.empty() ? candidates : kept;
+			}
+
+			Symbols Narrow(const Symbols& candidates, const CallSite& call)
+			{
+				return NarrowByArgumentTypes(NarrowByArgumentCount(candidates, call.argumentCount), call);
+			}
+
+			// Several overloads of one known class are still a far better guess than any function of that name.
+			static std::vector<Match> Overloads(const Symbols& found)
+			{
+				std::vector<Match> overloads;
+				for (std::size_t index = 0; index < found.size() && index < kAmbiguousFanOut; ++index)
+					overloads.emplace_back(found[index], "overload");
+				return overloads;
+			}
+
 			// The files a file includes, plus the .cpp that implements each included header.
 			const std::unordered_set<std::string>& ImplementationClosure(const std::string& relPath)
 			{
@@ -674,7 +775,7 @@ namespace redsquirrel
 					const std::string enclosingClass = SplitLast(passed.enclosingQualifiedName).first;
 					if (passed.name.find("::") == std::string::npos && FieldOn(enclosingClass, passed.name) != nullptr)
 						continue;   // a member variable passed on, not a function
-					const std::vector<Match> targets = ResolveCallee({ passed.name, passed.enclosingQualifiedName, passed.line, "", -1 }, file.relPath, closure);
+					const std::vector<Match> targets = ResolveCallee({ passed.name, passed.enclosingQualifiedName, passed.line, "", -1, "" }, file.relPath, closure);
 					if (targets.size() != 1)
 						continue;
 					const std::string_view rule = targets.front().second;
@@ -791,9 +892,11 @@ namespace redsquirrel
 					const std::string owner = ClassForType(SplitLast(written).first, lookupScope);
 					if (!owner.empty())
 					{
-						const Symbols found = NarrowByArgumentCount(MethodOn(owner, name), call.argumentCount);
+						const Symbols found = Narrow(MethodOn(owner, name), call);
 						if (found.size() == 1)
 							return { { found.front(), "qualified_name" } };
+						if (found.size() > 1)
+							return Overloads(found);
 					}
 					const Symbols& candidates = FunctionsNamed(name);
 					if (const Symbol* exact = Only(candidates, [&](const Symbol* symbol) { return symbol->qualifiedName == written; }))
@@ -807,9 +910,11 @@ namespace redsquirrel
 					const std::string owner = ReceiverOwner(call.receiverHint, enclosing, enclosingClass);
 					if (!owner.empty())
 					{
-						const Symbols found = NarrowByArgumentCount(MethodOn(owner, name), call.argumentCount);
+						const Symbols found = Narrow(MethodOn(owner, name), call);
 						if (found.size() == 1)
 							return { { found.front(), ReceiverClass(call.receiverHint) == SplitLast(owner).second ? "receiver_class" : "receiver_type" } };
+						if (found.size() > 1)
+							return Overloads(found);   // not base64::decode because llama_context has two decode()s
 					}
 					// An unknown receiver is no reason to pick the same-file method: peer_->Update() in
 					// Widget.cpp is exactly where Widget::Update is the wrong answer.
@@ -818,12 +923,14 @@ namespace redsquirrel
 				{
 					if (!enclosingClass.empty())
 					{
-						const Symbols found = NarrowByArgumentCount(MethodOn(enclosingClass, name), call.argumentCount);
+						const Symbols found = Narrow(MethodOn(enclosingClass, name), call);
 						if (found.size() == 1)
 							return { { found.front(), "method_of_scope" } };
+						if (found.size() > 1)
+							return Overloads(found);
 					}
 					// Narrowed first, so two overloads in one file do not hide the one that fits.
-					const Symbols candidates = NarrowByArgumentCount(FunctionsNamed(name), call.argumentCount);
+					const Symbols candidates = Narrow(FunctionsNamed(name), call);
 					if (const Symbol* sameFile = Only(candidates, [&](const Symbol* symbol) { return symbol->relPath == relPath; }))
 						return { { sameFile, "same_file" } };
 					const std::vector<std::string> scopes = Segments(enclosing);
@@ -835,7 +942,7 @@ namespace redsquirrel
 					}
 				}
 
-				Symbols candidates = NarrowByArgumentCount(FunctionsNamed(name), call.argumentCount);
+				Symbols candidates = Narrow(FunctionsNamed(name), call);
 				if (candidates.empty())
 					return {};
 				if (const Symbol* declared = DeclaredInReach(written, name, relPath, candidates))

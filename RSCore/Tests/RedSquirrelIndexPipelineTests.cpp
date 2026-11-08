@@ -213,3 +213,23 @@ TEST_F(IndexPipelineTest, ACallFollowsTheDeclarationItsFileCanSee)
 	EXPECT_EQ(ruleByCaller["Nested"], "declared_in_include");
 	EXPECT_EQ(ruleByCaller["Blind"], "global_unique");
 }
+
+TEST_F(IndexPipelineTest, AnArgumentsTypePicksTheOverload)
+{
+	// Like llama_decode: a C wrapper calls one of two one-argument overloads, and an unrelated class has a decode too.
+	Write("src/context.h", "struct batch_ext {};\nstruct batch {};\nclass context { public: int decode(const batch_ext& input); int decode(const batch& input); };\n");
+	Write("src/context.cpp", "#include \"context.h\"\nint context::decode(const batch_ext& input) { return 1; }\n"
+		"int context::decode(const batch& input) { return 2; }\nint api_decode(context* ctx, batch input) { return ctx->decode(input); }\n"
+		"int api_guess(context* ctx, int raw) { return ctx->decode(raw); }\n");
+	Write("src/base64.h", "struct base64 { static int decode(const char* text); };\n");
+	Index();
+	GraphQueries queries(RSCore::Instance().GetDatabase(), 0.4);
+	const std::vector<GraphRow> picked = queries.CalleesOf(repository.id, "api_decode", 50);
+	ASSERT_EQ(picked.size(), 1u);
+	EXPECT_EQ(picked[0].name, "context::decode");
+	EXPECT_EQ(picked[0].line, 3);   // decode(const batch&)
+	const std::vector<GraphRow> guessed = queries.CalleesOf(repository.id, "api_guess", 50);
+	ASSERT_EQ(guessed.size(), 2u);   // both overloads of the known class, never base64::decode
+	for (const GraphRow& row : guessed)
+		EXPECT_EQ(row.name, "context::decode");
+}

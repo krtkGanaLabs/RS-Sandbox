@@ -506,10 +506,12 @@ namespace redsquirrel
 					return;
 				const TSNode arguments = Field(node, "arguments");
 				const int argumentCount = ts_node_is_null(arguments) ? -1 : static_cast<int>(ts_node_named_child_count(arguments));
-				out.callSites.push_back({ callee, enclosingFunction, Line(node), receiver, argumentCount });
+				std::string argumentNames;
 				// A function handed over as an argument: CREATE_THREAD(WorkerThread), std::thread(&Axis::Run, this).
 				for (int index = 0; index < argumentCount; ++index)
 				{
+					if (index > 0)
+						argumentNames += ',';
 					TSNode argument = ts_node_named_child(arguments, static_cast<uint32_t>(index));
 					if (std::string_view(ts_node_type(argument)) == "pointer_expression")
 						argument = Field(argument, "argument");
@@ -519,7 +521,11 @@ namespace redsquirrel
 					const std::string name = Text(argument);
 					if (!enclosingFunction.empty() && locals[enclosingFunction].count(name) == 0)
 						out.passedFunctions.push_back({ name, enclosingFunction, Line(argument) });
+					else if (argumentType == "identifier")
+						argumentNames += name;   // a local or parameter: its declared type can pick an overload
 				}
+				out.callSites.push_back({ callee, enclosingFunction, Line(node), receiver, argumentCount,
+					argumentNames.find_first_not_of(',') == std::string::npos ? std::string() : argumentNames });
 			}
 
 			// Types named in a declaration, a signature or a base clause; not every identifier in the file.

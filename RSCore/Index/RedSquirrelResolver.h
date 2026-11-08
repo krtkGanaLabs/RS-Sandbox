@@ -26,13 +26,14 @@ namespace redsquirrel
 	//   method_of_scope  0.80  an unqualified call inside a class that has the method
 	//   namespace_scope  0.78  the name in an enclosing namespace, innermost first
 	//   include_closure  0.70  the only definition among included files and their .cpp
+	//   overload         0.60  one of a known class's overloads that fit the arguments, up to 3
 	//   global_unique    0.55  the only definition in the repository
 	//   ambiguous        0.25  several candidates; the first three are kept
 	// Calls into the standard library or other outside code match nothing and are dropped.
 	class Resolver
 	{
 	public:
-		static constexpr const char* kVersion = "3";   // raise when the rules change, so stored graphs are resolved again
+		static constexpr const char* kVersion = "4";   // raise when the rules change, so stored graphs are resolved again
 		// fileIdByPath must hold every file in the repository, so includes find their target.
 		static ResolvedGraph Resolve(const std::vector<const ParsedFile*>& files,
 			const std::unordered_map<std::string, std::string>& fileIdByPath);
