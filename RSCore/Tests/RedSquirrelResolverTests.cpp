@@ -230,3 +230,29 @@ TEST(RedSquirrelResolver, CallsInInitialisersLambdasLocalObjectsAndMemberChainsR
 	EXPECT_NE(FindEdge(graph, EdgeType::kCalls, repository.Id("axis.cpp", "Machine::Run"), gripperHome), nullptr);   // grippers[0].Home()
 	EXPECT_NE(FindEdge(graph, EdgeType::kCalls, repository.Id("start_test.cpp", "TEST_F(MachineTest, Homes)"), gripperHome), nullptr);
 }
+
+TEST(RedSquirrelResolver, AThreadStartedThroughAMacroIsHandedOver)
+{
+	// APACE's shape: CREATE_THREAD(threadVar, func, ...) in a constructor, the thread function a member.
+	Repository repository;
+	repository.Add("multiaxis.h",
+		"#include <thread>\n"
+		"class MultiAxis {\n"
+		"public:\n"
+		"    MultiAxis();\n"
+		"private:\n"
+		"    void CyclicUpdateThread();\n"
+		"    std::thread updateThread;\n"
+		"};\n");
+	repository.Add("multiaxis.cpp",
+		"#include \"multiaxis.h\"\n"
+		"MultiAxis::MultiAxis() {\n"
+		"    CREATE_THREAD(updateThread, &MultiAxis::CyclicUpdateThread);\n"
+		"}\n"
+		"void MultiAxis::CyclicUpdateThread() {}\n");
+	const ResolvedGraph graph = repository.Resolve();
+	const GraphEdge* edge = FindEdge(graph, EdgeType::kCalls, repository.Id("multiaxis.cpp", "MultiAxis::MultiAxis"),
+		repository.Id("multiaxis.cpp", "MultiAxis::CyclicUpdateThread"));
+	ASSERT_NE(edge, nullptr);
+	EXPECT_EQ(edge->resolution, "hands_over");
+}
