@@ -554,8 +554,8 @@ namespace redsquirrel
 							const ImVec2 min = ImGui::GetItemRectMin();
 							const ImVec2 max = ImGui::GetItemRectMax();
 							ImGui::GetWindowDrawList()->AddLine(ImVec2(min.x, max.y), max, ImGui::GetColorU32(linkColor));
-							const std::string& target = link->second.first;
-							ImGui::SetTooltip("%s%s", target.substr(target.find(':') + 1).c_str(),
+							const std::string& linkKey = link->second.first;
+							ImGui::SetTooltip("%s%s", linkKey.substr(linkKey.find(':') + 1).c_str(),
 								link->second.second.empty() ? "" : ("  (" + link->second.second + ")").c_str());
 						}
 						if (ImGui::IsItemClicked())
