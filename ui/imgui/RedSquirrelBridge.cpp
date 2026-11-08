@@ -189,6 +189,7 @@ void RedSquirrelBridge::WorkerLoop(std::stop_token stop) {
         try {
             event = job();
         } catch (const std::exception& problem) {
+            Log(LogLevel::Error, std::string("A request failed: ") + problem.what());
             event = Failure(EventType::Health, problem.what());
         }
         // A slow answer is named in the log: which request, for what, and how long it took.
@@ -306,7 +307,10 @@ void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
 }
 
 void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& relPath) {
-    Enqueue([repoId, relPath] {
+    // Whatever goes wrong, the answer is a ViewFile event: the code panel never waits on "Loading..." for good.
+    Enqueue([repoId, relPath]() -> Event {
+      try {
+        return [&]() -> Event {
         const std::optional<RepositoryRecord> repository = Repository(repoId);
         if (!repository)
             return Failure(EventType::ViewFile, "Unknown repository", repoId, relPath);
@@ -342,10 +346,16 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
             }
         }
         // Each class, function and data member with one line on what it does, made from the code alone (works offline).
+        // A failure here still shows the file: the summary is left empty and the reason goes to the log.
         Json outline = Json::array();
         RSCore& core = RSCore::Instance();
         const double minConfidence = core.Settings().retrieval.minEdgeConfidence;
-        const std::vector<SymbolDescription> described = DescribeFile(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath, minConfidence);
+        std::vector<SymbolDescription> described;
+        try {
+            described = DescribeFile(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath, minConfidence);
+        } catch (const std::exception& problem) {
+            Log(LogLevel::Warning, "Describing " + relPath + " failed: " + problem.what());
+        }
         for (const SymbolDescription& symbol : described)
             outline.push_back({ { "name", symbol.qualifiedName }, { "kind", symbol.kind }, { "start_line", symbol.startLine },
                 { "end_line", symbol.endLine }, { "description", symbol.text }, { "source", symbol.source },
@@ -359,12 +369,23 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
         while (handOvers.Step())
             threads.push_back({ { "line", handOvers.Int(0) }, { "target", handOvers.Text(1) }, { "kind", handOvers.Text(2) } });
         // The file read for a person: its functions by role, and (from its Atlas page) who uses it and what it uses.
-        const Json map = FileMapToJson(BuildFileMap(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath, minConfidence, described));
-        const Json page = AtlasPageToJson(redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), "file", relPath,
-            minConfidence));
+        Json map = Json::object();
+        Json page = Json::object();
+        try {
+            map = FileMapToJson(BuildFileMap(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath, minConfidence, described));
+            page = AtlasPageToJson(redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), "file", relPath,
+                minConfidence));
+        } catch (const std::exception& problem) {
+            Log(LogLevel::Warning, "The summary of " + relPath + " failed: " + problem.what());
+        }
         return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "threads", threads },
             { "map", map }, { "page", page }, { "truncated", truncated } },
             repoId, relPath);
+        }();
+      } catch (const std::exception& problem) {
+        Log(LogLevel::Error, "Opening " + relPath + " failed: " + problem.what());
+        return Failure(EventType::ViewFile, std::string("Could not open it: ") + problem.what(), repoId, relPath);
+      }
     });
 }
 
