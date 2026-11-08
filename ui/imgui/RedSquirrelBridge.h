@@ -64,6 +64,7 @@ enum class EventType {
     LocalModel,
     AtlasPage,
     Sequence,
+    CallerPaths,
 };
 
 struct Event {
@@ -121,6 +122,8 @@ public:
     void ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name);
     // A function's calls in order, lane by class and thread, depth steps deep; the payload carries its Mermaid text.
     void ReadSequence(const std::string& repoId, const std::string& function, int depth);
+    // The chains of callers that reach a function, from one nothing calls; ctxStr is the function.
+    void ReadCallerPaths(const std::string& repoId, const std::string& function);
     // A picture of the code from the index (module_map, call_flow, impact, class_tree, include_cycles,
     // file_impact); the payload is the view as JSON plus its Mermaid text.
     // A picture of the code; the answer carries the requester in text ("atlas", or the chat's own tag).

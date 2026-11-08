@@ -1,8 +1,10 @@
 #include "GUI_RedSquirrelCodeViewer.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "GUI_RedSquirrelMarkdown.h"
+#include "RedSquirrelFunctionFlow.h"
 #include "GUI_RedSquirrelReviewCards.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
@@ -116,6 +118,51 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelCodeViewer::OnEvent(const Event& event)
 	{
+		if (event.type == EventType::CallerPaths && event.ctxRepo == repoId)
+		{
+			// Each path as one line of names; the steps it shares with the first path at its end read "…".
+			const CallerPaths found = CallerPathsFromJson(event.payload);
+			for (CodeTab& tab : tabs)
+			{
+				const auto entry = tab.entryOf.find(event.ctxStr);
+				if (entry == tab.entryOf.end())
+					continue;
+				OutlineEntry& opened = tab.outline[entry->second];
+				opened.pathsReady = true;
+				opened.paths.clear();
+				for (size_t index = 0; index < found.paths.size(); ++index)
+				{
+					const std::vector<std::string>& names = found.paths[index].names;
+					size_t keep = names.size();
+					if (index > 0)
+					{
+						const std::vector<std::string>& first = found.paths.front().names;
+						size_t shared = 0;
+						while (shared < names.size() && shared < first.size() && names[names.size() - 1 - shared] == first[first.size() - 1 - shared])
+							++shared;
+						if (shared >= 3)
+							keep = names.size() - shared + 1;   // up to the first shared step, then "…", then the function
+					}
+					std::string line = found.paths[index].cut ? "… › " : "";
+					for (size_t step = 0; step < names.size(); ++step)
+					{
+						if (step >= keep && step + 1 < names.size())
+						{
+							if (step == keep)
+								line += "… › ";
+							continue;
+						}
+						line += step + 1 == names.size() ? "**" + LastPart(names[step]) + "**" : "`" + names[step] + "` › ";
+					}
+					if (found.paths[index].test)
+						line += "  *(test)*";
+					opened.paths.push_back(ParseMarkdown(line));
+				}
+				opened.pathsNote = found.paths.empty() ? "Nothing in the index calls it: it is a starting point itself (main, a callback, a public API)."
+					: found.more > 0 ? "and " + std::to_string(found.more) + " more paths" : "";
+			}
+			return;
+		}
 		if (event.type != EventType::ViewFile || event.ctxRepo != repoId)
 			return;
 		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == event.ctxStr; });
@@ -142,6 +189,17 @@ namespace redsquirrel
 			entry.small = symbol.value("small", false);
 			entry.blocks = ParseMarkdown(entry.description);
 			tab->outline.push_back(std::move(entry));
+		}
+		tab->map = FileMapFromJson(event.payload.value("map", Json::object()));
+		tab->entryOf.clear();
+		for (size_t index = 0; index < tab->outline.size(); ++index)
+		{
+			const OutlineEntry& entry = tab->outline[index];
+			const auto known = tab->entryOf.find(entry.name);
+			if (known == tab->entryOf.end())
+				tab->entryOf.emplace(entry.name, index);
+			else if (entry.endLine - entry.line > tab->outline[known->second].endLine - tab->outline[known->second].line)
+				known->second = index;   // the definition, not the declaration
 		}
 		tab->threads.clear();
 		tab->picked = {};
@@ -308,8 +366,226 @@ namespace redsquirrel
 			}
 	}
 
-	// The file as its parts: each class as a heading, each function folded with its one line; opening a function shows
-	// its code in place. Read top to bottom, it says what the file does without reading the file.
+	void GUI_RedSquirrelCodeViewer::EnsureBody(const CodeTab& tab, OutlineEntry& entry) const
+	{
+		if (entry.bodyReady)
+			return;
+		for (const DiffRow& row : tab.rows)
+			if (row.newLine >= entry.line && row.newLine <= entry.endLine)
+				entry.body.push_back(row);
+		entry.bodyReady = true;
+	}
+
+	// The file as a picture: one row per job, who calls in on the left, the file's functions in the middle (orange: called
+	// from other files), where it goes out on the right. A click on a function opens its row below.
+	void GUI_RedSquirrelCodeViewer::DrawFileMap(const RedSquirrelTheme& theme, CodeTab& tab)
+	{
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		const ImVec4 accent = ToVec4(theme.Get(Token::Accent));
+		const float tagWidth = theme.metrics.Scaled(100.0f);
+		const float inWidth = theme.metrics.Scaled(220.0f);
+		const float gap = theme.metrics.Scaled(12.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(6.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(theme.metrics.Scaled(9.0f), theme.metrics.Scaled(4.0f)));
+		for (size_t jobIndex = 0; jobIndex < tab.map.jobs.size(); ++jobIndex)
+		{
+			const FileMapJob& job = tab.map.jobs[jobIndex];
+			ImGui::PushID(static_cast<int>(jobIndex));
+			if (jobIndex > 0)
+				ImGui::Separator();
+			const float left = ImGui::GetCursorPosX();
+			ImGui::BeginGroup();
+			PushCodeFont(codeFont);
+			ImGui::TextUnformatted(job.name.c_str());
+			PopCodeFont(codeFont);
+			ImGui::TextColored(muted, "%d %s", job.functions, job.functions == 1 ? "function" : "functions");
+			ImGui::EndGroup();
+
+			ImGui::SameLine(left + tagWidth);
+			ImGui::BeginGroup();
+			const float inLeft = ImGui::GetCursorPosX();
+			PushCodeFont(codeFont);
+			for (const std::string& caller : job.callersIn)
+			{
+				const float width = ImGui::CalcTextSize(caller.c_str()).x;
+				ImGui::SetCursorPosX(inLeft + (std::max)(0.0f, inWidth - width));
+				ImGui::TextColored(muted, "%s", caller.c_str());
+			}
+			PopCodeFont(codeFont);
+			if (job.moreCallers > 0)
+			{
+				const std::string more = "+ " + std::to_string(job.moreCallers) + " more";
+				ImGui::SetCursorPosX(inLeft + inWidth - ImGui::CalcTextSize(more.c_str()).x);
+				ImGui::TextColored(muted, "%s", more.c_str());
+			}
+			if (job.callersIn.empty() && job.moreCallers == 0)
+			{
+				const char* none = job.shared ? "used inside" : "nothing outside";
+				ImGui::SetCursorPosX(inLeft + inWidth - ImGui::CalcTextSize(none).x);
+				ImGui::TextColored(muted, "%s", none);
+			}
+			ImGui::EndGroup();
+
+			ImGui::SameLine(left + tagWidth + inWidth + gap);
+			for (size_t column = 0; column < job.columns.size(); ++column)
+			{
+				if (column > 0)
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(muted, "->");
+					ImGui::SameLine();
+				}
+				ImGui::BeginGroup();
+				for (size_t index = 0; index < job.columns[column].size(); ++index)
+				{
+					const FileMapBox& box = job.columns[column][index];
+					ImGui::PushID(static_cast<int>(column * 100 + index));
+					const bool more = box.name.empty() && !box.outside;
+					ImGui::PushStyleColor(ImGuiCol_Button, box.outside || more ? ImVec4(0, 0, 0, 0) : ToVec4(theme.Get(Token::Surface2)));
+					ImGui::PushStyleColor(ImGuiCol_Border, box.entry && !box.shownBefore ? accent : ToVec4(theme.Get(Token::Border)));
+					ImGui::PushStyleColor(ImGuiCol_Text, box.outside || box.shownBefore || more ? muted : ToVec4(theme.Get(Token::Text)));
+					PushCodeFont(codeFont);
+					const bool clicked = ImGui::Button(box.label.c_str());
+					PopCodeFont(codeFont);
+					ImGui::PopStyleColor(3);
+					if (clicked && !box.name.empty())
+					{
+						tab.expandName = box.name;
+						tab.scrollToExpand = true;
+					}
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", box.outside ? "Called in another file" : box.shownBefore ? "Belongs to an earlier row; click to open it"
+							: box.entry ? "Called from other files. Click to open it below" : box.name.empty() ? "Open the list below" : "Click to open it below");
+					ImGui::PopID();
+				}
+				ImGui::EndGroup();
+			}
+			ImGui::PopID();
+		}
+		ImGui::PopStyleVar(3);
+	}
+
+	void GUI_RedSquirrelCodeViewer::DrawFlow(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry)
+	{
+		EnsureBody(tab, entry);
+		if (!entry.flowReady)
+		{
+			std::string code;
+			for (const DiffRow& row : entry.body)
+				code += row.text + "\n";
+			FunctionFlow flow = BuildFunctionFlow(code, entry.line);
+			JoinRepeatedReturns(flow);
+			entry.flowBranches = static_cast<int>(std::count_if(flow.steps.begin(), flow.steps.end(),
+				[](const FlowStep& step) { return step.kind == "decision" || step.kind == "loop" || step.kind == "jump"; }));
+			entry.flow = FigureOfFlow(flow);
+			entry.flowReady = true;
+		}
+		if (entry.flowBranches == 0)
+		{
+			ImGui::TextDisabled("No branches or loops: it runs straight through.");
+			int noScroll = 0;
+			const float height = static_cast<float>((std::min)(static_cast<int>(entry.body.size()), 20)) * ImGui::GetTextLineHeightWithSpacing()
+				+ theme.metrics.Scaled(12.0f);
+			DrawCodeRows(theme, entry.body, codeFont, ImVec2(ImGui::GetContentRegionAvail().x, height), noScroll, 0);
+			return;
+		}
+		ImGui::TextDisabled("Top to bottom; branches step right, dashed lines go back to a loop. Click a box to see its line.");
+		float lowest = 0.0f;
+		for (const GraphNode& node : entry.flow.nodes)
+			lowest = (std::max)(lowest, node.y);
+		const float height = (std::min)(theme.metrics.Scaled(520.0f), theme.metrics.Scaled(lowest * 0.75f + 160.0f));
+		DrawGraphCanvas(theme, entry.flow, entry.flowCanvas, ImVec2(ImGui::GetContentRegionAvail().x, height), false);
+		if (entry.flowCanvas.clicked >= 0 && entry.flowCanvas.clicked < static_cast<int>(entry.flow.nodes.size()))
+		{
+			const int line = std::atoi(entry.flow.nodes[static_cast<size_t>(entry.flowCanvas.clicked)].detail.c_str() + 5);   // "line N"
+			tab.view = 1;
+			tab.scrollToLine = line;
+			tab.highlightLine = line;
+		}
+	}
+
+	void GUI_RedSquirrelCodeViewer::DrawPaths(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry)
+	{
+		(void)tab;
+		if (!entry.pathsAsked)
+		{
+			entry.pathsAsked = true;
+			bridge.ReadCallerPaths(repoId, entry.name);
+		}
+		if (!entry.pathsReady)
+		{
+			ImGui::TextDisabled("Finding the ways in...");
+			return;
+		}
+		ImGui::TextDisabled("From a function nothing calls (main, a test, a public API) down to this one. Click a name to open it.");
+		for (size_t index = 0; index < entry.paths.size(); ++index)
+		{
+			ImGui::PushID(static_cast<int>(index));
+			DrawMarkdown(theme, entry.paths[index], ImGui::GetContentRegionAvail().x, codeFont);
+			ImGui::PopID();
+		}
+		if (!entry.pathsNote.empty())
+			ImGui::TextDisabled("%s", entry.pathsNote.c_str());
+	}
+
+	void GUI_RedSquirrelCodeViewer::DrawFunctionRow(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry, const FileMapFunction& stats)
+	{
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		const bool wanted = tab.expandName == entry.name;
+		if (wanted)
+			ImGui::SetNextItemOpen(true);
+		PushCodeFont(codeFont);
+		const bool open = ImGui::TreeNodeEx("##function", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding, "%s",
+			LastPart(entry.name).c_str());
+		PopCodeFont(codeFont);
+		if (wanted && tab.scrollToExpand)
+		{
+			ImGui::SetScrollHereY(0.1f);
+			tab.scrollToExpand = false;
+		}
+		ImGui::SameLine();
+		ImGui::TextColored(muted, "%d · %d %s · %d %s", entry.line, stats.callers, stats.callers == 1 ? "caller" : "callers", stats.calls,
+			stats.calls == 1 ? "call" : "calls");
+		const float indent = theme.metrics.Scaled(22.0f);
+		if (entry.source == "comment")
+		{
+			ImGui::Indent(indent);
+			ImGui::PushStyleColor(ImGuiCol_Text, muted);
+			DrawMarkdown(theme, entry.blocks, ImGui::GetContentRegionAvail().x, codeFont);
+			ImGui::PopStyleColor();
+			ImGui::Unindent(indent);
+		}
+		if (!open)
+			return;
+		ImGui::Indent(indent);
+		static const char* const views[] = { "Flow", "How you get here", "Code" };
+		SegmentedControl(theme, "##functionView", views, 3, &entry.view);
+		ImGui::SameLine();
+		if (Link(theme, "##openCode", "Open in the code"))
+		{
+			tab.view = 1;
+			tab.scrollToLine = entry.line;
+			tab.highlightLine = entry.line;
+		}
+		if (entry.view == 0)
+			DrawFlow(theme, tab, entry);
+		else if (entry.view == 1)
+			DrawPaths(theme, tab, entry);
+		else
+		{
+			EnsureBody(tab, entry);
+			int noScroll = 0;
+			const float height = static_cast<float>((std::min)(static_cast<int>(entry.body.size()), 30)) * ImGui::GetTextLineHeightWithSpacing()
+				+ theme.metrics.Scaled(12.0f);
+			DrawCodeRows(theme, entry.body, codeFont, ImVec2(ImGui::GetContentRegionAvail().x, height), noScroll, 0);
+		}
+		ImGui::Unindent(indent);
+		ImGui::TreePop();
+	}
+
+	// The file read as a picture first, then its functions grouped by the same jobs, each opening to its flowchart, the
+	// ways to reach it, or its code.
 	void GUI_RedSquirrelCodeViewer::DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
@@ -319,107 +595,112 @@ namespace redsquirrel
 			return;
 		}
 		if (tab.outline.empty())
+		{
 			ImGui::TextColored(muted, "Nothing of this file is in the index yet. Index the project, or switch to Code.");
-		const float indent = theme.metrics.Scaled(22.0f);
-		std::string currentClass;
-		const auto description = [&](const OutlineEntry& entry)
+			ImGui::EndChild();
+			return;
+		}
+		ImGui::TextColored(muted, "%d functions · called from %d functions in %d other files", tab.map.functions, tab.map.callingFunctions,
+			tab.map.callingFiles);
+
+		if (!tab.map.jobs.empty())
 		{
-			// The author's words in the normal colour; lines made from the structure are muted, so the difference shows.
-			ImGui::PushStyleColor(ImGuiCol_Text, entry.source == "comment" ? ToVec4(theme.Get(Token::Text)) : muted);
-			DrawMarkdown(theme, entry.blocks, ImGui::GetContentRegionAvail().x, codeFont);
-			ImGui::PopStyleColor();
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip(entry.source == "comment" ? "The author's comment" : "Made from what the code calls and changes");
-		};
-		// Getters, setters and other few-line functions without a comment fold into one row per class.
-		std::vector<const OutlineEntry*> small;
-		const auto flushSmall = [&](size_t id)
-		{
-			if (small.empty())
-				return;
-			ImGui::PushID(static_cast<int>(100000 + id));
-			if (ImGui::TreeNodeEx("##small", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding, "%d small functions",
-				static_cast<int>(small.size())))
+			if (BeginFlatCard(theme, "##fileMap"))
 			{
-				for (const OutlineEntry* entry : small)
+				TitleText(theme, "How this file works");
+				ImGui::TextColored(muted, "Each row is one job: functions that call each other. Orange border: called from other files. "
+					"Grey text: goes out of the file, or belongs to an earlier row. Click a function to open it below.");
+				ImGui::Spacing();
+				if (ImGui::BeginChild("##lanes", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_HorizontalScrollbar))
+					DrawFileMap(theme, tab);
+				ImGui::EndChild();
+			}
+			EndFlatCard();
+			ImGui::Spacing();
+		}
+
+		// Functions by job, in the picture's order; the few-line ones of each job fold into one row.
+		std::vector<std::string> jobs;
+		for (const FileMapJob& job : tab.map.jobs)
+			jobs.push_back(job.name);
+		jobs.push_back("other");
+		int rowId = 0;
+		for (const std::string& job : jobs)
+		{
+			std::vector<std::pair<OutlineEntry*, const FileMapFunction*>> rows;
+			std::vector<std::pair<OutlineEntry*, const FileMapFunction*>> small;
+			for (const FileMapFunction& stats : tab.map.byFunction)
+			{
+				if (stats.job != job)
+					continue;
+				const auto entry = tab.entryOf.find(stats.name);
+				if (entry == tab.entryOf.end())
+					continue;
+				OutlineEntry& outline = tab.outline[entry->second];
+				(outline.small ? small : rows).emplace_back(&outline, &stats);
+			}
+			if (rows.empty() && small.empty())
+				continue;
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			SectionTitle(theme, (job + " · " + std::to_string(rows.size() + small.size())).c_str());
+			for (const auto& [entry, stats] : rows)
+			{
+				ImGui::PushID(rowId++);
+				DrawFunctionRow(theme, tab, *entry, *stats);
+				ImGui::PopID();
+			}
+			if (!small.empty())
+			{
+				ImGui::PushID(rowId++);
+				if (std::any_of(small.begin(), small.end(), [&](const auto& pair) { return pair.first->name == tab.expandName; }))
+					ImGui::SetNextItemOpen(true);   // a small function clicked in the picture
+				if (ImGui::TreeNodeEx("##small", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding, "%d small functions",
+					static_cast<int>(small.size())))
 				{
+					for (const auto& [entry, stats] : small)
+					{
+						ImGui::PushID(rowId++);
+						DrawFunctionRow(theme, tab, *entry, *stats);
+						ImGui::PopID();
+					}
+					ImGui::TreePop();
+				}
+				ImGui::PopID();
+			}
+		}
+
+		// Types and data members, folded: the picture is about what runs.
+		std::vector<OutlineEntry*> types;
+		for (OutlineEntry& entry : tab.outline)
+			if (entry.kind == "class" || entry.kind == "struct" || entry.kind == "field")
+				types.push_back(&entry);
+		if (!types.empty())
+		{
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			if (ImGui::TreeNodeEx("##types", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding, "Types and data · %d",
+				static_cast<int>(types.size())))
+			{
+				for (OutlineEntry* entry : types)
+				{
+					ImGui::PushID(rowId++);
+					if (entry->kind == "field")
+						ImGui::Indent(theme.metrics.Scaled(16.0f));
 					PushCodeFont(codeFont);
-					ImGui::TextUnformatted(LastPart(entry->name).c_str());
+					ImGui::TextUnformatted(entry->kind == "field" ? LastPart(entry->name).c_str() : (entry->kind + " " + LastPart(entry->name)).c_str());
 					PopCodeFont(codeFont);
 					ImGui::SameLine();
-					description(*entry);
+					ImGui::PushStyleColor(ImGuiCol_Text, muted);
+					DrawMarkdown(theme, entry->blocks, ImGui::GetContentRegionAvail().x, codeFont);
+					ImGui::PopStyleColor();
+					if (entry->kind == "field")
+						ImGui::Unindent(theme.metrics.Scaled(16.0f));
+					ImGui::PopID();
 				}
 				ImGui::TreePop();
 			}
-			ImGui::PopID();
-			small.clear();
-		};
-		for (size_t index = 0; index < tab.outline.size(); ++index)
-		{
-			OutlineEntry& entry = tab.outline[index];
-			ImGui::PushID(static_cast<int>(index));
-			if (entry.kind == "class" || entry.kind == "struct")
-			{
-				flushSmall(index);
-				currentClass = entry.name;
-				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(6.0f)));
-				SectionTitle(theme, (entry.kind + " " + LastPart(entry.name)).c_str());
-				description(entry);
-				ImGui::PopID();
-				continue;
-			}
-			const std::string shown = OwnerOf(entry.name) == currentClass || OwnerOf(entry.name).empty() ? LastPart(entry.name)
-				: LastPart(OwnerOf(entry.name)) + "::" + LastPart(entry.name);
-			if (entry.kind == "field")
-			{
-				ImGui::Indent(indent);
-				PushCodeFont(codeFont);
-				ImGui::TextUnformatted(shown.c_str());
-				PopCodeFont(codeFont);
-				ImGui::SameLine();
-				description(entry);
-				ImGui::Unindent(indent);
-				ImGui::PopID();
-				continue;
-			}
-			if (entry.small)
-			{
-				small.push_back(&entry);
-				ImGui::PopID();
-				continue;
-			}
-			PushCodeFont(codeFont);
-			const bool open = ImGui::TreeNodeEx("##function", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding, "%s", shown.c_str());
-			PopCodeFont(codeFont);
-			ImGui::SameLine();
-			ImGui::TextColored(muted, "%d", entry.line);
-			ImGui::Indent(indent);
-			description(entry);
-			if (open)
-			{
-				if (!entry.bodyReady)
-				{
-					for (const DiffRow& row : tab.rows)
-						if (row.newLine >= entry.line && row.newLine <= entry.endLine)
-							entry.body.push_back(row);
-					entry.bodyReady = true;
-				}
-				const int shownLines = (std::min)(static_cast<int>(entry.body.size()), 30);
-				const float height = static_cast<float>(shownLines) * ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(12.0f);
-				int noScroll = 0;
-				DrawCodeRows(theme, entry.body, codeFont, ImVec2(ImGui::GetContentRegionAvail().x, height), noScroll, 0);
-				if (Link(theme, "##open", "Open in the code"))
-				{
-					tab.view = 1;
-					tab.scrollToLine = entry.line;
-					tab.highlightLine = entry.line;
-				}
-				ImGui::TreePop();
-			}
-			ImGui::Unindent(indent);
-			ImGui::PopID();
 		}
-		flushSmall(tab.outline.size());
+		if (!tab.scrollToExpand)
+			tab.expandName.clear();   // opened once; from now on the row keeps its own state
 		ImGui::EndChild();
 	}
 

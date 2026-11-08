@@ -3,9 +3,13 @@
 #include <functional>
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "GUI_RedSquirrelChat.h"
+#include "GUI_RedSquirrelGraphCanvas.h"
+#include "RedSquirrelFileMap.h"
+#include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelBridge.h"
 #include "GUI_RedSquirrelReviewCards.h"
@@ -26,6 +30,15 @@ namespace redsquirrel
 		std::vector<MarkdownBlock> blocks;    // the description, parsed once
 		std::vector<DiffRow> body;            // a function's lines, cut from the file when it is first opened
 		bool bodyReady = false;
+		int view = 0;                         // opened: 0 flow, 1 how you get here, 2 code
+		bool flowReady = false;
+		int flowBranches = 0;
+		GraphFigure flow;
+		GraphView flowCanvas;
+		bool pathsAsked = false;
+		bool pathsReady = false;
+		std::vector<std::vector<MarkdownBlock>> paths;   // one line each: `main` › `init` › ... › name
+		std::string pathsNote;
 	};
 
 	// A line that hands work to another thread or wakes one.
@@ -48,6 +61,10 @@ namespace redsquirrel
 		int view = 0;   // 0: summary (each part with its line), 1: the code
 		std::vector<ThreadNote> threads;
 		CodeLines picked;
+		FileMap map;
+		std::unordered_map<std::string, size_t> entryOf;   // a function's name -> its outline entry
+		std::string expandName;                             // a box clicked in the picture: open this row and scroll to it
+		bool scrollToExpand = false;
 	};
 
 	// Read-only code tabs with syntax colours and an outline. UI thread only.
@@ -68,6 +85,11 @@ namespace redsquirrel
 		void DrawTab(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawPicked(const RedSquirrelTheme& theme, CodeTab& tab);
+		void DrawFileMap(const RedSquirrelTheme& theme, CodeTab& tab);
+		void DrawFunctionRow(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry, const FileMapFunction& stats);
+		void DrawFlow(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry);
+		void DrawPaths(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry);
+		void EnsureBody(const CodeTab& tab, OutlineEntry& entry) const;
 
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;

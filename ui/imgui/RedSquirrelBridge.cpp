@@ -13,6 +13,7 @@
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelDescriber.h"
+#include "RedSquirrelFileMap.h"
 #include "RedSquirrelSequence.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
@@ -356,8 +357,10 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
         handOvers.Bind(1, repoId).Bind(2, relPath);
         while (handOvers.Step())
             threads.push_back({ { "line", handOvers.Int(0) }, { "target", handOvers.Text(1) }, { "kind", handOvers.Text(2) } });
+        // The file as a picture: its jobs, who calls in, where each goes out.
+        const Json map = FileMapToJson(BuildFileMap(core.GetDatabase(), repoId, relPath, core.Settings().retrieval.minEdgeConfidence));
         return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "threads", threads },
-            { "truncated", truncated } },
+            { "map", map }, { "truncated", truncated } },
             repoId, relPath);
     });
 }
@@ -423,6 +426,14 @@ void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::stri
         const AtlasPage page = redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), kind, name,
             core.Settings().retrieval.minEdgeConfidence);
         return Answer(EventType::AtlasPage, AtlasPageToJson(page), repoId, kind + "\n" + name);
+    });
+}
+
+void RedSquirrelBridge::ReadCallerPaths(const std::string& repoId, const std::string& function) {
+    Enqueue([repoId, function] {
+        RSCore& core = RSCore::Instance();
+        return Answer(EventType::CallerPaths, CallerPathsToJson(FindCallerPaths(core.GetDatabase(), repoId, function,
+            core.Settings().retrieval.minEdgeConfidence)), repoId, function);
     });
 }
 
