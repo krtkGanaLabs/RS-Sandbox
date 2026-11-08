@@ -266,11 +266,13 @@ int main(int argc, char** argv)
 	if (options.command == "index")
 	{
 		const IndexRun run = refresh();
+		// The symbols are those of the files parsed now; the links are the whole graph, which is resolved again.
 		const bool unchanged = run.filesParsed == 0 && run.filesFailed == 0;
-		const int symbols = unchanged ? core.Symbols().Count(repository.id) : run.symbolsWritten;
-		std::cout << IndexStatusName(run.status) << ": " << run.filesTotal << " files, " << run.filesParsed << " parsed, "
-			<< run.filesFailed << " failed, " << symbols << " symbols, " << run.edgesWritten << " edges"
-			<< (unchanged ? " (nothing changed; stored totals)" : "") << "\n";
+		std::cout << IndexStatusName(run.status) << ": " << run.filesTotal << " files, " << run.filesParsed << " parsed";
+		if (!unchanged)
+			std::cout << " (" << run.symbolsWritten << " symbols)";
+		std::cout << ", " << run.filesFailed << " failed; the index holds " << core.Symbols().Count(repository.id) << " symbols and "
+			<< run.edgesWritten << " links" << (unchanged ? " (nothing changed)" : "") << "\n";
 		if (!run.error.empty())
 			std::cerr << run.error << "\n";
 		exitCode = run.status == IndexStatus::Completed ? 0 : 1;
