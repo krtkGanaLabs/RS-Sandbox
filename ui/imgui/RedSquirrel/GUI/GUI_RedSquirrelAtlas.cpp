@@ -758,11 +758,11 @@ namespace redsquirrel
 		std::string openKey;
 		for (std::size_t index = 0; index < sequence.messages.size(); ++index)
 		{
-			const SequenceMessage& message = sequence.messages[index];
+			const SequenceMessage& call = sequence.messages[index];
 			const float y = origin.y + headerHeight + rowHeight * (static_cast<float>(index) + 0.75f);
-			const float from = center(message.from);
-			const float to = center(message.to);
-			const bool dashed = !message.how.empty();
+			const float from = center(call.from);
+			const float to = center(call.to);
+			const bool dashed = !call.how.empty();
 			const ImU32 color = dashed ? threadColor : muted;
 			const auto line = [&](ImVec2 start, ImVec2 end)
 			{
@@ -780,7 +780,7 @@ namespace redsquirrel
 				}
 			};
 			float labelX = (std::min)(from, to) + 6.0f;
-			if (message.from == message.to)
+			if (call.from == call.to)
 			{
 				// A call on the same lane: a small loop to the right.
 				line(ImVec2(from, y - 6.0f), ImVec2(from + 26.0f, y - 6.0f));
@@ -795,8 +795,8 @@ namespace redsquirrel
 				const float direction = to > from ? -1.0f : 1.0f;
 				drawList->AddTriangleFilled(ImVec2(to, y), ImVec2(to + direction * 8.0f, y - 4.0f), ImVec2(to + direction * 8.0f, y + 4.0f), color);
 			}
-			const std::string label = std::string(static_cast<std::size_t>((message.depth - 1) * 2), ' ') + LastPart(message.target)
-				+ (message.how.empty() ? "" : "  (" + message.how + ")");
+			const std::string label = std::string(static_cast<std::size_t>((call.depth - 1) * 2), ' ') + LastPart(call.target)
+				+ (call.how.empty() ? "" : "  (" + call.how + ")");
 			const ImVec2 labelSize = ImGui::CalcTextSize(label.c_str());
 			const ImVec2 labelAt(labelX, y - labelSize.y - 2.0f);
 			ImGui::SetCursorScreenPos(labelAt);
@@ -804,14 +804,14 @@ namespace redsquirrel
 			ImGui::InvisibleButton("##call", ImVec2((std::max)(labelSize.x, 8.0f), labelSize.y));
 			const bool hovered = ImGui::IsItemHovered();
 			if (ImGui::IsItemClicked())
-				openKey = Key("symbol", message.target);
+				openKey = Key("symbol", call.target);
 			if (hovered)
 			{
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-				ImGui::SetTooltip("%s\ncalled at %s:%d\nclick: read it, double-click: open the call", message.target.c_str(),
-					message.relPath.c_str(), message.line);
+				ImGui::SetTooltip("%s\ncalled at %s:%d\nclick: read it, double-click: open the call", call.target.c_str(),
+					call.relPath.c_str(), call.line);
 				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && openFile)
-					openFile(message.relPath, message.line);
+					openFile(call.relPath, call.line);
 			}
 			ImGui::PopID();
 			drawList->AddText(labelAt, hovered ? accent : text, label.c_str());
