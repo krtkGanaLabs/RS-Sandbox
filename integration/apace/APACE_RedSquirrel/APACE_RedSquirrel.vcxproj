@@ -70,6 +70,10 @@
   </PropertyGroup>
 
   <!--
+    The plugin glue faces APACE (IPlugin, StaticPluginRegistry, LicenseManager), so it compiles like
+    APACE's own files: with APACE's precompiled header, forced in because the glue does not include
+    pch.h itself. pch.h already defines NOMINMAX and WIN32_LEAN_AND_MEAN, so the glue adds neither.
+
     RedSquirrel's sources, each with: no APACE precompiled header (they do not include pch.h), /utf-8
     (the UI text has a few non-ASCII characters), and RedSquirrel's include folders before APACE's.
     ImGui, nlohmann/json, SQLite and tinyxml2 resolve to APACE's copies through APACE.common.props.
@@ -77,17 +81,11 @@
   -->
   <ItemGroup Label="RedSquirrel">
     <ClCompile Include="$(RedSquirrelRoot)integration\apace\RedSquirrelPlugin\src\RedSquirrelPlugin.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>pch.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
       <AdditionalIncludeDirectories>$(RedSquirrelIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="$(RedSquirrelRoot)integration\apace\RedSquirrelPlugin\src\StaticRegistration.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>pch.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
       <AdditionalIncludeDirectories>$(RedSquirrelIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="$(RedSquirrelUi)RedSquirrel\GUI\GUI_RedSquirrelMainWindow.cpp">

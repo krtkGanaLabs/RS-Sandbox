@@ -60,13 +60,15 @@ If RedSquirrel is not next to APACE, set the environment variable `APACE_DIR` to
 What the variant does with RedSquirrel's files:
 - compiles the plugin glue and RedSquirrel's UI sources straight into the executable, so the
   self-registration is always linked (no `/WHOLEARCHIVE` needed for them);
-- turns APACE's precompiled header off for them (they do not include `pch.h`) and adds `/utf-8`;
+- compiles the two plugin glue files with APACE's precompiled header (forced in), like APACE's own files;
+- turns APACE's precompiled header off for RedSquirrel's UI sources (they do not include `pch.h`) and
+  adds `/utf-8` and `NOMINMAX`/`WIN32_LEAN_AND_MEAN` for them (APACE's `pch.h` defines both too);
 - leaves RedSquirrel's font loader out: inside APACE it draws with APACE's fonts;
 - links `RSCore.lib`, `RedSquirrelTreeSitter.lib`, `winhttp.lib` and `crypt32.lib`.
 
-APACE builds with warnings as errors at `/W3`; RedSquirrel's sources build clean at `/W4`. If APACE's
-headers already define `NOMINMAX` or `WIN32_LEAN_AND_MEAN` and the build reports C4005, remove those
-two from the variant's `PreprocessorDefinitions`.
+APACE builds with warnings as errors at `/W3`; RedSquirrel's sources build clean at `/W4`. If a
+RedSquirrel source reports C4005 (macro redefinition) for `NOMINMAX` or `WIN32_LEAN_AND_MEAN`, an APACE
+header it includes defines them too: remove them from that file's `PreprocessorDefinitions`.
 
 ## What APACE needs to change
 
