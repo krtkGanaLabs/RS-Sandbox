@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <string>
 #include <vector>
 
@@ -40,6 +42,8 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 		void SetCodeFont(ImFont* font) { codeFont = font; }
+		// Where "Show in Atlas" goes: the side panel's page for the file.
+		void SetShowInAtlas(std::function<void(const std::string&)> show) { showInAtlas = std::move(show); }
 
 	private:
 		void DrawTab(const RedSquirrelTheme& theme, CodeTab& tab);
@@ -52,5 +56,6 @@ namespace redsquirrel
 		bool showOutline = true;
 		bool focusWindow = false;
 		ImFont* codeFont = nullptr;
+		std::function<void(const std::string&)> showInAtlas;
 	};
 }

@@ -21,6 +21,7 @@ namespace redsquirrel
 		atlas.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
 		// A code name in the chat (or anywhere Markdown is drawn) opens in the side panel, in its own tab.
 		SetInlineCodeAction([this](const std::string& name) { atlas.OpenName(name); });
+		code.SetShowInAtlas([this](const std::string& relPath) { atlas.Open("file", relPath); });
 		navigator.SetShowInAtlas([this](const std::string& relPath)
 		{
 			showAtlas = true;

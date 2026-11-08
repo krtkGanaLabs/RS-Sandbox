@@ -104,23 +104,43 @@ namespace redsquirrel
 	void GUI_RedSquirrelCodeViewer::DrawTab(const RedSquirrelTheme& theme, CodeTab& tab)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
-		ImGui::TextColored(muted, "%s", tab.relPath.c_str());
-		ImGui::SameLine();
-		if (ImGui::SmallButton(ICON_FA_COMMENTS " Ask"))
+		// The file, then what can be done with it, as plain labelled buttons.
+		if (codeFont != nullptr)
+		{
+#if IMGUI_VERSION_NUM >= 19200
+			ImGui::PushFont(codeFont, 0.0f);
+#else
+			ImGui::PushFont(codeFont);
+#endif
+		}
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(tab.relPath.c_str());
+		if (codeFont != nullptr)
+			ImGui::PopFont();
+		if (!tab.rows.empty())
+		{
+			ImGui::SameLine();
+			ImGui::TextColored(muted, "%d lines", static_cast<int>(tab.rows.size()));
+		}
+		if (showInAtlas)
+		{
+			if (ImGui::Button(ICON_FA_MAP "  Show in Atlas"))
+				showInAtlas(tab.relPath);
+			ImGui::SameLine();
+		}
+		if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this file"))
 			chat.Prefill("Explain what " + tab.relPath + " does and how it fits in.");
 		ImGui::SameLine();
-		if (ImGui::SmallButton(ICON_FA_THUMBTACK " Pin"))
+		if (ImGui::Button(ICON_FA_THUMBTACK "  Pin to chat"))
 			chat.PinFile(tab.relPath);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Give this file to the chat as context");
 		ImGui::SameLine();
-		if (ImGui::SmallButton(ICON_FA_COPY))
+		if (ImGui::Button(ICON_FA_COPY "  Copy path"))
 			ImGui::SetClipboardText(tab.relPath.c_str());
 		ImGui::SameLine();
-		if (ImGui::SmallButton(ICON_FA_LIST))
+		if (ImGui::Button(showOutline ? ICON_FA_LIST "  Hide the list" : ICON_FA_LIST "  In this file"))
 			showOutline = !showOutline;
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip(showOutline ? "Hide outline" : "Show outline");
 
 		if (tab.loading)
 		{
@@ -141,6 +161,7 @@ namespace redsquirrel
 			const float outlineWidth = (std::min)(theme.metrics.Scaled(240.0f), available.x * 0.35f);
 			if (ImGui::BeginChild("##outline", ImVec2(outlineWidth, available.y)))
 			{
+				ImGui::TextColored(muted, "In this file");
 				for (size_t index = 0; index < tab.outline.size(); ++index)
 				{
 					const OutlineEntry& symbol = tab.outline[index];
