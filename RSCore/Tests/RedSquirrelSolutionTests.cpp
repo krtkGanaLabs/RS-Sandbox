@@ -49,3 +49,26 @@ TEST(RedSquirrelSolution, ProjectsFoldersFiltersAndPathsOutsideAreReadAsSolution
 	EXPECT_EQ(basler.files[2].filter, "");
 	std::filesystem::remove_all(root);
 }
+
+TEST(RedSquirrelSolution, ItemsInAnImportedPropertySheetAreListedWithTheirPropertiesExpanded)
+{
+	// APACE's shape: the executable project imports APACE.common.props, which lists the sources.
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "redsquirrel_solution_props";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "APACE");
+	const auto write = [&](const std::string& relPath, const std::string& text) { std::ofstream(root / relPath, std::ios::binary) << text; };
+	write("APACE/APACE.vcxproj",
+		"<Project><PropertyGroup Label=\"Globals\"><ApaceDir>$(ProjectDir)..\\</ApaceDir></PropertyGroup>"
+		"<Import Project=\"$(VCTargetsPath)\\Microsoft.Cpp.Default.props\" />"
+		"<ImportGroup Label=\"PropertySheets\"><Import Project=\"$(ApaceDir)APACE.common.props\" /></ImportGroup></Project>");
+	write("APACE.common.props",
+		"<Project><PropertyGroup><ApaceSourceDir>$(MSBuildThisFileDirectory)APACEApp\\</ApaceSourceDir></PropertyGroup>"
+		"<ItemGroup><ClCompile Include=\"$(ApaceSourceDir)src\\Main.cpp\" /><ClCompile Include=\"$(ApaceSourceDir)src\\*.cpp\" />"
+		"<ClCompile Include=\"$(SomethingElse)x.cpp\" /></ItemGroup></Project>");
+
+	std::string error;
+	const std::vector<SolutionFile> files = ReadProject(root, "APACE/APACE.vcxproj", error);
+	EXPECT_TRUE(error.empty());
+	ASSERT_EQ(files.size(), 1u);   // the wildcard and the unknown property are left out
+	EXPECT_EQ(files[0].relPath, "APACEApp/src/Main.cpp");
+}
