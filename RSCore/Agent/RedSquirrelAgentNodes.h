@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -17,13 +18,16 @@ namespace redsquirrel
 	struct AgentServices
 	{
 		std::vector<std::shared_ptr<const ChatProvider>> providers;   // the first is the default
+		// Work asks for a size of model, not a vendor: "small", "standard" and "strong" name the provider
+		// playing that part (from the settings); a part with no provider of its own falls back to the default.
+		std::map<std::string, std::string> roles;
 		const ToolRegistry* tools = nullptr;     // offered to the models
 		const ToolRegistry* actions = nullptr;   // for Tool nodes only, never offered to a model (applying a diff)
 		std::function<void(NodeId node, std::string_view text)> onText;
 		std::function<void(NodeId node, const ToolCall& call, const ToolResult& result)> onToolCall;
 		std::function<void(NodeId node, const TokenUsage& usage)> onUsage;
 
-		const ChatProvider* Provider(const std::string& name) const;   // empty: the default
+		const ChatProvider* Provider(const std::string& name) const;   // empty: the default; a part name: its provider
 	};
 
 	// A model with instructions and a list of tools. It reads named values, works with its tools

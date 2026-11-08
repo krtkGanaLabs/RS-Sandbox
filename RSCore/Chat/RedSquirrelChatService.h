@@ -97,6 +97,8 @@ namespace redsquirrel
 		std::optional<RunSnapshot> RunOf(const std::string& conversationId) const;
 		// The models for runs started from now on; running ones keep theirs.
 		void SetProviders(std::vector<std::shared_ptr<const ChatProvider>> providers);
+		// Which provider plays each part ("small", "standard", "strong") in runs started from now on.
+		void SetModelParts(std::map<std::string, std::string> parts);
 		bool NoteWaiting(const std::string& conversationId) const;   // for "note waiting to be read" in the UI
 
 		// Several conversations may run at once. When the UI opens one, this says where its run is,
@@ -134,6 +136,7 @@ namespace redsquirrel
 		void Retire(std::uint64_t serial);
 
 		ChatSetup setup;
+		std::map<std::string, std::string> modelParts;   // guarded by mutex, like setup.providers
 		mutable std::mutex mutex;       // guards the maps; never held while a run is created, started or joined
 		std::uint64_t nextSerial = 1;
 		std::map<std::uint64_t, std::shared_ptr<ActiveRun>> runs;   // until its last event was taken

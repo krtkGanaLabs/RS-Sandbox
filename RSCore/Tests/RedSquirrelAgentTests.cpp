@@ -250,3 +250,21 @@ TEST_F(AgentTest, AToolNodeRunsWithValuesAsArguments)
 	EXPECT_EQ(run.Snapshot().values.at("toolResult"), "Axis::Home calls Move");
 	EXPECT_TRUE(transport->Requests().empty());   // no model needed
 }
+
+TEST_F(AgentTest, PartsNameTheProviderThatPlaysThem)
+{
+	ProviderSettings big;
+	big.name = "Claude";
+	big.kind = ProviderKind::ChatCompletions;
+	big.baseUrl = "http://localhost:8081/v1";
+	services.providers.push_back(std::make_shared<ChatProvider>(big, transport));
+	services.roles = { { "small", "" }, { "standard", "" }, { "strong", "Claude" } };
+	EXPECT_EQ(services.Provider("")->Settings().name, "Local");          // the default is the first
+	EXPECT_EQ(services.Provider("Strong")->Settings().name, "Claude");   // a part, in any case
+	EXPECT_EQ(services.Provider("standard")->Settings().name, "Local");  // a part without its own provider: the default
+	EXPECT_EQ(services.Provider("small")->Settings().name, "Local");
+	EXPECT_EQ(services.Provider("Claude")->Settings().name, "Claude");   // a provider by name still works
+	services.roles["strong"] = "Removed";
+	EXPECT_EQ(services.Provider("strong")->Settings().name, "Local");    // its provider is gone: the default plays it
+	EXPECT_EQ(services.Provider("Unknown"), nullptr);
+}

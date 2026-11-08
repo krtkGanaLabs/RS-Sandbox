@@ -12,6 +12,7 @@ namespace redsquirrel
 			{ "log_detail", "How much the activity log keeps: summary (no answers) or full (answers too, sealed for this person)",
 				{ "summary", "full" }, "summary" },
 			{ "quick_model", "The model for quick tasks (titles, commit messages, choosing a flow); empty uses templates", {}, "" },
+			{ "strong_model", "The model for hard steps (plans, reviews); empty uses the standard one", {}, "" },
 		};
 		return definitions;
 	}

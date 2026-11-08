@@ -52,11 +52,12 @@ namespace redsquirrel
 		auto flow = std::make_unique<FlowGraph>(registry);
 		flow->name = "Build";
 		flow->description = "Plans a change, waits for approval, writes it as a diff, waits for approval again and commits it on an llmgen/ branch.";
-		const FlowNode* plan = AddAgent(*flow, "Plan", { 200, 0 },
+		FlowNode* plan = AddAgent(*flow, "Plan", { 200, 0 },
 			"You plan a change to this C++ code base. Read the code the change touches with the tools first. Then write a short "
 			"numbered plan: which files and functions change, how, and what could break. Do not write the code yet. "
 			"If there is feedback on an earlier plan, write the plan again with it.",
 			"history\nquestion\ncontext\nplan\nplanFeedback", "plan");
+		plan->Property("provider")->value = "strong";   // planning is the hard part; falls back to the standard model
 		const FlowNode* approvePlan = AddApproval(*flow, "Approve plan", { 400, 0 }, "plan", "planFeedback");
 		const FlowNode* change = AddAgent(*flow, "Change", { 600, 0 },
 			"You make the approved change to this C++ code base. Read every place you change with the tools first, then reply "

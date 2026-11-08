@@ -93,6 +93,7 @@ namespace redsquirrel
 		{
 			const std::scoped_lock lock(mutex);
 			active->services.providers = setup.providers;
+			active->services.roles = modelParts;
 		}
 		active->services.tools = setup.tools.get();
 		active->services.actions = setup.actions.get();
@@ -438,6 +439,12 @@ namespace redsquirrel
 	{
 		const std::scoped_lock lock(mutex);
 		setup.providers = std::move(providers);
+	}
+
+	void ChatService::SetModelParts(std::map<std::string, std::string> parts)
+	{
+		const std::scoped_lock lock(mutex);
+		modelParts = std::move(parts);
 	}
 
 	std::optional<RunSnapshot> ChatService::RunOf(const std::string& conversationId) const

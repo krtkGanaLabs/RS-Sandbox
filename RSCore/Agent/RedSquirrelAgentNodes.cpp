@@ -11,15 +11,26 @@ namespace redsquirrel
 
 	const ChatProvider* AgentServices::Provider(const std::string& name) const
 	{
+		std::string wanted = name;
+		std::string part = name;
+		std::transform(part.begin(), part.end(), part.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+		const bool isPart = part == "small" || part == "standard" || part == "strong";
+		if (isPart)
+		{
+			const auto chosen = roles.find(part);
+			wanted = chosen != roles.end() ? chosen->second : std::string();
+		}
 		for (const std::shared_ptr<const ChatProvider>& provider : providers)
-			if (provider && (name.empty() || provider->Settings().name == name))
+			if (provider && (wanted.empty() || provider->Settings().name == wanted))
 				return provider.get();
+		if (isPart && !wanted.empty())
+			return Provider({});   // the part's provider was removed from the settings: the default plays it
 		return nullptr;
 	}
 
 	NodeAgent::NodeAgent()
 	{
-		AddProperty({ "provider", "Model", PropertyKind::Text, "", {}, "A provider name from the settings; empty for the default" });
+		AddProperty({ "provider", "Model", PropertyKind::Text, "", {}, "A part (Small, Standard, Strong) or a provider name from the settings; empty for the default" });
 		AddProperty({ "instructions", "Instructions", PropertyKind::MultilineText,
 			"You answer questions about this C++ code base. Check facts with the tools before you state them, "
 			"name files and lines, and say when something is uncertain.", {}, "The system prompt" });
