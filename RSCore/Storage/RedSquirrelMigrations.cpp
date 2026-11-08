@@ -419,6 +419,11 @@ CREATE TABLE IF NOT EXISTS graph_file_hashes (
     PRIMARY KEY (repo_id, file_id)
 ) WITHOUT ROWID;
 )sql" },
+			{ "0014_symbol_parent_index.sql", R"sql(
+-- parent_symbol_id has ON DELETE SET NULL, so deleting a symbol looks up its children. Without this index
+-- every delete scanned the whole table: re-parsing llama.cpp into an existing index took 8 minutes, not 17 s.
+CREATE INDEX IF NOT EXISTS idx_symbols_parent ON symbols(parent_symbol_id);
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()
