@@ -295,7 +295,12 @@ namespace redsquirrel
 			if (feed.Apply(event))
 				scrollToBottom = true;
 			if (event.kind == ChatEventKind::Paused)
+			{
 				canTryAgain = true;
+				pausedByPerson = event.text.rfind("Paused after", 0) == 0;
+			}
+			if (event.kind == ChatEventKind::Paused || event.kind == ChatEventKind::Finished || event.kind == ChatEventKind::Waiting)
+				pauseAsked = false;
 			if (event.kind == ChatEventKind::Finished)
 				RefreshContext();
 		}
@@ -980,10 +985,11 @@ namespace redsquirrel
 		if (canTryAgain && !timeline.IsBusy())
 		{
 			ImGui::SameLine(0.0f, theme.metrics.Space(4));
-			if (ImGui::Button(ICON_FA_ROTATE_RIGHT "  Try again"))
+			if (ImGui::Button(pausedByPerson ? ICON_FA_PLAY "  Carry on" : ICON_FA_ROTATE_RIGHT "  Try again"))
 				TryAgain();
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Runs the step that failed once more; the steps before it are kept.");
+				ImGui::SetTooltip(pausedByPerson ? "Runs the next step; the steps before it are kept."
+					: "Runs the step that failed once more; the steps before it are kept.");
 		}
 		if (session.IsOpen() && session.Chat().NoteWaiting(conversationId))
 		{
@@ -991,6 +997,11 @@ namespace redsquirrel
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_ENVELOPE "  note waiting for the next step");
 		}
 
+		if (pauseAsked)
+		{
+			ImGui::SameLine(0.0f, theme.metrics.Space(4));
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_PAUSE "  pausing after this step");
+		}
 		if (const auto phase = timeline.CurrentPhase())
 		{
 			ImGui::SameLine(0.0f, theme.metrics.Space(4));
@@ -1085,8 +1096,24 @@ namespace redsquirrel
 		const bool busy = timeline.IsBusy();
 		if (!busy)
 			stopping = false;
+		const float gap = ImGui::GetStyle().ItemSpacing.x;
+		if (busy)
+		{
+			// Pause after this step: the working step finishes and its result is kept, then the run waits for Carry on.
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize * 2 - gap);
+			ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, buttonSize * 0.5f);
+			ImGui::BeginDisabled(pauseAsked || stopping);
+			if (ImGui::Button(ICON_FA_PAUSE "##pauseAfterStep", ImVec2(buttonSize, buttonSize)) && session.IsOpen()
+				&& session.Chat().PauseAfterStep(conversationId))
+				pauseAsked = true;
+			ImGui::EndDisabled();
+			ImGui::PopStyleVar();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip(pauseAsked ? "Pausing after this step..." : "Pause after this step: it finishes, then the run waits for Carry on.");
+		}
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize);
-		ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (busy ? 0.0f : (buttonSize - ImGui::GetFrameHeight()) * 0.5f));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, buttonSize * 0.5f);
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));

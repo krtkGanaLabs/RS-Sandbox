@@ -140,7 +140,9 @@ namespace redsquirrel
 		bool historyBusy = false;   // an undo or redo is on its way
 		bool focusInput = false;
 		bool focusedInput = false;
-		bool showRequested = false;   // the input has the keyboard: the card border turns orange
+		bool showRequested = false;
+		bool pauseAsked = false;       // Pause after this step was pressed; cleared when the run stops
+		bool pausedByPerson = false;   // the last pause was asked for, not a failure: "Carry on", not "Try again"   // the input has the keyboard: the card border turns orange
 		std::function<void(const std::string&, int)> openFile;
 		std::function<void(const std::string&, const std::string&)> openPicture;
 		struct PictureCanvas
