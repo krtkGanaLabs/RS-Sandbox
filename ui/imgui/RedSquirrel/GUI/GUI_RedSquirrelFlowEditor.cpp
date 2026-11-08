@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 
@@ -431,7 +432,24 @@ namespace redsquirrel
 				break;
 			}
 			case PropertyKind::Choice:
-				if (ImGui::BeginCombo("##value", property.value.c_str()))
+				if (property.choices.size() <= 3 && !property.choices.empty())
+				{
+					// A few choices read best side by side, as in the design (Small | Standard | Strong).
+					std::vector<const char*> labels;
+					int chosen = 0;
+					for (size_t index = 0; index < property.choices.size(); ++index)
+					{
+						labels.push_back(property.choices[index].c_str());
+						if (property.choices[index] == property.value)
+							chosen = static_cast<int>(index);
+					}
+					if (SegmentedControl(theme, "##segmented", labels.data(), static_cast<int>(labels.size()), &chosen))
+					{
+						property.value = property.choices[static_cast<size_t>(chosen)];
+						dirty = true;
+					}
+				}
+				else if (ImGui::BeginCombo("##value", property.value.c_str()))
 				{
 					for (const std::string& choice : property.choices)
 						if (ImGui::Selectable(choice.c_str(), choice == property.value))
