@@ -1,4 +1,5 @@
 #include "RedSquirrelAtlasPage.h"
+#include "RedSquirrelDescriber.h"
 
 #include <algorithm>
 #include <fstream>
@@ -678,6 +679,9 @@ namespace redsquirrel
 				const std::string& name = definition.name;
 				page.kind = "class";
 				page.subtitle = definition.kind + " · " + definition.relPath + ":" + std::to_string(definition.startLine);
+				// The author's words come first; the family and the grid below already say what the structure would.
+				if (const SymbolDescription described = DescribeSymbol(database, repositoryId, root, name, minConfidence); described.source == "comment")
+					page.sentences.push_back(described.text);
 
 				// The family: bases above, derived classes below, a few steps each way.
 				std::vector<std::string> ancestors;
@@ -864,6 +868,9 @@ namespace redsquirrel
 					page.code.push_back(fileLines[static_cast<std::size_t>(line) - 1]);
 				page.codeCut = last < definition.endLine;
 
+				// What it does first, in one line: the author's comment, or what it calls and changes.
+				if (const SymbolDescription described = DescribeSymbol(database, repositoryId, root, definition.name, minConfidence); !described.text.empty())
+					page.sentences.push_back(described.text);
 				// Who calls it, and whether any of them starts it on another thread.
 				const std::vector<GraphRow> callers = graph.CallersOf(repositoryId, definition.name, 30);
 				std::vector<std::string> callerNames;
