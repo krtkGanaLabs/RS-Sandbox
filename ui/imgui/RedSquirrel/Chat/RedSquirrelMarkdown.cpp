@@ -1,5 +1,6 @@
 #include "RedSquirrelMarkdown.h"
 
+#include <algorithm>
 #include <cctype>
 #include <utility>
 
@@ -92,7 +93,21 @@ namespace redsquirrel
 					}
 				}
 				const size_t target = close == std::string_view::npos ? close : close + 1;
-				const size_t end = target < text.size() && text[target] == '(' ? text.find(')', target) : std::string_view::npos;
+				size_t end = std::string_view::npos;   // the ')' that closes the address, which may hold (...) itself
+				if (target < text.size() && text[target] == '(')
+				{
+					int open = 0;
+					for (size_t at = target; at < text.size(); ++at)
+					{
+						if (text[at] == '(')
+							++open;
+						else if (text[at] == ')' && --open == 0)
+						{
+							end = at;
+							break;
+						}
+					}
+				}
 				if (end != std::string_view::npos)
 				{
 					const std::string_view words = text.substr(open + 1, close - open - 1);
@@ -141,11 +156,18 @@ namespace redsquirrel
 		constexpr size_t none = static_cast<size_t>(-1);
 		size_t paragraph = none;   // open paragraph that the next text line continues
 		size_t code = none;        // open fenced code block
+		size_t table = none;       // open table that the next | row continues
 		std::string paragraphText;
 
 		auto closeParagraph = [&]() {
 			if (paragraph != none)
+			{
 				blocks[paragraph].runs = ParseInline(paragraphText);
+				const bool empty = std::all_of(blocks[paragraph].runs.begin(), blocks[paragraph].runs.end(),
+					[](const InlineRun& run) { return run.text.find_first_not_of(" \t") == std::string::npos; });
+				if (empty && paragraph + 1 == blocks.size())
+					blocks.pop_back();   // only images (README badges): nothing to read
+			}
 			paragraph = none;
 			paragraphText.clear();
 		};
@@ -187,11 +209,44 @@ namespace redsquirrel
 				code = blocks.size() - 1;
 				continue;
 			}
-			if (body.empty())
+			if (body.empty() || (body[0] == '<' && body.back() == '>'))
 			{
-				closeParagraph();
+				closeParagraph();   // a blank line, or an HTML line from a README
+				table = none;
 				continue;
 			}
+			if (body[0] == '|')
+			{
+				// A table row: cells between the pipes. The |---|:--:| row under the header is left out.
+				std::string_view cellsText = body.substr(1);
+				if (!cellsText.empty() && cellsText.back() == '|')
+					cellsText.remove_suffix(1);
+				if (cellsText.find_first_not_of("-:| ") == std::string_view::npos)
+					continue;
+				if (table == none)
+				{
+					addBlock(BlockKind::Table, 0, "");
+					table = blocks.size() - 1;
+				}
+				std::vector<std::vector<InlineRun>> row;
+				size_t start = 0;
+				while (start <= cellsText.size())
+				{
+					size_t bar = cellsText.find('|', start);
+					if (bar == std::string_view::npos)
+						bar = cellsText.size();
+					std::string_view cell = cellsText.substr(start, bar - start);
+					while (!cell.empty() && cell.front() == ' ')
+						cell.remove_prefix(1);
+					while (!cell.empty() && cell.back() == ' ')
+						cell.remove_suffix(1);
+					row.push_back(ParseInline(cell));
+					start = bar + 1;
+				}
+				blocks[table].cells.push_back(std::move(row));
+				continue;
+			}
+			table = none;
 			if (body[0] == '#')
 			{
 				size_t level = 0;

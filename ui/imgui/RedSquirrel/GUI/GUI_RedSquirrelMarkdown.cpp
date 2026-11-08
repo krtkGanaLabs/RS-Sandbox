@@ -152,8 +152,52 @@ namespace redsquirrel
 			switch (block.kind)
 			{
 			case BlockKind::Heading:
+				if (index > 0 && block.level <= 2)
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 				FlowRuns(theme, block.runs, fontSize * HeadingScale(block.level), Token::Text, true, width);
+				if (block.level <= 2)
+				{
+					// A document's chapters get a hairline under the title, as on GitHub.
+					const ImVec2 at = ImGui::GetCursorScreenPos();
+					ImGui::GetWindowDrawList()->AddLine(at, ImVec2(at.x + width, at.y), ToU32(theme.Get(Token::Border)));
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				}
 				break;
+			case BlockKind::Table:
+			{
+				std::size_t columns = 0;
+				for (const auto& row : block.cells)
+					columns = (std::max)(columns, row.size());
+				if (columns == 0)
+					break;
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::PushStyleColor(ImGuiCol_TableBorderStrong, ToVec4(theme.Get(Token::Border)));
+				ImGui::PushStyleColor(ImGuiCol_TableBorderLight, ToVec4(theme.Get(Token::Border)));
+				ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, ToVec4(theme.Get(Token::Surface2)));
+				ImGui::PushStyleColor(ImGuiCol_TableRowBgAlt, ToVec4(theme.Get(Token::Surface1)));
+				ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(theme.metrics.Space(2), theme.metrics.Space(1)));
+				if (ImGui::BeginTable("##table", static_cast<int>((std::min)(columns, std::size_t(32))),
+					ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp, ImVec2(width, 0.0f)))
+				{
+					for (std::size_t rowIndex = 0; rowIndex < block.cells.size(); ++rowIndex)
+					{
+						const auto& row = block.cells[rowIndex];
+						ImGui::TableNextRow(rowIndex == 0 ? ImGuiTableRowFlags_Headers : ImGuiTableRowFlags_None);
+						for (std::size_t column = 0; column < row.size() && column < 32; ++column)
+						{
+							ImGui::TableSetColumnIndex(static_cast<int>(column));
+							ImGui::PushID(static_cast<int>(column));
+							FlowRuns(theme, row[column], fontSize, Token::Text, rowIndex == 0, ImGui::GetContentRegionAvail().x);
+							ImGui::PopID();
+						}
+					}
+					ImGui::EndTable();
+				}
+				ImGui::PopStyleVar();
+				ImGui::PopStyleColor(4);
+				ImGui::PopID();
+				break;
+			}
 			case BlockKind::Bullet:
 			case BlockKind::Numbered:
 			{

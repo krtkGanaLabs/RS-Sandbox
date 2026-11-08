@@ -73,3 +73,24 @@ TEST(RedSquirrelMarkdown, LinksKeepTheirWordsAndBadgesGo)
 	ASSERT_EQ(runs.size(), 1u);
 	EXPECT_EQ(runs[0].text, " See the docs and [x] here");
 }
+
+TEST(RedSquirrelMarkdown, TablesKeepTheirCellsAndHtmlLinesGo)
+{
+	const auto blocks = ParseMarkdown("<p align=\"center\">\n| Name | What |\n|---|:--:|\n| `a` | first |\n| b | second |\n\nafter");
+	ASSERT_EQ(blocks.size(), 2u);
+	EXPECT_EQ(blocks[0].kind, BlockKind::Table);
+	ASSERT_EQ(blocks[0].cells.size(), 3u);
+	EXPECT_EQ(blocks[0].cells[0][1][0].text, "What");
+	EXPECT_EQ(blocks[0].cells[1][0][0].style, StyleCode);
+	EXPECT_EQ(blocks[1].runs[0].text, "after");
+}
+
+TEST(RedSquirrelMarkdown, AddressesWithBracketsAndImageOnlyLines)
+{
+	const auto runs = ParseInline("[PRs](q=(a%20OR%20b)%20sort) / [x](y)");
+	ASSERT_EQ(runs.size(), 1u);
+	EXPECT_EQ(runs[0].text, "PRs / x");
+	const auto blocks = ParseMarkdown("![logo](a.png)\n\ntext");
+	ASSERT_EQ(blocks.size(), 1u);
+	EXPECT_EQ(blocks[0].runs[0].text, "text");
+}

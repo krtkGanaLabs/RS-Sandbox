@@ -7,7 +7,7 @@
 
 namespace redsquirrel
 {
-	enum class BlockKind { Paragraph, Heading, Bullet, Numbered, Code, Quote, Rule };
+	enum class BlockKind { Paragraph, Heading, Bullet, Numbered, Code, Quote, Rule, Table };
 
 	enum InlineStyle : uint8_t { StylePlain = 0, StyleBold = 1, StyleItalic = 2, StyleCode = 4 };
 
@@ -25,11 +25,13 @@ namespace redsquirrel
 		std::string language;       // code block
 		std::string code;           // code block text, lines joined with '\n'
 		std::vector<InlineRun> runs;
+		std::vector<std::vector<std::vector<InlineRun>>> cells;   // table: rows of cells, the header row first
 	};
 
 	// The subset model replies use: headings, paragraphs, lists, quotes, rules,
 	// fenced code (an unclosed fence runs to the end, as while streaming),
-	// and inline **bold**, *italic* and `code`. Anything else stays plain text.
+	// tables, and inline **bold**, *italic*, `code` and [links](...) (the words stay). HTML lines (<p>, <img>) are
+	// left out. Anything else stays plain text.
 	std::vector<MarkdownBlock> ParseMarkdown(std::string_view text);
 	std::vector<InlineRun> ParseInline(std::string_view text);
 }
