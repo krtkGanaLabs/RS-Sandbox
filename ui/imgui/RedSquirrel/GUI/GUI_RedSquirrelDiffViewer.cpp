@@ -38,6 +38,11 @@ namespace redsquirrel
 			focusWindow = false;
 		}
 		bool open = true;
+		// Each time it opens: centred and large over the panels, like Settings and Flows (a docked one stays docked).
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+			ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.75f, viewport->WorkSize.y * 0.8f), ImGuiCond_Appearing);
 		if (BeginFloatingWindow(theme, ICON_FA_CODE_COMPARE "  Diff###RedSquirrel/Diff", &open))
 		{
 			ImGui::TextUnformatted(title.c_str());
@@ -103,6 +108,11 @@ namespace redsquirrel
 			focusWindow = false;
 		}
 		bool open = true;
+		// Each time it opens: centred and large over the panels, like Settings and Flows (a docked one stays docked).
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+			ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.5f, viewport->WorkSize.y * 0.7f), ImGuiCond_Appearing);
 		if (BeginFloatingWindow(theme, ICON_FA_LIST "  What it did###RedSquirrel/Trace", &open))
 		{
 			const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
