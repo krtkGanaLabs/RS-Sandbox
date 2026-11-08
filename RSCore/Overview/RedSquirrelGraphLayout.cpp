@@ -120,6 +120,74 @@ namespace redsquirrel
 				node.y += moveY[index] / length * limited;
 			}
 		}
+
+		// The forces treat nodes as points, but a box is as wide as its label: push overlapping boxes apart
+		// along the axis where they overlap least, a few rounds, pinned ones staying put.
+		const auto halfWidth = [&](const GraphNode& node) { return (static_cast<float>(node.label.size()) * 7.0f + 24.0f) * 0.5f + 6.0f; };
+		constexpr float kHalfHeight = 22.0f;
+		for (int round = 0; round < 40; ++round)
+		{
+			bool moved = false;
+			for (size_t first = 0; first < count; ++first)
+				for (size_t second = first + 1; second < count; ++second)
+				{
+					GraphNode& a = figure.nodes[first];
+					GraphNode& b = figure.nodes[second];
+					const float overlapX = halfWidth(a) + halfWidth(b) - std::abs(a.x - b.x);
+					const float overlapY = kHalfHeight * 2.0f - std::abs(a.y - b.y);
+					if (overlapX <= 0.0f || overlapY <= 0.0f || (a.pinned && b.pinned))
+						continue;
+					const bool alongX = overlapX < overlapY;
+					const float push = (alongX ? overlapX : overlapY) * ((a.pinned || b.pinned) ? 1.0f : 0.5f);
+					const float direction = (alongX ? a.x - b.x : a.y - b.y) >= 0.0f ? 1.0f : -1.0f;
+					float& aAxis = alongX ? a.x : a.y;
+					float& bAxis = alongX ? b.x : b.y;
+					if (!a.pinned)
+						aAxis += direction * push;
+					if (!b.pinned)
+						bAxis -= direction * push;
+					moved = true;
+				}
+			if (!moved)
+				break;
+		}
+
+		// Nodes without any link are only pushed away by the others and drift to the edge of the picture,
+		// leaving most of it empty. They go in rows just under the linked ones instead.
+		std::vector<bool> linked(count, false);
+		for (const FigureEdge& edge : figure.edges)
+			linked[edge.from] = linked[edge.to] = true;
+		float left = 0.0f, right = 0.0f, bottom = 0.0f;
+		bool anyLinked = false;
+		for (size_t index = 0; index < count; ++index)
+		{
+			if (!linked[index])
+				continue;
+			const GraphNode& node = figure.nodes[index];
+			left = anyLinked ? (std::min)(left, node.x) : node.x;
+			right = anyLinked ? (std::max)(right, node.x) : node.x;
+			bottom = anyLinked ? (std::max)(bottom, node.y) : node.y;
+			anyLinked = true;
+		}
+		if (!anyLinked)
+			return;   // nothing is linked: the circle the layout started from is as good as any
+		const float rowWidth = (std::max)(right - left, kSpacing * 3.0f);
+		float x = left;
+		float y = bottom + kSpacing;
+		for (size_t index = 0; index < count; ++index)
+		{
+			GraphNode& node = figure.nodes[index];
+			if (linked[index] || node.pinned)
+				continue;
+			if (x > left + rowWidth)
+			{
+				x = left;
+				y += kSpacing * 0.5f;
+			}
+			node.x = x + halfWidth(node);
+			node.y = y;
+			x += halfWidth(node) * 2.0f + 12.0f;
+		}
 	}
 
 	std::string SaveLayout(const GraphFigure& figure)

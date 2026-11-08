@@ -113,3 +113,24 @@ TEST(RedSquirrelGraphLayout, NodesWithoutLinksStayInThePicture)
 		for (size_t second = first + 1; second < figure.nodes.size(); ++second)
 			EXPECT_GT(Distance(figure.nodes[first], figure.nodes[second]), 40.0f);
 }
+
+TEST(RedSquirrelGraphLayout, NodesWithoutLinksSitJustUnderTheRest)
+{
+	GraphFigure figure = Sample();
+	for (const char* id : { "docs", "docs/backend", "tools/ui" })
+		figure.nodes.push_back({ id, id, "module", "", 1.0f });
+	LayoutGraph(figure);
+	float bottom = figure.nodes[0].y;
+	float left = figure.nodes[0].x;
+	for (size_t index = 0; index < 5; ++index)
+	{
+		bottom = (std::max)(bottom, figure.nodes[index].y);
+		left = (std::min)(left, figure.nodes[index].x);
+	}
+	for (size_t index = 5; index < figure.nodes.size(); ++index)
+	{
+		EXPECT_GT(figure.nodes[index].y, bottom);            // under the linked ones
+		EXPECT_LT(figure.nodes[index].y, bottom + 400.0f);   // but close, not at the edge of the world
+		EXPECT_GE(figure.nodes[index].x, left - 1.0f);
+	}
+}
