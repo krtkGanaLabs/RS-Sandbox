@@ -231,30 +231,6 @@ namespace redsquirrel
 		}
 	}
 
-	void GUI_RedSquirrelNavigator::DrawRail(const RedSquirrelTheme& theme)
-	{
-		ImGui::BeginGroup();
-		for (size_t sectionIndex = 0; sectionIndex < kSectionNames.size(); ++sectionIndex)
-		{
-			const auto section = static_cast<NavigatorSection>(sectionIndex);
-			ImGui::PushID(static_cast<int>(sectionIndex));
-			if (RailButton(theme, "##rail", kSectionIcons[sectionIndex], kSectionNames[sectionIndex], active == section && !poppedOut[sectionIndex]))
-			{
-				if (poppedOut[sectionIndex])
-					focusWindow = std::string(kSectionNames[sectionIndex]) + "###RedSquirrel/" + kSectionNames[sectionIndex];
-				else
-					active = section;
-			}
-			ImGui::PopID();
-		}
-		const float settingsTop = ImGui::GetWindowContentRegionMax().y - ImGui::GetFrameHeight() * 1.6f;
-		if (ImGui::GetCursorPosY() < settingsTop)
-			ImGui::SetCursorPosY(settingsTop);
-		if (RailButton(theme, "##settings", ICON_FA_GEAR, "Settings", false) && openSettings)
-			openSettings();
-		ImGui::EndGroup();
-	}
-
 	void GUI_RedSquirrelNavigator::DrawHeader(const RedSquirrelTheme& theme, NavigatorSection section, bool isPoppedOut)
 	{
 		const size_t sectionIndex = static_cast<size_t>(section);
@@ -335,57 +311,14 @@ namespace redsquirrel
 	{
 		if (NavRow(theme, "##openProject", ICON_FA_PLUS, "Open a repository"))
 			ImGui::OpenPopup("OpenRepository");
-		if (ImGui::BeginPopup("OpenRepository"))
-		{
-			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
-			ImGui::InputTextWithHint("##path", "Folder, e.g. D:\\Code\\APACE", openPath.data(), openPath.size());
-			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
-			ImGui::InputTextWithHint("##name", "Name (optional)", openName.data(), openName.size());
-			ImGui::BeginDisabled(openPath[0] == '\0');
-			if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Open and index"))
-			{
-				bridge.OpenRepository(openPath.data(), openName.data());
-				ImGui::CloseCurrentPopup();
-			}
-			ImGui::EndDisabled();
-			ImGui::EndPopup();
-		}
+		DrawOpenRepositoryPopup(theme);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		std::string removeId;
 		for (const RepositoryRow& row : repositories)
 		{
 			ImGui::PushID(row.id.c_str());
 			if (row.id == repoId)
-			{
-				// The open project as a card: what it is, how far its index is, and what can be done with it.
-				if (BeginFlatCard(theme, "##current"))
-				{
-					ImGui::TextUnformatted(row.name.c_str());
-					ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize("000000 files").x);
-					ImGui::TextDisabled("%d files", row.files);
-					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("%s", row.rootPath.c_str());
-					if (index.running)
-					{
-						const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
-						ThinProgress(theme, fraction, index.Describe().c_str());
-						if (ImGui::SmallButton("Stop"))
-							bridge.CancelIndex(repoId);
-					}
-					else
-					{
-						ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
-						if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
-							bridge.StartIndex(repoId, false);
-						ImGui::SameLine();
-						if (ImGui::SmallButton("Full re-index"))
-							bridge.StartIndex(repoId, true);
-					}
-					if (!index.error.empty())
-						ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
-				}
-				EndFlatCard();
-			}
+				DrawCurrentProject(theme, row);
 			else
 			{
 				const std::string trailing = std::to_string(row.files) + " files" + (row.lastIndexed.empty() ? "" : " · " + ShortDate(row.lastIndexed).substr(0, 10));
@@ -411,6 +344,119 @@ namespace redsquirrel
 			bridge.RemoveRepository(removeId);
 		}
 		ImGui::TextDisabled("Right-click a project to remove it from the list.");
+	}
+
+	void GUI_RedSquirrelNavigator::DrawOpenRepositoryPopup(const RedSquirrelTheme& theme)
+	{
+		if (ImGui::BeginPopup("OpenRepository"))
+		{
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
+			ImGui::InputTextWithHint("##path", "Folder, e.g. D:\\Code\\APACE", openPath.data(), openPath.size());
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
+			ImGui::InputTextWithHint("##name", "Name (optional)", openName.data(), openName.size());
+			ImGui::BeginDisabled(openPath[0] == '\0');
+			if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Open and index"))
+			{
+				bridge.OpenRepository(openPath.data(), openName.data());
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndDisabled();
+			ImGui::EndPopup();
+		}
+	}
+
+	// The open project as a card: what it is, how far its index is, and what can be done with it.
+	void GUI_RedSquirrelNavigator::DrawCurrentProject(const RedSquirrelTheme& theme, const RepositoryRow& row)
+	{
+		if (BeginFlatCard(theme, "##current"))
+		{
+			ImGui::TextUnformatted(row.name.c_str());
+			ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize("000000 files").x);
+			ImGui::TextDisabled("%d files", row.files);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", row.rootPath.c_str());
+			if (index.running)
+			{
+				const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
+				ThinProgress(theme, fraction, index.Describe().c_str());
+				if (ImGui::SmallButton("Stop"))
+					bridge.CancelIndex(repoId);
+			}
+			else
+			{
+				ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
+				if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
+					bridge.StartIndex(repoId, false);
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Full re-index"))
+					bridge.StartIndex(repoId, true);
+			}
+			if (!index.error.empty())
+				ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
+		}
+		EndFlatCard();
+	}
+
+	// Files: which project (a picker, so the list of projects never pushes the tree down), its card, then its files.
+	void GUI_RedSquirrelNavigator::DrawFiles(const RedSquirrelTheme& theme)
+	{
+		const RepositoryRow* current = CurrentRepository();
+		bool openRepository = false;
+		std::string removeId;
+		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::BeginCombo("##projectPicker", current != nullptr ? current->name.c_str() : "Choose a project"))
+		{
+			for (const RepositoryRow& row : repositories)
+			{
+				ImGui::PushID(row.id.c_str());
+				const std::string label = row.name + "  ·  " + std::to_string(row.files) + " files";
+				if (ImGui::Selectable(label.c_str(), row.id == repoId) && row.id != repoId)
+					SelectRepository(row.id);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s\nRight-click to remove it from the list", row.rootPath.c_str());
+				if (ImGui::BeginPopupContextItem("##projectMenu"))
+				{
+					if (ImGui::MenuItem(ICON_FA_XMARK "  Remove from the list"))
+						removeId = row.id;
+					ImGui::EndPopup();
+				}
+				ImGui::PopID();
+			}
+			ImGui::Separator();
+			if (ImGui::Selectable(ICON_FA_PLUS "  Open a repository..."))
+				openRepository = true;
+			ImGui::EndCombo();
+		}
+		if (openRepository)
+			ImGui::OpenPopup("OpenRepository");
+		DrawOpenRepositoryPopup(theme);
+		if (!removeId.empty())
+		{
+			if (removeId == repoId)
+				repoId.clear();
+			bridge.RemoveRepository(removeId);
+		}
+		if (current != nullptr)
+		{
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+			DrawCurrentProject(theme, *current);
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+			DrawExplorer(theme);
+		}
+		else
+			ImGui::TextDisabled("Pick a project above, or open a folder.");
+	}
+
+	// The foot of the side bar: the Atlas, the flows and the settings, always one click away.
+	void GUI_RedSquirrelNavigator::DrawFoot(const RedSquirrelTheme& theme)
+	{
+		ImGui::Separator();
+		if (NavRow(theme, "##footAtlas", ICON_FA_MAP, "Atlas") && openAtlas)
+			openAtlas();
+		if (NavRow(theme, "##footFlows", ICON_FA_DIAGRAM_PROJECT, "Flows") && openFlows)
+			openFlows();
+		if (NavRow(theme, "##footSettings", ICON_FA_GEAR, "Settings") && openSettings)
+			openSettings();
 	}
 
 	void GUI_RedSquirrelNavigator::DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen)
@@ -463,22 +509,14 @@ namespace redsquirrel
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			return;
 		}
-		// Two-way switch drawn as soft pills, not radio boxes.
-		for (int option = 0; option < 2; ++option)
+		// Solution or folders: the design's segmented control.
+		static const char* const kViews[] = { "Solution", "Folders" };
+		int view = folderView ? 1 : 0;
+		if (SegmentedControl(theme, "##explorerView", kViews, 2, &view) && (view == 1) != folderView)
 		{
-			const bool chosen = folderView == (option == 1);
-			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(chosen ? Token::CardEnd : Token::Surface1)));
-			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
-			if (ImGui::SmallButton(option == 0 ? ICON_FA_CUBES "  Solution" : ICON_FA_FOLDER "  Folders") && !chosen)
-			{
-				folderView = option == 1;
-				RebuildExplorer();
-			}
-			ImGui::PopStyleVar();
-			ImGui::PopStyleColor();
-			ImGui::SameLine();
+			folderView = view == 1;
+			RebuildExplorer();
 		}
-		ImGui::NewLine();
 		ImGui::SetNextItemWidth(-1.0f);
 		if (ImGui::InputTextWithHint("##explorerSearch", ICON_FA_MAGNIFYING_GLASS "  Find a file", explorerQuery.data(), explorerQuery.size()))
 			explorerShown = explorerQuery[0] == '\0' ? explorerTree : FilterTree(explorerTree, explorerQuery.data());
@@ -544,16 +582,29 @@ namespace redsquirrel
 
 		if (ImGui::Begin(ICON_FA_FOLDER_TREE "  RedSquirrel###RedSquirrel/Navigator"))
 		{
-			DrawRail(theme);
-			ImGui::SameLine(0.0f, theme.metrics.Space(3));
-			if (ImGui::BeginChild("##section", ImVec2(0.0f, 0.0f)))
+			// Chats | Files | Memory, as in the design; Files holds the projects and the tree.
+			static const char* const kTabs[] = { "Chats", "Files", "Memory" };
+			int tab = active == NavigatorSection::Chats ? 0 : active == NavigatorSection::Memory ? 2 : 1;
+			const float width = ImGui::GetContentRegionAvail().x;
+			ImGui::PushItemWidth(width);
+			if (SegmentedControl(theme, "##sections", kTabs, 3, &tab))
+				active = tab == 0 ? NavigatorSection::Chats : tab == 2 ? NavigatorSection::Memory : NavigatorSection::Explorer;
+			ImGui::PopItemWidth();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+			const float footHeight = ImGui::GetFrameHeightWithSpacing() * 3.0f + theme.metrics.Space(3);
+			if (ImGui::BeginChild("##section", ImVec2(0.0f, -footHeight)))
 			{
 				if (poppedOut[static_cast<size_t>(active)])
 					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "This section is open in its own window.");
+				else if (active == NavigatorSection::Explorer || active == NavigatorSection::Projects)
+					DrawFiles(theme);
+				else if (active == NavigatorSection::Memory)
+					DrawMemory(theme);
 				else
-					DrawSection(theme, active, false);
+					DrawChats(theme);
 			}
 			ImGui::EndChild();
+			DrawFoot(theme);
 		}
 		ImGui::End();
 

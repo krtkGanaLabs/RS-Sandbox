@@ -54,13 +54,17 @@ namespace redsquirrel
 		std::string error;
 	};
 
-	// The left side: a slim icon rail and the selected section next to it. Any section can be
-	// popped out into its own dockable window and put back. UI thread only.
+	// The left side: Chats | Files | Memory on top, the chosen one below, and the Atlas, the flows and the settings at
+	// the foot. Files is the open project (switch it from its picker) and its tree. Any section can be popped out into
+	// its own dockable window and put back. UI thread only.
 	class GUI_RedSquirrelNavigator
 	{
 	public:
 		// Where "Show in Atlas" on a file goes.
 		void SetShowInAtlas(std::function<void(const std::string&)> show) { showInAtlas = std::move(show); }
+		// The links at the foot of the side bar.
+		void SetOpenAtlas(std::function<void()> open) { openAtlas = std::move(open); }
+		void SetOpenFlows(std::function<void()> open) { openFlows = std::move(open); }
 		GUI_RedSquirrelNavigator(RedSquirrelBridge& bridge, GUI_RedSquirrelChat& chat, GUI_RedSquirrelCodeViewer& code,
 			RedSquirrelCoreSession& session, std::function<void()> openSettings);
 
@@ -74,11 +78,14 @@ namespace redsquirrel
 
 	private:
 		void SelectRepository(const std::string& id);
-		void DrawRail(const RedSquirrelTheme& theme);
 		void DrawSection(const RedSquirrelTheme& theme, NavigatorSection section, bool poppedOut);
 		void DrawHeader(const RedSquirrelTheme& theme, NavigatorSection section, bool poppedOut);
 		void DrawChats(const RedSquirrelTheme& theme);
 		void DrawProjects(const RedSquirrelTheme& theme);
+		void DrawFiles(const RedSquirrelTheme& theme);
+		void DrawOpenRepositoryPopup(const RedSquirrelTheme& theme);
+		void DrawCurrentProject(const RedSquirrelTheme& theme, const RepositoryRow& row);
+		void DrawFoot(const RedSquirrelTheme& theme);
 		void DrawExplorer(const RedSquirrelTheme& theme);
 		void DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen);
 		void DrawMemory(const RedSquirrelTheme& theme);
@@ -90,6 +97,8 @@ namespace redsquirrel
 		RedSquirrelCoreSession& session;
 		std::function<void()> openSettings;
 		std::function<void(const std::string&)> showInAtlas;
+		std::function<void()> openAtlas;
+		std::function<void()> openFlows;
 
 		NavigatorSection active = NavigatorSection::Chats;
 		std::array<bool, static_cast<size_t>(NavigatorSection::Count)> poppedOut{};
