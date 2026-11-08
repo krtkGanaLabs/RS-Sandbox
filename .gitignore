@@ -2,6 +2,7 @@ vendor/
 .vs/
 out/
 build/
+build-ui/
 *.gguf
 *.zip
 *.db
