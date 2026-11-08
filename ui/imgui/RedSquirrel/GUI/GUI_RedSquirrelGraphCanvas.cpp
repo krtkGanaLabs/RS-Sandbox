@@ -146,6 +146,12 @@ namespace redsquirrel
 			const ImVec2 back(tip.x - dx / length * 8.0f, tip.y - dy / length * 8.0f);
 			const ImVec2 side(-dy / length * 4.0f, dx / length * 4.0f);
 			drawList->AddTriangleFilled(tip, ImVec2(back.x + side.x, back.y + side.y), ImVec2(back.x - side.x, back.y - side.y), edgeColor);
+			if (!edge.label.empty() && view.zoom > 0.6f)   // "may run", "hands over", "reads": what kind of link this is
+			{
+				const ImVec2 size = ImGui::CalcTextSize(edge.label.c_str());
+				drawList->AddText(ImVec2((start.x + tip.x - size.x) * 0.5f, (start.y + tip.y) * 0.5f - size.y), ToU32(theme.Get(Token::TextMuted)),
+					edge.label.c_str());
+			}
 		}
 
 		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
