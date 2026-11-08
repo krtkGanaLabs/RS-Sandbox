@@ -89,6 +89,7 @@ namespace redsquirrel
 		bool Decide(const std::string& conversationId, bool approved, const std::string& note = {});
 		bool Continue(const std::string& conversationId);
 		bool Cancel(const std::string& conversationId);
+		bool PauseAfterStep(const std::string& conversationId);   // the working step finishes, then the run pauses
 		// Carries on a run that waited or was paused when the app closed; false when there is none.
 		bool Reopen(const std::string& conversationId);
 

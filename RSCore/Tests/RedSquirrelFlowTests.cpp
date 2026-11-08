@@ -235,6 +235,28 @@ TEST(RedSquirrelFlow, ACancelledRunStops)
 	EXPECT_EQ(run.Status(), RunStatus::Cancelled);
 }
 
+TEST(RedSquirrelFlow, ARunPausesAfterTheWorkingStepWhenAsked)
+{
+	const FlowRegistry registry = TestRegistry();
+	FlowGraph flow(registry);
+	FlowNode* first = flow.Add("NodeTestStep");
+	FlowNode* second = flow.Add("NodeTestStep");
+	second->Property("key")->value = "second";
+	flow.Connect(kStartNodeId, kPin1, first->id, kPin1);
+	flow.Connect(first->id, kPin1, second->id, kPin1);
+	flow.Connect(second->id, kPin1, kEndNodeId, kPin1);
+	FlowRun run(flow, {});
+	run.PauseAfterStep();   // asked before the first node: the run stops after Start
+	run.Start();
+	run.WaitUntilStopped();
+	EXPECT_EQ(run.Status(), RunStatus::Paused);
+	EXPECT_EQ(run.Snapshot().values.count("result"), 0u);
+	run.Continue();
+	run.WaitUntilStopped();
+	EXPECT_EQ(run.Status(), RunStatus::Finished);
+	EXPECT_EQ(run.Snapshot().values.at("second"), "done");
+}
+
 TEST(RedSquirrelFlow, ANoteReachesTheWorkingNodeOrComesBack)
 {
 	const FlowRegistry registry = TestRegistry();

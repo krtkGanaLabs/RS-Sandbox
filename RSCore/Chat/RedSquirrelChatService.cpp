@@ -258,6 +258,15 @@ namespace redsquirrel
 		return true;
 	}
 
+	bool ChatService::PauseAfterStep(const std::string& conversationId)
+	{
+		const std::shared_ptr<ActiveRun> active = Find(conversationId);
+		if (!active)
+			return false;
+		active->run->PauseAfterStep();
+		return true;
+	}
+
 	bool ChatService::Reopen(const std::string& conversationId)
 	{
 		if (Find(conversationId))

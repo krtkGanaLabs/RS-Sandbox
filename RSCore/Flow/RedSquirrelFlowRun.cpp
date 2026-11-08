@@ -237,6 +237,11 @@ namespace redsquirrel
 		Post(FlowCmd::Cancel{});
 	}
 
+	void FlowRun::PauseAfterStep()
+	{
+		pauseAfterStep.store(true, std::memory_order_release);   // read between nodes on the run's thread
+	}
+
 	SteeringMailbox::Result FlowRun::Steer(std::string note, std::chrono::milliseconds wait)
 	{
 		return steering.Send(std::move(note), wait);
@@ -392,6 +397,11 @@ namespace redsquirrel
 			}
 			Publish();
 			SaveCheckpoint();
+			if (pauseAfterStep.exchange(false, std::memory_order_acq_rel) && !working.pending.empty())
+			{
+				Finish(RunStatus::Paused, "Paused after " + (node->name.empty() ? node->Type() : node->name) + "; Continue carries on");
+				return;
+			}
 		}
 		Finish(RunStatus::Finished);
 	}

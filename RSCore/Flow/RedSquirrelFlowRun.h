@@ -88,6 +88,8 @@ namespace redsquirrel
 		void Decide(bool approved, std::string note = {});
 		void Continue();                                  // runs the failed node again
 		void Cancel();
+		// Lets the working node finish, then pauses before the next one; Continue carries on from there.
+		void PauseAfterStep();
 		// A note for the node that is working right now (an agent takes it at its next step). Not
 		// taken in time, or the run stopped first: the outcome says so and the UI sends it as a new message.
 		SteeringMailbox::Result Steer(std::string note, std::chrono::milliseconds wait = std::chrono::milliseconds(500));
@@ -117,6 +119,7 @@ namespace redsquirrel
 		FlowRunStore* store;
 		std::string conversationId;
 		std::atomic<bool> cancel{ false };
+		std::atomic<bool> pauseAfterStep{ false };
 		SteeringMailbox steering;
 
 		mutable std::mutex mutex;
