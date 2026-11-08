@@ -50,11 +50,22 @@ namespace redsquirrel
 			entry = &Entry(repositoryId);
 		}
 		IndexPipeline pipeline(stores, settings);
-		const IndexRun run = pipeline.Run(repository, { full, 0 }, [&](const IndexProgress& progress)
+		IndexRun run;
+		try
 		{
-			std::lock_guard<std::mutex> lock(mutex);
-			entry->state.progress = progress;
-		}, &entry->cancel);
+			run = pipeline.Run(repository, { full, 0 }, [&](const IndexProgress& progress)
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				entry->state.progress = progress;
+			}, &entry->cancel);
+		}
+		catch (const std::exception& error)
+		{
+			// Whatever went wrong, the run is over: "running" must not stay set, or the UI waits forever.
+			run.status = IndexStatus::Failed;
+			run.error = error.what();
+			Log(LogLevel::Error, "Indexing " + repository.name + " stopped: " + run.error);
+		}
 		if (run.status == IndexStatus::Completed)
 		{
 			try
