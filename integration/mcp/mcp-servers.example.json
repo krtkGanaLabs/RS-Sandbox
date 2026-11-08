@@ -4,10 +4,11 @@
       "command": "python",
       "args": ["path/to/apace_mcp.py"],
       "folder": "",
-      "always": ["*stop*", "*abort*", "process.pause"],
-      "navigate": ["state.*", "*.list", "*.get", "*.status"],
+      "always": [],
+      "navigate": ["apace_query", "apace_ping", "apace_help"],
       "change": [],
-      "approve": ["axes.*", "multiaxis.*", "process.start", "process.continue", "config.load", "click", "key", "type", "setvalue"]
+      "approve": ["apace_shot", "apace_do", "apace_quit", "apace_restart"],
+      "rawCommand": { "tool": "apace_do", "argument": "command", "verbTable": "integration/apace/rsguard-verbs.json" }
     }
   }
 }
