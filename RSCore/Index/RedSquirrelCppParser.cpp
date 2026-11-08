@@ -411,6 +411,38 @@ namespace redsquirrel
 				}
 			}
 
+			// The declaration as written, from the return type (with a const in front of it) to the end of the
+			// parameter list and its qualifiers, so references, pointers and const stay: "const char* Log::Name() const".
+			// Macros and attributes in front (export macros, __declspec) stay out, so the first '(' opens the parameters.
+			std::string WrittenSignature(TSNode node, TSNode returnType, TSNode declarator) const
+			{
+				const uint32_t typeStart = ts_node_is_null(returnType) ? ts_node_start_byte(declarator) : ts_node_start_byte(returnType);
+				uint32_t start = typeStart;
+				const uint32_t count = ts_node_named_child_count(node);
+				for (uint32_t index = 0; index < count; ++index)
+				{
+					const TSNode child = ts_node_named_child(node, index);
+					if (ts_node_start_byte(child) >= typeStart)
+						break;
+					if (std::string_view(ts_node_type(child)) == "type_qualifier")
+					{
+						start = ts_node_start_byte(child);
+						break;
+					}
+				}
+				const std::string_view written = source.substr(start, ts_node_end_byte(declarator) - start);
+				std::string signature;
+				for (const char character : written)
+				{
+					const bool space = std::isspace(static_cast<unsigned char>(character)) != 0;
+					if (!space)
+						signature += character;
+					else if (!signature.empty() && signature.back() != ' ')
+						signature += ' ';   // a parameter list over several lines becomes one line
+				}
+				return (signature.substr(0, 300));
+			}
+
 			std::string OnFunction(TSNode node, const std::vector<std::string>& scope, bool isDefinition)
 			{
 				const TSNode declarator = FunctionDeclarator(node);
@@ -433,7 +465,7 @@ namespace redsquirrel
 					AddParameters(parameters, qualifiedName);
 				std::string signature = isDefinition ? std::string(TextView(node).substr(0, 300)) : Text(node);
 				if (!ts_node_is_null(parameters))
-					signature = macroName.empty() ? (ts_node_is_null(returnType) ? std::string() : Text(returnType) + " ") + written + Text(parameters) : written;
+					signature = macroName.empty() ? WrittenSignature(node, returnType, declarator) : written;
 				const std::size_t lastScope = macroName.empty() ? written.rfind("::") : std::string::npos;
 				out.symbols.push_back({ isMethod ? SymbolKind::Method : SymbolKind::Function,
 					lastScope == std::string::npos ? written : written.substr(lastScope + 2), qualifiedName, Span(node),

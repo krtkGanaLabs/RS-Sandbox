@@ -155,3 +155,27 @@ TEST(RedSquirrelCppParser, ExportedNamespacesKeepTheirScope)
 	ASSERT_EQ(parsed.callSites.size(), 1u);
 	EXPECT_EQ(parsed.callSites[0].enclosingQualifiedName, "motion::Home");
 }
+
+TEST(RedSquirrelCppParser, SignaturesKeepReferencesPointersAndConst)
+{
+	const ParsedFile parsed = Parse(
+		"class Logger {\n"
+		"public:\n"
+		"    static Logger& instance();\n"
+		"    const char* Name() const;\n"
+		"    void Write(const std::string& text,\n"
+		"               int* count) noexcept;\n"
+		"};\n"
+		"Logger& Logger::instance() { static Logger one; return one; }\n");
+	const auto signatureOf = [&parsed](const std::string& qualifiedName, bool definition)
+	{
+		for (const SymbolInfo& symbol : parsed.symbols)
+			if (symbol.qualifiedName == qualifiedName && symbol.isDefinition == definition)
+				return symbol.signature;
+		return std::string("(none)");
+	};
+	EXPECT_EQ(signatureOf("Logger::instance", false), "Logger& instance()");
+	EXPECT_EQ(signatureOf("Logger::instance", true), "Logger& Logger::instance()");
+	EXPECT_EQ(signatureOf("Logger::Name", false), "const char* Name() const");
+	EXPECT_EQ(signatureOf("Logger::Write", false), "void Write(const std::string& text, int* count) noexcept");
+}
