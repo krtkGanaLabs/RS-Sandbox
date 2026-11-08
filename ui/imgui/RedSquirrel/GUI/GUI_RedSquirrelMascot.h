@@ -1,16 +1,19 @@
 #pragma once
 
-#include <vector>
+#include <string>
 
 #include "imgui.h"
 #include "RedSquirrelTheme.h"
 
 namespace redsquirrel
 {
-	enum class MascotMood { Idle, Thinking, Planning, Building, Review, Done, Failed };
+	enum class MascotMood { Idle, Thinking, Planning, Building, Review, Done, Failed, Waiting, Paused };
 
-	// The red squirrel, drawn from generated shapes and animated per mood.
-	// UI thread only.
+	// What a 22 px head beside a step says.
+	enum class MascotHead { Thinking, Reading, Working, Agent, Waiting, Done, Failed, Paused, Queued };
+
+	// The red squirrel: curves written in C++ (no SVG, no generator), each part turning around its own pivot, moods
+	// reached through a small spring so a change of mood never jumps. UI thread only.
 	class GUI_RedSquirrelMascot
 	{
 	public:
@@ -20,26 +23,30 @@ namespace redsquirrel
 		// Draws into the square [topLeft, topLeft + size]; the thought bubble stays inside it.
 		void Draw(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds);
 
+		// The head alone, for a step of an answer, an agent of a flow or a background task. `badge` is a letter or
+		// two drawn beside it (S, M, L for the model size); empty for none.
+		static void DrawHead(ImDrawList* drawList, ImVec2 topLeft, float size, MascotHead state, const RedSquirrelTheme& theme,
+			double timeSeconds, const std::string& badge = {});
+
 		static MascotMood MoodForPhase(Phase phase);
 
 	private:
 		struct Pose
 		{
-			float tailDegrees = 0.0f;
+			float tailAmplitude = 3.0f;   // degrees either way
+			float tailHertz = 0.33f;
+			float headDegrees = 0.0f;
 			float earDegrees = 0.0f;
-			float breathe = 0.0f;   // relative vertical stretch
-			float blink = 1.0f;     // 1 open, near 0 closed
-			float hop = 0.0f;       // drawing units upwards
-			float glow = 0.0f;      // 0..1 brighter tail core
+			float eyeShift = 0.0f;        // drawing units, for reading
+			float dim = 0.0f;             // 0 full colour, 1 grey
+			float glow = 0.0f;            // amber ring: needs you
 		};
-
-		Pose PoseAt(double seconds, bool reduceMotion) const;
-		ImVec2 Place(float x, float y, int part, const Pose& pose, ImVec2 topLeft, float scale) const;
-		void DrawBubble(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 topLeft, float scale,
-			double seconds, bool reduceMotion) const;
+		static Pose Target(MascotMood mood);
 
 		MascotMood mood = MascotMood::Idle;
 		double moodStart = 0.0;
-		std::vector<ImVec2> outline;   // reused per frame
+		double lastTime = -1.0;
+		double frozenAt = 0.0;
+		Pose pose;   // eases towards Target(mood)
 	};
 }
