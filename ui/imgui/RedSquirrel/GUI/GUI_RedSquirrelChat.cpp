@@ -505,10 +505,15 @@ namespace redsquirrel
 				size, theme, ImGui::GetTime());
 			ImGui::Dummy(ImVec2(available.x, (available.y - size) * 0.35f + size));
 		}
+		const auto centred = [&](const char* text)
+		{
+			ImGui::SetCursorPosX((std::max)(0.0f, (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text).x) * 0.5f + ImGui::GetCursorPosX()));
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", text);
+		};
 		if (repoId.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository to start.");
+			centred("Open a project to start: Files, then the project picker.");
 		else if (entries.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Ask me about your code.");
+			centred("Ask about your code: who calls what, where a value changes, what a change would break.");
 		for (size_t index = 0; index < entries.size(); ++index)
 		{
 			if (entries[index].isPicture)

@@ -45,6 +45,7 @@ namespace redsquirrel
 		bool followHostAccent = false;
 		bool showMascot = true;
 		bool reduceMotion = false;
+		bool lightTheme = false;   // the standalone app's colours: dark (the default) or light
 	};
 
 	// Providers, keys, model checks and appearance. UI thread only; all work goes
@@ -69,7 +70,7 @@ namespace redsquirrel
 		void DrawModels(const RedSquirrelTheme& theme);
 		void SaveModels();
 		void DrawKeys(const RedSquirrelTheme& theme);
-		void DrawAppearance();
+		void DrawAppearance(const RedSquirrelTheme& theme);
 		void DrawUsage(const RedSquirrelTheme& theme);
 		// The Usage page: tokens per day and per client this week, read from the activity log when the page opens.
 		struct UsageDay

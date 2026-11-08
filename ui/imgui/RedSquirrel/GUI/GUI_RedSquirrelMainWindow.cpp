@@ -236,8 +236,22 @@ namespace redsquirrel
 				Log(LogLevel::Warning, std::string("Slow frame: ") + panel + " took " + std::to_string(seconds).substr(0, 5) + " s");
 			}
 		};
+		// The standalone app's panels show no dock tabs at all: the side bar, the chat and the reader are places, not tabs.
+		const auto plainPanel = [this]
+		{
+#ifdef IMGUI_HAS_DOCK
+			if (!standalone)
+				return;
+			ImGuiWindowClass panel;
+			panel.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar;
+			ImGui::SetNextWindowClass(&panel);
+#endif
+		};
 		if (showNavigator)
+		{
+			plainPanel();
 			timed("Explorer", [&] { navigator.Draw(current); });
+		}
 		atlas.SetRepository(navigator.RepositoryId());
 		if (navigator.RepositoryId() != gitRepoId)
 		{
@@ -250,9 +264,16 @@ namespace redsquirrel
 		timed("Diff", [&] { diffViewer.Draw(current); });
 		tracePanel.Draw(current);
 		if (showAtlas)
+		{
+			if (atlas.Visible())
+				plainPanel();
 			timed("Atlas", [&] { atlas.Draw(current); });
+		}
 		if (showChat)
+		{
+			plainPanel();
 			timed("Chat", [&] { chat.Draw(current); });
+		}
 		if (showFlows)
 			flowEditor.Draw(current, &showFlows);
 		settings.Draw(current);
@@ -274,7 +295,6 @@ namespace redsquirrel
 		const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Navigator", leftNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Flows", chatNode);   // opens as a tab beside the chat
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		ImGui::DockBuilderFinish(dockspaceId);
 #else
@@ -284,6 +304,17 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::Frame()
 	{
+		standalone = true;
+		// Dark or light, as chosen under Settings > Appearance; the theme follows the window colour it sees.
+		if (settings.Appearance().lightTheme == darkStyle)
+		{
+			darkStyle = !settings.Appearance().lightTheme;
+			if (darkStyle)
+				ImGui::StyleColorsDark();
+			else
+				ImGui::StyleColorsLight();
+			theme->Refresh();
+		}
 		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
 		DrawHeaderBar();
 #ifdef IMGUI_HAS_DOCK

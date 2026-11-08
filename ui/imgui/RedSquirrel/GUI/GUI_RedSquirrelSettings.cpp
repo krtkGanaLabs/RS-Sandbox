@@ -175,7 +175,7 @@ namespace redsquirrel
 				case 2: DrawLocalModel(theme); break;
 				case 3: DrawChanges(theme); break;
 				case 5: DrawUsage(theme); break;
-				default: DrawAppearance(); break;
+				default: DrawAppearance(theme); break;
 				}
 			}
 			ImGui::EndChild();
@@ -428,6 +428,7 @@ namespace redsquirrel
 		appearance.followHostAccent = FlagOr(saved, "follow_host_accent", appearance.followHostAccent);
 		appearance.showMascot = FlagOr(saved, "show_mascot", appearance.showMascot);
 		appearance.reduceMotion = FlagOr(saved, "reduce_motion", appearance.reduceMotion);
+		appearance.lightTheme = FlagOr(saved, "light_theme", appearance.lightTheme);
 	}
 
 	void GUI_RedSquirrelSettings::SaveAppearance()
@@ -437,7 +438,8 @@ namespace redsquirrel
 		const std::string updated = Overrides::Update(ReadText(appearanceFile), {
 			{ "follow_host_accent", Flag(appearance.followHostAccent) },
 			{ "show_mascot", Flag(appearance.showMascot) },
-			{ "reduce_motion", Flag(appearance.reduceMotion) } });
+			{ "reduce_motion", Flag(appearance.reduceMotion) },
+			{ "light_theme", Flag(appearance.lightTheme) } });
 		std::ofstream file(appearanceFile, std::ios::trunc);
 		file << updated;
 		if (!file)
@@ -645,9 +647,18 @@ namespace redsquirrel
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Also whole arguments and answers, which hold code. Sealed so only you on this PC can read them.");
 	}
 
-	void GUI_RedSquirrelSettings::DrawAppearance()
+	void GUI_RedSquirrelSettings::DrawAppearance(const RedSquirrelTheme& theme)
 	{
-		bool changed = ImGui::Checkbox("Use the host's accent colour", &appearance.followHostAccent);
+		static const char* const kThemes[] = { "Dark", "Light" };
+		int chosen = appearance.lightTheme ? 1 : 0;
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Colours");
+		ImGui::SameLine(theme.metrics.Scaled(160.0f));
+		bool changed = SegmentedControl(theme, "##theme", kThemes, 2, &chosen);
+		if (changed)
+			appearance.lightTheme = chosen == 1;
+		ImGui::TextDisabled("Inside a host (APACE), its own colours are used.");
+		changed |= ImGui::Checkbox("Use the host's accent colour", &appearance.followHostAccent);
 		changed |= ImGui::Checkbox("Show the red squirrel", &appearance.showMascot);
 		changed |= ImGui::Checkbox("Reduce motion", &appearance.reduceMotion);
 		if (changed)

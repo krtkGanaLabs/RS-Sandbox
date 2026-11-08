@@ -58,6 +58,7 @@ namespace redsquirrel
 		bool showCode = true;
 		bool showAtlas = true;
 		bool showFlows = false;
+		bool standalone = false;   // set by Frame(): the app is its own window, not inside a host
 		bool darkStyle = true;
 		bool layoutChecked = false;
 		bool resetLayout = false;       // View > Reset layout: build the default arrangement again
