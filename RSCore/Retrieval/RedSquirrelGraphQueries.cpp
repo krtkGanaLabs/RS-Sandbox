@@ -81,18 +81,20 @@ namespace redsquirrel
 
 	std::vector<GraphRow> GraphQueries::CallersOf(const std::string& repositoryId, const std::string& qualifiedName, int limit)
 	{
-		return Rows("SELECT caller.qualified_name, f.rel_path, e.line, e.confidence, 'CALLS', 0, 1, e.resolution FROM graph_edges e "
+		// One row per calling function, so a function that calls fifty times cannot push every other caller out of the limit;
+		// line and resolution come from its strongest call (SQLite takes them from the MAX row).
+		return Rows("SELECT caller.qualified_name, f.rel_path, e.line, MAX(e.confidence), 'CALLS', 0, 1, e.resolution FROM graph_edges e "
 			"JOIN symbols callee ON callee.id = e.dst_id JOIN symbols caller ON caller.id = e.src_id JOIN files f ON f.id = caller.file_id "
 			"WHERE e.type = 'CALLS' AND e.repo_id = ?1 AND callee.qualified_name = ?2 AND e.confidence >= ?3 "
-			"ORDER BY e.confidence DESC, caller.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
+			"GROUP BY caller.id ORDER BY MAX(e.confidence) DESC, caller.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
 	std::vector<GraphRow> GraphQueries::CalleesOf(const std::string& repositoryId, const std::string& qualifiedName, int limit)
 	{
-		return Rows("SELECT callee.qualified_name, f.rel_path, callee.start_line, e.confidence, 'CALLS', 1, 1, e.resolution FROM graph_edges e "
+		return Rows("SELECT callee.qualified_name, f.rel_path, callee.start_line, MAX(e.confidence), 'CALLS', 1, 1, e.resolution FROM graph_edges e "
 			"JOIN symbols caller ON caller.id = e.src_id JOIN symbols callee ON callee.id = e.dst_id JOIN files f ON f.id = callee.file_id "
 			"WHERE e.type = 'CALLS' AND e.repo_id = ?1 AND caller.qualified_name = ?2 AND e.confidence >= ?3 "
-			"ORDER BY e.confidence DESC, callee.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
+			"GROUP BY callee.id ORDER BY MAX(e.confidence) DESC, callee.qualified_name LIMIT ?4", repositoryId, qualifiedName, limit, 8);
 	}
 
 	std::optional<GraphRow> GraphQueries::Locate(const std::string& repositoryId, const std::string& name)

@@ -6,6 +6,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelIds.h"
+#include "RedSquirrelGraphQueries.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSharedIndex.h"
@@ -157,4 +158,21 @@ TEST_F(IndexPipelineTest, ATeamMemberStartsFromTheSharedIndex)
 	EXPECT_EQ(run.filesParsed, 3);   // two from the shared index, one parsed
 	EXPECT_EQ(core.Graph().EdgeCount(repository.id), edges);   // the second call is on the same line
 	EXPECT_EQ(core.Symbols().ByQualifiedName(repository.id, "Axis::Home").size(), 2u);
+}
+
+TEST_F(IndexPipelineTest, ABusyCallerDoesNotHideTheOthers)
+{
+	std::string busy = "#include \"Axis.h\"\nvoid Busy(Axis& axis)\n{\n";
+	for (int line = 0; line < 80; ++line)
+		busy += "    axis.Home();\n";
+	Write("src/Axis.h", "class Axis { public: void Home(); };\n");
+	Write("src/Axis.cpp", "#include \"Axis.h\"\nvoid Axis::Home() {}\n");
+	Write("src/Busy.cpp", busy + "}\n");
+	Write("src/Quiet.cpp", "#include \"Axis.h\"\nvoid Quiet(Axis& axis) { axis.Home(); }\n");
+	Index();
+	GraphQueries queries(RSCore::Instance().GetDatabase(), 0.0);
+	const std::vector<GraphRow> callers = queries.CallersOf(repository.id, "Axis::Home", 50);
+	ASSERT_EQ(callers.size(), 2u);   // 81 calls, but two calling functions
+	EXPECT_EQ(callers[0].name, "Busy");
+	EXPECT_EQ(callers[1].name, "Quiet");
 }
