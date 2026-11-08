@@ -5,6 +5,7 @@
 #include <map>
 #include <sstream>
 
+#include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelShare.h"
@@ -13,9 +14,10 @@ namespace redsquirrel
 {
 	namespace
 	{
-		// Draws the content of `drawContent` with a gradient card behind it, sized to fit.
+		// Draws the content of `drawContent`, sized to fit, on a flat rounded fill (a bubble) or on nothing (an answer
+		// reads like text on the page, as in the design spec).
 		template <typename Content>
-		void Card(const RedSquirrelTheme& theme, Token startToken, Token endToken, float width, Content&& drawContent)
+		void Card(const RedSquirrelTheme& theme, bool filled, float width, Content&& drawContent)
 		{
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const float padding = theme.metrics.Space(3);
@@ -31,8 +33,8 @@ namespace redsquirrel
 			const ImVec2 contentMax = ImGui::GetItemRectMax();
 			const ImVec2 cardMax(origin.x + width, contentMax.y + padding);
 			drawList->ChannelsSetCurrent(0);
-			GradientRoundRect(drawList, origin, cardMax, theme.metrics.Scaled(theme.metrics.radiusMedium),
-				ToU32(theme.Get(startToken)), ToU32(theme.Get(endToken)));
+			if (filled)
+				drawList->AddRectFilled(origin, cardMax, ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(12.0f));
 			drawList->ChannelsMerge();
 			ImGui::SetCursorScreenPos(ImVec2(origin.x, cardMax.y));
 			ImGui::Dummy(ImVec2(width, theme.metrics.Space(2)));
@@ -569,7 +571,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::DrawPicture(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
-		Card(theme, Token::ModelTintStart, Token::ModelTintEnd, width, [&] {
+		Card(theme, false, width, [&] {
 			ImGui::TextUnformatted(ICON_FA_DIAGRAM_PROJECT "  ");
 			ImGui::SameLine(0.0f, 0.0f);
 			ImGui::TextWrapped("%s", entry.text.c_str());
@@ -610,7 +612,7 @@ namespace redsquirrel
 		const ImVec2 textSize = ImGui::CalcTextSize(entry.text.c_str(), nullptr, false, maxWidth - padding * 2.0f);
 		const float width = (std::min)(maxWidth, textSize.x + padding * 2.0f);
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + available - width);
-		Card(theme, Token::UserTintStart, Token::UserTintEnd, width, [&] { ImGui::TextWrapped("%s", entry.text.c_str()); });
+		Card(theme, true, width, [&] { ImGui::TextWrapped("%s", entry.text.c_str()); });
 	}
 
 	// Parsed again only when the text grew (streaming), never per frame.
@@ -768,7 +770,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::DrawReply(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
-		Card(theme, Token::ModelTintStart, Token::ModelTintEnd, width, [&] {
+		Card(theme, false, width, [&] {
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", entry.model.c_str());
 			if (!entry.traceId.empty() && !entry.streaming)
 			{
@@ -780,16 +782,22 @@ namespace redsquirrel
 					ImGui::SetTooltip("What it did: steps, tools and time");
 				ImGui::PopID();
 			}
+			// What it went through, quietly: "Thinking · Planning · Building", the current step in the accent colour.
 			for (size_t phaseIndex = 0; phaseIndex < entry.phases.size(); ++phaseIndex)
 			{
 				const PhaseMark& mark = entry.phases[phaseIndex];
 				const bool active = entry.streaming && phaseIndex + 1 == entry.phases.size();
 				std::string label = PhaseLabel(mark.phase);
 				if (active && !mark.detail.empty())
-					label += "  " + mark.detail;
+					label += " (" + mark.detail + ")";
+				ImGui::SameLine(0.0f, theme.metrics.Space(1));
 				if (phaseIndex > 0)
+				{
+					ImGui::TextDisabled("\xc2\xb7");
 					ImGui::SameLine(0.0f, theme.metrics.Space(1));
-				Pill(theme, theme.PhasePill(mark.phase), label.c_str(), active);
+				}
+				const Token tone = active ? Token::Accent : mark.phase == Phase::Failed ? Token::Error : Token::TextMuted;
+				ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", label.c_str());
 			}
 			DrawContextRow(theme, entry, index, width);
 			if (!entry.text.empty())
@@ -840,6 +848,13 @@ namespace redsquirrel
 	{
 		ImGui::PushID(static_cast<int>(index));
 		ImGui::Spacing();
+		// The decision as one card: what changes, the checks, then the choice. Approve is the one accent button.
+		if (!BeginFlatCard(theme, "##decision"))
+		{
+			EndFlatCard();
+			ImGui::PopID();
+			return;
+		}
 		if (!decision.text.empty())
 			DrawFlowDecision(theme, decision, index);
 		else if (decision.kind == DecisionKind::Plan)
@@ -866,19 +881,30 @@ namespace redsquirrel
 					DrawDiffFile(theme, file, codeFont);
 			}
 		}
+		ImGui::Spacing();
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Review it, then decide. Nothing is written before you approve.");
+		const Rgba accent = theme.Get(Token::Accent);
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(accent));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(accent, theme.Get(Token::Text), 0.15f)));
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ToVec4(Mix(accent, theme.Get(Token::Surface0), 0.15f)));
+		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
 		if (ImGui::Button(ICON_FA_CHECK "  Approve"))
 			Decide("approve");
+		ImGui::PopStyleColor(4);
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_XMARK "  Reject"))
-			Decide("reject");
-		ImGui::SetNextItemWidth(theme.metrics.Scaled(260.0f));
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(240.0f));
 		ImGui::InputTextWithHint("##note", "What should change?", revisionNote.data(), revisionNote.size());
 		ImGui::SameLine();
 		ImGui::BeginDisabled(revisionNote[0] == '\0');
 		if (ImGui::Button(ICON_FA_PEN "  Revise"))
 			Decide("revise");
 		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+		if (ImGui::Button(ICON_FA_XMARK "  Reject"))
+			Decide("reject");
+		ImGui::PopStyleColor();
+		EndFlatCard();
 		ImGui::PopID();
 	}
 
@@ -952,7 +978,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::DrawInput(const RedSquirrelTheme& theme)
 	{
-		const float radius = theme.metrics.Scaled(theme.metrics.radiusLarge);
+		const float radius = theme.metrics.Scaled(12.0f);
 		const float buttonSize = ImGui::GetFrameHeight() * 1.6f;
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, radius);
 		ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface2)));
