@@ -8,3 +8,4 @@ build-ui/
 *.db
 *.sqlite
 desktop.ini
+bench-results.md
