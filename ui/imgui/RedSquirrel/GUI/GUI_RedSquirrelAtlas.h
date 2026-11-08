@@ -12,6 +12,7 @@
 #include "RedSquirrelAtlasTree.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelExplainView.h"
+#include "RedSquirrelFunctionFlow.h"
 #include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelTheme.h"
 
@@ -102,5 +103,9 @@ namespace redsquirrel
 		GraphFigure explainFigure;
 		GraphView explainCanvas;
 		std::function<void(const std::string&, int)> openFile;
+		std::string flowFor;                 // the node whose flowchart is drawn
+		GraphFigure flowFigure;
+		GraphView flowCanvas;
+		bool flowCut = false;
 	};
 }

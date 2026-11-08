@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -100,7 +101,7 @@ namespace redsquirrel
 				return { { "class_tree", "Class tree" } };
 			if (kind == "field")
 				return { { "impact", "Who depends on it" } };
-			return { { "call_flow", "Call flow" }, { "impact", "Who depends on it" } };
+			return { { "flowchart", "Flowchart" }, { "call_flow", "Call flow" }, { "impact", "Who depends on it" } };
 		}
 
 		std::string Hex(const Rgba& color)
@@ -635,6 +636,31 @@ namespace redsquirrel
 		if (ImGui::SliderInt("##pictureDepth", &depth, 1, 5, "%d steps"))
 			explainedFor.clear();
 		const char* kind = pictures[static_cast<std::size_t>(nodePicture)].first;
+		if (std::string(kind) == "flowchart")
+		{
+			// From the code the reader already has: no request, the same picture every time.
+			const std::string key = Key("symbol", node.item.name);
+			if (flowFor != key)
+			{
+				std::string code;
+				for (const std::string& line : node.code)
+					code += line + "\n";
+				const FunctionFlow flow = BuildFunctionFlow(code, node.codeFirstLine);
+				flowFigure = FigureOfFlow(flow);
+				flowCanvas = {};
+				flowCut = flow.cut || node.codeCut;
+				flowFor = key;
+			}
+			ImGui::TextDisabled("Read top to bottom; branches step right, dashed lines go back to a loop. Click a box to open its line.%s",
+				flowCut ? " Long function: the first part is drawn." : "");
+			DrawGraphCanvas(theme, flowFigure, flowCanvas, ImGui::GetContentRegionAvail(), true);
+			if (flowCanvas.clicked >= 0 && flowCanvas.clicked < static_cast<int>(flowFigure.nodes.size()) && openFile)
+			{
+				const std::string& detail = flowFigure.nodes[static_cast<std::size_t>(flowCanvas.clicked)].detail;   // "line N"
+				openFile(node.item.relPath, std::atoi(detail.c_str() + 5));
+			}
+			return;
+		}
 		const std::string wanted = std::string(kind) + "\n" + node.item.name;
 		if (explainedFor != wanted && !explaining)
 		{
@@ -727,7 +753,11 @@ namespace redsquirrel
 		{
 			// A picture of one symbol opens that symbol, on its Picture tab.
 			Navigate(Key("symbol", targetName));
-			nodePicture = kind == "impact" ? 1 : 0;
+			const auto pictures = PicturesFor(kind == "class_tree" ? "class" : "function");
+			nodePicture = 0;
+			for (int index = 0; index < static_cast<int>(pictures.size()); ++index)
+				if (kind == pictures[static_cast<std::size_t>(index)].first)
+					nodePicture = index;
 			tab = Tab::Picture;
 			selectTab = true;
 			explainedFor = kind + std::string("\n") + targetName;
