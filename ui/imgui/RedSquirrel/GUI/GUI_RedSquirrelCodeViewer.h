@@ -84,6 +84,11 @@ namespace redsquirrel
 		std::unordered_map<std::string, size_t> entryOf;   // a function's name -> its outline entry
 		std::string expandName;                             // a box clicked in the picture: open this row and scroll to it
 		std::string lastOpened;                             // the function opened last in the summary, for back and forward
+		std::string appliedPlace = "\x01";                  // the place last applied; "\x01" forces the next one
+		int usesView = 0;                                   // who uses it and what it uses: 0 cards, 1 diagram
+		bool usesReady = false;
+		GraphFigure usesFigure;
+		GraphView usesCanvas;
 		bool scrollToExpand = false;
 	};
 
@@ -100,6 +105,12 @@ namespace redsquirrel
 		void SetCodeFont(ImFont* font) { codeFont = font; }
 		// Where "Show in Atlas" goes: the side panel's page for the file.
 		void SetShowInAtlas(std::function<void(const std::string&)> show) { showInAtlas = std::move(show); }
+		// Inside the reader (the side panel): one file at a place: "" its summary, "code:N" its code at line N,
+		// "fn:Name" its summary with that function open. Moving to another place goes through `go`, so the reader's
+		// tab keeps the history; Open() goes through `openElsewhere`, so every file opens in the reader.
+		void DrawFile(const RedSquirrelTheme& theme, const std::string& relPath, const std::string& place);
+		void SetGo(std::function<void(const std::string&, const std::string&)> to) { go = std::move(to); }
+		void SetOpenElsewhere(std::function<void(const std::string&, int)> open) { openElsewhere = std::move(open); }
 		// Back and forward: where the panel is now (empty when no file is shown), and going back to a place.
 		std::optional<CodePlace> CurrentPlace() const;
 		void Restore(const CodePlace& place);
@@ -108,6 +119,9 @@ namespace redsquirrel
 		void DrawTab(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawPicked(const RedSquirrelTheme& theme, CodeTab& tab);
+		void Go(CodeTab& tab, const std::string& place);
+		static void ApplyPlace(CodeTab& tab, const std::string& place);
+		CodeTab& TabFor(const std::string& relPath);
 		void DrawFileCard(const RedSquirrelTheme& theme, CodeTab& tab, const AtlasSection& section, float width);
 		void DrawInsideRow(const RedSquirrelTheme& theme, CodeTab& tab, const FileMapRow& row, OutlineEntry* entry);
 		void DrawOpenedFunction(const RedSquirrelTheme& theme, CodeTab& tab, OutlineEntry& entry);
@@ -125,5 +139,7 @@ namespace redsquirrel
 		bool focusWindow = false;
 		ImFont* codeFont = nullptr;
 		std::function<void(const std::string&)> showInAtlas;
+		std::function<void(const std::string&, const std::string&)> go;
+		std::function<void(const std::string&, int)> openElsewhere;
 	};
 }

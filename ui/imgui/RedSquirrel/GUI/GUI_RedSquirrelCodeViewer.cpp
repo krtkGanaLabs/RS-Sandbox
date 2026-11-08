@@ -95,10 +95,69 @@ namespace redsquirrel
 		tabs.clear();
 	}
 
+	CodeTab& GUI_RedSquirrelCodeViewer::TabFor(const std::string& relPath)
+	{
+		auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == relPath; });
+		if (tab != tabs.end())
+			return *tab;
+		CodeTab fresh;
+		fresh.relPath = relPath;
+		tabs.push_back(std::move(fresh));
+		bridge.ViewFile(repoId, relPath);
+		return tabs.back();
+	}
+
+	void GUI_RedSquirrelCodeViewer::ApplyPlace(CodeTab& tab, const std::string& place)
+	{
+		tab.appliedPlace = place;
+		if (place.rfind("code:", 0) == 0)
+		{
+			tab.view = 1;
+			tab.scrollToLine = std::atoi(place.c_str() + 5);
+			tab.highlightLine = tab.scrollToLine;
+			return;
+		}
+		tab.view = 0;
+		for (OutlineEntry& entry : tab.outline)
+			entry.open = false;   // the place says which function is open; back closes the one opened after it
+		if (place.rfind("fn:", 0) == 0)
+		{
+			tab.expandName = place.substr(3);
+			tab.scrollToExpand = true;
+			tab.lastOpened = tab.expandName;
+		}
+	}
+
+	void GUI_RedSquirrelCodeViewer::Go(CodeTab& tab, const std::string& place)
+	{
+		if (go)
+			go(tab.relPath, place);   // the reader's tab moves there and keeps the way back
+		else
+			ApplyPlace(tab, place);
+	}
+
+	void GUI_RedSquirrelCodeViewer::DrawFile(const RedSquirrelTheme& theme, const std::string& relPath, const std::string& place)
+	{
+		if (repoId.empty())
+			return;
+		CodeTab& tab = TabFor(relPath);
+		if (!tab.loading && tab.appliedPlace != place)
+			ApplyPlace(tab, place);
+		shownRelPath = relPath;
+		ImGui::PushID(relPath.c_str());
+		DrawTab(theme, tab);
+		ImGui::PopID();
+	}
+
 	void GUI_RedSquirrelCodeViewer::Open(const std::string& relPath, int line)
 	{
 		if (repoId.empty())
 			return;
+		if (openElsewhere)
+		{
+			openElsewhere(relPath, line);   // every file opens in the reader
+			return;
+		}
 		auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == relPath; });
 		if (tab == tabs.end())
 		{
@@ -205,6 +264,7 @@ namespace redsquirrel
 		if (tab == tabs.end())
 			return;   // closed while loading
 		tab->loading = false;
+		tab->appliedPlace = "\x01";   // the outline is new: apply the place again
 		if (!event.ok)
 		{
 			tab->error = event.error;
@@ -228,6 +288,7 @@ namespace redsquirrel
 		}
 		tab->map = FileMapFromJson(event.payload.value("map", Json::object()));
 		tab->page = AtlasPageFromJson(event.payload.value("page", Json::object()));
+		tab->usesReady = false;
 		tab->shownInFull.clear();
 		tab->entryOf.clear();
 		for (size_t index = 0; index < tab->outline.size(); ++index)
@@ -273,7 +334,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			ImGui::TextColored(muted, "%d lines", static_cast<int>(tab.rows.size()));
 		}
-		if (showInAtlas)
+		if (showInAtlas && !go)
 		{
 			if (ImGui::Button(ICON_FA_MAP "  Show in Atlas"))
 				showInAtlas(tab.relPath);
@@ -291,7 +352,9 @@ namespace redsquirrel
 			ImGui::SetClipboardText(tab.relPath.c_str());
 		ImGui::SameLine();
 		static const char* const views[] = { "Summary", "Code" };
-		SegmentedControl(theme, "##view", views, 2, &tab.view);
+		int view = tab.view;
+		if (SegmentedControl(theme, "##view", views, 2, &view) && view != tab.view)
+			Go(tab, view == 1 ? "code:" + std::to_string(tab.highlightLine) : std::string());
 		if (tab.view == 1)
 		{
 			ImGui::SameLine();
@@ -331,10 +394,7 @@ namespace redsquirrel
 					const char* icon = symbol.kind == "class" || symbol.kind == "struct" ? ICON_FA_CUBE : ICON_FA_CODE;
 					if (NavRow(theme, "##symbol", icon, symbol.name.c_str(), std::to_string(symbol.line).c_str(),
 						symbol.line == tab.highlightLine))
-					{
-						tab.scrollToLine = symbol.line;
-						tab.highlightLine = symbol.line;
-					}
+						Go(tab, "code:" + std::to_string(symbol.line));
 					ImGui::PopID();
 				}
 				if (!tab.threads.empty())
@@ -346,10 +406,7 @@ namespace redsquirrel
 						ImGui::PushID(static_cast<int>(1000 + index));
 						DrawMarkdown(theme, tab.threads[index].blocks, ImGui::GetContentRegionAvail().x, codeFont);
 						if (ImGui::IsItemClicked())
-						{
-							tab.scrollToLine = tab.threads[index].line;
-							tab.highlightLine = tab.threads[index].line;
-						}
+							Go(tab, "code:" + std::to_string(tab.threads[index].line));
 						ImGui::PopID();
 					}
 				}
@@ -447,9 +504,7 @@ namespace redsquirrel
 		if (entry.flowCanvas.clicked >= 0 && entry.flowCanvas.clicked < static_cast<int>(entry.flow.nodes.size()))
 		{
 			const int line = std::atoi(entry.flow.nodes[static_cast<size_t>(entry.flowCanvas.clicked)].detail.c_str() + 5);   // "line N"
-			tab.view = 1;
-			tab.scrollToLine = line;
-			tab.highlightLine = line;
+			Go(tab, "code:" + std::to_string(line));
 		}
 	}
 
@@ -500,7 +555,12 @@ namespace redsquirrel
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const float rowWidth = ImGui::GetContentRegionAvail().x;
 			if (ImGui::Selectable("##file", false, 0, ImVec2(rowWidth, rowHeight)) && !row.name.empty())
-				Open(row.name);
+			{
+				if (go)
+					go(row.name, "");   // like a link: this tab moves to that file, back returns here
+				else
+					Open(row.name);
+			}
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Open %s", row.name.c_str());
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -542,11 +602,14 @@ namespace redsquirrel
 		const bool opened = entry != nullptr && entry->open;
 		if (ImGui::Selectable("##inside", opened, ImGuiSelectableFlags_AllowOverlap, ImVec2(rowWidth, rowHeight)) && entry != nullptr)
 		{
-			entry->open = !entry->open;
-			if (entry->open)
-				tab.lastOpened = entry->name;
-			else if (tab.lastOpened == entry->name)
-				tab.lastOpened.clear();
+			if (!entry->open)
+				Go(tab, "fn:" + entry->name);   // opening a function is a place: back closes it again
+			else
+			{
+				entry->open = false;
+				if (tab.lastOpened == entry->name)
+					tab.lastOpened.clear();
+			}
 		}
 		if (wanted && tab.scrollToExpand)
 		{
@@ -589,11 +652,7 @@ namespace redsquirrel
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		if (Link(theme, "##openCode", "Open in the code"))
-		{
-			tab.view = 1;
-			tab.scrollToLine = entry.line;
-			tab.highlightLine = entry.line;
-		}
+			Go(tab, "code:" + std::to_string(entry.line));
 		ImGui::SameLine();
 		if (Link(theme, "##ask", "Ask about it"))
 			chat.Prefill("Explain what " + entry.name + " in " + tab.relPath + " does, who calls it and what can go wrong.");
@@ -668,13 +727,67 @@ namespace redsquirrel
 		const float gap = theme.metrics.Scaled(16.0f);
 		const bool sideBySide = width >= theme.metrics.Scaled(700.0f);
 		const float cardWidth = sideBySide ? (width - gap) * 0.5f : width;
-		if (usedBy != nullptr)
-			DrawFileCard(theme, tab, *usedBy, cardWidth);
-		if (uses != nullptr)
+		static const char* const usesViews[] = { "Cards", "Diagram" };
+		SegmentedControl(theme, "##usesView", usesViews, 2, &tab.usesView);
+		ImGui::Spacing();
+		if (tab.usesView == 1)
 		{
-			if (usedBy != nullptr && sideBySide)
-				ImGui::SameLine(0.0f, gap);
-			DrawFileCard(theme, tab, *uses, cardWidth);
+			// The files around this one: who uses it on the left, what it uses on the right. A click opens a file.
+			if (!tab.usesReady)
+			{
+				tab.usesReady = true;
+				tab.usesFigure = {};
+				tab.usesCanvas = {};
+				tab.usesFigure.nodes.push_back({ tab.relPath, FileName(tab.relPath), "focus", tab.relPath, 1.0f, 380.0f, 0.0f, true });
+				const auto side = [&](const AtlasSection* section, const char* kind, float x)
+				{
+					if (section == nullptr)
+						return;
+					const size_t shown = (std::min)(section->rows.size(), size_t(8));
+					const float top = -0.5f * 56.0f * static_cast<float>(shown - (shown > 0 ? 1 : 0));
+					for (size_t index = 0; index < shown; ++index)
+					{
+						const AtlasRow& row = section->rows[index];
+						tab.usesFigure.nodes.push_back({ row.name, FileName(row.name), kind, row.name + " · " + row.detail, 1.0f, x,
+							top + 56.0f * static_cast<float>(index), true });
+						const size_t added = tab.usesFigure.nodes.size() - 1;
+						if (std::string(kind) == "caller")
+							tab.usesFigure.edges.push_back({ added, 0, 1.0f, false, "" });
+						else
+							tab.usesFigure.edges.push_back({ 0, added, 1.0f, false, "" });
+					}
+					const int more = static_cast<int>(section->rows.size() - shown) + section->hidden;
+					if (more > 0)
+						tab.usesFigure.nodes.push_back({ std::string(), "+ " + std::to_string(more) + " more", kind, "", 1.0f, x,
+							top + 56.0f * static_cast<float>(shown), true });
+				};
+				side(usedBy, "caller", 0.0f);
+				side(uses, "callee", 760.0f);
+			}
+			ImGui::TextDisabled("Left: files that call into it. Right: files it calls. Click one to open it.");
+			DrawGraphCanvas(theme, tab.usesFigure, tab.usesCanvas, ImVec2(width, theme.metrics.Scaled(380.0f)), false);
+			if (tab.usesCanvas.clicked > 0 && tab.usesCanvas.clicked < static_cast<int>(tab.usesFigure.nodes.size()))
+			{
+				const std::string other = tab.usesFigure.nodes[static_cast<size_t>(tab.usesCanvas.clicked)].id;
+				if (!other.empty())
+				{
+					if (go)
+						go(other, "");
+					else
+						Open(other);
+				}
+			}
+		}
+		else
+		{
+			if (usedBy != nullptr)
+				DrawFileCard(theme, tab, *usedBy, cardWidth);
+			if (uses != nullptr)
+			{
+				if (usedBy != nullptr && sideBySide)
+					ImGui::SameLine(0.0f, gap);
+				DrawFileCard(theme, tab, *uses, cardWidth);
+			}
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(20.0f)));
 

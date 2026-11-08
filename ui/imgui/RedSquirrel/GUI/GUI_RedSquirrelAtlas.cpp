@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelAtlas.h"
 
+#include <map>
+
 #include <algorithm>
 #include <cstdlib>
 
@@ -50,6 +52,41 @@ namespace redsquirrel
 		return (kind + ":" + name);
 	}
 
+	std::string GUI_RedSquirrelAtlas::BaseKey(const std::string& key)
+	{
+		if (key.rfind("file:", 0) != 0)
+			return key;
+		const std::size_t at = key.find('@');
+		return (at == std::string::npos ? key : key.substr(0, at));
+	}
+
+	void GUI_RedSquirrelAtlas::OpenFile(const std::string& relPath, int line)
+	{
+		OpenTab(Key("file", relPath) + (line > 0 ? "@code:" + std::to_string(line) : std::string()));
+		ImGui::SetWindowFocus("###RedSquirrel/Atlas");
+	}
+
+	void GUI_RedSquirrelAtlas::GoTo(const std::string& relPath, const std::string& place)
+	{
+		visible = true;
+		Navigate(Key("file", relPath) + (place.empty() ? std::string() : "@" + place));
+	}
+
+	bool GUI_RedSquirrelAtlas::CanStep(int step)
+	{
+		const Tab* tab = Active();
+		return (tab != nullptr && (step < 0 ? tab->at > 0 : tab->at + 1 < tab->history.size()));
+	}
+
+	void GUI_RedSquirrelAtlas::Step(int step)
+	{
+		if (!CanStep(step))
+			return;
+		Tab* tab = Active();
+		tab->at = step < 0 ? tab->at - 1 : tab->at + 1;
+		visible = true;
+	}
+
 	void GUI_RedSquirrelAtlas::SetRepository(const std::string& newRepoId)
 	{
 		if (newRepoId == repoId)
@@ -63,8 +100,9 @@ namespace redsquirrel
 		flowFor.clear();
 	}
 
-	const AtlasPage* GUI_RedSquirrelAtlas::Page(const std::string& key)
+	const AtlasPage* GUI_RedSquirrelAtlas::Page(const std::string& place)
 	{
+		const std::string key = BaseKey(place);
 		if (const auto found = pages.find(key); found != pages.end())
 			return &found->second;
 		if (!repoId.empty() && asked.insert(key).second)
@@ -109,10 +147,13 @@ namespace redsquirrel
 	{
 		visible = true;
 		selectActive = true;
+		// The tab already showing it comes forward; for a file at another place it moves there, keeping the way back.
 		for (const Tab& tab : tabs)
-			if (tab.history[tab.at] == key)
+			if (BaseKey(tab.history[tab.at]) == BaseKey(key))
 			{
 				activeTab = tab.id;
+				if (tab.history[tab.at] != key)
+					Navigate(key);
 				return;
 			}
 		tabs.push_back({ nextTabId, { key }, 0, 0 });
@@ -220,7 +261,7 @@ namespace redsquirrel
 	{
 		if (!visible)
 			return;   // hidden, its tabs kept; the chat's links or the View menu bring it back
-		if (!ImGui::Begin(ICON_FA_MAP "  Atlas###RedSquirrel/Atlas", &visible))
+		if (!ImGui::Begin(ICON_FA_MAP "  Code & Atlas###RedSquirrel/Atlas", &visible))
 		{
 			ImGui::End();
 			return;
@@ -247,7 +288,14 @@ namespace redsquirrel
 		{
 			// Names in this page's sentences move forward in this tab, like links on a web page.
 			const ScopedInlineCodeAction inTab([this](const std::string& name) { Navigate(KeyForName(name)); });
-			if (const AtlasPage* page = Page(Current()))
+			const std::string current = Current();
+			if (current.rfind("file:", 0) == 0 && fileRenderer)
+			{
+				// A file: its summary or its code, drawn by the code panel; the place after "@" says which.
+				const std::string base = BaseKey(current);
+				fileRenderer(theme, base.substr(5), current.size() > base.size() ? current.substr(base.size() + 1) : std::string());
+			}
+			else if (const AtlasPage* page = Page(current))
 				DrawPage(theme, *page);
 			else
 				ImGui::TextDisabled("Reading the index...");
@@ -263,7 +311,7 @@ namespace redsquirrel
 		int closed = 0;
 		for (const Tab& tab : tabs)
 		{
-			const std::string key = tab.history[tab.at];
+			const std::string key = BaseKey(tab.history[tab.at]);
 			const auto loaded = pages.find(key);
 			std::string label = loaded != pages.end() && !loaded->second.title.empty() ? loaded->second.title : key.substr(key.find(':') + 1);
 			if (key.rfind("overview:", 0) == 0)
@@ -303,14 +351,14 @@ namespace redsquirrel
 		Tab* tab = Active();
 		ImGui::BeginDisabled(tab->at == 0);
 		if (ImGui::Button(ICON_FA_ARROW_LEFT))
-			--tab->at;
+			Step(-1);
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Back");
 		ImGui::SameLine();
 		ImGui::BeginDisabled(tab->at + 1 >= tab->history.size());
 		if (ImGui::Button(ICON_FA_ARROW_RIGHT))
-			++tab->at;
+			Step(1);
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Forward");
@@ -462,33 +510,64 @@ namespace redsquirrel
 		EndFlatCard();
 	}
 
+	// The class among its bases (above) and the classes built on it (below), as a diagram; a click opens a class.
 	void GUI_RedSquirrelAtlas::DrawFamily(const RedSquirrelTheme& theme, const AtlasPage& page)
 	{
 		if (page.family.empty())
 			return;
+		if (familyFor != page.name)
+		{
+			familyFor = page.name;
+			familyFigure = {};
+			familyCanvas = {};
+			std::map<int, int> placedAtDepth;
+			for (const AtlasFamilyEntry& entry : page.family)
+			{
+				const int column = placedAtDepth[entry.depth]++;
+				familyFigure.nodes.push_back({ entry.name, LastPart(entry.name), entry.depth == 0 ? "focus" : entry.depth < 0 ? "caller" : "callee",
+					entry.depth < 0 ? "base" : entry.depth == 0 ? "this class" : "builds on it", 1.0f, static_cast<float>(column) * 260.0f,
+					static_cast<float>(entry.depth) * 90.0f, true });
+			}
+			// Each entry hangs under the nearest one a level up: a derived class under its base, a base above the one it is a base of.
+			for (std::size_t index = 0; index < page.family.size(); ++index)
+			{
+				const int depth = page.family[index].depth;
+				if (depth > 0)
+				{
+					for (std::size_t back = index; back-- > 0;)
+						if (page.family[back].depth == depth - 1)
+						{
+							familyFigure.edges.push_back({ index, back, 1.0f, false, "" });
+							break;
+						}
+				}
+				else if (depth < 0)
+				{
+					for (std::size_t ahead = index + 1; ahead < page.family.size(); ++ahead)
+						if (page.family[ahead].depth == depth + 1)
+						{
+							familyFigure.edges.push_back({ ahead, index, 1.0f, false, "" });
+							break;
+						}
+				}
+			}
+		}
+		ImGui::TextUnformatted("Family");
+		ImGui::TextDisabled("Bases above, the classes built on it below. Click a class to open it.");
+		int deepest = 0;
 		int shallowest = 0;
 		for (const AtlasFamilyEntry& entry : page.family)
-			shallowest = (std::min)(shallowest, entry.depth);
-		ImGui::TextUnformatted("Family");
-		ImGui::Spacing();
-		for (std::size_t index = 0; index < page.family.size(); ++index)
 		{
-			const AtlasFamilyEntry& entry = page.family[index];
-			ImGui::PushID(static_cast<int>(index));
-			const float indent = theme.metrics.Scaled(22.0f) * static_cast<float>(entry.depth - shallowest);
-			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
-			if (entry.depth != shallowest)
-			{
-				ImGui::TextDisabled("\xe2\x94\x94");   // a corner: "derives from the line above"
-				ImGui::SameLine();
-			}
-			PushCode();
-			if (entry.depth == 0)
-				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", LastPart(entry.name).c_str());
-			else if (Link(theme, "##member", LastPart(entry.name).c_str()))
-				Navigate(Key("symbol", entry.name));
-			PopCode();
-			ImGui::PopID();
+			deepest = (std::max)(deepest, entry.depth);
+			shallowest = (std::min)(shallowest, entry.depth);
+		}
+		const float height = theme.metrics.Scaled(90.0f * static_cast<float>(deepest - shallowest) + 140.0f);
+		DrawGraphCanvas(theme, familyFigure, familyCanvas, ImVec2(ImGui::GetContentRegionAvail().x, (std::min)(height, theme.metrics.Scaled(460.0f))), false);
+		if (familyCanvas.clicked >= 0 && familyCanvas.clicked < static_cast<int>(familyFigure.nodes.size()))
+		{
+			const std::string name = familyFigure.nodes[static_cast<std::size_t>(familyCanvas.clicked)].id;
+			if (name != page.name)
+				Navigate(Key("symbol", name));
 		}
 	}
 

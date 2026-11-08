@@ -42,14 +42,22 @@ namespace redsquirrel
 		// A name from a sentence or the chat: a path opens the file, anything else the symbol.
 		void OpenName(const std::string& name);
 		bool Visible() const { return visible; }
-		// Back and forward across the app: the page shown now ("kind:name", empty when none) and showing one again.
-		std::string CurrentKey() { return tabs.empty() ? std::string() : Current(); }
-		void OpenKey(const std::string& key) { OpenTab(key); }
+		// The reader: files are pages too. A file's page is drawn by the code panel's summary and code views, through this.
+		using FileRenderer = std::function<void(const RedSquirrelTheme&, const std::string& relPath, const std::string& place)>;
+		void SetFileRenderer(FileRenderer render) { fileRenderer = std::move(render); }
+		// A file in a tab (the one showing it, or a new one), at a line when line > 0.
+		void OpenFile(const std::string& relPath, int line);
+		// Moves the active tab to a place in a file ("" summary, "code:N", "fn:Name"), keeping the way back.
+		void GoTo(const std::string& relPath, const std::string& place);
+		// Back (-1) and forward (+1) in the active tab: the app's back and forward.
+		void Step(int step);
+		bool CanStep(int step);
 		void Show() { visible = true; }
 		void Hide() { visible = false; }
 
 	private:
 		static std::string Key(const std::string& kind, const std::string& name);
+		static std::string BaseKey(const std::string& key);   // without the "@place" of a file key
 		const AtlasPage* Page(const std::string& key);   // asks the core the first time
 		struct Tab
 		{
@@ -87,6 +95,7 @@ namespace redsquirrel
 		ImFont* codeFont = nullptr;
 		std::string repoId;
 		std::function<void(const std::string&, int)> openFile;
+		FileRenderer fileRenderer;
 
 		std::map<std::string, AtlasPage> pages;   // by Key
 		std::set<std::string> asked;
@@ -97,6 +106,9 @@ namespace redsquirrel
 		bool visible = true;
 		std::array<char, 256> find{};
 
+		std::string familyFor;          // the class whose family diagram is built
+		GraphFigure familyFigure;
+		GraphView familyCanvas;
 		std::string flowFor;
 		GraphFigure flowFigure;
 		GraphView flowCanvas;

@@ -24,11 +24,27 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::Start()
 	{
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
+		// One reader for files and the Atlas: every file opens as a page of the side panel, drawn by the code panel's
+		// summary and code views, with one history per tab.
+		code.SetOpenElsewhere([this](const std::string& relPath, int line)
+		{
+			showAtlas = true;
+			atlas.Show();
+			atlas.OpenFile(relPath, line);
+		});
+		code.SetGo([this](const std::string& relPath, const std::string& place) { atlas.GoTo(relPath, place); });
+		atlas.SetFileRenderer([this](const RedSquirrelTheme& current, const std::string& relPath, const std::string& place)
+		{
+			code.DrawFile(current, relPath, place);
+		});
 		chat.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
-		atlas.SetOpenFile([this](const std::string& relPath, int line) { code.Open(relPath, line); });
+		// A link on an Atlas page (a call site, a flowchart box) moves this tab to that line.
+		atlas.SetOpenFile([this](const std::string& relPath, int line)
+		{
+			atlas.GoTo(relPath, line > 0 ? "code:" + std::to_string(line) : std::string());
+		});
 		// A code name in the chat (or anywhere Markdown is drawn) opens in the side panel, in its own tab.
 		SetInlineCodeAction([this](const std::string& name) { atlas.OpenName(name); });
-		code.SetShowInAtlas([this](const std::string& relPath) { atlas.Open("file", relPath); });
 		navigator.SetOpenAtlas([this]
 		{
 			showAtlas = true;
@@ -36,7 +52,7 @@ namespace redsquirrel
 			atlas.Open("overview", "");
 		});
 		navigator.SetOpenFlows([this] { showFlows = true; });
-		navigator.SetHistory([this](int step) { GoHistory(step); }, [this](int step) { return CanGoHistory(step); });
+		navigator.SetHistory([this](int step) { atlas.Step(step); }, [this](int step) { return atlas.CanStep(step); });
 		navigator.SetShowInAtlas([this](const std::string& relPath)
 		{
 			showAtlas = true;
@@ -170,63 +186,11 @@ namespace redsquirrel
 #endif
 	}
 
-	void GUI_RedSquirrelMainWindow::RememberPlaces()
-	{
-		constexpr std::size_t kMostPlaces = 200;
-		const auto remember = [&](Place place)
-		{
-			if (!history.empty())
-				history.resize(historyAt + 1);   // a new place after going back drops the way forward
-			history.push_back(std::move(place));
-			if (history.size() > kMostPlaces)
-				history.erase(history.begin());
-			historyAt = history.size() - 1;
-		};
-		if (const std::optional<CodePlace> now = code.CurrentPlace(); now && (!lastCode || !(*lastCode == *now)))
-		{
-			lastCode = now;
-			remember({ false, *now, {} });
-		}
-		if (const std::string key = atlas.CurrentKey(); !key.empty() && key != lastAtlas)
-		{
-			lastAtlas = key;
-			remember({ true, {}, key });
-		}
-	}
-
-	bool GUI_RedSquirrelMainWindow::CanGoHistory(int step) const
-	{
-		return (step < 0 ? historyAt > 0 : historyAt + 1 < history.size());
-	}
-
-	void GUI_RedSquirrelMainWindow::GoHistory(int step)
-	{
-		if (!CanGoHistory(step))
-			return;
-		historyAt = step < 0 ? historyAt - 1 : historyAt + 1;
-		const Place& place = history[historyAt];
-		if (place.atlas)
-		{
-			lastAtlas = place.atlasKey;   // seen already: going there is not a new place
-			showAtlas = true;
-			atlas.Show();
-			atlas.OpenKey(place.atlasKey);
-			ImGui::SetWindowFocus("###RedSquirrel/Atlas");
-		}
-		else
-		{
-			lastCode = place.code;
-			showCode = true;
-			code.Restore(place.code);
-		}
-	}
-
 	void GUI_RedSquirrelMainWindow::DrawMenuContents()
 	{
 		ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
 		ImGui::MenuItem(ICON_FA_FOLDER_TREE "  Navigator", nullptr, &showNavigator);
-		ImGui::MenuItem(ICON_FA_FILE_CODE "  Code", nullptr, &showCode);
-		if (ImGui::MenuItem(ICON_FA_MAP "  Side panel (Atlas)", nullptr, atlas.Visible()))
+		if (ImGui::MenuItem(ICON_FA_MAP "  Side panel (files and Atlas)", nullptr, atlas.Visible()))
 		{
 			if (atlas.Visible())
 				atlas.Hide();
@@ -255,9 +219,9 @@ namespace redsquirrel
 		// Back and forward from anywhere: Alt+Left / Alt+Right and the mouse's side buttons.
 		const ImGuiIO& io = ImGui::GetIO();
 		if ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX1, false))
-			GoHistory(-1);
+			atlas.Step(-1);
 		if ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX2, false))
-			GoHistory(1);
+			atlas.Step(1);
 		const StyleScope style(current);   // the RedSquirrel look for its own windows only
 		// A panel that takes long to draw is named in the log, at most once a second each: a frozen window shows where.
 		const auto timed = [](const char* panel, const auto& draw)
@@ -285,8 +249,6 @@ namespace redsquirrel
 		}
 		timed("Diff", [&] { diffViewer.Draw(current); });
 		tracePanel.Draw(current);
-		if (showCode)
-			timed("Code", [&] { code.Draw(current); });
 		if (showAtlas)
 			timed("Atlas", [&] { atlas.Draw(current); });
 		if (showChat)
@@ -294,7 +256,6 @@ namespace redsquirrel
 		if (showFlows)
 			flowEditor.Draw(current, &showFlows);
 		settings.Draw(current);
-		RememberPlaces();
 	}
 
 	void GUI_RedSquirrelMainWindow::BuildDefaultLayout(unsigned int dockspaceId)
@@ -314,7 +275,6 @@ namespace redsquirrel
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Navigator", leftNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Flows", chatNode);   // opens as a tab beside the chat
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Code", sideNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		ImGui::DockBuilderFinish(dockspaceId);
 #else
