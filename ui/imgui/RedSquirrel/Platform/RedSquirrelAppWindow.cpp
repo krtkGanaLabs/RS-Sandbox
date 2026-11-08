@@ -54,6 +54,13 @@ namespace redsquirrel
 
 	bool RedSquirrelAppWindow::BeginFrame()
 	{
+		// At most 60 frames a second, whatever the driver does with vsync: some drivers return from the swap at
+		// once, and the window then redrew thousands of times a second, two cores busy doing nothing.
+		constexpr double kFrameSeconds = 1.0 / 60.0;
+		// Waiting handles input as it comes; a busy mouse still gets at most one frame per 1/60 s.
+		for (double sinceLast = glfwGetTime() - lastFrameStart; sinceLast < kFrameSeconds; sinceLast = glfwGetTime() - lastFrameStart)
+			glfwWaitEventsTimeout(kFrameSeconds - sinceLast);
+		lastFrameStart = glfwGetTime();
 		glfwPollEvents();
 		if (glfwWindowShouldClose(window))
 			return false;

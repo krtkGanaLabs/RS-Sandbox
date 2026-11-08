@@ -25,6 +25,7 @@ namespace redsquirrel
 
 	private:
 		GLFWwindow* window = nullptr;
+		double lastFrameStart = 0.0;   // glfwGetTime() at the start of the previous frame
 		bool backendsReady = false;
 	};
 }
