@@ -44,7 +44,7 @@ TEST(RedSquirrelFixtureEval, TheMachineFixtureAnswersEveryQuestion)
 	std::string error;
 	const std::vector<EvalCase> cases = ReadEvalCases(fixtures / "machine.eval.json", error);
 	ASSERT_EQ(error, "");
-	ASSERT_EQ(cases.size(), 20u);
+	ASSERT_EQ(cases.size(), 22u);
 	std::vector<EvalOutcome> outcomes;
 	for (const EvalCase& evalCase : cases)
 	{

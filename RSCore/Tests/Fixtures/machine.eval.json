@@ -39,5 +39,9 @@
  { "id": "19", "kind": "free", "question": "Which lock protects the command while the worker thread picks it up?",
    "seed": ["cmdMtx", "WorkerThread", "TryStartCommand"] },
  { "id": "20", "kind": "free", "question": "Why does a retrigger fail on a linear axis?",
-   "seed": ["CmdRetrigger", "retriggerable"] }
+   "seed": ["CmdRetrigger", "retriggerable"] },
+ { "id": "21", "kind": "free", "question": "If AxisBase::cmdTargetPos changes type, what is affected?",
+   "seed": ["TryStartCommand", "TryRetrigger", "PublishStatus"] },
+ { "id": "22", "kind": "free", "question": "How does NodeMoveAxis::Execute reach the axis?",
+   "seed": ["AxisBase::StartAbs", "AxisBase::TryStartCommand", "AxisBase::TryRetrigger"] }
 ]

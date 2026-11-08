@@ -1,7 +1,9 @@
 #include "RedSquirrelContextSeed.h"
 
 #include <algorithm>
+#include <cctype>
 
+#include "RedSquirrelExplainView.h"
 #include "RedSquirrelTokens.h"
 
 namespace redsquirrel
@@ -32,6 +34,79 @@ namespace redsquirrel
 					text += (index ? ", " : "") + atlas->entryPoints[index].name + " (" + atlas->entryPoints[index].relPath + ")";
 			}
 			return text;
+		}
+	}
+
+	namespace
+	{
+		constexpr int kShapedNames = 2;
+		constexpr std::size_t kShapedCharacters = 1800;   // per answer, about 450 tokens
+
+		bool HasAny(const std::string& text, std::initializer_list<const char*> phrases)
+		{
+			return std::any_of(phrases.begin(), phrases.end(), [&text](const char* phrase) { return text.find(phrase) != std::string::npos; });
+		}
+
+		// Names written like code: with "::", an underscore or a capital inside ("TryStartCommand", "cmd_pos").
+		std::vector<std::string> CodeNames(const std::string& question)
+		{
+			std::vector<std::string> names;
+			std::string current;
+			const auto flush = [&]()
+			{
+				while (!current.empty() && (current.back() == ':' || current.back() == '.'))
+					current.pop_back();
+				const bool codeLike = current.find("::") != std::string::npos || current.find('_') != std::string::npos ||
+					std::any_of(current.begin() + (current.empty() ? 0 : 1), current.end(), [](char character) { return std::isupper(static_cast<unsigned char>(character)); });
+				if (current.size() > 2 && codeLike && std::find(names.begin(), names.end(), current) == names.end())
+					names.push_back(current);
+				current.clear();
+			};
+			for (const char character : question)
+			{
+				if (std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == ':')
+					current += character;
+				else
+					flush();
+			}
+			flush();
+			return names;
+		}
+
+		// "Who calls X?", "what does X call?", "if X changes?", "how does X reach Y?": the answer's skeleton from the
+		// graph, so the model starts from the call chain instead of searching for it.
+		std::string ShapedAnswers(const SeedSources& sources, const SeedRequest& request)
+		{
+			std::string question = request.question;
+			std::transform(question.begin(), question.end(), question.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+			const bool callers = HasAny(question, { "who calls", "callers", "called from", "who uses", "who reads", "who writes", "who starts" });
+			const bool callees = HasAny(question, { " call?", " calls?", "what does", "callees" }) && !callers;
+			const bool impact = HasAny(question, { "if ", "change", "affect", "impact", "break", "depend" });
+			const bool flow = HasAny(question, { "how does", "reach", "flow", "what happens", "path", "sequence", "end up" });
+			if (!callers && !callees && !impact && !flow)
+				return std::string();
+			std::string text;
+			int shown = 0;
+			for (const std::string& name : CodeNames(request.question))
+			{
+				if (shown >= kShapedNames)
+					break;
+				const std::optional<GraphRow> found = sources.graph.Locate(request.repositoryId, name);
+				if (!found || found->detail == "class" || found->detail == "struct")
+					continue;
+				ExplainLimits limits;
+				limits.depth = flow ? 4 : 2;
+				const ExplainView view = callers || impact || found->detail == "field" ? Impact(sources.graph, request.repositoryId, found->name, limits)
+					: CallFlow(sources.graph, request.repositoryId, found->name, limits);
+				if (!view.error.empty() || view.edges.empty())
+					continue;
+				std::string answer = ExplainToText(view);
+				if (answer.size() > kShapedCharacters)
+					answer = answer.substr(0, kShapedCharacters) + "...\n";
+				text += (text.empty() ? "" : "\n") + answer;
+				++shown;
+			}
+			return text.empty() ? std::string() : "From the call graph (who calls what, may run means a virtual override):\n" + text;
 		}
 	}
 
@@ -75,6 +150,8 @@ namespace redsquirrel
 				used += (index ? ", " : "") + request.workingSet[index];
 			parts.push_back(used);
 		}
+		if (const std::string shaped = ShapedAnswers(sources, request); !shaped.empty())
+			parts.push_back(shaped);
 		if (!bundle.chunks.empty() || !bundle.facts.empty())
 			parts.push_back(RenderContext(bundle));
 		for (std::size_t index = 0; index < parts.size(); ++index)
