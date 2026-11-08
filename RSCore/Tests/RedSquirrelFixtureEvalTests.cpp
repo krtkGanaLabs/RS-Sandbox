@@ -10,6 +10,7 @@
 #include "RedSquirrelEval.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelSequence.h"
 #include "RedSquirrelViewCommands.h"
 
 using namespace redsquirrel;
@@ -99,5 +100,17 @@ TEST(RedSquirrelFixtureEval, TheAtlasReaderOpensEachLevel)
 		{ return use.user == "machine::AxisBase::Reset" && !use.lines.empty(); }));
 	const AtlasNode target = read("field", "machine::AxisBase::cmdTargetPos");
 	EXPECT_FALSE(target.usedBy.empty());
+
+	// The sequence of Init: it hands the worker over to its own thread, and what the worker runs stays in thread lanes.
+	const Sequence init = BuildSequence(core.GetDatabase(), repository.id, "AxisBase::Init", 3, 0.4);
+	ASSERT_TRUE(init.error.empty()) << init.error;
+	ASSERT_GE(init.messages.size(), 3u);
+	EXPECT_EQ(init.messages[0].target, "machine::AxisBase::WorkerThread");
+	EXPECT_EQ(init.messages[0].how, "hands over");
+	const auto laneName = [&](int lane) { return init.lanes[static_cast<std::size_t>(lane)].name; };
+	EXPECT_EQ(laneName(init.messages[0].to), "machine::AxisBase (thread)");
+	EXPECT_TRUE(std::any_of(init.messages.begin(), init.messages.end(), [&](const SequenceMessage& message)
+		{ return message.how == "may run" && laneName(message.to) == "machine::LinearAxis (thread)"; }));
+	EXPECT_NE(SequenceToMermaid(init).find("WorkerThread (hands over)"), std::string::npos);
 	core.Stop();
 }
