@@ -7,10 +7,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Point at a folder holding sqlite3.c/sqlite3.h (e.g. APACE's ExternalLibraries/src/SQLite);
-# without it a system SQLite is used.
+# without it a system SQLite is used. Inside a host that already compiles SQLite (APACE), also set
+# SQLITE_FROM_HOST: RSCore then uses only the header and the host's own copy at link time, so the
+# executable does not get two SQLites. The host's copy must be built with SQLITE_ENABLE_FTS5.
 set(SQLITE_DIR "" CACHE PATH "Folder with the sqlite3.c amalgamation")
+option(SQLITE_FROM_HOST "Use SQLITE_DIR for the header only; the host links its own SQLite" OFF)
 
-if(SQLITE_DIR)
+if(SQLITE_DIR AND SQLITE_FROM_HOST)
+    add_library(RedSquirrelSqlite INTERFACE)
+    target_include_directories(RedSquirrelSqlite INTERFACE "${SQLITE_DIR}")
+    set(REDSQUIRREL_SQLITE RedSquirrelSqlite)
+elseif(SQLITE_DIR)
     add_library(RedSquirrelSqlite STATIC "${SQLITE_DIR}/sqlite3.c")
     target_include_directories(RedSquirrelSqlite PUBLIC "${SQLITE_DIR}")
     target_compile_definitions(RedSquirrelSqlite PUBLIC SQLITE_ENABLE_FTS5 SQLITE_THREADSAFE=1)
