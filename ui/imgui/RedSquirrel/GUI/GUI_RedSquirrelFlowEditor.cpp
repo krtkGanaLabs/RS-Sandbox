@@ -249,7 +249,7 @@ namespace redsquirrel
 				}
 				ImGui::Spacing();
 				ImGui::PushTextWrapPos(0.0f);
-				ImGui::TextDisabled("Every flow is also a command: an LLM or rs mcp can run it as run_flow.");
+				ImGui::TextDisabled("Pick a flow in the chat, next to the model, to run it.");
 				ImGui::PopTextWrapPos();
 				ImGui::EndChild();
 				ImGui::SameLine();
