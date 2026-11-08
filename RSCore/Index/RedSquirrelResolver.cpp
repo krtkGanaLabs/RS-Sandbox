@@ -14,6 +14,17 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// A precompiled header (pch.h, stdafx.h): nearly every file includes it and it includes most of the
+		// project, so as a dependency it only joins everything to everything. Its declarations still count for
+		// resolving calls; only the include edge is left out.
+		bool IsPrecompiledHeader(const std::string& relPath)
+		{
+			const std::size_t slash = relPath.find_last_of('/');
+			std::string name = relPath.substr(slash == std::string::npos ? 0 : slash + 1);
+			std::transform(name.begin(), name.end(), name.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return (name == "pch.h" || name == "stdafx.h" || name == "precompiled.h");
+		}
+
 		constexpr std::size_t kAmbiguousFanOut = 3;
 		constexpr int kMaxBaseWalk = 6;   // deep enough for real hierarchies; a cycle cannot hang the indexer
 		constexpr int kUnbounded = 1 << 20;
@@ -694,7 +705,8 @@ namespace redsquirrel
 				std::vector<std::string> sorted(targets->second.begin(), targets->second.end());
 				std::sort(sorted.begin(), sorted.end());
 				for (const std::string& target : sorted)
-					AddEdge(EdgeType::kIncludes, fileIdByPath.at(file.relPath), fileIdByPath.at(target));
+					if (!IsPrecompiledHeader(target))
+						AddEdge(EdgeType::kIncludes, fileIdByPath.at(file.relPath), fileIdByPath.at(target));
 			}
 
 			Symbols ClassesNamed(const std::string& qualifiedName) const

@@ -90,6 +90,17 @@ TEST(RedSquirrelResolver, IncludesFindTheIndexedFileWhateverTheCase)
 	EXPECT_NE(FindEdge(graph, EdgeType::kIncludes, repository.fileIds.at("core/session.h"), repository.fileIds.at("core/transport.h")), nullptr);
 }
 
+TEST(RedSquirrelResolver, APrecompiledHeaderIsNoDependency)
+{
+	Repository repository;
+	repository.Add("src/pch.h", "#include \"core/axis.h\"\n");
+	repository.Add("src/core/axis.h", "class Axis { public: void Home(); };\n");
+	repository.Add("src/motion.cpp", "#include \"pch.h\"\nvoid Run(Axis& axis) { axis.Home(); }\n");
+	const ResolvedGraph graph = repository.Resolve();
+	EXPECT_EQ(FindEdge(graph, EdgeType::kIncludes, repository.fileIds.at("src/motion.cpp"), repository.fileIds.at("src/pch.h")), nullptr);
+	EXPECT_NE(FindEdge(graph, EdgeType::kIncludes, repository.fileIds.at("src/pch.h"), repository.fileIds.at("src/core/axis.h")), nullptr);
+}
+
 TEST(RedSquirrelResolver, BaseClassesResolveInsideTheirNamespace)
 {
 	const Repository repository = Sample();
