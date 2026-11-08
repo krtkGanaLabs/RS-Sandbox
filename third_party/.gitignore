@@ -1,5 +1,6 @@
 # Only the sources the builds use are kept in git.
 /GGUF/
+/glfw/
 /imgui/
 /httplib.h
 /tree-sitter/*
