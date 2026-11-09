@@ -1311,7 +1311,7 @@ namespace redsquirrel
 			}
 			first = last;
 		}
-		if (answer.cards.empty() && !answer.text.empty() && answer.understood)
+		if ((answer.cards.empty() || answer.entry == "code" || answer.entry == "fetch:function") && !answer.text.empty() && answer.understood)
 		{
 			if (BeginFlatCard(theme, "##meaningText"))
 			{
