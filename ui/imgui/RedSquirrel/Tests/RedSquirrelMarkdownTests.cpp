@@ -93,4 +93,10 @@ TEST(RedSquirrelMarkdown, AddressesWithBracketsAndImageOnlyLines)
 	const auto blocks = ParseMarkdown("![logo](a.png)\n\ntext");
 	ASSERT_EQ(blocks.size(), 1u);
 	EXPECT_EQ(blocks[0].runs[0].text, "text");
+	// A screenshot on this PC is a picture block: drawn as a card where the app can.
+	const auto shot = ParseMarkdown("![Atlas](D:/Data/Screenshots/a.png)\n\ntext");
+	ASSERT_EQ(shot.size(), 2u);
+	EXPECT_EQ(shot[0].kind, BlockKind::Image);
+	EXPECT_EQ(shot[0].code, "D:/Data/Screenshots/a.png");
+	EXPECT_EQ(shot[0].runs[0].text, "Atlas");
 }

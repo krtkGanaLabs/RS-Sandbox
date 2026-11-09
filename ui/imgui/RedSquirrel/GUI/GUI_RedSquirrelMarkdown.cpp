@@ -34,6 +34,12 @@ namespace redsquirrel
 			return action;
 		}
 
+		ImageDrawer& ImageDrawerSlot()
+		{
+			static ImageDrawer drawer;
+			return drawer;
+		}
+
 		// A code run that names something: Colony::Update, AxisBase, src/aco/Colony.cpp; not a snippet like "x + 1".
 		bool NamesSomething(const std::string& text)
 		{
@@ -294,6 +300,14 @@ namespace redsquirrel
 			case BlockKind::Rule:
 				ImGui::Separator();
 				break;
+			case BlockKind::Image:
+			{
+				const std::string alt = block.runs.empty() ? std::string() : block.runs.front().text;
+				if (ImageDrawerSlot() && ImageDrawerSlot()(theme, block.code, alt, width))
+					break;
+				ImGui::TextDisabled("[picture] %s  %s", alt.c_str(), block.code.c_str());
+				break;
+			}
 			case BlockKind::Code:
 				if (block.language == "mermaid" && DrawMermaid(theme, block, width))
 					break;
@@ -304,6 +318,11 @@ namespace redsquirrel
 				break;
 			}
 		}
+	}
+
+	void SetImageDrawer(ImageDrawer drawer)
+	{
+		ImageDrawerSlot() = std::move(drawer);
 	}
 
 	void SetInlineCodeAction(std::function<void(const std::string&)> action)

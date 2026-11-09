@@ -7,7 +7,7 @@
 
 namespace redsquirrel
 {
-	enum class BlockKind { Paragraph, Heading, Bullet, Numbered, Code, Quote, Rule, Table };
+	enum class BlockKind { Paragraph, Heading, Bullet, Numbered, Code, Quote, Rule, Table, Image };   // Image: a paragraph that is only ![alt](path); path in code
 
 	enum InlineStyle : uint8_t { StylePlain = 0, StyleBold = 1, StyleItalic = 2, StyleCode = 4 };
 

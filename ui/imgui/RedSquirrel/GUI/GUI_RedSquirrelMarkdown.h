@@ -15,6 +15,9 @@ namespace redsquirrel
 
 	// What a click on an `inline code` name does (open it in the side panel). Empty: names are plain text. UI thread only.
 	void SetInlineCodeAction(std::function<void(const std::string&)> action);
+	// Draws a picture line (![alt](path)) as a picture card; false falls back to a plain chip with the name.
+	using ImageDrawer = std::function<bool(const RedSquirrelTheme& theme, const std::string& path, const std::string& alt, float width)>;
+	void SetImageDrawer(ImageDrawer drawer);
 
 	// Swaps the action while it lives, e.g. the side panel moves forward in its tab instead of opening another.
 	class ScopedInlineCodeAction

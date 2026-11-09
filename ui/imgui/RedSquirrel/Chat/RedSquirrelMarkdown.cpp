@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <regex>
 #include <utility>
 
 namespace redsquirrel
@@ -162,6 +163,23 @@ namespace redsquirrel
 		auto closeParagraph = [&]() {
 			if (paragraph != none)
 			{
+				// A picture on its own line (a screenshot): its own block, drawn as a picture card where the app can.
+				static const std::regex picture(R"(^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$)");
+				std::smatch found;
+				// Only a file on this PC by its full path (D:/..., /home/...): a README's own pictures and badges stay out.
+				const auto onThisPc = [](const std::string& path)
+				{
+					return (path.rfind("/", 0) == 0 || path.rfind("file:", 0) == 0 || (path.size() > 2 && path[1] == ':' && (path[2] == '/' || path[2] == '\\')));
+				};
+				if (std::regex_match(paragraphText, found, picture) && onThisPc(found[2].str()))
+				{
+					blocks[paragraph].kind = BlockKind::Image;
+					blocks[paragraph].code = found[2].str();
+					blocks[paragraph].runs = { InlineRun{ found[1].str(), StylePlain } };
+					paragraph = none;
+					paragraphText.clear();
+					return;
+				}
 				blocks[paragraph].runs = ParseInline(paragraphText);
 				const bool empty = std::all_of(blocks[paragraph].runs.begin(), blocks[paragraph].runs.end(),
 					[](const InlineRun& run) { return run.text.find_first_not_of(" \t") == std::string::npos; });
