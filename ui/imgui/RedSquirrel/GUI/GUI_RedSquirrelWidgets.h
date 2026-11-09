@@ -138,6 +138,10 @@ namespace redsquirrel
 	// and between rows. StyleScope sets ImGui's frame to the same height, so ImGui::Button and our own controls line up.
 	float GridUnit(const RedSquirrelTheme& theme);        // 4 px, scaled
 	float ControlHeight(const RedSquirrelTheme& theme);   // 28 px, scaled: 7 grid units
+	float ChipHeight(const RedSquirrelTheme& theme);      // 24 px: small buttons inside text (follow-ups, row actions)
+	float RowHeight(const RedSquirrelTheme& theme);       // 32 px: list rows (the tree, chats, repositories)
+	// A small button on the grid, in place of ImGui::SmallButton (which is only as tall as the text): a neutral chip.
+	bool ChipButton(const RedSquirrelTheme& theme, const char* label);
 
 	// One look for every pill and chip: the colour it wears, tinted (the colour mixed into the surface, words in the
 	// colour) or solid (filled, white words), with or without a ring. Status chips, the mode pill, the palette's area

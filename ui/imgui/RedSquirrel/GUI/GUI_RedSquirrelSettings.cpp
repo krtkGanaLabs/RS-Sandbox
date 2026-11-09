@@ -453,7 +453,7 @@ namespace redsquirrel
 				if (button != nullptr)
 				{
 					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(button).x - ImGui::GetStyle().FramePadding.x * 2.0f);
-					if (ImGui::SmallButton(button) && press)
+					if (ChipButton(theme, button) && press)
 						press();
 				}
 			};

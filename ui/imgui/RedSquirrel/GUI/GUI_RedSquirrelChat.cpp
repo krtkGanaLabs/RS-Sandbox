@@ -736,7 +736,7 @@ namespace redsquirrel
 			for (const ExplainNode& node : view.nodes)
 				if (node.focus)
 					target = node.id;
-			if (openPicture && ImGui::SmallButton(ICON_FA_DIAGRAM_PROJECT " Open in Atlas"))
+			if (openPicture && ChipButton(theme, ICON_FA_DIAGRAM_PROJECT " Open in Atlas"))
 				openPicture(view.kind, target);
 			ImGui::PopID();
 		});
@@ -837,14 +837,14 @@ namespace redsquirrel
 					ImGui::NewLine();
 			}
 			ImGui::PushID(static_cast<int>(chip));
-			if (ImGui::SmallButton(label.c_str()) && openFile)
+			if (ChipButton(theme, label.c_str()) && openFile)
 				openFile(file.relPath, 0);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s\n%s", file.relPath.c_str(),
 					file.pinned ? "Pinned by you" : file.edited ? "Edited in this chat" : "Read in this chat");
 			ImGui::SameLine(0.0f, 0.0f);
 			ImGui::PushStyleColor(ImGuiCol_Text, muted);
-			const bool remove = ImGui::SmallButton(ICON_FA_XMARK);
+			const bool remove = ChipButton(theme, ICON_FA_XMARK);
 			ImGui::PopStyleColor();
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip(file.pinned ? "Unpin" : "Leave out of the next questions");
@@ -895,7 +895,7 @@ namespace redsquirrel
 					ImGui::NewLine();
 			}
 			ImGui::PushID(static_cast<int>(chip));
-			if (ImGui::SmallButton(label.c_str()) && openFile)
+			if (ChipButton(theme, label.c_str()) && openFile)
 				openFile(file.relPath, file.line);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s", file.relPath.c_str());
@@ -925,7 +925,7 @@ namespace redsquirrel
 			{
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(index));
-				if (ImGui::SmallButton(ICON_FA_LIST) && openTrace)
+				if (ChipButton(theme, ICON_FA_LIST) && openTrace)
 					openTrace(entry.traceId);
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("What it did: steps, tools and time");
@@ -987,7 +987,7 @@ namespace redsquirrel
 			return;
 		}
 		ImGui::SameLine();
-		if (ImGui::SmallButton(ICON_FA_UP_RIGHT_FROM_SQUARE " Full view") && openDiff)
+		if (ChipButton(theme, ICON_FA_UP_RIGHT_FROM_SQUARE " Full view") && openDiff)
 			openDiff(decision.summary, files);
 		for (const DiffFile& file : files)
 			DrawDiffFile(theme, file, codeFont);
@@ -1024,7 +1024,7 @@ namespace redsquirrel
 			if (const auto files = diffs.find(decision.proposalId); files != diffs.end())
 			{
 				ImGui::SameLine();
-				if (ImGui::SmallButton(ICON_FA_UP_RIGHT_FROM_SQUARE " Full view") && openDiff)
+				if (ChipButton(theme, ICON_FA_UP_RIGHT_FROM_SQUARE " Full view") && openDiff)
 					openDiff(decision.summary, files->second);
 				for (const DiffFile& file : files->second)
 					DrawDiffFile(theme, file, codeFont);
@@ -1328,7 +1328,7 @@ namespace redsquirrel
 			if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(answer.next[next].c_str()).x + theme.metrics.Scaled(40.0f))
 				ImGui::NewLine();
 			ImGui::PushID(static_cast<int>(next));
-			if (ImGui::SmallButton((ICON_FA_ARROW_RIGHT "  " + answer.next[next]).c_str()))
+			if (ChipButton(theme, (ICON_FA_ARROW_RIGHT "  " + answer.next[next]).c_str()))
 				AskOffline(answer.next[next]);
 			ImGui::PopID();
 		}

@@ -430,16 +430,16 @@ namespace redsquirrel
 			{
 				const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
 				ThinProgress(theme, fraction, index.Describe().c_str());
-				if (ImGui::SmallButton("Stop"))
+				if (ChipButton(theme, "Stop"))
 					bridge.CancelIndex(repoId);
 			}
 			else
 			{
 				TextDisabledWrapped("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
-				if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
+				if (ChipButton(theme, ICON_FA_ARROWS_ROTATE "  Update"))
 					bridge.StartIndex(repoId, false);
 				ImGui::SameLine();
-				if (ImGui::SmallButton("Full re-index"))
+				if (ChipButton(theme, "Full re-index"))
 					bridge.StartIndex(repoId, true);
 			}
 			if (!index.error.empty())
@@ -651,18 +651,18 @@ namespace redsquirrel
 							if (rowHovered || ImGui::IsMouseHoveringRect(rowMin, rowMax))
 							{
 								ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(ICON_FA_PLUS "  Add").x - theme.metrics.Scaled(20.0f), ImGui::GetCursorScreenPos().y));
-								if (ImGui::SmallButton(ICON_FA_PLUS "  Add"))
+								if (ChipButton(theme, ICON_FA_PLUS "  Add"))
 									bridge.OpenRepository(repository.path, repository.name);
 							}
 						}
 						else if (ImGui::IsMouseHoveringRect(rowMin, rowMax) || loaded)
 						{
-							if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE))
+							if (ChipButton(theme, ICON_FA_ARROWS_ROTATE))
 								QueueIndexing(repository.id);
 							if (ImGui::IsItemHovered())
 								ImGui::SetTooltip("Update its index%s", row != nullptr && !row->lastIndexed.empty() ? (" (last " + ShortDate(row->lastIndexed) + ")").c_str() : "");
 							ImGui::SameLine(0.0f, theme.metrics.Scaled(4.0f));
-							if (ImGui::SmallButton(ICON_FA_XMARK))
+							if (ChipButton(theme, ICON_FA_XMARK))
 							{
 								if (repository.id == repoId)
 									repoId.clear();
@@ -684,10 +684,10 @@ namespace redsquirrel
 					ImGui::PopID();
 				}
 				// The foot: another folder, the workspace folder itself, and updating them all at start.
-				if (ImGui::SmallButton(ICON_FA_PLUS "  Open a folder..."))
+				if (ChipButton(theme, ICON_FA_PLUS "  Open a folder..."))
 					ImGui::OpenPopup("OpenRepository");
 				ImGui::SameLine();
-				if (ImGui::SmallButton(ICON_FA_PEN "  Workspace"))
+				if (ChipButton(theme, ICON_FA_PEN "  Workspace"))
 				{
 					std::snprintf(workspaceInput.data(), workspaceInput.size(), "%s", folder.c_str());
 					ImGui::OpenPopup("##workspaceFolder");
@@ -781,16 +781,16 @@ namespace redsquirrel
 			{
 				const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / static_cast<float>(index.filesTotal) : 0.0f;
 				ThinProgress(theme, fraction, (std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files").c_str());
-				if (ImGui::SmallButton(ICON_FA_STOP "  Stop"))
+				if (ChipButton(theme, ICON_FA_STOP "  Stop"))
 					bridge.CancelIndex(repoId);
 			}
 			else
 			{
 				ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
-				if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
+				if (ChipButton(theme, ICON_FA_ARROWS_ROTATE "  Update"))
 					bridge.StartIndex(repoId, false);
 				ImGui::SameLine();
-				if (ImGui::SmallButton("Full re-index"))
+				if (ChipButton(theme, "Full re-index"))
 					bridge.StartIndex(repoId, true);
 			}
 			ImGui::PopItemWidth();

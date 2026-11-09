@@ -166,7 +166,7 @@ namespace redsquirrel
 			for (const PromptContext& context : contexts)
 				if (context.team == team)
 					row(Kind::Context, context.id, context.enabled ? ICON_FA_QUOTE_LEFT : ICON_FA_EYE_SLASH, context.name, ContextPlaceName(context.place));
-			if (ImGui::SmallButton(team ? "+ Team context##addTeam" : "+ My context##addMine"))
+			if (ChipButton(theme, team ? "+ Team context##addTeam" : "+ My context##addMine"))
 			{
 				Select(Kind::Context, "");
 				editing.team = team;
@@ -383,7 +383,7 @@ namespace redsquirrel
 			{
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(1000 + index));
-				const bool removed = ImGui::SmallButton((ICON_FA_LAYER_GROUP " " + contextCards[index].value("title", "Context")).c_str());
+				const bool removed = ChipButton(theme, (ICON_FA_LAYER_GROUP " " + contextCards[index].value("title", "Context")).c_str());
 				ImGui::PopID();
 				if (removed)
 				{
@@ -395,7 +395,7 @@ namespace redsquirrel
 			{
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(index));
-				if (ImGui::SmallButton((ICON_FA_XMARK " " + kept[index].value("title", "Card")).c_str()))
+				if (ChipButton(theme, (ICON_FA_XMARK " " + kept[index].value("title", "Card")).c_str()))
 				{
 					kept.erase(kept.begin() + static_cast<long>(index));
 					work.Put("cards", kept);

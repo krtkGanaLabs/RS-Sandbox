@@ -445,7 +445,7 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.15f)));
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-		if (ImGui::Button(done, ImVec2(doneWidth, ImGui::GetFrameHeight() * 1.25f)))
+		if (ImGui::Button(done, ImVec2(doneWidth, 0.0f)))
 			ImGui::CloseCurrentPopup();
 		ImGui::PopStyleColor(3);
 		ImGui::PopTextWrapPos();

@@ -307,7 +307,7 @@ namespace redsquirrel
 		{
 			ImGui::TextDisabled("%zu waiting", pending.size());
 			ImGui::SameLine();
-			if (ImGui::SmallButton("Cancel"))
+			if (ChipButton(theme, "Cancel"))
 				pending.clear();
 		}
 		if (!lastMessage.empty())

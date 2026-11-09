@@ -42,7 +42,7 @@ namespace redsquirrel
 	bool IconButton(const char* id, const char* icon, const char* tooltip)
 	{
 		ImGui::PushID(id);
-		const bool pressed = ImGui::SmallButton(icon);
+		const bool pressed = ImGui::Button(icon, ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));   // square, one control high
 		if (tooltip != nullptr && ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", tooltip);
 		ImGui::PopID();
@@ -114,7 +114,7 @@ namespace redsquirrel
 
 	bool RailButton(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* tooltip, bool selected)
 	{
-		const float size = ImGui::GetFrameHeight() * 1.6f;
+		const float size = ControlHeight(theme) + GridUnit(theme) * 4.0f;   // 44 px: a rail button is a big target
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const bool clicked = ImGui::InvisibleButton(id, ImVec2(size, size));
 		const bool hovered = ImGui::IsItemHovered();
@@ -138,7 +138,7 @@ namespace redsquirrel
 		const char* trailing, bool selected, float indent, bool muted)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
-		const float height = ImGui::GetFrameHeight() * 1.15f;
+		const float height = RowHeight(theme);
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const bool clicked = ImGui::InvisibleButton(id, ImVec2((std::max)(width, 1.0f), height),
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -213,6 +213,25 @@ namespace redsquirrel
 	float ControlHeight(const RedSquirrelTheme& theme)
 	{
 		return (std::round(theme.metrics.Scaled(28.0f)));
+	}
+
+	float ChipHeight(const RedSquirrelTheme& theme)
+	{
+		return (std::round(theme.metrics.Scaled(24.0f)));
+	}
+
+	float RowHeight(const RedSquirrelTheme& theme)
+	{
+		return (std::round(theme.metrics.Scaled(32.0f)));
+	}
+
+	bool ChipButton(const RedSquirrelTheme& theme, const char* label)
+	{
+		PillStyle style = TintedPill(theme, Token::TextSecondary, 0.0f);
+		style.hoverLift = 0.14f;
+		style.height = ChipHeight(theme);
+		style.plainText = true;
+		return (DrawPill(theme, label, style));
 	}
 
 	StyleScope::StyleScope(const RedSquirrelTheme& theme)
@@ -896,7 +915,7 @@ namespace redsquirrel
 	bool Tablet(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, const char* badge, bool selected,
 		float fade)
 	{
-		const float height = ImGui::GetFrameHeight() + theme.metrics.Scaled(6.0f);
+		const float height = RowHeight(theme) + GridUnit(theme);   // a tablet is a row and a step: 36 px
 		const float width = ImGui::GetContentRegionAvail().x;
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const ImVec2 max(min.x + width, min.y + height);

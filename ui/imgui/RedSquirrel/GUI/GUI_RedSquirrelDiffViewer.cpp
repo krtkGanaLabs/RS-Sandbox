@@ -13,7 +13,7 @@ namespace redsquirrel
 		{
 			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(chosen ? Token::CardEnd : Token::Surface1)));
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
-			const bool clicked = ImGui::SmallButton(label);
+			const bool clicked = ChipButton(theme, label);
 			ImGui::PopStyleVar();
 			ImGui::PopStyleColor();
 			return clicked;

@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMarkdown.h"
+#include "GUI_RedSquirrelWidgets.h"
 
 #include <cctype>
 
@@ -162,7 +163,7 @@ namespace redsquirrel
 			ImGui::PushID(static_cast<int>(index));
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", block.language.empty() ? "code" : block.language.c_str());
 			ImGui::SameLine();
-			if (ImGui::SmallButton(ICON_FA_COPY))
+			if (ChipButton(theme, ICON_FA_COPY))
 				ImGui::SetClipboardText(block.code.c_str());
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Copy");

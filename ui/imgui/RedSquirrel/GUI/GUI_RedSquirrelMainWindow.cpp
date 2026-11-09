@@ -956,7 +956,7 @@ namespace redsquirrel
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 		// A small switch at the corner's right edge: shrink to the pill, or grow back to the figure.
 		{
-			const float button = ImGui::GetFrameHeight() * 0.8f;
+			const float button = GridUnit(look) * 5.0f;   // 20 px, a corner switch
 			ImGui::SetCursorScreenPos(ImVec2(slotTop.x + slot.x - button - look.metrics.Scaled(6.0f), slotTop.y + (slot.y - button) * 0.5f));
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
 			if (ImGui::Button(pill ? ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER "##grow" : ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER "##shrink", ImVec2(button, button)))

@@ -927,7 +927,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			TextDisabledWrapped("%s:%d%s", use.relPath.c_str(), use.line, use.how.empty() ? "" : ("  " + use.how).c_str());
 			ImGui::SameLine();
-			if (ImGui::SmallButton(ICON_FA_FILE_CODE) && openFile)
+			if (ChipButton(theme, ICON_FA_FILE_CODE) && openFile)
 				openFile(use.relPath, use.line);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Open the file at this line");
@@ -996,7 +996,7 @@ namespace redsquirrel
 			return;
 		}
 		ImGui::TextWrapped("%s", explained.summary.c_str());
-		if (ImGui::SmallButton(ICON_FA_COPY "  Copy as Mermaid"))
+		if (ChipButton(theme, ICON_FA_COPY "  Copy as Mermaid"))
 			ImGui::SetClipboardText(mermaid.c_str());
 		ImGui::SameLine();
 		TextDisabledWrapped("Click a box to open its page.");

@@ -255,7 +255,7 @@ namespace redsquirrel
 				ImGui::BeginChild("##flowList", ImVec2(220.0f, 0.0f), ImGuiChildFlags_Borders);
 				ImGui::TextUnformatted("Flows");
 				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(ICON_FA_PLUS "  New").x - ImGui::GetStyle().FramePadding.x * 2.0f);
-				if (ImGui::SmallButton(ICON_FA_PLUS "  New"))
+				if (ChipButton(theme, ICON_FA_PLUS "  New"))
 				{
 					flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
 					flow->name = "New flow";
