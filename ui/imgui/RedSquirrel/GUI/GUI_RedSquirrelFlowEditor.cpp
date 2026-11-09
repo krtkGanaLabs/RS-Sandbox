@@ -163,7 +163,7 @@ namespace redsquirrel
 				if (!note.empty())
 				{
 					ImGui::SameLine();
-					ImGui::TextColored(ToVec4(theme.Get(note == "changes" ? Token::Warning : Token::TextMuted)), "%s", note.c_str());
+					TextColoredWrapped(ToVec4(theme.Get(note == "changes" ? Token::Warning : Token::TextMuted)), "%s", note.c_str());
 				}
 			}
 			if (changed)
@@ -237,7 +237,7 @@ namespace redsquirrel
 			if (overlay)
 				ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
 			if (!session.IsOpen())
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			else
 			{
 				// As in the design: the flows on the left, the open one in the middle, the chosen step on the right.
@@ -285,7 +285,7 @@ namespace redsquirrel
 				}
 				ImGui::Spacing();
 				ImGui::PushTextWrapPos(0.0f);
-				ImGui::TextDisabled(ICON_FA_BOLT " runs without a model. The others have a model step and run when connected.");
+				TextDisabledWrapped(ICON_FA_BOLT " runs without a model. The others have a model step and run when connected.");
 				ImGui::PopTextWrapPos();
 				if (!connected)
 				{
@@ -342,7 +342,7 @@ namespace redsquirrel
 		if (ImGui::Button(ICON_FA_USERS "  Save for the team"))
 			Save(FlowOrigin::Team);
 		ImGui::SameLine();
-		ImGui::TextColored(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "unsaved" : status.c_str());
+		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "unsaved" : status.c_str());
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawCanvas(const RedSquirrelTheme& theme)
@@ -587,7 +587,7 @@ namespace redsquirrel
 
 		if (ImGui::BeginPopup("##addMenu"))
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Add a node");
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Add a node");
 			for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
 				if (type.forUser && ImGui::MenuItem(type.path.c_str()))
 				{
@@ -629,7 +629,7 @@ namespace redsquirrel
 		{
 			ImGui::SetCursorScreenPos(ImVec2(corner.x + 8.0f, corner.y + size.y - ImGui::GetTextLineHeightWithSpacing() * static_cast<float>(std::min<size_t>(problems.size(), 4)) - 8.0f));
 			for (size_t index = 0; index < std::min<size_t>(problems.size(), 4); ++index)
-				ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problems[index].c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problems[index].c_str());
 		}
 	}
 
@@ -638,7 +638,7 @@ namespace redsquirrel
 		FlowNode* node = flow->Find(selected);
 		if (node == nullptr)
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Select a node to change it.");
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Select a node to change it.");
 			ImGui::TextWrapped("Drag a node to move it, drag from a green pin to a blue one to link, right-click for more, middle-drag to pan, wheel to zoom.");
 			return;
 		}
@@ -810,7 +810,7 @@ namespace redsquirrel
 			ImGui::PopID();
 		}
 		for (const std::string& problem : node->Problems())
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawRun(const RedSquirrelTheme& theme, bool runnable)
@@ -839,11 +839,11 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 		ImGui::PushTextWrapPos(0.0f);
 		if (!runnable)
-			ImGui::TextDisabled("This flow has a model step; it runs when connected.");
+			TextDisabledWrapped("This flow has a model step; it runs when connected.");
 		else if (dirty)
-			ImGui::TextDisabled("Save the flow first.");
+			TextDisabledWrapped("Save the flow first.");
 		else if (!runStatus.empty())
-			ImGui::TextDisabled("%s", runStatus.c_str());
+			TextDisabledWrapped("%s", runStatus.c_str());
 		ImGui::PopTextWrapPos();
 	}
 }

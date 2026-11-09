@@ -203,7 +203,7 @@ namespace redsquirrel
 		}
 		if (repoId.empty())
 		{
-			ImGui::TextDisabled("Open a repository to review its branches.");
+			TextDisabledWrapped("Open a repository to review its branches.");
 			ImGui::End();
 			return;
 		}
@@ -238,10 +238,10 @@ namespace redsquirrel
 		if (mainOpen)
 		{
 			if (!error.empty())
-				ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
 			const auto found = reviews.find(shown);
 			if (!building.empty() && building == shown)
-				ImGui::TextDisabled(ICON_FA_SPINNER "  Reading %s: diff, both sides, callers...", building.c_str());
+				TextDisabledWrapped(ICON_FA_SPINNER "  Reading %s: diff, both sides, callers...", building.c_str());
 			else if (found == reviews.end())
 			{
 				// The PR panel's first view: what it does in two lines, the branches as cards to review with one click,
@@ -249,7 +249,7 @@ namespace redsquirrel
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 				TitleText(theme, "Review a branch");
 				ImGui::PushTextWrapPos(0.0f);
-				ImGui::TextDisabled("RedSquirrel reads the diff against %s, both sides of each changed function and who calls it, then runs the checks. "
+				TextDisabledWrapped("RedSquirrel reads the diff against %s, both sides of each changed function and who calls it, then runs the checks. "
 					"No model, nothing leaves this PC.", snapshot.base.empty() ? "the base branch" : snapshot.base.c_str());
 				ImGui::PopTextWrapPos();
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
@@ -275,7 +275,7 @@ namespace redsquirrel
 						Review(branchNames[static_cast<std::size_t>(picked)]);
 				}
 				else
-					ImGui::TextDisabled("Only %s here: make a branch to review it against %s.", snapshot.base.c_str(), snapshot.base.c_str());
+					TextDisabledWrapped("Only %s here: make a branch to review it against %s.", snapshot.base.c_str(), snapshot.base.c_str());
 				const std::vector<RecentItem> recentReviews = WorkState::Instance().Recent("review", 4);
 				if (!recentReviews.empty())
 				{
@@ -306,7 +306,7 @@ namespace redsquirrel
 				const int merges = report.value("merges", -1);
 				numbers += merges == 1 ? " · merges cleanly" : merges == 0 ? " · conflicts with " + report.value("base", std::string()) : "";
 				numbers += " · built " + found->second.when;
-				ImGui::TextDisabled("%s", numbers.c_str());
+				TextDisabledWrapped("%s", numbers.c_str());
 				ImGui::Spacing();
 				const std::string pageId = AgentPageId(shown);
 				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page" };
@@ -366,9 +366,9 @@ namespace redsquirrel
 		}
 		EndFlatCard();
 		ImGui::Spacing();
-		ImGui::TextDisabled("Reviews");
+		TextDisabledWrapped("Reviews");
 		if (reviews.empty() && building.empty())
-			ImGui::TextDisabled("None yet this session.");
+			TextDisabledWrapped("None yet this session.");
 		for (const auto& [branch, data] : reviews)
 		{
 			ImGui::PushID(branch.c_str());
@@ -390,7 +390,7 @@ namespace redsquirrel
 			ImGui::PopID();
 		}
 		if (!building.empty() && reviews.count(building) == 0)
-			ImGui::TextDisabled(ICON_FA_SPINNER "  %s", building.c_str());
+			TextDisabledWrapped(ICON_FA_SPINNER "  %s", building.c_str());
 	}
 
 	void GUI_RedSquirrelReviewPanel::DrawReview(const RedSquirrelTheme& theme, const ReviewData& data)
@@ -436,7 +436,7 @@ namespace redsquirrel
 				if (codeFont != nullptr)
 					ImGui::PopFont();
 				ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
-				ImGui::TextDisabled("%s:%d%s", chosen.path.c_str(), chosen.start, chosen.signature ? "  ·  signature changed" : "");
+				TextDisabledWrapped("%s:%d%s", chosen.path.c_str(), chosen.start, chosen.signature ? "  ·  signature changed" : "");
 				ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
 				if (Link(theme, "##openAtlasWide", "Open in Atlas") && openName)
 					openName(chosen.name);
@@ -470,14 +470,14 @@ namespace redsquirrel
 			{
 				ImGui::TextUnformatted("To look at");
 				ImGui::SameLine();
-				ImGui::TextDisabled("found by checks, not by a model");
+				TextDisabledWrapped("found by checks, not by a model");
 				if (checks.empty())
-					ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Nothing the checks know of.");
+					TextColoredWrapped(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Nothing the checks know of.");
 				for (const Json& check : checks)
 				{
 					const std::string tone = check.value("tone", std::string());
 					const Token color = tone == "watch" ? Token::Warning : tone == "thread" ? Token::Info : Token::TextMuted;
-					ImGui::TextColored(ToVec4(theme.Get(color)), "%s", tone == "watch" ? ICON_FA_TRIANGLE_EXCLAMATION : tone == "thread" ? ICON_FA_SHUFFLE : ICON_FA_CIRCLE_INFO);
+					TextColoredWrapped(ToVec4(theme.Get(color)), "%s", tone == "watch" ? ICON_FA_TRIANGLE_EXCLAMATION : tone == "thread" ? ICON_FA_SHUFFLE : ICON_FA_CIRCLE_INFO);
 					ImGui::SameLine();
 					DrawMarkdown(theme, ParseMarkdown(check.value("text", std::string())), ImGui::GetContentRegionAvail().x, codeFont);
 				}
@@ -489,7 +489,7 @@ namespace redsquirrel
 			{
 				ImGui::TextUnformatted("Commits");
 				for (const Json& subject : commits)
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", subject.get<std::string>().c_str());
+					TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", subject.get<std::string>().c_str());
 			}
 			if (!commits.empty())
 				EndFlatCard();
@@ -498,7 +498,7 @@ namespace redsquirrel
 			{
 				ImGui::TextUnformatted("Changed functions");
 				if (functions.empty())
-					ImGui::TextDisabled("No indexed function is touched (other files only, or the index is behind).");
+					TextDisabledWrapped("No indexed function is touched (other files only, or the index is behind).");
 				for (int index = 0; index < static_cast<int>(functions.size()); ++index)
 				{
 					const Changed& function = functions[static_cast<std::size_t>(index)];
@@ -509,7 +509,7 @@ namespace redsquirrel
 					if (codeFont != nullptr)
 						ImGui::PopFont();
 					const std::string detail = function.path + ":" + std::to_string(function.start) + (function.signature ? " · signature changed" : "");
-					ImGui::TextDisabled("%s", detail.c_str());
+					TextDisabledWrapped("%s", detail.c_str());
 					ImGui::PopID();
 				}
 			}
@@ -530,7 +530,7 @@ namespace redsquirrel
 			{
 				ImGui::TextUnformatted("From the Atlas: who this reaches");
 				if (function.callers == nullptr || function.callers->empty())
-					ImGui::TextDisabled("No callers outside the change in the index.");
+					TextDisabledWrapped("No callers outside the change in the index.");
 				else
 					for (const Json& caller : *function.callers)
 					{
@@ -540,11 +540,11 @@ namespace redsquirrel
 							openName(caller.value("name", std::string()));
 						ImGui::SameLine();
 						const bool stale = function.signature && changedPaths.count(caller.value("path", std::string())) == 0;
-						ImGui::TextColored(ToVec4(theme.Get(stale ? Token::Warning : Token::TextMuted)), "%s%s", where.c_str(),
+						TextColoredWrapped(ToVec4(theme.Get(stale ? Token::Warning : Token::TextMuted)), "%s%s", where.c_str(),
 							stale ? " · still the old signature?" : "");
 						ImGui::PopID();
 					}
-				ImGui::TextDisabled("Callers from the index, outside the change.");
+				TextDisabledWrapped("Callers from the index, outside the change.");
 			}
 			EndFlatCard();
 			ImGui::Spacing();
@@ -591,10 +591,10 @@ namespace redsquirrel
 						drawList->AddRectFilled(start, ImVec2(start.x + ImGui::GetContentRegionAvail().x + ImGui::GetScrollMaxX() + 2000.0f, start.y + ImGui::GetTextLineHeight()),
 							ToU32(Mix(ground, theme.Get(tone), 0.16f)));
 					}
-					ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", line.empty() ? " " : line.c_str());
+					TextColoredWrapped(ToVec4(theme.Get(tone)), "%s", line.empty() ? " " : line.c_str());
 				}
 			if (lines.empty())
-				ImGui::TextDisabled("No diff.");
+				TextDisabledWrapped("No diff.");
 			if (codeFont != nullptr)
 				ImGui::PopFont();
 		}
@@ -608,10 +608,10 @@ namespace redsquirrel
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 			ImGui::TextUnformatted("No agent page for this branch yet.");
-			ImGui::TextDisabled("1. Copy for agent (with \"Ask for an Atlas page back\" on) and paste it into Copilot, Claude or any agent.");
-			ImGui::TextDisabled("2. Copy the page it answers with, then Import page. It is kept as a note and opens here and in the Atlas.");
+			TextDisabledWrapped("1. Copy for agent (with \"Ask for an Atlas page back\" on) and paste it into Copilot, Claude or any agent.");
+			TextDisabledWrapped("2. Copy the page it answers with, then Import page. It is kept as a note and opens here and in the Atlas.");
 			ImGui::Spacing();
-			ImGui::TextDisabled("Meanwhile, the review RedSquirrel built:");
+			TextDisabledWrapped("Meanwhile, the review RedSquirrel built:");
 			ImGui::Spacing();
 			auto& blocks = parsed[shown + "#offline"];
 			if (blocks.empty())
@@ -943,7 +943,7 @@ namespace redsquirrel
 				ImGui::Dummy(ImVec2(width, rowHeight - ImGui::GetStyle().ItemSpacing.y));
 			}
 		if (view.rows.empty())
-			ImGui::TextDisabled("No diff.");
+			TextDisabledWrapped("No diff.");
 		if (codeFont != nullptr)
 			ImGui::PopFont();
 		ImGui::EndChild();

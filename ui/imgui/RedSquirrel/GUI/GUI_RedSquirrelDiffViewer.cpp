@@ -65,11 +65,11 @@ namespace redsquirrel
 				}
 			}
 			const DiffFile& file = files[selectedFile < files.size() ? selectedFile : 0];
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_FILE_CODE "  %s", file.relPath.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_FILE_CODE "  %s", file.relPath.c_str());
 			ImGui::SameLine();
-			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "+%d", file.added);
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "+%d", file.added);
 			ImGui::SameLine();
-			ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "-%d", file.removed);
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "-%d", file.removed);
 			DrawDiffBody(theme, file, codeFont, ImGui::GetContentRegionAvail(), sideBySide);
 		}
 		ImGui::End();
@@ -117,9 +117,9 @@ namespace redsquirrel
 		{
 			const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 			if (loading)
-				ImGui::TextColored(muted, "Loading...");
+				TextColoredWrapped(muted, "Loading...");
 			else if (!error.empty())
-				ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", error.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", error.c_str());
 			else
 			{
 				ImGui::TextWrapped("%s", summary.c_str());
@@ -136,18 +136,18 @@ namespace redsquirrel
 						ImGui::BeginTooltip();
 						ImGui::PushTextWrapPos(theme.metrics.Scaled(520.0f));
 						if (!step.input.empty())
-							ImGui::TextColored(muted, "In: %s", step.input.c_str());
+							TextColoredWrapped(muted, "In: %s", step.input.c_str());
 						if (!step.output.empty())
 							ImGui::Text("Out: %s", step.output.c_str());
 						ImGui::PopTextWrapPos();
 						ImGui::EndTooltip();
 					}
 					if (!step.error.empty())
-						ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "    %s", step.error.c_str());
+						TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "    %s", step.error.c_str());
 					ImGui::PopID();
 				}
 				if (steps.empty())
-					ImGui::TextColored(muted, "No steps were recorded.");
+					TextColoredWrapped(muted, "No steps were recorded.");
 			}
 		}
 		ImGui::End();

@@ -111,7 +111,7 @@ namespace redsquirrel
 		}
 		if (repoId.empty() || !RSCore::Instance().IsRunning())
 		{
-			ImGui::TextDisabled("Open a repository to see what RedSquirrel keeps for it.");
+			TextDisabledWrapped("Open a repository to see what RedSquirrel keeps for it.");
 			ImGui::End();
 			return;
 		}
@@ -164,7 +164,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (ImGui::TreeNodeEx("Global, for the team", ImGuiTreeNodeFlags_DefaultOpen))
 		{
-			ImGui::TextDisabled("In the repository; commit to share.");
+			TextDisabledWrapped("In the repository; commit to share.");
 			if (ImGui::TreeNodeEx("Prompt contexts##team", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				contextRows(true);
@@ -212,20 +212,20 @@ namespace redsquirrel
 						ImGui::TreePop();
 					}
 				if (byDay.empty())
-					ImGui::TextDisabled("No chats yet.");
+					TextDisabledWrapped("No chats yet.");
 				ImGui::TreePop();
 			}
 			row(Kind::Notebook, "notebook", ICON_FA_TERMINAL, "Notebook results");
 			ImGui::TreePop();
 		}
 		ImGui::Spacing();
-		ImGui::TextDisabled(ICON_FA_FLOPPY_DISK "  Autosave: %s", WorkState::Instance().LastSaved().c_str());
+		TextDisabledWrapped(ICON_FA_FLOPPY_DISK "  Autosave: %s", WorkState::Instance().LastSaved().c_str());
 	}
 
 	void GUI_RedSquirrelMemoryPanel::DrawHome(const RedSquirrelTheme& theme)
 	{
 		TitleText(theme, "Memory");
-		ImGui::TextDisabled("What RedSquirrel keeps for this repository. Everything here can be read and edited; work is saved as you go.");
+		TextDisabledWrapped("What RedSquirrel keeps for this repository. Everything here can be read and edited; work is saved as you go.");
 		ImGui::Spacing();
 		const std::vector<PromptContext> contexts = Contexts().List();
 		int teamContexts = 0;
@@ -270,7 +270,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelMemoryPanel::DrawContext(const RedSquirrelTheme& theme)
 	{
 		TitleText(theme, editing.id.empty() ? "New prompt context" : "Prompt context");
-		ImGui::TextDisabled("Text RedSquirrel puts before (header) or after (footer) every brief it copies, and every model request when connected.");
+		TextDisabledWrapped("Text RedSquirrel puts before (header) or after (footer) every brief it copies, and every model request when connected.");
 		ImGui::Spacing();
 		ImGui::TextUnformatted("Name");
 		ImGui::SetNextItemWidth(-1.0f);
@@ -312,7 +312,7 @@ namespace redsquirrel
 		{
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
-			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "%s", message.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", message.c_str());
 		}
 		ImGui::Spacing();
 		SectionTitle(theme, "What a brief looks like with all enabled contexts");
@@ -333,7 +333,7 @@ namespace redsquirrel
 			if (note.id == selected)
 				title = note.title;
 		TitleText(theme, title.c_str());
-		ImGui::TextDisabled(shared ? "Shared with the team, in the repository." : "Yours, in RedSquirrel's data folder.");
+		TextDisabledWrapped(shared ? "Shared with the team, in the repository." : "Yours, in RedSquirrel's data folder.");
 		ImGui::Spacing();
 		static const char* const kViews[] = { "Read", "Edit" };
 		int view = notePreview ? 0 : 1;
@@ -371,7 +371,7 @@ namespace redsquirrel
 			ImGui::EndPopup();
 		}
 		if (!message.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "%s", message.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", message.c_str());
 		ImGui::Spacing();
 		if (notePreview)
 			DrawMarkdown(theme, noteBlocks, ImGui::GetContentRegionAvail().x, codeFont);
@@ -389,7 +389,7 @@ namespace redsquirrel
 						header = "---\nkind: " + note.kind + "\ntitle: " + note.title + "\ndate: " + note.date + "\n---\n\n";
 				std::ofstream(file, std::ios::binary | std::ios::trunc) << header << body;
 			}
-			ImGui::TextDisabled("Saved as you type.");
+			TextDisabledWrapped("Saved as you type.");
 		}
 	}
 
@@ -399,11 +399,11 @@ namespace redsquirrel
 		const std::optional<MemoryEntry> entry = memory.Get(selected);
 		if (!entry)
 		{
-			ImGui::TextDisabled("Not found.");
+			TextDisabledWrapped("Not found.");
 			return;
 		}
 		TitleText(theme, ("Remembered " + entry->kind).c_str());
-		ImGui::TextDisabled("%s%s", entry->createdAt.c_str(), entry->sourcePath.empty() ? "" : (" · " + entry->sourcePath).c_str());
+		TextDisabledWrapped("%s%s", entry->createdAt.c_str(), entry->sourcePath.empty() ? "" : (" · " + entry->sourcePath).c_str());
 		ImGui::Spacing();
 		ImGui::TextWrapped("%s", entry->content.c_str());
 		ImGui::Spacing();
@@ -419,7 +419,7 @@ namespace redsquirrel
 		const std::optional<ConversationRecord> conversation = RSCore::Instance().Conversations().Get(selected);
 		TitleText(theme, conversation && !conversation->title.empty() ? conversation->title.c_str() : "Chat");
 		if (conversation)
-			ImGui::TextDisabled("started %s · last %s", conversation->createdAt.c_str(), conversation->updatedAt.c_str());
+			TextDisabledWrapped("started %s · last %s", conversation->createdAt.c_str(), conversation->updatedAt.c_str());
 		ImGui::Spacing();
 		DrawMarkdown(theme, chatBlocks, ImGui::GetContentRegionAvail().x, codeFont);
 	}
@@ -427,12 +427,12 @@ namespace redsquirrel
 	void GUI_RedSquirrelMemoryPanel::DrawNotebook(const RedSquirrelTheme& theme)
 	{
 		TitleText(theme, "Notebook results");
-		ImGui::TextDisabled("What the line at the bottom of the Atlas home ran; kept across restarts.");
+		TextDisabledWrapped("What the line at the bottom of the Atlas home ran; kept across restarts.");
 		ImGui::Spacing();
 		const nlohmann::json entries = WorkState::Instance().Get("notebook");
 		if (!entries.is_array() || entries.empty())
 		{
-			ImGui::TextDisabled("Nothing yet.");
+			TextDisabledWrapped("Nothing yet.");
 			return;
 		}
 		for (const nlohmann::json& entry : entries)
@@ -445,7 +445,7 @@ namespace redsquirrel
 				ImGui::PushFont(codeFont);
 #endif
 			}
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "› %s", entry.value("line", std::string()).c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "› %s", entry.value("line", std::string()).c_str());
 			if (codeFont != nullptr)
 				ImGui::PopFont();
 			if (BeginFlatCard(theme, ("##nb" + entry.value("line", std::string())).c_str()))

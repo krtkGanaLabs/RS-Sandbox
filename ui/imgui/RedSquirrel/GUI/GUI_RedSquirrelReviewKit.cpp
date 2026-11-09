@@ -54,23 +54,23 @@ namespace redsquirrel
 		std::string picked;
 		if (!snapshot.repository)
 		{
-			ImGui::TextColored(muted, "%s", snapshot.error.empty() ? "Reading git..." : snapshot.error.c_str());
+			TextColoredWrapped(muted, "%s", snapshot.error.empty() ? "Reading git..." : snapshot.error.c_str());
 			return picked;
 		}
 		ImGui::PushID("##branchCard");
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextColored(muted, ICON_FA_CODE_BRANCH);
+		TextColoredWrapped(muted, ICON_FA_CODE_BRANCH);
 		ImGui::SameLine();
 		ImGui::TextUnformatted(snapshot.branch.c_str());
 		if (snapshot.aheadOfBase > 0 || snapshot.behindBase > 0)
 		{
 			ImGui::SameLine();
-			ImGui::TextColored(muted, "%s", Counts(snapshot.aheadOfBase, snapshot.behindBase).c_str());
+			TextColoredWrapped(muted, "%s", Counts(snapshot.aheadOfBase, snapshot.behindBase).c_str());
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Against %s: %d ahead, %d behind", snapshot.base.c_str(), snapshot.aheadOfBase, snapshot.behindBase);
 		}
 		if (snapshot.uncommitted > 0)
-			ImGui::TextColored(muted, "%d changed %s, not committed", snapshot.uncommitted, snapshot.uncommitted == 1 ? "file" : "files");
+			TextColoredWrapped(muted, "%d changed %s, not committed", snapshot.uncommitted, snapshot.uncommitted == 1 ? "file" : "files");
 
 		if (IconButton(theme, "fetch", git.Fetching() ? ICON_FA_SPINNER : ICON_FA_ROTATE, "Fetch now: updates the remote branches only. Your files and your branch are not touched.",
 				!git.Fetching()))
@@ -85,9 +85,9 @@ namespace redsquirrel
 		std::string fetchNote = snapshot.lastFetch.empty() ? std::string("never fetched") : "fetched " + snapshot.lastFetch;
 		if (every > 0)
 			fetchNote = "auto " + std::to_string(every / 60) + " min · " + fetchNote;
-		ImGui::TextColored(muted, "%s", fetchNote.c_str());
+		TextColoredWrapped(muted, "%s", fetchNote.c_str());
 		if (const std::string error = git.LastError(); !error.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
 
 		if (withList)
 		{
@@ -103,7 +103,7 @@ namespace redsquirrel
 					if (!wanted.empty() && Lower(branch.name).find(wanted) == std::string::npos)
 						continue;
 					if (shown++ == 0)
-						ImGui::TextColored(muted, "%s", title);
+						TextColoredWrapped(muted, "%s", title);
 					ImGui::PushID(branch.name.c_str());
 					const std::string counts = Counts(branch.ahead, branch.behind);
 					if (branch.current)
@@ -117,7 +117,7 @@ namespace redsquirrel
 					if (!counts.empty())
 					{
 						ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(counts.c_str()).x);
-						ImGui::TextColored(muted, "%s", counts.c_str());
+						TextColoredWrapped(muted, "%s", counts.c_str());
 					}
 					ImGui::PopID();
 					if (shown >= 40)
@@ -205,7 +205,7 @@ namespace redsquirrel
 			SegmentedControl(theme, "##briefSize", sizeLabels, 2, &size);
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
-			ImGui::TextDisabled("%s · about %zu tokens", SizeLabel(size == 1 ? known->second.second : known->second.first).c_str(),
+			TextDisabledWrapped("%s · about %zu tokens", SizeLabel(size == 1 ? known->second.second : known->second.first).c_str(),
 				TokensFor(size == 1 ? known->second.second : known->second.first));
 			ImGui::Spacing();
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + theme.metrics.Scaled(340.0f));
@@ -240,7 +240,7 @@ namespace redsquirrel
 		{
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
-			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied");
 		}
 		ImGui::PopID();
 		return copied;
@@ -267,7 +267,7 @@ namespace redsquirrel
 			static const char* const choices[] = { "2 min", "5 min", "15 min" };
 			static const char* const values[] = { "2", "5", "15" };
 			int chosen = every == "5" ? 1 : every == "15" ? 2 : 0;
-			ImGui::TextDisabled("Every");
+			TextDisabledWrapped("Every");
 			ImGui::SameLine();
 			if (SegmentedControl(theme, "##fetchEvery", choices, 3, &chosen))
 			{
@@ -323,14 +323,14 @@ namespace redsquirrel
 				advanced = false;
 			ImGui::Spacing();
 			TitleText(theme, "Advanced");
-			ImGui::TextDisabled("Git, for the PR panel. Also in Settings › Mode & Git.");
+			TextDisabledWrapped("Git, for the PR panel. Also in Settings › Mode & Git.");
 			ImGui::Spacing();
 			DrawGitSettings(theme, git);
 		}
 		else
 		{
 			TitleText(theme, "Set up RedSquirrel");
-			ImGui::TextDisabled("Only what this PC needs to start.");
+			TextDisabledWrapped("Only what this PC needs to start.");
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
 			// The mode: a tinted card with the switch in the middle, the mode's name and what it means.
@@ -359,7 +359,7 @@ namespace redsquirrel
 			ImGui::SetWindowFontScale(1.25f);
 			const ImVec2 nameSize = ImGui::CalcTextSize(name);
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + (width - nameSize.x) * 0.5f, ImGui::GetItemRectMax().y + theme.metrics.Scaled(10.0f)));
-			ImGui::TextColored(ToVec4(theme.Get(useModels ? Token::Accent : Token::Success)), "%s", name);
+			TextColoredWrapped(ToVec4(theme.Get(useModels ? Token::Accent : Token::Success)), "%s", name);
 			ImGui::SetWindowFontScale(1.0f);
 			const float textWidth = width - theme.metrics.Scaled(60.0f);
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + theme.metrics.Scaled(30.0f), ImGui::GetCursorScreenPos().y + theme.metrics.Scaled(4.0f)));
@@ -374,7 +374,7 @@ namespace redsquirrel
 			const std::vector<RecentItem> recentWork = WorkState::Instance().Recent({}, 3);
 			if (!recentWork.empty())
 			{
-				ImGui::TextDisabled("Continue where you left off");
+				TextDisabledWrapped("Continue where you left off");
 				std::vector<GridCard> cards;
 				for (const RecentItem& item : recentWork)
 					cards.push_back({ item.title, item.kind, "", "", Token::Border, {} });

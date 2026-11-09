@@ -177,14 +177,14 @@ namespace redsquirrel
 				}
 				ImGui::EndDisabled();
 				ImGui::SameLine(theme.metrics.Scaled(310.0f));
-				ImGui::TextDisabled("%s", size.c_str());
+				TextDisabledWrapped("%s", size.c_str());
 			}
 			ImGui::Separator();
-			ImGui::TextDisabled("One .md made of the pages, with a contents list. Sizes rounded up.");
+			TextDisabledWrapped("One .md made of the pages, with a contents list. Sizes rounded up.");
 			ImGui::EndPopup();
 		}
 		if (!homeMessage.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", homeMessage.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", homeMessage.c_str());
 	}
 
 	void GUI_RedSquirrelAtlas::DrawPartCards(const RedSquirrelTheme& theme, const AtlasSection& parts)
@@ -193,7 +193,7 @@ namespace redsquirrel
 		// then Show all. Copy for agent and exports get every part from the section itself.
 		SectionTitle(theme, parts.title.c_str());
 		if (!parts.note.empty())
-			ImGui::TextDisabled("%s", parts.note.c_str());
+			TextDisabledWrapped("%s", parts.note.c_str());
 		ImGui::Spacing();
 		const std::string sectionKey = Current() + "#parts";
 		const bool expanded = expandedSections.count(sectionKey) > 0;
@@ -244,11 +244,11 @@ namespace redsquirrel
 		ImGui::Spacing();
 		SectionTitle(theme, "Notes");
 		ImGui::SameLine();
-		ImGui::TextDisabled("imported agent pages and saved results, kept until you remove them");
+		TextDisabledWrapped("imported agent pages and saved results, kept until you remove them");
 		if (BeginFlatCard(theme, "##notes"))
 		{
 			if (notes.empty())
-				ImGui::TextDisabled("None yet. Import page brings an agent's page here; Save as note keeps a result from the line below.");
+				TextDisabledWrapped("None yet. Import page brings an agent's page here; Save as note keeps a result from the line below.");
 			for (const NoteInfo& note : notes)
 			{
 				ImGui::PushID(note.id.c_str());
@@ -259,7 +259,7 @@ namespace redsquirrel
 				if (Link(theme, "##open", note.title.c_str()))
 					OpenTab("note:" + note.id);
 				ImGui::SameLine();
-				ImGui::TextDisabled("· %s · %s", note.date.c_str(), SizeLabel(note.bytes).c_str());
+				TextDisabledWrapped("· %s · %s", note.date.c_str(), SizeLabel(note.bytes).c_str());
 				if (!note.firstLine.empty())
 				{
 					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
@@ -281,14 +281,14 @@ namespace redsquirrel
 				NotebookEntry& entry = notebook[index];
 				ImGui::PushID(static_cast<int>(index));
 				PushCode();
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "› %s", entry.line.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "› %s", entry.line.c_str());
 				PopCode();
 				if (BeginFlatCard(theme, "##result"))
 				{
 					if (entry.pending)
-						ImGui::TextDisabled(ICON_FA_SPINNER "  Running...");
+						TextDisabledWrapped(ICON_FA_SPINNER "  Running...");
 					else if (!entry.error.empty())
-						ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", entry.error.c_str());
+						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", entry.error.c_str());
 					else
 					{
 						const ScopedInlineCodeAction names([this](const std::string& name) { Navigate(KeyForName(name)); });
@@ -396,7 +396,7 @@ namespace redsquirrel
 			focusNotebook = true;
 		}
 		ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - companionSpace);   // wraps before the companion's corner
-		ImGui::TextDisabled(RedSquirrelCapabilities::Chat() ? "Commands, and questions in the chat. Results land on this page and export with it."
+		TextDisabledWrapped(RedSquirrelCapabilities::Chat() ? "Commands, and questions in the chat. Results land on this page and export with it."
 			: "Offline: commands only. Results land on this page and export with it.");
 		ImGui::PopTextWrapPos();
 
@@ -423,7 +423,7 @@ namespace redsquirrel
 					ImGui::TextUnformatted(matches[static_cast<std::size_t>(index)]->name.c_str());
 					PopCode();
 					ImGui::SameLine(theme.metrics.Scaled(170.0f));
-					ImGui::TextDisabled("%s", matches[static_cast<std::size_t>(index)]->summary.substr(0, 70).c_str());
+					TextDisabledWrapped("%s", matches[static_cast<std::size_t>(index)]->summary.substr(0, 70).c_str());
 				}
 				ImGui::End();
 				ImGui::PopStyleVar();

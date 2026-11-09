@@ -331,7 +331,7 @@ namespace redsquirrel
 		}
 		if (repoId.empty())
 		{
-			ImGui::TextDisabled("Open a repository to see its atlas.");
+			TextDisabledWrapped("Open a repository to see its atlas.");
 			ImGui::End();
 			return;
 		}
@@ -339,7 +339,7 @@ namespace redsquirrel
 		if (Active() == nullptr)
 		{
 			ImGui::Spacing();
-			ImGui::TextDisabled("Nothing open. Click a name in the chat, or right-click a file in the Explorer and choose Show in Atlas.");
+			TextDisabledWrapped("Nothing open. Click a name in the chat, or right-click a file in the Explorer and choose Show in Atlas.");
 			if (ImGui::Button(ICON_FA_MAP "  Project overview"))
 				OpenTab(Key("overview", ""));
 			ImGui::End();
@@ -365,7 +365,7 @@ namespace redsquirrel
 			else if (const AtlasPage* page = Page(current))
 				DrawPage(theme, *page);
 			else
-				ImGui::TextDisabled("Reading the index...");
+				TextDisabledWrapped("Reading the index...");
 		}
 		ImGui::EndChild();
 		if (home)
@@ -446,7 +446,7 @@ namespace redsquirrel
 				if (index > 0)
 				{
 					ImGui::SameLine();
-					ImGui::TextDisabled(ICON_FA_CHEVRON_RIGHT);
+					TextDisabledWrapped(ICON_FA_CHEVRON_RIGHT);
 					ImGui::SameLine();
 				}
 				ImGui::AlignTextToFramePadding();
@@ -487,7 +487,7 @@ namespace redsquirrel
 	{
 		ImGui::TextUnformatted(section.title.c_str());
 		if (!section.note.empty())
-			ImGui::TextDisabled("%s", section.note.c_str());
+			TextDisabledWrapped("%s", section.note.c_str());
 		ImGui::Spacing();
 		// The first rows, then "Show all": only the view is short; the section keeps every row.
 		const std::string sectionKey = Current() + "#" + section.id + section.title;
@@ -529,7 +529,7 @@ namespace redsquirrel
 				expandedSections.insert(sectionKey);
 		}
 		if (section.hidden > 0)
-			ImGui::TextDisabled("and %d %s", section.hidden, section.hiddenNote.empty() ? "more" : section.hiddenNote.c_str());
+			TextDisabledWrapped("and %d %s", section.hidden, section.hiddenNote.empty() ? "more" : section.hiddenNote.c_str());
 	}
 
 	void GUI_RedSquirrelAtlas::DrawSections(const RedSquirrelTheme& theme, const std::vector<const AtlasSection*>& sections)
@@ -566,7 +566,7 @@ namespace redsquirrel
 				const AtlasLayer& layer = page.layers[row];
 				ImGui::PushID(static_cast<int>(row));
 				ImGui::AlignTextToFramePadding();
-				ImGui::TextDisabled("%s", layer.label.c_str());
+				TextDisabledWrapped("%s", layer.label.c_str());
 				ImGui::SameLine(labelWidth);
 				// Modules wrap onto the next line at the card's edge, indented under the first one.
 				const float indentX = ImGui::GetCursorScreenPos().x;
@@ -605,7 +605,7 @@ namespace redsquirrel
 				if (row + 1 < page.layers.size())
 				{
 					ImGui::SetCursorPosX(ImGui::GetCursorPosX() + labelWidth);
-					ImGui::TextDisabled(ICON_FA_ARROW_DOWN);
+					TextDisabledWrapped(ICON_FA_ARROW_DOWN);
 				}
 				ImGui::PopID();
 			}
@@ -640,10 +640,10 @@ namespace redsquirrel
 				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dotAt.x + 5.0f, dotAt.y + ImGui::GetTextLineHeight() * 0.5f), 4.5f, ToU32(theme.Get(key.tone)));
 				ImGui::Dummy(ImVec2(12.0f, ImGui::GetTextLineHeight()));
 				ImGui::SameLine(0.0f, 4.0f);
-				ImGui::TextDisabled("%s", key.words);
+				TextDisabledWrapped("%s", key.words);
 			}
 		}
-		ImGui::TextDisabled("Bases above, the classes built on it below, each level further in. Click a class to open it.");
+		TextDisabledWrapped("Bases above, the classes built on it below, each level further in. Click a class to open it.");
 		ImGui::Spacing();
 		int shallowest = 0;
 		std::vector<std::string> everyone;
@@ -730,7 +730,7 @@ namespace redsquirrel
 			ImGui::PopID();
 		}
 		if (left > 0)
-			ImGui::TextDisabled("and %zu more %s build on it: see Who uses it, or open one above.", left, left == 1 ? "class" : "classes");
+			TextDisabledWrapped("and %zu more %s build on it: see Who uses it, or open one above.", left, left == 1 ? "class" : "classes");
 	}
 
 	void GUI_RedSquirrelAtlas::DrawGrid(const RedSquirrelTheme& theme, const AtlasPage& page)
@@ -766,14 +766,14 @@ namespace redsquirrel
 							PopCode();
 						}
 						else if (value == "own")
-							ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "own");
+							TextColoredWrapped(ToVec4(theme.Get(Token::Accent)), "own");
 						else
-							ImGui::TextDisabled("%s", value.c_str());
+							TextDisabledWrapped("%s", value.c_str());
 					}
 				}
 				ImGui::EndTable();
 			}
-			ImGui::TextDisabled("%s", page.grid.note.c_str());
+			TextDisabledWrapped("%s", page.grid.note.c_str());
 		}
 		EndFlatCard();
 	}
@@ -885,7 +885,7 @@ namespace redsquirrel
 	{
 		if (page.uses.empty())
 		{
-			ImGui::TextDisabled(page.kind == "field" ? "No reads or writes found." : "Nothing in the index calls it.");
+			TextDisabledWrapped(page.kind == "field" ? "No reads or writes found." : "Nothing in the index calls it.");
 			return;
 		}
 		std::string openName;
@@ -898,7 +898,7 @@ namespace redsquirrel
 				openName = use.user;
 			PopCode();
 			ImGui::SameLine();
-			ImGui::TextDisabled("%s:%d%s", use.relPath.c_str(), use.line, use.how.empty() ? "" : ("  " + use.how).c_str());
+			TextDisabledWrapped("%s:%d%s", use.relPath.c_str(), use.line, use.how.empty() ? "" : ("  " + use.how).c_str());
 			ImGui::SameLine();
 			if (ImGui::SmallButton(ICON_FA_FILE_CODE) && openFile)
 				openFile(use.relPath, use.line);
@@ -910,9 +910,9 @@ namespace redsquirrel
 				const int number = use.firstLine + static_cast<int>(offset);
 				const std::string text = WithoutTabs(use.lines[offset]);
 				if (number == use.line)
-					ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%4d  %s", number, text.c_str());
+					TextColoredWrapped(ToVec4(theme.Get(Token::Text)), "%4d  %s", number, text.c_str());
 				else
-					ImGui::TextDisabled("%4d  %s", number, text.c_str());
+					TextDisabledWrapped("%4d  %s", number, text.c_str());
 			}
 			PopCode();
 			ImGui::Spacing();
@@ -942,10 +942,10 @@ namespace redsquirrel
 		}
 		if (flowBranches == 0)
 		{
-			ImGui::TextDisabled("No branches or loops: it runs straight through, so the code above says it all.");
+			TextDisabledWrapped("No branches or loops: it runs straight through, so the code above says it all.");
 			return;
 		}
-		ImGui::TextDisabled("Top to bottom; branches step right, dashed lines go back to a loop. Click a box to open its line.");
+		TextDisabledWrapped("Top to bottom; branches step right, dashed lines go back to a loop. Click a box to open its line.");
 		flowCanvas.elbows = true;
 		DrawGraphCanvas(theme, flowFigure, flowCanvas, ImVec2(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(460.0f)), true);
 		if (flowCanvas.clicked >= 0 && flowCanvas.clicked < static_cast<int>(flowFigure.nodes.size()) && openFile)
@@ -962,17 +962,17 @@ namespace redsquirrel
 			bridge.Explain(repoId, "impact", page.name, 3);
 		}
 		if (!message.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", message.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", message.c_str());
 		if (explaining)
 		{
-			ImGui::TextDisabled("Reading the callers...");
+			TextDisabledWrapped("Reading the callers...");
 			return;
 		}
 		ImGui::TextWrapped("%s", explained.summary.c_str());
 		if (ImGui::SmallButton(ICON_FA_COPY "  Copy as Mermaid"))
 			ImGui::SetClipboardText(mermaid.c_str());
 		ImGui::SameLine();
-		ImGui::TextDisabled("Click a box to open its page.");
+		TextDisabledWrapped("Click a box to open its page.");
 		DrawGraphCanvas(theme, explainFigure, explainCanvas, ImVec2(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(420.0f)), true);
 		if (explainCanvas.clicked >= 0 && explainCanvas.clicked < static_cast<int>(explained.nodes.size()))
 			Navigate(Key("symbol", explained.nodes[static_cast<std::size_t>(explainCanvas.clicked)].id));
@@ -982,7 +982,7 @@ namespace redsquirrel
 	{
 		if (!page.error.empty())
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", page.error.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", page.error.c_str());
 			return;
 		}
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(kReadingWidth));
@@ -997,7 +997,7 @@ namespace redsquirrel
 		if (codeTitle)
 			PopCode();
 		if (!page.subtitle.empty())
-			ImGui::TextDisabled("%s", page.subtitle.c_str());
+			TextDisabledWrapped("%s", page.subtitle.c_str());
 		if (page.kind == "overview")
 			DrawHomeHeader(theme, page);
 		ImGui::Spacing();

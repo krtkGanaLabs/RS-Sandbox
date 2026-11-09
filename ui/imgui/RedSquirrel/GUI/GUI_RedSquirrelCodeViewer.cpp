@@ -361,7 +361,7 @@ namespace redsquirrel
 		{
 			placeOnRow(0.0f);
 			ImGui::AlignTextToFramePadding();
-			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied: paste it into your agent");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied: paste it into your agent");
 		}
 
 		// The actions, right-aligned: measured first so the row ends at the panel's edge.
@@ -429,16 +429,16 @@ namespace redsquirrel
 
 		if (tab.loading)
 		{
-			ImGui::TextColored(muted, "Loading...");
+			TextColoredWrapped(muted, "Loading...");
 			return;
 		}
 		if (!tab.error.empty())
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", tab.error.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", tab.error.c_str());
 			return;
 		}
 		if (tab.truncated)
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "Only the first 2 MB are shown.");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Only the first 2 MB are shown.");
 
 		if (tab.view == 0)
 		{
@@ -451,7 +451,7 @@ namespace redsquirrel
 			const float outlineWidth = (std::min)(theme.metrics.Scaled(240.0f), available.x * 0.35f);
 			if (ImGui::BeginChild("##outline", ImVec2(outlineWidth, available.y)))
 			{
-				ImGui::TextColored(muted, "In this file");
+				TextColoredWrapped(muted, "In this file");
 				for (size_t index = 0; index < tab.outline.size(); ++index)
 				{
 					const OutlineEntry& symbol = tab.outline[index];
@@ -470,7 +470,7 @@ namespace redsquirrel
 				if (!tab.threads.empty())
 				{
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
-					ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_SHUFFLE "  Threads");
+					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_SHUFFLE "  Threads");
 					for (size_t index = 0; index < tab.threads.size(); ++index)
 					{
 						ImGui::PushID(static_cast<int>(1000 + index));
@@ -496,7 +496,7 @@ namespace redsquirrel
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 		if (!tab.picked.Has())
 		{
-			ImGui::TextColored(muted, RedSquirrelCapabilities::Chat() ? "Click a line, or drag over several, to ask about them." : "Click a line, or drag over several, to copy them for an agent.");
+			TextColoredWrapped(muted, RedSquirrelCapabilities::Chat() ? "Click a line, or drag over several, to ask about them." : "Click a line, or drag over several, to copy them for an agent.");
 			return;
 		}
 		const std::string range = tab.picked.first == tab.picked.last ? "line " + std::to_string(tab.picked.first)
@@ -510,7 +510,7 @@ namespace redsquirrel
 			return text;
 		};
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextColored(muted, "%s", range.c_str());
+		TextColoredWrapped(muted, "%s", range.c_str());
 		ImGui::SameLine();
 		if (RedSquirrelCapabilities::Chat() && ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()))
 			chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
@@ -562,14 +562,14 @@ namespace redsquirrel
 		}
 		if (entry.flowBranches == 0)
 		{
-			ImGui::TextDisabled("No branches or loops: it runs straight through.");
+			TextDisabledWrapped("No branches or loops: it runs straight through.");
 			int noScroll = 0;
 			const float height = static_cast<float>((std::min)(static_cast<int>(entry.body.size()), 20)) * ImGui::GetTextLineHeightWithSpacing()
 				+ theme.metrics.Scaled(12.0f);
 			DrawCodeRows(theme, entry.body, codeFont, ImVec2(ImGui::GetContentRegionAvail().x, height), noScroll, 0);
 			return;
 		}
-		ImGui::TextDisabled("Top to bottom; branches step right, dashed lines go back to a loop. Click a box to see its line.");
+		TextDisabledWrapped("Top to bottom; branches step right, dashed lines go back to a loop. Click a box to see its line.");
 		float lowest = 0.0f;
 		for (const GraphNode& node : entry.flow.nodes)
 			lowest = (std::max)(lowest, node.y);
@@ -593,10 +593,10 @@ namespace redsquirrel
 		}
 		if (!entry.pathsReady)
 		{
-			ImGui::TextDisabled("Finding the ways in...");
+			TextDisabledWrapped("Finding the ways in...");
 			return;
 		}
-		ImGui::TextDisabled("From a function nothing calls (main, a test, a public API) down to this one. Click a name to open it.");
+		TextDisabledWrapped("From a function nothing calls (main, a test, a public API) down to this one. Click a name to open it.");
 		for (size_t index = 0; index < entry.paths.size(); ++index)
 		{
 			ImGui::PushID(static_cast<int>(index));
@@ -604,7 +604,7 @@ namespace redsquirrel
 			ImGui::PopID();
 		}
 		if (!entry.pathsNote.empty())
-			ImGui::TextDisabled("%s", entry.pathsNote.c_str());
+			TextDisabledWrapped("%s", entry.pathsNote.c_str());
 	}
 
 	// "Who uses this file" or "What this file uses": a card of files, the path on the left and how it is used on the right.
@@ -619,7 +619,7 @@ namespace redsquirrel
 		}
 		ImGui::TextUnformatted(section.title.c_str());
 		if (!section.note.empty())
-			ImGui::TextColored(muted, "%s", section.note.c_str());
+			TextColoredWrapped(muted, "%s", section.note.c_str());
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 		const bool full = tab.shownInFull.count(section.id) > 0;
 		const float rowHeight = ImGui::GetTextLineHeight() + theme.metrics.Scaled(8.0f);
@@ -754,7 +754,7 @@ namespace redsquirrel
 		if (RedSquirrelCapabilities::Handoff() && ImGui::GetTime() - copiedAt < 3.0)
 		{
 			ImGui::SameLine();
-			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "Copied");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "Copied");
 		}
 		ImGui::Spacing();
 		if (entry.view == 0)
@@ -830,7 +830,7 @@ namespace redsquirrel
 		}
 		if (tab.outline.empty() && tab.map.groups.empty())
 		{
-			ImGui::TextColored(muted, "Nothing of this file is in the index yet. Index the project, or switch to Code.");
+			TextColoredWrapped(muted, "Nothing of this file is in the index yet. Index the project, or switch to Code.");
 			ImGui::EndChild();
 			return;
 		}
@@ -844,7 +844,7 @@ namespace redsquirrel
 		std::string subtitle = tab.page.subtitle;
 		if (tab.map.callingFiles > 0)
 			subtitle += (subtitle.empty() ? "" : " · ") + std::string("called from ") + std::to_string(tab.map.callingFiles) + " other files";
-		ImGui::TextColored(muted, "%s", subtitle.c_str());
+		TextColoredWrapped(muted, "%s", subtitle.c_str());
 		// What it does: the file's own opening comment first, as its author wrote it, then what RedSquirrel read
 		// from the code. Each says where it came from, so a written summary can later replace the comment.
 		std::string facts;
@@ -854,7 +854,7 @@ namespace redsquirrel
 		if (!tab.map.headline.empty())
 		{
 			DrawMarkdown(theme, ParseMarkdown(tab.map.headline), width, codeFont);
-			ImGui::TextColored(muted, ICON_FA_QUOTE_LEFT "  From the file's opening comment");
+			TextColoredWrapped(muted, ICON_FA_QUOTE_LEFT "  From the file's opening comment");
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 		}
 		if (!facts.empty())
@@ -864,7 +864,7 @@ namespace redsquirrel
 			ImGui::PopStyleColor();
 		}
 		if (tab.map.headline.empty())
-			ImGui::TextColored(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
+			TextColoredWrapped(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
 
 		// Who uses it and what it uses, side by side when there is room.
@@ -941,7 +941,7 @@ namespace redsquirrel
 					y += kRow * 0.6f;
 				}
 			}
-			ImGui::TextDisabled("Left: who calls in. Middle: the functions doing each job (blue: on another thread). Right: what they run here. Click one to open it.");
+			TextDisabledWrapped("Left: who calls in. Middle: the functions doing each job (blue: on another thread). Right: what they run here. Click one to open it.");
 			float lowest = 0.0f;
 			for (const GraphNode& node : tab.jobsFigure.nodes)
 				lowest = (std::max)(lowest, node.y);
@@ -993,7 +993,7 @@ namespace redsquirrel
 				side(usedBy, "caller", 0.0f);
 				side(uses, "callee", 760.0f);
 			}
-			ImGui::TextDisabled("Left: files that call into it. Right: files it calls. Click one to open it.");
+			TextDisabledWrapped("Left: files that call into it. Right: files it calls. Click one to open it.");
 			// Tall enough for the longer side, so no box is cut off.
 			int rowsShown = 1;
 			for (const GraphNode& node : tab.usesFigure.nodes)
@@ -1026,7 +1026,7 @@ namespace redsquirrel
 
 		// Inside, by role.
 		TitleText(theme, "Inside");
-		ImGui::TextColored(muted, "%d functions, grouped by what they do. Click one to open it here.", tab.map.functions);
+		TextColoredWrapped(muted, "%d functions, grouped by what they do. Click one to open it here.", tab.map.functions);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(6.0f)));
 		constexpr size_t kRowsShown = 12;
 		int rowId = 0;
@@ -1057,8 +1057,8 @@ namespace redsquirrel
 				}
 				ImGui::TextUnformatted(group.title.c_str());
 				ImGui::SameLine();
-				ImGui::TextColored(muted, "%d", static_cast<int>(group.rows.size()));
-				ImGui::TextColored(muted, "%s", group.note.c_str());
+				TextColoredWrapped(muted, "%d", static_cast<int>(group.rows.size()));
+				TextColoredWrapped(muted, "%s", group.note.c_str());
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 				// A function asked for (a box clicked, back to an opened one) shows even in a long or folded group.
 				const bool wanted = !tab.expandName.empty() && std::any_of(group.rows.begin(), group.rows.end(),
@@ -1119,7 +1119,7 @@ namespace redsquirrel
 			// The code panel's first view: the files worked on lately, one click to open; the tree is on the left.
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 			TitleText(theme, "Code");
-			ImGui::TextDisabled("Open a file from Files on the left, a name in the Atlas, or one you had open:");
+			TextDisabledWrapped("Open a file from Files on the left, a name in the Atlas, or one you had open:");
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 			const std::vector<RecentItem> recentFiles = WorkState::Instance().Recent("file", 6);
 			std::vector<GridCard> cards;

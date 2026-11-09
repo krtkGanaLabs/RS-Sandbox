@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelReviewCards.h"
+#include "GUI_RedSquirrelWidgets.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -188,7 +189,7 @@ namespace redsquirrel
 	void DrawPlanCard(const RedSquirrelTheme& theme, PlanView& plan)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
-		ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_LIST_CHECK "  %s", plan.title.c_str());
+		TextColoredWrapped(ToVec4(theme.Get(Token::Text)), ICON_FA_LIST_CHECK "  %s", plan.title.c_str());
 		for (size_t index = 0; index < plan.steps.size(); ++index)
 		{
 			const PlanView::Step& step = plan.steps[index];
@@ -199,12 +200,12 @@ namespace redsquirrel
 				for (const std::string& file : step.files)
 					files += (files.empty() ? "" : ", ") + file;
 				ImGui::Indent();
-				ImGui::TextColored(muted, ICON_FA_FILE_CODE "  %s", files.c_str());
+				TextColoredWrapped(muted, ICON_FA_FILE_CODE "  %s", files.c_str());
 				ImGui::Unindent();
 			}
 		}
 		for (const std::string& risk : plan.risks)
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", risk.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", risk.c_str());
 		if (!plan.figure.nodes.empty())
 		{
 			ImGui::SetNextItemOpen(true, ImGuiCond_Once);
@@ -221,7 +222,7 @@ namespace redsquirrel
 			{
 				ImGui::BulletText("%s", function.name.c_str());
 				ImGui::SameLine();
-				ImGui::TextColored(muted, "%s  %s", function.relPath.c_str(), function.why.c_str());
+				TextColoredWrapped(muted, "%s  %s", function.relPath.c_str(), function.why.c_str());
 			}
 			ImGui::TreePop();
 		}
@@ -349,11 +350,11 @@ namespace redsquirrel
 
 	void DrawDiffFile(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, int maxRows)
 	{
-		ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_FILE_CODE "  %s", file.relPath.c_str());
+		TextColoredWrapped(ToVec4(theme.Get(Token::Text)), ICON_FA_FILE_CODE "  %s", file.relPath.c_str());
 		ImGui::SameLine();
-		ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "+%d", file.added);
+		TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "+%d", file.added);
 		ImGui::SameLine();
-		ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "-%d", file.removed);
+		TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "-%d", file.removed);
 		if (file.rows.empty())
 			return;
 

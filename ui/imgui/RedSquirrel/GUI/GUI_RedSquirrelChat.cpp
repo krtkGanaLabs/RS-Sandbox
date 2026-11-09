@@ -552,7 +552,7 @@ namespace redsquirrel
 		const auto centred = [&](const char* text)
 		{
 			ImGui::SetCursorPosX((std::max)(0.0f, (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text).x) * 0.5f + ImGui::GetCursorPosX()));
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", text);
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", text);
 		};
 		if (repoId.empty())
 			centred("Open a project to start: Files, then the project picker.");
@@ -595,7 +595,7 @@ namespace redsquirrel
 			if (entries[index].isPicture)
 				DrawPicture(theme, entries[index], index);
 			else if (entries[index].notice)
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_CLOCK_ROTATE_LEFT "  %s", entries[index].text.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_CLOCK_ROTATE_LEFT "  %s", entries[index].text.c_str());
 			else if (entries[index].fromUser)
 				DrawUserBubble(theme, entries[index]);
 			else
@@ -659,11 +659,11 @@ namespace redsquirrel
 			if (!entry.picture)
 			{
 				if (entry.failed)
-					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "Could not draw it.");
+					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "Could not draw it.");
 				return;
 			}
 			const ExplainView& view = *entry.picture;
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", view.summary.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", view.summary.c_str());
 			PictureCanvas& canvas = pictureCanvases[index];
 			ImGui::PushID(static_cast<int>(index));
 			DrawGraphCanvas(theme, canvas.figure, canvas.view, ImVec2(width - theme.metrics.Space(6), theme.metrics.Scaled(220.0f)), false);
@@ -674,7 +674,7 @@ namespace redsquirrel
 					openFile(node.relPath, node.line);
 			}
 			for (const std::string& note : view.notes)
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", note.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", note.c_str());
 			std::string target;
 			for (const ExplainNode& node : view.nodes)
 				if (node.focus)
@@ -803,7 +803,7 @@ namespace redsquirrel
 		if (shown.size() > maxChips)
 		{
 			ImGui::SameLine();
-			ImGui::TextColored(muted, "+%d", static_cast<int>(shown.size() - maxChips));
+			TextColoredWrapped(muted, "+%d", static_cast<int>(shown.size() - maxChips));
 			if (ImGui::IsItemHovered())
 			{
 				ImGui::BeginTooltip();
@@ -863,7 +863,7 @@ namespace redsquirrel
 				ImGui::Dummy(ImVec2(head + theme.metrics.Scaled(4.0f), ImGui::GetTextLineHeight()));
 				ImGui::SameLine();
 			}
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", entry.model.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", entry.model.c_str());
 			if (!entry.traceId.empty() && !entry.streaming)
 			{
 				ImGui::SameLine();
@@ -885,23 +885,23 @@ namespace redsquirrel
 				ImGui::SameLine(0.0f, theme.metrics.Space(1));
 				if (phaseIndex > 0)
 				{
-					ImGui::TextDisabled("\xc2\xb7");
+					TextDisabledWrapped("\xc2\xb7");
 					ImGui::SameLine(0.0f, theme.metrics.Space(1));
 				}
 				const Token tone = active ? Token::Accent : mark.phase == Phase::Failed ? Token::Error : Token::TextMuted;
-				ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", label.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(tone)), "%s", label.c_str());
 			}
 			DrawContextRow(theme, entry, index, width);
 			if (!entry.text.empty())
 			{
 				ImGui::Spacing();
 				if (entry.failed)
-					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", entry.text.c_str());
+					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", entry.text.c_str());
 				else
 					DrawMarkdown(theme, MarkdownFor(index, entry.text), width - theme.metrics.Space(3) * 2.0f, codeFont);
 			}
 			if (entry.cancelled)
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_STOP "  Stopped");
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_STOP "  Stopped");
 			if (!entry.citations.empty())
 			{
 				ImGui::Spacing();
@@ -917,11 +917,11 @@ namespace redsquirrel
 		// A flow run's plan is Markdown and its change a unified diff, both straight from the agent.
 		if (decision.kind == DecisionKind::Plan)
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_LIST_CHECK "  %s", decision.summary.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Text)), ICON_FA_LIST_CHECK "  %s", decision.summary.c_str());
 			DrawMarkdown(theme, DecisionMarkdownFor(index, decision.text), ImGui::GetContentRegionAvail().x, codeFont);
 			return;
 		}
-		ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_CODE_COMPARE "  %s", decision.summary.c_str());
+		TextColoredWrapped(ToVec4(theme.Get(Token::Text)), ICON_FA_CODE_COMPARE "  %s", decision.summary.c_str());
 		const std::vector<DiffFile> files = FilesFromUnified(decision.text);
 		if (files.empty())
 		{
@@ -963,7 +963,7 @@ namespace redsquirrel
 		}
 		else
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::Text)), ICON_FA_CODE_COMPARE "  Change: %s", decision.summary.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Text)), ICON_FA_CODE_COMPARE "  Change: %s", decision.summary.c_str());
 			if (const auto files = diffs.find(decision.proposalId); files != diffs.end())
 			{
 				ImGui::SameLine();
@@ -974,7 +974,7 @@ namespace redsquirrel
 			}
 		}
 		ImGui::Spacing();
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Review it, then decide. Nothing is written before you approve.");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Review it, then decide. Nothing is written before you approve.");
 		const Rgba accent = theme.Get(Token::Accent);
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(accent));
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(accent, theme.Get(Token::Text), 0.15f)));
@@ -1016,13 +1016,13 @@ namespace redsquirrel
 		if (session.IsOpen() && session.Chat().NoteWaiting(conversationId))
 		{
 			ImGui::SameLine(0.0f, theme.metrics.Space(4));
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_ENVELOPE "  note waiting for the next step");
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_ENVELOPE "  note waiting for the next step");
 		}
 
 		if (pauseAsked)
 		{
 			ImGui::SameLine(0.0f, theme.metrics.Space(4));
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_PAUSE "  pausing after this step");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_PAUSE "  pausing after this step");
 		}
 		if (const auto phase = timeline.CurrentPhase())
 		{

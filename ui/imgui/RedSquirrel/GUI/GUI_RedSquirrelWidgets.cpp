@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
 #include <vector>
 
 namespace redsquirrel
@@ -168,6 +169,41 @@ namespace redsquirrel
 		return (clicked && ImGui::IsMouseReleased(ImGuiMouseButton_Left));
 	}
 
+	namespace
+	{
+		// True when the caller set no wrap position: then the text wraps at the region's right edge.
+		bool NeedsWrap()
+		{
+			return (ImGui::GetCurrentWindow()->DC.TextWrapPos < 0.0f);
+		}
+	}
+
+	void TextDisabledWrapped(const char* format, ...)
+	{
+		const bool wrap = NeedsWrap();
+		if (wrap)
+			ImGui::PushTextWrapPos(0.0f);
+		va_list arguments;
+		va_start(arguments, format);
+		ImGui::TextDisabledV(format, arguments);
+		va_end(arguments);
+		if (wrap)
+			ImGui::PopTextWrapPos();
+	}
+
+	void TextColoredWrapped(const ImVec4& colour, const char* format, ...)
+	{
+		const bool wrap = NeedsWrap();
+		if (wrap)
+			ImGui::PushTextWrapPos(0.0f);
+		va_list arguments;
+		va_start(arguments, format);
+		ImGui::TextColoredV(colour, format, arguments);
+		va_end(arguments);
+		if (wrap)
+			ImGui::PopTextWrapPos();
+	}
+
 	StyleScope::StyleScope(const RedSquirrelTheme& theme)
 	{
 		const Metrics& metrics = theme.metrics;
@@ -179,6 +215,7 @@ namespace redsquirrel
 		var(ImGuiStyleVar_WindowRounding, metrics.Scaled(8.0f));
 		var(ImGuiStyleVar_GrabRounding, metrics.Scaled(6.0f));
 		var(ImGuiStyleVar_ScrollbarRounding, metrics.Scaled(8.0f));
+		var(ImGuiStyleVar_ScrollbarSize, 0.0f);   // no bars: the wheel scrolls the page or card under the mouse, Shift+wheel sideways
 		var(ImGuiStyleVar_TabRounding, metrics.Scaled(8.0f));
 		var(ImGuiStyleVar_FrameBorderSize, 0.0f);
 		pair(ImGuiStyleVar_FramePadding, 10.0f, 6.0f);
@@ -238,6 +275,7 @@ namespace redsquirrel
 		style.FrameRounding = metrics.Scaled(6.0f);
 		style.TabRounding = metrics.Scaled(8.0f);
 		style.ScrollbarRounding = metrics.Scaled(8.0f);
+		style.ScrollbarSize = 0.0f;   // no bars: the wheel scrolls what is under the mouse
 		style.GrabRounding = metrics.Scaled(6.0f);
 		style.PopupRounding = metrics.Scaled(8.0f);
 		style.WindowRounding = 0.0f;   // docked panels sit edge to edge
@@ -716,9 +754,15 @@ namespace redsquirrel
 				ImGui::PushFont(titleFont);
 #endif
 			}
-			ImGui::TextUnformatted(card.title.c_str());
+			// A qualified name too long for the card shows its own part ("load_backend"), never broken in the middle of a word.
+			std::string shownTitle = card.title;
+			if (const std::size_t split = shownTitle.rfind("::"); split != std::string::npos && ImGui::CalcTextSize(shownTitle.c_str()).x > width - pad * 2.0f)
+				shownTitle = shownTitle.substr(split + 2);
+			ImGui::TextUnformatted(shownTitle.c_str());
 			if (titleFont != nullptr)
 				ImGui::PopFont();
+			if (shownTitle != card.title && ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", card.title.c_str());
 			if (!card.meta.empty())
 			{
 				const float metaWidth = ImGui::CalcTextSize(card.meta.c_str()).x;

@@ -110,6 +110,11 @@ namespace redsquirrel
 	// A page title: the current font, larger (the spec's 20 px over a 14 px body).
 	void TitleText(const RedSquirrelTheme& theme, const char* text);
 
+	// Text that wraps at the edge of the window, card or table cell it is in, unless a wrap position is set already.
+	// Every sentence in the app goes through these, so nothing runs off a panel; code is drawn by its own views.
+	void TextDisabledWrapped(const char* format, ...) IM_FMTARGS(1);
+	void TextColoredWrapped(const ImVec4& colour, const char* format, ...) IM_FMTARGS(2);
+
 	// Section heading in the spec's type: 15 px semibold feel, with space above.
 	void SectionTitle(const RedSquirrelTheme& theme, const char* text);
 

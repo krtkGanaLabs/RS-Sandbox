@@ -67,7 +67,7 @@ namespace redsquirrel
 		TitleText(theme, hello);
 		const char* line = "Find something, pick a repository, or carry on where you left off.";
 		CentreNext(ImGui::CalcTextSize(line).x);
-		ImGui::TextDisabled("%s", line);
+		TextDisabledWrapped("%s", line);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(14.0f)));
 
 		// The card: search first, then the repositories, then what was open last.

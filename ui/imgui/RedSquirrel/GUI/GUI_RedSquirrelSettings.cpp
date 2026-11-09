@@ -203,7 +203,7 @@ namespace redsquirrel
 			ImGui::EndChild();
 		}
 		if (visible && !lastMessage.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", lastMessage.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", lastMessage.c_str());
 		ImGui::End();
 		ImGui::PopStyleVar(2);
 	}
@@ -212,7 +212,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelSettings::DrawMode(const RedSquirrelTheme& theme)
 	{
 		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
-		ImGui::TextColored(secondary, "Whether RedSquirrel may use models. Offline shows only what works without one; the rest is hidden.");
+		TextColoredWrapped(secondary, "Whether RedSquirrel may use models. Offline shows only what works without one; the rest is hidden.");
 		ImGui::Spacing();
 		static const char* const kModes[] = { "Offline", "Connected" };
 		int mode = RedSquirrelCapabilities::Mode() == ModelMode::Connected ? 1 : 0;
@@ -224,7 +224,7 @@ namespace redsquirrel
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 		const auto list = [&](const char* title, Token tone, std::initializer_list<const char*> lines)
 		{
-			ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", title);
+			TextColoredWrapped(ToVec4(theme.Get(tone)), "%s", title);
 			for (const char* line : lines)
 			{
 				ImGui::Bullet();
@@ -245,7 +245,7 @@ namespace redsquirrel
 		ImGui::Separator();
 		ImGui::Spacing();
 		ImGui::TextUnformatted("Git");
-		ImGui::TextColored(secondary, "For the PR panel and the branch picker. RedSquirrel only reads and fetches; it never pulls or pushes here.");
+		TextColoredWrapped(secondary, "For the PR panel and the branch picker. RedSquirrel only reads and fetches; it never pulls or pushes here.");
 		ImGui::Spacing();
 		const float rowsWidth = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(620.0f));
 		if (ImGui::BeginChild("##gitSettings", ImVec2(rowsWidth, 0.0f), ImGuiChildFlags_AutoResizeY))
@@ -253,14 +253,14 @@ namespace redsquirrel
 		ImGui::EndChild();
 		ImGui::Spacing();
 		bool askAtStart = RedSquirrelCapabilities::Setting("ask_at_start") != "no";
-		if (ImGui::Checkbox("Show the start setup when RedSquirrel starts", &askAtStart))
+		if (SwitchRow(theme, "##askAtStart", "Show the start setup when RedSquirrel starts", "The mode and git choices, once at each start.", &askAtStart))
 			RedSquirrelCapabilities::SetSetting("ask_at_start", askAtStart ? "yes" : "no");
 	}
 
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)
 	{
 		// Work asks for a size of model, not a vendor: which model plays each part.
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "Work asks for a size of model, not a vendor. Pick which model plays each part.");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Work asks for a size of model, not a vendor. Pick which model plays each part.");
 		ImGui::Spacing();
 		const float labelWidth = theme.metrics.Scaled(220.0f);
 		const auto part = [&](const char* name, const char* what)
@@ -268,7 +268,7 @@ namespace redsquirrel
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(name);
 			ImGui::SameLine();
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", what);
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", what);
 			ImGui::SameLine(labelWidth);
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(220.0f));
 		};
@@ -284,7 +284,7 @@ namespace redsquirrel
 			ImGui::EndCombo();
 		}
 		ImGui::SameLine();
-		ImGui::TextDisabled("waits at most 2.5 s, then RedSquirrel's own rule is used");
+		TextDisabledWrapped("waits at most 2.5 s, then RedSquirrel's own rule is used");
 
 		const std::string standard = edits.empty() ? std::string() : std::string(edits.front().name.data());
 		part("Standard", "most chats");
@@ -303,7 +303,7 @@ namespace redsquirrel
 		if (editsChanged)
 		{
 			ImGui::SameLine();
-			ImGui::TextDisabled("save the table first");
+			TextDisabledWrapped("save the table first");
 		}
 
 		const std::string strong = bridge.StrongModelName();
@@ -318,12 +318,12 @@ namespace redsquirrel
 			ImGui::EndCombo();
 		}
 		ImGui::SameLine();
-		ImGui::TextDisabled("the Build flow plans with it");
+		TextDisabledWrapped("the Build flow plans with it");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"The models the chat can use; the first is the default. Claude (Messages API), or any server that speaks "
 			"chat completions (Copilot-style endpoints, a local llama.cpp server). Keys go in the Keys tab.");
 		ImGui::Spacing();
@@ -435,7 +435,7 @@ namespace redsquirrel
 			const auto dotRow = [&](Token tone, const std::string& text, const char* button, const std::function<void()>& press)
 			{
 				ImGui::AlignTextToFramePadding();
-				ImGui::TextColored(ToVec4(theme.Get(tone)), ICON_FA_CIRCLE);
+				TextColoredWrapped(ToVec4(theme.Get(tone)), ICON_FA_CIRCLE);
 				ImGui::SameLine();
 				ImGui::TextUnformatted(text.c_str());
 				if (button != nullptr)
@@ -479,7 +479,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSettings::DrawKeys(const RedSquirrelTheme& theme)
 	{
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"Keys are kept in Windows Credential Manager for your user only. Never in files.");
 		ImGui::Spacing();
 		for (ProviderRow& provider : providers)
@@ -489,7 +489,7 @@ namespace redsquirrel
 			ImGui::PushID(provider.name.c_str());
 			ImGui::TextUnformatted(provider.name.c_str());
 			ImGui::SameLine();
-			ImGui::TextColored(ToVec4(provider.hasKey ? theme.Get(Token::Success) : theme.Get(Token::TextMuted)),
+			TextColoredWrapped(ToVec4(provider.hasKey ? theme.Get(Token::Success) : theme.Get(Token::TextMuted)),
 				provider.hasKey ? ICON_FA_CIRCLE_CHECK " key set" : "no key");
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(320.0f));
 			ImGui::InputTextWithHint("##key", provider.apiKeyEnv.c_str(), provider.keyInput.data(),
@@ -578,7 +578,7 @@ namespace redsquirrel
 			copy(localModel.sha256, saved.value("sha256", ""));
 			localModel.loaded = true;
 		}
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"A model on this PC, through llama.cpp's llama-server. Build it with tools/local-models; the model file is yours to add.");
 		ImGui::Spacing();
 		bool changed = false;
@@ -599,7 +599,7 @@ namespace redsquirrel
 		{
 			changed |= ImGui::InputInt("Threads", &localModel.threads);
 			ImGui::SameLine();
-			ImGui::TextDisabled("0 = performance cores (%d here)%s", RecommendedThreads(), CpuHasAvx2() ? "" : "; no AVX2 on this CPU");
+			TextDisabledWrapped("0 = performance cores (%d here)%s", RecommendedThreads(), CpuHasAvx2() ? "" : "; no AVX2 on this CPU");
 		}
 		changed |= ImGui::InputInt("Context (tokens)", &localModel.context, 1024);
 		changed |= ImGui::InputInt("Port", &localModel.port);
@@ -642,10 +642,10 @@ namespace redsquirrel
 			}
 		}
 		if (!localModelMessage.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", localModelMessage.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", localModelMessage.c_str());
 
 		ImGui::Separator();
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"A local model makes a good Small model (Models, at the top): it is fast and costs nothing.");
 	}
 
@@ -653,7 +653,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelSettings::DrawUsage(const RedSquirrelTheme& theme)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)),
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"Tokens this week, so the small model's summaries and the agents' runs are never a surprise.");
 		if (!usageRead || ImGui::Button(ICON_FA_ARROWS_ROTATE "  Read again"))
 		{
@@ -691,7 +691,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (usageDays.empty())
 		{
-			ImGui::TextColored(muted, "No model runs this week. Chats, rs and MCP runs show here once a model answers.");
+			TextColoredWrapped(muted, "No model runs this week. Chats, rs and MCP runs show here once a model answers.");
 			return;
 		}
 		long long input = 0;
@@ -715,7 +715,7 @@ namespace redsquirrel
 		const float barWidth = (std::min)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(200.0f), theme.metrics.Scaled(520.0f));
 		for (const UsageDay& day : usageDays)
 		{
-			ImGui::TextColored(muted, "%s", day.day.c_str());
+			TextColoredWrapped(muted, "%s", day.day.c_str());
 			ImGui::SameLine(theme.metrics.Scaled(110.0f));
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const float height = ImGui::GetTextLineHeight();
@@ -726,7 +726,7 @@ namespace redsquirrel
 				theme.metrics.Scaled(4.0f));
 			ImGui::Dummy(ImVec2(barWidth, height));
 			ImGui::SameLine();
-			ImGui::TextColored(muted, "%s · %d runs", thousands(day.input + day.output).c_str(), day.runs);
+			TextColoredWrapped(muted, "%s · %d runs", thousands(day.input + day.output).c_str(), day.runs);
 		}
 		ImGui::Spacing();
 		SectionTitle(theme, "By where it ran");
@@ -734,15 +734,15 @@ namespace redsquirrel
 		{
 			ImGui::TextUnformatted(client == "chat" ? "This app's chat" : client == "cli" ? "rs (command line)" : client == "mcp" ? "MCP clients" : client.c_str());
 			ImGui::SameLine(theme.metrics.Scaled(220.0f));
-			ImGui::TextColored(muted, "%s tokens", thousands(total).c_str());
+			TextColoredWrapped(muted, "%s tokens", thousands(total).c_str());
 		}
 		ImGui::Spacing();
-		ImGui::TextColored(muted, "Per part (Small, Standard, Strong) once runs record which model played it.");
+		TextColoredWrapped(muted, "Per part (Small, Standard, Strong) once runs record which model played it.");
 	}
 
 	void GUI_RedSquirrelSettings::DrawChanges(const RedSquirrelTheme& theme)
 	{
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "Where an approved change goes. Files you are editing are never touched.");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Where an approved change goes. Files you are editing are never touched.");
 		ImGui::Spacing();
 		const bool inWorkingTree = bridge.ApplyMode() == "working_tree";
 		const float gap = theme.metrics.Space(3);
@@ -769,7 +769,7 @@ namespace redsquirrel
 
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 		SectionTitle(theme, "Activity log");
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "What was run, by whom, and the outcome. Personal; 'rs log' reads it.");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "What was run, by whom, and the outcome. Personal; 'rs log' reads it.");
 		ImGui::Spacing();
 		const bool full = bridge.LogDetail() == "full";
 		pair("##log", "Summary", "Commands and runs with shortened arguments; no code, no answers.",
@@ -787,10 +787,10 @@ namespace redsquirrel
 		bool changed = SegmentedControl(theme, "##theme", kThemes, 2, &chosen);
 		if (changed)
 			appearance.lightTheme = chosen == 1;
-		ImGui::TextDisabled("Inside a host (APACE), its own colours are used.");
-		changed |= ImGui::Checkbox("Use the host's accent colour", &appearance.followHostAccent);
-		changed |= ImGui::Checkbox("Show the red squirrel", &appearance.showMascot);
-		changed |= ImGui::Checkbox("Reduce motion", &appearance.reduceMotion);
+		TextDisabledWrapped("Inside a host (APACE), its own colours are used.");
+		changed |= SwitchRow(theme, "##hostAccent", "Use the host's accent colour", "Inside APACE, buttons and capsules take its colour.", &appearance.followHostAccent);
+		changed |= SwitchRow(theme, "##mascot", "Show the red squirrel", "The companion in the side bar and on Home.", &appearance.showMascot);
+		changed |= SwitchRow(theme, "##motion", "Reduce motion", "The squirrel and the capsules keep still; nothing glides.", &appearance.reduceMotion);
 		if (changed)
 			SaveAppearance();
 	}

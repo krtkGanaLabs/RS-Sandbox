@@ -288,7 +288,7 @@ namespace redsquirrel
 				if (!headerShown)
 				{
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", groups[group]);
+					TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", groups[group]);
 					headerShown = true;
 				}
 				ImGui::PushID(row.id.c_str());
@@ -304,7 +304,10 @@ namespace redsquirrel
 			}
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-		ImGui::Checkbox("Show archived", &showArchived);
+		Switch(theme, "##archived", &showArchived);
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Show archived");
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Chats idle for 30 days move here. Writing in one brings it back.");
 	}
@@ -345,7 +348,7 @@ namespace redsquirrel
 				repoId.clear();
 			bridge.RemoveRepository(removeId);
 		}
-		ImGui::TextDisabled("Right-click a project to remove it from the list.");
+		TextDisabledWrapped("Right-click a project to remove it from the list.");
 	}
 
 	void GUI_RedSquirrelNavigator::DrawOpenRepositoryPopup(const RedSquirrelTheme& theme)
@@ -374,7 +377,7 @@ namespace redsquirrel
 		{
 			ImGui::TextUnformatted(row.name.c_str());
 			ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize("000000 files").x);
-			ImGui::TextDisabled("%d files", row.files);
+			TextDisabledWrapped("%d files", row.files);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s", row.rootPath.c_str());
 			if (index.running)
@@ -386,7 +389,7 @@ namespace redsquirrel
 			}
 			else
 			{
-				ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
+				TextDisabledWrapped("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
 				if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
 					bridge.StartIndex(repoId, false);
 				ImGui::SameLine();
@@ -394,7 +397,7 @@ namespace redsquirrel
 					bridge.StartIndex(repoId, true);
 			}
 			if (!index.error.empty())
-				ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
 		}
 		EndFlatCard();
 	}
@@ -450,7 +453,7 @@ namespace redsquirrel
 			DrawExplorer(theme);
 		}
 		else
-			ImGui::TextDisabled("Pick a project above, or open a folder.");
+			TextDisabledWrapped("Pick a project above, or open a folder.");
 	}
 
 	// The foot of the side bar: the Atlas, the flows and the settings, always one click away.
@@ -512,7 +515,7 @@ namespace redsquirrel
 	{
 		if (repoId.empty())
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			return;
 		}
 		// Solution or folders: the design's segmented control.
@@ -531,7 +534,7 @@ namespace redsquirrel
 		{
 			const bool searching = explorerQuery[0] != '\0';
 			if (explorerShown.children.empty())
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", searching ? "No file matches." :
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", searching ? "No file matches." :
 					folderView ? "No files indexed yet." : "No Visual Studio solution found. Try Folders.");
 			for (const ExplorerNode& child : explorerShown.children)
 				DrawExplorerNode(theme, child, 0, searching);
@@ -550,15 +553,15 @@ namespace redsquirrel
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			ImGui::TextWrapped("%s", row.content.c_str());
-			ImGui::TextColored(muted, "%s - %s", row.scope.c_str(), row.kind.c_str());
+			TextColoredWrapped(muted, "%s - %s", row.scope.c_str(), row.kind.c_str());
 			if (row.stale)
 			{
 				ImGui::SameLine();
-				ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  file changed since");
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  file changed since");
 			}
 		}
 		if (memory.empty())
-			ImGui::TextColored(muted, "Nothing yet. Say \"remember ...\" in a chat.");
+			TextColoredWrapped(muted, "Nothing yet. Say \"remember ...\" in a chat.");
 	}
 
 	std::string IndexStatusView::Describe() const
@@ -617,7 +620,7 @@ namespace redsquirrel
 			if (ImGui::BeginChild("##section", ImVec2(0.0f, -footHeight - companion)))
 			{
 				if (poppedOut[static_cast<size_t>(active)])
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "This section is open in its own window.");
+					TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "This section is open in its own window.");
 				else if (active == NavigatorSection::Explorer)
 					DrawFiles(theme);
 				else if (active == NavigatorSection::Projects)
