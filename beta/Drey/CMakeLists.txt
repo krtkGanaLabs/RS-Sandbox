@@ -16,6 +16,8 @@ set(DREY_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "RedSquirrel r
 set(DREY_IMGUI_DIR "${DREY_REPO_ROOT}/third_party/imgui" CACHE PATH "ImGui sources (when no ImGui target is given)")
 set(DREY_GTEST_DIR "${DREY_REPO_ROOT}/third_party/googletest" CACHE PATH "googletest sources")
 set(DREY_IMGUI_TARGET "" CACHE STRING "Existing ImGui target to link instead of building one")
+set(DREY_TINYXML2_DIR "${DREY_REPO_ROOT}/third_party/tinyxml2" CACHE PATH "tinyxml2 sources (for SVG)")
+set(DREY_TINYXML2_TARGET "" CACHE STRING "Existing tinyxml2 target (RedSquirrelTinyXml, APACE's) instead of building one")
 option(DREY_BUILD_TESTS "Build Drey's tests" ON)
 
 # ---- litehtml (vendored, warnings off: third-party code) ----
@@ -43,14 +45,24 @@ else()
     set(drey_imgui DreyImGui)
 endif()
 
+# ---- tinyxml2 (SVG pictures) ----
+if(DREY_TINYXML2_TARGET)
+    set(drey_tinyxml2 ${DREY_TINYXML2_TARGET})
+else()
+    add_library(DreyTinyXml2 STATIC ${DREY_TINYXML2_DIR}/tinyxml2.cpp)
+    target_include_directories(DreyTinyXml2 PUBLIC ${DREY_TINYXML2_DIR})
+    set(drey_tinyxml2 DreyTinyXml2)
+endif()
+
 # ---- Drey ----
 add_library(Drey STATIC
     Drey/DreyPolicy.cpp
     Drey/DreyContainer.cpp
     Drey/DreyCard.cpp
-    Drey/DreyFeed.cpp)
+    Drey/DreyFeed.cpp
+    Drey/DreySvg.cpp)
 target_include_directories(Drey PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(Drey PUBLIC litehtml ${drey_imgui})
+target_link_libraries(Drey PUBLIC litehtml ${drey_imgui} ${drey_tinyxml2})
 if(MSVC)
     target_compile_options(Drey PRIVATE /W4 /WX /utf-8 /permissive-)
     target_compile_definitions(Drey PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

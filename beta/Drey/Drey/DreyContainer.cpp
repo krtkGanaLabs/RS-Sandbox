@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace redsquirrel::drey
 {
@@ -45,6 +46,14 @@ namespace redsquirrel::drey
         {
             return border.width.value() > 0.0f && border.style != litehtml::border_style_none &&
                    border.style != litehtml::border_style_hidden && border.color.alpha > 0;
+        }
+
+        bool IsSvgFile(const std::filesystem::path& file)
+        {
+            std::string extension = file.extension().string();
+            std::transform(extension.begin(), extension.end(), extension.begin(),
+                           [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+            return extension == ".svg";
         }
 
         bool SameBorder(const litehtml::border& first, const litehtml::border& second)
@@ -257,7 +266,8 @@ namespace redsquirrel::drey
 
     DreyContainer::ImageEntry& DreyContainer::ImageFor(const char* src, const char* baseUrl)
     {
-        const std::string key = std::string(baseUrl ? baseUrl : "") + "\x1f" + (src ? src : "");
+        const std::string source = src ? src : "";
+        const std::string key    = std::string(baseUrl ? baseUrl : "") + "\x1f" + source;
         auto found = m_images.find(key);
         if (found != m_images.end())
         {
@@ -265,12 +275,29 @@ namespace redsquirrel::drey
         }
 
         ImageEntry entry;
-        const auto file = ResolveLocalResource(src ? src : "", m_baseFolder.generic_string(), m_host.resourceRoot);
-        if (file && m_host.loadImage)
+        static constexpr std::string_view inlinePrefix = "drey-svg:";
+        if (source.rfind(inlinePrefix, 0) == 0)
+        {
+            // An inline <svg> of this page; never a file or an address.
+            const std::size_t index = static_cast<std::size_t>(std::strtoul(source.c_str() + inlinePrefix.size(), nullptr, 10));
+            if (index < m_inlineSvgs.size())
+            {
+                entry.svg = m_inlineSvgs[index];
+            }
+            return m_images.emplace(key, std::move(entry)).first->second;
+        }
+
+        const auto file = ResolveLocalResource(source, m_baseFolder.generic_string(), m_host.resourceRoot);
+        if (file && IsSvgFile(*file))
+        {
+            const auto text = ReadLocalText(*file, MaxHtmlBytes);
+            entry.svg       = text ? std::shared_ptr<DreySvg>(DreySvg::Parse(*text)) : nullptr;
+        }
+        else if (file && m_host.loadImage)
         {
             entry.image = m_host.loadImage(*file);
         }
-        else
+        if (!file)
         {
             ++m_refusedResources;
         }
@@ -285,19 +312,27 @@ namespace redsquirrel::drey
     void DreyContainer::get_image_size(const char* src, const char* baseUrl, litehtml::size& size)
     {
         const ImageEntry& entry = ImageFor(src, baseUrl);
-        size.width  = entry.image ? entry.image->width : 0.0f;
-        size.height = entry.image ? entry.image->height : 0.0f;
+        size.width  = entry.svg ? entry.svg->Width() : entry.image ? entry.image->width : 0.0f;
+        size.height = entry.svg ? entry.svg->Height() : entry.image ? entry.image->height : 0.0f;
     }
 
     void DreyContainer::draw_image(litehtml::uint_ptr drawContext, const litehtml::background_layer& layer,
                                    const std::string& url, const std::string& baseUrl)
     {
         const ImageEntry& entry = ImageFor(url.c_str(), baseUrl.c_str());
+        ImDrawList*       drawList = DrawListFrom(drawContext);
+        if (entry.svg)
+        {
+            drawList->PushClipRect(TopLeft(layer.clip_box), BottomRight(layer.clip_box), true);
+            entry.svg->Draw(drawList, TopLeft(layer.origin_box), BottomRight(layer.origin_box), m_host.fonts,
+                            ImGui::GetColorU32(ImGuiCol_Text));
+            drawList->PopClipRect();
+            return;
+        }
         if (!entry.image)
         {
             return;
         }
-        ImDrawList* drawList = DrawListFrom(drawContext);
         drawList->PushClipRect(TopLeft(layer.clip_box), BottomRight(layer.clip_box), true);
         drawList->AddImage(entry.image->texture, TopLeft(layer.origin_box), BottomRight(layer.origin_box));
         drawList->PopClipRect();

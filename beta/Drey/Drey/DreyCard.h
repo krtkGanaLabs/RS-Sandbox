@@ -50,8 +50,13 @@ namespace redsquirrel::drey
         float                     m_laidOutWidth = -1.0f;
         float                     m_height       = 0.0f;
         bool                      m_wasHovered   = false;
+        std::vector<std::shared_ptr<DreySvg>> m_inlineSvgs;
     };
 
     // CSS that makes a page follow the current ImGui colours and font size.
     std::string ThemeCssFromImGui();
 }
+    // Moves each inline <svg>...</svg> out of the HTML into `pictures` and leaves <img src="drey-svg:N"> in its place.
+    // An SVG that does not parse is dropped. Exposed for tests.
+    std::string LiftInlineSvgs(const std::string& html, std::vector<std::shared_ptr<DreySvg>>& pictures);
+

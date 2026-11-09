@@ -1,5 +1,7 @@
 #include "DreyCard.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -17,6 +19,47 @@ namespace redsquirrel::drey
         }
 
         void IgnoreRedraw(const litehtml::position&) {}
+
+        std::size_t FindIgnoringCase(const std::string& text, const std::string& needle, std::size_t from)
+        {
+            const auto found = std::search(text.begin() + static_cast<std::ptrdiff_t>(std::min(from, text.size())), text.end(),
+                                           needle.begin(), needle.end(), [](char left, char right) {
+                                               return std::tolower(static_cast<unsigned char>(left)) ==
+                                                      std::tolower(static_cast<unsigned char>(right));
+                                           });
+            return (found == text.end() ? std::string::npos : static_cast<std::size_t>(found - text.begin()));
+        }
+    }
+
+    std::string LiftInlineSvgs(const std::string& html, std::vector<std::shared_ptr<DreySvg>>& pictures)
+    {
+        std::string result;
+        std::size_t position = 0;
+        while (true)
+        {
+            const std::size_t start = FindIgnoringCase(html, "<svg", position);
+            if (start == std::string::npos)
+            {
+                break;
+            }
+            const std::size_t close = FindIgnoringCase(html, "</svg>", start);
+            if (close == std::string::npos)
+            {
+                break; // unclosed: litehtml ignores the rest anyway
+            }
+            const std::size_t end = close + 6;
+            result.append(html, position, start - position);
+
+            std::shared_ptr<DreySvg> picture(DreySvg::Parse(html.substr(start, end - start)));
+            if (picture)
+            {
+                result += "<img src=\"drey-svg:" + std::to_string(pictures.size()) + "\" style=\"max-width:100%\">";
+                pictures.push_back(std::move(picture));
+            }
+            position = end;
+        }
+        result.append(html, position, std::string::npos);
+        return result;
     }
 
     std::string ThemeCssFromImGui()
@@ -47,7 +90,10 @@ namespace redsquirrel::drey
 
     void DreyCard::Build(const std::string& themeCss)
     {
-        m_document     = litehtml::document::createFromString(m_content.html.c_str(), &m_container,
+        m_inlineSvgs.clear();
+        const std::string html = LiftInlineSvgs(m_content.html, m_inlineSvgs);
+        m_container.SetInlineSvgs(m_inlineSvgs);
+        m_document     = litehtml::document::createFromString(html.c_str(), &m_container,
                                                               litehtml::master_css, themeCss);
         m_laidOutWidth = -1.0f;
         m_height       = 0.0f;

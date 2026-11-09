@@ -3,6 +3,7 @@
 // Drey: litehtml's drawing callbacks on an ImDrawList. One container per card, UI thread only.
 
 #include "DreyHost.h"
+#include "DreySvg.h"
 
 #include <litehtml.h>
 
@@ -23,6 +24,9 @@ namespace redsquirrel::drey
 
         // The link clicked since the last call, if any.
         std::optional<std::string> TakeClickedLink();
+
+        // Inline <svg> blocks of the page, addressed as "drey-svg:<index>" (DreyCard sets them before parsing).
+        void SetInlineSvgs(std::vector<std::shared_ptr<DreySvg>> pictures) { m_inlineSvgs = std::move(pictures); }
 
         // How many images the policy refused (shown as a hint on the card).
         int RefusedResources() const { return m_refusedResources; }
@@ -85,6 +89,7 @@ namespace redsquirrel::drey
         struct ImageEntry
         {
             std::optional<DreyImage> image; // empty: refused or failed
+            std::shared_ptr<DreySvg> svg;   // an SVG drawn as shapes instead of a texture
         };
 
         ImFont*     PickFont(const litehtml::font_description& description, bool& fakeBold) const;
@@ -95,6 +100,7 @@ namespace redsquirrel::drey
         std::filesystem::path                    m_baseFolder;
         std::vector<std::unique_ptr<FontEntry>>  m_fonts;
         std::map<std::string, ImageEntry>        m_images;
+        std::vector<std::shared_ptr<DreySvg>>    m_inlineSvgs;
         ImDrawList*                              m_activeDrawList = nullptr;
         int                                      m_clipDepth      = 0;
         float                                    m_layoutWidth    = 600.0f;
