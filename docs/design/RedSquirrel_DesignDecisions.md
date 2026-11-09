@@ -38,8 +38,8 @@ flowchart LR
 
 | Part | Status | Tests |
 | --- | --- | --- |
-| Index and command list (RSCore) | <span style="color:green">**working**</span> | 180 unit tests |
-| Window (Atlas, PR, Memory, Flows, chat) | <span style="color:green">**working**</span>, Windows hand test <span style="color:orange">to do</span> | 64 unit tests, screenshot harness |
+| Index and command list (RSCore) | <span style="color:green">**working**</span> | 184 unit tests |
+| Window (Atlas, PR, Memory, Flows, chat) | <span style="color:green">**working**</span>, Windows hand test <span style="color:orange">to do</span> | 66 unit tests, screenshot harness |
 | Offline meaning search | <span style="color:green">**working**</span>, 95% right on generated questions | 3 rounds, 277 questions |
 | Import, notes and team pages | <span style="color:green">**working**</span> | unit tests, smoke tested on this repository |
 | Flows: ready-made library, Subflow, flow commands | <span style="color:green">**working**</span> | unit tests, every built-in flow checked, run on this repository |
@@ -177,6 +177,18 @@ own history, like a browser.
 
 ![Editing a note: the formatting row appears near the corner](images/note-editor.png)
 
+- **HTML through a schema.** A model or an agent may write a page in rs-html v1: plain structure plus the only
+  extras RedSquirrel declares (`rs-card` on the 12-column grid, `rs-link` to a page, `rs-code` to a code page, `rs-img`
+  from the repository). Everything else is removed before drawing. rs-html is drawn natively, as cards made of the
+  same blocks as Markdown, so it works inside APACE without an HTML engine. `.html` files in the code reader go
+  through the same schema. A full HTML viewer (Drey, on litehtml) is for other HTML once it is merged.
+- **Groups of team pages.** Team pages can sit in a group (a folder in `.redsquirrel/atlas`), shown together on the
+  Atlas home; `import_page group=...` files a page there. A study used one group per model (`krka_haiku`,
+  `krka_sonnet`, `krka_opus`); see `docs/study/RedSquirrel_AtlasModelStudy.md`.
+- **File types as VS Code tells them.** The whole name first (CMakeLists.txt, Makefile), then the extension, then
+  the first line (`#!`, `<?xml`, `<!DOCTYPE html>`), then the bytes. Each type has its icon, colour and viewer:
+  code, Markdown page, rs-html page, picture, data or text.
+
 > [!TIP] Growing the wiki
 > RedSquirrel writes the facts from the code; people and agents add the reasons. An agent's answer to
 > **Copy for agent** comes back through **Import** as a page, so every review or explanation can stay in the Atlas.
@@ -256,7 +268,7 @@ The interface was rebuilt several times, each time simpler. The decisions that s
 ## How the work is done
 
 - **One logical change per commit**, written as `<type>(<scope>): <summary>`, without attribution lines.
-- **Tests at three levels**: unit tests for the core (180) and the window's logic (64); a screenshot harness that draws
+- **Tests at three levels**: unit tests for the core (184) and the window's logic (66); a screenshot harness that draws
   the window without a graphics card, used to check every change visually; and a hand test on Windows, still to do for
   most of the window.
 - **One writer at a time** on the working copy; the command-line agent works in its own worktree.
@@ -272,6 +284,8 @@ The interface was rebuilt several times, each time simpler. The decisions that s
 
 - [x] Import path, notes and team pages
 - [x] Richer pages and the note editor
+- [x] HTML pages through rs-html, team page groups, file types
+- [ ] Merge the Drey HTML viewer (litehtml) for HTML outside the schema
 - [ ] The Windows build and hand test of the latest window changes
 - [ ] The first live model call from the app (Claude, Copilot, M365 Copilot through Copy for agent)
 - [x] A library of ready-made flows, a Subflow step, and flow commands so agents can write and check flows

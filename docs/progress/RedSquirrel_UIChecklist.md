@@ -23,6 +23,7 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 | **Review checks** – cards below the diff, auto-build when not built | ✓ | ✓ | ✓ | ☐ |
 | **Memory** – team/personal tree, prompt contexts (header/footer), Atlas notes, Remembered, recent work | ✓ | ✓ | ✓ | ☐ |
 | **Autosave** – line under the Memory tree, survives restart | ✓ | ✓ | ✓ | ☐ |
+| **rs-html pages** – model or agent pages in rs-html v1 drawn as cards on the 12-column grid (wide, half, small), what the schema does not allow taken out and named; `.html` files in the reader through the same schema; team page groups on the Atlas home; file icons and colours by type | ✓ | ✓ | ✓ | ☐ |
 | **Flows page** – sections that fold, ready-made flows (Git, Search, Atlas, Memory, Set up, Checks), right-click menu shaped like a node (steps and ready-made flows), Subflow steps (double-click opens), branch list in the Run box, offline flows from the chat's mode pill | ✓ | ✓ (offline flows) | ✓ | ☐ |
 | **Flows editor** – nodes with kind line, elbow links, Tidy, Save for me / team | ✓ | ✓ | ✓ | ☐ |
 | **Settings page** – Mode & Git, Changes, Appearance, Usage; switches on one edge | ✓ | ✓ | ✓ | ☐ |
