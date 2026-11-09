@@ -240,7 +240,7 @@ namespace redsquirrel
 							if (lines.empty())
 								return CommandResult::Failed("No command in '" + argument + "'");
 							for (const std::string& line : lines)
-								if (const std::string verbClass = verbs->ClassOf(line); verbClass != "read")
+								if (const std::string verbClass = verbs->ClassOf(line); !verbs->IsReadOnly(line))
 									return CommandResult::Failed("'" + line.substr(0, line.find(' ')) + "' is " + verbClass + ", not reading; only a person can send it, with " + fullName);
 							const McpCallResult answer = client->Call(remoteName, arguments);
 							if (answer.isError)

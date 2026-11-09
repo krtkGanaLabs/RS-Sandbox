@@ -118,11 +118,16 @@ TEST(RedSquirrelRemoteTools, TheVerbTableClassesRawCommandsByVerb)
 	const VerbTable table = ReadVerbTable(std::filesystem::path(REDSQUIRREL_FIXTURES) / ".." / ".." / ".." / "integration" / "apace" / "rsguard-verbs.json", error);
 	ASSERT_EQ(error, "");
 	EXPECT_EQ(table.ClassOf("list"), "read");
-	EXPECT_EQ(table.ClassOf("axes.list"), "read");                    // a pattern: *.list
-	EXPECT_EQ(table.ClassOf("graph.callers Axis::Home"), "read");
+	// The table is RS Guard's export (rsguard export verbs ...): one source for the guard and this client.
+	EXPECT_EQ(table.ClassOf("axes.list"), "read");
+	EXPECT_EQ(table.ClassOf("graph.info"), "read");
+	EXPECT_EQ(table.ClassOf("graph.callers Axis::Home"), "refuse");   // not in the guard's table: refused
 	EXPECT_EQ(table.ClassOf("sim.speed"), "read");
 	EXPECT_EQ(table.ClassOf("sim.speed 2"), "view");                  // with an argument it changes something
-	EXPECT_EQ(table.ClassOf("click ##Home"), "input");
+	EXPECT_EQ(table.ClassOf("log.level None"), "refuse");             // an argument rule
+	EXPECT_EQ(table.ClassOf("click ##Home"), "sim_else_ask");
+	EXPECT_TRUE(table.IsReadOnly("ping"));
+	EXPECT_FALSE(table.IsReadOnly("sim.speed 2"));
 	EXPECT_EQ(table.ClassOf("axes.cmd X Stop"), "stop");
 	EXPECT_EQ(table.ClassOf("axes.cmd X StartAbs 100 1000 1000 1000"), "motion");
 	EXPECT_EQ(table.ClassOf("axes.cmd X BrakeRel"), "ask");

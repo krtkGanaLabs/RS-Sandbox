@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -21,10 +22,16 @@ namespace redsquirrel
 		std::map<std::string, std::string> verbs;           // "ping" -> "read"; patterns with '*' ("graph.*")
 		std::map<std::string, std::string> withArgument;    // the class when the verb has arguments ("sim.speed 2" -> view)
 		std::map<std::string, std::string> axisCommands;    // "axes.cmd <axis> <command>": "Stop" -> stop
+		std::map<std::string, std::map<std::string, std::string>> byArgument;   // "log.level" -> { "None" -> refuse }
+		std::set<std::string> readOnly;                     // RS Guard's export: the verbs a client may send without asking
 		std::string axisVerb = "axes.cmd";
 
 		std::string ClassOf(std::string_view line) const;
+		// A line an agent may send unasked: its class is "read" and, when the table lists them, its verb is read-only.
+		bool IsReadOnly(std::string_view line) const;
 	};
 
+	// Reads both forms: "verbs": { "ping": "read" } and RS Guard's export (format rsguard-verbs/1), where each verb is
+	// { "class": ..., "args": { "<first argument>" or "*": class } } and "readOnly" lists what may go unasked.
 	VerbTable ReadVerbTable(const std::filesystem::path& file, std::string& error);
 }

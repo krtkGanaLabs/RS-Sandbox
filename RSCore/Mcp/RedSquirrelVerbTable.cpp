@@ -32,10 +32,15 @@ namespace redsquirrel
 		std::map<std::string, std::string> Classes(const Json& object)
 		{
 			std::map<std::string, std::string> classes;
-			if (object.is_object())
-				for (const auto& [name, value] : object.items())
-					if (value.is_string())
-						classes[name] = value.get<std::string>();
+			if (!object.is_object())
+				return classes;
+			for (const auto& [name, value] : object.items())
+			{
+				if (value.is_string())
+					classes[name] = value.get<std::string>();
+				else if (value.is_object() && value.value("class", Json()).is_string())
+					classes[name] = value["class"].get<std::string>();   // RS Guard's export
+			}
 			return classes;
 		}
 	}
@@ -53,14 +58,31 @@ namespace redsquirrel
 			return (found != axisCommands.end() ? found->second : std::string("refuse"));
 		}
 		if (words.size() > 1)
+		{
+			if (const auto rules = byArgument.find(verb); rules != byArgument.end())
+			{
+				if (const auto exact = rules->second.find(words[1]); exact != rules->second.end())
+					return exact->second;
+				if (const auto any = rules->second.find("*"); any != rules->second.end())
+					return any->second;
+			}
 			if (const auto found = withArgument.find(verb); found != withArgument.end())
 				return found->second;
+		}
 		if (const auto found = verbs.find(verb); found != verbs.end())
 			return found->second;
 		for (const auto& [pattern, verbClass] : verbs)
 			if (pattern.find('*') != std::string::npos && MatchesPattern(pattern, verb))
 				return verbClass;
 		return "refuse";
+	}
+
+	bool VerbTable::IsReadOnly(std::string_view line) const
+	{
+		if (ClassOf(line) != "read")
+			return false;
+		const std::vector<std::string> words = Words(line);
+		return (readOnly.empty() || (!words.empty() && readOnly.count(words.front()) != 0));
 	}
 
 	VerbTable ReadVerbTable(const std::filesystem::path& file, std::string& error)
@@ -84,6 +106,13 @@ namespace redsquirrel
 		table.withArgument = Classes(json.value("withArgument", Json::object()));
 		table.axisCommands = Classes(json.value("axisCommands", Json::object()));
 		table.axisVerb = json.value("axisVerb", table.axisVerb);
+		for (const auto& [name, value] : json["verbs"].items())
+			if (value.is_object() && value.value("args", Json()).is_object())
+				table.byArgument[name] = Classes(value["args"]);
+		if (json.value("readOnly", Json()).is_array())
+			for (const Json& verb : json["readOnly"])
+				if (verb.is_string())
+					table.readOnly.insert(verb.get<std::string>());
 		return table;
 	}
 }
