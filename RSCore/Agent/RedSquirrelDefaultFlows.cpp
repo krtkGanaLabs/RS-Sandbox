@@ -100,4 +100,18 @@ namespace redsquirrel
 		Link(*flow, write->id, kPin1, kEndNodeId);
 		return flow;
 	}
+
+	std::unique_ptr<FlowGraph> MakeReviewPageFlow(const FlowRegistry& registry)
+	{
+		auto flow = std::make_unique<FlowGraph>(registry);
+		flow->name = kReviewPageFlowName;
+		flow->description = "Reads a branch and writes its review page without a model: the diff, the checks, who the changes reach.";
+		FlowNode* read = flow->Add("NodeTool", "Write the page", { 200, 0 });
+		read->Property("tool")->value = "review_changes";
+		read->Property("arguments")->value = R"({ "head": "{{question}}", "format": "page" })";
+		read->Property("output")->value = "answer";
+		Link(*flow, kStartNodeId, kPin1, read->id);
+		Link(*flow, read->id, kPin1, kEndNodeId);
+		return flow;
+	}
 }

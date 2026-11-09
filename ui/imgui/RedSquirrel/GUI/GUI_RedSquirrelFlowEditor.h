@@ -22,6 +22,7 @@ namespace redsquirrel
 	private:
 		void Open(const std::string& name);
 		void DrawToolbar(const RedSquirrelTheme& theme);
+		void DrawRun(const RedSquirrelTheme& theme, bool runnable);
 		void DrawCanvas(const RedSquirrelTheme& theme);
 		void DrawSelected(const RedSquirrelTheme& theme);
 		void Save(FlowOrigin where);
@@ -30,6 +31,9 @@ namespace redsquirrel
 		std::unique_ptr<FlowGraph> flow;
 		std::string openName;
 		bool dirty = false;
+		bool openNeedsModel = true;   // the open flow has a model step
+		std::string runInput;
+		std::string runStatus;
 		std::string status;
 
 		ImVec2 pan{ 40.0f, 80.0f };

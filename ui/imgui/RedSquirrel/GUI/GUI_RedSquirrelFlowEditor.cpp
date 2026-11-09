@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "GUI_RedSquirrelWidgets.h"
+#include "RedSquirrelCapabilities.h"
 #include "IconsFontAwesome7.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 
@@ -225,8 +226,14 @@ namespace redsquirrel
 			{
 				// As in the design: the flows on the left, the open one in the middle, the chosen step on the right.
 				const std::vector<FlowEntry> entries = session.Flows();
+				const bool offlineNow = RedSquirrelCapabilities::Mode() != ModelMode::Connected;
 				if (!flow && !entries.empty())
-					Open(entries.front().name);
+				{
+					// Offline, the first flow that can run; connected, the first.
+					const auto first = std::find_if(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return !offlineNow || !entry.needsModel; });
+					Open((first != entries.end() ? *first : entries.front()).name);
+				}
+				openNeedsModel = std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
 				ImGui::BeginChild("##flowList", ImVec2(220.0f, 0.0f), ImGuiChildFlags_Borders);
 				ImGui::TextUnformatted("Flows");
 				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(ICON_FA_PLUS "  New").x - ImGui::GetStyle().FramePadding.x * 2.0f);
@@ -240,17 +247,35 @@ namespace redsquirrel
 					status.clear();
 				}
 				ImGui::Spacing();
+				// Offline, flows with a model step are hidden behind a switch and greyed when shown; connected, all show.
+				const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+				const bool showModelFlows = RedSquirrelCapabilities::ModelFlows();
 				for (const FlowEntry& entry : entries)
 				{
+					if (entry.needsModel && !showModelFlows)
+						continue;
+					const bool runnable = connected || !entry.needsModel;
 					ImGui::PushID(entry.name.c_str());
-					if (NavRow(theme, "##flowRow", ICON_FA_DIAGRAM_PROJECT, entry.name.c_str(), OriginName(entry.origin).c_str(), entry.name == openName))
+					if (!runnable)
+						ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
+					const std::string tag = runnable ? OriginName(entry.origin) : "needs a model";
+					if (NavRow(theme, "##flowRow", entry.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT, entry.name.c_str(), tag.c_str(), entry.name == openName))
 						Open(entry.name);
+					if (!runnable)
+						ImGui::PopStyleVar();
+					if (ImGui::IsItemHovered() && !entry.description.empty())
+						ImGui::SetTooltip("%s", entry.description.c_str());
 					ImGui::PopID();
 				}
 				ImGui::Spacing();
-				ImGui::PushTextWrapPos(0.0f);
-				ImGui::TextDisabled("Pick a flow in the chat, next to the model, to run it.");
-				ImGui::PopTextWrapPos();
+				if (!connected)
+				{
+					bool shown = showModelFlows;
+					if (SwitchRow(theme, "##modelFlows", "Show flows that need a model", "They run once a model is connected.", &shown))
+						RedSquirrelCapabilities::SetSetting("show_model_flows", shown ? "on" : "off");
+				}
+				ImGui::Spacing();
+				DrawRun(theme, connected || !openNeedsModel);
 				ImGui::EndChild();
 				ImGui::SameLine();
 				ImGui::BeginGroup();
@@ -755,5 +780,39 @@ namespace redsquirrel
 		}
 		for (const std::string& problem : node->Problems())
 			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
+	}
+
+	void GUI_RedSquirrelFlowEditor::DrawRun(const RedSquirrelTheme& theme, bool runnable)
+	{
+		// Runs the open flow with one line of input. The run is a conversation like any chat, so its result
+		// is kept and shows in Memory › Chats (and in the chat when connected).
+		if (!flow || openName.empty())
+			return;
+		ImGui::SeparatorText("Run");
+		ImGui::SetNextItemWidth(-1.0f);
+		InputString("##runInput", runInput);
+		if (runInput.empty() && !ImGui::IsItemActive())
+		{
+			const ImVec2 at = ImGui::GetItemRectMin();
+			ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + ImGui::GetStyle().FramePadding.x, at.y + ImGui::GetStyle().FramePadding.y),
+				ToU32(theme.Get(Token::TextMuted)), openNeedsModel ? "The question" : "A branch, or empty for this one");
+		}
+		ImGui::BeginDisabled(!runnable || dirty);
+		if (ImGui::Button(ICON_FA_PLAY "  Run"))
+		{
+			const std::string input = runInput.empty() && !openNeedsModel ? "HEAD" : runInput;
+			const std::string conversation = session.Conversations().Create(session.RepositoryId(), openName + ": " + input).id;
+			const SendOutcome outcome = session.Chat().Send(conversation, openName, input);
+			runStatus = outcome == SendOutcome::Started ? "Running; the result is kept in Memory, under Chats." : "Could not start this flow.";
+		}
+		ImGui::EndDisabled();
+		ImGui::PushTextWrapPos(0.0f);
+		if (!runnable)
+			ImGui::TextDisabled("This flow has a model step; it runs when connected.");
+		else if (dirty)
+			ImGui::TextDisabled("Save the flow first.");
+		else if (!runStatus.empty())
+			ImGui::TextDisabled("%s", runStatus.c_str());
+		ImGui::PopTextWrapPos();
 	}
 }

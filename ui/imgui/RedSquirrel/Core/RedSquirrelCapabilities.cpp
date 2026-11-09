@@ -38,7 +38,12 @@ namespace redsquirrel
 
 	bool RedSquirrelCapabilities::Flows()
 	{
-		return (Mode() == ModelMode::Connected);
+		return true;
+	}
+
+	bool RedSquirrelCapabilities::ModelFlows()
+	{
+		return (Mode() == ModelMode::Connected || Setting("show_model_flows") == "on");
 	}
 
 	bool RedSquirrelCapabilities::ModelSettings()

@@ -23,7 +23,8 @@ namespace redsquirrel
 		static void SetMode(ModelMode mode);  // saves it; the session rebuilds its models from it
 
 		static bool Chat();            // the chat panel, the Chats section, "Ask about" buttons, run traces
-		static bool Flows();           // the flow editor and its buttons
+		static bool Flows();           // the flow editor: always; offline it runs the flows that need no model
+		static bool ModelFlows();      // list the flows that need a model: always when connected, offline when shown
 		static bool ModelSettings();   // Settings: Models, Keys, Local model
 		static bool Handoff();         // "Copy for agent": a question with its context, to paste into any agent
 

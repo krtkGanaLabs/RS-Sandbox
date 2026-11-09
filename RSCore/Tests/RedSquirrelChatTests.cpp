@@ -238,7 +238,7 @@ TEST_F(ChatTest, TeamAndPersonalFlowsOverrideTheBuiltInOnes)
 	ASSERT_TRUE(SaveFlow(*ask, folder / "personal" / "Review.xml"));
 
 	const std::vector<FlowEntry> flows = library->List();
-	ASSERT_EQ(flows.size(), 3u);
+	ASSERT_EQ(flows.size(), 4u);   // Ask, Build, Review (the person's), Review page
 	EXPECT_EQ(flows[0].name, "Ask");
 	EXPECT_EQ(flows[0].origin, FlowOrigin::Team);
 	EXPECT_EQ(flows[1].origin, FlowOrigin::BuiltIn);
@@ -376,8 +376,10 @@ TEST_F(ChatTest, TheFlowEditorSavesForThePersonOrTheTeam)
 	EXPECT_EQ(library->Save(*flow, FlowOrigin::Personal), "Give the flow a name first");
 
 	const std::vector<FlowEntry> flows = library->List();
-	ASSERT_EQ(flows.size(), 5u);   // Ask, Build, Review, then the team's and the person's
-	EXPECT_EQ(flows[3].name, "Team review");
-	EXPECT_EQ(flows[4].name, "Build carefully");
+	ASSERT_EQ(flows.size(), 6u);   // Ask, Build, Review, Review page, then the team's and the person's
+	EXPECT_FALSE(flows[3].needsModel);   // Review page runs offline
+	EXPECT_TRUE(flows[0].needsModel);
+	EXPECT_EQ(flows[4].name, "Team review");
+	EXPECT_EQ(flows[5].name, "Build carefully");
 	EXPECT_EQ(library->Load("Build carefully")->Nodes().size(), library->Load("Build")->Nodes().size());
 }

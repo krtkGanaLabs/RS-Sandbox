@@ -17,7 +17,11 @@ namespace redsquirrel
 		std::string description;
 		FlowOrigin origin = FlowOrigin::BuiltIn;
 		std::filesystem::path file;   // empty for a built-in flow
+		bool needsModel = true;       // an agent step: runs only when connected; without one it runs offline too
 	};
+
+	// True when a step of the flow asks a model (an agent node); such a flow cannot run offline.
+	bool FlowNeedsModel(const FlowGraph& flow);
 
 	// The flows the chat can run: the built-in Ask and Build, the team's flows from the repository
 	// (.redsquirrel/flows) and the person's own (their data folder). A file wins over a built-in

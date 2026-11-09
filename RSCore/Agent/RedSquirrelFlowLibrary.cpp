@@ -37,9 +37,14 @@ namespace redsquirrel
 				if (!loaded.flow)
 					continue;
 				const std::string name = loaded.flow->name.empty() ? ToUtf8(file.stem()) : loaded.flow->name;
-				AddOrReplace(entries, { name, loaded.flow->description, origin, file });
+				AddOrReplace(entries, { name, loaded.flow->description, origin, file, FlowNeedsModel(*loaded.flow) });
 			}
 		}
+	}
+
+	bool FlowNeedsModel(const FlowGraph& flow)
+	{
+		return (std::any_of(flow.Nodes().begin(), flow.Nodes().end(), [](const auto& node) { return node->Type() == "NodeAgent"; }));
 	}
 
 	FlowLibrary::FlowLibrary(const FlowRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder)
@@ -50,10 +55,10 @@ namespace redsquirrel
 	std::vector<FlowEntry> FlowLibrary::List() const
 	{
 		std::vector<FlowEntry> entries;
-		for (const auto& make : { &MakeAskFlow, &MakeBuildFlow, &MakeReviewFlow })
+		for (const auto& make : { &MakeAskFlow, &MakeBuildFlow, &MakeReviewFlow, &MakeReviewPageFlow })
 		{
 			const std::unique_ptr<FlowGraph> flow = make(registry);
-			entries.push_back({ flow->name, flow->description, FlowOrigin::BuiltIn, {} });
+			entries.push_back({ flow->name, flow->description, FlowOrigin::BuiltIn, {}, FlowNeedsModel(*flow) });
 		}
 		AddFolder(registry, teamFolder, FlowOrigin::Team, entries);
 		AddFolder(registry, personalFolder, FlowOrigin::Personal, entries);
@@ -67,7 +72,8 @@ namespace redsquirrel
 			if (entry.name != name)
 				continue;
 			if (entry.file.empty())
-				return name == "Ask" ? MakeAskFlow(registry) : name == "Review" ? MakeReviewFlow(registry) : MakeBuildFlow(registry);
+				return name == "Ask" ? MakeAskFlow(registry) : name == "Review" ? MakeReviewFlow(registry)
+					: name == kReviewPageFlowName ? MakeReviewPageFlow(registry) : MakeBuildFlow(registry);
 			LoadedFlow loaded = LoadFlow(registry, entry.file);
 			if (warnings != nullptr)
 				*warnings = std::move(loaded.warnings);
