@@ -978,7 +978,7 @@ namespace redsquirrel
 		if (settings.Appearance().showMascot)
 		{
 			const float size = ImGui::GetFrameHeight() * 1.8f;
-			mascot.Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), size, theme, ImGui::GetTime());
+			mascot.Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), size, theme, ImGui::GetTime(), false);   // the corner companion shows the phase
 			ImGui::Dummy(ImVec2(size, size));
 		}
 

@@ -855,6 +855,7 @@ namespace redsquirrel
 			return;
 		}
 		ImGui::TextDisabled("Top to bottom; branches step right, dashed lines go back to a loop. Click a box to open its line.");
+		flowCanvas.elbows = true;
 		DrawGraphCanvas(theme, flowFigure, flowCanvas, ImVec2(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(460.0f)), true);
 		if (flowCanvas.clicked >= 0 && flowCanvas.clicked < static_cast<int>(flowFigure.nodes.size()) && openFile)
 			openFile(page.relPath, std::atoi(flowFigure.nodes[static_cast<std::size_t>(flowCanvas.clicked)].detail.c_str() + 5));   // "line N"

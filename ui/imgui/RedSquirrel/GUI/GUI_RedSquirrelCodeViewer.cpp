@@ -456,9 +456,14 @@ namespace redsquirrel
 					const OutlineEntry& symbol = tab.outline[index];
 					ImGui::PushID(static_cast<int>(index));
 					const char* icon = symbol.kind == "class" || symbol.kind == "struct" ? ICON_FA_CUBE : ICON_FA_CODE;
-					if (NavRow(theme, "##symbol", icon, symbol.name.c_str(), std::to_string(symbol.line).c_str(),
+					// A method shows its own name, under its class: "load_backend", not "ggml_backend_registry::lo...".
+					const std::size_t split = symbol.name.rfind("::");
+					const std::string shown = split == std::string::npos ? symbol.name : "  " + symbol.name.substr(split + 2);
+					if (NavRow(theme, "##symbol", icon, shown.c_str(), std::to_string(symbol.line).c_str(),
 						symbol.line == tab.highlightLine))
 						Go(tab, "code:" + std::to_string(symbol.line));
+					if (split != std::string::npos && ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", symbol.name.c_str());
 					ImGui::PopID();
 				}
 				if (!tab.threads.empty())
@@ -568,6 +573,7 @@ namespace redsquirrel
 		for (const GraphNode& node : entry.flow.nodes)
 			lowest = (std::max)(lowest, node.y);
 		const float height = (std::min)(theme.metrics.Scaled(520.0f), theme.metrics.Scaled(lowest * 0.75f + 160.0f));
+		entry.flowCanvas.elbows = true;
 		DrawGraphCanvas(theme, entry.flow, entry.flowCanvas, ImVec2(ImGui::GetContentRegionAvail().x, height), false);
 		if (entry.flowCanvas.clicked >= 0 && entry.flowCanvas.clicked < static_cast<int>(entry.flow.nodes.size()))
 		{
@@ -938,6 +944,7 @@ namespace redsquirrel
 			float lowest = 0.0f;
 			for (const GraphNode& node : tab.jobsFigure.nodes)
 				lowest = (std::max)(lowest, node.y);
+			tab.jobsCanvas.elbows = true;
 			DrawGraphCanvas(theme, tab.jobsFigure, tab.jobsCanvas, ImVec2(width, (std::min)(theme.metrics.Scaled(lowest + 120.0f), theme.metrics.Scaled(760.0f))), false);
 			if (tab.jobsCanvas.clicked >= 0 && tab.jobsCanvas.clicked < static_cast<int>(tab.jobsFigure.nodes.size()))
 			{

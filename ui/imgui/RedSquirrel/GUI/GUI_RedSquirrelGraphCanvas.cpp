@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelGraphCanvas.h"
 
+#include <vector>
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -195,7 +197,21 @@ namespace redsquirrel
 			const float length = (std::max)(std::sqrt(dx * dx + dy * dy), 1.0f);
 			const ImVec2 half = NodeHalfSize(to);
 			const float thickness = (std::min)(1.0f + std::log1p(edge.weight) * 0.5f, 3.0f);
-			if (std::fabs(dx) < 40.0f * view.zoom && std::fabs(dy) > 1.0f)
+			const float fromLeft = start.x - NodeHalfSize(from).x;
+			const float toLeft = end.x - half.x;
+			const bool sameColumn = view.elbows ? std::fabs(toLeft - fromLeft) < 40.0f * view.zoom : std::fabs(dx) < 40.0f * view.zoom;
+			if (view.elbows && sameColumn && dy > 0.0f && dy < (NodeHalfSize(from).y + half.y) * 2.4f)
+			{
+				// The next box down: a short straight arrow, the flow reads like a list.
+				const float x = (std::max)(fromLeft, toLeft) + 18.0f * view.zoom;
+				const ImVec2 tipDown(x, end.y - half.y);
+				drawList->AddLine(ImVec2(x, start.y + NodeHalfSize(from).y), tipDown, edgeColor, thickness);
+				drawList->AddTriangleFilled(tipDown, ImVec2(x - 4.0f, tipDown.y - 7.0f), ImVec2(x + 4.0f, tipDown.y - 7.0f), edgeColor);
+				if (!edge.label.empty() && view.zoom > 0.6f)
+					drawList->AddText(ImVec2(x + 5.0f, start.y + NodeHalfSize(from).y), ToU32(theme.Get(Token::TextMuted)), edge.label.c_str());
+				continue;
+			}
+			if (sameColumn && std::fabs(dy) > 1.0f)
 			{
 				// Same column: bow out to the left so the line does not cross the boxes between them.
 				const ImVec2 fromSide(start.x - NodeHalfSize(from).x, start.y);
@@ -203,6 +219,73 @@ namespace redsquirrel
 				const ImVec2 bow((std::min)(fromSide.x, toSide.x) - 30.0f - std::fabs(dy) * 0.15f, (start.y + end.y) * 0.5f);
 				drawList->AddBezierQuadratic(fromSide, bow, toSide, edgeColor, thickness);
 				drawList->AddTriangleFilled(toSide, ImVec2(toSide.x - 8.0f, toSide.y - 4.0f), ImVec2(toSide.x - 8.0f, toSide.y + 4.0f), edgeColor);
+				continue;
+			}
+			if (view.elbows && !sameColumn)
+			{
+				// Between columns: out of the box's side, along its row to the gap before the target's column, along
+				// the gap to the target's row, then in. Links into one box share the gap, so they meet instead of
+				// crossing the boxes on the way. Boxes line up on their left edge, so columns are told by that edge.
+				const bool right = toLeft > fromLeft;
+				const float sign = right ? 1.0f : -1.0f;
+				const ImVec2 fromSide(start.x + sign * NodeHalfSize(from).x, start.y);
+				const ImVec2 toSide(end.x - sign * half.x, end.y);
+				const float laneX = toSide.x - sign * 16.0f * view.zoom;
+				const float corner = (std::min)(8.0f * view.zoom, std::fabs(end.y - start.y) * 0.5f);
+				const float down = end.y >= start.y ? 1.0f : -1.0f;
+				std::vector<ImVec2> points = { fromSide };
+				if (corner > 0.5f)
+				{
+					points.push_back(ImVec2(laneX - sign * corner, start.y));
+					for (int step = 1; step <= 4; ++step)   // the rounded corners, as short pieces
+					{
+						const float t = static_cast<float>(step) / 4.0f;
+						points.push_back(ImVec2(laneX - sign * corner * (1.0f - std::sin(t * 1.5708f)), start.y + down * corner * (1.0f - std::cos(t * 1.5708f))));
+					}
+					points.push_back(ImVec2(laneX, end.y - down * corner));
+					for (int step = 1; step <= 4; ++step)
+					{
+						const float t = static_cast<float>(step) / 4.0f;
+						points.push_back(ImVec2(laneX + sign * corner * (1.0f - std::cos(t * 1.5708f)), end.y - down * corner * (1.0f - std::sin(t * 1.5708f))));
+					}
+				}
+				else
+					points.push_back(ImVec2(laneX, start.y));
+				points.push_back(toSide);
+				if (edge.dashed)
+				{
+					// Inferred links stay dashed: 6 on, 5 off along the whole path.
+					float carried = 0.0f;
+					for (std::size_t index = 1; index < points.size(); ++index)
+					{
+						const ImVec2 a = points[index - 1];
+						const ImVec2 b = points[index];
+						const float piece = std::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+						for (float along = 0.0f; along < piece; along += 1.0f)
+						{
+							const float phase = std::fmod(carried + along, 11.0f);
+							if (phase < 6.0f)
+							{
+								const float to = (std::min)(piece, along + 6.0f - phase);
+								drawList->AddLine(ImVec2(a.x + (b.x - a.x) * along / piece, a.y + (b.y - a.y) * along / piece),
+									ImVec2(a.x + (b.x - a.x) * to / piece, a.y + (b.y - a.y) * to / piece), edgeColor, thickness);
+								along = to;
+							}
+							else
+								along += 10.0f - phase;
+						}
+						carried += piece;
+					}
+				}
+				else
+					drawList->AddPolyline(points.data(), static_cast<int>(points.size()), edgeColor, ImDrawFlags_None, thickness);
+				drawList->AddTriangleFilled(toSide, ImVec2(toSide.x - sign * 8.0f, toSide.y - 4.0f), ImVec2(toSide.x - sign * 8.0f, toSide.y + 4.0f), edgeColor);
+				if (!edge.label.empty() && view.zoom > 0.6f)
+				{
+					const ImVec2 labelSize = ImGui::CalcTextSize(edge.label.c_str());
+					drawList->AddText(ImVec2(right ? fromSide.x + 6.0f : fromSide.x - 6.0f - labelSize.x, start.y - labelSize.y - 1.0f),
+						ToU32(theme.Get(Token::TextMuted)), edge.label.c_str());
+				}
 				continue;
 			}
 			// Stop the arrow at the target's box edge.

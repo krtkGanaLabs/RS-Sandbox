@@ -14,6 +14,7 @@ namespace redsquirrel
 		bool moved = false;
 		int highlighted = -1;   // set by the caller, e.g. the hovered table row
 		int clicked = -1;       // the node clicked without moving it, this frame only
+		bool elbows = false;    // columns of boxes (flowcharts): links between columns run in right angles through the gaps
 	};
 
 	// Wheel zooms, right or middle drag pans, left drag moves a node when `editable`
