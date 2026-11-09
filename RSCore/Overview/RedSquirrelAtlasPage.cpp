@@ -11,6 +11,9 @@
 #include "RedSquirrelAtlas.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelGraphQueries.h"
+#include "RedSquirrelProcess.h"
+#include <chrono>
+#include <sstream>
 
 namespace redsquirrel
 {
@@ -346,6 +349,78 @@ namespace redsquirrel
 				Trim(start);
 				if (!start.rows.empty())
 					page.sections.push_back(std::move(start));
+
+				GoodAndWatch(modules, key);
+			}
+
+			// What is in good shape and what to keep an eye on, from the index and the recent history.
+			void GoodAndWatch(const std::map<std::string, ModuleFacts>& modules, const std::map<std::string, std::vector<std::string>>& key)
+			{
+				AtlasSection good{ "good", "Good aspects", "", {}, 0, "" };
+				AtlasSection watch{ "watch", "Watch", "", {}, 0, "" };
+				int testFiles = 0;
+				Statement tests = connection.Prepare("SELECT COUNT(*) FROM files WHERE repo_id = ? AND lower(rel_path) LIKE '%test%'");
+				tests.Bind(1, repositoryId);
+				if (tests.Step())
+					testFiles = static_cast<int>(tests.Int(0));
+				if (testFiles > 0)
+					good.rows.push_back({ "note", "", Plural(testFiles, "test file", "test files") + " in the repository", "", "", "", 0 });
+				std::string biggest;
+				int biggestSize = 0;
+				for (const auto& [module, facts] : modules)
+					if (RoleOf(module + "/") != "test" && facts.classes * 4 + facts.functions > biggestSize)
+					{
+						biggestSize = facts.classes * 4 + facts.functions;
+						biggest = module;
+					}
+				if (const auto found = key.find(biggest); found != key.end())
+					for (const std::string& name : found->second)
+						if (!name.empty())
+						{
+							good.rows.push_back(SymbolRow(name, name, "what the rest of " + biggest + " uses most: one place to read first"));
+							break;
+						}
+				if (!page.layers.empty() && !page.layers.back().modules.empty())
+					good.rows.push_back(ModuleRow(page.layers.back().modules.front(), "depends on nothing above it"));
+
+				Statement big = connection.Prepare("SELECT s.qualified_name, f.rel_path, s.start_line, s.end_line - s.start_line AS span FROM symbols s "
+					"JOIN files f ON f.id = s.file_id WHERE s.repo_id = ? AND s.is_definition = 1 AND s.kind IN ('function', 'method') "
+					"AND lower(f.rel_path) NOT LIKE '%test%' ORDER BY span DESC LIMIT 2");
+				big.Bind(1, repositoryId);
+				while (big.Step())
+				{
+					const std::string name = big.Text(0);
+					watch.rows.push_back(SymbolRow(name, name, std::to_string(big.Int(3) + 1) + " lines in one function", big.Text(1), static_cast<int>(big.Int(2))));
+				}
+				// The files changed most often lately: where the next bug is likeliest.
+				const ProcessResult log = RunProcess("git", { "log", "-n", "40", "--name-only", "--format=" }, root, {}, std::chrono::seconds(10));
+				if (log.Succeeded())
+				{
+					std::map<std::string, int> changes;
+					std::istringstream lines(log.output);
+					for (std::string line; std::getline(lines, line);)
+					{
+						if (!line.empty() && line.back() == '\r')
+							line.pop_back();
+						if (!line.empty())
+							++changes[line];
+					}
+					std::vector<std::pair<int, std::string>> often;
+					for (const auto& [path, count] : changes)
+						if (count >= 3)
+							often.emplace_back(-count, path);
+					std::sort(often.begin(), often.end());
+					for (std::size_t index = 0; index < often.size() && index < 2; ++index)
+						watch.rows.push_back(FileRow(often[index].second, "changed in " + std::to_string(-often[index].first) + " of the last 40 commits"));
+				}
+				for (AtlasRow& row : watch.rows)
+					row.tone = "watch";
+				for (AtlasRow& row : good.rows)
+					row.tone = "good";
+				if (!good.rows.empty())
+					page.sections.push_back(std::move(good));
+				if (!watch.rows.empty())
+					page.sections.push_back(std::move(watch));
 			}
 
 			// Rows of modules: each row uses only rows below it. Tests are left out; they use everything.
