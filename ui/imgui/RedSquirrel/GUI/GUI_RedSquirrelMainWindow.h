@@ -14,6 +14,7 @@
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "GUI_RedSquirrelDiffViewer.h"
 #include "GUI_RedSquirrelHomeScreen.h"
+#include "GUI_RedSquirrelHtmlCards.h"
 #include "GUI_RedSquirrelMemoryPanel.h"
 #include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelReviewKit.h"
@@ -46,7 +47,7 @@ namespace redsquirrel
 		static const std::vector<std::string>& TourScenes();
 		void ShowTourScene(const std::string& scene);
 		void EndTour();   // puts back what the tour changed (the companion's size, the theme)
-		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); }
+		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); htmlCards.SetCodeFont(font); }
 
 	private:
 		void PumpEvents();
@@ -64,6 +65,7 @@ namespace redsquirrel
 		RedSquirrelBridge& bridge;
 		std::unique_ptr<GUI_RedSquirrelThemeRuntime> theme;
 		GUI_RedSquirrelSettings settings;
+		GUI_RedSquirrelHtmlCards htmlCards;   // pages agents send with ui/show_html
 		GUI_RedSquirrelChat chat;
 		GUI_RedSquirrelCodeViewer code;
 		GUI_RedSquirrelNavigator navigator;

@@ -24,7 +24,11 @@ namespace redsquirrel::drey
     // A picture the host turned into a texture (PNG, or an SVG it rasterised itself).
     struct DreyImage
     {
+#ifdef IMGUI_HAS_TEXTURES
+        ImTextureRef texture;               // a reference: a texture the host just registered draws once the backend uploads it
+#else
         ImTextureID texture = ImTextureID{};
+#endif
         float       width   = 0.0f;
         float       height  = 0.0f;
     };

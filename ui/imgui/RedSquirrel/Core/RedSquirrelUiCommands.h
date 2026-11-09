@@ -14,11 +14,12 @@ namespace redsquirrel
 	// the requests once per frame on the UI thread.
 	struct UiRequest
 	{
-		std::string action;   // "open_file", "pin_file", "show_picture", "screenshot", "show_place" or "open_page"
+		std::string action;   // "open_file", "pin_file", "show_picture", "show_html", "screenshot", "show_place" or "open_page"
 		std::string path;     // open_file, pin_file: repository-relative
 		int line = 0;
 		std::string view;     // show_picture: an explain kind
-		std::string target;   // show_picture: what it is about; screenshot: when ("now", "delay:3", "event:answer_done")
+		std::string target;   // show_picture: what it is about; screenshot: when ("now", "delay:3", "event:answer_done"); show_html: the source
+		std::string html;     // show_html: the page (else path names a page file); view holds its title
 	};
 
 	class UiRequestQueue

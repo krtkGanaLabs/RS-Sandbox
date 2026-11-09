@@ -41,6 +41,20 @@ namespace redsquirrel
 		navigator.SetGoHome([this] { ShowPlace(4); });
 		ShowPlace(4);   // every launch starts at Home
 		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
+		htmlCards.SetOpenLink([this](const std::string& link)
+		{
+			// A card's link: a repository file opens in the code view, anything else is an Atlas page key. No web.
+			if (link.rfind("http:", 0) == 0 || link.rfind("https:", 0) == 0)
+				return;
+			const std::string relPath = link.substr(0, link.find('#'));
+			if (!relPath.empty() && InsideRoot(bridge.Session().Root(), relPath))
+			{
+				ShowPlace(0);
+				atlas.OpenFile(relPath, 0);
+			}
+			else
+				OpenKey(link);
+		});
 		memoryPanel.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		chat.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		// One selection across the panels: the PR's function on show is the Atlas's page and the side bar's file.
@@ -178,6 +192,12 @@ namespace redsquirrel
 				chat.PinFile(request.path);   // with no chat open, a new one starts with the file pinned
 			else if (request.action == "show_picture")
 				atlas.Explain(request.view, request.target);
+			else if (request.action == "show_html")
+			{
+				std::string problem;
+				if (!htmlCards.Show(bridge.Session().Root(), request.view, request.html, request.path, request.target, problem))
+					Log(LogLevel::Warning, "show_html: " + problem);
+			}
 			else if (request.action == "show_place")
 			{
 				static const std::map<std::string, int> kPlaces = { { "atlas", 0 }, { "pr", 1 }, { "memory", 2 }, { "home", 4 }, { "flows", 5 } };
@@ -726,6 +746,7 @@ namespace redsquirrel
 			settings.SetDockTarget(pageDock);
 		if (!standalone || frontPanel == 3)
 			{ const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Settings, placeColours); const PlaceColours placeScope(placeTheme); settings.Draw(placeTheme); }
+			htmlCards.Draw(current);
 		if (showHome && homeActive)
 		{
 			// The start page: on every launch and from the Home button. The Atlas, PR and Memory keep their own first views.

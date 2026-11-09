@@ -49,11 +49,17 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		EXPECT_NE(session.Commands().Run("open_file", { { "path", "../outside.cpp" } }, agent).error, "");
 		EXPECT_EQ(session.Commands().Run("show_picture", { { "view", "call_flow" }, { "target", "Home" } }, agent).error, "");
 		EXPECT_EQ(session.Commands().Run("pin_file", { { "path", "Axis.cpp" } }, agent).error, "");
+		EXPECT_EQ(session.Commands().Run("show_html", { { "title", "Picture" }, { "html", "<p>Hi</p><svg viewBox='0 0 4 4'></svg>" } }, agent).error, "");
+		EXPECT_NE(session.Commands().Run("show_html", { { "title", "Nothing" } }, agent).error, "");
+		EXPECT_NE(session.Commands().Run("show_html", { { "title", "Outside" }, { "file", "../outside.html" } }, agent).error, "");
 		const std::vector<UiRequest> requests = session.TakeUiRequests();
-		ASSERT_EQ(requests.size(), 3u);
+		ASSERT_EQ(requests.size(), 4u);
 		EXPECT_EQ(requests[0].path, "Axis.cpp");
 		EXPECT_EQ(requests[1].target, "Home");
 		EXPECT_EQ(requests[2].action, "pin_file");
+		EXPECT_EQ(requests[3].action, "show_html");
+		EXPECT_EQ(requests[3].view, "Picture");
+		EXPECT_EQ(requests[3].target, "agent");
 		EXPECT_TRUE(session.TakeUiRequests().empty());
 		session.SetLogDetail(ActivityDetail::Full);
 		EXPECT_EQ(RSCore::Instance().AppConfig().Get("log_detail").value_or(""), "full");

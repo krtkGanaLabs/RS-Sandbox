@@ -153,6 +153,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChangeSetCards.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelHtmlCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
 )
@@ -171,6 +172,21 @@ if(WIN32)
 endif()
 add_dependencies(RedSquirrelUI RedSquirrelEmbeddedAssets)
 target_link_libraries(RedSquirrelUI PUBLIC RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat)
+
+# --- Drey (beta): HTML cards with SVG pictures, for ui/show_html ---
+# ImGui is compiled into the executables, so Drey gets its headers only.
+option(REDSQUIRREL_WITH_DREY "Draw agents' HTML pages (ui/show_html) with beta/Drey" ON)
+set(REDSQUIRREL_DREY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../beta/Drey")
+if(REDSQUIRREL_WITH_DREY AND EXISTS "${REDSQUIRREL_DREY_DIR}/CMakeLists.txt")
+    add_library(RedSquirrelImGuiHeaders INTERFACE)
+    target_include_directories(RedSquirrelImGuiHeaders INTERFACE "${IMGUI_DIR}")
+    set(DREY_IMGUI_TARGET RedSquirrelImGuiHeaders CACHE STRING "" FORCE)
+    set(DREY_TINYXML2_TARGET RedSquirrelTinyXml CACHE STRING "" FORCE)
+    set(DREY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${REDSQUIRREL_DREY_DIR}" Drey)
+    target_link_libraries(RedSquirrelUI PUBLIC Drey)
+    target_compile_definitions(RedSquirrelUI PUBLIC REDSQUIRREL_WITH_DREY=1)
+endif()
 
 set(REDSQUIRREL_IMGUI_SOURCES
     "${IMGUI_DIR}/imgui.cpp"
