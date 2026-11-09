@@ -74,6 +74,7 @@ add_library(RSCore STATIC
     Cli/RedSquirrelHostSetup.cpp
     Cli/RedSquirrelMcpServer.cpp
     Command/RedSquirrelActivityLog.cpp
+    Command/RedSquirrelAdoCommands.cpp
     Command/RedSquirrelCodeCommands.cpp
     Command/RedSquirrelGitCommands.cpp
     Command/RedSquirrelMemoryCommands.cpp

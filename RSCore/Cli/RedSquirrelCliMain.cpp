@@ -24,6 +24,7 @@
 #endif
 
 #include "RSCore.h"
+#include "RedSquirrelAdoCommands.h"
 #include "RedSquirrelCliArguments.h"
 #include "RedSquirrelCliChat.h"
 #include "RedSquirrelCodeCommands.h"
@@ -299,6 +300,7 @@ int main(int argc, char** argv)
 		AddAtlasCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());
+		AddAdoCommands(registry, { core.GetDatabase(), repository.id, root });   // the copy the app synced; rs never reaches ADO itself
 		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows");   // every flow is a command too
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers, for a person at
 		// the command line. Started only when they may be needed, so a plain code question stays quick. Never for
