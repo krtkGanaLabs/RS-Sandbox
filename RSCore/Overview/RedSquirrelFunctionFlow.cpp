@@ -340,6 +340,11 @@ namespace redsquirrel
 			FlowStep& kept = flow.steps[places.front()];
 			kept.text = text + "  (" + std::to_string(places.size()) + " places)";
 			kept.column = widest + 1;
+			// Level with the middle of its places, so the lines fan in instead of all running up to the first one.
+			int rowSum = 0;
+			for (const std::size_t place : places)
+				rowSum += flow.steps[place].row;
+			kept.row = (rowSum / static_cast<int>(places.size()));
 			for (std::size_t place = 1; place < places.size(); ++place)
 			{
 				joinedInto[flow.steps[places[place]].id] = kept.id;

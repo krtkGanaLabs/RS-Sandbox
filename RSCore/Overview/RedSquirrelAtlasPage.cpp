@@ -301,9 +301,13 @@ namespace redsquirrel
 					std::string detail = Plural(facts.files, "file", "files");
 					if (const auto found = key.find(module); found != key.end())
 					{
-						detail += " · ";
-						for (std::size_t index = 0; index < found->second.size(); ++index)
-							detail += (index > 0 ? ", " : "") + found->second[index];
+						// Named classes only, each once: anonymous ones and repeats say nothing.
+						std::vector<std::string> named;
+						for (const std::string& name : found->second)
+							if (!name.empty() && std::find(named.begin(), named.end(), name) == named.end())
+								named.push_back(name);
+						for (std::size_t index = 0; index < named.size(); ++index)
+							detail += (index > 0 ? ", " : " · ") + named[index];
 					}
 					parts.rows.push_back(ModuleRow(module, detail));
 				}
