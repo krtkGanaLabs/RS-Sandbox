@@ -716,6 +716,64 @@ namespace redsquirrel
 	Token FooterTone() { return Token::SynKeyword; }
 	Token ContextTone() { return Token::Success; }
 
+	Rgba PlaceColour(Place place, bool dark)
+	{
+		// Hues far enough apart to tell at a glance, of like strength; a little deeper on the light theme.
+		const char* hex = place == Place::Atlas ? "#24A89B" : place == Place::Review ? "#8B6CF0" : place == Place::Memory ? "#D9962B"
+			: place == Place::Flows ? "#3FAE6A" : place == Place::Settings ? "#7C8BA6" : "#D2552B";
+		Rgba colour{};
+		ParseHex(hex, colour);
+		if (!dark)
+			colour = Mix(colour, Rgba{ 0.0f, 0.0f, 0.0f, 1.0f }, 0.18f);
+		return colour;
+	}
+
+	RedSquirrelTheme PlaceTheme(const RedSquirrelTheme& base, Place place, bool on)
+	{
+		if (!on || place == Place::Home || place == Place::Chat)
+			return base;
+		RedSquirrelTheme themed = base;
+		themed.colors[static_cast<std::size_t>(Token::Accent)] = PlaceColour(place, base.dark);
+		return themed;
+	}
+
+	PlaceColours::PlaceColours(const RedSquirrelTheme& placeTheme)
+	{
+		const ImVec4 accent = ToVec4(placeTheme.Get(Token::Accent));
+		ImGui::PushStyleColor(ImGuiCol_CheckMark, accent);
+		ImGui::PushStyleColor(ImGuiCol_SliderGrab, accent);
+		ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, accent);
+		ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, ImVec4(accent.x, accent.y, accent.z, 0.35f));
+		// Selected rows in lists and trees, in the place's colour rather than the copper.
+		ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(accent.x, accent.y, accent.z, 0.22f));
+		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(accent.x, accent.y, accent.z, 0.30f));
+		ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(accent.x, accent.y, accent.z, 0.38f));
+	}
+
+	PlaceColours::~PlaceColours()
+	{
+		ImGui::PopStyleColor(7);
+	}
+
+	bool PillButton(const RedSquirrelTheme& theme, const char* label, const Rgba& fill, float width)
+	{
+		const float height = ImGui::GetFrameHeight() + theme.metrics.Scaled(4.0f);
+		const float shown = width < 0.0f ? ImGui::GetContentRegionAvail().x : width;
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + shown, min.y + height);
+		const bool clicked = ImGui::InvisibleButton(label, ImVec2(shown, height));
+		const bool hovered = ImGui::IsItemHovered();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const Rgba ground = hovered ? Mix(fill, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f) : fill;
+		drawList->AddRectFilled(min, max, ToU32(ground), height * 0.5f);
+		const char* end = ImGui::FindRenderedTextEnd(label);
+		const ImVec2 size = ImGui::CalcTextSize(label, end);
+		drawList->AddText(ImVec2(min.x + (shown - size.x) * 0.5f, min.y + (height - size.y) * 0.5f), IM_COL32_WHITE, label, end);
+		if (hovered)
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+		return clicked;
+	}
+
 	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const std::vector<PromptPart>& contexts, const PromptPart& body,
 		const std::vector<PromptPart>& footers)
 	{

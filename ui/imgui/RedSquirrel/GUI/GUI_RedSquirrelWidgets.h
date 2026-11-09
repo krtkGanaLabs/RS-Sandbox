@@ -110,6 +110,24 @@ namespace redsquirrel
 	Token FooterTone();
 	Token ContextTone();   // context cards: pages and texts between the headers and the brief
 
+	// Each place has its own accent, so the colour alone tells where you are, as an OS gives each app its tint. Home
+	// and the chat keep the squirrel's copper. PlaceTheme is the base theme with that accent; off, the base itself.
+	enum class Place { Home, Atlas, Review, Memory, Flows, Settings, Chat };
+	Rgba PlaceColour(Place place, bool dark);
+	RedSquirrelTheme PlaceTheme(const RedSquirrelTheme& base, Place place, bool on);
+	// While a place is drawn: ImGui's own accent colours (check marks, sliders, selection) follow its accent too.
+	class PlaceColours
+	{
+	public:
+		explicit PlaceColours(const RedSquirrelTheme& placeTheme);
+		~PlaceColours();
+		PlaceColours(const PlaceColours&) = delete;
+		PlaceColours& operator=(const PlaceColours&) = delete;
+	};
+
+	// A filled capsule button in a colour of its own (New chat): white words on the colour, a little lighter on hover.
+	bool PillButton(const RedSquirrelTheme& theme, const char* label, const Rgba& fill, float width = -1.0f);
+
 	// How strongly the index-th of count items, newest first, is drawn: the newest at full strength, the oldest at
 	// about half, so a list of recent work reads newest to oldest at a glance.
 	float AgeFade(std::size_t index, std::size_t count);

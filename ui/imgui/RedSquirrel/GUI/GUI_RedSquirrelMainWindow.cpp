@@ -277,7 +277,9 @@ namespace redsquirrel
 			ImGui::SameLine((std::max)(centredX, leftEnd + groupGap));
 			ImGui::SetCursorPosY((height - tallest) * 0.5f);
 			int place = atHome || frontPanel > 2 || (flowsInCentre && showFlows) ? -1 : frontPanel;
-			if (SegmentedControl(current, "##place", places, 3, &place))
+			// The capsule takes the colour of the place it is on, so the header says where you are by colour too.
+			const Place shownPlace = place == 1 ? Place::Review : place == 2 ? Place::Memory : Place::Atlas;
+			if (SegmentedControl(PlaceTheme(current, shownPlace, settings.Appearance().placeColours), "##place", places, 3, &place))
 				ShowPlace(place);
 
 			// Right: the mode chip, what the index holds, Flows, the menu, Settings.
@@ -309,7 +311,7 @@ namespace redsquirrel
 			// Flows is a page of the reader's place, like Settings; its button shows the capsule while it is open.
 			const bool flowsFront = (frontPanel == 5 || flowsInCentre) && showFlows && !atHome;
 			if (flowsFront)
-				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(Mix(current.Get(Token::Surface2), current.Get(Token::Accent), 0.25f)));
+				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(Mix(current.Get(Token::Surface2), PlaceTheme(current, Place::Flows, settings.Appearance().placeColours).Get(Token::Accent), 0.3f)));
 			if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Flows"))
 				ShowPlace(5);
 			if (flowsFront)
@@ -520,6 +522,7 @@ namespace redsquirrel
 		// What shows follows RedSquirrelCapabilities: offline, the chat, run traces and flows are not drawn at all,
 		// and the reader takes the chat's place.
 		const bool withChat = RedSquirrelCapabilities::Chat();
+		const bool placeColours = settings.Appearance().placeColours;   // each place in its own accent
 		if (withChat)
 			tracePanel.Draw(current);
 		// Standalone, the Atlas and the PR panel share the reader's place and only the chosen one is drawn;
@@ -533,7 +536,7 @@ namespace redsquirrel
 		{
 			if (atlas.Visible())
 				plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
-			timed("Atlas", [&] { atlas.Draw(current); });
+			timed("Atlas", [&] { const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Atlas, placeColours); const PlaceColours placeScope(placeTheme); atlas.Draw(placeTheme); });
 		}
 		if (withChat && chat.ShowRequested())
 		{
@@ -563,7 +566,7 @@ namespace redsquirrel
 			else if (const ImGuiWindow* place = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Atlas")); place != nullptr)
 				flowEditor.SetDockTarget(place->DockId);
 			plainPanel(0.2f, withChat ? 0.55f : 1.0f);
-			flowEditor.Draw(current, &showFlows);
+			{ const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Flows, placeColours); const PlaceColours placeScope(placeTheme); flowEditor.Draw(placeTheme, &showFlows); }
 			if (!showFlows)
 			{
 				flowsInCentre = false;
@@ -594,14 +597,14 @@ namespace redsquirrel
 				if (standalone && pageDock != 0)
 					ImGui::SetNextWindowDockID(pageDock, ImGuiCond_Always);
 			}
-			timed("PR", [&] { reviewPanel.Draw(current, &showReview); });
+			timed("PR", [&] { const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Review, placeColours); const PlaceColours placeScope(placeTheme); reviewPanel.Draw(placeTheme, &showReview); });
 		}
 		if (drawMemory)
 		{
 			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
 			if (standalone && pageDock != 0)
 				ImGui::SetNextWindowDockID(pageDock, ImGuiCond_Always);
-			timed("Memory", [&] { memoryPanel.Draw(current, &showMemory); });
+			timed("Memory", [&] { const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Memory, placeColours); const PlaceColours placeScope(placeTheme); memoryPanel.Draw(placeTheme, &showMemory); });
 		}
 		if (focusPlace >= 0)
 		{
@@ -625,7 +628,7 @@ namespace redsquirrel
 		if (pageDock != 0)
 			settings.SetDockTarget(pageDock);
 		if (!standalone || frontPanel == 3)
-			settings.Draw(current);
+			{ const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Settings, placeColours); const PlaceColours placeScope(placeTheme); settings.Draw(placeTheme); }
 		if (showHome && homeActive)
 		{
 			// The start page: on every launch and from the Home button. The Atlas, PR and Memory keep their own first views.

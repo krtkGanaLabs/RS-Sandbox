@@ -46,6 +46,7 @@ namespace redsquirrel
 		bool showMascot = true;
 		bool reduceMotion = false;
 		bool lightTheme = false;   // the standalone app's colours: dark (the default) or light
+		bool placeColours = true;  // each place its own accent (Atlas teal, PR violet, ...); off: the squirrel's copper everywhere
 	};
 
 	// Providers, keys, model checks and appearance. UI thread only; all work goes

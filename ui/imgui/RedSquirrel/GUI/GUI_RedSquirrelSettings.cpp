@@ -557,6 +557,7 @@ namespace redsquirrel
 		appearance.followHostAccent = FlagOr(saved, "follow_host_accent", appearance.followHostAccent);
 		appearance.showMascot = FlagOr(saved, "show_mascot", appearance.showMascot);
 		appearance.reduceMotion = FlagOr(saved, "reduce_motion", appearance.reduceMotion);
+		appearance.placeColours = FlagOr(saved, "place_colours", appearance.placeColours);
 		appearance.lightTheme = FlagOr(saved, "light_theme", appearance.lightTheme);
 	}
 
@@ -568,6 +569,7 @@ namespace redsquirrel
 			{ "follow_host_accent", Flag(appearance.followHostAccent) },
 			{ "show_mascot", Flag(appearance.showMascot) },
 			{ "reduce_motion", Flag(appearance.reduceMotion) },
+			{ "place_colours", Flag(appearance.placeColours) },
 			{ "light_theme", Flag(appearance.lightTheme) } });
 		std::ofstream file(appearanceFile, std::ios::trunc);
 		file << updated;
@@ -803,6 +805,8 @@ namespace redsquirrel
 		changed |= SwitchRow(theme, "##hostAccent", "Use the host's accent colour", "Inside APACE, buttons and capsules take its colour.", &appearance.followHostAccent);
 		changed |= SwitchRow(theme, "##mascot", "Show the red squirrel", "The companion in the side bar and on Home.", &appearance.showMascot);
 		changed |= SwitchRow(theme, "##motion", "Reduce motion", "The squirrel and the capsules keep still; nothing glides.", &appearance.reduceMotion);
+		changed |= SwitchRow(theme, "##placeColours", "A colour for each place", "Atlas teal, PR violet, Memory amber, Flows green; Home and the chat keep "
+			"the squirrel's copper. Off: copper everywhere.", &appearance.placeColours);
 		if (changed)
 			SaveAppearance();
 	}
