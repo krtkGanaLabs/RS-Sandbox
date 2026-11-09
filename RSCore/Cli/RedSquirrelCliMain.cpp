@@ -34,6 +34,7 @@
 #include "RedSquirrelSeal.h"
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelSettingsCommands.h"
+#include "RedSquirrelFlowCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -291,6 +292,7 @@ int main(int argc, char** argv)
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root });
 		AddSettingsCommands(registry, core.AppConfig());
+		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows");   // every flow is a command too
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers, for a person at
 		// the command line. Started only when they may be needed, so a plain code question stays quick. Never for
 		// `rs mcp`: a host that wants another server connects to it itself, under its own trust settings, instead

@@ -71,7 +71,7 @@ add_library(RSCore STATIC
     Command/RedSquirrelGitCommands.cpp
     Command/RedSquirrelMemoryCommands.cpp
     Command/RedSquirrelSettingsCommands.cpp
-    Command/RedSquirrelViewCommands.cpp
+    Command/RedSquirrelViewCommands.cpp Command/RedSquirrelFlowCommands.cpp
     Command/RedSquirrelCommand.cpp
     Command/RedSquirrelCommandRegistry.cpp
     Common/RedSquirrelBase64.cpp

@@ -1,4 +1,5 @@
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelFlowCommands.h"
 
 #include <system_error>
 
@@ -77,6 +78,7 @@ namespace redsquirrel
 			return quick ? quick->CommitMessage(summary, files) : CommitMessage(summary, files);
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
+		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");   // the notebook line runs flows too
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root });
 		AddUiCommands(*commands, uiRequests, root);
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
