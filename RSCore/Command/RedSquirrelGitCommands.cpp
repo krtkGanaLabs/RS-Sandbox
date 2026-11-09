@@ -143,6 +143,71 @@ namespace redsquirrel
 				return result;
 			} });
 
+		registry.Add({ "git", "list_branches", "List the branches, local and from the server, newest first, with when each last changed.",
+			{ TextParameter("match", "Only branches whose name holds this text", false) },
+			CommandTier::Navigate, [root](const Json& arguments)
+			{
+				CommandResult result = ReadGit(root, { "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)\t%(committerdate:relative)",
+					"refs/heads", "refs/remotes" }, "No branches");
+				if (!result.error.empty())
+					return result;
+				const std::string match = arguments["match"].get<std::string>();
+				std::string text;
+				Json names = Json::array();
+				std::size_t start = 0;
+				while (start < result.text.size())
+				{
+					std::size_t end = result.text.find('\n', start);
+					if (end == std::string::npos)
+						end = result.text.size();
+					const std::string line = result.text.substr(start, end - start);
+					start = end + 1;
+					const std::string name = line.substr(0, line.find('\t'));
+					const bool symbolic = name.size() >= 5 && name.compare(name.size() - 5, 5, "/HEAD") == 0;   // origin/HEAD points at another
+					if (name.empty() || symbolic || (!match.empty() && name.find(match) == std::string::npos))
+						continue;
+					names.push_back(name);
+					text += name + (line.find('\t') != std::string::npos ? "  (" + line.substr(line.find('\t') + 1) + ")" : "") + "\n";
+				}
+				result.text = text.empty() ? "No branches" + (match.empty() ? std::string() : " with " + match) : text;
+				result.data = { { "branches", names } };
+				return result;
+			} });
+
+		registry.Add({ "git", "fetch", "Bring the server's branches up to date (git fetch --prune); the working copy is not touched.", {},
+			CommandTier::Navigate, [root](const Json&)
+			{
+				const ProcessResult run = RunProcess("git", { "fetch", "--all", "--prune", "--quiet" }, root);
+				if (!run.Succeeded())
+					return CommandResult::Failed(run.errors.empty() ? "git fetch failed" : run.errors.substr(0, 400));
+				CommandResult result;
+				result.text = "Fetched: the server's branches are up to date.";
+				return result;
+			} });
+
+		registry.Add({ "git", "create_branch", "Make a local branch at a branch or commit, without switching to it (to review a pull request on its own branch).",
+			{ TextParameter("name", "The new branch, e.g. review/feature-timing", true), TextParameter("from", "The branch or commit it starts at", true) },
+			CommandTier::Change, [root](const Json& arguments)
+			{
+				const std::string name = arguments["name"].get<std::string>();
+				const std::string from = arguments["from"].get<std::string>();
+				if (const std::string problem = RefProblem(from); !problem.empty())
+					return CommandResult::Failed(problem);
+				const ProcessResult valid = RunProcess("git", { "check-ref-format", "--branch", name }, root);
+				if (!IsSafeRef(name) || !valid.Succeeded())
+					return CommandResult::Failed("Not a valid branch name: " + name);
+				const ProcessResult exists = RunProcess("git", { "rev-parse", "--verify", "--quiet", "refs/heads/" + name }, root);
+				if (exists.Succeeded())
+					return CommandResult::Failed("A branch called " + name + " is there already");
+				const ProcessResult run = RunProcess("git", { "branch", "--no-track", name, from }, root);
+				if (!run.Succeeded())
+					return CommandResult::Failed(run.errors.empty() ? "git branch failed" : run.errors.substr(0, 400));
+				CommandResult result;
+				result.text = "Made the branch " + name + " at " + from + "; nothing was switched.";
+				result.data = { { "branch", name }, { "from", from } };
+				return result;
+			} });
+
 		registry.Add({ "git", "apply_diff", "Apply an approved unified diff as one commit on a generated llmgen/ branch.",
 			{ { "diff", ParameterKind::Text, "A summary line, then the unified diff (--- a/path, +++ b/path, @@ hunks)", true, {}, {}, {}, {} } },
 			CommandTier::Approve, [root, applyMode, wording](const Json& arguments)
