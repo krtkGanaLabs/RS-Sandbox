@@ -139,6 +139,7 @@ namespace redsquirrel
 		const std::string question(input.data());
 		if (question.empty() || repoId.empty())
 			return;   // while a step works, the service turns the message into a note for it
+		WorkState::Instance().RememberPrompt("chat", question);
 		if (question.rfind("/review", 0) == 0)
 		{
 			std::fill(input.begin(), input.end(), '\0');

@@ -217,7 +217,9 @@ namespace redsquirrel
 			ImGui::Spacing();
 			if (ImGui::Button(ICON_FA_COPY "  Copy"))
 			{
-				ImGui::SetClipboardText(make(size == 1, askPage).c_str());
+				const std::string brief = make(size == 1, askPage);
+				ImGui::SetClipboardText(brief.c_str());
+				WorkState::Instance().RememberPrompt("brief", brief);   // Memory lists it under Recent prompts
 				copiedAt = ImGui::GetTime();
 				copied = true;
 				ImGui::CloseCurrentPopup();

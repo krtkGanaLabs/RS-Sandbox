@@ -73,6 +73,24 @@ namespace redsquirrel
 		changedAt = std::chrono::steady_clock::now();
 	}
 
+	void WorkState::RememberPrompt(const std::string& kind, const std::string& text)
+	{
+		if (text.empty())
+			return;
+		nlohmann::json kept = nlohmann::json::array();
+		kept.push_back({ { "kind", kind }, { "text", text.substr(0, 4000) }, { "when", Now() } });
+		for (const nlohmann::json& prompt : Prompts())
+			if (prompt.value("text", "") != text && kept.size() < 20)
+				kept.push_back(prompt);
+		Put("prompts", std::move(kept));
+	}
+
+	nlohmann::json WorkState::Prompts() const
+	{
+		const nlohmann::json prompts = Get("prompts");
+		return (prompts.is_array() ? prompts : nlohmann::json::array());
+	}
+
 	nlohmann::json WorkState::Get(const std::string& name) const
 	{
 		return (blobs.contains(name) ? blobs.at(name) : nlohmann::json());

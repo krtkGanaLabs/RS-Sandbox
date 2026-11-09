@@ -757,7 +757,7 @@ namespace redsquirrel
 			}
 			// A qualified name too long for the card shows its own part ("load_backend"), never broken in the middle of a word.
 			std::string shownTitle = card.title;
-			if (const std::size_t split = shownTitle.rfind("::"); split != std::string::npos && ImGui::CalcTextSize(shownTitle.c_str()).x > width - pad * 2.0f)
+			if (const std::size_t split = shownTitle.rfind("::"); split != std::string::npos && shownTitle.find(' ') == std::string::npos && ImGui::CalcTextSize(shownTitle.c_str()).x > width - pad * 2.0f)
 				shownTitle = shownTitle.substr(split + 2);
 			ImGui::TextUnformatted(shownTitle.c_str());
 			if (titleFont != nullptr)

@@ -252,18 +252,113 @@ namespace redsquirrel
 		else if (clicked == 2 && notes > 0)
 			Select(Kind::Note, bridge.Notes(repoId).List().front().id);
 
-		// The same recent work as the Atlas home and the Files tab.
-		const std::vector<RecentItem> recent = WorkState::Instance().Recent({}, 8);
-		if (!recent.empty())
+		DrawPrompts(theme);
+	}
+
+	// Memory is about what goes to a model, so its first view ends with the prompts: the ones sent or copied lately,
+	// then cards the person keeps for reuse. A click copies a card; right-click pins a recent one or removes a card.
+	void GUI_RedSquirrelMemoryPanel::DrawPrompts(const RedSquirrelTheme& theme)
+	{
+		const auto firstLine = [](const std::string& text)
 		{
+			std::string line = text.substr(0, text.find('\n'));
+			for (const char mark : { '#', '>', '*' })
+				while (!line.empty() && (line.front() == mark || line.front() == ' '))
+					line.erase(line.begin());
+			return (line.size() > 80 ? line.substr(0, 77) + "..." : line);
+		};
+		const auto copy = [&](const std::string& text)
+		{
+			ImGui::SetClipboardText(text.c_str());
+			copiedAt = ImGui::GetTime();
+		};
+		WorkState& work = WorkState::Instance();
+
+		const nlohmann::json prompts = work.Prompts();
+		ImGui::Spacing();
+		SectionTitle(theme, "Recent prompts");
+		if (prompts.empty())
+			TextDisabledWrapped("Questions you send in the chat and briefs you copy for an agent appear here, newest first.");
+		else
+		{
+			std::vector<GridCard> cards;
+			for (std::size_t index = 0; index < prompts.size() && index < 8; ++index)
+			{
+				const nlohmann::json& prompt = prompts[index];
+				const std::string text = prompt.value("text", "");
+				cards.push_back({ firstLine(text), prompt.value("kind", "") == "chat" ? "chat" : "for an agent",
+					std::to_string(text.size() / 4) + " tokens · click to copy", "", Token::Border, {} });
+			}
+			const int clicked = CardGrid(theme, "##recentPrompts", cards, 240.0f);
+			if (clicked >= 0)
+				copy(prompts[static_cast<std::size_t>(clicked)].value("text", ""));
+		}
+
+		// The person's own cards: prompts they reuse, kept with the repository's work.
+		nlohmann::json kept = work.Get("cards");
+		if (!kept.is_array())
+			kept = nlohmann::json::array();
+		ImGui::Spacing();
+		SectionTitle(theme, "Your cards");
+		std::vector<GridCard> cards;
+		for (const nlohmann::json& card : kept)
+			cards.push_back({ card.value("title", "Card"), "card", firstLine(card.value("text", "")), "", Token::Border, {} });
+		cards.push_back({ ICON_FA_PLUS "  Add a card", "", "A prompt or a checklist you reuse: one click copies it.", "", Token::Accent, {} });
+		const int clicked = CardGrid(theme, "##ownCards", cards, 240.0f);
+		if (clicked >= 0 && clicked < static_cast<int>(kept.size()))
+			copy(kept[static_cast<std::size_t>(clicked)].value("text", ""));
+		else if (clicked == static_cast<int>(kept.size()))
+		{
+			cardTitle[0] = '\0';
+			cardText[0] = '\0';
+			ImGui::OpenPopup("Add a card");
+		}
+		if (!kept.empty())
+		{
+			// Remove one: a small row under the cards, so a click on a card always copies.
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+			ImGui::TextUnformatted("Remove:");
+			ImGui::PopStyleColor();
+			for (std::size_t index = 0; index < kept.size(); ++index)
+			{
+				ImGui::SameLine();
+				ImGui::PushID(static_cast<int>(index));
+				if (ImGui::SmallButton((ICON_FA_XMARK " " + kept[index].value("title", "Card")).c_str()))
+				{
+					kept.erase(kept.begin() + static_cast<long>(index));
+					work.Put("cards", kept);
+					ImGui::PopID();
+					break;
+				}
+				ImGui::PopID();
+			}
+		}
+		if (ImGui::GetTime() - copiedAt < 2.0)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied");
+
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(480.0f), 0.0f));
+		if (ImGui::BeginPopupModal("Add a card", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
+		{
+			ImGui::TextUnformatted("Name");
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::InputTextWithHint("##cardTitle", "Review checklist", cardTitle.data(), cardTitle.size());
+			ImGui::TextUnformatted("Text");
+			ImGui::InputTextMultiline("##cardText", cardText.data(), cardText.size(), ImVec2(-1.0f, theme.metrics.Scaled(160.0f)));
+			if (!prompts.empty() && ImGui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Use the last prompt"))
+				std::snprintf(cardText.data(), cardText.size(), "%s", prompts[0].value("text", "").c_str());
 			ImGui::Spacing();
-			SectionTitle(theme, "Recent work");
-			std::vector<GridCard> recentCards;
-			for (const RecentItem& item : recent)
-				recentCards.push_back({ item.title, item.kind, item.detail, "", Token::Border, {} });
-			const int open = CardGrid(theme, "##recentWork", recentCards, 220.0f);
-			if (open >= 0 && openKey)
-				openKey(recent[static_cast<std::size_t>(open)].key);
+			ImGui::BeginDisabled(cardText[0] == '\0');
+			if (ImGui::Button(ICON_FA_PLUS "  Add"))
+			{
+				kept.push_back({ { "title", cardTitle[0] == '\0' ? firstLine(cardText.data()) : std::string(cardTitle.data()) }, { "text", std::string(cardText.data()) } });
+				work.Put("cards", kept);
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			if (ImGui::Button("Cancel"))
+				ImGui::CloseCurrentPopup();
+			ImGui::EndPopup();
 		}
 	}
 

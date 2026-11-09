@@ -37,6 +37,9 @@ namespace redsquirrel
 		void SaveIfDue();   // once a frame: writes when something changed and a moment has passed
 		void SaveNow();
 		std::string LastSaved() const;   // "saved 12 s ago", for the status line
+		// Prompts the person sent or copied lately (a chat question, a brief for an agent), newest first, at most 20.
+		void RememberPrompt(const std::string& kind, const std::string& text);
+		nlohmann::json Prompts() const;   // [{kind, text, when}]
 
 	private:
 		std::filesystem::path folder;

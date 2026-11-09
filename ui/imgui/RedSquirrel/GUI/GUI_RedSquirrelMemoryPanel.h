@@ -49,6 +49,10 @@ namespace redsquirrel
 		PromptContext editing;
 		std::string noteText;              // the note being edited
 		bool notePreview = true;
+		void DrawPrompts(const RedSquirrelTheme& theme);   // recent prompts, then the person's own cards
+		std::array<char, 96> cardTitle{};
+		std::array<char, 4096> cardText{};
+		double copiedAt = -10.0;
 		std::vector<MarkdownBlock> noteBlocks;
 		std::vector<MarkdownBlock> chatBlocks;
 		std::string message;
