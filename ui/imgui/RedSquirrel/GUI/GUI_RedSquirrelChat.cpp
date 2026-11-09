@@ -2,6 +2,7 @@
 #include "RedSquirrelWorkState.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <cstring>
 #include <map>
 #include <sstream>
@@ -172,7 +173,9 @@ namespace redsquirrel
 			timeline.AddNotice(sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
 			return;
 		}
-		if (!RedSquirrelCapabilities::Chat())
+		const auto flows = session.Flows();
+		const bool offlineFlow = std::any_of(flows.begin(), flows.end(), [&](const FlowEntry& flow) { return flow.name == selectedFlow && !flow.needsModel; });
+		if (!RedSquirrelCapabilities::Chat() && !offlineFlow)
 		{
 			AskOffline(question);   // no model: the index answers, as cards
 			return;
@@ -371,8 +374,12 @@ namespace redsquirrel
 	{
 		if (conversationId.empty())
 		{
-			timeline.AddNotice("Start or open a chat first, then pin " + relPath + ".");
-			return;
+			// No chat open: a new one starts with the file pinned, so the pin is never lost.
+			if (!session.IsOpen())
+				return;
+			conversationId = session.Conversations().Create(session.RepositoryId(), "About " + std::filesystem::path(relPath).filename().string()).id;
+			ResetView();
+			showRequested = true;
 		}
 		bridge.AddPin(conversationId, relPath);
 		timeline.AddNotice("Pinned " + relPath + " for this chat.");
@@ -1632,7 +1639,10 @@ namespace redsquirrel
 			{ "Auto", ICON_FA_WAND_MAGIC_SPARKLES, Token::SynKeyword, "Ask or Build, chosen for each message", true },
 		};
 		const bool connected = RedSquirrelCapabilities::Chat();
-		const std::string current = connected ? selectedFlow : std::string("Ask");
+		// Offline the chat asks the index, unless a flow that needs no model was chosen.
+		const auto flows = session.IsOpen() ? session.Flows() : std::vector<FlowEntry>{};
+		const bool offlineFlow = std::any_of(flows.begin(), flows.end(), [&](const FlowEntry& flow) { return flow.name == selectedFlow && !flow.needsModel; });
+		const std::string current = connected || offlineFlow ? selectedFlow : std::string("Ask");
 		const Mode* shown = nullptr;
 		for (const Mode& mode : kModes)
 			if (current == mode.name)
@@ -1674,19 +1684,24 @@ namespace redsquirrel
 			row(mode.name, mode.icon, connected ? mode.tone : Token::Success, mode.what, connected || !mode.needsModel);
 		if (session.IsOpen())
 		{
-			bool heading = false;
-			for (const FlowEntry& flow : session.Flows())
+			// The flows by section, in a list of their own that scrolls; offline the ones without a model step still run.
+			ImGui::Separator();
+			ImGui::TextDisabled("Flows");
+			ImGui::BeginChild("##modeFlows", ImVec2(0.0f, theme.metrics.Scaled(300.0f)));
+			std::string section;
+			for (const FlowEntry& flow : flows)
 			{
 				if (flow.name == "Ask" || flow.name == "Build")
 					continue;
-				if (!heading)
+				if (flow.section != section)
 				{
-					ImGui::Separator();
-					ImGui::TextDisabled("Flows");
-					heading = true;
+					section = flow.section;
+					ImGui::TextDisabled("%s", section.c_str());
 				}
-				row(flow.name.c_str(), ICON_FA_DIAGRAM_PROJECT, Token::SynType, flow.description.empty() ? "a flow of agents" : flow.description.c_str(), connected);
+				row(flow.name.c_str(), flow.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT, Token::SynType,
+					flow.description.empty() ? "a flow of steps" : flow.description.c_str(), connected || !flow.needsModel);
 			}
+			ImGui::EndChild();
 		}
 		ImGui::Separator();
 		ImGui::TextDisabled(ICON_FA_TERMINAL "  / at the start of the box: every tool, by area");
