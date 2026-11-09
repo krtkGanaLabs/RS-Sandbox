@@ -1,0 +1,55 @@
+<div class="grid">
+<rs-card size="wide" title="What this repository is">
+<p><b>llama.cpp</b> is an LLM inference library written in C and C++. It has 1426 files with code, 2825 classes and 88 parts.</p>
+<p>The core sits in <code>ggml/src</code> and <code>src</code>, with <code>include</code> and <code>ggml/include</code> as the shared interfaces. Programs live in <code>app</code> and <code>examples</code>.</p>
+</rs-card>
+<rs-card size="half" title="Where to start">
+<ul>
+<li><rs-code name="NodeContext">NodeContext</rs-code> in <code>ggml/src</code>: what the rest of ggml/src uses most.</li>
+<li><rs-code name="llama_model_base">llama_model_base</rs-code> and <rs-code name="llm_graph_context">llm_graph_context</rs-code> in <code>src</code>.</li>
+<li>Program mains: <code>app/llama.cpp</code> and <code>examples/batched/batched.cpp</code>.</li>
+</ul>
+<p><span class="ok">92 test files</span> in the repository give a safety net.</p>
+</rs-card>
+<rs-card size="half" title="Keep in mind">
+<ul>
+<li><span class="warn"><rs-code name="load_cl_kernels">load_cl_kernels</rs-code></span> is 5637 lines in one function.</li>
+<li><span class="warn"><rs-code name="ggml_cl_mul_mat">ggml_cl_mul_mat</rs-code></span> is 3546 lines in one function.</li>
+<li><code>ggml/src/ggml-backend-reg.cpp</code> changed in 3 of the last 40 commits.</li>
+<li>Almost all graphs in <code>src/models</code> need sqrtf, so include cmath globally.</li>
+</ul>
+</rs-card>
+<rs-card size="small" title="ggml/src">
+<p>595 files, used by <code>tests</code> and <code>tools/tuning</code>. Key: <rs-code name="NodeContext">NodeContext</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="src">
+<p>65 files. Key: <rs-code name="llm_graph_context">llm_graph_context</rs-code>, <rs-code name="llama_model_base">llama_model_base</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="src/models">
+<p>176 files, model graphs. Key: <rs-code name="graph">graph</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="common">
+<p>58 files of shared helpers. Key: <rs-code name="common_arg">common_arg</rs-code>, <rs-code name="common_json">common_json</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="common/jinja">
+<p>A Jinja template engine in C++, 14 files. Key: <rs-code name="parser">parser</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="include">
+<p>2 header files used by <code>app</code>, <code>common</code> and 34 more. Key: <rs-code name="llama_sampler_i">llama_sampler_i</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="ggml/include">
+<p>16 headers of the GGML tensor library. Documentation is still a work in progress.</p>
+</rs-card>
+<rs-card size="small" title="common/parsers">
+<p>22 files used by <code>common</code>. Key: <rs-code name="gemma4_model_turn_builder">gemma4_model_turn_builder</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="pocs/vdot">
+<p>3 files that nothing else includes. Key: <rs-code name="Stat">Stat</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="app">
+<p>3 program files that nothing else includes. Key: <rs-code name="command">command</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="benches/dgx-spark">
+<p>1 benchmark file that depends on nothing else in the repository.</p>
+</rs-card>
+</div>

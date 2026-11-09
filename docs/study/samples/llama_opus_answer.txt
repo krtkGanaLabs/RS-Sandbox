@@ -1,0 +1,30 @@
+[overview]
+llama.cpp does LLM inference in C/C++, with 1426 files of code, 2825 classes and 88 parts. The tensor work lives in `ggml/src` on top of `ggml/include`, while `src` and `src/models` build the model graphs behind the `include` headers that `common` and the programs use. Programs such as `app/llama.cpp` and the ones under `examples` are the entry points. There are 92 test files, but a few very long functions such as `load_cl_kernels` need care.
+[overview.start]
+Begin with `app/llama.cpp` or a small program such as `examples/batched/batched.cpp` to follow a main from start to end. In `ggml/src`, read `NodeContext` first, since it is what the rest of that part uses most.
+[overview.watch]
+`load_cl_kernels` runs 5637 lines and `ggml_cl_mul_mat` 3546 lines in one function, so change them in small steps. `ggml/src/ggml-backend-reg.cpp` changed in 3 of the last 40 commits, so check its recent history first.
+[part:ggml/src]
+The ggml tensor library code, with `NodeContext` and `ggml_backend_opencl_context`, used by `tests` and `tools/tuning`.
+[part:src]
+The main library, with `llama_model_loader`, `llama_model_base` and `llm_graph_context`, used by `common` and `tests`.
+[part:src/models]
+Model graph code in 176 files, built around `graph` and `llm_build_delta_net_base`, nearly all needing `sqrtf`.
+[part:common]
+Shared code for arguments and parsing, with `common_arg`, `common_json` and `common_peg_parser_builder`.
+[part:common/jinja]
+A C++ Jinja template engine inspired by huggingface.js, with `parser`, `func_args` and `string`.
+[part:include]
+Two header files used by `app`, `common`, `examples/batched` and 34 more, defining `llama_sampler_i`.
+[part:ggml/include]
+The GGML Tensor Library headers, 16 files whose documentation is still a work in progress.
+[part:common/parsers]
+Parsers used by `common`, such as `gemma4_model_turn_builder`, building on `common` and `ggml/include`.
+[part:pocs/vdot]
+A three-file part with `Stat`, built on `ggml/include` and included by nothing else.
+[part:app]
+The `app/llama.cpp` program with `command`, built on `common` and `include` and included by nothing else.
+[part:.]
+The repository root, 8 files describing LLM inference in C/C++.
+[part:benches/dgx-spark]
+A single-file bench that needs no other part and that nothing else includes.

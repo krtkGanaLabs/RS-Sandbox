@@ -1,0 +1,44 @@
+[overview]
+llama.cpp is an LLM inference library written in C and C++, with 1426 files of code, 2825 classes and 88 parts. The core sits in `ggml/src` and `src`, with `include` and `ggml/include` as the shared interfaces. Programs live in `app` and `examples`.
+
+[overview.start]
+Start with `NodeContext` in ggml/src, which the rest of ggml/src uses most, and with `llama_model_base` and `llm_graph_context` in src. Then read the main of `app/llama.cpp` or `examples/batched/batched.cpp` to see how a program uses the library.
+
+[overview.watch]
+`load_cl_kernels` is 5637 lines in one function and `ggml_cl_mul_mat` is 3546 lines in one function, so change them with care. `ggml/src/ggml-backend-reg.cpp` changed in 3 of the last 40 commits. Almost all graphs in `src/models` need sqrtf, so include cmath globally.
+
+[part:ggml/src]
+Source of the ggml library (595 files), used by `tests` and `tools/tuning`; key classes `NodeContext` and `ggml_backend_opencl_context`.
+
+[part:src]
+Core library source (65 files) with key classes `llm_graph_context` and `llama_model_base`.
+
+[part:src/models]
+Model graph code (176 files); key classes `graph` and `llm_build_delta_net_base`.
+
+[part:common]
+Shared helper code (58 files); key classes `common_peg_parser_builder`, `common_json` and `common_arg`.
+
+[part:common/jinja]
+A Jinja template engine in C++ (14 files); key classes `func_args`, `parser` and `string`.
+
+[part:include]
+Header files (2 files) used by `app`, `common`, `examples/batched` and 34 more; key class `llama_sampler_i`.
+
+[part:ggml/include]
+Headers of the GGML tensor library (16 files), whose documentation is still a work in progress.
+
+[part:common/parsers]
+Parser code (22 files) used by `common`; key class `gemma4_model_turn_builder`.
+
+[part:pocs/vdot]
+Proof-of-concept code (3 files) that nothing else includes; key class `Stat`.
+
+[part:app]
+Program code (3 files) that nothing else includes; key class `command`.
+
+[part:.]
+Top-level files (8 files), described as LLM inference in C/C++.
+
+[part:benches/dgx-spark]
+Benchmark code (1 file) that depends on no other part.

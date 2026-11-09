@@ -1,0 +1,46 @@
+<rs-card size="wide" title="GEAR">
+<p><b>GEAR</b> stands for General Execution &amp; Application Runtime. The README describes a repository with 27 files with code, 13 classes and 9 parts.</p>
+<p><rs-code name="Src/Application">Src/Application</rs-code> sits on top and builds on <code>Src/GUI</code>, <code>Src/Logger</code> and <code>Src/Platform</code>. <code>Tests</code> builds on <code>Src/Logger</code>, and <code>Src</code> builds on <code>Src/Application</code>.</p>
+</rs-card>
+<div class="grid">
+<rs-card size="half" title="Where to start">
+<ul>
+<li><rs-link page="file:Src/Main.cpp">Src/Main.cpp</rs-link> - a program's main</li>
+<li><rs-code name="gear::Application::Init">gear::Application::Init</rs-code> - brings 14 functions together</li>
+<li><rs-code name="gear::GuiLayer::ShowLoggerWindow">gear::GuiLayer::ShowLoggerWindow</rs-code> - brings 7 functions together</li>
+<li><rs-code name="LogToFile::Write">LogToFile::Write</rs-code> - brings 5 functions together</li>
+</ul>
+</rs-card>
+<rs-card size="half" title="Keep in mind">
+<p class="warn"><rs-code name="gear::GuiLayer::RenderCustomTitleBar">gear::GuiLayer::RenderCustomTitleBar</rs-code> has 391 lines in one function.</p>
+<p class="warn"><rs-code name="gear::GuiLayer::ShowPixelInspector">gear::GuiLayer::ShowPixelInspector</rs-code> has 285 lines in one function.</p>
+<p class="ok">3 test files in the repository. <rs-code name="LogToFile">LogToFile</rs-code> is what the rest of <code>Src/Logger</code> uses most. <code>Assets/Fonts</code> depends on nothing above it.</p>
+</rs-card>
+<rs-card size="small" title="Src/Logger">
+<p>Library used by <code>Src/Application</code>, <code>Src/GUI</code> and <code>Tests</code>. Key classes: <rs-code name="LogToFile">LogToFile</rs-code>, <rs-code name="Logger">Logger</rs-code>, <rs-code name="LogMessage">LogMessage</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="Src/GUI">
+<p>Library used by <code>Src/Application</code>; builds on <code>Src/Logger</code> and <code>Src/Platform</code>. Key class: <rs-code name="GuiLayer">GuiLayer</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="Src/Platform">
+<p>Library used by <code>Src/Application</code> and <code>Src/GUI</code>; needs no other part. Key class: <rs-code name="WindowRegistry">WindowRegistry</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="Src/Application">
+<p>Library used by <code>Src</code>; builds on <code>Src/GUI</code>, <code>Src/Logger</code> and <code>Src/Platform</code>. Key class: <rs-code name="Application">Application</rs-code>.</p>
+</rs-card>
+<rs-card size="small" title="Tests">
+<p>Two files. Nothing else includes it; it builds on <code>Src/Logger</code>.</p>
+</rs-card>
+<rs-card size="small" title="Src">
+<p>Two files. Nothing else includes it; it builds on <code>Src/Application</code>.</p>
+</rs-card>
+<rs-card size="small" title="Repository root">
+<p>Two files, described as GEAR - General Execution &amp; Application Runtime.</p>
+</rs-card>
+<rs-card size="small" title="Assets/Fonts">
+<p>One file. Nothing else includes it; it needs no other part.</p>
+</rs-card>
+<rs-card size="small" title="Docs">
+<p>Two files. Nothing else includes it; it needs no other part.</p>
+</rs-card>
+</div>

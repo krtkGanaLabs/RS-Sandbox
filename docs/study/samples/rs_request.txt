@@ -1,0 +1,64 @@
+[overview] size: wide; shown in the top of the Atlas overview, across the whole panel.
+Facts:
+RedSquirrel (From the README · 367 files with code · 456 classes · 29 parts)
+A C++ code assistant for large C++ codebases. A local index (tree-sitter, SQLite) does the heavy lifting; models (Claude, Copilot, a local chat-completions server) are only asked what the index cannot answer. Runs as a standalone Dear ImGui app, as an APACE plugin, and as `rs` / `rs mcp` for CLI agents.
+Main parts: ui/imgui - `main.cpp` opens a GLFW and OpenGL 3 window (as APACE does), so the app builds on Windows, Linux and macOS. `RedSquirrelBridge` starts RSCore and answers the panels' requests on...; RSCore/Overview - Used by `RSCore`, `RSCore/Chat`, `RSCore/Command` and 4 more; it builds on `RSCore/Common`, `RSCore/Git`, `RSCore/Llm` and 2 more.; RSCore/Tests - Nothing else includes it; it builds on `RSCore`, `RSCore/Agent`, `RSCore/Chat` and 12 more.; RSCore/Index - Used by `RSCore`, `RSCore/Review`, `RSCore/Storage` and 2 more; it builds on `RSCore/Common`, `RSCore/Overview` and `RSCore/Storage`.; RSCore/Storage - Used by `RSCore`, `RSCore/Chat`, `RSCore/Cli` and 7 more; it builds on `RSCore/Common`, `RSCore/Index` and `RSCore/Llm`.; RSCore/Flow - Used by `RSCore`, `RSCore/Agent`, `RSCore/Chat` and 2 more; it builds on `RSCore/Common` and `RSCore/Storage`.; RSCore/Llm - Used by `RSCore/Agent`, `RSCore/Chat`, `RSCore/Cli` and 7 more; it builds on `RSCore/Common` and `RSCore/Git`.; RSCore/Chat - Used by `RSCore/Cli`, `RSCore/Tests` and `ui/imgui`; it builds on `RSCore/Agent`, `RSCore/Command`, `RSCore/Common` and 6 more.; RSCore/Retrieval - Used by `RSCore/Chat`, `RSCore/Cli`, `RSCore/Command` and 3 more; it builds on `RSCore/Common`, `RSCore/Overview` and `RSCore/Storage`.; RSCore/Git - Used by `RSCore/Chat`, `RSCore/Cli`, `RSCore/Command` and 6 more; it builds on `RSCore/Common`.; RSCore/Command - Used by `RSCore/Chat`, `RSCore/Cli`, `RSCore/Mcp` and 2 more; it builds on `RSCore/Agent`, `RSCore/Common`, `RSCore/Flow` and 6 more.; RSCore/Common - Used by `RSCore`, `RSCore/Agent`, `RSCore/Chat` and 12 more; it needs no other part.
+Where to start reading: RSCore/Cli/RedSquirrelCliMain.cpp - a program's main; ui/imgui/main.cpp - a program's main; ui/imgui/standalone_host.cpp - a program's main; ui/imgui/tools/graphshot.cpp - a program's main; ui/imgui/tools/panelshot.cpp - a program's main; ui/imgui/tools/shot.cpp - a program's main; redsquirrel::GUI_RedSquirrelMainWindow::DrawWindows - brings 60 functions together; redsquirrel::GUI_RedSquirrelMainWindow::Start - brings 58 functions together; redsquirrel::RedSquirrelCoreSession::Open - brings 42 functions together
+Good aspects: 62 test files in the repository; RedSquirrelTheme - what the rest of ui/imgui uses most: one place to read first; RSCore/Common - depends on nothing above it
+Watch: redsquirrel::GUI_RedSquirrelFlowEditor::DrawCanvas - 324 lines in one function; redsquirrel::GUI_RedSquirrelReviewPanel::DrawSideBySide - 321 lines in one function; ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp - changed in 10 of the last 40 commits; ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp - changed in 9 of the last 40 commits
+
+
+[overview.start] size: half; shown in a half-width card on the overview: which parts or classes a newcomer should read first, and why.
+Facts: as above.
+
+[overview.watch] size: half; shown in a half-width card beside Where to start: what to keep in mind before changing code here.
+Facts: as above.
+
+[part:ui/imgui] size: small; shown in the small card of the part ui/imgui on the overview: what it is for.
+Facts:
+ui/imgui (103 files · library): `main.cpp` opens a GLFW and OpenGL 3 window (as APACE does), so the app builds on Windows, Linux and macOS. `RedSquirrelBridge` starts RSCore and answers the panels' requests on...; key classes: RedSquirrelTheme, Metrics, GUI_RedSquirrelAtlas
+
+[part:RSCore/Overview] size: small; shown in the small card of the part RSCore/Overview on the overview: what it is for.
+Facts:
+RSCore/Overview (26 files · library): Used by `RSCore`, `RSCore/Chat`, `RSCore/Command` and 4 more; it builds on `RSCore/Common`, `RSCore/Git`, `RSCore/Llm` and 2 more.; key classes: Builder, NoteStore, AtlasWrittenStore
+
+[part:RSCore/Tests] size: small; shown in the small card of the part RSCore/Tests on the overview: what it is for.
+Facts:
+RSCore/Tests (52 files · library): Nothing else includes it; it builds on `RSCore`, `RSCore/Agent`, `RSCore/Chat` and 12 more.; key classes: IndexPipelineTest, Repository, ChatTest
+
+[part:RSCore/Index] size: small; shown in the small card of the part RSCore/Index on the overview: what it is for.
+Facts:
+RSCore/Index (21 files · library): Used by `RSCore`, `RSCore/Review`, `RSCore/Storage` and 2 more; it builds on `RSCore/Common`, `RSCore/Overview` and `RSCore/Storage`.; key classes: Walker, Resolution, IndexPipeline
+
+[part:RSCore/Storage] size: small; shown in the small card of the part RSCore/Storage on the overview: what it is for.
+Facts:
+RSCore/Storage (28 files · library): Used by `RSCore`, `RSCore/Chat`, `RSCore/Cli` and 7 more; it builds on `RSCore/Common`, `RSCore/Index` and `RSCore/Llm`.; key classes: Statement, Connection, Database
+
+[part:RSCore/Flow] size: small; shown in the small card of the part RSCore/Flow on the overview: what it is for.
+Facts:
+RSCore/Flow (11 files · library): Used by `RSCore`, `RSCore/Agent`, `RSCore/Chat` and 2 more; it builds on `RSCore/Common` and `RSCore/Storage`.; key classes: FlowRun, FlowNode, FlowGraph
+
+[part:RSCore/Llm] size: small; shown in the small card of the part RSCore/Llm on the overview: what it is for.
+Facts:
+RSCore/Llm (19 files · library): Used by `RSCore/Agent`, `RSCore/Chat`, `RSCore/Cli` and 7 more; it builds on `RSCore/Common` and `RSCore/Git`.; key classes: RecordedTransport, ChatProvider, QuickModel
+
+[part:RSCore/Chat] size: small; shown in the small card of the part RSCore/Chat on the overview: what it is for.
+Facts:
+RSCore/Chat (6 files · library): Used by `RSCore/Cli`, `RSCore/Tests` and `ui/imgui`; it builds on `RSCore/Agent`, `RSCore/Command`, `RSCore/Common` and 6 more.; key classes: ChatService, Phrasebook, PromptContextStore
+
+[part:RSCore/Retrieval] size: small; shown in the small card of the part RSCore/Retrieval on the overview: what it is for.
+Facts:
+RSCore/Retrieval (11 files · library): Used by `RSCore/Chat`, `RSCore/Cli`, `RSCore/Command` and 3 more; it builds on `RSCore/Common`, `RSCore/Overview` and `RSCore/Storage`.; key classes: GraphQueries, CodeSearch, CodeSlicer
+
+[part:RSCore/Git] size: small; shown in the small card of the part RSCore/Git on the overview: what it is for.
+Facts:
+RSCore/Git (6 files · library): Used by `RSCore/Chat`, `RSCore/Cli`, `RSCore/Command` and 6 more; it builds on `RSCore/Common`.; key classes: GitWorkspace, ChildProcess, GitWatcher
+
+[part:RSCore/Command] size: small; shown in the small card of the part RSCore/Command on the overview: what it is for.
+Facts:
+RSCore/Command (15 files · library): Used by `RSCore/Chat`, `RSCore/Cli`, `RSCore/Mcp` and 2 more; it builds on `RSCore/Agent`, `RSCore/Common`, `RSCore/Flow` and 6 more.; key classes: CommandRegistry, CommandResult, ActivityLog
+
+[part:RSCore/Common] size: small; shown in the small card of the part RSCore/Common on the overview: what it is for.
+Facts:
+RSCore/Common (9 files · library): Used by `RSCore`, `RSCore/Agent`, `RSCore/Chat` and 12 more; it needs no other part.; key classes: Mailbox, Sha256, Blake2b
+

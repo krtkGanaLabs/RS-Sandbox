@@ -1,0 +1,24 @@
+[overview]
+GEAR, the General Execution & Application Runtime, is a C++ repository with 27 code files, 13 classes and 9 parts. The program starts in `Src/Main.cpp`, and `Src/Application` ties the runtime together by building on `Src/GUI`, `Src/Logger` and `Src/Platform`. `Src/Logger` and `Src/Platform` need no other part, and the repository has 3 test files, with `Tests` building on `Src/Logger`.
+[overview.start]
+Start at `Src/Main.cpp`, the program's main, then `gear::Application::Init`, which brings 14 functions together. Next, read `LogToFile`, what the rest of `Src/Logger` uses most, and `gear::GuiLayer::ShowLoggerWindow`, which brings 7 functions together.
+[overview.watch]
+`gear::GuiLayer::RenderCustomTitleBar` has 391 lines and `gear::GuiLayer::ShowPixelInspector` 285 lines in one function, so change them with care. `Src/Logger` is used by `Src/Application`, `Src/GUI` and `Tests`, so a change there reaches all three.
+[part:Src/Logger]
+Logging library with `LogToFile`, `Logger` and `LogMessage`, used by `Src/Application`, `Src/GUI` and `Tests`.
+[part:Src/GUI]
+GUI library around `GuiLayer`, building on `Src/Logger` and `Src/Platform` for `Src/Application`.
+[part:Src/Platform]
+Platform library with `WindowRegistry`, needing no other part and used by `Src/Application` and `Src/GUI`.
+[part:Src/Application]
+Holds `Application`, which brings `Src/GUI`, `Src/Logger` and `Src/Platform` together for `Src`.
+[part:Tests]
+Tests for `Src/Logger`, the only part they build on; nothing else includes them.
+[part:Src]
+Holds the program's entry in `Src/Main.cpp` and builds on `Src/Application`; nothing else includes it.
+[part:.]
+Repository root of GEAR – General Execution & Application Runtime, with 2 files.
+[part:Assets/Fonts]
+One file of font assets that needs no other part and that nothing else includes.
+[part:Docs]
+Documentation in 2 files that needs no other part and that nothing else includes.

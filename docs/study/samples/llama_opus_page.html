@@ -1,0 +1,78 @@
+<rs-card size="wide" title="llama.cpp">
+  <p>LLM inference in C/C++: 1426 files with code, 2825 classes and 88 parts. The tensor work lives in <code>ggml/src</code> on top of <code>ggml/include</code>, while <code>src</code> and <code>src/models</code> build the model graphs behind the <code>include</code> headers that <code>common</code> and the programs use.</p>
+  <p class="muted"><span class="pill ok">92 test files</span> <span class="pill">88 parts</span> <span class="pill">2825 classes</span></p>
+</rs-card>
+
+<div class="grid">
+  <rs-card size="half" title="Where to start">
+    <p>Begin with a program's main and follow it from start to end, then read the class the rest of <code>ggml/src</code> uses most.</p>
+    <ul>
+      <li><rs-link page="file:app/llama.cpp">app/llama.cpp</rs-link>, the main program</li>
+      <li><rs-link page="file:examples/batched/batched.cpp">examples/batched/batched.cpp</rs-link>, a small example</li>
+      <li><rs-link page="file:examples/embedding/embedding.cpp">examples/embedding/embedding.cpp</rs-link>, another example</li>
+      <li><rs-code name="NodeContext">NodeContext</rs-code>, one place to read first in <code>ggml/src</code></li>
+    </ul>
+  </rs-card>
+
+  <rs-card size="half" title="Keep in mind">
+    <p>A few functions are very long, so change them in small steps and check recent history first.</p>
+    <ul>
+      <li><span class="bad"><rs-code name="load_cl_kernels">load_cl_kernels</rs-code></span>: 5637 lines in one function</li>
+      <li><span class="bad"><rs-code name="ggml_cl_mul_mat">ggml_cl_mul_mat</rs-code></span>: 3546 lines in one function</li>
+      <li><span class="warn"><rs-link page="file:ggml/src/ggml-backend-reg.cpp">ggml/src/ggml-backend-reg.cpp</rs-link></span>: changed in 3 of the last 40 commits</li>
+      <li><span class="ok">92 test files</span> in the repository</li>
+    </ul>
+  </rs-card>
+</div>
+
+<h3>Main parts</h3>
+<div class="grid">
+  <rs-card size="small" title="ggml/src">
+    <p>The ggml tensor library code, with <rs-code name="NodeContext">NodeContext</rs-code> and <rs-code name="ggml_backend_opencl_context">ggml_backend_opencl_context</rs-code>, used by <code>tests</code> and <code>tools/tuning</code>.</p>
+    <p class="muted"><small>595 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="src">
+    <p>The main library, with <rs-code name="llama_model_loader">llama_model_loader</rs-code>, <rs-code name="llama_model_base">llama_model_base</rs-code> and <rs-code name="llm_graph_context">llm_graph_context</rs-code>, used by <code>common</code> and <code>tests</code>.</p>
+    <p class="muted"><small>65 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="src/models">
+    <p>Model graph code built around <rs-code name="graph">graph</rs-code> and <rs-code name="llm_build_delta_net_base">llm_build_delta_net_base</rs-code>, nearly all needing <code>sqrtf</code>.</p>
+    <p class="muted"><small>176 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="common">
+    <p>Shared code for arguments and parsing, with <rs-code name="common_arg">common_arg</rs-code>, <rs-code name="common_json">common_json</rs-code> and <rs-code name="common_peg_parser_builder">common_peg_parser_builder</rs-code>.</p>
+    <p class="muted"><small>58 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="common/jinja">
+    <p>A C++ Jinja template engine inspired by huggingface.js, with <rs-code name="parser">parser</rs-code>, <rs-code name="func_args">func_args</rs-code> and <rs-code name="string">string</rs-code>.</p>
+    <p class="muted"><small>14 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="include">
+    <p>Two header files used by <code>app</code>, <code>common</code>, <code>examples/batched</code> and 34 more, defining <rs-code name="llama_sampler_i">llama_sampler_i</rs-code>.</p>
+    <p class="muted"><small>2 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="ggml/include">
+    <p>The GGML Tensor Library headers; their documentation is still a work in progress.</p>
+    <p class="muted"><small>16 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="common/parsers">
+    <p>Parsers used by <code>common</code>, such as <rs-code name="gemma4_model_turn_builder">gemma4_model_turn_builder</rs-code>, building on <code>common</code> and <code>ggml/include</code>.</p>
+    <p class="muted"><small>22 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="pocs/vdot">
+    <p>A small part with <rs-code name="Stat">Stat</rs-code>, built on <code>ggml/include</code> and included by nothing else.</p>
+    <p class="muted"><small>3 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="app">
+    <p>The <rs-link page="file:app/llama.cpp">app/llama.cpp</rs-link> program with <rs-code name="command">command</rs-code>, built on <code>common</code> and <code>include</code>.</p>
+    <p class="muted"><small>3 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title=".">
+    <p>The repository root, describing LLM inference in C/C++.</p>
+    <p class="muted"><small>8 files · library</small></p>
+  </rs-card>
+  <rs-card size="small" title="benches/dgx-spark">
+    <p><span class="ok">Needs no other part</span> and nothing else includes it.</p>
+    <p class="muted"><small>1 file · library</small></p>
+  </rs-card>
+</div>

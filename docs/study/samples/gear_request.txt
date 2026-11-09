@@ -1,0 +1,52 @@
+[overview] size: wide; shown in the top of the Atlas overview, across the whole panel.
+Facts:
+gear (From the README · 27 files with code · 13 classes · 9 parts)
+<img src="./Assets/Icons/Icon48x48.png" alt="GEAR Icon" style="width: 48px; height: 48px;"> GEAR – General Execution & Application Runtime
+Main parts: Src/Logger - Used by `Src/Application`, `Src/GUI` and `Tests`; it needs no other part.; Src/GUI - Used by `Src/Application`; it builds on `Src/Logger` and `Src/Platform`.; Src/Platform - Used by `Src/Application` and `Src/GUI`; it needs no other part.; Src/Application - Used by `Src`; it builds on `Src/GUI`, `Src/Logger` and `Src/Platform`.; Tests - Nothing else includes it; it builds on `Src/Logger`.; Src - Nothing else includes it; it builds on `Src/Application`.; . - <img src="./Assets/Icons/Icon48x48.png" alt="GEAR Icon" style="width: 48px; height: 48px;"> GEAR – General Execution & Application Runtime; Assets/Fonts - Nothing else includes it; it needs no other part.; Docs - Nothing else includes it; it needs no other part.
+Where to start reading: Src/Main.cpp - a program's main; gear::Application::Init - brings 14 functions together; gear::GuiLayer::ShowLoggerWindow - brings 7 functions together; LogToFile::Write - brings 5 functions together
+Good aspects: 3 test files in the repository; LogToFile - what the rest of Src/Logger uses most: one place to read first; Assets/Fonts - depends on nothing above it
+Watch: gear::GuiLayer::RenderCustomTitleBar - 391 lines in one function; gear::GuiLayer::ShowPixelInspector - 285 lines in one function
+
+
+[overview.start] size: half; shown in a half-width card on the overview: which parts or classes a newcomer should read first, and why.
+Facts: as above.
+
+[overview.watch] size: half; shown in a half-width card beside Where to start: what to keep in mind before changing code here.
+Facts: as above.
+
+[part:Src/Logger] size: small; shown in the small card of the part Src/Logger on the overview: what it is for.
+Facts:
+Src/Logger (6 files · library): Used by `Src/Application`, `Src/GUI` and `Tests`; it needs no other part.; key classes: LogToFile, Logger, LogMessage
+
+[part:Src/GUI] size: small; shown in the small card of the part Src/GUI on the overview: what it is for.
+Facts:
+Src/GUI (6 files · library): Used by `Src/Application`; it builds on `Src/Logger` and `Src/Platform`.; key classes: GuiLayer
+
+[part:Src/Platform] size: small; shown in the small card of the part Src/Platform on the overview: what it is for.
+Facts:
+Src/Platform (4 files · library): Used by `Src/Application` and `Src/GUI`; it needs no other part.; key classes: WindowRegistry
+
+[part:Src/Application] size: small; shown in the small card of the part Src/Application on the overview: what it is for.
+Facts:
+Src/Application (2 files · library): Used by `Src`; it builds on `Src/GUI`, `Src/Logger` and `Src/Platform`.; key classes: Application
+
+[part:Tests] size: small; shown in the small card of the part Tests on the overview: what it is for.
+Facts:
+Tests (2 files · library): Nothing else includes it; it builds on `Src/Logger`.
+
+[part:Src] size: small; shown in the small card of the part Src on the overview: what it is for.
+Facts:
+Src (2 files · library): Nothing else includes it; it builds on `Src/Application`.
+
+[part:.] size: small; shown in the small card of the part . on the overview: what it is for.
+Facts:
+. (2 files · library): <img src="./Assets/Icons/Icon48x48.png" alt="GEAR Icon" style="width: 48px; height: 48px;"> GEAR – General Execution & Application Runtime
+
+[part:Assets/Fonts] size: small; shown in the small card of the part Assets/Fonts on the overview: what it is for.
+Facts:
+Assets/Fonts (1 file · library): Nothing else includes it; it needs no other part.
+
+[part:Docs] size: small; shown in the small card of the part Docs on the overview: what it is for.
+Facts:
+Docs (2 files · library): Nothing else includes it; it needs no other part.
+

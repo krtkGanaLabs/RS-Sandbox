@@ -1,0 +1,30 @@
+[overview]
+RedSquirrel is a C++ code assistant for large C++ codebases. A local index built with tree-sitter and SQLite does most of the work, and models such as Claude, Copilot or a local chat-completions server are only asked what the index cannot answer. It runs as a standalone Dear ImGui app, as an APACE plugin, and as `rs` / `rs mcp` for CLI agents. The repository has 367 files with code, 456 classes and 29 parts.
+[overview.start]
+Begin with the entry points `RSCore/Cli/RedSquirrelCliMain.cpp` and `ui/imgui/main.cpp`, then `redsquirrel::RedSquirrelCoreSession::Open`. `RSCore/Common` depends on no other part, so it is a good place for the basic building blocks.
+[overview.watch]
+Two functions, `redsquirrel::GUI_RedSquirrelFlowEditor::DrawCanvas` and `redsquirrel::GUI_RedSquirrelReviewPanel::DrawSideBySide`, each run past 320 lines, and `ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp` changed in 10 of the last 40 commits.
+[part:ui/imgui]
+The Dear ImGui front end, where `main.cpp` opens the window and `RedSquirrelTheme` is used most across the rest of the code.
+[part:RSCore/Overview]
+Used by `RSCore` and several other parts; its key classes are `Builder`, `NoteStore` and `AtlasWrittenStore`.
+[part:RSCore/Tests]
+52 test files that nothing else includes; key classes are `IndexPipelineTest`, `Repository` and `ChatTest`.
+[part:RSCore/Index]
+21 files; key classes are `Walker`, `Resolution` and `IndexPipeline`.
+[part:RSCore/Storage]
+28 files; key classes are `Statement`, `Connection` and `Database`.
+[part:RSCore/Flow]
+11 files; key classes are `FlowRun`, `FlowNode` and `FlowGraph`.
+[part:RSCore/Llm]
+19 files; key classes are `RecordedTransport`, `ChatProvider` and `QuickModel`.
+[part:RSCore/Chat]
+6 files; key classes are `ChatService`, `Phrasebook` and `PromptContextStore`.
+[part:RSCore/Retrieval]
+11 files; key classes are `GraphQueries`, `CodeSearch` and `CodeSlicer`.
+[part:RSCore/Git]
+6 files; key classes are `GitWorkspace`, `ChildProcess` and `GitWatcher`.
+[part:RSCore/Command]
+15 files; key classes are `CommandRegistry`, `CommandResult` and `ActivityLog`.
+[part:RSCore/Common]
+9 files that depend on no other part; key classes are `Mailbox`, `Sha256` and `Blake2b`.

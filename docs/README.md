@@ -24,3 +24,7 @@ Every page here is plain Markdown: it reads on any Git host and opens in RedSqui
 - [RS Guard](plans/RedSquirrel_RSGuardPlan.md): checking remote commands inside APACE before they run.
 
 Tool results live with their tools: `tools/meaning_eval` (offline meaning search tests), `tools/local-models`, `tools/retrieval-eval`.
+
+## Studies
+
+- [study/RedSquirrel_AtlasModelStudy.md](study/RedSquirrel_AtlasModelStudy.md): the Atlas written by Haiku, Sonnet and Opus for three repositories, as text and as rs-html, with times, tokens and screenshots.

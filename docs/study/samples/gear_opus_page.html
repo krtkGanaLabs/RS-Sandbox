@@ -1,0 +1,70 @@
+<rs-card size="wide" title="GEAR – General Execution &amp; Application Runtime">
+  <rs-img src="Assets/Icons/Icon48x48.png" alt="GEAR icon"></rs-img>
+  <p>GEAR is a C++ repository with 27 code files, 13 classes and 9 parts. The program starts in <rs-link page="file:Src/Main.cpp">Src/Main.cpp</rs-link>, and <code>Src/Application</code> ties the runtime together by building on <code>Src/GUI</code>, <code>Src/Logger</code> and <code>Src/Platform</code>.</p>
+  <p class="muted"><code>Src/Logger</code> and <code>Src/Platform</code> need no other part. The repository has 3 test files, and <code>Tests</code> builds on <code>Src/Logger</code>.</p>
+</rs-card>
+
+<div class="grid">
+  <rs-card size="half" title="Where to start">
+    <ol>
+      <li><rs-link page="file:Src/Main.cpp">Src/Main.cpp</rs-link>: the program's main.</li>
+      <li><rs-code name="gear::Application::Init">gear::Application::Init</rs-code>: brings 14 functions together.</li>
+      <li><rs-code name="LogToFile">LogToFile</rs-code>: what the rest of <code>Src/Logger</code> uses most, one place to read first.</li>
+      <li><rs-code name="gear::GuiLayer::ShowLoggerWindow">gear::GuiLayer::ShowLoggerWindow</rs-code>: brings 7 functions together.</li>
+    </ol>
+  </rs-card>
+
+  <rs-card size="half" title="Keep in mind">
+    <ul>
+      <li><span class="pill warn">391 lines</span> <rs-code name="gear::GuiLayer::RenderCustomTitleBar">gear::GuiLayer::RenderCustomTitleBar</rs-code> is one long function.</li>
+      <li><span class="pill warn">285 lines</span> <rs-code name="gear::GuiLayer::ShowPixelInspector">gear::GuiLayer::ShowPixelInspector</rs-code> is one long function.</li>
+      <li><span class="pill accent">shared</span> <code>Src/Logger</code> is used by <code>Src/Application</code>, <code>Src/GUI</code> and <code>Tests</code>, so a change there reaches all three.</li>
+      <li><span class="pill ok">tested</span> 3 test files in the repository; <code>Tests</code> builds on <code>Src/Logger</code>.</li>
+    </ul>
+  </rs-card>
+
+  <rs-card size="small" title="Src/Logger">
+    <p>Logging library with <rs-code name="LogToFile">LogToFile</rs-code>, <rs-code name="Logger">Logger</rs-code> and <rs-code name="LogMessage">LogMessage</rs-code>.</p>
+    <p class="muted"><small>6 files · used by <code>Src/Application</code>, <code>Src/GUI</code>, <code>Tests</code> · needs no other part</small></p>
+  </rs-card>
+
+  <rs-card size="small" title="Src/GUI">
+    <p>GUI library around <rs-code name="GuiLayer">GuiLayer</rs-code>.</p>
+    <p class="muted"><small>6 files · used by <code>Src/Application</code> · builds on <code>Src/Logger</code>, <code>Src/Platform</code></small></p>
+  </rs-card>
+
+  <rs-card size="small" title="Src/Platform">
+    <p>Platform library with <rs-code name="WindowRegistry">WindowRegistry</rs-code>.</p>
+    <p class="muted"><small>4 files · used by <code>Src/Application</code>, <code>Src/GUI</code> · needs no other part</small></p>
+  </rs-card>
+
+  <rs-card size="small" title="Src/Application">
+    <p>Holds <rs-code name="Application">Application</rs-code>, which brings the GUI, logger and platform parts together.</p>
+    <p class="muted"><small>2 files · used by <code>Src</code> · builds on <code>Src/GUI</code>, <code>Src/Logger</code>, <code>Src/Platform</code></small></p>
+  </rs-card>
+
+  <rs-card size="small" title="Src">
+    <p>Holds the program's entry in <rs-link page="file:Src/Main.cpp">Src/Main.cpp</rs-link>.</p>
+    <p class="muted"><small>2 files · nothing else includes it · builds on <code>Src/Application</code></small></p>
+  </rs-card>
+
+  <rs-card size="small" title="Tests">
+    <p>Tests for <code>Src/Logger</code>, the only part they build on.</p>
+    <p class="muted"><small>2 files · nothing else includes it</small></p>
+  </rs-card>
+
+  <rs-card size="small" title=".">
+    <p>Repository root of GEAR – General Execution &amp; Application Runtime.</p>
+    <p class="muted"><small>2 files</small></p>
+  </rs-card>
+
+  <rs-card size="small" title="Assets/Fonts">
+    <p>Font assets in one file.</p>
+    <p class="muted"><small>1 file · needs no other part · nothing else includes it</small></p>
+  </rs-card>
+
+  <rs-card size="small" title="Docs">
+    <p>Documentation for the repository.</p>
+    <p class="muted"><small>2 files · needs no other part · nothing else includes it</small></p>
+  </rs-card>
+</div>

@@ -1,0 +1,36 @@
+[overview]
+GEAR (General Execution & Application Runtime) is a C++ repository with 27 files that contain code, 13 classes and 9 parts, as its README describes. The parts form layers: `Src/Logger` and `Src/Platform` need no other part, `Src/GUI` builds on them, and `Src/Application` brings everything together. `Tests` uses `Src/Logger`, while `Assets/Fonts` and `Docs` stand alone.
+
+[overview.start]
+Start with `Src/Main.cpp` for the program's entry point, then `gear::Application::Init`, which brings 14 functions together. `LogToFile` is what the rest of `Src/Logger` uses most, so it is a good place to read first.
+
+[overview.watch]
+Go carefully around `gear::GuiLayer::RenderCustomTitleBar` (391 lines in one function) and `gear::GuiLayer::ShowPixelInspector` (285 lines in one function).
+
+[part:Src/Logger]
+Logging library used by `Src/Application`, `Src/GUI` and `Tests`, built around `LogToFile`, `Logger` and `LogMessage`.
+
+[part:Src/GUI]
+GUI library built on `Src/Logger` and `Src/Platform`, used by `Src/Application`, with `GuiLayer` as its key class.
+
+[part:Src/Platform]
+Platform library used by `Src/Application` and `Src/GUI`, needing no other part, with `WindowRegistry` as its key class.
+
+[part:Src/Application]
+Application layer used by `Src`, built on `Src/GUI`, `Src/Logger` and `Src/Platform`, with `Application` as its key class.
+
+[part:Tests]
+Test code that builds on `Src/Logger`, which nothing else includes.
+
+[part:Src]
+Top-level `Src` folder, building on `Src/Application`, which nothing else includes.
+
+[part:.]
+The repository root, with 2 files, for GEAR (General Execution & Application Runtime).
+
+[part:Assets/Fonts]
+Font assets with one file; nothing else includes it, and it needs no other part.
+
+[part:Docs]
+Documentation folder with 2 files; nothing else includes it and it needs no other part.
+</content>

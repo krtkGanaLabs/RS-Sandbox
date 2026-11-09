@@ -1,0 +1,44 @@
+[overview]
+`llama.cpp` is LLM inference in C/C++, a repository with 1426 files with code, 2825 classes and 88 parts. Its tensor library lives in `ggml/include` and `ggml/src`, which `src` builds on together with `include` and `src/models`. Around them sit `common` with a Jinja template engine in `common/jinja`, the `app` program and many programs under `examples`.
+
+[overview.start]
+Begin with a program's main such as `app/llama.cpp` or `examples/batched/batched.cpp`. Then read `NodeContext`, which the rest of `ggml/src` uses most, as the one place to read first.
+
+[overview.watch]
+`load_cl_kernels` is 5637 lines in one function and `ggml_cl_mul_mat` is 3546, so change them with care. `ggml/src/ggml-backend-reg.cpp` changed in 3 of the last 40 commits.
+
+[part:ggml/src]
+Library of 595 files, used by `tests` and `tools/tuning`, with key classes `NodeContext` and `ggml_backend_opencl_context`.
+
+[part:src]
+Library of 65 files, used by `common`, `src/models` and `tests`, with key classes `llm_graph_context` and `llama_model_loader`.
+
+[part:src/models]
+Library of 176 files with key classes `graph` and `llm_build_delta_net_base`; graphs need `sqrtf`, so `cmath` is included globally.
+
+[part:common]
+Library of 58 files with key classes `common_peg_parser_builder`, `common_json` and `common_arg`.
+
+[part:common/jinja]
+A Jinja template engine implementation in C++, in 14 files, with key classes `func_args`, `parser` and `string`.
+
+[part:include]
+Library of 2 files, used by `app`, `common`, `examples/batched` and 34 more, with key class `llama_sampler_i`.
+
+[part:ggml/include]
+The GGML Tensor Library in 16 files; its documentation is still a work in progress.
+
+[part:common/parsers]
+Library of 22 files, used by `common`, with the key class `gemma4_model_turn_builder`.
+
+[part:pocs/vdot]
+Library of 3 files that nothing else includes, built on `ggml/include`, with the key class `Stat`.
+
+[part:app]
+Library of 3 files that nothing else includes, built on `common` and `include`, with the key class `command`.
+
+[part:.]
+The root part of 8 files, described as LLM inference in C/C++.
+
+[part:benches/dgx-spark]
+A single file that nothing else includes and that needs no other part.

@@ -1,0 +1,40 @@
+<rs-card size="wide" title="GEAR overview">
+<p><rs-img src="Assets/Icons/Icon48x48.png" alt="GEAR icon"></rs-img></p>
+<p><b>GEAR</b> (General Execution &amp; Application Runtime) is a C++ repository with 27 files that contain code, 13 classes and 9 parts, as its README describes. The parts form layers: <code>Src/Logger</code> and <code>Src/Platform</code> need no other part, <code>Src/GUI</code> builds on them, and <code>Src/Application</code> brings everything together.</p>
+</rs-card>
+<div class="grid">
+<rs-card size="half" title="Where to start">
+<p>Start with <code>Src/Main.cpp</code> for the program's entry point, then <rs-code name="gear::Application::Init">gear::Application::Init</rs-code>, which brings 14 functions together.</p>
+<p><rs-code name="LogToFile">LogToFile</rs-code> is what the rest of <code>Src/Logger</code> uses most, so read it early.</p>
+</rs-card>
+<rs-card size="half" title="What to keep in mind">
+<p><span class="warn"><rs-code name="gear::GuiLayer::RenderCustomTitleBar">gear::GuiLayer::RenderCustomTitleBar</rs-code></span> is 391 lines in one function, and <span class="warn"><rs-code name="gear::GuiLayer::ShowPixelInspector">gear::GuiLayer::ShowPixelInspector</rs-code></span> is 285 lines in one function. Go carefully around both.</p>
+</rs-card>
+<rs-card size="small" title="Src/Logger">
+<p><span class="pill">library</span> Logging library used by <code>Src/Application</code>, <code>Src/GUI</code> and <code>Tests</code>.</p>
+</rs-card>
+<rs-card size="small" title="Src/GUI">
+<p><span class="pill">library</span> GUI library built on <code>Src/Logger</code> and <code>Src/Platform</code>, used by <code>Src/Application</code>.</p>
+</rs-card>
+<rs-card size="small" title="Src/Platform">
+<p><span class="pill">library</span> Platform library used by <code>Src/Application</code> and <code>Src/GUI</code>.</p>
+</rs-card>
+<rs-card size="small" title="Src/Application">
+<p><span class="pill">library</span> Application layer used by <code>Src</code>, built on <code>Src/GUI</code>, <code>Src/Logger</code> and <code>Src/Platform</code>.</p>
+</rs-card>
+<rs-card size="small" title="Tests">
+<p><span class="pill">library</span> Test code that builds on <code>Src/Logger</code>, which nothing else includes.</p>
+</rs-card>
+<rs-card size="small" title="Src">
+<p><span class="pill">library</span> Top-level <code>Src</code> folder, building on <code>Src/Application</code>, which nothing else includes.</p>
+</rs-card>
+<rs-card size="small" title=".">
+<p><span class="pill">library</span> The repository root, with 2 files, for GEAR.</p>
+</rs-card>
+<rs-card size="small" title="Assets/Fonts">
+<p><span class="pill">library</span> Font assets with one file; nothing else includes it.</p>
+</rs-card>
+<rs-card size="small" title="Docs">
+<p><span class="pill">library</span> Documentation folder with 2 files; nothing else includes it.</p>
+</rs-card>
+</div>

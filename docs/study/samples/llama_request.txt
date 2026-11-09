@@ -1,0 +1,64 @@
+[overview] size: wide; shown in the top of the Atlas overview, across the whole panel.
+Facts:
+llama.cpp (From the README · 1426 files with code · 2825 classes · 88 parts)
+LLM inference in C/C++
+Main parts: ggml/src - Used by `tests` and `tools/tuning`; it builds on `common/jinja` and `ggml/include`.; src - Used by `common`, `src/models`, `tests` and 2 more; it builds on `ggml/include`, `include` and `src/models`.; src/models - Note: almost all graphs require at least sqrtf, so include cmath globally; common - Pseudo-env variable to identify preset-only arguments; common/jinja - A Jinja template engine implementation in C++, originally inspired by [huggingface.js's jinja package](https://github.com/huggingface/huggingface.js). The engine was introduced...; include - Used by `app`, `common`, `examples/batched` and 34 more; it builds on `ggml/include`.; ggml/include - GGML Tensor Library This documentation is still a work in progress.; common/parsers - Used by `common`; it builds on `common` and `ggml/include`.; pocs/vdot - Nothing else includes it; it builds on `ggml/include`.; app - Nothing else includes it; it builds on `common` and `include`.; . - LLM inference in C/C++; benches/dgx-spark - Nothing else includes it; it needs no other part.
+Where to start reading: app/llama.cpp - a program's main; examples/batched/batched.cpp - a program's main; examples/convert-llama2c-to-ggml/convert-llama2c-to-ggml.cpp - a program's main; examples/deprecation-warning/deprecation-warning.cpp - a program's main; examples/diffusion/diffusion-cli.cpp - a program's main; examples/embedding/embedding.cpp - a program's main; examples/eval-callback/eval-callback.cpp - a program's main; examples/gen-docs/gen-docs.cpp - a program's main; examples/gguf-hash/gguf-hash.cpp - a program's main; examples/gguf/gguf.cpp - a program's main; examples/idle/idle.cpp - a program's main; examples/lookahead/lookahead.cpp - a program's main
+Good aspects: 92 test files in the repository; NodeContext - what the rest of ggml/src uses most: one place to read first; benches/dgx-spark - depends on nothing above it
+Watch: load_cl_kernels - 5637 lines in one function; ggml_cl_mul_mat - 3546 lines in one function; ggml/src/ggml-backend-reg.cpp - changed in 3 of the last 40 commits
+
+
+[overview.start] size: half; shown in a half-width card on the overview: which parts or classes a newcomer should read first, and why.
+Facts: as above.
+
+[overview.watch] size: half; shown in a half-width card beside Where to start: what to keep in mind before changing code here.
+Facts: as above.
+
+[part:ggml/src] size: small; shown in the small card of the part ggml/src on the overview: what it is for.
+Facts:
+ggml/src (595 files · library): Used by `tests` and `tools/tuning`; it builds on `common/jinja` and `ggml/include`.; key classes: NodeContext, ggml_backend_opencl_context
+
+[part:src] size: small; shown in the small card of the part src on the overview: what it is for.
+Facts:
+src (65 files · library): Used by `common`, `src/models`, `tests` and 2 more; it builds on `ggml/include`, `include` and `src/models`.; key classes: llm_graph_context, llama_model_base, llama_model_loader
+
+[part:src/models] size: small; shown in the small card of the part src/models on the overview: what it is for.
+Facts:
+src/models (176 files · library): Note: almost all graphs require at least sqrtf, so include cmath globally; key classes: graph, llm_build_delta_net_base
+
+[part:common] size: small; shown in the small card of the part common on the overview: what it is for.
+Facts:
+common (58 files · library): Pseudo-env variable to identify preset-only arguments; key classes: common_peg_parser_builder, common_json, common_arg
+
+[part:common/jinja] size: small; shown in the small card of the part common/jinja on the overview: what it is for.
+Facts:
+common/jinja (14 files · library): A Jinja template engine implementation in C++, originally inspired by [huggingface.js's jinja package](https://github.com/huggingface/huggingface.js). The engine was introduced...; key classes: func_args, parser, string
+
+[part:include] size: small; shown in the small card of the part include on the overview: what it is for.
+Facts:
+include (2 files · library): Used by `app`, `common`, `examples/batched` and 34 more; it builds on `ggml/include`.; key classes: llama_sampler_i
+
+[part:ggml/include] size: small; shown in the small card of the part ggml/include on the overview: what it is for.
+Facts:
+ggml/include (16 files · library): GGML Tensor Library This documentation is still a work in progress.
+
+[part:common/parsers] size: small; shown in the small card of the part common/parsers on the overview: what it is for.
+Facts:
+common/parsers (22 files · library): Used by `common`; it builds on `common` and `ggml/include`.; key classes: gemma4_model_turn_builder
+
+[part:pocs/vdot] size: small; shown in the small card of the part pocs/vdot on the overview: what it is for.
+Facts:
+pocs/vdot (3 files · library): Nothing else includes it; it builds on `ggml/include`.; key classes: Stat
+
+[part:app] size: small; shown in the small card of the part app on the overview: what it is for.
+Facts:
+app (3 files · library): Nothing else includes it; it builds on `common` and `include`.; key classes: command
+
+[part:.] size: small; shown in the small card of the part . on the overview: what it is for.
+Facts:
+. (8 files · library): LLM inference in C/C++
+
+[part:benches/dgx-spark] size: small; shown in the small card of the part benches/dgx-spark on the overview: what it is for.
+Facts:
+benches/dgx-spark (1 file · library): Nothing else includes it; it needs no other part.
+
