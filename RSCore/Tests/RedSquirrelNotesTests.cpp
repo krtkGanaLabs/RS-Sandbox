@@ -104,3 +104,29 @@ TEST(RedSquirrelGitStatus, BranchesAndCountsAreReadWithoutChangingAnything)
 	EXPECT_FALSE(GitStatus(std::filesystem::temp_directory_path()).Read().repository);
 	std::filesystem::remove_all(repo);
 }
+
+#include "RedSquirrelPromptContexts.h"
+
+TEST(RedSquirrelPromptContexts, TeamAndPersonalContextsWrapABrief)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_contexts";
+	std::filesystem::remove_all(folder);
+	PromptContextStore store(folder / "repo" / ".redsquirrel" / "prompt-contexts.json", folder / "data" / "prompt-contexts.json");
+	PromptContext rules{ "", "House rules", ContextPlace::Header, "We write C++20 for machines.", true, true };
+	const std::string teamId = store.Save(rules);
+	ASSERT_NE(teamId, "");
+	store.Save({ "", "Answer short", ContextPlace::Footer, "Answer in five lines at most.", true, false });
+	store.Save({ "", "Off", ContextPlace::Header, "Not used.", false, false });
+	EXPECT_EQ(store.List().size(), 3u);
+	EXPECT_EQ(store.Apply("BODY"), "We write C++20 for machines.\n\nBODY\n\nAnswer in five lines at most.\n\n");
+	rules.id = teamId;
+	rules.team = false;   // moved to personal: it leaves the team file
+	store.Save(rules);
+	int team = 0;
+	for (const PromptContext& context : store.List())
+		team += context.team ? 1 : 0;
+	EXPECT_EQ(team, 0);
+	EXPECT_TRUE(store.Remove(teamId));
+	EXPECT_EQ(store.List().size(), 2u);
+	std::filesystem::remove_all(folder);
+}
