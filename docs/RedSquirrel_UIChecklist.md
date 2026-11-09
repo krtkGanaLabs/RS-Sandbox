@@ -29,6 +29,8 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 | **Settings → Models / Keys / Local model** | ✓ | Phase 2 | ✓ | ☐ |
 | **Atlas written by a model** – one-time question, one call for the whole repository, Wide/Half/Small cards, file text on open when stale, hidden where empty | ✓ | ✓ (call path unit-tested; live model on Windows) | ✓ | ☐ |
 | **Chat** – empty state with Try cards, mood drives the companion | ✓ | Phase 2 | ✓ | ☐ |
+| **Offline meaning search** – the chat answers from the index as cards (names, files, folders, lines, docs), a picture beside, follow-up questions, "Teach this question" saves to your phrasebook; off when connected | ✓ | ✓ | – | ☐ |
+| **Linked panels** – the Atlas page picks the side bar's file (folders open, row selected and scrolled to); the PR's function on show moves the Atlas there quietly; chat cards open their page | ✓ | ✓ | – | ☐ |
 | **What it did / Trace** | ✓ | Phase 2 | – | ☐ |
 | **Light theme** | ✓ | ✓ | ✓ | ☐ |
 | **APACE plugin** – menu, docking inside the host | – | ✓ (stub) | – | ☐ |
