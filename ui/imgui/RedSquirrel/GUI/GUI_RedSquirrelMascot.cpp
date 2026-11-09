@@ -319,7 +319,7 @@ namespace redsquirrel
 	{
 		// Each phase has a light of its own behind the squirrel, and a motion in it, so the phase reads from across the
 		// room before any text: blue sparks circling while it thinks, an orange sweep while it works, a scan line while it
-		// reads, a green burst with confetti when it is done, an amber ripple when it needs you.
+		// reads, a soft green ring when it is done, an amber ripple when it needs you.
 		const bool still = theme.metrics.reduceMotion;
 		const float clock = static_cast<float>(timeSeconds);
 		const float since = static_cast<float>(timeSeconds - moodStart);
@@ -375,34 +375,16 @@ namespace redsquirrel
 		}
 		case MascotMood::Done:
 		{
-			// A green burst: two rings rush out, confetti flies and falls, then the light settles and fades.
+			// Done: a soft green light and one ring opening, then it settles and fades.
 			const float settle = (std::max)(0.0f, 1.0f - (std::max)(0.0f, since - 1.2f) / 1.8f);
 			Glow(drawList, centre, radius * (1.0f + 0.15f * std::exp(-since * 4.0f)), tone(Token::Success), 0.45f * settle);
 			if (!still)
 			{
-				for (int ring = 0; ring < 2; ++ring)
-				{
-					const float phase = since - ring * 0.18f;
-					if (phase > 0.0f && phase < 0.8f)
-						drawList->AddCircle(centre, radius * (0.4f + phase * 0.9f), WithAlpha(tone(Token::Success), 0.8f * (1.0f - phase / 0.8f)), 48, 3.0f);
-				}
-				static const Token kConfetti[] = { Token::Success, Token::Accent, Token::Warning, Token::Info };
-				for (int piece = 0; piece < 16; ++piece)
-				{
-					const float life = since - (piece % 4) * 0.04f;
-					if (life <= 0.0f || life > 1.6f)
-						continue;
-					const float angle = -kPi * 0.5f + (static_cast<float>(piece) / 15.0f - 0.5f) * kPi * 1.3f;
-					const float speed = size * (1.0f + 0.35f * static_cast<float>((piece * 7) % 5) / 4.0f);
-					const ImVec2 at(centre.x + std::cos(angle) * speed * life, topLeft.y + size * 0.35f + std::sin(angle) * speed * life + 0.9f * size * life * life);
-					const float spin = life * 9.0f + piece;
-					const float half = size * 0.022f;
-					const ImVec2 dx(std::cos(spin) * half * 1.6f, std::sin(spin) * half * 1.6f);
-					const ImVec2 dy(-std::sin(spin) * half * 0.7f, std::cos(spin) * half * 0.7f);
-					drawList->AddQuadFilled(ImVec2(at.x - dx.x - dy.x, at.y - dx.y - dy.y), ImVec2(at.x + dx.x - dy.x, at.y + dx.y - dy.y),
-						ImVec2(at.x + dx.x + dy.x, at.y + dx.y + dy.y), ImVec2(at.x - dx.x + dy.x, at.y - dx.y + dy.y),
-						WithAlpha(tone(kConfetti[piece % 4]), 1.0f - (std::max)(0.0f, life - 1.0f) / 0.6f));
-				}
+				// One calm ring that opens and fades, like a breath out. No confetti: it should feel finished, not loud.
+				const float phase = (std::min)(since / 1.1f, 1.0f);
+				const float eased = 1.0f - (1.0f - phase) * (1.0f - phase) * (1.0f - phase);
+				if (phase < 1.0f)
+					drawList->AddCircle(centre, radius * (0.55f + eased * 0.45f), WithAlpha(tone(Token::Success), 0.55f * (1.0f - phase)), 64, 2.0f);
 			}
 			break;
 		}

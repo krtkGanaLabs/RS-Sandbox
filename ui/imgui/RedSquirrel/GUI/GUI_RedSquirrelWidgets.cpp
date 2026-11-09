@@ -3,6 +3,7 @@
 #include "imgui_internal.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace redsquirrel
@@ -313,6 +314,8 @@ namespace redsquirrel
 
 	bool SegmentedControl(const RedSquirrelTheme& theme, const char* id, const char* const* labels, int count, int* selected)
 	{
+		// A capsule track; the chosen segment is a see-through accent capsule that glides to the next one when it
+		// changes, so the eye follows the choice.
 		const Metrics& metrics = theme.metrics;
 		const float pad = metrics.Scaled(3.0f);
 		const float height = ImGui::GetFrameHeight();
@@ -325,10 +328,37 @@ namespace redsquirrel
 		}
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + height + pad * 2.0f), ToU32(theme.Get(Token::Surface2)),
-			metrics.Scaled(8.0f));
+		const float trackRounding = (height + pad * 2.0f) * 0.5f;
+		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + height + pad * 2.0f), ToU32(theme.Get(Token::Surface2)), trackRounding);
 		bool changed = false;
 		ImGui::PushID(id);
+		// Where the capsule is drawn: eased towards the chosen segment, kept between frames.
+		ImGuiStorage* storage = ImGui::GetStateStorage();
+		const ImGuiID slideX = ImGui::GetID("##slideX");
+		const ImGuiID slideW = ImGui::GetID("##slideW");
+		float targetX = pad;
+		for (int index = 0; index < count && index < *selected; ++index)
+			targetX += widths[static_cast<std::size_t>(index)] + pad;
+		const float targetW = *selected >= 0 && *selected < count ? widths[static_cast<std::size_t>(*selected)] : 0.0f;
+		float shownX = storage->GetFloat(slideX, -1.0f);
+		float shownW = storage->GetFloat(slideW, targetW);
+		if (shownX < 0.0f || metrics.reduceMotion)
+		{
+			shownX = targetX;
+			shownW = targetW;
+		}
+		const float blend = 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 16.0f);
+		shownX += (targetX - shownX) * blend;
+		shownW += (targetW - shownW) * blend;
+		storage->SetFloat(slideX, shownX);
+		storage->SetFloat(slideW, shownW);
+		if (targetW > 0.0f)
+		{
+			const ImVec2 min(origin.x + shownX, origin.y + pad);
+			const ImVec2 max(min.x + shownW, min.y + height);
+			drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.22f)), height * 0.5f);
+			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.55f)), height * 0.5f, 0, 1.0f);
+		}
 		float x = origin.x + pad;
 		for (int index = 0; index < count; ++index)
 		{
@@ -344,12 +374,11 @@ namespace redsquirrel
 			const bool on = *selected == index;
 			const ImVec2 min(x, origin.y + pad);
 			const ImVec2 max(x + widths[static_cast<std::size_t>(index)], origin.y + pad + height);
-			if (on || hovered)
-				drawList->AddRectFilled(min, max, ToU32(on ? Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.14f)
-					: Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.06f)), metrics.Scaled(6.0f));
+			if (hovered && !on)
+				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.06f)), height * 0.5f);
 			const ImVec2 textSize = ImGui::CalcTextSize(labels[index]);
 			drawList->AddText(ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
-				ToU32(theme.Get(on ? Token::Text : Token::TextSecondary)), labels[index]);
+				ToU32(on ? Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.25f) : theme.Get(Token::TextSecondary)), labels[index]);
 			x += widths[static_cast<std::size_t>(index)] + pad;
 		}
 		ImGui::PopID();
