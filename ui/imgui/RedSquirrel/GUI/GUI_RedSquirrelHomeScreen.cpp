@@ -97,6 +97,12 @@ namespace redsquirrel
 			struct Place { const char* label; int place; };
 			static const Place kPlaces[] = { { ICON_FA_MAP "  Atlas", 0 }, { ICON_FA_CODE_PULL_REQUEST "  Review a branch", 1 }, { ICON_FA_BRAIN "  Memory", 2 },
 				{ ICON_FA_DIAGRAM_PROJECT "  Flows", -1 } };
+			if (actions.startChat)
+			{
+				if (ImGui::Button(ICON_FA_COMMENTS "  Ask in the chat"))
+					actions.startChat();
+				ImGui::SameLine();
+			}
 			for (const Place& place : kPlaces)
 			{
 				if (ImGui::Button(place.label))

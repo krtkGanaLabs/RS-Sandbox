@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelChat.h"
+#include "RedSquirrelWorkState.h"
 
 #include <algorithm>
 #include <cstring>
@@ -547,7 +548,7 @@ namespace redsquirrel
 		const auto& entries = timeline.Entries();
 		// One squirrel in the app: the companion in the side bar (large on Home). An empty chat just starts lower down.
 		if (entries.empty())
-			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.4f));
+			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.3f));
 		const auto centred = [&](const char* text)
 		{
 			ImGui::SetCursorPosX((std::max)(0.0f, (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text).x) * 0.5f + ImGui::GetCursorPosX()));
@@ -556,7 +557,39 @@ namespace redsquirrel
 		if (repoId.empty())
 			centred("Open a project to start: Files, then the project picker.");
 		else if (entries.empty())
-			centred("Ask about your code: who calls what, where a value changes, what a change would break.");
+		{
+			// The chat's first view: a title and questions made from what was open last, one click to put in the box.
+			const char* title = "Ask about your code";
+			ImGui::SetCursorPosX((std::max)(0.0f, (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(title).x * 1.3f) * 0.5f + ImGui::GetCursorPosX()));
+			TitleText(theme, title);
+			centred("Who calls what, where a value changes, what a change would break.");
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(12.0f)));
+			std::vector<std::string> questions;
+			for (const RecentItem& item : WorkState::Instance().Recent({}, 6))
+			{
+				if (item.kind == "function" || item.kind == "page")
+					questions.push_back("Who calls " + item.title + ", and what would break if it changed?");
+				else if (item.kind == "class")
+					questions.push_back("How is " + item.title + " used, and what do its derived classes change?");
+				else if (item.kind == "file")
+					questions.push_back("What does " + item.title + " do, and who relies on it?");
+				else if (item.kind == "review")
+					questions.push_back("Review the branch " + item.title + ": what should I look at first?");
+				if (questions.size() == 3)
+					break;
+			}
+			if (questions.empty())
+				questions = { "Where does this repository start?", "What are the main parts and how do they depend on each other?" };
+			const float width = (std::min)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(40.0f), theme.metrics.Scaled(560.0f));
+			for (std::size_t index = 0; index < questions.size(); ++index)
+			{
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
+				if (ChoiceCard(theme, "##suggest", ICON_FA_COMMENT_DOTS "  Try", questions[index].c_str(), false, width))
+					Prefill(questions[index]);
+				ImGui::PopID();
+			}
+		}
 		for (size_t index = 0; index < entries.size(); ++index)
 		{
 			if (entries[index].isPicture)

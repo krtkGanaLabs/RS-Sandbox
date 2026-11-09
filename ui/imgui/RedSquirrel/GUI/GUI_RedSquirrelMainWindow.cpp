@@ -429,8 +429,13 @@ namespace redsquirrel
 			timed("Atlas", [&] { atlas.Draw(current); });
 		}
 		if (withChat && chat.ShowRequested())
+		{
 			showChat = true;
-		if (withChat && showChat)
+			showHome = false;   // a chat opened from the list or a question: the centre goes back to the chat
+		}
+		// Connected, Home is the centre panel's start page, where the chat goes; offline it is the reader's.
+		const bool homeInCentre = withChat && showHome;
+		if (withChat && showChat && !homeInCentre)
 		{
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
@@ -468,7 +473,7 @@ namespace redsquirrel
 			settings.SetDockTarget(reader->DockId);
 		if (!standalone || frontPanel == 3)
 			settings.Draw(current);
-		if (frontPanel == 4 || !standalone)
+		if ((withChat ? showHome : frontPanel == 4) || !standalone)
 		{
 			// The start page: on every launch and from the Home button. The Atlas, PR and Memory keep their own first views.
 			std::vector<HomeRepository> repositories;
@@ -483,11 +488,14 @@ namespace redsquirrel
 			actions.openPlace = [this](int place) { ShowPlace(place); };
 			actions.openFlows = [this] { showFlows = true; };
 			actions.addRepository = [this] { navigator.AskForRepository(); };
-			if (const ImGuiWindow* reader = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Atlas")); reader != nullptr && reader->DockId != 0)
-				ImGui::SetNextWindowDockID(reader->DockId, ImGuiCond_Appearing);
+			if (withChat)
+				actions.startChat = [this] { showHome = false; showChat = true; };
+			const char* const home = withChat ? "###RedSquirrel/Chat" : "###RedSquirrel/Atlas";
+			if (const ImGuiWindow* place = ImGui::FindWindowByID(ImHashStr(home)); place != nullptr && place->DockId != 0)
+				ImGui::SetNextWindowDockID(place->DockId, ImGuiCond_Always);
 			if (showHome)
 			{
-				plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
+				plainPanel(0.2f, withChat ? 0.55f : 1.0f);
 				homeScreen.Draw(current, repositories, actions, companion.Mood(), &showHome);
 			}
 		}
@@ -496,6 +504,13 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::ShowPlace(int place)
 	{
+		if (place == 4 && RedSquirrelCapabilities::Chat())
+		{
+			// Connected, Home takes the centre (the chat's place); the reader keeps what it shows.
+			showHome = true;
+			focusPlace = 4;
+			return;
+		}
 		if (frontPanel == 3 && place != 3)
 		{
 			settings.Close();   // leaving the Settings page closes it, so the Settings button opens it again
@@ -536,7 +551,7 @@ namespace redsquirrel
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", sideNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", sideNode);
-			ImGui::DockBuilderDockWindow("###RedSquirrel/Home", sideNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Home", chatNode);   // connected, Home is the centre's start page
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		}
 		else

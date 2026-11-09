@@ -27,6 +27,7 @@ namespace redsquirrel
 		std::function<void(int)> openPlace;                      // 0 Atlas, 1 PR, 2 Memory
 		std::function<void()> openFlows;
 		std::function<void()> addRepository;
+		std::function<void()> startChat;   // connected only: back to the chat in the centre
 	};
 
 	// The app's start page, shown on every launch and by the Home button: the squirrel in the middle, then one card
