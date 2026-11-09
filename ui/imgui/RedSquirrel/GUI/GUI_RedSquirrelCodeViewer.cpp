@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelCodeViewer.h"
+#include "RedSquirrelWorkState.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -1114,7 +1115,20 @@ namespace redsquirrel
 			return;
 		}
 		if (tabs.empty())
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a file from the Explorer, the atlas or a citation.");
+		{
+			// The code panel's first view: the files worked on lately, one click to open; the tree is on the left.
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
+			TitleText(theme, "Code");
+			ImGui::TextDisabled("Open a file from Files on the left, a name in the Atlas, or one you had open:");
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+			const std::vector<RecentItem> recentFiles = WorkState::Instance().Recent("file", 6);
+			std::vector<GridCard> cards;
+			for (const RecentItem& item : recentFiles)
+				cards.push_back({ item.title, "file", item.detail, "", Token::Border, {} });
+			const int picked = CardGrid(theme, "##recentFiles", cards, 220.0f);
+			if (picked >= 0)
+				Open(recentFiles[static_cast<std::size_t>(picked)].key.substr(5));   // "file:" + path
+		}
 		if (!tabs.empty() && ImGui::BeginTabBar("##codeTabs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_AutoSelectNewTabs |
 			ImGuiTabBarFlags_FittingPolicyScroll))
 		{

@@ -219,12 +219,50 @@ namespace redsquirrel
 				ImGui::TextDisabled(ICON_FA_SPINNER "  Reading %s: diff, both sides, callers...", building.c_str());
 			else if (found == reviews.end())
 			{
+				// The PR panel's first view: what it does in two lines, the branches as cards to review with one click,
+				// and the reviews already built.
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 				TitleText(theme, "Review a branch");
-				ImGui::TextDisabled("Pick a branch on the left. RedSquirrel reads the diff, both sides of each changed function and who calls it,");
-				ImGui::TextDisabled("then runs the checks. No model, nothing leaves this PC.");
-				if (snapshot.repository && snapshot.branch != snapshot.base && ImGui::Button((ICON_FA_PLAY "  Review " + snapshot.branch).c_str()))
-					Review(snapshot.branch);
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextDisabled("RedSquirrel reads the diff against %s, both sides of each changed function and who calls it, then runs the checks. "
+					"No model, nothing leaves this PC.", snapshot.base.empty() ? "the base branch" : snapshot.base.c_str());
+				ImGui::PopTextWrapPos();
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+				std::vector<GridCard> branchCards;
+				std::vector<std::string> branchNames;
+				for (const GitBranch& candidate : snapshot.local)
+				{
+					if (candidate.name == snapshot.base)
+						continue;
+					std::string meta = candidate.current ? "checked out" : "";
+					std::string text = candidate.when.empty() ? std::string() : "last commit " + candidate.when;
+					if (candidate.ahead > 0 || candidate.behind > 0)
+						text += (text.empty() ? "" : " · ") + std::to_string(candidate.ahead) + " ahead, " + std::to_string(candidate.behind) + " behind";
+					branchCards.push_back({ candidate.name, meta, text, reviews.count(candidate.name) != 0 ? "reviewed: open it" : "click to review",
+						candidate.current ? Token::Accent : Token::Border, {} });
+					branchNames.push_back(candidate.name);
+				}
+				if (!branchCards.empty())
+				{
+					SectionTitle(theme, "Branches");
+					const int picked = CardGrid(theme, "##branchCards", branchCards, 240.0f);
+					if (picked >= 0)
+						Review(branchNames[static_cast<std::size_t>(picked)]);
+				}
+				else
+					ImGui::TextDisabled("Only %s here: make a branch to review it against %s.", snapshot.base.c_str(), snapshot.base.c_str());
+				const std::vector<RecentItem> recentReviews = WorkState::Instance().Recent("review", 4);
+				if (!recentReviews.empty())
+				{
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+					SectionTitle(theme, "Reviewed lately");
+					std::vector<GridCard> reviewCards;
+					for (const RecentItem& item : recentReviews)
+						reviewCards.push_back({ item.title, "review", item.detail, "", Token::Border, {} });
+					const int picked = CardGrid(theme, "##reviewCards", reviewCards, 240.0f);
+					if (picked >= 0)
+						Review(recentReviews[static_cast<std::size_t>(picked)].title);
+				}
 			}
 			else
 			{
