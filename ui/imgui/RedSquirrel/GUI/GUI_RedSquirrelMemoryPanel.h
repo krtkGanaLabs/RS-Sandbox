@@ -51,7 +51,7 @@ namespace redsquirrel
 		bool notePreview = true;
 		void DrawPrompts(const RedSquirrelTheme& theme);   // recent prompts, then the person's own cards
 		std::array<char, 96> cardTitle{};
-		std::array<char, 4096> cardText{};
+		std::string cardText;
 		int cardKind = 0;   // the card being added: 0 a prompt, 1 a header, 2 a footer
 		double copiedAt = -10.0;
 		std::vector<MarkdownBlock> noteBlocks;

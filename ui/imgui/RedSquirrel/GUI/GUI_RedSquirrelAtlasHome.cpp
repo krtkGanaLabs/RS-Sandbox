@@ -1,4 +1,6 @@
 #include "GUI_RedSquirrelAtlas.h"
+#include "GUI_RedSquirrelMarkdownEditor.h"
+#include "GUI_RedSquirrelScreenshots.h"
 
 #include <algorithm>
 #include <fstream>
@@ -455,6 +457,17 @@ namespace redsquirrel
 		}
 	}
 
+	void GUI_RedSquirrelAtlas::EditNote(const std::string& key)
+	{
+		const bool team = key.rfind("team:", 0) == 0;
+		if (!team && key.rfind("note:", 0) != 0)
+			return;
+		const NoteStore store = team ? TeamNotes() : bridge.Notes(repoId);
+		OpenPage(key);
+		editingNote = key;
+		noteDraft = store.Read(key.substr(5));
+	}
+
 	void GUI_RedSquirrelAtlas::DrawNotePage(const RedSquirrelTheme& theme, const std::string& id, bool team)
 	{
 		NoteStore store = team ? TeamNotes() : bridge.Notes(repoId);
@@ -464,6 +477,36 @@ namespace redsquirrel
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(1100.0f));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		const std::string pageKey = (team ? "team:" : "note:") + id;
+		if (editingNote == pageKey)
+		{
+			// Editing: the Markdown in the editor, its formatting row on hover; Save writes the file in place.
+			if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+			{
+				store.Update(id, noteDraft);
+				noteBlocks.erase(pageKey);
+				editingNote.clear();
+				ImGui::PopTextWrapPos();
+				return;
+			}
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_XMARK "  Cancel"))
+				editingNote.clear();
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s", team ? "A team page: commit the file to share the change." : "Your own note.");
+			ImGui::Spacing();
+			const float strip = ChipHeight(theme) + theme.metrics.Space(5);
+			MarkdownEditor(theme, "##noteEditor", noteDraft, { (std::max)(theme.metrics.Scaled(200.0f), ImGui::GetContentRegionAvail().y - strip),
+				GUI_RedSquirrelScreenshots::NewestShot() });
+			ImGui::PopTextWrapPos();
+			return;
+		}
+		if (ImGui::Button(ICON_FA_PEN "  Edit"))
+		{
+			editingNote = pageKey;
+			noteDraft = store.Read(id);
+		}
+		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_COPY "  Copy as Markdown"))
 			ImGui::SetClipboardText(store.Read(id).c_str());
 		ImGui::SameLine();

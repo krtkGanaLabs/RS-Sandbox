@@ -59,6 +59,8 @@ namespace redsquirrel
 		bool CanStep(int step);
 		void Show() { visible = true; }
 		void OpenPage(const std::string& key) { visible = true; OpenTab(key); }
+		// Opens a note or team page (note:<id>, team:<id>) in its editor.
+		void EditNote(const std::string& key);
 		// The file of the page on show (a file, or where a symbol is written), for the side bar to select.
 		std::string CurrentPath();
 		// What another panel is showing, taken in quietly: the active tab moves there without bringing the Atlas forward,
@@ -161,6 +163,8 @@ namespace redsquirrel
 		std::vector<std::pair<std::string, std::string>> modulePages;   // title, markdown: for "Everything"
 		bool modulePagesAsked = false;
 		std::map<std::string, std::vector<MarkdownBlock>> noteBlocks;   // note id -> parsed
+		std::string editingNote;   // the note page being edited (its key), empty when none
+		std::string noteDraft;
 		std::string homeMessage;
 		std::function<void(const std::string&)> openKey;
 		float companionSpace = 0.0f;

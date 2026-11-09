@@ -1,4 +1,6 @@
 #include "GUI_RedSquirrelMemoryPanel.h"
+#include "GUI_RedSquirrelMarkdownEditor.h"
+#include "GUI_RedSquirrelScreenshots.h"
 
 #include <algorithm>
 #include <fstream>
@@ -366,7 +368,7 @@ namespace redsquirrel
 			ICON_FA_LAYER_GROUP ".", "", Token::Accent, {} });
 		clicks.push_back([this] {
 			cardTitle[0] = '\0';
-			cardText[0] = '\0';
+			cardText.clear();
 			cardKind = 0;
 			ImGui::OpenPopup("Add a card");
 		});
@@ -426,27 +428,27 @@ namespace redsquirrel
 				: "Close with tests",
 				cardTitle.data(), cardTitle.size());
 			ImGui::TextUnformatted("Text");
-			ImGui::InputTextMultiline("##cardText", cardText.data(), cardText.size(), ImVec2(-1.0f, theme.metrics.Scaled(160.0f)));
+			MarkdownEditor(theme, "##cardText", cardText, { theme.metrics.Scaled(160.0f), GUI_RedSquirrelScreenshots::NewestShot() });
 			if (!prompts.empty() && ImGui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Use the last prompt"))
-				std::snprintf(cardText.data(), cardText.size(), "%s", prompts[0].value("text", "").c_str());
+				cardText = prompts[0].value("text", "");
 			ImGui::Spacing();
-			ImGui::BeginDisabled(cardText[0] == '\0');
+			ImGui::BeginDisabled(cardText.empty());
 			if (ImGui::Button(ICON_FA_PLUS "  Add"))
 			{
-				const std::string title = cardTitle[0] == '\0' ? firstLine(cardText.data()) : std::string(cardTitle.data());
+				const std::string title = cardTitle[0] == '\0' ? firstLine(cardText) : std::string(cardTitle.data());
 				if (cardKind == 0)
 				{
-					kept.push_back({ { "title", title }, { "text", std::string(cardText.data()) } });
+					kept.push_back({ { "title", title }, { "text", cardText } });
 					work.Put("cards", kept);
 				}
 				else if (cardKind == 2)
-					work.AddContextCard(title, cardText.data(), "");
+					work.AddContextCard(title, cardText, "");
 				else
 				{
 					PromptContext context;
 					context.name = title;
 					context.place = cardKind == 1 ? ContextPlace::Header : ContextPlace::Footer;   // 3 is the footer
-					context.text = cardText.data();
+					context.text = cardText;
 					Contexts().Save(context);   // yours; Share with the team from its page
 				}
 				ImGui::CloseCurrentPopup();
@@ -480,7 +482,7 @@ namespace redsquirrel
 		SwitchRow(theme, "##team", "Shared with the team", "In the repository (.redsquirrel/prompt-contexts.json); commit it like code.", &editing.team);
 		ImGui::Spacing();
 		ImGui::TextUnformatted("Text");
-		EditText("##text", editing.text, ImVec2(-1.0f, theme.metrics.Scaled(200.0f)));
+		MarkdownEditor(theme, "##text", editing.text, { theme.metrics.Scaled(200.0f), GUI_RedSquirrelScreenshots::NewestShot() });
 		ImGui::Spacing();
 		PromptContextStore store = Contexts();
 		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
@@ -573,7 +575,9 @@ namespace redsquirrel
 		else
 		{
 			// Editing writes the file a moment after typing stops, so nothing typed is lost.
-			if (EditText("##noteText", noteText, ImVec2(-1.0f, ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing())))
+			const float strip = ChipHeight(theme) + theme.metrics.Space(5);   // the editor's formatting row and its card padding
+			if (MarkdownEditor(theme, "##noteText", noteText, { ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() - strip,
+				GUI_RedSquirrelScreenshots::NewestShot() }))
 			{
 				const std::string body = noteText;
 				// Saved in place: the store keeps the id and rewrites the header.
