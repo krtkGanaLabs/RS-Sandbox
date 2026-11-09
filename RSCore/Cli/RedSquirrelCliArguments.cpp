@@ -1,6 +1,8 @@
 #include "RedSquirrelCliArguments.h"
 
 #include <algorithm>
+#include <sstream>
+#include <fstream>
 #include <charconv>
 #include <cstdlib>
 
@@ -126,6 +128,16 @@ namespace redsquirrel
 				parameter = positional[nextPositional++];
 			else
 				return ("Too many values for " + command.name + "; see 'rs help " + command.name + "'");
+			// name=@file reads a long text (a page, an agent's texts) from a file instead of the command line.
+			if (parameter->kind == ParameterKind::Text && text.size() > 1 && text[0] == '@')
+			{
+				std::ifstream file(FromUtf8(text.substr(1)), std::ios::binary);
+				if (!file)
+					return ("Cannot read " + text.substr(1) + " for " + parameter->name);
+				std::stringstream content;
+				content << file.rdbuf();
+				text = content.str();
+			}
 			Json converted;
 			const std::string problem = Convert(*parameter, text, converted);
 			if (!problem.empty())
