@@ -60,6 +60,8 @@ namespace redsquirrel
 	class GUI_RedSquirrelNavigator
 	{
 	public:
+		// Picking a branch in the Files tab reviews it (the PR panel).
+		void SetReviewBranch(std::function<void(const std::string&)> review) { reviewBranch = std::move(review); }
 		// Where "Show in Atlas" on a file goes.
 		void SetShowInAtlas(std::function<void(const std::string&)> show) { showInAtlas = std::move(show); }
 		// The links at the foot of the side bar.
@@ -130,5 +132,6 @@ namespace redsquirrel
 		std::array<char, 128> chatQuery{};
 		std::array<char, 128> explorerQuery{};
 		std::array<char, 256> memoryQuery{};
+		std::function<void(const std::string&)> reviewBranch;
 	};
 }

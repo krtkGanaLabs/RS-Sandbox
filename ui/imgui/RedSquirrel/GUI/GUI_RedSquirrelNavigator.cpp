@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelNavigator.h"
+#include "GUI_RedSquirrelReviewKit.h"
 
 #include <algorithm>
 #include <cctype>
@@ -441,6 +442,10 @@ namespace redsquirrel
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			DrawCurrentProject(theme, *current);
+			// The branch, its counts and fetch; a click lists the branches, and picking one reviews it in the PR panel.
+			const std::string picked = DrawBranchChip(theme, bridge.Git());
+			if (!picked.empty() && reviewBranch)
+				reviewBranch(picked);
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			DrawExplorer(theme);
 		}
