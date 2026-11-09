@@ -14,7 +14,7 @@ namespace redsquirrel
 
 	const std::vector<std::string>& GUI_RedSquirrelMainWindow::TourScenes()
 	{
-		static const std::vector<std::string> scenes = { "home", "atlas", "page", "pr", "review", "memory", "flows", "settings", "pill" };
+		static const std::vector<std::string> scenes = { "home", "atlas", "page", "pr", "review", "memory", "flows", "settings", "pill", "merge", "board" };
 		return scenes;
 	}
 
@@ -61,11 +61,19 @@ namespace redsquirrel
 			ShowPlace(0);
 			RedSquirrelCapabilities::SetSetting("companion", "pill");
 		}
+		else if (scene == "merge" || scene == "board")
+		{
+			// Azure DevOps on recorded APACE replies: the same pages with or without a network or a sign-in.
+			RedSquirrelCapabilities::SetSetting("companion", companionBefore.empty() ? "full" : companionBefore);
+			ShowPlace(1);
+			reviewPanel.ShowAdoDemo(scene == "board");
+		}
 	}
 
 	void GUI_RedSquirrelMainWindow::EndTour()
 	{
 		RedSquirrelCapabilities::SetSetting("companion", companionBefore.empty() ? "full" : companionBefore);
+		reviewPanel.EndAdoDemo();
 		ShowPlace(4);
 	}
 }
