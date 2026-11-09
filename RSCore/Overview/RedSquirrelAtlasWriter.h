@@ -77,6 +77,8 @@ namespace redsquirrel
 		// The slots with no text yet, or whose facts changed since theirs was written.
 		std::vector<AtlasSlot> Missing(const std::vector<AtlasSlot>& slots) const;
 
+		// Adds the other store's texts for places this one has no text for: the repository's shared texts under the person's own.
+		void AddMissing(const AtlasWrittenStore& other);
 		bool Asked() const { return asked; }   // the person answered the "set up the Atlas" question
 		void SetAsked(bool value) { asked = value; }
 

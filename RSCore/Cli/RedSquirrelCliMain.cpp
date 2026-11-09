@@ -36,6 +36,7 @@
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelFlowCommands.h"
 #include "RedSquirrelMeaningSearch.h"
+#include "RedSquirrelAtlasCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -292,6 +293,7 @@ int main(int argc, char** argv)
 		AddGitCommands(registry, root);
 		AddAskCommand(registry, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
+		AddAtlasCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());
 		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows");   // every flow is a command too

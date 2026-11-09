@@ -90,3 +90,17 @@ TEST(RedSquirrelAtlasWriter, TheStoreKeepsTextsAndTheAnswerToTheQuestion)
 	EXPECT_EQ(again.Get("overview")->size, AtlasSlotSize::Wide);
 	EXPECT_EQ(again.Get("overview")->writtenAt, 42);
 }
+
+TEST(RedSquirrelAtlasWriter, TheRepositorysSharedTextsFillOnlyThePlacesThePersonHasNoTextFor)
+{
+	redsquirrel::AtlasWrittenStore mine;
+	mine.Put("overview", { "What this repository is", "Mine.", redsquirrel::AtlasSlotSize::Wide, "claude", 1, "a" });
+	redsquirrel::AtlasWrittenStore shared;
+	shared.Put("overview", { "What this repository is", "Shared.", redsquirrel::AtlasSlotSize::Wide, "agent", 1, "a" });
+	shared.Put("part:Src", { "Src", "The code.", redsquirrel::AtlasSlotSize::Small, "agent", 1, "b" });
+	mine.AddMissing(shared);
+	ASSERT_NE(mine.Get("overview"), nullptr);
+	EXPECT_EQ(mine.Get("overview")->text, "Mine.");
+	ASSERT_NE(mine.Get("part:Src"), nullptr);
+	EXPECT_EQ(mine.Get("part:Src")->model, "agent");
+}

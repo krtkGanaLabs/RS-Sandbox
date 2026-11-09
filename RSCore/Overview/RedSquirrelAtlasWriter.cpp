@@ -194,6 +194,12 @@ namespace redsquirrel
 		return texts;
 	}
 
+	void AtlasWrittenStore::AddMissing(const AtlasWrittenStore& other)
+	{
+		for (const auto& [id, text] : other.written)
+			written.emplace(id, text);   // a text of its own stays
+	}
+
 	void AtlasWrittenStore::Load(const std::filesystem::path& where)
 	{
 		file = where;

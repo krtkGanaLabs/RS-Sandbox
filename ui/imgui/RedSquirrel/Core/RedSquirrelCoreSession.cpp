@@ -9,6 +9,7 @@
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelSettingsCommands.h"
+#include "RedSquirrelAtlasCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -78,6 +79,7 @@ namespace redsquirrel
 			return quick ? quick->CommitMessage(summary, files) : CommitMessage(summary, files);
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
+		AddAtlasCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");   // the notebook line runs flows too
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
