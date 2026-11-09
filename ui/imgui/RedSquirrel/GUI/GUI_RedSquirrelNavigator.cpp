@@ -2,12 +2,17 @@
 #include "GUI_RedSquirrelReviewKit.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <map>
+#include <set>
 #include <cctype>
 #include <chrono>
 #include <ctime>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelMascot.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 
@@ -148,6 +153,13 @@ namespace redsquirrel
 				else
 					repositories.push_back(row);
 			}
+			if (event.type == EventType::ListRepositories && !startQueued)
+			{
+				startQueued = true;
+				if (RedSquirrelCapabilities::Setting("index_at_start") == "on")
+					for (const RepositoryRow& row : repositories)
+						QueueIndexing(row.id);
+			}
 			if (event.type == EventType::OpenRepository && !list.empty())
 			{
 				SelectRepository(Text(list[0], "id"));
@@ -161,6 +173,17 @@ namespace redsquirrel
 		}
 		case EventType::StartIndex:
 		case EventType::IndexStatus:
+			// A repository updating from the queue: when it is done, the next one starts (from Draw).
+			if (!queuedIndexing.empty() && event.ctxRepo == queuedIndexing)
+			{
+				const bool running = event.ok && (event.payload.value("running", false) || event.type == EventType::StartIndex);
+				if (!running)
+				{
+					queuedIndexing.clear();
+					bridge.ListRepositories();
+				}
+				nextQueuePoll = ImGui::GetTime() + 2.0;
+			}
 			if (event.ctxRepo != repoId)
 				break;
 			if (!event.ok)
@@ -425,49 +448,372 @@ namespace redsquirrel
 		EndFlatCard();
 	}
 
+	std::string GUI_RedSquirrelNavigator::WorkspaceFolder() const
+	{
+		const std::string chosen = RedSquirrelCapabilities::Setting("workspace_folder");
+		if (!chosen.empty())
+			return chosen;
+		// Not chosen: the folder all the repositories' folders share (one repository: two levels above it, so
+		// InternalDevTools\RedSquirrel sits beside APACE).
+		std::filesystem::path common;
+		for (const RepositoryRow& row : repositories)
+		{
+			const std::filesystem::path parent = std::filesystem::path(row.rootPath).lexically_normal().parent_path();
+			if (common.empty())
+			{
+				common = repositories.size() == 1 ? parent.parent_path() : parent;
+				continue;
+			}
+			std::filesystem::path shared;
+			for (auto left = common.begin(), right = parent.begin(); left != common.end() && right != parent.end() && *left == *right; ++left, ++right)
+				shared /= *left;
+			common = shared;
+		}
+		return (common.generic_string());
+	}
+
+	void GUI_RedSquirrelNavigator::ScanWorkspace()
+	{
+		const std::string folder = WorkspaceFolder();
+		const std::string key = folder + "|" + std::to_string(repositories.size());
+		if (key == scannedFor)
+			return;
+		scannedFor = key;
+		workspace.clear();
+		const auto same = [](const std::filesystem::path& left, const std::string& right)
+		{
+			std::string a = left.lexically_normal().generic_string();
+			std::string b = std::filesystem::path(right).lexically_normal().generic_string();
+			while (!a.empty() && a.back() == '/') a.pop_back();
+			while (!b.empty() && b.back() == '/') b.pop_back();
+			return (a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
+				[](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); }));
+		};
+		std::set<std::string> placed;
+		const auto entry = [&](const std::filesystem::path& path)
+		{
+			WorkspaceRepository repository{ path.filename().string(), path.generic_string(), "" };
+			for (const RepositoryRow& row : repositories)
+				if (same(path, row.rootPath))
+				{
+					repository.id = row.id;
+					repository.name = row.name;
+					placed.insert(row.id);
+				}
+			return repository;
+		};
+		std::error_code error;
+		WorkspaceGroup top;
+		std::map<std::string, WorkspaceGroup> groups;
+		int looked = 0;
+		if (!folder.empty())
+			for (const auto& child : std::filesystem::directory_iterator(folder, std::filesystem::directory_options::skip_permission_denied, error))
+			{
+				if (++looked > 300 || !child.is_directory(error) || child.path().filename().string().rfind('.', 0) == 0)
+					continue;
+				if (std::filesystem::exists(child.path() / ".git", error))
+				{
+					top.repositories.push_back(entry(child.path()));
+					continue;
+				}
+				// One level down: a folder of repositories (InternalDevTools holding RedSquirrel).
+				for (const auto& inner : std::filesystem::directory_iterator(child.path(), std::filesystem::directory_options::skip_permission_denied, error))
+					if (inner.is_directory(error) && std::filesystem::exists(inner.path() / ".git", error))
+					{
+						WorkspaceGroup& group = groups[child.path().filename().string()];
+						group.name = child.path().filename().string();
+						group.repositories.push_back(entry(inner.path()));
+					}
+			}
+		if (!top.repositories.empty())
+			workspace.push_back(std::move(top));
+		for (auto& [name, group] : groups)
+			workspace.push_back(std::move(group));
+		// Added from somewhere else: still listed, under Elsewhere.
+		WorkspaceGroup elsewhere{ "Elsewhere", {} };
+		for (const RepositoryRow& row : repositories)
+			if (placed.count(row.id) == 0)
+				elsewhere.repositories.push_back({ row.name, row.rootPath, row.id });
+		if (!elsewhere.repositories.empty())
+			workspace.push_back(std::move(elsewhere));
+	}
+
+	Token GUI_RedSquirrelNavigator::RepositoryAccent(const std::string& id) const
+	{
+		// In the order they were added: the first keeps the app's accent, the next ones a colour each.
+		static const Token kAccents[] = { Token::Accent, Token::Info, Token::Success, Token::SynKeyword, Token::Warning, Token::SynString };
+		for (std::size_t at = 0; at < repositories.size(); ++at)
+			if (repositories[at].id == id)
+				return kAccents[at % 6];
+		return Token::TextMuted;
+	}
+
+	void GUI_RedSquirrelNavigator::QueueIndexing(const std::string& id)
+	{
+		if (id != queuedIndexing && std::find(indexQueue.begin(), indexQueue.end(), id) == indexQueue.end())
+			indexQueue.push_back(id);
+	}
+
+	// The workspace pill: the folder, how many repositories; on hover it opens downwards into its folders and their
+	// repositories, each with its accent and what can be done with it.
+	void GUI_RedSquirrelNavigator::DrawWorkspace(const RedSquirrelTheme& theme)
+	{
+		ScanWorkspace();
+		ImGui::PushID("##workspace");
+		const std::string folder = WorkspaceFolder();
+		const std::filesystem::path folderPath(folder);
+		const std::string folderName = folder.empty() ? std::string("Workspace") : folderPath.filename().empty() ? folder : folderPath.filename().string();
+		int found = 0;
+		int added = 0;
+		for (const WorkspaceGroup& group : workspace)
+			for (const WorkspaceRepository& repository : group.repositories)
+			{
+				++found;
+				added += repository.id.empty() ? 0 : 1;
+			}
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float height = ImGui::GetFrameHeight() + theme.metrics.Scaled(8.0f);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const bool overLast = ImGui::IsMouseHoveringRect(workspaceMin, workspaceMax) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+		const bool keepOpen = overLast || ImGui::IsPopupOpen("OpenRepository") || ImGui::IsPopupOpen("##workspaceFolder");
+		workspaceOpen += (keepOpen ? 1.0f : -1.0f) * ImGui::GetIO().DeltaTime * 7.0f;
+		workspaceOpen = std::clamp(workspaceOpen, 0.0f, 1.0f);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const ImU32 fill = ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.06f + 0.06f * workspaceOpen));
+		ImGui::InvisibleButton("##pill", ImVec2(width, height));
+		drawList->AddRectFilled(min, ImVec2(min.x + width, min.y + height), fill, height * 0.5f);
+		drawList->AddRect(min, ImVec2(min.x + width, min.y + height), ToU32(theme.Get(Token::Border)), height * 0.5f, 1.0f);
+		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
+		const float padding = theme.metrics.Scaled(12.0f);
+		const std::string label = std::string(workspaceOpen > 0.5f ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER) + "  " + folderName;
+		drawList->AddText(ImVec2(min.x + padding, textY), ToU32(theme.Get(Token::Text)), label.c_str());
+		const std::string count = std::to_string(added) + " of " + std::to_string(found) + " added  " + (workspaceOpen > 0.5f ? ICON_FA_CHEVRON_UP : ICON_FA_CHEVRON_DOWN);
+		const float countWidth = ImGui::CalcTextSize(count.c_str()).x;
+		drawList->AddText(ImVec2(min.x + width - padding - countWidth, textY), ToU32(theme.Get(Token::TextMuted)), count.c_str());
+		if (ImGui::IsItemHovered() && workspaceOpen < 0.1f)
+			ImGui::SetTooltip("%s", folder.empty() ? "Open a repository to set the workspace" : folder.c_str());
+
+		ImVec2 max(min.x + width, min.y + height);
+		if (workspaceOpen > 0.01f)
+		{
+			// The panel, as tall as its rows times how open it is: it slides out of the pill.
+			const float rowHeight = ImGui::GetFrameHeight() + theme.metrics.Scaled(4.0f);
+			int rows = 3;
+			for (const WorkspaceGroup& group : workspace)
+				rows += static_cast<int>(group.repositories.size()) + (group.name.empty() ? 0 : 1);
+			const float full = (std::min)(rowHeight * static_cast<float>(rows) + theme.metrics.Scaled(16.0f), theme.metrics.Scaled(420.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme.metrics.Scaled(theme.metrics.radiusMedium));
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.04f)));
+			if (ImGui::BeginChild("##panel", ImVec2(width, full * workspaceOpen), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar))
+			{
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+				ImGui::Indent(theme.metrics.Scaled(8.0f));
+				for (const WorkspaceGroup& group : workspace)
+				{
+					ImGui::PushID(group.name.c_str());
+					if (!group.name.empty())
+					{
+						ImGui::AlignTextToFramePadding();
+						ImGui::TextDisabled("%s  %s", ICON_FA_FOLDER, group.name.c_str());
+					}
+					for (const WorkspaceRepository& repository : group.repositories)
+					{
+						ImGui::PushID(repository.path.c_str());
+						const float indent = group.name.empty() ? 0.0f : theme.metrics.Scaled(14.0f);
+						ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
+						const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+						const float rowWidth = ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f);
+						const bool loaded = !repository.id.empty() && repository.id == repoId;
+						const Token accent = repository.id.empty() ? Token::TextMuted : RepositoryAccent(repository.id);
+						if (ImGui::InvisibleButton("##row", ImVec2(rowWidth, rowHeight - theme.metrics.Scaled(4.0f))) && !repository.id.empty() && !loaded)
+							SelectRepository(repository.id);
+						const bool rowHovered = ImGui::IsItemHovered();
+						const ImVec2 rowMax = ImGui::GetItemRectMax();
+						const float pill = (rowMax.y - rowMin.y);
+						ImDrawList* rowList = ImGui::GetWindowDrawList();
+						if (loaded || rowHovered)
+							rowList->AddRectFilled(rowMin, rowMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(accent), loaded ? 0.22f : 0.10f)), pill * 0.5f);
+						rowList->AddCircleFilled(ImVec2(rowMin.x + pill * 0.5f, rowMin.y + pill * 0.5f), pill * 0.18f,
+							ToU32(theme.Get(repository.id.empty() ? Token::Border : accent)));
+						const float labelY = rowMin.y + (pill - ImGui::GetTextLineHeight()) * 0.5f;
+						rowList->AddText(ImVec2(rowMin.x + pill, labelY), ToU32(theme.Get(repository.id.empty() ? Token::TextMuted : Token::Text)), repository.name.c_str());
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%s", repository.path.c_str());
+						// At the right: what can be done, shown on the row under the mouse (and on the loaded one).
+						const RepositoryRow* row = nullptr;
+						for (const RepositoryRow& known : repositories)
+							if (known.id == repository.id)
+								row = &known;
+						ImGui::SetCursorScreenPos(ImVec2(rowMax.x - theme.metrics.Scaled(64.0f), rowMin.y + (pill - ImGui::GetFrameHeight()) * 0.5f));
+						if (repository.id.empty())
+						{
+							if (rowHovered || ImGui::IsMouseHoveringRect(rowMin, rowMax))
+							{
+								ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(ICON_FA_PLUS "  Add").x - theme.metrics.Scaled(20.0f), ImGui::GetCursorScreenPos().y));
+								if (ImGui::SmallButton(ICON_FA_PLUS "  Add"))
+									bridge.OpenRepository(repository.path, repository.name);
+							}
+						}
+						else if (ImGui::IsMouseHoveringRect(rowMin, rowMax) || loaded)
+						{
+							if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE))
+								QueueIndexing(repository.id);
+							if (ImGui::IsItemHovered())
+								ImGui::SetTooltip("Update its index%s", row != nullptr && !row->lastIndexed.empty() ? (" (last " + ShortDate(row->lastIndexed) + ")").c_str() : "");
+							ImGui::SameLine(0.0f, theme.metrics.Scaled(4.0f));
+							if (ImGui::SmallButton(ICON_FA_XMARK))
+							{
+								if (repository.id == repoId)
+									repoId.clear();
+								bridge.RemoveRepository(repository.id);
+							}
+							if (ImGui::IsItemHovered())
+								ImGui::SetTooltip("Remove from the list: forgets it and its index here, the folder is not touched");
+						}
+						else if (row != nullptr)
+						{
+							const std::string files = std::to_string(row->files) + " files";
+							ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(files.c_str()).x - theme.metrics.Scaled(10.0f), labelY));
+							ImGui::TextDisabled("%s", files.c_str());
+						}
+						ImGui::SetCursorScreenPos(ImVec2(rowMin.x - indent, rowMax.y + theme.metrics.Scaled(4.0f)));
+						ImGui::Dummy(ImVec2(0.0f, 0.0f));
+						ImGui::PopID();
+					}
+					ImGui::PopID();
+				}
+				// The foot: another folder, the workspace folder itself, and updating them all at start.
+				if (ImGui::SmallButton(ICON_FA_PLUS "  Open a folder..."))
+					ImGui::OpenPopup("OpenRepository");
+				ImGui::SameLine();
+				if (ImGui::SmallButton(ICON_FA_PEN "  Workspace"))
+				{
+					std::snprintf(workspaceInput.data(), workspaceInput.size(), "%s", folder.c_str());
+					ImGui::OpenPopup("##workspaceFolder");
+				}
+				bool atStart = RedSquirrelCapabilities::Setting("index_at_start") == "on";
+				if (ImGui::Checkbox("Update all at start", &atStart))
+					RedSquirrelCapabilities::SetSetting("index_at_start", atStart ? "on" : "off");
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("At every start the added repositories update their index, one after another, in the background.");
+				if (ImGui::BeginPopup("##workspaceFolder"))
+				{
+					ImGui::SetNextItemWidth(theme.metrics.Scaled(340.0f));
+					ImGui::InputTextWithHint("##folder", "The folder that holds your repositories, e.g. D:\\0_Code", workspaceInput.data(), workspaceInput.size());
+					if (ImGui::Button("Use this folder"))
+					{
+						RedSquirrelCapabilities::SetSetting("workspace_folder", workspaceInput.data());
+						scannedFor.clear();
+						ImGui::CloseCurrentPopup();
+					}
+					ImGui::EndPopup();
+				}
+				DrawOpenRepositoryPopup(theme);
+				ImGui::Unindent(theme.metrics.Scaled(8.0f));
+			}
+			ImGui::EndChild();
+			ImGui::PopStyleColor();
+			ImGui::PopStyleVar();
+			max = ImGui::GetItemRectMax();
+		}
+		workspaceMin = min;
+		workspaceMax = max;
+		ImGui::PopID();
+	}
+
+	// The loaded repository: a smaller pill in its accent. While its index runs the squirrel works in it with the
+	// progress; otherwise hovering it opens what its index holds and Update / Full re-index.
+	void GUI_RedSquirrelNavigator::DrawLoadedRepository(const RedSquirrelTheme& theme, const RepositoryRow& row)
+	{
+		ImGui::PushID("##loaded");
+		const Token accent = RepositoryAccent(row.id);
+		const bool overLast = ImGui::IsMouseHoveringRect(loadedMin, loadedMax) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+		loadedOpen = std::clamp(loadedOpen + ((overLast || index.running) ? 1.0f : -1.0f) * ImGui::GetIO().DeltaTime * 7.0f, 0.0f, 1.0f);
+		const float inset = theme.metrics.Scaled(12.0f);
+		const float width = ImGui::GetContentRegionAvail().x - inset;
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + inset);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const float line = ImGui::GetTextLineHeight();
+		const float closed = line + theme.metrics.Scaled(14.0f);
+		const float open = closed + (ImGui::GetFrameHeight() + line) + theme.metrics.Scaled(12.0f);
+		const float height = closed + (open - closed) * loadedOpen;
+		const ImVec2 max(min.x + width, min.y + height);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const float rounding = closed * 0.5f;
+		drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(accent), 0.14f)), rounding);
+		drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), theme.Get(accent), 0.7f)), rounding, 1.5f);
+		// A thread from the workspace pill down to this one: the loaded repository hangs from it.
+		drawList->AddLine(ImVec2(min.x - inset * 0.5f, min.y - theme.metrics.Space(1) - theme.metrics.Scaled(2.0f)), ImVec2(min.x - inset * 0.5f, min.y + closed * 0.5f),
+			ToU32(theme.Get(Token::Border)), 1.5f);
+		drawList->AddLine(ImVec2(min.x - inset * 0.5f, min.y + closed * 0.5f), ImVec2(min.x, min.y + closed * 0.5f), ToU32(theme.Get(Token::Border)), 1.5f);
+		const float padding = theme.metrics.Scaled(10.0f);
+		float x = min.x + padding;
+		if (index.running)
+		{
+			// The squirrel at work instead of a loading screen.
+			GUI_RedSquirrelMascot::DrawHead(drawList, ImVec2(x - theme.metrics.Scaled(2.0f), min.y + (closed - line * 1.3f) * 0.5f), line * 1.3f, MascotHead::Working,
+				theme, ImGui::GetTime());
+			x += line * 1.5f;
+		}
+		else
+		{
+			drawList->AddCircleFilled(ImVec2(x + line * 0.3f, min.y + closed * 0.5f), line * 0.28f, ToU32(theme.Get(accent)));
+			x += line * 0.9f;
+		}
+		drawList->AddText(ImVec2(x, min.y + (closed - line) * 0.5f), ToU32(theme.Get(Token::Text)), row.name.c_str());
+		const std::string state = index.running ? index.Describe() : std::to_string(row.files) + " files";
+		const float stateWidth = ImGui::CalcTextSize(state.c_str()).x;
+		drawList->AddText(ImVec2(max.x - padding - stateWidth, min.y + (closed - line) * 0.5f), ToU32(theme.Get(Token::TextMuted)), state.c_str());
+		ImGui::Dummy(ImVec2(width, height));
+		if (ImGui::IsItemHovered() && loadedOpen < 0.1f)
+			ImGui::SetTooltip("%s", row.rootPath.c_str());
+		if (loadedOpen > 0.6f)
+		{
+			// Inside, once open: the progress or what the index holds, then the buttons.
+			const ImVec2 after = ImGui::GetCursorScreenPos();
+			ImGui::SetCursorScreenPos(ImVec2(min.x + padding, min.y + closed));
+			ImGui::PushClipRect(min, max, true);
+			ImGui::BeginGroup();
+			ImGui::PushItemWidth(width - padding * 2.0f);
+			if (index.running)
+			{
+				const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / static_cast<float>(index.filesTotal) : 0.0f;
+				ThinProgress(theme, fraction, (std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files").c_str());
+				if (ImGui::SmallButton(ICON_FA_STOP "  Stop"))
+					bridge.CancelIndex(repoId);
+			}
+			else
+			{
+				ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
+				if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE "  Update"))
+					bridge.StartIndex(repoId, false);
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Full re-index"))
+					bridge.StartIndex(repoId, true);
+			}
+			ImGui::PopItemWidth();
+			ImGui::EndGroup();
+			ImGui::PopClipRect();
+			ImGui::SetCursorScreenPos(after);
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		}
+		if (!index.error.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
+		loadedMin = min;
+		loadedMax = max;
+		ImGui::PopID();
+	}
+
 	// Files: which project (a picker, so the list of projects never pushes the tree down), its card, then its files.
 	void GUI_RedSquirrelNavigator::DrawFiles(const RedSquirrelTheme& theme)
 	{
 		const RepositoryRow* current = CurrentRepository();
-		bool openRepository = false;
-		std::string removeId;
-		ImGui::SetNextItemWidth(-1.0f);
-		if (ImGui::BeginCombo("##projectPicker", current != nullptr ? current->name.c_str() : "Choose a project"))
-		{
-			for (const RepositoryRow& row : repositories)
-			{
-				ImGui::PushID(row.id.c_str());
-				const std::string label = row.name + "  ·  " + std::to_string(row.files) + " files";
-				if (ImGui::Selectable(label.c_str(), row.id == repoId) && row.id != repoId)
-					SelectRepository(row.id);
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s\nRight-click to remove it from the list", row.rootPath.c_str());
-				if (ImGui::BeginPopupContextItem("##projectMenu"))
-				{
-					if (ImGui::MenuItem(ICON_FA_XMARK "  Remove from the list"))
-						removeId = row.id;
-					ImGui::EndPopup();
-				}
-				ImGui::PopID();
-			}
-			ImGui::Separator();
-			if (ImGui::Selectable(ICON_FA_PLUS "  Open a repository..."))
-				openRepository = true;
-			ImGui::EndCombo();
-		}
-		if (openRepository)
-			ImGui::OpenPopup("OpenRepository");
+		DrawWorkspace(theme);
 		DrawOpenRepositoryPopup(theme);
-		if (!removeId.empty())
-		{
-			if (removeId == repoId)
-				repoId.clear();
-			bridge.RemoveRepository(removeId);
-		}
 		if (current != nullptr)
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-			DrawCurrentProject(theme, *current);
+			DrawLoadedRepository(theme, *current);
 			// The branch, its counts and fetch; a click lists the branches, and picking one reviews it in the PR panel.
 			const std::string picked = DrawBranchChip(theme, bridge.Git());
 			if (!picked.empty() && reviewBranch)
@@ -672,6 +1018,19 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::Draw(const RedSquirrelTheme& theme)
 	{
+		// The queue: one repository at a time, polled every two seconds, never beside a run of the open one.
+		if (!queuedIndexing.empty() && ImGui::GetTime() >= nextQueuePoll)
+		{
+			nextQueuePoll = ImGui::GetTime() + 2.0;
+			bridge.GetIndexStatus(queuedIndexing);
+		}
+		if (queuedIndexing.empty() && !indexQueue.empty() && !index.running)
+		{
+			queuedIndexing = indexQueue.front();
+			indexQueue.pop_front();
+			bridge.StartIndex(queuedIndexing, false);
+			nextQueuePoll = ImGui::GetTime() + 2.0;
+		}
 		if (index.running && nextIndexPoll > 0.0 && ImGui::GetTime() >= nextIndexPoll)
 		{
 			nextIndexPoll = 0.0;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <deque>
 #include <functional>
 #include <utility>
 
@@ -140,6 +141,38 @@ namespace redsquirrel
 		ExplorerNode explorerTree;
 		ExplorerNode explorerShown;        // explorerTree, filtered by the search
 		std::unordered_set<std::string> expanded;
+
+		// The workspace: the local folder that holds the repositories (D:\Code with InternalDevTools\RedSquirrel, APACE,
+		// APACECore ...). A pill at the top that opens on hover into its folders and repositories; added ones carry
+		// their own accent, the rest can be added with a click. Below it the loaded repository as a smaller pill.
+		struct WorkspaceRepository
+		{
+			std::string name;
+			std::string path;
+			std::string id;   // empty: on disk, not added yet
+		};
+		struct WorkspaceGroup
+		{
+			std::string name;   // the folder between the workspace and the repositories; "" for those right under it
+			std::vector<WorkspaceRepository> repositories;
+		};
+		std::string WorkspaceFolder() const;
+		void ScanWorkspace();
+		void DrawWorkspace(const RedSquirrelTheme& theme);
+		void DrawLoadedRepository(const RedSquirrelTheme& theme, const RepositoryRow& row);
+		Token RepositoryAccent(const std::string& id) const;   // its colour, in the order it was added
+		void QueueIndexing(const std::string& id);
+		std::vector<WorkspaceGroup> workspace;
+		std::string scannedFor;            // the folder and repository count the scan was made for
+		float workspaceOpen = 0.0f;        // 0 closed, 1 open: eased toward the hover
+		ImVec2 workspaceMin{}, workspaceMax{};   // the pill and its panel last frame, to stay open while the mouse is on either
+		float loadedOpen = 0.0f;
+		ImVec2 loadedMin{}, loadedMax{};
+		std::array<char, 1024> workspaceInput{};
+		std::deque<std::string> indexQueue;   // repositories to update one after another (at start, or "Update all")
+		std::string queuedIndexing;           // the one updating now from the queue
+		double nextQueuePoll = 0.0;
+		bool startQueued = false;
 		std::string selectedPath;   // the file on show, highlighted in the tree
 		bool revealPending = false; // its folders are still to open (the tree may not be built yet)
 		bool scrollToSelected = false;
