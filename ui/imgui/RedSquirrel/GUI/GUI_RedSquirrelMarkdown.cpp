@@ -237,15 +237,21 @@ namespace redsquirrel
 					for (std::size_t column = 0; column < shownColumns; ++column)
 					{
 						std::size_t longest = 3;
+						float widest = 0.0f;
 						for (const auto& row : block.cells)
 							if (column < row.size())
 							{
-								std::size_t length = 0;
+								std::string cellText;
 								for (const InlineRun& run : row[column])
-									length += run.text.size();
-								longest = (std::max)(longest, length);
+									cellText += run.text;
+								longest = (std::max)(longest, cellText.size());
+								widest = (std::max)(widest, ImGui::CalcTextSize(cellText.c_str()).x);
 							}
-						ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthStretch, static_cast<float>((std::min)(longest, std::size_t(60))));
+						// Short columns (numbers, hashes, marks) fit their widest cell; the rest share what is left.
+						if (longest <= 12)
+							ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthFixed, widest * 1.1f + 2.0f);
+						else
+							ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthStretch, static_cast<float>((std::min)(longest, std::size_t(60))));
 					}
 					for (std::size_t rowIndex = 0; rowIndex < block.cells.size(); ++rowIndex)
 					{
