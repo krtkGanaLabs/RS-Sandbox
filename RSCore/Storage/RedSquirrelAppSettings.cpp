@@ -15,6 +15,11 @@ namespace redsquirrel
 			{ "model_mode", "Whether RedSquirrel may use models: offline (nothing leaves this PC, no model runs) or connected",
 				{ "offline", "connected" }, "offline" },
 			{ "strong_model", "The model for hard steps (plans, reviews); empty uses the standard one", {}, "" },
+			{ "ask_at_start", "Show the start setup (mode and git) when RedSquirrel starts", { "yes", "no" }, "yes" },
+			{ "git_auto_fetch", "Fetch the remote now and then, only while the repository is quiet: off, or every 2, 5 or 15 minutes",
+				{ "off", "2", "5", "15" }, "2" },
+			{ "review_on_switch", "Build the review of a branch when you switch to it", { "on", "off" }, "on" },
+			{ "brief_asks_page", "Copy for agent asks the agent for an Atlas page back", { "on", "off" }, "on" },
 		};
 		return definitions;
 	}

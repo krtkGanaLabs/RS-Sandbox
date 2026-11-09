@@ -55,4 +55,15 @@ namespace redsquirrel
 	{
 		return mode == ModelMode::Connected ? "connected" : "offline";
 	}
+
+	std::string RedSquirrelCapabilities::Setting(const std::string& key)
+	{
+		return (RSCore::Instance().IsRunning() ? ReadSetting(RSCore::Instance().AppConfig(), key) : std::string());
+	}
+
+	void RedSquirrelCapabilities::SetSetting(const std::string& key, const std::string& value)
+	{
+		if (RSCore::Instance().IsRunning())
+			WriteSetting(RSCore::Instance().AppConfig(), key, value);
+	}
 }

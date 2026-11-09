@@ -71,6 +71,15 @@ namespace redsquirrel
 	// as Offline / Connected in the header. Returns true when clicked.
 	bool StatusChip(const RedSquirrelTheme& theme, const char* label, Token tone);
 
+	// An on/off switch like a phone's: the knob slides and the track fades to the "on" colour. size 1 is
+	// a row's height; the start pop-up uses a larger one. Returns true when it was flipped this frame.
+	// offTinted: off is a state of its own (the start setup's Offline), so its track is green, not grey.
+	bool Switch(const RedSquirrelTheme& theme, const char* id, bool* value, bool enabled = true, float size = 1.0f, Token onTone = Token::Success,
+		const char* knobIcon = nullptr, bool offTinted = false);
+
+	// A row of a settings list: the title, one muted line under it, and a switch at the right edge.
+	bool SwitchRow(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, bool* value, bool enabled = true);
+
 	// A flat card that grows with its content; nothing else to close but EndFlatCard. Cards may sit side by side.
 	bool BeginFlatCard(const RedSquirrelTheme& theme, const char* id, float width = 0.0f);
 	void EndFlatCard();

@@ -511,4 +511,74 @@ namespace redsquirrel
 		ImGui::PopStyleVar(2);
 		return clicked;
 	}
+
+	bool Switch(const RedSquirrelTheme& theme, const char* id, bool* value, bool enabled, float size, Token onTone, const char* knobIcon, bool offTinted)
+	{
+		const float height = ImGui::GetFrameHeight() * size;
+		const float width = height * 1.65f;
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImGui::PushID(id);
+		ImGui::BeginDisabled(!enabled);
+		const bool clicked = ImGui::InvisibleButton("##switch", ImVec2(width, height));
+		ImGui::EndDisabled();
+		const bool hovered = ImGui::IsItemHovered();
+		if (clicked && enabled)
+			*value = !*value;
+		// The knob eases to its side over about 150 ms; ImGui's storage keeps where it is between frames.
+		ImGuiStorage* storage = ImGui::GetStateStorage();
+		const ImGuiID key = ImGui::GetID("##knob");
+		float at = storage->GetFloat(key, *value ? 1.0f : 0.0f);
+		const float target = *value ? 1.0f : 0.0f;
+		const float step = ImGui::GetIO().DeltaTime / 0.15f;
+		at = at < target ? (std::min)(target, at + step) : (std::max)(target, at - step);
+		storage->SetFloat(key, at);
+		ImGui::PopID();
+
+		const float eased = at * at * (3.0f - 2.0f * at);
+		const Rgba off = offTinted ? Mix(theme.Get(Token::Surface2), theme.Get(Token::Success), 0.75f)
+			: Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.18f);
+		Rgba track = Mix(off, theme.Get(onTone), eased);
+		if (hovered && enabled)
+			track = Mix(track, theme.Get(Token::Text), 0.06f);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const float alpha = enabled ? 1.0f : 0.45f;
+		drawList->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height), ToU32(Rgba{ track.red, track.green, track.blue, alpha }), height * 0.5f);
+		const float pad = height * 0.09f;
+		const float radius = height * 0.5f - pad;
+		const ImVec2 centre(origin.x + pad + radius + eased * (width - 2.0f * (pad + radius)), origin.y + height * 0.5f);
+		drawList->AddCircleFilled(ImVec2(centre.x, centre.y + height * 0.04f), radius, IM_COL32(0, 0, 0, static_cast<int>(60 * alpha)));
+		drawList->AddCircleFilled(centre, radius, ToU32(Rgba{ 1.0f, 1.0f, 1.0f, alpha }));
+		if (knobIcon != nullptr)
+		{
+			const ImVec2 iconSize = ImGui::CalcTextSize(knobIcon);
+			drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ToU32(Mix(off, theme.Get(onTone), eased)), knobIcon);
+		}
+		return (clicked && enabled);
+	}
+
+	bool SwitchRow(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, bool* value, bool enabled)
+	{
+		ImGui::PushID(id);
+		const float switchWidth = ImGui::GetFrameHeight() * 1.65f;
+		const float left = ImGui::GetCursorPosX();
+		const float right = left + ImGui::GetContentRegionAvail().x;
+		const float top = ImGui::GetCursorPosY();
+		ImGui::BeginDisabled(!enabled);
+		ImGui::PushTextWrapPos(right - switchWidth - theme.metrics.Space(4));
+		ImGui::TextUnformatted(title);
+		if (detail != nullptr && detail[0] != '\0')
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+			ImGui::TextWrapped("%s", detail);
+			ImGui::PopStyleColor();
+		}
+		ImGui::PopTextWrapPos();
+		ImGui::EndDisabled();
+		const float bottom = ImGui::GetCursorPosY();
+		ImGui::SetCursorPos(ImVec2(right - switchWidth, top + (std::max)(0.0f, (bottom - top - ImGui::GetFrameHeight()) * 0.5f)));
+		const bool flipped = Switch(theme, "##value", value, enabled);
+		ImGui::SetCursorPosY((std::max)(bottom, ImGui::GetCursorPosY()));
+		ImGui::PopID();
+		return flipped;
+	}
 }
