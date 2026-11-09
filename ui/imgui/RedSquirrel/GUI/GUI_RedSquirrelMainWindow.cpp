@@ -371,6 +371,11 @@ namespace redsquirrel
 		}
 		atlas.SetRepository(navigator.RepositoryId());
 		reviewPanel.SetRepository(navigator.RepositoryId());
+		{
+			GUI_RedSquirrelReviewPanel::Marks marks = reviewPanel.CurrentMarks();
+			atlas.SetReviewMarks(marks.branch, std::move(marks.files), std::move(marks.functions),
+				[this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
+		}
 		// Branches and fetch follow the open repository; the watcher reads git on its own thread.
 		if (bridge.Session().IsOpen() && bridge.Session().Root() != gitRoot)
 		{

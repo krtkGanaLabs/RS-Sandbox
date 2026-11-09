@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,14 @@ namespace redsquirrel
 		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
 		void SetCodeFont(ImFont* font) { codeFont = font; }
 		bool Building() const { return !building.empty(); }
+		// What the review on show changes, for the Atlas's badges: its branch, files and functions.
+		struct Marks
+		{
+			std::string branch;
+			std::set<std::string> files;
+			std::set<std::string> functions;
+		};
+		Marks CurrentMarks() const;
 
 	private:
 		struct ReviewData
@@ -41,6 +50,13 @@ namespace redsquirrel
 		void DrawAgentPage(const RedSquirrelTheme& theme, const ReviewData& data);
 		void ImportPage(const std::string& branch);
 		std::string AgentPageId(const std::string& branch) const;
+		// The reviewer's own notes, per branch and per function ("branch#function"), kept next to the notes.
+		void LoadNotes();
+		void SaveNotes();
+		std::string NotesMarkdown(const std::string& branch);
+		void DrawNoteBox(const RedSquirrelTheme& theme, const char* title, const std::string& key, const char* hint);
+		std::map<std::string, std::string> reviewNotes;
+		std::string notesLoadedFor;
 
 		RedSquirrelBridge& bridge;
 		std::string repoId;

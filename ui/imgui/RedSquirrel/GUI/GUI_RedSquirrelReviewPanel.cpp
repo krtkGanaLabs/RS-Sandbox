@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <ctime>
 #include <set>
+#include <fstream>
 #include <sstream>
 
 #include "GUI_RedSquirrelMarkdown.h"
@@ -91,6 +92,24 @@ namespace redsquirrel
 		building.clear();
 		lastBranch.clear();
 		agentPages.clear();
+	}
+
+	GUI_RedSquirrelReviewPanel::Marks GUI_RedSquirrelReviewPanel::CurrentMarks() const
+	{
+		Marks marks;
+		const auto found = reviews.find(shown);
+		if (found == reviews.end())
+			return marks;
+		marks.branch = shown;
+		if (found->second.report.contains("files"))
+			for (const Json& file : found->second.report.at("files"))
+			{
+				marks.files.insert(file.value("path", std::string()));
+				if (file.contains("functions"))
+					for (const Json& function : file.at("functions"))
+						marks.functions.insert(function.value("name", std::string()));
+			}
+		return marks;
 	}
 
 	void GUI_RedSquirrelReviewPanel::Review(const std::string& branch)
@@ -237,10 +256,18 @@ namespace redsquirrel
 					ImGui::SetTooltip("Copy the agent's answer, then click: it is kept as a note and opens as the Agent page.");
 				ImGui::SameLine();
 				const Json reportCopy = report;
-				AgentCopyButton(theme, "##prCopy", repoId + "/" + shown + "/" + found->second.when,
-					[reportCopy](bool full, bool askPage) {
+				const std::string notes = NotesMarkdown(shown);
+				AgentCopyButton(theme, "##prCopy", repoId + "/" + shown + "/" + found->second.when + "/" + std::to_string(std::hash<std::string>{}(notes)),
+					[reportCopy, notes](bool full, bool askPage) {
 						const char* key = full ? (askPage ? "brief_full_page" : "brief_full") : (askPage ? "brief_small_page" : "brief_small");
-						return reportCopy.value(key, std::string());
+						std::string brief = reportCopy.value(key, std::string());
+						if (!notes.empty())
+						{
+							// The reviewer's own notes go before the request for a page, so the agent reads them as part of the task.
+							const std::size_t request = brief.find("## What to send back");
+							brief.insert(request == std::string::npos ? brief.size() : request, notes + "\n");
+						}
+						return brief;
 					}, ("review-" + shown).c_str());
 				ImGui::Separator();
 				if (ImGui::BeginChild("##prBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
@@ -282,17 +309,19 @@ namespace redsquirrel
 			ImGui::PushID(branch.c_str());
 			const int checks = static_cast<int>(data.report.value("checks", Json::array()).size());
 			const bool hasPage = !AgentPageId(branch).empty();
-			if (ImGui::Selectable(branch.c_str(), branch == shown, ImGuiSelectableFlags_None, ImVec2(0.0f, ImGui::GetTextLineHeight() * 2.2f)))
+			// A row of two lines: the branch, then its state; padded so the highlight holds both.
+			const float pad = theme.metrics.Scaled(6.0f);
+			const float lineHeight = ImGui::GetTextLineHeight();
+			const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+			if (ImGui::Selectable("##review", branch == shown, ImGuiSelectableFlags_None, ImVec2(0.0f, lineHeight * 2.0f + pad * 3.0f)))
 			{
 				shown = branch;
 				selectedFunction = 0;
 			}
-			const ImVec2 rowMax = ImGui::GetItemRectMax();
-			const ImVec2 rowMin = ImGui::GetItemRectMin();
-			const std::string state = std::string(hasPage ? "Agent page" : "Offline") + " · " + std::to_string(checks) + (checks == 1 ? " to look at" : " to look at") +
-				" · " + data.when;
-			ImGui::GetWindowDrawList()->AddText(ImVec2(rowMin.x + ImGui::GetStyle().FramePadding.x, rowMax.y - ImGui::GetTextLineHeight()),
-				ToU32(theme.Get(hasPage ? Token::Info : Token::TextMuted)), state.c_str());
+			const std::string state = std::string(hasPage ? "Agent page" : "Offline") + " · " + std::to_string(checks) + " to look at · " + data.when;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddText(ImVec2(rowMin.x + pad * 1.5f, rowMin.y + pad), ToU32(theme.Get(Token::Text)), branch.c_str());
+			drawList->AddText(ImVec2(rowMin.x + pad * 1.5f, rowMin.y + pad * 2.0f + lineHeight), ToU32(theme.Get(hasPage ? Token::Info : Token::TextMuted)), state.c_str());
 			ImGui::PopID();
 		}
 		if (!building.empty() && reviews.count(building) == 0)
@@ -383,6 +412,8 @@ namespace redsquirrel
 				}
 			}
 			EndFlatCard();
+			ImGui::Spacing();
+			DrawNoteBox(theme, "Your notes on this review", shown, "What you saw, what to ask the author; it goes with Copy for agent and stays with the branch.");
 			ImGui::PopTextWrapPos();
 		}
 		ImGui::EndChild();
@@ -397,8 +428,7 @@ namespace redsquirrel
 			ImGui::TextUnformatted(function.name.c_str());
 			if (codeFont != nullptr)
 				ImGui::PopFont();
-			ImGui::SameLine();
-			ImGui::TextDisabled("· %s", function.path.c_str());
+			ImGui::TextDisabled("%s:%d", function.path.c_str(), function.start);
 			ImGui::SameLine();
 			if (Link(theme, "##openAtlas", "Open in Atlas") && openName)
 				openName(function.name);
@@ -426,6 +456,9 @@ namespace redsquirrel
 				ImGui::TextDisabled("Callers from the index, outside the change.");
 			}
 			EndFlatCard();
+			ImGui::Spacing();
+			DrawNoteBox(theme, ("Your note on " + function.name.substr(function.name.rfind("::") == std::string::npos ? 0 : function.name.rfind("::") + 2)).c_str(),
+				shown + "#" + function.name, "What to check or change in this function; it goes with Copy for agent.");
 		}
 		ImGui::EndChild();
 		(void)data;
@@ -503,5 +536,73 @@ namespace redsquirrel
 		const ScopedInlineCodeAction names([this](const std::string& name) { if (openName) openName(name); });
 		DrawMarkdown(theme, blocks, width, codeFont);
 		ImGui::PopTextWrapPos();
+	}
+
+	void GUI_RedSquirrelReviewPanel::LoadNotes()
+	{
+		if (notesLoadedFor == repoId)
+			return;
+		notesLoadedFor = repoId;
+		reviewNotes.clear();
+		std::ifstream file(bridge.Notes(repoId).Folder() / "review-notes.json", std::ios::binary);
+		std::stringstream text;
+		text << file.rdbuf();
+		const Json saved = Json::parse(text.str(), nullptr, false);
+		if (saved.is_object())
+			for (const auto& [key, value] : saved.items())
+				if (value.is_string())
+					reviewNotes[key] = value.get<std::string>();
+	}
+
+	void GUI_RedSquirrelReviewPanel::SaveNotes()
+	{
+		Json saved = Json::object();
+		for (const auto& [key, value] : reviewNotes)
+			if (!value.empty())
+				saved[key] = value;
+		const std::filesystem::path folder = bridge.Notes(repoId).Folder();
+		std::error_code error;
+		std::filesystem::create_directories(folder, error);
+		std::ofstream(folder / "review-notes.json", std::ios::binary) << saved.dump(1);
+	}
+
+	std::string GUI_RedSquirrelReviewPanel::NotesMarkdown(const std::string& branch)
+	{
+		LoadNotes();
+		std::string text;
+		if (const auto general = reviewNotes.find(branch); general != reviewNotes.end() && !general->second.empty())
+			text += general->second + "\n\n";
+		for (const auto& [key, value] : reviewNotes)
+			if (key.rfind(branch + "#", 0) == 0 && !value.empty())
+				text += "- `" + key.substr(branch.size() + 1) + "`: " + value + "\n";
+		return (text.empty() ? std::string() : "## The reviewer's notes\n\n" + text);
+	}
+
+	void GUI_RedSquirrelReviewPanel::DrawNoteBox(const RedSquirrelTheme& theme, const char* title, const std::string& key, const char* hint)
+	{
+		LoadNotes();
+		if (BeginFlatCard(theme, ("##note" + key).c_str()))
+		{
+			ImGui::TextUnformatted(title);
+			std::string& text = reviewNotes[key];
+			char buffer[4096];
+			std::snprintf(buffer, sizeof(buffer), "%s", text.c_str());
+			ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface0)));
+			if (ImGui::InputTextMultiline("##text", buffer, sizeof(buffer), ImVec2(-1.0f, theme.metrics.Scaled(90.0f))))
+			{
+				text = buffer;
+				SaveNotes();
+			}
+			ImGui::PopStyleColor();
+			if (text.empty())
+			{
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+				ImGui::TextWrapped("%s", hint);
+				ImGui::PopStyleColor();
+				ImGui::PopTextWrapPos();
+			}
+		}
+		EndFlatCard();
 	}
 }
