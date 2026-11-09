@@ -1,4 +1,9 @@
 #include "GUI_RedSquirrelAtlas.h"
+#include "RedSquirrelSyntaxSpans.h"
+#include "GUI_RedSquirrelCodeViewer.h"
+#include "RedSquirrelReviewBrief.h"
+#include "RedSquirrelNotes.h"
+#include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelWorkState.h"
 
 #include <map>
@@ -223,7 +228,19 @@ namespace redsquirrel
 				page.error = event.error;
 			// The recent card says what it is once the page is known: "class · src/llama-graph.h:110", not "page".
 			if (event.ok && !page.kind.empty() && page.kind != "overview" && page.kind != "file" && key.rfind("note:", 0) != 0)
-				WorkState::Instance().Touch({ key, page.kind, page.title, page.subtitle.substr(page.subtitle.find(" · ") == std::string::npos ? 0 : page.subtitle.find(" · ") + 3), 0 });
+			{
+				// Where it is, "src/llama-graph.h:110": the part of the subtitle with the path, not its signature.
+				std::string where;
+				for (std::size_t from = 0; from <= page.subtitle.size();)
+				{
+					const std::size_t to = (std::min)(page.subtitle.find(" · ", from), page.subtitle.size());
+					const std::string part = page.subtitle.substr(from, to - from);
+					if (where.empty() && part.find('/') != std::string::npos && part.find(' ') == std::string::npos)
+						where = part;
+					from = to + 3;
+				}
+				WorkState::Instance().Touch({ key, page.kind, page.title, where, 0 });
+			}
 			pages[key] = std::move(page);
 		}
 		else if (event.type == EventType::Explain && event.text == "atlas")
@@ -611,7 +628,22 @@ namespace redsquirrel
 		if (page.family.empty())
 			return;
 		ImGui::TextUnformatted("Family");
-		ImGui::TextDisabled("Bases above, the classes built on it below. Click a class to open it.");
+		// The legend: what each colour means, in the colours themselves.
+		{
+			struct Key { Token tone; const char* words; };
+			static const Key kKeys[] = { { Token::Info, "its bases" }, { Token::Accent, "this class" }, { Token::Success, "builds on it directly" },
+				{ Token::TextMuted, "builds on those" } };
+			for (const Key& key : kKeys)
+			{
+				ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
+				const ImVec2 dotAt = ImGui::GetCursorScreenPos();
+				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dotAt.x + 5.0f, dotAt.y + ImGui::GetTextLineHeight() * 0.5f), 4.5f, ToU32(theme.Get(key.tone)));
+				ImGui::Dummy(ImVec2(12.0f, ImGui::GetTextLineHeight()));
+				ImGui::SameLine(0.0f, 4.0f);
+				ImGui::TextDisabled("%s", key.words);
+			}
+		}
+		ImGui::TextDisabled("Bases above, the classes built on it below, each level further in. Click a class to open it.");
 		ImGui::Spacing();
 		int shallowest = 0;
 		std::vector<std::string> everyone;
@@ -664,16 +696,33 @@ namespace redsquirrel
 				lineStart = at.x + indent;
 			}
 			previousDepth = entry.depth;
+			// Coloured by place in the family, as the legend says: bases blue, this class in the accent, what builds on it
+			// directly green, what builds on those plain. A disambiguated name shows its owner muted: "clef::" input_decision.
 			const bool self = entry.depth == 0;
-			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(self ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.22f) : theme.Get(Token::Surface2)));
-			if (self)
-				ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Accent)));
-			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, self ? 1.0f : 0.0f);
+			const Token tone = entry.depth < 0 ? Token::Info : self ? Token::Accent : entry.depth == 1 ? Token::Success : Token::TextMuted;
+			const std::size_t split = label.rfind("::");
+			const std::string owner = split == std::string::npos ? std::string() : label.substr(0, split + 2);
+			const std::string own = split == std::string::npos ? label : label.substr(split + 2);
 			PushCode();
-			const bool open = ImGui::Button(label.c_str());
+			const ImVec2 padding = ImGui::GetStyle().FramePadding;
+			const ImVec2 chip(ImGui::CalcTextSize(label.c_str()).x + padding.x * 2.0f, ImGui::GetFrameHeight());
+			const ImVec2 chipAt = ImGui::GetCursorScreenPos();
+			const bool open = ImGui::InvisibleButton("##chip", chip);
+			const bool hot = ImGui::IsItemHovered();
+			ImDrawList* chips = ImGui::GetWindowDrawList();
+			const Rgba colour = theme.Get(tone);
+			chips->AddRectFilled(chipAt, ImVec2(chipAt.x + chip.x, chipAt.y + chip.y),
+				ToU32(Mix(theme.Get(Token::Surface1), colour, tone == Token::TextMuted ? (hot ? 0.16f : 0.08f) : (hot ? 0.30f : self ? 0.24f : 0.16f))), chip.y * 0.3f);
+			if (self || entry.depth < 0)
+				chips->AddRect(chipAt, ImVec2(chipAt.x + chip.x, chipAt.y + chip.y), ToU32(colour), chip.y * 0.3f, 0, 1.0f);
+			float textX = chipAt.x + padding.x;
+			if (!owner.empty())
+			{
+				chips->AddText(ImVec2(textX, chipAt.y + padding.y), ToU32(theme.Get(Token::TextMuted)), owner.c_str());
+				textX += ImGui::CalcTextSize(owner.c_str()).x;
+			}
+			chips->AddText(ImVec2(textX, chipAt.y + padding.y), ToU32(tone == Token::TextMuted ? theme.Get(Token::Text) : Mix(theme.Get(Token::Text), colour, 0.35f)), own.c_str());
 			PopCode();
-			ImGui::PopStyleVar();
-			ImGui::PopStyleColor(self ? 2 : 1);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s\n%s", entry.name.c_str(), entry.depth < 0 ? "a base" : self ? "this class" : "builds on it");
 			if (open && !self)
@@ -740,16 +789,39 @@ namespace redsquirrel
 		ImGui::TextUnformatted("Code");
 		ImGui::SameLine();
 		ImGui::TextDisabled("underlined names open their page");
+		// Coloured like the code view: keywords, types, strings, comments, numbers; the names with a page are links.
+		std::vector<std::string> lines;
+		for (const std::string& raw : page.code)
+			lines.push_back(WithoutTabs(raw));
+		const std::string syntaxKey = page.name + "@" + std::to_string(page.codeFirstLine) + "/" + std::to_string(lines.size());
+		if (syntaxKey != codeSyntaxFor)
+		{
+			std::string source;
+			for (const std::string& line : lines)
+				source += line + "\n";
+			codeSyntax = CppSyntaxSpans(source);
+			codeSyntaxFor = syntaxKey;
+		}
+		const auto syntaxTone = [](const std::string& kind)
+		{
+			return (kind == "keyword" ? Token::SynKeyword : kind == "type" ? Token::SynType : kind == "string" ? Token::SynString
+				: kind == "comment" ? Token::SynComment : kind == "number" ? Token::SynNumber : kind == "function" ? Token::SynFunction : Token::Text);
+		};
 		PushCode();
 		const ImVec4 linkColor = ToVec4(theme.Get(Token::Accent));
 		std::string openName;
-		for (std::size_t row = 0; row < page.code.size(); ++row)
+		for (std::size_t row = 0; row < lines.size(); ++row)
 		{
-			const std::string line = WithoutTabs(page.code[row]);
+			const std::string& line = lines[row];
 			ImGui::TextDisabled("%4d  ", page.codeFirstLine + static_cast<int>(row));
-			std::size_t plainFrom = 0;
-			std::size_t at = 0;
-			while (at < line.size())
+			// A colour for each byte, then runs of one colour; a link is its own run so it can be hovered and clicked.
+			std::vector<Token> tones(line.size(), Token::Text);
+			if (row < codeSyntax.size())
+				for (const SyntaxSpan& span : codeSyntax[row])
+					for (int at = (std::max)(0, span.begin); at < span.end && at < static_cast<int>(line.size()); ++at)
+						tones[static_cast<std::size_t>(at)] = syntaxTone(span.kind);
+			std::vector<std::pair<std::size_t, std::size_t>> linkRuns;   // [begin, end) of names with a page
+			for (std::size_t at = 0; at < line.size();)
 			{
 				if (!IsIdentifier(line[at]) || (at > 0 && IsIdentifier(line[at - 1])))
 				{
@@ -759,13 +831,20 @@ namespace redsquirrel
 				std::size_t end = at;
 				while (end < line.size() && IsIdentifier(line[end]))
 					++end;
-				const auto link = links.find(line.substr(at, end - at));
-				if (link != links.end())
+				if (links.count(line.substr(at, end - at)) != 0)
+					linkRuns.emplace_back(at, end);
+				at = end;
+			}
+			std::size_t at = 0;
+			std::size_t nextLink = 0;
+			while (at < line.size())
+			{
+				ImGui::SameLine(0.0f, 0.0f);
+				if (nextLink < linkRuns.size() && linkRuns[nextLink].first == at)
 				{
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextUnformatted(line.data() + plainFrom, line.data() + at);
-					ImGui::SameLine(0.0f, 0.0f);
-					ImGui::TextColored(linkColor, "%s", link->first.c_str());
+					const std::string name = line.substr(at, linkRuns[nextLink].second - at);
+					ImGui::TextColored(linkColor, "%s", name.c_str());
+					const auto link = links.find(name);
 					if (ImGui::IsItemHovered())
 					{
 						ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -776,12 +855,24 @@ namespace redsquirrel
 					}
 					if (ImGui::IsItemClicked())
 						openName = link->second;
-					plainFrom = end;
+					at = linkRuns[nextLink].second;
+					++nextLink;
+					continue;
 				}
+				const std::size_t stop = nextLink < linkRuns.size() ? linkRuns[nextLink].first : line.size();
+				std::size_t end = at + 1;
+				while (end < stop && tones[end] == tones[at])
+					++end;
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tones[at])));
+				ImGui::TextUnformatted(line.data() + at, line.data() + end);
+				ImGui::PopStyleColor();
 				at = end;
 			}
-			ImGui::SameLine(0.0f, 0.0f);
-			ImGui::TextUnformatted(line.data() + plainFrom, line.data() + line.size());
+			if (line.empty())
+			{
+				ImGui::SameLine(0.0f, 0.0f);
+				ImGui::TextUnformatted("");
+			}
 		}
 		PopCode();
 		if (page.codeCut)
@@ -921,26 +1012,42 @@ namespace redsquirrel
 		if (page.kind != "overview" && page.kind != "module")
 		{
 			ImGui::Spacing();
-			if (!page.relPath.empty() && ImGui::Button(ICON_FA_FILE_CODE "  Show in its file"))
-				GoTo(page.relPath, page.kind == "function" ? "fn:" + page.name : "code:" + std::to_string(page.line));
-			ImGui::SameLine();
-			const std::string question = "Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.";
-			if (RedSquirrelCapabilities::Chat() && ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))
-				chat.Prefill(question);
-			if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for agent"))
+			// The same bar as a file's: where to look (this page or the code in its file) on the left, the agent copy with
+			// its size on the right.
+			if (!page.relPath.empty())
 			{
-				// The page as text: its title, where it is, and each section's lines, to paste into any agent or a colleague.
-				std::string context = page.kind + " " + page.name + (page.relPath.empty() ? "" : " in " + page.relPath + ":" + std::to_string(page.line)) + "\n";
-				for (const AtlasSection& section : page.sections)
-				{
-					context += "\n" + section.title + ":\n";
-					for (const AtlasRow& row : section.rows)
-						context += "  " + row.label + (row.detail.empty() ? "" : " (" + row.detail + ")") + "\n";
-				}
-				ImGui::SetClipboardText(("Question: " + question + "\n\nContext from RedSquirrel, read from the code:\n\n" + context).c_str());
+				static const char* const kViews[] = { ICON_FA_BOOK_OPEN "  Page", ICON_FA_FILE_CODE "  In its file" };
+				int view = 0;
+				if (SegmentedControl(theme, "##symbolView", kViews, 2, &view) && view == 1)
+					GoTo(page.relPath, page.kind == "function" ? "fn:" + page.name : "code:" + std::to_string(page.line));
 			}
-			if (RedSquirrelCapabilities::Handoff() && ImGui::IsItemHovered())
-				ImGui::SetTooltip("Copies the question and this page, to paste into any agent or a colleague. Nothing is sent from here.");
+			const std::string question = "Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.";
+			if (RedSquirrelCapabilities::Chat())
+			{
+				ImGui::SameLine();
+				if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))
+					chat.Prefill(question);
+			}
+			if (RedSquirrelCapabilities::Handoff())
+			{
+				// The whole page as Markdown, never the trimmed view; Full adds its code; asked for, a page to send back.
+				const std::string pageText = AtlasPageToMarkdown(page);
+				std::string code;
+				for (std::size_t index = 0; index < page.code.size(); ++index)
+					code += page.code[index] + "\n";
+				const std::string subject = "`" + page.name + "`";
+				const float copyWidth = ImGui::CalcTextSize("Copy for agent  = 99K").x + theme.metrics.Scaled(44.0f);
+				ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - copyWidth);
+				AgentCopyButton(theme, "##symbolCopy", page.name + "/" + std::to_string(pageText.size()) + "/" + std::to_string(code.size()),
+					[question, pageText, code, subject](bool full, bool askPage) {
+						std::string brief = AgentHandoff(question, pageText);
+						if (full && !code.empty())
+							brief += "\n```cpp\n" + code + "```\n";
+						if (askPage)
+							brief += "\n" + PageRequest(subject);
+						return brief;
+					}, "symbol");
+			}
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 

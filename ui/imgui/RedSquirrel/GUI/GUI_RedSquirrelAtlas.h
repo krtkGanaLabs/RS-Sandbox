@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include "RedSquirrelSyntaxSpans.h"
 #include <functional>
 #include <map>
 #include <set>
@@ -134,6 +135,8 @@ namespace redsquirrel
 		std::function<void(const std::string&)> openKey;
 		float companionSpace = 0.0f;
 		std::uint64_t opened = 0;
+		std::string codeSyntaxFor;   // the function whose colours are below
+		std::vector<std::vector<SyntaxSpan>> codeSyntax;
 		std::set<std::string> expandedSections;   // page#section opened with "Show all"
 		std::string reviewBranch;
 		std::set<std::string> reviewFiles;
