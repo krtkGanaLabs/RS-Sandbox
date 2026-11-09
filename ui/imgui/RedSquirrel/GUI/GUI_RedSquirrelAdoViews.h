@@ -1,0 +1,53 @@
+#pragma once
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "RedSquirrelAdo.h"
+#include "RedSquirrelMarkdown.h"
+#include "RedSquirrelTheme.h"
+
+struct ImFont;
+
+namespace redsquirrel
+{
+	class RedSquirrelCoreSession;
+
+	// The PR panel's Azure DevOps pages, drawn from the last sync's copy: Merge (one pull request's checklist,
+	// reviewers, comment threads and stories) and Board (the team's stories by column). Nothing here reaches the
+	// network; the header only asks the sync (Refresh, a mode) and shows how old the copy is.
+	class GUI_RedSquirrelAdoViews
+	{
+	public:
+		explicit GUI_RedSquirrelAdoViews(RedSquirrelCoreSession& session) : session(session) {}
+
+		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
+		void SetOpenPullRequest(std::function<void(const std::string& branch)> open) { openPullRequest = std::move(open); }
+		void SetCodeFont(ImFont* font) { codeFont = font; }
+		void UseDemo(bool on);   // recorded APACE replies instead of the sync: the tour, and trying it without a network
+		const std::string& DemoBranch() const;
+
+		void DrawMerge(const RedSquirrelTheme& theme, const std::string& branch);
+		void DrawBoard(const RedSquirrelTheme& theme);
+
+	private:
+		std::shared_ptr<const ado::AdoSnapshot> Current();
+		bool DrawHeader(const RedSquirrelTheme& theme, const ado::AdoSnapshot& snapshot);   // false: nothing to show beneath
+		void DrawThread(const RedSquirrelTheme& theme, const ado::Thread& thread);
+		void DrawWorkItem(const RedSquirrelTheme& theme, const ado::WorkItem& workItem, bool full);
+		const std::vector<MarkdownBlock>& Parsed(const std::string& markdown);
+
+		RedSquirrelCoreSession& session;
+		std::function<void(const std::string&, int)> openFile;
+		std::function<void(const std::string&)> openPullRequest;
+		ImFont* codeFont = nullptr;
+		std::shared_ptr<const ado::AdoSnapshot> demo;
+		bool mineOnly = false;
+		bool showResolved = false;
+		int openedItem = 0;   // a story opened from the board
+		std::map<std::string, std::vector<MarkdownBlock>> parsed;
+	};
+}

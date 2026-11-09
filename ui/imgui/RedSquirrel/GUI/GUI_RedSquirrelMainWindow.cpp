@@ -180,6 +180,12 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::PumpEvents()
 	{
+		if (ado::AdoSync* adoSync = bridge.Session().Ado())   // Auto keeps syncing while someone uses the window
+		{
+			const ImGuiIO& io = ImGui::GetIO();
+			if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || io.MouseWheel != 0.0f || ImGui::IsAnyMouseDown() || io.InputQueueCharacters.Size > 0)
+				adoSync->NoteActivity();
+		}
 		for (const UiRequest& request : bridge.Session().TakeUiRequests())
 		{
 			if (request.action == "open_file")

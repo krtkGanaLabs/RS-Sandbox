@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "RedSquirrelActivityLog.h"
+#include "RedSquirrelAdoSync.h"
+#include "RedSquirrelAdoWebView2.h"
 #include "RSCore.h"
 #include "RedSquirrelQuickModel.h"
 #include "RedSquirrelUiCommands.h"
@@ -71,7 +73,15 @@ namespace redsquirrel
 		std::shared_ptr<const ChatProvider> WriterProvider() const;
 		std::vector<std::string> ProviderNames();
 
+		// Azure DevOps for the PR panel, read only: null when the repository's remote is not on Azure DevOps. UI thread.
+		ado::AdoSync* Ado() { return adoSync.get(); }
+		void SetAdoMode(ado::AdoSyncMode mode);   // saved as ado_sync; No sync closes the browser
+		void ShowAdoSignIn();                     // the sign-in window, when the reader is signed out
+		void SignOutOfAdo();                      // clears the browser profile and forgets the copy
+
 	private:
+		void OpenAdo(const std::filesystem::path& dataFolder);
+		void ApplyAdoMode(ado::AdoSyncMode mode);
 		void ApplyModelParts();
 		void BuildProviders();
 
@@ -94,5 +104,10 @@ namespace redsquirrel
 		std::unique_ptr<FlowLibrary> flows;
 		std::vector<std::shared_ptr<const ChatProvider>> providers;
 		std::unique_ptr<ChatService> chat;
+		std::unique_ptr<ado::AdoStore> adoStore;
+		std::shared_ptr<ado::AdoReaderHolder> adoReader = std::make_shared<ado::AdoReaderHolder>();
+		std::unique_ptr<ado::AdoSync> adoSync;   // after the store and the reader: it goes first
+		std::filesystem::path adoProfile;        // the reader's browser profile
+		std::string adoOrganisation;
 	};
 }

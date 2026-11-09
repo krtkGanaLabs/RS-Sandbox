@@ -3,6 +3,7 @@
 
 #include <system_error>
 
+#include "RedSquirrelAdoCommands.h"
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelMemoryCommands.h"
@@ -13,6 +14,7 @@
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelProcess.h"
 #include "RedSquirrelProviderConfig.h"
 
 namespace redsquirrel
@@ -26,6 +28,9 @@ namespace redsquirrel
 
 	void RedSquirrelCoreSession::Close()
 	{
+		adoSync.reset();          // its worker stops before the reader and the store go
+		adoReader->Set(nullptr);
+		adoStore.reset();
 		chat.reset();   // first: stops the runs while their tools and models still exist
 		providers.clear();
 		flows.reset();
@@ -83,6 +88,8 @@ namespace redsquirrel
 		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");   // the notebook line runs flows too
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
+		AddAdoCommands(*commands, { core.GetDatabase(), repository.id, root });   // the synced copy; no command reaches ADO
+		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
 			if (key == "log_detail" && activity)   // the rest is read where it is used
@@ -91,6 +98,10 @@ namespace redsquirrel
 				SetQuickModel(value);
 			else if (key == "strong_model")
 				ApplyModelParts();
+			else if (key == "ado_sync")
+				ApplyAdoMode(ado::AdoSyncModeFrom(value));
+			else if (key == "ado_team" && adoSync)
+				adoSync->SetTeam(value);
 		});
 		std::string remoteError;
 		std::vector<std::string> remoteProblems;
@@ -104,6 +115,7 @@ namespace redsquirrel
 		agentTools.push_back("review_changes");   // the Review flow's first step: the branch read without a model
 		agentTools.push_back("change_set");       // the branch symbol by symbol, with callers and tests
 		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
+		agentTools.insert(agentTools.end(), AdoCommandNames().begin(), AdoCommandNames().end());   // the synced ADO copy; comments marked as data
 		for (const Command* remote : commands->List("remote"))
 			if (remote->tier == CommandTier::Navigate)   // other servers' read-only tools; moving or changing stays with people
 				agentTools.push_back(remote->name);
@@ -276,5 +288,53 @@ namespace redsquirrel
 				if (provider.name == providerName)
 					model = std::make_shared<QuickModel>(provider, std::shared_ptr<HttpTransport>(MakeSystemTransport()));
 		quickModel->Set(std::move(model));
+	}
+
+	void RedSquirrelCoreSession::OpenAdo(const std::filesystem::path& dataFolder)
+	{
+		const ProcessResult remote = RunProcess("git", { "remote", "get-url", "origin" }, root, {}, std::chrono::seconds(5));
+		const ado::AdoTarget target = remote.Succeeded() ? ado::TargetFromRemote(remote.output) : ado::AdoTarget{};
+		if (!target.IsSet())
+			return;   // not on Azure DevOps: the PR panel says so
+		RSCore& core = RSCore::Instance();
+		adoStore = std::make_unique<ado::AdoStore>(core.GetDatabase());
+		adoProfile = dataFolder / "WebView2";
+		adoOrganisation = target.organisation;
+		const ado::AdoSyncMode mode = ado::AdoSyncModeFrom(ReadSetting(core.AppConfig(), "ado_sync"));
+		if (mode != ado::AdoSyncMode::Off)   // No sync: the browser is never started
+			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));   // null without the WebView2 SDK
+		adoSync = std::make_unique<ado::AdoSync>(*adoStore,
+			ado::AdoSyncSetup{ repository.id, target, ReadSetting(core.AppConfig(), "ado_team"), ado::FetchThrough(adoReader) }, mode);
+	}
+
+	void RedSquirrelCoreSession::ApplyAdoMode(ado::AdoSyncMode mode)
+	{
+		if (!adoSync)
+			return;
+		adoSync->SetMode(mode);
+		if (mode == ado::AdoSyncMode::Off)
+			adoReader->Set(nullptr);   // closes the browser once a running call is done
+		else if (!adoReader->Get())
+			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));
+	}
+
+	void RedSquirrelCoreSession::SetAdoMode(ado::AdoSyncMode mode)
+	{
+		WriteSetting(RSCore::Instance().AppConfig(), "ado_sync", ado::AdoSyncModeName(mode));
+		ApplyAdoMode(mode);
+	}
+
+	void RedSquirrelCoreSession::ShowAdoSignIn()
+	{
+		if (const std::shared_ptr<ado::AdoWebReader> reader = adoReader->Get())
+			reader->ShowSignIn();
+	}
+
+	void RedSquirrelCoreSession::SignOutOfAdo()
+	{
+		if (const std::shared_ptr<ado::AdoWebReader> reader = adoReader->Get())
+			reader->SignOut();
+		if (adoSync)
+			adoSync->Forget();
 	}
 }

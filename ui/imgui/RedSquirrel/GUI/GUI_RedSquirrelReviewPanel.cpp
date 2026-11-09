@@ -96,8 +96,26 @@ namespace redsquirrel
 		}
 	}
 
-	GUI_RedSquirrelReviewPanel::GUI_RedSquirrelReviewPanel(RedSquirrelBridge& bridgeToUse) : bridge(bridgeToUse)
+	GUI_RedSquirrelReviewPanel::GUI_RedSquirrelReviewPanel(RedSquirrelBridge& bridgeToUse) : bridge(bridgeToUse), adoViews(bridgeToUse.Session())
 	{
+		adoViews.SetOpenPullRequest([this](const std::string& branch)
+		{
+			adoPage = AdoPage::Merge;
+			adoBranch = branch;
+		});
+	}
+
+	void GUI_RedSquirrelReviewPanel::ShowAdoDemo(bool board)
+	{
+		adoViews.UseDemo(true);
+		adoPage = board ? AdoPage::Board : AdoPage::Merge;
+		adoBranch = adoViews.DemoBranch();
+	}
+
+	void GUI_RedSquirrelReviewPanel::EndAdoDemo()
+	{
+		adoViews.UseDemo(false);
+		adoPage = AdoPage::None;
 	}
 
 	void GUI_RedSquirrelReviewPanel::SetRepository(const std::string& repo)
@@ -249,7 +267,16 @@ namespace redsquirrel
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(12.0f), theme.metrics.Scaled(4.0f)));
 		const bool mainOpen = ImGui::BeginChild("##prMain", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding);
 		ImGui::PopStyleVar();
-		if (mainOpen)
+		if (mainOpen && adoPage != AdoPage::None)
+		{
+			if (ImGui::SmallButton(ICON_FA_ARROW_LEFT "  Branches"))
+				adoPage = AdoPage::None;
+			else if (adoPage == AdoPage::Board)
+				adoViews.DrawBoard(theme);
+			else
+				adoViews.DrawMerge(theme, adoBranch);
+		}
+		else if (mainOpen)
 		{
 			if (!error.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
@@ -266,6 +293,8 @@ namespace redsquirrel
 				TextDisabledWrapped("RedSquirrel reads the diff against %s, both sides of each changed function and who calls it, then runs the checks. "
 					"No model, nothing leaves this PC.", snapshot.base.empty() ? "the base branch" : snapshot.base.c_str());
 				ImGui::PopTextWrapPos();
+				if (ImGui::Button(ICON_FA_TABLE_COLUMNS "  Azure DevOps board"))
+					adoPage = AdoPage::Board;
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 				std::vector<GridCard> branchCards;
 				std::vector<std::string> branchNames;
@@ -327,8 +356,8 @@ namespace redsquirrel
 				TextDisabledWrapped("%s", numbers.c_str());
 				ImGui::Spacing();
 				const std::string pageId = AgentPageId(shown);
-				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page" };
-				SegmentedControl(theme, "##prView", views, 3, &view);
+				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board" };
+				SegmentedControl(theme, "##prView", views, 5, &view);
 				ImGui::SameLine();
 				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy for agent ≈ 999K").x +
 					theme.metrics.Scaled(110.0f);
@@ -364,8 +393,12 @@ namespace redsquirrel
 							patch += file.value("patch", std::string());
 						DrawSideBySide(theme, patch, 0.0f);
 					}
-					else
+					else if (view == 2)
 						DrawAgentPage(theme, found->second);
+					else if (view == 3)
+						adoViews.DrawMerge(theme, shown);   // Azure DevOps: checklist, reviewers, threads, stories
+					else
+						adoViews.DrawBoard(theme);
 				}
 				ImGui::EndChild();
 			}

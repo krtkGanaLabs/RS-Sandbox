@@ -8,6 +8,7 @@
 #include "imgui.h"
 #include <vector>
 
+#include "GUI_RedSquirrelAdoViews.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelSyntaxSpans.h"
@@ -34,10 +35,21 @@ namespace redsquirrel
 		void OnEvent(const Event& event);
 		void Review(const std::string& branch);                   // builds it, or shows it when built
 		void SetOpenName(std::function<void(const std::string&)> open) { openName = std::move(open); }
-		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
+		void SetOpenFile(std::function<void(const std::string&, int)> open)
+		{
+			openFile = open;
+			adoViews.SetOpenFile(std::move(open));
+		}
+		// The tour: the Merge and Board pages on recorded APACE replies, then back to the person's own.
+		void ShowAdoDemo(bool board);
+		void EndAdoDemo();
 		// The function on show changed: the other panels follow it (its file in the side bar, its page in the Atlas).
 		void SetFollow(std::function<void(const std::string& relPath, const std::string& name)> follow) { followShown = std::move(follow); }
-		void SetCodeFont(ImFont* font) { codeFont = font; }
+		void SetCodeFont(ImFont* font)
+		{
+			codeFont = font;
+			adoViews.SetCodeFont(font);
+		}
 		bool Building() const { return !building.empty(); }
 		// What the review on show changes, for the Atlas's badges: its branch, files and functions.
 		struct Marks
@@ -72,13 +84,18 @@ namespace redsquirrel
 		std::string notesLoadedFor;
 
 		RedSquirrelBridge& bridge;
+		GUI_RedSquirrelAdoViews adoViews;
+		// An Azure DevOps page over the whole right side, from the first view (the board) or a story's PR (merge).
+		enum class AdoPage { None, Merge, Board };
+		AdoPage adoPage = AdoPage::None;
+		std::string adoBranch;                       // the Merge page's branch
 		std::string repoId;
 		std::map<std::string, ReviewData> reviews;   // by branch
 		std::string shown;                           // the branch on the right
 		std::string building;                        // the branch being built
 		std::string error;
 		std::string lastBranch;                      // the checked-out branch last frame, to review on switch
-		int view = 0;                                // review, diff, agent page
+		int view = 0;                                // review, diff, agent page, merge, board
 		int selectedFunction = 0;
 		std::string followed;   // the function the other panels were last told about
 		std::function<void(const std::string&, const std::string&)> followShown;
