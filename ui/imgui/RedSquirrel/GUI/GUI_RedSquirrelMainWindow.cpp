@@ -470,7 +470,7 @@ namespace redsquirrel
 		{
 			plainPanel(0.0f, 0.2f);
 			// The companion's corner grows and shrinks with it: the full figure, or the pill.
-			navigator.SetCompanionHeight(settings.Appearance().showMascot ? current.metrics.Scaled(44.0f + 52.0f * companionGrowth) : 0.0f);
+			navigator.SetCompanionHeight(settings.Appearance().showMascot ? current.metrics.Scaled(52.0f + 52.0f * companionGrowth) : 0.0f);
 			timed("Explorer", [&] { navigator.Draw(current); });
 		}
 		// The autosave follows the repository: open its work, then let the panels take back what they had.

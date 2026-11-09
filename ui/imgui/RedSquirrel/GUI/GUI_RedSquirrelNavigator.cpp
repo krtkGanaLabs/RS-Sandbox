@@ -676,8 +676,9 @@ namespace redsquirrel
 				const float fade = theme.metrics.Scaled(26.0f);
 				drawList->AddRectFilledMultiColor(ImVec2(listMin.x, listMax.y - fade), listMax, clear, clear, ground, ground);
 				drawList->AddLine(ImVec2(listMin.x, listMax.y), ImVec2(listMax.x, listMax.y), ToU32(theme.Get(Token::Border)));
-				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-				drawCompanion(ImVec2(ImGui::GetContentRegionAvail().x, companion - theme.metrics.Space(1)));   // the squirrel's corner
+				// The corner gets what is really left under the line (spacing and padding differ between fonts and DPI),
+				// so the figure and the pill are sized to it and never cut at the window's edge.
+				drawCompanion(ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y));
 			}
 
 		}
