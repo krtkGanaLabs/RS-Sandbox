@@ -261,10 +261,7 @@ namespace redsquirrel
 		void Trim(AtlasSection& section, int shown = kShownRows)
 		{
 			if (static_cast<int>(section.rows.size()) > shown)
-			{
-				section.hidden = static_cast<int>(section.rows.size()) - shown;
-				section.rows.resize(static_cast<std::size_t>(shown));
-			}
+				section.shown = shown;   // every row kept; the screen shows the first ones
 		}
 
 		class Builder
@@ -497,29 +494,50 @@ namespace redsquirrel
 					"SUM(s.kind IN ('function', 'method')) FROM files f JOIN symbols s ON s.file_id = f.id AND s.is_definition = 1 "
 					"WHERE f.repo_id = ?1 AND (?2 = '.' OR f.rel_path LIKE ?2 || '/%') GROUP BY f.id ORDER BY COUNT(s.id) DESC");
 				row.Bind(1, repositoryId).Bind(2, module);
-				int count = 0;
+				// How many files include each file: what the rest of the code leans on comes first.
+				std::map<std::string, int> includedBy;
+				{
+					Statement includes = connection.Prepare("SELECT f.rel_path, COUNT(DISTINCT e.src_id) FROM graph_edges e JOIN files f ON f.id = e.dst_id "
+						"WHERE e.repo_id = ?1 AND e.type = 'INCLUDES' AND (?2 = '.' OR f.rel_path LIKE ?2 || '/%') GROUP BY e.dst_id");
+					includes.Bind(1, repositoryId).Bind(2, module);
+					while (includes.Step())
+						includedBy[includes.Text(0)] = static_cast<int>(includes.Int(1));
+				}
+				struct FileFacts
+				{
+					std::string relPath;
+					std::string classes;
+					int functions = 0;
+				};
+				std::vector<FileFacts> found;
 				while (row.Step())
 				{
 					const std::string relPath = row.Text(0);
 					if (AtlasModuleOf(relPath) != module)
 						continue;
-					++count;
-					std::string classes = row.IsNull(1) ? std::string() : row.Text(1);
-					std::string detail;
-					for (std::size_t from = 0, shown = 0; from <= classes.size() && !classes.empty(); ++shown)
-					{
-						const std::size_t comma = (std::min)(classes.find(',', from), classes.size());
-						if (shown == 3)
-						{
-							detail += ", ...";
-							break;
-						}
-						detail += (detail.empty() ? "" : ", ") + classes.substr(from, comma - from);
-						from = comma + 1;
-					}
-					if (const int functions = static_cast<int>(row.Int(2)); functions > 0)
-						detail += (detail.empty() ? "" : " · ") + Plural(functions, "function", "functions");
-					files.rows.push_back({ "file", relPath, relPath.substr(module == "." ? 0 : module.size() + 1), detail, "", relPath, 0 });
+					found.push_back({ relPath, row.IsNull(1) ? std::string() : row.Text(1), static_cast<int>(row.Int(2)) });
+				}
+				std::stable_sort(found.begin(), found.end(), [&](const FileFacts& left, const FileFacts& right) {
+					return includedBy[left.relPath] > includedBy[right.relPath];
+				});
+				const int count = static_cast<int>(found.size());
+				for (std::size_t index = 0; index < found.size(); ++index)
+				{
+					const FileFacts& file = found[index];
+					// What the file says it is (its opening comment), then who leans on it and how big it is. Class
+					// lists said little; the first class only when there is no comment.
+					std::string detail = index < 40 ? FileHeadline(root, file.relPath) : std::string();
+					if (detail.size() > 110)
+						detail = detail.substr(0, detail.rfind(' ', 107)) + "...";
+					if (detail.empty() && !file.classes.empty())
+						detail = "defines " + file.classes.substr(0, file.classes.find(','));
+					std::string facts;
+					if (const int users = includedBy[file.relPath]; users > 0)
+						facts = "included by " + Plural(users, "file", "files");
+					if (file.functions > 0)
+						facts += (facts.empty() ? "" : " · ") + Plural(file.functions, "function", "functions");
+					detail += (detail.empty() || facts.empty() ? "" : " · ") + facts;
+					files.rows.push_back({ "file", file.relPath, file.relPath.substr(module == "." ? 0 : module.size() + 1), detail, "", file.relPath, 0 });
 				}
 				page.subtitle = Plural(count, "file", "files") + " with code";
 				Trim(files, 15);
@@ -1129,7 +1147,7 @@ namespace redsquirrel
 			for (const AtlasRow& row : section.rows)
 				rows.push_back(RowToJson(row));
 			sections.push_back({ { "id", section.id }, { "title", section.title }, { "note", section.note }, { "rows", rows },
-				{ "hidden", section.hidden }, { "hidden_note", section.hiddenNote } });
+				{ "hidden", section.hidden }, { "hidden_note", section.hiddenNote }, { "shown", section.shown } });
 		}
 		Json uses = Json::array();
 		for (const AtlasUse& use : page.uses)
@@ -1166,7 +1184,7 @@ namespace redsquirrel
 		for (const Json& section : json.value("sections", Json::array()))
 		{
 			AtlasSection read{ section.value("id", ""), section.value("title", ""), section.value("note", ""), {}, section.value("hidden", 0),
-				section.value("hidden_note", "") };
+				section.value("hidden_note", ""), section.value("shown", -1) };
 			for (const Json& row : section.value("rows", Json::array()))
 				read.rows.push_back(RowFromJson(row));
 			page.sections.push_back(std::move(read));

@@ -30,6 +30,8 @@ namespace redsquirrel
 		std::vector<AtlasRow> rows;
 		int hidden = 0;                // rows left out; the page says how many
 		std::string hiddenNote;        // "8 small functions"
+		int shown = -1;                // rows a screen shows before "Show all"; -1 all. The rows stay complete for
+		                               // Copy for agent, exports and MCP: trimming is the view's business only.
 	};
 
 	struct AtlasBanner
