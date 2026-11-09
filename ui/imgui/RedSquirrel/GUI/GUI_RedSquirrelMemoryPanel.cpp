@@ -289,6 +289,8 @@ namespace redsquirrel
 				cards.push_back({ firstLine(text), prompt.value("kind", "") == "chat" ? "chat" : "for an agent",
 					std::to_string(text.size() / 4) + " tokens · click to copy", "", Token::Border, {} });
 			}
+			for (std::size_t index = 0; index < cards.size(); ++index)
+				cards[index].fade = AgeFade(index, cards.size());   // newest strongest, oldest faintest
 			const int clicked = CardGrid(theme, "##recentPrompts", cards, 240.0f);
 			if (clicked >= 0)
 				copy(prompts[static_cast<std::size_t>(clicked)].value("text", ""));

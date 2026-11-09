@@ -1125,6 +1125,8 @@ namespace redsquirrel
 			std::vector<GridCard> cards;
 			for (const RecentItem& item : recentFiles)
 				cards.push_back({ item.title, "file", item.detail, "", Token::Border, {} });
+			for (std::size_t index = 0; index < cards.size(); ++index)
+				cards[index].fade = AgeFade(index, cards.size());   // newest strongest, oldest faintest
 			const int picked = CardGrid(theme, "##recentFiles", cards, 220.0f);
 			if (picked >= 0)
 				Open(recentFiles[static_cast<std::size_t>(picked)].key.substr(5));   // "file:" + path

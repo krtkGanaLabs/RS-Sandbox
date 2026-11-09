@@ -131,6 +131,8 @@ namespace redsquirrel
 				std::vector<GridCard> cards;
 				for (const RecentItem& item : recent)
 					cards.push_back({ item.title, item.kind, item.detail, "", item.kind == "review" ? Token::Accent : Token::Border, {} });
+				for (std::size_t index = 0; index < cards.size(); ++index)
+					cards[index].fade = AgeFade(index, cards.size());   // newest strongest, oldest faintest
 				const int picked = CardGrid(theme, "##homeRecent", cards, 200.0f);
 				if (picked >= 0 && actions.openKey)
 					actions.openKey(recent[static_cast<std::size_t>(picked)].key);

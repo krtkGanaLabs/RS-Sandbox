@@ -528,6 +528,8 @@ namespace redsquirrel
 		{
 			ImGui::Spacing();
 			SectionTitle(theme, "Continue where you left off");
+			for (std::size_t index = 0; index < recentCards.size(); ++index)
+				recentCards[index].fade = AgeFade(index, recentCards.size());   // newest strongest, oldest faintest
 			const int clicked = CardGrid(theme, "##recent", recentCards, 230.0f);
 			if (clicked >= 0 && openKey)
 				openKey(recentKeys[static_cast<std::size_t>(clicked)]);
