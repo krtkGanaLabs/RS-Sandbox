@@ -697,7 +697,9 @@ namespace redsquirrel
 				score *= 0.75 + 0.25 * static_cast<double>(covered) / static_cast<double>(entry.words.size());
 			if (entry.kind == "function" || entry.kind == "method" || entry.kind == "class" || entry.kind == "struct")
 				score *= 1.1;
-			else if (entry.kind == "field" || entry.kind == "macro" || entry.kind == "variable")
+			else if (entry.kind == "field" || entry.kind == "variable")
+				continue;   // variables and objects are not cards; a function's page shows the ones it uses
+			else if (entry.kind == "macro")
 				score *= 0.8;
 			scored.push_back({ &entry, score, std::move(matched) });
 		}

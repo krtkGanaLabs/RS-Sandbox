@@ -64,7 +64,7 @@ namespace redsquirrel
 			{
 				return symbol.isDefinition;
 			}
-			return IsClassLike(symbol.kind) || symbol.kind == SymbolKind::Field;
+			return IsClassLike(symbol.kind);   // variables and objects are not changes of their own; the functions using them are
 		}
 
 		std::string CollapseSpaces(const std::string& text)
@@ -404,13 +404,6 @@ namespace redsquirrel
 				if (BasesOf(baseSide, key) != BasesOf(headSide, key))
 				{
 					change = SymbolChange::BasesChanged;   // member bodies are reported as their own symbols
-				}
-			}
-			else if (headSymbol->kind == SymbolKind::Field)
-			{
-				if (CollapseSpaces(baseSymbol.signature) != CollapseSpaces(headSymbol->signature))
-				{
-					change = SymbolChange::SignatureChanged;
 				}
 			}
 			else if (BodyText(baseSide, baseSymbol.span) != BodyText(headSide, headSymbol->span))

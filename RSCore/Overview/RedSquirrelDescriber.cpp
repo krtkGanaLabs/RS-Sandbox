@@ -559,7 +559,7 @@ namespace redsquirrel
 		{
 			Statement row = connection.Prepare("SELECT s.qualified_name, s.kind, s.start_line, s.end_line, s.is_definition FROM symbols s "
 				"JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND f.rel_path = ?2 "
-				"AND s.kind IN ('class', 'struct', 'function', 'method', 'field') ORDER BY s.start_line LIMIT 400");
+				"AND s.kind IN ('class', 'struct', 'function', 'method') ORDER BY s.start_line LIMIT 400");   // variables show on their functions' pages
 			row.Bind(1, repositoryId).Bind(2, relPath);
 			std::set<std::pair<std::string, std::string>> seen;
 			while (row.Step())

@@ -1056,30 +1056,16 @@ namespace redsquirrel
 				else if (!commentThreadNote.empty())
 					page.banners.push_back({ "thread", "Thread", commentThreadNote });
 
+				// Methods only: variables and objects show on the page of a function that uses them, not as lists elsewhere.
 				AtlasSection methods{ "methods", "Methods", "", {}, 0, "" };
-				AtlasSection data{ "data", "Data", "", {}, 0, "" };
 				for (const Definition& member : members)
 				{
-					if (member.kind == "field")
-					{
-						const std::vector<GraphRow> uses = graph.UsersOf(repositoryId, member.name, 200);
-						const int writers = static_cast<int>(std::count_if(uses.begin(), uses.end(), [](const GraphRow& use) { return use.detail == "writes"; }));
-						const int readers = static_cast<int>(uses.size()) - writers;
-						std::string detail = uses.empty() ? std::string("no uses found")
-							: writers == 0 ? "read by " + Plural(readers, "function", "functions")
-							: readers == 0 ? "written by " + Plural(writers, "function", "functions")
-							: "written by " + std::to_string(writers) + ", read by " + Plural(readers, "function", "functions");
-						data.rows.push_back(SymbolRow(member.name, LastPart(member.name), detail, member.relPath, member.startLine));
-					}
-					else if (member.kind == "method" || member.kind == "function")
+					if (member.kind == "method" || member.kind == "function")
 						methods.rows.push_back(SymbolRow(member.name, LastPart(member.name), member.signature, member.relPath, member.startLine));
 				}
 				Trim(methods, 12);
-				Trim(data, 12);
 				if (!methods.rows.empty())
 					page.sections.push_back(std::move(methods));
-				if (!data.rows.empty())
-					page.sections.push_back(std::move(data));
 			}
 
 			void Function(const Definition& definition)

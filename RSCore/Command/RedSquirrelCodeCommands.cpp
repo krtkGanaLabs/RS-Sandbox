@@ -1,6 +1,7 @@
 #include "RedSquirrelCodeCommands.h"
 
 #include <algorithm>
+#include <cctype>
 #include <map>
 
 #include "RedSquirrelExplainView.h"
@@ -143,15 +144,28 @@ namespace redsquirrel
 	{
 		const std::size_t limit = sources.maxResultCharacters;
 
-		registry.Add({ "code", "search_symbols", "Find functions, classes and variables by name or words; gives kind, qualified name, file and line.",
+		registry.Add({ "code", "search_symbols", "Find functions and classes by name or words; gives kind, qualified name, file and line. Variables show in read_symbol of the function using them.",
 			{ TextParameter("query", "Names or words, e.g. 'Axis Home' or 'MoveAbsolute'"),
 			  { "limit", ParameterKind::Integer, "At most this many", false, 15, {}, 1.0, 50.0 } },
 			CommandTier::Navigate, [sources, limit](const Json& arguments)
 			{
 				CommandResult result;
 				result.data = Json::array();
-				for (const SymbolHit& hit : sources.search.Symbols(sources.repositoryId, arguments["query"].get<std::string>(), arguments["limit"].get<int>()))
+				const std::string query = arguments["query"].get<std::string>();
+				const int wanted = arguments["limit"].get<int>();
+				int shown = 0;
+				// Variables and objects only when asked for by name; otherwise they show with the functions using them.
+				// Asked for more, so leaving them out still fills the list.
+				const auto namedExactly = [&query](const std::string& name) {
+					return (name.size() == query.size() && std::equal(name.begin(), name.end(), query.begin(),
+						[](char left, char right) { return std::tolower(static_cast<unsigned char>(left)) == std::tolower(static_cast<unsigned char>(right)); }));
+				};
+				for (const SymbolHit& hit : sources.search.Symbols(sources.repositoryId, query, wanted * 2))
 				{
+					if ((hit.symbol.kind == "field" || hit.symbol.kind == "variable") && !namedExactly(hit.symbol.name) && !namedExactly(hit.symbol.qualifiedName))
+						continue;
+					if (shown++ >= wanted)
+						break;
 					result.text += hit.symbol.kind + " " + hit.symbol.qualifiedName + "  " + hit.relPath + ":" + std::to_string(hit.symbol.startLine) +
 						(hit.symbol.signature.empty() ? "" : "  " + hit.symbol.signature) + "\n";
 					result.data.push_back({ { "kind", hit.symbol.kind }, { "name", hit.symbol.qualifiedName }, { "path", hit.relPath },

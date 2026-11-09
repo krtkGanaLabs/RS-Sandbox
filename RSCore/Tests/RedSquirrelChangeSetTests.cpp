@@ -90,11 +90,7 @@ TEST(RedSquirrelChangeSet, OverloadsStayApartAndBasesAreCompared)
 	}
 	EXPECT_EQ(logChanges, 2) << "the text overload changed, the double overload is new, the int one is untouched";
 
-	const ChangedSymbol* speed = Find(changes, "Axis::speed");
-	if (speed != nullptr)   // fields are reported when the parser gives their written type
-	{
-		EXPECT_EQ(speed->change, SymbolChange::SignatureChanged);
-	}
+	EXPECT_EQ(Find(changes, "Axis::speed"), nullptr) << "a data member is not a change of its own";
 }
 
 TEST(RedSquirrelChangeSet, ABranchBecomesSymbolsWithWhatTheyReach)

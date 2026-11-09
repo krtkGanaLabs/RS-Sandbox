@@ -145,10 +145,11 @@ namespace redsquirrel
 				node.children.push_back({ "class", child, std::string(), 0, "derived", std::string() });
 
 			// Members by name, Class::x, in the order the class declares them (a range on the qualified-name index;
-			// ';' follows ':'). Nested scopes, Class::Inner::x, open from Inner.
+			// ';' follows ':'). Nested scopes, Class::Inner::x, open from Inner. Data members stay off the tree: they show
+			// under the functions that use them.
 			Statement row = connection.Prepare("SELECT m.kind, m.qualified_name, f.rel_path, m.start_line, COALESCE(m.signature, '') "
 				"FROM symbols m JOIN files f ON f.id = m.file_id WHERE m.repo_id = ?1 AND m.qualified_name >= ?2 || '::' "
-				"AND m.qualified_name < ?2 || ':;' ORDER BY m.kind = 'field' DESC, m.is_definition, m.start_line");
+				"AND m.qualified_name < ?2 || ':;' AND m.kind <> 'field' ORDER BY m.is_definition, m.start_line");
 			row.Bind(1, repositoryId).Bind(2, className);
 			std::map<std::string, bool> seen;
 			while (row.Step())

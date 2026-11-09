@@ -92,7 +92,7 @@ TEST(RedSquirrelFixtureEval, TheAtlasReaderOpensEachLevel)
 	EXPECT_TRUE(has(module.children, "machine::AxisBase"));
 	const AtlasNode axis = read("class", "machine::AxisBase");
 	EXPECT_TRUE(has(axis.children, "machine::LinearAxis"));
-	EXPECT_TRUE(has(axis.children, "machine::AxisBase::cmdTargetPos"));
+	EXPECT_FALSE(has(axis.children, "machine::AxisBase::cmdTargetPos")) << "data members show under the functions using them";
 	const AtlasNode homing = read("function", "machine::AxisBase::SetHomingIsDone");
 	ASSERT_FALSE(homing.code.empty());
 	EXPECT_NE(homing.code.front().find("SetHomingIsDone"), std::string::npos);
