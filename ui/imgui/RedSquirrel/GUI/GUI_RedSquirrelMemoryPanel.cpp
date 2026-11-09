@@ -116,9 +116,22 @@ namespace redsquirrel
 			return;
 		}
 		const float treeWidth = theme.metrics.Scaled(270.0f);
-		if (ImGui::BeginChild("##memoryTree", ImVec2(treeWidth, 0.0f), ImGuiChildFlags_None))
+		// The tree, and under it a foot of its own: the autosave line never shares space with the tree's rows.
+		ImGui::BeginGroup();
+		const float foot = ImGui::GetFrameHeightWithSpacing() + theme.metrics.Space(2);
+		if (ImGui::BeginChild("##memoryTree", ImVec2(treeWidth, -foot), ImGuiChildFlags_None))
 			DrawTree(theme);
 		ImGui::EndChild();
+		{
+			const ImVec2 lineAt = ImGui::GetCursorScreenPos();
+			ImGui::GetWindowDrawList()->AddLine(lineAt, ImVec2(lineAt.x + treeWidth, lineAt.y), ToU32(theme.Get(Token::Border)));
+			ImGui::Dummy(ImVec2(treeWidth, theme.metrics.Space(1)));
+			ImGui::AlignTextToFramePadding();
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+			ImGui::TextUnformatted((ICON_FA_FLOPPY_DISK "  Autosave: " + WorkState::Instance().LastSaved()).c_str());
+			ImGui::PopStyleColor();
+		}
+		ImGui::EndGroup();
 		ImGui::SameLine();
 		if (ImGui::BeginChild("##memoryBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
@@ -218,8 +231,6 @@ namespace redsquirrel
 			row(Kind::Notebook, "notebook", ICON_FA_TERMINAL, "Notebook results");
 			ImGui::TreePop();
 		}
-		ImGui::Spacing();
-		TextDisabledWrapped(ICON_FA_FLOPPY_DISK "  Autosave: %s", WorkState::Instance().LastSaved().c_str());
 	}
 
 	void GUI_RedSquirrelMemoryPanel::DrawHome(const RedSquirrelTheme& theme)
