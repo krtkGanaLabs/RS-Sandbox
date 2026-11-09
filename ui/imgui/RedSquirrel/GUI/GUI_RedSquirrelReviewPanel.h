@@ -89,7 +89,10 @@ namespace redsquirrel
 			std::vector<SideRow> rows;
 			std::vector<std::vector<SyntaxSpan>> leftSpans, rightSpans;
 			float widest = -1.0f;   // the longest line's width in the code font, measured on first draw
+			float shift = 0.0f;     // how far both lanes' code is moved left (Shift+wheel), the numbers stay
 		};
 		std::map<std::string, SideBySide> sideBySide;   // by patch text
+		std::string diffBase;   // the diff's sides are named after the branches: Before · master, After · feature/x
+		std::string diffHead;
 	};
 }

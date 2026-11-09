@@ -301,6 +301,8 @@ namespace redsquirrel
 					removed += file.value("removed", 0);
 				}
 				TitleText(theme, shown.c_str());
+				diffBase = report.value("base", std::string());   // the diff's two sides are named after these
+				diffHead = shown;
 				std::string numbers = "against " + report.value("base", std::string()) + " · " + std::to_string(report.value("commits", Json::array()).size()) +
 					" commits · " + std::to_string(report.value("files", Json::array()).size()) + " files · +" + std::to_string(added) + " −" + std::to_string(removed);
 				const int merges = report.value("merges", -1);
@@ -838,8 +840,9 @@ namespace redsquirrel
 		}
 		SideBySide& view = cached->second;
 
-		// Each side as wide as its longest line when that is wider than half the card: then the card scrolls sideways,
-		// both sides together, so nothing is cut.
+		// Two lanes in one rounded card: "before" on the left in a red tint, "after" on the right in a green one, a clear
+		// gap between them, and a heading over each that stays while the lines scroll. Each lane is half the card; a line
+		// longer than its lane moves sideways with Shift+wheel, both lanes together, the line numbers staying put.
 		PushCodeFont(codeFont);
 		if (view.widest < 0.0f)
 		{
@@ -848,104 +851,173 @@ namespace redsquirrel
 				if (row.header.empty())
 					view.widest = (std::max)({ view.widest, ImGui::CalcTextSize(ExpandTabs(row.left).c_str()).x, ImGui::CalcTextSize(ExpandTabs(row.right).c_str()).x });
 		}
-		const float numberSpace = ImGui::CalcTextSize("0000").x + 24.0f;
+		const float numberWidth = ImGui::CalcTextSize("0000").x;
+		const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
 		if (codeFont != nullptr)
 			ImGui::PopFont();
-		const float cardWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
-		const float sideGap = theme.metrics.Scaled(8.0f);
-		const float sideWidth = (std::max)((cardWidth - sideGap) * 0.5f, numberSpace + view.widest + 12.0f);
-		ImGui::SetNextWindowContentSize(ImVec2(sideWidth * 2.0f + sideGap, 0.0f));
-		if (!ImGui::BeginChild("##sideBySide", ImVec2(0.0f, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+		const float pad = theme.metrics.Scaled(10.0f);
+		const float laneGap = theme.metrics.Scaled(14.0f);
+		const float rounding = theme.metrics.Scaled(12.0f);
+		const Rgba ground = theme.Get(Token::Surface1);
+		const Rgba removedTone = theme.Get(Token::Error);
+		const Rgba addedTone = theme.Get(Token::Success);
+
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(ground));
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, rounding);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
+		const bool cardOpen = ImGui::BeginChild("##sideBySide", ImVec2(0.0f, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		ImGui::PopStyleVar(2);
+		ImGui::PopStyleColor();
+		if (!cardOpen)
 		{
 			ImGui::EndChild();
 			return;
 		}
-		PushCodeFont(codeFont);
-		const auto tone = [](const std::string& kind)
+		const float cardWidth = ImGui::GetContentRegionAvail().x;
+		const float laneWidth = (cardWidth - laneGap) * 0.5f;
+		const float width = cardWidth;
+		const float codeRoom = laneWidth - numberWidth - 30.0f;
+		view.shift = (std::clamp)(view.shift, 0.0f, (std::max)(0.0f, view.widest - codeRoom));
+
+		// The headings: a tinted capsule over each lane naming its side and branch.
 		{
-			return (kind == "keyword" ? Token::SynKeyword : kind == "type" ? Token::SynType : kind == "string" ? Token::SynString
-				: kind == "comment" ? Token::SynComment : kind == "number" ? Token::SynNumber : kind == "function" ? Token::SynFunction : Token::Text);
-		};
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const Rgba ground = theme.Get(Token::Surface1);
-		const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
-		const float gutter = sideGap;
-		const float numberWidth = ImGui::CalcTextSize("0000").x;
-		const float half = sideWidth;
-		const float width = sideWidth * 2.0f + sideGap;
-		// One side of a row: the wash, the line number, then the code in its colours, cut at the side's edge.
-		const auto drawSide = [&](ImVec2 at, const std::string& text, int number, char kind, const std::vector<SyntaxSpan>* spans)
-		{
-			const ImVec2 end(at.x + half, at.y + rowHeight);
-			if (kind == '\0')
-				drawList->AddRectFilled(at, end, ToU32(Mix(ground, theme.Get(Token::Surface0), 0.6f)));
-			else if (kind == '-' || kind == '+')
+			ImDrawList* cardList = ImGui::GetWindowDrawList();
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			const float headingHeight = ImGui::GetFrameHeight();
+			const float visibleLane = laneWidth;
+			const auto heading = [&](float x, const Rgba& tone, const char* icon, const char* side, const std::string& branch)
 			{
-				const Rgba wash = theme.Get(kind == '-' ? Token::Error : Token::Success);
-				drawList->AddRectFilled(at, end, ToU32(Mix(ground, wash, 0.18f)));
-				drawList->AddRectFilled(at, ImVec2(at.x + 3.0f, end.y), ToU32(wash));   // a bar at the edge, so the change shows at a glance
-			}
-			if (kind == '\0')
-				return;
-			const std::string numberText = std::to_string(number);
-			drawList->AddText(ImVec2(at.x + numberWidth - ImGui::CalcTextSize(numberText.c_str()).x + 4.0f, at.y), ToU32(theme.Get(Token::TextMuted)), numberText.c_str());
-			const std::string line = ExpandTabs(text);
-			drawList->PushClipRect(ImVec2(at.x + numberWidth + 10.0f, at.y), end, true);
-			float x = at.x + numberWidth + 14.0f;
-			std::size_t from = 0;
-			while (from < line.size())
-			{
-				Token colour = Token::Text;
-				std::size_t to = line.size();
-				if (spans != nullptr)
-					for (const SyntaxSpan& span : *spans)
-					{
-						if (static_cast<std::size_t>(span.begin) <= from && from < static_cast<std::size_t>(span.end))
-						{
-							colour = tone(span.kind);
-							to = (std::min)(to, static_cast<std::size_t>(span.end));
-						}
-						else if (static_cast<std::size_t>(span.begin) > from)
-							to = (std::min)(to, static_cast<std::size_t>(span.begin));
-					}
-				to = (std::max)(to, from + 1);
-				drawList->AddText(ImVec2(x, at.y), ToU32(theme.Get(colour)), line.data() + from, line.data() + to);
-				x += ImGui::CalcTextSize(line.data() + from, line.data() + to).x;
-				from = to;
-			}
-			drawList->PopClipRect();
-		};
-		ImGuiListClipper clipper;
-		clipper.Begin(static_cast<int>(view.rows.size()), rowHeight);
-		while (clipper.Step())
-			for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
-			{
-				const SideRow& row = view.rows[static_cast<std::size_t>(index)];
-				const ImVec2 at = ImGui::GetCursorScreenPos();
-				if (!row.header.empty())
+				const ImVec2 min(x, at.y);
+				const ImVec2 max(x + visibleLane, at.y + headingHeight);
+				cardList->AddRectFilled(min, max, ToU32(Mix(ground, tone, 0.16f)), headingHeight * 0.5f);
+				cardList->AddRect(min, max, ToU32(Mix(ground, tone, 0.45f)), headingHeight * 0.5f);
+				const float textY = at.y + (headingHeight - ImGui::GetTextLineHeight()) * 0.5f;
+				cardList->AddText(ImVec2(min.x + pad, textY), ToU32(tone), icon);
+				const float wordsX = min.x + pad + ImGui::CalcTextSize(icon).x + theme.metrics.Scaled(8.0f);
+				cardList->AddText(ImVec2(wordsX, textY), ToU32(theme.Get(Token::Text)), side);
+				if (!branch.empty())
 				{
-					// The hunk's line, and over each side's numbers what that side is: before, after.
-					drawList->AddRectFilled(at, ImVec2(at.x + width, at.y + rowHeight), ToU32(Mix(ground, theme.Get(Token::Info), 0.10f)));
-					drawList->AddText(ImVec2(at.x + 6.0f, at.y), ToU32(theme.Get(Token::TextMuted)), "before");
-					const float afterX = at.x + half + gutter + 6.0f;
-					drawList->AddText(ImVec2(afterX, at.y), ToU32(theme.Get(Token::TextMuted)), "after");
-					drawList->PushClipRect(ImVec2(at.x, at.y), ImVec2(afterX - 8.0f, at.y + rowHeight), true);
-					drawList->AddText(ImVec2(at.x + numberWidth + 24.0f, at.y), ToU32(theme.Get(Token::Info)), row.header.c_str());
+					cardList->PushClipRect(min, ImVec2(max.x - pad, max.y), true);
+					cardList->AddText(ImVec2(wordsX + ImGui::CalcTextSize(side).x + theme.metrics.Scaled(8.0f), textY), ToU32(theme.Get(Token::TextMuted)),
+						branch.c_str());
+					cardList->PopClipRect();
+				}
+			};
+			heading(at.x, removedTone, ICON_FA_MINUS, "Before", diffBase);
+			heading(at.x + visibleLane + laneGap, addedTone, ICON_FA_PLUS, "After", diffHead);
+			ImGui::Dummy(ImVec2(cardWidth, headingHeight));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		}
+
+		if (ImGui::BeginChild("##lanes", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground))
+		{
+			const ImGuiIO& io = ImGui::GetIO();
+			if (ImGui::IsWindowHovered())
+			{
+				const float sideways = io.MouseWheelH != 0.0f ? -io.MouseWheelH : (io.KeyShift ? io.MouseWheel : 0.0f);
+				view.shift = (std::clamp)(view.shift - sideways * rowHeight * 3.0f, 0.0f, (std::max)(0.0f, view.widest - codeRoom));
+			}
+			PushCodeFont(codeFont);
+			const auto tone = [](const std::string& kind)
+			{
+				return (kind == "keyword" ? Token::SynKeyword : kind == "type" ? Token::SynType : kind == "string" ? Token::SynString
+					: kind == "comment" ? Token::SynComment : kind == "number" ? Token::SynNumber : kind == "function" ? Token::SynFunction : Token::Text);
+			};
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			// The lanes themselves first, rounded, so every row sits on its side's ground.
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const float lanesHeight = rowHeight * static_cast<float>(view.rows.size()) + theme.metrics.Scaled(6.0f);
+			const Rgba lane = theme.Get(Token::Surface0);
+			drawList->AddRectFilled(origin, ImVec2(origin.x + laneWidth, origin.y + lanesHeight), ToU32(Mix(lane, removedTone, 0.035f)), rounding * 0.8f);
+			drawList->AddRectFilled(ImVec2(origin.x + laneWidth + laneGap, origin.y), ImVec2(origin.x + width, origin.y + lanesHeight),
+				ToU32(Mix(lane, addedTone, 0.035f)), rounding * 0.8f);
+
+			// One side of a row: the wash, the line number, then the code in its colours, cut at the lane's edge.
+			const auto drawSide = [&](ImVec2 at, const std::string& text, int number, char kind, const std::vector<SyntaxSpan>* spans)
+			{
+				const ImVec2 end(at.x + laneWidth, at.y + rowHeight);
+				if (kind == '\0' && text.empty() && number == 0)
+				{
+					// Nothing on this side: a quiet hatch, so a gap reads as "not here", not as a blank line.
+					drawList->PushClipRect(at, end, true);
+					for (float x = at.x - rowHeight; x < end.x; x += 10.0f)
+						drawList->AddLine(ImVec2(x, end.y), ImVec2(x + rowHeight, at.y), ToU32(Mix(lane, theme.Get(Token::Border), 0.5f)));
 					drawList->PopClipRect();
+					return;
 				}
-				else
+				if (kind == '-' || kind == '+')
 				{
-					const std::size_t line = static_cast<std::size_t>(index);
-					drawSide(at, row.left, row.leftNumber, row.leftKind, line < view.leftSpans.size() ? &view.leftSpans[line] : nullptr);
-					drawSide(ImVec2(at.x + half + gutter, at.y), row.right, row.rightNumber, row.rightKind,
-						line < view.rightSpans.size() ? &view.rightSpans[line] : nullptr);
+					const Rgba wash = kind == '-' ? removedTone : addedTone;
+					drawList->AddRectFilled(at, end, ToU32(Mix(lane, wash, 0.20f)));
+					drawList->AddRectFilled(at, ImVec2(at.x + 3.0f, end.y), ToU32(wash));   // a bar at the edge, so the change shows at a glance
 				}
-				ImGui::Dummy(ImVec2(width, rowHeight - ImGui::GetStyle().ItemSpacing.y));
-			}
-		if (view.rows.empty())
-			TextDisabledWrapped("No diff.");
-		if (codeFont != nullptr)
-			ImGui::PopFont();
+				const std::string numberText = std::to_string(number);
+				drawList->AddText(ImVec2(at.x + numberWidth - ImGui::CalcTextSize(numberText.c_str()).x + 8.0f, at.y), ToU32(theme.Get(Token::TextMuted)),
+					numberText.c_str());
+				const char* mark = kind == '-' ? "-" : kind == '+' ? "+" : " ";
+				drawList->AddText(ImVec2(at.x + numberWidth + 12.0f, at.y), ToU32(kind == '-' ? removedTone : addedTone), mark);
+				const std::string line = ExpandTabs(text);
+				drawList->PushClipRect(ImVec2(at.x + numberWidth + 22.0f, at.y), end, true);
+				float x = at.x + numberWidth + 24.0f - view.shift;
+				std::size_t from = 0;
+				while (from < line.size())
+				{
+					Token colour = Token::Text;
+					std::size_t to = line.size();
+					if (spans != nullptr)
+						for (const SyntaxSpan& span : *spans)
+						{
+							if (static_cast<std::size_t>(span.begin) <= from && from < static_cast<std::size_t>(span.end))
+							{
+								colour = tone(span.kind);
+								to = (std::min)(to, static_cast<std::size_t>(span.end));
+							}
+							else if (static_cast<std::size_t>(span.begin) > from)
+								to = (std::min)(to, static_cast<std::size_t>(span.begin));
+						}
+					to = (std::max)(to, from + 1);
+					drawList->AddText(ImVec2(x, at.y), ToU32(theme.Get(colour)), line.data() + from, line.data() + to);
+					x += ImGui::CalcTextSize(line.data() + from, line.data() + to).x;
+					from = to;
+				}
+				drawList->PopClipRect();
+			};
+			ImGuiListClipper clipper;
+			clipper.Begin(static_cast<int>(view.rows.size()), rowHeight);
+			while (clipper.Step())
+				for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+				{
+					const SideRow& row = view.rows[static_cast<std::size_t>(index)];
+					const ImVec2 at = ImGui::GetCursorScreenPos();
+					if (!row.header.empty())
+					{
+						// Where the hunk is, as one capsule across both lanes.
+						const ImVec2 min(at.x + 4.0f, at.y + 2.0f);
+						const ImVec2 max(at.x + width - 4.0f, at.y + rowHeight - 2.0f);
+						drawList->AddRectFilled(min, max, ToU32(Mix(lane, theme.Get(Token::Info), 0.14f)), (max.y - min.y) * 0.5f);
+						drawList->PushClipRect(min, max, true);
+						drawList->AddText(ImVec2(min.x + pad, at.y), ToU32(theme.Get(Token::Info)), row.header.c_str());
+						drawList->PopClipRect();
+					}
+					else
+					{
+						const std::size_t line = static_cast<std::size_t>(index);
+						drawSide(at, row.left, row.leftKind == '\0' && row.left.empty() && row.rightKind == '+' ? 0 : row.leftNumber,
+							row.leftKind == '\0' && row.rightKind == '+' ? '\0' : (row.leftKind == '\0' ? ' ' : row.leftKind),
+							line < view.leftSpans.size() ? &view.leftSpans[line] : nullptr);
+						drawSide(ImVec2(at.x + laneWidth + laneGap, at.y), row.right, row.rightKind == '\0' && row.right.empty() && row.leftKind == '-' ? 0 : row.rightNumber,
+							row.rightKind == '\0' && row.leftKind == '-' ? '\0' : (row.rightKind == '\0' ? ' ' : row.rightKind),
+							line < view.rightSpans.size() ? &view.rightSpans[line] : nullptr);
+					}
+					ImGui::Dummy(ImVec2(width, rowHeight - ImGui::GetStyle().ItemSpacing.y));
+				}
+			if (view.rows.empty())
+				TextDisabledWrapped("No diff.");
+			if (codeFont != nullptr)
+				ImGui::PopFont();
+		}
+		ImGui::EndChild();
 		ImGui::EndChild();
 	}
 }
