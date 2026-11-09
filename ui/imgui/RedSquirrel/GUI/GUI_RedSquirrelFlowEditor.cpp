@@ -526,6 +526,18 @@ namespace redsquirrel
 			}
 
 		const std::vector<std::string> problems = flow->Problems();
+		if (ImGui::GetTime() - capsReadAt > 2.0 && session.IsOpen())
+		{
+			capsReadAt = ImGui::GetTime();
+			capHeaders.clear();
+			capFooters.clear();
+			for (const PromptContext& context : session.Contexts().List())
+				if (context.enabled)
+				{
+					std::string& names = context.place == ContextPlace::Footer ? capFooters : capHeaders;
+					names += (names.empty() ? "" : ", ") + context.name;
+				}
+		}
 		for (const auto& node : flow->Nodes())
 		{
 			const ImVec2 at = nodeCorner(*node);
@@ -533,6 +545,28 @@ namespace redsquirrel
 			const bool isSelected = node->id == selected;
 			// A step is a card: rounded, its kind in muted text on the right of the header, the selected one outlined in the accent.
 			const float rounding = theme.metrics.Scaled(10.0f);
+			if (node->Type() == "NodeAgent")
+			{
+				// What a model step really sends: the headers on top of it, the footers under it, as caps in their colours.
+				const float cap = 22.0f;
+				const auto drawCap = [&](const std::string& names, bool top)
+				{
+					if (names.empty())
+						return;
+					const Token tone = top ? HeaderTone() : FooterTone();
+					const ImVec2 min(at.x + 10.0f, top ? at.y - cap : end.y - rounding);
+					const ImVec2 max(end.x - 10.0f, top ? at.y + rounding : end.y + cap);
+					draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.25f)), rounding,
+						top ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersBottom);
+					draw->AddRect(min, max, ToU32(theme.Get(tone)), rounding, 1.5f, top ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersBottom);
+					const std::string label = std::string(top ? ICON_FA_ARROW_UP "  " : ICON_FA_ARROW_DOWN "  ") + names;
+					draw->PushClipRect(min, ImVec2(max.x - 6.0f, max.y), true);
+					draw->AddText(ImVec2(min.x + 8.0f, top ? min.y + 3.0f : end.y + 3.0f), ToU32(theme.Get(tone)), label.c_str());
+					draw->PopClipRect();
+				};
+				drawCap(capHeaders, true);
+				drawCap(capFooters, false);
+			}
 			draw->AddRectFilled(at, end, ToU32(theme.Get(Token::Surface1)), rounding);
 			draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), ToU32(theme.Get(Token::Surface2)), rounding, ImDrawFlags_RoundCornersTop);
 			// As on the board: what a step is, by its edge. A model step in the accent, a person's approval in amber.
