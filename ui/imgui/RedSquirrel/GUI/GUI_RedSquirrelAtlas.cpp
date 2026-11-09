@@ -9,6 +9,7 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelFunctionFlow.h"
 #include "RedSquirrelMarkdown.h"
 #include "imgui.h"
@@ -788,8 +789,23 @@ namespace redsquirrel
 			if (!page.relPath.empty() && ImGui::Button(ICON_FA_FILE_CODE "  Show in its file"))
 				GoTo(page.relPath, page.kind == "function" ? "fn:" + page.name : "code:" + std::to_string(page.line));
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))
-				chat.Prefill("Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.");
+			const std::string question = "Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.";
+			if (RedSquirrelCapabilities::Chat() && ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))
+				chat.Prefill(question);
+			if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for Copilot"))
+			{
+				// The page as text: its title, where it is, and each section's lines, to paste into M365 Copilot Chat.
+				std::string context = page.kind + " " + page.name + (page.relPath.empty() ? "" : " in " + page.relPath + ":" + std::to_string(page.line)) + "\n";
+				for (const AtlasSection& section : page.sections)
+				{
+					context += "\n" + section.title + ":\n";
+					for (const AtlasRow& row : section.rows)
+						context += "  " + row.label + (row.detail.empty() ? "" : " (" + row.detail + ")") + "\n";
+				}
+				ImGui::SetClipboardText(("Question: " + question + "\n\nContext from RedSquirrel, read from the code:\n\n" + context).c_str());
+			}
+			if (RedSquirrelCapabilities::Handoff() && ImGui::IsItemHovered())
+				ImGui::SetTooltip("Copies the question and this page, to paste into M365 Copilot Chat. Nothing is sent from here.");
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 

@@ -10,6 +10,7 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
 
 namespace redsquirrel
 {
@@ -341,11 +342,38 @@ namespace redsquirrel
 				showInAtlas(tab.relPath);
 			ImGui::SameLine();
 		}
-		if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this file"))
-			chat.Prefill("Explain what " + tab.relPath + " does and how it fits in.");
-		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_THUMBTACK "  Pin to chat"))
-			chat.PinFile(tab.relPath);
+		if (RedSquirrelCapabilities::Chat())
+		{
+			if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this file"))
+				chat.Prefill("Explain what " + tab.relPath + " does and how it fits in.");
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_THUMBTACK "  Pin to chat"))
+				chat.PinFile(tab.relPath);
+		}
+		else if (RedSquirrelCapabilities::Handoff())
+		{
+			if (ImGui::Button(ICON_FA_COPY "  Copy for Copilot"))
+			{
+				std::string context = "File: " + tab.relPath + "\n";
+				if (!tab.map.headline.empty())
+					context += "What it says about itself: " + tab.map.headline + "\n";
+				for (const FileMapGroup& group : tab.map.groups)
+				{
+					context += "\n" + group.title + ":\n";
+					for (const FileMapRow& row : group.rows)
+						context += std::string(static_cast<size_t>(row.depth) * 2 + 2, ' ') + row.name + (row.detail.empty() ? "" : " (" + row.detail + ")") + "\n";
+				}
+				ImGui::SetClipboardText(CopilotHandoff("Explain what " + tab.relPath + " does and how it fits in.", context).c_str());
+				copiedAt = ImGui::GetTime();
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Copies the question and what RedSquirrel found, to paste into M365 Copilot Chat. Nothing is sent from here.");
+			if (ImGui::GetTime() - copiedAt < 3.0)
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "Copied: paste it into M365 Copilot Chat");
+			}
+		}
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Give this file to the chat as context");
 		ImGui::SameLine();
@@ -444,8 +472,11 @@ namespace redsquirrel
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextColored(muted, "%s", range.c_str());
 		ImGui::SameLine();
-		if (ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()))
+		if (RedSquirrelCapabilities::Chat() && ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()))
 			chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
+		if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for Copilot"))
+			ImGui::SetClipboardText(CopilotHandoff("Explain these lines of " + tab.relPath + " (" + range + ").",
+				"```cpp\n" + pickedText() + "```\n").c_str());
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_COPY "  Copy"))
 			ImGui::SetClipboardText(pickedText().c_str());
@@ -657,8 +688,33 @@ namespace redsquirrel
 		if (Link(theme, "##openCode", "Open in the code"))
 			Go(tab, "code:" + std::to_string(entry.line));
 		ImGui::SameLine();
-		if (Link(theme, "##ask", "Ask about it"))
-			chat.Prefill("Explain what " + entry.name + " in " + tab.relPath + " does, who calls it and what can go wrong.");
+		const std::string question = "Explain what " + entry.name + " in " + tab.relPath + " does, who calls it and what can go wrong.";
+		if (RedSquirrelCapabilities::Chat() && Link(theme, "##ask", "Ask about it"))
+			chat.Prefill(question);
+		if (RedSquirrelCapabilities::Handoff() && Link(theme, "##copyForCopilot", "Copy for Copilot"))
+		{
+			std::string context = entry.name + " in " + tab.relPath + ", lines " + std::to_string(entry.line) + "-" + std::to_string(entry.endLine) + "\n";
+			if (!entry.description.empty())
+				context += "What it does: " + entry.description + "\n";
+			if (!entry.paths.empty())
+			{
+				context += "\nHow you get here:\n";
+				for (const std::vector<MarkdownBlock>& path : entry.paths)
+					context += "  " + PlainText(path) + "\n";
+			}
+			context += "\n```cpp\n";
+			for (const DiffRow& row : tab.rows)
+				if (row.newLine >= entry.line && row.newLine <= entry.endLine)
+					context += row.text + "\n";
+			context += "```\n";
+			ImGui::SetClipboardText(CopilotHandoff(question, context).c_str());
+			copiedAt = ImGui::GetTime();
+		}
+		if (RedSquirrelCapabilities::Handoff() && ImGui::GetTime() - copiedAt < 3.0)
+		{
+			ImGui::SameLine();
+			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "Copied");
+		}
 		ImGui::Spacing();
 		if (entry.view == 0)
 			DrawFlow(theme, tab, entry);
@@ -674,8 +730,22 @@ namespace redsquirrel
 		}
 	}
 
-	// The file the way board 2 of the design reads it: what it is, who uses it and what it uses, then what is inside by
-	// role, the main work first in reading order. Each function opens in place to its flowchart, its callers or its code.
+	// What "Copy for Copilot" puts on the clipboard: the question and the context RedSquirrel read from the code,
+	// ready to paste into M365 Copilot Chat. Nothing is sent from here; the person carries it over.
+	std::string CopilotHandoff(const std::string& question, const std::string& context)
+	{
+		return ("Question: " + question + "\n\nContext from RedSquirrel, read from the code:\n\n" + context);
+	}
+
+	std::string PlainText(const std::vector<MarkdownBlock>& blocks)
+	{
+		std::string text;
+		for (const MarkdownBlock& block : blocks)
+			for (const InlineRun& run : block.runs)
+				text += run.text;
+		return text;
+	}
+
 	bool IsDocument(const std::string& relPath)
 	{
 		const std::size_t dot = relPath.find_last_of('.');
@@ -686,6 +756,8 @@ namespace redsquirrel
 		return (extension == "md" || extension == "markdown");
 	}
 
+	// The file the way board 2 of the design reads it: what it is, who uses it and what it uses, then what is inside by
+	// role, the main work first in reading order. Each function opens in place to its flowchart, its callers or its code.
 	void GUI_RedSquirrelCodeViewer::DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
