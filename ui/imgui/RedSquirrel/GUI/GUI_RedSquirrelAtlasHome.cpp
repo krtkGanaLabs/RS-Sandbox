@@ -1,8 +1,10 @@
 #include "GUI_RedSquirrelAtlas.h"
 #include "GUI_RedSquirrelMarkdownEditor.h"
+#include "RedSquirrelHtmlPage.h"
 #include "GUI_RedSquirrelScreenshots.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 
@@ -70,15 +72,55 @@ namespace redsquirrel
 			recent.resize(12);
 	}
 
-	NoteStore GUI_RedSquirrelAtlas::TeamNotes() const
+	namespace
 	{
-		return (NoteStore(bridge.Session().IsOpen() ? bridge.Session().Root() / ".redsquirrel" / "atlas" : std::filesystem::path()));
+		// A group name: letters, digits, _ and -, so it can only ever be one folder inside the atlas folder.
+		bool IsGroupName(const std::string& name)
+		{
+			return (!name.empty() && name.size() <= 40 && std::all_of(name.begin(), name.end(), [](char character)
+				{ return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == '-'; }));
+		}
+
+		// "krka_opus/2026-...-x" -> group krka_opus and the note's own id.
+		void SplitTeamId(const std::string& id, std::string& group, std::string& own)
+		{
+			const std::size_t slash = id.find('/');
+			group = slash == std::string::npos ? std::string() : id.substr(0, slash);
+			own = slash == std::string::npos ? id : id.substr(slash + 1);
+			if (!group.empty() && !IsGroupName(group))
+				group.clear();
+		}
+	}
+
+	NoteStore GUI_RedSquirrelAtlas::TeamNotes(const std::string& group) const
+	{
+		if (!bridge.Session().IsOpen())
+			return NoteStore(std::filesystem::path());
+		const std::filesystem::path folder = bridge.Session().Root() / ".redsquirrel" / "atlas";
+		return (NoteStore(group.empty() || !IsGroupName(group) ? folder : folder / group));
+	}
+
+	std::vector<std::string> GUI_RedSquirrelAtlas::TeamGroups() const
+	{
+		std::vector<std::string> groups;
+		if (!bridge.Session().IsOpen())
+			return groups;
+		std::error_code error;
+		for (const auto& entry : std::filesystem::directory_iterator(bridge.Session().Root() / ".redsquirrel" / "atlas", error))
+			if (entry.is_directory(error) && IsGroupName(entry.path().filename().string()))
+				groups.push_back(entry.path().filename().string());
+		std::sort(groups.begin(), groups.end());
+		return groups;
 	}
 
 	std::string GUI_RedSquirrelAtlas::NoteTitle(const std::string& id, bool team) const
 	{
-		for (const NoteInfo& note : (team ? TeamNotes() : bridge.Notes(repoId)).List())
-			if (note.id == id)
+		std::string group;
+		std::string own = id;
+		if (team)
+			SplitTeamId(id, group, own);
+		for (const NoteInfo& note : (team ? TeamNotes(group) : bridge.Notes(repoId)).List())
+			if (note.id == own)
 				return note.title;
 		return id;
 	}
@@ -236,22 +278,35 @@ namespace redsquirrel
 		}
 
 		// The team's pages: kept in the repository, so everyone who clones it has them.
-		const std::vector<NoteInfo> teamPages = TeamNotes().List();
-		if (!teamPages.empty())
+		// The team's pages, and under them each group of pages (a folder in .redsquirrel/atlas, such as krka_opus).
+		std::vector<std::pair<std::string, std::vector<NoteInfo>>> teamGroups = { { std::string(), TeamNotes().List() } };
+		for (const std::string& group : TeamGroups())
+			teamGroups.push_back({ group, TeamNotes(group).List() });
+		const bool anyTeamPage = std::any_of(teamGroups.begin(), teamGroups.end(), [](const auto& group) { return !group.second.empty(); });
+		if (anyTeamPage)
 		{
 			ImGui::Spacing();
 			SectionTitle(theme, "Team pages");
 			ImGui::SameLine();
 			TextDisabledWrapped("in the repository's .redsquirrel/atlas, shared with everyone who has the code");
 			if (BeginFlatCard(theme, "##teamPages"))
-				for (const NoteInfo& note : teamPages)
+				for (const auto& [group, groupPages] : teamGroups)
 				{
-					ImGui::PushID(note.id.c_str());
+				if (!group.empty() && !groupPages.empty())
+				{
+					ImGui::Spacing();
+					StatusChip(theme, (std::string(ICON_FA_LAYER_GROUP "  ") + group).c_str(), Token::Info);
+					ImGui::SameLine();
+					TextDisabledWrapped("%zu pages", groupPages.size());
+				}
+				for (const NoteInfo& note : groupPages)
+				{
+					ImGui::PushID((group + "/" + note.id).c_str());
 					StatusChip(theme, ICON_FA_USERS "  Team", Token::Success);
 					ImGui::SameLine();
 					ImGui::AlignTextToFramePadding();
 					if (Link(theme, "##open", note.title.c_str()))
-						OpenTab("team:" + note.id);
+						OpenTab("team:" + (group.empty() ? note.id : group + "/" + note.id));
 					ImGui::SameLine();
 					TextDisabledWrapped("· %s · %s", note.date.c_str(), SizeLabel(note.bytes).c_str());
 					if (!note.firstLine.empty())
@@ -261,6 +316,7 @@ namespace redsquirrel
 						ImGui::PopStyleColor();
 					}
 					ImGui::PopID();
+				}
 				}
 			EndFlatCard();
 		}
@@ -462,18 +518,26 @@ namespace redsquirrel
 		const bool team = key.rfind("team:", 0) == 0;
 		if (!team && key.rfind("note:", 0) != 0)
 			return;
-		const NoteStore store = team ? TeamNotes() : bridge.Notes(repoId);
+		std::string group;
+		std::string own = key.substr(5);
+		if (team)
+			SplitTeamId(key.substr(5), group, own);
+		const NoteStore store = team ? TeamNotes(group) : bridge.Notes(repoId);
 		OpenPage(key);
 		editingNote = key;
-		noteDraft = store.Read(key.substr(5));
+		noteDraft = store.Read(own);
 	}
 
 	void GUI_RedSquirrelAtlas::DrawNotePage(const RedSquirrelTheme& theme, const std::string& id, bool team)
 	{
-		NoteStore store = team ? TeamNotes() : bridge.Notes(repoId);
+		std::string group;
+		std::string own = id;
+		if (team)
+			SplitTeamId(id, group, own);
+		NoteStore store = team ? TeamNotes(group) : bridge.Notes(repoId);
 		auto found = noteBlocks.find((team ? "team:" : "note:") + id);
 		if (found == noteBlocks.end())
-			found = noteBlocks.emplace((team ? "team:" : "note:") + id, ParseMarkdown(store.Read(id))).first;
+			found = noteBlocks.emplace((team ? "team:" : "note:") + id, ParseMarkdown(store.Read(own))).first;
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(1100.0f));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
@@ -483,8 +547,9 @@ namespace redsquirrel
 			// Editing: the Markdown in the editor, its formatting row on hover; Save writes the file in place.
 			if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
 			{
-				store.Update(id, noteDraft);
+				store.Update(own, noteDraft);
 				noteBlocks.erase(pageKey);
+				htmlCards.erase(pageKey);
 				editingNote.clear();
 				ImGui::PopTextWrapPos();
 				return;
@@ -504,15 +569,15 @@ namespace redsquirrel
 		if (ImGui::Button(ICON_FA_PEN "  Edit"))
 		{
 			editingNote = pageKey;
-			noteDraft = store.Read(id);
+			noteDraft = store.Read(own);
 		}
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_COPY "  Copy as Markdown"))
-			ImGui::SetClipboardText(store.Read(id).c_str());
+			ImGui::SetClipboardText(store.Read(own).c_str());
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export"))
 		{
-			const std::string path = WriteExport(id, store.Read(id));
+			const std::string path = WriteExport(own, store.Read(own));
 			ImGui::SetClipboardText(path.c_str());
 			homeMessage = "Saved " + path + " (path copied).";
 		}
@@ -524,7 +589,7 @@ namespace redsquirrel
 			ImGui::TextUnformatted("Remove this note for good?");
 			if (ImGui::Button("Remove"))
 			{
-				store.Remove(id);
+				store.Remove(own);
 				noteBlocks.erase((team ? "team:" : "note:") + id);
 				ImGui::CloseCurrentPopup();
 				ImGui::EndPopup();
@@ -539,7 +604,32 @@ namespace redsquirrel
 		}
 		ImGui::Spacing();
 		const ScopedInlineCodeAction names([this](const std::string& name) { Navigate(KeyForName(name)); });
-		DrawMarkdown(theme, found->second, width, codeFont);
+		// A page written in rs-html is drawn as its cards on the grid; anything the schema does not allow was taken out.
+		const std::string body = store.Read(own);
+		if (LooksLikeHtml(body))
+		{
+			auto cards = htmlCards.find(pageKey);
+			if (cards == htmlCards.end())
+			{
+				const CleanedHtml cleaned = CleanHtml(body);
+				cards = htmlCards.emplace(pageKey, std::make_pair(HtmlToCards(cleaned.html), cleaned.removed)).first;
+			}
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+			ImGui::TextUnformatted(cards->second.second.empty() ? ICON_FA_CODE "  rs-html page, everything in it is allowed"
+				: (std::string(ICON_FA_CODE "  rs-html page; taken out: ") + std::to_string(cards->second.second.size()) + " kinds").c_str());
+			ImGui::PopStyleColor();
+			if (!cards->second.second.empty() && ImGui::IsItemHovered())
+			{
+				std::string list;
+				for (const std::string& what : cards->second.second)
+					list += what + "\n";
+				ImGui::SetTooltip("%s", list.c_str());
+			}
+			ImGui::Spacing();
+			DrawHtmlCards(theme, cards->second.first, width, codeFont);
+		}
+		else
+			DrawMarkdown(theme, found->second, width, codeFont);
 		ImGui::PopTextWrapPos();
 	}
 

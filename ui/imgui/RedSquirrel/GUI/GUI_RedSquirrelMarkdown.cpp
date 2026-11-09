@@ -129,7 +129,34 @@ namespace redsquirrel
 					}
 					const char* stop = std::find_if(text, end, [](char character) { return character == ' ' || character == '\n'; });
 					const char* wordEnd = stop < end && *stop == ' ' ? stop + 1 : stop;
-					const float wordWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, wordEnd).x + (bold ? boldOffset : 0.0f);
+					float wordWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, wordEnd).x + (bold ? boldOffset : 0.0f);
+					if (wordWidth > width)
+					{
+						// A word wider than the whole line (a long name in a narrow card) starts a line of its own and is
+						// broken where that line ends.
+						if (x > origin.x)
+						{
+							x = origin.x;
+							y += lineHeight;
+						}
+						const float room = width - (bold ? boldOffset : 0.0f);
+						const char* cut = text;
+						while (cut < stop)
+						{
+							const char* next = cut + 1;
+							while (next < stop && (static_cast<unsigned char>(*next) & 0xC0) == 0x80)
+								++next;   // whole UTF-8 letters
+							if (font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, next).x > room && cut > text)
+								break;
+							cut = next;
+						}
+						if (cut == text)
+							cut = text + 1;
+						stop = cut;
+						wordEnd = cut;
+						wordWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, wordEnd).x + (bold ? boldOffset : 0.0f);
+						afterSpace = true;   // the rest may go to the next line
+					}
 					if (x + wordWidth > origin.x + width && x > origin.x && afterSpace)
 					{
 						x = origin.x;
@@ -501,6 +528,75 @@ namespace redsquirrel
 				FlowRuns(theme, block.runs, fontSize, Token::Text, false, width);
 				break;
 			}
+		}
+	}
+
+	void DrawHtmlCards(const RedSquirrelTheme& theme, const std::vector<HtmlCard>& cards, float width, ImFont* codeFont)
+	{
+		const float gap = theme.metrics.Space(3);
+		const float padding = theme.metrics.Space(3);
+		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
+		const auto columnsOf = [](const HtmlCard& card) { return (card.plain || card.size == "wide" ? 12 : card.size == "half" ? 6 : 4); };
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		std::size_t index = 0;
+		while (index < cards.size())
+		{
+			// One row: cards while their columns fit in 12.
+			std::size_t rowEnd = index;
+			int used = 0;
+			while (rowEnd < cards.size() && (rowEnd == index || used + columnsOf(cards[rowEnd]) <= 12))
+				used += columnsOf(cards[rowEnd++]);
+			const ImVec2 rowTop = ImGui::GetCursorScreenPos();
+			float x = rowTop.x;
+			float tallest = 0.0f;
+			drawList->ChannelsSplit(2);
+			std::vector<std::pair<ImVec2, ImVec2>> frames;
+			for (std::size_t at = index; at < rowEnd; ++at)
+			{
+				const HtmlCard& card = cards[at];
+				const float columns = static_cast<float>(columnsOf(card));
+				const float cardWidth = (width + gap) * columns / 12.0f - gap;
+				const float inner = card.plain ? cardWidth : cardWidth - padding * 2.0f;
+				drawList->ChannelsSetCurrent(1);
+				ImGui::SetCursorScreenPos(ImVec2(x + (card.plain ? 0.0f : padding), rowTop.y + (card.plain ? 0.0f : padding)));
+				ImGui::PushID(static_cast<int>(at));
+				ImGui::BeginGroup();
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
+				// Nothing spills into the next card: a mark glued to a long name is cut at the card's edge.
+				ImGui::PushClipRect(ImVec2(x, rowTop.y), ImVec2(x + cardWidth - (card.plain ? 0.0f : padding * 0.5f), rowTop.y + 100000.0f), true);
+				DrawMarkdown(theme, card.blocks, inner, codeFont);
+				ImGui::PopClipRect();
+				ImGui::PopTextWrapPos();
+				ImGui::EndGroup();
+				ImGui::PopID();
+				const float height = ImGui::GetItemRectMax().y - rowTop.y + (card.plain ? 0.0f : padding);
+				tallest = (std::max)(tallest, height);
+				if (!card.plain)
+					frames.push_back({ ImVec2(x, rowTop.y), ImVec2(x + cardWidth, 0.0f) });
+				x += cardWidth + gap;
+			}
+			// The frames, all as tall as the row, under their content.
+			drawList->ChannelsSetCurrent(0);
+			std::size_t frame = 0;
+			for (std::size_t at = index; at < rowEnd; ++at)
+			{
+				const HtmlCard& card = cards[at];
+				if (card.plain)
+					continue;
+				const ImVec2 min = frames[frame].first;
+				const ImVec2 max(frames[frame].second.x, rowTop.y + tallest);
+				++frame;
+				const Token tone = card.tone == "ok" ? Token::Success : card.tone == "warn" ? Token::Warning : card.tone == "bad" ? Token::Error
+					: card.tone == "accent" ? Token::Accent : Token::Border;
+				drawList->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), rounding);
+				if (tone != Token::Border)
+					drawList->AddRectFilled(min, ImVec2(min.x + 3.0f, max.y), ToU32(theme.Get(tone)), rounding, ImDrawFlags_RoundCornersLeft);
+				drawList->AddRect(min, max, ToU32(theme.Get(tone == Token::Border ? Token::Border : tone)), rounding, 0, tone == Token::Border ? 1.0f : 1.2f);
+			}
+			drawList->ChannelsMerge();
+			ImGui::SetCursorScreenPos(ImVec2(rowTop.x, rowTop.y + tallest + gap));
+			ImGui::Dummy(ImVec2(width, 0.0f));
+			index = rowEnd;
 		}
 	}
 

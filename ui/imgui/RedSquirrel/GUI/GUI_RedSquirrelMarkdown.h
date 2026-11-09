@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "imgui.h"
+#include "RedSquirrelHtmlBlocks.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelTheme.h"
 
@@ -12,6 +13,10 @@ namespace redsquirrel
 {
 	// Draws parsed Markdown into `width` pixels. `codeFont` may be null (the current font is used).
 	void DrawMarkdown(const RedSquirrelTheme& theme, const std::vector<MarkdownBlock>& blocks, float width, ImFont* codeFont);
+
+	// An rs-html page's cards on a 12-column grid: wide takes the row, half 6 columns, small 4; cards in a row line up at
+	// the top and the next row starts under the tallest. Each card is framed in its tone and drawn like Markdown inside.
+	void DrawHtmlCards(const RedSquirrelTheme& theme, const std::vector<HtmlCard>& cards, float width, ImFont* codeFont);
 
 	// What a click on an `inline code` name does (open it in the side panel). Empty: names are plain text. UI thread only.
 	void SetInlineCodeAction(std::function<void(const std::string&)> action);

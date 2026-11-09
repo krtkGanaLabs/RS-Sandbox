@@ -89,6 +89,18 @@ namespace redsquirrel
 			}
 			if (target.empty() || target[0] == '#')
 				return;
+			if (target.rfind("code:", 0) == 0)
+			{
+				ShowPlace(0);
+				atlas.OpenName(target.substr(5));
+				return;
+			}
+			if (target.rfind("file:", 0) == 0 || target.rfind("module:", 0) == 0)
+			{
+				ShowPlace(0);
+				atlas.Open(target.substr(0, target.find(':')), target.substr(target.find(':') + 1));
+				return;
+			}
 			if (target.rfind("note:", 0) == 0 || target.rfind("team:", 0) == 0 || target.rfind("overview:", 0) == 0)
 			{
 				ShowPlace(0);

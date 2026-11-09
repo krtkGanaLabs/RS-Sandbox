@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "GUI_RedSquirrelChat.h"
+#include "RedSquirrelHtmlBlocks.h"
 #include "GUI_RedSquirrelGraphCanvas.h"
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelAtlasPage.h"
@@ -121,7 +122,10 @@ namespace redsquirrel
 		void DrawPartCards(const RedSquirrelTheme& theme, const AtlasSection& parts);
 		// A note as a page: "note:<id>" is yours, "team:<id>" the team's (the repository's .redsquirrel/atlas).
 		void DrawNotePage(const RedSquirrelTheme& theme, const std::string& id, bool team);
-		NoteStore TeamNotes() const;
+		// The team's pages: .redsquirrel/atlas, or one of its groups (a folder in it, such as krka_opus). A team page id may
+		// name its group first: "krka_opus/<id>".
+		NoteStore TeamNotes(const std::string& group = {}) const;
+		std::vector<std::string> TeamGroups() const;
 		// Import: a page from the clipboard or a file, kept for you or for the team; opens in a tab.
 		void DrawImportButton(const RedSquirrelTheme& theme);
 		void ImportPage(const std::string& file, const std::string& text);
@@ -162,6 +166,7 @@ namespace redsquirrel
 		std::vector<std::pair<std::string, std::string>> modulePages;   // title, markdown: for "Everything"
 		bool modulePagesAsked = false;
 		std::map<std::string, std::vector<MarkdownBlock>> noteBlocks;   // note id -> parsed
+		std::map<std::string, std::pair<std::vector<HtmlCard>, std::vector<std::string>>> htmlCards;   // rs-html pages: cards, what was taken out
 		std::string editingNote;   // the note page being edited (its key), empty when none
 		std::string noteDraft;
 		std::string homeMessage;
