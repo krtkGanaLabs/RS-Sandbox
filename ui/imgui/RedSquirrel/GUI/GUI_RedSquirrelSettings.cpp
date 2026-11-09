@@ -143,12 +143,17 @@ namespace redsquirrel
 	{
 		if (!isOpen)
 			return;
-		// Like the design's Settings page: large and centred each time it opens, solid, above the panels.
-		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
-			ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSize(ImVec2((std::min)(viewport->WorkSize.x * 0.7f, theme.metrics.Scaled(1100.0f)),
-			(std::min)(viewport->WorkSize.y * 0.8f, theme.metrics.Scaled(760.0f))), ImGuiCond_Appearing);
+		// Like the design's Settings page: a page in the reader's place. Without a place to dock into, large and centred.
+		if (dockTarget != 0)
+			ImGui::SetNextWindowDockID(dockTarget, ImGuiCond_Appearing);
+		else
+		{
+			const ImGuiViewport* viewport = ImGui::GetMainViewport();
+			ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+				ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+			ImGui::SetNextWindowSize(ImVec2((std::min)(viewport->WorkSize.x * 0.7f, theme.metrics.Scaled(1100.0f)),
+				(std::min)(viewport->WorkSize.y * 0.8f, theme.metrics.Scaled(760.0f))), ImGuiCond_Appearing);
+		}
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusSmall));
 		const bool visible = BeginFloatingWindow(theme, ICON_FA_GEAR "  Settings###RedSquirrel/Settings", &isOpen,
@@ -235,7 +240,7 @@ namespace redsquirrel
 			"rs and rs mcp: Claude or Copilot ask RedSquirrel, RedSquirrel asks no model" });
 		list("Connected adds", Token::Accent, {
 			"The chat, with its flows (Ask, Build, Auto), approvals, Undo and Redo",
-			"The flow editor and the run traces",
+			"Flows with a model step, and the run traces",
 			"Settings for models, keys and the local model" });
 		ImGui::Separator();
 		ImGui::Spacing();

@@ -82,16 +82,7 @@ namespace redsquirrel
 			atlas.Open("file", relPath);
 		});
 		// The chat's background tray: the index while it runs, the side panel's open question.
-		chat.SetBackgroundTasks([this]
-		{
-			std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks;
-			const RepositoryRow* repository = navigator.CurrentRepository();
-			if (repository != nullptr && navigator.Index().running)
-				tasks.push_back({ "Indexing " + repository->name + " · " + navigator.Index().Describe(), MascotHead::Working, {} });
-			if (showFlows)
-				tasks.push_back({ "Flow editor open", MascotHead::Agent, [this] { ImGui::SetWindowFocus("###RedSquirrel/Flows"); } });
-			return tasks;
-		});
+		chat.SetBackgroundTasks([this] { return BackgroundTasks(false); });
 		chat.SetOpenPicture([this](const std::string& kind, const std::string& target) { atlas.Explain(kind, target); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
 		chat.SetConversationsChanged([this] {
@@ -213,14 +204,14 @@ namespace redsquirrel
 			const ImGuiStyle& imguiStyle = ImGui::GetStyle();
 			const float buttons = ImGui::CalcTextSize(viewLabel).x + ImGui::CalcTextSize(settingsLabel).x + imguiStyle.FramePadding.x * 4.0f
 				+ imguiStyle.ItemSpacing.x;
-			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x + current.metrics.Scaled(16.0f);
+			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x + current.metrics.Scaled(44.0f);
 			// Measured last frame where possible: icon widths and padding differ by font, and an estimate cut "Settings".
 			const float rightWidth = headerRightWidth > 0.0f ? headerRightWidth : buttons + statusWidth;
 			ImGui::SameLine(ImGui::GetWindowWidth() - imguiStyle.WindowPadding.x - rightWidth);
 			const float rightStart = ImGui::GetCursorScreenPos().x;
 			if (!status.empty())
 			{
-				ImGui::TextColored(muted, "%s", status.c_str());
+				DrawActivityChip(current, status);
 				ImGui::SameLine(0.0f, current.metrics.Scaled(16.0f));
 			}
 			if (ImGui::Button(viewLabel))
@@ -449,15 +440,34 @@ namespace redsquirrel
 		if (focusPlace >= 0)
 		{
 			if (!standalone)
-				ImGui::SetWindowFocus(focusPlace == 1 ? "###RedSquirrel/PR" : focusPlace == 2 ? "###RedSquirrel/Memory" : "###RedSquirrel/Atlas");
+				ImGui::SetWindowFocus(focusPlace == 1 ? "###RedSquirrel/PR" : focusPlace == 2 ? "###RedSquirrel/Memory"
+					: focusPlace == 3 ? "###RedSquirrel/Settings" : "###RedSquirrel/Atlas");
 			focusPlace = -1;
 		}
-		settings.Draw(current);
+		// Settings is a page of the reader's place: opening it brings it to the front there; closing it goes back.
+		if (settings.IsOpen() && !settingsWasOpen)
+		{
+			placeBeforeSettings = frontPanel < 3 ? frontPanel : 0;
+			frontPanel = 3;
+			focusPlace = 3;
+		}
+		else if (!settings.IsOpen() && settingsWasOpen && frontPanel == 3)
+			ShowPlace(placeBeforeSettings);
+		settingsWasOpen = settings.IsOpen();
+		if (const ImGuiWindow* reader = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Atlas")); reader != nullptr)
+			settings.SetDockTarget(reader->DockId);
+		if (!standalone || frontPanel == 3)
+			settings.Draw(current);
 		startSetup.Draw(current, bridge.Git(), [this] { bridge.ApplyModelMode(); });
 	}
 
 	void GUI_RedSquirrelMainWindow::ShowPlace(int place)
 	{
+		if (frontPanel == 3 && place != 3)
+		{
+			settings.Close();   // leaving the Settings page closes it, so the Settings button opens it again
+			settingsWasOpen = false;
+		}
 		frontPanel = place;
 		if (place == 1)
 			showReview = true;
@@ -571,6 +581,91 @@ namespace redsquirrel
 		{
 			ShowPlace(0);
 			atlas.OpenPage(key);
+		}
+	}
+
+	std::vector<GUI_RedSquirrelChat::BackgroundTask> GUI_RedSquirrelMainWindow::BackgroundTasks(bool withIdle)
+	{
+		std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks;
+		const RepositoryRow* repository = navigator.CurrentRepository();
+		if (repository != nullptr && navigator.Index().running)
+			tasks.push_back({ "Indexing " + repository->name + " · " + navigator.Index().Describe(), MascotHead::Working, {} });
+		else if (withIdle && repository != nullptr)
+			tasks.push_back({ "Index · " + std::to_string(repository->files) + " files, up to date", MascotHead::Done, {} });
+		GitWatcher& git = bridge.Git();
+		if (git.Fetching())
+			tasks.push_back({ "Fetching the remote branches", MascotHead::Reading, [this] { ShowPlace(1); } });
+		else if (const std::string error = git.LastError(); !error.empty())
+			tasks.push_back({ "Fetch failed · " + error, MascotHead::Failed, [this] { ShowPlace(1); } });
+		else if (withIdle && !gitRoot.empty())
+		{
+			const std::string fetched = git.Snapshot().lastFetch;
+			tasks.push_back({ fetched.empty() ? "Not fetched yet" : "Fetched " + fetched, MascotHead::Done, [this] { ShowPlace(1); } });
+		}
+		if (const std::string branchName = reviewPanel.BuildingBranch(); !branchName.empty())
+			tasks.push_back({ "Reviewing " + branchName, MascotHead::Working, [this] { ShowPlace(1); } });
+		if (bridge.Session().IsOpen() && bridge.Session().Chat().AnyRunning())
+			tasks.push_back({ "A flow is running", MascotHead::Agent, [this]
+			{
+				if (RedSquirrelCapabilities::Chat())
+					showChat = true;
+				else
+					ShowPlace(2);   // offline the run's result lands in Memory, under Chats
+			} });
+		if (showFlows)
+			tasks.push_back({ "Flow editor open", MascotHead::Agent, [this] { ImGui::SetWindowFocus("###RedSquirrel/Flows"); } });
+		if (withIdle && WorkState::Instance().IsOpen())
+			tasks.push_back({ "Autosave · " + WorkState::Instance().LastSaved(), MascotHead::Done, [this] { ShowPlace(2); } });
+		return tasks;
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawActivityChip(const RedSquirrelTheme& theme, const std::string& status)
+	{
+		// The squirrel's head says whether anything runs; a click lists what keeps going, each opening its place.
+		const std::vector<GUI_RedSquirrelChat::BackgroundTask> running = BackgroundTasks(false);
+		MascotHead state = MascotHead::Done;
+		for (const auto& task : running)
+			state = task.state == MascotHead::Failed ? MascotHead::Failed : state == MascotHead::Failed ? state : task.state;
+		const float headSize = ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f);
+		const ImVec2 start = ImGui::GetCursorScreenPos();
+		const std::string label = running.empty() ? status : status + (running.size() > 1 ? "  · " + std::to_string(running.size()) + " running" : "");
+		const ImVec2 size(headSize + theme.metrics.Scaled(6.0f) + ImGui::CalcTextSize(label.c_str()).x, headSize);
+		if (ImGui::InvisibleButton("##activity", size) || std::exchange(openActivityTray, false))
+			ImGui::OpenPopup("##activityTray");
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		if (ImGui::IsItemHovered())
+			drawList->AddRectFilled(ImVec2(start.x - 4.0f, start.y - 2.0f), ImVec2(start.x + size.x + 4.0f, start.y + size.y + 2.0f),
+				ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(8.0f));
+		GUI_RedSquirrelMascot::DrawHead(drawList, start, headSize, state, theme, ImGui::GetTime());
+		drawList->AddText(ImVec2(start.x + headSize + theme.metrics.Scaled(6.0f), start.y + (headSize - ImGui::GetTextLineHeight()) * 0.5f),
+			ToU32(theme.Get(Token::TextMuted)), label.c_str());
+		// Under the chip, its right edge on the chip's, so it never runs off the window.
+		ImGui::SetNextWindowPos(ImVec2(start.x + size.x, start.y + size.y + theme.metrics.Scaled(8.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
+		if (ImGui::BeginPopup("##activityTray"))
+		{
+			ImGui::TextUnformatted("Running in the background");
+			ImGui::TextDisabled("Click one to open where it shows.");
+			ImGui::Spacing();
+			for (const auto& task : BackgroundTasks(true))
+			{
+				ImGui::PushID(task.label.c_str());
+				const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+				const float rowHeight = headSize + theme.metrics.Scaled(8.0f);
+				const float rowWidth = (std::max)(theme.metrics.Scaled(360.0f), ImGui::CalcTextSize(task.label.c_str()).x + headSize + theme.metrics.Scaled(24.0f));
+				if (ImGui::InvisibleButton("##task", ImVec2(rowWidth, rowHeight)) && task.open)
+				{
+					task.open();
+					ImGui::CloseCurrentPopup();
+				}
+				ImDrawList* rowList = ImGui::GetWindowDrawList();
+				if (ImGui::IsItemHovered() && task.open)
+					rowList->AddRectFilled(rowStart, ImVec2(rowStart.x + rowWidth, rowStart.y + rowHeight), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(8.0f));
+				GUI_RedSquirrelMascot::DrawHead(rowList, ImVec2(rowStart.x + 6.0f, rowStart.y + 4.0f), headSize, task.state, theme, ImGui::GetTime());
+				rowList->AddText(ImVec2(rowStart.x + headSize + theme.metrics.Scaled(14.0f), rowStart.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f),
+					ToU32(theme.Get(task.state == MascotHead::Done ? Token::TextMuted : Token::Text)), task.label.c_str());
+				ImGui::PopID();
+			}
+			ImGui::EndPopup();
 		}
 	}
 }

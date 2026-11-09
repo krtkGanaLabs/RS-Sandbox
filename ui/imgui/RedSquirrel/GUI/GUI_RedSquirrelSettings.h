@@ -61,6 +61,10 @@ namespace redsquirrel
 		void SetAppearanceFile(std::filesystem::path path);
 		static constexpr int kModeSection = 6;
 		void Open() { isOpen = true; }
+		bool IsOpen() const { return isOpen; }
+		void Close() { isOpen = false; }
+		// The dock node it opens in: the reader's place, so Settings is a page like the Atlas, not a window on top.
+		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
 		void OpenAt(int page) { section = page; isOpen = true; }
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
@@ -107,6 +111,7 @@ namespace redsquirrel
 
 		RedSquirrelBridge& bridge;
 		bool isOpen = false;
+		unsigned int dockTarget = 0;
 		int section = kModeSection;   // the page shown: models, keys, local model, changes, appearance, usage, mode
 		bool savedKeysHandedOver = false;
 		std::vector<ProviderRow> providers;

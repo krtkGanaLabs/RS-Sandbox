@@ -42,7 +42,11 @@ namespace redsquirrel
 		void BuildDefaultLayout(unsigned int dockspaceId);
 		void DrawHeaderBar();
 		void ShowPlace(int place);   // the Atlas (0), the PR panel (1) or Memory (2) to the front
-		void OpenKey(const std::string& key);   // a recent item from any first view, to the place that shows it
+		void OpenKey(const std::string& key);
+		// What keeps going in the background (index, fetch, a review, a flow run, autosave): the chat's tray and the
+		// header's activity chip read the same list. idle: also the finished ones, for the popover.
+		std::vector<GUI_RedSquirrelChat::BackgroundTask> BackgroundTasks(bool withIdle);
+		void DrawActivityChip(const RedSquirrelTheme& theme, const std::string& status);   // a recent item from any first view, to the place that shows it
 
 		void LoadTrace(const std::string& traceId);
 
@@ -60,6 +64,9 @@ namespace redsquirrel
 		GUI_RedSquirrelStartSetup startSetup;
 		GUI_RedSquirrelMemoryPanel memoryPanel;
 		bool showMemory = true;
+		bool settingsWasOpen = false;
+		bool openActivityTray = false;   // opens the activity popover on the next frame
+		int placeBeforeSettings = 0;
 		std::string workRepoId;   // the repository the autosave belongs to
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;

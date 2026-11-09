@@ -22,6 +22,7 @@ namespace redsquirrel
 	public:
 		explicit GUI_RedSquirrelReviewPanel(RedSquirrelBridge& bridge);
 		void SetRepository(const std::string& repoId);
+		const std::string& BuildingBranch() const { return building; }   // the branch whose review is being built, else empty
 		void Draw(const RedSquirrelTheme& theme, bool* open);
 		void OnEvent(const Event& event);
 		void Review(const std::string& branch);                   // builds it, or shows it when built
