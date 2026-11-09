@@ -38,10 +38,11 @@ flowchart LR
 
 | Part | Status | Tests |
 | --- | --- | --- |
-| Index and command list (RSCore) | <span style="color:green">**working**</span> | 177 unit tests |
-| Window (Atlas, PR, Memory, Flows, chat) | <span style="color:green">**working**</span>, Windows hand test <span style="color:orange">to do</span> | 62 unit tests, screenshot harness |
+| Index and command list (RSCore) | <span style="color:green">**working**</span> | 180 unit tests |
+| Window (Atlas, PR, Memory, Flows, chat) | <span style="color:green">**working**</span>, Windows hand test <span style="color:orange">to do</span> | 64 unit tests, screenshot harness |
 | Offline meaning search | <span style="color:green">**working**</span>, 95% right on generated questions | 3 rounds, 277 questions |
 | Import, notes and team pages | <span style="color:green">**working**</span> | unit tests, smoke tested on this repository |
+| Flows: ready-made library, Subflow, flow commands | <span style="color:green">**working**</span> | unit tests, every built-in flow checked, run on this repository |
 | First live model call | <span style="color:orange">**next**</span> | - |
 | APACE plugin | <span style="color:orange">**next**</span>, one file at a time | - |
 | RS Guard | <span style="color:gray">planned</span> | - |
@@ -138,6 +139,15 @@ flowchart LR
 - Changes land on their own branch (`llmgen/`) or are left uncommitted for Visual Studio, so Undo is always possible.
 - Flows that need no model run offline. Model steps show the headers and footers they will send, so nothing is hidden.
 - Teams save flows in the repository (`.redsquirrel/flows`); people keep their own in their data folder.
+- **Ready-made flows, by section.** Git read only (pull request review, what a branch changed, the working copy,
+  getting up to date), Git changes (a local review branch for a pull request, after an approval), Search (text only,
+  names, meaning only, and everything together), Atlas and wiki, Memory, Set up and Checks. None needs a model.
+- **Flows inside flows.** A Subflow step runs another flow as one step, so a set-up flow is a few steps that each
+  hold a flow. Steps inside cannot wait for a person, so approvals stay in the outer flow.
+- **Changes wait for a person.** A step that changes the repository (a branch, a commit, a note) refuses to run
+  until an approval before it was given, and the flow check finds any path to such a step without one.
+- **Agents can write flows.** `flow_schema` describes every step and the file format, `flow_check` tests a flow,
+  and `flow_save` keeps it as the person's own draft; only a person shares a flow with the team.
 
 ## The Atlas: a wiki written by the code
 
@@ -246,7 +256,7 @@ The interface was rebuilt several times, each time simpler. The decisions that s
 ## How the work is done
 
 - **One logical change per commit**, written as `<type>(<scope>): <summary>`, without attribution lines.
-- **Tests at three levels**: unit tests for the core (177) and the window's logic (62); a screenshot harness that draws
+- **Tests at three levels**: unit tests for the core (180) and the window's logic (64); a screenshot harness that draws
   the window without a graphics card, used to check every change visually; and a hand test on Windows, still to do for
   most of the window.
 - **One writer at a time** on the working copy; the command-line agent works in its own worktree.
@@ -264,6 +274,6 @@ The interface was rebuilt several times, each time simpler. The decisions that s
 - [x] Richer pages and the note editor
 - [ ] The Windows build and hand test of the latest window changes
 - [ ] The first live model call from the app (Claude, Copilot, M365 Copilot through Copy for agent)
-- [ ] A library of ready-made flows, a Subflow node, and flow commands so agents can write and check flows
+- [x] A library of ready-made flows, a Subflow step, and flow commands so agents can write and check flows
 - [ ] The APACE hooks and the first setup inside APACE, one file at a time
 - [ ] RS Guard's verb table agreed with the team that owns the remote control

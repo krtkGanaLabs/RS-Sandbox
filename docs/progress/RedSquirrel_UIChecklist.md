@@ -1,7 +1,7 @@
 # RedSquirrel – UI checklist
 
 One line per element. **Placed** = in the right spot and lined up with its neighbours. **Works** = its function is wired to RSCore (offline) or waits for Phase 2 (connected).
-"Linux shot" = checked in the Linux screenshot harness; Windows is the hand check from `../guides/RedSquirrel_WindowsTest.md`.
+"Linux shot" = checked in the Linux screenshot harness; Windows is the hand check from `RedSquirrel_WindowsTest.md`.
 
 Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, Shift+wheel sideways); every sentence wraps at its panel or card edge; card titles show their last part with the full name on hover; switches for on/off, capsules for choices.
 
@@ -23,7 +23,7 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 | **Review checks** – cards below the diff, auto-build when not built | ✓ | ✓ | ✓ | ☐ |
 | **Memory** – team/personal tree, prompt contexts (header/footer), Atlas notes, Remembered, recent work | ✓ | ✓ | ✓ | ☐ |
 | **Autosave** – line under the Memory tree, survives restart | ✓ | ✓ | ✓ | ☐ |
-| **Flows page** – list, built-in tag, "need a model" switch, Run box | ✓ | ✓ (offline flows) | ✓ | ☐ |
+| **Flows page** – sections that fold, ready-made flows (Git, Search, Atlas, Memory, Set up, Checks), right-click menu shaped like a node (steps and ready-made flows), Subflow steps (double-click opens), branch list in the Run box, offline flows from the chat's mode pill | ✓ | ✓ (offline flows) | ✓ | ☐ |
 | **Flows editor** – nodes with kind line, elbow links, Tidy, Save for me / team | ✓ | ✓ | ✓ | ☐ |
 | **Settings page** – Mode & Git, Changes, Appearance, Usage; switches on one edge | ✓ | ✓ | ✓ | ☐ |
 | **Settings → Models / Keys / Local model** | ✓ | Phase 2 | ✓ | ☐ |
