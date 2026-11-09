@@ -14,6 +14,8 @@
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelLog.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelWorkState.h"
 #include "imgui_internal.h"   // DockBuilder for the first-run layout, window scroll for the glide
 #include <cfloat>
 #include <cmath>
@@ -23,7 +25,7 @@ namespace redsquirrel
 	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
 		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings, bridgeToUse.Session()), code(bridgeToUse, chat),
 		  navigator(bridgeToUse, chat, code, bridgeToUse.Session(), [this] { settings.Open(); }), atlas(bridgeToUse, chat),
-		  flowEditor(bridgeToUse.Session()), reviewPanel(bridgeToUse)
+		  flowEditor(bridgeToUse.Session()), reviewPanel(bridgeToUse), memoryPanel(bridgeToUse)
 	{
 	}
 
@@ -35,6 +37,10 @@ namespace redsquirrel
 		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
 		reviewPanel.SetOpenName([this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); });
 		reviewPanel.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
+		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
+		memoryPanel.SetOpenKey([this](const std::string& key) { OpenKey(key); });
+		// Every copied brief carries the prompt contexts, team and personal, so the agent gets them each time.
+		SetBriefWrapper([this](const std::string& brief) { return memoryPanel.Contexts().Apply(brief); });
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		// One reader for files and the Atlas: every file opens as a page of the side panel, drawn by the code panel's
 		// summary and code views, with one history per tab.
@@ -192,9 +198,9 @@ namespace redsquirrel
 
 			// Which page fills the reader: the Atlas (files and the repo) or the PR panel.
 			ImGui::SameLine(0.0f, current.metrics.Scaled(14.0f));
-			static const char* const places[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR" };
+			static const char* const places[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
 			int place = frontPanel;
-			if (SegmentedControl(current, "##place", places, 2, &place))
+			if (SegmentedControl(current, "##place", places, 3, &place))
 				ShowPlace(place);
 
 			// Right side: what the index is doing, then the menu and the settings.
@@ -225,6 +231,7 @@ namespace redsquirrel
 				ImGui::Separator();
 				if (ImGui::MenuItem("Exit", "Alt+F4"))
 					quitRequested = true;
+					WorkState::Instance().SaveNow();
 				ImGui::EndPopup();
 			}
 			ImGui::SameLine();
@@ -369,8 +376,20 @@ namespace redsquirrel
 			plainPanel(0.0f, 0.2f);
 			timed("Explorer", [&] { navigator.Draw(current); });
 		}
+		// The autosave follows the repository: open its work, then let the panels take back what they had.
+		if (navigator.RepositoryId() != workRepoId)
+		{
+			workRepoId = navigator.RepositoryId();
+			WorkState::Instance().Open(workRepoId.empty() ? std::filesystem::path() : DefaultDataFolder() / "Autosave" / workRepoId);
+			atlas.SetRepository(workRepoId);
+			atlas.RestoreWork();
+		}
+		WorkState::Instance().SaveIfDue();
 		atlas.SetRepository(navigator.RepositoryId());
 		reviewPanel.SetRepository(navigator.RepositoryId());
+		memoryPanel.SetRepository(navigator.RepositoryId());
+		if (const std::string picked = startSetup.TakeContinue(); !picked.empty())
+			OpenKey(picked);
 		{
 			GUI_RedSquirrelReviewPanel::Marks marks = reviewPanel.CurrentMarks();
 			atlas.SetReviewMarks(marks.branch, std::move(marks.files), std::move(marks.functions),
@@ -401,6 +420,7 @@ namespace redsquirrel
 		// inside a host they are windows of their own.
 		const bool drawAtlas = !standalone || frontPanel == 0;
 		const bool drawReview = showReview && (!standalone || frontPanel == 1);
+		const bool drawMemory = showMemory && (!standalone || frontPanel == 2);
 		if (showAtlas && drawAtlas)
 		{
 			if (atlas.Visible())
@@ -421,10 +441,15 @@ namespace redsquirrel
 			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
 			timed("PR", [&] { reviewPanel.Draw(current, &showReview); });
 		}
+		if (drawMemory)
+		{
+			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
+			timed("Memory", [&] { memoryPanel.Draw(current, &showMemory); });
+		}
 		if (focusPlace >= 0)
 		{
 			if (!standalone)
-				ImGui::SetWindowFocus(focusPlace == 1 ? "###RedSquirrel/PR" : "###RedSquirrel/Atlas");
+				ImGui::SetWindowFocus(focusPlace == 1 ? "###RedSquirrel/PR" : focusPlace == 2 ? "###RedSquirrel/Memory" : "###RedSquirrel/Atlas");
 			focusPlace = -1;
 		}
 		settings.Draw(current);
@@ -436,6 +461,8 @@ namespace redsquirrel
 		frontPanel = place;
 		if (place == 1)
 			showReview = true;
+		else if (place == 2)
+			showMemory = true;
 		else
 		{
 			showAtlas = true;
@@ -463,11 +490,13 @@ namespace redsquirrel
 			const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", sideNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", sideNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		}
 		else
 		{
 			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
 		}
 		ImGui::DockBuilderFinish(dockspaceId);
@@ -517,5 +546,31 @@ namespace redsquirrel
 			places.push_back(window->DockId);
 		}
 #endif
+	}
+
+	void GUI_RedSquirrelMainWindow::OpenKey(const std::string& key)
+	{
+		const std::size_t colon = key.find(':');
+		const std::string kind = key.substr(0, colon);
+		const std::string name = colon == std::string::npos ? std::string() : key.substr(colon + 1);
+		if (kind == "review")
+		{
+			ShowPlace(1);
+			reviewPanel.Review(name);
+		}
+		else if (kind == "chat" && RedSquirrelCapabilities::Chat())
+			showChat = true;
+		else if (kind == "chat" || kind == "context" || kind == "fact")
+			ShowPlace(2);
+		else if (kind == "file")
+		{
+			ShowPlace(0);
+			atlas.OpenFile(name, 0);
+		}
+		else
+		{
+			ShowPlace(0);
+			atlas.OpenPage(key);
+		}
 	}
 }

@@ -1,0 +1,121 @@
+#include "RedSquirrelWorkState.h"
+
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+
+namespace redsquirrel
+{
+	namespace
+	{
+		long long Now()
+		{
+			return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+		}
+	}
+
+	WorkState& WorkState::Instance()
+	{
+		static WorkState state;
+		return state;
+	}
+
+	void WorkState::Open(const std::filesystem::path& where)
+	{
+		if (where == folder)
+			return;
+		if (!folder.empty())
+			SaveNow();
+		folder = where;
+		recent.clear();
+		blobs = nlohmann::json::object();
+		dirty = false;
+		std::ifstream stream(folder / "work.json", std::ios::binary);
+		std::stringstream text;
+		text << stream.rdbuf();
+		const nlohmann::json saved = nlohmann::json::parse(text.str(), nullptr, false);
+		if (!saved.is_object())
+			return;
+		for (const nlohmann::json& item : saved.value("recent", nlohmann::json::array()))
+			recent.push_back({ item.value("key", ""), item.value("kind", ""), item.value("title", ""), item.value("detail", ""), item.value("when", 0LL) });
+		if (saved.contains("blobs") && saved.at("blobs").is_object())
+			blobs = saved.at("blobs");
+	}
+
+	void WorkState::Touch(RecentItem item)
+	{
+		if (item.key.empty())
+			return;
+		item.when = Now();
+		std::erase_if(recent, [&](const RecentItem& each) { return each.key == item.key; });
+		recent.insert(recent.begin(), std::move(item));
+		if (recent.size() > 60)
+			recent.resize(60);
+		dirty = true;
+		changedAt = std::chrono::steady_clock::now();
+	}
+
+	std::vector<RecentItem> WorkState::Recent(const std::string& kind, std::size_t most) const
+	{
+		std::vector<RecentItem> found;
+		for (const RecentItem& item : recent)
+			if ((kind.empty() || item.kind == kind) && found.size() < most)
+				found.push_back(item);
+		return found;
+	}
+
+	void WorkState::Put(const std::string& name, nlohmann::json value)
+	{
+		if (blobs.contains(name) && blobs.at(name) == value)
+			return;
+		blobs[name] = std::move(value);
+		dirty = true;
+		changedAt = std::chrono::steady_clock::now();
+	}
+
+	nlohmann::json WorkState::Get(const std::string& name) const
+	{
+		return (blobs.contains(name) ? blobs.at(name) : nlohmann::json());
+	}
+
+	void WorkState::SaveIfDue()
+	{
+		// A couple of seconds after the last change, at most every few seconds while typing goes on.
+		const auto now = std::chrono::steady_clock::now();
+		if (dirty && (now - changedAt > std::chrono::seconds(2) || now - savedAt > std::chrono::seconds(8)))
+			SaveNow();
+	}
+
+	void WorkState::SaveNow()
+	{
+		if (folder.empty() || !dirty)
+			return;
+		nlohmann::json items = nlohmann::json::array();
+		for (const RecentItem& item : recent)
+			items.push_back({ { "key", item.key }, { "kind", item.kind }, { "title", item.title }, { "detail", item.detail }, { "when", item.when } });
+		const nlohmann::json saved = { { "recent", items }, { "blobs", blobs } };
+		std::error_code error;
+		std::filesystem::create_directories(folder, error);
+		const std::filesystem::path temporary = folder / "work.json.tmp";
+		{
+			std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+			stream << saved.dump();
+			if (!stream)
+				return;
+		}
+		std::filesystem::rename(temporary, folder / "work.json", error);
+		if (!error)
+		{
+			dirty = false;
+			savedAt = std::chrono::steady_clock::now();
+		}
+	}
+
+	std::string WorkState::LastSaved() const
+	{
+		if (savedAt == std::chrono::steady_clock::time_point{})
+			return dirty ? "not saved yet" : "nothing to save";
+		const long long seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - savedAt).count();
+		return ((dirty ? "saving... · saved " : "saved ") + (seconds < 60 ? std::to_string(seconds) + " s ago" : std::to_string(seconds / 60) + " min ago"));
+	}
+}

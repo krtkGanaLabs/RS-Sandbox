@@ -54,7 +54,11 @@ namespace redsquirrel
 		void Step(int step);
 		bool CanStep(int step);
 		void Show() { visible = true; }
+		void OpenPage(const std::string& key) { visible = true; OpenTab(key); }
 		// The review on show in the PR panel: its files and functions get a badge here, and the badge opens it.
+		// The notebook and open tabs from the work state, after a restart or a crash.
+		void RestoreWork();
+		void SetOpenKey(std::function<void(const std::string&)> open) { openKey = std::move(open); }
 		void SetReviewMarks(const std::string& branch, std::set<std::string> files, std::set<std::string> functions,
 			std::function<void(const std::string&)> openReview);
 		void Hide() { visible = false; }
@@ -98,13 +102,16 @@ namespace redsquirrel
 		// Export, the good aspects and what to watch, the notes, the recent pages, the results of the line at
 		// the bottom. In GUI_RedSquirrelAtlasHome.cpp.
 		void DrawHomeHeader(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawRecentCards(const RedSquirrelTheme& theme);
 		void DrawHomeTail(const RedSquirrelTheme& theme, const AtlasPage& page, const std::vector<const AtlasSection*>& sections);
 		void DrawNotebookLine(const RedSquirrelTheme& theme);
+		void DrawPartCards(const RedSquirrelTheme& theme, const AtlasSection& parts);
 		void DrawNotePage(const RedSquirrelTheme& theme, const std::string& id);
 		void RunNotebook(const std::string& line);
 		std::string HomeMarkdown(const AtlasPage& page) const;
 		std::string NoteTitle(const std::string& id) const;
 		void Remember(const std::string& key);
+		void KeepNotebook();
 		struct NotebookEntry
 		{
 			std::string line;
@@ -121,6 +128,7 @@ namespace redsquirrel
 		bool modulePagesAsked = false;
 		std::map<std::string, std::vector<MarkdownBlock>> noteBlocks;   // note id -> parsed
 		std::string homeMessage;
+		std::function<void(const std::string&)> openKey;
 		std::set<std::string> expandedSections;   // page#section opened with "Show all"
 		std::string reviewBranch;
 		std::set<std::string> reviewFiles;

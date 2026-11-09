@@ -13,6 +13,7 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelNotes.h"
+#include "RedSquirrelWorkState.h"
 #include "imgui.h"
 
 namespace redsquirrel
@@ -138,6 +139,7 @@ namespace redsquirrel
 			return;
 		}
 		reviews[event.ctxStr] = { event.payload, Now() };
+		WorkState::Instance().Touch({ "review:" + event.ctxStr, "review", event.ctxStr, "branch review", 0 });
 		parsed.erase(event.ctxStr);
 	}
 

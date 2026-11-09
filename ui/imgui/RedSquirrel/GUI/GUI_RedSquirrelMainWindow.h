@@ -13,6 +13,7 @@
 #include "GUI_RedSquirrelSettings.h"
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "GUI_RedSquirrelDiffViewer.h"
+#include "GUI_RedSquirrelMemoryPanel.h"
 #include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelReviewPanel.h"
@@ -40,7 +41,8 @@ namespace redsquirrel
 		void PumpEvents();
 		void BuildDefaultLayout(unsigned int dockspaceId);
 		void DrawHeaderBar();
-		void ShowPlace(int place);   // the Atlas (0) or the PR panel (1) to the front
+		void ShowPlace(int place);   // the Atlas (0), the PR panel (1) or Memory (2) to the front
+		void OpenKey(const std::string& key);   // a recent item from any first view, to the place that shows it
 
 		void LoadTrace(const std::string& traceId);
 
@@ -56,9 +58,12 @@ namespace redsquirrel
 		GUI_RedSquirrelTracePanel tracePanel;
 		GUI_RedSquirrelReviewPanel reviewPanel;
 		GUI_RedSquirrelStartSetup startSetup;
+		GUI_RedSquirrelMemoryPanel memoryPanel;
+		bool showMemory = true;
+		std::string workRepoId;   // the repository the autosave belongs to
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;
-		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, in the reader's place
+		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, 2 Memory, in the reader's place
 		int focusPlace = -1;
 		unsigned int glideWindow = 0;   // the window the wheel glide moves
 		float glideVelocity = 0.0f;     // pixels a second, slowing down   // brought to front once, after the windows are drawn

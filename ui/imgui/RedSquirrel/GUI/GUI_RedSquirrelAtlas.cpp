@@ -262,7 +262,9 @@ namespace redsquirrel
 					}
 					text = listed;
 				}
+				notebook[index].text = text;   // kept as shown, so a restart draws it the same
 				notebook[index].blocks = ParseMarkdown(text);
+				KeepNotebook();
 			}
 		}
 		else if (event.type == EventType::ModulePages && event.ok)
@@ -894,6 +896,8 @@ namespace redsquirrel
 			DrawHomeHeader(theme, page);
 		ImGui::Spacing();
 		DrawSentences(theme, page.sentences, width);
+		if (page.kind == "overview")
+			DrawRecentCards(theme);   // the same recent work as every first view, at the top
 		for (const AtlasBanner& banner : page.banners)
 		{
 			ImGui::Spacing();
@@ -932,8 +936,8 @@ namespace redsquirrel
 		if (page.kind == "overview")
 		{
 			// Main parts first, the dependency picture, then the home page's own parts.
-			std::vector<const AtlasSection*> parts(sections.begin(), sections.begin() + (sections.empty() ? 0 : 1));
-			DrawSections(theme, parts);
+			if (!sections.empty())
+				DrawPartCards(theme, *sections.front());
 			DrawLayers(theme, page);
 			DrawHomeTail(theme, page, std::vector<const AtlasSection*>(sections.begin() + (sections.empty() ? 0 : 1), sections.end()));
 		}

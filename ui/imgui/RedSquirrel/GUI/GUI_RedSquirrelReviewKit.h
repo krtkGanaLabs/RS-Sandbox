@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelTheme.h"
@@ -28,6 +29,9 @@ namespace redsquirrel
 	// The "Copy for agent ≈ 12K" button and its popover: Small | Full, a switch for asking a page back
 	// (remembered in brief_asks_page), Copy and Save .md. cacheKey names the content, so its size is
 	// measured once and again only when the key changes. Returns true after a copy.
+	// What every copied brief passes through: the prompt contexts' headers and footers. Set once by the window.
+	void SetBriefWrapper(std::function<std::string(const std::string&)> wrap);
+
 	bool AgentCopyButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheKey, const BriefMaker& make,
 		const char* saveName = "brief");
 
@@ -47,10 +51,13 @@ namespace redsquirrel
 		void Open() { wantOpen = true; }
 		// modeChanged is called after the switch flips, so the window can rebuild its layout and models.
 		void Draw(const RedSquirrelTheme& theme, GitWatcher& git, const std::function<void()>& modeChanged);
+		// A recent item picked under "Continue where you left off"; taken once.
+		std::string TakeContinue() { return std::exchange(continueKey, std::string()); }
 
 	private:
 		bool wantOpen = false;
 		bool advanced = false;
 		bool askAgain = true;
+		std::string continueKey;
 	};
 }

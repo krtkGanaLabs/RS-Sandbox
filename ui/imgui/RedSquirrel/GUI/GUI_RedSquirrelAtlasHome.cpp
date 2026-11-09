@@ -13,6 +13,7 @@
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelWorkState.h"
 #include "RedSquirrelReviewBrief.h"
 #include "imgui.h"
 
@@ -48,6 +49,18 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::Remember(const std::string& key)
 	{
+		// Shared with every first view through the work state, which also keeps it across restarts.
+		if (key.rfind("overview:", 0) != 0)
+		{
+			const std::size_t colon = key.find(':');
+			const std::string kind = key.substr(0, colon);
+			std::string name = key.substr(colon + 1);
+			if (const std::size_t at = name.find('@'); kind == "file" && at != std::string::npos)
+				name = name.substr(0, at);
+			const std::string title = kind == "note" ? NoteTitle(name) : name.substr(name.find_last_of("/:") == std::string::npos ? 0 : name.find_last_of("/:") + 1);
+			WorkState::Instance().Touch({ kind == "file" ? "file:" + name : key, kind == "file" ? "file" : kind == "note" ? "note" : "page", title,
+				kind == "file" ? name : kind == "module" ? "part" : kind == "note" ? "Atlas note" : "class or function", 0 });
+		}
 		recent.erase(std::remove(recent.begin(), recent.end(), key), recent.end());
 		recent.insert(recent.begin(), key);
 		if (recent.size() > 12)
@@ -173,6 +186,39 @@ namespace redsquirrel
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", homeMessage.c_str());
 	}
 
+	void GUI_RedSquirrelAtlas::DrawPartCards(const RedSquirrelTheme& theme, const AtlasSection& parts)
+	{
+		// The main parts as cards: what each is, how big, and the classes the rest of the code calls; the first eight,
+		// then Show all. Copy for agent and exports get every part from the section itself.
+		SectionTitle(theme, parts.title.c_str());
+		if (!parts.note.empty())
+			ImGui::TextDisabled("%s", parts.note.c_str());
+		ImGui::Spacing();
+		const std::string sectionKey = Current() + "#parts";
+		const bool expanded = expandedSections.count(sectionKey) > 0;
+		const std::size_t shown = expanded ? parts.rows.size() : (std::min)(parts.rows.size(), std::size_t(8));
+		std::vector<GridCard> cards;
+		for (std::size_t index = 0; index < shown; ++index)
+		{
+			const AtlasRow& row = parts.rows[index];
+			GridCard card{ row.label, row.meta, row.detail, row.extra, Token::Border, std::string() };
+			if (const int changed = ReviewCount(row.name); changed > 0)
+			{
+				card.accent = Token::Accent;
+				card.badge = ICON_FA_CODE_PULL_REQUEST "  " + std::to_string(changed) + (changed == 1 ? " file changed in review" : " files changed in review");
+			}
+			cards.push_back(std::move(card));
+		}
+		PushCode();
+		ImFont* titleFont = ImGui::GetFont();
+		PopCode();
+		const int clicked = CardGrid(theme, "##parts", cards, 260.0f, codeFont != nullptr ? titleFont : nullptr);
+		if (clicked >= 0)
+			Navigate(Key("module", parts.rows[static_cast<std::size_t>(clicked)].name));
+		if (shown < parts.rows.size() && Link(theme, "##allParts", ("Show all " + std::to_string(parts.rows.size()) + " parts").c_str()))
+			expandedSections.insert(sectionKey);
+	}
+
 	void GUI_RedSquirrelAtlas::DrawHomeTail(const RedSquirrelTheme& theme, const AtlasPage& page, const std::vector<const AtlasSection*>& sections)
 	{
 		(void)page;
@@ -186,32 +232,10 @@ namespace redsquirrel
 			DrawSections(theme, health);
 		}
 
-		// Where to start reading next to what was opened lately.
-		std::vector<const AtlasSection*> reading = start;
-		AtlasSection recentSection{ "recent", "Recent", "", {}, 0, "" };
-		for (const std::string& key : recent)
-		{
-			if (key.rfind("overview:", 0) == 0)
-				continue;
-			const std::size_t colon = key.find(':');
-			const std::string kind = key.substr(0, colon);
-			std::string name = key.substr(colon + 1);
-			const std::size_t at = name.find('@');
-			if (kind == "file" && at != std::string::npos)
-				name = name.substr(0, at);
-			if (kind == "note")
-				recentSection.rows.push_back({ "note", name, NoteTitle(name), "note", "", "", 0 });
-			else
-				recentSection.rows.push_back({ kind == "file" ? "file" : kind == "module" ? "module" : "symbol", name, name, "", "", kind == "file" ? name : "", 0 });
-			if (recentSection.rows.size() >= 6)
-				break;
-		}
-		if (!recentSection.rows.empty())
-			reading.push_back(&recentSection);
-		if (!reading.empty())
+		if (!start.empty())
 		{
 			ImGui::Spacing();
-			DrawSections(theme, reading);
+			DrawSections(theme, start);
 		}
 
 		// Notes: kept until removed.
@@ -341,6 +365,7 @@ namespace redsquirrel
 				}
 		notebook.push_back(std::move(entry));
 		bridge.RunCommand(name, arguments, "notebook:" + std::to_string(notebook.size() - 1));
+		KeepNotebook();
 	}
 
 	void GUI_RedSquirrelAtlas::DrawNotebookLine(const RedSquirrelTheme& theme)
@@ -445,5 +470,62 @@ namespace redsquirrel
 		const ScopedInlineCodeAction names([this](const std::string& name) { Navigate(KeyForName(name)); });
 		DrawMarkdown(theme, found->second, width, codeFont);
 		ImGui::PopTextWrapPos();
+	}
+
+	void GUI_RedSquirrelAtlas::KeepNotebook()
+	{
+		Json entries = Json::array();
+		for (const NotebookEntry& entry : notebook)
+			if (!entry.pending)
+				entries.push_back({ { "line", entry.line }, { "text", entry.text }, { "error", entry.error } });
+		WorkState::Instance().Put("notebook", entries);
+		Json open = Json::array();
+		for (const Tab& tab : tabs)
+			open.push_back(tab.history[tab.at]);
+		WorkState::Instance().Put("atlas_tabs", open);
+	}
+
+	void GUI_RedSquirrelAtlas::RestoreWork()
+	{
+		// After a restart or a crash: the notebook and the open tabs as they were.
+		notebook.clear();
+		const Json entries = WorkState::Instance().Get("notebook");
+		if (entries.is_array())
+			for (const Json& entry : entries)
+			{
+				NotebookEntry restored;
+				restored.line = entry.value("line", std::string());
+				restored.text = entry.value("text", std::string());
+				restored.error = entry.value("error", std::string());
+				restored.pending = false;
+				restored.blocks = ParseMarkdown(restored.text);
+				notebook.push_back(std::move(restored));
+			}
+		const Json open = WorkState::Instance().Get("atlas_tabs");
+		if (open.is_array())
+			for (const Json& key : open)
+				if (key.is_string() && key.get<std::string>().rfind("overview:", 0) != 0)
+					OpenTab(key.get<std::string>());
+	}
+
+	void GUI_RedSquirrelAtlas::DrawRecentCards(const RedSquirrelTheme& theme)
+	{
+		// Recent: what you worked on lately, as cards, from the work state every first view shares.
+		std::vector<GridCard> recentCards;
+		std::vector<std::string> recentKeys;
+		for (const RecentItem& item : WorkState::Instance().Recent({}, 4))
+		{
+			recentCards.push_back({ item.title, item.kind, item.detail, "", item.kind == "review" ? Token::Accent : Token::Border, {} });
+			recentKeys.push_back(item.key);
+		}
+		if (!recentCards.empty())
+		{
+			ImGui::Spacing();
+			SectionTitle(theme, "Continue where you left off");
+			const int clicked = CardGrid(theme, "##recent", recentCards, 230.0f);
+			if (clicked >= 0 && openKey)
+				openKey(recentKeys[static_cast<std::size_t>(clicked)]);
+		}
+
 	}
 }

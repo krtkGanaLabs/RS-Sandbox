@@ -11,6 +11,7 @@
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelWorkState.h"
 #include "imgui.h"
 
 namespace redsquirrel
@@ -161,8 +162,27 @@ namespace redsquirrel
 		return picked;
 	}
 
-	bool AgentCopyButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheKey, const BriefMaker& make, const char* saveName)
+	namespace
 	{
+		std::function<std::string(const std::string&)>& BriefWrapper()
+		{
+			static std::function<std::string(const std::string&)> wrap;
+			return wrap;
+		}
+	}
+
+	void SetBriefWrapper(std::function<std::string(const std::string&)> wrap)
+	{
+		BriefWrapper() = std::move(wrap);
+	}
+
+	bool AgentCopyButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheKey, const BriefMaker& rawMake, const char* saveName)
+	{
+		// Every brief goes through the prompt contexts, so the size shown is the size copied.
+		const BriefMaker make = [&rawMake](bool full, bool askPage) {
+			const std::string brief = rawMake(full, askPage);
+			return (BriefWrapper() ? BriefWrapper()(brief) : brief);
+		};
 		static std::map<std::string, std::pair<std::size_t, std::size_t>> sizes;   // key -> small, full
 		static double copiedAt = -10.0;
 		auto known = sizes.find(cacheKey);
@@ -349,6 +369,23 @@ namespace redsquirrel
 			ImGui::PopStyleColor();
 			ImGui::PopTextWrapPos();
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x, cardMin.y + cardHeight + theme.metrics.Space(3)));
+
+			// Where the last session stopped: the same recent work as every first view.
+			const std::vector<RecentItem> recentWork = WorkState::Instance().Recent({}, 3);
+			if (!recentWork.empty())
+			{
+				ImGui::TextDisabled("Continue where you left off");
+				std::vector<GridCard> cards;
+				for (const RecentItem& item : recentWork)
+					cards.push_back({ item.title, item.kind, "", "", Token::Border, {} });
+				const int picked = CardGrid(theme, "##continue", cards, 140.0f);
+				if (picked >= 0)
+				{
+					continueKey = recentWork[static_cast<std::size_t>(picked)].key;
+					ImGui::CloseCurrentPopup();
+				}
+				ImGui::Spacing();
+			}
 
 			// Advanced: what it holds on one line; a click opens it in this card.
 			const GitSnapshot snapshot = git.Snapshot();
