@@ -18,6 +18,11 @@ namespace redsquirrel::ado
 		return mode == AdoSyncMode::Manual ? "manual" : mode == AdoSyncMode::Off ? "off" : "auto";
 	}
 
+	AdoSyncMode EffectiveAdoSyncMode(AdoSyncMode chosen, bool offline)
+	{
+		return (offline ? AdoSyncMode::Off : chosen);
+	}
+
 	AdoSync::AdoSync(AdoStore& storeToUse, AdoSyncSetup setupToUse, AdoSyncMode modeToUse)
 		: store(storeToUse), setup(std::move(setupToUse)), mode(modeToUse), team(setup.team)
 	{

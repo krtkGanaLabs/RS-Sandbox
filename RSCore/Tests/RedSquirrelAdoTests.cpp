@@ -131,6 +131,16 @@ TEST(AdoMarkdown, EntitiesLinksAndOrderedLists)
 	EXPECT_EQ(HtmlToMarkdown("plain text"), "plain text");
 }
 
+TEST(AdoSync, OfflineHoldsTheSyncOffAndConnectedBringsTheChoiceBack)
+{
+	using namespace redsquirrel::ado;
+	EXPECT_EQ(EffectiveAdoSyncMode(AdoSyncMode::Auto, true), AdoSyncMode::Off);
+	EXPECT_EQ(EffectiveAdoSyncMode(AdoSyncMode::Manual, true), AdoSyncMode::Off);
+	EXPECT_EQ(EffectiveAdoSyncMode(AdoSyncMode::Auto, false), AdoSyncMode::Auto);
+	EXPECT_EQ(EffectiveAdoSyncMode(AdoSyncMode::Manual, false), AdoSyncMode::Manual);
+	EXPECT_EQ(EffectiveAdoSyncMode(AdoSyncMode::Off, false), AdoSyncMode::Off);
+}
+
 TEST(AdoSync, OnePassReadsEverything)
 {
 	const AdoSnapshot snapshot = DemoSnapshot();

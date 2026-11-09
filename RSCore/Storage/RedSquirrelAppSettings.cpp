@@ -12,7 +12,7 @@ namespace redsquirrel
 			{ "log_detail", "How much the activity log keeps: summary (no answers) or full (answers too, sealed for this person)",
 				{ "summary", "full" }, "summary" },
 			{ "quick_model", "The model for quick tasks (titles, commit messages, choosing a flow); empty uses templates", {}, "" },
-			{ "model_mode", "Whether RedSquirrel may use models: offline (nothing leaves this PC, no model runs) or connected",
+			{ "model_mode", "Whether RedSquirrel may use models: offline (nothing leaves this PC: no model runs and no Azure DevOps sync) or connected",
 				{ "offline", "connected" }, "offline" },
 			{ "strong_model", "The model for hard steps (plans, reviews); empty uses the standard one", {}, "" },
 			{ "ask_at_start", "Show the start setup (mode and git) when RedSquirrel starts", { "yes", "no" }, "yes" },
@@ -23,7 +23,7 @@ namespace redsquirrel
 			{ "show_model_flows", "Offline, list the flows that need a model (greyed until connected)", { "on", "off" }, "off" },
 			{ "brief_asks_page", "Copy for agent asks the agent for an Atlas page back", { "on", "off" }, "on" },
 			{ "ado_sync", "Azure DevOps (read only): auto (on open and every 5 minutes while the window is used), manual (only on Refresh) "
-				"or off (no browser, nothing leaves this PC; the last copy still shows)", { "auto", "manual", "off" }, "auto" },
+				"or off (no browser, nothing leaves this PC; the last copy still shows). Offline mode holds it off too", { "auto", "manual", "off" }, "auto" },
 			{ "ado_team", "The Azure DevOps team whose board the PR panel shows; empty is \"<project> Team\"", {}, "" },
 		};
 		return definitions;

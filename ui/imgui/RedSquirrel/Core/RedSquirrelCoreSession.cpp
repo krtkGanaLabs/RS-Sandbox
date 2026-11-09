@@ -218,6 +218,7 @@ namespace redsquirrel
 		if (chat)
 			chat->SetProviders(providers);
 		SetQuickModel(QuickModelName());
+		ApplyAdoMode(ChosenAdoMode());   // offline holds the Azure DevOps sync off; connected brings the person's choice back
 	}
 
 	std::string RedSquirrelCoreSession::StrongModelName() const
@@ -300,17 +301,30 @@ namespace redsquirrel
 		adoStore = std::make_unique<ado::AdoStore>(core.GetDatabase());
 		adoProfile = dataFolder / "WebView2";
 		adoOrganisation = target.organisation;
-		const ado::AdoSyncMode mode = ado::AdoSyncModeFrom(ReadSetting(core.AppConfig(), "ado_sync"));
+		const ado::AdoSyncMode mode = ado::EffectiveAdoSyncMode(ado::AdoSyncModeFrom(ReadSetting(core.AppConfig(), "ado_sync")), AdoHeldOffline());
 		if (mode != ado::AdoSyncMode::Off)   // No sync: the browser is never started
 			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));   // null without the WebView2 SDK
 		adoSync = std::make_unique<ado::AdoSync>(*adoStore,
 			ado::AdoSyncSetup{ repository.id, target, ReadSetting(core.AppConfig(), "ado_team"), ado::FetchThrough(adoReader) }, mode);
 	}
 
-	void RedSquirrelCoreSession::ApplyAdoMode(ado::AdoSyncMode mode)
+	bool RedSquirrelCoreSession::AdoHeldOffline() const
+	{
+		return (RedSquirrelCapabilities::Mode() == ModelMode::Offline);
+	}
+
+	ado::AdoSyncMode RedSquirrelCoreSession::ChosenAdoMode() const
+	{
+		if (!RSCore::Instance().IsRunning())
+			return ado::AdoSyncMode::Off;
+		return ado::AdoSyncModeFrom(ReadSetting(RSCore::Instance().AppConfig(), "ado_sync"));
+	}
+
+	void RedSquirrelCoreSession::ApplyAdoMode(ado::AdoSyncMode chosen)
 	{
 		if (!adoSync)
 			return;
+		const ado::AdoSyncMode mode = ado::EffectiveAdoSyncMode(chosen, AdoHeldOffline());
 		adoSync->SetMode(mode);
 		if (mode == ado::AdoSyncMode::Off)
 			adoReader->Set(nullptr);   // closes the browser once a running call is done

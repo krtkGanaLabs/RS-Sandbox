@@ -17,6 +17,9 @@ namespace redsquirrel::ado
 	enum class AdoSyncMode { Auto, Manual, Off };
 	AdoSyncMode AdoSyncModeFrom(const std::string& setting);   // the ado_sync setting; unknown is Auto
 	const char* AdoSyncModeName(AdoSyncMode mode);
+	// The mode that runs: Offline (no model, nothing leaves this PC) holds the sync off whatever ado_sync says;
+	// the person's choice comes back once connected.
+	AdoSyncMode EffectiveAdoSyncMode(AdoSyncMode chosen, bool offline);
 
 	struct AdoSyncSetup
 	{

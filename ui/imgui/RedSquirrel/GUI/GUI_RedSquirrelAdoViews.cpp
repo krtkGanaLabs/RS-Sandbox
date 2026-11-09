@@ -105,16 +105,22 @@ namespace redsquirrel
 		const bool fresh = status.fetchedAt > 0 && now - status.fetchedAt < 900 && status.error.empty();
 		const Token tone = status.mode == AdoSyncMode::Off ? Token::TextMuted : fresh ? Token::Success : Token::Warning;
 		const std::string chip = std::string(status.syncing ? ICON_FA_SPINNER "  ADO · syncing" : "ADO · ") +
-			(status.syncing ? "" : status.mode == AdoSyncMode::Off ? "off · copy from " + AgeText(status.fetchedAt, now) : AgeText(status.fetchedAt, now));
+			(status.syncing ? "" : status.mode == AdoSyncMode::Off ? (session.AdoHeldOffline() ? "offline · copy from " : "off · copy from ") +
+				AgeText(status.fetchedAt, now) : AgeText(status.fetchedAt, now));
 		StatusChip(theme, chip.c_str(), tone);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", status.error.empty() ? (status.signedInAs.empty() ? "Read only, with your Windows sign-in." : ("Read as " + status.signedInAs).c_str())
 			                                             : ("Last pass stopped: " + status.error).c_str());
 		ImGui::SameLine();
-		int mode = static_cast<int>(status.mode);
+		// The person's choice; offline holds it off until connected, so the control waits greyed with the choice kept.
+		int mode = static_cast<int>(session.ChosenAdoMode());
 		const char* modes[] = { "Auto", "Manual", "No sync" };
+		ImGui::BeginDisabled(session.AdoHeldOffline());
 		if (SegmentedControl(theme, "##adoMode", modes, 3, &mode))
 			session.SetAdoMode(static_cast<AdoSyncMode>(mode));
+		ImGui::EndDisabled();
+		if (session.AdoHeldOffline() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Offline: nothing leaves this PC, so Azure DevOps is not read. Your choice comes back once connected.");
 		ImGui::SameLine();
 		ImGui::BeginDisabled(status.mode == AdoSyncMode::Off || status.syncing || !status.canFetch);
 		if (IconButton("##adoRefresh", ICON_FA_ROTATE, "Refresh from Azure DevOps now"))

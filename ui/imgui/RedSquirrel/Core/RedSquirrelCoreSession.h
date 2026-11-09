@@ -76,6 +76,8 @@ namespace redsquirrel
 		// Azure DevOps for the PR panel, read only: null when the repository's remote is not on Azure DevOps. UI thread.
 		ado::AdoSync* Ado() { return adoSync.get(); }
 		void SetAdoMode(ado::AdoSyncMode mode);   // saved as ado_sync; No sync closes the browser
+		ado::AdoSyncMode ChosenAdoMode() const;   // the ado_sync setting, whatever the model mode
+		bool AdoHeldOffline() const;              // offline: the sync stays off until connected
 		void ShowAdoSignIn();                     // the sign-in window, when the reader is signed out
 		void SignOutOfAdo();                      // clears the browser profile and forgets the copy
 
