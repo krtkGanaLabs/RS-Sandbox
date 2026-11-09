@@ -77,11 +77,21 @@ namespace redsquirrel
 		return text;
 	}
 
+	std::string AtlasFormattingGuide()
+	{
+		return "The Atlas draws: **bold**, *italic*, ~~strike~~, ==highlight==, `code names` (they open their page), "
+			"<span style=\"color:green\">colour</span> (green, orange, red, blue, purple, teal, yellow, gray), <br> for a line break, "
+			"tables, task lists (- [ ] / - [x]), callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION]), Mermaid flowcharts, "
+			"and pictures on their own line from the repository (![what it shows](docs/images/x.png)). Use colour and highlight sparingly, "
+			"for status and for what must not be missed.";
+	}
+
 	std::string PageRequest(const std::string& subject)
 	{
 		return "## What to send back\n\n"
 			"Write one Markdown page about " + subject + ", for a person to read later and for RedSquirrel's Atlas to open as it is. "
-			"Plain Markdown only. Link code as `path/to/file.cpp#L12` or `path/to/file.cpp:12`. Use these headings, in this order:\n\n"
+			"Markdown only, no other HTML. " + AtlasFormattingGuide() + " Link code as `path/to/file.cpp#L12` or `path/to/file.cpp:12`. "
+			"Use these headings, in this order:\n\n"
 			"1. `# <a short title>`\n"
 			"2. `## Summary`: three to five sentences on what the change does and whether it is ready.\n"
 			"3. `## What changed and why`\n"

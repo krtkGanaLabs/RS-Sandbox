@@ -23,6 +23,8 @@ namespace redsquirrel
 	// The section asked of the agent: plain Markdown with fixed headings and Mermaid diagrams, so the
 	// answer reads well anywhere and the Atlas opens it as a page.
 	std::string PageRequest(const std::string& subject);
+	// One paragraph on the formatting the Atlas draws, for every request that asks a model or agent for a page.
+	std::string AtlasFormattingGuide();
 
 	// A Mermaid flowchart of the changed functions and who calls them.
 	std::string ReviewMermaid(const ReviewReport& report, std::size_t maxFunctions = 6);
