@@ -54,6 +54,9 @@ namespace redsquirrel
 		void Step(int step);
 		bool CanStep(int step);
 		void Show() { visible = true; }
+		// The review on show in the PR panel: its files and functions get a badge here, and the badge opens it.
+		void SetReviewMarks(const std::string& branch, std::set<std::string> files, std::set<std::string> functions,
+			std::function<void(const std::string&)> openReview);
 		void Hide() { visible = false; }
 
 	private:
@@ -118,6 +121,13 @@ namespace redsquirrel
 		bool modulePagesAsked = false;
 		std::map<std::string, std::vector<MarkdownBlock>> noteBlocks;   // note id -> parsed
 		std::string homeMessage;
+		std::set<std::string> expandedSections;   // page#section opened with "Show all"
+		std::string reviewBranch;
+		std::set<std::string> reviewFiles;
+		std::set<std::string> reviewFunctions;
+		std::function<void(const std::string&)> openReview;
+		int ReviewCount(const std::string& module) const;    // changed files under a module
+		bool ReviewBadge(const RedSquirrelTheme& theme, const AtlasRow& row);   // draws it after a row; true when clicked
 
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;

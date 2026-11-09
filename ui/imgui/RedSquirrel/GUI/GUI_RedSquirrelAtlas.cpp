@@ -466,7 +466,11 @@ namespace redsquirrel
 		if (!section.note.empty())
 			ImGui::TextDisabled("%s", section.note.c_str());
 		ImGui::Spacing();
-		for (std::size_t index = 0; index < section.rows.size(); ++index)
+		// The first rows, then "Show all": only the view is short; the section keeps every row.
+		const std::string sectionKey = Current() + "#" + section.id + section.title;
+		const bool expanded = expandedSections.count(sectionKey) > 0;
+		const std::size_t limit = expanded || section.shown < 0 ? section.rows.size() : (std::min)(section.rows.size(), static_cast<std::size_t>(section.shown));
+		for (std::size_t index = 0; index < limit; ++index)
 		{
 			const AtlasRow& row = section.rows[index];
 			ImGui::PushID(static_cast<int>(index));
@@ -482,6 +486,7 @@ namespace redsquirrel
 				if (open)
 					Follow(row);
 			}
+			ReviewBadge(theme, row);
 			if (!row.detail.empty())
 			{
 				ImGui::SameLine(0.0f, theme.metrics.Space(3));
@@ -493,6 +498,12 @@ namespace redsquirrel
 				ImGui::PopStyleColor();
 			}
 			ImGui::PopID();
+		}
+		if (limit < section.rows.size())
+		{
+			const std::string label = "Show all " + std::to_string(section.rows.size()) + "##showAll" + section.id;
+			if (Link(theme, ("##showAll" + section.id).c_str(), label.substr(0, label.find("##")).c_str()))
+				expandedSections.insert(sectionKey);
 		}
 		if (section.hidden > 0)
 			ImGui::TextDisabled("and %d %s", section.hidden, section.hiddenNote.empty() ? "more" : section.hiddenNote.c_str());
@@ -550,8 +561,22 @@ namespace redsquirrel
 						}
 					}
 					ImGui::PushID(static_cast<int>(index));
-					if (ImGui::Button(layer.modules[index].c_str()))
+					const int changed = ReviewCount(layer.modules[index]);
+					if (changed > 0)
+					{
+						ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Accent)));
+						ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f);
+					}
+					const std::string label = changed > 0 ? layer.modules[index] + "  " + std::to_string(changed) : layer.modules[index];
+					if (ImGui::Button(label.c_str()))
 						Navigate(Key("module", layer.modules[index]));
+					if (changed > 0)
+					{
+						ImGui::PopStyleVar();
+						ImGui::PopStyleColor();
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%d %s changed in the review of %s", changed, changed == 1 ? "file" : "files", reviewBranch.c_str());
+					}
 					ImGui::PopID();
 				}
 				if (row + 1 < page.layers.size())
@@ -575,62 +600,78 @@ namespace redsquirrel
 	// The class among its bases (above) and the classes built on it (below), as a diagram; a click opens a class.
 	void GUI_RedSquirrelAtlas::DrawFamily(const RedSquirrelTheme& theme, const AtlasPage& page)
 	{
+		// The family as a tree, like an outline: bases on top, this class, then what builds on it, each a level in.
+		// Many derived classes stay readable this way; past the first ones the rest is a count.
 		if (page.family.empty())
 			return;
-		if (familyFor != page.name)
-		{
-			familyFor = page.name;
-			familyFigure = {};
-			familyCanvas = {};
-			std::map<int, int> placedAtDepth;
-			for (const AtlasFamilyEntry& entry : page.family)
-			{
-				const int column = placedAtDepth[entry.depth]++;
-				familyFigure.nodes.push_back({ entry.name, LastPart(entry.name), entry.depth == 0 ? "focus" : entry.depth < 0 ? "caller" : "callee",
-					entry.depth < 0 ? "base" : entry.depth == 0 ? "this class" : "builds on it", 1.0f, static_cast<float>(column) * 260.0f,
-					static_cast<float>(entry.depth) * 90.0f, true });
-			}
-			// Each entry hangs under the nearest one a level up: a derived class under its base, a base above the one it is a base of.
-			for (std::size_t index = 0; index < page.family.size(); ++index)
-			{
-				const int depth = page.family[index].depth;
-				if (depth > 0)
-				{
-					for (std::size_t back = index; back-- > 0;)
-						if (page.family[back].depth == depth - 1)
-						{
-							familyFigure.edges.push_back({ index, back, 1.0f, false, "" });
-							break;
-						}
-				}
-				else if (depth < 0)
-				{
-					for (std::size_t ahead = index + 1; ahead < page.family.size(); ++ahead)
-						if (page.family[ahead].depth == depth + 1)
-						{
-							familyFigure.edges.push_back({ ahead, index, 1.0f, false, "" });
-							break;
-						}
-				}
-			}
-		}
 		ImGui::TextUnformatted("Family");
 		ImGui::TextDisabled("Bases above, the classes built on it below. Click a class to open it.");
-		int deepest = 0;
+		ImGui::Spacing();
 		int shallowest = 0;
 		for (const AtlasFamilyEntry& entry : page.family)
-		{
-			deepest = (std::max)(deepest, entry.depth);
 			shallowest = (std::min)(shallowest, entry.depth);
-		}
-		const float height = theme.metrics.Scaled(90.0f * static_cast<float>(deepest - shallowest) + 140.0f);
-		DrawGraphCanvas(theme, familyFigure, familyCanvas, ImVec2(ImGui::GetContentRegionAvail().x, (std::min)(height, theme.metrics.Scaled(460.0f))), false);
-		if (familyCanvas.clicked >= 0 && familyCanvas.clicked < static_cast<int>(familyFigure.nodes.size()))
+		// One line per level; classes on the same level sit side by side and wrap, so forty derived classes take a few
+		// lines, not forty.
+		constexpr std::size_t kShown = 30;
+		std::size_t shown = 0;
+		std::size_t left = 0;
+		const float step = theme.metrics.Scaled(26.0f);
+		int previousDepth = INT32_MIN;
+		float lineStart = 0.0f;
+		const float rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+		for (std::size_t index = 0; index < page.family.size(); ++index)
 		{
-			const std::string name = familyFigure.nodes[static_cast<std::size_t>(familyCanvas.clicked)].id;
-			if (name != page.name)
-				Navigate(Key("symbol", name));
+			const AtlasFamilyEntry& entry = page.family[index];
+			if (shown >= kShown && entry.depth > 0)
+			{
+				++left;
+				continue;
+			}
+			++shown;
+			ImGui::PushID(static_cast<int>(index));
+			const std::string label = LastPart(entry.name);
+			PushCode();
+			const float width = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+			PopCode();
+			if (entry.depth == previousDepth && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width < rightEdge)
+				ImGui::SameLine();
+			else if (entry.depth == previousDepth)
+				ImGui::SetCursorScreenPos(ImVec2(lineStart, ImGui::GetCursorScreenPos().y));
+			else
+			{
+				const float indent = step * static_cast<float>(entry.depth - shallowest);
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				if (entry.depth != shallowest)
+				{
+					// The tree's corner: down from the level above, then across to this level.
+					ImDrawList* drawList = ImGui::GetWindowDrawList();
+					const float x = at.x + indent - step * 0.6f;
+					const float y = at.y + ImGui::GetFrameHeight() * 0.5f;
+					drawList->AddLine(ImVec2(x, at.y - ImGui::GetStyle().ItemSpacing.y), ImVec2(x, y), ToU32(theme.Get(Token::TextMuted)));
+					drawList->AddLine(ImVec2(x, y), ImVec2(at.x + indent - 4.0f, y), ToU32(theme.Get(Token::TextMuted)));
+				}
+				ImGui::SetCursorScreenPos(ImVec2(at.x + indent, at.y));
+				lineStart = at.x + indent;
+			}
+			previousDepth = entry.depth;
+			const bool self = entry.depth == 0;
+			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(self ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.22f) : theme.Get(Token::Surface2)));
+			if (self)
+				ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Accent)));
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, self ? 1.0f : 0.0f);
+			PushCode();
+			const bool open = ImGui::Button(label.c_str());
+			PopCode();
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor(self ? 2 : 1);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s\n%s", entry.name.c_str(), entry.depth < 0 ? "a base" : self ? "this class" : "builds on it");
+			if (open && !self)
+				Navigate(Key("symbol", entry.name));
+			ImGui::PopID();
 		}
+		if (left > 0)
+			ImGui::TextDisabled("and %zu more %s build on it: see Who uses it, or open one above.", left, left == 1 ? "class" : "classes");
 	}
 
 	void GUI_RedSquirrelAtlas::DrawGrid(const RedSquirrelTheme& theme, const AtlasPage& page)
@@ -940,5 +981,49 @@ namespace redsquirrel
 		else
 			DrawSections(theme, sections);
 		ImGui::PopTextWrapPos();
+	}
+
+	void GUI_RedSquirrelAtlas::SetReviewMarks(const std::string& branch, std::set<std::string> files, std::set<std::string> functions,
+		std::function<void(const std::string&)> open)
+	{
+		reviewBranch = branch;
+		reviewFiles = std::move(files);
+		reviewFunctions = std::move(functions);
+		openReview = std::move(open);
+	}
+
+	int GUI_RedSquirrelAtlas::ReviewCount(const std::string& module) const
+	{
+		int count = 0;
+		for (const std::string& file : reviewFiles)
+			if (file.rfind(module + "/", 0) == 0 && file.find('/', module.size() + 1) == std::string::npos)
+				++count;
+		return count;
+	}
+
+	bool GUI_RedSquirrelAtlas::ReviewBadge(const RedSquirrelTheme& theme, const AtlasRow& row)
+	{
+		if (reviewBranch.empty())
+			return false;
+		bool marked = false;
+		if (row.kind == "file")
+			marked = reviewFiles.count(row.name) > 0;
+		else if (row.kind == "symbol")
+			marked = reviewFunctions.count(row.name) > 0;
+		else if (row.kind == "module")
+			marked = ReviewCount(row.name) > 0;
+		if (!marked)
+			return false;
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+		ImGui::PushID("##reviewBadge");
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(theme.metrics.Space(2), 0.0f));
+		const bool clicked = StatusChip(theme, ICON_FA_CODE_PULL_REQUEST "  changed in review", Token::Accent);
+		ImGui::PopStyleVar();
+		ImGui::PopID();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Changed on %s. Click to open the review.", reviewBranch.c_str());
+		if (clicked && openReview)
+			openReview(reviewBranch);
+		return clicked;
 	}
 }
