@@ -18,7 +18,7 @@ namespace redsquirrel
 	{
 		constexpr float kNodeWidth = 190.0f;
 		constexpr float kZoomLeast = 0.4f;
-		constexpr float kZoomReadable = 1.0f;   // below this node names get hard to read: pan instead
+		constexpr float kZoomReadable = 0.8f;   // fitting stops here, where names still read; a longer flow pans instead
 		constexpr float kZoomMost = 1.6f;
 		constexpr float kHeaderHeight = 26.0f;
 		constexpr float kPinRow = 22.0f;
@@ -290,7 +290,7 @@ namespace redsquirrel
 				if (!connected)
 				{
 					bool shown = showModelFlows;
-					if (SwitchRow(theme, "##modelFlows", "Show flows that need a model", "They run once a model is connected.", &shown))
+					if (SwitchRow(theme, "##modelFlows", "Model flows", "Show the flows that run once a model is connected.", &shown))
 						RedSquirrelCapabilities::SetSetting("show_model_flows", shown ? "on" : "off");
 				}
 				ImGui::Spacing();
@@ -829,7 +829,7 @@ namespace redsquirrel
 		{
 			const ImVec2 at = ImGui::GetItemRectMin();
 			ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + ImGui::GetStyle().FramePadding.x, at.y + ImGui::GetStyle().FramePadding.y),
-				ToU32(theme.Get(Token::TextMuted)), openNeedsModel ? "The question" : "A branch, or empty for this one");
+				ToU32(theme.Get(Token::TextMuted)), openNeedsModel ? "The question" : "Branch (empty: this one)");
 		}
 		ImGui::BeginDisabled(!runnable || dirty);
 		if (ImGui::Button(ICON_FA_PLAY "  Run"))
