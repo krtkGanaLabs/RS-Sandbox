@@ -59,6 +59,7 @@ namespace redsquirrel
 		// The notebook and open tabs from the work state, after a restart or a crash.
 		void RestoreWork();
 		void SetOpenKey(std::function<void(const std::string&)> open) { openKey = std::move(open); }
+		void SetCompanionSpace(float width) { companionSpace = width; }   // kept free at the right of the command line
 		void SetReviewMarks(const std::string& branch, std::set<std::string> files, std::set<std::string> functions,
 			std::function<void(const std::string&)> openReview);
 		void Hide() { visible = false; }
@@ -129,6 +130,7 @@ namespace redsquirrel
 		std::map<std::string, std::vector<MarkdownBlock>> noteBlocks;   // note id -> parsed
 		std::string homeMessage;
 		std::function<void(const std::string&)> openKey;
+		float companionSpace = 0.0f;
 		std::set<std::string> expandedSections;   // page#section opened with "Show all"
 		std::string reviewBranch;
 		std::set<std::string> reviewFiles;

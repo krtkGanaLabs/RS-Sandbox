@@ -373,7 +373,8 @@ namespace redsquirrel
 		// The line at the bottom of the home page: a command, its suggestions as you type, Run.
 		ImGui::Separator();
 		const float runWidth = ImGui::CalcTextSize("Run").x + theme.metrics.Scaled(36.0f);
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - runWidth - ImGui::GetStyle().ItemSpacing.x);
+		// The companion sits in the bottom right corner: the line ends before it.
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - runWidth - ImGui::GetStyle().ItemSpacing.x - companionSpace);
 		if (focusNotebook)
 		{
 			ImGui::SetKeyboardFocusHere();
@@ -393,8 +394,10 @@ namespace redsquirrel
 			notebookInput[0] = '\0';
 			focusNotebook = true;
 		}
+		ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - companionSpace);   // wraps before the companion's corner
 		ImGui::TextDisabled(RedSquirrelCapabilities::Chat() ? "Commands, and questions in the chat. Results land on this page and export with it."
 			: "Offline: commands only. Results land on this page and export with it.");
+		ImGui::PopTextWrapPos();
 
 		// Suggestions above the line while typing the first word.
 		const std::string typed = notebookInput.data();

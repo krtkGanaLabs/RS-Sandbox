@@ -204,14 +204,14 @@ namespace redsquirrel
 			const ImGuiStyle& imguiStyle = ImGui::GetStyle();
 			const float buttons = ImGui::CalcTextSize(viewLabel).x + ImGui::CalcTextSize(settingsLabel).x + imguiStyle.FramePadding.x * 4.0f
 				+ imguiStyle.ItemSpacing.x;
-			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x + current.metrics.Scaled(44.0f);
+			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x + current.metrics.Scaled(16.0f);
 			// Measured last frame where possible: icon widths and padding differ by font, and an estimate cut "Settings".
 			const float rightWidth = headerRightWidth > 0.0f ? headerRightWidth : buttons + statusWidth;
 			ImGui::SameLine(ImGui::GetWindowWidth() - imguiStyle.WindowPadding.x - rightWidth);
 			const float rightStart = ImGui::GetCursorScreenPos().x;
 			if (!status.empty())
 			{
-				DrawActivityChip(current, status);
+				ImGui::TextColored(muted, "%s", status.c_str());
 				ImGui::SameLine(0.0f, current.metrics.Scaled(16.0f));
 			}
 			if (ImGui::Button(viewLabel))
@@ -458,6 +458,9 @@ namespace redsquirrel
 			settings.SetDockTarget(reader->DockId);
 		if (!standalone || frontPanel == 3)
 			settings.Draw(current);
+		atlas.SetCompanionSpace(standalone ? current.metrics.Scaled(72.0f) : 0.0f);
+		if (standalone)
+			DrawCompanion(current);   // inside a host, the host's own status area is used
 		startSetup.Draw(current, bridge.Git(), [this] { bridge.ApplyModelMode(); });
 	}
 
@@ -619,53 +622,93 @@ namespace redsquirrel
 		return tasks;
 	}
 
-	void GUI_RedSquirrelMainWindow::DrawActivityChip(const RedSquirrelTheme& theme, const std::string& status)
+	void GUI_RedSquirrelMainWindow::DrawCompanion(const RedSquirrelTheme& theme)
 	{
-		// The squirrel's head says whether anything runs; a click lists what keeps going, each opening its place.
+		// The companion: the squirrel in the bottom right corner of every view. Its light says at a glance whether all
+		// is well (green), work goes on (green, breathing), something failed (red) or it needs you (red, blinking). A
+		// click lists what runs in the background, each opening where it shows.
 		const std::vector<GUI_RedSquirrelChat::BackgroundTask> running = BackgroundTasks(false);
-		MascotHead state = MascotHead::Done;
+		bool working = false;
+		bool failed = false;
+		bool waiting = false;
 		for (const auto& task : running)
-			state = task.state == MascotHead::Failed ? MascotHead::Failed : state == MascotHead::Failed ? state : task.state;
-		const float headSize = ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f);
-		const ImVec2 start = ImGui::GetCursorScreenPos();
-		const std::string label = running.empty() ? status : status + (running.size() > 1 ? "  · " + std::to_string(running.size()) + " running" : "");
-		const ImVec2 size(headSize + theme.metrics.Scaled(6.0f) + ImGui::CalcTextSize(label.c_str()).x, headSize);
-		if (ImGui::InvisibleButton("##activity", size) || std::exchange(openActivityTray, false))
-			ImGui::OpenPopup("##activityTray");
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		if (ImGui::IsItemHovered())
-			drawList->AddRectFilled(ImVec2(start.x - 4.0f, start.y - 2.0f), ImVec2(start.x + size.x + 4.0f, start.y + size.y + 2.0f),
-				ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(8.0f));
-		GUI_RedSquirrelMascot::DrawHead(drawList, start, headSize, state, theme, ImGui::GetTime());
-		drawList->AddText(ImVec2(start.x + headSize + theme.metrics.Scaled(6.0f), start.y + (headSize - ImGui::GetTextLineHeight()) * 0.5f),
-			ToU32(theme.Get(Token::TextMuted)), label.c_str());
-		// Under the chip, its right edge on the chip's, so it never runs off the window.
-		ImGui::SetNextWindowPos(ImVec2(start.x + size.x, start.y + size.y + theme.metrics.Scaled(8.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
-		if (ImGui::BeginPopup("##activityTray"))
 		{
-			ImGui::TextUnformatted("Running in the background");
-			ImGui::TextDisabled("Click one to open where it shows.");
-			ImGui::Spacing();
-			for (const auto& task : BackgroundTasks(true))
-			{
-				ImGui::PushID(task.label.c_str());
-				const ImVec2 rowStart = ImGui::GetCursorScreenPos();
-				const float rowHeight = headSize + theme.metrics.Scaled(8.0f);
-				const float rowWidth = (std::max)(theme.metrics.Scaled(360.0f), ImGui::CalcTextSize(task.label.c_str()).x + headSize + theme.metrics.Scaled(24.0f));
-				if (ImGui::InvisibleButton("##task", ImVec2(rowWidth, rowHeight)) && task.open)
-				{
-					task.open();
-					ImGui::CloseCurrentPopup();
-				}
-				ImDrawList* rowList = ImGui::GetWindowDrawList();
-				if (ImGui::IsItemHovered() && task.open)
-					rowList->AddRectFilled(rowStart, ImVec2(rowStart.x + rowWidth, rowStart.y + rowHeight), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(8.0f));
-				GUI_RedSquirrelMascot::DrawHead(rowList, ImVec2(rowStart.x + 6.0f, rowStart.y + 4.0f), headSize, task.state, theme, ImGui::GetTime());
-				rowList->AddText(ImVec2(rowStart.x + headSize + theme.metrics.Scaled(14.0f), rowStart.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f),
-					ToU32(theme.Get(task.state == MascotHead::Done ? Token::TextMuted : Token::Text)), task.label.c_str());
-				ImGui::PopID();
-			}
-			ImGui::EndPopup();
+			failed = failed || task.state == MascotHead::Failed;
+			waiting = waiting || task.state == MascotHead::Waiting;
+			working = working || task.state == MascotHead::Working || task.state == MascotHead::Agent || task.state == MascotHead::Reading;
 		}
+		const double now = ImGui::GetTime();
+		const MascotMood mood = failed ? MascotMood::Failed : waiting ? MascotMood::Waiting : working ? MascotMood::Building
+			: companionWasBusy ? MascotMood::Done : companion.Mood() == MascotMood::Done && now - companionDoneAt < 2.5 ? MascotMood::Done : MascotMood::Idle;
+		if (companionWasBusy && !working)
+			companionDoneAt = now;
+		companionWasBusy = working;
+		companion.SetMood(mood, now);
+
+		const float size = theme.metrics.Scaled(64.0f);
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 margin(theme.metrics.Scaled(14.0f), theme.metrics.Scaled(8.0f));   // the corner; the command line ends before it
+		const ImVec2 topLeft(viewport->WorkPos.x + viewport->WorkSize.x - size - margin.x, viewport->WorkPos.y + viewport->WorkSize.y - size - margin.y);
+		// The window is larger than the squirrel, for its light, the confetti and the chip above it; it takes no input,
+		// so the page under it still scrolls and clicks. Only the squirrel itself is a button.
+		const ImVec2 room(size * 2.6f, size * 2.2f);
+		ImGui::SetNextWindowPos(ImVec2(topLeft.x + size + margin.x - room.x, topLeft.y + size + margin.y - room.y));
+		ImGui::SetNextWindowSize(room);
+		ImGui::SetNextWindowViewport(viewport->ID);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs
+			| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking;
+		if (ImGui::Begin("##RedSquirrelCompanion", nullptr, flags))
+		{
+			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+			const bool hovered = ImGui::IsMouseHoveringRect(topLeft, ImVec2(topLeft.x + size, topLeft.y + size), false)
+				&& !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+			if ((hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) || std::exchange(openActivityTray, false))
+				ImGui::OpenPopup("##activityTray");
+			if (hovered)
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			companion.SetLabelRightAligned(true);
+			// The chip shows for a few seconds after each change, and stays while it works, failed or needs you.
+			const bool lasting = mood != MascotMood::Idle && mood != MascotMood::Done;
+			companion.Draw(drawList, topLeft, size, theme, now, lasting || hovered || companion.SinceMood(now) < 4.0);
+			if (hovered && !ImGui::IsPopupOpen("##activityTray"))
+				ImGui::SetTooltip("%s", running.empty() ? "All quiet. Click to see what ran." : (std::to_string(running.size()) + " running. Click to see them.").c_str());
+
+			// The list opens above the squirrel, its right edge on the window's.
+			ImGui::SetNextWindowPos(ImVec2(topLeft.x + size, topLeft.y - theme.metrics.Scaled(8.0f)), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(14.0f), theme.metrics.Scaled(12.0f)));
+			if (ImGui::BeginPopup("##activityTray"))
+			{
+				TitleText(theme, "Running in the background");
+				ImGui::TextDisabled("Click one to open where it shows.");
+				ImGui::Spacing();
+				const float headSize = ImGui::GetTextLineHeight() * 1.6f;
+				for (const auto& task : BackgroundTasks(true))
+				{
+					ImGui::PushID(task.label.c_str());
+					const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+					const float rowHeight = headSize + theme.metrics.Scaled(10.0f);
+					const float rowWidth = (std::max)(theme.metrics.Scaled(380.0f), ImGui::CalcTextSize(task.label.c_str()).x + headSize + theme.metrics.Scaled(32.0f));
+					if (ImGui::InvisibleButton("##task", ImVec2(rowWidth, rowHeight)) && task.open)
+					{
+						task.open();
+						ImGui::CloseCurrentPopup();
+					}
+					ImDrawList* rowList = ImGui::GetWindowDrawList();
+					if (ImGui::IsItemHovered() && task.open)
+						rowList->AddRectFilled(rowStart, ImVec2(rowStart.x + rowWidth, rowStart.y + rowHeight), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(8.0f));
+					GUI_RedSquirrelMascot::DrawHead(rowList, ImVec2(rowStart.x + theme.metrics.Scaled(6.0f), rowStart.y + (rowHeight - headSize) * 0.5f), headSize,
+						task.state, theme, now);
+					rowList->AddText(ImVec2(rowStart.x + headSize + theme.metrics.Scaled(18.0f), rowStart.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f),
+						ToU32(theme.Get(task.state == MascotHead::Done ? Token::TextSecondary : Token::Text)), task.label.c_str());
+					ImGui::PopID();
+				}
+				ImGui::EndPopup();
+			}
+			ImGui::PopStyleVar();
+		}
+		ImGui::End();
+		ImGui::PopStyleVar();
 	}
 }

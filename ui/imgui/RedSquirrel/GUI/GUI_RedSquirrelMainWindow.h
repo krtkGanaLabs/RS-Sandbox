@@ -46,7 +46,7 @@ namespace redsquirrel
 		// What keeps going in the background (index, fetch, a review, a flow run, autosave): the chat's tray and the
 		// header's activity chip read the same list. idle: also the finished ones, for the popover.
 		std::vector<GUI_RedSquirrelChat::BackgroundTask> BackgroundTasks(bool withIdle);
-		void DrawActivityChip(const RedSquirrelTheme& theme, const std::string& status);   // a recent item from any first view, to the place that shows it
+		void DrawCompanion(const RedSquirrelTheme& theme);   // a recent item from any first view, to the place that shows it
 
 		void LoadTrace(const std::string& traceId);
 
@@ -66,6 +66,9 @@ namespace redsquirrel
 		bool showMemory = true;
 		bool settingsWasOpen = false;
 		bool openActivityTray = false;   // opens the activity popover on the next frame
+		GUI_RedSquirrelMascot companion;   // bottom right of every view
+		bool companionWasBusy = false;
+		double companionDoneAt = -10.0;
 		int placeBeforeSettings = 0;
 		std::string workRepoId;   // the repository the autosave belongs to
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
