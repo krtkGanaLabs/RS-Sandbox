@@ -88,6 +88,7 @@ namespace redsquirrel
 		{
 			std::vector<SideRow> rows;
 			std::vector<std::vector<SyntaxSpan>> leftSpans, rightSpans;
+			float widest = -1.0f;   // the longest line's width in the code font, measured on first draw
 		};
 		std::map<std::string, SideBySide> sideBySide;   // by patch text
 	};

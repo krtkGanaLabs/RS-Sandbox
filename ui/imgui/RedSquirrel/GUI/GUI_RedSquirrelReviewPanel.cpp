@@ -454,9 +454,6 @@ namespace redsquirrel
 						++selectedFunction;
 					ImGui::EndDisabled();
 				}
-				ImGui::TextDisabled("Before");
-				ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.5f + theme.metrics.Scaled(12.0f));
-				ImGui::TextDisabled("After");
 				const Changed& shownFunction = functions[static_cast<std::size_t>(selectedFunction)];
 				const std::string hunks = HunksFor(shownFunction.file->value("patch", std::string()), shownFunction.start, shownFunction.end);
 				DrawSideBySide(theme, hunks.empty() ? shownFunction.file->value("patch", std::string()) : hunks, theme.metrics.Scaled(320.0f));
@@ -839,9 +836,26 @@ namespace redsquirrel
 			built.rightSpans = CppSyntaxSpans(rightSource);
 			cached = sideBySide.emplace(patch, std::move(built)).first;
 		}
-		const SideBySide& view = cached->second;
+		SideBySide& view = cached->second;
 
-		if (!ImGui::BeginChild("##sideBySide", ImVec2(0.0f, height), ImGuiChildFlags_Borders))
+		// Each side as wide as its longest line when that is wider than half the card: then the card scrolls sideways,
+		// both sides together, so nothing is cut.
+		PushCodeFont(codeFont);
+		if (view.widest < 0.0f)
+		{
+			view.widest = 0.0f;
+			for (const SideRow& row : view.rows)
+				if (row.header.empty())
+					view.widest = (std::max)({ view.widest, ImGui::CalcTextSize(ExpandTabs(row.left).c_str()).x, ImGui::CalcTextSize(ExpandTabs(row.right).c_str()).x });
+		}
+		const float numberSpace = ImGui::CalcTextSize("0000").x + 24.0f;
+		if (codeFont != nullptr)
+			ImGui::PopFont();
+		const float cardWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
+		const float sideGap = theme.metrics.Scaled(8.0f);
+		const float sideWidth = (std::max)((cardWidth - sideGap) * 0.5f, numberSpace + view.widest + 12.0f);
+		ImGui::SetNextWindowContentSize(ImVec2(sideWidth * 2.0f + sideGap, 0.0f));
+		if (!ImGui::BeginChild("##sideBySide", ImVec2(0.0f, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
 		{
 			ImGui::EndChild();
 			return;
@@ -855,10 +869,10 @@ namespace redsquirrel
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const Rgba ground = theme.Get(Token::Surface1);
 		const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
-		const float gutter = theme.metrics.Scaled(8.0f);
+		const float gutter = sideGap;
 		const float numberWidth = ImGui::CalcTextSize("0000").x;
-		const float width = ImGui::GetContentRegionAvail().x;
-		const float half = (width - gutter) * 0.5f;
+		const float half = sideWidth;
+		const float width = sideWidth * 2.0f + sideGap;
 		// One side of a row: the wash, the line number, then the code in its colours, cut at the side's edge.
 		const auto drawSide = [&](ImVec2 at, const std::string& text, int number, char kind, const std::vector<SyntaxSpan>* spans)
 		{
@@ -910,8 +924,14 @@ namespace redsquirrel
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				if (!row.header.empty())
 				{
+					// The hunk's line, and over each side's numbers what that side is: before, after.
 					drawList->AddRectFilled(at, ImVec2(at.x + width, at.y + rowHeight), ToU32(Mix(ground, theme.Get(Token::Info), 0.10f)));
-					drawList->AddText(ImVec2(at.x + 6.0f, at.y), ToU32(theme.Get(Token::Info)), row.header.c_str());
+					drawList->AddText(ImVec2(at.x + 6.0f, at.y), ToU32(theme.Get(Token::TextMuted)), "before");
+					const float afterX = at.x + half + gutter + 6.0f;
+					drawList->AddText(ImVec2(afterX, at.y), ToU32(theme.Get(Token::TextMuted)), "after");
+					drawList->PushClipRect(ImVec2(at.x, at.y), ImVec2(afterX - 8.0f, at.y + rowHeight), true);
+					drawList->AddText(ImVec2(at.x + numberWidth + 24.0f, at.y), ToU32(theme.Get(Token::Info)), row.header.c_str());
+					drawList->PopClipRect();
 				}
 				else
 				{
