@@ -244,6 +244,11 @@ namespace redsquirrel
 			{
 				// As in the design: the flows on the left, the open one in the middle, the chosen step on the right.
 				const std::vector<FlowEntry> entries = session.Flows();
+				if (!pendingOpen.empty())
+				{
+					Open(pendingOpen);
+					pendingOpen.clear();
+				}
 				const bool offlineNow = RedSquirrelCapabilities::Mode() != ModelMode::Connected;
 				if (!flow && !entries.empty())
 				{
@@ -268,15 +273,31 @@ namespace redsquirrel
 				// Offline, flows with a model step are hidden behind a switch and greyed when shown; connected, all show.
 				const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
 				const bool showModelFlows = RedSquirrelCapabilities::ModelFlows();
+				std::string section;
+				bool sectionOpen = true;
 				for (const FlowEntry& entry : entries)
 				{
 					if (entry.needsModel && !showModelFlows)
+						continue;
+					if (entry.section != section)
+					{
+						// Sections fold; the open flow's section and the Git ones start open.
+						section = entry.section;
+						const bool holdsOpen = std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& other) { return other.section == section && other.name == openName; });
+						ImGui::SetNextItemOpen(holdsOpen || section.rfind("Git", 0) == 0, holdsOpen ? ImGuiCond_Always : ImGuiCond_Appearing);
+						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+						sectionOpen = ImGui::TreeNodeEx(("##section" + section).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen,
+							"%s", section.c_str());
+						ImGui::PopStyleColor();
+					}
+					if (!sectionOpen)
 						continue;
 					const bool runnable = connected || !entry.needsModel;
 					ImGui::PushID(entry.name.c_str());
 					if (!runnable)
 						ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
-					const std::string tag = runnable ? OriginName(entry.origin) : "needs a model";
+					// Sections say where a flow comes from; a tag only for the team's, yours, or one that cannot run now.
+					const std::string tag = !runnable ? "needs a model" : entry.origin == FlowOrigin::BuiltIn ? "" : OriginName(entry.origin);
 					if (NavRow(theme, "##flowRow", entry.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT, entry.name.c_str(), tag.c_str(), entry.name == openName))
 						Open(entry.name);
 					if (!runnable)
@@ -506,6 +527,22 @@ namespace redsquirrel
 			pan.x += io.MouseDelta.x / zoom;
 			pan.y += io.MouseDelta.y / zoom;
 		}
+		if (hovered && hoveredNode != 0 && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+			if (const FlowNode* node = flow->Find(hoveredNode); node != nullptr && node->Type() == "NodeSubflow" && !node->Text("flow").empty())
+			{
+				if (dirty)
+					status = "Save this flow first; then a double-click opens " + node->Text("flow");
+				else
+					pendingOpen = node->Text("flow");
+			}
+		if (openAddMenu)
+		{
+			openAddMenu = false;
+			menuCentre = ImVec2(corner.x + size.x * 0.5f, corner.y + size.y * 0.5f);
+			menuNode = 0;
+			addAt = ImVec2(size.x * 0.5f - pan.x, size.y * 0.5f - pan.y);
+			ImGui::OpenPopup("##addMenu");
+		}
 		if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
 		{
 			menuNode = hoveredNode;
@@ -572,11 +609,19 @@ namespace redsquirrel
 				drawCap(capHeaders, true);
 				drawCap(capFooters, false);
 			}
+			if (node->Type() == "NodeSubflow")
+			{
+				// A flow inside a step: a second card peeks out behind it.
+				const ImVec2 offset(5.0f, 5.0f);
+				draw->AddRectFilled(ImVec2(at.x + offset.x, at.y + offset.y), ImVec2(end.x + offset.x, end.y + offset.y), ToU32(theme.Get(Token::Surface2)), rounding);
+				draw->AddRect(ImVec2(at.x + offset.x, at.y + offset.y), ImVec2(end.x + offset.x, end.y + offset.y), ToU32(theme.Get(Token::Info)), rounding, 1.0f);
+			}
 			draw->AddRectFilled(at, end, ToU32(theme.Get(Token::Surface1)), rounding);
 			draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), ToU32(theme.Get(Token::Surface2)), rounding, ImDrawFlags_RoundCornersTop);
 			// As on the board: what a step is, by its edge. A model step in the accent, a person's approval in amber.
 			const std::string type = node->Type();
-			const Token edgeTone = isSelected ? Token::Accent : type == "NodeAgent" ? Token::Accent : type == "NodeApproval" ? Token::Warning : Token::Border;
+			const Token edgeTone = isSelected ? Token::Accent : type == "NodeAgent" ? Token::Accent : type == "NodeApproval" ? Token::Warning
+				: type == "NodeSubflow" ? Token::Info : Token::Border;
 			draw->AddRect(at, end, ToU32(theme.Get(edgeTone)), rounding, isSelected ? 2.0f : edgeTone == Token::Border ? 1.0f : 1.5f);
 			std::string kind = type.substr(type.rfind("Node", 0) == 0 ? 4 : 0);
 			if (type == "NodeTool")
@@ -588,6 +633,10 @@ namespace redsquirrel
 			}
 			else if (type == "NodeApproval")
 				kind = "A person";
+			else if (type == "NodeSubflow")
+				kind = ICON_FA_LAYER_GROUP "  " + (node->Text("flow").empty() ? std::string("Flow") : node->Text("flow"));
+			else if (type == "NodeValue")
+				kind = "Value " ICON_FA_ARROW_RIGHT " " + node->Text("output");
 			const std::string title = node->name.empty() ? kind : node->name;
 			// The title in the header; what kind of step it is on the line under it, so the two never run into each other.
 			draw->PushClipRect(at, ImVec2(end.x - 6.0f, end.y), true);
@@ -627,22 +676,104 @@ namespace redsquirrel
 		}
 		draw->PopClipRect();
 
+		// Right-click on the canvas: a big menu shaped like a node, its title bar on top. Steps to add on the left, by kind;
+		// every ready-made flow on the right, by section, added as one Subflow step (double-click it to open its steps).
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(600.0f), 0.0f));
+		if (menuCentre.x > 0.0f)
+		{
+			ImGui::SetNextWindowPos(menuCentre, ImGuiCond_Always, ImVec2(0.5f, 0.5f));   // opened by a command: in the canvas's middle
+			menuCentre = ImVec2(0.0f, 0.0f);
+		}
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(14.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Space(3), theme.metrics.Space(3)));
+		ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.5f);
+		ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Accent)));
 		if (ImGui::BeginPopup("##addMenu"))
 		{
-			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Add a node");
+			const ImVec2 titleMin = ImGui::GetCursorScreenPos();
+			const float titleWidth = ImGui::GetContentRegionAvail().x;
+			const float titleHeight = ControlHeight(theme);
+			ImGui::GetWindowDrawList()->AddRectFilled(titleMin, ImVec2(titleMin.x + titleWidth, titleMin.y + titleHeight),
+				ToU32(theme.Get(Token::Surface2)), titleHeight * 0.5f);
+			ImGui::SetCursorScreenPos(ImVec2(titleMin.x + theme.metrics.Space(3), titleMin.y + (titleHeight - ImGui::GetTextLineHeight()) * 0.5f));
+			ImGui::TextUnformatted(ICON_FA_PLUS "  Add to this flow");
+			ImGui::SameLine();
+			ImGui::TextDisabled("a step, or a ready-made flow as one step");
+			ImGui::SetCursorScreenPos(ImVec2(titleMin.x, titleMin.y + titleHeight + theme.metrics.Space(2)));
+			const float columnWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+			const float columnHeight = theme.metrics.Scaled(360.0f);
+			std::string about;   // what the hovered entry does, shown under both columns
+			ImGui::BeginChild("##steps", ImVec2(columnWidth, columnHeight));
+			ImGui::SeparatorText("Steps");
+			for (const char* group : { "Flow", "Agent" })
 			for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
-				if (type.forUser && ImGui::MenuItem(type.path.c_str()))
-				{
+			{
+				if (!type.forUser || type.path.rfind(std::string(group) + "/", 0) != 0)
+					continue;
+				if (&type == &*std::find_if(session.FlowFiles().Registry().Types().begin(), session.FlowFiles().Registry().Types().end(),
+					[&](const NodeTypeEntry& first) { return first.forUser && first.path.rfind(std::string(group) + "/", 0) == 0; }))
+					ImGui::TextDisabled("%s", std::string(group) == "Agent" ? "A command, or a model" : "Flow");
+				const std::string label = std::string(type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
+					: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" ? ICON_FA_CODE_BRANCH
+					: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : ICON_FA_PEN) + "  " + type.path.substr(type.path.rfind('/') + 1);
+				if (ImGui::Selectable(label.c_str()))
 					if (FlowNode* added = flow->Add(type.type, {}, { addAt.x, addAt.y }))
 					{
 						selected = added->id;
 						dirty = true;
 					}
+				if (ImGui::IsItemHovered())
+					about = type.summary;
+			}
+			ImGui::EndChild();
+			ImGui::SameLine();
+			ImGui::BeginChild("##ready", ImVec2(0.0f, columnHeight));
+			ImGui::SeparatorText("Ready-made flows");
+			std::string section;
+			bool sectionOpen = false;
+			for (const FlowEntry& entry : session.Flows())
+			{
+				if (entry.name == openName)
+					continue;
+				if (entry.section != section)
+				{
+					section = entry.section;
+					ImGui::SetNextItemOpen(section.rfind("Git", 0) == 0 || section == "Search", ImGuiCond_Appearing);
+					sectionOpen = ImGui::TreeNodeEx(section.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen);
 				}
-				else if (type.forUser && ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s", type.summary.c_str());
+				if (!sectionOpen)
+					continue;
+				ImGui::PushID(entry.name.c_str());
+				ImGui::Indent(theme.metrics.Space(3));
+				const std::string label = std::string(entry.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT) + "  " + entry.name;
+				if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(ImGui::GetContentRegionAvail().x - ChipHeight(theme) - 4.0f, 0.0f)))
+					if (FlowNode* added = flow->Add("NodeSubflow", entry.name, { addAt.x, addAt.y }))
+					{
+						added->Property("flow")->value = entry.name;
+						selected = added->id;
+						dirty = true;
+					}
+				if (ImGui::IsItemHovered())
+					about = entry.description + (entry.needsModel ? "  (has a model step)" : "");
+				ImGui::SameLine();
+				if (ChipButton(theme, ICON_FA_EYE, ChipHeight(theme)))
+				{
+					pendingOpen = entry.name;
+					ImGui::CloseCurrentPopup();
+				}
+				if (ImGui::IsItemHovered())
+					about = "Open " + entry.name + " to see its steps";
+				ImGui::Unindent(theme.metrics.Space(3));
+				ImGui::PopID();
+			}
+			ImGui::EndChild();
+			ImGui::Separator();
+			TextDisabledWrapped("%s", about.empty() ? "Hover a step or a flow to see what it does. A ready-made flow goes in as one step; double-click it to open its steps."
+				: about.c_str());
 			ImGui::EndPopup();
 		}
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar(3);
 		if (ImGui::BeginPopup("##nodeMenu"))
 		{
 			FlowNode* node = flow->Find(menuNode);
@@ -755,6 +886,39 @@ namespace redsquirrel
 				ImGui::PopID();
 				continue;
 			}
+			if (property.key == "flow" && type == "NodeSubflow")
+			{
+				// The flow it runs, from the library by section; Open shows its steps.
+				if (ImGui::BeginCombo("##value", property.value.empty() ? "Choose a flow" : property.value.c_str(), ImGuiComboFlags_HeightLarge))
+				{
+					std::string section;
+					for (const FlowEntry& entry : session.Flows())
+					{
+						if (entry.name == flow->name)
+							continue;
+						if (entry.section != section)
+							ImGui::SeparatorText((section = entry.section).c_str());
+						if (ImGui::Selectable(entry.name.c_str(), entry.name == property.value))
+						{
+							property.value = entry.name;
+							if (node->name.empty() || node->name == "Subflow")
+								node->name = entry.name;
+							dirty = true;
+						}
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%s", entry.description.c_str());
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::BeginDisabled(property.value.empty() || dirty);
+				if (ChipButton(theme, ICON_FA_EYE "  Open its steps"))
+					pendingOpen = property.value;
+				ImGui::EndDisabled();
+				if (dirty && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip("Save this flow first");
+				ImGui::PopID();
+				continue;
+			}
 			if (property.key == "tool" && !tools.empty())
 			{
 				if (ImGui::BeginCombo("##value", property.value.c_str(), ImGuiComboFlags_HeightLarge))
@@ -862,18 +1026,37 @@ namespace redsquirrel
 		if (!flow || openName.empty())
 			return;
 		ImGui::SeparatorText("Run");
-		ImGui::SetNextItemWidth(-1.0f);
-		InputString("##runInput", runInput);
-		if (runInput.empty() && !ImGui::IsItemActive())
+		// What the flow asks for (its Start step): a branch from the list, a file, or a question.
+		const FlowNode* start = flow->Find(kStartNodeId);
+		const std::string asks = start != nullptr ? start->Text("asks") : std::string("question");
+		if (asks == "branch" && branches)
 		{
-			const ImVec2 at = ImGui::GetItemRectMin();
-			ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + ImGui::GetStyle().FramePadding.x, at.y + ImGui::GetStyle().FramePadding.y),
-				ToU32(theme.Get(Token::TextMuted)), openNeedsModel ? "The question" : "Branch (empty: this one)");
+			const std::vector<std::string> names = branches();
+			ImGui::SetNextItemWidth(-1.0f);
+			if (ImGui::BeginCombo("##runBranch", runInput.empty() ? "Choose a branch" : runInput.c_str(), ImGuiComboFlags_HeightLarge))
+			{
+				for (const std::string& name : names)
+					if (ImGui::Selectable(name.c_str(), name == runInput))
+						runInput = name;
+				ImGui::EndCombo();
+			}
+		}
+		else
+		{
+			ImGui::SetNextItemWidth(-1.0f);
+			InputString("##runInput", runInput);
+			if (runInput.empty() && !ImGui::IsItemActive())
+			{
+				const ImVec2 at = ImGui::GetItemRectMin();
+				ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + ImGui::GetStyle().FramePadding.x, at.y + ImGui::GetStyle().FramePadding.y),
+					ToU32(theme.Get(Token::TextMuted)), asks == "file" ? "A file, from the repository's root" : asks == "branch" ? "Branch (empty: this one)"
+					: openNeedsModel ? "The question" : "The question, or a branch for the review flows");
+			}
 		}
 		ImGui::BeginDisabled(!runnable || dirty);
 		if (ImGui::Button(ICON_FA_PLAY "  Run"))
 		{
-			const std::string input = runInput.empty() && !openNeedsModel ? "HEAD" : runInput;
+			const std::string input = runInput.empty() && asks == "branch" ? "HEAD" : runInput;
 			const std::string conversation = session.Conversations().Create(session.RepositoryId(), openName + ": " + input).id;
 			const SendOutcome outcome = session.Chat().Send(conversation, openName, input);
 			runStatus = outcome == SendOutcome::Started ? "Running; the result is kept in Memory, under Chats." : "Could not start this flow.";

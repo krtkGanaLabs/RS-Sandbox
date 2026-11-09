@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <memory>
 #include <string>
 
@@ -20,6 +22,8 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme, bool* open);
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; overlay = false; }   // the reader's place: Flows is a page, not a window on top
 		// Or a page over a given area (connected: the chat and the reader together, so the canvas has room).
+		// The branches the Run box offers when a flow asks for one (Start: Asks for branch), newest first.
+		void SetBranches(std::function<std::vector<std::string>()> list) { branches = std::move(list); }
 		void SetOverlay(ImVec2 position, ImVec2 size) { overlayPosition = position; overlaySize = size; overlay = true; dockTarget = 0; }
 
 	private:
@@ -40,6 +44,10 @@ namespace redsquirrel
 		bool dirty = false;
 		bool openNeedsModel = true;   // the open flow has a model step
 		std::string runInput;
+		std::string pendingOpen;
+		bool openAddMenu = false;   // open the add menu in the canvas's middle on the next frame
+		ImVec2 menuCentre{ 0.0f, 0.0f };   // a flow to open at the start of the next frame (from a menu or a double-click)
+		std::function<std::vector<std::string>()> branches;
 		std::string runStatus;
 		std::string status;
 

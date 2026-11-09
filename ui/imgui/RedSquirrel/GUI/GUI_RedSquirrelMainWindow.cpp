@@ -115,6 +115,17 @@ namespace redsquirrel
 			ShowPlace(0);
 			atlas.Open("overview", "");
 		});
+		flowEditor.SetBranches([this]
+		{
+			// Local branches first, then the server's, each newest first.
+			std::vector<std::string> names;
+			const GitSnapshot snapshot = bridge.Git().Snapshot();
+			for (const GitBranch& branch : snapshot.local)
+				names.push_back(branch.name);
+			for (const GitBranch& branch : snapshot.remote)
+				names.push_back(branch.name);
+			return names;
+		});
 		navigator.SetOpenFlows([this] { ShowPlace(5); });
 		navigator.SetHistory([this](int step) { atlas.Step(step); }, [this](int step) { return atlas.CanStep(step); });
 		navigator.SetShowInAtlas([this](const std::string& relPath)
@@ -150,8 +161,8 @@ namespace redsquirrel
 				atlas.Show();
 				atlas.OpenFile(request.path, request.line);
 			}
-			else if (request.action == "pin_file" && !chat.ConversationId().empty())
-				bridge.AddPin(chat.ConversationId(), request.path);
+			else if (request.action == "pin_file")
+				chat.PinFile(request.path);   // with no chat open, a new one starts with the file pinned
 			else if (request.action == "show_picture")
 				atlas.Explain(request.view, request.target);
 			else if (request.action == "show_place")
