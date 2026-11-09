@@ -615,4 +615,111 @@ namespace redsquirrel
 		ImGui::PopID();
 		return clicked;
 	}
+
+	namespace
+	{
+		// A card shows prose, not Markdown: `code` loses its ticks and [text](link) keeps its text. The data keeps both.
+		std::string PlainCardText(const std::string& markdown)
+		{
+			std::string plain;
+			for (std::size_t at = 0; at < markdown.size(); ++at)
+			{
+				const char ch = markdown[at];
+				if (ch == '`')
+					continue;
+				if (ch == '[')
+				{
+					const std::size_t close = markdown.find("](", at);
+					const std::size_t end = close == std::string::npos ? close : markdown.find(')', close);
+					if (end != std::string::npos && markdown.find('\n', at) > end)
+					{
+						plain += markdown.substr(at + 1, close - at - 1);
+						at = end;
+						continue;
+					}
+				}
+				plain += ch;
+			}
+			return plain;
+		}
+	}
+
+	int CardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<GridCard>& cards, float minWidth, ImFont* titleFont)
+	{
+		int clicked = -1;
+		const float available = ImGui::GetContentRegionAvail().x;
+		const float gap = theme.metrics.Space(3);
+		const int columns = (std::max)(1, static_cast<int>((available + gap) / (theme.metrics.Scaled(minWidth) + gap)));
+		const float width = (available - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+		const float pad = theme.metrics.Scaled(14.0f);
+		ImGui::PushID(id);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const float left = ImGui::GetCursorScreenPos().x;
+		float rowTop = ImGui::GetCursorScreenPos().y;
+		float rowBottom = rowTop;
+		for (std::size_t index = 0; index < cards.size(); ++index)
+		{
+			const GridCard& card = cards[index];
+			const int column = static_cast<int>(index) % columns;
+			if (column == 0 && index > 0)
+				rowTop = rowBottom + gap;
+			const ImVec2 origin(left + static_cast<float>(column) * (width + gap), rowTop);
+			ImGui::PushID(static_cast<int>(index));
+			drawList->ChannelsSplit(2);
+			drawList->ChannelsSetCurrent(1);
+			ImGui::SetCursorScreenPos(ImVec2(origin.x + pad, origin.y + pad));
+			ImGui::BeginGroup();
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - pad * 2.0f);
+			if (titleFont != nullptr)
+			{
+#if IMGUI_VERSION_NUM >= 19200
+				ImGui::PushFont(titleFont, 0.0f);
+#else
+				ImGui::PushFont(titleFont);
+#endif
+			}
+			ImGui::TextUnformatted(card.title.c_str());
+			if (titleFont != nullptr)
+				ImGui::PopFont();
+			if (!card.meta.empty())
+			{
+				const float metaWidth = ImGui::CalcTextSize(card.meta.c_str()).x;
+				const float titleEnd = ImGui::GetItemRectMax().x;
+				const float metaX = origin.x + width - pad - metaWidth;
+				if (metaX > titleEnd + pad)
+					drawList->AddText(ImVec2(metaX, ImGui::GetItemRectMin().y), ToU32(theme.Get(Token::TextMuted)), card.meta.c_str());
+				else
+					ImGui::TextDisabled("%s", card.meta.c_str());
+			}
+			if (!card.badge.empty())
+				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", card.badge.c_str());
+			if (!card.text.empty())
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+				ImGui::TextWrapped("%s", PlainCardText(card.text).c_str());
+				ImGui::PopStyleColor();
+			}
+			if (!card.extra.empty())
+				ImGui::TextDisabled("%s", card.extra.c_str());
+			ImGui::PopTextWrapPos();
+			ImGui::EndGroup();
+			const float bottom = ImGui::GetItemRectMax().y + pad;
+			drawList->ChannelsSetCurrent(0);
+			ImGui::SetCursorScreenPos(origin);
+			if (ImGui::InvisibleButton("##card", ImVec2(width, bottom - origin.y)))
+				clicked = static_cast<int>(index);
+			const bool hovered = ImGui::IsItemHovered();
+			drawList->AddRectFilled(origin, ImVec2(origin.x + width, bottom),
+				ToU32(hovered ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.05f) : theme.Get(Token::Surface1)), theme.metrics.Scaled(12.0f));
+			drawList->AddRect(origin, ImVec2(origin.x + width, bottom), ToU32(theme.Get(card.accent)), theme.metrics.Scaled(12.0f), 0,
+				card.accent == Token::Border ? 1.0f : 1.5f);
+			drawList->ChannelsMerge();
+			rowBottom = (std::max)(rowBottom, bottom);
+			ImGui::PopID();
+		}
+		ImGui::SetCursorScreenPos(ImVec2(left, rowBottom + gap));
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		ImGui::PopID();
+		return clicked;
+	}
 }

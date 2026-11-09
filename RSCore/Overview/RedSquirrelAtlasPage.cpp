@@ -308,27 +308,78 @@ namespace redsquirrel
 					+ Plural(classes, "class", "classes") + " · " + Plural(static_cast<int>(modules.size()), "part", "parts");
 
 				const std::map<std::string, std::vector<std::string>> key = KeyClasses(connection, repositoryId, minConfidence);
-				AtlasSection parts{ "parts", "Main parts", "The biggest parts first, each with the classes the rest of the code calls most.", {}, 0, "" };
-				std::vector<std::pair<int, std::string>> bySize;
+				AtlasSection parts{ "parts", "Main parts", "Libraries first, then programs and tooling; each says what it is and the classes the rest of the code calls most.", {}, 0, "" };
+				// What each part is, without a model: its own README, else the opening comment of the header the rest of
+				// the code includes most, else a sentence from who uses it and what it needs.
+				const auto dependencies = ModuleDependencies(connection, repositoryId);
+				std::map<std::string, std::pair<int, std::string>> mostIncluded;   // module -> (includers, header)
+				{
+					Statement includes = connection.Prepare("SELECT f.rel_path, COUNT(DISTINCT e.src_id) FROM graph_edges e JOIN files f ON f.id = e.dst_id "
+						"WHERE e.repo_id = ? AND e.type = 'INCLUDES' GROUP BY e.dst_id");
+					includes.Bind(1, repositoryId);
+					while (includes.Step())
+					{
+						const std::string relPath = includes.Text(0);
+						const int count = static_cast<int>(includes.Int(1));
+						auto& best = mostIncluded[AtlasModuleOf(relPath)];
+						if (count > best.first)
+							best = { count, relPath };
+					}
+				}
+				const auto roleName = [](const std::string& module) {
+					const std::string role = RoleOf(module + "/");
+					if (role == "test")
+						return std::string("tests");
+					if (role == "program")
+						return std::string("program");
+					for (const char* tool : { "scripts", "cmake", "ci", "tools/", "build", "docs" })
+						if (module.rfind(tool, 0) == 0)
+							return std::string("tooling");
+					return std::string("library");
+				};
+				const auto describe = [&](const std::string& module) {
+					if (const auto [readmeTitle, readme] = ReadMe(root / module); !readme.empty())
+						return (readme.size() > 180 ? readme.substr(0, readme.rfind(' ', 177)) + "..." : readme);
+					if (const auto found = mostIncluded.find(module); found != mostIncluded.end())
+						if (std::string headline = FileHeadline(root, found->second.second); !headline.empty())
+							return (headline.size() > 180 ? headline.substr(0, headline.rfind(' ', 177)) + "..." : headline);
+					std::vector<std::string> users;
+					for (const auto& [user, used] : dependencies)
+						if (used.count(module) != 0 && user != module)
+							users.push_back(user);
+					std::vector<std::string> needs;
+					if (const auto found = dependencies.find(module); found != dependencies.end())
+						for (const auto& [used, count] : found->second)
+							needs.push_back(used);
+					std::string text = users.empty() ? "Nothing else includes it" : "Used by " + NameList(users);
+					text += needs.empty() ? "; it needs no other part." : "; it builds on " + NameList(needs) + ".";
+					return text;
+				};
+				std::vector<std::tuple<int, int, std::string>> ordered;   // role rank, -size, module
 				for (const auto& [module, facts] : modules)
-					if (RoleOf(module + "/") != "test")
-						bySize.emplace_back(-(facts.classes * 4 + facts.functions), module);
-				std::sort(bySize.begin(), bySize.end());
-				for (const auto& [size, module] : bySize)
+				{
+					const std::string role = roleName(module);
+					if (role == "tests")
+						continue;
+					const int rank = role == "library" ? 0 : role == "program" ? 1 : 2;
+					ordered.emplace_back(rank, -(facts.classes * 4 + facts.functions), module);
+				}
+				std::sort(ordered.begin(), ordered.end());
+				for (const auto& [rank, size, module] : ordered)
 				{
 					const ModuleFacts& facts = modules.at(module);
-					std::string detail = Plural(facts.files, "file", "files");
+					AtlasRow card = ModuleRow(module, describe(module));
+					card.meta = Plural(facts.files, "file", "files") + " · " + roleName(module);
 					if (const auto found = key.find(module); found != key.end())
 					{
-						// Named classes only, each once: anonymous ones and repeats say nothing.
 						std::vector<std::string> named;
 						for (const std::string& name : found->second)
 							if (!name.empty() && std::find(named.begin(), named.end(), name) == named.end())
 								named.push_back(name);
 						for (std::size_t index = 0; index < named.size(); ++index)
-							detail += (index > 0 ? ", " : " · ") + named[index];
+							card.extra += (index > 0 ? ", " : "") + named[index];
 					}
-					parts.rows.push_back(ModuleRow(module, detail));
+					parts.rows.push_back(std::move(card));
 				}
 				Trim(parts, 9);
 				parts.hiddenNote = "smaller parts";
@@ -1109,13 +1160,13 @@ namespace redsquirrel
 		Json RowToJson(const AtlasRow& row)
 		{
 			return { { "kind", row.kind }, { "name", row.name }, { "label", row.label }, { "detail", row.detail }, { "tone", row.tone },
-				{ "rel_path", row.relPath }, { "line", row.line } };
+				{ "rel_path", row.relPath }, { "line", row.line }, { "meta", row.meta }, { "extra", row.extra } };
 		}
 
 		AtlasRow RowFromJson(const Json& json)
 		{
 			return { json.value("kind", ""), json.value("name", ""), json.value("label", ""), json.value("detail", ""), json.value("tone", ""),
-				json.value("rel_path", ""), json.value("line", 0) };
+				json.value("rel_path", ""), json.value("line", 0), json.value("meta", ""), json.value("extra", "") };
 		}
 	}
 

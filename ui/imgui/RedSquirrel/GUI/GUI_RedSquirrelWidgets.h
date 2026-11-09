@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include "GUI_RedSquirrelThemeRuntime.h"
 
 struct ImFont;
@@ -76,6 +79,20 @@ namespace redsquirrel
 	// offTinted: off is a state of its own (the start setup's Offline), so its track is green, not grey.
 	bool Switch(const RedSquirrelTheme& theme, const char* id, bool* value, bool enabled = true, float size = 1.0f, Token onTone = Token::Success,
 		const char* knobIcon = nullptr, bool offTinted = false);
+
+	// One card of a grid: a title, a muted line on the right ("595 files · library"), a sentence, and a muted
+	// last line ("NodeContext, ggml_backend_registry"). The whole card is a button.
+	struct GridCard
+	{
+		std::string title;
+		std::string meta;
+		std::string text;
+		std::string extra;
+		Token accent = Token::Border;   // the outline, e.g. Accent for "changed in review"
+		std::string badge;              // a small chip after the title, e.g. "changed in review"
+	};
+	// Cards in rows that wrap with the window. Returns the index of the card clicked, or -1.
+	int CardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<GridCard>& cards, float minWidth, ImFont* titleFont = nullptr);
 
 	// A card to pick one of a few choices: a title and a sentence, tinted and outlined when chosen.
 	bool ChoiceCard(const RedSquirrelTheme& theme, const char* id, const char* title, const char* text, bool selected, float width);

@@ -20,6 +20,8 @@ namespace redsquirrel
 		std::string tone;     // "" or "thread"
 		std::string relPath;
 		int line = 0;
+		std::string meta{};     // a part's card: "595 files · library"
+		std::string extra{};    // a part's card: its key classes, "A, B, C"
 	};
 
 	struct AtlasSection
