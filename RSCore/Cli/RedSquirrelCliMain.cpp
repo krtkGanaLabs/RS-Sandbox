@@ -35,6 +35,7 @@
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelFlowCommands.h"
+#include "RedSquirrelMeaningSearch.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -289,6 +290,7 @@ int main(int argc, char** argv)
 		CommandRegistry registry({ repository.id, root }, activity);
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
 		AddGitCommands(registry, root);
+		AddAskCommand(registry, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root });
 		AddSettingsCommands(registry, core.AppConfig());

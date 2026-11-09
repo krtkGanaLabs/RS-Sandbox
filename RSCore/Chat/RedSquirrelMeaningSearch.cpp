@@ -1,0 +1,850 @@
+#include "RedSquirrelMeaningSearch.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <fstream>
+#include <functional>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <unordered_map>
+
+#include "RedSquirrelAtlasPage.h"
+#include "RedSquirrelCommandRegistry.h"
+#include "RedSquirrelDatabase.h"
+#include "RedSquirrelLog.h"
+
+namespace redsquirrel
+{
+	extern const char* const kBuiltInPhrasebook;
+
+	namespace
+	{
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		std::string Trim(const std::string& text)
+		{
+			const std::size_t first = text.find_first_not_of(" \t\r\n");
+			if (first == std::string::npos)
+				return {};
+			return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+		}
+
+		bool StartsWith(const std::string& text, const std::string& prefix)
+		{
+			return text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0;
+		}
+
+		bool EndsWith(const std::string& text, const std::string& suffix)
+		{
+			return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+		}
+
+		void ReplaceAll(std::string& text, const std::string& from, const std::string& to)
+		{
+			for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+				text.replace(at, from.size(), to);
+		}
+
+		// The question as the patterns expect it: lower case, single spaces, no closing mark, no "please".
+		std::string NormalQuestion(const std::string& question)
+		{
+			std::string text;
+			for (char letter : Lower(Trim(question)))
+			{
+				if (letter == '\t' || letter == '\n' || letter == ',' || letter == ';')
+					letter = ' ';   // "please, who calls x" reads as "please who calls x"
+				if (!(letter == ' ' && !text.empty() && text.back() == ' '))
+					text.push_back(letter);
+			}
+			while (!text.empty() && (text.back() == '?' || text.back() == '!' || text.back() == '.' || text.back() == ' '))
+				text.pop_back();
+			for (const char* polite : { "please ", "can you ", "could you ", "would you ", "hey ", "so " })
+				if (StartsWith(text, polite))
+					text = text.substr(std::string(polite).size());
+			return text;
+		}
+
+		// The subject as written: no quotes or backticks, no "the function" around it, no "()".
+		std::string CleanSubject(std::string subject)
+		{
+			subject.erase(std::remove_if(subject.begin(), subject.end(), [](char letter) { return letter == '`' || letter == '"' || letter == '\''; }),
+				subject.end());
+			subject = Trim(subject);
+			for (bool changed = true; changed;)
+			{
+				changed = false;
+				for (const char* lead : { "the ", "a ", "an ", "function ", "method ", "class ", "struct ", "file ", "folder ", "member ", "variable " })
+					if (StartsWith(subject, lead))
+					{
+						subject = subject.substr(std::string(lead).size());
+						changed = true;
+					}
+				for (const char* tail : { " function", " method", " class", " struct", " file", " folder", " member", " variable", "()" })
+					if (EndsWith(subject, tail) && subject.size() > std::string(tail).size())
+					{
+						subject.resize(subject.size() - std::string(tail).size());
+						changed = true;
+					}
+			}
+			return Trim(subject);
+		}
+
+		// A pattern as a regular expression: {x} is the one capture, [a] optional, (a|b) a choice.
+		std::regex PatternRegex(const std::string& pattern)
+		{
+			std::string text;
+			for (std::size_t at = 0; at < pattern.size(); ++at)
+			{
+				const char letter = pattern[at];
+				if (pattern.compare(at, 3, "{x}") == 0)
+				{
+					text += "(.+?)";
+					at += 2;
+				}
+				else if (letter == '[')
+				{
+					const std::size_t close = pattern.find(']', at);
+					const std::string inner = pattern.substr(at + 1, close - at - 1);
+					const bool spaceAfter = close + 1 < pattern.size() && pattern[close + 1] == ' ';
+					text += "(?:(?:" + inner + ")" + (spaceAfter ? " " : "") + ")?";
+					at = close + (spaceAfter ? 1 : 0);
+				}
+				else if (letter == '(' && (at + 1 >= pattern.size() || pattern[at + 1] != '?'))
+					text += "(?:";
+				else if (letter == '.' || letter == '+' || letter == '^' || letter == '$' || letter == '{' || letter == '}' || letter == '\\')
+					text += std::string("\\") + letter;
+				else
+					text.push_back(letter);
+			}
+			// A space before an optional group may go with it: "where is {x} called [from]".
+			ReplaceAll(text, " (?:(?:", " ?(?:(?:");
+			return std::regex("^" + text + "$", std::regex::ECMAScript | std::regex::optimize);
+		}
+
+		PhraseEntry EntryFromJson(const Json& json, const std::string& source)
+		{
+			PhraseEntry entry;
+			entry.id = json.value("id", "");
+			for (const Json& pattern : json.value("patterns", Json::array()))
+				if (pattern.is_string())
+					entry.patterns.push_back(Lower(pattern.get<std::string>()));
+			entry.slot = json.value("slot", "none");
+			entry.command = json.value("command", "");
+			entry.arguments = json.value("arguments", Json::object());
+			entry.picture = json.value("picture", "");
+			entry.say = json.value("say", "");
+			entry.none = json.value("none", "");
+			for (const Json& next : json.value("next", Json::array()))
+				if (next.is_string())
+					entry.next.push_back(next.get<std::string>());
+			entry.filter = json.value("filter", "");
+			entry.source = source;
+			return entry;
+		}
+
+		Json Filled(const Json& value, const std::string& subject)
+		{
+			if (value.is_string())
+			{
+				std::string text = value.get<std::string>();
+				ReplaceAll(text, "{x}", subject);
+				return text;
+			}
+			if (value.is_object())
+			{
+				Json filled = Json::object();
+				for (auto item = value.begin(); item != value.end(); ++item)
+					filled[item.key()] = Filled(item.value(), subject);
+				return filled;
+			}
+			return value;
+		}
+
+		std::string KeyFor(const std::string& kind, const std::string& name, const std::string& relPath)
+		{
+			if (kind == "file")
+				return ("file:" + relPath);
+			if (kind == "folder")
+				return ("module:" + name);
+			if (name.empty())
+				return relPath.empty() ? std::string() : "file:" + relPath;
+			return ("symbol:" + name);
+		}
+
+		const std::set<std::string> kKinds = { "function", "method", "class", "struct", "field", "macro", "enum", "variable", "namespace",
+			"typedef", "union", "constructor", "destructor", "file", "module" };
+
+		const std::set<std::string> kStopWords = { "the", "a", "an", "is", "are", "where", "what", "how", "do", "does", "we", "our", "handle",
+			"handled", "handles", "code", "for", "of", "in", "to", "and", "with", "about", "which", "who", "file", "files", "function",
+			"functions", "class", "classes", "be", "it", "this", "that", "on", "by", "from", "logic", "implemented", "any", "anything", "i" };
+
+		std::string Plural(std::size_t count, const char* one, const char* many)
+		{
+			return (count == 1 ? std::string(one) : std::string(many));
+		}
+	}
+
+	std::string MeaningStem(const std::string& word)
+	{
+		std::string stem = Lower(word);
+		if (stem.size() > 5 && EndsWith(stem, "ing"))
+			stem.resize(stem.size() - 3);
+		else if (stem.size() > 4 && EndsWith(stem, "ies"))
+			stem = stem.substr(0, stem.size() - 3) + "y";
+		else if (stem.size() > 4 && EndsWith(stem, "es") && (EndsWith(stem, "ses") || EndsWith(stem, "xes") || EndsWith(stem, "ches")))
+			stem.resize(stem.size() - 2);
+		else if (stem.size() > 3 && EndsWith(stem, "s") && !EndsWith(stem, "ss"))
+			stem.resize(stem.size() - 1);
+		else if (stem.size() > 5 && EndsWith(stem, "ed"))
+			stem.resize(stem.size() - 2);
+		return stem;
+	}
+
+	std::vector<std::string> NameWords(const std::string& name)
+	{
+		std::vector<std::string> words;
+		std::string current;
+		const auto flush = [&]
+		{
+			if (current.size() > 1)
+				words.push_back(MeaningStem(current));
+			current.clear();
+		};
+		for (std::size_t at = 0; at < name.size(); ++at)
+		{
+			const char letter = name[at];
+			if (!std::isalnum(static_cast<unsigned char>(letter)))
+			{
+				flush();
+				continue;
+			}
+			// A new word at a capital after a small letter (resetHoming), or at the last capital of a run (HTTPServer).
+			if (!current.empty() && std::isupper(static_cast<unsigned char>(letter)))
+			{
+				const bool afterSmall = std::islower(static_cast<unsigned char>(current.back())) || std::isdigit(static_cast<unsigned char>(current.back()));
+				const bool runEnds = at + 1 < name.size() && std::islower(static_cast<unsigned char>(name[at + 1])) && std::isupper(static_cast<unsigned char>(current.back()));
+				if (afterSmall || runEnds)
+					flush();
+			}
+			current.push_back(letter);
+		}
+		flush();
+		return words;
+	}
+
+	Json MeaningAnswerToJson(const MeaningAnswer& answer)
+	{
+		Json cards = Json::array();
+		for (const MeaningCard& card : answer.cards)
+			cards.push_back({ { "kind", card.kind }, { "title", card.title }, { "detail", card.detail }, { "path", card.relPath }, { "line", card.line },
+				{ "group", card.group }, { "key", card.key } });
+		return { { "question", answer.question }, { "entry", answer.entry }, { "subject", answer.subject }, { "summary", answer.summary },
+			{ "cards", cards }, { "picture", answer.picture }, { "pictureTarget", answer.pictureTarget }, { "next", answer.next },
+			{ "text", answer.text }, { "understood", answer.understood } };
+	}
+
+	MeaningAnswer MeaningAnswerFromJson(const Json& json)
+	{
+		MeaningAnswer answer;
+		answer.question = json.value("question", "");
+		answer.entry = json.value("entry", "");
+		answer.subject = json.value("subject", "");
+		answer.summary = json.value("summary", "");
+		for (const Json& card : json.value("cards", Json::array()))
+			answer.cards.push_back({ card.value("kind", ""), card.value("title", ""), card.value("detail", ""), card.value("path", ""),
+				card.value("line", 0), card.value("group", ""), card.value("key", "") });
+		answer.picture = json.value("picture", "");
+		answer.pictureTarget = json.value("pictureTarget", "");
+		for (const Json& next : json.value("next", Json::array()))
+			if (next.is_string())
+				answer.next.push_back(next.get<std::string>());
+		answer.text = json.value("text", "");
+		answer.understood = json.value("understood", true);
+		return answer;
+	}
+
+	Phrasebook::Phrasebook()
+	{
+		const Json book = Json::parse(kBuiltInPhrasebook, nullptr, false);
+		if (book.is_object())
+			Merge(book, "built-in");
+		else
+			Log(LogLevel::Error, "The built-in phrasebook does not parse");
+	}
+
+	void Phrasebook::Merge(const Json& book, const std::string& source)
+	{
+		const Json words = book.value("synonyms", Json::object());
+		for (auto item = words.begin(); item != words.end(); ++item)
+			for (const Json& word : item.value())
+				if (word.is_string())
+					synonyms[MeaningStem(item.key())].push_back(MeaningStem(word.get<std::string>()));
+		for (const Json& json : book.value("entries", Json::array()))
+		{
+			PhraseEntry entry = EntryFromJson(json, source);
+			if (entry.id.empty() || entry.patterns.empty() || entry.command.empty())
+				continue;
+			const auto same = std::find_if(entries.begin(), entries.end(), [&](const PhraseEntry& other) { return other.id == entry.id; });
+			if (same != entries.end())
+				*same = std::move(entry);   // the team's or yours replaces the built-in one
+			else
+				entries.push_back(std::move(entry));
+		}
+	}
+
+	bool Phrasebook::MergeFile(const std::filesystem::path& file, const std::string& source)
+	{
+		std::ifstream stream(file, std::ios::binary);
+		if (!stream)
+			return false;
+		std::stringstream text;
+		text << stream.rdbuf();
+		const Json book = Json::parse(text.str(), nullptr, false);
+		if (!book.is_object())
+		{
+			Log(LogLevel::Warning, "The phrasebook " + file.string() + " is not valid JSON; it is left out");
+			return false;
+		}
+		Merge(book, source);
+		return true;
+	}
+
+	std::optional<Phrasebook::Match> Phrasebook::Find(const std::string& question) const
+	{
+		const std::string text = NormalQuestion(question);
+		if (text.empty())
+			return std::nullopt;
+		std::optional<Match> best;
+		for (const PhraseEntry& entry : entries)
+			for (const std::string& pattern : entry.patterns)
+			{
+				std::smatch found;
+				try
+				{
+					if (!std::regex_match(text, found, PatternRegex(pattern)))
+						continue;
+				}
+				catch (const std::regex_error&)
+				{
+					continue;   // a pattern the team wrote badly is skipped, never fatal
+				}
+				const std::string subject = found.size() > 1 ? CleanSubject(found[1].str()) : std::string();
+				if (pattern.find("{x}") != std::string::npos && subject.empty())
+					continue;
+				const int strength = static_cast<int>(text.size() - (found.size() > 1 ? found[1].length() : 0));
+				if (!best || strength > best->strength)
+					best = Match{ &entry, subject, strength };
+			}
+		return best;
+	}
+
+	bool Phrasebook::Teach(const std::filesystem::path& file, const std::string& pattern, const std::string& command, const std::string& argument,
+		const std::string& slot)
+	{
+		Json book = Json::object();
+		{
+			std::ifstream stream(file, std::ios::binary);
+			std::stringstream text;
+			text << stream.rdbuf();
+			const Json saved = Json::parse(text.str(), nullptr, false);
+			if (saved.is_object())
+				book = saved;
+		}
+		if (!book.contains("entries") || !book["entries"].is_array())
+			book["entries"] = Json::array();
+		Json arguments = Json::object();
+		if (!argument.empty())
+			arguments[argument] = "{x}";
+		book["entries"].push_back({ { "id", "taught-" + std::to_string(book["entries"].size() + 1) }, { "patterns", Json::array({ Lower(pattern) }) },
+			{ "slot", slot }, { "command", command }, { "arguments", arguments } });
+		std::error_code error;
+		std::filesystem::create_directories(file.parent_path(), error);
+		std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+		stream << book.dump(1);
+		return static_cast<bool>(stream);
+	}
+
+	std::vector<MeaningCard> CardsFromCommand(const Json& data, const std::string& text, const std::string& defaultKind)
+	{
+		std::vector<MeaningCard> cards;
+		// Data first: any object with a path is a card; the key it sat under is its group.
+		const std::function<void(const Json&, const std::string&)> walk = [&](const Json& value, const std::string& group)
+		{
+			if (value.is_array())
+			{
+				for (const Json& item : value)
+					walk(item, group);
+				return;
+			}
+			if (!value.is_object())
+				return;
+			if (value.contains("path") && value["path"].is_string())
+			{
+				MeaningCard card;
+				card.relPath = value["path"].get<std::string>();
+				card.line = value.value("line", 0);
+				card.kind = value.value("kind", defaultKind);
+				card.title = value.value("name", value.value("qualified_name", value.value("heading", card.relPath)));
+				card.group = group;
+				card.detail = card.relPath + (card.line > 0 ? ":" + std::to_string(card.line) : "");
+				if (const double confidence = value.value("confidence", 1.0); confidence < 0.8)
+					card.detail += "  ·  uncertain, " + std::to_string(static_cast<int>(confidence * 100.0)) + "%";
+				card.key = KeyFor(card.kind, card.title == card.relPath ? std::string() : card.title, card.relPath);
+				cards.push_back(std::move(card));
+				return;
+			}
+			for (auto item = value.begin(); item != value.end(); ++item)
+				walk(item.value(), item.key());
+		};
+		if (!data.is_null())
+			walk(data, "");
+		if (!cards.empty())
+			return cards;
+		// Then the text: "# Heading" lines, "## path:line heading" document hits, "[kind] name  path:line  (extra)" lines.
+		static const std::regex document(R"(^## ([^\s:]+):(\d+)\s*(.*)$)");
+		static const std::regex line(R"(^(.*?\S)\s{2,}([^\s:]+\.[A-Za-z0-9]+):(\d+)\s*(.*)$)");
+		std::istringstream lines(text);
+		std::string row;
+		std::string group;
+		while (std::getline(lines, row))
+		{
+			if (StartsWith(row, "# "))
+			{
+				group = Trim(row.substr(2));
+				continue;
+			}
+			std::smatch found;
+			if (std::regex_match(row, found, document))
+			{
+				// find_text gives "## path:line" then the lines around it, the hit marked ">": a line card titled by it.
+				const bool textHit = defaultKind == "line";
+				const std::string heading = Trim(found[3].str());
+				cards.push_back({ textHit ? "line" : "doc", heading.empty() ? found[1].str() : heading, found[1].str() + ":" + found[2].str(), found[1].str(),
+					std::stoi(found[2].str()), textHit ? "Lines" : "Docs", "file:" + found[1].str() + (textHit ? "@code:" + found[2].str() : std::string()) });
+				continue;
+			}
+			if (defaultKind == "line" && StartsWith(row, ">") && !cards.empty() && cards.back().kind == "line")
+			{
+				const std::size_t bar = row.find('|');
+				if (bar != std::string::npos && !Trim(row.substr(bar + 1)).empty())
+					cards.back().title = Trim(row.substr(bar + 1));
+				continue;
+			}
+			if (!std::regex_match(row, found, line))
+				continue;
+			MeaningCard card;
+			std::string name = Trim(found[1].str());
+			card.kind = defaultKind;
+			if (const std::size_t space = name.find(' '); space != std::string::npos && kKinds.count(name.substr(0, space)) > 0)
+			{
+				card.kind = name.substr(0, space);
+				name = Trim(name.substr(space + 1));
+			}
+			card.title = name;
+			card.relPath = found[2].str();
+			card.line = std::stoi(found[3].str());
+			card.group = group;
+			card.detail = card.relPath + ":" + found[3].str() + (found[4].length() > 0 ? "  ·  " + Trim(found[4].str()) : "");
+			card.key = KeyFor(card.kind, card.title, card.relPath);
+			cards.push_back(std::move(card));
+		}
+		return cards;
+	}
+
+	MeaningSearch::MeaningSearch(Database& database, const CommandRegistry& commands, std::string repositoryId, std::filesystem::path root)
+		: database(database), commands(commands), repositoryId(std::move(repositoryId)), root(std::move(root))
+	{
+	}
+
+	// Every definition's words, once per index: what the ranker reads, plus how rare each word is and which words keep
+	// company (the word map: "backend" with "device" and "registry"). Built again when the index changes size.
+	void MeaningSearch::Load()
+	{
+		Connection& connection = database.ForThisThread();
+		Statement counted = connection.Prepare("SELECT COUNT(*) FROM symbols WHERE repo_id = ?");
+		counted.Bind(1, repositoryId);
+		const std::int64_t count = counted.Step() ? counted.Int(0) : 0;
+		if (count == loadedCount)
+			return;
+		loadedCount = count;
+		named.clear();
+		weight.clear();
+		company.clear();
+		Statement row = connection.Prepare("SELECT s.name, s.qualified_name, s.kind, f.rel_path, s.start_line FROM symbols s JOIN files f ON f.id = s.file_id "
+			"WHERE s.repo_id = ? AND s.is_definition = 1");
+		row.Bind(1, repositoryId);
+		std::unordered_map<std::string, int> seen;
+		std::unordered_map<std::string, std::unordered_map<std::string, int>> pairs;
+		while (row.Step())
+		{
+			Named entry{ row.Text(0), row.Text(1), row.Text(2), row.Text(3), static_cast<int>(row.Int(4)), {}, {} };
+			entry.words = NameWords(entry.qualified);
+			entry.pathWords = NameWords(entry.relPath);
+			std::set<std::string> distinct(entry.words.begin(), entry.words.end());
+			for (const std::string& word : distinct)
+				++seen[word];
+			if (distinct.size() <= 6)
+				for (const std::string& first : distinct)
+					for (const std::string& second : distinct)
+						if (first != second)
+							++pairs[first][second];
+			named.push_back(std::move(entry));
+		}
+		const double total = static_cast<double>((std::max)(std::size_t(1), named.size()));
+		for (const auto& [word, times] : seen)
+			weight[word] = std::log(total / (1.0 + times)) + 1.0;
+		for (auto& [word, partners] : pairs)
+		{
+			std::vector<std::pair<int, std::string>> ranked;
+			for (const auto& [partner, times] : partners)
+				if (times >= 3 && seen[partner] < total / 20.0)
+					ranked.push_back({ times, partner });
+			std::sort(ranked.rbegin(), ranked.rend());
+			for (std::size_t index = 0; index < ranked.size() && index < 3; ++index)
+				company[word].push_back(ranked[index].second);
+		}
+	}
+
+	std::vector<MeaningCard> MeaningSearch::Rank(const std::string& words, const Phrasebook& book, std::size_t most)
+	{
+		std::scoped_lock lock(mutex);
+		Load();
+		// The asked words (weight 1), their synonyms (0.6) and the words they keep company with (0.3).
+		std::map<std::string, double> terms;
+		std::vector<std::string> asked;
+		for (const std::string& word : NameWords(words))
+			if (kStopWords.count(word) == 0 && word.size() > 1)
+			{
+				asked.push_back(word);
+				terms[word] = 1.0;
+			}
+		if (asked.empty())
+			return {};
+		for (const std::string& word : asked)
+		{
+			for (const auto& [head, list] : book.Synonyms())
+			{
+				const bool isHead = head == word;
+				const bool inList = std::find(list.begin(), list.end(), word) != list.end();
+				if (!isHead && !inList)
+					continue;
+				if (!isHead)
+					terms.emplace(head, 0.6);
+				for (const std::string& other : list)
+					terms.emplace(other, 0.6);
+			}
+			if (const auto found = company.find(word); found != company.end())
+				for (const std::string& partner : found->second)
+					terms.emplace(partner, 0.3);
+		}
+		struct Scored { const Named* entry; double score; std::set<std::string> matched; };
+		std::vector<Scored> scored;
+		for (const Named& entry : named)
+		{
+			double score = 0.0;
+			std::set<std::string> matched;
+			for (const auto& [term, termWeight] : terms)
+			{
+				double best = 0.0;
+				for (const std::string& word : entry.words)
+				{
+					if (word == term)
+						best = (std::max)(best, 1.0);
+					else if (term.size() >= 4 && word.size() >= 4 && (StartsWith(word, term) || StartsWith(term, word)))
+						best = (std::max)(best, 0.7);
+				}
+				for (const std::string& word : entry.pathWords)
+					if (word == term)
+						best = (std::max)(best, 0.4);
+				if (best > 0.0)
+				{
+					const auto rare = weight.find(term);
+					score += termWeight * best * (rare == weight.end() ? 2.0 : rare->second);
+					if (termWeight >= 1.0)
+						matched.insert(term);
+				}
+			}
+			if (score <= 0.0)
+				continue;
+			if (matched.size() == asked.size() && asked.size() > 1)
+				score *= 1.5;   // every asked word, not just one of them
+			if (entry.kind == "function" || entry.kind == "method" || entry.kind == "class" || entry.kind == "struct")
+				score *= 1.1;
+			else if (entry.kind == "field" || entry.kind == "macro" || entry.kind == "variable")
+				score *= 0.8;
+			scored.push_back({ &entry, score, std::move(matched) });
+		}
+		std::sort(scored.begin(), scored.end(), [](const Scored& left, const Scored& right) { return left.score > right.score; });
+
+		// The best names, then the files and folders they gather in.
+		std::vector<MeaningCard> cards;
+		std::map<std::string, double> files;
+		std::map<std::string, double> folders;
+		for (std::size_t index = 0; index < scored.size() && index < 60; ++index)
+		{
+			const Scored& hit = scored[index];
+			files[hit.entry->relPath] += hit.score;
+			const std::size_t slash = hit.entry->relPath.rfind('/');
+			folders[slash == std::string::npos ? std::string(".") : hit.entry->relPath.substr(0, slash)] += hit.score;
+			if (cards.size() < most)
+			{
+				std::string why;
+				for (const std::string& word : hit.matched)
+					why += (why.empty() ? "" : ", ") + word;
+				cards.push_back({ hit.entry->kind, hit.entry->qualified, hit.entry->relPath + ":" + std::to_string(hit.entry->line)
+					+ (why.empty() ? "  ·  related words" : "  ·  " + why), hit.entry->relPath, hit.entry->line, "Names", "symbol:" + hit.entry->qualified });
+			}
+		}
+		const auto top = [](const std::map<std::string, double>& scores, std::size_t count)
+		{
+			std::vector<std::pair<double, std::string>> ranked;
+			for (const auto& [name, score] : scores)
+				ranked.push_back({ score, name });
+			std::sort(ranked.rbegin(), ranked.rend());
+			ranked.resize((std::min)(ranked.size(), count));
+			return ranked;
+		};
+		for (const auto& [score, path] : top(files, 4))
+			cards.push_back({ "file", path.substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1), path, path, 0, "Files", "file:" + path });
+		for (const auto& [score, folder] : top(folders, 2))
+			cards.push_back({ "folder", folder, "where most of the matching names live", "", 0, "Folders", "module:" + folder });
+		return cards;
+	}
+
+	std::string MeaningSearch::ResolveSymbol(const std::string& subject, std::string* relPath, int* line)
+	{
+		Connection& connection = database.ForThisThread();
+		Statement row = connection.Prepare("SELECT s.qualified_name, f.rel_path, s.start_line FROM symbols s JOIN files f ON f.id = s.file_id "
+			"WHERE s.repo_id = ? AND (s.qualified_name = ? COLLATE NOCASE OR s.name = ? COLLATE NOCASE) "
+			"ORDER BY s.is_definition DESC, length(s.qualified_name) LIMIT 1");
+		row.Bind(1, repositoryId).Bind(2, subject).Bind(3, subject);
+		if (row.Step())
+		{
+			if (relPath != nullptr)
+				*relPath = row.Text(1);
+			if (line != nullptr)
+				*line = static_cast<int>(row.Int(2));
+			return row.Text(0);
+		}
+		return {};
+	}
+
+	std::string MeaningSearch::ResolveFile(const std::string& subject)
+	{
+		Connection& connection = database.ForThisThread();
+		Statement row = connection.Prepare("SELECT rel_path FROM files WHERE repo_id = ? AND (rel_path = ? OR rel_path LIKE ? OR rel_path LIKE ?) "
+			"ORDER BY (rel_path = ?) DESC, length(rel_path) LIMIT 1");
+		row.Bind(1, repositoryId).Bind(2, subject).Bind(3, "%/" + subject).Bind(4, "%" + subject + "%").Bind(5, subject);
+		return (row.Step() ? row.Text(0) : std::string());
+	}
+
+	MeaningAnswer MeaningSearch::RunEntry(const PhraseEntry& entry, const std::string& subject, const std::string& question, const Phrasebook& book)
+	{
+		MeaningAnswer answer;
+		answer.question = question;
+		answer.entry = entry.id;
+		std::string resolved = subject;
+		if (entry.slot == "symbol" || entry.slot == "class")
+		{
+			resolved = ResolveSymbol(subject, nullptr, nullptr);
+			if (resolved.empty())
+			{
+				// Not a name the index knows: the meaning ranker's best function or class, said plainly.
+				for (const MeaningCard& card : Rank(subject, book, 6))
+					if (card.group == "Names" && (card.kind != "field" && card.kind != "macro"))
+					{
+						resolved = card.title;
+						answer.summary = "No name `" + subject + "`; the closest is `" + resolved + "`. ";
+						break;
+					}
+			}
+			if (resolved.empty())
+			{
+				answer.summary = "No name like `" + subject + "` in the index.";
+				answer.cards = Rank(subject, book);
+				answer.entry = "meaning";
+				if (!answer.cards.empty())
+					answer.summary += " These are the names that mean something close:";
+				return answer;
+			}
+		}
+		else if (entry.slot == "file")
+		{
+			resolved = ResolveFile(subject);
+			if (resolved.empty())
+			{
+				answer.summary = "No file like `" + subject + "` in the index.";
+				return answer;
+			}
+		}
+		answer.subject = resolved;
+
+		if (entry.command == "meaning")
+			answer.cards = Rank(resolved.empty() ? question : resolved, book);
+		else if (entry.command == "help")
+		{
+			answer.summary = "Ask in your own words; these are the shapes answered from the index, without a model:";
+			for (const PhraseEntry& shape : book.Entries())
+				if (!shape.patterns.empty() && shape.id != "help")
+				{
+					// A pattern read as a sentence: [optional] words kept, (a|b) as its first choice.
+					std::string example;
+					bool skipping = false;
+					for (const char letter : shape.patterns.front())
+					{
+						if (letter == '[' || letter == ']' || letter == '(')
+							continue;
+						if (letter == '|')
+							skipping = true;
+						else if (letter == ')')
+							skipping = false;
+						else if (!skipping)
+							example.push_back(letter);
+					}
+					ReplaceAll(example, "{x}", shape.slot == "file" ? "<file>" : shape.slot == "branch" ? "<branch>" : "<name>");
+					answer.cards.push_back({ "question", example, shape.source, "", 0, "You can ask", "ask:" + example });
+				}
+		}
+		else if (entry.command == "page" || entry.command == "stats")
+		{
+			const std::string kind = entry.command == "stats" ? "overview" : Filled(entry.arguments, resolved).value("kind", "overview");
+			const AtlasPage page = ReadAtlasPage(database, repositoryId, root, kind, kind == "overview" ? std::string() : resolved, 0.5);
+			if (!page.error.empty())
+				answer.summary = page.error;
+			else
+			{
+				answer.summary = "**" + page.title + "**" + (page.subtitle.empty() ? "" : " · " + page.subtitle);
+				for (std::size_t index = 0; index < page.sentences.size() && index < 3 && entry.command != "stats"; ++index)
+					answer.summary += "\n\n" + page.sentences[index];
+				for (const AtlasSection& section : page.sections)
+					for (std::size_t index = 0; index < section.rows.size() && index < 5 && entry.command != "stats"; ++index)
+					{
+						const AtlasRow& row = section.rows[index];
+						const std::string rowKind = row.kind == "module" ? "folder" : row.kind;
+						answer.cards.push_back({ rowKind, row.label, row.detail.empty() ? row.meta : row.detail, row.relPath, row.line, section.title,
+							row.kind + ":" + row.name });
+					}
+			}
+		}
+		else
+		{
+			const CommandCaller caller{ "chat:offline", CommandTier::Navigate, {}, {} };
+			const CommandResult result = commands.Run(entry.command, Filled(entry.arguments, resolved), caller);
+			if (!result.error.empty())
+			{
+				answer.summary = result.error;
+				return answer;
+			}
+			answer.text = result.text;
+			const std::string defaultKind = entry.command == "find_text" ? "line" : entry.command == "search_docs" ? "doc" : "function";
+			answer.cards = CardsFromCommand(result.data, result.text, defaultKind);
+		}
+		if (!entry.filter.empty())
+			std::erase_if(answer.cards, [&](const MeaningCard& card) { return Lower(card.relPath).find(entry.filter) == std::string::npos; });
+		if (answer.cards.size() > 40)
+			answer.cards.resize(40);
+
+		// The first line, from the entry's own words.
+		const std::size_t count = answer.cards.size();
+		std::string say = count == 0 && !entry.none.empty() ? entry.none : entry.say;
+		const std::string first = answer.cards.empty() ? std::string() : answer.cards.front().title;
+		ReplaceAll(say, "{x}", resolved);
+		ReplaceAll(say, "{n}", std::to_string(count));
+		ReplaceAll(say, "{first}", first);
+		ReplaceAll(say, "{functions}", Plural(count, "function", "functions"));
+		ReplaceAll(say, "{callers}", Plural(count, "caller", "callers"));
+		ReplaceAll(say, "{places}", Plural(count, "place", "places"));
+		ReplaceAll(say, "{lines}", Plural(count, "line", "lines"));
+		ReplaceAll(say, "{tests}", Plural(count, "test", "tests"));
+		if (!say.empty())
+			answer.summary += (answer.summary.empty() || answer.summary.back() == ' ' ? "" : "\n\n") + say;
+		if (entry.command == "meaning" && count > 0 && answer.summary.empty())
+			answer.summary = "Answered from the index by meaning: the names whose words fit `" + resolved + "`, then the files and folders they gather in.";
+		if (!entry.picture.empty())
+		{
+			answer.picture = entry.picture;
+			answer.pictureTarget = entry.picture == "module_map" || entry.picture == "include_cycles" ? std::string() : resolved;
+		}
+		for (std::string next : entry.next)
+		{
+			if (next.find("{first}") != std::string::npos && first.empty())
+				continue;
+			ReplaceAll(next, "{x}", resolved);
+			ReplaceAll(next, "{first}", first);
+			answer.next.push_back(next);
+		}
+		return answer;
+	}
+
+	MeaningAnswer MeaningSearch::Answer(const std::string& question, const Phrasebook& book)
+	{
+		const std::optional<Phrasebook::Match> match = book.Find(question);
+		if (match)
+			return RunEntry(*match->entry, match->subject, question, book);
+		// No shape fits: the whole question by meaning. Nothing then: say so and offer to teach it.
+		MeaningAnswer answer;
+		answer.question = question;
+		answer.entry = "meaning";
+		answer.cards = Rank(question, book);
+		if (answer.cards.empty())
+		{
+			answer.understood = false;
+			answer.summary = "Nothing in the index fits that, and no question shape matches it. Teach it once and it is answered from now on.";
+			answer.next = { "help" };
+			return answer;
+		}
+		answer.summary = "No question shape fits exactly, so this is by meaning: the names whose words fit, then their files and folders.";
+		answer.next = { "who calls " + answer.cards.front().title, "how does " + answer.cards.front().title + " work" };
+		return answer;
+	}
+
+	Phrasebook LoadPhrasebook(const std::filesystem::path& root, const std::filesystem::path& dataFolder)
+	{
+		Phrasebook book;
+		if (!root.empty())
+			book.MergeFile(root / ".redsquirrel" / "phrasebook.json", "team");
+		if (!dataFolder.empty())
+			book.MergeFile(dataFolder / "phrasebook.json", "yours");
+		return book;
+	}
+
+	void AddAskCommand(CommandRegistry& registry, Database& database, const std::string& repositoryId, const std::filesystem::path& root,
+		const std::filesystem::path& dataFolder)
+	{
+		auto search = std::make_shared<MeaningSearch>(database, registry, repositoryId, root);
+		registry.Add({ "code", "ask", "Answer a question about the code from the index alone, without a model: who calls, where is, what breaks, "
+			"where something is handled. Gives a short answer and the places it is about.",
+			{ CommandParameter{ "question", ParameterKind::Text, "The question in your own words, e.g. 'who calls Axis::Home' or 'where is homing reset handled'",
+				true, {}, {}, {}, {} } },
+			CommandTier::Navigate, [search, root, dataFolder](const Json& arguments)
+			{
+				const Phrasebook book = LoadPhrasebook(root, dataFolder);
+				const MeaningAnswer answer = search->Answer(arguments["question"].get<std::string>(), book);
+				std::string text = answer.summary + "\n";
+				std::string group;
+				for (const MeaningCard& card : answer.cards)
+				{
+					if (card.group != group && !card.group.empty())
+						text += "# " + card.group + "\n";
+					group = card.group;
+					text += (card.kind.empty() ? "" : card.kind + " ") + card.title + (card.detail.empty() ? "" : "  " + card.detail) + "\n";
+				}
+				if (!answer.next.empty())
+				{
+					text += "# Ask next\n";
+					for (const std::string& next : answer.next)
+						text += next + "\n";
+				}
+				CommandResult result;
+				result.text = text;
+				result.data = MeaningAnswerToJson(answer);
+				return result;
+			} });
+	}
+}

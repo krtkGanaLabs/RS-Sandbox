@@ -93,6 +93,8 @@ add_library(RSCore STATIC
     Review/RedSquirrelReviewBrief.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelAtlasWriter.cpp
+    Chat/RedSquirrelMeaningSearch.cpp
+    Chat/RedSquirrelMeaningPhrases.cpp
     Overview/RedSquirrelProfile.cpp
     Overview/RedSquirrelReport.cpp
     Retrieval/RedSquirrelContextBuilder.cpp
@@ -223,6 +225,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelReviewTests.cpp
         Tests/RedSquirrelNotesTests.cpp
         Tests/RedSquirrelAtlasWriterTests.cpp
+        Tests/RedSquirrelMeaningSearchTests.cpp
         Tests/RedSquirrelRemoteToolsTests.cpp
         Tests/RedSquirrelLocalModelTests.cpp
         Tests/RedSquirrelQuickModelTests.cpp

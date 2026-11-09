@@ -1,0 +1,157 @@
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+
+#include "RSCore.h"
+#include "RedSquirrelCodeCommands.h"
+#include "RedSquirrelCommandRegistry.h"
+#include "RedSquirrelGraphQueries.h"
+#include "RedSquirrelMeaningSearch.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelSearch.h"
+
+using namespace redsquirrel;
+
+TEST(RedSquirrelMeaningSearch, NamesSplitIntoWordsTheWayPeopleSayThem)
+{
+	EXPECT_EQ(NameWords("ResetHoming"), (std::vector<std::string>{ "reset", "hom" }));
+	EXPECT_EQ(NameWords("reset_homing"), (std::vector<std::string>{ "reset", "hom" }));
+	EXPECT_EQ(NameWords("HTTPServer::Start"), (std::vector<std::string>{ "http", "server", "start" }));
+	EXPECT_EQ(MeaningStem("axes"), "axe");   // close enough to meet "axe" and "axes"; "axis" is a synonym away
+	EXPECT_EQ(MeaningStem("Callbacks"), "callback");
+}
+
+TEST(RedSquirrelMeaningSearch, TheBookMatchesQuestionShapesAndTakesTheSubject)
+{
+	const Phrasebook book;
+	EXPECT_GE(book.Entries().size(), 30u);
+	auto match = book.Find("Who calls `Axis::Home`?");
+	ASSERT_TRUE(match);
+	EXPECT_EQ(match->entry->id, "callers");
+	EXPECT_EQ(match->subject, "axis::home");
+	match = book.Find("please, where is the homing reset handled");
+	ASSERT_TRUE(match);
+	EXPECT_EQ(match->entry->id, "where_handled");
+	EXPECT_EQ(match->subject, "homing reset");
+	match = book.Find("what breaks if I change Axis::Home");
+	ASSERT_TRUE(match);
+	EXPECT_EQ(match->entry->id, "impact");
+	match = book.Find("where is LinearAxis called from");
+	ASSERT_TRUE(match);
+	EXPECT_EQ(match->entry->id, "callers");
+	EXPECT_EQ(match->subject, "linearaxis");
+	EXPECT_FALSE(book.Find(""));
+
+	// The team's book replaces a built-in shape by id and adds its own.
+	Phrasebook team;
+	team.Merge(Json::parse(R"({ "synonyms": { "bond": ["weld", "attach"] }, "entries": [
+		{ "id": "nozzle", "patterns": ["which nozzle is {x}"], "slot": "text", "command": "search_symbols", "arguments": { "query": "{x}" } } ] })"), "team");
+	match = team.Find("which nozzle is N3");
+	ASSERT_TRUE(match);
+	EXPECT_EQ(match->entry->source, "team");
+	EXPECT_EQ(team.Synonyms().at("bond").size(), 2u);
+}
+
+TEST(RedSquirrelMeaningSearch, CommandTextAndDataBothBecomeCards)
+{
+	const std::vector<MeaningCard> fromText = CardsFromCommand(nullptr,
+		"# Derived\nllm_graph_input_embd  src/llama-graph.h:136\n# Symbols\nfunction path_str  ggml/src/ggml-backend-reg.cpp:95\n## README.md:3 Build\nBuild it.\n",
+		"function");
+	ASSERT_EQ(fromText.size(), 3u);
+	EXPECT_EQ(fromText[0].group, "Derived");
+	EXPECT_EQ(fromText[0].line, 136);
+	EXPECT_EQ(fromText[1].kind, "function");
+	EXPECT_EQ(fromText[1].title, "path_str");
+	EXPECT_EQ(fromText[1].key, "symbol:path_str");
+	EXPECT_EQ(fromText[2].kind, "doc");
+	const std::vector<MeaningCard> fromData = CardsFromCommand(Json::parse(
+		R"({ "Axis::Home": [ { "name": "main", "path": "app/main.cpp", "line": 2, "confidence": 0.55 } ] })"), "", "function");
+	ASSERT_EQ(fromData.size(), 1u);
+	EXPECT_EQ(fromData[0].group, "Axis::Home");
+	EXPECT_NE(fromData[0].detail.find("uncertain, 55%"), std::string::npos);
+}
+
+namespace
+{
+	class MeaningTest : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			folder = std::filesystem::temp_directory_path() / "redsquirrel_meaning";
+			std::filesystem::remove_all(folder);
+			std::filesystem::create_directories(folder / "repo" / "motion");
+			std::filesystem::create_directories(folder / "repo" / "tests");
+			std::ofstream(folder / "repo" / "motion" / "Axis.h", std::ios::binary)
+				<< "class Axis { public: void ResetHoming(); void MoveAbsolute(double target); };\n";
+			std::ofstream(folder / "repo" / "motion" / "Axis.cpp", std::ios::binary)
+				<< "#include \"Axis.h\"\nvoid Axis::ResetHoming() {}\nvoid Axis::MoveAbsolute(double target) { ResetHoming(); }\n";
+			std::ofstream(folder / "repo" / "tests" / "AxisTests.cpp", std::ios::binary)
+				<< "#include \"../motion/Axis.h\"\nvoid TestHoming() { Axis axis; axis.ResetHoming(); }\n";
+			CoreSettings settings;
+			settings.storage.databaseFile = folder / "redsquirrel.db";
+			RSCore::Instance().Start(settings);
+			repository = RSCore::Instance().Repositories().Upsert("demo", ToUtf8(folder / "repo"));
+			RSCore::Instance().Indexing().Start(repository.id);
+			for (int attempt = 0; attempt < 200; ++attempt)
+			{
+				const IndexState state = RSCore::Instance().Indexing().State(repository.id);
+				if (!state.running && state.lastRun)
+					break;
+				std::this_thread::sleep_for(std::chrono::milliseconds(25));
+			}
+		}
+
+		void TearDown() override
+		{
+			RSCore::Instance().Stop();
+			std::filesystem::remove_all(folder);
+		}
+
+		std::filesystem::path folder;
+		RepositoryRecord repository;
+	};
+}
+
+TEST_F(MeaningTest, QuestionsAreAnsweredFromTheIndexWithoutAModel)
+{
+	RSCore& core = RSCore::Instance();
+	CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
+	GraphQueries graph(core.GetDatabase(), 0.3);
+	CommandRegistry registry({ repository.id, folder / "repo" }, nullptr);
+	AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
+	MeaningSearch meaning(core.GetDatabase(), registry, repository.id, folder / "repo");
+	const Phrasebook book;
+
+	MeaningAnswer answer = meaning.Answer("who calls ResetHoming", book);
+	EXPECT_EQ(answer.entry, "callers");
+	EXPECT_EQ(answer.subject, "Axis::ResetHoming");
+	EXPECT_GE(answer.cards.size(), 2u);   // MoveAbsolute and the test
+	EXPECT_NE(answer.summary.find("called by"), std::string::npos);
+	EXPECT_EQ(answer.picture, "impact");
+	EXPECT_FALSE(answer.next.empty());
+
+	answer = meaning.Answer("tests for ResetHoming", book);
+	ASSERT_EQ(answer.cards.size(), 1u);
+	EXPECT_EQ(answer.cards[0].title, "TestHoming");
+
+	// By meaning: neither "homing" nor "reset" is a whole name, yet ResetHoming is found first.
+	answer = meaning.Answer("where is homing reset handled", book);
+	EXPECT_EQ(answer.entry, "where_handled");
+	ASSERT_FALSE(answer.cards.empty());
+	EXPECT_EQ(answer.cards[0].title, "Axis::ResetHoming");
+	bool hasFile = false;
+	for (const MeaningCard& card : answer.cards)
+		hasFile = hasFile || card.kind == "file";
+	EXPECT_TRUE(hasFile);
+
+	// A name nobody wrote: the closest one, said plainly.
+	answer = meaning.Answer("who calls ResetHome", book);
+	EXPECT_NE(answer.summary.find("closest"), std::string::npos);
+
+	answer = meaning.Answer("zzqq wibble", book);
+	EXPECT_FALSE(answer.understood);
+}
