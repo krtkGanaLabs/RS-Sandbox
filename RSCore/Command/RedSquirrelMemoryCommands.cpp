@@ -8,6 +8,7 @@
 #include "RedSquirrelHash.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelMemoryStore.h"
+#include "RedSquirrelNotes.h"
 #include "RedSquirrelPaths.h"
 
 namespace redsquirrel
@@ -229,6 +230,55 @@ namespace redsquirrel
 				}
 				if (result.text.empty())
 					result.text = "No handoffs yet";
+				return result;
+			} });
+	
+		// The way in for pages written elsewhere: an agent's answer, a design document, a wiki page. Personal pages stay in
+		// your data folder; team pages go into the repository, so they travel with the code like the shared index.
+		registry.Add({ "memory", "import_page", "Put a Markdown page into the Atlas as a note: an agent's answer, a design document or a "
+			"wiki page. place=personal keeps it for you; place=team writes it to the repository's .redsquirrel/atlas so the team "
+			"has it. A bundle (several pages, as the Atlas exports them) becomes one note per page.",
+			{ { "file", ParameterKind::Text, "A Markdown file, repository-relative or a full path", false, "", {}, {}, {} },
+			  { "text", ParameterKind::Text, "The Markdown itself, when there is no file", false, "", {}, {}, {} },
+			  { "place", ParameterKind::Choice, "personal or team", false, "personal", { "personal", "team" }, {}, {} },
+			  { "title", ParameterKind::Text, "The note's title; empty takes the first # heading", false, "", {}, {}, {} } },
+			CommandTier::Change, [sources](const Json& arguments)
+			{
+				std::string markdown = arguments["text"].get<std::string>();
+				const std::string fileName = arguments["file"].get<std::string>();
+				if (!fileName.empty())
+				{
+					std::filesystem::path file = FromUtf8(fileName);
+					if (file.is_relative())
+						file = sources.root / file;
+					std::ifstream stream(file, std::ios::binary);
+					if (!stream)
+						return CommandResult::Failed("Cannot read " + fileName);
+					std::stringstream content;
+					content << stream.rdbuf();
+					markdown = content.str();
+				}
+				markdown = CleanImported(markdown);
+				if (markdown.find_first_not_of(" \t\r\n") == std::string::npos)
+					return CommandResult::Failed("Nothing to import: give a file or the text");
+				const bool team = arguments["place"].get<std::string>() == "team";
+				if (!team && sources.dataFolder.empty())
+					return CommandResult::Failed("No data folder here for personal notes; use place=team");
+				NoteStore notes(team ? sources.root / ".redsquirrel" / "atlas" : sources.dataFolder / "Notes" / sources.repositoryId);   // ids are plain hex, as the app names the folder
+				std::vector<BundlePage> pages = SplitBundle(markdown);
+				if (pages.empty())
+					pages.push_back({ arguments["title"].get<std::string>(), markdown });
+				CommandResult result;
+				result.data = Json::array();
+				for (const BundlePage& page : pages)
+				{
+					const std::string id = notes.Save("imported", page.markdown, page.title);
+					if (id.empty())
+						return CommandResult::Failed("Could not write the note into " + ToUtf8(notes.Folder()));
+					result.data.push_back({ { "id", id }, { "title", page.title }, { "place", team ? "team" : "personal" } });
+					result.text += "Imported \"" + (page.title.empty() ? id : page.title) + "\" as " + (team ? "a team page" : "a personal note")
+						+ " (open it as note:" + id + ")\n";
+				}
 				return result;
 			} });
 	}

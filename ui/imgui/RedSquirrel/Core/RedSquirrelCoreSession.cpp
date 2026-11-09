@@ -80,7 +80,7 @@ namespace redsquirrel
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");   // the notebook line runs flows too
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
-		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root });
+		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddUiCommands(*commands, uiRequests, root);
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
 			if (key == "log_detail" && activity)   // the rest is read where it is used

@@ -5,6 +5,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelMemoryCommands.h"
+#include "RedSquirrelNotes.h"
 #include "RedSquirrelPaths.h"
 
 using namespace redsquirrel;
@@ -25,7 +26,7 @@ namespace
 			core.Start(settings);
 			repository = core.Repositories().Upsert("demo", ToUtf8(folder / "repo"));
 			commands = std::make_unique<CommandRegistry>(CommandScope{ repository.id, folder / "repo" }, nullptr);
-			AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, folder / "repo" });
+			AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, folder / "repo", folder / "data" });
 		}
 
 		void TearDown() override
@@ -97,4 +98,30 @@ TEST_F(MemoryCommandsTest, AHandoffNamesTheFilesThatChangedSince)
 	EXPECT_NE(loaded.text.find("# Homing rework\nFrom claude"), std::string::npos);
 	EXPECT_NE(loaded.text.find("- motion/Axis.cpp (changed since)"), std::string::npos);
 	EXPECT_NE(Run("handoffs", Json::object(), CommandTier::Navigate).text.find("Homing rework  (claude)"), std::string::npos);
+}
+
+TEST_F(MemoryCommandsTest, PagesFromElsewhereLandInTheAtlasPersonalOrTeam)
+{
+	// A design document from the repository, for you; an agent's answer in a fence, for the team.
+	Write("docs/Design.md", "# Design decisions\n\nWhy the index runs first.\n");
+	CommandResult result = Run("import_page", { { "file", "docs/Design.md" } });
+	ASSERT_TRUE(result.error.empty()) << result.error;
+	ASSERT_EQ(result.data.size(), 1u);
+	const NoteStore personal(folder / "data" / "Notes" / repository.id);
+	ASSERT_EQ(personal.List().size(), 1u);
+	EXPECT_EQ(personal.List().front().title, "Design decisions");
+
+	result = Run("import_page", { { "text", "Here is the page:\n```markdown\n# Review of x\n\nLooks fine.\n```" }, { "place", "team" } });
+	ASSERT_TRUE(result.error.empty()) << result.error;
+	const NoteStore team(folder / "repo" / ".redsquirrel" / "atlas");
+	ASSERT_EQ(team.List().size(), 1u);
+	EXPECT_EQ(team.List().front().title, "Review of x");
+
+	// An exported bundle comes back as one note per page.
+	const std::string bundle = BundleMarkdown("Atlas", { { "One", "# One\n\nfirst" }, { "Two", "# Two\n\nsecond" } });
+	result = Run("import_page", { { "text", bundle } });
+	ASSERT_TRUE(result.error.empty()) << result.error;
+	EXPECT_EQ(result.data.size(), 2u);
+	EXPECT_EQ(personal.List().size(), 3u);
+	EXPECT_FALSE(Run("import_page", { { "text", "  " } }).error.empty());
 }
