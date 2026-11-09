@@ -77,6 +77,9 @@ namespace redsquirrel
 	bool Switch(const RedSquirrelTheme& theme, const char* id, bool* value, bool enabled = true, float size = 1.0f, Token onTone = Token::Success,
 		const char* knobIcon = nullptr, bool offTinted = false);
 
+	// A card to pick one of a few choices: a title and a sentence, tinted and outlined when chosen.
+	bool ChoiceCard(const RedSquirrelTheme& theme, const char* id, const char* title, const char* text, bool selected, float width);
+
 	// A row of a settings list: the title, one muted line under it, and a switch at the right edge.
 	bool SwitchRow(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, bool* value, bool enabled = true);
 

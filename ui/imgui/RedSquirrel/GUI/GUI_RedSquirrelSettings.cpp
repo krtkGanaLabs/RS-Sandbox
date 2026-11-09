@@ -421,6 +421,37 @@ namespace redsquirrel
 			bridge.GetProviders();   // reloads the saved list into the table
 		}
 		ImGui::EndDisabled();
+
+		// Connections: is each model reachable from here, at a glance.
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
+		SectionTitle(theme, "Connections");
+		if (BeginFlatCard(theme, "##connections"))
+		{
+			const auto dotRow = [&](Token tone, const std::string& text, const char* button, const std::function<void()>& press)
+			{
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextColored(ToVec4(theme.Get(tone)), ICON_FA_CIRCLE);
+				ImGui::SameLine();
+				ImGui::TextUnformatted(text.c_str());
+				if (button != nullptr)
+				{
+					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(button).x - ImGui::GetStyle().FramePadding.x * 2.0f);
+					if (ImGui::SmallButton(button) && press)
+						press();
+				}
+			};
+			for (const ProviderRow& provider : providers)
+				dotRow(provider.hasKey ? Token::Success : Token::TextMuted,
+					provider.name + " · " + (provider.hasKey ? "key set" : provider.apiKeyEnv.empty() ? "no key needed" : provider.apiKeyEnv + " not set"),
+					"Check", [this] { bridge.GetProviders(); });
+			const LocalModelServer::Status local = bridge.LocalModelState();
+			dotRow(local == LocalModelServer::Status::Running ? Token::Success : local == LocalModelServer::Status::Failed ? Token::Error : Token::TextMuted,
+				std::string("Local model (llama-server) · ") + LocalModelStatusName(local),
+				local == LocalModelServer::Status::Running ? "Stop" : "Start",
+				[this, local] { if (local == LocalModelServer::Status::Running) bridge.StopLocalModel(); else bridge.StartLocalModel(); });
+			dotRow(Token::Warning, "Copilot and other agents · Copy for agent: a brief to paste, nothing sent from here", nullptr, nullptr);
+		}
+		EndFlatCard();
 	}
 
 	void GUI_RedSquirrelSettings::SaveModels()
@@ -709,23 +740,36 @@ namespace redsquirrel
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "Where an approved change goes. Files you are editing are never touched.");
 		ImGui::Spacing();
 		const bool inWorkingTree = bridge.ApplyMode() == "working_tree";
-		if (ImGui::RadioButton("Commit it on its own llmgen/ branch", !inWorkingTree))
-			bridge.SetApplyMode("commit");
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    One commit per change; Undo and Redo in the chat move that branch.");
-		if (ImGui::RadioButton("Leave it uncommitted on my branch, for Visual Studio", inWorkingTree))
-			bridge.SetApplyMode("working_tree");
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Review it in Git Changes with Visual Studio's diff, then commit or undo it there.");
+		const float gap = theme.metrics.Space(3);
+		const float available = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(760.0f));
+		const bool sideBySide = available > theme.metrics.Scaled(520.0f);
+		const float cardWidth = sideBySide ? (available - gap) * 0.5f : available;
+		const auto pair = [&](const char* id, const char* firstTitle, const char* firstText, const char* secondTitle, const char* secondText,
+			bool secondChosen, const std::function<void(bool)>& choose)
+		{
+			ImGui::PushID(id);
+			if (ChoiceCard(theme, "##first", firstTitle, firstText, !secondChosen, cardWidth))
+				choose(false);
+			if (sideBySide)
+				ImGui::SameLine(0.0f, gap);
+			if (ChoiceCard(theme, "##second", secondTitle, secondText, secondChosen, cardWidth))
+				choose(true);
+			ImGui::PopID();
+		};
+		SectionTitle(theme, "Approved changes go");
+		pair("##apply", "On their own branch",
+			"Each change is one commit on an llmgen/ branch. Your checkout is never touched; Undo and Redo move that branch.",
+			"Uncommitted, on my branch", "The files change in your checkout, for Visual Studio's Git Changes. You commit or undo them there.",
+			inWorkingTree, [this](bool second) { bridge.SetApplyMode(second ? "working_tree" : "commit"); });
 
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
+		SectionTitle(theme, "Activity log");
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "What was run, by whom, and the outcome. Personal; 'rs log' reads it.");
 		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "Activity log: what was run, by whom, and the outcome. Personal; 'rs log' reads it.");
 		const bool full = bridge.LogDetail() == "full";
-		if (ImGui::RadioButton("Summary", !full))
-			bridge.SetLogDetail("summary");
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Commands and runs with shortened arguments; no code, no answers.");
-		if (ImGui::RadioButton("Full", full))
-			bridge.SetLogDetail("full");
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "    Also whole arguments and answers, which hold code. Sealed so only you on this PC can read them.");
+		pair("##log", "Summary", "Commands and runs with shortened arguments; no code, no answers.",
+			"Full", "Also whole arguments and answers, which hold code. Sealed so only you on this PC can read them.",
+			full, [this](bool second) { bridge.SetLogDetail(second ? "full" : "summary"); });
 	}
 
 	void GUI_RedSquirrelSettings::DrawAppearance(const RedSquirrelTheme& theme)

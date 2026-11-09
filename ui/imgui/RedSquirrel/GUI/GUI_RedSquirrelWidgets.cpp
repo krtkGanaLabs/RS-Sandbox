@@ -583,4 +583,34 @@ namespace redsquirrel
 		ImGui::PopID();
 		return flipped;
 	}
+
+	bool ChoiceCard(const RedSquirrelTheme& theme, const char* id, const char* title, const char* text, bool selected, float width)
+	{
+		ImGui::PushID(id);
+		const float pad = theme.metrics.Scaled(14.0f);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->ChannelsSplit(2);
+		drawList->ChannelsSetCurrent(1);
+		ImGui::SetCursorScreenPos(ImVec2(origin.x + pad, origin.y + pad));
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - pad * 2.0f);
+		ImGui::TextUnformatted(title);
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+		ImGui::TextWrapped("%s", text);
+		ImGui::PopStyleColor();
+		ImGui::PopTextWrapPos();
+		const float bottom = ImGui::GetCursorScreenPos().y + pad - ImGui::GetStyle().ItemSpacing.y;
+		drawList->ChannelsSetCurrent(0);
+		ImGui::SetCursorScreenPos(origin);
+		const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, bottom - origin.y));
+		const bool hovered = ImGui::IsItemHovered();
+		const Rgba fill = selected ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.12f)
+			: hovered ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.05f) : theme.Get(Token::Surface1);
+		drawList->AddRectFilled(origin, ImVec2(origin.x + width, bottom), ToU32(fill), theme.metrics.Scaled(10.0f));
+		drawList->AddRect(origin, ImVec2(origin.x + width, bottom), ToU32(selected ? theme.Get(Token::Accent) : theme.Get(Token::Border)),
+			theme.metrics.Scaled(10.0f), 0, selected ? 1.5f : 1.0f);
+		drawList->ChannelsMerge();
+		ImGui::PopID();
+		return clicked;
+	}
 }
