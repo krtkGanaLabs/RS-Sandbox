@@ -90,7 +90,17 @@ namespace redsquirrel
 		std::string extra;
 		Token accent = Token::Border;   // the outline, e.g. Accent for "changed in review"
 		std::string badge;              // a small chip after the title, e.g. "changed in review"
+		float fade = 1.0f;              // how strongly it is drawn: recent work full, older work fainter (AgeFade)
 	};
+
+	// How strongly the index-th of count items, newest first, is drawn: the newest at full strength, the oldest at
+	// about half, so a list of recent work reads newest to oldest at a glance.
+	float AgeFade(std::size_t index, std::size_t count);
+
+	// A chat or other recent item as a small rounded tablet: title, a muted detail at the right (a time), an optional
+	// badge; selected is outlined in the accent. fade as in AgeFade. True when clicked.
+	bool Tablet(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, const char* badge, bool selected,
+		float fade);
 	// Cards in rows that wrap with the window. Returns the index of the card clicked, or -1.
 	int CardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<GridCard>& cards, float minWidth, ImFont* titleFont = nullptr);
 

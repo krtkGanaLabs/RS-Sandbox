@@ -271,19 +271,50 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(-1.0f);
 		ImGui::InputTextWithHint("##chatSearch", ICON_FA_MAGNIFYING_GLASS "  Search chats", chatQuery.data(), chatQuery.size());
 
+		// Each chat a small tablet. The open one sits on top; the rest by day, newest strongest, older ones fainter.
 		const std::string today = LocalDate(0);
 		const std::string yesterday = LocalDate(1);
+		std::vector<const ConversationRow*> byAge;
+		for (const ConversationRow& row : conversations)
+			byAge.push_back(&row);
+		std::stable_sort(byAge.begin(), byAge.end(), [](const ConversationRow* left, const ConversationRow* right) { return left->updatedAt > right->updatedAt; });
+		const auto fadeOf = [&](const ConversationRow& row)
+		{
+			const auto found = std::find(byAge.begin(), byAge.end(), &row);
+			return AgeFade(static_cast<std::size_t>(found - byAge.begin()), byAge.size());
+		};
+		const auto when = [&](const ConversationRow& row)
+		{
+			return (row.updatedAt.substr(0, 10) == today && row.updatedAt.size() >= 16 ? row.updatedAt.substr(11, 5) : ShortDate(row.updatedAt));
+		};
+		const auto tablet = [&](const ConversationRow& row)
+		{
+			ImGui::PushID(row.id.c_str());
+			const char* badge = chat.RunBadge(row.id);
+			if (Tablet(theme, "##chat", row.title.empty() ? "Untitled" : row.title.c_str(), when(row).c_str(), badge, row.id == chat.ConversationId(),
+				fadeOf(row) * (row.archived ? 0.8f : 1.0f)))
+				chat.OpenConversation(row.id);
+			ImGui::PopID();
+		};
+		const std::string openId = chat.ConversationId();
+		for (const ConversationRow& row : conversations)
+			if (row.id == openId && Contains(row.title, chatQuery.data()))
+			{
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open");
+				tablet(row);
+			}
 		const char* groups[] = { "Today", "Yesterday", "Earlier", "Archived" };
 		for (int group = 0; group < 4; ++group)
 		{
 			if (group == 3 && !showArchived)
 				break;
 			bool headerShown = false;
-			for (const ConversationRow& row : conversations)
+			for (const ConversationRow* row : byAge)
 			{
-				const std::string day = row.updatedAt.substr(0, 10);
-				const int rowGroup = row.archived ? 3 : day == today ? 0 : day == yesterday ? 1 : 2;
-				if (rowGroup != group || !Contains(row.title, chatQuery.data()))
+				const std::string day = row->updatedAt.substr(0, 10);
+				const int rowGroup = row->archived ? 3 : day == today ? 0 : day == yesterday ? 1 : 2;
+				if (rowGroup != group || row->id == openId || !Contains(row->title, chatQuery.data()))
 					continue;
 				if (!headerShown)
 				{
@@ -291,16 +322,7 @@ namespace redsquirrel
 					TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", groups[group]);
 					headerShown = true;
 				}
-				ImGui::PushID(row.id.c_str());
-				const char* badge = chat.RunBadge(row.id);
-				if (NavRow(theme, "##chat", nullptr, row.title.empty() ? "Untitled" : row.title.c_str(), badge,
-					row.id == chat.ConversationId(), 0.0f, row.archived))
-					chat.OpenConversation(row.id);
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s%s", ShortDate(row.updatedAt).c_str(),
-						badge == nullptr ? "" : badge == std::string_view(ICON_FA_HAND) ? "  -  waits for your decision"
-							: badge == std::string_view(ICON_FA_TRIANGLE_EXCLAMATION) ? "  -  a step failed" : "  -  working");
-				ImGui::PopID();
+				tablet(*row);
 			}
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));

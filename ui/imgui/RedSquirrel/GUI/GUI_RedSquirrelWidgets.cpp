@@ -712,6 +712,59 @@ namespace redsquirrel
 		}
 	}
 
+	float AgeFade(std::size_t index, std::size_t count)
+	{
+		if (count < 2)
+			return 1.0f;
+		return (1.0f - 0.55f * static_cast<float>(index) / static_cast<float>(count - 1));
+	}
+
+	bool Tablet(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, const char* badge, bool selected,
+		float fade)
+	{
+		const float height = ImGui::GetFrameHeight() + theme.metrics.Scaled(6.0f);
+		const float width = ImGui::GetContentRegionAvail().x;
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + width, min.y + height);
+		const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, height));
+		const bool hovered = ImGui::IsItemHovered();
+		const float strength = hovered || selected ? 1.0f : fade;   // what is pointed at or open always reads in full
+		const auto faded = [strength](const Rgba& colour) { return ToU32(Rgba{ colour.red, colour.green, colour.blue, colour.alpha * strength }); };
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const Rgba ground = theme.Get(Token::Surface1);
+		drawList->AddRectFilled(min, max, faded(selected ? Mix(ground, theme.Get(Token::Accent), 0.16f) : hovered ? Mix(ground, theme.Get(Token::Text), 0.06f)
+			: ground), height * 0.5f);
+		drawList->AddRect(min, max, faded(theme.Get(selected ? Token::Accent : Token::Border)), height * 0.5f, 0, selected ? 1.5f : 1.0f);
+		const float pad = height * 0.45f;
+		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
+		float right = max.x - pad;
+		if (detail != nullptr && detail[0] != '\0')
+		{
+			const float detailWidth = ImGui::CalcTextSize(detail).x;
+			right -= detailWidth;
+			drawList->AddText(ImVec2(right, textY), faded(theme.Get(Token::TextMuted)), detail);
+			right -= theme.metrics.Scaled(8.0f);
+		}
+		if (badge != nullptr && badge[0] != '\0')
+		{
+			const float badgeWidth = ImGui::CalcTextSize(badge).x;
+			right -= badgeWidth;
+			drawList->AddText(ImVec2(right, textY), faded(theme.Get(Token::Warning)), badge);
+			right -= theme.metrics.Scaled(8.0f);
+		}
+		drawList->PushClipRect(min, ImVec2(right, max.y), true);
+		drawList->AddText(ImVec2(min.x + pad, textY), faded(theme.Get(Token::Text)), title);
+		drawList->PopClipRect();
+		if (hovered)
+		{
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			if (ImGui::CalcTextSize(title).x > right - min.x - pad)
+				ImGui::SetTooltip("%s", title);
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+		return clicked;
+	}
+
 	int CardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<GridCard>& cards, float minWidth, ImFont* titleFont)
 	{
 		int clicked = -1;
@@ -742,6 +795,8 @@ namespace redsquirrel
 			}
 			const ImVec2 origin(left + static_cast<float>(column) * (width + gap), rowTop);
 			ImGui::PushID(static_cast<int>(index));
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * card.fade);
+			const auto faded = [&card](const Rgba& colour) { return ToU32(Rgba{ colour.red, colour.green, colour.blue, colour.alpha * card.fade }); };
 			drawList->ChannelsSplit(2);
 			drawList->ChannelsSetCurrent(1);
 			ImGui::SetCursorScreenPos(ImVec2(origin.x + pad, origin.y + pad));
@@ -770,7 +825,7 @@ namespace redsquirrel
 				const float titleEnd = ImGui::GetItemRectMax().x;
 				const float metaX = origin.x + width - pad - metaWidth;
 				if (metaX > titleEnd + pad)
-					drawList->AddText(ImVec2(metaX, ImGui::GetItemRectMin().y), ToU32(theme.Get(Token::TextMuted)), card.meta.c_str());
+					drawList->AddText(ImVec2(metaX, ImGui::GetItemRectMin().y), faded(theme.Get(Token::TextMuted)), card.meta.c_str());
 				else
 					ImGui::TextDisabled("%s", card.meta.c_str());
 			}
@@ -795,11 +850,12 @@ namespace redsquirrel
 				clicked = static_cast<int>(index);
 			const bool hovered = ImGui::IsItemHovered();
 			drawList->AddRectFilled(origin, ImVec2(origin.x + width, bottom),
-				ToU32(hovered ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.05f) : theme.Get(Token::Surface1)), theme.metrics.Scaled(12.0f));
-			drawList->AddRect(origin, ImVec2(origin.x + width, bottom), ToU32(theme.Get(card.accent)), theme.metrics.Scaled(12.0f), 0,
+				faded(hovered ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.05f) : theme.Get(Token::Surface1)), theme.metrics.Scaled(12.0f));
+			drawList->AddRect(origin, ImVec2(origin.x + width, bottom), faded(theme.Get(card.accent)), theme.metrics.Scaled(12.0f), 0,
 				card.accent == Token::Border ? 1.0f : 1.5f);
 			drawList->ChannelsMerge();
 			rowBottom = (std::max)(rowBottom, bottom);
+			ImGui::PopStyleVar();
 			ImGui::PopID();
 		}
 		if (!cards.empty())
