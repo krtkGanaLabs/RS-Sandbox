@@ -631,8 +631,21 @@ namespace redsquirrel
 					DrawChats(theme);
 			}
 			ImGui::EndChild();
-			if (drawCompanion)
-				drawCompanion(ImVec2(ImGui::GetContentRegionAvail().x, companion));   // the squirrel's corner, above the foot
+			if (drawCompanion && companion > 0.0f)
+			{
+				// A clear edge between the list and the squirrel's corner: the list fades out above a line, so a row
+				// that runs under the corner reads as "more below", never as covered.
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
+				const ImVec2 listMin = ImGui::GetItemRectMin();
+				const ImVec2 listMax = ImGui::GetItemRectMax();
+				const ImU32 ground = ImGui::GetColorU32(ImGuiCol_WindowBg);
+				const ImU32 clear = ground & ~IM_COL32_A_MASK;
+				const float fade = theme.metrics.Scaled(26.0f);
+				drawList->AddRectFilledMultiColor(ImVec2(listMin.x, listMax.y - fade), listMax, clear, clear, ground, ground);
+				drawList->AddLine(ImVec2(listMin.x, listMax.y), ImVec2(listMax.x, listMax.y), ToU32(theme.Get(Token::Border)));
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				drawCompanion(ImVec2(ImGui::GetContentRegionAvail().x, companion - theme.metrics.Space(1)));   // the squirrel's corner
+			}
 
 		}
 		ImGui::End();
