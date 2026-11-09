@@ -70,7 +70,6 @@ namespace redsquirrel
 		// The notebook and open tabs from the work state, after a restart or a crash.
 		void RestoreWork();
 		void SetOpenKey(std::function<void(const std::string&)> open) { openKey = std::move(open); }
-		void SetCompanionSpace(float width) { companionSpace = width; }   // kept free at the right of the command line
 		std::uint64_t Opened() const { return opened; }   // counts pages opened, so the window can bring the Atlas forward
 		void SetReviewMarks(const std::string& branch, std::set<std::string> files, std::set<std::string> functions,
 			std::function<void(const std::string&)> openReview);
@@ -167,7 +166,6 @@ namespace redsquirrel
 		std::string noteDraft;
 		std::string homeMessage;
 		std::function<void(const std::string&)> openKey;
-		float companionSpace = 0.0f;
 		std::uint64_t opened = 0;
 		std::string codeSyntaxFor;   // the function whose colours are below
 		std::vector<std::vector<SyntaxSpan>> codeSyntax;

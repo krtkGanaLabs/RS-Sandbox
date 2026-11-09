@@ -29,7 +29,6 @@ namespace redsquirrel
 		// after each change and while it needs you.
 		void Draw(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds, bool label = true);
 		double SinceMood(double timeSeconds) const { return timeSeconds - moodStart; }
-		void SetLabelRightAligned(bool right) { labelRightAligned = right; }
 		void SetLabelBeside(bool beside) { labelBeside = beside; }   // the chip to the right of the figure, at its middle   // in a corner: the chip ends at the figure's right edge
 		static const char* PhaseName(MascotMood mood);
 
@@ -66,7 +65,6 @@ namespace redsquirrel
 		double moodStart = 0.0;
 		double lastTime = -1.0;
 		double frozenAt = 0.0;
-		bool labelRightAligned = false;
 		bool labelBeside = false;
 		Pose pose;   // eases towards Target(mood)
 	};

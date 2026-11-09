@@ -438,7 +438,7 @@ namespace redsquirrel
 		const float height = ImGui::GetFrameHeight();
 		const float padX = height * 0.55f;
 		const float width = fixedWidth + padX * 2.0f;
-		const float centreX = labelRightAligned ? topLeft.x + size - width * 0.5f : topLeft.x + size * 0.5f;
+		const float centreX = topLeft.x + size * 0.5f;
 		const ImVec2 min = labelBeside ? ImVec2(topLeft.x + size + 8.0f + drop * -0.5f, topLeft.y + size * 0.5f - height * 0.5f)
 			: ImVec2(centreX - width * 0.5f, topLeft.y - height - size * 0.04f + drop);
 		const ImVec2 max(min.x + width, min.y + height);

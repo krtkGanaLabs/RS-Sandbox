@@ -401,7 +401,7 @@ namespace redsquirrel
 		ImGui::Separator();
 		const float runWidth = ImGui::CalcTextSize("Run").x + theme.metrics.Scaled(36.0f);
 		// The companion sits in the bottom right corner: the line ends before it.
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - runWidth - ImGui::GetStyle().ItemSpacing.x - companionSpace);
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - runWidth - ImGui::GetStyle().ItemSpacing.x);
 		if (focusNotebook)
 		{
 			ImGui::SetKeyboardFocusHere();
@@ -421,7 +421,7 @@ namespace redsquirrel
 			notebookInput[0] = '\0';
 			focusNotebook = true;
 		}
-		ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - companionSpace);   // wraps before the companion's corner
+		ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x);
 		TextDisabledWrapped(RedSquirrelCapabilities::Chat() ? "Commands, and questions in the chat. Results land on this page and export with it."
 			: "Offline: commands only. Results land on this page and export with it.");
 		ImGui::PopTextWrapPos();
