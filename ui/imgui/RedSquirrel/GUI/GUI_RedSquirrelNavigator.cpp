@@ -592,19 +592,18 @@ namespace redsquirrel
 			// chats, so the side bar starts at Files.
 			if (!RedSquirrelCapabilities::Chat() && active == NavigatorSection::Chats)
 				active = NavigatorSection::Explorer;
-			if (RedSquirrelCapabilities::Chat())
+			// The sections: Chats when connected, then Files, Projects (each repository with its index) and Memory.
 			{
-				static const char* const kTabs[] = { "Chats", "Files", "Memory" };
-				int tab = active == NavigatorSection::Chats ? 0 : active == NavigatorSection::Memory ? 2 : 1;
-				if (SegmentedControl(theme, "##sections", kTabs, 3, &tab))
-					active = tab == 0 ? NavigatorSection::Chats : tab == 2 ? NavigatorSection::Memory : NavigatorSection::Explorer;
-			}
-			else
-			{
-				static const char* const kTabs[] = { "Files", "Memory" };
-				int tab = active == NavigatorSection::Memory ? 1 : 0;
-				if (SegmentedControl(theme, "##sections", kTabs, 2, &tab))
-					active = tab == 1 ? NavigatorSection::Memory : NavigatorSection::Explorer;
+				const bool withChats = RedSquirrelCapabilities::Chat();
+				static const NavigatorSection kOrder[] = { NavigatorSection::Chats, NavigatorSection::Explorer, NavigatorSection::Projects, NavigatorSection::Memory };
+				static const char* const kNames[] = { "Chats", "Files", "Projects", "Memory" };
+				const int first = withChats ? 0 : 1;
+				int tab = 0;
+				for (int index = first; index < 4; ++index)
+					if (kOrder[index] == active)
+						tab = index - first;
+				if (SegmentedControl(theme, "##sections", kNames + first, 4 - first, &tab))
+					active = kOrder[tab + first];
 			}
 			// Back and forward for the whole app: files, summary or code, opened functions, Atlas pages.
 			if (goHistory && canHistory)
@@ -628,8 +627,10 @@ namespace redsquirrel
 			{
 				if (poppedOut[static_cast<size_t>(active)])
 					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "This section is open in its own window.");
-				else if (active == NavigatorSection::Explorer || active == NavigatorSection::Projects)
+				else if (active == NavigatorSection::Explorer)
 					DrawFiles(theme);
+				else if (active == NavigatorSection::Projects)
+					DrawProjects(theme);
 				else if (active == NavigatorSection::Memory)
 					DrawMemory(theme);
 				else
