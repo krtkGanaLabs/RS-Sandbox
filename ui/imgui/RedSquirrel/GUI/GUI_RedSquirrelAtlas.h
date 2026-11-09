@@ -58,6 +58,11 @@ namespace redsquirrel
 		bool CanStep(int step);
 		void Show() { visible = true; }
 		void OpenPage(const std::string& key) { visible = true; OpenTab(key); }
+		// The file of the page on show (a file, or where a symbol is written), for the side bar to select.
+		std::string CurrentPath();
+		// What another panel is showing, taken in quietly: the active tab moves there without bringing the Atlas forward,
+		// so switching to the Atlas shows it.
+		void FollowKey(const std::string& key);
 		// The review on show in the PR panel: its files and functions get a badge here, and the badge opens it.
 		// The notebook and open tabs from the work state, after a restart or a crash.
 		void RestoreWork();

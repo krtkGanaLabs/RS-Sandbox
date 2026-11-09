@@ -43,6 +43,12 @@ namespace redsquirrel
 		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		memoryPanel.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		chat.SetOpenKey([this](const std::string& key) { OpenKey(key); });
+		// One selection across the panels: the PR's function on show is the Atlas's page and the side bar's file.
+		reviewPanel.SetFollow([this](const std::string& relPath, const std::string& name)
+		{
+			atlas.FollowKey(name.empty() ? "file:" + relPath : "symbol:" + name);
+			navigator.Reveal(relPath);
+		});
 		// Every copied brief carries the prompt contexts, team and personal, and the context cards between the headers and
 		// the brief, so the agent gets them each time.
 		SetBriefWrapper([this](const std::string& brief) { return memoryPanel.Contexts().Apply(WorkState::Instance().ContextBlock() + brief); });
@@ -487,6 +493,8 @@ namespace redsquirrel
 			atlasOpened = atlas.Opened();   // restoring tabs is not a reason to leave Home
 		}
 		WorkState::Instance().SaveIfDue();
+		// The Atlas page on show picks the side bar's file: opened from the tree, a card, the chat or a link alike.
+		navigator.Reveal(atlas.CurrentPath());
 		// Anything opened in the Atlas (a file from the tree, a name from the chat, a card) brings it to the front.
 		if (atlas.Opened() != atlasOpened)
 		{

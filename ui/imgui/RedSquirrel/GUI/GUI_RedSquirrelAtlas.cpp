@@ -137,6 +137,24 @@ namespace redsquirrel
 		return (tab == nullptr ? std::string() : tab->history[tab->at]);
 	}
 
+	std::string GUI_RedSquirrelAtlas::CurrentPath()
+	{
+		const std::string key = BaseKey(Current());
+		if (key.rfind("file:", 0) == 0)
+			return key.substr(5);
+		const auto page = pages.find(key);
+		return (page == pages.end() ? std::string() : page->second.relPath);
+	}
+
+	void GUI_RedSquirrelAtlas::FollowKey(const std::string& key)
+	{
+		if (key.empty() || BaseKey(Current()) == BaseKey(key))
+			return;
+		const std::uint64_t before = opened;
+		Navigate(key);
+		opened = before;   // followed, not opened: the window stays where it is
+	}
+
 	void GUI_RedSquirrelAtlas::Navigate(const std::string& key)
 	{
 		Tab* tab = Active();

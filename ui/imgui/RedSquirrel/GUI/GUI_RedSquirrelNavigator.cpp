@@ -511,8 +511,17 @@ namespace redsquirrel
 		ImGui::PushID(node.id.c_str());
 		if (node.kind == ExplorerNodeKind::File)
 		{
-			if (NavRow(theme, "##file", IconFor(node.kind, false), node.label.c_str(), node.indexed ? nullptr : "not indexed", false, indent + ImGui::GetFontSize(), !node.indexed))
+			const bool selected = node.relPath == selectedPath;
+			if (NavRow(theme, "##file", IconFor(node.kind, false), node.label.c_str(), node.indexed ? nullptr : "not indexed", selected, indent + ImGui::GetFontSize(), !node.indexed))
+			{
+				selectedPath = node.relPath;
 				code.Open(node.relPath);
+			}
+			if (selected && scrollToSelected)
+			{
+				ImGui::SetScrollHereY(0.35f);
+				scrollToSelected = false;
+			}
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s%s", node.relPath.c_str(), node.indexed ? "" : "\nNot indexed, so the assistant does not see it");
 			if (ImGui::BeginPopupContextItem("##fileMenu"))
@@ -548,8 +557,38 @@ namespace redsquirrel
 				DrawExplorerNode(theme, child, depth + 1, forceOpen);
 	}
 
+	void GUI_RedSquirrelNavigator::Reveal(const std::string& relPath)
+	{
+		if (relPath.empty() || relPath == selectedPath)
+			return;
+		selectedPath = relPath;
+		revealPending = true;
+	}
+
 	void GUI_RedSquirrelNavigator::DrawExplorer(const RedSquirrelTheme& theme)
 	{
+		// Open the folders above the file on show, once the tree has it.
+		if (revealPending && !explorerTree.children.empty())
+		{
+			std::vector<std::string> above;
+			const std::function<bool(const ExplorerNode&)> find = [&](const ExplorerNode& node)
+			{
+				if (node.kind == ExplorerNodeKind::File)
+					return (node.relPath == selectedPath);
+				above.push_back(node.id);
+				for (const ExplorerNode& child : node.children)
+					if (find(child))
+						return true;
+				above.pop_back();
+				return false;
+			};
+			if (find(explorerTree))
+			{
+				expanded.insert(above.begin(), above.end());
+				scrollToSelected = true;
+			}
+			revealPending = false;
+		}
 		if (repoId.empty())
 		{
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");

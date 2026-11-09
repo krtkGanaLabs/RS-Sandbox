@@ -35,6 +35,8 @@ namespace redsquirrel
 		void Review(const std::string& branch);                   // builds it, or shows it when built
 		void SetOpenName(std::function<void(const std::string&)> open) { openName = std::move(open); }
 		void SetOpenFile(std::function<void(const std::string&, int)> open) { openFile = std::move(open); }
+		// The function on show changed: the other panels follow it (its file in the side bar, its page in the Atlas).
+		void SetFollow(std::function<void(const std::string& relPath, const std::string& name)> follow) { followShown = std::move(follow); }
 		void SetCodeFont(ImFont* font) { codeFont = font; }
 		bool Building() const { return !building.empty(); }
 		// What the review on show changes, for the Atlas's badges: its branch, files and functions.
@@ -78,6 +80,8 @@ namespace redsquirrel
 		std::string lastBranch;                      // the checked-out branch last frame, to review on switch
 		int view = 0;                                // review, diff, agent page
 		int selectedFunction = 0;
+		std::string followed;   // the function the other panels were last told about
+		std::function<void(const std::string&, const std::string&)> followShown;
 		std::map<std::string, std::string> agentPages;   // branch -> note id of the imported page
 		std::map<std::string, std::vector<MarkdownBlock>> parsed;
 		std::function<void(const std::string&)> openName;

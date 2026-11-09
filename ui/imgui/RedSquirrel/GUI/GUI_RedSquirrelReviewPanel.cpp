@@ -445,6 +445,11 @@ namespace redsquirrel
 		if (!functions.empty())
 		{
 			const Changed& chosen = functions[static_cast<std::size_t>(selectedFunction)];
+			if (followShown && chosen.path + "#" + chosen.name != followed)
+			{
+				followed = chosen.path + "#" + chosen.name;
+				followShown(chosen.path, chosen.name);
+			}
 			if (BeginFlatCard(theme, "##wideDiff"))
 			{
 				PushCodeFont(codeFont);

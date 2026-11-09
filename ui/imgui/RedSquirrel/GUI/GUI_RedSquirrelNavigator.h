@@ -76,6 +76,8 @@ namespace redsquirrel
 			RedSquirrelCoreSession& session, std::function<void()> openSettings);
 
 		void Start();
+		// The file on show elsewhere (the Atlas, the PR, a chat card): its folders open and its row is selected and scrolled to.
+		void Reveal(const std::string& relPath);
 		void RefreshConversations();   // from RSCore, where the chat keeps them
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
@@ -138,6 +140,9 @@ namespace redsquirrel
 		ExplorerNode explorerTree;
 		ExplorerNode explorerShown;        // explorerTree, filtered by the search
 		std::unordered_set<std::string> expanded;
+		std::string selectedPath;   // the file on show, highlighted in the tree
+		bool revealPending = false; // its folders are still to open (the tree may not be built yet)
+		bool scrollToSelected = false;
 		bool folderView = false;
 		bool chatsBelow = false;   // the lower part of Files: the solution tree, or the chats (connected)
 
