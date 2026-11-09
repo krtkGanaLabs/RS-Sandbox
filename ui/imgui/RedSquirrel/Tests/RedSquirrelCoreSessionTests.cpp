@@ -4,6 +4,7 @@
 #include <fstream>
 #include <thread>
 
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelProvider.h"
 
@@ -25,7 +26,9 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		EXPECT_FALSE(session.Open(folder / "missing", error, settings));
 		EXPECT_NE(error, "");
 		ASSERT_TRUE(session.Open(folder / "repo", error, settings)) << error;
-		EXPECT_EQ(session.Flows().size(), 2u);
+		RedSquirrelCapabilities::SetMode(ModelMode::Connected);   // the model paths below exist only when connected
+		session.ApplyModelMode();
+		EXPECT_EQ(session.Flows().size(), 4u);   // Ask, Build, Review and the offline Review page
 		EXPECT_EQ(session.ProviderNames(), std::vector<std::string>{ "Claude" });
 		EXPECT_EQ(session.Commands().List("code").size(), 10u);   // users included
 		EXPECT_EQ(session.Quick(), nullptr);   // no quick model until one is chosen
