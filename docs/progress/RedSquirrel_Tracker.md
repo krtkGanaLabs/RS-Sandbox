@@ -1,6 +1,6 @@
 # RedSquirrel tracker
 
-Every commit since the start, 431 in all, from `cfe583f` (2026-11-06) to `e2b037d` (2026-11-09). Generated from git by `tools/tracker/tracker.py` (`python tools/tracker/tracker.py . docs/progress/RedSquirrel_Tracker.md`); the Windows column is then filled in by hand, so regenerate before ticking, not after.
+Every commit since the start, 438 in all, from `cfe583f` (2026-11-06) to `39054ca` (2026-11-09). Generated from git by `tools/tracker/tracker.py` (`python tools/tracker/tracker.py . docs/progress/RedSquirrel_Tracker.md`); the Windows column is then filled in by hand, so regenerate before ticking, not after.
 
 ## How to read it
 
@@ -15,13 +15,13 @@ Every commit since the start, 431 in all, from `cfe583f` (2026-11-06) to `e2b037
 | Area | Commits | With unit tests | Seen in screenshots | Windows by hand still to do |
 | --- | ---: | ---: | ---: | ---: |
 | Build, tests and upkeep | 13 | 4 | 0 | 4 |
-| Core and commands | 135 | 93 | 0 | 116 |
-| Window (ImGui) | 243 | 50 | 194 | 230 |
-| Other | 15 | 8 | 0 | 15 |
+| Core and commands | 136 | 94 | 0 | 117 |
+| Window (ImGui) | 246 | 51 | 197 | 232 |
+| Other | 16 | 8 | 0 | 16 |
 | APACE | 6 | 0 | 0 | 4 |
-| Documents | 16 | 0 | 0 | 0 |
+| Documents | 18 | 0 | 0 | 0 |
 | Git tools | 3 | 0 | 0 | 3 |
-| **All** | **431** | **155** | **194** | **372** |
+| **All** | **438** | **157** | **197** | **376** |
 
 ## By day
 
@@ -30,7 +30,7 @@ Every commit since the start, 431 in all, from `cfe583f` (2026-11-06) to `e2b037
 | 2026-11-06 | 32 | Cairn imported as the base; the Python prototype trimmed (tree-sitter only, standard-library records); the C++ core started. |
 | 2026-11-07 | 141 | RSCore in C++: storage, index, graph, retrieval, flows, commands, providers; Python removed; the ImGui app rewired to the core. |
 | 2026-11-08 | 119 | The window rebuilt: one reader, Atlas pages, header and side bar, the squirrel; reviews, memory, local models; the APACE variant project and RS Guard findings. |
-| 2026-11-09 | 139 | Atlas written by a model, prompt and context cards, offline meaning search with three test rounds, linked panels, workspace pill, camera and agent hooks, mode pill and / palette, the layout grid, the hook audit, import into the Atlas. |
+| 2026-11-09 | 146 | Atlas written by a model, prompt and context cards, offline meaning search with three test rounds, linked panels, workspace pill, camera and agent hooks, mode pill and / palette, the layout grid, the hook audit, import into the Atlas. |
 
 ## 2026-11-06
 
@@ -490,3 +490,10 @@ Atlas written by a model, prompt and context cards, offline meaning search with 
 | 429 | `60d7e72` | feat(chat): run flows without a model step from the mode pill offline, and start a chat when a pin has none | Window (ImGui) | — | ✓ | to do |
 | 430 | `0bc305b` | refactor(ui): remove bridge events and options nothing uses | Window (ImGui) | — | ✓ | to do |
 | 431 | `e2b037d` | docs: record the flow library, close the hook audit and update the design decisions | Documents | — | — | n/a |
+| 432 | `5bb54f8` | docs(progress): bring the tracker up to the latest commits | Documents | — | — | n/a |
+| 433 | `8b9da96` | feat(core): add the rs-html v1 check and file types told the way VS Code tells them | Core and commands | ✓ | — | to do |
+| 434 | `af59a5f` | feat(notes): file team pages in groups and read a callout's words as a note's first line | Other | — | — | to do |
+| 435 | `c953ff7` | feat(atlas): draw rs-html pages as cards on the grid and show team page groups | Window (ImGui) | ✓ | ✓ | to do |
+| 436 | `176aa80` | feat(ui): give files an icon and colour by type and show HTML files through rs-html | Window (ImGui) | — | ✓ | to do |
+| 437 | `3cdab1a` | docs(study): compare the Atlas written by Haiku, Sonnet and Opus for three repositories | Documents | — | — | n/a |
+| 438 | `39054ca` | docs(atlas): add the three model groups as team pages and record rs-html in the design | Window (ImGui) | — | ✓ | n/a |
