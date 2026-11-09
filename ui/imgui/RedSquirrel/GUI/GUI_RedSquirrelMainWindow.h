@@ -36,6 +36,11 @@ namespace redsquirrel
 		void DrawWindows();           // hosted: only the RedSquirrel windows
 		void DrawMenuContents();      // items for a "RedSquirrel" menu, inside the caller's BeginMenu
 		bool WantQuit() const { return quitRequested; }
+		// The tour (RedSquirrelApp --tour): the scenes it shows, one after another, and what each one opens.
+		// GUI_RedSquirrelTour.cpp. A scene that has nothing to show (no recent page, no branch) shows its place empty.
+		static const std::vector<std::string>& TourScenes();
+		void ShowTourScene(const std::string& scene);
+		void EndTour();   // puts back what the tour changed (the companion's size, the theme)
 		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); }
 
 	private:

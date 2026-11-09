@@ -43,6 +43,9 @@ PowerShell: the same lines, with `$PWD` for `%CD%`, a backtick for `^`, and `cd`
 
 ## 3. App (`build-ui\Release\RedSquirrelApp.exe`), offline
 
+Screenshots without clicking: `build-ui\Release\RedSquirrelApp.exe --tour shots` opens each place in turn (Home, Atlas, the last page, PR, the review of the checked-out branch, Memory, Flows, Settings, the pill), saves `shots\01-home.png` ... `09-pill.png` and quits. It uses your repository, layout and mode; switch the mode in Settings and run it again for the connected views.
+
+
 - [ ] Window opens with the icon on Home: squirrel in the middle, greeting, one card with search, repositories, Go to, Continue
 - [ ] Header: Home ← → on the left, Atlas | PR | Memory in the middle, mode chip, counts, Flows, View, Settings on the right
 - [ ] Open a repository from Home: indexing runs in the background (activity tray shows it), the navigator shows Chats | Files | Projects

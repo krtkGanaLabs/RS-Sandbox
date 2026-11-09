@@ -1,6 +1,8 @@
 // The standalone RedSquirrel application. --embed draws only the windows, as inside a host.
+// --tour <folder> opens each place in turn, saves a screenshot of it (01-home.png, ...) and quits.
 
 #include <chrono>
+#include <filesystem>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -18,8 +20,13 @@
 int main(int argc, char** argv)
 {
 	bool embedded = false;
+	std::filesystem::path tourFolder;
 	for (int index = 1; index < argc; ++index)
+	{
 		embedded = embedded || std::string(argv[index]) == "--embed";
+		if (std::string(argv[index]) == "--tour" && index + 1 < argc)
+			tourFolder = argv[++index];
+	}
 
 	redsquirrel::RedSquirrelAppWindow window;
 	std::string error;
@@ -39,12 +46,52 @@ int main(int argc, char** argv)
 	redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
 	app.Start();
 	app.SetCodeFont(fonts.mono);
+	// The tour: a few seconds for the repository to open, then each scene gets time to load before its picture.
+	const auto tourScenes = redsquirrel::GUI_RedSquirrelMainWindow::TourScenes();
+	std::size_t tourScene = 0;
+	double sceneStarted = -1.0;
+	const double tourStarted = ImGui::GetTime();
+	bool captureAsked = false;
 	while (!app.WantQuit() && window.BeginFrame())
 	{
 		if (embedded)
 			app.DrawWindows();
 		else
 			app.Frame();
+		if (!tourFolder.empty())
+		{
+			const double now = ImGui::GetTime();
+			if (tourScene >= tourScenes.size())
+			{
+				app.EndTour();
+				std::printf("RedSquirrel tour: %zu screenshots in %s\n", tourScenes.size(), tourFolder.string().c_str());
+				window.RequestClose();
+			}
+			else if (sceneStarted < 0.0 && now - tourStarted > 4.0)
+			{
+				app.ShowTourScene(tourScenes[tourScene]);
+				sceneStarted = now;
+				captureAsked = false;
+			}
+			else if (sceneStarted >= 0.0 && !captureAsked && now - sceneStarted > 2.5)
+			{
+				char name[64];
+				std::snprintf(name, sizeof(name), "%02zu-%s.png", tourScene + 1, tourScenes[tourScene].c_str());
+				window.CaptureNextFrame(tourFolder / name);
+				captureAsked = true;
+			}
+			else if (captureAsked)
+			{
+				++tourScene;   // the picture was taken at the end of the last frame
+				sceneStarted = -1.0;
+				if (tourScene < tourScenes.size())
+				{
+					app.ShowTourScene(tourScenes[tourScene]);
+					sceneStarted = now;
+					captureAsked = false;
+				}
+			}
+		}
 		const ImVec4 background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
 		window.EndFrame(background.x, background.y, background.z);
 	}

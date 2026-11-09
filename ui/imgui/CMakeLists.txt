@@ -134,6 +134,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelDiffViewer.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlasHome.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlasWriting.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelTour.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewKit.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewPanel.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMemoryPanel.cpp
@@ -175,6 +176,7 @@ set(REDSQUIRREL_IMGUI_SOURCES
     "${IMGUI_DIR}/backends/imgui_impl_glfw.cpp"
     "${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform/RedSquirrelAppWindow.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform/RedSquirrelPng.cpp"
 )
 set(REDSQUIRREL_ICON "")
 if(WIN32)

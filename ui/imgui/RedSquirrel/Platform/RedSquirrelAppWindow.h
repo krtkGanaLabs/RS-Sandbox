@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 
 struct GLFWwindow;
@@ -23,10 +24,13 @@ namespace redsquirrel
 		void EndFrame(float red, float green, float blue);
 		void RequestClose();
 		void Hide();   // gone from the screen at once, while the rest shuts down
+		// The next frame drawn is also saved as a PNG (the tour's screenshots).
+		void CaptureNextFrame(const std::filesystem::path& file) { captureFile = file; }
 
 	private:
 		GLFWwindow* window = nullptr;
 		double lastFrameStart = 0.0;   // glfwGetTime() at the start of the previous frame
 		bool backendsReady = false;
+		std::filesystem::path captureFile;
 	};
 }
