@@ -1,0 +1,39 @@
+# RedSquirrel – UI checklist
+
+One line per element. **Placed** = in the right spot and lined up with its neighbours. **Works** = its function is wired to RSCore (offline) or waits for Phase 2 (connected).
+"Linux shot" = checked in the Linux screenshot harness; Windows is the hand check from `RedSquirrel_WindowsTest.md`.
+
+Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, Shift+wheel sideways); every sentence wraps at its panel or card edge; card titles show their last part with the full name on hover; switches for on/off, capsules for choices.
+
+| Element | Placed | Works | Linux shot | Windows |
+|---|---|---|---|---|
+| **Header** – Home ← → · places Atlas/PR/Memory centred · mode chip, counts, Flows, View, Settings | ✓ | ✓ | ✓ | ☐ |
+| **Home** – full window, squirrel, greeting, search, repositories, Go to, Continue | ✓ | ✓ | ✓ | ☐ |
+| **Navigator** – Chats/Files/Projects, repo card, branch row, Solution/Folders tree, archived switch | ✓ | ✓ | ✓ | ☐ |
+| **Companion** – corner slot, phase chip, aura per phase, signals | ✓ | ✓ | ✓ | ☐ |
+| **Companion pill** – shrink/grow button, same corner, setting remembered | ✓ | ✓ | ✓ | ☐ |
+| **Activity tray** – index, fetch, review build, flow run, autosave | ✓ | ✓ | ✓ | ☐ |
+| **Atlas first view** – README line, Copy for agent, Continue cards, Main parts, dependency picture | ✓ | ✓ | ✓ | ☐ |
+| **Atlas symbol page** – family chips by depth + legend, code in colour, Page/In its file, uses with reasons | ✓ | ✓ | ✓ | ☐ |
+| **Atlas command bar** – find, callers, explain, review_changes | ✓ | ✓ | ✓ | ☐ |
+| **Code viewer** – recent files when empty, colours, outline, jump to line | ✓ | ✓ | ✓ | ☐ |
+| **PR first view** – branch cards, Reviewed lately | ✓ | ✓ | ✓ | ☐ |
+| **PR review** – branch list, Review/Diff/Agent page tabs, Import page, Copy for agent | ✓ | ✓ | ✓ | ☐ |
+| **Side-by-side diff** – wide card, red/green washes, syntax colours, ‹ › per function, sideways scroll | ✓ | ✓ | ✓ | ☐ |
+| **Review checks** – cards below the diff, auto-build when not built | ✓ | ✓ | ✓ | ☐ |
+| **Memory** – team/personal tree, prompt contexts (header/footer), Atlas notes, Remembered, recent work | ✓ | ✓ | ✓ | ☐ |
+| **Autosave** – line under the Memory tree, survives restart | ✓ | ✓ | ✓ | ☐ |
+| **Flows page** – list, built-in tag, "need a model" switch, Run box | ✓ | ✓ (offline flows) | ✓ | ☐ |
+| **Flows editor** – nodes with kind line, elbow links, Tidy, Save for me / team | ✓ | ✓ | ✓ | ☐ |
+| **Settings page** – Mode & Git, Changes, Appearance, Usage; switches on one edge | ✓ | ✓ | ✓ | ☐ |
+| **Settings → Models / Keys / Local model** | ✓ | Phase 2 | ✓ | ☐ |
+| **Chat** – empty state with Try cards, mood drives the companion | ✓ | Phase 2 | ✓ | ☐ |
+| **What it did / Trace** | ✓ | Phase 2 | – | ☐ |
+| **Light theme** | ✓ | ✓ | ✓ | ☐ |
+| **APACE plugin** – menu, docking inside the host | – | ✓ (stub) | – | ☐ |
+
+## Still open
+
+- Every Windows box: nothing is ticked until the hand test on Windows.
+- Phase 2 rows wait for the APACE hooks and a model; they draw and lay out correctly offline.
+- Atlas init in connected mode (small model fills sections, cards with times, greyed offline): to discuss after the UI is linked.
