@@ -259,8 +259,13 @@ namespace redsquirrel
 	{
 		Json cards = Json::array();
 		for (const MeaningCard& card : answer.cards)
-			cards.push_back({ { "kind", card.kind }, { "title", card.title }, { "detail", card.detail }, { "path", card.relPath }, { "line", card.line },
-				{ "group", card.group }, { "key", card.key } });
+		{
+			Json item = { { "kind", card.kind }, { "title", card.title }, { "detail", card.detail }, { "path", card.relPath }, { "line", card.line },
+				{ "group", card.group }, { "key", card.key } };
+			if (!card.variants.empty())
+				item["variants"] = card.variants;
+			cards.push_back(std::move(item));
+		}
 		return { { "question", answer.question }, { "entry", answer.entry }, { "subject", answer.subject }, { "summary", answer.summary },
 			{ "cards", cards }, { "picture", answer.picture }, { "pictureTarget", answer.pictureTarget }, { "next", answer.next },
 			{ "text", answer.text }, { "understood", answer.understood } };
@@ -275,7 +280,7 @@ namespace redsquirrel
 		answer.summary = json.value("summary", "");
 		for (const Json& card : json.value("cards", Json::array()))
 			answer.cards.push_back({ card.value("kind", ""), card.value("title", ""), card.value("detail", ""), card.value("path", ""),
-				card.value("line", 0), card.value("group", ""), card.value("key", "") });
+				card.value("line", 0), card.value("group", ""), card.value("key", ""), card.value("variants", std::vector<std::string>{}) });
 		answer.picture = json.value("picture", "");
 		answer.pictureTarget = json.value("pictureTarget", "");
 		for (const Json& next : json.value("next", Json::array()))
@@ -702,21 +707,58 @@ namespace redsquirrel
 		std::vector<MeaningCard> cards;
 		std::map<std::string, double> files;
 		std::map<std::string, double> folders;
-		for (std::size_t index = 0; index < scored.size() && index < 60; ++index)
+		// Names that share the asked words and differ only in the others (ggml_softplus, ggml_cl_softplus, ggml_vk_softplus)
+		// are one family: the best of them is the card and the rest are its variants, so the first cards show different
+		// families instead of one family many times. A question without the telling word cannot pick the variant anyway.
+		const auto familyOf = [](const Scored& hit)
+		{
+			std::string family;
+			for (const std::string& word : hit.entry->words)
+				for (const std::string& term : hit.matched)
+					if (word == term || (term.size() >= 4 && word.size() >= 4 && (StartsWith(word, term) || StartsWith(term, word))))
+					{
+						family += (family.empty() ? "" : " ") + term;
+						break;
+					}
+			return (family.empty() ? "=" + hit.entry->qualified : family);   // no asked word in the name: a family of its own
+		};
+		constexpr std::size_t kMostVariants = 24;
+		std::map<std::string, std::size_t> familyCard;
+		for (std::size_t index = 0; index < scored.size() && index < 200; ++index)
 		{
 			const Scored& hit = scored[index];
-			files[hit.entry->relPath] += hit.score;
-			const std::size_t slash = hit.entry->relPath.rfind('/');
-			folders[slash == std::string::npos ? std::string(".") : hit.entry->relPath.substr(0, slash)] += hit.score;
-			if (cards.size() < most)
+			if (index < 60)
 			{
-				std::string why;
-				for (const std::string& word : hit.matched)
-					why += (why.empty() ? "" : ", ") + word;
-				cards.push_back({ hit.entry->kind, hit.entry->qualified, hit.entry->relPath + ":" + std::to_string(hit.entry->line)
-					+ (why.empty() ? "  ·  related words" : "  ·  " + why), hit.entry->relPath, hit.entry->line, "Names", "symbol:" + hit.entry->qualified });
+				files[hit.entry->relPath] += hit.score;
+				const std::size_t slash = hit.entry->relPath.rfind('/');
+				folders[slash == std::string::npos ? std::string(".") : hit.entry->relPath.substr(0, slash)] += hit.score;
 			}
+			const std::string family = familyOf(hit);
+			if (const auto found = familyCard.find(family); found != familyCard.end())
+			{
+				MeaningCard& card = cards[found->second];
+				if (card.variants.size() < kMostVariants && card.title != hit.entry->qualified
+					&& std::find(card.variants.begin(), card.variants.end(), hit.entry->qualified) == card.variants.end())
+					card.variants.push_back(hit.entry->qualified);
+				continue;
+			}
+			if (cards.size() >= most)
+				continue;   // later names can still join a family already shown
+			std::string why;
+			for (const std::string& word : hit.matched)
+				why += (why.empty() ? "" : ", ") + word;
+			familyCard[family] = cards.size();
+			cards.push_back({ hit.entry->kind, hit.entry->qualified, hit.entry->relPath + ":" + std::to_string(hit.entry->line)
+				+ (why.empty() ? "  ·  related words" : "  ·  " + why), hit.entry->relPath, hit.entry->line, "Names", "symbol:" + hit.entry->qualified, {} });
 		}
+		for (MeaningCard& card : cards)
+			if (!card.variants.empty())
+			{
+				std::string shown;
+				for (std::size_t index = 0; index < card.variants.size() && index < 3; ++index)
+					shown += (index == 0 ? "" : ", ") + card.variants[index];
+				card.detail += "  ·  also " + shown + (card.variants.size() > 3 ? " and " + std::to_string(card.variants.size() - 3) + " more" : "");
+			}
 		const auto top = [](const std::map<std::string, double>& scores, std::size_t count)
 		{
 			std::vector<std::pair<double, std::string>> ranked;

@@ -59,6 +59,7 @@ namespace redsquirrel
 		int line = 0;
 		std::string group;    // the heading it came under: Callers, Derived, Includes, ...
 		std::string key;      // what opens it: "symbol:x", "file:y", "module:z"
+		std::vector<std::string> variants = {};   // names of the same family the card stands for (ggml_cl_softplus beside ggml_softplus)
 	};
 
 	struct MeaningAnswer

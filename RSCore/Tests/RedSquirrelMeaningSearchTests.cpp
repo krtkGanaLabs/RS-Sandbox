@@ -177,3 +177,40 @@ TEST_F(MeaningTest, QuestionsAreAnsweredFromTheIndexWithoutAModel)
 	answer = meaning.Answer("zzqq wibble", book);
 	EXPECT_FALSE(answer.understood);
 }
+
+TEST_F(MeaningTest, NamesThatDifferOnlyInWordsNotAskedAreOneFamilyCard)
+{
+	// Backends of one operation: a question without the backend's word cannot pick one, so they share a card.
+	std::ofstream(folder / "repo" / "motion" / "Ops.cpp", std::ios::binary)
+		<< "void ggml_softplus() {}\nvoid ggml_cl_softplus() {}\nvoid ggml_vk_softplus() {}\nvoid ggml_metal_softplus() {}\n"
+		   "void ggml_relu() {}\nvoid softplus_table() {}\n";
+	RSCore& core = RSCore::Instance();
+	core.Indexing().Start(repository.id);
+	for (int attempt = 0; attempt < 200; ++attempt)
+	{
+		const IndexState state = core.Indexing().State(repository.id);
+		if (!state.running && state.lastRun)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(25));
+	}
+	CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
+	GraphQueries graph(core.GetDatabase(), 0.3);
+	CommandRegistry registry({ repository.id, folder / "repo" }, nullptr);
+	AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
+	MeaningSearch meaning(core.GetDatabase(), registry, repository.id, folder / "repo");
+	const Phrasebook book;
+
+	const std::vector<MeaningCard> cards = meaning.Rank("ggml softplus", book, 5);
+	ASSERT_FALSE(cards.empty());
+	EXPECT_EQ(cards[0].title, "ggml_softplus");   // the name made of the asked words leads the family
+	EXPECT_EQ(cards[0].variants.size(), 3u);      // cl, vk and metal
+	EXPECT_NE(cards[0].detail.find("also "), std::string::npos);
+	const auto isTitle = [&](const std::string& name)
+	{ return std::any_of(cards.begin(), cards.end(), [&](const MeaningCard& card) { return card.title == name; }); };
+	EXPECT_FALSE(isTitle("ggml_cl_softplus"));    // inside the family, not a card of its own
+	EXPECT_TRUE(isTitle("softplus_table"));       // only one asked word: another family
+
+	MeaningAnswer answer;
+	answer.cards = cards;
+	EXPECT_EQ(MeaningAnswerFromJson(MeaningAnswerToJson(answer)).cards[0].variants, cards[0].variants);
+}
