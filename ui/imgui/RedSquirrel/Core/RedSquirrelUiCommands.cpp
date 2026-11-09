@@ -1,9 +1,11 @@
 #include "RedSquirrelUiCommands.h"
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
 
 #include "RedSquirrelExplainView.h"
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
 
 namespace redsquirrel
@@ -31,7 +33,7 @@ namespace redsquirrel
 
 	const std::vector<std::string>& UiCommandNames()
 	{
-		static const std::vector<std::string> names = { "open_file", "pin_file", "show_picture" };
+		static const std::vector<std::string> names = { "open_file", "pin_file", "show_picture", "show_place", "open_page", "screenshot" };
 		return names;
 	}
 
@@ -79,6 +81,51 @@ namespace redsquirrel
 				queue->Push({ "show_picture", {}, 0, view, target });
 				CommandResult result;
 				result.text = "Drawing " + view + (target.empty() ? "" : " of " + target) + " in the Atlas";
+				return result;
+			} });
+
+		// The app's places and pages, so an agent can put something on screen and then take its picture.
+		registry.Add({ "ui", "show_place", "Bring a place of the app to the front: home, atlas, pr, memory, flows or settings.",
+			{ { "place", ParameterKind::Choice, "Which place", true, {}, Json::array({ "home", "atlas", "pr", "memory", "flows", "settings" }), {}, {} } },
+			CommandTier::Navigate, [queue](const Json& arguments)
+			{
+				const std::string place = arguments["place"].get<std::string>();
+				queue->Push({ "show_place", {}, 0, place, {} });
+				CommandResult result;
+				result.text = "Showing " + place;
+				return result;
+			} });
+
+		registry.Add({ "ui", "open_page", "Open an Atlas page: symbol:<name>, file:<path>, module:<folder> or overview:.",
+			{ { "key", ParameterKind::Text, "The page, e.g. symbol:Axis::Home or file:motion/Axis.cpp", true, {}, {}, {}, {} } },
+			CommandTier::Navigate, [queue](const Json& arguments)
+			{
+				const std::string key = arguments["key"].get<std::string>();
+				queue->Push({ "open_page", {}, 0, {}, key });
+				CommandResult result;
+				result.text = "Opened " + key;
+				return result;
+			} });
+
+		registry.Add({ "ui", "screenshot", "Take a picture of the app as the person sees it: the whole window or one panel, now, after a delay, or "
+			"when the answer, the index run or a change of place is done. Saved as a PNG on this PC; the result says where. Only while "
+			"the person has \"Copy the screenshot\" on in the camera menu.",
+			{ { "panel", ParameterKind::Choice, "What to take", false, "window", Json::array({ "window", "atlas", "chat", "pr", "memory", "flows" }), {}, {} },
+			  { "when", ParameterKind::Choice, "When", false, "now", Json::array({ "now", "delay:3", "event:answer_done", "event:index_done",
+				"event:place_changed" }), {}, {} } },
+			CommandTier::Navigate, [queue](const Json& arguments)
+			{
+				if (RedSquirrelCapabilities::Setting("screenshot_copy") != "on")
+					return CommandResult::Failed("The person has not allowed screenshots for agents: \"Copy the screenshot\" in the camera menu is off.");
+				const std::string panel = arguments["panel"].get<std::string>();
+				const std::string when = arguments["when"].get<std::string>();
+				const std::filesystem::path file = DefaultDataFolder() / "Screenshots" / ("RedSquirrel-agent-" + std::to_string(
+					std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()) + "-" + panel + ".png");
+				queue->Push({ "screenshot", ToUtf8(file), 0, panel, when });
+				CommandResult result;
+				result.text = "The " + panel + " will be saved " + (when == "now" ? "in a moment" : "(" + when + ")") + " as " + ToUtf8(file)
+					+ "\nIn Markdown: ![" + panel + "](" + std::filesystem::path(file).generic_string() + ")";
+				result.data = { { "file", ToUtf8(file) }, { "markdown", "![" + panel + "](" + std::filesystem::path(file).generic_string() + ")" } };
 				return result;
 			} });
 	}
