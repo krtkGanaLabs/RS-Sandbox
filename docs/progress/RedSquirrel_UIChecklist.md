@@ -18,12 +18,14 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 | **Atlas command bar** – find, callers, explain, review_changes | ✓ | ✓ | ✓ | ☐ |
 | **Code viewer** – recent files when empty, colours, outline, jump to line | ✓ | ✓ | ✓ | ☐ |
 | **PR first view** – branch cards, Reviewed lately | ✓ | ✓ | ✓ | ☐ |
-| **PR review** – branch list, Review/Diff/Agent page tabs, Import page, Copy for agent | ✓ | ✓ | ✓ | ☐ |
+| **PR review** – branch list, Review/Diff/Agent page tabs, Import page, Copy for agent (with the change set) | ✓ | ✓ | ✓ | ☐ |
+| **PR change set** – one card per changed symbol (change chip, file:line, callers, signatures before/after, opens its Atlas page), the change set's checks under To look at, Tests to run in the side column | ✓ | ✓ | ✓ | ☐ |
 | **Side-by-side diff** – rounded card, Before/After lanes named by branch, hatched gaps, ‹ › per function, Shift+wheel moves long lines | ✓ | ✓ | ✓ | ☐ |
 | **Review checks** – cards below the diff, auto-build when not built | ✓ | ✓ | ✓ | ☐ |
 | **Memory** – team/personal tree, prompt contexts (header/footer), Atlas notes, Remembered, recent work | ✓ | ✓ | ✓ | ☐ |
 | **Autosave** – line under the Memory tree, survives restart | ✓ | ✓ | ✓ | ☐ |
 | **rs-html pages** – model or agent pages in rs-html v1 drawn as cards on the 12-column grid (wide, half, small), what the schema does not allow taken out and named; `.html` files in the reader through the same schema; team page groups on the Atlas home; file icons and colours by type | ✓ | ✓ | ✓ | ☐ |
+| **Pages from agents** – ui/show_html pages as HTML cards (Drey): free layout, tables, inline SVG drawn as shapes in the theme's colours, Copy, links to files and Atlas pages | ✓ | ✓ | ✓ | ☐ |
 | **Flows page** – sections that fold, ready-made flows (Git, Search, Atlas, Memory, Set up, Checks), right-click menu shaped like a node (steps and ready-made flows), Subflow steps (double-click opens), branch list in the Run box, offline flows from the chat's mode pill | ✓ | ✓ (offline flows) | ✓ | ☐ |
 | **Flows editor** – nodes with kind line, elbow links, Tidy, Save for me / team | ✓ | ✓ | ✓ | ☐ |
 | **Settings page** – Mode & Git, Changes, Appearance, Usage; switches on one edge | ✓ | ✓ | ✓ | ☐ |
@@ -40,4 +42,6 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 
 - Every Windows box: nothing is ticked until the hand test on Windows.
 - Phase 2 rows wait for the APACE hooks and a model; they draw and lay out correctly offline.
+- Drey cards: SVG arcs are drawn as lines, gradients and dashes are not drawn, an arrow marker defined after its path is missing; no text selection (Copy takes the whole page).
+- Change set: callers and tests come from the index of the checked-out tree; a prototype-only change is not reported; classes are reported through their members.
 - Atlas init in connected mode (small model fills sections, cards with times, greyed offline): to discuss after the UI is linked.

@@ -422,7 +422,10 @@ sequenceDiagram
 | Chat in the ImGui UI on RSCore (`RedSquirrelCoreSession`, `RedSquirrelChatFeed`, flow and model pickers, plan and diff cards, Try again, note indicator) | done; first MSVC UI build to do |
 | Command registry, policy, activity log, code commands, `rs` CLI, `rs mcp` | done |
 | UI, settings, flow and APACE-navigation command sets; activity log packing | planned |
-| Views without AI: code map, impact view, navigator, review helper | planned |
+| Views without AI: code map, impact view, navigator, review helper | done (Atlas, PR review) |
+| Change set: a branch compared symbol by symbol (added, removed, body, signature, bases) with callers, caller paths, tests reaching it, class family, overrides and hand-overs, plus checks without a model; `change_set` command, in `review_changes`, the `.rsreview.md` file and Copy for agent; cards, checks and Tests to run in the PR review | done (Linux); first MSVC build to do |
+| HTML cards from agents (`ui/show_html`, Drey beta on litehtml): free layout, tables, inline SVG drawn as ImGui shapes in the theme's colours, Copy | done (Linux); first MSVC build to do |
+| Atlas written by agents (`atlas_slots`, `atlas_write`) into `.redsquirrel/atlas-written.json`, shared through git; home and file pages lead with it | done |
 | Solution reader (.sln, .vcxproj, .filters) for the Solution Explorer | done |
 | Panels on RSCore (repositories, index status, files, code viewer with tree-sitter colours, atlas, memory, pins, working set); models editable in Settings and kept in `app_config`; Python removed | done; undo/redo, git status count and the solution reader wait for the git and solution ports |
 | Explain views (module map, call flow, impact, class tree, include cycles, file impact), SVG/HTML/Mermaid, Atlas and chat cards | done |
@@ -444,7 +447,9 @@ sequenceDiagram
 2. Hook `rs` / `rs mcp` into the AI command lines (instruction files, MCP config) and measure: about 20 real questions, with and without the tools.
 3. Views without AI on the existing queries: code map, impact view, navigator, review helper.
 4. View, settings and flow command sets.
-5. Atlas Explainer (figure-first views from the index) and the PR review export.
+5. Atlas Explainer (figure-first views from the index) and the PR review export: done, with the change set in the export.
+5a. Change set next: before/after flowcharts per changed symbol in the Atlas (the change set already builds with the review on the activity tray).
+5b. HTML cards: used sparingly (SVG pictures, free layout); rs-html pages stay on the Atlas grid.
 6. First MSVC build and run of the UI (the panels are on RSCore, Python is gone).
 7. Netherlands server through RedSquirrel: read-only allowlist first, motion only behind a sim gate and an approval.
 8. Later, when needed: node editor canvas, generic settings layer on the command descriptors, local models.
