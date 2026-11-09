@@ -26,6 +26,16 @@
       "costField": "total_cost_usd"
     },
     {
+      "name": "rs-chat",
+      "arguments": ["rs", "--json", "chat", "{question}"],
+      "workingFolder": ".",
+      "timeoutSeconds": 300,
+      "answerField": "answer",
+      "inputTokensField": "usage.input",
+      "outputTokensField": "usage.output",
+      "cachedTokensField": "usage.cacheRead"
+    },
+    {
       "name": "rs-offline",
       "arguments": ["rs", "ask", "{question}"],
       "workingFolder": ".",
