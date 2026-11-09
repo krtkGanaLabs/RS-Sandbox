@@ -85,7 +85,7 @@ namespace redsquirrel
 		std::unique_ptr<GraphQueries> graph;
 		std::unique_ptr<CommandRegistry> commands;
 		std::shared_ptr<ToolRegistry> tools;
-		std::shared_ptr<ToolRegistry> actions;   // apply_diff for the Build flow's Apply step, after a person approved
+		std::shared_ptr<ToolRegistry> actions;   // what Tool steps run: read-only commands, and changes after a person approved
 		std::vector<std::shared_ptr<McpClient>> remoteClients;   // other MCP servers, behind their tiers
 		std::shared_ptr<ActivityLog> activity;                   // commands, runs and decisions
 		std::shared_ptr<UiRequestQueue> uiRequests = std::make_shared<UiRequestQueue>();

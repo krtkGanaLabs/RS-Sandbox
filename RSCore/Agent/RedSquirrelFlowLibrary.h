@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,9 +17,17 @@ namespace redsquirrel
 		std::string name;          // what the flow picker shows
 		std::string description;
 		FlowOrigin origin = FlowOrigin::BuiltIn;
+		std::string section;          // the picker's section; a team or personal file without one goes under its origin
 		std::filesystem::path file;   // empty for a built-in flow
 		bool needsModel = true;       // an agent step: runs only when connected; without one it runs offline too
 	};
+
+	class FlowLibrary;
+
+	// What keeps a flow from running as meant: the graph's own problems (dead ends, steps no run reaches, settings),
+	// sub-flows that do not exist, run themselves or wait for a person, and steps that change the repository with no
+	// approval before them on some path from Start. `changes` tells whether a tool changes the repository.
+	std::vector<std::string> CheckFlow(const FlowGraph& flow, const FlowLibrary& library, const std::function<bool(const std::string& tool)>& changes);
 
 	// True when a step of the flow asks a model (an agent node); such a flow cannot run offline.
 	bool FlowNeedsModel(const FlowGraph& flow);

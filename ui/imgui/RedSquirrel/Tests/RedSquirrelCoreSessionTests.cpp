@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "RedSquirrelDefaultFlows.h"
+
 #include <chrono>
 #include <fstream>
 #include <thread>
@@ -28,7 +30,8 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		ASSERT_TRUE(session.Open(folder / "repo", error, settings)) << error;
 		RedSquirrelCapabilities::SetMode(ModelMode::Connected);   // the model paths below exist only when connected
 		session.ApplyModelMode();
-		EXPECT_EQ(session.Flows().size(), 4u);   // Ask, Build, Review and the offline Review page
+		EXPECT_EQ(session.Flows().size(), MakeBuiltInFlows(session.FlowFiles().Registry()).size());   // the built-in and ready-made flows
+		EXPECT_EQ(session.Flows()[0].name, "Ask");
 		EXPECT_EQ(session.ProviderNames(), std::vector<std::string>{ "Claude" });
 		EXPECT_EQ(session.Commands().List("code").size(), 11u);   // users and "ask" included
 		EXPECT_EQ(session.Quick(), nullptr);   // no quick model until one is chosen

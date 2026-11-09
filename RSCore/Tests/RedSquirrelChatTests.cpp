@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <thread>
 
 #include "RSCore.h"
@@ -238,7 +239,8 @@ TEST_F(ChatTest, TeamAndPersonalFlowsOverrideTheBuiltInOnes)
 	ASSERT_TRUE(SaveFlow(*ask, folder / "personal" / "Review.xml"));
 
 	const std::vector<FlowEntry> flows = library->List();
-	ASSERT_EQ(flows.size(), 4u);   // Ask, Build, Review (the person's), Review page
+	const std::size_t builtIn = MakeBuiltInFlows(registry).size();
+	ASSERT_EQ(flows.size(), builtIn);   // Ask, Build, Review (the person's), Review page, then the ready-made ones
 	EXPECT_EQ(flows[0].name, "Ask");
 	EXPECT_EQ(flows[0].origin, FlowOrigin::Team);
 	EXPECT_EQ(flows[1].origin, FlowOrigin::BuiltIn);
@@ -376,10 +378,91 @@ TEST_F(ChatTest, TheFlowEditorSavesForThePersonOrTheTeam)
 	EXPECT_EQ(library->Save(*flow, FlowOrigin::Personal), "Give the flow a name first");
 
 	const std::vector<FlowEntry> flows = library->List();
-	ASSERT_EQ(flows.size(), 6u);   // Ask, Build, Review, Review page, then the team's and the person's
+	const std::size_t builtIn = MakeBuiltInFlows(registry).size();
+	ASSERT_EQ(flows.size(), builtIn + 2);   // the built-in ones, then the team's and the person's
 	EXPECT_FALSE(flows[3].needsModel);   // Review page runs offline
 	EXPECT_TRUE(flows[0].needsModel);
-	EXPECT_EQ(flows[4].name, "Team review");
-	EXPECT_EQ(flows[5].name, "Build carefully");
+	EXPECT_EQ(flows[builtIn].name, "Team review");
+	EXPECT_EQ(flows[builtIn + 1].name, "Build carefully");
 	EXPECT_EQ(library->Load("Build carefully")->Nodes().size(), library->Load("Build")->Nodes().size());
+}
+
+TEST_F(ChatTest, EveryBuiltInFlowHasASectionAndPassesItsChecks)
+{
+	// Every command the ready-made flows use changes nothing, except these, which wait behind an approval.
+	const std::set<std::string> changing = { "apply_diff", "create_branch", "import_page", "remember" };
+	const auto changes = [&](const std::string& tool) { return (changing.count(tool) != 0); };
+	for (const std::unique_ptr<FlowGraph>& flow : MakeBuiltInFlows(registry))
+	{
+		EXPECT_FALSE(flow->section.empty()) << flow->name;
+		EXPECT_EQ(CheckFlow(*flow, *library, changes), std::vector<std::string>{}) << flow->name;
+	}
+}
+
+TEST_F(ChatTest, FlowChecksFindChangesWithoutApprovalAndSubflowsThatWaitOrLoop)
+{
+	const auto changes = [](const std::string& tool) { return (tool == "create_branch"); };
+	FlowGraph flow(registry);
+	flow.name = "Careless";
+	FlowNode* make = flow.Add("NodeTool", "Make it");
+	make->Property("tool")->value = "create_branch";
+	make->Property("arguments")->value = "{}";
+	FlowNode* inner = flow.Add("NodeSubflow", "Inner");
+	inner->Property("flow")->value = "Review branch for a pull request";   // waits for a person inside
+	FlowNode* missing = flow.Add("NodeSubflow", "Missing");
+	missing->Property("flow")->value = "No such flow";
+	flow.Connect(kStartNodeId, kPin1, make->id, kPin1);
+	flow.Connect(make->id, kPin1, inner->id, kPin1);
+	flow.Connect(inner->id, kPin1, missing->id, kPin1);
+	flow.Connect(missing->id, kPin1, kEndNodeId, kPin1);
+	const std::vector<std::string> problems = CheckFlow(flow, *library, changes);
+	const auto mentions = [&](const std::string& text)
+	{
+		return (std::any_of(problems.begin(), problems.end(), [&](const std::string& problem) { return problem.find(text) != std::string::npos; }));
+	};
+	EXPECT_TRUE(mentions("\"Make it\" changes the repository with no approval before it"));
+	EXPECT_TRUE(mentions("waits for a person"));
+	EXPECT_TRUE(mentions("No such flow, which does not exist"));
+}
+
+TEST_F(ChatTest, ASubflowRunsInsideOneStepAndAValueStepFillsItsText)
+{
+	// The inner flow: one Value step. The outer: a Subflow, then a Value that uses what came back.
+	FlowGraph inner(registry);
+	inner.name = "Inner";
+	FlowNode* name = inner.Add("NodeValue", "Name it");
+	name->Property("output")->value = "branch";
+	name->Property("text")->value = "review/{{question}}";
+	inner.Connect(kStartNodeId, kPin1, name->id, kPin1);
+	inner.Connect(name->id, kPin1, kEndNodeId, kPin1);
+	std::filesystem::create_directories(folder / "personal");
+	ASSERT_TRUE(SaveFlow(inner, folder / "personal" / "Inner.xml"));
+
+	FlowGraph outer(registry);
+	FlowNode* run = outer.Add("NodeSubflow", "Run inner");
+	run->Property("flow")->value = "Inner";
+	FlowNode* say = outer.Add("NodeValue", "Say it");
+	say->Property("output")->value = "answer";
+	say->Property("text")->value = "made {{branch}}";
+	outer.Connect(kStartNodeId, kPin1, run->id, kPin1);
+	outer.Connect(run->id, kPin1, say->id, kPin1);
+	outer.Connect(say->id, kPin1, kEndNodeId, kPin1);
+
+	AgentServices services;
+	services.loadFlow = [this](const std::string& flowName) { return library->Load(flowName); };
+	FlowContext context;
+	context.services = &services;
+	context.values["question"] = "feature/timing";
+	EXPECT_EQ(RunFlowInline(outer, context).state, NodeState::Done);
+	EXPECT_EQ(context.values["answer"], "made review/feature/timing");
+
+	// A flow that runs itself stops after four levels instead of running forever.
+	run->Property("flow")->value = "Loop";
+	outer.name = "Loop";
+	ASSERT_TRUE(SaveFlow(outer, folder / "personal" / "Loop.xml"));
+	FlowContext looping;
+	looping.services = &services;
+	const NodeResult result = RunFlowInline(outer, looping);
+	EXPECT_EQ(result.state, NodeState::Error);
+	EXPECT_NE(result.message.find("more than 4 deep"), std::string::npos);
 }

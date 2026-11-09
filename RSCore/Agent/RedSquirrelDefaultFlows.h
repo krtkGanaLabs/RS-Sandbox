@@ -22,4 +22,11 @@ namespace redsquirrel
 	// Review, offline: review_changes writes the page itself (diff, checks, callers, diagrams); no model.
 	inline constexpr const char* kReviewPageFlowName = "Review page";
 	std::unique_ptr<FlowGraph> MakeReviewPageFlow(const FlowRegistry& registry);
+
+	// Every built-in flow, each filed in a section of the flow picker: the four above with a model or for reviews,
+	// and ready-made flows that run without a model, built from Tool, Value, Approval and Subflow steps:
+	// Git, read only (pull request review, branches, what changed, the working copy, getting up to date),
+	// Git, changes (a local review branch for a pull request, after an approval), Search (text only, names,
+	// meaning only, and all of them together), Atlas and wiki, Memory, Set up (flows made of other flows) and Checks.
+	std::vector<std::unique_ptr<FlowGraph>> MakeBuiltInFlows(const FlowRegistry& registry);
 }

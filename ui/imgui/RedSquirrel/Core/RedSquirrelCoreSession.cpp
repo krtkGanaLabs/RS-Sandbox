@@ -106,8 +106,14 @@ namespace redsquirrel
 				agentTools.push_back(remote->name);
 		tools = std::make_shared<ToolRegistry>();
 		AddCommandTools(*tools, *commands, agentTools, { "agent", CommandTier::Navigate, {}, {} });
+		// What Tool steps of a flow may run, never offered to a model: every read-only command of this repository, and
+		// the few changes a flow makes after a person approved (a step that changes refuses to run before an approval).
+		std::vector<std::string> flowTools = { "apply_diff", "create_branch", "import_page", "remember", "handoff_save" };
+		for (const Command* command : commands->List())
+			if (command->tier == CommandTier::Navigate && command->area != "remote" && command->area != "ui")
+				flowTools.push_back(command->name);
 		actions = std::make_shared<ToolRegistry>();
-		AddCommandTools(*actions, *commands, { "apply_diff" }, { "flow", CommandTier::Approve, {}, {} });
+		AddCommandTools(*actions, *commands, flowTools, { "flow", CommandTier::Approve, {}, {} });
 
 		registry = std::make_unique<FlowRegistry>();
 		RegisterAgentNodes(*registry);
