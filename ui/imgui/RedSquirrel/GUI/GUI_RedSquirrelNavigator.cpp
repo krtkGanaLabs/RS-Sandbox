@@ -265,8 +265,9 @@ namespace redsquirrel
 	void GUI_RedSquirrelNavigator::DrawChats(const RedSquirrelTheme& theme)
 	{
 		ImGui::BeginDisabled(repoId.empty());
-		if (NavRow(theme, "##newChat", ICON_FA_PLUS, "New chat"))
+		if (PillButton(theme, ICON_FA_PLUS "  New chat##newChat", PlaceColour(Place::Chat, theme.dark)))
 			chat.StartNewConversation();
+		ImGui::Spacing();
 		ImGui::EndDisabled();
 		ImGui::SetNextItemWidth(-1.0f);
 		ImGui::InputTextWithHint("##chatSearch", ICON_FA_MAGNIFYING_GLASS "  Search chats", chatQuery.data(), chatQuery.size());
@@ -644,28 +645,9 @@ namespace redsquirrel
 			// chats, so the side bar starts at Files.
 			if (!RedSquirrelCapabilities::Chat() && active == NavigatorSection::Chats)
 				active = NavigatorSection::Explorer;
-			// The sections: Chats when connected, then Files, Projects (each repository with its index) and Memory.
-			{
-				const bool withChats = RedSquirrelCapabilities::Chat();
-				// Memory is a place of its own in the header, so the side bar keeps to what is in this repository.
-				if (active == NavigatorSection::Memory)
-					active = NavigatorSection::Explorer;
-				static const NavigatorSection kOrder[] = { NavigatorSection::Chats, NavigatorSection::Explorer, NavigatorSection::Projects };
-				static const char* const kNames[] = { "Chats", "Files", "Projects" };
-				(void)withChats;   // the chats sit under Files now, beside the solution
-				if (active == NavigatorSection::Chats)
-				{
-					active = NavigatorSection::Explorer;
-					chatsBelow = true;
-				}
-				const int first = 1;
-				int tab = 0;
-				for (int place = first; place < 3; ++place)
-					if (kOrder[place] == active)
-						tab = place - first;
-				if (SegmentedControl(theme, "##sections", kNames + first, 3 - first, &tab))
-					active = kOrder[tab + first];
-			}
+			// One side bar, no tabs: the repository (its picker lists every project and opens new ones), its branch, then
+			// its solution or, connected, its chats. Projects and a separate Chats tab said the same things twice.
+			active = NavigatorSection::Explorer;
 			// Home, back and forward live in the header now, first on the left, for the whole app.
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			// The foot's height as drawn last frame (rows and separator vary with the font), so it is never cut.
