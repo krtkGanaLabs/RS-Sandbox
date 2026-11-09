@@ -548,7 +548,16 @@ namespace redsquirrel
 	{
 		const auto& entries = timeline.Entries();
 		// One squirrel in the app: the companion in the side bar (large on Home). An empty chat just starts lower down.
-		if (entries.empty())
+		if (entries.empty() && !repoId.empty())
+		{
+			// The squirrel greets an empty chat, as on Home; it shows the chat's own mood.
+			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.12f));
+			const float figure = (std::min)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().y * 0.22f);
+			const ImVec2 at(ImGui::GetCursorScreenPos().x + (ImGui::GetContentRegionAvail().x - figure) * 0.5f, ImGui::GetCursorScreenPos().y);
+			mascot.Draw(ImGui::GetWindowDrawList(), at, figure, theme, ImGui::GetTime(), false);
+			ImGui::Dummy(ImVec2(0.0f, figure + theme.metrics.Scaled(8.0f)));
+		}
+		else if (entries.empty())
 			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.3f));
 		const auto centred = [&](const char* text)
 		{
