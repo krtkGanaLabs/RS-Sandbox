@@ -225,13 +225,13 @@ namespace redsquirrel
 		return (std::round(theme.metrics.Scaled(32.0f)));
 	}
 
-	bool ChipButton(const RedSquirrelTheme& theme, const char* label)
+	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width)
 	{
 		PillStyle style = TintedPill(theme, Token::TextSecondary, 0.0f);
 		style.hoverLift = 0.14f;
 		style.height = ChipHeight(theme);
 		style.plainText = true;
-		return (DrawPill(theme, label, style));
+		return (DrawPill(theme, label, style, width));
 	}
 
 	StyleScope::StyleScope(const RedSquirrelTheme& theme)
@@ -382,7 +382,23 @@ namespace redsquirrel
 		ImGui::PopStyleVar(vars);
 	}
 
-	bool SegmentedControl(const RedSquirrelTheme& theme, const char* id, const char* const* labels, int count, int* selected)
+	std::vector<float> RowWidths(const RedSquirrelTheme& theme, const std::vector<const char*>& labels, float total)
+	{
+		const float gap = ImGui::GetStyle().ItemSpacing.x;
+		std::vector<float> widths;
+		float used = gap * static_cast<float>(labels.empty() ? 0 : labels.size() - 1);
+		for (const char* label : labels)
+		{
+			widths.push_back(ImGui::CalcTextSize(label, nullptr, true).x + theme.metrics.Space(3) * 2.0f);
+			used += widths.back();
+		}
+		const float share = labels.empty() ? 0.0f : (std::max)(0.0f, total - used) / static_cast<float>(labels.size());
+		for (float& width : widths)
+			width = std::floor(width + share);
+		return widths;
+	}
+
+	bool SegmentedControl(const RedSquirrelTheme& theme, const char* id, const char* const* labels, int count, int* selected, float width)
 	{
 		// A capsule track; the chosen segment is a see-through accent capsule that glides to the next one when it
 		// changes, so the eye follows the choice.
@@ -396,6 +412,14 @@ namespace redsquirrel
 		{
 			widths.push_back(ImGui::CalcTextSize(labels[index]).x + metrics.Scaled(24.0f));
 			total += widths.back() + pad;
+		}
+		if (width > total && count > 0)
+		{
+			// Stretched: the spare room shared equally, so the track runs edge to edge.
+			const float share = (width - total) / static_cast<float>(count);
+			for (float& segment : widths)
+				segment += share;
+			total = width;
 		}
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();

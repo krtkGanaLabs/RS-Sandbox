@@ -645,7 +645,10 @@ namespace redsquirrel
 						for (const RepositoryRow& known : repositories)
 							if (known.id == repository.id)
 								row = &known;
-						ImGui::SetCursorScreenPos(ImVec2(rowMax.x - theme.metrics.Scaled(64.0f), rowMin.y + (pill - ImGui::GetFrameHeight()) * 0.5f));
+						// The row's actions sit inside its right end: chips one chip high, centred on the row, a grid step in.
+						const float chip = ChipHeight(theme);
+						const float chipGap = GridUnit(theme);
+						ImGui::SetCursorScreenPos(ImVec2(rowMax.x - chip * 2.0f - chipGap * 2.0f, rowMin.y + (pill - chip) * 0.5f));
 						if (repository.id.empty())
 						{
 							if (rowHovered || ImGui::IsMouseHoveringRect(rowMin, rowMax))
@@ -657,12 +660,12 @@ namespace redsquirrel
 						}
 						else if (ImGui::IsMouseHoveringRect(rowMin, rowMax) || loaded)
 						{
-							if (ChipButton(theme, ICON_FA_ARROWS_ROTATE))
+							if (ChipButton(theme, ICON_FA_ARROWS_ROTATE, chip))
 								QueueIndexing(repository.id);
 							if (ImGui::IsItemHovered())
 								ImGui::SetTooltip("Update its index%s", row != nullptr && !row->lastIndexed.empty() ? (" (last " + ShortDate(row->lastIndexed) + ")").c_str() : "");
-							ImGui::SameLine(0.0f, theme.metrics.Scaled(4.0f));
-							if (ChipButton(theme, ICON_FA_XMARK))
+							ImGui::SameLine(0.0f, chipGap);
+							if (ChipButton(theme, ICON_FA_XMARK, chip))
 							{
 								if (repository.id == repoId)
 									repoId.clear();
@@ -684,17 +687,22 @@ namespace redsquirrel
 					ImGui::PopID();
 				}
 				// The foot: another folder, the workspace folder itself, and updating them all at start.
-				if (ChipButton(theme, ICON_FA_PLUS "  Open a folder..."))
+				const std::vector<float> foot = RowWidths(theme, { ICON_FA_PLUS "  Open a folder...", ICON_FA_PEN "  Workspace" },
+					ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
+				if (ImGui::Button(ICON_FA_PLUS "  Open a folder...", ImVec2(foot[0], 0.0f)))
 					ImGui::OpenPopup("OpenRepository");
 				ImGui::SameLine();
-				if (ChipButton(theme, ICON_FA_PEN "  Workspace"))
+				if (ImGui::Button(ICON_FA_PEN "  Workspace", ImVec2(foot[1], 0.0f)))
 				{
 					std::snprintf(workspaceInput.data(), workspaceInput.size(), "%s", folder.c_str());
 					ImGui::OpenPopup("##workspaceFolder");
 				}
 				bool atStart = RedSquirrelCapabilities::Setting("index_at_start") == "on";
-				if (ImGui::Checkbox("Update all at start", &atStart))
+				if (Switch(theme, "##atStart", &atStart))
 					RedSquirrelCapabilities::SetSetting("index_at_start", atStart ? "on" : "off");
+				ImGui::SameLine();
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted("Update all at start");
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("At every start the added repositories update their index, one after another, in the background.");
 				if (ImGui::BeginPopup("##workspaceFolder"))
@@ -787,10 +795,12 @@ namespace redsquirrel
 			else
 			{
 				ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
-				if (ChipButton(theme, ICON_FA_ARROWS_ROTATE "  Update"))
+				// The two buttons fill the pill's inside, edge to edge.
+				const std::vector<float> buttons = RowWidths(theme, { ICON_FA_ARROWS_ROTATE "  Update", "Full re-index" }, width - padding * 2.0f);
+				if (ChipButton(theme, ICON_FA_ARROWS_ROTATE "  Update", buttons[0]))
 					bridge.StartIndex(repoId, false);
 				ImGui::SameLine();
-				if (ChipButton(theme, "Full re-index"))
+				if (ChipButton(theme, "Full re-index", buttons[1]))
 					bridge.StartIndex(repoId, true);
 			}
 			ImGui::PopItemWidth();
@@ -827,7 +837,7 @@ namespace redsquirrel
 			{
 				static const char* const kBelow[] = { ICON_FA_CUBES "  Solution", ICON_FA_COMMENTS "  Chats" };
 				int below = chatsBelow ? 1 : 0;
-				if (SegmentedControl(theme, "##below", kBelow, 2, &below))
+				if (SegmentedControl(theme, "##below", kBelow, 2, &below, ImGui::GetContentRegionAvail().x))
 					chatsBelow = below == 1;
 			}
 			else

@@ -414,7 +414,7 @@ namespace redsquirrel
 			// The kind first: it decides where the text goes.
 			static const char* const kKinds[] = { ICON_FA_NOTE_STICKY "  Prompt", ICON_FA_ARROW_UP "  Header", ICON_FA_LAYER_GROUP "  Context",
 				ICON_FA_ARROW_DOWN "  Footer" };
-			SegmentedControl(theme, "##cardKind", kKinds, 4, &cardKind);
+			SegmentedControl(theme, "##cardKind", kKinds, 4, &cardKind, ImGui::GetContentRegionAvail().x);
 			TextDisabledWrapped("%s", cardKind == 0 ? "Copied with one click, wherever you need it."
 				: cardKind == 1 ? "Goes before every brief and model request, like a letterhead."
 				: cardKind == 2 ? "Goes into every brief after the headers: background the agent should know."

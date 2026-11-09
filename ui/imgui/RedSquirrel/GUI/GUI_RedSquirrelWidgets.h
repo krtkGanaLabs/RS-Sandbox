@@ -61,7 +61,11 @@ namespace redsquirrel
 	};
 
 	// Exclusive choice as one rounded strip of buttons, instead of radio buttons. Returns true when it changed.
-	bool SegmentedControl(const RedSquirrelTheme& theme, const char* id, const char* const* labels, int count, int* selected);
+	// `width` above 0 stretches it to that width (a panel's full width), the room shared out over the segments.
+	bool SegmentedControl(const RedSquirrelTheme& theme, const char* id, const char* const* labels, int count, int* selected, float width = 0.0f);
+	// Widths for a row of controls that fills `total` exactly: each as wide as its label needs, the rest of the room
+	// shared out equally, the item spacing between them. So a row lines up with the full-width control above it.
+	std::vector<float> RowWidths(const RedSquirrelTheme& theme, const std::vector<const char*>& labels, float total);
 
 	// A small number with - and + around it, instead of a slider: "2 steps". Returns true when it changed.
 	bool Stepper(const RedSquirrelTheme& theme, const char* id, int* value, int minimum, int maximum, const char* unit);
@@ -141,7 +145,7 @@ namespace redsquirrel
 	float ChipHeight(const RedSquirrelTheme& theme);      // 24 px: small buttons inside text (follow-ups, row actions)
 	float RowHeight(const RedSquirrelTheme& theme);       // 32 px: list rows (the tree, chats, repositories)
 	// A small button on the grid, in place of ImGui::SmallButton (which is only as tall as the text): a neutral chip.
-	bool ChipButton(const RedSquirrelTheme& theme, const char* label);
+	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width = 0.0f);
 
 	// One look for every pill and chip: the colour it wears, tinted (the colour mixed into the surface, words in the
 	// colour) or solid (filled, white words), with or without a ring. Status chips, the mode pill, the palette's area

@@ -269,30 +269,24 @@ namespace redsquirrel
 			if (Lower(name) == currentPanel && currentPanel != "window")
 				shown = std::string("the ") + name;
 		ImGui::TextDisabled("the lens takes %s  ·  Ctrl+Shift+S, with Alt the whole window", shown.c_str());
-		SegmentedControl(placeTheme, "##panel", kPanels, 6, &panelChoice);
+		// The panel picker runs the full width; the row under it fills the same width, edge to edge.
+		const float width = ImGui::GetContentRegionAvail().x;
+		SegmentedControl(placeTheme, "##panel", kPanels, 6, &panelChoice, width);
 		const std::string panel = Lower(kPanels[panelChoice]);
-		if (PillButton(theme, ICON_FA_CAMERA "  Now", placeTheme.Get(Token::Accent), theme.metrics.Scaled(96.0f)))
+		const std::vector<float> widths = RowWidths(theme, { ICON_FA_CAMERA "  Now", "In 3 s", "When the answer is done", "When indexing ends" }, width);
+		const char* const whens[] = { "now", "delay:3", "event:answer_done", "event:index_done" };
+		const char* const labels[] = { ICON_FA_CAMERA "  Now", "In 3 s", "When the answer is done", "When indexing ends" };
+		for (int index = 0; index < 4; ++index)
 		{
-			Ask(panel, "now");
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("In 3 s"))
-		{
-			Ask(panel, "delay:3");
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("When the answer is done"))
-		{
-			Ask(panel, "event:answer_done");
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("When indexing ends"))
-		{
-			Ask(panel, "event:index_done");
-			ImGui::CloseCurrentPopup();
+			if (index > 0)
+				ImGui::SameLine();
+			const bool clicked = index == 0 ? PillButton(theme, labels[index], placeTheme.Get(Token::Accent), widths[0])
+				: ImGui::Button(labels[index], ImVec2(widths[static_cast<std::size_t>(index)], 0.0f));
+			if (clicked)
+			{
+				Ask(panel, whens[index]);
+				ImGui::CloseCurrentPopup();
+			}
 		}
 		bool copy = CopyOn();
 		if (Switch(theme, "##copy", &copy))
@@ -329,7 +323,8 @@ namespace redsquirrel
 		if (recent.empty())
 			return;
 		ImGui::Separator();
-		const float tile = theme.metrics.Scaled(150.0f);
+		// Four tiles fill the row, the same width as the controls above.
+		const float tile = std::floor((ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 3.0f) / 4.0f) - ImGui::GetStyle().FramePadding.x * 2.0f;
 		for (std::size_t index = 0; index < recent.size(); ++index)
 		{
 			if (index > 0)
