@@ -523,7 +523,9 @@ namespace redsquirrel
 			tracePanel.Draw(current);
 		// Standalone, the Atlas and the PR panel share the reader's place and only the chosen one is drawn;
 		// inside a host they are windows of their own.
-		const bool drawAtlas = !standalone || frontPanel == 0;
+		// Connected, PR, Memory and Settings take the chat's centre instead, so the Atlas stays beside them.
+		const bool pageInCentre = withChat && standalone && !homeActive && frontPanel >= 1 && frontPanel <= 3;
+		const bool drawAtlas = !standalone || frontPanel == 0 || pageInCentre;
 		const bool drawReview = showReview && (!standalone || frontPanel == 1);
 		const bool drawMemory = showMemory && (!standalone || frontPanel == 2);
 		if (showAtlas && drawAtlas)
@@ -539,7 +541,7 @@ namespace redsquirrel
 			flowsInCentre = false;
 		}
 		// Connected, Home is the centre panel's start page, where the chat goes; offline it is the reader's.
-		if (withChat && showChat && !(flowsInCentre && showFlows))
+		if (withChat && showChat && !(flowsInCentre && showFlows) && !pageInCentre)
 		{
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
@@ -568,14 +570,36 @@ namespace redsquirrel
 					ShowPlace(0);   // closed: back to the Atlas
 			}
 		}
+		// Where PR, Memory and Settings open: the reader's place offline; connected, the chat's wide centre, since the reader
+		// beside it is a narrow column. Each covers it while it is the place shown; the Atlas place brings the chat back.
+		ImGuiID pageDock = 0;
+		if (const ImGuiWindow* host = ImGui::FindWindowByID(ImHashStr(withChat && showChat ? "###RedSquirrel/Chat" : "###RedSquirrel/Atlas")); host != nullptr)
+			pageDock = host->DockId;
 		if (drawReview)
 		{
 			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
+			if (standalone && withChat)
+			{
+				// Over the chat and the reader together, right of the side bar, like Flows: the diff needs the width.
+				const ImGuiViewport* viewport = ImGui::GetMainViewport();
+				float left = viewport->WorkPos.x;
+				if (const ImGuiWindow* side = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Navigator")); side != nullptr && showNavigator && side->Active)
+					left = side->Pos.x + side->Size.x;
+				reviewPanel.SetOverlay(ImVec2(left, viewport->WorkPos.y), ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - left, viewport->WorkSize.y));
+			}
+			else
+			{
+				reviewPanel.ClearOverlay();
+				if (standalone && pageDock != 0)
+					ImGui::SetNextWindowDockID(pageDock, ImGuiCond_Always);
+			}
 			timed("PR", [&] { reviewPanel.Draw(current, &showReview); });
 		}
 		if (drawMemory)
 		{
 			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
+			if (standalone && pageDock != 0)
+				ImGui::SetNextWindowDockID(pageDock, ImGuiCond_Always);
 			timed("Memory", [&] { memoryPanel.Draw(current, &showMemory); });
 		}
 		if (focusPlace >= 0)
@@ -597,8 +621,8 @@ namespace redsquirrel
 		else if (!settings.IsOpen() && settingsWasOpen && frontPanel == 3)
 			ShowPlace(placeBeforeSettings);
 		settingsWasOpen = settings.IsOpen();
-		if (const ImGuiWindow* reader = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Atlas")); reader != nullptr)
-			settings.SetDockTarget(reader->DockId);
+		if (pageDock != 0)
+			settings.SetDockTarget(pageDock);
 		if (!standalone || frontPanel == 3)
 			settings.Draw(current);
 		if (showHome && homeActive)

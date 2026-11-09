@@ -4,6 +4,8 @@
 #include <map>
 #include <set>
 #include <string>
+
+#include "imgui.h"
 #include <vector>
 
 #include "RedSquirrelBridge.h"
@@ -25,6 +27,10 @@ namespace redsquirrel
 		void SetRepository(const std::string& repoId);
 		const std::string& BuildingBranch() const { return building; }   // the branch whose review is being built, else empty
 		void Draw(const RedSquirrelTheme& theme, bool* open);
+		// Connected, the PR panel covers the chat and the reader together (the reader alone is too narrow for the diff);
+		// offline it is a page of the reader's place.
+		void SetOverlay(ImVec2 position, ImVec2 size) { overlayPosition = position; overlaySize = size; overlay = true; }
+		void ClearOverlay() { overlay = false; }
 		void OnEvent(const Event& event);
 		void Review(const std::string& branch);                   // builds it, or shows it when built
 		void SetOpenName(std::function<void(const std::string&)> open) { openName = std::move(open); }
@@ -92,6 +98,9 @@ namespace redsquirrel
 			float shift = 0.0f;     // how far both lanes' code is moved left (Shift+wheel), the numbers stay
 		};
 		std::map<std::string, SideBySide> sideBySide;   // by patch text
+		bool overlay = false;
+		ImVec2 overlayPosition{};
+		ImVec2 overlaySize{};
 		std::string diffBase;   // the diff's sides are named after the branches: Before · master, After · feature/x
 		std::string diffHead;
 	};

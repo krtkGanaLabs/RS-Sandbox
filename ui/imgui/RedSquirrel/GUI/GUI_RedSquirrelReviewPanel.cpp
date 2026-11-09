@@ -17,6 +17,7 @@
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
+#include "imgui_internal.h"   // BringWindowToDisplayFront: the connected overlay stays over the chat
 
 namespace redsquirrel
 {
@@ -196,7 +197,18 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::Draw(const RedSquirrelTheme& theme, bool* open)
 	{
-		if (!ImGui::Begin(ICON_FA_CODE_PULL_REQUEST "  PR###RedSquirrel/PR", open))
+		ImGuiWindowFlags placement = ImGuiWindowFlags_None;
+		if (overlay)
+		{
+			ImGui::SetNextWindowPos(overlayPosition, ImGuiCond_Always);
+			ImGui::SetNextWindowSize(overlaySize, ImGuiCond_Always);
+			placement = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse
+				| ImGuiWindowFlags_NoTitleBar;
+		}
+		const bool visible = ImGui::Begin(ICON_FA_CODE_PULL_REQUEST "  PR###RedSquirrel/PR", open, placement);
+		if (overlay)
+			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+		if (!visible)
 		{
 			ImGui::End();
 			return;
