@@ -76,6 +76,29 @@ TEST(RedSquirrelChatFeed, ErrorsAndCancelEndTheReply)
 	EXPECT_TRUE(timeline.Entries().back().cancelled);
 }
 
+TEST(RedSquirrelChatFeed, TheTraceKeepsTheTokensOfEachStep)
+{
+	RedSquirrelChatTimeline timeline;
+	RedSquirrelChatFeed feed(timeline);
+	timeline.BeginReply("Build");
+	ChatEvent started = Event(ChatEventKind::Started);
+	started.run = 7;
+	started.detail = "Build";
+	feed.Apply(started);
+	ChatEvent finished = Event(ChatEventKind::Finished, {}, "Done");
+	finished.run = 7;
+	finished.usage = { 900, 120, 0, 400 };
+	finished.nodeTokens = { { 3, "Plan", { 600, 80, 0, 400 }, 2 }, { 5, "Change", { 300, 40, 0, 0 }, 1 } };
+	feed.Apply(finished);
+	const RunTrace* trace = feed.Trace("7");
+	ASSERT_NE(trace, nullptr);
+	EXPECT_EQ(trace->usage.input, 900);
+	ASSERT_EQ(trace->nodeTokens.size(), 2u);
+	EXPECT_EQ(trace->nodeTokens[0].name, "Plan");
+	EXPECT_EQ(trace->nodeTokens[0].calls, 2);
+	EXPECT_EQ(trace->nodeTokens[1].usage.output, 40);
+}
+
 TEST(RedSquirrelChatFeed, NewFlowNodeNamesMapToPhases)
 {
 	EXPECT_EQ(RedSquirrelChatTimeline::PhaseForNode("Plan"), Phase::Planning);

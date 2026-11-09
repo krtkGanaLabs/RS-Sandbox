@@ -30,6 +30,7 @@ namespace redsquirrel
 		std::string status = "running";   // running, waiting, paused, finished, cancelled
 		std::vector<RunTraceStep> steps;
 		TokenUsage usage;
+		std::vector<NodeTokens> nodeTokens;   // per step that called a model, in flow order (from the run's end)
 		int totalMs = 0;
 	};
 

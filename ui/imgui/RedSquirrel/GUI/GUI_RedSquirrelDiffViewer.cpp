@@ -124,6 +124,7 @@ namespace redsquirrel
 			{
 				ImGui::TextWrapped("%s", summary.c_str());
 				ImGui::Spacing();
+				DrawTokens(theme);
 				for (size_t index = 0; index < steps.size(); ++index)
 				{
 					const TraceStepRow& step = steps[index];
@@ -153,5 +154,51 @@ namespace redsquirrel
 		ImGui::End();
 		if (!open)
 			traceId.clear();
+	}
+
+	void GUI_RedSquirrelTracePanel::DrawTokens(const RedSquirrelTheme& theme)
+	{
+		if (tokens.empty())
+			return;
+		TraceTokenRow total{ "All steps", 0, 0, 0, 0 };
+		for (const TraceTokenRow& row : tokens)
+		{
+			total.input += row.input;
+			total.output += row.output;
+			total.cached += row.cached;
+			total.calls += row.calls;
+		}
+		if (BeginFlatCard(theme, "##tokens"))
+		{
+			ImGui::TextUnformatted(ICON_FA_COINS "  Tokens per step");
+			const ImGuiTableFlags flags = ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
+			if (ImGui::BeginTable("##tokenTable", 5, flags))
+			{
+				ImGui::TableSetupColumn("Step", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+				for (const char* heading : { "In", "Out", "Cached", "Calls" })
+					ImGui::TableSetupColumn(heading, ImGuiTableColumnFlags_WidthStretch, 1.0f);
+				ImGui::TableHeadersRow();
+				const auto drawRow = [&theme](const TraceTokenRow& row, bool strong)
+				{
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					if (strong)
+						ImGui::TextUnformatted(row.step.c_str());
+					else
+						TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", row.step.c_str());
+					for (const int value : { row.input, row.output, row.cached, row.calls })
+					{
+						ImGui::TableNextColumn();
+						ImGui::Text("%d", value);
+					}
+				};
+				drawRow(total, true);
+				for (const TraceTokenRow& row : tokens)
+					drawRow(row, false);
+				ImGui::EndTable();
+			}
+		}
+		EndFlatCard();
+		ImGui::Spacing();
 	}
 }

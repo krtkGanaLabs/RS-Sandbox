@@ -75,11 +75,14 @@ namespace redsquirrel
 			trace.status = "paused";
 			if (!trace.steps.empty())
 				trace.steps.back().error = event.text;
+			if (!event.nodeTokens.empty())
+				trace.nodeTokens = event.nodeTokens;
 			break;
 		case ChatEventKind::Finished:
 		case ChatEventKind::Cancelled:
 			trace.status = event.kind == ChatEventKind::Finished ? "finished" : "cancelled";
 			trace.usage = event.usage;
+			trace.nodeTokens = event.nodeTokens;
 			trace.totalMs = millisecondsSince(runStarted[event.run]);
 			break;
 		default:
