@@ -15,6 +15,8 @@ namespace redsquirrel
 
 	// What a click on an `inline code` name does (open it in the side panel). Empty: names are plain text. UI thread only.
 	void SetInlineCodeAction(std::function<void(const std::string&)> action);
+	// What a click on a [link](target) does (open a page or a file). Empty: the address is copied. UI thread only.
+	void SetLinkAction(std::function<void(const std::string&)> action);
 	// Draws a picture line (![alt](path)) as a picture card; false falls back to a plain chip with the name.
 	using ImageDrawer = std::function<bool(const RedSquirrelTheme& theme, const std::string& path, const std::string& alt, float width)>;
 	void SetImageDrawer(ImageDrawer drawer);

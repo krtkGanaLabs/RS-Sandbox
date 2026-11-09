@@ -2,6 +2,8 @@
 #include "GUI_RedSquirrelWidgets.h"
 
 #include <cctype>
+#include <cmath>
+#include <cstdlib>
 
 #include <algorithm>
 #include <cfloat>
@@ -12,6 +14,7 @@
 #include "GUI_RedSquirrelGraphCanvas.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelNotes.h"
+#include "RedSquirrelSyntaxSpans.h"
 #include "IconsFontAwesome7.h"
 
 namespace redsquirrel
@@ -51,7 +54,44 @@ namespace redsquirrel
 					|| character == '(' || character == ')' || character == '~'; });
 		}
 
+		std::function<void(const std::string&)>& LinkAction()
+		{
+			static std::function<void(const std::string&)> action;
+			return action;
+		}
+
+		// A colour a document names (<span style="color:...">): a theme colour by its usual name, or #rgb / #rrggbb.
+		Rgba NamedColor(const RedSquirrelTheme& theme, const std::string& name, Token fallback)
+		{
+			if (!name.empty() && name[0] == '#' && (name.size() == 4 || name.size() == 7))
+			{
+				const bool shortForm = name.size() == 4;
+				const auto channel = [&](int at)
+				{
+					const std::string digits = shortForm ? std::string(2, name[1 + at]) : name.substr(1 + at * 2, 2);
+					return (static_cast<float>(std::strtol(digits.c_str(), nullptr, 16)) / 255.0f);
+				};
+				return Rgba{ channel(0), channel(1), channel(2), 1.0f };
+			}
+			static const std::map<std::string, Token> kNames = {
+				{ "accent", Token::Accent }, { "red", Token::Error }, { "green", Token::Success }, { "orange", Token::Warning },
+				{ "yellow", Token::SynNumber }, { "blue", Token::Info }, { "purple", Token::SynKeyword }, { "violet", Token::SynKeyword },
+				{ "teal", Token::SynFunction }, { "cyan", Token::SynFunction }, { "gray", Token::TextMuted }, { "grey", Token::TextMuted },
+				{ "muted", Token::TextMuted }, { "brown", Token::SquirrelTail },
+			};
+			const auto found = kNames.find(name);
+			return (theme.Get(found != kNames.end() ? found->second : fallback));
+		}
+
+		Rgba Faded(Rgba color, float alpha)
+		{
+			color.alpha *= alpha;
+			return color;
+		}
+
 		// Lays the runs out word by word from the cursor, wrapping at `width`; returns the height used.
+		// Bold is drawn twice a whole pixel apart, italics lean, strikes and highlights are drawn under or through the
+		// word, links are underlined and open on a click.
 		float FlowRuns(const RedSquirrelTheme& theme, const std::vector<InlineRun>& runs, float fontSize, Token baseColor,
 			bool allBold, float width)
 		{
@@ -59,24 +99,38 @@ namespace redsquirrel
 			ImFont* font = ImGui::GetFont();
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const float lineHeight = fontSize * 1.3f;
+			const float boldOffset = (std::max)(1.0f, std::floor(fontSize / 14.0f));
 			float x = origin.x;
 			float y = origin.y;
+			bool afterSpace = true;   // a word may wrap only after a space: "tracker." keeps its full stop when the link ends
 
 			for (const InlineRun& run : runs)
 			{
 				const bool code = (run.style & StyleCode) != 0;
-				const bool link = code && InlineCodeAction() && NamesSomething(run.text);
+				const bool linked = (run.style & StyleLink) != 0;
+				const bool nameLink = code && !linked && InlineCodeAction() && NamesSomething(run.text);
+				const bool link = linked || nameLink;
 				bool hovered = false;
 				const bool bold = allBold || (run.style & StyleBold) != 0;
-				const Token color = code ? Token::SynFunction : (run.style & StyleItalic) ? Token::TextSecondary : baseColor;
+				const bool italic = (run.style & StyleItalic) != 0;
+				const Token tone = code ? Token::SynFunction : link ? Token::Accent : baseColor;
+				const ImU32 color = ToU32(run.color.empty() ? theme.Get(tone) : NamedColor(theme, run.color, tone));
 				const char* text = run.text.c_str();
 				const char* end = text + run.text.size();
 				while (text < end)
 				{
-					const char* space = std::find(text, end, ' ');
-					const char* wordEnd = space < end ? space + 1 : end;
-					const float wordWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, wordEnd).x;
-					if (x + wordWidth > origin.x + width && x > origin.x)
+					if (*text == '\n')
+					{
+						x = origin.x;
+						y += lineHeight;
+						afterSpace = true;
+						++text;
+						continue;
+					}
+					const char* stop = std::find_if(text, end, [](char character) { return character == ' ' || character == '\n'; });
+					const char* wordEnd = stop < end && *stop == ' ' ? stop + 1 : stop;
+					const float wordWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, wordEnd).x + (bold ? boldOffset : 0.0f);
+					if (x + wordWidth > origin.x + width && x > origin.x && afterSpace)
 					{
 						x = origin.x;
 						y += lineHeight;
@@ -86,28 +140,55 @@ namespace redsquirrel
 							continue;
 						}
 					}
+					// The word's ink, without the space after it, for marks drawn under or through it.
+					const float inkWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, stop).x + (bold ? boldOffset : 0.0f);
 					if (code)
-						drawList->AddRectFilled(ImVec2(x - 1.0f, y), ImVec2(x + wordWidth + 1.0f, y + fontSize + 1.0f),
+						drawList->AddRectFilled(ImVec2(x - 1.0f, y), ImVec2(x + inkWidth + 1.0f, y + fontSize + 1.0f),
 							ToU32(theme.Get(Token::Surface2)), 3.0f);
+					if ((run.style & StyleHighlight) != 0)
+						drawList->AddRectFilled(ImVec2(x - 2.0f, y - 1.0f), ImVec2(x + wordWidth, y + fontSize + 2.0f),
+							ToU32(Faded(run.color.empty() ? theme.Get(Token::Warning) : NamedColor(theme, run.color, Token::Warning), 0.28f)));
 					const bool overWord = link && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + wordWidth, y + fontSize + 1.0f));
 					hovered = hovered || overWord;
-					drawList->AddText(font, fontSize, ImVec2(x, y), ToU32(theme.Get(link ? Token::Accent : color)), text, wordEnd);
-					if (link)
-						drawList->AddLine(ImVec2(x, y + fontSize + 1.0f), ImVec2(x + wordWidth, y + fontSize + 1.0f),
-							ToU32(theme.Get(overWord ? Token::Accent : Token::Border)));
+					const int firstVertex = drawList->VtxBuffer.Size;
+					drawList->AddText(font, fontSize, ImVec2(x, y), color, text, wordEnd);
 					if (bold)
-						drawList->AddText(font, fontSize, ImVec2(x + 0.6f, y), ToU32(theme.Get(color)), text, wordEnd);
+						drawList->AddText(font, fontSize, ImVec2(x + boldOffset, y), color, text, wordEnd);
+					if (italic)
+					{
+						// Lean the glyphs: each vertex moves right by its height above the baseline.
+						const float baseline = y + fontSize * 0.8f;
+						for (int vertex = firstVertex; vertex < drawList->VtxBuffer.Size; ++vertex)
+							drawList->VtxBuffer[vertex].pos.x += (baseline - drawList->VtxBuffer[vertex].pos.y) * 0.2f;
+					}
+					if (link)
+						drawList->AddLine(ImVec2(x, y + fontSize + 1.0f), ImVec2(x + inkWidth, y + fontSize + 1.0f),
+							overWord ? color : ToU32(Faded(theme.Get(Token::Accent), 0.45f)));
+					if ((run.style & StyleStrike) != 0)
+						drawList->AddLine(ImVec2(x, y + fontSize * 0.55f), ImVec2(x + inkWidth, y + fontSize * 0.55f), color, 1.0f);
 					x += wordWidth;
+					afterSpace = wordEnd > text && *(wordEnd - 1) == ' ';
 					text = wordEnd;
 				}
 				if (hovered)
 				{
 					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-					ImGui::SetTooltip("Open %s", run.text.c_str());
+					ImGui::SetTooltip("%s %s", linked ? (LinkAction() ? "Open" : "Copy") : "Open", linked ? run.target.c_str() : run.text.c_str());
 					if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 					{
-						const std::function<void(const std::string&)> action = InlineCodeAction();   // a copy: the action may swap it
-						action(run.text);
+						if (linked)
+						{
+							const std::function<void(const std::string&)> action = LinkAction();   // a copy: the action may swap it
+							if (action)
+								action(run.target);
+							else
+								ImGui::SetClipboardText(run.target.c_str());
+						}
+						else
+						{
+							const std::function<void(const std::string&)> action = InlineCodeAction();
+							action(run.text);
+						}
 					}
 				}
 			}
@@ -183,7 +264,45 @@ namespace redsquirrel
 			ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme.metrics.Scaled(theme.metrics.radiusMedium));
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
 			if (ImGui::BeginChild("##code", ImVec2(0.0f, height), true, ImGuiWindowFlags_HorizontalScrollbar))
-				ImGui::TextUnformatted(block.code.c_str(), block.code.c_str() + block.code.size());
+			{
+				static const char* const kCLike[] = { "cpp", "c++", "c", "h", "hpp", "cc", "cxx", "cs", "java", "js", "ts", "rust", "go" };
+				const bool cLike = std::any_of(std::begin(kCLike), std::end(kCLike), [&](const char* name) { return block.language == name; });
+				if (!cLike)
+					ImGui::TextUnformatted(block.code.c_str(), block.code.c_str() + block.code.size());
+				else
+				{
+					// Coloured as in the code view: keywords, types, strings, comments, numbers, function names.
+					const auto spans = CppSyntaxSpans(block.code);
+					std::size_t lineStart = 0;
+					for (std::size_t row = 0; lineStart <= block.code.size(); ++row)
+					{
+						std::size_t lineEnd = block.code.find('\n', lineStart);
+						if (lineEnd == std::string::npos)
+							lineEnd = block.code.size();
+						const std::string line = block.code.substr(lineStart, lineEnd - lineStart);
+						std::vector<Token> tones(line.size(), Token::Text);
+						if (row < spans.size())
+							for (const SyntaxSpan& span : spans[row])
+								for (int at = (std::max)(0, span.begin); at < span.end && at < static_cast<int>(line.size()); ++at)
+									tones[static_cast<std::size_t>(at)] = span.kind == "keyword" ? Token::SynKeyword : span.kind == "type" ? Token::SynType
+										: span.kind == "string" ? Token::SynString : span.kind == "comment" ? Token::SynComment
+										: span.kind == "number" ? Token::SynNumber : span.kind == "function" ? Token::SynFunction : Token::Text;
+						ImGui::TextUnformatted("");
+						for (std::size_t at = 0; at < line.size();)
+						{
+							std::size_t stop = at + 1;
+							while (stop < line.size() && tones[stop] == tones[at])
+								++stop;
+							ImGui::SameLine(0.0f, 0.0f);
+							ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tones[at])));
+							ImGui::TextUnformatted(line.c_str() + at, line.c_str() + stop);
+							ImGui::PopStyleColor();
+							at = stop;
+						}
+						lineStart = lineEnd + 1;
+					}
+				}
+			}
 			ImGui::EndChild();
 			ImGui::PopStyleVar(2);
 			ImGui::PopStyleColor();
@@ -275,11 +394,29 @@ namespace redsquirrel
 			case BlockKind::Bullet:
 			case BlockKind::Numbered:
 			{
-				const float indent = indentStep * static_cast<float>(block.level + 1);
+				const float box = fontSize * 0.85f;   // a task's box takes the marker's place, with a gap before the words
+				const float indent = indentStep * static_cast<float>(block.level + 1) + (block.task >= 0 ? box * 0.5f : 0.0f);
 				const ImVec2 marker = ImGui::GetCursorScreenPos();
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
 				const ImU32 markerColor = ToU32(theme.Get(Token::TextSecondary));
-				if (block.kind == BlockKind::Bullet)
+				if (block.task >= 0)
+				{
+					// A task: an empty box, or a filled one with a tick; done tasks read fainter.
+					const ImVec2 boxMin(marker.x + indent - box - theme.metrics.Space(2), marker.y + (fontSize - box) * 0.5f + 1.0f);
+					const ImVec2 boxMax(boxMin.x + box, boxMin.y + box);
+					if (block.task == 1)
+					{
+						drawList->AddRectFilled(boxMin, boxMax, ToU32(theme.Get(Token::Success)), box * 0.25f);
+						const ImVec2 tick = ImGui::CalcTextSize(ICON_FA_CHECK);
+						const float tickScale = box * 0.75f / (std::max)(1.0f, tick.y);
+						drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize() * tickScale,
+							ImVec2(boxMin.x + (box - tick.x * tickScale) * 0.5f, boxMin.y + (box - tick.y * tickScale) * 0.5f),
+							ToU32(theme.Get(Token::Surface0)), ICON_FA_CHECK);
+					}
+					else
+						drawList->AddRect(boxMin, boxMax, markerColor, box * 0.25f, 0, 1.5f);
+				}
+				else if (block.kind == BlockKind::Bullet)
 				{
 					drawList->AddCircleFilled(ImVec2(marker.x + indent - indentStep * 0.5f, marker.y + fontSize * 0.55f),
 						(std::max)(2.0f, fontSize * 0.14f), markerColor);
@@ -291,17 +428,57 @@ namespace redsquirrel
 					drawList->AddText(ImVec2(marker.x + indent - numberWidth - fontSize * 0.4f, marker.y), markerColor, number.c_str());
 				}
 				ImGui::Indent(indent);
-				FlowRuns(theme, block.runs, fontSize, Token::Text, false, width - indent);
+				FlowRuns(theme, block.runs, fontSize, block.task == 1 ? Token::TextMuted : Token::Text, false, width - indent);
 				ImGui::Unindent(indent);
 				break;
 			}
 			case BlockKind::Quote:
 			{
+				// A quote is a tinted box with a bar at its left; a callout ([!NOTE], [!WARNING], ...) adds its colour,
+				// icon and name on top, as on GitHub.
+				struct Look
+				{
+					const char* name;
+					const char* icon;
+					const char* title;
+					Token tone;
+				};
+				static const Look kLooks[] = {
+					{ "note", ICON_FA_CIRCLE_INFO, "Note", Token::Info },
+					{ "tip", ICON_FA_LIGHTBULB, "Tip", Token::Success },
+					{ "important", ICON_FA_STAR, "Important", Token::SynKeyword },
+					{ "warning", ICON_FA_TRIANGLE_EXCLAMATION, "Warning", Token::Warning },
+					{ "caution", ICON_FA_CIRCLE_EXCLAMATION, "Caution", Token::Error },
+				};
+				const Look* look = nullptr;
+				for (const Look& candidate : kLooks)
+					if (block.callout == candidate.name)
+						look = &candidate;
+				const Rgba tone = theme.Get(look != nullptr ? look->tone : Token::Accent);
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
 				const ImVec2 top = ImGui::GetCursorScreenPos();
-				ImGui::Indent(indentStep * 0.6f);
-				const float height = FlowRuns(theme, block.runs, fontSize, Token::TextSecondary, false, width - indentStep * 0.6f);
-				ImGui::Unindent(indentStep * 0.6f);
-				ImGui::GetWindowDrawList()->AddRectFilled(top, ImVec2(top.x + 3.0f, top.y + height), ToU32(theme.Get(Token::Accent)), 1.5f);
+				const float padding = theme.metrics.Space(2);
+				drawList->ChannelsSplit(2);
+				drawList->ChannelsSetCurrent(1);
+				ImGui::Dummy(ImVec2(0.0f, padding * 0.5f));
+				ImGui::Indent(padding * 1.5f);
+				const float inner = width - padding * 2.5f;
+				if (look != nullptr)
+				{
+					const std::string name = block.calloutTitle.empty() ? std::string(look->title) : block.calloutTitle;
+					const std::vector<InlineRun> title = { InlineRun{ std::string(look->icon) + "  " + name, StylePlain, std::string(), std::string() } };
+					FlowRuns(theme, title, fontSize, look->tone, true, inner);
+				}
+				if (!block.runs.empty())
+					FlowRuns(theme, block.runs, fontSize, look != nullptr ? Token::Text : Token::TextSecondary, false, inner);
+				ImGui::Unindent(padding * 1.5f);
+				ImGui::Dummy(ImVec2(0.0f, padding * 0.5f));
+				const float bottom = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y;
+				drawList->ChannelsSetCurrent(0);
+				const float rounding = theme.metrics.Scaled(theme.metrics.radiusSmall);
+				drawList->AddRectFilled(top, ImVec2(top.x + width, bottom), ToU32(Faded(tone, look != nullptr ? 0.12f : 0.06f)), rounding);
+				drawList->AddRectFilled(top, ImVec2(top.x + 3.0f, bottom), ToU32(tone), rounding, ImDrawFlags_RoundCornersLeft);
+				drawList->ChannelsMerge();
 				break;
 			}
 			case BlockKind::Rule:
@@ -325,6 +502,11 @@ namespace redsquirrel
 				break;
 			}
 		}
+	}
+
+	void SetLinkAction(std::function<void(const std::string&)> action)
+	{
+		LinkAction() = std::move(action);
 	}
 
 	void SetImageDrawer(ImageDrawer drawer)

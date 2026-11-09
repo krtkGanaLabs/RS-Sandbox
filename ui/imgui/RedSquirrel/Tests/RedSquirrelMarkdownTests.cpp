@@ -70,8 +70,12 @@ TEST(RedSquirrelMarkdown, UnmatchedMarkersStayText)
 TEST(RedSquirrelMarkdown, LinksKeepTheirWordsAndBadgesGo)
 {
 	const auto runs = ParseInline("[![CI](ci.svg)](ci) See [the docs](docs/a.md) and [x] here");
-	ASSERT_EQ(runs.size(), 1u);
-	EXPECT_EQ(runs[0].text, " See the docs and [x] here");
+	ASSERT_EQ(runs.size(), 3u);
+	EXPECT_EQ(runs[0].text, " See ");
+	EXPECT_EQ(runs[1].text, "the docs");
+	EXPECT_EQ(runs[1].style, StyleLink);
+	EXPECT_EQ(runs[1].target, "docs/a.md");
+	EXPECT_EQ(runs[2].text, " and [x] here");
 }
 
 TEST(RedSquirrelMarkdown, TablesKeepTheirCellsAndHtmlLinesGo)
@@ -88,17 +92,21 @@ TEST(RedSquirrelMarkdown, TablesKeepTheirCellsAndHtmlLinesGo)
 TEST(RedSquirrelMarkdown, AddressesWithBracketsAndImageOnlyLines)
 {
 	const auto runs = ParseInline("[PRs](q=(a%20OR%20b)%20sort) / [x](y)");
-	ASSERT_EQ(runs.size(), 1u);
-	EXPECT_EQ(runs[0].text, "PRs / x");
-	const auto blocks = ParseMarkdown("![logo](a.png)\n\ntext");
-	ASSERT_EQ(blocks.size(), 1u);
-	EXPECT_EQ(blocks[0].runs[0].text, "text");
-	// A screenshot on this PC is a picture block: drawn as a card where the app can.
-	const auto shot = ParseMarkdown("![Atlas](D:/Data/Screenshots/a.png)\n\ntext");
-	ASSERT_EQ(shot.size(), 2u);
+	ASSERT_EQ(runs.size(), 3u);
+	EXPECT_EQ(runs[0].target, "q=(a%20OR%20b)%20sort");
+	EXPECT_EQ(runs[1].text, " / ");
+	EXPECT_EQ(runs[2].target, "y");
+	// Pictures from the web (logos, badges) and SVG drop; a file on this PC or in the repository is a picture block.
+	const auto web = ParseMarkdown("![logo](https://example.org/a.png)\n\n![chart](docs/a.svg)\n\ntext");
+	ASSERT_EQ(web.size(), 1u);
+	EXPECT_EQ(web[0].runs[0].text, "text");
+	const auto shot = ParseMarkdown("![Atlas](D:/Data/Screenshots/a.png)\n\n![Flow](docs/images/flow.png)\n\ntext");
+	ASSERT_EQ(shot.size(), 3u);
 	EXPECT_EQ(shot[0].kind, BlockKind::Image);
 	EXPECT_EQ(shot[0].code, "D:/Data/Screenshots/a.png");
 	EXPECT_EQ(shot[0].runs[0].text, "Atlas");
+	EXPECT_EQ(shot[1].kind, BlockKind::Image);
+	EXPECT_EQ(shot[1].code, "docs/images/flow.png");
 }
 
 TEST(RedSquirrelMarkdown, AWrappedListLineJoinsItsItem)
@@ -109,4 +117,59 @@ TEST(RedSquirrelMarkdown, AWrappedListLineJoinsItsItem)
 	EXPECT_EQ(blocks[0].runs.back().text, " parses C++ without compiling it, so the index works on any checkout.");
 	EXPECT_EQ(blocks[1].kind, BlockKind::Bullet);
 	EXPECT_EQ(blocks[2].kind, BlockKind::Paragraph);
+}
+
+TEST(RedSquirrelMarkdown, ColoursHighlightsStrikesAndBreaks)
+{
+	const auto runs = ParseInline("<span style=\"color: orange\">warm **and bold**</span> ==marked== ~~gone~~ a<br>b 2 == 2");
+	ASSERT_GE(runs.size(), 6u);
+	EXPECT_EQ(runs[0].text, "warm ");
+	EXPECT_EQ(runs[0].color, "orange");
+	EXPECT_EQ(runs[1].style, StyleBold);
+	EXPECT_EQ(runs[1].color, "orange");
+	EXPECT_EQ(runs[3].text, "marked");
+	EXPECT_EQ(runs[3].style, StyleHighlight);
+	EXPECT_EQ(runs[5].text, "gone");
+	EXPECT_EQ(runs[5].style, StyleStrike);
+	EXPECT_EQ(runs.back().text, " a\nb 2 == 2");   // a lone == stays text
+	EXPECT_EQ(ParseInline("<font color=\"#e07a3a\">x</font>")[0].color, "#e07a3a");
+	EXPECT_EQ(ParseInline("\\*not italic\\*")[0].text, "*not italic*");
+}
+
+TEST(RedSquirrelMarkdown, CalloutsTasksAndHardBreaks)
+{
+	const auto blocks = ParseMarkdown("> [!WARNING] Motion\n> is gated.\n>\n> Ask first.\n\n- [ ] open\n- [x] done\n\nline one  \nline two");
+	ASSERT_EQ(blocks.size(), 4u);
+	EXPECT_EQ(blocks[0].kind, BlockKind::Quote);
+	EXPECT_EQ(blocks[0].callout, "warning");
+	EXPECT_EQ(blocks[0].calloutTitle, "Motion");
+	EXPECT_EQ(blocks[0].runs[0].text, "is gated.\n\nAsk first.");
+	EXPECT_EQ(blocks[1].task, 0);
+	EXPECT_EQ(blocks[1].runs[0].text, "open");
+	EXPECT_EQ(blocks[2].task, 1);
+	EXPECT_EQ(blocks[3].runs[0].text, "line one  \nline two");
+}
+
+TEST(RedSquirrelMarkdown, FormattingButtonsWrapAndUnwrapTheSelection)
+{
+	int begin = 4;
+	int end = 9;
+	std::string text = WrapSelection("the index is local", begin, end, "**", "**");
+	EXPECT_EQ(text, "the **index** is local");
+	EXPECT_EQ(text.substr(static_cast<size_t>(begin), static_cast<size_t>(end - begin)), "index");
+	text = WrapSelection(text, begin, end, "**", "**");   // again: the marks come off
+	EXPECT_EQ(text, "the index is local");
+	begin = end = 3;
+	EXPECT_EQ(WrapSelection("abc", begin, end, "`", "`"), "abc``");
+	EXPECT_EQ(begin, 4);
+}
+
+TEST(RedSquirrelMarkdown, FormattingButtonsPrefixEveryLineTheSelectionTouches)
+{
+	int begin = 2;
+	int end = 7;
+	std::string text = PrefixLines("one\ntwo\nthree", begin, end, "- ");
+	EXPECT_EQ(text, "- one\n- two\nthree");
+	text = PrefixLines(text, begin, end, "- ");
+	EXPECT_EQ(text, "one\ntwo\nthree");
 }
