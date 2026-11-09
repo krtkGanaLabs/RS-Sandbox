@@ -1,0 +1,16 @@
+{
+  "set": "axis",
+  "owner": "APACE axis text adapter (AxisCommandTextAdapter.cpp), reached through axes.cmd <axis> <command>",
+  "source": "AxisCommandTextAdapter.cpp",
+  "groups": {
+    "stop":         { "note": "Always allowed, from any caller.",
+                      "class": "stop", "verbs": ["Stop", "Abort"] },
+    "motion":       { "class": "motion",
+                      "verbs": ["StartAbs", "StartRel", "StartRef", "PwrOn", "PwrOff", "Commutate", "StartGear",
+                                "StartContactSearch", "StartSensorSearch", "StartDigitalInputSearch",
+                                "StartSoftTouch", "StartContourMove", "StartTriggerLine"] },
+    "always_ask":   { "note": "A released brake can drop a vertical axis.",
+                      "class": "ask", "verbs": ["BrakeRel", "ResetController"] },
+    "sim_else_ask": { "class": "sim_else_ask", "verbs": ["BrakeEng", "ClearError"] }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "set": "base",
+  "owner": "APACE remote-control hook (ExternalLibraries/src/remotecontrol/RemoteControl.cpp)",
+  "source": "RemoteControl.cpp core verbs",
+  "groups": {
+    "read": {
+      "class": "read",
+      "verbs": ["ping", "help", "list", "find", "get", "exists", "text", "stats", "sysinfo", "wait_for", "wait_gone"]
+    },
+    "ui_state": {
+      "class": "view",
+      "verbs": ["focus", "hover", "moveat", "autowait"]
+    },
+    "gui_input": {
+      "note": "Anything a person can click or type, including hardware buttons and Ctrl+S.",
+      "class": "sim_else_ask",
+      "verbs": ["click", "dblclick", "rclick", "clickat", "rclickat", "drag", "rdrag", "dragkey", "check",
+                "type", "key", "setvalue", "settext"]
+    },
+    "hook_settings": {
+      "class": "view",
+      "verbs": [
+        { "name": "strictclick", "args": { "off": "ask" } }
+      ]
+    },
+    "files": {
+      "class": "read",
+      "verbs": [ { "name": "screenshot", "paths": true } ]
+    },
+    "app": {
+      "class": "ask",
+      "verbs": ["quit"]
+    },
+    "proposed": {
+      "note": "Not in their hook yet: names the caller on a connection.",
+      "class": "read",
+      "verbs": [ { "name": "hello", "proposed": true } ]
+    }
+  }
+}

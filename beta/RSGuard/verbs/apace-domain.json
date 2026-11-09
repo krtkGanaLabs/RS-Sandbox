@@ -1,0 +1,45 @@
+{
+  "set": "domain",
+  "owner": "APACEApp domain verbs (APACEApp/src/remotecontrol/RemoteControlDomain.cpp)",
+  "source": "ApaceRemoteControlRegisterVerb calls",
+  "groups": {
+    "nodes.read":  { "class": "read",         "verbs": ["nodes.list", "nodes.links", "nodes.rects"] },
+    "nodes.ui":    { "class": "view",         "verbs": ["nodes.select", "nodes.copy"] },
+    "nodes.edit":  { "class": "process_edit", "verbs": ["nodes.add", "nodes.delete", "nodes.connect", "nodes.move",
+                                                        "nodes.paste", "nodes.group", "nodes.undo", "nodes.redo"] },
+
+    "process.read":    { "class": "read", "verbs": ["process.list", "process.refs",
+                                                    { "name": "process.peek", "paths": true }] },
+    "process.files":   { "class": "view", "verbs": [{ "name": "process.export", "paths": true }] },
+    "process.edit":    { "class": "process_edit", "verbs": ["process.open", "process.delete", "process.reset",
+                                                            { "name": "process.import", "paths": true }] },
+    "process.control": { "note": "pause lets running nodes finish; it does not stop motion in flight.",
+                         "class": "view", "verbs": ["process.pause", "process.empty"] },
+    "process.motion":  { "note": "Names no axis, so the whole machine must be simulated.",
+                         "class": "motion", "verbs": ["process.start", "process.continue"] },
+
+    "axes.read":    { "class": "read",   "verbs": ["axes.list"] },
+    "axes.command": { "note": "Class comes from axis-commands.json by the command word.",
+                      "class": "motion", "verbs": [{ "name": "axes.cmd", "axisCommand": true }] },
+    "axes.motion":  { "class": "motion", "verbs": [{ "name": "axes.move", "axisTarget": true }] },
+
+    "multiaxis.read":   { "class": "read",   "verbs": ["multiaxis.list", "multiaxis.info"] },
+    "multiaxis.view":   { "class": "view",   "verbs": ["multiaxis.debuglog"] },
+    "multiaxis.config": { "class": "ask",    "verbs": ["multiaxis.syncstart"] },
+    "multiaxis.motion": { "class": "motion", "verbs": ["multiaxis.move"] },
+
+    "config.read":   { "class": "read", "verbs": ["config.list"] },
+    "config.change": { "note": "Can swap simulation and hardware.",
+                       "class": "ask", "verbs": [{ "name": "config.load", "paths": true },
+                                                 { "name": "config.reload", "paths": true }] },
+
+    "log": { "class": "read", "verbs": ["log.file",
+                                        { "name": "log.level", "class": "view", "args": { "None": "refuse" } }] },
+    "sim": { "class": "read", "verbs": [{ "name": "sim.speed", "args": { "*": "view" } }] },
+
+    "graph": { "class": "read", "verbs": ["graph.info", "graph.problems"] },
+
+    "visu.read": { "class": "read", "verbs": ["visu.list", "visu.cameras", { "name": "visu.shot", "paths": true }] },
+    "visu.view": { "class": "view", "verbs": ["visu.show", "visu.hide", "visu.solo", "visu.camera"] }
+  }
+}
