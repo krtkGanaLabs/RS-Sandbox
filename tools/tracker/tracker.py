@@ -23,10 +23,10 @@ def unit(c):
 def seen(c):
     return "✓" if area(c) == "Window (ImGui)" and c["date"] >= "2026-11-08" else "—"
 def hand(c):
-    return "n/a" if c["type"] in ("docs", "chore", "test") else "☐"
+    return "n/a" if c["type"] in ("docs", "chore", "test") else "to do"
 by_area = collections.OrderedDict()
 for c in commits:
-    a = by_area.setdefault(area(c), [0, 0, 0, 0]); a[0] += 1; a[1] += unit(c) == "✓"; a[2] += seen(c) == "✓"; a[3] += hand(c) == "☐"
+    a = by_area.setdefault(area(c), [0, 0, 0, 0]); a[0] += 1; a[1] += unit(c) == "✓"; a[2] += seen(c) == "✓"; a[3] += hand(c) == "to do"
 days = collections.OrderedDict()
 for c in commits: days.setdefault(c["date"], []).append(c)
 themes = {
@@ -39,7 +39,7 @@ w = []
 w.append("# RedSquirrel tracker\n")
 w.append(f"Every commit since the start, {len(commits)} in all, from `{commits[0]['hash']}` ({commits[0]['date']}) to `{commits[-1]['hash']}` ({commits[-1]['date']}). Generated from git by `tools/tracker/tracker.py` (`python tools/tracker/tracker.py . docs/progress/RedSquirrel_Tracker.md`); the Windows column is then filled in by hand, so regenerate before ticking, not after.\n")
 w.append("## How to read it\n")
-w.append("| Column | Meaning |\n| --- | --- |\n| Unit tests | ✓ when the commit added or changed automated tests (RSCore, UI or the meaning-search sets) |\n| Seen | ✓ for window changes made since the Linux screenshot harness was in use (2026-11-08); it checks each change by eye, so a single miss is possible |\n| Windows by hand | ☐ still to check by hand on Windows, ✓ checked, ✗ found a problem, n/a nothing to check (documents, upkeep) |\n")
+w.append("| Column | Meaning |\n| --- | --- |\n| Unit tests | ✓ when the commit added or changed automated tests (RSCore, UI or the meaning-search sets) |\n| Seen | ✓ for window changes made since the Linux screenshot harness was in use (2026-11-08); it checks each change by eye, so a single miss is possible |\n| Windows by hand | to do: still to check by hand on Windows, ✓ checked, problem: found one, n/a nothing to check (documents, upkeep) |\n")
 w.append("## By area\n")
 w.append("| Area | Commits | With unit tests | Seen in screenshots | Windows by hand still to do |\n| --- | ---: | ---: | ---: | ---: |")
 for a, (n, u, s, h) in by_area.items(): w.append(f"| {a} | {n} | {u} | {s} | {h} |")
