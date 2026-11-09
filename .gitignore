@@ -9,3 +9,7 @@ build-ui/
 *.sqlite
 desktop.ini
 bench-results.md
+
+# Local leftovers: unpacked beta zips and exported sample bundles
+_beta_zips/
+sample_repos/
