@@ -320,12 +320,15 @@ namespace redsquirrel
 	{
 		if (!flow)
 			return;
-		ImGui::SetNextItemWidth(180.0f);
+		// Two rows, so nothing runs off a narrow panel: the name and what it does, then the actions.
+		const float nameWidth = (std::min)(theme.metrics.Scaled(200.0f), ImGui::GetContentRegionAvail().x * 0.35f);
+		ImGui::SetNextItemWidth(nameWidth);
 		dirty |= InputString("##name", flow->name);
 		ImGui::SameLine();
-		ImGui::SetNextItemWidth(240.0f);
+		ImGui::SetNextItemWidth(-1.0f);
 		dirty |= InputString("##description", flow->description);
-		ImGui::SameLine();
+		if (ImGui::IsItemHovered() && !flow->description.empty())
+			ImGui::SetTooltip("%s", flow->description.c_str());
 		// One click puts the nodes in columns from Start to End, links running to the right.
 		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
 		{
