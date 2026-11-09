@@ -26,18 +26,19 @@ namespace redsquirrel
 		};
 
 		static std::filesystem::path Folder();
-		static bool CopyOn();   // the toggle: copy each shot as Markdown, and let agents take them
+		static bool CopyOn();   // the toggle: copy each shot as Markdown (agents can take shots and set it too)
 		// A file name for a shot of `panel` taken now.
 		static std::filesystem::path NewFile(const std::string& panel);
 
 		// Standalone only: the plugin's host draws the frame, so it has no camera.
 		void SetAvailable(bool available) { canCapture = available; }
 		bool Available() const { return canCapture; }
-		// The round camera button and, on hover, its panel.
-		void DrawButton(const RedSquirrelTheme& theme, float size);
+		// The round camera button in the place's accent and, on hover, its panel. A click takes the place in front.
+		void DrawButton(const RedSquirrelTheme& theme, const RedSquirrelTheme& placeTheme, float size);
 		// Asks for a shot. `when`: "now", "delay:<seconds>", "event:answer_done", "event:index_done", "event:place_changed".
 		void Ask(const std::string& panel, const std::string& when, std::filesystem::path file = {});
-		// Once a frame, after the windows are drawn: what is running, which place is in front.
+		// Once a frame, after the windows are drawn: what is running, which place is in front. Ctrl+Shift+S takes that
+		// place, Ctrl+Shift+Alt+S the whole window.
 		void Tick(bool answerBusy, bool indexBusy, int place);
 		// The shot to take at the end of this frame, once.
 		std::optional<Request> TakeRequest();
@@ -60,7 +61,7 @@ namespace redsquirrel
 			bool missing = false;
 		};
 		const Thumbnail& Load(const std::filesystem::path& file);
-		void DrawPanel(const RedSquirrelTheme& theme);
+		void DrawPanel(const RedSquirrelTheme& theme, const RedSquirrelTheme& placeTheme);
 
 		bool canCapture = false;
 		std::vector<Pending> pending;
@@ -72,6 +73,7 @@ namespace redsquirrel
 		bool lastAnswerBusy = false;
 		bool lastIndexBusy = false;
 		int lastPlace = -1;
+		std::string currentPanel = "window";   // the place in front, as a panel name: what the lens and the shortcut take
 		std::string lastMessage;
 		std::map<std::string, Thumbnail> thumbnails;
 	};

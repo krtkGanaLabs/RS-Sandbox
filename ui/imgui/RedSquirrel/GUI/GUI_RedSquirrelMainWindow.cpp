@@ -339,7 +339,10 @@ namespace redsquirrel
 			// The camera first: a round lens the height of the buttons; on hover, what to take and when.
 			if (screenshots.Available())
 			{
-				screenshots.DrawButton(current, ImGui::GetFrameHeight());
+				// The lens wears the accent of the place in front, the one it takes.
+				const Place lensPlace = homeActive ? Place::Home : frontPanel == 1 ? Place::Review : frontPanel == 2 ? Place::Memory
+					: frontPanel == 5 ? Place::Flows : Place::Atlas;
+				screenshots.DrawButton(current, PlaceTheme(current, lensPlace, settings.Appearance().placeColours), ImGui::GetFrameHeight());
 				ImGui::SameLine(0.0f, gap * 0.6f);
 				ImGui::SetCursorPosY(frameY);
 			}

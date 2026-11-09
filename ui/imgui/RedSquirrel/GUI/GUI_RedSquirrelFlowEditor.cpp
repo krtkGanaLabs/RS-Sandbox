@@ -236,7 +236,8 @@ namespace redsquirrel
 		if (BeginFloatingWindow(theme, ICON_FA_DIAGRAM_PROJECT "  Flows###RedSquirrel/Flows", open, placement))
 		{
 			if (overlay)
-				ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+				if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))   // under a popup from the header (the camera, View)
+					ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
 			if (!session.IsOpen())
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			else

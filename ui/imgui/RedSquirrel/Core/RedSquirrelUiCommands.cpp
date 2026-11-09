@@ -108,15 +108,16 @@ namespace redsquirrel
 			} });
 
 		registry.Add({ "ui", "screenshot", "Take a picture of the app as the person sees it: the whole window or one panel, now, after a delay, or "
-			"when the answer, the index run or a change of place is done. Saved as a PNG on this PC; the result says where. Only while "
-			"the person has \"Copy the screenshot\" on in the camera menu.",
+			"when the answer, the index run or a change of place is done. Saved as a PNG on this PC; the result says where and gives the "
+			"Markdown picture line. copy=on also puts that line on the clipboard after every shot (the camera menu's toggle), copy=off stops it.",
 			{ { "panel", ParameterKind::Choice, "What to take", false, "window", Json::array({ "window", "atlas", "chat", "pr", "memory", "flows" }), {}, {} },
 			  { "when", ParameterKind::Choice, "When", false, "now", Json::array({ "now", "delay:3", "event:answer_done", "event:index_done",
-				"event:place_changed" }), {}, {} } },
+				"event:place_changed" }), {}, {} },
+			  { "copy", ParameterKind::Choice, "Copy each shot as Markdown: on, off, or keep as it is", false, "keep", Json::array({ "keep", "on", "off" }), {}, {} } },
 			CommandTier::Navigate, [queue](const Json& arguments)
 			{
-				if (RedSquirrelCapabilities::Setting("screenshot_copy") != "on")
-					return CommandResult::Failed("The person has not allowed screenshots for agents: \"Copy the screenshot\" in the camera menu is off.");
+				if (const std::string copy = arguments["copy"].get<std::string>(); copy != "keep")
+					RedSquirrelCapabilities::SetSetting("screenshot_copy", copy);
 				const std::string panel = arguments["panel"].get<std::string>();
 				const std::string when = arguments["when"].get<std::string>();
 				const std::filesystem::path file = DefaultDataFolder() / "Screenshots" / ("RedSquirrel-agent-" + std::to_string(

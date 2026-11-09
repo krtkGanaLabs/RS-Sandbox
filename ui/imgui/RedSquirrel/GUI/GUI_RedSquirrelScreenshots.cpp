@@ -95,6 +95,12 @@ namespace redsquirrel
 		lastAnswerBusy = answerBusy;
 		lastIndexBusy = indexBusy;
 		lastPlace = place;
+		currentPanel = place == 0 ? "atlas" : place == 1 ? "pr" : place == 2 ? "memory" : place == 5 ? "flows" : "window";
+		// The shortcut: this place, or with Alt the whole window.
+		if (canCapture && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiMod_Alt | ImGuiKey_S))
+			Ask("window", "now");
+		else if (canCapture && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S))
+			Ask(currentPanel, "now");
 		const double now = ImGui::GetTime();
 		for (Pending& shot : pending)
 			if (shot.due <= 0.0 && ((shot.event == "answer_done" && answerDone) || (shot.event == "index_done" && indexDone)
@@ -204,7 +210,7 @@ namespace redsquirrel
 		return true;
 	}
 
-	void GUI_RedSquirrelScreenshots::DrawButton(const RedSquirrelTheme& theme, float size)
+	void GUI_RedSquirrelScreenshots::DrawButton(const RedSquirrelTheme& theme, const RedSquirrelTheme& placeTheme, float size)
 	{
 		if (!canCapture)
 			return;
@@ -220,7 +226,10 @@ namespace redsquirrel
 		const ImVec2 centre(min.x + size * 0.5f, min.y + size * 0.5f);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const float flash = flashing ? static_cast<float>((flashUntil - now) / 0.5) : 0.0f;
-		drawList->AddCircleFilled(centre, size * 0.5f, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), hovered ? 0.25f : 0.0f + flash * 0.8f)));
+		// The lens wears the place's accent: a soft fill and a ring, brighter on hover, full for a moment when a shot is taken.
+		const Rgba accent = placeTheme.Get(Token::Accent);
+		drawList->AddCircleFilled(centre, size * 0.5f, ToU32(Mix(theme.Get(Token::Surface2), accent, (hovered ? 0.45f : 0.28f) + flash * 0.55f)));
+		drawList->AddCircle(centre, size * 0.5f - 0.75f, ToU32(accent), 0, 1.5f);
 		if (waiting)
 		{
 			const float turn = static_cast<float>(std::fmod(now * 2.0, 6.2831853));
@@ -230,27 +239,37 @@ namespace redsquirrel
 		const ImVec2 icon = ImGui::CalcTextSize(ICON_FA_CAMERA);
 		drawList->AddText(ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(theme.Get(flash > 0.3f ? Token::Surface0 : Token::Text)), ICON_FA_CAMERA);
 		if (clicked)
-			Ask("window", "now");
+			Ask(currentPanel, "now");
 		if (hovered && !ImGui::IsPopupOpen("##cameraPanel"))
+		{
 			ImGui::OpenPopup("##cameraPanel");
+			// The panel starts on the place in front, so Now takes what is being looked at.
+			for (int index = 0; index < 6; ++index)
+				if (Lower(kPanels[index]) == currentPanel)
+					panelChoice = index;
+		}
 		ImGui::SetNextWindowPos(ImVec2(min.x + size, min.y + size + theme.metrics.Scaled(6.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(660.0f), 0.0f));   // wrapped lines inside need a width
 		if (ImGui::BeginPopup("##cameraPanel"))
 		{
-			DrawPanel(theme);
+			DrawPanel(theme, placeTheme);
 			ImGui::EndPopup();
 		}
 		ImGui::PopID();
 	}
 
-	void GUI_RedSquirrelScreenshots::DrawPanel(const RedSquirrelTheme& theme)
+	void GUI_RedSquirrelScreenshots::DrawPanel(const RedSquirrelTheme& theme, const RedSquirrelTheme& placeTheme)
 	{
 		ImGui::TextUnformatted(ICON_FA_CAMERA "  Screenshot");
 		ImGui::SameLine();
-		ImGui::TextDisabled("a click on the lens takes the whole window");
-		SegmentedControl(theme, "##panel", kPanels, 6, &panelChoice);
+		std::string shown = "the window";
+		for (const char* name : kPanels)
+			if (Lower(name) == currentPanel && currentPanel != "window")
+				shown = std::string("the ") + name;
+		ImGui::TextDisabled("the lens takes %s  ·  Ctrl+Shift+S, with Alt the whole window", shown.c_str());
+		SegmentedControl(placeTheme, "##panel", kPanels, 6, &panelChoice);
 		const std::string panel = Lower(kPanels[panelChoice]);
-		if (PillButton(theme, ICON_FA_CAMERA "  Now", theme.Get(Token::Accent), theme.metrics.Scaled(96.0f)))
+		if (PillButton(theme, ICON_FA_CAMERA "  Now", placeTheme.Get(Token::Accent), theme.metrics.Scaled(96.0f)))
 		{
 			Ask(panel, "now");
 			ImGui::CloseCurrentPopup();
@@ -281,9 +300,7 @@ namespace redsquirrel
 		ImGui::TextUnformatted("Copy the screenshot");
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Each shot goes on the clipboard as a Markdown picture line, ready for a note, a page or a chat.\n"
-				"Agents can take shots (ui/screenshot) only while this is on.");
-		ImGui::SameLine();
-		ImGui::TextDisabled(copy ? "agents may capture too" : "agents may not capture");
+				"Agents take shots too (ui/screenshot) and can turn this on or off for theirs.");
 		if (!pending.empty())
 		{
 			ImGui::TextDisabled("%zu waiting", pending.size());

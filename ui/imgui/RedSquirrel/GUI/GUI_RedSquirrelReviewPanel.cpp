@@ -207,7 +207,8 @@ namespace redsquirrel
 		}
 		const bool visible = ImGui::Begin(ICON_FA_CODE_PULL_REQUEST "  PR###RedSquirrel/PR", open, placement);
 		if (overlay)
-			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+			if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))   // under a popup from the header (the camera, View)
+				ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
 		if (!visible)
 		{
 			ImGui::End();
