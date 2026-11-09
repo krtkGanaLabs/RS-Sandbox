@@ -107,7 +107,14 @@ namespace redsquirrel
 			Push({ owner->conversationId, ChatEventKind::ToolCall, node, {}, NodeState::Running, call.name + " " + call.arguments.dump(),
 				(result.isError ? "error: " : "") + FirstLine(result.content), {}, owner->serial });
 		};
-		active->services.onUsage = [owner](NodeId, const TokenUsage& usage) { AddUsage(owner->usage, usage); };
+		active->services.onUsage = [owner](NodeId node, const TokenUsage& usage)
+		{
+			AddUsage(owner->usage, usage);
+			NodeTokens& step = owner->nodeTokens[node];
+			step.node = node;
+			AddUsage(step.usage, usage);
+			++step.calls;
+		};
 
 		context.services = &active->services;
 		const FlowRun::EventHandler onEvent = [this, owner](const RunEvent& event)
@@ -131,6 +138,18 @@ namespace redsquirrel
 				chat.kind = ChatEventKind::Cancelled;
 			else
 				return;
+			if (chat.kind == ChatEventKind::Finished || chat.kind == ChatEventKind::Paused || chat.kind == ChatEventKind::Cancelled)
+			{
+				// The run thread wrote the counts and is the one reading them here.
+				chat.usage = owner->usage;
+				for (const auto& [nodeId, step] : owner->nodeTokens)
+				{
+					NodeTokens named = step;
+					if (const FlowNode* node = owner->flow->Find(nodeId))
+						named.name = node->name;
+					chat.nodeTokens.push_back(std::move(named));
+				}
+			}
 			Push(std::move(chat));
 		};
 		active->run = std::make_unique<FlowRun>(*active->flow, std::move(context), onEvent, &setup.runs, conversationId);

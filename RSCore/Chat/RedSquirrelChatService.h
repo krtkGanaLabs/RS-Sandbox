@@ -34,6 +34,15 @@ namespace redsquirrel
 		Note,       // a note sent while the run worked: detail says whether the agent took it
 	};
 
+	// What one step of a run spent on models: every call of that node added up.
+	struct NodeTokens
+	{
+		NodeId node = 0;
+		std::string name;
+		TokenUsage usage;
+		int calls = 0;   // model calls the step made
+	};
+
 	struct ChatEvent
 	{
 		std::string conversationId;
@@ -45,6 +54,7 @@ namespace redsquirrel
 		std::string detail;    // the tool result's first line, or the flow name for Started
 		TokenUsage usage;      // total of the run so far, on Finished
 		std::uint64_t run = 0; // which run of the conversation the event belongs to
+		std::vector<NodeTokens> nodeTokens = {};   // per step that called a model, in flow order; on Finished, Paused and Cancelled
 	};
 
 	enum class SendOutcome
@@ -118,6 +128,7 @@ namespace redsquirrel
 			std::unique_ptr<FlowGraph> flow;
 			AgentServices services;
 			TokenUsage usage;                  // written on the run thread, read after it stopped
+			std::map<NodeId, NodeTokens> nodeTokens;   // the same, step by step
 			std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
 			std::string shownValue;            // the value the last approval showed (UI thread)
 			std::mutex notesMutex;             // guards noteSenders
