@@ -208,14 +208,33 @@ namespace redsquirrel
 							break;
 						continue;
 					}
-					const bool blank = line.find_first_not_of(" \t") == std::string::npos;
-					if (blank || line.rfind("![", 0) == 0 || line.rfind("[!", 0) == 0 || line.rfind("<", 0) == 0)
+					// HTML around a sentence (<b>LLM inference</b>) keeps the sentence; badges, pictures and rows of
+					// links ([ggml](...) / [ops](...)) are not a description.
+					std::string text = line;
+					if (text.rfind("<", 0) == 0)
+					{
+						std::string stripped;
+						bool inTag = false;
+						for (const char character : text)
+						{
+							if (character == '<')
+								inTag = true;
+							else if (character == '>')
+								inTag = false;
+							else if (!inTag)
+								stripped += character;
+						}
+						text = stripped;
+					}
+					const std::size_t first = text.find_first_not_of(" \t");
+					const bool blank = first == std::string::npos;
+					if (blank || text.rfind("![", first) == first || text.rfind("[", first) == first)
 					{
 						if (!paragraph.empty())
 							break;
 						continue;
 					}
-					paragraph += (paragraph.empty() ? "" : " ") + line.substr(line.find_first_not_of(" \t"));
+					paragraph += (paragraph.empty() ? "" : " ") + text.substr(first);
 				}
 				if (paragraph.size() > 600)
 					paragraph = paragraph.substr(0, paragraph.rfind(' ', 597)) + "...";
