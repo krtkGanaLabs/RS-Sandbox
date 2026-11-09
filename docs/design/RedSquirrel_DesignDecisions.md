@@ -2,7 +2,11 @@
 
 This page explains why RedSquirrel looks and works the way it does: the choices made on the way from the first
 prototype to today's offline assistant, and the reasons behind them. It is written for anyone who joins the project,
-reviews it, or wants to build on it. The status of each piece of work is in `docs/progress/RedSquirrel_Tracker.md`.
+reviews it, or wants to build on it.
+
+> [!NOTE] Where things stand
+> The status of every change, with its tests and the Windows hand check, is in the
+> [tracker](../progress/RedSquirrel_Tracker.md). This page explains the *why*; the tracker says *how far*.
 
 ## What RedSquirrel is
 
@@ -30,6 +34,18 @@ flowchart LR
   Model[Model, when connected] -.-> Commands
 ```
 
+## Status at a glance
+
+| Part | Status | Tests |
+| --- | --- | --- |
+| Index and command list (RSCore) | <span style="color:green">**working**</span> | 177 unit tests |
+| Window (Atlas, PR, Memory, Flows, chat) | <span style="color:green">**working**</span>, Windows hand test <span style="color:orange">to do</span> | 62 unit tests, screenshot harness |
+| Offline meaning search | <span style="color:green">**working**</span>, 95% right on generated questions | 3 rounds, 277 questions |
+| Import, notes and team pages | <span style="color:green">**working**</span> | unit tests, smoke tested on this repository |
+| First live model call | <span style="color:orange">**next**</span> | - |
+| APACE plugin | <span style="color:orange">**next**</span>, one file at a time | - |
+| RS Guard | <span style="color:gray">planned</span> | - |
+
 ## Where it came from
 
 RedSquirrel grew out of four earlier projects, each of which left something behind:
@@ -43,8 +59,8 @@ RedSquirrel grew out of four earlier projects, each of which left something behi
 
 ## Principles that decided many smaller choices
 
-- **Work without a model first.** Everything that can be answered from the code is answered from the code, offline,
-  on the person's own PC. A model adds writing and judgement, never the facts.
+- **Work without a model first.** ==A model adds writing and judgement, never the facts.== Everything that can be answered from the code is answered from the code, offline,
+  on the person's own PC.
 - **Independent of any vendor.** Models and connectors stay generic. Claude and Copilot are supported first, a local
   model can stand in, and nothing in the core is tied to one provider.
 - **Few dependencies, no new services.** Fewer approvals from IT: no servers to run, keys only in the Windows
@@ -138,6 +154,22 @@ own history, like a browser.
   RedSquirrel writes the facts, people and agents add the reasons.
 - **Export goes the other way.** The Atlas exports to one Markdown file with its pictures, which any agent or person
   can read, and which imports back as pages.
+- **Pages read like documents.** Headings, tables, task lists, callouts like the ones on this page, colours for
+  status, highlights, code coloured as in the code view, Mermaid flowcharts and pictures from the repository. Every
+  request that asks a model or an agent for a page lists these, so what comes back uses them.
+- **Pages can be edited in place.** A note or team page opens in an editor; a row of formatting buttons (bold,
+  italic, strike, highlight, colour, code, heading, lists, task, callout, link, picture, preview) fades in near the
+  editor's lower right corner and keeps a strip of its own, so it never covers the text below.
+
+![Import beside Copy for agent: for me or for the team, from the clipboard or a file](images/atlas-import.png)
+
+![What a page can show: colours, highlights, callouts, tasks, coloured code and pictures](images/atlas-formatting.png)
+
+![Editing a note: the formatting row appears near the corner](images/note-editor.png)
+
+> [!TIP] Growing the wiki
+> RedSquirrel writes the facts from the code; people and agents add the reasons. An agent's answer to
+> **Copy for agent** comes back through **Import** as a page, so every review or explanation can stay in the Atlas.
 
 ## Memory: what is worth keeping
 
@@ -168,6 +200,8 @@ The interface was rebuilt several times, each time simpler. The decisions that s
   needs you) and lists background work on a click. While a repository indexes, the squirrel works inside its pill
   instead of a loading screen.
 - **Age fades.** Older chats, notes and reviews fade, so the newest stands out without sorting.
+
+![The Atlas home of this repository: team pages and notes under the overview](images/atlas-home.png)
 
 ## The chat, online and offline
 
@@ -200,9 +234,11 @@ The interface was rebuilt several times, each time simpler. The decisions that s
   two optional plugin hooks for drawing windows and menus, and a licence feature.
 - **The host's libraries.** Inside APACE, RedSquirrel uses APACE's ImGui, SQLite, JSON and XML libraries, so nothing is
   linked twice.
-- **Connect, but do not trust.** Other tools that can drive a machine (such as a remote-control server reached through
-  MCP) are used through a read-only list by default. Motion is gated, approvals only come from a person, and control
-  characters in commands are rejected.
+> [!WARNING] Connect, but do not trust
+> Other tools that can drive a machine (such as a remote-control server reached through MCP) are used through a
+> read-only list by default. **Motion is gated**, approvals only come from a person, and control characters in
+> commands are rejected.
+
 - **RS Guard.** A small guard, always part of APACE, will check each remote command before it runs (allow, ask at the
   machine, or refuse) against a shared table of verbs, starting in a log-only mode. The plan is in
   `docs/plans/RedSquirrel_RSGuardPlan.md`.
@@ -210,16 +246,24 @@ The interface was rebuilt several times, each time simpler. The decisions that s
 ## How the work is done
 
 - **One logical change per commit**, written as `<type>(<scope>): <summary>`, without attribution lines.
-- **Tests at three levels**: unit tests for the core (175) and the window's logic (59); a screenshot harness that draws
+- **Tests at three levels**: unit tests for the core (177) and the window's logic (62); a screenshot harness that draws
   the window without a graphics card, used to check every change visually; and a hand test on Windows, still to do for
   most of the window.
 - **One writer at a time** on the working copy; the command-line agent works in its own worktree.
+- **A tracker of every commit** since the start, with its area, its tests, whether it was seen in the screenshot
+  harness and whether it still needs the Windows hand check, generated from the history by `tools/tracker/tracker.py`.
+
+![The tracker as an Atlas page](images/tracker.png)
+
 - **No analysis on code that is not ours to analyse.** RedSquirrel reads only the files a task needs in host code
   bases, and their evaluation cases stay private.
 
 ## What is open
 
-- The Windows build and hand test of the latest window changes.
-- The first live model call from the app (Claude, Copilot, M365 Copilot through Copy for agent).
-- The APACE hooks and the first setup inside APACE, one file at a time.
-- RS Guard's verb table agreed with the team that owns the remote control.
+- [x] Import path, notes and team pages
+- [x] Richer pages and the note editor
+- [ ] The Windows build and hand test of the latest window changes
+- [ ] The first live model call from the app (Claude, Copilot, M365 Copilot through Copy for agent)
+- [ ] A library of ready-made flows, a Subflow node, and flow commands so agents can write and check flows
+- [ ] The APACE hooks and the first setup inside APACE, one file at a time
+- [ ] RS Guard's verb table agreed with the team that owns the remote control
