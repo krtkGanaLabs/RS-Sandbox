@@ -8,6 +8,7 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
+#include "imgui_internal.h"   // BringWindowToDisplayFront: Home stays over the panels
 
 namespace redsquirrel
 {
@@ -37,7 +38,13 @@ namespace redsquirrel
 	void GUI_RedSquirrelHomeScreen::Draw(const RedSquirrelTheme& theme, const std::vector<HomeRepository>& repositories, const HomeActions& actions,
 		MascotMood mood, bool* open)
 	{
-		if (!ImGui::Begin(ICON_FA_HOUSE "  Home###RedSquirrel/Home", open, ImGuiWindowFlags_NoCollapse))
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings
+			| ImGuiWindowFlags_NoBringToFrontOnFocus;
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(theme.Get(Token::Surface0)));
+		const bool visible = ImGui::Begin("Home###RedSquirrel/Home", open, flags);
+		ImGui::PopStyleColor();
+		ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());   // over the panels, under popups opened from it
+		if (!visible)
 		{
 			ImGui::End();
 			return;

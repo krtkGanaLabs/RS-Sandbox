@@ -66,6 +66,7 @@ namespace redsquirrel
 		GUI_RedSquirrelMemoryPanel memoryPanel;
 		GUI_RedSquirrelHomeScreen homeScreen;
 		bool showHome = true;
+		bool homeActive = false;   // Home covers the window; any place, file or chat opened leaves it
 		std::uint64_t atlasOpened = 0;
 		bool showMemory = true;
 		bool settingsWasOpen = false;

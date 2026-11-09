@@ -157,10 +157,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::DrawHeaderBar()
 	{
 #ifdef IMGUI_HAS_DOCK
+		// Three groups with room between them: on the left the way around (Home, back, forward) and where you are;
+		// in the middle the places; on the right the mode, the index and the menus. Each item sits on the bar's middle.
 		const RedSquirrelTheme& current = theme->Current();
 		const ImVec4 muted = ToVec4(current.Get(Token::TextMuted));
-		const float height = ImGui::GetFrameHeight() + current.metrics.Scaled(14.0f);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(current.metrics.Scaled(16.0f), current.metrics.Scaled(7.0f)));
+		const float segmentPad = current.metrics.Scaled(3.0f);
+		const float tallest = ImGui::GetFrameHeight() + segmentPad * 2.0f;   // the segmented control, the tallest item
+		const float height = tallest + current.metrics.Scaled(14.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(current.metrics.Scaled(14.0f), 0.0f));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(current.Get(Token::Surface0)));
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse;
 		const bool open = ImGui::BeginViewportSideBar("##RedSquirrelHeader", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags);
@@ -169,71 +173,137 @@ namespace redsquirrel
 		if (open)
 		{
 			const StyleScope style(current);
+			const float frameY = (height - ImGui::GetFrameHeight()) * 0.5f;   // where a button or text line starts
+			const float gap = current.metrics.Scaled(10.0f);
+			const float groupGap = current.metrics.Scaled(22.0f);
+			const ImVec2 windowPos = ImGui::GetWindowPos();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const auto divider = [&]
+			{
+				ImGui::SameLine(0.0f, groupGap * 0.5f);
+				const float x = ImGui::GetCursorScreenPos().x;
+				drawList->AddLine(ImVec2(x, windowPos.y + height * 0.28f), ImVec2(x, windowPos.y + height * 0.72f), ToU32(current.Get(Token::Border)));
+				ImGui::SameLine(0.0f, groupGap * 0.5f);
+			};
+
+			// Left: Home, back, forward, then the app and where you are.
+			ImGui::SetCursorPosY(frameY);
+			const bool atHome = showHome && homeActive;
+			if (atHome)
+				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(Mix(current.Get(Token::Surface2), current.Get(Token::Accent), 0.25f)));
+			// Square buttons the bar's height, so the three line up with everything else on it.
+			const ImVec2 square(ImGui::GetFrameHeight(), ImGui::GetFrameHeight());
+			const auto squareButton = [&](const char* icon, const char* id, const char* tip)
+			{
+				ImGui::SetCursorPosY(frameY);
+				ImGui::PushID(id);
+				const bool pressed = ImGui::Button(icon, square);
+				ImGui::PopID();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip("%s", tip);
+				return pressed;
+			};
+			if (squareButton(ICON_FA_HOUSE, "home", "Home: repositories, search and where you left off"))
+				ShowPlace(4);
+			if (atHome)
+				ImGui::PopStyleColor();
+			ImGui::SameLine(0.0f, gap * 0.4f);
+			ImGui::BeginDisabled(!atlas.CanStep(-1));
+			if (squareButton(ICON_FA_ARROW_LEFT, "back", "Back (Alt+Left)"))
+			{
+				ShowPlace(0);
+				atlas.Step(-1);
+			}
+			ImGui::EndDisabled();
+			ImGui::SameLine(0.0f, gap * 0.4f);
+			ImGui::BeginDisabled(!atlas.CanStep(1));
+			if (squareButton(ICON_FA_ARROW_RIGHT, "forward", "Forward (Alt+Right)"))
+			{
+				ShowPlace(0);
+				atlas.Step(1);
+			}
+			ImGui::EndDisabled();
+			divider();
+			ImGui::SetCursorPosY(frameY);
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted("RedSquirrel");
 			const RepositoryRow* repository = navigator.CurrentRepository();
-			ImGui::SameLine(0.0f, current.metrics.Scaled(14.0f));
+			ImGui::SameLine(0.0f, gap);
+			ImGui::SetCursorPosY(frameY);
+			ImGui::AlignTextToFramePadding();
 			if (repository == nullptr)
 				ImGui::TextColored(muted, "No project open");
 			else if (!branch.empty() && uncommitted > 0)
-				ImGui::TextColored(ToVec4(current.Get(Token::Warning)), "%s · %s · %d uncommitted", repository->name.c_str(), branch.c_str(), uncommitted);
+				ImGui::TextColored(ToVec4(current.Get(Token::Warning)), "%s  ·  %s  ·  %d uncommitted", repository->name.c_str(), branch.c_str(), uncommitted);
 			else
-				ImGui::TextColored(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : " · ", branch.c_str());
+				ImGui::TextColored(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : "  ·  ", branch.c_str());
+			const float leftEnd = ImGui::GetItemRectMax().x - windowPos.x;
 
-			// Offline or connected, always in sight; a click opens Settings at the mode.
-			ImGui::SameLine(0.0f, current.metrics.Scaled(14.0f));
+			// Middle: the places, centred on the window, unless the left side reaches that far.
+			static const char* const places[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
+			float placesWidth = segmentPad;
+			for (const char* label : places)
+				placesWidth += ImGui::CalcTextSize(label).x + current.metrics.Scaled(24.0f) + segmentPad;
+			const float centredX = (ImGui::GetWindowWidth() - placesWidth) * 0.5f;
+			ImGui::SameLine((std::max)(centredX, leftEnd + groupGap));
+			ImGui::SetCursorPosY((height - tallest) * 0.5f);
+			int place = atHome || frontPanel > 2 ? -1 : frontPanel;
+			if (SegmentedControl(current, "##place", places, 3, &place))
+				ShowPlace(place);
+
+			// Right: the mode chip, what the index holds, Flows, the menu, Settings.
+			std::string status;
+			if (repository != nullptr)
+				status = navigator.Index().running ? navigator.Index().Describe()
+					: std::to_string(repository->files) + " files  ·  " + std::to_string(repository->symbols) + " symbols";
 			const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
-			if (StatusChip(current, offline ? ICON_FA_PLUG_CIRCLE_XMARK "  Offline" : ICON_FA_PLUG "  Connected", offline ? Token::Success : Token::Accent))
+			const char* modeLabel = offline ? ICON_FA_PLUG_CIRCLE_XMARK "  Offline" : ICON_FA_PLUG "  Connected";
+			// Measured last frame: icon widths and padding differ by font.
+			const float rightWidth = headerRightWidth > 0.0f ? headerRightWidth : current.metrics.Scaled(520.0f);
+			ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - rightWidth);
+			const float rightStart = ImGui::GetCursorScreenPos().x;
+			ImGui::SetCursorPosY(frameY);
+			if (StatusChip(current, modeLabel, offline ? Token::Success : Token::Accent))
 				settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip(offline ? "Offline: no model is used and nothing leaves this PC. Reading, diagrams, review and Copy for agent work."
 					: "Connected: the chat and flows use the models in Settings.");
-
-			// Which page fills the reader: the Atlas (files and the repo) or the PR panel.
-			ImGui::SameLine(0.0f, current.metrics.Scaled(14.0f));
-			static const char* const places[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
-			int place = frontPanel;
-			if (SegmentedControl(current, "##place", places, 3, &place))
-				ShowPlace(place);
-
-			// Right side: what the index is doing, then the menu and the settings.
-			std::string status;
-			if (repository != nullptr)
-				status = navigator.Index().running ? navigator.Index().Describe()
-					: std::to_string(repository->files) + " files · " + std::to_string(repository->symbols) + " symbols";
-			const char* viewLabel = ICON_FA_BARS "  View";
-			const char* settingsLabel = ICON_FA_GEAR "  Settings";
-			const ImGuiStyle& imguiStyle = ImGui::GetStyle();
-			const float buttons = ImGui::CalcTextSize(viewLabel).x + ImGui::CalcTextSize(settingsLabel).x + imguiStyle.FramePadding.x * 4.0f
-				+ imguiStyle.ItemSpacing.x;
-			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x + current.metrics.Scaled(16.0f);
-			// Measured last frame where possible: icon widths and padding differ by font, and an estimate cut "Settings".
-			const float rightWidth = headerRightWidth > 0.0f ? headerRightWidth : buttons + statusWidth;
-			ImGui::SameLine(ImGui::GetWindowWidth() - imguiStyle.WindowPadding.x - rightWidth);
-			const float rightStart = ImGui::GetCursorScreenPos().x;
 			if (!status.empty())
 			{
+				ImGui::SameLine(0.0f, gap * 1.4f);
+				ImGui::SetCursorPosY(frameY);
+				ImGui::AlignTextToFramePadding();
 				ImGui::TextColored(muted, "%s", status.c_str());
-				ImGui::SameLine(0.0f, current.metrics.Scaled(16.0f));
 			}
-			if (ImGui::Button(viewLabel))
+			divider();
+			ImGui::SetCursorPosY(frameY);
+			if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Flows"))
+			{
+				showFlows = true;
+				homeActive = false;
+			}
+			ImGui::SameLine(0.0f, gap * 0.6f);
+			ImGui::SetCursorPosY(frameY);
+			if (ImGui::Button(ICON_FA_BARS "  View"))
 				ImGui::OpenPopup("##viewMenu");
 			if (ImGui::BeginPopup("##viewMenu"))
 			{
 				DrawMenuContents();
 				ImGui::Separator();
 				if (ImGui::MenuItem("Exit", "Alt+F4"))
+				{
 					quitRequested = true;
 					WorkState::Instance().SaveNow();
+				}
 				ImGui::EndPopup();
 			}
-			ImGui::SameLine();
-			if (ImGui::Button(settingsLabel))
+			ImGui::SameLine(0.0f, gap * 0.6f);
+			ImGui::SetCursorPosY(frameY);
+			if (ImGui::Button(ICON_FA_GEAR "  Settings"))
 				settings.Open();
 			headerRightWidth = ImGui::GetItemRectMax().x - rightStart;
-			const ImVec2 windowPos = ImGui::GetWindowPos();
-			ImGui::GetWindowDrawList()->AddLine(ImVec2(windowPos.x, windowPos.y + height - 1.0f),
-				ImVec2(windowPos.x + ImGui::GetWindowWidth(), windowPos.y + height - 1.0f), ToU32(current.Get(Token::Border)));
+			drawList->AddLine(ImVec2(windowPos.x, windowPos.y + height - 1.0f), ImVec2(windowPos.x + ImGui::GetWindowWidth(), windowPos.y + height - 1.0f),
+				ToU32(current.Get(Token::Border)));
 		}
 		ImGui::End();
 #endif
@@ -383,7 +453,7 @@ namespace redsquirrel
 		if (atlas.Opened() != atlasOpened)
 		{
 			atlasOpened = atlas.Opened();
-			if (frontPanel != 0)
+			if (frontPanel != 0 || homeActive)
 				ShowPlace(0);
 		}
 		atlas.SetRepository(navigator.RepositoryId());
@@ -431,11 +501,10 @@ namespace redsquirrel
 		if (withChat && chat.ShowRequested())
 		{
 			showChat = true;
-			showHome = false;   // a chat opened from the list or a question: the centre goes back to the chat
+			homeActive = false;   // a chat opened from the list or a question: back to the panels
 		}
 		// Connected, Home is the centre panel's start page, where the chat goes; offline it is the reader's.
-		const bool homeInCentre = withChat && showHome;
-		if (withChat && showChat && !homeInCentre)
+		if (withChat && showChat)
 		{
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
@@ -464,6 +533,7 @@ namespace redsquirrel
 		{
 			placeBeforeSettings = frontPanel < 3 ? frontPanel : 0;
 			frontPanel = 3;
+			homeActive = false;
 			focusPlace = 3;
 		}
 		else if (!settings.IsOpen() && settingsWasOpen && frontPanel == 3)
@@ -473,7 +543,7 @@ namespace redsquirrel
 			settings.SetDockTarget(reader->DockId);
 		if (!standalone || frontPanel == 3)
 			settings.Draw(current);
-		if ((withChat ? showHome : frontPanel == 4) || !standalone)
+		if (showHome && homeActive)
 		{
 			// The start page: on every launch and from the Home button. The Atlas, PR and Memory keep their own first views.
 			std::vector<HomeRepository> repositories;
@@ -486,16 +556,17 @@ namespace redsquirrel
 			actions.openRepository = [this](const std::string& id) { navigator.Open(id); ShowPlace(0); };
 			actions.openKey = [this](const std::string& key) { OpenKey(key); };
 			actions.openPlace = [this](int place) { ShowPlace(place); };
-			actions.openFlows = [this] { showFlows = true; };
 			actions.addRepository = [this] { navigator.AskForRepository(); };
 			if (withChat)
-				actions.startChat = [this] { showHome = false; showChat = true; };
-			const char* const home = withChat ? "###RedSquirrel/Chat" : "###RedSquirrel/Atlas";
-			if (const ImGuiWindow* place = ImGui::FindWindowByID(ImHashStr(home)); place != nullptr && place->DockId != 0)
-				ImGui::SetNextWindowDockID(place->DockId, ImGuiCond_Always);
+				actions.startChat = [this] { homeActive = false; showChat = true; };
+			actions.openFlows = [this] { homeActive = false; showFlows = true; };
+			// The whole window under the header, in front of every panel.
+			const ImGuiViewport* viewport = ImGui::GetMainViewport();
+			ImGui::SetNextWindowPos(viewport->WorkPos);
+			ImGui::SetNextWindowSize(viewport->WorkSize);
+			ImGui::SetNextWindowViewport(viewport->ID);
 			if (showHome)
 			{
-				plainPanel(0.2f, withChat ? 0.55f : 1.0f);
 				homeScreen.Draw(current, repositories, actions, companion.Mood(), &showHome);
 			}
 		}
@@ -504,13 +575,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::ShowPlace(int place)
 	{
-		if (place == 4 && RedSquirrelCapabilities::Chat())
+		if (place == 4)
 		{
-			// Connected, Home takes the centre (the chat's place); the reader keeps what it shows.
+			// Home covers the whole window, over every panel; the panels keep what they show underneath.
 			showHome = true;
-			focusPlace = 4;
+			homeActive = true;
 			return;
 		}
+		homeActive = false;
 		if (frontPanel == 3 && place != 3)
 		{
 			settings.Close();   // leaving the Settings page closes it, so the Settings button opens it again
@@ -551,14 +623,12 @@ namespace redsquirrel
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", sideNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", sideNode);
-			ImGui::DockBuilderDockWindow("###RedSquirrel/Home", chatNode);   // connected, Home is the centre's start page
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		}
 		else
 		{
 			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", chatNode);
-			ImGui::DockBuilderDockWindow("###RedSquirrel/Home", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
 		}
 		ImGui::DockBuilderFinish(dockspaceId);
@@ -612,6 +682,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::OpenKey(const std::string& key)
 	{
+		homeActive = false;
 		const std::size_t colon = key.find(':');
 		const std::string kind = key.substr(0, colon);
 		const std::string name = colon == std::string::npos ? std::string() : key.substr(colon + 1);

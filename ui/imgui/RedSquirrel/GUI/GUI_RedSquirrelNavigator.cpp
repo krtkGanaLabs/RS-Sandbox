@@ -595,43 +595,24 @@ namespace redsquirrel
 			// The sections: Chats when connected, then Files, Projects (each repository with its index) and Memory.
 			{
 				const bool withChats = RedSquirrelCapabilities::Chat();
-				static const NavigatorSection kOrder[] = { NavigatorSection::Chats, NavigatorSection::Explorer, NavigatorSection::Projects, NavigatorSection::Memory };
-				static const char* const kNames[] = { "Chats", "Files", "Projects", "Memory" };
+				// Memory is a place of its own in the header, so the side bar keeps to what is in this repository.
+				if (active == NavigatorSection::Memory)
+					active = NavigatorSection::Explorer;
+				static const NavigatorSection kOrder[] = { NavigatorSection::Chats, NavigatorSection::Explorer, NavigatorSection::Projects };
+				static const char* const kNames[] = { "Chats", "Files", "Projects" };
 				const int first = withChats ? 0 : 1;
 				int tab = 0;
-				for (int index = first; index < 4; ++index)
+				for (int index = first; index < 3; ++index)
 					if (kOrder[index] == active)
 						tab = index - first;
-				if (SegmentedControl(theme, "##sections", kNames + first, 4 - first, &tab))
+				if (SegmentedControl(theme, "##sections", kNames + first, 3 - first, &tab))
 					active = kOrder[tab + first];
 			}
-			// Back and forward for the whole app: files, summary or code, opened functions, Atlas pages.
-			if (goHistory && canHistory)
-			{
-				// On the tabs' line when they leave room, else on a line of their own: never on top of a tab.
-				const float button = ImGui::GetFrameHeight();
-				const float arrowsX = ImGui::GetContentRegionMax().x - button * 3.0f - ImGui::GetStyle().ItemSpacing.x * 2.0f;
-				const float tabsEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
-				if (tabsEnd + ImGui::GetStyle().ItemSpacing.x * 2.0f <= arrowsX)
-					ImGui::SameLine(arrowsX);
-				else
-					ImGui::SetCursorPosX(arrowsX);
-				if (IconButton("##home", ICON_FA_HOUSE, "Home: repositories, search and where you left off") && goHome)
-					goHome();
-				ImGui::SameLine();
-				ImGui::BeginDisabled(!canHistory(-1));
-				if (IconButton("##back", ICON_FA_ARROW_LEFT, "Back (Alt+Left)"))
-					goHistory(-1);
-				ImGui::EndDisabled();
-				ImGui::SameLine();
-				ImGui::BeginDisabled(!canHistory(1));
-				if (IconButton("##forward", ICON_FA_ARROW_RIGHT, "Forward (Alt+Right)"))
-					goHistory(1);
-				ImGui::EndDisabled();
-			}
+			// Home, back and forward live in the header now, first on the left, for the whole app.
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			// The foot's height as drawn last frame (rows and separator vary with the font), so it is never cut.
-			const float footHeight = (std::max)(footDrawnHeight, ImGui::GetFrameHeightWithSpacing() * 3.0f + theme.metrics.Space(3));
+			// No foot: Atlas, Flows and Settings are in the header. The companion takes the bottom of the side bar.
+			const float footHeight = 0.0f;
 			const float companion = drawCompanion ? companionHeight : 0.0f;
 			if (ImGui::BeginChild("##section", ImVec2(0.0f, -footHeight - companion)))
 			{
@@ -649,9 +630,7 @@ namespace redsquirrel
 			ImGui::EndChild();
 			if (drawCompanion)
 				drawCompanion(ImVec2(ImGui::GetContentRegionAvail().x, companion));   // the squirrel's corner, above the foot
-			const float footTop = ImGui::GetCursorPosY();
-			DrawFoot(theme);
-			footDrawnHeight = ImGui::GetCursorPosY() - footTop;
+
 		}
 		ImGui::End();
 
