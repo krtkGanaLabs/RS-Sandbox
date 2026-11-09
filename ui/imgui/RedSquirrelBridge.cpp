@@ -24,6 +24,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelProviderConfig.h"
+#include "RedSquirrelChangeSet.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelReviewBrief.h"
 #include "RedSquirrelShare.h"
@@ -516,7 +517,13 @@ void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::st
         report.about = RepositoryAbout(RSCore::Instance().GetDatabase(), repoId, FromUtf8(repository->rootPath));
         if (!report.error.empty())
             return Failure(EventType::ReviewData, report.error, repoId, head);
+        ChangeSetOptions changeOptions;
+        changeOptions.minConfidence = RSCore::Instance().Settings().retrieval.minEdgeConfidence;
+        const ChangeSet changeSet = BuildChangeSet(RSCore::Instance().GetDatabase(), repoId, FromUtf8(repository->rootPath), report.base,
+                                                   head.empty() ? "HEAD" : head, changeOptions);
+        report.changeSet = ChangeSetSection(changeSet, 24000);
         Json payload = ReviewToJson(report);
+        payload["changeSet"] = ChangeSetToJson(changeSet);
         payload["commits"] = report.commits;
         payload["merges"] = report.mergesCleanly;
         Json checks = Json::array();

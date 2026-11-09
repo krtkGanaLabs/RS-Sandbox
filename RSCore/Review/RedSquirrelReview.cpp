@@ -311,6 +311,8 @@ namespace redsquirrel
 			}
 		if (functions == 0)
 			text += "No indexed functions are touched (only other files, or the index is behind).\n";
+		if (!report.changeSet.empty())
+			text += "\n" + report.changeSet;
 		if (!report.instructions.empty())
 			text += "\n## Team review rules\n\n" + report.instructions + (report.instructions.back() == '\n' ? "" : "\n");
 		text += "\n```rs-report\n" + ReviewToJson(report).dump() + "\n```\n";

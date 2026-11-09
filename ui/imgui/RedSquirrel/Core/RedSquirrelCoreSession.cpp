@@ -102,6 +102,7 @@ namespace redsquirrel
 		std::vector<std::string> agentTools = CodeCommandNames();
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself
 		agentTools.push_back("review_changes");   // the Review flow's first step: the branch read without a model
+		agentTools.push_back("change_set");       // the branch symbol by symbol, with callers and tests
 		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
 		for (const Command* remote : commands->List("remote"))
 			if (remote->tier == CommandTier::Navigate)   // other servers' read-only tools; moving or changing stays with people

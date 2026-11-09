@@ -6,6 +6,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelReviewBrief.h"
+#include "RedSquirrelChangeSet.h"
 
 namespace redsquirrel
 {
@@ -50,14 +51,44 @@ namespace redsquirrel
 				report.about = RepositoryAbout(sources.database, sources.repositoryId, sources.root);
 				if (!report.error.empty())
 					return CommandResult::Failed(report.error);
+				ChangeSetOptions options;
+				options.minConfidence = sources.minConfidence;
+				const ChangeSet changeSet = BuildChangeSet(sources.database, sources.repositoryId, sources.root, report.base,
+					arguments["head"].get<std::string>(), options);
+				report.changeSet = ChangeSetSection(changeSet, 24000);
 				CommandResult result;
 				result.data = ReviewToJson(report);
+				result.data["changeSet"] = ChangeSetToJson(changeSet);
 				const std::string format = arguments["format"].get<std::string>();
 				result.text = format == "json" ? result.data.dump(1) : format == "brief" ? ReviewBrief(report, { false, true })
 					: format == "brief_full" ? ReviewBrief(report, { true, true }) : format == "page" ? ReviewPage(report) : ReviewToMarkdown(report);
 				return result;
 			} });
 	
+		registry.Add({ "view", "change_set",
+			"Compare a branch with its base symbol by symbol: what was added, removed, or changed in body, signature or bases, "
+			"with each one's callers, caller paths, the tests that reach it, its class family, overrides and thread hand-overs, "
+			"plus checks found without a model. Moving or re-indenting code is not a change.",
+			{ { "base", ParameterKind::Text, "Branch or commit to compare with, e.g. master or origin/main", true, {}, {}, {}, {} },
+			  { "head", ParameterKind::Text, "Branch to look at; need not be checked out", false, "HEAD", {}, {}, {} },
+			  { "format", ParameterKind::Choice, "json is rs-changeset/1; markdown is the same for a reader", false, "json", { "json", "markdown" }, {}, {} } },
+			CommandTier::Navigate, [sources](const Json& arguments)
+			{
+				const std::string base = arguments["base"].get<std::string>();
+				const std::string head = arguments["head"].get<std::string>();
+				if (!IsSafeRef(base) || !IsSafeRef(head))
+					return CommandResult::Failed("Not a branch or commit name: " + (IsSafeRef(base) ? head : base));
+				ChangeSetOptions options;
+				options.minConfidence = sources.minConfidence;
+				const ChangeSet changeSet = BuildChangeSet(sources.database, sources.repositoryId, sources.root, base, head, options);
+				if (!changeSet.error.empty())
+					return CommandResult::Failed(changeSet.error);
+				CommandResult result;
+				result.data = ChangeSetToJson(changeSet);
+				result.text = arguments["format"].get<std::string>() == "markdown" ? ChangeSetToMarkdown(changeSet) : result.data.dump(1);
+				return result;
+			} });
+
 		registry.Add({ "view", "export_report",
 			"Make a report file (.rsreport.md) to share: your text plus pictures of the code drawn from the index and embedded in the file. "
 			"Write the findings in text; list the pictures as 'kind' or 'kind:target', e.g. 'module_map', 'call_flow:Axis::Home', 'file_impact:motion/Axis.h'.",
