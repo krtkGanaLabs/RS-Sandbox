@@ -111,7 +111,7 @@ namespace redsquirrel
 	const AtlasPage* GUI_RedSquirrelAtlas::Page(const std::string& place)
 	{
 		const std::string key = BaseKey(place);
-		if (key.rfind("note:", 0) == 0)
+		if (key.rfind("note:", 0) == 0 || key.rfind("team:", 0) == 0)
 			return nullptr;   // a note is Markdown, read from the note store
 		if (const auto found = pages.find(key); found != pages.end())
 			return &found->second;
@@ -251,7 +251,7 @@ namespace redsquirrel
 			if (!event.ok)
 				page.error = event.error;
 			// The recent card says what it is once the page is known: "class · src/llama-graph.h:110", not "page".
-			if (event.ok && !page.kind.empty() && page.kind != "overview" && page.kind != "file" && key.rfind("note:", 0) != 0)
+			if (event.ok && !page.kind.empty() && page.kind != "overview" && page.kind != "file" && key.rfind("note:", 0) != 0 && key.rfind("team:", 0) != 0)
 			{
 				// Where it is, "src/llama-graph.h:110": the part of the subtitle with the path, not its signature.
 				std::string where;
@@ -379,8 +379,8 @@ namespace redsquirrel
 			// Names in this page's sentences move forward in this tab, like links on a web page.
 			const ScopedInlineCodeAction inTab([this](const std::string& name) { Navigate(KeyForName(name)); });
 			const std::string current = Current();
-			if (current.rfind("note:", 0) == 0)
-				DrawNotePage(theme, current.substr(5));
+			if (current.rfind("note:", 0) == 0 || current.rfind("team:", 0) == 0)
+				DrawNotePage(theme, current.substr(5), current.rfind("team:", 0) == 0);
 			else if (current.rfind("file:", 0) == 0 && fileRenderer)
 			{
 				// A file: its summary or its code, drawn by the code panel; the place after "@" says which.
@@ -414,6 +414,8 @@ namespace redsquirrel
 				label = ICON_FA_MAP "  Overview";   // the house is the app's Home, in the header
 			else if (key.rfind("note:", 0) == 0)
 				label = ICON_FA_BOOKMARK "  " + NoteTitle(key.substr(5));
+			else if (key.rfind("team:", 0) == 0)
+				label = ICON_FA_USERS "  " + NoteTitle(key.substr(5), true);
 			if (label.size() > 32)
 				label = "..." + label.substr(label.size() - 29);
 			label += "###tab" + std::to_string(tab.id);

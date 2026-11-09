@@ -11,6 +11,7 @@
 
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelGraphCanvas.h"
+#include "RedSquirrelNotes.h"
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelAtlasWriter.h"
 #include "RedSquirrelBridge.h"
@@ -117,10 +118,17 @@ namespace redsquirrel
 		void DrawHomeTail(const RedSquirrelTheme& theme, const AtlasPage& page, const std::vector<const AtlasSection*>& sections);
 		void DrawNotebookLine(const RedSquirrelTheme& theme);
 		void DrawPartCards(const RedSquirrelTheme& theme, const AtlasSection& parts);
-		void DrawNotePage(const RedSquirrelTheme& theme, const std::string& id);
+		// A note as a page: "note:<id>" is yours, "team:<id>" the team's (the repository's .redsquirrel/atlas).
+		void DrawNotePage(const RedSquirrelTheme& theme, const std::string& id, bool team);
+		NoteStore TeamNotes() const;
+		// Import: a page from the clipboard or a file, kept for you or for the team; opens in a tab.
+		void DrawImportButton(const RedSquirrelTheme& theme);
+		void ImportPage(const std::string& file, const std::string& text);
+		std::array<char, 1024> importPath{};
+		int importPlace = 0;   // 0 for you, 1 for the team
 		void RunNotebook(const std::string& line);
 		std::string HomeMarkdown(const AtlasPage& page) const;
-		std::string NoteTitle(const std::string& id) const;
+		std::string NoteTitle(const std::string& id, bool team = false) const;
 		void Remember(const std::string& key);
 		// Texts a model wrote (GUI_RedSquirrelAtlasWriting.cpp).
 		bool CanWrite();

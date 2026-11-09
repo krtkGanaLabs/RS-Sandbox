@@ -68,9 +68,14 @@ namespace redsquirrel
 			recent.resize(12);
 	}
 
-	std::string GUI_RedSquirrelAtlas::NoteTitle(const std::string& id) const
+	NoteStore GUI_RedSquirrelAtlas::TeamNotes() const
 	{
-		for (const NoteInfo& note : bridge.Notes(repoId).List())
+		return (NoteStore(bridge.Session().IsOpen() ? bridge.Session().Root() / ".redsquirrel" / "atlas" : std::filesystem::path()));
+	}
+
+	std::string GUI_RedSquirrelAtlas::NoteTitle(const std::string& id, bool team) const
+	{
+		for (const NoteInfo& note : (team ? TeamNotes() : bridge.Notes(repoId)).List())
 			if (note.id == id)
 				return note.title;
 		return id;
@@ -93,22 +98,7 @@ namespace redsquirrel
 	{
 		// Import, Copy for agent and Export on one row under the title.
 		ImGui::Spacing();
-		if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import page"))
-		{
-			const char* clipboard = ImGui::GetClipboardText();
-			if (clipboard == nullptr || Trim(clipboard).empty())
-				homeMessage = "The clipboard is empty: copy the agent's page first.";
-			else
-			{
-				NoteStore notes = bridge.Notes(repoId);
-				const std::string id = notes.Save("imported", CleanImported(clipboard));
-				homeMessage = id.empty() ? "Could not save the page." : std::string();
-				if (!id.empty())
-					OpenTab("note:" + id);
-			}
-		}
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Copy a page an agent wrote, then click: it is kept as a note and opens in a tab.");
+		DrawImportButton(theme);
 		ImGui::SameLine();
 		const std::string home = HomeMarkdown(page);
 		AgentCopyButton(theme, "##homeCopy", repoId + "/home/" + std::to_string(home.size()), [home, &page](bool full, bool askPage) {
@@ -243,6 +233,36 @@ namespace redsquirrel
 			DrawSections(theme, start);
 		}
 
+		// The team's pages: kept in the repository, so everyone who clones it has them.
+		const std::vector<NoteInfo> teamPages = TeamNotes().List();
+		if (!teamPages.empty())
+		{
+			ImGui::Spacing();
+			SectionTitle(theme, "Team pages");
+			ImGui::SameLine();
+			TextDisabledWrapped("in the repository's .redsquirrel/atlas, shared with everyone who has the code");
+			if (BeginFlatCard(theme, "##teamPages"))
+				for (const NoteInfo& note : teamPages)
+				{
+					ImGui::PushID(note.id.c_str());
+					StatusChip(theme, ICON_FA_USERS "  Team", Token::Success);
+					ImGui::SameLine();
+					ImGui::AlignTextToFramePadding();
+					if (Link(theme, "##open", note.title.c_str()))
+						OpenTab("team:" + note.id);
+					ImGui::SameLine();
+					TextDisabledWrapped("· %s · %s", note.date.c_str(), SizeLabel(note.bytes).c_str());
+					if (!note.firstLine.empty())
+					{
+						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+						ImGui::TextWrapped("%s", note.firstLine.c_str());
+						ImGui::PopStyleColor();
+					}
+					ImGui::PopID();
+				}
+			EndFlatCard();
+		}
+
 		// Notes: kept until removed.
 		const std::vector<NoteInfo> notes = bridge.Notes(repoId).List();
 		ImGui::Spacing();
@@ -252,7 +272,7 @@ namespace redsquirrel
 		if (BeginFlatCard(theme, "##notes"))
 		{
 			if (notes.empty())
-				TextDisabledWrapped("None yet. Import page brings an agent's page here; Save as note keeps a result from the line below.");
+				TextDisabledWrapped("None yet. Import (beside Copy for agent) brings a page here from the clipboard or a file; Save as note keeps a result from the line below.");
 			for (const NoteInfo& note : notes)
 			{
 				ImGui::PushID(note.id.c_str());
@@ -435,12 +455,12 @@ namespace redsquirrel
 		}
 	}
 
-	void GUI_RedSquirrelAtlas::DrawNotePage(const RedSquirrelTheme& theme, const std::string& id)
+	void GUI_RedSquirrelAtlas::DrawNotePage(const RedSquirrelTheme& theme, const std::string& id, bool team)
 	{
-		NoteStore store = bridge.Notes(repoId);
-		auto found = noteBlocks.find(id);
+		NoteStore store = team ? TeamNotes() : bridge.Notes(repoId);
+		auto found = noteBlocks.find((team ? "team:" : "note:") + id);
 		if (found == noteBlocks.end())
-			found = noteBlocks.emplace(id, ParseMarkdown(store.Read(id))).first;
+			found = noteBlocks.emplace((team ? "team:" : "note:") + id, ParseMarkdown(store.Read(id))).first;
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(1100.0f));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
@@ -462,7 +482,7 @@ namespace redsquirrel
 			if (ImGui::Button("Remove"))
 			{
 				store.Remove(id);
-				noteBlocks.erase(id);
+				noteBlocks.erase((team ? "team:" : "note:") + id);
 				ImGui::CloseCurrentPopup();
 				ImGui::EndPopup();
 				ImGui::PopTextWrapPos();
@@ -537,5 +557,61 @@ namespace redsquirrel
 				openKey(recentKeys[static_cast<std::size_t>(clicked)]);
 		}
 
+	}
+
+	void GUI_RedSquirrelAtlas::ImportPage(const std::string& file, const std::string& text)
+	{
+		// The same command agents and the command line use, so all three put pages in the same places.
+		const CommandResult result = bridge.Session().Commands().Run("import_page",
+			{ { "file", file }, { "text", text }, { "place", importPlace == 1 ? "team" : "personal" } }, { "ui", CommandTier::Change, {}, {} });
+		if (!result.error.empty())
+		{
+			homeMessage = result.error;
+			return;
+		}
+		homeMessage = result.data.size() > 1 ? std::to_string(result.data.size()) + " pages imported." : std::string();
+		for (const Json& note : result.data)
+		{
+			noteBlocks.erase((importPlace == 1 ? "team:" : "note:") + note.value("id", std::string()));
+			OpenTab((importPlace == 1 ? "team:" : "note:") + note.value("id", std::string()));
+		}
+	}
+
+	void GUI_RedSquirrelAtlas::DrawImportButton(const RedSquirrelTheme& theme)
+	{
+		// Import, the way in for pages written elsewhere: hover for where it goes and where it comes from.
+		if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import"))
+			ImGui::OpenPopup("##import");
+		if (!BeginHoverPanel("##import", theme.metrics.Scaled(420.0f), false, false, theme.metrics.Scaled(6.0f)))
+			return;
+		ImGui::TextUnformatted(ICON_FA_FILE_IMPORT "  Import a page");
+		ImGui::SameLine();
+		ImGui::TextDisabled("an agent's answer, a design doc, an exported Atlas");
+		static const char* const kPlaces[] = { ICON_FA_USER "  For me", ICON_FA_USERS "  For the team" };
+		SegmentedControl(theme, "##importPlace", kPlaces, 2, &importPlace, ImGui::GetContentRegionAvail().x);
+		TextDisabledWrapped(importPlace == 1 ? "Written to the repository's .redsquirrel/atlas: commit it and everyone has the page."
+			: "Kept in your data folder, for this repository.");
+		if (ImGui::Button(ICON_FA_CLIPBOARD "  From the clipboard", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
+		{
+			const char* clipboard = ImGui::GetClipboardText();
+			if (clipboard == nullptr || Trim(clipboard).empty())
+				homeMessage = "The clipboard is empty: copy the page first.";
+			else
+				ImportPage("", clipboard);
+			ImGui::CloseCurrentPopup();
+		}
+		const std::vector<float> row = RowWidths(theme, { "path", ICON_FA_FOLDER_OPEN "  From this file" }, ImGui::GetContentRegionAvail().x);
+		ImGui::SetNextItemWidth(row[0]);
+		ImGui::InputTextWithHint("##importPath", "docs/design/Decisions.md or a full path", importPath.data(), importPath.size());
+		ImGui::SameLine();
+		ImGui::BeginDisabled(importPath[0] == '\0');
+		if (ImGui::Button(ICON_FA_FOLDER_OPEN "  From this file", ImVec2(row[1], 0.0f)))
+		{
+			ImportPage(importPath.data(), "");
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndDisabled();
+		TextDisabledWrapped("Agents and the command line do the same: rs import_page file=... place=team");
+		EndHoverPanel();
 	}
 }
