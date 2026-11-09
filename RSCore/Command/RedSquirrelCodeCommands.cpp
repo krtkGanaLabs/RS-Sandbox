@@ -210,6 +210,7 @@ namespace redsquirrel
 			{
 				GrepRequest request;
 				request.pattern = arguments["pattern"].get<std::string>();
+				request.maxPerFile = 4;   // more files, fewer repeats: a word used all over one file does not hide the rest
 				const GrepResult found = sources.search.Grep(sources.repositoryId, sources.root, request);
 				std::string text;
 				for (const GrepMatch& match : found.matches)

@@ -230,10 +230,17 @@ namespace redsquirrel
 				lines.push_back(std::move(line));
 			}
 			++result.filesSearched;
+			int matchesInFile = 0;
 			for (std::size_t index = 0; index < lines.size(); ++index)
 			{
 				if (!std::regex_search(lines[index], expression))
 					continue;
+				if (request.maxPerFile > 0 && matchesInFile >= request.maxPerFile)
+				{
+					result.truncated = true;
+					break;
+				}
+				++matchesInFile;
 				const std::size_t first = index >= static_cast<std::size_t>(contextLines) ? index - contextLines : 0;
 				const std::size_t last = (std::min)(lines.size() - 1, index + contextLines);
 				std::string snippet;

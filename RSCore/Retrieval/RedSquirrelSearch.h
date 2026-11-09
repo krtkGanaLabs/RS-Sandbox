@@ -47,6 +47,7 @@ namespace redsquirrel
 		std::vector<std::string> paths;   // repository-relative; empty means every indexed file
 		int contextLines = 2;
 		int maxMatches = 30;
+		int maxPerFile = 0;            // 0: no limit; later matches in a busy file are left out so more files are shown
 		bool ignoreCase = true;
 		double timeLimitSeconds = 3.0;
 	};

@@ -96,6 +96,11 @@ TEST_F(RetrievalTest, GrepReturnsSnippetsAndStaysInsideTheRepository)
 	result = Search().Grep(repository.id, folder / "repo", request);
 	ASSERT_EQ(result.matches.size(), 2u);   // the call and the definition line, both in Axis.cpp
 	EXPECT_EQ(result.filesSearched, 1);
+
+	request.maxPerFile = 1;                 // one line per file: the busy file no longer hides the others
+	result = Search().Grep(repository.id, folder / "repo", request);
+	ASSERT_EQ(result.matches.size(), 1u);
+	EXPECT_TRUE(result.truncated);
 }
 
 TEST_F(RetrievalTest, GraphQueriesAnswerWhoCallsWhatAndWhatBreaks)
