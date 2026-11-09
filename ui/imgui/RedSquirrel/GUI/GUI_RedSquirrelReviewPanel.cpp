@@ -654,8 +654,8 @@ namespace redsquirrel
 			if (!value.empty())
 				saved[key] = value;
 		const std::filesystem::path folder = bridge.Notes(repoId).Folder();
-		std::error_code error;
-		std::filesystem::create_directories(folder, error);
+		std::error_code folderError;
+		std::filesystem::create_directories(folder, folderError);
 		std::ofstream(folder / "review-notes.json", std::ios::binary) << saved.dump(1);
 	}
 
@@ -838,18 +838,18 @@ namespace redsquirrel
 			built.rightSpans = CppSyntaxSpans(rightSource);
 			cached = sideBySide.emplace(patch, std::move(built)).first;
 		}
-		SideBySide& view = cached->second;
+		SideBySide& lanes = cached->second;
 
 		// Two lanes in one rounded card: "before" on the left in a red tint, "after" on the right in a green one, a clear
 		// gap between them, and a heading over each that stays while the lines scroll. Each lane is half the card; a line
 		// longer than its lane moves sideways with Shift+wheel, both lanes together, the line numbers staying put.
 		PushCodeFont(codeFont);
-		if (view.widest < 0.0f)
+		if (lanes.widest < 0.0f)
 		{
-			view.widest = 0.0f;
-			for (const SideRow& row : view.rows)
+			lanes.widest = 0.0f;
+			for (const SideRow& row : lanes.rows)
 				if (row.header.empty())
-					view.widest = (std::max)({ view.widest, ImGui::CalcTextSize(ExpandTabs(row.left).c_str()).x, ImGui::CalcTextSize(ExpandTabs(row.right).c_str()).x });
+					lanes.widest = (std::max)({ lanes.widest, ImGui::CalcTextSize(ExpandTabs(row.left).c_str()).x, ImGui::CalcTextSize(ExpandTabs(row.right).c_str()).x });
 		}
 		const float numberWidth = ImGui::CalcTextSize("0000").x;
 		const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
@@ -878,7 +878,7 @@ namespace redsquirrel
 		const float laneWidth = (cardWidth - laneGap) * 0.5f;
 		const float width = cardWidth;
 		const float codeRoom = laneWidth - numberWidth - 30.0f;
-		view.shift = (std::clamp)(view.shift, 0.0f, (std::max)(0.0f, view.widest - codeRoom));
+		lanes.shift = (std::clamp)(lanes.shift, 0.0f, (std::max)(0.0f, lanes.widest - codeRoom));
 
 		// The headings: a tinted capsule over each lane naming its side and branch.
 		{
@@ -916,7 +916,7 @@ namespace redsquirrel
 			if (ImGui::IsWindowHovered())
 			{
 				const float sideways = io.MouseWheelH != 0.0f ? -io.MouseWheelH : (io.KeyShift ? io.MouseWheel : 0.0f);
-				view.shift = (std::clamp)(view.shift - sideways * rowHeight * 3.0f, 0.0f, (std::max)(0.0f, view.widest - codeRoom));
+				lanes.shift = (std::clamp)(lanes.shift - sideways * rowHeight * 3.0f, 0.0f, (std::max)(0.0f, lanes.widest - codeRoom));
 			}
 			PushCodeFont(codeFont);
 			const auto tone = [](const std::string& kind)
@@ -927,7 +927,7 @@ namespace redsquirrel
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			// The lanes themselves first, rounded, so every row sits on its side's ground.
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
-			const float lanesHeight = rowHeight * static_cast<float>(view.rows.size()) + theme.metrics.Scaled(6.0f);
+			const float lanesHeight = rowHeight * static_cast<float>(lanes.rows.size()) + theme.metrics.Scaled(6.0f);
 			const Rgba lane = theme.Get(Token::Surface0);
 			drawList->AddRectFilled(origin, ImVec2(origin.x + laneWidth, origin.y + lanesHeight), ToU32(Mix(lane, removedTone, 0.035f)), rounding * 0.8f);
 			drawList->AddRectFilled(ImVec2(origin.x + laneWidth + laneGap, origin.y), ImVec2(origin.x + width, origin.y + lanesHeight),
@@ -959,7 +959,7 @@ namespace redsquirrel
 				drawList->AddText(ImVec2(at.x + numberWidth + 12.0f, at.y), ToU32(kind == '-' ? removedTone : addedTone), mark);
 				const std::string line = ExpandTabs(text);
 				drawList->PushClipRect(ImVec2(at.x + numberWidth + 22.0f, at.y), end, true);
-				float x = at.x + numberWidth + 24.0f - view.shift;
+				float x = at.x + numberWidth + 24.0f - lanes.shift;
 				std::size_t from = 0;
 				while (from < line.size())
 				{
@@ -984,11 +984,11 @@ namespace redsquirrel
 				drawList->PopClipRect();
 			};
 			ImGuiListClipper clipper;
-			clipper.Begin(static_cast<int>(view.rows.size()), rowHeight);
+			clipper.Begin(static_cast<int>(lanes.rows.size()), rowHeight);
 			while (clipper.Step())
 				for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
 				{
-					const SideRow& row = view.rows[static_cast<std::size_t>(index)];
+					const SideRow& row = lanes.rows[static_cast<std::size_t>(index)];
 					const ImVec2 at = ImGui::GetCursorScreenPos();
 					if (!row.header.empty())
 					{
@@ -1005,14 +1005,14 @@ namespace redsquirrel
 						const std::size_t line = static_cast<std::size_t>(index);
 						drawSide(at, row.left, row.leftKind == '\0' && row.left.empty() && row.rightKind == '+' ? 0 : row.leftNumber,
 							row.leftKind == '\0' && row.rightKind == '+' ? '\0' : (row.leftKind == '\0' ? ' ' : row.leftKind),
-							line < view.leftSpans.size() ? &view.leftSpans[line] : nullptr);
+							line < lanes.leftSpans.size() ? &lanes.leftSpans[line] : nullptr);
 						drawSide(ImVec2(at.x + laneWidth + laneGap, at.y), row.right, row.rightKind == '\0' && row.right.empty() && row.leftKind == '-' ? 0 : row.rightNumber,
 							row.rightKind == '\0' && row.leftKind == '-' ? '\0' : (row.rightKind == '\0' ? ' ' : row.rightKind),
-							line < view.rightSpans.size() ? &view.rightSpans[line] : nullptr);
+							line < lanes.rightSpans.size() ? &lanes.rightSpans[line] : nullptr);
 					}
 					ImGui::Dummy(ImVec2(width, rowHeight - ImGui::GetStyle().ItemSpacing.y));
 				}
-			if (view.rows.empty())
+			if (lanes.rows.empty())
 				TextDisabledWrapped("No diff.");
 			if (codeFont != nullptr)
 				ImGui::PopFont();

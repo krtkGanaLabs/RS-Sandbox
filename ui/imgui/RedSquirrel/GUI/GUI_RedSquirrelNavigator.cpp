@@ -638,9 +638,9 @@ namespace redsquirrel
 				}
 				const int first = 1;
 				int tab = 0;
-				for (int index = first; index < 3; ++index)
-					if (kOrder[index] == active)
-						tab = index - first;
+				for (int place = first; place < 3; ++place)
+					if (kOrder[place] == active)
+						tab = place - first;
 				if (SegmentedControl(theme, "##sections", kNames + first, 3 - first, &tab))
 					active = kOrder[tab + first];
 			}
