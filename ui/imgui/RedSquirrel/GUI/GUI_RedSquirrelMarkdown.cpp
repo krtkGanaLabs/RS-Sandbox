@@ -225,6 +225,21 @@ namespace redsquirrel
 				if (ImGui::BeginTable("##table", static_cast<int>((std::min)(columns, std::size_t(32))),
 					ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp, ImVec2(width, 0.0f)))
 				{
+					// Each column as wide as its longest cell asks, within reason: names stay whole, numbers stay narrow.
+					const std::size_t shownColumns = (std::min)(columns, std::size_t(32));
+					for (std::size_t column = 0; column < shownColumns; ++column)
+					{
+						std::size_t longest = 3;
+						for (const auto& row : block.cells)
+							if (column < row.size())
+							{
+								std::size_t length = 0;
+								for (const InlineRun& run : row[column])
+									length += run.text.size();
+								longest = (std::max)(longest, length);
+							}
+						ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthStretch, static_cast<float>((std::min)(longest, std::size_t(60))));
+					}
 					for (std::size_t rowIndex = 0; rowIndex < block.cells.size(); ++rowIndex)
 					{
 						const auto& row = block.cells[rowIndex];
