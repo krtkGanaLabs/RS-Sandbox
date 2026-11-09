@@ -1,5 +1,10 @@
 #include "GUI_RedSquirrelGraphCanvas.h"
 
+#include <cstdint>
+#include <string>
+
+#include "IconsFontAwesome7.h"
+
 #include <vector>
 
 #include <algorithm>
@@ -62,11 +67,14 @@ namespace redsquirrel
 			view.pan = ImVec2(-(minX + maxX) * 0.5f, -(minY + maxY) * 0.5f);
 			if (view.zoom < 0.72f)
 			{
-				// Too big to fit readably: keep the boxes apart at full size and start at the top; drag to see the rest.
+				// Too big to fit readably: keep the boxes apart at full size and start at the box the picture is about
+				// (the focus, else the first), at the left edge and halfway down; drag to see the rest.
 				view.zoom = 1.0f;
 				const float margin = 150.0f;   // about half a box: the first column starts at the left edge
+				const auto focus = std::find_if(figure.nodes.begin(), figure.nodes.end(), [](const GraphNode& node) { return node.kind == "focus"; });
+				const GraphNode& start = focus != figure.nodes.end() ? *focus : figure.nodes.front();
 				view.pan = ImVec2(maxX - minX + 2.0f * margin > size.x ? -minX - size.x * 0.5f + margin : -(minX + maxX) * 0.5f,
-					-minY - size.y * 0.5f + 40.0f);
+					maxY - minY + 80.0f > size.y ? -start.y : -(minY + maxY) * 0.5f);
 			}
 		}
 	}
@@ -117,7 +125,126 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		bool DrawCanvasBody(const RedSquirrelTheme& theme, GraphFigure& figure, GraphView& view, ImVec2 size, bool editable);
+
+		// How tall the drawing is at full size, with room around it.
+		float FigureHeight(const GraphFigure& figure)
+		{
+			if (figure.nodes.empty())
+				return 0.0f;
+			float top = figure.nodes.front().y;
+			float bottom = top;
+			for (const GraphNode& node : figure.nodes)
+			{
+				top = (std::min)(top, node.y - NodeHalfSize(node).y);
+				bottom = (std::max)(bottom, node.y + NodeHalfSize(node).y);
+			}
+			return (bottom - top + 100.0f);
+		}
+
+		// The canvas's corner: taller by a step, back to its own size, or over the whole window.
+		void DrawSizeButtons(const RedSquirrelTheme& theme, GraphView& view, ImVec2 origin, ImVec2 size)
+		{
+			const float button = ImGui::GetFrameHeight();
+			const float gap = theme.metrics.Scaled(4.0f);
+			ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - (button + gap) * 3.0f, origin.y + gap));
+			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, button * 0.5f);
+			if (ImGui::Button(ICON_FA_ARROWS_UP_DOWN, ImVec2(button, button)) && view.taller < 6)
+				++view.taller;
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Taller by a step");
+			ImGui::SameLine(0.0f, gap);
+			ImGui::BeginDisabled(view.taller == 0);
+			if (ImGui::Button(ICON_FA_COMPRESS, ImVec2(button, button)))
+			{
+				view.taller = 0;
+				view.zoom = 0.0f;
+			}
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Back to its own size");
+			ImGui::SameLine(0.0f, gap);
+			if (ImGui::Button(ICON_FA_EXPAND, ImVec2(button, button)))
+			{
+				view.full = true;
+				view.zoom = 0.0f;
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Over the whole window (Esc closes)");
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor();
+		}
+	}
+
 	bool DrawGraphCanvas(const RedSquirrelTheme& theme, GraphFigure& figure, GraphView& view, ImVec2 size, bool editable)
+	{
+		ImGui::PushID(&view);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		size.x = (std::max)(size.x, 50.0f);
+		size.y = (std::max)(size.y, 50.0f);
+		// Grow to the drawing (up to two and a half times what was given), then by the reader's steps.
+		const float given = size.y;
+		size.y = std::clamp(FigureHeight(figure), given, given * 2.5f) + given * 0.5f * static_cast<float>(view.taller);
+		if (std::fabs(size.y - view.shownHeight) > 1.0f && !view.full)
+		{
+			view.shownHeight = size.y;
+			view.zoom = 0.0f;
+		}
+		bool released = false;
+		if (view.full)
+		{
+			// The whole window: the inline place keeps its size and says where the figure went.
+			ImGui::Dummy(size);
+			ImGui::GetWindowDrawList()->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), ToU32(theme.Get(Token::Surface1)),
+				theme.metrics.Scaled(theme.metrics.radiusMedium));
+			ImGui::GetWindowDrawList()->AddText(ImVec2(origin.x + theme.metrics.Space(3), origin.y + theme.metrics.Space(3)), ToU32(theme.Get(Token::TextMuted)),
+				"Shown over the whole window");
+			const ImGuiViewport* viewport = ImGui::GetMainViewport();
+			ImGui::SetNextWindowPos(viewport->WorkPos);
+			ImGui::SetNextWindowSize(viewport->WorkSize);
+			ImGui::SetNextWindowFocus();
+			const std::string name = "##graphFull" + std::to_string(reinterpret_cast<std::uintptr_t>(&view));
+			ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(theme.Get(Token::Surface0)));
+			if (ImGui::Begin(name.c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking
+				| ImGuiWindowFlags_NoMove))
+			{
+				if (ImGui::Button(ICON_FA_XMARK "  Close") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+				{
+					view.full = false;
+					view.zoom = 0.0f;
+				}
+				ImGui::SameLine();
+				ImGui::TextDisabled("Wheel zooms, right drag pans");
+				const ImVec2 fullOrigin = ImGui::GetCursorScreenPos();
+				const ImVec2 fullSize = ImGui::GetContentRegionAvail();
+				ImGui::SetNextItemAllowOverlap();
+				released = DrawCanvasBody(theme, figure, view, fullSize, editable);
+				(void)fullOrigin;
+			}
+			ImGui::End();
+			ImGui::PopStyleColor();
+			ImGui::PopID();
+			return released;
+		}
+		ImGui::SetNextItemAllowOverlap();
+		released = DrawCanvasBody(theme, figure, view, size, editable);
+		const ImVec2 after = ImGui::GetCursorScreenPos();
+		if (ImGui::IsMouseHoveringRect(origin, ImVec2(origin.x + size.x, origin.y + size.y)) || view.taller > 0)
+		{
+			DrawSizeButtons(theme, view, origin, size);
+			ImGui::SetCursorScreenPos(after);
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		}
+		ImGui::PopID();
+		return released;
+	}
+
+	namespace
+	{
+	bool DrawCanvasBody(const RedSquirrelTheme& theme, GraphFigure& figure, GraphView& view, ImVec2 size, bool editable)
 	{
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		size.x = (std::max)(size.x, 50.0f);
@@ -126,8 +253,13 @@ namespace redsquirrel
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
 		const bool hovered = ImGui::IsItemHovered();
 		const ImGuiIO& io = ImGui::GetIO();
-		if (view.zoom <= 0.0f)
+		// Fit when asked, and when the boxes came after the first fit (a picture filled in the background): fitting
+		// an empty figure would leave the boxes off to the side once they arrive.
+		if ((view.zoom <= 0.0f || view.fittedNodes != figure.nodes.size()) && !figure.nodes.empty() && view.dragging < 0)
+		{
 			Fit(figure, view, size);
+			view.fittedNodes = figure.nodes.size();
+		}
 
 		const ImVec2 centre(origin.x + size.x * 0.5f, origin.y + size.y * 0.5f);
 		auto toScreen = [&](float x, float y) {
@@ -329,5 +461,6 @@ namespace redsquirrel
 		if (hoveredNode >= 0 && view.dragging < 0 && !figure.nodes[static_cast<size_t>(hoveredNode)].detail.empty())
 			ImGui::SetTooltip("%s", figure.nodes[static_cast<size_t>(hoveredNode)].detail.c_str());
 		return released;
+	}
 	}
 }
