@@ -133,6 +133,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelCodeViewer.cpp
     RedSquirrel/GUI/GUI_RedSquirrelDiffViewer.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlasHome.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelAtlasWriting.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewKit.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewPanel.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMemoryPanel.cpp

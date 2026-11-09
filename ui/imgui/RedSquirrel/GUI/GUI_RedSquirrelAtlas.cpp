@@ -99,6 +99,7 @@ namespace redsquirrel
 		if (newRepoId == repoId)
 			return;
 		repoId = newRepoId;
+		LoadWritten();
 		pages.clear();
 		asked.clear();
 		tabs.clear();
@@ -218,6 +219,11 @@ namespace redsquirrel
 	{
 		if (event.ctxRepo != repoId)
 			return;
+		if (event.type == EventType::AtlasWrite)
+		{
+			OnWritten(event);
+			return;
+		}
 		if (event.type == EventType::AtlasPage)
 		{
 			const std::size_t split = event.ctxStr.find('\n');
@@ -347,6 +353,7 @@ namespace redsquirrel
 		}
 		DrawBar(theme);
 		ImGui::Separator();
+		DrawWritingQuestion(theme);
 		const bool home = Current().rfind("overview:", 0) == 0;
 		const float lineHeight = home ? ImGui::GetFrameHeight() * 2.6f : 0.0f;
 		if (ImGui::BeginChild("##atlasPage", ImVec2(0, -lineHeight), ImGuiChildFlags_None))
@@ -360,6 +367,8 @@ namespace redsquirrel
 			{
 				// A file: its summary or its code, drawn by the code panel; the place after "@" says which.
 				const std::string base = BaseKey(current);
+				if (current.size() == base.size() || current.substr(base.size() + 1) == "summary")
+					DrawFileWriting(theme, base.substr(5));   // the model's line sits above the summary, never above the code
 				fileRenderer(theme, base.substr(5), current.size() > base.size() ? current.substr(base.size() + 1) : std::string());
 			}
 			else if (const AtlasPage* page = Page(current))
@@ -1002,6 +1011,10 @@ namespace redsquirrel
 			DrawHomeHeader(theme, page);
 		ImGui::Spacing();
 		DrawSentences(theme, page.sentences, width);
+		if (page.kind == "overview")
+			DrawOverviewWriting(theme);
+		else if (page.kind == "module")
+			DrawWritten(theme, { { "part:" + page.name, 12 } });
 		if (page.kind == "overview")
 			DrawRecentCards(theme);   // the same recent work as every first view, at the top
 		for (const AtlasBanner& banner : page.banners)

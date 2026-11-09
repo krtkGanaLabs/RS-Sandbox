@@ -776,6 +776,8 @@ namespace redsquirrel
 				else
 					ShowPlace(2);   // offline the run's result lands in Memory, under Chats
 			} });
+		if (atlas.Writing())
+			tasks.push_back({ "Writing the Atlas with the model", MascotHead::Thinking, [this] { ShowPlace(0); } });
 		if (showFlows)
 			tasks.push_back({ "Flow editor open", MascotHead::Done, [this] { ShowPlace(5); } });   // open, not working
 		if (withIdle && WorkState::Instance().IsOpen())

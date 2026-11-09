@@ -12,6 +12,7 @@
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelGraphCanvas.h"
 #include "RedSquirrelAtlasPage.h"
+#include "RedSquirrelAtlasWriter.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelGraphLayout.h"
@@ -66,6 +67,7 @@ namespace redsquirrel
 		void SetReviewMarks(const std::string& branch, std::set<std::string> files, std::set<std::string> functions,
 			std::function<void(const std::string&)> openReview);
 		void Hide() { visible = false; }
+		bool Writing() const { return writing > 0; }   // a model is writing Atlas texts
 
 	private:
 		static std::string Key(const std::string& kind, const std::string& name);
@@ -115,6 +117,21 @@ namespace redsquirrel
 		std::string HomeMarkdown(const AtlasPage& page) const;
 		std::string NoteTitle(const std::string& id) const;
 		void Remember(const std::string& key);
+		// Texts a model wrote (GUI_RedSquirrelAtlasWriting.cpp).
+		bool CanWrite();
+		void LoadWritten();
+		void AskWriting(const std::string& scope);
+		void OnWritten(const Event& event);
+		void DrawWritten(const RedSquirrelTheme& theme, const std::vector<std::pair<std::string, int>>& wanted);   // id, span (0: its own)
+		void DrawWritingQuestion(const RedSquirrelTheme& theme);
+		void DrawOverviewWriting(const RedSquirrelTheme& theme);
+		void DrawFileWriting(const RedSquirrelTheme& theme, const std::string& relPath);
+		const std::string* PartLine(const std::string& module) const;
+		AtlasWrittenStore written;
+		std::set<std::string> writeRequested;   // scopes asked this session
+		int writing = 0;
+		bool questionDismissed = false;
+		std::string writeError;
 		void KeepNotebook();
 		struct NotebookEntry
 		{

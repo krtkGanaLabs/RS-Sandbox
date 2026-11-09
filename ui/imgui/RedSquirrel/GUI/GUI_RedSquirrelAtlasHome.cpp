@@ -203,6 +203,8 @@ namespace redsquirrel
 		{
 			const AtlasRow& row = parts.rows[index];
 			GridCard card{ row.label, row.meta, row.detail, row.extra, Token::Border, std::string() };
+			if (const std::string* line = PartLine(row.name))
+				card.text = ICON_FA_WAND_MAGIC_SPARKLES " " + *line;   // the model's line replaces the index's when there is one
 			if (const int changed = ReviewCount(row.name); changed > 0)
 			{
 				card.accent = Token::Accent;
