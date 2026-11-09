@@ -32,6 +32,8 @@ namespace redsquirrel
 		// Returns the id, empty on failure.
 		std::string Save(const std::string& kind, const std::string& markdown, const std::string& title = {});
 		std::string Read(const std::string& id) const;    // without the header block
+		// Replaces a note's text and keeps its kind and date; the title follows the first "# " heading. False on failure.
+		bool Update(const std::string& id, const std::string& markdown);
 		bool Remove(const std::string& id);
 		const std::filesystem::path& Folder() const { return folder; }
 
@@ -42,6 +44,11 @@ namespace redsquirrel
 	// The Markdown an agent sent back, made ready for the Atlas: the outer ``` fence taken off when the
 	// whole answer is one block, and talk before the first heading dropped.
 	std::string CleanImported(const std::string& answer);
+
+	// Pictures and links in a document point from the document's own folder; in the Atlas they point from the
+	// repository's root. Rewrites each relative ![alt](path) and [words](path#anchor) so they still work once the page
+	// lives elsewhere (outside the repository: the full path). Web addresses, anchors and full paths stay as they are.
+	std::string PathsFromRoot(const std::string& markdown, const std::filesystem::path& documentFolder, const std::filesystem::path& root);
 
 	// A page of the Atlas as Markdown, the same layout as on screen: title, sentences, sections as lists
 	// with links (path#Lline), the layers as a Mermaid flowchart, the class grid as a table, code in a block.

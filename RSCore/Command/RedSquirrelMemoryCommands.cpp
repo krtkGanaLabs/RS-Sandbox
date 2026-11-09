@@ -1,4 +1,5 @@
 #include "RedSquirrelMemoryCommands.h"
+#include "RedSquirrelReviewBrief.h"
 
 #include <cctype>
 #include <fstream>
@@ -237,7 +238,8 @@ namespace redsquirrel
 		// your data folder; team pages go into the repository, so they travel with the code like the shared index.
 		registry.Add({ "memory", "import_page", "Put a Markdown page into the Atlas as a note: an agent's answer, a design document or a "
 			"wiki page. place=personal keeps it for you; place=team writes it to the repository's .redsquirrel/atlas so the team "
-			"has it. A bundle (several pages, as the Atlas exports them) becomes one note per page.",
+			"has it. A bundle (several pages, as the Atlas exports them) becomes one note per page. Pictures and links in a file "
+			"keep pointing at the same files. " + AtlasFormattingGuide(),
 			{ { "file", ParameterKind::Text, "A Markdown file, repository-relative or a full path", false, "", {}, {}, {} },
 			  { "text", ParameterKind::Text, "The Markdown itself, when there is no file", false, "", {}, {}, {} },
 			  { "place", ParameterKind::Choice, "personal or team", false, "personal", { "personal", "team" }, {}, {} },
@@ -256,7 +258,7 @@ namespace redsquirrel
 						return CommandResult::Failed("Cannot read " + fileName);
 					std::stringstream content;
 					content << stream.rdbuf();
-					markdown = content.str();
+					markdown = PathsFromRoot(content.str(), file.parent_path(), sources.root);
 				}
 				markdown = CleanImported(markdown);
 				if (markdown.find_first_not_of(" \t\r\n") == std::string::npos)

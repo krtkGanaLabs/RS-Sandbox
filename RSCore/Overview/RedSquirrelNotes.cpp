@@ -176,6 +176,31 @@ namespace redsquirrel
 		return body;
 	}
 
+	bool NoteStore::Update(const std::string& id, const std::string& markdown)
+	{
+		if (id.empty() || id.find_first_of("/\\") != std::string::npos || id.find("..") != std::string::npos)
+			return false;
+		const std::filesystem::path path = folder / (id + ".md");
+		std::ifstream existing(path, std::ios::binary);
+		if (!existing)
+			return false;
+		std::stringstream text;
+		text << existing.rdbuf();
+		existing.close();
+		std::string oldBody;
+		std::map<std::string, std::string> header = Header(text.str(), oldBody);
+		std::string body;
+		Header(markdown, body);   // a header pasted into the text is not kept twice
+		const std::string heading = FirstHeading(body);
+		const std::string kind = header.count("kind") ? header.at("kind") : "saved";
+		const std::string title = !heading.empty() ? heading : header.count("title") ? header.at("title") : kind;
+		std::ofstream file(path, std::ios::binary | std::ios::trunc);
+		if (!file)
+			return false;
+		file << "---\nkind: " << kind << "\ntitle: " << title << "\ndate: " << (header.count("date") ? header.at("date") : Today()) << "\n---\n\n" << body;
+		return file.good();
+	}
+
 	bool NoteStore::Remove(const std::string& id)
 	{
 		if (id.empty() || id.find_first_of("/\\") != std::string::npos || id.find("..") != std::string::npos)
@@ -537,5 +562,30 @@ namespace redsquirrel
 			(sideways ? figure.nodes[index].y : figure.nodes[index].x) += shift;
 		}
 		return figure;
+	}
+
+	std::string PathsFromRoot(const std::string& markdown, const std::filesystem::path& documentFolder, const std::filesystem::path& root)
+	{
+		static const std::regex reference(R"(\[([^\]]*)\]\(([^)\s]+)\))");
+		std::string result;
+		std::size_t copied = 0;
+		for (auto match = std::sregex_iterator(markdown.begin(), markdown.end(), reference); match != std::sregex_iterator(); ++match)
+		{
+			const std::string address = (*match)[2].str();
+			const std::size_t anchorAt = address.find('#');
+			const std::string pathPart = address.substr(0, anchorAt);
+			const bool elsewhere = address.find("://") != std::string::npos || address.rfind("mailto:", 0) == 0 || address.rfind("data:", 0) == 0;
+			if (elsewhere || pathPart.empty() || pathPart[0] == '/' || std::filesystem::path(pathPart).is_absolute())
+				continue;
+			const std::filesystem::path full = (documentFolder / std::filesystem::path(pathPart)).lexically_normal();
+			const std::filesystem::path fromRoot = full.lexically_relative(root.lexically_normal());
+			const bool inside = !fromRoot.empty() && fromRoot.begin()->string() != "..";
+			const std::size_t at = static_cast<std::size_t>(match->position(2));
+			result += markdown.substr(copied, at - copied) + (inside ? fromRoot.generic_string() : full.generic_string())
+				+ (anchorAt == std::string::npos ? std::string() : address.substr(anchorAt));
+			copied = at + address.size();
+		}
+		result += markdown.substr(copied);
+		return result;
 	}
 }

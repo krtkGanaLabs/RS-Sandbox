@@ -130,3 +130,30 @@ TEST(RedSquirrelPromptContexts, TeamAndPersonalContextsWrapABrief)
 	EXPECT_EQ(store.List().size(), 2u);
 	std::filesystem::remove_all(folder);
 }
+
+TEST(RedSquirrelNotes, AnEditedNoteKeepsItsKindAndDateAndTakesItsNewTitle)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "rs_notes_update_test";
+	std::filesystem::remove_all(folder);
+	redsquirrel::NoteStore store(folder);
+	const std::string id = store.Save("imported", "# First\n\nold text");
+	ASSERT_FALSE(id.empty());
+	EXPECT_TRUE(store.Update(id, "# Second\n\n**new** text"));
+	EXPECT_EQ(store.Read(id), "# Second\n\n**new** text");
+	const auto notes = store.List();
+	ASSERT_EQ(notes.size(), 1u);
+	EXPECT_EQ(notes[0].title, "Second");
+	EXPECT_EQ(notes[0].kind, "imported");
+	EXPECT_FALSE(store.Update("../escape", "x"));
+	std::filesystem::remove_all(folder);
+}
+
+TEST(RedSquirrelNotes, PicturesAndLinksInAnImportedDocumentPointFromTheRepositoryRoot)
+{
+	const std::filesystem::path root = "/work/repo";
+	const std::string markdown = "![a](images/a.png) ![b](../shots/b.png) ![c](https://x.org/c.png) ![d](/abs/d.png) ![e](../../../out.png) "
+		"[tracker](../progress/T.md#top) [here](#top)";
+	EXPECT_EQ(redsquirrel::PathsFromRoot(markdown, root / "docs" / "design", root),
+		"![a](docs/design/images/a.png) ![b](docs/shots/b.png) ![c](https://x.org/c.png) ![d](/abs/d.png) ![e](/work/out.png) "
+		"[tracker](docs/progress/T.md#top) [here](#top)");
+}
