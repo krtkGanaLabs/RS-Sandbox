@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <regex>
@@ -65,9 +66,24 @@ namespace redsquirrel
 			}
 			while (!text.empty() && (text.back() == '?' || text.back() == '!' || text.back() == '.' || text.back() == ' '))
 				text.pop_back();
-			for (const char* polite : { "please ", "can you ", "could you ", "would you ", "hey ", "so " })
-				if (StartsWith(text, polite))
-					text = text.substr(std::string(polite).size());
+			// Closers that ask nothing either: "show me x please".
+			for (const char* closer : { " please", " pls", " thanks", " thank you" })
+				if (text.size() > std::strlen(closer) && text.compare(text.size() - std::strlen(closer), std::string::npos, closer) == 0)
+					text.resize(text.size() - std::strlen(closer));
+			// Openers that ask nothing themselves, as many as there are: "hey, can you tell me who calls x".
+			static const char* const kOpeners[] = { "please ", "can you tell me ", "could you tell me ", "can you show me ", "tell me ",
+				"i want to know ", "i would like to know ", "do you know ", "quick question ", "question ", "can you ", "could you ",
+				"would you ", "hey ", "hi ", "ok ", "okay ", "so " };
+			for (bool stripped = true; stripped;)
+			{
+				stripped = false;
+				for (const char* opener : kOpeners)
+					if (StartsWith(text, opener))
+					{
+						text = text.substr(std::string(opener).size());
+						stripped = true;
+					}
+			}
 			return text;
 		}
 
@@ -182,7 +198,7 @@ namespace redsquirrel
 			"typedef", "union", "constructor", "destructor", "file", "module" };
 
 		const std::set<std::string> kStopWords = { "the", "a", "an", "is", "are", "where", "what", "how", "do", "does", "we", "our", "handle",
-			"handled", "handles", "code", "for", "of", "in", "to", "and", "with", "about", "which", "who", "file", "files", "function",
+			"handled", "handles", "code", "for", "of", "in", "to", "and", "with", "about", "which", "who", "function",
 			"functions", "class", "classes", "be", "it", "this", "that", "on", "by", "from", "logic", "implemented", "any", "anything", "i" };
 
 		std::string Plural(std::size_t count, const char* one, const char* many)
@@ -337,7 +353,13 @@ namespace redsquirrel
 			std::smatch parts;
 			if (std::regex_match(word, parts, tagged))
 			{
-				words.push_back(parts[1].str());
+				if (parts[1].str() == "us")
+				{
+					words.push_back("user");   // US-1733: a user story, not the word "us"
+					words.push_back("story");
+				}
+				else
+					words.push_back(parts[1].str());
 				words.push_back(parts[2].str());
 			}
 			else if (!word.empty())
@@ -415,7 +437,7 @@ namespace redsquirrel
 					continue;
 				const int strength = static_cast<int>(text.size() - (found.size() > 1 ? found[1].length() : 0));
 				if (!best || strength > best->strength)
-					best = Match{ &entry, subject, strength };
+					best = Match{ &entry, subject, found.size() > 1 ? Trim(found[1].str()) : std::string(), strength };
 			}
 		return best;
 	}
@@ -657,6 +679,17 @@ namespace redsquirrel
 				continue;
 			if (matched.size() == asked.size() && asked.size() > 1)
 				score *= 1.5;   // every asked word, not just one of them
+			// How much of the name the question covers: a name made of the asked words beats one that only holds them.
+			std::size_t covered = 0;
+			for (const std::string& word : entry.words)
+				for (const std::string& term : matched)
+					if (word == term || (term.size() >= 4 && word.size() >= 4 && (StartsWith(word, term) || StartsWith(term, word))))
+					{
+						++covered;
+						break;
+					}
+			if (!entry.words.empty())
+				score *= 0.75 + 0.25 * static_cast<double>(covered) / static_cast<double>(entry.words.size());
 			if (entry.kind == "function" || entry.kind == "method" || entry.kind == "class" || entry.kind == "struct")
 				score *= 1.1;
 			else if (entry.kind == "field" || entry.kind == "macro" || entry.kind == "variable")
@@ -705,8 +738,10 @@ namespace redsquirrel
 		Connection& connection = database.ForThisThread();
 		Statement row = connection.Prepare("SELECT s.qualified_name, f.rel_path, s.start_line FROM symbols s JOIN files f ON f.id = s.file_id "
 			"WHERE s.repo_id = ? AND (s.qualified_name = ? COLLATE NOCASE OR s.name = ? COLLATE NOCASE) "
-			"ORDER BY s.is_definition DESC, length(s.qualified_name) LIMIT 1");
-		row.Bind(1, repositoryId).Bind(2, subject).Bind(3, subject);
+			// The name as written first (Providers before providers), then code before data, definitions, the shortest.
+			"ORDER BY (s.name = ? OR s.qualified_name = ?) DESC, s.kind IN ('field', 'variable', 'macro', 'enumerator') ASC, "
+			"s.is_definition DESC, length(s.qualified_name) LIMIT 1");
+		row.Bind(1, repositoryId).Bind(2, subject).Bind(3, subject).Bind(4, subject).Bind(5, subject);
 		if (row.Step())
 		{
 			if (relPath != nullptr)
@@ -768,6 +803,21 @@ namespace redsquirrel
 		}
 		answer.subject = resolved;
 
+		// Written as a name (capitals, underscores or ::), not as a plain word: "card" stays a topic.
+		const bool writtenAsName = subject.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ_:") != std::string::npos;
+		if (entry.command == "meaning" && subject.find(' ') == std::string::npos && writtenAsName)
+		{
+			// "where is FileMapFromJson implemented": one word that is a name is not a topic but the thing itself.
+			const std::string exact = ResolveSymbol(subject, nullptr, nullptr);
+			if (!exact.empty())
+				for (const PhraseEntry& code : book.Entries())
+					if (code.id == "code")
+					{
+						MeaningAnswer direct = RunEntry(code, subject, question, book);
+						direct.entry = "code";
+						return direct;
+					}
+		}
 		if (entry.command == "meaning")
 			answer.cards = Rank(resolved.empty() ? question : resolved, book);
 		else if (entry.command == "help")
@@ -827,6 +877,15 @@ namespace redsquirrel
 			answer.text = result.text;
 			const std::string defaultKind = entry.command == "find_text" ? "line" : entry.command == "search_docs" ? "doc" : "function";
 			answer.cards = CardsFromCommand(result.data, result.text, defaultKind);
+			if (entry.command == "read_symbol" && answer.cards.empty() && result.error.empty())
+			{
+				// The code itself is the answer; one card says where it is written, so it opens in the Atlas.
+				std::string relPath;
+				int line = 0;
+				const std::string name = ResolveSymbol(resolved, &relPath, &line);
+				if (!relPath.empty())
+					answer.cards.push_back({ "function", name, relPath + ":" + std::to_string(line), relPath, line, "Code", "symbol:" + name });
+			}
 		}
 		if (!entry.filter.empty())
 			std::erase_if(answer.cards, [&](const MeaningCard& card) { return Lower(card.relPath).find(entry.filter) == std::string::npos; });
@@ -907,6 +966,8 @@ namespace redsquirrel
 		if (words.empty())
 			return std::nullopt;
 		const GitSnapshot snapshot = GitStatus(root).Read();
+		const bool numbered = std::all_of(words.begin(), words.end(), [](const std::string& word)
+			{ return std::all_of(word.begin(), word.end(), [](char letter) { return std::isdigit(static_cast<unsigned char>(letter)) != 0; }); });
 		std::vector<const GitBranch*> branches;
 		std::set<std::string> seen;
 		for (const std::vector<GitBranch>* list : { &snapshot.local, &snapshot.remote })
@@ -920,6 +981,15 @@ namespace redsquirrel
 				if (all && seen.insert(shortName).second)
 					branches.push_back(&branch);
 			}
+		// "branch" said in passing ("code about building a branch") is no request: nothing named so, so the question goes on
+		// to the shapes and the ranker. A PR asked by number is answered even then: where to look for it.
+		// Asked for outright ("fetch branch main", "show me the PR ..."), the answer says it is not here instead.
+		std::string opener = Lower(Trim(question));
+		opener = opener.substr(0, opener.find(' '));
+		static const std::set<std::string> kAsking = { "get", "fetch", "give", "show", "open", "pull", "review", "load", "find", "list", "checkout",
+			"bring", "display", "details" };
+		if (branches.empty() && kAsking.count(opener) == 0 && (object.id == "branch" || (object.id == "pr" && !numbered)))
+			return std::nullopt;
 		if (branches.size() == 1 && object.id != "story")
 		{
 			if (const PhraseEntry* review = entryById("review"))
@@ -973,7 +1043,39 @@ namespace redsquirrel
 				return *fetched;
 		const std::optional<Phrasebook::Match> match = book.Find(question);
 		if (match)
-			return RunEntry(*match->entry, match->subject, question, book);
+		{
+			// The subject as it was written: the shapes are matched in lower case, names are not.
+			std::string subject = match->entry->slot == "topic" ? match->raw : match->subject;
+			if (const std::size_t at = Lower(question).find(subject); at != std::string::npos && !subject.empty())
+				subject = question.substr(at, subject.size());
+			else if (!subject.empty())
+			{
+				// Commas were read as spaces: find the words again with whatever stood between them ("New York City, NY").
+				std::string pattern;
+				std::istringstream words(subject);
+				for (std::string word; words >> word;)
+				{
+					std::string escaped;
+					for (const char letter : word)
+					{
+						if (std::strchr(".^$|()[]{}*+?\\", letter) != nullptr)
+							escaped.push_back('\\');
+						escaped.push_back(letter);
+					}
+					pattern += (pattern.empty() ? "" : "[\\s,;]+") + escaped;
+				}
+				std::smatch original;
+				try
+				{
+					if (std::regex_search(question, original, std::regex(pattern, std::regex::icase)))
+						subject = original.str();
+				}
+				catch (const std::regex_error&)
+				{
+				}
+			}
+			return RunEntry(*match->entry, subject, question, book);
+		}
 		// No shape fits, but a keyword says what is wanted: "get me the file axis.cpp", "class details for Axis".
 		if (request && !aboutWork)
 			if (std::optional<MeaningAnswer> fetched = Fetch(*request, question, book))

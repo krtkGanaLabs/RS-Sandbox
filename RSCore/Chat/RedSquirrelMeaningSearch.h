@@ -103,6 +103,7 @@ namespace redsquirrel
 		{
 			const PhraseEntry* entry = nullptr;
 			std::string subject;   // as written in the question, cleaned
+			std::string raw;       // as written, words like "file" or "function" kept: a topic needs them
 			int strength = 0;      // how much of the question the pattern's own words covered
 		};
 		std::optional<Match> Find(const std::string& question) const;
