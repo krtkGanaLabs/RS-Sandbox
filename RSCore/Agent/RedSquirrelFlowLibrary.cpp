@@ -50,7 +50,7 @@ namespace redsquirrel
 	std::vector<FlowEntry> FlowLibrary::List() const
 	{
 		std::vector<FlowEntry> entries;
-		for (const auto& make : { &MakeAskFlow, &MakeBuildFlow })
+		for (const auto& make : { &MakeAskFlow, &MakeBuildFlow, &MakeReviewFlow })
 		{
 			const std::unique_ptr<FlowGraph> flow = make(registry);
 			entries.push_back({ flow->name, flow->description, FlowOrigin::BuiltIn, {} });
@@ -67,7 +67,7 @@ namespace redsquirrel
 			if (entry.name != name)
 				continue;
 			if (entry.file.empty())
-				return name == "Ask" ? MakeAskFlow(registry) : MakeBuildFlow(registry);
+				return name == "Ask" ? MakeAskFlow(registry) : name == "Review" ? MakeReviewFlow(registry) : MakeBuildFlow(registry);
 			LoadedFlow loaded = LoadFlow(registry, entry.file);
 			if (warnings != nullptr)
 				*warnings = std::move(loaded.warnings);

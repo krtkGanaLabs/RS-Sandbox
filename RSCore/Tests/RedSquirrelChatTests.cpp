@@ -376,8 +376,8 @@ TEST_F(ChatTest, TheFlowEditorSavesForThePersonOrTheTeam)
 	EXPECT_EQ(library->Save(*flow, FlowOrigin::Personal), "Give the flow a name first");
 
 	const std::vector<FlowEntry> flows = library->List();
-	ASSERT_EQ(flows.size(), 4u);
-	EXPECT_EQ(flows[2].name, "Team review");
-	EXPECT_EQ(flows[3].name, "Build carefully");
+	ASSERT_EQ(flows.size(), 5u);   // Ask, Build, Review, then the team's and the person's
+	EXPECT_EQ(flows[3].name, "Team review");
+	EXPECT_EQ(flows[4].name, "Build carefully");
 	EXPECT_EQ(library->Load("Build carefully")->Nodes().size(), library->Load("Build")->Nodes().size());
 }

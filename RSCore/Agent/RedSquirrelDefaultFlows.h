@@ -16,4 +16,6 @@ namespace redsquirrel
 	// written again), a second agent writes the change as a unified diff, and a person approves that.
 	// Applying the approved diff to the files comes with the git tools.
 	std::unique_ptr<FlowGraph> MakeBuildFlow(const FlowRegistry& registry);
+	// Review: reads a branch with review_changes (no model), then a strong model writes the review page.
+	std::unique_ptr<FlowGraph> MakeReviewFlow(const FlowRegistry& registry);
 }

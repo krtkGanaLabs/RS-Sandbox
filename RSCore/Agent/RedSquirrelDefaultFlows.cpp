@@ -80,4 +80,24 @@ namespace redsquirrel
 		Link(*flow, approveChange->id, kPin2, change->id);
 		return flow;
 	}
+
+	std::unique_ptr<FlowGraph> MakeReviewFlow(const FlowRegistry& registry)
+	{
+		auto flow = std::make_unique<FlowGraph>(registry);
+		flow->name = "Review";
+		flow->description = "Reads a branch without a model (diff, checks, callers), then a strong model writes the review as an Atlas page.";
+		FlowNode* read = flow->Add("NodeTool", "Read the branch", { 200, 0 });
+		read->Property("tool")->value = "review_changes";
+		read->Property("arguments")->value = R"({ "head": "{{question}}", "format": "brief_full" })";
+		read->Property("output")->value = "brief";
+		FlowNode* write = AddAgent(*flow, "Write the review", { 400, 0 },
+			"You review a branch of this C++ code base. The brief holds the diff, the changed functions with their callers and what "
+			"RedSquirrel's checks found; read code with the tools where the brief is not enough. Answer with the page the brief asks for.",
+			"question\nbrief", "answer");
+		write->Property("provider")->value = "strong";
+		Link(*flow, kStartNodeId, kPin1, read->id);
+		Link(*flow, read->id, kPin1, write->id);
+		Link(*flow, write->id, kPin1, kEndNodeId);
+		return flow;
+	}
 }
