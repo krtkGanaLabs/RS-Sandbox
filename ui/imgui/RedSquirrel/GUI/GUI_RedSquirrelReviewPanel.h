@@ -8,6 +8,7 @@
 
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelMarkdown.h"
+#include "RedSquirrelSyntaxSpans.h"
 #include "RedSquirrelTheme.h"
 
 struct ImFont;
@@ -48,6 +49,9 @@ namespace redsquirrel
 		void DrawSide(const RedSquirrelTheme& theme);
 		void DrawReview(const RedSquirrelTheme& theme, const ReviewData& data);
 		void DrawDiff(const RedSquirrelTheme& theme, const std::string& patch, float height);
+		// Before on the left, after on the right, each coloured as code, with a red wash on what went and a green wash on
+		// what came; unchanged lines side by side, gaps where one side has no line.
+		void DrawSideBySide(const RedSquirrelTheme& theme, const std::string& patch, float height);
 		void DrawAgentPage(const RedSquirrelTheme& theme, const ReviewData& data);
 		void ImportPage(const std::string& branch);
 		std::string AgentPageId(const std::string& branch) const;
@@ -73,5 +77,18 @@ namespace redsquirrel
 		std::function<void(const std::string&)> openName;
 		std::function<void(const std::string&, int)> openFile;
 		ImFont* codeFont = nullptr;
+		struct SideRow
+		{
+			std::string left, right;
+			int leftNumber = 0, rightNumber = 0;
+			char leftKind = ' ', rightKind = ' ';   // ' ' same, '-' gone, '+' came, '\0' no line on this side
+			std::string header;                     // a hunk's "@@ ... @@ where", spanning both sides
+		};
+		struct SideBySide
+		{
+			std::vector<SideRow> rows;
+			std::vector<std::vector<SyntaxSpan>> leftSpans, rightSpans;
+		};
+		std::map<std::string, SideBySide> sideBySide;   // by patch text
 	};
 }

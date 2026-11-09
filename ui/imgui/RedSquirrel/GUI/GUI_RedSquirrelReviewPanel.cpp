@@ -1,6 +1,8 @@
 #include "GUI_RedSquirrelReviewPanel.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <ctime>
 #include <set>
 #include <fstream>
@@ -32,6 +34,19 @@ namespace redsquirrel
 			char text[16];
 			std::strftime(text, sizeof(text), "%H:%M", &parts);
 			return text;
+		}
+
+		std::string ExpandTabs(const std::string& line)
+		{
+			std::string expanded;
+			for (const char ch : line)
+			{
+				if (ch == '\t')
+					expanded.append(4 - expanded.size() % 4, ' ');
+				else if (ch != '\r')
+					expanded += ch;
+			}
+			return expanded;
 		}
 
 		std::vector<std::string> Lines(const std::string& text)
@@ -329,7 +344,7 @@ namespace redsquirrel
 						std::string patch;
 						for (const Json& file : report.value("files", Json::array()))
 							patch += file.value("patch", std::string());
-						DrawDiff(theme, patch, 0.0f);
+						DrawSideBySide(theme, patch, 0.0f);
 					}
 					else
 						DrawAgentPage(theme, found->second);
@@ -410,6 +425,46 @@ namespace redsquirrel
 		}
 		selectedFunction = (std::min)(selectedFunction, (std::max)(0, static_cast<int>(functions.size()) - 1));
 
+		// The chosen function's change first, as one wide card: before on the left, after on the right.
+		if (!functions.empty())
+		{
+			const Changed& chosen = functions[static_cast<std::size_t>(selectedFunction)];
+			if (BeginFlatCard(theme, "##wideDiff"))
+			{
+				PushCodeFont(codeFont);
+				ImGui::TextUnformatted(chosen.name.c_str());
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+				ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
+				ImGui::TextDisabled("%s:%d%s", chosen.path.c_str(), chosen.start, chosen.signature ? "  ·  signature changed" : "");
+				ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
+				if (Link(theme, "##openAtlasWide", "Open in Atlas") && openName)
+					openName(chosen.name);
+				if (functions.size() > 1)
+				{
+					// Step through the changed functions without leaving the diff.
+					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 2.0f - ImGui::GetStyle().ItemSpacing.x);
+					ImGui::BeginDisabled(selectedFunction == 0);
+					if (ImGui::Button(ICON_FA_CHEVRON_LEFT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
+						--selectedFunction;
+					ImGui::EndDisabled();
+					ImGui::SameLine();
+					ImGui::BeginDisabled(selectedFunction + 1 >= static_cast<int>(functions.size()));
+					if (ImGui::Button(ICON_FA_CHEVRON_RIGHT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
+						++selectedFunction;
+					ImGui::EndDisabled();
+				}
+				ImGui::TextDisabled("Before");
+				ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.5f + theme.metrics.Scaled(12.0f));
+				ImGui::TextDisabled("After");
+				const Changed& shownFunction = functions[static_cast<std::size_t>(selectedFunction)];
+				const std::string hunks = HunksFor(shownFunction.file->value("patch", std::string()), shownFunction.start, shownFunction.end);
+				DrawSideBySide(theme, hunks.empty() ? shownFunction.file->value("patch", std::string()) : hunks, theme.metrics.Scaled(320.0f));
+			}
+			EndFlatCard();
+			ImGui::Spacing();
+		}
+
 		if (ImGui::BeginChild("##reviewLeft", ImVec2(leftWidth, twoColumns ? 0.0f : ImGui::GetContentRegionAvail().y * 0.55f), ImGuiChildFlags_None))
 		{
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftWidth - theme.metrics.Scaled(16.0f));
@@ -474,17 +529,6 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##reviewRight", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
 			const Changed& function = functions[static_cast<std::size_t>(selectedFunction)];
-			PushCodeFont(codeFont);
-			ImGui::TextUnformatted(function.name.c_str());
-			if (codeFont != nullptr)
-				ImGui::PopFont();
-			ImGui::TextDisabled("%s:%d", function.path.c_str(), function.start);
-			ImGui::SameLine();
-			if (Link(theme, "##openAtlas", "Open in Atlas") && openName)
-				openName(function.name);
-			const std::string hunks = HunksFor(function.file->value("patch", std::string()), function.start, function.end);
-			DrawDiff(theme, hunks.empty() ? function.file->value("patch", std::string()) : hunks, theme.metrics.Scaled(260.0f));
-			ImGui::Spacing();
 			if (BeginFlatCard(theme, "##reaches"))
 			{
 				ImGui::TextUnformatted("From the Atlas: who this reaches");
@@ -654,5 +698,234 @@ namespace redsquirrel
 			}
 		}
 		EndFlatCard();
+	}
+
+	void GUI_RedSquirrelReviewPanel::DrawSideBySide(const RedSquirrelTheme& theme, const std::string& patch, float height)
+	{
+		// Built once per patch: the rows, paired so a changed line sits next to what replaced it, and each side's colours.
+		auto cached = sideBySide.find(patch);
+		if (cached == sideBySide.end())
+		{
+			SideBySide built;
+			std::vector<std::string> gone;
+			std::vector<std::string> came;
+			int leftNumber = 0;
+			int rightNumber = 0;
+			// How alike two lines are: shared words over all words. A changed line pairs with its new self, not just
+			// with whatever line happens to come first.
+			const auto alike = [](const std::string& left, const std::string& right)
+			{
+				const auto words = [](const std::string& text)
+				{
+					std::vector<std::string> found;
+					std::string word;
+					for (const char ch : text + " ")
+					{
+						if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_')
+							word += ch;
+						else if (!word.empty())
+						{
+							found.push_back(word);
+							word.clear();
+						}
+					}
+					return found;
+				};
+				const std::vector<std::string> leftWords = words(left);
+				std::vector<std::string> rightWords = words(right);
+				if (leftWords.empty() || rightWords.empty())
+					return 0.0f;
+				std::size_t shared = 0;
+				for (const std::string& word : leftWords)
+					if (const auto at = std::find(rightWords.begin(), rightWords.end(), word); at != rightWords.end())
+					{
+						++shared;
+						rightWords.erase(at);
+					}
+				return (2.0f * static_cast<float>(shared) / static_cast<float>(leftWords.size() + words(right).size()));
+			};
+			const auto flush = [&]
+			{
+				const auto addRow = [&](const std::string* left, const std::string* right)
+				{
+					SideRow row;
+					row.leftKind = left != nullptr ? '-' : '\0';
+					row.rightKind = right != nullptr ? '+' : '\0';
+					if (left != nullptr)
+					{
+						row.left = *left;
+						row.leftNumber = leftNumber++;
+					}
+					if (right != nullptr)
+					{
+						row.right = *right;
+						row.rightNumber = rightNumber++;
+					}
+					built.rows.push_back(std::move(row));
+				};
+				std::size_t next = 0;   // the first added line not placed yet
+				for (const std::string& old : gone)
+				{
+					std::size_t match = came.size();
+					for (std::size_t candidate = next; candidate < came.size(); ++candidate)
+						if (alike(old, came[candidate]) >= 0.5f)
+						{
+							match = candidate;
+							break;
+						}
+					if (match == came.size())
+					{
+						// No new self: beside the next added line when there is one, else alone.
+						if (next < came.size() && alike(old, came[next]) > 0.0f)
+							addRow(&old, &came[next++]);
+						else
+							addRow(&old, nullptr);
+						continue;
+					}
+					for (; next < match; ++next)
+						addRow(nullptr, &came[next]);   // lines that only came, above the pair
+					addRow(&old, &came[next++]);
+				}
+				for (; next < came.size(); ++next)
+					addRow(nullptr, &came[next]);
+				gone.clear();
+				came.clear();
+			};
+			for (const std::string& line : Lines(patch))
+			{
+				if (line.rfind("diff --git", 0) == 0 || line.rfind("index ", 0) == 0 || line.rfind("+++", 0) == 0 || line.rfind("---", 0) == 0)
+					continue;
+				if (line.rfind("@@", 0) == 0)
+				{
+					flush();
+					// "@@ -217,7 +217,13 @@ struct x": the first line number on each side.
+					const std::size_t minus = line.find('-');
+					const std::size_t plus = line.find('+');
+					leftNumber = minus == std::string::npos ? 0 : std::atoi(line.c_str() + minus + 1);
+					rightNumber = plus == std::string::npos ? 0 : std::atoi(line.c_str() + plus + 1);
+					SideRow row;
+					row.header = line;
+					built.rows.push_back(std::move(row));
+					continue;
+				}
+				if (!line.empty() && line[0] == '-')
+				{
+					if (!came.empty())
+						flush();
+					gone.push_back(line.substr(1));
+					continue;
+				}
+				if (!line.empty() && line[0] == '+')
+				{
+					came.push_back(line.substr(1));
+					continue;
+				}
+				flush();
+				SideRow row;
+				row.left = row.right = line.empty() ? std::string() : line.substr(1);
+				row.leftNumber = leftNumber++;
+				row.rightNumber = rightNumber++;
+				built.rows.push_back(std::move(row));
+			}
+			flush();
+			std::string leftSource;
+			std::string rightSource;
+			for (const SideRow& row : built.rows)
+			{
+				leftSource += (row.header.empty() ? ExpandTabs(row.left) : std::string()) + "\n";
+				rightSource += (row.header.empty() ? ExpandTabs(row.right) : std::string()) + "\n";
+			}
+			built.leftSpans = CppSyntaxSpans(leftSource);
+			built.rightSpans = CppSyntaxSpans(rightSource);
+			cached = sideBySide.emplace(patch, std::move(built)).first;
+		}
+		const SideBySide& view = cached->second;
+
+		if (!ImGui::BeginChild("##sideBySide", ImVec2(0.0f, height), ImGuiChildFlags_Borders))
+		{
+			ImGui::EndChild();
+			return;
+		}
+		PushCodeFont(codeFont);
+		const auto tone = [](const std::string& kind)
+		{
+			return (kind == "keyword" ? Token::SynKeyword : kind == "type" ? Token::SynType : kind == "string" ? Token::SynString
+				: kind == "comment" ? Token::SynComment : kind == "number" ? Token::SynNumber : kind == "function" ? Token::SynFunction : Token::Text);
+		};
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const Rgba ground = theme.Get(Token::Surface1);
+		const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
+		const float gutter = theme.metrics.Scaled(8.0f);
+		const float numberWidth = ImGui::CalcTextSize("0000").x;
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float half = (width - gutter) * 0.5f;
+		// One side of a row: the wash, the line number, then the code in its colours, cut at the side's edge.
+		const auto drawSide = [&](ImVec2 at, const std::string& text, int number, char kind, const std::vector<SyntaxSpan>* spans)
+		{
+			const ImVec2 end(at.x + half, at.y + rowHeight);
+			if (kind == '\0')
+				drawList->AddRectFilled(at, end, ToU32(Mix(ground, theme.Get(Token::Surface0), 0.6f)));
+			else if (kind == '-' || kind == '+')
+			{
+				const Rgba wash = theme.Get(kind == '-' ? Token::Error : Token::Success);
+				drawList->AddRectFilled(at, end, ToU32(Mix(ground, wash, 0.18f)));
+				drawList->AddRectFilled(at, ImVec2(at.x + 3.0f, end.y), ToU32(wash));   // a bar at the edge, so the change shows at a glance
+			}
+			if (kind == '\0')
+				return;
+			const std::string numberText = std::to_string(number);
+			drawList->AddText(ImVec2(at.x + numberWidth - ImGui::CalcTextSize(numberText.c_str()).x + 4.0f, at.y), ToU32(theme.Get(Token::TextMuted)), numberText.c_str());
+			const std::string line = ExpandTabs(text);
+			drawList->PushClipRect(ImVec2(at.x + numberWidth + 10.0f, at.y), end, true);
+			float x = at.x + numberWidth + 14.0f;
+			std::size_t from = 0;
+			while (from < line.size())
+			{
+				Token colour = Token::Text;
+				std::size_t to = line.size();
+				if (spans != nullptr)
+					for (const SyntaxSpan& span : *spans)
+					{
+						if (static_cast<std::size_t>(span.begin) <= from && from < static_cast<std::size_t>(span.end))
+						{
+							colour = tone(span.kind);
+							to = (std::min)(to, static_cast<std::size_t>(span.end));
+						}
+						else if (static_cast<std::size_t>(span.begin) > from)
+							to = (std::min)(to, static_cast<std::size_t>(span.begin));
+					}
+				to = (std::max)(to, from + 1);
+				drawList->AddText(ImVec2(x, at.y), ToU32(theme.Get(colour)), line.data() + from, line.data() + to);
+				x += ImGui::CalcTextSize(line.data() + from, line.data() + to).x;
+				from = to;
+			}
+			drawList->PopClipRect();
+		};
+		ImGuiListClipper clipper;
+		clipper.Begin(static_cast<int>(view.rows.size()), rowHeight);
+		while (clipper.Step())
+			for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+			{
+				const SideRow& row = view.rows[static_cast<std::size_t>(index)];
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				if (!row.header.empty())
+				{
+					drawList->AddRectFilled(at, ImVec2(at.x + width, at.y + rowHeight), ToU32(Mix(ground, theme.Get(Token::Info), 0.10f)));
+					drawList->AddText(ImVec2(at.x + 6.0f, at.y), ToU32(theme.Get(Token::Info)), row.header.c_str());
+				}
+				else
+				{
+					const std::size_t line = static_cast<std::size_t>(index);
+					drawSide(at, row.left, row.leftNumber, row.leftKind, line < view.leftSpans.size() ? &view.leftSpans[line] : nullptr);
+					drawSide(ImVec2(at.x + half + gutter, at.y), row.right, row.rightNumber, row.rightKind,
+						line < view.rightSpans.size() ? &view.rightSpans[line] : nullptr);
+				}
+				ImGui::Dummy(ImVec2(width, rowHeight - ImGui::GetStyle().ItemSpacing.y));
+			}
+		if (view.rows.empty())
+			ImGui::TextDisabled("No diff.");
+		if (codeFont != nullptr)
+			ImGui::PopFont();
+		ImGui::EndChild();
 	}
 }
