@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,18 @@ namespace redsquirrel
 		std::vector<std::string> next; // follow-up questions, {x} and {first} filled in
 		std::string filter;            // keep only cards whose path contains this ("test")
 		std::string source = "built-in";   // built-in, team or yours
+	};
+
+	// A thing a request asks to fetch, told by its keyword: "get me the PR details for 1054", "fetch branch x",
+	// "details of user story 1175". The other words are dropped when they are on the ignore list; what is left is
+	// the subject. `entry` is the phrase entry that answers it; the built-in pr, branch and story are answered from
+	// the branches in this clone and the lines that mention the subject.
+	struct FetchObject
+	{
+		std::string id;
+		std::vector<std::string> words;   // keywords, one or more words each: "pull request", "pr"
+		std::string entry;
+		std::string source = "built-in";
 	};
 
 	struct MeaningCard
@@ -75,6 +88,16 @@ namespace redsquirrel
 		bool MergeFile(const std::filesystem::path& file, const std::string& source);
 		const std::vector<PhraseEntry>& Entries() const { return entries; }
 		const std::map<std::string, std::vector<std::string>>& Synonyms() const { return synonyms; }
+		const std::vector<FetchObject>& FetchObjects() const { return fetchObjects; }
+		const std::set<std::string>& Ignored() const { return ignored; }
+
+		// The keyword request in a question: which object, and the subject left once the ignored words are gone.
+		struct Request
+		{
+			const FetchObject* object = nullptr;
+			std::string subject;
+		};
+		std::optional<Request> FindRequest(const std::string& question) const;
 
 		struct Match
 		{
@@ -91,6 +114,8 @@ namespace redsquirrel
 	private:
 		std::vector<PhraseEntry> entries;
 		std::map<std::string, std::vector<std::string>> synonyms;
+		std::vector<FetchObject> fetchObjects;
+		std::set<std::string> ignored;   // words a keyword request carries without meaning: get, me, the, details
 	};
 
 	// The question's words in a normal form: lower case, plurals and -ing cut, so "homing", "homes" and "home" meet.
@@ -122,6 +147,7 @@ namespace redsquirrel
 		std::string ResolveSymbol(const std::string& subject, std::string* relPath, int* line);
 		std::string ResolveFile(const std::string& subject);
 		MeaningAnswer RunEntry(const PhraseEntry& entry, const std::string& subject, const std::string& question, const Phrasebook& book);
+		std::optional<MeaningAnswer> Fetch(const Phrasebook::Request& request, const std::string& question, const Phrasebook& book);
 
 		Database& database;
 		const CommandRegistry& commands;

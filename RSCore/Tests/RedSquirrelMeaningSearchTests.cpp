@@ -55,6 +55,28 @@ TEST(RedSquirrelMeaningSearch, TheBookMatchesQuestionShapesAndTakesTheSubject)
 	EXPECT_EQ(team.Synonyms().at("bond").size(), 2u);
 }
 
+TEST(RedSquirrelMeaningSearch, KeywordRequestsDropTheWordsThatCarryNoMeaning)
+{
+	const Phrasebook book;
+	auto request = book.FindRequest("Get me the PR details for 1054 please");
+	ASSERT_TRUE(request);
+	EXPECT_EQ(request->object->id, "pr");
+	EXPECT_EQ(request->subject, "1054");
+	request = book.FindRequest("Please give me the details of User Story 1175.");
+	ASSERT_TRUE(request);
+	EXPECT_EQ(request->object->id, "story");
+	EXPECT_EQ(request->subject, "1175");
+	request = book.FindRequest("fetch branch feature/backend-timing-log");
+	ASSERT_TRUE(request);
+	EXPECT_EQ(request->object->id, "branch");
+	EXPECT_EQ(request->subject, "feature/backend-timing-log");
+	request = book.FindRequest("show me the file motion/Axis.cpp");
+	ASSERT_TRUE(request);
+	EXPECT_EQ(request->object->entry, "file");
+	EXPECT_EQ(request->subject, "motion/axis.cpp");
+	EXPECT_FALSE(book.FindRequest("where is homing reset handled"));
+}
+
 TEST(RedSquirrelMeaningSearch, CommandTextAndDataBothBecomeCards)
 {
 	const std::vector<MeaningCard> fromText = CardsFromCommand(nullptr,

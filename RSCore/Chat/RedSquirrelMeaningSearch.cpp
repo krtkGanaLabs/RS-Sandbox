@@ -13,6 +13,7 @@
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelDatabase.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelLog.h"
 
 namespace redsquirrel
@@ -285,6 +286,24 @@ namespace redsquirrel
 			for (const Json& word : item.value())
 				if (word.is_string())
 					synonyms[MeaningStem(item.key())].push_back(MeaningStem(word.get<std::string>()));
+		const Json fetch = book.value("fetch", Json::object());
+		for (const Json& word : fetch.value("ignore", Json::array()))
+			if (word.is_string())
+				ignored.insert(Lower(word.get<std::string>()));
+		for (const Json& json : fetch.value("objects", Json::array()))
+		{
+			FetchObject object{ json.value("id", std::string()), {}, json.value("entry", std::string()), source };
+			for (const Json& word : json.value("words", Json::array()))
+				if (word.is_string())
+					object.words.push_back(Lower(word.get<std::string>()));
+			if (object.id.empty() || object.words.empty())
+				continue;
+			const auto same = std::find_if(fetchObjects.begin(), fetchObjects.end(), [&](const FetchObject& other) { return other.id == object.id; });
+			if (same != fetchObjects.end())
+				*same = std::move(object);
+			else
+				fetchObjects.push_back(std::move(object));
+		}
 		for (const Json& json : book.value("entries", Json::array()))
 		{
 			PhraseEntry entry = EntryFromJson(json, source);
@@ -296,6 +315,63 @@ namespace redsquirrel
 			else
 				entries.push_back(std::move(entry));
 		}
+	}
+
+	std::optional<Phrasebook::Request> Phrasebook::FindRequest(const std::string& question) const
+	{
+		// Words only: "PR-1054," and "pr 1054" read the same. Slashes, dots and underscores stay, they are in names.
+		std::string text;
+		for (const char letter : question)
+		{
+			const unsigned char code = static_cast<unsigned char>(letter);
+			text.push_back(std::isalnum(code) || letter == '/' || letter == '_' || letter == '.' || letter == ':' || letter == '-' ? static_cast<char>(std::tolower(code)) : ' ');
+		}
+		std::vector<std::string> words;
+		std::istringstream stream(text);
+		for (std::string word; stream >> word;)
+		{
+			while (!word.empty() && (word.back() == '.' || word.back() == ':' || word.back() == '-'))
+				word.pop_back();
+			// "PR-1054" and "US-1175" are a keyword and a number; "feature/backend-timing" stays one name.
+			static const std::regex tagged(R"(^([a-z]+)-(\d+)$)");
+			std::smatch parts;
+			if (std::regex_match(word, parts, tagged))
+			{
+				words.push_back(parts[1].str());
+				words.push_back(parts[2].str());
+			}
+			else if (!word.empty())
+				words.push_back(word);
+		}
+		// The longest keyword found wins: "user story" before "story", "pull request" before "request".
+		const FetchObject* best = nullptr;
+		std::size_t bestAt = 0;
+		std::size_t bestLength = 0;
+		for (const FetchObject& object : fetchObjects)
+			for (const std::string& keyword : object.words)
+			{
+				std::vector<std::string> parts;
+				std::istringstream keywordStream(keyword);
+				for (std::string part; keywordStream >> part;)
+					parts.push_back(part);
+				for (std::size_t at = 0; !parts.empty() && at + parts.size() <= words.size(); ++at)
+					if (std::equal(parts.begin(), parts.end(), words.begin() + static_cast<std::ptrdiff_t>(at)) && parts.size() > bestLength)
+					{
+						best = &object;
+						bestAt = at;
+						bestLength = parts.size();
+					}
+			}
+		if (best == nullptr)
+			return std::nullopt;
+		Request request{ best, "" };
+		for (std::size_t at = 0; at < words.size(); ++at)
+		{
+			if ((at >= bestAt && at < bestAt + bestLength) || ignored.count(words[at]) > 0)
+				continue;
+			request.subject += (request.subject.empty() ? "" : " ") + words[at];
+		}
+		return request;
 	}
 
 	bool Phrasebook::MergeFile(const std::filesystem::path& file, const std::string& source)
@@ -391,11 +467,18 @@ namespace redsquirrel
 				card.line = value.value("line", 0);
 				card.kind = value.value("kind", defaultKind);
 				card.title = value.value("name", value.value("qualified_name", value.value("heading", card.relPath)));
+				if (card.title == card.relPath && !value.contains("kind"))
+				{
+					// Only a path: a file, titled by its name with the folder below.
+					card.kind = "file";
+					const std::size_t slash = card.relPath.find_last_of('/');
+					card.title = slash == std::string::npos ? card.relPath : card.relPath.substr(slash + 1);
+				}
 				card.group = group;
 				card.detail = card.relPath + (card.line > 0 ? ":" + std::to_string(card.line) : "");
 				if (const double confidence = value.value("confidence", 1.0); confidence < 0.8)
 					card.detail += "  ·  uncertain, " + std::to_string(static_cast<int>(confidence * 100.0)) + "%";
-				card.key = KeyFor(card.kind, card.title == card.relPath ? std::string() : card.title, card.relPath);
+				card.key = KeyFor(card.kind, card.kind == "file" || card.title == card.relPath ? std::string() : card.title, card.relPath);
 				cards.push_back(std::move(card));
 				return;
 			}
@@ -782,11 +865,119 @@ namespace redsquirrel
 		return answer;
 	}
 
+	std::optional<MeaningAnswer> MeaningSearch::Fetch(const Phrasebook::Request& request, const std::string& question, const Phrasebook& book)
+	{
+		const FetchObject& object = *request.object;
+		const auto entryById = [&](const std::string& id) -> const PhraseEntry*
+		{
+			for (const PhraseEntry& entry : book.Entries())
+				if (entry.id == id)
+					return &entry;
+			return nullptr;
+		};
+		if (!object.entry.empty() && object.id != "pr" && object.id != "branch")
+		{
+			const PhraseEntry* entry = entryById(object.entry);
+			if (entry == nullptr || (entry->slot != "none" && request.subject.empty()))
+				return std::nullopt;
+			MeaningAnswer answer = RunEntry(*entry, request.subject, question, book);
+			answer.entry = "fetch:" + object.id;
+			return answer;
+		}
+
+		// A PR, a branch or a work item: what this clone knows of it. The branches whose names hold every word of the
+		// subject (or its number), and for a work item the lines that mention its number.
+		MeaningAnswer answer;
+		answer.question = question;
+		answer.entry = "fetch:" + object.id;
+		answer.subject = request.subject;
+		std::vector<std::string> words;
+		std::istringstream stream(request.subject);
+		for (std::string word; stream >> word;)
+			words.push_back(word);
+		if (words.empty() && object.id != "story")
+		{
+			if (const PhraseEntry* here = entryById("review_here"))
+			{
+				answer = RunEntry(*here, "", question, book);
+				answer.entry = "fetch:" + object.id;
+				return answer;
+			}
+		}
+		if (words.empty())
+			return std::nullopt;
+		const GitSnapshot snapshot = GitStatus(root).Read();
+		std::vector<const GitBranch*> branches;
+		std::set<std::string> seen;
+		for (const std::vector<GitBranch>* list : { &snapshot.local, &snapshot.remote })
+			for (const GitBranch& branch : *list)
+			{
+				const std::string name = Lower(branch.name);
+				const std::string shortName = branch.remote && name.find('/') != std::string::npos ? name.substr(name.find('/') + 1) : name;
+				bool all = true;
+				for (const std::string& word : words)
+					all = all && name.find(word) != std::string::npos;
+				if (all && seen.insert(shortName).second)
+					branches.push_back(&branch);
+			}
+		if (branches.size() == 1 && object.id != "story")
+		{
+			if (const PhraseEntry* review = entryById("review"))
+			{
+				answer = RunEntry(*review, branches.front()->name, question, book);
+				answer.entry = "fetch:" + object.id;
+				return answer;
+			}
+		}
+		for (const GitBranch* branch : branches)
+			answer.cards.push_back({ "branch", branch->name, std::string(branch->current ? "checked out" : branch->remote ? "remote" : "local")
+				+ (branch->when.empty() ? std::string() : "  ·  " + branch->when), "", 0, "Branches", "review:" + branch->name });
+		const std::string label = object.id == "story" ? "work item" : object.id == "pr" ? "pull request" : "branch";
+		if (object.id == "story")
+		{
+			// Its number in the code, the comments and the docs: where the work was done or noted.
+			std::string number;
+			for (const std::string& word : words)
+				if (!word.empty() && std::all_of(word.begin(), word.end(), [](char letter) { return std::isdigit(static_cast<unsigned char>(letter)) != 0; }))
+					number = word;
+			if (const PhraseEntry* text = entryById("text"); text != nullptr && !number.empty())
+			{
+				MeaningAnswer lines = RunEntry(*text, number, question, book);
+				for (MeaningCard& card : lines.cards)
+				{
+					card.group = "Mentions";
+					answer.cards.push_back(std::move(card));
+				}
+			}
+		}
+		const std::string what = label + (object.id == "branch" ? " `" + request.subject + "`" : " **" + request.subject + "**");
+		answer.summary = answer.cards.empty()
+			? "Nothing in this clone names the " + what + ". Its details live in Azure DevOps, which offline search cannot reach; a branch shows here once it is fetched."
+			: (object.id == "pr" || object.id == "story" ? "The " + label + " itself lives in Azure DevOps, out of reach offline. " : std::string())
+				+ "What this clone has about the " + what + ": " + std::to_string(branches.size()) + (branches.size() == 1 ? " branch" : " branches")
+				+ (answer.cards.size() > branches.size() ? " and the lines that mention it." : ".");
+		if (!branches.empty())
+			answer.next = { "review " + branches.front()->name };
+		return answer;
+	}
+
 	MeaningAnswer MeaningSearch::Answer(const std::string& question, const Phrasebook& book)
 	{
+		// A keyword request for a PR, a branch or a work item comes first: no question shape is about those.
+		const std::optional<Phrasebook::Request> request = book.FindRequest(question);
+		// So does a file named by its path: "show me the file motion/Axis.cpp".
+		const bool aboutWork = request && (request->object->id == "pr" || request->object->id == "branch" || request->object->id == "story"
+			|| (request->object->id == "file" && request->subject.find_first_of("./") != std::string::npos));
+		if (aboutWork)
+			if (std::optional<MeaningAnswer> fetched = Fetch(*request, question, book))
+				return *fetched;
 		const std::optional<Phrasebook::Match> match = book.Find(question);
 		if (match)
 			return RunEntry(*match->entry, match->subject, question, book);
+		// No shape fits, but a keyword says what is wanted: "get me the file axis.cpp", "class details for Axis".
+		if (request && !aboutWork)
+			if (std::optional<MeaningAnswer> fetched = Fetch(*request, question, book))
+				return *fetched;
 		// No shape fits: the whole question by meaning. Nothing then: say so and offer to teach it.
 		MeaningAnswer answer;
 		answer.question = question;

@@ -7,6 +7,25 @@ namespace redsquirrel
 	extern const char* const kBuiltInPhrasebook;
 
 	const char* const kBuiltInPhrasebook = R"json({
+"fetch": {
+  "ignore": ["get", "fetch", "show", "give", "bring", "pull", "open", "load", "find", "look", "up", "list", "display", "see", "view", "read",
+    "me", "us", "i", "we", "you", "my", "our", "your", "please", "pls", "can", "could", "would", "will", "want", "need", "like", "to", "do",
+    "the", "a", "an", "this", "that", "these", "those", "of", "for", "on", "in", "at", "about", "with", "from", "and", "or", "is", "are",
+    "details", "detail", "info", "information", "data", "summary", "overview", "status", "everything", "all", "some", "latest", "current",
+    "number", "no", "nr", "id", "called", "named", "there", "what", "which", "whats", "tell", "know", "it", "its"],
+  "objects": [
+    { "id": "pr", "words": ["pr", "prs", "pull request", "pull requests", "pullrequest", "merge request", "mr", "code review"], "entry": "review" },
+    { "id": "branch", "words": ["branch", "branches", "feature branch", "bugfix branch"], "entry": "review" },
+    { "id": "story", "words": ["user story", "story", "work item", "workitem", "item", "bug", "task", "ticket", "issue", "feature", "epic", "backlog item", "pbi"] },
+    { "id": "file", "words": ["file", "source file", "header", "header file", "source"], "entry": "file" },
+    { "id": "function", "words": ["function", "method", "routine", "procedure"], "entry": "code" },
+    { "id": "class", "words": ["class", "struct", "type", "interface"], "entry": "explain" },
+    { "id": "docs", "words": ["doc", "docs", "documentation", "readme", "wiki", "manual"], "entry": "docs" },
+    { "id": "tests", "words": ["test", "tests", "unit test", "unit tests"], "entry": "tests" },
+    { "id": "flows", "words": ["flow", "flows", "workflow", "workflows"], "entry": "flows" },
+    { "id": "notes", "words": ["note", "notes", "memory", "handoff"], "entry": "recall" }
+  ]
+},
 "synonyms": {
   "start": ["init", "initialize", "begin", "launch", "boot", "open", "setup"],
   "stop": ["halt", "abort", "cancel", "shutdown", "close", "end", "terminate"],
