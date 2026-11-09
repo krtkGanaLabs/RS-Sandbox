@@ -139,6 +139,7 @@ namespace redsquirrel
 		ExplorerNode explorerShown;        // explorerTree, filtered by the search
 		std::unordered_set<std::string> expanded;
 		bool folderView = false;
+		bool chatsBelow = false;   // the lower part of Files: the solution tree, or the chats (connected)
 
 		bool showArchived = false;
 		std::array<char, 1024> openPath{};

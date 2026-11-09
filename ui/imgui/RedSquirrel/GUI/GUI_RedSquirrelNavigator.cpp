@@ -450,7 +450,21 @@ namespace redsquirrel
 			if (!picked.empty() && reviewBranch)
 				reviewBranch(picked);
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-			DrawExplorer(theme);
+			// Below the repository: its solution, or the chats about it. The chats and how they are kept change what
+			// the other panels show, so they sit here beside the code rather than in a tab of their own.
+			if (RedSquirrelCapabilities::Chat())
+			{
+				static const char* const kBelow[] = { ICON_FA_CUBES "  Solution", ICON_FA_COMMENTS "  Chats" };
+				int below = chatsBelow ? 1 : 0;
+				if (SegmentedControl(theme, "##below", kBelow, 2, &below))
+					chatsBelow = below == 1;
+			}
+			else
+				chatsBelow = false;
+			if (chatsBelow)
+				DrawChats(theme);
+			else
+				DrawExplorer(theme);
 		}
 		else
 			TextDisabledWrapped("Pick a project above, or open a folder.");
@@ -518,17 +532,30 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			return;
 		}
-		// Solution or folders: the design's segmented control.
-		static const char* const kViews[] = { "Solution", "Folders" };
-		int view = folderView ? 1 : 0;
-		if (SegmentedControl(theme, "##explorerView", kViews, 2, &view) && (view == 1) != folderView)
-		{
-			folderView = view == 1;
-			RebuildExplorer();
-		}
+		// The search, then the tree's head: what is shown on the left, and a small Solution | Folders switch on the right.
 		ImGui::SetNextItemWidth(-1.0f);
 		if (ImGui::InputTextWithHint("##explorerSearch", ICON_FA_MAGNIFYING_GLASS "  Find a file", explorerQuery.data(), explorerQuery.size()))
 			explorerShown = explorerQuery[0] == '\0' ? explorerTree : FilterTree(explorerTree, explorerQuery.data());
+		{
+			const RepositoryRow* current = CurrentRepository();
+			ImGui::AlignTextToFramePadding();
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+			ImGui::TextUnformatted(folderView ? ICON_FA_FOLDER_TREE : ICON_FA_CUBES);
+			ImGui::SameLine();
+			ImGui::TextUnformatted(folderView ? (current != nullptr ? current->name.c_str() : "Folders") : "Solution");
+			ImGui::PopStyleColor();
+			static const char* const kViews[] = { ICON_FA_CUBES, ICON_FA_FOLDER };
+			const float switchWidth = (ImGui::CalcTextSize(ICON_FA_CUBES).x + ImGui::GetStyle().FramePadding.x * 2.0f) * 2.0f + theme.metrics.Scaled(14.0f);
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - switchWidth);
+			int view = folderView ? 1 : 0;
+			if (SegmentedControl(theme, "##explorerView", kViews, 2, &view) && (view == 1) != folderView)
+			{
+				folderView = view == 1;
+				RebuildExplorer();
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Solution (Visual Studio projects) or Folders (as on disk)");
+		}
 
 		if (ImGui::BeginChild("##explorerTree"))
 		{
@@ -603,7 +630,13 @@ namespace redsquirrel
 					active = NavigatorSection::Explorer;
 				static const NavigatorSection kOrder[] = { NavigatorSection::Chats, NavigatorSection::Explorer, NavigatorSection::Projects };
 				static const char* const kNames[] = { "Chats", "Files", "Projects" };
-				const int first = withChats ? 0 : 1;
+				(void)withChats;   // the chats sit under Files now, beside the solution
+				if (active == NavigatorSection::Chats)
+				{
+					active = NavigatorSection::Explorer;
+					chatsBelow = true;
+				}
+				const int first = 1;
 				int tab = 0;
 				for (int index = first; index < 3; ++index)
 					if (kOrder[index] == active)
