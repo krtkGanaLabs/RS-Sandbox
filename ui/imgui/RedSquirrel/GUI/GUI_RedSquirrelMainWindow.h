@@ -1,4 +1,5 @@
 #pragma once
+#include "RedSquirrelCapabilities.h"
 
 #include <vector>
 
@@ -62,6 +63,7 @@ namespace redsquirrel
 		bool standalone = false;   // set by Frame(): the app is its own window, not inside a host
 		bool darkStyle = true;
 		bool layoutChecked = false;
+		ModelMode lastMode = ModelMode::Offline;   // the mode the layout was built for
 		bool resetLayout = false;       // View > Reset layout: build the default arrangement again
 		bool quitRequested = false;
 	};

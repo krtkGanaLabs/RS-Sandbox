@@ -6,6 +6,7 @@
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelAppSettings.h"
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
@@ -156,6 +157,8 @@ namespace redsquirrel
 	void RedSquirrelCoreSession::BuildProviders()
 	{
 		providers.clear();
+		if (RedSquirrelCapabilities::Mode() == ModelMode::Offline)
+			return;   // offline: no provider exists, so nothing can call a model
 		std::shared_ptr<HttpTransport> transport(MakeSystemTransport());
 		for (const ProviderSettings& provider : Providers())
 			providers.push_back(std::make_shared<ChatProvider>(provider, transport));
@@ -182,6 +185,14 @@ namespace redsquirrel
 			WriteSetting(RSCore::Instance().AppConfig(), "log_detail", ActivityDetailName(detail));
 		if (activity)
 			activity->SetDetail(detail);
+	}
+
+	void RedSquirrelCoreSession::ApplyModelMode()
+	{
+		BuildProviders();
+		if (chat)
+			chat->SetProviders(providers);
+		SetQuickModel(QuickModelName());
 	}
 
 	std::string RedSquirrelCoreSession::StrongModelName() const
@@ -211,7 +222,7 @@ namespace redsquirrel
 			WriteSetting(RSCore::Instance().AppConfig(), "quick_model", providerName);
 		ApplyModelParts();
 		std::shared_ptr<const QuickModel> model;
-		if (!providerName.empty())
+		if (!providerName.empty() && RedSquirrelCapabilities::Mode() == ModelMode::Connected)
 			for (const ProviderSettings& provider : Providers())
 				if (provider.name == providerName)
 					model = std::make_shared<QuickModel>(provider, std::shared_ptr<HttpTransport>(MakeSystemTransport()));

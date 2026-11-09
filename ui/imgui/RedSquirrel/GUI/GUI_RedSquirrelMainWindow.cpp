@@ -10,6 +10,7 @@
 #include <chrono>
 
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelLog.h"
@@ -26,6 +27,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::Start()
 	{
+		RedSquirrelCapabilities::Load();
+		lastMode = RedSquirrelCapabilities::Mode();
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		// One reader for files and the Atlas: every file opens as a page of the side panel, drawn by the code panel's
 		// summary and code views, with one history per tab.
@@ -171,6 +174,15 @@ namespace redsquirrel
 			else
 				ImGui::TextColored(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : " · ", branch.c_str());
 
+			// Offline or connected, always in sight; a click opens Settings at the mode.
+			ImGui::SameLine(0.0f, current.metrics.Scaled(14.0f));
+			const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
+			if (StatusChip(current, offline ? ICON_FA_PLUG_CIRCLE_XMARK "  Offline" : ICON_FA_PLUG "  Connected", offline ? Token::Success : Token::Accent))
+				settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip(offline ? "Offline: no model is used and nothing leaves this PC. Reading, diagrams, review and Copy for Copilot work."
+					: "Connected: the chat and flows use the models in Settings.");
+
 			// Right side: what the index is doing, then the menu and the settings.
 			std::string status;
 			if (repository != nullptr)
@@ -215,7 +227,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::DrawMenuContents()
 	{
-		ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
+		if (RedSquirrelCapabilities::Chat())
+			ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
 		ImGui::MenuItem(ICON_FA_FOLDER_TREE "  Navigator", nullptr, &showNavigator);
 		if (ImGui::MenuItem(ICON_FA_MAP "  Side panel (files and Atlas)", nullptr, atlas.Visible()))
 		{
@@ -226,13 +239,17 @@ namespace redsquirrel
 		}
 		if (ImGui::MenuItem(ICON_FA_TABLE_COLUMNS "  Reset layout"))
 			resetLayout = true;
-		ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Flows", nullptr, &showFlows);
-		ImGui::Separator();
-		const bool canUndo = chat.CanUndo();
-		if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo last step", "Ctrl+Z", false, canUndo))
-			chat.Undo();
-		if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo step", "Ctrl+Y", false, canUndo))
-			chat.Redo();
+		if (RedSquirrelCapabilities::Flows())
+			ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Flows", nullptr, &showFlows);
+		if (RedSquirrelCapabilities::Chat())
+		{
+			ImGui::Separator();
+			const bool canUndo = chat.CanUndo();
+			if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo last step", "Ctrl+Z", false, canUndo))
+				chat.Undo();
+			if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo step", "Ctrl+Y", false, canUndo))
+				chat.Redo();
+		}
 		ImGui::Separator();
 		if (ImGui::MenuItem(ICON_FA_GEAR "  Settings..."))
 			settings.Open();
@@ -241,6 +258,12 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::DrawWindows()
 	{
 		PumpEvents();
+		// A new mode shows a different set of windows: arrange them again.
+		if (RedSquirrelCapabilities::Mode() != lastMode)
+		{
+			lastMode = RedSquirrelCapabilities::Mode();
+			resetLayout = true;
+		}
 		theme->Refresh();
 		const RedSquirrelTheme& current = theme->Current();
 		// Back and forward: Alt+Left / Alt+Right and the mouse's side buttons. Standalone, from anywhere; inside
@@ -305,21 +328,25 @@ namespace redsquirrel
 				bridge.GetGitStatus(gitRepoId);
 		}
 		timed("Diff", [&] { diffViewer.Draw(current); });
-		tracePanel.Draw(current);
+		// What shows follows RedSquirrelCapabilities: offline, the chat, run traces and flows are not drawn at all,
+		// and the reader takes the chat's place.
+		const bool withChat = RedSquirrelCapabilities::Chat();
+		if (withChat)
+			tracePanel.Draw(current);
 		if (showAtlas)
 		{
 			if (atlas.Visible())
-				plainPanel(0.55f, 1.0f);
+				plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
 			timed("Atlas", [&] { atlas.Draw(current); });
 		}
-		if (chat.ShowRequested())
+		if (withChat && chat.ShowRequested())
 			showChat = true;
-		if (showChat)
+		if (withChat && showChat)
 		{
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
 		}
-		if (showFlows)
+		if (RedSquirrelCapabilities::Flows() && showFlows)
 			flowEditor.Draw(current, &showFlows);
 		settings.Draw(current);
 	}
@@ -334,13 +361,18 @@ namespace redsquirrel
 		ImGui::DockBuilderRemoveNode(dockspaceId);
 		ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
 		ImGui::DockBuilderSetNodeSize(dockspaceId, ImGui::GetMainViewport()->WorkSize);
-		// Explorer on the left, the chat in the middle, the side panel (Atlas, with Code behind it) on the right.
+		// Explorer on the left, the chat in the middle, the reader on the right; offline the reader takes the rest.
 		ImGuiID chatNode = dockspaceId;
 		const ImGuiID leftNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Left, 0.20f, nullptr, &chatNode);
-		const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Navigator", leftNode);
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
-		ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
+		if (RedSquirrelCapabilities::Chat())
+		{
+			const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
+		}
+		else
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
 		ImGui::DockBuilderFinish(dockspaceId);
 #else
 		(void)dockspaceId;

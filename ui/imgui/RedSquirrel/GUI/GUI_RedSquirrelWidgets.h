@@ -67,6 +67,10 @@ namespace redsquirrel
 	// A small outlined tag after text on the same line, e.g. "AI".
 	void Tag(const RedSquirrelTheme& theme, const char* text);
 
+	// A small rounded button in one tone (a tinted fill, the text in the tone): a state that can be clicked, such
+	// as Offline / Connected in the header. Returns true when clicked.
+	bool StatusChip(const RedSquirrelTheme& theme, const char* label, Token tone);
+
 	// A flat card that grows with its content; nothing else to close but EndFlatCard. Cards may sit side by side.
 	bool BeginFlatCard(const RedSquirrelTheme& theme, const char* id, float width = 0.0f);
 	void EndFlatCard();

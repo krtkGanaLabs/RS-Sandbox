@@ -8,6 +8,7 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
 
 namespace redsquirrel
 {
@@ -453,7 +454,7 @@ namespace redsquirrel
 		ImGui::Separator();
 		if (NavRow(theme, "##footAtlas", ICON_FA_MAP, "Atlas") && openAtlas)
 			openAtlas();
-		if (NavRow(theme, "##footFlows", ICON_FA_DIAGRAM_PROJECT, "Flows") && openFlows)
+		if (RedSquirrelCapabilities::Flows() && NavRow(theme, "##footFlows", ICON_FA_DIAGRAM_PROJECT, "Flows") && openFlows)
 			openFlows();
 		if (NavRow(theme, "##footSettings", ICON_FA_GEAR, "Settings") && openSettings)
 			openSettings();
@@ -475,9 +476,9 @@ namespace redsquirrel
 					code.Open(node.relPath);
 				if (showInAtlas && node.indexed && ImGui::MenuItem(ICON_FA_MAP "  Show in Atlas"))
 					showInAtlas(node.relPath);
-				if (ImGui::MenuItem(ICON_FA_COMMENTS "  Ask about this file"))
+				if (RedSquirrelCapabilities::Chat() && ImGui::MenuItem(ICON_FA_COMMENTS "  Ask about this file"))
 					chat.Prefill("Explain what " + node.relPath + " does and how it fits in.");
-				if (ImGui::MenuItem(ICON_FA_THUMBTACK "  Pin to chat"))
+				if (RedSquirrelCapabilities::Chat() && ImGui::MenuItem(ICON_FA_THUMBTACK "  Pin to chat"))
 					chat.PinFile(node.relPath);
 				if (ImGui::MenuItem(ICON_FA_COPY "  Copy path"))
 					ImGui::SetClipboardText(node.relPath.c_str());
@@ -582,11 +583,24 @@ namespace redsquirrel
 
 		if (ImGui::Begin(ICON_FA_FOLDER_TREE "  RedSquirrel###RedSquirrel/Navigator"))
 		{
-			// Chats | Files | Memory, as in the design; Files holds the projects and the tree.
-			static const char* const kTabs[] = { "Chats", "Files", "Memory" };
-			int tab = active == NavigatorSection::Chats ? 0 : active == NavigatorSection::Memory ? 2 : 1;
-			if (SegmentedControl(theme, "##sections", kTabs, 3, &tab))
-				active = tab == 0 ? NavigatorSection::Chats : tab == 2 ? NavigatorSection::Memory : NavigatorSection::Explorer;
+			// Chats | Files | Memory, as in the design; Files holds the projects and the tree. Offline there are no
+			// chats, so the side bar starts at Files.
+			if (!RedSquirrelCapabilities::Chat() && active == NavigatorSection::Chats)
+				active = NavigatorSection::Explorer;
+			if (RedSquirrelCapabilities::Chat())
+			{
+				static const char* const kTabs[] = { "Chats", "Files", "Memory" };
+				int tab = active == NavigatorSection::Chats ? 0 : active == NavigatorSection::Memory ? 2 : 1;
+				if (SegmentedControl(theme, "##sections", kTabs, 3, &tab))
+					active = tab == 0 ? NavigatorSection::Chats : tab == 2 ? NavigatorSection::Memory : NavigatorSection::Explorer;
+			}
+			else
+			{
+				static const char* const kTabs[] = { "Files", "Memory" };
+				int tab = active == NavigatorSection::Memory ? 1 : 0;
+				if (SegmentedControl(theme, "##sections", kTabs, 2, &tab))
+					active = tab == 1 ? NavigatorSection::Memory : NavigatorSection::Explorer;
+			}
 			// Back and forward for the whole app: files, summary or code, opened functions, Atlas pages.
 			if (goHistory && canHistory)
 			{
@@ -625,7 +639,7 @@ namespace redsquirrel
 
 		for (size_t sectionIndex = 0; sectionIndex < poppedOut.size(); ++sectionIndex)
 		{
-			if (!poppedOut[sectionIndex])
+			if (!poppedOut[sectionIndex] || (!RedSquirrelCapabilities::Chat() && static_cast<NavigatorSection>(sectionIndex) == NavigatorSection::Chats))
 				continue;
 			const std::string title = std::string(kSectionIcons[sectionIndex]) + "  " + kSectionNames[sectionIndex] + "###RedSquirrel/" + kSectionNames[sectionIndex];
 			if (focusWindow == std::string(kSectionNames[sectionIndex]) + "###RedSquirrel/" + kSectionNames[sectionIndex])

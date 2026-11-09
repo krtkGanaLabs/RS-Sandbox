@@ -14,6 +14,7 @@
 #include <sstream>
 
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelActivityLog.h"
 #include "RedSquirrelCredentials.h"
 
@@ -153,14 +154,21 @@ namespace redsquirrel
 			ImGuiWindowFlags_NoCollapse);
 		if (visible)
 		{
-			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs.
-			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance", "Usage" };
+			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs. Mode comes
+			// first; offline, the model pages are not listed at all.
+			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance", "Usage", "Mode" };
+			static const int kOrder[] = { kModeSection, 0, 1, 2, 3, 4, 5 };
+			const auto listed = [](int index) { return (index > 2 || RedSquirrelCapabilities::ModelSettings()); };
+			if (!listed(section))
+				section = kModeSection;
 			const float listWidth = theme.metrics.Scaled(150.0f);
 			const float footer = lastMessage.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing();
 			if (ImGui::BeginChild("##settingsSections", ImVec2(listWidth, -footer)))
 			{
-				for (int index = 0; index < static_cast<int>(std::size(kSections)); ++index)
+				for (const int index : kOrder)
 				{
+					if (!listed(index))
+						continue;
 					ImGui::PushID(index);
 					if (NavRow(theme, "##section", nullptr, kSections[index], nullptr, section == index))
 						section = index;
@@ -181,6 +189,7 @@ namespace redsquirrel
 				case 2: DrawLocalModel(theme); break;
 				case 3: DrawChanges(theme); break;
 				case 5: DrawUsage(theme); break;
+				case kModeSection: DrawMode(theme); break;
 				default: DrawAppearance(theme); break;
 				}
 				ImGui::PopTextWrapPos();
@@ -191,6 +200,42 @@ namespace redsquirrel
 			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", lastMessage.c_str());
 		ImGui::End();
 		ImGui::PopStyleVar(2);
+	}
+
+	// Offline or connected: what RedSquirrel may do, and what each choice shows.
+	void GUI_RedSquirrelSettings::DrawMode(const RedSquirrelTheme& theme)
+	{
+		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+		ImGui::TextColored(secondary, "Whether RedSquirrel may use models. Offline shows only what works without one; the rest is hidden.");
+		ImGui::Spacing();
+		static const char* const kModes[] = { "Offline", "Connected" };
+		int mode = RedSquirrelCapabilities::Mode() == ModelMode::Connected ? 1 : 0;
+		if (SegmentedControl(theme, "##modelMode", kModes, 2, &mode))
+		{
+			RedSquirrelCapabilities::SetMode(mode == 1 ? ModelMode::Connected : ModelMode::Offline);
+			bridge.ApplyModelMode();
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
+		const auto list = [&](const char* title, Token tone, std::initializer_list<const char*> lines)
+		{
+			ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", title);
+			for (const char* line : lines)
+			{
+				ImGui::Bullet();
+				ImGui::TextUnformatted(line);
+			}
+			ImGui::Spacing();
+		};
+		list("Offline: nothing leaves this PC", Token::Success, {
+			"Files, code and the Atlas: summaries, flowcharts, caller paths, class and file diagrams",
+			"Review of a branch, explain views and reports",
+			"Memory and handoffs",
+			"Copy for Copilot: a question with what RedSquirrel found, to paste into M365 Copilot Chat",
+			"rs and rs mcp: Claude or Copilot ask RedSquirrel, RedSquirrel asks no model" });
+		list("Connected adds", Token::Accent, {
+			"The chat, with its flows (Ask, Build, Auto), approvals, Undo and Redo",
+			"The flow editor and the run traces",
+			"Settings for models, keys and the local model" });
 	}
 
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)

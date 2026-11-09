@@ -141,6 +141,7 @@ public:
     std::string QuickModelName() const { return session_.QuickModelName(); }
     void SetQuickModel(const std::string& providerName) { session_.SetQuickModel(providerName); }
     std::string StrongModelName() const { return session_.StrongModelName(); }
+    void ApplyModelMode() { session_.ApplyModelMode(); }
     void SetStrongModel(const std::string& providerName) { session_.SetStrongModel(providerName); }
     std::string LocalModelAddress() const { return localModel_.Address(); }
     // Where an approved change goes: "commit" (a commit on an llmgen/ branch) or "working_tree"

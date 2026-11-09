@@ -59,7 +59,9 @@ namespace redsquirrel
 		void Start();
 		// Appearance lives in the same ui.toml the theme reads; changes are saved at once.
 		void SetAppearanceFile(std::filesystem::path path);
+		static constexpr int kModeSection = 6;
 		void Open() { isOpen = true; }
+		void OpenAt(int page) { section = page; isOpen = true; }
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 
@@ -67,6 +69,7 @@ namespace redsquirrel
 		const std::vector<ModelRow>& Models() const { return models; }
 
 	private:
+		void DrawMode(const RedSquirrelTheme& theme);
 		void DrawModels(const RedSquirrelTheme& theme);
 		void SaveModels();
 		void DrawKeys(const RedSquirrelTheme& theme);
@@ -104,7 +107,7 @@ namespace redsquirrel
 
 		RedSquirrelBridge& bridge;
 		bool isOpen = false;
-		int section = 0;   // the page shown: models, keys, local model, changes, appearance, usage
+		int section = kModeSection;   // the page shown: models, keys, local model, changes, appearance, usage, mode
 		bool savedKeysHandedOver = false;
 		std::vector<ProviderRow> providers;
 		std::vector<ProviderEdit> edits;   // the Models tab, filled from the providers

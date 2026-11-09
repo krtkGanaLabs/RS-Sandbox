@@ -491,4 +491,19 @@ namespace redsquirrel
 			ToU32(theme.Get(Token::Info)), height);
 		ImGui::Dummy(ImVec2(width, height));
 	}
+	bool StatusChip(const RedSquirrelTheme& theme, const char* label, Token tone)
+	{
+		const Rgba color = theme.Get(tone);
+		const Rgba fill = Mix(theme.Get(Token::Surface1), color, 0.18f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(theme.metrics.Space(3), ImGui::GetStyle().FramePadding.y));
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(fill));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Surface1), color, 0.28f)));
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ToVec4(Mix(theme.Get(Token::Surface1), color, 0.36f)));
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(color));
+		const bool clicked = ImGui::Button(label);
+		ImGui::PopStyleColor(4);
+		ImGui::PopStyleVar(2);
+		return clicked;
+	}
 }
