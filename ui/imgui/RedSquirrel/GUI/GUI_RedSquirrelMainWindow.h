@@ -14,6 +14,8 @@
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "GUI_RedSquirrelDiffViewer.h"
 #include "GUI_RedSquirrelNavigator.h"
+#include "GUI_RedSquirrelReviewKit.h"
+#include "GUI_RedSquirrelReviewPanel.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
 
@@ -38,6 +40,7 @@ namespace redsquirrel
 		void PumpEvents();
 		void BuildDefaultLayout(unsigned int dockspaceId);
 		void DrawHeaderBar();
+		void ShowPlace(int place);   // the Atlas (0) or the PR panel (1) to the front
 
 		void LoadTrace(const std::string& traceId);
 
@@ -51,6 +54,12 @@ namespace redsquirrel
 		GUI_RedSquirrelFlowEditor flowEditor;
 		GUI_RedSquirrelDiffViewer diffViewer;
 		GUI_RedSquirrelTracePanel tracePanel;
+		GUI_RedSquirrelReviewPanel reviewPanel;
+		GUI_RedSquirrelStartSetup startSetup;
+		std::filesystem::path gitRoot;   // the folder the git watcher reads
+		bool showReview = true;
+		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, in the reader's place
+		int focusPlace = -1;   // brought to front once, after the windows are drawn
 		std::string gitRepoId;        // the repository the branch below belongs to
 		std::string branch;
 		int uncommitted = 0;

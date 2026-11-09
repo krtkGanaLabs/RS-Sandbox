@@ -1,0 +1,395 @@
+#include "GUI_RedSquirrelReviewKit.h"
+
+#include <algorithm>
+#include <array>
+#include <fstream>
+#include <map>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
+#include "RedSquirrelNotes.h"
+#include "RedSquirrelPaths.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		std::string Counts(int ahead, int behind)
+		{
+			std::string text;
+			if (ahead > 0)
+				text += ICON_FA_ARROW_UP " " + std::to_string(ahead);
+			if (behind > 0)
+				text += std::string(text.empty() ? "" : "  ") + ICON_FA_ARROW_DOWN " " + std::to_string(behind);
+			return text;
+		}
+
+		bool IconButton(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* tooltip, bool enabled)
+		{
+			ImGui::BeginDisabled(!enabled);
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(8.0f));
+			const bool pressed = ImGui::Button((std::string(icon) + "##" + id).c_str(), ImVec2(ImGui::GetFrameHeight() * 1.15f, ImGui::GetFrameHeight()));
+			ImGui::PopStyleVar();
+			ImGui::EndDisabled();
+			if (tooltip != nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("%s", tooltip);
+			return pressed;
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+	}
+
+	std::string DrawBranchCard(const RedSquirrelTheme& theme, GitWatcher& git, bool withList)
+	{
+		const GitSnapshot snapshot = git.Snapshot();
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		std::string picked;
+		if (!snapshot.repository)
+		{
+			ImGui::TextColored(muted, "%s", snapshot.error.empty() ? "Reading git..." : snapshot.error.c_str());
+			return picked;
+		}
+		ImGui::PushID("##branchCard");
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(muted, ICON_FA_CODE_BRANCH);
+		ImGui::SameLine();
+		ImGui::TextUnformatted(snapshot.branch.c_str());
+		if (snapshot.aheadOfBase > 0 || snapshot.behindBase > 0)
+		{
+			ImGui::SameLine();
+			ImGui::TextColored(muted, "%s", Counts(snapshot.aheadOfBase, snapshot.behindBase).c_str());
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Against %s: %d ahead, %d behind", snapshot.base.c_str(), snapshot.aheadOfBase, snapshot.behindBase);
+		}
+		if (snapshot.uncommitted > 0)
+			ImGui::TextColored(muted, "%d changed %s, not committed", snapshot.uncommitted, snapshot.uncommitted == 1 ? "file" : "files");
+
+		if (IconButton(theme, "fetch", git.Fetching() ? ICON_FA_SPINNER : ICON_FA_ROTATE, "Fetch now: updates the remote branches only. Your files and your branch are not touched.",
+				!git.Fetching()))
+			git.FetchNow();
+		ImGui::SameLine();
+		IconButton(theme, "pull", ICON_FA_ARROW_DOWN, "Pull in your own tool: you may be in the middle of something here.", false);
+		ImGui::SameLine();
+		IconButton(theme, "push", ICON_FA_LOCK, "Push is off in this phase; review branches stay on this PC.", false);
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		const long long every = git.AutoFetchEvery().count();
+		std::string fetchNote = snapshot.lastFetch.empty() ? std::string("never fetched") : "fetched " + snapshot.lastFetch;
+		if (every > 0)
+			fetchNote = "auto " + std::to_string(every / 60) + " min · " + fetchNote;
+		ImGui::TextColored(muted, "%s", fetchNote.c_str());
+		if (const std::string error = git.LastError(); !error.empty())
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
+
+		if (withList)
+		{
+			static std::array<char, 96> find{};
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::InputTextWithHint("##findBranch", ICON_FA_MAGNIFYING_GLASS "  Find a branch", find.data(), find.size());
+			const std::string wanted = Lower(find.data());
+			const auto list = [&](const char* title, const std::vector<GitBranch>& branches)
+			{
+				int shown = 0;
+				for (const GitBranch& branch : branches)
+				{
+					if (!wanted.empty() && Lower(branch.name).find(wanted) == std::string::npos)
+						continue;
+					if (shown++ == 0)
+						ImGui::TextColored(muted, "%s", title);
+					ImGui::PushID(branch.name.c_str());
+					const std::string counts = Counts(branch.ahead, branch.behind);
+					if (branch.current)
+						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Accent)));
+					if (ImGui::Selectable(branch.name.c_str(), branch.current))
+						picked = branch.name;
+					if (branch.current)
+						ImGui::PopStyleColor();
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s\nnewest commit %s\nClick to review it against %s", branch.name.c_str(), branch.when.c_str(), snapshot.base.c_str());
+					if (!counts.empty())
+					{
+						ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(counts.c_str()).x);
+						ImGui::TextColored(muted, "%s", counts.c_str());
+					}
+					ImGui::PopID();
+					if (shown >= 40)
+						break;
+				}
+			};
+			list("Local", snapshot.local);
+			ImGui::Spacing();
+			list("Remote", snapshot.remote);
+		}
+		ImGui::PopID();
+		return picked;
+	}
+
+	std::string DrawBranchChip(const RedSquirrelTheme& theme, GitWatcher& git)
+	{
+		const GitSnapshot snapshot = git.Snapshot();
+		if (!snapshot.repository)
+			return {};
+		std::string label = std::string(ICON_FA_CODE_BRANCH "  ") + snapshot.branch;
+		if (const std::string counts = Counts(snapshot.aheadOfBase, snapshot.behindBase); !counts.empty())
+			label += "   " + counts;
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface1)));
+		const bool open = ImGui::Button((label + "##branchChip").c_str(), ImVec2(-ImGui::GetFrameHeight() * 1.3f, 0.0f));
+		ImGui::PopStyleColor();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Branches: %s against %s. Click for the list.", snapshot.branch.c_str(), snapshot.base.c_str());
+		ImGui::SameLine();
+		if (IconButton(theme, "chipFetch", git.Fetching() ? ICON_FA_SPINNER : ICON_FA_ROTATE, "Fetch now", !git.Fetching()))
+			git.FetchNow();
+		if (open)
+			ImGui::OpenPopup("##branchPicker");
+		std::string picked;
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(360.0f), 0.0f));
+		if (ImGui::BeginPopup("##branchPicker"))
+		{
+			picked = DrawBranchCard(theme, git, true);
+			if (!picked.empty())
+				ImGui::CloseCurrentPopup();
+			ImGui::EndPopup();
+		}
+		return picked;
+	}
+
+	bool AgentCopyButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheKey, const BriefMaker& make, const char* saveName)
+	{
+		static std::map<std::string, std::pair<std::size_t, std::size_t>> sizes;   // key -> small, full
+		static double copiedAt = -10.0;
+		auto known = sizes.find(cacheKey);
+		if (known == sizes.end())
+			known = sizes.emplace(cacheKey, std::make_pair(make(false, true).size(), make(true, true).size())).first;
+		ImGui::PushID(id);
+		const std::string label = ICON_FA_CLIPBOARD "  Copy for agent " + SizeLabel(known->second.first);
+		const bool openPopover = StatusChip(theme, label.c_str(), Token::Accent);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("About %zu tokens. Copies a brief any agent or colleague can read; nothing is sent from here.",
+				TokensFor(known->second.first));
+		if (openPopover)
+			ImGui::OpenPopup("##agentCopy");
+		bool copied = false;
+		if (ImGui::BeginPopup("##agentCopy"))
+		{
+			static int size = 0;
+			bool askPage = RedSquirrelCapabilities::Setting("brief_asks_page") != "off";
+			static const char* const sizeLabels[] = { "Small", "Full" };
+			SegmentedControl(theme, "##briefSize", sizeLabels, 2, &size);
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("%s · about %zu tokens", SizeLabel(size == 1 ? known->second.second : known->second.first).c_str(),
+				TokensFor(size == 1 ? known->second.second : known->second.first));
+			ImGui::Spacing();
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + theme.metrics.Scaled(340.0f));
+			if (SwitchRow(theme, "##askPage", "Ask for an Atlas page back",
+					askPage ? "The agent answers with one Markdown page; Import page opens it in the Atlas."
+							: "A plain brief: the task and what RedSquirrel found, nothing more.", &askPage))
+				RedSquirrelCapabilities::SetSetting("brief_asks_page", askPage ? "on" : "off");
+			ImGui::PopTextWrapPos();
+			ImGui::Spacing();
+			if (ImGui::Button(ICON_FA_COPY "  Copy"))
+			{
+				ImGui::SetClipboardText(make(size == 1, askPage).c_str());
+				copiedAt = ImGui::GetTime();
+				copied = true;
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save .md"))
+			{
+				const std::filesystem::path file = DefaultDataFolder() / "Share" / (std::string(saveName) + ".md");
+				std::error_code error;
+				std::filesystem::create_directories(file.parent_path(), error);
+				std::ofstream(file, std::ios::binary) << make(size == 1, askPage);
+				ImGui::SetClipboardText(ToUtf8(file).c_str());
+				copiedAt = ImGui::GetTime();
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Saves it under RedSquirrel's Share folder and copies the file's path");
+			ImGui::EndPopup();
+		}
+		if (ImGui::GetTime() - copiedAt < 2.5)
+		{
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied");
+		}
+		ImGui::PopID();
+		return copied;
+	}
+
+	void ApplyGitSettings(GitWatcher& git)
+	{
+		const std::string every = RedSquirrelCapabilities::Setting("git_auto_fetch");
+		git.SetAutoFetch(std::chrono::seconds(every == "off" || every.empty() ? 0 : std::atoi(every.c_str()) * 60));
+	}
+
+	void DrawGitSettings(const RedSquirrelTheme& theme, GitWatcher& git)
+	{
+		const std::string every = RedSquirrelCapabilities::Setting("git_auto_fetch");
+		bool autoFetch = every != "off";
+		if (SwitchRow(theme, "##autoFetch", "Fetch automatically",
+				"Updates the remote branches while the repository is quiet. Never changes your files or your branch.", &autoFetch))
+		{
+			RedSquirrelCapabilities::SetSetting("git_auto_fetch", autoFetch ? "2" : "off");
+			ApplyGitSettings(git);
+		}
+		if (autoFetch)
+		{
+			static const char* const choices[] = { "2 min", "5 min", "15 min" };
+			static const char* const values[] = { "2", "5", "15" };
+			int chosen = every == "5" ? 1 : every == "15" ? 2 : 0;
+			ImGui::TextDisabled("Every");
+			ImGui::SameLine();
+			if (SegmentedControl(theme, "##fetchEvery", choices, 3, &chosen))
+			{
+				RedSquirrelCapabilities::SetSetting("git_auto_fetch", values[chosen]);
+				ApplyGitSettings(git);
+			}
+		}
+		ImGui::Separator();
+		bool pull = false;
+		SwitchRow(theme, "##pull", "Pull, fast-forward only", "Greyed: pull in your own tool, you may be in the middle of something.", &pull, false);
+		ImGui::Separator();
+		bool push = false;
+		SwitchRow(theme, "##push", ICON_FA_LOCK "  Push", "Off in this phase. Review branches stay on this PC.", &push, false);
+		ImGui::Separator();
+		bool review = RedSquirrelCapabilities::Setting("review_on_switch") != "off";
+		if (SwitchRow(theme, "##reviewOnSwitch", "Review a branch when I switch to it",
+				"Builds the review against master in the PR panel. Your checkout is not touched.", &review))
+			RedSquirrelCapabilities::SetSetting("review_on_switch", review ? "on" : "off");
+	}
+
+	void GUI_RedSquirrelStartSetup::OpenIfAsked()
+	{
+		if (RedSquirrelCapabilities::Setting("ask_at_start") != "no")
+			wantOpen = true;
+	}
+
+	void GUI_RedSquirrelStartSetup::Draw(const RedSquirrelTheme& theme, GitWatcher& git, const std::function<void()>& modeChanged)
+	{
+		if (wantOpen)
+		{
+			ImGui::OpenPopup("Set up RedSquirrel###startSetup");
+			wantOpen = false;
+			advanced = false;
+			askAgain = RedSquirrelCapabilities::Setting("ask_at_start") != "no";
+		}
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(520.0f), 0.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(26.0f), theme.metrics.Scaled(22.0f)));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(18.0f));
+		ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0.04f, 0.04f, 0.05f, 0.62f));
+		const bool open = ImGui::BeginPopupModal("Set up RedSquirrel###startSetup", nullptr,
+			ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar(2);
+		if (!open)
+			return;
+		const float width = ImGui::GetContentRegionAvail().x;
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+		if (advanced)
+		{
+			if (Link(theme, "##back", ICON_FA_ARROW_LEFT "  Back"))
+				advanced = false;
+			ImGui::Spacing();
+			TitleText(theme, "Advanced");
+			ImGui::TextDisabled("Git, for the PR panel. Also in Settings › Mode & Git.");
+			ImGui::Spacing();
+			DrawGitSettings(theme, git);
+		}
+		else
+		{
+			TitleText(theme, "Set up RedSquirrel");
+			ImGui::TextDisabled("Only what this PC needs to start.");
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+
+			// The mode: a tinted card with the switch in the middle, the mode's name and what it means.
+			const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+			const Token tone = connected ? Token::Accent : Token::Success;
+			const ImVec2 cardMin = ImGui::GetCursorScreenPos();
+			const float cardHeight = theme.metrics.Scaled(176.0f);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(cardMin, ImVec2(cardMin.x + width, cardMin.y + cardHeight), ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.10f)),
+				theme.metrics.Scaled(14.0f));
+			drawList->AddRect(cardMin, ImVec2(cardMin.x + width, cardMin.y + cardHeight), ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.35f)),
+				theme.metrics.Scaled(14.0f));
+			const float switchSize = 1.9f;
+			const float switchWidth = ImGui::GetFrameHeight() * switchSize * 1.65f;
+			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + (width - switchWidth) * 0.5f, cardMin.y + theme.metrics.Scaled(20.0f)));
+			bool useModels = connected;
+			if (Switch(theme, "##useModels", &useModels, true, switchSize, Token::Accent, useModels ? ICON_FA_PLUG : ICON_FA_PLUG_CIRCLE_XMARK, true))
+			{
+				RedSquirrelCapabilities::SetMode(useModels ? ModelMode::Connected : ModelMode::Offline);
+				if (modeChanged)
+					modeChanged();
+			}
+			const char* name = useModels ? "Connected" : "Offline";
+			const char* meaning = useModels ? "Models answer in the chat, run flows and review. Only what you send leaves this PC."
+				: "Nothing leaves this PC. The chat is a command line; reviews are built here and copied out.";
+			ImGui::SetWindowFontScale(1.25f);
+			const ImVec2 nameSize = ImGui::CalcTextSize(name);
+			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + (width - nameSize.x) * 0.5f, ImGui::GetItemRectMax().y + theme.metrics.Scaled(10.0f)));
+			ImGui::TextColored(ToVec4(theme.Get(useModels ? Token::Accent : Token::Success)), "%s", name);
+			ImGui::SetWindowFontScale(1.0f);
+			const float textWidth = width - theme.metrics.Scaled(60.0f);
+			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + theme.metrics.Scaled(30.0f), ImGui::GetCursorScreenPos().y + theme.metrics.Scaled(4.0f)));
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+			ImGui::TextWrapped("%s", meaning);
+			ImGui::PopStyleColor();
+			ImGui::PopTextWrapPos();
+			ImGui::SetCursorScreenPos(ImVec2(cardMin.x, cardMin.y + cardHeight + theme.metrics.Space(3)));
+
+			// Advanced: what it holds on one line; a click opens it in this card.
+			const GitSnapshot snapshot = git.Snapshot();
+			const std::string every = RedSquirrelCapabilities::Setting("git_auto_fetch");
+			const std::string summary = std::string("Fetch ") + (every == "off" ? "off" : "every " + every + " min") + " · Pull in your tool · Push off · Review on branch switch " +
+				(RedSquirrelCapabilities::Setting("review_on_switch") != "off" ? "on" : "off");
+			if (BeginFlatCard(theme, "##advancedRow"))
+			{
+				const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+				ImGui::TextUnformatted("Advanced");
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(ICON_FA_CHEVRON_RIGHT).x * 3.0f);
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+				ImGui::TextWrapped("%s", summary.c_str());
+				ImGui::PopStyleColor();
+				ImGui::PopTextWrapPos();
+				const ImVec2 rowMax(rowMin.x + ImGui::GetContentRegionAvail().x, ImGui::GetCursorScreenPos().y);
+				ImGui::SetCursorScreenPos(rowMin);
+				if (ImGui::InvisibleButton("##openAdvanced", ImVec2(rowMax.x - rowMin.x, rowMax.y - rowMin.y)))
+					advanced = true;
+				const ImVec2 arrowSize = ImGui::CalcTextSize(ICON_FA_CHEVRON_RIGHT);
+				drawList->AddText(ImVec2(rowMax.x - arrowSize.x, (rowMin.y + rowMax.y - arrowSize.y) * 0.5f), ToU32(theme.Get(Token::TextMuted)), ICON_FA_CHEVRON_RIGHT);
+			}
+			EndFlatCard();
+			(void)snapshot;
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		if (Switch(theme, "##askAgain", &askAgain, true, 0.8f))
+			RedSquirrelCapabilities::SetSetting("ask_at_start", askAgain ? "yes" : "no");
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Ask again at the next start");
+		const char* done = "Done";
+		const float doneWidth = ImGui::CalcTextSize(done).x + theme.metrics.Scaled(44.0f);
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - doneWidth);
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.15f)));
+		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+		if (ImGui::Button(done, ImVec2(doneWidth, ImGui::GetFrameHeight() * 1.25f)))
+			ImGui::CloseCurrentPopup();
+		ImGui::PopStyleColor(3);
+		ImGui::PopTextWrapPos();
+		ImGui::EndPopup();
+	}
+}

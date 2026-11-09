@@ -15,6 +15,7 @@
 
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelActivityLog.h"
 #include "RedSquirrelCredentials.h"
 
@@ -156,7 +157,7 @@ namespace redsquirrel
 		{
 			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs. Mode comes
 			// first; offline, the model pages are not listed at all.
-			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance", "Usage", "Mode" };
+			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git" };
 			static const int kOrder[] = { kModeSection, 0, 1, 2, 3, 4, 5 };
 			const auto listed = [](int index) { return (index > 2 || RedSquirrelCapabilities::ModelSettings()); };
 			if (!listed(section))
@@ -236,6 +237,19 @@ namespace redsquirrel
 			"The chat, with its flows (Ask, Build, Auto), approvals, Undo and Redo",
 			"The flow editor and the run traces",
 			"Settings for models, keys and the local model" });
+		ImGui::Separator();
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Git");
+		ImGui::TextColored(secondary, "For the PR panel and the branch picker. RedSquirrel only reads and fetches; it never pulls or pushes here.");
+		ImGui::Spacing();
+		const float rowsWidth = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(620.0f));
+		if (ImGui::BeginChild("##gitSettings", ImVec2(rowsWidth, 0.0f), ImGuiChildFlags_AutoResizeY))
+			DrawGitSettings(theme, bridge.Git());
+		ImGui::EndChild();
+		ImGui::Spacing();
+		bool askAtStart = RedSquirrelCapabilities::Setting("ask_at_start") != "no";
+		if (ImGui::Checkbox("Show the start setup when RedSquirrel starts", &askAtStart))
+			RedSquirrelCapabilities::SetSetting("ask_at_start", askAtStart ? "yes" : "no");
 	}
 
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)

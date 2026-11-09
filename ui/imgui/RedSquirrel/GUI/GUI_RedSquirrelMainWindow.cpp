@@ -21,7 +21,7 @@ namespace redsquirrel
 	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
 		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings, bridgeToUse.Session()), code(bridgeToUse, chat),
 		  navigator(bridgeToUse, chat, code, bridgeToUse.Session(), [this] { settings.Open(); }), atlas(bridgeToUse, chat),
-		  flowEditor(bridgeToUse.Session())
+		  flowEditor(bridgeToUse.Session()), reviewPanel(bridgeToUse)
 	{
 	}
 
@@ -29,6 +29,9 @@ namespace redsquirrel
 	{
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
+		startSetup.OpenIfAsked();
+		reviewPanel.SetOpenName([this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); });
+		reviewPanel.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		// One reader for files and the Atlas: every file opens as a page of the side panel, drawn by the code panel's
 		// summary and code views, with one history per tab.
@@ -117,6 +120,7 @@ namespace redsquirrel
 			chat.OnEvent(event);
 			navigator.OnEvent(event);
 			code.OnEvent(event);
+			reviewPanel.OnEvent(event);
 			if (event.type == EventType::GitStatus && event.ctxRepo == gitRepoId && event.ok)
 			{
 				branch = event.payload.value("branch", "");
@@ -183,6 +187,13 @@ namespace redsquirrel
 				ImGui::SetTooltip(offline ? "Offline: no model is used and nothing leaves this PC. Reading, diagrams, review and Copy for agent work."
 					: "Connected: the chat and flows use the models in Settings.");
 
+			// Which page fills the reader: the Atlas (files and the repo) or the PR panel.
+			ImGui::SameLine(0.0f, current.metrics.Scaled(14.0f));
+			static const char* const places[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR" };
+			int place = frontPanel;
+			if (SegmentedControl(current, "##place", places, 2, &place))
+				ShowPlace(place);
+
 			// Right side: what the index is doing, then the menu and the settings.
 			std::string status;
 			if (repository != nullptr)
@@ -237,6 +248,9 @@ namespace redsquirrel
 			else
 				atlas.Show();
 		}
+		ImGui::MenuItem(ICON_FA_CODE_PULL_REQUEST "  PR review", nullptr, &showReview);
+		if (ImGui::MenuItem(ICON_FA_PLUG "  Start setup (mode and git)"))
+			startSetup.Open();
 		if (ImGui::MenuItem(ICON_FA_TABLE_COLUMNS "  Reset layout"))
 			resetLayout = true;
 		if (RedSquirrelCapabilities::Flows())
@@ -319,6 +333,14 @@ namespace redsquirrel
 			timed("Explorer", [&] { navigator.Draw(current); });
 		}
 		atlas.SetRepository(navigator.RepositoryId());
+		reviewPanel.SetRepository(navigator.RepositoryId());
+		// Branches and fetch follow the open repository; the watcher reads git on its own thread.
+		if (bridge.Session().IsOpen() && bridge.Session().Root() != gitRoot)
+		{
+			gitRoot = bridge.Session().Root();
+			bridge.Git().Start(gitRoot);
+			ApplyGitSettings(bridge.Git());
+		}
 		if (navigator.RepositoryId() != gitRepoId)
 		{
 			gitRepoId = navigator.RepositoryId();
@@ -333,7 +355,11 @@ namespace redsquirrel
 		const bool withChat = RedSquirrelCapabilities::Chat();
 		if (withChat)
 			tracePanel.Draw(current);
-		if (showAtlas)
+		// Standalone, the Atlas and the PR panel share the reader's place and only the chosen one is drawn;
+		// inside a host they are windows of their own.
+		const bool drawAtlas = !standalone || frontPanel == 0;
+		const bool drawReview = showReview && (!standalone || frontPanel == 1);
+		if (showAtlas && drawAtlas)
 		{
 			if (atlas.Visible())
 				plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
@@ -348,7 +374,32 @@ namespace redsquirrel
 		}
 		if (RedSquirrelCapabilities::Flows() && showFlows)
 			flowEditor.Draw(current, &showFlows);
+		if (drawReview)
+		{
+			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
+			timed("PR", [&] { reviewPanel.Draw(current, &showReview); });
+		}
+		if (focusPlace >= 0)
+		{
+			if (!standalone)
+				ImGui::SetWindowFocus(focusPlace == 1 ? "###RedSquirrel/PR" : "###RedSquirrel/Atlas");
+			focusPlace = -1;
+		}
 		settings.Draw(current);
+		startSetup.Draw(current, bridge.Git(), [this] { bridge.ApplyModelMode(); });
+	}
+
+	void GUI_RedSquirrelMainWindow::ShowPlace(int place)
+	{
+		frontPanel = place;
+		if (place == 1)
+			showReview = true;
+		else
+		{
+			showAtlas = true;
+			atlas.Show();
+		}
+		focusPlace = place;
 	}
 
 	void GUI_RedSquirrelMainWindow::BuildDefaultLayout(unsigned int dockspaceId)
@@ -369,10 +420,14 @@ namespace redsquirrel
 		{
 			const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", sideNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		}
 		else
+		{
+			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
+		}
 		ImGui::DockBuilderFinish(dockspaceId);
 #else
 		(void)dockspaceId;

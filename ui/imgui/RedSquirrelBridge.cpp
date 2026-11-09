@@ -24,6 +24,7 @@
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelProviderConfig.h"
 #include "RedSquirrelReview.h"
+#include "RedSquirrelReviewBrief.h"
 #include "RedSquirrelShare.h"
 #include "RedSquirrelSolution.h"
 #include "RedSquirrelSyntaxSpans.h"
@@ -451,6 +452,78 @@ void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::stri
             core.Settings().retrieval.minEdgeConfidence);
         return Answer(EventType::AtlasPage, AtlasPageToJson(page), repoId, kind + "\n" + name);
     });
+}
+
+void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head) {
+    Enqueue([repoId, base, head] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::ReviewData, "Unknown repository", repoId, head);
+        GraphQueries graph(RSCore::Instance().GetDatabase(), RSCore::Instance().Settings().retrieval.minEdgeConfidence);
+        const ReviewReport report = BuildReview(graph, repoId, FromUtf8(repository->rootPath), base, 8, head.empty() ? "HEAD" : head);
+        if (!report.error.empty())
+            return Failure(EventType::ReviewData, report.error, repoId, head);
+        Json payload = ReviewToJson(report);
+        payload["commits"] = report.commits;
+        payload["merges"] = report.mergesCleanly;
+        Json checks = Json::array();
+        for (const ReviewCheck& check : report.checks)
+            checks.push_back({ { "tone", check.tone }, { "text", check.text }, { "path", check.relPath }, { "line", check.line } });
+        payload["checks"] = checks;
+        for (std::size_t index = 0; index < report.files.size(); ++index) {
+            payload["files"][index]["patch"] = report.files[index].patch;
+            for (std::size_t function = 0; function < report.files[index].functions.size(); ++function)
+                payload["files"][index]["functions"][function]["signature_changed"] = report.files[index].functions[function].signatureChanged;
+        }
+        payload["brief_small_page"] = ReviewBrief(report, { false, true });
+        payload["brief_full_page"] = ReviewBrief(report, { true, true });
+        payload["brief_small"] = ReviewBrief(report, { false, false });
+        payload["brief_full"] = ReviewBrief(report, { true, false });
+        payload["page"] = ReviewPage(report);
+        return Answer(EventType::ReviewData, std::move(payload), repoId, head);
+    });
+}
+
+void RedSquirrelBridge::RunCommand(const std::string& name, const Json& arguments, const std::string& tag) {
+    if (!session_.IsOpen()) {
+        PushEvent(Failure(EventType::CommandRun, "Open a repository first", {}, tag));
+        return;
+    }
+    const CommandRegistry* registry = &session_.Commands();
+    const std::string repoId = session_.RepositoryId();
+    Enqueue([registry, name, arguments, tag, repoId] {
+        CommandCaller caller;
+        caller.client = "ui";
+        caller.maxTier = CommandTier::Navigate;   // the console reads; changes go through their own buttons
+        const CommandResult result = registry->Run(name, arguments, caller);
+        if (!result.error.empty())
+            return Failure(EventType::CommandRun, result.error, repoId, tag);
+        Event answer = Answer(EventType::CommandRun, result.data, repoId, tag);
+        answer.text = result.text;
+        return answer;
+    });
+}
+
+void RedSquirrelBridge::ReadModulePages(const std::string& repoId, const std::vector<std::string>& modules) {
+    Enqueue([repoId, modules] {
+        const std::optional<RepositoryRecord> repository = Repository(repoId);
+        if (!repository)
+            return Failure(EventType::ModulePages, "Unknown repository", repoId);
+        RSCore& core = RSCore::Instance();
+        Json pages = Json::array();
+        for (const std::string& module : modules) {
+            const AtlasPage page = redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), "module", module,
+                core.Settings().retrieval.minEdgeConfidence);
+            if (page.error.empty())
+                pages.push_back({ { "title", module }, { "markdown", AtlasPageToMarkdown(page) } });
+        }
+        return Answer(EventType::ModulePages, std::move(pages), repoId);
+    });
+}
+
+NoteStore RedSquirrelBridge::Notes(const std::string& repoId) const {
+    const std::filesystem::path data = RSCore::Instance().IsRunning() ? RSCore::Instance().Settings().storage.databaseFile.parent_path() : DefaultDataFolder();
+    return NoteStore(data / "Notes" / FileNamePart(repoId.empty() ? std::string("none") : repoId));
 }
 
 void RedSquirrelBridge::ReadCallerPaths(const std::string& repoId, const std::string& function) {

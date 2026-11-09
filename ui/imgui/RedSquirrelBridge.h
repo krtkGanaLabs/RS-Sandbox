@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelGitStatus.h"
+#include "RedSquirrelNotes.h"
 #include "RedSquirrelLocalModel.h"
 #include "nlohmann/json.hpp"
 
@@ -65,6 +67,9 @@ enum class EventType {
     AtlasPage,
     Sequence,
     CallerPaths,
+    CommandRun,
+    ReviewData,
+    ModulePages,
 };
 
 struct Event {
@@ -130,6 +135,18 @@ public:
     // Writes the review of head against base (empty: main, then master) as a .rsreview.md in the share
     // folder; the answer carries its path.
     void PrepareReview(const std::string& repoId, const std::string& base, const std::string& head);
+    // The review for the PR panel: the report with its checks, commits and patches, the four briefs
+    // (small or full, with or without the page request) and the review page. EventType::ReviewData.
+    void BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head);
+    // A command from the console or the notebook line, run through the registry as the person.
+    // EventType::CommandRun with the text; ctxStr is the tag the caller gave.
+    void RunCommand(const std::string& name, const Json& arguments, const std::string& tag);
+    // Every module's page as Markdown, for the "Everything" export. EventType::ModulePages, payload a list of {title, markdown}.
+    void ReadModulePages(const std::string& repoId, const std::vector<std::string>& modules);
+    // Branches and fetch for the open repository; started when a repository opens.
+    GitWatcher& Git() { return git_; }
+    // The repository's notes: imported agent pages, saved notebook results, reviews. Kept until removed.
+    NoteStore Notes(const std::string& repoId) const;
     // The local model server (llama-server): its saved settings, starting it on the worker (it can take a
     // while to load), stopping it, and where it is. The answer to Start carries status and address.
     Json LocalModelSettingsJson() const;
@@ -175,6 +192,7 @@ private:
     void WorkerLoop(std::stop_token stop);
     void PushEvent(Event event);
 
+    GitWatcher git_;
     RedSquirrelCoreSession session_;   // UI thread; jobs use RSCore's stores, which every thread may use
     std::string startup_error_;
     std::mutex job_mutex_;
