@@ -205,12 +205,23 @@ namespace redsquirrel
 			ImGui::PopTextWrapPos();
 	}
 
+	float GridUnit(const RedSquirrelTheme& theme)
+	{
+		return (theme.metrics.Scaled(4.0f));
+	}
+
+	float ControlHeight(const RedSquirrelTheme& theme)
+	{
+		return (std::round(theme.metrics.Scaled(28.0f)));
+	}
+
 	StyleScope::StyleScope(const RedSquirrelTheme& theme)
 	{
 		const Metrics& metrics = theme.metrics;
 		const auto var = [&](ImGuiStyleVar which, float value) { ImGui::PushStyleVar(which, value); ++vars; };
 		const auto pair = [&](ImGuiStyleVar which, float x, float y) { ImGui::PushStyleVar(which, ImVec2(metrics.Scaled(x), metrics.Scaled(y))); ++vars; };
-		var(ImGuiStyleVar_FrameRounding, metrics.Scaled(6.0f));
+		// Controls are capsules on the grid: as tall as ControlHeight, rounded by half of it.
+		var(ImGuiStyleVar_FrameRounding, ControlHeight(theme) * 0.5f);
 		var(ImGuiStyleVar_ChildRounding, metrics.Scaled(12.0f));
 		var(ImGuiStyleVar_PopupRounding, metrics.Scaled(8.0f));
 		var(ImGuiStyleVar_WindowRounding, metrics.Scaled(8.0f));
@@ -219,7 +230,8 @@ namespace redsquirrel
 		var(ImGuiStyleVar_ScrollbarSize, 0.0f);   // no bars: the wheel scrolls the page or card under the mouse, Shift+wheel sideways
 		var(ImGuiStyleVar_TabRounding, metrics.Scaled(8.0f));
 		var(ImGuiStyleVar_FrameBorderSize, 0.0f);
-		pair(ImGuiStyleVar_FramePadding, 10.0f, 6.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(metrics.Scaled(12.0f), (std::max)(0.0f, (ControlHeight(theme) - ImGui::GetFontSize()) * 0.5f)));
+		++vars;
 		pair(ImGuiStyleVar_ItemSpacing, 8.0f, 8.0f);
 		pair(ImGuiStyleVar_ItemInnerSpacing, 6.0f, 6.0f);
 		pair(ImGuiStyleVar_WindowPadding, 12.0f, 12.0f);
@@ -357,7 +369,8 @@ namespace redsquirrel
 		// changes, so the eye follows the choice.
 		const Metrics& metrics = theme.metrics;
 		const float pad = metrics.Scaled(3.0f);
-		const float height = ImGui::GetFrameHeight();
+		const float outer = ImGui::GetFrameHeight();   // the track is one control high, the segments sit inside it
+		const float height = outer - pad * 2.0f;
 		std::vector<float> widths;
 		float total = pad;
 		for (int index = 0; index < count; ++index)
@@ -367,8 +380,7 @@ namespace redsquirrel
 		}
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const float trackRounding = (height + pad * 2.0f) * 0.5f;
-		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + height + pad * 2.0f), ToU32(theme.Get(Token::Surface2)), trackRounding);
+		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + outer), ToU32(theme.Get(Token::Surface2)), outer * 0.5f);
 		bool changed = false;
 		ImGui::PushID(id);
 		// Where the capsule is drawn: eased towards the chosen segment, kept between frames.
@@ -422,7 +434,7 @@ namespace redsquirrel
 		}
 		ImGui::PopID();
 		ImGui::SetCursorScreenPos(origin);
-		ImGui::Dummy(ImVec2(total, height + pad * 2.0f));
+		ImGui::Dummy(ImVec2(total, outer));
 		return changed;
 	}
 
@@ -750,8 +762,7 @@ namespace redsquirrel
 
 	bool PillButton(const RedSquirrelTheme& theme, const char* label, const Rgba& fill, float width)
 	{
-		PillStyle style = SolidPill(fill);
-		style.height = ImGui::GetFrameHeight() + theme.metrics.Scaled(4.0f);
+		const PillStyle style = SolidPill(fill);
 		return (DrawPill(theme, label, style, width < 0.0f ? ImGui::GetContentRegionAvail().x : width));
 	}
 

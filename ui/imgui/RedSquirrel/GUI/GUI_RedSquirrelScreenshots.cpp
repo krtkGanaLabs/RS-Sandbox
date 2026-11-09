@@ -226,10 +226,16 @@ namespace redsquirrel
 		const ImVec2 centre(min.x + size * 0.5f, min.y + size * 0.5f);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const float flash = flashing ? static_cast<float>((flashUntil - now) / 0.5) : 0.0f;
-		// The lens wears the place's accent: a soft fill and a ring, brighter on hover, full for a moment when a shot is taken.
+		// The lens wears the place's accent: see-through glass with a ring, the icon lit from behind by a soft glow that
+		// grows on hover and flares for a moment when a shot is taken.
 		const Rgba accent = placeTheme.Get(Token::Accent);
-		drawList->AddCircleFilled(centre, size * 0.5f, ToU32(Mix(theme.Get(Token::Surface2), accent, (hovered ? 0.45f : 0.28f) + flash * 0.55f)));
-		drawList->AddCircle(centre, size * 0.5f - 0.75f, ToU32(accent), 0, 1.5f);
+		const auto tint = [&](float alpha) { Rgba colour = accent; colour.alpha = alpha; return ToU32(colour); };
+		const float radius = size * 0.5f;
+		drawList->AddCircleFilled(centre, radius, tint((hovered ? 0.26f : 0.16f) + flash * 0.5f));
+		const float glow = (hovered ? 1.0f : 0.7f) + flash;
+		for (int ring = 4; ring >= 1; --ring)   // the glow: wide and faint outside, small and brighter at the icon
+			drawList->AddCircleFilled(centre, radius * (0.28f + 0.11f * static_cast<float>(ring)), tint(0.07f * glow));
+		drawList->AddCircle(centre, radius - 0.75f, tint(hovered ? 0.95f : 0.7f), 0, 1.5f);
 		if (waiting)
 		{
 			const float turn = static_cast<float>(std::fmod(now * 2.0, 6.2831853));
@@ -237,7 +243,8 @@ namespace redsquirrel
 			drawList->PathStroke(ToU32(theme.Get(Token::Accent)), ImDrawFlags_None, 2.0f);
 		}
 		const ImVec2 icon = ImGui::CalcTextSize(ICON_FA_CAMERA);
-		drawList->AddText(ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(theme.Get(flash > 0.3f ? Token::Surface0 : Token::Text)), ICON_FA_CAMERA);
+		drawList->AddText(ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(Mix(accent, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, hovered ? 0.75f : 0.55f)),
+			ICON_FA_CAMERA);
 		if (clicked)
 			Ask(currentPanel, "now");
 		if (BeginHoverPanel("##cameraPanel", theme.metrics.Scaled(660.0f), false, true, theme.metrics.Scaled(6.0f)))

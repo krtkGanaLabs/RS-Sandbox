@@ -572,7 +572,7 @@ namespace redsquirrel
 				added += repository.id.empty() ? 0 : 1;
 			}
 		const float width = ImGui::GetContentRegionAvail().x;
-		const float height = ImGui::GetFrameHeight() + theme.metrics.Scaled(8.0f);
+		const float height = ImGui::GetFrameHeight();
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const bool overLast = ImGui::IsMouseHoveringRect(workspaceMin, workspaceMax) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
 		const bool keepOpen = overLast || ImGui::IsPopupOpen("OpenRepository") || ImGui::IsPopupOpen("##workspaceFolder");
@@ -735,7 +735,7 @@ namespace redsquirrel
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + inset);
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const float line = ImGui::GetTextLineHeight();
-		const float closed = line + theme.metrics.Scaled(14.0f);
+		const float closed = ImGui::GetFrameHeight();
 		const float open = closed + (ImGui::GetFrameHeight() + line) + theme.metrics.Scaled(12.0f);
 		const float height = closed + (open - closed) * loadedOpen;
 		const ImVec2 max(min.x + width, min.y + height);

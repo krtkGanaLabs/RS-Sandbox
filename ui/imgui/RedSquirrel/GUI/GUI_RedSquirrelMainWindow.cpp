@@ -187,8 +187,8 @@ namespace redsquirrel
 		const RedSquirrelTheme& current = theme->Current();
 		const ImVec4 muted = ToVec4(current.Get(Token::TextMuted));
 		const float segmentPad = current.metrics.Scaled(3.0f);
-		const float tallest = ImGui::GetFrameHeight() + segmentPad * 2.0f;   // the segmented control, the tallest item
-		const float height = tallest + current.metrics.Scaled(14.0f);
+		const float tallest = ControlHeight(current);   // every control in the header is one control high
+		const float height = tallest + GridUnit(current) * 3.0f;   // 6 px above and below: the bar stays on the grid
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(current.metrics.Scaled(14.0f), 0.0f));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(current.Get(Token::Surface0)));
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse;

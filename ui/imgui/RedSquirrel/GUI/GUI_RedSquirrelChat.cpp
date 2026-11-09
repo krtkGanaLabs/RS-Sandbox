@@ -544,7 +544,7 @@ namespace redsquirrel
 		HandleShortcuts();
 		const bool hasContext = !pinnedFiles.empty() || !workingFiles.empty();
 		const float spacing = ImGui::GetStyle().ItemSpacing.y;
-		const float composerHeight = ImGui::GetTextLineHeight() * 3.0f + ImGui::GetFrameHeight() * 1.25f + theme.metrics.Space(3) * 3 + paletteHeight;
+		const float composerHeight = ImGui::GetTextLineHeight() * 3.0f + ImGui::GetFrameHeight() + theme.metrics.Space(3) * 3 + paletteHeight;
 		const float statusHeight = settings.Appearance().showMascot ? ImGui::GetFrameHeight() * 1.8f : ImGui::GetFrameHeight();
 		const float footerHeight = composerHeight + statusHeight + spacing * 3 + (hasContext ? ImGui::GetFrameHeightWithSpacing() : 0.0f)
 			+ (backgroundTasks && !backgroundTasks().empty() ? ImGui::GetFrameHeightWithSpacing() : 0.0f);
@@ -1121,7 +1121,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::DrawInput(const RedSquirrelTheme& theme)
 	{
 		const float radius = theme.metrics.Scaled(14.0f);
-		const float buttonSize = ImGui::GetFrameHeight() * 1.25f;
+		const float buttonSize = ImGui::GetFrameHeight();   // one control high, like the pills beside it
 		const float lineHeight = ImGui::GetTextLineHeight();
 		const float padding = theme.metrics.Space(3);
 		// The palette grows the card upwards while "/" leads the box, and folds away when it does not.

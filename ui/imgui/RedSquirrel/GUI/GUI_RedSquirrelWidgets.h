@@ -133,6 +133,12 @@ namespace redsquirrel
 	// A filled capsule button in a colour of its own (New chat): white words on the colour, a little lighter on hover.
 	bool PillButton(const RedSquirrelTheme& theme, const char* label, const Rgba& fill, float width = -1.0f);
 
+	// The layout grid. Everything sits on 4 px steps; every control in a row (buttons, pills, switches, segmented
+	// controls, the camera, the send button, text boxes) is one height, ControlHeight(), with 8 px between controls
+	// and between rows. StyleScope sets ImGui's frame to the same height, so ImGui::Button and our own controls line up.
+	float GridUnit(const RedSquirrelTheme& theme);        // 4 px, scaled
+	float ControlHeight(const RedSquirrelTheme& theme);   // 28 px, scaled: 7 grid units
+
 	// One look for every pill and chip: the colour it wears, tinted (the colour mixed into the surface, words in the
 	// colour) or solid (filled, white words), with or without a ring. Status chips, the mode pill, the palette's area
 	// chips, the workspace and repository pills and the answer chips all draw through this, so a pill changes in one place.
