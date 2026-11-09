@@ -1,6 +1,7 @@
 #include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelReviewBrief.h"
 
+#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <memory>
@@ -243,7 +244,8 @@ namespace redsquirrel
 			{ { "file", ParameterKind::Text, "A Markdown file, repository-relative or a full path", false, "", {}, {}, {} },
 			  { "text", ParameterKind::Text, "The Markdown itself, when there is no file", false, "", {}, {}, {} },
 			  { "place", ParameterKind::Choice, "personal or team", false, "personal", { "personal", "team" }, {}, {} },
-			  { "title", ParameterKind::Text, "The note's title; empty takes the first # heading", false, "", {}, {}, {} } },
+			  { "title", ParameterKind::Text, "The note's title; empty takes the first # heading", false, "", {}, {}, {} },
+			  { "group", ParameterKind::Text, "For team pages: a group to file it under (letters, digits, _ and -), e.g. krka_opus", false, "", {}, {}, {} } },
 			CommandTier::Change, [sources](const Json& arguments)
 			{
 				std::string markdown = arguments["text"].get<std::string>();
@@ -266,7 +268,12 @@ namespace redsquirrel
 				const bool team = arguments["place"].get<std::string>() == "team";
 				if (!team && sources.dataFolder.empty())
 					return CommandResult::Failed("No data folder here for personal notes; use place=team");
-				NoteStore notes(team ? sources.root / ".redsquirrel" / "atlas" : sources.dataFolder / "Notes" / sources.repositoryId);   // ids are plain hex, as the app names the folder
+				// A team group is one folder inside .redsquirrel/atlas: letters, digits, _ and - only.
+				const std::string group = arguments["group"].get<std::string>();
+				if (!group.empty() && (!team || group.size() > 40 || !std::all_of(group.begin(), group.end(), [](char character)
+					{ return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == '-'; })))
+					return CommandResult::Failed("A group is for team pages and takes letters, digits, _ and - only");
+				NoteStore notes(team ? sources.root / ".redsquirrel" / "atlas" / group : sources.dataFolder / "Notes" / sources.repositoryId);   // ids are plain hex, as the app names the folder
 				std::vector<BundlePage> pages = SplitBundle(markdown);
 				if (pages.empty())
 					pages.push_back({ arguments["title"].get<std::string>(), markdown });
@@ -282,9 +289,10 @@ namespace redsquirrel
 					for (const NoteInfo& saved : notes.List())
 						if (saved.id == id)
 							title = saved.title;
-					result.data.push_back({ { "id", id }, { "title", title }, { "place", team ? "team" : "personal" } });
+					const std::string key = (team ? "team:" : "note:") + (group.empty() ? id : group + "/" + id);
+					result.data.push_back({ { "id", id }, { "title", title }, { "place", team ? "team" : "personal" }, { "group", group }, { "key", key } });
 					result.text += "Imported \"" + (title.empty() ? id : title) + "\" as " + (team ? "a team page" : "a personal note")
-						+ " (its Atlas page: " + (team ? "team:" : "note:") + id + ")\n";
+						+ (group.empty() ? "" : " in " + group) + " (its Atlas page: " + key + ")\n";
 				}
 				return result;
 			} });

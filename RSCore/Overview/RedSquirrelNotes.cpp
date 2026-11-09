@@ -98,7 +98,14 @@ namespace redsquirrel
 			bool afterTitle = false;
 			for (const std::string& line : Lines(body))
 			{
-				const std::string text = Trim(line);
+				std::string text = Trim(line);
+				if (text.rfind(">", 0) == 0)
+				{
+					// A quote or callout reads as its words: "> [!NOTE] Study run" is "Study run".
+					text = Trim(text.substr(1));
+					if (text.rfind("[!", 0) == 0 && text.find(']') != std::string::npos)
+						text = Trim(text.substr(text.find(']') + 1));
+				}
 				if (text.rfind("# ", 0) == 0)
 				{
 					afterTitle = true;
