@@ -585,8 +585,9 @@ namespace redsquirrel
 		if (!BeginHoverPanel("##import", theme.metrics.Scaled(420.0f), false, false, theme.metrics.Scaled(6.0f)))
 			return;
 		ImGui::TextUnformatted(ICON_FA_FILE_IMPORT "  Import a page");
-		ImGui::SameLine();
-		ImGui::TextDisabled("an agent's answer, a design doc, an exported Atlas");
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::TextWrapped("An agent's answer, a design doc or an exported Atlas becomes a page here.");
+		ImGui::PopStyleColor();
 		static const char* const kPlaces[] = { ICON_FA_USER "  For me", ICON_FA_USERS "  For the team" };
 		SegmentedControl(theme, "##importPlace", kPlaces, 2, &importPlace, ImGui::GetContentRegionAvail().x);
 		TextDisabledWrapped(importPlace == 1 ? "Written to the repository's .redsquirrel/atlas: commit it and everyone has the page."
