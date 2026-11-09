@@ -88,6 +88,7 @@ namespace redsquirrel
 		// The companion's place: between the section and the foot, `height` tall. Drawn by the window, given its size.
 		void SetCompanion(std::function<void(ImVec2)> draw, float height) { drawCompanion = std::move(draw); companionHeight = height; }
 		void SetGoHome(std::function<void()> home) { goHome = std::move(home); }
+		void SetCompanionHeight(float height) { companionHeight = height; }
 
 	private:
 		bool wantOpenRepository = false;

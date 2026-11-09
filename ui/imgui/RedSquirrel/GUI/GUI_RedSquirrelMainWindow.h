@@ -75,6 +75,7 @@ namespace redsquirrel
 		GUI_RedSquirrelMascot companion;   // bottom right of every view
 		bool companionWasBusy = false;
 		double companionDoneAt = -10.0;
+		float companionGrowth = 1.0f;   // 1 the full figure, 0 the pill; eases between them
 		int placeBeforeSettings = 0;
 		std::string workRepoId;   // the repository the autosave belongs to
 		std::filesystem::path gitRoot;   // the folder the git watcher reads

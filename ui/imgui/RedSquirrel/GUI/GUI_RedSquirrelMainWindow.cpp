@@ -232,11 +232,11 @@ namespace redsquirrel
 			ImGui::SetCursorPosY(frameY);
 			ImGui::AlignTextToFramePadding();
 			if (repository == nullptr)
-				ImGui::TextColored(muted, "No project open");
+				TextColoredWrapped(muted, "No project open");
 			else if (!branch.empty() && uncommitted > 0)
-				ImGui::TextColored(ToVec4(current.Get(Token::Warning)), "%s  ·  %s  ·  %d uncommitted", repository->name.c_str(), branch.c_str(), uncommitted);
+				TextColoredWrapped(ToVec4(current.Get(Token::Warning)), "%s  ·  %s  ·  %d uncommitted", repository->name.c_str(), branch.c_str(), uncommitted);
 			else
-				ImGui::TextColored(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : "  ·  ", branch.c_str());
+				TextColoredWrapped(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : "  ·  ", branch.c_str());
 			const float leftEnd = ImGui::GetItemRectMax().x - windowPos.x;
 
 			// Middle: the places, centred on the window, unless the left side reaches that far.
@@ -273,7 +273,7 @@ namespace redsquirrel
 				ImGui::SameLine(0.0f, gap * 1.4f);
 				ImGui::SetCursorPosY(frameY);
 				ImGui::AlignTextToFramePadding();
-				ImGui::TextColored(muted, "%s", status.c_str());
+				TextColoredWrapped(muted, "%s", status.c_str());
 			}
 			divider();
 			ImGui::SetCursorPosY(frameY);
@@ -441,6 +441,8 @@ namespace redsquirrel
 		if (showNavigator)
 		{
 			plainPanel(0.0f, 0.2f);
+			// The companion's corner grows and shrinks with it: the full figure, or the pill.
+			navigator.SetCompanionHeight(settings.Appearance().showMascot ? current.metrics.Scaled(44.0f + 52.0f * companionGrowth) : 0.0f);
 			timed("Explorer", [&] { navigator.Draw(current); });
 		}
 		// The autosave follows the repository: open its work, then let the panels take back what they had.
@@ -783,6 +785,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::DrawCompanion(const RedSquirrelTheme& theme, ImVec2 slot)
 	{
+		if (slot.y < 1.0f)
+			return;   // turned off in Settings › Appearance
 		// The companion: the squirrel in the side bar's free corner, on every view. Its light and chip say at a glance
 		// whether all is well, work goes on, something failed or it needs you. A click lists what runs in the
 		// background, each opening where it shows.
@@ -808,20 +812,63 @@ namespace redsquirrel
 		companionWasBusy = working;
 		companion.SetMood(mood, now);
 
-		// Its home: the free corner of the side bar, above Atlas, Flows and Settings. The chip sits beside it.
-		const float size = (std::min)(slot.y - theme.metrics.Scaled(8.0f), theme.metrics.Scaled(72.0f));
+		// Its home: the free corner of the side bar. Full, the animated figure with its chip beside it; as a pill, a
+		// small capsule with the head and the phase in the same place. It eases between the two, never jumps.
+		const bool pill = RedSquirrelCapabilities::Setting("companion") == "pill";
+		const float growthTarget = pill ? 0.0f : 1.0f;
+		companionGrowth += (growthTarget - companionGrowth) * (1.0f - std::exp(-ImGui::GetIO().DeltaTime * (theme.metrics.reduceMotion ? 1000.0f : 12.0f)));
 		const ImVec2 slotTop = ImGui::GetCursorScreenPos();
-		const ImVec2 topLeft(slotTop.x + theme.metrics.Scaled(14.0f), slotTop.y + (slot.y - size) * 0.5f);
-		ImGui::SetCursorScreenPos(topLeft);
-		if (ImGui::InvisibleButton("##companion", ImVec2(size, size)) || std::exchange(openActivityTray, false))
-			ImGui::OpenPopup("##activityTray");
-		const bool hovered = ImGui::IsItemHovered();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const bool lasting = mood != MascotMood::Idle && mood != MascotMood::Done;
+		bool hovered = false;
+		if (companionGrowth > 0.5f)
+		{
+			const float size = (std::min)(slot.y - theme.metrics.Scaled(8.0f), theme.metrics.Scaled(72.0f) * companionGrowth);
+			const ImVec2 topLeft(slotTop.x + theme.metrics.Scaled(14.0f), slotTop.y + (slot.y - size) * 0.5f);
+			ImGui::SetCursorScreenPos(topLeft);
+			if (ImGui::InvisibleButton("##companion", ImVec2(size, size)) || std::exchange(openActivityTray, false))
+				ImGui::OpenPopup("##activityTray");
+			hovered = ImGui::IsItemHovered();
+			companion.SetLabelBeside(true);
+			drawList->PushClipRect(slotTop, ImVec2(slotTop.x + slot.x, slotTop.y + slot.y), true);   // its light stays in its corner, off the tree above
+			companion.Draw(drawList, topLeft, size, theme, now, lasting || hovered || companion.SinceMood(now) < 4.0);
+			drawList->PopClipRect();
+		}
+		else
+		{
+			// The pill: a capsule with the head (its own small motion) and the phase's words, in the chip's colours.
+			const float height = theme.metrics.Scaled(30.0f);
+			const char* words = GUI_RedSquirrelMascot::PhaseName(mood);
+			const std::string label = words[0] == '\0' ? std::string("Ready") : std::string(words);
+			const float width = height + ImGui::CalcTextSize(label.c_str()).x + theme.metrics.Scaled(22.0f);
+			const ImVec2 min(slotTop.x + theme.metrics.Scaled(10.0f), slotTop.y + (slot.y - height) * 0.5f);
+			ImGui::SetCursorScreenPos(min);
+			if (ImGui::InvisibleButton("##companionPill", ImVec2(width, height)) || std::exchange(openActivityTray, false))
+				ImGui::OpenPopup("##activityTray");
+			hovered = ImGui::IsItemHovered();
+			const Token tone = mood == MascotMood::Failed ? Token::Error : mood == MascotMood::Waiting ? Token::Warning
+				: mood == MascotMood::Idle || mood == MascotMood::Done ? Token::Success : mood == MascotMood::Building ? Token::Accent : Token::Info;
+			drawList->AddRectFilled(min, ImVec2(min.x + width, min.y + height),
+				ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), hovered ? 0.28f : 0.18f)), height * 0.5f);
+			const MascotHead head = mood == MascotMood::Failed ? MascotHead::Failed : mood == MascotMood::Waiting ? MascotHead::Waiting
+				: mood == MascotMood::Thinking || mood == MascotMood::Planning ? MascotHead::Thinking : mood == MascotMood::Review ? MascotHead::Reading
+				: mood == MascotMood::Building ? MascotHead::Working : mood == MascotMood::Paused ? MascotHead::Paused : MascotHead::Done;
+			GUI_RedSquirrelMascot::DrawHead(drawList, ImVec2(min.x + 4.0f, min.y + 3.0f), height - 6.0f, head, theme, now);
+			drawList->AddText(ImVec2(min.x + height + 6.0f, min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), ToU32(theme.Get(tone)), label.c_str());
+		}
 		if (hovered)
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		companion.SetLabelBeside(true);
-		const bool lasting = mood != MascotMood::Idle && mood != MascotMood::Done;
-		companion.Draw(drawList, topLeft, size, theme, now, lasting || hovered || companion.SinceMood(now) < 4.0);
+		// A small switch at the corner's right edge: shrink to the pill, or grow back to the figure.
+		{
+			const float button = ImGui::GetFrameHeight() * 0.8f;
+			ImGui::SetCursorScreenPos(ImVec2(slotTop.x + slot.x - button - theme.metrics.Scaled(6.0f), slotTop.y + (slot.y - button) * 0.5f));
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+			if (ImGui::Button(pill ? ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER "##grow" : ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER "##shrink", ImVec2(button, button)))
+				RedSquirrelCapabilities::SetSetting("companion", pill ? "full" : "pill");
+			ImGui::PopStyleColor();
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip(pill ? "Show the squirrel" : "Make the squirrel a small pill");
+		}
 		if (hovered && !ImGui::IsPopupOpen("##activityTray"))
 			ImGui::SetTooltip("%s", running.empty() ? "All quiet. Click to see what ran." : (std::to_string(running.size()) + " running. Click to see them.").c_str());
 		{
@@ -831,7 +878,7 @@ namespace redsquirrel
 			if (ImGui::BeginPopup("##activityTray"))
 			{
 				TitleText(theme, "Running in the background");
-				ImGui::TextDisabled("Click one to open where it shows.");
+				TextDisabledWrapped("Click one to open where it shows.");
 				ImGui::Spacing();
 				const float headSize = ImGui::GetTextLineHeight() * 1.6f;
 				for (const auto& task : BackgroundTasks(true))
