@@ -86,6 +86,20 @@ rs mcp                                serve the commands to an MCP host over std
 - Before each command the index is brought up to date (fast when nothing changed); `--no-index` skips it.
 - Exit code 0 on success, 1 when the command failed, 2 for a wrong command line. Problems go to stderr, the answer to stdout.
 
+### `rs chat`: a whole flow from the terminal
+
+```
+rs chat "<question>" [flow=Ask] [model=<name>] [timeout=300]
+rs --json chat "<question>"           the answer, steps, tokens (total and per step), model calls and time
+```
+
+- Built like the app's chat: the saved models (or the defaults), the parts from `quick_model` and `strong_model`, the team's and your flows.
+- Agents get the read-only code tools, plus `explain_view`, `review_changes` and `change_set`. Tool steps may only read, so a terminal run changes nothing.
+- The tokens per step go to stderr; `--json` gives everything on stdout.
+- Exit codes: 0 finished, 3 waiting for a person (the plan or diff comes back; decide in the app), 1 paused, cancelled or timed out, 2 for a wrong call or no model.
+- Offline (`model_mode` not connected, or no model) it refuses and says what to set. `run_flow` runs a flow's command steps offline.
+- The conversation is saved, so the app can continue it; a waiting run stays open for Reopen.
+
 ## Using it from AI command lines
 
 **Shell tool:** Claude Code, the Copilot CLI and Copilot agent mode can run `rs` directly. A line in `CLAUDE.md` or `.github/copilot-instructions.md` is enough, for example: "For questions about C++ structure (callers, class trees, includes, where a symbol is), run `rs <command>`; `rs help` lists the commands."
@@ -101,6 +115,14 @@ claude mcp add redsquirrel -- rs mcp --repo D:\Code\APACE
 ```
 
 The server speaks JSON-RPC 2.0, one message per line (`initialize`, `tools/list`, `tools/call`, `ping`), protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. The index is refreshed before a call at most every 5 seconds.
+
+Limits per host session:
+
+- Every tool carries annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so hosts ask the person before a call that is not read-only.
+- At most 25 Change-tier calls a session; after that a person starts a new session.
+- At most 120 calls a minute.
+- Results are cut at 60,000 characters (never inside a UTF-8 character), with a note saying so.
+- A message line over 1 MiB is refused.
 
 ### Connecting a host in one step
 

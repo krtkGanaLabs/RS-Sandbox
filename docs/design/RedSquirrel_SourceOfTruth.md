@@ -421,7 +421,9 @@ sequenceDiagram
 | Chat ↔ flow link in RSCore (service, events, notes, reopen, flow library, conversations) | done |
 | Chat in the ImGui UI on RSCore (`RedSquirrelCoreSession`, `RedSquirrelChatFeed`, flow and model pickers, plan and diff cards, Try again, note indicator) | done; first MSVC UI build to do |
 | Command registry, policy, activity log, code commands, `rs` CLI, `rs mcp` | done |
-| UI, settings, flow and APACE-navigation command sets; activity log packing | planned |
+| UI, settings and flow command sets; activity log packing | done |
+| Tokens per flow step (on the run's end, in What it did and on the reply), `rs chat` for whole flow runs from the terminal, `rs mcp` tool hints and session limits | done |
+| APACE-navigation command set | planned |
 | Views without AI: code map, impact view, navigator, review helper | done (Atlas, PR review) |
 | Change set: a branch compared symbol by symbol (added, removed, body, signature, bases) with callers, caller paths, tests reaching it, class family, overrides and hand-overs, plus checks without a model; `change_set` command, in `review_changes`, the `.rsreview.md` file and Copy for agent; cards, checks and Tests to run in the PR review | done (Linux); first MSVC build to do |
 | HTML cards from agents (`ui/show_html`, Drey beta on litehtml): free layout, tables, inline SVG drawn as ImGui shapes in the theme's colours (arrowheads at both ends, quoted marker urls, context colours), Copy | done (Linux); first MSVC build to do |
@@ -447,7 +449,7 @@ sequenceDiagram
 1. A live call to the provider at hand (GitHub Copilot now, Claude later) and `rs index` on APACE for real timings.
 2. Hook `rs` / `rs mcp` into the AI command lines (instruction files, MCP config) and measure: about 20 real questions, with and without the tools.
 3. Views without AI on the existing queries: code map, impact view, navigator, review helper.
-4. View, settings and flow command sets.
+4. View, settings and flow command sets: done.
 5. Atlas Explainer (figure-first views from the index) and the PR review export: done, with the change set in the export.
 5a. Change set next: before/after flowcharts per changed symbol in the Atlas (the change set already builds with the review on the activity tray).
 5b. HTML cards: used sparingly (SVG pictures, free layout); rs-html pages stay on the Atlas grid.
