@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelAtlas.h"
+#include "RedSquirrelWorkState.h"
 
 #include <map>
 
@@ -220,6 +221,9 @@ namespace redsquirrel
 			AtlasPage page = event.ok ? AtlasPageFromJson(event.payload) : AtlasPage{};
 			if (!event.ok)
 				page.error = event.error;
+			// The recent card says what it is once the page is known: "class · src/llama-graph.h:110", not "page".
+			if (event.ok && !page.kind.empty() && page.kind != "overview" && page.kind != "file" && key.rfind("note:", 0) != 0)
+				WorkState::Instance().Touch({ key, page.kind, page.title, page.subtitle.substr(page.subtitle.find(" · ") == std::string::npos ? 0 : page.subtitle.find(" · ") + 3), 0 });
 			pages[key] = std::move(page);
 		}
 		else if (event.type == EventType::Explain && event.text == "atlas")

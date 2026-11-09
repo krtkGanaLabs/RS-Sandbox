@@ -608,8 +608,14 @@ namespace redsquirrel
 			// Back and forward for the whole app: files, summary or code, opened functions, Atlas pages.
 			if (goHistory && canHistory)
 			{
+				// On the tabs' line when they leave room, else on a line of their own: never on top of a tab.
 				const float button = ImGui::GetFrameHeight();
-				ImGui::SameLine(ImGui::GetContentRegionMax().x - button * 2.0f - ImGui::GetStyle().ItemSpacing.x);
+				const float arrowsX = ImGui::GetContentRegionMax().x - button * 2.0f - ImGui::GetStyle().ItemSpacing.x;
+				const float tabsEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+				if (tabsEnd + ImGui::GetStyle().ItemSpacing.x * 2.0f <= arrowsX)
+					ImGui::SameLine(arrowsX);
+				else
+					ImGui::SetCursorPosX(arrowsX);
 				ImGui::BeginDisabled(!canHistory(-1));
 				if (IconButton("##back", ICON_FA_ARROW_LEFT, "Back (Alt+Left)"))
 					goHistory(-1);

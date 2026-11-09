@@ -16,7 +16,7 @@ namespace redsquirrel
 	{
 		constexpr float kNodeWidth = 190.0f;
 		constexpr float kZoomLeast = 0.4f;
-		constexpr float kZoomReadable = 0.75f;
+		constexpr float kZoomReadable = 1.0f;   // below this node names get hard to read: pan instead
 		constexpr float kZoomMost = 1.6f;
 		constexpr float kHeaderHeight = 26.0f;
 		constexpr float kPinRow = 22.0f;

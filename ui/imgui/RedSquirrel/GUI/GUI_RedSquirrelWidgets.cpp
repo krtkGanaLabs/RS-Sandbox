@@ -657,12 +657,21 @@ namespace redsquirrel
 		const float left = ImGui::GetCursorScreenPos().x;
 		float rowTop = ImGui::GetCursorScreenPos().y;
 		float rowBottom = rowTop;
+		// Cards side by side share one height: each row takes the tallest card's height measured last frame.
+		ImGuiStorage* storage = ImGui::GetStateStorage();
+		float rowContent = 0.0f;
+		const ImGuiID gridId = ImGui::GetID("##rowHeights");   // taken once, outside the cards' own IDs
+		const auto rowKey = [gridId](std::size_t row) { return (gridId + static_cast<ImGuiID>(row) + 1u); };
 		for (std::size_t index = 0; index < cards.size(); ++index)
 		{
 			const GridCard& card = cards[index];
 			const int column = static_cast<int>(index) % columns;
 			if (column == 0 && index > 0)
+			{
+				storage->SetFloat(rowKey(index / columns - 1), rowContent);
+				rowContent = 0.0f;
 				rowTop = rowBottom + gap;
+			}
 			const ImVec2 origin(left + static_cast<float>(column) * (width + gap), rowTop);
 			ImGui::PushID(static_cast<int>(index));
 			drawList->ChannelsSplit(2);
@@ -703,7 +712,9 @@ namespace redsquirrel
 				ImGui::TextDisabled("%s", card.extra.c_str());
 			ImGui::PopTextWrapPos();
 			ImGui::EndGroup();
-			const float bottom = ImGui::GetItemRectMax().y + pad;
+			const float contentBottom = ImGui::GetItemRectMax().y + pad;
+			rowContent = (std::max)(rowContent, contentBottom - rowTop);
+			const float bottom = (std::max)(contentBottom, rowTop + storage->GetFloat(rowKey(index / columns), 0.0f));
 			drawList->ChannelsSetCurrent(0);
 			ImGui::SetCursorScreenPos(origin);
 			if (ImGui::InvisibleButton("##card", ImVec2(width, bottom - origin.y)))
@@ -717,6 +728,8 @@ namespace redsquirrel
 			rowBottom = (std::max)(rowBottom, bottom);
 			ImGui::PopID();
 		}
+		if (!cards.empty())
+			storage->SetFloat(rowKey((cards.size() - 1) / columns), rowContent);
 		ImGui::SetCursorScreenPos(ImVec2(left, rowBottom + gap));
 		ImGui::Dummy(ImVec2(0.0f, 0.0f));
 		ImGui::PopID();
