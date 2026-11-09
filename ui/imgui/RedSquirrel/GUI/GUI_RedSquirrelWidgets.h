@@ -82,6 +82,8 @@ namespace redsquirrel
 
 	// One card of a grid: a title, a muted line on the right ("595 files · library"), a sentence, and a muted
 	// last line ("NodeContext, ggml_backend_registry"). The whole card is a button.
+	enum class CardShape { Rounded, Header, Footer };
+
 	struct GridCard
 	{
 		std::string title;
@@ -91,7 +93,20 @@ namespace redsquirrel
 		Token accent = Token::Border;   // the outline, e.g. Accent for "changed in review"
 		std::string badge;              // a small chip after the title, e.g. "changed in review"
 		float fade = 1.0f;              // how strongly it is drawn: recent work full, older work fainter (AgeFade)
+		CardShape shape = CardShape::Rounded;   // a header rounds on top, a footer at the bottom
 	};
+
+	// One part of a prompt as it is sent: headers on top, the body, footers at the bottom. Drawn as one stack of
+	// boxes, the first header rounded on top and the last footer at the bottom, each kind in its own colour.
+	struct PromptPart
+	{
+		std::string label;   // "Header · House style"
+		std::string text;
+	};
+	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const PromptPart& body, const std::vector<PromptPart>& footers);
+	// The colours of the two kinds, shared by the cards, the stack and the flow nodes' caps.
+	Token HeaderTone();
+	Token FooterTone();
 
 	// How strongly the index-th of count items, newest first, is drawn: the newest at full strength, the oldest at
 	// about half, so a list of recent work reads newest to oldest at a glance.

@@ -62,9 +62,7 @@ namespace redsquirrel
 
 	PromptContextStore GUI_RedSquirrelMemoryPanel::Contexts() const
 	{
-		const std::filesystem::path root = bridge.Session().IsOpen() ? bridge.Session().Root() : std::filesystem::path();
-		return PromptContextStore(root.empty() ? DataFolder() / "team-prompt-contexts.json" : root / ".redsquirrel" / "prompt-contexts.json",
-			DataFolder() / "prompt-contexts.json");
+		return bridge.Session().Contexts();
 	}
 
 	NoteStore GUI_RedSquirrelMemoryPanel::SharedNotes() const
@@ -311,19 +309,34 @@ namespace redsquirrel
 		nlohmann::json kept = work.Get("cards");
 		if (!kept.is_array())
 			kept = nlohmann::json::array();
+		// Three kinds, each with its own shape: a header rounds on top (it goes before everything), a footer at the
+		// bottom (after everything), a prompt all round. Headers and footers are the prompt contexts; a click opens one.
 		ImGui::Spacing();
 		SectionTitle(theme, "Your cards");
+		const std::vector<PromptContext> contexts = Contexts().List();
 		std::vector<GridCard> cards;
+		for (const PromptContext& context : contexts)
+		{
+			GridCard card{ context.name, std::string(context.place == ContextPlace::Footer ? "footer" : "header") + (context.team ? " · team" : "")
+				+ (context.enabled ? "" : " · off"), firstLine(context.text), "", Token::Border, {} };
+			card.shape = context.place == ContextPlace::Footer ? CardShape::Footer : CardShape::Header;
+			card.fade = context.enabled ? 1.0f : 0.5f;
+			cards.push_back(std::move(card));
+		}
 		for (const nlohmann::json& card : kept)
-			cards.push_back({ card.value("title", "Card"), "card", firstLine(card.value("text", "")), "", Token::Border, {} });
-		cards.push_back({ ICON_FA_PLUS "  Add a card", "", "A prompt or a checklist you reuse: one click copies it.", "", Token::Accent, {} });
+			cards.push_back({ card.value("title", "Card"), "prompt", firstLine(card.value("text", "")), "", Token::Border, {} });
+		cards.push_back({ ICON_FA_PLUS "  Add a card", "", "A header, a footer, or a prompt you reuse.", "", Token::Accent, {} });
 		const int clicked = CardGrid(theme, "##ownCards", cards, 240.0f);
-		if (clicked >= 0 && clicked < static_cast<int>(kept.size()))
-			copy(kept[static_cast<std::size_t>(clicked)].value("text", ""));
-		else if (clicked == static_cast<int>(kept.size()))
+		const int firstPrompt = static_cast<int>(contexts.size());
+		if (clicked >= 0 && clicked < firstPrompt)
+			Select(Kind::Context, contexts[static_cast<std::size_t>(clicked)].id);
+		else if (clicked >= firstPrompt && clicked < firstPrompt + static_cast<int>(kept.size()))
+			copy(kept[static_cast<std::size_t>(clicked - firstPrompt)].value("text", ""));
+		else if (clicked == firstPrompt + static_cast<int>(kept.size()))
 		{
 			cardTitle[0] = '\0';
 			cardText[0] = '\0';
+			cardKind = 0;
 			ImGui::OpenPopup("Add a card");
 		}
 		if (!kept.empty())
@@ -352,9 +365,17 @@ namespace redsquirrel
 		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(480.0f), 0.0f));
 		if (ImGui::BeginPopupModal("Add a card", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
 		{
+			// The kind first: it decides where the text goes.
+			static const char* const kKinds[] = { ICON_FA_NOTE_STICKY "  Prompt", ICON_FA_ARROW_UP "  Header", ICON_FA_ARROW_DOWN "  Footer" };
+			SegmentedControl(theme, "##cardKind", kKinds, 3, &cardKind);
+			TextDisabledWrapped("%s", cardKind == 0 ? "Copied with one click, wherever you need it."
+				: cardKind == 1 ? "Goes before every brief and model request, like a letterhead."
+				: "Goes after every brief and model request, like a signature.");
+			ImGui::Spacing();
 			ImGui::TextUnformatted("Name");
 			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::InputTextWithHint("##cardTitle", "Review checklist", cardTitle.data(), cardTitle.size());
+			ImGui::InputTextWithHint("##cardTitle", cardKind == 0 ? "Review checklist" : cardKind == 1 ? "House style" : "Close with tests",
+				cardTitle.data(), cardTitle.size());
 			ImGui::TextUnformatted("Text");
 			ImGui::InputTextMultiline("##cardText", cardText.data(), cardText.size(), ImVec2(-1.0f, theme.metrics.Scaled(160.0f)));
 			if (!prompts.empty() && ImGui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Use the last prompt"))
@@ -363,8 +384,20 @@ namespace redsquirrel
 			ImGui::BeginDisabled(cardText[0] == '\0');
 			if (ImGui::Button(ICON_FA_PLUS "  Add"))
 			{
-				kept.push_back({ { "title", cardTitle[0] == '\0' ? firstLine(cardText.data()) : std::string(cardTitle.data()) }, { "text", std::string(cardText.data()) } });
-				work.Put("cards", kept);
+				const std::string title = cardTitle[0] == '\0' ? firstLine(cardText.data()) : std::string(cardTitle.data());
+				if (cardKind == 0)
+				{
+					kept.push_back({ { "title", title }, { "text", std::string(cardText.data()) } });
+					work.Put("cards", kept);
+				}
+				else
+				{
+					PromptContext context;
+					context.name = title;
+					context.place = cardKind == 1 ? ContextPlace::Header : ContextPlace::Footer;
+					context.text = cardText.data();
+					Contexts().Save(context);   // yours; Share with the team from its page
+				}
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::EndDisabled();
@@ -424,13 +457,13 @@ namespace redsquirrel
 		}
 		ImGui::Spacing();
 		SectionTitle(theme, "What a brief looks like with all enabled contexts");
-		if (BeginFlatCard(theme, "##preview"))
-		{
-			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
-			ImGui::TextWrapped("%s", store.Apply("( the brief )").c_str());
-			ImGui::PopStyleColor();
-		}
-		EndFlatCard();
+		std::vector<PromptPart> headers;
+		std::vector<PromptPart> footers;
+		for (const PromptContext& context : store.List())
+			if (context.enabled)
+				(context.place == ContextPlace::Footer ? footers : headers).push_back({ std::string(context.place == ContextPlace::Footer ? "Footer" : "Header")
+					+ " · " + context.name + (context.team ? " · team" : ""), context.text });
+		PromptStack(theme, headers, { "The brief", "What you asked, and what RedSquirrel found." }, footers);
 	}
 
 	void GUI_RedSquirrelMemoryPanel::DrawNote(const RedSquirrelTheme& theme, bool shared)

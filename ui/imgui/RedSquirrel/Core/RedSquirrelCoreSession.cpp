@@ -219,6 +219,14 @@ namespace redsquirrel
 			chat->SetModelParts({ { "small", QuickModelName() }, { "standard", std::string() }, { "strong", StrongModelName() } });
 	}
 
+	PromptContextStore RedSquirrelCoreSession::Contexts() const
+	{
+		const std::filesystem::path data = RSCore::Instance().IsRunning() ? RSCore::Instance().Settings().storage.databaseFile.parent_path()
+			: DefaultDataFolder();
+		return PromptContextStore(root.empty() ? data / "team-prompt-contexts.json" : root / ".redsquirrel" / "prompt-contexts.json",
+			data / "prompt-contexts.json");
+	}
+
 	std::shared_ptr<const ChatProvider> RedSquirrelCoreSession::WriterProvider() const
 	{
 		if (providers.empty())

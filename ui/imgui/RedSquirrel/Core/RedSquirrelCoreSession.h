@@ -13,6 +13,7 @@
 #include "RedSquirrelChatService.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelFlowLibrary.h"
+#include "RedSquirrelPromptContexts.h"
 
 namespace redsquirrel
 {
@@ -35,6 +36,8 @@ namespace redsquirrel
 
 		const std::string& RepositoryId() const { return repository.id; }
 		const std::filesystem::path& Root() const { return root; }
+		// The team's prompt contexts (in the repository) and the person's own (in the data folder).
+		PromptContextStore Contexts() const;
 		ChatService& Chat() { return *chat; }
 		ConversationStore& Conversations() { return RSCore::Instance().Conversations(); }
 		const CommandRegistry& Commands() const { return *commands; }
