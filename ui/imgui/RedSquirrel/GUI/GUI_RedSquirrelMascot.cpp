@@ -457,7 +457,8 @@ namespace redsquirrel
 		const float padX = height * 0.55f;
 		const float width = fixedWidth + padX * 2.0f;
 		const float centreX = labelRightAligned ? topLeft.x + size - width * 0.5f : topLeft.x + size * 0.5f;
-		const ImVec2 min(centreX - width * 0.5f, topLeft.y - height - size * 0.04f + drop);
+		const ImVec2 min = labelBeside ? ImVec2(topLeft.x + size + 8.0f + drop * -0.5f, topLeft.y + size * 0.5f - height * 0.5f)
+			: ImVec2(centreX - width * 0.5f, topLeft.y - height - size * 0.04f + drop);
 		const ImVec2 max(min.x + width, min.y + height);
 		const Rgba colour = theme.Get(look.tone);
 		const ImU32 fill = ToU32(Mix(theme.Get(Token::Surface1), colour, mood == MascotMood::Waiting && !still ? 0.18f + 0.10f * std::sin(static_cast<float>(timeSeconds) * 5.0f) : 0.18f));

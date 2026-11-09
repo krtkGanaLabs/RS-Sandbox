@@ -2,6 +2,9 @@
 
 #include <array>
 #include <functional>
+#include <utility>
+
+#include "imgui.h"
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -79,8 +82,18 @@ namespace redsquirrel
 		const std::string& RepositoryId() const { return repoId; }
 		const RepositoryRow* CurrentRepository() const;
 		const IndexStatusView& Index() const { return index; }
+		const std::vector<RepositoryRow>& Repositories() const { return repositories; }
+		void Open(const std::string& id) { SelectRepository(id); }
+		void AskForRepository() { active = NavigatorSection::Projects; wantOpenRepository = true; }   // shows the "Open a repository" dialog
+		// The companion's place: between the section and the foot, `height` tall. Drawn by the window, given its size.
+		void SetCompanion(std::function<void(ImVec2)> draw, float height) { drawCompanion = std::move(draw); companionHeight = height; }
+		void SetGoHome(std::function<void()> home) { goHome = std::move(home); }
 
 	private:
+		bool wantOpenRepository = false;
+		std::function<void(ImVec2)> drawCompanion;
+		float companionHeight = 0.0f;
+		std::function<void()> goHome;
 		void SelectRepository(const std::string& id);
 		void DrawSection(const RedSquirrelTheme& theme, NavigatorSection section, bool poppedOut);
 		void DrawHeader(const RedSquirrelTheme& theme, NavigatorSection section, bool poppedOut);

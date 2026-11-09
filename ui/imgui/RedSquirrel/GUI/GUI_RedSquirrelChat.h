@@ -74,6 +74,7 @@ namespace redsquirrel
 			MascotHead state = MascotHead::Working;
 			std::function<void()> open;   // a click on it; may be empty
 		};
+		MascotMood Mood() const { return mascot.Mood(); }   // what the answer in progress is doing; the companion shows it
 		void SetBackgroundTasks(std::function<std::vector<BackgroundTask>()> tasks) { backgroundTasks = std::move(tasks); }
 		// Called when a conversation was created or got a new reply, so lists can refresh.
 		void SetConversationsChanged(std::function<void()> changed) { conversationsChanged = std::move(changed); }

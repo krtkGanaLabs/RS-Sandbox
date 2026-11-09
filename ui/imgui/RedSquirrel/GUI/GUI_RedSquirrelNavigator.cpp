@@ -311,7 +311,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::DrawProjects(const RedSquirrelTheme& theme)
 	{
-		if (NavRow(theme, "##openProject", ICON_FA_PLUS, "Open a repository"))
+		if (NavRow(theme, "##openProject", ICON_FA_PLUS, "Open a repository") || std::exchange(wantOpenRepository, false))
 			ImGui::OpenPopup("OpenRepository");
 		DrawOpenRepositoryPopup(theme);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
@@ -610,12 +610,15 @@ namespace redsquirrel
 			{
 				// On the tabs' line when they leave room, else on a line of their own: never on top of a tab.
 				const float button = ImGui::GetFrameHeight();
-				const float arrowsX = ImGui::GetContentRegionMax().x - button * 2.0f - ImGui::GetStyle().ItemSpacing.x;
+				const float arrowsX = ImGui::GetContentRegionMax().x - button * 3.0f - ImGui::GetStyle().ItemSpacing.x * 2.0f;
 				const float tabsEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
 				if (tabsEnd + ImGui::GetStyle().ItemSpacing.x * 2.0f <= arrowsX)
 					ImGui::SameLine(arrowsX);
 				else
 					ImGui::SetCursorPosX(arrowsX);
+				if (IconButton("##home", ICON_FA_HOUSE, "Home: repositories, search and where you left off") && goHome)
+					goHome();
+				ImGui::SameLine();
 				ImGui::BeginDisabled(!canHistory(-1));
 				if (IconButton("##back", ICON_FA_ARROW_LEFT, "Back (Alt+Left)"))
 					goHistory(-1);
@@ -629,7 +632,8 @@ namespace redsquirrel
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			// The foot's height as drawn last frame (rows and separator vary with the font), so it is never cut.
 			const float footHeight = (std::max)(footDrawnHeight, ImGui::GetFrameHeightWithSpacing() * 3.0f + theme.metrics.Space(3));
-			if (ImGui::BeginChild("##section", ImVec2(0.0f, -footHeight)))
+			const float companion = drawCompanion ? companionHeight : 0.0f;
+			if (ImGui::BeginChild("##section", ImVec2(0.0f, -footHeight - companion)))
 			{
 				if (poppedOut[static_cast<size_t>(active)])
 					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "This section is open in its own window.");
@@ -643,6 +647,8 @@ namespace redsquirrel
 					DrawChats(theme);
 			}
 			ImGui::EndChild();
+			if (drawCompanion)
+				drawCompanion(ImVec2(ImGui::GetContentRegionAvail().x, companion));   // the squirrel's corner, above the foot
 			const float footTop = ImGui::GetCursorPosY();
 			DrawFoot(theme);
 			footDrawnHeight = ImGui::GetCursorPosY() - footTop;

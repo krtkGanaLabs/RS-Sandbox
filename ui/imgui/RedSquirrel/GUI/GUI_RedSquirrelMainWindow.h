@@ -13,6 +13,7 @@
 #include "GUI_RedSquirrelSettings.h"
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "GUI_RedSquirrelDiffViewer.h"
+#include "GUI_RedSquirrelHomeScreen.h"
 #include "GUI_RedSquirrelMemoryPanel.h"
 #include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelReviewKit.h"
@@ -46,7 +47,7 @@ namespace redsquirrel
 		// What keeps going in the background (index, fetch, a review, a flow run, autosave): the chat's tray and the
 		// header's activity chip read the same list. idle: also the finished ones, for the popover.
 		std::vector<GUI_RedSquirrelChat::BackgroundTask> BackgroundTasks(bool withIdle);
-		void DrawCompanion(const RedSquirrelTheme& theme);   // a recent item from any first view, to the place that shows it
+		void DrawCompanion(const RedSquirrelTheme& theme, ImVec2 slot);   // a recent item from any first view, to the place that shows it
 
 		void LoadTrace(const std::string& traceId);
 
@@ -63,6 +64,9 @@ namespace redsquirrel
 		GUI_RedSquirrelReviewPanel reviewPanel;
 		GUI_RedSquirrelStartSetup startSetup;
 		GUI_RedSquirrelMemoryPanel memoryPanel;
+		GUI_RedSquirrelHomeScreen homeScreen;
+		bool showHome = true;
+		std::uint64_t atlasOpened = 0;
 		bool showMemory = true;
 		bool settingsWasOpen = false;
 		bool openActivityTray = false;   // opens the activity popover on the next frame
@@ -73,7 +77,7 @@ namespace redsquirrel
 		std::string workRepoId;   // the repository the autosave belongs to
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;
-		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, 2 Memory, in the reader's place
+		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, 2 Memory, 3 Settings, 4 Home, in the reader's place
 		int focusPlace = -1;
 		unsigned int glideWindow = 0;   // the window the wheel glide moves
 		float glideVelocity = 0.0f;     // pixels a second, slowing down   // brought to front once, after the windows are drawn

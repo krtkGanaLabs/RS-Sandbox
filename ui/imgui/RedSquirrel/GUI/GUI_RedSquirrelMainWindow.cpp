@@ -37,6 +37,9 @@ namespace redsquirrel
 		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
 		reviewPanel.SetOpenName([this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); });
 		reviewPanel.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
+		navigator.SetCompanion([this](ImVec2 slot) { if (theme) DrawCompanion(theme->Current(), slot); }, 96.0f);
+		navigator.SetGoHome([this] { ShowPlace(4); });
+		ShowPlace(4);   // every launch starts at Home
 		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		memoryPanel.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		// Every copied brief carries the prompt contexts, team and personal, so the agent gets them each time.
@@ -70,8 +73,7 @@ namespace redsquirrel
 		SetInlineCodeAction([this](const std::string& name) { atlas.OpenName(name); });
 		navigator.SetOpenAtlas([this]
 		{
-			showAtlas = true;
-			atlas.Show();
+			ShowPlace(0);
 			atlas.Open("overview", "");
 		});
 		navigator.SetOpenFlows([this] { showFlows = true; });
@@ -374,8 +376,16 @@ namespace redsquirrel
 			WorkState::Instance().Open(workRepoId.empty() ? std::filesystem::path() : DefaultDataFolder() / "Autosave" / workRepoId);
 			atlas.SetRepository(workRepoId);
 			atlas.RestoreWork();
+			atlasOpened = atlas.Opened();   // restoring tabs is not a reason to leave Home
 		}
 		WorkState::Instance().SaveIfDue();
+		// Anything opened in the Atlas (a file from the tree, a name from the chat, a card) brings it to the front.
+		if (atlas.Opened() != atlasOpened)
+		{
+			atlasOpened = atlas.Opened();
+			if (frontPanel != 0)
+				ShowPlace(0);
+		}
 		atlas.SetRepository(navigator.RepositoryId());
 		reviewPanel.SetRepository(navigator.RepositoryId());
 		memoryPanel.SetRepository(navigator.RepositoryId());
@@ -441,7 +451,7 @@ namespace redsquirrel
 		{
 			if (!standalone)
 				ImGui::SetWindowFocus(focusPlace == 1 ? "###RedSquirrel/PR" : focusPlace == 2 ? "###RedSquirrel/Memory"
-					: focusPlace == 3 ? "###RedSquirrel/Settings" : "###RedSquirrel/Atlas");
+					: focusPlace == 3 ? "###RedSquirrel/Settings" : focusPlace == 4 ? "###RedSquirrel/Home" : "###RedSquirrel/Atlas");
 			focusPlace = -1;
 		}
 		// Settings is a page of the reader's place: opening it brings it to the front there; closing it goes back.
@@ -458,9 +468,29 @@ namespace redsquirrel
 			settings.SetDockTarget(reader->DockId);
 		if (!standalone || frontPanel == 3)
 			settings.Draw(current);
-		atlas.SetCompanionSpace(standalone ? current.metrics.Scaled(72.0f) : 0.0f);
-		if (standalone)
-			DrawCompanion(current);   // inside a host, the host's own status area is used
+		if (frontPanel == 4 || !standalone)
+		{
+			// The start page: on every launch and from the Home button. The Atlas, PR and Memory keep their own first views.
+			std::vector<HomeRepository> repositories;
+			for (const RepositoryRow& row : navigator.Repositories())
+				repositories.push_back({ row.id, row.name, std::to_string(row.files) + " files"
+					+ (row.lastIndexed.size() < 16 ? std::string() : " · indexed " + row.lastIndexed.substr(0, 10) + " " + row.lastIndexed.substr(11, 5)),
+					row.id == navigator.RepositoryId() });
+			HomeActions actions;
+			actions.find = [this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); };
+			actions.openRepository = [this](const std::string& id) { navigator.Open(id); ShowPlace(0); };
+			actions.openKey = [this](const std::string& key) { OpenKey(key); };
+			actions.openPlace = [this](int place) { ShowPlace(place); };
+			actions.openFlows = [this] { showFlows = true; };
+			actions.addRepository = [this] { navigator.AskForRepository(); };
+			if (const ImGuiWindow* reader = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Atlas")); reader != nullptr && reader->DockId != 0)
+				ImGui::SetNextWindowDockID(reader->DockId, ImGuiCond_Appearing);
+			if (showHome)
+			{
+				plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
+				homeScreen.Draw(current, repositories, actions, companion.Mood(), &showHome);
+			}
+		}
 		startSetup.Draw(current, bridge.Git(), [this] { bridge.ApplyModelMode(); });
 	}
 
@@ -476,6 +506,8 @@ namespace redsquirrel
 			showReview = true;
 		else if (place == 2)
 			showMemory = true;
+		else if (place == 4)
+			showHome = true;
 		else
 		{
 			showAtlas = true;
@@ -504,12 +536,14 @@ namespace redsquirrel
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", sideNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", sideNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Home", sideNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", sideNode);   // docked last, so it is in front
 		}
 		else
 		{
 			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Home", chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
 		}
 		ImGui::DockBuilderFinish(dockspaceId);
@@ -622,11 +656,11 @@ namespace redsquirrel
 		return tasks;
 	}
 
-	void GUI_RedSquirrelMainWindow::DrawCompanion(const RedSquirrelTheme& theme)
+	void GUI_RedSquirrelMainWindow::DrawCompanion(const RedSquirrelTheme& theme, ImVec2 slot)
 	{
-		// The companion: the squirrel in the bottom right corner of every view. Its light says at a glance whether all
-		// is well (green), work goes on (green, breathing), something failed (red) or it needs you (red, blinking). A
-		// click lists what runs in the background, each opening where it shows.
+		// The companion: the squirrel in the side bar's free corner, on every view. Its light and chip say at a glance
+		// whether all is well, work goes on, something failed or it needs you. A click lists what runs in the
+		// background, each opening where it shows.
 		const std::vector<GUI_RedSquirrelChat::BackgroundTask> running = BackgroundTasks(false);
 		bool working = false;
 		bool failed = false;
@@ -638,45 +672,36 @@ namespace redsquirrel
 			working = working || task.state == MascotHead::Working || task.state == MascotHead::Agent || task.state == MascotHead::Reading;
 		}
 		const double now = ImGui::GetTime();
-		const MascotMood mood = failed ? MascotMood::Failed : waiting ? MascotMood::Waiting : working ? MascotMood::Building
-			: companionWasBusy ? MascotMood::Done : companion.Mood() == MascotMood::Done && now - companionDoneAt < 2.5 ? MascotMood::Done : MascotMood::Idle;
+		// The chat's answer comes first (thinking, planning, building, needs you); then the background work.
+		const MascotMood chatMood = RedSquirrelCapabilities::Chat() ? chat.Mood() : MascotMood::Idle;
+		const MascotMood mood = chatMood != MascotMood::Idle && chatMood != MascotMood::Done ? chatMood
+			: failed ? MascotMood::Failed : waiting ? MascotMood::Waiting : working ? MascotMood::Building
+			: companionWasBusy || chatMood == MascotMood::Done ? MascotMood::Done
+			: companion.Mood() == MascotMood::Done && now - companionDoneAt < 2.5 ? MascotMood::Done : MascotMood::Idle;
 		if (companionWasBusy && !working)
 			companionDoneAt = now;
 		companionWasBusy = working;
 		companion.SetMood(mood, now);
 
-		const float size = theme.metrics.Scaled(64.0f);
-		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		const ImVec2 margin(theme.metrics.Scaled(14.0f), theme.metrics.Scaled(8.0f));   // the corner; the command line ends before it
-		const ImVec2 topLeft(viewport->WorkPos.x + viewport->WorkSize.x - size - margin.x, viewport->WorkPos.y + viewport->WorkSize.y - size - margin.y);
-		// The window is larger than the squirrel, for its light, the confetti and the chip above it; it takes no input,
-		// so the page under it still scrolls and clicks. Only the squirrel itself is a button.
-		const ImVec2 room(size * 2.6f, size * 2.2f);
-		ImGui::SetNextWindowPos(ImVec2(topLeft.x + size + margin.x - room.x, topLeft.y + size + margin.y - room.y));
-		ImGui::SetNextWindowSize(room);
-		ImGui::SetNextWindowViewport(viewport->ID);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs
-			| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking;
-		if (ImGui::Begin("##RedSquirrelCompanion", nullptr, flags))
+		// Its home: the free corner of the side bar, above Atlas, Flows and Settings. The chip sits beside it.
+		const float size = (std::min)(slot.y - theme.metrics.Scaled(8.0f), theme.metrics.Scaled(72.0f));
+		const ImVec2 slotTop = ImGui::GetCursorScreenPos();
+		const ImVec2 topLeft(slotTop.x + theme.metrics.Scaled(14.0f), slotTop.y + (slot.y - size) * 0.5f);
+		ImGui::SetCursorScreenPos(topLeft);
+		if (ImGui::InvisibleButton("##companion", ImVec2(size, size)) || std::exchange(openActivityTray, false))
+			ImGui::OpenPopup("##activityTray");
+		const bool hovered = ImGui::IsItemHovered();
+		if (hovered)
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		companion.SetLabelBeside(true);
+		const bool lasting = mood != MascotMood::Idle && mood != MascotMood::Done;
+		companion.Draw(drawList, topLeft, size, theme, now, lasting || hovered || companion.SinceMood(now) < 4.0);
+		if (hovered && !ImGui::IsPopupOpen("##activityTray"))
+			ImGui::SetTooltip("%s", running.empty() ? "All quiet. Click to see what ran." : (std::to_string(running.size()) + " running. Click to see them.").c_str());
 		{
-			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
-			const bool hovered = ImGui::IsMouseHoveringRect(topLeft, ImVec2(topLeft.x + size, topLeft.y + size), false)
-				&& !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
-			if ((hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) || std::exchange(openActivityTray, false))
-				ImGui::OpenPopup("##activityTray");
-			if (hovered)
-				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			companion.SetLabelRightAligned(true);
-			// The chip shows for a few seconds after each change, and stays while it works, failed or needs you.
-			const bool lasting = mood != MascotMood::Idle && mood != MascotMood::Done;
-			companion.Draw(drawList, topLeft, size, theme, now, lasting || hovered || companion.SinceMood(now) < 4.0);
-			if (hovered && !ImGui::IsPopupOpen("##activityTray"))
-				ImGui::SetTooltip("%s", running.empty() ? "All quiet. Click to see what ran." : (std::to_string(running.size()) + " running. Click to see them.").c_str());
-
-			// The list opens above the squirrel, its right edge on the window's.
-			ImGui::SetNextWindowPos(ImVec2(topLeft.x + size, topLeft.y - theme.metrics.Scaled(8.0f)), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+			// The list opens above the squirrel, from the side bar's left edge.
+			ImGui::SetNextWindowPos(ImVec2(slotTop.x, slotTop.y - theme.metrics.Scaled(4.0f)), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(14.0f), theme.metrics.Scaled(12.0f)));
 			if (ImGui::BeginPopup("##activityTray"))
 			{
@@ -708,7 +733,7 @@ namespace redsquirrel
 			}
 			ImGui::PopStyleVar();
 		}
-		ImGui::End();
-		ImGui::PopStyleVar();
+		ImGui::SetCursorScreenPos(slotTop);
+		ImGui::Dummy(ImVec2(slot.x, slot.y - ImGui::GetStyle().ItemSpacing.y));   // the slot's height, exactly
 	}
 }

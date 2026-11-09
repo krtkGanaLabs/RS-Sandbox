@@ -49,6 +49,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::Remember(const std::string& key)
 	{
+		++opened;
 		// Shared with every first view through the work state, which also keeps it across restarts.
 		if (key.rfind("overview:", 0) != 0)
 		{

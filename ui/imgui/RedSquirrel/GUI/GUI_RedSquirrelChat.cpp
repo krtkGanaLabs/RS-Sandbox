@@ -545,15 +545,9 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::DrawMessages(const RedSquirrelTheme& theme)
 	{
 		const auto& entries = timeline.Entries();
-		if (entries.empty() && settings.Appearance().showMascot)
-		{
-			const ImVec2 available = ImGui::GetContentRegionAvail();
-			const float size = (std::min)({ available.x * 0.6f, available.y * 0.6f, theme.metrics.Scaled(220.0f) });
-			const ImVec2 origin = ImGui::GetCursorScreenPos();
-			mascot.Draw(ImGui::GetWindowDrawList(), ImVec2(origin.x + (available.x - size) * 0.5f, origin.y + (available.y - size) * 0.35f),
-				size, theme, ImGui::GetTime());
-			ImGui::Dummy(ImVec2(available.x, (available.y - size) * 0.35f + size));
-		}
+		// One squirrel in the app: the companion in the side bar (large on Home). An empty chat just starts lower down.
+		if (entries.empty())
+			ImGui::Dummy(ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.4f));
 		const auto centred = [&](const char* text)
 		{
 			ImGui::SetCursorPosX((std::max)(0.0f, (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text).x) * 0.5f + ImGui::GetCursorPosX()));
@@ -975,12 +969,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::DrawPills(const RedSquirrelTheme& theme)
 	{
-		if (settings.Appearance().showMascot)
-		{
-			const float size = ImGui::GetFrameHeight() * 1.8f;
-			mascot.Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), size, theme, ImGui::GetTime(), false);   // the corner companion shows the phase
-			ImGui::Dummy(ImVec2(size, size));
-		}
+
 
 		if (canTryAgain && !timeline.IsBusy())
 		{
