@@ -402,15 +402,7 @@ namespace redsquirrel
 		if (withHandoff)
 		{
 			// The question and the file's map; Full adds the file's code. Asked for, the page to send back.
-			std::string context = "File: " + tab.relPath + "\n";
-			if (!tab.map.headline.empty())
-				context += "What it says about itself: " + tab.map.headline + "\n";
-			for (const FileMapGroup& group : tab.map.groups)
-			{
-				context += "\n" + group.title + ":\n";
-				for (const FileMapRow& row : group.rows)
-					context += std::string(static_cast<size_t>(row.depth) * 2 + 2, ' ') + row.name + (row.detail.empty() ? "" : " (" + row.detail + ")") + "\n";
-			}
+			const std::string context = "File: " + tab.relPath + "\n\n" + FileStoryMarkdown(tab.map, tab.relPath);
 			std::string code;
 			for (const DiffRow& row : tab.rows)
 				code += row.text + "\n";
@@ -881,10 +873,10 @@ namespace redsquirrel
 		const float gap = theme.metrics.Scaled(16.0f);
 		const bool sideBySide = width >= theme.metrics.Scaled(700.0f);
 		const float cardWidth = sideBySide ? (width - gap) * 0.5f : width;
-		static const char* const usesViews[] = { "Cards", "Files around it", "How it works" };
+		static const char* const usesViews[] = { "How it works", "Who uses it", "Files around it" };
 		SegmentedControl(theme, "##usesView", usesViews, 3, &tab.usesView);
 		ImGui::Spacing();
-		if (tab.usesView == 2)
+		if (tab.usesView == 0)
 		{
 			// One row per job of the file: who calls in from outside, the functions doing the job, and what each
 			// runs inside the file. Built from the file's map, so it needs no model.
@@ -893,6 +885,10 @@ namespace redsquirrel
 				tab.jobsReady = true;
 				tab.jobsFigure = {};
 				tab.jobsCanvas = {};
+				tab.storyBlocks = ParseMarkdown(FileStoryMarkdown(tab.map, tab.relPath));
+				// Columns: the job, who calls in from other files, the job's functions, what each runs here. Every
+				// box is joined to its job, so nothing floats.
+				constexpr float kRow = 52.0f;
 				float y = 0.0f;
 				int groupsShown = 0;
 				for (const FileMapGroup& group : tab.map.groups)
@@ -900,44 +896,42 @@ namespace redsquirrel
 					if (group.folded || group.rows.empty() || groupsShown >= 5)
 						continue;
 					++groupsShown;
-					const std::string groupId = "group:" + group.id;
-					const float groupTop = y;
+					tab.jobsFigure.nodes.push_back({ "group:" + group.id, group.title, "module", group.note, 1.0f, 0.0f, y, true });
+					const std::size_t groupNode = tab.jobsFigure.nodes.size() - 1;
 					int functionsShown = 0;
-					for (std::size_t index = 0; index < group.rows.size() && functionsShown < 4; ++index)
+					for (const FileMapRow& row : group.rows)
 					{
-						const FileMapRow& row = group.rows[index];
-						if (row.depth != 0)
+						if (row.depth != 0 || functionsShown >= 4)
 							continue;
 						++functionsShown;
-						const std::string label = row.name.substr(row.name.rfind("::") == std::string::npos ? 0 : row.name.rfind("::") + 2);
-						tab.jobsFigure.nodes.push_back({ row.name, label, row.thread ? "thread" : "focus", row.detail, 1.0f, 320.0f, y, true });
+						const auto last = [](const std::string& name) { return name.substr(name.rfind("::") == std::string::npos ? 0 : name.rfind("::") + 2); };
+						tab.jobsFigure.nodes.push_back({ row.name, last(row.name), row.thread ? "thread" : "focus", row.comment.empty() ? row.detail : row.comment,
+							1.0f, 600.0f, y, true });
 						const std::size_t function = tab.jobsFigure.nodes.size() - 1;
-						if (row.callers > 0 && !row.detail.empty())
+						if (!row.calledFrom.empty())
 						{
-							std::string from = row.detail;
-							if (from.rfind("called from ", 0) == 0)
-								from = from.substr(12);
-							else if (from.rfind("used by ", 0) == 0)
-								from = from.substr(8);
-							if (from.size() > 34)
-								from = from.substr(0, 31) + "...";
-							tab.jobsFigure.nodes.push_back({ "in:" + row.name, from, "caller", row.detail, 1.0f, 0.0f, y, true });
-							tab.jobsFigure.edges.push_back({ tab.jobsFigure.nodes.size() - 1, function, 1.0f, false, "" });
+							std::string from = row.calledFrom.front();
+							if (row.callers > 1)
+								from += " +" + std::to_string(row.callers - 1);
+							tab.jobsFigure.nodes.push_back({ "in:" + row.name, from, "caller", row.detail, 1.0f, 300.0f, y, true });
+							const std::size_t caller = tab.jobsFigure.nodes.size() - 1;
+							tab.jobsFigure.edges.push_back({ groupNode, caller, 1.0f, true, "" });
+							tab.jobsFigure.edges.push_back({ caller, function, 1.0f, false, "" });
 						}
+						else
+							tab.jobsFigure.edges.push_back({ groupNode, function, 1.0f, true, "" });
 						int runs = 0;
-						for (std::size_t child = index + 1; child < group.rows.size() && group.rows[child].depth > 0; ++child)
+						for (const std::string& run : row.runs)
 						{
-							if (runs++ >= 2)
+							if (runs >= 2)
 								break;
-							const FileMapRow& run = group.rows[child];
-							const std::string runLabel = run.name.substr(run.name.rfind("::") == std::string::npos ? 0 : run.name.rfind("::") + 2);
-							tab.jobsFigure.nodes.push_back({ run.name + "#" + row.name, runLabel, "callee", run.detail, 1.0f, 640.0f, y + 52.0f * static_cast<float>(runs - 1), true });
+							tab.jobsFigure.nodes.push_back({ run + "#" + row.name, run, "callee", "", 1.0f, 900.0f, y + kRow * static_cast<float>(runs), true });
 							tab.jobsFigure.edges.push_back({ function, tab.jobsFigure.nodes.size() - 1, 1.0f, false, "" });
+							++runs;
 						}
-						y += 52.0f * static_cast<float>((std::max)(1, (std::min)(runs, 2)));
+						y += kRow * static_cast<float>((std::max)(1, runs));
 					}
-					tab.jobsFigure.nodes.push_back({ groupId, group.title, "module", group.note, 1.0f, -300.0f, (groupTop + y - 52.0f) * 0.5f, true });
-					y += 40.0f;
+					y += kRow * 0.6f;
 				}
 			}
 			ImGui::TextDisabled("Left: who calls in. Middle: the functions doing each job (blue: on another thread). Right: what they run here. Click one to open it.");
@@ -952,8 +946,12 @@ namespace redsquirrel
 					Go(tab, "fn:" + node.id);
 				tab.jobsCanvas.clicked = -1;
 			}
+			// The same in sentences: the comments, who calls each function and what it runs.
+			ImGui::Spacing();
+			const ScopedInlineCodeAction names([this, &tab](const std::string& name) { Go(tab, "fn:" + name); });
+			DrawMarkdown(theme, tab.storyBlocks, width, codeFont);
 		}
-		else if (tab.usesView == 1)
+		else if (tab.usesView == 2)
 		{
 			// The files around this one: who uses it on the left, what it uses on the right. A click opens a file.
 			if (!tab.usesReady)

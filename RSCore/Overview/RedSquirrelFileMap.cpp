@@ -266,8 +266,15 @@ namespace redsquirrel
 			for (const std::size_t caller : graph.callers[index])
 				inside.push_back(LastPart(graph.functions[caller]));
 			const std::string shortName = LastPart(row.name);
+			for (std::size_t each = 0; each < outside.size() && each < 3; ++each)
+				row.calledFrom.push_back(LastPart(outside[each]));
+			for (const std::size_t callee : graph.callees[index])
+				if (row.runs.size() < 4)
+					row.runs.push_back(LastPart(graph.functions[callee]));
 			if (const auto comment = comments.find(row.name); comment != comments.end())
-				row.detail = Shortened(comment->second, 110);
+				row.comment = Shortened(comment->second, 400);
+			if (!row.comment.empty())
+				row.detail = Shortened(row.comment, 110);
 			else if (roleOf[index] == "thread")
 				row.detail = "runs on another thread, started by " + graph.startedBy[index];
 			else if (shortName.rfind('~', 0) == 0)
@@ -406,7 +413,7 @@ namespace redsquirrel
 			Json rows = Json::array();
 			for (const FileMapRow& row : group.rows)
 				rows.push_back({ { "name", row.name }, { "depth", row.depth }, { "detail", row.detail }, { "thread", row.thread },
-					{ "callers", row.callers }, { "calls", row.calls } });
+					{ "callers", row.callers }, { "calls", row.calls }, { "comment", row.comment }, { "called_from", row.calledFrom }, { "runs", row.runs } });
 			groups.push_back({ { "id", group.id }, { "title", group.title }, { "note", group.note }, { "rows", rows }, { "folded", group.folded } });
 		}
 		return Json{ { "functions", map.functions }, { "calling_functions", map.callingFunctions }, { "calling_files", map.callingFiles },
@@ -425,7 +432,8 @@ namespace redsquirrel
 			FileMapGroup group{ entry.value("id", ""), entry.value("title", ""), entry.value("note", ""), {}, entry.value("folded", false) };
 			for (const Json& row : entry.value("rows", Json::array()))
 				group.rows.push_back({ row.value("name", ""), row.value("depth", 0), row.value("detail", ""), row.value("thread", false),
-					row.value("callers", 0), row.value("calls", 0) });
+					row.value("callers", 0), row.value("calls", 0), row.value("comment", ""),
+					row.value("called_from", std::vector<std::string>{}), row.value("runs", std::vector<std::string>{}) });
 			map.groups.push_back(std::move(group));
 		}
 		return map;
@@ -446,5 +454,65 @@ namespace redsquirrel
 		for (const Json& entry : json.value("paths", Json::array()))
 			paths.paths.push_back({ entry.value("names", std::vector<std::string>()), entry.value("test", false), entry.value("cut", false) });
 		return paths;
+	}
+
+	std::string FileStoryMarkdown(const FileMap& map, const std::string& relPath)
+	{
+		const auto shortName = [](const std::string& name) {
+			const std::size_t split = name.rfind("::");
+			return (split == std::string::npos ? name : name.substr(split + 2));
+		};
+		const auto names = [](const std::vector<std::string>& list) {
+			std::string text;
+			for (std::size_t index = 0; index < list.size(); ++index)
+				text += (index == 0 ? "" : index + 1 == list.size() ? " and " : ", ") + ("`" + list[index] + "`");
+			return text;
+		};
+		std::string text = "## How " + relPath.substr(relPath.find_last_of('/') == std::string::npos ? 0 : relPath.find_last_of('/') + 1) + " works\n\n";
+		if (!map.headline.empty())
+			text += map.headline + "\n\n";
+		std::string jobs;
+		int shownGroups = 0;
+		for (const FileMapGroup& group : map.groups)
+			if (!group.rows.empty() && !group.folded)
+			{
+				++shownGroups;
+				jobs += (jobs.empty() ? "" : ", ") + group.title;
+			}
+		if (shownGroups > 0)
+			text += "It has " + std::to_string(map.functions) + " functions in " + std::to_string(shownGroups) + (shownGroups == 1 ? " job: " : " jobs: ") + jobs + ".\n\n";
+		for (const FileMapGroup& group : map.groups)
+		{
+			if (group.rows.empty())
+				continue;
+			text += "### " + group.title + "\n\n";
+			if (!group.note.empty())
+				text += group.note + "\n\n";
+			if (group.folded)
+			{
+				std::vector<std::string> small;
+				for (const FileMapRow& row : group.rows)
+					small.push_back(shortName(row.name));
+				text += names(small) + ".\n\n";
+				continue;
+			}
+			for (const FileMapRow& row : group.rows)
+			{
+				std::string line = std::string(static_cast<std::size_t>(row.depth) * 2, ' ') + "- **`" + shortName(row.name) + "`**";
+				if (!row.comment.empty())
+					line += ": " + row.comment + (row.comment.back() == '.' ? "" : ".");
+				else
+					line += ": " + row.detail + ".";
+				if (!row.comment.empty() && !row.calledFrom.empty())
+					line += " Called from " + names(row.calledFrom) + (row.callers > static_cast<int>(row.calledFrom.size()) ? " and others" : "") + ".";
+				if (!row.runs.empty())
+					line += " Runs " + names(row.runs) + " here.";
+				if (row.thread && row.detail.find("thread") == std::string::npos)
+					line += " Works across threads.";
+				text += line + "\n";
+			}
+			text += "\n";
+		}
+		return text;
 	}
 }

@@ -18,6 +18,9 @@ namespace redsquirrel
 		bool thread = false;       // runs on another thread, or hands work to one
 		int callers = 0;           // distinct calling functions, anywhere
 		int calls = 0;             // distinct functions it calls
+		std::string comment;       // the author's comment on it, when there is one
+		std::vector<std::string> calledFrom;   // callers in other files, the busiest first (a few)
+		std::vector<std::string> runs;         // what it calls inside this file (a few)
 	};
 
 	// The functions of one role: main work, setup and teardown, checks, threads, helpers, debug output, small ones.
@@ -63,6 +66,11 @@ namespace redsquirrel
 
 	CallerPaths FindCallerPaths(Database& database, const std::string& repositoryId, const std::string& qualifiedName, double minConfidence,
 		std::size_t most = 5, std::size_t deepest = 6);
+
+	// The file explained in sentences, from its map: the opening comment, then each job with its functions, what
+	// their comments say, who calls them and what they run here. Plain Markdown, written without a model, for the
+	// summary page, Copy for agent and exports.
+	std::string FileStoryMarkdown(const FileMap& map, const std::string& relPath);
 
 	Json FileMapToJson(const FileMap& map);
 	FileMap FileMapFromJson(const Json& json);
