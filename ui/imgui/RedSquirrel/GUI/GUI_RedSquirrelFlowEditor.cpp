@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 
@@ -268,6 +269,9 @@ namespace redsquirrel
 					ImGui::PopID();
 				}
 				ImGui::Spacing();
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextDisabled(ICON_FA_BOLT " runs without a model. The others have a model step and run when connected.");
+				ImGui::PopTextWrapPos();
 				if (!connected)
 				{
 					bool shown = showModelFlows;
@@ -513,8 +517,20 @@ namespace redsquirrel
 			const float rounding = theme.metrics.Scaled(10.0f);
 			draw->AddRectFilled(at, end, ToU32(theme.Get(Token::Surface1)), rounding);
 			draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), ToU32(theme.Get(Token::Surface2)), rounding, ImDrawFlags_RoundCornersTop);
-			draw->AddRect(at, end, ToU32(theme.Get(isSelected ? Token::Accent : Token::Border)), rounding, 0, isSelected ? 2.0f : 1.0f);
-			const std::string kind = node->Type().substr(node->Type().rfind("Node", 0) == 0 ? 4 : 0);
+			// As on the board: what a step is, by its edge. A model step in the accent, a person's approval in amber.
+			const std::string type = node->Type();
+			const Token edgeTone = isSelected ? Token::Accent : type == "NodeAgent" ? Token::Accent : type == "NodeApproval" ? Token::Warning : Token::Border;
+			draw->AddRect(at, end, ToU32(theme.Get(edgeTone)), rounding, 0, isSelected ? 2.0f : edgeTone == Token::Border ? 1.0f : 1.5f);
+			std::string kind = type.substr(type.rfind("Node", 0) == 0 ? 4 : 0);
+			if (type == "NodeTool")
+				kind = "Command";
+			else if (type == "NodeAgent")
+			{
+				const std::string part = node->Text("provider");
+				kind = part.empty() ? "Agent" : "Agent · " + std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(part[0])))) + part.substr(1);
+			}
+			else if (type == "NodeApproval")
+				kind = "A person";
 			const std::string title = node->name.empty() ? kind : node->name;
 			draw->AddText(ImVec2(at.x + 10.0f, at.y + 5.0f), ToU32(theme.Get(Token::Text)), title.c_str());
 			if (!node->name.empty())
