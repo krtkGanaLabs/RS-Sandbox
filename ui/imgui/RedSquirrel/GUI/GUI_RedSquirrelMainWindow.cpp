@@ -14,7 +14,9 @@
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelLog.h"
-#include "imgui_internal.h"   // DockBuilder, for the first-run layout only
+#include "imgui_internal.h"   // DockBuilder for the first-run layout, window scroll for the glide
+#include <cfloat>
+#include <cmath>
 
 namespace redsquirrel
 {
@@ -30,6 +32,7 @@ namespace redsquirrel
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
 		startSetup.OpenIfAsked();
+		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
 		reviewPanel.SetOpenName([this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); });
 		reviewPanel.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
@@ -288,6 +291,40 @@ namespace redsquirrel
 			return (window != nullptr && window->RootWindow != nullptr && std::string_view(window->RootWindow->Name).find("###RedSquirrel/") != std::string_view::npos);
 		};
 		const bool forUs = standalone || ours(GImGui->NavWindow) || ours(GImGui->HoveredWindow);
+
+		// Momentum: a quick turn of the wheel keeps the panel gliding and slowing down, like a free-spinning
+		// wheel. ImGui has already scrolled one step for this frame's turn; the glide adds to it.
+		{
+			ImGuiWindow* hovered = GImGui->HoveredWindow;
+			if (io.MouseWheel != 0.0f && ours(hovered))
+			{
+				ImGuiWindow* target = hovered;
+				while (target != nullptr && target->ScrollMax.y <= 0.0f && (target->Flags & ImGuiWindowFlags_ChildWindow) != 0)
+					target = target->ParentWindow;
+				if (target != nullptr && target->ScrollMax.y > 0.0f)
+				{
+					if (target->ID != glideWindow || glideVelocity * -io.MouseWheel < 0.0f)
+						glideVelocity = 0.0f;
+					glideWindow = target->ID;
+					glideVelocity += -io.MouseWheel * ImGui::GetFontSize() * 14.0f;
+				}
+			}
+			if (glideVelocity != 0.0f)
+			{
+				ImGuiWindow* window = ImGui::FindWindowByID(glideWindow);
+				if (window == nullptr || std::fabs(glideVelocity) < 8.0f)
+					glideVelocity = 0.0f;
+				else
+				{
+					const float moved = window->Scroll.y + glideVelocity * io.DeltaTime;
+					window->Scroll.y = moved < 0.0f ? 0.0f : moved > window->ScrollMax.y ? window->ScrollMax.y : moved;
+					window->ScrollTarget.y = FLT_MAX;
+					if (window->Scroll.y <= 0.0f || window->Scroll.y >= window->ScrollMax.y)
+						glideVelocity = 0.0f;
+					glideVelocity *= std::exp(-io.DeltaTime * 6.0f);
+				}
+			}
+		}
 		if (forUs && ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX1, false)))
 			atlas.Step(-1);
 		if (forUs && ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX2, false)))

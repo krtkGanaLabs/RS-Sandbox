@@ -59,7 +59,9 @@ namespace redsquirrel
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;
 		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, in the reader's place
-		int focusPlace = -1;   // brought to front once, after the windows are drawn
+		int focusPlace = -1;
+		unsigned int glideWindow = 0;   // the window the wheel glide moves
+		float glideVelocity = 0.0f;     // pixels a second, slowing down   // brought to front once, after the windows are drawn
 		std::string gitRepoId;        // the repository the branch below belongs to
 		std::string branch;
 		int uncommitted = 0;
