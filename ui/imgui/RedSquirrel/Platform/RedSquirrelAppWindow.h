@@ -25,12 +25,21 @@ namespace redsquirrel
 		void RequestClose();
 		void Hide();   // gone from the screen at once, while the rest shuts down
 		// The next frame drawn is also saved as a PNG (the tour's screenshots).
-		void CaptureNextFrame(const std::filesystem::path& file) { captureFile = file; }
+		void CaptureNextFrame(const std::filesystem::path& file) { captureFile = file; captureCrop[0] = captureCrop[1] = captureCrop[2] = captureCrop[3] = 0; }
+		// Only a part of it (framebuffer pixels: left, top, right, bottom), with a thumbnail beside for picture cards.
+		void CaptureNextFrame(const std::filesystem::path& file, int left, int top, int right, int bottom)
+		{
+			captureFile = file;
+			captureCrop[0] = left; captureCrop[1] = top; captureCrop[2] = right; captureCrop[3] = bottom;
+			captureThumbnail = true;
+		}
 
 	private:
 		GLFWwindow* window = nullptr;
 		double lastFrameStart = 0.0;   // glfwGetTime() at the start of the previous frame
 		bool backendsReady = false;
 		std::filesystem::path captureFile;
+		int captureCrop[4] = { 0, 0, 0, 0 };
+		bool captureThumbnail = false;
 	};
 }

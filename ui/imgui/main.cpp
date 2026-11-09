@@ -44,6 +44,7 @@ int main(int argc, char** argv)
 	redsquirrel::LogToFile(redsquirrel::DefaultDataFolder() / "redsquirrel.log");   // a windowed app has no console
 	redsquirrel::RedSquirrelBridge bridge;
 	redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
+	app.SetCanCapture(true);   // this window draws its own frames, so it can read them back
 	app.Start();
 	app.SetCodeFont(fonts.mono);
 	// The tour: a few seconds for the repository to open, then each scene gets time to load before its picture.
@@ -92,6 +93,10 @@ int main(int argc, char** argv)
 				}
 			}
 		}
+		// A screenshot asked this frame (the camera, an agent, a timer): this frame, cropped to its panel.
+		if (const auto shot = app.TakeScreenshot())
+			window.CaptureNextFrame(shot->file, static_cast<int>(shot->crop.x), static_cast<int>(shot->crop.y), static_cast<int>(shot->crop.z),
+				static_cast<int>(shot->crop.w));
 		const ImVec4 background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
 		window.EndFrame(background.x, background.y, background.z);
 	}

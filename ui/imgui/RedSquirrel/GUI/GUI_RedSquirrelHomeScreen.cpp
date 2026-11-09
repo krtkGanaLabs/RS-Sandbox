@@ -43,7 +43,9 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(theme.Get(Token::Surface0)));
 		const bool visible = ImGui::Begin("Home###RedSquirrel/Home", open, flags);
 		ImGui::PopStyleColor();
-		ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());   // over the panels, under popups opened from it
+		// Over the panels, under popups: one open from the header (the camera, View) stays on top of Home.
+		if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
 		if (!visible)
 		{
 			ImGui::End();

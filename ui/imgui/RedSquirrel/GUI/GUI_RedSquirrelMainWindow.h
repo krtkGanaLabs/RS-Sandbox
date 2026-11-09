@@ -18,6 +18,7 @@
 #include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelReviewPanel.h"
+#include "GUI_RedSquirrelScreenshots.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
 
@@ -34,6 +35,10 @@ namespace redsquirrel
 		void Start();                 // once, after the ImGui context exists
 		void Frame();                 // standalone: dockspace, menu bar and all windows
 		void DrawWindows();           // hosted: only the RedSquirrel windows
+		// The standalone window can read its own frame: the camera and ui/screenshot work only then.
+		void SetCanCapture(bool can) { screenshots.SetAvailable(can); }
+		// A screenshot to take at the end of this frame (the camera, an agent, a timer or an event).
+		std::optional<GUI_RedSquirrelScreenshots::Request> TakeScreenshot() { return screenshots.TakeRequest(); }
 		void DrawMenuContents();      // items for a "RedSquirrel" menu, inside the caller's BeginMenu
 		bool WantQuit() const { return quitRequested; }
 		// The tour (RedSquirrelApp --tour): the scenes it shows, one after another, and what each one opens.
@@ -98,6 +103,7 @@ namespace redsquirrel
 		bool showAtlas = true;
 		bool showFlows = false;
 		float headerRightWidth = 0.0f;   // status, View and Settings as drawn last frame
+		GUI_RedSquirrelScreenshots screenshots;
 		bool standalone = false;   // set by Frame(): the app is its own window, not inside a host
 		bool darkStyle = true;
 		bool layoutChecked = false;

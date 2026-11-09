@@ -79,6 +79,11 @@ namespace redsquirrel
 		});
 		// A code name in the chat (or anywhere Markdown is drawn) opens in the side panel, in its own tab.
 		SetInlineCodeAction([this](const std::string& name) { atlas.OpenName(name); });
+		// A picture line in any Markdown (a note, a chat, an exported page) shows the screenshot as a card.
+		SetImageDrawer([this](const RedSquirrelTheme& current, const std::string& path, const std::string& alt, float width)
+		{
+			return screenshots.DrawImage(current, path, alt, width);
+		});
 		navigator.SetOpenAtlas([this]
 		{
 			ShowPlace(0);
@@ -123,6 +128,18 @@ namespace redsquirrel
 				bridge.AddPin(chat.ConversationId(), request.path);
 			else if (request.action == "show_picture")
 				atlas.Explain(request.view, request.target);
+			else if (request.action == "show_place")
+			{
+				static const std::map<std::string, int> kPlaces = { { "atlas", 0 }, { "pr", 1 }, { "memory", 2 }, { "home", 4 }, { "flows", 5 } };
+				if (request.view == "settings")
+					settings.Open();
+				else if (const auto place = kPlaces.find(request.view); place != kPlaces.end())
+					ShowPlace(place->second);
+			}
+			else if (request.action == "open_page")
+				OpenKey(request.target);
+			else if (request.action == "screenshot")
+				screenshots.Ask(request.view, request.target, request.path);
 		}
 		for (const Event& event : bridge.PollEvents())
 		{
@@ -319,6 +336,13 @@ namespace redsquirrel
 			const bool flowsFront = (frontPanel == 5 || flowsInCentre) && showFlows && !atHome;
 			if (flowsFront)
 				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(Mix(current.Get(Token::Surface2), PlaceTheme(current, Place::Flows, settings.Appearance().placeColours).Get(Token::Accent), 0.3f)));
+			// The camera first: a round lens the height of the buttons; on hover, what to take and when.
+			if (screenshots.Available())
+			{
+				screenshots.DrawButton(current, ImGui::GetFrameHeight());
+				ImGui::SameLine(0.0f, gap * 0.6f);
+				ImGui::SetCursorPosY(frameY);
+			}
 			if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Flows"))
 				ShowPlace(5);
 			if (flowsFront)
@@ -769,6 +793,8 @@ namespace redsquirrel
 		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(), ImGuiDockNodeFlags_AutoHideTabBar);
 #endif
 		DrawWindows();
+		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
+		screenshots.Tick(chat.IsBusy(), navigator.Index().running, homeActive ? 4 : frontPanel);
 #ifdef IMGUI_HAS_DOCK
 		// The panels have no tabs, so two of them in one place would hide one for good (a layout saved before the
 		// tabs went): put them back side by side.

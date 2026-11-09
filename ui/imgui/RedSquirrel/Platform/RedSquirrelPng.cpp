@@ -219,4 +219,30 @@ namespace redsquirrel
 		stream.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
 		return static_cast<bool>(stream);
 	}
+
+	bool WriteThumbnail(const std::filesystem::path& file, int width, int height, const std::vector<unsigned char>& rgb, int widest)
+	{
+		if (width <= 0 || height <= 0)
+			return false;
+		const int step = (width + widest - 1) / widest;   // whole pixels skipped, each kept one the mean of its block
+		const std::uint32_t smallWidth = static_cast<std::uint32_t>(width / step);
+		const std::uint32_t smallHeight = static_cast<std::uint32_t>(height / step);
+		std::vector<unsigned char> small(static_cast<std::size_t>(smallWidth) * smallHeight * 3);
+		for (std::uint32_t row = 0; row < smallHeight; ++row)
+			for (std::uint32_t column = 0; column < smallWidth; ++column)
+				for (int channel = 0; channel < 3; ++channel)
+				{
+					unsigned int sum = 0;
+					for (int down = 0; down < step; ++down)
+						for (int across = 0; across < step; ++across)
+							sum += rgb[(static_cast<std::size_t>(row * step + down) * width + column * step + across) * 3 + channel];
+					small[(static_cast<std::size_t>(row) * smallWidth + column) * 3 + channel] = static_cast<unsigned char>(sum / (step * step));
+				}
+		std::ofstream stream(file, std::ios::binary);
+		stream.write("RST1", 4);
+		stream.write(reinterpret_cast<const char*>(&smallWidth), 4);
+		stream.write(reinterpret_cast<const char*>(&smallHeight), 4);
+		stream.write(reinterpret_cast<const char*>(small.data()), static_cast<std::streamsize>(small.size()));
+		return (static_cast<bool>(stream));
+	}
 }

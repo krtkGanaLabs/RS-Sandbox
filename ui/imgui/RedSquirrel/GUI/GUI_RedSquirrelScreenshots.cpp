@@ -1,0 +1,335 @@
+#include "GUI_RedSquirrelScreenshots.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <fstream>
+
+#include "imgui_internal.h"
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
+#include "RedSquirrelPaths.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		const char* const kPanels[] = { "Window", "Atlas", "Chat", "PR", "Memory", "Flows" };
+
+		const char* WindowOf(const std::string& panel)
+		{
+			if (panel == "atlas") return "###RedSquirrel/Atlas";
+			if (panel == "chat") return "###RedSquirrel/Chat";
+			if (panel == "pr") return "###RedSquirrel/PR";
+			if (panel == "memory") return "###RedSquirrel/Memory";
+			if (panel == "flows") return "###RedSquirrel/Flows";
+			return nullptr;
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		// The Markdown line that shows a shot anywhere: in a note, a chat, an exported page.
+		std::string MarkdownFor(const std::filesystem::path& file)
+		{
+			return ("![" + file.stem().string() + "](" + file.generic_string() + ")");
+		}
+	}
+
+	std::filesystem::path GUI_RedSquirrelScreenshots::Folder()
+	{
+		return (DefaultDataFolder() / "Screenshots");
+	}
+
+	bool GUI_RedSquirrelScreenshots::CopyOn()
+	{
+		return (RedSquirrelCapabilities::Setting("screenshot_copy") == "on");
+	}
+
+	std::filesystem::path GUI_RedSquirrelScreenshots::NewFile(const std::string& panel)
+	{
+		const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+		std::tm local{};
+#ifdef _WIN32
+		localtime_s(&local, &now);
+#else
+		localtime_r(&now, &local);
+#endif
+		char stamp[32];
+		std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local);
+		std::filesystem::path file = Folder() / ("RedSquirrel-" + std::string(stamp) + "-" + (panel.empty() ? "window" : panel) + ".png");
+		for (int extra = 2; std::filesystem::exists(file); ++extra)
+			file = Folder() / ("RedSquirrel-" + std::string(stamp) + "-" + (panel.empty() ? "window" : panel) + "-" + std::to_string(extra) + ".png");
+		return file;
+	}
+
+	void GUI_RedSquirrelScreenshots::Ask(const std::string& panel, const std::string& when, std::filesystem::path file)
+	{
+		if (!canCapture)
+			return;
+		const std::string chosen = Lower(panel.empty() ? "window" : panel);
+		Pending shot{ file.empty() ? NewFile(chosen) : std::move(file), chosen, 0.0, {} };
+		if (when.rfind("event:", 0) == 0)
+			shot.event = when.substr(6);
+		else
+		{
+			// "now" still waits a moment: the menu that asked closes first, and a page just opened settles.
+			const double delay = when.rfind("delay:", 0) == 0 ? std::atof(when.c_str() + 6) : 0.35;
+			shot.due = ImGui::GetTime() + (std::max)(delay, 0.35);
+		}
+		pending.push_back(std::move(shot));
+	}
+
+	void GUI_RedSquirrelScreenshots::Tick(bool answerBusy, bool indexBusy, int place)
+	{
+		// Events turn a waiting shot into one due a moment later, so what finished is drawn first.
+		const bool answerDone = lastAnswerBusy && !answerBusy;
+		const bool indexDone = lastIndexBusy && !indexBusy;
+		const bool placeChanged = lastPlace >= 0 && place != lastPlace;
+		lastAnswerBusy = answerBusy;
+		lastIndexBusy = indexBusy;
+		lastPlace = place;
+		const double now = ImGui::GetTime();
+		for (Pending& shot : pending)
+			if (shot.due <= 0.0 && ((shot.event == "answer_done" && answerDone) || (shot.event == "index_done" && indexDone)
+				|| (shot.event == "place_changed" && placeChanged)))
+				shot.due = now + 0.6;
+		if (ready)
+			return;
+		const auto due = std::find_if(pending.begin(), pending.end(), [&](const Pending& shot) { return shot.due > 0.0 && shot.due <= now; });
+		if (due == pending.end())
+			return;
+		Request request{ due->file, {} };
+		if (const char* name = WindowOf(due->panel))
+			if (const ImGuiWindow* window = ImGui::FindWindowByName(name); window != nullptr && window->WasActive)
+			{
+				const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+				const ImVec2 origin = ImGui::GetMainViewport()->Pos;
+				request.crop = ImVec4((window->Pos.x - origin.x) * scale.x, (window->Pos.y - origin.y) * scale.y,
+					(window->Pos.x - origin.x + window->Size.x) * scale.x, (window->Pos.y - origin.y + window->Size.y) * scale.y);
+			}
+		std::error_code error;
+		std::filesystem::create_directories(request.file.parent_path(), error);
+		if (CopyOn())
+			ImGui::SetClipboardText(MarkdownFor(request.file).c_str());
+		lastMessage = "Saved " + request.file.filename().string() + (CopyOn() ? ", copied as Markdown" : "");
+		flashUntil = now + 0.5;
+		recentRead = -100.0;
+		ready = request;
+		pending.erase(due);
+	}
+
+	std::optional<GUI_RedSquirrelScreenshots::Request> GUI_RedSquirrelScreenshots::TakeRequest()
+	{
+		std::optional<Request> request = std::move(ready);
+		ready.reset();
+		return request;
+	}
+
+	const GUI_RedSquirrelScreenshots::Thumbnail& GUI_RedSquirrelScreenshots::Load(const std::filesystem::path& file)
+	{
+		const std::string key = file.generic_string();
+		const auto known = thumbnails.find(key);
+		if (known != thumbnails.end() && (known->second.texture != nullptr || known->second.missing))
+			return known->second;
+		Thumbnail& thumbnail = thumbnails[key];
+		// The .thumb beside the PNG: "RST1", width and height as 32-bit numbers, then RGB rows.
+		std::filesystem::path thumbFile = file;
+		thumbFile.replace_extension(".thumb");
+		std::ifstream stream(thumbFile, std::ios::binary);
+		char magic[4] = {};
+		std::uint32_t width = 0;
+		std::uint32_t height = 0;
+		if (!stream.read(magic, 4) || std::string(magic, 4) != "RST1" || !stream.read(reinterpret_cast<char*>(&width), 4)
+			|| !stream.read(reinterpret_cast<char*>(&height), 4) || width == 0 || height == 0 || width > 2048 || height > 2048)
+		{
+			thumbnail.missing = true;
+			return thumbnail;
+		}
+		std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
+		if (!stream.read(reinterpret_cast<char*>(rgb.data()), static_cast<std::streamsize>(rgb.size())))
+		{
+			thumbnail.missing = true;
+			return thumbnail;
+		}
+		ImTextureData* texture = IM_NEW(ImTextureData)();
+		texture->Create(ImTextureFormat_RGBA32, static_cast<int>(width), static_cast<int>(height));
+		for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(width) * height; ++pixel)
+		{
+			unsigned char* target = texture->Pixels + pixel * 4;
+			target[0] = rgb[pixel * 3];
+			target[1] = rgb[pixel * 3 + 1];
+			target[2] = rgb[pixel * 3 + 2];
+			target[3] = 255;
+		}
+		texture->UseColors = true;
+		ImGui::RegisterUserTexture(texture);
+		thumbnail.texture = texture;
+		thumbnail.width = static_cast<int>(width);
+		thumbnail.height = static_cast<int>(height);
+		return thumbnail;
+	}
+
+	bool GUI_RedSquirrelScreenshots::DrawImage(const RedSquirrelTheme& theme, const std::string& path, const std::string& alt, float width)
+	{
+		const Thumbnail& thumbnail = Load(path);
+		if (thumbnail.texture == nullptr)
+			return false;
+		// A picture card: the shot at the card's width (never wider than it was taken), its name and when, underneath.
+		const float padding = theme.metrics.Scaled(8.0f);
+		const float shown = (std::min)(width - padding * 2.0f, static_cast<float>(thumbnail.width) * 1.5f);
+		const float height = shown * static_cast<float>(thumbnail.height) / static_cast<float>(thumbnail.width);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + shown + padding * 2.0f, min.y + height + padding * 2.0f + ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f));
+		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), rounding);
+		drawList->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding, 1.0f);
+		ImGui::SetCursorScreenPos(ImVec2(min.x + padding, min.y + padding));
+		ImGui::Image(thumbnail.texture->GetTexRef(), ImVec2(shown, height));
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s\nClick to copy the path", path.c_str());
+		if (ImGui::IsItemClicked())
+			ImGui::SetClipboardText(path.c_str());
+		ImGui::SetCursorScreenPos(ImVec2(min.x + padding, min.y + padding + height + theme.metrics.Scaled(4.0f)));
+		ImGui::TextDisabled("%s  %s", ICON_FA_CAMERA, alt.empty() ? std::filesystem::path(path).stem().string().c_str() : alt.c_str());
+		ImGui::SetCursorScreenPos(ImVec2(min.x, max.y + theme.metrics.Scaled(6.0f)));
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		return true;
+	}
+
+	void GUI_RedSquirrelScreenshots::DrawButton(const RedSquirrelTheme& theme, float size)
+	{
+		if (!canCapture)
+			return;
+		ImGui::PushID("##camera");
+		const double now = ImGui::GetTime();
+		const bool flashing = now < flashUntil;
+		const bool waiting = !pending.empty();
+		// A round lens: the accent ring when a shot waits, filled for a moment when one is taken.
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const bool clicked = ImGui::InvisibleButton("##lens", ImVec2(size, size));
+		// Hovered even while a text box keeps the keyboard: the camera is often wanted mid-typing.
+		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+		const ImVec2 centre(min.x + size * 0.5f, min.y + size * 0.5f);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const float flash = flashing ? static_cast<float>((flashUntil - now) / 0.5) : 0.0f;
+		drawList->AddCircleFilled(centre, size * 0.5f, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), hovered ? 0.25f : 0.0f + flash * 0.8f)));
+		if (waiting)
+		{
+			const float turn = static_cast<float>(std::fmod(now * 2.0, 6.2831853));
+			drawList->PathArcTo(centre, size * 0.5f - 1.5f, turn, turn + 4.2f, 24);
+			drawList->PathStroke(ToU32(theme.Get(Token::Accent)), ImDrawFlags_None, 2.0f);
+		}
+		const ImVec2 icon = ImGui::CalcTextSize(ICON_FA_CAMERA);
+		drawList->AddText(ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(theme.Get(flash > 0.3f ? Token::Surface0 : Token::Text)), ICON_FA_CAMERA);
+		if (clicked)
+			Ask("window", "now");
+		if (hovered && !ImGui::IsPopupOpen("##cameraPanel"))
+			ImGui::OpenPopup("##cameraPanel");
+		ImGui::SetNextWindowPos(ImVec2(min.x + size, min.y + size + theme.metrics.Scaled(6.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(660.0f), 0.0f));   // wrapped lines inside need a width
+		if (ImGui::BeginPopup("##cameraPanel"))
+		{
+			DrawPanel(theme);
+			ImGui::EndPopup();
+		}
+		ImGui::PopID();
+	}
+
+	void GUI_RedSquirrelScreenshots::DrawPanel(const RedSquirrelTheme& theme)
+	{
+		ImGui::TextUnformatted(ICON_FA_CAMERA "  Screenshot");
+		ImGui::SameLine();
+		ImGui::TextDisabled("a click on the lens takes the whole window");
+		SegmentedControl(theme, "##panel", kPanels, 6, &panelChoice);
+		const std::string panel = Lower(kPanels[panelChoice]);
+		if (PillButton(theme, ICON_FA_CAMERA "  Now", theme.Get(Token::Accent), theme.metrics.Scaled(96.0f)))
+		{
+			Ask(panel, "now");
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("In 3 s"))
+		{
+			Ask(panel, "delay:3");
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("When the answer is done"))
+		{
+			Ask(panel, "event:answer_done");
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("When indexing ends"))
+		{
+			Ask(panel, "event:index_done");
+			ImGui::CloseCurrentPopup();
+		}
+		bool copy = CopyOn();
+		if (Switch(theme, "##copy", &copy))
+			RedSquirrelCapabilities::SetSetting("screenshot_copy", copy ? "on" : "off");
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Copy the screenshot");
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Each shot goes on the clipboard as a Markdown picture line, ready for a note, a page or a chat.\n"
+				"Agents can take shots (ui/screenshot) only while this is on.");
+		ImGui::SameLine();
+		ImGui::TextDisabled(copy ? "agents may capture too" : "agents may not capture");
+		if (!pending.empty())
+		{
+			ImGui::TextDisabled("%zu waiting", pending.size());
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Cancel"))
+				pending.clear();
+		}
+		if (!lastMessage.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", lastMessage.c_str());
+
+		// The newest shots as small cards: a click copies the Markdown line.
+		if (ImGui::GetTime() - recentRead > 2.0)
+		{
+			recentRead = ImGui::GetTime();
+			recent.clear();
+			std::error_code error;
+			for (const auto& entry : std::filesystem::directory_iterator(Folder(), error))
+				if (entry.path().extension() == ".png")
+					recent.push_back(entry.path());
+			std::sort(recent.begin(), recent.end(), [](const auto& left, const auto& right) { return left.filename().string() > right.filename().string(); });
+			if (recent.size() > 4)
+				recent.resize(4);
+		}
+		if (recent.empty())
+			return;
+		ImGui::Separator();
+		const float tile = theme.metrics.Scaled(150.0f);
+		for (std::size_t index = 0; index < recent.size(); ++index)
+		{
+			if (index > 0)
+				ImGui::SameLine();
+			ImGui::BeginGroup();
+			ImGui::PushID(static_cast<int>(index));
+			const Thumbnail& thumbnail = Load(recent[index]);
+			if (thumbnail.texture != nullptr)
+			{
+				const float height = tile * static_cast<float>(thumbnail.height) / static_cast<float>(thumbnail.width);
+				if (ImGui::ImageButton("##shot", thumbnail.texture->GetTexRef(), ImVec2(tile, height)))
+					ImGui::SetClipboardText(MarkdownFor(recent[index]).c_str());
+			}
+			else if (ImGui::Button(recent[index].stem().string().c_str(), ImVec2(tile, 0.0f)))
+				ImGui::SetClipboardText(MarkdownFor(recent[index]).c_str());
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s\nClick to copy it as Markdown", recent[index].filename().string().c_str());
+			ImGui::PopID();
+			ImGui::EndGroup();
+		}
+	}
+}

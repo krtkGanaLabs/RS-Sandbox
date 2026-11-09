@@ -1,5 +1,7 @@
 #include "RedSquirrelAppWindow.h"
 
+#include <algorithm>
+
 #include <GLFW/glfw3.h>
 
 #include "imgui.h"
@@ -95,8 +97,27 @@ namespace redsquirrel
 					for (int channel = 0; channel < 3; ++channel)
 						rgb[(static_cast<std::size_t>(row) * width + column) * 3 + channel] =
 							rgba[(static_cast<std::size_t>(height - 1 - row) * width + column) * 4 + channel];
-			WritePng(captureFile, width, height, rgb);
+			// A part only: the rectangle asked for, kept inside the frame.
+			int left = std::clamp(captureCrop[0], 0, width), top = std::clamp(captureCrop[1], 0, height);
+			int right = std::clamp(captureCrop[2], 0, width), bottom = std::clamp(captureCrop[3], 0, height);
+			if (right - left < 8 || bottom - top < 8)
+			{
+				left = 0; top = 0; right = width; bottom = height;
+			}
+			const int partWidth = right - left;
+			const int partHeight = bottom - top;
+			std::vector<unsigned char> part(static_cast<std::size_t>(partWidth) * static_cast<std::size_t>(partHeight) * 3);
+			for (int row = 0; row < partHeight; ++row)
+				std::copy_n(&rgb[(static_cast<std::size_t>(top + row) * width + left) * 3], static_cast<std::size_t>(partWidth) * 3,
+					&part[static_cast<std::size_t>(row) * partWidth * 3]);
+			WritePng(captureFile, partWidth, partHeight, part);
+			if (captureThumbnail)
+			{
+				std::filesystem::path thumbnail = captureFile;
+				WriteThumbnail(thumbnail.replace_extension(".thumb"), partWidth, partHeight, part);
+			}
 			captureFile.clear();
+			captureThumbnail = false;
 		}
 		glfwSwapBuffers(window);
 	}
