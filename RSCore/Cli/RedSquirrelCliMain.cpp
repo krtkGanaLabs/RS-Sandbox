@@ -25,6 +25,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelCliArguments.h"
+#include "RedSquirrelCliChat.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelContextSeed.h"
 #include "RedSquirrelEval.h"
@@ -90,7 +91,9 @@ namespace
 			"                   (shows the files; write saves them)\n"
 			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps;\n"
 			"                   log pack [days=30] merges older days into one file per month\n"
-			"  eval <cases.json> [seed=off]   score questions with known answers against this repository\n";
+			"  eval <cases.json> [seed=off]   score questions with known answers against this repository\n"
+			"  chat \"<question>\" [flow=Ask] [model=<name>] [timeout=300]   run a flow with its model steps, as the app does;\n"
+			"                   prints the answer (--json: answer, steps, tokens per step, time); stops at an approval\n";
 		std::string area;
 		for (const Command* command : registry.List())
 		{
@@ -302,7 +305,7 @@ int main(int argc, char** argv)
 		// `rs mcp`: a host that wants another server connects to it itself, under its own trust settings, instead
 		// of reaching it through RedSquirrel.
 		std::vector<std::shared_ptr<McpClient>> remoteClients;
-		if (options.command == "help" || (options.command != "mcp" && registry.Find(options.command) == nullptr))
+		if (options.command == "help" || (options.command != "mcp" && options.command != "chat" && registry.Find(options.command) == nullptr))
 		{
 			std::string remoteError;
 			std::vector<std::string> problems;
@@ -345,6 +348,38 @@ int main(int argc, char** argv)
 				for (const EvalCase& evalCase : cases)
 					outcomes.push_back(RunEvalCase(evalCase, registry, withSeed ? std::function<std::string(const std::string&)>(seedFor) : nullptr, branch));
 				std::cout << EvalReport(cases, outcomes, branch);
+			}
+		}
+		else if (options.command == "chat")
+		{
+			const CliChatOptions chatOptions = ParseChatValues(options.values);
+			std::vector<std::shared_ptr<const ChatProvider>> providers = CliProviders(core, std::shared_ptr<HttpTransport>(MakeSystemTransport()));
+			if (!chatOptions.error.empty())
+			{
+				std::cerr << chatOptions.error << "\n";
+				exitCode = 2;
+			}
+			else if (providers.empty())
+			{
+				std::cerr << "No model can run: RedSquirrel is offline or has no model. Set model_mode to connected "
+					"(rs set_setting model_mode connected) and add a model in Settings > Models. "
+					"Offline, run_flow runs a flow's command steps.\n";
+				exitCode = 2;
+			}
+			else
+			{
+				const ChatOnceResult result = RunCliChat({ core, repository, root, dataFolder, registry, search, graph, activity },
+					std::move(providers), chatOptions);
+				if (options.json)
+					std::cout << ChatOnceToJson(result).dump(2) << "\n";
+				else
+				{
+					std::cout << result.answer << "\n";
+					std::cerr << "\n" << ChatOnceUsageText(result);
+					if (result.status == "waiting")
+						std::cerr << "The run waits for an approval: decide in the app (the conversation is there).\n";
+				}
+				exitCode = result.status == "finished" ? 0 : result.status == "waiting" ? 3 : 1;
 			}
 		}
 		else if (options.command == "mcp")
