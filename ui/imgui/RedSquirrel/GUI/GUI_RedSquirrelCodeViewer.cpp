@@ -318,41 +318,76 @@ namespace redsquirrel
 	void GUI_RedSquirrelCodeViewer::DrawTab(const RedSquirrelTheme& theme, CodeTab& tab)
 	{
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
-		// The file, then what can be done with it, as plain labelled buttons.
-		if (codeFont != nullptr)
+		// One toolbar under the Atlas's path: the views on the left, what can be done with the file on the right, all
+		// the same height. The path itself is the Atlas's breadcrumb; the file's name heads the summary.
+		static const char* const views[] = { "Summary", "Code" };
+		static const char* const documentViews[] = { "Read", "Source" };
+		int view = tab.view;
+		if (SegmentedControl(theme, "##view", IsDocument(tab.relPath) ? documentViews : views, 2, &view) && view != tab.view)
+			Go(tab, view == 1 ? "code:" + std::to_string(tab.highlightLine) : std::string());
+		const float toolbarTop = ImGui::GetItemRectMin().y;
+		const float toolbarHeight = ImGui::GetItemRectSize().y;
+		// Buttons as tall as the views beside them.
+		const float buttonPadY = (toolbarHeight - ImGui::GetFontSize()) * 0.5f;
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(theme.metrics.Space(3), buttonPadY));
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(8.0f));
+		const auto placeOnRow = [&](float x)
 		{
-#if IMGUI_VERSION_NUM >= 19200
-			ImGui::PushFont(codeFont, 0.0f);
-#else
-			ImGui::PushFont(codeFont);
-#endif
+			ImGui::SameLine(x);
+			ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, toolbarTop));
+		};
+		if (tab.view == 1)
+		{
+			placeOnRow(0.0f);
+			if (ImGui::Button(showOutline ? ICON_FA_LIST "  Hide the list" : ICON_FA_LIST "  In this file"))
+				showOutline = !showOutline;
 		}
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(tab.relPath.c_str());
-		if (codeFont != nullptr)
-			ImGui::PopFont();
-		if (!tab.rows.empty())
+		if (ImGui::GetTime() - copiedAt < 3.0)
 		{
-			ImGui::SameLine();
-			ImGui::TextColored(muted, "%d lines", static_cast<int>(tab.rows.size()));
+			placeOnRow(0.0f);
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied: paste it into M365 Copilot Chat");
 		}
-		if (showInAtlas && !go)
+
+		// The actions, right-aligned: measured first so the row ends at the panel's edge.
+		const bool withAtlasButton = showInAtlas && !go;
+		const bool withChat = RedSquirrelCapabilities::Chat();
+		const bool withHandoff = !withChat && RedSquirrelCapabilities::Handoff();
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const auto buttonWidth = [&](const char* label) { return (ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f); };
+		const char* const atlasLabel = ICON_FA_MAP "  Show in Atlas";
+		const char* const askLabel = ICON_FA_COMMENTS "  Ask about this file";
+		const char* const pinLabel = ICON_FA_THUMBTACK "##pin";
+		const char* const copilotLabel = ICON_FA_CLIPBOARD "  Copy for Copilot";
+		const char* const pathLabel = ICON_FA_LINK "##copyPath";
+		float actionsWidth = buttonWidth(pathLabel);
+		int actionCount = 1;
+		if (withAtlasButton) { actionsWidth += buttonWidth(atlasLabel); ++actionCount; }
+		if (withChat) { actionsWidth += buttonWidth(askLabel) + buttonWidth(pinLabel); actionCount += 2; }
+		if (withHandoff) { actionsWidth += buttonWidth(copilotLabel); ++actionCount; }
+		actionsWidth += style.ItemSpacing.x * static_cast<float>(actionCount - 1);
+		const float actionsX = ImGui::GetContentRegionMax().x - actionsWidth;
+		placeOnRow((std::max)(actionsX, ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + style.ItemSpacing.x));
+		if (withAtlasButton)
 		{
-			if (ImGui::Button(ICON_FA_MAP "  Show in Atlas"))
+			if (ImGui::Button(atlasLabel))
 				showInAtlas(tab.relPath);
-			ImGui::SameLine();
+			placeOnRow(0.0f);
 		}
-		if (RedSquirrelCapabilities::Chat())
+		if (withChat)
 		{
-			if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this file"))
+			if (ImGui::Button(askLabel))
 				chat.Prefill("Explain what " + tab.relPath + " does and how it fits in.");
-			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_THUMBTACK "  Pin to chat"))
+			placeOnRow(0.0f);
+			if (ImGui::Button(pinLabel))
 				chat.PinFile(tab.relPath);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Give this file to the chat as context");
+			placeOnRow(0.0f);
 		}
-		else if (RedSquirrelCapabilities::Handoff())
+		if (withHandoff)
 		{
-			if (ImGui::Button(ICON_FA_COPY "  Copy for Copilot"))
+			if (StatusChip(theme, copilotLabel, Token::Accent))
 			{
 				std::string context = "File: " + tab.relPath + "\n";
 				if (!tab.map.headline.empty())
@@ -368,29 +403,15 @@ namespace redsquirrel
 			}
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Copies the question and what RedSquirrel found, to paste into M365 Copilot Chat. Nothing is sent from here.");
-			if (ImGui::GetTime() - copiedAt < 3.0)
-			{
-				ImGui::SameLine();
-				ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "Copied: paste it into M365 Copilot Chat");
-			}
+			placeOnRow(0.0f);
 		}
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Give this file to the chat as context");
-		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_COPY "  Copy path"))
+		if (ImGui::Button(pathLabel))
 			ImGui::SetClipboardText(tab.relPath.c_str());
-		ImGui::SameLine();
-		static const char* const views[] = { "Summary", "Code" };
-		static const char* const documentViews[] = { "Read", "Source" };
-		int view = tab.view;
-		if (SegmentedControl(theme, "##view", IsDocument(tab.relPath) ? documentViews : views, 2, &view) && view != tab.view)
-			Go(tab, view == 1 ? "code:" + std::to_string(tab.highlightLine) : std::string());
-		if (tab.view == 1)
-		{
-			ImGui::SameLine();
-			if (ImGui::Button(showOutline ? ICON_FA_LIST "  Hide the list" : ICON_FA_LIST "  In this file"))
-				showOutline = !showOutline;
-		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Copy the path: %s", tab.relPath.c_str());
+		ImGui::PopStyleVar(2);
+		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetCursorStartPos().x, toolbarTop + toolbarHeight + theme.metrics.Space(2)));
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));
 
 		if (tab.loading)
 		{
@@ -456,7 +477,7 @@ namespace redsquirrel
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 		if (!tab.picked.Has())
 		{
-			ImGui::TextColored(muted, "Click a line, or drag over several, to ask about them.");
+			ImGui::TextColored(muted, RedSquirrelCapabilities::Chat() ? "Click a line, or drag over several, to ask about them." : "Click a line, or drag over several, to copy them for Copilot.");
 			return;
 		}
 		const std::string range = tab.picked.first == tab.picked.last ? "line " + std::to_string(tab.picked.first)
@@ -804,17 +825,26 @@ namespace redsquirrel
 		if (tab.map.callingFiles > 0)
 			subtitle += (subtitle.empty() ? "" : " · ") + std::string("called from ") + std::to_string(tab.map.callingFiles) + " other files";
 		ImGui::TextColored(muted, "%s", subtitle.c_str());
-		std::string sentence = tab.map.headline;
-		if (sentence.empty())
-			for (const std::string& each : tab.page.sentences)
-				sentence += (sentence.empty() ? "" : " ") + each;
-		if (!sentence.empty())
+		// What it does: the file's own opening comment first, as its author wrote it, then what RedSquirrel read
+		// from the code. Each says where it came from, so a written summary can later replace the comment.
+		std::string facts;
+		for (const std::string& each : tab.page.sentences)
+			facts += (facts.empty() ? "" : " ") + each;
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		if (!tab.map.headline.empty())
 		{
+			DrawMarkdown(theme, ParseMarkdown(tab.map.headline), width, codeFont);
+			ImGui::TextColored(muted, ICON_FA_QUOTE_LEFT "  From the file's opening comment");
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		}
+		if (!facts.empty())
+		{
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
-			DrawMarkdown(theme, ParseMarkdown(sentence), width, codeFont);
+			DrawMarkdown(theme, ParseMarkdown(facts), width, codeFont);
 			ImGui::PopStyleColor();
 		}
+		if (tab.map.headline.empty())
+			ImGui::TextColored(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
 
 		// Who uses it and what it uses, side by side when there is room.
