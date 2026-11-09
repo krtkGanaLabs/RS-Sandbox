@@ -219,6 +219,8 @@ namespace redsquirrel
 	std::string AtlasPageToMarkdown(const AtlasPage& page)
 	{
 		const auto link = [](const AtlasRow& row) {
+			if (row.kind == "note")
+				return row.label;
 			if (!row.relPath.empty())
 				return ("[" + row.label + "](" + row.relPath + (row.line > 0 ? "#L" + std::to_string(row.line) : std::string()) + ")");
 			return ("`" + row.label + "`");
@@ -379,10 +381,10 @@ namespace redsquirrel
 			return figure;
 		}
 		const std::string kind = Trim(lines[first]);
-		bool sideways = false;
-		if (kind.rfind("flowchart", 0) == 0 || kind.rfind("graph", 0) == 0)
-			sideways = kind.find("LR") != std::string::npos || kind.find("RL") != std::string::npos;
-		else
+		// Drawn left to right whatever the source says: the canvas runs its lines from a box's right side to the
+		// next box's left side, so top-to-bottom charts would bend every line.
+		const bool sideways = true;
+		if (kind.rfind("flowchart", 0) != 0 && kind.rfind("graph", 0) != 0)
 		{
 			error = "only flowcharts are drawn here";
 			return figure;

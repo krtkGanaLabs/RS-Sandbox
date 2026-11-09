@@ -19,8 +19,8 @@ TEST(RedSquirrelNotes, AFlowchartBecomesBoxesInLayers)
 	ASSERT_EQ(figure.edges.size(), 3u);
 	EXPECT_EQ(figure.edges[1].label, "yes");
 	EXPECT_TRUE(figure.edges[2].dashed);
-	EXPECT_LT(figure.nodes[0].y, figure.nodes[1].y);   // top to bottom
-	EXPECT_LT(figure.nodes[1].y, figure.nodes[2].y);
+	EXPECT_LT(figure.nodes[0].x, figure.nodes[1].x);   // in layers, left to right
+	EXPECT_LT(figure.nodes[1].x, figure.nodes[2].x);
 	MermaidFigure("sequenceDiagram\n  A->>B: hi\n", error);
 	EXPECT_NE(error, "");   // shown as code instead
 }

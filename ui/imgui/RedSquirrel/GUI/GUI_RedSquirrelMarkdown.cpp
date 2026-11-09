@@ -6,7 +6,11 @@
 #include <cfloat>
 #include <string>
 
+#include <map>
+
+#include "GUI_RedSquirrelGraphCanvas.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "RedSquirrelNotes.h"
 #include "IconsFontAwesome7.h"
 
 namespace redsquirrel
@@ -103,6 +107,42 @@ namespace redsquirrel
 			const float height = y - origin.y + lineHeight;
 			ImGui::Dummy(ImVec2(width, height));
 			return height;
+		}
+
+		// A Mermaid flowchart drawn as boxes and arrows, the same canvas as the Atlas pictures; false when it is
+		// another kind of diagram, so the code is shown instead. Figures are kept by their text.
+		bool DrawMermaid(const RedSquirrelTheme& theme, const MarkdownBlock& block, float width)
+		{
+			struct Drawn
+			{
+				GraphFigure figure;
+				GraphView view;
+				std::string error;
+			};
+			static std::map<std::string, Drawn> drawn;
+			auto found = drawn.find(block.code);
+			if (found == drawn.end())
+			{
+				if (drawn.size() > 64)
+					drawn.clear();
+				Drawn fresh;
+				fresh.figure = MermaidFigure(block.code, fresh.error);
+				found = drawn.emplace(block.code, std::move(fresh)).first;
+			}
+			if (!found->second.error.empty())
+				return false;
+			float lowest = 0.0f;
+			float highest = 0.0f;
+			for (const GraphNode& node : found->second.figure.nodes)
+			{
+				lowest = (std::min)(lowest, node.y);
+				highest = (std::max)(highest, node.y);
+			}
+			const float height = (std::min)(theme.metrics.Scaled(520.0f), theme.metrics.Scaled(highest - lowest + 140.0f));
+			ImGui::PushID(block.code.c_str());
+			DrawGraphCanvas(theme, found->second.figure, found->second.view, ImVec2(width, height), false);
+			ImGui::PopID();
+			return true;
 		}
 
 		void DrawCode(const RedSquirrelTheme& theme, const MarkdownBlock& block, size_t index, ImFont* codeFont)
@@ -234,6 +274,8 @@ namespace redsquirrel
 				ImGui::Separator();
 				break;
 			case BlockKind::Code:
+				if (block.language == "mermaid" && DrawMermaid(theme, block, width))
+					break;
 				DrawCode(theme, block, index, codeFont);
 				break;
 			default:
