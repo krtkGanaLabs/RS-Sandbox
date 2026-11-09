@@ -936,6 +936,30 @@ namespace redsquirrel
 					openTrace(entry.traceId);
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("What it did: steps, tools and time");
+				// The run's tokens and model calls; the tooltip lists them per step.
+				if (const RunTrace* trace = feed.Trace(entry.traceId); trace != nullptr && trace->usage.input + trace->usage.output > 0)
+				{
+					int calls = 0;
+					for (const NodeTokens& step : trace->nodeTokens)
+						calls += step.calls;
+					const auto compact = [](int count) {
+						return (count >= 1000 ? std::to_string(count / 1000) + "." + std::to_string(count % 1000 / 100) + "K" : std::to_string(count));
+					};
+					ImGui::SameLine();
+					const std::string chip = std::string(ICON_FA_COINS "  ") + compact(trace->usage.input + trace->usage.output) + " tokens" +
+						(calls > 0 ? " · " + std::to_string(calls) + (calls == 1 ? " call" : " calls") : std::string());
+					ChipButton(theme, (chip + "##tokens").c_str());
+					if (ImGui::IsItemHovered())
+					{
+						ImGui::BeginTooltip();
+						ImGui::Text("%d in, %d out%s", trace->usage.input, trace->usage.output,
+							trace->usage.cacheRead > 0 ? (", " + std::to_string(trace->usage.cacheRead) + " from cache").c_str() : "");
+						for (const NodeTokens& step : trace->nodeTokens)
+							ImGui::TextDisabled("%s: %d in, %d out, %d %s", step.name.c_str(), step.usage.input, step.usage.output, step.calls,
+								step.calls == 1 ? "call" : "calls");
+						ImGui::EndTooltip();
+					}
+				}
 				ImGui::PopID();
 			}
 			// What it went through, quietly: "Thinking · Planning · Building", the current step in the accent colour.

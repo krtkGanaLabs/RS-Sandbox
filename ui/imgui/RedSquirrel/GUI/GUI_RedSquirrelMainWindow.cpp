@@ -241,6 +241,7 @@ namespace redsquirrel
 		const RunTrace* trace = chat.Trace(traceId);
 		if (trace == nullptr)
 		{
+			tracePanel.LoadTokens({});
 			tracePanel.Load(traceId, false, "This run's steps were not seen in this session.", {}, {});
 			return;
 		}
@@ -250,6 +251,10 @@ namespace redsquirrel
 		const std::string summary = "Flow: " + trace->flow + "   Status: " + trace->status + "   Time: " + std::to_string(trace->totalMs) +
 			" ms   Tokens: " + std::to_string(trace->usage.input) + " in, " + std::to_string(trace->usage.output) + " out" +
 			(trace->usage.cacheRead > 0 ? ", " + std::to_string(trace->usage.cacheRead) + " from cache" : "");
+		std::vector<TraceTokenRow> tokens;
+		for (const NodeTokens& step : trace->nodeTokens)
+			tokens.push_back({ step.name, step.usage.input, step.usage.output, step.usage.cacheRead, step.calls });
+		tracePanel.LoadTokens(std::move(tokens));
 		tracePanel.Load(traceId, true, {}, steps, summary);
 	}
 
