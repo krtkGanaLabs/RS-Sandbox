@@ -393,7 +393,7 @@ namespace redsquirrel
 			const auto loaded = pages.find(key);
 			std::string label = loaded != pages.end() && !loaded->second.title.empty() ? loaded->second.title : key.substr(key.find(':') + 1);
 			if (key.rfind("overview:", 0) == 0)
-				label = ICON_FA_HOUSE "  Home";
+				label = ICON_FA_MAP "  Overview";   // the house is the app's Home, in the header
 			else if (key.rfind("note:", 0) == 0)
 				label = ICON_FA_BOOKMARK "  " + NoteTitle(key.substr(5));
 			if (label.size() > 32)
@@ -431,7 +431,7 @@ namespace redsquirrel
 		Tab* tab = Active();
 		(void)tab;   // back and forward sit in the side bar, for the whole app
 		// Home: the repository's page in this tab; with Ctrl, in a new tab.
-		if (ImGui::Button(ICON_FA_HOUSE "##home"))
+		if (ImGui::Button(ICON_FA_MAP "##home"))
 		{
 			if (ImGui::GetIO().KeyCtrl)
 			{
@@ -443,7 +443,7 @@ namespace redsquirrel
 				Navigate(Key("overview", ""));
 		}
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Home: the repository's page. Ctrl+click opens it in a new tab.");
+			ImGui::SetTooltip("Overview: the repository's page. Ctrl+click opens it in a new tab.");
 		ImGui::SameLine();
 		// Where you are: overview › module › file › class › function. Each step opens its page in this tab.
 		const AtlasPage* page = Page(Current());

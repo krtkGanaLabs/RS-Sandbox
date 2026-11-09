@@ -390,7 +390,7 @@ namespace redsquirrel
 					ImGui::SameLine();
 				}
 				ImGui::BeginDisabled(editsChanged || checked == nullptr);
-				if (IconButton("##check", ICON_FA_HOUSE, editsChanged ? "Save first, then check" : "Send a tiny request to check address, key and model")
+				if (IconButton("##check", ICON_FA_PLUG_CIRCLE_CHECK, editsChanged ? "Save first, then check" : "Send a tiny request to check address, key and model")
 					&& checked != nullptr)
 				{
 					checked->state = StatusState::Checking;

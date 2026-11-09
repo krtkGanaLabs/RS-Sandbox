@@ -148,7 +148,7 @@ namespace redsquirrel
 				Select(what, id);
 			ImGui::PopID();
 		};
-		if (NavRow(theme, "##home", ICON_FA_HOUSE, "Overview", nullptr, kind == Kind::None))
+		if (NavRow(theme, "##home", ICON_FA_TABLE_CELLS_LARGE, "Overview", nullptr, kind == Kind::None))
 			Select(Kind::None, "");
 		const std::vector<PromptContext> contexts = Contexts().List();
 		const auto contextRows = [&](bool team) {
