@@ -79,10 +79,36 @@ namespace redsquirrel
 		});
 		// A code name in the chat (or anywhere Markdown is drawn) opens in the side panel, in its own tab.
 		SetInlineCodeAction([this](const std::string& name) { atlas.OpenName(name); });
+		// A [link] in any Markdown: an Atlas page key or a repository file opens in the Atlas; a web address is copied.
+		SetLinkAction([this](const std::string& target)
+		{
+			if (target.rfind("http", 0) == 0 || target.rfind("mailto:", 0) == 0)
+			{
+				ImGui::SetClipboardText(target.c_str());
+				return;
+			}
+			if (target.empty() || target[0] == '#')
+				return;
+			if (target.rfind("note:", 0) == 0 || target.rfind("team:", 0) == 0 || target.rfind("overview:", 0) == 0)
+			{
+				ShowPlace(0);
+				atlas.OpenPage(target);
+				return;
+			}
+			std::string relPath = target.substr(0, target.find('#'));
+			if (relPath.rfind("./", 0) == 0)
+				relPath = relPath.substr(2);
+			ShowPlace(0);
+			atlas.Open("file", relPath);
+		});
 		// A picture line in any Markdown (a note, a chat, an exported page) shows the screenshot as a card.
 		SetImageDrawer([this](const RedSquirrelTheme& current, const std::string& path, const std::string& alt, float width)
 		{
-			return screenshots.DrawImage(current, path, alt, width);
+			// A path in a document is from the repository's root; a screenshot's is whole.
+			std::filesystem::path file(path);
+			if (file.is_relative() && bridge.Session().IsOpen())
+				file = std::filesystem::path(bridge.Session().Root()) / file;
+			return screenshots.DrawImage(current, file.generic_string(), alt, width);
 		});
 		navigator.SetOpenAtlas([this]
 		{

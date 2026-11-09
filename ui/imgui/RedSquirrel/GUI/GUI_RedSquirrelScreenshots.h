@@ -26,6 +26,8 @@ namespace redsquirrel
 		};
 
 		static std::filesystem::path Folder();
+		// The newest screenshot's path for a picture line, looked up at most once a second; empty when there is none.
+		static std::string NewestShot();
 		static bool CopyOn();   // the toggle: copy each shot as Markdown (agents can take shots and set it too)
 		// A file name for a shot of `panel` taken now.
 		static std::filesystem::path NewFile(const std::string& panel);
@@ -59,6 +61,7 @@ namespace redsquirrel
 			int width = 0;
 			int height = 0;
 			bool missing = false;
+			bool picture = false;   // a document's picture, not a screenshot
 		};
 		const Thumbnail& Load(const std::filesystem::path& file);
 		void DrawPanel(const RedSquirrelTheme& theme, const RedSquirrelTheme& placeTheme);

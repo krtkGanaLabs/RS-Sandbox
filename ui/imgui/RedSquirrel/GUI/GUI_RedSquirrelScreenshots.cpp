@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelScreenshots.h"
+#include "GUI_RedSquirrelPictureFile.h"
 
 #include <algorithm>
 #include <chrono>
@@ -40,6 +41,21 @@ namespace redsquirrel
 		{
 			return ("![" + file.stem().string() + "](" + file.generic_string() + ")");
 		}
+	}
+
+	std::string GUI_RedSquirrelScreenshots::NewestShot()
+	{
+		static std::string newest;
+		static double lookedAt = -10.0;
+		if (ImGui::GetTime() - lookedAt < 1.0)
+			return newest;
+		lookedAt = ImGui::GetTime();
+		newest.clear();
+		std::error_code error;
+		for (const auto& entry : std::filesystem::directory_iterator(Folder(), error))
+			if (entry.path().extension() == ".png" && entry.path().filename().string() > std::filesystem::path(newest).filename().string())
+				newest = entry.path().generic_string();
+		return newest;
 	}
 
 	std::filesystem::path GUI_RedSquirrelScreenshots::Folder()
@@ -155,7 +171,24 @@ namespace redsquirrel
 		if (!stream.read(magic, 4) || std::string(magic, 4) != "RST1" || !stream.read(reinterpret_cast<char*>(&width), 4)
 			|| !stream.read(reinterpret_cast<char*>(&height), 4) || width == 0 || height == 0 || width > 2048 || height > 2048)
 		{
-			thumbnail.missing = true;
+			// Not a screenshot with its thumbnail: any picture a document points at, read from the file itself.
+			std::vector<unsigned char> rgba;
+			int pictureWidth = 0;
+			int pictureHeight = 0;
+			if (!ReadPictureFile(file, 1280, rgba, pictureWidth, pictureHeight))
+			{
+				thumbnail.missing = true;
+				return thumbnail;
+			}
+			ImTextureData* texture = IM_NEW(ImTextureData)();
+			texture->Create(ImTextureFormat_RGBA32, pictureWidth, pictureHeight);
+			std::copy(rgba.begin(), rgba.end(), texture->Pixels);
+			texture->UseColors = true;
+			ImGui::RegisterUserTexture(texture);
+			thumbnail.texture = texture;
+			thumbnail.width = pictureWidth;
+			thumbnail.height = pictureHeight;
+			thumbnail.picture = true;
 			return thumbnail;
 		}
 		std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
@@ -204,7 +237,7 @@ namespace redsquirrel
 		if (ImGui::IsItemClicked())
 			ImGui::SetClipboardText(path.c_str());
 		ImGui::SetCursorScreenPos(ImVec2(min.x + padding, min.y + padding + height + theme.metrics.Scaled(4.0f)));
-		ImGui::TextDisabled("%s  %s", ICON_FA_CAMERA, alt.empty() ? std::filesystem::path(path).stem().string().c_str() : alt.c_str());
+		ImGui::TextDisabled("%s  %s", thumbnail.picture ? ICON_FA_IMAGE : ICON_FA_CAMERA, alt.empty() ? std::filesystem::path(path).stem().string().c_str() : alt.c_str());
 		ImGui::SetCursorScreenPos(ImVec2(min.x, max.y + theme.metrics.Scaled(6.0f)));
 		ImGui::Dummy(ImVec2(0.0f, 0.0f));
 		return true;
