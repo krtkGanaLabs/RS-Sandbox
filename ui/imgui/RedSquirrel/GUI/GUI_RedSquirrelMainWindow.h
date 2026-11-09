@@ -96,6 +96,8 @@ namespace redsquirrel
 		float glideVelocity = 0.0f;     // pixels a second, slowing down   // brought to front once, after the windows are drawn
 		std::string gitRepoId;        // the repository the branch below belongs to
 		std::string branch;
+		std::string lastFailure;     // a request that failed outright (an exception in the core): shown in the header a while
+		double lastFailureUntil = 0.0;
 		int uncommitted = 0;
 		bool showChat = true;
 		bool showNavigator = true;

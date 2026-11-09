@@ -143,6 +143,12 @@ namespace redsquirrel
 		}
 		for (const Event& event : bridge.PollEvents())
 		{
+			// A request that threw comes back as a failed Health event no panel waits for: say it, so it is not lost.
+			if (event.type == EventType::Health && !event.ok)
+			{
+				lastFailure = event.error;
+				lastFailureUntil = ImGui::GetTime() + 12.0;
+			}
 			settings.OnEvent(event);
 			chat.OnEvent(event);
 			navigator.OnEvent(event);
@@ -311,6 +317,9 @@ namespace redsquirrel
 			if (repository != nullptr)
 				status = navigator.Index().running ? navigator.Index().Describe()
 					: std::to_string(repository->files) + " files  ·  " + std::to_string(repository->symbols) + " symbols";
+			const bool failing = !lastFailure.empty() && ImGui::GetTime() < lastFailureUntil;
+			if (failing)
+				status = ICON_FA_TRIANGLE_EXCLAMATION "  A request failed";
 			const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
 			const char* modeLabel = offline ? ICON_FA_PLUG_CIRCLE_XMARK "  Offline" : ICON_FA_PLUG "  Connected";
 			// Measured last frame: icon widths and padding differ by font.
@@ -328,7 +337,9 @@ namespace redsquirrel
 				ImGui::SameLine(0.0f, gap * 1.4f);
 				ImGui::SetCursorPosY(frameY);
 				ImGui::AlignTextToFramePadding();
-				TextColoredWrapped(muted, "%s", status.c_str());
+				TextColoredWrapped(failing ? ToVec4(current.Get(Token::Error)) : muted, "%s", status.c_str());
+				if (failing && ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s\nThe log has the details.", lastFailure.c_str());
 			}
 			divider();
 			ImGui::SetCursorPosY(frameY);
