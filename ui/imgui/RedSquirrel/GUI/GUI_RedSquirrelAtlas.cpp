@@ -416,8 +416,14 @@ namespace redsquirrel
 				label = ICON_FA_BOOKMARK "  " + NoteTitle(key.substr(5));
 			else if (key.rfind("team:", 0) == 0)
 				label = ICON_FA_USERS "  " + NoteTitle(key.substr(5), true);
-			if (label.size() > 32)
-				label = "..." + label.substr(label.size() - 29);
+			const bool titled = key.rfind("note:", 0) == 0 || key.rfind("team:", 0) == 0;
+			if (label.size() > 32)   // a path keeps its file name, a title keeps its start and its icon
+			{
+				size_t cut = titled ? 29 : label.size() - 29;
+				while (cut > 0 && (static_cast<unsigned char>(label[cut]) & 0xC0) == 0x80)
+					--cut;   // never inside a UTF-8 letter
+				label = titled ? label.substr(0, cut) + "..." : "..." + label.substr(cut);
+			}
 			label += "###tab" + std::to_string(tab.id);
 			bool open = true;
 			const ImGuiTabItemFlags flags = selectActive && tab.id == activeTab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
