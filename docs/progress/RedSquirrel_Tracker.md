@@ -1,6 +1,6 @@
 # RedSquirrel tracker
 
-Every commit since the start, 410 in all, from `cfe583f` (2026-11-06) to `2fd4ff9` (2026-11-09). Generated from git by `tools/tracker/tracker.py` (`python tools/tracker/tracker.py . docs/progress/RedSquirrel_Tracker.md`); the Windows column is then filled in by hand, so regenerate before ticking, not after.
+Every commit since the start, 431 in all, from `cfe583f` (2026-11-06) to `e2b037d` (2026-11-09). Generated from git by `tools/tracker/tracker.py` (`python tools/tracker/tracker.py . docs/progress/RedSquirrel_Tracker.md`); the Windows column is then filled in by hand, so regenerate before ticking, not after.
 
 ## How to read it
 
@@ -16,12 +16,12 @@ Every commit since the start, 410 in all, from `cfe583f` (2026-11-06) to `2fd4ff
 | --- | ---: | ---: | ---: | ---: |
 | Build, tests and upkeep | 13 | 4 | 0 | 4 |
 | Core and commands | 135 | 93 | 0 | 116 |
-| Window (ImGui) | 228 | 49 | 179 | 217 |
-| Other | 12 | 5 | 0 | 12 |
+| Window (ImGui) | 243 | 50 | 194 | 230 |
+| Other | 15 | 8 | 0 | 15 |
 | APACE | 6 | 0 | 0 | 4 |
-| Documents | 14 | 0 | 0 | 0 |
-| Git tools | 2 | 0 | 0 | 2 |
-| **All** | **410** | **151** | **179** | **355** |
+| Documents | 16 | 0 | 0 | 0 |
+| Git tools | 3 | 0 | 0 | 3 |
+| **All** | **431** | **155** | **194** | **372** |
 
 ## By day
 
@@ -30,7 +30,7 @@ Every commit since the start, 410 in all, from `cfe583f` (2026-11-06) to `2fd4ff
 | 2026-11-06 | 32 | Cairn imported as the base; the Python prototype trimmed (tree-sitter only, standard-library records); the C++ core started. |
 | 2026-11-07 | 141 | RSCore in C++: storage, index, graph, retrieval, flows, commands, providers; Python removed; the ImGui app rewired to the core. |
 | 2026-11-08 | 119 | The window rebuilt: one reader, Atlas pages, header and side bar, the squirrel; reviews, memory, local models; the APACE variant project and RS Guard findings. |
-| 2026-11-09 | 118 | Atlas written by a model, prompt and context cards, offline meaning search with three test rounds, linked panels, workspace pill, camera and agent hooks, mode pill and / palette, the layout grid, the hook audit, import into the Atlas. |
+| 2026-11-09 | 139 | Atlas written by a model, prompt and context cards, offline meaning search with three test rounds, linked panels, workspace pill, camera and agent hooks, mode pill and / palette, the layout grid, the hook audit, import into the Atlas. |
 
 ## 2026-11-06
 
@@ -469,3 +469,24 @@ Atlas written by a model, prompt and context cards, offline meaning search with 
 | 408 | `d749a15` | feat(memory): add import_page: a Markdown page into the Atlas, personal or team, bundles split into pages | Window (ImGui) | ✓ | ✓ | to do |
 | 409 | `f92114b` | feat(atlas): add an Import menu (clipboard or file, for me or the team) and show the team's pages | Window (ImGui) | — | ✓ | to do |
 | 410 | `2fd4ff9` | docs(progress): add the tracker of every commit since the start, by day and area, with tests and the Windows hand check | Documents | — | — | n/a |
+| 411 | `d16a230` | fix(memory): name the imported page by its title and its team: key | Window (ImGui) | — | ✓ | to do |
+| 412 | `4ee50f4` | fix(markdown): join a wrapped list line to its item instead of starting a paragraph | Other | ✓ | — | to do |
+| 413 | `b426966` | fix(ui): fit short table columns to their widest cell so headers and hashes are not clipped | Window (ImGui) | — | ✓ | to do |
+| 414 | `ca3490b` | fix(atlas): cut long note tab titles at the end so the icon and start stay | Window (ImGui) | — | ✓ | to do |
+| 415 | `15bb842` | docs(progress): mark the Windows hand check as 'to do' in text the app's font can draw | Documents | — | — | n/a |
+| 416 | `07d6c45` | docs(atlas): add the design decisions as the first team page | Window (ImGui) | — | ✓ | n/a |
+| 417 | `a91ba50` | fix(atlas): wrap the Import panel's hint on its own line inside the panel | Window (ImGui) | — | ✓ | to do |
+| 418 | `170049b` | feat(review): tell agents which formatting the Atlas draws when they write a page | Window (ImGui) | — | ✓ | to do |
+| 419 | `a97846b` | feat(notes): edit notes in place and keep pictures and links of imported files pointing at the same files | Other | ✓ | — | to do |
+| 420 | `8f02190` | feat(markdown): draw colours, highlights, strikes, links, callouts, task lists, line breaks and coloured code | Other | ✓ | — | to do |
+| 421 | `95fedf7` | feat(ui): show repository pictures in pages and open links in the Atlas | Window (ImGui) | — | ✓ | to do |
+| 422 | `9aaee62` | feat(ui): add a Markdown editor with a formatting row on hover for notes, team pages and memory cards | Window (ImGui) | — | ✓ | to do |
+| 423 | `2d844b7` | docs(design): show the design decisions with pictures, callouts, status colours and open tasks | Window (ImGui) | — | ✓ | n/a |
+| 424 | `3f5906e` | feat(git): list branches, fetch, and make a local branch without switching to it | Git tools | — | — | to do |
+| 425 | `e91efba` | feat(flows): add Value and Subflow steps, flow sections, and a Start that asks for a branch or a file | Window (ImGui) | — | ✓ | to do |
+| 426 | `fada0bb` | feat(flows): add ready-made flows by section and check that every change waits for an approval | Window (ImGui) | ✓ | ✓ | to do |
+| 427 | `e865193` | feat(flows): let agents read, check and save flows; run_flow walks sub-flows and stops at approvals | Window (ImGui) | — | ✓ | to do |
+| 428 | `d7b73dd` | feat(ui): fold flows into sections, add a node-shaped add menu, Subflow steps and a branch list to run | Window (ImGui) | — | ✓ | to do |
+| 429 | `60d7e72` | feat(chat): run flows without a model step from the mode pill offline, and start a chat when a pin has none | Window (ImGui) | — | ✓ | to do |
+| 430 | `0bc305b` | refactor(ui): remove bridge events and options nothing uses | Window (ImGui) | — | ✓ | to do |
+| 431 | `e2b037d` | docs: record the flow library, close the hook audit and update the design decisions | Documents | — | — | n/a |
