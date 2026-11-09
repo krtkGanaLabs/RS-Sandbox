@@ -726,7 +726,7 @@ namespace redsquirrel
 				usedBy.note = usedBy.rows.empty() ? "Nothing outside it calls into it." : "Calls into it" + std::string(partner.empty() ? "" : " or " + FileName(partner)) + ", by file.";
 				Trim(usedBy);
 
-				Statement callees = connection.Prepare("SELECT fd.rel_path, COUNT(*), SUM(e.resolution IN ('hands_over', 'wakes')) FROM files fs "
+				Statement callees = connection.Prepare("SELECT fd.rel_path, COUNT(*), SUM(e.resolution IN ('hands_over', 'wakes')), GROUP_CONCAT(DISTINCT d.name) FROM files fs "
 					"CROSS JOIN symbols s ON s.file_id = fs.id CROSS JOIN graph_edges e ON e.src_id = s.id JOIN symbols d ON d.id = e.dst_id "
 					"JOIN files fd ON fd.id = d.file_id WHERE fs.repo_id = ?1 AND fs.rel_path IN " + unit + " AND e.repo_id = ?1 AND e.type = 'CALLS' "
 					"AND e.confidence >= ?4 AND fd.rel_path NOT IN " + unit + " GROUP BY fd.rel_path ORDER BY COUNT(*) DESC");
@@ -734,7 +734,21 @@ namespace redsquirrel
 				AtlasSection uses{ "uses", "What this file uses", "", {}, 0, "" };
 				while (callees.Step())
 				{
-					AtlasRow row = FileRow(callees.Text(0), Plural(static_cast<int>(callees.Int(1)), "call", "calls"));
+					// Why it is used: the functions it calls there, the first few by name.
+					std::string what;
+					std::size_t named = 0;
+					const std::string names = callees.Text(3);
+					for (std::size_t from = 0; from < names.size() && named < 3;)
+					{
+						const std::size_t comma = (std::min)(names.find(',', from), names.size());
+						what += (what.empty() ? "for " : ", ") + names.substr(from, comma - from);
+						++named;
+						from = comma + 1;
+					}
+					const std::size_t allNames = names.empty() ? 0 : static_cast<std::size_t>(std::count(names.begin(), names.end(), ',')) + 1;
+					if (allNames > named)
+						what += " and " + std::to_string(allNames - named) + " more";
+					AtlasRow row = FileRow(callees.Text(0), Plural(static_cast<int>(callees.Int(1)), "call", "calls") + (what.empty() ? "" : " · " + what));
 					if (callees.Int(2) > 0)
 					{
 						row.tone = "thread";
@@ -852,6 +866,41 @@ namespace redsquirrel
 				// The author's words come first; the family and the grid below already say what the structure would.
 				if (const SymbolDescription described = DescribeSymbol(database, repositoryId, root, name, minConfidence); described.source == "comment")
 					page.sentences.push_back(described.text);
+				// A thread note from the author's own words: the class's comment, or a method's, that speaks of threads or locks.
+				// Used when the index itself finds no thread hand-over below.
+				std::string commentThreadNote;
+				{
+					const auto threadSentence = [](const std::string& text)
+					{
+						static const char* const kWords[] = { "thread", "mutex", "atomic", "lock", "concurrent", "race" };
+						std::string lower = text;
+						std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+						for (const char* word : kWords)
+							if (const std::size_t at = lower.find(word); at != std::string::npos)
+							{
+								const std::size_t begin = text.rfind('.', at) == std::string::npos ? 0 : text.rfind('.', at) + 1;
+								const std::size_t end = (std::min)(text.find('.', at), text.size());
+								std::string sentence = text.substr(begin, end - begin);
+								while (!sentence.empty() && sentence.front() == ' ')
+									sentence.erase(sentence.begin());
+								return sentence;
+							}
+						return std::string();
+					};
+					std::string found;
+					std::string where;
+					if (const SymbolDescription own = DescribeSymbol(database, repositoryId, root, name, minConfidence); own.source == "comment")
+						found = threadSentence(own.text);
+					const std::vector<Definition> threadMembers = Members(name);
+					for (std::size_t index = 0; found.empty() && index < threadMembers.size() && index < 20; ++index)
+						if (const SymbolDescription member = DescribeSymbol(database, repositoryId, root, threadMembers[index].name, minConfidence); member.source == "comment")
+						{
+							found = threadSentence(member.text);
+							where = LastPart(threadMembers[index].name);
+						}
+					if (!found.empty())
+						commentThreadNote = found + (where.empty() ? "" : " (comment on " + where + ")") + ".";
+				}
 
 				// The family: bases above, derived classes below, a few steps each way.
 				std::vector<std::string> ancestors;
@@ -1004,6 +1053,8 @@ namespace redsquirrel
 						text += (text.empty() ? "" : "; ") + NameList(std::vector<std::string>(woken.begin(), woken.end())) + (woken.size() == 1 ? " waits" : " wait") + " until another thread wakes it";
 					page.banners.push_back({ "thread", "Thread", text + ". Data they share with the calling thread needs a lock or an atomic." });
 				}
+				else if (!commentThreadNote.empty())
+					page.banners.push_back({ "thread", "Thread", commentThreadNote });
 
 				AtlasSection methods{ "methods", "Methods", "", {}, 0, "" };
 				AtlasSection data{ "data", "Data", "", {}, 0, "" };
