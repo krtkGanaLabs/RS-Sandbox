@@ -577,7 +577,9 @@ namespace redsquirrel
 		const float bottom = ImGui::GetCursorPosY();
 		ImGui::SetCursorPos(ImVec2(right - switchWidth, top + (std::max)(0.0f, (bottom - top - ImGui::GetFrameHeight()) * 0.5f)));
 		const bool flipped = Switch(theme, "##value", value, enabled);
-		ImGui::SetCursorPosY((std::max)(bottom, ImGui::GetCursorPosY()));
+		const float below = (std::max)(bottom, ImGui::GetCursorPosY());
+		ImGui::SetCursorPos(ImVec2(left, below));
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));   // the row's height counts for the window around it
 		ImGui::PopID();
 		return flipped;
 	}
