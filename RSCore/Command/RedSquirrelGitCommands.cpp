@@ -87,7 +87,7 @@ namespace redsquirrel
 				if (const std::string problem = RefProblem(base) + RefProblem(head) + PathProblem(root, path); !problem.empty())
 					return CommandResult::Failed(problem);
 				// Three dots: what head added since it left base, as a pull request shows it.
-				std::vector<std::string> command = { "diff", "--no-color", "-M", arguments["stat"].get<bool>() ? "--stat" : "--unified=3",
+				std::vector<std::string> command = { "diff", "--no-color", "-M", arguments["stat"].get<bool>() ? "--stat=200" : "--unified=3",
 					base + "..." + head, "--" };
 				if (!path.empty())
 					command.push_back(path);
@@ -107,7 +107,14 @@ namespace redsquirrel
 					return CommandResult::Failed(problem);
 				const ProcessResult shown = RunProcess("git", { "-c", "core.pager=", "show", ref + ":" + path }, root);   // whole file, cut below
 				if (!shown.Succeeded())
+				{
+					// git's own words ("fatal: path ... exists on disk, but not in 'main'") said plainly.
+					if (shown.errors.find("exists on disk, but not in") != std::string::npos || shown.errors.find("does not exist in") != std::string::npos)
+						return CommandResult::Failed(path + " is not on " + ref + " (it may be new on another branch, or only on disk).");
+					if (shown.errors.find("invalid object name") != std::string::npos || shown.errors.find("unknown revision") != std::string::npos)
+						return CommandResult::Failed("No branch or commit called " + ref + ". Fetch first, or use origin/" + ref + ".");
 					return CommandResult::Failed(shown.errors.empty() ? "git show failed" : shown.errors.substr(0, 400));
+				}
 				const int start = arguments["start_line"].get<int>();
 				const int end = arguments["end_line"].get<int>() > 0 ? arguments["end_line"].get<int>() : start + 199;
 				std::istringstream lines(shown.output);
