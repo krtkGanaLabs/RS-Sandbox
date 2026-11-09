@@ -97,6 +97,62 @@ namespace redsquirrel
 		return (prompts.is_array() ? prompts : nlohmann::json::array());
 	}
 
+	nlohmann::json WorkState::ContextCards() const
+	{
+		const nlohmann::json cards = Get("contextCards");
+		return (cards.is_array() ? cards : nlohmann::json::array());
+	}
+
+	bool WorkState::HasContextCard(const std::string& key) const
+	{
+		if (key.empty())
+			return false;
+		for (const nlohmann::json& card : ContextCards())
+			if (card.value("key", "") == key)
+				return true;
+		return false;
+	}
+
+	void WorkState::AddContextCard(const std::string& title, const std::string& text, const std::string& key)
+	{
+		if (text.empty() || HasContextCard(key))
+			return;
+		nlohmann::json cards = ContextCards();
+		cards.push_back({ { "title", title }, { "text", text.substr(0, 60000) }, { "key", key } });
+		Put("contextCards", std::move(cards));
+	}
+
+	void WorkState::RemoveContextCard(std::size_t index)
+	{
+		nlohmann::json cards = ContextCards();
+		if (index < cards.size())
+			cards.erase(cards.begin() + static_cast<long>(index));
+		Put("contextCards", std::move(cards));
+	}
+
+	void WorkState::RemoveContextCardFor(const std::string& key)
+	{
+		nlohmann::json cards = ContextCards();
+		for (std::size_t index = 0; index < cards.size(); ++index)
+			if (cards[index].value("key", "") == key)
+			{
+				cards.erase(cards.begin() + static_cast<long>(index));
+				break;
+			}
+		Put("contextCards", std::move(cards));
+	}
+
+	std::string WorkState::ContextBlock() const
+	{
+		const nlohmann::json cards = ContextCards();
+		if (cards.empty())
+			return {};
+		std::string block = "## Context\n\n";
+		for (const nlohmann::json& card : cards)
+			block += "### " + card.value("title", "Context") + "\n\n" + card.value("text", "") + "\n\n";
+		return block;
+	}
+
 	nlohmann::json WorkState::Get(const std::string& name) const
 	{
 		return (blobs.contains(name) ? blobs.at(name) : nlohmann::json());

@@ -40,6 +40,14 @@ namespace redsquirrel
 		// Prompts the person sent or copied lately (a chat question, a brief for an agent), newest first, at most 20.
 		void RememberPrompt(const std::string& kind, const std::string& text);
 		nlohmann::json Prompts() const;   // [{kind, text, when}]
+		// Context cards: pages and texts that go into every brief between the headers and the brief itself, until
+		// taken out. key is what opens the source again ("symbol:x", "file:y"), empty for a card typed by hand.
+		nlohmann::json ContextCards() const;   // [{title, text, key}]
+		bool HasContextCard(const std::string& key) const;
+		void AddContextCard(const std::string& title, const std::string& text, const std::string& key);
+		void RemoveContextCard(std::size_t index);
+		void RemoveContextCardFor(const std::string& key);
+		std::string ContextBlock() const;   // the cards as Markdown, "" when there are none
 
 	private:
 		std::filesystem::path folder;

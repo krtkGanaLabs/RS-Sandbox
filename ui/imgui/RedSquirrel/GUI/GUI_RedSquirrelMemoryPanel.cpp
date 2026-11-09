@@ -322,42 +322,75 @@ namespace redsquirrel
 		nlohmann::json kept = work.Get("cards");
 		if (!kept.is_array())
 			kept = nlohmann::json::array();
-		// Three kinds, each with its own shape: a header rounds on top (it goes before everything), a footer at the
-		// bottom (after everything), a prompt all round. Headers and footers are the prompt contexts; a click opens one.
+		// Four kinds in the order a brief is built: headers (rounded on top), context cards (square, the middle), footers
+		// (rounded at the bottom), then prompts you copy yourself (rounded all round). A click opens a header or footer,
+		// opens a context card's page, or copies a prompt.
 		ImGui::Spacing();
 		SectionTitle(theme, "Your cards");
 		const std::vector<PromptContext> contexts = Contexts().List();
+		const nlohmann::json contextCards = work.ContextCards();
 		std::vector<GridCard> cards;
-		for (const PromptContext& context : contexts)
+		std::vector<std::function<void()>> clicks;
+		const auto addContext = [&](ContextPlace place)
 		{
-			GridCard card{ context.name, std::string(context.place == ContextPlace::Footer ? "footer" : "header") + (context.team ? " · team" : "")
-				+ (context.enabled ? "" : " · off"), firstLine(context.text), "", Token::Border, {} };
-			card.shape = context.place == ContextPlace::Footer ? CardShape::Footer : CardShape::Header;
-			card.fade = context.enabled ? 1.0f : 0.5f;
+			for (const PromptContext& context : contexts)
+				if (context.place == place)
+				{
+					GridCard card{ context.name, std::string(place == ContextPlace::Footer ? "footer" : "header") + (context.team ? " · team" : "")
+						+ (context.enabled ? "" : " · off"), firstLine(context.text), "", Token::Border, {} };
+					card.shape = place == ContextPlace::Footer ? CardShape::Footer : CardShape::Header;
+					card.fade = context.enabled ? 1.0f : 0.5f;
+					cards.push_back(std::move(card));
+					const std::string id = context.id;
+					clicks.push_back([this, id] { Select(Kind::Context, id); });
+				}
+		};
+		addContext(ContextPlace::Header);
+		for (const nlohmann::json& context : contextCards)
+		{
+			const std::string key = context.value("key", "");
+			GridCard card{ context.value("title", "Context"), key.empty() ? "context" : "context · page", firstLine(context.value("text", "")), "",
+				Token::Border, {} };
+			card.shape = CardShape::Context;
 			cards.push_back(std::move(card));
+			clicks.push_back([this, key] { if (!key.empty() && openKey) openKey(key); });
 		}
+		addContext(ContextPlace::Footer);
 		for (const nlohmann::json& card : kept)
-			cards.push_back({ card.value("title", "Card"), "prompt", firstLine(card.value("text", "")), "", Token::Border, {} });
-		cards.push_back({ ICON_FA_PLUS "  Add a card", "", "A header, a footer, or a prompt you reuse.", "", Token::Accent, {} });
-		const int clicked = CardGrid(theme, "##ownCards", cards, 240.0f);
-		const int firstPrompt = static_cast<int>(contexts.size());
-		if (clicked >= 0 && clicked < firstPrompt)
-			Select(Kind::Context, contexts[static_cast<std::size_t>(clicked)].id);
-		else if (clicked >= firstPrompt && clicked < firstPrompt + static_cast<int>(kept.size()))
-			copy(kept[static_cast<std::size_t>(clicked - firstPrompt)].value("text", ""));
-		else if (clicked == firstPrompt + static_cast<int>(kept.size()))
 		{
+			cards.push_back({ card.value("title", "Card"), "prompt", firstLine(card.value("text", "")), "", Token::Border, {} });
+			const std::string text = card.value("text", "");
+			clicks.push_back([&copy, text] { copy(text); });
+		}
+		cards.push_back({ ICON_FA_PLUS "  Add a card", "", "A header, a context, a footer, or a prompt you reuse. Pages join from the Atlas with "
+			ICON_FA_LAYER_GROUP ".", "", Token::Accent, {} });
+		clicks.push_back([this] {
 			cardTitle[0] = '\0';
 			cardText[0] = '\0';
 			cardKind = 0;
 			ImGui::OpenPopup("Add a card");
-		}
-		if (!kept.empty())
+		});
+		const int clicked = CardGrid(theme, "##ownCards", cards, 240.0f);
+		if (clicked >= 0)
+			clicks[static_cast<std::size_t>(clicked)]();
+		if (!kept.empty() || !contextCards.empty())
 		{
-			// Remove one: a small row under the cards, so a click on a card always copies.
+			// Take one out: a small row under the cards, so a click on a card always does its own thing.
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
 			ImGui::TextUnformatted("Remove:");
 			ImGui::PopStyleColor();
+			for (std::size_t index = 0; index < contextCards.size(); ++index)
+			{
+				ImGui::SameLine();
+				ImGui::PushID(static_cast<int>(1000 + index));
+				const bool removed = ImGui::SmallButton((ICON_FA_LAYER_GROUP " " + contextCards[index].value("title", "Context")).c_str());
+				ImGui::PopID();
+				if (removed)
+				{
+					work.RemoveContextCard(index);
+					break;
+				}
+			}
 			for (std::size_t index = 0; index < kept.size(); ++index)
 			{
 				ImGui::SameLine();
@@ -379,15 +412,18 @@ namespace redsquirrel
 		if (ImGui::BeginPopupModal("Add a card", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
 		{
 			// The kind first: it decides where the text goes.
-			static const char* const kKinds[] = { ICON_FA_NOTE_STICKY "  Prompt", ICON_FA_ARROW_UP "  Header", ICON_FA_ARROW_DOWN "  Footer" };
-			SegmentedControl(theme, "##cardKind", kKinds, 3, &cardKind);
+			static const char* const kKinds[] = { ICON_FA_NOTE_STICKY "  Prompt", ICON_FA_ARROW_UP "  Header", ICON_FA_LAYER_GROUP "  Context",
+				ICON_FA_ARROW_DOWN "  Footer" };
+			SegmentedControl(theme, "##cardKind", kKinds, 4, &cardKind);
 			TextDisabledWrapped("%s", cardKind == 0 ? "Copied with one click, wherever you need it."
 				: cardKind == 1 ? "Goes before every brief and model request, like a letterhead."
+				: cardKind == 2 ? "Goes into every brief after the headers: background the agent should know."
 				: "Goes after every brief and model request, like a signature.");
 			ImGui::Spacing();
 			ImGui::TextUnformatted("Name");
 			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::InputTextWithHint("##cardTitle", cardKind == 0 ? "Review checklist" : cardKind == 1 ? "House style" : "Close with tests",
+			ImGui::InputTextWithHint("##cardTitle", cardKind == 0 ? "Review checklist" : cardKind == 1 ? "House style" : cardKind == 2 ? "How motion is gated"
+				: "Close with tests",
 				cardTitle.data(), cardTitle.size());
 			ImGui::TextUnformatted("Text");
 			ImGui::InputTextMultiline("##cardText", cardText.data(), cardText.size(), ImVec2(-1.0f, theme.metrics.Scaled(160.0f)));
@@ -403,11 +439,13 @@ namespace redsquirrel
 					kept.push_back({ { "title", title }, { "text", std::string(cardText.data()) } });
 					work.Put("cards", kept);
 				}
+				else if (cardKind == 2)
+					work.AddContextCard(title, cardText.data(), "");
 				else
 				{
 					PromptContext context;
 					context.name = title;
-					context.place = cardKind == 1 ? ContextPlace::Header : ContextPlace::Footer;
+					context.place = cardKind == 1 ? ContextPlace::Header : ContextPlace::Footer;   // 3 is the footer
 					context.text = cardText.data();
 					Contexts().Save(context);   // yours; Share with the team from its page
 				}
@@ -476,7 +514,10 @@ namespace redsquirrel
 			if (context.enabled)
 				(context.place == ContextPlace::Footer ? footers : headers).push_back({ std::string(context.place == ContextPlace::Footer ? "Footer" : "Header")
 					+ " · " + context.name + (context.team ? " · team" : ""), context.text });
-		PromptStack(theme, headers, { "The brief", "What you asked, and what RedSquirrel found." }, footers);
+		std::vector<PromptPart> contextParts;
+		for (const nlohmann::json& card : WorkState::Instance().ContextCards())
+			contextParts.push_back({ "Context · " + card.value("title", "Context"), card.value("text", "") });
+		PromptStack(theme, headers, contextParts, { "The brief", "What you asked, and what RedSquirrel found." }, footers);
 	}
 
 	void GUI_RedSquirrelMemoryPanel::DrawNote(const RedSquirrelTheme& theme, bool shared)

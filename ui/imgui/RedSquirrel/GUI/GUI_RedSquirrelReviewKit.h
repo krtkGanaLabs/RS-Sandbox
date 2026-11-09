@@ -32,6 +32,11 @@ namespace redsquirrel
 	// What every copied brief passes through: the prompt contexts' headers and footers. Set once by the window.
 	void SetBriefWrapper(std::function<std::string(const std::string&)> wrap);
 
+	// Puts a page into every brief as a context card, or takes it out again: a small toggle beside Copy for agent.
+	// text is made only when added. Returns true when it changed.
+	bool ContextCardButton(const RedSquirrelTheme& theme, const char* id, const std::string& key, const std::string& title,
+		const std::function<std::string()>& text);
+
 	bool AgentCopyButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheKey, const BriefMaker& make,
 		const char* saveName = "brief");
 

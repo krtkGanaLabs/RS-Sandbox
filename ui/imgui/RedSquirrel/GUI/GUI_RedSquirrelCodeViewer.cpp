@@ -418,6 +418,8 @@ namespace redsquirrel
 					return brief;
 				}, "file");
 			placeOnRow(0.0f);
+			ContextCardButton(theme, "##fileContext", "file:" + relPath, relPath, [context] { return context; });
+			placeOnRow(0.0f);
 		}
 		if (ImGui::Button(pathLabel))
 			ImGui::SetClipboardText(tab.relPath.c_str());

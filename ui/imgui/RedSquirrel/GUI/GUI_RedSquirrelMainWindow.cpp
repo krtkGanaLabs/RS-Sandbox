@@ -42,8 +42,9 @@ namespace redsquirrel
 		ShowPlace(4);   // every launch starts at Home
 		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		memoryPanel.SetOpenKey([this](const std::string& key) { OpenKey(key); });
-		// Every copied brief carries the prompt contexts, team and personal, so the agent gets them each time.
-		SetBriefWrapper([this](const std::string& brief) { return memoryPanel.Contexts().Apply(brief); });
+		// Every copied brief carries the prompt contexts, team and personal, and the context cards between the headers and
+		// the brief, so the agent gets them each time.
+		SetBriefWrapper([this](const std::string& brief) { return memoryPanel.Contexts().Apply(WorkState::Instance().ContextBlock() + brief); });
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
 		// One reader for files and the Atlas: every file opens as a page of the side panel, drawn by the code panel's
 		// summary and code views, with one history per tab.

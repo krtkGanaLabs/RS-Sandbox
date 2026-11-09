@@ -176,6 +176,26 @@ namespace redsquirrel
 		BriefWrapper() = std::move(wrap);
 	}
 
+	bool ContextCardButton(const RedSquirrelTheme& theme, const char* id, const std::string& key, const std::string& title,
+		const std::function<std::string()>& text)
+	{
+		WorkState& work = WorkState::Instance();
+		const bool inContext = work.HasContextCard(key);
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(inContext ? Mix(theme.Get(Token::Surface2), theme.Get(ContextTone()), 0.45f) : theme.Get(Token::Surface2)));
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(inContext ? Token::Text : ContextTone())));
+		const bool clicked = ImGui::Button((std::string(ICON_FA_LAYER_GROUP) + std::string(id)).c_str(), ImVec2(ImGui::GetFrameHeight(), 0.0f));
+		ImGui::PopStyleColor(2);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip(inContext ? "In every brief as context. Click to take it out." : "Add this page to every brief as context (Memory, Your cards)");
+		if (!clicked)
+			return false;
+		if (inContext)
+			work.RemoveContextCardFor(key);
+		else
+			work.AddContextCard(title, text(), key);
+		return true;
+	}
+
 	bool AgentCopyButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheKey, const BriefMaker& rawMake, const char* saveName)
 	{
 		// Every brief goes through the prompt contexts, so the size shown is the size copied.

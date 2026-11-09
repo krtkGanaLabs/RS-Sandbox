@@ -1049,7 +1049,8 @@ namespace redsquirrel
 				for (std::size_t index = 0; index < page.code.size(); ++index)
 					code += page.code[index] + "\n";
 				const std::string subject = "`" + page.name + "`";
-				const float copyWidth = ImGui::CalcTextSize("Copy for agent  = 99K").x + theme.metrics.Scaled(44.0f);
+				const float copyWidth = ImGui::CalcTextSize("Copy for agent  = 99K").x + theme.metrics.Scaled(44.0f)
+					+ ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;   // and the context toggle after it
 				ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - copyWidth);
 				AgentCopyButton(theme, "##symbolCopy", page.name + "/" + std::to_string(pageText.size()) + "/" + std::to_string(code.size()),
 					[question, pageText, code, subject](bool full, bool askPage) {
@@ -1060,6 +1061,8 @@ namespace redsquirrel
 							brief += "\n" + PageRequest(subject);
 						return brief;
 					}, "symbol");
+				ImGui::SameLine();
+				ContextCardButton(theme, "##symbolContext", Key("symbol", page.name), page.title, [pageText] { return pageText; });
 			}
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));

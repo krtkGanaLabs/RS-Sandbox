@@ -120,6 +120,8 @@ namespace redsquirrel
 			return brief;
 		}, "home");
 		ImGui::SameLine();
+		ContextCardButton(theme, "##homeContext", "overview:", page.title + ": the repository", [home] { return home.substr(0, (std::min)(home.size(), std::size_t(12000))); });
+		ImGui::SameLine();
 
 		// Export: the home page alone, with the notes and reviews, or everything (each module's page too).
 		const std::vector<NoteInfo> notes = bridge.Notes(repoId).List();

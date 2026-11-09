@@ -82,7 +82,7 @@ namespace redsquirrel
 
 	// One card of a grid: a title, a muted line on the right ("595 files · library"), a sentence, and a muted
 	// last line ("NodeContext, ggml_backend_registry"). The whole card is a button.
-	enum class CardShape { Rounded, Header, Footer };
+	enum class CardShape { Rounded, Header, Footer, Context };
 
 	struct GridCard
 	{
@@ -103,10 +103,12 @@ namespace redsquirrel
 		std::string label;   // "Header · House style"
 		std::string text;
 	};
-	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const PromptPart& body, const std::vector<PromptPart>& footers);
+	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const std::vector<PromptPart>& contexts, const PromptPart& body,
+		const std::vector<PromptPart>& footers);
 	// The colours of the two kinds, shared by the cards, the stack and the flow nodes' caps.
 	Token HeaderTone();
 	Token FooterTone();
+	Token ContextTone();   // context cards: pages and texts between the headers and the brief
 
 	// How strongly the index-th of count items, newest first, is drawn: the newest at full strength, the oldest at
 	// about half, so a list of recent work reads newest to oldest at a glance.

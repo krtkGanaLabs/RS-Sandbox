@@ -714,28 +714,32 @@ namespace redsquirrel
 
 	Token HeaderTone() { return Token::Info; }
 	Token FooterTone() { return Token::SynKeyword; }
+	Token ContextTone() { return Token::Success; }
 
-	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const PromptPart& body, const std::vector<PromptPart>& footers)
+	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const std::vector<PromptPart>& contexts, const PromptPart& body,
+		const std::vector<PromptPart>& footers)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
 		const float pad = theme.metrics.Scaled(12.0f);
 		const float rounding = theme.metrics.Scaled(12.0f);
-		const std::size_t count = headers.size() + 1 + footers.size();
+		const std::size_t count = headers.size() + contexts.size() + 1 + footers.size();
 		std::size_t index = 0;
-		const auto box = [&](const PromptPart& part, int kind)   // 0 header, 1 body, 2 footer
+		const auto box = [&](const PromptPart& part, int kind)   // 0 header, 1 body, 2 footer, 3 context
 		{
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 min = ImGui::GetCursorScreenPos();
 			const float textWidth = width - pad * 2.0f;
 			const float labelHeight = ImGui::GetTextLineHeightWithSpacing();
-			const float textHeight = part.text.empty() ? 0.0f : ImGui::CalcTextSize(part.text.c_str(), nullptr, false, textWidth).y;
+			// A page as context can be long: the stack shows its start, the brief carries all of it.
+			const std::string shown = part.text.size() > 280 ? part.text.substr(0, 277) + "..." : part.text;
+			const float textHeight = shown.empty() ? 0.0f : ImGui::CalcTextSize(shown.c_str(), nullptr, false, textWidth).y;
 			const ImVec2 max(min.x + width, min.y + pad * 2.0f + labelHeight + textHeight);
 			ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
 			if (index == 0)
 				corners |= ImDrawFlags_RoundCornersTop;
 			if (index + 1 == count)
 				corners |= ImDrawFlags_RoundCornersBottom;
-			const Token tone = kind == 0 ? HeaderTone() : kind == 2 ? FooterTone() : Token::Border;
+			const Token tone = kind == 0 ? HeaderTone() : kind == 2 ? FooterTone() : kind == 3 ? ContextTone() : Token::Border;
 			const Rgba ground = kind == 1 ? theme.Get(Token::Surface0) : Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.16f);
 			drawList->AddRectFilled(min, max, ToU32(ground), rounding, corners);
 			drawList->AddRect(min, max, ToU32(theme.Get(tone)), rounding, kind == 1 ? 1.0f : 1.5f, corners);
@@ -743,8 +747,8 @@ namespace redsquirrel
 			ImGui::SetCursorScreenPos(ImVec2(min.x + pad, min.y + pad + labelHeight));
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(kind == 1 ? Token::TextMuted : Token::TextSecondary)));
-			if (!part.text.empty())
-				ImGui::TextUnformatted(part.text.c_str());
+			if (!shown.empty())
+				ImGui::TextUnformatted(shown.c_str());
 			ImGui::PopStyleColor();
 			ImGui::PopTextWrapPos();
 			ImGui::SetCursorScreenPos(ImVec2(min.x, max.y - 1.0f));   // the boxes touch: one prompt
@@ -754,6 +758,8 @@ namespace redsquirrel
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
 		for (const PromptPart& part : headers)
 			box(part, 0);
+		for (const PromptPart& part : contexts)
+			box(part, 3);
 		box(body, 1);
 		for (const PromptPart& part : footers)
 			box(part, 2);
@@ -900,12 +906,13 @@ namespace redsquirrel
 			const bool hovered = ImGui::IsItemHovered();
 			// A header card rounds on top, a footer at the bottom, each tinted in its kind's colour.
 			const ImDrawFlags corners = card.shape == CardShape::Header ? ImDrawFlags_RoundCornersTop
-				: card.shape == CardShape::Footer ? ImDrawFlags_RoundCornersBottom : ImDrawFlags_RoundCornersAll;
+				: card.shape == CardShape::Footer ? ImDrawFlags_RoundCornersBottom
+				: card.shape == CardShape::Context ? ImDrawFlags_RoundCornersNone : ImDrawFlags_RoundCornersAll;   // context sits in the middle: square
 			Rgba ground = theme.Get(Token::Surface1);
+			const Token shapeTone = card.shape == CardShape::Header ? HeaderTone() : card.shape == CardShape::Footer ? FooterTone() : ContextTone();
 			if (card.shape != CardShape::Rounded)
-				ground = Mix(ground, theme.Get(card.shape == CardShape::Header ? HeaderTone() : FooterTone()), 0.14f);
-			const Token edge = card.shape == CardShape::Rounded || card.accent != Token::Border ? card.accent
-				: card.shape == CardShape::Header ? HeaderTone() : FooterTone();
+				ground = Mix(ground, theme.Get(shapeTone), 0.14f);
+			const Token edge = card.shape == CardShape::Rounded || card.accent != Token::Border ? card.accent : shapeTone;
 			drawList->AddRectFilled(origin, ImVec2(origin.x + width, bottom),
 				faded(hovered ? Mix(ground, theme.Get(Token::Text), 0.05f) : ground), theme.metrics.Scaled(12.0f), corners);
 			drawList->AddRect(origin, ImVec2(origin.x + width, bottom), faded(theme.Get(edge)), theme.metrics.Scaled(12.0f),
