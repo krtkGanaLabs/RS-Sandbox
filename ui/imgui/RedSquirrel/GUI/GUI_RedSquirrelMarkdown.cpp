@@ -131,16 +131,22 @@ namespace redsquirrel
 			}
 			if (!found->second.error.empty())
 				return false;
+			// Sized to the picture: a few boxes get a small canvas, not a wall of empty space.
 			float lowest = 0.0f;
 			float highest = 0.0f;
+			float left = 0.0f;
+			float right = 0.0f;
 			for (const GraphNode& node : found->second.figure.nodes)
 			{
 				lowest = (std::min)(lowest, node.y);
 				highest = (std::max)(highest, node.y);
+				left = (std::min)(left, node.x);
+				right = (std::max)(right, node.x);
 			}
-			const float height = (std::min)(theme.metrics.Scaled(520.0f), theme.metrics.Scaled(highest - lowest + 140.0f));
+			const float height = (std::min)(theme.metrics.Scaled(520.0f), theme.metrics.Scaled(highest - lowest + 110.0f));
+			const float canvasWidth = (std::min)(width, theme.metrics.Scaled(right - left + 420.0f));
 			ImGui::PushID(block.code.c_str());
-			DrawGraphCanvas(theme, found->second.figure, found->second.view, ImVec2(width, height), false);
+			DrawGraphCanvas(theme, found->second.figure, found->second.view, ImVec2(canvasWidth, height), false);
 			ImGui::PopID();
 			return true;
 		}

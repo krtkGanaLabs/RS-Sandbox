@@ -58,7 +58,7 @@ namespace redsquirrel
 			}
 			view.zoom = std::clamp((std::min)(size.x / (maxX - minX + 240.0f), size.y / (maxY - minY + 120.0f)), 0.2f, 1.5f);
 			view.pan = ImVec2(-(minX + maxX) * 0.5f, -(minY + maxY) * 0.5f);
-			if (view.zoom < 0.85f)
+			if (view.zoom < 0.72f)
 			{
 				// Too big to fit readably: keep the boxes apart at full size and start at the top; drag to see the rest.
 				view.zoom = 1.0f;

@@ -522,8 +522,8 @@ namespace redsquirrel
 		for (std::size_t index = 0; index < figure.nodes.size(); ++index)
 		{
 			const int place = filled[layer[index]]++;
-			const float along = static_cast<float>(layer[index]) * (sideways ? 300.0f : 90.0f);
-			const float across = static_cast<float>(place) * (sideways ? 70.0f : 260.0f);
+			const float along = static_cast<float>(layer[index]) * (sideways ? 230.0f : 90.0f);
+			const float across = static_cast<float>(place) * (sideways ? 62.0f : 260.0f);
 			figure.nodes[index].x = sideways ? along : across;
 			figure.nodes[index].y = sideways ? across : along;
 		}
@@ -533,7 +533,7 @@ namespace redsquirrel
 			widest = (std::max)(widest, count);
 		for (std::size_t index = 0; index < figure.nodes.size(); ++index)
 		{
-			const float shift = static_cast<float>(widest - filled[layer[index]]) * 0.5f * (sideways ? 70.0f : 260.0f);
+			const float shift = static_cast<float>(widest - filled[layer[index]]) * 0.5f * (sideways ? 62.0f : 260.0f);
 			(sideways ? figure.nodes[index].y : figure.nodes[index].x) += shift;
 		}
 		return figure;
