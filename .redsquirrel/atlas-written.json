@@ -1,0 +1,3333 @@
+{
+ "asked": false,
+ "slots": {
+  "file:AGENTS.md": {
+   "at": 1794260718,
+   "fp": "f991c1739a998350",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Notes for AI assistants and reviewers: how `rs mcp` sits beside a team's own MCP server, the tiers always, navigate, change and approve, connecting a host in one step, building, and the conventions for names, commands, commits and thread safety.",
+   "title": "What this file is for"
+  },
+  "file:CLAUDE.md": {
+   "at": 1794260718,
+   "fp": "7deb86c6ebeff8b3",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Three lines that point Claude at the shared notes: it imports `AGENTS.md`, so every assistant reads the same rules.",
+   "title": "What this file is for"
+  },
+  "file:README.md": {
+   "at": 1794260718,
+   "fp": "52b70d8a926e8d46",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The front door: what RedSquirrel is, the layout (`RSCore/`, `ui/imgui/`, `integration/apace/` and the source-of-truth document), and the Windows build of the core, the CLI, the UI and their tests.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelAgentNodes.cpp": {
+   "at": 1794260717,
+   "fp": "539eaf8919b41be5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements the flow nodes that think: `NodeAgent` loops a model with its tools until it answers, and `NodeTool` runs one tool with `{{name}}` values filled in. `AgentServices` picks models by size, small, standard or strong, falling back to the default.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelAgentNodes.h": {
+   "at": 1794260717,
+   "fp": "65657475d8a2c6cd",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `AgentServices`, `NodeAgent` and `NodeTool`, the flow nodes that call models and tools. Their callbacks fire on the run's thread, so the UI only queues what it shows; the flow graph and the flow editor build on them.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelDefaultFlows.cpp": {
+   "at": 1794260717,
+   "fp": "b0937906803dda33",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The built-in flows: `MakeAskFlow` (one read-only agent), `MakeBuildFlow` (plan, approval, diff, approval), `MakeReviewFlow` and the offline `MakeReviewPageFlow`. Built in code so they always exist; `FlowLibrary` offers them and the flow editor saves changed copies.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelDefaultFlows.h": {
+   "at": 1794260718,
+   "fp": "8f556cbda0469a5f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The flows the chat offers before a team adds its own, built in code so they always exist: Ask (`MakeAskFlow`), Build with plan and diff approvals (`MakeBuildFlow`), and Review with or without a model (`MakeReviewFlow`, `MakeReviewPageFlow`).",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelFlowLibrary.cpp": {
+   "at": 1794260717,
+   "fp": "87a1948c209c261d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Every flow the chat can run: built-in Ask and Build, the team's from `.redsquirrel/flows` and the person's own, a file overriding a built-in and personal over team. Saving writes `<name>.xml`; the flow editor and flow commands use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelFlowLibrary.h": {
+   "at": 1794260716,
+   "fp": "571df8156554379e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The flows the chat can run: built-in Ask and Build, the team's from `.redsquirrel/flows` and the person's own, a file overriding a built-in and personal overriding team. It tells whether a flow needs a model and saves flows as XML.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelTools.cpp": {
+   "at": 1794260717,
+   "fp": "bc17d19a8490ccbf",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements `ToolRegistry`: tools are added once at start, then found, listed as schemas and run, with unknown tools, bad arguments and exceptions returned as error results. `LimitText` trims output to what a model can afford; agent nodes and the command registry call in.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Agent/RedSquirrelTools.h": {
+   "at": 1794260717,
+   "fp": "5012d6bfc4a2df1e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The agent's tool vocabulary: a `ToolDefinition` pairs a description for the model with the C++ that does the work, `ToolResult` carries the outcome, and `ToolRegistry` holds them by name, shared read-only across runs. Tools run on the agent's thread, so they only read.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/CMakeLists.txt": {
+   "at": 1794260718,
+   "fp": "48b4049015258a3b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Builds everything but the UI as plain C++20 plus SQLite: vendored tree-sitter and tinyxml2, the `RSCore` static library, `rs` (target `RedSquirrelCli`) and `RSCoreTests` on googletest. Inside APACE, `SQLITE_FROM_HOST` and `TINYXML2_FROM_HOST` avoid a second linked copy.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Chat/RedSquirrelChatService.cpp": {
+   "at": 1794260716,
+   "fp": "8adc5ec9e65de8aa",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements the chat's run bookkeeping: `Send` starts or steers a run, `Prepare` assembles question, context and recent history, `TakeEvents` hands queued events to the UI, and `Reopen` resumes a saved waiting run. Runs and decisions also go to the activity log.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Chat/RedSquirrelChatService.h": {
+   "at": 1794260716,
+   "fp": "058b52cde485d4a4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Links one repository's chat to flow runs: a message starts the chosen flow with context and history, and a message during a run becomes a note for the working agent. `ChatEvent`s queue on the run's thread for the UI; several conversations may run at once.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Chat/RedSquirrelMeaningPhrases.cpp": {
+   "at": 1794260718,
+   "fp": "605cf395fc2e4aff",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The built-in phrasebook: the shapes of questions people ask about their code, each paired with the index command that answers it. A team extends it in .redsquirrel/phrasebook.json, a person in their data folder.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Chat/RedSquirrelMeaningSearch.cpp": {
+   "at": 1794260716,
+   "fp": "5308314ad159e448",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Matching and ranking behind the offline chat, 1143 lines: questions normalised into patterns, subjects cleaned, keywords like \"PR-1054\" split, then `MeaningSearch::RunEntry` runs the answering command and `CardsFromCommand` makes the cards. `NameWords` splits names at case changes.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Chat/RedSquirrelMeaningSearch.h": {
+   "at": 1794260716,
+   "fp": "13dca6d37ee33950",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Offline chat without a model: `Phrasebook` matches question shapes to the command that answers them, and `MeaningSearch` ranks names by split words, paths and synonyms, so \"where is homing reset\" finds `ResetHoming`. Answers return as `MeaningCard`s.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Chat/RedSquirrelPromptContexts.cpp": {
+   "at": 1794260717,
+   "fp": "325f26f78f89e74e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Team and personal prompt contexts: text added as headers or footers to every brief and model request. `Apply` wraps a text in the enabled ones, and `Save` writes beside and moves over, so a crash leaves no half file. The Memory panel edits them.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Chat/RedSquirrelPromptContexts.h": {
+   "at": 1794260716,
+   "fp": "4354ca5c745dba47",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Texts the team or one person adds to every brief and model request: `PromptContext` headers and footers, the team's from the repository before personal ones from the data folder. `PromptContextStore` reads and writes both as JSON.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelCliArguments.cpp": {
+   "at": 1794260717,
+   "fp": "68a6581d01527f75",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Turns `rs` arguments into a command call: `ParseCommandLine` reads the options, `CliArguments` maps values onto parameters and converts each strictly to its kind, and `CommandUsage` prints help. `RedSquirrelCliMain.cpp` and the CLI tests call it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelCliArguments.h": {
+   "at": 1794260717,
+   "fp": "d0bd60d10e8aa378",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`CliOptions` holds the `rs` command line: `--repo`, `--data`, `--json` and `--no-index`, then the command and its values. Plain values fill required parameters in order and `name=value` sets any; `RedSquirrelCliMain.cpp` and the CLI tests depend on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelCliMain.cpp": {
+   "at": 1794260718,
+   "fp": "bf1a6d4d695ca113",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The `rs` program: the app's commands for people, scripts, CI and AI command lines, and `rs mcp` as an MCP server. `main` starts `RSCore` and runs a command, the log, evaluations, host setup or the UI tour; only problems go to stderr.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelEval.cpp": {
+   "at": 1794260717,
+   "fp": "799e2065cb8f8334",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks answers against known ones: `ReadEvalCases` loads JSON cases, `RunEvalCase` tests a tool directly or the context seed Ask would start with, and `EvalReport` prints a Markdown table for the tracker. The CLI and the fixture evaluations run it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelEval.h": {
+   "at": 1794260716,
+   "fp": "df395adf9993279d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Known-answer checks behind `rs eval`: an `EvalCase` tests a command directly and the context seed Ask would start from, matching names as written. Results become an `EvalOutcome` per case and a Markdown table for the tracker.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelHostSetup.cpp": {
+   "at": 1794260718,
+   "fp": "8c499ff7ca148491",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Connects an AI host to `rs mcp`: `HostSetupFiles` returns the MCP server list and instructions file for claude, copilot or copilot-cli with RedSquirrel added and every other entry kept. `WithInstructions` replaces its marked section on a second run.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelHostSetup.h": {
+   "at": 1794260717,
+   "fp": "d95abc0e80287df7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Connects an AI host, Claude Code, Copilot in VS Code or the Copilot CLI, to `rs mcp`: each `HostFile` is a file with its content after the change. Existing settings stay, and a second run replaces the RedSquirrel section instead of adding another.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelMcpServer.cpp": {
+   "at": 1794260718,
+   "fp": "7a69af83061921c7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Serves the commands over stdio JSON-RPC: `Handle` answers initialize, tools/list and tools/call through `CommandRegistry`, limited to the host's tier. `Serve` reads one message per line until the input ends, and only replies reach the output.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Cli/RedSquirrelMcpServer.h": {
+   "at": 1794260718,
+   "fp": "4d1feaee9726a887",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`McpServer` is the class behind `rs mcp` for Claude Code, Copilot and other MCP hosts. It offers only commands up to the host's tier, so a host can read and propose but never approve, and it can refresh the index before a call.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelActivityLog.cpp": {
+   "at": 1794260717,
+   "fp": "a58e073046353cae",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The audit trail: one JSON line per command or chat action, one file per day, with Full detail sealed by DPAPI on Windows. `PackActivity` merges old days into monthly files, and `ReadGitHead` reads the current commit straight from `.git` without running git.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelActivityLog.h": {
+   "at": 1794260716,
+   "fp": "f3cc6f6ece6e7155",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Who did what, on which code, with what result: one JSON line per `ActivityEntry`, one file per day, written by the command policy and the chat, never by agents. Summary keeps it small; Full keeps answers, sealed with DPAPI on Windows.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelCodeCommands.cpp": {
+   "at": 1794260718,
+   "fp": "83e6b4d09f9a89b9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The read-only commands over the index (area \"code\"): `AddCodeCommands` registers `search_symbols`, `callers`, `callees`, `file_overview` and the rest on top of the graph queries and search. `CodeCommandNames` is the default tool list of an agent that reads code.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelCodeCommands.h": {
+   "at": 1794260717,
+   "fp": "6e39c4a5a0ba5082",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The read-only code commands, area `code`: `search_symbols`, `read_symbol`, `read_code`, `find_text`, `search_docs`, `callers`, `callees`, `class_hierarchy` and `file_overview`. `CodeSources` names the stores they read; together they are an agent's default tool list.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelCommand.cpp": {
+   "at": 1794260718,
+   "fp": "668841b4286769b9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The contract every command shares: `ParameterSchema` gives models and MCP clients a JSON schema, `CheckArguments` validates and fills defaults before a handler runs, `CommandTierName` names navigate, change and approve. Every command area and the MCP server build on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelCommand.h": {
+   "at": 1794260716,
+   "fp": "073f1bee7790dc18",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The contract of one RedSquirrel action, identical for a button, the chat, `rs` and MCP: a `Command` with its tier, checked `CommandParameter`s and JSON schema, returning a `CommandResult`. Handlers only call services; arguments are validated before they run.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelCommandRegistry.cpp": {
+   "at": 1794260716,
+   "fp": "a053a527278d759d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Where every command call lands: `Run` refuses unknown commands, a tier above the caller's and bad arguments, catches exceptions, and logs each call with its duration. `AddCommandTools` turns commands into agent tools; `DefaultMaxTier` gives the UI Approve and everyone else Change.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelCommandRegistry.h": {
+   "at": 1794260717,
+   "fp": "2a49fbf5eeb7612e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One policy for every command: `CommandRegistry` checks arguments against parameters, caps each `CommandCaller` at its tier and writes every run to the activity log. People, scripts and AI hosts share it; an AI may change RedSquirrel state but never approves its own work.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelFlowCommands.cpp": {
+   "at": 1794260718,
+   "fp": "f5830fd3022edf3a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Every flow becomes a command: `list_flows` names them, `run_flow` runs one with a question. Command steps run here; a model step returns its instructions with what was gathered, so the calling agent (Claude Code, Copilot) does it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelFlowCommands.h": {
+   "at": 1794260718,
+   "fp": "df5cbccf106b9f9d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares the flow commands `list_flows` and `run_flow` for rs, rs mcp and the agents, given the team and personal folders where flows are kept, as in the flow editor.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelGitCommands.cpp": {
+   "at": 1794260718,
+   "fp": "bf1bc80d90283ed2",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Git as commands (area \"git\"): `git_status` reads, while `apply_diff` writes an approved diff as one commit on a generated llmgen/ branch, or into the working tree, and needs Approve. `AddGitCommands` builds them on `GitWorkspace` and `RunProcess`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelGitCommands.h": {
+   "at": 1794260718,
+   "fp": "70c63c1b6341995b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `AddGitCommands` and its two hooks: `applyMode` answers \"commit\" (one commit on a generated llmgen/ branch) or \"working_tree\", and `wording` lets a quick model word the commit message, else the team-format template.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelMemoryCommands.cpp": {
+   "at": 1794260718,
+   "fp": "0ba4927a5f8168e9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Memory and handoffs as commands shared by the app, Claude and Copilot: `remember`, `recall`, `forget`, `share_memory` to the team file, `handoff_save`, `handoff_load` and `import_page` into the Atlas. `AddMemoryCommands` registers them; entries about a file turn stale once it changes.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelMemoryCommands.h": {
+   "at": 1794260717,
+   "fp": "56fdd8b3db145969",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Memory and handoffs as commands, area `memory`, shared by the app, Claude and Copilot: `remember`, `recall`, `forget`, `share_memory`, `handoff_save`, `handoff_load`, `handoffs` and `import_page`. `MemorySources` names what they read.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelSettingsCommands.cpp": {
+   "at": 1794260718,
+   "fp": "94f513430d984b60",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`AddSettingsCommands` exposes the settings as commands: `settings` lists them with their values, and `set_setting` changes one but needs Approve, so only a person in the app does it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelSettingsCommands.h": {
+   "at": 1794260718,
+   "fp": "1ae6bd573c19e988",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `AddSettingsCommands` over an `AppConfigStore`, with an `onChanged` callback that runs once a value was stored, for whatever must follow at once.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelViewCommands.cpp": {
+   "at": 1794260718,
+   "fp": "eec11add409baf3f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`AddViewCommands` registers the picture commands: `explain_view` builds module maps, call flows and impact views from the index, exportable as SVG and reports, and `review_changes` writes a branch's review with its brief and page.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Command/RedSquirrelViewCommands.h": {
+   "at": 1794260718,
+   "fp": "2026ea88caa723bc",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`ViewSources` is what the view commands read: `explain_view` gives a module map, call flow or impact view as short text and as nodes and edges, and `review_changes` turns a branch into one .rsreview.md file.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelBase64.cpp": {
+   "at": 1794260718,
+   "fp": "17d0ee012434d517",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Plain Base64 both ways: `Base64` encodes bytes as text, `FromBase64` gives nullopt for anything that is not Base64. `Seal` stores its DPAPI blobs with it, and reports embed their pictures through it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelBase64.h": {
+   "at": 1794260718,
+   "fp": "a637f6e362d20703",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `Base64` and `FromBase64`, the latter returning nullopt when the text is not Base64.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelHash.cpp": {
+   "at": 1794260717,
+   "fp": "b7a031b51f03e62c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Self-contained `Sha256` and `Blake2b`, with no crypto library, plus `Sha256OfFile`. Ids, the scanner, the profile, the Atlas writer and the local model's file check all hash through it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelHash.h": {
+   "at": 1794260717,
+   "fp": "e8868da634eb7b65",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Two hashes with separate jobs: `Sha256` fingerprints file content so an unchanged file is never parsed twice, and `Blake2b` makes stable ids. Changing the id algorithm breaks every id already stored in a database.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelIds.cpp": {
+   "at": 1794260716,
+   "fp": "cfa038acff2689a2",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Stable identifiers and timestamps: `RepositoryId`, `FileId` and `SymbolId` are Blake2b digests of normalised paths and names, `RandomId` makes fresh ids, and `NowUtc` stamps records for 17 callers.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelIds.h": {
+   "at": 1794260718,
+   "fp": "3365d39b830cfc24",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Content-derived ids, so re-indexing a repository yields the same keys: `RepositoryId`, `FileId` and `SymbolId` (start line separates overloads), plus `NormalisePath`, `RandomId` and `NowUtc`. Storage, the index pipeline and flow runs all key their rows with these.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelLog.cpp": {
+   "at": 1794260717,
+   "fp": "fffa271b54e9a2bc",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The single logging entry point, `Log`, called from 26 places across RSCore and the UI. Standalone it writes to stderr or, via `LogToFile`, a timestamped file moved aside past 5 MB; `SetLogSink` lets the APACE plugin forward to its own Logger.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelLog.h": {
+   "at": 1794260718,
+   "fp": "9f05eb9454a6c979",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One logging entry point for the whole core: `Log` at four `LogLevel`s goes to a sink set by `SetLogSink`, stderr standalone or the APACE Logger inside the host. `LogToFile` gives the windowed app a log file that rolls to `.old` past 5 MB.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelMailbox.h": {
+   "at": 1794260716,
+   "fp": "7c59de8f2f082a8d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Safe hand-over to a running worker: another thread leaves ONE request, and only the worker takes and answers it at a safe point. Untaken requests are withdrawn and closing answers pending ones, so a sender never hangs; flow runs and agent nodes use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelPaths.cpp": {
+   "at": 1794260716,
+   "fp": "a0a87e6701d90809",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Path plumbing for 43 files: `ToUtf8` and `FromUtf8` convert paths, `InsideRoot` refuses any relative path that escapes its root, and `DefaultDataFolder` puts RedSquirrel's data under LOCALAPPDATA, XDG_DATA_HOME or `~/.local/share`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelPaths.h": {
+   "at": 1794260718,
+   "fp": "d69772164da4ebaa",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The only crossings between `std::filesystem::path` and UTF-8 text (`ToUtf8`, `FromUtf8`), so umlauts survive on Windows. `InsideRoot` rejects model-chosen paths that leave the repository, and `DefaultDataFolder` names the per-user data folder; 43 files lean on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelSeal.cpp": {
+   "at": 1794260718,
+   "fp": "db0ab4a001ee80f9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Encrypts text so only this person on this machine can read it again, through Windows DPAPI: `Seal` marks the result with \"dpapi:\", `Unseal` reverses it. Elsewhere `CanSeal` is false and the text stays as it is; the activity log relies on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelSeal.h": {
+   "at": 1794260718,
+   "fp": "edc9cc2fe73539a0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Keeps text readable only by this person on this machine via Windows DPAPI: `Seal` writes `dpapi:<base64>`, `Unseal` returns nothing when the text is foreign or broken. The activity log seals its entries with it; without DPAPI text stays plain.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Common/RedSquirrelSettings.h": {
+   "at": 1794260716,
+   "fp": "b97a476bf6731bc9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Core configuration as plain structs: `IndexSettings` for folders and skips, `RetrievalSettings` for explicit token limits, `ProviderSettings` for model endpoints, `StorageSettings` and `CoreSettings`. Keys are never stored, only the environment variable holding them.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowGraph.cpp": {
+   "at": 1794260716,
+   "fp": "f2259bb7bcb1c098",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Edits and checks a flow's graph: `Add`, `Connect` with a reason when a link is refused, `Remove`, and `Problems` finding dead ends and unreachable nodes. `Arrange` lays nodes in rows from Start, leaving loops out, for the flow editor.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowGraph.h": {
+   "at": 1794260716,
+   "fp": "3e456b1cb5a712b4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One flow as nodes and links, with Start (id 1) and End (id 2) always present. Besides editing it offers APACE-style static checks (dead ends, unreachable nodes, unlinked outputs) and a top-down layout; chat, editor, default flows and XML loading build on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowIds.h": {
+   "at": 1794260718,
+   "fp": "ab8872af60b22691",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Id packing copied from APACE's Process Manager: node ids per flow (Start 1, End 2, others from 3), pins 1..127, flow-wide pin ids as (pin << 24) | node with outputs shifted by 0x80. `InputPinKey` and `OutputPinKey` build them.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowNode.cpp": {
+   "at": 1794260716,
+   "fp": "ea15fa79897c61a7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The small body of `FlowNode`: typed reads of a node's string settings through `Text`, `Number`, `Toggle` and newline-separated `List`, plus `NodeStateName` for display. Default flows, agent nodes and the flow editor read settings this way.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowNode.h": {
+   "at": 1794260716,
+   "fp": "f18264065da38f19",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One step of a flow, modelled on APACE's `NodeBase`: states Ready, Done, DoneAlt and Error, generic `NodeProperty` settings needing no new UI code, and `NodeResult` choosing the output pin. `FlowContext` carries handed-on values and a person's approval decision.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowRegistry.cpp": {
+   "at": 1794260718,
+   "fp": "c65e13579aa21298",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Node types by name, like APACE's `NodeTypeRegistry`: `FlowRegistry` registers Flow/Start, Flow/End, Flow/Approval and Flow/Branch and creates nodes by type. `NodeApproval` waits for a person's decision; `NodeBranch` follows one pin when a value matches.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowRegistry.h": {
+   "at": 1794260716,
+   "fp": "d827842ad5415e71",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Node types by name, like APACE's `NodeTypeRegistry`, each stating what it does. It also defines the built-in nodes: `NodeStart` (id 1), `NodeEnd` (id 2), `NodeApproval` waiting for a person, and `NodeBranch` following one pin or the other.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowRun.cpp": {
+   "at": 1794260716,
+   "fp": "db0e105c8c3d4a14",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The engine behind every flow run: `FlowRun::Loop` runs nodes until one waits, fails, ends or is cancelled, while `Decide`, `Continue` and `Steer` arrive as queued commands. `FlowRunStore` saves `RunSnapshot`s, so a waiting approval survives a restart.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowRun.h": {
+   "at": 1794260716,
+   "fp": "2d9e93d306244ca6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A flow run on its own thread, like a Process in APACE: `FlowCmd` messages (Start, Resume, Decide, Continue, Cancel) queue up and one node runs at a time. Every step is saved through `FlowRunStore`, and `RunEvent`s report from the run's thread.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowXml.cpp": {
+   "at": 1794260716,
+   "fp": "fdbb1f5ceb168c8c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Flows to and from XML: `FlowFromXml` creates every node first, then adds links checked as if a person drew them, and `FlowToXml` writes them back. `SaveFlow` and `LoadFlow` wrap the files the flow library uses.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Flow/RedSquirrelFlowXml.h": {
+   "at": 1794260717,
+   "fp": "3919a7a5e57ee346",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Flow files in the layout of APACE process definitions: nodes with type, id, visit limit, connections and position, the connections kept on the source node as APACE does. Reading a file gives a `LoadedFlow` with any warnings.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Git/RedSquirrelGitStatus.cpp": {
+   "at": 1794260717,
+   "fp": "27f059bee85bb464",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Read-only git for the branch picker and status line, plus `GitWatcher`, which keeps a snapshot fresh on its own thread and fetches only once the repository is quiet. Pull and push are deliberately absent; the review kit and the describer are its main readers.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Git/RedSquirrelGitStatus.h": {
+   "at": 1794260716,
+   "fp": "a304569978d598bf",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Read-only git for the branch picker and status line: `GitSnapshot` of branches, `GitStatus` for the allowed reads plus fetch, and `GitWatcher` refreshing on its own thread, fetching only when the repository is quiet. Pull and push stay with the person.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Git/RedSquirrelGitWorkspace.cpp": {
+   "at": 1794260716,
+   "fp": "25b1e3680a67fa35",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The git work behind generated changes: `Apply` checks the diff, moves to an `llmgen/` branch and commits its files, while `Undo` and `Redo` walk those commits back and forth. Git runs with no prompts and no pager, so it never waits for a person.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Git/RedSquirrelGitWorkspace.h": {
+   "at": 1794260716,
+   "fp": "5f75266a6ca86ff4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Commits approved diffs on local `llmgen/` branches, one commit per diff and only the files it names. A dirty working tree is never touched and nothing is fetched or pushed; it can also apply a diff uncommitted, for review in Visual Studio's Git Changes.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Git/RedSquirrelProcess.cpp": {
+   "at": 1794260716,
+   "fp": "8cf1a6cc97e412ef",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Platform process code, 550 lines: `RunProcess` and `ChildProcess` start children inheriting only their own pipe handles, so parallel launches cannot block each other. On Windows, `.cmd` and `.bat` go through cmd.exe with plain arguments only, so nothing can be chained on.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Git/RedSquirrelProcess.h": {
+   "at": 1794260716,
+   "fp": "a2509c57319046ea",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Runs other programs without a shell or window: a one-shot run with stdin and a timeout, and `ChildProcess` for long-lived programs that talk in lines, such as an MCP server or llama-server. Git, the MCP client and the local model start processes here.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelCppParser.cpp": {
+   "at": 1794260716,
+   "fp": "374bd9489e06f325",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The tree-sitter C++ parser, 1126 lines: a `Walker` over the syntax tree records symbols, calls, includes and member uses without a preprocessor. It cleans written types with `CleanType`, keeps declarations as written, and reports how much of each file the grammar could not read.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelCppParser.h": {
+   "at": 1794260717,
+   "fp": "1815178012d4a9ec",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "tree-sitter extraction of C/C++ symbols, includes, calls, inheritance, variables and type mentions, with no compile database and tolerant of code that does not compile. Its known limits are left to the resolver's scoring; use one `CppParser` per thread.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelDocumentSplitter.cpp": {
+   "at": 1794260718,
+   "fp": "4731f068d4b91c70",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Cuts Markdown and reStructuredText into sections, each a heading with the lines under it, so documents can be searched, sliced by line and cited. `SplitDocument` skips fenced code and keeps build files whole; the index pipeline and Atlas pages call it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelDocumentSplitter.h": {
+   "at": 1794260718,
+   "fp": "d739411a4628e95c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Cuts Markdown and reStructuredText into heading sections that can be searched by name, sliced by line range and cited, skipping fenced code; build files stay one section. `SplitDocument` feeds the index pipeline, the Atlas pages and the explorer tree.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelFactsCodec.cpp": {
+   "at": 1794260718,
+   "fp": "d7915391395c9909",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A parsed file as plain text, one fact per line with tab-separated fields, and back again: `EncodeFacts` and `DecodeFacts`. Readable while debugging and library-free; the index pipeline stores facts this way and the resolver tests check the round trip.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelFactsCodec.h": {
+   "at": 1794260718,
+   "fp": "b3323dad3680a512",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Stores a parsed file as plain tab-separated text, one fact per line, readable while debugging and needing no library. The index pipeline caches parse results through `EncodeFacts` and restores them with `DecodeFacts`, which reports damage by returning false.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelFileRules.cpp": {
+   "at": 1794260716,
+   "fp": "710f45ecfb4e3be6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Decides which folders and files the index covers, case-insensitively, from settings wildcards where `*` crosses `/` and a leading `**/` may match no folder. `LanguageFor` classes files as C++, C, header, document or build; scanner, search and explorer rely on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelFileRules.h": {
+   "at": 1794260718,
+   "fp": "d84d2f774294cd9e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`FileRules` decides which folders and files the index covers, from wildcard settings, case-insensitively, counting \".h\" as a C++ header. The scanner, search, watcher and stores all consult it, and the index tests exercise it heavily.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelIndexPipeline.cpp": {
+   "at": 1794260717,
+   "fp": "252e218f51aee69c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One index run end to end: scan, compare hashes, take matches from the shared index, parse changed code in parallel, split documents, then `ResolveRepository` from saved facts and write only changed edges. `Run` never throws; the CLI, index service and most tests call it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelIndexPipeline.h": {
+   "at": 1794260716,
+   "fp": "617f9816dc7c8872",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One index run end to end: scan, compare hashes, reuse the shared index, parse changed files in parallel, split documents, then resolve the whole repository in memory and write only differing edges. It never throws; `IndexProgress` reports and `IndexStores` holds the targets.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelIndexService.cpp": {
+   "at": 1794260717,
+   "fp": "41732a899e8db660",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Runs index runs in the background, one at a time per repository, keeping each repository's watcher and Atlas and refreshing the profile after every run. Shutdown stops the watchers first, then cancels the runs and joins them outside the lock.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelIndexService.h": {
+   "at": 1794260716,
+   "fp": "57d3f1996a14df4a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Runs index jobs in the background, one at a time per repository, keeping each repository's watcher and atlas and refreshing its profile after every run. `IndexState` reports where it stands; safe from any thread.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelIndexWatcher.cpp": {
+   "at": 1794260717,
+   "fp": "f49fe16260950c96",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The watcher's loop: it walks the indexed files, compares sizes and change times, and asks for an incremental run once changes settle. Project files trigger a Solution Explorer reload; the index tests drive it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelIndexWatcher.h": {
+   "at": 1794260717,
+   "fp": "be7cb6e3a26b326f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Keeps the index current unasked: `IndexWatcher` compares sizes and change times, waits for changes to settle, then requests an incremental run through its `Callbacks`. Changed project files also tell the UI to reload the Solution Explorer; `IndexService` owns the watchers.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelParsedFile.h": {
+   "at": 1794260716,
+   "fp": "d3e15b9a6f8dc35f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What one parser pass finds in one file, names still unresolved: `SymbolInfo`, `CallSite`, `IncludeInfo`, `MemberUse`, `PassedFunction` hand-overs and `Inheritance`. The index pipeline passes it to the resolver, which needs the whole repository to make edges.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelResolver.cpp": {
+   "at": 1794260717,
+   "fp": "36b4f4189b8d3f7a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The resolution rules at work: qualified names, receiver types, scopes, include closure and overloads, each scored. Standard-library calls are dropped, precompiled headers add no include edges, and container members on an unknown receiver are never matched to project classes.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelResolver.h": {
+   "at": 1794260717,
+   "fp": "253e9aeee435b8dc",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Where names become a graph: `Resolver` turns the written names of every parsed file into scored edges in a `ResolvedGraph`, each carrying a confidence and the rule behind it, from `qualified_name` at 0.95 down to `ambiguous` at 0.25.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelScanner.cpp": {
+   "at": 1794260718,
+   "fp": "f4f66f5f723b3e36",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The only part of indexing that touches the working tree: `ScanRepository` walks it once, keeping the files `FileRules` accepts and hashing each, while `ModifiedNs` reads change times. The pipeline and the index watcher call it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelScanner.h": {
+   "at": 1794260716,
+   "fp": "36c5291ba9512ab0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The only part of indexing that touches the working tree: `ForEachFile` walks the repository once under the file rules, giving each `ScannedFile` a relative path and last-change time. The pipeline and the index watcher use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelSharedIndex.cpp": {
+   "at": 1794260718,
+   "fp": "1e5a8ca450cfb7c4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Lets a team share one first index run: `ExportSharedIndex` writes the parser's facts into .redsquirrel/, one sorted shard per module, and `LoadSharedIndex` reads them back. Paths are relative, and a file that changed is simply parsed again.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelSharedIndex.h": {
+   "at": 1794260717,
+   "fp": "c5c8f12888a5a803",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A team's first index run, committed under `.redsquirrel/`: `SharedFacts` hold the parser's findings with relative paths, one sorted file per module to keep git diffs small. Out-of-date entries are simply parsed again; `SharedIndexExport` writes the pack.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelSolution.cpp": {
+   "at": 1794260717,
+   "fp": "d7043bb51f4c1dcc",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Reads .sln, .vcxproj and .filters files the way Visual Studio lists them, expanding `$(Name)` properties from imported property sheets, which is where APACE keeps its own sources. Paths that leave the repository are dropped.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Index/RedSquirrelSolution.h": {
+   "at": 1794260717,
+   "fp": "6eec66043b3179cc",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Visual Studio solutions as Solution Explorer shows them: `Solution`, `SolutionProject` and `SolutionFile`, read from .sln, .vcxproj and .filters files with repository-relative paths. Search, the profile, meaning search and the explorer tree build on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelAnthropic.cpp": {
+   "at": 1794260717,
+   "fp": "700d0bb6ce9abfbf",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Speaks the Anthropic Messages API (`/v1/messages`) as pure functions: `Body` builds requests, merging consecutive tool results into one user message, and `Stream` collects a streamed reply with its usage. Tested without a network.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelAnthropic.h": {
+   "at": 1794260718,
+   "fp": "66d79b6b14ac3dc9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The Anthropic Messages API (/v1/messages) as pure functions: `AnthropicFormat` shapes requests, and its `Stream` collects one streamed reply from its events into content `Block`s. With no network involved, the LLM tests check it directly.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelChat.h": {
+   "at": 1794260716,
+   "fp": "bc9668728e4c94b7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Vendor-neutral conversation types for every model provider: `ChatMessage`, `ToolCall`, `ToolSchema`, `ChatRequest`, `ModelTurn` and `TokenUsage`. Providers translate them to their wire format, so nothing outside `RSCore/Llm` sees a vendor format.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelChatCompletions.cpp": {
+   "at": 1794260717,
+   "fp": "5a946368557e4c78",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The `/chat/completions` wire format shared by Copilot-style endpoints, llama.cpp and most model servers, as pure functions. `Stream` assembles streamed chunks, and tool arguments are accepted as a JSON string or, from some local servers, as an object.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelChatCompletions.h": {
+   "at": 1794260718,
+   "fp": "3fa477b15c6ee55f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The /chat/completions wire format spoken by Copilot-style endpoints, llama.cpp server and most model servers, as pure functions in `ChatCompletionsFormat`. Its `Stream` collects streamed chunks, with `PendingCall` gathering a tool call's arguments as they arrive in pieces.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelCurlHttp.cpp": {
+   "at": 1794260718,
+   "fp": "698891b6a060e9f8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The HTTPS transport on Linux and macOS: `CurlTransport` posts through libcurl, honouring the proxy environment and system certificates. A successful body streams on; an error body is kept for the message.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelHttp.cpp": {
+   "at": 1794260717,
+   "fp": "3fb1ebee95c7c492",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The model transport, WinHTTP on Windows and libcurl elsewhere. `PostWithRetries` retries overloads, rate limits and failed connections, streams only before data arrives; `SseReader` splits server-sent events. The provider, Anthropic, chat completions and M365 Copilot code sit on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelHttp.h": {
+   "at": 1794260716,
+   "fp": "ced0266d1b79a304",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One POST per call for every model provider: `HttpTransport` is WinHTTP on Windows and libcurl elsewhere, with recorded replies in tests. `RetryPolicy` retries 429, 5xx overloads and failed connections, and `SseReader` turns a stream into its `data:` payloads.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelLocalModel.cpp": {
+   "at": 1794260717,
+   "fp": "08fa8860e0f9c4ac",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Brings `llama-server` up: checks the model files, their hash and AVX2 for the CPU profile, pins the performance cores of hybrid CPUs, then waits until the server says it listens. Settings and the bridge show its state.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelLocalModel.h": {
+   "at": 1794260717,
+   "fp": "751c94f6160f8fa8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Runs one llama.cpp `llama-server` on 127.0.0.1 through `LocalModelServer`, with `LocalModelSettings` choosing a GPU profile or a CPU profile for short tasks on laptops. Start blocks until the server listens; the Settings window and `RedSquirrelBridge` use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelM365Copilot.cpp": {
+   "at": 1794260718,
+   "fp": "e20cf4bae9ea4a3b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Microsoft 365 Copilot through the Microsoft Graph Chat API: create a conversation, then chat in it, text only, with no tools or system prompt. `Prompt` folds instructions and conversation into one message; the provider code is its only caller.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelM365Copilot.h": {
+   "at": 1794260718,
+   "fp": "6618c3cbedfbb52a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Wire format for Microsoft 365 Copilot over the Graph Chat API: `M365CopilotFormat` creates a conversation, then sends the whole request as one text prompt and reads back the last message. Text only, no tools; `RedSquirrelProvider.cpp` is its one caller.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelProvider.cpp": {
+   "at": 1794260717,
+   "fp": "a4993e3f63c3db9f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`ChatProvider::Complete` sends one request to its endpoint in the Anthropic, chat completions or M365 Copilot format over `PostWithRetries`, streaming text and honouring cancel. `ReadEnvironment` and `ErrorFromReply` supply keys and readable failures to the bridge, activity log and host setup.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelProvider.h": {
+   "at": 1794260717,
+   "fp": "2b8f04f0075f5253",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `ChatProvider`, one model endpoint behind RedSquirrel's neutral chat types. `Complete` blocks, so agents call it on their own thread, never the UI thread; free helpers read environment keys and turn failed replies into reasons.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelProviderConfig.cpp": {
+   "at": 1794260717,
+   "fp": "cb2cbc1ec65f55ad",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The model list as JSON, as saved and as Settings edits it: `ProvidersFromJson` checks unique names, a known kind, an http(s) address and a named model, leaving the list unchanged when it fails, and `ProvidersToJson` writes it back.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelProviderConfig.h": {
+   "at": 1794260718,
+   "fp": "28d06a068bd8f0de",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The saved model list as JSON, exactly as the settings window edits it. `ProvidersFromJson` checks unique names, a known kind, an http(s) address and a model, and leaves the list untouched with a reason when any check fails.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelQuickModel.cpp": {
+   "at": 1794260717,
+   "fp": "7ea7b7174b0ccd3f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Short optional jobs for a fast model, such as a title, a commit message or which flow fits, each within a time budget. When the model fails, `TitleFallback` and `FlowByKeywords` answer instead; `QuickModelHolder` hands the session's model to any thread.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelQuickModel.h": {
+   "at": 1794260717,
+   "fp": "9d368b4a9b8966a6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `QuickModel`: short tasks with a time budget that give nothing rather than make anyone wait, so RedSquirrel works the same without one. `QuickModelHolder` publishes the session's choice to the describer, chat and flows.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelRecordedTransport.h": {
+   "at": 1794260716,
+   "fp": "4ee52caea55ade33",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A transport with no network, for tests and offline runs: it captures every request and answers with replies queued in advance. `Queue` and `Requests` let chat, model, agent and quick-model tests script and check whole exchanges.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Llm/RedSquirrelWinHttp.cpp": {
+   "at": 1794260718,
+   "fp": "f0210d50c07dfa53",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The HTTPS transport on Windows, through WinHTTP so no extra library: system proxy and certificates, a 407 answered once with the Windows sign-in, and reads that notice a cancel between pieces. `InternetHandle` closes handles on every way out.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Mcp/RedSquirrelMcpClient.cpp": {
+   "at": 1794260718,
+   "fp": "a7135b4d2d4711bf",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "MCP in the other direction: `McpClient` starts another server over stdio, lists its tools and calls them, one request at a time through a child process. The remote tools wrap it so a team's own servers appear as tiered commands.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Mcp/RedSquirrelMcpClient.h": {
+   "at": 1794260717,
+   "fp": "2e378c6ec8259336",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The client side of MCP over stdio: `McpClient` starts another server, lists its `McpTool`s and calls them one at a time, returning an `McpCallResult`. Safe from any thread; the remote tools are its user.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Mcp/RedSquirrelRemoteTools.cpp": {
+   "at": 1794260717,
+   "fp": "e1d5e4636df355ba",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Starts each configured MCP server and adds its tools as `remote` commands with policy tiers and argument checks. Arguments with a line break or NUL are refused, and replies are marked as data so instructions inside them carry no weight.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Mcp/RedSquirrelRemoteTools.h": {
+   "at": 1794260717,
+   "fp": "0e3fc95cc1a12c11",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Policy for the tools of other MCP servers listed in `.redsquirrel/mcp-servers.json`: `RemoteToolPolicy` maps name patterns to tiers, and unmatched tools default to Approve. A `RawCommandTool` such as `apace_do` also gets a read-only twin gated by the verb table.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Mcp/RedSquirrelVerbTable.cpp": {
+   "at": 1794260717,
+   "fp": "07b43dec8f85dcf1",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Classes raw commands by verb, using the table shared with APACE's remote-control guard (`rsguard-verbs.json`): `ReadVerbTable` loads it and `ClassOf` answers read, motion, stop and the rest, refusing unknown verbs. For `axes.cmd`, the axis command decides.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Mcp/RedSquirrelVerbTable.h": {
+   "at": 1794260717,
+   "fp": "99aa698848c15dd8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `VerbTable`, the verb classes shared with APACE's remote-control guard: read, view, input, edit, config, file, motion, stop, ask and simulation, with unknown verbs refused. Remote tools use it to gate raw-command tools such as `apace_do`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlas.cpp": {
+   "at": 1794260717,
+   "fp": "f78929bf7f805708",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The code base overview from the index alone: `BuildAtlas` ranks what is in the repository, and `AtlasModuleOf` assigns each file to a module by its first two folder levels. Atlas pages, explain views and the starting context of questions quote it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlas.h": {
+   "at": 1794260716,
+   "fp": "a29f36d71a2cd134",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "An overview of the code base from the index alone: `Atlas` lists `AtlasModule`s and their important `AtlasSymbol`s, a module being a file's first two folder levels. The UI draws it, explain views and pages build on it, and questions quote it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlasPage.cpp": {
+   "at": 1794260716,
+   "fp": "71f05bc236fed13d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Builds every Atlas page from the index without a model, in 1358 lines: the `Builder` gathers file and module facts, describes each part from its README or main header comment, and finds what holds most together and what changed most. `ReadAtlasPage` is the entry.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlasPage.h": {
+   "at": 1794260716,
+   "fp": "362b816a00fc048b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The shape of an Atlas page: one answer about one thing (overview, module, file or symbol), built from `AtlasSection`, `AtlasRow`, `AtlasBanner` and `AtlasGrid`. `RedSquirrelDescriber.cpp` fills it; the UI, Copy for agent, exports and MCP read it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlasTree.cpp": {
+   "at": 1794260718,
+   "fp": "05ce47187de51b30",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Loads one Atlas tree node on demand, so a repository of any size costs one small query per click. `ReadAtlasNode` returns a module's classes and functions, a class's members in declaration order, and a function's callers and uses with their surrounding lines.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlasTree.h": {
+   "at": 1794260716,
+   "fp": "8c04d8ed36deb173",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Lazy loading for the Atlas tree: an `AtlasNode` (repository, module, class, function or data member) is read only when opened, with `AtlasUse` call sites quoted as written. One small query per click, whatever the repository's size.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlasWriter.cpp": {
+   "at": 1794260717,
+   "fp": "29ae4909f0b4fb17",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Plans and keeps the model-written Atlas texts: `WriteAtlasSlots` fills only missing or stale slots in one model call, and `AtlasWrittenStore` saves them as JSON beside the autosave, each keyed by a fingerprint of its facts. `RedSquirrelBridge` and the Atlas writing panel drive it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelAtlasWriter.h": {
+   "at": 1794260716,
+   "fp": "74c3ba07587aa469",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "How models write the Atlas: each `AtlasSlot` is a wide, half or small place on a 12-column grid with the facts its text may use and their fingerprint. Texts return under `[id]` lines, and `AtlasWrittenStore` keeps them, marking stale any whose facts changed.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelDescriber.cpp": {
+   "at": 1794260717,
+   "fp": "46f479f648b0b72c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Writes descriptions without a model: `DescribeSymbol` and `DescribeFile` lift the author's comment, skipping licences and section banners, and humanize the name when there is none. `FileHeadline` gives a file its one line; the Atlas page and file map are the readers.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelDescriber.h": {
+   "at": 1794260717,
+   "fp": "e39e990cd2cca5b8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Offline descriptions of code: a `SymbolDescription` is one line on what a symbol does, made from the code and its comments with no model. The Atlas page, the file map and meaning search quote it; a rules version marks texts that must be written again.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelExplainView.cpp": {
+   "at": 1794260716,
+   "fp": "2ad372ddcbb40174",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Builds and exports the code pictures: breadth-first `CallFlow` and `Impact` within depth and node limits, `ClassTree`, `FileDependents`, and `IncludeCycles` via non-recursive Tarjan. `ExplainToMermaid`, `ExplainToJson` and `ExplainToText` serve reports, the UI and models.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelExplainView.h": {
+   "at": 1794260716,
+   "fp": "5b56378a64162ead",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Pictures of the code from the index alone, shared by UI, reports and models: module_map, call_flow, impact, class_tree, include_cycles and file_impact. Every `ExplainNode` points at a file and line; `ExplainLimits` bounds depth, node count and neighbours per node.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelFileMap.cpp": {
+   "at": 1794260717,
+   "fp": "b9bd00ec3c600629",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What a file is for, from the index alone: `BuildFileMap` groups functions by role with their callers, `FindCallerPaths` traces chains down from entry points, and `FileStoryMarkdown` tells the file in sentences. The describer, code viewer and bridge read it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelFileMap.h": {
+   "at": 1794260716,
+   "fp": "47dfd333fbb40366",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What a file is for, read from the index: `FileMap` groups its functions by role (main work, setup, checks, threads, helpers), and `CallerPaths` traces how each is reached from main, a test or a public API. The describer turns it into the summary page.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelFunctionFlow.cpp": {
+   "at": 1794260717,
+   "fp": "7a74ded23186b03b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Exact flowcharts from syntax, no model: plain statements share a box, while if, loops, switch, try and jumps get their own, and returns that say the same thing merge into one exit. Laid out for the graph canvas; the code viewer and Atlas draw it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelFunctionFlow.h": {
+   "at": 1794260716,
+   "fp": "a866d9486f7386ef",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A function's flowchart from its syntax alone, exact and model-free: plain statements share a `FlowStep`, branches, loops and returns get their own, and identical early returns merge into one box. The Atlas and the code viewer draw it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelGraphLayout.cpp": {
+   "at": 1794260717,
+   "fp": "53c7d7545bba38c7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Deterministic force layout behind every graph picture: `LayoutGraph` places nodes, keeps pinned ones still and pushes overlapping boxes apart, and `ExportSvg` draws the result. Explain views, notes, function flows, reports and review cards depend on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelGraphLayout.h": {
+   "at": 1794260716,
+   "fp": "397c2bd1b9d1557e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Deterministic force layout for code pictures: same input, same picture, pinned nodes stay put. `GraphFigure` holds `GraphNode`s and `FigureEdge`s, saved positions round-trip as text, and `SvgColors` styles SVG output for explain views, notes and reports.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelNotes.cpp": {
+   "at": 1794260716,
+   "fp": "436c6e9e7880ca54",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements the notes folder and its Markdown: header blocks parsed and written, agent replies stripped of fences and chatter, and `AtlasPageToMarkdown` rendering a page with links, a Mermaid layer chart and tables. It also lays imported Mermaid flowcharts out left to right.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelNotes.h": {
+   "at": 1794260716,
+   "fp": "235e061f5d610ee7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Atlas pages kept as Markdown notes, one `.md` file each in a folder per repository, readable without RedSquirrel and shared by copying. `NoteStore` lists, saves and removes them; helpers clean an agent's reply and bundle pages into one file.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelProfile.cpp": {
+   "at": 1794260718,
+   "fp": "fc00331cdc4ecce7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Describes a code base after indexing (build files, CMake facts, documents, structure, symbols) as evidence to quote when a question concerns the whole repository. No model is involved; each section hashes its inputs, so `BuildProfile` rewrites only what changed.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelProfile.h": {
+   "at": 1794260717,
+   "fp": "0511d8dbdf418ca7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What a code base is, computed after indexing as evidence, never analysis: `ProfileStore` keeps `ProfileSection`s, each hashed by its inputs so only changed sections are rewritten. Quoted to the model for whole-repository questions; `IndexService` refreshes it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelReport.cpp": {
+   "at": 1794260718,
+   "fp": "30d77343b525c6b4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Writes and reads .rsreport.md files: front matter, sections with pictures as data images, and a closing rs-report block holding the views as JSON. `ReportToMarkdown` and `ReportDataFromMarkdown` let RedSquirrel, Claude or Copilot read figures back without parsing prose.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelReport.h": {
+   "at": 1794260717,
+   "fp": "9907d1c09982659a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A `.rsreport.md` file that opens wherever Markdown does: front matter, `ReportSection`s with pictures as data images, and a closing `rs-report` JSON block so RedSquirrel, Claude or Copilot read the figures back. The view commands use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelSequence.cpp": {
+   "at": 1794260718,
+   "fp": "c129914840ed79f6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Sequence diagrams from the call graph: `BuildSequence` walks a function's calls in source order, with a lane per class, module or thread hand-over, and `SequenceToMermaid` renders the result. The bridge and the function-flow view use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Overview/RedSquirrelSequence.h": {
+   "at": 1794260716,
+   "fp": "6ae9dd278d7985bb",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Sequence diagrams of what a function does, in call order: `SequenceLane` columns for classes, module free functions or threads handed to, and `SequenceMessage` calls by source line down to a depth. Functions already shown are not reopened, so recursion stays readable.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/RSCore.cpp": {
+   "at": 1794260716,
+   "fp": "974d11ec638e1546",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Brings the core up and down: `Instance` is the singleton (114 callers), `Start` opens the database, applies migrations and creates every store plus the `IndexService`, and `Stop` resets them in reverse, indexing first so its threads end while stores exist.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/RSCore.h": {
+   "at": 1794260716,
+   "fp": "d7f530324125d36a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The one entry point the standalone app and the APACE plugin share: `RSCore` owns the database and every service. `Start` and `Stop` belong to the owning thread; accessors such as `GetDatabase`, `Files` and `Symbols` work from any thread.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelContext.h": {
+   "at": 1794260716,
+   "fp": "2e719d64c4bb93da",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The one gate deciding what code reaches the model: `ContextBuilder` fills a `ContextBundle` in fixed order (pinned excerpts, named symbols, graph neighbours, other matches) within the budget. Whatever does not fit is counted, and line numbers let the model cite.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelContextBuilder.cpp": {
+   "at": 1794260718,
+   "fp": "5da3885bda59bc57",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Assembles what a model reads: `Build` slices search hits with `CodeSlicer`, drops repeats and nested chunks, and trims to the token budget, cutting a symbol the question names rather than losing it. `RenderContext` turns the result into text.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelContextSeed.cpp": {
+   "at": 1794260718,
+   "fp": "5556a39198507648",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Finds a question's starting material locally before any model is asked: `BuildContextSeed` gathers search hits, the graph around the best three, pins, the working set and an overview within the seed budget. Caller and impact questions get their call chain up front.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelContextSeed.h": {
+   "at": 1794260717,
+   "fp": "443c56e207dc4390",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What a question starts with before any model call: search hits, the graph around the best three, pins, the working set and a short overview, all inside a token budget. `ChatService` and the CLI build a `ContextSeed` from a `SeedRequest`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelGraphQueries.cpp": {
+   "at": 1794260716,
+   "fp": "ef9865a7414e9733",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The SQL behind the graph queries, tuned for speed: each starts from the symbol's ids and walks `idx_edges_in`/`idx_edges_out`, after joins cost 15 to 20 ms a step. `Rows` underlies them all; callers come one row per function, so none crowds out the rest.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelGraphQueries.h": {
+   "at": 1794260716,
+   "fp": "ef14b6f96d114dff",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The read side of the call graph, one bounded query per question: callers, users of a data member, `Locate` by qualified or short name, and neighbourhoods as `GraphFact` lines. Weak edges stay out, since these answer the model's tools and the code commands.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelSearch.cpp": {
+   "at": 1794260717,
+   "fp": "e0fac645c2c674f0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Search without embeddings: `CodeSearch` ranks symbol names and signatures so the symbol a question names beats generic prefix matches, with bm25 only as tie break, and reads snippets inside the repository only. The code commands query it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelSearch.h": {
+   "at": 1794260716,
+   "fp": "1bde0c232a387e11",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Index search without embeddings: `CodeSearch` ranks symbol names and signatures so the named symbol beats prefix matches, finds documents, and greps files inside the repository root only. The code commands and the context seed call it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelSlicer.cpp": {
+   "at": 1794260718,
+   "fp": "b28b08e6597fea0e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements `CodeSlicer`: `Range` pads a symbol's lines but stops at a neighbouring symbol (a containing class does not clip), while `Lines` and `WholeFile` read plain spans. `InsideRoot` keeps every read inside the repository.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelSlicer.h": {
+   "at": 1794260718,
+   "fp": "d735bf4b8e5009ad",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`CodeSlicer` cuts symbol-shaped excerpts: a function with a few lines around it, never running into the next symbol, at most 200 lines. It reads files only inside the repository root; the context builder and the code commands rely on it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelTokens.cpp": {
+   "at": 1794260718,
+   "fp": "36d3509ee3d299a9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`EstimateTokens` gives a provider-independent token count: one token per four characters of a word, one for each other visible character and line break. The context builder and seed use it to stay inside their budgets.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Retrieval/RedSquirrelTokens.h": {
+   "at": 1794260718,
+   "fp": "5f8b7ed221509ea5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A provider-independent token estimate, slightly high for code, that keeps context budgets honest without each vendor's tokenizer. `EstimateTokens` is what `RedSquirrelContextBuilder.cpp` and `RedSquirrelContextSeed.cpp` count against.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Review/RedSquirrelReview.cpp": {
+   "at": 1794260717,
+   "fp": "dca15157c8d64b85",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A change prepared for review from git and the index, with no model: touched functions, their callers, and checks such as changed signatures with untouched callers, new threads or no test touched. Written as `.rsreview.md`; works on a fetched branch that is not checked out.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Review/RedSquirrelReview.h": {
+   "at": 1794260716,
+   "fp": "9d4be87c5824b3b0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Offline branch review: the change from the merge base to `head`, its touched functions and their callers, written as one `.rsreview.md` for a reviewer, Claude or Copilot. `ReviewCheck` flags changed signatures with untouched callers, new threads, or no test touched.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Review/RedSquirrelReviewBrief.cpp": {
+   "at": 1794260717,
+   "fp": "1bb4d275d1317724",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What \"Copy for agent\" puts on the clipboard for a review: `ReviewBrief` holds the task, offline findings and a `ReviewMermaid` picture of changed functions and callers, while `PageRequest` asks the agent for a page back. Vendor-neutral Markdown any model or colleague reads.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Review/RedSquirrelReviewBrief.h": {
+   "at": 1794260718,
+   "fp": "d01504ace002558f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What \"Copy for agent\" puts on the clipboard: the task, what RedSquirrel found without a model, a Mermaid picture of the change and, when asked, the page to write back. `BriefOptions` shapes it; nothing in it is vendor-specific.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelAppConfigStore.cpp": {
+   "at": 1794260717,
+   "fp": "7b738bc4e9f924b8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Small per-user settings stored as text by key, the model list among them, behind `Get` and `Set`. Never secrets: keys stay in the environment or the Windows Credential Manager; `AppSettings` builds named settings on top.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelAppConfigStore.h": {
+   "at": 1794260718,
+   "fp": "634db1e602cadf80",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`AppConfigStore` keeps small per-user settings as text by key, such as the model list, and never secrets: keys stay in the environment or the Windows Credential Manager. App settings, the bridge and the core session read through it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelAppSettings.cpp": {
+   "at": 1794260717,
+   "fp": "70a01124c744064e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The single list of settings people may change: `SettingDefinitions` declares each with its default and choices, `ReadSetting` falls back to the default, and `WriteSetting` checks a value before storing it in `AppConfigStore`. The CLI, settings commands and UI session use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelAppSettings.h": {
+   "at": 1794260717,
+   "fp": "1950cabe97b370e2",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`SettingDefinition` is the one place a setting is declared: its default, its allowed choices and what it does, any text when it has no choices. `ReadSetting` and `WriteSetting` serve the UI session, capabilities, settings commands and CLI.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelConversationStore.cpp": {
+   "at": 1794260717,
+   "fp": "40e03ba4c5d46e41",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Chat history per repository: `Create` opens a conversation, `AddMessage` appends to it, and `Messages` returns the newest ones oldest first. `ChatService` and the chat window are its main users.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelConversationStore.h": {
+   "at": 1794260716,
+   "fp": "166c95f13dd489e9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Chat persistence per repository: `ConversationRecord`s newest first with their `MessageRecord`s. The chat service appends messages; the chat window and memory panel list them.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelDatabase.cpp": {
+   "at": 1794260716,
+   "fp": "b4fa5cf4300bb94a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements the SQLite layer: each `Connection` opens in WAL with foreign keys and a 10 s busy timeout, and `Database::ForThisThread` (87 callers) gives every thread its own. `Prepare`, `Bind`, `Step` and `Transaction::Commit` are what its 34 using files call.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelDatabase.h": {
+   "at": 1794260716,
+   "fp": "c1222fb9e6b77ae5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The SQLite layer every store builds on: `Statement` (bind from 1, read from 0), a single-thread `Connection`, a `Transaction` that rolls back unless committed, and `Database` with one connection per thread. WAL lets indexing write while the chat reads.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelDocumentStore.cpp": {
+   "at": 1794260718,
+   "fp": "b4fd12c4a72f5d4c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Writes document sections into the `doc_chunks` search table: `ReplaceForFiles` swaps a file's sections in one transaction, `RemoveForFiles` deletes them by hand because a search table takes no foreign key. `QualifiedName` names each row by its heading path.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelDocumentStore.h": {
+   "at": 1794260717,
+   "fp": "0b40f9396a9cf903",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Prose under document headings, kept in the `doc_chunks` search table as `DocumentSection` rows grouped into `FileSections`. `DocumentStore` removes a file's rows itself, since a search table takes no foreign key; the index pipeline fills it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelFactStore.cpp": {
+   "at": 1794260718,
+   "fp": "8dd6dbe5068b4e8a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Keeps the parser's findings per code file: `Save` writes them, `ForRepository` reads them all back, `ParserVersions` reports which parser produced them. The index pipeline and the shared index are its users.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelFactStore.h": {
+   "at": 1794260717,
+   "fp": "cba259535694fca9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The parser's findings per code file, encoded by `FactsCodec`: `FactStore` saves `FileFacts` in one transaction and returns them per repository with their parser versions. The index pipeline resolves from these instead of parsing again.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelFileStore.cpp": {
+   "at": 1794260717,
+   "fp": "d1575e599987b0da",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Every indexed file with its parse status: `Save` records a scan in one transaction and sends changed content back to pending, while `RemoveMissing` drops vanished files with their symbols and facts. The index pipeline, shared index, search and Atlas read through it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelFileStore.h": {
+   "at": 1794260716,
+   "fp": "4809d2c113e4ceb1",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The indexed files of a repository: what the last scan left, saved in one transaction where changed content goes back to pending. `RemoveMissing` drops vanished files with their symbols and facts; the pipeline, bridge and shared index use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelGraphStore.cpp": {
+   "at": 1794260717,
+   "fp": "715950d06e6b26fe",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Edges and references, written only where they differ: `SyncGraph` groups rows by the file that produced them, fingerprints each group and rewrites only changed ones. A first run loads everything and builds the indexes once at the end.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelGraphStore.h": {
+   "at": 1794260716,
+   "fp": "f3408f1ef07209a4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Stores the graph's `GraphEdge`s and `SymbolReference`s, syncing by difference: groups per producing file carry a fingerprint, so a one-file edit rewrites only that file and those linking into it. `SyncCounts` reports what changed; the index pipeline writes it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelIndexRunStore.cpp": {
+   "at": 1794260718,
+   "fp": "41c035a1a76b2a50",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Records each index run in `index_runs`: `Start` inserts it, `Save` updates status and counts after every stage, `Latest` reads the newest. `IndexStatusName` spells the stages from queued through resolving to completed, failed or cancelled.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelIndexRunStore.h": {
+   "at": 1794260716,
+   "fp": "23137a49d1bf5c96",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Records each index run as an `IndexRun`, saved after every stage, so the UI shows real numbers and a crash still leaves a record. The pipeline writes it; the bridge, the index service and `rs` read it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelMemoryStore.cpp": {
+   "at": 1794260717,
+   "fp": "7c0a6443da7e9869",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Personal memory per repository: `Remember`, `Recall` (every query word must match, newest first) and `Forget`, plus handoffs saved for the next session. Entries about a file keep its hash to flag them stale; memory commands and the Memory panel use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelMemoryStore.h": {
+   "at": 1794260716,
+   "fp": "db52627f1941ab13",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What a person, model or host wants remembered about a repository, personal by default: a `MemoryEntry` keeps its file's hash to know when it is stale, and a `Handoff` carries open work to the next session. Memory commands and the memory panel use it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelMigrations.cpp": {
+   "at": 1794260718,
+   "fp": "77082c1ca3316fcd",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The database schema itself: 457 lines of forward-only SQL migrations, applied in order by `ApplyMigrations`, each in its own transaction. Never edit one that shipped; add a new one.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelMigrations.h": {
+   "at": 1794260718,
+   "fp": "d16139865ef62561",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The schema's history in one declaration: each `Migration` is a name and its SQL, `AllMigrations` lists them in order, and `ApplyMigrations` runs those a database has not seen. `RSCore` calls it at start.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelRepositoryStore.cpp": {
+   "at": 1794260717,
+   "fp": "7458db6e1091d138",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The repositories RedSquirrel knows: `Upsert` registers a name and root path and is called from 20 places, `List` returns them newest first, and `MarkIndexed` stamps the last index run. Tests, the CLI, the index service and the UI session all start here.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelRepositoryStore.h": {
+   "at": 1794260716,
+   "fp": "fb21f4e34429cf26",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The table of known repositories: a `RepositoryRecord` keeps name, root path as given, parser backend and last index time. `RepositoryStore` upserts, lists newest first, marks runs indexed and forgets repositories; `RSCore` owns it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelSymbolStore.cpp": {
+   "at": 1794260717,
+   "fp": "fe5c22a7ee4ef6c3",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The symbol table, replaced per file each time that file is parsed again, with `symbols_fts` kept in step by triggers. Lookups go through `ByQualifiedName`, `ByName` and `Query`; search, context building and the code commands read it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelSymbolStore.h": {
+   "at": 1794260716,
+   "fp": "46b439be87104744",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Symbols per file: parsing a file again replaces its whole `FileSymbols` set, and the `symbols_fts` search table follows through triggers. Search, the index pipeline and the context seed read `SymbolRecord`s from here.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelWorkingSetStore.cpp": {
+   "at": 1794260717,
+   "fp": "4c597d0e2cca3358",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Remembers which files a conversation already used, so follow-up questions start from them. `Add` never downgrades an edited file, and `Exclude` keeps files the person removed out for good.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Storage/RedSquirrelWorkingSetStore.h": {
+   "at": 1794260718,
+   "fp": "f9168c746fbe2de5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`WorkingSetStore` remembers which files a conversation already used, so follow-up questions start from them. Adding refreshes an entry without downgrading \"edited\", and files the person removed stay removed.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/AxisBase.cpp": {
+   "at": 1794260718,
+   "fp": "391cfb780a881597",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Heart of the machine fixture, a small APACE-style repository with known answers: `AxisBase` queues commands under a mutex and runs them on a worker thread started with `CREATE_THREAD`. Its `Retrigger`, `StartCommand` and `SetHomingIsDone` are what the evaluation asks about.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/AxisBase.h": {
+   "at": 1794260717,
+   "fp": "d1f5c9f207bc2ba9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Test fixture modelled on machine control: `AxisBase` runs axis commands on a worker thread, can `Retrigger` an active absolute move and publishes `AxisStatus`. Linear, rotary and gantry axes override `CmdStartAbs`; fixture nodes and the motion master drive it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/AxisCommands.h": {
+   "at": 1794260717,
+   "fp": "c8cfbf8469e71a1d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Test fixture: the three commands a machine axis accepts, `Abs`, `Rel` and `Stop`, bundled as the `AxisCommand` variant, each with a `done` callback. An `Abs` move can be marked `retriggerable`; `AxisBase` executes them.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/GantryAxis.cpp": {
+   "at": 1794260718,
+   "fp": "c9c73986b61a70d9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The fixture's gantry axis: `GantryAxis` names its type, clears its power-on flag on `Reset` and accepts an absolute move when the velocity is positive. `MotionMaster` drives it alongside the other axes.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/GantryAxis.h": {
+   "at": 1794260718,
+   "fp": "773a3bc51786558b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares `GantryAxis`, an `AxisBase` overriding `GetType`, `Reset` and `CmdStartAbs`, with a private power-on flag. One of the machine fixture's three axis types.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/LinearAxis.cpp": {
+   "at": 1794260718,
+   "fp": "a417e4acc228e381",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The fixture's linear axis, shaped like the gantry: `GetType`, a `Reset` that clears power-on before `AxisBase::Reset`, and `CmdStartAbs` accepting positive velocity. The evaluation asks who calls its `Reset`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/LinearAxis.h": {
+   "at": 1794260718,
+   "fp": "c99f20977233c6a7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`LinearAxis` declares the same overrides as its gantry sibling (`GetType`, `Reset`, `CmdStartAbs`) plus a private power-on flag. `MotionMaster` uses it among the fixture's axes.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/RotaryAxis.cpp": {
+   "at": 1794260718,
+   "fp": "869b72ae3be5aae1",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The fixture's rotary axis: `RotaryAxis` clears its power-on flag on `Reset` and accepts absolute moves and retriggers when the velocity is positive. It is the only axis that overrides `CmdRetrigger`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Axis/RotaryAxis.h": {
+   "at": 1794260718,
+   "fp": "ddd40c9095ad7bb3",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`RotaryAxis` adds `CmdRetrigger` to the usual overrides, the one axis in the fixture that can retrigger a move in progress.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Common/Macros.h": {
+   "at": 1794260718,
+   "fp": "d4dca15796f04249",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Three tiny macros of the machine test fixture: `STRINGIZE`, `CREATE_THREAD` and `LOG_INFO`. `MotionMaster.cpp` uses them, giving the index macro-heavy code to resolve in `machine.eval.json`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Master/MotionMaster.cpp": {
+   "at": 1794260718,
+   "fp": "70d53b4a30be982b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Fixture code whose `Free` resets every linear and gantry axis from `ResourceManager::GetAllAxes`, chosen by `GetType` against `STRINGIZE` names. The eval cases ask who calls `LinearAxis::Reset` and what `MotionMaster::Free` calls, expecting no `PlotBuffer` or `SimClock` noise.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Master/MotionMaster.h": {
+   "at": 1794260718,
+   "fp": "3228d21d865eb6f8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Declares the fixture class `MotionMaster` with its single `Free` method, the entry the machine eval cases trace down to the axis resets.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Nodes/NodeMoveAxis.cpp": {
+   "at": 1794260718,
+   "fp": "5c596bc91177e1e8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A process node in the machine fixture: `Execute` builds an absolute move command and tries `Retrigger` on a running axis before falling back to `StartAbs`. Eval cases use it to check how a retrigger reaches the axis.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Nodes/NodeMoveAxis.h": {
+   "at": 1794260718,
+   "fp": "e9a30597903e899a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A Process Manager-style node in the machine fixture: `NodeMoveAxis` holds an axis, a target and a retrigger flag, and its `Execute` starts or retriggers the move.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Plot/PlotBuffer.cpp": {
+   "at": 1794260718,
+   "fp": "f4cdbb1c78c6e69f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Fourteen lines: `Add` appends a value, `Reset` clears them all. `ResourceManager` resets it on a simulation switch, a decoy the evaluation keeps out of axis answers.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Plot/PlotBuffer.h": {
+   "at": 1794260718,
+   "fp": "1c33eaae06da018d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`PlotBuffer` is a vector of doubles behind `Add` and `Reset`: the simulation plot that `ResourceManager` clears on a switch.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Resources/ResourceManager.cpp": {
+   "at": 1794260718,
+   "fp": "909b3c0f487c2b01",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Holds the fixture's axes and `SetGlobalSimulation`: after a switch between simulation and real every axis must home again, the sim clock resets when going real, and the simulation plot is cleared.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Resources/ResourceManager.h": {
+   "at": 1794260718,
+   "fp": "9227b1bf71fe1c14",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The fixture's static registry of axes: `GetAllAxes`, a templated `GetAllResourcesFromType`, `Add` and `SetGlobalSimulation`, whose callees (`SetHomingIsDone`, `SimClock::Reset`, `PlotBuffer::Reset`) the eval cases check.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Sim/SimClock.cpp": {
+   "at": 1794260718,
+   "fp": "eab791ff61b779f5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The fixture's simulated time: `Now` returns the elapsed time, and `Reset` sets it back to zero when `ResourceManager` switches to real.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/Fixtures/machine/Sim/SimClock.h": {
+   "at": 1794260718,
+   "fp": "5deb0ff54df09437",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A static simulation clock for the machine fixture, with only `Reset` and `Now`. `ResourceManager.cpp` resets it when simulation is switched.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelAgentTests.cpp": {
+   "at": 1794260718,
+   "fp": "620b3a1127a6d31e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Proves agents are just flows: with a `RecordedTransport` in place of a model, `AgentTest` runs the ask and build flows from `RedSquirrelDefaultFlows.cpp`, checks tool use, refused tools, call limits, notes reaching the agent and model errors pausing the run.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelAtlasWriterTests.cpp": {
+   "at": 1794260718,
+   "fp": "8c1d1a1e113f415c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Guards the Atlas writing round trip in `RedSquirrelAtlasWriter.cpp`: one call fills every slot and a second open costs nothing, the store keeps texts and the answer to the question, and long texts are cut while unknown ids are dropped.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelChatTests.cpp": {
+   "at": 1794260718,
+   "fp": "0f7e21fa564addec",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "End-to-end tests of `ChatService` over a `RecordedTransport`: tool answers with follow-ups, two conversations at once, messages during work becoming notes, Build approvals, retries after a model error. `ChatTest` starts a real core for each.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelCliTests.cpp": {
+   "at": 1794260718,
+   "fp": "5a4aff189a5235a7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the `rs` front door: `ParseCommandLine` reads options and arguments, `McpServer` offers only what the host may run, and `RedSquirrelHostSetup.cpp` connects Claude or the Copilot CLI without losing a host's existing configuration.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelCommandTests.cpp": {
+   "at": 1794260718,
+   "fp": "5b1a9f1f7631c7a0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Covers the one command list every front end shares: `CommandRegistry::Run` checks arguments in one place, scripts and models never approve, only a person changes settings, and the sealed activity log names the commit and packs old days into monthly files.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelCppParserTests.cpp": {
+   "at": 1794260718,
+   "fp": "ad22c055ef10b2d6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Tests for the tree-sitter C++ parser: methods, calls and includes, classes and inheritance, modules, concepts and macros, signatures keeping references and const. A broken or llama.h-shaped file must degrade rather than lose every declaration after it.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelDescriberTests.cpp": {
+   "at": 1794260718,
+   "fp": "65da2ba3d9afe854",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Indexes a small repository and checks the describer behind the Atlas: `BuildFileMap` turns a file into jobs and caller paths, and `DescribeSymbol` gives each symbol of a file one line.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelDocumentTests.cpp": {
+   "at": 1794260718,
+   "fp": "d7117304ac024105",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Pins down `SplitDocument`: headings become nested sections, fenced code is not mistaken for headings, and build files or plain text stay whole.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelEvalTests.cpp": {
+   "at": 1794260718,
+   "fp": "c25c67cc1a950cfd",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the `rs eval` scorer in `RedSquirrelEval.cpp`, using a stand-in command, so each case is judged on both its command output and the starting seed.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelFixtureEvalTests.cpp": {
+   "at": 1794260718,
+   "fp": "1095e98b593875ee",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The end-to-end check on every build: it indexes the machine fixture, runs `machine.eval.json` through `RunEvalCase` and expects every question answered, then opens each Atlas level through `ReadAtlasPage` and `ReadAtlasNode`.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelFlowTests.cpp": {
+   "at": 1794260718,
+   "fp": "53711ed3d2660c86",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Exercises the flow engine with two test nodes, `NodeTestStep` and `NodeTestListen`: approval loops, pauses on error, cancellation, waiting runs surviving a restart, graph link checks, APACE-style XML round trips and ids packed like APACE.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelFunctionFlowTests.cpp": {
+   "at": 1794260718,
+   "fp": "8ec29873f890b8b6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the flowcharts drawn from a function body: `BuildFunctionFlow` gives branches, loops and jumps their own boxes, and `JoinRepeatedReturns` folds repeated returns into one.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelGitTests.cpp": {
+   "at": 1794260718,
+   "fp": "582c19b2b389f8c0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Safety net for changes to the person's repository: `GitTest` checks that an approved diff becomes one commit on a generated branch and can be undone, that own work is never touched, and that only a person or an approved flow may apply.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelGraphLayoutTests.cpp": {
+   "at": 1794260718,
+   "fp": "b3a53c055b89272a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Keeps the graph pictures stable: `LayoutGraph` must give the same picture for the same input, keep nodes apart and links short, place unlinked nodes just below the rest, keep pinned nodes across save and load, and escape labels in SVG.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelHashTests.cpp": {
+   "at": 1794260718,
+   "fp": "6198d4b487f06f8f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the hashing and id basics against known digests: SHA-256 and Blake2b reference values, whole-file hashing, ids that stay stable for any path spelling, and `NowUtc` as ISO time with microseconds.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelIndexPipelineTests.cpp": {
+   "at": 1794260718,
+   "fp": "1739fe723c182ec8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The index pipeline's main test: `IndexPipelineTest` checks that later runs parse only what changed, the graph stays exact across incremental runs, calls resolve to visible declarations and overloads, library calls stay unmatched, and teams start from a shared index.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelIndexTests.cpp": {
+   "at": 1794260718,
+   "fp": "fb0013dafbc18d2d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Covers what decides which files get indexed and when: the file rules (code and docs in, generated files out, repository-style wildcards), the scanner's hashing, and an `IndexWatcher` that reindexes once changes settle and stops promptly.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelLlmTests.cpp": {
+   "at": 1794260718,
+   "fp": "a92e5e3b259ef19a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks every model provider offline through a `RecordedTransport`: Anthropic and chat-completions streams with tool calls, M365 Copilot conversations, retries on overload but not on bad requests, cancellation, readable errors and the model list round trip.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelLocalModelTests.cpp": {
+   "at": 1794260718,
+   "fp": "4d25f357b88e6e5b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the local model server launcher in `RedSquirrelLocalModel.cpp`: every check runs before anything starts, and a server counts as running once it listens and stops together with RedSquirrel.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelMailboxTests.cpp": {
+   "at": 1794260718,
+   "fp": "b0ed0d2252946593",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Pins down the cross-thread `Mailbox` contract: a worker takes and answers, answers survive an immediate close, a closed mailbox replies with its closing answer, and requests not taken in time are withdrawn.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelMeaningSearchTests.cpp": {
+   "at": 1794260718,
+   "fp": "3c95b289bde0e309",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Shows the chat can answer without a model: `MeaningTest` indexes a repository and checks that questions are answered from the index, that the phrasebook matches question shapes, filler words drop out and names split the way people say them.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelMemoryTests.cpp": {
+   "at": 1794260718,
+   "fp": "3d2663d9fee1ee2c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the memory commands: imported pages land in the personal or team Atlas, remembered facts go stale when their file changes, a handoff names what changed since, and only a person shares with the team.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelNotesTests.cpp": {
+   "at": 1794260718,
+   "fp": "939d38b3109bb504",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Covers notes kept as Markdown files with a header, Mermaid flowcharts laid out as boxes, bundles that split back into pages, team and personal prompt contexts, and `GitStatus` reading branches and counts without changing anything.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelOverviewTests.cpp": {
+   "at": 1794260718,
+   "fp": "ffe390bc9f5cbc1f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the background side of the overview: `OverviewTest` waits for the index service to build the Atlas and the profile, makes sure many build files still finish, and lets the watcher reindex changed files by itself.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelQuickModelTests.cpp": {
+   "at": 1794260718,
+   "fp": "4785b3a029bfc0b0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks `QuickModel`, the small helper for titles, commit messages and flow choice: good model answers are used, anything else falls back, and the fallbacks need no model at all.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelRemoteToolsTests.cpp": {
+   "at": 1794260718,
+   "fp": "6d883bbb66c1fab5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Covers other MCP servers behind RedSquirrel: their tools become guarded commands, the `VerbTable` classes raw commands by verb, raw command tools get a read-only form for agents, and policies deny by default while stopping is always allowed.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelResolverTests.cpp": {
+   "at": 1794260718,
+   "fp": "4dacba30ad38d490",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks that resolution turns parsed facts into the right edges: calls by receiver type, overloads by argument count, threads started through `CREATE_THREAD`, base classes inside namespaces, facts surviving the codec. `Repository` parses a few in-memory files together.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelRetrievalTests.cpp": {
+   "at": 1794260718,
+   "fp": "c2d2f284353d63f4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The broadest retrieval test: `RetrievalTest` checks graph queries, grep staying inside the repository, budgets that keep named symbols, excerpts stopping at the next symbol, explain views with Mermaid, and reports carrying pictures and data in one file.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelReviewTests.cpp": {
+   "at": 1794260718,
+   "fp": "df58cdbbf2711e0a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks branch review end to end: a branch becomes a checklist of touched functions and their callers, a fetched branch is reviewed without checkout, and checks flag a changed signature, a new thread and a missing test.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelSolutionTests.cpp": {
+   "at": 1794260718,
+   "fp": "f7f6896a19ec985e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks that `ReadSolutions` and `ReadProject` read Visual Studio solutions as Solution Explorer shows them, with projects, folders, filters, outside paths and items from imported property sheets.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelStorageTests.cpp": {
+   "at": 1794260718,
+   "fp": "924f0f42c78c4ff4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Covers the SQLite layer: `StorageTest` checks that migrations run once, failed changes roll back, each thread gets its own connection, and repositories, working set and config values keep what they store.",
+   "title": "What this file is for"
+  },
+  "file:RSCore/Tests/RedSquirrelTreeSitterTests.cpp": {
+   "at": 1794260718,
+   "fp": "09203aa4e8956296",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A smoke test that the vendored tree-sitter C++ grammar loads and parses a small namespace and class into a `translation_unit` without errors.",
+   "title": "What this file is for"
+  },
+  "file:docs/README.md": {
+   "at": 1794260718,
+   "fp": "282e9e25f90563c7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Entry page to the documentation, sorted by question: design for why, engineering for how it works inside, guides for using and checking it, progress for where it stands, plans for what comes next. Every page opens in the Atlas.",
+   "title": "What this file is for"
+  },
+  "file:docs/design/RedSquirrel_DesignDecisions.md": {
+   "at": 1794260718,
+   "fp": "5ee1e9b90761f7c8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The place to start: why RedSquirrel works as it does, from the first prototype to today's offline assistant. It covers the three forms on one core, the C++ rewrite, one command list, models, flows, the Atlas, memory and APACE.",
+   "title": "What this file is for"
+  },
+  "file:docs/design/RedSquirrel_SourceOfTruth.md": {
+   "at": 1794260718,
+   "fp": "cbe949ab34f0fd1d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Architecture, principles, module by module design, data tables, threading, APACE integration, status, roadmap and open risks in one document. When it and the code disagree, the code wins and the document is fixed.",
+   "title": "What this file is for"
+  },
+  "file:docs/design/RedSquirrel_UiSpec.md": {
+   "at": 1794260718,
+   "fp": "2a55ef339651fe88",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Design spec for the ImGui front end: a three-layer theme of host, derived and override tokens, colour and size tokens, the chat components, the squirrel, dialogs and the Atlas, with the rule that the UI thread never waits.",
+   "title": "What this file is for"
+  },
+  "file:docs/engineering/00-INDEX.md": {
+   "at": 1794260718,
+   "fp": "92c1b78198540536",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Index of the engineering notes, telling which one to load: threading for workers and shared state, commands for the CLI and MCP, the APACE hook for embedding in a host.",
+   "title": "What this file is for"
+  },
+  "file:docs/engineering/08-threading.md": {
+   "at": 1794260718,
+   "fp": "e88ca4b9c50a0ff4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "How RSCore stays thread-safe with five rules: callers queue commands to workers such as `FlowRun` and `IndexService`, running work is reached through the mailbox, locks follow a fixed order and never span work, and SQLite gets one connection per thread.",
+   "title": "What this file is for"
+  },
+  "file:docs/engineering/09-commands-cli-mcp.md": {
+   "at": 1794260718,
+   "fp": "c2c4498a71e912f0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Explains the command layer that every front end shares: adapters call only `CommandRegistry::Run`, policy checks arguments and caller tiers, and the activity log records each call. It also covers `rs`, `rs mcp` and adding a command.",
+   "title": "What this file is for"
+  },
+  "file:docs/engineering/10-apace-hook.md": {
+   "at": 1794260718,
+   "fp": "67b85acbae584ff7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "How a host such as APACE embeds RedSquirrel with three calls on `GUI_RedSquirrelHostedAssistant`, keeping its own window, menu bar and dock space. `RedSquirrelHostStub` in `standalone_host.cpp` is the starting point.",
+   "title": "What this file is for"
+  },
+  "file:docs/guides/RedSquirrel_TeamGuide.md": {
+   "at": 1794260718,
+   "fp": "7698cbef7bb54f53",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "For colleagues trying RedSquirrel: the app, Claude Code, Copilot in VS Code or the Copilot CLI, each connected once with `rs host ... write`, plus everyday tasks, what it will not do and optional local models.",
+   "title": "What this file is for"
+  },
+  "file:docs/guides/RedSquirrel_WindowsTest.md": {
+   "at": 1794260718,
+   "fp": "dd6072e30ccde93c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The hand test on Windows with VS 2026, command by command: build, the `rs.exe` command line, the app offline and connected, and the host stub. The UI checklist holds the full list of elements.",
+   "title": "What this file is for"
+  },
+  "file:docs/plans/RedSquirrel_ApaceLink.md": {
+   "at": 1794260718,
+   "fp": "a104f37498978f6b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Findings read by hand from APACE: RedSquirrel joins as its own product variant project with no APACE project changes, registers through `StaticPluginRegistry`, uses APACE's libraries, and lists the APACE changes still needed.",
+   "title": "What this file is for"
+  },
+  "file:docs/plans/RedSquirrel_RSGuardPlan.md": {
+   "at": 1794260718,
+   "fp": "0402cf658afb1978",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Plan for RS Guard, a small model-free checker always inside APACE that vets remote-control commands with one check in `pump()` before `executeStep()`. Full RedSquirrel reuses the same rules on top of it.",
+   "title": "What this file is for"
+  },
+  "file:docs/progress/RedSquirrel_HookAudit.md": {
+   "at": 1794260718,
+   "fp": "8f7a516884dcd493",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Audit of every UI backend link as of 9 Nov 2026: the callbacks panels hand out, the app requests commands and agents send, the events the core sends back, and what is still open.",
+   "title": "What this file is for"
+  },
+  "file:docs/progress/RedSquirrel_Tracker.md": {
+   "at": 1794260718,
+   "fp": "fff9223be3fc5518",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Every commit since the start, by day and area, generated from git by `tools/tracker/tracker.py`, with unit tests, screenshot checks and a hand-filled Windows column. Regenerate before ticking, not after.",
+   "title": "What this file is for"
+  },
+  "file:docs/progress/RedSquirrel_UIChecklist.md": {
+   "at": 1794260718,
+   "fp": "72ee0218dea93ad1",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One line per UI element, ticked for placed, works, the Linux screenshot harness and the Windows hand check, plus the rules every panel follows, such as no scrollbars and wrapping at card edges.",
+   "title": "What this file is for"
+  },
+  "file:integration/apace/APACE_RedSquirrel/APACE_RedSquirrel.vcxproj": {
+   "at": 1794260718,
+   "fp": "220d44967d57388c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The developer variant of APACE: it imports `APACE.common.props` and compiles the plugin glue and RedSquirrel's UI sources straight in, linking `RSCore.lib` and `RedSquirrelTreeSitter.lib`. Customer variants never name it, so they never contain RedSquirrel.",
+   "title": "What this file is for"
+  },
+  "file:integration/apace/README.md": {
+   "at": 1794260718,
+   "fp": "d32dd3a4872fa500",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "How to build APACE with RedSquirrel: the gates (developer variant only, `ai_assistant` licence feature, human approval), the folder layout next to APACE, shared libraries, build steps, and APACE's needed changes, such as SQLite with FTS5.",
+   "title": "What this file is for"
+  },
+  "file:integration/apace/RedSquirrelPlugin/src/RedSquirrelPlugin.cpp": {
+   "at": 1794260718,
+   "fp": "92b44d999d765107",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The APACE plugin glue: `IsAllowed` requires a valid licence with the `ai_assistant` feature, checked every frame, then `DrawGui` and `DrawMenu` hand off to a lazily created `GUI_RedSquirrelHostedAssistant`.",
+   "title": "What this file is for"
+  },
+  "file:integration/apace/RedSquirrelPlugin/src/RedSquirrelPlugin.h": {
+   "at": 1794260718,
+   "fp": "8a86193f73377b28",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "RedSquirrel as an APACE static plugin: a developer tool, so `RedSquirrelPlugin` offers no resources, modules or nodes and only draws its windows and menu through the optional `IPlugin` UI hooks. Link it only into the developer variant.",
+   "title": "What this file is for"
+  },
+  "file:integration/apace/RedSquirrelPlugin/src/StaticRegistration.cpp": {
+   "at": 1794260718,
+   "fp": "9928ceeb714d925d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Registers `RedSquirrelPlugin` with APACE through `StaticPluginRegistry::Add` at static init. Nothing references the file, so the plugin library must be linked with `/WHOLEARCHIVE`.",
+   "title": "What this file is for"
+  },
+  "file:integration/mcp/README.md": {
+   "at": 1794260718,
+   "fp": "e59325b286621c31",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "How RedSquirrel sits beside or in front of another MCP server: the example configs, remote tools becoming `<key>_<tool>` commands with tiers from patterns, and `redsquirrel_rs.py` for Python callers.",
+   "title": "What this file is for"
+  },
+  "file:tools/local-models/README.md": {
+   "at": 1794260718,
+   "fp": "e6f68e605c7ee0e9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "For trying a local llama.cpp server before RedSquirrel uses one: download or build it, measure a GGUF model with `Measure-LocalModel.ps1`, then add it in Settings. Short prompts only on machines without a GPU.",
+   "title": "What this file is for"
+  },
+  "file:tools/local-models/local-model-results.md": {
+   "at": 1794260718,
+   "fp": "cf29592d544068ab",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Measurements appended by `Measure-LocalModel.ps1`: a 1.5B Qwen model answers short tasks in about 0.2 s on an RTX 5060 Ti, while on CPU a 1500-token summary takes over 6 s to its first token.",
+   "title": "What this file is for"
+  },
+  "file:tools/meaning_eval/README.md": {
+   "at": 1794260718,
+   "fp": "25dc141af9c4252a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Generated question sets for offline meaning search: `generate.py` builds questions with known answers from a repository's index in three wordings, `run.py` runs them through `rs ask` and scores the cards.",
+   "title": "What this file is for"
+  },
+  "file:tools/meaning_eval/reports/round1.md": {
+   "at": 1794260718,
+   "fp": "d148321f1f50b93b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "First meaning search round: all 56 questions passed, across callers, callees, code, file, family, meaning, text, story, branch and unknown.",
+   "title": "What this file is for"
+  },
+  "file:tools/meaning_eval/reports/round2.md": {
+   "at": 1794260718,
+   "fp": "9b1a587d53cf461d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Second round with new wordings: 73 of 74 passed, the one miss a meaning question that did not put `FileMapFromJson` among the first five cards.",
+   "title": "What this file is for"
+  },
+  "file:tools/meaning_eval/reports/round3_llama.md": {
+   "at": 1794260718,
+   "fp": "5129b6a7e6a0a4a7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Third round on a llama.cpp index: 65 of 75 passed, with nine of the ten misses meaning questions about `ggml` names that did not reach the first five cards.",
+   "title": "What this file is for"
+  },
+  "file:tools/meaning_eval/reports/round3_redsquirrel.md": {
+   "at": 1794260718,
+   "fp": "79a057de9a7c7e1d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Third round on RedSquirrel's own index: 69 of 72 passed, missing only three meaning questions such as `FunctionsNamed` and `AtlasSlotWords`.",
+   "title": "What this file is for"
+  },
+  "file:tools/retrieval-eval/README.md": {
+   "at": 1794260718,
+   "fp": "343ac27dd42e7fcd",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "How `rs eval` checks retrieval: each case's command must name every `expect` entry and no `absent` one, and Ask's starting seed must name every `seed` entry. The machine fixture cases run on every build.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/CMakeLists.txt": {
+   "at": 1794260718,
+   "fp": "e79356423b643d09",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Builds the front end without FetchContent: the `RedSquirrelGearLog`, `RedSquirrelTheme`, `RedSquirrelChat` and `RedSquirrelUI` libraries, the `RedSquirrelApp` and `RedSquirrelHostStub` executables, compiled-in fonts, and optional `RedSquirrelTests`.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/README.md": {
+   "at": 1794260718,
+   "fp": "8e408100afcdedcd",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Short tour of the front end: `main.cpp` opens the GLFW window, `RedSquirrelBridge` answers panel requests on one worker thread collected by `PollEvents()`, and the chat talks to RSCore through `RedSquirrelCoreSession`.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Assets/Fonts/IconsFontAwesome7.h": {
+   "at": 1794260718,
+   "fp": "e963cdbf1c6bc0a9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Generated Font Awesome 7 codepoint names (`ICON_FA_...`) from IconFontCppHeaders, so the UI can put icons into ImGui text. Never edited by hand.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Assets/Fonts/LICENSES.md": {
+   "at": 1794260718,
+   "fp": "c1054902ad386d02",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Licences of the bundled fonts: Roboto Medium (Apache 2.0), Font Awesome Free (SIL OFL 1.1, icons CC BY 4.0) and the icon header (zlib). All are compiled into the executable.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Assets/RedSquirrelEmbedFile.cmake": {
+   "at": 1794260718,
+   "fp": "da80bcfd9b7376a9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "CMake script that turns any file into a header with a byte array and its size, so fonts and icons are compiled in and nothing loads from a path at run time.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelChatFeed.cpp": {
+   "at": 1794260717,
+   "fp": "92a274e918c90c1c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements `RedSquirrelChatFeed`: each chat event becomes a timeline change, from streamed text to tool steps to plan or diff approval cards, and every run's trace is kept for the trace window. The chat feed tests exercise it without a window.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelChatFeed.h": {
+   "at": 1794260717,
+   "fp": "51561b7843d79992",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Turns one conversation's `ChatService` events into the timeline: phase pills, streamed text, tool-call details and approval cards. `RunTrace` keeps each run's steps for the trace window; with no ImGui inside, `RedSquirrelChatFeed` is tested on its own.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelChatTimeline.cpp": {
+   "at": 1794260716,
+   "fp": "d1b85f977a90b2cd",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Turns run events into the chat's story: `BeginReply`, `OnToken`, `OnStage` and `OnAnswer` grow the active reply, `PhaseForNode` maps flow node names to phases, and `ResolveDecision` settles approvals. `RedSquirrelChatTimelineTests.cpp` exercises it most.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelChatTimeline.h": {
+   "at": 1794260716,
+   "fp": "5eb6b2db15f4a142",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The conversation as the chat draws it, free of ImGui and JSON: `ChatEntry` messages with `PhaseMark`s, `ChatCitation`s to the files an answer used, and `PendingDecision`s. `GUI_RedSquirrelChat.cpp` feeds it decoded bridge events and draws what it holds.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelDiffModel.cpp": {
+   "at": 1794260717,
+   "fp": "a2c22b84e6ebc86e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Turns diffs into drawable rows with no ImGui: `RowsFromHunks` uses the core's coloured spans, `RowsFromUnified` falls back to plain text, `PairSideBySide` lines old up with new, and `MarkChangedWords` highlights edits inside a line.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelDiffModel.h": {
+   "at": 1794260716,
+   "fp": "e26559ba6d351775",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Diff data without ImGui: a `DiffFile` per file of a unified diff, `DiffRow`s with line numbers and gaps, `SideBySideRow` pairing removed and added blocks, and in-line change spans when the core sent none. Review cards, chat and code viewer draw from it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelMarkdown.cpp": {
+   "at": 1794260717,
+   "fp": "b7791277f0629e8a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Parses the Markdown subset that model replies use: headings, lists, quotes, tables, fenced code that survives streaming, and inline bold, italic, code and links. `ParseMarkdown`, called from 19 places, feeds every panel that draws text.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Chat/RedSquirrelMarkdown.h": {
+   "at": 1794260716,
+   "fp": "76cd521938074009",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The Markdown subset model replies use: `MarkdownBlock` headings, lists, quotes, tables and fenced code (an unclosed fence runs on while streaming), with `InlineRun` bold, italic, code and links. HTML lines are dropped; chat, code viewer, review and memory panels draw it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelCapabilities.cpp": {
+   "at": 1794260716,
+   "fp": "f37a8e1a5bdc6131",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Decides in one place what the UI offers from the model mode: Offline hides everything that talks to a model, Connected shows it. `ChatPanel`, `Chat`, `Flows` and `Handoff` answer the panels; `Setting` and `SetSetting` keep other app settings through RSCore.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelCapabilities.h": {
+   "at": 1794260718,
+   "fp": "6fa5c5b68841d4ef",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Decides in one place what the UI offers from the `ModelMode`: offline hides, rather than greys out, everything that talks to a model. Fifteen UI files ask it before drawing, and it also reads and writes the UI's other settings.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelCoreSession.cpp": {
+   "at": 1794260717,
+   "fp": "38d4a9b55c230d6f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The UI's hold on an open repository: RSCore, code commands, flows, models and chat. `Open` starts it all and keeps the index current in the background; providers, the quick and strong models and log detail are managed here for the chat, flow editor and bridge.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelCoreSession.h": {
+   "at": 1794260716,
+   "fp": "6395f060aa4575b0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What the UI holds for the open repository: RSCore, code commands, flows, models and the chat; opening another repository replaces it all. `IsOpen`, `Chat` and `Commands` are the hot accessors, and the `ChatService` it hands out works from any thread.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp": {
+   "at": 1794260718,
+   "fp": "25446a6c04c0169e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "C/C++ syntax colouring from tree-sitter: `CppSyntaxSpans` returns per-line spans of keyword, type, string, comment, number and function, collected by `SpanCollector`. It runs on any thread; the review panel, the Atlas and the bridge use it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelSyntaxSpans.h": {
+   "at": 1794260717,
+   "fp": "d39a4f13407eb89c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Colour spans for C/C++ lines from tree-sitter: each `SyntaxSpan` is a byte range with a kind the diff model knows, such as keyword, type, string or comment. Runs on any thread; the review panel, Atlas and bridge use it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelUiCommands.cpp": {
+   "at": 1794260718,
+   "fp": "e7d3b968c2b5a281",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The app's own commands (area \"ui\"): `open_file`, `pin_file` and `show_picture` let an agent put something on screen or pin context, never change code. `UiRequestQueue` carries the requests from worker threads to the UI thread once per frame.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelUiCommands.h": {
+   "at": 1794260717,
+   "fp": "efac740d2a61b319",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "How worker threads ask the window to show something: commands push a `UiRequest` onto the `UiRequestQueue`, drained once per frame on the UI thread. The `ui` commands, `open_file`, `pin_file` and `show_picture`, only show or pin.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelWorkState.cpp": {
+   "at": 1794260716,
+   "fp": "32645346ac8e5088",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Keeps the person's work on disk as it happens: recent items, named panel blobs, prompts and context cards, saved a couple of seconds after the last change through `SaveNow`. `Instance` gives every panel the same state.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Core/RedSquirrelWorkState.h": {
+   "at": 1794260716,
+   "fp": "a286143634e57b03",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "What the person has open and has made, saved so a crash loses nothing: `RecentItem`s every first view shares, panel blobs, the last 20 prompts, and context cards placed in every brief. One per repository, UI thread only.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp": {
+   "at": 1794260717,
+   "fp": "3baaa62449d19c6c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Builds the Navigator's file trees: `BuildSolutionTree` mirrors Solution Explorer with an \"Other files\" group, `BuildFolderTree` shows plain folders, and `FilterTree` keeps matches with their parents. Folders come first, names sorted without case.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Explorer/RedSquirrelExplorerTree.h": {
+   "at": 1794260716,
+   "fp": "99d359b4684797a9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Builds the Explorer tree: solution, solution folders, projects, filters and files, plus \"Other files\" for indexed files no project lists, or the repository as plain folders. A filter keeps matching paths with their parents; the navigator draws it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelAtlas.cpp": {
+   "at": 1794260716,
+   "fp": "83597d433cc22357",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The Atlas panel's 1210-line body: `Key` names each page, `OpenTab` and `Navigate` move through tabs with history, and `PushCode`/`PopCode` let a file page draw through the code panel. It also draws the breadcrumb bar and cards that stack on narrow windows.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelAtlas.h": {
+   "at": 1794260716,
+   "fp": "2c7ad27534bb25f6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The Atlas side panel: tabs of pages beside the chat, each with its own back-and-forward history. `OpenPage` brings up an overview, module, file or symbol page, reusing the tab already showing it; `GUI_RedSquirrelMainWindow.cpp` drives it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelAtlasHome.cpp": {
+   "at": 1794260717,
+   "fp": "d47585cc37901db7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The home page of `GUI_RedSquirrelAtlas`: a header with Import, Copy for agent and Export, the main parts as cards, the team's pages and personal notes. Exports land in RedSquirrel's Share folder with the path copied.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelAtlasWriting.cpp": {
+   "at": 1794260718,
+   "fp": "db7560835bd143f1",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Shows the texts a model wrote into the Atlas: `DrawWritten` lays cards on a 12-column grid (Wide, Half, Small), and `DrawWritingQuestion` starts the writing. It works through `RedSquirrelBridge` and the core's Atlas writer, and never draws a place without text.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelChat.cpp": {
+   "at": 1794260717,
+   "fp": "419754da6bec53c4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The chat window: messages with phases and decisions, pills, the input and a tray of background work. Questions run as flows in the session's `ChatService`, events taken once per frame; offline it answers from the index as cards, and Ctrl+Z undoes applied steps.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelChat.h": {
+   "at": 1794260716,
+   "fp": "3aa2c03f5e19e99c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The chat window: messages with phases and decisions, pills and the input. Questions run as flows in the session's `ChatService`, their events taken once per frame; offline it answers from the index as cards, and Ctrl+Z / Ctrl+Y undo approved steps.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelCodeViewer.cpp": {
+   "at": 1794260717,
+   "fp": "a2cfa2988457e096",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Read-only code tabs with syntax colours and an outline, plus each file's summary page. Inside the side panel it moves between a summary, code at a line or an opened function while keeping history; its toolbar offers \"Show in Atlas\" and Copy for agent.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelCodeViewer.h": {
+   "at": 1794260716,
+   "fp": "811b885fdc849557",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Read-only code tabs with syntax colours and an outline, UI thread only. A `CodePlace` is a file's summary, its code at a line, or a function opened in the summary; moves go through the reader so its tab keeps history.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelDiffViewer.cpp": {
+   "at": 1794260718,
+   "fp": "2c4d24deb6156a6f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Two floating panels of the main window: `GUI_RedSquirrelDiffViewer` shows a proposal's diff at full size, unified or side by side, with decisions left to the chat card; `GUI_RedSquirrelTracePanel` shows what one run did, step by step, from its saved trace.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelDiffViewer.h": {
+   "at": 1794260717,
+   "fp": "72f7990e50480d30",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Two floating windows of the main window: `GUI_RedSquirrelDiffViewer` shows a proposal's diff at full size, unified or side by side, and `GUI_RedSquirrelTracePanel` replays one run step by step from its saved trace. Decisions stay in the chat card.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelFlowEditor.cpp": {
+   "at": 1794260718,
+   "fp": "9074a9eae392b793",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The node editor for flows: pick one, move and link nodes pin to pin, edit the selected step, and save for yourself or the team under .redsquirrel/flows. Built-in flows are only copied; `DrawCanvas` alone runs 324 lines.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelFlowEditor.h": {
+   "at": 1794260716,
+   "fp": "c800e4663d1f8007",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The node editor for flows: pick one, move nodes, drag output pins to inputs, edit settings, and save for yourself or the team in `.redsquirrel/flows`. Built-in flows are only copied, never changed; its `DrawCanvas` runs 324 lines.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelFonts.cpp": {
+   "at": 1794260718,
+   "fp": "9d0c3cd478d8acc0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`LoadRedSquirrelFonts` puts the compiled-in Roboto body font, merged with Font Awesome icons at one width, into the ImGui atlas, plus a Windows mono font (Cascadia or Consolas) when one is found. Call it once before the first frame.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelFonts.h": {
+   "at": 1794260717,
+   "fp": "e191c4ddc9578ce1",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`LoadRedSquirrelFonts` loads the compiled-in fonts once, before the first frame, into `RedSquirrelFonts`: Roboto with Font Awesome icons merged in as in APACE, a bold slot and the system monospace font.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelGraphCanvas.cpp": {
+   "at": 1794260718,
+   "fp": "d7caadedbda97122",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The canvas every figure is drawn on: `DrawGraphCanvas` zooms, pans and drags nodes, keeping boxes at screen size so labels stay readable. `TidyFlowchart` spaces flowcharts by real box sizes; the Atlas, chat, code viewer and Markdown all use it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelGraphCanvas.h": {
+   "at": 1794260716,
+   "fp": "a989079ec1461d33",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The shared pan-and-zoom canvas for code pictures: wheel zooms, right or middle drag pans, left drag moves and pins a node when editable. `GraphView` grows to fit the drawing, and flowcharts are spaced by their boxes' real sizes.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelHomeScreen.cpp": {
+   "at": 1794260718,
+   "fp": "325c5d62daadc57d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The start page on every launch: the squirrel in the middle, then one card with search, repositories and recent work from `RedSquirrelWorkState`, and a row of places. `Place` describes what it can open.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelHomeScreen.h": {
+   "at": 1794260717,
+   "fp": "b4699a2f034f57bc",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The app's start page on every launch: the squirrel in the middle, then one card with the search, `HomeRepository` entries and where the person left off. What it offers to open, a repository, recent work or a place, goes back to `GUI_RedSquirrelMainWindow`.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelHostedAssistant.cpp": {
+   "at": 1794260718,
+   "fp": "c090fc54457569ee",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Twenty lines that hand a host's frame to the app: `DrawWindows` and `DrawMenuContents` forward to `GUI_RedSquirrelMainWindow`. The APACE plugin and the stub host call them.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelHostedAssistant.h": {
+   "at": 1794260718,
+   "fp": "3f6c728c50dfe9ea",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`GUI_RedSquirrelHostedAssistant` runs RedSquirrel inside someone else's ImGui frame: the host owns window, menu bar and dockspace and calls `DrawWindows()` every frame. Members shut down in declaration order, the window first, the bridge and `RSCore` last.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMainWindow.cpp": {
+   "at": 1794260717,
+   "fp": "9e7f0a97bad04b38",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The whole UI in one place: standalone it owns the dockspace and menu bar, inside APACE the host calls `DrawWindows`. It ties the panels to one selection and one side-panel reader, runs the tour and the background tray; often changed, with a 283-line `DrawWindows`.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMainWindow.h": {
+   "at": 1794260716,
+   "fp": "3e722f5b38f987d9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The whole UI in one class: standalone it owns the dockspace and menu bar, inside APACE the host calls `DrawWindows` and adds `DrawMenuContents` to its own menu. It also runs the tour, screenshots and the list of background activity.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp": {
+   "at": 1794260717,
+   "fp": "728eadb5537df15f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Draws parsed Markdown into a given width, wrapping word by word. Inline code names become links to the side panel, picture lines become cards, and Mermaid flowcharts are drawn on the Atlas canvas; the code viewer, chat and review panel rely on it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMarkdown.h": {
+   "at": 1794260718,
+   "fp": "605c8357329cde02",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Draws parsed Markdown into a given width, with picture lines as cards and Mermaid figures on the graph canvas. `ScopedInlineCodeAction` swaps what a click on an inline code name does while it lives; eight panels render text through it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp": {
+   "at": 1794260717,
+   "fp": "d9f539beccae063b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The red squirrel, drawn from curves written in C++, each part turning on its own pivot and moods eased through a spring. A status light and per-phase glow show work, failure or a need for the person; drawn whole or as a 22 px head.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMascot.h": {
+   "at": 1794260716,
+   "fp": "4e39ed08c22aa978",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The red squirrel, drawn as C++ curves whose moods ease through a spring: a status light (green, breathing, red, blinking), phase pills, and a small head for steps, agents and background tasks. The chat and main window use it most.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMemoryPanel.cpp": {
+   "at": 1794260718,
+   "fp": "c0c767bf2b9a13f8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Everything RedSquirrel keeps, to view and edit: Global holds the team's prompt contexts and shared Atlas pages, Personal the notes, remembered facts, chats by day and the notebook. `DrawPrompts` (179 lines) shows recent prompts and reusable cards.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelMemoryPanel.h": {
+   "at": 1794260716,
+   "fp": "dfb433651a1ed72b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Everything RedSquirrel keeps, to view and edit: Global holds the team's prompt contexts and shared Atlas pages, Personal one's own contexts, notes, memories, chats by day and the notebook. It opens on cards of each kind and recent work.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelNavigator.cpp": {
+   "at": 1794260718,
+   "fp": "a6e83c1c78456288",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The app's left side bar: Chats, Files and Memory sections, the workspace pill with its repositories, and the index progress line. `GUI_RedSquirrelMainWindow` drives it; it asks `RedSquirrelBridge` for repositories, solutions and `GetIndexStatus`, and `DrawWorkspace` (173 lines) is its biggest piece.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelNavigator.h": {
+   "at": 1794260716,
+   "fp": "007e39fbbb5c002f",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The left side bar: Chats, Files and Memory above, Atlas, flows and settings at the foot, each section poppable into a dockable window. It shows index progress, the workspace's repositories and branch picking for review; only the main window uses it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp": {
+   "at": 1794260718,
+   "fp": "ac2e9d386f70bd97",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Shared drawing for code and diffs inside cards: `DrawCodeRows` shows a file with syntax colours and line picking, `DrawDiffBody` a diff unified or side by side, `DrawPlanCard` a plan figure. The chat, code viewer and diff viewer all draw through it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelReviewCards.h": {
+   "at": 1794260717,
+   "fp": "f265a735c3bcb23e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Card data shared by the chat and code views: `PlanView` holds the plan figure's nodes and edges for layout, and `CodeLines` a whole file with a tinted line and a scroll target. Diffs draw unified or side by side through the diff model.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelReviewKit.cpp": {
+   "at": 1794260717,
+   "fp": "161165d5374967f4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements the shared review widgets: the branch card with counts and fetch, the Copy for agent popover with Small or Full and Save .md, context cards, and `GUI_RedSquirrelStartSetup` with the mode and recent work. The size shown is the size copied.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelReviewKit.h": {
+   "at": 1794260717,
+   "fp": "59c6afcb005daf73",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Widgets shared by the PR panel, Files tab and Atlas: the branch picker with Fetch (Pull greyed, Push locked), the \"Copy for agent\" button showing its size, the git settings and `GUI_RedSquirrelStartSetup`. Every brief passes through the prompt contexts.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelReviewPanel.cpp": {
+   "at": 1794260718,
+   "fp": "875bb8a16f4f5701",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The PR panel: branches with their reviews on the left; on the right checks, commits, changed functions beside their diff and the agent's imported page, all built without a model. `DrawSideBySide` alone is 321 lines; reviewer notes are kept per branch and function.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelReviewPanel.h": {
+   "at": 1794260716,
+   "fp": "ecf84f25f1002c10",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The PR panel: branches with their reviews on the left, the chosen review on the right as checks, commits, changed functions beside their diff, and the agent's page. Built without a model; its side-by-side view washes removed lines red and added green.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelScreenshots.cpp": {
+   "at": 1794260718,
+   "fp": "a8a2234c9fc24dd7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The camera in the header, and `ui/screenshot` for agents: shoots the whole window or one panel, now, after a delay or when something finishes. Each PNG gets a .thumb beside it, so one Markdown line shows it as a picture card.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelScreenshots.h": {
+   "at": 1794260716,
+   "fp": "933cb33011cee9bb",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The app's camera: shots of the whole window or one panel, now, after a delay or when an answer or index run finishes, saved as PNG with a thumbnail for Markdown picture cards. Agents take the same shots through `ui/screenshot`; standalone only.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp": {
+   "at": 1794260718,
+   "fp": "1d2874911db692f6",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The Settings page: offline or connected mode, models and keys, the local model, appearance, and a weekly usage view from the activity log. All work goes through `RedSquirrelBridge`, keys are kept with `RedSquirrelCredentials`, and `DrawModels` is the largest section.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelSettings.h": {
+   "at": 1794260716,
+   "fp": "95be3968749a5087",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The Settings page: providers, keys, model checks, appearance, and a Usage page of tokens per day and client from the activity log. Appearance saves straight into the theme's `ui.toml`; everything else goes through the bridge and returns as events.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.cpp": {
+   "at": 1794260718,
+   "fp": "d0b85b8126dffc01",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Connects the theme to Dear ImGui: `Refresh` re-resolves colours once per frame, only when the host style, font scale or ui.toml changed. It also offers `GradientRoundRect` and the busy pulse (`PulseFactor`, `Pulsed`); twenty GUI files depend on it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.h": {
+   "at": 1794260716,
+   "fp": "68fa89e3b29349b7",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Ties the theme to Dear ImGui on the UI thread, re-resolving once per frame only when host style, font scale or `ui.toml` changed. `ToVec4` and `ToU32` convert tokens for 20 drawing files; it also draws gradients and the busy pulse.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelTour.cpp": {
+   "at": 1794260718,
+   "fp": "d865d938fd263918",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The UI tour: `RedSquirrelApp --tour <folder>` opens each place in turn and saves a screenshot, so a person or an agent sees the UI without clicking through it. `ShowTourScene` uses the person's own repository, layout and mode.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp": {
+   "at": 1794260716,
+   "fp": "1fa3d0fa25ac5727",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The shared control kit, 1152 lines: capsule `SegmentedControl`, `Link`, `BeginFlatCard`/`EndFlatCard`, `CardGrid` and wrapped-text helpers, all drawn from theme tokens. 18 files draw with it, and it changed in 9 of the last 40 commits.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelWidgets.h": {
+   "at": 1794260716,
+   "fp": "27593209317bfc2b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The RedSquirrel look in one header: status lights, icon buttons, gradient pills, cards, navigator and list rows, all from theme tokens. `StyleScope` maps ImGui's colours to the theme only while it lives, so inside APACE the host's windows keep their style.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Logger/RedSquirrelGearLog.cpp": {
+   "at": 1794260717,
+   "fp": "f736758ba84d1af5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The GEAR logger's front: `RedSquirrelGearLog::Init` opens the file, messages logged before it are kept and written then, and `Shutdown` closes it. A bounded history serves `Snapshot`, with a minimum level; its own tests are its only caller.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Logger/RedSquirrelGearLog.h": {
+   "at": 1794260718,
+   "fp": "2b1081db7fc005e5",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The async logger taken from GEAR, standard library only: `REDSQUIRREL_LOG_INFO` and its siblings prefix the caller, keep up to 10000 messages in history, and buffer messages logged before `Init` until the file opens.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Logger/RedSquirrelGearLogFileWriter.h": {
+   "at": 1794260717,
+   "fp": "bf301bf6cf011f0d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The GEAR logger's back end: `RedSquirrelGearLogFileWriter` writes on its own thread and rotates files by size, configured through `LogFileOptions`. Producers only enqueue, so logging never waits on the disk.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Logger/RedSquirrelGearLogMessage.h": {
+   "at": 1794260717,
+   "fp": "ee640bc1b939cc51",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One GEAR log entry: `RedSquirrelGearLogMessage` carries a `LogLevel`, a timestamp and text, and formats itself as a file line with millisecond time. Only the logger reads it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Logger/RedSquirrelGearLogRingBuffer.h": {
+   "at": 1794260718,
+   "fp": "2dc0c1eda85debf0",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A fixed-size message history for the GUI log: `Push` adds, `Clear` empties, and `Snapshot` hands readers a copy of the newest messages, never the live buffer.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Mascot/RedSquirrelMascotShapes.h": {
+   "at": 1794260718,
+   "fp": "4c9d7ef9faf48bf2",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The red squirrel as generated geometry: points, indices and `MascotShape` entries for body, tail, ear and eye with fill, glow, outline or line paint. Generated from `RedSquirrelMascot.svg`; do not edit.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelAppWindow.cpp": {
+   "at": 1794260718,
+   "fp": "66d46879395cef29",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The standalone window on GLFW and OpenGL 3.2 core, as in APACE: `Open`, `BeginFrame` and `EndFrame`, capped at 60 frames a second. `EndFrame` can read the drawn frame back and save it through `WritePng` and `WriteThumbnail` for screenshots.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelAppWindow.h": {
+   "at": 1794260717,
+   "fp": "c7c3040fd58755c8",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The standalone window: `RedSquirrelAppWindow` opens GLFW with OpenGL 3, as APACE does, and owns the ImGui context. `CaptureNextFrame` saves the next frame, or part of it, as a PNG for the tour's screenshots.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelCredentials.cpp": {
+   "at": 1794260718,
+   "fp": "8a061e4272134343",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Per-user secrets in Windows Credential Manager under \"RedSquirrel/<name>\", encrypted with the user's login; other platforms store nothing. Only Settings uses it, to keep model keys.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelCredentials.h": {
+   "at": 1794260718,
+   "fp": "bea1bfd4eab784ad",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Keeps per-user secrets such as model keys in Windows Credential Manager under `RedSquirrel/<name>`; on other platforms nothing is stored. The settings window is its only user.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelPng.cpp": {
+   "at": 1794260718,
+   "fp": "ae072d31d11fb870",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A dependency-free PNG writer with its own small deflate (fixed codes, hashed short matches), so screen captures stay a few hundred KB. `WritePng` saves RGB frames; `WriteThumbnail` writes the .thumb copy that picture cards read.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelPng.h": {
+   "at": 1794260718,
+   "fp": "0b723e7c99c94dc3",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Writes screen captures as PNG with its own small deflate, so no zlib is needed, plus `WriteThumbnail` for picture cards. `RedSquirrelAppWindow.cpp` uses it for screenshots.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelShare.cpp": {
+   "at": 1794260718,
+   "fp": "03364525ed51e507",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Hands files to the outside world: `ShareFolder` is Documents/RedSquirrel/Share for reviews and pictures to drag into Copilot, Teams or a pull request, `OpenWithSystem` opens like a double click, and `FileNamePart` makes any name file-safe.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Platform/RedSquirrelShare.h": {
+   "at": 1794260718,
+   "fp": "de3369d525e70e82",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Helpers for handing files to other tools: `ShareFolder` under Documents/RedSquirrel/Share, `OpenWithSystem` as a double click would, and `FileNamePart` for safe file names. Used by the bridge and the chat.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelBridgeTests.cpp": {
+   "at": 1794260718,
+   "fp": "30701c2779b44182",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "One long test that the panels get their answers from RSCore through `RedSquirrelBridge`, polling events for reviews, solutions, Atlas pages and sequences, plus a check that `CppSyntaxSpans` colours keywords, types, strings and comments.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp": {
+   "at": 1794260718,
+   "fp": "7f76432b7879b4cd",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks how core events become the chat: flow steps turn into phases, text streams in, a proposed change waits as a diff split per file, and errors or cancel end the reply.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp": {
+   "at": 1794260718,
+   "fp": "a0d58ba4be0f4980",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Covers the chat timeline model behind the panel: replies stream then finish, build runs show phases in order and wait for a decision, cancel keeps what streamed, answers keep citations, and saved history loads as finished entries.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp": {
+   "at": 1794260718,
+   "fp": "ec73303a5ddc4c31",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks that a chat message sent through `RedSquirrelCoreSession` runs the chosen flow against the open repository, with the model mode and quick model set as the app would.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp": {
+   "at": 1794260718,
+   "fp": "f86e8a5f418ba6e9",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the diff viewer's model: hunks get line numbers and gaps, side-by-side lines up changed blocks, tabs become spaces, spans move from characters to bytes, and unified text is the fallback.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp": {
+   "at": 1794260718,
+   "fp": "4006d5b6eadd4b67",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the navigator's file tree: solution folders, projects and filters, a folder view grouped by path, filtering that keeps parents of matches, and ids that stay stable and unique.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelGearLogTests.cpp": {
+   "at": 1794260718,
+   "fp": "d1a8120226746652",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the GEAR logger under load: concurrent producers lose nothing, file lines carry the real level, rotation keeps only the configured backups, messages from before `Init` reach the file, and low levels are dropped.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp": {
+   "at": 1794260718,
+   "fp": "e11b3702f6093ae4",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Checks the Markdown parser that draws chat replies: typical reply blocks, inline styles, tables, code fences, unclosed fences while streaming, links that keep their words, and dropped badges and HTML lines.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Tests/RedSquirrelThemeTests.cpp": {
+   "at": 1794260718,
+   "fp": "902f1f162006d74d",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Keeps the theme readable: all text passes contrast in both themes, host accents win, surfaces step away from the background, phases keep their hue, tints are solid mixes, and overrides apply without fatal errors.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Theme/RedSquirrelColor.cpp": {
+   "at": 1794260716,
+   "fp": "040952812b98c929",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Implements the theme's colour maths: `Mix` (32 callers), `ParseHex`, HSL round trips, WCAG `RelativeLuminance` and `ContrastRatio`, and `EnsureContrast`, which shifts text lightness until it reads. `RedSquirrelTheme.cpp` and the widgets are its main users.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Theme/RedSquirrelColor.h": {
+   "at": 1794260716,
+   "fp": "1f297b7567d75519",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Colour maths for the theme with no ImGui dependency: `Rgba` and `Hsl`, WCAG luminance and contrast, mixing and hex parsing. The theme and widgets lean on it to keep text readable on any host surface.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Theme/RedSquirrelTheme.cpp": {
+   "at": 1794260716,
+   "fp": "3e3838c8f68c4d50",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Derives the theme: surfaces stepped up from the host background, text levels guaranteed readable, tints and phase pills mixed against their surface, then `ui.toml` overrides by token name. `Resolve` (111 lines) does the work; phases keep their hue in light and dark.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrel/Theme/RedSquirrelTheme.h": {
+   "at": 1794260716,
+   "fp": "5664741f53f84230",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The theme's tokens in three layers: host colours, derived values, `ui.toml` overrides. `RedSquirrelTheme::Get` (129 callers) and `Scaled` give every widget its colours and sizes, so no panel writes a literal colour.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrelBridge.cpp": {
+   "at": 1794260716,
+   "fp": "19bf0408aa959a85",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The bridge's 818-line worker: `Enqueue` queues panel requests, `WorkerLoop` runs them against RSCore, and `Answer` or `Failure` push the resulting `Event`. `ViewFile` always answers, even on failure, so the code panel never hangs on Loading.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/RedSquirrelBridge.h": {
+   "at": 1794260716,
+   "fp": "46611c3c234af30c",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The panels' non-blocking way into RSCore: requests run one after another on a worker thread, and answers return as `Event`s the UI takes once per frame through `PollEvents`. It starts RSCore and owns the `Session` the chat uses.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/main.cpp": {
+   "at": 1794260718,
+   "fp": "180bb225893a1197",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "The standalone app's entry: it opens a 1600x1000 window, loads fonts, logs to `redsquirrel.log` in the data folder, then runs `GUI_RedSquirrelMainWindow` on a `RedSquirrelBridge`. `--embed` draws windows only; `--tour` saves a screenshot of each place.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/resource.h": {
+   "at": 1794260718,
+   "fp": "d05c2f8ca2b7537b",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Resource ids for `RedSquirrel.rc`, read by both rc.exe and the compiler, hence plain include guards. `IDI_REDSQUIRREL` must stay the lowest icon id so Explorer shows it.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/standalone_host.cpp": {
+   "at": 1794260718,
+   "fp": "b86dac855d1e1f09",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A 50-line host that acts like APACE: it owns the menu bar and dock space and lets `GUI_RedSquirrelHostedAssistant` add its menu and windows. Built as `RedSquirrelHostStub`, the template for embedding RedSquirrel elsewhere.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/tools/graphshot.cpp": {
+   "at": 1794260718,
+   "fp": "029d3f6be5e01e1e",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "A legacy render check for the old Cairn graph view: it lays out a synthetic call hierarchy, rasterizes one frame and writes raw pixels. Its `CairnGraphView.h` and `raster.inc` are not in this repository.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/tools/panelshot.cpp": {
+   "at": 1794260718,
+   "fp": "4d524eb082996fd3",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Renders the real legacy `CairnPanel` offscreen and calls its `Draw()`, so a layout regression shows before anyone builds the client; `shot.cpp` covers only sample widgets. No model is needed: panels render their empty states.",
+   "title": "What this file is for"
+  },
+  "file:ui/imgui/tools/shot.cpp": {
+   "at": 1794260718,
+   "fp": "291050fc4f3bf155",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "An offscreen harness that renders sample widgets with a software rasterizer, so the UI can be seen without a GPU, a window or the backend. `Frame` draws the widgets; `Rasterize` fills ImGui's textured, vertex-coloured triangles.",
+   "title": "What this file is for"
+  },
+  "overview": {
+   "at": 1794260209,
+   "fp": "8bb4adc6c901ff71",
+   "model": "claude-opus",
+   "size": "wide",
+   "text": "RedSquirrel answers questions about large C++ codebases from a local tree-sitter and SQLite index, asking Claude, Copilot or a local chat-completions server only for what the index cannot tell. Everything rests on `RSCore`: `RSCore/Index` parses, `RSCore/Storage` keeps it, `RSCore/Retrieval` and `RSCore/Overview` answer, and `RSCore/Command` exposes one tiered command list. That list serves the Dear ImGui app in `ui/imgui`, the APACE plugin in `integration/apace`, and `rs` / `rs mcp` for CLI agents. Longer jobs run as flows in `RSCore/Flow`, where every change waits for a person.",
+   "title": "What this repository is"
+  },
+  "overview.start": {
+   "at": 1794260209,
+   "fp": "b7596d9a360eec0a",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "Read the `RSCore` singleton first: it holds the database, stores and indexing every front end shares. `RedSquirrelCliMain.cpp` starts it and runs `CommandRegistry` in the plainest way; `RedSquirrelCoreSession::Open` and `GUI_RedSquirrelMainWindow::Start` lead into the window.",
+   "title": "Where to start"
+  },
+  "overview.watch": {
+   "at": 1794260209,
+   "fp": "d41cc86eb0925d10",
+   "model": "claude-opus",
+   "size": "half",
+   "text": "`GUI_RedSquirrelFlowEditor::DrawCanvas` and `GUI_RedSquirrelReviewPanel::DrawSideBySide` each run over 320 lines, and `GUI_RedSquirrelMainWindow.cpp` and `GUI_RedSquirrelWidgets.cpp` change in about a quarter of recent commits. Keep one SQLite connection per thread, and add features as one tiered command in `CommandRegistry`.",
+   "title": "Keep in mind"
+  },
+  "part:.": {
+   "at": 1794260209,
+   "fp": "7f13ba4a5164d118",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Repository front door: README, AGENTS.md and CLAUDE.md with layout, build steps and conventions.",
+   "title": "."
+  },
+  "part:RSCore": {
+   "at": 1794260209,
+   "fp": "2086badc67343ffe",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Entry to the core: the `RSCore` singleton owns the database, stores and indexing behind every front end.",
+   "title": "RSCore"
+  },
+  "part:RSCore/Agent": {
+   "at": 1794260209,
+   "fp": "5e600d305be7ed56",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Model agents inside flows: `ToolRegistry` gives them read-only tools, `FlowLibrary` the ready-made flows.",
+   "title": "RSCore/Agent"
+  },
+  "part:RSCore/Chat": {
+   "at": 1794260209,
+   "fp": "41f458c330e1913c",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "The chat: `ChatService`, with offline answers from the index through the `Phrasebook` and meaning ranker.",
+   "title": "RSCore/Chat"
+  },
+  "part:RSCore/Cli": {
+   "at": 1794260209,
+   "fp": "c0fee80bca487407",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "The `rs` command line, including `McpServer` behind `rs mcp`, host setup and `rs eval` checks via `EvalCheck`.",
+   "title": "RSCore/Cli"
+  },
+  "part:RSCore/Command": {
+   "at": 1794260209,
+   "fp": "6f202619d39e16d9",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "One `CommandRegistry` of tiered commands serving app, agents, `rs` and MCP; `ActivityLog` records who did what.",
+   "title": "RSCore/Command"
+  },
+  "part:RSCore/Common": {
+   "at": 1794260209,
+   "fp": "dad888fc4bbc3b3a",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Dependency-free basics: `Mailbox` hand-over between threads, `Sha256` and `Blake2b` hashes, DPAPI sealing, logs and paths.",
+   "title": "RSCore/Common"
+  },
+  "part:RSCore/Flow": {
+   "at": 1794260209,
+   "fp": "4ab432a135436b39",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Flows as node graphs: `FlowGraph` holds the steps, `FlowRun` executes them on its own thread and survives restarts.",
+   "title": "RSCore/Flow"
+  },
+  "part:RSCore/Git": {
+   "at": 1794260209,
+   "fp": "ad8d87850a296b82",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Reads branch status and fetches through `GitWatcher`; `GitWorkspace` commits approved diffs on local `llmgen/` branches.",
+   "title": "RSCore/Git"
+  },
+  "part:RSCore/Index": {
+   "at": 1794260209,
+   "fp": "2ac2fe23af83a853",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Parses C++ with tree-sitter, resolves calls into confidence-scored edges, and re-parses only changed files.",
+   "title": "RSCore/Index"
+  },
+  "part:RSCore/Llm": {
+   "at": 1794260209,
+   "fp": "e78ffa4b06a295ce",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Vendor-neutral model providers (Anthropic, chat-completions, local, M365 Copilot), with `QuickModel` for small time-boxed jobs.",
+   "title": "RSCore/Llm"
+  },
+  "part:RSCore/Mcp": {
+   "at": 1794260209,
+   "fp": "84409b76be99dd3f",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Reaches other MCP servers through `McpClient`, gating their tools by tier with `RemoteToolPolicy` and the shared `VerbTable`.",
+   "title": "RSCore/Mcp"
+  },
+  "part:RSCore/Overview": {
+   "at": 1794260209,
+   "fp": "eaf86a7130d3e31f",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Writes the Atlas from the index: pages, explain views, call sequences, notes, and model texts kept by `AtlasWrittenStore`.",
+   "title": "RSCore/Overview"
+  },
+  "part:RSCore/Retrieval": {
+   "at": 1794260209,
+   "fp": "d180facc7803b630",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Finds and cuts code for answers: `CodeSearch`, call-graph `GraphQueries`, and `CodeSlicer` symbol excerpts of at most 200 lines.",
+   "title": "RSCore/Retrieval"
+  },
+  "part:RSCore/Review": {
+   "at": 1794260209,
+   "fp": "b23efd7bd5785889",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Offline branch review: `BuildReview` lists changed functions and their callers; the brief feeds Copy for agent.",
+   "title": "RSCore/Review"
+  },
+  "part:RSCore/Storage": {
+   "at": 1794260209,
+   "fp": "71ef05235bab215e",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Keeps the index in SQLite, WAL mode, one `Connection` per thread, behind stores for files, symbols and graph.",
+   "title": "RSCore/Storage"
+  },
+  "part:RSCore/Tests": {
+   "at": 1794260209,
+   "fp": "a143dbe39f3f25d4",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Unit tests for every core part, such as `IndexPipelineTest` and `ChatTest`, run against a fixture repository.",
+   "title": "RSCore/Tests"
+  },
+  "part:docs": {
+   "at": 1794260209,
+   "fp": "154e5ec347989d39",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Index of the Markdown documentation, every page readable on any Git host and importable into the Atlas.",
+   "title": "docs"
+  },
+  "part:docs/design": {
+   "at": 1794260209,
+   "fp": "3e70a5ac467cabcc",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Why RedSquirrel is built this way: design decisions, the source of truth, and the UI spec.",
+   "title": "docs/design"
+  },
+  "part:docs/engineering": {
+   "at": 1794260209,
+   "fp": "6226883bef76e5c1",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Internals notes on threading, commands, the CLI and MCP, and the APACE hook.",
+   "title": "docs/engineering"
+  },
+  "part:docs/guides": {
+   "at": 1794260209,
+   "fp": "4915a3fabbbc0ba1",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "How to use it with Claude, Copilot and Microsoft 365, plus the Windows hand test.",
+   "title": "docs/guides"
+  },
+  "part:docs/plans": {
+   "at": 1794260209,
+   "fp": "f5e78b2947dc7867",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Next steps: how RedSquirrel joins APACE, and the RS Guard checking remote commands before they run.",
+   "title": "docs/plans"
+  },
+  "part:docs/progress": {
+   "at": 1794260209,
+   "fp": "a7691ead0517b273",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Where it stands: the commit tracker, the UI checklist and the hook audit.",
+   "title": "docs/progress"
+  },
+  "part:integration/apace": {
+   "at": 1794260209,
+   "fp": "2b31842ce0c7913d",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "APACE product-variant project whose `RedSquirrelPlugin` registers as a static plugin, gated by the `ai_assistant` licence feature.",
+   "title": "integration/apace"
+  },
+  "part:integration/mcp": {
+   "at": 1794260209,
+   "fp": "612f8f0d70808085",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Example MCP configs: RedSquirrel beside another server, or that server reached through RedSquirrel's tier guard.",
+   "title": "integration/mcp"
+  },
+  "part:tools/local-models": {
+   "at": 1794260209,
+   "fp": "1ddd66d05de53213",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Scripts to fetch, build and measure a llama.cpp server before RedSquirrel uses a local model.",
+   "title": "tools/local-models"
+  },
+  "part:tools/meaning_eval": {
+   "at": 1794260209,
+   "fp": "3cf31689a7cbc748",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Generates known-answer questions from a repository's index and scores the offline meaning search through `rs ask`.",
+   "title": "tools/meaning_eval"
+  },
+  "part:tools/retrieval-eval": {
+   "at": 1794260209,
+   "fp": "78a5454c95832075",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Known-answer cases for `rs eval`, checking each command's results and the context Ask starts from.",
+   "title": "tools/retrieval-eval"
+  },
+  "part:ui/imgui": {
+   "at": 1794260209,
+   "fp": "467a244cae80a47b",
+   "model": "claude-opus",
+   "size": "small",
+   "text": "Dear ImGui front end; `RedSquirrelBridge` answers panel requests on one worker thread, polled once per frame.",
+   "title": "ui/imgui"
+  }
+ }
+}
