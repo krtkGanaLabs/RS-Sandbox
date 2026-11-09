@@ -472,10 +472,21 @@ namespace redsquirrel
 				ImGui::AlignTextToFramePadding();
 				ImGui::TextDisabled("%s", layer.label.c_str());
 				ImGui::SameLine(labelWidth);
+				// Modules wrap onto the next line at the card's edge, indented under the first one.
+				const float indentX = ImGui::GetCursorScreenPos().x;
+				const float rightEdge = indentX + ImGui::GetContentRegionAvail().x;
 				for (std::size_t index = 0; index < layer.modules.size(); ++index)
 				{
+					const float buttonWidth = ImGui::CalcTextSize(layer.modules[index].c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 					if (index > 0)
+					{
 						ImGui::SameLine();
+						if (ImGui::GetCursorScreenPos().x + buttonWidth > rightEdge)
+						{
+							ImGui::NewLine();
+							ImGui::SetCursorScreenPos(ImVec2(indentX, ImGui::GetCursorScreenPos().y));
+						}
+					}
 					ImGui::PushID(static_cast<int>(index));
 					if (ImGui::Button(layer.modules[index].c_str()))
 						Navigate(Key("module", layer.modules[index]));
@@ -792,9 +803,9 @@ namespace redsquirrel
 			const std::string question = "Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.";
 			if (RedSquirrelCapabilities::Chat() && ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))
 				chat.Prefill(question);
-			if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for Copilot"))
+			if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for agent"))
 			{
-				// The page as text: its title, where it is, and each section's lines, to paste into M365 Copilot Chat.
+				// The page as text: its title, where it is, and each section's lines, to paste into any agent or a colleague.
 				std::string context = page.kind + " " + page.name + (page.relPath.empty() ? "" : " in " + page.relPath + ":" + std::to_string(page.line)) + "\n";
 				for (const AtlasSection& section : page.sections)
 				{
@@ -805,7 +816,7 @@ namespace redsquirrel
 				ImGui::SetClipboardText(("Question: " + question + "\n\nContext from RedSquirrel, read from the code:\n\n" + context).c_str());
 			}
 			if (RedSquirrelCapabilities::Handoff() && ImGui::IsItemHovered())
-				ImGui::SetTooltip("Copies the question and this page, to paste into M365 Copilot Chat. Nothing is sent from here.");
+				ImGui::SetTooltip("Copies the question and this page, to paste into any agent or a colleague. Nothing is sent from here.");
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 

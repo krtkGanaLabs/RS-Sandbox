@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <cstdlib>
 
 #include "GUI_RedSquirrelMarkdown.h"
@@ -20,6 +21,16 @@ namespace redsquirrel
 		{
 			const size_t slash = relPath.rfind('/');
 			return (slash == std::string::npos ? relPath : relPath.substr(slash + 1));
+		}
+
+		// The file with its folder, "src/llama.cpp", so two files of the same name tell apart.
+		std::string ShortPath(const std::string& relPath)
+		{
+			const size_t slash = relPath.rfind('/');
+			if (slash == std::string::npos || slash == 0)
+				return relPath;
+			const size_t before = relPath.rfind('/', slash - 1);
+			return (before == std::string::npos ? relPath : relPath.substr(before + 1));
 		}
 
 		void PushCodeFont(ImFont* font)
@@ -346,7 +357,7 @@ namespace redsquirrel
 		{
 			placeOnRow(0.0f);
 			ImGui::AlignTextToFramePadding();
-			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied: paste it into M365 Copilot Chat");
+			ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied: paste it into your agent");
 		}
 
 		// The actions, right-aligned: measured first so the row ends at the panel's edge.
@@ -358,13 +369,13 @@ namespace redsquirrel
 		const char* const atlasLabel = ICON_FA_MAP "  Show in Atlas";
 		const char* const askLabel = ICON_FA_COMMENTS "  Ask about this file";
 		const char* const pinLabel = ICON_FA_THUMBTACK "##pin";
-		const char* const copilotLabel = ICON_FA_CLIPBOARD "  Copy for Copilot";
+		const char* const agentLabel = ICON_FA_CLIPBOARD "  Copy for agent";
 		const char* const pathLabel = ICON_FA_LINK "##copyPath";
 		float actionsWidth = buttonWidth(pathLabel);
 		int actionCount = 1;
 		if (withAtlasButton) { actionsWidth += buttonWidth(atlasLabel); ++actionCount; }
 		if (withChat) { actionsWidth += buttonWidth(askLabel) + buttonWidth(pinLabel); actionCount += 2; }
-		if (withHandoff) { actionsWidth += buttonWidth(copilotLabel); ++actionCount; }
+		if (withHandoff) { actionsWidth += buttonWidth(agentLabel); ++actionCount; }
 		actionsWidth += style.ItemSpacing.x * static_cast<float>(actionCount - 1);
 		const float actionsX = ImGui::GetContentRegionMax().x - actionsWidth;
 		placeOnRow((std::max)(actionsX, ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + style.ItemSpacing.x));
@@ -387,7 +398,7 @@ namespace redsquirrel
 		}
 		if (withHandoff)
 		{
-			if (StatusChip(theme, copilotLabel, Token::Accent))
+			if (StatusChip(theme, agentLabel, Token::Accent))
 			{
 				std::string context = "File: " + tab.relPath + "\n";
 				if (!tab.map.headline.empty())
@@ -398,11 +409,11 @@ namespace redsquirrel
 					for (const FileMapRow& row : group.rows)
 						context += std::string(static_cast<size_t>(row.depth) * 2 + 2, ' ') + row.name + (row.detail.empty() ? "" : " (" + row.detail + ")") + "\n";
 				}
-				ImGui::SetClipboardText(CopilotHandoff("Explain what " + tab.relPath + " does and how it fits in.", context).c_str());
+				ImGui::SetClipboardText(AgentHandoff("Explain what " + tab.relPath + " does and how it fits in.", context).c_str());
 				copiedAt = ImGui::GetTime();
 			}
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Copies the question and what RedSquirrel found, to paste into M365 Copilot Chat. Nothing is sent from here.");
+				ImGui::SetTooltip("Copies the question and what RedSquirrel found, to paste into any agent or a colleague. Nothing is sent from here.");
 			placeOnRow(0.0f);
 		}
 		if (ImGui::Button(pathLabel))
@@ -477,7 +488,7 @@ namespace redsquirrel
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 		if (!tab.picked.Has())
 		{
-			ImGui::TextColored(muted, RedSquirrelCapabilities::Chat() ? "Click a line, or drag over several, to ask about them." : "Click a line, or drag over several, to copy them for Copilot.");
+			ImGui::TextColored(muted, RedSquirrelCapabilities::Chat() ? "Click a line, or drag over several, to ask about them." : "Click a line, or drag over several, to copy them for an agent.");
 			return;
 		}
 		const std::string range = tab.picked.first == tab.picked.last ? "line " + std::to_string(tab.picked.first)
@@ -495,8 +506,8 @@ namespace redsquirrel
 		ImGui::SameLine();
 		if (RedSquirrelCapabilities::Chat() && ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()))
 			chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
-		if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for Copilot"))
-			ImGui::SetClipboardText(CopilotHandoff("Explain these lines of " + tab.relPath + " (" + range + ").",
+		if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for agent"))
+			ImGui::SetClipboardText(AgentHandoff("Explain these lines of " + tab.relPath + " (" + range + ").",
 				"```cpp\n" + pickedText() + "```\n").c_str());
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_COPY "  Copy"))
@@ -712,7 +723,7 @@ namespace redsquirrel
 		const std::string question = "Explain what " + entry.name + " in " + tab.relPath + " does, who calls it and what can go wrong.";
 		if (RedSquirrelCapabilities::Chat() && Link(theme, "##ask", "Ask about it"))
 			chat.Prefill(question);
-		if (RedSquirrelCapabilities::Handoff() && Link(theme, "##copyForCopilot", "Copy for Copilot"))
+		if (RedSquirrelCapabilities::Handoff() && Link(theme, "##copyForAgent", "Copy for agent"))
 		{
 			std::string context = entry.name + " in " + tab.relPath + ", lines " + std::to_string(entry.line) + "-" + std::to_string(entry.endLine) + "\n";
 			if (!entry.description.empty())
@@ -728,7 +739,7 @@ namespace redsquirrel
 				if (row.newLine >= entry.line && row.newLine <= entry.endLine)
 					context += row.text + "\n";
 			context += "```\n";
-			ImGui::SetClipboardText(CopilotHandoff(question, context).c_str());
+			ImGui::SetClipboardText(AgentHandoff(question, context).c_str());
 			copiedAt = ImGui::GetTime();
 		}
 		if (RedSquirrelCapabilities::Handoff() && ImGui::GetTime() - copiedAt < 3.0)
@@ -751,9 +762,9 @@ namespace redsquirrel
 		}
 	}
 
-	// What "Copy for Copilot" puts on the clipboard: the question and the context RedSquirrel read from the code,
-	// ready to paste into M365 Copilot Chat. Nothing is sent from here; the person carries it over.
-	std::string CopilotHandoff(const std::string& question, const std::string& context)
+	// What "Copy for agent" puts on the clipboard: the question and the context RedSquirrel read from the code,
+	// ready to paste into any agent or a colleague. Nothing is sent from here; the person carries it over.
+	std::string AgentHandoff(const std::string& question, const std::string& context)
 	{
 		return ("Question: " + question + "\n\nContext from RedSquirrel, read from the code:\n\n" + context);
 	}
@@ -881,7 +892,7 @@ namespace redsquirrel
 					for (size_t index = 0; index < shown; ++index)
 					{
 						const AtlasRow& row = section->rows[index];
-						tab.usesFigure.nodes.push_back({ row.name, FileName(row.name), kind, row.name + " · " + row.detail, 1.0f, x,
+						tab.usesFigure.nodes.push_back({ row.name, ShortPath(row.name), kind, row.name + " · " + row.detail, 1.0f, x,
 							top + 56.0f * static_cast<float>(index), true });
 						const size_t added = tab.usesFigure.nodes.size() - 1;
 						if (std::string(kind) == "caller")
@@ -898,7 +909,11 @@ namespace redsquirrel
 				side(uses, "callee", 760.0f);
 			}
 			ImGui::TextDisabled("Left: files that call into it. Right: files it calls. Click one to open it.");
-			DrawGraphCanvas(theme, tab.usesFigure, tab.usesCanvas, ImVec2(width, theme.metrics.Scaled(380.0f)), false);
+			// Tall enough for the longer side, so no box is cut off.
+			int rowsShown = 1;
+			for (const GraphNode& node : tab.usesFigure.nodes)
+				rowsShown = (std::max)(rowsShown, static_cast<int>(std::lround(std::fabs(node.y) / 56.0f)) * 2 + 1);
+			DrawGraphCanvas(theme, tab.usesFigure, tab.usesCanvas, ImVec2(width, theme.metrics.Scaled(56.0f * static_cast<float>(rowsShown) + 90.0f)), false);
 			if (tab.usesCanvas.clicked > 0 && tab.usesCanvas.clicked < static_cast<int>(tab.usesFigure.nodes.size()))
 			{
 				const std::string other = tab.usesFigure.nodes[static_cast<size_t>(tab.usesCanvas.clicked)].id;

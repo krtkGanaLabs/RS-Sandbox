@@ -180,7 +180,7 @@ namespace redsquirrel
 			if (StatusChip(current, offline ? ICON_FA_PLUG_CIRCLE_XMARK "  Offline" : ICON_FA_PLUG "  Connected", offline ? Token::Success : Token::Accent))
 				settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip(offline ? "Offline: no model is used and nothing leaves this PC. Reading, diagrams, review and Copy for Copilot work."
+				ImGui::SetTooltip(offline ? "Offline: no model is used and nothing leaves this PC. Reading, diagrams, review and Copy for agent work."
 					: "Connected: the chat and flows use the models in Settings.");
 
 			// Right side: what the index is doing, then the menu and the settings.

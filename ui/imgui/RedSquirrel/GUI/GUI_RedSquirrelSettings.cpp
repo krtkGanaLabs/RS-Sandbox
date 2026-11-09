@@ -230,7 +230,7 @@ namespace redsquirrel
 			"Files, code and the Atlas: summaries, flowcharts, caller paths, class and file diagrams",
 			"Review of a branch, explain views and reports",
 			"Memory and handoffs",
-			"Copy for Copilot: a question with what RedSquirrel found, to paste into M365 Copilot Chat",
+			"Copy for agent: the question with what RedSquirrel found, for any agent or a colleague",
 			"rs and rs mcp: Claude or Copilot ask RedSquirrel, RedSquirrel asks no model" });
 		list("Connected adds", Token::Accent, {
 			"The chat, with its flows (Ask, Build, Auto), approvals, Undo and Redo",

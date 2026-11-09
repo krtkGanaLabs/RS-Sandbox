@@ -67,7 +67,7 @@ namespace redsquirrel
 
 	// A Markdown file: its Summary is the page itself, read as a document.
 	bool IsDocument(const std::string& relPath);
-	std::string CopilotHandoff(const std::string& question, const std::string& context);   // the question and its context, for M365 Copilot
+	std::string AgentHandoff(const std::string& question, const std::string& context);   // the question and its context, for any agent
 	std::string PlainText(const std::vector<MarkdownBlock>& blocks);
 
 	struct CodeTab
@@ -148,6 +148,6 @@ namespace redsquirrel
 		std::function<void(const std::string&)> showInAtlas;
 		std::function<void(const std::string&, const std::string&)> go;
 		std::function<void(const std::string&, int)> openElsewhere;
-		double copiedAt = -10.0;   // when "Copy for Copilot" was last pressed, for its short confirmation
+		double copiedAt = -10.0;   // when "Copy for agent" was last pressed, for its short confirmation
 	};
 }
