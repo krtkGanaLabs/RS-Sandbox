@@ -303,6 +303,53 @@ namespace redsquirrel::drey
         {
         }
 
+        // The first real colour on the marker or inside it. 0 when there is none, or when it is context-stroke,
+        // context-fill or currentColor: the arrow then takes the colour of the line it ends.
+        static ImU32 MarkerColor(const tinyxml2::XMLElement& element, int depth)
+        {
+            if (depth > MaxDepth)
+            {
+                return 0;
+            }
+            const auto properties = StyleProperties(element);
+            for (const char* key : { "fill", "stroke" })
+            {
+                const auto found = properties.find(key);
+                if (found == properties.end())
+                {
+                    continue;
+                }
+                if (found->second.rfind("context-", 0) == 0)
+                {
+                    return 0;
+                }
+                if (const auto paint = ParsePaint(found->second); paint && !paint->none && !paint->currentColor)
+                {
+                    return paint->color;
+                }
+            }
+            for (const tinyxml2::XMLElement* child = element.FirstChildElement(); child; child = child->NextSiblingElement())
+            {
+                if (const ImU32 color = MarkerColor(*child, depth + 1); color != 0)
+                {
+                    return color;
+                }
+            }
+            return 0;
+        }
+
+        // "url(#a)", "url('#a')", "url( \"#a\" )" -> "a".
+        static std::string MarkerId(const std::string& reference)
+        {
+            const std::size_t hash = reference.find('#');
+            if (hash == std::string::npos)
+            {
+                return {};
+            }
+            const std::size_t end = reference.find_first_of("'\") \t", hash + 1);
+            return reference.substr(hash + 1, end == std::string::npos ? std::string::npos : end - hash - 1);
+        }
+
         void CollectMarkers(const tinyxml2::XMLElement& element, int depth)
         {
             if (depth > MaxDepth)
@@ -311,24 +358,9 @@ namespace redsquirrel::drey
             }
             if (std::strcmp(element.Name(), "marker") == 0 && element.Attribute("id"))
             {
-                ImU32 color = IM_COL32(0, 0, 0, 255);
-                for (const tinyxml2::XMLElement* child = element.FirstChildElement(); child; child = child->NextSiblingElement())
-                {
-                    const auto properties = StyleProperties(*child);
-                    for (const char* key : { "fill", "stroke" })
-                    {
-                        const auto found = properties.find(key);
-                        if (found != properties.end())
-                        {
-                            if (const auto paint = ParsePaint(found->second); paint && !paint->none && !paint->currentColor)
-                            {
-                                color = paint->color;
-                                break;
-                            }
-                        }
-                    }
-                }
-                m_markers[element.Attribute("id")] = { color, Number(element.Attribute("markerWidth"), 3.0f) };
+                // Defined anywhere in the picture, before or after the lines that use it: markers are collected first.
+                const bool userSpace = element.Attribute("markerUnits") && std::strcmp(element.Attribute("markerUnits"), "userSpaceOnUse") == 0;
+                m_markers[element.Attribute("id")] = { MarkerColor(element, 0), Number(element.Attribute("markerWidth"), 3.0f), userSpace };
             }
             for (const tinyxml2::XMLElement* child = element.FirstChildElement(); child; child = child->NextSiblingElement())
             {
@@ -449,8 +481,9 @@ namespace redsquirrel::drey
     private:
         struct Marker
         {
-            ImU32 color = 0;
-            float width = 3.0f;
+            ImU32 color     = 0;     // 0: the line's colour
+            float width     = 3.0f;
+            bool  userSpace = false; // markerUnits="userSpaceOnUse": width is not scaled by the stroke
         };
 
         static std::vector<float> Numbers(const std::string& text)
@@ -515,20 +548,29 @@ namespace redsquirrel::drey
             shape.strokeFollowsText = !style.stroke.none && style.stroke.currentColor;
             shape.strokeWidth       = style.strokeWidth * style.transform.Scale();
 
-            const auto marker = properties.find("marker-end");
-            if (marker != properties.end())
+            for (const char* key : { "marker-end", "marker-start" })
             {
-                const std::size_t hash  = marker->second.find('#');
-                const std::size_t close = marker->second.find(')');
-                if (hash != std::string::npos && close != std::string::npos && close > hash)
+                const auto reference = properties.find(key);
+                if (reference == properties.end())
                 {
-                    const auto found = m_markers.find(marker->second.substr(hash + 1, close - hash - 1));
-                    if (found != m_markers.end())
-                    {
-                        shape.arrowAtEnd = true;
-                        shape.arrowColor = found->second.color;
-                        shape.arrowLength = found->second.width * shape.strokeWidth;
-                    }
+                    continue;
+                }
+                const auto found = m_markers.find(MarkerId(reference->second));
+                if (found == m_markers.end())
+                {
+                    continue;
+                }
+                const float length = found->second.userSpace ? found->second.width : found->second.width * shape.strokeWidth;
+                shape.arrowLength  = std::max(shape.arrowLength, length);
+                if (std::strcmp(key, "marker-end") == 0)
+                {
+                    shape.arrowAtEnd = true;
+                    shape.arrowColor = found->second.color;
+                }
+                else
+                {
+                    shape.arrowAtStart    = true;
+                    shape.arrowStartColor = found->second.color;
                 }
             }
             return shape;
@@ -560,7 +602,8 @@ namespace redsquirrel::drey
                     }
                     else
                     {
-                        shape.arrowAtEnd = false;
+                        shape.arrowAtEnd   = false;
+                        shape.arrowAtStart = false;
                     }
                     for (const ImVec2& point : points)
                     {
@@ -909,22 +952,31 @@ namespace redsquirrel::drey
             }
             }
 
-            // Arrow at the end of an open line, along its last segment.
-            if (shape.arrowAtEnd && shape.kind == Shape::Kind::Polyline && screen.size() >= 2)
+            // Arrows at the ends of an open line, along its first and last segments.
+            if (shape.kind == Shape::Kind::Polyline && screen.size() >= 2)
             {
-                const ImVec2 tip  = screen.back();
-                const ImVec2 from = screen[screen.size() - 2];
-                const float  dx = tip.x - from.x, dy = tip.y - from.y;
-                const float  length = std::sqrt(dx * dx + dy * dy);
-                if (length > 0.001f)
-                {
+                const auto drawArrow = [&](ImVec2 tip, ImVec2 from, ImU32 color) {
+                    const float dx = tip.x - from.x, dy = tip.y - from.y;
+                    const float length = std::sqrt(dx * dx + dy * dy);
+                    if (length <= 0.001f)
+                    {
+                        return;
+                    }
                     const float  arrow = std::max(6.0f, shape.arrowLength * scale);
                     const ImVec2 along(dx / length, dy / length);
                     const ImVec2 side(-along.y, along.x);
                     const ImVec2 back(tip.x - along.x * arrow, tip.y - along.y * arrow);
                     drawList->AddTriangleFilled(tip, ImVec2(back.x + side.x * arrow * 0.5f, back.y + side.y * arrow * 0.5f),
                                                 ImVec2(back.x - side.x * arrow * 0.5f, back.y - side.y * arrow * 0.5f),
-                                                shape.arrowColor != 0 ? shape.arrowColor : stroke);
+                                                color != 0 ? color : (stroke != 0 ? stroke : textColor));
+                };
+                if (shape.arrowAtEnd)
+                {
+                    drawArrow(screen.back(), screen[screen.size() - 2], shape.arrowColor);
+                }
+                if (shape.arrowAtStart)
+                {
+                    drawArrow(screen.front(), screen[1], shape.arrowStartColor);
                 }
             }
         }

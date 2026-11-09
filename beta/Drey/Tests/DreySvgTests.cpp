@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <fstream>
 
 using namespace redsquirrel::drey;
@@ -176,5 +177,63 @@ TEST(DreySvg, PictureKeepsItsProportionsInANarrowCard)
         EXPECT_GE(wide, 200.0f) << "natural size: 400 x 200";
         EXPECT_LT(narrow, wide) << "max-width:100% shrinks it with its proportions";
         EXPECT_GE(narrow, 95.0f);
+    });
+}
+
+namespace
+{
+    // Draws a picture on a fresh draw list and gives back the colours of the vertices it added.
+    std::vector<ImU32> DrawnColours(const std::string& svgText)
+    {
+        const auto svg = DreySvg::Parse(svgText);
+        if (!svg)
+        {
+            return {};
+        }
+        ImDrawList* drawList = ImGui::GetForegroundDrawList();
+        const int   before   = drawList->VtxBuffer.Size;
+        svg->Draw(drawList, ImVec2(0, 0), ImVec2(400, 200), DreyFonts{}, IM_COL32(255, 255, 255, 255));
+        std::vector<ImU32> colours;
+        for (int index = before; index < drawList->VtxBuffer.Size; ++index)
+        {
+            colours.push_back(drawList->VtxBuffer[index].col);
+        }
+        return colours;
+    }
+
+    std::size_t CountColour(const std::vector<ImU32>& colours, ImU32 colour)
+    {
+        return static_cast<std::size_t>(std::count(colours.begin(), colours.end(), colour));
+    }
+}
+
+TEST(DreySvg, ArrowheadsDrawWhereverTheMarkerIsAndHoweverItIsWritten)
+{
+    HeadlessImGui imgui;
+    imgui.Frame([] {
+        const std::string line   = R"s(<line x1="10" y1="25" x2="90" y2="25" stroke="#00ff00" )s";
+        const std::string marker = R"s(<marker id="a" markerWidth="6"><path d="M0,0 L10,5 L0,10 z" fill="#ff0000"/></marker>)s";
+        const ImU32       red    = IM_COL32(255, 0, 0, 255);
+        const ImU32       green  = IM_COL32(0, 255, 0, 255);
+        const auto        svg    = [](const std::string& body) { return "<svg viewBox=\"0 0 100 50\">" + body + "</svg>"; };
+
+        const std::size_t before = CountColour(DrawnColours(svg("<defs>" + marker + "</defs>" + line + R"s(marker-end="url(#a)"/>)s")), red);
+        const std::size_t after  = CountColour(DrawnColours(svg(line + R"s(marker-end="url(#a)"/><defs>)s" + marker + "</defs>")), red);
+        EXPECT_EQ(before, 3u) << "one filled triangle in the marker's colour";
+        EXPECT_EQ(after, before) << "a marker defined after the line draws the same";
+
+        EXPECT_EQ(CountColour(DrawnColours(svg(line + R"s(marker-end="url('#a')"/>)s" + marker)), red), 3u) << "quoted url";
+        EXPECT_EQ(CountColour(DrawnColours(svg(line + R"s(style="marker-end: url( &quot;#a&quot; )"/>)s" + marker)), red), 3u) << "in style";
+
+        const std::string contextMarker = R"s(<marker id="c"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>)s";
+        const auto        context       = DrawnColours(svg(line + R"s(marker-end="url(#c)"/>)s" + contextMarker));
+        EXPECT_EQ(CountColour(context, IM_COL32(0, 0, 0, 255)), 0u) << "never black on a dark page";
+        EXPECT_GE(CountColour(context, green), 3u) << "context-stroke takes the line's colour";
+
+        const std::string outerFill = R"s(<marker id="o" fill="#ff0000"><g><path d="M0,0 L10,5 L0,10 z"/></g></marker>)s";
+        EXPECT_EQ(CountColour(DrawnColours(svg(line + R"s(marker-end="url(#o)"/>)s" + outerFill)), red), 3u) << "fill on the marker itself";
+
+        EXPECT_EQ(CountColour(DrawnColours(svg(line + R"s(marker-start="url(#a)" marker-end="url(#a)"/>)s" + marker)), red), 6u)
+            << "an arrow at both ends";
     });
 }

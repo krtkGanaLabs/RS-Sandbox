@@ -44,7 +44,9 @@ namespace redsquirrel::drey
             bool               fillFollowsText   = false; // currentColor
             bool               strokeFollowsText = false;
             bool               arrowAtEnd        = false;
-            ImU32              arrowColor        = 0;
+            ImU32              arrowColor        = 0;      // 0: the line's own colour (context-stroke, currentColor, none given)
+            bool               arrowAtStart      = false;  // marker-start, pointing back along the first segment
+            ImU32              arrowStartColor   = 0;
             float              rounding          = 0.0f;  // rect rx
             float              arrowLength       = 0.0f;  // view-box units
             std::string        text;
