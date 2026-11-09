@@ -202,15 +202,25 @@ namespace redsquirrel
 				Review(snapshot.branch);
 		}
 
-		const float sideWidth = theme.metrics.Scaled(300.0f);
-		if (ImGui::BeginChild("##prSide", ImVec2(sideWidth, 0.0f), ImGuiChildFlags_None))
+		// A branch picked but not built yet (after a restart, or picked elsewhere): build it, so the review shows, not a blank.
+		if (!shown.empty() && reviews.count(shown) == 0 && building.empty() && error.empty())
+			Review(shown);
+
+		// Two columns with room on both sides of the line between them, so nothing touches it or is cut by it.
+		const float sideWidth = theme.metrics.Scaled(330.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(4.0f), theme.metrics.Scaled(4.0f)));
+		if (ImGui::BeginChild("##prSide", ImVec2(sideWidth, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding))
 			DrawSide(theme);
 		ImGui::EndChild();
-		ImGui::SameLine();
+		ImGui::PopStyleVar();
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(14.0f));
 		const ImVec2 lineTop = ImGui::GetCursorScreenPos();
-		ImGui::GetWindowDrawList()->AddLine(ImVec2(lineTop.x - ImGui::GetStyle().ItemSpacing.x * 0.5f, lineTop.y),
-			ImVec2(lineTop.x - ImGui::GetStyle().ItemSpacing.x * 0.5f, lineTop.y + ImGui::GetContentRegionAvail().y), ToU32(theme.Get(Token::Border)));
-		if (ImGui::BeginChild("##prMain", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		ImGui::GetWindowDrawList()->AddLine(ImVec2(lineTop.x - theme.metrics.Scaled(7.0f), lineTop.y),
+			ImVec2(lineTop.x - theme.metrics.Scaled(7.0f), lineTop.y + ImGui::GetContentRegionAvail().y), ToU32(theme.Get(Token::Border)));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(12.0f), theme.metrics.Scaled(4.0f)));
+		const bool mainOpen = ImGui::BeginChild("##prMain", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding);
+		ImGui::PopStyleVar();
+		if (mainOpen)
 		{
 			if (!error.empty())
 				ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
