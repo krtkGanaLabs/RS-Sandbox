@@ -3,7 +3,7 @@
     python run.py <rs> <repository folder> <cases.json> [report.md]
 
 A case passes when the answer came from one of the expected entries (when it names any), when one of the expected
-names is among the card titles (within the first `top` cards when it gives one), when one of the expected paths is
+names is among the card titles or their variants (within the first `top` cards when it gives one), when one of the expected paths is
 among the cards' paths, and when it was understood or not as expected.
 """
 import json
@@ -27,7 +27,7 @@ def check(case, answer):
         problems.append(f"answered by '{answer.get('entry', '')}'")
     if "any_title" in case:
         shown = cards[: case.get("top", len(cards))]
-        titles = [card.get("title", "") for card in shown]
+        titles = [card.get("title", "") for card in shown] + [name for card in shown for name in card.get("variants", [])]
         wanted = case["any_title"]
         if not any(t == w or t.endswith("::" + w) or w.endswith("::" + t) for t in titles for w in wanted):
             problems.append("none of " + ", ".join(wanted[:3]) + (f" in the first {case['top']}" if "top" in case else " in the cards"))
