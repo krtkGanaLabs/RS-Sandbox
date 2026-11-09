@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
+#include <string>
 #include <cstdlib>
 #include <vector>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "IconsFontAwesome7.h"
 #include "imgui_internal.h"   // ShadeVertsLinearColorGradientKeepAlpha, for the tail's glow
 
 namespace redsquirrel
@@ -202,9 +205,9 @@ namespace redsquirrel
 		case MascotMood::Planning: target.headDegrees = -6.0f; target.tailAmplitude = 2.0f; break;
 		case MascotMood::Review:   target.tailAmplitude = 2.0f; target.eyeShift = 1.0f; break;
 		case MascotMood::Building: target.tailAmplitude = 7.0f; target.tailHertz = 1.4f; break;
-		case MascotMood::Waiting:  target.earDegrees = -10.0f; target.glow = 1.0f; break;
-		case MascotMood::Failed:   target.headDegrees = 8.0f; target.tailAmplitude = 0.5f; target.dim = 0.65f; break;
-		case MascotMood::Paused:   target.tailAmplitude = 0.0f; target.dim = 0.3f; break;
+		case MascotMood::Waiting:  target.earDegrees = -10.0f; break;   // ears up; the blinking red light says it needs you
+		case MascotMood::Failed:   target.headDegrees = 8.0f; target.tailAmplitude = 0.5f; break;   // head down, tail still; colours stay
+		case MascotMood::Paused:   target.tailAmplitude = 0.0f; break;   // frozen in place; the play button says so
 		default: break;
 		}
 		return target;
@@ -220,7 +223,344 @@ namespace redsquirrel
 		moodStart = timeSeconds;
 	}
 
-	void GUI_RedSquirrelMascot::Draw(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds)
+	namespace
+	{
+		void SpiralOrbs(ImDrawList* drawList, ImVec2 centre, float radius, ImU32 colour, float clock, bool still, float arrive, bool front);
+	}
+
+	void GUI_RedSquirrelMascot::Draw(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds, bool label)
+	{
+		DrawAura(drawList, topLeft, size, theme, timeSeconds);
+		DrawFigure(drawList, topLeft, size, theme, timeSeconds);
+		if (mood == MascotMood::Thinking || mood == MascotMood::Planning || mood == MascotMood::Review)
+		{
+			// The near half of the spiral, in front of the squirrel.
+			const bool still = theme.metrics.reduceMotion;
+			const float clock = static_cast<float>(timeSeconds);
+			const float arrive = (std::min)(1.0f, static_cast<float>(timeSeconds - moodStart) / 0.4f);
+			SpiralOrbs(drawList, ImVec2(topLeft.x + size * 0.5f, topLeft.y + size * 0.56f), size * 0.6f,
+				ToU32(theme.Get(mood == MascotMood::Review ? Token::Success : Token::Text)), mood == MascotMood::Review ? -clock : clock, still, arrive, true);
+		}
+		DrawSignals(drawList, topLeft, size, theme, timeSeconds);
+		if (label)
+			DrawPhaseLabel(drawList, topLeft, size, theme, timeSeconds);
+	}
+
+	const char* GUI_RedSquirrelMascot::PhaseName(MascotMood mood)
+	{
+		switch (mood)
+		{
+		case MascotMood::Thinking: return "Thinking";
+		case MascotMood::Planning: return "Planning";
+		case MascotMood::Building: return "Working";
+		case MascotMood::Review:   return "Reading";
+		case MascotMood::Done:     return "Done!";
+		case MascotMood::Failed:   return "Something failed";
+		case MascotMood::Waiting:  return "Needs you";
+		case MascotMood::Paused:   return "Paused";
+		default:                   return "";
+		}
+	}
+
+	namespace
+	{
+		ImU32 WithAlpha(ImU32 colour, float alpha)
+		{
+			ImVec4 tone = ImGui::ColorConvertU32ToFloat4(colour);
+			tone.w = std::clamp(alpha, 0.0f, 1.0f);
+			return ImGui::ColorConvertFloat4ToU32(tone);
+		}
+
+		// Orbs on a helix seen from the side, turning: 3 strands of 7. Depth sets size and brightness, so the spiral
+		// reads as round; drawn far to near so the near orbs pass in front.
+		void SpiralOrbs(ImDrawList* drawList, ImVec2 centre, float radius, ImU32 colour, float clock, bool still, float arrive, bool front)
+		{
+			struct Orb { ImVec2 at; float depth; };
+			std::vector<Orb> orbs;
+			constexpr int kStrands = 3;
+			constexpr int kPerStrand = 11;
+			const float turn = still ? 0.0f : clock * 1.9f;
+			for (int strand = 0; strand < kStrands; ++strand)
+				for (int step = 0; step < kPerStrand; ++step)
+				{
+					const float along = static_cast<float>(step) / (kPerStrand - 1);           // bottom to top
+					const float angle = turn + strand * (2.0f * kPi / kStrands) + along * kPi * 1.6f;
+					const float wobble = still ? 0.0f : 0.06f * std::sin(clock * 3.0f + step);
+					const float ring = radius * (0.80f + wobble) * (0.55f + 0.45f * std::sin(along * kPi));   // narrow at the ends
+					orbs.push_back({ ImVec2(centre.x + std::cos(angle) * ring, centre.y + (along - 0.5f) * radius * 1.5f + std::sin(angle) * ring * 0.18f),
+						std::sin(angle) });
+				}
+			std::sort(orbs.begin(), orbs.end(), [](const Orb& left, const Orb& right) { return left.depth < right.depth; });
+			// The far half goes behind the squirrel, the near half in front: the spiral wraps around it.
+			for (const Orb& orb : orbs)
+			{
+				if ((orb.depth >= 0.0f) != front)
+					continue;
+				const float near = 0.5f + 0.5f * orb.depth;
+				const float size = radius * (0.018f + 0.034f * near);
+				drawList->AddCircleFilled(orb.at, size * 2.0f, WithAlpha(colour, 0.10f * near * arrive), 16);   // its halo
+				drawList->AddCircleFilled(orb.at, size, WithAlpha(colour, (0.25f + 0.75f * near) * arrive), 16);
+			}
+		}
+
+		// A soft disc that fades to nothing at its edge: rings drawn from the outside in, each adding a little.
+		void Glow(ImDrawList* drawList, ImVec2 centre, float radius, ImU32 colour, float strength)
+		{
+			constexpr int kRings = 14;
+			for (int ring = 0; ring < kRings; ++ring)
+			{
+				const float part = 1.0f - static_cast<float>(ring) / kRings;
+				drawList->AddCircleFilled(centre, radius * part, WithAlpha(colour, strength / kRings * (0.6f + 0.4f * part)), 48);
+			}
+		}
+	}
+
+	void GUI_RedSquirrelMascot::DrawAura(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds)
+	{
+		// Each phase has a light of its own behind the squirrel, and a motion in it, so the phase reads from across the
+		// room before any text: blue sparks circling while it thinks, an orange sweep while it works, a scan line while it
+		// reads, a green burst with confetti when it is done, an amber ripple when it needs you.
+		const bool still = theme.metrics.reduceMotion;
+		const float clock = static_cast<float>(timeSeconds);
+		const float since = static_cast<float>(timeSeconds - moodStart);
+		const ImVec2 centre(topLeft.x + size * 0.5f, topLeft.y + size * 0.56f);
+		const float radius = size * 0.6f;
+		const float arrive = (std::min)(1.0f, since / 0.4f);   // each light fades in rather than switching on
+		const auto tone = [&](Token token) { return ToU32(theme.Get(token)); };
+		switch (mood)
+		{
+		case MascotMood::Idle:
+			Glow(drawList, centre, radius, tone(Token::TextMuted), 0.10f + (still ? 0.0f : 0.04f * std::sin(clock * 1.6f)));
+			break;
+		case MascotMood::Thinking:
+		case MascotMood::Planning:
+		{
+			Glow(drawList, centre, radius * (1.0f + (still ? 0.0f : 0.03f * std::sin(clock * 2.0f))), tone(Token::Info), 0.42f * arrive);
+			// Orbs on a turning spiral around the squirrel, like a mind at work: the near ones big and bright, the far
+			// ones small and faint, in the text colour (white on dark, black on light).
+			SpiralOrbs(drawList, centre, radius, ToU32(theme.Get(Token::Text)), clock, still, arrive, false);
+			if (mood == MascotMood::Planning)
+			{
+				// Planning: a dashed ring turning slowly, the steps being laid out.
+				for (int dash = 0; dash < 12; ++dash)
+				{
+					const float start = (still ? 0.0f : clock * 0.8f) + dash * (2.0f * kPi / 12.0f);
+					drawList->PathArcTo(centre, radius * 0.92f, start, start + 0.3f, 6);
+					drawList->PathStroke(WithAlpha(tone(Token::Info), 0.7f * arrive), ImDrawFlags_None, 2.0f);
+				}
+			}
+			break;
+		}
+		case MascotMood::Building:
+		{
+			Glow(drawList, centre, radius, tone(Token::Accent), 0.40f * arrive);
+			// A sweep going round: three arcs, brighter at their head.
+			for (int arc = 0; arc < 3; ++arc)
+			{
+				const float start = (still ? 0.0f : clock * 3.0f) + arc * (2.0f * kPi / 3.0f);
+				for (int piece = 0; piece < 5; ++piece)
+				{
+					drawList->PathArcTo(centre, radius * 0.95f, start + piece * 0.14f, start + piece * 0.14f + 0.15f, 4);
+					drawList->PathStroke(WithAlpha(tone(Token::Accent), 0.15f + piece * 0.17f), ImDrawFlags_None, 3.0f);
+				}
+			}
+			break;
+		}
+		case MascotMood::Review:
+		{
+			Glow(drawList, centre, radius, tone(Token::Info), 0.30f * arrive);
+			// Reading or fetching: the same spiral, in green, turning the other way.
+			SpiralOrbs(drawList, centre, radius, ToU32(theme.Get(Token::Success)), -clock, still, arrive, false);
+			break;
+		}
+		case MascotMood::Done:
+		{
+			// A green burst: two rings rush out, confetti flies and falls, then the light settles and fades.
+			const float settle = (std::max)(0.0f, 1.0f - (std::max)(0.0f, since - 1.2f) / 1.8f);
+			Glow(drawList, centre, radius * (1.0f + 0.15f * std::exp(-since * 4.0f)), tone(Token::Success), 0.45f * settle);
+			if (!still)
+			{
+				for (int ring = 0; ring < 2; ++ring)
+				{
+					const float phase = since - ring * 0.18f;
+					if (phase > 0.0f && phase < 0.8f)
+						drawList->AddCircle(centre, radius * (0.4f + phase * 0.9f), WithAlpha(tone(Token::Success), 0.8f * (1.0f - phase / 0.8f)), 48, 3.0f);
+				}
+				static const Token kConfetti[] = { Token::Success, Token::Accent, Token::Warning, Token::Info };
+				for (int piece = 0; piece < 16; ++piece)
+				{
+					const float life = since - (piece % 4) * 0.04f;
+					if (life <= 0.0f || life > 1.6f)
+						continue;
+					const float angle = -kPi * 0.5f + (static_cast<float>(piece) / 15.0f - 0.5f) * kPi * 1.3f;
+					const float speed = size * (1.0f + 0.35f * static_cast<float>((piece * 7) % 5) / 4.0f);
+					const ImVec2 at(centre.x + std::cos(angle) * speed * life, topLeft.y + size * 0.35f + std::sin(angle) * speed * life + 0.9f * size * life * life);
+					const float spin = life * 9.0f + piece;
+					const float half = size * 0.022f;
+					const ImVec2 dx(std::cos(spin) * half * 1.6f, std::sin(spin) * half * 1.6f);
+					const ImVec2 dy(-std::sin(spin) * half * 0.7f, std::cos(spin) * half * 0.7f);
+					drawList->AddQuadFilled(ImVec2(at.x - dx.x - dy.x, at.y - dx.y - dy.y), ImVec2(at.x + dx.x - dy.x, at.y + dx.y - dy.y),
+						ImVec2(at.x + dx.x + dy.x, at.y + dx.y + dy.y), ImVec2(at.x - dx.x + dy.x, at.y - dx.y + dy.y),
+						WithAlpha(tone(kConfetti[piece % 4]), 1.0f - (std::max)(0.0f, life - 1.0f) / 0.6f));
+				}
+			}
+			break;
+		}
+		case MascotMood::Failed:
+			Glow(drawList, centre, radius, tone(Token::Error), (0.30f + (still ? 0.0f : 0.08f * std::sin(clock * 2.2f))) * arrive);
+			break;
+		case MascotMood::Waiting:
+		{
+			Glow(drawList, centre, radius, tone(Token::Warning), 0.32f * arrive);
+			// Ripples going out every 1.4 s: look here.
+			for (int ripple = 0; ripple < 2 && !still; ++ripple)
+			{
+				const float phase = std::fmod(clock + ripple * 0.7f, 1.4f) / 1.4f;
+				drawList->AddCircle(centre, radius * (0.55f + phase * 0.5f), WithAlpha(tone(Token::Warning), 0.75f * (1.0f - phase)), 48, 2.5f);
+			}
+			break;
+		}
+		case MascotMood::Paused:
+			Glow(drawList, centre, radius, tone(Token::TextMuted), 0.22f);
+			break;
+		}
+	}
+
+	void GUI_RedSquirrelMascot::DrawPhaseLabel(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds)
+	{
+		// The phase as a chip above the head, drawn like the Offline / Connected chip: tinted fill, coloured icon and
+		// words. It drops in with a little spring when the phase changes; working phases count their dots up.
+		const float since = static_cast<float>(timeSeconds - moodStart);
+		const bool still = theme.metrics.reduceMotion;
+		const float drop = still ? 0.0f : (since < 0.3f ? (1.0f - since / 0.3f) * -12.0f : since < 0.55f ? std::sin((since - 0.3f) / 0.25f * kPi) * 3.0f : 0.0f);
+		const float fade = (std::min)(1.0f, since / 0.2f);
+		struct Look { const char* icon; const char* words; Token tone; };
+		Look look{ ICON_FA_CIRCLE_CHECK, "Ready", Token::Success };
+		switch (mood)
+		{
+		case MascotMood::Thinking: look = { ICON_FA_LIGHTBULB, "Thinking", Token::Info }; break;
+		case MascotMood::Planning: look = { ICON_FA_LIST_CHECK, "Planning", Token::Info }; break;
+		case MascotMood::Building: look = { ICON_FA_GEAR, "Working", Token::Accent }; break;
+		case MascotMood::Review:   look = { ICON_FA_EYE, "Reading", Token::Info }; break;
+		case MascotMood::Done:     look = { ICON_FA_CHECK, "Done!", Token::Success }; break;
+		case MascotMood::Failed:   look = { ICON_FA_TRIANGLE_EXCLAMATION, "Failed", Token::Error }; break;
+		case MascotMood::Waiting:  look = { ICON_FA_HAND, "Needs you", Token::Warning }; break;
+		case MascotMood::Paused:   look = { ICON_FA_PAUSE, "Paused", Token::TextSecondary }; break;
+		default: break;
+		}
+		const bool counting = mood == MascotMood::Thinking || mood == MascotMood::Planning || mood == MascotMood::Building || mood == MascotMood::Review;
+		std::string text = std::string(look.icon) + "  " + look.words;
+		const float fixedWidth = ImGui::CalcTextSize((text + (counting ? "..." : "")).c_str()).x;   // the chip keeps its width while dots count
+		if (counting && !still)
+			text += std::string(static_cast<std::size_t>(std::fmod(timeSeconds * 2.5, 4.0)), '.');
+		const float height = ImGui::GetFrameHeight();
+		const float padX = height * 0.55f;
+		const float width = fixedWidth + padX * 2.0f;
+		const float centreX = labelRightAligned ? topLeft.x + size - width * 0.5f : topLeft.x + size * 0.5f;
+		const ImVec2 min(centreX - width * 0.5f, topLeft.y - height - size * 0.04f + drop);
+		const ImVec2 max(min.x + width, min.y + height);
+		const Rgba colour = theme.Get(look.tone);
+		const ImU32 fill = ToU32(Mix(theme.Get(Token::Surface1), colour, mood == MascotMood::Waiting && !still ? 0.18f + 0.10f * std::sin(static_cast<float>(timeSeconds) * 5.0f) : 0.18f));
+		drawList->AddRectFilled(min, max, WithAlpha(fill, fade), height * 0.5f);
+		drawList->AddText(ImVec2(min.x + padX, min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), WithAlpha(ToU32(colour), fade), text.c_str());
+	}
+
+	MascotLed GUI_RedSquirrelMascot::LedFor(MascotMood mood)
+	{
+		switch (mood)
+		{
+		case MascotMood::Failed:  return MascotLed::Red;
+		case MascotMood::Waiting: return MascotLed::RedBlink;
+		case MascotMood::Paused:  return MascotLed::Off;
+		case MascotMood::Thinking:
+		case MascotMood::Planning:
+		case MascotMood::Building:
+		case MascotMood::Review:  return MascotLed::GreenBreathe;
+		default:                  return MascotLed::Green;
+		}
+	}
+
+	void GUI_RedSquirrelMascot::DrawLed(ImDrawList* drawList, ImVec2 centre, float radius, MascotLed led, const RedSquirrelTheme& theme, double timeSeconds,
+		bool reduceMotion)
+	{
+		// A small light that reads at a glance from across the screen: red or green, a soft halo, a bright core.
+		const float clock = static_cast<float>(timeSeconds);
+		float level = 1.0f;
+		if (led == MascotLed::GreenBreathe && !reduceMotion)
+			level = 0.55f + 0.45f * (0.5f + 0.5f * std::sin(2.0f * kPi * 0.9f * clock));
+		if (led == MascotLed::RedBlink && !reduceMotion)
+			level = std::fmod(clock, 1.0f) < 0.6f ? 1.0f : 0.25f;
+		const ImVec4 off = ImGui::ColorConvertU32ToFloat4(ToU32(theme.Get(Token::TextMuted)));
+		const ImVec4 tone = led == MascotLed::Off ? off
+			: ImGui::ColorConvertU32ToFloat4(ToU32(theme.Get(led == MascotLed::Red || led == MascotLed::RedBlink ? Token::Error : Token::Success)));
+		if (led != MascotLed::Off)
+			drawList->AddCircleFilled(centre, radius * 2.2f, ImGui::ColorConvertFloat4ToU32(ImVec4(tone.x, tone.y, tone.z, 0.22f * level)), 24);
+		drawList->AddCircleFilled(centre, radius, ImGui::ColorConvertFloat4ToU32(ImVec4(tone.x, tone.y, tone.z, led == MascotLed::Off ? 0.6f : 0.35f + 0.65f * level)), 20);
+		drawList->AddCircleFilled(ImVec2(centre.x - radius * 0.3f, centre.y - radius * 0.3f), radius * 0.35f, IM_COL32(255, 255, 255, static_cast<int>(120 * level)), 10);
+		drawList->AddCircle(centre, radius, ToU32(theme.Get(Token::Border)), 20, 1.0f);
+	}
+
+	void GUI_RedSquirrelMascot::DrawSignals(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds)
+	{
+		// The figure keeps its colours in every state; what changed is told by the light at the top right and, when
+		// there is something to do, a button at the bottom right: play to carry on, pause to stop after this step.
+		const bool reduceMotion = theme.metrics.reduceMotion;
+		const float sinceMood = static_cast<float>(timeSeconds - moodStart);
+		const ImVec2 corner(topLeft.x + size * 0.86f, topLeft.y + size * 0.86f);
+		const float radius = (std::max)(7.0f, size * 0.085f);
+		const auto button = [&](Token tone, float grow)
+		{
+			drawList->AddCircleFilled(corner, radius * grow, ToU32(theme.Get(tone)), 24);
+			drawList->AddCircle(corner, radius * grow, ToU32(theme.Get(Token::Surface1)), 24, 2.0f);
+		};
+		// Each mark arrives with a short spring, so it is seen arriving, then holds still.
+		const float arrive = reduceMotion ? 1.0f : (std::min)(1.0f, 0.6f + 0.4f * std::sin((std::min)(sinceMood / 0.35f, 1.0f) * kPi * 0.5f) * 1.15f);
+		switch (mood)
+		{
+		case MascotMood::Paused:
+		{
+			button(Token::Accent, arrive);
+			const float r = radius * 0.5f * arrive;
+			drawList->AddTriangleFilled(ImVec2(corner.x - r * 0.6f, corner.y - r), ImVec2(corner.x - r * 0.6f, corner.y + r), ImVec2(corner.x + r, corner.y), IM_COL32_WHITE);
+			break;
+		}
+		case MascotMood::Building:
+		case MascotMood::Review:
+		case MascotMood::Planning:
+		{
+			button(Token::Surface2, 1.0f);
+			const float r = radius * 0.45f;
+			drawList->AddRectFilled(ImVec2(corner.x - r, corner.y - r), ImVec2(corner.x - r * 0.25f, corner.y + r), ToU32(theme.Get(Token::Text)));
+			drawList->AddRectFilled(ImVec2(corner.x + r * 0.25f, corner.y - r), ImVec2(corner.x + r, corner.y + r), ToU32(theme.Get(Token::Text)));
+			// A turning arc around the pause button: work is going on.
+			const float start = reduceMotion ? 0.0f : static_cast<float>(timeSeconds) * 4.0f;
+			drawList->PathArcTo(corner, radius * 1.3f, start, start + kPi * 1.2f, 20);
+			drawList->PathStroke(ToU32(theme.Get(Token::Accent)), ImDrawFlags_None, 2.0f);
+			break;
+		}
+		case MascotMood::Failed:
+		{
+			button(Token::Error, arrive);
+			const float r = radius * 0.42f * arrive;
+			drawList->AddLine(ImVec2(corner.x - r, corner.y - r), ImVec2(corner.x + r, corner.y + r), IM_COL32_WHITE, 2.0f);
+			drawList->AddLine(ImVec2(corner.x + r, corner.y - r), ImVec2(corner.x - r, corner.y + r), IM_COL32_WHITE, 2.0f);
+			break;
+		}
+		case MascotMood::Done:
+			if (sinceMood < 2.5f)
+			{
+				button(Token::Success, arrive);
+				const float r = radius * 0.5f * arrive;
+				drawList->AddLine(ImVec2(corner.x - r, corner.y), ImVec2(corner.x - r * 0.2f, corner.y + r * 0.75f), IM_COL32_WHITE, 2.0f);
+				drawList->AddLine(ImVec2(corner.x - r * 0.2f, corner.y + r * 0.75f), ImVec2(corner.x + r, corner.y - r * 0.8f), IM_COL32_WHITE, 2.0f);
+			}
+			break;
+		default:
+			break;
+		}
+	}
+
+	void GUI_RedSquirrelMascot::DrawFigure(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds)
 	{
 		const bool reduceMotion = theme.metrics.reduceMotion;
 		const float seconds = lastTime < 0.0 ? 1.0f : static_cast<float>((std::min)(timeSeconds - lastTime, 0.1));
@@ -329,7 +669,12 @@ namespace redsquirrel
 		Fill(drawList, figure.paw, paw, Colour(0xD2552B, pose.dim));
 		Outline(drawList, figure.paw, paw, ink, line);
 
-		// The head: ear first, behind it; then face, eye, nose, mouth, cheek.
+		// The head: the far ear, then the near one, both behind it; then face, eye, nose, mouth, cheek.
+		Transform farEar = ear;
+		farEar.offset = ImVec2(-15.0f, 4.0f);
+		farEar.degrees = ear.degrees - 16.0f;
+		Fill(drawList, figure.ear, farEar, Colour(0x8E2F17, pose.dim));
+		Outline(drawList, figure.ear, farEar, ink, line);
 		Fill(drawList, figure.ear, ear, Colour(0xB8431F, pose.dim));
 		Outline(drawList, figure.ear, ear, ink, line);
 		Fill(drawList, figure.head, head, Colour(0xD2552B, pose.dim));
@@ -366,7 +711,7 @@ namespace redsquirrel
 	{
 		const bool reduceMotion = theme.metrics.reduceMotion;
 		const float clock = static_cast<float>(timeSeconds);
-		const float dim = state == MascotHead::Failed ? 0.7f : state == MascotHead::Paused || state == MascotHead::Queued ? 0.35f : 0.0f;
+		const float dim = state == MascotHead::Queued ? 0.35f : 0.0f;   // only what has not started is pale
 		// The head's own frame: x 128..214, y 0..96 of the full drawing.
 		Transform head;
 		head.origin = topLeft;
@@ -395,6 +740,11 @@ namespace redsquirrel
 			drawList->PathArcTo(centre, size * 0.6f, start, start + kPi * 1.2f, 24);
 			drawList->PathStroke(ToU32(theme.Get(Token::Accent)), ImDrawFlags_None, 1.6f);
 		}
+		Transform farEar = ear;
+		farEar.offset = ImVec2(-15.0f, 4.0f);
+		farEar.degrees = ear.degrees - 16.0f;
+		Fill(drawList, figure.ear, farEar, Colour(0x8E2F17, dim));
+		Outline(drawList, figure.ear, farEar, ink, line);
 		Fill(drawList, figure.ear, ear, Colour(0xB8431F, dim));
 		Outline(drawList, figure.ear, ear, ink, line);
 		Fill(drawList, figure.head, head, Colour(0xD2552B, dim));
@@ -425,7 +775,7 @@ namespace redsquirrel
 			break;
 		case MascotHead::Paused:
 		case MascotHead::Queued:
-			disc(Token::TextMuted);
+			disc(state == MascotHead::Paused ? Token::Accent : Token::TextMuted);
 			drawList->AddRectFilled(ImVec2(corner.x - mark * 0.45f, corner.y - mark * 0.45f), ImVec2(corner.x - mark * 0.1f, corner.y + mark * 0.45f), IM_COL32_WHITE);
 			drawList->AddRectFilled(ImVec2(corner.x + mark * 0.1f, corner.y - mark * 0.45f), ImVec2(corner.x + mark * 0.45f, corner.y + mark * 0.45f), IM_COL32_WHITE);
 			break;
