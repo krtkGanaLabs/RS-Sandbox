@@ -13,6 +13,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "imgui_internal.h"   // ImGuiDockNodeFlags_NoTabBar for the docked page
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "GUI_RedSquirrelReviewKit.h"
@@ -145,7 +146,15 @@ namespace redsquirrel
 			return;
 		// Like the design's Settings page: a page in the reader's place. Without a place to dock into, large and centred.
 		if (dockTarget != 0)
+		{
 			ImGui::SetNextWindowDockID(dockTarget, ImGuiCond_Appearing);
+#ifdef IMGUI_HAS_DOCK
+			// A page like the panels around it: no tab bar, so no small triangle to bring one back in its corner.
+			ImGuiWindowClass page;
+			page.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar;
+			ImGui::SetNextWindowClass(&page);
+#endif
+		}
 		else
 		{
 			const ImGuiViewport* viewport = ImGui::GetMainViewport();
