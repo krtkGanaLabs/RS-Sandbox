@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelMemoryPanel.h"
 #include "GUI_RedSquirrelMarkdownEditor.h"
+#include "RedSquirrelHtmlPage.h"
 #include "GUI_RedSquirrelScreenshots.h"
 
 #include <algorithm>
@@ -571,7 +572,13 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", message.c_str());
 		ImGui::Spacing();
 		if (notePreview)
-			DrawMarkdown(theme, noteBlocks, ImGui::GetContentRegionAvail().x, codeFont);
+		{
+			// A page written in rs-html reads as its cards, as in the Atlas.
+			if (LooksLikeHtml(noteText))
+				DrawHtmlCards(theme, HtmlToCards(CleanHtml(noteText).html), ImGui::GetContentRegionAvail().x, codeFont);
+			else
+				DrawMarkdown(theme, noteBlocks, ImGui::GetContentRegionAvail().x, codeFont);
+		}
 		else
 		{
 			// Editing writes the file a moment after typing stops, so nothing typed is lost.
