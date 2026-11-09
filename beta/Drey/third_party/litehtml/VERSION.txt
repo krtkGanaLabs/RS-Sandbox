@@ -1,0 +1,1 @@
+b4946ffed23fb226c3227c4cd52a6f8ecfb7c09b (master, 2026-11-09), BSD-3-Clause, gumbo bundled (Apache-2.0)
