@@ -1,0 +1,320 @@
+#include "RedSquirrelGitStatus.h"
+
+#include <sstream>
+
+#include "RedSquirrelProcess.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		struct Output
+		{
+			bool ok = false;
+			std::string text;
+		};
+
+		Output Git(const std::filesystem::path& root, const std::vector<std::string>& arguments,
+			std::chrono::milliseconds timeout = std::chrono::seconds(20))
+		{
+			const ProcessResult run = RunProcess("git", arguments, root, {}, timeout);
+			return { run.Succeeded(), run.Succeeded() ? run.output : run.errors };
+		}
+
+		std::string Trimmed(std::string text)
+		{
+			while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+				text.pop_back();
+			return text;
+		}
+
+		std::vector<std::string> Lines(const std::string& text)
+		{
+			std::vector<std::string> lines;
+			std::istringstream stream(text);
+			for (std::string line; std::getline(stream, line);)
+			{
+				if (!line.empty() && line.back() == '\r')
+					line.pop_back();
+				lines.push_back(line);
+			}
+			return lines;
+		}
+
+		std::vector<std::string> Fields(const std::string& line)
+		{
+			std::vector<std::string> fields;
+			std::istringstream split(line);
+			for (std::string field; std::getline(split, field, '\t');)
+				fields.push_back(field);
+			return fields;
+		}
+
+		// "[ahead 3, behind 1]" -> 3 and 1.
+		void Track(const std::string& text, int& ahead, int& behind)
+		{
+			const auto number = [&](const char* word) {
+				const std::size_t at = text.find(word);
+				return (at == std::string::npos ? 0 : std::atoi(text.c_str() + at + std::char_traits<char>::length(word)));
+			};
+			ahead = number("ahead ");
+			behind = number("behind ");
+		}
+
+		std::filesystem::file_time_type Newest(const std::filesystem::path& folder)
+		{
+			std::error_code error;
+			std::filesystem::file_time_type newest{};
+			for (const char* name : { "HEAD", "index", "FETCH_HEAD", "ORIG_HEAD", "logs/HEAD" })
+			{
+				const auto time = std::filesystem::last_write_time(folder / name, error);
+				if (!error && time > newest)
+					newest = time;
+			}
+			return newest;
+		}
+	}
+
+	std::string Ago(std::chrono::system_clock::time_point when, std::chrono::system_clock::time_point now)
+	{
+		const long long seconds = std::chrono::duration_cast<std::chrono::seconds>(now - when).count();
+		if (seconds < 60)
+			return "just now";
+		if (seconds < 3600)
+			return (std::to_string(seconds / 60) + " min ago");
+		if (seconds < 86400)
+			return (std::to_string(seconds / 3600) + " h ago");
+		return (std::to_string(seconds / 86400) + " days ago");
+	}
+
+	GitStatus::GitStatus(std::filesystem::path root) : root(std::move(root))
+	{
+		const Output folder = Git(this->root, { "rev-parse", "--absolute-git-dir" });
+		if (folder.ok)
+			gitFolder = std::filesystem::path(Trimmed(folder.text));
+	}
+
+	bool GitStatus::Busy() const
+	{
+		if (gitFolder.empty())
+			return false;
+		std::error_code error;
+		for (const char* name : { "index.lock", "HEAD.lock", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply" })
+			if (std::filesystem::exists(gitFolder / name, error))
+				return true;
+		return false;
+	}
+
+	static double QuietSecondsOf(const std::filesystem::path& gitFolder)
+	{
+		const auto newest = Newest(gitFolder);
+		const auto now = std::filesystem::file_time_type::clock::now();
+		return std::chrono::duration<double>(now - newest).count();
+	}
+
+	double GitStatus::QuietSeconds() const
+	{
+		return (gitFolder.empty() ? 0.0 : QuietSecondsOf(gitFolder));
+	}
+
+	GitSnapshot GitStatus::Read() const
+	{
+		GitSnapshot snapshot;
+		if (gitFolder.empty())
+		{
+			snapshot.error = "Not a git repository";
+			return snapshot;
+		}
+		snapshot.repository = true;
+		snapshot.busy = Busy();
+		const Output head = Git(root, { "rev-parse", "--abbrev-ref", "HEAD" });
+		snapshot.branch = Trimmed(head.text);
+		if (snapshot.branch == "HEAD")
+			snapshot.branch = Trimmed(Git(root, { "rev-parse", "--short", "HEAD" }).text);
+
+		for (const char* candidate : { "main", "master", "origin/main", "origin/master" })
+			if (Git(root, { "rev-parse", "--verify", "--quiet", candidate }).ok)
+			{
+				snapshot.base = candidate;
+				break;
+			}
+		if (!snapshot.base.empty() && snapshot.base != snapshot.branch)
+		{
+			const Output counts = Git(root, { "rev-list", "--left-right", "--count", snapshot.base + "...HEAD" });
+			if (counts.ok)
+			{
+				std::istringstream numbers(counts.text);
+				numbers >> snapshot.behindBase >> snapshot.aheadOfBase;
+			}
+		}
+
+		const Output changed = Git(root, { "status", "--porcelain", "--untracked-files=no" });
+		for (const std::string& line : Lines(changed.text))
+			if (!line.empty())
+				++snapshot.uncommitted;
+
+		const Output refs = Git(root, { "for-each-ref", "--sort=-committerdate",
+			"--format=%(refname)\t%(upstream:track)\t%(committerdate:relative)\t%(HEAD)", "refs/heads", "refs/remotes" });
+		for (const std::string& line : Lines(refs.text))
+		{
+			const std::vector<std::string> fields = Fields(line);
+			if (fields.size() < 4)
+				continue;
+			GitBranch branch;
+			const std::string& reference = fields[0];
+			if (reference.rfind("refs/heads/", 0) == 0)
+				branch.name = reference.substr(11);
+			else if (reference.rfind("refs/remotes/", 0) == 0)
+			{
+				branch.name = reference.substr(13);
+				branch.remote = true;
+				if (branch.name.size() >= 5 && branch.name.compare(branch.name.size() - 5, 5, "/HEAD") == 0)
+					continue;
+			}
+			else
+				continue;
+			Track(fields[1], branch.ahead, branch.behind);
+			branch.when = fields[2];
+			branch.current = fields[3] == "*";
+			(branch.remote ? snapshot.remote : snapshot.local).push_back(std::move(branch));
+		}
+
+		std::error_code error;
+		const auto fetched = std::filesystem::last_write_time(gitFolder / "FETCH_HEAD", error);
+		if (!error)
+		{
+			const auto now = std::filesystem::file_time_type::clock::now();
+			const auto age = std::chrono::duration_cast<std::chrono::seconds>(now - fetched);
+			snapshot.lastFetch = Ago(std::chrono::system_clock::now() - age, std::chrono::system_clock::now());
+		}
+		return snapshot;
+	}
+
+	bool GitStatus::Fetch(std::string& error) const
+	{
+		if (Busy())
+		{
+			error = "Git is busy in this repository; fetch waits";
+			return false;
+		}
+		// Fetch only updates remote branches: the working tree, the index and the current branch are untouched.
+		const Output fetched = Git(root, { "fetch", "--prune", "--quiet", "--no-recurse-submodules" }, std::chrono::seconds(120));
+		if (!fetched.ok)
+			error = Trimmed(fetched.text);
+		return fetched.ok;
+	}
+
+	GitWatcher::~GitWatcher()
+	{
+		Stop();
+	}
+
+	void GitWatcher::Start(const std::filesystem::path& root)
+	{
+		Stop();
+		status = std::make_unique<GitStatus>(root);
+		{
+			std::lock_guard lock(mutex);
+			stopping = false;
+			refresh = true;
+		}
+		worker = std::thread([this] { Run(); });
+	}
+
+	void GitWatcher::Stop()
+	{
+		{
+			std::lock_guard lock(mutex);
+			stopping = true;
+		}
+		wake.notify_all();
+		if (worker.joinable())
+			worker.join();
+	}
+
+	GitSnapshot GitWatcher::Snapshot() const
+	{
+		std::lock_guard lock(mutex);
+		return snapshot;
+	}
+
+	std::string GitWatcher::LastError() const
+	{
+		std::lock_guard lock(mutex);
+		return lastError;
+	}
+
+	void GitWatcher::RefreshSoon()
+	{
+		{
+			std::lock_guard lock(mutex);
+			refresh = true;
+		}
+		wake.notify_all();
+	}
+
+	void GitWatcher::FetchNow()
+	{
+		{
+			std::lock_guard lock(mutex);
+			fetchRequested = true;
+		}
+		wake.notify_all();
+	}
+
+	void GitWatcher::SetAutoFetch(std::chrono::seconds every)
+	{
+		autoFetchSeconds = every.count();
+		wake.notify_all();
+	}
+
+	void GitWatcher::Run()
+	{
+		constexpr double kQuietBeforeFetch = 30.0;
+		auto lastRead = std::chrono::steady_clock::time_point{};
+		while (true)
+		{
+			bool doRead = false;
+			bool doFetch = false;
+			{
+				std::unique_lock lock(mutex);
+				wake.wait_for(lock, std::chrono::seconds(5), [&] { return stopping || refresh || fetchRequested; });
+				if (stopping)
+					return;
+				const auto now = std::chrono::steady_clock::now();
+				doRead = refresh || now - lastRead > std::chrono::seconds(15);
+				const long long every = autoFetchSeconds.load();
+				doFetch = fetchRequested || (every > 0 && now - lastFetchTry > std::chrono::seconds(every));
+				refresh = false;
+			}
+			if (doFetch)
+			{
+				// Automatic fetches wait for a quiet repository; one the person asked for runs now unless git is busy.
+				bool asked = false;
+				{
+					std::lock_guard lock(mutex);
+					asked = fetchRequested;
+				}
+				if (asked || (!status->Busy() && status->QuietSeconds() > kQuietBeforeFetch))
+				{
+					fetching = true;
+					std::string error;
+					status->Fetch(error);
+					fetching = false;
+					std::lock_guard lock(mutex);
+					lastError = error;
+					fetchRequested = false;
+					lastFetchTry = std::chrono::steady_clock::now();
+					doRead = true;
+				}
+			}
+			if (doRead)
+			{
+				GitSnapshot fresh = status->Read();
+				lastRead = std::chrono::steady_clock::now();
+				std::lock_guard lock(mutex);
+				snapshot = std::move(fresh);
+			}
+		}
+	}
+}
