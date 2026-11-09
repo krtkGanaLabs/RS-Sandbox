@@ -723,7 +723,7 @@ namespace redsquirrel
 			chips->AddRectFilled(chipAt, ImVec2(chipAt.x + chip.x, chipAt.y + chip.y),
 				ToU32(Mix(theme.Get(Token::Surface1), colour, tone == Token::TextMuted ? (hot ? 0.16f : 0.08f) : (hot ? 0.30f : self ? 0.24f : 0.16f))), chip.y * 0.3f);
 			if (self || entry.depth < 0)
-				chips->AddRect(chipAt, ImVec2(chipAt.x + chip.x, chipAt.y + chip.y), ToU32(colour), chip.y * 0.3f, 0, 1.0f);
+				chips->AddRect(chipAt, ImVec2(chipAt.x + chip.x, chipAt.y + chip.y), ToU32(colour), chip.y * 0.3f, 1.0f);
 			float textX = chipAt.x + padding.x;
 			if (!owner.empty())
 			{

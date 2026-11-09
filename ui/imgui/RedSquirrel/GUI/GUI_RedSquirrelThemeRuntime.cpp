@@ -98,7 +98,7 @@ namespace redsquirrel
 		ImGui::ShadeVertsLinearColorGradientKeepAlpha(drawList, firstVertex, lastVertex,
 			min, ImVec2(max.x, min.y), startColor, endColor);
 		if (borderColor != 0)
-			drawList->AddRect(min, max, borderColor, rounding, 0, borderThickness);
+			drawList->AddRect(min, max, borderColor, rounding, borderThickness);
 	}
 
 	float PulseFactor(const Metrics& metrics, bool busy, double timeSeconds)

@@ -395,7 +395,7 @@ namespace redsquirrel
 			const ImVec2 min(origin.x + shownX, origin.y + pad);
 			const ImVec2 max(min.x + shownW, min.y + height);
 			drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.22f)), height * 0.5f);
-			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.55f)), height * 0.5f, 0, 1.0f);
+			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.55f)), height * 0.5f, 1.0f);
 		}
 		float x = origin.x + pad;
 		for (int index = 0; index < count; ++index)
@@ -734,7 +734,7 @@ namespace redsquirrel
 		const Rgba ground = theme.Get(Token::Surface1);
 		drawList->AddRectFilled(min, max, faded(selected ? Mix(ground, theme.Get(Token::Accent), 0.16f) : hovered ? Mix(ground, theme.Get(Token::Text), 0.06f)
 			: ground), height * 0.5f);
-		drawList->AddRect(min, max, faded(theme.Get(selected ? Token::Accent : Token::Border)), height * 0.5f, 0, selected ? 1.5f : 1.0f);
+		drawList->AddRect(min, max, faded(theme.Get(selected ? Token::Accent : Token::Border)), height * 0.5f, selected ? 1.5f : 1.0f);
 		const float pad = height * 0.45f;
 		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
 		float right = max.x - pad;
@@ -851,7 +851,7 @@ namespace redsquirrel
 			const bool hovered = ImGui::IsItemHovered();
 			drawList->AddRectFilled(origin, ImVec2(origin.x + width, bottom),
 				faded(hovered ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.05f) : theme.Get(Token::Surface1)), theme.metrics.Scaled(12.0f));
-			drawList->AddRect(origin, ImVec2(origin.x + width, bottom), faded(theme.Get(card.accent)), theme.metrics.Scaled(12.0f), 0,
+			drawList->AddRect(origin, ImVec2(origin.x + width, bottom), faded(theme.Get(card.accent)), theme.metrics.Scaled(12.0f),
 				card.accent == Token::Border ? 1.0f : 1.5f);
 			drawList->ChannelsMerge();
 			rowBottom = (std::max)(rowBottom, bottom);

@@ -538,7 +538,7 @@ namespace redsquirrel
 			// As on the board: what a step is, by its edge. A model step in the accent, a person's approval in amber.
 			const std::string type = node->Type();
 			const Token edgeTone = isSelected ? Token::Accent : type == "NodeAgent" ? Token::Accent : type == "NodeApproval" ? Token::Warning : Token::Border;
-			draw->AddRect(at, end, ToU32(theme.Get(edgeTone)), rounding, 0, isSelected ? 2.0f : edgeTone == Token::Border ? 1.0f : 1.5f);
+			draw->AddRect(at, end, ToU32(theme.Get(edgeTone)), rounding, isSelected ? 2.0f : edgeTone == Token::Border ? 1.0f : 1.5f);
 			std::string kind = type.substr(type.rfind("Node", 0) == 0 ? 4 : 0);
 			if (type == "NodeTool")
 				kind = "Command";
