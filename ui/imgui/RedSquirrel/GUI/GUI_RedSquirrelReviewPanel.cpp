@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "GUI_RedSquirrelChangeSetCards.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -484,6 +485,12 @@ namespace redsquirrel
 			ImGui::Spacing();
 		}
 
+		// The change symbol by symbol (from the change set the review data carries), as cards above the two columns.
+		static const Json noChangeSet = Json::object();
+		const Json& changeSet = report.contains("changeSet") ? report.at("changeSet") : noChangeSet;
+		DrawChangeCards(theme, changeSet, codeFont, openName);
+		ImGui::Spacing();
+
 		if (ImGui::BeginChild("##reviewLeft", ImVec2(leftWidth, twoColumns ? 0.0f : ImGui::GetContentRegionAvail().y * 0.55f), ImGuiChildFlags_None))
 		{
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftWidth - theme.metrics.Scaled(16.0f));
@@ -503,6 +510,7 @@ namespace redsquirrel
 					ImGui::SameLine();
 					DrawMarkdown(theme, ParseMarkdown(check.value("text", std::string())), ImGui::GetContentRegionAvail().x, codeFont);
 				}
+				DrawChangeChecks(theme, changeSet, codeFont);
 			}
 			EndFlatCard();
 			ImGui::Spacing();
@@ -548,6 +556,8 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##reviewRight", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
 			const Changed& function = functions[static_cast<std::size_t>(selectedFunction)];
+			DrawTestsToRun(theme, changeSet, codeFont, openName);
+			ImGui::Spacing();
 			if (BeginFlatCard(theme, "##reaches"))
 			{
 				ImGui::TextUnformatted("From the Atlas: who this reaches");

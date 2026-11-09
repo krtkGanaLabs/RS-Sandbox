@@ -1,0 +1,206 @@
+#include "GUI_RedSquirrelChangeSetCards.h"
+
+#include <algorithm>
+
+#include "GUI_RedSquirrelMarkdown.h"
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		void PushCode(ImFont* font)
+		{
+			if (font == nullptr)
+			{
+				return;
+			}
+#if IMGUI_VERSION_NUM >= 19200
+			ImGui::PushFont(font, 0.0f);
+#else
+			ImGui::PushFont(font);
+#endif
+		}
+
+		void PopCode(ImFont* font)
+		{
+			if (font != nullptr)
+			{
+				ImGui::PopFont();
+			}
+		}
+
+		Token ChangeTone(const std::string& change)
+		{
+			if (change == "added")
+			{
+				return Token::Success;
+			}
+			if (change == "removed")
+			{
+				return Token::Error;
+			}
+			if (change == "signature changed" || change == "bases changed")
+			{
+				return Token::Warning;
+			}
+			return Token::Info;
+		}
+
+		std::string ShortName(const std::string& qualifiedName)
+		{
+			std::string name = qualifiedName;
+			for (std::size_t at; (at = name.find("(anonymous)::")) != std::string::npos;)
+			{
+				name.erase(at, 13);
+			}
+			const std::size_t colons = name.rfind("::");
+			const std::size_t classColons = colons == std::string::npos || colons == 0 ? std::string::npos : name.rfind("::", colons - 1);
+			return (classColons == std::string::npos ? name : name.substr(classColons + 2));   // Class::method, not the namespaces
+		}
+
+		const Json& ArrayOf(const Json& object, const char* key)
+		{
+			static const Json none = Json::array();
+			return (object.contains(key) && object.at(key).is_array() ? object.at(key) : none);
+		}
+	}
+
+	std::string DrawChangeCards(const RedSquirrelTheme& theme, const Json& changeSet, ImFont* codeFont, const OpenSymbol& openName)
+	{
+		std::string clicked;
+		const Json& symbols = ArrayOf(changeSet, "symbols");
+		if (symbols.empty())
+		{
+			return clicked;
+		}
+		SectionTitle(theme, "Changes");
+		ImGui::SameLine();
+		TextDisabledWrapped("%zu symbols, compared symbol by symbol: moving or re-indenting is not a change", symbols.size());
+
+		const float spacing = ImGui::GetStyle().ItemSpacing.x;
+		const float available = ImGui::GetContentRegionAvail().x;
+		const float minWidth = theme.metrics.Scaled(280.0f);
+		const int columns = (std::max)(1, static_cast<int>((available + spacing) / (minWidth + spacing)));
+		const float cardWidth = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+
+		for (std::size_t index = 0; index < symbols.size(); ++index)
+		{
+			const Json& symbol = symbols[index];
+			const std::string name = symbol.value("qualifiedName", std::string());
+			const std::string change = symbol.value("change", std::string());
+			const int line = symbol.value("headLine", 0) > 0 ? symbol.value("headLine", 0) : symbol.value("baseLine", 0);
+			if (index % static_cast<std::size_t>(columns) != 0)
+			{
+				ImGui::SameLine();
+			}
+			ImGui::PushID(static_cast<int>(index));
+			if (BeginFlatCard(theme, "##change", cardWidth))
+			{
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - theme.metrics.Scaled(24.0f));
+				StatusChip(theme, change.c_str(), ChangeTone(change));
+				ImGui::SameLine();
+				TextDisabledWrapped("%s", symbol.value("kind", std::string()).c_str());
+				if (Link(theme, "##name", ShortName(name).c_str(), codeFont))
+				{
+					clicked = name;
+					if (openName)
+					{
+						openName(name);
+					}
+				}
+				if (ImGui::IsItemHovered())
+				{
+					ImGui::SetTooltip("%s\nOpen its Atlas page", name.c_str());
+				}
+				TextDisabledWrapped("%s:%d", symbol.value("relPath", std::string()).c_str(), line);
+
+				const Json& callers = ArrayOf(symbol, "callers");
+				const auto inChange = std::count_if(callers.begin(), callers.end(), [](const Json& caller) { return caller.value("changedToo", false); });
+				const std::size_t outside = callers.size() - static_cast<std::size_t>(inChange);
+				const std::size_t tests = ArrayOf(symbol, "testsReaching").size();
+				TextColoredWrapped(ToVec4(theme.Get(outside > 0 && change != "body changed" ? Token::Warning : Token::TextSecondary)),
+					ICON_FA_ARROW_RIGHT_TO_BRACKET "  %zu callers outside the change%s   " ICON_FA_FLASK "  %zu tests",
+					outside, inChange > 0 ? (" (+" + std::to_string(inChange) + " in it)").c_str() : "", tests);
+
+				const std::string before = symbol.value("baseSignature", std::string());
+				const std::string after = symbol.value("headSignature", std::string());
+				if (change == "signature changed" && !before.empty())
+				{
+					PushCode(codeFont);
+					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "− %s", before.c_str());
+					TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "+ %s", after.c_str());
+					PopCode(codeFont);
+				}
+				const Json& overrides = ArrayOf(symbol, "overrides");
+				if (!overrides.empty())
+				{
+					TextDisabledWrapped(ICON_FA_CODE_BRANCH "  overridden in %zu", overrides.size());
+				}
+				ImGui::PopTextWrapPos();
+			}
+			EndFlatCard();
+			ImGui::PopID();
+		}
+		return clicked;
+	}
+
+	void DrawChangeChecks(const RedSquirrelTheme& theme, const Json& changeSet, ImFont* codeFont)
+	{
+		const Json& checks = ArrayOf(changeSet, "checks");
+		if (checks.empty())
+		{
+			return;
+		}
+		ImGui::Spacing();
+		TextDisabledWrapped("From the change set");
+		for (const Json& check : checks)
+		{
+			const std::string tone = check.value("tone", std::string());
+			const Token colour = tone == "watch" ? Token::Warning : tone == "thread" ? Token::Info : Token::TextMuted;
+			TextColoredWrapped(ToVec4(theme.Get(colour)), "%s",
+				tone == "watch" ? ICON_FA_TRIANGLE_EXCLAMATION : tone == "thread" ? ICON_FA_SHUFFLE : ICON_FA_CIRCLE_INFO);
+			ImGui::SameLine();
+			DrawMarkdown(theme, ParseMarkdown(check.value("text", std::string())), ImGui::GetContentRegionAvail().x, codeFont);
+		}
+	}
+
+	void DrawTestsToRun(const RedSquirrelTheme& theme, const Json& changeSet, ImFont* codeFont, const OpenSymbol& openName)
+	{
+		if (!changeSet.contains("symbols"))
+		{
+			return;
+		}
+		const Json& tests = ArrayOf(changeSet, "tests");
+		if (BeginFlatCard(theme, "##testsToRun"))
+		{
+			ImGui::TextUnformatted(ICON_FA_FLASK "  Tests to run");
+			if (tests.empty())
+			{
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "No test reaches the changed symbols through the index.");
+			}
+			for (std::size_t index = 0; index < tests.size(); ++index)
+			{
+				const Json& test = tests[index];
+				const std::string name = test.value("test", std::string());
+				ImGui::PushID(static_cast<int>(index));
+				if (Link(theme, "##test", ShortName(name).c_str(), codeFont) && openName)
+				{
+					openName(name);
+				}
+				std::string reaches;
+				for (const Json& symbol : ArrayOf(test, "symbols"))
+				{
+					reaches += (reaches.empty() ? "" : ", ") + ShortName(symbol.get<std::string>());
+				}
+				TextDisabledWrapped("reaches %s", reaches.c_str());
+				ImGui::PopID();
+			}
+			TextDisabledWrapped("Tests at the top of the callers' paths, from the index of the checked-out tree.");
+		}
+		EndFlatCard();
+	}
+}
