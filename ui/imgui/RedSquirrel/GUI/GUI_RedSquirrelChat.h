@@ -169,6 +169,22 @@ namespace redsquirrel
 		std::function<void(const std::string&)> openKey;
 		void DrawMeaning(const RedSquirrelTheme& theme, const MeaningAnswer& answer, size_t index);
 		void DrawOfflineChip(const RedSquirrelTheme& theme);
+		// The mode pill at the left of the box: Ask, Build, or one of the flows; on hover, the choices in their colours.
+		void DrawModePill(const RedSquirrelTheme& theme);
+
+		// The tool palette: "/" at the start of the box opens every command by area (/code/callers), fuzzy, in colour.
+		// Up and Down pick, Tab completes, Enter runs; the answer comes back as cards. Offline and connected alike.
+		struct PaletteItem
+		{
+			const Command* command = nullptr;
+			int score = 0;
+		};
+		std::vector<PaletteItem> PaletteMatches(const std::string& line) const;   // best first
+		void DrawPalette(const RedSquirrelTheme& theme, float height);
+		void RunTool(const std::string& line);
+		static int CompleteTool(ImGuiInputTextCallbackData* data);
+		float paletteHeight = 0.0f;   // eased toward the palette's rows while "/" leads the box
+		int paletteSelected = 0;
 		size_t teaching = static_cast<size_t>(-1);   // the not-understood answer whose Teach form is open
 		int teachCommand = 0;
 		std::array<char, 128> teachSubject{};

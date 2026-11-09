@@ -144,6 +144,11 @@ namespace redsquirrel
 		if (question.empty() || repoId.empty())
 			return;   // while a step works, the service turns the message into a note for it
 		WorkState::Instance().RememberPrompt("chat", question);
+		if (question[0] == '/' && question.rfind("/review", 0) != 0)
+		{
+			RunTool(question);   // "/code/callers ResetHoming": the command itself, offline or not
+			return;
+		}
 		if (question.rfind("/review", 0) == 0)
 		{
 			std::fill(input.begin(), input.end(), '\0');
@@ -539,7 +544,7 @@ namespace redsquirrel
 		HandleShortcuts();
 		const bool hasContext = !pinnedFiles.empty() || !workingFiles.empty();
 		const float spacing = ImGui::GetStyle().ItemSpacing.y;
-		const float composerHeight = ImGui::GetTextLineHeight() * 3.0f + ImGui::GetFrameHeight() * 1.25f + theme.metrics.Space(3) * 3;
+		const float composerHeight = ImGui::GetTextLineHeight() * 3.0f + ImGui::GetFrameHeight() * 1.25f + theme.metrics.Space(3) * 3 + paletteHeight;
 		const float statusHeight = settings.Appearance().showMascot ? ImGui::GetFrameHeight() * 1.8f : ImGui::GetFrameHeight();
 		const float footerHeight = composerHeight + statusHeight + spacing * 3 + (hasContext ? ImGui::GetFrameHeightWithSpacing() : 0.0f)
 			+ (backgroundTasks && !backgroundTasks().empty() ? ImGui::GetFrameHeightWithSpacing() : 0.0f);
@@ -1090,27 +1095,8 @@ namespace redsquirrel
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(theme.metrics.Space(3), ImGui::GetStyle().FramePadding.y));
 		ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface2)));
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
-		// Flow: what runs for a question (Ask, Build, team and personal flows).
-		ImGui::SetNextItemWidth(ImGui::CalcTextSize(selectedFlow.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2);
-		if (ImGui::BeginCombo("##RedSquirrelFlow", selectedFlow.c_str()))
-		{
-			if (ImGui::Selectable("Auto", selectedFlow == "Auto"))
-				selectedFlow = "Auto";
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Ask or Build, chosen for each message: by the quick model when one is set, else by its first word");
-			if (session.IsOpen())
-			{
-				for (const FlowEntry& flow : session.Flows())
-				{
-					const char* origin = flow.origin == FlowOrigin::Team ? "  (team)" : flow.origin == FlowOrigin::Personal ? "  (mine)" : "";
-					if (ImGui::Selectable((flow.name + origin).c_str(), flow.name == selectedFlow))
-						selectedFlow = flow.name;
-					if (!flow.description.empty() && ImGui::IsItemHovered())
-						ImGui::SetTooltip("%s", flow.description.c_str());
-				}
-			}
-			ImGui::EndCombo();
-		}
+		// The mode: Ask, Build, Auto or a flow, as one pill.
+		DrawModePill(theme);
 
 		// Model: for the agents of a flow that name none themselves.
 		ImGui::SameLine();
@@ -1138,7 +1124,16 @@ namespace redsquirrel
 		const float buttonSize = ImGui::GetFrameHeight() * 1.25f;
 		const float lineHeight = ImGui::GetTextLineHeight();
 		const float padding = theme.metrics.Space(3);
-		const float cardHeight = lineHeight * 3.0f + buttonSize + padding * 3;
+		// The palette grows the card upwards while "/" leads the box, and folds away when it does not.
+		// Its rows as DrawPalette lays them out: the area chips, up to six tools, the hint, each with the item spacing.
+		const float spacing = ImGui::GetStyle().ItemSpacing.y;
+		const float tools = input[0] == '/' ? static_cast<float>((std::min)(PaletteMatches(input.data()).size(), static_cast<std::size_t>(6))) : 0.0f;
+		const float paletteTarget = input[0] != '/' ? 0.0f : tools * (lineHeight + theme.metrics.Scaled(10.0f) + spacing)
+			+ (lineHeight + theme.metrics.Scaled(4.0f) + spacing) + (lineHeight + spacing) + spacing * 2.0f;
+		paletteHeight += (paletteTarget - paletteHeight) * (std::min)(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
+		if (std::fabs(paletteTarget - paletteHeight) < 0.5f)
+			paletteHeight = paletteTarget;
+		const float cardHeight = lineHeight * 3.0f + buttonSize + padding * 3 + paletteHeight;
 		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, radius);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
 		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface1)));
@@ -1155,8 +1150,18 @@ namespace redsquirrel
 		}
 		ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+		if (paletteHeight > 1.0f)
+			DrawPalette(theme, paletteHeight);
 		const bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(),
-			ImVec2(ImGui::GetContentRegionAvail().x, lineHeight * 3.0f), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+			ImVec2(ImGui::GetContentRegionAvail().x, lineHeight * 3.0f), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine
+			| (input[0] == '/' ? ImGuiInputTextFlags_CallbackCompletion : 0), input[0] == '/' ? &GUI_RedSquirrelChat::CompleteTool : nullptr, this);
+		if (input[0] == '/' && ImGui::IsItemActive())
+		{
+			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+				++paletteSelected;
+			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+				--paletteSelected;
+		}
 		focusedInput = ImGui::IsItemActive();
 		ImGui::PopStyleVar();
 		ImGui::PopStyleColor();
@@ -1247,20 +1252,13 @@ namespace redsquirrel
 	// The composer's line offline: no flow or model to pick, so it says what answers instead.
 	void GUI_RedSquirrelChat::DrawOfflineChip(const RedSquirrelTheme& theme)
 	{
-		const char* label = ICON_FA_MAGNIFYING_GLASS "  Offline meaning search";
-		const ImVec2 size = ImGui::CalcTextSize(label);
-		const float height = ImGui::GetFrameHeight();
-		const ImVec2 min = ImGui::GetCursorScreenPos();
-		const ImVec2 max(min.x + size.x + theme.metrics.Space(3) * 2.0f, min.y + height);
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Success), 0.18f)), height * 0.5f);
-		drawList->AddText(ImVec2(min.x + theme.metrics.Space(3), min.y + (height - size.y) * 0.5f), ToU32(theme.Get(Token::Success)), label);
-		ImGui::Dummy(ImVec2(max.x - min.x, height));
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("No model: questions are answered from the index (names, calls, files, docs). Ask \"help\" for what it understands.");
+		DrawModePill(theme);
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("answered from the index, nothing leaves this PC");
+		ImGui::TextDisabled("answered from the index  ·  / for tools");
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("No model: questions are answered from the index, nothing leaves this PC.\n"
+				"Type / at the start for every command by area: /code/callers, /git/branch_diff, /ui/screenshot ...");
 	}
 
 	// An offline answer: a chip saying where it came from, the summary, the cards by group, then questions to ask next.
@@ -1270,8 +1268,9 @@ namespace redsquirrel
 		ImGui::PushID(static_cast<int>(index) + 50000);
 		const float width = ImGui::GetContentRegionAvail().x;
 		{
-			const std::string label = std::string(ICON_FA_MAGNIFYING_GLASS "  ") + (!answer.understood ? "not understood yet"
-				: answer.entry == "meaning" ? "by meaning" : "answered from the index");
+			const bool tool = answer.entry.rfind("tool:", 0) == 0;
+			const std::string label = tool ? std::string(ICON_FA_TERMINAL "  ran /") + answer.entry.substr(5)
+				: std::string(ICON_FA_MAGNIFYING_GLASS "  ") + (!answer.understood ? "not understood yet" : answer.entry == "meaning" ? "by meaning" : "answered from the index");
 			const ImVec2 size = ImGui::CalcTextSize(label.c_str());
 			const float height = ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
 			const ImVec2 min = ImGui::GetCursorScreenPos();
@@ -1338,7 +1337,7 @@ namespace redsquirrel
 		}
 
 		// Not understood: teach it once. The question becomes a shape with its subject as {x}.
-		if (!answer.understood)
+		if (!answer.understood && answer.entry.rfind("tool:", 0) != 0)
 		{
 			if (teaching != index && ImGui::Button(ICON_FA_GRADUATION_CAP "  Teach this question"))
 			{
@@ -1386,5 +1385,327 @@ namespace redsquirrel
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		ImGui::PopID();
+	}
+
+	namespace
+	{
+		// Each area its own colour, in the palette and on the cards it answers with.
+		Token AreaTone(const std::string& area)
+		{
+			if (area == "code") return Token::Accent;
+			if (area == "git") return Token::Info;
+			if (area == "view") return Token::SynKeyword;
+			if (area == "memory") return Token::Success;
+			if (area == "settings") return Token::Warning;
+			if (area == "ui") return Token::SynString;
+			return Token::SynType;
+		}
+
+		// A fuzzy fit: every letter of the query in order. Prefixes, word starts and letters in a row count more; -1: no fit.
+		int FuzzyScore(const std::string& query, const std::string& text)
+		{
+			if (query.empty())
+				return 1;
+			std::string lower(text);
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			std::size_t from = 0;
+			int score = 100;
+			int run = 0;
+			for (std::size_t index = 0; index < query.size(); ++index)
+			{
+				const std::size_t found = lower.find(static_cast<char>(std::tolower(static_cast<unsigned char>(query[index]))), from);
+				if (found == std::string::npos)
+					return -1;
+				run = (index > 0 && found == from) ? run + 1 : 0;
+				score += run * 5 - static_cast<int>(found - from);
+				if (found == 0 || lower[found - 1] == '_' || lower[found - 1] == '/')
+					score += 8;
+				from = found + 1;
+			}
+			return (score + (lower.rfind(query, 0) == 0 ? 30 : 0));
+		}
+
+		// "/code/call reset" -> area "code", query "call", rest "reset".
+		void SplitTool(const std::string& line, std::string& area, std::string& query, std::string& rest)
+		{
+			const std::size_t space = line.find(' ');
+			std::string path = line.substr(1, space == std::string::npos ? std::string::npos : space - 1);
+			rest = space == std::string::npos ? std::string() : line.substr(space + 1);
+			std::transform(path.begin(), path.end(), path.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			const std::size_t slash = path.find('/');
+			area = slash == std::string::npos ? std::string() : path.substr(0, slash);
+			query = slash == std::string::npos ? path : path.substr(slash + 1);
+		}
+	}
+
+	std::vector<GUI_RedSquirrelChat::PaletteItem> GUI_RedSquirrelChat::PaletteMatches(const std::string& line) const
+	{
+		std::vector<PaletteItem> items;
+		if (line.empty() || line[0] != '/' || !session.IsOpen())
+			return items;
+		std::string area, query, rest;
+		SplitTool(line, area, query, rest);
+		for (const Command* command : session.Commands().List())
+		{
+			if (!area.empty() && command->area.rfind(area, 0) != 0)
+				continue;
+			const int score = (std::max)(FuzzyScore(query, command->name), FuzzyScore(query, command->area + "/" + command->name) - 5);
+			if (score >= 0)
+				items.push_back({ command, score });
+		}
+		std::stable_sort(items.begin(), items.end(), [](const PaletteItem& left, const PaletteItem& right) { return left.score > right.score; });
+		return items;
+	}
+
+	int GUI_RedSquirrelChat::CompleteTool(ImGuiInputTextCallbackData* data)
+	{
+		auto* chat = static_cast<GUI_RedSquirrelChat*>(data->UserData);
+		const std::string line(data->Buf, static_cast<std::size_t>(data->BufTextLen));
+		const std::vector<PaletteItem> items = chat->PaletteMatches(line);
+		if (items.empty())
+			return 0;
+		const PaletteItem& picked = items[static_cast<std::size_t>(std::clamp(chat->paletteSelected, 0, static_cast<int>(items.size()) - 1))];
+		std::string area, query, rest;
+		SplitTool(line, area, query, rest);
+		const std::string completed = "/" + picked.command->area + "/" + picked.command->name + " " + rest;
+		data->DeleteChars(0, data->BufTextLen);
+		data->InsertChars(0, completed.c_str());
+		chat->paletteSelected = 0;
+		return 0;
+	}
+
+	void GUI_RedSquirrelChat::DrawPalette(const RedSquirrelTheme& theme, float height)
+	{
+		const std::string line(input.data());
+		const std::vector<PaletteItem> items = PaletteMatches(line);
+		paletteSelected = items.empty() ? 0 : std::clamp(paletteSelected, 0, static_cast<int>((std::min)(items.size(), static_cast<std::size_t>(6))) - 1);
+		std::string area, query, rest;
+		SplitTool(line, area, query, rest);
+		ImGui::BeginChild("##palette", ImVec2(0.0f, height - ImGui::GetStyle().ItemSpacing.y), ImGuiChildFlags_None,
+			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		// The areas as a row of coloured chips; the one typed is filled, a click starts it.
+		std::vector<std::string> areas;
+		if (session.IsOpen())
+			for (const Command* command : session.Commands().List())
+				if (std::find(areas.begin(), areas.end(), command->area) == areas.end())
+					areas.push_back(command->area);
+		ImGui::TextDisabled("/");
+		for (const std::string& name : areas)
+		{
+			ImGui::SameLine(0.0f, theme.metrics.Scaled(6.0f));
+			const bool active = !area.empty() && name.rfind(area, 0) == 0;
+			const Token tone = AreaTone(name);
+			const ImVec2 size(ImGui::CalcTextSize(name.c_str()).x + theme.metrics.Scaled(18.0f), ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f));
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			if (ImGui::InvisibleButton(name.c_str(), size))
+			{
+				std::snprintf(input.data(), input.size(), "/%s/", name.c_str());
+				focusInput = true;
+			}
+			drawList->AddRectFilled(min, ImVec2(min.x + size.x, min.y + size.y), ToU32(Mix(theme.Get(Token::Surface2), theme.Get(tone), active ? 0.55f : 0.18f)), size.y * 0.5f);
+			drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(9.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(active ? Token::Text : tone)), name.c_str());
+		}
+		// The best commands, the picked one lit in its area's colour.
+		const float rowHeight = ImGui::GetTextLineHeight() + theme.metrics.Scaled(10.0f);
+		const float width = ImGui::GetContentRegionAvail().x;
+		for (std::size_t index = 0; index < items.size() && index < 6; ++index)
+		{
+			const Command& command = *items[index].command;
+			const Token tone = AreaTone(command.area);
+			ImGui::PushID(static_cast<int>(index));
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			if (ImGui::InvisibleButton("##tool", ImVec2(width, rowHeight)))
+			{
+				std::snprintf(input.data(), input.size(), "/%s/%s %s", command.area.c_str(), command.name.c_str(), rest.c_str());
+				focusInput = true;
+			}
+			if (ImGui::IsItemHovered())
+				paletteSelected = static_cast<int>(index);
+			const bool picked = static_cast<int>(index) == paletteSelected;
+			const ImVec2 max(min.x + width, min.y + rowHeight);
+			if (picked)
+			{
+				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(tone), 0.22f)), rowHeight * 0.5f);
+				drawList->AddRectFilled(ImVec2(min.x + 3.0f, min.y + rowHeight * 0.25f), ImVec2(min.x + 6.0f, max.y - rowHeight * 0.25f), ToU32(theme.Get(tone)), 2.0f);
+			}
+			const float textY = min.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
+			float x = min.x + theme.metrics.Scaled(14.0f);
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(tone)), command.area.c_str());
+			x += ImGui::CalcTextSize(command.area.c_str()).x;
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), "/");
+			x += ImGui::CalcTextSize("/").x;
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), command.name.c_str());
+			x += ImGui::CalcTextSize(command.name.c_str()).x + theme.metrics.Scaled(14.0f);
+			drawList->PushClipRect(ImVec2(x, min.y), ImVec2(max.x - theme.metrics.Scaled(8.0f), max.y), true);
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), command.summary.c_str());
+			drawList->PopClipRect();
+			ImGui::PopID();
+		}
+		// What the picked one takes: required names bold, optional ones with their default.
+		if (!items.empty())
+		{
+			const Command& command = *items[static_cast<std::size_t>(paletteSelected)].command;
+			std::string hint = ICON_FA_TERMINAL "  /" + command.area + "/" + command.name;
+			for (const CommandParameter& parameter : command.parameters)
+				hint += parameter.required ? "  <" + parameter.name + ">" : "  [" + parameter.name + (parameter.defaultValue.is_null() ? "" : "=" + (parameter.defaultValue.is_string()
+					? parameter.defaultValue.get<std::string>() : parameter.defaultValue.dump())) + "]";
+			ImGui::TextDisabled("%s     Tab completes, Enter runs", hint.c_str());
+		}
+		else
+			ImGui::TextDisabled("No tool fits /%s%s", area.empty() ? "" : (area + "/").c_str(), query.c_str());
+		ImGui::EndChild();
+	}
+
+	void GUI_RedSquirrelChat::RunTool(const std::string& line)
+	{
+		if (!session.IsOpen())
+			return;
+		std::string area, query, rest;
+		SplitTool(line, area, query, rest);
+		const std::vector<PaletteItem> items = PaletteMatches(line);
+		const Command* command = session.Commands().Find(query);
+		if (command == nullptr && !items.empty())
+			command = items[static_cast<std::size_t>(std::clamp(paletteSelected, 0, static_cast<int>(items.size()) - 1))].command;
+		paletteSelected = 0;
+		std::fill(input.begin(), input.end(), '\0');
+		if (command == nullptr)
+		{
+			timeline.AddNotice("No tool fits " + line + ". Type / to see them all.");
+			return;
+		}
+		// The words after it: name=value pairs, the rest one value for the first parameter it needs.
+		Json arguments = Json::object();
+		std::string loose;
+		std::istringstream words(rest);
+		for (std::string word; words >> word;)
+		{
+			const std::size_t equals = word.find('=');
+			if (equals != std::string::npos && equals > 0)
+				arguments[word.substr(0, equals)] = word.substr(equals + 1);
+			else
+				loose += (loose.empty() ? "" : " ") + word;
+		}
+		const CommandParameter* first = nullptr;
+		for (const CommandParameter& parameter : command->parameters)
+			if (!arguments.contains(parameter.name) && (first == nullptr || (parameter.required && !first->required)))
+				first = &parameter;
+		if (!loose.empty() && first != nullptr)
+			arguments[first->name] = loose;
+		for (const CommandParameter& parameter : command->parameters)
+			if (arguments.contains(parameter.name) && arguments[parameter.name].is_string()
+				&& (parameter.kind == ParameterKind::Integer || parameter.kind == ParameterKind::Number))
+				arguments[parameter.name] = std::atof(arguments[parameter.name].get<std::string>().c_str());
+		const std::string shown = "/" + command->area + "/" + command->name + (rest.empty() ? "" : " " + rest);
+		scrollToBottom = true;
+		if (conversationId.empty())
+		{
+			conversationId = session.Conversations().Create(session.RepositoryId(), TitleFallback(shown)).id;
+			if (conversationsChanged)
+				conversationsChanged();
+		}
+		timeline.AddUserMessage(shown);
+		session.Conversations().AddMessage(conversationId, "user", shown);
+		RunQuick([this, id = conversationId, shown, name = command->name, path = command->area + "/" + command->name, arguments]
+		{
+			const CommandResult result = session.Commands().Run(name, arguments, { "ui", CommandTier::Navigate, id, {} });
+			MeaningAnswer answer;
+			answer.question = shown;
+			answer.entry = "tool:" + path;
+			answer.text = result.text;
+			answer.understood = result.error.empty();
+			answer.cards = CardsFromCommand(result.data, result.text, name == "find_text" ? "line" : name == "search_docs" ? "doc" : "function");
+			answer.summary = !result.error.empty() ? "`/" + path + "` could not run: " + result.error
+				: answer.cards.empty() ? std::string() : std::to_string(answer.cards.size()) + (answer.cards.size() == 1 ? " result." : " results.");
+			return QuickResult{ "meaning", id, shown, MeaningAnswerToJson(answer).dump() };
+		});
+	}
+
+	void GUI_RedSquirrelChat::DrawModePill(const RedSquirrelTheme& theme)
+	{
+		struct Mode
+		{
+			const char* name;
+			const char* icon;
+			Token tone;
+			const char* what;
+			bool needsModel;
+		};
+		static const Mode kModes[] = {
+			{ "Ask", ICON_FA_COMMENTS, Token::Info, "Answers with context; the pages and files it used land in the Atlas and Recent work", false },
+			{ "Build", ICON_FA_HAMMER, Token::Accent, "Say what to change: a plan, then a diff to review", true },
+			{ "Auto", ICON_FA_WAND_MAGIC_SPARKLES, Token::SynKeyword, "Ask or Build, chosen for each message", true },
+		};
+		const bool connected = RedSquirrelCapabilities::Chat();
+		const std::string current = connected ? selectedFlow : std::string("Ask");
+		const Mode* shown = nullptr;
+		for (const Mode& mode : kModes)
+			if (current == mode.name)
+				shown = &mode;
+		const Token tone = shown != nullptr ? (connected ? shown->tone : Token::Success) : Token::SynType;
+		const std::string label = std::string(shown != nullptr ? shown->icon : ICON_FA_DIAGRAM_PROJECT) + "  " + current + (connected ? "" : " · offline")
+			+ "  " ICON_FA_CHEVRON_UP;
+		const float height = ImGui::GetFrameHeight();
+		const ImVec2 size(ImGui::CalcTextSize(label.c_str()).x + theme.metrics.Scaled(24.0f), height);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		ImGui::InvisibleButton("##mode", size);
+		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, ImVec2(min.x + size.x, min.y + size.y), ToU32(Mix(theme.Get(Token::Surface2), theme.Get(tone), hovered ? 0.34f : 0.2f)), height * 0.5f);
+		drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(12.0f), min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), ToU32(theme.Get(tone)), label.c_str());
+		if (hovered && !ImGui::IsPopupOpen("##modes"))
+			ImGui::OpenPopup("##modes");
+		ImGui::SetNextWindowPos(ImVec2(min.x, min.y - theme.metrics.Scaled(6.0f)), ImGuiCond_Appearing, ImVec2(0.0f, 1.0f));
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(420.0f), 0.0f));
+		if (!ImGui::BeginPopup("##modes"))
+			return;
+		const auto row = [&](const char* name, const char* icon, Token rowTone, const char* what, bool enabled)
+		{
+			ImGui::PushID(name);
+			const float rowHeight = ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(12.0f);
+			const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+			const float rowWidth = ImGui::GetContentRegionAvail().x;
+			ImGui::BeginDisabled(!enabled);
+			if (ImGui::InvisibleButton("##row", ImVec2(rowWidth, rowHeight)))
+			{
+				selectedFlow = name;
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndDisabled();
+			const bool lit = ImGui::IsItemHovered() || current == name;
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			if (lit)
+				list->AddRectFilled(rowMin, ImVec2(rowMin.x + rowWidth, rowMin.y + rowHeight), ToU32(Mix(theme.Get(Token::Surface2), theme.Get(rowTone), 0.2f)),
+					theme.metrics.Scaled(10.0f));
+			const float pad = theme.metrics.Scaled(10.0f);
+			list->AddText(ImVec2(rowMin.x + pad, rowMin.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(enabled ? rowTone : Token::TextMuted)),
+				(std::string(icon) + "  " + name).c_str());
+			list->PushClipRect(rowMin, ImVec2(rowMin.x + rowWidth - pad, rowMin.y + rowHeight), true);
+			list->AddText(ImVec2(rowMin.x + pad, rowMin.y + theme.metrics.Scaled(6.0f) + ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)),
+				enabled ? what : "needs a model: connect one in Settings");
+			list->PopClipRect();
+			ImGui::PopID();
+		};
+		for (const Mode& mode : kModes)
+			row(mode.name, mode.icon, connected ? mode.tone : Token::Success, mode.what, connected || !mode.needsModel);
+		if (session.IsOpen())
+		{
+			bool heading = false;
+			for (const FlowEntry& flow : session.Flows())
+			{
+				if (flow.name == "Ask" || flow.name == "Build")
+					continue;
+				if (!heading)
+				{
+					ImGui::Separator();
+					ImGui::TextDisabled("Flows");
+					heading = true;
+				}
+				row(flow.name.c_str(), ICON_FA_DIAGRAM_PROJECT, Token::SynType, flow.description.empty() ? "a flow of agents" : flow.description.c_str(), connected);
+			}
+		}
+		ImGui::Separator();
+		ImGui::TextDisabled(ICON_FA_TERMINAL "  / at the start of the box: every tool, by area");
+		ImGui::EndPopup();
 	}
 }
