@@ -275,9 +275,14 @@ namespace redsquirrel
 					const std::string id = notes.Save("imported", page.markdown, page.title);
 					if (id.empty())
 						return CommandResult::Failed("Could not write the note into " + ToUtf8(notes.Folder()));
-					result.data.push_back({ { "id", id }, { "title", page.title }, { "place", team ? "team" : "personal" } });
-					result.text += "Imported \"" + (page.title.empty() ? id : page.title) + "\" as " + (team ? "a team page" : "a personal note")
-						+ " (open it as note:" + id + ")\n";
+					// The title the note got (the first heading when none was given), as the Atlas will show it.
+					std::string title = page.title;
+					for (const NoteInfo& saved : notes.List())
+						if (saved.id == id)
+							title = saved.title;
+					result.data.push_back({ { "id", id }, { "title", title }, { "place", team ? "team" : "personal" } });
+					result.text += "Imported \"" + (title.empty() ? id : title) + "\" as " + (team ? "a team page" : "a personal note")
+						+ " (its Atlas page: " + (team ? "team:" : "note:") + id + ")\n";
 				}
 				return result;
 			} });
