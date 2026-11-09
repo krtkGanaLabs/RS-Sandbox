@@ -866,6 +866,8 @@ namespace redsquirrel
 		for (const std::string& each : tab.page.sentences)
 			facts += (facts.empty() ? "" : " ") + each;
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		// The written text leads, what the file says and what was read from the code follow it.
+		const bool led = writtenLead && writtenLead(theme, tab.relPath);
 		if (!tab.map.headline.empty())
 		{
 			DrawMarkdown(theme, ParseMarkdown(tab.map.headline), width, codeFont);
@@ -878,7 +880,7 @@ namespace redsquirrel
 			DrawMarkdown(theme, ParseMarkdown(facts), width, codeFont);
 			ImGui::PopStyleColor();
 		}
-		if (tab.map.headline.empty())
+		if (tab.map.headline.empty() && !led)
 			TextColoredWrapped(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
 

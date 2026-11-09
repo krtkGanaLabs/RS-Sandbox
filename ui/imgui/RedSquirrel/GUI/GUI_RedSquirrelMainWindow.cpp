@@ -62,6 +62,7 @@ namespace redsquirrel
 			atlas.OpenFile(relPath, line);
 		});
 		code.SetGo([this](const std::string& relPath, const std::string& place) { atlas.GoTo(relPath, place); });
+		code.SetWrittenLead([this](const RedSquirrelTheme& current, const std::string& relPath) { return atlas.DrawFileLead(current, relPath); });
 		atlas.SetFileRenderer([this](const RedSquirrelTheme& current, const std::string& relPath, const std::string& place)
 		{
 			code.DrawFile(current, relPath, place);

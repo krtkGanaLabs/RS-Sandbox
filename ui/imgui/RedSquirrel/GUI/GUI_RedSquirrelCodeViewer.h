@@ -125,6 +125,8 @@ namespace redsquirrel
 		// tab keeps the history; Open() goes through `openElsewhere`, so every file opens in the reader.
 		void DrawFile(const RedSquirrelTheme& theme, const std::string& relPath, const std::string& place);
 		void SetGo(std::function<void(const std::string&, const std::string&)> to) { go = std::move(to); }
+		// Draws a file's written text as the lead of its summary, under its title; false when there is none.
+		void SetWrittenLead(std::function<bool(const RedSquirrelTheme&, const std::string&)> lead) { writtenLead = std::move(lead); }
 		void SetOpenElsewhere(std::function<void(const std::string&, int)> open) { openElsewhere = std::move(open); }
 		// Back and forward: where the panel is now (empty when no file is shown), and going back to a place.
 		std::optional<CodePlace> CurrentPlace() const;
@@ -155,6 +157,7 @@ namespace redsquirrel
 		ImFont* codeFont = nullptr;
 		std::function<void(const std::string&)> showInAtlas;
 		std::function<void(const std::string&, const std::string&)> go;
+		std::function<bool(const RedSquirrelTheme&, const std::string&)> writtenLead;
 		std::function<void(const std::string&, int)> openElsewhere;
 		double copiedAt = -10.0;   // when "Copy for agent" was last pressed, for its short confirmation
 	};

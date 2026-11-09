@@ -2,6 +2,9 @@
 // that keep a file's text current. Nothing here draws a place no text was written for.
 #include "GUI_RedSquirrelAtlas.h"
 
+#include <cctype>
+#include "RedSquirrelAtlasCommands.h"
+
 #include <algorithm>
 #include <ctime>
 
@@ -44,6 +47,118 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// "claude-opus" reads as "Opus", "claude-sonnet-4" as "Sonnet 4": the model, not its vendor's key.
+		std::string ModelName(const std::string& model)
+		{
+			std::string name = model.rfind("claude-", 0) == 0 ? model.substr(7) : model;
+			std::replace(name.begin(), name.end(), '-', ' ');
+			if (!name.empty())
+				name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+			return name;
+		}
+
+		// Where to start has a flag in green, what to keep in mind an eye in amber, every other text the model's wand.
+		std::pair<const char*, Token> WrittenLook(const std::string& title)
+		{
+			if (title == "Where to start")
+				return { ICON_FA_FLAG, Token::Success };
+			if (title == "Keep in mind")
+				return { ICON_FA_EYE, Token::Warning };
+			return { ICON_FA_WAND_MAGIC_SPARKLES, Token::Accent };
+		}
+	}
+
+	void GUI_RedSquirrelAtlas::DrawStatTiles(const RedSquirrelTheme& theme, const std::string& subtitle)
+	{
+		std::vector<std::string> parts;
+		for (std::size_t at = 0; at <= subtitle.size();)
+		{
+			std::size_t end = subtitle.find(" \xC2\xB7 ", at);
+			parts.push_back(subtitle.substr(at, end == std::string::npos ? std::string::npos : end - at));
+			at = end == std::string::npos ? subtitle.size() + 1 : end + 4;
+		}
+		std::vector<std::pair<std::string, std::string>> tiles;   // number, what it counts
+		std::string source;
+		for (const std::string& part : parts)
+		{
+			const std::size_t space = part.find(' ');
+			if (space != std::string::npos && space > 0 && std::isdigit(static_cast<unsigned char>(part[0])))
+				tiles.push_back({ part.substr(0, space), part.substr(space + 1) });
+			else if (!part.empty())
+				source += (source.empty() ? "" : " \xC2\xB7 ") + part;
+		}
+		if (!source.empty())
+			TextDisabledWrapped("%s", source.c_str());
+		if (tiles.empty())
+			return;
+		// Tiles in a row: the number large and bold in the accent, its label small and muted under it.
+		const float gap = theme.metrics.Space(2);
+		const float tileWidth = (std::min)(theme.metrics.Scaled(150.0f), (ImGui::GetContentRegionAvail().x - gap * static_cast<float>(tiles.size() - 1)) / static_cast<float>(tiles.size()));
+		const float numberSize = ImGui::GetFontSize() * 1.6f;
+		const float tileHeight = numberSize + ImGui::GetTextLineHeight() + theme.metrics.Space(2) * 2.0f;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		ImGui::Spacing();
+		for (std::size_t index = 0; index < tiles.size(); ++index)
+		{
+			if (index > 0)
+				ImGui::SameLine(0.0f, gap);
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const ImVec2 max(min.x + tileWidth, min.y + tileHeight);
+			const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
+			drawList->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), rounding);
+			drawList->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding);
+			const float pad = theme.metrics.Space(2) + 2.0f;
+			drawList->AddText(ImGui::GetFont(), numberSize, ImVec2(min.x + pad, min.y + pad), ToU32(theme.Get(Token::Accent)), tiles[index].first.c_str());
+			drawList->AddText(ImGui::GetFont(), numberSize, ImVec2(min.x + pad + 1.0f, min.y + pad), ToU32(theme.Get(Token::Accent)), tiles[index].first.c_str());
+			drawList->PushClipRect(min, ImVec2(max.x - pad * 0.5f, max.y), true);
+			drawList->AddText(ImVec2(min.x + pad, min.y + pad + numberSize), ToU32(theme.Get(Token::TextMuted)), tiles[index].second.c_str());
+			drawList->PopClipRect();
+			ImGui::Dummy(ImVec2(tileWidth, tileHeight));
+		}
+		ImGui::Spacing();
+	}
+
+	bool GUI_RedSquirrelAtlas::DrawLead(const RedSquirrelTheme& theme)
+	{
+		return (DrawLeadText(theme, written.Get("overview")));
+	}
+
+	bool GUI_RedSquirrelAtlas::DrawFileLead(const RedSquirrelTheme& theme, const std::string& relPath)
+	{
+		if (written.Asked())
+			AskWriting(relPath);   // one small call when missing or stale; none when current
+		return (DrawLeadText(theme, written.Get("file:" + relPath)));
+	}
+
+	bool GUI_RedSquirrelAtlas::DrawLeadText(const RedSquirrelTheme& theme, const AtlasWritten* text)
+	{
+		if (text == nullptr || text->text.empty())
+			return false;
+		// A slightly larger body under an accent bar, who wrote it in small words after it.
+		const ImVec2 top = ImGui::GetCursorScreenPos();
+		const float bar = theme.metrics.Scaled(3.0f);
+		const float indent = theme.metrics.Space(3);
+		ImGui::Indent(indent);
+		const float width = ImGui::GetContentRegionAvail().x;
+#if IMGUI_VERSION_NUM >= 19200
+		ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.12f);
+#endif
+		DrawMarkdown(theme, ParseMarkdown(text->text), width, codeFont);
+#if IMGUI_VERSION_NUM >= 19200
+		ImGui::PopFont();
+#endif
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+		ImGui::TextUnformatted((std::string(ICON_FA_WAND_MAGIC_SPARKLES "  ") + ModelName(text->model) + " \xC2\xB7 " + WrittenWhen(text->writtenAt)).c_str());
+		ImGui::PopStyleColor();
+		ImGui::Unindent(indent);
+		const float bottom = ImGui::GetItemRectMax().y;
+		ImGui::GetWindowDrawList()->AddRectFilled(top, ImVec2(top.x + bar, bottom), ToU32(theme.Get(Token::Accent)), bar * 0.5f);
+		ImGui::Spacing();
+		return true;
+	}
+
 	bool GUI_RedSquirrelAtlas::CanWrite()
 	{
 		return (bridge.Session().WriterProvider() != nullptr);
@@ -52,6 +167,13 @@ namespace redsquirrel
 	void GUI_RedSquirrelAtlas::LoadWritten()
 	{
 		written.Load(AtlasWrittenFile(repoId));
+		// The repository's shared texts (an agent's, through atlas_write) fill the places the person has none for.
+		if (bridge.Session().IsOpen())
+		{
+			AtlasWrittenStore shared;
+			shared.Load(SharedAtlasFile(bridge.Session().Root()));
+			written.AddMissing(shared);
+		}
 		writeRequested.clear();
 		writing = 0;
 		questionDismissed = false;
@@ -138,11 +260,15 @@ namespace redsquirrel
 					ImGuiWindowFlags_NoScrollbar))
 				{
 					// Heading on the left, who wrote it and when on the right, muted: the reader knows a model wrote it.
-					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Accent)));
-					ImGui::TextUnformatted(ICON_FA_WAND_MAGIC_SPARKLES);
+					// Its own colour and icon: a bar down the left, the icon before the heading.
+					const auto [icon, tone] = WrittenLook(card.text->title);
+					ImGui::GetWindowDrawList()->AddRectFilled(ImGui::GetWindowPos(), ImVec2(ImGui::GetWindowPos().x + theme.metrics.Scaled(3.0f),
+						ImGui::GetWindowPos().y + ImGui::GetWindowSize().y), ToU32(theme.Get(tone)), theme.metrics.Scaled(10.0f), ImDrawFlags_RoundCornersLeft);
+					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+					ImGui::TextUnformatted(icon);
 					ImGui::PopStyleColor();
 					ImGui::SameLine();
-					const std::string meta = card.text->model + " · " + WrittenWhen(card.text->writtenAt);
+					const std::string meta = ModelName(card.text->model) + " \xC2\xB7 " + WrittenWhen(card.text->writtenAt);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Written by %s", meta.c_str());
 					ImGui::SameLine();
@@ -233,14 +359,7 @@ namespace redsquirrel
 		if (!writeError.empty() && written.Empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", writeError.c_str());
 		ImGui::Spacing();
-		DrawWritten(theme, { { "overview", 0 }, { "overview.start", 0 }, { "overview.watch", 0 } });
-	}
-
-	void GUI_RedSquirrelAtlas::DrawFileWriting(const RedSquirrelTheme& theme, const std::string& relPath)
-	{
-		if (written.Asked())
-			AskWriting(relPath);   // one small call when missing or stale; none when current
-		DrawWritten(theme, { { "file:" + relPath, 12 } });
+		DrawWritten(theme, { { "overview.start", 6 }, { "overview.watch", 6 } });   // the overview itself leads the page
 	}
 
 	const std::string* GUI_RedSquirrelAtlas::PartLine(const std::string& module) const

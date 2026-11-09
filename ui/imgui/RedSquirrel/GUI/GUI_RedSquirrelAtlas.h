@@ -143,7 +143,15 @@ namespace redsquirrel
 		void DrawWritten(const RedSquirrelTheme& theme, const std::vector<std::pair<std::string, int>>& wanted);   // id, span (0: its own)
 		void DrawWritingQuestion(const RedSquirrelTheme& theme);
 		void DrawOverviewWriting(const RedSquirrelTheme& theme);
-		void DrawFileWriting(const RedSquirrelTheme& theme, const std::string& relPath);
+		// The home's numbers ("367 files with code · 456 classes · 29 parts") as tiles, the source in small words above.
+		void DrawStatTiles(const RedSquirrelTheme& theme, const std::string& subtitle);
+		// The written overview as the page's lead, with an accent bar and who wrote it; false when there is none.
+		bool DrawLead(const RedSquirrelTheme& theme);
+		bool DrawLeadText(const RedSquirrelTheme& theme, const AtlasWritten* text);
+	public:
+		// A file's written text as the lead of its summary page (the code panel draws the page); false when there is none.
+		bool DrawFileLead(const RedSquirrelTheme& theme, const std::string& relPath);
+	private:
 		const std::string* PartLine(const std::string& module) const;
 		AtlasWrittenStore written;
 		std::set<std::string> writeRequested;   // scopes asked this session

@@ -385,8 +385,7 @@ namespace redsquirrel
 			{
 				// A file: its summary or its code, drawn by the code panel; the place after "@" says which.
 				const std::string base = BaseKey(current);
-				if (current.size() == base.size() || current.substr(base.size() + 1) == "summary")
-					DrawFileWriting(theme, base.substr(5));   // the model's line sits above the summary, never above the code
+				// The written text is the summary's lead, under the file's title (drawn by the code panel through its hook).
 				fileRenderer(theme, base.substr(5), current.size() > base.size() ? current.substr(base.size() + 1) : std::string());
 			}
 			else if (const AtlasPage* page = Page(current))
@@ -1031,12 +1030,31 @@ namespace redsquirrel
 		TitleText(theme, page.title.c_str());
 		if (codeTitle)
 			PopCode();
-		if (!page.subtitle.empty())
-			TextDisabledWrapped("%s", page.subtitle.c_str());
 		if (page.kind == "overview")
+		{
+			// The home's hero: the numbers as tiles, the actions, then the written overview as the lead with the
+			// README's own words folded under it; with no written overview, the README's words lead.
+			DrawStatTiles(theme, page.subtitle);
 			DrawHomeHeader(theme, page);
-		ImGui::Spacing();
-		DrawSentences(theme, page.sentences, width);
+			ImGui::Spacing();
+			if (DrawLead(theme))
+			{
+				if (!page.sentences.empty() && ImGui::TreeNodeEx("##readme", ImGuiTreeNodeFlags_SpanAvailWidth, ICON_FA_BOOK_OPEN "  From the README"))
+				{
+					DrawSentences(theme, page.sentences, width - theme.metrics.Space(4));
+					ImGui::TreePop();
+				}
+			}
+			else
+				DrawSentences(theme, page.sentences, width);
+		}
+		else
+		{
+			if (!page.subtitle.empty())
+				TextDisabledWrapped("%s", page.subtitle.c_str());
+			ImGui::Spacing();
+			DrawSentences(theme, page.sentences, width);
+		}
 		if (page.kind == "overview")
 			DrawOverviewWriting(theme);
 		else if (page.kind == "module")
