@@ -227,6 +227,7 @@ if(EXISTS "${REDSQUIRREL_THIRD_PARTY}/googletest/CMakeLists.txt")
 endif()
 if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
+        Tests/RedSquirrelAdoTests.cpp
         Tests/RedSquirrelAgentTests.cpp
         Tests/RedSquirrelChatTests.cpp
         Tests/RedSquirrelCliTests.cpp
