@@ -132,3 +132,56 @@ TEST(RedSquirrelHostSetup, TheCopilotCliIsSetUpInTheUsersHome)
 	EXPECT_EQ(files[0].relPath.filename(), "mcp-config.json");
 	EXPECT_EQ(Json::parse(files[0].content)["mcpServers"]["redsquirrel"]["type"], "stdio");
 }
+
+TEST(RedSquirrelCli, TheMcpServerHintsWhatChangesAndLimitsASession)
+{
+	CommandRegistry registry({ "repo", {} }, nullptr);
+	registry.Add(Lookup());
+	int remembered = 0;
+	registry.Add({ "memory", "note", "Keeps a note", { { "text", ParameterKind::Text, "The note", true, {}, {}, {}, {} } },
+		CommandTier::Change, [&remembered](const Json& arguments)
+		{
+			++remembered;
+			CommandResult result;
+			result.text = std::string(100, 'x') + arguments["text"].get<std::string>();
+			return result;
+		} });
+	McpLimits limits;
+	limits.changeCallsPerSession = 2;
+	limits.callsPerMinute = 5;
+	limits.resultCharacters = 50;
+	limits.messageBytes = 200;
+	McpServer server(registry, nullptr, std::chrono::seconds(5), limits);
+	server.Handle({ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "initialize" }, { "params", { { "clientInfo", { { "name", "claude-code" } } } } } });
+
+	// Hosts ask the person before a call that is not read-only.
+	const Json listed = *server.Handle({ { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "tools/list" } });
+	ASSERT_EQ(listed["result"]["tools"].size(), 2u);
+	for (const Json& tool : listed["result"]["tools"])
+		EXPECT_EQ(tool["annotations"]["readOnlyHint"], tool["name"] == "lookup") << tool["name"];
+
+	const auto call = [&server](int id, const std::string& name, const Json& arguments)
+	{
+		return (*server.Handle({ { "jsonrpc", "2.0" }, { "id", id }, { "method", "tools/call" },
+			{ "params", { { "name", name }, { "arguments", arguments } } } }))["result"];
+	};
+	const Json first = call(3, "note", { { "text", "a" } });
+	EXPECT_EQ(first["isError"], false);
+	EXPECT_NE(first["content"][0]["text"].get<std::string>().find("(cut at 50 characters"), std::string::npos);
+	EXPECT_EQ(call(4, "note", { { "text", "b" } })["isError"], false);
+	const Json third = call(5, "note", { { "text", "c" } });
+	EXPECT_EQ(third["isError"], true);
+	EXPECT_NE(third["content"][0]["text"].get<std::string>().find("has made its 2 changes"), std::string::npos);
+	EXPECT_EQ(remembered, 2);
+
+	EXPECT_EQ(call(6, "lookup", { { "symbol", "Home" } })["isError"], false);   // reading goes on
+	EXPECT_EQ(call(7, "lookup", { { "symbol", "Home" } })["isError"], false);   // the fifth call within a minute
+	const Json tooMany = call(8, "lookup", { { "symbol", "Home" } });
+	EXPECT_EQ(tooMany["isError"], true);   // the sixth
+	EXPECT_NE(tooMany["content"][0]["text"].get<std::string>().find("at most 5 a minute"), std::string::npos);
+
+	std::istringstream input(std::string("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\",\"pad\":\"") + std::string(300, 'p') + "\"}\n");
+	std::ostringstream output;
+	server.Serve(input, output);
+	EXPECT_NE(output.str().find("Message too large"), std::string::npos);
+}

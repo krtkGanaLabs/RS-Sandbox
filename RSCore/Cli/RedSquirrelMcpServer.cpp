@@ -22,8 +22,8 @@ namespace redsquirrel
 		}
 	}
 
-	McpServer::McpServer(const CommandRegistry& commands, std::function<void()> refresh, std::chrono::seconds refreshEvery)
-		: commands(commands), refresh(std::move(refresh)), refreshEvery(refreshEvery)
+	McpServer::McpServer(const CommandRegistry& commands, std::function<void()> refresh, std::chrono::seconds refreshEvery, McpLimits limits)
+		: commands(commands), refresh(std::move(refresh)), refreshEvery(refreshEvery), limits(limits)
 	{
 	}
 
@@ -49,8 +49,12 @@ namespace redsquirrel
 		{
 			if (command->tier > caller.maxTier)
 				continue;   // a host never sees what it may not run
+			// Hints for the host: it asks the person before a call that is not read-only.
+			const bool readOnly = command->tier == CommandTier::Navigate;
 			tools.push_back({ { "name", command->name }, { "description", command->summary },
-				{ "inputSchema", ParameterSchema(command->parameters) } });
+				{ "inputSchema", ParameterSchema(command->parameters) },
+				{ "annotations", { { "title", command->name }, { "readOnlyHint", readOnly }, { "destructiveHint", !readOnly && command->tier >= CommandTier::Approve },
+					{ "idempotentHint", readOnly }, { "openWorldHint", command->area == "remote" } } } });
 		}
 		return { { "tools", std::move(tools) } };
 	}
@@ -62,9 +66,37 @@ namespace redsquirrel
 			refresh();
 			lastRefresh = std::chrono::steady_clock::now();
 		}
-		const CommandResult result = commands.Run(params.value("name", std::string()), params.value("arguments", Json::object()), caller);
+		const auto refused = [](const std::string& why)
+		{
+			return Json{ { "content", Json::array({ { { "type", "text" }, { "text", why } } }) }, { "isError", true } };
+		};
+		const std::string name = params.value("name", std::string());
+		const auto now = std::chrono::steady_clock::now();
+		while (!recentCalls.empty() && now - recentCalls.front() >= std::chrono::minutes(1))
+			recentCalls.pop_front();
+		if (static_cast<int>(recentCalls.size()) >= limits.callsPerMinute)
+			return refused("Too many calls: at most " + std::to_string(limits.callsPerMinute) + " a minute. Wait, then go on.");
+		recentCalls.push_back(now);
+		const Command* command = commands.Find(name);
+		if (command != nullptr && command->tier >= CommandTier::Change && command->tier <= caller.maxTier)
+		{
+			if (changeCalls >= limits.changeCallsPerSession)
+				return refused("This session has made its " + std::to_string(limits.changeCallsPerSession)
+					+ " changes. A person can start a new session to allow more.");
+			++changeCalls;
+		}
+
+		const CommandResult result = commands.Run(name, params.value("arguments", Json::object()), caller);
 		const bool failed = !result.error.empty();
-		return { { "content", Json::array({ { { "type", "text" }, { "text", failed ? result.error : result.text } } }) }, { "isError", failed } };
+		std::string text = failed ? result.error : result.text;
+		if (text.size() > limits.resultCharacters)
+		{
+			std::size_t cut = limits.resultCharacters;
+			while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80)
+				--cut;   // never in the middle of a UTF-8 character
+			text = text.substr(0, cut) + "\n(cut at " + std::to_string(limits.resultCharacters) + " characters; ask for less)";
+		}
+		return { { "content", Json::array({ { { "type", "text" }, { "text", text } } }) }, { "isError", failed } };
 	}
 
 	std::optional<Json> McpServer::Handle(const Json& message)
@@ -100,6 +132,11 @@ namespace redsquirrel
 		{
 			if (line.empty() || line == "\r")
 				continue;
+			if (line.size() > limits.messageBytes)
+			{
+				output << Error(Json(), -32600, "Message too large").dump() << '\n' << std::flush;
+				continue;
+			}
 			const Json message = Json::parse(line, nullptr, false);
 			const std::optional<Json> reply = message.is_discarded() ? std::optional<Json>(Error(Json(), -32700, "Not valid JSON")) : Handle(message);
 			if (reply)
