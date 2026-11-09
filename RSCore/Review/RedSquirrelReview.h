@@ -26,7 +26,8 @@ namespace redsquirrel
 		int startLine = 0;
 		int endLine = 0;
 		std::vector<ReviewCaller> callers;   // outside the change, the places to check
-		bool signatureChanged = false;       // the change touches the function's first line
+		bool signatureChanged = false;       // the change touches the function's first line (and it was there before)
+		bool isNew = false;                  // every line of it came with the change
 		bool startsThread = false;           // an added line hands work to another thread
 		bool lockSeen = false;               // the function takes a lock somewhere
 	};
@@ -56,6 +57,7 @@ namespace redsquirrel
 		std::string base;
 		std::string head;   // short commit
 		std::string branch;
+		std::string about;   // what the repository is, in a few sentences, for a reader who has never seen it (filled by the caller)
 		std::vector<ReviewFile> files;
 		std::vector<std::string> commits;   // subjects, oldest first
 		std::vector<ReviewCheck> checks;

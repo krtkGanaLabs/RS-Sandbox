@@ -160,6 +160,12 @@ TEST(RedSquirrelReview, ChecksFindAChangedSignatureANewThreadAndNoTest)
 		EXPECT_NE(full.find("```diff"), std::string::npos);
 		EXPECT_EQ(full.find("## What to send back"), std::string::npos);
 		EXPECT_NE(ReviewPage(report).find("## To look at"), std::string::npos);
+		// For a reader who has never seen the code: what the repository is, and how to read the brief.
+		ReviewReport described = report;
+		described.about = "**demo** a small motion library";
+		const std::string withAbout = ReviewBrief(described, { false, true });
+		EXPECT_NE(withAbout.find("## The repository\n\n**demo** a small motion library"), std::string::npos);
+		EXPECT_NE(withAbout.find("How to read this:"), std::string::npos);
 	}
 	RSCore::Instance().Stop();
 	std::filesystem::remove_all(folder);

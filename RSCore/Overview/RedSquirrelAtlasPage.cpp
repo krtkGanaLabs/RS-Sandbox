@@ -1344,4 +1344,15 @@ namespace redsquirrel
 		page.error = json.value("error", "");
 		return page;
 	}
+
+	std::string RepositoryAbout(Database& database, const std::string& repositoryId, const std::filesystem::path& root)
+	{
+		const AtlasPage overview = ReadAtlasPage(database, repositoryId, root, "overview", "", 0.5);
+		if (!overview.error.empty())
+			return {};
+		std::string about = "**" + overview.title + "**" + (overview.subtitle.empty() ? std::string() : " (" + overview.subtitle + ")");
+		for (std::size_t index = 0; index < overview.sentences.size() && index < 4; ++index)
+			about += (index == 0 ? "\n\n" : " ") + overview.sentences[index];
+		return about;
+	}
 }

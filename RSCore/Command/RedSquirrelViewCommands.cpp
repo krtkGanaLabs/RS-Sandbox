@@ -1,5 +1,6 @@
 #include "RedSquirrelViewCommands.h"
 
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelReport.h"
 #include "RedSquirrelPaths.h"
@@ -44,8 +45,9 @@ namespace redsquirrel
 				false, "markdown", { "markdown", "json", "brief", "brief_full", "page" }, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
-				const ReviewReport report = BuildReview(sources.graph, sources.repositoryId, sources.root, arguments["base"].get<std::string>(), 8,
+				ReviewReport report = BuildReview(sources.graph, sources.repositoryId, sources.root, arguments["base"].get<std::string>(), 8,
 					arguments["head"].get<std::string>());
+				report.about = RepositoryAbout(sources.database, sources.repositoryId, sources.root);
 				if (!report.error.empty())
 					return CommandResult::Failed(report.error);
 				CommandResult result;

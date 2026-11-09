@@ -103,6 +103,13 @@ namespace redsquirrel
 		text += "Review this change as a senior C++ reviewer. Look for bugs, broken callers, thread safety and missing tests. "
 			"Everything below was read from git and the code index; trust it, and say when something needs the code itself.\n\n";
 		text += "- Branch: `" + report.branch + "` at " + report.head + "\n- " + Header(report) + "\n\n";
+		// For a reader who has never seen the code: what the repository is, and how to read what follows.
+		if (!report.about.empty())
+			text += "## The repository\n\n" + report.about + "\n\n";
+		text += "How to read this: *Commits* are the branch's own commits, oldest first. *Found by checks* are problems the tools "
+			"found without reading intent. Under *Changed functions*, each changed function has its file and line, and under it "
+			"the places outside the change that call it: those are where a change can break something. *new* means the "
+			"function came with this change, *signature changed* that its first line (name, parameters, return type) changed.\n\n";
 		if (!report.commits.empty())
 		{
 			text += "## Commits\n\n";
@@ -123,7 +130,13 @@ namespace redsquirrel
 			text += "- `" + file.relPath + "` " + file.status + ", +" + std::to_string(file.added) + " −" + std::to_string(file.removed) + "\n";
 			for (const ReviewFunction& function : file.functions)
 			{
-				text += "  - `" + function.name + "` " + Location(file.relPath, function.startLine) + (function.signatureChanged ? ", signature changed" : "") + "\n";
+				// "(anonymous)" is the compiler's word for a helper only its own file sees; say that instead.
+				std::string name = function.name;
+				const bool fileLocal = name.find("(anonymous)::") != std::string::npos;
+				for (std::size_t at; (at = name.find("(anonymous)::")) != std::string::npos;)
+					name.erase(at, 13);
+				text += "  - `" + name + "` " + Location(file.relPath, function.startLine) + (function.isNew ? ", new" : function.signatureChanged ? ", signature changed" : "")
+					+ (fileLocal ? ", used only in its file" : "") + "\n";
 				const std::size_t limit = options.full ? function.callers.size() : (std::min)(function.callers.size(), std::size_t(3));
 				for (std::size_t index = 0; index < limit; ++index)
 					text += "    - called from `" + function.callers[index].name + "` " +

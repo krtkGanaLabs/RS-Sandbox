@@ -86,6 +86,10 @@ namespace redsquirrel
 		std::string error;
 	};
 
+	// What the repository is, in its overview page's own words: the title, the line under it and the first sentences.
+	// For briefs read by someone, or some agent, who has never seen the code.
+	std::string RepositoryAbout(Database& database, const std::string& repositoryId, const std::filesystem::path& root);
+
 	// kind: overview, module (by name), file (by path) or symbol (a qualified or short name).
 	AtlasPage ReadAtlasPage(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& kind, const std::string& name, double minConfidence);

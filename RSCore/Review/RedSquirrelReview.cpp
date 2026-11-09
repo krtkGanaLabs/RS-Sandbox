@@ -197,7 +197,10 @@ namespace redsquirrel
 					if (touched && inChange.insert(symbol.qualifiedName).second)
 					{
 						ReviewFunction function{ symbol.qualifiedName, SymbolKindName(symbol.kind), symbol.span.startLine, symbol.span.endLine, {} };
-						function.signatureChanged = std::any_of(changed.begin(), changed.end(), [&](const std::pair<int, int>& range) {
+						function.isNew = std::any_of(changed.begin(), changed.end(), [&](const std::pair<int, int>& range) {
+							return range.first <= symbol.span.startLine && range.second >= symbol.span.endLine;
+						});
+						function.signatureChanged = !function.isNew && std::any_of(changed.begin(), changed.end(), [&](const std::pair<int, int>& range) {
 							return range.first <= symbol.span.startLine && range.second >= symbol.span.startLine;
 						});
 						const std::vector<std::string> body = Lines(content.text);

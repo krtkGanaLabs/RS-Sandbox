@@ -512,7 +512,8 @@ void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::st
         if (!repository)
             return Failure(EventType::ReviewData, "Unknown repository", repoId, head);
         GraphQueries graph(RSCore::Instance().GetDatabase(), RSCore::Instance().Settings().retrieval.minEdgeConfidence);
-        const ReviewReport report = BuildReview(graph, repoId, FromUtf8(repository->rootPath), base, 8, head.empty() ? "HEAD" : head);
+        ReviewReport report = BuildReview(graph, repoId, FromUtf8(repository->rootPath), base, 8, head.empty() ? "HEAD" : head);
+        report.about = RepositoryAbout(RSCore::Instance().GetDatabase(), repoId, FromUtf8(repository->rootPath));
         if (!report.error.empty())
             return Failure(EventType::ReviewData, report.error, repoId, head);
         Json payload = ReviewToJson(report);
@@ -758,7 +759,8 @@ void RedSquirrelBridge::PrepareReview(const std::string& repoId, const std::stri
         if (!repository)
             return Failure(EventType::Review, "Unknown repository", repoId);
         GraphQueries graph(RSCore::Instance().GetDatabase(), RSCore::Instance().Settings().retrieval.minEdgeConfidence);
-        const ReviewReport report = BuildReview(graph, repoId, FromUtf8(repository->rootPath), base, 8, head.empty() ? "HEAD" : head);
+        ReviewReport report = BuildReview(graph, repoId, FromUtf8(repository->rootPath), base, 8, head.empty() ? "HEAD" : head);
+        report.about = RepositoryAbout(RSCore::Instance().GetDatabase(), repoId, FromUtf8(repository->rootPath));
         if (!report.error.empty())
             return Failure(EventType::Review, report.error, repoId);
         const std::filesystem::path file = ShareFolder() / (FileNamePart(report.branch + "-" + report.head) + ".rsreview.md");
