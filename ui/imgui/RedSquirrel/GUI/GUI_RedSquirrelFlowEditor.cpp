@@ -7,6 +7,7 @@
 #include <cstdlib>
 
 #include "GUI_RedSquirrelWidgets.h"
+#include "RedSquirrelWorkState.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront, for Flows over the chat and the reader
 #include "RedSquirrelCapabilities.h"
 #include "IconsFontAwesome7.h"
@@ -537,6 +538,9 @@ namespace redsquirrel
 					std::string& names = context.place == ContextPlace::Footer ? capFooters : capHeaders;
 					names += (names.empty() ? "" : ", ") + context.name;
 				}
+			// The context cards ride with the headers, between them and the step's own instructions.
+			if (const std::size_t cards = WorkState::Instance().ContextCards().size(); cards > 0)
+				capHeaders += (capHeaders.empty() ? std::to_string(cards) + " context" : " +" + std::to_string(cards));
 		}
 		for (const auto& node : flow->Nodes())
 		{
