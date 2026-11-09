@@ -104,6 +104,8 @@ namespace redsquirrel
 	const AtlasPage* GUI_RedSquirrelAtlas::Page(const std::string& place)
 	{
 		const std::string key = BaseKey(place);
+		if (key.rfind("note:", 0) == 0)
+			return nullptr;   // a note is Markdown, read from the note store
 		if (const auto found = pages.find(key); found != pages.end())
 			return &found->second;
 		if (!repoId.empty() && asked.insert(key).second)
@@ -142,6 +144,7 @@ namespace redsquirrel
 		tab->history.push_back(key);
 		tab->at = tab->history.size() - 1;
 		tab->view = 0;
+		Remember(key);
 	}
 
 	void GUI_RedSquirrelAtlas::OpenTab(const std::string& key)
@@ -159,6 +162,7 @@ namespace redsquirrel
 			}
 		tabs.push_back({ nextTabId, { key }, 0, 0 });
 		activeTab = nextTabId++;
+		Remember(key);
 	}
 
 	std::string GUI_RedSquirrelAtlas::KeyForName(const std::string& name)
@@ -232,6 +236,41 @@ namespace redsquirrel
 			explainCanvas = {};
 			message.clear();
 		}
+		else if (event.type == EventType::CommandRun && event.ctxStr.rfind("notebook:", 0) == 0)
+		{
+			const std::size_t index = static_cast<std::size_t>(std::atoi(event.ctxStr.c_str() + 9));
+			if (index < notebook.size())
+			{
+				notebook[index].pending = false;
+				notebook[index].error = event.ok ? std::string() : event.error;
+				notebook[index].text = event.text;
+				// Plain lines from a command read as a list; Markdown stays as it is.
+				std::string text = event.text.size() > 20000 ? event.text.substr(0, 20000) + "\n\n... (cut)" : event.text;
+				if (text.find("\n#") == std::string::npos && text.rfind("#", 0) != 0 && text.find("\n|") == std::string::npos && text.find("\n- ") == std::string::npos)
+				{
+					std::string listed;
+					std::size_t start = 0;
+					while (start < text.size())
+					{
+						const std::size_t end = text.find('\n', start);
+						const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+						if (!line.empty())
+							listed += "- " + line + "\n";
+						if (end == std::string::npos)
+							break;
+						start = end + 1;
+					}
+					text = listed;
+				}
+				notebook[index].blocks = ParseMarkdown(text);
+			}
+		}
+		else if (event.type == EventType::ModulePages && event.ok)
+		{
+			modulePages.clear();
+			for (const Json& page : event.payload)
+				modulePages.emplace_back(page.value("title", std::string()), page.value("markdown", std::string()));
+		}
 		else if (event.type == EventType::IndexStatus && event.ok && !event.payload.value("running", false))
 		{
 			pages.clear();   // read again after each index run, one opened page at a time
@@ -285,12 +324,16 @@ namespace redsquirrel
 		}
 		DrawBar(theme);
 		ImGui::Separator();
-		if (ImGui::BeginChild("##atlasPage", ImVec2(0, 0), ImGuiChildFlags_None))
+		const bool home = Current().rfind("overview:", 0) == 0;
+		const float lineHeight = home ? ImGui::GetFrameHeight() * 2.6f : 0.0f;
+		if (ImGui::BeginChild("##atlasPage", ImVec2(0, -lineHeight), ImGuiChildFlags_None))
 		{
 			// Names in this page's sentences move forward in this tab, like links on a web page.
 			const ScopedInlineCodeAction inTab([this](const std::string& name) { Navigate(KeyForName(name)); });
 			const std::string current = Current();
-			if (current.rfind("file:", 0) == 0 && fileRenderer)
+			if (current.rfind("note:", 0) == 0)
+				DrawNotePage(theme, current.substr(5));
+			else if (current.rfind("file:", 0) == 0 && fileRenderer)
 			{
 				// A file: its summary or its code, drawn by the code panel; the place after "@" says which.
 				const std::string base = BaseKey(current);
@@ -302,6 +345,8 @@ namespace redsquirrel
 				ImGui::TextDisabled("Reading the index...");
 		}
 		ImGui::EndChild();
+		if (home)
+			DrawNotebookLine(theme);
 		ImGui::End();
 	}
 
@@ -316,7 +361,9 @@ namespace redsquirrel
 			const auto loaded = pages.find(key);
 			std::string label = loaded != pages.end() && !loaded->second.title.empty() ? loaded->second.title : key.substr(key.find(':') + 1);
 			if (key.rfind("overview:", 0) == 0)
-				label = "Overview";
+				label = ICON_FA_HOUSE "  Home";
+			else if (key.rfind("note:", 0) == 0)
+				label = ICON_FA_BOOKMARK "  " + NoteTitle(key.substr(5));
 			if (label.size() > 32)
 				label = "..." + label.substr(label.size() - 29);
 			label += "###tab" + std::to_string(tab.id);
@@ -351,6 +398,21 @@ namespace redsquirrel
 	{
 		Tab* tab = Active();
 		(void)tab;   // back and forward sit in the side bar, for the whole app
+		// Home: the repository's page in this tab; with Ctrl, in a new tab.
+		if (ImGui::Button(ICON_FA_HOUSE "##home"))
+		{
+			if (ImGui::GetIO().KeyCtrl)
+			{
+				tabs.push_back({ nextTabId, { Key("overview", "") }, 0, 0 });
+				activeTab = nextTabId++;
+				selectActive = true;
+			}
+			else
+				Navigate(Key("overview", ""));
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Home: the repository's page. Ctrl+click opens it in a new tab.");
+		ImGui::SameLine();
 		// Where you are: overview › module › file › class › function. Each step opens its page in this tab.
 		const AtlasPage* page = Page(Current());
 		if (page != nullptr && !page->location.empty())
@@ -408,7 +470,7 @@ namespace redsquirrel
 		{
 			const AtlasRow& row = section.rows[index];
 			ImGui::PushID(static_cast<int>(index));
-			if (row.kind.empty())
+			if (row.kind.empty() || row.kind == "note")
 				ImGui::TextUnformatted(row.label.c_str());
 			else
 			{
@@ -787,6 +849,8 @@ namespace redsquirrel
 			PopCode();
 		if (!page.subtitle.empty())
 			ImGui::TextDisabled("%s", page.subtitle.c_str());
+		if (page.kind == "overview")
+			DrawHomeHeader(theme, page);
 		ImGui::Spacing();
 		DrawSentences(theme, page.sentences, width);
 		for (const AtlasBanner& banner : page.banners)
@@ -826,15 +890,11 @@ namespace redsquirrel
 
 		if (page.kind == "overview")
 		{
-			// Main parts first, the dependency picture, then where to start.
+			// Main parts first, the dependency picture, then the home page's own parts.
 			std::vector<const AtlasSection*> parts(sections.begin(), sections.begin() + (sections.empty() ? 0 : 1));
 			DrawSections(theme, parts);
 			DrawLayers(theme, page);
-			if (sections.size() > 1)
-			{
-				ImGui::Spacing();
-				DrawSections(theme, std::vector<const AtlasSection*>(sections.begin() + 1, sections.end()));
-			}
+			DrawHomeTail(theme, page, std::vector<const AtlasSection*>(sections.begin() + (sections.empty() ? 0 : 1), sections.end()));
 		}
 		else if (page.kind == "class")
 		{

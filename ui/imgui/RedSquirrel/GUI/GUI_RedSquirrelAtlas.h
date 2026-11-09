@@ -13,6 +13,7 @@
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelGraphLayout.h"
+#include "RedSquirrelMarkdown.h"
 #include "RedSquirrelTheme.h"
 
 struct ImFont;
@@ -89,6 +90,34 @@ namespace redsquirrel
 		void DrawImpact(const RedSquirrelTheme& theme, const AtlasPage& page);
 		void PushCode() const;
 		void PopCode() const;
+
+		// The home page (the overview) as the repository's notebook: its header with Import, Copy for agent and
+		// Export, the good aspects and what to watch, the notes, the recent pages, the results of the line at
+		// the bottom. In GUI_RedSquirrelAtlasHome.cpp.
+		void DrawHomeHeader(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawHomeTail(const RedSquirrelTheme& theme, const AtlasPage& page, const std::vector<const AtlasSection*>& sections);
+		void DrawNotebookLine(const RedSquirrelTheme& theme);
+		void DrawNotePage(const RedSquirrelTheme& theme, const std::string& id);
+		void RunNotebook(const std::string& line);
+		std::string HomeMarkdown(const AtlasPage& page) const;
+		std::string NoteTitle(const std::string& id) const;
+		void Remember(const std::string& key);
+		struct NotebookEntry
+		{
+			std::string line;
+			std::string text;
+			std::string error;
+			bool pending = true;
+			std::vector<MarkdownBlock> blocks;
+		};
+		std::vector<NotebookEntry> notebook;
+		std::array<char, 512> notebookInput{};
+		bool focusNotebook = false;
+		std::vector<std::string> recent;            // keys opened lately, newest first
+		std::vector<std::pair<std::string, std::string>> modulePages;   // title, markdown: for "Everything"
+		bool modulePagesAsked = false;
+		std::map<std::string, std::vector<MarkdownBlock>> noteBlocks;   // note id -> parsed
+		std::string homeMessage;
 
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;

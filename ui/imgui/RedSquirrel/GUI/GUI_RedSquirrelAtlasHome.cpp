@@ -1,0 +1,449 @@
+#include "GUI_RedSquirrelAtlas.h"
+
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+
+#include "GUI_RedSquirrelMarkdown.h"
+#include "GUI_RedSquirrelReviewKit.h"
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
+#include "RedSquirrelNotes.h"
+#include "RedSquirrelCommandRegistry.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelReviewBrief.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		std::string Trim(const std::string& text)
+		{
+			const std::size_t first = text.find_first_not_of(" \t");
+			const std::size_t last = text.find_last_not_of(" \t");
+			return (first == std::string::npos ? std::string() : text.substr(first, last - first + 1));
+		}
+
+		std::string FileNamePartForExport(const std::string& title, int scope)
+		{
+			std::string name;
+			for (const char character : title)
+				name += std::isalnum(static_cast<unsigned char>(character)) ? character : '-';
+			return (name + (scope == 0 ? "-home" : scope == 1 ? "-notes" : "-everything"));
+		}
+
+		// Where an export goes: RedSquirrel's Share folder; the path is copied so it can be opened or attached.
+		std::string WriteExport(const std::string& name, const std::string& text)
+		{
+			const std::filesystem::path file = DefaultDataFolder() / "Share" / (name + ".md");
+			std::error_code error;
+			std::filesystem::create_directories(file.parent_path(), error);
+			std::ofstream(file, std::ios::binary) << text;
+			return ToUtf8(file);
+		}
+	}
+
+	void GUI_RedSquirrelAtlas::Remember(const std::string& key)
+	{
+		recent.erase(std::remove(recent.begin(), recent.end(), key), recent.end());
+		recent.insert(recent.begin(), key);
+		if (recent.size() > 12)
+			recent.resize(12);
+	}
+
+	std::string GUI_RedSquirrelAtlas::NoteTitle(const std::string& id) const
+	{
+		for (const NoteInfo& note : bridge.Notes(repoId).List())
+			if (note.id == id)
+				return note.title;
+		return id;
+	}
+
+	std::string GUI_RedSquirrelAtlas::HomeMarkdown(const AtlasPage& page) const
+	{
+		std::string text = AtlasPageToMarkdown(page);
+		if (!notebook.empty())
+		{
+			text += "\n## Notebook\n\n";
+			for (const NotebookEntry& entry : notebook)
+				if (!entry.pending && entry.error.empty())
+					text += "### " + entry.line + "\n\n" + entry.text + "\n\n";
+		}
+		return text;
+	}
+
+	void GUI_RedSquirrelAtlas::DrawHomeHeader(const RedSquirrelTheme& theme, const AtlasPage& page)
+	{
+		// Import, Copy for agent and Export on one row under the title.
+		ImGui::Spacing();
+		if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import page"))
+		{
+			const char* clipboard = ImGui::GetClipboardText();
+			if (clipboard == nullptr || Trim(clipboard).empty())
+				homeMessage = "The clipboard is empty: copy the agent's page first.";
+			else
+			{
+				NoteStore notes = bridge.Notes(repoId);
+				const std::string id = notes.Save("imported", CleanImported(clipboard));
+				homeMessage = id.empty() ? "Could not save the page." : std::string();
+				if (!id.empty())
+					OpenTab("note:" + id);
+			}
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Copy a page an agent wrote, then click: it is kept as a note and opens in a tab.");
+		ImGui::SameLine();
+		const std::string home = HomeMarkdown(page);
+		AgentCopyButton(theme, "##homeCopy", repoId + "/home/" + std::to_string(home.size()), [home, &page](bool full, bool askPage) {
+			std::string brief = "# About this repository\n\nRead this page RedSquirrel made from the code index of " + page.title +
+				". Answer questions about the repository from it, and say when you need a file itself.\n\n";
+			brief += full ? home : home.substr(0, (std::min)(home.size(), std::size_t(12000)));
+			if (askPage)
+				brief += "\n" + PageRequest("this repository: what it is, how its parts fit, and what to watch");
+			return brief;
+		}, "home");
+		ImGui::SameLine();
+
+		// Export: the home page alone, with the notes and reviews, or everything (each module's page too).
+		const std::vector<NoteInfo> notes = bridge.Notes(repoId).List();
+		std::size_t notesBytes = 0;
+		for (const NoteInfo& note : notes)
+			notesBytes += note.bytes;
+		std::size_t modulesBytes = 0;
+		for (const auto& [title, markdown] : modulePages)
+			modulesBytes += markdown.size();
+		if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export"))
+			ImGui::OpenPopup("##export");
+		if (ImGui::BeginPopup("##export"))
+		{
+			if (!modulePagesAsked)
+			{
+				modulePagesAsked = true;
+				std::vector<std::string> modules;
+				for (const AtlasLayer& layer : page.layers)
+					modules.insert(modules.end(), layer.modules.begin(), layer.modules.end());
+				bridge.ReadModulePages(repoId, modules);
+			}
+			const auto bundle = [&](int scope) {
+				std::vector<BundlePage> pages{ { "Home", home } };
+				if (scope >= 1)
+				{
+					NoteStore store = bridge.Notes(repoId);
+					for (const NoteInfo& note : notes)
+						pages.push_back({ note.title, store.Read(note.id) });
+				}
+				if (scope >= 2)
+					for (const auto& [title, markdown] : modulePages)
+						pages.push_back({ title, markdown });
+				return BundleMarkdown(page.title, pages);
+			};
+			const struct
+			{
+				const char* label;
+				std::size_t bytes;
+				int scope;
+			} choices[] = {
+				{ "Home", home.size(), 0 },
+				{ "Home, notes and reviews", home.size() + notesBytes, 1 },
+				{ "Everything: every module's page too", home.size() + notesBytes + modulesBytes, 2 },
+			};
+			for (const auto& choice : choices)
+			{
+				const bool measuring = choice.scope == 2 && modulePages.empty();
+				const std::string size = measuring ? std::string("measuring...") : SizeLabel(choice.bytes);
+				ImGui::BeginDisabled(measuring);
+				if (ImGui::Selectable(choice.label, false, ImGuiSelectableFlags_None, ImVec2(theme.metrics.Scaled(300.0f), 0.0f)))
+				{
+					const std::string path = WriteExport(FileNamePartForExport(page.title, choice.scope), bundle(choice.scope));
+					ImGui::SetClipboardText(path.c_str());
+					homeMessage = "Saved " + path + " (path copied).";
+				}
+				ImGui::EndDisabled();
+				ImGui::SameLine(theme.metrics.Scaled(310.0f));
+				ImGui::TextDisabled("%s", size.c_str());
+			}
+			ImGui::Separator();
+			ImGui::TextDisabled("One .md made of the pages, with a contents list. Sizes rounded up.");
+			ImGui::EndPopup();
+		}
+		if (!homeMessage.empty())
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", homeMessage.c_str());
+	}
+
+	void GUI_RedSquirrelAtlas::DrawHomeTail(const RedSquirrelTheme& theme, const AtlasPage& page, const std::vector<const AtlasSection*>& sections)
+	{
+		(void)page;
+		std::vector<const AtlasSection*> start;
+		std::vector<const AtlasSection*> health;
+		for (const AtlasSection* section : sections)
+			(section->id == "good" || section->id == "watch" ? health : start).push_back(section);
+		if (!health.empty())
+		{
+			ImGui::Spacing();
+			DrawSections(theme, health);
+		}
+
+		// Where to start reading next to what was opened lately.
+		std::vector<const AtlasSection*> reading = start;
+		AtlasSection recentSection{ "recent", "Recent", "", {}, 0, "" };
+		for (const std::string& key : recent)
+		{
+			if (key.rfind("overview:", 0) == 0)
+				continue;
+			const std::size_t colon = key.find(':');
+			const std::string kind = key.substr(0, colon);
+			std::string name = key.substr(colon + 1);
+			const std::size_t at = name.find('@');
+			if (kind == "file" && at != std::string::npos)
+				name = name.substr(0, at);
+			if (kind == "note")
+				recentSection.rows.push_back({ "note", name, NoteTitle(name), "note", "", "", 0 });
+			else
+				recentSection.rows.push_back({ kind == "file" ? "file" : kind == "module" ? "module" : "symbol", name, name, "", "", kind == "file" ? name : "", 0 });
+			if (recentSection.rows.size() >= 6)
+				break;
+		}
+		if (!recentSection.rows.empty())
+			reading.push_back(&recentSection);
+		if (!reading.empty())
+		{
+			ImGui::Spacing();
+			DrawSections(theme, reading);
+		}
+
+		// Notes: kept until removed.
+		const std::vector<NoteInfo> notes = bridge.Notes(repoId).List();
+		ImGui::Spacing();
+		SectionTitle(theme, "Notes");
+		ImGui::SameLine();
+		ImGui::TextDisabled("imported agent pages and saved results, kept until you remove them");
+		if (BeginFlatCard(theme, "##notes"))
+		{
+			if (notes.empty())
+				ImGui::TextDisabled("None yet. Import page brings an agent's page here; Save as note keeps a result from the line below.");
+			for (const NoteInfo& note : notes)
+			{
+				ImGui::PushID(note.id.c_str());
+				StatusChip(theme, note.kind == "imported" ? "Imported" : note.kind == "review" ? "Review" : "Saved",
+					note.kind == "imported" ? Token::Info : Token::TextSecondary);
+				ImGui::SameLine();
+				ImGui::AlignTextToFramePadding();
+				if (Link(theme, "##open", note.title.c_str()))
+					OpenTab("note:" + note.id);
+				ImGui::SameLine();
+				ImGui::TextDisabled("· %s · %s", note.date.c_str(), SizeLabel(note.bytes).c_str());
+				if (!note.firstLine.empty())
+				{
+					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+					ImGui::TextWrapped("%s", note.firstLine.c_str());
+					ImGui::PopStyleColor();
+				}
+				ImGui::PopID();
+			}
+		}
+		EndFlatCard();
+
+		// The notebook: what the line at the bottom ran, newest last, kept on this page and in its export.
+		if (!notebook.empty())
+		{
+			ImGui::Spacing();
+			SectionTitle(theme, "Notebook");
+			for (std::size_t index = 0; index < notebook.size(); ++index)
+			{
+				NotebookEntry& entry = notebook[index];
+				ImGui::PushID(static_cast<int>(index));
+				PushCode();
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "› %s", entry.line.c_str());
+				PopCode();
+				if (BeginFlatCard(theme, "##result"))
+				{
+					if (entry.pending)
+						ImGui::TextDisabled(ICON_FA_SPINNER "  Running...");
+					else if (!entry.error.empty())
+						ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", entry.error.c_str());
+					else
+					{
+						const ScopedInlineCodeAction names([this](const std::string& name) { Navigate(KeyForName(name)); });
+						DrawMarkdown(theme, entry.blocks, ImGui::GetContentRegionAvail().x, codeFont);
+						ImGui::Spacing();
+						if (Link(theme, "##save", ICON_FA_BOOKMARK "  Save as note"))
+						{
+							NoteStore store = bridge.Notes(repoId);
+							store.Save("saved", "# " + entry.line + "\n\n" + entry.text);
+						}
+						ImGui::SameLine(0.0f, theme.metrics.Space(4));
+						if (Link(theme, "##copy", ICON_FA_COPY "  Copy"))
+							ImGui::SetClipboardText(entry.text.c_str());
+					}
+					ImGui::SameLine(0.0f, theme.metrics.Space(4));
+					bool removed = false;
+					if (!entry.pending && Link(theme, "##remove", ICON_FA_TRASH "  Remove"))
+						removed = true;
+					EndFlatCard();
+					ImGui::PopID();
+					if (removed)
+					{
+						notebook.erase(notebook.begin() + static_cast<std::ptrdiff_t>(index));
+						break;
+					}
+					continue;
+				}
+				EndFlatCard();
+				ImGui::PopID();
+			}
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(6)));
+	}
+
+	void GUI_RedSquirrelAtlas::RunNotebook(const std::string& line)
+	{
+		const std::string text = Trim(line);
+		if (text.empty())
+			return;
+		// "callers Axis::Home depth=2": the first word is the command; name=value pairs are its arguments;
+		// the other words go to its first parameter.
+		std::istringstream words(text);
+		std::string name;
+		words >> name;
+		Json arguments = Json::object();
+		std::string rest;
+		for (std::string word; words >> word;)
+		{
+			const std::size_t equals = word.find('=');
+			if (equals != std::string::npos && equals > 0)
+			{
+				const std::string value = word.substr(equals + 1);
+				const bool number = !value.empty() && std::all_of(value.begin(), value.end(), [](unsigned char letter) { return std::isdigit(letter); });
+				arguments[word.substr(0, equals)] = number ? Json(std::atoi(value.c_str())) : Json(value);
+			}
+			else
+				rest += (rest.empty() ? "" : " ") + word;
+		}
+		NotebookEntry entry;
+		entry.line = text;
+		const Command* command = bridge.Session().IsOpen() ? bridge.Session().Commands().Find(name) : nullptr;
+		if (command == nullptr)
+		{
+			entry.pending = false;
+			entry.error = "No command \"" + name + "\". Type a few letters to see the commands.";
+			notebook.push_back(std::move(entry));
+			return;
+		}
+		if (!rest.empty())
+			for (const CommandParameter& parameter : command->parameters)
+				if (!arguments.contains(parameter.name))
+				{
+					arguments[parameter.name] = parameter.kind == ParameterKind::List ? Json::array({ rest }) : Json(rest);
+					break;
+				}
+		notebook.push_back(std::move(entry));
+		bridge.RunCommand(name, arguments, "notebook:" + std::to_string(notebook.size() - 1));
+	}
+
+	void GUI_RedSquirrelAtlas::DrawNotebookLine(const RedSquirrelTheme& theme)
+	{
+		// The line at the bottom of the home page: a command, its suggestions as you type, Run.
+		ImGui::Separator();
+		const float runWidth = ImGui::CalcTextSize("Run").x + theme.metrics.Scaled(36.0f);
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - runWidth - ImGui::GetStyle().ItemSpacing.x);
+		if (focusNotebook)
+		{
+			ImGui::SetKeyboardFocusHere();
+			focusNotebook = false;
+		}
+		PushCode();
+		const bool entered = ImGui::InputTextWithHint("##notebookLine", ICON_FA_TERMINAL "  find, callers, explain, review_changes ... or a name",
+			notebookInput.data(), notebookInput.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+		PopCode();
+		const bool typing = ImGui::IsItemActive();
+		const ImVec2 lineMin = ImGui::GetItemRectMin();
+		ImGui::SameLine();
+		const bool run = ImGui::Button("Run", ImVec2(runWidth, 0.0f));
+		if ((entered || run) && notebookInput[0] != '\0')
+		{
+			RunNotebook(notebookInput.data());
+			notebookInput[0] = '\0';
+			focusNotebook = true;
+		}
+		ImGui::TextDisabled(RedSquirrelCapabilities::Chat() ? "Commands, and questions in the chat. Results land on this page and export with it."
+			: "Offline: commands only. Results land on this page and export with it.");
+
+		// Suggestions above the line while typing the first word.
+		const std::string typed = notebookInput.data();
+		if (typing && !typed.empty() && typed.find(' ') == std::string::npos && bridge.Session().IsOpen())
+		{
+			std::vector<const Command*> matches;
+			for (const Command* command : bridge.Session().Commands().List())
+				if (command->tier == CommandTier::Navigate && command->name.find(typed) != std::string::npos)
+					matches.push_back(command);
+			if (!matches.empty())
+			{
+				const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
+				const int shown = (std::min)(static_cast<int>(matches.size()), 7);
+				ImGui::SetNextWindowPos(ImVec2(lineMin.x, lineMin.y - rowHeight * static_cast<float>(shown) - theme.metrics.Scaled(24.0f)));
+				ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(560.0f), 0.0f));
+				ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(10.0f));
+				ImGui::Begin("##notebookSuggestions", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoFocusOnAppearing |
+					ImGuiWindowFlags_NoNav | ImGuiWindowFlags_Tooltip);
+				for (int index = 0; index < shown; ++index)
+				{
+					PushCode();
+					ImGui::TextUnformatted(matches[static_cast<std::size_t>(index)]->name.c_str());
+					PopCode();
+					ImGui::SameLine(theme.metrics.Scaled(170.0f));
+					ImGui::TextDisabled("%s", matches[static_cast<std::size_t>(index)]->summary.substr(0, 70).c_str());
+				}
+				ImGui::End();
+				ImGui::PopStyleVar();
+			}
+		}
+	}
+
+	void GUI_RedSquirrelAtlas::DrawNotePage(const RedSquirrelTheme& theme, const std::string& id)
+	{
+		NoteStore store = bridge.Notes(repoId);
+		auto found = noteBlocks.find(id);
+		if (found == noteBlocks.end())
+			found = noteBlocks.emplace(id, ParseMarkdown(store.Read(id))).first;
+		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(1100.0f));
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		if (ImGui::Button(ICON_FA_COPY "  Copy as Markdown"))
+			ImGui::SetClipboardText(store.Read(id).c_str());
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export"))
+		{
+			const std::string path = WriteExport(id, store.Read(id));
+			ImGui::SetClipboardText(path.c_str());
+			homeMessage = "Saved " + path + " (path copied).";
+		}
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_TRASH "  Remove note"))
+			ImGui::OpenPopup("##removeNote");
+		if (ImGui::BeginPopup("##removeNote"))
+		{
+			ImGui::TextUnformatted("Remove this note for good?");
+			if (ImGui::Button("Remove"))
+			{
+				store.Remove(id);
+				noteBlocks.erase(id);
+				ImGui::CloseCurrentPopup();
+				ImGui::EndPopup();
+				ImGui::PopTextWrapPos();
+				Navigate(Key("overview", ""));
+				return;
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Keep"))
+				ImGui::CloseCurrentPopup();
+			ImGui::EndPopup();
+		}
+		ImGui::Spacing();
+		const ScopedInlineCodeAction names([this](const std::string& name) { Navigate(KeyForName(name)); });
+		DrawMarkdown(theme, found->second, width, codeFont);
+		ImGui::PopTextWrapPos();
+	}
+}
