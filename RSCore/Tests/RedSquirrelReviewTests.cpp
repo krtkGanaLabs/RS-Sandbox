@@ -6,6 +6,8 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
+#include "RedSquirrelReviewBrief.h"
+#include <algorithm>
 
 using namespace redsquirrel;
 
@@ -106,6 +108,58 @@ TEST(RedSquirrelReview, AFetchedBranchIsReviewedWithoutCheckingItOut)
 		ASSERT_EQ(report.files[0].functions.size(), 1u);   // Stop exists only on feature, read from there
 		EXPECT_EQ(report.files[0].functions[0].name, "Stop");
 		EXPECT_NE(BuildReview(graph, repository.id, repo, "main", 8, "-x").error, "");
+	}
+	RSCore::Instance().Stop();
+	std::filesystem::remove_all(folder);
+}
+
+// The checks a reviewer looks at first, found without a model: a changed signature whose callers sit in
+// files the change leaves alone, a new thread with no lock, no test touched.
+TEST(RedSquirrelReview, ChecksFindAChangedSignatureANewThreadAndNoTest)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_review_checks";
+	std::filesystem::remove_all(folder);
+	const std::filesystem::path repo = folder / "repo";
+	Write(repo / "Axis.cpp", "void Move(int target)\n{\n}\n\nvoid Start()\n{\n}\n");
+	Write(repo / "Home.cpp", "void Move(int target);\n\nvoid Home()\n{\n\tMove(0);\n}\n");
+	Git(repo, { "init", "-q", "-b", "main" });
+	Git(repo, { "config", "user.name", "Test" });
+	Git(repo, { "config", "user.email", "test@example.com" });
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "chore: start" });
+	Git(repo, { "switch", "-q", "-c", "feature" });
+	Write(repo / "Axis.cpp", "void Move(int target, bool fast)\n{\n}\n\nvoid Start()\n{\n\tstd::thread worker([] {});\n\tworker.detach();\n}\n");
+	Git(repo, { "commit", "-q", "-am", "feat(axis): move fast" });
+
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore::Instance().Start(settings);
+	{
+		RSCore& core = RSCore::Instance();
+		const RepositoryRecord repository = core.Repositories().Upsert("demo", ToUtf8(repo));
+		IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+		GraphQueries graph(core.GetDatabase(), 0.4);
+		const ReviewReport report = BuildReview(graph, repository.id, repo);
+		ASSERT_EQ(report.error, "");
+		ASSERT_EQ(report.commits.size(), 1u);
+		EXPECT_EQ(report.commits[0], "feat(axis): move fast");
+		const auto has = [&](const std::string& words) {
+			return std::any_of(report.checks.begin(), report.checks.end(), [&](const ReviewCheck& check) { return check.text.find(words) != std::string::npos; });
+		};
+		EXPECT_TRUE(has("Signature of `Move` changed; 1 caller in a file this change does not touch: Home.cpp:5"));
+		EXPECT_TRUE(has("New thread in `Start`; check: no lock seen"));
+		EXPECT_TRUE(has("No test touched."));
+		EXPECT_FALSE(report.files[0].patch.empty());
+
+		const std::string brief = ReviewBrief(report, { false, true });
+		EXPECT_NE(brief.find("## Found by checks"), std::string::npos);
+		EXPECT_NE(brief.find("```mermaid\nflowchart LR"), std::string::npos);
+		EXPECT_NE(brief.find("## What to send back"), std::string::npos);
+		EXPECT_EQ(brief.find("```diff"), std::string::npos);   // Small leaves the diff out
+		const std::string full = ReviewBrief(report, { true, false });
+		EXPECT_NE(full.find("```diff"), std::string::npos);
+		EXPECT_EQ(full.find("## What to send back"), std::string::npos);
+		EXPECT_NE(ReviewPage(report).find("## To look at"), std::string::npos);
 	}
 	RSCore::Instance().Stop();
 	std::filesystem::remove_all(folder);

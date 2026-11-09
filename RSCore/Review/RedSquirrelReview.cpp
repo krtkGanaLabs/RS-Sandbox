@@ -124,6 +124,28 @@ namespace redsquirrel
 		const GitOutput status = Git(root, { "diff", "--name-status", "-M", from, head });
 		const GitOutput counts = Git(root, { "diff", "--numstat", "-M", from, head });
 		const GitOutput diff = Git(root, { "diff", "--unified=0", "--no-color", "-M", from, head });
+		const GitOutput readable = Git(root, { "diff", "--unified=3", "--no-color", "-M", from, head });
+		std::map<std::string, std::string> patches;   // path -> its part of the readable diff
+		{
+			std::string current;
+			for (const std::string& line : Lines(readable.text))
+			{
+				if (line.rfind("diff --git ", 0) == 0)
+				{
+					const std::size_t to = line.rfind(" b/");
+					current = to == std::string::npos ? std::string() : line.substr(to + 3);
+				}
+				if (!current.empty() && patches[current].size() < kPatchLimit)
+					patches[current] += line + "\n";
+			}
+		}
+		for (const std::string& subject : Lines(Git(root, { "log", "--reverse", "--format=%s", from + ".." + head }).text))
+			if (!subject.empty())
+				report.commits.push_back(subject);
+		{
+			const ProcessResult merged = RunProcess("git", { "merge-tree", "--write-tree", "--quiet", report.base, head }, root);
+			report.mergesCleanly = merged.exitCode == 0 ? 1 : merged.exitCode == 1 ? 0 : -1;
+		}
 		if (!status.ok || !diff.ok)
 		{
 			report.error = "git diff failed: " + Trimmed(status.ok ? diff.text : status.text);
@@ -157,6 +179,7 @@ namespace redsquirrel
 			file.status = code == 'A' ? "added" : code == 'D' ? "deleted" : code == 'R' ? "renamed" : "modified";
 			file.relPath = fields.back();
 			std::tie(file.added, file.removed) = lineCounts[file.relPath];
+			file.patch = patches[file.relPath];
 			if (code != 'D' && IsCode(file.relPath))
 			{
 				// The file as it is on head, parsed here: right even when head is not checked out.
@@ -172,7 +195,28 @@ namespace redsquirrel
 						return range.first <= symbol.span.endLine && range.second >= symbol.span.startLine;
 					});
 					if (touched && inChange.insert(symbol.qualifiedName).second)
-						file.functions.push_back({ symbol.qualifiedName, SymbolKindName(symbol.kind), symbol.span.startLine, symbol.span.endLine, {} });
+					{
+						ReviewFunction function{ symbol.qualifiedName, SymbolKindName(symbol.kind), symbol.span.startLine, symbol.span.endLine, {} };
+						function.signatureChanged = std::any_of(changed.begin(), changed.end(), [&](const std::pair<int, int>& range) {
+							return range.first <= symbol.span.startLine && range.second >= symbol.span.startLine;
+						});
+						const std::vector<std::string> body = Lines(content.text);
+						for (int line = symbol.span.startLine; line <= symbol.span.endLine && line <= static_cast<int>(body.size()); ++line)
+						{
+							const std::string& text = body[static_cast<std::size_t>(line - 1)];
+							for (const char* word : { "lock_guard", "unique_lock", "scoped_lock", "shared_lock", ".lock()", "EnterCriticalSection" })
+								if (text.find(word) != std::string::npos)
+									function.lockSeen = true;
+							const bool added = std::any_of(changed.begin(), changed.end(), [&](const std::pair<int, int>& range) {
+								return range.first <= line && range.second >= line;
+							});
+							if (added)
+								for (const char* word : { "std::thread", "std::jthread", "std::async", "CreateThread", "_beginthreadex", ".detach()" })
+									if (text.find(word) != std::string::npos)
+										function.startsThread = true;
+						}
+						file.functions.push_back(std::move(function));
+					}
 				}
 			}
 			report.files.push_back(std::move(file));
@@ -187,6 +231,45 @@ namespace redsquirrel
 				for (const GraphRow& caller : graph.CallersOf(repositoryId, function.name, callersPerFunction * 2))
 					if (!touchedNames.count(caller.name) && static_cast<int>(function.callers.size()) < callersPerFunction)
 						function.callers.push_back({ caller.name, caller.relPath, caller.line });
+
+		// The checks: what a reviewer looks at first, found without a model.
+		std::set<std::string> changedPaths;
+		bool testTouched = false;
+		for (const ReviewFile& file : report.files)
+		{
+			changedPaths.insert(file.relPath);
+			std::string lower = file.relPath;
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			if (lower.find("test") != std::string::npos)
+				testTouched = true;
+		}
+		for (const ReviewFile& file : report.files)
+			for (const ReviewFunction& function : file.functions)
+			{
+				if (function.signatureChanged)
+				{
+					std::vector<const ReviewCaller*> untouched;
+					for (const ReviewCaller& caller : function.callers)
+						if (!changedPaths.count(caller.relPath))
+							untouched.push_back(&caller);
+					if (!untouched.empty())
+					{
+						std::string places;
+						for (std::size_t index = 0; index < untouched.size() && index < 4; ++index)
+							places += (index > 0 ? ", " : "") + untouched[index]->relPath + ":" + std::to_string(untouched[index]->line);
+						report.checks.push_back({ "watch", "Signature of `" + function.name + "` changed; " + std::to_string(untouched.size()) +
+							(untouched.size() == 1 ? " caller in a file" : " callers in files") + " this change does not touch: " + places,
+							file.relPath, function.startLine });
+					}
+				}
+				if (function.startsThread)
+					report.checks.push_back({ "thread", "New thread in `" + function.name + "`" + (function.lockSeen ? "." : "; check: no lock seen in it."),
+						file.relPath, function.startLine });
+			}
+		if (!report.files.empty() && !testTouched)
+			report.checks.push_back({ "info", "No test touched.", "", 0 });
+		if (report.mergesCleanly == 0)
+			report.checks.push_back({ "watch", "Does not merge cleanly into " + report.base + ".", "", 0 });
 
 		std::ifstream rules(root / ".redsquirrel" / "review.md", std::ios::binary);
 		std::ostringstream text;

@@ -4,6 +4,7 @@
 #include "RedSquirrelReport.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelReview.h"
+#include "RedSquirrelReviewBrief.h"
 
 namespace redsquirrel
 {
@@ -38,7 +39,9 @@ namespace redsquirrel
 			"Prepare a review of the branch: changed files, touched functions, their callers to check, and the team's review rules.",
 			{ { "base", ParameterKind::Text, "Branch or commit to compare with; empty is main, then master", false, "", {}, {}, {} },
 			  { "head", ParameterKind::Text, "Branch to review, e.g. origin/feature/x after a fetch; need not be checked out", false, "HEAD", {}, {}, {} },
-			  { "format", ParameterKind::Choice, "markdown is the .rsreview.md file", false, "markdown", { "markdown", "json" }, {}, {} } },
+			  { "format", ParameterKind::Choice, "markdown is the .rsreview.md file; brief and brief_full are what Copy for agent gives "
+				"(the task, the checks, the call picture, and the page to send back; full adds the diff); page is the review as an Atlas page",
+				false, "markdown", { "markdown", "json", "brief", "brief_full", "page" }, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
 				const ReviewReport report = BuildReview(sources.graph, sources.repositoryId, sources.root, arguments["base"].get<std::string>(), 8,
@@ -47,7 +50,9 @@ namespace redsquirrel
 					return CommandResult::Failed(report.error);
 				CommandResult result;
 				result.data = ReviewToJson(report);
-				result.text = arguments["format"] == "json" ? result.data.dump(1) : ReviewToMarkdown(report);
+				const std::string format = arguments["format"].get<std::string>();
+				result.text = format == "json" ? result.data.dump(1) : format == "brief" ? ReviewBrief(report, { false, true })
+					: format == "brief_full" ? ReviewBrief(report, { true, true }) : format == "page" ? ReviewPage(report) : ReviewToMarkdown(report);
 				return result;
 			} });
 	

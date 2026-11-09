@@ -26,6 +26,9 @@ namespace redsquirrel
 		int startLine = 0;
 		int endLine = 0;
 		std::vector<ReviewCaller> callers;   // outside the change, the places to check
+		bool signatureChanged = false;       // the change touches the function's first line
+		bool startsThread = false;           // an added line hands work to another thread
+		bool lockSeen = false;               // the function takes a lock somewhere
 	};
 
 	struct ReviewFile
@@ -35,6 +38,17 @@ namespace redsquirrel
 		int added = 0;
 		int removed = 0;
 		std::vector<ReviewFunction> functions;
+		std::string patch;   // the file's diff with 3 lines of context, cut at kPatchLimit
+	};
+
+	// Something the checks found, without a model: a changed signature with callers left as they
+	// were, a new thread, no test touched.
+	struct ReviewCheck
+	{
+		std::string tone;     // watch, thread, info
+		std::string text;     // Markdown, `names` in code font
+		std::string relPath;
+		int line = 0;
 	};
 
 	struct ReviewReport
@@ -43,6 +57,9 @@ namespace redsquirrel
 		std::string head;   // short commit
 		std::string branch;
 		std::vector<ReviewFile> files;
+		std::vector<std::string> commits;   // subjects, oldest first
+		std::vector<ReviewCheck> checks;
+		int mergesCleanly = -1;             // 1 clean, 0 conflicts, -1 not known (old git)
 		std::string instructions;   // the team's review rules, from .redsquirrel/review.md
 		std::string error;
 	};
@@ -58,6 +75,7 @@ namespace redsquirrel
 	bool IsSafeRef(const std::string& ref);
 
 	std::string ReviewToMarkdown(const ReviewReport& report);
+	constexpr std::size_t kPatchLimit = 60000;
 	Json ReviewToJson(const ReviewReport& report);
 
 	// "@@ -12,3 +14,5 @@" -> the new-side lines it covers, as [first, last] pairs; for tests.
