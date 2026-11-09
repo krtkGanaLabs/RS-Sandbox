@@ -60,6 +60,7 @@ add_library(RSCore STATIC
     Ado/RedSquirrelAdoDemo.cpp
     Ado/RedSquirrelAdoStore.cpp
     Ado/RedSquirrelAdoSync.cpp
+    Ado/RedSquirrelAdoWebView2.cpp
     Agent/RedSquirrelAgentNodes.cpp
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
@@ -189,6 +190,15 @@ if(NOT WIN32)
 endif()
 if(WIN32)
     target_link_libraries(RSCore PRIVATE winhttp crypt32)   # crypt32: DPAPI for the full activity log
+    # The signed-in Azure DevOps reader (Edge WebView2), when its SDK is in third_party/webview2: the headers in include/
+    # and the static loader in x64/. Without it RedSquirrel builds as before and ADO sync says the reader is not built.
+    set(REDSQUIRREL_WEBVIEW2 "${REDSQUIRREL_THIRD_PARTY}/webview2")
+    if(EXISTS "${REDSQUIRREL_WEBVIEW2}/include/WebView2.h" AND EXISTS "${REDSQUIRREL_WEBVIEW2}/x64/WebView2LoaderStatic.lib")
+        target_compile_definitions(RSCore PRIVATE RS_HAVE_WEBVIEW2)
+        target_include_directories(RSCore SYSTEM PRIVATE "${REDSQUIRREL_WEBVIEW2}/include")
+        target_link_libraries(RSCore PUBLIC "${REDSQUIRREL_WEBVIEW2}/x64/WebView2LoaderStatic.lib" version)
+        message(STATUS "RSCore: Azure DevOps reader with WebView2")
+    endif()
 endif()
 if(MSVC)
     target_compile_options(RSCore PRIVATE /W3 /WX /utf-8)
