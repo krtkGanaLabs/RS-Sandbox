@@ -47,7 +47,7 @@ C++20, no runtime downloads (everything is in `third_party/`), Windows, Linux an
 
 - `RSCore/` – index, retrieval, flows, agents, models, chat, commands, git, review, `rs`, MCP server and client
 - `ui/imgui/` – the ImGui front end; `integration/apace/` – the APACE plugin
-- `docs/RedSquirrel_SourceOfTruth.md` – decisions and status; `docs/engineering/` – threading, commands, CLI, MCP
+- `docs/design/RedSquirrel_SourceOfTruth.md` – decisions and status; `docs/engineering/` – threading, commands, CLI, MCP
 
 ## Conventions
 

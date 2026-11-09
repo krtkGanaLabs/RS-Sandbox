@@ -9,7 +9,7 @@ Runs as a standalone Dear ImGui app, as an APACE plugin, and as `rs` / `rs mcp` 
 - `RSCore/` – the core: index, retrieval, flows, agents, models, chat, commands, `rs` CLI and MCP server.
 - `ui/imgui/` – the ImGui front end (standalone app and APACE plugin), on RSCore.
 - `integration/apace/` – the APACE static plugin.
-- `docs/RedSquirrel_SourceOfTruth.md` – decisions, status and roadmap.
+- `docs/design/RedSquirrel_SourceOfTruth.md` – decisions, status and roadmap.
 
 ## Build (Windows, VS 2026)
 

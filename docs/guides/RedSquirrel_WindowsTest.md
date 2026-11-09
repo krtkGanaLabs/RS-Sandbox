@@ -1,7 +1,7 @@
 # RedSquirrel – Windows functionality test
 
 A checklist for the first full test on Windows (VS 2026, MSVC). Tick each line; write down what failed and the message.
-Type the commands into a console one by one; nothing here is a script file. `docs/RedSquirrel_UIChecklist.md` has the full list of UI elements.
+Type the commands into a console one by one; nothing here is a script file. `docs/progress/RedSquirrel_UIChecklist.md` has the full list of UI elements.
 
 ## 1. Build
 

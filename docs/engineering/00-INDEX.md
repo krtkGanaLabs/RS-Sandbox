@@ -1,6 +1,6 @@
 # RedSquirrel — engineering notes
 
-Load the part you need. The overview, status and roadmap are in `../RedSquirrel_SourceOfTruth.md`.
+Load the part you need. The overview, status and roadmap are in `../design/RedSquirrel_SourceOfTruth.md`.
 
 | File | What is in it | Load it when |
 |---|---|---|

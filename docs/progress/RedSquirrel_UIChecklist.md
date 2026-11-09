@@ -1,7 +1,7 @@
 # RedSquirrel – UI checklist
 
 One line per element. **Placed** = in the right spot and lined up with its neighbours. **Works** = its function is wired to RSCore (offline) or waits for Phase 2 (connected).
-"Linux shot" = checked in the Linux screenshot harness; Windows is the hand check from `RedSquirrel_WindowsTest.md`.
+"Linux shot" = checked in the Linux screenshot harness; Windows is the hand check from `../guides/RedSquirrel_WindowsTest.md`.
 
 Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, Shift+wheel sideways); every sentence wraps at its panel or card edge; card titles show their last part with the full name on hover; switches for on/off, capsules for choices.
 
