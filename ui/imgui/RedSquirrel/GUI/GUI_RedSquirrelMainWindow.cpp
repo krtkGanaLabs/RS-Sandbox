@@ -183,46 +183,74 @@ namespace redsquirrel
 				ImGui::SameLine(0.0f, groupGap * 0.5f);
 				const float x = ImGui::GetCursorScreenPos().x;
 				drawList->AddLine(ImVec2(x, windowPos.y + height * 0.28f), ImVec2(x, windowPos.y + height * 0.72f), ToU32(current.Get(Token::Border)));
+				ImGui::Dummy(ImVec2(1.0f, 1.0f));   // the line is an item, so the second half of the gap comes after it
 				ImGui::SameLine(0.0f, groupGap * 0.5f);
 			};
 
 			// Left: Home, back, forward, then the app and where you are.
 			ImGui::SetCursorPosY(frameY);
 			const bool atHome = showHome && homeActive;
-			if (atHome)
-				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(Mix(current.Get(Token::Surface2), current.Get(Token::Accent), 0.25f)));
-			// Square buttons the bar's height, so the three line up with everything else on it.
-			const ImVec2 square(ImGui::GetFrameHeight(), ImGui::GetFrameHeight());
-			const auto squareButton = [&](const char* icon, const char* id, const char* tip)
+			// One see-through capsule holding Home, back and forward. Home is a round button in the squirrel's own orange,
+			// the arrows sit in round hover spots beside it; the capsule is as tall as the other buttons on the bar.
 			{
-				ImGui::SetCursorPosY(frameY);
-				ImGui::PushID(id);
-				const bool pressed = ImGui::Button(icon, square);
-				ImGui::PopID();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("%s", tip);
-				return pressed;
-			};
-			if (squareButton(ICON_FA_HOUSE, "home", "Home: repositories, search and where you left off"))
-				ShowPlace(4);
-			if (atHome)
-				ImGui::PopStyleColor();
-			ImGui::SameLine(0.0f, gap * 0.4f);
-			ImGui::BeginDisabled(!atlas.CanStep(-1));
-			if (squareButton(ICON_FA_ARROW_LEFT, "back", "Back (Alt+Left)"))
-			{
-				ShowPlace(0);
-				atlas.Step(-1);
+				const float side = ImGui::GetFrameHeight();
+				const float slot = side * 1.12f;
+				const float inset = side * 0.08f;
+				const ImVec2 pillMin(ImGui::GetCursorScreenPos().x, windowPos.y + frameY);
+				const ImVec2 pillMax(pillMin.x + slot * 3.0f + inset * 2.0f, pillMin.y + side);
+				const Rgba surface = current.Get(Token::Surface2);
+				const Rgba line = current.Get(Token::Border);
+				drawList->AddRectFilled(pillMin, pillMax, ToU32(Rgba{ surface.red, surface.green, surface.blue, 0.55f }), side * 0.5f);
+				drawList->AddRect(pillMin, pillMax, ToU32(Rgba{ line.red, line.green, line.blue, 0.7f }), side * 0.5f);
+				struct Segment { const char* icon; const char* id; const char* tip; bool enabled; };
+				const Segment segments[] = {
+					{ ICON_FA_HOUSE, "home", "Home: repositories, search and where you left off", true },
+					{ ICON_FA_ARROW_LEFT, "back", "Back (Alt+Left)", atlas.CanStep(-1) },
+					{ ICON_FA_ARROW_RIGHT, "forward", "Forward (Alt+Right)", atlas.CanStep(1) },
+				};
+				for (int index = 0; index < 3; ++index)
+				{
+					const Segment& segment = segments[index];
+					const ImVec2 at(pillMin.x + inset + slot * static_cast<float>(index), pillMin.y);
+					ImGui::SetCursorScreenPos(at);
+					ImGui::PushID(segment.id);
+					ImGui::BeginDisabled(!segment.enabled);
+					const bool pressed = ImGui::InvisibleButton("##segment", ImVec2(slot, side));
+					ImGui::EndDisabled();
+					ImGui::PopID();
+					const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+					if (hovered)
+						ImGui::SetTooltip("%s", segment.tip);
+					const ImVec2 centre(at.x + slot * 0.5f, at.y + side * 0.5f);
+					const float radius = side * 0.40f;
+					ImU32 ink = ToU32(current.Get(segment.enabled ? Token::Text : Token::TextMuted));
+					if (index == 0)
+					{
+						// The squirrel's fur, brighter while Home is shown or hovered.
+						const float strength = atHome ? 1.0f : hovered ? 0.92f : 0.78f;
+						drawList->AddCircleFilled(centre, radius, IM_COL32(0xE0, 0x62, 0x2A, static_cast<int>(255 * strength)), 24);
+						drawList->AddCircleFilled(ImVec2(centre.x - radius * 0.3f, centre.y - radius * 0.35f), radius * 0.45f,
+							IM_COL32(0xF5, 0x9A, 0x2C, static_cast<int>(90 * strength)), 16);
+						ink = IM_COL32_WHITE;
+					}
+					else if (hovered && segment.enabled)
+						drawList->AddCircleFilled(centre, radius, ToU32(current.Get(Token::Surface1)), 24);
+					const ImVec2 iconSize = ImGui::CalcTextSize(segment.icon);
+					drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ink, segment.icon);
+					if (pressed && segment.enabled)
+					{
+						if (index == 0)
+							ShowPlace(4);
+						else
+						{
+							ShowPlace(0);
+							atlas.Step(index == 1 ? -1 : 1);
+						}
+					}
+				}
+				ImGui::SetCursorScreenPos(ImVec2(pillMax.x, pillMin.y));
+				ImGui::Dummy(ImVec2(0.0f, side));
 			}
-			ImGui::EndDisabled();
-			ImGui::SameLine(0.0f, gap * 0.4f);
-			ImGui::BeginDisabled(!atlas.CanStep(1));
-			if (squareButton(ICON_FA_ARROW_RIGHT, "forward", "Forward (Alt+Right)"))
-			{
-				ShowPlace(0);
-				atlas.Step(1);
-			}
-			ImGui::EndDisabled();
 			divider();
 			ImGui::SetCursorPosY(frameY);
 			ImGui::AlignTextToFramePadding();
