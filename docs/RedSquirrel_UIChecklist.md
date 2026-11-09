@@ -7,7 +7,7 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 
 | Element | Placed | Works | Linux shot | Windows |
 |---|---|---|---|---|
-| **Header** – Home ← → · places Atlas/PR/Memory centred · mode chip, counts, Flows, View, Settings | ✓ | ✓ | ✓ | ☐ |
+| **Header** – Home/back/forward capsule (Home in squirrel orange) · places Atlas/PR/Memory centred · mode chip, counts, Flows, View, Settings | ✓ | ✓ | ✓ | ☐ |
 | **Home** – full window, squirrel, greeting, search, repositories, Go to, Continue | ✓ | ✓ | ✓ | ☐ |
 | **Navigator** – Chats/Files/Projects, repo card, branch row, Solution/Folders tree, archived switch | ✓ | ✓ | ✓ | ☐ |
 | **Companion** – corner slot, phase chip, aura per phase, signals | ✓ | ✓ | ✓ | ☐ |
@@ -19,7 +19,7 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 | **Code viewer** – recent files when empty, colours, outline, jump to line | ✓ | ✓ | ✓ | ☐ |
 | **PR first view** – branch cards, Reviewed lately | ✓ | ✓ | ✓ | ☐ |
 | **PR review** – branch list, Review/Diff/Agent page tabs, Import page, Copy for agent | ✓ | ✓ | ✓ | ☐ |
-| **Side-by-side diff** – wide card, red/green washes, syntax colours, ‹ › per function, sideways scroll | ✓ | ✓ | ✓ | ☐ |
+| **Side-by-side diff** – rounded card, Before/After lanes named by branch, hatched gaps, ‹ › per function, Shift+wheel moves long lines | ✓ | ✓ | ✓ | ☐ |
 | **Review checks** – cards below the diff, auto-build when not built | ✓ | ✓ | ✓ | ☐ |
 | **Memory** – team/personal tree, prompt contexts (header/footer), Atlas notes, Remembered, recent work | ✓ | ✓ | ✓ | ☐ |
 | **Autosave** – line under the Memory tree, survives restart | ✓ | ✓ | ✓ | ☐ |
@@ -27,6 +27,7 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 | **Flows editor** – nodes with kind line, elbow links, Tidy, Save for me / team | ✓ | ✓ | ✓ | ☐ |
 | **Settings page** – Mode & Git, Changes, Appearance, Usage; switches on one edge | ✓ | ✓ | ✓ | ☐ |
 | **Settings → Models / Keys / Local model** | ✓ | Phase 2 | ✓ | ☐ |
+| **Atlas written by a model** – one-time question, one call for the whole repository, Wide/Half/Small cards, file text on open when stale, hidden where empty | ✓ | ✓ (call path unit-tested; live model on Windows) | ✓ | ☐ |
 | **Chat** – empty state with Try cards, mood drives the companion | ✓ | Phase 2 | ✓ | ☐ |
 | **What it did / Trace** | ✓ | Phase 2 | – | ☐ |
 | **Light theme** | ✓ | ✓ | ✓ | ☐ |
