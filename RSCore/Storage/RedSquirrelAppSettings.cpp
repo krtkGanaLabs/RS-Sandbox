@@ -22,6 +22,9 @@ namespace redsquirrel
 			{ "review_on_switch", "Build the review of a branch when you switch to it", { "on", "off" }, "on" },
 			{ "show_model_flows", "Offline, list the flows that need a model (greyed until connected)", { "on", "off" }, "off" },
 			{ "brief_asks_page", "Copy for agent asks the agent for an Atlas page back", { "on", "off" }, "on" },
+			{ "ado_sync", "Azure DevOps (read only): auto (on open and every 5 minutes while the window is used), manual (only on Refresh) "
+				"or off (no browser, nothing leaves this PC; the last copy still shows)", { "auto", "manual", "off" }, "auto" },
+			{ "ado_team", "The Azure DevOps team whose board the PR panel shows; empty is \"<project> Team\"", {}, "" },
 		};
 		return definitions;
 	}

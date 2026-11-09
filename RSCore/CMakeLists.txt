@@ -58,6 +58,8 @@ add_library(RSCore STATIC
     RSCore.cpp
     Ado/RedSquirrelAdo.cpp
     Ado/RedSquirrelAdoDemo.cpp
+    Ado/RedSquirrelAdoStore.cpp
+    Ado/RedSquirrelAdoSync.cpp
     Agent/RedSquirrelAgentNodes.cpp
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp

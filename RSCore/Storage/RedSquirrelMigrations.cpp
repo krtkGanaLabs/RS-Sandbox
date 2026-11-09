@@ -424,6 +424,15 @@ CREATE TABLE IF NOT EXISTS graph_file_hashes (
 -- every delete scanned the whole table: re-parsing llama.cpp into an existing index took 8 minutes, not 17 s.
 CREATE INDEX IF NOT EXISTS idx_symbols_parent ON symbols(parent_symbol_id);
 )sql" },
+			{ "0015_ado_cache.sql", R"sql(
+-- The last Azure DevOps sync per repository (pull requests, threads, policies, the board's stories) as one
+-- JSON copy, so the views, the commands and agents read the same data, also with sync off or offline.
+CREATE TABLE IF NOT EXISTS ado_cache (
+    repo_id    TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
+    snapshot   TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL   -- seconds since 1970, UTC; 0 when no pass completed yet
+);
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()
