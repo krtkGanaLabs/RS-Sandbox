@@ -72,6 +72,9 @@ feed.Draw("##pages");                                                     // UI 
 ## Tool call (for the merge)
 A `ui/show_html` command (Navigate tier, like `show_picture`) with `title`, `html` or `file`, and `source` calls `DreyFeed::Inject` or `InjectFile`, so agents can open pages and pictures as cards. Pages written in rs-html still go to the Atlas grid as before. Drey is for pages and pictures that rs-html takes out or never had, such as SVG and free layout.
 
+## Fixes after step 2
+- **Arrowheads:** markers are found wherever they sit in the picture; `url(#a)`, `url('#a')` and `url( "#a" )` all resolve, in an attribute or in `style`; a marker shape with `context-stroke`, `currentColor` or no fill takes the line's colour; a fill on `<marker>` or a `<g>` inside it is read; `marker-start` is drawn; `markerUnits="userSpaceOnUse"` keeps the marker's own size.
+
 ## Known limits (beta)
 - Only two-colour linear gradients; radial and conic gradients draw as one colour. ImGui uses the largest corner radius for all four corners.
 - Background images stretch to their box (no repeat). Dotted and dashed borders draw solid.

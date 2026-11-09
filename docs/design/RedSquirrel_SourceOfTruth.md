@@ -424,7 +424,8 @@ sequenceDiagram
 | UI, settings, flow and APACE-navigation command sets; activity log packing | planned |
 | Views without AI: code map, impact view, navigator, review helper | done (Atlas, PR review) |
 | Change set: a branch compared symbol by symbol (added, removed, body, signature, bases) with callers, caller paths, tests reaching it, class family, overrides and hand-overs, plus checks without a model; `change_set` command, in `review_changes`, the `.rsreview.md` file and Copy for agent; cards, checks and Tests to run in the PR review | done (Linux); first MSVC build to do |
-| HTML cards from agents (`ui/show_html`, Drey beta on litehtml): free layout, tables, inline SVG drawn as ImGui shapes in the theme's colours, Copy | done (Linux); first MSVC build to do |
+| HTML cards from agents (`ui/show_html`, Drey beta on litehtml): free layout, tables, inline SVG drawn as ImGui shapes in the theme's colours (arrowheads at both ends, quoted marker urls, context colours), Copy | done (Linux); first MSVC build to do |
+| Offline meaning search: name families on one card (best match leads, up to 24 variants, a +N chip lists them); `find_text` at most 4 lines per file; generated eval sets 272/277 (98%) | done |
 | Atlas written by agents (`atlas_slots`, `atlas_write`) into `.redsquirrel/atlas-written.json`, shared through git; home and file pages lead with it | done |
 | Solution reader (.sln, .vcxproj, .filters) for the Solution Explorer | done |
 | Panels on RSCore (repositories, index status, files, code viewer with tree-sitter colours, atlas, memory, pins, working set); models editable in Settings and kept in `app_config`; Python removed | done; undo/redo, git status count and the solution reader wait for the git and solution ports |
