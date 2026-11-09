@@ -1,0 +1,797 @@
+{
+ "repository": "ws",
+ "seed": 202,
+ "wording": 2,
+ "cases": [
+  {
+   "id": "callers-1",
+   "kind": "callers",
+   "question": "who depends on Pill",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "DrawPills"
+   ]
+  },
+  {
+   "id": "callers-2",
+   "kind": "callers",
+   "question": "which functions invoke SaveLayout?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "TEST(RedSquirrelGraphLayout, PinnedNodesStayAndSurviveSaveAndLoad)"
+   ]
+  },
+  {
+   "id": "callers-3",
+   "kind": "callers",
+   "question": "which functions invoke RandomId?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "AddMessage",
+    "Create",
+    "FlowRun",
+    "Remember",
+    "SaveHandoff",
+    "Start"
+   ]
+  },
+  {
+   "id": "callers-4",
+   "kind": "callers",
+   "question": "find the callers for ExportSvg",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "AddViewCommands",
+    "ExplainToHtml",
+    "ReportToMarkdown",
+    "TEST(RedSquirrelGraphLayout, SvgEscapesLabels)"
+   ]
+  },
+  {
+   "id": "callers-5",
+   "kind": "callers",
+   "question": "which functions invoke ExplainToJson?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "AddViewCommands",
+    "Explain",
+    "ReportToMarkdown",
+    "TEST_F(RetrievalTest, ExplainViewsShowCallsImpactAndModulesWithTheirPlaces)"
+   ]
+  },
+  {
+   "id": "callers-6",
+   "kind": "callers",
+   "question": "find the callers for ProviderKindName",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "GetProviders",
+    "ProvidersToJson"
+   ]
+  },
+  {
+   "id": "callers-7",
+   "kind": "callers",
+   "question": "who depends on BuildCommandLine",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "RunProcess",
+    "Start"
+   ]
+  },
+  {
+   "id": "callers-8",
+   "kind": "callers",
+   "question": "find the callers for RefProblem",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "AddGitCommands"
+   ]
+  },
+  {
+   "id": "callers-9",
+   "kind": "callers",
+   "question": "which functions invoke RepositoryOfConversation?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "AddPin",
+    "RemovePin"
+   ]
+  },
+  {
+   "id": "callers-10",
+   "kind": "callers",
+   "question": "find the callers for Review",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "Draw",
+    "DrawSide",
+    "DrawWindows",
+    "OpenKey",
+    "ShowTourScene",
+    "Start"
+   ]
+  },
+  {
+   "id": "callers-11",
+   "kind": "callers",
+   "question": "find the callers for ApplyPlace",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "DrawFile",
+    "Go"
+   ]
+  },
+  {
+   "id": "callers-12",
+   "kind": "callers",
+   "question": "can you tell me who calls Supports",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "Run"
+   ]
+  },
+  {
+   "id": "callees-13",
+   "kind": "callees",
+   "question": "what happens inside OpenTab",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "BaseKey",
+    "Navigate",
+    "Remember"
+   ]
+  },
+  {
+   "id": "callees-14",
+   "kind": "callees",
+   "question": "what happens inside ParametersOf",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "ParameterRange"
+   ]
+  },
+  {
+   "id": "callees-15",
+   "kind": "callees",
+   "question": "trace TEST_F(GitTest, OnlyAPersonOrAnApprovedFlowMayApply)",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "AddGitCommands",
+    "Read",
+    "Run"
+   ]
+  },
+  {
+   "id": "callees-16",
+   "kind": "callees",
+   "question": "what happens inside TakeFromSharedIndex",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "DecodeFacts",
+    "FromUtf8",
+    "LoadSharedIndex",
+    "Log"
+   ]
+  },
+  {
+   "id": "callees-17",
+   "kind": "callees",
+   "question": "what happens inside WritePng",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "Chunk",
+    "Deflate",
+    "PutBig"
+   ]
+  },
+  {
+   "id": "callees-18",
+   "kind": "callees",
+   "question": "what does Providers use",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "AppConfig",
+    "Get",
+    "Instance",
+    "IsRunning",
+    "Log",
+    "ProvidersFromJson",
+    "Settings"
+   ]
+  },
+  {
+   "id": "code-19",
+   "kind": "code",
+   "question": "code of HeaderTone",
+   "any_path": [
+    "ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelWidgets.cpp"
+   ]
+  },
+  {
+   "id": "code-20",
+   "kind": "code",
+   "question": "read me the source of AddIncludes",
+   "any_path": [
+    "RSCore/Index/RedSquirrelResolver.cpp"
+   ]
+  },
+  {
+   "id": "code-21",
+   "kind": "code",
+   "question": "read me the source of DrawSelected",
+   "any_path": [
+    "ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelFlowEditor.cpp"
+   ]
+  },
+  {
+   "id": "code-22",
+   "kind": "code",
+   "question": "where is FileMapFromJson implemented",
+   "any_path": [
+    "RSCore/Overview/RedSquirrelFileMap.cpp"
+   ]
+  },
+  {
+   "id": "code-23",
+   "kind": "code",
+   "question": "where is Expand implemented",
+   "any_path": [
+    "RSCore/Index/RedSquirrelSolution.cpp"
+   ]
+  },
+  {
+   "id": "code-24",
+   "kind": "code",
+   "question": "read me the source of Deflate",
+   "any_path": [
+    "ui/imgui/RedSquirrel/Platform/RedSquirrelPng.cpp"
+   ]
+  },
+  {
+   "id": "meaning-25",
+   "kind": "meaning",
+   "question": "where do we action code",
+   "top": 5,
+   "any_title": [
+    "InlineCodeAction"
+   ]
+  },
+  {
+   "id": "meaning-26",
+   "kind": "meaning",
+   "question": "who handles file card",
+   "top": 5,
+   "any_title": [
+    "DrawFileCard"
+   ]
+  },
+  {
+   "id": "meaning-27",
+   "kind": "meaning",
+   "question": "anything about draw user",
+   "top": 5,
+   "any_title": [
+    "DrawUserBubble"
+   ]
+  },
+  {
+   "id": "meaning-28",
+   "kind": "meaning",
+   "question": "who handles servers remote",
+   "top": 5,
+   "any_title": [
+    "ReadRemoteServers"
+   ]
+  },
+  {
+   "id": "meaning-29",
+   "kind": "meaning",
+   "question": "who handles file part",
+   "top": 5,
+   "any_title": [
+    "FileNamePart"
+   ]
+  },
+  {
+   "id": "meaning-30",
+   "kind": "meaning",
+   "question": "where do we name declarators",
+   "top": 5,
+   "any_title": [
+    "DeclaratorName"
+   ]
+  },
+  {
+   "id": "meaning-31",
+   "kind": "meaning",
+   "question": "anything about side draw",
+   "top": 5,
+   "any_title": [
+    "DrawSide"
+   ]
+  },
+  {
+   "id": "meaning-32",
+   "kind": "meaning",
+   "question": "where do we draw rows",
+   "top": 5,
+   "any_title": [
+    "DrawRows"
+   ]
+  },
+  {
+   "id": "meaning-33",
+   "kind": "meaning",
+   "question": "anything about explain json",
+   "top": 5,
+   "any_title": [
+    "ExplainToJson"
+   ]
+  },
+  {
+   "id": "meaning-34",
+   "kind": "meaning",
+   "question": "who handles folders workspace",
+   "top": 5,
+   "any_title": [
+    "WorkspaceFolder"
+   ]
+  },
+  {
+   "id": "meaning-35",
+   "kind": "meaning",
+   "question": "who handles name key",
+   "top": 5,
+   "any_title": [
+    "KeyForName"
+   ]
+  },
+  {
+   "id": "meaning-36",
+   "kind": "meaning",
+   "question": "anything about faileding picture",
+   "top": 5,
+   "any_title": [
+    "SetPictureFailed"
+   ]
+  },
+  {
+   "id": "meaning-37",
+   "kind": "meaning",
+   "question": "who handles render decision",
+   "top": 5,
+   "any_title": [
+    "DrawFlowDecision"
+   ]
+  },
+  {
+   "id": "meaning-38",
+   "kind": "meaning",
+   "question": "anything about file map from",
+   "top": 5,
+   "any_title": [
+    "FileMapFromJson"
+   ]
+  },
+  {
+   "id": "meaning-39",
+   "kind": "meaning",
+   "question": "anything about setting definitions",
+   "top": 5,
+   "any_title": [
+    "SettingDefinitions"
+   ]
+  },
+  {
+   "id": "meaning-40",
+   "kind": "meaning",
+   "question": "anything about line appends",
+   "top": 5,
+   "any_title": [
+    "AppendLine"
+   ]
+  },
+  {
+   "id": "meaning-41",
+   "kind": "meaning",
+   "question": "who handles stack prompts",
+   "top": 5,
+   "any_title": [
+    "PromptStack"
+   ]
+  },
+  {
+   "id": "meaning-42",
+   "kind": "meaning",
+   "question": "where do we decode facts",
+   "top": 5,
+   "any_title": [
+    "DecodeFacts"
+   ]
+  },
+  {
+   "id": "meaning-43",
+   "kind": "meaning",
+   "question": "where do we start abs",
+   "top": 5,
+   "any_title": [
+    "StartAbs"
+   ]
+  },
+  {
+   "id": "meaning-44",
+   "kind": "meaning",
+   "question": "where do we threading this",
+   "top": 5,
+   "any_title": [
+    "ForThisThread"
+   ]
+  },
+  {
+   "id": "meaning-45",
+   "kind": "meaning",
+   "question": "anything about froming spec",
+   "top": 5,
+   "any_title": [
+    "FromSpec"
+   ]
+  },
+  {
+   "id": "meaning-46",
+   "kind": "meaning",
+   "question": "anything about minimuming level",
+   "top": 5,
+   "any_title": [
+    "MinimumLevel"
+   ]
+  },
+  {
+   "id": "meaning-47",
+   "kind": "meaning",
+   "question": "anything about open flows",
+   "top": 5,
+   "any_title": [
+    "SetOpenFlows"
+   ]
+  },
+  {
+   "id": "meaning-48",
+   "kind": "meaning",
+   "question": "who handles types parameter",
+   "top": 5,
+   "any_title": [
+    "ParameterTypesOf"
+   ]
+  },
+  {
+   "id": "meaning-49",
+   "kind": "meaning",
+   "question": "where do we flow figure",
+   "top": 5,
+   "any_title": [
+    "FigureOfFlow"
+   ]
+  },
+  {
+   "id": "file-50",
+   "kind": "file",
+   "question": "fetch the file RedSquirrelRepositoryStore.cpp please",
+   "any_path": [
+    "RSCore/Storage/RedSquirrelRepositoryStore.cpp"
+   ]
+  },
+  {
+   "id": "file-51",
+   "kind": "file",
+   "question": "give me file RedSquirrelFileMap.cpp",
+   "any_path": [
+    "RSCore/Overview/RedSquirrelFileMap.cpp"
+   ]
+  },
+  {
+   "id": "file-52",
+   "kind": "file",
+   "question": "file RedSquirrelMarkdownTests.cpp details",
+   "any_path": [
+    "ui/imgui/RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp"
+   ]
+  },
+  {
+   "id": "file-53",
+   "kind": "file",
+   "question": "give me file GUI_RedSquirrelThemeRuntime.h",
+   "any_path": [
+    "ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelThemeRuntime.h"
+   ]
+  },
+  {
+   "id": "file-54",
+   "kind": "file",
+   "question": "file RedSquirrelAtlas.h details",
+   "any_path": [
+    "RSCore/Overview/RedSquirrelAtlas.h"
+   ]
+  },
+  {
+   "id": "file-55",
+   "kind": "file",
+   "question": "fetch the file RedSquirrelAtlasWriter.h please",
+   "any_path": [
+    "RSCore/Overview/RedSquirrelAtlasWriter.h"
+   ]
+  },
+  {
+   "id": "family-56",
+   "kind": "family",
+   "question": "who implements HttpTransport",
+   "any_title": [
+    "CurlTransport",
+    "MissingTransport",
+    "RecordedTransport",
+    "WinHttpTransport"
+   ]
+  },
+  {
+   "id": "family-57",
+   "kind": "family",
+   "question": "implementations of FlowNode",
+   "any_title": [
+    "NodeAgent",
+    "NodeApproval",
+    "NodeBranch",
+    "NodeEnd",
+    "NodeStart",
+    "NodeTestListen",
+    "NodeTestStep",
+    "NodeTool"
+   ]
+  },
+  {
+   "id": "family-58",
+   "kind": "family",
+   "question": "which classes extend AxisBase",
+   "any_title": [
+    "GantryAxis",
+    "LinearAxis",
+    "RotaryAxis"
+   ]
+  },
+  {
+   "id": "family-59",
+   "kind": "family",
+   "question": "implementations of RecordedTransport",
+   "any_title": [
+    "HoldingTransport"
+   ]
+  },
+  {
+   "id": "text-60",
+   "kind": "text",
+   "question": "where do we log Unknown repository",
+   "any_path": [
+    "ui/imgui/RedSquirrelBridge.cpp"
+   ]
+  },
+  {
+   "id": "text-61",
+   "kind": "text",
+   "question": "search the code for Open a repository first",
+   "any_path": [
+    "ui/imgui/RedSquirrelBridge.cpp"
+   ]
+  },
+  {
+   "id": "text-62",
+   "kind": "text",
+   "question": "search the code for That file is outside the repository",
+   "any_path": [
+    "ui/imgui/RedSquirrelBridge.cpp"
+   ]
+  },
+  {
+   "id": "text-63",
+   "kind": "text",
+   "question": "where do we log same as Standard",
+   "any_path": [
+    "ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelSettings.cpp"
+   ]
+  },
+  {
+   "id": "text-64",
+   "kind": "text",
+   "question": "search the code for What this repository is",
+   "any_path": [
+    "RSCore/Tests/RedSquirrelAtlasWriterTests.cpp"
+   ]
+  },
+  {
+   "id": "text-65",
+   "kind": "text",
+   "question": "lines with EnterCriticalSection",
+   "any_path": [
+    "RSCore/Review/RedSquirrelReview.cpp"
+   ]
+  },
+  {
+   "id": "story-66",
+   "kind": "story",
+   "question": "please give me the details of US-1733",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-67",
+   "kind": "story",
+   "question": "please give me the details of US-1991",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-68",
+   "kind": "story",
+   "question": "please give me the details of US-1719",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "branch-69",
+   "kind": "branch",
+   "question": "give me the branch backend details",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-70",
+   "kind": "branch",
+   "question": "give me the branch timing details",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-71",
+   "kind": "branch",
+   "question": "get branch main",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-72",
+   "kind": "branch",
+   "question": "get branch master",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "unknown-73",
+   "kind": "unknown",
+   "question": "zzqq wibble",
+   "understood": false
+  },
+  {
+   "id": "unknown-74",
+   "kind": "unknown",
+   "question": "flarn the gubbins",
+   "understood": false
+  }
+ ]
+}

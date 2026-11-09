@@ -1,0 +1,817 @@
+{
+ "repository": "repo2",
+ "seed": 303,
+ "wording": 3,
+ "cases": [
+  {
+   "id": "callers-1",
+   "kind": "callers",
+   "question": "hey, who calls build_object?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "build_node_impl"
+   ]
+  },
+  {
+   "id": "callers-2",
+   "kind": "callers",
+   "question": "hey, who calls ggml_op_can_inplace?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "can_reuse_memory",
+    "ggml_gallocr_allocate_node"
+   ]
+  },
+  {
+   "id": "callers-3",
+   "kind": "callers",
+   "question": "is ggml_compute_forward_silu_back still used",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "ggml_compute_forward"
+   ]
+  },
+  {
+   "id": "callers-4",
+   "kind": "callers",
+   "question": "where does encoded_in_a_row get called",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "check_chained_pack_reader"
+   ]
+  },
+  {
+   "id": "callers-5",
+   "kind": "callers",
+   "question": "is ggml_sycl_flash_attn_ext_onednn still used",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "ggml_sycl_flash_attn_ext"
+   ]
+  },
+  {
+   "id": "callers-6",
+   "kind": "callers",
+   "question": "who triggers test_forward_backward",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "test_backend"
+   ]
+  },
+  {
+   "id": "callers-7",
+   "kind": "callers",
+   "question": "hey, who calls llm_arch_is_recurrent?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "create_memory",
+    "llama_model_is_recurrent",
+    "load_hparams"
+   ]
+  },
+  {
+   "id": "callers-8",
+   "kind": "callers",
+   "question": "is ggml_backend_metal_guid still used",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "ggml_backend_is_metal",
+    "ggml_backend_metal_device_init_backend",
+    "ggml_backend_metal_init"
+   ]
+  },
+  {
+   "id": "callers-9",
+   "kind": "callers",
+   "question": "who triggers mem_idx_stale_set",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "clear",
+    "seq_add",
+    "seq_cp",
+    "seq_div",
+    "seq_keep",
+    "seq_rm",
+    "state_drop",
+    "state_read"
+   ]
+  },
+  {
+   "id": "callers-10",
+   "kind": "callers",
+   "question": "hey, who calls replacePattern?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "format_literal"
+   ]
+  },
+  {
+   "id": "callers-11",
+   "kind": "callers",
+   "question": "where does dsv4_comp_graph_n_stream get called",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "dsv4_build_comp_plan",
+    "dsv4_build_comp_sinfos",
+    "dsv4_build_reserve_comp_plan"
+   ]
+  },
+  {
+   "id": "callers-12",
+   "kind": "callers",
+   "question": "where does ggml_sycl_conv3d_calc_patch_total get called",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "ggml_sycl_op_conv_3d"
+   ]
+  },
+  {
+   "id": "callees-13",
+   "kind": "callees",
+   "question": "walk me through ggml_compute_forward_argsort",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "ggml_compute_forward_argsort_f32"
+   ]
+  },
+  {
+   "id": "callees-14",
+   "kind": "callees",
+   "question": "what runs after dma_sync_write",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "dma_queue_pop",
+    "dma_queue_push"
+   ]
+  },
+  {
+   "id": "callees-15",
+   "kind": "callees",
+   "question": "walk me through dynamic_graph_signature",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "append",
+    "get_model_extra_inputs",
+    "get_model_inputs",
+    "get_model_outputs"
+   ]
+  },
+  {
+   "id": "callees-16",
+   "kind": "callees",
+   "question": "what runs after get_embeddings",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "output_reorder"
+   ]
+  },
+  {
+   "id": "callees-17",
+   "kind": "callees",
+   "question": "what runs after htp_thread_reset",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "atomic_store_explicit"
+   ]
+  },
+  {
+   "id": "callees-18",
+   "kind": "callees",
+   "question": "what runs after ggml_backend_tensor_get",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "get_tensor",
+    "ggml_nbytes"
+   ]
+  },
+  {
+   "id": "code-19",
+   "kind": "code",
+   "question": "show test_single_output_backend_sampler_backend_apply",
+   "any_path": [
+    "tests/test-backend-sampler.cpp"
+   ]
+  },
+  {
+   "id": "code-20",
+   "kind": "code",
+   "question": "the source of ggml_cl_mul_mat_iq3_xxs_dp4a please",
+   "any_path": [
+    "ggml/src/ggml-opencl/ggml-opencl.cpp"
+   ]
+  },
+  {
+   "id": "code-21",
+   "kind": "code",
+   "question": "the source of message_with_tool_calls_and_reasoning please",
+   "any_path": [
+    "tests/test-chat.cpp"
+   ]
+  },
+  {
+   "id": "code-22",
+   "kind": "code",
+   "question": "show me the code for ggml_cl_iq1_s_use_noshuffle",
+   "any_path": [
+    "ggml/src/ggml-opencl/ggml-opencl.cpp"
+   ]
+  },
+  {
+   "id": "code-23",
+   "kind": "code",
+   "question": "the source of apir_new_decoder please",
+   "any_path": [
+    "ggml/src/ggml-virtgpu/backend/shared/apir_cs.h"
+   ]
+  },
+  {
+   "id": "code-24",
+   "kind": "code",
+   "question": "show ggml_compute_forward_win_unpart",
+   "any_path": [
+    "ggml/src/ggml-cpu/ops.cpp"
+   ]
+  },
+  {
+   "id": "meaning-25",
+   "kind": "meaning",
+   "question": "files about servers create",
+   "top": 5,
+   "any_title": [
+    "create_server"
+   ]
+  },
+  {
+   "id": "meaning-26",
+   "kind": "meaning",
+   "question": "code related to dot iq2s",
+   "top": 5,
+   "any_title": [
+    "vec_dot_iq2_xs_q8_1"
+   ]
+  },
+  {
+   "id": "meaning-27",
+   "kind": "meaning",
+   "question": "where is the rows ggml logic",
+   "top": 5,
+   "any_title": [
+    "ggml_cl_set_rows"
+   ]
+  },
+  {
+   "id": "meaning-28",
+   "kind": "meaning",
+   "question": "files about type val length",
+   "top": 5,
+   "any_title": [
+    "gguf_val_type_size"
+   ]
+  },
+  {
+   "id": "meaning-29",
+   "kind": "meaning",
+   "question": "files about ggml inplace",
+   "top": 5,
+   "any_title": [
+    "ggml_add1_inplace"
+   ]
+  },
+  {
+   "id": "meaning-30",
+   "kind": "meaning",
+   "question": "files about size context",
+   "top": 5,
+   "any_title": [
+    "get_ctx_size"
+   ]
+  },
+  {
+   "id": "meaning-31",
+   "kind": "meaning",
+   "question": "code related to compute forward ggml",
+   "top": 5,
+   "any_title": [
+    "ggml_compute_forward_sin"
+   ]
+  },
+  {
+   "id": "meaning-32",
+   "kind": "meaning",
+   "question": "code related to reason unavailable",
+   "top": 5,
+   "any_title": [
+    "unavailable_reason"
+   ]
+  },
+  {
+   "id": "meaning-33",
+   "kind": "meaning",
+   "question": "code related to encodeding index",
+   "top": 5,
+   "any_title": [
+    "encoded_index"
+   ]
+  },
+  {
+   "id": "meaning-34",
+   "kind": "meaning",
+   "question": "files about fp32 half e8m0s",
+   "top": 5,
+   "any_title": [
+    "ggml_e8m0_to_fp32_half"
+   ]
+  },
+  {
+   "id": "meaning-35",
+   "kind": "meaning",
+   "question": "files about chunk mtmd pos",
+   "top": 5,
+   "any_title": [
+    "mtmd_input_chunk_get_n_pos"
+   ]
+  },
+  {
+   "id": "meaning-36",
+   "kind": "meaning",
+   "question": "files about conv1d causaling",
+   "top": 5,
+   "any_title": [
+    "causal_conv1d_dw"
+   ]
+  },
+  {
+   "id": "meaning-37",
+   "kind": "meaning",
+   "question": "code related to extracti128ing lasx",
+   "top": 5,
+   "any_title": [
+    "lasx_extracti128"
+   ]
+  },
+  {
+   "id": "meaning-38",
+   "kind": "meaning",
+   "question": "files about sycls ggml oai",
+   "top": 5,
+   "any_title": [
+    "ggml_sycl_swiglu_oai"
+   ]
+  },
+  {
+   "id": "meaning-39",
+   "kind": "meaning",
+   "question": "where is the norm groups logic",
+   "top": 5,
+   "any_title": [
+    "ggml_cl_group_norm"
+   ]
+  },
+  {
+   "id": "meaning-40",
+   "kind": "meaning",
+   "question": "files about create virtgpu",
+   "top": 5,
+   "any_title": [
+    "create_virtgpu"
+   ]
+  },
+  {
+   "id": "meaning-41",
+   "kind": "meaning",
+   "question": "code related to safe jsoning",
+   "top": 5,
+   "any_title": [
+    "safe_json_to_str"
+   ]
+  },
+  {
+   "id": "meaning-42",
+   "kind": "meaning",
+   "question": "files about value base64",
+   "top": 5,
+   "any_title": [
+    "_base64_value"
+   ]
+  },
+  {
+   "id": "meaning-43",
+   "kind": "meaning",
+   "question": "files about cfging find",
+   "top": 5,
+   "any_title": [
+    "find_cfg"
+   ]
+  },
+  {
+   "id": "meaning-44",
+   "kind": "meaning",
+   "question": "code related to layer forward",
+   "top": 5,
+   "any_title": [
+    "layer_forward"
+   ]
+  },
+  {
+   "id": "meaning-45",
+   "kind": "meaning",
+   "question": "where is the sycl rows float logic",
+   "top": 5,
+   "any_title": [
+    "get_rows_back_sycl_float"
+   ]
+  },
+  {
+   "id": "meaning-46",
+   "kind": "meaning",
+   "question": "files about ggml softplus",
+   "top": 5,
+   "any_title": [
+    "ggml_cl_softplus"
+   ]
+  },
+  {
+   "id": "meaning-47",
+   "kind": "meaning",
+   "question": "code related to fusions ggml",
+   "top": 5,
+   "any_title": [
+    "ggml_vk_count_fusion"
+   ]
+  },
+  {
+   "id": "meaning-48",
+   "kind": "meaning",
+   "question": "files about gemming 8x4",
+   "top": 5,
+   "any_title": [
+    "ggml_gemm_q6_K_8x4_q8_K"
+   ]
+  },
+  {
+   "id": "meaning-49",
+   "kind": "meaning",
+   "question": "where is the make backbone logic",
+   "top": 5,
+   "any_title": [
+    "build_backbone"
+   ]
+  },
+  {
+   "id": "file-50",
+   "kind": "file",
+   "question": "show the header fattn-common.hpp",
+   "any_path": [
+    "ggml/src/ggml-sycl/fattn-common.hpp"
+   ]
+  },
+  {
+   "id": "file-51",
+   "kind": "file",
+   "question": "can i see the file test-col2im-1d.cpp",
+   "any_path": [
+    "tests/test-col2im-1d.cpp"
+   ]
+  },
+  {
+   "id": "file-52",
+   "kind": "file",
+   "question": "pull up the file ggml_tensor.h",
+   "any_path": [
+    "ggml/src/ggml-et/et-kernels/src/ggml_tensor.h"
+   ]
+  },
+  {
+   "id": "file-53",
+   "kind": "file",
+   "question": "show the header lookup-stats.cpp",
+   "any_path": [
+    "examples/lookup/lookup-stats.cpp"
+   ]
+  },
+  {
+   "id": "file-54",
+   "kind": "file",
+   "question": "show the header llada.cpp",
+   "any_path": [
+    "src/models/llada.cpp"
+   ]
+  },
+  {
+   "id": "file-55",
+   "kind": "file",
+   "question": "can i see the file granite-hybrid.cpp",
+   "any_path": [
+    "src/models/granite-hybrid.cpp"
+   ]
+  },
+  {
+   "id": "family-56",
+   "kind": "family",
+   "question": "derived classes of ws_conn",
+   "any_title": [
+    "conn_impl"
+   ]
+  },
+  {
+   "id": "family-57",
+   "kind": "family",
+   "question": "what is built on server_tool",
+   "any_title": [
+    "server_mcp_tool",
+    "server_tool_edit_file",
+    "server_tool_exec_shell_command",
+    "server_tool_file_glob_search",
+    "server_tool_get_info",
+    "server_tool_grep_search",
+    "server_tool_read_file",
+    "server_tool_write_file"
+   ]
+  },
+  {
+   "id": "family-58",
+   "kind": "family",
+   "question": "derived classes of test_dsv4_hc",
+   "any_title": [
+    "test_dsv4_hc_comb",
+    "test_dsv4_hc_post",
+    "test_dsv4_hc_pre"
+   ]
+  },
+  {
+   "id": "family-59",
+   "kind": "family",
+   "question": "derived classes of ctx_test",
+   "any_title": [
+    "case_baseline",
+    "case_comp_padding",
+    "case_multi_seq_split_replay",
+    "case_noalloc",
+    "case_rollback",
+    "case_rollback_bound",
+    "case_seq_cp",
+    "case_seq_cp_scatter",
+    "case_seq_rm_isolated",
+    "case_shared_seq_reserve",
+    "case_state_load",
+    "case_state_partial_size",
+    "case_state_restore_failure",
+    "case_state_restore_fragmented",
+    "case_state_rotation",
+    "case_state_roundtrip"
+   ]
+  },
+  {
+   "id": "family-60",
+   "kind": "family",
+   "question": "what is built on expression",
+   "any_title": [
+    "array_literal",
+    "binary_expression",
+    "blank_expression",
+    "call_expression",
+    "filter_expression",
+    "float_literal",
+    "integer_literal",
+    "keyword_argument_expression",
+    "member_expression",
+    "object_literal",
+    "select_expression",
+    "slice_expression",
+    "spread_expression",
+    "string_literal",
+    "ternary_expression",
+    "test_expression",
+    "unary_expression"
+   ]
+  },
+  {
+   "id": "text-61",
+   "kind": "text",
+   "question": "who logs tagged peg parser",
+   "any_path": [
+    "tests/test-chat-peg-parser.cpp"
+   ]
+  },
+  {
+   "id": "text-62",
+   "kind": "text",
+   "question": "who logs additionalProperties",
+   "any_path": [
+    "tests/test-json-schema-to-grammar.cpp"
+   ]
+  },
+  {
+   "id": "text-63",
+   "kind": "text",
+   "question": "where is the error final tool calls count",
+   "any_path": [
+    "tests/test-chat-peg-parser.cpp"
+   ]
+  },
+  {
+   "id": "text-64",
+   "kind": "text",
+   "question": "find unicode in Python dict strings in the code",
+   "any_path": [
+    "tests/peg-parser/test-python-dict-parser.cpp"
+   ]
+  },
+  {
+   "id": "text-65",
+   "kind": "text",
+   "question": "who logs nested JSON with objects and arrays",
+   "any_path": [
+    "tests/peg-parser/test-json-parser.cpp"
+   ]
+  },
+  {
+   "id": "text-66",
+   "kind": "text",
+   "question": "where is the error New York City, NY",
+   "any_path": [
+    "tests/test-chat-peg-parser.cpp"
+   ]
+  },
+  {
+   "id": "story-67",
+   "kind": "story",
+   "question": "bug 1919 details please",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-68",
+   "kind": "story",
+   "question": "what do we have on ticket 1747",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-69",
+   "kind": "story",
+   "question": "what do we have on ticket 1186",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "branch-70",
+   "kind": "branch",
+   "question": "review branch backend",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-71",
+   "kind": "branch",
+   "question": "review branch timing",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-72",
+   "kind": "branch",
+   "question": "what changed on branch main",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-73",
+   "kind": "branch",
+   "question": "review branch master",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "unknown-74",
+   "kind": "unknown",
+   "question": "zzqq wibble",
+   "understood": false
+  },
+  {
+   "id": "unknown-75",
+   "kind": "unknown",
+   "question": "flarn the gubbins",
+   "understood": false
+  }
+ ]
+}

@@ -1,0 +1,651 @@
+{
+ "repository": "repo2",
+ "seed": 101,
+ "wording": 1,
+ "cases": [
+  {
+   "id": "callers-1",
+   "kind": "callers",
+   "question": "where is ggml_compute_forward_sgn called from",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "ggml_compute_forward_unary"
+   ]
+  },
+  {
+   "id": "callers-2",
+   "kind": "callers",
+   "question": "callers of unicode_byte_to_utf8",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "byte_to_token",
+    "unicode_byte_encoding_process",
+    "unicode_cpt_to_byte_map"
+   ]
+  },
+  {
+   "id": "callers-3",
+   "kind": "callers",
+   "question": "what calls is_global_attn?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "build_sam"
+   ]
+  },
+  {
+   "id": "callers-4",
+   "kind": "callers",
+   "question": "where is render_message_to_json_deepseek_v4_1 called from",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "common_chat_templates_apply_jinja"
+   ]
+  },
+  {
+   "id": "callers-5",
+   "kind": "callers",
+   "question": "callers of common_chat_templates_apply",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "common_chat_format_example",
+    "common_chat_format_single",
+    "common_chat_session",
+    "common_chat_templates_support_enable_thinking",
+    "common_chat_verify_template",
+    "format_input_text",
+    "format_using_common",
+    "llama_completion",
+    "main",
+    "render",
+    "test_chat_json_depth",
+    "test_deepseek_v4_1_message_fields",
+    "test_deepseek_v4_thinking_retention",
+    "test_deepseek_v4_tool_result_ordering",
+    "test_developer_role_to_system_workaround",
+    "test_peg_parser",
+    "test_prompt_parts",
+    "test_template_generation_prompt",
+    "test_template_output_peg_parsers",
+    "test_translate_gemma"
+   ]
+  },
+  {
+   "id": "callers-6",
+   "kind": "callers",
+   "question": "who calls ssm_conv_thread_f32_prefill",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "op_ssm_conv_f32"
+   ]
+  },
+  {
+   "id": "callers-7",
+   "kind": "callers",
+   "question": "where is ggml_gated_linear_attn called from",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "build_graph",
+    "build_rwkv6_time_mix",
+    "ggml_vk_check_results_0"
+   ]
+  },
+  {
+   "id": "callers-8",
+   "kind": "callers",
+   "question": "what calls ggml_hexagon_tensor_set_flags?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "ggml_backend_hexagon_buffer_set_tensor",
+    "ggml_backend_hexagon_buffer_set_tensor_2d",
+    "ggml_backend_hexagon_buffer_set_tensor_n",
+    "ggml_hexagon_tensor_repack",
+    "htp_fusion_tag_graph"
+   ]
+  },
+  {
+   "id": "callees-9",
+   "kind": "callees",
+   "question": "what does estimator call",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "causal_block",
+    "cbx_conv1d",
+    "ggml_concat",
+    "ggml_cont",
+    "ggml_new_tensor_2d",
+    "ggml_repeat",
+    "ggml_reshape_2d",
+    "resnet",
+    "tfm_block"
+   ]
+  },
+  {
+   "id": "callees-10",
+   "kind": "callees",
+   "question": "what functions are called by common_download_run_tasks",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "common_download_file_single",
+    "is_http_status_ok",
+    "string_format"
+   ]
+  },
+  {
+   "id": "callees-11",
+   "kind": "callees",
+   "question": "what functions are called by ggml_opencl_supports_op",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "adreno_e17_compiler_quirks",
+    "get_kernel_workgroup_size",
+    "getenv",
+    "ggml_blck_size",
+    "ggml_cl_iq1_m_use_noshuffle",
+    "ggml_cl_iq1_s_use_noshuffle",
+    "ggml_cl_iq2_s_use_noshuffle",
+    "ggml_cl_iq2_xs_use_noshuffle",
+    "ggml_cl_iq2_xxs_use_noshuffle",
+    "ggml_cl_iq3_s_use_noshuffle",
+    "ggml_cl_iq3_xxs_use_noshuffle",
+    "ggml_cl_iq4_xs_use_noshuffle",
+    "ggml_cl_mul_mat_can_use_fwht",
+    "ggml_cl_q2_0_use_noshuffle",
+    "ggml_cl_q2_k_use_noshuffle",
+    "ggml_cl_q3_k_use_noshuffle",
+    "ggml_get_glu_op",
+    "ggml_get_op_params_i32",
+    "ggml_get_unary_op",
+    "ggml_is_contiguous",
+    "ggml_is_contiguous_1",
+    "ggml_is_contiguous_rows",
+    "ggml_is_quantized",
+    "ggml_op_desc",
+    "ggml_opencl_ensure_fa_f32_f16_prefill_512",
+    "ggml_opencl_ensure_fa_f32_f16_vec_512",
+    "ggml_rope_get_truncate",
+    "ggml_type_size",
+    "load_cl_kernels_argmax",
+    "load_cl_kernels_argsort",
+    "use_adreno_moe_kernels",
+    "use_fa_bin_kernels_prefill"
+   ]
+  },
+  {
+   "id": "callees-12",
+   "kind": "callees",
+   "question": "what does print_input_tensor_info call",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "get_shape",
+    "get_size"
+   ]
+  },
+  {
+   "id": "callees-13",
+   "kind": "callees",
+   "question": "callees of ggml_webgpu_count_equal",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "compute_2d_workgroups",
+    "get_count_equal_pipeline",
+    "ggml_backend_webgpu_build_multi",
+    "ggml_nelements",
+    "ggml_webgpu_make_bind_group_entry",
+    "ggml_webgpu_make_tensor_bind_group_entry",
+    "ggml_webgpu_tensor_binding_overlap",
+    "ggml_webgpu_tensor_buf",
+    "ggml_webgpu_tensor_merged_binding_range",
+    "ggml_webgpu_tensor_merged_element_offset",
+    "ggml_webgpu_tensor_misalignment"
+   ]
+  },
+  {
+   "id": "callees-14",
+   "kind": "callees",
+   "question": "what functions are called by ggml_concat",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "ggml_new_tensor",
+    "ggml_set_op_params_i32"
+   ]
+  },
+  {
+   "id": "code-15",
+   "kind": "code",
+   "question": "show the code of htp_kparams_solve_unary_mul_glu",
+   "any_path": [
+    "ggml/src/ggml-hexagon/htp-kparams.cpp"
+   ]
+  },
+  {
+   "id": "code-16",
+   "kind": "code",
+   "question": "show the code of ggml_backend_metal_reg_init",
+   "any_path": [
+    "ggml/src/ggml-metal/ggml-metal.cpp"
+   ]
+  },
+  {
+   "id": "code-17",
+   "kind": "code",
+   "question": "show me common_init_sampler_from_model",
+   "any_path": [
+    "common/common.cpp"
+   ]
+  },
+  {
+   "id": "code-18",
+   "kind": "code",
+   "question": "show me hvx_clamp_scalar_f32_au",
+   "any_path": [
+    "ggml/src/ggml-hexagon/htp/hvx-arith.h"
+   ]
+  },
+  {
+   "id": "code-19",
+   "kind": "code",
+   "question": "show me k_zero_dst_rows",
+   "any_path": [
+    "ggml/src/ggml-sycl/ggml-sycl.cpp"
+   ]
+  },
+  {
+   "id": "code-20",
+   "kind": "code",
+   "question": "where is ggml_log_impl defined",
+   "any_path": [
+    "ggml/src/ggml.c"
+   ]
+  },
+  {
+   "id": "meaning-21",
+   "kind": "meaning",
+   "question": "which functions handle tensoring name gguf",
+   "top": 5,
+   "any_title": [
+    "gguf_get_tensor_name"
+   ]
+  },
+  {
+   "id": "meaning-22",
+   "kind": "meaning",
+   "question": "where is choice parse tool handled",
+   "top": 5,
+   "any_title": [
+    "parse_tool_choice"
+   ]
+  },
+  {
+   "id": "meaning-23",
+   "kind": "meaning",
+   "question": "which functions handle int8ing mxfp4 codes",
+   "top": 5,
+   "any_title": [
+    "mxfp4_codes_to_int8"
+   ]
+  },
+  {
+   "id": "meaning-24",
+   "kind": "meaning",
+   "question": "which functions handle ggml sycl fill",
+   "top": 5,
+   "any_title": [
+    "ggml_sycl_op_fill"
+   ]
+  },
+  {
+   "id": "meaning-25",
+   "kind": "meaning",
+   "question": "which functions handle term long reset states",
+   "top": 5,
+   "any_title": [
+    "reset_long_term_states"
+   ]
+  },
+  {
+   "id": "meaning-26",
+   "kind": "meaning",
+   "question": "where is delete cursor handled",
+   "top": 5,
+   "any_title": [
+    "delete_at_cursor"
+   ]
+  },
+  {
+   "id": "meaning-27",
+   "kind": "meaning",
+   "question": "where is image weight fits handled",
+   "top": 5,
+   "any_title": [
+    "q4_K_weight_image_fits"
+   ]
+  },
+  {
+   "id": "meaning-28",
+   "kind": "meaning",
+   "question": "which functions handle tiled float f16 repack",
+   "top": 5,
+   "any_title": [
+    "repack_float_to_f16_tiled"
+   ]
+  },
+  {
+   "id": "meaning-29",
+   "kind": "meaning",
+   "question": "which functions handle chunk add canvas",
+   "top": 5,
+   "any_title": [
+    "add_canvas_chunk"
+   ]
+  },
+  {
+   "id": "meaning-30",
+   "kind": "meaning",
+   "question": "where is test reallocation handled",
+   "top": 5,
+   "any_title": [
+    "test_reallocation"
+   ]
+  },
+  {
+   "id": "file-31",
+   "kind": "file",
+   "question": "show me the file htp-ctx.h",
+   "any_path": [
+    "ggml/src/ggml-hexagon/htp/htp-ctx.h"
+   ]
+  },
+  {
+   "id": "file-32",
+   "kind": "file",
+   "question": "show me the file repeat-ops.c",
+   "any_path": [
+    "ggml/src/ggml-hexagon/htp/repeat-ops.c"
+   ]
+  },
+  {
+   "id": "file-33",
+   "kind": "file",
+   "question": "show me the file test-util.cpp",
+   "any_path": [
+    "tests/llama-context/test-util.cpp"
+   ]
+  },
+  {
+   "id": "file-34",
+   "kind": "file",
+   "question": "get me the file rwkv_wkv7_f32.c",
+   "any_path": [
+    "ggml/src/ggml-et/et-kernels/src/rwkv_wkv7_f32.c"
+   ]
+  },
+  {
+   "id": "file-35",
+   "kind": "file",
+   "question": "get me the file simple.cpp",
+   "any_path": [
+    "examples/simple/simple.cpp"
+   ]
+  },
+  {
+   "id": "file-36",
+   "kind": "file",
+   "question": "open file ggml-et-uberkernel-common.h",
+   "any_path": [
+    "ggml/src/ggml-et/ggml-et-uberkernel-common.h"
+   ]
+  },
+  {
+   "id": "family-37",
+   "kind": "family",
+   "question": "subclasses of server_mcp_transport",
+   "any_title": [
+    "server_mcp_stdio"
+   ]
+  },
+  {
+   "id": "family-38",
+   "kind": "family",
+   "question": "which classes derive from ggml_sycl_pool",
+   "any_title": [
+    "ggml_sycl_pool_host",
+    "ggml_sycl_pool_leg",
+    "ggml_sycl_pool_vmm"
+   ]
+  },
+  {
+   "id": "family-39",
+   "kind": "family",
+   "question": "children of gguf_writer_base",
+   "any_title": [
+    "gguf_writer_buf",
+    "gguf_writer_file"
+   ]
+  },
+  {
+   "id": "family-40",
+   "kind": "family",
+   "question": "which classes derive from server_tool",
+   "any_title": [
+    "server_mcp_tool",
+    "server_tool_edit_file",
+    "server_tool_exec_shell_command",
+    "server_tool_file_glob_search",
+    "server_tool_get_info",
+    "server_tool_grep_search",
+    "server_tool_read_file",
+    "server_tool_write_file"
+   ]
+  },
+  {
+   "id": "family-41",
+   "kind": "family",
+   "question": "subclasses of ggml_cann_pool",
+   "any_title": [
+    "ggml_cann_pool_buf",
+    "ggml_cann_pool_buf_prio",
+    "ggml_cann_pool_vmm"
+   ]
+  },
+  {
+   "id": "text-42",
+   "kind": "text",
+   "question": "grep simple min repetition",
+   "any_path": [
+    "tests/test-grammar-llguidance.cpp"
+   ]
+  },
+  {
+   "id": "text-43",
+   "kind": "text",
+   "question": "where is the message Invalid hexadecimal string",
+   "any_path": [
+    "ggml/src/ggml-cpu/spacemit/ime_env.cpp"
+   ]
+  },
+  {
+   "id": "text-44",
+   "kind": "text",
+   "question": "where is the message should not happen",
+   "any_path": [
+    "src/llama-context.cpp"
+   ]
+  },
+  {
+   "id": "text-45",
+   "kind": "text",
+   "question": "grep failed to initialize CPU backend",
+   "any_path": [
+    "src/llama-context.cpp"
+   ]
+  },
+  {
+   "id": "text-46",
+   "kind": "text",
+   "question": "where is the message exclusiveMinimum",
+   "any_path": [
+    "tests/test-grammar-llguidance.cpp"
+   ]
+  },
+  {
+   "id": "text-47",
+   "kind": "text",
+   "question": "grep unexpectedly reached end of buffer",
+   "any_path": [
+    "src/llama-context.cpp"
+   ]
+  },
+  {
+   "id": "story-48",
+   "kind": "story",
+   "question": "details of work item 1246",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-49",
+   "kind": "story",
+   "question": "details of work item 1208",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-50",
+   "kind": "story",
+   "question": "details of work item 1997",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "branch-51",
+   "kind": "branch",
+   "question": "show me the branch backend",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-52",
+   "kind": "branch",
+   "question": "fetch branch timing",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-53",
+   "kind": "branch",
+   "question": "fetch branch main",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-54",
+   "kind": "branch",
+   "question": "fetch branch master",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "unknown-55",
+   "kind": "unknown",
+   "question": "zzqq wibble",
+   "understood": false
+  },
+  {
+   "id": "unknown-56",
+   "kind": "unknown",
+   "question": "flarn the gubbins",
+   "understood": false
+  }
+ ]
+}

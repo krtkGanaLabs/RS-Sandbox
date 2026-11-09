@@ -1,0 +1,763 @@
+{
+ "repository": "ws",
+ "seed": 304,
+ "wording": 3,
+ "cases": [
+  {
+   "id": "callers-1",
+   "kind": "callers",
+   "question": "who triggers DrawChats",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "Draw",
+    "DrawFiles",
+    "DrawSection"
+   ]
+  },
+  {
+   "id": "callers-2",
+   "kind": "callers",
+   "question": "who triggers FileStoryMarkdown",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "DrawSummary",
+    "DrawTab"
+   ]
+  },
+  {
+   "id": "callers-3",
+   "kind": "callers",
+   "question": "hey, who calls RecommendedThreads?",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "DrawLocalModel",
+    "Start",
+    "TEST(RedSquirrelLocalModel, ChecksComeBeforeAnythingStarts)"
+   ]
+  },
+  {
+   "id": "callers-4",
+   "kind": "callers",
+   "question": "who triggers Sha256OfFile",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "CurrentHash",
+    "LocalModelProblem",
+    "ScanRepository",
+    "TEST(RedSquirrelHash, FileHashReadsTheWholeFile)",
+    "TEST(RedSquirrelLocalModel, ChecksComeBeforeAnythingStarts)"
+   ]
+  },
+  {
+   "id": "callers-5",
+   "kind": "callers",
+   "question": "is Review still used",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "Draw",
+    "DrawSide",
+    "DrawWindows",
+    "OpenKey",
+    "ShowTourScene",
+    "Start"
+   ]
+  },
+  {
+   "id": "callers-6",
+   "kind": "callers",
+   "question": "where does BriefWrapper get called",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "AgentCopyButton",
+    "SetBriefWrapper"
+   ]
+  },
+  {
+   "id": "callers-7",
+   "kind": "callers",
+   "question": "where does FunctionDeclarator get called",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "OnFunction",
+    "Visit"
+   ]
+  },
+  {
+   "id": "callers-8",
+   "kind": "callers",
+   "question": "is LoadTrace still used",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "Start"
+   ]
+  },
+  {
+   "id": "callers-9",
+   "kind": "callers",
+   "question": "is HasAny still used",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "ShapedAnswers"
+   ]
+  },
+  {
+   "id": "callers-10",
+   "kind": "callers",
+   "question": "who triggers FromSpec",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "Resolve"
+   ]
+  },
+  {
+   "id": "callers-11",
+   "kind": "callers",
+   "question": "where does Banner get called",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "DrawPage"
+   ]
+  },
+  {
+   "id": "callers-12",
+   "kind": "callers",
+   "question": "who triggers BeginFloatingWindow",
+   "entries": [
+    "callers",
+    "impact",
+    "trace_back",
+    "thread",
+    "unused",
+    "tests"
+   ],
+   "any_title": [
+    "Draw"
+   ]
+  },
+  {
+   "id": "callees-14",
+   "kind": "callees",
+   "question": "step into SaveModels",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "SaveProviders"
+   ]
+  },
+  {
+   "id": "callees-15",
+   "kind": "callees",
+   "question": "what runs after DrawFileChips",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "Get",
+    "Scaled",
+    "Space",
+    "ToVec4",
+    "openFile"
+   ]
+  },
+  {
+   "id": "callees-16",
+   "kind": "callees",
+   "question": "step into FolderPath",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "ChildFolder",
+    "Split"
+   ]
+  },
+  {
+   "id": "callees-17",
+   "kind": "callees",
+   "question": "what runs after PrintHelp",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "List"
+   ]
+  },
+  {
+   "id": "callees-18",
+   "kind": "callees",
+   "question": "walk me through RunOf",
+   "entries": [
+    "callees",
+    "flow",
+    "trace"
+   ],
+   "any_title": [
+    "Find",
+    "Snapshot"
+   ]
+  },
+  {
+   "id": "code-19",
+   "kind": "code",
+   "question": "show Neighbourhood",
+   "any_path": [
+    "RSCore/Retrieval/RedSquirrelGraphQueries.cpp"
+   ]
+  },
+  {
+   "id": "code-21",
+   "kind": "code",
+   "question": "the source of FetchNow please",
+   "any_path": [
+    "RSCore/Git/RedSquirrelGitStatus.cpp"
+   ]
+  },
+  {
+   "id": "code-22",
+   "kind": "code",
+   "question": "the source of IsWritten please",
+   "any_path": [
+    "RSCore/Index/RedSquirrelCppParser.cpp"
+   ]
+  },
+  {
+   "id": "code-23",
+   "kind": "code",
+   "question": "show me the code for DrawSections",
+   "any_path": [
+    "ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelAtlas.cpp"
+   ]
+  },
+  {
+   "id": "code-24",
+   "kind": "code",
+   "question": "show me the code for HashOf",
+   "any_path": [
+    "RSCore/Overview/RedSquirrelProfile.cpp"
+   ]
+  },
+  {
+   "id": "meaning-25",
+   "kind": "meaning",
+   "question": "files about workspace scan",
+   "top": 5,
+   "any_title": [
+    "ScanWorkspace"
+   ]
+  },
+  {
+   "id": "meaning-26",
+   "kind": "meaning",
+   "question": "files about run render",
+   "top": 5,
+   "any_title": [
+    "DrawRun"
+   ]
+  },
+  {
+   "id": "meaning-27",
+   "kind": "meaning",
+   "question": "files about lasting error",
+   "top": 5,
+   "any_title": [
+    "LastError"
+   ]
+  },
+  {
+   "id": "meaning-28",
+   "kind": "meaning",
+   "question": "files about splits last",
+   "top": 5,
+   "any_title": [
+    "SplitLast"
+   ]
+  },
+  {
+   "id": "meaning-29",
+   "kind": "meaning",
+   "question": "code related to fade age",
+   "top": 5,
+   "any_title": [
+    "AgeFade"
+   ]
+  },
+  {
+   "id": "meaning-30",
+   "kind": "meaning",
+   "question": "code related to named functions",
+   "top": 5,
+   "any_title": [
+    "FunctionsNamed"
+   ]
+  },
+  {
+   "id": "meaning-31",
+   "kind": "meaning",
+   "question": "code related to runing find",
+   "top": 5,
+   "any_title": [
+    "FindRun"
+   ]
+  },
+  {
+   "id": "meaning-32",
+   "kind": "meaning",
+   "question": "files about keywords flow",
+   "top": 5,
+   "any_title": [
+    "FlowByKeywords"
+   ]
+  },
+  {
+   "id": "meaning-33",
+   "kind": "meaning",
+   "question": "where is the render family logic",
+   "top": 5,
+   "any_title": [
+    "DrawFamily"
+   ]
+  },
+  {
+   "id": "meaning-34",
+   "kind": "meaning",
+   "question": "where is the declarator name logic",
+   "top": 5,
+   "any_title": [
+    "DeclaratorName"
+   ]
+  },
+  {
+   "id": "meaning-35",
+   "kind": "meaning",
+   "question": "files about scope ~open",
+   "top": 5,
+   "any_title": [
+    "~OpenScope"
+   ]
+  },
+  {
+   "id": "meaning-36",
+   "kind": "meaning",
+   "question": "code related to phase current",
+   "top": 5,
+   "any_title": [
+    "CurrentPhase"
+   ]
+  },
+  {
+   "id": "meaning-37",
+   "kind": "meaning",
+   "question": "files about rowing symbol",
+   "top": 5,
+   "any_title": [
+    "SymbolRow"
+   ]
+  },
+  {
+   "id": "meaning-38",
+   "kind": "meaning",
+   "question": "where is the evaling report logic",
+   "top": 5,
+   "any_title": [
+    "EvalReport"
+   ]
+  },
+  {
+   "id": "meaning-39",
+   "kind": "meaning",
+   "question": "files about picture begin",
+   "top": 5,
+   "any_title": [
+    "SetOpenPicture"
+   ]
+  },
+  {
+   "id": "meaning-40",
+   "kind": "meaning",
+   "question": "files about command tier",
+   "top": 5,
+   "any_title": [
+    "CommandTierName"
+   ]
+  },
+  {
+   "id": "meaning-41",
+   "kind": "meaning",
+   "question": "where is the draw functions logic",
+   "top": 5,
+   "any_title": [
+    "DrawOpenedFunction"
+   ]
+  },
+  {
+   "id": "meaning-42",
+   "kind": "meaning",
+   "question": "files about graph layout",
+   "top": 5,
+   "any_title": [
+    "LayoutGraph"
+   ]
+  },
+  {
+   "id": "meaning-43",
+   "kind": "meaning",
+   "question": "files about building branch",
+   "top": 5,
+   "any_title": [
+    "BuildingBranch"
+   ]
+  },
+  {
+   "id": "meaning-44",
+   "kind": "meaning",
+   "question": "where is the inherits add logic",
+   "top": 5,
+   "any_title": [
+    "AddInherits"
+   ]
+  },
+  {
+   "id": "meaning-45",
+   "kind": "meaning",
+   "question": "where is the chips draw logic",
+   "top": 5,
+   "any_title": [
+    "DrawContextChips"
+   ]
+  },
+  {
+   "id": "meaning-46",
+   "kind": "meaning",
+   "question": "where is the pushs event logic",
+   "top": 5,
+   "any_title": [
+    "PushEvent"
+   ]
+  },
+  {
+   "id": "meaning-47",
+   "kind": "meaning",
+   "question": "code related to branch chips",
+   "top": 5,
+   "any_title": [
+    "DrawBranchChip"
+   ]
+  },
+  {
+   "id": "meaning-48",
+   "kind": "meaning",
+   "question": "files about append picture",
+   "top": 5,
+   "any_title": [
+    "AddPicture"
+   ]
+  },
+  {
+   "id": "meaning-49",
+   "kind": "meaning",
+   "question": "files about slot atlas",
+   "top": 5,
+   "any_title": [
+    "AtlasSlotWords"
+   ]
+  },
+  {
+   "id": "file-50",
+   "kind": "file",
+   "question": "can i see the file GUI_RedSquirrelChat.h",
+   "any_path": [
+    "ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelChat.h"
+   ]
+  },
+  {
+   "id": "file-51",
+   "kind": "file",
+   "question": "show the header RedSquirrelCommandTests.cpp",
+   "any_path": [
+    "RSCore/Tests/RedSquirrelCommandTests.cpp"
+   ]
+  },
+  {
+   "id": "file-52",
+   "kind": "file",
+   "question": "pull up the file RedSquirrelDiffModel.cpp",
+   "any_path": [
+    "ui/imgui/RedSquirrel/Chat/RedSquirrelDiffModel.cpp"
+   ]
+  },
+  {
+   "id": "file-53",
+   "kind": "file",
+   "question": "can i see the file RedSquirrelFlowRun.h",
+   "any_path": [
+    "RSCore/Flow/RedSquirrelFlowRun.h"
+   ]
+  },
+  {
+   "id": "file-54",
+   "kind": "file",
+   "question": "can i see the file RedSquirrelSlicer.h",
+   "any_path": [
+    "RSCore/Retrieval/RedSquirrelSlicer.h"
+   ]
+  },
+  {
+   "id": "file-55",
+   "kind": "file",
+   "question": "can i see the file GUI_RedSquirrelGraphCanvas.h",
+   "any_path": [
+    "ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelGraphCanvas.h"
+   ]
+  },
+  {
+   "id": "family-56",
+   "kind": "family",
+   "question": "derived classes of HttpTransport",
+   "any_title": [
+    "CurlTransport",
+    "MissingTransport",
+    "RecordedTransport",
+    "WinHttpTransport"
+   ]
+  },
+  {
+   "id": "family-57",
+   "kind": "family",
+   "question": "derived classes of FlowNode",
+   "any_title": [
+    "NodeAgent",
+    "NodeApproval",
+    "NodeBranch",
+    "NodeEnd",
+    "NodeStart",
+    "NodeTestListen",
+    "NodeTestStep",
+    "NodeTool"
+   ]
+  },
+  {
+   "id": "family-58",
+   "kind": "family",
+   "question": "derived classes of AxisBase",
+   "any_title": [
+    "GantryAxis",
+    "LinearAxis",
+    "RotaryAxis"
+   ]
+  },
+  {
+   "id": "family-59",
+   "kind": "family",
+   "question": "derived classes of RecordedTransport",
+   "any_title": [
+    "HoldingTransport"
+   ]
+  },
+  {
+   "id": "text-60",
+   "kind": "text",
+   "question": "who logs The server refused",
+   "any_path": [
+    "RSCore/Mcp/RedSquirrelRemoteTools.cpp"
+   ]
+  },
+  {
+   "id": "text-61",
+   "kind": "text",
+   "question": "where is the error where is homing reset handled",
+   "any_path": [
+    "RSCore/Tests/RedSquirrelMeaningSearchTests.cpp"
+   ]
+  },
+  {
+   "id": "text-62",
+   "kind": "text",
+   "question": "who logs Added to the running step",
+   "any_path": [
+    "RSCore/Tests/RedSquirrelFlowTests.cpp"
+   ]
+  },
+  {
+   "id": "text-63",
+   "kind": "text",
+   "question": "who logs no Python to run the fake server",
+   "any_path": [
+    "RSCore/Tests/RedSquirrelRemoteToolsTests.cpp"
+   ]
+  },
+  {
+   "id": "text-64",
+   "kind": "text",
+   "question": "who logs Branch or commit with the change",
+   "any_path": [
+    "RSCore/Command/RedSquirrelGitCommands.cpp"
+   ]
+  },
+  {
+   "id": "text-65",
+   "kind": "text",
+   "question": "who logs Function, class or file it is about",
+   "any_path": [
+    "ui/imgui/RedSquirrel/Core/RedSquirrelUiCommands.cpp"
+   ]
+  },
+  {
+   "id": "story-66",
+   "kind": "story",
+   "question": "what do we have on ticket 1556",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-67",
+   "kind": "story",
+   "question": "bug 1157 details please",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "story-68",
+   "kind": "story",
+   "question": "what do we have on ticket 1381",
+   "entries": [
+    "fetch:story"
+   ]
+  },
+  {
+   "id": "branch-69",
+   "kind": "branch",
+   "question": "what changed on branch backend",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-70",
+   "kind": "branch",
+   "question": "what changed on branch timing",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-71",
+   "kind": "branch",
+   "question": "what changed on branch main",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "branch-72",
+   "kind": "branch",
+   "question": "review branch master",
+   "entries": [
+    "fetch:branch",
+    "review"
+   ]
+  },
+  {
+   "id": "unknown-73",
+   "kind": "unknown",
+   "question": "zzqq wibble",
+   "understood": false
+  },
+  {
+   "id": "unknown-74",
+   "kind": "unknown",
+   "question": "flarn the gubbins",
+   "understood": false
+  }
+ ]
+}
