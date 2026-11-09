@@ -313,7 +313,12 @@ namespace redsquirrel
 		if (centerView && !flow->Nodes().empty() && size.x > 50.0f)
 		{
 			// After opening or tidying: the whole flow in the middle, or its start in the top-left when it is bigger.
-			centerView = false;
+			// Done again for a few frames, while a window that just opened still settles on its size.
+			if (++centerFrames >= 4)
+			{
+				centerView = false;
+				centerFrames = 0;
+			}
 			ImVec2 low(FLT_MAX, FLT_MAX);
 			ImVec2 high(-FLT_MAX, -FLT_MAX);
 			for (const auto& node : flow->Nodes())
@@ -323,7 +328,7 @@ namespace redsquirrel
 			}
 			const float margin = 40.0f;
 			// Fit, but never so small the names cannot be read: a long flow then starts at Start and the rest is a pan away.
-			zoom = std::clamp((std::min)(size.x / (high.x - low.x + margin * 2), size.y / (high.y - low.y + margin * 2)), kZoomReadable, 1.0f);
+			zoom = std::clamp((std::min)(size.x / (high.x - low.x + margin * 2), size.y / (high.y - low.y + margin * 2)), kZoomReadable, 1.4f);
 			const ImVec2 room(size.x / zoom, size.y / zoom);
 			pan.x = high.x - low.x + margin * 2 < room.x ? (room.x - (high.x - low.x)) * 0.5f - low.x : margin - low.x;
 			pan.y = high.y - low.y + margin * 2 < room.y ? (room.y - (high.y - low.y)) * 0.5f - low.y : margin - low.y;

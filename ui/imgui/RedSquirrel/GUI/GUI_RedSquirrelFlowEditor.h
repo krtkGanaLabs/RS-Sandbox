@@ -35,6 +35,7 @@ namespace redsquirrel
 		ImVec2 pan{ 40.0f, 80.0f };
 		float zoom = 1.0f;
 		bool centerView = false;   // put the flow in view on the next frame (after opening or tidying)
+		int centerFrames = 0;
 		NodeId selected = 0;
 		NodeId dragging = 0;
 		NodeId linkFrom = 0;          // a link is being drawn from this node's output pin
