@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 
 #include <array>
 #include <functional>
@@ -167,6 +168,7 @@ namespace redsquirrel
 		void DrawBackgroundTray(const RedSquirrelTheme& theme);
 		std::function<void()> conversationsChanged;
 		std::function<void(const std::string&)> openKey;
+		std::set<std::string> openFamilies;   // meaning cards whose family list is open, as "entry/card"
 		void DrawMeaning(const RedSquirrelTheme& theme, const MeaningAnswer& answer, size_t index);
 		void DrawOfflineChip(const RedSquirrelTheme& theme);
 		// The mode pill at the left of the box: Ask, Build, or one of the flows; on hover, the choices in their colours.

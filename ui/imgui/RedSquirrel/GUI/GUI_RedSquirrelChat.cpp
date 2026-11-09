@@ -1312,6 +1312,45 @@ namespace redsquirrel
 				else if (!found.key.empty() && openKey)
 					openKey(found.key);
 			}
+			// Families: a card that stands for names differing only in words not asked. Its chip lists them; a name opens its page.
+			for (std::size_t card = first; card < last; ++card)
+			{
+				const MeaningCard& found = answer.cards[card];
+				if (found.variants.empty())
+					continue;
+				const std::string familyId = std::to_string(index) + "/" + std::to_string(card);
+				const bool expanded = openFamilies.count(familyId) > 0;
+				ImGui::PushID(static_cast<int>(card) + 70000);
+				const std::string chip = std::string(expanded ? ICON_FA_CHEVRON_DOWN : ICON_FA_LAYER_GROUP) + "  " + found.title + "  +" +
+					std::to_string(found.variants.size());
+				if (ChipButton(theme, chip.c_str()))
+				{
+					if (expanded)
+						openFamilies.erase(familyId);
+					else
+						openFamilies.insert(familyId);
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%zu more names of this family", found.variants.size());
+				if (expanded)
+				{
+					ImGui::Indent(theme.metrics.Scaled(16.0f));
+					for (std::size_t variant = 0; variant < found.variants.size(); ++variant)
+					{
+						const std::string& name = found.variants[variant];
+						if (variant > 0)
+							ImGui::SameLine();
+						if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(name.c_str()).x + theme.metrics.Scaled(32.0f))
+							ImGui::NewLine();
+						ImGui::PushID(static_cast<int>(variant));
+						if (ChipButton(theme, name.c_str()) && openKey)
+							openKey("symbol:" + name);
+						ImGui::PopID();
+					}
+					ImGui::Unindent(theme.metrics.Scaled(16.0f));
+				}
+				ImGui::PopID();
+			}
 			first = last;
 		}
 		if ((answer.cards.empty() || answer.entry == "code" || answer.entry == "fetch:function") && !answer.text.empty() && answer.understood)
