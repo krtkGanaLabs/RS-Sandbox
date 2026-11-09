@@ -36,6 +36,7 @@ namespace redsquirrel
 
 		std::string name;
 		std::string description;
+		std::string section;   // where the flow picker files it: "Git, read only", "Search", ...; empty: the team's or yours
 
 	private:
 		const FlowRegistry& registry;

@@ -8,6 +8,7 @@ namespace redsquirrel
 		Register<NodeEnd>("Flow/End", false);
 		Register<NodeApproval>("Flow/Approval");
 		Register<NodeBranch>("Flow/Branch");
+		Register<NodeValue>("Flow/Value");
 	}
 
 	std::unique_ptr<FlowNode> FlowRegistry::Create(const std::string& type) const
@@ -37,9 +38,44 @@ namespace redsquirrel
 		const bool approved = context.decision == "approved";
 		if (!approved)
 			context.values[Text("noteTo")] = context.decisionNote;
+		else
+			context.values[kApprovedValue] = "yes";   // a step that changes something runs only after this
 		context.decision.clear();
 		context.decisionNote.clear();
 		return approved ? NodeResult(NodeState::Done, kPin1) : NodeResult(NodeState::DoneAlt, kPin2);
+	}
+
+	NodeValue::NodeValue()
+	{
+		AddProperty({ "output", "Writes", PropertyKind::Text, "branch", {}, "The value it writes" });
+		AddProperty({ "text", "Text", PropertyKind::MultilineText, "review/{{question}}", {}, "{{name}} is replaced by that value" });
+	}
+
+	NodeResult NodeValue::Execute(FlowContext& context)
+	{
+		if (Text("output").empty())
+			return "Writes nothing: set Writes";
+		context.values[Text("output")] = FillValues(Text("text"), context.values);
+		return NodeState::Done;
+	}
+
+	std::string FillValues(const std::string& text, const std::map<std::string, std::string>& values)
+	{
+		std::string filled;
+		std::size_t position = 0;
+		for (std::size_t open = text.find("{{"); open != std::string::npos; open = text.find("{{", position))
+		{
+			const std::size_t close = text.find("}}", open + 2);
+			if (close == std::string::npos)
+				break;
+			filled.append(text, position, open - position);
+			const auto found = values.find(text.substr(open + 2, close - open - 2));
+			if (found != values.end())
+				filled += found->second;
+			position = close + 2;
+		}
+		filled.append(text, position, std::string::npos);
+		return filled;
 	}
 
 	NodeBranch::NodeBranch()

@@ -96,6 +96,8 @@ namespace redsquirrel
 		root->InsertEndChild(element);
 		AddText(document, element, "name", flow.name);
 		AddText(document, element, "description", flow.description);
+		if (!flow.section.empty())
+			AddText(document, element, "section", flow.section);
 		XMLElement* nodes = document.NewElement("nodes");
 		element->InsertEndChild(nodes);
 		for (const auto& node : flow.Nodes())
@@ -154,6 +156,7 @@ namespace redsquirrel
 		auto flow = std::make_unique<FlowGraph>(registry);
 		flow->name = TextOf(element, "name");
 		flow->description = TextOf(element, "description");
+		flow->section = TextOf(element, "section");
 		const XMLElement* nodes = element->FirstChildElement("nodes");
 		for (const XMLElement* item = nodes ? nodes->FirstChildElement("item") : nullptr; item; item = item->NextSiblingElement("item"))
 		{

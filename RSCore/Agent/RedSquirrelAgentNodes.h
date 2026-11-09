@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "RedSquirrelFlowGraph.h"
 #include "RedSquirrelFlowRegistry.h"
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelTools.h"
@@ -26,6 +27,8 @@ namespace redsquirrel
 		std::function<void(NodeId node, std::string_view text)> onText;
 		std::function<void(NodeId node, const ToolCall& call, const ToolResult& result)> onToolCall;
 		std::function<void(NodeId node, const TokenUsage& usage)> onUsage;
+		// A fresh copy of a flow by name, for Subflow nodes; empty for an unknown name.
+		std::function<std::unique_ptr<FlowGraph>(const std::string& name)> loadFlow;
 
 		const ChatProvider* Provider(const std::string& name) const;   // empty: the default; a part name: its provider
 	};
@@ -60,6 +63,23 @@ namespace redsquirrel
 		NodeResult Execute(FlowContext& context) override;
 		std::vector<std::string> Problems() const override;
 	};
+
+	// Runs another flow inside one step, on the same thread: the values it reads go in, the values it writes come
+	// back. Steps inside cannot wait for a person, so approvals belong in the outer flow; sub-flows nest up to 4 deep.
+	class NodeSubflow : public FlowNode
+	{
+	public:
+		static constexpr std::string_view typeDescription =
+			"Runs another flow as one step: it reads the listed values (all when empty), runs every step of that flow, and "
+			"hands the listed values back (all when empty). Approvals belong in the outer flow.";
+		static constexpr std::string_view typeSummary = "Runs another flow as one step";
+		NodeSubflow();
+		NodeResult Execute(FlowContext& context) override;
+		std::vector<std::string> Problems() const override;
+	};
+
+	// Runs a flow's steps one after another from Start, without waiting: a step that waits for a person ends it.
+	NodeResult RunFlowInline(FlowGraph& flow, FlowContext& context);
 
 	void RegisterAgentNodes(FlowRegistry& registry);
 

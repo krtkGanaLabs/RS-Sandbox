@@ -1,6 +1,7 @@
 #include "RedSquirrelAgentNodes.h"
 
 #include <algorithm>
+#include <deque>
 
 namespace redsquirrel
 {
@@ -150,6 +151,13 @@ namespace redsquirrel
 		const ToolRegistry* registry = isAction ? services->actions : services->tools;
 		if (registry == nullptr)
 			return ("No tool called '" + Text("tool") + "'");
+		const ToolDefinition* definition = registry->Find(Text("tool"));
+		if (definition != nullptr && definition->changesFiles)
+		{
+			const auto approved = context.values.find(kApprovedValue);
+			if (approved == context.values.end() || approved->second != "yes")
+				return (Text("tool") + " changes the repository; it runs only after a person approved. Put an Approval before this step.");
+		}
 		const ToolResult result = registry->Run(Text("tool"), arguments);
 		if (context.services->onToolCall)
 			context.services->onToolCall(id, { "", Text("tool"), arguments }, result);
@@ -188,9 +196,87 @@ namespace redsquirrel
 		return filled;
 	}
 
+	NodeSubflow::NodeSubflow()
+	{
+		AddProperty({ "flow", "Flow", PropertyKind::Text, "", {}, "The flow to run, by its name" });
+		AddProperty({ "inputs", "Reads", PropertyKind::List, "", {}, "Values handed in; empty hands in all" });
+		AddProperty({ "outputs", "Hands back", PropertyKind::List, "", {}, "Values handed back; empty hands back all" });
+	}
+
+	NodeResult NodeSubflow::Execute(FlowContext& context)
+	{
+		const std::string flowName = Text("flow");
+		if (context.services == nullptr || !context.services->loadFlow)
+			return "Sub-flows need the flow library; run this flow from the chat or the Flows page";
+		if (context.depth >= 4)
+			return ("Sub-flows nest more than 4 deep at " + flowName + "; does a flow run itself?");
+		std::unique_ptr<FlowGraph> inner = context.services->loadFlow(flowName);
+		if (!inner)
+			return ("No flow named " + flowName);
+		FlowContext innerContext;
+		innerContext.cancel = context.cancel;
+		innerContext.steering = context.steering;
+		innerContext.services = context.services;
+		innerContext.depth = context.depth + 1;
+		const std::vector<std::string> inputs = List("inputs");
+		if (inputs.empty())
+			innerContext.values = context.values;
+		for (const std::string& input : inputs)
+			if (const auto found = context.values.find(input); found != context.values.end())
+				innerContext.values[input] = found->second;
+		const NodeResult result = RunFlowInline(*inner, innerContext);
+		if (result.state != NodeState::Done)
+			return (flowName + ": " + result.message);
+		const std::vector<std::string> outputs = List("outputs");
+		for (const auto& [key, value] : innerContext.values)
+			if (outputs.empty() || std::find(outputs.begin(), outputs.end(), key) != outputs.end())
+				context.values[key] = value;
+		return NodeState::Done;
+	}
+
+	std::vector<std::string> NodeSubflow::Problems() const
+	{
+		return (Text("flow").empty() ? std::vector<std::string>{ name + ": no flow chosen" } : std::vector<std::string>{});
+	}
+
+	NodeResult RunFlowInline(FlowGraph& flow, FlowContext& context)
+	{
+		std::deque<NodeId> pending = { kStartNodeId };
+		std::map<NodeId, int> visits;
+		while (!pending.empty())
+		{
+			if (context.Cancelled())
+				return "Stopped";
+			FlowNode* node = flow.Find(pending.front());
+			pending.pop_front();
+			if (node == nullptr)
+				continue;
+			if (++visits[node->id] > node->maxVisits)
+				return (node->name + " ran " + std::to_string(node->maxVisits) + " times; the flow allows no more");
+			NodeResult result = NodeState::Error;
+			try
+			{
+				result = node->Execute(context);
+			}
+			catch (const std::exception& error)
+			{
+				result = NodeResult(std::string("Failed: ") + error.what());
+			}
+			if (result.state == NodeState::Ready)
+				return (node->name + " waits for a person; put approvals in the outer flow");
+			if (result.state != NodeState::Done && result.state != NodeState::DoneAlt)
+				return (node->name + ": " + (result.message.empty() ? std::string("failed") : result.message));
+			for (const NodeLink& connection : node->connections)
+				if (connection.outputPin == result.outputPin)
+					pending.push_back(connection.target);
+		}
+		return NodeState::Done;
+	}
+
 	void RegisterAgentNodes(FlowRegistry& registry)
 	{
 		registry.Register<NodeAgent>("Agent/Agent");
 		registry.Register<NodeTool>("Agent/Tool");
+		registry.Register<NodeSubflow>("Flow/Subflow");
 	}
 }

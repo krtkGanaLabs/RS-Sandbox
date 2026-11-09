@@ -64,6 +64,9 @@ namespace redsquirrel
 			: state(state), outputPin(outputPin), message(std::move(message)), logWarning(logWarning) {}
 	};
 
+	// The value an approval sets when a person approved; steps that change something look for it.
+	inline constexpr const char* kApprovedValue = "_approved";
+
 	// What every node of a run shares: the values nodes hand on (question, plan, diff, answer, ...),
 	// the decision a person made at an approval, and the stop flag.
 	struct FlowContext
@@ -74,6 +77,7 @@ namespace redsquirrel
 		const std::atomic<bool>* cancel = nullptr;
 		SteeringMailbox* steering = nullptr;   // notes sent while the run works; a long node takes them between steps
 		AgentServices* services = nullptr;     // models and tools; flows without agents leave it empty
+		int depth = 0;                         // 0 for a run; one more inside each sub-flow
 
 		bool Cancelled() const { return cancel != nullptr && cancel->load(std::memory_order_acquire); }
 	};

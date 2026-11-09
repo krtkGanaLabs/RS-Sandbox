@@ -58,6 +58,11 @@ namespace redsquirrel
 	public:
 		static constexpr std::string_view typeDescription = "The run starts here with the question.";
 		static constexpr std::string_view typeSummary = "Starts the flow";
+		NodeStart()
+		{
+			AddProperty({ "asks", "Asks for", PropertyKind::Choice, "question", { "question", "branch", "file" },
+				"What the Run box offers: free text, a list of the branches, or a file" });
+		}
 		NodeResult Execute(FlowContext&) override { return NodeState::Done; }
 		std::vector<PinInfo> InputPins() const override { return {}; }
 		bool NeedsPredecessor() const override { return false; }
@@ -85,6 +90,20 @@ namespace redsquirrel
 		NodeResult Execute(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Approved" }, { kPin2, "Rejected" } }; }
 	};
+
+	// Writes a value from a text with {{name}} filled in, e.g. a branch name made from the question.
+	class NodeValue : public FlowNode
+	{
+	public:
+		static constexpr std::string_view typeDescription =
+			"Writes a value: the text, with {{name}} replaced by that value (review/{{question}} makes a branch name from the question).";
+		static constexpr std::string_view typeSummary = "Writes a value from a text";
+		NodeValue();
+		NodeResult Execute(FlowContext& context) override;
+	};
+
+	// The text with every {{name}} replaced by that value as it is (no escaping).
+	std::string FillValues(const std::string& text, const std::map<std::string, std::string>& values);
 
 	// Follows one pin when a value matches, the other when it does not.
 	class NodeBranch : public FlowNode
