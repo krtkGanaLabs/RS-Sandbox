@@ -31,6 +31,8 @@ namespace redsquirrel
 
 	// What a file says about itself: its opening comment (not a licence), or empty.
 	std::string FileHeadline(const std::filesystem::path& root, const std::string& relPath);
+	// False for comments that open a file without describing it: licences, generated-code markers, notes for tools.
+	bool DescribesTheFile(const std::string& comment);
 
 	// One symbol, from its definition when it has one. Empty text when the name is not in the index.
 	SymbolDescription DescribeSymbol(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
