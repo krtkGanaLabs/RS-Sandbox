@@ -22,6 +22,7 @@ namespace redsquirrel
 		static void Load();                   // reads the saved mode (setting model_mode); offline when unset
 		static void SetMode(ModelMode mode);  // saves it; the session rebuilds its models from it
 
+		static bool ChatPanel();       // the chat panel and Chats section: always; offline it answers with meaning search
 		static bool Chat();            // the chat panel, the Chats section, "Ask about" buttons, run traces
 		static bool Flows();           // the flow editor: always; offline it runs the flows that need no model
 		static bool ModelFlows();      // list the flows that need a model: always when connected, offline when shown

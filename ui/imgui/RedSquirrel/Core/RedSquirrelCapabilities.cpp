@@ -31,6 +31,11 @@ namespace redsquirrel
 			WriteSetting(RSCore::Instance().AppConfig(), "model_mode", Name(mode));
 	}
 
+	bool RedSquirrelCapabilities::ChatPanel()
+	{
+		return true;
+	}
+
 	bool RedSquirrelCapabilities::Chat()
 	{
 		return (Mode() == ModelMode::Connected);

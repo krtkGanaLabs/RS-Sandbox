@@ -67,6 +67,15 @@ namespace redsquirrel
 		entries[index].text = std::move(reason);
 	}
 
+	void RedSquirrelChatTimeline::AddMeaning(MeaningAnswer answer)
+	{
+		ChatEntry entry;
+		entry.text = answer.summary;
+		entry.model = "offline meaning search";
+		entry.meaning = std::move(answer);
+		entries.push_back(std::move(entry));
+	}
+
 	void RedSquirrelChatTimeline::AddFinishedReply(std::string text, std::string model)
 	{
 		ChatEntry entry;

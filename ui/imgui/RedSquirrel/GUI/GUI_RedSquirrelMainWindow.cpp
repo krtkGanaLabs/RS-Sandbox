@@ -42,6 +42,7 @@ namespace redsquirrel
 		ShowPlace(4);   // every launch starts at Home
 		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		memoryPanel.SetOpenKey([this](const std::string& key) { OpenKey(key); });
+		chat.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		// Every copied brief carries the prompt contexts, team and personal, and the context cards between the headers and
 		// the brief, so the agent gets them each time.
 		SetBriefWrapper([this](const std::string& brief) { return memoryPanel.Contexts().Apply(WorkState::Instance().ContextBlock() + brief); });
@@ -345,7 +346,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::DrawMenuContents()
 	{
-		if (RedSquirrelCapabilities::Chat())
+		if (RedSquirrelCapabilities::ChatPanel())
 			ImGui::MenuItem(ICON_FA_COMMENTS "  Chat", nullptr, &showChat);
 		ImGui::MenuItem(ICON_FA_FOLDER_TREE "  Navigator", nullptr, &showNavigator);
 		if (ImGui::MenuItem(ICON_FA_MAP "  Side panel (files and Atlas)", nullptr, atlas.Visible()))
@@ -521,7 +522,7 @@ namespace redsquirrel
 		timed("Diff", [&] { diffViewer.Draw(current); });
 		// What shows follows RedSquirrelCapabilities: offline, the chat, run traces and flows are not drawn at all,
 		// and the reader takes the chat's place.
-		const bool withChat = RedSquirrelCapabilities::Chat();
+		const bool withChat = RedSquirrelCapabilities::ChatPanel();
 		const bool placeColours = settings.Appearance().placeColours;   // each place in its own accent
 		if (withChat)
 			tracePanel.Draw(current);
@@ -661,7 +662,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::ShowPlace(int place)
 	{
-		if (place == 5 && RedSquirrelCapabilities::Chat())
+		if (place == 5 && RedSquirrelCapabilities::ChatPanel())
 		{
 			// Connected, the reader is a narrow column beside the chat: Flows takes the centre instead, the Atlas stays.
 			showFlows = true;
@@ -714,7 +715,7 @@ namespace redsquirrel
 		ImGuiID chatNode = dockspaceId;
 		const ImGuiID leftNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Left, 0.20f, nullptr, &chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Navigator", leftNode);
-		if (RedSquirrelCapabilities::Chat())
+		if (RedSquirrelCapabilities::ChatPanel())
 		{
 			const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
@@ -788,7 +789,7 @@ namespace redsquirrel
 			ShowPlace(1);
 			reviewPanel.Review(name);
 		}
-		else if (kind == "chat" && RedSquirrelCapabilities::Chat())
+		else if (kind == "chat" && RedSquirrelCapabilities::ChatPanel())
 			showChat = true;
 		else if (kind == "chat" || kind == "context" || kind == "fact")
 			ShowPlace(2);
@@ -827,7 +828,7 @@ namespace redsquirrel
 		if (bridge.Session().IsOpen() && bridge.Session().Chat().AnyRunning())
 			tasks.push_back({ "A flow is running", MascotHead::Agent, [this]
 			{
-				if (RedSquirrelCapabilities::Chat())
+				if (RedSquirrelCapabilities::ChatPanel())
 					showChat = true;
 				else
 					ShowPlace(2);   // offline the run's result lands in Memory, under Chats
@@ -860,7 +861,7 @@ namespace redsquirrel
 		}
 		const double now = ImGui::GetTime();
 		// The chat's answer comes first (thinking, planning, building, needs you); then the background work.
-		const MascotMood chatMood = RedSquirrelCapabilities::Chat() ? chat.Mood() : MascotMood::Idle;
+		const MascotMood chatMood = RedSquirrelCapabilities::ChatPanel() ? chat.Mood() : MascotMood::Idle;
 		const MascotMood mood = chatMood != MascotMood::Idle && chatMood != MascotMood::Done ? chatMood
 			: failed ? MascotMood::Failed : waiting ? MascotMood::Waiting : working ? MascotMood::Building
 			: companionWasBusy || chatMood == MascotMood::Done ? MascotMood::Done

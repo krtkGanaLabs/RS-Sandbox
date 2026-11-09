@@ -475,7 +475,7 @@ namespace redsquirrel
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			// Below the repository: its solution, or the chats about it. The chats and how they are kept change what
 			// the other panels show, so they sit here beside the code rather than in a tab of their own.
-			if (RedSquirrelCapabilities::Chat())
+			if (RedSquirrelCapabilities::ChatPanel())
 			{
 				static const char* const kBelow[] = { ICON_FA_CUBES "  Solution", ICON_FA_COMMENTS "  Chats" };
 				int below = chatsBelow ? 1 : 0;
@@ -521,7 +521,7 @@ namespace redsquirrel
 					code.Open(node.relPath);
 				if (showInAtlas && node.indexed && ImGui::MenuItem(ICON_FA_MAP "  Show in Atlas"))
 					showInAtlas(node.relPath);
-				if (RedSquirrelCapabilities::Chat() && ImGui::MenuItem(ICON_FA_COMMENTS "  Ask about this file"))
+				if (RedSquirrelCapabilities::ChatPanel() && ImGui::MenuItem(ICON_FA_COMMENTS "  Ask about this file"))
 					chat.Prefill("Explain what " + node.relPath + " does and how it fits in.");
 				if (RedSquirrelCapabilities::Chat() && ImGui::MenuItem(ICON_FA_THUMBTACK "  Pin to chat"))
 					chat.PinFile(node.relPath);
@@ -643,7 +643,7 @@ namespace redsquirrel
 		{
 			// Chats | Files | Memory, as in the design; Files holds the projects and the tree. Offline there are no
 			// chats, so the side bar starts at Files.
-			if (!RedSquirrelCapabilities::Chat() && active == NavigatorSection::Chats)
+			if (!RedSquirrelCapabilities::ChatPanel() && active == NavigatorSection::Chats)
 				active = NavigatorSection::Explorer;
 			// One side bar, no tabs: the repository (its picker lists every project and opens new ones), its branch, then
 			// its solution or, connected, its chats. Projects and a separate Chats tab said the same things twice.
@@ -690,7 +690,7 @@ namespace redsquirrel
 
 		for (size_t sectionIndex = 0; sectionIndex < poppedOut.size(); ++sectionIndex)
 		{
-			if (!poppedOut[sectionIndex] || (!RedSquirrelCapabilities::Chat() && static_cast<NavigatorSection>(sectionIndex) == NavigatorSection::Chats))
+			if (!poppedOut[sectionIndex] || (!RedSquirrelCapabilities::ChatPanel() && static_cast<NavigatorSection>(sectionIndex) == NavigatorSection::Chats))
 				continue;
 			const std::string title = std::string(kSectionIcons[sectionIndex]) + "  " + kSectionNames[sectionIndex] + "###RedSquirrel/" + kSectionNames[sectionIndex];
 			if (focusWindow == std::string(kSectionNames[sectionIndex]) + "###RedSquirrel/" + kSectionNames[sectionIndex])

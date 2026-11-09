@@ -30,7 +30,7 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		session.ApplyModelMode();
 		EXPECT_EQ(session.Flows().size(), 4u);   // Ask, Build, Review and the offline Review page
 		EXPECT_EQ(session.ProviderNames(), std::vector<std::string>{ "Claude" });
-		EXPECT_EQ(session.Commands().List("code").size(), 10u);   // users included
+		EXPECT_EQ(session.Commands().List("code").size(), 11u);   // users and "ask" included
 		EXPECT_EQ(session.Quick(), nullptr);   // no quick model until one is chosen
 		session.SetQuickModel("Claude");
 		ASSERT_NE(session.Quick(), nullptr);

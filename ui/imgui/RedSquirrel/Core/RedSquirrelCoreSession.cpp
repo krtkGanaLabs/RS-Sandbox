@@ -79,6 +79,7 @@ namespace redsquirrel
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");   // the notebook line runs flows too
+		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root });
 		AddUiCommands(*commands, uiRequests, root);
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
@@ -217,6 +218,23 @@ namespace redsquirrel
 	{
 		if (chat)
 			chat->SetModelParts({ { "small", QuickModelName() }, { "standard", std::string() }, { "strong", StrongModelName() } });
+	}
+
+	MeaningAnswer RedSquirrelCoreSession::AskOffline(const std::string& question) const
+	{
+		if (!commands)
+			return MeaningAnswer{ question, "", "", "Open a repository first.", {}, "", "", {}, "", false };
+		const CommandResult result = commands->Run("ask", { { "question", question } }, CommandCaller{ "chat:offline", CommandTier::Navigate, {}, {} });
+		if (!result.error.empty())
+			return MeaningAnswer{ question, "", "", result.error, {}, "", "", {}, "", false };
+		return MeaningAnswerFromJson(result.data);
+	}
+
+	std::filesystem::path RedSquirrelCoreSession::PersonalPhrasebook() const
+	{
+		const std::filesystem::path data = RSCore::Instance().IsRunning() ? RSCore::Instance().Settings().storage.databaseFile.parent_path()
+			: DefaultDataFolder();
+		return (data / "phrasebook.json");
 	}
 
 	PromptContextStore RedSquirrelCoreSession::Contexts() const

@@ -1035,7 +1035,7 @@ namespace redsquirrel
 					GoTo(page.relPath, page.kind == "function" ? "fn:" + page.name : "code:" + std::to_string(page.line));
 			}
 			const std::string question = "Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.";
-			if (RedSquirrelCapabilities::Chat())
+			if (RedSquirrelCapabilities::ChatPanel())
 			{
 				ImGui::SameLine();
 				if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))

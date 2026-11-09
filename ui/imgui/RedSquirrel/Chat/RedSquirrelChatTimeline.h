@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "RedSquirrelExplainView.h"
+#include "RedSquirrelMeaningSearch.h"
 
 #include "RedSquirrelTheme.h"
 
@@ -53,6 +54,7 @@ namespace redsquirrel
 		std::optional<PendingDecision> decision;
 		bool isPicture = false;            // a picture of the code; text says what while it is drawn
 		std::optional<ExplainView> picture;
+		std::optional<MeaningAnswer> meaning;   // offline meaning search: answered from the index, drawn as cards
 	};
 
 	// The conversation as the chat shows it. No ImGui, no JSON: the GUI feeds it
@@ -67,6 +69,7 @@ namespace redsquirrel
 		void SetPicture(size_t index, ExplainView view);
 		void SetPictureFailed(size_t index, std::string reason);
 		void AddFinishedReply(std::string text, std::string model);   // from saved history
+		void AddMeaning(MeaningAnswer answer);
 		void Clear();
 		void BeginReply(std::string model);
 		void OnStage(std::string_view node, std::string detail);

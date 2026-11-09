@@ -59,6 +59,10 @@ namespace redsquirrel
 		void SetCodeFont(ImFont* font) { codeFont = font; }
 		// Puts a question into the input for the person to edit and send.
 		void Prefill(const std::string& text);
+		// Opens what an offline answer's card is about ("symbol:x", "file:y", "module:z") in the Atlas and the side bar.
+		void SetOpenKey(std::function<void(const std::string&)> open) { openKey = std::move(open); }
+		// Offline (no model): the question answered from the index, as cards. Also what Send does offline.
+		void AskOffline(const std::string& question);
 		// Gives a file to the current conversation as context.
 		void PinFile(const std::string& relPath);
 		// Where a citation chip opens its file.
@@ -99,7 +103,7 @@ namespace redsquirrel
 		// are taken once per frame, so the chat never waits for them.
 		struct QuickResult
 		{
-			std::string kind;   // "title" or "flow"
+			std::string kind;   // "title", "flow" or "meaning" (the answer as JSON)
 			std::string conversationId;
 			std::string question;
 			std::string answer;
@@ -162,6 +166,13 @@ namespace redsquirrel
 		std::function<std::vector<BackgroundTask>()> backgroundTasks;
 		void DrawBackgroundTray(const RedSquirrelTheme& theme);
 		std::function<void()> conversationsChanged;
+		std::function<void(const std::string&)> openKey;
+		void DrawMeaning(const RedSquirrelTheme& theme, const MeaningAnswer& answer, size_t index);
+		void DrawOfflineChip(const RedSquirrelTheme& theme);
+		size_t teaching = static_cast<size_t>(-1);   // the not-understood answer whose Teach form is open
+		int teachCommand = 0;
+		std::array<char, 128> teachSubject{};
+		std::string teachMessage;
 		ImFont* codeFont = nullptr;
 		std::map<size_t, PlanView> plans;                                   // by timeline entry
 		std::unordered_map<std::string, std::vector<DiffFile>> diffs;      // by proposal id

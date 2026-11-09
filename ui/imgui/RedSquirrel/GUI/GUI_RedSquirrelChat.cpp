@@ -7,6 +7,8 @@
 #include <sstream>
 
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelMarkdown.h"
+#include "RedSquirrelCapabilities.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelShare.h"
@@ -98,6 +100,8 @@ namespace redsquirrel
 			{
 				if (message.role == "user")
 					timeline.AddUserMessage(message.content);
+				else if (message.role == "meaning")
+					timeline.AddMeaning(MeaningAnswerFromJson(Json::parse(message.content, nullptr, false)));
 				else
 					timeline.AddFinishedReply(message.content, "");
 			}
@@ -163,6 +167,11 @@ namespace redsquirrel
 			timeline.AddNotice(sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
 			return;
 		}
+		if (!RedSquirrelCapabilities::Chat())
+		{
+			AskOffline(question);   // no model: the index answers, as cards
+			return;
+		}
 		std::fill(input.begin(), input.end(), '\0');
 		scrollToBottom = true;
 		const std::shared_ptr<const QuickModel> quick = session.Quick();
@@ -185,6 +194,24 @@ namespace redsquirrel
 		}
 	}
 
+	void GUI_RedSquirrelChat::AskOffline(const std::string& question)
+	{
+		if (question.empty() || !session.IsOpen())
+			return;
+		std::fill(input.begin(), input.end(), '\0');
+		scrollToBottom = true;
+		if (conversationId.empty())
+		{
+			conversationId = session.Conversations().Create(session.RepositoryId(), TitleFallback(question)).id;
+			if (conversationsChanged)
+				conversationsChanged();
+		}
+		timeline.AddUserMessage(question);
+		session.Conversations().AddMessage(conversationId, "user", question);
+		// Off the UI thread: the ranker reads every name once per index, which takes a moment the first time.
+		RunQuick([this, id = conversationId, question] { return QuickResult{ "meaning", id, question, MeaningAnswerToJson(session.AskOffline(question)).dump() }; });
+	}
+
 	void GUI_RedSquirrelChat::RunQuick(std::function<QuickResult()> task)
 	{
 		for (auto done = quickTasks.begin(); done != quickTasks.end();)   // drop the finished ones
@@ -205,7 +232,20 @@ namespace redsquirrel
 		}
 		for (const QuickResult& result : results)
 		{
-			if (result.kind == "title" && session.IsOpen())
+			if (result.kind == "meaning" && session.IsOpen())
+			{
+				session.Conversations().AddMessage(result.conversationId, "meaning", result.answer);
+				if (result.conversationId != conversationId)
+					continue;   // kept with its chat; shown when that chat is opened
+				MeaningAnswer answer = MeaningAnswerFromJson(Json::parse(result.answer, nullptr, false));
+				const std::string picture = answer.picture;
+				const std::string target = answer.pictureTarget;
+				timeline.AddMeaning(std::move(answer));
+				if (!picture.empty())
+					RequestPicture(picture, target, 2);   // the picture beside the cards, drawn from the index too
+				scrollToBottom = true;
+			}
+			else if (result.kind == "title" && session.IsOpen())
 			{
 				session.Conversations().Rename(result.conversationId, result.answer);
 				if (conversationsChanged)
@@ -608,6 +648,8 @@ namespace redsquirrel
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_CLOCK_ROTATE_LEFT "  %s", entries[index].text.c_str());
 			else if (entries[index].fromUser)
 				DrawUserBubble(theme, entries[index]);
+			else if (entries[index].meaning)
+				DrawMeaning(theme, *entries[index].meaning, index);
 			else
 				DrawReply(theme, entries[index], index);
 		}
@@ -1120,10 +1162,14 @@ namespace redsquirrel
 		ImGui::PopStyleColor();
 		if (input[0] == '\0' && !focusedInput)
 			ImGui::GetWindowDrawList()->AddText(ImGui::GetItemRectMin(), ToU32(theme.Get(Token::TextMuted)),
-				repoId.empty() ? "Open a repository to ask about it" : "Ask about the code, or say what to build...");
+				repoId.empty() ? "Open a repository to ask about it" : RedSquirrelCapabilities::Chat() ? "Ask about the code, or say what to build..."
+				: "Ask about the code: who calls, where is, what breaks, where is X handled...");
 
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + padding * 0.5f);
-		DrawPickers(theme);
+		if (RedSquirrelCapabilities::Chat())
+			DrawPickers(theme);
+		else
+			DrawOfflineChip(theme);   // no flows or models offline: what answers instead
 
 		const bool busy = timeline.IsBusy();
 		if (!busy)
@@ -1170,5 +1216,149 @@ namespace redsquirrel
 			Send();
 			focusInput = true;
 		}
+	}
+
+	// The composer's line offline: no flow or model to pick, so it says what answers instead.
+	void GUI_RedSquirrelChat::DrawOfflineChip(const RedSquirrelTheme& theme)
+	{
+		const char* label = ICON_FA_MAGNIFYING_GLASS "  Offline meaning search";
+		const ImVec2 size = ImGui::CalcTextSize(label);
+		const float height = ImGui::GetFrameHeight();
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + size.x + theme.metrics.Space(3) * 2.0f, min.y + height);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Success), 0.18f)), height * 0.5f);
+		drawList->AddText(ImVec2(min.x + theme.metrics.Space(3), min.y + (height - size.y) * 0.5f), ToU32(theme.Get(Token::Success)), label);
+		ImGui::Dummy(ImVec2(max.x - min.x, height));
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("No model: questions are answered from the index (names, calls, files, docs). Ask \"help\" for what it understands.");
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("answered from the index, nothing leaves this PC");
+	}
+
+	// An offline answer: a chip saying where it came from, the summary, the cards by group, then questions to ask next.
+	// Every card opens its page in the Atlas and its file in the side bar; a question card asks itself.
+	void GUI_RedSquirrelChat::DrawMeaning(const RedSquirrelTheme& theme, const MeaningAnswer& answer, size_t index)
+	{
+		ImGui::PushID(static_cast<int>(index) + 50000);
+		const float width = ImGui::GetContentRegionAvail().x;
+		{
+			const std::string label = std::string(ICON_FA_MAGNIFYING_GLASS "  ") + (!answer.understood ? "not understood yet"
+				: answer.entry == "meaning" ? "by meaning" : "answered from the index");
+			const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+			const float height = ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			ImGui::GetWindowDrawList()->AddRectFilled(min, ImVec2(min.x + size.x + theme.metrics.Scaled(20.0f), min.y + height),
+				ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Success), 0.16f)), height * 0.5f);
+			ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + theme.metrics.Scaled(10.0f), min.y + theme.metrics.Scaled(3.0f)), ToU32(theme.Get(Token::Success)),
+				label.c_str());
+			ImGui::Dummy(ImVec2(size.x + theme.metrics.Scaled(20.0f), height));
+		}
+		if (!answer.summary.empty())
+			DrawMarkdown(theme, ParseMarkdown(answer.summary), width, codeFont);
+		ImGui::Spacing();
+
+		// The cards, in the groups the command gave them (Callers, Derived, Files, ...).
+		std::size_t first = 0;
+		while (first < answer.cards.size())
+		{
+			std::size_t last = first;
+			while (last < answer.cards.size() && answer.cards[last].group == answer.cards[first].group)
+				++last;
+			if (!answer.cards[first].group.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", answer.cards[first].group.c_str());
+			std::vector<GridCard> cards;
+			for (std::size_t card = first; card < last; ++card)
+			{
+				const MeaningCard& found = answer.cards[card];
+				cards.push_back({ found.title, found.kind, found.detail, "", found.kind == "question" ? Token::Accent : Token::Border, {} });
+			}
+			const int clicked = CardGrid(theme, ("##meaning" + std::to_string(first)).c_str(), cards, 230.0f, codeFont);
+			if (clicked >= 0)
+			{
+				const MeaningCard& found = answer.cards[first + static_cast<std::size_t>(clicked)];
+				if (found.key.rfind("ask:", 0) == 0)
+					Prefill(found.key.substr(4));
+				else if (!found.key.empty() && openKey)
+					openKey(found.key);
+			}
+			first = last;
+		}
+		if (answer.cards.empty() && !answer.text.empty() && answer.understood)
+		{
+			if (BeginFlatCard(theme, "##meaningText"))
+			{
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				ImGui::TextUnformatted(answer.text.c_str());
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+			}
+			EndFlatCard();
+		}
+
+		// What to ask next, one click each.
+		for (std::size_t next = 0; next < answer.next.size(); ++next)
+		{
+			if (next > 0)
+				ImGui::SameLine();
+			if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(answer.next[next].c_str()).x + theme.metrics.Scaled(40.0f))
+				ImGui::NewLine();
+			ImGui::PushID(static_cast<int>(next));
+			if (ImGui::SmallButton((ICON_FA_ARROW_RIGHT "  " + answer.next[next]).c_str()))
+				AskOffline(answer.next[next]);
+			ImGui::PopID();
+		}
+
+		// Not understood: teach it once. The question becomes a shape with its subject as {x}.
+		if (!answer.understood)
+		{
+			if (teaching != index && ImGui::Button(ICON_FA_GRADUATION_CAP "  Teach this question"))
+			{
+				teaching = index;
+				teachSubject[0] = '\0';
+				teachMessage.clear();
+			}
+			if (teaching == index && BeginFlatCard(theme, "##teach"))
+			{
+				static const char* const kLabels[] = { "who calls it", "what it calls", "find the name", "find the text", "search the docs",
+					"its class family", "what the file holds", "who reads or writes it", "by meaning" };
+				static const char* const kCommands[] = { "callers", "callees", "search_symbols", "find_text", "search_docs", "class_hierarchy",
+					"file_overview", "users", "meaning" };
+				static const char* const kArguments[] = { "symbol", "symbol", "query", "pattern", "query", "class", "path", "symbol", "" };
+				static const char* const kSlots[] = { "symbol", "symbol", "text", "text", "text", "class", "file", "symbol", "topic" };
+				TextDisabledWrapped("When I ask \"%s\", answer with", answer.question.c_str());
+				ImGui::SetNextItemWidth(theme.metrics.Scaled(240.0f));
+				ImGui::Combo("##teachCommand", &teachCommand, kLabels, 9);
+				ImGui::TextUnformatted("The name or words in the question it is about (left empty: none)");
+				ImGui::SetNextItemWidth(-1.0f);
+				ImGui::InputText("##teachSubject", teachSubject.data(), teachSubject.size());
+				if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save to my phrasebook"))
+				{
+					std::string pattern;
+					for (const char letter : answer.question)
+						pattern.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(letter))));
+					while (!pattern.empty() && (pattern.back() == '?' || pattern.back() == ' ' || pattern.back() == '.'))
+						pattern.pop_back();
+					std::string subject(teachSubject.data());
+					std::transform(subject.begin(), subject.end(), subject.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+					if (const std::size_t at = subject.empty() ? std::string::npos : pattern.find(subject); at != std::string::npos)
+						pattern.replace(at, subject.size(), "{x}");
+					const bool withSubject = pattern.find("{x}") != std::string::npos;
+					teachMessage = Phrasebook::Teach(session.PersonalPhrasebook(), pattern, kCommands[teachCommand], withSubject ? kArguments[teachCommand] : "",
+						withSubject ? kSlots[teachCommand] : "none") ? "Saved. Ask it again." : "Could not save the phrasebook.";
+				}
+				if (!teachMessage.empty())
+				{
+					ImGui::SameLine();
+					TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", teachMessage.c_str());
+				}
+			}
+			if (teaching == index)
+				EndFlatCard();
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		ImGui::PopID();
 	}
 }

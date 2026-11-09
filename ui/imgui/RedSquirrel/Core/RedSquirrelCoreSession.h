@@ -14,6 +14,7 @@
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelFlowLibrary.h"
 #include "RedSquirrelPromptContexts.h"
+#include "RedSquirrelMeaningSearch.h"
 
 namespace redsquirrel
 {
@@ -38,6 +39,9 @@ namespace redsquirrel
 		const std::filesystem::path& Root() const { return root; }
 		// The team's prompt contexts (in the repository) and the person's own (in the data folder).
 		PromptContextStore Contexts() const;
+		// Offline meaning search: a question answered from the index, no model ("ask"). Safe off the UI thread.
+		MeaningAnswer AskOffline(const std::string& question) const;
+		std::filesystem::path PersonalPhrasebook() const;   // where taught question shapes go
 		ChatService& Chat() { return *chat; }
 		ConversationStore& Conversations() { return RSCore::Instance().Conversations(); }
 		const CommandRegistry& Commands() const { return *commands; }
