@@ -198,8 +198,16 @@ namespace redsquirrel
 			}
 			if (ImGui::TreeNodeEx("Atlas notes", ImGuiTreeNodeFlags_DefaultOpen))
 			{
-				for (const NoteInfo& note : bridge.Notes(repoId).List())
+				// Newest first and strongest, older notes fainter, as everywhere work is listed by time.
+				std::vector<NoteInfo> notes = bridge.Notes(repoId).List();
+				std::stable_sort(notes.begin(), notes.end(), [](const NoteInfo& left, const NoteInfo& right) { return left.date > right.date; });
+				for (std::size_t index = 0; index < notes.size(); ++index)
+				{
+					const NoteInfo& note = notes[index];
+					ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (note.id == selected ? 1.0f : AgeFade(index, notes.size())));
 					row(Kind::Note, note.id, note.kind == "imported" ? ICON_FA_FILE_IMPORT : ICON_FA_BOOKMARK, note.title, note.date.size() >= 10 ? note.date.substr(5) : note.date);
+					ImGui::PopStyleVar();
+				}
 				ImGui::TreePop();
 			}
 			if (ImGui::TreeNodeEx("Remembered"))
@@ -215,13 +223,18 @@ namespace redsquirrel
 				std::map<std::string, std::vector<ConversationRecord>, std::greater<>> byDay;
 				for (const ConversationRecord& conversation : RSCore::Instance().Conversations().List(repoId, 200))
 					byDay[conversation.updatedAt.substr(0, 10)].push_back(conversation);
+				std::size_t dayIndex = 0;
 				for (const auto& [day, conversations] : byDay)
+				{
+					ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * AgeFade(dayIndex++, byDay.size()));   // older days fainter
 					if (ImGui::TreeNode(day.c_str()))
 					{
 						for (const ConversationRecord& conversation : conversations)
 							row(Kind::Chat, conversation.id, ICON_FA_COMMENTS, conversation.title.empty() ? "Untitled" : conversation.title);
 						ImGui::TreePop();
 					}
+					ImGui::PopStyleVar();
+				}
 				if (byDay.empty())
 					TextDisabledWrapped("No chats yet.");
 				ImGui::TreePop();

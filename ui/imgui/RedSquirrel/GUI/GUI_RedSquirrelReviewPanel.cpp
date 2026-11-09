@@ -296,6 +296,8 @@ namespace redsquirrel
 					std::vector<GridCard> reviewCards;
 					for (const RecentItem& item : recentReviews)
 						reviewCards.push_back({ item.title, "review", item.detail, "", Token::Border, {} });
+					for (std::size_t index = 0; index < reviewCards.size(); ++index)
+						reviewCards[index].fade = AgeFade(index, reviewCards.size());   // newest strongest, oldest faintest
 					const int picked = CardGrid(theme, "##reviewCards", reviewCards, 240.0f);
 					if (picked >= 0)
 						Review(recentReviews[static_cast<std::size_t>(picked)].title);
