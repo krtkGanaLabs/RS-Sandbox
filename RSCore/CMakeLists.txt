@@ -92,6 +92,7 @@ add_library(RSCore STATIC
     Overview/RedSquirrelGraphLayout.cpp
     Review/RedSquirrelReview.cpp
     Review/RedSquirrelReviewBrief.cpp
+    Review/RedSquirrelChangeSet.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelHtmlPage.cpp
     Common/RedSquirrelFileKinds.cpp
@@ -226,6 +227,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelOverviewTests.cpp
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelReviewTests.cpp
+        Tests/RedSquirrelChangeSetTests.cpp
         Tests/RedSquirrelNotesTests.cpp
         Tests/RedSquirrelHtmlPageTests.cpp
         Tests/RedSquirrelFileKindsTests.cpp
