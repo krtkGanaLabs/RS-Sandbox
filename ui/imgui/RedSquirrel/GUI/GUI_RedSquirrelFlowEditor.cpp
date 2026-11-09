@@ -7,6 +7,7 @@
 #include <cstdlib>
 
 #include "GUI_RedSquirrelWidgets.h"
+#include "imgui_internal.h"   // BringWindowToDisplayFront, for Flows over the chat and the reader
 #include "RedSquirrelCapabilities.h"
 #include "IconsFontAwesome7.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -46,7 +47,7 @@ namespace redsquirrel
 		float NodeHeight(const FlowNode& node)
 		{
 			const size_t rows = std::max<size_t>({ node.InputPins().size(), node.OutputPins().size(), 1 });
-			return (kHeaderHeight + static_cast<float>(rows) * kPinRow + 6.0f);
+			return (kHeaderHeight + static_cast<float>(rows) * kPinRow + 6.0f + (node.name.empty() ? 0.0f : 18.0f));   // + the kind's line
 		}
 
 		float NodeWidth(const FlowNode&)
@@ -214,13 +215,27 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelFlowEditor::Draw(const RedSquirrelTheme& theme, bool* open)
 	{
-		// Each time it opens: centred and large, never a small window over the side bar (a docked one stays docked).
-		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
-			ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.75f, viewport->WorkSize.y * 0.8f), ImGuiCond_Appearing);
-		if (BeginFloatingWindow(theme, ICON_FA_DIAGRAM_PROJECT "  Flows###RedSquirrel/Flows", open))
+		// A page in the reader's place, like Settings; without a place to dock into, centred and large.
+		ImGuiWindowFlags placement = ImGuiWindowFlags_None;
+		if (overlay)
 		{
+			ImGui::SetNextWindowPos(overlayPosition, ImGuiCond_Always);
+			ImGui::SetNextWindowSize(overlaySize, ImGuiCond_Always);
+			placement = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
+		}
+		else if (dockTarget != 0)
+			ImGui::SetNextWindowDockID(dockTarget, ImGuiCond_Always);
+		else
+		{
+			const ImGuiViewport* viewport = ImGui::GetMainViewport();
+			ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+				ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+			ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.75f, viewport->WorkSize.y * 0.8f), ImGuiCond_Appearing);
+		}
+		if (BeginFloatingWindow(theme, ICON_FA_DIAGRAM_PROJECT "  Flows###RedSquirrel/Flows", open, placement))
+		{
+			if (overlay)
+				ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
 			if (!session.IsOpen())
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			else
@@ -532,12 +547,12 @@ namespace redsquirrel
 			else if (type == "NodeApproval")
 				kind = "A person";
 			const std::string title = node->name.empty() ? kind : node->name;
+			// The title in the header; what kind of step it is on the line under it, so the two never run into each other.
+			draw->PushClipRect(at, ImVec2(end.x - 6.0f, end.y), true);
 			draw->AddText(ImVec2(at.x + 10.0f, at.y + 5.0f), ToU32(theme.Get(Token::Text)), title.c_str());
 			if (!node->name.empty())
-			{
-				const float kindWidth = ImGui::CalcTextSize(kind.c_str()).x;
-				draw->AddText(ImVec2(end.x - 10.0f - kindWidth, at.y + 5.0f), ToU32(theme.Get(Token::TextMuted)), kind.c_str());
-			}
+				draw->AddText(ImVec2(at.x + 10.0f, end.y - 21.0f), ToU32(theme.Get(edgeTone == Token::Border ? Token::TextMuted : edgeTone)), kind.c_str());
+			draw->PopClipRect();
 
 			const std::vector<PinInfo> inputs = node->InputPins();
 			const std::vector<PinInfo> outputs = node->OutputPins();

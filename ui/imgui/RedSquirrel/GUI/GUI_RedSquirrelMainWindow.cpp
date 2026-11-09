@@ -76,7 +76,7 @@ namespace redsquirrel
 			ShowPlace(0);
 			atlas.Open("overview", "");
 		});
-		navigator.SetOpenFlows([this] { showFlows = true; });
+		navigator.SetOpenFlows([this] { ShowPlace(5); });
 		navigator.SetHistory([this](int step) { atlas.Step(step); }, [this](int step) { return atlas.CanStep(step); });
 		navigator.SetShowInAtlas([this](const std::string& relPath)
 		{
@@ -247,7 +247,7 @@ namespace redsquirrel
 			const float centredX = (ImGui::GetWindowWidth() - placesWidth) * 0.5f;
 			ImGui::SameLine((std::max)(centredX, leftEnd + groupGap));
 			ImGui::SetCursorPosY((height - tallest) * 0.5f);
-			int place = atHome || frontPanel > 2 ? -1 : frontPanel;
+			int place = atHome || frontPanel > 2 || (flowsInCentre && showFlows) ? -1 : frontPanel;
 			if (SegmentedControl(current, "##place", places, 3, &place))
 				ShowPlace(place);
 
@@ -277,11 +277,14 @@ namespace redsquirrel
 			}
 			divider();
 			ImGui::SetCursorPosY(frameY);
+			// Flows is a page of the reader's place, like Settings; its button shows the capsule while it is open.
+			const bool flowsFront = (frontPanel == 5 || flowsInCentre) && showFlows && !atHome;
+			if (flowsFront)
+				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(Mix(current.Get(Token::Surface2), current.Get(Token::Accent), 0.25f)));
 			if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Flows"))
-			{
-				showFlows = true;
-				homeActive = false;
-			}
+				ShowPlace(5);
+			if (flowsFront)
+				ImGui::PopStyleColor();
 			ImGui::SameLine(0.0f, gap * 0.6f);
 			ImGui::SetCursorPosY(frameY);
 			if (ImGui::Button(ICON_FA_BARS "  View"))
@@ -327,7 +330,8 @@ namespace redsquirrel
 		if (ImGui::MenuItem(ICON_FA_TABLE_COLUMNS "  Reset layout"))
 			resetLayout = true;
 		if (RedSquirrelCapabilities::Flows())
-			ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Flows", nullptr, &showFlows);
+			if (ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Flows", nullptr, frontPanel == 5 && showFlows))
+				ShowPlace(5);
 		if (RedSquirrelCapabilities::Chat())
 		{
 			ImGui::Separator();
@@ -502,15 +506,38 @@ namespace redsquirrel
 		{
 			showChat = true;
 			homeActive = false;   // a chat opened from the list or a question: back to the panels
+			flowsInCentre = false;
 		}
 		// Connected, Home is the centre panel's start page, where the chat goes; offline it is the reader's.
-		if (withChat && showChat)
+		if (withChat && showChat && !(flowsInCentre && showFlows))
 		{
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
 		}
-		if (RedSquirrelCapabilities::Flows() && showFlows)
+		const bool flowsHere = withChat ? flowsInCentre : frontPanel == 5;
+		if (RedSquirrelCapabilities::Flows() && showFlows && (!standalone || flowsHere))
+		{
+			// Offline in the reader's place; connected over the chat and the reader together, right of the side bar, so the
+			// canvas has the room it needs.
+			if (withChat)
+			{
+				const ImGuiViewport* viewport = ImGui::GetMainViewport();
+				float left = viewport->WorkPos.x;
+				if (const ImGuiWindow* side = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Navigator")); side != nullptr && showNavigator && side->Active)
+					left = side->Pos.x + side->Size.x;
+				flowEditor.SetOverlay(ImVec2(left, viewport->WorkPos.y), ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - left, viewport->WorkSize.y));
+			}
+			else if (const ImGuiWindow* place = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Atlas")); place != nullptr)
+				flowEditor.SetDockTarget(place->DockId);
+			plainPanel(0.2f, withChat ? 0.55f : 1.0f);
 			flowEditor.Draw(current, &showFlows);
+			if (!showFlows)
+			{
+				flowsInCentre = false;
+				if (frontPanel == 5)
+					ShowPlace(0);   // closed: back to the Atlas
+			}
+		}
 		if (drawReview)
 		{
 			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
@@ -525,7 +552,8 @@ namespace redsquirrel
 		{
 			if (!standalone)
 				ImGui::SetWindowFocus(focusPlace == 1 ? "###RedSquirrel/PR" : focusPlace == 2 ? "###RedSquirrel/Memory"
-					: focusPlace == 3 ? "###RedSquirrel/Settings" : focusPlace == 4 ? "###RedSquirrel/Home" : "###RedSquirrel/Atlas");
+					: focusPlace == 3 ? "###RedSquirrel/Settings" : focusPlace == 4 ? "###RedSquirrel/Home" : focusPlace == 5 ? "###RedSquirrel/Flows"
+					: "###RedSquirrel/Atlas");
 			focusPlace = -1;
 		}
 		// Settings is a page of the reader's place: opening it brings it to the front there; closing it goes back.
@@ -559,7 +587,7 @@ namespace redsquirrel
 			actions.addRepository = [this] { navigator.AskForRepository(); };
 			if (withChat)
 				actions.startChat = [this] { homeActive = false; showChat = true; };
-			actions.openFlows = [this] { homeActive = false; showFlows = true; };
+			actions.openFlows = [this] { ShowPlace(5); };
 			// The whole window under the header, in front of every panel.
 			const ImGuiViewport* viewport = ImGui::GetMainViewport();
 			ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -575,6 +603,15 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::ShowPlace(int place)
 	{
+		if (place == 5 && RedSquirrelCapabilities::Chat())
+		{
+			// Connected, the reader is a narrow column beside the chat: Flows takes the centre instead, the Atlas stays.
+			showFlows = true;
+			flowsInCentre = true;
+			homeActive = false;
+			focusPlace = 5;
+			return;
+		}
 		if (place == 4)
 		{
 			// Home covers the whole window, over every panel; the panels keep what they show underneath.
@@ -595,6 +632,8 @@ namespace redsquirrel
 			showMemory = true;
 		else if (place == 4)
 			showHome = true;
+		else if (place == 5)
+			showFlows = true;
 		else
 		{
 			showAtlas = true;
@@ -736,7 +775,7 @@ namespace redsquirrel
 					ShowPlace(2);   // offline the run's result lands in Memory, under Chats
 			} });
 		if (showFlows)
-			tasks.push_back({ "Flow editor open", MascotHead::Agent, [this] { ImGui::SetWindowFocus("###RedSquirrel/Flows"); } });
+			tasks.push_back({ "Flow editor open", MascotHead::Done, [this] { ShowPlace(5); } });   // open, not working
 		if (withIdle && WorkState::Instance().IsOpen())
 			tasks.push_back({ "Autosave · " + WorkState::Instance().LastSaved(), MascotHead::Done, [this] { ShowPlace(2); } });
 		return tasks;

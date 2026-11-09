@@ -18,8 +18,15 @@ namespace redsquirrel
 		explicit GUI_RedSquirrelFlowEditor(RedSquirrelCoreSession& session) : session(session) {}
 
 		void Draw(const RedSquirrelTheme& theme, bool* open);
+		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; overlay = false; }   // the reader's place: Flows is a page, not a window on top
+		// Or a page over a given area (connected: the chat and the reader together, so the canvas has room).
+		void SetOverlay(ImVec2 position, ImVec2 size) { overlayPosition = position; overlaySize = size; overlay = true; dockTarget = 0; }
 
 	private:
+		unsigned int dockTarget = 0;
+		bool overlay = false;
+		ImVec2 overlayPosition{};
+		ImVec2 overlaySize{};
 		void Open(const std::string& name);
 		void DrawToolbar(const RedSquirrelTheme& theme);
 		void DrawRun(const RedSquirrelTheme& theme, bool runnable);

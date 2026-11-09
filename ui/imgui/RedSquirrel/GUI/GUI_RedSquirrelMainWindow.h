@@ -66,7 +66,8 @@ namespace redsquirrel
 		GUI_RedSquirrelMemoryPanel memoryPanel;
 		GUI_RedSquirrelHomeScreen homeScreen;
 		bool showHome = true;
-		bool homeActive = false;   // Home covers the window; any place, file or chat opened leaves it
+		bool homeActive = false;
+		bool flowsInCentre = false;   // connected: Flows shows in the chat's place   // Home covers the window; any place, file or chat opened leaves it
 		std::uint64_t atlasOpened = 0;
 		bool showMemory = true;
 		bool settingsWasOpen = false;
@@ -78,7 +79,7 @@ namespace redsquirrel
 		std::string workRepoId;   // the repository the autosave belongs to
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;
-		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, 2 Memory, 3 Settings, 4 Home, in the reader's place
+		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, 2 Memory, 3 Settings, 5 Flows, in the reader's place (Home covers all)
 		int focusPlace = -1;
 		unsigned int glideWindow = 0;   // the window the wheel glide moves
 		float glideVelocity = 0.0f;     // pixels a second, slowing down   // brought to front once, after the windows are drawn
