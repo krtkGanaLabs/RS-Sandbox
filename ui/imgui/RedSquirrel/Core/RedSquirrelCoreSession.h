@@ -60,6 +60,8 @@ namespace redsquirrel
 		std::string QuickModelName() const;
 		std::string StrongModelName() const;
 		std::shared_ptr<const QuickModel> Quick() const { return quickModel->Get(); }
+		// The model that writes the Atlas texts: the small one when it is set, else the first; null offline.
+		std::shared_ptr<const ChatProvider> WriterProvider() const;
 		std::vector<std::string> ProviderNames();
 
 	private:

@@ -12,6 +12,7 @@
 
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelAtlasPage.h"
+#include "RedSquirrelAtlasWriter.h"
 #include "RedSquirrelDescriber.h"
 #include "RedSquirrelFileMap.h"
 #include "RedSquirrelSequence.h"
@@ -452,6 +453,57 @@ void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::stri
             core.Settings().retrieval.minEdgeConfidence);
         return Answer(EventType::AtlasPage, AtlasPageToJson(page), repoId, kind + "\n" + name);
     });
+}
+
+void RedSquirrelBridge::WriteAtlas(const std::string& repoId, const std::string& scope) {
+    const std::shared_ptr<const ChatProvider> provider = session_.WriterProvider();   // read on the UI thread
+    Enqueue([repoId, scope, provider] {
+        RSCore& core = RSCore::Instance();
+        const std::optional<RepositoryRecord> repository = core.Repositories().Get(repoId);
+        if (!repository)
+            return Failure(EventType::AtlasWrite, "Unknown repository", repoId, scope);
+        AtlasWrittenStore store;
+        store.Load(AtlasWrittenFile(repoId));
+        const bool whole = scope == "repository";
+        const AtlasPage page = redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath),
+            whole ? "overview" : "file", whole ? std::string() : scope, core.Settings().retrieval.minEdgeConfidence);
+        const std::vector<AtlasSlot> slots = whole ? AtlasRepositorySlots(page) : AtlasFileSlots(page);
+        auto modelError = std::make_shared<std::string>();
+        AtlasCompleter complete;
+        if (provider)
+            complete = [provider, modelError](const std::string& system, const std::string& request, int maxTokens) -> std::optional<std::string> {
+                ChatRequest chatRequest;
+                chatRequest.system = system;
+                chatRequest.messages.push_back({ ChatRole::User, request, {}, {}, false });
+                chatRequest.maxTokens = maxTokens;
+                chatRequest.temperature = 0.2;
+                const ModelTurn turn = provider->Complete(chatRequest);
+                if (!turn.error.empty() || turn.text.empty()) {
+                    *modelError = turn.error;
+                    return std::nullopt;
+                }
+                return turn.text;
+            };
+        const std::int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        AtlasWriteResult result = provider ? WriteAtlasSlots(slots, complete, provider->Settings().name, store, now) : AtlasWriteResult{};
+        if (!modelError->empty())
+            result.error = *modelError;   // the provider's own reason reads better than "no answer"
+        if (whole)
+            store.SetAsked(true);
+        if (result.written > 0 || whole)
+            store.Save();
+        if (!result.error.empty())
+            Log(LogLevel::Warning, "Writing the Atlas (" + scope + ") failed: " + result.error);
+        Json payload = store.ToJson();
+        payload["written"] = result.written;
+        payload["askedModel"] = result.asked;
+        payload["error"] = result.error;
+        return Answer(EventType::AtlasWrite, payload, repoId, scope);
+    });
+}
+
+std::filesystem::path AtlasWrittenFile(const std::string& repoId) {
+    return DefaultDataFolder() / "Atlas" / repoId / "written.json";
 }
 
 void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head) {

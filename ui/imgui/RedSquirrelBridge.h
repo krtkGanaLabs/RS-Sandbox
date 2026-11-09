@@ -70,6 +70,7 @@ enum class EventType {
     CommandRun,
     ReviewData,
     ModulePages,
+    AtlasWrite,
 };
 
 struct Event {
@@ -87,6 +88,9 @@ struct Event {
 // Requests from the panels run one after another on a worker thread against RSCore; each answer
 // comes back as an Event the UI takes once per frame (PollEvents). The bridge starts RSCore and
 // owns the session the chat uses. Requests and PollEvents from the UI thread only.
+// Where the Atlas texts a model wrote for a repository are kept.
+std::filesystem::path AtlasWrittenFile(const std::string& repoId);
+
 class RedSquirrelBridge {
 public:
     // The settings are used when the bridge starts RSCore (tests point them at a temporary folder).
@@ -125,6 +129,10 @@ public:
     void GetAtlas(const std::string& repoId);
     // One Atlas page: overview, module (name), file (path) or symbol (qualified or short name).
     void ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name);
+    // Writes the Atlas texts a model fills: scope "repository" (overview, where to start, each main part) or a file's
+    // path. Only missing or stale texts go to the model, in one call; the payload is the whole store after it.
+    // Connected only; without a model it answers with the store as it is.
+    void WriteAtlas(const std::string& repoId, const std::string& scope);
     // A function's calls in order, lane by class and thread, depth steps deep; the payload carries its Mermaid text.
     void ReadSequence(const std::string& repoId, const std::string& function, int depth);
     // The chains of callers that reach a function, from one nothing calls; ctxStr is the function.

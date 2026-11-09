@@ -219,6 +219,17 @@ namespace redsquirrel
 			chat->SetModelParts({ { "small", QuickModelName() }, { "standard", std::string() }, { "strong", StrongModelName() } });
 	}
 
+	std::shared_ptr<const ChatProvider> RedSquirrelCoreSession::WriterProvider() const
+	{
+		if (providers.empty())
+			return nullptr;
+		const std::string small = QuickModelName();
+		for (const std::shared_ptr<const ChatProvider>& provider : providers)
+			if (provider->Settings().name == small)
+				return provider;
+		return providers.front();
+	}
+
 	void RedSquirrelCoreSession::SetQuickModel(const std::string& providerName)
 	{
 		if (RSCore::Instance().IsRunning())
