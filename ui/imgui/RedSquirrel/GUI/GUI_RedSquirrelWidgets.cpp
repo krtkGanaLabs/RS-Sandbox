@@ -135,7 +135,7 @@ namespace redsquirrel
 	}
 
 	bool NavRow(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* label,
-		const char* trailing, bool selected, float indent, bool muted)
+		const char* trailing, bool selected, float indent, bool muted, Token iconTone)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
 		const float height = RowHeight(theme);
@@ -153,7 +153,7 @@ namespace redsquirrel
 		if (icon != nullptr && *icon != '\0')
 		{
 			// Measured, not assumed: a folder row passes an arrow and an icon, and both must clear the label.
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : Token::TextSecondary)), icon);
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : iconTone)), icon);
 			x += (std::max)(ImGui::CalcTextSize(icon).x, ImGui::GetFontSize()) + theme.metrics.Space(2);
 		}
 		float right = max.x - theme.metrics.Space(2);
@@ -1148,5 +1148,49 @@ namespace redsquirrel
 		}
 		ImGui::PopID();
 		return picked;
+	}
+
+	const char* FileKindIcon(const std::string& kindId)
+	{
+		if (kindId == "cpp" || kindId == "c" || kindId == "objcpp" || kindId == "objc" || kindId == "cuda")
+			return ICON_FA_FILE_CODE;
+		if (kindId == "markdown")
+			return ICON_FA_FILE_LINES;
+		if (kindId == "html" || kindId == "xml" || kindId == "svg")
+			return ICON_FA_CODE;
+		if (kindId == "cmake" || kindId == "make" || kindId == "solution")
+			return ICON_FA_GEARS;
+		if (kindId == "json" || kindId == "yaml" || kindId == "toml" || kindId == "ini" || kindId == "csv")
+			return ICON_FA_TABLE_LIST;
+		if (kindId == "picture")
+			return ICON_FA_FILE_IMAGE;
+		if (kindId == "python" || kindId == "shell" || kindId == "powershell" || kindId == "batch")
+			return ICON_FA_TERMINAL;
+		if (kindId == "git")
+			return ICON_FA_CODE_BRANCH;
+		if (kindId == "license")
+			return ICON_FA_SCALE_BALANCED;
+		if (kindId == "binary" || kindId == "font" || kindId == "archive" || kindId == "pdf")
+			return ICON_FA_FILE;
+		return ICON_FA_FILE_LINES;
+	}
+
+	Token FileKindTone(const std::string& kindId)
+	{
+		if (kindId == "cpp" || kindId == "c" || kindId == "objcpp" || kindId == "cuda")
+			return Token::SynFunction;
+		if (kindId == "markdown")
+			return Token::Info;
+		if (kindId == "html" || kindId == "xml" || kindId == "svg")
+			return Token::Warning;
+		if (kindId == "cmake" || kindId == "make")
+			return Token::Success;
+		if (kindId == "json" || kindId == "yaml" || kindId == "toml" || kindId == "ini")
+			return Token::SynNumber;
+		if (kindId == "picture")
+			return Token::SynKeyword;
+		if (kindId == "python" || kindId == "shell" || kindId == "powershell" || kindId == "batch")
+			return Token::SynType;
+		return Token::TextSecondary;
 	}
 }

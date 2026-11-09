@@ -33,7 +33,11 @@ namespace redsquirrel
 	// One full-width list row: rounded pill on hover or when selected, icon, label, muted trailing text.
 	// Right-click opens a context menu if the caller calls BeginPopupContextItem() right after.
 	bool NavRow(const RedSquirrelTheme& theme, const char* id, const char* icon, const char* label,
-		const char* trailing = nullptr, bool selected = false, float indent = 0.0f, bool muted = false);
+		const char* trailing = nullptr, bool selected = false, float indent = 0.0f, bool muted = false, Token iconTone = Token::TextSecondary);
+
+	// A file's icon and colour by what it is (C++, Markdown, HTML, CMake, data, a picture, ...), as VS Code shows them.
+	const char* FileKindIcon(const std::string& kindId);
+	Token FileKindTone(const std::string& kindId);
 
 	// The RedSquirrel look for everything drawn while it lives: the spec's rounding, padding and spacing, and the
 	// ImGui colours mapped to the theme's tokens. The tokens follow the host, so inside APACE it still blends in;

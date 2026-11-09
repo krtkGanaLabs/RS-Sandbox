@@ -1,4 +1,6 @@
 #include "GUI_RedSquirrelCodeViewer.h"
+#include "RedSquirrelFileKinds.h"
+#include "RedSquirrelHtmlPage.h"
 #include "RedSquirrelWorkState.h"
 
 #include <algorithm>
@@ -791,12 +793,8 @@ namespace redsquirrel
 
 	bool IsDocument(const std::string& relPath)
 	{
-		const std::size_t dot = relPath.find_last_of('.');
-		if (dot == std::string::npos)
-			return false;
-		std::string extension = relPath.substr(dot + 1);
-		std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-		return (extension == "md" || extension == "markdown");
+		const FileViewer viewer = DetectFileKind(relPath).viewer;
+		return (viewer == FileViewer::Markdown || viewer == FileViewer::Html);
 	}
 
 	// The file the way board 2 of the design reads it: what it is, who uses it and what it uses, then what is inside by
@@ -820,12 +818,27 @@ namespace redsquirrel
 				std::string text;
 				for (const DiffRow& row : tab.rows)
 					text += row.text + "\n";
-				tab.document = ParseMarkdown(text);
+				// An HTML file is read through the rs-html schema and drawn as cards; what it does not allow is left out.
+				if (DetectFileKind(tab.relPath).viewer == FileViewer::Html)
+				{
+					const CleanedHtml cleaned = CleanHtml(text);
+					tab.htmlCards = HtmlToCards(cleaned.html);
+					tab.htmlRemoved = cleaned.removed;
+				}
+				else
+					tab.document = ParseMarkdown(text);
 				tab.documentRead = true;
 			}
 			const float pageWidth = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(900.0f));
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + pageWidth);
-			DrawMarkdown(theme, tab.document, pageWidth, codeFont);
+			if (DetectFileKind(tab.relPath).viewer == FileViewer::Html)
+			{
+				TextColoredWrapped(muted, "%s", tab.htmlRemoved.empty() ? ICON_FA_CODE "  HTML, shown through the rs-html schema"
+					: (std::string(ICON_FA_CODE "  HTML, shown through the rs-html schema; left out: ") + std::to_string(tab.htmlRemoved.size()) + " kinds (Code shows all of it)").c_str());
+				DrawHtmlCards(theme, tab.htmlCards, pageWidth, codeFont);
+			}
+			else
+				DrawMarkdown(theme, tab.document, pageWidth, codeFont);
 			ImGui::PopTextWrapPos();
 			ImGui::EndChild();
 			return;

@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelNavigator.h"
+#include "RedSquirrelFileKinds.h"
 #include "GUI_RedSquirrelReviewKit.h"
 
 #include <algorithm>
@@ -870,7 +871,9 @@ namespace redsquirrel
 		if (node.kind == ExplorerNodeKind::File)
 		{
 			const bool selected = node.relPath == selectedPath;
-			if (NavRow(theme, "##file", IconFor(node.kind, false), node.label.c_str(), node.indexed ? nullptr : "not indexed", selected, indent + ImGui::GetFontSize(), !node.indexed))
+			const FileKind kind = DetectFileKind(node.label);   // by name, as VS Code does: the icon and its colour
+			if (NavRow(theme, "##file", FileKindIcon(kind.id), node.label.c_str(), node.indexed ? nullptr : "not indexed", selected, indent + ImGui::GetFontSize(),
+				!node.indexed, FileKindTone(kind.id)))
 			{
 				selectedPath = node.relPath;
 				code.Open(node.relPath);

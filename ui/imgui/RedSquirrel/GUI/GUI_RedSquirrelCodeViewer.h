@@ -1,5 +1,7 @@
 #pragma once
 
+#include "RedSquirrelHtmlBlocks.h"
+
 #include <functional>
 
 #include <optional>
@@ -82,6 +84,8 @@ namespace redsquirrel
 		int highlightLine = 0;
 		int view = 0;   // 0: summary (each part with its line), 1: the code
 		std::vector<MarkdownBlock> document;   // a Markdown file, read once its lines arrive
+		std::vector<HtmlCard> htmlCards;       // an HTML file, through the rs-html schema
+		std::vector<std::string> htmlRemoved;
 		bool documentRead = false;
 		std::vector<ThreadNote> threads;
 		CodeLines picked;
