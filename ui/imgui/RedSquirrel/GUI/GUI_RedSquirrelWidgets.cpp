@@ -593,13 +593,15 @@ namespace redsquirrel
 		drawList->ChannelsSplit(2);
 		drawList->ChannelsSetCurrent(1);
 		ImGui::SetCursorScreenPos(ImVec2(origin.x + pad, origin.y + pad));
+		ImGui::BeginGroup();   // later lines start at the card's left edge, not the window's
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - pad * 2.0f);
 		ImGui::TextUnformatted(title);
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
 		ImGui::TextWrapped("%s", text);
 		ImGui::PopStyleColor();
 		ImGui::PopTextWrapPos();
-		const float bottom = ImGui::GetCursorScreenPos().y + pad - ImGui::GetStyle().ItemSpacing.y;
+		ImGui::EndGroup();
+		const float bottom = ImGui::GetItemRectMax().y + pad;
 		drawList->ChannelsSetCurrent(0);
 		ImGui::SetCursorScreenPos(origin);
 		const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, bottom - origin.y));
