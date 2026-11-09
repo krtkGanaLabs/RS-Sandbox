@@ -628,7 +628,8 @@ namespace redsquirrel
 		ImGui::PushID(id);
 		const float switchWidth = ImGui::GetFrameHeight() * 1.65f;
 		const float left = ImGui::GetCursorPosX();
-		const float right = left + ImGui::GetContentRegionAvail().x;
+		// A row reads as one line of a form: past ~620 px the switch would drift away from its words.
+		const float right = left + (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(620.0f));
 		const float top = ImGui::GetCursorPosY();
 		ImGui::BeginDisabled(!enabled);
 		ImGui::PushTextWrapPos(right - switchWidth - theme.metrics.Space(4));

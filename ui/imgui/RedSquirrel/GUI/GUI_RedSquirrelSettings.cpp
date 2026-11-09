@@ -249,12 +249,15 @@ namespace redsquirrel
 		ImGui::Spacing();
 		const float rowsWidth = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(620.0f));
 		if (ImGui::BeginChild("##gitSettings", ImVec2(rowsWidth, 0.0f), ImGuiChildFlags_AutoResizeY))
+		{
 			DrawGitSettings(theme, bridge.Git());
+			ImGui::Spacing();
+			// Same column as the git rows, so every switch lines up on one edge.
+			bool askAtStart = RedSquirrelCapabilities::Setting("ask_at_start") != "no";
+			if (SwitchRow(theme, "##askAtStart", "Show the start setup when RedSquirrel starts", "The mode and git choices, once at each start.", &askAtStart))
+				RedSquirrelCapabilities::SetSetting("ask_at_start", askAtStart ? "yes" : "no");
+		}
 		ImGui::EndChild();
-		ImGui::Spacing();
-		bool askAtStart = RedSquirrelCapabilities::Setting("ask_at_start") != "no";
-		if (SwitchRow(theme, "##askAtStart", "Show the start setup when RedSquirrel starts", "The mode and git choices, once at each start.", &askAtStart))
-			RedSquirrelCapabilities::SetSetting("ask_at_start", askAtStart ? "yes" : "no");
 	}
 
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)
