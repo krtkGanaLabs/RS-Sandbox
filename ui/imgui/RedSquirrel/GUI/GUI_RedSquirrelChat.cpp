@@ -1190,8 +1190,34 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip(pauseAsked ? "Pausing after this step..." : "Pause after this step: it finishes, then the run waits for Carry on.");
 		}
+		else
+		{
+			// What was typed kept as a header, a footer or a context card: instructions that go with every request.
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize * 2 - gap);
+			ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
+			if (const std::optional<CardShape> shape = KeepAsButton(theme, "##keepInput", input[0] != '\0' && session.IsOpen(), buttonSize))
+			{
+				const std::string text(input.data());
+				if (*shape == CardShape::Context)
+				{
+					WorkState::Instance().AddContextCard(TitleFallback(text), text, "typed:" + TitleFallback(text));
+					timeline.AddNotice("Kept as a context card: it goes between the headers and every brief. Memory lists it.");
+				}
+				else
+				{
+					PromptContext context;
+					context.name = TitleFallback(text);
+					context.place = *shape == CardShape::Header ? ContextPlace::Header : ContextPlace::Footer;
+					context.text = text;
+					const bool saved = !session.Contexts().Save(context).empty();
+					timeline.AddNotice(!saved ? "Could not save it." : *shape == CardShape::Header
+						? "Kept as a header: it goes before every request and brief. Memory lists it."
+						: "Kept as a footer: it goes after every request and brief. Memory lists it.");
+				}
+				std::fill(input.begin(), input.end(), '\0');
+			}
+		}
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize);
-		ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (busy ? 0.0f : (buttonSize - ImGui::GetFrameHeight()) * 0.5f));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, buttonSize * 0.5f);
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));

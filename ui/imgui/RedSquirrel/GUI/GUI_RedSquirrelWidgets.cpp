@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <vector>
+#include "IconsFontAwesome7.h"
 
 namespace redsquirrel
 {
@@ -986,5 +987,65 @@ namespace redsquirrel
 		ImGui::Dummy(ImVec2(0.0f, 0.0f));
 		ImGui::PopID();
 		return clicked;
+	}
+
+	std::optional<CardShape> KeepAsButton(const RedSquirrelTheme& theme, const char* id, bool enabled, float size)
+	{
+		std::optional<CardShape> picked;
+		ImGui::PushID(id);
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size * 0.5f);
+		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
+		ImGui::BeginDisabled(!enabled);
+		const bool clicked = ImGui::Button(ICON_FA_LAYER_GROUP, ImVec2(size, size));
+		ImGui::EndDisabled();
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
+		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+		if (enabled && (clicked || ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)))
+			ImGui::OpenPopup("##keepAs");
+		else if (!enabled && hovered)
+			ImGui::SetTooltip("Type an instruction first, then keep it as a header, a footer or a context card.");
+		// Opens above the button, its right edge on the button's: the composer sits at the bottom of its panel.
+		ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMax().x, ImGui::GetItemRectMin().y - theme.metrics.Scaled(6.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 1.0f));
+		if (ImGui::BeginPopup("##keepAs"))
+		{
+			ImGui::TextDisabled("Keep this text as");
+			struct Choice
+			{
+				CardShape shape;
+				const char* title;
+				const char* detail;
+				Token tone;
+				ImDrawFlags corners;
+			};
+			const Choice choices[] = {
+				{ CardShape::Header, "Header", "before every request and brief", HeaderTone(), ImDrawFlags_RoundCornersTop },
+				{ CardShape::Context, "Context card", "between the headers and the brief", ContextTone(), ImDrawFlags_RoundCornersAll },
+				{ CardShape::Footer, "Footer", "after every request and brief", FooterTone(), ImDrawFlags_RoundCornersBottom },
+			};
+			const float radius = theme.metrics.Scaled(theme.metrics.radiusMedium) * 1.4f;
+			for (const Choice& choice : choices)
+			{
+				const ImVec2 min = ImGui::GetCursorScreenPos();
+				const ImVec2 box(theme.metrics.Scaled(250.0f), ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(14.0f));
+				if (ImGui::InvisibleButton(choice.title, box))
+				{
+					picked = choice.shape;
+					ImGui::CloseCurrentPopup();
+				}
+				const bool lit = ImGui::IsItemHovered();
+				const ImVec2 max(min.x + box.x, min.y + box.y);
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
+				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(choice.tone), lit ? 0.32f : 0.16f)), radius, choice.corners);
+				drawList->AddRect(min, max, ToU32(theme.Get(choice.tone)), radius, 1.5f, choice.corners);
+				const float padding = theme.metrics.Scaled(10.0f);
+				drawList->AddText(ImVec2(min.x + padding, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(choice.tone)), choice.title);
+				drawList->AddText(ImVec2(min.x + padding, min.y + theme.metrics.Scaled(6.0f) + ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)),
+					choice.detail);
+			}
+			ImGui::EndPopup();
+		}
+		ImGui::PopID();
+		return picked;
 	}
 }

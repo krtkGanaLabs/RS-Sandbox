@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <string>
 #include <vector>
 
@@ -108,7 +110,10 @@ namespace redsquirrel
 	// The colours of the two kinds, shared by the cards, the stack and the flow nodes' caps.
 	Token HeaderTone();
 	Token FooterTone();
-	Token ContextTone();   // context cards: pages and texts between the headers and the brief
+	Token ContextTone();
+	// A round button beside a text box. Hovering it shows the shapes the typed text can be kept as: a header (before
+	// every request), a footer (after it) or a context card (between them and the brief). Returns the one picked.
+	std::optional<CardShape> KeepAsButton(const RedSquirrelTheme& theme, const char* id, bool enabled, float size);   // context cards: pages and texts between the headers and the brief
 
 	// Each place has its own accent, so the colour alone tells where you are, as an OS gives each app its tint. Home
 	// and the chat keep the squirrel's copper. PlaceTheme is the base theme with that accent; off, the base itself.
