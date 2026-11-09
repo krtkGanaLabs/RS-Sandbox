@@ -240,20 +240,15 @@ namespace redsquirrel
 		drawList->AddText(ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(theme.Get(flash > 0.3f ? Token::Surface0 : Token::Text)), ICON_FA_CAMERA);
 		if (clicked)
 			Ask(currentPanel, "now");
-		if (hovered && !ImGui::IsPopupOpen("##cameraPanel"))
+		if (BeginHoverPanel("##cameraPanel", theme.metrics.Scaled(660.0f), false, true, theme.metrics.Scaled(6.0f)))
 		{
-			ImGui::OpenPopup("##cameraPanel");
 			// The panel starts on the place in front, so Now takes what is being looked at.
-			for (int index = 0; index < 6; ++index)
-				if (Lower(kPanels[index]) == currentPanel)
-					panelChoice = index;
-		}
-		ImGui::SetNextWindowPos(ImVec2(min.x + size, min.y + size + theme.metrics.Scaled(6.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
-		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(660.0f), 0.0f));   // wrapped lines inside need a width
-		if (ImGui::BeginPopup("##cameraPanel"))
-		{
+			if (ImGui::IsWindowAppearing())
+				for (int index = 0; index < 6; ++index)
+					if (Lower(kPanels[index]) == currentPanel)
+						panelChoice = index;
 			DrawPanel(theme, placeTheme);
-			ImGui::EndPopup();
+			EndHoverPanel();
 		}
 		ImGui::PopID();
 	}

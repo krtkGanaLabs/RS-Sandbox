@@ -579,10 +579,11 @@ namespace redsquirrel
 		workspaceOpen += (keepOpen ? 1.0f : -1.0f) * ImGui::GetIO().DeltaTime * 7.0f;
 		workspaceOpen = std::clamp(workspaceOpen, 0.0f, 1.0f);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const ImU32 fill = ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.06f + 0.06f * workspaceOpen));
 		ImGui::InvisibleButton("##pill", ImVec2(width, height));
-		drawList->AddRectFilled(min, ImVec2(min.x + width, min.y + height), fill, height * 0.5f);
-		drawList->AddRect(min, ImVec2(min.x + width, min.y + height), ToU32(theme.Get(Token::Border)), height * 0.5f, 1.0f);
+		PillStyle pill = TintedPill(theme, Token::Accent, 0.06f + 0.06f * workspaceOpen);
+		pill.surface = Token::Surface1;
+		pill.outline = true;
+		DrawPillShape(drawList, theme, min, ImVec2(min.x + width, min.y + height), pill, false);
 		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
 		const float padding = theme.metrics.Scaled(12.0f);
 		const std::string label = std::string(workspaceOpen > 0.5f ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER) + "  " + folderName;
@@ -739,9 +740,10 @@ namespace redsquirrel
 		const float height = closed + (open - closed) * loadedOpen;
 		const ImVec2 max(min.x + width, min.y + height);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const float rounding = closed * 0.5f;
-		drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(accent), 0.14f)), rounding);
-		drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), theme.Get(accent), 0.7f)), rounding, 1.5f);
+		PillStyle pill = TintedPill(theme, accent, 0.14f);
+		pill.surface = Token::Surface1;
+		pill.outline = true;
+		DrawPillShape(drawList, theme, min, max, pill, false, closed * 0.5f);   // keeps its closed roundness while it opens
 		// A thread from the workspace pill down to this one: the loaded repository hangs from it.
 		drawList->AddLine(ImVec2(min.x - inset * 0.5f, min.y - theme.metrics.Space(1) - theme.metrics.Scaled(2.0f)), ImVec2(min.x - inset * 0.5f, min.y + closed * 0.5f),
 			ToU32(theme.Get(Token::Border)), 1.5f);

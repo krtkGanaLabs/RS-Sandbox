@@ -566,18 +566,10 @@ namespace redsquirrel
 	}
 	bool StatusChip(const RedSquirrelTheme& theme, const char* label, Token tone)
 	{
-		const Rgba color = theme.Get(tone);
-		const Rgba fill = Mix(theme.Get(Token::Surface1), color, 0.18f);
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(theme.metrics.Space(3), ImGui::GetStyle().FramePadding.y));
-		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(fill));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Surface1), color, 0.28f)));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ToVec4(Mix(theme.Get(Token::Surface1), color, 0.36f)));
-		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(color));
-		const bool clicked = ImGui::Button(label);
-		ImGui::PopStyleColor(4);
-		ImGui::PopStyleVar(2);
-		return clicked;
+		PillStyle style = TintedPill(theme, tone, 0.18f);
+		style.surface = Token::Surface1;
+		style.hoverLift = 0.1f;
+		return (DrawPill(theme, label, style));
 	}
 
 	bool Switch(const RedSquirrelTheme& theme, const char* id, bool* value, bool enabled, float size, Token onTone, const char* knobIcon, bool offTinted)
@@ -758,21 +750,78 @@ namespace redsquirrel
 
 	bool PillButton(const RedSquirrelTheme& theme, const char* label, const Rgba& fill, float width)
 	{
-		const float height = ImGui::GetFrameHeight() + theme.metrics.Scaled(4.0f);
-		const float shown = width < 0.0f ? ImGui::GetContentRegionAvail().x : width;
+		PillStyle style = SolidPill(fill);
+		style.height = ImGui::GetFrameHeight() + theme.metrics.Scaled(4.0f);
+		return (DrawPill(theme, label, style, width < 0.0f ? ImGui::GetContentRegionAvail().x : width));
+	}
+
+	PillStyle TintedPill(const RedSquirrelTheme& theme, Token tone, float fill)
+	{
+		PillStyle style;
+		style.tone = theme.Get(tone);
+		style.fill = fill;
+		return style;
+	}
+
+	PillStyle SolidPill(const Rgba& colour)
+	{
+		PillStyle style;
+		style.tone = colour;
+		style.solid = true;
+		return style;
+	}
+
+	void DrawPillShape(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max, const PillStyle& style, bool hovered,
+		float rounding)
+	{
+		if (rounding < 0.0f)
+			rounding = (max.y - min.y) * 0.5f;
+		const Rgba fill = style.solid ? (hovered ? Mix(style.tone, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f) : style.tone)
+			: Mix(theme.Get(style.surface), style.tone, style.fill + (hovered ? style.hoverLift : 0.0f));
+		drawList->AddRectFilled(min, max, ToU32(fill), rounding);
+		if (style.outline)
+			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), style.tone, 0.7f)), rounding, 1.5f);
+	}
+
+	ImU32 PillTextColour(const RedSquirrelTheme& theme, const PillStyle& style)
+	{
+		return (style.solid ? IM_COL32_WHITE : ToU32(style.plainText ? theme.Get(Token::Text) : style.tone));
+	}
+
+	bool DrawPill(const RedSquirrelTheme& theme, const char* label, const PillStyle& style, float width)
+	{
+		const char* end = ImGui::FindRenderedTextEnd(label);
+		const ImVec2 textSize = ImGui::CalcTextSize(label, end);
+		const float height = style.height > 0.0f ? style.height : ImGui::GetFrameHeight();
+		const float shown = width > 0.0f ? width : textSize.x + theme.metrics.Space(3) * 2.0f;
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const ImVec2 max(min.x + shown, min.y + height);
 		const bool clicked = ImGui::InvisibleButton(label, ImVec2(shown, height));
-		const bool hovered = ImGui::IsItemHovered();
+		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const Rgba ground = hovered ? Mix(fill, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f) : fill;
-		drawList->AddRectFilled(min, max, ToU32(ground), height * 0.5f);
-		const char* end = ImGui::FindRenderedTextEnd(label);
-		const ImVec2 size = ImGui::CalcTextSize(label, end);
-		drawList->AddText(ImVec2(min.x + (shown - size.x) * 0.5f, min.y + (height - size.y) * 0.5f), IM_COL32_WHITE, label, end);
+		DrawPillShape(drawList, theme, min, max, style, hovered);
+		drawList->AddText(ImVec2(min.x + (shown - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), PillTextColour(theme, style), label, end);
 		if (hovered)
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 		return clicked;
+	}
+
+	bool BeginHoverPanel(const char* id, float width, bool above, bool alignRight, float gap)
+	{
+		const ImVec2 min = ImGui::GetItemRectMin();
+		const ImVec2 max = ImGui::GetItemRectMax();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && !ImGui::IsPopupOpen(id))
+			ImGui::OpenPopup(id);
+		ImGui::SetNextWindowPos(ImVec2(alignRight ? max.x : min.x, above ? min.y - gap : max.y + gap), ImGuiCond_Appearing,
+			ImVec2(alignRight ? 1.0f : 0.0f, above ? 1.0f : 0.0f));
+		if (width > 0.0f)
+			ImGui::SetNextWindowSize(ImVec2(width, 0.0f));   // wrapped lines inside need a width
+		return (ImGui::BeginPopup(id));
+	}
+
+	void EndHoverPanel()
+	{
+		ImGui::EndPopup();
 	}
 
 	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const std::vector<PromptPart>& contexts, const PromptPart& body,
@@ -1000,14 +1049,12 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 		ImGui::PopStyleColor();
 		ImGui::PopStyleVar();
-		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
-		if (enabled && (clicked || ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)))
-			ImGui::OpenPopup("##keepAs");
-		else if (!enabled && hovered)
+		if (!enabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Type an instruction first, then keep it as a header, a footer or a context card.");
-		// Opens above the button, its right edge on the button's: the composer sits at the bottom of its panel.
-		ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMax().x, ImGui::GetItemRectMin().y - theme.metrics.Scaled(6.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 1.0f));
-		if (ImGui::BeginPopup("##keepAs"))
+		if (enabled && clicked)
+			ImGui::OpenPopup("##keepAs");
+		// Above the button, on its right edge: the composer sits at the bottom of its panel.
+		if (enabled && BeginHoverPanel("##keepAs", 0.0f, true, true, theme.metrics.Scaled(6.0f)))
 		{
 			ImGui::TextDisabled("Keep this text as");
 			struct Choice
@@ -1043,7 +1090,7 @@ namespace redsquirrel
 				drawList->AddText(ImVec2(min.x + padding, min.y + theme.metrics.Scaled(6.0f) + ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)),
 					choice.detail);
 			}
-			ImGui::EndPopup();
+			EndHoverPanel();
 		}
 		ImGui::PopID();
 		return picked;

@@ -1271,14 +1271,11 @@ namespace redsquirrel
 			const bool tool = answer.entry.rfind("tool:", 0) == 0;
 			const std::string label = tool ? std::string(ICON_FA_TERMINAL "  ran /") + answer.entry.substr(5)
 				: std::string(ICON_FA_MAGNIFYING_GLASS "  ") + (!answer.understood ? "not understood yet" : answer.entry == "meaning" ? "by meaning" : "answered from the index");
-			const ImVec2 size = ImGui::CalcTextSize(label.c_str());
-			const float height = ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
-			const ImVec2 min = ImGui::GetCursorScreenPos();
-			ImGui::GetWindowDrawList()->AddRectFilled(min, ImVec2(min.x + size.x + theme.metrics.Scaled(20.0f), min.y + height),
-				ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Success), 0.16f)), height * 0.5f);
-			ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + theme.metrics.Scaled(10.0f), min.y + theme.metrics.Scaled(3.0f)), ToU32(theme.Get(Token::Success)),
-				label.c_str());
-			ImGui::Dummy(ImVec2(size.x + theme.metrics.Scaled(20.0f), height));
+			PillStyle style = TintedPill(theme, tool ? Token::SynString : Token::Success, 0.16f);
+			style.surface = Token::Surface1;
+			style.hoverLift = 0.0f;
+			style.height = ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
+			DrawPill(theme, (label + "##answerChip").c_str(), style);
 		}
 		if (!answer.summary.empty())
 			DrawMarkdown(theme, ParseMarkdown(answer.summary), width, codeFont);
@@ -1495,16 +1492,14 @@ namespace redsquirrel
 		{
 			ImGui::SameLine(0.0f, theme.metrics.Scaled(6.0f));
 			const bool active = !area.empty() && name.rfind(area, 0) == 0;
-			const Token tone = AreaTone(name);
-			const ImVec2 size(ImGui::CalcTextSize(name.c_str()).x + theme.metrics.Scaled(18.0f), ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f));
-			const ImVec2 min = ImGui::GetCursorScreenPos();
-			if (ImGui::InvisibleButton(name.c_str(), size))
+			PillStyle style = TintedPill(theme, AreaTone(name), active ? 0.55f : 0.18f);
+			style.plainText = active;
+			style.height = ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f);
+			if (DrawPill(theme, name.c_str(), style))
 			{
 				std::snprintf(input.data(), input.size(), "/%s/", name.c_str());
 				focusInput = true;
 			}
-			drawList->AddRectFilled(min, ImVec2(min.x + size.x, min.y + size.y), ToU32(Mix(theme.Get(Token::Surface2), theme.Get(tone), active ? 0.55f : 0.18f)), size.y * 0.5f);
-			drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(9.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(active ? Token::Text : tone)), name.c_str());
 		}
 		// The best commands, the picked one lit in its area's colour.
 		const float rowHeight = ImGui::GetTextLineHeight() + theme.metrics.Scaled(10.0f);
@@ -1645,19 +1640,8 @@ namespace redsquirrel
 		const Token tone = shown != nullptr ? (connected ? shown->tone : Token::Success) : Token::SynType;
 		const std::string label = std::string(shown != nullptr ? shown->icon : ICON_FA_DIAGRAM_PROJECT) + "  " + current + (connected ? "" : " · offline")
 			+ "  " ICON_FA_CHEVRON_UP;
-		const float height = ImGui::GetFrameHeight();
-		const ImVec2 size(ImGui::CalcTextSize(label.c_str()).x + theme.metrics.Scaled(24.0f), height);
-		const ImVec2 min = ImGui::GetCursorScreenPos();
-		ImGui::InvisibleButton("##mode", size);
-		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled(min, ImVec2(min.x + size.x, min.y + size.y), ToU32(Mix(theme.Get(Token::Surface2), theme.Get(tone), hovered ? 0.34f : 0.2f)), height * 0.5f);
-		drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(12.0f), min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), ToU32(theme.Get(tone)), label.c_str());
-		if (hovered && !ImGui::IsPopupOpen("##modes"))
-			ImGui::OpenPopup("##modes");
-		ImGui::SetNextWindowPos(ImVec2(min.x, min.y - theme.metrics.Scaled(6.0f)), ImGuiCond_Appearing, ImVec2(0.0f, 1.0f));
-		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(420.0f), 0.0f));
-		if (!ImGui::BeginPopup("##modes"))
+		DrawPill(theme, (label + "##mode").c_str(), TintedPill(theme, tone));
+		if (!BeginHoverPanel("##modes", theme.metrics.Scaled(420.0f), true, false, theme.metrics.Scaled(6.0f)))
 			return;
 		const auto row = [&](const char* name, const char* icon, Token rowTone, const char* what, bool enabled)
 		{
@@ -1706,6 +1690,6 @@ namespace redsquirrel
 		}
 		ImGui::Separator();
 		ImGui::TextDisabled(ICON_FA_TERMINAL "  / at the start of the box: every tool, by area");
-		ImGui::EndPopup();
+		EndHoverPanel();
 	}
 }

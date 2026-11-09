@@ -133,6 +133,35 @@ namespace redsquirrel
 	// A filled capsule button in a colour of its own (New chat): white words on the colour, a little lighter on hover.
 	bool PillButton(const RedSquirrelTheme& theme, const char* label, const Rgba& fill, float width = -1.0f);
 
+	// One look for every pill and chip: the colour it wears, tinted (the colour mixed into the surface, words in the
+	// colour) or solid (filled, white words), with or without a ring. Status chips, the mode pill, the palette's area
+	// chips, the workspace and repository pills and the answer chips all draw through this, so a pill changes in one place.
+	struct PillStyle
+	{
+		Rgba tone{};
+		bool solid = false;
+		float fill = 0.2f;          // tinted: how much of the colour at rest; the mouse adds hoverLift
+		float hoverLift = 0.12f;
+		bool outline = false;
+		bool plainText = false;     // words in the text colour instead of the tone (a chip that is on)
+		float height = 0.0f;        // 0: the frame height
+		Token surface = Token::Surface2;
+	};
+	PillStyle TintedPill(const RedSquirrelTheme& theme, Token tone, float fill = 0.2f);
+	PillStyle SolidPill(const Rgba& colour);
+	// The shape alone, for a pill with more than one label laid out by the caller (the workspace pill).
+	// `rounding` below 0: half the height; a pill that opens downwards keeps its closed roundness.
+	void DrawPillShape(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max, const PillStyle& style, bool hovered,
+		float rounding = -1.0f);
+	ImU32 PillTextColour(const RedSquirrelTheme& theme, const PillStyle& style);
+	// A pill as one item with its label ("Ask##mode" keeps the id apart); width 0 fits the label. True when clicked.
+	bool DrawPill(const RedSquirrelTheme& theme, const char* label, const PillStyle& style, float width = 0.0f);
+
+	// A panel that opens while the mouse is on the item just drawn and stays while it is on the panel (closing like any
+	// popup): below it or above it, on its left edge or its right. The camera, the mode pill, Keep as and the like.
+	bool BeginHoverPanel(const char* id, float width, bool above, bool alignRight, float gap);
+	void EndHoverPanel();
+
 	// How strongly the index-th of count items, newest first, is drawn: the newest at full strength, the oldest at
 	// about half, so a list of recent work reads newest to oldest at a glance.
 	float AgeFade(std::size_t index, std::size_t count);
