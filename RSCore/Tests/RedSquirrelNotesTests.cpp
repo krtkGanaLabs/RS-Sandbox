@@ -1,0 +1,106 @@
+#include <gtest/gtest.h>
+
+#include <fstream>
+
+#include "RedSquirrelGitStatus.h"
+#include "RedSquirrelNotes.h"
+#include "RedSquirrelProcess.h"
+
+using namespace redsquirrel;
+
+TEST(RedSquirrelNotes, AFlowchartBecomesBoxesInLayers)
+{
+	std::string error;
+	const GraphFigure figure = MermaidFigure("flowchart TD\n  A[\"Start here\"] --> B{ok?}\n  B -->|yes| C(Done)\n  B -.->|no| A\n", error);
+	ASSERT_EQ(error, "");
+	ASSERT_EQ(figure.nodes.size(), 3u);
+	EXPECT_EQ(figure.nodes[0].label, "Start here");
+	EXPECT_EQ(figure.nodes[1].label, "ok?");
+	ASSERT_EQ(figure.edges.size(), 3u);
+	EXPECT_EQ(figure.edges[1].label, "yes");
+	EXPECT_TRUE(figure.edges[2].dashed);
+	EXPECT_LT(figure.nodes[0].y, figure.nodes[1].y);   // top to bottom
+	EXPECT_LT(figure.nodes[1].y, figure.nodes[2].y);
+	MermaidFigure("sequenceDiagram\n  A->>B: hi\n", error);
+	EXPECT_NE(error, "");   // shown as code instead
+}
+
+TEST(RedSquirrelNotes, NotesAreKeptAsMarkdownFilesWithAHeader)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_notes";
+	std::filesystem::remove_all(folder);
+	NoteStore notes(folder);
+	const std::string imported = CleanImported("Here is the page:\n\n```markdown\n# Review: timing log\n\nTwo callers still pass the old arguments.\n\n## Findings\n```");
+	EXPECT_EQ(imported.rfind("# Review: timing log", 0), 0u);
+	const std::string id = notes.Save("imported", imported);
+	ASSERT_NE(id, "");
+	const std::vector<NoteInfo> list = notes.List();
+	ASSERT_EQ(list.size(), 1u);
+	EXPECT_EQ(list[0].title, "Review: timing log");
+	EXPECT_EQ(list[0].kind, "imported");
+	EXPECT_EQ(list[0].firstLine, "Two callers still pass the old arguments.");
+	EXPECT_EQ(notes.Read(id).rfind("# Review: timing log", 0), 0u);
+	EXPECT_EQ(notes.Read("../x"), "");
+	EXPECT_TRUE(notes.Remove(id));
+	EXPECT_TRUE(notes.List().empty());
+	std::filesystem::remove_all(folder);
+}
+
+TEST(RedSquirrelNotes, ABundleIsThePagesAndSplitsBackIntoThem)
+{
+	const std::vector<BundlePage> pages = { { "Home", "# Home\n\nThe repo.\n\n## Map\n\n- src\n" }, { "Review", "# Review\n\nFine.\n" } };
+	const std::string bundle = BundleMarkdown("llama.cpp", pages);
+	EXPECT_NE(bundle.find("- [Home](#home)"), std::string::npos);
+	EXPECT_NE(bundle.find("### Map"), std::string::npos);   // one level down inside the bundle
+	const std::vector<BundlePage> back = SplitBundle(bundle);
+	ASSERT_EQ(back.size(), 2u);
+	EXPECT_EQ(back[0].title, "Home");
+	EXPECT_EQ(back[0].markdown, pages[0].markdown);
+	EXPECT_EQ(back[1].markdown, pages[1].markdown);
+	EXPECT_EQ(SizeLabel(60000), "≈ 65K");   // rounded up, never less than the text
+	EXPECT_EQ(TokensFor(400), 100u);
+}
+
+TEST(RedSquirrelNotes, AnAtlasPageReadsAsMarkdownWithLinks)
+{
+	AtlasPage page;
+	page.title = "Colony.cpp";
+	page.sentences = { "Runs the ant colony." };
+	page.sections.push_back({ "uses", "Who uses this file", "", { { "file", "planner.cpp", "planner.cpp", "3 calls", "", "src/planner.cpp", 12 } }, 2, "" });
+	page.layers = { { "Programs", { "editor" } }, { "Base", { "core" } } };
+	const std::string text = AtlasPageToMarkdown(page);
+	EXPECT_EQ(text.rfind("# Colony.cpp\n\nRuns the ant colony.", 0), 0u);
+	EXPECT_NE(text.find("- [planner.cpp](src/planner.cpp#L12) · 3 calls"), std::string::npos);
+	EXPECT_NE(text.find("- and 2 more"), std::string::npos);
+	EXPECT_NE(text.find("```mermaid\nflowchart TD"), std::string::npos);
+}
+
+TEST(RedSquirrelGitStatus, BranchesAndCountsAreReadWithoutChangingAnything)
+{
+	const std::filesystem::path repo = std::filesystem::temp_directory_path() / "redsquirrel_gitstatus";
+	std::filesystem::remove_all(repo);
+	std::filesystem::create_directories(repo);
+	const auto git = [&](const std::vector<std::string>& arguments) { ASSERT_TRUE(RunProcess("git", arguments, repo).Succeeded()); };
+	std::ofstream(repo / "a.txt") << "one\n";
+	git({ "init", "-q", "-b", "main" });
+	git({ "config", "user.name", "Test" });
+	git({ "config", "user.email", "test@example.com" });
+	git({ "add", "." });
+	git({ "commit", "-q", "-m", "start" });
+	git({ "switch", "-q", "-c", "feature" });
+	std::ofstream(repo / "a.txt") << "two\n";
+	git({ "commit", "-q", "-am", "next" });
+	std::ofstream(repo / "a.txt") << "three\n";   // uncommitted
+
+	const GitSnapshot snapshot = GitStatus(repo).Read();
+	EXPECT_TRUE(snapshot.repository);
+	EXPECT_EQ(snapshot.branch, "feature");
+	EXPECT_EQ(snapshot.base, "main");
+	EXPECT_EQ(snapshot.aheadOfBase, 1);
+	EXPECT_EQ(snapshot.uncommitted, 1);
+	ASSERT_EQ(snapshot.local.size(), 2u);
+	EXPECT_TRUE(snapshot.local[0].current || snapshot.local[1].current);
+	EXPECT_FALSE(snapshot.busy);
+	EXPECT_FALSE(GitStatus(std::filesystem::temp_directory_path()).Read().repository);
+	std::filesystem::remove_all(repo);
+}
