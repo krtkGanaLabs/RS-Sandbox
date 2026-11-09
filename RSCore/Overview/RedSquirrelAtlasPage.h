@@ -90,6 +90,10 @@ namespace redsquirrel
 	AtlasPage ReadAtlasPage(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& kind, const std::string& name, double minConfidence);
 
+	// The short name of a class among others: its last part, or its last two when another one shares it
+	// (two input_decision classes in different models read "clef::input_decision" and "decision2::input_decision").
+	std::string DistinctShortName(const std::string& name, const std::vector<std::string>& among);
+
 	Json AtlasPageToJson(const AtlasPage& page);
 	AtlasPage AtlasPageFromJson(const Json& json);
 }

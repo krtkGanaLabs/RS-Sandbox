@@ -610,8 +610,12 @@ namespace redsquirrel
 		ImGui::TextDisabled("Bases above, the classes built on it below. Click a class to open it.");
 		ImGui::Spacing();
 		int shallowest = 0;
+		std::vector<std::string> everyone;
 		for (const AtlasFamilyEntry& entry : page.family)
+		{
 			shallowest = (std::min)(shallowest, entry.depth);
+			everyone.push_back(entry.name);
+		}
 		// One line per level; classes on the same level sit side by side and wrap, so forty derived classes take a few
 		// lines, not forty.
 		constexpr std::size_t kShown = 30;
@@ -631,7 +635,7 @@ namespace redsquirrel
 			}
 			++shown;
 			ImGui::PushID(static_cast<int>(index));
-			const std::string label = LastPart(entry.name);
+			const std::string label = DistinctShortName(entry.name, everyone);
 			PushCode();
 			const float width = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 			PopCode();
@@ -686,8 +690,14 @@ namespace redsquirrel
 			const int columns = static_cast<int>(page.grid.columns.size());
 			if (ImGui::BeginTable("##overrides", columns, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
 			{
-				for (const std::string& column : page.grid.columns)
-					ImGui::TableSetupColumn(column.c_str());
+				// The method names never cut: the first column is as wide as its longest name; the classes share the rest.
+				float methodWidth = ImGui::CalcTextSize(page.grid.columns.front().c_str()).x;
+				for (const std::vector<std::string>& row : page.grid.rows)
+					if (!row.empty())
+						methodWidth = (std::max)(methodWidth, ImGui::CalcTextSize(row.front().c_str()).x);
+				for (std::size_t column = 0; column < page.grid.columns.size(); ++column)
+					ImGui::TableSetupColumn(page.grid.columns[column].c_str(), column == 0 ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch,
+						column == 0 ? methodWidth + theme.metrics.Scaled(8.0f) : 0.0f);
 				ImGui::TableHeadersRow();
 				for (const std::vector<std::string>& row : page.grid.rows)
 				{
@@ -955,14 +965,33 @@ namespace redsquirrel
 		}
 		else if (page.kind == "function" || page.kind == "field")
 		{
-			if (!page.code.empty())
+			// As on the board: the code and what it can run side by side when there is room, one under the other when not.
+			const bool sideBySide = !page.code.empty() && !sections.empty() && ImGui::GetContentRegionAvail().x > theme.metrics.Scaled(980.0f);
+			if (sideBySide && ImGui::BeginTable("##codeAndRuns", 2, ImGuiTableFlags_SizingStretchProp))
 			{
+				ImGui::TableSetupColumn("code", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+				ImGui::TableSetupColumn("runs", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+				ImGui::TableNextColumn();
+				ImGui::PushTextWrapPos(0.0f);
 				if (BeginFlatCard(theme, "##code"))
 					DrawCode(theme, page);
 				EndFlatCard();
-				ImGui::Spacing();
+				ImGui::TableNextColumn();
+				DrawSections(theme, sections);
+				ImGui::PopTextWrapPos();
+				ImGui::EndTable();
 			}
-			DrawSections(theme, sections);
+			else
+			{
+				if (!page.code.empty())
+				{
+					if (BeginFlatCard(theme, "##code"))
+						DrawCode(theme, page);
+					EndFlatCard();
+					ImGui::Spacing();
+				}
+				DrawSections(theme, sections);
+			}
 			ImGui::Spacing();
 			if (BeginFlatCard(theme, "##views"))
 			{

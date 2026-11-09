@@ -2,6 +2,7 @@
 #include "RedSquirrelDescriber.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -866,12 +867,15 @@ namespace redsquirrel
 					page.family.push_back({ ancestors[index], -static_cast<int>(index) - 1 });
 				page.family.push_back({ name, 0 });
 				std::vector<std::pair<std::string, std::string>> descendants;   // class, its parent
+				std::set<std::string> seenInFamily = { name };   // a class declared in two places, or reached twice, shows once
 				std::function<void(const std::string&, int)> down = [&](const std::string& parent, int depth)
 				{
 					if (depth > 3 || descendants.size() >= 24)
 						return;
 					for (const std::string& child : Related(parent, false))
 					{
+						if (!seenInFamily.insert(child).second)
+							continue;
 						descendants.emplace_back(child, parent);
 						page.family.push_back({ child, depth });
 						down(child, depth + 1);
@@ -886,10 +890,13 @@ namespace redsquirrel
 				std::vector<std::string> further;
 				for (const auto& [child, parent] : descendants)
 					(parent == name ? direct : further).push_back(child);
-				const auto shortNames = [](std::vector<std::string> names)
+				std::vector<std::string> everyone;
+				for (const AtlasFamilyEntry& entry : page.family)
+					everyone.push_back(entry.name);
+				const auto shortNames = [&everyone](std::vector<std::string> names)
 				{
 					for (std::string& each : names)
-						each = LastPart(each);
+						each = DistinctShortName(each, everyone);
 					return names;
 				};
 				std::string story = directBases.empty() ? "It has no base class." : "Derived from " + NameList(shortNames(directBases)) + ".";
@@ -909,7 +916,7 @@ namespace redsquirrel
 					page.grid.columns.push_back(LastPart(name));
 					const std::size_t shownColumns = (std::min)(descendants.size(), std::size_t(6));
 					for (std::size_t index = 0; index < shownColumns; ++index)
-						page.grid.columns.push_back(LastPart(descendants[index].first));
+						page.grid.columns.push_back(DistinctShortName(descendants[index].first, everyone));
 					for (const Definition& member : members)
 					{
 						const std::string method = LastPart(member.name);
@@ -1100,6 +1107,31 @@ namespace redsquirrel
 						detail += " and " + std::to_string(owners.size() - 3) + " more";
 					runs.rows[index].detail = detail + ", by object";
 				}
+				// Each call says what it does in a few words: the author's comment, else what the index knows of it.
+				for (std::size_t index = 0; index < runs.rows.size() && index < 12; ++index)
+				{
+					AtlasRow& entry = runs.rows[index];
+					if (entry.tone == "thread" || entry.detail.rfind("or the version of ", 0) == 0)
+						continue;
+					std::string said = DescribeSymbol(database, repositoryId, root, entry.name, minConfidence).text;
+					said = said.substr(0, said.find_first_of(".\n"));
+					std::erase(said, '`');
+					// "Path str" for path_str says nothing: a sentence that is only the name again is left out.
+					std::string sayLetters;
+					std::string nameLetters;
+					for (const char ch : said)
+						if (std::isalnum(static_cast<unsigned char>(ch)))
+							sayLetters += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+					for (const char ch : LastPart(entry.name))
+						if (std::isalnum(static_cast<unsigned char>(ch)))
+							nameLetters += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+					if (sayLetters == nameLetters)
+						said.clear();
+					if (said.size() > 90)
+						said = said.substr(0, 87) + "...";
+					if (!said.empty())
+						entry.detail = entry.detail.empty() ? said : entry.detail + " · " + said;
+				}
 				runs.note = runs.rows.empty() ? "It calls nothing in the index." : "";
 				Trim(runs, 12);
 				page.sections.push_back(std::move(runs));
@@ -1175,6 +1207,16 @@ namespace redsquirrel
 	{
 		Builder builder(database, repositoryId, root, minConfidence);
 		return builder.Read(kind, name);
+	}
+
+	std::string DistinctShortName(const std::string& name, const std::vector<std::string>& among)
+	{
+		const std::string last = LastPart(name);
+		const bool shared = std::any_of(among.begin(), among.end(), [&](const std::string& other) { return other != name && LastPart(other) == last; });
+		if (!shared)
+			return last;
+		const std::string owner = LastPart(OwnerOf(name));
+		return (owner.empty() ? name : owner + "::" + last);
 	}
 
 	Json AtlasPageToJson(const AtlasPage& page)
