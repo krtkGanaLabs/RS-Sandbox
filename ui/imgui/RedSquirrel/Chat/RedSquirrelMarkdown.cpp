@@ -171,7 +171,8 @@ namespace redsquirrel
 				{
 					return (path.rfind("/", 0) == 0 || path.rfind("file:", 0) == 0 || (path.size() > 2 && path[1] == ':' && (path[2] == '/' || path[2] == '\\')));
 				};
-				if (std::regex_match(paragraphText, found, picture) && onThisPc(found[2].str()))
+				const bool plain = blocks[paragraph].kind == BlockKind::Paragraph;
+				if (plain && std::regex_match(paragraphText, found, picture) && onThisPc(found[2].str()))
 				{
 					blocks[paragraph].kind = BlockKind::Image;
 					blocks[paragraph].code = found[2].str();
@@ -183,7 +184,7 @@ namespace redsquirrel
 				blocks[paragraph].runs = ParseInline(paragraphText);
 				const bool empty = std::all_of(blocks[paragraph].runs.begin(), blocks[paragraph].runs.end(),
 					[](const InlineRun& run) { return run.text.find_first_not_of(" \t") == std::string::npos; });
-				if (empty && paragraph + 1 == blocks.size())
+				if (plain && empty && paragraph + 1 == blocks.size())
 					blocks.pop_back();   // only images (README badges): nothing to read
 			}
 			paragraph = none;
@@ -196,6 +197,17 @@ namespace redsquirrel
 			block.level = level;
 			block.runs = ParseInline(content);
 			blocks.push_back(std::move(block));
+			return blocks.back();
+		};
+		// A list item or quote stays open, so a wrapped line under it joins its text.
+		auto openItem = [&](BlockKind kind, int level, std::string_view content) -> MarkdownBlock& {
+			closeParagraph();
+			MarkdownBlock block;
+			block.kind = kind;
+			block.level = level;
+			blocks.push_back(std::move(block));
+			paragraph = blocks.size() - 1;
+			paragraphText = std::string(content);
 			return blocks.back();
 		};
 
@@ -283,19 +295,19 @@ namespace redsquirrel
 			}
 			if (body.size() > 1 && (body[0] == '-' || body[0] == '*' || body[0] == '+') && body[1] == ' ')
 			{
-				addBlock(BlockKind::Bullet, static_cast<int>(indent / 2), body.substr(2));
+				openItem(BlockKind::Bullet, static_cast<int>(indent / 2), body.substr(2));
 				continue;
 			}
 			int number = 0;
 			std::string_view rest;
 			if (NumberedItem(body, number, rest))
 			{
-				addBlock(BlockKind::Numbered, static_cast<int>(indent / 2), rest).number = number;
+				openItem(BlockKind::Numbered, static_cast<int>(indent / 2), rest).number = number;
 				continue;
 			}
 			if (body[0] == '>')
 			{
-				addBlock(BlockKind::Quote, 0, body.substr(body.size() > 1 && body[1] == ' ' ? 2 : 1));
+				openItem(BlockKind::Quote, 0, body.substr(body.size() > 1 && body[1] == ' ' ? 2 : 1));
 				continue;
 			}
 			if (paragraph == none)

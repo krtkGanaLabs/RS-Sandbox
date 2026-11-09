@@ -100,3 +100,13 @@ TEST(RedSquirrelMarkdown, AddressesWithBracketsAndImageOnlyLines)
 	EXPECT_EQ(shot[0].code, "D:/Data/Screenshots/a.png");
 	EXPECT_EQ(shot[0].runs[0].text, "Atlas");
 }
+
+TEST(RedSquirrelMarkdown, AWrappedListLineJoinsItsItem)
+{
+	const auto blocks = ParseMarkdown("- **tree-sitter** parses C++ without compiling it,\n  so the index works on any checkout.\n- next\n\nafter");
+	ASSERT_EQ(blocks.size(), 3u);
+	EXPECT_EQ(blocks[0].kind, BlockKind::Bullet);
+	EXPECT_EQ(blocks[0].runs.back().text, " parses C++ without compiling it, so the index works on any checkout.");
+	EXPECT_EQ(blocks[1].kind, BlockKind::Bullet);
+	EXPECT_EQ(blocks[2].kind, BlockKind::Paragraph);
+}
