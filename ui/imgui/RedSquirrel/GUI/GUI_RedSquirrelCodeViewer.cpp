@@ -12,6 +12,8 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelReviewKit.h"
+#include "RedSquirrelReviewBrief.h"
 
 namespace redsquirrel
 {
@@ -302,6 +304,7 @@ namespace redsquirrel
 		tab->map = FileMapFromJson(event.payload.value("map", Json::object()));
 		tab->page = AtlasPageFromJson(event.payload.value("page", Json::object()));
 		tab->usesReady = false;
+		tab->jobsReady = false;
 		tab->shownInFull.clear();
 		tab->entryOf.clear();
 		for (size_t index = 0; index < tab->outline.size(); ++index)
@@ -369,7 +372,7 @@ namespace redsquirrel
 		const char* const atlasLabel = ICON_FA_MAP "  Show in Atlas";
 		const char* const askLabel = ICON_FA_COMMENTS "  Ask about this file";
 		const char* const pinLabel = ICON_FA_THUMBTACK "##pin";
-		const char* const agentLabel = ICON_FA_CLIPBOARD "  Copy for agent";
+		const char* const agentLabel = ICON_FA_CLIPBOARD "  Copy for agent ≈ 99K";
 		const char* const pathLabel = ICON_FA_LINK "##copyPath";
 		float actionsWidth = buttonWidth(pathLabel);
 		int actionCount = 1;
@@ -398,22 +401,29 @@ namespace redsquirrel
 		}
 		if (withHandoff)
 		{
-			if (StatusChip(theme, agentLabel, Token::Accent))
+			// The question and the file's map; Full adds the file's code. Asked for, the page to send back.
+			std::string context = "File: " + tab.relPath + "\n";
+			if (!tab.map.headline.empty())
+				context += "What it says about itself: " + tab.map.headline + "\n";
+			for (const FileMapGroup& group : tab.map.groups)
 			{
-				std::string context = "File: " + tab.relPath + "\n";
-				if (!tab.map.headline.empty())
-					context += "What it says about itself: " + tab.map.headline + "\n";
-				for (const FileMapGroup& group : tab.map.groups)
-				{
-					context += "\n" + group.title + ":\n";
-					for (const FileMapRow& row : group.rows)
-						context += std::string(static_cast<size_t>(row.depth) * 2 + 2, ' ') + row.name + (row.detail.empty() ? "" : " (" + row.detail + ")") + "\n";
-				}
-				ImGui::SetClipboardText(AgentHandoff("Explain what " + tab.relPath + " does and how it fits in.", context).c_str());
-				copiedAt = ImGui::GetTime();
+				context += "\n" + group.title + ":\n";
+				for (const FileMapRow& row : group.rows)
+					context += std::string(static_cast<size_t>(row.depth) * 2 + 2, ' ') + row.name + (row.detail.empty() ? "" : " (" + row.detail + ")") + "\n";
 			}
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Copies the question and what RedSquirrel found, to paste into any agent or a colleague. Nothing is sent from here.");
+			std::string code;
+			for (const DiffRow& row : tab.rows)
+				code += row.text + "\n";
+			const std::string relPath = tab.relPath;
+			AgentCopyButton(theme, "##fileCopy", tab.relPath + "/" + std::to_string(context.size()) + "/" + std::to_string(code.size()),
+				[relPath, context, code](bool full, bool askPage) {
+					std::string brief = AgentHandoff("Explain what " + relPath + " does and how it fits in.", context);
+					if (full)
+						brief += "\n```cpp\n" + code + "```\n";
+					if (askPage)
+						brief += "\n" + PageRequest("the file `" + relPath + "`");
+					return brief;
+				}, "file");
 			placeOnRow(0.0f);
 		}
 		if (ImGui::Button(pathLabel))
@@ -871,10 +881,79 @@ namespace redsquirrel
 		const float gap = theme.metrics.Scaled(16.0f);
 		const bool sideBySide = width >= theme.metrics.Scaled(700.0f);
 		const float cardWidth = sideBySide ? (width - gap) * 0.5f : width;
-		static const char* const usesViews[] = { "Cards", "Diagram" };
-		SegmentedControl(theme, "##usesView", usesViews, 2, &tab.usesView);
+		static const char* const usesViews[] = { "Cards", "Files around it", "How it works" };
+		SegmentedControl(theme, "##usesView", usesViews, 3, &tab.usesView);
 		ImGui::Spacing();
-		if (tab.usesView == 1)
+		if (tab.usesView == 2)
+		{
+			// One row per job of the file: who calls in from outside, the functions doing the job, and what each
+			// runs inside the file. Built from the file's map, so it needs no model.
+			if (!tab.jobsReady)
+			{
+				tab.jobsReady = true;
+				tab.jobsFigure = {};
+				tab.jobsCanvas = {};
+				float y = 0.0f;
+				int groupsShown = 0;
+				for (const FileMapGroup& group : tab.map.groups)
+				{
+					if (group.folded || group.rows.empty() || groupsShown >= 5)
+						continue;
+					++groupsShown;
+					const std::string groupId = "group:" + group.id;
+					const float groupTop = y;
+					int functionsShown = 0;
+					for (std::size_t index = 0; index < group.rows.size() && functionsShown < 4; ++index)
+					{
+						const FileMapRow& row = group.rows[index];
+						if (row.depth != 0)
+							continue;
+						++functionsShown;
+						const std::string label = row.name.substr(row.name.rfind("::") == std::string::npos ? 0 : row.name.rfind("::") + 2);
+						tab.jobsFigure.nodes.push_back({ row.name, label, row.thread ? "thread" : "focus", row.detail, 1.0f, 320.0f, y, true });
+						const std::size_t function = tab.jobsFigure.nodes.size() - 1;
+						if (row.callers > 0 && !row.detail.empty())
+						{
+							std::string from = row.detail;
+							if (from.rfind("called from ", 0) == 0)
+								from = from.substr(12);
+							else if (from.rfind("used by ", 0) == 0)
+								from = from.substr(8);
+							if (from.size() > 34)
+								from = from.substr(0, 31) + "...";
+							tab.jobsFigure.nodes.push_back({ "in:" + row.name, from, "caller", row.detail, 1.0f, 0.0f, y, true });
+							tab.jobsFigure.edges.push_back({ tab.jobsFigure.nodes.size() - 1, function, 1.0f, false, "" });
+						}
+						int runs = 0;
+						for (std::size_t child = index + 1; child < group.rows.size() && group.rows[child].depth > 0; ++child)
+						{
+							if (runs++ >= 2)
+								break;
+							const FileMapRow& run = group.rows[child];
+							const std::string runLabel = run.name.substr(run.name.rfind("::") == std::string::npos ? 0 : run.name.rfind("::") + 2);
+							tab.jobsFigure.nodes.push_back({ run.name + "#" + row.name, runLabel, "callee", run.detail, 1.0f, 640.0f, y + 52.0f * static_cast<float>(runs - 1), true });
+							tab.jobsFigure.edges.push_back({ function, tab.jobsFigure.nodes.size() - 1, 1.0f, false, "" });
+						}
+						y += 52.0f * static_cast<float>((std::max)(1, (std::min)(runs, 2)));
+					}
+					tab.jobsFigure.nodes.push_back({ groupId, group.title, "module", group.note, 1.0f, -300.0f, (groupTop + y - 52.0f) * 0.5f, true });
+					y += 40.0f;
+				}
+			}
+			ImGui::TextDisabled("Left: who calls in. Middle: the functions doing each job (blue: on another thread). Right: what they run here. Click one to open it.");
+			float lowest = 0.0f;
+			for (const GraphNode& node : tab.jobsFigure.nodes)
+				lowest = (std::max)(lowest, node.y);
+			DrawGraphCanvas(theme, tab.jobsFigure, tab.jobsCanvas, ImVec2(width, (std::min)(theme.metrics.Scaled(lowest + 120.0f), theme.metrics.Scaled(760.0f))), false);
+			if (tab.jobsCanvas.clicked >= 0 && tab.jobsCanvas.clicked < static_cast<int>(tab.jobsFigure.nodes.size()))
+			{
+				const GraphNode& node = tab.jobsFigure.nodes[static_cast<std::size_t>(tab.jobsCanvas.clicked)];
+				if (node.kind == "focus" || node.kind == "thread")
+					Go(tab, "fn:" + node.id);
+				tab.jobsCanvas.clicked = -1;
+			}
+		}
+		else if (tab.usesView == 1)
 		{
 			// The files around this one: who uses it on the left, what it uses on the right. A click opens a file.
 			if (!tab.usesReady)

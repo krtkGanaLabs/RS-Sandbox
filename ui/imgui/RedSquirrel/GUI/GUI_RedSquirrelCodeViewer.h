@@ -96,6 +96,9 @@ namespace redsquirrel
 		bool usesReady = false;
 		GraphFigure usesFigure;
 		GraphView usesCanvas;
+		bool jobsReady = false;      // "How it works": one row per job, who calls in, the functions, what they run
+		GraphFigure jobsFigure;
+		GraphView jobsCanvas;
 		bool scrollToExpand = false;
 	};
 
