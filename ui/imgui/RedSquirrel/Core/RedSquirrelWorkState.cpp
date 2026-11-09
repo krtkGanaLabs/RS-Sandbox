@@ -46,6 +46,8 @@ namespace redsquirrel
 	{
 		if (item.key.empty())
 			return;
+		if (item.title.empty())
+			item.title = item.key.substr(item.key.find(':') + 1);   // never a card without a name
 		item.when = Now();
 		std::erase_if(recent, [&](const RecentItem& each) { return each.key == item.key; });
 		recent.insert(recent.begin(), std::move(item));
@@ -60,7 +62,11 @@ namespace redsquirrel
 		std::vector<RecentItem> found;
 		for (const RecentItem& item : recent)
 			if ((kind.empty() || item.kind == kind) && found.size() < most)
+			{
 				found.push_back(item);
+				if (found.back().title.empty())
+					found.back().title = item.key.substr(item.key.find(':') + 1);   // saved before titles were required
+			}
 		return found;
 	}
 
