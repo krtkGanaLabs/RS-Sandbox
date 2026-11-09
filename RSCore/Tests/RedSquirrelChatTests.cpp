@@ -14,6 +14,7 @@
 #include "RedSquirrelDefaultFlows.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelChatOnce.h"
 #include "RedSquirrelRecordedTransport.h"
 
 using namespace redsquirrel;
@@ -465,4 +466,33 @@ TEST_F(ChatTest, ASubflowRunsInsideOneStepAndAValueStepFillsItsText)
 	const NodeResult result = RunFlowInline(outer, looping);
 	EXPECT_EQ(result.state, NodeState::Error);
 	EXPECT_NE(result.message.find("more than 4 deep"), std::string::npos);
+}
+
+TEST_F(ChatTest, ARunCountsTokensStepByStepAndRunsOnceToTheEnd)
+{
+	transport->Queue({ 200, ToolCallReply("callers", { { "symbol", "Move" } }), {}, {} });
+	transport->Queue({ 200, TextReply("Axis::Home calls Move."), {}, {} });
+	const ChatOnceResult once = RunChatOnce(*service, conversation.id, "Ask", "Who calls Move?", {}, 5s);
+	EXPECT_EQ(once.status, "finished");
+	EXPECT_EQ(once.answer, "Axis::Home calls Move.");
+	ASSERT_EQ(once.nodeTokens.size(), 1u);   // the Answer step made both model calls
+	EXPECT_EQ(once.nodeTokens[0].calls, 2);
+	EXPECT_EQ(once.nodeTokens[0].usage.output, once.usage.output);
+	EXPECT_FALSE(once.nodeTokens[0].name.empty());
+	EXPECT_FALSE(once.steps.empty());
+	const Json json = ChatOnceToJson(once);
+	EXPECT_EQ(json["modelCalls"], 2);
+	EXPECT_EQ(json["nodeTokens"][0]["usage"]["output"], once.usage.output);
+	EXPECT_NE(ChatOnceUsageText(once).find("2 model calls"), std::string::npos);
+
+	EXPECT_EQ(RunChatOnce(*service, conversation.id, "No such flow", "x", {}, 5s).status, "unknown_flow");
+}
+
+TEST_F(ChatTest, ARunOnceStopsAtAnApprovalForAPerson)
+{
+	transport->Queue({ 200, TextReply("1. Clamp the target in Move"), {}, {} });
+	const ChatOnceResult once = RunChatOnce(*service, conversation.id, "Build", "Clamp the target", {}, 5s);
+	EXPECT_EQ(once.status, "waiting");
+	EXPECT_EQ(once.answer, "1. Clamp the target in Move");   // the plan to approve
+	EXPECT_EQ(RunChatOnce(*service, conversation.id, "Build", "again", {}, 5s).status, "busy");
 }
