@@ -133,8 +133,15 @@ namespace redsquirrel::drey
             ImGui::TextDisabled("(%d blocked)", card.RefusedResources());
             ImGui::SetItemTooltip("Only files inside the workspace folder are loaded; nothing from the network.");
         }
+        const float copyWidth  = ImGui::CalcTextSize("Copy").x + ImGui::GetStyle().FramePadding.x * 2.0f;
         const float closeWidth = ImGui::GetFrameHeight();
-        ImGui::SameLine(innerWidth - closeWidth);
+        ImGui::SameLine(innerWidth - closeWidth - copyWidth - ImGui::GetStyle().ItemSpacing.x);
+        if (ImGui::SmallButton("Copy"))
+        {
+            ImGui::SetClipboardText(card.PlainText().c_str());
+        }
+        ImGui::SetItemTooltip("Copy this page's text");
+        ImGui::SameLine();
         if (ImGui::SmallButton("x"))
         {
             removeRequested = true;

@@ -104,6 +104,41 @@ namespace redsquirrel::drey
         Build(themeCss);
     }
 
+    std::string DreyCard::PlainText() const
+    {
+        std::string text;
+        if (m_document && m_document->root())
+        {
+            m_document->root()->get_text(text);
+        }
+        // litehtml keeps the source's line breaks and runs of spaces; tidy them into single spaces and lines.
+        std::string tidy;
+        bool        pendingSpace = false;
+        for (const char letter : text)
+        {
+            if (letter == ' ' || letter == '\t' || letter == '\r' || letter == '\n')
+            {
+                pendingSpace = !tidy.empty();
+                continue;
+            }
+            if (pendingSpace)
+            {
+                tidy += ' ';
+                pendingSpace = false;
+            }
+            tidy += letter;
+        }
+        for (const auto& picture : m_inlineSvgs)
+        {
+            const std::string words = picture->Text();
+            if (!words.empty())
+            {
+                tidy += "\n\n[picture]\n" + words;
+            }
+        }
+        return tidy;
+    }
+
     float DreyCard::LayoutHeight(float width)
     {
         const float layoutWidth = std::max(1.0f, std::floor(width));

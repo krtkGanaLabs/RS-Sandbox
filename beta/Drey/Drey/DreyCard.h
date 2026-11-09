@@ -40,6 +40,9 @@ namespace redsquirrel::drey
         const std::string& Html() const { return m_content.html; }
         int                RefusedResources() const { return m_container.RefusedResources(); }
 
+        // The page's words (and its pictures' labels), for Copy text.
+        std::string PlainText() const;
+
     private:
         void Build(const std::string& themeCss);
 
@@ -47,16 +50,16 @@ namespace redsquirrel::drey
         DreyCardContent           m_content;
         DreyContainer             m_container;
         litehtml::document::ptr   m_document;
+        std::vector<std::shared_ptr<DreySvg>> m_inlineSvgs;
         float                     m_laidOutWidth = -1.0f;
         float                     m_height       = 0.0f;
         bool                      m_wasHovered   = false;
-        std::vector<std::shared_ptr<DreySvg>> m_inlineSvgs;
     };
 
-    // CSS that makes a page follow the current ImGui colours and font size.
-    std::string ThemeCssFromImGui();
-}
     // Moves each inline <svg>...</svg> out of the HTML into `pictures` and leaves <img src="drey-svg:N"> in its place.
     // An SVG that does not parse is dropped. Exposed for tests.
     std::string LiftInlineSvgs(const std::string& html, std::vector<std::shared_ptr<DreySvg>>& pictures);
 
+    // CSS that makes a page follow the current ImGui colours and font size.
+    std::string ThemeCssFromImGui();
+}
