@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "redsquirrel": { "command": "rs", "args": ["mcp"] }
+  }
+}

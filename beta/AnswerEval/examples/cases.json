@@ -1,0 +1,23 @@
+{
+  "note": "Example cases on llama.cpp (public). Keep APACE cases in a private file outside the repository.",
+  "cases": [
+    {
+      "id": "callers-llama-decode",
+      "kind": "callers",
+      "question": "Which functions call llama_decode?",
+      "expect": { "names": ["llama_decode"], "paths": [], "mustNotContain": ["I don't know", "cannot find"] }
+    },
+    {
+      "id": "callees-llama-decode",
+      "kind": "callees",
+      "question": "What does llama_decode call to do its work?",
+      "expect": { "names": [["llama_context::decode", "decode"]], "paths": [] }
+    },
+    {
+      "id": "where-sampler-chain",
+      "kind": "find",
+      "question": "Where is the sampler chain created, and in which file?",
+      "expect": { "names": [["llama_sampler_chain_init"]], "paths": [["llama-sampling.cpp", "src/llama-sampling.cpp"]] }
+    }
+  ]
+}

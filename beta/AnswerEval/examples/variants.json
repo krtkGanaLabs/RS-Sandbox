@@ -1,0 +1,35 @@
+{
+  "note": "Each variant is an argv list: no shell, \"{question}\" is replaced. Check the flags and JSON fields against your installed CLI versions.",
+  "variants": [
+    {
+      "name": "claude+redsquirrel",
+      "arguments": ["claude", "-p", "{question}", "--output-format", "json",
+                    "--mcp-config", "examples/mcp-redsquirrel.json", "--strict-mcp-config"],
+      "workingFolder": ".",
+      "timeoutSeconds": 300,
+      "answerField": "result",
+      "inputTokensField": "usage.input_tokens",
+      "outputTokensField": "usage.output_tokens",
+      "cachedTokensField": "usage.cache_read_input_tokens",
+      "costField": "total_cost_usd"
+    },
+    {
+      "name": "claude-plain",
+      "arguments": ["claude", "-p", "{question}", "--output-format", "json",
+                    "--mcp-config", "examples/mcp-none.json", "--strict-mcp-config"],
+      "workingFolder": ".",
+      "timeoutSeconds": 300,
+      "answerField": "result",
+      "inputTokensField": "usage.input_tokens",
+      "outputTokensField": "usage.output_tokens",
+      "cachedTokensField": "usage.cache_read_input_tokens",
+      "costField": "total_cost_usd"
+    },
+    {
+      "name": "rs-offline",
+      "arguments": ["rs", "ask", "{question}"],
+      "workingFolder": ".",
+      "timeoutSeconds": 60
+    }
+  ]
+}
