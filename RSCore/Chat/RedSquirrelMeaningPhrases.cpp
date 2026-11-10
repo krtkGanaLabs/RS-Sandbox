@@ -206,7 +206,7 @@ namespace redsquirrel
       "who (raises|throws|reports|shows) {x}", "where is {x} (thrown|raised|reported)", "which code reports {x}"],
     "say": "{n} {lines} with `{x}`: where it is raised and where it is caught.", "none": "No line of the code has `{x}`. Try fewer words of the message.",
     "next": ["where is {x} logged", "where is {x} handled"] },
-  { "id": "logs", "slot": "text", "command": "find_text", "arguments": { "pattern": "{x}" },
+  { "id": "logs", "slot": "text", "command": "find_text", "arguments": { "pattern": "{x}", "perFile": 2, "context": 0 },
     "patterns": ["where is {x} logged", "log (line|lines|message|messages|entry|entries) (with|for|about|saying) {x}", "who logs {x}",
       "where does the log say {x}", "trace (line|message) {x}"],
     "say": "{n} {lines} with `{x}`.", "none": "No line of the code has `{x}`. A log line is often built from parts: try one word of it." },

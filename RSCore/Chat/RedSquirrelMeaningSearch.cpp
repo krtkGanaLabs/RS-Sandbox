@@ -264,6 +264,11 @@ namespace redsquirrel
 				{ "group", card.group }, { "key", card.key } };
 			if (!card.variants.empty())
 				item["variants"] = card.variants;
+			if (card.familySize > 1)
+			{
+				item["familySize"] = card.familySize;
+				item["familyWords"] = card.familyWords;
+			}
 			cards.push_back(std::move(item));
 		}
 		return { { "question", answer.question }, { "entry", answer.entry }, { "subject", answer.subject }, { "summary", answer.summary },
@@ -280,7 +285,8 @@ namespace redsquirrel
 		answer.summary = json.value("summary", "");
 		for (const Json& card : json.value("cards", Json::array()))
 			answer.cards.push_back({ card.value("kind", ""), card.value("title", ""), card.value("detail", ""), card.value("path", ""),
-				card.value("line", 0), card.value("group", ""), card.value("key", ""), card.value("variants", std::vector<std::string>{}) });
+				card.value("line", 0), card.value("group", ""), card.value("key", ""), card.value("variants", std::vector<std::string>{}),
+				card.value("familySize", std::size_t{ 0 }), card.value("familyWords", std::vector<std::string>{}) });
 		answer.picture = json.value("picture", "");
 		answer.pictureTarget = json.value("pictureTarget", "");
 		for (const Json& next : json.value("next", Json::array()))
@@ -726,7 +732,8 @@ namespace redsquirrel
 		};
 		constexpr std::size_t kMostVariants = 24;
 		std::map<std::string, std::size_t> familyCard;
-		for (std::size_t index = 0; index < scored.size() && index < 200; ++index)
+		std::vector<std::vector<const Scored*>> familyMembers;   // per card: the rest of its family, from every scored name
+		for (std::size_t index = 0; index < scored.size(); ++index)
 		{
 			const Scored& hit = scored[index];
 			if (index < 60)
@@ -738,29 +745,75 @@ namespace redsquirrel
 			const std::string family = familyOf(hit);
 			if (const auto found = familyCard.find(family); found != familyCard.end())
 			{
-				MeaningCard& card = cards[found->second];
-				if (card.variants.size() < kMostVariants && card.title != hit.entry->qualified
-					&& std::find(card.variants.begin(), card.variants.end(), hit.entry->qualified) == card.variants.end())
-					card.variants.push_back(hit.entry->qualified);
+				if (cards[found->second].title != hit.entry->qualified)
+					familyMembers[found->second].push_back(&hit);
 				continue;
 			}
-			if (cards.size() >= most)
+			if (cards.size() >= most || index >= 200)
 				continue;   // later names can still join a family already shown
 			std::string why;
 			for (const std::string& word : hit.matched)
 				why += (why.empty() ? "" : ", ") + word;
 			familyCard[family] = cards.size();
+			familyMembers.emplace_back();
 			cards.push_back({ hit.entry->kind, hit.entry->qualified, hit.entry->relPath + ":" + std::to_string(hit.entry->line)
 				+ (why.empty() ? "  ·  related words" : "  ·  " + why), hit.entry->relPath, hit.entry->line, "Names", "symbol:" + hit.entry->qualified, {} });
+			if (family.front() != '=')
+			{
+				std::istringstream familyWords(family);
+				for (std::string word; familyWords >> word;)
+					cards.back().familyWords.push_back(word);
+			}
 		}
-		for (MeaningCard& card : cards)
+
+		// A family can hold hundreds of names (ggml_compute_forward_*): the card lists the ones closest to the question,
+		// by how many of its words (the small ones too: "draw functions" for DrawOpenedFunction) the name holds.
+		std::vector<std::string> everyAskedWord;
+		for (const std::string& word : NameWords(words))
+			if (word.size() > 2)
+				everyAskedWord.push_back(word);
+		const auto closeness = [&](const Named& entry)
+		{
+			std::size_t held = 0;
+			for (const std::string& term : everyAskedWord)
+				for (const std::string& word : entry.words)
+					if (word == term || (term.size() >= 4 && word.size() >= 4 && (StartsWith(word, term) || StartsWith(term, word))))
+					{
+						++held;
+						break;
+					}
+			return held;
+		};
+		for (std::size_t index = 0; index < cards.size(); ++index)
+		{
+			std::vector<const Scored*>& members = familyMembers[index];
+			std::stable_sort(members.begin(), members.end(), [&](const Scored* left, const Scored* right) {
+				const std::size_t leftHeld = closeness(*left->entry);
+				const std::size_t rightHeld = closeness(*right->entry);
+				return (leftHeld != rightHeld ? leftHeld > rightHeld : left->score > right->score);
+			});
+			MeaningCard& card = cards[index];
+			for (const Scored* member : members)
+			{
+				if (card.variants.size() >= kMostVariants)
+					break;
+				if (std::find(card.variants.begin(), card.variants.end(), member->entry->qualified) == card.variants.end())
+					card.variants.push_back(member->entry->qualified);
+			}
+			std::set<std::string> distinct;
+			for (const Scored* member : members)
+				distinct.insert(member->entry->qualified);
+			distinct.erase(card.title);
+			card.familySize = distinct.size() + 1;
 			if (!card.variants.empty())
 			{
 				std::string shown;
-				for (std::size_t index = 0; index < card.variants.size() && index < 3; ++index)
-					shown += (index == 0 ? "" : ", ") + card.variants[index];
-				card.detail += "  ·  also " + shown + (card.variants.size() > 3 ? " and " + std::to_string(card.variants.size() - 3) + " more" : "");
+				for (std::size_t variant = 0; variant < card.variants.size() && variant < 3; ++variant)
+					shown += (variant == 0 ? "" : ", ") + card.variants[variant];
+				const std::size_t more = card.familySize - 1 - (std::min)(card.variants.size(), std::size_t{ 3 });
+				card.detail += "  ·  also " + shown + (more > 0 ? " and " + std::to_string(more) + " more" : "");
 			}
+		}
 		const auto top = [](const std::map<std::string, double>& scores, std::size_t count)
 		{
 			std::vector<std::pair<double, std::string>> ranked;

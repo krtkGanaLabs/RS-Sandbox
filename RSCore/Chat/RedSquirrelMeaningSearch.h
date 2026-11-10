@@ -60,6 +60,8 @@ namespace redsquirrel
 		std::string group;    // the heading it came under: Callers, Derived, Includes, ...
 		std::string key;      // what opens it: "symbol:x", "file:y", "module:z"
 		std::vector<std::string> variants = {};   // names of the same family the card stands for (ggml_cl_softplus beside ggml_softplus)
+		std::size_t familySize = 0;               // every name of the family, the card's own included; variants lists the closest ones
+		std::vector<std::string> familyWords = {};   // the asked words the family shares (each name holds them, or a word they start)
 	};
 
 	struct MeaningAnswer

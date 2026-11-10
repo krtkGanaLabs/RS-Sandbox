@@ -210,7 +210,48 @@ TEST_F(MeaningTest, NamesThatDifferOnlyInWordsNotAskedAreOneFamilyCard)
 	EXPECT_FALSE(isTitle("ggml_cl_softplus"));    // inside the family, not a card of its own
 	EXPECT_TRUE(isTitle("softplus_table"));       // only one asked word: another family
 
+	EXPECT_EQ(cards[0].familySize, 4u);
+	EXPECT_EQ(cards[0].familyWords, (std::vector<std::string>{ "ggml", "softplu" }));   // the words as the search keeps them
+
 	MeaningAnswer answer;
 	answer.cards = cards;
-	EXPECT_EQ(MeaningAnswerFromJson(MeaningAnswerToJson(answer)).cards[0].variants, cards[0].variants);
+	const MeaningAnswer back = MeaningAnswerFromJson(MeaningAnswerToJson(answer));
+	EXPECT_EQ(back.cards[0].variants, cards[0].variants);
+	EXPECT_EQ(back.cards[0].familySize, 4u);
+	EXPECT_EQ(back.cards[0].familyWords, cards[0].familyWords);
+}
+
+TEST_F(MeaningTest, ABigFamilyCountsEveryNameAndListsTheClosestFirst)
+{
+	// More names than a card lists: it says how many, and the names holding more of the question's words come first.
+	std::ofstream source(folder / "repo" / "motion" / "Draw.cpp", std::ios::binary);
+	for (int index = 0; index < 40; ++index)
+		source << "void DrawPanel" << index << "() {}\n";
+	source << "void DrawOpenedFunction() {}\n";
+	source.close();
+	RSCore& core = RSCore::Instance();
+	core.Indexing().Start(repository.id);
+	for (int attempt = 0; attempt < 200; ++attempt)
+	{
+		const IndexState state = core.Indexing().State(repository.id);
+		if (!state.running && state.lastRun)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(25));
+	}
+	CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
+	GraphQueries graph(core.GetDatabase(), 0.3);
+	CommandRegistry registry({ repository.id, folder / "repo" }, nullptr);
+	AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
+	MeaningSearch meaning(core.GetDatabase(), registry, repository.id, folder / "repo");
+	const Phrasebook book;
+
+	const std::vector<MeaningCard> cards = meaning.Rank("draw functions logic", book, 5);
+	ASSERT_FALSE(cards.empty());
+	const MeaningCard& family = cards[0];
+	EXPECT_EQ(family.familyWords, std::vector<std::string>{ "draw" });
+	EXPECT_GE(family.familySize, 41u);
+	EXPECT_EQ(family.variants.size(), 24u) << "the card stays short";
+	const bool openedFirst = family.title == "DrawOpenedFunction" || (!family.variants.empty() && family.variants[0] == "DrawOpenedFunction");
+	EXPECT_TRUE(openedFirst) << family.title << " · " << family.detail;
+	EXPECT_NE(family.detail.find(" more"), std::string::npos) << family.detail;
 }

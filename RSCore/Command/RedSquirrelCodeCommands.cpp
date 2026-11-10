@@ -219,12 +219,15 @@ namespace redsquirrel
 			} });
 
 		registry.Add({ "code", "find_text", "Search the text of the code with a regular expression; gives matching lines with context.",
-			{ TextParameter("pattern", "Regular expression, e.g. 'SetVelocity\\\\('") },
+			{ TextParameter("pattern", "Regular expression, e.g. 'SetVelocity\\\\('"),
+			  { "perFile", ParameterKind::Integer, "At most this many lines of one file", false, 4, {}, 1.0, 10.0 },
+			  { "context", ParameterKind::Integer, "Lines of context around each line", false, 2, {}, 0.0, 5.0 } },
 			CommandTier::Navigate, [sources, limit](const Json& arguments)
 			{
 				GrepRequest request;
 				request.pattern = arguments["pattern"].get<std::string>();
-				request.maxPerFile = 4;   // more files, fewer repeats: a word used all over one file does not hide the rest
+				request.maxPerFile = arguments["perFile"].get<int>();   // more files, fewer repeats: a word used all over one file does not hide the rest
+				request.contextLines = arguments["context"].get<int>();
 				const GrepResult found = sources.search.Grep(sources.repositoryId, sources.root, request);
 				std::string text;
 				for (const GrepMatch& match : found.matches)

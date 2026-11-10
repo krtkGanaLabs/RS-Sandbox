@@ -3,10 +3,12 @@
     python run.py <rs> <repository folder> <cases.json> [report.md]
 
 A case passes when the answer came from one of the expected entries (when it names any), when one of the expected
-names is among the card titles or their variants (within the first `top` cards when it gives one), when one of the expected paths is
+names is among the card titles or their variants, or belongs to a card's whole family (familySize, familyWords) when the card lists
+only part of it (within the first `top` cards when it gives one), when one of the expected paths is
 among the cards' paths, and when it was understood or not as expected.
 """
 import json
+import re
 import subprocess
 import sys
 from collections import defaultdict
@@ -20,6 +22,22 @@ def ask(rs, folder, question):
         return {"error": run.stdout + run.stderr}
 
 
+def name_words(name):
+    """The words of a name as the index splits them: ggml_compute_forward_sin, DrawOpenedFunction."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name.split("::")[-1])
+    return [word.lower() for word in re.split(r"[^A-Za-z0-9]+", spaced) if word]
+
+
+def in_family(card, wanted):
+    """A card that stands for more names than it lists (familySize) covers a name holding every family word."""
+    family = card.get("familyWords", [])
+    if not family or card.get("familySize", 0) <= len(card.get("variants", [])) + 1:
+        return False
+    words = name_words(wanted)
+    fits = lambda term: any(word == term or (len(term) >= 4 and len(word) >= 4 and (word.startswith(term) or term.startswith(word))) for word in words)
+    return all(fits(term) for term in family)
+
+
 def check(case, answer):
     problems = []
     cards = answer.get("cards", [])
@@ -29,7 +47,8 @@ def check(case, answer):
         shown = cards[: case.get("top", len(cards))]
         titles = [card.get("title", "") for card in shown] + [name for card in shown for name in card.get("variants", [])]
         wanted = case["any_title"]
-        if not any(t == w or t.endswith("::" + w) or w.endswith("::" + t) for t in titles for w in wanted):
+        listed = any(t == w or t.endswith("::" + w) or w.endswith("::" + t) for t in titles for w in wanted)
+        if not listed and not any(in_family(card, w) for card in shown for w in wanted):
             problems.append("none of " + ", ".join(wanted[:3]) + (f" in the first {case['top']}" if "top" in case else " in the cards"))
     if "any_path" in case:
         paths = [card.get("path", "") for card in cards] + [answer.get("summary", "")]
