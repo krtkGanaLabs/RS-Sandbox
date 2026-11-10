@@ -88,8 +88,10 @@ namespace
 
 TEST(RedSquirrelAgent, PlaceholdersAreFilledAsJsonText)
 {
-	EXPECT_EQ(FillPlaceholders(R"({"q": "{{question}}", "x": "{{missing}}"})", { { "question", "Say \"hi\"\nnow" } }),
-		R"({"q": "Say \"hi\"\nnow", "x": ""})");
+	// The raw strings stay outside the macro: MSVC misreads a raw string inside a macro argument that spans lines.
+	const std::string filled = FillPlaceholders(R"({"q": "{{question}}", "x": "{{missing}}"})", { { "question", "Say \"hi\"\nnow" } });
+	const std::string expected = R"({"q": "Say \"hi\"\nnow", "x": ""})";
+	EXPECT_EQ(filled, expected);
 	EXPECT_EQ(FillPlaceholders("no placeholders {{", {}), "no placeholders {{");
 }
 

@@ -88,11 +88,12 @@ TEST(TestSuite, ReadsStepsMatrixAndVariables)
 TEST(TestSuite, NamesEveryProblem)
 {
     std::vector<std::string> problems;
-    EXPECT_FALSE(ParseSuite(R"({ "format": "rs-testsuite/1", "name": "bad", "environments": ["production"],
+    // The raw string stays outside the macro: MSVC misreads a raw string inside a macro argument that spans lines.
+    const std::string badSuite = R"({ "format": "rs-testsuite/1", "name": "bad", "environments": ["production"],
         "tests": [ { "name": "a", "steps": [ { "do": "fly" }, { "do": "run" }, { "do": "apace", "line": "click A\nquit" },
                                             { "do": "run", "args": ["x"], "expect": "(" }, { "do": "script", "path": "a.sh" } ] },
-                   { "name": "a", "steps": [ { "do": "note", "text": "twice" } ] } ] })",
-                            "bad.json", problems));
+                   { "name": "a", "steps": [ { "do": "note", "text": "twice" } ] } ] })";
+    EXPECT_FALSE(ParseSuite(badSuite, "bad.json", problems));
     const std::string all = [&problems] { std::string text; for (const auto& problem : problems) text += problem + "\n"; return text; }();
     for (const char* expected : { "production", "unknown step \"fly\"", "run needs \"args\"", "line break", "regular expression",
                                   ".ps1", "two tests are called" })

@@ -192,8 +192,8 @@ namespace redsquirrel
 		StatusChip(theme, trust.c_str(), TrustTone(trust));
 		ImGui::SameLine();
 		std::string environments;
-		for (const Json& environment : ArrayOf(suite, "environments"))
-			environments += (environments.empty() ? "" : ", ") + environment.get<std::string>();
+		for (const Json& suiteEnvironment : ArrayOf(suite, "environments"))
+			environments += (environments.empty() ? "" : ", ") + suiteEnvironment.get<std::string>();
 		TextDisabledWrapped("runs on %s%s", environments.c_str(), suite.value("usesApace", false) ? " · APACE lines go through RS Guard" : "");
 
 		// A person's actions: approve the suite as it is now, then run it.
