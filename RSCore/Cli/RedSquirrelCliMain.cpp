@@ -25,6 +25,9 @@
 
 #include "RSCore.h"
 #include "RedSquirrelAdoCommands.h"
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+#include "RedSquirrelTestCommands.h"
+#endif
 #include "RedSquirrelCliArguments.h"
 #include "RedSquirrelCliChat.h"
 #include "RedSquirrelCodeCommands.h"
@@ -301,6 +304,10 @@ int main(int argc, char** argv)
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());
 		AddAdoCommands(registry, { core.GetDatabase(), repository.id, root });   // the copy the app synced; rs never reaches ADO itself
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		// MCP hosts may list, read statistics and draft suites; approving and running stay with a person.
+		AddTestCommands(registry, { root, TestDataFolder(dataFolder) }, options.command == "mcp");
+#endif
 		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows");   // every flow is a command too
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers, for a person at
 		// the command line. Started only when they may be needed, so a plain code question stays quick. Never for

@@ -4,6 +4,9 @@
 #include <system_error>
 
 #include "RedSquirrelAdoCommands.h"
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+#include "RedSquirrelTestCommands.h"
+#endif
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelMemoryCommands.h"
@@ -89,6 +92,9 @@ namespace redsquirrel
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddAdoCommands(*commands, { core.GetDatabase(), repository.id, root });   // the synced copy; no command reaches ADO
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		AddTestCommands(*commands, { root, TestDataFolder(dataFolder) }, false);   // the Tests panel; a person approves and runs
+#endif
 		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
@@ -114,6 +120,10 @@ namespace redsquirrel
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself
 		agentTools.push_back("review_changes");   // the Review flow's first step: the branch read without a model
 		agentTools.push_back("change_set");       // the branch symbol by symbol, with callers and tests
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		agentTools.push_back("test_list");        // the suites and whether they are approved; agents never approve or run
+		agentTools.push_back("test_stats");
+#endif
 		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
 		agentTools.insert(agentTools.end(), AdoCommandNames().begin(), AdoCommandNames().end());   // the synced ADO copy; comments marked as data
 		for (const Command* remote : commands->List("remote"))

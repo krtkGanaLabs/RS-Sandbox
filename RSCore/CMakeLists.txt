@@ -182,6 +182,20 @@ target_include_directories(RSCore PUBLIC
 )
 target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
+
+# TestBench (beta): integration test suites as commands (test_list, test_run, ...) when beta/TestBench is present.
+option(REDSQUIRREL_WITH_TESTBENCH "Add TestBench's test commands from beta/TestBench" ON)
+set(REDSQUIRREL_TESTBENCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../beta/TestBench")
+if(REDSQUIRREL_WITH_TESTBENCH AND EXISTS "${REDSQUIRREL_TESTBENCH_DIR}/CMakeLists.txt")
+    set(TESTBENCH_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(RSGUARD_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${REDSQUIRREL_TESTBENCH_DIR}" "${CMAKE_BINARY_DIR}/beta-TestBench" EXCLUDE_FROM_ALL)
+    target_sources(RSCore PRIVATE Command/RedSquirrelTestCommands.cpp)
+    target_link_libraries(RSCore PUBLIC TestBench)
+    target_compile_definitions(RSCore PUBLIC REDSQUIRREL_WITH_TESTBENCH=1)
+    set(REDSQUIRREL_TESTBENCH_TESTS Tests/RedSquirrelTestCommandsTests.cpp)
+    message(STATUS "RSCore: TestBench test commands from beta/TestBench")
+endif()
 if(NOT WIN32)
     find_package(CURL QUIET)   # model calls on Linux and macOS; without it they fail with a reason
     if(CURL_FOUND)
@@ -248,6 +262,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelReviewTests.cpp
         Tests/RedSquirrelChangeSetTests.cpp
+        ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelNotesTests.cpp
         Tests/RedSquirrelHtmlPageTests.cpp
         Tests/RedSquirrelFileKindsTests.cpp
