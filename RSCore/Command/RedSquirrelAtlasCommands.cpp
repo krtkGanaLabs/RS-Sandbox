@@ -1,8 +1,8 @@
 #include "RedSquirrelAtlasCommands.h"
 
 #include <chrono>
-#include <regex>
 #include <set>
+#include <sstream>
 
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelAtlasWriter.h"
@@ -98,10 +98,19 @@ namespace redsquirrel
 			{
 				const std::string texts = arguments["texts"].get<std::string>();
 				// The slots the texts name: the repository's when any of its ids appears, and each named file's.
-				static const std::regex idLine(R"(^\s*\[([^\]\n]+)\]\s*$)", std::regex::multiline);
+				// An [id] line is "[...]" alone on its line (line by line: MSVC has no std::regex::multiline).
 				std::set<std::string> ids;
-				for (auto match = std::sregex_iterator(texts.begin(), texts.end(), idLine); match != std::sregex_iterator(); ++match)
-					ids.insert((*match)[1].str());
+				std::istringstream lines(texts);
+				for (std::string line; std::getline(lines, line);)
+				{
+					const std::size_t first = line.find_first_not_of(" \t\r");
+					const std::size_t last = line.find_last_not_of(" \t\r");
+					if (first == std::string::npos || line[first] != '[' || line[last] != ']' || last - first < 2)
+						continue;
+					const std::string id = line.substr(first + 1, last - first - 1);
+					if (id.find(']') == std::string::npos)
+						ids.insert(id);
+				}
 				if (ids.empty())
 					return CommandResult::Failed("No [id] lines; write each text under its own [id] line, as atlas_slots names them");
 				std::vector<AtlasSlot> slots;
