@@ -164,10 +164,11 @@ namespace redsquirrel
 		chat.SetBackgroundTasks([this] { return BackgroundTasks(false); });
 		chat.SetOpenPicture([this](const std::string& kind, const std::string& target) { atlas.Explain(kind, target); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
-		// Asking waits while files are parsed and while links are written (the database is busy then); linking itself
-		// runs in memory, so questions are answered meanwhile, with a note that calls may still be missing.
-		chat.SetIndexBusy([this] { return (navigator.Index().running && navigator.Index().stage != "resolving" ? navigator.Index().Describe() : std::string()); });
-		chat.SetIndexNote([this] { return (navigator.Index().running && navigator.Index().stage == "resolving" ? navigator.Index().Describe() : std::string()); });
+		// Asking waits while files are parsed (the symbols are not there yet). Linking runs in memory and the links are
+		// written in short parts, so from then on questions are answered, with a note that calls may still be missing.
+		const auto answering = [this] { const std::string& stage = navigator.Index().stage; return (stage == "resolving" || stage == "graph" || stage == "completed"); };
+		chat.SetIndexBusy([this, answering] { return (navigator.Index().running && !answering() ? navigator.Index().Describe() : std::string()); });
+		chat.SetIndexNote([this, answering] { return (navigator.Index().running && answering() ? navigator.Index().Describe() : std::string()); });
 		chat.SetConversationsChanged([this] {
 			navigator.RefreshConversations();
 			if (!gitRepoId.empty())

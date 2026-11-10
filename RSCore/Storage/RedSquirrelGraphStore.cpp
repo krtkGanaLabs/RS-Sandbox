@@ -1,9 +1,12 @@
 #include "RedSquirrelGraphStore.h"
 
+#include "RedSquirrelLog.h"
+
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -268,8 +271,46 @@ namespace redsquirrel
 
 		SyncCounts edgeCounts;
 		referenceCounts = {};
-		Transaction transaction(connection);
 		std::vector<std::string> rebuild;   // index definitions to create again after a bulk load
+		// The indexes come back however this ends (done, Stop, an error), after the open part is rolled back.
+		struct RebuildIndexes
+		{
+			Connection& connection;
+			std::vector<std::string>& definitions;
+			~RebuildIndexes()
+			{
+				for (std::string definition : definitions)
+					try
+					{
+						for (const char* create : { "CREATE INDEX ", "CREATE UNIQUE INDEX " })
+							if (definition.rfind(create, 0) == 0)
+								definition.insert(std::char_traits<char>::length(create), "IF NOT EXISTS ");
+						connection.Execute(definition);
+					}
+					catch (const DatabaseError& problem)
+					{
+						Log(LogLevel::Error, std::string("Graph: an index was not rebuilt: ") + problem.what());
+					}
+			}
+		} rebuildIndexes{ connection, rebuild };
+		// Written in parts of about 50,000 rows, each its own transaction: the chat and the Atlas write between
+		// the parts instead of waiting for one long write. A run stopped half way keeps the parts written, and
+		// their fingerprints let the next run carry on from there.
+		// A large page cache for this write only: the edge and reference tables with their unique keys are far
+		// bigger than SQLite's default 2 MB, and a cache that holds them saves most of the disk reads.
+		connection.Execute("PRAGMA cache_size=-262144");
+		struct DefaultCache
+		{
+			Connection& connection;
+			~DefaultCache()
+			{
+				try { connection.Execute("PRAGMA cache_size=-2000"); } catch (const DatabaseError&) {}
+			}
+		} defaultCache{ connection };
+		constexpr int kRowsPerPart = 50000;
+		int rowsInPart = 0;
+		std::optional<Transaction> transaction;
+		transaction.emplace(connection);
 		if (stored.empty())
 		{
 			// The first run, or rows from before files were remembered: replace everything once. Loading without
@@ -351,9 +392,16 @@ namespace redsquirrel
 			{
 				saveHash.Bind(1, repositoryId).Bind(2, fileId).Bind(3, edgesHash).Bind(4, referencesHash).Run();
 				saveHash.Reset();
+				rowsInPart += static_cast<int>((edgesSame ? 0 : group.edgeRows.size()) + (referencesSame ? 0 : group.referenceRows.size()));
 			}
 			if (before != stored.end())
 				stored.erase(before);
+			if (rowsInPart >= kRowsPerPart)
+			{
+				transaction->Commit();
+				transaction.emplace(connection);
+				rowsInPart = 0;
+			}
 		}
 		Statement dropHash = connection.Prepare("DELETE FROM graph_file_hashes WHERE repo_id = ? AND file_id = ?");
 		for (const auto& [fileId, hashes] : stored)   // files that produce nothing any more
@@ -365,9 +413,9 @@ namespace redsquirrel
 		}
 		saveHash.Bind(1, repositoryId).Bind(2, kResolverRow).Bind(3, resolverVersion).Bind(4, "").Run();
 		saveHash.Reset();
-		for (const std::string& definition : rebuild)
-			connection.Execute(definition);
-		transaction.Commit();
+		transaction->Commit();
+		transaction.reset();
+		Log(LogLevel::Info, "Graph: links written; building the indexes again");
 		edgeCounts.total = static_cast<int>(edges.size());
 		referenceCounts.total = static_cast<int>(references.size());
 		return edgeCounts;
