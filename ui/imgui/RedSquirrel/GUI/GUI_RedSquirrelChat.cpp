@@ -1284,8 +1284,8 @@ namespace redsquirrel
 		ImGui::PopStyleColor();
 		if (input[0] == '\0' && !focusedInput)
 			ImGui::GetWindowDrawList()->AddText(ImGui::GetItemRectMin(), ToU32(theme.Get(Token::TextMuted)),
-				repoId.empty() ? "Open a repository to ask about it" : RedSquirrelCapabilities::Chat() ? "Ask about the code, or say what to build..."
-				: "Ask about the code: who calls, where is, what breaks, where is X handled...");
+				repoId.empty() ? "Open a repository to ask about it" : RedSquirrelCapabilities::Chat() ? "Ask about the code, or say what to build...  ( / for tools )"
+				: "Ask about the code: who calls, where is, what breaks...  ( / for tools )");
 
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + padding * 0.5f);
 		if (RedSquirrelCapabilities::Chat())
@@ -1314,6 +1314,18 @@ namespace redsquirrel
 		}
 		else
 		{
+			// The tools: every command of this repository, the same as typing "/". Shown, so they can be found.
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize * 3 - gap * 2);
+			ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, buttonSize * 0.5f);
+			if (IconOnlyButton(ICON_FA_TOOLBOX "##tools", ImVec2(buttonSize, buttonSize)) && input[0] != '/')
+			{
+				std::snprintf(input.data(), input.size(), "/");
+				focusInput = true;
+			}
+			ImGui::PopStyleVar();
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Tools: run any command of this repository (callers, explain_view, story_check, ...). Same as typing /");
 			// What was typed kept as a header, a footer or a context card: instructions that go with every request.
 			ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize * 2 - gap);
 			ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
