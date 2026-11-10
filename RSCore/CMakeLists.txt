@@ -271,6 +271,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelReviewTests.cpp
         Tests/RedSquirrelChangeSetTests.cpp
+        Tests/RedSquirrelStoryCheckTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelNotesTests.cpp
         Tests/RedSquirrelHtmlPageTests.cpp
