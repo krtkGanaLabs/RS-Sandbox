@@ -86,6 +86,8 @@ namespace redsquirrel
 		// What the open repository's index run is doing ("Linking calls · 40 s"), empty when none runs. While one runs
 		// a question is not asked: the index is half written, so it says so and keeps the question in the box.
 		void SetIndexBusy(std::function<std::string()> busy) { indexBusy = std::move(busy); }
+		// The run's step when asking already works but the answer may be incomplete (calls still being linked).
+		void SetIndexNote(std::function<std::string()> note) { indexNote = std::move(note); }
 		const std::string& SelectedModel() const { return selectedModel; }
 
 	private:
@@ -172,6 +174,7 @@ namespace redsquirrel
 		void DrawBackgroundTray(const RedSquirrelTheme& theme);
 		std::function<void()> conversationsChanged;
 		std::function<std::string()> indexBusy;
+		std::function<std::string()> indexNote;
 		std::function<void(const std::string&)> openKey;
 		std::set<std::string> openFamilies;   // meaning cards whose family list is open, as "entry/card"
 		void DrawMeaning(const RedSquirrelTheme& theme, const MeaningAnswer& answer, size_t index);

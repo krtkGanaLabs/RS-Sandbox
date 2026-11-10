@@ -607,6 +607,19 @@ namespace redsquirrel
 		const float pillsHeight = canTryAgain && !timeline.IsBusy() ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
 		const float footerHeight = composerHeight + pillsHeight + spacing + (hasContext ? ImGui::GetFrameHeightWithSpacing() : 0.0f)
 			+ (backgroundTasks && !backgroundTasks().empty() ? ImGui::GetFrameHeightWithSpacing() : 0.0f);
+		// While the index is rebuilt, the chat says so at its top where it is seen, not only after a question.
+		if (const std::string busy = indexBusy ? indexBusy() : std::string(); !busy.empty())
+		{
+			Banner(theme, Token::Warning, ICON_FA_HOURGLASS_HALF "  Indexing", (busy + ". Ask answers once the index is complete; "
+				"a question asked now stays in the box.").c_str());
+			ImGui::Spacing();
+		}
+		else if (const std::string note = indexNote ? indexNote() : std::string(); !note.empty())
+		{
+			Banner(theme, Token::Info, ICON_FA_HOURGLASS_HALF "  Indexing", (note + ". Ask works now; who calls what may be incomplete "
+				"until the links are saved.").c_str());
+			ImGui::Spacing();
+		}
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
 			DrawMessages(theme);
 		ImGui::EndChild();
