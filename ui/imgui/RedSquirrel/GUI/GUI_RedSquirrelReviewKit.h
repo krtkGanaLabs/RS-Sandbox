@@ -23,6 +23,10 @@ namespace redsquirrel
 	// Returns a branch picked there.
 	std::string DrawBranchChip(const RedSquirrelTheme& theme, GitWatcher& git);
 
+	// What the branch card and chip show under a branch: its story ("#1145 · title"). Set once by the PR panel.
+	void SetBranchStoryNamer(std::function<std::string(const std::string& branch)> namer);
+	std::string BranchStory(const std::string& branch);
+
 	// What "Copy for agent" copies. full: Small or Full. askPage: with the request for an Atlas page back.
 	using BriefMaker = std::function<std::string(bool full, bool askPage)>;
 

@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelAdoViews.h"
 
+#include "RedSquirrelStoryCheck.h"
+
 #include <algorithm>
 
 #include "GUI_RedSquirrelAdoWidgets.h"
@@ -69,6 +71,20 @@ namespace redsquirrel
 			return demo;
 		AdoSync* sync = session.Ado();
 		return sync != nullptr ? sync->Snapshot() : nullptr;
+	}
+
+	std::string GUI_RedSquirrelAdoViews::StoryLabel(const std::string& branch, std::size_t maxTitle)
+	{
+		int story = StoryFromBranch(branch);
+		std::string title;
+		if (const std::shared_ptr<const AdoSnapshot> snapshot = Current())
+		{
+			if (const MergeView* view = snapshot->ForBranch(branch); view != nullptr && story == 0 && !view->workItems.empty())
+				story = view->workItems.front().id;
+			if (const WorkItem* workItem = story != 0 ? snapshot->FindWorkItem(story) : nullptr)
+				title = workItem->title;
+		}
+		return (StoryChipText(story, title, maxTitle));
 	}
 
 	const std::vector<MarkdownBlock>& GUI_RedSquirrelAdoViews::Parsed(const std::string& markdown)
@@ -305,6 +321,14 @@ namespace redsquirrel
 				DrawMarkdown(theme, Parsed(pullRequest.description), ImGui::GetContentRegionAvail().x, codeFont);
 			if (!pullRequest.description.empty())
 				EndFlatCard();
+			if (storyCheck)
+			{   // the branch against its story, before the conversation: what is still missing is the first question at merge
+				StoryCheckLinks links{ openSymbol, [this](const std::string& relPath) { if (openFile) openFile(relPath, 1); } };
+				const Json* check = storyCheck(branch);
+				storyCheckTop = ImGui::GetCursorScreenPos().y;
+				const std::function<void()> draft = draftPullRequest ? std::function<void()>([this, branch]() { draftPullRequest(branch); }) : nullptr;
+				DrawStoryCheckCard(theme, check != nullptr ? *check : Json(), links, draft);
+			}
 			int open = 0;
 			int resolved = 0;
 			for (const Thread& thread : view->threads)
@@ -376,6 +400,11 @@ namespace redsquirrel
 			EndFlatCard();
 		}
 		ImGui::EndChild();
+		if (scrollToStoryCheck && storyCheckTop > 0.0f)
+		{   // the page scrolls, not the column: bring the card to the top of the window
+			ImGui::SetScrollY(ImGui::GetScrollY() + storyCheckTop - ImGui::GetWindowPos().y - ImGui::GetStyle().WindowPadding.y);
+			scrollToStoryCheck = false;
+		}
 	}
 
 	void GUI_RedSquirrelAdoViews::DrawBoard(const RedSquirrelTheme& theme)

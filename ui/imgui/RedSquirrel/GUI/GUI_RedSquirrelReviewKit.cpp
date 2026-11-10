@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelReviewKit.h"
 
+#include "RedSquirrelStoryCheck.h"
+
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -47,6 +49,25 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		std::function<std::string(const std::string&)>& StoryNamer()
+		{
+			static std::function<std::string(const std::string&)> namer;
+			return namer;
+		}
+	}
+
+	void SetBranchStoryNamer(std::function<std::string(const std::string& branch)> namer)
+	{
+		StoryNamer() = std::move(namer);
+	}
+
+	std::string BranchStory(const std::string& branch)
+	{
+		return (StoryNamer() ? StoryNamer()(branch) : std::string());
+	}
+
 	std::string DrawBranchCard(const RedSquirrelTheme& theme, GitWatcher& git, bool withList)
 	{
 		const GitSnapshot snapshot = git.Snapshot();
@@ -69,6 +90,8 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Against %s: %d ahead, %d behind", snapshot.base.c_str(), snapshot.aheadOfBase, snapshot.behindBase);
 		}
+		if (const std::string story = BranchStory(snapshot.branch); !story.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Info)), ICON_FA_BOOKMARK "  %s", story.c_str());
 		if (snapshot.uncommitted > 0)
 			TextColoredWrapped(muted, "%d changed %s, not committed", snapshot.uncommitted, snapshot.uncommitted == 1 ? "file" : "files");
 
@@ -138,13 +161,19 @@ namespace redsquirrel
 		if (!snapshot.repository)
 			return {};
 		std::string label = std::string(ICON_FA_CODE_BRANCH "  ") + snapshot.branch;
+		if (const int story = StoryFromBranch(snapshot.branch); story > 0)
+			label = std::string(ICON_FA_CODE_BRANCH "  #") + std::to_string(story) + "  " + snapshot.branch;   // the title is in the tooltip
 		if (const std::string counts = Counts(snapshot.aheadOfBase, snapshot.behindBase); !counts.empty())
 			label += "   " + counts;
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface1)));
 		const bool open = ImGui::Button((label + "##branchChip").c_str(), ImVec2(-ImGui::GetFrameHeight() * 1.3f, 0.0f));
 		ImGui::PopStyleColor();
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Branches: %s against %s. Click for the list.", snapshot.branch.c_str(), snapshot.base.c_str());
+		{
+			const std::string story = BranchStory(snapshot.branch);
+			ImGui::SetTooltip("Branches: %s against %s%s. Click for the list.", snapshot.branch.c_str(), snapshot.base.c_str(),
+				story.empty() ? "" : ("\nStory " + story).c_str());
+		}
 		ImGui::SameLine();
 		if (IconButton(theme, "chipFetch", git.Fetching() ? ICON_FA_SPINNER : ICON_FA_ROTATE, "Fetch now", !git.Fetching()))
 			git.FetchNow();

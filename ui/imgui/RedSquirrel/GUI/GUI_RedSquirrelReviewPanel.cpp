@@ -15,7 +15,10 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelAdoDemo.h"
 #include "RedSquirrelNotes.h"
+#include "RedSquirrelStoryCheck.h"
+#include "RedSquirrelStoryCommands.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the connected overlay stays over the chat
@@ -109,6 +112,57 @@ namespace redsquirrel
 			adoPage = AdoPage::None;
 			diffJump = { relPath, line, ImGui::GetTime() };
 		});
+		adoViews.SetStoryCheck([this](const std::string& branch) { return StoryCheckFor(branch); });
+		adoViews.SetDraftPullRequest([this](const std::string& branch) { DraftPullRequest(branch); });
+		adoViews.SetOpenSymbol([this](const std::string& name)
+		{
+			if (openName)
+				openName(name);
+		});
+		SetBranchStoryNamer([this](const std::string& branch) { return adoViews.StoryLabel(branch); });
+	}
+
+	const Json* GUI_RedSquirrelReviewPanel::StoryCheckFor(const std::string& branch)
+	{
+		if (const auto found = storyChecks.find(branch); found != storyChecks.end())
+			return &found->second;
+		if (storyAsked.insert(branch).second)
+			bridge.RunCommand("story_check", { { "branch", branch } }, "story:" + branch);
+		return nullptr;
+	}
+
+	void GUI_RedSquirrelReviewPanel::DraftPullRequest(const std::string& branch)
+	{
+		if (branch == adoViews.DemoBranch() && demoDraft.is_object())
+			prDraft.Open(demoDraft);
+		else
+			bridge.RunCommand("pr_draft", { { "branch", branch } }, "prdraft:" + branch);
+	}
+
+	namespace
+	{
+		// The tour's branch is not in git: its change is written here, then checked against the demo story by the
+		// same code the commands run, so the card and the draft on screen are what a real branch gets.
+		ChangeSet DemoChangeSet()
+		{
+			ChangeSet changeSet;
+			changeSet.base = "master";
+			auto add = [&changeSet](const char* qualified, const char* name, const char* kind, SymbolChange change, const char* file, int line)
+			{
+				ChangedSymbol symbol;
+				symbol.qualifiedName = qualified;
+				symbol.name = name;
+				symbol.kind = kind;
+				symbol.change = change;
+				symbol.relPath = file;
+				symbol.headLine = line;
+				changeSet.symbols.push_back(symbol);
+			};
+			add("SmartPlannerXmlExport::WriteMaxima", "WriteMaxima", "method", SymbolChange::BodyChanged, "Planner/SmartPlannerXmlExport.cpp", 212);
+			add("SmartPlannerXmlExport::AxisLimit", "AxisLimit", "method", SymbolChange::Added, "Planner/SmartPlannerXmlExport.cpp", 248);
+			changeSet.files = { "Planner/SmartPlannerXmlExport.cpp", "Planner/SmartPlannerXmlExport.h" };
+			return changeSet;
+		}
 	}
 
 	void GUI_RedSquirrelReviewPanel::ShowAdoDemo(bool board, int story)
@@ -118,6 +172,16 @@ namespace redsquirrel
 		adoBranch = adoViews.DemoBranch();
 		if (story != 0)
 			adoViews.OpenStory(story);
+		const ado::AdoSnapshot snapshot = ado::DemoSnapshot();
+		const ado::WorkItem* demoStory = snapshot.FindWorkItem(StoryFromBranch(adoBranch));
+		const ChangeSet changeSet = DemoChangeSet();
+		const auto known = [](const std::string& name) { return name == "SmartPlannerXmlExport" || name == "TimeProfile" || name == "WriteMaxima"; };
+		if (demoStory != nullptr)
+		{
+			const StoryCheck check = CheckStory(*demoStory, changeSet, known);
+			storyChecks[adoBranch] = StoryCheckData(check, adoBranch, "master");
+			demoDraft = PullRequestDraftData(adoBranch, demoStory, "linked by pull request 1174", changeSet, &check);
+		}
 	}
 
 	void GUI_RedSquirrelReviewPanel::EndAdoDemo()
@@ -172,6 +236,19 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::OnEvent(const Event& event)
 	{
+		if (event.type == EventType::CommandRun && event.ctxStr.rfind("story:", 0) == 0)
+		{
+			storyChecks[event.ctxStr.substr(6)] = event.ok ? event.payload : Json{ { "error", event.error } };
+			return;
+		}
+		if (event.type == EventType::CommandRun && event.ctxStr.rfind("prdraft:", 0) == 0)
+		{
+			if (event.ok)
+				prDraft.Open(event.payload);
+			else
+				error = event.error;
+			return;
+		}
 		if (event.type != EventType::ReviewData || event.ctxRepo != repoId)
 			return;
 		if (building == event.ctxStr)
@@ -223,6 +300,12 @@ namespace redsquirrel
 	}
 
 	void GUI_RedSquirrelReviewPanel::Draw(const RedSquirrelTheme& theme, bool* open)
+	{
+		DrawPanel(theme, open);
+		prDraft.Draw(theme, bridge.Session().Quick(), RedSquirrelCapabilities::Mode() == ModelMode::Connected);   // its own window, over the panel
+	}
+
+	void GUI_RedSquirrelReviewPanel::DrawPanel(const RedSquirrelTheme& theme, bool* open)
 	{
 		ImGuiWindowFlags placement = ImGuiWindowFlags_None;
 		if (overlay)
@@ -311,6 +394,8 @@ namespace redsquirrel
 					if (candidate.name == snapshot.base)
 						continue;
 					std::string meta = candidate.current ? "checked out" : "";
+					if (const std::string story = adoViews.StoryLabel(candidate.name, 28); !story.empty())
+						meta = story + (meta.empty() ? "" : " · " + meta);
 					std::string text = candidate.when.empty() ? std::string() : "last commit " + candidate.when;
 					if (candidate.ahead > 0 || candidate.behind > 0)
 						text += (text.empty() ? "" : " · ") + std::to_string(candidate.ahead) + " ahead, " + std::to_string(candidate.behind) + " behind";
@@ -354,6 +439,8 @@ namespace redsquirrel
 					removed += file.value("removed", 0);
 				}
 				TitleText(theme, shown.c_str());
+				if (const std::string story = adoViews.StoryLabel(shown, 90); !story.empty())
+					TextColoredWrapped(ToVec4(theme.Get(Token::Info)), ICON_FA_BOOKMARK "  %s", story.c_str());
 				diffBase = report.value("base", std::string());   // the diff's two sides are named after these
 				diffHead = shown;
 				std::string numbers = "against " + report.value("base", std::string()) + " · " + std::to_string(report.value("commits", Json::array()).size()) +

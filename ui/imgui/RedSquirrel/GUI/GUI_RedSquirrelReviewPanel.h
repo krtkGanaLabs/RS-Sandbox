@@ -43,6 +43,8 @@ namespace redsquirrel
 		// The tour: the Merge and Board pages on recorded APACE replies, then back to the person's own.
 		void ShowAdoDemo(bool board, int story = 0);   // story: open that work item's page
 		void EndAdoDemo();
+		void ScrollMergeToStoryCheck() { adoViews.ScrollToStoryCheck(); }
+		void OpenDemoDraft() { prDraft.Open(demoDraft); }
 		// The function on show changed: the other panels follow it (its file in the side bar, its page in the Atlas).
 		void SetFollow(std::function<void(const std::string& relPath, const std::string& name)> follow) { followShown = std::move(follow); }
 		void SetCodeFont(ImFont* font)
@@ -66,6 +68,7 @@ namespace redsquirrel
 			Json report;
 			std::string when;
 		};
+		void DrawPanel(const RedSquirrelTheme& theme, bool* open);
 		void DrawSide(const RedSquirrelTheme& theme);
 		void DrawReview(const RedSquirrelTheme& theme, const ReviewData& data);
 		void DrawDiff(const RedSquirrelTheme& theme, const std::string& patch, float height);
@@ -104,6 +107,13 @@ namespace redsquirrel
 		std::function<void(const std::string&)> openName;
 		std::function<void(const std::string&, int)> openFile;
 		ImFont* codeFont = nullptr;
+		// The branch against its story (story_check), asked once per branch; the PR description draft (pr_draft).
+		const Json* StoryCheckFor(const std::string& branch);
+		void DraftPullRequest(const std::string& branch);
+		std::map<std::string, Json> storyChecks;   // by branch; an "error" object when it failed
+		std::set<std::string> storyAsked;
+		GUI_RedSquirrelPullRequestDraft prDraft;
+		Json demoDraft;   // the tour's draft, built from the demo story the same way
 		struct SideRow
 		{
 			std::string left, right;
