@@ -4,6 +4,8 @@
 // rstest, the app or a scheduled task. A suite runs only after a person approved its exact content.
 
 #include <map>
+#include "ProcessCatalog.h"
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -31,6 +33,9 @@ namespace redsquirrel::testbench
         ApaceExpect,  // a read line whose reply must match a pattern
         ApaceWait,    // a read line repeated until its reply matches
         App,          // RedSquirrelApp --script: clicks through the app as a .rsui says (pinned by hash); its report decides
+        AppStart,     // a program bench.json names (APACE, a helper), started and waited for until ready
+        AppStop,      // asked to close, then ended; only one this run started
+        ApaceProcess, // an existing APACE process: opened, started, followed in the log until done, error or time-out
     };
 
     const char* StepKindName(StepKind kind);
@@ -90,4 +95,8 @@ namespace redsquirrel::testbench
 
     // ${name} replaced from variables; unknown names stay as written so the report shows them.
     std::string Substitute(const std::string& text, const std::map<std::string, std::string>& variables);
+
+    // A draft suite with one test per existing APACE process (rs-testsuite/1 text). It starts APACE first when the
+    // bench has a program called "apace". A draft runs only after a person approves it.
+    std::string DraftProcessSuite(const std::vector<ApaceProcess>& processes, bool startApace, double timeoutSeconds = 600.0);
 }

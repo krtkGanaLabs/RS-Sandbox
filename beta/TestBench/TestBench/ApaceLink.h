@@ -10,6 +10,8 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -29,6 +31,52 @@ namespace redsquirrel::testbench
         std::string machineProbeExpect;       // testbench: matches only on this bench (its name, its RTC)
         std::vector<std::string> stopLines;   // testbench: sent when a moving test fails or a run aborts (Stop only)
         std::vector<std::filesystem::path> fileFolders;   // where APACE may write screenshots and exports
+
+        // Programs a suite may start and stop by name (app_start, app_stop); a suite never names an .exe itself.
+        struct Program
+        {
+            std::filesystem::path path;
+            std::vector<std::string> arguments;
+            std::filesystem::path workingFolder;
+            std::string ready = "hook";     // hook: APACE answers ping; log: readyLog appears in the APACE log; none
+            std::string readyLog;           // ready = log: a regular expression
+            double readySeconds = 120.0;
+            double stopSeconds = 30.0;      // after asking it to close, it is ended
+        };
+        std::map<std::string, Program> programs;
+
+        // APACE's own processes (apace_process): only those that exist run, and nothing about them is changed.
+        struct Processes
+        {
+            std::filesystem::path folder;                  // where the process files are; read by ProcessCatalog
+            std::string listLine  = "process.list";        // read: the processes APACE has now
+            std::string openLine  = "process.open ${process}";
+            std::string startLine = "process.start";       // motion: global simulation, or the declared test bench
+            std::string pauseLine = "process.pause";       // after a time-out or an error
+            std::string resetLine = "process.reset";
+            // Both are matched without regard to case, ${process} being the process's name.
+            std::string doneLog   = "process\\s+\"?${process}\"?.*\\b(finished|done|completed)\\b";   // in the log since the start
+            std::string errorLog  = "process\\s+\"?${process}\"?.*\\b(error|failed|aborted)\\b";
+            double pollSeconds = 1.0;
+        } processes;
+
+        // APACE's log: read by time stamp from the start of a step, so a restart or a new file loses nothing.
+        struct Log
+        {
+            std::filesystem::path file;        // empty: asked from APACE with fileLine
+            std::string fileLine  = "log.file";
+            std::string timestamp = "^(\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?|\\d{2}\\.\\d{2}\\.\\d{4} \\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?)";
+            std::string line;                  // optional: groups 1 time, 2 level, 3 source, 4 text
+        } log;
+
+        // Evidence beside the screenshots: frames kept in memory and written only when a test fails, and axis values.
+        struct Evidence
+        {
+            double dashcamFps = 2.0;           // 0: off
+            double dashcamSeconds = 30.0;      // how much is kept
+            std::vector<std::string> traceLines;   // read lines, e.g. get "Axis X/Position"; one column each
+            double traceHz = 10.0;
+        } evidence;
     };
 
     BenchSettings LoadBenchSettings(const std::filesystem::path& file, std::string& problem);
@@ -63,6 +111,8 @@ namespace redsquirrel::testbench
         // Sends the bench's stop lines (only Stop and Abort pass). What each answered, for the report.
         std::vector<std::string> StopAll();
 
+        const BenchSettings& Settings() const { return m_settings; }
+
     private:
         bool Probe(std::string& why);
         std::string Transmit(const std::string& line, std::string& error);
@@ -71,5 +121,6 @@ namespace redsquirrel::testbench
         std::function<std::string(const std::string&, std::string&)> m_sendLine;
         bool m_environmentConfirmed = false;
         bool m_movedSinceStop = false;
+        std::recursive_mutex m_mutex;   // the trace reads while a step sends: one line at a time
     };
 }

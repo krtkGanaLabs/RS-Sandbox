@@ -15,6 +15,7 @@ namespace redsquirrel::testbench
             { "expect_log", StepKind::ExpectLog }, { "screenshot", StepKind::Screenshot }, { "set", StepKind::Set },
             { "note", StepKind::Note },         { "apace", StepKind::Apace },           { "apace_expect", StepKind::ApaceExpect },
             { "apace_wait", StepKind::ApaceWait }, { "app", StepKind::App },
+            { "app_start", StepKind::AppStart },  { "app_stop", StepKind::AppStop },        { "apace_process", StepKind::ApaceProcess },
         };
 
         bool ValidPattern(const std::string& pattern)
@@ -45,7 +46,7 @@ namespace redsquirrel::testbench
             if (!item.is_object() || !item.contains("do") || !item["do"].is_string())
             {
                 problems.push_back(where + ": a step needs \"do\" (run, script, expect_file, wait, wait_for, log_mark, expect_log, "
-                                           "screenshot, set, note, apace, apace_expect, apace_wait, app)");
+                                           "screenshot, set, note, apace, apace_expect, apace_wait, app, app_start, app_stop, apace_process)");
                 return std::nullopt;
             }
             const auto kind = StepKindFrom(item["do"].get<std::string>());
@@ -59,7 +60,9 @@ namespace redsquirrel::testbench
             step.title             = item.value("title", "");
             step.arguments         = Strings(item.value("args", Json::array()));
             step.text              = item.value("line", item.value("path", item.value("text", item.value("value", std::string()))));
-            step.name              = item.value("name", item.value("mark", std::string()));
+            step.name              = item.value("name", item.value("mark", item.value("program", std::string())));
+            if (item.contains("process") && item["process"].is_string())
+                step.text = item["process"].get<std::string>();
             step.workingFolder     = item.value("cwd", "");
             step.expect            = item.value("expect", "");
             step.reject            = item.value("reject", "");
@@ -114,6 +117,21 @@ namespace redsquirrel::testbench
                     problems.push_back(where + ": an APACE line cannot hold a line break");
                 if (step.kind != StepKind::Apace && step.expect.empty())
                     problems.push_back(where + ": " + item["do"].get<std::string>() + " needs \"expect\"");
+                break;
+            case StepKind::AppStart:
+            case StepKind::AppStop:
+                usesApace = true;   // the programs are the bench's: they come with its settings and its environment check
+                if (step.name.empty())
+                    problems.push_back(where + ": " + item["do"].get<std::string>() + " needs \"program\" (a name from bench.json)");
+                break;
+            case StepKind::ApaceProcess:
+                usesApace = true;
+                if (step.text.empty())
+                    problems.push_back(where + ": apace_process needs \"process\" (an existing APACE process)");
+                if (step.text.find_first_of(std::string("\r\n\"\0", 4)) != std::string::npos)
+                    problems.push_back(where + ": a process name cannot hold quotes or line breaks");
+                if (!item.contains("timeout"))
+                    step.timeoutSeconds = 600.0;
                 break;
             default:
                 break;
@@ -262,5 +280,25 @@ namespace redsquirrel::testbench
         std::ostringstream text;
         text << stream.rdbuf();
         return ParseSuite(text.str(), path, problems);
+    }
+
+    std::string DraftProcessSuite(const std::vector<ApaceProcess>& processes, bool startApace, double timeoutSeconds)
+    {
+        Json tests = Json::array();
+        for (const ApaceProcess& process : processes)
+            tests.push_back({ { "name", process.name },
+                              { "tags", { "apace-process" } },
+                              { "steps", { { { "do", "apace_process" }, { "process", process.name }, { "timeout", timeoutSeconds } } } } });
+        Json suite = { { "format", "rs-testsuite/1" },
+                       { "name", "apace-processes" },
+                       { "session", "APACE processes" },
+                       { "description", "Every existing APACE process, run to its end in simulation (drafted from the process files; approve to run)." },
+                       { "tags", { "apace" } },
+                       { "environments", { "simulation" } },
+                       { "tests", tests },
+                       { "onFailure", { { { "do", "screenshot" }, { "title", "the desktop when it failed" } } } } };
+        if (startApace)
+            suite["setup"] = { { { "do", "app_start" }, { "program", "apace" } } };
+        return (suite.dump(2) + "\n");
     }
 }

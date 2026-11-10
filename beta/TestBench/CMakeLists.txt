@@ -28,7 +28,12 @@ add_library(TestBench STATIC
     TestBench/TestSuite.cpp
     TestBench/Support.cpp
     TestBench/ApaceLink.cpp
-    TestBench/TestRunner.cpp)
+    TestBench/TestRunner.cpp
+    TestBench/Png.cpp
+    TestBench/ApaceLog.cpp
+    TestBench/ProcessCatalog.cpp
+    TestBench/Evidence.cpp
+    TestBench/AppControl.cpp)
 target_include_directories(TestBench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${TESTBENCH_JSON_DIR})
 target_link_libraries(TestBench PUBLIC RSGuard)
 if(WIN32)
@@ -41,12 +46,23 @@ add_executable(rstest Tools/rstest_main.cpp)
 target_link_libraries(rstest PRIVATE TestBench)
 target_compile_options(rstest PRIVATE ${testbench_warnings})
 
+# A stand-in for APACE's remote-control hook: tests, and trying suites on a PC without APACE.
+find_package(Threads REQUIRED)
+target_link_libraries(TestBench PUBLIC Threads::Threads)
+add_executable(fake_apace Tools/fake_apace.cpp)
+if(WIN32)
+    target_link_libraries(fake_apace PRIVATE ws2_32)
+endif()
+target_compile_options(fake_apace PRIVATE ${testbench_warnings})
+
 if(TESTBENCH_BUILD_TESTS)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     add_subdirectory(${TESTBENCH_GTEST_DIR} ${CMAKE_BINARY_DIR}/googletest EXCLUDE_FROM_ALL)
     add_executable(TestBenchTests Tests/TestBenchTests.cpp)
     target_link_libraries(TestBenchTests PRIVATE TestBench GTest::gtest_main)
+    add_dependencies(TestBenchTests fake_apace)
+    target_compile_definitions(TestBenchTests PRIVATE TESTBENCH_FAKE_APACE="$<TARGET_FILE:fake_apace>")
     enable_testing()
     add_test(NAME TestBenchTests COMMAND TestBenchTests)
 endif()

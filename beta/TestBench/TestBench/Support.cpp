@@ -1,5 +1,7 @@
 #include "Support.h"
 
+#include "Png.h"
+
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -257,16 +259,18 @@ namespace redsquirrel::testbench
 
     // ---- screenshots ---------------------------------------------------------------------------------
 
-    bool CaptureDesktop(const std::filesystem::path& file, std::string& why)
+    bool CaptureDesktopRgb(int& width, int& height, std::vector<unsigned char>& rgb, std::string& why)
     {
 #ifdef _WIN32
         const int left = GetSystemMetrics(SM_XVIRTUALSCREEN);
         const int top = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        const int width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-        const int height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
         HDC screen = GetDC(nullptr);
         if (screen == nullptr || width <= 0 || height <= 0)
         {
+            if (screen != nullptr)
+                ReleaseDC(nullptr, screen);
             why = "no desktop to capture (a scheduled task without a signed-in session has none)";
             return false;
         }
@@ -277,12 +281,12 @@ namespace redsquirrel::testbench
         BITMAPINFOHEADER header{};
         header.biSize = sizeof(header);
         header.biWidth = width;
-        header.biHeight = height;   // bottom-up rows, as BMP stores them
+        header.biHeight = -height;   // top row first
         header.biPlanes = 1;
         header.biBitCount = 24;
         header.biCompression = BI_RGB;
-        const DWORD rowBytes = static_cast<DWORD>((width * 3 + 3) & ~3);
-        std::vector<unsigned char> pixels(static_cast<std::size_t>(rowBytes) * static_cast<std::size_t>(height));
+        const std::size_t rowBytes = static_cast<std::size_t>((width * 3 + 3) & ~3);
+        std::vector<unsigned char> pixels(rowBytes * static_cast<std::size_t>(height));
         const int rows = GetDIBits(memory, bitmap, 0, static_cast<UINT>(height), pixels.data(), reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS);
         SelectObject(memory, previous);
         DeleteObject(bitmap);
@@ -293,25 +297,39 @@ namespace redsquirrel::testbench
             why = "the desktop could not be read";
             return false;
         }
-        BITMAPFILEHEADER fileHeader{};
-        fileHeader.bfType = 0x4D42;
-        fileHeader.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
-        fileHeader.bfSize = fileHeader.bfOffBits + static_cast<DWORD>(pixels.size());
-        std::ofstream stream(file, std::ios::binary);
-        stream.write(reinterpret_cast<const char*>(&fileHeader), sizeof(fileHeader));
-        stream.write(reinterpret_cast<const char*>(&header), sizeof(header));
-        stream.write(reinterpret_cast<const char*>(pixels.data()), static_cast<std::streamsize>(pixels.size()));
-        if (!stream)
+        rgb.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3);
+        for (int row = 0; row < height; ++row)
+            for (int column = 0; column < width; ++column)
+            {
+                const unsigned char* bgr = &pixels[rowBytes * static_cast<std::size_t>(row) + static_cast<std::size_t>(column) * 3];
+                unsigned char* out = &rgb[(static_cast<std::size_t>(row) * static_cast<std::size_t>(width) + static_cast<std::size_t>(column)) * 3];
+                out[0] = bgr[2];
+                out[1] = bgr[1];
+                out[2] = bgr[0];
+            }
+        return true;
+#else
+        width = 0;
+        height = 0;
+        rgb.clear();
+        why = "desktop screenshots are taken on Windows only";
+        return false;
+#endif
+    }
+
+    bool CaptureDesktop(const std::filesystem::path& file, std::string& why)
+    {
+        int width = 0;
+        int height = 0;
+        std::vector<unsigned char> rgb;
+        if (!CaptureDesktopRgb(width, height, rgb, why))
+            return false;
+        if (!WriteBytes(file, EncodePng(width, height, rgb)))
         {
             why = "could not write " + file.string();
             return false;
         }
         return true;
-#else
-        (void)file;
-        why = "desktop screenshots are taken on Windows only";
-        return false;
-#endif
     }
 
     std::string NowUtc()
@@ -341,4 +359,184 @@ namespace redsquirrel::testbench
         std::strftime(text, sizeof(text), "%Y%m%d-%H%M%S", &parts);
         return text;
     }
+
+    std::string LocalStamp()
+    {
+        const auto now = std::chrono::system_clock::now();
+        const std::time_t seconds = std::chrono::system_clock::to_time_t(now);
+        const long long milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
+        std::tm local{};
+#ifdef _WIN32
+        localtime_s(&local, &seconds);
+#else
+        localtime_r(&seconds, &local);
+#endif
+        char text[64];
+        std::snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d.%03lld", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday,
+                      local.tm_hour, local.tm_min, local.tm_sec, milliseconds);
+        return text;
+    }
+
+    // ---- programs left running ---------------------------------------------------------------------
+
+    StartedProgram::~StartedProgram()
+    {
+        if (m_started && Running())
+            Stop(2.0);
+#ifdef _WIN32
+        if (m_process != nullptr)
+            CloseHandle(static_cast<HANDLE>(m_process));
+#endif
+    }
+
+#ifdef _WIN32
+    bool StartedProgram::Start(const std::vector<std::string>& arguments, const std::filesystem::path& workingFolder,
+                               const std::filesystem::path& outputFile, std::string& why)
+    {
+        if (arguments.empty() || m_started)
+        {
+            why = arguments.empty() ? "no program" : "already started";
+            return false;
+        }
+        std::wstring commandLine;
+        for (std::size_t index = 0; index < arguments.size(); ++index)
+        {
+            if (index > 0)
+                commandLine += L' ';
+            AppendQuoted(commandLine, Wide(arguments[index]));
+        }
+        SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+        HANDLE output = CreateFileW(outputFile.wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        if (output != INVALID_HANDLE_VALUE)
+        {
+            startup.dwFlags = STARTF_USESTDHANDLES;
+            startup.hStdOutput = output;
+            startup.hStdError = output;
+        }
+        PROCESS_INFORMATION process{};
+        const std::wstring folder = workingFolder.empty() ? std::wstring() : workingFolder.wstring();
+        const BOOL created = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, output != INVALID_HANDLE_VALUE, 0, nullptr,
+                                            folder.empty() ? nullptr : folder.c_str(), &startup, &process);
+        if (output != INVALID_HANDLE_VALUE)
+            CloseHandle(output);
+        if (!created)
+        {
+            why = "could not start " + arguments[0] + " (error " + std::to_string(GetLastError()) + ")";
+            return false;
+        }
+        CloseHandle(process.hThread);
+        m_process = process.hProcess;
+        m_processId = process.dwProcessId;
+        m_started = true;
+        return true;
+    }
+
+    bool StartedProgram::Running()
+    {
+        if (!m_started || m_process == nullptr)
+            return false;
+        if (WaitForSingleObject(static_cast<HANDLE>(m_process), 0) == WAIT_TIMEOUT)
+            return true;
+        DWORD exitCode = 0;
+        GetExitCodeProcess(static_cast<HANDLE>(m_process), &exitCode);
+        m_exitCode = static_cast<int>(exitCode);
+        return false;
+    }
+
+    namespace
+    {
+        BOOL CALLBACK CloseWindowOf(HWND window, LPARAM processId)
+        {
+            DWORD owner = 0;
+            GetWindowThreadProcessId(window, &owner);
+            if (owner == static_cast<DWORD>(processId) && IsWindowVisible(window))
+                PostMessageW(window, WM_CLOSE, 0, 0);
+            return TRUE;
+        }
+    }
+
+    bool StartedProgram::Stop(double graceSeconds)
+    {
+        if (!Running())
+            return true;
+        EnumWindows(CloseWindowOf, static_cast<LPARAM>(m_processId));
+        if (WaitForSingleObject(static_cast<HANDLE>(m_process), static_cast<DWORD>(graceSeconds * 1000.0)) == WAIT_OBJECT_0)
+        {
+            Running();
+            return true;
+        }
+        TerminateProcess(static_cast<HANDLE>(m_process), 1);
+        WaitForSingleObject(static_cast<HANDLE>(m_process), 5000);
+        Running();
+        return false;
+    }
+#else
+    bool StartedProgram::Start(const std::vector<std::string>& arguments, const std::filesystem::path& workingFolder,
+                               const std::filesystem::path& outputFile, std::string& why)
+    {
+        if (arguments.empty() || m_started)
+        {
+            why = arguments.empty() ? "no program" : "already started";
+            return false;
+        }
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        const std::string output = outputFile.string();
+        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, output.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
+        posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+        if (!workingFolder.empty())
+            posix_spawn_file_actions_addchdir_np(&actions, workingFolder.c_str());
+        std::vector<char*> argv;
+        for (const std::string& argument : arguments)
+            argv.push_back(const_cast<char*>(argument.c_str()));
+        argv.push_back(nullptr);
+        pid_t child = 0;
+        const int spawned = posix_spawnp(&child, argv[0], &actions, nullptr, argv.data(), environ);
+        posix_spawn_file_actions_destroy(&actions);
+        if (spawned != 0)
+        {
+            why = "could not start " + arguments[0];
+            return false;
+        }
+        m_processId = child;
+        m_started = true;
+        return true;
+    }
+
+    bool StartedProgram::Running()
+    {
+        if (!m_started || m_processId <= 0)
+            return false;
+        int status = 0;
+        const pid_t done = waitpid(m_processId, &status, WNOHANG);
+        if (done == 0)
+            return true;
+        if (done == m_processId)
+            m_exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        m_processId = 0;
+        return false;
+    }
+
+    bool StartedProgram::Stop(double graceSeconds)
+    {
+        if (!Running())
+            return true;
+        kill(m_processId, SIGTERM);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<long long>(graceSeconds * 1000.0));
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            if (!Running())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        kill(m_processId, SIGKILL);
+        int status = 0;
+        waitpid(m_processId, &status, 0);
+        m_processId = 0;
+        return false;
+    }
+#endif
 }

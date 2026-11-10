@@ -7,6 +7,8 @@
 //   rstest history [suite] [--last N]
 //   rstest stats [suite] [--last N]
 //   rstest schedule <suite> --at HH:MM            prints the Windows Task Scheduler line to run it daily (you run it)
+//   rstest processes                              APACE's existing processes (bench.json: processes.folder)
+//   rstest draft-processes                        a draft suite, one test per existing process (a person approves it)
 // Options for all: --repo <folder> (default: here), --data <folder> (default: the per-user data folder).
 // Suites: <repo>/.redsquirrel/tests/*.json (team) and <data>/suites/*.json (yours). Bench: <data>/bench.json.
 // Exit: 0 all passed, 1 a test failed, 2 refused, aborted or a bad call.
@@ -192,11 +194,27 @@ namespace
             for (const std::string& environment : suite.environments)
                 std::cout << environment << " ";
             std::cout << "\n  APACE lines (RS Guard's class):\n";
-            ForEachStep(suite, [](const Step& step) {
+            std::string problem;
+            const BenchSettings bench = LoadBenchSettings(options.data / "bench.json", problem);
+            const auto show = [](const std::string& line) {
+                const auto decision = redsquirrel::guard::Evaluate("testbench", line, {});
+                std::cout << "    [" << redsquirrel::guard::ClassName(decision.verbClass) << "] " << line << "\n";
+            };
+            ForEachStep(suite, [&](const Step& step) {
                 if (step.kind == StepKind::Apace || step.kind == StepKind::ApaceExpect || step.kind == StepKind::ApaceWait)
+                    show(step.text);
+                else if (step.kind == StepKind::ApaceProcess)
                 {
-                    const auto decision = redsquirrel::guard::Evaluate("testbench", step.text, {});
-                    std::cout << "    [" << redsquirrel::guard::ClassName(decision.verbClass) << "] " << step.text << "\n";
+                    // What the step will send, as the bench's settings spell it.
+                    std::cout << "    process " << step.text << ":\n";
+                    for (const std::string& line : { bench.processes.openLine, bench.processes.startLine })
+                        show(Substitute(line, { { "process", step.text } }));
+                }
+                else if (step.kind == StepKind::AppStart || step.kind == StepKind::AppStop)
+                {
+                    const auto program = bench.programs.find(step.name);
+                    std::cout << "    " << StepKindName(step.kind) << " " << step.name << ": "
+                              << (program == bench.programs.end() ? std::string("not in bench.json") : program->second.path.string()) << "\n";
                 }
             });
         }
@@ -337,6 +355,35 @@ int main(int count, char** arguments)
             std::cout << lines[index] << "\n";
         return 0;
     }
+    if (options.command == "processes" || options.command == "draft-processes")
+    {
+        std::string problem;
+        const BenchSettings bench = LoadBenchSettings(options.data / "bench.json", problem);
+        std::vector<std::string> problems;
+        const std::vector<ApaceProcess> catalog = LoadProcessCatalog(bench.processes.folder, problems);
+        for (const std::string& line : problems)
+            std::cerr << line << "\n";
+        if (bench.processes.folder.empty())
+        {
+            std::cerr << "bench.json names no processes.folder\n";
+            return 2;
+        }
+        if (options.command == "processes")
+        {
+            for (const ApaceProcess& process : catalog)
+                std::cout << process.name << "  ·  " << process.nodes << " nodes" << (process.description.empty() ? "" : "  ·  " + process.description)
+                          << "\n  " << process.file.string() << "\n";
+            std::cout << catalog.size() << " processes in " << bench.processes.folder.string() << "\n";
+            return 0;
+        }
+        fs::create_directories(options.data / "suites");
+        fs::path file = options.data / "suites" / "apace-processes.json";
+        if (fs::exists(file))
+            file = options.data / "suites" / "apace-processes.new.json";   // a suite a person may have edited is kept
+        std::ofstream(file, std::ios::binary) << DraftProcessSuite(catalog, bench.programs.contains("apace"));
+        std::cout << "Drafted " << catalog.size() << " tests into " << file.string() << "\nA person approves it before it runs: rstest approve apace-processes\n";
+        return 0;
+    }
     if (options.command == "schedule" && !options.values.empty() && options.at.size() == 5)
     {
         const auto suite = FindSuite(options, options.values.front());
@@ -352,6 +399,7 @@ int main(int count, char** arguments)
 
     std::cerr << "rstest list | check <suite> | approve <suite> | run <suite...> [--session S] [--tag T] [--var n=v] [--junit f]\n"
                  "       | history [suite] [--last N] | stats [suite] [--last N] | schedule <suite> --at HH:MM\n"
+                 "       | processes | draft-processes   (APACE's existing processes, from bench.json's processes.folder)\n"
                  "       options: --repo <folder> --data <folder>\n";
     return 2;
 }

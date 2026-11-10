@@ -1,5 +1,7 @@
 #include "ApaceLink.h"
 
+#include <algorithm>
+
 #include "RSGuard/RSGuard.h"
 
 #include <nlohmann/json.hpp>
@@ -50,6 +52,19 @@ namespace redsquirrel::testbench
             }
         }
 
+        bool ValidPattern(const std::string& pattern)
+        {
+            try
+            {
+                std::regex check(pattern);
+                return true;
+            }
+            catch (const std::regex_error&)
+            {
+                return false;
+            }
+        }
+
         bool StartsWithError(const std::string& reply)
         {
             return reply.rfind("err", 0) == 0;
@@ -82,6 +97,81 @@ namespace redsquirrel::testbench
         for (const auto& folder : document.value("fileFolders", nlohmann::json::array()))
             if (folder.is_string())
                 settings.fileFolders.emplace_back(folder.get<std::string>());
+
+        const auto strings = [](const nlohmann::json& list) {
+            std::vector<std::string> values;
+            if (list.is_array())
+                for (const auto& item : list)
+                    if (item.is_string())
+                        values.push_back(item.get<std::string>());
+            return values;
+        };
+        const nlohmann::json programs = document.value("programs", nlohmann::json::object());   // items() needs a value that outlives the loop
+        for (const auto& [name, item] : programs.items())
+        {
+            if (!item.is_object() || !item.contains("path"))
+            {
+                problem = "programs." + name + " needs \"path\"";
+                continue;
+            }
+            BenchSettings::Program program;
+            program.path          = item.value("path", "");
+            program.arguments     = strings(item.value("args", nlohmann::json::array()));
+            program.workingFolder = item.value("cwd", "");
+            program.ready         = item.value("ready", program.ready);
+            program.readyLog      = item.value("readyLog", "");
+            program.readySeconds  = item.value("readySeconds", program.readySeconds);
+            program.stopSeconds   = item.value("stopSeconds", program.stopSeconds);
+            if (program.ready != "hook" && program.ready != "log" && program.ready != "none")
+            {
+                problem = "programs." + name + ".ready must be hook, log or none";
+                program.ready = "hook";
+            }
+            settings.programs[name] = std::move(program);
+        }
+        const nlohmann::json processes = document.value("processes", nlohmann::json::object());
+        settings.processes.folder      = processes.value("folder", "");
+        settings.processes.listLine    = processes.value("listLine", settings.processes.listLine);
+        settings.processes.openLine    = processes.value("openLine", settings.processes.openLine);
+        settings.processes.startLine   = processes.value("startLine", settings.processes.startLine);
+        settings.processes.pauseLine   = processes.value("pauseLine", settings.processes.pauseLine);
+        settings.processes.resetLine   = processes.value("resetLine", settings.processes.resetLine);
+        settings.processes.doneLog     = processes.value("doneLog", settings.processes.doneLog);
+        settings.processes.errorLog    = processes.value("errorLog", settings.processes.errorLog);
+        settings.processes.pollSeconds = processes.value("pollSeconds", settings.processes.pollSeconds);
+        const nlohmann::json log = document.value("log", nlohmann::json::object());
+        settings.log.file      = log.value("file", "");
+        settings.log.fileLine  = log.value("fileLine", settings.log.fileLine);
+        settings.log.timestamp = log.value("timestamp", settings.log.timestamp);
+        settings.log.line      = log.value("line", "");
+        const nlohmann::json evidence = document.value("evidence", nlohmann::json::object());
+        settings.evidence.dashcamFps     = evidence.value("dashcamFps", settings.evidence.dashcamFps);
+        settings.evidence.dashcamSeconds = evidence.value("dashcamSeconds", settings.evidence.dashcamSeconds);
+        settings.evidence.traceLines     = strings(evidence.value("traceLines", nlohmann::json::array()));
+        settings.evidence.traceHz        = evidence.value("traceHz", settings.evidence.traceHz);
+
+        // Lines that only read, as their names promise: the list, the log file, every trace line.
+        const auto mustRead = [&problem](std::string& line, const std::string& what) {
+            if (line.empty())
+                return;
+            const auto decision = guard::Evaluate("testbench", line, guard::MachineState{});
+            if (decision.verbClass != guard::VerbClass::Read)
+            {
+                problem = what + " must be a read line; \"" + line + "\" is " + std::string(guard::ClassName(decision.verbClass));
+                line.clear();
+            }
+        };
+        mustRead(settings.processes.listLine, "processes.listLine");
+        mustRead(settings.log.fileLine, "log.fileLine");
+        for (std::string& line : settings.evidence.traceLines)
+            mustRead(line, "evidence.traceLines");
+        std::erase(settings.evidence.traceLines, std::string());
+        settings.evidence.traceHz = std::clamp(settings.evidence.traceHz, 0.5, 20.0);
+        settings.evidence.dashcamFps = std::clamp(settings.evidence.dashcamFps, 0.0, 5.0);
+        settings.evidence.dashcamSeconds = std::clamp(settings.evidence.dashcamSeconds, 0.0, 120.0);
+        for (const std::string* pattern : { &settings.processes.doneLog, &settings.processes.errorLog, &settings.log.timestamp, &settings.log.line })
+            if (!pattern->empty() && !ValidPattern(std::regex_replace(*pattern, std::regex("\\$\\{process\\}"), "x")))
+                problem = "not a valid regular expression: " + *pattern;
 
         if (settings.environment != "simulation" && settings.environment != "testbench")
         {
@@ -148,6 +238,7 @@ namespace redsquirrel::testbench
 
     std::vector<std::string> ApaceLink::StopAll()
     {
+        std::scoped_lock lock(m_mutex);
         std::vector<std::string> answers;
         for (const std::string& line : m_settings.stopLines)
         {
@@ -163,6 +254,7 @@ namespace redsquirrel::testbench
 
     ApaceOutcome ApaceLink::Send(const std::string& line, bool approvedLiteral, const std::filesystem::path& workingFolder)
     {
+        std::scoped_lock lock(m_mutex);
         ApaceOutcome outcome;
         guard::MachineState state;
         state.workingFolder  = workingFolder;

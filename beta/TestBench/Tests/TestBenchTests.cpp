@@ -1,12 +1,17 @@
 // TestBench: suites, approvals, runs, the APACE link behind RS Guard, reports and statistics.
 // The run tests start POSIX programs (sh, echo, sleep); the Windows build runs the others.
 
+#include "TestBench/ApaceLog.h"
+#include "TestBench/Evidence.h"
+#include "TestBench/ProcessCatalog.h"
 #include "TestBench/Support.h"
 #include "TestBench/TestRunner.h"
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <fstream>
+#include <sstream>
 
 using namespace redsquirrel::testbench;
 namespace fs = std::filesystem;
@@ -383,4 +388,160 @@ TEST(Reports, JUnitHistoryAndStatistics)
     EXPECT_DOUBLE_EQ(statistics[1].passRate, 0.5);
     EXPECT_TRUE(statistics[2].flaky) << "passed only after a retry";
     EXPECT_NE(StatisticsToMarkdown(statistics).find("| nightly | t1 | 2 | 50% | failed | yes | yes |"), std::string::npos);
+}
+
+// ---- APACE processes, programs, logs and evidence -------------------------------------------------------------
+
+TEST(ApaceLog, LinesAreReadByTimeStampWithTheirContinuations)
+{
+    EXPECT_EQ(NormalizeStamp("10.11.2026 01:30:05,25"), "2026-11-10 01:30:05.25");
+    EXPECT_EQ(NormalizeStamp("2026-11-10T01:30:05.250"), "2026-11-10 01:30:05.250");
+
+    const fs::path folder = Fresh("testbench_log");
+    std::ofstream(folder / "apace.log") << "2026-11-10 01:29:59.900 INFO Pm before\n"
+                                           "2026-11-10 01:30:05 WARN Pm same second\n"
+                                           "2026-11-10 01:30:06.100 ERROR Motion failed\n"
+                                           "   at Axis::Move\n"
+                                           "10.11.2026 01:30:07,000 INFO Pm German order\n";
+    BenchSettings::Log format;
+    format.line = R"(^(\S+ \S+) (\w+) (\w+) (.*)$)";
+    const std::vector<LogLine> lines = ReadLogSince(folder / "apace.log", "2026-11-10 01:30:05.250", format);
+    ASSERT_EQ(lines.size(), 3u) << LogText(lines);
+    EXPECT_EQ(lines[0].text, "same second") << "a stamp without milliseconds counts from its second";
+    EXPECT_EQ(lines[1].level, "ERROR");
+    EXPECT_EQ(lines[1].source, "Motion");
+    EXPECT_NE(lines[1].raw.find("at Axis::Move"), std::string::npos) << "a continuation line stays with its line";
+    EXPECT_NE(lines[2].raw.find("German order"), std::string::npos);
+}
+
+TEST(ProcessCatalog, TheStandInParserFindsNamesNodesAndDoubles)
+{
+    const fs::path folder = Fresh("testbench_catalog");
+    fs::create_directories(folder / "sub");
+    std::ofstream(folder / "Calibrate.xml") << R"(<Process Name="Calibrate Head" Description="Head to camera"><Node Id="1"/><Node Id="2"/></Process>)";
+    std::ofstream(folder / "sub" / "Plain.xml") << "<Process><Node/></Process>";
+    std::ofstream(folder / "sub" / "Again.xml") << R"(<Process Name="Calibrate Head"/>)";
+    std::ofstream(folder / "notes.txt") << "not a process";
+    std::vector<std::string> problems;
+    const std::vector<ApaceProcess> catalog = LoadProcessCatalog(folder, problems);
+    ASSERT_EQ(catalog.size(), 2u);
+    const auto calibrate = std::find_if(catalog.begin(), catalog.end(), [](const ApaceProcess& process) { return process.name == "Calibrate Head"; });
+    ASSERT_NE(calibrate, catalog.end());
+    EXPECT_EQ(calibrate->nodes, 2u);
+    EXPECT_EQ(calibrate->description, "Head to camera");
+    EXPECT_TRUE(std::any_of(catalog.begin(), catalog.end(), [](const ApaceProcess& process) { return process.name == "Plain"; })) << "no Name: the file's stem";
+    EXPECT_EQ(problems.size(), 1u) << "two files with one name: the second is left out";
+    EXPECT_EQ(ParseProcessList("ok\nCalibrate Head\nPlain, Other\n<<END>>"), (std::vector<std::string>{ "Calibrate Head", "Plain", "Other" }));
+}
+
+TEST(Evidence, NumbersFromRepliesAndAChartPerLine)
+{
+    EXPECT_DOUBLE_EQ(FirstNumber("ok -12.5 mm"), -12.5);
+    EXPECT_TRUE(std::isnan(FirstNumber("ok homed")));
+    const std::string svg = TraceToSvg({ "get \"Axis X/Position\"", "get \"Axis Y/Position\"" },
+                                       { { 0, { 0.0, 1.0 } }, { 100, { 5.0, std::nan("") } }, { 200, { 2.0, 3.0 } } });
+    EXPECT_NE(svg.find("&quot;Axis X/Position&quot;"), std::string::npos);
+    std::size_t bands = 0;
+    for (std::size_t at = svg.find("<polyline"); at != std::string::npos; at = svg.find("<polyline", at + 1))
+        ++bands;
+    EXPECT_EQ(bands, 2u) << "two lines, two bands";
+}
+
+namespace
+{
+    // A bench that starts the fake hook (Tools/fake_apace.cpp) as its "apace" program, on a port of its own.
+    fs::path WriteFakeBench(const fs::path& folder, int port, const std::string& simulation)
+    {
+        fs::create_directories(folder / "processes");
+        for (const char* name : { "Calibrate", "Fail_Check", "Hang_Wait" })
+            std::ofstream(folder / "processes" / (std::string(name) + ".xml")) << "<Process Name=\"" << name << "\"><Node/></Process>";
+        std::ostringstream bench;
+        bench << R"({ "environment": "simulation", "apacePort": )" << port << R"(, "replySeconds": 5,
+            "simulationProbeLine": "get \"Settings/Global simulation\"", "simulationProbeExpect": "true",
+            "programs": { "apace": { "path": ")" << fs::path(TESTBENCH_FAKE_APACE).generic_string() << R"(",
+                "args": ["--port", ")" << port << R"(", "--log", ")" << (folder / "apace.log").generic_string() << R"(",
+                         "--simulation", ")" << simulation << R"(", "--process-seconds", "0.6"],
+                "ready": "hook", "readySeconds": 20, "stopSeconds": 3 } },
+            "processes": { "folder": ")" << (folder / "processes").generic_string() << R"(", "pollSeconds": 0.2 },
+            "log": { "file": ")" << (folder / "apace.log").generic_string() << R"(" },
+            "evidence": { "dashcamFps": 2, "dashcamSeconds": 5, "traceLines": ["get \"Axis X/Position\""], "traceHz": 10 } })";
+        std::ofstream(folder / "bench.json") << bench.str();
+        return folder / "bench.json";
+    }
+
+    int FreePort(int offset)
+    {
+        return 20000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 20000) + offset;
+    }
+}
+
+TEST(ApaceProcess, ExistingProcessesRunToTheirEndWithLogTraceAndCleanUp)
+{
+    const fs::path folder = Fresh("testbench_process");
+    const int port = FreePort(0);
+    std::string problem;
+    const BenchSettings bench = LoadBenchSettings(WriteFakeBench(folder, port, "on"), problem);
+    ASSERT_EQ(problem, "");
+    ASSERT_EQ(bench.programs.count("apace"), 1u);
+    ApaceLink link(bench);
+    Approvals approvals(folder / "approvals.json");
+    const TestSuite suite = Approved(folder, R"({ "format": "rs-testsuite/1", "name": "processes", "setup": [ { "do": "app_start", "program": "apace" } ],
+        "tests": [
+          { "name": "calibrate", "steps": [ { "do": "apace_process", "process": "Calibrate", "timeout": 20 } ] },
+          { "name": "fails", "steps": [ { "do": "apace_process", "process": "Fail_Check", "timeout": 20 } ] },
+          { "name": "hangs", "steps": [ { "do": "apace_process", "process": "Hang_Wait", "timeout": 1.5 } ] },
+          { "name": "not a process", "steps": [ { "do": "apace_process", "process": "Made_Up", "timeout": 5 } ] },
+          { "name": "unknown program", "steps": [ { "do": "app_start", "program": "notepad" } ] } ] })", approvals);
+
+    const RunRecord run = RunSuite(suite, approvals, &link, OptionsFor(folder));
+    ASSERT_EQ(run.setup.size(), 1u);
+    EXPECT_EQ(run.setup[0].status, "passed") << run.setup[0].detail;
+    ASSERT_EQ(run.tests.size(), 5u);
+
+    EXPECT_EQ(run.tests[0].status, "passed") << run.tests[0].failure;
+    const StepRecord& calibrate = run.tests[0].steps[0];
+    EXPECT_NE(calibrate.detail.find("Calibrate done"), std::string::npos) << calibrate.detail;
+    EXPECT_NE(calibrate.artifact.find("-trace.svg"), std::string::npos) << "the axis trace is the step's artifact";
+    EXPECT_TRUE(fs::exists(run.folder / calibrate.artifact));
+    EXPECT_NE(calibrate.output.find("Process Calibrate finished"), std::string::npos) << calibrate.output;
+
+    EXPECT_EQ(run.tests[1].status, "failed");
+    EXPECT_NE(run.tests[1].failure.find("error: "), std::string::npos) << run.tests[1].failure;
+    EXPECT_NE(run.tests[1].failure.find("node 3"), std::string::npos) << "the log line that says why";
+
+    EXPECT_EQ(run.tests[2].status, "failed");
+    EXPECT_NE(run.tests[2].failure.find("timed out"), std::string::npos) << run.tests[2].failure;
+    EXPECT_NE(run.tests[2].steps[0].output.find("process.pause -> ok"), std::string::npos) << "a process that hangs is paused and reset";
+
+    EXPECT_EQ(run.tests[3].status, "failed");
+    EXPECT_NE(run.tests[3].failure.find("not an existing process"), std::string::npos) << run.tests[3].failure;
+    EXPECT_EQ(run.tests[4].status, "failed");
+    EXPECT_NE(run.tests[4].failure.find("no program \"notepad\""), std::string::npos) << "a suite never names an .exe";
+
+    // Failed tests carry the dashcam's verdict (frames on Windows, why not elsewhere).
+    ASSERT_FALSE(run.tests[1].evidence.empty());
+    EXPECT_EQ(run.tests[1].evidence[0].kind, "dashcam");
+
+    // What the run started, it closed: the hook does not answer any more.
+    ASSERT_FALSE(run.teardown.empty());
+    EXPECT_NE(run.teardown.back().detail.find("apace"), std::string::npos) << run.teardown.back().detail;
+    EXPECT_TRUE(link.Send("ping", false, folder).failed);
+}
+
+TEST(ApaceProcess, NothingStartsWhenTheMachineIsNotSimulated)
+{
+    const fs::path folder = Fresh("testbench_process_real");
+    std::string problem;
+    const BenchSettings bench = LoadBenchSettings(WriteFakeBench(folder, FreePort(1), "off"), problem);
+    ApaceLink link(bench);
+    Approvals approvals(folder / "approvals.json");
+    const TestSuite suite = Approved(folder, R"({ "format": "rs-testsuite/1", "name": "real", "setup": [ { "do": "app_start", "program": "apace" } ],
+        "tests": [ { "name": "calibrate", "steps": [ { "do": "apace_process", "process": "Calibrate", "timeout": 5 } ] } ] })", approvals);
+    const RunRecord run = RunSuite(suite, approvals, &link, OptionsFor(folder));
+    ASSERT_EQ(run.tests.size(), 1u);
+    EXPECT_EQ(run.tests[0].status, "failed");
+    EXPECT_NE(run.tests[0].failure.find("not simulated"), std::string::npos) << run.tests[0].failure;
+    std::ifstream log(folder / "apace.log");
+    const std::string written((std::istreambuf_iterator<char>(log)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(written.find("started"), std::string::npos) << "APACE was never asked to open or start it";
 }

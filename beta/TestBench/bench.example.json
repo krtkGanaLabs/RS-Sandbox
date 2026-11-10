@@ -4,9 +4,35 @@
   "apacePort": 8790,
   "replySeconds": 30,
   "simulationProbeLine": "get \"Settings/Global simulation\"",
-  "simulationProbeExpect": "^(true|1|on)$",
+  "simulationProbeExpect": "^(ok )?(true|1|on)$",
   "machineProbeLine": "sysinfo",
   "machineProbeExpect": "BENCH-07",
   "stopLines": ["axes.cmd X Stop", "axes.cmd Y Stop", "axes.cmd Z Stop"],
-  "fileFolders": []
+  "fileFolders": [],
+
+  "programs": {
+    "apace": { "path": "C:\\APACE\\bin\\APACE.exe", "args": [], "ready": "hook", "readySeconds": 180, "stopSeconds": 30 }
+  },
+  "processes": {
+    "folder": "C:\\APACE\\Processes",
+    "listLine": "process.list",
+    "openLine": "process.open ${process}",
+    "startLine": "process.start",
+    "pauseLine": "process.pause",
+    "resetLine": "process.reset",
+    "doneLog": "process\\s+\"?${process}\"?.*\\b(finished|done|completed)\\b",
+    "errorLog": "process\\s+\"?${process}\"?.*\\b(error|failed|aborted)\\b",
+    "pollSeconds": 1
+  },
+  "log": {
+    "file": "",
+    "fileLine": "log.file",
+    "line": "^(\\S+ \\S+) (\\w+) (\\w+) (.*)$"
+  },
+  "evidence": {
+    "dashcamFps": 2,
+    "dashcamSeconds": 30,
+    "traceLines": ["get \"Axis X/Position\"", "get \"Axis Y/Position\""],
+    "traceHz": 10
+  }
 }

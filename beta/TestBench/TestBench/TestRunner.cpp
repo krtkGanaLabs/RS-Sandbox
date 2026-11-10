@@ -1,9 +1,16 @@
 #include "TestRunner.h"
+
+#include "AppControl.h"
+#include "ApaceLog.h"
+#include "Evidence.h"
+#include "ProcessCatalog.h"
 #include "Support.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
+#include <memory>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -116,7 +123,151 @@ namespace redsquirrel::testbench
             bool aborted = false;
             std::string abortReason;
             RunRecord& record;
+            AppControl* apps = nullptr;
         };
+
+        std::string RegexEscape(const std::string& text)
+        {
+            std::string escaped;
+            for (const char letter : text)
+            {
+                if (std::string("\\^$.|?*+()[]{}").find(letter) != std::string::npos)
+                    escaped += '\\';
+                escaped += letter;
+            }
+            return escaped;
+        }
+
+        // An existing APACE process, run as the bench's settings say; the log since its start tells how it ended.
+        void RunApaceProcess(const std::string& name, const Step& step, RunState& run, StepRecord& record,
+                             const std::function<void(const std::string&)>& fail)
+        {
+            ApaceLink& link = *run.link;
+            const BenchSettings& settings = link.Settings();
+            const BenchSettings::Processes& processes = settings.processes;
+            const std::map<std::string, std::string> named = { { "process", name } };
+
+            // Only a process that exists: in the catalog (its files), and in what APACE lists now.
+            std::vector<std::string> problems;
+            const std::vector<ApaceProcess> catalog = LoadProcessCatalog(processes.folder, problems);
+            if (!processes.folder.empty() &&
+                std::none_of(catalog.begin(), catalog.end(), [&name](const ApaceProcess& process) { return process.name == name; }))
+            {
+                fail("\"" + name + "\" is not an existing process (not among the " + std::to_string(catalog.size()) + " in " + processes.folder.string() + ")");
+                return;
+            }
+            if (processes.folder.empty() && processes.listLine.empty())
+            {
+                fail("bench.json names neither a process folder nor a list line, so no process can be checked to exist");
+                return;
+            }
+            if (!processes.listLine.empty())
+            {
+                const ApaceOutcome listed = link.Send(processes.listLine, false, run.record.folder);
+                const std::vector<std::string> names = ParseProcessList(listed.reply);
+                if (listed.failed || std::find(names.begin(), names.end(), name) == names.end())
+                {
+                    fail(listed.failed ? "APACE could not list its processes: " + listed.why : "APACE does not list \"" + name + "\"");
+                    return;
+                }
+            }
+
+            // The log by time stamp from here on.
+            std::filesystem::path logFile = settings.log.file;
+            if (logFile.empty() && !settings.log.fileLine.empty())
+            {
+                const ApaceOutcome asked = link.Send(settings.log.fileLine, false, run.record.folder);
+                std::string answer = asked.failed ? std::string() : Trim(asked.reply);
+                if (answer.rfind("ok", 0) == 0)
+                    answer = Trim(answer.substr(2));
+                logFile = answer;
+            }
+            const std::string since = LocalStamp();
+            const std::string safeName = std::to_string(++run.screenshotCount) + "-" + SafeFileName(name);
+
+            std::unique_ptr<AxisTrace> trace;
+            if (!settings.evidence.traceLines.empty())
+            {
+                trace = std::make_unique<AxisTrace>(link, settings.evidence.traceLines, settings.evidence.traceHz, run.record.folder);
+                trace->Start();
+            }
+            std::string steps;
+            const auto send = [&](const std::string& line) {
+                const ApaceOutcome outcome = link.Send(Substitute(line, named), false, run.record.folder);
+                steps += Substitute(line, named) + " -> " + (outcome.failed ? outcome.why : Trim(outcome.reply).substr(0, 80)) + "\n";
+                if (outcome.simulationLost)
+                {
+                    run.aborted     = true;
+                    run.abortReason = outcome.why;
+                }
+                return outcome;
+            };
+
+            std::string outcome;
+            if (send(processes.openLine).failed || send(processes.startLine).failed)
+                outcome = "not started";
+            else
+            {
+                std::regex done;
+                std::regex error;
+                try
+                {
+                    done  = std::regex(Substitute(processes.doneLog, { { "process", RegexEscape(name) } }), std::regex::icase);
+                    error = std::regex(Substitute(processes.errorLog, { { "process", RegexEscape(name) } }), std::regex::icase);
+                }
+                catch (const std::regex_error&)
+                {
+                    outcome = "bench.json's doneLog or errorLog is not a valid regular expression";
+                }
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<long long>(step.timeoutSeconds * 1000.0));
+                while (outcome.empty() && !run.aborted)
+                {
+                    for (const LogLine& line : ReadLogSince(logFile, since, settings.log))
+                    {
+                        if (std::regex_search(line.raw, error))
+                        {
+                            outcome = "error: " + line.raw.substr(0, 200);
+                            break;
+                        }
+                        if (std::regex_search(line.raw, done))
+                        {
+                            outcome = "done";
+                            break;
+                        }
+                    }
+                    if (outcome.empty() && std::chrono::steady_clock::now() >= deadline)
+                        outcome = "timed out after " + std::to_string(static_cast<int>(step.timeoutSeconds)) + " s";
+                    if (outcome.empty())
+                        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<long long>(processes.pollSeconds * 1000.0)));
+                }
+            }
+            if (outcome != "done" && outcome != "not started")
+            {
+                send(processes.pauseLine);   // a running process is left paused and reset, not running on
+                send(processes.resetLine);
+            }
+            if (trace)
+            {
+                trace->Stop();
+                if (trace->Write(run.record.folder / (safeName + "-trace.csv"), run.record.folder / (safeName + "-trace.svg")))
+                    record.artifact = safeName + "-trace.svg";
+            }
+            const std::vector<LogLine> written = ReadLogSince(logFile, since, settings.log);
+            if (!written.empty())
+            {
+                std::ofstream(run.record.folder / (safeName + ".log"), std::ios::binary) << LogText(written);
+                if (record.artifact.empty())
+                    record.artifact = safeName + ".log";
+            }
+            record.output = Tail(steps + LogText(written), 2000);
+            if (outcome == "done")
+                record.detail = name + " done; " + std::to_string(written.size()) + " log lines" +
+                                (trace ? ", " + std::to_string(trace->Samples()) + " trace samples" : std::string());
+            else if (outcome == "not started")
+                fail(name + " was not started: " + steps);
+            else
+                fail(name + " " + outcome);
+        }
 
         StepRecord RunStep(const Step& step, RunState& run, const std::map<std::string, std::string>& testVariables)
         {
@@ -294,7 +445,7 @@ namespace redsquirrel::testbench
             }
             case StepKind::Screenshot:
             {
-                const std::string name = std::to_string(++run.screenshotCount) + "-" + SafeFileName(record.title) + ".bmp";
+                const std::string name = std::to_string(++run.screenshotCount) + "-" + SafeFileName(record.title) + ".png";
                 std::string why;
                 if (CaptureDesktop(run.record.folder / name, why))
                     record.artifact = name;
@@ -348,6 +499,29 @@ namespace redsquirrel::testbench
                     run.variables[step.saveOutputAs] = Trim(record.output);
                 break;
             }
+            case StepKind::AppStart:
+            case StepKind::AppStop:
+            {
+                if (run.apps == nullptr)
+                {
+                    fail("no APACE link, so no bench programs");
+                    break;
+                }
+                std::string detail;
+                const bool done = step.kind == StepKind::AppStart ? run.apps->Start(expand(step.name), detail) : run.apps->Stop(expand(step.name), detail);
+                record.detail = detail;
+                if (!done)
+                    fail(detail);
+                break;
+            }
+            case StepKind::ApaceProcess:
+                if (run.link == nullptr)
+                {
+                    fail("no APACE link");
+                    break;
+                }
+                RunApaceProcess(expand(step.text), step, run, record, fail);
+                break;
             }
 
             record.durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
@@ -568,6 +742,12 @@ namespace redsquirrel::testbench
             }
 
         RunState run{ suite, link, options, true, suite.variables, {}, std::filesystem::file_time_type::clock::now(), 0, false, "", record };
+        std::unique_ptr<AppControl> apps;
+        if (link != nullptr)
+        {
+            apps = std::make_unique<AppControl>(link->Settings(), link, record.folder);
+            run.apps = apps.get();
+        }
         for (const auto& [name, value] : options.variables)
             run.variables[name] = value;
         run.variables["repo"]  = options.repositoryRoot.string();
@@ -595,6 +775,13 @@ namespace redsquirrel::testbench
                 continue;
             }
             const auto testStarted = std::chrono::steady_clock::now();
+            // The dashcam keeps the last seconds in memory; they are written only if the test fails.
+            std::unique_ptr<Dashcam> dashcam;
+            if (link != nullptr && link->Settings().evidence.dashcamFps > 0.0)
+            {
+                dashcam = std::make_unique<Dashcam>(link->Settings().evidence.dashcamFps, link->Settings().evidence.dashcamSeconds);
+                dashcam->Start();
+            }
             for (int attempt = 0; attempt <= test.retries; ++attempt)
             {
                 result.attempts = attempt + 1;
@@ -609,6 +796,18 @@ namespace redsquirrel::testbench
                 result.status = "failed";
                 if (run.aborted)
                     break;
+            }
+            if (dashcam)
+                dashcam->Stop();
+            if (result.status == "failed" && dashcam)
+            {
+                const std::string folderName = SafeFileName(test.name) + "-dashcam";
+                std::string why;
+                const std::size_t frames = dashcam->Save(record.folder / folderName, why);
+                StepRecord saved{ "dashcam", "the last seconds before the failure", frames > 0 ? "passed" : "skipped",
+                                  frames > 0 ? std::to_string(frames) + " frames" : (why.empty() ? std::string("no frames") : why), "",
+                                  frames > 0 ? folderName : "", 0 };
+                result.evidence.push_back(std::move(saved));
             }
             if (result.status == "failed")
             {
@@ -633,6 +832,10 @@ namespace redsquirrel::testbench
         std::string teardownFailure;
         RunSteps(suite.teardown, run, {}, record.teardown, teardownFailure, forever, true);
         run.aborted = wasAborted;
+        // Programs this run started and teardown did not stop: closed now, failed run or not.
+        if (apps)
+            for (std::string& detail : apps->StopAll())
+                record.teardown.push_back({ "app_stop", "close what the run started", "passed", std::move(detail), "", "", 0 });
 
         record.status = wasAborted ? "aborted" : (!setupPassed || record.Count("failed") > 0) ? "failed" : "passed";
         record.reason = wasAborted ? run.abortReason : !setupPassed ? "setup failed: " + setupFailure : "";
@@ -724,9 +927,23 @@ namespace redsquirrel::testbench
                     out << "\n- " << step.status << ": " << step.title << (step.detail.empty() ? "" : " — " + step.detail)
                         << (step.output.empty() ? "" : "\n\n```\n" + Tail(step.output, 1200) + "\n```");
             for (const StepRecord& step : test.evidence)
-                if (!step.artifact.empty())
-                    out << "\n- evidence: " << step.artifact;
+                if (!step.artifact.empty() || step.kind == "dashcam")
+                    out << "\n- evidence: " << (step.artifact.empty() ? step.title + " — " + step.detail
+                                                                     : "[" + step.artifact + "](" + step.artifact + ")" + (step.detail.empty() ? "" : " (" + step.detail + ")"));
+            out << "\n";
         }
+        // What every step left behind: traces as pictures, logs and screenshots as links.
+        std::string evidence;
+        for (const TestRecord& test : run.tests)
+            for (const StepRecord& step : test.steps)
+            {
+                if (step.artifact.empty())
+                    continue;
+                const bool picture = step.artifact.ends_with(".svg") || step.artifact.ends_with(".png");
+                evidence += "- **" + test.name + "** · " + step.title + ": " + (picture ? "\n\n  ![" + step.title + "](" + step.artifact + ")\n" : "[" + step.artifact + "](" + step.artifact + ")\n");
+            }
+        if (!evidence.empty())
+            out << "\n## Evidence\n\n" << evidence;
         if (!run.stopAnswers.empty())
         {
             out << "\n## Stopped\n\n";
