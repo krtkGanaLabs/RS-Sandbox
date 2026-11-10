@@ -1345,8 +1345,10 @@ namespace redsquirrel
 				const std::string familyId = std::to_string(index) + "/" + std::to_string(card);
 				const bool expanded = openFamilies.count(familyId) > 0;
 				ImGui::PushID(static_cast<int>(card) + 70000);
+				// The whole family counts, not only the closest names the card lists (familySize includes the card itself).
+				const std::size_t others = found.familySize > 1 ? found.familySize - 1 : found.variants.size();
 				const std::string chip = std::string(expanded ? ICON_FA_CHEVRON_DOWN : ICON_FA_LAYER_GROUP) + "  " + found.title + "  +" +
-					std::to_string(found.variants.size());
+					std::to_string(others);
 				if (ChipButton(theme, chip.c_str()))
 				{
 					if (expanded)
@@ -1355,7 +1357,7 @@ namespace redsquirrel
 						openFamilies.insert(familyId);
 				}
 				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%zu more names of this family", found.variants.size());
+					ImGui::SetTooltip("%zu more names of this family; the closest %zu are listed", others, found.variants.size());
 				if (expanded)
 				{
 					ImGui::Indent(theme.metrics.Scaled(16.0f));
@@ -1370,6 +1372,20 @@ namespace redsquirrel
 						if (ChipButton(theme, name.c_str()) && openKey)
 							openKey("symbol:" + name);
 						ImGui::PopID();
+					}
+					if (others > found.variants.size())
+					{
+						// The rest of the family: a symbol search on the words the family shares.
+						std::string words;
+						for (const std::string& word : found.familyWords)
+							words += (words.empty() ? "" : " ") + word;
+						if (words.empty())
+							words = found.title;
+						ImGui::SameLine();
+						if (ImGui::GetContentRegionAvail().x < theme.metrics.Scaled(140.0f))
+							ImGui::NewLine();
+						if (ChipButton(theme, (ICON_FA_MAGNIFYING_GLASS "  and " + std::to_string(others - found.variants.size()) + " more").c_str()))
+							RunTool("/code/search_symbols " + words + " limit=100");
 					}
 					ImGui::Unindent(theme.metrics.Scaled(16.0f));
 				}
