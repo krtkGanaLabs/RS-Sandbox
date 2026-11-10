@@ -98,6 +98,9 @@ namespace redsquirrel
 		active->services.tools = setup.tools.get();
 		active->services.actions = setup.actions.get();
 		active->services.loadFlow = [this](const std::string& name) { return setup.flows.Load(name); };
+		active->services.commands = setup.commands;
+		active->services.caller = { setup.commandClient, DefaultMaxTier(setup.commandClient), conversationId, {} };
+		active->services.root = setup.root;
 		active->services.onText = [this, owner](NodeId node, std::string_view text)
 		{
 			Push({ owner->conversationId, ChatEventKind::Text, node, {}, NodeState::Running, std::string(text), {}, {}, owner->serial });

@@ -81,6 +81,7 @@ add_library(RSCore STATIC
     Ado/RedSquirrelAdoView.cpp
     Ado/RedSquirrelAdoWebView2.cpp
     Agent/RedSquirrelAgentNodes.cpp
+    Agent/RedSquirrelModelNodes.cpp
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
     Agent/RedSquirrelTestFlows.cpp
@@ -278,6 +279,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelDocumentTests.cpp
         Tests/RedSquirrelFlowTests.cpp
         Tests/RedSquirrelLogicNodesTests.cpp
+        Tests/RedSquirrelModelNodesTests.cpp
         Tests/RedSquirrelGitTests.cpp
         Tests/RedSquirrelGraphLayoutTests.cpp
         Tests/RedSquirrelSolutionTests.cpp

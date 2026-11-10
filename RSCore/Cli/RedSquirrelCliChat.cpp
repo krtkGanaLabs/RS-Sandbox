@@ -78,7 +78,7 @@ namespace redsquirrel
 
 		ChatService chat(ChatSetup{ sources.repository.id, sources.root, sources.core.Conversations(), sources.core.FlowRuns(), flows,
 			{ sources.search, sources.graph, sources.core.Files(), sources.core.Symbols(), sources.core.Settings().retrieval, nullptr },
-			std::move(providers), tools, actions, 3000, sources.activity });
+			std::move(providers), tools, actions, 3000, sources.activity, &sources.commands, "cli:flow" });
 		chat.SetModelParts({ { "small", ReadSetting(sources.core.AppConfig(), "quick_model") }, { "standard", std::string() },
 			{ "strong", ReadSetting(sources.core.AppConfig(), "strong_model") } });
 

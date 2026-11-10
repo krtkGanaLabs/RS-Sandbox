@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelFlowGraph.h"
 #include "RedSquirrelFlowRegistry.h"
 #include "RedSquirrelProvider.h"
@@ -27,6 +28,10 @@ namespace redsquirrel
 		std::function<void(NodeId node, std::string_view text)> onText;
 		std::function<void(NodeId node, const ToolCall& call, const ToolResult& result)> onToolCall;
 		std::function<void(NodeId node, const TokenUsage& usage)> onUsage;
+		// RedSquirrel's commands for Command nodes, run as `caller` (its tier holds); empty: Command nodes cannot run.
+		const CommandRegistry* commands = nullptr;
+		CommandCaller caller = {};
+		std::filesystem::path root = {};   // the repository, for Script nodes
 		// A fresh copy of a flow by name, for Subflow nodes; empty for an unknown name.
 		std::function<std::unique_ptr<FlowGraph>(const std::string& name)> loadFlow;
 

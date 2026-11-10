@@ -79,6 +79,8 @@ namespace redsquirrel
 		std::shared_ptr<const ToolRegistry> actions;   // run by Tool nodes after an approval, never by a model
 		std::size_t historyCharacters = 3000;   // earlier messages handed to follow-up questions
 		std::shared_ptr<ActivityLog> activity;   // runs and decisions go to the activity log when set
+		const CommandRegistry* commands = nullptr;   // for Command nodes; outlives the service
+		std::string commandClient = "ui";            // who the Command nodes run as ("ui", "cli:flow", "mcp:<name>")
 	};
 
 	// Links the chat to flow runs. A message starts the chosen flow for its conversation with the
