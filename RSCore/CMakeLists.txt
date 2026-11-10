@@ -249,6 +249,7 @@ endif()
 if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAdoTests.cpp
+        Tests/RedSquirrelLibraryTests.cpp
         Tests/RedSquirrelAgentTests.cpp
         Tests/RedSquirrelChatTests.cpp
         Tests/RedSquirrelCliTests.cpp
