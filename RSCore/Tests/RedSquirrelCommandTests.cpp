@@ -58,7 +58,7 @@ TEST(RedSquirrelCommand, ArgumentsAreCheckedInOnePlace)
 	const CommandCaller person{ "ui", CommandTier::Approve, {}, {} };
 
 	EXPECT_EQ(registry.Run("move", { { "axis", "X" }, { "position", 12.5 } }, person).text, "X to 12.5");
-	EXPECT_EQ(registry.Run("move", { { "axis", "Z" }, { "position", 1 } }, person).error, "'axis' must be one of the choices");
+	EXPECT_EQ(registry.Run("move", { { "axis", "Z" }, { "position", 1 } }, person).error, "'axis' must be one of: X, Y");
 	EXPECT_EQ(registry.Run("move", { { "axis", "X" }, { "position", "abc" } }, person).error, "'position' must be a number");
 	EXPECT_EQ(registry.Run("move", { { "axis", "X" }, { "position", 250 } }, person).error, "'position' must be at most 100.0");
 	EXPECT_EQ(registry.Run("move", { { "axis", "X" } }, person).error, "'position' is required");

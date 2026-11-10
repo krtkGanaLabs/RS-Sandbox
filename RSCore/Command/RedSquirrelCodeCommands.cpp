@@ -1,5 +1,7 @@
 #include "RedSquirrelCodeCommands.h"
 
+#include <iterator>
+#include <fstream>
 #include <algorithm>
 #include <cctype>
 #include <map>
@@ -215,7 +217,15 @@ namespace redsquirrel
 				const int end = (std::max)(start, arguments.contains("end_line") ? arguments["end_line"].get<int>() : start + 120);
 				CodeSlicer slicer(sources.root, 0);
 				const std::optional<CodeChunk> chunk = slicer.Range(file->id, path, start, end, ChunkSource::Exact, 1.0, "", {});
-				return chunk ? Text(chunk->text, limit) : CommandResult::Failed("Could not read " + path);
+				if (!chunk)
+					return CommandResult::Failed("Could not read " + path);
+				if (chunk->text.find_first_not_of(" \t\r\n") == std::string::npos)
+				{
+					std::ifstream source(sources.root / FromUtf8(path), std::ios::binary);
+					const long long lines = std::count(std::istreambuf_iterator<char>(source), std::istreambuf_iterator<char>(), '\n');
+					return CommandResult::Failed(path + " has " + std::to_string(lines) + " lines; start_line " + std::to_string(start) + " is past its end");
+				}
+				return Text(chunk->text, limit);
 			} });
 
 		registry.Add({ "code", "find_text", "Search the text of the code with a regular expression; gives matching lines with context.",
@@ -234,7 +244,11 @@ namespace redsquirrel
 					text += "## " + match.relPath + ":" + std::to_string(match.line) + "\n" + match.snippet + "\n";
 				if (found.truncated)
 					text += "(more matches left out; make the pattern more specific)\n";
-				return Text(text.empty() ? "No matches in " + std::to_string(found.filesSearched) + " files" : text, limit);
+				if (text.empty())
+					text = "No matches in " + std::to_string(found.filesSearched) + " files";
+				if (!found.patternNote.empty())
+					text = found.patternNote + "\n" + text;
+				return Text(text, limit);
 			} });
 
 		registry.Add({ "code", "search_docs", "Search the documentation, build files and notes in the repository.",

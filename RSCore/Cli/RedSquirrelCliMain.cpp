@@ -1,5 +1,6 @@
 // rs: RedSquirrel on the command line, for people, scripts, CI and AI command lines (Claude Code,
 // Copilot), and "rs mcp" as an MCP server for hosts that load one. Same commands as the app.
+#include <iterator>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -220,10 +221,17 @@ namespace
 		ActivityQuery query;
 		for (const std::string& value : options.values)
 		{
-			if (value.rfind("days=", 0) == 0)
-				query.days = std::atoi(value.c_str() + 5);
-			else if (value.rfind("limit=", 0) == 0)
-				query.limit = std::atoi(value.c_str() + 6);
+			const bool days = value.rfind("days=", 0) == 0;
+			if (days || value.rfind("limit=", 0) == 0)
+			{
+				const std::string number = value.substr(days ? 5 : 6);
+				if (number.empty() || number.size() > 6 || !std::all_of(number.begin(), number.end(), [](unsigned char digit) { return std::isdigit(digit) != 0; }))
+				{
+					std::cerr << (days ? "days" : "limit") << " must be a whole number, e.g. " << (days ? "days=7" : "limit=50") << "\n";
+					return 2;
+				}
+				(days ? query.days : query.limit) = std::stoi(number);
+			}
 			else
 				query.words += (query.words.empty() ? "" : " ") + value;
 		}

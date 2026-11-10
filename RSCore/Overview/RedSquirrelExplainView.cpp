@@ -413,7 +413,12 @@ namespace redsquirrel
 		else if (kind == "call_flow")
 			view = CallFlow(graph, repositoryId, target, limits);
 		else
-			view.error = "Unknown view " + kind;
+		{
+			std::string kinds;
+			for (const std::string& known : ExplainKinds())
+				kinds += (kinds.empty() ? "" : ", ") + known;
+			view.error = "Unknown view " + kind + "; the views are " + kinds;
+		}
 		return view;
 	}
 

@@ -194,6 +194,8 @@ namespace redsquirrel
 		}
 		catch (const std::regex_error&)
 		{
+			result.patternNote = "'" + request.pattern + "' is not a regular expression this search reads (ECMAScript: no lookbehind (?<=...), "
+				"no possessive or named groups), so it searched for the text as written.";
 			std::string literal;   // not a valid expression: search for the text itself
 			for (const char character : request.pattern)
 			{

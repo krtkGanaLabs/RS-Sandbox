@@ -1,5 +1,7 @@
 #include "RedSquirrelCliArguments.h"
 
+#include <iterator>
+#include <cctype>
 #include <algorithm>
 #include <sstream>
 #include <fstream>
@@ -86,7 +88,9 @@ namespace redsquirrel
 		{
 			const std::string& argument = arguments[index];
 			if (!options.command.empty())
-				options.values.push_back(argument);
+				options.values.push_back(argument == "--help" || argument == "-h" ? std::string("help") : argument);
+			else if (argument == "--help" || argument == "-h" || argument == "/?")
+				options.command = "help";
 			else if (argument == "--json")
 				options.json = true;
 			else if (argument == "--no-index")
@@ -123,6 +127,15 @@ namespace redsquirrel
 			{
 				parameter = &*named;
 				text = value.substr(equals + 1);
+			}
+			else if (!key.empty() && std::all_of(key.begin(), key.end(), [](unsigned char letter) { return std::isalnum(letter) != 0 || letter == '_'; }))
+			{
+				// "lmit=5" is a typo, not text: say so instead of searching for it. Text with '=' in it goes as name=value.
+				std::string known;
+				for (const CommandParameter& candidate : command.parameters)
+					known += (known.empty() ? "" : ", ") + candidate.name;
+				return (command.name + " has no parameter '" + key + "'" + (known.empty() ? std::string(" (it takes none)") : "; it takes " + known) +
+					". For text with '=' in it, name the parameter: " + (positional.empty() ? std::string("name") : positional.front()->name) + "=" + value);
 			}
 			else if (nextPositional < positional.size())
 				parameter = positional[nextPositional++];

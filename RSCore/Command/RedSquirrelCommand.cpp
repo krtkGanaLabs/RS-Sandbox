@@ -29,10 +29,15 @@ namespace redsquirrel
 					return (name + " must be text");
 				return parameter.required && value.get<std::string>().empty() ? name + " is required" : "";
 			case ParameterKind::Choice:
+			{
+				std::string choices;
+				for (const std::string& choice : parameter.choices)
+					choices += (choices.empty() ? "" : ", ") + choice;
 				if (!value.is_string())
-					return (name + " must be one of the choices");
+					return (name + " must be one of: " + choices);
 				return std::find(parameter.choices.begin(), parameter.choices.end(), value.get<std::string>()) != parameter.choices.end()
-					? "" : name + " must be one of the choices";
+					? "" : name + " must be one of: " + choices;
+			}
 			case ParameterKind::Toggle:
 				return value.is_boolean() ? "" : name + " must be true or false";
 			case ParameterKind::List:
@@ -51,10 +56,14 @@ namespace redsquirrel
 				const double number = value.get<double>();
 				if (!std::isfinite(number))
 					return (name + " must be a finite number");
+				// A whole-number parameter's limits read as whole numbers: "at least 1", not "at least 1.0".
+				const auto limitText = [&parameter](double limit) {
+					return (parameter.kind == ParameterKind::Integer ? std::to_string(static_cast<long long>(limit)) : Json(limit).dump());
+				};
 				if (parameter.minimum && number < *parameter.minimum)
-					return (name + " must be at least " + Json(*parameter.minimum).dump());
+					return (name + " must be at least " + limitText(*parameter.minimum));
 				if (parameter.maximum && number > *parameter.maximum)
-					return (name + " must be at most " + Json(*parameter.maximum).dump());
+					return (name + " must be at most " + limitText(*parameter.maximum));
 				return "";
 			}
 			}

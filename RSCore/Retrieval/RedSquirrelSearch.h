@@ -39,6 +39,7 @@ namespace redsquirrel
 		std::vector<GrepMatch> matches;
 		int filesSearched = 0;
 		bool truncated = false;   // stopped at the match limit or the time limit
+		std::string patternNote;  // the pattern was not an expression this search reads; it searched for the text as written
 	};
 
 	struct GrepRequest

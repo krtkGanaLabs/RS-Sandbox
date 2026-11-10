@@ -185,3 +185,19 @@ TEST(RedSquirrelCli, TheMcpServerHintsWhatChangesAndLimitsASession)
 	server.Serve(input, output);
 	EXPECT_NE(output.str().find("Message too large"), std::string::npos);
 }
+
+TEST(RedSquirrelCli, HelpFlagsTyposAndWholeNumberLimitsReadClearly)
+{
+	using namespace redsquirrel;
+	EXPECT_EQ(ParseCommandLine({ "--help" }).command, "help");
+	EXPECT_EQ(ParseCommandLine({ "-h" }).command, "help");
+	Command command{ "code", "search_symbols", "Find", { { "query", ParameterKind::Text, "Words", true, {}, {}, {}, {} },
+		{ "limit", ParameterKind::Integer, "At most", false, 20, {}, 1.0, 100.0 } }, CommandTier::Navigate, nullptr };
+	Json arguments;
+	const std::string typo = CliArguments(command, { "Home", "lmit=5" }, arguments);
+	EXPECT_NE(typo.find("no parameter 'lmit'"), std::string::npos) << typo;
+	EXPECT_EQ(CliArguments(command, { "query=a=b" }, arguments), "");
+	EXPECT_EQ(arguments["query"], "a=b") << "text with '=' goes by name";
+	Json checked;
+	EXPECT_EQ(CheckArguments(command, { { "query", "x" }, { "limit", 0 } }, checked), "'limit' must be at least 1");
+}
