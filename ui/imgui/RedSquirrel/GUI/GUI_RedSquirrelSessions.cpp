@@ -1,0 +1,204 @@
+#include "GUI_RedSquirrelSessions.h"
+
+#include <algorithm>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		std::vector<std::string> SplitLines(const std::string& text)
+		{
+			std::vector<std::string> lines;
+			std::size_t start = 0;
+			while (start < text.size())
+			{
+				const std::size_t end = text.find('\n', start);
+				const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+				if (!line.empty())
+					lines.push_back(line);
+				if (end == std::string::npos)
+					break;
+				start = end + 1;
+			}
+			return lines;
+		}
+	}
+
+	GUI_RedSquirrelSessions::GUI_RedSquirrelSessions()
+	{
+		sessions.push_back({ "global", "Global", "whole repository", "", 0, WorkSession::Kind::Global, 0 });
+	}
+
+	Rgba GUI_RedSquirrelSessions::Colour(int index)
+	{
+		// Grey for Global, then six colours that read apart on the dark and the light ground.
+		static const Rgba colours[] = {
+			{ 0.47f, 0.47f, 0.47f, 1.0f }, { 0.35f, 0.66f, 0.95f, 1.0f }, { 0.30f, 0.76f, 0.54f, 1.0f }, { 0.88f, 0.64f, 0.23f, 1.0f },
+			{ 0.82f, 0.42f, 0.85f, 1.0f }, { 0.25f, 0.76f, 0.79f, 1.0f }, { 0.94f, 0.54f, 0.52f, 1.0f },
+		};
+		return index <= 0 ? colours[0] : colours[1 + (index - 1) % 6];
+	}
+
+	void GUI_RedSquirrelSessions::Refresh(const std::vector<SessionSeed>& pullRequests, const std::vector<std::string>& activeBranches)
+	{
+		if (manual.empty())
+			manual = SplitLines(RedSquirrelCapabilities::Setting("sessions_manual"));
+		std::vector<WorkSession> next;
+		next.push_back(sessions.front());
+		std::vector<std::string> taken;
+		for (const SessionSeed& seed : pullRequests)
+		{
+			if (!seed.mine && !seed.reviewer)
+				continue;
+			WorkSession session;
+			session.id = "pr:" + std::to_string(seed.pullRequest);
+			session.name = "!" + std::to_string(seed.pullRequest) + " " + seed.title;
+			session.detail = seed.reviewer ? "you review" : "yours";
+			session.branch = seed.branch;
+			session.pullRequest = seed.pullRequest;
+			session.kind = seed.reviewer ? WorkSession::Kind::Review : WorkSession::Kind::Mine;
+			next.push_back(session);
+			taken.push_back(seed.branch);
+		}
+		for (const std::string& branch : activeBranches)
+		{
+			if (std::find(taken.begin(), taken.end(), branch) != taken.end())
+				continue;
+			next.push_back({ "branch:" + branch, branch, "local branch", branch, 0, WorkSession::Kind::Branch, 0 });
+		}
+		for (const std::string& name : manual)
+			next.push_back({ "manual:" + name, name, "by hand", "", 0, WorkSession::Kind::Manual, 0 });
+		// A colour per session that stays put while the list changes: from its id, not its place in the list.
+		for (WorkSession& session : next)
+			if (session.kind != WorkSession::Kind::Global)
+				session.colour = 1 + static_cast<int>(std::hash<std::string>{}(session.id) % 6);
+		sessions = std::move(next);
+		if (activeId == "global" && sessions.size() > 1)
+		{
+			const std::string saved = RedSquirrelCapabilities::Setting("session_active");
+			for (const WorkSession& session : sessions)
+				if (session.id == saved && !saved.empty())
+					Activate(saved);
+		}
+	}
+
+	const WorkSession& GUI_RedSquirrelSessions::Active() const
+	{
+		for (const WorkSession& session : sessions)
+			if (session.id == activeId)
+				return session;
+		return sessions.front();
+	}
+
+	void GUI_RedSquirrelSessions::Activate(const std::string& id)
+	{
+		if (id == activeId)
+			return;
+		activeId = id;
+		RedSquirrelCapabilities::SetSetting("session_active", id);
+		if (onSwitch)
+			onSwitch(Active());
+	}
+
+	void GUI_RedSquirrelSessions::DrawChip(const RedSquirrelTheme& theme)
+	{
+		const WorkSession& active = Active();
+		const Rgba colour = Colour(active.colour);
+		const float height = ImGui::GetFrameHeight();
+		const float dot = height * 0.30f;
+		std::string label = active.name;
+		if (label.size() > 34)
+			label = label.substr(0, 31) + "...";
+		const float textWidth = ImGui::CalcTextSize(label.c_str()).x;
+		const float caretWidth = ImGui::CalcTextSize(ICON_FA_CHEVRON_DOWN).x * 0.8f;
+		const float width = height * 0.5f + dot + theme.metrics.Scaled(8.0f) + textWidth + theme.metrics.Scaled(10.0f) + caretWidth + height * 0.45f;
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		const bool pressed = ImGui::InvisibleButton("Session##chip", ImVec2(width, height));
+		const bool hovered = ImGui::IsItemHovered();
+		ImDrawList* list = ImGui::GetWindowDrawList();
+		const Rgba fill = Mix(theme.Get(Token::Surface1), colour, hovered ? 0.30f : 0.20f);
+		list->AddRectFilled(at, ImVec2(at.x + width, at.y + height), ToU32(fill), height * 0.5f);
+		list->AddRect(at, ImVec2(at.x + width, at.y + height), ToU32(Mix(theme.Get(Token::Border), colour, 0.6f)), height * 0.5f);
+		float x = at.x + height * 0.5f;
+		list->AddCircleFilled(ImVec2(x + dot * 0.5f, at.y + height * 0.5f), dot * 0.5f, ToU32(colour), 16);
+		x += dot + theme.metrics.Scaled(8.0f);
+		const float textY = at.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
+		list->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), label.c_str());
+		x += textWidth + theme.metrics.Scaled(10.0f);
+		list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.8f, ImVec2(x, textY + ImGui::GetFontSize() * 0.1f), ToU32(theme.Get(Token::TextMuted)), ICON_FA_CHEVRON_DOWN);
+		if (hovered)
+		{
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			if (!ImGui::IsPopupOpen("##sessions"))
+				ImGui::SetTooltip("Session: %s. Each has its own tabs and history; back and forward stay inside it.", active.name.c_str());
+		}
+		if (pressed)
+			ImGui::OpenPopup("##sessions");
+		ImGui::SetNextWindowPos(ImVec2(at.x, at.y + height + theme.metrics.Scaled(4.0f)));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(12.0f), theme.metrics.Scaled(10.0f)));
+		if (ImGui::BeginPopup("##sessions"))
+		{
+			TitleText(theme, "Sessions");
+			TextDisabledWrapped("Made on each ADO sync for pull requests you review or opened, and for active local branches.");
+			ImGui::Spacing();
+			const char* headings[] = { "", "REVIEWING", "YOURS", "BRANCHES", "BY HAND" };
+			int lastKind = -1;
+			std::string pick;
+			for (const WorkSession& session : sessions)
+			{
+				const int kind = static_cast<int>(session.kind);
+				if (kind != lastKind && kind > 0)
+				{
+					ImGui::Spacing();
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", headings[kind]);
+				}
+				lastKind = kind;
+				ImGui::PushID(session.id.c_str());
+				const ImVec2 rowAt = ImGui::GetCursorScreenPos();
+				const float rowWidth = (std::max)(theme.metrics.Scaled(360.0f), ImGui::CalcTextSize(session.name.c_str()).x + theme.metrics.Scaled(140.0f));
+				const float rowHeight = ImGui::GetFrameHeight();
+				const bool chosen = session.id == activeId;
+				if (ImGui::InvisibleButton((session.name + "##session").c_str(), ImVec2(rowWidth, rowHeight)))
+					pick = session.id;
+				ImDrawList* rows = ImGui::GetWindowDrawList();
+				if (chosen || ImGui::IsItemHovered())
+					rows->AddRectFilled(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
+						ToU32(chosen ? Mix(theme.Get(Token::Surface1), Colour(session.colour), 0.22f) : theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
+				const float y = rowAt.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
+				rows->AddCircleFilled(ImVec2(rowAt.x + theme.metrics.Scaled(12.0f), rowAt.y + rowHeight * 0.5f), dot * 0.5f, ToU32(Colour(session.colour)), 16);
+				rows->AddText(ImVec2(rowAt.x + theme.metrics.Scaled(24.0f), y), ToU32(theme.Get(Token::Text)), session.name.c_str());
+				const ImVec2 detailSize = ImGui::CalcTextSize(session.detail.c_str());
+				rows->AddText(ImVec2(rowAt.x + rowWidth - detailSize.x - theme.metrics.Scaled(10.0f), y), ToU32(theme.Get(Token::TextMuted)), session.detail.c_str());
+				ImGui::PopID();
+			}
+			ImGui::Spacing();
+			ImGui::Separator();
+			ImGui::Spacing();
+			if (ChipButton(theme, ICON_FA_PLUS "  New session"))
+			{
+				const std::string name = "Investigation " + std::to_string(manual.size() + 1);
+				manual.push_back(name);
+				std::string joined;
+				for (const std::string& entry : manual)
+					joined += entry + "\n";
+				RedSquirrelCapabilities::SetSetting("sessions_manual", joined);
+				sessions.push_back({ "manual:" + name, name, "by hand", "", 0, WorkSession::Kind::Manual,
+					1 + static_cast<int>(std::hash<std::string>{}("manual:" + name) % 6) });
+				pick = "manual:" + name;
+			}
+			if (!pick.empty())
+			{
+				Activate(pick);
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+		}
+		ImGui::PopStyleVar();
+	}
+}

@@ -1,0 +1,25 @@
+# The shell: the place rail, the session chip with its tab groups, and the Activity drawer.
+#   RedSquirrelApp.exe --script tests\ui\sessions.rsui --shots out\ui-shots-sessions
+timeout 20
+wait 2
+click "Code"
+click "Session"
+expect item "Global"
+click "New session"
+wait 1
+screenshot "01-new-session"
+click "Session"
+expect item "Investigation 1"
+click "Global"
+wait 1
+screenshot "02-back-to-global"
+click "PR"
+click "Memory"
+click "Code"
+click "symbols"
+expect window "Activity"
+screenshot "03-activity"
+hover "Open Settings"
+wait 1
+click "Open Settings"
+expect window "Settings"

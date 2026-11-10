@@ -1,4 +1,5 @@
 #pragma once
+#include "GUI_RedSquirrelSessions.h"
 
 #include <functional>
 #include <map>
@@ -52,6 +53,8 @@ namespace redsquirrel
 		void DrawPullRequestLanes(const RedSquirrelTheme& theme, const std::string& selectedBranch,
 			const std::function<void(const std::string& branch)>& pick);
 		void DrawBoard(const RedSquirrelTheme& theme);
+		// The active pull requests that are yours or name you as a reviewer, for the sessions; empty without a copy.
+		std::vector<SessionSeed> SessionSeeds();
 
 	private:
 		std::shared_ptr<const ado::AdoSnapshot> Current();

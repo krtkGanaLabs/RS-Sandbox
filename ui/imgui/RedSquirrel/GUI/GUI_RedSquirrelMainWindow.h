@@ -21,6 +21,7 @@
 #include "GUI_RedSquirrelReviewPanel.h"
 #include "GUI_RedSquirrelTestPanel.h"
 #include "GUI_RedSquirrelScreenshots.h"
+#include "GUI_RedSquirrelSessions.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
 
@@ -59,6 +60,14 @@ namespace redsquirrel
 		void PumpEvents();
 		void BuildDefaultLayout(unsigned int dockspaceId);
 		void DrawHeaderBar();
+		// The places down the left edge (Home, Ask, Code, PR, Flows, Memory, Settings); standalone only.
+		void DrawPlaceRail();
+		// What runs in the background, from the header's status chip: open each where it shows, or cancel it.
+		void DrawActivityDrawer();
+		bool activityOpen = false;
+		GUI_RedSquirrelSessions sessions;   // Global, pull requests, branches, by hand: each its own tab group
+		double sessionsRefreshedAt = -10.0;
+		void RefreshSessions();
 		void ShowPlace(int place);   // the Atlas (0), the PR panel (1) or Memory (2) to the front
 		void OpenKey(const std::string& key);
 		// What keeps going in the background (index, fetch, a review, a flow run, autosave): the chat's tray and the

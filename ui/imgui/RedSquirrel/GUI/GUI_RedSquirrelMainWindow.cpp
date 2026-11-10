@@ -39,6 +39,13 @@ namespace redsquirrel
 		reviewPanel.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
 		navigator.SetCompanion([this](ImVec2 slot) { if (theme) DrawCompanion(theme->Current(), slot); }, 96.0f);
 		navigator.SetGoHome([this] { ShowPlace(4); });
+		sessions.SetOnSwitch([this](const WorkSession& session)
+		{
+			// The places follow the session: Code shows its tab group; in the PR place its pull request's review opens.
+			atlas.UseGroup(session.id, session.kind == WorkSession::Kind::Global ? 0u : ToU32(GUI_RedSquirrelSessions::Colour(session.colour)));
+			if (frontPanel == 1 && !session.branch.empty())
+				reviewPanel.Review(session.branch);
+		});
 		ShowPlace(4);   // every launch starts at Home
 		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
 		htmlCards.SetOpenLink([this](const std::string& link)
@@ -383,33 +390,12 @@ namespace redsquirrel
 				TextColoredWrapped(ToVec4(current.Get(Token::Warning)), "%s  ·  %s  ·  %d uncommitted", repository->name.c_str(), branch.c_str(), uncommitted);
 			else
 				TextColoredWrapped(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : "  ·  ", branch.c_str());
+			ImGui::SameLine(0.0f, gap * 1.4f);
+			ImGui::SetCursorPosY(frameY);
+			sessions.DrawChip(current);
 			const float leftEnd = ImGui::GetItemRectMax().x - windowPos.x;
 
-			// Middle: the places, centred on the window, unless the left side reaches that far.
-			// Separate, the chat is a place of its own (Ask) in front of the Atlas; beside, it is always there.
-			const bool separate = SeparateChat() && RedSquirrelCapabilities::ChatPanel();
-			static const char* const placesBeside[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
-			static const char* const placesSeparate[] = { ICON_FA_COMMENTS "  Ask", ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
-			const char* const* places = separate ? placesSeparate : placesBeside;
-			const int placeCount = separate ? 4 : 3;
-			float placesWidth = segmentPad;
-			for (int index = 0; index < placeCount; ++index)
-				placesWidth += ImGui::CalcTextSize(places[index]).x + current.metrics.Scaled(24.0f) + segmentPad;
-			const float centredX = (ImGui::GetWindowWidth() - placesWidth) * 0.5f;
-			ImGui::SameLine((std::max)(centredX, leftEnd + groupGap));
-			ImGui::SetCursorPosY((height - tallest) * 0.5f);
-			const int readerPlace = atHome || frontPanel > 2 || (flowsInCentre && showFlows) ? -1 : frontPanel;
-			int place = !separate || readerPlace < 0 ? readerPlace : readerPlace == 0 && chatFront ? 0 : readerPlace + 1;
-			// The capsule takes the colour of the place it is on, so the header says where you are by colour too.
-			const int shownReader = separate ? place - 1 : place;
-			const Place shownPlace = shownReader == 1 ? Place::Review : shownReader == 2 ? Place::Memory : Place::Atlas;
-			if (SegmentedControl(PlaceTheme(current, shownPlace, settings.Appearance().placeColours), "##place", places, placeCount, &place))
-			{
-				if (separate && place == 0)
-					ShowChatView();
-				else
-					ShowPlace(separate ? place - 1 : place);
-			}
+			(void)leftEnd;   // the places live in the rail on the left now
 
 			// Right: the mode chip, what the index holds, Flows, the menu, Settings.
 			std::string status;
@@ -431,21 +417,23 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip(offline ? "Offline: no model is used and nothing leaves this PC. Reading, diagrams, review and Copy for agent work."
 					: "Connected: the chat and flows use the models in Settings.");
-			if (!status.empty())
 			{
-				ImGui::SameLine(0.0f, gap * 1.4f);
+				// The status chip: the index, a fetch, a review or a flow at a glance; a click opens the Activity drawer.
+				int runningCount = 0;
+				for (const auto& task : BackgroundTasks(false))
+					runningCount += task.state != MascotHead::Done ? 1 : 0;
+				std::string chip = status.empty() ? std::string(ICON_FA_CIRCLE_CHECK "  All quiet") : (failing ? status : std::string(ICON_FA_SIGNAL "  ") + status);
+				if (runningCount > 1 && !failing)
+					chip += "  ·  " + std::to_string(runningCount) + " running";
+				ImGui::SameLine(0.0f, gap);
 				ImGui::SetCursorPosY(frameY);
-				ImGui::AlignTextToFramePadding();
-				TextColoredWrapped(failing ? ToVec4(current.Get(Token::Error)) : muted, "%s", status.c_str());
-				if (failing && ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s\nThe log has the details.", lastFailure.c_str());
+				if (StatusChip(current, (chip + "##activity").c_str(), failing ? Token::Error : runningCount > 0 ? Token::Accent : Token::TextMuted))
+					activityOpen = !activityOpen;
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip(failing ? "%s\nThe log has the details. Click for Activity." : "Activity: what runs in the background. Click to open.", lastFailure.c_str());
 			}
 			divider();
 			ImGui::SetCursorPosY(frameY);
-			// Flows is a page of the reader's place, like Settings; its button shows the capsule while it is open.
-			const bool flowsFront = (frontPanel == 5 || flowsInCentre) && showFlows && !atHome;
-			if (flowsFront)
-				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(Mix(current.Get(Token::Surface2), PlaceTheme(current, Place::Flows, settings.Appearance().placeColours).Get(Token::Accent), 0.3f)));
 			// The camera first: a round lens the height of the buttons; on hover, what to take and when.
 			if (screenshots.Available())
 			{
@@ -456,12 +444,6 @@ namespace redsquirrel
 				ImGui::SameLine(0.0f, gap * 0.6f);
 				ImGui::SetCursorPosY(frameY);
 			}
-			if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Flows"))
-				ShowPlace(5);
-			if (flowsFront)
-				ImGui::PopStyleColor();
-			ImGui::SameLine(0.0f, gap * 0.6f);
-			ImGui::SetCursorPosY(frameY);
 			if (ImGui::Button(ICON_FA_BARS "  View"))
 				ImGui::OpenPopup("##viewMenu");
 			if (ImGui::BeginPopup("##viewMenu"))
@@ -475,10 +457,6 @@ namespace redsquirrel
 				}
 				ImGui::EndPopup();
 			}
-			ImGui::SameLine(0.0f, gap * 0.6f);
-			ImGui::SetCursorPosY(frameY);
-			if (ImGui::Button(ICON_FA_GEAR "  Settings"))
-				settings.Open();
 			headerRightWidth = ImGui::GetItemRectMax().x - rightStart;
 			drawList->AddLine(ImVec2(windowPos.x, windowPos.y + height - 1.0f), ImVec2(windowPos.x + ImGui::GetWindowWidth(), windowPos.y + height - 1.0f),
 				ToU32(current.Get(Token::Border)));
@@ -950,7 +928,9 @@ namespace redsquirrel
 			theme->Refresh();
 		}
 		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
+		RefreshSessions();
 		DrawHeaderBar();
+		DrawPlaceRail();
 #ifdef IMGUI_HAS_DOCK
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
 		if (!layoutChecked || resetLayout)
@@ -973,6 +953,7 @@ namespace redsquirrel
 		ImGui::PopStyleColor(2);
 #endif
 		DrawWindows();
+		DrawActivityDrawer();
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
 		screenshots.Tick(chat.IsBusy(), navigator.Index().running, homeActive ? 4 : frontPanel);
 #ifdef IMGUI_HAS_DOCK
@@ -1024,7 +1005,8 @@ namespace redsquirrel
 		std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks;
 		const RepositoryRow* repository = navigator.CurrentRepository();
 		if (repository != nullptr && navigator.Index().running)
-			tasks.push_back({ "Indexing " + repository->name + " · " + navigator.Index().Describe(), MascotHead::Working, {} });
+			tasks.push_back({ "Indexing " + repository->name + " · " + navigator.Index().Describe(), MascotHead::Working, [this] { ShowPlace(0); },
+				[this, id = repository->id] { bridge.CancelIndex(id); } });
 		else if (withIdle && repository != nullptr)
 			tasks.push_back({ "Index · " + std::to_string(repository->files) + " files, up to date", MascotHead::Done, {} });
 		GitWatcher& git = bridge.Git();
@@ -1185,5 +1167,231 @@ namespace redsquirrel
 		}
 		ImGui::SetCursorScreenPos(slotTop);
 		ImGui::Dummy(ImVec2(slot.x, slot.y - ImGui::GetStyle().ItemSpacing.y));   // the slot's height, exactly
+	}
+
+	void GUI_RedSquirrelMainWindow::RefreshSessions()
+	{
+		const double now = ImGui::GetTime();
+		if (now - sessionsRefreshedAt < 1.0)
+			return;   // once a second is plenty: the sync and git change far slower
+		sessionsRefreshedAt = now;
+		std::vector<std::string> active;
+		if (!gitRoot.empty())
+		{
+			const GitSnapshot snapshot = bridge.Git().Snapshot();
+			if (!snapshot.branch.empty() && snapshot.branch != snapshot.base)
+				active.push_back(snapshot.branch);
+			for (const GitBranch& local : snapshot.local)
+				if (!local.remote && local.ahead > 0 && local.name != snapshot.base && active.size() < 5
+					&& std::find(active.begin(), active.end(), local.name) == active.end())
+					active.push_back(local.name);
+		}
+		sessions.Refresh(reviewPanel.SessionSeeds(), active);
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawPlaceRail()
+	{
+#ifdef IMGUI_HAS_DOCK
+		// The places, top to bottom, with Settings at the foot. Each is an icon over a short name; the one in front
+		// wears its place colour, with a bar on its left edge.
+		const RedSquirrelTheme& current = theme->Current();
+		const float width = current.metrics.Scaled(68.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, current.metrics.Scaled(8.0f)));
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(current.Get(Token::Surface0)));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse;
+		const bool open = ImGui::BeginViewportSideBar("##RedSquirrelRail", ImGui::GetMainViewport(), ImGuiDir_Left, width, flags);
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
+		if (open)
+		{
+			const bool separate = SeparateChat() && RedSquirrelCapabilities::ChatPanel();
+			const bool atHome = showHome && homeActive;
+			const bool flowsFront = (frontPanel == 5 || flowsInCentre) && showFlows && !atHome;
+			int active = -1;   // index into the items below
+			struct Item { const char* icon; const char* name; Place place; const char* tip; bool shown; };
+			const Item items[] = {
+				{ ICON_FA_HOUSE, "Home", Place::Home, "Home: repositories, search and where you left off", true },
+				{ ICON_FA_COMMENTS, "Ask", Place::Chat, "Ask: chats with offline cards or the model", separate },
+				{ ICON_FA_MAP, "Code", Place::Atlas, "Code: Atlas, Walkthrough, Code view, Survey, Wiki", true },
+				{ ICON_FA_CODE_PULL_REQUEST, "PR", Place::Review, "PR: for me and for others", true },
+				{ ICON_FA_DIAGRAM_PROJECT, "Flows", Place::Flows, "Flows and Tests", true },
+				{ ICON_FA_BRAIN, "Memory", Place::Memory, "Memory: notes, chats and cards kept", true },
+				{ ICON_FA_GEAR, "Settings", Place::Settings, "Settings", true },
+			};
+			if (atHome)
+				active = 0;
+			else if (settings.IsOpen() && frontPanel == 3)
+				active = 6;
+			else if (flowsFront)
+				active = 4;
+			else if (frontPanel == 0)
+				active = separate && chatFront ? 1 : 2;
+			else if (frontPanel == 1)
+				active = 3;
+			else if (frontPanel == 2)
+				active = 5;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const ImVec2 windowPos = ImGui::GetWindowPos();
+			const float itemHeight = current.metrics.Scaled(54.0f);
+			const float inset = current.metrics.Scaled(8.0f);
+			const float labelSize = ImGui::GetFontSize() * 0.78f;
+			for (int index = 0; index < 7; ++index)
+			{
+				const Item& item = items[index];
+				if (!item.shown)
+					continue;
+				if (index == 6)   // Settings sits at the foot
+					ImGui::SetCursorPosY((std::max)(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - itemHeight - current.metrics.Scaled(10.0f)));
+				ImGui::SetCursorPosX(0.0f);
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const bool pressed = ImGui::InvisibleButton((std::string(item.name) + "##rail").c_str(), ImVec2(width, itemHeight));
+				const bool hovered = ImGui::IsItemHovered();
+				if (hovered)
+				{
+					ImGui::SetTooltip("%s", item.tip);
+					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+				}
+				const Rgba accent = PlaceTheme(current, item.place, settings.Appearance().placeColours).Get(Token::Accent);
+				const ImVec2 boxMin(at.x + inset, at.y + current.metrics.Scaled(2.0f));
+				const ImVec2 boxMax(at.x + width - inset, at.y + itemHeight - current.metrics.Scaled(2.0f));
+				const float rounding = current.metrics.Scaled(10.0f);
+				if (index == active)
+				{
+					drawList->AddRectFilled(boxMin, boxMax, ToU32(Mix(current.Get(Token::Surface1), accent, 0.22f)), rounding);
+					drawList->AddRectFilled(ImVec2(at.x, boxMin.y + rounding * 0.6f), ImVec2(at.x + current.metrics.Scaled(3.0f), boxMax.y - rounding * 0.6f),
+						ToU32(accent), current.metrics.Scaled(1.5f));
+				}
+				else if (hovered)
+					drawList->AddRectFilled(boxMin, boxMax, ToU32(current.Get(Token::Surface2)), rounding);
+				const ImU32 ink = ToU32(index == active ? accent : current.Get(hovered ? Token::Text : Token::TextSecondary));
+				const ImVec2 iconSize = ImGui::CalcTextSize(item.icon);
+				const float iconY = at.y + itemHeight * 0.30f - iconSize.y * 0.5f;
+				drawList->AddText(ImVec2(at.x + (width - iconSize.x) * 0.5f, iconY), ink, item.icon);
+				const ImVec2 nameSize = ImGui::GetFont()->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, item.name);
+				drawList->AddText(ImGui::GetFont(), labelSize, ImVec2(at.x + (width - nameSize.x) * 0.5f, at.y + itemHeight * 0.66f - nameSize.y * 0.5f),
+					ToU32(index == active ? current.Get(Token::Text) : current.Get(Token::TextMuted)), item.name);
+				if (pressed)
+				{
+					switch (index)
+					{
+					case 0: ShowPlace(4); break;
+					case 1: ShowChatView(); break;
+					case 2: ShowPlace(0); break;
+					case 3: ShowPlace(1); break;
+					case 4: ShowPlace(5); break;
+					case 5: ShowPlace(2); break;
+					default: settings.Open(); break;
+					}
+				}
+			}
+			drawList->AddLine(ImVec2(windowPos.x + width - 1.0f, windowPos.y), ImVec2(windowPos.x + width - 1.0f, windowPos.y + ImGui::GetWindowHeight()),
+				ToU32(current.Get(Token::Border)));
+		}
+		ImGui::End();
+#endif
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawActivityDrawer()
+	{
+		if (!activityOpen)
+			return;
+		// A drawer on the right edge, over the panels: running work first, then what finished, each opening where it
+		// shows; indexing can be stopped here. The limits live in Settings, not here.
+		const RedSquirrelTheme& look = theme->Current();
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const float width = look.metrics.Scaled(400.0f);
+		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - width, viewport->WorkPos.y), ImGuiCond_Always);
+		ImGui::SetNextWindowSize(ImVec2(width, viewport->WorkSize.y), ImGuiCond_Always);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(look.metrics.Scaled(16.0f), look.metrics.Scaled(14.0f)));
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(look.Get(Token::Surface1)));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse
+			| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar;
+		if (ImGui::Begin("Activity###RedSquirrel/Activity", nullptr, flags))
+		{
+			const StyleScope style(look);
+			if (ImGui::IsWindowAppearing())
+				ImGui::SetWindowFocus();
+			// Over the docked panels every frame, as a drawer should be, so a click on it never lands on the page below.
+			if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+				ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+			const ImVec2 edge = ImGui::GetWindowPos();
+			ImGui::GetWindowDrawList()->AddLine(edge, ImVec2(edge.x, edge.y + ImGui::GetWindowHeight()), ToU32(look.Get(Token::Border)));
+			TitleText(look, "Activity");
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+			if (IconOnlyButton(ICON_FA_XMARK "##closeActivity", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+				activityOpen = false;
+			TextDisabledWrapped("What runs in the background. Open one where it shows, or stop it.");
+			ImGui::Spacing();
+			const std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks = BackgroundTasks(true);
+			const double now = ImGui::GetTime();
+			const float headSize = ImGui::GetTextLineHeight() * 1.5f;
+			for (int pass = 0; pass < 2; ++pass)
+			{
+				bool any = false;
+				for (const auto& task : tasks)
+				{
+					const bool done = task.state == MascotHead::Done;
+					if (done != (pass == 1))
+						continue;
+					if (!any)
+					{
+						ImGui::Spacing();
+						ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "%s", pass == 0 ? "RUNNING" : "IDLE AND DONE");
+						any = true;
+					}
+					ImGui::PushID(task.label.c_str());
+					ImDrawList* list = ImGui::GetWindowDrawList();
+					const ImVec2 start = ImGui::GetCursorScreenPos();
+					const float full = ImGui::GetContentRegionAvail().x;
+					list->ChannelsSplit(2);
+					list->ChannelsSetCurrent(1);
+					ImGui::BeginGroup();
+					ImGui::Dummy(ImVec2(0.0f, look.metrics.Scaled(4.0f)));
+					ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
+					ImGui::PushTextWrapPos(start.x + full - look.metrics.Scaled(10.0f) - ImGui::GetWindowPos().x);
+					ImGui::TextUnformatted(task.label.c_str());
+					ImGui::PopTextWrapPos();
+					ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
+					if (task.open && ChipButton(look, "Open"))
+					{
+						task.open();
+						activityOpen = false;
+					}
+					if (task.cancel)
+					{
+						if (task.open)
+							ImGui::SameLine();
+						if (ChipButton(look, ICON_FA_STOP "  Stop"))
+							task.cancel();
+					}
+					ImGui::Dummy(ImVec2(full, look.metrics.Scaled(4.0f)));
+					ImGui::EndGroup();
+					const ImVec2 end(start.x + full, ImGui::GetItemRectMax().y);
+					list->ChannelsSetCurrent(0);
+					list->AddRectFilled(start, end, ToU32(look.Get(done ? Token::Surface0 : Token::Surface2)), look.metrics.Scaled(8.0f));
+					list->ChannelsMerge();
+					GUI_RedSquirrelMascot::DrawHead(list, ImVec2(start.x + look.metrics.Scaled(8.0f), start.y + look.metrics.Scaled(6.0f)), headSize, task.state, look, now);
+					ImGui::Dummy(ImVec2(0.0f, look.metrics.Scaled(2.0f)));
+					ImGui::PopID();
+				}
+				if (!any && pass == 0)
+				{
+					ImGui::Spacing();
+					TextDisabledWrapped("Nothing running.");
+				}
+			}
+			ImGui::Spacing();
+			ImGui::Separator();
+			ImGui::Spacing();
+			TextDisabledWrapped("Threads, limits and priority: Settings.");
+			if (ChipButton(look, ICON_FA_GEAR "  Open Settings"))
+			{
+				settings.Open();
+				activityOpen = false;
+			}
+		}
+		ImGui::End();
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
 	}
 }

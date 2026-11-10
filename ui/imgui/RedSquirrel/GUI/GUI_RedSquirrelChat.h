@@ -78,6 +78,7 @@ namespace redsquirrel
 			std::string label;
 			MascotHead state = MascotHead::Working;
 			std::function<void()> open;   // a click on it; may be empty
+			std::function<void()> cancel;   // stops it; empty when it cannot be stopped
 		};
 		MascotMood Mood() const { return mascot.Mood(); }   // what the answer in progress is doing; the companion shows it
 		void SetBackgroundTasks(std::function<std::vector<BackgroundTask>()> tasks) { backgroundTasks = std::move(tasks); }

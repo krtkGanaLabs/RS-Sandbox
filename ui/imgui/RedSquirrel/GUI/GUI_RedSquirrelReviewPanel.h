@@ -44,6 +44,7 @@ namespace redsquirrel
 		void ShowAdoDemo(bool board, int story = 0);   // story: open that work item's page
 		void EndAdoDemo();
 		void ScrollMergeToStoryCheck() { adoViews.ScrollToStoryCheck(); }
+		std::vector<SessionSeed> SessionSeeds() { return adoViews.SessionSeeds(); }
 		void OpenDemoDraft() { prDraft.Open(demoDraft); }
 		void CloseDraft() { prDraft.Close(); }
 		// The function on show changed: the other panels follow it (its file in the side bar, its page in the Atlas).
@@ -70,6 +71,17 @@ namespace redsquirrel
 			std::string when;
 		};
 		void DrawPanel(const RedSquirrelTheme& theme, bool* open);
+		// The PR place's three pages: Home (what waits for you, the branches), My PRs (a packet about your own
+		// change, with prompts to copy into Copilot or Claude) and Reviews (the review session: lanes and Merge).
+		// GUI_RedSquirrelPrPages.cpp.
+		void DrawHome(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
+		void DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
+		std::string PacketMarkdown(const ReviewData& data, const std::string& branch, int section, bool withPrompts);
+		int prView = 0;        // 0 Home, 1 My PRs, 2 Reviews
+		int packetFlow = 0;    // Self-review, Describe, Test plan, Risk check
+		std::string packetHeader;   // the flow's prompts, editable; reset when the flow changes
+		std::string packetFooter;
+		int packetPromptsFor = -1;
 		void DrawSide(const RedSquirrelTheme& theme);
 		void DrawReview(const RedSquirrelTheme& theme, const ReviewData& data);
 		void DrawDiff(const RedSquirrelTheme& theme, const std::string& patch, float height);

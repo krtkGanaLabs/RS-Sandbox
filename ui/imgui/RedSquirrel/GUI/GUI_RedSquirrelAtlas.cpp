@@ -7,6 +7,7 @@
 #include "RedSquirrelWorkState.h"
 
 #include <map>
+#include "imgui_internal.h"   // the tab bar's rectangle, for the session colour under it
 
 #include <algorithm>
 #include <cstdlib>
@@ -185,9 +186,49 @@ namespace redsquirrel
 					Navigate(key);
 				return;
 			}
+		while (tabs.size() >= kTabLimit)
+		{
+			// The limit: the oldest tab that is not in front closes; Reopen brings it back.
+			const auto oldest = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& tab) { return tab.id != activeTab; });
+			if (oldest == tabs.end())
+				break;
+			closedTabs.push_back(oldest->history[oldest->at]);
+			tabs.erase(oldest);
+		}
 		tabs.push_back({ nextTabId, { key }, 0, 0 });
 		activeTab = nextTabId++;
 		Remember(key);
+	}
+
+	void GUI_RedSquirrelAtlas::UseGroup(const std::string& id, unsigned int colour)
+	{
+		groupColour = colour;
+		if (id == group)
+			return;
+		groups[group] = { std::move(tabs), activeTab, std::move(closedTabs) };
+		group = id;
+		tabs.clear();
+		closedTabs.clear();
+		activeTab = 0;
+		if (const auto found = groups.find(id); found != groups.end())
+		{
+			tabs = std::move(found->second.tabs);
+			activeTab = found->second.activeTab;
+			closedTabs = std::move(found->second.closed);
+			groups.erase(found);
+		}
+		if (tabs.empty())
+			OpenTab(Key("overview", ""));
+		selectActive = true;
+	}
+
+	void GUI_RedSquirrelAtlas::ReopenClosedTab()
+	{
+		if (closedTabs.empty())
+			return;
+		const std::string key = closedTabs.back();
+		closedTabs.pop_back();
+		OpenTab(key);
 	}
 
 	std::string GUI_RedSquirrelAtlas::KeyForName(const std::string& name)
@@ -401,6 +442,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::DrawTabs(const RedSquirrelTheme&)
 	{
+		if (ImGui::GetIO().KeyCtrl && ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(ImGuiKey_T, false) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+			ReopenClosedTab();
 		if (!ImGui::BeginTabBar("##sideTabs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_FittingPolicyScroll))
 			return;
 		int closed = 0;
@@ -436,12 +479,23 @@ namespace redsquirrel
 				closed = tab.id;
 		}
 		selectActive = false;
+		if (groupColour != 0)
+		{
+			// The session's colour under the strip, so the group is never mistaken for another.
+			if (const ImGuiTabBar* bar = ImGui::GetCurrentTabBar(); bar != nullptr)
+				ImGui::GetWindowDrawList()->AddLine(ImVec2(bar->BarRect.Min.x, bar->BarRect.Max.y), ImVec2(bar->BarRect.Max.x, bar->BarRect.Max.y), groupColour, 2.0f);
+		}
+		if (!closedTabs.empty() && ImGui::TabItemButton(ICON_FA_ROTATE_LEFT "##reopen", ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip))
+			ReopenClosedTab();
+		if (!closedTabs.empty() && ImGui::IsItemHovered())
+			ImGui::SetTooltip("Reopen the closed tab (Ctrl+Shift+T)");
 		ImGui::EndTabBar();
 		if (closed != 0)
 		{
 			// The closed tab goes; the one before it (or after, at the start) takes its place.
 			const auto found = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& tab) { return tab.id == closed; });
 			const std::size_t index = static_cast<std::size_t>(found - tabs.begin());
+			closedTabs.push_back(found->history[found->at]);
 			tabs.erase(found);
 			if (activeTab == closed && !tabs.empty())
 			{

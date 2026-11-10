@@ -6,9 +6,10 @@ timeout 8
 screenshot 01-start
 
 # The header's places: each one brings its page to the front.
-click "Atlas"
+click "Code"
 expect item "##atlasFind"
 click "PR"
+click "Reviews"
 expect item "Copy for agent" in "PR"
 click "Memory"
 expect text "Prompt contexts"
@@ -24,7 +25,7 @@ wait 2
 screenshot 03-ask
 
 # The Atlas search: a find page with what matches.
-click "Atlas"
+click "Code"
 click "##atlasFind"
 type "main"
 press Enter

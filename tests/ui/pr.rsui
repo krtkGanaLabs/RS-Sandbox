@@ -46,3 +46,10 @@ click "!1174"
 click "Leave the demo"
 expect no text "recorded APACE replies"
 screenshot 06-left
+
+# The PR place's pages: Home, My PRs (the packet) and Reviews.
+click "Home"
+expect item "Try with recorded data"
+click "My PRs"
+screenshot "10-my-prs"
+click "Reviews"

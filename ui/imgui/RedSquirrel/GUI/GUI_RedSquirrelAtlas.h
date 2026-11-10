@@ -60,6 +60,11 @@ namespace redsquirrel
 		bool CanStep(int step);
 		void Show() { visible = true; }
 		void OpenPage(const std::string& key) { visible = true; OpenTab(key); }
+		// A session's tab group: the open tabs are put away under the old id and the new id's come back (an Overview
+		// for a group never seen). The strip wears the session's colour. At most kTabLimit tabs; the oldest goes.
+		void UseGroup(const std::string& id, unsigned int colour);
+		void ReopenClosedTab();
+		static constexpr std::size_t kTabLimit = 8;
 		// Opens a note or team page (note:<id>, team:<id>) in its editor.
 		void EditNote(const std::string& key);
 		// The file of the page on show (a file, or where a symbol is written), for the side bar to select.
@@ -200,6 +205,11 @@ namespace redsquirrel
 		std::map<std::string, AtlasPage> pages;   // by Key
 		std::set<std::string> asked;
 		std::vector<Tab> tabs;
+		struct TabGroup { std::vector<Tab> tabs; int activeTab = 0; std::vector<std::string> closed; };
+		std::map<std::string, TabGroup> groups;
+		std::string group = "global";
+		unsigned int groupColour = 0;
+		std::vector<std::string> closedTabs;   // keys of closed tabs, newest last, for Reopen
 		int activeTab = 0;                        // a Tab::id
 		int nextTabId = 1;
 		bool selectActive = false;                // the code chose the tab; tell the tab bar once

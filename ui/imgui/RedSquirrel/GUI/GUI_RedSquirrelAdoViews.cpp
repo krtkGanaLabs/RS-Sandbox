@@ -73,6 +73,26 @@ namespace redsquirrel
 		return sync != nullptr ? sync->Snapshot() : nullptr;
 	}
 
+	std::vector<SessionSeed> GUI_RedSquirrelAdoViews::SessionSeeds()
+	{
+		std::vector<SessionSeed> seeds;
+		const std::shared_ptr<const AdoSnapshot> snapshot = Current();
+		if (!snapshot)
+			return seeds;
+		const std::string& me = snapshot->signedInAs;
+		for (const MergeView& view : snapshot->pullRequests)
+		{
+			const PullRequest& pullRequest = view.pullRequest;
+			if (pullRequest.status != "active" && !pullRequest.status.empty())
+				continue;
+			SessionSeed seed{ pullRequest.id, pullRequest.title, pullRequest.sourceBranch, !me.empty() && pullRequest.createdBy == me, false };
+			for (const Reviewer& reviewer : pullRequest.reviewers)
+				seed.reviewer = seed.reviewer || (!me.empty() && reviewer.name == me);
+			seeds.push_back(seed);
+		}
+		return seeds;
+	}
+
 	void GUI_RedSquirrelAdoViews::DrawPullRequestLanes(const RedSquirrelTheme& theme, const std::string& selectedBranch,
 		const std::function<void(const std::string& branch)>& pick)
 	{

@@ -344,6 +344,25 @@ namespace redsquirrel
 		if (!shown.empty() && reviews.count(shown) == 0 && building.empty() && error.empty())
 			Review(shown);
 
+		{
+			static const char* const views[] = { ICON_FA_HOUSE "  Home", ICON_FA_USER "  My PRs", ICON_FA_USERS "  Reviews" };
+			// Three even segments with room around them, so the page below never crowds the switch.
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			SegmentedControl(theme, "##prView", views, 3, &prView, theme.metrics.Scaled(420.0f));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
+		}
+		if (prView == 0 && adoPage == AdoPage::None)
+		{
+			DrawHome(theme, snapshot);
+			ImGui::End();
+			return;
+		}
+		if (prView == 1)
+		{
+			DrawForMe(theme, snapshot);
+			ImGui::End();
+			return;
+		}
 		// Two columns with room on both sides of the line between them, so nothing touches it or is cut by it.
 		const float sideWidth = theme.metrics.Scaled(330.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(4.0f), theme.metrics.Scaled(4.0f)));
