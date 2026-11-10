@@ -16,6 +16,7 @@
 #include "GUI_RedSquirrelMascot.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelFolderPicker.h"
 
 namespace redsquirrel
 {
@@ -398,12 +399,32 @@ namespace redsquirrel
 		TextDisabledWrapped("Right-click a project to remove it from the list.");
 	}
 
+	void GUI_RedSquirrelNavigator::AskForRepository()
+	{
+		if (HasFolderPicker())
+		{
+			// The folder opens and indexes at once; its name is the folder's, changeable later.
+			if (const std::optional<std::string> picked = PickFolder("Open a repository"))
+				bridge.OpenRepository(*picked, "");
+			return;
+		}
+		active = NavigatorSection::Projects;
+		wantOpenRepository = true;
+	}
+
 	void GUI_RedSquirrelNavigator::DrawOpenRepositoryPopup(const RedSquirrelTheme& theme)
 	{
 		if (ImGui::BeginPopup("OpenRepository"))
 		{
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
 			ImGui::InputTextWithHint("##path", "Folder, e.g. D:\\Code\\APACE", openPath.data(), openPath.size());
+			if (HasFolderPicker())
+			{
+				ImGui::SameLine();
+				if (ImGui::Button(ICON_FA_FOLDER_OPEN "##browse"))
+					if (const std::optional<std::string> picked = PickFolder("Open a repository"))
+						std::snprintf(openPath.data(), openPath.size(), "%s", picked->c_str());
+			}
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
 			ImGui::InputTextWithHint("##name", "Name (optional)", openName.data(), openName.size());
 			ImGui::BeginDisabled(openPath[0] == '\0');
@@ -576,7 +597,8 @@ namespace redsquirrel
 		const float height = ImGui::GetFrameHeight();
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const bool overLast = ImGui::IsMouseHoveringRect(workspaceMin, workspaceMax) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
-		const bool keepOpen = overLast || ImGui::IsPopupOpen("OpenRepository") || ImGui::IsPopupOpen("##workspaceFolder");
+		// The popups open inside the panel's child window, so their ids are the child's: it records them below.
+		const bool keepOpen = overLast || workspacePopupOpen;
 		workspaceOpen += (keepOpen ? 1.0f : -1.0f) * ImGui::GetIO().DeltaTime * 7.0f;
 		workspaceOpen = std::clamp(workspaceOpen, 0.0f, 1.0f);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -691,7 +713,12 @@ namespace redsquirrel
 				const std::vector<float> foot = RowWidths(theme, { ICON_FA_PLUS "  Open a folder...", ICON_FA_PEN "  Workspace" },
 					ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
 				if (ImGui::Button(ICON_FA_PLUS "  Open a folder...", ImVec2(foot[0], 0.0f)))
-					ImGui::OpenPopup("OpenRepository");
+				{
+					if (HasFolderPicker())
+						AskForRepository();
+					else
+						ImGui::OpenPopup("OpenRepository");
+				}
 				ImGui::SameLine();
 				if (ImGui::Button(ICON_FA_PEN "  Workspace", ImVec2(foot[1], 0.0f)))
 				{
@@ -719,8 +746,11 @@ namespace redsquirrel
 					ImGui::EndPopup();
 				}
 				DrawOpenRepositoryPopup(theme);
+				workspacePopupOpen = ImGui::IsPopupOpen("OpenRepository") || ImGui::IsPopupOpen("##workspaceFolder");
 				ImGui::Unindent(theme.metrics.Scaled(8.0f));
 			}
+			else
+				workspacePopupOpen = false;
 			ImGui::EndChild();
 			ImGui::PopStyleColor();
 			ImGui::PopStyleVar();

@@ -87,7 +87,8 @@ namespace redsquirrel
 		const IndexStatusView& Index() const { return index; }
 		const std::vector<RepositoryRow>& Repositories() const { return repositories; }
 		void Open(const std::string& id) { SelectRepository(id); }
-		void AskForRepository() { active = NavigatorSection::Projects; wantOpenRepository = true; }   // shows the "Open a repository" dialog
+		// Opening a folder: the system's folder picker where there is one (Windows), else the "Open a repository" popup.
+		void AskForRepository();
 		// The companion's place: between the section and the foot, `height` tall. Drawn by the window, given its size.
 		void SetCompanion(std::function<void(ImVec2)> draw, float height) { drawCompanion = std::move(draw); companionHeight = height; }
 		void SetGoHome(std::function<void()> home) { goHome = std::move(home); }
@@ -166,6 +167,7 @@ namespace redsquirrel
 		std::string scannedFor;            // the folder and repository count the scan was made for
 		float workspaceOpen = 0.0f;        // 0 closed, 1 open: eased toward the hover
 		ImVec2 workspaceMin{}, workspaceMax{};   // the pill and its panel last frame, to stay open while the mouse is on either
+		bool workspacePopupOpen = false;   // a popup of the panel was open last frame: the panel stays out under it
 		float loadedOpen = 0.0f;
 		ImVec2 loadedMin{}, loadedMax{};
 		std::array<char, 1024> workspaceInput{};

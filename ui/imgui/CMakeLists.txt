@@ -182,6 +182,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelHtmlCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
+    RedSquirrel/Platform/RedSquirrelFolderPicker.cpp
 )
 target_include_directories(RedSquirrelUI PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
