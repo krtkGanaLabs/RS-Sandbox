@@ -197,6 +197,38 @@ TEST(TestRun, ProgramsOutputsRetriesBudgetsAndTeardown)
     EXPECT_EQ(tagged.status, "passed");
     EXPECT_EQ(tagged.Count("skipped"), 4);
 }
+
+TEST(TestRun, AnAppStepPassesOrFailsOnTheClickReport)
+{
+    // A stand-in for RedSquirrelApp --script <file> --shots <folder>: writes the report the real runner writes.
+    const fs::path folder = Fresh("testbench_app");
+    std::ofstream(folder / "fakeapp.sh") << "#!/bin/sh\nmkdir -p \"$4\"\ncase \"$2\" in\n"
+        "*broken*) echo '{\"passed\":3,\"failed\":1,\"steps\":[{\"line\":7,\"step\":\"click \\\"Export\\\"\",\"passed\":false,\"detail\":\"no Export on the screen\"}]}' > \"$4/report.json\" ;;\n"
+        "*silent*) ;;\n"
+        "*) echo '{\"passed\":5,\"failed\":0,\"steps\":[]}' > \"$4/report.json\" ;;\nesac\necho > \"$4/report.md\"\nexit 0\n";
+    fs::permissions(folder / "fakeapp.sh", fs::perms::owner_all);
+    for (const char* script : { "smoke.rsui", "broken.rsui", "silent.rsui" })
+        std::ofstream(folder / script) << "click \"Atlas\"\n";
+    Approvals approvals(folder / "approvals.json");
+    const TestSuite suite = Approved(folder, R"({ "format": "rs-testsuite/1", "name": "App", "session": "Build",
+        "tests": [
+          { "name": "smoke", "steps": [ { "do": "app", "path": "smoke.rsui", "args": ["${repo}/fakeapp.sh"] } ] },
+          { "name": "broken", "steps": [ { "do": "app", "path": "broken.rsui", "args": ["${repo}/fakeapp.sh"] } ] },
+          { "name": "silent", "steps": [ { "do": "app", "path": "silent.rsui", "args": ["${repo}/fakeapp.sh"] } ] } ] })", approvals);
+
+    const RunRecord run = RunSuite(suite, approvals, nullptr, OptionsFor(folder));
+    ASSERT_EQ(run.tests.size(), 3u);
+    EXPECT_EQ(run.tests[0].status, "passed");
+    EXPECT_EQ(run.tests[0].steps[0].detail, "5 steps passed");
+    EXPECT_NE(run.tests[0].steps[0].artifact.find("report.md"), std::string::npos);
+    EXPECT_EQ(run.tests[1].status, "failed");
+    EXPECT_NE(run.tests[1].failure.find("line 7"), std::string::npos) << run.tests[1].failure;
+    EXPECT_NE(run.tests[2].failure.find("no report"), std::string::npos) << run.tests[2].failure;
+
+    std::vector<std::string> problems;
+    std::ofstream(folder / "bad.json") << R"({ "format": "rs-testsuite/1", "name": "Bad", "tests": [ { "name": "t", "steps": [ { "do": "app", "path": "x.ps1" } ] } ] })";
+    EXPECT_FALSE(LoadSuite((folder / "bad.json").string(), problems).has_value());
+}
 #endif
 
 // ---- APACE behind RS Guard ------------------------------------------------------------------------------------

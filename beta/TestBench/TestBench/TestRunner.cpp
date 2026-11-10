@@ -177,6 +177,59 @@ namespace redsquirrel::testbench
                     run.variables[step.saveOutputAs] = Trim(Tail(output.output));
                 break;
             }
+            case StepKind::App:
+            {
+                // The app clicks through the script and writes report.json with its screenshots; the report decides,
+                // so a dead button fails the step with the line that found it.
+                std::string why;
+                const std::filesystem::path script = Approvals::ScriptPath(expand(step.text), run.options.repositoryRoot, why);
+                if (script.empty())
+                {
+                    fail(why);
+                    break;
+                }
+                const std::string shotsName = "ui-" + std::to_string(++run.screenshotCount) + "-" + SafeFileName(script.stem().string());
+                const std::filesystem::path shots = run.record.folder / shotsName;
+                const std::string program = step.arguments.empty() ? std::string("RedSquirrelApp") : expand(step.arguments[0]);
+                const ProcessOutput output = RunProgram({ program, "--script", script.string(), "--shots", shots.string() }, folder,
+                    std::chrono::milliseconds(static_cast<long long>(step.timeoutSeconds * 1000.0)));
+                record.output = Tail(output.output);
+                if (!output.started)
+                {
+                    fail(output.output.empty() ? "could not start " + program : output.output);
+                    break;
+                }
+                if (output.timedOut)
+                {
+                    fail("stopped after " + std::to_string(static_cast<int>(step.timeoutSeconds)) + " s");
+                    break;
+                }
+                nlohmann::json report;
+                try
+                {
+                    report = nlohmann::json::parse(ReadText(shots / "report.json"));
+                }
+                catch (const std::exception&)
+                {
+                    fail("the app wrote no report (exit code " + std::to_string(output.exitCode) + ")");
+                    break;
+                }
+                record.artifact = shotsName + "/report.md";
+                const int failed = report.value("failed", 0);
+                const int passed = report.value("passed", 0);
+                if (failed == 0)
+                {
+                    record.detail = std::to_string(passed) + " steps passed";
+                    break;
+                }
+                std::string lines;
+                int listed = 0;
+                for (const nlohmann::json& outcome : report.value("steps", nlohmann::json::array()))
+                    if (!outcome.value("passed", false) && listed++ < 3)
+                        lines += "; line " + std::to_string(outcome.value("line", 0)) + ": " + outcome.value("step", std::string()) + " (" + outcome.value("detail", std::string()) + ")";
+                fail(std::to_string(failed) + " of " + std::to_string(failed + passed) + " steps failed" + lines);
+                break;
+            }
             case StepKind::ExpectFile:
             {
                 const std::filesystem::path file = Resolve(expand(step.text), run.options.repositoryRoot);
@@ -388,7 +441,7 @@ namespace redsquirrel::testbench
         std::map<std::string, std::string> hashes;
         const auto collect = [&](const std::vector<Step>& steps) {
             for (const Step& step : steps)
-                if (step.kind == StepKind::Script)
+                if (step.kind == StepKind::Script || step.kind == StepKind::App)
                 {
                     std::string why;
                     const std::filesystem::path file = ScriptPath(Substitute(step.text, suite.variables), repositoryRoot, why);

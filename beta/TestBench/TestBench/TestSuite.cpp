@@ -14,7 +14,7 @@ namespace redsquirrel::testbench
             { "wait", StepKind::Wait },         { "wait_for", StepKind::WaitFor },      { "log_mark", StepKind::LogMark },
             { "expect_log", StepKind::ExpectLog }, { "screenshot", StepKind::Screenshot }, { "set", StepKind::Set },
             { "note", StepKind::Note },         { "apace", StepKind::Apace },           { "apace_expect", StepKind::ApaceExpect },
-            { "apace_wait", StepKind::ApaceWait },
+            { "apace_wait", StepKind::ApaceWait }, { "app", StepKind::App },
         };
 
         bool ValidPattern(const std::string& pattern)
@@ -45,7 +45,7 @@ namespace redsquirrel::testbench
             if (!item.is_object() || !item.contains("do") || !item["do"].is_string())
             {
                 problems.push_back(where + ": a step needs \"do\" (run, script, expect_file, wait, wait_for, log_mark, expect_log, "
-                                           "screenshot, set, note, apace, apace_expect, apace_wait)");
+                                           "screenshot, set, note, apace, apace_expect, apace_wait, app)");
                 return std::nullopt;
             }
             const auto kind = StepKindFrom(item["do"].get<std::string>());
@@ -86,6 +86,10 @@ namespace redsquirrel::testbench
             case StepKind::Script:
                 if (step.text.empty() || step.text.size() < 4 || step.text.substr(step.text.size() - 4) != ".ps1")
                     problems.push_back(where + ": script needs \"path\" to a .ps1 file inside the repository");
+                break;
+            case StepKind::App:
+                if (step.text.size() < 5 || step.text.substr(step.text.size() - 5) != ".rsui")
+                    problems.push_back(where + ": app needs \"path\" to a .rsui file inside the repository");
                 break;
             case StepKind::ExpectFile:
             case StepKind::WaitFor:

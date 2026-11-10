@@ -30,6 +30,7 @@ namespace redsquirrel::testbench
         Apace,        // one line to APACE's remote control, checked by RS Guard first
         ApaceExpect,  // a read line whose reply must match a pattern
         ApaceWait,    // a read line repeated until its reply matches
+        App,          // RedSquirrelApp --script: clicks through the app as a .rsui says (pinned by hash); its report decides
     };
 
     const char* StepKindName(StepKind kind);

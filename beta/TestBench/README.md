@@ -11,6 +11,7 @@ C++ only. No Python, no MCP, no shell. Suites are JSON (`rs-testsuite/1`), group
 | `log_mark` / `expect_log` | Marks a log's end, then checks only what came after it |
 | `wait`, `set`, `note`, `screenshot` | Pauses, sets a variable, adds a note to the report, or takes a desktop BMP (Windows, logged-on session) |
 | `apace` / `apace_expect` / `apace_wait` | Sends one line to APACE's remote-control hook (127.0.0.1:8790); can check the reply and poll it until it matches |
+| `app` | Runs `RedSquirrelApp --script <path.rsui> --shots <run>/ui-N` (program in `args[0]`, default `RedSquirrelApp`). The `.rsui` is hashed into the approval like a `.ps1`. The app's `report.json` decides: any failed click or check fails the step, naming the line. Screenshots and `report.md` stay in the run folder. Starter: `suites/ui-smoke.json`. |
 
 Tests take `tags`, `retries`, `timeout` and `matrix` (one test per row). Suites take `setup`, `teardown` (always runs) and `onFailure` (evidence). Variables: `${repo}`, `${run}`, `${stamp}`, `${environment}`, plus the variables the suite declares (a person can override them with `--var`).
 

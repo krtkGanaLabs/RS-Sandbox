@@ -1,0 +1,11 @@
+{
+  "format": "rs-testsuite/1",
+  "name": "UI smoke",
+  "session": "Before release",
+  "description": "RedSquirrelApp clicks through tests/ui/smoke.rsui: the header places, Ask, the Atlas search, Copy for agent, Export, Open a folder, the PR demo and Settings. Offline and read-only.",
+  "variables": { "app": "${repo}/out/build/x64-release/ui/imgui/RedSquirrelApp.exe" },
+  "tests": [
+    { "name": "smoke", "tags": ["ui"], "steps": [
+      { "do": "app", "path": "tests/ui/smoke.rsui", "args": ["${app}"], "timeout": 600 } ] }
+  ]
+}
