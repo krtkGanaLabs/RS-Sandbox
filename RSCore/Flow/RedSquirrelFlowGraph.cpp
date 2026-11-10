@@ -147,6 +147,45 @@ namespace redsquirrel
 		return problems;
 	}
 
+	int FlowGraph::VisitLimit(NodeId id) const
+	{
+		const FlowNode* node = Find(id);
+		if (node == nullptr)
+			return 0;
+		const auto reaches = [this](NodeId from, NodeId to, NodeId avoid)
+		{
+			std::set<NodeId> seen;
+			std::vector<NodeId> pending = { from };
+			while (!pending.empty())
+			{
+				const NodeId current = pending.back();
+				pending.pop_back();
+				if (current == to)
+					return true;
+				if (current == avoid || !seen.insert(current).second)
+					continue;
+				if (const FlowNode* step = Find(current))
+					for (const NodeLink& connection : step->connections)
+						pending.push_back(connection.target);
+			}
+			return false;
+		};
+		long long limit = std::max(node->maxVisits, 1);
+		for (const auto& loop : nodes)
+		{
+			const int rounds = loop->Rounds();
+			if (rounds <= 0)
+				continue;
+			bool inBody = loop->id == id;
+			for (const NodeLink& connection : loop->connections)
+				if (!inBody && connection.outputPin == kPin1)
+					inBody = reaches(connection.target, id, loop->id) && reaches(id, loop->id, 0);
+			if (inBody)
+				limit = std::min<long long>(limit * (rounds + 1), 1000000);
+		}
+		return (static_cast<int>(limit));
+	}
+
 	void FlowGraph::Arrange(float nodeWidth, float (*height)(const FlowNode&), float columnGap, float rowGap)
 	{
 		std::map<NodeId, const FlowNode*> byId;

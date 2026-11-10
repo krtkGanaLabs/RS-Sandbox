@@ -94,6 +94,8 @@ namespace redsquirrel
 		virtual bool NeedsPredecessor() const { return true; }
 		virtual bool NeedsSuccessor() const { return true; }
 		virtual std::vector<std::string> Problems() const { return {}; }   // the node's own checks
+		// A loop node: at most how many rounds one pass makes. The nodes of its body may run that many more times.
+		virtual int Rounds() const { return 0; }
 
 		const std::string& Type() const { return type; }
 		const std::string& Description() const { return description; }

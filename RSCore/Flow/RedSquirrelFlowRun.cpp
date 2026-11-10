@@ -336,9 +336,10 @@ namespace redsquirrel
 				continue;
 			}
 			int& visits = working.visits[nodeId];
-			if (visits >= node->maxVisits && working.states[nodeId] != NodeState::Ready)
+			const int allowed = flow.VisitLimit(nodeId);   // more inside a loop's body
+			if (visits >= allowed && working.states[nodeId] != NodeState::Ready)
 			{
-				SetNodeState(nodeId, NodeState::Error, "Ran " + std::to_string(visits) + " times; the flow allows " + std::to_string(node->maxVisits));
+				SetNodeState(nodeId, NodeState::Error, "Ran " + std::to_string(visits) + " times; the flow allows " + std::to_string(allowed));
 				Finish(RunStatus::Paused, working.message);
 				return;
 			}

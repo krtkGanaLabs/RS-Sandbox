@@ -28,6 +28,9 @@ namespace redsquirrel
 
 		// Static checks like APACE's graph problems: dead ends, nodes no run can reach, unlinked outputs.
 		std::vector<std::string> Problems() const;
+		// How often one run may pass through a node: its maxVisits, times (rounds + 1) of every loop whose body holds it
+		// (the steps a loop's first output leads to that come back to it). Nested loops multiply; capped at a million.
+		int VisitLimit(NodeId id) const;
 
 		// Places the nodes in rows from Start (top) to End (bottom): each node one row below the deepest node that leads
 		// to it, side by side in a row in the order of the nodes above, so links run downwards and seldom cross. Links

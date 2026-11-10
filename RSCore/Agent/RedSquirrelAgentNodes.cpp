@@ -251,8 +251,8 @@ namespace redsquirrel
 			pending.pop_front();
 			if (node == nullptr)
 				continue;
-			if (++visits[node->id] > node->maxVisits)
-				return (node->name + " ran " + std::to_string(node->maxVisits) + " times; the flow allows no more");
+			if (++visits[node->id] > flow.VisitLimit(node->id))
+				return (node->name + " ran " + std::to_string(flow.VisitLimit(node->id)) + " times; the flow allows no more");
 			NodeResult result = NodeState::Error;
 			try
 			{

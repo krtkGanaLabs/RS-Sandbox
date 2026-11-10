@@ -27,7 +27,7 @@ namespace redsquirrel
 	class FlowRegistry
 	{
 	public:
-		FlowRegistry();   // registers Start, End, Approval and Branch
+		FlowRegistry();   // registers Start, End, Approval, Branch, Value and the logic and loop nodes
 
 		template <FlowNodeType T>
 		void Register(const std::string& path, bool forUser = true)
