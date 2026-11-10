@@ -251,7 +251,7 @@ namespace redsquirrel
 			if (!event.ok)
 				page.error = event.error;
 			// The recent card says what it is once the page is known: "class · src/llama-graph.h:110", not "page".
-			if (event.ok && !page.kind.empty() && page.kind != "overview" && page.kind != "file" && key.rfind("note:", 0) != 0 && key.rfind("team:", 0) != 0)
+			if (event.ok && !page.kind.empty() && page.kind != "overview" && page.kind != "file" && page.kind != "find" && key.rfind("note:", 0) != 0 && key.rfind("team:", 0) != 0)
 			{
 				// Where it is, "src/llama-graph.h:110": the part of the subtitle with the path, not its signature.
 				std::string where;
