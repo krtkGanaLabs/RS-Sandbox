@@ -233,7 +233,8 @@ namespace redsquirrel
 	}
 
 	SyncCounts GraphStore::SyncGraph(const std::string& repositoryId, const std::vector<GraphEdge>& edges,
-		const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion)
+		const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion,
+		const std::function<bool()>& cancelled)
 	{
 		struct Group
 		{
@@ -307,6 +308,8 @@ namespace redsquirrel
 			"ON CONFLICT(repo_id, file_id) DO UPDATE SET edges_hash = excluded.edges_hash, references_hash = excluded.references_hash");
 		for (const auto& [fileId, group] : groups)
 		{
+			if (cancelled && cancelled())
+				return edgeCounts;   // Stop: the transaction rolls back, the stored graph stays as it was
 			const std::string edgesHash = group.edges.Text();
 			const std::string referencesHash = group.references.Text();
 			const auto before = stored.find(fileId);

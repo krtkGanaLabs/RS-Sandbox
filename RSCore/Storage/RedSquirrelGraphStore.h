@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -60,7 +61,8 @@ namespace redsquirrel
 		// groups whose fingerprint changed are rewritten. After a one-file edit that is that file plus the files
 		// whose links point into it, instead of comparing every row of a large repository.
 		SyncCounts SyncGraph(const std::string& repositoryId, const std::vector<GraphEdge>& edges,
-			const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion);
+			const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion,
+			const std::function<bool()>& cancelled = nullptr);   // asked per file; yes rolls the whole write back
 		// The resolver version the stored graph was made with; empty before the first graph.
 		std::string ResolverVersion(const std::string& repositoryId);
 		int EdgeCount(const std::string& repositoryId, const std::string& type = "");

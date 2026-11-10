@@ -136,7 +136,10 @@ namespace redsquirrel
 			{
 				setStatus(IndexStatus::Resolving);
 				report("resolving", 0, static_cast<int>(codeFiles.size()));
-				run.edgesWritten = ResolveRepository(repository.id, outcome.parsed, codeFiles, fileIdByPath);
+				run.edgesWritten = ResolveRepository(repository.id, outcome.parsed, codeFiles, fileIdByPath,
+					[&] { checkCancel(); report("graph", 0, static_cast<int>(codeFiles.size())); },
+					[&] { return (cancel != nullptr && cancel->load()); });
+				checkCancel();   // Stop during linking or saving: nothing half-written stays
 			}
 			else
 				run.edgesWritten = stores.graph.EdgeCount(repository.id);
@@ -326,8 +329,11 @@ namespace redsquirrel
 	}
 
 	int IndexPipeline::ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
-		const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath)
+		const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
+		const std::function<void()>& saving, const std::function<bool()>& cancelled)
 	{
+		const auto started = std::chrono::steady_clock::now();
+		const auto seconds = [&started] { return (std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()).substr(0, 6)); };
 		// Files parsed in this run are in memory; the others come back from their saved facts.
 		std::unordered_set<std::string> parsedPaths;
 		for (const ParsedFile& file : parsed)
@@ -359,12 +365,16 @@ namespace redsquirrel
 			all.push_back(&file);
 		std::sort(all.begin(), all.end(), [](const ParsedFile* left, const ParsedFile* right) { return left->relPath < right->relPath; });
 
-		const ResolvedGraph graph = Resolver::Resolve(all, fileIdByPath);
+		Log(LogLevel::Info, "Linking: " + std::to_string(all.size()) + " files read back after " + seconds() + " s");
+		const ResolvedGraph graph = Resolver::Resolve(all, fileIdByPath, cancelled);
+		Log(LogLevel::Info, "Linking: calls resolved after " + seconds() + " s; writing the links");
+		if (saving)
+			saving();
 		SyncCounts references;
-		const SyncCounts edges = stores.graph.SyncGraph(repositoryId, graph.edges, graph.references, references, Resolver::kVersion);
+		const SyncCounts edges = stores.graph.SyncGraph(repositoryId, graph.edges, graph.references, references, Resolver::kVersion, cancelled);
 		Log(LogLevel::Info, "Graph: " + std::to_string(edges.total) + " edges (" + std::to_string(edges.changed) + " rewritten), " +
 			std::to_string(references.total) + " references (" + std::to_string(references.changed) + " rewritten), " +
-			std::to_string(graph.unresolvedCalls) + " calls outside the repository");
+			std::to_string(graph.unresolvedCalls) + " calls outside the repository, after " + seconds() + " s");
 		return edges.total;
 	}
 }

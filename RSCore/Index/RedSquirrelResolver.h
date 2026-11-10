@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -35,7 +36,8 @@ namespace redsquirrel
 	public:
 		static constexpr const char* kVersion = "6";   // raise when the rules change, so stored graphs are resolved again
 		// fileIdByPath must hold every file in the repository, so includes find their target.
+		// cancelled: asked between files; when it says yes the graph so far comes back and the caller drops it.
 		static ResolvedGraph Resolve(const std::vector<const ParsedFile*>& files,
-			const std::unordered_map<std::string, std::string>& fileIdByPath);
+			const std::unordered_map<std::string, std::string>& fileIdByPath, const std::function<bool()>& cancelled = nullptr);
 	};
 }

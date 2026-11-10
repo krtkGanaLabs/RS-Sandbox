@@ -74,8 +74,10 @@ namespace redsquirrel
 			const std::unordered_map<std::string, std::string>& fileIdByPath);
 		int IndexDocuments(const std::string& repositoryId, const std::filesystem::path& root,
 			const std::vector<const ScannedFile*>& documents);
+		// saving: called between linking and writing the links, so the progress line says which of the two runs.
 		int ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
-			const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath);
+			const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
+			const std::function<void()>& saving = nullptr, const std::function<bool()>& cancelled = nullptr);
 
 		IndexStores stores;
 		const IndexSettings& settings;
