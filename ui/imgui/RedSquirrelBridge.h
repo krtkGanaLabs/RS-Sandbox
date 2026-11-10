@@ -138,6 +138,9 @@ public:
     // A command from the console or the notebook line, run through the registry as the person.
     // EventType::CommandRun with the text; ctxStr is the tag the caller gave.
     void RunCommand(const std::string& name, const Json& arguments, const std::string& tag);
+    // The same for a button a person clicked: up to the Approve tier (approving a test suite, running it).
+    // Never called for agents or hosts; they go through their own callers.
+    void RunPersonCommand(const std::string& name, const Json& arguments, const std::string& tag);
     // Every module's page as Markdown, for the "Everything" export. EventType::ModulePages, payload a list of {title, markdown}.
     void ReadModulePages(const std::string& repoId, const std::vector<std::string>& modules);
     // Branches and fetch for the open repository; started when a repository opens.

@@ -25,7 +25,7 @@ namespace redsquirrel
 	GUI_RedSquirrelMainWindow::GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridgeToUse)
 		: bridge(bridgeToUse), settings(bridgeToUse), chat(bridgeToUse, settings, bridgeToUse.Session()), code(bridgeToUse, chat),
 		  navigator(bridgeToUse, chat, code, bridgeToUse.Session(), [this] { settings.Open(); }), atlas(bridgeToUse, chat),
-		  flowEditor(bridgeToUse.Session()), reviewPanel(bridgeToUse), memoryPanel(bridgeToUse)
+		  flowEditor(bridgeToUse.Session()), reviewPanel(bridgeToUse), testPanel(bridgeToUse), memoryPanel(bridgeToUse)
 	{
 	}
 
@@ -230,6 +230,7 @@ namespace redsquirrel
 			navigator.OnEvent(event);
 			code.OnEvent(event);
 			reviewPanel.OnEvent(event);
+			testPanel.OnEvent(event);
 			if (event.type == EventType::GitStatus && event.ctxRepo == gitRepoId && event.ok)
 			{
 				branch = event.payload.value("branch", "");
@@ -482,6 +483,9 @@ namespace redsquirrel
 				atlas.Show();
 		}
 		ImGui::MenuItem(ICON_FA_CODE_PULL_REQUEST "  PR review", nullptr, &showReview);
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		ImGui::MenuItem(ICON_FA_FLASK "  Tests", nullptr, &showTests);
+#endif
 		if (ImGui::MenuItem(ICON_FA_PLUG "  Start setup (mode and git)"))
 			startSetup.Open();
 		if (ImGui::MenuItem(ICON_FA_TABLE_COLUMNS "  Reset layout"))
@@ -757,6 +761,8 @@ namespace redsquirrel
 			settings.SetDockTarget(pageDock);
 		if (!standalone || frontPanel == 3)
 			{ const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Settings, placeColours); const PlaceColours placeScope(placeTheme); settings.Draw(placeTheme); }
+			if (showTests)
+				testPanel.Draw(current, &showTests);
 			htmlCards.Draw(current);
 		if (showHome && homeActive)
 		{

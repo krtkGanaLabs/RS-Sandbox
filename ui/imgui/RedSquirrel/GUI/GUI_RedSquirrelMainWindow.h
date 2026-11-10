@@ -19,6 +19,7 @@
 #include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelReviewPanel.h"
+#include "GUI_RedSquirrelTestPanel.h"
 #include "GUI_RedSquirrelScreenshots.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
@@ -74,6 +75,7 @@ namespace redsquirrel
 		GUI_RedSquirrelDiffViewer diffViewer;
 		GUI_RedSquirrelTracePanel tracePanel;
 		GUI_RedSquirrelReviewPanel reviewPanel;
+		GUI_RedSquirrelTestPanel testPanel;   // TestBench suites, runs and statistics
 		GUI_RedSquirrelStartSetup startSetup;
 		GUI_RedSquirrelMemoryPanel memoryPanel;
 		GUI_RedSquirrelHomeScreen homeScreen;
@@ -92,6 +94,7 @@ namespace redsquirrel
 		std::string workRepoId;   // the repository the autosave belongs to
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;
+		bool showTests = false;
 		int frontPanel = 0;    // 0 the Atlas, 1 the PR panel, 2 Memory, 3 Settings, 5 Flows, in the reader's place (Home covers all)
 		int focusPlace = -1;
 		unsigned int glideWindow = 0;   // the window the wheel glide moves

@@ -26,6 +26,9 @@
 #include "RedSquirrelProviderConfig.h"
 #include "RedSquirrelAdoSync.h"
 #include "RedSquirrelChangeSet.h"
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+#include "RedSquirrelTestCommands.h"
+#endif
 #include "RedSquirrelReview.h"
 #include "RedSquirrelReviewBrief.h"
 #include "RedSquirrelShare.h"
@@ -531,6 +534,11 @@ void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::st
                 report.pullRequest = ado::MergeViewToMarkdown(*pullRequest).substr(0, 16000);   // checks, threads as data, stories
         Json payload = ReviewToJson(report);
         payload["changeSet"] = ChangeSetToJson(changeSet);
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+        // The latest Windows check for this commit, from TestBench's history (read only).
+        payload["windowsCheck"] = LatestTestRun(TestDataFolder(RSCore::Instance().Settings().storage.databaseFile.parent_path()), "windows-check",
+                                                report.head);
+#endif
         payload["commits"] = report.commits;
         payload["merges"] = report.mergesCleanly;
         Json checks = Json::array();
@@ -548,6 +556,26 @@ void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::st
         payload["brief_full"] = ReviewBrief(report, { true, false });
         payload["page"] = ReviewPage(report);
         return Answer(EventType::ReviewData, std::move(payload), repoId, head);
+    });
+}
+
+void RedSquirrelBridge::RunPersonCommand(const std::string& name, const Json& arguments, const std::string& tag) {
+    if (!session_.IsOpen()) {
+        PushEvent(Failure(EventType::CommandRun, "Open a repository first", {}, tag));
+        return;
+    }
+    const CommandRegistry* registry = &session_.Commands();
+    const std::string repoId = session_.RepositoryId();
+    Enqueue([registry, name, arguments, tag, repoId] {
+        CommandCaller caller;
+        caller.client = "person";
+        caller.maxTier = CommandTier::Approve;   // a person's own click in the app
+        const CommandResult result = registry->Run(name, arguments, caller);
+        if (!result.error.empty())
+            return Failure(EventType::CommandRun, result.error, repoId, tag);
+        Event answer = Answer(EventType::CommandRun, result.data, repoId, tag);
+        answer.text = result.text;
+        return answer;
     });
 }
 
