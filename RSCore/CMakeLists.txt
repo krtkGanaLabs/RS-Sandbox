@@ -107,6 +107,7 @@ add_library(RSCore STATIC
     Review/RedSquirrelReview.cpp
     Review/RedSquirrelReviewBrief.cpp
     Review/RedSquirrelChangeSet.cpp
+    Review/RedSquirrelStoryCheck.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelHtmlPage.cpp
     Common/RedSquirrelFileKinds.cpp
