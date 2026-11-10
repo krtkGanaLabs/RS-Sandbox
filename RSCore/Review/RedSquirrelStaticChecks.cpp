@@ -621,7 +621,8 @@ namespace redsquirrel
 		for (const StaticFinding& finding : run.findings)
 			findings.push_back({ { "check", finding.check }, { "path", finding.path }, { "line", finding.line }, { "end", finding.endLine },
 				{ "symbol", finding.symbol }, { "message", finding.message } });
-		const Json json = { { "kind", "static" }, { "scope", run.scope }, { "root", run.root }, { "started", run.started }, { "seconds", run.seconds },
+		// Names its schema, so an agent or a script knows what it holds (rs schema get static-report).
+		const Json json = { { "$schema", "rs-schema/static-report.schema.json" }, { "version", 1 }, { "kind", "static" }, { "scope", run.scope }, { "root", run.root }, { "started", run.started }, { "seconds", run.seconds },
 			{ "files", run.files }, { "lines", run.lines }, { "cancelled", run.cancelled }, { "checks", run.checks }, { "findings", findings } };
 		return json.dump(1);
 	}

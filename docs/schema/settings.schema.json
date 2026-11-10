@@ -1,0 +1,21 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/settings.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel settings",
+	"description": "UserData/settings.json and the files of Settings › Export settings. Every app setting by its key, as text. Never a key, token or password: only whether one is set.",
+	"type": "object",
+	"required": ["$schema", "version", "settings"],
+	"properties": {
+		"$schema": { "const": "rs-schema/settings.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"settings": {
+			"type": "object",
+			"description": "Setting key to value, one short line each (rs settings lists the keys, their choices and defaults).",
+			"additionalProperties": { "type": "string", "maxLength": 200 }
+		},
+		"adoTokenSet": { "type": "boolean", "description": "Whether an Azure DevOps token is stored in the SecretStore. The token itself never appears." },
+		"githubTokenSet": { "type": "boolean", "description": "Whether a GitHub token is stored in the SecretStore." },
+		"exported": { "type": "string", "description": "Local time of an export, \"2026-11-10 21:04\"; only in exported files." }
+	}
+}

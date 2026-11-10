@@ -1,0 +1,37 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/static-report.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel static check report",
+	"description": "One run of the static checks: Reports/<repository>/static-*.json, Tests › Static › Export JSON, rs static --format json. Opened again under Tests › Reports.",
+	"type": "object",
+	"required": ["kind", "scope", "findings"],
+	"properties": {
+		"$schema": { "const": "rs-schema/static-report.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"kind": { "const": "static" },
+		"scope": { "type": "string", "description": "\"Repository x\", \"Branch b · changed files\", \"Path src/planner\"." },
+		"root": { "type": "string" },
+		"started": { "type": "string", "description": "Local time, \"2026-11-10 21:04\"." },
+		"seconds": { "type": "number" },
+		"files": { "type": "integer" },
+		"lines": { "type": "integer" },
+		"cancelled": { "type": "boolean" },
+		"checks": { "type": "array", "items": { "type": "string" }, "description": "The check ids that ran." },
+		"findings": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["check", "path", "line", "message"],
+				"properties": {
+					"check": { "type": "string" },
+					"path": { "type": "string", "description": "Relative to root, with '/'." },
+					"line": { "type": "integer", "minimum": 0 },
+					"end": { "type": "integer", "minimum": 0 },
+					"symbol": { "type": "string" },
+					"message": { "type": "string" }
+				}
+			}
+		}
+	}
+}

@@ -13,4 +13,8 @@ namespace redsquirrel
 	// stored, for whatever must follow it at once.
 	void AddSettingsCommands(CommandRegistry& registry, AppConfigStore& config,
 		std::function<void(const std::string& key, const std::string& value)> onChanged = nullptr);
+
+	// schema (area "data"): the schemas of RedSquirrel's files, so an agent knows what to return. No kind gives the
+	// index of kinds; a kind gives its JSON Schema (or the flow's XSD). The same as rs schema list and rs schema get.
+	void AddSchemaCommands(CommandRegistry& registry);
 }

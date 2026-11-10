@@ -43,6 +43,7 @@
 #include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelSeal.h"
 #include "RedSquirrelAppSettings.h"
+#include "RedSquirrelSchemas.h"
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelFlowCommands.h"
 #include "RedSquirrelMeaningSearch.h"
@@ -102,6 +103,7 @@ namespace
 			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps;\n"
 			"                   log pack [days=30] merges older days into one file per month\n"
 			"  eval <cases.json> [seed=off]   score questions with known answers against this repository\n"
+			"  schema list | get <kind> | write <folder>   the schemas of RedSquirrel's files (index, one kind, or all into a folder)\n"
 			"  chat \"<question>\" [flow=Ask] [model=<name>] [timeout=300]   run a flow with its model steps, as the app does;\n"
 			"                   prints the answer (--json: answer, steps, tokens per step, time); stops at an approval\n";
 		std::string area;
@@ -253,6 +255,36 @@ namespace
 {
 	// rs static [folder or file ...] [level=0..3] [format=md|html|sarif|junit|csv|json] [out=file]: the static checks on the
 	// repository (-C), or on the folders and files named under it. No index, no model; the report goes to stdout or out=.
+	// rs schema list | get <kind> | write <folder>: no database, no index; the schemas are built in.
+	int RunSchema(const CliOptions& options)
+	{
+		const std::string action = options.values.empty() ? "list" : options.values.front();
+		if (action == "list")
+		{
+			std::cout << SchemaIndexJson() << "\n";
+			return 0;
+		}
+		if (action == "get" && options.values.size() == 2)
+		{
+			const std::optional<std::string> text = SchemaText(options.values[1]);
+			if (!text)
+			{
+				std::cerr << "No schema " << options.values[1] << "; rs schema list names them\n";
+				return 2;
+			}
+			std::cout << *text << (text->empty() || text->back() == '\n' ? "" : "\n");
+			return 0;
+		}
+		if (action == "write" && options.values.size() == 2)
+		{
+			const std::vector<std::filesystem::path> written = WriteSchemaFolder(FromUtf8(options.values[1]), true);
+			std::cerr << written.size() << " files written to " << options.values[1] << "\n";
+			return written.empty() ? 1 : 0;
+		}
+		std::cerr << "rs schema list | rs schema get <kind> | rs schema write <folder>\n";
+		return 2;
+	}
+
 	int RunStatic(const CliOptions& options)
 	{
 		std::error_code error;
@@ -310,6 +342,8 @@ int main(int argc, char** argv)
 		return SetUpHost(options, argc > 0 ? argv[0] : "rs");
 	if (options.command == "static")
 		return RunStatic(options);
+	if (options.command == "schema")
+		return RunSchema(options);
 
 	// Only problems go to stderr; stdout is the answer (and the MCP channel).
 	SetLogSink([](LogLevel level, std::string_view message)
@@ -367,6 +401,7 @@ int main(int argc, char** argv)
 		AddAtlasCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());
+		AddSchemaCommands(registry);   // what an agent should return for each kind of file
 		AddAdoCommands(registry, { core.GetDatabase(), repository.id, root });   // the copy the app synced; rs never reaches ADO itself
 		AddLibraryCommands(registry, { core.GetDatabase(), core.AppConfig(), repository.id });   // specs from document libraries
 #ifdef REDSQUIRREL_WITH_TESTBENCH

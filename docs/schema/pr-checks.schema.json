@@ -1,0 +1,24 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/pr-checks.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel PR checks",
+	"description": "UserData/pr-checks.json. Per branch, the findings of the PR checks hidden or accepted, by finding key.",
+	"type": "object",
+	"required": ["$schema", "version", "branches"],
+	"properties": {
+		"$schema": { "const": "rs-schema/pr-checks.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"branches": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["hidden", "accepted"],
+				"properties": {
+					"hidden": { "type": "array", "items": { "type": "string" } },
+					"accepted": { "type": "array", "items": { "type": "string" } }
+				}
+			}
+		}
+	}
+}

@@ -1,5 +1,6 @@
 #include "RSCore.h"
 
+#include "RedSquirrelAppSettings.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMigrations.h"
 #include "RedSquirrelPaths.h"
@@ -32,6 +33,7 @@ namespace redsquirrel
 		conversations = std::make_unique<ConversationStore>(*database);
 		flowRuns = std::make_unique<FlowRunStore>(*database);
 		appConfig = std::make_unique<AppConfigStore>(*database);
+		ApplyPerformanceSettings(*appConfig, settings.index);
 		indexing = std::make_unique<IndexService>(*database, *repositories, IndexingStores(), *profiles, settings.index);
 		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
 	}

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RedSquirrel flow files (rs-schema/flow.xsd): Flows/*.xml and <repository>/.redsquirrel/flows/*.xml.
+     Written by FlowToXml and read by FlowFromXml. Unknown node types and settings are skipped with a warning on load. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1">
+	<xs:element name="APACE">
+		<xs:complexType>
+			<xs:sequence>
+				<xs:element name="flow" type="FlowType"/>
+			</xs:sequence>
+			<xs:attribute name="FileType" type="xs:string" use="required" fixed="RedSquirrelFlow"/>
+			<xs:attribute name="Version" type="xs:string" use="optional" default="1.0"/>
+		</xs:complexType>
+	</xs:element>
+
+	<xs:complexType name="FlowType">
+		<xs:sequence>
+			<xs:element name="name" type="xs:string"/>
+			<xs:element name="description" type="xs:string" minOccurs="0"/>
+			<!-- The list the flow is shown under; left out when empty. -->
+			<xs:element name="section" type="xs:string" minOccurs="0"/>
+			<xs:element name="nodes" minOccurs="0">
+				<xs:complexType>
+					<xs:sequence>
+						<xs:element name="item" type="NodeType" minOccurs="0" maxOccurs="unbounded"/>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="NodeType">
+		<xs:sequence>
+			<!-- The registered node type, "NodeAgent", "NodeApproval", "NodeSubflow", ... -->
+			<xs:element name="nodeType" type="xs:string"/>
+			<!-- Unique in the flow; the start and end nodes have fixed ids. -->
+			<xs:element name="id" type="xs:unsignedInt"/>
+			<xs:element name="name" type="xs:string"/>
+			<xs:element name="maxVisits" type="xs:unsignedInt" minOccurs="0"/>
+			<xs:element name="connections" minOccurs="0">
+				<xs:complexType>
+					<xs:sequence>
+						<!-- One link from this node: "out=1|in=1|node=5" (output pin, input pin of the target, target node id; pins 1 to 127). -->
+						<xs:element name="item" type="ConnectionType" minOccurs="0" maxOccurs="unbounded"/>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+			<!-- The canvas position, "X=10.0|Y=20.0". -->
+			<xs:element name="nodePosition" type="PositionType" minOccurs="0"/>
+			<xs:element name="properties" minOccurs="0">
+				<xs:complexType>
+					<xs:sequence>
+						<!-- One element per setting of the node type, named by the setting's key, its value as text. -->
+						<xs:any minOccurs="0" maxOccurs="unbounded" processContents="skip"/>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:simpleType name="ConnectionType">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="out=[0-9]+\|in=[0-9]+\|node=[0-9]+"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="PositionType">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="X=-?[0-9]+(\.[0-9]+)?\|Y=-?[0-9]+(\.[0-9]+)?"/>
+		</xs:restriction>
+	</xs:simpleType>
+</xs:schema>

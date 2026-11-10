@@ -112,6 +112,8 @@ add_library(RSCore STATIC
     Common/RedSquirrelLog.cpp
     Common/RedSquirrelSeal.cpp
     Common/RedSquirrelPaths.cpp
+    Common/RedSquirrelUserData.cpp
+    Common/RedSquirrelSchemas.cpp
     Overview/RedSquirrelAtlas.cpp
     Overview/RedSquirrelAtlasPage.cpp
     Overview/RedSquirrelDescriber.cpp
@@ -126,6 +128,7 @@ add_library(RSCore STATIC
     Review/RedSquirrelChangeSet.cpp
     Review/RedSquirrelStoryCheck.cpp
     Review/RedSquirrelStaticChecks.cpp
+    Review/RedSquirrelReportFiles.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelHtmlPage.cpp
     Common/RedSquirrelFileKinds.cpp
@@ -310,10 +313,13 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp
+        Tests/RedSquirrelUserDataTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
     # Test repositories with known answers (Tests/Fixtures), read from the source tree.
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures")
+    # docs/schema is written from the built-in schemas by a test, so the copies in the repository never drift.
+    target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_DOCS_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../docs/schema")
     enable_testing()
     add_test(NAME RSCoreTests COMMAND RSCoreTests)
 endif()

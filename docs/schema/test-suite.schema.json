@@ -1,0 +1,70 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/test-suite.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel integration test suites",
+	"description": "UserData/test-suites.json: per repository folder, the suites as edited in Tests › Integration. One suite file in <repository>/.redsquirrel/tests follows $defs/suite.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/test-suite.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"description": "By repository folder (UTF-8, '/').",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["suites"],
+				"properties": { "suites": { "type": "array", "items": { "$ref": "#/$defs/suite" } } }
+			}
+		}
+	},
+	"$defs": {
+		"suite": {
+			"type": "object",
+			"required": ["name", "tests"],
+			"properties": {
+				"name": { "type": "string" },
+				"source": { "type": "string", "description": "The suite file's name, or \"sample\" for the built-in stub suites." },
+				"tests": { "type": "array", "items": { "$ref": "#/$defs/test" } },
+				"dataTable": {
+					"type": "object",
+					"description": "One run per row.",
+					"properties": {
+						"columns": { "type": "array", "items": { "type": "string" } },
+						"rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+					}
+				}
+			}
+		},
+		"test": {
+			"type": "object",
+			"required": ["name", "nodes"],
+			"properties": {
+				"name": { "type": "string" },
+				"tags": { "type": "array", "items": { "type": "string" } },
+				"nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+				"verbs": { "type": "array", "items": { "type": "string" }, "description": "The hook verbs it calls." },
+				"handlers": { "type": "array", "items": { "type": "string" } },
+				"files": { "type": "array", "items": { "type": "string" } },
+				"failsInSample": { "type": "boolean" }
+			}
+		},
+		"node": {
+			"type": "object",
+			"required": ["kind", "text"],
+			"properties": {
+				"kind": { "enum": ["Setup", "Call", "WaitEvent", "And", "Assert", "Teardown"] },
+				"text": { "type": "string" },
+				"axis": { "type": "string", "description": "The axis a Call moves." },
+				"underAnd": { "type": "boolean", "description": "An Assert right after an And belongs to it." },
+				"properties": { "type": "object", "additionalProperties": { "type": "string" } },
+				"steps": {
+					"type": "array",
+					"description": "A keyword Call's ordered steps.",
+					"items": { "type": "object", "required": ["action"], "properties": { "action": { "type": "string" }, "value": { "type": "string" } } }
+				}
+			}
+		}
+	}
+}

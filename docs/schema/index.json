@@ -1,0 +1,173 @@
+{
+	"version": 1,
+	"description": "The schemas of RedSquirrel's files. A file names its schema in \"$schema\" (\"rs-schema/<file>\"). Fetch one with rs schema get <kind> or the MCP tool schema.",
+	"kinds": [
+		{
+			"name": "settings",
+			"file": "settings.schema.json",
+			"id": "rs-schema/settings.schema.json",
+			"description": "Every app setting by key, never a secret",
+			"usedBy": [
+				"UserData/settings.json",
+				"Settings › Mode & Git › Export settings"
+			]
+		},
+		{
+			"name": "sessions",
+			"file": "sessions.schema.json",
+			"id": "rs-schema/sessions.schema.json",
+			"description": "Sessions made by hand, the active one, each session's Code section and tabs",
+			"usedBy": [
+				"UserData/sessions.json"
+			]
+		},
+		{
+			"name": "prompts",
+			"file": "prompts.schema.json",
+			"id": "rs-schema/prompts.schema.json",
+			"description": "The My PRs packet prompts per flow and the prompts sent lately",
+			"usedBy": [
+				"UserData/prompts.json"
+			]
+		},
+		{
+			"name": "pr-checks",
+			"file": "pr-checks.schema.json",
+			"id": "rs-schema/pr-checks.schema.json",
+			"description": "PR check findings hidden or accepted, per branch",
+			"usedBy": [
+				"UserData/pr-checks.json"
+			]
+		},
+		{
+			"name": "walkthrough",
+			"file": "walkthrough.schema.json",
+			"id": "rs-schema/walkthrough.schema.json",
+			"description": "The Walkthrough's read parts and step, per repository",
+			"usedBy": [
+				"UserData/walkthrough.json"
+			]
+		},
+		{
+			"name": "wiki",
+			"file": "wiki.schema.json",
+			"id": "rs-schema/wiki.schema.json",
+			"description": "The Wiki page shown and closed folders, per repository",
+			"usedBy": [
+				"UserData/wiki.json"
+			]
+		},
+		{
+			"name": "test-suite",
+			"file": "test-suite.schema.json",
+			"id": "rs-schema/test-suite.schema.json",
+			"description": "Integration test suites as edited; $defs/suite is one suite file",
+			"usedBy": [
+				"UserData/test-suites.json",
+				"<repository>/.redsquirrel/tests/*.json"
+			]
+		},
+		{
+			"name": "static-report",
+			"file": "static-report.schema.json",
+			"id": "rs-schema/static-report.schema.json",
+			"description": "One run of the static checks",
+			"usedBy": [
+				"Reports/<repository>/static-*.json",
+				"rs static --format json"
+			]
+		},
+		{
+			"name": "packet",
+			"file": "packet.schema.json",
+			"id": "rs-schema/packet.schema.json",
+			"description": "A My PRs packet as data: branch, flow, header, sections, footer",
+			"usedBy": [
+				"Reports/<repository>/packet-*.json"
+			]
+		},
+		{
+			"name": "report-index",
+			"file": "report-index.schema.json",
+			"id": "rs-schema/report-index.schema.json",
+			"description": "The list of reports in a repository's Reports folder",
+			"usedBy": [
+				"Reports/<repository>/index.json"
+			]
+		},
+		{
+			"name": "flow",
+			"file": "flow.xsd",
+			"id": "rs-schema/flow.xsd",
+			"description": "A flow file: <APACE FileType=\"RedSquirrelFlow\"> with its nodes, links and settings (XML Schema)",
+			"usedBy": [
+				"Flows/*.xml",
+				"<repository>/.redsquirrel/flows/*.xml"
+			]
+		}
+	],
+	"userData": [
+		{
+			"file": "settings.json",
+			"kind": "settings",
+			"description": "Every app setting that is stored, never a key or token (only whether one is set)"
+		},
+		{
+			"file": "sessions.json",
+			"kind": "sessions",
+			"description": "Sessions made by hand, the active session, and per repository each session's Code section and tabs"
+		},
+		{
+			"file": "prompts.json",
+			"kind": "prompts",
+			"description": "The header and footer prompts of each My PRs packet flow, and the prompts sent or copied lately"
+		},
+		{
+			"file": "pr-checks.json",
+			"kind": "pr-checks",
+			"description": "The PR checks hidden or accepted, per branch"
+		},
+		{
+			"file": "walkthrough.json",
+			"kind": "walkthrough",
+			"description": "The Code place's Walkthrough: the parts read and the step, per repository"
+		},
+		{
+			"file": "wiki.json",
+			"kind": "wiki",
+			"description": "The Wiki page shown and the folders closed, per repository"
+		},
+		{
+			"file": "test-suites.json",
+			"kind": "test-suite",
+			"description": "Tests › Integration: the suites as edited in the editor, per repository"
+		}
+	],
+	"elsewhere": [
+		{
+			"what": "Chats",
+			"where": "redsquirrel.db",
+			"why": "Kept durably by the database (conversations and their messages); not copied here."
+		},
+		{
+			"what": "Keys and tokens",
+			"where": "SecretStore",
+			"why": "Windows Credential Manager, or memory only elsewhere; never in a file."
+		},
+		{
+			"what": "Window layout",
+			"where": "UserData/layout.ini",
+			"why": "The docking layout, in ImGui's own format."
+		},
+		{
+			"what": "Appearance",
+			"where": "UserData/ui.toml",
+			"why": "Theme colours and switches, read by the theme."
+		},
+		{
+			"what": "Notebook, open tabs, recent items",
+			"where": "Autosave/<repository>/work.json",
+			"why": "Saved a few seconds after each change."
+		}
+	]
+}

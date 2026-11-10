@@ -3,7 +3,10 @@
 #include <string>
 #include <vector>
 
+#include "nlohmann/json.hpp"
+
 #include "RedSquirrelAppConfigStore.h"
+#include "RedSquirrelSettings.h"
 
 namespace redsquirrel
 {
@@ -24,4 +27,22 @@ namespace redsquirrel
 	std::string ReadSetting(AppConfigStore& config, const std::string& key);
 	// Stores a value after checking it; returns the problem, empty when it was stored.
 	std::string WriteSetting(AppConfigStore& config, const std::string& key, const std::string& value);
+
+	// Settings › Performance over the index settings the host passed: parse threads (auto is half of cores, 1 to 8)
+	// and when changed files are picked up. Read once at start. cores 0 asks the machine.
+	void ApplyPerformanceSettings(AppConfigStore& config, IndexSettings& index, unsigned int cores = 0);
+
+	class UserDataStore;
+	// Keys that would name a key, token or password: never mirrored to a file, exported or imported.
+	bool IsSecretSettingKey(const std::string& key);
+	// UserData/settings.json against the database. Where both hold a value the database wins (rs set_setting changes only
+	// the database); a value only the file holds (a new or lost database) is written back. The first start fills the file
+	// from the database. Returns the keys written back.
+	std::vector<std::string> SyncSettingsWithUserData(AppConfigStore& config, UserDataStore& data);
+	void MirrorSetting(UserDataStore& data, const std::string& key, const std::string& value);
+	// Settings › Export settings: every declared setting with its value (stored or default) as a settings document.
+	nlohmann::json ExportSettingsDocument(AppConfigStore& config, const std::string& stamp);
+	// Settings › Import settings: each known, non-secret setting through WriteSetting. applied counts the ones taken;
+	// the result lists the ones refused.
+	std::vector<std::string> ImportSettingsDocument(AppConfigStore& config, const nlohmann::json& document, int& applied);
 }

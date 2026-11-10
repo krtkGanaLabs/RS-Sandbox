@@ -1,0 +1,30 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/prompts.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel prompts",
+	"description": "UserData/prompts.json. The header and footer prompts each My PRs packet flow wraps around the packet, and the prompts sent or copied lately.",
+	"type": "object",
+	"required": ["$schema", "version", "packets"],
+	"properties": {
+		"$schema": { "const": "rs-schema/prompts.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"packets": {
+			"type": "object",
+			"description": "Flow name (\"Self-review\", \"Describe\", \"Test plan\", \"Risk check\") to its edited prompts; a flow left out uses the built-in ones.",
+			"additionalProperties": {
+				"type": "object",
+				"properties": { "header": { "type": "string" }, "footer": { "type": "string" } }
+			}
+		},
+		"recent": {
+			"type": "array",
+			"description": "Newest first, at most 20.",
+			"items": {
+				"type": "object",
+				"required": ["kind", "text"],
+				"properties": { "kind": { "type": "string" }, "text": { "type": "string" }, "when": { "type": "integer", "description": "Seconds since 1970." } }
+			}
+		}
+	}
+}

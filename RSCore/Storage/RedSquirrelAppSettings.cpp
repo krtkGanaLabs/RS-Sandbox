@@ -1,6 +1,11 @@
 #include "RedSquirrelAppSettings.h"
 
 #include <algorithm>
+#include <cctype>
+#include <thread>
+
+#include "RedSquirrelSchemas.h"
+#include "RedSquirrelUserData.h"
 
 namespace redsquirrel
 {
@@ -25,6 +30,27 @@ namespace redsquirrel
 			{ "ado_sync", "Azure DevOps (read only): auto (on open and every 5 minutes while the window is used), manual (only on Refresh) "
 				"or off (no browser, nothing leaves this PC; the last copy still shows). Offline mode holds it off too", { "auto", "manual", "off" }, "auto" },
 			{ "ado_team", "The Azure DevOps team whose board the PR panel shows; empty is \"<project> Team\"", {}, "" },
+			{ "wiki_folder", "The folder of Markdown pages the Code place's Wiki lists: absolute, or inside the repository; empty for none", {}, "" },
+			{ "wiki_guidelines", "The team guidelines page, a Markdown file in the wiki folder, pinned on top of the Wiki", {}, "" },
+			{ "ask_context_panel", "Show what the conversation uses (session, pinned and cited places, tokens) beside the Ask view", { "on", "off" }, "on" },
+			{ "index_threads", "Threads that parse files while indexing: auto (half the processor cores, 1 to 8) or 1 to 8. From the next start",
+				{ "auto", "1", "2", "3", "4", "5", "6", "7", "8" }, "auto" },
+			{ "background_threads", "Threads for background checks and Atlas work, 1 to 4", { "1", "2", "3", "4" }, "2" },
+			{ "background_priority", "Run background work (checks, indexing) at below-normal or normal priority", { "below_normal", "normal" }, "below_normal" },
+			{ "pause_when_apace_busy", "Inside APACE, hold background work while a process runs", { "on", "off" }, "on" },
+			{ "atlas_refresh", "When the index and the Atlas pick up changed files: on_change, every (atlas_refresh_minutes) or manual (Reindex only). From the next start",
+				{ "on_change", "every", "manual" }, "on_change" },
+			{ "atlas_refresh_minutes", "With atlas_refresh every: how often, in minutes", { "5", "15", "30", "60" }, "15" },
+			{ "activity_history", "How many finished items the Activity drawer lists", { "10", "25", "50", "100" }, "25" },
+			{ "ado_organisation", "The Azure DevOps organisation; empty takes it from the git remote", {}, "" },
+			{ "ado_project", "The Azure DevOps project; empty takes it from the git remote", {}, "" },
+			{ "github_repository", "The GitHub repository as owner/name; empty for none", {}, "" },
+			{ "chat_layout", "The chat and the Atlas as two full-width views of the centre (separate) or side by side (beside)", { "separate", "beside" }, "separate" },
+			{ "layout_built_for", "The chat layout the saved window layout was built for; a different one is built again once", { "separate", "beside" }, "" },
+			{ "screenshots", "The screenshot camera in the header and the timed screenshots", { "on", "off" }, "on" },
+			{ "screenshot_copy", "Copy each screenshot to the clipboard too", { "on", "off" }, "off" },
+			{ "index_at_start", "Index the repository when RedSquirrel starts", { "on", "off" }, "off" },
+			{ "workspace_folder", "The folder whose repositories the side bar lists; empty for the default", {}, "" },
 		};
 		return definitions;
 	}
@@ -62,6 +88,111 @@ namespace redsquirrel
 		if (value.find_first_of("\r\n") != std::string::npos || value.size() > 200)
 			return (key + " takes one short line");
 		config.Set(key, value);
+		// The app keeps every setting in UserData/settings.json too, so a lost database loses none of them.
+		if (UserDataStore& data = UserDataStore::Instance(); data.IsOpen())
+			MirrorSetting(data, key, value);
 		return {};
+	}
+
+	void ApplyPerformanceSettings(AppConfigStore& config, IndexSettings& index, unsigned int cores)
+	{
+		// Only where the host left the default, so a host or test that sets threads or watching keeps its choice.
+		if (index.parseThreads == 0)
+		{
+			const std::string threads = ReadSetting(config, "index_threads");
+			const int half = static_cast<int>(cores == 0 ? std::thread::hardware_concurrency() : cores) / 2;
+			index.parseThreads = (threads == "auto" ? std::clamp(half, 1, 8) : std::stoi(threads));
+		}
+		const std::string refresh = ReadSetting(config, "atlas_refresh");
+		if (refresh == "manual")
+			index.watch = false;
+		else if (refresh == "every" && index.watch)
+			index.watchIntervalSeconds = std::stod(ReadSetting(config, "atlas_refresh_minutes")) * 60.0;
+	}
+
+	bool IsSecretSettingKey(const std::string& key)
+	{
+		std::string lower = key;
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+		for (const char* word : { "token", "password", "secret", "apikey", "api_key", "credential" })
+			if (lower.find(word) != std::string::npos)
+				return true;
+		return (lower.size() > 4 && lower.compare(lower.size() - 4, 4, "_pat") == 0);
+	}
+
+	void MirrorSetting(UserDataStore& data, const std::string& key, const std::string& value)
+	{
+		if (IsSecretSettingKey(key) || FindSetting(key) == nullptr)
+			return;
+		data.Update("settings", [&](nlohmann::json& document)
+		{
+			if (!document.contains("settings") || !document["settings"].is_object())
+				document["settings"] = nlohmann::json::object();
+			document["settings"][key] = value;
+		});
+	}
+
+	std::vector<std::string> SyncSettingsWithUserData(AppConfigStore& config, UserDataStore& data)
+	{
+		std::vector<std::string> restored;
+		const nlohmann::json saved = data.Value("settings", "settings");
+		for (const SettingDefinition& definition : SettingDefinitions())
+		{
+			if (IsSecretSettingKey(definition.key))
+				continue;
+			if (const std::optional<std::string> stored = config.Get(definition.key))
+				MirrorSetting(data, definition.key, *stored);
+			else if (saved.is_object() && saved.contains(definition.key) && saved[definition.key].is_string()
+				&& WriteSetting(config, definition.key, saved[definition.key].get<std::string>()).empty())
+				restored.push_back(definition.key);
+		}
+		if (!data.Get("settings").contains("settings"))
+			data.SetValue("settings", "settings", nlohmann::json::object());   // the first start writes the file even with nothing stored
+		return restored;
+	}
+
+	nlohmann::json ExportSettingsDocument(AppConfigStore& config, const std::string& stamp)
+	{
+		nlohmann::json values = nlohmann::json::object();
+		for (const SettingDefinition& definition : SettingDefinitions())
+			if (!IsSecretSettingKey(definition.key))
+				values[definition.key] = ReadSetting(config, definition.key);
+		return { { "$schema", SchemaId("settings") }, { "version", kUserDataVersion }, { "exported", stamp }, { "settings", values } };
+	}
+
+	std::vector<std::string> ImportSettingsDocument(AppConfigStore& config, const nlohmann::json& document, int& applied)
+	{
+		applied = 0;
+		std::vector<std::string> problems;
+		const nlohmann::json values = document.is_object() ? document.value("settings", nlohmann::json()) : nlohmann::json();
+		if (!values.is_object())
+		{
+			problems.push_back("Not a settings file: it has no \"settings\" object");
+			return problems;
+		}
+		for (auto item = values.begin(); item != values.end(); ++item)
+		{
+			if (IsSecretSettingKey(item.key()))
+			{
+				problems.push_back(item.key() + " looks like a secret; not imported");
+				continue;
+			}
+			if (!item.value().is_string())
+			{
+				problems.push_back(item.key() + " is not text");
+				continue;
+			}
+			if (FindSetting(item.key()) != nullptr && ReadSetting(config, item.key()) == item.value().get<std::string>())
+			{
+				++applied;   // already so; an unset setting reads as its default, which may not be one of its choices
+				continue;
+			}
+			const std::string problem = WriteSetting(config, item.key(), item.value().get<std::string>());
+			if (problem.empty())
+				++applied;
+			else
+				problems.push_back(problem);
+		}
+		return problems;
 	}
 }

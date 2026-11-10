@@ -4,6 +4,7 @@
 #include <thread>
 
 #include "RSCore.h"
+#include "RedSquirrelAppSettings.h"
 #include "RedSquirrelMigrations.h"
 
 using namespace redsquirrel;
@@ -109,4 +110,33 @@ TEST_F(StorageTest, ConfigValuesAreKeptByKey)
 	EXPECT_EQ(config.Get("providers"), "[2]");
 	config.Remove("providers");
 	EXPECT_FALSE(config.Get("providers").has_value());
+}
+
+TEST_F(StorageTest, PerformanceSettingsShapeTheIndexSettings)
+{
+	AppConfigStore& config = RSCore::Instance().AppConfig();
+	IndexSettings index;
+	ApplyPerformanceSettings(config, index, 12);
+	EXPECT_EQ(index.parseThreads, 6);   // auto: half the cores
+	EXPECT_TRUE(index.watch);
+
+	IndexSettings small;
+	ApplyPerformanceSettings(config, small, 1);
+	EXPECT_EQ(small.parseThreads, 1);   // never zero
+
+	EXPECT_TRUE(WriteSetting(config, "index_threads", "3").empty());
+	EXPECT_TRUE(WriteSetting(config, "atlas_refresh", "every").empty());
+	EXPECT_TRUE(WriteSetting(config, "atlas_refresh_minutes", "5").empty());
+	IndexSettings chosen;
+	ApplyPerformanceSettings(config, chosen, 12);
+	EXPECT_EQ(chosen.parseThreads, 3);
+	EXPECT_DOUBLE_EQ(chosen.watchIntervalSeconds, 300.0);
+
+	IndexSettings fromHost;
+	fromHost.parseThreads = 2;   // the host's choice wins
+	EXPECT_TRUE(WriteSetting(config, "atlas_refresh", "manual").empty());
+	ApplyPerformanceSettings(config, fromHost, 12);
+	EXPECT_EQ(fromHost.parseThreads, 2);
+	EXPECT_FALSE(fromHost.watch);
+	EXPECT_FALSE(WriteSetting(config, "index_threads", "9").empty());
 }

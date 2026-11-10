@@ -1,0 +1,30 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/report-index.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel report index",
+	"description": "Reports/<repository>/index.json: every report in the folder, newest first, rewritten whenever one is made, exported or imported.",
+	"type": "object",
+	"required": ["$schema", "version", "repository", "reports"],
+	"properties": {
+		"$schema": { "const": "rs-schema/report-index.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repository": { "type": "string" },
+		"reports": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["file", "kind"],
+				"properties": {
+					"file": { "type": "string", "description": "The file name in the folder." },
+					"kind": { "enum": ["static", "packet", "export"] },
+					"title": { "type": "string" },
+					"made": { "type": "string" },
+					"findings": { "type": "integer" },
+					"imported": { "type": "boolean" },
+					"schema": { "type": "string", "description": "The $schema the file names, when it is JSON." }
+				}
+			}
+		}
+	}
+}

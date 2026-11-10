@@ -1,0 +1,28 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/packet.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel My PRs packet",
+	"description": "A branch's packet as data (PR › My PRs › Export packet): the flow's header prompt, the sections as Markdown and the footer prompt. Reports/<repository>/packet-*.json.",
+	"type": "object",
+	"required": ["$schema", "version", "kind", "branch", "flow", "header", "sections", "footer"],
+	"properties": {
+		"$schema": { "const": "rs-schema/packet.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"kind": { "const": "packet" },
+		"branch": { "type": "string" },
+		"base": { "type": "string" },
+		"flow": { "type": "string", "description": "\"Self-review\", \"Describe\", \"Test plan\" or \"Risk check\"." },
+		"made": { "type": "string", "description": "Local time." },
+		"header": { "type": "string" },
+		"sections": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["title", "markdown"],
+				"properties": { "title": { "type": "string" }, "markdown": { "type": "string" } }
+			}
+		},
+		"footer": { "type": "string" }
+	}
+}

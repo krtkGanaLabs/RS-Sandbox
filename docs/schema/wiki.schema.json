@@ -1,0 +1,23 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/wiki.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel wiki",
+	"description": "UserData/wiki.json. Per repository id, the Wiki page shown and the folders closed in its list. The wiki folder and the guidelines page are settings (wiki_folder, wiki_guidelines).",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/wiki.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"shown": { "type": "string", "description": "The page, relative to the wiki folder, with '/'." },
+					"closedFolders": { "type": "array", "items": { "type": "string" } }
+				}
+			}
+		}
+	}
+}

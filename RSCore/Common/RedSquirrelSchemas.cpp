@@ -1,0 +1,594 @@
+#include "RedSquirrelSchemas.h"
+
+#include <algorithm>
+#include <fstream>
+#include <regex>
+#include <sstream>
+
+#include "RedSquirrelUserData.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		using Json = nlohmann::json;
+
+		// Each schema is one raw literal well under MSVC's 16 KB limit for a single string literal; a longer one would be
+		// split into adjacent literals.
+
+		const char* const kSettingsSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/settings.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel settings",
+	"description": "UserData/settings.json and the files of Settings › Export settings. Every app setting by its key, as text. Never a key, token or password: only whether one is set.",
+	"type": "object",
+	"required": ["$schema", "version", "settings"],
+	"properties": {
+		"$schema": { "const": "rs-schema/settings.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"settings": {
+			"type": "object",
+			"description": "Setting key to value, one short line each (rs settings lists the keys, their choices and defaults).",
+			"additionalProperties": { "type": "string", "maxLength": 200 }
+		},
+		"adoTokenSet": { "type": "boolean", "description": "Whether an Azure DevOps token is stored in the SecretStore. The token itself never appears." },
+		"githubTokenSet": { "type": "boolean", "description": "Whether a GitHub token is stored in the SecretStore." },
+		"exported": { "type": "string", "description": "Local time of an export, \"2026-11-10 21:04\"; only in exported files." }
+	}
+})rs";
+
+		const char* const kSessionsSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/sessions.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel sessions",
+	"description": "UserData/sessions.json. Sessions made by hand, the one active, and per repository the Code section and the tabs each session showed.",
+	"type": "object",
+	"required": ["$schema", "version", "manual", "active"],
+	"properties": {
+		"$schema": { "const": "rs-schema/sessions.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"manual": { "type": "array", "items": { "type": "string" }, "description": "Names of the sessions made by hand (their id is \"manual:<name>\")." },
+		"active": { "type": "string", "description": "The active session's id: \"global\", \"pr:1174\", \"branch:story/1128\" or \"manual:<name>\"." },
+		"repositories": {
+			"type": "object",
+			"description": "By repository id.",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"codeSection": {
+						"type": "object",
+						"description": "Session id to the Code section it showed last.",
+						"additionalProperties": { "enum": ["atlas", "walkthrough", "code", "survey", "wiki"] }
+					},
+					"tabGroups": {
+						"type": "object",
+						"description": "Session id to the pages open in its tabs, as page keys (\"symbol:Name\", \"file:path\").",
+						"additionalProperties": { "type": "array", "items": { "type": "string" } }
+					}
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kPromptsSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/prompts.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel prompts",
+	"description": "UserData/prompts.json. The header and footer prompts each My PRs packet flow wraps around the packet, and the prompts sent or copied lately.",
+	"type": "object",
+	"required": ["$schema", "version", "packets"],
+	"properties": {
+		"$schema": { "const": "rs-schema/prompts.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"packets": {
+			"type": "object",
+			"description": "Flow name (\"Self-review\", \"Describe\", \"Test plan\", \"Risk check\") to its edited prompts; a flow left out uses the built-in ones.",
+			"additionalProperties": {
+				"type": "object",
+				"properties": { "header": { "type": "string" }, "footer": { "type": "string" } }
+			}
+		},
+		"recent": {
+			"type": "array",
+			"description": "Newest first, at most 20.",
+			"items": {
+				"type": "object",
+				"required": ["kind", "text"],
+				"properties": { "kind": { "type": "string" }, "text": { "type": "string" }, "when": { "type": "integer", "description": "Seconds since 1970." } }
+			}
+		}
+	}
+})rs";
+
+		const char* const kPrChecksSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/pr-checks.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel PR checks",
+	"description": "UserData/pr-checks.json. Per branch, the findings of the PR checks hidden or accepted, by finding key.",
+	"type": "object",
+	"required": ["$schema", "version", "branches"],
+	"properties": {
+		"$schema": { "const": "rs-schema/pr-checks.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"branches": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["hidden", "accepted"],
+				"properties": {
+					"hidden": { "type": "array", "items": { "type": "string" } },
+					"accepted": { "type": "array", "items": { "type": "string" } }
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kWalkthroughSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/walkthrough.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel walkthrough",
+	"description": "UserData/walkthrough.json. Per repository id, the parts of the Code place's Walkthrough marked read and the step shown.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/walkthrough.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["done", "at"],
+				"properties": {
+					"done": { "type": "array", "items": { "type": "string" } },
+					"at": { "type": "integer", "minimum": 0 }
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kWikiSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/wiki.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel wiki",
+	"description": "UserData/wiki.json. Per repository id, the Wiki page shown and the folders closed in its list. The wiki folder and the guidelines page are settings (wiki_folder, wiki_guidelines).",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/wiki.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"shown": { "type": "string", "description": "The page, relative to the wiki folder, with '/'." },
+					"closedFolders": { "type": "array", "items": { "type": "string" } }
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kTestSuiteSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/test-suite.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel integration test suites",
+	"description": "UserData/test-suites.json: per repository folder, the suites as edited in Tests › Integration. One suite file in <repository>/.redsquirrel/tests follows $defs/suite.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/test-suite.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"description": "By repository folder (UTF-8, '/').",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["suites"],
+				"properties": { "suites": { "type": "array", "items": { "$ref": "#/$defs/suite" } } }
+			}
+		}
+	},
+	"$defs": {
+		"suite": {
+			"type": "object",
+			"required": ["name", "tests"],
+			"properties": {
+				"name": { "type": "string" },
+				"source": { "type": "string", "description": "The suite file's name, or \"sample\" for the built-in stub suites." },
+				"tests": { "type": "array", "items": { "$ref": "#/$defs/test" } },
+				"dataTable": {
+					"type": "object",
+					"description": "One run per row.",
+					"properties": {
+						"columns": { "type": "array", "items": { "type": "string" } },
+						"rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+					}
+				}
+			}
+		},
+		"test": {
+			"type": "object",
+			"required": ["name", "nodes"],
+			"properties": {
+				"name": { "type": "string" },
+				"tags": { "type": "array", "items": { "type": "string" } },
+				"nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+				"verbs": { "type": "array", "items": { "type": "string" }, "description": "The hook verbs it calls." },
+				"handlers": { "type": "array", "items": { "type": "string" } },
+				"files": { "type": "array", "items": { "type": "string" } },
+				"failsInSample": { "type": "boolean" }
+			}
+		},
+		"node": {
+			"type": "object",
+			"required": ["kind", "text"],
+			"properties": {
+				"kind": { "enum": ["Setup", "Call", "WaitEvent", "And", "Assert", "Teardown"] },
+				"text": { "type": "string" },
+				"axis": { "type": "string", "description": "The axis a Call moves." },
+				"underAnd": { "type": "boolean", "description": "An Assert right after an And belongs to it." },
+				"properties": { "type": "object", "additionalProperties": { "type": "string" } },
+				"steps": {
+					"type": "array",
+					"description": "A keyword Call's ordered steps.",
+					"items": { "type": "object", "required": ["action"], "properties": { "action": { "type": "string" }, "value": { "type": "string" } } }
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kStaticReportSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/static-report.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel static check report",
+	"description": "One run of the static checks: Reports/<repository>/static-*.json, Tests › Static › Export JSON, rs static --format json. Opened again under Tests › Reports.",
+	"type": "object",
+	"required": ["kind", "scope", "findings"],
+	"properties": {
+		"$schema": { "const": "rs-schema/static-report.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"kind": { "const": "static" },
+		"scope": { "type": "string", "description": "\"Repository x\", \"Branch b · changed files\", \"Path src/planner\"." },
+		"root": { "type": "string" },
+		"started": { "type": "string", "description": "Local time, \"2026-11-10 21:04\"." },
+		"seconds": { "type": "number" },
+		"files": { "type": "integer" },
+		"lines": { "type": "integer" },
+		"cancelled": { "type": "boolean" },
+		"checks": { "type": "array", "items": { "type": "string" }, "description": "The check ids that ran." },
+		"findings": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["check", "path", "line", "message"],
+				"properties": {
+					"check": { "type": "string" },
+					"path": { "type": "string", "description": "Relative to root, with '/'." },
+					"line": { "type": "integer", "minimum": 0 },
+					"end": { "type": "integer", "minimum": 0 },
+					"symbol": { "type": "string" },
+					"message": { "type": "string" }
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kPacketSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/packet.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel My PRs packet",
+	"description": "A branch's packet as data (PR › My PRs › Export packet): the flow's header prompt, the sections as Markdown and the footer prompt. Reports/<repository>/packet-*.json.",
+	"type": "object",
+	"required": ["$schema", "version", "kind", "branch", "flow", "header", "sections", "footer"],
+	"properties": {
+		"$schema": { "const": "rs-schema/packet.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"kind": { "const": "packet" },
+		"branch": { "type": "string" },
+		"base": { "type": "string" },
+		"flow": { "type": "string", "description": "\"Self-review\", \"Describe\", \"Test plan\" or \"Risk check\"." },
+		"made": { "type": "string", "description": "Local time." },
+		"header": { "type": "string" },
+		"sections": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["title", "markdown"],
+				"properties": { "title": { "type": "string" }, "markdown": { "type": "string" } }
+			}
+		},
+		"footer": { "type": "string" }
+	}
+})rs";
+
+		const char* const kReportIndexSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/report-index.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel report index",
+	"description": "Reports/<repository>/index.json: every report in the folder, newest first, rewritten whenever one is made, exported or imported.",
+	"type": "object",
+	"required": ["$schema", "version", "repository", "reports"],
+	"properties": {
+		"$schema": { "const": "rs-schema/report-index.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repository": { "type": "string" },
+		"reports": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["file", "kind"],
+				"properties": {
+					"file": { "type": "string", "description": "The file name in the folder." },
+					"kind": { "enum": ["static", "packet", "export"] },
+					"title": { "type": "string" },
+					"made": { "type": "string" },
+					"findings": { "type": "integer" },
+					"imported": { "type": "boolean" },
+					"schema": { "type": "string", "description": "The $schema the file names, when it is JSON." }
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kFlowXsd = R"rs(<?xml version="1.0" encoding="UTF-8"?>
+<!-- RedSquirrel flow files (rs-schema/flow.xsd): Flows/*.xml and <repository>/.redsquirrel/flows/*.xml.
+     Written by FlowToXml and read by FlowFromXml. Unknown node types and settings are skipped with a warning on load. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1">
+	<xs:element name="APACE">
+		<xs:complexType>
+			<xs:sequence>
+				<xs:element name="flow" type="FlowType"/>
+			</xs:sequence>
+			<xs:attribute name="FileType" type="xs:string" use="required" fixed="RedSquirrelFlow"/>
+			<xs:attribute name="Version" type="xs:string" use="optional" default="1.0"/>
+		</xs:complexType>
+	</xs:element>
+
+	<xs:complexType name="FlowType">
+		<xs:sequence>
+			<xs:element name="name" type="xs:string"/>
+			<xs:element name="description" type="xs:string" minOccurs="0"/>
+			<!-- The list the flow is shown under; left out when empty. -->
+			<xs:element name="section" type="xs:string" minOccurs="0"/>
+			<xs:element name="nodes" minOccurs="0">
+				<xs:complexType>
+					<xs:sequence>
+						<xs:element name="item" type="NodeType" minOccurs="0" maxOccurs="unbounded"/>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="NodeType">
+		<xs:sequence>
+			<!-- The registered node type, "NodeAgent", "NodeApproval", "NodeSubflow", ... -->
+			<xs:element name="nodeType" type="xs:string"/>
+			<!-- Unique in the flow; the start and end nodes have fixed ids. -->
+			<xs:element name="id" type="xs:unsignedInt"/>
+			<xs:element name="name" type="xs:string"/>
+			<xs:element name="maxVisits" type="xs:unsignedInt" minOccurs="0"/>
+			<xs:element name="connections" minOccurs="0">
+				<xs:complexType>
+					<xs:sequence>
+						<!-- One link from this node: "out=1|in=1|node=5" (output pin, input pin of the target, target node id; pins 1 to 127). -->
+						<xs:element name="item" type="ConnectionType" minOccurs="0" maxOccurs="unbounded"/>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+			<!-- The canvas position, "X=10.0|Y=20.0". -->
+			<xs:element name="nodePosition" type="PositionType" minOccurs="0"/>
+			<xs:element name="properties" minOccurs="0">
+				<xs:complexType>
+					<xs:sequence>
+						<!-- One element per setting of the node type, named by the setting's key, its value as text. -->
+						<xs:any minOccurs="0" maxOccurs="unbounded" processContents="skip"/>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:simpleType name="ConnectionType">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="out=[0-9]+\|in=[0-9]+\|node=[0-9]+"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="PositionType">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="X=-?[0-9]+(\.[0-9]+)?\|Y=-?[0-9]+(\.[0-9]+)?"/>
+		</xs:restriction>
+	</xs:simpleType>
+</xs:schema>
+)rs";
+
+		struct Embedded { const char* kind; const char* text; };
+		const Embedded kEmbedded[] = {
+			{ "settings", kSettingsSchema }, { "sessions", kSessionsSchema }, { "prompts", kPromptsSchema }, { "pr-checks", kPrChecksSchema },
+			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
+			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "flow", kFlowXsd },
+		};
+
+		std::string ReadText(const std::filesystem::path& file)
+		{
+			std::ifstream stream(file, std::ios::binary);
+			std::ostringstream text;
+			text << stream.rdbuf();
+			return text.str();
+		}
+
+		// The version a schema file on disk says it is: x-rs-version in JSON, version="N" on the XSD's root; 0 when unknown.
+		int VersionOf(const std::string& text)
+		{
+			const Json parsed = Json::parse(text, nullptr, false);
+			if (parsed.is_object())
+				return parsed.value("x-rs-version", parsed.value("version", 0));
+			std::smatch match;
+			static const std::regex xsdVersion("<xs:schema[^>]*version=\"([0-9]+)\"");
+			if (std::regex_search(text, match, xsdVersion))
+				return std::stoi(match[1].str());
+			return 0;
+		}
+
+		const Json* Resolve(const Json& root, const Json& schema)
+		{
+			// Only references inside the same schema ("#/$defs/suite"): the ones these schemas use.
+			if (!schema.is_object() || !schema.contains("$ref") || !schema["$ref"].is_string())
+				return &schema;
+			const std::string reference = schema["$ref"].get<std::string>();
+			if (reference.rfind("#/", 0) != 0)
+				return &schema;
+			const Json::json_pointer pointer(reference.substr(1));
+			return root.contains(pointer) ? &root.at(pointer) : &schema;
+		}
+
+		void CollectMissing(const Json& root, const Json& schemaIn, const Json& document, const std::string& at, std::vector<std::string>& missing, int depth)
+		{
+			if (depth > 32)
+				return;
+			const Json& schema = *Resolve(root, schemaIn);
+			if (!schema.is_object())
+				return;
+			if (document.is_object())
+			{
+				for (const Json& key : schema.value("required", Json::array()))
+					if (key.is_string() && !document.contains(key.get<std::string>()))
+						missing.push_back(at + "/" + key.get<std::string>());
+				const Json properties = schema.value("properties", Json::object());
+				for (auto item = document.begin(); item != document.end(); ++item)
+				{
+					if (properties.contains(item.key()))
+						CollectMissing(root, properties[item.key()], item.value(), at + "/" + item.key(), missing, depth + 1);
+					else if (schema.contains("additionalProperties") && schema["additionalProperties"].is_object())
+						CollectMissing(root, schema["additionalProperties"], item.value(), at + "/" + item.key(), missing, depth + 1);
+				}
+			}
+			else if (document.is_array() && schema.contains("items"))
+				for (std::size_t index = 0; index < document.size(); ++index)
+					CollectMissing(root, schema["items"], document[index], at + "/" + std::to_string(index), missing, depth + 1);
+		}
+	}
+
+	const std::vector<SchemaKind>& SchemaKinds()
+	{
+		static const std::vector<SchemaKind> kinds = {
+			{ "settings", "settings.schema.json", "Every app setting by key, never a secret", { "UserData/settings.json", "Settings › Mode & Git › Export settings" } },
+			{ "sessions", "sessions.schema.json", "Sessions made by hand, the active one, each session's Code section and tabs", { "UserData/sessions.json" } },
+			{ "prompts", "prompts.schema.json", "The My PRs packet prompts per flow and the prompts sent lately", { "UserData/prompts.json" } },
+			{ "pr-checks", "pr-checks.schema.json", "PR check findings hidden or accepted, per branch", { "UserData/pr-checks.json" } },
+			{ "walkthrough", "walkthrough.schema.json", "The Walkthrough's read parts and step, per repository", { "UserData/walkthrough.json" } },
+			{ "wiki", "wiki.schema.json", "The Wiki page shown and closed folders, per repository", { "UserData/wiki.json" } },
+			{ "test-suite", "test-suite.schema.json", "Integration test suites as edited; $defs/suite is one suite file",
+				{ "UserData/test-suites.json", "<repository>/.redsquirrel/tests/*.json" } },
+			{ "static-report", "static-report.schema.json", "One run of the static checks", { "Reports/<repository>/static-*.json", "rs static --format json" } },
+			{ "packet", "packet.schema.json", "A My PRs packet as data: branch, flow, header, sections, footer", { "Reports/<repository>/packet-*.json" } },
+			{ "report-index", "report-index.schema.json", "The list of reports in a repository's Reports folder", { "Reports/<repository>/index.json" } },
+			{ "flow", "flow.xsd", "A flow file: <APACE FileType=\"RedSquirrelFlow\"> with its nodes, links and settings (XML Schema)",
+				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
+		};
+		return kinds;
+	}
+
+	const SchemaKind* FindSchemaKind(const std::string& name)
+	{
+		const std::vector<SchemaKind>& kinds = SchemaKinds();
+		const auto found = std::find_if(kinds.begin(), kinds.end(), [&name](const SchemaKind& kind) { return kind.name == name || kind.file == name; });
+		return found != kinds.end() ? &*found : nullptr;
+	}
+
+	std::string SchemaId(const std::string& kind)
+	{
+		const SchemaKind* found = FindSchemaKind(kind);
+		return ("rs-schema/" + (found != nullptr ? found->file : kind + ".schema.json"));
+	}
+
+	std::optional<std::string> SchemaText(const std::string& kind)
+	{
+		const SchemaKind* found = FindSchemaKind(kind);
+		if (found == nullptr)
+			return std::nullopt;
+		for (const Embedded& embedded : kEmbedded)
+			if (found->name == embedded.kind)
+				return std::string(embedded.text);
+		return std::nullopt;
+	}
+
+	std::string SchemaIndexJson()
+	{
+		using Ordered = nlohmann::ordered_json;   // version and description first, as a person reads it
+		Ordered kinds = Ordered::array();
+		for (const SchemaKind& kind : SchemaKinds())
+			kinds.push_back(Ordered{ { "name", kind.name }, { "file", kind.file }, { "id", "rs-schema/" + kind.file }, { "description", kind.description }, { "usedBy", kind.usedBy } });
+		Ordered files = Ordered::array();
+		for (const UserDataArea& area : UserDataAreas())
+			files.push_back(Ordered{ { "file", area.file }, { "kind", area.kind }, { "description", area.description } });
+		const Ordered index = {
+			{ "version", kSchemaSetVersion },
+			{ "description", "The schemas of RedSquirrel's files. A file names its schema in \"$schema\" (\"rs-schema/<file>\"). "
+				"Fetch one with rs schema get <kind> or the MCP tool schema." },
+			{ "kinds", kinds },
+			{ "userData", files },
+			{ "elsewhere", Ordered::array({
+				{ { "what", "Chats" }, { "where", "redsquirrel.db" }, { "why", "Kept durably by the database (conversations and their messages); not copied here." } },
+				{ { "what", "Keys and tokens" }, { "where", "SecretStore" }, { "why", "Windows Credential Manager, or memory only elsewhere; never in a file." } },
+				{ { "what", "Window layout" }, { "where", "UserData/layout.ini" }, { "why", "The docking layout, in ImGui's own format." } },
+				{ { "what", "Appearance" }, { "where", "UserData/ui.toml" }, { "why", "Theme colours and switches, read by the theme." } },
+				{ { "what", "Notebook, open tabs, recent items" }, { "where", "Autosave/<repository>/work.json" }, { "why", "Saved a few seconds after each change." } } }) },
+		};
+		return index.dump(1, '\t');
+	}
+
+	std::vector<std::filesystem::path> WriteSchemaFolder(const std::filesystem::path& folder, bool force)
+	{
+		std::vector<std::filesystem::path> written;
+		const auto writeIfOlder = [&](const std::filesystem::path& file, const std::string& text)
+		{
+			std::error_code error;
+			if (!force && std::filesystem::exists(file, error))
+			{
+				const std::string current = ReadText(file);
+				// Same text, or a newer RedSquirrel wrote it: leave it.
+				if (current == text || VersionOf(current) > VersionOf(text))
+					return;
+			}
+			std::string problem;
+			if (WriteFileAtomic(file, text, problem, false))
+				written.push_back(file);
+		};
+		writeIfOlder(folder / "index.json", SchemaIndexJson());
+		for (const SchemaKind& kind : SchemaKinds())
+			if (const std::optional<std::string> text = SchemaText(kind.name))
+				writeIfOlder(folder / kind.file, *text);
+		return written;
+	}
+
+	std::vector<std::string> MissingRequiredKeys(const Json& schema, const Json& document)
+	{
+		std::vector<std::string> missing;
+		if (!document.is_object())
+		{
+			missing.push_back("/ (not an object)");
+			return missing;
+		}
+		CollectMissing(schema, schema, document, "", missing, 0);
+		return missing;
+	}
+}

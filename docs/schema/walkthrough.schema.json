@@ -1,0 +1,24 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/walkthrough.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel walkthrough",
+	"description": "UserData/walkthrough.json. Per repository id, the parts of the Code place's Walkthrough marked read and the step shown.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/walkthrough.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["done", "at"],
+				"properties": {
+					"done": { "type": "array", "items": { "type": "string" } },
+					"at": { "type": "integer", "minimum": 0 }
+				}
+			}
+		}
+	}
+}
