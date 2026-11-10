@@ -47,6 +47,19 @@ same set ran again. The earlier sets were re-run after every round to catch regr
 | 3 | RedSquirrel | 3 | 72 | 65 (90%) | 69 (96%) |
 | all | | | 277 | 239 (86%) | 263 (95%) |
 
+Later re-runs of the same four sets (fresh index each time):
+
+| change | round1 | round2 | round3 llama | round3 RedSquirrel | all |
+| --- | --- | --- | --- | --- | --- |
+| name families on one card, 4 lines per file in text search | 56/56 | 74/74 | 71/75 | 71/72 | 272/277 |
+| whole families, log questions over more files | 56/56 | 74/74 | 75/75 | 71/72 | 276/277 |
+| forward-declared classes no longer hide calls through a variable | 56/56 | 74/74 | 75/75 | 72/72 | 277/277 |
+
+How a family counts: a meaning card stands for a family of names that share the asked words. A case passes when the
+expected name is the card's title, one of its listed variants, or any other member of its whole family (the card says
+"and N more" for those, and the chat lists them with a symbol search). The last fix was in the resolver, not the
+search: a header's "class X;" made X look like two classes, so calls through a variable of type X were dropped.
+
 Round 3's RedSquirrel set lost two cases whose "names" were gtest macro bodies (`TEST_F(Suite, Case)`). Nobody asks
 that way, so the generator now leaves them out.
 
