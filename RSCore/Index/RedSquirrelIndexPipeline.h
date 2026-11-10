@@ -77,7 +77,8 @@ namespace redsquirrel
 		// saving: called between linking and writing the links, so the progress line says which of the two runs.
 		int ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
 			const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
-			const std::function<void()>& saving = nullptr, const std::function<bool()>& cancelled = nullptr);
+			const std::function<void()>& saving = nullptr, const std::function<bool()>& cancelled = nullptr,
+			const std::function<void(int done, int total)>& linking = nullptr);
 
 		IndexStores stores;
 		const IndexSettings& settings;

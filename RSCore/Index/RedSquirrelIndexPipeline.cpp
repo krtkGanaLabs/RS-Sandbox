@@ -138,7 +138,13 @@ namespace redsquirrel
 				report("resolving", 0, static_cast<int>(codeFiles.size()));
 				run.edgesWritten = ResolveRepository(repository.id, outcome.parsed, codeFiles, fileIdByPath,
 					[&] { checkCancel(); report("graph", 0, static_cast<int>(codeFiles.size())); },
-					[&] { return (cancel != nullptr && cancel->load()); });
+					[&] { return (cancel != nullptr && cancel->load()); },
+					[&](int done, int total)
+					{
+						// How far linking has come, about every 100 files; not logged, the log keeps the phase times.
+						if (progress)
+							progress({ "resolving", done, total });
+					});
 				checkCancel();   // Stop during linking or saving: nothing half-written stays
 			}
 			else
@@ -330,7 +336,7 @@ namespace redsquirrel
 
 	int IndexPipeline::ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
 		const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
-		const std::function<void()>& saving, const std::function<bool()>& cancelled)
+		const std::function<void()>& saving, const std::function<bool()>& cancelled, const std::function<void(int done, int total)>& linking)
 	{
 		const auto started = std::chrono::steady_clock::now();
 		const auto seconds = [&started] { return (std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()).substr(0, 6)); };
@@ -366,7 +372,7 @@ namespace redsquirrel
 		std::sort(all.begin(), all.end(), [](const ParsedFile* left, const ParsedFile* right) { return left->relPath < right->relPath; });
 
 		Log(LogLevel::Info, "Linking: " + std::to_string(all.size()) + " files read back after " + seconds() + " s");
-		const ResolvedGraph graph = Resolver::Resolve(all, fileIdByPath, cancelled);
+		const ResolvedGraph graph = Resolver::Resolve(all, fileIdByPath, cancelled, linking);
 		Log(LogLevel::Info, "Linking: calls resolved after " + seconds() + " s; writing the links");
 		if (saving)
 			saving();

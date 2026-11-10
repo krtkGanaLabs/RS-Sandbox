@@ -37,7 +37,9 @@ namespace redsquirrel
 		static constexpr const char* kVersion = "7";   // raise when the rules change, so stored graphs are resolved again
 		// fileIdByPath must hold every file in the repository, so includes find their target.
 		// cancelled: asked between files; when it says yes the graph so far comes back and the caller drops it.
+		// progress: told the files done and the total about every 100 files, so a long link shows it moves.
 		static ResolvedGraph Resolve(const std::vector<const ParsedFile*>& files,
-			const std::unordered_map<std::string, std::string>& fileIdByPath, const std::function<bool()>& cancelled = nullptr);
+			const std::unordered_map<std::string, std::string>& fileIdByPath, const std::function<bool()>& cancelled = nullptr,
+			const std::function<void(int done, int total)>& progress = nullptr);
 	};
 }

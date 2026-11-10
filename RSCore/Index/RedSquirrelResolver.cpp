@@ -323,8 +323,8 @@ namespace redsquirrel
 		{
 		public:
 			Resolution(const std::vector<const ParsedFile*>& files, const std::unordered_map<std::string, std::string>& fileIdByPath,
-				const std::function<bool()>& cancelled)
-				: files(files), fileIdByPath(fileIdByPath), cancelled(cancelled)
+				const std::function<bool()>& cancelled, const std::function<void(int, int)>& progress)
+				: files(files), fileIdByPath(fileIdByPath), cancelled(cancelled), progress(progress)
 			{
 				BuildIndex();
 			}
@@ -334,8 +334,11 @@ namespace redsquirrel
 				std::size_t done = 0;
 				for (const ParsedFile* file : files)
 				{
-					if (cancelled && ++done % 16 == 0 && cancelled())
+					++done;
+					if (cancelled && done % 16 == 0 && cancelled())
 						return std::move(graph);   // Stop: the caller drops the half graph
+					if (progress && done % 100 == 0)
+						progress(static_cast<int>(done), static_cast<int>(files.size()));
 					currentFileId = fileIdByPath.at(file->relPath);
 					AddContains(*file);
 					AddIncludes(*file);
@@ -1376,6 +1379,7 @@ namespace redsquirrel
 			const std::vector<const ParsedFile*>& files;
 			const std::unordered_map<std::string, std::string>& fileIdByPath;
 			const std::function<bool()>& cancelled;
+			const std::function<void(int, int)>& progress;
 			ResolvedGraph graph;
 			std::unordered_set<std::string> edgeKeys;
 			std::string currentFileId;   // the file whose facts are being turned into edges
@@ -1413,8 +1417,9 @@ namespace redsquirrel
 	}
 
 	ResolvedGraph Resolver::Resolve(const std::vector<const ParsedFile*>& files,
-		const std::unordered_map<std::string, std::string>& fileIdByPath, const std::function<bool()>& cancelled)
+		const std::unordered_map<std::string, std::string>& fileIdByPath, const std::function<bool()>& cancelled,
+		const std::function<void(int done, int total)>& progress)
 	{
-		return Resolution(files, fileIdByPath, cancelled).Run();
+		return Resolution(files, fileIdByPath, cancelled, progress).Run();
 	}
 }
