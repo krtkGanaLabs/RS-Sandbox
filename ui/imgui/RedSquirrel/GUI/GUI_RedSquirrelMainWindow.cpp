@@ -164,6 +164,7 @@ namespace redsquirrel
 		chat.SetBackgroundTasks([this] { return BackgroundTasks(false); });
 		chat.SetOpenPicture([this](const std::string& kind, const std::string& target) { atlas.Explain(kind, target); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
+		chat.SetIndexBusy([this] { return (navigator.Index().running ? navigator.Index().Describe() : std::string()); });
 		chat.SetConversationsChanged([this] {
 			navigator.RefreshConversations();
 			if (!gitRepoId.empty())

@@ -1,4 +1,6 @@
 #include "GUI_RedSquirrelChat.h"
+
+#include "RedSquirrelLog.h"
 #include "RedSquirrelWorkState.h"
 
 #include <algorithm>
@@ -144,6 +146,28 @@ namespace redsquirrel
 		const std::string question(input.data());
 		if (question.empty() || repoId.empty())
 			return;   // while a step works, the service turns the message into a note for it
+		if (const std::string busy = indexBusy ? indexBusy() : std::string(); !busy.empty() && question.rfind("/review", 0) != 0)
+		{
+			timeline.AddNotice("Indexing is still running (" + busy + "). Ask again when it has finished: the answer needs the whole index. "
+				"Your question stays in the box.");
+			scrollToBottom = true;
+			return;
+		}
+		// Whatever goes wrong below (the database busy, a file gone) is said in the chat; it never ends the app.
+		try
+		{
+			SendChecked(question);
+		}
+		catch (const std::exception& problem)
+		{
+			Log(LogLevel::Error, std::string("Chat: ") + problem.what());
+			timeline.AddNotice(std::string("That did not work: ") + problem.what() + ". Try again in a moment.");
+			scrollToBottom = true;
+		}
+	}
+
+	void GUI_RedSquirrelChat::SendChecked(const std::string& question)
+	{
 		WorkState::Instance().RememberPrompt("chat", question);
 		if (question[0] == '/' && question.rfind("/review", 0) != 0)
 		{
@@ -206,6 +230,12 @@ namespace redsquirrel
 	{
 		if (question.empty() || !session.IsOpen())
 			return;
+		if (const std::string busy = indexBusy ? indexBusy() : std::string(); !busy.empty())
+		{   // a follow-up chip while the index is rebuilt: the same answer as Send gives
+			timeline.AddNotice("Indexing is still running (" + busy + "). Ask again when it has finished: the answer needs the whole index.");
+			scrollToBottom = true;
+			return;
+		}
 		std::fill(input.begin(), input.end(), '\0');
 		scrollToBottom = true;
 		if (conversationId.empty())
@@ -225,7 +255,15 @@ namespace redsquirrel
 		for (auto done = quickTasks.begin(); done != quickTasks.end();)   // drop the finished ones
 			done = done->wait_for(std::chrono::seconds(0)) == std::future_status::ready ? quickTasks.erase(done) : std::next(done);
 		quickTasks.push_back(std::async(std::launch::async, [this, task = std::move(task)] {
-			QuickResult result = task();
+			QuickResult result;
+			try
+			{
+				result = task();
+			}
+			catch (const std::exception& problem)
+			{   // said in the chat on the next frame instead of lost in the task
+				result = QuickResult{ "error", {}, {}, problem.what() };
+			}
 			std::scoped_lock lock(quickMutex);
 			quickResults.push_back(std::move(result));
 		}));
@@ -239,8 +277,15 @@ namespace redsquirrel
 			results.swap(quickResults);
 		}
 		for (const QuickResult& result : results)
+		try
 		{
-			if (result.kind == "meaning" && session.IsOpen())
+			if (result.kind == "error")
+			{
+				Log(LogLevel::Error, "Chat task: " + result.answer);
+				timeline.AddNotice("That did not work: " + result.answer + ". Try again in a moment.");
+				scrollToBottom = true;
+			}
+			else if (result.kind == "meaning" && session.IsOpen())
 			{
 				session.Conversations().AddMessage(result.conversationId, "meaning", result.answer);
 				if (result.conversationId != conversationId)
@@ -264,6 +309,11 @@ namespace redsquirrel
 				timeline.AddNotice("Auto chose " + result.answer + ".");
 				SendTo(result.answer, result.question);
 			}
+		}
+		catch (const std::exception& problem)
+		{
+			Log(LogLevel::Error, std::string("Chat: ") + problem.what());
+			timeline.AddNotice(std::string("That did not work: ") + problem.what() + ". Try again in a moment.");
 		}
 	}
 
@@ -1417,7 +1467,14 @@ namespace redsquirrel
 				ImGui::NewLine();
 			ImGui::PushID(static_cast<int>(next));
 			if (ChipButton(theme, (ICON_FA_ARROW_RIGHT "  " + answer.next[next]).c_str()))
-				AskOffline(answer.next[next]);
+				try
+				{
+					AskOffline(answer.next[next]);
+				}
+				catch (const std::exception& problem)
+				{
+					timeline.AddNotice(std::string("That did not work: ") + problem.what() + ". Try again in a moment.");
+				}
 			ImGui::PopID();
 		}
 
