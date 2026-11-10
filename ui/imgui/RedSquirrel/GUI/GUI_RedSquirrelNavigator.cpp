@@ -9,6 +9,7 @@
 #include <set>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <ctime>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -896,7 +897,21 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen)
 	{
-		const float indent = theme.metrics.Space(3) * static_cast<float>(depth);
+		const float step = theme.metrics.Scaled(10.0f);
+		const float indent = step * static_cast<float>(depth);
+		// A faint guide per level under each open folder, so deep rows show where they hang instead of a blank margin.
+		const auto drawGuides = [&theme, step, depth]()
+		{
+			const ImVec2 rowMin = ImGui::GetItemRectMin();
+			const ImVec2 rowMax = ImGui::GetItemRectMax();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const ImU32 colour = ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Border), 0.7f));
+			for (int level = 0; level < depth; ++level)
+			{
+				const float x = std::floor(rowMin.x + theme.metrics.Space(2) + step * static_cast<float>(level) + ImGui::GetFontSize() * 0.35f);
+				drawList->AddLine(ImVec2(x, rowMin.y), ImVec2(x, rowMax.y), colour);
+			}
+		};
 		ImGui::PushID(node.id.c_str());
 		if (node.kind == ExplorerNodeKind::File)
 		{
@@ -908,6 +923,7 @@ namespace redsquirrel
 				selectedPath = node.relPath;
 				code.Open(node.relPath);
 			}
+			drawGuides();
 			if (selected && scrollToSelected)
 			{
 				ImGui::SetScrollHereY(0.35f);
@@ -942,6 +958,7 @@ namespace redsquirrel
 			else
 				expanded.insert(node.id);
 		}
+		drawGuides();
 		ImGui::PopID();
 		if (open)
 			for (const ExplorerNode& child : node.children)

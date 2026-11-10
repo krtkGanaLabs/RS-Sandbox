@@ -4,6 +4,7 @@
 #include "GUI_RedSquirrelScreenshots.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cctype>
 #include <fstream>
 #include <sstream>
@@ -62,9 +63,14 @@ namespace redsquirrel
 			std::string name = key.substr(colon + 1);
 			if (const std::size_t at = name.find('@'); kind == "file" && at != std::string::npos)
 				name = name.substr(0, at);
-			const std::string title = kind == "note" ? NoteTitle(name) : name.substr(name.find_last_of("/:") == std::string::npos ? 0 : name.find_last_of("/:") + 1);
-			WorkState::Instance().Touch({ kind == "file" ? "file:" + name : key, kind == "file" ? "file" : kind == "note" ? "note" : "page", title,
-				kind == "file" ? name : kind == "module" ? "part" : kind == "note" ? "Atlas note" : "class or function", 0 });
+			// What the card says: a note or team page by its title, a search by its words, code by its last name.
+			const bool note = kind == "note" || kind == "team";
+			const std::string title = note ? NoteTitle(name, kind == "team") : kind == "find" ? "Search: " + name
+				: name.substr(name.find_last_of("/:") == std::string::npos ? 0 : name.find_last_of("/:") + 1);
+			const std::string type = kind == "file" ? "file" : note ? "note" : kind == "find" ? "search" : kind == "module" ? "part" : "page";
+			const std::string detail = kind == "file" ? name : kind == "module" ? "part" : kind == "note" ? "Atlas note"
+				: kind == "team" ? "Team Atlas page" : kind == "find" ? "Atlas search" : "class or function";
+			WorkState::Instance().Touch({ kind == "file" ? "file:" + name : key, type, title, detail, 0 });
 		}
 		recent.erase(std::remove(recent.begin(), recent.end(), key), recent.end());
 		recent.insert(recent.begin(), key);
@@ -167,6 +173,8 @@ namespace redsquirrel
 			modulesBytes += markdown.size();
 		if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export"))
 			ImGui::OpenPopup("##export");
+		// Wide enough for a choice and its size on one line, wherever the button sits (the right edge squeezed it).
+		ImGui::SetNextWindowSizeConstraints(ImVec2(theme.metrics.Scaled(440.0f), 0.0f), ImVec2(theme.metrics.Scaled(440.0f), FLT_MAX));
 		if (ImGui::BeginPopup("##export"))
 		{
 			if (!modulePagesAsked)
@@ -212,8 +220,8 @@ namespace redsquirrel
 					homeMessage = "Saved " + path + " (path copied).";
 				}
 				ImGui::EndDisabled();
-				ImGui::SameLine(theme.metrics.Scaled(310.0f));
-				TextDisabledWrapped("%s", size.c_str());
+				ImGui::SameLine(theme.metrics.Scaled(320.0f));
+				ImGui::TextDisabled("%s", size.c_str());
 			}
 			ImGui::Separator();
 			TextDisabledWrapped("One .md made of the pages, with a contents list. Sizes rounded up.");

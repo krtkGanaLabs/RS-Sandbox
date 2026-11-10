@@ -503,7 +503,7 @@ namespace redsquirrel
 		if (ImGui::InputTextWithHint("##atlasFind", ICON_FA_MAGNIFYING_GLASS "  Find a class, function or file", find.data(), find.size(),
 				ImGuiInputTextFlags_EnterReturnsTrue) && find[0] != '\0')
 		{
-			OpenTab(KeyForName(find.data()));   // a search starts a new tab
+			OpenTab(Key("find", find.data()));   // a search lists every match in a new tab; one click opens it
 		}
 	}
 
@@ -1066,7 +1066,7 @@ namespace redsquirrel
 			ImGui::Spacing();
 			Banner(theme, banner.tone == "thread" ? Token::Info : Token::Warning, banner.label.c_str(), banner.text.c_str());
 		}
-		if (page.kind != "overview" && page.kind != "module")
+		if (page.kind != "overview" && page.kind != "module" && page.kind != "find")   // a search page is a list to pick from: no page actions
 		{
 			ImGui::Spacing();
 			// The same bar as a file's: where to look (this page or the code in its file) on the left, the agent copy with
@@ -1078,7 +1078,10 @@ namespace redsquirrel
 				if (SegmentedControl(theme, "##symbolView", kViews, 2, &view) && view == 1)
 					GoTo(page.relPath, page.kind == "function" ? "fn:" + page.name : "code:" + std::to_string(page.line));
 			}
-			const std::string question = "Explain `" + page.name + "`: what it does, who relies on it and what to watch out for.";
+			// Offline the chat answers from the index, so the question takes a shape it knows; a model takes the longer ask.
+			const std::string question = RedSquirrelCapabilities::Chat()
+				? "Explain `" + page.name + "`: what it does, who relies on it and what to watch out for."
+				: "What does " + page.name + " do, and who relies on it?";
 			if (RedSquirrelCapabilities::ChatPanel())
 			{
 				ImGui::SameLine();

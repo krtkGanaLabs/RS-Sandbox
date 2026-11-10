@@ -183,20 +183,9 @@ namespace redsquirrel
 		status = warnings.empty() ? std::string() : warnings.front();
 		if (!flow)
 			return;
-		// A flow saved with boxes on top of each other (or never placed) opens tidied; a placed one keeps its places.
-		const auto& nodes = flow->Nodes();
-		bool overlapping = false;
-		for (std::size_t first = 0; first < nodes.size() && !overlapping; ++first)
-			for (std::size_t second = first + 1; second < nodes.size() && !overlapping; ++second)
-			{
-				const Position& a = nodes[first]->position;
-				const Position& b = nodes[second]->position;
-				const float gap = 16.0f;
-				overlapping = std::abs(a.x - b.x) < kNodeWidth + gap
-					&& std::abs(a.y - b.y) < (std::max)(NodeHeight(*nodes[first]), NodeHeight(*nodes[second])) + gap;
-			}
-		if (overlapping)
-			TidySideways(*flow);
+		// Every flow opens tidied, Start to End in columns, so it reads the same way each time; Save keeps a layout
+		// only when the person saves it, and the next open tidies it again.
+		TidySideways(*flow);
 		centerView = true;
 	}
 
