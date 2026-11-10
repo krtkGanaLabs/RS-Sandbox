@@ -623,6 +623,7 @@ namespace redsquirrel
 			plainPanel(0.0f, 0.2f);
 			// The squirrel lives in the rail now, as the Activity badge; the side bar keeps no corner for it.
 			navigator.SetCompanionHeight(standalone ? 0.0f : settings.Appearance().showMascot ? current.metrics.Scaled(52.0f + 52.0f * companionGrowth) : 0.0f);
+			navigator.SetPlaceMode(!standalone ? 0 : SeparateChat() && RedSquirrelCapabilities::ChatPanel() && chatFront ? 2 : 1);
 			timed("Explorer", [&] { navigator.Draw(current); });
 		}
 		// The autosave follows the repository: open its work, then let the panels take back what they had.

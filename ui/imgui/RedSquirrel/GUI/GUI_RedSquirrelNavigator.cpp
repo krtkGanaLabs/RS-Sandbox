@@ -921,6 +921,12 @@ namespace redsquirrel
 	void GUI_RedSquirrelNavigator::DrawFiles(const RedSquirrelTheme& theme)
 	{
 		const RepositoryRow* current = CurrentRepository();
+		if (placeMode == 2 && current != nullptr && RedSquirrelCapabilities::ChatPanel())
+		{
+			// Ask: the chats alone; the repository and branch are in the header, and picked in Code or Home.
+			DrawChats(theme);
+			return;
+		}
 		DrawWorkspace(theme);
 		DrawOpenRepositoryPopup(theme);
 		if (current != nullptr)
@@ -934,7 +940,9 @@ namespace redsquirrel
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			// Below the repository: its solution, or the chats about it. The chats and how they are kept change what
 			// the other panels show, so they sit here beside the code rather than in a tab of their own.
-			if (RedSquirrelCapabilities::ChatPanel())
+			if (placeMode != 0)
+				chatsBelow = placeMode == 2 && RedSquirrelCapabilities::ChatPanel();   // the place decides: Code the tree, Ask the chats
+			else if (RedSquirrelCapabilities::ChatPanel())
 			{
 				static const char* const kBelow[] = { ICON_FA_CUBES "  Solution", ICON_FA_COMMENTS "  Chats" };
 				int below = chatsBelow ? 1 : 0;

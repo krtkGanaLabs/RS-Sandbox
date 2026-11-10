@@ -97,6 +97,8 @@ namespace redsquirrel
 		void SetCompanion(std::function<void(ImVec2)> draw, float height) { drawCompanion = std::move(draw); companionHeight = height; }
 		void SetGoHome(std::function<void()> home) { goHome = std::move(home); }
 		void SetCompanionHeight(float height) { companionHeight = height; }
+		// Which place the side bar serves: 0 both (hosted), 1 Code (the solution tree only), 2 Ask (the chats only).
+		void SetPlaceMode(int mode) { placeMode = mode; }
 
 	private:
 		bool wantOpenRepository = false;
@@ -130,6 +132,7 @@ namespace redsquirrel
 		float footDrawnHeight = 0.0f;
 
 		NavigatorSection active = NavigatorSection::Chats;
+		int placeMode = 0;
 		std::array<bool, static_cast<size_t>(NavigatorSection::Count)> poppedOut{};
 		std::string focusWindow;
 

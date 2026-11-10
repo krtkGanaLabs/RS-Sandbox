@@ -29,8 +29,9 @@ Details live in two more files: `claude/RedSquirrel_APACE_Link.md` (how RedSquir
 | 0.9.5 | `860b134` | no white flash, Stop in linking, timings in the log, Ask while linking, many UI fixes | `json.hpp` CMake error after a folder rename; linking 20+ min on `repos_APACE` |
 | 0.9.6 | `61f4f8b` | linking without ranking hundreds of candidates (164 s → 38 s on a 4,401-file test), links saved in parts, scanner fix, CMake forgets moved paths | not yet measured on APACE |
 | 0.9.7 | `62d1c86` | PR side bar lanes, `tests/ui/pr.rsui` | Windows build not yet run |
+| 0.9.8 | `v0.9.8` | new shell: place rail, sessions with tab groups, Activity drawer and squirrel badge; PR Home · My PRs · Reviews; Tests place with static checks (18, tree-sitter), reports and exports (HTML, Markdown, SARIF, JUnit, CSV), `rs static`; repository tree only in Code | Windows build not yet run; click tests `sessions.rsui`, `tests.rsui` new |
 
-Next: 0.9.8 context recipes, PR chat, PR flows, Memory clean-up (mockups approved first). 0.10 is the APACE hook,
+Next: 0.9.9 Ask context panel, the Code place sections, the Integration test editor, Memory clean-up. 0.10 is the APACE hook,
 1.0 is the merge into `main`.
 
 ## Open issues
