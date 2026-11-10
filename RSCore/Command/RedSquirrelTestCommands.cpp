@@ -9,6 +9,7 @@
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelProvider.h"
 #include "RedSquirrelTestFlows.h"
 #include "TestBench/Support.h"
 #include "TestBench/TestRunner.h"
@@ -61,7 +62,7 @@ namespace redsquirrel
 		std::string PersonName()
 		{
 			for (const char* variable : { "USERNAME", "USER" })
-				if (const char* value = std::getenv(variable); value != nullptr && *value != '\0')
+				if (std::string value = ReadEnvironment(variable); !value.empty())
 					return value;
 			return "unknown";
 		}

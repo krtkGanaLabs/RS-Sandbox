@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include "RedSquirrelProvider.h"
 #include "RSCore.h"
 #include "RedSquirrelDescriber.h"
 #include "RedSquirrelFileMap.h"
@@ -45,7 +46,7 @@ TEST(RedSquirrelDescriber, EachSymbolOfAFileGetsOneLine)
 		for (const SymbolDescription& description : descriptions)
 		{
 			EXPECT_FALSE(description.text.empty()) << description.qualifiedName;
-			if (std::getenv("REDSQUIRREL_SHOW_DESCRIPTIONS"))
+			if (!ReadEnvironment("REDSQUIRREL_SHOW_DESCRIPTIONS").empty())
 				std::printf("%-45s %-9s %s\n", description.qualifiedName.c_str(), description.source.c_str(), description.text.c_str());
 		}
 	}
