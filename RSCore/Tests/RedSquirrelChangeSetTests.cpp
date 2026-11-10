@@ -93,6 +93,61 @@ TEST(RedSquirrelChangeSet, OverloadsStayApartAndBasesAreCompared)
 	EXPECT_EQ(Find(changes, "Axis::speed"), nullptr) << "a data member is not a change of its own";
 }
 
+TEST(RedSquirrelChangeSet, ADeclarationThatChangesWithoutItsDefinitionIsReported)
+{
+	const std::string base =
+		"class Axis\n{\npublic:\n"
+		"\tvirtual void Move(int target);\n"
+		"\tint Speed();\n"
+		"\tvoid Park(int where = 0);\n"
+		"\tstatic void Reset();\n"
+		"\tint Ready() const;\n"
+		"\tvoid Log(int value);\n"
+		"\tvoid Log(const char* text);\n"
+		"\tvoid Same(int value);\n"
+		"};\n\n"
+		"void Free(int value);\n"
+		"void Free(int value)\n{\n}\n";
+	const std::string head =
+		"class Axis\n{\npublic:\n"
+		"\tvoid Move(int target) override;\n"
+		"\tint Speed() const;\n"
+		"\tvoid Park(int where = 5);\n"
+		"\tvoid Reset();\n"
+		"\tlong Ready() const;\n"
+		"\tvoid Log(int value) noexcept;\n"
+		"\tvoid Log(const char* text);\n"
+		"\tvoid   Same(int value);\n"   // spacing only: no change
+		"};\n\n"
+		"void Free(int value, int speed);\n"
+		"void Free(int value, int speed)\n{\n}\n";
+
+	const std::vector<ChangedSymbol> changes = CompareParsedFiles("Axis.h", base, head);
+	const auto detailOf = [&](const std::string& qualifiedName) {
+		const ChangedSymbol* symbol = Find(changes, qualifiedName);
+		EXPECT_NE(symbol, nullptr) << qualifiedName;
+		if (symbol == nullptr)
+		{
+			return std::string();
+		}
+		EXPECT_EQ(symbol->change, SymbolChange::DeclarationChanged) << qualifiedName;
+		return symbol->detail;
+	};
+	EXPECT_NE(detailOf("Axis::Move").find("`override` added"), std::string::npos);
+	EXPECT_NE(detailOf("Axis::Move").find("`virtual` removed"), std::string::npos);
+	EXPECT_EQ(detailOf("Axis::Speed"), "`const` added");
+	EXPECT_EQ(detailOf("Axis::Park"), "default argument changed");
+	EXPECT_EQ(detailOf("Axis::Reset"), "`static` removed");
+	EXPECT_EQ(detailOf("Axis::Ready"), "return type `int` to `long`");
+	EXPECT_EQ(detailOf("Axis::Log"), "`noexcept` added") << "only the overload that changed";
+	EXPECT_EQ(Find(changes, "Axis::Same"), nullptr);
+
+	const ChangedSymbol* free = Find(changes, "Free");
+	ASSERT_NE(free, nullptr);
+	EXPECT_EQ(free->change, SymbolChange::SignatureChanged) << "the definition says it; the prototype is not reported twice";
+	EXPECT_EQ(std::count_if(changes.begin(), changes.end(), [](const ChangedSymbol& symbol) { return symbol.qualifiedName == "Free"; }), 1);
+}
+
 TEST(RedSquirrelChangeSet, ABranchBecomesSymbolsWithWhatTheyReach)
 {
 	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_changeset";
@@ -166,6 +221,73 @@ TEST(RedSquirrelChangeSet, ABranchBecomesSymbolsWithWhatTheyReach)
 		EXPECT_NE(BuildChangeSet(core.GetDatabase(), repository.id, repo, "no-such-branch").error, "");
 
 		std::cout << markdown;
+	}
+	RSCore::Instance().Stop();
+}
+
+TEST(RedSquirrelChangeSet, AHeaderOnlyChangeOnABranchGetsItsCallersChecked)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_changeset_declaration";
+	std::filesystem::remove_all(folder);
+	const std::filesystem::path repo = folder / "repo";
+	Write(repo / "motion" / "Park.h", "void Park(int where);\nvoid Home();\n");
+	Write(repo / "motion" / "Park.cpp", "#include \"Park.h\"\n\nvoid Park(int where)\n{\n}\n\nvoid Home()\n{\n}\n");
+	Write(repo / "motion" / "Shutdown.cpp", "#include \"Park.h\"\n\nvoid Shutdown()\n{\n\tPark(1);\n}\n");
+	Git(repo, { "init", "-q", "-b", "main" });
+	Git(repo, { "config", "user.name", "Test" });
+	Git(repo, { "config", "user.email", "test@example.com" });
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "chore: start" });
+	Git(repo, { "switch", "-q", "-c", "feature" });
+	Write(repo / "motion" / "Park.h", "void Park(int where = 0);\nvoid Home(int speed);\n");
+	Write(repo / "motion" / "Park.cpp", "#include \"Park.h\"\n\nvoid Park(int where)\n{\n}\n\nvoid Home(int speed)\n{\n}\n");
+	Git(repo, { "commit", "-q", "-am", "feat(motion): park home by default" });
+
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore::Instance().Start(settings);
+	{
+		RSCore& core = RSCore::Instance();
+		const RepositoryRecord repository = core.Repositories().Upsert("declaration", ToUtf8(repo));
+		IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+
+		const ChangeSet changeSet = BuildChangeSet(core.GetDatabase(), repository.id, repo, "main", "feature");
+		ASSERT_EQ(changeSet.error, "");
+		const ChangedSymbol* park = Find(changeSet.symbols, "Park");
+		ASSERT_NE(park, nullptr) << ChangeSetToMarkdown(changeSet);
+		EXPECT_EQ(park->change, SymbolChange::DeclarationChanged);
+		EXPECT_EQ(park->relPath, "motion/Park.h");
+		EXPECT_EQ(park->detail, "default argument changed");
+		EXPECT_TRUE(HasCheck(changeSet, "watch", "`Park` changed its declaration (default argument changed); 1 callers outside this change: `Shutdown`"))
+			<< ChangeSetToMarkdown(changeSet);
+
+		const auto homeChanges = std::count_if(changeSet.symbols.begin(), changeSet.symbols.end(),
+			[](const ChangedSymbol& symbol) { return symbol.qualifiedName == "Home"; });
+		EXPECT_EQ(homeChanges, 1) << "the definition's new parameters say it; the header's prototype is not repeated";
+		EXPECT_EQ(Find(changeSet.symbols, "Home")->change, SymbolChange::SignatureChanged);
+
+		const std::string markdown = ChangeSetToMarkdown(changeSet);
+		EXPECT_NE(markdown.find("| declaration changed (default argument changed) | `Park` function |"), std::string::npos) << markdown;
+		EXPECT_NE(markdown.find("+ void Park(int where = 0);"), std::string::npos) << markdown;
+		bool jsonHasDetail = false;
+		const Json json = ChangeSetToJson(changeSet);   // the range must outlive the loop
+		for (const Json& symbol : json["symbols"])
+		{
+			jsonHasDetail = jsonHasDetail || (symbol["change"] == "declaration changed" && symbol["detail"] == "default argument changed");
+		}
+		EXPECT_TRUE(jsonHasDetail);
+		EXPECT_TRUE(changeSet.headCheckedOut);
+		EXPECT_EQ(markdown.find("is not checked out"), std::string::npos);
+
+		// Reviewing the branch from main: said on the change set, and the renamed symbol's callers are marked.
+		Git(repo, { "switch", "-q", "main" });
+		const ChangeSet fromMain = BuildChangeSet(core.GetDatabase(), repository.id, repo, "main", "feature");
+		EXPECT_FALSE(fromMain.headCheckedOut);
+		const std::string fromMainMarkdown = ChangeSetToMarkdown(fromMain);
+		EXPECT_NE(fromMainMarkdown.find("is not checked out"), std::string::npos) << fromMainMarkdown;
+		EXPECT_NE(fromMainMarkdown.find("(from the checked-out tree)"), std::string::npos) << fromMainMarkdown;
+		const Json fromMainJson = ChangeSetToJson(fromMain);
+		EXPECT_EQ(fromMainJson["headCheckedOut"], false);
 	}
 	RSCore::Instance().Stop();
 }

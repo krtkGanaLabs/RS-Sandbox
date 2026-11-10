@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -162,6 +163,249 @@ namespace redsquirrel
 			return changed;
 		}
 
+		// ---- prototypes: a declaration can change while its definition does not --------------------------
+
+		// The ')' closing the '(' at `open`, or npos.
+		std::size_t MatchingClose(const std::string& text, std::size_t open)
+		{
+			int depth = 0;
+			for (std::size_t index = open; index < text.size(); ++index)
+			{
+				if (text[index] == '(')
+				{
+					++depth;
+				}
+				else if (text[index] == ')' && --depth == 0)
+				{
+					return index;
+				}
+			}
+			return std::string::npos;
+		}
+
+		struct DeclarationParts
+		{
+			std::set<std::string> leading;    // virtual, static, explicit, ...
+			std::string returnType;
+			std::vector<std::string> parameters;   // as written, defaults included
+			std::set<std::string> trailing;   // const, noexcept, override, final, = 0, ...
+		};
+
+		DeclarationParts SplitDeclaration(const std::string& text, const std::string& name)
+		{
+			static const std::set<std::string> leadingWords = { "virtual", "static", "explicit", "inline", "constexpr", "consteval",
+				"friend", "[[nodiscard]]" };
+			static const std::set<std::string> trailingWords = { "const", "volatile", "noexcept", "override", "final", "&", "&&" };
+
+			DeclarationParts parts;
+			// The name as a whole word followed by '(': not the same letters inside the return type (MoveResult Move()).
+			std::size_t namePosition = std::string::npos;
+			for (std::size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + 1))
+			{
+				const bool wordStart = at == 0 || !(std::isalnum(static_cast<unsigned char>(text[at - 1])) || text[at - 1] == '_');
+				const std::size_t after = text.find_first_not_of(' ', at + name.size());
+				if (wordStart && after != std::string::npos && text[after] == '(')
+				{
+					namePosition = at;
+					break;
+				}
+			}
+			const std::size_t open = text.find('(', namePosition == std::string::npos ? 0 : namePosition);
+			const std::size_t close = open == std::string::npos ? std::string::npos : MatchingClose(text, open);
+			if (close == std::string::npos)
+			{
+				parts.returnType = text;
+				return parts;
+			}
+
+			std::istringstream leadingWordsIn(text.substr(0, namePosition == std::string::npos ? open : namePosition));
+			for (std::string word; leadingWordsIn >> word;)
+			{
+				if (leadingWords.contains(word))
+				{
+					parts.leading.insert(word);
+				}
+				else
+				{
+					parts.returnType += (parts.returnType.empty() ? "" : " ") + word;
+				}
+			}
+
+			int depth = 0;
+			std::string parameter;
+			for (std::size_t index = open + 1; index < close; ++index)
+			{
+				const char letter = text[index];
+				depth += (letter == '(' || letter == '<' || letter == '{' || letter == '[') ? 1 : 0;
+				depth -= (letter == ')' || letter == '>' || letter == '}' || letter == ']') ? 1 : 0;
+				if (letter == ',' && depth == 0)
+				{
+					parts.parameters.push_back(CollapseSpaces(parameter));
+					parameter.clear();
+					continue;
+				}
+				parameter += letter;
+			}
+			if (!CollapseSpaces(parameter).empty())
+			{
+				parts.parameters.push_back(CollapseSpaces(parameter));
+			}
+
+			std::string tail = text.substr(close + 1);
+			tail = tail.substr(0, tail.find_first_of(";{"));
+			const std::size_t equals = tail.find('=');
+			if (equals != std::string::npos)
+			{
+				parts.trailing.insert("= " + CollapseSpaces(tail.substr(equals + 1)));   // = 0, = delete, = default
+				tail = tail.substr(0, equals);
+			}
+			std::istringstream trailingWordsIn(tail);
+			for (std::string word; trailingWordsIn >> word;)
+			{
+				if (trailingWords.contains(word) || word.rfind("noexcept", 0) == 0)
+				{
+					parts.trailing.insert(word);
+				}
+			}
+			return parts;
+		}
+
+		std::string WithoutDefault(const std::string& parameter)
+		{
+			int depth = 0;
+			for (std::size_t index = 0; index < parameter.size(); ++index)
+			{
+				const char letter = parameter[index];
+				depth += (letter == '(' || letter == '<' || letter == '{' || letter == '[') ? 1 : 0;
+				depth -= (letter == ')' || letter == '>' || letter == '}' || letter == ']') ? 1 : 0;
+				if (letter == '=' && depth == 0)
+				{
+					return CollapseSpaces(parameter.substr(0, index));
+				}
+			}
+			return parameter;
+		}
+
+		// "`const` added", "`virtual` removed, default argument changed", or "prototype changed".
+		std::string DeclarationDifference(const std::string& baseText, const std::string& headText, const std::string& name)
+		{
+			const DeclarationParts baseParts = SplitDeclaration(baseText, name);
+			const DeclarationParts headParts = SplitDeclaration(headText, name);
+			std::vector<std::string> notes;
+			const auto compareWords = [&](const std::set<std::string>& before, const std::set<std::string>& after) {
+				for (const std::string& word : after)
+				{
+					if (!before.contains(word))
+					{
+						notes.push_back("`" + word + "` added");
+					}
+				}
+				for (const std::string& word : before)
+				{
+					if (!after.contains(word))
+					{
+						notes.push_back("`" + word + "` removed");
+					}
+				}
+			};
+			compareWords(baseParts.leading, headParts.leading);
+			compareWords(baseParts.trailing, headParts.trailing);
+			if (baseParts.returnType != headParts.returnType)
+			{
+				notes.push_back("return type `" + baseParts.returnType + "` to `" + headParts.returnType + "`");
+			}
+			if (baseParts.parameters != headParts.parameters)
+			{
+				std::vector<std::string> baseTypes;
+				std::vector<std::string> headTypes;
+				std::transform(baseParts.parameters.begin(), baseParts.parameters.end(), std::back_inserter(baseTypes), WithoutDefault);
+				std::transform(headParts.parameters.begin(), headParts.parameters.end(), std::back_inserter(headTypes), WithoutDefault);
+				notes.push_back(baseTypes == headTypes ? "default argument changed" : "parameters changed");
+			}
+			std::string text;
+			for (const std::string& note : notes)
+			{
+				text += (text.empty() ? "" : ", ") + note;
+			}
+			return (text.empty() ? std::string("prototype changed") : text);
+		}
+
+		// Prototypes of the two sides whose text changed, matched by name (and by parameters among overloads).
+		std::vector<ChangedSymbol> CompareDeclarations(const std::string& relPath, const ParsedSide& baseSide, const ParsedSide& headSide)
+		{
+			auto collect = [](const ParsedSide& side) {
+				std::map<std::string, std::vector<const SymbolInfo*>> byName;
+				for (const SymbolInfo& symbol : side.parsed.symbols)
+				{
+					if (IsCallable(symbol.kind) && !symbol.isDefinition)
+					{
+						byName[symbol.qualifiedName].push_back(&symbol);
+					}
+				}
+				return byName;
+			};
+			const auto basePrototypes = collect(baseSide);
+			const auto headPrototypes = collect(headSide);
+
+			std::vector<ChangedSymbol> changes;
+			for (const auto& [qualifiedName, headList] : headPrototypes)
+			{
+				const auto found = basePrototypes.find(qualifiedName);
+				if (found == basePrototypes.end())
+				{
+					continue;   // a new prototype is reported with its definition
+				}
+				std::vector<const SymbolInfo*> baseLeft = found->second;
+				std::vector<const SymbolInfo*> headLeft;
+				for (const SymbolInfo* headSymbol : headList)
+				{
+					const std::string headText = BodyText(headSide, headSymbol->span);
+					const auto same = std::find_if(baseLeft.begin(), baseLeft.end(),
+						[&](const SymbolInfo* baseSymbol) { return BodyText(baseSide, baseSymbol->span) == headText; });
+					if (same != baseLeft.end())
+					{
+						baseLeft.erase(same);
+					}
+					else
+					{
+						headLeft.push_back(headSymbol);
+					}
+				}
+
+				for (const SymbolInfo* headSymbol : headLeft)
+				{
+					// One left on each side, or the overload with the same parameters.
+					const SymbolInfo* baseSymbol = nullptr;
+					if (baseLeft.size() == 1 && headLeft.size() == 1)
+					{
+						baseSymbol = baseLeft.front();
+					}
+					else
+					{
+						const auto sameKey = std::find_if(baseLeft.begin(), baseLeft.end(),
+							[&](const SymbolInfo* candidate) { return KeyOf(*candidate) == KeyOf(*headSymbol); });
+						baseSymbol = sameKey == baseLeft.end() ? nullptr : *sameKey;
+					}
+					if (baseSymbol == nullptr)
+					{
+						continue;
+					}
+					std::erase(baseLeft, baseSymbol);
+
+					const std::string baseText = CollapseSpaces(BodyText(baseSide, baseSymbol->span));
+					const std::string headText = CollapseSpaces(BodyText(headSide, headSymbol->span));
+					ChangedSymbol changed = Describe(*headSymbol, SymbolChange::DeclarationChanged, relPath);
+					changed.baseLine = baseSymbol->span.startLine;
+					changed.headLine = headSymbol->span.startLine;
+					changed.baseSignature = baseText;
+					changed.headSignature = headText;
+					changed.detail = DeclarationDifference(baseText, headText, headSymbol->name);
+					changes.push_back(std::move(changed));
+				}
+			}
+			return changes;
+		}
+
 		struct GitOutput
 		{
 			bool ok = false;
@@ -241,7 +485,14 @@ namespace redsquirrel
 					}
 					changeSet.checks.push_back({ "watch", text, symbol.qualifiedName });
 				}
-				const bool bodyOrSignature = symbol.change == SymbolChange::BodyChanged || symbol.change == SymbolChange::SignatureChanged;
+				if (symbol.change == SymbolChange::DeclarationChanged && callable)
+				{
+					changeSet.checks.push_back({ outsideCallers.empty() ? "info" : "watch", "`" + symbol.qualifiedName +
+						"` changed its declaration (" + symbol.detail + "); " + (outsideCallers.empty() ? std::string("no callers outside this change") :
+						std::to_string(outsideCallers.size()) + " callers outside this change: " + NameList(outsideCallers)), symbol.qualifiedName });
+				}
+				const bool bodyOrSignature = symbol.change == SymbolChange::BodyChanged || symbol.change == SymbolChange::SignatureChanged ||
+					symbol.change == SymbolChange::DeclarationChanged;
 				if (bodyOrSignature && !symbol.overrides.empty())
 				{
 					changeSet.checks.push_back({ "info", "`" + symbol.qualifiedName + "` is overridden in " + NameList(symbol.overrides) +
@@ -361,6 +612,7 @@ namespace redsquirrel
 		case SymbolChange::BodyChanged: return "body changed";
 		case SymbolChange::SignatureChanged: return "signature changed";
 		case SymbolChange::BasesChanged: return "bases changed";
+		case SymbolChange::DeclarationChanged: return "declaration changed";
 		}
 		return "changed";
 	}
@@ -475,6 +727,23 @@ namespace redsquirrel
 			}
 		}
 
+		// A prototype whose definition is reported here already (added, removed, new parameters) says nothing more.
+		std::set<std::string> reportedDefinitions;
+		for (const ChangedSymbol& changed : changes)
+		{
+			if (changed.change != SymbolChange::BodyChanged)
+			{
+				reportedDefinitions.insert(changed.qualifiedName);
+			}
+		}
+		for (ChangedSymbol& declaration : CompareDeclarations(relPath, baseSide, headSide))
+		{
+			if (!reportedDefinitions.contains(declaration.qualifiedName))
+			{
+				changes.push_back(std::move(declaration));
+			}
+		}
+
 		std::sort(changes.begin(), changes.end(), [](const ChangedSymbol& left, const ChangedSymbol& right) {
 			const int leftLine = left.headLine != 0 ? left.headLine : left.baseLine;
 			const int rightLine = right.headLine != 0 ? right.headLine : right.baseLine;
@@ -500,6 +769,12 @@ namespace redsquirrel
 		{
 			changeSet.error = "git could not compare " + base + " and " + head + ": " + FirstLine(mergeBase.ok ? headCommit.text : mergeBase.text);
 			return changeSet;
+		}
+		const GitOutput workingTree = Git(root, { "rev-parse", "--short", "HEAD" });
+		if (workingTree.ok)
+		{
+			changeSet.checkedOut = FirstLine(workingTree.text);
+			changeSet.headCheckedOut = changeSet.checkedOut == FirstLine(headCommit.text);
 		}
 		const std::string from = FirstLine(mergeBase.text);
 		changeSet.mergeBase = from.substr(0, 9);
@@ -561,6 +836,19 @@ namespace redsquirrel
 			}
 		}
 
+		// The header's prototype and the source's definition both changed their parameters: the definition says it.
+		std::set<std::string> newParameters;
+		for (const ChangedSymbol& symbol : changeSet.symbols)
+		{
+			if (symbol.change == SymbolChange::SignatureChanged)
+			{
+				newParameters.insert(symbol.qualifiedName);
+			}
+		}
+		std::erase_if(changeSet.symbols, [&](const ChangedSymbol& symbol) {
+			return (symbol.change == SymbolChange::DeclarationChanged && newParameters.contains(symbol.qualifiedName));
+		});
+
 		AddImpact(changeSet, database, repositoryId, options);
 		AddChecks(changeSet);
 		return changeSet;
@@ -595,6 +883,11 @@ namespace redsquirrel
 			return out.str();
 		}
 		out << changeSet.symbols.size() << " changed symbols in " << changeSet.files.size() << " files.\n\n";
+		if (!changeSet.headCheckedOut)
+		{
+			out << "The head (" << changeSet.head << ") is not checked out (" << changeSet.checkedOut
+				<< " is): callers come from the checked-out tree, so those of removed or renamed symbols may be out of date.\n\n";
+		}
 
 		if (!changeSet.symbols.empty())
 		{
@@ -602,8 +895,10 @@ namespace redsquirrel
 			for (const ChangedSymbol& symbol : changeSet.symbols)
 			{
 				const int line = symbol.headLine != 0 ? symbol.headLine : symbol.baseLine;
-				out << "| " << SymbolChangeName(symbol.change) << " | `" << symbol.qualifiedName << "` " << symbol.kind << " | "
-					<< symbol.relPath << ":" << line << " | " << symbol.callers.size() << " | "
+				out << "| " << SymbolChangeName(symbol.change) << (symbol.detail.empty() ? std::string() : " (" + symbol.detail + ")") << " | `" << symbol.qualifiedName << "` " << symbol.kind << " | "
+					<< symbol.relPath << ":" << line << " | " << symbol.callers.size()
+					<< (!changeSet.headCheckedOut && (symbol.change == SymbolChange::Removed || symbol.change == SymbolChange::SignatureChanged)
+						? " (from the checked-out tree)" : "") << " | "
 					<< (symbol.testsReaching.empty() ? std::string("–") : NameList(symbol.testsReaching, 3)) << " |\n";
 			}
 		}
@@ -630,7 +925,8 @@ namespace redsquirrel
 
 		for (const ChangedSymbol& symbol : changeSet.symbols)
 		{
-			if (symbol.change != SymbolChange::SignatureChanged || symbol.baseSignature.empty())
+			const bool showsSignature = symbol.change == SymbolChange::SignatureChanged || symbol.change == SymbolChange::DeclarationChanged;
+			if (!showsSignature || symbol.baseSignature.empty())
 			{
 				continue;
 			}
@@ -665,12 +961,15 @@ namespace redsquirrel
 				{ "headSignature", symbol.headSignature },
 				{ "baseBases", symbol.baseBases },
 				{ "headBases", symbol.headBases },
+				{ "detail", symbol.detail },
 				{ "callers", callers },
 				{ "callerPaths", CallerPathsToJson(symbol.callerPaths) },
 				{ "testsReaching", symbol.testsReaching },
 				{ "derived", symbol.derived },
 				{ "overrides", symbol.overrides },
 				{ "handsToThreads", symbol.handsToThreads },
+				{ "callersFrom", !changeSet.headCheckedOut && (symbol.change == SymbolChange::Removed || symbol.change == SymbolChange::SignatureChanged)
+					? "checked-out tree" : "head" },
 			});
 		}
 		Json checks = Json::array();
@@ -688,6 +987,8 @@ namespace redsquirrel
 			{ "base", changeSet.base },
 			{ "mergeBase", changeSet.mergeBase },
 			{ "head", changeSet.head },
+			{ "checkedOut", changeSet.checkedOut },
+			{ "headCheckedOut", changeSet.headCheckedOut },
 			{ "files", changeSet.files },
 			{ "unparsedFiles", changeSet.unparsedFiles },
 			{ "symbols", symbols },

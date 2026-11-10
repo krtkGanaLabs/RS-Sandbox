@@ -14,7 +14,9 @@ namespace redsquirrel
 	// matched symbol by symbol, and each change gets what it reaches in the index: callers, caller paths
 	// up to the tests, the class family and thread hand-overs. One construct for the PR review and the
 	// test side bar; built without a model.
-	enum class SymbolChange { Added, Removed, BodyChanged, SignatureChanged, BasesChanged };
+	// DeclarationChanged: a prototype changed while its definition did not (a default argument, const, virtual,
+	// override, noexcept, static, explicit, a return or parameter type in the header).
+	enum class SymbolChange { Added, Removed, BodyChanged, SignatureChanged, BasesChanged, DeclarationChanged };
 	const char* SymbolChangeName(SymbolChange change);   // "added", "removed", ...
 
 	struct ImpactCaller
@@ -38,6 +40,7 @@ namespace redsquirrel
 		std::string headSignature;
 		std::vector<std::string> baseBases;   // classes: what it derives from, each side
 		std::vector<std::string> headBases;
+		std::string detail;        // declaration changed: what changed, "`const` added"
 
 		// What it reaches, from the index of the checked-out tree.
 		std::vector<ImpactCaller> callers;
@@ -60,6 +63,8 @@ namespace redsquirrel
 		std::string base;        // as asked
 		std::string mergeBase;   // short commit
 		std::string head;        // short commit
+		std::string checkedOut;  // short commit of the working tree, which the index describes
+		bool headCheckedOut = true;   // false: callers of removed and renamed symbols are the checked-out tree's, not the head's
 		std::vector<ChangedSymbol> symbols;
 		std::vector<ChangeSetCheck> checks;
 		std::vector<std::string> files;          // changed C++ files that were compared
