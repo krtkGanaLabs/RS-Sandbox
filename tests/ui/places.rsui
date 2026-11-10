@@ -1,0 +1,76 @@
+# The Code place's sections (Atlas, Walkthrough, Code view, Survey, Wiki) and the Ask view's context panel.
+#   RedSquirrelApp.exe --script tests\ui\places.rsui --shots out\ui-shots-places
+# Needs a repository open; the Wiki step uses its docs folder.
+timeout 60
+wait 2
+click "Code"
+expect item "##atlasFind"
+
+# Walkthrough: the main parts as steps; Next marks a step as read.
+click "Walkthrough"
+expect text "A first tour"
+screenshot "01-walkthrough"
+click "Next step"
+expect item "Previous step"
+expect text "read · step"
+screenshot "02-walkthrough-next"
+
+# Survey: the newest whole-repository run of the Tests place; a run made there shows here.
+click "Survey"
+screenshot "03-survey-before"
+click "Tests"
+click "L0 Essentials"
+click "Run the checks"
+expect text "findings"
+click "Code"
+click "Survey"
+expect item "Open in Tests"
+expect text "Files with the most findings"
+screenshot "04-survey"
+click "Open in Tests"
+expect item "Run the checks"
+click "Code"
+
+# A file from the survey opens in the Atlas; Code view then shows it with its path.
+click "##surveyFile0"
+expect item "##atlasFind"
+click "Code view"
+expect item "##codeViewAtlas"
+wait 1
+screenshot "05-code-view"
+
+# Wiki: a folder of Markdown pages as a tree, the chosen page rendered, the guidelines pinned.
+click "Wiki"
+click "Clear"
+expect text "No wiki folder yet"
+screenshot "06-wiki-empty"
+click "##wikiFolder"
+type "docs"
+click "Set"
+expect text "pages"
+click "Use as guidelines"
+expect item "Open guidelines"
+screenshot "07-wiki"
+click "Atlas"
+expect item "##atlasFind"
+
+# Ask: the context panel beside the conversation, Copy as brief and Keep as, folded and opened again.
+click "Ask"
+click "##RedSquirrelInput"
+type "what does main call"
+press Enter
+expect text "CONTEXT FOR THIS CHAT"
+wait 2
+screenshot "08-ask-context"
+click "Copy as brief"
+expect clipboard "## Question"
+expect text "Copied"
+click "Keep as"
+expect item "Context card"
+screenshot "09-keep-as"
+press Escape
+click "##askContextHide"
+expect item "##askContextShow"
+screenshot "10-ask-folded"
+click "##askContextShow"
+expect text "CONTEXT FOR THIS CHAT"

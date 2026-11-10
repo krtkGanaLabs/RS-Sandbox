@@ -1,0 +1,1427 @@
+#include "GUI_RedSquirrelTestEditor.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelUserData.h"
+#include "imgui.h"
+#include "nlohmann/json.hpp"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		using Json = nlohmann::json;
+
+		// ---- Stub data, in one place: swap for the suite files' flows and the hook's verb catalogue when they exist. ----
+
+		IntegrationNode Node(const std::string& kind, const std::string& text, const std::string& axis = std::string(),
+			std::vector<std::pair<std::string, std::string>> properties = {})
+		{
+			IntegrationNode node;
+			node.kind = kind;
+			node.text = text;
+			node.axis = axis;
+			node.properties = std::move(properties);
+			return node;
+		}
+
+		IntegrationNode Assert(const std::string& text)
+		{
+			IntegrationNode node = Node("Assert", text);
+			node.underAnd = true;
+			return node;
+		}
+
+		std::vector<IntegrationVerb> SampleVerbs()
+		{
+			return {
+				{ "MoveAbs", "motion", "AxisBase::MoveAbs", "AxisBase.cpp" },
+				{ "MoveRel", "motion", "AxisBase::MoveRel", "AxisBase.cpp" },
+				{ "Home", "motion", "AxisBase::Home", "AxisHoming.cpp" },
+				{ "Stop", "stop", "AxisBase::Stop", "AxisBase.cpp" },
+				{ "GetState", "read", "AxisBase::GetState", "AxisBase.cpp" },
+				{ "ReadPosition", "read", "AxisBase::ActualPosition", "AxisBase.cpp" },
+				{ "SetValve", "process", "NodeValveCmd::Execute", "NodeValveCmd.cpp" },
+				{ "ClearErrors", "stop", "AxisBase::ClearChannelErrors", "AxisBase.cpp" },
+				{ "SetSimulation", "config", "Machine::SetSimulation", "Machine.cpp" },
+				{ "Retrigger", "motion", "AxisBase::Retrigger", "AxisOverlap.cpp" },
+			};
+		}
+
+		std::vector<IntegrationSuite> SampleSuites()
+		{
+			std::vector<IntegrationSuite> suites;
+			IntegrationSuite axes;
+			axes.name = "Axes · basic";
+			axes.source = "sample";
+			axes.columns = { "target", "maxMs" };
+			axes.rows = { { "0", "450" }, { "12.5", "450" }, { "150", "650" }, { "-40", "450" }, { "299.998", "800" } };
+			{
+				IntegrationTest test;
+				test.name = "Home all axes";
+				test.tags = { "motion" };
+				test.nodes = { Node("Setup", "Sim · X, Y, Z, Rz enabled", "", { { "Mode", "Sim" }, { "Requires homed", "no" } }),
+					Node("Call", "Home X, Y, Z, Rz", "X", { { "Verb", "Home" }, { "Axes", "X, Y, Z, Rz" } }),
+					Node("WaitEvent", "All axes · Done · timeout 10 s", "", { { "Event", "Done" }, { "Timeout", "10 s" } }),
+					Node("And", "4 asserts"), Assert("X.homed == true"), Assert("Y.homed == true"), Assert("Z.homed == true"), Assert("Rz.homed == true"),
+					Node("Teardown", "Clear errors") };
+				test.nodes[1].steps = { { "Call", "Home X" }, { "Call", "Home Y" }, { "Call", "Home Z" }, { "Call", "Home Rz" } };
+				test.verbs = { "Home", "GetState" };
+				test.handlers = { "AxisBase::Home", "AxisBase::GetState" };
+				test.files = { "AxisHoming.cpp", "AxisBase.cpp" };
+				axes.tests.push_back(test);
+			}
+			{
+				IntegrationTest test;
+				test.name = "MoveAbs X within tolerance";
+				test.tags = { "motion" };
+				test.nodes = { Node("Setup", "Home X · Sim", "", { { "Mode", "Sim" }, { "Requires homed", "yes" } }),
+					Node("Call", "MoveAbs X to row.target", "X", { { "Verb", "MoveAbs" }, { "Axis", "X" }, { "Target", "row.target mm" }, { "Velocity", "200 mm/s" } }),
+					Node("WaitEvent", "X · Done · timeout 3 s", "X", { { "Event", "Done" }, { "Timeout", "3 s" } }),
+					Node("And", "3 asserts"), Assert("X.position == target ±0.002"), Assert("X.state == Idle"), Assert("Move time ≤ row.maxMs"),
+					Node("Teardown", "Disable X · clear errors") };
+				test.nodes[1].steps = { { "Call", "MoveAbs" }, { "Wait", "Done" }, { "Log", "TimeProfiler mark" } };
+				test.verbs = { "MoveAbs", "GetState", "ReadPosition" };
+				test.handlers = { "AxisBase::MoveAbs", "AxisBase::GetState", "AxisBase::ActualPosition" };
+				test.files = { "AxisBase.cpp" };
+				axes.tests.push_back(test);
+			}
+			{
+				IntegrationTest test;
+				test.name = "MoveAbs Rz shortest path";
+				test.tags = { "rotative", "motion" };
+				test.nodes = { Node("Setup", "Home Rz · Sim", "", { { "Mode", "Sim" } }),
+					Node("Call", "MoveAbs Rz to 350°", "Rz", { { "Verb", "MoveAbs" }, { "Axis", "Rz" }, { "Target", "350 °" } }),
+					Node("WaitEvent", "Rz · Done", "Rz", { { "Event", "Done" }, { "Timeout", "3 s" } }),
+					Node("Call", "MoveAbs Rz to 10°", "Rz", { { "Verb", "MoveAbs" }, { "Axis", "Rz" }, { "Target", "10 °" } }),
+					Node("WaitEvent", "Rz · Done · timeout 3 s", "Rz", { { "Event", "Done" }, { "Timeout", "3 s" } }),
+					Node("And", "3 asserts"), Assert("Rz.position == 10 ±0.01"), Assert("No alarm"), Assert("Travel == +20°"),
+					Node("Teardown", "Clear errors") };
+				test.verbs = { "MoveAbs", "ReadPosition" };
+				test.handlers = { "AxisBase::MoveAbs", "AxisBase::ActualPosition" };
+				test.files = { "AxisBase.cpp", "AxisRotative.cpp" };
+				test.failsInSample = true;
+				axes.tests.push_back(test);
+			}
+			{
+				IntegrationTest test;
+				test.name = "Retrigger during active move";
+				test.tags = { "overlap", "motion" };
+				test.nodes = { Node("Setup", "Home X · Sim", "", { { "Mode", "Sim" } }),
+					Node("Call", "MoveAbs X to 100", "X", { { "Verb", "MoveAbs" }, { "Axis", "X" }, { "Target", "100 mm" } }),
+					Node("WaitEvent", "X · Busy", "X", { { "Event", "Busy" }, { "Timeout", "1 s" } }),
+					Node("Call", "Retrigger X to 40", "X", { { "Verb", "Retrigger" }, { "Axis", "X" }, { "Target", "40 mm" } }),
+					Node("WaitEvent", "X · Done · timeout 3 s", "X", { { "Event", "Done" }, { "Timeout", "3 s" } }),
+					Node("And", "2 asserts"), Assert("X.position == 40 ±0.002"), Assert("No error"),
+					Node("Teardown", "Clear errors") };
+				test.verbs = { "MoveAbs", "Retrigger" };
+				test.handlers = { "AxisBase::MoveAbs", "AxisBase::Retrigger" };
+				test.files = { "AxisBase.cpp", "AxisOverlap.cpp" };
+				axes.tests.push_back(test);
+			}
+			{
+				IntegrationTest test;
+				test.name = "Abort and recover";
+				test.tags = { "safety" };
+				test.nodes = { Node("Setup", "Home Y · Sim", "", { { "Mode", "Sim" } }),
+					Node("Call", "MoveAbs Y to 200", "Y", { { "Verb", "MoveAbs" }, { "Axis", "Y" }, { "Target", "200 mm" } }),
+					Node("Call", "Stop Y", "Y", { { "Verb", "Stop" }, { "Axis", "Y" } }),
+					Node("Call", "ClearErrors Y", "Y", { { "Verb", "ClearErrors" }, { "Axis", "Y" } }),
+					Node("Call", "Home Y", "Y", { { "Verb", "Home" }, { "Axis", "Y" } }),
+					Node("And", "2 asserts"), Assert("Y.homed == true"), Assert("No alarm"),
+					Node("Teardown", "Safe position") };
+				test.verbs = { "MoveAbs", "Stop", "ClearErrors", "Home" };
+				test.handlers = { "AxisBase::MoveAbs", "AxisBase::Stop", "AxisBase::ClearChannelErrors", "AxisBase::Home" };
+				test.files = { "AxisBase.cpp", "AxisHoming.cpp" };
+				axes.tests.push_back(test);
+			}
+			suites.push_back(axes);
+
+			IntegrationSuite process;
+			process.name = "Process nodes";
+			process.source = "sample";
+			{
+				IntegrationTest test;
+				test.name = "Valve open and close";
+				test.tags = { "valve" };
+				test.nodes = { Node("Setup", "Valve V2 · Sim", "", { { "Mode", "Sim" } }),
+					Node("Call", "SetValve V2 Open", "V2", { { "Verb", "SetValve" }, { "Valve", "V2" }, { "Command", "Open" } }),
+					Node("WaitEvent", "V2 · Opened · timeout 1 s", "V2", { { "Event", "Opened" }, { "Timeout", "1 s" } }),
+					Node("Call", "SetValve V2 Close", "V2", { { "Verb", "SetValve" }, { "Valve", "V2" }, { "Command", "Close" } }),
+					Node("And", "1 assert"), Assert("V2.state == Closed"),
+					Node("Teardown", "Close V2") };
+				test.verbs = { "SetValve" };
+				test.handlers = { "NodeValveCmd::Execute" };
+				test.files = { "NodeValveCmd.cpp" };
+				process.tests.push_back(test);
+			}
+			suites.push_back(process);
+			return suites;
+		}
+
+		// ---- End of the stub data. ----
+
+		std::uint32_t Hash(const std::string& text)
+		{
+			std::uint32_t value = 2166136261u;
+			for (const unsigned char letter : text)
+				value = (value ^ letter) * 16777619u;
+			return value;
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		std::string Stem(const std::string& path)
+		{
+			return Lower(std::filesystem::path(path).stem().string());
+		}
+
+		bool InputString(const char* id, std::string& text, const char* hint, float width = -1.0f)
+		{
+			char buffer[512];
+			const std::size_t length = (std::min)(text.size(), sizeof(buffer) - 1);
+			std::copy_n(text.data(), length, buffer);
+			buffer[length] = '\0';
+			ImGui::SetNextItemWidth(width);
+			if (!ImGui::InputTextWithHint(id, hint, buffer, sizeof(buffer)))
+				return false;
+			text = buffer;
+			return true;
+		}
+
+		Token KindTone(const std::string& kind)
+		{
+			if (kind == "Setup")
+				return Token::Info;
+			if (kind == "Call")
+				return Token::Accent;
+			if (kind == "WaitEvent")
+				return Token::Warning;
+			if (kind == "Assert")
+				return Token::Success;
+			if (kind == "And")
+				return Token::TextSecondary;
+			return Token::TextMuted;
+		}
+
+		Token StatusTone(const std::string& status)
+		{
+			if (status == "pass")
+				return Token::Success;
+			if (status == "fail")
+				return Token::Error;
+			if (status == "running")
+				return Token::Info;
+			if (status == "approval")
+				return Token::Warning;
+			return Token::TextMuted;
+		}
+
+		std::vector<std::string> Strings(const Json& list)
+		{
+			std::vector<std::string> values;
+			if (list.is_array())
+				for (const Json& item : list)
+					if (item.is_string())
+						values.push_back(item.get<std::string>());
+			return values;
+		}
+
+		// A suite as JSON (rs-schema/test-suite.schema.json, $defs/suite): TestBench's rs-testsuite files and the
+		// suites kept in UserData/test-suites.json. Tests have either "nodes" (a flow) or "steps".
+		bool SuiteFromJson(const Json& json, const std::string& fallbackName, IntegrationSuite& suite)
+		{
+			if (!json.is_object())
+				return false;
+			suite.name = json.value("name", fallbackName);
+			suite.source = json.value("source", suite.source);
+			for (const Json& item : json.value("tests", Json::array()))
+			{
+				if (!item.is_object())
+					continue;
+				IntegrationTest test;
+				test.name = item.value("name", std::string("test"));
+				test.tags = Strings(item.value("tags", Json::array()));
+				test.verbs = Strings(item.value("verbs", Json::array()));
+				test.handlers = Strings(item.value("handlers", Json::array()));
+				test.files = Strings(item.value("files", Json::array()));
+				test.failsInSample = item.value("failsInSample", false);
+				if (item.contains("nodes") && item["nodes"].is_array())
+				{
+					for (const Json& node : item["nodes"])
+						if (node.is_object())
+						{
+							IntegrationNode added = Node(node.value("kind", std::string("Call")), node.value("text", std::string()), node.value("axis", std::string()));
+							added.underAnd = node.value("underAnd", false);
+							const Json properties = node.value("properties", Json::object());
+							for (auto property = properties.begin(); properties.is_object() && property != properties.end(); ++property)
+								if (property.value().is_string())
+									added.properties.emplace_back(property.key(), property.value().get<std::string>());
+							for (const Json& step : node.value("steps", Json::array()))
+								if (step.is_object())
+									added.steps.push_back({ step.value("action", std::string()), step.value("value", std::string()) });
+							test.nodes.push_back(added);
+						}
+				}
+				else
+				{
+					test.nodes.push_back(Node("Setup", "Sim"));
+					for (const Json& step : item.value("steps", Json::array()))
+						if (step.is_object())
+						{
+							const std::string what = step.value("verb", step.value("path", step.value("text", std::string())));
+							test.nodes.push_back(Node("Call", step.value("do", std::string("step")) + (what.empty() ? "" : " " + what)));
+						}
+					test.nodes.push_back(Node("Teardown", "Clear errors"));
+				}
+				suite.tests.push_back(test);
+			}
+			if (json.contains("dataTable") && json["dataTable"].is_object())
+			{
+				suite.columns = Strings(json["dataTable"].value("columns", Json::array()));
+				for (const Json& row : json["dataTable"].value("rows", Json::array()))
+				{
+					std::vector<std::string> cells;
+					for (const Json& cell : row)
+						cells.push_back(cell.is_string() ? cell.get<std::string>() : cell.dump());
+					suite.rows.push_back(cells);
+				}
+			}
+			return true;
+		}
+
+		Json SuiteToJson(const IntegrationSuite& suite)
+		{
+			Json tests = Json::array();
+			for (const IntegrationTest& test : suite.tests)
+			{
+				Json nodes = Json::array();
+				for (const IntegrationNode& node : test.nodes)
+				{
+					Json properties = Json::object();
+					for (const auto& [key, value] : node.properties)
+						properties[key] = value;
+					Json steps = Json::array();
+					for (const IntegrationStep& step : node.steps)
+						steps.push_back({ { "action", step.action }, { "value", step.value } });
+					nodes.push_back({ { "kind", node.kind }, { "text", node.text }, { "axis", node.axis }, { "underAnd", node.underAnd },
+						{ "properties", properties }, { "steps", steps } });
+				}
+				tests.push_back({ { "name", test.name }, { "tags", test.tags }, { "nodes", nodes }, { "verbs", test.verbs }, { "handlers", test.handlers },
+					{ "files", test.files }, { "failsInSample", test.failsInSample } });
+			}
+			return { { "name", suite.name }, { "source", suite.source }, { "tests", tests },
+				{ "dataTable", { { "columns", suite.columns }, { "rows", suite.rows } } } };
+		}
+
+		bool ReadSuite(const std::filesystem::path& file, IntegrationSuite& suite)
+		{
+			std::ifstream stream(file, std::ios::binary);
+			std::ostringstream text;
+			text << stream.rdbuf();
+			suite.source = file.filename().string();
+			return (SuiteFromJson(Json::parse(text.str(), nullptr, false), file.stem().string(), suite) && !suite.tests.empty());
+		}
+
+		// An arrow from the bottom of one node to the top of the next, with right angles when they are not in line.
+		void Arrow(ImDrawList* list, ImVec2 from, ImVec2 to, ImU32 colour, float thickness, float head)
+		{
+			if (from.x == to.x)
+				list->AddLine(from, ImVec2(to.x, to.y - head), colour, thickness);
+			else
+			{
+				const float middle = (from.y + to.y) * 0.5f;
+				list->AddLine(from, ImVec2(from.x, middle), colour, thickness);
+				list->AddLine(ImVec2(from.x, middle), ImVec2(to.x, middle), colour, thickness);
+				list->AddLine(ImVec2(to.x, middle), ImVec2(to.x, to.y - head), colour, thickness);
+			}
+			list->AddTriangleFilled(ImVec2(to.x - head * 0.6f, to.y - head), ImVec2(to.x + head * 0.6f, to.y - head), to, colour);
+		}
+	}
+
+	void GUI_RedSquirrelTestEditor::SetRepository(const std::filesystem::path& folder)
+	{
+		if (folder == root)
+			return;
+		root = folder;
+		loaded = false;
+	}
+
+	void GUI_RedSquirrelTestEditor::SetBranch(const std::string& name, std::function<std::vector<std::string>()> files)
+	{
+		branch = name;
+		changedFiles = std::move(files);
+	}
+
+	void GUI_RedSquirrelTestEditor::Load()
+	{
+		loaded = true;
+		keptOnce = false;
+		suites.clear();
+		verbs = SampleVerbs();
+		std::error_code error;
+		const std::filesystem::path folder = root / ".redsquirrel" / "tests";
+		std::vector<std::filesystem::path> files;
+		for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+			if (it->path().extension() == ".json")
+				files.push_back(it->path());
+		std::sort(files.begin(), files.end());
+		for (const std::filesystem::path& file : files)
+		{
+			IntegrationSuite suite;
+			if (ReadSuite(file, suite))
+				suites.push_back(suite);
+		}
+		sample = suites.empty();
+		if (sample)
+			suites = SampleSuites();
+		// Edits made here survive a restart: the suites as last edited (UserData/test-suites.json) replace the ones of the
+		// same source, the sample suites included.
+		const Json saved = UserDataStore::Instance().At("test-suites", { "repositories", ToUtf8(root), "suites" });
+		edited = false;
+		if (saved.is_array())
+			for (const Json& item : saved)
+			{
+				IntegrationSuite kept;
+				kept.source = "sample";
+				if (!SuiteFromJson(item, "suite", kept))
+					continue;
+				const auto same = std::find_if(suites.begin(), suites.end(), [&](const IntegrationSuite& suite) { return suite.source == kept.source && suite.name == kept.name; });
+				if (same != suites.end())
+					*same = std::move(kept);
+				else if (kept.source == "sample" && sample)
+					suites.push_back(std::move(kept));
+				edited = true;
+			}
+		keptAt = -10.0;
+		suiteIndex = 0;
+		testIndex = 0;
+		nodeIndex = 0;
+		hasRun = false;
+	}
+
+	IntegrationTest* GUI_RedSquirrelTestEditor::Selected()
+	{
+		if (suites.empty())
+			return nullptr;
+		suiteIndex = std::clamp(suiteIndex, 0, static_cast<int>(suites.size()) - 1);
+		IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteIndex)];
+		if (suite.tests.empty())
+			return nullptr;
+		testIndex = std::clamp(testIndex, 0, static_cast<int>(suite.tests.size()) - 1);
+		return &suite.tests[static_cast<std::size_t>(testIndex)];
+	}
+
+	std::vector<std::pair<int, int>> GUI_RedSquirrelTestEditor::Affected() const
+	{
+		std::vector<std::pair<int, int>> affected;
+		if (!changedFiles)
+			return affected;
+		std::set<std::string> stems;
+		for (const std::string& path : changedFiles())
+			stems.insert(Stem(path));
+		for (std::size_t suite = 0; suite < suites.size(); ++suite)
+			for (std::size_t test = 0; test < suites[suite].tests.size(); ++test)
+				for (const std::string& file : suites[suite].tests[test].files)
+					if (stems.count(Stem(file)) != 0)
+					{
+						affected.push_back({ static_cast<int>(suite), static_cast<int>(test) });
+						break;
+					}
+		return affected;
+	}
+
+	GUI_RedSquirrelTestEditor::RunRecord GUI_RedSquirrelTestEditor::Plan(const std::vector<std::pair<int, int>>& tests, const std::string& label, bool real) const
+	{
+		RunRecord run;
+		run.label = label;
+		run.real = real;
+		run.tests = tests;
+		const auto isMotion = [this](const IntegrationNode& node)
+		{
+			for (const IntegrationVerb& verb : verbs)
+				if (verb.kind == "motion" && node.text.find(verb.name) != std::string::npos)
+					return true;
+			return false;
+		};
+		for (const auto& [suiteAt, testAt] : tests)
+		{
+			const IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+			run.steps.push_back({ suiteAt, testAt, -1, test.name, "info", 0, "", false });
+			int lastAssert = -1;
+			for (std::size_t index = 0; index < test.nodes.size(); ++index)
+				if (test.nodes[index].kind == "Assert")
+					lastAssert = static_cast<int>(index);
+			bool failed = false;
+			for (std::size_t index = 0; index < test.nodes.size(); ++index)
+			{
+				const IntegrationNode& node = test.nodes[index];
+				const bool motion = node.kind == "Call" && isMotion(node);
+				if (real && motion)
+					run.steps.push_back({ suiteAt, testAt, -1, "motion on " + (node.axis.empty() ? std::string("the axis") : node.axis) + " in Real",
+						"approval", 0, node.axis, false });
+				// Made-up but steady durations: the same test gives the same timings run after run.
+				const std::uint32_t spread = Hash(test.name + node.text) % 1000u;
+				int milliseconds = 1;
+				if (node.kind == "Setup")
+					milliseconds = 40 + static_cast<int>(spread % 80u);
+				else if (node.kind == "Call")
+					milliseconds = motion ? 250 + static_cast<int>(spread % 450u) : 10 + static_cast<int>(spread % 30u);
+				else if (node.kind == "WaitEvent")
+					milliseconds = 100 + static_cast<int>(spread % 350u);
+				else if (node.kind == "Teardown")
+					milliseconds = 30 + static_cast<int>(spread % 60u);
+				else if (node.kind == "And")
+					milliseconds = 0;
+				const bool fails = !real && test.failsInSample && static_cast<int>(index) == lastAssert;
+				failed = failed || fails;
+				std::string text = node.kind + " · " + node.text;
+				if (fails)
+					text += " · got +340° (long way round)";
+				run.steps.push_back({ suiteAt, testAt, static_cast<int>(index), text, real ? "planned" : fails ? "fail" : "pass", milliseconds, node.axis,
+					node.kind == "Call" || node.kind == "WaitEvent" || node.kind == "Setup" });
+			}
+			if (!real)
+				run.steps.push_back({ suiteAt, testAt, -1, std::string(failed ? "FAIL " : "PASS ") + test.name, failed ? "fail" : "pass", 0, "", false });
+		}
+		return run;
+	}
+
+	void GUI_RedSquirrelTestEditor::StartRun(const std::vector<std::pair<int, int>>& tests, const std::string& label)
+	{
+		if (mode == 1)
+		{
+			notice = "Real runs need the APACE hook (0.10). Nothing ran; Run shows the plan with an Approval before each motion.";
+			noticeWarns = true;
+			return;
+		}
+		if (tests.empty() || (hasRun && !current.finished))
+			return;
+		current = Plan(tests, label, false);
+		current.number = ++runs;
+		current.startedAt = ImGui::GetTime();
+		hasRun = true;
+		for (const auto& [suiteAt, testAt] : tests)
+			suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
+		notice = "Sim run #" + std::to_string(current.number) + " · " + label + ": simulated on stub data, no machine is touched.";
+		noticeWarns = false;
+	}
+
+	void GUI_RedSquirrelTestEditor::Tick()
+	{
+		if (!hasRun || current.finished)
+			return;
+		const double duration = 1.6;   // the stub run ticks through its steps over a moment
+		if (ImGui::GetTime() - current.startedAt < duration)
+			return;
+		current.finished = true;
+		int total = 0;
+		for (const RunStep& step : current.steps)
+			total += step.milliseconds;
+		current.seconds = total / 1000.0;
+		for (const auto& [suiteAt, testAt] : current.tests)
+		{
+			bool failed = false;
+			for (const RunStep& step : current.steps)
+				failed = failed || (step.suite == suiteAt && step.test == testAt && step.result == "fail");
+			suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = failed ? "fail" : "pass";
+		}
+	}
+
+	void GUI_RedSquirrelTestEditor::DraftFromTemplate(const IntegrationVerb& verb)
+	{
+		if (suites.empty())
+			return;
+		IntegrationTest test;
+		test.name = verb.name + " · from template";
+		test.tags = { "draft", verb.kind };
+		const bool motion = verb.kind == "motion";
+		test.nodes = { Node("Setup", "Home X · Sim", "", { { "Mode", "Sim" } }),
+			Node("Call", verb.name + " X", "X", { { "Verb", verb.name }, { "Axis", "X" } }),
+			Node("WaitEvent", motion ? "X · Done · timeout 3 s" : "X · reply · timeout 1 s", "X", { { "Event", motion ? "Done" : "Reply" } }),
+			Node("And", "2 asserts"), Assert("No alarm"), Assert("X.state == Idle"),
+			Node("Teardown", "Clear errors") };
+		test.verbs = { verb.name };
+		test.handlers = { verb.handler };
+		test.files = { verb.file };
+		IntegrationSuite& target = suites.front();
+		target.tests.push_back(test);
+		suiteIndex = 0;
+		testIndex = static_cast<int>(target.tests.size()) - 1;
+		nodeIndex = 1;
+		notice = "Added \"" + test.name + "\" to " + target.name + ". Check it in the Editor before running.";
+		noticeWarns = false;
+	}
+
+	void GUI_RedSquirrelTestEditor::Keep(bool now)
+	{
+		// Once a second, the suites as they are now; only a real change marks UserData dirty. The run state is not kept.
+		const double time = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : keptAt + 2.0;
+		if (root.empty() || !loaded || (!now && time - keptAt < 1.0))
+			return;
+		keptAt = time;
+		Json all = Json::array();
+		for (const IntegrationSuite& suite : suites)
+			all.push_back(SuiteToJson(suite));
+		if (!keptOnce)
+		{
+			keptOnce = true;
+			keptSuites = all;   // as loaded: nothing to keep until something changes
+			return;
+		}
+		if (all == keptSuites)
+			return;
+		keptSuites = all;
+		edited = true;
+		UserDataStore::Instance().SetAt("test-suites", { "repositories", ToUtf8(root) }, Json{ { "suites", all } });
+	}
+
+	void GUI_RedSquirrelTestEditor::Draw(const RedSquirrelTheme& theme)
+	{
+		if (!loaded)
+			Load();
+		Tick();
+		Keep();
+		static const char* const pages[] = { "Editor", "Run", "Coverage" };
+		SegmentedControl(theme, "##integrationPage", pages, 3, &page, theme.metrics.Scaled(330.0f));
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
+		ImGui::AlignTextToFramePadding();
+		if (sample)
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_FLASK "  Sample suites: stub data until .redsquirrel/tests holds suites. Runs are simulated.");
+		else
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu suites from .redsquirrel/tests · runs are simulated", suites.size());
+		if (edited)
+		{
+			ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
+			if (ChipButton(theme, ICON_FA_ROTATE_LEFT "  Undo all edits"))
+			{
+				// Back to the suites as shipped (the files, or the sample): the kept edits are dropped.
+				UserDataStore::Instance().SetAt("test-suites", { "repositories", ToUtf8(root) }, Json{ { "suites", Json::array() } });
+				Load();
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("The suites keep your edits in UserData/test-suites.json; this drops them");
+		}
+		ImGui::Spacing();
+		if (page == 0)
+			DrawEditor(theme);
+		else if (page == 1)
+			DrawRun(theme);
+		else
+			DrawCoverage(theme);
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawEditor(const RedSquirrelTheme& theme)
+	{
+		const float gap = theme.metrics.Scaled(12.0f);
+		const float total = ImGui::GetContentRegionAvail().x;
+		const float sideWidth = theme.metrics.Scaled(290.0f);
+		const float inspectorWidth = theme.metrics.Scaled(340.0f);
+		const float centreWidth = (std::max)(theme.metrics.Scaled(320.0f), total - sideWidth - inspectorWidth - gap * 2.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(10.0f), theme.metrics.Scaled(8.0f)));
+		if (ImGui::BeginChild("##testSets", ImVec2(sideWidth, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding))
+			DrawSets(theme);
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, gap);
+		IntegrationTest* test = Selected();
+		if (ImGui::BeginChild("##testCentre", ImVec2(centreWidth, 0.0f), ImGuiChildFlags_None))
+		{
+			if (test != nullptr)
+			{
+				IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteIndex)];
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s  ›", suite.name.c_str());
+				ImGui::SameLine();
+				ImGui::TextUnformatted(test->name.c_str());
+				const std::string dataLabel = "Data Table · " + std::to_string(suite.rows.size()) + " rows";
+				const char* tabs[] = { "Canvas", dataLabel.c_str() };
+				SegmentedControl(theme, "##centreTab", tabs, 2, &centreTab, theme.metrics.Scaled(300.0f));
+				const float runBar = theme.metrics.Scaled(132.0f);
+				const float height = (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().y - runBar);
+				if (ImGui::BeginChild("##centreBody", ImVec2(0.0f, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+				{
+					if (centreTab == 0)
+						DrawCanvas(theme, *test);
+					else
+						DrawDataTable(theme, suite);
+				}
+				ImGui::EndChild();
+				DrawRunBar(theme);
+			}
+			else
+				TextDisabledWrapped("No test in this suite yet: add one with + Test.");
+		}
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, gap);
+		if (ImGui::BeginChild("##testInspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding))
+		{
+			if (test != nullptr)
+				DrawInspector(theme, *test);
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar();
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawSets(const RedSquirrelTheme& theme)
+	{
+		SectionTitle(theme, "Test Sets");
+		static const char* const modes[] = { "Sim", "Real" };
+		if (SegmentedControl(theme, "##simReal", modes, 2, &mode, ImGui::GetContentRegionAvail().x))
+			notice.clear();
+		ImGui::Spacing();
+		InputString("##tagFilter", tagFilter, "Filter · tag or name");
+		std::string wanted = Lower(tagFilter);
+		if (wanted.rfind("tag:", 0) == 0)
+			wanted = wanted.substr(4);
+		if (!wanted.empty() && wanted[0] == '#')
+			wanted = wanted.substr(1);
+		ImGui::Spacing();
+		const float dot = theme.metrics.Scaled(14.0f);
+		for (std::size_t suiteAt = 0; suiteAt < suites.size(); ++suiteAt)
+		{
+			IntegrationSuite& suite = suites[suiteAt];
+			const std::string title = suite.name + (suite.source == "sample" ? "  (sample)" : "") + "##suite" + std::to_string(suiteAt);
+			const bool open = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize("99").x);
+			ImGui::TextDisabled("%zu", suite.tests.size());
+			if (!open)
+				continue;
+			for (std::size_t testAt = 0; testAt < suite.tests.size(); ++testAt)
+			{
+				IntegrationTest& test = suite.tests[testAt];
+				bool match = wanted.empty() || Lower(test.name).find(wanted) != std::string::npos;
+				for (const std::string& tag : test.tags)
+					match = match || Lower(tag).find(wanted) != std::string::npos;
+				if (!match)
+					continue;
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const float rowHeight = ImGui::GetTextLineHeight();
+				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
+				const bool selected = static_cast<int>(suiteAt) == suiteIndex && static_cast<int>(testAt) == testIndex;
+				if (ImGui::Selectable((test.name + "##test" + std::to_string(suiteAt) + "_" + std::to_string(testAt)).c_str(), selected))
+				{
+					suiteIndex = static_cast<int>(suiteAt);
+					testIndex = static_cast<int>(testAt);
+					nodeIndex = 0;
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s · last run: %s", test.name.c_str(), test.status.c_str());
+				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot * 0.45f, at.y + rowHeight * 0.55f), dot * 0.25f, ToU32(theme.Get(StatusTone(test.status))));
+				std::string tags;
+				for (const std::string& tag : test.tags)
+					tags += "#" + tag + "  ";
+				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", tags.c_str());
+			}
+			ImGui::TreePop();
+		}
+		ImGui::Spacing();
+		if (ChipButton(theme, ICON_FA_PLUS "  Test") && !suites.empty())
+		{
+			// A Move & Verify test from the template, to fill in.
+			IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteIndex)];
+			IntegrationTest test;
+			test.name = "New test " + std::to_string(suite.tests.size() + 1);
+			test.tags = { "draft" };
+			test.nodes = { Node("Setup", "Sim", "", { { "Mode", "Sim" } }), Node("Call", "MoveAbs X to row.target", "X", { { "Verb", "MoveAbs" }, { "Axis", "X" } }),
+				Node("WaitEvent", "X · Done · timeout 3 s", "X"), Node("And", "1 assert"), Assert("X.position == target ±0.002"), Node("Teardown", "Clear errors") };
+			test.verbs = { "MoveAbs" };
+			test.handlers = { "AxisBase::MoveAbs" };
+			test.files = { "AxisBase.cpp" };
+			suite.tests.push_back(test);
+			testIndex = static_cast<int>(suite.tests.size()) - 1;
+			nodeIndex = 0;
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("A Move & Verify test from the template, in this suite (kept in memory)");
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawCanvas(const RedSquirrelTheme& theme, IntegrationTest& test)
+	{
+		ImDrawList* list = ImGui::GetWindowDrawList();
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const float area = ImGui::GetContentRegionAvail().x;
+		const float width = (std::min)(theme.metrics.Scaled(380.0f), area - theme.metrics.Scaled(24.0f));
+		const float lineHeight = ImGui::GetTextLineHeight();
+		const float nodeHeight = lineHeight * 2.0f + theme.metrics.Scaled(16.0f);
+		const float rowGap = theme.metrics.Scaled(26.0f);
+		const float columnGap = theme.metrics.Scaled(12.0f);
+		const float centre = origin.x + area * 0.5f;
+		const float head = theme.metrics.Scaled(6.0f);
+		const ImU32 edge = ToU32(theme.Get(Token::TextMuted));
+		// The step results of the last finished run of this test, by node.
+		std::map<int, std::string> results;
+		if (hasRun && current.finished)
+			for (const RunStep& step : current.steps)
+				if (step.node >= 0 && &suites[static_cast<std::size_t>(step.suite)].tests[static_cast<std::size_t>(step.test)] == &test)
+					results[step.node] = step.result;
+		float top = origin.y + theme.metrics.Scaled(10.0f);
+		std::vector<ImVec2> ends;   // the bottoms the next node links from
+		std::size_t index = 0;
+		const auto drawNode = [&](std::size_t at, ImVec2 min, float boxWidth)
+		{
+			const IntegrationNode& node = test.nodes[at];
+			const ImVec2 max(min.x + boxWidth, min.y + nodeHeight);
+			ImGui::SetCursorScreenPos(min);
+			ImGui::PushID(static_cast<int>(at));
+			if (ImGui::InvisibleButton((node.text + "##node").c_str(), ImVec2(boxWidth, nodeHeight)))
+				nodeIndex = static_cast<int>(at);
+			const bool hovered = ImGui::IsItemHovered();
+			ImGui::PopID();
+			const bool chosen = static_cast<int>(at) == nodeIndex;
+			const float rounding = theme.metrics.Scaled(8.0f);
+			list->AddRectFilled(min, max, ToU32(theme.Get(hovered ? Token::Surface2 : Token::Surface1)), rounding);
+			list->AddRect(min, max, ToU32(theme.Get(chosen ? Token::Accent : Token::Border)), rounding, ImDrawFlags_None, chosen ? 2.0f : 1.0f);
+			list->AddRectFilled(min, ImVec2(min.x + theme.metrics.Scaled(4.0f), max.y), ToU32(theme.Get(KindTone(node.kind))), rounding, ImDrawFlags_RoundCornersLeft);
+			const ImVec4 clip(min.x, min.y, max.x - theme.metrics.Scaled(18.0f), max.y);
+			std::string kind = node.kind;
+			std::transform(kind.begin(), kind.end(), kind.begin(), [](unsigned char letter) { return static_cast<char>(std::toupper(letter)); });
+			if (!node.steps.empty())
+				kind += " · KEYWORD · " + std::to_string(node.steps.size()) + " steps";
+			const float pad = theme.metrics.Scaled(12.0f);
+			list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.82f, ImVec2(min.x + pad, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(KindTone(node.kind))),
+				kind.c_str(), nullptr, 0.0f, &clip);
+			list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(min.x + pad, min.y + theme.metrics.Scaled(8.0f) + lineHeight), ToU32(theme.Get(Token::Text)),
+				node.text.c_str(), nullptr, 0.0f, &clip);
+			if (const auto found = results.find(static_cast<int>(at)); found != results.end())
+				list->AddCircleFilled(ImVec2(max.x - theme.metrics.Scaled(10.0f), min.y + theme.metrics.Scaled(10.0f)), theme.metrics.Scaled(4.0f),
+					ToU32(theme.Get(StatusTone(found->second))));
+		};
+		while (index < test.nodes.size())
+		{
+			if (!test.nodes[index].underAnd)
+			{
+				const ImVec2 min(centre - width * 0.5f, top);
+				for (const ImVec2& from : ends)
+					Arrow(list, from, ImVec2(centre, top), edge, 1.5f, head);
+				drawNode(index, min, width);
+				ends = { ImVec2(centre, top + nodeHeight) };
+				++index;
+			}
+			else
+			{
+				// The asserts of an And side by side under it.
+				std::size_t last = index;
+				while (last < test.nodes.size() && test.nodes[last].underAnd)
+					++last;
+				const float count = static_cast<float>(last - index);
+				const float boxWidth = (std::min)(width * 0.8f, (area - theme.metrics.Scaled(24.0f) - columnGap * (count - 1.0f)) / count);
+				const float rowWidth = boxWidth * count + columnGap * (count - 1.0f);
+				float left = centre - rowWidth * 0.5f;
+				std::vector<ImVec2> bottoms;
+				for (std::size_t at = index; at < last; ++at)
+				{
+					const float middle = left + boxWidth * 0.5f;
+					for (const ImVec2& from : ends)
+						Arrow(list, from, ImVec2(middle, top), edge, 1.5f, head);
+					drawNode(at, ImVec2(left, top), boxWidth);
+					bottoms.push_back(ImVec2(middle, top + nodeHeight));
+					left += boxWidth + columnGap;
+				}
+				ends = bottoms;
+				index = last;
+			}
+			top += nodeHeight + rowGap;
+		}
+		ImGui::SetCursorScreenPos(ImVec2(origin.x, top));
+		ImGui::Dummy(ImVec2(1.0f, 1.0f));
+		std::string state = "last run: " + test.status;
+		if (hasRun && current.finished && test.status != "not run")
+			state += " · Sim · run #" + std::to_string(current.number);
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + theme.metrics.Scaled(10.0f));
+		ImGui::TextColored(ToVec4(theme.Get(StatusTone(test.status))), "%s", state.c_str());
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawDataTable(const RedSquirrelTheme& theme, IntegrationSuite& suite)
+	{
+		TextDisabledWrapped("One run per row: a test reads a cell as row.<column>, e.g. row.target.");
+		if (suite.columns.empty())
+		{
+			TextDisabledWrapped("This suite has no data table.");
+			if (ChipButton(theme, ICON_FA_PLUS "  Add a column"))
+				suite.columns.push_back("value");
+			return;
+		}
+		const int columns = static_cast<int>(suite.columns.size());
+		if (ImGui::BeginTable("##dataTable", columns + 1, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame))
+		{
+			ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(36.0f));
+			for (const std::string& column : suite.columns)
+				ImGui::TableSetupColumn(column.c_str());
+			ImGui::TableHeadersRow();
+			for (std::size_t row = 0; row < suite.rows.size(); ++row)
+			{
+				suite.rows[row].resize(suite.columns.size());
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextDisabled("%zu", row + 1);
+				for (std::size_t column = 0; column < suite.columns.size(); ++column)
+				{
+					ImGui::TableNextColumn();
+					ImGui::PushID(static_cast<int>(row * 64 + column));
+					InputString("##cell", suite.rows[row][column], "");
+					ImGui::PopID();
+				}
+			}
+			ImGui::EndTable();
+		}
+		if (ChipButton(theme, ICON_FA_PLUS "  Row"))
+			suite.rows.push_back(std::vector<std::string>(suite.columns.size()));
+		ImGui::SameLine();
+		ImGui::BeginDisabled(suite.rows.empty());
+		if (ChipButton(theme, ICON_FA_XMARK "  Last row"))
+			suite.rows.pop_back();
+		ImGui::EndDisabled();
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawInspector(const RedSquirrelTheme& theme, IntegrationTest& test)
+	{
+		SectionTitle(theme, "Inspector");
+		if (test.nodes.empty())
+		{
+			TextDisabledWrapped("This test has no nodes.");
+			return;
+		}
+		nodeIndex = std::clamp(nodeIndex, 0, static_cast<int>(test.nodes.size()) - 1);
+		IntegrationNode& node = test.nodes[static_cast<std::size_t>(nodeIndex)];
+		ImGui::TextColored(ToVec4(theme.Get(KindTone(node.kind))), "%s%s", node.kind.c_str(), node.steps.empty() ? "" : " · Keyword");
+		InputString("##nodeText", node.text, "what the node does");
+		ImGui::Spacing();
+		for (std::size_t index = 0; index < node.properties.size(); ++index)
+		{
+			auto& [name, value] = node.properties[index];
+			ImGui::PushID(static_cast<int>(index));
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", name.c_str());
+			ImGui::SameLine(theme.metrics.Scaled(120.0f));
+			InputString("##property", value, "");
+			ImGui::PopID();
+		}
+		if (node.kind == "Call")
+		{
+			ImGui::Spacing();
+			SectionTitle(theme, "Keyword steps");
+			if (node.steps.empty())
+				TextDisabledWrapped("One verb. Add steps to make it a keyword that runs them in order.");
+			int remove = -1;
+			int moveUp = -1;
+			int moveDown = -1;
+			const float buttons = theme.metrics.Scaled(118.0f);
+			for (std::size_t index = 0; index < node.steps.size(); ++index)
+			{
+				IntegrationStep& step = node.steps[index];
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("%zu", index + 1);
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", step.action.c_str());
+				ImGui::SameLine(theme.metrics.Scaled(72.0f));
+				InputString("##stepValue", step.value, "", (std::max)(theme.metrics.Scaled(60.0f), ImGui::GetContentRegionAvail().x - buttons));
+				ImGui::SameLine();
+				ImGui::BeginDisabled(index == 0);
+				if (ChipButton(theme, ICON_FA_ARROW_UP "##up"))
+					moveUp = static_cast<int>(index);
+				ImGui::EndDisabled();
+				ImGui::SameLine(0.0f, 2.0f);
+				ImGui::BeginDisabled(index + 1 == node.steps.size());
+				if (ChipButton(theme, ICON_FA_ARROW_DOWN "##down"))
+					moveDown = static_cast<int>(index);
+				ImGui::EndDisabled();
+				ImGui::SameLine(0.0f, 2.0f);
+				if (ChipButton(theme, ICON_FA_XMARK "##remove"))
+					remove = static_cast<int>(index);
+				ImGui::PopID();
+			}
+			if (moveUp > 0)
+				std::swap(node.steps[static_cast<std::size_t>(moveUp)], node.steps[static_cast<std::size_t>(moveUp - 1)]);
+			if (moveDown >= 0)
+				std::swap(node.steps[static_cast<std::size_t>(moveDown)], node.steps[static_cast<std::size_t>(moveDown + 1)]);
+			if (remove >= 0)
+				node.steps.erase(node.steps.begin() + remove);
+			if (ChipButton(theme, ICON_FA_PLUS "  Step"))
+				node.steps.push_back({ node.steps.empty() ? "Call" : "Log", node.steps.empty() ? node.text : "mark" });
+			ImGui::Spacing();
+			SectionTitle(theme, "Covers");
+			bool any = false;
+			for (const IntegrationVerb& verb : verbs)
+				if (node.text.find(verb.name) != std::string::npos)
+				{
+					ImGui::BulletText("%s · %s", verb.handler.c_str(), verb.file.c_str());
+					any = true;
+				}
+			if (!any)
+				TextDisabledWrapped("No verb of the catalogue in this call.");
+		}
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+		if (ChipButton(theme, ICON_FA_PLUS "  Assert after"))
+		{
+			IntegrationNode added = Assert("value == expected");
+			added.underAnd = node.kind == "And" || node.underAnd;
+			test.nodes.insert(test.nodes.begin() + nodeIndex + 1, added);
+			++nodeIndex;
+		}
+		ImGui::SameLine();
+		ImGui::BeginDisabled(node.kind == "Setup" || node.kind == "Teardown");
+		if (ChipButton(theme, ICON_FA_XMARK "  Remove node"))
+		{
+			test.nodes.erase(test.nodes.begin() + nodeIndex);
+			nodeIndex = (std::max)(0, nodeIndex - 1);
+		}
+		ImGui::EndDisabled();
+		TextDisabledWrapped("Changes stay in memory: the sample is not saved.");
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawRunBar(const RedSquirrelTheme& theme)
+	{
+		ImGui::Spacing();
+		if (!BeginFlatCard(theme, "##runBar"))
+		{
+			EndFlatCard();
+			return;
+		}
+		IntegrationTest* test = Selected();
+		const IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteIndex)];
+		std::string tag = Lower(tagFilter);
+		if (tag.rfind("tag:", 0) == 0)
+			tag = tag.substr(4);
+		if (!tag.empty() && tag[0] == '#')
+			tag = tag.substr(1);
+		if (tag.empty() && test != nullptr && !test->tags.empty())
+			tag = test->tags.front();
+		std::vector<std::pair<int, int>> tagged;
+		std::vector<std::pair<int, int>> whole;
+		for (std::size_t suiteAt = 0; suiteAt < suites.size(); ++suiteAt)
+			for (std::size_t testAt = 0; testAt < suites[suiteAt].tests.size(); ++testAt)
+			{
+				for (const std::string& each : suites[suiteAt].tests[testAt].tags)
+					if (!tag.empty() && Lower(each) == tag)
+					{
+						tagged.push_back({ static_cast<int>(suiteAt), static_cast<int>(testAt) });
+						break;
+					}
+				if (static_cast<int>(suiteAt) == suiteIndex)
+					whole.push_back({ static_cast<int>(suiteAt), static_cast<int>(testAt) });
+			}
+		const std::vector<std::pair<int, int>> affected = Affected();
+		const bool busy = hasRun && !current.finished;
+		ImGui::BeginDisabled(busy);
+		if (ChipButton(theme, ICON_FA_PLAY "  Run selected") && test != nullptr)
+			StartRun({ { suiteIndex, testIndex } }, "selected · " + test->name);
+		ImGui::SameLine();
+		ImGui::BeginDisabled(tagged.empty());
+		if (ChipButton(theme, ("Run tag #" + tag + " · " + std::to_string(tagged.size()) + "##runTag").c_str()))
+			StartRun(tagged, "tag #" + tag);
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		if (ChipButton(theme, ("Run suite · " + std::to_string(whole.size()) + "##runSuite").c_str()))
+			StartRun(whole, "suite " + suite.name);
+		ImGui::SameLine();
+		ImGui::BeginDisabled(affected.empty());
+		if (ChipButton(theme, ("Run affected by change · " + std::to_string(affected.size()) + "##runAffected").c_str()))
+			StartRun(affected, "affected by " + branch);
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Tests whose handlers are in the files %s changes (from its review under PR)", branch.empty() ? "the branch" : branch.c_str());
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the suites") && openTestBench)
+			openTestBench();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("TestBench: the suites, runs and statistics as they are today");
+		if (busy)
+		{
+			const float fraction = static_cast<float>((std::min)(1.0, (ImGui::GetTime() - current.startedAt) / 1.6));
+			ThinProgress(theme, fraction, "");
+		}
+		if (!notice.empty())
+			TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::TextMuted)), "%s", notice.c_str());
+		else if (mode == 1)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_HAND "  Real: runs need the APACE hook (0.10); every motion step would wait for an Approval.");
+		else
+			TextDisabledWrapped("Sim: the run is simulated on stub data and never touches a machine.");
+		EndFlatCard();
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawRun(const RedSquirrelTheme& theme)
+	{
+		RunRecord plan;
+		const RunRecord* run = nullptr;
+		if (mode == 1)
+		{
+			// Real: the plan of the selected suite with its Approvals; nothing runs until the hook is there.
+			std::vector<std::pair<int, int>> whole;
+			if (!suites.empty())
+				for (std::size_t testAt = 0; testAt < suites[static_cast<std::size_t>(suiteIndex)].tests.size(); ++testAt)
+					whole.push_back({ suiteIndex, static_cast<int>(testAt) });
+			plan = Plan(whole, "suite " + (suites.empty() ? std::string() : suites[static_cast<std::size_t>(suiteIndex)].name), true);
+			run = &plan;
+			TitleText(theme, "Plan for Real");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_HAND "  Real runs need the APACE hook (0.10). Nothing ran: this is the plan of %s, "
+				"with an Approval before every motion step. Sim never asks.", plan.label.c_str());
+		}
+		else if (!hasRun)
+		{
+			TitleText(theme, "Run");
+			TextDisabledWrapped("No run yet. Run a test, a tag or the suite from the Editor; in Sim the run is simulated on stub data.");
+			if (ChipButton(theme, ICON_FA_PLAY "  Run the suite (Sim)") && !suites.empty())
+			{
+				std::vector<std::pair<int, int>> whole;
+				for (std::size_t testAt = 0; testAt < suites[static_cast<std::size_t>(suiteIndex)].tests.size(); ++testAt)
+					whole.push_back({ suiteIndex, static_cast<int>(testAt) });
+				StartRun(whole, "suite " + suites[static_cast<std::size_t>(suiteIndex)].name);
+			}
+			return;
+		}
+		else
+		{
+			run = &current;
+			int passed = 0;
+			int failed = 0;
+			for (const auto& [suiteAt, testAt] : current.tests)
+			{
+				const std::string& status = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status;
+				passed += status == "pass";
+				failed += status == "fail";
+			}
+			const int pending = static_cast<int>(current.tests.size()) - passed - failed;
+			TitleText(theme, ("Run #" + std::to_string(current.number) + " · Sim").c_str());
+			std::string line = current.label + " · " + std::to_string(current.tests.size()) + " tests · " + std::to_string(passed) + " pass · " + std::to_string(failed) +
+				" fail · " + std::to_string(pending) + " pending";
+			if (current.finished)
+			{
+				char seconds[32];
+				std::snprintf(seconds, sizeof(seconds), " · %.1f s", current.seconds);
+				line += seconds;
+			}
+			TextDisabledWrapped("%s", line.c_str());
+			ImGui::Checkbox("Compare to baseline", &compareBaseline);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("The timing next to a baseline run (stub numbers until runs are stored)");
+		}
+		const float total = ImGui::GetContentRegionAvail().x;
+		const float logWidth = (std::max)(theme.metrics.Scaled(360.0f), total * 0.52f);
+		std::size_t visible = run->steps.size();
+		if (!run->real && !run->finished)
+			visible = static_cast<std::size_t>(static_cast<double>(run->steps.size()) * (std::min)(1.0, (ImGui::GetTime() - run->startedAt) / 1.6));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(10.0f), theme.metrics.Scaled(8.0f)));
+		if (ImGui::BeginChild("##runLog", ImVec2(logWidth, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding))
+		{
+			SectionTitle(theme, run->real ? "Planned steps" : "Step log");
+			int elapsed = 0;
+			for (std::size_t index = 0; index < visible; ++index)
+			{
+				const RunStep& step = run->steps[index];
+				elapsed += step.milliseconds;
+				ImGui::PushID(static_cast<int>(index));
+				if (step.result == "approval")
+				{
+					ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_HAND "  Approval needed · %s", step.text.c_str());
+					ImGui::Indent(theme.metrics.Scaled(22.0f));
+					ImGui::BeginDisabled();
+					ChipButton(theme, "Approve this step");
+					ImGui::SameLine();
+					ChipButton(theme, "Skip test");
+					ImGui::EndDisabled();
+					ImGui::Unindent(theme.metrics.Scaled(22.0f));
+				}
+				else if (step.node < 0 && step.result == "info")
+				{
+					ImGui::Spacing();
+					ImGui::TextUnformatted((ICON_FA_FLASK "  " + step.text).c_str());
+				}
+				else
+				{
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%02d:%06.3f", elapsed / 60000, (elapsed % 60000) / 1000.0);
+					ImGui::SameLine();
+					const char* icon = step.result == "pass" ? ICON_FA_CIRCLE_CHECK : step.result == "fail" ? ICON_FA_CIRCLE_XMARK : ICON_FA_CIRCLE;
+					ImGui::TextColored(ToVec4(theme.Get(StatusTone(step.result))), "%s", icon);
+					ImGui::SameLine();
+					if (step.milliseconds > 1)
+						ImGui::Text("%s · %d ms", step.text.c_str(), step.milliseconds);
+					else
+						ImGui::TextUnformatted(step.text.c_str());
+				}
+				ImGui::PopID();
+			}
+			if (visible < run->steps.size())
+				TextDisabledWrapped(ICON_FA_SPINNER "  running...");
+		}
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
+		if (ImGui::BeginChild("##runSide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding))
+		{
+			// The grid: a row per test, a column per axis it moves; pass, fail, still running or not applicable.
+			SectionTitle(theme, "Results · test × axis");
+			std::vector<std::string> axes;
+			for (const RunStep& step : run->steps)
+				if (!step.axis.empty() && std::find(axes.begin(), axes.end(), step.axis) == axes.end())
+					axes.push_back(step.axis);
+			if (axes.empty())
+				TextDisabledWrapped("No axis in these tests.");
+			else if (ImGui::BeginTable("##resultsGrid", static_cast<int>(axes.size()) + 1, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+			{
+				ImGui::TableSetupColumn("Test", ImGuiTableColumnFlags_WidthStretch);
+				for (const std::string& axis : axes)
+					ImGui::TableSetupColumn(axis.c_str(), ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(40.0f));
+				ImGui::TableHeadersRow();
+				for (const auto& [suiteAt, testAt] : run->tests)
+				{
+					const IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(test.name.c_str());
+					for (const std::string& axis : axes)
+					{
+						ImGui::TableNextColumn();
+						bool uses = false;
+						for (const IntegrationNode& node : test.nodes)
+							uses = uses || node.axis == axis;
+						if (!uses)
+							ImGui::TextDisabled("—");
+						else if (run->real)
+							ImGui::TextDisabled(ICON_FA_CIRCLE);
+						else if (test.status == "pass")
+							ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK);
+						else if (test.status == "fail")
+							ImGui::TextColored(ToVec4(theme.Get(Token::Error)), ICON_FA_XMARK);
+						else
+							ImGui::TextColored(ToVec4(theme.Get(Token::Info)), "...");
+					}
+				}
+				ImGui::EndTable();
+			}
+			ImGui::Spacing();
+			SectionTitle(theme, compareBaseline && !run->real ? "Timing · per step, against the baseline" : "Timing · per step");
+			DrawTiming(theme, *run);
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar();
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawTiming(const RedSquirrelTheme& theme, const RunRecord& run)
+	{
+		std::vector<const RunStep*> rows;
+		for (const RunStep& step : run.steps)
+			if (step.timed && (run.real || run.finished))
+				rows.push_back(&step);
+		if (rows.empty())
+		{
+			TextDisabledWrapped(run.finished || run.real ? "No timed step." : "The chart shows when the run ends.");
+			return;
+		}
+		int most = 1;
+		for (const RunStep* step : rows)
+			most = (std::max)(most, step->milliseconds);
+		const auto baseline = [](const RunStep& step)
+		{
+			return (static_cast<int>(step.milliseconds * (0.82 + static_cast<double>(Hash(step.text) % 26u) / 100.0)));
+		};
+		const bool against = compareBaseline && !run.real;   // a plan has no timing of its own to compare
+		if (against)
+			for (const RunStep* step : rows)
+				most = (std::max)(most, baseline(*step));
+		ImDrawList* list = ImGui::GetWindowDrawList();
+		const float labelWidth = theme.metrics.Scaled(170.0f);
+		const float rowHeight = ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float barSpace = (std::max)(theme.metrics.Scaled(60.0f), width - labelWidth - theme.metrics.Scaled(90.0f));
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImGui::Dummy(ImVec2(width, rowHeight * static_cast<float>(rows.size()) + theme.metrics.Scaled(4.0f)));
+		int slower = 0;
+		for (std::size_t index = 0; index < rows.size(); ++index)
+		{
+			const RunStep& step = *rows[index];
+			const float y = origin.y + rowHeight * static_cast<float>(index);
+			const ImVec4 clip(origin.x, y, origin.x + labelWidth - theme.metrics.Scaled(8.0f), y + rowHeight);
+			list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.9f, ImVec2(origin.x, y + 2.0f), ToU32(theme.Get(Token::TextSecondary)), step.text.c_str(), nullptr, 0.0f, &clip);
+			const float x = origin.x + labelWidth;
+			const float length = barSpace * static_cast<float>(step.milliseconds) / static_cast<float>(most);
+			const Token tone = step.text.rfind("Call", 0) == 0 ? Token::Accent : step.text.rfind("WaitEvent", 0) == 0 ? Token::Warning : Token::Info;
+			list->AddRectFilled(ImVec2(x, y + rowHeight * 0.2f), ImVec2(x + (std::max)(2.0f, length), y + rowHeight * (against ? 0.55f : 0.8f)), ToU32(theme.Get(tone)), 3.0f);
+			std::string number = std::to_string(step.milliseconds) + " ms";
+			if (against)
+			{
+				const int before = baseline(step);
+				const float baseLength = barSpace * static_cast<float>(before) / static_cast<float>(most);
+				list->AddRectFilled(ImVec2(x, y + rowHeight * 0.62f), ImVec2(x + (std::max)(2.0f, baseLength), y + rowHeight * 0.85f), ToU32(theme.Get(Token::TextMuted)), 2.0f);
+				const int delta = step.milliseconds - before;
+				number += (delta >= 0 ? " +" : " ") + std::to_string(delta);
+				slower += delta > before / 10 ? 1 : 0;
+			}
+			list->AddText(ImVec2(x + (std::max)(length, against ? barSpace * static_cast<float>(baseline(step)) / static_cast<float>(most) : 0.0f) + 6.0f, y + 1.0f),
+				ToU32(theme.Get(Token::TextMuted)), number.c_str());
+		}
+		if (against)
+			TextDisabledWrapped("Bars: this run, the baseline under it (grey). %d steps over 10%% slower than the baseline.", slower);
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawCoverage(const RedSquirrelTheme& theme)
+	{
+		std::map<std::string, int> testsPerVerb;
+		std::set<std::string> handlersReached;
+		for (const IntegrationSuite& suite : suites)
+			for (const IntegrationTest& test : suite.tests)
+			{
+				for (const std::string& verb : test.verbs)
+					++testsPerVerb[verb];
+				handlersReached.insert(test.handlers.begin(), test.handlers.end());
+			}
+		std::vector<const IntegrationVerb*> untested;
+		int verbsReached = 0;
+		std::set<std::string> handlers;
+		for (const IntegrationVerb& verb : verbs)
+		{
+			handlers.insert(verb.handler);
+			if (testsPerVerb.count(verb.name) != 0)
+				++verbsReached;
+			else
+				untested.push_back(&verb);
+		}
+		int reachedOfCatalogue = 0;
+		for (const std::string& handler : handlers)
+			reachedOfCatalogue += handlersReached.count(handler) != 0 ? 1 : 0;
+		const std::vector<std::string> changed = changedFiles ? changedFiles() : std::vector<std::string>();
+		const std::vector<std::pair<int, int>> affected = Affected();
+
+		TitleText(theme, "Coverage and impact");
+		TextDisabledWrapped("From the tests' verbs and the handlers they reach%s; no instrumentation.", sample ? " (sample data and a stub verb table)" : "");
+		ImGui::Spacing();
+		struct Tile { std::string value; const char* label; Token tone; };
+		const Tile tiles[] = {
+			{ std::to_string(verbsReached) + " / " + std::to_string(verbs.size()), "verbs with a test", Token::Accent },
+			{ std::to_string(reachedOfCatalogue) + " / " + std::to_string(handlers.size()), "handlers reached", Token::Success },
+			{ std::to_string(affected.size()), "tests affected by the branch", Token::Info },
+			{ std::to_string(untested.size()), "untested handlers", untested.empty() ? Token::TextMuted : Token::Warning },
+		};
+		const float gap = theme.metrics.Scaled(10.0f);
+		const float tileWidth = theme.metrics.Scaled(190.0f);
+		const float tileHeight = theme.metrics.Scaled(58.0f);
+		for (int index = 0; index < 4; ++index)
+		{
+			if (index > 0)
+				ImGui::SameLine(0.0f, gap);
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			ImGui::Dummy(ImVec2(tileWidth, tileHeight));
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(10.0f));
+			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(10.0f));
+			list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.5f, ImVec2(at.x + gap, at.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(tiles[index].tone)),
+				tiles[index].value.c_str());
+			list->AddText(ImVec2(at.x + gap, at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(7.0f)), ToU32(theme.Get(Token::TextMuted)), tiles[index].label);
+		}
+		ImGui::Spacing();
+		const float total = ImGui::GetContentRegionAvail().x;
+		const float leftWidth = (std::max)(theme.metrics.Scaled(420.0f), total * 0.52f);
+		if (ImGui::BeginChild("##coverageVerbs", ImVec2(leftWidth, 0.0f), ImGuiChildFlags_None))
+		{
+			SectionTitle(theme, "Verbs and handlers");
+			if (ImGui::BeginTable("##verbTable", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+			{
+				ImGui::TableSetupColumn("Verb", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+				ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthStretch, 0.7f);
+				ImGui::TableSetupColumn("Handler", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+				ImGui::TableSetupColumn("Tests", ImGuiTableColumnFlags_WidthStretch, 0.5f);
+				ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+				ImGui::TableHeadersRow();
+				for (const IntegrationVerb& verb : verbs)
+				{
+					const int count = testsPerVerb.count(verb.name) != 0 ? testsPerVerb[verb.name] : 0;
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(verb.name.c_str());
+					ImGui::TableNextColumn();
+					ImGui::TextColored(ToVec4(theme.Get(verb.kind == "motion" ? Token::Warning : Token::TextMuted)), "%s", verb.kind.c_str());
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(verb.handler.c_str());
+					ImGui::TableNextColumn();
+					ImGui::Text("%d", count);
+					ImGui::TableNextColumn();
+					if (count > 0)
+						ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  reached");
+					else
+						ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_CIRCLE "  not reached");
+				}
+				ImGui::EndTable();
+			}
+		}
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(14.0f));
+		if (ImGui::BeginChild("##coverageSide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		{
+			if (BeginFlatCard(theme, "##affected"))
+			{
+				ImGui::PushTextWrapPos(0.0f);   // the card's sentences use its whole width
+				SectionTitle(theme, ICON_FA_CODE_BRANCH "  Tests affected by the branch");
+				if (changed.empty())
+					TextDisabledWrapped("No changed files known for %s yet. Build its review under PR, then come back.", branch.empty() ? "this branch" : branch.c_str());
+				else if (affected.empty())
+					TextDisabledWrapped("None of the tests reaches the %zu changed files of %s.", changed.size(), branch.c_str());
+				else
+				{
+					TextDisabledWrapped("%zu changed files of %s reach these tests:", changed.size(), branch.c_str());
+					for (const auto& [suiteAt, testAt] : affected)
+					{
+						const IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+						ImGui::TextColored(ToVec4(theme.Get(StatusTone(test.status))), ICON_FA_CIRCLE);
+						ImGui::SameLine();
+						ImGui::Text("%s · %s", test.name.c_str(), test.status.c_str());
+					}
+					if (ChipButton(theme, ICON_FA_PLAY "  Run these · Sim"))
+					{
+						const int before = mode;
+						mode = 0;
+						StartRun(affected, "affected by " + branch);
+						mode = before;
+						page = 1;
+					}
+				}
+				ImGui::PopTextWrapPos();
+			}
+			EndFlatCard();
+			ImGui::Spacing();
+			if (BeginFlatCard(theme, "##untested"))
+			{
+				ImGui::PushTextWrapPos(0.0f);
+				SectionTitle(theme, "Untested handlers");
+				if (untested.empty())
+					TextDisabledWrapped("Every verb of the table has a test.");
+				for (const IntegrationVerb* verb : untested)
+				{
+					ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_CIRCLE);
+					ImGui::SameLine();
+					ImGui::Text("%s · %s", verb->handler.c_str(), verb->name.c_str());
+				}
+				if (!untested.empty())
+				{
+					ImGui::Spacing();
+					const IntegrationVerb& next = *untested.front();
+					TextDisabledWrapped("Template for %s: Setup Sim → Call %s X → WaitEvent → And[no alarm, state Idle] → Teardown.", next.handler.c_str(), next.name.c_str());
+					if (ChipButton(theme, ICON_FA_FILE_CIRCLE_PLUS "  Draft a test from template"))
+						DraftFromTemplate(next);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Adds the drafted test to %s, in memory", suites.empty() ? "the first suite" : suites.front().name.c_str());
+				}
+				if (!notice.empty() && notice.rfind("Added", 0) == 0)
+					TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", notice.c_str());
+				ImGui::PopTextWrapPos();
+			}
+			EndFlatCard();
+		}
+		ImGui::EndChild();
+	}
+}

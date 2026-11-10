@@ -101,6 +101,7 @@ namespace redsquirrel
 #endif
 		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
+		AddSchemaCommands(*commands);   // the schemas of the files, the same as rs schema
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
 			if (key == "log_detail" && activity)   // the rest is read where it is used
 				activity->SetDetail(ActivityDetailFrom(value));

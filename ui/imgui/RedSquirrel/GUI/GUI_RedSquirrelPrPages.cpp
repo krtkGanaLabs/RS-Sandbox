@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelReviewPanel.h"
 
 #include <algorithm>
+#include <ctime>
 
 #include "GUI_RedSquirrelMarkdown.h"
 #include "RedSquirrelMarkdown.h"
@@ -8,6 +9,9 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelReportFiles.h"
+#include "RedSquirrelUserData.h"
 #include "imgui.h"
 
 namespace redsquirrel
@@ -41,6 +45,32 @@ namespace redsquirrel
 				data->Buf = text->data();
 			}
 			return 0;
+		}
+
+		std::string LocalTime(const char* format)
+		{
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char text[32];
+			std::strftime(text, sizeof(text), format, &local);
+			return text;
+		}
+
+		// A packet flow's edited prompt (UserData/prompts.json); empty when the built-in one is used.
+		std::string SavedPrompt(const char* flow, const char* part)
+		{
+			const Json saved = UserDataStore::Instance().At("prompts", { "packets", flow, part });
+			return saved.is_string() ? saved.get<std::string>() : std::string();
+		}
+
+		void SavePrompt(const char* flow, const char* part, const std::string& text)
+		{
+			UserDataStore::Instance().SetAt("prompts", { "packets", flow, part }, text);
 		}
 
 		bool PromptBox(const char* id, std::string& text, float height)
@@ -289,25 +319,49 @@ namespace redsquirrel
 			ImGui::EndChild();
 			return;
 		}
-		static const char* const flowNames[] = { kFlows[0].name, kFlows[1].name, kFlows[2].name, kFlows[3].name };
-		SegmentedControl(theme, "##packetFlow", flowNames, 4, &packetFlow);
-		if (packetPromptsFor != packetFlow)
+		const auto loadPrompts = [this]
 		{
+			if (packetPromptsFor == packetFlow)
+				return;
 			packetPromptsFor = packetFlow;
-			const std::string key = "packet_prompt_" + std::to_string(packetFlow);
-			const std::string savedHeader = RedSquirrelCapabilities::Setting(key + "_header");
-			const std::string savedFooter = RedSquirrelCapabilities::Setting(key + "_footer");
+			const std::string savedHeader = SavedPrompt(kFlows[packetFlow].name, "header");
+			const std::string savedFooter = SavedPrompt(kFlows[packetFlow].name, "footer");
 			packetHeader = savedHeader.empty() ? kFlows[packetFlow].header : savedHeader;
 			packetFooter = savedFooter.empty() ? kFlows[packetFlow].footer : savedFooter;
+		};
+		static const char* const pages[] = { ICON_FA_BOX_OPEN "  Packet", ICON_FA_LIST_CHECK "  Checks" };
+		SegmentedControl(theme, "##myPrPage", pages, 2, &myPrPage, theme.metrics.Scaled(280.0f));
+		ImGui::Spacing();
+		if (myPrPage == 1)
+		{
+			// The checks on the lines this change touched; the copy wraps what is left in the packet flow's prompts.
+			loadPrompts();
+			TextDisabledWrapped("Copy wraps the findings in the %s prompts of the packet.", kFlows[packetFlow].name);
+			prChecks.Draw(theme, branch, found->second.report, &packetHeader, &packetFooter);
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
+			ImGui::EndChild();
+			return;
 		}
+		static const char* const flowNames[] = { kFlows[0].name, kFlows[1].name, kFlows[2].name, kFlows[3].name };
+		SegmentedControl(theme, "##packetFlow", flowNames, 4, &packetFlow);
+		loadPrompts();
+		// Kept under Tests › Reports, where it opens again read-only and can be imported on another PC.
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
+		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export packet (JSON)"))
+			ExportPacket(found->second, branch, snapshot.base, true);
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export packet (Markdown)"))
+			ExportPacket(found->second, branch, snapshot.base, false);
+		if (!exportNotice.empty())
+			TextDisabledWrapped("%s", exportNotice.c_str());
 		ImGui::Spacing();
 		const float promptHeight = ImGui::GetTextLineHeight() * 3.2f;
-		const std::string key = "packet_prompt_" + std::to_string(packetFlow);
+		const char* const flowName = kFlows[packetFlow].name;
 		if (BeginFlatCard(theme, "##packetHeader"))
 		{
 			ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), ICON_FA_ARROW_UP "  Header prompt");
 			if (PromptBox("##header", packetHeader, promptHeight))
-				RedSquirrelCapabilities::SetSetting(key + "_header", packetHeader);
+				SavePrompt(flowName, "header", packetHeader);
 		}
 		EndFlatCard();
 		ImGui::Spacing();
@@ -332,7 +386,7 @@ namespace redsquirrel
 		{
 			ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), ICON_FA_ARROW_DOWN "  Footer prompt");
 			if (PromptBox("##footer", packetFooter, promptHeight))
-				RedSquirrelCapabilities::SetSetting(key + "_footer", packetFooter);
+				SavePrompt(flowName, "footer", packetFooter);
 		}
 		EndFlatCard();
 		ImGui::Spacing();
@@ -341,11 +395,30 @@ namespace redsquirrel
 		ImGui::SameLine();
 		if (ChipButton(theme, ICON_FA_ROTATE_LEFT "  Reset prompts"))
 		{
-			RedSquirrelCapabilities::SetSetting(key + "_header", "");
-			RedSquirrelCapabilities::SetSetting(key + "_footer", "");
+			SavePrompt(flowName, "header", "");
+			SavePrompt(flowName, "footer", "");
 			packetPromptsFor = -1;
 		}
+
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 		ImGui::EndChild();
+	}
+
+	void GUI_RedSquirrelReviewPanel::ExportPacket(const ReviewData& data, const std::string& branch, const std::string& base, bool asJson)
+	{
+		const std::filesystem::path folder = reportsFolder ? reportsFolder() : DefaultDataFolder() / "Reports" / "unnamed";
+		std::vector<std::pair<std::string, std::string>> sections;
+		for (int section = 0; section < 4; ++section)
+			sections.emplace_back(kSections[section], PacketMarkdown(data, branch, section, false));
+		const Json packet = PacketDocument(branch, base, kFlows[packetFlow].name, packetHeader, sections, packetFooter, LocalTime("%Y-%m-%d %H:%M"));
+		const std::filesystem::path file = folder / ("packet-" + LocalTime("%Y%m%d-%H%M%S") + (asJson ? ".json" : ".md"));
+		std::string error;
+		if (WriteFileAtomic(file, asJson ? packet.dump(1) : PacketMarkdownText(packet), error, false))
+		{
+			exportNotice = "Saved " + ToUtf8(file);
+			WriteReportIndex(folder, ToUtf8(folder.filename()));
+		}
+		else
+			exportNotice = error;
 	}
 }

@@ -176,6 +176,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelAtlas::OpenTab(const std::string& key)
 	{
 		visible = true;
+		section = SectionAtlas;   // a page asked for anywhere shows in the Atlas, whatever section was in front
 		selectActive = true;
 		// The tab already showing it comes forward; for a file at another place it moves there, keeping the way back.
 		for (const Tab& tab : tabs)
@@ -205,6 +206,7 @@ namespace redsquirrel
 		groupColour = colour;
 		if (id == group)
 			return;
+		sectionByGroup[group] = section;
 		groups[group] = { std::move(tabs), activeTab, std::move(closedTabs) };
 		group = id;
 		tabs.clear();
@@ -220,6 +222,69 @@ namespace redsquirrel
 		if (tabs.empty())
 			OpenTab(Key("overview", ""));
 		selectActive = true;
+		const auto shown = sectionByGroup.find(id);
+		section = shown != sectionByGroup.end() ? shown->second : SectionAtlas;
+	}
+
+	namespace
+	{
+		const char* const kSectionNames[] = { "atlas", "walkthrough", "code", "survey", "wiki" };
+	}
+
+	Json GUI_RedSquirrelAtlas::SessionsState() const
+	{
+		Json sections = Json::object();
+		Json tabGroups = Json::object();
+		std::map<std::string, int> shown = sectionByGroup;
+		shown[group] = section;
+		for (const auto& [id, which] : shown)
+			if (which >= 0 && which < SectionCount)
+				sections[id] = kSectionNames[which];
+		const auto keys = [](const std::vector<Tab>& list)
+		{
+			Json pages = Json::array();
+			for (const Tab& tab : list)
+				if (tab.at < tab.history.size())
+					pages.push_back(tab.history[tab.at]);
+			return pages;
+		};
+		for (const auto& [id, kept] : groups)
+			tabGroups[id] = keys(kept.tabs);
+		tabGroups[group] = keys(tabs);
+		return Json{ { "codeSection", sections }, { "tabGroups", tabGroups } };
+	}
+
+	void GUI_RedSquirrelAtlas::RestoreSessionsState(const Json& saved)
+	{
+		if (!saved.is_object())
+			return;
+		const Json sections = saved.value("codeSection", Json::object());
+		for (auto item = sections.begin(); sections.is_object() && item != sections.end(); ++item)
+		{
+			const std::string name = item.value().is_string() ? item.value().get<std::string>() : std::string();
+			for (int which = 0; which < SectionCount; ++which)
+				if (name == kSectionNames[which])
+				{
+					if (item.key() == group)
+						section = which;
+					else if (!sectionByGroup.count(item.key()))
+						sectionByGroup[item.key()] = which;
+				}
+		}
+		const Json tabGroups = saved.value("tabGroups", Json::object());
+		for (auto item = tabGroups.begin(); tabGroups.is_object() && item != tabGroups.end(); ++item)
+		{
+			if (item.key() == group || groups.count(item.key()) || !item.value().is_array())
+				continue;   // the group in front has its tabs from the autosave already
+			TabGroup restored;
+			for (const Json& key : item.value())
+				if (key.is_string() && restored.tabs.size() < kTabLimit)
+					restored.tabs.push_back({ nextTabId++, { key.get<std::string>() }, 0, 0 });
+			if (restored.tabs.empty())
+				continue;
+			restored.activeTab = restored.tabs.front().id;
+			groups[item.key()] = std::move(restored);
+		}
 	}
 
 	void GUI_RedSquirrelAtlas::ReopenClosedTab()
@@ -397,6 +462,20 @@ namespace redsquirrel
 		if (repoId.empty())
 		{
 			TextDisabledWrapped("Open a repository to see its atlas.");
+			ImGui::End();
+			return;
+		}
+		DrawSectionSwitch(theme);
+		if (section != SectionAtlas)
+		{
+			if (section == SectionWalkthrough)
+				DrawWalkthrough(theme);
+			else if (section == SectionCode)
+				DrawCodeView(theme);
+			else if (section == SectionSurvey)
+				DrawSurvey(theme);
+			else
+				DrawWiki(theme);
 			ImGui::End();
 			return;
 		}

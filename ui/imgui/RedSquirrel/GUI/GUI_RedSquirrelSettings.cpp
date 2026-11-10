@@ -19,7 +19,17 @@
 #include "RedSquirrelCapabilities.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelActivityLog.h"
-#include "RedSquirrelCredentials.h"
+#include "RedSquirrelAppSettings.h"
+#include "RedSquirrelLibrary.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelSchemas.h"
+#include "RedSquirrelSecretStore.h"
+#include "RedSquirrelShare.h"
+#include "RedSquirrelUserData.h"
+#include "RSCore.h"
+
+#include <ctime>
+#include <thread>
 
 namespace redsquirrel
 {
@@ -54,8 +64,11 @@ namespace redsquirrel
 		{
 			if (provider.apiKeyEnv.empty())
 				continue;
-			if (const auto saved = RedSquirrelCredentials::Load(provider.apiKeyEnv))
+			if (auto saved = SecretStore::Load(provider.apiKeyEnv))
+			{
 				bridge.SetApiKey(provider.apiKeyEnv, *saved);
+				std::fill(saved->begin(), saved->end(), '\0');
+			}
 		}
 		savedKeysHandedOver = true;
 		bridge.GetProviders();   // refresh the "key present" flags
@@ -174,12 +187,14 @@ namespace redsquirrel
 		{
 			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs. Mode comes
 			// first; offline, the model pages are not listed at all.
-			static const char* const kSections[] = { "Models", "Keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git" };
-			static const int kOrder[] = { kModeSection, 0, 1, 2, 3, 4, 5 };
-			const auto listed = [](int index) { return (index > 2 || RedSquirrelCapabilities::ModelSettings()); };
+			static const char* const kSections[] = { "Models", "Connections and keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git",
+				"Performance", "Your data" };
+			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, 3, 4, 5, kDataSection };
+			// Connections hold Azure DevOps and the libraries too, so they stay listed offline; only the model pages go.
+			const auto listed = [](int index) { return ((index != 0 && index != 2) || RedSquirrelCapabilities::ModelSettings()); };
 			if (!listed(section))
 				section = kModeSection;
-			const float listWidth = theme.metrics.Scaled(150.0f);
+			const float listWidth = theme.metrics.Scaled(180.0f);
 			const float footer = lastMessage.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing();
 			if (ImGui::BeginChild("##settingsSections", ImVec2(listWidth, -footer)))
 			{
@@ -188,7 +203,9 @@ namespace redsquirrel
 					if (!listed(index))
 						continue;
 					ImGui::PushID(index);
-					if (NavRow(theme, "##section", nullptr, kSections[index], nullptr, section == index))
+					// The name in the id too, so a script can pick a page by what it reads.
+					const std::string rowId = std::string(kSections[index]) + "##section";
+					if (NavRow(theme, rowId.c_str(), nullptr, kSections[index], nullptr, section == index))
 						section = index;
 					ImGui::PopID();
 				}
@@ -203,11 +220,13 @@ namespace redsquirrel
 				switch (section)
 				{
 				case 0: DrawModels(theme); break;
-				case 1: DrawKeys(theme); break;
+				case kConnectionsSection: DrawConnections(theme); break;
+				case kPerformanceSection: DrawPerformance(theme); break;
 				case 2: DrawLocalModel(theme); break;
 				case 3: DrawChanges(theme); break;
 				case 5: DrawUsage(theme); break;
 				case kModeSection: DrawMode(theme); break;
+				case kDataSection: DrawData(theme); break;
 				default: DrawAppearance(theme); break;
 				}
 				ImGui::PopTextWrapPos();
@@ -340,7 +359,7 @@ namespace redsquirrel
 
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"The models the chat can use; the first is the default. Claude (Messages API), or any server that speaks "
-			"chat completions (Copilot-style endpoints, a local llama.cpp server). Keys go in the Keys tab.");
+			"chat completions (Copilot-style endpoints, a local llama.cpp server). Keys go in Connections and keys.");
 		ImGui::Spacing();
 		int removeAt = -1;
 		if (ImGui::BeginTable("##RedSquirrelModels", 8, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
@@ -492,46 +511,479 @@ namespace redsquirrel
 		bridge.SaveProviders(rows);
 	}
 
-	void GUI_RedSquirrelSettings::DrawKeys(const RedSquirrelTheme& theme)
+	namespace
 	{
-		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
-			"Keys are kept in Windows Credential Manager for your user only. Never in files.");
-		ImGui::Spacing();
-		for (ProviderRow& provider : providers)
+		// A setting's value, or its declared default while RSCore is not running.
+		std::string SettingOrDefault(const std::string& key)
 		{
-			if (provider.apiKeyEnv.empty())
-				continue;   // local servers and Copilot need no key here
-			ImGui::PushID(provider.name.c_str());
-			ImGui::TextUnformatted(provider.name.c_str());
-			ImGui::SameLine();
-			TextColoredWrapped(ToVec4(provider.hasKey ? theme.Get(Token::Success) : theme.Get(Token::TextMuted)),
-				provider.hasKey ? ICON_FA_CIRCLE_CHECK " key set" : "no key");
-			ImGui::SetNextItemWidth(theme.metrics.Scaled(320.0f));
-			ImGui::InputTextWithHint("##key", provider.apiKeyEnv.c_str(), provider.keyInput.data(),
-				provider.keyInput.size(), ImGuiInputTextFlags_Password);
-			ImGui::SameLine();
-			const std::string typed(provider.keyInput.data());
-			ImGui::BeginDisabled(typed.empty());
-			if (ImGui::Button("Save"))
+			const std::string value = RedSquirrelCapabilities::Setting(key);
+			if (!value.empty())
+				return value;
+			const SettingDefinition* definition = FindSetting(key);
+			return (definition != nullptr ? definition->defaultValue : std::string());
+		}
+
+		// A row like SwitchRow: the title and a muted line on the left, the control at the right edge of a form
+		// column. Returns the x where the control goes; FinishControlRow puts the cursor under the taller side.
+		struct ControlRow
+		{
+			float left = 0.0f;
+			float top = 0.0f;
+			float bottom = 0.0f;
+		};
+
+		ControlRow BeginControlRow(const RedSquirrelTheme& theme, const char* title, const std::string& detail, float controlWidth)
+		{
+			ControlRow row;
+			row.left = ImGui::GetCursorPosX();
+			const float right = row.left + (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(620.0f));
+			row.top = ImGui::GetCursorPosY();
+			ImGui::PushTextWrapPos(right - controlWidth - theme.metrics.Space(4));
+			ImGui::TextUnformatted(title);
+			if (!detail.empty())
 			{
-				if (RedSquirrelCredentials::Store(provider.apiKeyEnv, typed))
-					bridge.SetApiKey(provider.apiKeyEnv, typed);
-				else
-					lastMessage = "Could not save the key in Credential Manager.";
-				std::fill(provider.keyInput.begin(), provider.keyInput.end(), '\0');
-				bridge.GetProviders();
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+				ImGui::TextWrapped("%s", detail.c_str());
+				ImGui::PopStyleColor();
 			}
-			ImGui::EndDisabled();
-			ImGui::SameLine();
-			if (ImGui::Button("Remove"))
-			{
-				RedSquirrelCredentials::Remove(provider.apiKeyEnv);
-				bridge.SetApiKey(provider.apiKeyEnv, "");
-				bridge.GetProviders();
-			}
-			ImGui::PopID();
+			ImGui::PopTextWrapPos();
+			row.bottom = ImGui::GetCursorPosY();
+			ImGui::SetCursorPos(ImVec2(right - controlWidth, row.top + (std::max)(0.0f, (row.bottom - row.top - ImGui::GetFrameHeight()) * 0.5f)));
+			ImGui::SetNextItemWidth(controlWidth);
+			return row;
+		}
+
+		void FinishControlRow(const ControlRow& row)
+		{
+			const float below = (std::max)(row.bottom, ImGui::GetCursorPosY());
+			ImGui::SetCursorPos(ImVec2(row.left, below));
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
 			ImGui::Spacing();
 		}
+
+		// A choice row bound to one app setting: values as stored, labels as shown.
+		void SettingChoiceRow(const RedSquirrelTheme& theme, const char* id, const char* title, const std::string& detail, const char* key,
+			const std::vector<std::string>& values, const std::vector<std::string>& labels)
+		{
+			ImGui::PushID(id);
+			const ControlRow row = BeginControlRow(theme, title, detail, theme.metrics.Scaled(170.0f));
+			const std::string current = SettingOrDefault(key);
+			const auto found = std::find(values.begin(), values.end(), current);
+			const std::size_t chosen = found == values.end() ? 0 : static_cast<std::size_t>(found - values.begin());
+			if (ImGui::BeginCombo("##choice", labels[chosen].c_str()))
+			{
+				for (std::size_t index = 0; index < values.size(); ++index)
+					if (ImGui::Selectable(labels[index].c_str(), index == chosen))
+						RedSquirrelCapabilities::SetSetting(key, values[index]);
+				ImGui::EndCombo();
+			}
+			FinishControlRow(row);
+			ImGui::PopID();
+		}
+
+		void SettingSwitchRow(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, const char* key,
+			const char* onValue, const char* offValue)
+		{
+			bool value = SettingOrDefault(key) == onValue;
+			if (SwitchRow(theme, id, title, detail, &value))
+				RedSquirrelCapabilities::SetSetting(key, value ? onValue : offValue);
+			ImGui::Spacing();
+		}
+
+		// A text field bound to one app setting, saved when the field is left.
+		void SettingTextRow(const RedSquirrelTheme& theme, const char* id, const char* title, const char* detail, const char* key, const char* hint)
+		{
+			ImGui::PushID(id);
+			ImGui::TextUnformatted(title);
+			if (detail != nullptr && detail[0] != '\0')
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", detail);
+			char buffer[200];
+			std::snprintf(buffer, sizeof(buffer), "%s", RedSquirrelCapabilities::Setting(key).c_str());
+			ImGui::SetNextItemWidth((std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(420.0f)));
+			// Saved as typed: the buffer is filled from the setting each frame, so it must never lag behind.
+			if (ImGui::InputTextWithHint(id, hint, buffer, sizeof(buffer)))
+				RedSquirrelCapabilities::SetSetting(key, buffer);
+			ImGui::Spacing();
+			ImGui::PopID();
+		}
+	}
+
+	void GUI_RedSquirrelSettings::DrawData(const RedSquirrelTheme& theme)
+	{
+		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+		UserDataStore& data = UserDataStore::Instance();
+		const std::filesystem::path folder = data.IsOpen() ? data.Folder() : UserDataFolder();
+		TextColoredWrapped(secondary, "What you set and made is kept as JSON in this folder, so a crash, a log off or a new database loses none of it. "
+			"Saved every 30 seconds and when RedSquirrel closes. Keys and tokens are never written: they stay in the SecretStore.");
+		ImGui::Spacing();
+		ImGui::TextUnformatted(ToUtf8(folder).c_str());
+		TextDisabledWrapped("%s", data.LastSaved().c_str());
+		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the folder"))
+		{
+			std::string failure;
+			OpenWithSystem(folder, failure);
+		}
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_FLOPPY_DISK "  Save now"))
+			dataNotice = data.SaveAll() ? "Saved." : "Could not write every file; the next autosave tries again.";
+		ImGui::Spacing();
+		if (ImGui::BeginTable("##userDataFiles", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
+		{
+			for (const UserDataArea& area : UserDataAreas())
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(area.file.c_str());
+				ImGui::TableNextColumn();
+				TextDisabledWrapped("%s", area.description.c_str());
+			}
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted("schema/");
+			ImGui::TableNextColumn();
+			TextDisabledWrapped("The schema of every file (index.json lists them); rs schema list and rs schema get <kind> print them.");
+			ImGui::EndTable();
+		}
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Export and import settings");
+		TextColoredWrapped(secondary, "Every setting with its value, as a settings JSON (rs schema get settings), for another PC or a fresh start. "
+			"No key or token goes into the file, and none is taken from one.");
+		if (settingsFile[0] == '\0')
+			std::snprintf(settingsFile.data(), settingsFile.size(), "%s", ToUtf8(DefaultDataFolder() / "Exports" / "settings.json").c_str());
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::InputTextWithHint("##settingsFile", "the full path of a settings JSON", settingsFile.data(), settingsFile.size());
+		const std::filesystem::path file = FromUtf8(settingsFile.data());
+		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export settings") && RSCore::Instance().IsRunning())
+		{
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char stamp[32];
+			std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
+			std::string error;
+			const bool written = WriteFileAtomic(file, ExportSettingsDocument(RSCore::Instance().AppConfig(), stamp).dump(1, '\t'), error, false);
+			dataNotice = written ? "Exported the settings to " + ToUtf8(file) : error;
+			dataNoticeWarns = !written;
+		}
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import settings") && RSCore::Instance().IsRunning())
+		{
+			const std::optional<Json> document = ReadJsonWithBackup(file);
+			if (!document)
+			{
+				dataNotice = "Cannot read " + ToUtf8(file) + " as JSON.";
+				dataNoticeWarns = true;
+			}
+			else
+			{
+				int applied = 0;
+				const std::vector<std::string> problems = ImportSettingsDocument(RSCore::Instance().AppConfig(), *document, applied);
+				RedSquirrelCapabilities::Load();
+				bridge.ApplyModelMode();
+				dataNotice = "Imported " + std::to_string(applied) + " settings from " + ToUtf8(file.filename()) + (problems.empty() ? "." : "; not taken: " + problems.front()
+					+ (problems.size() > 1 ? " (and " + std::to_string(problems.size() - 1) + " more)" : ""));
+				dataNoticeWarns = !problems.empty();
+			}
+		}
+		if (!dataNotice.empty())
+			TextColoredWrapped(ToVec4(theme.Get(dataNoticeWarns ? Token::Warning : Token::Success)), "%s", dataNotice.c_str());
+	}
+
+	void GUI_RedSquirrelSettings::DrawPerformance(const RedSquirrelTheme& theme)
+	{
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
+			"How much of this PC background work may use. Reading the index and the views stay quick either way.");
+		ImGui::Spacing();
+		const int cores = static_cast<int>((std::max)(1u, std::thread::hardware_concurrency()));
+		const int automatic = std::clamp(cores / 2, 1, 8);
+
+		SectionTitle(theme, "THREADS");
+		std::vector<std::string> threadValues = { "auto" };
+		std::vector<std::string> threadLabels = { "Auto (" + std::to_string(automatic) + ")" };
+		for (int count = 1; count <= 8; ++count)
+		{
+			threadValues.push_back(std::to_string(count));
+			threadLabels.push_back(std::to_string(count) + (count == 1 ? " thread" : " threads"));
+		}
+		SettingChoiceRow(theme, "##indexThreads", "Index threads",
+			"Files parsed at once while indexing. Auto is half of this PC's " + std::to_string(cores) + " cores. Applies from the next start.",
+			"index_threads", threadValues, threadLabels);
+		SettingChoiceRow(theme, "##backgroundThreads", "Background threads for checks and Atlas",
+			"Saved; this build still runs static checks and Atlas work on one thread each.",
+			"background_threads", { "1", "2", "3", "4" }, { "1 thread", "2 threads", "3 threads", "4 threads" });
+
+		ImGui::Spacing();
+		SectionTitle(theme, "PRIORITY");
+		SettingSwitchRow(theme, "##belowNormal", "Run background work at below-normal priority",
+			"Static checks in Tests use it from their next run. Indexing keeps normal priority in this build.",
+			"background_priority", "below_normal", "normal");
+		SettingSwitchRow(theme, "##pauseForApace", "Pause background work while APACE is busy",
+			"Saved for RedSquirrel inside APACE. Standalone there is no APACE process to wait for.",
+			"pause_when_apace_busy", "on", "off");
+
+		ImGui::Spacing();
+		SectionTitle(theme, "ATLAS REFRESH");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
+			"When the index, and the Atlas built from it, pick up changed files. By hand: only Reindex. Applies from the next start.");
+		static const char* const kRefreshLabels[] = { "On file change", "Every N minutes", "By hand" };
+		static const char* const kRefreshValues[] = { "on_change", "every", "manual" };
+		const std::string refresh = SettingOrDefault("atlas_refresh");
+		int refreshIndex = refresh == "every" ? 1 : refresh == "manual" ? 2 : 0;
+		if (SegmentedControl(theme, "##atlasRefresh", kRefreshLabels, 3, &refreshIndex))
+			RedSquirrelCapabilities::SetSetting("atlas_refresh", kRefreshValues[refreshIndex]);
+		ImGui::Spacing();
+		if (refreshIndex == 1)
+			SettingChoiceRow(theme, "##refreshMinutes", "Every", "", "atlas_refresh_minutes",
+				{ "5", "15", "30", "60" }, { "5 minutes", "15 minutes", "30 minutes", "60 minutes" });
+
+		ImGui::Spacing();
+		SectionTitle(theme, "ACTIVITY");
+		SettingChoiceRow(theme, "##activityHistory", "Activity history", "Finished items the Activity drawer lists.",
+			"activity_history", { "10", "25", "50", "100" }, { "10 items", "25 items", "50 items", "100 items" });
+		ImGui::Spacing();
+		TextDisabledWrapped("Saved at once.");
+	}
+
+	void GUI_RedSquirrelSettings::DrawSecretField(const RedSquirrelTheme& theme, const char* id, const std::string& name, const char* hint,
+		char* typed, std::size_t size, const std::string& apiKeyEnv)
+	{
+		ImGui::PushID(id);
+		const std::string stored = SecretStore::Hint(name);
+		ImGui::SetNextItemWidth((std::min)(ImGui::GetContentRegionAvail().x * 0.6f, theme.metrics.Scaled(320.0f)));
+		ImGui::InputTextWithHint(id, hint, typed, size, ImGuiInputTextFlags_Password);
+		ImGui::SameLine();
+		const bool anyTyped = typed[0] != '\0';
+		ImGui::BeginDisabled(!anyTyped);
+		if (ChipButton(theme, "Save"))
+		{
+			const std::string secret(typed);
+			if (SecretStore::Save(name, secret))
+			{
+				if (!apiKeyEnv.empty())
+					bridge.SetApiKey(apiKeyEnv, secret);
+				lastMessage.clear();
+			}
+			else
+				lastMessage = "Could not save it in Credential Manager.";
+			std::fill(typed, typed + size, '\0');
+			if (!apiKeyEnv.empty())
+				bridge.GetProviders();
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(stored.empty());
+		if (ChipButton(theme, "Remove"))
+		{
+			SecretStore::Remove(name);
+			if (!apiKeyEnv.empty())
+			{
+				bridge.SetApiKey(apiKeyEnv, "");
+				bridge.GetProviders();
+			}
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		TextColoredWrapped(ToVec4(theme.Get(stored.empty() ? Token::TextMuted : Token::Success)), "%s",
+			stored.empty() ? "not set" : (ICON_FA_CIRCLE_CHECK " " + stored).c_str());
+		ImGui::PopID();
+	}
+
+	void GUI_RedSquirrelSettings::DrawConnections(const RedSquirrelTheme& theme)
+	{
+		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+		const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
+		TextColoredWrapped(secondary, offline ? "Where RedSquirrel reads from and how it signs in. Offline, none of these is contacted."
+			: "Where RedSquirrel reads from and how it signs in.");
+		ImGui::Spacing();
+
+		const std::string organisation = RedSquirrelCapabilities::Setting("ado_organisation");
+		const std::string project = RedSquirrelCapabilities::Setting("ado_project");
+		const std::string github = RedSquirrelCapabilities::Setting("github_repository");
+		std::vector<LibrarySource> libraries;
+		if (RSCore::Instance().IsRunning())
+			libraries = ReadLibraries(RSCore::Instance().AppConfig());
+
+		struct Connection
+		{
+			std::string key;
+			std::string source;
+			std::string where;
+			std::string signIn;
+			std::string status;
+			Token tone = Token::TextMuted;
+		};
+		std::vector<Connection> rows;
+		const std::string adoToken = SecretStore::Hint("ado_pat");
+		rows.push_back({ "ado", "Azure DevOps",
+			organisation.empty() && project.empty() ? "from the git remote" : "dev.azure.com/" + (organisation.empty() ? "<org>" : organisation) + "/" + (project.empty() ? "<project>" : project),
+			adoToken.empty() ? "Windows sign-in" : "Windows sign-in · token " + adoToken,
+			offline ? "offline" : "not checked", offline ? Token::TextMuted : Token::Info });
+		const std::string githubToken = SecretStore::Hint("github_token");
+		rows.push_back({ "github", "GitHub", github.empty() ? "not set" : "github.com/" + github,
+			githubToken.empty() ? "Token · not set" : "Token · " + githubToken, "not checked", Token::TextMuted });
+		rows.push_back({ "onedrive", "OneDrive / SharePoint",
+			libraries.empty() ? "no library" : ToUtf8(libraries.front().folder) + (libraries.size() > 1 ? " +" + std::to_string(libraries.size() - 1) : ""),
+			"Windows sign-in (OneDrive app)", libraries.empty() ? "none" : std::to_string(libraries.size()) + (libraries.size() == 1 ? " library" : " libraries"),
+			libraries.empty() ? Token::TextMuted : Token::Success });
+		if (RedSquirrelCapabilities::ModelSettings())
+			for (const ProviderRow& provider : providers)
+			{
+				if (provider.apiKeyEnv.empty())
+					continue;   // local servers and Copilot need no key here
+				const std::string hint = SecretStore::Hint(provider.apiKeyEnv);
+				rows.push_back({ "model:" + provider.name, "Model · " + provider.name, provider.baseUrl,
+					hint.empty() ? (provider.hasKey ? "API key · from " + provider.apiKeyEnv : "API key · not set") : "API key · " + hint,
+					provider.hasKey ? "key set" : "no key", provider.hasKey ? Token::Success : Token::Warning });
+			}
+
+		const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX;
+		if (ImGui::BeginTable("##connections", 5, flags))
+		{
+			ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+			ImGui::TableSetupColumn("Where", ImGuiTableColumnFlags_WidthStretch, 1.6f);
+			ImGui::TableSetupColumn("Signs in with", ImGuiTableColumnFlags_WidthStretch, 1.3f);
+			ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch, 0.7f);
+			ImGui::TableSetupColumn("##manage", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(84.0f));
+			ImGui::TableHeadersRow();
+			for (const Connection& row : rows)
+			{
+				ImGui::PushID(row.key.c_str());
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(row.source.c_str());
+				ImGui::TableNextColumn();
+				TextColoredWrapped(secondary, "%s", row.where.c_str());
+				ImGui::TableNextColumn();
+				TextColoredWrapped(secondary, "%s", row.signIn.c_str());
+				ImGui::TableNextColumn();
+				TextColoredWrapped(ToVec4(theme.Get(row.tone)), "%s", row.status.c_str());
+				ImGui::TableNextColumn();
+				const bool open = connectionOpen == row.key;
+				const std::string label = std::string(open ? "Close" : "Manage") + "##manage_" + row.key;
+				if (ChipButton(theme, label.c_str()))
+					connectionOpen = open ? std::string() : row.key;
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+		ImGui::Spacing();
+		TextDisabledWrapped(SecretStore::Persistent()
+			? "Keys and tokens are saved securely on Windows (Credential Manager) for this user on this PC, never in files or logs. A key is never shown again, only its last 2 characters."
+			: "Saved securely on Windows (Credential Manager) — this build keeps it for this session only. Never in files or logs; a key is never shown again, only its last 2 characters.");
+		ImGui::Spacing();
+		DrawConnectionEditor(theme);
+
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+		SectionTitle(theme, "LICENCE");
+		ImGui::TextUnformatted("APACE licence · ai_assistant feature · not checked in standalone");
+		TextColoredWrapped(secondary, "Inside APACE the licence gates connections and model features; offline features keep working without it.");
+	}
+
+	void GUI_RedSquirrelSettings::DrawConnectionEditor(const RedSquirrelTheme& theme)
+	{
+		if (connectionOpen.empty())
+			return;
+		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(680.0f));
+		if (!BeginFlatCard(theme, "##connectionEditor", width))
+		{
+			EndFlatCard();
+			return;
+		}
+		if (connectionOpen == "ado")
+		{
+			ImGui::TextUnformatted("Azure DevOps");
+			TextColoredWrapped(secondary, "The PR panel signs in with Windows. Leave organisation and project empty to take them from the git remote.");
+			ImGui::Spacing();
+			SettingTextRow(theme, "##adoOrganisation", "Organisation", nullptr, "ado_organisation", "from the git remote");
+			SettingTextRow(theme, "##adoProject", "Project", nullptr, "ado_project", "from the git remote");
+			ImGui::TextUnformatted("Personal access token");
+			TextColoredWrapped(secondary, "Optional, read only scopes are enough. Kept for tools that ask for one; the PR panel does not use it yet.");
+			DrawSecretField(theme, "##adoToken", "ado_pat", "paste the token", secretInputs["ado_pat"].data(), secretInputs["ado_pat"].size());
+		}
+		else if (connectionOpen == "github")
+		{
+			ImGui::TextUnformatted("GitHub");
+			ImGui::Spacing();
+			SettingTextRow(theme, "##githubRepository", "Repository", nullptr, "github_repository", "owner/name");
+			ImGui::TextUnformatted("Token");
+			TextColoredWrapped(secondary, "A fine-grained token with read access to the repository. Nothing in this build calls GitHub yet.");
+			DrawSecretField(theme, "##githubToken", "github_token", "paste the token", secretInputs["github_token"].data(), secretInputs["github_token"].size());
+		}
+		else if (connectionOpen == "onedrive")
+		{
+			ImGui::TextUnformatted("OneDrive / SharePoint");
+			TextColoredWrapped(secondary, "A SharePoint library that the OneDrive app syncs, or any folder of documents. Read only; Windows signs in, "
+				"so there is no key here. Files only in the cloud are listed, not downloaded.");
+			ImGui::Spacing();
+			std::vector<LibrarySource> libraries;
+			const bool running = RSCore::Instance().IsRunning();
+			if (running)
+				libraries = ReadLibraries(RSCore::Instance().AppConfig());
+			int removeAt = -1;
+			for (std::size_t index = 0; index < libraries.size(); ++index)
+			{
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::Text("@%s", libraries[index].name.c_str());
+				ImGui::SameLine();
+				TextColoredWrapped(secondary, "%s", ToUtf8(libraries[index].folder).c_str());
+				ImGui::SameLine();
+				if (ChipButton(theme, "Remove"))
+					removeAt = static_cast<int>(index);
+				ImGui::PopID();
+			}
+			if (libraries.empty())
+				TextDisabledWrapped("No library yet.");
+			ImGui::Spacing();
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(140.0f));
+			ImGui::InputTextWithHint("##libraryName", "name", libraryName.data(), libraryName.size());
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth((std::min)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(90.0f), theme.metrics.Scaled(360.0f)));
+			ImGui::InputTextWithHint("##libraryFolder", "folder", libraryFolder.data(), libraryFolder.size());
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!running || libraryName[0] == '\0' || libraryFolder[0] == '\0');
+			if (ChipButton(theme, "Add library"))
+			{
+				libraries.push_back({ libraryName.data(), FromUtf8(libraryFolder.data()) });
+				removeAt = -2;
+			}
+			ImGui::EndDisabled();
+			if (removeAt != -1)
+			{
+				if (removeAt >= 0)
+					libraries.erase(libraries.begin() + removeAt);
+				const std::string problem = WriteLibraries(RSCore::Instance().AppConfig(), libraries);
+				lastMessage = problem;
+				if (problem.empty() && removeAt == -2)
+				{
+					libraryName.fill('\0');
+					libraryFolder.fill('\0');
+				}
+			}
+		}
+		else if (connectionOpen.rfind("model:", 0) == 0)
+		{
+			const std::string name = connectionOpen.substr(6);
+			for (ProviderRow& provider : providers)
+			{
+				if (provider.name != name || provider.apiKeyEnv.empty())
+					continue;
+				ImGui::Text("Model endpoint · %s", provider.name.c_str());
+				TextColoredWrapped(secondary, "%s · the key replaces the %s environment variable for this app.", provider.baseUrl.c_str(), provider.apiKeyEnv.c_str());
+				ImGui::Spacing();
+				ImGui::TextUnformatted("API key");
+				DrawSecretField(theme, "##modelKey", provider.apiKeyEnv, "paste the key", provider.keyInput.data(), provider.keyInput.size(), provider.apiKeyEnv);
+			}
+		}
+		EndFlatCard();
 	}
 
 	namespace

@@ -15,7 +15,11 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelAppSettings.h"
+#include "RedSquirrelSecretStore.h"
+#include "RedSquirrelUserData.h"
 #include "RedSquirrelWorkState.h"
+#include "RSCore.h"
 #include "imgui_internal.h"   // DockBuilder for the first-run layout, window scroll for the glide
 #include <cfloat>
 #include <cmath>
@@ -29,8 +33,74 @@ namespace redsquirrel
 	{
 	}
 
+	namespace
+	{
+		// A file of the person's that older versions kept in the start folder: in UserData now, taken over once.
+		std::filesystem::path InUserData(const char* name)
+		{
+			const std::filesystem::path moved = UserDataFolder() / name;
+			std::error_code ignored;
+			if (!std::filesystem::exists(moved, ignored) && std::filesystem::exists(name, ignored))
+			{
+				std::filesystem::create_directories(moved.parent_path(), ignored);
+				std::filesystem::copy_file(name, moved, ignored);
+			}
+			return moved;
+		}
+	}
+
+	GUI_RedSquirrelMainWindow::~GUI_RedSquirrelMainWindow()
+	{
+		SaveUserData();
+	}
+
+	void GUI_RedSquirrelMainWindow::SaveUserData()
+	{
+		testsPlace.KeepEdits();
+		KeepUserData(true);
+		UserDataStore::Instance().SaveAll();
+	}
+
+	void GUI_RedSquirrelMainWindow::KeepUserData(bool now)
+	{
+		// Once a second: what the panels hold that belongs in UserData, then the autosave of whatever changed (every 30 s).
+		const double time = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+		UserDataStore& data = UserDataStore::Instance();
+		if (!data.IsOpen())
+			return;
+		if (!settingsSynced && RSCore::Instance().IsRunning())
+		{
+			// The settings file against the database: a new or lost database gets the person's settings back.
+			settingsSynced = true;
+			const ModelMode before = RedSquirrelCapabilities::Mode();
+			const std::vector<std::string> restored = SyncSettingsWithUserData(RSCore::Instance().AppConfig(), data);
+			if (!restored.empty())
+			{
+				Log(LogLevel::Info, std::to_string(restored.size()) + " settings restored from " + ToUtf8(data.FileOf("settings")));
+				RedSquirrelCapabilities::Load();
+				if (RedSquirrelCapabilities::Mode() != before)
+					bridge.ApplyModelMode();
+			}
+		}
+		if (now || time - userDataKeptAt >= 1.0)
+		{
+			userDataKeptAt = time;
+			// Only whether a token is set; the token itself stays in the SecretStore.
+			data.SetValue("settings", "adoTokenSet", !SecretStore::Hint("ado_pat").empty());
+			data.SetValue("settings", "githubTokenSet", !SecretStore::Hint("github_token").empty());
+			if (!workRepoId.empty())
+				data.SetAt("sessions", { "repositories", workRepoId }, atlas.SessionsState());
+			if (WorkState::Instance().IsOpen())
+				data.SetValue("prompts", "recent", WorkState::Instance().Prompts());
+		}
+		data.SaveIfDue();
+	}
+
 	void GUI_RedSquirrelMainWindow::Start()
 	{
+		// The person's data folder first: the sessions, prompts and marks the panels read come from there.
+		if (!UserDataStore::Instance().IsOpen())
+			UserDataStore::Instance().Open(UserDataFolder());
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
 		startSetup.OpenIfAsked();
@@ -41,6 +111,14 @@ namespace redsquirrel
 		navigator.SetGoHome([this] { ShowPlace(4); });
 		testsPlace.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
 		testsPlace.SetOpenTestBench([this] { showTests = true; });
+		// The Code place's Survey sums up the Tests place's newest whole-repository run and sends you there.
+		atlas.SetReportsFolder([this] { return testsPlace.ReportsFolder(); });
+		reviewPanel.SetReportsFolder([this] { return testsPlace.ReportsFolder(); });
+		atlas.SetOpenTests([this](bool run)
+		{
+			ShowPlace(6);
+			testsPlace.ShowStatic(run);
+		});
 		sessions.SetOnSwitch([this](const WorkSession& session)
 		{
 			// The places follow the session: Code shows its tab group; in the PR place its pull request's review opens.
@@ -75,7 +153,7 @@ namespace redsquirrel
 		// Every copied brief carries the prompt contexts, team and personal, and the context cards between the headers and
 		// the brief, so the agent gets them each time.
 		SetBriefWrapper([this](const std::string& brief) { return memoryPanel.Contexts().Apply(WorkState::Instance().ContextBlock() + brief); });
-		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>("ui.toml");
+		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>(InUserData("ui.toml"));
 		// One reader for files and the Atlas: every file opens as a page of the side panel, drawn by the code panel's
 		// summary and code views, with one history per tab.
 		code.SetOpenElsewhere([this](const std::string& relPath, int line)
@@ -187,7 +265,7 @@ namespace redsquirrel
 			tracePanel.Show(traceId);
 			LoadTrace(traceId);
 		});
-		settings.SetAppearanceFile("ui.toml");
+		settings.SetAppearanceFile(InUserData("ui.toml"));
 		settings.Start();
 		navigator.Start();
 	}
@@ -633,9 +711,11 @@ namespace redsquirrel
 			WorkState::Instance().Open(workRepoId.empty() ? std::filesystem::path() : DefaultDataFolder() / "Autosave" / workRepoId);
 			atlas.SetRepository(workRepoId);
 			atlas.RestoreWork();
+			atlas.RestoreSessionsState(UserDataStore::Instance().At("sessions", { "repositories", workRepoId }));
 			atlasOpened = atlas.Opened();   // restoring tabs is not a reason to leave Home
 		}
 		WorkState::Instance().SaveIfDue();
+		KeepUserData(false);
 		// The Atlas page on show picks the side bar's file: opened from the tree, a card, the chat or a link alike.
 		navigator.Reveal(atlas.CurrentPath());
 		// Anything opened in the Atlas (a file from the tree, a name from the chat, a card) brings it to the front.
@@ -647,6 +727,8 @@ namespace redsquirrel
 		}
 		atlas.SetRepository(navigator.RepositoryId());
 		reviewPanel.SetRepository(navigator.RepositoryId());
+		if (const RepositoryRow* repository = navigator.CurrentRepository(); repository != nullptr)
+			reviewPanel.SetRepositoryRoot(FromUtf8(repository->rootPath));
 		memoryPanel.SetRepository(navigator.RepositoryId());
 		if (const std::string picked = startSetup.TakeContinue(); !picked.empty())
 			OpenKey(picked);
@@ -718,6 +800,9 @@ namespace redsquirrel
 			: !(flowsInCentre && showFlows) && !pageInCentre;
 		if (withChat && showChat && drawChat)
 		{
+			// The Ask view's context panel: only where the chat has the centre to itself.
+			chat.SetContextPanelAllowed(separate);
+			chat.SetSession(sessions.Active().name, sessions.Active().detail);
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
 		}
@@ -1414,6 +1499,10 @@ namespace redsquirrel
 			const std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks = BackgroundTasks(true);
 			const double now = ImGui::GetTime();
 			const float headSize = ImGui::GetTextLineHeight() * 1.5f;
+			// Settings › Performance: how many finished items are listed.
+			const std::string history = RedSquirrelCapabilities::Setting("activity_history");
+			const int historyLength = history.empty() ? 25 : std::stoi(history);
+			int doneShown = 0;
 			for (int pass = 0; pass < 2; ++pass)
 			{
 				bool any = false;
@@ -1421,6 +1510,8 @@ namespace redsquirrel
 				{
 					const bool done = task.state == MascotHead::Done;
 					if (done != (pass == 1))
+						continue;
+					if (done && doneShown++ >= historyLength)
 						continue;
 					if (!any)
 					{
@@ -1472,10 +1563,10 @@ namespace redsquirrel
 			ImGui::Spacing();
 			ImGui::Separator();
 			ImGui::Spacing();
-			TextDisabledWrapped("Threads, limits and priority: Settings.");
+			TextDisabledWrapped("Threads, limits and priority: Settings › Performance.");
 			if (ChipButton(look, ICON_FA_GEAR "  Open Settings"))
 			{
-				settings.Open();
+				settings.OpenAt(GUI_RedSquirrelSettings::kPerformanceSection);
 				activityOpen = false;
 			}
 		}

@@ -1,0 +1,47 @@
+# Settings: the Performance page, Connections and keys with a masked token, and Activity › Open Settings.
+#   RedSquirrelApp.exe --script tests\ui\settings.rsui --shots out\ui-shots-settings
+timeout 20
+wait 2
+click "Settings"
+expect window "Settings"
+
+# Performance: threads, priority, Atlas refresh and the Activity history, saved at once.
+click "Performance"
+expect text "Index threads"
+expect text "Run background work at below-normal priority"
+expect text "Pause background work while APACE is busy"
+click "Every N minutes"
+expect text "15 minutes"
+screenshot "01-performance"
+click "On file change"
+expect no text "15 minutes"
+
+# Connections and keys: a typed token is masked, never echoed, and shows only as "set · ends ..".
+click "Connections and keys"
+expect text "Signs in with"
+expect text "not checked in standalone"
+screenshot "02-connections"
+click "##manage_ado"
+expect item "##adoToken"
+click "##adoToken"
+type "sekret-token-4711xy"
+expect no text "sekret-token-4711xy"
+screenshot "03-token-typed"
+click "Save"
+expect text "set · ends xy"
+expect no text "sekret-token-4711xy"
+expect no text "4711"
+screenshot "04-token-saved"
+click "Remove"
+expect text "not set"
+
+# The Activity drawer's Open Settings lands on Performance.
+click "Mode & Git"
+expect text "Whether RedSquirrel may use models"
+click "Code"
+click "symbols"
+expect window "Activity"
+click "Open Settings"
+expect window "Settings"
+expect text "Index threads"
+screenshot "05-from-activity"

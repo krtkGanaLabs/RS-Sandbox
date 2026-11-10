@@ -1,0 +1,59 @@
+# Tests › Integration on stub data: the Editor (Test Sets, the test as a flow, the Inspector, the Data Table, the run bar),
+# a simulated Sim run, Real refused, the Run page and Coverage. Nothing touches a machine.
+#   RedSquirrelApp.exe --script tests\ui\integration.rsui --shots out\ui-shots-integration
+timeout 10
+wait 2
+click "Tests"
+click "Integration"
+expect item "Editor"
+expect item "Open the suites"
+expect text "Test Sets"
+
+# A test from the tree, a node on its canvas and its keyword steps in the Inspector.
+click "MoveAbs X within tolerance"
+click "MoveAbs X to row.target"
+expect text "Keyword steps"
+expect text "TimeProfiler mark"
+click "Step"
+screenshot "01-editor"
+
+# The Data Table beside the canvas.
+click "Data Table"
+expect item "Last row"
+screenshot "02-data-table"
+click "Canvas"
+
+# A simulated run of the suite, then the Run page with its step log, grid and timing.
+click "Run suite"
+wait 3
+click "Run"
+expect text "Step log"
+expect text "Results · test × axis"
+expect text "1 fail"
+click "Compare to baseline"
+expect text "against the baseline"
+screenshot "03-run"
+
+# Real is refused, and the Run page shows the plan with an Approval before each motion.
+click "Editor"
+click "Real"
+click "Run selected"
+expect text "Real runs need the APACE hook (0.10)"
+screenshot "04-real-refused"
+click "Run"
+expect text "Approval needed"
+screenshot "05-real-plan"
+click "Editor"
+click "Sim"
+
+# Coverage: verbs reached, tests the branch reaches, untested handlers, a test drafted from the template.
+click "Coverage"
+expect text "Verbs and handlers"
+expect text "not reached"
+click "Draft a test from template"
+expect text "from template"
+screenshot "06-coverage"
+click "Editor"
+expect item "MoveRel · from template"
+screenshot "07-drafted"
+click "Static"

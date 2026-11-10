@@ -1,0 +1,769 @@
+#include "GUI_RedSquirrelAtlas.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+
+#include "GUI_RedSquirrelMarkdown.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelStaticChecks.h"
+#include "RedSquirrelUserData.h"
+#include "RedSquirrelWorkState.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		std::vector<std::string> SplitList(const std::string& text)
+		{
+			// "A, B, C" as names; the key classes of a part come this way.
+			std::vector<std::string> names;
+			std::stringstream stream(text);
+			std::string name;
+			while (std::getline(stream, name, ','))
+			{
+				const std::size_t first = name.find_first_not_of(' ');
+				const std::size_t last = name.find_last_not_of(' ');
+				if (first != std::string::npos)
+					names.push_back(name.substr(first, last - first + 1));
+			}
+			return names;
+		}
+
+		std::string ReadText(const std::filesystem::path& file)
+		{
+			std::ifstream stream(file, std::ios::binary);
+			std::stringstream buffer;
+			buffer << stream.rdbuf();
+			return buffer.str();
+		}
+
+		std::vector<std::pair<std::string, int>> MostFirst(const std::map<std::string, int>& counts, std::size_t most)
+		{
+			std::vector<std::pair<std::string, int>> sorted(counts.begin(), counts.end());
+			std::stable_sort(sorted.begin(), sorted.end(), [](const auto& left, const auto& right) { return left.second > right.second; });
+			if (sorted.size() > most)
+				sorted.resize(most);
+			return sorted;
+		}
+
+		// A count with a bar after its label, the bar as long as its share of the largest.
+		void CountBar(const RedSquirrelTheme& theme, const std::string& label, int count, int largest, Token tone, float labelWidth)
+		{
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const float lineHeight = ImGui::GetTextLineHeight();
+			ImGui::TextUnformatted(label.c_str());
+			ImGui::SameLine(labelWidth);
+			const float barSpace = (std::max)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(60.0f), theme.metrics.Scaled(40.0f));
+			const float share = largest > 0 ? static_cast<float>(count) / static_cast<float>(largest) : 0.0f;
+			const ImVec2 barMin(ImGui::GetCursorScreenPos().x, origin.y + lineHeight * 0.25f);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(barMin, ImVec2(barMin.x + barSpace, barMin.y + lineHeight * 0.5f), ToU32(theme.Get(Token::Surface2)), lineHeight * 0.25f);
+			drawList->AddRectFilled(barMin, ImVec2(barMin.x + (std::max)(barSpace * share, 2.0f), barMin.y + lineHeight * 0.5f), ToU32(theme.Get(tone)), lineHeight * 0.25f);
+			ImGui::Dummy(ImVec2(barSpace, lineHeight));
+			ImGui::SameLine();
+			ImGui::Text("%d", count);
+		}
+
+		Token SeverityTone(const std::string& severity)
+		{
+			if (severity == "error")
+				return Token::Error;
+			if (severity == "warning")
+				return Token::Warning;
+			return Token::Info;
+		}
+	}
+
+	void GUI_RedSquirrelAtlas::DrawSectionSwitch(const RedSquirrelTheme& theme)
+	{
+		static const char* const labels[] = { ICON_FA_MAP "  Atlas", ICON_FA_ROUTE "  Walkthrough", ICON_FA_CODE "  Code view",
+			ICON_FA_CHART_COLUMN "  Survey", ICON_FA_BOOK_OPEN "  Wiki" };
+		const float wanted = theme.metrics.Scaled(560.0f);
+		SegmentedControl(theme, "##codeSections", labels, SectionCount, &section, (std::min)(wanted, ImGui::GetContentRegionAvail().x));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+	}
+
+	// Walkthrough: a reading path through the repository, one main part per step, in the overview's order.
+
+	void GUI_RedSquirrelAtlas::LoadWalk()
+	{
+		if (walkFor == repoId)
+			return;
+		walkFor = repoId;
+		walkDone.clear();
+		walkStep = 0;
+		// UserData/walkthrough.json per repository; the autosave held it before, so it is read from there once.
+		Json saved = UserDataStore::Instance().At("walkthrough", { "repositories", repoId });
+		if (!saved.is_object())
+			saved = WorkState::Instance().Get("walkthrough");
+		if (!saved.is_object())
+			return;
+		if (const auto done = saved.find("done"); done != saved.end() && done->is_array())
+			for (const Json& name : *done)
+				if (name.is_string())
+					walkDone.insert(name.get<std::string>());
+		walkStep = static_cast<std::size_t>((std::max)(0, saved.value("at", 0)));
+	}
+
+	void GUI_RedSquirrelAtlas::KeepWalk()
+	{
+		Json done = Json::array();
+		for (const std::string& name : walkDone)
+			done.push_back(name);
+		const Json kept = { { "done", done }, { "at", static_cast<int>(walkStep) } };
+		UserDataStore::Instance().SetAt("walkthrough", { "repositories", repoId }, kept);
+	}
+
+	void GUI_RedSquirrelAtlas::DrawWalkthrough(const RedSquirrelTheme& theme)
+	{
+		LoadWalk();
+		const AtlasPage* overview = Page(Key("overview", ""));
+		if (overview == nullptr)
+		{
+			TextDisabledWrapped("Reading the index...");
+			return;
+		}
+		const auto partsSection = std::find_if(overview->sections.begin(), overview->sections.end(), [](const AtlasSection& candidate) { return candidate.id == "parts"; });
+		if (partsSection == overview->sections.end() || partsSection->rows.empty())
+		{
+			if (BeginFlatCard(theme, "##walkEmpty"))
+			{
+				SectionTitle(theme, "No walkthrough yet");
+				TextDisabledWrapped("The walkthrough follows the main parts of the repository, and the index has none yet. "
+					"Index the repository (the files count in the header), then come back here.");
+			}
+			EndFlatCard();
+			return;
+		}
+		// A tour, not the index: the libraries and programs first, in the overview's order, at most a dozen; tests,
+		// tooling and the root folder only when there is little else.
+		constexpr std::size_t kMostSteps = 12;
+		std::vector<AtlasRow> steps;
+		for (int pass = 0; pass < 2 && steps.size() < kMostSteps; ++pass)
+			for (const AtlasRow& candidate : partsSection->rows)
+			{
+				const bool main = candidate.label != "." && !candidate.label.empty() && candidate.meta.find("tests") == std::string::npos
+					&& candidate.meta.find("tooling") == std::string::npos;
+				const bool taken = std::any_of(steps.begin(), steps.end(), [&](const AtlasRow& step) { return step.name == candidate.name; });
+				if ((pass == 0 ? main : !taken) && steps.size() < kMostSteps && (pass == 0 || steps.size() < 3))
+					steps.push_back(candidate);
+			}
+		if (steps.empty())
+			steps.push_back(partsSection->rows.front());
+		walkStep = (std::min)(walkStep, steps.size() - 1);
+		std::size_t read = 0;
+		for (const AtlasRow& step : steps)
+			read += walkDone.count(step.name);
+
+		const std::string heading = "A first tour of " + (overview->title.empty() ? std::string("the repository") : overview->title)
+			+ " · " + std::to_string(steps.size()) + (steps.size() == 1 ? " step" : " steps");
+		ImGui::TextDisabled("%s", heading.c_str());
+		ThinProgress(theme, static_cast<float>(read) / static_cast<float>(steps.size()),
+			(std::to_string(read) + " of " + std::to_string(steps.size()) + " read · step " + std::to_string(walkStep + 1)).c_str());
+		ImGui::Spacing();
+
+		const float listWidth = (std::min)(theme.metrics.Scaled(300.0f), ImGui::GetContentRegionAvail().x * 0.4f);
+		if (ImGui::BeginChild("##walkSteps", ImVec2(listWidth, 0.0f), ImGuiChildFlags_Borders))
+		{
+			for (std::size_t index = 0; index < steps.size(); ++index)
+			{
+				const AtlasRow& row = steps[index];
+				const bool done = walkDone.count(row.name) > 0;
+				const std::string marker = done ? std::string(ICON_FA_CIRCLE_CHECK) : std::to_string(index + 1) + ".";
+				const std::string label = marker + "  " + row.label + "##walkStep" + std::to_string(index);
+				if (done)
+					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+				if (ImGui::Selectable(label.c_str(), index == walkStep, 0, ImVec2(0.0f, RowHeight(theme) - ImGui::GetStyle().ItemSpacing.y)))
+				{
+					walkStep = index;
+					KeepWalk();
+				}
+				if (done)
+					ImGui::PopStyleColor();
+			}
+			ImGui::Spacing();
+			TextDisabledWrapped("Built from the index: the main parts in the order the overview lists them, libraries and programs first.");
+			if (read > 0 && ImGui::SmallButton("Start over"))
+			{
+				walkDone.clear();
+				walkStep = 0;
+				KeepWalk();
+			}
+		}
+		ImGui::EndChild();
+		ImGui::SameLine();
+
+		const AtlasRow& row = steps[walkStep];
+		if (ImGui::BeginChild("##walkStep", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		{
+			ImGui::TextDisabled("Step %d of %d", static_cast<int>(walkStep + 1), static_cast<int>(steps.size()));
+			TitleText(theme, row.label.c_str());
+			if (!row.meta.empty())
+				ImGui::TextDisabled("%s", row.meta.c_str());
+			ImGui::Spacing();
+			// What the part is: the model's line when one was written, else the index's; names in code font, as on its page.
+			const std::string* line = PartLine(row.name);
+			const std::string role = line != nullptr ? *line : row.detail;
+			if (role.empty())
+				TextDisabledWrapped("No description in the index for this part yet.");
+			else
+				DrawSentences(theme, { role }, ImGui::GetContentRegionAvail().x);
+
+			const std::vector<std::string> classes = SplitList(row.extra);
+			SectionTitle(theme, "Key classes");
+			if (classes.empty())
+				TextDisabledWrapped("No class here is used much by the rest of the code.");
+			for (std::size_t index = 0; index < classes.size(); ++index)
+			{
+				if (index > 0 && ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize(classes[index].c_str()).x + theme.metrics.Scaled(40.0f))
+					ImGui::SameLine();
+				ImGui::PushID(static_cast<int>(index));
+				if (ChipButton(theme, classes[index].c_str()))
+					OpenTab(Key("symbol", classes[index]));
+				ImGui::PopID();
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Open %s in the Atlas", classes[index].c_str());
+			}
+
+			ImGui::Spacing();
+			if (BeginFlatCard(theme, "##walkTry"))
+			{
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+				ImGui::TextUnformatted(ICON_FA_LIGHTBULB "  Try it");
+				const std::string task = classes.empty() ? std::string("Open the part in the Atlas and pick the file the others include most.")
+					: "Find who calls " + classes.front() + ". Hint: its page in the Atlas lists the callers.";
+				TextDisabledWrapped("%s", task.c_str());
+				ImGui::PopTextWrapPos();
+			}
+			EndFlatCard();
+			ImGui::Spacing();
+
+			if (ImGui::Button(ICON_FA_MAP "  Open in Atlas"))
+				OpenTab(Key("module", row.name));
+			ImGui::SameLine();
+			bool done = walkDone.count(row.name) > 0;
+			if (ImGui::Checkbox("Mark as read", &done))
+			{
+				if (done)
+					walkDone.insert(row.name);
+				else
+					walkDone.erase(row.name);
+				KeepWalk();
+			}
+
+			ImGui::Spacing();
+			ImGui::Separator();
+			ImGui::Spacing();
+			ImGui::BeginDisabled(walkStep == 0);
+			if (ImGui::Button(ICON_FA_ARROW_LEFT "  Previous step"))
+			{
+				--walkStep;
+				KeepWalk();
+			}
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			const bool last = walkStep + 1 >= steps.size();
+			// Next marks this step as read: going on is the usual way of saying so.
+			if (ImGui::Button(last ? ICON_FA_CIRCLE_CHECK "  Finish the tour" : "Next step  " ICON_FA_ARROW_RIGHT))
+			{
+				walkDone.insert(row.name);
+				if (!last)
+					++walkStep;
+				KeepWalk();
+			}
+			if (!last)
+			{
+				ImGui::SameLine();
+				ImGui::TextDisabled("%s", ("Next: " + steps[walkStep + 1].label).c_str());
+			}
+		}
+		ImGui::EndChild();
+	}
+
+	// Code view: the file opened last, as code, with its path as a breadcrumb. Diffs stay in the PR place.
+
+	void GUI_RedSquirrelAtlas::DrawCodeView(const RedSquirrelTheme& theme)
+	{
+		if (lastFile.empty())
+		{
+			const std::vector<RecentItem> files = WorkState::Instance().Recent("file", 1);
+			if (!files.empty() && files.front().key.rfind("file:", 0) == 0)
+				lastFile = files.front().key.substr(5);
+		}
+		if (lastFile.empty() || !fileRenderer)
+		{
+			if (BeginFlatCard(theme, "##codeEmpty"))
+			{
+				SectionTitle(theme, "No file open yet");
+				TextDisabledWrapped("The code view shows the file you opened last: pick one in the Explorer, click a path in the chat, "
+					"or open a file page in the Atlas.");
+				if (ImGui::Button(ICON_FA_MAP "  Go to the Atlas"))
+					section = SectionAtlas;
+			}
+			EndFlatCard();
+			return;
+		}
+		// The breadcrumb: each folder of the path, then the file.
+		std::vector<std::string> parts;
+		{
+			std::stringstream stream(lastFile);
+			std::string part;
+			while (std::getline(stream, part, '/'))
+				if (!part.empty())
+					parts.push_back(part);
+		}
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled(ICON_FA_FOLDER_OPEN);
+		for (std::size_t index = 0; index < parts.size(); ++index)
+		{
+			ImGui::SameLine();
+			if (index + 1 < parts.size())
+			{
+				ImGui::TextDisabled("%s", parts[index].c_str());
+				ImGui::SameLine();
+				ImGui::TextDisabled(ICON_FA_CHEVRON_RIGHT);
+			}
+			else
+				ImGui::TextUnformatted(parts[index].c_str());
+		}
+		if (lastLine > 0)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("· line %d", lastLine);
+		}
+		const char* atlasLabel = ICON_FA_MAP "  Open in Atlas##codeViewAtlas";
+		const float buttonWidth = ImGui::CalcTextSize(atlasLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+		ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - buttonWidth));
+		if (ImGui::Button(atlasLabel))
+			OpenFile(lastFile, lastLine);
+		ImGui::Separator();
+		if (ImGui::BeginChild("##codeViewBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+			fileRenderer(theme, lastFile, "code:" + std::to_string(lastLine));
+		ImGui::EndChild();
+	}
+
+	// Survey: the newest static run over the whole repository, from the Tests place's reports.
+
+	void GUI_RedSquirrelAtlas::ReadSurvey()
+	{
+		if (ImGui::GetTime() - surveyReadAt < 3.0)
+			return;
+		surveyReadAt = ImGui::GetTime();
+		const std::filesystem::path folder = reportsFolder ? reportsFolder() : std::filesystem::path();
+		std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> runs;
+		std::error_code error;
+		if (!folder.empty() && std::filesystem::is_directory(folder, error))
+			for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+			{
+				const std::string name = ToUtf8(entry.path().filename());
+				if (name.rfind("static-", 0) == 0 && entry.path().extension() == ".json")
+					runs.push_back({ entry.last_write_time(error), entry.path() });
+			}
+		std::sort(runs.begin(), runs.end(), [](const auto& left, const auto& right) { return left.first > right.first; });
+		for (const auto& [when, file] : runs)
+		{
+			(void)when;
+			const std::string fileName = ToUtf8(file);
+			if (survey.found && survey.file == fileName)
+				return;   // the newest whole run is the one shown
+			StaticRun run;
+			if (!StaticRunFromJson(ReadText(file), run) || run.scope.rfind("Repository", 0) != 0)
+				continue;   // a branch or a folder: not the whole repository
+			SurveySummary summary;
+			summary.found = true;
+			summary.file = fileName;
+			summary.scope = run.scope;
+			summary.started = run.started;
+			summary.files = run.files;
+			summary.lines = run.lines;
+			summary.seconds = run.seconds;
+			summary.findings = static_cast<int>(run.findings.size());
+			std::map<std::string, int> categories;
+			std::map<std::string, int> severities;
+			std::map<std::string, int> files;
+			for (const StaticFinding& finding : run.findings)
+			{
+				const StaticCheck* check = FindStaticCheck(finding.check);
+				++categories[check != nullptr ? check->category : finding.check];
+				++severities[check != nullptr ? check->severity : std::string("note")];
+				++files[finding.path];
+			}
+			summary.categories = MostFirst(categories, 12);
+			summary.severities = MostFirst(severities, 3);
+			summary.topFiles = MostFirst(files, 6);
+			survey = std::move(summary);
+			return;
+		}
+		survey = SurveySummary{};
+	}
+
+	void GUI_RedSquirrelAtlas::DrawSurvey(const RedSquirrelTheme& theme)
+	{
+		ReadSurvey();
+		if (!survey.found)
+		{
+			if (BeginFlatCard(theme, "##surveyEmpty"))
+			{
+				SectionTitle(theme, "No survey yet");
+				TextDisabledWrapped("The survey sums up the newest static checks run over the whole repository: findings by category, "
+					"by severity and the files with the most. Runs are made in the Tests place and kept with its reports; "
+					"nothing leaves this PC.");
+				ImGui::Spacing();
+				if (ImGui::Button(ICON_FA_PLAY "  Run in Tests") && openTests)
+					openTests(true);
+			}
+			EndFlatCard();
+			return;
+		}
+		if (ImGui::BeginChild("##surveyBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		{
+			TitleText(theme, "Survey");
+			char facts[256];
+			std::snprintf(facts, sizeof(facts), "%s · run %s · %d files · %d lines · %.1f s", survey.scope.c_str(), survey.started.c_str(),
+				survey.files, survey.lines, survey.seconds);
+			TextDisabledWrapped("%s", facts);
+			ImGui::Spacing();
+			if (ImGui::Button(ICON_FA_FLASK "  Open in Tests") && openTests)
+				openTests(false);
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_ROTATE "  Run again") && openTests)
+				openTests(true);
+			ImGui::Spacing();
+
+			const float cardWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+			const bool sideBySide = cardWidth > theme.metrics.Scaled(320.0f);
+			const float labelWidth = theme.metrics.Scaled(190.0f);
+			if (BeginFlatCard(theme, "##surveyCategories", sideBySide ? cardWidth : 0.0f))
+			{
+				ImGui::Text("%d findings", survey.findings);
+				for (const auto& [severity, count] : survey.severities)
+				{
+					ImGui::SameLine();
+					StatusChip(theme, (std::to_string(count) + " " + severity).c_str(), SeverityTone(severity));
+				}
+				ImGui::Spacing();
+				if (survey.categories.empty())
+					TextDisabledWrapped("No findings: every check passed.");
+				const int largest = survey.categories.empty() ? 0 : survey.categories.front().second;
+				for (const auto& [category, count] : survey.categories)
+					CountBar(theme, category, count, largest, Token::Accent, labelWidth);
+			}
+			EndFlatCard();
+			if (sideBySide)
+				ImGui::SameLine();
+			if (BeginFlatCard(theme, "##surveyFiles", sideBySide ? cardWidth : 0.0f))
+			{
+				ImGui::TextUnformatted("Files with the most findings");
+				ImGui::Spacing();
+				if (survey.topFiles.empty())
+					TextDisabledWrapped("None.");
+				for (std::size_t index = 0; index < survey.topFiles.size(); ++index)
+				{
+					const auto& [path, count] = survey.topFiles[index];
+					ImGui::PushID(static_cast<int>(index));
+					const std::string label = std::to_string(count) + "  " + path + "##surveyFile" + std::to_string(index);
+					if (ImGui::Selectable(label.c_str()))
+						OpenFile(path, 0);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Open %s", path.c_str());
+					ImGui::PopID();
+				}
+			}
+			EndFlatCard();
+			ImGui::Spacing();
+			TextDisabledWrapped("From the newest whole-repository run in the Tests place's reports. Branch and folder runs are left out.");
+		}
+		ImGui::EndChild();
+	}
+
+	// Wiki: the Markdown pages of a folder (a setting), as a tree, with the guidelines page pinned.
+
+	std::filesystem::path GUI_RedSquirrelAtlas::WikiRoot() const
+	{
+		const std::string folder = RedSquirrelCapabilities::Setting("wiki_folder");
+		if (folder.empty())
+			return {};
+		std::filesystem::path path = FromUtf8(folder);
+		if (path.is_relative() && bridge.Session().IsOpen())
+			path = bridge.Session().Root() / path;
+		return path;
+	}
+
+	void GUI_RedSquirrelAtlas::ScanWiki()
+	{
+		const std::filesystem::path root = WikiRoot();
+		wikiScannedFor = ToUtf8(root);
+		wikiFiles.clear();
+		wikiMessage.clear();
+		std::error_code error;
+		if (root.empty())
+			return;
+		if (!std::filesystem::is_directory(root, error))
+		{
+			wikiMessage = "No folder at " + ToUtf8(root) + ".";
+			return;
+		}
+		constexpr std::size_t kMostFiles = 2000;
+		for (auto walker = std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, error);
+			walker != std::filesystem::recursive_directory_iterator() && wikiFiles.size() < kMostFiles; walker.increment(error))
+		{
+			if (error)
+				break;
+			const std::string name = ToUtf8(walker->path().filename());
+			if (walker->is_directory(error))
+			{
+				// Hidden folders and build output hold no pages people wrote.
+				if (name.empty() || name[0] == '.' || name == "node_modules" || name == "build" || name == "out")
+					walker.disable_recursion_pending();
+				continue;
+			}
+			std::string extension = ToUtf8(walker->path().extension());
+			std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			if (extension == ".md" || extension == ".markdown")
+				wikiFiles.push_back(ToUtf8(walker->path().lexically_relative(root)));
+		}
+		std::sort(wikiFiles.begin(), wikiFiles.end());
+		if (wikiFiles.empty())
+			wikiMessage = "No Markdown files in this folder.";
+		if (!wikiShown.empty() && std::find(wikiFiles.begin(), wikiFiles.end(), wikiShown) == wikiFiles.end())
+			wikiShown.clear();
+		wikiBlocksFor.clear();   // read the shown page again: Fetch means the files may have changed
+	}
+
+	void GUI_RedSquirrelAtlas::DrawWiki(const RedSquirrelTheme& theme)
+	{
+		// The page shown and the folders closed come back after a restart (UserData/wiki.json, per repository).
+		if (wikiRestoredFor != repoId)
+		{
+			wikiRestoredFor = repoId;
+			const Json saved = UserDataStore::Instance().At("wiki", { "repositories", repoId });
+			wikiShown = saved.is_object() ? saved.value("shown", std::string()) : std::string();
+			wikiClosedFolders.clear();
+			if (saved.is_object())
+				for (const Json& folder : saved.value("closedFolders", Json::array()))
+					if (folder.is_string())
+						wikiClosedFolders.insert(folder.get<std::string>());
+		}
+		else if (!repoId.empty())
+		{
+			const Json kept = { { "shown", wikiShown }, { "closedFolders", Json(std::vector<std::string>(wikiClosedFolders.begin(), wikiClosedFolders.end())) } };
+			UserDataStore::Instance().SetAt("wiki", { "repositories", repoId }, kept);
+		}
+		if (!wikiInputLoaded)
+		{
+			wikiInputLoaded = true;
+			const std::string folder = RedSquirrelCapabilities::Setting("wiki_folder");
+			std::snprintf(wikiFolderInput.data(), wikiFolderInput.size(), "%s", folder.c_str());
+		}
+		const auto setFolder = [this](const std::string& folder)
+		{
+			if (folder.size() > 200)
+			{
+				wikiMessage = "That path is too long for the setting (200 characters at most).";
+				return;
+			}
+			RedSquirrelCapabilities::SetSetting("wiki_folder", folder);
+			std::snprintf(wikiFolderInput.data(), wikiFolderInput.size(), "%s", folder.c_str());
+			wikiShown.clear();
+			ScanWiki();
+		};
+
+		// The folder: typed or picked, then Set; Fetch reads it again.
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(ICON_FA_FOLDER "  Wiki folder");
+		ImGui::SameLine();
+		const float buttons = ImGui::CalcTextSize("Set").x + ImGui::CalcTextSize(ICON_FA_ROTATE "  Fetch").x + ImGui::CalcTextSize("Clear").x
+			+ ImGui::GetStyle().FramePadding.x * 6.0f + ImGui::GetStyle().ItemSpacing.x * 3.0f;
+		ImGui::SetNextItemWidth((std::max)(ImGui::GetContentRegionAvail().x - buttons, theme.metrics.Scaled(120.0f)));
+		const bool entered = ImGui::InputTextWithHint("##wikiFolder", "A folder of Markdown pages: absolute, or inside the repository (docs)",
+			wikiFolderInput.data(), wikiFolderInput.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+		ImGui::SameLine();
+		if (ImGui::Button("Set") || entered)
+			setFolder(wikiFolderInput.data());
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_ROTATE "  Fetch"))
+			ScanWiki();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Read the folder again");
+		ImGui::SameLine();
+		if (ImGui::Button("Clear"))
+		{
+			setFolder("");
+			RedSquirrelCapabilities::SetSetting("wiki_guidelines", "");   // the guidelines are a page of that folder
+		}
+
+		const std::filesystem::path root = WikiRoot();
+		if (ToUtf8(root) != wikiScannedFor)
+			ScanWiki();
+		if (root.empty())
+		{
+			ImGui::Spacing();
+			if (BeginFlatCard(theme, "##wikiEmpty"))
+			{
+				SectionTitle(theme, "No wiki folder yet");
+				TextDisabledWrapped("The wiki lists the Markdown pages of one folder, such as the docs of this repository or a cloned team wiki, "
+					"and shows them here, offline. Type its path above and choose Set.");
+				// Folders of this repository that look like documentation, one click away.
+				if (bridge.Session().IsOpen())
+				{
+					bool first = true;
+					std::error_code error;
+					for (const char* candidate : { "docs", "doc", "wiki", "docs/wiki", "documentation" })
+						if (std::filesystem::is_directory(bridge.Session().Root() / candidate, error))
+						{
+							if (first)
+							{
+								ImGui::Spacing();
+								TextDisabledWrapped("Found in this repository:");
+							}
+							else
+								ImGui::SameLine();
+							first = false;
+							if (ChipButton(theme, (std::string("Use ") + candidate).c_str()))
+								setFolder(candidate);
+						}
+				}
+			}
+			EndFlatCard();
+			return;
+		}
+		if (!wikiMessage.empty())
+			Banner(theme, Token::Warning, "Wiki", wikiMessage.c_str());
+		ImGui::Spacing();
+
+		const std::string guidelines = RedSquirrelCapabilities::Setting("wiki_guidelines");
+		const bool guidelinesFound = !guidelines.empty() && std::find(wikiFiles.begin(), wikiFiles.end(), guidelines) != wikiFiles.end();
+		if (wikiShown.empty() && !wikiFiles.empty())
+		{
+			// The first page: the guidelines, else a README or an index, else the first file.
+			wikiShown = guidelinesFound ? guidelines : wikiFiles.front();
+			for (const std::string& file : wikiFiles)
+				if (!guidelinesFound && (file == "README.md" || file == "index.md" || file == "Home.md"))
+					wikiShown = file;
+		}
+
+		const float treeWidth = (std::min)(theme.metrics.Scaled(300.0f), ImGui::GetContentRegionAvail().x * 0.4f);
+		if (ImGui::BeginChild("##wikiTree", ImVec2(treeWidth, 0.0f), ImGuiChildFlags_Borders))
+		{
+			// The guidelines, pinned over the tree.
+			if (BeginFlatCard(theme, "##wikiGuidelines"))
+			{
+				ImGui::TextUnformatted(ICON_FA_THUMBTACK "  Guidelines");
+				if (guidelinesFound)
+				{
+					TextDisabledWrapped("%s", guidelines.c_str());
+					if (ImGui::SmallButton("Open guidelines"))
+						wikiShown = guidelines;
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Unpin"))
+						RedSquirrelCapabilities::SetSetting("wiki_guidelines", "");
+				}
+				else if (!guidelines.empty())
+					TextDisabledWrapped("%s is not in this folder. Open a page and choose Use as guidelines.", guidelines.c_str());
+				else
+					TextDisabledWrapped("None pinned. Open the team's guidelines page and choose Use as guidelines.");
+			}
+			EndFlatCard();
+			ImGui::Spacing();
+			ImGui::TextDisabled("%d pages", static_cast<int>(wikiFiles.size()));
+			// The files as a tree: a folder opens and closes, a file shows on the right.
+			std::vector<std::string> openFolders;
+			for (std::size_t index = 0; index < wikiFiles.size(); ++index)
+			{
+				const std::string& file = wikiFiles[index];
+				std::vector<std::string> folders;
+				std::stringstream stream(file);
+				std::string part;
+				while (std::getline(stream, part, '/'))
+					folders.push_back(part);
+				const std::string name = folders.back();
+				folders.pop_back();
+				// The folders shared with the file before are drawn already; the new ones get a header, unless a folder
+				// above them is closed.
+				std::size_t common = 0;
+				while (common < openFolders.size() && common < folders.size() && openFolders[common] == folders[common])
+					++common;
+				bool hidden = false;
+				std::string prefix;
+				for (std::size_t depth = 0; depth < folders.size(); ++depth)
+				{
+					prefix += folders[depth] + "/";
+					const bool closed = wikiClosedFolders.count(prefix) > 0;
+					if (!hidden && depth >= common)
+					{
+						const float indent = theme.metrics.Scaled(14.0f) * static_cast<float>(depth);
+						if (indent > 0.0f)
+							ImGui::Indent(indent);
+						const std::string label = std::string(closed ? ICON_FA_FOLDER : ICON_FA_FOLDER_OPEN) + "  " + folders[depth] + "##wikiFolder" + prefix;
+						if (ImGui::Selectable(label.c_str(), false))
+						{
+							if (closed)
+								wikiClosedFolders.erase(prefix);
+							else
+								wikiClosedFolders.insert(prefix);
+						}
+						if (indent > 0.0f)
+							ImGui::Unindent(indent);
+					}
+					hidden = hidden || closed;
+				}
+				openFolders = folders;
+				if (hidden)
+					continue;
+				const float indent = theme.metrics.Scaled(14.0f) * static_cast<float>(folders.size());
+				if (indent > 0.0f)
+					ImGui::Indent(indent);
+				const bool pinned = file == guidelines;
+				const std::string label = std::string(pinned ? ICON_FA_THUMBTACK : ICON_FA_FILE_LINES) + "  " + name + "##wikiFile" + file;
+				if (ImGui::Selectable(label.c_str(), file == wikiShown))
+					wikiShown = file;
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", file.c_str());
+				if (indent > 0.0f)
+					ImGui::Unindent(indent);
+			}
+		}
+		ImGui::EndChild();
+		ImGui::SameLine();
+
+		if (ImGui::BeginChild("##wikiPage", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		{
+			if (wikiShown.empty())
+				TextDisabledWrapped("Pick a page on the left.");
+			else
+			{
+				if (wikiBlocksFor != wikiShown)
+				{
+					wikiBlocksFor = wikiShown;
+					wikiBlocks = ParseMarkdown(ReadText(root / FromUtf8(wikiShown)));
+				}
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("%s", wikiShown.c_str());
+				ImGui::SameLine();
+				if (wikiShown != guidelines)
+				{
+					if (ImGui::SmallButton(ICON_FA_THUMBTACK "  Use as guidelines"))
+						RedSquirrelCapabilities::SetSetting("wiki_guidelines", wikiShown);
+				}
+				else
+					StatusChip(theme, ICON_FA_THUMBTACK "  Guidelines", Token::Accent);
+				ImGui::Separator();
+				ImGui::Spacing();
+				const float width = ImGui::GetContentRegionAvail().x;
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+				if (wikiBlocks.empty())
+					TextDisabledWrapped("This page is empty.");
+				else
+					DrawMarkdown(theme, wikiBlocks, width, codeFont);
+				ImGui::PopTextWrapPos();
+			}
+		}
+		ImGui::EndChild();
+	}
+}

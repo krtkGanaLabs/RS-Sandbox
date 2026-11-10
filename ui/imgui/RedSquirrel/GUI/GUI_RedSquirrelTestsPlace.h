@@ -9,6 +9,9 @@
 #include <thread>
 #include <vector>
 
+#include "nlohmann/json.hpp"
+
+#include "GUI_RedSquirrelTestEditor.h"
 #include "RedSquirrelStaticChecks.h"
 #include "RedSquirrelTheme.h"
 
@@ -25,21 +28,32 @@ namespace redsquirrel
 		void SetRepository(const std::string& name, const std::filesystem::path& root);
 		void SetBranch(const std::string& branch, std::function<std::vector<std::string>()> changedFiles);
 		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
-		void SetOpenTestBench(std::function<void()> open) { openTestBench = std::move(open); }
+		void SetOpenTestBench(std::function<void()> open)
+		{
+			openTestBench = open;
+			testEditor.SetOpenTestBench(std::move(open));
+		}
 		void Draw(const RedSquirrelTheme& theme, unsigned int dockTarget);
 		bool Running() const { return running.load(); }
 		std::string Progress() const;
 		void Cancel() { cancel = true; }
 		void Focus() { focusNext = true; }   // comes to the front of its dock node on the next Draw
+		// The Static tab in front; with run, the checks start over the whole repository (as Run the checks would).
+		void ShowStatic(bool run);
+		// Where the reports and each whole-repository run (static-*.json) are kept.
+		std::filesystem::path ReportsFolder() const;
+		// The Integration editor's suites into UserData now (at exit), not at the next once-a-second keep.
+		void KeepEdits() { testEditor.Keep(true); }
 
 	private:
 		void DrawStatic(const RedSquirrelTheme& theme);
 		void DrawResults(const RedSquirrelTheme& theme, const StaticRun& run);
 		void DrawIntegration(const RedSquirrelTheme& theme);
 		void DrawReports(const RedSquirrelTheme& theme);
+		void RefreshReports();
+		void DrawPacket(const RedSquirrelTheme& theme);
 		void Start();
 		void Join();
-		std::filesystem::path ReportsFolder() const;
 		void Export(const StaticRun& run, const std::string& format);
 
 		std::string repoName;
@@ -65,8 +79,16 @@ namespace redsquirrel
 		mutable std::mutex mutex;
 		std::shared_ptr<StaticRun> result;   // under mutex
 		std::shared_ptr<StaticRun> shown;    // UI thread: the run on screen
-		std::vector<std::filesystem::path> reports;
+		nlohmann::json reportIndex = nlohmann::json::array();   // the folder's index.json entries, newest first
+		std::string reportsListing;                             // names and sizes, to read the folder again only when it changed
 		double reportsReadAt = -100.0;
+		std::string importPath;
+		bool importEdited = false;
+		std::string reportsNotice;
+		bool reportsNoticeWarns = false;
+		std::shared_ptr<nlohmann::json> shownPacket;            // a packet opened from Reports, shown read-only
+		std::string shownPacketFile;
 		bool focusNext = false;
+		GUI_RedSquirrelTestEditor testEditor;   // Integration: Editor, Run and Coverage
 	};
 }

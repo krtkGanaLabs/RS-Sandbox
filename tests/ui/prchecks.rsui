@@ -1,0 +1,52 @@
+# PR checks on changed lines: My PRs › Checks on the checked-out branch (its review is built when the PR place opens),
+# Hide with Undo and Redo, the level switch, the copy for Copilot / Claude, then the review's Checks tab and a finding
+# opened in Code. Offline: the checks read the working copy, nothing is sent (Copy writes the clipboard).
+#   RedSquirrelApp.exe --script tests\ui\prchecks.rsui --shots out\ui-shots-prchecks
+timeout 60
+wait 2
+click "PR"
+click "My PRs"
+expect item "Packet"
+click "Checks"
+expect item "Run checks"
+screenshot "01-before-run"
+click "Run checks"
+expect text "Detached thread"
+expect text "Findings on the lines"
+screenshot "02-checks"
+
+# Hide a finding, take it back with Undo, then Redo and Reset hidden.
+click "Hide"
+expect no text "Detached thread"
+click "Undo"
+expect text "Detached thread"
+click "Redo"
+expect no text "Detached thread"
+click "Reset hidden"
+expect text "Detached thread"
+
+# Accept one; the copy takes the accepted findings between the packet's prompts.
+click "Accept"
+expect item "Accepted"
+click "Copy to Copilot / Claude"
+expect clipboard "Detached thread"
+expect text "Copied 1 finding"
+screenshot "03-accepted-copied"
+
+# Every level, and the older findings of the changed files too.
+click "L3 All"
+click "Only changed lines"
+expect text "(older)"
+screenshot "04-all-levels"
+click "Only changed lines"
+click "L1 Team"
+
+# The review's Checks tab (Reviews), and a finding opened in Code at its line.
+click "Reviews"
+click "Checks" in "PR"
+expect item "Re-run checks"
+screenshot "05-review-checks"
+click "ggml/src/ggml-backend-reg.cpp:"
+wait 1
+screenshot "06-opened-in-code"
+expect text "report_slow_loads"

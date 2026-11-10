@@ -1,0 +1,143 @@
+#pragma once
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "nlohmann/json.hpp"
+
+#include "RedSquirrelTheme.h"
+
+namespace redsquirrel
+{
+	// One step of a keyword node: "Call MoveAbs", "Wait Done", "Log TimeProfiler mark".
+	struct IntegrationStep
+	{
+		std::string action;
+		std::string value;
+	};
+
+	// A node of a test flow: Setup, Call, WaitEvent, And, Assert, Teardown. Asserts right after an And belong to it.
+	struct IntegrationNode
+	{
+		std::string kind;
+		std::string text;
+		std::vector<std::pair<std::string, std::string>> properties;
+		std::vector<IntegrationStep> steps;   // a Call that is a keyword: its ordered steps
+		bool underAnd = false;
+		std::string axis;                     // the axis a Call moves, for the Approval in Real and the results grid
+	};
+
+	struct IntegrationTest
+	{
+		std::string name;
+		std::vector<std::string> tags;
+		std::string status = "not run";        // pass, fail, not run
+		std::vector<IntegrationNode> nodes;
+		std::vector<std::string> verbs;        // the hook verbs it calls
+		std::vector<std::string> handlers;     // the code those verbs reach
+		std::vector<std::string> files;        // the source files of those handlers, for "affected by this change"
+		bool failsInSample = false;            // the stub run fails its last Assert
+	};
+
+	struct IntegrationSuite
+	{
+		std::string name;
+		std::string source;   // the suite file, or "sample"
+		std::vector<IntegrationTest> tests;
+		std::vector<std::string> columns;               // the data table: one run per row
+		std::vector<std::vector<std::string>> rows;
+	};
+
+	// A verb of the remote-control hook and the handler it reaches; motion verbs need an Approval in Real.
+	struct IntegrationVerb
+	{
+		std::string name;
+		std::string kind;      // read, motion, stop, process, config
+		std::string handler;
+		std::string file;
+	};
+
+	// Tests › Integration: Editor (Test Sets, the test as a flow, the Inspector, the Data Table, a run bar), Run (the step
+	// log, the results grid, the timing chart) and Coverage (verbs reached, tests affected by the branch, untested handlers).
+	// On stub data until the Test nodes and the hook's verb catalogue exist: a run is simulated and never touches a machine.
+	class GUI_RedSquirrelTestEditor
+	{
+	public:
+		void SetRepository(const std::filesystem::path& folder);
+		void SetBranch(const std::string& name, std::function<std::vector<std::string>()> files);
+		void SetOpenTestBench(std::function<void()> open) { openTestBench = std::move(open); }
+		void Draw(const RedSquirrelTheme& theme);
+		// The suites into UserData/test-suites.json when they changed; once a second at most, also while hidden.
+		void Keep(bool now = false);
+
+	private:
+		struct RunStep
+		{
+			int suite = 0;
+			int test = 0;
+			int node = -1;          // -1: a row of its own (an Approval, the test's result)
+			std::string text;
+			std::string result;     // pass, fail, approval, info
+			int milliseconds = 0;
+			std::string axis;
+			bool timed = false;     // drawn in the timing chart
+		};
+		struct RunRecord
+		{
+			int number = 0;
+			std::string label;
+			bool real = false;      // a plan for Real: nothing ran
+			std::vector<RunStep> steps;
+			double startedAt = 0.0;
+			double seconds = 0.0;
+			bool finished = false;
+			std::vector<std::pair<int, int>> tests;
+		};
+
+		void Load();
+		void DrawEditor(const RedSquirrelTheme& theme);
+		void DrawSets(const RedSquirrelTheme& theme);
+		void DrawCanvas(const RedSquirrelTheme& theme, IntegrationTest& test);
+		void DrawDataTable(const RedSquirrelTheme& theme, IntegrationSuite& suite);
+		void DrawInspector(const RedSquirrelTheme& theme, IntegrationTest& test);
+		void DrawRunBar(const RedSquirrelTheme& theme);
+		void DrawRun(const RedSquirrelTheme& theme);
+		void DrawCoverage(const RedSquirrelTheme& theme);
+		void DrawTiming(const RedSquirrelTheme& theme, const RunRecord& run);
+		void StartRun(const std::vector<std::pair<int, int>>& tests, const std::string& label);
+		RunRecord Plan(const std::vector<std::pair<int, int>>& tests, const std::string& label, bool real) const;
+		void Tick();
+		void DraftFromTemplate(const IntegrationVerb& verb);
+		std::vector<std::pair<int, int>> Affected() const;
+		IntegrationTest* Selected();
+
+		std::filesystem::path root;
+		bool loaded = false;
+		bool sample = true;
+		std::string branch;
+		std::function<std::vector<std::string>()> changedFiles;
+		std::function<void()> openTestBench;
+		std::vector<IntegrationSuite> suites;
+		std::vector<IntegrationVerb> verbs;
+		int page = 0;            // Editor, Run, Coverage
+		int centreTab = 0;       // Canvas, Data Table
+		int mode = 0;            // Sim, Real
+		int suiteIndex = 0;
+		int testIndex = 0;
+		int nodeIndex = 0;
+		std::string tagFilter;
+		std::string notice;
+		bool noticeWarns = false;
+		bool compareBaseline = false;
+		int runs = 0;
+		RunRecord current;       // the last run, or the one ticking
+		bool hasRun = false;
+		bool edited = false;        // the suites differ from the files or the sample: edits are kept
+		bool keptOnce = false;
+		double keptAt = -10.0;
+		nlohmann::json keptSuites;
+	};
+}

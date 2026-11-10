@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -49,7 +50,7 @@ namespace redsquirrel
 		bool placeColours = true;  // each place its own accent (Atlas teal, PR violet, ...); off: the squirrel's copper everywhere
 	};
 
-	// Providers, keys, model checks and appearance. UI thread only; all work goes
+	// Providers, connections and keys, performance, model checks and appearance. UI thread only; all work goes
 	// through the bridge and comes back as events.
 	class GUI_RedSquirrelSettings
 	{
@@ -60,7 +61,10 @@ namespace redsquirrel
 		void Start();
 		// Appearance lives in the same ui.toml the theme reads; changes are saved at once.
 		void SetAppearanceFile(std::filesystem::path path);
+		static constexpr int kConnectionsSection = 1;
 		static constexpr int kModeSection = 6;
+		static constexpr int kPerformanceSection = 7;
+		static constexpr int kDataSection = 8;
 		void Open() { isOpen = true; }
 		bool IsOpen() const { return isOpen; }
 		void Close() { isOpen = false; }
@@ -77,7 +81,18 @@ namespace redsquirrel
 		void DrawMode(const RedSquirrelTheme& theme);
 		void DrawModels(const RedSquirrelTheme& theme);
 		void SaveModels();
-		void DrawKeys(const RedSquirrelTheme& theme);
+		// Connections and keys: Azure DevOps, GitHub, OneDrive, the model endpoints, and the licence line.
+		void DrawConnections(const RedSquirrelTheme& theme);
+		void DrawConnectionEditor(const RedSquirrelTheme& theme);
+		// A masked field for one secret; what is stored shows only as "set · ends 4f". The typed text is wiped once saved.
+		void DrawSecretField(const RedSquirrelTheme& theme, const char* id, const std::string& name, const char* hint,
+			char* typed, std::size_t size, const std::string& apiKeyEnv = {});
+		void DrawPerformance(const RedSquirrelTheme& theme);
+		// Your data: the UserData folder and its files, Export settings and Import settings (never a key or token).
+		void DrawData(const RedSquirrelTheme& theme);
+		std::array<char, 1024> settingsFile{};
+		std::string dataNotice;
+		bool dataNoticeWarns = false;
 		void DrawAppearance(const RedSquirrelTheme& theme);
 		void DrawUsage(const RedSquirrelTheme& theme);
 		// The Usage page: tokens per day and per client this week, read from the activity log when the page opens.
@@ -113,7 +128,7 @@ namespace redsquirrel
 		RedSquirrelBridge& bridge;
 		bool isOpen = false;
 		unsigned int dockTarget = 0;
-		int section = kModeSection;   // the page shown: models, keys, local model, changes, appearance, usage, mode
+		int section = kModeSection;   // the page shown: models, connections and keys, local model, changes, appearance, usage, mode, performance
 		bool savedKeysHandedOver = false;
 		std::vector<ProviderRow> providers;
 		std::vector<ProviderEdit> edits;   // the Models tab, filled from the providers
@@ -122,5 +137,9 @@ namespace redsquirrel
 		AppearanceSettings appearance;
 		std::filesystem::path appearanceFile;
 		std::string lastMessage;
+		std::string connectionOpen;                              // the connection whose editor shows under the table
+		std::map<std::string, std::array<char, 256>> secretInputs;   // typed, not yet saved; wiped on save
+		std::array<char, 128> libraryName{};
+		std::array<char, 512> libraryFolder{};
 	};
 }

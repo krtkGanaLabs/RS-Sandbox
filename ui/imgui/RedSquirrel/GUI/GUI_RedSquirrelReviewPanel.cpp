@@ -475,8 +475,8 @@ namespace redsquirrel
 				TextDisabledWrapped("%s", numbers.c_str());
 				ImGui::Spacing();
 				const std::string pageId = AgentPageId(shown);
-				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board" };
-				SegmentedControl(theme, "##prView", views, 5, &view);
+				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board", "Checks" };
+				SegmentedControl(theme, "##prView", views, 6, &view);
 				ImGui::SameLine();
 				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy for agent ≈ 999K").x +
 					theme.metrics.Scaled(110.0f);
@@ -516,8 +516,10 @@ namespace redsquirrel
 						DrawAgentPage(theme, found->second);
 					else if (view == 3)
 						adoViews.DrawMerge(theme, shown);   // Azure DevOps: checklist, reviewers, threads, stories
-					else
+					else if (view == 4)
 						adoViews.DrawBoard(theme);
+					else
+						prChecks.Draw(theme, shown, report);   // the static checks on the lines this branch changed
 				}
 				ImGui::EndChild();
 			}

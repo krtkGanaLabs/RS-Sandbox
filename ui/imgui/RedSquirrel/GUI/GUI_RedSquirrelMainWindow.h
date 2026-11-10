@@ -35,6 +35,9 @@ namespace redsquirrel
 	{
 	public:
 		explicit GUI_RedSquirrelMainWindow(RedSquirrelBridge& bridge);
+		~GUI_RedSquirrelMainWindow();   // saves what changed since the last autosave
+		// Everything the panels hold into UserData and onto the disk now (closing, before anything can hang).
+		void SaveUserData();
 
 		void Start();                 // once, after the ImGui context exists
 		void Frame();                 // standalone: dockspace, menu bar and all windows
@@ -110,6 +113,10 @@ namespace redsquirrel
 		float companionGrowth = 1.0f;   // 1 the full figure, 0 the pill; eases between them
 		int placeBeforeSettings = 0;
 		std::string workRepoId;   // the repository the autosave belongs to
+		// UserData (settings, sessions, prompts, ...): what the panels hold, handed over once a second and saved every 30 s.
+		void KeepUserData(bool now);
+		bool settingsSynced = false;
+		double userDataKeptAt = -10.0;
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;
 		bool showTests = false;

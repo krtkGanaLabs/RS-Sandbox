@@ -55,6 +55,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelAtlas::Remember(const std::string& key)
 	{
 		++opened;
+		if (key.rfind("file:", 0) == 0)
+		{
+			// The Code view section shows the file opened last, at its line when one was asked for.
+			const std::string base = BaseKey(key);
+			lastFile = base.substr(5);
+			const std::string place = key.size() > base.size() ? key.substr(base.size() + 1) : std::string();
+			lastLine = place.rfind("code:", 0) == 0 ? std::atoi(place.c_str() + 5) : 0;
+		}
 		// Shared with every first view through the work state, which also keeps it across restarts.
 		if (key.rfind("overview:", 0) != 0)
 		{

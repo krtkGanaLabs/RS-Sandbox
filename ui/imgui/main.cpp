@@ -23,6 +23,7 @@
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelUiScript.h"
+#include "RedSquirrelUserData.h"
 
 int main(int argc, char** argv)
 {
@@ -66,7 +67,18 @@ int main(int argc, char** argv)
 	}
 	ImGuiIO& io = ImGui::GetIO();
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
-	io.IniFilename = "redsquirrel_layout.ini";
+	// The window layout lives with the rest of the person's data, not in whatever folder the app was started from.
+	// A layout left there by an older version is taken over once. ImGui keeps the pointer, so the string stays alive.
+	static const std::string layoutFile = [] {
+		const std::filesystem::path folder = redsquirrel::UserDataFolder();
+		const std::filesystem::path layout = folder / "layout.ini";
+		std::error_code ignored;
+		std::filesystem::create_directories(folder, ignored);
+		if (!std::filesystem::exists(layout, ignored) && std::filesystem::exists("redsquirrel_layout.ini", ignored))
+			std::filesystem::copy_file("redsquirrel_layout.ini", layout, ignored);
+		return redsquirrel::ToUtf8(layout);
+	}();
+	io.IniFilename = layoutFile.c_str();
 	const redsquirrel::RedSquirrelFonts fonts = redsquirrel::LoadRedSquirrelFonts(io, 16.0f, 15.0f);
 	ImGui::StyleColorsDark();
 
@@ -171,6 +183,9 @@ int main(int argc, char** argv)
 	// seconds to stop; whatever still hangs is named in the log and the process ends anyway.
 	window.Hide();
 	redsquirrel::Log(redsquirrel::LogLevel::Info, "Closing");
+	// Everything the person changed since the last autosave, before anything else can hang.
+	app.SaveUserData();
+	ImGui::SaveIniSettingsToDisk(io.IniFilename);
 	const int exitCode = scriptFile.empty() ? 0 : (std::min)(script.Failed(), 100);
 	std::thread([exitCode]
 	{

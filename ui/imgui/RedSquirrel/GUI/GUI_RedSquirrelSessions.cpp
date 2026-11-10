@@ -6,27 +6,23 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelUserData.h"
 #include "imgui.h"
 
 namespace redsquirrel
 {
 	namespace
 	{
-		std::vector<std::string> SplitLines(const std::string& text)
+		// Sessions made by hand and the active one live in UserData/sessions.json, so they survive a restart or a crash.
+		std::vector<std::string> SavedManual()
 		{
-			std::vector<std::string> lines;
-			std::size_t start = 0;
-			while (start < text.size())
-			{
-				const std::size_t end = text.find('\n', start);
-				const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
-				if (!line.empty())
-					lines.push_back(line);
-				if (end == std::string::npos)
-					break;
-				start = end + 1;
-			}
-			return lines;
+			std::vector<std::string> names;
+			const nlohmann::json saved = UserDataStore::Instance().Value("sessions", "manual");
+			if (saved.is_array())
+				for (const nlohmann::json& name : saved)
+					if (name.is_string() && !name.get<std::string>().empty())
+						names.push_back(name.get<std::string>());
+			return names;
 		}
 	}
 
@@ -47,8 +43,11 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSessions::Refresh(const std::vector<SessionSeed>& pullRequests, const std::vector<std::string>& activeBranches)
 	{
-		if (manual.empty())
-			manual = SplitLines(RedSquirrelCapabilities::Setting("sessions_manual"));
+		if (!manualLoaded)
+		{
+			manual = SavedManual();
+			manualLoaded = true;
+		}
 		std::vector<WorkSession> next;
 		next.push_back(sessions.front());
 		std::vector<std::string> taken;
@@ -81,7 +80,8 @@ namespace redsquirrel
 		sessions = std::move(next);
 		if (activeId == "global" && sessions.size() > 1)
 		{
-			const std::string saved = RedSquirrelCapabilities::Setting("session_active");
+			const nlohmann::json kept = UserDataStore::Instance().Value("sessions", "active");
+			const std::string saved = kept.is_string() ? kept.get<std::string>() : std::string();
 			for (const WorkSession& session : sessions)
 				if (session.id == saved && !saved.empty())
 					Activate(saved);
@@ -101,7 +101,7 @@ namespace redsquirrel
 		if (id == activeId)
 			return;
 		activeId = id;
-		RedSquirrelCapabilities::SetSetting("session_active", id);
+		UserDataStore::Instance().SetValue("sessions", "active", id);
 		if (onSwitch)
 			onSwitch(Active());
 	}
@@ -182,12 +182,11 @@ namespace redsquirrel
 			ImGui::Spacing();
 			if (ChipButton(theme, ICON_FA_PLUS "  New session"))
 			{
-				const std::string name = "Investigation " + std::to_string(manual.size() + 1);
+				std::string name = "Investigation " + std::to_string(manual.size() + 1);
+				for (int number = static_cast<int>(manual.size()) + 2; std::find(manual.begin(), manual.end(), name) != manual.end(); ++number)
+					name = "Investigation " + std::to_string(number);   // never two of one name
 				manual.push_back(name);
-				std::string joined;
-				for (const std::string& entry : manual)
-					joined += entry + "\n";
-				RedSquirrelCapabilities::SetSetting("sessions_manual", joined);
+				UserDataStore::Instance().SetValue("sessions", "manual", manual);
 				sessions.push_back({ "manual:" + name, name, "by hand", "", 0, WorkSession::Kind::Manual,
 					1 + static_cast<int>(std::hash<std::string>{}("manual:" + name) % 6) });
 				pick = "manual:" + name;

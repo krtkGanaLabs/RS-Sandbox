@@ -6,16 +6,24 @@
 #include <sstream>
 #include <utility>
 
+#include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelReportFiles.h"
+#include "RedSquirrelUserData.h"
+#include "RedSquirrelSecretStore.h"
 #include "RedSquirrelShare.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the page stays over the docked panels
 
 namespace redsquirrel
 {
+	using Json = nlohmann::json;
+
 	namespace
 	{
 		Token Tone(const std::string& severity)
@@ -69,6 +77,7 @@ namespace redsquirrel
 			return;
 		repoName = name;
 		root = folder;
+		testEditor.SetRepository(folder);
 		shown.reset();
 		reportsReadAt = -100.0;
 	}
@@ -76,12 +85,26 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestsPlace::SetBranch(const std::string& name, std::function<std::vector<std::string>()> files)
 	{
 		branch = name;
-		changedFiles = std::move(files);
+		changedFiles = files;
+		testEditor.SetBranch(name, std::move(files));
 	}
 
 	std::filesystem::path GUI_RedSquirrelTestsPlace::ReportsFolder() const
 	{
 		return DefaultDataFolder() / "Reports" / (repoName.empty() ? std::string("unnamed") : repoName);
+	}
+
+	void GUI_RedSquirrelTestsPlace::ShowStatic(bool run)
+	{
+		tab = 0;
+		focusNext = true;
+		if (!run || running)
+			return;
+		scope = 0;
+		if (enabled.empty())
+			for (const std::string& id : StaticChecksUpTo(level))
+				enabled.insert(id);
+		Start();
 	}
 
 	std::string GUI_RedSquirrelTestsPlace::Progress() const
@@ -116,8 +139,11 @@ namespace redsquirrel
 		const std::string base = ToUtf8(root);
 		const std::filesystem::path folder = ReportsFolder();
 		const bool whole = scope == 0;
-		worker = std::thread([this, picked, label, checks, base, folder, whole]
+		const bool lowPriority = RedSquirrelCapabilities::Setting("background_priority") != "normal";   // Settings › Performance
+		worker = std::thread([this, picked, label, checks, base, folder, whole, lowPriority]
 		{
+			if (lowPriority)
+				LowerCurrentThreadPriority();
 			auto run = std::make_shared<StaticRun>();
 			if (whole || !picked.empty())
 			{
@@ -133,7 +159,8 @@ namespace redsquirrel
 			run->scope = label;
 			std::error_code error;
 			std::filesystem::create_directories(folder, error);
-			std::ofstream(folder / ("static-" + Stamp() + ".json"), std::ios::binary) << StaticReportJson(*run);
+			std::string problem;
+			WriteFileAtomic(folder / ("static-" + Stamp() + ".json"), StaticReportJson(*run), problem, false);
 			{
 				std::lock_guard<std::mutex> lock(mutex);
 				result = run;
@@ -145,14 +172,15 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestsPlace::Export(const StaticRun& run, const std::string& format)
 	{
 		const std::string text = format == "html" ? StaticReportHtml(run) : format == "md" ? StaticReportMarkdown(run) : format == "sarif" ? StaticReportSarif(run)
-			: format == "junit" ? StaticReportJUnit(run) : StaticReportCsv(run);
+			: format == "junit" ? StaticReportJUnit(run) : format == "json" ? StaticReportJson(run) : StaticReportCsv(run);
 		const std::string extension = format == "junit" ? "xml" : format == "sarif" ? "sarif" : format;
 		std::error_code error;
 		std::filesystem::create_directories(ReportsFolder(), error);
 		const std::filesystem::path file = ReportsFolder() / ("static-" + Stamp() + "." + extension);
-		std::ofstream(file, std::ios::binary) << text;
-		notice = "Saved " + ToUtf8(file);
+		std::string problem;
+		notice = WriteFileAtomic(file, text, problem, false) ? "Saved " + ToUtf8(file) : problem;
 		reportsReadAt = -100.0;
+		reportsListing.clear();
 		if (format == "html")
 		{
 			std::string failure;
@@ -171,6 +199,7 @@ namespace redsquirrel
 				reportsReadAt = -100.0;
 			}
 		}
+		testEditor.Keep();   // edits are kept even when the Integration tab is left at once
 		// Over the whole work area right of the rail, like the Flows canvas: a page of its own, not a tab in a dock node.
 		(void)dockTarget;
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -339,7 +368,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Export");
 		ImGui::SameLine();
-		const std::pair<const char*, const char*> formats[] = { { "HTML", "html" }, { "Markdown", "md" }, { "SARIF", "sarif" }, { "JUnit", "junit" }, { "CSV", "csv" } };
+		const std::pair<const char*, const char*> formats[] = { { "HTML", "html" }, { "Markdown", "md" }, { "SARIF", "sarif" }, { "JUnit", "junit" }, { "CSV", "csv" }, { "JSON", "json" } };
 		for (const auto& [label, format] : formats)
 		{
 			if (ChipButton(theme, label))
@@ -416,87 +445,189 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::DrawIntegration(const RedSquirrelTheme& theme)
 	{
-		TitleText(theme, "Integration");
-		TextDisabledWrapped("Suites that drive the machine through its remote-control hooks and grade the events and logs: Test Sets on the left, the "
-			"test as a flow in the middle, the Inspector on the right, Results below. Runs, approvals and history come from TestBench.");
-		ImGui::Spacing();
-		if (BeginFlatCard(theme, "##testBench"))
+		// The suites as flows on stub data until the Test nodes and the hook's verb catalogue exist.
+		testEditor.Draw(theme);
+	}
+
+	void GUI_RedSquirrelTestsPlace::RefreshReports()
+	{
+		// The folder's list as index.json has it (newest first), read again only when the folder changed.
+		std::string listing;
+		std::error_code error;
+		for (std::filesystem::directory_iterator it(ReportsFolder(), error), end; !error && it != end; it.increment(error))
+			if (it->is_regular_file(error) && it->path().filename() != "index.json")
+				listing += ToUtf8(it->path().filename()) + ":" + std::to_string(it->file_size(error)) + ";";
+		if (listing == reportsListing)
+			return;
+		reportsListing = listing;
+		reportIndex = ReportIndexDocument(ReportsFolder(), repoName).value("reports", Json::array());
+		if (!listing.empty())
+			WriteReportIndex(ReportsFolder(), repoName);
+		// Until a path is typed, the import field offers the newest JSON exported here, so it can be read back at once.
+		if (!importEdited)
 		{
-			SectionTitle(theme, ICON_FA_FLASK "  TestBench suites");
-			TextDisabledWrapped("The suites, runs and statistics as they are today.");
-			if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the suites") && openTestBench)
-				openTestBench();
+			importPath.clear();
+			for (const Json& entry : reportIndex)
+			{
+				const std::string file = entry.value("file", std::string());
+				if (!entry.value("imported", false) && entry.value("kind", std::string()) != "export")
+				{
+					importPath = ToUtf8(ReportsFolder() / FromUtf8(file));
+					break;
+				}
+			}
 		}
-		EndFlatCard();
-		ImGui::Spacing();
-		if (BeginFlatCard(theme, "##testEditor"))
+	}
+
+	void GUI_RedSquirrelTestsPlace::DrawPacket(const RedSquirrelTheme& theme)
+	{
+		// A packet opened from Reports, read-only: what was copied to Copilot or Claude, as it was.
+		const Json& packet = *shownPacket;
+		if (ChipButton(theme, ICON_FA_ARROW_LEFT "  All reports"))
 		{
-			SectionTitle(theme, ICON_FA_DIAGRAM_PROJECT "  Test editor");
-			TextDisabledWrapped("Next: tests as flows (Setup, Call, WaitEvent, Assert, Teardown) on the flow canvas, the verb catalogue from the hook, "
-				"Sim and Real with an Approval before every motion.");
+			shownPacket.reset();
+			return;
 		}
-		EndFlatCard();
+		ImGui::Spacing();
+		TitleText(theme, ("Packet · " + packet.value("flow", std::string()) + " · " + packet.value("branch", std::string())).c_str());
+		TextDisabledWrapped("%s · against %s · read-only · %s", packet.value("made", std::string()).c_str(), packet.value("base", std::string("the base")).c_str(),
+			shownPacketFile.c_str());
+		ImGui::Spacing();
+		if (ChipButton(theme, ICON_FA_COPY "  Copy the packet"))
+			ImGui::SetClipboardText(PacketMarkdownText(packet).c_str());
+		ImGui::Spacing();
+		if (ImGui::BeginChild("##packetView", ImVec2(0.0f, 0.0f)))
+		{
+			const auto block = [&](const char* id, const std::string& title, const std::string& text, Token tone, bool markdown = false)
+			{
+				if (BeginFlatCard(theme, id))
+				{
+					ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", title.c_str());
+					if (markdown)
+						DrawMarkdown(theme, ParseMarkdown(text), ImGui::GetContentRegionAvail().x, nullptr);
+					else
+					{
+						ImGui::PushTextWrapPos(0.0f);
+						ImGui::TextUnformatted(text.c_str());
+						ImGui::PopTextWrapPos();
+					}
+				}
+				EndFlatCard();
+				ImGui::Spacing();
+			};
+			block("##packetHeaderView", ICON_FA_ARROW_UP "  Header prompt", packet.value("header", std::string()), Token::Accent);
+			int index = 0;
+			for (const Json& section : packet.value("sections", Json::array()))
+			{
+				ImGui::PushID(index++);
+				block("##packetSectionView", section.value("title", std::string()), section.value("markdown", std::string()), Token::Text, true);
+				ImGui::PopID();
+			}
+			block("##packetFooterView", ICON_FA_ARROW_DOWN "  Footer prompt", packet.value("footer", std::string()), Token::Accent);
+		}
+		ImGui::EndChild();
 	}
 
 	void GUI_RedSquirrelTestsPlace::DrawReports(const RedSquirrelTheme& theme)
 	{
-		struct Summary { std::string scope, started; int findings = 0; bool loaded = false; };
-		static std::map<std::string, Summary> summaries;
-		if (ImGui::GetTime() - reportsReadAt > 3.0)
+		if (shownPacket)
+		{
+			DrawPacket(theme);
+			return;
+		}
+		// Twice a second: only the folder's names and sizes are read; the files only when those changed.
+		if (ImGui::GetTime() - reportsReadAt > 0.5)
 		{
 			reportsReadAt = ImGui::GetTime();
-			reports.clear();
-			std::error_code error;
-			for (std::filesystem::directory_iterator it(ReportsFolder(), error), end; !error && it != end; it.increment(error))
-				if (it->is_regular_file(error))
-					reports.push_back(it->path());
-			std::sort(reports.begin(), reports.end(), [](const auto& a, const auto& b) { return a.filename().string() > b.filename().string(); });
+			RefreshReports();
 		}
 		TitleText(theme, "Reports");
-		TextDisabledWrapped("Every report made for %s, newest first: the runs to open again, and the files exported from them.", repoName.c_str());
+		TextDisabledWrapped("Every report made for %s, newest first: the runs and packets to open again, and the files exported from them. "
+			"index.json lists them (rs schema get report-index).", repoName.c_str());
 		ImGui::Spacing();
-		if (reports.empty())
-			TextDisabledWrapped("None yet. Run the static checks to make the first.");
-		for (const std::filesystem::path& file : reports)
+		// Import a report: a static report or packet JSON from anywhere (another PC, a colleague, an agent).
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Import a report...");
+		const float buttonWidth = theme.metrics.Scaled(120.0f);
+		ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth);
 		{
-			const std::string key = ToUtf8(file);
-			const std::string extension = file.extension().string();
-			ImGui::PushID(key.c_str());
+			char buffer[1024];
+			const std::size_t length = (std::min)(importPath.size(), sizeof(buffer) - 1);
+			std::copy_n(importPath.data(), length, buffer);
+			buffer[length] = '\0';
+			if (ImGui::InputTextWithHint("##importReport", "the full path of a static report or packet JSON", buffer, sizeof(buffer)))
+			{
+				importPath = buffer;
+				importEdited = true;
+			}
+		}
+		ImGui::PopItemWidth();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(importPath.empty());
+		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import"))
+		{
+			std::string error;
+			std::string path = importPath;
+			if (path.size() > 1 && path.front() == '"' && path.back() == '"')
+				path = path.substr(1, path.size() - 2);   // pasted from Explorer's Copy as path
+			const std::filesystem::path imported = ImportReportFile(FromUtf8(path), ReportsFolder(), repoName, Stamp(), error);
+			reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + ": newest below.";
+			reportsNoticeWarns = imported.empty();
+			if (!imported.empty())
+				importEdited = false;
+			reportsListing.clear();
+			reportsReadAt = -100.0;
+		}
+		ImGui::EndDisabled();
+		if (!reportsNotice.empty())
+			TextColoredWrapped(ToVec4(theme.Get(reportsNoticeWarns ? Token::Warning : Token::Success)), "%s", reportsNotice.c_str());
+		ImGui::Spacing();
+		if (reportIndex.empty())
+			TextDisabledWrapped("None yet. Run the static checks to make the first, or import one.");
+		for (const Json& entry : reportIndex)
+		{
+			const std::string name = entry.value("file", std::string());
+			const std::filesystem::path file = ReportsFolder() / FromUtf8(name);
+			const std::string kind = entry.value("kind", std::string());
+			const bool imported = entry.value("imported", false);
+			ImGui::PushID(name.c_str());
 			if (BeginFlatCard(theme, "##report"))
 			{
-				if (extension == ".json")
+				const std::string mark = imported ? "  ·  imported" : "";
+				if (kind == "static" || kind == "packet")
 				{
-					Summary& summary = summaries[key];
-					StaticRun run;
-					if (!summary.loaded)
-					{
-						std::ifstream stream(file, std::ios::binary);
-						std::ostringstream text;
-						text << stream.rdbuf();
-						if (StaticRunFromJson(text.str(), run))
-							summary = { run.scope, run.started, static_cast<int>(run.findings.size()), true };
-						summary.loaded = true;
-					}
-					ImGui::TextUnformatted((ICON_FA_MAGNIFYING_GLASS "  " + summary.scope).c_str());
-					TextDisabledWrapped("Static · %s · %d findings", summary.started.c_str(), summary.findings);
-					if (ChipButton(theme, "Open"))
+					const char* icon = kind == "static" ? ICON_FA_MAGNIFYING_GLASS : ICON_FA_BOX_OPEN;
+					ImGui::TextUnformatted((std::string(icon) + "  " + entry.value("title", name) + mark).c_str());
+					if (kind == "static")
+						TextDisabledWrapped("Static · %s · %d findings", entry.value("made", std::string()).c_str(), entry.value("findings", 0));
+					else
+						TextDisabledWrapped("Packet · %s · opens read-only", entry.value("made", std::string()).c_str());
+					// Imported ones say so on the button too, so each can be told apart (and picked by a script).
+					const std::string openLabel = std::string(imported ? "Open imported " : "Open ") + (kind == "static" ? "run" : "packet");
+					if (ChipButton(theme, kind == "static" && !imported ? "Open" : openLabel.c_str()))
 					{
 						std::ifstream stream(file, std::ios::binary);
 						std::ostringstream text;
 						text << stream.rdbuf();
 						auto loaded = std::make_shared<StaticRun>();
-						if (StaticRunFromJson(text.str(), *loaded))
+						Json packet;
+						if (kind == "static" && StaticRunFromJson(text.str(), *loaded))
 						{
 							shown = loaded;
 							filter.clear();
+							notice = "Opened " + name;
 							tab = 0;
+						}
+						else if (kind == "packet" && PacketFromJson(text.str(), packet))
+						{
+							shownPacket = std::make_shared<Json>(packet);
+							shownPacketFile = name;
 						}
 					}
 				}
 				else
 				{
-					ImGui::TextUnformatted((ICON_FA_FILE_EXPORT "  " + file.filename().string()).c_str());
-					TextDisabledWrapped("Exported %s", extension.c_str() + 1);
+					ImGui::TextUnformatted((ICON_FA_FILE_EXPORT "  " + name + mark).c_str());
+					TextDisabledWrapped("Exported %s", ToUtf8(file.extension()).c_str() + (file.has_extension() ? 1 : 0));
 					if (ChipButton(theme, "Open with the system"))
 					{
 						std::string failure;

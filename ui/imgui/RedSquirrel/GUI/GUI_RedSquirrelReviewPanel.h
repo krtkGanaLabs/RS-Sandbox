@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <set>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "GUI_RedSquirrelAdoViews.h"
+#include "GUI_RedSquirrelPrChecks.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelSyntaxSpans.h"
@@ -26,6 +28,8 @@ namespace redsquirrel
 	public:
 		explicit GUI_RedSquirrelReviewPanel(RedSquirrelBridge& bridge);
 		void SetRepository(const std::string& repoId);
+		// The repository's folder: the Checks read the changed files from the working copy there.
+		void SetRepositoryRoot(const std::filesystem::path& folder) { prChecks.SetRoot(folder); }
 		const std::string& BuildingBranch() const { return building; }   // the branch whose review is being built, else empty
 		void Draw(const RedSquirrelTheme& theme, bool* open);
 		// Connected, the PR panel covers the chat and the reader together (the reader alone is too narrow for the diff);
@@ -35,9 +39,12 @@ namespace redsquirrel
 		void OnEvent(const Event& event);
 		void Review(const std::string& branch);                   // builds it, or shows it when built
 		void SetOpenName(std::function<void(const std::string&)> open) { openName = std::move(open); }
+		// Where My PRs › Export packet writes (the Tests place's Reports folder of this repository).
+		void SetReportsFolder(std::function<std::filesystem::path()> folder) { reportsFolder = std::move(folder); }
 		void SetOpenFile(std::function<void(const std::string&, int)> open)
 		{
 			openFile = open;
+			prChecks.SetOpenFile(open);
 			adoViews.SetOpenFile(std::move(open));
 		}
 		// The tour: the Merge and Board pages on recorded APACE replies, then back to the person's own.
@@ -80,10 +87,15 @@ namespace redsquirrel
 		void DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
 		std::string PacketMarkdown(const ReviewData& data, const std::string& branch, int section, bool withPrompts);
 		int prView = 0;        // 0 Home, 1 My PRs, 2 Reviews
+		int myPrPage = 0;      // My PRs: 0 Packet, 1 Checks
+		GUI_RedSquirrelPrChecks prChecks;   // the static checks on a branch's changed lines (My PRs and a review's Checks)
 		int packetFlow = 0;    // Self-review, Describe, Test plan, Risk check
 		std::string packetHeader;   // the flow's prompts, editable; reset when the flow changes
 		std::string packetFooter;
 		int packetPromptsFor = -1;
+		std::function<std::filesystem::path()> reportsFolder;
+		std::string exportNotice;   // the last packet export
+		void ExportPacket(const ReviewData& data, const std::string& branch, const std::string& base, bool asJson);
 		void DrawSide(const RedSquirrelTheme& theme);
 		void DrawReview(const RedSquirrelTheme& theme, const ReviewData& data);
 		void DrawDiff(const RedSquirrelTheme& theme, const std::string& patch, float height);
@@ -113,7 +125,7 @@ namespace redsquirrel
 		std::string building;                        // the branch being built
 		std::string error;
 		std::string lastBranch;                      // the checked-out branch last frame, to review on switch
-		int view = 0;                                // review, diff, agent page, merge, board
+		int view = 0;                                // review, diff, agent page, merge, board, checks
 		int selectedFunction = 0;
 		std::string followed;   // the function the other panels were last told about
 		std::function<void(const std::string&, const std::string&)> followShown;

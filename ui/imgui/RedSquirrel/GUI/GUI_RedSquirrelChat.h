@@ -90,9 +90,35 @@ namespace redsquirrel
 		// The run's step when asking already works but the answer may be incomplete (calls still being linked).
 		void SetIndexNote(std::function<std::string()> note) { indexNote = std::move(note); }
 		const std::string& SelectedModel() const { return selectedModel; }
+		// The context panel on the right of the Ask view: what this conversation uses. Shown only where the chat has the
+		// centre to itself (the separate Ask view); the session is the header chip's.
+		void SetContextPanelAllowed(bool allowed) { contextPanelAllowed = allowed; }
+		void SetSession(const std::string& name, const std::string& detail) { sessionName = name; sessionDetail = detail; }
+		// The conversation as Markdown: each question, its answer and the places cited, for another agent or a note.
+		std::string BriefMarkdown() const;
 
 	private:
 		void DrawMessages(const RedSquirrelTheme& theme);
+		void DrawContextPanel(const RedSquirrelTheme& theme, bool open);
+		void KeepText(CardShape shape, const std::string& text);   // a header, footer or context card from text
+		struct CitedPlace
+		{
+			std::string label;    // "path:line" or a name
+			std::string relPath;
+			int line = 0;
+			std::string key;      // an Atlas key when it is not a file
+		};
+		std::vector<CitedPlace> CitedPlaces() const;
+		int EstimatedTokens() const;
+		bool contextPanelAllowed = false;
+		std::string sessionName;
+		std::string sessionDetail;
+		std::string panelNotice;
+		double panelNoticeUntil = 0.0;
+		double promptContextsReadAt = -100.0;
+		int headerCount = 0;
+		int footerCount = 0;
+		int promptContextChars = 0;
 		void DrawUserBubble(const RedSquirrelTheme& theme, const ChatEntry& entry);
 		void DrawReply(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index);
 		void DrawDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index);

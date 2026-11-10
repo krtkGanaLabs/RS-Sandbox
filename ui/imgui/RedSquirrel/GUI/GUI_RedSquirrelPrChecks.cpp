@@ -1,0 +1,493 @@
+#include "GUI_RedSquirrelPrChecks.h"
+
+#include <algorithm>
+#include <cmath>
+#include <ctime>
+#include <fstream>
+#include <sstream>
+#include <utility>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelUserData.h"
+#include "RedSquirrelWorkState.h"
+#include "imgui.h"
+#include "imgui_internal.h"   // IM_PI for the ring
+
+namespace redsquirrel
+{
+	namespace
+	{
+		using Json = nlohmann::json;
+
+		Token Tone(const std::string& severity)
+		{
+			return severity == "error" ? Token::Error : severity == "warning" ? Token::Warning : Token::Info;
+		}
+
+		int SeverityRank(const std::string& severity)
+		{
+			return severity == "error" ? 0 : severity == "warning" ? 1 : 2;
+		}
+
+		// The new-side line numbers a unified diff adds or changes ("+" rows), from its hunk headers.
+		std::set<int> AddedLines(const std::string& patch)
+		{
+			std::set<int> lines;
+			std::istringstream stream(patch);
+			std::string row;
+			int next = 0;
+			bool inHunk = false;
+			while (std::getline(stream, row))
+			{
+				if (!row.empty() && row.back() == '\r')
+					row.pop_back();
+				if (row.rfind("diff --git", 0) == 0)
+				{
+					inHunk = false;
+					continue;
+				}
+				if (row.rfind("@@", 0) == 0)
+				{
+					const std::size_t plus = row.find('+');
+					next = plus == std::string::npos ? 0 : std::atoi(row.c_str() + plus + 1);
+					inHunk = next > 0;
+					continue;
+				}
+				if (!inHunk)
+					continue;
+				const char kind = row.empty() ? ' ' : row[0];
+				if (kind == '+')
+					lines.insert(next++);
+				else if (kind != '-' && kind != '\\')
+					++next;
+			}
+			return lines;
+		}
+
+		std::string ReadText(const std::filesystem::path& file)
+		{
+			std::ifstream stream(file, std::ios::binary);
+			std::ostringstream text;
+			text << stream.rdbuf();
+			return text.str();
+		}
+
+		std::string ClockNow()
+		{
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char text[16];
+			std::strftime(text, sizeof(text), "%H:%M", &local);
+			return text;
+		}
+
+		// A small ring: the share of the stack in all findings shown, in the rule's tone.
+		void Donut(const RedSquirrelTheme& theme, float share, Token tone)
+		{
+			const float size = theme.metrics.Scaled(30.0f);
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			ImGui::Dummy(ImVec2(size, size));
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			const ImVec2 centre(at.x + size * 0.5f, at.y + size * 0.5f);
+			const float radius = size * 0.38f;
+			const float thickness = theme.metrics.Scaled(5.0f);
+			list->AddCircle(centre, radius, ToU32(theme.Get(Token::Surface2)), 32, thickness);
+			const float start = -IM_PI * 0.5f;
+			list->PathArcTo(centre, radius, start, start + IM_PI * 2.0f * (std::clamp)(share, 0.02f, 1.0f), 32);
+			list->PathStroke(ToU32(theme.Get(tone)), ImDrawFlags_None, thickness);
+		}
+	}
+
+	GUI_RedSquirrelPrChecks::~GUI_RedSquirrelPrChecks()
+	{
+		cancel = true;
+		if (worker.joinable())
+			worker.join();
+	}
+
+	void GUI_RedSquirrelPrChecks::SetRoot(const std::filesystem::path& folder)
+	{
+		if (folder == root)
+			return;
+		root = folder;
+		branches.clear();
+	}
+
+	void GUI_RedSquirrelPrChecks::Start(const std::string& branch, const Json& report)
+	{
+		if (running || root.empty())
+			return;
+		if (worker.joinable())
+			worker.join();
+		// What to check: each changed file with the lines the branch added or changed; without a patch (cut or binary),
+		// the changed functions from start to end.
+		std::vector<std::pair<std::string, std::set<int>>> files;
+		for (const Json& file : report.value("files", Json::array()))
+		{
+			if (file.value("status", std::string()) == "deleted")
+				continue;
+			std::set<int> lines = AddedLines(file.value("patch", std::string()));
+			if (lines.empty())
+				for (const Json& function : file.value("functions", Json::array()))
+					for (int line = function.value("start", 0); line > 0 && line <= function.value("end", 0); ++line)
+						lines.insert(line);
+			files.push_back({ file.value("path", std::string()), std::move(lines) });
+		}
+		cancel = false;
+		running = true;
+		runningFor = branch;
+		const std::filesystem::path base = root;
+		worker = std::thread([this, files, base, branch]
+		{
+			auto checks = std::make_unique<BranchChecks>();
+			checks->ran = true;
+			checks->when = ClockNow();
+			const std::vector<std::string> every = StaticChecksUpTo(3);   // all levels once; the level switch only filters
+			for (const auto& [path, lines] : files)
+			{
+				if (cancel)
+					break;
+				const std::filesystem::path file = base / FromUtf8(path);
+				std::error_code error;
+				if (!std::filesystem::is_regular_file(file, error))
+					continue;
+				++checks->files;
+				checks->changedLines += static_cast<int>(lines.size());
+				for (StaticFinding& finding : CheckSource(path, ReadText(file), every))
+				{
+					Found found;
+					const int last = (std::max)(finding.line, finding.endLine);
+					const auto inside = lines.lower_bound(finding.line);
+					found.onChangedLine = inside != lines.end() && *inside <= last;
+					found.key = finding.check + "|" + finding.path + "|" + std::to_string(finding.line) + "|" + finding.message;
+					found.finding = std::move(finding);
+					checks->found.push_back(std::move(found));
+				}
+			}
+			std::lock_guard<std::mutex> lock(mutex);
+			result = std::move(checks);
+			resultFor = branch;
+			running = false;
+		});
+	}
+
+	void GUI_RedSquirrelPrChecks::LoadMarks(BranchChecks& state, const std::string& branch)
+	{
+		state.marksLoaded = true;
+		// UserData/pr-checks.json; marks the autosave held before it are read from there once.
+		Json saved = UserDataStore::Instance().At("pr-checks", { "branches", branch });
+		if (!saved.is_object())
+			saved = WorkState::Instance().Get("prchecks:" + branch);
+		if (!saved.is_object())
+			return;
+		for (const Json& key : saved.value("hidden", Json::array()))
+			if (key.is_string())
+				state.marks.hidden.insert(key.get<std::string>());
+		for (const Json& key : saved.value("accepted", Json::array()))
+			if (key.is_string())
+				state.marks.accepted.insert(key.get<std::string>());
+	}
+
+	void GUI_RedSquirrelPrChecks::SaveMarks(const BranchChecks& state, const std::string& branch)
+	{
+		UserDataStore::Instance().SetAt("pr-checks", { "branches", branch }, Json{ { "hidden", state.marks.hidden }, { "accepted", state.marks.accepted } });
+	}
+
+	void GUI_RedSquirrelPrChecks::Change(BranchChecks& state, const std::string& branch, const Marks& next)
+	{
+		state.undo.push_back(state.marks);
+		state.redo.clear();
+		state.marks = next;
+		SaveMarks(state, branch);
+	}
+
+	std::string GUI_RedSquirrelPrChecks::Markdown(const BranchChecks& state, const std::string& branch, const std::vector<const Found*>& rows) const
+	{
+		std::string text = "## Static checks on `" + branch + "`\n\n";
+		text += std::string(onlyChanged ? "Findings on the lines this branch changed" : "Findings in the files this branch changed") + ", level L" +
+			std::to_string(level) + ", " + std::to_string(rows.size()) + " to fix:\n\n";
+		int number = 0;
+		for (const Found* found : rows)
+		{
+			const StaticCheck* check = FindStaticCheck(found->finding.check);
+			text += std::to_string(++number) + ". `" + found->finding.path + ":" + std::to_string(found->finding.line) + "` **" +
+				(check ? check->name : found->finding.check) + "** (" + (check ? check->severity : std::string("note")) + "): " + found->finding.message;
+			if (!found->finding.symbol.empty())
+				text += " In `" + found->finding.symbol + "`.";
+			text += "\n";
+		}
+		(void)state;
+		return text;
+	}
+
+	void GUI_RedSquirrelPrChecks::Draw(const RedSquirrelTheme& theme, const std::string& branch, const Json& report, const std::string* header,
+		const std::string* footer)
+	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (result)
+			{
+				BranchChecks& state = branches[resultFor];
+				state.ran = true;
+				state.when = result->when;
+				state.files = result->files;
+				state.changedLines = result->changedLines;
+				state.found = std::move(result->found);
+				result.reset();
+			}
+		}
+		BranchChecks& state = branches[branch];
+		if (!state.marksLoaded)
+			LoadMarks(state, branch);
+		const bool busy = running.load();
+
+		// The bar: run, the level, the scope, then what the person did (undo, redo, reset hidden) and the copy.
+		if (busy && runningFor == branch)
+			TextDisabledWrapped(ICON_FA_SPINNER "  Running the checks on the changed files...");
+		else
+		{
+			ImGui::BeginDisabled(busy || root.empty());
+			if (ChipButton(theme, state.ran ? ICON_FA_ROTATE_RIGHT "  Re-run checks" : ICON_FA_PLAY "  Run checks"))
+				Start(branch, report);
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("The static checks on this branch's changed files, from the syntax tree: no build, nothing leaves this PC.");
+		}
+		ImGui::SameLine();
+		static const char* const levels[] = { "L0 Essentials", "L1 Team", "L2 Style", "L3 All" };
+		SegmentedControl(theme, "##prChecksLevel", levels, 4, &level, theme.metrics.Scaled(400.0f));
+		ImGui::SameLine();
+		ImGui::Checkbox("Only changed lines", &onlyChanged);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Only findings on lines this branch added or changed: what the change brings, not what was there before.");
+
+		if (!state.ran)
+		{
+			ImGui::Spacing();
+			TextDisabledWrapped("Run checks reads the %zu changed files of %s from the working copy and keeps the findings on the lines the branch "
+				"changed. Hide what you do not want to see, Accept what you will fix; the copy for Copilot or Claude takes what is left.",
+				report.value("files", Json::array()).size(), branch.c_str());
+			return;
+		}
+
+		// The rows on show: at or below the level, in scope, not hidden.
+		std::vector<const Found*> rows;
+		int older = 0;
+		int hiddenHere = 0;
+		for (const Found& found : state.found)
+		{
+			const StaticCheck* check = FindStaticCheck(found.finding.check);
+			if (check == nullptr || check->level > level)
+				continue;
+			if (onlyChanged && !found.onChangedLine)
+			{
+				++older;
+				continue;
+			}
+			if (state.marks.hidden.count(found.key) != 0)
+			{
+				++hiddenHere;
+				continue;
+			}
+			rows.push_back(&found);
+		}
+		int errors = 0;
+		int warnings = 0;
+		int notes = 0;
+		int accepted = 0;
+		for (const Found* found : rows)
+		{
+			const std::string severity = FindStaticCheck(found->finding.check)->severity;
+			errors += severity == "error";
+			warnings += severity == "warning";
+			notes += severity == "note";
+			accepted += state.marks.accepted.count(found->key) != 0;
+		}
+
+		ImGui::BeginDisabled(state.undo.empty());
+		if (ChipButton(theme, ICON_FA_ROTATE_LEFT "  Undo"))
+		{
+			state.redo.push_back(state.marks);
+			state.marks = state.undo.back();
+			state.undo.pop_back();
+			SaveMarks(state, branch);
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(state.redo.empty());
+		if (ChipButton(theme, ICON_FA_ROTATE_RIGHT "  Redo"))
+		{
+			state.undo.push_back(state.marks);
+			state.marks = state.redo.back();
+			state.redo.pop_back();
+			SaveMarks(state, branch);
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(state.marks.hidden.empty());
+		if (ChipButton(theme, (ICON_FA_EYE "  Reset hidden (" + std::to_string(state.marks.hidden.size()) + ")##resetHidden").c_str()))
+		{
+			Marks next = state.marks;
+			next.hidden.clear();
+			Change(state, branch, next);
+		}
+		ImGui::EndDisabled();
+		if (header != nullptr && footer != nullptr)
+		{
+			ImGui::SameLine();
+			ImGui::BeginDisabled(rows.empty());
+			if (ChipButton(theme, ICON_FA_COPY "  Copy to Copilot / Claude##prChecksCopy"))
+			{
+				// The accepted findings when some are, else all that are left; between the packet's prompts.
+				std::vector<const Found*> picked;
+				for (const Found* found : rows)
+					if (accepted == 0 || state.marks.accepted.count(found->key) != 0)
+						picked.push_back(found);
+				const std::string text = *header + "\n\n" + Markdown(state, branch, picked) + "\n" + *footer + "\n";
+				ImGui::SetClipboardText(text.c_str());
+				notice = "Copied " + std::to_string(picked.size()) + (picked.size() == 1 ? " finding" : " findings") + " with the header and footer prompts.";
+			}
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("The accepted findings (or all left when none is accepted) as Markdown, between the header and footer prompts of My PRs.");
+		}
+		ImGui::Spacing();
+		ImGui::TextUnformatted(onlyChanged ? ("Findings on the lines " + branch + " changed").c_str() : ("Findings in the files " + branch + " changed").c_str());
+		TextDisabledWrapped("%d to look at · %d error · %d warning · %d note · %d accepted · %d hidden · %d files, %d changed lines · run %s%s", static_cast<int>(rows.size()),
+			errors, warnings, notes, accepted, hiddenHere, state.files, state.changedLines, state.when.c_str(),
+			onlyChanged && older > 0 ? (" · " + std::to_string(older) + " older findings in these files not shown").c_str() : "");
+		if (!notice.empty() && header != nullptr)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", notice.c_str());
+		ImGui::Spacing();
+		if (rows.empty())
+		{
+			TextDisabledWrapped(state.found.empty() ? "Nothing found in the changed files." : onlyChanged ? "Nothing new on the changed lines at this level."
+				: "Nothing left at this level.");
+			return;
+		}
+
+		// Stacked by rule: errors first, then the biggest stacks.
+		std::map<std::string, std::vector<const Found*>> stacks;
+		for (const Found* found : rows)
+			stacks[found->finding.check].push_back(found);
+		std::vector<std::string> order;
+		for (const auto& [id, list] : stacks)
+			order.push_back(id);
+		std::sort(order.begin(), order.end(), [&](const std::string& left, const std::string& right)
+		{
+			const int leftRank = SeverityRank(FindStaticCheck(left)->severity);
+			const int rightRank = SeverityRank(FindStaticCheck(right)->severity);
+			if (leftRank != rightRank)
+				return leftRank < rightRank;
+			return stacks[left].size() > stacks[right].size();
+		});
+		const Token fileTones[] = { Token::Accent, Token::Info, Token::Success, Token::Warning, Token::TextSecondary };
+		std::map<std::string, int> fileIndex;
+		for (const Found* found : rows)
+			fileIndex.emplace(found->finding.path, static_cast<int>(fileIndex.size()));
+		Marks next = state.marks;
+		bool changed = false;
+		for (const std::string& id : order)
+		{
+			const StaticCheck* check = FindStaticCheck(id);
+			const std::vector<const Found*>& list = stacks[id];
+			ImGui::PushID(id.c_str());
+			if (BeginFlatCard(theme, "##ruleStack"))
+			{
+				Donut(theme, static_cast<float>(list.size()) / static_cast<float>(rows.size()), Tone(check->severity));
+				ImGui::SameLine();
+				ImGui::BeginGroup();
+				ImGui::TextUnformatted((check->name + " · " + std::to_string(list.size())).c_str());
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Tone(check->severity))), "L%d · %s", check->level, check->severity.c_str());
+				// A dot per file the stack is in, coloured per file, the name on hover.
+				std::set<std::string> files;
+				for (const Found* found : list)
+					files.insert(found->finding.path);
+				for (const std::string& path : files)
+				{
+					ImGui::SameLine();
+					const ImVec2 at = ImGui::GetCursorScreenPos();
+					const float dot = theme.metrics.Scaled(10.0f);
+					ImGui::Dummy(ImVec2(dot, ImGui::GetTextLineHeight()));
+					ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot * 0.5f, at.y + ImGui::GetTextLineHeight() * 0.5f), dot * 0.4f,
+						ToU32(theme.Get(fileTones[fileIndex[path] % 5])));
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", path.c_str());
+				}
+				TextDisabledWrapped("%s", check->why.c_str());
+				ImGui::EndGroup();
+				const bool open = state.opened.count(id) != 0;
+				const std::size_t shownCount = open ? list.size() : (std::min)(list.size(), static_cast<std::size_t>(3));
+				for (std::size_t index = 0; index < shownCount; ++index)
+				{
+					const Found& found = *list[index];
+					const bool isAccepted = state.marks.accepted.count(found.key) != 0;
+					ImGui::PushID(found.key.c_str());
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextColored(ToVec4(theme.Get(isAccepted ? Token::Success : Tone(check->severity))), isAccepted ? ICON_FA_CIRCLE_CHECK : ICON_FA_CIRCLE);
+					ImGui::SameLine();
+					const std::string where = found.finding.path + ":" + std::to_string(found.finding.line);
+					if (ChipButton(theme, where.c_str()) && openFile)
+						openFile(found.finding.path, found.finding.line);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Open in Code at line %d", found.finding.line);
+					ImGui::SameLine();
+					const float buttons = theme.metrics.Scaled(170.0f);
+					const float textWidth = (std::max)(theme.metrics.Scaled(80.0f), ImGui::GetContentRegionAvail().x - buttons);
+					ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextUnformatted((found.finding.message + (found.onChangedLine ? "" : "  (older)")).c_str());
+					ImGui::PopTextWrapPos();
+					ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - buttons));
+					if (ChipButton(theme, isAccepted ? ICON_FA_CHECK "  Accepted" : "Accept"))
+					{
+						if (isAccepted)
+							next.accepted.erase(found.key);
+						else
+							next.accepted.insert(found.key);
+						changed = true;
+					}
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip(isAccepted ? "Click to take it back" : "You will fix it: it goes into the copy for Copilot or Claude");
+					ImGui::SameLine();
+					if (ChipButton(theme, ICON_FA_EYE_SLASH "  Hide"))
+					{
+						next.hidden.insert(found.key);
+						next.accepted.erase(found.key);
+						changed = true;
+					}
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Only hides it for you; Undo or Reset hidden brings it back");
+					ImGui::PopID();
+				}
+				if (list.size() > 3)
+				{
+					if (ChipButton(theme, open ? "Show fewer" : ("Show all " + std::to_string(list.size())).c_str()))
+					{
+						if (open)
+							state.opened.erase(id);
+						else
+							state.opened.insert(id);
+					}
+				}
+			}
+			EndFlatCard();
+			ImGui::Spacing();
+			ImGui::PopID();
+		}
+		if (changed)
+		{
+			notice.clear();
+			Change(state, branch, next);
+		}
+	}
+}

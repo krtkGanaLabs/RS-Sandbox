@@ -49,7 +49,8 @@ namespace redsquirrel
 
 	private:
 		std::vector<WorkSession> sessions;
-		std::vector<std::string> manual;   // names of the sessions made by hand, kept in the settings
+		std::vector<std::string> manual;   // names of the sessions made by hand, kept in UserData/sessions.json
+		bool manualLoaded = false;
 		std::string activeId = "global";
 		std::function<void(const WorkSession&)> onSwitch;
 	};

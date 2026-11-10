@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include "RedSquirrelSyntaxSpans.h"
 #include <functional>
 #include <map>
@@ -63,6 +64,10 @@ namespace redsquirrel
 		// A session's tab group: the open tabs are put away under the old id and the new id's come back (an Overview
 		// for a group never seen). The strip wears the session's colour. At most kTabLimit tabs; the oldest goes.
 		void UseGroup(const std::string& id, unsigned int colour);
+		// Per session of this repository: the Code section it showed last and the pages in its tabs, for
+		// UserData/sessions.json. Restore puts back the groups not open yet; the one in front keeps what it has.
+		Json SessionsState() const;
+		void RestoreSessionsState(const Json& saved);
 		void ReopenClosedTab();
 		static constexpr std::size_t kTabLimit = 8;
 		// Opens a note or team page (note:<id>, team:<id>) in its editor.
@@ -81,6 +86,14 @@ namespace redsquirrel
 			std::function<void(const std::string&)> openReview);
 		void Hide() { visible = false; }
 		bool Writing() const { return writing > 0; }   // a model is writing Atlas texts
+		// The Code place's sections over the window: Atlas (the tabs), Walkthrough, Code view, Survey and Wiki.
+		enum Section { SectionAtlas = 0, SectionWalkthrough, SectionCode, SectionSurvey, SectionWiki, SectionCount };
+		int CurrentSection() const { return section; }
+		void ShowSection(int which) { visible = true; section = which; }
+		// Survey reads the newest whole-repository run from the Tests place's reports; its buttons switch to Tests
+		// (run: start the checks over the repository there).
+		void SetReportsFolder(std::function<std::filesystem::path()> folder) { reportsFolder = std::move(folder); }
+		void SetOpenTests(std::function<void(bool run)> open) { openTests = std::move(open); }
 
 	private:
 		static std::string Key(const std::string& kind, const std::string& name);
@@ -194,6 +207,57 @@ namespace redsquirrel
 		std::function<void(const std::string&)> openReview;
 		int ReviewCount(const std::string& module) const;    // changed files under a module
 		bool ReviewBadge(const RedSquirrelTheme& theme, const AtlasRow& row);   // draws it after a row; true when clicked
+
+		// The sections (GUI_RedSquirrelAtlasSections.cpp).
+		int section = SectionAtlas;
+		std::map<std::string, int> sectionByGroup;   // the section each session showed last
+		void DrawSectionSwitch(const RedSquirrelTheme& theme);
+		void DrawWalkthrough(const RedSquirrelTheme& theme);
+		void DrawCodeView(const RedSquirrelTheme& theme);
+		void DrawSurvey(const RedSquirrelTheme& theme);
+		void DrawWiki(const RedSquirrelTheme& theme);
+		// Walkthrough: the main parts in the overview's order; the steps read are kept per repository in the work state.
+		void LoadWalk();
+		void KeepWalk();
+		std::string walkFor;   // the repository the progress below belongs to
+		std::size_t walkStep = 0;
+		std::set<std::string> walkDone;
+		// Code view: the file opened last (and its line), drawn by the code panel.
+		std::string lastFile;
+		int lastLine = 0;
+		// Survey: the newest whole-repository static run, read again when a newer report appears.
+		struct SurveySummary
+		{
+			bool found = false;
+			std::string file;
+			std::string scope;
+			std::string started;
+			int files = 0;
+			int lines = 0;
+			int findings = 0;
+			double seconds = 0.0;
+			std::vector<std::pair<std::string, int>> categories;   // most findings first
+			std::vector<std::pair<std::string, int>> severities;
+			std::vector<std::pair<std::string, int>> topFiles;
+		};
+		void ReadSurvey();
+		SurveySummary survey;
+		double surveyReadAt = -100.0;
+		std::function<std::filesystem::path()> reportsFolder;
+		std::function<void(bool)> openTests;
+		// Wiki: the Markdown files of the wiki folder (a setting), the one shown, the pinned guidelines.
+		std::filesystem::path WikiRoot() const;
+		void ScanWiki();
+		std::array<char, 512> wikiFolderInput{};
+		bool wikiInputLoaded = false;
+		std::string wikiScannedFor;
+		std::vector<std::string> wikiFiles;   // relative to the wiki folder, with '/', sorted
+		std::string wikiShown;
+		std::string wikiBlocksFor;
+		std::vector<MarkdownBlock> wikiBlocks;
+		std::string wikiMessage;
+		std::set<std::string> wikiClosedFolders;
+		std::string wikiRestoredFor = "-";   // the repository whose wiki state was read back
 
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;

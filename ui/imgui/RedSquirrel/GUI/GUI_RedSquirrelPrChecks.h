@@ -1,0 +1,83 @@
+#pragma once
+#include <atomic>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "RedSquirrelStaticChecks.h"
+#include "RedSquirrelTheme.h"
+#include "nlohmann/json.hpp"
+
+namespace redsquirrel
+{
+	// The static checks on a branch's changed files, kept to the lines the branch changed: one card per rule with its
+	// findings, a level switch (L0 to L3), Accept and Hide per finding with Undo, Redo and Reset hidden. Shared by
+	// My PRs (with Copy to Copilot / Claude) and a review's Checks tab. The checks run on their own thread when asked.
+	class GUI_RedSquirrelPrChecks
+	{
+	public:
+		GUI_RedSquirrelPrChecks() = default;
+		~GUI_RedSquirrelPrChecks();
+		GUI_RedSquirrelPrChecks(const GUI_RedSquirrelPrChecks&) = delete;
+		GUI_RedSquirrelPrChecks& operator=(const GUI_RedSquirrelPrChecks&) = delete;
+		void SetRoot(const std::filesystem::path& folder);
+		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
+		// report: the branch's built review (files with their patch and changed functions). With header and footer,
+		// a Copy to Copilot / Claude button wraps the findings left in them.
+		void Draw(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report, const std::string* header = nullptr,
+			const std::string* footer = nullptr);
+		bool Running() const { return running.load(); }
+
+	private:
+		struct Found
+		{
+			StaticFinding finding;
+			bool onChangedLine = false;
+			std::string key;   // check, file, line and message: stays the same between runs
+		};
+		struct Marks
+		{
+			std::set<std::string> hidden;
+			std::set<std::string> accepted;
+		};
+		struct BranchChecks
+		{
+			bool ran = false;
+			std::string when;
+			int files = 0;
+			int changedLines = 0;
+			std::vector<Found> found;
+			Marks marks;
+			std::vector<Marks> undo;
+			std::vector<Marks> redo;
+			std::set<std::string> opened;   // rules whose whole list is shown
+			bool marksLoaded = false;
+		};
+		void Start(const std::string& branch, const nlohmann::json& report);
+		void Change(BranchChecks& state, const std::string& branch, const Marks& next);
+		void LoadMarks(BranchChecks& state, const std::string& branch);
+		void SaveMarks(const BranchChecks& state, const std::string& branch);
+		std::string Markdown(const BranchChecks& state, const std::string& branch, const std::vector<const Found*>& rows) const;
+
+		std::filesystem::path root;
+		std::function<void(const std::string&, int)> openFile;
+		std::map<std::string, BranchChecks> branches;
+		int level = 1;
+		bool onlyChanged = true;
+		std::string notice;
+
+		std::thread worker;
+		std::atomic<bool> running{ false };
+		std::atomic<bool> cancel{ false };
+		std::string runningFor;   // UI thread
+		std::mutex mutex;
+		std::unique_ptr<BranchChecks> result;   // under mutex: the finished run, picked up by Draw
+		std::string resultFor;                  // under mutex
+	};
+}

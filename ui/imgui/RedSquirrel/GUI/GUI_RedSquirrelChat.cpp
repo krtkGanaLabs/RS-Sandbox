@@ -599,6 +599,21 @@ namespace redsquirrel
 			return;
 		}
 		HandleShortcuts();
+		// The context panel takes a column on the right when the chat has the centre to itself and room for both.
+		const bool panelFits = contextPanelAllowed && ImGui::GetContentRegionAvail().x > theme.metrics.Scaled(760.0f);
+		const bool panelOpen = panelFits && RedSquirrelCapabilities::Setting("ask_context_panel") != "off";
+		const float panelWidth = !panelFits ? 0.0f : panelOpen ? theme.metrics.Scaled(300.0f) : ImGui::GetFrameHeight() + theme.metrics.Scaled(8.0f);
+		const bool inColumn = panelWidth > 0.0f
+			&& ImGui::BeginChild("##askMain", ImVec2(-(panelWidth + ImGui::GetStyle().ItemSpacing.x), 0.0f), ImGuiChildFlags_None,
+				ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		if (panelWidth > 0.0f && !inColumn)
+		{
+			ImGui::EndChild();
+			ImGui::SameLine();
+			DrawContextPanel(theme, panelOpen);
+			ImGui::End();
+			return;
+		}
 		const bool hasContext = !pinnedFiles.empty() || !workingFiles.empty();
 		const float spacing = ImGui::GetStyle().ItemSpacing.y;
 		const float composerHeight = ImGui::GetTextLineHeight() * 3.0f + ImGui::GetFrameHeight() + theme.metrics.Space(3) * 3 + paletteHeight;
@@ -627,6 +642,12 @@ namespace redsquirrel
 		DrawContextChips(theme);
 		DrawPills(theme);
 		DrawInput(theme);
+		if (inColumn)
+		{
+			ImGui::EndChild();
+			ImGui::SameLine();
+			DrawContextPanel(theme, panelOpen);
+		}
 		ImGui::End();
 	}
 
@@ -1298,23 +1319,7 @@ namespace redsquirrel
 			ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
 			if (const std::optional<CardShape> shape = KeepAsButton(theme, "##keepInput", input[0] != '\0' && session.IsOpen(), buttonSize))
 			{
-				const std::string text(input.data());
-				if (*shape == CardShape::Context)
-				{
-					WorkState::Instance().AddContextCard(TitleFallback(text), text, "typed:" + TitleFallback(text));
-					timeline.AddNotice("Kept as a context card: it goes between the headers and every brief. Memory lists it.");
-				}
-				else
-				{
-					PromptContext context;
-					context.name = TitleFallback(text);
-					context.place = *shape == CardShape::Header ? ContextPlace::Header : ContextPlace::Footer;
-					context.text = text;
-					const bool saved = !session.Contexts().Save(context).empty();
-					timeline.AddNotice(!saved ? "Could not save it." : *shape == CardShape::Header
-						? "Kept as a header: it goes before every request and brief. Memory lists it."
-						: "Kept as a footer: it goes after every request and brief. Memory lists it.");
-				}
+				KeepText(*shape, std::string(input.data()));
 				std::fill(input.begin(), input.end(), '\0');
 			}
 		}

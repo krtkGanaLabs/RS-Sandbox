@@ -174,6 +174,10 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelSessions.cpp
     RedSquirrel/GUI/GUI_RedSquirrelPrPages.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestsPlace.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelTestEditor.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelPrChecks.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelAtlasSections.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelChatContext.cpp
     RedSquirrel/GUI/GUI_RedSquirrelScreenshots.cpp
     RedSquirrel/GUI/GUI_RedSquirrelPictureFile.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdownEditor.cpp
@@ -199,6 +203,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelHtmlCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
+    RedSquirrel/Platform/RedSquirrelSecretStore.cpp
     RedSquirrel/Platform/RedSquirrelFolderPicker.cpp
 )
 target_include_directories(RedSquirrelUI PUBLIC
