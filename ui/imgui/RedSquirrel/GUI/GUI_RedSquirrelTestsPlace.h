@@ -1,0 +1,72 @@
+#pragma once
+#include <atomic>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "RedSquirrelStaticChecks.h"
+#include "RedSquirrelTheme.h"
+
+namespace redsquirrel
+{
+	// The Tests place: Static (the checks over a repository, a branch's changed files, a folder or a file, with reports
+	// to export), Integration (the TestBench suites and flows) and Reports (every report made, newest first, to open
+	// again). The checks run on their own thread and can be stopped. UI thread only, apart from that run.
+	class GUI_RedSquirrelTestsPlace
+	{
+	public:
+		GUI_RedSquirrelTestsPlace() = default;
+		~GUI_RedSquirrelTestsPlace();
+		void SetRepository(const std::string& name, const std::filesystem::path& root);
+		void SetBranch(const std::string& branch, std::function<std::vector<std::string>()> changedFiles);
+		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
+		void SetOpenTestBench(std::function<void()> open) { openTestBench = std::move(open); }
+		void Draw(const RedSquirrelTheme& theme, unsigned int dockTarget);
+		bool Running() const { return running.load(); }
+		std::string Progress() const;
+		void Cancel() { cancel = true; }
+		void Focus() { focusNext = true; }   // comes to the front of its dock node on the next Draw
+
+	private:
+		void DrawStatic(const RedSquirrelTheme& theme);
+		void DrawResults(const RedSquirrelTheme& theme, const StaticRun& run);
+		void DrawIntegration(const RedSquirrelTheme& theme);
+		void DrawReports(const RedSquirrelTheme& theme);
+		void Start();
+		void Join();
+		std::filesystem::path ReportsFolder() const;
+		void Export(const StaticRun& run, const std::string& format);
+
+		std::string repoName;
+		std::filesystem::path root;
+		std::string branch;
+		std::function<std::vector<std::string>()> changedFiles;
+		std::function<void(const std::string&, int)> openFile;
+		std::function<void()> openTestBench;
+		int tab = 0;          // Static, Integration, Reports
+		int scope = 0;        // Repository, Branch changes, Folder or file
+		std::string scopePath;
+		int level = 1;
+		std::set<std::string> enabled;
+		bool enabledFromLevel = true;
+		std::string filter;   // a check id to show alone; empty for all
+		std::string notice;   // the last export, or what went wrong
+
+		std::thread worker;
+		std::atomic<bool> running{ false };
+		std::atomic<bool> cancel{ false };
+		std::atomic<int> done{ 0 };
+		std::atomic<int> total{ 0 };
+		mutable std::mutex mutex;
+		std::shared_ptr<StaticRun> result;   // under mutex
+		std::shared_ptr<StaticRun> shown;    // UI thread: the run on screen
+		std::vector<std::filesystem::path> reports;
+		double reportsReadAt = -100.0;
+		bool focusNext = false;
+	};
+}

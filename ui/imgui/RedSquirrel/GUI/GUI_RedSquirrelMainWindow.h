@@ -22,6 +22,7 @@
 #include "GUI_RedSquirrelTestPanel.h"
 #include "GUI_RedSquirrelScreenshots.h"
 #include "GUI_RedSquirrelSessions.h"
+#include "GUI_RedSquirrelTestsPlace.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
 
@@ -64,7 +65,10 @@ namespace redsquirrel
 		void DrawPlaceRail();
 		// What runs in the background, from the header's status chip: open each where it shows, or cancel it.
 		void DrawActivityDrawer();
+		void DrawActivityBadge(float railWidth, float room);   // the squirrel face above Settings in the rail
 		bool activityOpen = false;
+		unsigned int dockspace = 0;   // the standalone dockspace, for pages whose host panel is not docked yet
+		GUI_RedSquirrelTestsPlace testsPlace;   // the Tests place (frontPanel 6)
 		GUI_RedSquirrelSessions sessions;   // Global, pull requests, branches, by hand: each its own tab group
 		double sessionsRefreshedAt = -10.0;
 		void RefreshSessions();

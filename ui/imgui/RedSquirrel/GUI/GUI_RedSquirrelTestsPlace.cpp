@@ -1,0 +1,511 @@
+#include "GUI_RedSquirrelTestsPlace.h"
+
+#include <algorithm>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <utility>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelShare.h"
+#include "imgui.h"
+#include "imgui_internal.h"   // BringWindowToDisplayFront: the page stays over the docked panels
+
+namespace redsquirrel
+{
+	namespace
+	{
+		Token Tone(const std::string& severity)
+		{
+			return severity == "error" ? Token::Error : severity == "warning" ? Token::Warning : Token::Info;
+		}
+
+		std::string Stamp()
+		{
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char text[32];
+			std::strftime(text, sizeof(text), "%Y%m%d-%H%M%S", &local);
+			return text;
+		}
+
+		bool InputString(const char* id, std::string& text, const char* hint)
+		{
+			char buffer[512];
+			const std::size_t length = (std::min)(text.size(), sizeof(buffer) - 1);
+			std::copy_n(text.data(), length, buffer);
+			buffer[length] = '\0';
+			ImGui::SetNextItemWidth(-1.0f);
+			if (!ImGui::InputTextWithHint(id, hint, buffer, sizeof(buffer)))
+				return false;
+			text = buffer;
+			return true;
+		}
+	}
+
+	GUI_RedSquirrelTestsPlace::~GUI_RedSquirrelTestsPlace()
+	{
+		cancel = true;
+		Join();
+	}
+
+	void GUI_RedSquirrelTestsPlace::Join()
+	{
+		if (worker.joinable())
+			worker.join();
+	}
+
+	void GUI_RedSquirrelTestsPlace::SetRepository(const std::string& name, const std::filesystem::path& folder)
+	{
+		if (folder == root)
+			return;
+		repoName = name;
+		root = folder;
+		shown.reset();
+		reportsReadAt = -100.0;
+	}
+
+	void GUI_RedSquirrelTestsPlace::SetBranch(const std::string& name, std::function<std::vector<std::string>()> files)
+	{
+		branch = name;
+		changedFiles = std::move(files);
+	}
+
+	std::filesystem::path GUI_RedSquirrelTestsPlace::ReportsFolder() const
+	{
+		return DefaultDataFolder() / "Reports" / (repoName.empty() ? std::string("unnamed") : repoName);
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::Progress() const
+	{
+		return "Static checks · " + std::to_string(done.load()) + " of " + std::to_string(total.load()) + " files";
+	}
+
+	void GUI_RedSquirrelTestsPlace::Start()
+	{
+		if (running || root.empty())
+			return;
+		Join();
+		cancel = false;
+		done = 0;
+		total = 0;
+		running = true;
+		std::vector<std::string> picked;
+		std::string label;
+		if (scope == 1)
+		{
+			picked = changedFiles ? changedFiles() : std::vector<std::string>();
+			label = "Branch " + branch + " · changed files";
+		}
+		else if (scope == 2)
+		{
+			picked = { scopePath };
+			label = "Path " + scopePath;
+		}
+		else
+			label = "Repository " + repoName;
+		const std::vector<std::string> checks(enabled.begin(), enabled.end());
+		const std::string base = ToUtf8(root);
+		const std::filesystem::path folder = ReportsFolder();
+		const bool whole = scope == 0;
+		worker = std::thread([this, picked, label, checks, base, folder, whole]
+		{
+			auto run = std::make_shared<StaticRun>();
+			if (whole || !picked.empty())
+			{
+				const std::vector<std::string> files = StaticFilesUnder(base, picked);
+				total = static_cast<int>(files.size());
+				StaticOptions options;
+				options.checks = checks;
+				options.cancelled = [this] { return cancel.load(); };
+				options.progress = [this](int count, int) { done = count; };
+				*run = RunStaticChecks(base, files, options);
+			}
+			run->root = base;
+			run->scope = label;
+			std::error_code error;
+			std::filesystem::create_directories(folder, error);
+			std::ofstream(folder / ("static-" + Stamp() + ".json"), std::ios::binary) << StaticReportJson(*run);
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				result = run;
+			}
+			running = false;
+		});
+	}
+
+	void GUI_RedSquirrelTestsPlace::Export(const StaticRun& run, const std::string& format)
+	{
+		const std::string text = format == "html" ? StaticReportHtml(run) : format == "md" ? StaticReportMarkdown(run) : format == "sarif" ? StaticReportSarif(run)
+			: format == "junit" ? StaticReportJUnit(run) : StaticReportCsv(run);
+		const std::string extension = format == "junit" ? "xml" : format == "sarif" ? "sarif" : format;
+		std::error_code error;
+		std::filesystem::create_directories(ReportsFolder(), error);
+		const std::filesystem::path file = ReportsFolder() / ("static-" + Stamp() + "." + extension);
+		std::ofstream(file, std::ios::binary) << text;
+		notice = "Saved " + ToUtf8(file);
+		reportsReadAt = -100.0;
+		if (format == "html")
+		{
+			std::string failure;
+			OpenWithSystem(file, failure);
+		}
+	}
+
+	void GUI_RedSquirrelTestsPlace::Draw(const RedSquirrelTheme& theme, unsigned int dockTarget)
+	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (result)
+			{
+				shown = result;
+				result.reset();
+				reportsReadAt = -100.0;
+			}
+		}
+		// Over the whole work area right of the rail, like the Flows canvas: a page of its own, not a tab in a dock node.
+		(void)dockTarget;
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport->WorkPos, ImGuiCond_Always);
+		ImGui::SetNextWindowSize(viewport->WorkSize, ImGuiCond_Always);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(20.0f), theme.metrics.Scaled(12.0f)));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse
+			| ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+		const bool shownNow = ImGui::Begin(ICON_FA_FLASK "  Tests###RedSquirrel/Tests", nullptr, flags);
+		ImGui::PopStyleVar();
+		if (std::exchange(focusNext, false) || !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+		if (!shownNow)
+		{
+			ImGui::End();
+			return;
+		}
+		{
+		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports" };
+		SegmentedControl(theme, "##testsTab", tabs, 3, &tab, theme.metrics.Scaled(440.0f));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
+		if (root.empty())
+			TextDisabledWrapped("Open a repository to run checks on it.");
+		else if (tab == 0)
+			DrawStatic(theme);
+		else if (tab == 1)
+			DrawIntegration(theme);
+		else
+			DrawReports(theme);
+		}
+		ImGui::End();
+	}
+
+	void GUI_RedSquirrelTestsPlace::DrawStatic(const RedSquirrelTheme& theme)
+	{
+		if (enabledFromLevel && enabled.empty())
+			for (const std::string& id : StaticChecksUpTo(level))
+				enabled.insert(id);
+		const float sideWidth = theme.metrics.Scaled(360.0f);
+		if (ImGui::BeginChild("##staticSide", ImVec2(sideWidth, 0.0f)))
+		{
+			SectionTitle(theme, "Scope");
+			static const char* const scopes[] = { "Repository", "Branch", "Path" };
+			SegmentedControl(theme, "##scope", scopes, 3, &scope, sideWidth - theme.metrics.Scaled(12.0f));
+			ImGui::Spacing();
+			if (scope == 0)
+				TextDisabledWrapped("Every C and C++ file of %s, without build and third-party folders.", repoName.c_str());
+			else if (scope == 1)
+			{
+				const std::size_t count = changedFiles ? changedFiles().size() : 0;
+				if (branch.empty())
+					TextDisabledWrapped("No branch checked out.");
+				else if (count == 0)
+					TextDisabledWrapped("%s: no changed files known yet. Build its review under PR first.", branch.c_str());
+				else
+					TextDisabledWrapped("%s: %zu changed files.", branch.c_str(), count);
+			}
+			else
+				InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
+			ImGui::Spacing();
+			SectionTitle(theme, "Level");
+			static const char* const levels[] = { "L0 Essentials", "L1 Team", "L2 Style", "L3 All" };
+			if (SegmentedControl(theme, "##level", levels, 4, &level, sideWidth - theme.metrics.Scaled(12.0f)))
+			{
+				enabled.clear();
+				for (const std::string& id : StaticChecksUpTo(level))
+					enabled.insert(id);
+			}
+			ImGui::Spacing();
+			const bool busy = running.load();
+			if (busy)
+			{
+				const float fraction = total.load() > 0 ? static_cast<float>(done.load()) / static_cast<float>(total.load()) : -1.0f;
+				ThinProgress(theme, fraction, "");
+				TextDisabledWrapped("%s", Progress().c_str());
+				if (ChipButton(theme, ICON_FA_STOP "  Stop"))
+					cancel = true;
+			}
+			else
+			{
+				ImGui::BeginDisabled(enabled.empty() || (scope == 2 && scopePath.empty()));
+				if (ChipButton(theme, ICON_FA_PLAY "  Run the checks"))
+					Start();
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				TextDisabledWrapped("%zu checks", enabled.size());
+			}
+			ImGui::Spacing();
+			SectionTitle(theme, "Checks");
+			std::string category;
+			for (const StaticCheck& check : StaticCatalogue())
+			{
+				if (check.category != category)
+				{
+					category = check.category;
+					ImGui::Spacing();
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", category.c_str());
+				}
+				bool on = enabled.count(check.id) != 0;
+				if (ImGui::Checkbox((check.name + "##" + check.id).c_str(), &on))
+				{
+					if (on)
+						enabled.insert(check.id);
+					else
+						enabled.erase(check.id);
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s\nL%d · %s · from the syntax tree", check.why.c_str(), check.level, check.severity.c_str());
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Tone(check.severity))), "L%d", check.level);
+			}
+		}
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(18.0f));
+		if (ImGui::BeginChild("##staticMain", ImVec2(0.0f, 0.0f)))
+		{
+			if (shown)
+				DrawResults(theme, *shown);
+			else
+			{
+				TitleText(theme, "Static checks");
+				TextDisabledWrapped("Pick a scope and a level, then run. The checks read the syntax tree of each file: no build, no model, nothing leaves "
+					"this PC. Each run is kept under Reports and can be exported as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV.");
+			}
+		}
+		ImGui::EndChild();
+	}
+
+	void GUI_RedSquirrelTestsPlace::DrawResults(const RedSquirrelTheme& theme, const StaticRun& run)
+	{
+		TitleText(theme, run.scope.c_str());
+		TextDisabledWrapped("%s · %d files · %d lines · %.1f s%s", run.started.c_str(), run.files, run.lines, run.seconds, run.cancelled ? " · stopped early" : "");
+		ImGui::Spacing();
+		std::map<std::string, int> counts;
+		int errors = 0, warnings = 0, notes = 0;
+		for (const StaticFinding& finding : run.findings)
+		{
+			++counts[finding.check];
+			const StaticCheck* check = FindStaticCheck(finding.check);
+			const std::string severity = check ? check->severity : "note";
+			errors += severity == "error";
+			warnings += severity == "warning";
+			notes += severity == "note";
+		}
+		struct Tile { int value; const char* label; Token tone; };
+		const Tile tiles[] = { { static_cast<int>(run.findings.size()), "findings", Token::Text }, { errors, "errors", Token::Error },
+			{ warnings, "warnings", Token::Warning }, { notes, "notes", Token::Info } };
+		const float gap = theme.metrics.Scaled(10.0f);
+		const float tileWidth = theme.metrics.Scaled(150.0f);
+		const float tileHeight = theme.metrics.Scaled(58.0f);
+		for (int index = 0; index < 4; ++index)
+		{
+			if (index > 0)
+				ImGui::SameLine(0.0f, gap);
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			ImGui::Dummy(ImVec2(tileWidth, tileHeight));
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(10.0f));
+			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(10.0f));
+			const std::string number = std::to_string(tiles[index].value);
+			list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.5f, ImVec2(at.x + gap, at.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(tiles[index].tone)), number.c_str());
+			list->AddText(ImVec2(at.x + gap, at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(7.0f)), ToU32(theme.Get(Token::TextMuted)), tiles[index].label);
+		}
+		ImGui::Spacing();
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Export");
+		ImGui::SameLine();
+		const std::pair<const char*, const char*> formats[] = { { "HTML", "html" }, { "Markdown", "md" }, { "SARIF", "sarif" }, { "JUnit", "junit" }, { "CSV", "csv" } };
+		for (const auto& [label, format] : formats)
+		{
+			if (ChipButton(theme, label))
+				Export(run, format);
+			ImGui::SameLine();
+		}
+		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Reports folder"))
+		{
+			std::string failure;
+			std::error_code error;
+			std::filesystem::create_directories(ReportsFolder(), error);
+			OpenWithSystem(ReportsFolder(), failure);
+		}
+		if (!notice.empty())
+			TextDisabledWrapped("%s", notice.c_str());
+		ImGui::Spacing();
+
+		// By check: a bar each, longest first; a click shows that check alone.
+		SectionTitle(theme, "By check");
+		std::vector<std::pair<std::string, int>> order(counts.begin(), counts.end());
+		std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+		const int most = order.empty() ? 1 : order.front().second;
+		const float barSpace = (std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(330.0f));
+		for (const auto& [id, count] : order)
+		{
+			const StaticCheck* check = FindStaticCheck(id);
+			const std::string name = check ? check->name : id;
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
+			if (ImGui::InvisibleButton((name + "##bar").c_str(), ImVec2(ImGui::GetContentRegionAvail().x, rowHeight)))
+				filter = filter == id ? std::string() : id;
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			if (filter == id || ImGui::IsItemHovered())
+				list->AddRectFilled(at, ImVec2(at.x + ImGui::GetContentRegionAvail().x, at.y + rowHeight), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(4.0f));
+			list->AddText(ImVec2(at.x + 6.0f, at.y + 2.0f), ToU32(theme.Get(Token::Text)), name.c_str());
+			const float x = at.x + theme.metrics.Scaled(260.0f);
+			const float width = barSpace * static_cast<float>(count) / static_cast<float>(most);
+			list->AddRectFilled(ImVec2(x, at.y + rowHeight * 0.3f), ImVec2(x + (std::max)(2.0f, width), at.y + rowHeight * 0.75f),
+				ToU32(theme.Get(Tone(check ? check->severity : "note"))), 3.0f);
+			const std::string number = std::to_string(count);
+			list->AddText(ImVec2(x + width + 8.0f, at.y + 2.0f), ToU32(theme.Get(Token::TextMuted)), number.c_str());
+		}
+		ImGui::Spacing();
+		SectionTitle(theme, filter.empty() ? "Findings" : ("Findings · " + (FindStaticCheck(filter) ? FindStaticCheck(filter)->name : filter)).c_str());
+		std::vector<const StaticFinding*> rows;
+		for (const StaticFinding& finding : run.findings)
+			if (filter.empty() || finding.check == filter)
+				rows.push_back(&finding);
+		if (rows.empty())
+			TextDisabledWrapped(run.findings.empty() ? "Nothing found." : "None for this check.");
+		ImGuiListClipper clipper;
+		clipper.Begin(static_cast<int>(rows.size()));
+		while (clipper.Step())
+			for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+			{
+				const StaticFinding& finding = *rows[static_cast<std::size_t>(index)];
+				const StaticCheck* check = FindStaticCheck(finding.check);
+				ImGui::PushID(index);
+				ImGui::TextColored(ToVec4(theme.Get(Tone(check ? check->severity : "note"))), ICON_FA_CIRCLE);
+				ImGui::SameLine();
+				const std::string where = finding.path + ":" + std::to_string(finding.line);
+				if (ImGui::SmallButton(where.c_str()) && openFile)
+					openFile(finding.path, finding.line);
+				ImGui::SameLine();
+				if (!finding.symbol.empty())
+				{
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", finding.symbol.c_str());
+					ImGui::SameLine();
+				}
+				ImGui::TextUnformatted(finding.message.c_str());
+				ImGui::PopID();
+			}
+	}
+
+	void GUI_RedSquirrelTestsPlace::DrawIntegration(const RedSquirrelTheme& theme)
+	{
+		TitleText(theme, "Integration");
+		TextDisabledWrapped("Suites that drive the machine through its remote-control hooks and grade the events and logs: Test Sets on the left, the "
+			"test as a flow in the middle, the Inspector on the right, Results below. Runs, approvals and history come from TestBench.");
+		ImGui::Spacing();
+		if (BeginFlatCard(theme, "##testBench"))
+		{
+			SectionTitle(theme, ICON_FA_FLASK "  TestBench suites");
+			TextDisabledWrapped("The suites, runs and statistics as they are today.");
+			if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the suites") && openTestBench)
+				openTestBench();
+		}
+		EndFlatCard();
+		ImGui::Spacing();
+		if (BeginFlatCard(theme, "##testEditor"))
+		{
+			SectionTitle(theme, ICON_FA_DIAGRAM_PROJECT "  Test editor");
+			TextDisabledWrapped("Next: tests as flows (Setup, Call, WaitEvent, Assert, Teardown) on the flow canvas, the verb catalogue from the hook, "
+				"Sim and Real with an Approval before every motion.");
+		}
+		EndFlatCard();
+	}
+
+	void GUI_RedSquirrelTestsPlace::DrawReports(const RedSquirrelTheme& theme)
+	{
+		struct Summary { std::string scope, started; int findings = 0; bool loaded = false; };
+		static std::map<std::string, Summary> summaries;
+		if (ImGui::GetTime() - reportsReadAt > 3.0)
+		{
+			reportsReadAt = ImGui::GetTime();
+			reports.clear();
+			std::error_code error;
+			for (std::filesystem::directory_iterator it(ReportsFolder(), error), end; !error && it != end; it.increment(error))
+				if (it->is_regular_file(error))
+					reports.push_back(it->path());
+			std::sort(reports.begin(), reports.end(), [](const auto& a, const auto& b) { return a.filename().string() > b.filename().string(); });
+		}
+		TitleText(theme, "Reports");
+		TextDisabledWrapped("Every report made for %s, newest first: the runs to open again, and the files exported from them.", repoName.c_str());
+		ImGui::Spacing();
+		if (reports.empty())
+			TextDisabledWrapped("None yet. Run the static checks to make the first.");
+		for (const std::filesystem::path& file : reports)
+		{
+			const std::string key = ToUtf8(file);
+			const std::string extension = file.extension().string();
+			ImGui::PushID(key.c_str());
+			if (BeginFlatCard(theme, "##report"))
+			{
+				if (extension == ".json")
+				{
+					Summary& summary = summaries[key];
+					StaticRun run;
+					if (!summary.loaded)
+					{
+						std::ifstream stream(file, std::ios::binary);
+						std::ostringstream text;
+						text << stream.rdbuf();
+						if (StaticRunFromJson(text.str(), run))
+							summary = { run.scope, run.started, static_cast<int>(run.findings.size()), true };
+						summary.loaded = true;
+					}
+					ImGui::TextUnformatted((ICON_FA_MAGNIFYING_GLASS "  " + summary.scope).c_str());
+					TextDisabledWrapped("Static · %s · %d findings", summary.started.c_str(), summary.findings);
+					if (ChipButton(theme, "Open"))
+					{
+						std::ifstream stream(file, std::ios::binary);
+						std::ostringstream text;
+						text << stream.rdbuf();
+						auto loaded = std::make_shared<StaticRun>();
+						if (StaticRunFromJson(text.str(), *loaded))
+						{
+							shown = loaded;
+							filter.clear();
+							tab = 0;
+						}
+					}
+				}
+				else
+				{
+					ImGui::TextUnformatted((ICON_FA_FILE_EXPORT "  " + file.filename().string()).c_str());
+					TextDisabledWrapped("Exported %s", extension.c_str() + 1);
+					if (ChipButton(theme, "Open with the system"))
+					{
+						std::string failure;
+						OpenWithSystem(file, failure);
+					}
+				}
+			}
+			EndFlatCard();
+			ImGui::PopID();
+		}
+	}
+}

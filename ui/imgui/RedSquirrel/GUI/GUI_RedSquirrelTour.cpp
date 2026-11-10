@@ -139,7 +139,7 @@ namespace redsquirrel
 		if (place == "ask")
 			ShowChatView();
 		else
-			ShowPlace(place == "pr" ? 1 : place == "memory" ? 2 : place == "home" ? 4 : place == "flows" ? 5 : 0);
+			ShowPlace(place == "pr" ? 1 : place == "memory" ? 2 : place == "home" ? 4 : place == "flows" ? 5 : place == "tests" ? 6 : 0);
 	}
 
 	bool GUI_RedSquirrelMainWindow::TourReady(const std::string& fallbackRepository)

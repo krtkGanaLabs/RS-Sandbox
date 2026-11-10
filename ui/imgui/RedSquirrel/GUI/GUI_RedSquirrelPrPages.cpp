@@ -49,6 +49,15 @@ namespace redsquirrel
 		}
 	}
 
+	std::vector<std::string> GUI_RedSquirrelReviewPanel::ChangedFiles(const std::string& branch) const
+	{
+		std::vector<std::string> files;
+		if (const auto found = reviews.find(branch); found != reviews.end())
+			for (const Json& file : found->second.report.value("files", Json::array()))
+				files.push_back(file.value("path", std::string()));
+		return files;
+	}
+
 	std::string GUI_RedSquirrelReviewPanel::PacketMarkdown(const ReviewData& data, const std::string& branch, int section, bool withPrompts)
 	{
 		const Json& report = data.report;

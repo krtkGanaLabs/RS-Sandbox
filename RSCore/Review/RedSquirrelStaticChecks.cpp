@@ -1,0 +1,648 @@
+#include "RedSquirrelStaticChecks.h"
+
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <cstring>
+#include <cctype>
+
+#include <tree_sitter/api.h>
+
+#include "RedSquirrelVersion.h"
+#include "nlohmann/json.hpp"
+
+extern "C" const TSLanguage* tree_sitter_cpp();
+
+namespace redsquirrel
+{
+	namespace
+	{
+		using Json = nlohmann::json;
+		namespace fs = std::filesystem;
+
+		constexpr int kLongFunction = 80;      // lines
+		constexpr int kDeepNesting = 4;        // blocks inside blocks
+		constexpr int kManyParameters = 6;
+		constexpr int kComplexity = 15;        // decision points + 1
+		constexpr int kLargeFile = 1500;       // lines
+
+		std::string Type(TSNode node) { return ts_node_is_null(node) ? std::string() : ts_node_type(node); }
+		int Line(TSNode node) { return static_cast<int>(ts_node_start_point(node).row) + 1; }
+		int EndLine(TSNode node) { return static_cast<int>(ts_node_end_point(node).row) + 1; }
+
+		struct Walker
+		{
+			const std::string& source;
+			const std::string& path;
+			const std::set<std::string>& on;
+			std::vector<StaticFinding>& out;
+			bool header = false;
+
+			std::string Text(TSNode node) const
+			{
+				const uint32_t start = ts_node_start_byte(node);
+				const uint32_t end = ts_node_end_byte(node);
+				return end > start && end <= source.size() ? source.substr(start, end - start) : std::string();
+			}
+			bool On(const char* id) const { return on.count(id) != 0; }
+			void Add(const char* id, TSNode node, const std::string& symbol, const std::string& message)
+			{
+				if (On(id))
+					out.push_back({ id, path, Line(node), EndLine(node), symbol, message });
+			}
+
+			static TSNode Field(TSNode node, const char* name) { return ts_node_child_by_field_name(node, name, static_cast<uint32_t>(std::strlen(name))); }
+
+			std::string FunctionName(TSNode function) const
+			{
+				TSNode declarator = Field(function, "declarator");
+				while (!ts_node_is_null(declarator) && Type(declarator) != "function_declarator")
+				{
+					TSNode inner = Field(declarator, "declarator");
+					if (ts_node_is_null(inner))
+						break;
+					declarator = inner;
+				}
+				if (Type(declarator) == "function_declarator")
+				{
+					const TSNode name = Field(declarator, "declarator");
+					if (!ts_node_is_null(name))
+						return Text(name);
+				}
+				return "(function)";
+			}
+
+			int Parameters(TSNode function) const
+			{
+				TSNode declarator = Field(function, "declarator");
+				while (!ts_node_is_null(declarator) && Type(declarator) != "function_declarator")
+					declarator = Field(declarator, "declarator");
+				if (ts_node_is_null(declarator))
+					return 0;
+				const TSNode list = Field(declarator, "parameters");
+				int count = 0;
+				for (uint32_t index = 0; !ts_node_is_null(list) && index < ts_node_named_child_count(list); ++index)
+				{
+					const std::string type = Type(ts_node_named_child(list, index));
+					count += type.find("parameter_declaration") != std::string::npos ? 1 : 0;
+				}
+				return count;
+			}
+
+			static bool IsBlock(const std::string& type)
+			{
+				return type == "if_statement" || type == "for_statement" || type == "for_range_loop" || type == "while_statement" || type == "do_statement"
+					|| type == "switch_statement" || type == "try_statement";
+			}
+
+			// Inside one function: complexity, the deepest nesting and its line.
+			void Measure(TSNode node, int depth, int& complexity, int& deepest, TSNode& deepestAt)
+			{
+				const std::string type = Type(node);
+				int here = depth;
+				if (IsBlock(type))
+				{
+					here = depth + 1;
+					if (here > deepest)
+					{
+						deepest = here;
+						deepestAt = node;
+					}
+				}
+				if (type == "if_statement" || type == "for_statement" || type == "for_range_loop" || type == "while_statement" || type == "do_statement"
+					|| type == "catch_clause" || type == "conditional_expression")
+					++complexity;
+				else if (type == "case_statement" && Text(node).rfind("default", 0) != 0)
+					++complexity;
+				else if (type == "binary_expression")
+				{
+					const std::string op = Type(Field(node, "operator"));
+					if (op == "&&" || op == "||" || op == "and" || op == "or")
+						++complexity;
+				}
+				if (type == "lambda_expression")
+					return;   // a lambda is measured on its own terms, not as part of the function around it
+				for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					Measure(ts_node_named_child(node, index), here, complexity, deepest, deepestAt);
+			}
+
+			void Function(TSNode node, const std::string& name)
+			{
+				const int lines = EndLine(node) - Line(node) + 1;
+				if (lines > kLongFunction)
+					Add("long-function", node, name, name + " is " + std::to_string(lines) + " lines long (limit " + std::to_string(kLongFunction) + ").");
+				const int parameters = Parameters(node);
+				if (parameters > kManyParameters)
+					Add("many-parameters", node, name, name + " takes " + std::to_string(parameters) + " parameters (limit " + std::to_string(kManyParameters) + ").");
+				const TSNode body = Field(node, "body");
+				if (ts_node_is_null(body))
+					return;
+				int complexity = 1;
+				int deepest = 0;
+				TSNode deepestAt = body;
+				Measure(body, 0, complexity, deepest, deepestAt);
+				if (complexity > kComplexity)
+					Add("complexity", node, name, name + " has a complexity of " + std::to_string(complexity) + " (limit " + std::to_string(kComplexity) + ").");
+				if (deepest > kDeepNesting)
+				{
+					StaticFinding finding{ "deep-nesting", path, Line(deepestAt), EndLine(deepestAt), name,
+						name + " nests " + std::to_string(deepest) + " blocks deep here (limit " + std::to_string(kDeepNesting) + ")." };
+					if (On("deep-nesting"))
+						out.push_back(finding);
+				}
+			}
+
+			void Visit(TSNode node, const std::string& symbol, const std::string& className, bool topLevel)
+			{
+				const std::string type = Type(node);
+				std::string inside = symbol;
+				std::string inClass = className;
+				if (type == "function_definition")
+				{
+					inside = FunctionName(node);
+					Function(node, inside);
+				}
+				else if (type == "class_specifier" || type == "struct_specifier")
+				{
+					const TSNode name = Field(node, "name");
+					if (!ts_node_is_null(name))
+						inClass = Text(name);
+				}
+				else if (type == "catch_clause")
+				{
+					const TSNode parameters = Field(node, "parameters");
+					if (!ts_node_is_null(parameters) && Text(parameters).find("...") != std::string::npos)
+						Add("catch-all", node, symbol, "catch (...) hides every error, including ones that should stop the program.");
+					const TSNode body = Field(node, "body");
+					bool empty = !ts_node_is_null(body);
+					for (uint32_t index = 0; empty && index < ts_node_named_child_count(body); ++index)
+						empty = Type(ts_node_named_child(body, index)) == "comment";
+					if (empty)
+						Add("empty-catch", node, symbol, "The catch block is empty: the error is swallowed without a trace.");
+				}
+				else if (type == "new_expression")
+					Add("raw-new-delete", node, symbol, "Raw new: prefer std::make_unique or a container, so the memory has an owner.");
+				else if (type == "delete_expression")
+					Add("raw-new-delete", node, symbol, "Raw delete: an owner (std::unique_ptr) would free it on every path.");
+				else if (type == "cast_expression")
+					Add("c-style-cast", node, symbol, "C-style cast " + Text(Field(node, "type")) + ": a static_cast says what it does and fails loudly.");
+				else if (type == "goto_statement")
+					Add("goto", node, symbol, "goto makes the flow hard to follow and to test.");
+				else if (type == "switch_statement")
+				{
+					const TSNode body = Field(node, "body");
+					bool hasDefault = false;
+					for (uint32_t index = 0; !ts_node_is_null(body) && index < ts_node_named_child_count(body); ++index)
+					{
+						const TSNode child = ts_node_named_child(body, index);
+						hasDefault = hasDefault || (Type(child) == "case_statement" && Text(child).rfind("default", 0) == 0);
+					}
+					if (!hasDefault)
+						Add("switch-no-default", node, symbol, "switch without default: a new enum value or a bad input passes silently.");
+				}
+				else if (type == "binary_expression")
+				{
+					const std::string op = Type(Field(node, "operator"));
+					if (op == "==" || op == "!=")
+					{
+						const auto floating = [&](TSNode side)
+						{
+							if (Type(side) != "number_literal")
+								return false;
+							const std::string text = Text(side);
+							return text.find('.') != std::string::npos && text.find("0x") == std::string::npos;
+						};
+						if (floating(Field(node, "left")) || floating(Field(node, "right")))
+							Add("float-equality", node, symbol, "Floating-point compared with " + op + ": compare against a tolerance instead.");
+					}
+				}
+				else if (type == "using_declaration" && header && Text(node).find("namespace") != std::string::npos && symbol.empty())
+					Add("using-namespace-header", node, symbol, "using namespace in a header leaks into every file that includes it.");
+				else if (type == "comment")
+				{
+					const std::string text = Text(node);
+					for (const char* word : { "TODO", "FIXME", "HACK", "XXX" })
+						if (text.find(word) != std::string::npos)
+						{
+							Add("todo", node, symbol, std::string(word) + " left in the code: " + text.substr(0, 90));
+							break;
+						}
+					if (text.rfind("//", 0) == 0)
+					{
+						const std::string body = text.substr(2);
+						const std::size_t last = body.find_last_not_of(" \t\r");
+						if (last != std::string::npos && (body[last] == ';' || body[last] == '{' || body[last] == '}') && body.find('(') != std::string::npos)
+							Add("commented-code", node, symbol, "Commented-out code: version control keeps the old lines.");
+					}
+				}
+				else if (type == "call_expression")
+				{
+					const TSNode function = Field(node, "function");
+					if (Type(function) == "field_expression" && Text(Field(function, "field")) == "detach")
+						Add("detached-thread", node, symbol, "A detached thread outlives its owner: nobody joins it, stops it or sees it fail.");
+				}
+				else if ((type == "declaration" || type == "field_declaration") && !inClass.empty() && symbol.empty())
+				{
+					// A constructor that takes one argument, not marked explicit: the class converts silently.
+					const TSNode declarator = Field(node, "declarator");
+					if (Type(declarator) == "function_declarator" && Text(Field(declarator, "declarator")) == inClass)
+					{
+						const TSNode parameters = Field(declarator, "parameters");
+						const std::string list = Text(parameters);
+						const bool one = !ts_node_is_null(parameters) && ts_node_named_child_count(parameters) == 1 && list.find(inClass) == std::string::npos;
+						if (one && Text(node).find("explicit") == std::string::npos)
+							Add("implicit-constructor", node, inClass, inClass + list + " is not explicit: the class can be made from that type without anyone asking.");
+					}
+				}
+				(void)topLevel;
+				for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					Visit(ts_node_named_child(node, index), inside, inClass, false);
+			}
+		};
+
+		bool IsSource(const fs::path& path)
+		{
+			static const std::set<std::string> extensions = { ".h", ".hh", ".hpp", ".hxx", ".inl", ".c", ".cc", ".cpp", ".cxx" };
+			std::string extension = path.extension().string();
+			std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return extensions.count(extension) != 0;
+		}
+
+		bool Skipped(const std::string& name)
+		{
+			static const std::set<std::string> folders = { ".git", ".vs", "out", "build", "bin", "obj", "third_party", "external", "ExternalLibraries",
+				"node_modules", "_deps", "_beta_zips", "EXPORTED" };
+			return folders.count(name) != 0 || name.rfind("build-", 0) == 0 || name.rfind("cmake-build", 0) == 0;
+		}
+
+		std::string Now()
+		{
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char text[32];
+			std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+			return text;
+		}
+
+		std::string Escape(const std::string& text)
+		{
+			std::string out;
+			for (const char c : text)
+				switch (c)
+				{
+				case '&': out += "&amp;"; break;
+				case '<': out += "&lt;"; break;
+				case '>': out += "&gt;"; break;
+				case '"': out += "&quot;"; break;
+				default: out += c;
+				}
+			return out;
+		}
+
+		std::map<std::string, int> CountByCheck(const StaticRun& run)
+		{
+			std::map<std::string, int> counts;
+			for (const StaticFinding& finding : run.findings)
+				++counts[finding.check];
+			return counts;
+		}
+
+		std::string Severity(const std::string& check)
+		{
+			const StaticCheck* info = FindStaticCheck(check);
+			return info != nullptr ? info->severity : "note";
+		}
+	}
+
+	const std::vector<StaticCheck>& StaticCatalogue()
+	{
+		static const std::vector<StaticCheck> catalogue = {
+			{ "empty-catch", "Empty catch block", "Risky constructs", 0, "error", "An error is swallowed and the program goes on as if nothing happened." },
+			{ "catch-all", "catch (...)", "Risky constructs", 0, "warning", "Every exception is caught, including ones that should stop the program." },
+			{ "switch-no-default", "switch without default", "Risky constructs", 1, "warning", "A new enum value or a bad input passes through silently." },
+			{ "float-equality", "Floating-point ==", "Risky constructs", 0, "warning", "Rounding makes exact comparison of floating-point values unreliable." },
+			{ "raw-new-delete", "Raw new and delete", "Risky constructs", 1, "warning", "Memory without an owner leaks on an early return or an exception." },
+			{ "c-style-cast", "C-style cast", "Risky constructs", 2, "note", "It can reinterpret, drop const or truncate without saying so." },
+			{ "goto", "goto", "Risky constructs", 1, "warning", "Jumps make the flow hard to follow and to test." },
+			{ "implicit-constructor", "One-argument constructor not explicit", "Risky constructs", 2, "note", "The class is made from another type without anyone asking." },
+			{ "detached-thread", "Detached thread", "Concurrency", 0, "error", "Nobody joins it, stops it or sees it fail; it can outlive what it uses." },
+			{ "long-function", "Long function", "Size and complexity", 1, "warning", "Long functions hide bugs and are hard to test as a whole." },
+			{ "complexity", "High complexity", "Size and complexity", 1, "warning", "Many paths through one function: each one needs its own test." },
+			{ "deep-nesting", "Deep nesting", "Size and complexity", 2, "note", "Blocks inside blocks are hard to read; return early or split." },
+			{ "many-parameters", "Many parameters", "Size and complexity", 2, "note", "Easy to pass in the wrong order; a struct names them." },
+			{ "large-file", "Large file", "Size and complexity", 3, "note", "One file doing many things is slow to build and to review." },
+			{ "using-namespace-header", "using namespace in a header", "Headers and includes", 1, "warning", "It leaks names into every file that includes the header." },
+			{ "header-guard", "Header without #pragma once or a guard", "Headers and includes", 0, "error", "Included twice, it redefines everything in it." },
+			{ "todo", "TODO, FIXME, HACK", "Hygiene", 2, "note", "Work left for later that nobody tracks." },
+			{ "commented-code", "Commented-out code", "Hygiene", 3, "note", "Version control keeps old lines; comments with code go stale." },
+		};
+		return catalogue;
+	}
+
+	const StaticCheck* FindStaticCheck(const std::string& id)
+	{
+		for (const StaticCheck& check : StaticCatalogue())
+			if (check.id == id)
+				return &check;
+		return nullptr;
+	}
+
+	std::vector<std::string> StaticChecksUpTo(int level)
+	{
+		std::vector<std::string> ids;
+		for (const StaticCheck& check : StaticCatalogue())
+			if (check.level <= level)
+				ids.push_back(check.id);
+		return ids;
+	}
+
+	std::vector<std::string> StaticFilesUnder(const std::string& root, const std::vector<std::string>& relPaths)
+	{
+		std::vector<std::string> files;
+		std::error_code error;
+		const fs::path base(root);
+		const auto add = [&](const fs::path& path)
+		{
+			if (IsSource(path))
+				files.push_back(fs::relative(path, base, error).generic_string());
+		};
+		std::vector<fs::path> starts;
+		if (relPaths.empty())
+			starts.push_back(base);
+		for (const std::string& relPath : relPaths)
+			starts.push_back(base / relPath);
+		for (const fs::path& start : starts)
+		{
+			if (fs::is_regular_file(start, error))
+			{
+				add(start);
+				continue;
+			}
+			fs::recursive_directory_iterator it(start, fs::directory_options::skip_permission_denied, error), end;
+			for (; !error && it != end; it.increment(error))
+			{
+				if (it->is_directory(error) && Skipped(it->path().filename().string()))
+				{
+					it.disable_recursion_pending();
+					continue;
+				}
+				if (it->is_regular_file(error))
+					add(it->path());
+			}
+			error.clear();
+		}
+		std::sort(files.begin(), files.end());
+		files.erase(std::unique(files.begin(), files.end()), files.end());
+		return files;
+	}
+
+	std::vector<StaticFinding> CheckSource(const std::string& relPath, const std::string& source, const std::vector<std::string>& checks)
+	{
+		std::vector<StaticFinding> findings;
+		const std::set<std::string> on(checks.begin(), checks.end());
+		std::unique_ptr<TSParser, decltype(&ts_parser_delete)> parser(ts_parser_new(), ts_parser_delete);
+		ts_parser_set_language(parser.get(), tree_sitter_cpp());
+		std::unique_ptr<TSTree, decltype(&ts_tree_delete)> tree(
+			ts_parser_parse_string(parser.get(), nullptr, source.data(), static_cast<uint32_t>(source.size())), ts_tree_delete);
+		if (!tree)
+			return findings;
+		const fs::path path(relPath);
+		std::string extension = path.extension().string();
+		const bool header = extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx";
+		Walker walker{ source, relPath, on, findings, header };
+		const TSNode root = ts_tree_root_node(tree.get());
+		walker.Visit(root, "", "", true);
+		const int lines = static_cast<int>(std::count(source.begin(), source.end(), '\n')) + 1;
+		if (on.count("large-file") && lines > kLargeFile)
+			findings.push_back({ "large-file", relPath, 1, 1, "", relPath + " has " + std::to_string(lines) + " lines (limit " + std::to_string(kLargeFile) + ")." });
+		if (on.count("header-guard") && header)
+		{
+			const bool pragma = source.find("#pragma once") != std::string::npos;
+			bool guard = false;
+			for (uint32_t index = 0; index < ts_node_named_child_count(root) && !guard; ++index)
+			{
+				const std::string type = Type(ts_node_named_child(root, index));
+				if (type == "comment")
+					continue;
+				guard = type == "preproc_ifdef";
+				break;
+			}
+			if (!pragma && !guard)
+				findings.push_back({ "header-guard", relPath, 1, 1, "", "No #pragma once and no include guard." });
+		}
+		std::sort(findings.begin(), findings.end(), [](const StaticFinding& a, const StaticFinding& b) { return a.line < b.line; });
+		return findings;
+	}
+
+	StaticRun RunStaticChecks(const std::string& root, const std::vector<std::string>& files, const StaticOptions& options)
+	{
+		StaticRun run;
+		run.root = root;
+		run.started = Now();
+		run.checks = options.checks.empty() ? StaticChecksUpTo(1) : options.checks;
+		const auto start = std::chrono::steady_clock::now();
+		int done = 0;
+		for (const std::string& relPath : files)
+		{
+			if (options.cancelled && options.cancelled())
+			{
+				run.cancelled = true;
+				break;
+			}
+			std::ifstream stream(fs::path(root) / relPath, std::ios::binary);
+			if (stream)
+			{
+				std::ostringstream text;
+				text << stream.rdbuf();
+				const std::string source = text.str();
+				if (source.size() < 4u * 1024u * 1024u)   // generated tables and amalgamations are not read
+				{
+					const std::vector<StaticFinding> found = CheckSource(relPath, source, run.checks);
+					run.findings.insert(run.findings.end(), found.begin(), found.end());
+					run.lines += static_cast<int>(std::count(source.begin(), source.end(), '\n')) + 1;
+					++run.files;
+				}
+			}
+			if (options.progress)
+				options.progress(++done, static_cast<int>(files.size()));
+		}
+		run.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+		return run;
+	}
+
+	std::string StaticReportMarkdown(const StaticRun& run)
+	{
+		std::ostringstream out;
+		out << "# Static checks · " << run.scope << "\n\n";
+		out << run.started << " · " << run.files << " files · " << run.lines << " lines · " << run.findings.size() << " findings · "
+			<< static_cast<int>(run.seconds * 10.0) / 10.0 << " s" << (run.cancelled ? " · stopped early" : "") << "\n\n";
+		const std::map<std::string, int> counts = CountByCheck(run);
+		out << "| Check | Category | Severity | Findings |\n|---|---|---|---|\n";
+		for (const std::string& id : run.checks)
+			if (const StaticCheck* check = FindStaticCheck(id))
+				out << "| " << check->name << " | " << check->category << " | " << check->severity << " | " << (counts.count(id) ? counts.at(id) : 0) << " |\n";
+		std::string last;
+		for (const StaticCheck& check : StaticCatalogue())
+		{
+			if (!counts.count(check.id))
+				continue;
+			out << "\n## " << check.name << "\n\n" << check.why << "\n\n";
+			for (const StaticFinding& finding : run.findings)
+				if (finding.check == check.id)
+					out << "- `" << finding.path << ":" << finding.line << "`" << (finding.symbol.empty() ? "" : " in `" + finding.symbol + "`") << ": " << finding.message << "\n";
+		}
+		return out.str();
+	}
+
+	std::string StaticReportHtml(const StaticRun& run)
+	{
+		std::ostringstream out;
+		const std::map<std::string, int> counts = CountByCheck(run);
+		int errors = 0, warnings = 0, notes = 0;
+		for (const StaticFinding& finding : run.findings)
+		{
+			const std::string severity = Severity(finding.check);
+			errors += severity == "error";
+			warnings += severity == "warning";
+			notes += severity == "note";
+		}
+		out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Static checks · " << Escape(run.scope) << "</title><style>"
+			"body{font-family:system-ui,sans-serif;margin:32px;background:#111;color:#e8e8e8}h1{font-size:22px}h2{font-size:16px;margin-top:28px}"
+			".m{color:#9a9a9a}.t{display:flex;gap:12px;margin:16px 0}.c{background:#1a1a1a;border:1px solid #2c2c2c;border-radius:10px;padding:12px 16px}"
+			".n{font-size:26px;font-weight:600}table{border-collapse:collapse}td,th{padding:6px 10px;border-bottom:1px solid #2c2c2c;text-align:left}"
+			"code{font-family:Consolas,monospace;font-size:12px;color:#d8c26a}.error{color:#f08a84}.warning{color:#e8b04a}.note{color:#7fb8f5}"
+			"@media (prefers-color-scheme:light){body{background:#fff;color:#1a1a1a}.c{background:#f6f6f6;border-color:#ddd}td,th{border-color:#ddd}code{color:#8a6d00}}"
+			"</style></head><body>";
+		out << "<h1>Static checks · " << Escape(run.scope) << "</h1><p class=\"m\">" << Escape(run.started) << " · " << run.files << " files · " << run.lines
+			<< " lines · " << static_cast<int>(run.seconds * 10.0) / 10.0 << " s · RedSquirrel " << kRedSquirrelVersion << (run.cancelled ? " · stopped early" : "") << "</p>";
+		out << "<div class=\"t\"><div class=\"c\"><div class=\"n\">" << run.findings.size() << "</div>findings</div><div class=\"c\"><div class=\"n error\">" << errors
+			<< "</div>errors</div><div class=\"c\"><div class=\"n warning\">" << warnings << "</div>warnings</div><div class=\"c\"><div class=\"n note\">" << notes << "</div>notes</div></div>";
+		out << "<table><tr><th>Check</th><th>Category</th><th>Severity</th><th>Findings</th></tr>";
+		for (const std::string& id : run.checks)
+			if (const StaticCheck* check = FindStaticCheck(id))
+				out << "<tr><td>" << Escape(check->name) << "</td><td>" << Escape(check->category) << "</td><td class=\"" << check->severity << "\">" << check->severity
+					<< "</td><td>" << (counts.count(id) ? counts.at(id) : 0) << "</td></tr>";
+		out << "</table>";
+		for (const StaticCheck& check : StaticCatalogue())
+		{
+			if (!counts.count(check.id))
+				continue;
+			out << "<h2 class=\"" << check.severity << "\">" << Escape(check.name) << " · " << counts.at(check.id) << "</h2><p class=\"m\">" << Escape(check.why) << "</p><ul>";
+			for (const StaticFinding& finding : run.findings)
+				if (finding.check == check.id)
+					out << "<li><code>" << Escape(finding.path) << ":" << finding.line << "</code> " << (finding.symbol.empty() ? "" : "in <code>" + Escape(finding.symbol) + "</code> ")
+						<< Escape(finding.message) << "</li>";
+			out << "</ul>";
+		}
+		out << "</body></html>\n";
+		return out.str();
+	}
+
+	std::string StaticReportSarif(const StaticRun& run)
+	{
+		Json rules = Json::array();
+		for (const std::string& id : run.checks)
+			if (const StaticCheck* check = FindStaticCheck(id))
+				rules.push_back({ { "id", check->id }, { "name", check->name }, { "shortDescription", { { "text", check->name } } },
+					{ "fullDescription", { { "text", check->why } } }, { "defaultConfiguration", { { "level", check->severity } } },
+					{ "properties", { { "category", check->category }, { "level", "L" + std::to_string(check->level) } } } });
+		Json results = Json::array();
+		for (const StaticFinding& finding : run.findings)
+			results.push_back({ { "ruleId", finding.check }, { "level", Severity(finding.check) }, { "message", { { "text", finding.message } } },
+				{ "locations", Json::array({ { { "physicalLocation", { { "artifactLocation", { { "uri", finding.path }, { "uriBaseId", "SRCROOT" } } },
+					{ "region", { { "startLine", finding.line }, { "endLine", (std::max)(finding.line, finding.endLine) } } } } } } }) } });
+		std::string rootUri = "file:///" + fs::path(run.root).generic_string();
+		if (rootUri.rfind("file:////", 0) == 0)
+			rootUri.erase(7, 1);
+		if (!rootUri.empty() && rootUri.back() != '/')
+			rootUri += '/';
+		const Json sarif = { { "$schema", "https://json.schemastore.org/sarif-2.1.0.json" }, { "version", "2.1.0" },
+			{ "runs", Json::array({ { { "tool", { { "driver", { { "name", "RedSquirrel" }, { "version", kRedSquirrelVersion }, { "rules", rules } } } } },
+				{ "originalUriBaseIds", { { "SRCROOT", { { "uri", rootUri } } } } }, { "results", results } } }) } };
+		return sarif.dump(2) + "\n";
+	}
+
+	std::string StaticReportJUnit(const StaticRun& run)
+	{
+		const std::map<std::string, int> counts = CountByCheck(run);
+		std::ostringstream out;
+		out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RedSquirrel static checks · " << Escape(run.scope) << "\" tests=\"" << run.checks.size()
+			<< "\" failures=\"" << counts.size() << "\" time=\"" << run.seconds << "\">\n";
+		for (const std::string& id : run.checks)
+		{
+			const StaticCheck* check = FindStaticCheck(id);
+			out << "  <testcase classname=\"static." << (check ? Escape(check->category) : "") << "\" name=\"" << Escape(id) << "\"";
+			if (!counts.count(id))
+			{
+				out << "/>\n";
+				continue;
+			}
+			out << ">\n    <failure message=\"" << counts.at(id) << " findings\">";
+			for (const StaticFinding& finding : run.findings)
+				if (finding.check == id)
+					out << Escape(finding.path) << ":" << finding.line << " " << Escape(finding.message) << "\n";
+			out << "</failure>\n  </testcase>\n";
+		}
+		out << "</testsuite>\n";
+		return out.str();
+	}
+
+	std::string StaticReportCsv(const StaticRun& run)
+	{
+		const auto quote = [](const std::string& text)
+		{
+			std::string out = "\"";
+			for (const char c : text)
+				out += c == '"' ? std::string("\"\"") : std::string(1, c);
+			return out + "\"";
+		};
+		std::ostringstream out;
+		out << "check,severity,path,line,symbol,message\n";
+		for (const StaticFinding& finding : run.findings)
+			out << finding.check << "," << Severity(finding.check) << "," << quote(finding.path) << "," << finding.line << "," << quote(finding.symbol) << ","
+				<< quote(finding.message) << "\n";
+		return out.str();
+	}
+
+	std::string StaticReportJson(const StaticRun& run)
+	{
+		Json findings = Json::array();
+		for (const StaticFinding& finding : run.findings)
+			findings.push_back({ { "check", finding.check }, { "path", finding.path }, { "line", finding.line }, { "end", finding.endLine },
+				{ "symbol", finding.symbol }, { "message", finding.message } });
+		const Json json = { { "kind", "static" }, { "scope", run.scope }, { "root", run.root }, { "started", run.started }, { "seconds", run.seconds },
+			{ "files", run.files }, { "lines", run.lines }, { "cancelled", run.cancelled }, { "checks", run.checks }, { "findings", findings } };
+		return json.dump(1);
+	}
+
+	bool StaticRunFromJson(const std::string& text, StaticRun& run)
+	{
+		const Json json = Json::parse(text, nullptr, false);
+		if (!json.is_object() || json.value("kind", std::string()) != "static")
+			return false;
+		run = {};
+		run.scope = json.value("scope", std::string());
+		run.root = json.value("root", std::string());
+		run.started = json.value("started", std::string());
+		run.seconds = json.value("seconds", 0.0);
+		run.files = json.value("files", 0);
+		run.lines = json.value("lines", 0);
+		run.cancelled = json.value("cancelled", false);
+		run.checks = json.value("checks", std::vector<std::string>());
+		for (const Json& finding : json.value("findings", Json::array()))
+			run.findings.push_back({ finding.value("check", std::string()), finding.value("path", std::string()), finding.value("line", 0), finding.value("end", 0),
+				finding.value("symbol", std::string()), finding.value("message", std::string()) });
+		return true;
+	}
+}

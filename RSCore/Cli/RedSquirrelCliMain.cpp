@@ -1,5 +1,7 @@
 // rs: RedSquirrel on the command line, for people, scripts, CI and AI command lines (Claude Code,
 // Copilot), and "rs mcp" as an MCP server for hosts that load one. Same commands as the app.
+#include "RedSquirrelStaticChecks.h"
+#include <fstream>
 #include <iterator>
 #include <algorithm>
 #include <cctype>
@@ -247,6 +249,49 @@ namespace
 	}
 }
 
+namespace
+{
+	// rs static [folder or file ...] [level=0..3] [format=md|html|sarif|junit|csv|json] [out=file]: the static checks on the
+	// repository (-C), or on the folders and files named under it. No index, no model; the report goes to stdout or out=.
+	int RunStatic(const CliOptions& options)
+	{
+		std::error_code error;
+		const std::filesystem::path root = std::filesystem::weakly_canonical(options.repository, error);
+		std::vector<std::string> paths;
+		int level = 1;
+		std::string format = options.json ? "json" : "md";
+		std::string out;
+		for (const std::string& value : options.values)
+		{
+			if (value.rfind("level=", 0) == 0)
+				level = std::clamp(std::atoi(value.c_str() + 6), 0, 3);
+			else if (value.rfind("format=", 0) == 0)
+				format = value.substr(7);
+			else if (value.rfind("out=", 0) == 0)
+				out = value.substr(4);
+			else
+				paths.push_back(value);
+		}
+		const std::string rootText = ToUtf8(root);
+		const std::vector<std::string> files = StaticFilesUnder(rootText, paths);
+		StaticOptions checks;
+		checks.checks = StaticChecksUpTo(level);
+		StaticRun run = RunStaticChecks(rootText, files, checks);
+		run.scope = paths.empty() ? "Repository " + ToUtf8(root.filename()) : (paths.size() == 1 ? "Path " + paths.front() : std::to_string(paths.size()) + " paths");
+		const std::string report = format == "html" ? StaticReportHtml(run) : format == "sarif" ? StaticReportSarif(run) : format == "junit" ? StaticReportJUnit(run)
+			: format == "csv" ? StaticReportCsv(run) : format == "json" ? StaticReportJson(run) : StaticReportMarkdown(run);
+		if (out.empty())
+			std::cout << report;
+		else
+		{
+			std::ofstream file(out, std::ios::binary);
+			file << report;
+			std::cerr << run.findings.size() << " findings in " << run.files << " files, " << out << "\n";
+		}
+		return run.findings.empty() ? 0 : 1;
+	}
+}
+
 int main(int argc, char** argv)
 {
 	const CliOptions options = ParseCommandLine(Arguments(argc, argv));
@@ -263,6 +308,8 @@ int main(int argc, char** argv)
 	}
 	if (options.command == "host")
 		return SetUpHost(options, argc > 0 ? argv[0] : "rs");
+	if (options.command == "static")
+		return RunStatic(options);
 
 	// Only problems go to stderr; stdout is the answer (and the MCP channel).
 	SetLogSink([](LogLevel level, std::string_view message)

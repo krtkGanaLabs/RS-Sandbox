@@ -45,6 +45,8 @@ namespace redsquirrel
 		void EndAdoDemo();
 		void ScrollMergeToStoryCheck() { adoViews.ScrollToStoryCheck(); }
 		std::vector<SessionSeed> SessionSeeds() { return adoViews.SessionSeeds(); }
+		// The files a branch's built review changes, relative to the repository; empty until it is built.
+		std::vector<std::string> ChangedFiles(const std::string& branch) const;
 		void OpenDemoDraft() { prDraft.Open(demoDraft); }
 		void CloseDraft() { prDraft.Close(); }
 		// The function on show changed: the other panels follow it (its file in the side bar, its page in the Atlas).

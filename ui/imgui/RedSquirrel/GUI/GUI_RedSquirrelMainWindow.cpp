@@ -39,6 +39,8 @@ namespace redsquirrel
 		reviewPanel.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
 		navigator.SetCompanion([this](ImVec2 slot) { if (theme) DrawCompanion(theme->Current(), slot); }, 96.0f);
 		navigator.SetGoHome([this] { ShowPlace(4); });
+		testsPlace.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
+		testsPlace.SetOpenTestBench([this] { showTests = true; });
 		sessions.SetOnSwitch([this](const WorkSession& session)
 		{
 			// The places follow the session: Code shows its tab group; in the PR place its pull request's review opens.
@@ -615,11 +617,12 @@ namespace redsquirrel
 			ImGui::SetNextWindowClass(&panel);
 #endif
 		};
-		if (showNavigator)
+		// The repository tree belongs to Code (and the chat list to Ask): the other places work by session and get the width.
+		if (showNavigator && (!standalone || (!homeActive && frontPanel == 0 && !(flowsInCentre && showFlows))))
 		{
 			plainPanel(0.0f, 0.2f);
-			// The companion's corner grows and shrinks with it: the full figure, or the pill.
-			navigator.SetCompanionHeight(settings.Appearance().showMascot ? current.metrics.Scaled(52.0f + 52.0f * companionGrowth) : 0.0f);
+			// The squirrel lives in the rail now, as the Activity badge; the side bar keeps no corner for it.
+			navigator.SetCompanionHeight(standalone ? 0.0f : settings.Appearance().showMascot ? current.metrics.Scaled(52.0f + 52.0f * companionGrowth) : 0.0f);
 			timed("Explorer", [&] { navigator.Draw(current); });
 		}
 		// The autosave follows the repository: open its work, then let the panels take back what they had.
@@ -746,6 +749,12 @@ namespace redsquirrel
 		ImGuiID pageDock = 0;
 		if (const ImGuiWindow* host = ImGui::FindWindowByID(ImHashStr(withChat && showChat ? "###RedSquirrel/Chat" : "###RedSquirrel/Atlas")); host != nullptr)
 			pageDock = host->DockId;
+#ifdef IMGUI_HAS_DOCK
+		// The host not docked yet (shown for the first time, or the chat never drawn): the dockspace's centre instead.
+		if (pageDock == 0 && standalone && dockspace != 0)
+			if (const ImGuiDockNode* centre = ImGui::DockBuilderGetCentralNode(dockspace); centre != nullptr)
+				pageDock = centre->ID;
+#endif
 		if (drawReview)
 		{
 			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
@@ -772,6 +781,16 @@ namespace redsquirrel
 			if (standalone && pageDock != 0)
 				ImGui::SetNextWindowDockID(pageDock, ImGuiCond_Always);
 			timed("Memory", [&] { const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Memory, placeColours); const PlaceColours placeScope(placeTheme); memoryPanel.Draw(placeTheme, &showMemory); });
+		}
+		if (standalone && frontPanel == 6 && !homeActive)
+		{
+			// The Tests place: Static, Integration and Reports, over the work area right of the rail.
+			if (const RepositoryRow* repository = navigator.CurrentRepository(); repository != nullptr)
+				testsPlace.SetRepository(repository->name, FromUtf8(repository->rootPath));
+			testsPlace.SetBranch(branch, [this] { return reviewPanel.ChangedFiles(branch); });
+			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Flows, placeColours);
+			const PlaceColours placeScope(placeTheme);
+			testsPlace.Draw(placeTheme, pageDock);
 		}
 		if (focusPlace >= 0)
 		{
@@ -864,6 +883,11 @@ namespace redsquirrel
 			showHome = true;
 		else if (place == 5)
 			showFlows = true;
+		else if (place == 6)
+		{
+			flowsInCentre = false;   // Tests takes the centre; Flows stays open behind it
+			testsPlace.Focus();
+		}
 		else
 		{
 			showAtlas = true;
@@ -933,6 +957,7 @@ namespace redsquirrel
 		DrawPlaceRail();
 #ifdef IMGUI_HAS_DOCK
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
+		dockspace = dockspaceId;
 		if (!layoutChecked || resetLayout)
 		{
 			layoutChecked = true;
@@ -1029,6 +1054,8 @@ namespace redsquirrel
 				else
 					ShowPlace(2);   // offline the run's result lands in Memory, under Chats
 			} });
+		if (testsPlace.Running())
+			tasks.push_back({ testsPlace.Progress(), MascotHead::Working, [this] { ShowPlace(6); }, [this] { testsPlace.Cancel(); } });
 		if (atlas.Writing())
 			tasks.push_back({ "Writing the Atlas with the model", MascotHead::Thinking, [this] { ShowPlace(0); } });
 		if (showFlows)
@@ -1213,35 +1240,42 @@ namespace redsquirrel
 				{ ICON_FA_HOUSE, "Home", Place::Home, "Home: repositories, search and where you left off", true },
 				{ ICON_FA_COMMENTS, "Ask", Place::Chat, "Ask: chats with offline cards or the model", separate },
 				{ ICON_FA_MAP, "Code", Place::Atlas, "Code: Atlas, Walkthrough, Code view, Survey, Wiki", true },
-				{ ICON_FA_CODE_PULL_REQUEST, "PR", Place::Review, "PR: for me and for others", true },
-				{ ICON_FA_DIAGRAM_PROJECT, "Flows", Place::Flows, "Flows and Tests", true },
+				{ ICON_FA_CODE_PULL_REQUEST, "PR", Place::Review, "PR: Home, My PRs and Reviews", true },
+				{ ICON_FA_FLASK, "Tests", Place::Flows, "Tests: static checks, integration tests and reports", true },
+				{ ICON_FA_DIAGRAM_PROJECT, "Flows", Place::Flows, "Flows: the editor, the library and runs", true },
 				{ ICON_FA_BRAIN, "Memory", Place::Memory, "Memory: notes, chats and cards kept", true },
 				{ ICON_FA_GEAR, "Settings", Place::Settings, "Settings", true },
 			};
 			if (atHome)
 				active = 0;
 			else if (settings.IsOpen() && frontPanel == 3)
-				active = 6;
+				active = 7;
 			else if (flowsFront)
+				active = 5;
+			else if (frontPanel == 6)
 				active = 4;
 			else if (frontPanel == 0)
 				active = separate && chatFront ? 1 : 2;
 			else if (frontPanel == 1)
 				active = 3;
 			else if (frontPanel == 2)
-				active = 5;
+				active = 6;
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 windowPos = ImGui::GetWindowPos();
 			const float itemHeight = current.metrics.Scaled(54.0f);
 			const float inset = current.metrics.Scaled(8.0f);
 			const float labelSize = ImGui::GetFontSize() * 0.78f;
-			for (int index = 0; index < 7; ++index)
+			for (int index = 0; index < 8; ++index)
 			{
 				const Item& item = items[index];
 				if (!item.shown)
 					continue;
-				if (index == 6)   // Settings sits at the foot
-					ImGui::SetCursorPosY((std::max)(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - itemHeight - current.metrics.Scaled(10.0f)));
+				if (index == 7)   // the Activity badge, then Settings, at the foot
+				{
+					const float badgeRoom = current.metrics.Scaled(56.0f);
+					ImGui::SetCursorPosY((std::max)(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - itemHeight - badgeRoom - current.metrics.Scaled(10.0f)));
+					DrawActivityBadge(width, badgeRoom);
+				}
 				ImGui::SetCursorPosX(0.0f);
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				const bool pressed = ImGui::InvisibleButton((std::string(item.name) + "##rail").c_str(), ImVec2(width, itemHeight));
@@ -1278,8 +1312,9 @@ namespace redsquirrel
 					case 1: ShowChatView(); break;
 					case 2: ShowPlace(0); break;
 					case 3: ShowPlace(1); break;
-					case 4: ShowPlace(5); break;
-					case 5: ShowPlace(2); break;
+					case 4: ShowPlace(6); break;
+					case 5: ShowPlace(5); break;
+					case 6: ShowPlace(2); break;
 					default: settings.Open(); break;
 					}
 				}
@@ -1289,6 +1324,59 @@ namespace redsquirrel
 		}
 		ImGui::End();
 #endif
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawActivityBadge(float railWidth, float room)
+	{
+		// The squirrel's face in a small round badge: black on the dark theme, white on the light one. Its ring says how
+		// things are (green all quiet, a turning orange arc while work runs, amber waiting, red failed); a click opens Activity.
+		const RedSquirrelTheme& look = theme->Current();
+		bool working = false;
+		bool failed = false;
+		bool waiting = false;
+		for (const auto& task : BackgroundTasks(false))
+		{
+			failed = failed || task.state == MascotHead::Failed;
+			waiting = waiting || task.state == MascotHead::Waiting;
+			working = working || task.state == MascotHead::Working || task.state == MascotHead::Agent || task.state == MascotHead::Reading;
+		}
+		const MascotMood chatMood = RedSquirrelCapabilities::ChatPanel() ? chat.Mood() : MascotMood::Idle;
+		working = working || (chatMood != MascotMood::Idle && chatMood != MascotMood::Done && chatMood != MascotMood::Failed && chatMood != MascotMood::Waiting);
+		failed = failed || chatMood == MascotMood::Failed;
+		waiting = waiting || chatMood == MascotMood::Waiting;
+		const double now = ImGui::GetTime();
+		const float diameter = look.metrics.Scaled(40.0f);
+		const ImVec2 slot = ImGui::GetCursorScreenPos();
+		const ImVec2 centre(slot.x + railWidth * 0.5f, slot.y + room * 0.5f);
+		ImGui::SetCursorScreenPos(ImVec2(centre.x - diameter * 0.5f, centre.y - diameter * 0.5f));
+		if (ImGui::InvisibleButton("Activity##badge", ImVec2(diameter, diameter)))
+			activityOpen = !activityOpen;
+		const bool hovered = ImGui::IsItemHovered();
+		ImDrawList* list = ImGui::GetWindowDrawList();
+		const Token tone = failed ? Token::Error : waiting ? Token::Warning : working ? Token::Accent : Token::Success;
+		const ImU32 face = darkStyle ? IM_COL32(12, 12, 12, 255) : IM_COL32(255, 255, 255, 255);
+		const float radius = diameter * 0.5f;
+		list->AddCircleFilled(centre, radius, face, 40);
+		list->AddCircle(centre, radius, ToU32(Mix(look.Get(Token::Border), look.Get(tone), 0.35f)), 40, 1.0f);
+		if (working && !look.metrics.reduceMotion)
+		{
+			// A quarter arc going round while work runs.
+			const float start = static_cast<float>(std::fmod(now * 3.2, 6.2831853));
+			list->PathArcTo(centre, radius - 1.0f, start, start + 1.7f, 24);
+			list->PathStroke(ToU32(look.Get(tone)), 0, 2.4f);
+		}
+		else
+			list->AddCircle(centre, radius - 1.0f, ToU32(look.Get(tone)), 40, hovered ? 2.4f : 1.8f);
+		const MascotHead head = failed ? MascotHead::Failed : waiting ? MascotHead::Waiting : working ? MascotHead::Working : MascotHead::Done;
+		const float headSize = diameter * 0.68f;
+		GUI_RedSquirrelMascot::DrawHead(list, ImVec2(centre.x - headSize * 0.5f, centre.y - headSize * 0.52f), headSize, head, look, now);
+		if (hovered)
+		{
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			ImGui::SetTooltip("%s", failed ? "Something failed. Click for Activity." : waiting ? "Waiting for you. Click for Activity."
+				: working ? "Working in the background. Click for Activity." : "All quiet. Click for Activity.");
+		}
+		ImGui::SetCursorScreenPos(ImVec2(slot.x, slot.y + room));
 	}
 
 	void GUI_RedSquirrelMainWindow::DrawActivityDrawer()
