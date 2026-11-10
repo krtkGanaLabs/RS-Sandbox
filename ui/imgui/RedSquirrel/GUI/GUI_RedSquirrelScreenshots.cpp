@@ -89,6 +89,11 @@ namespace redsquirrel
 	{
 		if (!canCapture)
 			return;
+		if (RedSquirrelCapabilities::Setting("screenshots") == "off")
+		{   // the person turned shots off: none from the lens, the shortcut, a timer or an agent
+			lastMessage = "Screenshots are off (the camera's panel turns them on).";
+			return;
+		}
 		const std::string chosen = Lower(panel.empty() ? "window" : panel);
 		Pending shot{ file.empty() ? NewFile(chosen) : std::move(file), chosen, 0.0, {} };
 		if (when.rfind("event:", 0) == 0)
@@ -278,8 +283,16 @@ namespace redsquirrel
 		const ImVec2 icon = ImGui::CalcTextSize(ICON_FA_CAMERA);
 		drawList->AddText(ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(Mix(accent, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, hovered ? 0.75f : 0.55f)),
 			ICON_FA_CAMERA);
-		if (clicked)
+		// The lens takes a shot; while shots wait (a timer, an event) it cancels them instead.
+		if (clicked && waiting)
+		{
+			pending.clear();
+			lastMessage = "Waiting shots cancelled.";
+		}
+		else if (clicked)
 			Ask(currentPanel, "now");
+		if (hovered && waiting)
+			ImGui::SetTooltip("%zu shot%s waiting. Click to cancel %s.", pending.size(), pending.size() == 1 ? "" : "s", pending.size() == 1 ? "it" : "them");
 		if (BeginHoverPanel("##cameraPanel", theme.metrics.Scaled(660.0f), false, true, theme.metrics.Scaled(6.0f)))
 		{
 			// The panel starts on the place in front, so Now takes what is being looked at.
@@ -321,6 +334,19 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			}
 		}
+		bool shotsOn = RedSquirrelCapabilities::Setting("screenshots") != "off";
+		if (Switch(theme, "##shotsOn", &shotsOn))
+		{
+			RedSquirrelCapabilities::SetSetting("screenshots", shotsOn ? "on" : "off");
+			if (!shotsOn)
+				pending.clear();
+		}
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Screenshots on");
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Off: no shots at all, from the lens, Ctrl+Shift+S, a timer, an event or an agent. Waiting ones are dropped.");
+		ImGui::SameLine(0.0f, theme.metrics.Space(5));
 		bool copy = CopyOn();
 		if (Switch(theme, "##copy", &copy))
 			RedSquirrelCapabilities::SetSetting("screenshot_copy", copy ? "on" : "off");
