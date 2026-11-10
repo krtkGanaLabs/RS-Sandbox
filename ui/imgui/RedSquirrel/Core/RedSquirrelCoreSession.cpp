@@ -358,6 +358,18 @@ namespace redsquirrel
 		ApplyAdoMode(mode);
 	}
 
+	bool RedSquirrelCoreSession::RefreshAdoOnce()
+	{
+		if (!adoSync)
+			return false;
+		if (!adoReader->Get())
+			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));   // null without the WebView2 SDK
+		if (!adoReader->Get())
+			return false;
+		adoSync->RefreshOnce();
+		return true;
+	}
+
 	void RedSquirrelCoreSession::ShowAdoSignIn()
 	{
 		if (const std::shared_ptr<ado::AdoWebReader> reader = adoReader->Get())

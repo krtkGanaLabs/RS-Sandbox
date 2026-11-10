@@ -55,6 +55,9 @@ namespace redsquirrel::ado
 		void SetMode(AdoSyncMode mode);   // Off also stops a running pass between two calls
 		void SetTeam(std::string team);
 		void RefreshNow();                // a person pressed Refresh; nothing happens when Off
+		// One read on a person's click even when Off (offline holds the sync off): the copy is brought up to date
+		// once and the mode stays as it was. Nothing happens without a reader.
+		void RefreshOnce();
 		void NoteActivity();              // the window got input
 		void Forget();                    // drops the stored copy and the one on show
 
@@ -74,6 +77,7 @@ namespace redsquirrel::ado
 		AdoSyncMode mode;
 		std::string team;
 		bool refreshAsked = false;
+		bool onceAsked = false;   // RefreshOnce: this pass runs whatever the mode
 		bool syncing = false;
 		std::atomic<bool> off{ false };
 		std::atomic<std::int64_t> lastActivity{ 0 };

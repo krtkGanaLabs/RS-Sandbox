@@ -78,6 +78,9 @@ namespace redsquirrel
 		void SetAdoMode(ado::AdoSyncMode mode);   // saved as ado_sync; No sync closes the browser
 		ado::AdoSyncMode ChosenAdoMode() const;   // the ado_sync setting, whatever the model mode
 		bool AdoHeldOffline() const;              // offline: the sync stays off until connected
+		// Refresh on a person's click: one read now, also with the sync off or held offline (the reader starts
+		// for it if it was closed). False when there is nothing to read with.
+		bool RefreshAdoOnce();
 		void ShowAdoSignIn();                     // the sign-in window, when the reader is signed out
 		void SignOutOfAdo();                      // clears the browser profile and forgets the copy
 

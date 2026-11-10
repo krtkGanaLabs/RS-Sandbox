@@ -294,6 +294,12 @@ TEST_F(AdoCoreTest, SyncRunsOnRefreshAndNotWhenOff)
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	EXPECT_EQ(sync.Snapshot()->fetchedAt, 0);
 	EXPECT_EQ(sync.Status().mode, AdoSyncMode::Off);
+
+	sync.RefreshOnce();   // a person's one read: runs while off, and the mode stays off
+	for (int wait = 0; wait < 200 && sync.Snapshot()->fetchedAt == 0; ++wait)
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	EXPECT_GT(sync.Snapshot()->fetchedAt, 0);
+	EXPECT_EQ(sync.Status().mode, AdoSyncMode::Off);
 }
 
 TEST_F(AdoCoreTest, AutoSyncsOnOpenFromTheStoredCopy)

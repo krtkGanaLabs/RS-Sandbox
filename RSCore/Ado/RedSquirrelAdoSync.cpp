@@ -76,6 +76,18 @@ namespace redsquirrel::ado
 		wake.notify_all();
 	}
 
+	void AdoSync::RefreshOnce()
+	{
+		{
+			std::lock_guard lock(mutex);
+			if (setup.fetch == nullptr)
+				return;
+			refreshAsked = true;
+			onceAsked = true;
+		}
+		wake.notify_all();
+	}
+
 	void AdoSync::NoteActivity()
 	{
 		lastActivity = NowSeconds();
@@ -104,6 +116,8 @@ namespace redsquirrel::ado
 
 	bool AdoSync::ShouldRun(std::int64_t now) const
 	{
+		if (refreshAsked && onceAsked)
+			return true;
 		if (mode == AdoSyncMode::Off)
 			return false;
 		if (refreshAsked)
@@ -118,19 +132,23 @@ namespace redsquirrel::ado
 		std::unique_lock lock(mutex);
 		while (!stop.stop_requested())
 		{
+			if (mode == AdoSyncMode::Off && !onceAsked)
+				refreshAsked = false;   // a Refresh asked before going off is dropped, or the wait below would never block
 			if (!ShouldRun(NowSeconds()))
 			{
 				// Woken by Refresh, a mode change or stop; otherwise look again in a while (activity, the interval).
 				wake.wait_for(lock, stop, std::chrono::seconds(15), [this] { return refreshAsked; });
 				continue;
 			}
+			const bool once = onceAsked;
 			refreshAsked = false;
+			onceAsked = false;
 			syncing = true;
 			const std::shared_ptr<const AdoSnapshot> previous = published;
 			const std::string teamNow = team;
 			lock.unlock();   // no lock across the network
 
-			AdoSnapshot next = SyncOnce(setup.target, teamNow, setup.fetch, *previous, [this, &stop] { return (stop.stop_requested() || off.load()); });
+			AdoSnapshot next = SyncOnce(setup.target, teamNow, setup.fetch, *previous, [this, &stop, once] { return (stop.stop_requested() || (off.load() && !once)); });
 			try
 			{
 				store.Save(setup.repositoryId, next);
