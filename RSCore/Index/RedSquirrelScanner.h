@@ -44,13 +44,14 @@ namespace redsquirrel
 		for (const auto end = std::filesystem::recursive_directory_iterator(); !error && walker != end; walker.increment(error))
 		{
 			const std::filesystem::directory_entry& entry = *walker;
-			if (entry.is_directory(error))
+			std::error_code entryError;   // one unreadable entry (a broken link) skips that entry, not the rest of the walk
+			if (entry.is_directory(entryError))
 			{
 				if (rules.SkipsFolder(ToUtf8(entry.path().filename())))
 					walker.disable_recursion_pending();
 				continue;
 			}
-			if (!entry.is_regular_file(error))
+			if (!entry.is_regular_file(entryError))
 				continue;
 			std::string relPath = ToUtf8(entry.path().lexically_relative(root));
 			visit(entry, relPath);
