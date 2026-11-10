@@ -6,6 +6,7 @@ namespace redsquirrel
 {
 	extern const char* const kBuiltInPhrasebook;
 
+	// In pieces of under 12 000 bytes: MSVC refuses a single string literal over 16 380 (C2026); the pieces join.
 	const char* const kBuiltInPhrasebook = R"json({
 "fetch": {
   "ignore": ["get", "fetch", "show", "give", "bring", "pull", "open", "load", "find", "look", "up", "list", "display", "see", "view", "read",
@@ -134,7 +135,8 @@ namespace redsquirrel
     "patterns": ["grep {x}", "search (the )?(code|text) for {x}", "find (the )?(text|string|word) {x}", "where (is|are) (the )?(text|string|message) {x}",
       "where do we (log|print|show) {x}", "lines with {x}"],
     "say": "{n} {lines} with `{x}`.", "none": "No line of the code has `{x}`." },
-  { "id": "docs", "slot": "text", "command": "search_docs", "arguments": { "query": "{x}" },
+)json"
+		R"json(  { "id": "docs", "slot": "text", "command": "search_docs", "arguments": { "query": "{x}" },
     "patterns": ["(what|where) (do|does) the (docs|documentation|readme) say about {x}", "(docs|documentation) (for|about|on) {x}",
       "readme (for|about) {x}", "how (do i|to) build {x}", "notes (on|about) {x}"],
     "say": "{n} {places} in the docs about `{x}`.", "none": "The docs say nothing about `{x}`." },
