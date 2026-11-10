@@ -145,39 +145,6 @@ namespace redsquirrel
 			return (bottom - top + 100.0f);
 		}
 
-		// The canvas's corner: taller by a step, back to its own size, or over the whole window.
-		void DrawSizeButtons(const RedSquirrelTheme& theme, GraphView& view, ImVec2 origin, ImVec2 size)
-		{
-			const float button = ImGui::GetFrameHeight();
-			const float gap = theme.metrics.Scaled(4.0f);
-			ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - (button + gap) * 3.0f, origin.y + gap));
-			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
-			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, button * 0.5f);
-			if (IconOnlyButton(ICON_FA_ARROWS_UP_DOWN, ImVec2(button, button)) && view.taller < 6)
-				++view.taller;
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Taller by a step");
-			ImGui::SameLine(0.0f, gap);
-			ImGui::BeginDisabled(view.taller == 0);
-			if (IconOnlyButton(ICON_FA_COMPRESS, ImVec2(button, button)))
-			{
-				view.taller = 0;
-				view.zoom = 0.0f;
-			}
-			ImGui::EndDisabled();
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip("Back to its own size");
-			ImGui::SameLine(0.0f, gap);
-			if (IconOnlyButton(ICON_FA_EXPAND, ImVec2(button, button)))
-			{
-				view.full = true;
-				view.zoom = 0.0f;
-			}
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Over the whole window (Esc closes)");
-			ImGui::PopStyleVar();
-			ImGui::PopStyleColor();
-		}
 	}
 
 	bool DrawGraphCanvas(const RedSquirrelTheme& theme, GraphFigure& figure, GraphView& view, ImVec2 size, bool editable)
@@ -232,13 +199,8 @@ namespace redsquirrel
 		}
 		ImGui::SetNextItemAllowOverlap();
 		released = DrawCanvasBody(theme, figure, view, size, editable);
-		const ImVec2 after = ImGui::GetCursorScreenPos();
-		if (ImGui::IsMouseHoveringRect(origin, ImVec2(origin.x + size.x, origin.y + size.y)) || view.taller > 0)
-		{
-			DrawSizeButtons(theme, view, origin, size);
-			ImGui::SetCursorScreenPos(after);
-			ImGui::Dummy(ImVec2(0.0f, 0.0f));
-		}
+		// The size buttons that showed on hover (taller, back, whole window) are off for now: they sat over the
+		// figure's corner and were hit while scrolling the page.
 		ImGui::PopID();
 		return released;
 	}
@@ -267,8 +229,15 @@ namespace redsquirrel
 			return ImVec2(centre.x + (x + view.pan.x) * view.zoom, centre.y + (y + view.pan.y) * view.zoom);
 		};
 
-		if (hovered && io.MouseWheel != 0.0f)
-			view.zoom = std::clamp(view.zoom * std::pow(1.1f, io.MouseWheel), 0.1f, 4.0f);
+		// The wheel scrolls the page the figure sits in; Ctrl+wheel zooms (the whole-window view zooms with the wheel
+		// alone). While zooming the canvas owns the wheel, so the page does not scroll with it.
+		// The ownership is taken whenever zooming would happen, not only on a turn: it applies from the next frame.
+		if (hovered && (view.full || io.KeyCtrl))
+		{
+			ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
+			if (io.MouseWheel != 0.0f)
+				view.zoom = std::clamp(view.zoom * std::pow(1.1f, io.MouseWheel), 0.1f, 4.0f);
+		}
 		if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle)))
 		{
 			view.pan.x += io.MouseDelta.x / view.zoom;

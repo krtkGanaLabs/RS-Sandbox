@@ -546,13 +546,24 @@ namespace redsquirrel
 			ReviewBadge(theme, row);
 			if (!row.detail.empty())
 			{
+				// Beside the name when there is room for it; under it, indented, when the name took the line (a long
+				// path), so the detail never wraps one word per line at the card's edge.
+				const float rowWidth = ImGui::GetContentRegionAvail().x;
 				ImGui::SameLine(0.0f, theme.metrics.Space(3));
+				const bool under = ImGui::GetContentRegionAvail().x < (std::min)(rowWidth * 0.35f, ImGui::CalcTextSize(row.detail.c_str()).x);
+				if (under)
+				{
+					ImGui::NewLine();
+					ImGui::Indent(theme.metrics.Space(4));
+				}
 				const ImVec4 tone = ToVec4(theme.Get(row.tone == "thread" ? Token::Info : Token::TextMuted));
 				ImGui::PushStyleColor(ImGuiCol_Text, tone);
 				ImGui::PushTextWrapPos(0.0f);
 				ImGui::TextUnformatted(row.detail.c_str());
 				ImGui::PopTextWrapPos();
 				ImGui::PopStyleColor();
+				if (under)
+					ImGui::Unindent(theme.metrics.Space(4));
 			}
 			ImGui::PopID();
 		}

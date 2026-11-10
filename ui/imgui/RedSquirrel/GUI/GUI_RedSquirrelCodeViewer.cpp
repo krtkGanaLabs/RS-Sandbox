@@ -611,6 +611,26 @@ namespace redsquirrel
 			TextDisabledWrapped("%s", entry.pathsNote.c_str());
 	}
 
+	namespace
+	{
+		// The text cut to a width with "..." at its end, never half a UTF-8 letter.
+		std::string FitText(const std::string& text, float width)
+		{
+			if (ImGui::CalcTextSize(text.c_str()).x <= width)
+				return text;
+			std::string cut = text;
+			while (!cut.empty() && ImGui::CalcTextSize((cut + "...").c_str()).x > width)
+			{
+				cut.pop_back();
+				while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0) == 0x80)
+					cut.pop_back();
+				if (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0x80) != 0)
+					cut.pop_back();
+			}
+			return (cut + "...");
+		}
+	}
+
 	// "Who uses this file" or "What this file uses": a card of files, the path on the left and how it is used on the right.
 	void GUI_RedSquirrelCodeViewer::DrawFileCard(const RedSquirrelTheme& theme, CodeTab& tab, const AtlasSection& section, float width)
 	{
@@ -640,17 +660,23 @@ namespace redsquirrel
 				else
 					Open(row.name);
 			}
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Open %s", row.name.c_str());
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const float textY = origin.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
-			const ImVec2 detailSize = ImGui::CalcTextSize(row.detail.c_str());
-			const float detailX = origin.x + rowWidth - detailSize.x;
+			// The detail ("46 calls · GetA, GetB, ...") at the right, at most a little over half the row and cut with
+			// "..."; the path gets the rest. Both stay inside the card; the whole of each is in the tooltip.
+			const float gap = theme.metrics.Scaled(12.0f);
+			const std::string detail = FitText(row.detail, rowWidth * 0.55f);
+			const float detailX = origin.x + rowWidth - ImGui::CalcTextSize(detail.c_str()).x;
 			ImFont* font = codeFont != nullptr ? codeFont : ImGui::GetFont();
-			drawList->PushClipRect(origin, ImVec2(detailX - theme.metrics.Scaled(12.0f), origin.y + rowHeight), true);
-			drawList->AddText(font, ImGui::GetFontSize(), ImVec2(origin.x, textY), ToU32(theme.Get(Token::Text)), row.label.c_str());
+			PushCodeFont(codeFont);
+			const std::string label = FitText(row.label, detailX - gap - origin.x);
+			PopCodeFont(codeFont);
+			drawList->PushClipRect(origin, ImVec2(detailX - gap, origin.y + rowHeight), true);
+			drawList->AddText(font, ImGui::GetFontSize(), ImVec2(origin.x, textY), ToU32(theme.Get(Token::Text)), label.c_str());
 			drawList->PopClipRect();
-			drawList->AddText(ImVec2(detailX, textY), ToU32(theme.Get(row.tone == "thread" ? Token::Info : Token::TextMuted)), row.detail.c_str());
+			drawList->AddText(ImVec2(detailX, textY), ToU32(theme.Get(row.tone == "thread" ? Token::Info : Token::TextMuted)), detail.c_str());
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Open %s%s%s", row.name.c_str(), row.detail.empty() ? "" : "\n", row.detail.c_str());
 			ImGui::PopID();
 		}
 		const int more = static_cast<int>(section.rows.size() > kShown ? section.rows.size() - kShown : 0) + section.hidden;
