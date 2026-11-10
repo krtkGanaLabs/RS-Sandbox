@@ -7,6 +7,7 @@
 #include "RSCore.h"
 #include "RedSquirrelAdoDemo.h"
 #include "RedSquirrelAdoStore.h"
+#include "RedSquirrelMeaningSearch.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelStoryCheck.h"
@@ -186,4 +187,51 @@ TEST(StoryCheck, CommandsFindTheStoryFromTheBranch)
 
 	core.Stop();
 	std::filesystem::remove_all(folder);
+}
+
+TEST(RedSquirrelStoryCheck, TheChatAsksTheStoryWhatTheBranchStillMisses)
+{
+	const Phrasebook book;
+	for (const char* question : { "what does my branch still miss?", "What is still missing on this branch", "check my branch against its story" })
+	{
+		const auto match = book.Find(question);
+		ASSERT_TRUE(match) << question;
+		EXPECT_EQ(match->entry->id, "story_check") << question;
+	}
+	const auto draft = book.Find("draft the PR description");
+	ASSERT_TRUE(draft);
+	EXPECT_EQ(draft->entry->id, "pr_draft");
+	ASSERT_TRUE(book.Find("review my branch"));
+	EXPECT_EQ(book.Find("review my branch")->entry->id, "review_here");   // the review keeps its own words
+}
+
+TEST(RedSquirrelStoryCheck, TheDemoStoryChecksAgainstItsChangeAsTheCommandsDo)
+{
+	const ado::AdoSnapshot snapshot = ado::DemoSnapshot();
+	const ado::WorkItem* story = snapshot.FindWorkItem(1145);
+	ASSERT_NE(story, nullptr);
+	ChangeSet changeSet;
+	ChangedSymbol symbol;
+	symbol.qualifiedName = "SmartPlannerXmlExport::WriteMaxima";
+	symbol.name = "WriteMaxima";
+	symbol.kind = "method";
+	symbol.relPath = "Planner/SmartPlannerXmlExport.cpp";
+	changeSet.symbols.push_back(symbol);
+	changeSet.files = { symbol.relPath };
+	const StoryCheck check = CheckStory(*story, changeSet, [](const std::string& name) { return name == "WriteMaxima" || name == "TimeProfile"; });
+	const Json data = StoryCheckData(check, "story/1145-x", "master");
+	EXPECT_EQ(data["story"], 1145);
+	EXPECT_EQ(data["title"], "Time profile - Improve SmartPlanner XML export");
+	ASSERT_GE(data["criteria"].size(), 3u);
+	bool sawMaxima = false;
+	for (const Json& criterion : data["criteria"])
+		if (criterion["text"].get<std::string>().find("WriteMaxima") != std::string::npos)
+		{
+			sawMaxima = true;
+			EXPECT_EQ(criterion["state"], "seen") << criterion.dump();
+		}
+	EXPECT_TRUE(sawMaxima) << data.dump(2);
+	const Json draft = PullRequestDraftData("story/1145-x", story, "from the branch name", changeSet, &check);
+	EXPECT_FALSE(draft["title"].get<std::string>().empty());
+	EXPECT_EQ(draft["story"], 1145);
 }

@@ -6,6 +6,7 @@
 
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelDatabase.h"
+#include "RedSquirrelStoryCheck.h"
 
 namespace redsquirrel
 {
@@ -23,4 +24,8 @@ namespace redsquirrel
 	//   pr_draft      a pull request title and description from the change and the story, plain and short
 	void AddStoryCommands(CommandRegistry& registry, const StorySources& sources);
 	const std::vector<std::string>& StoryCommandNames();
+
+	// The commands' JSON, shared with the app (its tour builds both from the demo story the same way).
+	Json StoryCheckData(const StoryCheck& check, const std::string& branch, const std::string& base);
+	Json PullRequestDraftData(const std::string& branch, const ado::WorkItem* story, const std::string& storyNote, const ChangeSet& changeSet, const StoryCheck* check);
 }

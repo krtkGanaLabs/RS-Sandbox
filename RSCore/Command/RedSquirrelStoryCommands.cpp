@@ -106,11 +106,7 @@ namespace redsquirrel
 				const StoryCheck check = CheckStory(*found.story, changeSet, KnownSymbol(sources.database, sources.repositoryId));
 				CommandResult result;
 				result.text = found.branch + " against " + found.base + " · story " + found.storyNote + "\n\n" + StoryCheckToMarkdown(check);
-				result.data = { { "story", check.storyId }, { "branch", found.branch }, { "base", found.base }, { "criteria", Json::array() },
-					{ "namedAndChanged", check.namedAndChanged }, { "namedNotChanged", check.namedNotChanged }, { "testsReaching", check.testsReaching } };
-				for (const CriterionCheck& criterion : check.criteria)
-					result.data["criteria"].push_back({ { "text", criterion.text }, { "from", criterion.from },
-						{ "state", CriterionStateName(criterion.state) }, { "evidence", criterion.evidence } });
+				result.data = StoryCheckData(check, found.branch, found.base);
 				return result;
 			} });
 
@@ -130,13 +126,27 @@ namespace redsquirrel
 				std::optional<StoryCheck> check;
 				if (found.story != nullptr)
 					check = CheckStory(*found.story, changeSet, KnownSymbol(sources.database, sources.repositoryId));
-				const PullRequestDraft draft = DraftPullRequest(found.branch, found.story, changeSet, check ? &*check : nullptr);
 				CommandResult result;
-				result.text = draft.title + "\n\n" + draft.body;
-				result.data = { { "title", draft.title }, { "body", draft.body }, { "story", found.story ? found.story->id : 0 }, { "storyNote", found.storyNote },
-					{ "facts", PullRequestFacts(found.branch, found.story, changeSet, check ? &*check : nullptr) },
-					{ "instructions", pullRequestDraftInstructions } };
+				result.data = PullRequestDraftData(found.branch, found.story, found.storyNote, changeSet, check ? &*check : nullptr);
+				result.text = result.data.value("title", std::string()) + "\n\n" + result.data.value("body", std::string());
 				return result;
 			} });
+	}
+
+	Json StoryCheckData(const StoryCheck& check, const std::string& branch, const std::string& base)
+	{
+		Json data = { { "story", check.storyId }, { "title", check.storyTitle }, { "branch", branch }, { "base", base }, { "criteria", Json::array() },
+			{ "namedAndChanged", check.namedAndChanged }, { "namedNotChanged", check.namedNotChanged }, { "testsReaching", check.testsReaching } };
+		for (const CriterionCheck& criterion : check.criteria)
+			data["criteria"].push_back({ { "text", criterion.text }, { "from", criterion.from },
+				{ "state", CriterionStateName(criterion.state) }, { "evidence", criterion.evidence } });
+		return data;
+	}
+
+	Json PullRequestDraftData(const std::string& branch, const ado::WorkItem* story, const std::string& storyNote, const ChangeSet& changeSet, const StoryCheck* check)
+	{
+		const PullRequestDraft draft = DraftPullRequest(branch, story, changeSet, check);
+		return { { "title", draft.title }, { "body", draft.body }, { "story", story ? story->id : 0 }, { "storyNote", storyNote },
+			{ "facts", PullRequestFacts(branch, story, changeSet, check) }, { "instructions", pullRequestDraftInstructions } };
 	}
 }
