@@ -75,8 +75,22 @@ namespace redsquirrel::testbench
         std::string HostName()
         {
             for (const char* name : { "COMPUTERNAME", "HOSTNAME" })
+            {
+#ifdef _WIN32
+                char* value = nullptr;
+                std::size_t length = 0;
+                if (_dupenv_s(&value, &length, name) == 0 && value != nullptr)
+                {
+                    const std::string found(value);
+                    std::free(value);
+                    if (!found.empty())
+                        return found;
+                }
+#else
                 if (const char* value = std::getenv(name))
                     return value;
+#endif
+            }
             return "this PC";
         }
 

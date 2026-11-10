@@ -50,13 +50,30 @@ namespace
         std::string error;
     };
 
+    // An environment variable's value, empty when unset (MSVC warns on std::getenv, so _dupenv_s there).
+    std::string EnvironmentValue(const char* name)
+    {
+#ifdef _WIN32
+        char* value = nullptr;
+        std::size_t length = 0;
+        if (_dupenv_s(&value, &length, name) != 0 || value == nullptr)
+            return {};
+        const std::string found(value);
+        std::free(value);
+        return found;
+#else
+        const char* value = std::getenv(name);
+        return (value != nullptr ? std::string(value) : std::string());
+#endif
+    }
+
     fs::path DefaultData()
     {
 #ifdef _WIN32
-        if (const char* local = std::getenv("LOCALAPPDATA"))
+        if (const std::string local = EnvironmentValue("LOCALAPPDATA"); !local.empty())
             return fs::path(local) / "RedSquirrel" / "TestBench";
 #else
-        if (const char* home = std::getenv("HOME"))
+        if (const std::string home = EnvironmentValue("HOME"); !home.empty())
             return fs::path(home) / ".local" / "share" / "RedSquirrel" / "TestBench";
 #endif
         return fs::current_path() / "TestBench";
@@ -285,9 +302,11 @@ int main(int count, char** arguments)
             std::cout << "Not approved.\n";
             return 1;
         }
-        const char* person = std::getenv("USERNAME") ? std::getenv("USERNAME") : std::getenv("USER");
+        std::string person = EnvironmentValue("USERNAME");
+        if (person.empty())
+            person = EnvironmentValue("USER");
         std::string problem;
-        if (!approvals.Approve(*suite, options.repository, person ? person : "unknown", problem))
+        if (!approvals.Approve(*suite, options.repository, person.empty() ? std::string("unknown") : person, problem))
         {
             std::cerr << problem << "\n";
             return 2;
