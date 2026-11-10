@@ -281,3 +281,16 @@ TEST(RedSquirrelResolver, AForwardDeclarationDoesNotHideTheClassBehindAVariable)
 	ASSERT_NE(call, nullptr);
 	EXPECT_EQ(call->resolution, "receiver_type");
 }
+
+// A bare call to a name defined in hundreds of unrelated files stays unresolved: any three of them would be a guess,
+// and ranking them all at every call made linking a large code base take many minutes.
+TEST(Resolver, BareCallToAVeryCommonNameStaysUnresolved)
+{
+	Repository repository;
+	for (int index = 0; index < 70; ++index)
+		repository.Add("mod" + std::to_string(index) + "/part.cpp", "void Update() {}\n");
+	repository.Add("app/main.cpp", "void Run() { Update(); }\n");
+	const ResolvedGraph many = repository.Resolve();
+	const std::string run = repository.Id("app/main.cpp", "Run");
+	EXPECT_EQ(std::count_if(many.edges.begin(), many.edges.end(), [&](const GraphEdge& edge) { return edge.type == "calls" && edge.sourceId == run; }), 0);
+}

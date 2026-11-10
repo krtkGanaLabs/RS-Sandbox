@@ -26,6 +26,8 @@ namespace redsquirrel
 		}
 
 		constexpr std::size_t kAmbiguousFanOut = 3;
+		// More candidates than this for a bare call, after every narrowing: the call stays unresolved.
+		constexpr std::size_t kAmbiguousLimit = 64;
 		constexpr int kMaxBaseWalk = 6;   // deep enough for real hierarchies; a cycle cannot hang the indexer
 		constexpr int kUnbounded = 1 << 20;
 		constexpr int kMaxIncludeDepth = 12;   // how far a file "sees" declarations through nested includes
@@ -69,6 +71,7 @@ namespace redsquirrel
 			std::string signature;
 			int startLine = 0;
 			bool isDefinition = true;
+			int fileSlot = -1;   // the file's bit in a reach set, so a reach test needs no path lookup
 
 			bool IsClass() const { return kind == SymbolKind::Class || kind == SymbolKind::Struct; }
 			bool IsCallable() const { return kind == SymbolKind::Function || kind == SymbolKind::Method; }
@@ -364,6 +367,8 @@ namespace redsquirrel
 					{
 						storage.push_back({ SymbolId(fileId, info.qualifiedName, SymbolKindName(info.kind), info.span.startLine), fileId,
 							file->relPath, info.kind, info.name, info.qualifiedName, info.signature, info.span.startLine, info.isDefinition });
+						if (const auto slot = fileIndex.find(file->relPath); slot != fileIndex.end())
+							storage.back().fileSlot = slot->second;
 						Add(storage.back());
 					}
 					for (const VariableInfo& variable : file->variables)
@@ -522,10 +527,10 @@ namespace redsquirrel
 
 			const std::optional<std::pair<int, int>>& ParametersOf(const Symbol& symbol)
 			{
-				const auto cached = parameterCache.find(symbol.signature);
+				const auto cached = parameterCache.find(&symbol);   // by symbol: hashing a long signature per call was slow
 				if (cached != parameterCache.end())
 					return cached->second;
-				return parameterCache.emplace(symbol.signature,
+				return parameterCache.emplace(&symbol,
 					symbol.signature.empty() ? std::nullopt : ParameterRange(symbol.signature)).first->second;
 			}
 
@@ -615,6 +620,17 @@ namespace redsquirrel
 			Symbols Narrow(const Symbols& candidates, const CallSite& call)
 			{
 				return NarrowByArgumentTypes(NarrowByArgumentCount(candidates, call.argumentCount), call);
+			}
+
+			// FunctionsNamed narrowed by the argument count, cached per name and count: "Update" with thousands of
+			// definitions is narrowed once instead of at every call.
+			Symbols NarrowNamed(const std::string& name, const CallSite& call)
+			{
+				const std::string key = name + '\x1f' + std::to_string(call.argumentCount);
+				auto cached = countedCache.find(key);
+				if (cached == countedCache.end())
+					cached = countedCache.emplace(key, NarrowByArgumentCount(FunctionsNamed(name), call.argumentCount)).first;
+				return (NarrowByArgumentTypes(cached->second, call));
 			}
 
 			// Several overloads of one known class are still a far better guess than any function of that name.
@@ -986,7 +1002,7 @@ namespace redsquirrel
 							return Overloads(found);
 					}
 					// Narrowed first, so two overloads in one file do not hide the one that fits.
-					const Symbols candidates = Narrow(FunctionsNamed(name), call);
+					const Symbols candidates = NarrowNamed(name, call);
 					if (const Symbol* sameFile = Only(candidates, [&](const Symbol* symbol) { return symbol->relPath == relPath; }))
 						return { { sameFile, "same_file" } };
 					const std::vector<std::string> scopes = Segments(enclosing);
@@ -998,7 +1014,7 @@ namespace redsquirrel
 					}
 				}
 
-				Symbols candidates = Narrow(FunctionsNamed(name), call);
+				Symbols candidates = NarrowNamed(name, call);
 				if (candidates.empty())
 					return {};
 				if (const Symbol* declared = DeclaredInReach(written, name, relPath, candidates))
@@ -1007,15 +1023,27 @@ namespace redsquirrel
 					return { { included, "include_closure" } };
 				if (candidates.size() == 1)
 					return { { candidates.front(), "global_unique" } };
-				std::stable_sort(candidates.begin(), candidates.end(), [&](const Symbol* left, const Symbol* right)
+				if (candidates.size() > kAmbiguousLimit)
+					return {};   // "Update" in hundreds of classes: any three of them would be a guess, and ranking them is slow
+				// The first few by (inside the include closure first, then path): each key once, then only the head sorted.
+				struct Ranked { bool outside; std::size_t order; const Symbol* symbol; };   // order: as found, like a stable sort
+				std::vector<Ranked> ranked;
+				ranked.reserve(candidates.size());
+				for (std::size_t index = 0; index < candidates.size(); ++index)
+					ranked.push_back({ closure.count(candidates[index]->relPath) == 0, index, candidates[index] });
+				const auto before = [](const Ranked& left, const Ranked& right)
 				{
-					const bool leftOutside = closure.count(left->relPath) == 0;
-					const bool rightOutside = closure.count(right->relPath) == 0;
-					return leftOutside != rightOutside ? !leftOutside : left->relPath < right->relPath;
-				});
+					if (left.outside != right.outside)
+						return !left.outside;
+					if (left.symbol->relPath != right.symbol->relPath)
+						return left.symbol->relPath < right.symbol->relPath;
+					return left.order < right.order;
+				};
+				const std::size_t keep = (std::min)(ranked.size(), kAmbiguousFanOut);
+				std::partial_sort(ranked.begin(), ranked.begin() + static_cast<std::ptrdiff_t>(keep), ranked.end(), before);
 				std::vector<Match> ambiguous;
-				for (std::size_t index = 0; index < candidates.size() && index < kAmbiguousFanOut; ++index)
-					ambiguous.emplace_back(candidates[index], "ambiguous");
+				for (std::size_t index = 0; index < keep; ++index)
+					ambiguous.emplace_back(ranked[index].symbol, "ambiguous");
 				return ambiguous;
 			}
 
@@ -1029,17 +1057,21 @@ namespace redsquirrel
 				if (prototypes == prototypesByName.end() || file == fileIndex.end())
 					return nullptr;
 				const std::vector<std::uint64_t>& reach = Reach(file->second);
-				std::unordered_set<std::string> declared;
+				// The prototypes this file sees: usually a handful, even when the name has thousands.
+				std::vector<const std::string*> declared;
 				for (const Symbol* prototype : prototypes->second)
 				{
-					const int index = fileIndex.at(prototype->relPath);
-					if ((reach[static_cast<std::size_t>(index) / 64] >> (index % 64)) & 1U)
-						declared.insert(prototype->qualifiedName);
+					const int index = prototype->fileSlot;
+					if (index >= 0 && (reach[static_cast<std::size_t>(index) / 64] >> (index % 64)) & 1U)
+						declared.push_back(&prototype->qualifiedName);
 				}
+				if (declared.empty())
+					return nullptr;
 				const bool qualified = written.find("::") != std::string::npos;
 				return Only(candidates, [&](const Symbol* symbol)
 				{
-					return declared.count(symbol->qualifiedName) > 0 && (!qualified || EndsWith("::" + symbol->qualifiedName, "::" + written));
+					return std::any_of(declared.begin(), declared.end(), [symbol](const std::string* name) { return (*name == symbol->qualifiedName); }) &&
+						(!qualified || EndsWith("::" + symbol->qualifiedName, "::" + written));
 				});
 			}
 
@@ -1374,7 +1406,8 @@ namespace redsquirrel
 			std::unordered_map<std::string, int> fileIndex;               // path -> bit in a reach set
 			std::vector<std::vector<int>> includedIndexes;                // file -> files it includes
 			std::unordered_map<int, std::vector<std::uint64_t>> reachCache;
-			std::unordered_map<std::string, std::optional<std::pair<int, int>>> parameterCache;
+			std::unordered_map<const Symbol*, std::optional<std::pair<int, int>>> parameterCache;
+			std::unordered_map<std::string, Symbols> countedCache;   // "name\x1fcount" -> the callables that take that many
 			std::unordered_map<const Symbol*, std::optional<std::vector<std::string>>> parameterTypeCache;
 		};
 	}

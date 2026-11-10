@@ -34,7 +34,7 @@ namespace redsquirrel
 	class Resolver
 	{
 	public:
-		static constexpr const char* kVersion = "6";   // raise when the rules change, so stored graphs are resolved again
+		static constexpr const char* kVersion = "7";   // raise when the rules change, so stored graphs are resolved again
 		// fileIdByPath must hold every file in the repository, so includes find their target.
 		// cancelled: asked between files; when it says yes the graph so far comes back and the caller drops it.
 		static ResolvedGraph Resolve(const std::vector<const ParsedFile*>& files,
