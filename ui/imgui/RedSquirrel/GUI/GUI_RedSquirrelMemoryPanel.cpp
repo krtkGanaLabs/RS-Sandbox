@@ -12,6 +12,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RSCore.h"
+#include "RedSquirrelMeaningSearch.h"
 #include "RedSquirrelMemoryStore.h"
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelPaths.h"
@@ -22,6 +23,50 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// Markdown special characters in names and paths ("TEST_P", "a*b") shown as written.
+		std::string Plain(const std::string& text)
+		{
+			std::string out;
+			out.reserve(text.size());
+			for (const char letter : text)
+			{
+				if (letter == '*' || letter == '_' || letter == '`' || letter == '[' || letter == ']' || letter == '#' || letter == '<' || letter == '>'
+					|| letter == '|' || letter == '~' || letter == '=')
+					out += '\\';
+				out += letter;
+			}
+			return out;
+		}
+
+		// An answer from the index (stored as its JSON) as Markdown for the saved chat: the summary, then the cards
+		// under their headings, each with its kind and where it is. Never the raw JSON.
+		std::string MeaningAsMarkdown(const std::string& stored)
+		{
+			const Json json = Json::parse(stored, nullptr, false);
+			if (json.is_discarded() || !json.is_object())
+				return ("_(an answer from the index that could not be read)_");
+			const MeaningAnswer answer = MeaningAnswerFromJson(json);
+			std::string text = answer.summary.empty() ? std::string() : answer.summary + "\n\n";
+			constexpr std::size_t kShown = 24;
+			std::string group;
+			for (std::size_t index = 0; index < answer.cards.size() && index < kShown; ++index)
+			{
+				const MeaningCard& card = answer.cards[index];
+				if (card.group != group && !card.group.empty())
+				{
+					group = card.group;
+					text += "**" + Plain(group) + "**\n\n";
+				}
+				const std::string where = card.relPath.empty() ? std::string() : card.relPath + (card.line > 0 ? ":" + std::to_string(card.line) : std::string());
+				text += "- " + Plain(card.title) + (card.kind.empty() ? std::string() : "  · " + card.kind) + (where.empty() ? std::string() : "  · " + Plain(where)) + "\n";
+			}
+			if (answer.cards.size() > kShown)
+				text += "- and " + std::to_string(answer.cards.size() - kShown) + " more\n";
+			if (answer.cards.empty() && answer.summary.empty())
+				text += answer.understood ? "_(no cards)_" : "_(not understood)_";
+			return text;
+		}
+
 		// Text fields of any length: ImGui writes into a buffer, the string grows when it is full.
 		int Grow(ImGuiInputTextCallbackData* data)
 		{
@@ -98,7 +143,14 @@ namespace redsquirrel
 		{
 			std::string transcript;
 			for (const MessageRecord& entry : RSCore::Instance().Conversations().Messages(id))
-				transcript += (entry.role == "user" ? "**You:** " : "**RedSquirrel:** ") + entry.content + "\n\n";
+			{
+				if (entry.role == "user")
+					transcript += "**You:** " + entry.content + "\n\n";
+				else if (entry.role == "meaning")   // an answer from the index is stored as its cards' JSON: drawn as a list
+					transcript += "**RedSquirrel** (from the index)\n\n" + MeaningAsMarkdown(entry.content) + "\n\n";
+				else
+					transcript += "**RedSquirrel:** " + entry.content + "\n\n";
+			}
 			chatBlocks = ParseMarkdown(transcript.empty() ? std::string("No messages.") : transcript);
 		}
 	}
@@ -158,7 +210,8 @@ namespace redsquirrel
 	{
 		const auto row = [&](Kind what, const std::string& id, const char* icon, const std::string& label, const std::string& trailing = {}) {
 			ImGui::PushID((std::to_string(static_cast<int>(what)) + id).c_str());
-			if (NavRow(theme, "##row", icon, label.c_str(), trailing.empty() ? nullptr : trailing.c_str(), kind == what && selected == id))
+			// The row's id carries its label (PushID keeps it unique), so a click-test script can name it.
+			if (NavRow(theme, (label + "##row").c_str(), icon, label.c_str(), trailing.empty() ? nullptr : trailing.c_str(), kind == what && selected == id))
 				Select(what, id);
 			ImGui::PopID();
 		};

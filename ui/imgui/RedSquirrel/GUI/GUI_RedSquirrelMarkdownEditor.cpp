@@ -100,8 +100,13 @@ namespace redsquirrel
 		}
 		else
 		{
+			// The card draws the one frame and its focus ring; the text box inside has none of its own (no keyboard
+			// navigation ring either, which drew a second, smaller frame inside the card's).
 			ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+			ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+			ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
 			if (storage->GetBool(restoreKey, false))
 			{
 				ImGui::SetKeyboardFocusHere();   // back to the text after a button, with the selection where it was
@@ -114,8 +119,8 @@ namespace redsquirrel
 			changed = ImGui::InputTextMultiline("##text", text.data(), text.capacity() + 1, ImVec2(width - padding * 2.0f, textHeight),
 				flags, EditCallback, &state);
 			active = ImGui::IsItemActive();
-			ImGui::PopStyleVar();
-			ImGui::PopStyleColor();
+			ImGui::PopStyleVar(3);
+			ImGui::PopStyleColor(2);
 			storage->SetInt(startKey, state.selectionStart);
 			storage->SetInt(endKey, state.selectionEnd);
 		}
