@@ -23,4 +23,8 @@ namespace redsquirrel
 
 	// The tests at the top of the changed symbols' caller paths, most symbols first: what to run before merging.
 	void DrawTestsToRun(const RedSquirrelTheme& theme, const Json& changeSet, ImFont* codeFont, const OpenSymbol& openName);
+
+	// The latest TestBench "windows-check" run for the branch's commit (rs-testrun/1): status, counts, time and
+	// each failure with its reason, like a pipeline's JUnit summary. "Not run for this commit" when null.
+	void DrawWindowsCheck(const RedSquirrelTheme& theme, const Json& run);
 }

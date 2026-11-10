@@ -168,6 +168,46 @@ namespace redsquirrel
 		}
 	}
 
+	void DrawWindowsCheck(const RedSquirrelTheme& theme, const Json& run)
+	{
+		if (BeginFlatCard(theme, "##windowsCheck"))
+		{
+			ImGui::TextUnformatted(ICON_FA_DESKTOP "  Windows check");
+			if (!run.is_object())
+			{
+				TextDisabledWrapped("Not run for this commit. rstest run windows-check on the Windows PC fills it.");
+				EndFlatCard();
+				return;
+			}
+			const std::string status = run.value("status", "");
+			ImGui::SameLine();
+			StatusChip(theme, status.c_str(), status == "passed" ? Token::Success : status == "failed" ? Token::Error : Token::Warning);
+			int passed = 0;
+			int failed = 0;
+			int skipped = 0;
+			for (const Json& test : ArrayOf(run, "tests"))
+			{
+				const std::string result = test.value("status", "");
+				++(result == "passed" ? passed : result == "failed" ? failed : skipped);
+			}
+			const long long milliseconds = run.contains("durationMs") ? run.value("durationMs", 0LL) : run.value("ms", 0LL);
+			TextDisabledWrapped("%d passed · %d failed · %d skipped · %lld s · %s%s", passed, failed, skipped, milliseconds / 1000,
+				run.value("commit", "").substr(0, 9).c_str(), run.contains("startedUtc") || run.contains("started")
+					? ("  ·  " + run.value("startedUtc", run.value("started", ""))).c_str() : "");
+			for (const Json& test : ArrayOf(run, "tests"))
+			{
+				if (test.value("status", "") != "failed")
+					continue;
+				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), ICON_FA_CIRCLE_XMARK "  %s", test.value("name", "").c_str());
+				if (const std::string failure = test.value("failure", ""); !failure.empty())
+					TextDisabledWrapped("%s", failure.c_str());
+			}
+			if (const std::string folder = run.value("folder", ""); !folder.empty())
+				TextDisabledWrapped("Report: %s", folder.c_str());
+		}
+		EndFlatCard();
+	}
+
 	void DrawTestsToRun(const RedSquirrelTheme& theme, const Json& changeSet, ImFont* codeFont, const OpenSymbol& openName)
 	{
 		if (!changeSet.contains("symbols"))

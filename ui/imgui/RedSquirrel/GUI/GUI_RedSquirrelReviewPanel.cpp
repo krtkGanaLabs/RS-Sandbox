@@ -597,6 +597,11 @@ namespace redsquirrel
 			const Changed& function = functions[static_cast<std::size_t>(selectedFunction)];
 			DrawTestsToRun(theme, changeSet, codeFont, openName);
 			ImGui::Spacing();
+			if (report.contains("windowsCheck"))   // only when RedSquirrel was built with TestBench
+			{
+				DrawWindowsCheck(theme, report.at("windowsCheck"));
+				ImGui::Spacing();
+			}
 			if (BeginFlatCard(theme, "##reaches"))
 			{
 				ImGui::TextUnformatted("From the Atlas: who this reaches");
