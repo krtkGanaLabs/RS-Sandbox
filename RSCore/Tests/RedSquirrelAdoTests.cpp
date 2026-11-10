@@ -316,3 +316,106 @@ TEST_F(AdoCoreTest, AutoSyncsAtOnceWhenTheCopyIsOld)
 	EXPECT_GT(sync.Snapshot()->fetchedAt, 0);
 	EXPECT_EQ(sync.Status().signedInAs, "Karthik Krishnan");
 }
+
+#include "RedSquirrelAdoView.h"
+
+TEST(AdoView, InitialsVotesAndStatesAreWhatTheBadgesShow)
+{
+	EXPECT_EQ(Initials("Karthik Krishnan"), "KK");
+	EXPECT_EQ(Initials("Krishnan, Karthik"), "KK");
+	EXPECT_EQ(Initials("Tim"), "TI");
+	EXPECT_EQ(Initials("Anna Maria von Berg"), "AB");
+	EXPECT_EQ(Initials(""), "?");
+	EXPECT_EQ(VoteKindOf(10), VoteKind::Approved);
+	EXPECT_EQ(VoteKindOf(5), VoteKind::Suggestions);
+	EXPECT_EQ(VoteKindOf(0), VoteKind::None);
+	EXPECT_EQ(VoteKindOf(-5), VoteKind::Waiting);
+	EXPECT_EQ(VoteKindOf(-10), VoteKind::Rejected);
+	EXPECT_STREQ(VoteLabel(VoteKind::Suggestions), "Approved with suggestions");
+	EXPECT_EQ(ThreadStateOf("active"), ThreadState::Active);
+	EXPECT_EQ(ThreadStateOf("pending"), ThreadState::Active);
+	EXPECT_EQ(ThreadStateOf("fixed"), ThreadState::Resolved);
+	EXPECT_EQ(ThreadStateOf("wontFix"), ThreadState::WontFix);
+	EXPECT_EQ(ThreadStateOf("byDesign"), ThreadState::Closed);
+	EXPECT_STREQ(ThreadStateLabel(ThreadState::WontFix), "Won't fix");
+	EXPECT_EQ(PolicyKindOf("Build: APACE CI"), PolicyKind::Build);
+	EXPECT_EQ(PolicyKindOf("Minimum number of reviewers"), PolicyKind::Reviewers);
+	EXPECT_EQ(PolicyKindOf("Work item linking"), PolicyKind::WorkItems);
+	EXPECT_EQ(PolicyKindOf("Comment requirements"), PolicyKind::Comments);
+	EXPECT_EQ(PolicyState({ "Build", "approved", true }), ReadyState::Ok);
+	EXPECT_EQ(PolicyState({ "Build", "broken", true }), ReadyState::Blocked);
+	EXPECT_EQ(PolicyState({ "Build", "running", true }), ReadyState::Waiting);
+}
+
+TEST(AdoView, ThreadsListActiveFirstAndMarkTheirLines)
+{
+	MergeView view;
+	view.threads.push_back({ 1, "fixed", "", "/motion/Axis.cpp", 40, false, { { "Anna", "typo", false } } });
+	view.threads.push_back({ 2, "active", "", "/motion/Axis.cpp", 12, false, { { "Tim", "why?", false }, { "Karthik", "because", false } } });
+	view.threads.push_back({ 3, "", "VoteUpdate", "", 0, true, { { "ADO", "voted", true } } });
+	view.threads.push_back({ 4, "active", "", "", 0, false, { { "Tim", "whole PR", false } } });
+
+	const std::vector<const Thread*> open = VisibleThreads(view, false);
+	ASSERT_EQ(open.size(), 2u);
+	EXPECT_EQ(open[0]->id, 2);
+	const std::vector<const Thread*> all = VisibleThreads(view, true);
+	ASSERT_EQ(all.size(), 3u);
+	EXPECT_EQ(all.back()->id, 1) << "resolved ones come after the active ones";
+
+	const auto markers = ThreadMarkers(view);
+	ASSERT_EQ(markers.size(), 2u) << "only people's threads on a line of a file";
+	const auto line12 = markers.find({ "motion/Axis.cpp", 12 });
+	ASSERT_NE(line12, markers.end());
+	EXPECT_TRUE(line12->second.front().open);
+	EXPECT_EQ(line12->second.front().comments, 2);
+	EXPECT_FALSE(markers.at({ "motion/Axis.cpp", 40 }).front().open);
+}
+
+TEST(AdoView, TheBoardKeepsItsColumnsAndOnlyMineFilters)
+{
+	AdoSnapshot snapshot;
+	snapshot.signedInAs = "Karthik Krishnan";
+	snapshot.boardColumns = { "New", "Active", "Resolved" };
+	WorkItem mine{ 11, "User Story", "Mine", "Active", "Karthik Krishnan", "", "", "Active", "", "", 2, 0, { 7 } };
+	WorkItem theirs{ 12, "User Story", "Theirs", "Active", "Tim", "", "", "Active", "", "", 1, 11, {} };
+	WorkItem stray{ 13, "Bug", "Elsewhere", "Blocked", "Tim", "", "", "", "", "", 0, 0, { 8 } };
+	snapshot.workItems = { mine, theirs, stray };
+	MergeView active;
+	active.pullRequest.id = 7;
+	snapshot.pullRequests.push_back(active);
+
+	const std::vector<BoardColumn> columns = BoardColumns(snapshot, false);
+	ASSERT_EQ(columns.size(), 4u) << "a column a story names is added after the board's own";
+	EXPECT_EQ(columns[1].items.size(), 2u);
+	EXPECT_EQ(columns[1].items.front()->id, 12) << "priority 1 before priority 2";
+	EXPECT_EQ(columns[3].name, "Blocked");
+	const std::vector<BoardColumn> minOnly = BoardColumns(snapshot, true);
+	EXPECT_EQ(minOnly[1].items.size(), 1u);
+	EXPECT_EQ(minOnly[1].items.front()->id, 11);
+	EXPECT_TRUE(minOnly[3].items.empty()) << "the column stays, empty";
+
+	const StoryLinks links = LinksOf(snapshot, snapshot.workItems[1]);
+	ASSERT_NE(links.parent, nullptr);
+	EXPECT_EQ(links.parent->id, 11);
+	const StoryLinks mineLinks = LinksOf(snapshot, snapshot.workItems[0]);
+	EXPECT_EQ(mineLinks.activePullRequests, std::vector<int>{ 7 });
+	EXPECT_EQ(LinksOf(snapshot, snapshot.workItems[2]).completedPullRequests, std::vector<int>{ 8 });
+}
+
+TEST(AdoView, TheDemoCopyFillsEveryPageOffline)
+{
+	const AdoSnapshot demo = DemoSnapshot();
+	ASSERT_FALSE(demo.pullRequests.empty());
+	const MergeView& view = demo.pullRequests.front();
+	EXPECT_FALSE(view.pullRequest.title.empty());
+	EXPECT_FALSE(view.pullRequest.reviewers.empty());
+	for (const Reviewer& reviewer : view.pullRequest.reviewers)
+		EXPECT_NE(Initials(reviewer.name), "?");
+	EXPECT_FALSE(view.policies.empty());
+	std::size_t onBoard = 0;
+	for (const BoardColumn& column : BoardColumns(demo, false))
+		onBoard += column.items.size();
+	EXPECT_GT(onBoard, 0u);
+	for (const WorkItem& workItem : view.workItems)
+		EXPECT_EQ(demo.FindWorkItem(workItem.id) != nullptr, true) << "a linked story opens its page from the copy";
+}
