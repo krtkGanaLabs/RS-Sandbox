@@ -91,6 +91,8 @@ namespace redsquirrel
 				options.values.push_back(argument == "--help" || argument == "-h" ? std::string("help") : argument);
 			else if (argument == "--help" || argument == "-h" || argument == "/?")
 				options.command = "help";
+			else if (argument == "--version")
+				options.command = "version";
 			else if (argument == "--json")
 				options.json = true;
 			else if (argument == "--no-index")

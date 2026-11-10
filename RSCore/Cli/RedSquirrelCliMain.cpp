@@ -31,6 +31,7 @@
 #include "RedSquirrelTestCommands.h"
 #endif
 #include "RedSquirrelCliArguments.h"
+#include "RedSquirrelVersion.h"
 #include "RedSquirrelCliChat.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelContextSeed.h"
@@ -250,6 +251,11 @@ int main(int argc, char** argv)
 {
 	const CliOptions options = ParseCommandLine(Arguments(argc, argv));
 	PrepareConsole(options.command == "mcp");
+	if (options.command == "version")
+	{
+		std::cout << "rs " << kRedSquirrelVersion << "\n";
+		return 0;
+	}
 	if (!options.error.empty())
 	{
 		std::cerr << options.error << "; 'rs help' shows the options\n";

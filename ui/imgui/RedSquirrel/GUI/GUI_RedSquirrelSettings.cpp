@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelSettings.h"
+#include "RedSquirrelVersion.h"
 
 #include <iterator>
 
@@ -165,7 +166,9 @@ namespace redsquirrel
 		}
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme.metrics.Scaled(theme.metrics.radiusLarge));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(theme.metrics.radiusSmall));
-		const bool visible = BeginFloatingWindow(theme, ICON_FA_GEAR "  Settings###RedSquirrel/Settings", &isOpen,
+		// The version in the title, so a screenshot of Settings always says which build it was.
+		const std::string windowTitle = std::string(ICON_FA_GEAR "  Settings  ·  RedSquirrel ") + kRedSquirrelVersion + "###RedSquirrel/Settings";
+		const bool visible = BeginFloatingWindow(theme, windowTitle.c_str(), &isOpen,
 			ImGuiWindowFlags_NoCollapse);
 		if (visible)
 		{

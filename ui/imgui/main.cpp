@@ -13,6 +13,7 @@
 #include "GUI_RedSquirrelFonts.h"
 #include "GUI_RedSquirrelMainWindow.h"
 #include "RedSquirrelAppWindow.h"
+#include "RedSquirrelVersion.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -30,7 +31,8 @@ int main(int argc, char** argv)
 
 	redsquirrel::RedSquirrelAppWindow window;
 	std::string error;
-	if (!window.Open("RedSquirrel", 1600, 1000, error))
+	const std::string title = std::string("RedSquirrel ") + redsquirrel::kRedSquirrelVersion;
+	if (!window.Open(title.c_str(), 1600, 1000, error))
 	{
 		std::fprintf(stderr, "RedSquirrel: %s\n", error.c_str());
 		return 1;
