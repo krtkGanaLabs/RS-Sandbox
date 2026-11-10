@@ -130,6 +130,19 @@ TEST(RedSquirrelFixtureEval, TheAtlasReaderOpensEachLevel)
 	ASSERT_FALSE(axisClass.banners.empty());
 	EXPECT_NE(axisClass.banners.front().text.find("WorkerThread"), std::string::npos);
 	EXPECT_FALSE(axisClass.grid.rows.empty());
+	// The search lists every match by kind instead of opening the first one.
+	const AtlasPage found = page("find", "axis");
+	ASSERT_TRUE(found.error.empty()) << found.error;
+	EXPECT_EQ(found.kind, "find");
+	const auto listed = [&found](const std::string& name)
+	{
+		return std::any_of(found.sections.begin(), found.sections.end(), [&](const AtlasSection& section)
+			{ return std::any_of(section.rows.begin(), section.rows.end(), [&](const AtlasRow& row) { return row.name == name; }); });
+	};
+	EXPECT_TRUE(listed("machine::AxisBase"));
+	EXPECT_TRUE(listed("machine::LinearAxis"));
+	ASSERT_FALSE(found.sections.empty());
+	EXPECT_EQ(found.sections.front().id, "find-classes");
 	const AtlasPage homingPage = page("symbol", "machine::AxisBase::SetHomingIsDone");
 	EXPECT_EQ(homingPage.kind, "function");
 	EXPECT_TRUE(says(homingPage, "`AxisBase::Reset`"));

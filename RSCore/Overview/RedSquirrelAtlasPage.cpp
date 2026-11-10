@@ -282,6 +282,8 @@ namespace redsquirrel
 					Module(name);
 				else if (kind == "file")
 					File(name);
+				else if (kind == "find")
+					Find(name);
 				else
 					Symbol(name);
 				return std::move(page);
@@ -784,6 +786,70 @@ namespace redsquirrel
 					if (const std::optional<Definition> ownerClass = FindDefinition(connection, repositoryId, owner); ownerClass && IsClassKind(ownerClass->kind))
 						page.location.push_back(SymbolRow(owner, LastPart(owner), ""));
 				page.location.push_back(SymbolRow(definition.name, LastPart(definition.name), ""));
+			}
+
+			// Every class, function and file whose name holds the words, as a list to pick from (the Atlas search):
+			// exact names first, then names that start with them, then the rest; fields only on an exact name.
+			void Find(const std::string& text)
+			{
+				std::string wanted = text;
+				while (!wanted.empty() && std::isspace(static_cast<unsigned char>(wanted.back())))
+					wanted.pop_back();
+				page.title = "\"" + wanted + "\"";
+				page.location = { ModuleRow("", "") };
+				page.location.front().kind = "overview";
+				page.location.front().label = "Overview";
+				page.location.push_back({ "find", wanted, "Search", std::string(), std::string(), std::string(), 0 });
+				if (wanted.empty())
+				{
+					page.error = "Type a name to search for";
+					return;
+				}
+				std::string lower = wanted;
+				std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+				AtlasSection classes{ "find-classes", "Classes and structs", "", {}, 0, "" };
+				AtlasSection functions{ "find-functions", "Functions and methods", "", {}, 0, "" };
+				AtlasSection files{ "find-files", "Files", "", {}, 0, "" };
+				AtlasSection others{ "find-other", "Fields and other names", "Only names that match exactly.", {}, 0, "" };
+				constexpr int kLimit = 200;   // per kind; the page says when there were more
+				Statement row = connection.Prepare("SELECT s.qualified_name, s.name, s.kind, f.rel_path, s.start_line, "
+					"CASE WHEN lower(s.name) = ?2 THEN 0 WHEN lower(s.name) LIKE ?2 || '%' THEN 1 ELSE 2 END AS rank "
+					"FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND instr(lower(s.name), ?2) > 0 "
+					"GROUP BY s.qualified_name ORDER BY rank, length(s.name), s.qualified_name LIMIT 2000");
+				row.Bind(1, repositoryId).Bind(2, lower);
+				int more = 0;
+				while (row.Step())
+				{
+					const std::string qualified = row.Text(0);
+					const std::string kindOf = row.Text(2);
+					const bool exact = row.Int(5) == 0;
+					const int line = static_cast<int>(row.Int(4));
+					AtlasSection& into = IsClassKind(kindOf) ? classes
+						: kindOf == "function" || kindOf == "method" ? functions : others;
+					if (&into == &others && !exact)
+						continue;
+					if (static_cast<int>(into.rows.size()) >= kLimit)
+					{
+						++more;
+						continue;
+					}
+					into.rows.push_back(SymbolRow(qualified, qualified, kindOf + " · " + row.Text(3) + ":" + std::to_string(line), row.Text(3), line));
+				}
+				Statement file = connection.Prepare("SELECT rel_path FROM files WHERE repo_id = ?1 AND instr(lower(rel_path), ?2) > 0 ORDER BY length(rel_path) LIMIT ?3");
+				file.Bind(1, repositoryId).Bind(2, lower).Bind(3, kLimit);
+				while (file.Step())
+					files.rows.push_back(FileRow(file.Text(0)));
+				const int total = static_cast<int>(classes.rows.size() + functions.rows.size() + files.rows.size() + others.rows.size());
+				page.subtitle = total == 0 ? "Nothing in the index has these letters in its name."
+					: std::to_string(total) + (total == 1 ? " match" : " matches") + (more > 0 ? " (" + std::to_string(more) + " more: type more of the name)" : "")
+						+ ". Exact names first.";
+				for (AtlasSection* section : { &classes, &functions, &files, &others })
+					if (!section->rows.empty())
+					{
+						section->title += " (" + std::to_string(section->rows.size()) + ")";
+						Trim(*section, 12);
+						page.sections.push_back(std::move(*section));
+					}
 			}
 
 			void Symbol(const std::string& requested)
