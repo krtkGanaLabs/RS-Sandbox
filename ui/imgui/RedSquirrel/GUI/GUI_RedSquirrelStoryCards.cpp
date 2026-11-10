@@ -258,6 +258,9 @@ namespace redsquirrel
 			if (!canReword && !busy && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("%s", !connected ? "Offline: no model runs. The draft above is complete without one."
 					: quick == nullptr ? "No quick model is set (Settings > Models)." : "Nothing to reword.");
+			ImGui::SameLine();
+			if (ImGui::Button("Close"))
+				open = false;
 			if (!note.empty())
 			{
 				ImGui::SameLine();

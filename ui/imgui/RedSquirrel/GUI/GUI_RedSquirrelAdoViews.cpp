@@ -73,6 +73,119 @@ namespace redsquirrel
 		return sync != nullptr ? sync->Snapshot() : nullptr;
 	}
 
+	void GUI_RedSquirrelAdoViews::DrawPullRequestLanes(const RedSquirrelTheme& theme, const std::string& selectedBranch,
+		const std::function<void(const std::string& branch)>& pick)
+	{
+		const std::shared_ptr<const AdoSnapshot> snapshot = Current();
+		if (!snapshot || (snapshot->pullRequests.empty() && snapshot->completed.empty()))
+			return;
+		const std::string& me = snapshot->signedInAs;
+		// One pull request as a row: its state in the tone, "!1174  title", who and where, and the votes at the right.
+		const auto row = [&](const PullRequest& pullRequest, bool done)
+		{
+			int approved = 0;
+			int waiting = 0;
+			int rejected = 0;
+			bool mine = false;
+			int myVote = 0;
+			for (const Reviewer& reviewer : pullRequest.reviewers)
+			{
+				approved += reviewer.vote >= 5 ? 1 : 0;
+				waiting += (reviewer.vote < 0 && reviewer.vote > -10) || (reviewer.vote == 0 && reviewer.required) ? 1 : 0;
+				rejected += reviewer.vote <= -10 ? 1 : 0;
+				if (!me.empty() && reviewer.name == me)
+				{
+					mine = true;
+					myVote = reviewer.vote;
+				}
+			}
+			Token tone = Token::Info;
+			const char* icon = ICON_FA_CODE_PULL_REQUEST;
+			std::string right;
+			Token rightTone = Token::TextMuted;
+			if (done)
+			{
+				tone = Token::Success;
+				icon = ICON_FA_CIRCLE_CHECK;
+				right = "completed";
+			}
+			else if (pullRequest.draft)
+			{
+				tone = Token::TextMuted;
+				icon = ICON_FA_PEN_TO_SQUARE;
+				right = "draft";
+			}
+			else if (pullRequest.mergeStatus == "conflicts" || rejected > 0)
+			{
+				tone = Token::Error;
+				icon = ICON_FA_TRIANGLE_EXCLAMATION;
+				right = rejected > 0 ? "rejected" : "conflicts";
+				rightTone = Token::Error;
+			}
+			else if (waiting > 0 || approved == 0)
+			{
+				tone = Token::Warning;
+				right = mine && myVote == 0 ? "you review" : std::to_string(approved) + " of " + std::to_string(pullRequest.reviewers.size()) + " approved";
+				rightTone = mine && myVote == 0 ? Token::Accent : Token::Warning;
+			}
+			else
+			{
+				tone = Token::Success;
+				right = "approved";
+				rightTone = Token::Success;
+			}
+			const std::string name = "!" + std::to_string(pullRequest.id) + "  " + pullRequest.title;
+			const std::string detail = pullRequest.createdBy + " · " + pullRequest.sourceBranch + " → " + pullRequest.targetBranch;
+			if (DrawNodeRow(theme, tone, icon, nullptr, name, detail, right, rightTone, pullRequest.sourceBranch == selectedBranch, true) && pick)
+				pick(pullRequest.sourceBranch);
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		};
+		const auto group = [&](const char* title, const std::vector<const PullRequest*>& members, bool done)
+		{
+			if (members.empty())
+				return;
+			ImGui::Spacing();
+			ImGui::TextDisabled("%s · %zu", title, members.size());
+			for (const PullRequest* pullRequest : members)
+			{
+				ImGui::PushID(pullRequest->id);
+				row(*pullRequest, done);
+				ImGui::PopID();
+			}
+		};
+		std::vector<const PullRequest*> yours;
+		std::vector<const PullRequest*> team;
+		std::vector<const PullRequest*> completed;
+		for (const MergeView& view : snapshot->pullRequests)
+			(!me.empty() && view.pullRequest.createdBy == me ? yours : team).push_back(&view.pullRequest);
+		for (const PullRequest& pullRequest : snapshot->completed)
+			if (me.empty() || pullRequest.createdBy == me ||
+				std::any_of(pullRequest.reviewers.begin(), pullRequest.reviewers.end(), [&me](const Reviewer& reviewer) { return reviewer.name == me; }))
+				completed.push_back(&pullRequest);
+		// The ones that wait for you first in Team: you are named as reviewer and have not voted.
+		std::stable_sort(team.begin(), team.end(), [&me](const PullRequest* left, const PullRequest* right)
+		{
+			const auto waitsForMe = [&me](const PullRequest* pullRequest)
+			{
+				return std::any_of(pullRequest->reviewers.begin(), pullRequest->reviewers.end(),
+					[&me](const Reviewer& reviewer) { return (reviewer.name == me && reviewer.vote == 0); });
+			};
+			return (waitsForMe(left) && !waitsForMe(right));
+		});
+		if (BeginFlatCard(theme, "##prLanes"))
+		{
+			SectionTitle(theme, ICON_FA_CODE_PULL_REQUEST "  Pull requests");
+			TextDisabledWrapped("%s · %s", me.empty() ? "Azure DevOps" : ("as " + me).c_str(),
+				demo ? "recorded demo" : AgeText(snapshot->fetchedAt, NowSeconds()).c_str());
+			group("Yours", yours, false);
+			group("Team", team, false);
+			group("Completed lately", completed, true);
+			if (yours.empty() && team.empty())
+				TextDisabledWrapped("No active pull requests.");
+		}
+		EndFlatCard();
+	}
+
 	std::string GUI_RedSquirrelAdoViews::StoryLabel(const std::string& branch, std::size_t maxTitle)
 	{
 		int story = StoryFromBranch(branch);
@@ -264,7 +377,10 @@ namespace redsquirrel
 					const MergeView* view = snapshot.FindPullRequest(pullRequestId);
 					ImGui::PushID(pullRequestId);
 					if (DrawNodePill(theme, ICON_FA_CODE_PULL_REQUEST "  Pull request !" + std::to_string(pullRequestId) + "##pr", Token::Accent) && openPullRequest)
+					{
+						openedItem = 0;   // leave the story page, or it stays in front of the Merge page
 						openPullRequest(view->pullRequest.sourceBranch);
+					}
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Open its merge page");
 					ImGui::PushTextWrapPos(0.0f);

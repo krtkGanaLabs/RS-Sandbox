@@ -119,37 +119,38 @@ namespace redsquirrel
 		return (PillWidth(theme, label.substr(0, label.find("##"))));
 	}
 
-	void DrawNodeRow(const RedSquirrelTheme& theme, Token tone, const char* stateIcon, const char* kindIcon, const std::string& name,
-		const std::string& detail, const std::string& right, Token rightTone)
+	bool DrawNodeRow(const RedSquirrelTheme& theme, Token tone, const char* stateIcon, const char* kindIcon, const std::string& name,
+		const std::string& detail, const std::string& right, Token rightTone, bool selected, bool twoLines)
 	{
-		const float height = RowHeight(theme);
+		const float band = RowHeight(theme);   // the first line's band: icons, name and chip on its middle
+		const float height = twoLines ? band + ImGui::GetTextLineHeight() + theme.metrics.Space(1) : band;
 		const float width = ImGui::GetContentRegionAvail().x;
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const ImVec2 max(min.x + width, min.y + height);
-		ImGui::PushID(name.c_str());
-		ImGui::Dummy(ImVec2(width, height));
+		// An invisible button labelled with the name: clickable, and findable by a UI script by its words.
+		const bool clicked = ImGui::InvisibleButton((name + "##node").c_str(), ImVec2((std::max)(width, 1.0f), height));
 		const bool hovered = ImGui::IsItemHovered();
-		ImGui::PopID();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		PillStyle style = TintedPill(theme, tone, hovered ? 0.14f : 0.08f);
+		PillStyle style = TintedPill(theme, selected ? Token::Accent : tone, selected ? 0.20f : hovered ? 0.14f : 0.08f);
 		style.outline = true;
 		style.surface = Token::Surface1;
 		DrawPillShape(drawList, theme, min, max, style, false, theme.metrics.Scaled(theme.metrics.radiusMedium));
 		const float pad = theme.metrics.Space(3);
-		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
+		const float textY = min.y + (band - ImGui::GetTextLineHeight()) * 0.5f;
 		float x = min.x + pad;
 		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(tone)), stateIcon);
 		x += ImGui::CalcTextSize(stateIcon).x + theme.metrics.Space(2);
 		if (kindIcon != nullptr)
 			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), kindIcon);
-		x += ImGui::GetFontSize() * 1.25f + theme.metrics.Space(1);   // the slot is kept without an icon, so every name starts in one column
+		if (kindIcon != nullptr || !twoLines)
+			x += ImGui::GetFontSize() * 1.25f + theme.metrics.Space(1);   // the slot is kept without an icon, so every name starts in one column
 		// The right chip first, so the name and the detail know how much room is left.
 		float rightStart = max.x - pad;
 		if (!right.empty())
 		{
 			const float chipWidth = PillWidth(theme, right) - theme.metrics.Space(2);
-			const float chipHeight = height - theme.metrics.Space(2) * 2.0f;
-			const ImVec2 chipMin(max.x - pad * 0.5f - chipWidth, min.y + (height - chipHeight) * 0.5f);
+			const float chipHeight = band - theme.metrics.Space(2) * 2.0f;
+			const ImVec2 chipMin(max.x - pad * 0.5f - chipWidth, min.y + (band - chipHeight) * 0.5f);
 			PillStyle chip = TintedPill(theme, rightTone, 0.18f);
 			chip.surface = Token::Surface1;
 			DrawPillShape(drawList, theme, chipMin, ImVec2(chipMin.x + chipWidth, chipMin.y + chipHeight), chip, false);
@@ -159,8 +160,17 @@ namespace redsquirrel
 		}
 		const std::string shownName = Fitted(name, rightStart - x);
 		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), shownName.c_str());
-		x += ImGui::CalcTextSize(shownName.c_str()).x + theme.metrics.Space(2);
 		bool cut = shownName != name;
+		if (twoLines)
+		{   // the detail on its own line under the name, the whole width
+			const std::string shownDetail = Fitted(detail, max.x - pad - x);
+			cut = cut || shownDetail != detail;
+			drawList->AddText(ImVec2(x, textY + ImGui::GetTextLineHeight() + theme.metrics.Space(1)), ToU32(theme.Get(Token::TextMuted)), shownDetail.c_str());
+			if (hovered && cut)
+				ImGui::SetTooltip("%s\n%s", name.c_str(), detail.c_str());
+			return clicked;
+		}
+		x += ImGui::CalcTextSize(shownName.c_str()).x + theme.metrics.Space(2);
 		if (!detail.empty() && rightStart - x > ImGui::GetFontSize() * 3.0f)
 		{
 			const std::string shownDetail = Fitted(detail, rightStart - x);
@@ -171,6 +181,7 @@ namespace redsquirrel
 			cut = cut || !detail.empty();
 		if (hovered && cut)
 			ImGui::SetTooltip("%s%s%s", name.c_str(), detail.empty() ? "" : " · ", detail.c_str());
+		return clicked;
 	}
 
 	Token WorkItemTone(const std::string& type)
@@ -361,7 +372,8 @@ namespace redsquirrel
 		const float avatar = ImGui::GetTextLineHeight() * 1.2f;
 		const float height = pad * 2.0f + line * 3.0f;
 		const ImVec2 at = ImGui::GetCursorScreenPos();
-		const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, height));
+		// Labelled "#1145 title" so a UI script can click a story by its number.
+		const bool clicked = ImGui::InvisibleButton(("#" + std::to_string(workItem.id) + " " + workItem.title + "##card").c_str(), ImVec2(width, height));
 		const bool hovered = ImGui::IsItemHovered();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 end(at.x + width, at.y + height);

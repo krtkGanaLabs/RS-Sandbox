@@ -360,8 +360,13 @@ namespace redsquirrel
 		ImGui::PopStyleVar();
 		if (mainOpen && adoPage != AdoPage::None)
 		{
-			if (ImGui::SmallButton(ICON_FA_ARROW_LEFT "  Branches"))
+			const bool back = ChipButton(theme, ICON_FA_ARROW_LEFT "  Branches");
+			ImGui::SameLine();
+			const bool toBoard = adoPage != AdoPage::Board && ChipButton(theme, ICON_FA_TABLE_COLUMNS "  Board");
+			if (back)
 				adoPage = AdoPage::None;
+			else if (toBoard)
+				adoPage = AdoPage::Board;
 			else if (adoPage == AdoPage::Board)
 				adoViews.DrawBoard(theme);
 			else
@@ -511,6 +516,25 @@ namespace redsquirrel
 				Review(picked);
 		}
 		EndFlatCard();
+		ImGui::Spacing();
+		// Mine and the team's pull requests from Azure DevOps (or the recorded demo): picking one opens its Merge page.
+		const float before = ImGui::GetCursorPosY();
+		adoViews.DrawPullRequestLanes(theme, adoPage == AdoPage::Merge ? adoBranch : std::string(), [this](const std::string& branch)
+		{
+			adoPage = AdoPage::Merge;
+			adoBranch = branch;
+		});
+		if (ImGui::GetCursorPosY() == before)
+		{   // no copy yet: say where they come from, and offer the recorded demo
+			if (BeginFlatCard(theme, "##prLanesEmpty"))
+			{
+				SectionTitle(theme, ICON_FA_CODE_PULL_REQUEST "  Pull requests");
+				TextDisabledWrapped("Azure DevOps pull requests show here after a Refresh. To see how it works:");
+				if (ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
+					ShowAdoDemo(false);
+			}
+			EndFlatCard();
+		}
 		ImGui::Spacing();
 		TextDisabledWrapped("Reviews");
 		if (reviews.empty() && building.empty())

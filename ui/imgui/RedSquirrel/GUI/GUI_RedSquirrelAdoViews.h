@@ -46,6 +46,11 @@ namespace redsquirrel
 		const std::string& DemoBranch() const;
 
 		void DrawMerge(const RedSquirrelTheme& theme, const std::string& branch);
+		// The PR side bar's lanes from the sync's copy: Yours (pull requests you opened) and Team (the others, with
+		// "you review" on the ones that name you), then the recently completed. Each is one node row; picking one
+		// gives its source branch. Nothing when there is no copy. selectedBranch: the row drawn as picked.
+		void DrawPullRequestLanes(const RedSquirrelTheme& theme, const std::string& selectedBranch,
+			const std::function<void(const std::string& branch)>& pick);
 		void DrawBoard(const RedSquirrelTheme& theme);
 
 	private:
