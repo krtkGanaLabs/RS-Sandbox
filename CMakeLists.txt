@@ -5,6 +5,15 @@
 # CMakeLists for building them alone; they are not part of this build.
 cmake_minimum_required(VERSION 3.20)
 project(RedSquirrel LANGUAGES C CXX)
+# A build folder keeps the library paths it found the first time. When the RedSquirrel folder is renamed or moved
+# (RedSquirrel_0.9.4 -> RedSquirrel_0.9.5), those paths point nowhere; forget them so they are found again.
+foreach(_remembered SQLITE_DIR REDSQUIRREL_THIRD_PARTY TINYXML2_FROM_HOST APACE_DIR GLFW_DIR IMGUI_DIR NLOHMANN_INCLUDE_DIR
+        GTEST_ROOT TESTBENCH_REPO_ROOT TESTBENCH_RSGUARD_DIR TESTBENCH_JSON_DIR TESTBENCH_GTEST_DIR)
+    if(DEFINED CACHE{${_remembered}} AND NOT "$CACHE{${_remembered}}" STREQUAL "" AND NOT EXISTS "$CACHE{${_remembered}}")
+        message(STATUS "RedSquirrel: ${_remembered}=$CACHE{${_remembered}} is gone; looking for it again")
+        unset(${_remembered} CACHE)
+    endif()
+endforeach()
 add_subdirectory(ui/imgui)
 
 # Visual Studio solutions (tools\solutions.cmd): F5 starts the app, not ALL_BUILD.
