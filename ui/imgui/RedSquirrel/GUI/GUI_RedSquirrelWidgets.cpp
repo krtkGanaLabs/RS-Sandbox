@@ -1146,19 +1146,17 @@ namespace redsquirrel
 		ImGui::PushID(id);
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size * 0.5f);
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
-		ImGui::BeginDisabled(!enabled);
+		// Always live, so it never looks dead: with an empty box the panel says what it is for and its choices wait.
 		const bool clicked = IconOnlyButton(ICON_FA_LAYER_GROUP, ImVec2(size, size));
-		ImGui::EndDisabled();
 		ImGui::PopStyleColor();
 		ImGui::PopStyleVar();
-		if (!enabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			ImGui::SetTooltip("Type an instruction first, then keep it as a header, a footer or a context card.");
-		if (enabled && clicked)
+		if (clicked)
 			ImGui::OpenPopup("##keepAs");
 		// Above the button, on its right edge: the composer sits at the bottom of its panel.
-		if (enabled && BeginHoverPanel("##keepAs", 0.0f, true, true, theme.metrics.Scaled(6.0f)))
+		if (BeginHoverPanel("##keepAs", 0.0f, true, true, theme.metrics.Scaled(6.0f)))
 		{
-			ImGui::TextDisabled("Keep this text as");
+			ImGui::TextDisabled("%s", enabled ? "Keep this text as" : "Type an instruction in the box, then keep it as");
+			ImGui::BeginDisabled(!enabled);
 			struct Choice
 			{
 				CardShape shape;
@@ -1192,6 +1190,7 @@ namespace redsquirrel
 				drawList->AddText(ImVec2(min.x + padding, min.y + theme.metrics.Scaled(6.0f) + ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)),
 					choice.detail);
 			}
+			ImGui::EndDisabled();
 			EndHoverPanel();
 		}
 		ImGui::PopID();
