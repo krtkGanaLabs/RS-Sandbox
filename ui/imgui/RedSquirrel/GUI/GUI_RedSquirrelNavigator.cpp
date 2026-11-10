@@ -600,7 +600,10 @@ namespace redsquirrel
 		const float width = ImGui::GetContentRegionAvail().x;
 		const float height = ImGui::GetFrameHeight();
 		const ImVec2 min = ImGui::GetCursorScreenPos();
-		const bool overLast = ImGui::IsMouseHoveringRect(workspaceMin, workspaceMax) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+		// While a control inside is held (the switch, a button) ImGui calls no window hovered; the panel must stay
+		// open through the click, or it starts closing on the press and the release lands outside the shrunk panel.
+		const bool overLast = ImGui::IsMouseHoveringRect(workspaceMin, workspaceMax) &&
+			ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 		// The popups open inside the panel's child window, so their ids are the child's: it records them below.
 		const bool keepOpen = overLast || workspacePopupOpen;
 		workspaceOpen += (keepOpen ? 1.0f : -1.0f) * ImGui::GetIO().DeltaTime * 7.0f;
@@ -1143,7 +1146,9 @@ namespace redsquirrel
 			return ("Reading documents" + since);
 		if (stage == "resolving")
 			return ("Linking calls" + since);
-		if (stage == "graph" || stage == "completed")
+		if (stage == "graph")
+			return ("Saving the links" + since);
+		if (stage == "completed")
 			return ("Saving" + since);
 		if (stage == "queued")
 			return "Waiting to start";
