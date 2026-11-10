@@ -164,7 +164,10 @@ namespace redsquirrel
 		chat.SetBackgroundTasks([this] { return BackgroundTasks(false); });
 		chat.SetOpenPicture([this](const std::string& kind, const std::string& target) { atlas.Explain(kind, target); });
 		chat.SetOpenDiff([this](const std::string& title, const std::vector<DiffFile>& files) { diffViewer.Show(title, files); });
-		chat.SetIndexBusy([this] { return (navigator.Index().running ? navigator.Index().Describe() : std::string()); });
+		// Asking waits while files are parsed and while links are written (the database is busy then); linking itself
+		// runs in memory, so questions are answered meanwhile, with a note that calls may still be missing.
+		chat.SetIndexBusy([this] { return (navigator.Index().running && navigator.Index().stage != "resolving" ? navigator.Index().Describe() : std::string()); });
+		chat.SetIndexNote([this] { return (navigator.Index().running && navigator.Index().stage == "resolving" ? navigator.Index().Describe() : std::string()); });
 		chat.SetConversationsChanged([this] {
 			navigator.RefreshConversations();
 			if (!gitRepoId.empty())
@@ -564,7 +567,8 @@ namespace redsquirrel
 		// wheel. ImGui has already scrolled one step for this frame's turn; the glide adds to it.
 		{
 			ImGuiWindow* hovered = GImGui->HoveredWindow;
-			if (io.MouseWheel != 0.0f && ours(hovered))
+			// Ctrl+wheel zooms a figure (it owns the wheel then): no glide for the page under it.
+			if (io.MouseWheel != 0.0f && !io.KeyCtrl && ours(hovered))
 			{
 				ImGuiWindow* target = hovered;
 				while (target != nullptr && target->ScrollMax.y <= 0.0f && (target->Flags & ImGuiWindowFlags_ChildWindow) != 0)
@@ -954,7 +958,18 @@ namespace redsquirrel
 			BuildDefaultLayout(dockspaceId);
 		}
 		// A panel alone in its place shows no tab: the side bar and the chat read as panels, not as tabs.
+		// In the theme's ground: a panel shown for the first time is hidden for one frame while ImGui sizes it, and the
+		// space under it must not flash in ImGui's own colours when switching places.
+		const RedSquirrelTheme& ground = theme->Current();
+		// The bright flash on switching places: a dock node whose window is hidden for a frame (a place shown for the
+		// first time) is painted in the node's last window colour, which ImGui starts as white. Start it as our ground.
+		for (int index = 0; index < GImGui->DockContext.Nodes.Data.Size; ++index)
+			if (auto* node = static_cast<ImGuiDockNode*>(GImGui->DockContext.Nodes.Data[index].val_p); node != nullptr && node->LastBgColor == IM_COL32_WHITE)
+				node->LastBgColor = ToU32(ground.Get(Token::Surface0));
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(ground.Get(Token::Surface0)));
+		ImGui::PushStyleColor(ImGuiCol_DockingEmptyBg, ToVec4(ground.Get(Token::Surface0)));
 		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(), ImGuiDockNodeFlags_AutoHideTabBar);
+		ImGui::PopStyleColor(2);
 #endif
 		DrawWindows();
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
