@@ -103,6 +103,12 @@ namespace redsquirrel
 			adoPage = AdoPage::Merge;
 			adoBranch = branch;
 		});
+		adoViews.SetShowInDiff([this](const std::string& relPath, int line)
+		{
+			view = 1;   // the Diff tab
+			adoPage = AdoPage::None;
+			diffJump = { relPath, line, ImGui::GetTime() };
+		});
 	}
 
 	void GUI_RedSquirrelReviewPanel::ShowAdoDemo(bool board)
@@ -806,6 +812,7 @@ namespace redsquirrel
 					}
 				return (2.0f * static_cast<float>(shared) / static_cast<float>(leftWords.size() + words(right).size()));
 			};
+			std::string currentFile;   // from "+++ b/<path>", for the rows that follow
 			const auto flush = [&]
 			{
 				const auto addRow = [&](const std::string* left, const std::string* right)
@@ -823,6 +830,7 @@ namespace redsquirrel
 						row.right = *right;
 						row.rightNumber = rightNumber++;
 					}
+					row.file = currentFile;
 					built.rows.push_back(std::move(row));
 				};
 				std::size_t next = 0;   // the first added line not placed yet
@@ -855,7 +863,13 @@ namespace redsquirrel
 			};
 			for (const std::string& line : Lines(patch))
 			{
-				if (line.rfind("diff --git", 0) == 0 || line.rfind("index ", 0) == 0 || line.rfind("+++", 0) == 0 || line.rfind("---", 0) == 0)
+				if (line.rfind("+++ ", 0) == 0)
+				{
+					flush();
+					currentFile = line.substr(line.rfind("+++ b/", 0) == 0 ? 6 : 4);   // "+++ b/motion/Axis.cpp"
+					continue;
+				}
+				if (line.rfind("diff --git", 0) == 0 || line.rfind("index ", 0) == 0 || line.rfind("---", 0) == 0)
 					continue;
 				if (line.rfind("@@", 0) == 0)
 				{
@@ -867,6 +881,7 @@ namespace redsquirrel
 					rightNumber = plus == std::string::npos ? 0 : std::atoi(line.c_str() + plus + 1);
 					SideRow row;
 					row.header = line;
+					row.file = currentFile;
 					built.rows.push_back(std::move(row));
 					continue;
 				}
@@ -884,6 +899,7 @@ namespace redsquirrel
 				}
 				flush();
 				SideRow row;
+				row.file = currentFile;
 				row.left = row.right = line.empty() ? std::string() : line.substr(1);
 				row.leftNumber = leftNumber++;
 				row.rightNumber = rightNumber++;
@@ -1046,6 +1062,18 @@ namespace redsquirrel
 				}
 				drawList->PopClipRect();
 			};
+			// The pull request's comment threads on the after side, from the stored Azure DevOps copy.
+			const auto markers = adoViews.Markers(diffHead);
+			if (diffJump.line > 0)
+			{
+				for (std::size_t index = 0; index < lanes.rows.size(); ++index)
+					if (lanes.rows[index].file == diffJump.file && lanes.rows[index].rightNumber == diffJump.line)
+					{
+						ImGui::SetScrollY((std::max)(0.0f, rowHeight * static_cast<float>(index) - ImGui::GetWindowHeight() * 0.3f));
+						break;
+					}
+				diffJump.line = -diffJump.line;   // scrolled once; the minus keeps the line for the outline
+			}
 			ImGuiListClipper clipper;
 			clipper.Begin(static_cast<int>(lanes.rows.size()), rowHeight);
 			while (clipper.Step())
@@ -1072,6 +1100,40 @@ namespace redsquirrel
 						drawSide(ImVec2(at.x + laneWidth + laneGap, at.y), row.right, row.rightKind == '\0' && row.right.empty() && row.leftKind == '-' ? 0 : row.rightNumber,
 							row.rightKind == '\0' && row.leftKind == '-' ? '\0' : (row.rightKind == '\0' ? ' ' : row.rightKind),
 							line < lanes.rightSpans.size() ? &lanes.rightSpans[line] : nullptr);
+						const ImVec2 right(at.x + laneWidth + laneGap, at.y);
+						if (diffJump.line < 0 && row.file == diffJump.file && row.rightNumber == -diffJump.line && ImGui::GetTime() - diffJump.at < 2.5)
+							drawList->AddRect(right, ImVec2(right.x + laneWidth, right.y + rowHeight), ToU32(theme.Get(Token::Accent)), 3.0f, 0, 2.0f);
+						if (const auto marked = markers.find({ row.file, row.rightNumber }); row.rightNumber > 0 && marked != markers.end())
+						{
+							// A speech bubble in the gutter, blue while a thread is active; a click opens it on the Merge page.
+							const bool open = std::any_of(marked->second.begin(), marked->second.end(), [](const ado::ThreadMarker& marker) { return marker.open; });
+							// At the lane's right edge on a small disc, so it never covers the line number or the code's start.
+							const float bubbleSize = rowHeight;
+							const ImVec2 bubble(right.x + laneWidth - bubbleSize - 4.0f, at.y);
+							ImGui::SetCursorScreenPos(bubble);
+							ImGui::PushID(index);
+							if (ImGui::InvisibleButton("##thread", ImVec2(bubbleSize, rowHeight)))
+							{
+								adoViews.FocusThread(marked->second.front().threadId);
+								view = 3;   // Merge
+							}
+							const bool hovered = ImGui::IsItemHovered();
+							ImGui::PopID();
+							const ImVec2 centre(bubble.x + bubbleSize * 0.5f, at.y + rowHeight * 0.5f);
+							drawList->AddCircleFilled(centre, bubbleSize * 0.5f, ToU32(theme.Get(Token::Surface1)), 20);
+							const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_COMMENT);
+							drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f),
+								ToU32(theme.Get(open ? Token::Info : Token::TextMuted)), ICON_FA_COMMENT);
+							if (hovered)
+							{
+								int comments = 0;
+								for (const ado::ThreadMarker& marker : marked->second)
+									comments += marker.comments;
+								ImGui::SetTooltip("%zu thread%s, %d comment%s here%s · open it", marked->second.size(), marked->second.size() == 1 ? "" : "s", comments,
+									comments == 1 ? "" : "s", open ? " (active)" : " (resolved)");
+							}
+							ImGui::SetCursorScreenPos(at);
+						}
 					}
 					ImGui::Dummy(ImVec2(width, rowHeight - ImGui::GetStyle().ItemSpacing.y));
 				}

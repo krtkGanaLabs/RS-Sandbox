@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "RedSquirrelAdo.h"
+#include "RedSquirrelAdoView.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelTheme.h"
 
@@ -27,6 +28,11 @@ namespace redsquirrel
 		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
 		void SetOpenPullRequest(std::function<void(const std::string& branch)> open) { openPullRequest = std::move(open); }
 		void SetCodeFont(ImFont* font) { codeFont = font; }
+		// A thread's "in the diff" link: the review panel switches to the diff and scrolls to the line.
+		void SetShowInDiff(std::function<void(const std::string& relPath, int line)> show) { showInDiff = std::move(show); }
+		// The diff's markers: the people's threads on each (file, line) of the branch's pull request.
+		std::map<std::pair<std::string, int>, std::vector<ado::ThreadMarker>> Markers(const std::string& branch);
+		void FocusThread(int threadId);   // from a diff marker: the Merge page scrolls to it and outlines it
 		void UseDemo(bool on);   // recorded APACE replies instead of the sync: the tour, and trying it without a network
 		const std::string& DemoBranch() const;
 
@@ -36,8 +42,7 @@ namespace redsquirrel
 	private:
 		std::shared_ptr<const ado::AdoSnapshot> Current();
 		bool DrawHeader(const RedSquirrelTheme& theme, const ado::AdoSnapshot& snapshot);   // false: nothing to show beneath
-		void DrawThread(const RedSquirrelTheme& theme, const ado::Thread& thread);
-		void DrawWorkItem(const RedSquirrelTheme& theme, const ado::WorkItem& workItem, bool full);
+		void DrawStory(const RedSquirrelTheme& theme, const ado::AdoSnapshot& snapshot, const ado::WorkItem& workItem);
 		const std::vector<MarkdownBlock>& Parsed(const std::string& markdown);
 
 		RedSquirrelCoreSession& session;
@@ -47,7 +52,10 @@ namespace redsquirrel
 		std::shared_ptr<const ado::AdoSnapshot> demo;
 		bool mineOnly = false;
 		bool showResolved = false;
-		int openedItem = 0;   // a story opened from the board
+		int openedItem = 0;   // a story opened from the board or from a pull request's work items
+		int focusedThread = 0;
+		bool scrollToFocus = false;
+		std::function<void(const std::string&, int)> showInDiff;
 		std::map<std::string, std::vector<MarkdownBlock>> parsed;
 	};
 }

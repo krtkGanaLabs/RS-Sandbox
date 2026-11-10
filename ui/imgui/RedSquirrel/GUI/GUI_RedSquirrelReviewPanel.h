@@ -110,6 +110,7 @@ namespace redsquirrel
 			int leftNumber = 0, rightNumber = 0;
 			char leftKind = ' ', rightKind = ' ';   // ' ' same, '-' gone, '+' came, '\0' no line on this side
 			std::string header;                     // a hunk's "@@ ... @@ where", spanning both sides
+			std::string file;                       // the changed file the row belongs to (repository-relative)
 		};
 		struct SideBySide
 		{
@@ -122,6 +123,13 @@ namespace redsquirrel
 		bool overlay = false;
 		ImVec2 overlayPosition{};
 		ImVec2 overlaySize{};
+		struct DiffJump
+		{
+			std::string file;
+			int line = 0;
+			double at = 0.0;   // when it was asked, for the short highlight
+		};
+		DiffJump diffJump;   // a thread's "in the diff": scroll the diff to this line once, then outline it a moment
 		std::string diffBase;   // the diff's sides are named after the branches: Before · master, After · feature/x
 		std::string diffHead;
 	};
