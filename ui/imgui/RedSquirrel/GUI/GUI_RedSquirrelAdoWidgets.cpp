@@ -62,14 +62,115 @@ namespace redsquirrel
 			return (tones[std::hash<std::string>{}(name) % (sizeof(tones) / sizeof(tones[0]))]);
 		}
 
-		// A small capsule in one tone, drawn as text in the flow.
+		// A capsule in one tone with a ring, like the graph's nodes; one control high so text beside it lines up.
 		void Pill(const RedSquirrelTheme& theme, const std::string& label, Token tone)
 		{
-			PillStyle style = TintedPill(theme, tone, 0.18f);
+			PillStyle style = TintedPill(theme, tone, 0.16f);
 			style.hoverLift = 0.0f;
-			style.height = ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
+			style.outline = true;
+			style.surface = Token::Surface1;
 			DrawPill(theme, (label + "##pill").c_str(), style);
 		}
+
+		float PillWidth(const RedSquirrelTheme& theme, const std::string& label)
+		{
+			return (ImGui::CalcTextSize(label.c_str()).x + theme.metrics.Space(3) * 2.0f);
+		}
+
+		// The text cut to a width with "..." at its end.
+		std::string Fitted(const std::string& text, float width)
+		{
+			if (ImGui::CalcTextSize(text.c_str()).x <= width)
+				return text;
+			std::string cut = text;
+			while (!cut.empty() && ImGui::CalcTextSize((cut + "...").c_str()).x > width)
+			{
+				cut.pop_back();
+				while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0) == 0x80)
+					cut.pop_back();   // never half a UTF-8 letter
+				if (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0x80) != 0)
+					cut.pop_back();
+			}
+			return (cut + "...");
+		}
+	}
+
+	bool DrawNodePill(const RedSquirrelTheme& theme, const std::string& label, Token tone, float maxWidth)
+	{
+		if (maxWidth > 0.0f && PillWidth(theme, label) > maxWidth)
+		{   // too long for its room: cut with "...", the whole label in the tooltip
+			const std::size_t idAt = label.find("##");
+			const std::string text = label.substr(0, idAt);
+			const std::string shown = Fitted(text, maxWidth - theme.metrics.Space(3) * 2.0f) + (idAt == std::string::npos ? "##" + text : label.substr(idAt));
+			const bool clicked = DrawNodePill(theme, shown, tone, 0.0f);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", text.c_str());
+			return clicked;
+		}
+		PillStyle style = TintedPill(theme, tone, 0.16f);
+		style.hoverLift = 0.08f;
+		style.outline = true;
+		style.surface = Token::Surface1;
+		return (DrawPill(theme, label.c_str(), style));
+	}
+
+	float NodePillWidth(const RedSquirrelTheme& theme, const std::string& label)
+	{
+		return (PillWidth(theme, label.substr(0, label.find("##"))));
+	}
+
+	void DrawNodeRow(const RedSquirrelTheme& theme, Token tone, const char* stateIcon, const char* kindIcon, const std::string& name,
+		const std::string& detail, const std::string& right, Token rightTone)
+	{
+		const float height = RowHeight(theme);
+		const float width = ImGui::GetContentRegionAvail().x;
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + width, min.y + height);
+		ImGui::PushID(name.c_str());
+		ImGui::Dummy(ImVec2(width, height));
+		const bool hovered = ImGui::IsItemHovered();
+		ImGui::PopID();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		PillStyle style = TintedPill(theme, tone, hovered ? 0.14f : 0.08f);
+		style.outline = true;
+		style.surface = Token::Surface1;
+		DrawPillShape(drawList, theme, min, max, style, false, theme.metrics.Scaled(theme.metrics.radiusMedium));
+		const float pad = theme.metrics.Space(3);
+		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
+		float x = min.x + pad;
+		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(tone)), stateIcon);
+		x += ImGui::CalcTextSize(stateIcon).x + theme.metrics.Space(2);
+		if (kindIcon != nullptr)
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), kindIcon);
+		x += ImGui::GetFontSize() * 1.25f + theme.metrics.Space(1);   // the slot is kept without an icon, so every name starts in one column
+		// The right chip first, so the name and the detail know how much room is left.
+		float rightStart = max.x - pad;
+		if (!right.empty())
+		{
+			const float chipWidth = PillWidth(theme, right) - theme.metrics.Space(2);
+			const float chipHeight = height - theme.metrics.Space(2) * 2.0f;
+			const ImVec2 chipMin(max.x - pad * 0.5f - chipWidth, min.y + (height - chipHeight) * 0.5f);
+			PillStyle chip = TintedPill(theme, rightTone, 0.18f);
+			chip.surface = Token::Surface1;
+			DrawPillShape(drawList, theme, chipMin, ImVec2(chipMin.x + chipWidth, chipMin.y + chipHeight), chip, false);
+			const ImVec2 rightSize = ImGui::CalcTextSize(right.c_str());
+			drawList->AddText(ImVec2(chipMin.x + (chipWidth - rightSize.x) * 0.5f, textY), ToU32(theme.Get(rightTone)), right.c_str());
+			rightStart = chipMin.x - theme.metrics.Space(2);
+		}
+		const std::string shownName = Fitted(name, rightStart - x);
+		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), shownName.c_str());
+		x += ImGui::CalcTextSize(shownName.c_str()).x + theme.metrics.Space(2);
+		bool cut = shownName != name;
+		if (!detail.empty() && rightStart - x > ImGui::GetFontSize() * 3.0f)
+		{
+			const std::string shownDetail = Fitted(detail, rightStart - x);
+			cut = cut || shownDetail != detail;
+			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), shownDetail.c_str());
+		}
+		else
+			cut = cut || !detail.empty();
+		if (hovered && cut)
+			ImGui::SetTooltip("%s%s%s", name.c_str(), detail.empty() ? "" : " · ", detail.c_str());
 	}
 
 	Token WorkItemTone(const std::string& type)
@@ -133,18 +234,21 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Set by %s: it completes once every policy passes.", pullRequest.autoCompleteBy.c_str());
 		}
-		// The branches as two code chips with an arrow, and who opened it.
-		const float avatar = ImGui::GetTextLineHeight() * 1.3f;
-		DrawAvatar(theme, pullRequest.createdBy, avatar);
+		// Who opened it, then the branches as two pills with an arrow: one row, every piece on the control's middle.
+		DrawAvatar(theme, pullRequest.createdBy, ImGui::GetFrameHeight());
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
-		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", pullRequest.createdBy.c_str());
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", pullRequest.createdBy.c_str());
+		ImGui::SameLine(0.0f, theme.metrics.Space(3));
+		const std::string target = std::string(ICON_FA_CODE_BRANCH "  ") + pullRequest.targetBranch + "##target";
+		const float arrow = ImGui::CalcTextSize(ICON_FA_ARROW_RIGHT).x + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+		DrawNodePill(theme, std::string(ICON_FA_CODE_BRANCH "  ") + pullRequest.sourceBranch + "##source", Token::SynFunction,
+			ImGui::GetContentRegionAvail().x - NodePillWidth(theme, target) - arrow);
 		ImGui::SameLine();
-		Pill(theme, std::string(ICON_FA_CODE_BRANCH "  ") + pullRequest.sourceBranch, Token::TextSecondary);
-		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
 		ImGui::TextDisabled(ICON_FA_ARROW_RIGHT);
 		ImGui::SameLine();
-		Pill(theme, std::string(ICON_FA_CODE_BRANCH "  ") + pullRequest.targetBranch, Token::TextSecondary);
+		DrawNodePill(theme, target, Token::SynFunction);
 		if (pullRequest.mergeStatus == "conflicts")
 		{
 			ImGui::SameLine();
@@ -159,7 +263,8 @@ namespace redsquirrel
 			TextDisabledWrapped("No reviewers yet.");
 			return;
 		}
-		const float avatar = ImGui::GetTextLineHeight() * 1.9f;
+		// One row each: the avatar with its vote badge, the name, and the vote as a pill at the right.
+		const float avatar = ImGui::GetFrameHeight();
 		for (std::size_t index = 0; index < pullRequest.reviewers.size(); ++index)
 		{
 			const Reviewer& reviewer = pullRequest.reviewers[index];
@@ -167,10 +272,12 @@ namespace redsquirrel
 			ImGui::PushID(static_cast<int>(index));
 			DrawAvatar(theme, reviewer.name, avatar, true, vote);
 			ImGui::SameLine();
-			ImGui::BeginGroup();
+			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(reviewer.name.c_str());
-			TextColoredWrapped(ToVec4(theme.Get(VoteTone(vote))), "%s%s", VoteLabel(vote), reviewer.required ? "  ·  required" : "");
-			ImGui::EndGroup();
+			const std::string voteText = std::string(VoteLabel(vote)) + (reviewer.required ? " · required" : "");
+			const float voteWidth = PillWidth(theme, voteText);
+			ImGui::SameLine((std::max)(ImGui::GetContentRegionMax().x - voteWidth, ImGui::GetCursorPosX() + theme.metrics.Space(2)));
+			Pill(theme, voteText, vote == VoteKind::None ? Token::TextMuted : VoteTone(vote));
 			ImGui::PopID();
 		}
 	}
@@ -181,15 +288,14 @@ namespace redsquirrel
 		const char* icon = kind == PolicyKind::Build ? ICON_FA_GEARS : kind == PolicyKind::Reviewers ? ICON_FA_USERS
 			: kind == PolicyKind::WorkItems ? ICON_FA_LINK : kind == PolicyKind::Comments ? ICON_FA_COMMENTS : ICON_FA_SHIELD_HALVED;
 		const ReadyState state = PolicyState(policy);
-		ImGui::TextColored(ToVec4(theme.Get(StateTone(state))), "%s", StateIcon(state));
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", icon);
-		ImGui::SameLine();
-		ImGui::TextUnformatted(policy.name.c_str());
-		ImGui::SameLine();
 		const std::string words = policy.status == "notApplicable" ? "not needed" : policy.status;
-		TextColoredWrapped(ToVec4(theme.Get(state == ReadyState::Ok ? Token::TextMuted : StateTone(state))), "%s%s", words.c_str(),
-			policy.blocking ? "  ·  required" : "  ·  optional");
+		DrawNodeRow(theme, StateTone(state), StateIcon(state), icon, policy.name, words, policy.blocking ? "required" : "optional",
+			policy.blocking ? Token::Warning : Token::TextMuted);
+	}
+
+	void DrawReadinessRow(const RedSquirrelTheme& theme, ReadyState state, const std::string& label, const std::string& detail)
+	{
+		DrawNodeRow(theme, StateTone(state), StateIcon(state), nullptr, label, detail, std::string(), Token::TextMuted);
 	}
 
 	void DrawThreadCard(const RedSquirrelTheme& theme, const Thread& thread, bool highlighted, const ThreadActions& actions)
@@ -259,14 +365,14 @@ namespace redsquirrel
 		const bool hovered = ImGui::IsItemHovered();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 end(at.x + width, at.y + height);
-		const float rounding = theme.metrics.Scaled(8.0f);
-		const Rgba ground = theme.Get(hovered ? Token::Surface2 : Token::Surface1);
+		// Shaped like a graph node: tinted by the item's type with a ring in it; mine wears the accent ring.
+		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
+		const Rgba typeTone = theme.Get(WorkItemTone(workItem.type));
+		const Rgba ground = Mix(theme.Get(Token::Surface1), typeTone, hovered ? 0.16f : 0.08f);
 		drawList->AddRectFilled(at, end, ToU32(ground), rounding);
-		drawList->AddRect(at, end, ToU32(theme.Get(mine ? Token::Accent : Token::Border)), rounding);
-		drawList->AddRectFilled(at, ImVec2(at.x + theme.metrics.Scaled(4.0f), end.y), ToU32(theme.Get(WorkItemTone(workItem.type))), rounding,
-			ImDrawFlags_RoundCornersLeft);
+		drawList->AddRect(at, end, ToU32(mine ? theme.Get(Token::Accent) : Mix(theme.Get(Token::Border), typeTone, 0.6f)), rounding, 0, mine ? 2.0f : 1.5f);
 		drawList->PushClipRect(at, ImVec2(end.x - pad * 0.5f, end.y), true);
-		const float left = at.x + pad + theme.metrics.Scaled(4.0f);
+		const float left = at.x + pad;
 		// Line 1: type and id, the PR badge on the right.
 		const std::string head = workItem.type + " " + std::to_string(workItem.id);
 		drawList->AddText(ImVec2(left, at.y + pad), ToU32(theme.Get(WorkItemTone(workItem.type))), head.c_str());
@@ -280,7 +386,8 @@ namespace redsquirrel
 			drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(5.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::Info)), badge.c_str());
 		}
 		// Line 2: the title, cut at the edge (the full one in the tooltip).
-		drawList->AddText(ImVec2(left, at.y + pad + line), ToU32(theme.Get(Token::Text)), workItem.title.c_str());
+		const std::string title = Fitted(workItem.title, end.x - pad - left);
+		drawList->AddText(ImVec2(left, at.y + pad + line), ToU32(theme.Get(Token::Text)), title.c_str());
 		// Line 3: state dot and state, priority, the assignee's avatar and name.
 		const float third = at.y + pad + line * 2.0f;
 		const float dot = ImGui::GetTextLineHeight() * 0.22f;
@@ -312,6 +419,7 @@ namespace redsquirrel
 			drawList->AddText(font, small, ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), ToU32(theme.Get(Token::Text)), initials.c_str());
 		}
 		drawList->PopClipRect();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));   // a gap between cards in a column
 		if (hovered)
 			ImGui::SetTooltip("%s\n%s", workItem.title.c_str(), activePullRequest > 0 ? "Open it; its pull request is one click further" : "Open it");
 		ImGui::PopID();
@@ -320,15 +428,26 @@ namespace redsquirrel
 
 	void DrawColumnHead(const RedSquirrelTheme& theme, const std::string& name, std::size_t count, float width)
 	{
+		// A pill the column's width with its name, and the count in a small pill of its own at the right.
 		const ImVec2 at = ImGui::GetCursorScreenPos();
 		const float height = ImGui::GetFrameHeight();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled(at, ImVec2(at.x + width, at.y + height), ToU32(theme.Get(Token::Surface1)), height * 0.5f);
+		PillStyle style = TintedPill(theme, Token::TextSecondary, 0.08f);
+		style.outline = true;
+		style.surface = Token::Surface1;
+		DrawPillShape(drawList, theme, at, ImVec2(at.x + width, at.y + height), style, false);
 		const float textY = at.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
-		drawList->AddText(ImVec2(at.x + theme.metrics.Scaled(12.0f), textY), ToU32(theme.Get(Token::Text)), name.c_str());
+		drawList->AddText(ImVec2(at.x + theme.metrics.Space(3), textY), ToU32(theme.Get(Token::Text)), name.c_str());
 		const std::string number = std::to_string(count);
 		const ImVec2 size = ImGui::CalcTextSize(number.c_str());
-		drawList->AddText(ImVec2(at.x + width - size.x - theme.metrics.Scaled(12.0f), textY), ToU32(theme.Get(Token::TextMuted)), number.c_str());
+		const float countHeight = height - theme.metrics.Space(1) * 2.0f;
+		const float countWidth = (std::max)(countHeight, size.x + theme.metrics.Space(2) * 2.0f);
+		const ImVec2 countMin(at.x + width - theme.metrics.Space(1) - countWidth, at.y + theme.metrics.Space(1));
+		PillStyle countStyle = TintedPill(theme, count > 0 ? Token::Info : Token::TextMuted, 0.22f);
+		countStyle.surface = Token::Surface1;
+		DrawPillShape(drawList, theme, countMin, ImVec2(countMin.x + countWidth, countMin.y + countHeight), countStyle, false);
+		drawList->AddText(ImVec2(countMin.x + (countWidth - size.x) * 0.5f, textY), ToU32(theme.Get(count > 0 ? Token::Info : Token::TextMuted)), number.c_str());
 		ImGui::Dummy(ImVec2(width, height));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 	}
 }

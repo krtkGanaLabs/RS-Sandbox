@@ -59,7 +59,10 @@ namespace redsquirrel
 			ImGui::PushID(index);
 			const bool isFile = evidence.find('/') != std::string::npos ||
 				(evidence.find('.') != std::string::npos && evidence.find("::") == std::string::npos);
-			if (ChipButton(theme, (std::string(isFile ? ICON_FA_FILE_CODE "  " : ICON_FA_CODE "  ") + evidence).c_str()))
+			PillStyle style = TintedPill(theme, isFile ? Token::Info : Token::SynFunction, 0.12f);   // the graph's node look
+			style.outline = true;
+			style.surface = Token::Surface1;
+			if (DrawPill(theme, (std::string(isFile ? ICON_FA_FILE_CODE "  " : ICON_FA_CODE "  ") + evidence).c_str(), style))
 			{
 				if (isFile && links.openFile)
 					links.openFile(evidence);
@@ -113,7 +116,7 @@ namespace redsquirrel
 			const std::string title = check.value("title", std::string());
 			// The story on one line with the draft button at its right; the title is cut to the room left.
 			const char* draftLabel = ICON_FA_PEN_TO_SQUARE "  Draft PR description";
-			const float draftWidth = onDraft ? ImGui::CalcTextSize(draftLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f : 0.0f;
+			const float draftWidth = onDraft ? ImGui::CalcTextSize(draftLabel).x + theme.metrics.Space(3) * 2.0f : 0.0f;
 			const float room = ImGui::GetContentRegionAvail().x - draftWidth - theme.metrics.Scaled(12.0f);
 			const float perLetter = (std::max)(ImGui::CalcTextSize("a").x, 1.0f);
 			ImGui::AlignTextToFramePadding();
@@ -123,7 +126,10 @@ namespace redsquirrel
 			if (onDraft)
 			{
 				ImGui::SameLine(ImGui::GetContentRegionMax().x - draftWidth);
-				if (ImGui::Button(draftLabel))
+				PillStyle draftStyle = TintedPill(theme, Token::Accent, 0.14f);
+				draftStyle.outline = true;
+				draftStyle.surface = Token::Surface1;
+				if (DrawPill(theme, draftLabel, draftStyle))
 					onDraft();
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("A title and description from the change and the story, without a model. Edit it, then copy it.");
@@ -139,27 +145,34 @@ namespace redsquirrel
 			TextDisabledWrapped("%d seen · %d partly · %d not seen · %d a person's call · evidence, not proof", counts[0], counts[1], counts[2], counts[3]);
 			ImGui::Spacing();
 
+			// Every state chip one width, so the requirements start in one column and their evidence sits under them.
+			float chipWidth = 0.0f;
+			for (const char* state : { "seen", "partly", "not seen", "a person's call" })
+				chipWidth = (std::max)(chipWidth, ImGui::CalcTextSize((std::string(StateIcon(state)) + "  " + state).c_str()).x);
+			chipWidth += theme.metrics.Space(3) * 2.0f;
+			const float column = chipWidth + ImGui::GetStyle().ItemSpacing.x;
 			int index = 0;
 			for (const Json& criterion : ArrayOf(check, "criteria"))
 			{
 				const std::string state = criterion.value("state", std::string());
 				ImGui::PushID(index++);
-				StatusChip(theme, (std::string(StateIcon(state)) + "  " + state).c_str(), StateTone(state));
-				const float chipHeight = ImGui::GetItemRectSize().y;
+				PillStyle chip = TintedPill(theme, StateTone(state), 0.18f);
+				chip.outline = true;
+				chip.surface = Token::Surface1;
+				chip.hoverLift = 0.0f;
+				DrawPill(theme, (std::string(StateIcon(state)) + "  " + state + "##state").c_str(), chip, chipWidth);
 				ImGui::SameLine();
-				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (chipHeight - ImGui::GetTextLineHeight()) * 0.5f);   // the text on the chip's middle
+				ImGui::AlignTextToFramePadding();
 				ImGui::PushTextWrapPos(0.0f);
 				ImGui::TextUnformatted(criterion.value("text", std::string()).c_str());   // the story's words, as written
 				ImGui::PopTextWrapPos();
+				ImGui::Indent(column);
 				if (const std::string from = criterion.value("from", std::string()); !from.empty() && from != "acceptance")
 					TextDisabledWrapped("from %s", from.c_str());
 				const Json& evidence = ArrayOf(criterion, "evidence");
 				if (!evidence.empty())
-				{
-					ImGui::Indent(theme.metrics.Scaled(12.0f));
 					ChipRow(theme, evidence, links, 1000 * index);
-					ImGui::Unindent(theme.metrics.Scaled(12.0f));
-				}
+				ImGui::Unindent(column);
 				ImGui::Spacing();
 				ImGui::PopID();
 			}

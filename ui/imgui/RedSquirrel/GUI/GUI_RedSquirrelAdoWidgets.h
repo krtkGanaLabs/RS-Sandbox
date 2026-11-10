@@ -27,6 +27,18 @@ namespace redsquirrel
 	// One policy: its kind's icon, name, state in words, and "required" for blocking ones.
 	void DrawPolicyRow(const RedSquirrelTheme& theme, const ado::Policy& policy);
 
+	// A pill shaped like a graph node (tinted, with a ring in its tone), one control high. True when clicked.
+	// maxWidth above 0: a longer label is cut with "..." and shown whole in the tooltip.
+	bool DrawNodePill(const RedSquirrelTheme& theme, const std::string& label, Token tone, float maxWidth = 0.0f);
+	float NodePillWidth(const RedSquirrelTheme& theme, const std::string& label);
+
+	// A check as one row shaped like a graph node: tinted by its state, the state's icon, the kind's icon, the name,
+	// the detail muted and cut to the room, a chip at the right ("required"). The whole text in a tooltip when cut.
+	void DrawNodeRow(const RedSquirrelTheme& theme, Token tone, const char* stateIcon, const char* kindIcon, const std::string& name,
+		const std::string& detail, const std::string& right, Token rightTone);
+	// A readiness item that is not a policy (merges cleanly, published) as the same row.
+	void DrawReadinessRow(const RedSquirrelTheme& theme, ado::ReadyState state, const std::string& label, const std::string& detail);
+
 	struct ThreadActions
 	{
 		std::function<void(const std::string& relPath, int line)> openFile;     // to the reader

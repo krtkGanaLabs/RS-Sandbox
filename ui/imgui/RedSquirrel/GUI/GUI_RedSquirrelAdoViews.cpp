@@ -106,8 +106,12 @@ namespace redsquirrel
 		{
 			StatusChip(theme, ICON_FA_CIRCLE_INFO "  Demo · recorded APACE replies", Token::Info);
 			ImGui::SameLine();
-			if (ImGui::SmallButton("Leave the demo"))
+			PillStyle leave = TintedPill(theme, Token::TextSecondary, 0.06f);
+			leave.outline = true;
+			leave.surface = Token::Surface1;
+			if (DrawPill(theme, ICON_FA_RIGHT_FROM_BRACKET "  Leave the demo", leave))
 				UseDemo(false);
+			ImGui::Spacing();
 			return true;
 		}
 		AdoSync* sync = session.Ado();
@@ -139,9 +143,18 @@ namespace redsquirrel
 		if (session.AdoHeldOffline() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Offline: nothing leaves this PC, so Azure DevOps is not read. Your choice comes back once connected.");
 		ImGui::SameLine();
-		ImGui::BeginDisabled(status.mode == AdoSyncMode::Off || status.syncing || !status.canFetch);
-		if (IconButton("##adoRefresh", ICON_FA_ROTATE, "Refresh from Azure DevOps now"))
-			sync->RefreshNow();
+		// Refresh reads once on the click, also with the sync off or held offline: the person asked for this one read.
+		ImGui::BeginDisabled(status.syncing || !status.canFetch);
+		const char* refreshTip = status.mode != AdoSyncMode::Off ? "Refresh from Azure DevOps now"
+			: session.AdoHeldOffline() ? "Offline: one read of Azure DevOps on this click; the sync stays off"
+			: "One read of Azure DevOps now; the sync stays off";
+		if (IconButton("##adoRefresh", ICON_FA_ROTATE, refreshTip))
+		{
+			if (status.mode == AdoSyncMode::Off)
+				session.RefreshAdoOnce();
+			else
+				sync->RefreshNow();
+		}
 		ImGui::EndDisabled();
 		if (status.error.find("signed out") != std::string::npos && status.mode != AdoSyncMode::Off)
 		{
@@ -193,7 +206,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAdoViews::DrawStory(const RedSquirrelTheme& theme, const AdoSnapshot& snapshot, const WorkItem& workItem)
 	{
-		if (Link(theme, "##backToBoard", ICON_FA_ARROW_LEFT "  Board"))
+		if (ChipButton(theme, ICON_FA_ARROW_LEFT "  Board##backToBoard"))
 		{
 			openedItem = 0;
 			return;
@@ -201,14 +214,16 @@ namespace redsquirrel
 		ImGui::Spacing();
 		TextColoredWrapped(ToVec4(theme.Get(WorkItemTone(workItem.type))), "%s %d", workItem.type.c_str(), workItem.id);
 		TitleText(theme, workItem.title.c_str());
-		StatusChip(theme, workItem.state.c_str(), workItem.state == "Closed" || workItem.state == "Done" ? Token::Success : Token::Info);
+		// The state, who has it, priority and iteration: one row on the control's middle.
+		DrawNodePill(theme, workItem.state + "##state", workItem.state == "Closed" || workItem.state == "Done" ? Token::Success : Token::Info);
+		ImGui::SameLine(0.0f, theme.metrics.Space(3));
+		DrawAvatar(theme, workItem.assignedTo.empty() ? "Unassigned" : workItem.assignedTo, ImGui::GetFrameHeight());
 		ImGui::SameLine();
-		const float avatar = ImGui::GetTextLineHeight() * 1.3f;
-		DrawAvatar(theme, workItem.assignedTo.empty() ? "Unassigned" : workItem.assignedTo, avatar);
-		ImGui::SameLine();
-		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s%s%s", workItem.assignedTo.empty() ? "Unassigned" : workItem.assignedTo.c_str(),
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s%s%s", workItem.assignedTo.empty() ? "Unassigned" : workItem.assignedTo.c_str(),
 			workItem.priority > 0 ? ("  ·  priority " + std::to_string(workItem.priority)).c_str() : "",
 			workItem.iterationPath.empty() ? "" : ("  ·  " + workItem.iterationPath).c_str());
+		ImGui::Spacing();
 
 		const StoryLinks links = LinksOf(snapshot, workItem);
 		const float room = ImGui::GetContentRegionAvail().x;
@@ -248,12 +263,22 @@ namespace redsquirrel
 				{
 					const MergeView* view = snapshot.FindPullRequest(pullRequestId);
 					ImGui::PushID(pullRequestId);
-					if (Link(theme, "##pr", (ICON_FA_CODE_PULL_REQUEST "  Pull request !" + std::to_string(pullRequestId)).c_str()) && openPullRequest)
+					if (DrawNodePill(theme, ICON_FA_CODE_PULL_REQUEST "  Pull request !" + std::to_string(pullRequestId) + "##pr", Token::Accent) && openPullRequest)
 						openPullRequest(view->pullRequest.sourceBranch);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Open its merge page");
 					ImGui::PushTextWrapPos(0.0f);
 					ImGui::TextUnformatted(view->pullRequest.title.c_str());
 					ImGui::PopTextWrapPos();
-					TextDisabledWrapped("%s → %s · active", view->pullRequest.sourceBranch.c_str(), view->pullRequest.targetBranch.c_str());
+					const std::string target = ICON_FA_CODE_BRANCH "  " + view->pullRequest.targetBranch + "##target";
+					const float arrow = ImGui::CalcTextSize(ICON_FA_ARROW_RIGHT).x + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+					DrawNodePill(theme, ICON_FA_CODE_BRANCH "  " + view->pullRequest.sourceBranch + "##source", Token::SynFunction,
+						ImGui::GetContentRegionAvail().x - NodePillWidth(theme, target) - arrow);
+					ImGui::SameLine();
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextDisabled(ICON_FA_ARROW_RIGHT);
+					ImGui::SameLine();
+					DrawNodePill(theme, target, Token::SynFunction);
 					ImGui::PopID();
 				}
 				for (const int pullRequestId : links.completedPullRequests)
@@ -334,13 +359,18 @@ namespace redsquirrel
 			for (const Thread& thread : view->threads)
 				if (!thread.system)
 					++(thread.IsOpen() ? open : resolved);
-			SectionTitle(theme, (ICON_FA_COMMENTS "  Comments · " + std::to_string(open) + " active, " + std::to_string(resolved) + " resolved").c_str());
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			ImGui::AlignTextToFramePadding();   // the title and the switch on one line
+			ImGui::Text(ICON_FA_COMMENTS "  Comments · %d active, %d resolved", open, resolved);
 			if (resolved > 0)
 			{
-				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize("Show resolved").x - ImGui::GetFrameHeight() * 2.4f);
+				// The switch and its words at the right of the title, on the title's line.
+				const float switchWidth = ImGui::GetFrameHeight() * 1.65f;
+				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize("Show resolved").x - switchWidth - ImGui::GetStyle().ItemSpacing.x);
 				Switch(theme, "##showResolved", &showResolved);
 				ImGui::SameLine();
-				TextDisabledWrapped("Show resolved");
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("Show resolved");
 			}
 			ThreadActions actions{ openFile, showInDiff };
 			for (const Thread* thread : VisibleThreads(*view, showResolved))
@@ -371,17 +401,7 @@ namespace redsquirrel
 				SectionTitle(theme, "Checks");
 				for (const ReadinessItem& item : view->readiness)
 					if (std::none_of(view->policies.begin(), view->policies.end(), [&item](const Policy& policy) { return policy.name == item.label; }))
-					{   // the policies get their own rows below, with their kind and whether they are required
-						ImGui::TextColored(ToVec4(theme.Get(item.state == ReadyState::Ok ? Token::Success : item.state == ReadyState::Blocked ? Token::Error : Token::Warning)),
-							"%s", item.state == ReadyState::Ok ? ICON_FA_CIRCLE_CHECK : item.state == ReadyState::Blocked ? ICON_FA_CIRCLE_XMARK : ICON_FA_CLOCK);
-						ImGui::SameLine();
-						ImGui::TextUnformatted(item.label.c_str());
-						if (!item.detail.empty())
-						{
-							ImGui::SameLine();
-							TextDisabledWrapped("%s", item.detail.c_str());
-						}
-					}
+						DrawReadinessRow(theme, item.state, item.label, item.detail);   // the policies get their own rows below
 				for (const Policy& policy : view->policies)
 					DrawPolicyRow(theme, policy);
 				if (view->policies.empty())
@@ -424,6 +444,7 @@ namespace redsquirrel
 
 		Switch(theme, "##mine", &mineOnly);
 		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
 		TextDisabledWrapped("Only mine%s · %s", snapshot->signedInAs.empty() ? "" : (" (" + snapshot->signedInAs + ")").c_str(), snapshot->team.c_str());
 		if (!snapshot->boardError.empty())
 			Banner(theme, Token::Warning, "Board", (snapshot->boardError + " · set ado_team in Settings").c_str());
