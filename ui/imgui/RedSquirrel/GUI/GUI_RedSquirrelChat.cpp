@@ -617,7 +617,7 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", text);
 		};
 		if (repoId.empty())
-			centred("Open a project to start: Files, then the project picker.");
+			centred("Open a folder (top left) to start: RedSquirrel indexes it on this PC.");
 		else if (entries.empty())
 		{
 			// The chat's first view: a title and questions made from what was open last, one click to put in the box.
