@@ -77,9 +77,14 @@ if(NOT IMGUI_DIR OR NOT EXISTS "${IMGUI_DIR}/imgui.cpp")
         "  cmake -B build -DIMGUI_DIR=${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
 endif()
 
-if(NOT EXISTS "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
+# The GLFW and OpenGL 3 backends: in backends/ in an ImGui checkout, next to imgui.cpp in APACE's copy.
+if(EXISTS "${IMGUI_DIR}/backends/imgui_impl_glfw.cpp")
+    set(IMGUI_BACKENDS_DIR "${IMGUI_DIR}/backends")
+elseif(EXISTS "${IMGUI_DIR}/imgui_impl_glfw.cpp")
+    set(IMGUI_BACKENDS_DIR "${IMGUI_DIR}")
+else()
     message(FATAL_ERROR
-        "IMGUI_DIR=${IMGUI_DIR} has no backends/ directory. "
+        "IMGUI_DIR=${IMGUI_DIR} has no imgui_impl_glfw.cpp, neither in backends/ nor next to imgui.cpp. "
         "Point it at the root of the ImGui repository, not at a subfolder.")
 endif()
 
@@ -214,8 +219,8 @@ set(REDSQUIRREL_IMGUI_SOURCES
     "${IMGUI_DIR}/imgui_draw.cpp"
     "${IMGUI_DIR}/imgui_tables.cpp"
     "${IMGUI_DIR}/imgui_widgets.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_glfw.cpp"
-    "${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
+    "${IMGUI_BACKENDS_DIR}/imgui_impl_glfw.cpp"
+    "${IMGUI_BACKENDS_DIR}/imgui_impl_opengl3.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform/RedSquirrelAppWindow.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform/RedSquirrelPng.cpp"
 )
@@ -227,7 +232,7 @@ endif()
 add_executable(RedSquirrelApp WIN32 main.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
 add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
 foreach(target RedSquirrelApp RedSquirrelHostStub)
-    target_include_directories(${target} PRIVATE "${IMGUI_DIR}/backends")
+    target_include_directories(${target} PRIVATE "${IMGUI_BACKENDS_DIR}")
     target_link_libraries(${target} PRIVATE RedSquirrelUI glfw OpenGL::GL)
     if(APPLE)
         target_compile_definitions(${target} PRIVATE GL_SILENCE_DEPRECATION)
