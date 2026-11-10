@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <vector>
 
-#include "DreyFeed.h"
+#include "Drey/DreyFeed.h"
 #include "GUI_RedSquirrelPictureFile.h"
 #include "imgui_internal.h"   // RegisterUserTexture
 #else
