@@ -81,13 +81,13 @@ namespace redsquirrel
 			Banner(theme, Token::Warning, "Not checked out", ("The branch's head is not what is checked out (" + changeSet.value("checkedOut", std::string()) +
 				"). Callers of removed or renamed symbols come from the checked-out tree; check out the branch for the head's own callers.").c_str());
 		SectionTitle(theme, "Changes");
-		ImGui::SameLine();
 		TextDisabledWrapped("%zu symbols, compared symbol by symbol: moving or re-indenting is not a change", symbols.size());
 
 		const float spacing = ImGui::GetStyle().ItemSpacing.x;
 		const float available = ImGui::GetContentRegionAvail().x;
 		const float minWidth = theme.metrics.Scaled(280.0f);
-		const int columns = (std::max)(1, static_cast<int>((available + spacing) / (minWidth + spacing)));
+		// As many columns as fit, but no more than there are cards: two changes take the width between them.
+		const int columns = (std::max)(1, (std::min)(static_cast<int>(symbols.size()), static_cast<int>((available + spacing) / (minWidth + spacing))));
 		const float cardWidth = (available - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 
 		for (std::size_t index = 0; index < symbols.size(); ++index)

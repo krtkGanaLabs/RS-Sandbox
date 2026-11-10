@@ -244,7 +244,8 @@ namespace redsquirrel
 					tags += "  #" + tag.get<std::string>();
 				ImGui::BulletText("%s", test.value("name", std::string()).c_str());
 				ImGui::SameLine();
-				TextDisabledWrapped("%d steps%s", test.value("steps", 0), tags.c_str());
+				const int steps = test.value("steps", 0);
+				TextDisabledWrapped("%d %s%s", steps, steps == 1 ? "step" : "steps", tags.c_str());
 			}
 		}
 		EndFlatCard();
