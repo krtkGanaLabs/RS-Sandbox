@@ -15,6 +15,7 @@
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelAtlasCommands.h"
+#include "RedSquirrelStoryCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -88,6 +89,7 @@ namespace redsquirrel
 			return quick ? quick->CommitMessage(summary, files) : CommitMessage(summary, files);
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
+		AddStoryCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence });   // a branch against its story
 		AddAtlasCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");   // the notebook line runs flows too
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
@@ -122,6 +124,7 @@ namespace redsquirrel
 		agentTools.push_back("explain_view");   // the short text of a picture; the chat draws the picture itself
 		agentTools.push_back("review_changes");   // the Review flow's first step: the branch read without a model
 		agentTools.push_back("change_set");       // the branch symbol by symbol, with callers and tests
+		agentTools.insert(agentTools.end(), StoryCommandNames().begin(), StoryCommandNames().end());   // the branch against its story, and a PR draft
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		agentTools.push_back("test_list");        // the suites and whether they are approved; agents never approve or run
 		agentTools.push_back("test_stats");

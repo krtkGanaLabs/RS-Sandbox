@@ -89,6 +89,7 @@ add_library(RSCore STATIC
     Command/RedSquirrelAtlasCommands.cpp Command/RedSquirrelFlowCommands.cpp
     Command/RedSquirrelCommand.cpp
     Command/RedSquirrelCommandRegistry.cpp
+    Command/RedSquirrelStoryCommands.cpp
     Common/RedSquirrelBase64.cpp
     Common/RedSquirrelHash.cpp
     Common/RedSquirrelIds.cpp
