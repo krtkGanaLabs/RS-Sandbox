@@ -142,6 +142,28 @@ namespace redsquirrel
       { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "chat", "Who calls ${symbol}?"], "exitCode": 2, "expect": "offline|no model" } ] }
   ]
 })json" },
+			{ "offline-check", R"json({
+  "format": "rs-testsuite/1",
+  "name": "offline-check",
+  "session": "Shared · any C++ repository",
+  "description": "Offline means nothing leaves this PC and everything still answers from the index: the mode is offline, no model runs, Azure DevOps is not read, and search, callers, the Atlas and reviews work.",
+  "tags": ["shared", "offline"],
+  "variables": { "rs": "rs", "symbol": "main" },
+  "tests": [
+    { "name": "the mode is offline", "tags": ["offline"], "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "settings"], "expect": "model_mode = offline" } ] },
+    { "name": "no model runs", "tags": ["offline"], "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "chat", "Who calls ${symbol}?"], "exitCode": 2, "expect": "offline|no model" } ] },
+    { "name": "Azure DevOps answers only from the stored copy", "tags": ["offline"], "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "ado_status"], "reject": "https?://" } ] },
+    { "name": "questions answer from the index", "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "ask", "where is ${symbol}"], "expect": "[A-Za-z]" },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "search_symbols", "${symbol}"], "reject": "No symbols found" },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "explain_view", "module_map"], "expect": "[A-Za-z]" } ] },
+    { "name": "a review is built without a model", "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "change_set", "base=HEAD~1", "format=markdown"], "exitCode": null, "reject": "model" } ] }
+  ]
+})json" },
 			{ "gtest-binary", R"json({
   "format": "rs-testsuite/1",
   "name": "gtest-binary",
