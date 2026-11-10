@@ -596,12 +596,12 @@ namespace redsquirrel
 					// Step through the changed functions without leaving the diff.
 					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 2.0f - ImGui::GetStyle().ItemSpacing.x);
 					ImGui::BeginDisabled(selectedFunction == 0);
-					if (ImGui::Button(ICON_FA_CHEVRON_LEFT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
+					if (IconOnlyButton(ICON_FA_CHEVRON_LEFT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 						--selectedFunction;
 					ImGui::EndDisabled();
 					ImGui::SameLine();
 					ImGui::BeginDisabled(selectedFunction + 1 >= static_cast<int>(functions.size()));
-					if (ImGui::Button(ICON_FA_CHEVRON_RIGHT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
+					if (IconOnlyButton(ICON_FA_CHEVRON_RIGHT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 						++selectedFunction;
 					ImGui::EndDisabled();
 				}

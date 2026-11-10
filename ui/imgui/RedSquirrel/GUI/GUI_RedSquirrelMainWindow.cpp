@@ -773,7 +773,7 @@ namespace redsquirrel
 					+ (row.lastIndexed.size() < 16 ? std::string() : " · indexed " + row.lastIndexed.substr(0, 10) + " " + row.lastIndexed.substr(11, 5)),
 					row.id == navigator.RepositoryId() });
 			HomeActions actions;
-			actions.find = [this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); };
+			actions.find = [this](const std::string& name) { ShowPlace(0); atlas.Open("find", name); };   // every match, to pick from
 			actions.openRepository = [this](const std::string& id) { navigator.Open(id); ShowPlace(0); };
 			actions.openKey = [this](const std::string& key) { OpenKey(key); };
 			actions.openPlace = [this](int place) { ShowPlace(place); };
@@ -1057,10 +1057,15 @@ namespace redsquirrel
 		{
 			const float button = GridUnit(look) * 5.0f;   // 20 px, a corner switch
 			ImGui::SetCursorScreenPos(ImVec2(slotTop.x + slot.x - button - look.metrics.Scaled(6.0f), slotTop.y + (slot.y - button) * 0.5f));
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-			if (ImGui::Button(pill ? ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER "##grow" : ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER "##shrink", ImVec2(button, button)))
+			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(look.Get(Token::Surface1)));
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(look.Get(Token::TextMuted)));
+			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, button * 0.5f);
+			ImGui::SetWindowFontScale(0.8f);   // a small glyph in a small round switch, centred
+			if (IconOnlyButton(pill ? ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER "##grow" : ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER "##shrink", ImVec2(button, button)))
 				RedSquirrelCapabilities::SetSetting("companion", pill ? "full" : "pill");
-			ImGui::PopStyleColor();
+			ImGui::SetWindowFontScale(1.0f);
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor(2);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip(pill ? "Show the squirrel" : "Make the squirrel a small pill");
 		}

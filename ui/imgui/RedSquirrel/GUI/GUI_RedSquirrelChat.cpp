@@ -552,8 +552,10 @@ namespace redsquirrel
 		const bool hasContext = !pinnedFiles.empty() || !workingFiles.empty();
 		const float spacing = ImGui::GetStyle().ItemSpacing.y;
 		const float composerHeight = ImGui::GetTextLineHeight() * 3.0f + ImGui::GetFrameHeight() + theme.metrics.Space(3) * 3 + paletteHeight;
-		const float statusHeight = settings.Appearance().showMascot ? ImGui::GetFrameHeight() * 1.8f : ImGui::GetFrameHeight();
-		const float footerHeight = composerHeight + statusHeight + spacing * 3 + (hasContext ? ImGui::GetFrameHeightWithSpacing() : 0.0f)
+		// Under the messages: the composer card, and above it the Try again pill and the context chips when there are any.
+		// Nothing goes below the card (the squirrel lives in the companion), so it sits on the window's bottom padding.
+		const float pillsHeight = canTryAgain && !timeline.IsBusy() ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
+		const float footerHeight = composerHeight + pillsHeight + spacing + (hasContext ? ImGui::GetFrameHeightWithSpacing() : 0.0f)
 			+ (backgroundTasks && !backgroundTasks().empty() ? ImGui::GetFrameHeightWithSpacing() : 0.0f);
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))
 			DrawMessages(theme);
@@ -1218,7 +1220,7 @@ namespace redsquirrel
 			ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (buttonSize - ImGui::GetFrameHeight()) * 0.5f);
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, buttonSize * 0.5f);
 			ImGui::BeginDisabled(pauseAsked || stopping);
-			if (ImGui::Button(ICON_FA_PAUSE "##pauseAfterStep", ImVec2(buttonSize, buttonSize)) && session.IsOpen()
+			if (IconOnlyButton(ICON_FA_PAUSE "##pauseAfterStep", ImVec2(buttonSize, buttonSize)) && session.IsOpen()
 				&& session.Chat().PauseAfterStep(conversationId))
 				pauseAsked = true;
 			ImGui::EndDisabled();
@@ -1259,7 +1261,7 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
 		ImGui::BeginDisabled(repoId.empty() || stopping);
-		const bool clicked = ImGui::Button(busy ? ICON_FA_STOP : ICON_FA_PAPER_PLANE, ImVec2(buttonSize, buttonSize));
+		const bool clicked = IconOnlyButton(busy ? ICON_FA_STOP : ICON_FA_PAPER_PLANE, ImVec2(buttonSize, buttonSize));
 		ImGui::EndDisabled();
 		ImGui::PopStyleColor(3);
 		ImGui::PopStyleVar();

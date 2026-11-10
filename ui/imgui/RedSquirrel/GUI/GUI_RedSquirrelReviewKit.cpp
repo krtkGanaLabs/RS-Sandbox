@@ -3,6 +3,7 @@
 #include "RedSquirrelStoryCheck.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <array>
 #include <fstream>
 #include <map>
@@ -34,12 +35,23 @@ namespace redsquirrel
 		{
 			ImGui::BeginDisabled(!enabled);
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme.metrics.Scaled(8.0f));
-			const bool pressed = ImGui::Button((std::string(icon) + "##" + id).c_str(), ImVec2(ImGui::GetFrameHeight() * 1.15f, ImGui::GetFrameHeight()));
+			const bool pressed = IconOnlyButton((std::string(icon) + "##" + id).c_str(), ImVec2(ImGui::GetFrameHeight() * 1.15f, ImGui::GetFrameHeight()));
 			ImGui::PopStyleVar();
 			ImGui::EndDisabled();
 			if (tooltip != nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("%s", tooltip);
 			return pressed;
+		}
+
+		// "≈ 700 tokens", "≈ 2.7K tokens": one measure everywhere (tokens are what an agent counts), not bytes beside tokens.
+		std::string TokenLabel(std::size_t bytes)
+		{
+			const std::size_t tokens = TokensFor(bytes);
+			if (tokens < 1000)
+				return ("≈ " + std::to_string(tokens < 100 ? tokens : (tokens + 5) / 10 * 10) + " tokens");
+			char text[32];
+			std::snprintf(text, sizeof(text), "≈ %.1fK tokens", static_cast<double>(tokens) / 1000.0);
+			return text;
 		}
 
 		std::string Lower(std::string text)
@@ -212,7 +224,7 @@ namespace redsquirrel
 		const bool inContext = work.HasContextCard(key);
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(inContext ? Mix(theme.Get(Token::Surface2), theme.Get(ContextTone()), 0.45f) : theme.Get(Token::Surface2)));
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(inContext ? Token::Text : ContextTone())));
-		const bool clicked = ImGui::Button((std::string(ICON_FA_LAYER_GROUP) + std::string(id)).c_str(), ImVec2(ImGui::GetFrameHeight(), 0.0f));
+		const bool clicked = IconOnlyButton((std::string(ICON_FA_LAYER_GROUP) + std::string(id)).c_str(), ImVec2(ImGui::GetFrameHeight(), 0.0f));
 		ImGui::PopStyleColor(2);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip(inContext ? "In every brief as context. Click to take it out." : "Add this page to every brief as context (Memory, Your cards)");
@@ -238,14 +250,15 @@ namespace redsquirrel
 		if (known == sizes.end())
 			known = sizes.emplace(cacheKey, std::make_pair(make(false, true).size(), make(true, true).size())).first;
 		ImGui::PushID(id);
-		const std::string label = ICON_FA_CLIPBOARD "  Copy for agent " + SizeLabel(known->second.first);
+		const std::string label = ICON_FA_CLIPBOARD "  Copy for agent  " + TokenLabel(known->second.first);
 		const bool openPopover = StatusChip(theme, label.c_str(), Token::Accent);
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("About %zu tokens. Copies a brief any agent or colleague can read; nothing is sent from here.",
-				TokensFor(known->second.first));
+			ImGui::SetTooltip("Copies a brief any agent or colleague can read (%s). Nothing is sent from here.", SizeLabel(known->second.first).c_str());
 		if (openPopover)
 			ImGui::OpenPopup("##agentCopy");
 		bool copied = false;
+		const float popoverWidth = theme.metrics.Scaled(420.0f);
+		ImGui::SetNextWindowSizeConstraints(ImVec2(popoverWidth, 0.0f), ImVec2(popoverWidth, FLT_MAX));
 		if (ImGui::BeginPopup("##agentCopy"))
 		{
 			static int size = 0;
@@ -254,15 +267,15 @@ namespace redsquirrel
 			SegmentedControl(theme, "##briefSize", sizeLabels, 2, &size);
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
-			TextDisabledWrapped("%s · about %zu tokens", SizeLabel(size == 1 ? known->second.second : known->second.first).c_str(),
-				TokensFor(size == 1 ? known->second.second : known->second.first));
+			const std::size_t bytes = size == 1 ? known->second.second : known->second.first;
+			TextDisabledWrapped("%s  (%s)", TokenLabel(bytes).c_str(), SizeLabel(bytes).c_str());
+			TextDisabledWrapped(size == 1 ? "Full: everything RedSquirrel found, every caller and file."
+				: "Small: the task and the most important findings.");
 			ImGui::Spacing();
-			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + theme.metrics.Scaled(340.0f));
-			if (SwitchRow(theme, "##askPage", "Ask for an Atlas page back",
-					askPage ? "The agent answers with one Markdown page; Import page opens it in the Atlas."
-							: "A plain brief: the task and what RedSquirrel found, nothing more.", &askPage))
+			if (SwitchRow(theme, "##askPage", "Ask the agent for an Atlas page",
+					askPage ? "The brief asks for the answer as one Markdown page. Import page then opens that answer in the Atlas."
+							: "A plain brief: the task and what RedSquirrel found.", &askPage))
 				RedSquirrelCapabilities::SetSetting("brief_asks_page", askPage ? "on" : "off");
-			ImGui::PopTextWrapPos();
 			ImGui::Spacing();
 			if (ImGui::Button(ICON_FA_COPY "  Copy"))
 			{

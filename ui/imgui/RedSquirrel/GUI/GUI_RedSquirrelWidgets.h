@@ -17,6 +17,9 @@ namespace redsquirrel
 	void StatusDot(const RedSquirrelTheme& theme, StatusState state, const char* tooltip);
 
 	// Icon-only button (Font Awesome glyph). The tooltip names what it does.
+	// A button whose label is only an icon: no side padding, so a square button smaller than icon + padding still
+	// centres the icon (ImGui otherwise starts the label at the padding and pushes it off-centre).
+	bool IconOnlyButton(const char* label, const ImVec2& size);
 	bool IconButton(const char* id, const char* icon, const char* tooltip);
 
 	// Rounded gradient pill with text; breathes while `busy`.

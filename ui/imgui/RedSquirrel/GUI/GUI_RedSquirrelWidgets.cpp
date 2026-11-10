@@ -39,10 +39,19 @@ namespace redsquirrel
 		drawList->AddCircleFilled(center, radius, Pulsed(color, surface, pulse));
 	}
 
+	bool IconOnlyButton(const char* label, const ImVec2& size)
+	{
+		// A given height centres the icon in it; height 0 keeps the vertical padding that sets a control's height.
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, size.y > 0.0f ? 0.0f : ImGui::GetStyle().FramePadding.y));
+		const bool pressed = ImGui::Button(label, size);
+		ImGui::PopStyleVar();
+		return pressed;
+	}
+
 	bool IconButton(const char* id, const char* icon, const char* tooltip)
 	{
 		ImGui::PushID(id);
-		const bool pressed = ImGui::Button(icon, ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));   // square, one control high
+		const bool pressed = IconOnlyButton(icon, ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));   // square, one control high
 		if (tooltip != nullptr && ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", tooltip);
 		ImGui::PopID();
@@ -177,13 +186,25 @@ namespace redsquirrel
 		{
 			return (ImGui::GetCurrentWindow()->DC.TextWrapPos < 0.0f);
 		}
+
+		// Where wrapped text breaks. In a window that sizes itself to its content (popups, tooltips, menus) the
+		// window edge is whatever the widest item so far made it, so text wrapped there comes out a word or a letter
+		// per line: it breaks at a readable width instead, and the window grows to that.
+		float WrapPosition()
+		{
+			const ImGuiWindow* window = ImGui::GetCurrentWindow();
+			if ((window->Flags & ImGuiWindowFlags_AlwaysAutoResize) == 0)
+				return 0.0f;
+			const float readable = ImGui::GetFontSize() * 24.0f;
+			return (ImGui::GetCursorPosX() + (std::max)(readable, window->ContentSize.x - ImGui::GetCursorPosX()));
+		}
 	}
 
 	void TextDisabledWrapped(const char* format, ...)
 	{
 		const bool wrap = NeedsWrap();
 		if (wrap)
-			ImGui::PushTextWrapPos(0.0f);
+			ImGui::PushTextWrapPos(WrapPosition());
 		va_list arguments;
 		va_start(arguments, format);
 		ImGui::TextDisabledV(format, arguments);
@@ -196,7 +217,7 @@ namespace redsquirrel
 	{
 		const bool wrap = NeedsWrap();
 		if (wrap)
-			ImGui::PushTextWrapPos(0.0f);
+			ImGui::PushTextWrapPos(WrapPosition());
 		va_list arguments;
 		va_start(arguments, format);
 		ImGui::TextColoredV(colour, format, arguments);
@@ -1050,9 +1071,28 @@ namespace redsquirrel
 				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", card.badge.c_str());
 			if (!card.text.empty())
 			{
+				// At most six lines, cut at a word with "...": one long card no longer stretches its whole row.
+				const std::string plain = PlainCardText(card.text);
+				const float perLetter = (std::max)(ImGui::CalcTextSize("abcdefghijklmnopqrstuvwxyz").x / 26.0f, 1.0f);
+				const std::size_t limit = static_cast<std::size_t>((width - pad * 2.0f) / perLetter * 6.0f * 0.92f);
+				std::string shown = plain;
+				if (shown.size() > limit)
+				{
+					const std::size_t space = shown.rfind(' ', limit);
+					shown = shown.substr(0, space == std::string::npos || space < limit / 2 ? limit : space) + " ...";
+				}
 				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
-				ImGui::TextWrapped("%s", PlainCardText(card.text).c_str());
+				ImGui::TextWrapped("%s", shown.c_str());
 				ImGui::PopStyleColor();
+				if (shown.size() != plain.size() && ImGui::IsItemHovered())
+				{
+					ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(420.0f), 0.0f));
+					if (ImGui::BeginTooltip())
+					{
+						ImGui::TextWrapped("%s", plain.c_str());
+						ImGui::EndTooltip();
+					}
+				}
 			}
 			if (!card.extra.empty())
 				ImGui::TextDisabled("%s", card.extra.c_str());
@@ -1099,7 +1139,7 @@ namespace redsquirrel
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size * 0.5f);
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
 		ImGui::BeginDisabled(!enabled);
-		const bool clicked = ImGui::Button(ICON_FA_LAYER_GROUP, ImVec2(size, size));
+		const bool clicked = IconOnlyButton(ICON_FA_LAYER_GROUP, ImVec2(size, size));
 		ImGui::EndDisabled();
 		ImGui::PopStyleColor();
 		ImGui::PopStyleVar();

@@ -12,6 +12,7 @@
 #include <map>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
 
 namespace redsquirrel
 {
@@ -54,28 +55,28 @@ namespace redsquirrel
 
 		void Fit(const GraphFigure& figure, GraphView& view, ImVec2 size)
 		{
+			// The drawing's bounds, boxes included.
 			float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
 			for (size_t index = 0; index < figure.nodes.size(); ++index)
 			{
 				const GraphNode& node = figure.nodes[index];
-				minX = index == 0 ? node.x : (std::min)(minX, node.x);
-				maxX = index == 0 ? node.x : (std::max)(maxX, node.x);
-				minY = index == 0 ? node.y : (std::min)(minY, node.y);
-				maxY = index == 0 ? node.y : (std::max)(maxY, node.y);
+				const ImVec2 half = NodeHalfSize(node);
+				minX = index == 0 ? node.x - half.x : (std::min)(minX, node.x - half.x);
+				maxX = index == 0 ? node.x + half.x : (std::max)(maxX, node.x + half.x);
+				minY = index == 0 ? node.y - half.y : (std::min)(minY, node.y - half.y);
+				maxY = index == 0 ? node.y + half.y : (std::max)(maxY, node.y + half.y);
 			}
-			view.zoom = std::clamp((std::min)(size.x / (maxX - minX + 240.0f), size.y / (maxY - minY + 120.0f)), 0.2f, 1.5f);
-			view.pan = ImVec2(-(minX + maxX) * 0.5f, -(minY + maxY) * 0.5f);
-			if (view.zoom < 0.72f)
-			{
-				// Too big to fit readably: keep the boxes apart at full size and start at the box the picture is about
-				// (the focus, else the first), at the left edge and halfway down; drag to see the rest.
-				view.zoom = 1.0f;
-				const float margin = 150.0f;   // about half a box: the first column starts at the left edge
-				const auto focus = std::find_if(figure.nodes.begin(), figure.nodes.end(), [](const GraphNode& node) { return node.kind == "focus"; });
-				const GraphNode& start = focus != figure.nodes.end() ? *focus : figure.nodes.front();
-				view.pan = ImVec2(maxX - minX + 2.0f * margin > size.x ? -minX - size.x * 0.5f + margin : -(minX + maxX) * 0.5f,
-					maxY - minY + 80.0f > size.y ? -start.y : -(minY + maxY) * 0.5f);
-			}
+			const float margin = 24.0f;
+			const float fits = (std::min)((size.x - margin * 2.0f) / (std::max)(maxX - minX, 1.0f), (size.y - margin * 2.0f) / (std::max)(maxY - minY, 1.0f));
+			// Fitted whole when it stays readable; else as small as still reads, from the top left, drag for the rest.
+			constexpr float kSmallestReadable = 0.72f;
+			view.zoom = std::clamp(fits, kSmallestReadable, 1.25f);
+			const float shownWidth = (maxX - minX) * view.zoom;
+			const float shownHeight = (maxY - minY) * view.zoom;
+			// The pan puts a figure point at the canvas centre: centre what fits, and pin to the top left what does not.
+			const float centreX = shownWidth + margin * 2.0f <= size.x ? (minX + maxX) * 0.5f : minX + (size.x * 0.5f - margin) / view.zoom;
+			const float centreY = shownHeight + margin * 2.0f <= size.y ? (minY + maxY) * 0.5f : minY + (size.y * 0.5f - margin) / view.zoom;
+			view.pan = ImVec2(-centreX, -centreY);
 		}
 	}
 
@@ -152,13 +153,13 @@ namespace redsquirrel
 			ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - (button + gap) * 3.0f, origin.y + gap));
 			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, button * 0.5f);
-			if (ImGui::Button(ICON_FA_ARROWS_UP_DOWN, ImVec2(button, button)) && view.taller < 6)
+			if (IconOnlyButton(ICON_FA_ARROWS_UP_DOWN, ImVec2(button, button)) && view.taller < 6)
 				++view.taller;
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Taller by a step");
 			ImGui::SameLine(0.0f, gap);
 			ImGui::BeginDisabled(view.taller == 0);
-			if (ImGui::Button(ICON_FA_COMPRESS, ImVec2(button, button)))
+			if (IconOnlyButton(ICON_FA_COMPRESS, ImVec2(button, button)))
 			{
 				view.taller = 0;
 				view.zoom = 0.0f;
@@ -167,7 +168,7 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("Back to its own size");
 			ImGui::SameLine(0.0f, gap);
-			if (ImGui::Button(ICON_FA_EXPAND, ImVec2(button, button)))
+			if (IconOnlyButton(ICON_FA_EXPAND, ImVec2(button, button)))
 			{
 				view.full = true;
 				view.zoom = 0.0f;
