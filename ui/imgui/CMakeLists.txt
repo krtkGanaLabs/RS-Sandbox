@@ -23,15 +23,24 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 get_filename_component(_apaceDefault "${CMAKE_CURRENT_SOURCE_DIR}/../../../APACE" ABSOLUTE)
 set(APACE_DIR "${_apaceDefault}" CACHE PATH "APACE checkout whose ExternalLibraries/src fills in missing libraries")
 set(APACE_LIBRARIES_DIR "${APACE_DIR}/ExternalLibraries/src")
+# With APACE (the hook, and testing against what APACE ships): ImGui, GLFW and SQLite come from APACE first.
+# Standalone (the default): from third_party/ first, APACE only for what is missing there.
+option(REDSQUIRREL_USE_APACE_LIBRARIES "Take ImGui, GLFW and SQLite from APACE next to this repository first" OFF)
 if(EXISTS "${APACE_LIBRARIES_DIR}")
-    message(STATUS "RedSquirrel: APACE's libraries at ${APACE_LIBRARIES_DIR} fill in what third_party/ lacks")
+    if(REDSQUIRREL_USE_APACE_LIBRARIES)
+        message(STATUS "RedSquirrel: with APACE: ImGui, GLFW and SQLite from ${APACE_LIBRARIES_DIR}")
+    else()
+        message(STATUS "RedSquirrel: standalone: APACE's libraries at ${APACE_LIBRARIES_DIR} fill in what third_party/ lacks")
+    endif()
+elseif(REDSQUIRREL_USE_APACE_LIBRARIES)
+    message(FATAL_ERROR "REDSQUIRREL_USE_APACE_LIBRARIES is on, but there is no APACE at ${APACE_DIR}. Clone RedSquirrel next to APACE or set APACE_DIR.")
 endif()
 
 # The window is GLFW with OpenGL 3, as in APACE, so the app builds on Windows, Linux and macOS.
 # Point GLFW_DIR at a GLFW source folder (APACE's copy, or third_party/glfw); without one, APACE's
 # prebuilt GLFW (MSVC) or an installed GLFW package is used.
 set(GLFW_DIR "" CACHE PATH "GLFW source folder")
-if(NOT GLFW_DIR AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/glfw/CMakeLists.txt")
+if(NOT GLFW_DIR AND NOT REDSQUIRREL_USE_APACE_LIBRARIES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/glfw/CMakeLists.txt")
     set(GLFW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/glfw")
 endif()
 if(NOT GLFW_DIR AND MSVC AND EXISTS "${APACE_LIBRARIES_DIR}/GLFW/lib-vc2015/glfw3.lib")
@@ -57,7 +66,12 @@ set(IMGUI_DIR "" CACHE PATH "Path to a Dear ImGui checkout (docking branch)")
 
 if(NOT IMGUI_DIR)
     # Convenience fallbacks so the common layouts just work.
+    set(_apaceImgui "")
+    if(REDSQUIRREL_USE_APACE_LIBRARIES)
+        set(_apaceImgui "${APACE_LIBRARIES_DIR}/imgui")
+    endif()
     foreach(_candidate
+            ${_apaceImgui}
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/imgui"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../external/imgui"

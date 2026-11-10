@@ -13,3 +13,6 @@ bench-results.md
 # Local leftovers: unpacked beta zips and exported sample bundles
 _beta_zips/
 sample_repos/
+
+# Visual Studio keeps its own CMake settings here; the repository uses CMakePresets.json
+CMakeSettings.json

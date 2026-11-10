@@ -1,0 +1,126 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "installDir": "${sourceDir}/out/install/${presetName}",
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      },
+      "toolset": {
+        "value": "host=x64",
+        "strategy": "external"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl.exe",
+        "CMAKE_CXX_COMPILER": "cl.exe",
+        "REDSQUIRREL_WITH_DREY": "ON",
+        "REDSQUIRREL_WITH_TESTBENCH": "ON"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "x64-debug",
+      "displayName": "x64 Debug",
+      "description": "64-bit, with the debugger's checks; slower to run.",
+      "inherits": "windows-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "x64-release",
+      "displayName": "x64 Release",
+      "description": "64-bit and fast: the one to use day to day.",
+      "inherits": "windows-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "x64-release-apace",
+      "displayName": "x64 Release with APACE",
+      "description": "64-bit, ImGui, GLFW and SQLite taken from APACE next to this folder: what the hook builds with.",
+      "inherits": "windows-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "REDSQUIRREL_USE_APACE_LIBRARIES": "ON"
+      }
+    },
+    {
+      "name": "vs-standalone",
+      "displayName": "Visual Studio solution, standalone",
+      "description": "Writes out/vs-standalone/RedSquirrel.sln with RedSquirrel's own libraries.",
+      "generator": "Visual Studio 17 2022",
+      "architecture": {
+        "value": "x64",
+        "strategy": "set"
+      },
+      "binaryDir": "${sourceDir}/out/vs-standalone",
+      "cacheVariables": {
+        "REDSQUIRREL_WITH_DREY": "ON",
+        "REDSQUIRREL_WITH_TESTBENCH": "ON"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "vs-apace",
+      "displayName": "Visual Studio solution, with APACE",
+      "description": "Writes out/vs-apace/RedSquirrel.sln with ImGui, GLFW and SQLite from APACE next to this folder.",
+      "inherits": "vs-standalone",
+      "binaryDir": "${sourceDir}/out/vs-apace",
+      "cacheVariables": {
+        "REDSQUIRREL_USE_APACE_LIBRARIES": "ON"
+      }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux Release",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "x64-debug",
+      "configurePreset": "x64-debug"
+    },
+    {
+      "name": "x64-release",
+      "configurePreset": "x64-release"
+    },
+    {
+      "name": "x64-release-apace",
+      "configurePreset": "x64-release-apace"
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release"
+    }
+  ]
+}
