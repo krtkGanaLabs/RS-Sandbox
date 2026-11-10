@@ -461,10 +461,14 @@ namespace redsquirrel
 							return candidate;
 					}
 				}
+				// One class of that name, however often it is declared: "class X;" in a header and its definition
+				// are the same class, not two candidates.
 				const auto found = classesByName.find(SplitLast(type).second);
-				if (found != classesByName.end() && found->second.size() == 1)
-					return found->second.front()->qualifiedName;
-				return std::string();
+				if (found == classesByName.end() || found->second.empty())
+					return std::string();
+				const std::string& first = found->second.front()->qualifiedName;
+				const bool one = std::all_of(found->second.begin(), found->second.end(), [&first](const Symbol* candidate) { return candidate->qualifiedName == first; });
+				return (one ? first : std::string());
 			}
 
 			static Symbols Definitions(const Symbols& candidates)

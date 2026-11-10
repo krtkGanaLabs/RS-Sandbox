@@ -256,3 +256,28 @@ TEST(RedSquirrelResolver, AThreadStartedThroughAMacroIsHandedOver)
 	ASSERT_NE(edge, nullptr);
 	EXPECT_EQ(edge->resolution, "hands_over");
 }
+
+TEST(RedSquirrelResolver, AForwardDeclarationDoesNotHideTheClassBehindAVariable)
+{
+	// "class Registry;" in another header and the class itself are one class: a call through a variable of that
+	// type in a function of an anonymous namespace (no class around it) still resolves.
+	Repository repository;
+	repository.Add("core/registry.h", "namespace app { class Registry { public: int List() const; }; }\n");
+	repository.Add("core/registry.cpp", "namespace app { int Registry::List() const { return 0; } }\n");
+	repository.Add("core/search.h", "namespace app { class Registry; struct Search { int Count(const Registry& registry); }; }\n");
+	repository.Add("tools/main.cpp",
+		"#include \"core/registry.h\"\n"
+		"using namespace app;\n"
+		"namespace\n"
+		"{\n"
+		"    int PrintHelp(const Registry& registry)\n"
+		"    {\n"
+		"        return registry.List();\n"
+		"    }\n"
+		"}\n");
+	const ResolvedGraph graph = repository.Resolve();
+	const GraphEdge* call = FindEdge(graph, EdgeType::kCalls, repository.Id("tools/main.cpp", "(anonymous)::PrintHelp"),
+		repository.Id("core/registry.cpp", "app::Registry::List"));
+	ASSERT_NE(call, nullptr);
+	EXPECT_EQ(call->resolution, "receiver_type");
+}
