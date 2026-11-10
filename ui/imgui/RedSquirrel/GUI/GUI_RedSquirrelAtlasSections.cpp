@@ -277,7 +277,7 @@ namespace redsquirrel
 					++walkStep;
 				KeepWalk();
 			}
-			if (!last)
+			if (walkStep + 1 < steps.size())   // asked again: Next may have just moved to the last step
 			{
 				ImGui::SameLine();
 				ImGui::TextDisabled("%s", ("Next: " + steps[walkStep + 1].label).c_str());
