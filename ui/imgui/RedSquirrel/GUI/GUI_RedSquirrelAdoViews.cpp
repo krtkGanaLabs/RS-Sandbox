@@ -441,6 +441,15 @@ namespace redsquirrel
 		ImGui::EndChild();
 	}
 
+	int GUI_RedSquirrelAdoViews::PullRequestIdFor(const std::string& branch)
+	{
+		if (demo)
+			return 0;   // the recorded pull requests are not in the database the command reads
+		const std::shared_ptr<const AdoSnapshot> snapshot = Current();
+		const MergeView* view = snapshot ? snapshot->ForBranch(branch) : nullptr;
+		return (view != nullptr ? view->pullRequest.id : 0);
+	}
+
 	void GUI_RedSquirrelAdoViews::DrawMerge(const RedSquirrelTheme& theme, const std::string& branch)
 	{
 		const std::shared_ptr<const AdoSnapshot> snapshot = Current();

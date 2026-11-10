@@ -15,6 +15,7 @@
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelAtlasCommands.h"
+#include "RedSquirrelPrContextCommands.h"
 #include "RedSquirrelStoryCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
@@ -102,6 +103,7 @@ namespace redsquirrel
 		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
 		AddSchemaCommands(*commands);   // the schemas of the files, the same as rs schema
+		AddPrContextCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root) });   // the PR packet, also for MCP
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
 			if (key == "log_detail" && activity)   // the rest is read where it is used
 				activity->SetDetail(ActivityDetailFrom(value));

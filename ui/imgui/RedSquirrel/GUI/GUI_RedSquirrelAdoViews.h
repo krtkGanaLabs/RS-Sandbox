@@ -55,6 +55,8 @@ namespace redsquirrel
 		void DrawBoard(const RedSquirrelTheme& theme);
 		// The active pull requests that are yours or name you as a reviewer, for the sessions; empty without a copy.
 		std::vector<SessionSeed> SessionSeeds();
+		// The number of the active pull request from this branch in the copy (or the demo); 0 when there is none.
+		int PullRequestIdFor(const std::string& branch);
 
 	private:
 		std::shared_ptr<const ado::AdoSnapshot> Current();

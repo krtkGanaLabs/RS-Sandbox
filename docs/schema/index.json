@@ -1,5 +1,5 @@
 {
-	"version": 1,
+	"version": 2,
 	"description": "The schemas of RedSquirrel's files. A file names its schema in \"$schema\" (\"rs-schema/<file>\"). Fetch one with rs schema get <kind> or the MCP tool schema.",
 	"kinds": [
 		{
@@ -103,6 +103,36 @@
 			"usedBy": [
 				"Flows/*.xml",
 				"<repository>/.redsquirrel/flows/*.xml"
+			]
+		},
+		{
+			"name": "flow-nodes",
+			"file": "flow-nodes.schema.json",
+			"id": "rs-schema/flow-nodes.schema.json",
+			"description": "Every flow node type with its menu path, summary, description, settings and outputs, for writing flows",
+			"usedBy": [
+				"Flows/*.xml",
+				"<repository>/.redsquirrel/flows/*.xml"
+			]
+		},
+		{
+			"name": "flow-conditions",
+			"file": "flow-conditions.schema.json",
+			"id": "rs-schema/flow-conditions.schema.json",
+			"description": "The condition syntax of Compare, And, Or, Not and While: <value> <operator> <text>",
+			"usedBy": [
+				"Flows/*.xml",
+				"<repository>/.redsquirrel/flows/*.xml"
+			]
+		},
+		{
+			"name": "test-steps",
+			"file": "test-steps.schema.json",
+			"id": "rs-schema/test-steps.schema.json",
+			"description": "Every step kind of a TestBench suite and its fields; which kinds run only inside an approved suite",
+			"usedBy": [
+				"UserData/test-suites.json",
+				"<repository>/.redsquirrel/tests/*.json"
 			]
 		}
 	],

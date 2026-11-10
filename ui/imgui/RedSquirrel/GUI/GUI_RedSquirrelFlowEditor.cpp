@@ -341,6 +341,10 @@ namespace redsquirrel
 		dirty |= InputString("##description", flow->description);
 		if (ImGui::IsItemHovered() && !flow->description.empty())
 			ImGui::SetTooltip("%s", flow->description.c_str());
+		// The step palette without a right-click: Flow, Logic, Loop, AI, Tools and Agent steps, and ready-made flows.
+		if (ImGui::Button(ICON_FA_PLUS "  Add step"))
+			openAddMenu = true;
+		ImGui::SameLine();
 		// One click puts the nodes in columns from Start to End, links running to the right.
 		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
 		{
@@ -694,25 +698,37 @@ namespace redsquirrel
 			std::string about;   // what the hovered entry does, shown under both columns
 			ImGui::BeginChild("##steps", ImVec2(columnWidth, columnHeight));
 			ImGui::SeparatorText("Steps");
-			for (const char* group : { "Flow", "Agent" })
-			for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
+			// Grouped by what the step does; hovering a step says what it does (its typeSummary).
+			struct PaletteGroup { const char* path; const char* title; };
+			const PaletteGroup groups[] = { { "Flow", "Flow" }, { "Logic", "Logic · decide by a value" }, { "Loop", "Loop · repeat a step" },
+				{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" } };
+			for (const PaletteGroup& group : groups)
 			{
-				if (!type.forUser || type.path.rfind(std::string(group) + "/", 0) != 0)
-					continue;
-				if (&type == &*std::find_if(session.FlowFiles().Registry().Types().begin(), session.FlowFiles().Registry().Types().end(),
-					[&](const NodeTypeEntry& first) { return first.forUser && first.path.rfind(std::string(group) + "/", 0) == 0; }))
-					ImGui::TextDisabled("%s", std::string(group) == "Agent" ? "A command, or a model" : "Flow");
-				const std::string label = std::string(type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
-					: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" ? ICON_FA_CODE_BRANCH
-					: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : ICON_FA_PEN) + "  " + type.path.substr(type.path.rfind('/') + 1);
-				if (ImGui::Selectable(label.c_str()))
-					if (FlowNode* added = flow->Add(type.type, {}, { addAt.x, addAt.y }))
+				bool titled = false;
+				for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
+				{
+					if (!type.forUser || type.path.rfind(std::string(group.path) + "/", 0) != 0)
+						continue;
+					if (!titled)
 					{
-						selected = added->id;
-						dirty = true;
+						ImGui::TextDisabled("%s", group.title);
+						titled = true;
 					}
-				if (ImGui::IsItemHovered())
-					about = type.summary;
+					const std::string group_ = group.path;
+					const char* icon = type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
+						: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" ? ICON_FA_CODE_BRANCH
+						: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : type.type == "NodeCommand" ? ICON_FA_TERMINAL
+						: group_ == "AI" ? ICON_FA_ROBOT : group_ == "Loop" ? ICON_FA_ROTATE : group_ == "Logic" ? ICON_FA_CODE_BRANCH : ICON_FA_PEN;
+					const std::string label = std::string(icon) + "  " + type.path.substr(type.path.rfind('/') + 1);
+					if (ImGui::Selectable(label.c_str()))
+						if (FlowNode* added = flow->Add(type.type, {}, { addAt.x, addAt.y }))
+						{
+							selected = added->id;
+							dirty = true;
+						}
+					if (ImGui::IsItemHovered())
+						about = type.summary;
+				}
 			}
 			ImGui::EndChild();
 			ImGui::SameLine();
@@ -1015,6 +1031,14 @@ namespace redsquirrel
 		if (!flow || openName.empty())
 			return;
 		ImGui::SeparatorText("Run");
+		// What would stop or confuse a run, listed first: the same Problems() the canvas shows its first four of.
+		const std::vector<std::string> beforeRun = flow->Problems();
+		if (!beforeRun.empty())
+		{
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %d to look at before a run", static_cast<int>(beforeRun.size()));
+			for (const std::string& problem : beforeRun)
+				TextDisabledWrapped("%s", problem.c_str());
+		}
 		// What the flow asks for (its Start step): a branch from the list, a file, or a question.
 		const FlowNode* start = flow->Find(kStartNodeId);
 		const std::string asks = start != nullptr ? start->Text("asks") : std::string("question");

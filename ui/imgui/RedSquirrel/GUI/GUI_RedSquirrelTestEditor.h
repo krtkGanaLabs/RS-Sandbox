@@ -8,6 +8,7 @@
 
 #include "nlohmann/json.hpp"
 
+#include "GUI_RedSquirrelTestProcesses.h"
 #include "RedSquirrelTheme.h"
 
 namespace redsquirrel
@@ -122,7 +123,8 @@ namespace redsquirrel
 		std::function<void()> openTestBench;
 		std::vector<IntegrationSuite> suites;
 		std::vector<IntegrationVerb> verbs;
-		int page = 0;            // Editor, Run, Coverage
+		int page = 0;            // Editor, Run, Coverage, Processes
+		GUI_RedSquirrelTestProcesses processes;   // the APACE process catalog and Draft tests
 		int centreTab = 0;       // Canvas, Data Table
 		int mode = 0;            // Sim, Real
 		int suiteIndex = 0;

@@ -67,6 +67,9 @@ namespace redsquirrel
 		std::vector<std::string> Problems() const override;
 	};
 
+	// app_start, app_stop and apace_process are steps of an approved test suite, never commands a flow or agent calls.
+	bool IsSuiteStepOnly(const std::string& name);
+
 	class NodeCommand : public FlowNode
 	{
 	public:

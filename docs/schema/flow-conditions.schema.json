@@ -1,0 +1,83 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/flow-conditions.schema.json",
+	"x-rs-version": 2,
+	"title": "RedSquirrel flow conditions",
+	"description": "One condition is one line: <value> <operator> <text>. The value is a name from the run's values, the text may hold {{name}}. Compare and Not take one line; And, Or take one per line; While takes one. Lines that cannot be read stop the run with a reason.",
+	"type": "string",
+	"pattern": "^\\S+ (==|!=|<|<=|>|>=|contains|!contains|startswith|endswith|matches|exists|empty)( .*)?$",
+	"x-operators": [
+		{
+			"operator": "==",
+			"needsText": true,
+			"meaning": "equal: as numbers (within a tolerance) when both sides are numbers, else as text"
+		},
+		{
+			"operator": "!=",
+			"needsText": true,
+			"meaning": "not equal, compared the same way"
+		},
+		{
+			"operator": "<",
+			"needsText": true,
+			"meaning": "less than, as numbers"
+		},
+		{
+			"operator": "<=",
+			"needsText": true,
+			"meaning": "less than or equal, as numbers"
+		},
+		{
+			"operator": ">",
+			"needsText": true,
+			"meaning": "greater than, as numbers"
+		},
+		{
+			"operator": ">=",
+			"needsText": true,
+			"meaning": "greater than or equal, as numbers"
+		},
+		{
+			"operator": "contains",
+			"needsText": true,
+			"meaning": "the value holds the text"
+		},
+		{
+			"operator": "!contains",
+			"needsText": true,
+			"meaning": "the value does not hold the text"
+		},
+		{
+			"operator": "startswith",
+			"needsText": true,
+			"meaning": "the value starts with the text"
+		},
+		{
+			"operator": "endswith",
+			"needsText": true,
+			"meaning": "the value ends with the text"
+		},
+		{
+			"operator": "matches",
+			"needsText": true,
+			"meaning": "the value matches the regular expression"
+		},
+		{
+			"operator": "exists",
+			"needsText": false,
+			"meaning": "the value is set"
+		},
+		{
+			"operator": "empty",
+			"needsText": false,
+			"meaning": "the value is missing or blank"
+		}
+	],
+	"examples": [
+		"tests == passed",
+		"attempts < 3",
+		"branch startswith story/",
+		"answer exists",
+		"{{reply}} contains error"
+	]
+}

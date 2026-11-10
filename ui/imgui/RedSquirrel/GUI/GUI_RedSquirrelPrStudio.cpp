@@ -1,0 +1,366 @@
+#include "GUI_RedSquirrelPrStudio.h"
+
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+
+#include "GUI_RedSquirrelMarkdown.h"
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelMarkdown.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelReportFiles.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr int kWindowTokens = 32000;   // the meter's full bar: a comfortable prompt for the models in use
+
+		int Resize(ImGuiInputTextCallbackData* data)
+		{
+			if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
+			{
+				auto* text = static_cast<std::string*>(data->UserData);
+				text->resize(static_cast<std::size_t>(data->BufTextLen));
+				data->Buf = text->data();
+			}
+			return 0;
+		}
+
+		bool TextBox(const char* id, std::string& text, float height)
+		{
+			return ImGui::InputTextMultiline(id, text.data(), text.capacity() + 1, ImVec2(-1.0f, height), ImGuiInputTextFlags_CallbackResize, Resize, &text);
+		}
+
+		std::string ReadAll(const std::filesystem::path& file)
+		{
+			std::ifstream stream(file, std::ios::binary);
+			std::ostringstream text;
+			text << stream.rdbuf();
+			return text.str();
+		}
+
+		std::string Grouped(int number)
+		{
+			std::string text = std::to_string(number);
+			for (int at = static_cast<int>(text.size()) - 3; at > 0; at -= 3)
+				text.insert(static_cast<std::size_t>(at), ",");
+			return text;
+		}
+	}
+
+	void GUI_RedSquirrelPrStudio::SetRoot(const std::filesystem::path& folder)
+	{
+		if (root == folder)
+			return;
+		root = folder;
+		flowsLoaded = false;
+		requestedKey.clear();
+	}
+
+	void GUI_RedSquirrelPrStudio::LoadFlows()
+	{
+		flows = LoadPrFlows(root);
+		flowsLoaded = true;
+		flowIndex = (std::min)(flowIndex, static_cast<int>(flows.size()) - 1);
+	}
+
+	void GUI_RedSquirrelPrStudio::Request(const std::string& branch, int prId)
+	{
+		const PrFlow& flow = flows[static_cast<std::size_t>(flowIndex)];
+		const std::string key = branch + "|" + std::to_string(prId) + "|" + flow.name + "|" + std::to_string(depth);
+		if (key == requestedKey)
+			return;
+		requestedKey = key;
+		waiting = true;
+		error.clear();
+		bridge.RunCommand("pr_context", { { "branch", branch }, { "pr", prId }, { "flow", flow.name }, { "depth", depth == 1 ? "full" : "small" }, { "with_cards", true } },
+			"prctx:" + key);
+	}
+
+	void GUI_RedSquirrelPrStudio::OnEvent(const Event& event)
+	{
+		if (event.type != EventType::CommandRun || event.ctxStr.rfind("prctx:", 0) != 0)
+			return;
+		if (event.ctxStr.substr(6) != requestedKey)
+			return;   // an answer to an older ask
+		waiting = false;
+		if (!event.ok)
+		{
+			error = event.error;
+			packet = nullptr;
+			return;
+		}
+		packet = event.payload;
+		cardOn.clear();
+		for (const Json& card : packet.value("cards", Json::array()))
+			cardOn[card.value("id", std::string())] = card.value("on", false);
+	}
+
+	std::string GUI_RedSquirrelPrStudio::PacketTextNow() const
+	{
+		std::vector<PacketCard> cards;
+		for (const Json& entry : packet.value("cards", Json::array()))
+		{
+			PacketCard card;
+			card.id = entry.value("id", std::string());
+			card.title = entry.value("title", std::string());
+			card.text = card.id == "header" ? edit.header : entry.value("text", std::string());
+			const auto on = cardOn.find(card.id);
+			card.on = on != cardOn.end() && on->second;
+			cards.push_back(std::move(card));
+		}
+		return PacketText(edit, cards);
+	}
+
+	int GUI_RedSquirrelPrStudio::TokensNow() const
+	{
+		int tokens = EstimateTokens(edit.footer);
+		for (const Json& entry : packet.value("cards", Json::array()))
+		{
+			const std::string id = entry.value("id", std::string());
+			const auto on = cardOn.find(id);
+			if (on == cardOn.end() || !on->second)
+				continue;
+			tokens += id == "header" ? EstimateTokens(edit.header) : id == "extra" ? EstimateTokens(edit.extra) : entry.value("tokens", 0);
+		}
+		return tokens;
+	}
+
+	nlohmann::json GUI_RedSquirrelPrStudio::ExportJson(const std::string& branch, const std::string& base, const std::string& made) const
+	{
+		std::vector<std::pair<std::string, std::string>> sections;
+		std::string header;
+		for (const Json& entry : packet.value("cards", Json::array()))
+		{
+			const std::string id = entry.value("id", std::string());
+			const auto on = cardOn.find(id);
+			if (on == cardOn.end() || !on->second)
+				continue;
+			if (id == "header")
+				header = edit.header;
+			else if (id == "extra")
+			{
+				if (!edit.extra.empty())
+					sections.emplace_back(entry.value("title", std::string()), edit.extra);
+			}
+			else
+				sections.emplace_back(entry.value("title", std::string()), entry.value("text", std::string()));
+		}
+		Json out = PacketDocument(branch, base, edit.name, header, sections, edit.footer, made);
+		out["version"] = 2;
+		out["depth"] = packet.value("depth", std::string("small"));
+		out["tokens"] = TokensNow();
+		for (const char* key : { "contents", "notIncluded", "nameOnly" })
+			if (packet.contains(key))
+				out[key] = packet[key];
+		return out;
+	}
+
+	void GUI_RedSquirrelPrStudio::Deliver(const std::string& branch, int prId, bool promptFile, bool contextFile)
+	{
+		std::string problem;
+		const std::string id = packet.value("id", PacketId(prId, branch));
+		const std::vector<std::filesystem::path> written = DeliverFiles(root, id, PacketTextNow(), promptFile, contextFile, problem);
+		if (written.empty())
+		{
+			notice = problem.empty() ? "Nothing was written." : problem;
+			return;
+		}
+		notice.clear();
+		for (const std::filesystem::path& file : written)
+			notice += (notice.empty() ? "" : "\n") + std::string("Wrote ") + ToUtf8(file);
+		if (promptFile)
+			notice += problem.empty() ? "\nAdded to .git/info/exclude, so git does not list it." : "\n" + problem;
+	}
+
+	void GUI_RedSquirrelPrStudio::Draw(const RedSquirrelTheme& theme, const std::string& branch, int prId)
+	{
+		if (!flowsLoaded)
+			LoadFlows();
+		DrawFlowPicker(theme);
+		const PrFlow& picked = flows[static_cast<std::size_t>(flowIndex)];
+		if (editFor != picked.name)
+		{
+			edit = picked;
+			editFor = picked.name;
+			requestedKey.clear();
+		}
+		Request(branch, prId);
+		ImGui::Spacing();
+		if (waiting)
+			TextDisabledWrapped(ICON_FA_SPINNER "  Gathering context: the diff, both sides of each changed function, callers, callees...");
+		if (!error.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
+		if (!packet.is_object())
+			return;
+		DrawDeliver(theme, branch, prId);   // above the cards, so it stays in reach
+		ImGui::Spacing();
+		DrawCards(theme);
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
+	}
+
+	void GUI_RedSquirrelPrStudio::DrawFlowPicker(const RedSquirrelTheme& theme)
+	{
+		std::vector<std::string> names;
+		for (const PrFlow& flow : flows)
+			names.push_back(flow.name);
+		std::vector<const char*> labels;
+		for (const std::string& name : names)
+			labels.push_back(name.c_str());
+		SectionTitle(theme, "Flow");
+		SegmentedControl(theme, "##prFlow", labels.data(), static_cast<int>(labels.size()), &flowIndex);
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("Depth");
+		ImGui::SameLine();
+		static const char* const depths[] = { "Small", "Full" };
+		if (SegmentedControl(theme, "##prDepth", depths, 2, &depth, theme.metrics.Scaled(180.0f)))
+			requestedKey.clear();
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
+		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export flow"))
+		{
+			std::string problem;
+			if (SavePrFlow(root, edit.name.empty() ? flows[static_cast<std::size_t>(flowIndex)] : edit, problem))
+			{
+				notice = "Saved " + ToUtf8(PrFlowsFolder(root)) + " (shared with the team once committed)";
+				const std::string keep = edit.name;
+				LoadFlows();
+				for (std::size_t at = 0; at < flows.size(); ++at)
+					if (flows[at].name == keep)
+						flowIndex = static_cast<int>(at);
+			}
+			else
+				notice = problem;
+		}
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import flow"))
+			importOpen = !importOpen;
+		if (importOpen)
+		{
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(420.0f));
+			ImGui::InputTextWithHint("##importFlowPath", "Path of a flow .xml file", importPath.data(), importPath.capacity() + 1, ImGuiInputTextFlags_CallbackResize, Resize, &importPath);
+			ImGui::SameLine();
+			if (ChipButton(theme, "Import##flowfile"))
+			{
+				std::string problem;
+				const std::string text = ReadAll(FromUtf8(importPath));
+				if (const std::optional<PrFlow> flow = PrFlowFromXml(text, problem))
+				{
+					if (SavePrFlow(root, *flow, problem))
+					{
+						notice = "Imported " + flow->name + " into " + ToUtf8(PrFlowsFolder(root));
+						LoadFlows();
+						importOpen = false;
+					}
+					else
+						notice = problem;
+				}
+				else
+					notice = problem;
+			}
+		}
+		if (!notice.empty() && (notice.rfind("Saved", 0) == 0 || notice.rfind("Imported", 0) == 0 || notice.rfind("Not a", 0) == 0))
+			TextDisabledWrapped("%s", notice.c_str());
+	}
+
+	void GUI_RedSquirrelPrStudio::DrawCards(const RedSquirrelTheme& theme)
+	{
+		const Json cards = packet.value("cards", Json::array());
+		for (const Json& entry : cards)
+		{
+			const std::string id = entry.value("id", std::string());
+			ImGui::PushID(id.c_str());
+			if (BeginFlatCard(theme, "##card"))
+			{
+				bool on = cardOn[id];
+				if (ImGui::Checkbox((entry.value("title", std::string()) + "##on").c_str(), &on))
+					cardOn[id] = on;
+				const int cardTokens = id == "header" ? EstimateTokens(edit.header) : id == "extra" ? EstimateTokens(edit.extra) : entry.value("tokens", 0);
+				ImGui::SameLine(ImGui::GetContentRegionMax().x - theme.metrics.Scaled(190.0f));
+				ImGui::TextDisabled("%s tokens", Grouped(cardTokens).c_str());
+				ImGui::SameLine();
+				bool& open = cardOpen[id];
+				if (ChipButton(theme, open ? "Hide##card" : "Show##card"))
+					open = !open;
+				if (open)
+				{
+					if (id == "header")
+						TextBox("##editHeader", edit.header, ImGui::GetTextLineHeight() * 3.4f);
+					else if (id == "extra")
+					{
+						TextBox("##editExtra", edit.extra, ImGui::GetTextLineHeight() * 3.4f);
+						ImGui::TextDisabled("Footer prompt, always last");
+						TextBox("##editFooter", edit.footer, ImGui::GetTextLineHeight() * 3.4f);
+					}
+					else
+					{
+						std::string text = entry.value("text", std::string());
+						if (text.size() > 9000)
+							text = text.substr(0, 9000) + "\n\n... (shown cut; the packet has all of it)";
+						if (ImGui::BeginChild("##cardText", ImVec2(0.0f, theme.metrics.Scaled(240.0f)), ImGuiChildFlags_Borders))
+							DrawMarkdown(theme, ParseMarkdown(text), ImGui::GetContentRegionAvail().x, codeFont);
+						ImGui::EndChild();
+					}
+				}
+			}
+			EndFlatCard();
+			ImGui::PopID();
+		}
+		// The table of contents and what the budget cut, from the packet's own data.
+		const int cut = static_cast<int>(packet.value("notIncluded", Json::array()).size());
+		const int items = static_cast<int>(packet.value("contents", Json::array()).size());
+		TextDisabledWrapped("Gather Context: %d items with path:line, %d left out for the token budget, %d name-only hits.", items, cut,
+			static_cast<int>(packet.value("nameOnly", Json::array()).size()));
+	}
+
+	void GUI_RedSquirrelPrStudio::DrawDeliver(const RedSquirrelTheme& theme, const std::string& branch, int prId)
+	{
+		if (BeginFlatCard(theme, "##deliver"))
+		{
+			SectionTitle(theme, "Deliver");
+			const int tokens = TokensNow();
+			ThinProgress(theme, static_cast<float>(tokens) / static_cast<float>(kWindowTokens),
+				("about " + Grouped(tokens) + " tokens of " + Grouped(kWindowTokens)).c_str());
+			ImGui::Spacing();
+			TextDisabledWrapped("All four carry the same text: the cards that are switched on, between the prompts.");
+			if (ChipButton(theme, ICON_FA_PLUG "  MCP"))
+				showMcp = !showMcp;
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_FILE_CODE "  Prompt file"))
+				Deliver(branch, prId, true, false);
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_FILE_LINES "  Context file"))
+				Deliver(branch, prId, false, true);
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_CLIPBOARD "  Clipboard"))
+			{
+				ImGui::SetClipboardText(PacketTextNow().c_str());
+				notice = "Copied the packet to the clipboard.";
+			}
+			const std::string id = packet.value("id", PacketId(prId, branch));
+			ImGui::TextDisabled("Prompt file: %s   ·   Context file: %s", PromptFileRelPath(id).c_str(), ContextFileRelPath(id).c_str());
+			if (showMcp)
+			{
+				const Json args = { { "branch", branch }, { "flow", edit.name }, { "depth", depth == 1 ? "full" : "small" } };
+				const std::string call = "pr_context " + args.dump();
+				ImGui::Spacing();
+				TextDisabledWrapped("Ask your agent (Copilot agent mode, Claude) to call this tool of the RedSquirrel MCP server:");
+				ImGui::TextUnformatted("Tool: pr_context");
+				ImGui::TextUnformatted(("Args: " + args.dump()).c_str());
+				if (ChipButton(theme, ICON_FA_COPY "  Copy tool call"))
+				{
+					ImGui::SetClipboardText(call.c_str());
+					notice = "Copied the tool call.";
+				}
+				TextDisabledWrapped("It returns this packet with the prompts of the flow as saved in .redsquirrel/flows/pr (the card switches here are not sent).");
+			}
+			if (!notice.empty() && notice.rfind("Saved", 0) != 0 && notice.rfind("Imported", 0) != 0 && notice.rfind("Not a", 0) != 0)
+				TextDisabledWrapped("%s", notice.c_str());
+		}
+		EndFlatCard();
+	}
+}

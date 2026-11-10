@@ -20,7 +20,7 @@ namespace redsquirrel
 		std::vector<std::string> usedBy;    // the files that follow it
 	};
 
-	constexpr int kSchemaSetVersion = 1;   // raised whenever a schema changes, so older copies on disk are replaced
+	constexpr int kSchemaSetVersion = 2;   // raised whenever a schema changes, so older copies on disk are replaced
 
 	const std::vector<SchemaKind>& SchemaKinds();
 	const SchemaKind* FindSchemaKind(const std::string& name);

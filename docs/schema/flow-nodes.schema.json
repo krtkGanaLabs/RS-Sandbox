@@ -1,0 +1,789 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/flow-nodes.schema.json",
+	"x-rs-version": 2,
+	"title": "RedSquirrel flow node types",
+	"description": "The node types a flow can use, grouped by their menu path (Flow, Logic, Loop, AI, Tools, Agent). <nodeType> in a flow file is the type; its settings are the properties below. Tools/Command runs a RedSquirrel command by its tier; Agent/Tool is a tool for an agent. They are different nodes: do not swap them. app_start, app_stop and apace_process are test suite steps, never commands or tools.",
+	"type": "object",
+	"required": [
+		"nodeType"
+	],
+	"oneOf": [
+		{
+			"title": "NodeStart",
+			"description": "The run starts here with the question.",
+			"x-path": "Flow/Start",
+			"x-summary": "Starts the flow",
+			"x-forUser": false,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeStart"
+				},
+				"asks": {
+					"description": "Asks for: What the Run box offers: free text, a list of the branches, or a file",
+					"x-kind": "choice",
+					"default": "question",
+					"enum": [
+						"question",
+						"branch",
+						"file"
+					]
+				}
+			}
+		},
+		{
+			"title": "NodeEnd",
+			"description": "The run is finished when it gets here.",
+			"x-path": "Flow/End",
+			"x-summary": "Ends the flow",
+			"x-forUser": false,
+			"x-outputs": [],
+			"properties": {
+				"nodeType": {
+					"const": "NodeEnd"
+				}
+			}
+		},
+		{
+			"title": "NodeApproval",
+			"description": "Shows a value (a plan or a change) and waits until a person approves or rejects it. A rejection note is handed on.",
+			"x-path": "Flow/Approval",
+			"x-summary": "Waits for a person to approve or reject",
+			"x-forUser": true,
+			"x-outputs": [
+				"Approved",
+				"Rejected"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeApproval"
+				},
+				"value": {
+					"description": "Shows: The value to approve, e.g. plan or diff",
+					"x-kind": "text",
+					"default": "plan"
+				},
+				"noteTo": {
+					"description": "Rejection note goes to: Where the next step finds why it was rejected",
+					"x-kind": "text",
+					"default": "feedback"
+				}
+			}
+		},
+		{
+			"title": "NodeBranch",
+			"description": "Compares a value with a text and follows Yes when it matches (or contains it, if chosen), otherwise No.",
+			"x-path": "Flow/Branch",
+			"x-summary": "Chooses the next step by a value",
+			"x-forUser": true,
+			"x-outputs": [
+				"Yes",
+				"No"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeBranch"
+				},
+				"value": {
+					"description": "Value: The value to look at",
+					"x-kind": "text",
+					"default": "tests"
+				},
+				"match": {
+					"description": "Matches: The text that means Yes",
+					"x-kind": "text",
+					"default": "passed"
+				},
+				"contains": {
+					"description": "Contains instead of equals",
+					"x-kind": "toggle (true or false)",
+					"default": "false"
+				}
+			}
+		},
+		{
+			"title": "NodeValue",
+			"description": "Writes a value: the text, with {{name}} replaced by that value (review/{{question}} makes a branch name from the question).",
+			"x-path": "Flow/Value",
+			"x-summary": "Writes a value from a text",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeValue"
+				},
+				"output": {
+					"description": "Writes: The value it writes",
+					"x-kind": "text",
+					"default": "branch"
+				},
+				"text": {
+					"description": "Text: {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "review/{{question}}"
+				}
+			}
+		},
+		{
+			"title": "NodeCompare",
+			"description": "Checks one value: equal, not equal, less, greater (as numbers within a tolerance when both are numbers), contains, starts or ends with, matches a pattern, exists or is empty. Follows Yes when it holds, otherwise No.",
+			"x-path": "Logic/Compare",
+			"x-summary": "Checks a value against an expected one",
+			"x-forUser": true,
+			"x-outputs": [
+				"Yes",
+				"No"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeCompare"
+				},
+				"value": {
+					"description": "Value: The value to check",
+					"x-kind": "text",
+					"default": "result"
+				},
+				"op": {
+					"description": "Is: Numbers compare as numbers when both sides are numbers",
+					"x-kind": "choice",
+					"default": "==",
+					"enum": [
+						"==",
+						"!=",
+						"<",
+						"<=",
+						">",
+						">=",
+						"contains",
+						"!contains",
+						"startswith",
+						"endswith",
+						"matches",
+						"exists",
+						"empty"
+					]
+				},
+				"expected": {
+					"description": "Expected: {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				},
+				"tolerance": {
+					"description": "Tolerance: For numbers: how far apart still counts as equal",
+					"x-kind": "text",
+					"default": "0"
+				},
+				"writes": {
+					"description": "Writes: Optional: a value that gets true or false",
+					"x-kind": "text",
+					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodeAnd",
+			"description": "Follows Yes when every condition holds, otherwise No. One condition per line, e.g. tests == passed.",
+			"x-path": "Logic/And",
+			"x-summary": "Checks that all conditions hold",
+			"x-forUser": true,
+			"x-outputs": [
+				"Yes",
+				"No"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAnd"
+				},
+				"conditions": {
+					"description": "Conditions: One per line: <value> <operator> <text>",
+					"x-kind": "list (one item per line)",
+					"default": "tests == passed"
+				}
+			}
+		},
+		{
+			"title": "NodeOr",
+			"description": "Follows Yes when at least one condition holds, otherwise No. One condition per line.",
+			"x-path": "Logic/Or",
+			"x-summary": "Checks that one of the conditions holds",
+			"x-forUser": true,
+			"x-outputs": [
+				"Yes",
+				"No"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeOr"
+				},
+				"conditions": {
+					"description": "Conditions: One per line: <value> <operator> <text>",
+					"x-kind": "list (one item per line)",
+					"default": "tests == passed"
+				}
+			}
+		},
+		{
+			"title": "NodeNot",
+			"description": "Follows Yes when the condition does not hold, otherwise No.",
+			"x-path": "Logic/Not",
+			"x-summary": "Checks that a condition does not hold",
+			"x-forUser": true,
+			"x-outputs": [
+				"Yes",
+				"No"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeNot"
+				},
+				"condition": {
+					"description": "Condition: <value> <operator> <text>; Yes when it does not hold",
+					"x-kind": "text",
+					"default": "tests == passed"
+				}
+			}
+		},
+		{
+			"title": "NodeSwitch",
+			"description": "Follows the output of the first case the value equals (or contains, if chosen); Other when none does. Up to 8 cases, one per line.",
+			"x-path": "Logic/Switch",
+			"x-summary": "Chooses one of several next steps by a value",
+			"x-forUser": true,
+			"x-outputs": [
+				"Other"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeSwitch"
+				},
+				"value": {
+					"description": "Value: The value to look at",
+					"x-kind": "text",
+					"default": "kind"
+				},
+				"cases": {
+					"description": "Cases: One per line, up to 8; each gets an output",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
+				"contains": {
+					"description": "Contains instead of equals",
+					"x-kind": "toggle (true or false)",
+					"default": "false"
+				}
+			}
+		},
+		{
+			"title": "NodeRepeat",
+			"description": "Runs the steps after Again a number of times, writing the round (1, 2, ...) to a value; link the last step back to this node. Then follows Done.",
+			"x-path": "Loop/Repeat",
+			"x-summary": "Repeats steps a number of times",
+			"x-forUser": true,
+			"x-outputs": [
+				"Again",
+				"Done"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeRepeat"
+				},
+				"times": {
+					"description": "Times: How many rounds",
+					"x-kind": "number",
+					"default": "3"
+				},
+				"roundTo": {
+					"description": "Round goes to: The value that holds 1, 2, ... during a round",
+					"x-kind": "text",
+					"default": "round"
+				}
+			}
+		},
+		{
+			"title": "NodeForEach",
+			"description": "Runs the steps after Each once per item, writing the item and its number to values; link the last step back to this node. The items are its list, or the lines of a value. Then follows Done.",
+			"x-path": "Loop/ForEach",
+			"x-summary": "Runs steps once per item of a list",
+			"x-forUser": true,
+			"x-outputs": [
+				"Each",
+				"Done"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeForEach"
+				},
+				"items": {
+					"description": "Items: One per line; or leave empty and name a value below",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
+				"from": {
+					"description": "Or the lines of: A value whose lines are the items",
+					"x-kind": "text",
+					"default": ""
+				},
+				"itemTo": {
+					"description": "Item goes to: The value that holds the item during a round",
+					"x-kind": "text",
+					"default": "item"
+				},
+				"indexTo": {
+					"description": "Number goes to: The value that holds 1, 2, ...",
+					"x-kind": "text",
+					"default": "index"
+				},
+				"most": {
+					"description": "At most: Items from a value: more than this stops with an error",
+					"x-kind": "number",
+					"default": "100"
+				}
+			}
+		},
+		{
+			"title": "NodeWhile",
+			"description": "Runs the steps after Again while the condition holds, checking it before each round; link the last step back to this node. Follows Done when it no longer holds. Stops with an error after the most rounds allowed.",
+			"x-path": "Loop/While",
+			"x-summary": "Repeats steps while a condition holds",
+			"x-forUser": true,
+			"x-outputs": [
+				"Again",
+				"Done"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeWhile"
+				},
+				"condition": {
+					"description": "While: <value> <operator> <text>, checked before each round",
+					"x-kind": "text",
+					"default": "status != done"
+				},
+				"most": {
+					"description": "At most: Rounds before it stops with an error",
+					"x-kind": "number",
+					"default": "20"
+				},
+				"roundTo": {
+					"description": "Round goes to: The value that holds 1, 2, ...",
+					"x-kind": "text",
+					"default": "round"
+				}
+			}
+		},
+		{
+			"title": "NodeCounter",
+			"description": "Adds a step to a number value (or sets or resets it). Follows Reached when a limit is set and the number is at it or past it, otherwise Below.",
+			"x-path": "Loop/Counter",
+			"x-summary": "Counts in a value",
+			"x-forUser": true,
+			"x-outputs": [
+				"Below",
+				"Reached"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeCounter"
+				},
+				"value": {
+					"description": "Value: The number value it counts in",
+					"x-kind": "text",
+					"default": "count"
+				},
+				"action": {
+					"description": "Does: add: by the step; set: to the step; reset: to 0",
+					"x-kind": "choice",
+					"default": "add",
+					"enum": [
+						"add",
+						"set",
+						"reset"
+					]
+				},
+				"step": {
+					"description": "Step: A number, or {{name}}",
+					"x-kind": "text",
+					"default": "1"
+				},
+				"limit": {
+					"description": "Limit: Optional: Reached once the number is at this or past it",
+					"x-kind": "text",
+					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodeWait",
+			"description": "Waits a number of seconds (up to an hour). Stopping the run ends the wait at once.",
+			"x-path": "Flow/Wait",
+			"x-summary": "Waits a while",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeWait"
+				},
+				"seconds": {
+					"description": "Seconds: Up to 3600",
+					"x-kind": "number",
+					"default": "5"
+				}
+			}
+		},
+		{
+			"title": "NodeNote",
+			"description": "A note on the canvas for people reading the flow. It is not linked and never runs.",
+			"x-path": "Flow/Note",
+			"x-summary": "Adds a note to the flow",
+			"x-forUser": true,
+			"x-outputs": [],
+			"properties": {
+				"nodeType": {
+					"const": "NodeNote"
+				},
+				"text": {
+					"description": "Note: For people reading the flow",
+					"x-kind": "multiline text",
+					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodeAgent",
+			"description": "A model with instructions and tools. It reads the listed values, uses its tools until it can answer, and writes the answer to the output value.",
+			"x-path": "Agent/Agent",
+			"x-summary": "Answers with a model and its tools",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAgent"
+				},
+				"provider": {
+					"description": "Model: A part (Small, Standard, Strong) or a provider name from the settings; empty for the default",
+					"x-kind": "text",
+					"default": ""
+				},
+				"instructions": {
+					"description": "Instructions: The system prompt",
+					"x-kind": "multiline text",
+					"default": "You answer questions about this C++ code base. Check facts with the tools before you state them, name files and lines, and say when something is uncertain."
+				},
+				"inputs": {
+					"description": "Reads: Values put into the prompt, in this order; empty ones are left out",
+					"x-kind": "list (one item per line)",
+					"default": "question\ncontext\nfeedback"
+				},
+				"output": {
+					"description": "Writes: The value that gets the answer",
+					"x-kind": "text",
+					"default": "answer"
+				},
+				"tools": {
+					"description": "Tools: Tools the model may use",
+					"x-kind": "list (one item per line)",
+					"default": "search_symbols\nread_symbol\nread_code\nfind_text\nsearch_docs\ncallers\ncallees\nclass_hierarchy\nfile_overview\nexplain_view"
+				},
+				"maxTurns": {
+					"description": "Model calls at most: Each tool round is one call; tokens are the expensive part",
+					"x-kind": "number",
+					"default": "8"
+				},
+				"maxTokens": {
+					"description": "Answer tokens at most",
+					"x-kind": "number",
+					"default": "2048"
+				}
+			}
+		},
+		{
+			"title": "NodeTool",
+			"description": "Runs one tool with fixed arguments, where {{name}} is replaced by a value, and writes its result to the output value.",
+			"x-path": "Agent/Tool",
+			"x-summary": "Runs a tool",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeTool"
+				},
+				"tool": {
+					"description": "Tool: A tool name",
+					"x-kind": "text",
+					"default": "search_symbols"
+				},
+				"arguments": {
+					"description": "Arguments: JSON; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{ \"query\": \"{{question}}\" }"
+				},
+				"output": {
+					"description": "Writes: The value that gets the result",
+					"x-kind": "text",
+					"default": "toolResult"
+				}
+			}
+		},
+		{
+			"title": "NodeSubflow",
+			"description": "Runs another flow as one step: it reads the listed values (all when empty), runs every step of that flow, and hands the listed values back (all when empty). Approvals belong in the outer flow.",
+			"x-path": "Flow/Subflow",
+			"x-summary": "Runs another flow as one step",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeSubflow"
+				},
+				"flow": {
+					"description": "Flow: The flow to run, by its name",
+					"x-kind": "text",
+					"default": ""
+				},
+				"inputs": {
+					"description": "Reads: Values handed in; empty hands in all",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
+				"outputs": {
+					"description": "Hands back: Values handed back; empty hands back all",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodePrompt",
+			"description": "Sends one prompt to a model, without tools ({{name}} is replaced by that value), and writes the answer to a value.",
+			"x-path": "AI/Prompt",
+			"x-summary": "Asks a model one question",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodePrompt"
+				},
+				"provider": {
+					"description": "Model: A part (Small, Standard, Strong) or a provider name from the settings; empty for the default",
+					"x-kind": "text",
+					"default": "small"
+				},
+				"instructions": {
+					"description": "Instructions: The system prompt",
+					"x-kind": "multiline text",
+					"default": "Answer briefly and exactly."
+				},
+				"prompt": {
+					"description": "Prompt: {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{{question}}"
+				},
+				"output": {
+					"description": "Writes: The value that gets the answer",
+					"x-kind": "text",
+					"default": "answer"
+				},
+				"maxTokens": {
+					"description": "Answer tokens at most",
+					"x-kind": "number",
+					"default": "1024"
+				}
+			}
+		},
+		{
+			"title": "NodeClassify",
+			"description": "Lets a model put a text into one of up to 8 labels and follows that label's output (Unclear when the answer is none of them). The label goes to a value.",
+			"x-path": "AI/Classify",
+			"x-summary": "Sorts a text into labels with a model",
+			"x-forUser": true,
+			"x-outputs": [
+				"passed",
+				"failed",
+				"Unclear"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeClassify"
+				},
+				"provider": {
+					"description": "Model: A part (Small, Standard, Strong) or a provider name from the settings; empty for the default",
+					"x-kind": "text",
+					"default": "small"
+				},
+				"text": {
+					"description": "Text: What to sort; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{{answer}}"
+				},
+				"labels": {
+					"description": "Labels: One per line, up to 8; each gets an output",
+					"x-kind": "list (one item per line)",
+					"default": "passed\nfailed"
+				},
+				"hint": {
+					"description": "How to decide: Optional: what each label means",
+					"x-kind": "multiline text",
+					"default": ""
+				},
+				"output": {
+					"description": "Writes: The value that gets the label",
+					"x-kind": "text",
+					"default": "label"
+				}
+			}
+		},
+		{
+			"title": "NodeExtract",
+			"description": "Lets a model read named fields out of a text (one per line: name: what it is) and writes each to a value of that name. Follows Missing when a field was not found.",
+			"x-path": "AI/Extract",
+			"x-summary": "Reads fields out of a text with a model",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Missing"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeExtract"
+				},
+				"provider": {
+					"description": "Model: A part (Small, Standard, Strong) or a provider name from the settings; empty for the default",
+					"x-kind": "text",
+					"default": "small"
+				},
+				"text": {
+					"description": "Text: Where to read from; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{{answer}}"
+				},
+				"fields": {
+					"description": "Fields: One per line: name: what it is",
+					"x-kind": "list (one item per line)",
+					"default": "axis: the axis name\nposition: the position in mm"
+				}
+			}
+		},
+		{
+			"title": "NodeSummarize",
+			"description": "Lets a model shorten a text to about a number of words, keeping names, numbers and errors as they are.",
+			"x-path": "AI/Summarize",
+			"x-summary": "Shortens a text with a model",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeSummarize"
+				},
+				"provider": {
+					"description": "Model: A part (Small, Standard, Strong) or a provider name from the settings; empty for the default",
+					"x-kind": "text",
+					"default": "small"
+				},
+				"text": {
+					"description": "Text: What to shorten; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{{answer}}"
+				},
+				"words": {
+					"description": "About this many words",
+					"x-kind": "number",
+					"default": "80"
+				},
+				"output": {
+					"description": "Writes: The value that gets the summary",
+					"x-kind": "text",
+					"default": "summary"
+				}
+			}
+		},
+		{
+			"title": "NodeCommand",
+			"description": "Runs one RedSquirrel command with JSON arguments ({{name}} is replaced by a value) as the run's caller, so its tier applies; an Approve-tier command needs a person's approval earlier in the run. Follows Failed when the command reports an error.",
+			"x-path": "Tools/Command",
+			"x-summary": "Runs a RedSquirrel command",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeCommand"
+				},
+				"command": {
+					"description": "Command: A RedSquirrel command name (rs commands lists them)",
+					"x-kind": "text",
+					"default": "search_symbols"
+				},
+				"arguments": {
+					"description": "Arguments: JSON; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{ \"query\": \"{{question}}\" }"
+				},
+				"output": {
+					"description": "Writes: The value that gets the result, or the error",
+					"x-kind": "text",
+					"default": "commandResult"
+				}
+			}
+		},
+		{
+			"title": "NodeScript",
+			"description": "Runs a PowerShell script from the repository with arguments, after a person approved in the run, under this PC's script policy. Writes what it printed to a value; follows Failed when its exit code is not the expected one or it runs too long.",
+			"x-path": "Tools/Script",
+			"x-summary": "Runs a PowerShell script",
+			"x-forUser": true,
+			"x-outputs": [
+				"Passed",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeScript"
+				},
+				"path": {
+					"description": "Script: A .ps1 file inside the repository",
+					"x-kind": "text",
+					"default": "tools/check.ps1"
+				},
+				"arguments": {
+					"description": "Arguments: One per line; {{name}} is replaced by that value",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
+				"exitCode": {
+					"description": "Passes with exit code",
+					"x-kind": "number",
+					"default": "0"
+				},
+				"seconds": {
+					"description": "Seconds at most: Up to 3600; then it is stopped",
+					"x-kind": "number",
+					"default": "300"
+				},
+				"output": {
+					"description": "Writes: The value that gets what it printed",
+					"x-kind": "text",
+					"default": "scriptOutput"
+				}
+			}
+		}
+	]
+}

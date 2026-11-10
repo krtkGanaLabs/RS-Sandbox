@@ -241,6 +241,12 @@ namespace redsquirrel
 			storyChecks[event.ctxStr.substr(6)] = event.ok ? event.payload : Json{ { "error", event.error } };
 			return;
 		}
+		if (event.type == EventType::CommandRun && event.ctxStr.rfind("prctx:", 0) == 0)
+		{
+			mineStudio.OnEvent(event);
+			reviewStudio.OnEvent(event);
+			return;
+		}
 		if (event.type == EventType::CommandRun && event.ctxStr.rfind("prdraft:", 0) == 0)
 		{
 			if (event.ok)
@@ -475,8 +481,8 @@ namespace redsquirrel
 				TextDisabledWrapped("%s", numbers.c_str());
 				ImGui::Spacing();
 				const std::string pageId = AgentPageId(shown);
-				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board", "Checks" };
-				SegmentedControl(theme, "##prView", views, 6, &view);
+				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board", "Checks", "Packet" };
+				SegmentedControl(theme, "##prView", views, 7, &view);
 				ImGui::SameLine();
 				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy for agent ≈ 999K").x +
 					theme.metrics.Scaled(110.0f);
@@ -518,6 +524,11 @@ namespace redsquirrel
 						adoViews.DrawMerge(theme, shown);   // Azure DevOps: checklist, reviewers, threads, stories
 					else if (view == 4)
 						adoViews.DrawBoard(theme);
+					else if (view == 6)
+					{
+						// The packet for a model: the flows, Gather Context and the deliveries, for this pull request.
+						reviewStudio.Draw(theme, shown, adoViews.PullRequestIdFor(shown));
+					}
 					else
 						prChecks.Draw(theme, shown, report);   // the static checks on the lines this branch changed
 				}
@@ -587,6 +598,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelReviewPanel::DrawReview(const RedSquirrelTheme& theme, const ReviewData& data)
 	{
 		const Json& report = data.report;
+		DrawPrWidgets(theme, report);
 		const float total = ImGui::GetContentRegionAvail().x;
 		const bool twoColumns = total > theme.metrics.Scaled(820.0f);
 		const float leftWidth = twoColumns ? total * 0.48f : total;

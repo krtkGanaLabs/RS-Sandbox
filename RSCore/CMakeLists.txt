@@ -114,6 +114,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelPaths.cpp
     Common/RedSquirrelUserData.cpp
     Common/RedSquirrelSchemas.cpp
+    Common/RedSquirrelAgentSchemas.cpp
     Overview/RedSquirrelAtlas.cpp
     Overview/RedSquirrelAtlasPage.cpp
     Overview/RedSquirrelDescriber.cpp
@@ -129,6 +130,8 @@ add_library(RSCore STATIC
     Review/RedSquirrelStoryCheck.cpp
     Review/RedSquirrelStaticChecks.cpp
     Review/RedSquirrelReportFiles.cpp
+    Review/RedSquirrelPrContext.cpp
+    Command/RedSquirrelPrContextCommands.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelHtmlPage.cpp
     Common/RedSquirrelFileKinds.cpp
@@ -295,6 +298,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelReviewTests.cpp
         Tests/RedSquirrelChangeSetTests.cpp
         Tests/RedSquirrelStoryCheckTests.cpp
+        Tests/RedSquirrelPrContextTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelNotesTests.cpp

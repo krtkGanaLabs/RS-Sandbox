@@ -1,0 +1,138 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/test-steps.schema.json",
+	"x-rs-version": 2,
+	"title": "RedSquirrel test suite step kinds",
+	"description": "A step of a TestBench suite is { \"do\": \"<kind>\", ... }. Suites are saved as drafts (test_import, test_draft_processes) and run only after a person approves them. app_start, app_stop and apace_process run only inside an approved suite; they are never commands, tools or flow nodes. test_processes lists the APACE processes that exist, test_draft_processes drafts one test per process.",
+	"type": "object",
+	"required": [
+		"do"
+	],
+	"properties": {
+		"do": {
+			"enum": [
+				"run",
+				"script",
+				"expect_file",
+				"wait_for",
+				"wait",
+				"log_mark",
+				"expect_log",
+				"screenshot",
+				"set",
+				"note",
+				"apace",
+				"apace_expect",
+				"apace_wait",
+				"app",
+				"app_start",
+				"app_stop",
+				"apace_process"
+			]
+		}
+	},
+	"x-steps": [
+		{
+			"do": "run",
+			"fields": "args[], expect, reject, exitCode, saveAs, timeout, maxSeconds, cwd, soft",
+			"meaning": "Runs a program (no shell); regexes apply to its output",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "script",
+			"fields": "path",
+			"meaning": "Runs a .ps1 inside the repository, pinned by hash at approval",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "expect_file",
+			"fields": "path, expect, newerThanRun",
+			"meaning": "A file exists and its text matches",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "wait_for",
+			"fields": "path, expect, timeout",
+			"meaning": "Waits until a file appears",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "wait",
+			"fields": "seconds",
+			"meaning": "Pauses",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "log_mark",
+			"fields": "path, mark",
+			"meaning": "Marks a log's end, so only what comes after is checked",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "expect_log",
+			"fields": "mark, expect, reject",
+			"meaning": "Checks the log text after a mark",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "screenshot",
+			"fields": "title",
+			"meaning": "Takes a desktop picture (Windows, logged-on session)",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "set",
+			"fields": "name, value",
+			"meaning": "Sets a variable",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "note",
+			"fields": "text",
+			"meaning": "Adds a note to the report",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "apace",
+			"fields": "line",
+			"meaning": "Sends one remote-control line, checked by RS Guard",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "apace_expect",
+			"fields": "line, expect",
+			"meaning": "Sends a line and checks the reply",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "apace_wait",
+			"fields": "line, expect, timeout",
+			"meaning": "Polls a line until the reply matches",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "app",
+			"fields": "args[], path",
+			"meaning": "Runs RedSquirrelApp --script <path.rsui>; the report decides",
+			"suiteStepOnly": false
+		},
+		{
+			"do": "app_start",
+			"fields": "program",
+			"meaning": "Starts a program that bench.json names and waits until it is ready",
+			"suiteStepOnly": true
+		},
+		{
+			"do": "app_stop",
+			"fields": "program",
+			"meaning": "Stops that program; the run also closes whatever it started",
+			"suiteStepOnly": true
+		},
+		{
+			"do": "apace_process",
+			"fields": "process, timeout",
+			"meaning": "Runs an existing APACE process of the catalog and follows its log",
+			"suiteStepOnly": true
+		}
+	]
+}

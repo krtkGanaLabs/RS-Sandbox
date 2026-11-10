@@ -215,6 +215,59 @@ namespace redsquirrel
 				return result;
 			} });
 
+		// The APACE processes that exist, read from the process folder of bench.json (TestBench's catalog). Read only.
+		registry.Add({ "test", "test_processes", "List the existing APACE processes from the bench's process folder: name, nodes, description. Nothing is created or changed.",
+			{}, CommandTier::Navigate, [sources](const Json&)
+			{
+				std::string problem;
+				const testbench::BenchSettings bench = testbench::LoadBenchSettings(sources.testData / "bench.json", problem);
+				std::vector<std::string> problems;
+				const std::vector<testbench::ApaceProcess> catalog = testbench::LoadProcessCatalog(bench.processes.folder, problems);
+				CommandResult result;
+				result.data = Json::array();
+				for (const testbench::ApaceProcess& process : catalog)
+				{
+					result.data.push_back({ { "name", process.name }, { "nodes", process.nodes }, { "description", process.description }, { "file", ToUtf8(process.file) } });
+					result.text += process.name + " · " + std::to_string(process.nodes) + " nodes" + (process.description.empty() ? "" : " · " + process.description) + "\n";
+				}
+				for (const std::string& note : problems)
+					result.text += "Not loaded: " + note + "\n";
+				if (result.text.empty())
+					result.text = "No processes: set processes.folder in the bench settings (bench.json).";
+				return result;
+			} });
+
+		registry.Add({ "test", "test_draft_processes", "Draft a test suite with one test per existing APACE process into your suites (apace-processes). It is always a draft: "
+			"a person approves it in the Tests panel before anything runs, and no process is created, edited or started here.",
+			{ { "name", ParameterKind::Text, "File name of the draft, letters, digits, - and _ only", false, "apace-processes", {}, {}, {} } },
+			CommandTier::Change, [sources](const Json& arguments)
+			{
+				const std::string name = arguments["name"].get<std::string>();
+				if (!std::regex_match(name, std::regex("[A-Za-z0-9_-]{1,64}")) || name == "bench" || name == "approvals" || name == "history")
+					return CommandResult::Failed("Name it with letters, digits, - and _ only, and not bench, approvals or history");
+				std::string problem;
+				const testbench::BenchSettings bench = testbench::LoadBenchSettings(sources.testData / "bench.json", problem);
+				std::vector<std::string> problems;
+				const std::vector<testbench::ApaceProcess> catalog = testbench::LoadProcessCatalog(bench.processes.folder, problems);
+				if (catalog.empty())
+					return CommandResult::Failed("No APACE processes in the process folder of bench.json, so there is nothing to draft");
+				const std::string text = testbench::DraftProcessSuite(catalog, bench.programs.contains("apace"));
+				std::vector<std::string> parseProblems;
+				const std::optional<TestSuite> suite = ParseSuite(text, name + ".json", parseProblems);
+				if (!suite)
+					return CommandResult::Failed("The drafted suite did not parse");
+				std::string fileName = name;
+				if (fs::exists(sources.testData / "suites" / (fileName + ".json")))
+					fileName += "-new";   // a suite a person may have edited is kept
+				if (!SaveDraft(sources, fileName, text))
+					return CommandResult::Failed("Could not write the suite");
+				CommandResult result;
+				result.data = { { "name", suite->name }, { "file", ToUtf8(sources.testData / "suites" / (fileName + ".json")) }, { "tests", suite->tests.size() },
+					{ "trust", "draft" } };
+				result.text = "Drafted " + std::to_string(suite->tests.size()) + " tests into " + fileName + ".json. A person approves it before it runs.";
+				return result;
+			} });
+
 		if (forHosts)
 			return;   // outside hosts read and draft; history, approving and running stay in the app
 

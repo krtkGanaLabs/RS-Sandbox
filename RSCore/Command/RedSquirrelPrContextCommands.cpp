@@ -1,0 +1,291 @@
+#include "RedSquirrelPrContextCommands.h"
+
+#include <chrono>
+#include <ctime>
+#include <fstream>
+#include <sstream>
+
+#include "RedSquirrelAdo.h"
+#include "RedSquirrelAdoStore.h"
+#include "RedSquirrelChangeSet.h"
+#include "RedSquirrelGitStatus.h"
+#include "RedSquirrelGitWorkspace.h"
+#include "RedSquirrelGraphQueries.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelPrContext.h"
+#include "RedSquirrelProcess.h"
+#include "RedSquirrelReview.h"
+#include "RedSquirrelStaticChecks.h"
+#include "RedSquirrelStoryCheck.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		std::string ReadText(const std::filesystem::path& file)
+		{
+			std::ifstream stream(file, std::ios::binary);
+			std::ostringstream text;
+			text << stream.rdbuf();
+			return text.str();
+		}
+
+		std::string GitText(const std::filesystem::path& root, std::vector<std::string> arguments)
+		{
+			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
+			const ProcessResult run = RunProcess("git", arguments, root);
+			return (run.Succeeded() ? run.output : std::string());
+		}
+
+		std::string Now()
+		{
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char text[32];
+			std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+			return text;
+		}
+
+		std::vector<ContextRef> Refs(const std::vector<GraphRow>& rows)
+		{
+			std::vector<ContextRef> refs;
+			for (const GraphRow& row : rows)
+				refs.push_back({ row.name, row.relPath, row.line, row.confidence });
+			return refs;
+		}
+
+		std::vector<PrFlow> FlowsOf(const std::filesystem::path& root)
+		{
+			return LoadPrFlows(root);
+		}
+	}
+
+	std::function<std::string()> GuidelinesReader(AppConfigStore& config, const std::filesystem::path& root)
+	{
+		return [&config, root]
+		{
+			const std::string folder = ReadSetting(config, "wiki_folder");
+			const std::string page = ReadSetting(config, "wiki_guidelines");
+			if (folder.empty() || page.empty() || page.find("..") != std::string::npos)
+				return std::string();
+			std::filesystem::path base = FromUtf8(folder);
+			if (base.is_relative())
+				base = root / base;
+			return ReadText(base / FromUtf8(page));
+		};
+	}
+
+	std::string ChecksMarkdown(const std::filesystem::path& root, const std::string& branch, int level,
+		const std::vector<std::pair<std::string, std::string>>& filesWithPatch)
+	{
+		const std::vector<std::string> checks = StaticChecksUpTo(level);
+		std::string text;
+		int number = 0;
+		for (const auto& [path, patch] : filesWithPatch)
+		{
+			const std::string source = ReadText(root / path);
+			if (source.empty())
+				continue;
+			const std::vector<std::pair<int, int>> changed = ChangedLines(patch, path);
+			for (const StaticFinding& finding : CheckSource(path, source, checks))
+			{
+				const int last = (std::max)(finding.line, finding.endLine);
+				bool onChangedLine = false;
+				for (const auto& [from, to] : changed)
+					onChangedLine = onChangedLine || (from <= last && to >= finding.line);
+				if (!onChangedLine)
+					continue;
+				const StaticCheck* check = FindStaticCheck(finding.check);
+				text += std::to_string(++number) + ". `" + finding.path + ":" + std::to_string(finding.line) + "` **" + (check ? check->name : finding.check) + "** ("
+					+ (check ? check->severity : std::string("note")) + "): " + finding.message + (finding.symbol.empty() ? "" : " In `" + finding.symbol + "`.") + "\n";
+			}
+		}
+		if (text.empty())
+			return {};
+		return ("Findings on the lines `" + branch + "` changed, level L" + std::to_string(level) + ", " + std::to_string(number) + " to fix:\n\n" + text);
+	}
+
+	void AddPrContextCommands(CommandRegistry& registry, const PrContextSources& sources)
+	{
+		registry.Add({ "review", "pr_context",
+			"The packet of a pull request or branch in one answer, so you do not search for it: the story, the pull request, the diff, a Gather Context "
+			"(changed functions before and after, callers and callees with a confidence label, types, and in depth full the call sites, callee bodies, tests, "
+			"class family, last commits and small files), the checks on the changed lines and the team guidelines, wrapped in the prompts of a flow. "
+			"A table of contents with path:line comes first and a list names what the token budget cut. No model.",
+			{ { "branch", ParameterKind::Text, "The branch; empty is the checked-out one (or the pull request's source)", false, "", {}, {}, {} },
+				{ "pr", ParameterKind::Integer, "A pull request number of the Azure DevOps copy; 0 uses the branch", false, 0, {}, 0.0, {} },
+				{ "flow", ParameterKind::Text, "Review, Self-review, Describe, Test plan, Risk check, or a flow saved under .redsquirrel/flows/pr", false, "Review", {}, {}, {} },
+				{ "depth", ParameterKind::Choice, "small: changed code, signatures, types. full: adds call sites, callee bodies, tests, class family, commits, small files", false, "small", { "small", "full" }, {}, {} },
+				{ "budget", ParameterKind::Integer, "Token budget of the Gather Context; 0 is 6000 for small and 24000 for full", false, 0, {}, 0.0, {} },
+				{ "checks_level", ParameterKind::Integer, "Level of the checks card, 0 Essentials to 3 All", false, 1, {}, 0.0, 3.0 },
+				{ "with_cards", ParameterKind::Toggle, "Add every card's text to the data (the app's preview switches them)", false, false, {}, {}, {} } },
+			CommandTier::Navigate, [sources](const Json& arguments)
+			{
+				std::string branch = arguments["branch"].get<std::string>();
+				const int pullRequestId = arguments["pr"].get<int>();
+				const std::optional<ado::AdoSnapshot> snapshot = ado::AdoStore(sources.database).Load(sources.repositoryId);
+				const ado::MergeView* pullRequest = nullptr;
+				if (snapshot)
+					pullRequest = pullRequestId > 0 ? snapshot->FindPullRequest(pullRequestId) : nullptr;
+				if (pullRequestId > 0 && pullRequest == nullptr)
+					return CommandResult::Failed("Pull request " + std::to_string(pullRequestId) + " is not in the Azure DevOps copy");
+				if (branch.empty() && pullRequest != nullptr)
+					branch = pullRequest->pullRequest.sourceBranch;
+				if (branch.empty())
+					branch = GitWorkspace(sources.root).CurrentBranch();
+				if (branch.empty() || !IsSafeRef(branch))
+					return CommandResult::Failed("No branch or not a branch name: give branch or pr");
+				if (pullRequest == nullptr && snapshot)
+					pullRequest = snapshot->ForBranch(branch);
+				std::string base = pullRequest != nullptr ? pullRequest->pullRequest.targetBranch : GitStatus(sources.root).Read().base;
+				if (base.empty() || !IsSafeRef(base))
+					base = "";
+				const std::vector<PrFlow> flows = FlowsOf(sources.root);
+				const std::string flowName = arguments["flow"].get<std::string>();
+				const auto flowFound = std::find_if(flows.begin(), flows.end(), [&](const PrFlow& flow) { return flow.name == flowName; });
+				if (flowFound == flows.end())
+				{
+					std::string names;
+					for (const PrFlow& flow : flows)
+						names += (names.empty() ? "" : ", ") + flow.name;
+					return CommandResult::Failed("No flow " + flowName + "; flows: " + names);
+				}
+				const ContextDepth depth = arguments["depth"].get<std::string>() == "full" ? ContextDepth::Full : ContextDepth::Small;
+
+				GraphQueries graph(sources.database, sources.minConfidence);
+				ReviewReport report = BuildReview(graph, sources.repositoryId, sources.root, base, 8, branch);
+				if (!report.error.empty())
+					return CommandResult::Failed(report.error);
+				ChangeSetOptions changeOptions;
+				changeOptions.minConfidence = sources.minConfidence;
+				const ChangeSet changeSet = BuildChangeSet(sources.database, sources.repositoryId, sources.root, report.base, branch, changeOptions);
+
+				std::vector<ContextChangedFile> files;
+				std::vector<std::pair<std::string, std::string>> forChecks;
+				for (const ReviewFile& file : report.files)
+				{
+					ContextChangedFile entry{ file.relPath, file.patch, file.added, file.removed, {} };
+					for (const ReviewFunction& function : file.functions)
+						entry.functions.push_back({ function.name, file.relPath, function.startLine, function.endLine, function.signatureChanged, function.isNew });
+					forChecks.emplace_back(file.relPath, file.patch);
+					files.push_back(std::move(entry));
+				}
+
+				// Files come from the working tree when the branch is the checked-out one, else from the branch's own tree.
+				const bool checkedOut = branch == GitWorkspace(sources.root).CurrentBranch();
+				ContextIndex index;
+				index.readFile = [&](const std::string& relPath)
+				{
+					return (checkedOut ? ReadText(sources.root / relPath) : GitText(sources.root, { "show", branch + ":" + relPath }));
+				};
+				const auto qualified = [&](const std::string& name)
+				{
+					const std::optional<GraphRow> found = graph.Locate(sources.repositoryId, name);
+					return (found ? found->name : name);
+				};
+				index.callers = [&](const std::string& name) { return Refs(graph.CallersOf(sources.repositoryId, qualified(name), 12)); };
+				index.callees = [&](const std::string& name) { return Refs(graph.CalleesOf(sources.repositoryId, qualified(name), 12)); };
+				index.locate = [&](const std::string& name) -> std::optional<ContextSymbol>
+				{
+					const std::optional<GraphRow> found = graph.Locate(sources.repositoryId, name);
+					if (!found)
+						return std::nullopt;
+					return ContextSymbol{ found->name, found->relPath, found->line, found->detail };
+				};
+				index.testsReaching = [&](const std::string& name)
+				{
+					for (const ChangedSymbol& symbol : changeSet.symbols)
+						if (symbol.qualifiedName == name || symbol.name == name)
+							return symbol.testsReaching;
+					return std::vector<std::string>();
+				};
+				index.family = [&](const std::string& name)
+				{
+					std::vector<std::string> lines;
+					const std::size_t scope = name.rfind("::");
+					if (scope != std::string::npos)
+					{
+						std::string bases;
+						for (const GraphRow& row : graph.ClassAncestors(sources.repositoryId, name.substr(0, scope), 6))
+							bases += (bases.empty() ? "" : ", ") + row.name + " " + row.relPath + ":" + std::to_string(row.line);
+						if (!bases.empty())
+							lines.push_back("bases of " + name.substr(0, scope) + ": " + bases);
+					}
+					for (const ChangedSymbol& symbol : changeSet.symbols)
+						if (symbol.qualifiedName == name || symbol.name == name)
+						{
+							std::string derived;
+							for (const std::string& other : symbol.derived)
+								derived += (derived.empty() ? "" : ", ") + other;
+							if (!derived.empty())
+								lines.push_back("derived: " + derived);
+							std::string overrides;
+							for (const std::string& other : symbol.overrides)
+								overrides += (overrides.empty() ? "" : ", ") + other;
+							if (!overrides.empty())
+								lines.push_back("overrides: " + overrides);
+						}
+					return lines;
+				};
+				index.recentCommits = [&](const std::string& relPath)
+				{
+					std::vector<std::string> commits;
+					std::istringstream stream(GitText(sources.root, { "log", "-5", "--format=%h %s", branch, "--", relPath }));
+					for (std::string line; std::getline(stream, line);)
+						if (!line.empty())
+							commits.push_back(line);
+					return commits;
+				};
+				index.listFiles = [&]
+				{
+					std::vector<std::string> paths;
+					Statement rows = sources.database.ForThisThread().Prepare("SELECT rel_path FROM files WHERE repo_id = ? LIMIT 5000");
+					rows.Bind(1, sources.repositoryId);
+					while (rows.Step())
+						paths.push_back(rows.Text(0));
+					return paths;
+				};
+
+				const PrContext context = GatherContext(files, index, depth, arguments["budget"].get<int>());
+
+				std::string story;
+				if (snapshot)
+				{
+					const ado::WorkItem* workItem = nullptr;
+					if (pullRequest != nullptr && !pullRequest->workItems.empty())
+						workItem = snapshot->FindWorkItem(pullRequest->workItems.front().id);
+					if (workItem == nullptr)
+						workItem = snapshot->FindWorkItem(StoryFromBranch(branch));
+					if (workItem != nullptr)
+						story = ado::WorkItemToMarkdown(*workItem);
+				}
+				const std::string pullRequestText = pullRequest != nullptr ? ado::MergeViewToMarkdown(*pullRequest).substr(0, 12000) : std::string();
+				const std::string guidelines = sources.guidelines ? sources.guidelines() : std::string();
+				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks);
+
+				const PrFlow& flow = *flowFound;
+				const std::vector<PacketCard> cards = OrderCards(flow, story, pullRequestText, ChangesMarkdown(files), PrContextMarkdown(context), checks, guidelines);
+				CommandResult result;
+				result.text = PacketText(flow, cards);
+				result.data = PacketJson(flow, cards, branch, report.base, Now(), depth, context);
+				result.data["pr"] = pullRequest != nullptr ? pullRequest->pullRequest.id : 0;
+				result.data["id"] = PacketId(result.data["pr"].get<int>(), branch);
+				result.data["gatherTokens"] = context.tokens;
+				if (arguments["with_cards"].get<bool>())
+				{
+					Json all = Json::array();
+					for (const PacketCard& card : cards)
+						all.push_back({ { "id", card.id }, { "title", card.title }, { "on", card.on }, { "tokens", card.tokens }, { "text", card.text } });
+					result.data["cards"] = all;
+					result.data["footer"] = flow.footer;
+					result.data["extra"] = flow.extra;
+				}
+				return result;
+			} });
+	}
+}

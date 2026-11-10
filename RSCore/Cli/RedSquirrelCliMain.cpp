@@ -48,6 +48,7 @@
 #include "RedSquirrelFlowCommands.h"
 #include "RedSquirrelMeaningSearch.h"
 #include "RedSquirrelAtlasCommands.h"
+#include "RedSquirrelPrContextCommands.h"
 #include "RedSquirrelStoryCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
@@ -402,6 +403,7 @@ int main(int argc, char** argv)
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());
 		AddSchemaCommands(registry);   // what an agent should return for each kind of file
+		AddPrContextCommands(registry, { core.GetDatabase(), repository.id, root, core.Settings().retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root) });   // the packet of a pull request
 		AddAdoCommands(registry, { core.GetDatabase(), repository.id, root });   // the copy the app synced; rs never reaches ADO itself
 		AddLibraryCommands(registry, { core.GetDatabase(), core.AppConfig(), repository.id });   // specs from document libraries
 #ifdef REDSQUIRREL_WITH_TESTBENCH

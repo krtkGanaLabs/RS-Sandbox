@@ -1,0 +1,80 @@
+# PR context flows: My PRs › Packet with the flow picker (Review, Self-review, Describe, Test plan, Risk check), a switch and a
+# token count per card, Small and Full depth for Gather Context, and the four deliveries. The files are written under the
+# repository's .github/prompts and .redsquirrel/context. Offline: nothing is sent.
+#   RedSquirrelApp.exe --script tests\ui\prcontext.rsui --shots out\ui-shots-prcontext
+timeout 120
+wait 2
+click "PR"
+click "My PRs"
+expect item "Packet"
+expect item "Self-review"
+expect item "Risk check"
+click "Describe"
+wait 3
+expect text "Header prompt"
+expect text "Gather Context"
+expect text "tokens"
+screenshot "01-flow-describe"
+
+# A card off: the token count drops (see the meter), and back on.
+click "Story"
+screenshot "02-card-off"
+click "Story"
+
+# Small to Full: the packet is asked again with the call sites, callee bodies, tests and more.
+click "Full"
+wait 3
+expect text "Gather Context"
+screenshot "03-full"
+click "Small"
+wait 2
+
+# Deliver: the context file and the prompt file say where they are; MCP shows the tool and its arguments.
+click "Context file"
+expect text "Wrote"
+expect text "pr-"
+click "Prompt file"
+expect text "rs-pr-"
+expect text "exclude"
+screenshot "04-delivered"
+click "MCP"
+expect text "Tool: pr_context"
+click "Copy tool call"
+expect clipboard "pr_context"
+click "Clipboard"
+expect text "Copied the packet"
+screenshot "05-mcp"
+
+# Tests › Integration › Processes: the catalog of APACE processes (stand-in data without a process folder) and Draft tests.
+click "Tests"
+click "Integration"
+click "Processes"
+expect text "APACE processes"
+expect text "Calibrate Head"
+click "Draft tests"
+expect text "Drafted 3 tests"
+screenshot "07-processes"
+
+# Reviews: the review page has two small widgets (flow files in the change, the TestBench run for its commit) and a Packet page
+# with the same flows, depth, cards and deliveries.
+click "PR"
+click "Reviews"
+wait 2
+expect text "Flow files in this change"
+expect text "TestBench for this commit"
+click "Packet"
+wait 3
+expect text "Header prompt"
+expect item "Prompt file"
+screenshot "06-reviews-packet"
+
+# The flow editor's palette: Flow, Logic, Loop, AI, Tools and Agent steps, each with what it does on hover.
+click "Flows"
+wait 1
+click "Add step"
+expect text "Logic"
+expect text "Loop"
+hover "Compare"
+expect text "Checks a value against an expected one"
+screenshot "08-palette"
+press escape

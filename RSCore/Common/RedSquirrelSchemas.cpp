@@ -1,5 +1,7 @@
 #include "RedSquirrelSchemas.h"
 
+#include "RedSquirrelAgentSchemas.h"
+
 #include <algorithm>
 #include <fstream>
 #include <regex>
@@ -290,7 +292,7 @@ namespace redsquirrel
 		const char* const kPacketSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/packet.schema.json",
-	"x-rs-version": 1,
+	"x-rs-version": 2,
 	"title": "RedSquirrel My PRs packet",
 	"description": "A branch's packet as data (PR › My PRs › Export packet): the flow's header prompt, the sections as Markdown and the footer prompt. Reports/<repository>/packet-*.json.",
 	"type": "object",
@@ -301,7 +303,12 @@ namespace redsquirrel
 		"kind": { "const": "packet" },
 		"branch": { "type": "string" },
 		"base": { "type": "string" },
-		"flow": { "type": "string", "description": "\"Self-review\", \"Describe\", \"Test plan\" or \"Risk check\"." },
+		"flow": { "type": "string", "description": "\"Review\", \"Self-review\", \"Describe\", \"Test plan\", \"Risk check\" or a flow of .redsquirrel/flows/pr." },
+		"depth": { "enum": ["small", "full"], "description": "Depth of the Gather Context card." },
+		"tokens": { "type": "integer", "description": "About how many tokens the packet has." },
+		"contents": { "type": "array", "description": "Gather Context: every included item with id, group, title, path and line." },
+		"notIncluded": { "type": "array", "description": "Gather Context: what the token budget cut, so no one has to search for it." },
+		"nameOnly": { "type": "array", "description": "Gather Context: plain text matches of changed function names in files the index did not link." },
 		"made": { "type": "string", "description": "Local time." },
 		"header": { "type": "string" },
 		"sections": {
@@ -503,6 +510,12 @@ namespace redsquirrel
 			{ "report-index", "report-index.schema.json", "The list of reports in a repository's Reports folder", { "Reports/<repository>/index.json" } },
 			{ "flow", "flow.xsd", "A flow file: <APACE FileType=\"RedSquirrelFlow\"> with its nodes, links and settings (XML Schema)",
 				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
+			{ "flow-nodes", "flow-nodes.schema.json", "Every flow node type with its menu path, summary, description, settings and outputs, for writing flows",
+				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
+			{ "flow-conditions", "flow-conditions.schema.json", "The condition syntax of Compare, And, Or, Not and While: <value> <operator> <text>",
+				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
+			{ "test-steps", "test-steps.schema.json", "Every step kind of a TestBench suite and its fields; which kinds run only inside an approved suite",
+				{ "UserData/test-suites.json", "<repository>/.redsquirrel/tests/*.json" } },
 		};
 		return kinds;
 	}
@@ -525,6 +538,12 @@ namespace redsquirrel
 		const SchemaKind* found = FindSchemaKind(kind);
 		if (found == nullptr)
 			return std::nullopt;
+		if (found->name == "flow-nodes")
+			return FlowNodesSchema();   // made from the registry, so it is never out of date
+		if (found->name == "flow-conditions")
+			return FlowConditionsSchema();
+		if (found->name == "test-steps")
+			return TestStepsSchema();
 		for (const Embedded& embedded : kEmbedded)
 			if (found->name == embedded.kind)
 				return std::string(embedded.text);

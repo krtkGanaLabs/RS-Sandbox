@@ -4,6 +4,7 @@
 #include <fstream>
 
 #include "RedSquirrelCommandRegistry.h"
+#include "RedSquirrelModelNodes.h"
 #include "RedSquirrelTestCommands.h"
 #include "TestBench/TestSuite.h"
 
@@ -84,7 +85,42 @@ TEST_F(TestCommandsTest, HostsSeeOnlyListStatisticsAndImport)
 	for (const Command* command : hosts.List("test"))
 		names.push_back(command->name);
 	std::sort(names.begin(), names.end());
-	EXPECT_EQ(names, (std::vector<std::string>{ "test_import", "test_list", "test_stats" }));
+	EXPECT_EQ(names, (std::vector<std::string>{ "test_draft_processes", "test_import", "test_list", "test_processes", "test_stats" }));
+}
+
+TEST_F(TestCommandsTest, ProcessesAreListedAndDraftedButNeverStartedAndTheirStepsAreNoCommands)
+{
+	const std::filesystem::path data = folder / "data" / "TestBench";
+	const std::filesystem::path processes = folder / "processes";
+	std::filesystem::create_directories(data);
+	std::filesystem::create_directories(processes);
+	std::ofstream(processes / "Calibrate.xml") << "<Process Name=\"Calibrate Head\" Description=\"Moves to the marks\"><NodeMove/><NodeWait/></Process>";
+	std::ofstream(processes / "Plain.xml") << "<Process><NodeMove/></Process>";
+	std::ofstream(data / "bench.json") << "{ \"processes\": { \"folder\": \"" << processes.generic_string() << "\" } }";
+	const CommandCaller agent{ "mcp", CommandTier::Change, {}, {} };
+
+	const CommandResult listed = registry->Run("test_processes", Json::object(), agent);
+	ASSERT_EQ(listed.error, "");
+	EXPECT_EQ(listed.data.size(), 2u);
+	EXPECT_EQ(registry->Find("test_processes")->tier, CommandTier::Navigate);
+	EXPECT_EQ(registry->Find("test_draft_processes")->tier, CommandTier::Change);
+
+	const CommandResult drafted = registry->Run("test_draft_processes", Json::object(), agent);
+	ASSERT_EQ(drafted.error, "") << drafted.error;
+	EXPECT_EQ(drafted.data["trust"], "draft");
+	EXPECT_EQ(drafted.data["tests"], 2);
+	EXPECT_EQ(registry->Run("test_list", Json::object(), agent).data[0]["trust"], "draft");
+	EXPECT_EQ(registry->Run("test_draft_processes", Json::object(), agent).data["file"].get<std::string>().find("apace-processes-new") != std::string::npos, true)
+		<< "a second draft does not replace the first";
+	EXPECT_NE(registry->Run("test_draft_processes", { { "name", "../x" } }, agent).error, "");
+	EXPECT_NE(registry->Run("test_draft_processes", Json::object(), { "mcp", CommandTier::Navigate, {}, {} }).error.find("rights"), std::string::npos) << "Navigate callers cannot draft";
+
+	for (const char* step : { "app_start", "app_stop", "apace_process" })
+	{
+		EXPECT_EQ(registry->Find(step), nullptr) << step << " is a suite step, never a command";
+		EXPECT_TRUE(IsSuiteStepOnly(step));
+	}
+	EXPECT_FALSE(IsSuiteStepOnly("test_processes"));
 }
 
 TEST_F(TestCommandsTest, TheLatestRunForACommitIsFoundEitherWayRound)

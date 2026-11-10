@@ -270,8 +270,16 @@ namespace redsquirrel
 		AddProperty({ "output", "Writes", PropertyKind::Text, "commandResult", {}, "The value that gets the result, or the error" });
 	}
 
+	bool IsSuiteStepOnly(const std::string& name)
+	{
+		// Steps of a test suite, run by the test bench inside an approved suite; never a tool a flow or an agent may call.
+		return (name == "app_start" || name == "app_stop" || name == "apace_process");
+	}
+
 	NodeResult NodeCommand::Execute(FlowContext& context)
 	{
+		if (IsSuiteStepOnly(Text("command")))
+			return NodeResult(Text("command") + " is a test suite step, not a command: it runs only inside an approved suite");
 		const AgentServices* services = context.services;
 		if (services == nullptr || services->commands == nullptr)
 			return "This flow needs RedSquirrel's commands; start it from the app or rs";
@@ -307,6 +315,8 @@ namespace redsquirrel
 		std::vector<std::string> problems;
 		if (Text("command").empty())
 			problems.push_back("no command chosen");
+		else if (IsSuiteStepOnly(Text("command")))
+			problems.push_back(Text("command") + " is a test suite step, not a command");
 		const Json arguments = Json::parse(FillPlaceholders(Text("arguments"), {}), nullptr, false);
 		if (arguments.is_discarded() || !arguments.is_object())
 			problems.push_back("the arguments are not a JSON object");

@@ -11,6 +11,7 @@
 
 #include "GUI_RedSquirrelAdoViews.h"
 #include "GUI_RedSquirrelPrChecks.h"
+#include "GUI_RedSquirrelPrStudio.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelSyntaxSpans.h"
@@ -29,7 +30,12 @@ namespace redsquirrel
 		explicit GUI_RedSquirrelReviewPanel(RedSquirrelBridge& bridge);
 		void SetRepository(const std::string& repoId);
 		// The repository's folder: the Checks read the changed files from the working copy there.
-		void SetRepositoryRoot(const std::filesystem::path& folder) { prChecks.SetRoot(folder); }
+		void SetRepositoryRoot(const std::filesystem::path& folder)
+		{
+			prChecks.SetRoot(folder);
+			mineStudio.SetRoot(folder);
+			reviewStudio.SetRoot(folder);
+		}
 		const std::string& BuildingBranch() const { return building; }   // the branch whose review is being built, else empty
 		void Draw(const RedSquirrelTheme& theme, bool* open);
 		// Connected, the PR panel covers the chat and the reader together (the reader alone is too narrow for the diff);
@@ -61,6 +67,8 @@ namespace redsquirrel
 		void SetCodeFont(ImFont* font)
 		{
 			codeFont = font;
+			mineStudio.SetCodeFont(font);
+			reviewStudio.SetCodeFont(font);
 			adoViews.SetCodeFont(font);
 		}
 		bool Building() const { return !building.empty(); }
@@ -85,17 +93,15 @@ namespace redsquirrel
 		// GUI_RedSquirrelPrPages.cpp.
 		void DrawHome(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
 		void DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
-		std::string PacketMarkdown(const ReviewData& data, const std::string& branch, int section, bool withPrompts);
 		int prView = 0;        // 0 Home, 1 My PRs, 2 Reviews
 		int myPrPage = 0;      // My PRs: 0 Packet, 1 Checks
 		GUI_RedSquirrelPrChecks prChecks;   // the static checks on a branch's changed lines (My PRs and a review's Checks)
-		int packetFlow = 0;    // Self-review, Describe, Test plan, Risk check
-		std::string packetHeader;   // the flow's prompts, editable; reset when the flow changes
+		std::string packetHeader;   // the checks' copy is wrapped in these; the packet flows keep their own
 		std::string packetFooter;
-		int packetPromptsFor = -1;
 		std::function<std::filesystem::path()> reportsFolder;
 		std::string exportNotice;   // the last packet export
-		void ExportPacket(const ReviewData& data, const std::string& branch, const std::string& base, bool asJson);
+		void ExportPacket(const std::string& branch, const std::string& base, bool asJson);
+		void DrawPrWidgets(const RedSquirrelTheme& theme, const Json& report);   // flow files in the change, the TestBench run for the commit
 		void DrawSide(const RedSquirrelTheme& theme);
 		void DrawReview(const RedSquirrelTheme& theme, const ReviewData& data);
 		void DrawDiff(const RedSquirrelTheme& theme, const std::string& patch, float height);
@@ -114,6 +120,8 @@ namespace redsquirrel
 		std::string notesLoadedFor;
 
 		RedSquirrelBridge& bridge;
+		GUI_RedSquirrelPrStudio mineStudio{ bridge };     // My PRs: the packet of the checked-out branch
+		GUI_RedSquirrelPrStudio reviewStudio{ bridge };   // Reviews: the packet of the pull request on show
 		GUI_RedSquirrelAdoViews adoViews;
 		// An Azure DevOps page over the whole right side, from the first view (the board) or a story's PR (merge).
 		enum class AdoPage { None, Merge, Board };

@@ -268,7 +268,7 @@ TEST(RedSquirrelUserData, SettingsSurviveALostDatabase)
 
 TEST(RedSquirrelSchemas, EverySchemaParsesAndNamesItself)
 {
-	ASSERT_GE(SchemaKinds().size(), 11u);
+	ASSERT_GE(SchemaKinds().size(), 14u);
 	for (const SchemaKind& kind : SchemaKinds())
 	{
 		const std::optional<std::string> text = SchemaText(kind.name);
@@ -284,8 +284,10 @@ TEST(RedSquirrelSchemas, EverySchemaParsesAndNamesItself)
 		ASSERT_TRUE(schema.is_object()) << kind.name;
 		EXPECT_EQ(schema.value("$schema", std::string()), "https://json-schema.org/draft/2020-12/schema") << kind.name;
 		EXPECT_EQ(schema.value("$id", std::string()), SchemaId(kind.name)) << kind.name;
-		EXPECT_TRUE(schema.contains("required")) << kind.name;
-		EXPECT_LT(text->size(), 16000u) << kind.name << " would not fit one MSVC string literal";
+		EXPECT_TRUE(schema.contains("required") || schema.value("type", std::string()) == "string") << kind.name;   // a condition is a string
+		const bool made = kind.name == "flow-nodes" || kind.name == "flow-conditions" || kind.name == "test-steps";   // built at run time, not a literal
+		if (!made)
+			EXPECT_LT(text->size(), 16000u) << kind.name << " would not fit one MSVC string literal";
 	}
 	const Json index = Json::parse(SchemaIndexJson());
 	EXPECT_EQ(index["kinds"].size(), SchemaKinds().size());

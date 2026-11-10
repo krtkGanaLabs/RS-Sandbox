@@ -1,0 +1,65 @@
+#pragma once
+
+#include <filesystem>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "RedSquirrelBridge.h"
+#include "RedSquirrelPrContext.h"
+#include "RedSquirrelTheme.h"
+
+struct ImFont;
+
+namespace redsquirrel
+{
+	// The packet of a pull request for a model outside RedSquirrel: a flow picker (Review, Self-review, Describe, Test plan,
+	// Risk check and the team's own), the depth of Gather Context, a preview with a switch and a token count per card, and
+	// four ways to deliver it (MCP, prompt file, context file, clipboard). The packet comes from the pr_context command, so
+	// the app, the CLI and an MCP client get the same text. Used by My PRs and Reviews.
+	class GUI_RedSquirrelPrStudio
+	{
+	public:
+		explicit GUI_RedSquirrelPrStudio(RedSquirrelBridge& bridge) : bridge(bridge) {}
+		void SetRoot(const std::filesystem::path& folder);
+		void SetCodeFont(ImFont* font) { codeFont = font; }
+		// id keeps one state per place ("mine", "review"); prId is 0 for a branch without a pull request.
+		void Draw(const RedSquirrelTheme& theme, const std::string& branch, int prId);
+		void OnEvent(const Event& event);   // the pr_context answer
+		bool HasPacket() const { return packet.is_object(); }
+		const PrFlow& Flow() const { return edit; }   // the flow on show with the person's prompts
+		// The packet as the person has it now (their prompts, their switches) in the packet schema.
+		nlohmann::json ExportJson(const std::string& branch, const std::string& base, const std::string& made) const;
+
+	private:
+		void Request(const std::string& branch, int prId);
+		void LoadFlows();
+		std::string PacketTextNow() const;
+		int TokensNow() const;
+		void Deliver(const std::string& branch, int prId, bool promptFile, bool contextFile);
+		void DrawFlowPicker(const RedSquirrelTheme& theme);
+		void DrawCards(const RedSquirrelTheme& theme);
+		void DrawDeliver(const RedSquirrelTheme& theme, const std::string& branch, int prId);
+
+		RedSquirrelBridge& bridge;
+		std::filesystem::path root;
+		ImFont* codeFont = nullptr;
+		std::vector<PrFlow> flows;
+		bool flowsLoaded = false;
+		int flowIndex = 0;
+		int depth = 0;               // 0 Small, 1 Full
+		PrFlow edit;                 // the picked flow with the person's changes to its prompts
+		std::string editFor;         // the flow name the edit copy was made from
+		std::string requestedKey;    // branch|pr|flow|depth of the answer asked for
+		bool waiting = false;
+		std::string error;
+		nlohmann::json packet;       // the answer, with every card's text
+		std::map<std::string, bool> cardOn;
+		std::map<std::string, bool> cardOpen;
+		bool promptsOpen = false;
+		bool showMcp = false;
+		std::string notice;          // what the last delivery did
+		std::string importPath;
+		bool importOpen = false;
+	};
+}

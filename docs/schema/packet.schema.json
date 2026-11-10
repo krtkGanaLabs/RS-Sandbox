@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/packet.schema.json",
-	"x-rs-version": 1,
+	"x-rs-version": 2,
 	"title": "RedSquirrel My PRs packet",
 	"description": "A branch's packet as data (PR › My PRs › Export packet): the flow's header prompt, the sections as Markdown and the footer prompt. Reports/<repository>/packet-*.json.",
 	"type": "object",
@@ -12,7 +12,12 @@
 		"kind": { "const": "packet" },
 		"branch": { "type": "string" },
 		"base": { "type": "string" },
-		"flow": { "type": "string", "description": "\"Self-review\", \"Describe\", \"Test plan\" or \"Risk check\"." },
+		"flow": { "type": "string", "description": "\"Review\", \"Self-review\", \"Describe\", \"Test plan\", \"Risk check\" or a flow of .redsquirrel/flows/pr." },
+		"depth": { "enum": ["small", "full"], "description": "Depth of the Gather Context card." },
+		"tokens": { "type": "integer", "description": "About how many tokens the packet has." },
+		"contents": { "type": "array", "description": "Gather Context: every included item with id, group, title, path and line." },
+		"notIncluded": { "type": "array", "description": "Gather Context: what the token budget cut, so no one has to search for it." },
+		"nameOnly": { "type": "array", "description": "Gather Context: plain text matches of changed function names in files the index did not link." },
 		"made": { "type": "string", "description": "Local time." },
 		"header": { "type": "string" },
 		"sections": {

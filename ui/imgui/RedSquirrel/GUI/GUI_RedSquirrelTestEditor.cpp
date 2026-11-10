@@ -596,8 +596,8 @@ namespace redsquirrel
 			Load();
 		Tick();
 		Keep();
-		static const char* const pages[] = { "Editor", "Run", "Coverage" };
-		SegmentedControl(theme, "##integrationPage", pages, 3, &page, theme.metrics.Scaled(330.0f));
+		static const char* const pages[] = { "Editor", "Run", "Coverage", "Processes" };
+		SegmentedControl(theme, "##integrationPage", pages, 4, &page, theme.metrics.Scaled(440.0f));
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
 		ImGui::AlignTextToFramePadding();
 		if (sample)
@@ -621,8 +621,10 @@ namespace redsquirrel
 			DrawEditor(theme);
 		else if (page == 1)
 			DrawRun(theme);
-		else
+		else if (page == 2)
 			DrawCoverage(theme);
+		else
+			processes.Draw(theme);
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawEditor(const RedSquirrelTheme& theme)
