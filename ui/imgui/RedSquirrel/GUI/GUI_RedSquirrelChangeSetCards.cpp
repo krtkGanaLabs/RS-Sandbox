@@ -43,7 +43,7 @@ namespace redsquirrel
 			{
 				return Token::Error;
 			}
-			if (change == "signature changed" || change == "bases changed")
+			if (change == "signature changed" || change == "bases changed" || change == "declaration changed")
 			{
 				return Token::Warning;
 			}
@@ -77,6 +77,9 @@ namespace redsquirrel
 		{
 			return clicked;
 		}
+		if (!changeSet.value("headCheckedOut", true))
+			Banner(theme, Token::Warning, "Not checked out", ("The branch's head is not what is checked out (" + changeSet.value("checkedOut", std::string()) +
+				"). Callers of removed or renamed symbols come from the checked-out tree; check out the branch for the head's own callers.").c_str());
 		SectionTitle(theme, "Changes");
 		ImGui::SameLine();
 		TextDisabledWrapped("%zu symbols, compared symbol by symbol: moving or re-indenting is not a change", symbols.size());
@@ -101,7 +104,8 @@ namespace redsquirrel
 			if (BeginFlatCard(theme, "##change", cardWidth))
 			{
 				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - theme.metrics.Scaled(24.0f));
-				StatusChip(theme, change.c_str(), ChangeTone(change));
+				const std::string detail = symbol.value("detail", std::string());
+				StatusChip(theme, (detail.empty() ? change : change + " · " + detail).c_str(), ChangeTone(change));   // "declaration changed · `const` added"
 				ImGui::SameLine();
 				TextDisabledWrapped("%s", symbol.value("kind", std::string()).c_str());
 				if (Link(theme, "##name", ShortName(name).c_str(), codeFont))
@@ -125,10 +129,16 @@ namespace redsquirrel
 				TextColoredWrapped(ToVec4(theme.Get(outside > 0 && change != "body changed" ? Token::Warning : Token::TextSecondary)),
 					ICON_FA_ARROW_RIGHT_TO_BRACKET "  %zu callers outside the change%s   " ICON_FA_FLASK "  %zu tests",
 					outside, inChange > 0 ? (" (+" + std::to_string(inChange) + " in it)").c_str() : "", tests);
+				if (symbol.value("callersFrom", std::string()) == "checked-out tree")
+				{
+					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_CODE_BRANCH "  callers from the checked-out tree");
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("The index describes what is checked out, not this branch's head.");
+				}
 
 				const std::string before = symbol.value("baseSignature", std::string());
 				const std::string after = symbol.value("headSignature", std::string());
-				if (change == "signature changed" && !before.empty())
+				if ((change == "signature changed" || change == "declaration changed") && !before.empty() && before != after)
 				{
 					PushCode(codeFont);
 					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "− %s", before.c_str());
