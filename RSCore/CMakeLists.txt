@@ -57,6 +57,9 @@ endif()
 add_library(RSCore STATIC
     RSCore.cpp
     Ado/RedSquirrelAdo.cpp
+    Library/RedSquirrelDocx.cpp
+    Library/RedSquirrelLibrary.cpp
+    Library/RedSquirrelZip.cpp
     Ado/RedSquirrelAdoDemo.cpp
     Ado/RedSquirrelAdoStore.cpp
     Ado/RedSquirrelAdoSync.cpp
@@ -166,6 +169,7 @@ add_library(RSCore STATIC
 target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/Ado"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Library"
     "${CMAKE_CURRENT_SOURCE_DIR}/Agent"
     "${CMAKE_CURRENT_SOURCE_DIR}/Chat"
     "${CMAKE_CURRENT_SOURCE_DIR}/Cli"

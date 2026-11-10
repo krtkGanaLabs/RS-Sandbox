@@ -433,6 +433,18 @@ CREATE TABLE IF NOT EXISTS ado_cache (
     fetched_at INTEGER NOT NULL   -- seconds since 1970, UTC; 0 when no pass completed yet
 );
 )sql" },
+			{ "0016_library_files.sql", R"sql(
+-- Files of the document libraries (folders of specs, such as a synced SharePoint library) and the hash they
+-- were indexed at, so a scan reads only what changed. Their sections are in doc_chunks as "@<library>/<path>".
+CREATE TABLE IF NOT EXISTS library_files (
+    repo_id  TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    library  TEXT NOT NULL,
+    rel_path TEXT NOT NULL,   -- "@<library>/<path inside the folder>"
+    sha256   TEXT NOT NULL,
+    file_id  TEXT NOT NULL,   -- the doc_chunks rows of this file
+    PRIMARY KEY (repo_id, library, rel_path)
+) WITHOUT ROWID;
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()
