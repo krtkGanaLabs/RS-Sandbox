@@ -48,13 +48,17 @@ namespace redsquirrel
 
 	struct IndexStatusView
 	{
-		// "Parsing 120 of 191 files", "Resolving links": what the run is doing, for the progress line.
+		// "Parsing 120 of 191 files", "Linking calls · 1 min 05 s": what the run is doing, for the progress line. The
+		// steps after parsing have no count, so they say how long they have run: a run that is working shows it.
 		std::string Describe() const;
+		// The bar: parsed files out of all while parsing; below 0 (a moving bar) in the steps without a count.
+		float Fraction() const;
 
 		bool running = false;
 		int filesParsed = 0;
 		int filesTotal = 0;
 		std::string stage;   // queued, scanning, parsing, documents, resolving, graph, completed
+		double stageSince = -1.0;   // ImGui time the stage started; below 0 unknown
 		std::string error;
 	};
 

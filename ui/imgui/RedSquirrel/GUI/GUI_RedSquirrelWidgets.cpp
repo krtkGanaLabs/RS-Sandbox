@@ -636,8 +636,16 @@ namespace redsquirrel
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height), ToU32(theme.Get(Token::Surface2)), height);
-		drawList->AddRectFilled(origin, ImVec2(origin.x + width * (std::clamp)(fraction, 0.0f, 1.0f), origin.y + height),
-			ToU32(theme.Get(Token::Info)), height);
+		if (fraction < 0.0f)
+		{   // no count to show: a short bar sweeps across, so a long step still looks alive
+			const float part = width * 0.25f;
+			const float at = static_cast<float>(std::fmod(ImGui::GetTime() * 0.6, 1.0)) * (width + part) - part;
+			drawList->AddRectFilled(ImVec2(origin.x + (std::max)(at, 0.0f), origin.y), ImVec2(origin.x + (std::min)(at + part, width), origin.y + height),
+				ToU32(theme.Get(Token::Info)), height);
+		}
+		else
+			drawList->AddRectFilled(origin, ImVec2(origin.x + width * (std::clamp)(fraction, 0.0f, 1.0f), origin.y + height),
+				ToU32(theme.Get(Token::Info)), height);
 		ImGui::Dummy(ImVec2(width, height));
 	}
 	bool StatusChip(const RedSquirrelTheme& theme, const char* label, Token tone)

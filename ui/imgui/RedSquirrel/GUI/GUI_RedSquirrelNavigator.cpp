@@ -201,7 +201,10 @@ namespace redsquirrel
 				const Json& run = event.payload["run"];
 				index.filesParsed = run.value("files_parsed", 0);
 				index.filesTotal = run.value("files_total", 0);
-				index.stage = Text(run, "stage");
+				const std::string stage = Text(run, "stage");
+				if (stage != index.stage)
+					index.stageSince = ImGui::GetTime();
+				index.stage = stage;
 				index.error = Text(run, "error");
 			}
 			nextIndexPoll = index.running ? ImGui::GetTime() + 1.0 : 0.0;
@@ -452,8 +455,7 @@ namespace redsquirrel
 				ImGui::SetTooltip("%s", row.rootPath.c_str());
 			if (index.running)
 			{
-				const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / index.filesTotal : 0.0f;
-				ThinProgress(theme, fraction, index.Describe().c_str());
+				ThinProgress(theme, index.Fraction(), index.Describe().c_str());
 				if (ChipButton(theme, "Stop"))
 					bridge.CancelIndex(repoId);
 			}
@@ -883,8 +885,8 @@ namespace redsquirrel
 			ImGui::PushItemWidth(width - padding * 2.0f);
 			if (index.running)
 			{
-				const float fraction = index.filesTotal > 0 ? static_cast<float>(index.filesParsed) / static_cast<float>(index.filesTotal) : 0.0f;
-				ThinProgress(theme, fraction, (std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files").c_str());
+				ThinProgress(theme, index.Fraction(), (index.stage == "parsing" ? std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files"
+					: index.Describe()).c_str());
 				if (ChipButton(theme, ICON_FA_STOP "  Stop"))
 					bridge.CancelIndex(repoId);
 			}
@@ -1125,20 +1127,30 @@ namespace redsquirrel
 			TextColoredWrapped(muted, "Nothing yet. Say \"remember ...\" in a chat.");
 	}
 
+	float IndexStatusView::Fraction() const
+	{
+		if (stage == "parsing" || stage.empty())
+			return (filesTotal > 0 ? static_cast<float>(filesParsed) / static_cast<float>(filesTotal) : 0.0f);
+		return -1.0f;
+	}
+
 	std::string IndexStatusView::Describe() const
 	{
+		const int seconds = static_cast<int>(ImGui::GetTime() - stageSince);
+		const std::string since = stageSince >= 0.0 && seconds >= 2
+			? "  ·  " + (seconds >= 60 ? std::to_string(seconds / 60) + " min " : std::string()) + std::to_string(seconds % 60) + " s" : std::string();
+		if (stage == "documents")
+			return ("Reading documents" + since);
+		if (stage == "resolving")
+			return ("Linking calls" + since);
+		if (stage == "graph" || stage == "completed")
+			return ("Saving" + since);
 		if (stage == "queued")
 			return "Waiting to start";
 		if (stage == "scanning")
 			return "Looking for files";
 		if (stage == "parsing")
 			return "Parsing " + std::to_string(filesParsed) + " of " + std::to_string(filesTotal) + " files";
-		if (stage == "documents")
-			return "Reading documents";
-		if (stage == "resolving")
-			return "Linking calls";
-		if (stage == "graph" || stage == "completed")
-			return "Saving";
 		return "Indexing";
 	}
 
