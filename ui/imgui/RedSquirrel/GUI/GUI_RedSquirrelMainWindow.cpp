@@ -381,18 +381,30 @@ namespace redsquirrel
 			const float leftEnd = ImGui::GetItemRectMax().x - windowPos.x;
 
 			// Middle: the places, centred on the window, unless the left side reaches that far.
-			static const char* const places[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
+			// Separate, the chat is a place of its own (Ask) in front of the Atlas; beside, it is always there.
+			const bool separate = SeparateChat() && RedSquirrelCapabilities::ChatPanel();
+			static const char* const placesBeside[] = { ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
+			static const char* const placesSeparate[] = { ICON_FA_COMMENTS "  Ask", ICON_FA_MAP "  Atlas", ICON_FA_CODE_PULL_REQUEST "  PR", ICON_FA_BRAIN "  Memory" };
+			const char* const* places = separate ? placesSeparate : placesBeside;
+			const int placeCount = separate ? 4 : 3;
 			float placesWidth = segmentPad;
-			for (const char* label : places)
-				placesWidth += ImGui::CalcTextSize(label).x + current.metrics.Scaled(24.0f) + segmentPad;
+			for (int index = 0; index < placeCount; ++index)
+				placesWidth += ImGui::CalcTextSize(places[index]).x + current.metrics.Scaled(24.0f) + segmentPad;
 			const float centredX = (ImGui::GetWindowWidth() - placesWidth) * 0.5f;
 			ImGui::SameLine((std::max)(centredX, leftEnd + groupGap));
 			ImGui::SetCursorPosY((height - tallest) * 0.5f);
-			int place = atHome || frontPanel > 2 || (flowsInCentre && showFlows) ? -1 : frontPanel;
+			const int readerPlace = atHome || frontPanel > 2 || (flowsInCentre && showFlows) ? -1 : frontPanel;
+			int place = !separate || readerPlace < 0 ? readerPlace : readerPlace == 0 && chatFront ? 0 : readerPlace + 1;
 			// The capsule takes the colour of the place it is on, so the header says where you are by colour too.
-			const Place shownPlace = place == 1 ? Place::Review : place == 2 ? Place::Memory : Place::Atlas;
-			if (SegmentedControl(PlaceTheme(current, shownPlace, settings.Appearance().placeColours), "##place", places, 3, &place))
-				ShowPlace(place);
+			const int shownReader = separate ? place - 1 : place;
+			const Place shownPlace = shownReader == 1 ? Place::Review : shownReader == 2 ? Place::Memory : Place::Atlas;
+			if (SegmentedControl(PlaceTheme(current, shownPlace, settings.Appearance().placeColours), "##place", places, placeCount, &place))
+			{
+				if (separate && place == 0)
+					ShowChatView();
+				else
+					ShowPlace(separate ? place - 1 : place);
+			}
 
 			// Right: the mode chip, what the index holds, Flows, the menu, Settings.
 			std::string status;
@@ -470,6 +482,20 @@ namespace redsquirrel
 #endif
 	}
 
+	bool GUI_RedSquirrelMainWindow::SeparateChat() const
+	{
+		return (RedSquirrelCapabilities::Setting("chat_layout") != "beside");
+	}
+
+	void GUI_RedSquirrelMainWindow::ShowChatView()
+	{
+		ShowPlace(0);
+		homeActive = false;
+		showChat = true;
+		chatFront = true;
+		flowsInCentre = false;
+	}
+
 	void GUI_RedSquirrelMainWindow::DrawMenuContents()
 	{
 		if (RedSquirrelCapabilities::ChatPanel())
@@ -490,6 +516,12 @@ namespace redsquirrel
 			startSetup.Open();
 		if (ImGui::MenuItem(ICON_FA_TABLE_COLUMNS "  Reset layout"))
 			resetLayout = true;
+		if (RedSquirrelCapabilities::ChatPanel())
+		{
+			bool beside = !SeparateChat();
+			if (ImGui::MenuItem(ICON_FA_TABLE_COLUMNS "  Chat beside the Atlas", nullptr, &beside))
+				RedSquirrelCapabilities::SetSetting("chat_layout", beside ? "beside" : "separate");   // the layout follows next frame
+		}
 		if (RedSquirrelCapabilities::Flows())
 			if (ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Flows", nullptr, frontPanel == 5 && showFlows))
 				ShowPlace(5);
@@ -660,8 +692,20 @@ namespace redsquirrel
 		// Standalone, the Atlas and the PR panel share the reader's place and only the chosen one is drawn;
 		// inside a host they are windows of their own.
 		// Connected, PR, Memory and Settings take the chat's centre instead, so the Atlas stays beside them.
-		const bool pageInCentre = withChat && standalone && !homeActive && frontPanel >= 1 && frontPanel <= 3;
-		const bool drawAtlas = !standalone || frontPanel == 0 || pageInCentre;
+		const bool separate = SeparateChat() && withChat;
+		// The saved layout was built for one arrangement; a different one (switched in View, or a layout saved by an
+		// older version, side by side) is built again once.
+		const char* const arrangement = separate ? "separate" : "beside";
+		if (separate != layoutSeparate || RedSquirrelCapabilities::Setting("layout_built_for") != arrangement)
+		{
+			layoutSeparate = separate;
+			RedSquirrelCapabilities::SetSetting("layout_built_for", arrangement);
+			resetLayout = true;
+		}
+		const bool pageInCentre = withChat && !separate && standalone && !homeActive && frontPanel >= 1 && frontPanel <= 3;
+		// Separate, the chat and the Atlas share the centre: only the one in front is drawn, each at full width.
+		const bool chatShownSeparately = separate && standalone && frontPanel == 0 && chatFront && !homeActive;
+		const bool drawAtlas = (!standalone || frontPanel == 0 || pageInCentre) && !chatShownSeparately;
 		const bool drawReview = showReview && (!standalone || frontPanel == 1);
 		const bool drawMemory = showMemory && (!standalone || frontPanel == 2);
 		if (showAtlas && drawAtlas)
@@ -675,9 +719,16 @@ namespace redsquirrel
 			showChat = true;
 			homeActive = false;   // a chat opened from the list or a question: back to the panels
 			flowsInCentre = false;
+			if (separate)
+			{
+				frontPanel = 0;
+				chatFront = true;
+			}
 		}
 		// Connected, Home is the centre panel's start page, where the chat goes; offline it is the reader's.
-		if (withChat && showChat && !(flowsInCentre && showFlows) && !pageInCentre)
+		const bool drawChat = separate ? (!standalone || chatShownSeparately) && !(flowsInCentre && showFlows)
+			: !(flowsInCentre && showFlows) && !pageInCentre;
+		if (withChat && showChat && drawChat)
 		{
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
@@ -714,7 +765,7 @@ namespace redsquirrel
 		if (drawReview)
 		{
 			plainPanel(withChat ? 0.55f : 0.2f, 1.0f);
-			if (standalone && withChat)
+			if (standalone && withChat && !separate)
 			{
 				// Over the chat and the reader together, right of the side bar, like Flows: the diff needs the width.
 				const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -779,7 +830,7 @@ namespace redsquirrel
 			actions.openPlace = [this](int place) { ShowPlace(place); };
 			actions.addRepository = [this] { navigator.AskForRepository(); };
 			if (withChat)
-				actions.startChat = [this] { homeActive = false; showChat = true; };
+				actions.startChat = [this] { ShowChatView(); };
 			actions.openFlows = [this] { ShowPlace(5); };
 			// The whole window under the header, in front of every panel.
 			const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -813,6 +864,8 @@ namespace redsquirrel
 			return;
 		}
 		homeActive = false;
+		if (place == 0)
+			chatFront = false;   // separate: the Atlas comes in front of the chat
 		if (frontPanel == 3 && place != 3)
 		{
 			settings.Close();   // leaving the Settings page closes it, so the Settings button opens it again
@@ -849,7 +902,15 @@ namespace redsquirrel
 		ImGuiID chatNode = dockspaceId;
 		const ImGuiID leftNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Left, 0.20f, nullptr, &chatNode);
 		ImGui::DockBuilderDockWindow("###RedSquirrel/Navigator", leftNode);
-		if (RedSquirrelCapabilities::ChatPanel())
+		if (RedSquirrelCapabilities::ChatPanel() && SeparateChat())
+		{
+			// The chat and the Atlas take turns in one wide centre (Ask and Atlas in the header).
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/PR", chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Memory", chatNode);
+			ImGui::DockBuilderDockWindow("###RedSquirrel/Atlas", chatNode);
+		}
+		else if (RedSquirrelCapabilities::ChatPanel())
 		{
 			const ImGuiID sideNode = ImGui::DockBuilderSplitNode(chatNode, ImGuiDir_Right, 0.45f, nullptr, &chatNode);
 			ImGui::DockBuilderDockWindow("###RedSquirrel/Chat", chatNode);

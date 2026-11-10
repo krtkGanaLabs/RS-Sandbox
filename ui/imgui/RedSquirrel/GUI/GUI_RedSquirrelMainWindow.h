@@ -116,6 +116,12 @@ namespace redsquirrel
 		bool layoutChecked = false;
 		ModelMode lastMode = ModelMode::Offline;   // the mode the layout was built for
 		bool resetLayout = false;       // View > Reset layout: build the default arrangement again
+		// The chat and the Atlas as two full-width views of the centre (the default), or side by side ("chat_layout" =
+		// "beside"). Separate, chatFront says which of the two is shown.
+		bool SeparateChat() const;
+		void ShowChatView();
+		bool chatFront = true;
+		bool layoutSeparate = true;     // what the current dock layout was built for
 		bool quitRequested = false;
 	};
 }
