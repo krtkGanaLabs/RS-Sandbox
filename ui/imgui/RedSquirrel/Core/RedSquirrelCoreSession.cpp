@@ -4,6 +4,7 @@
 #include <system_error>
 
 #include "RedSquirrelAdoCommands.h"
+#include "RedSquirrelLibraryCommands.h"
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 #include "RedSquirrelTestCommands.h"
 #endif
@@ -92,6 +93,7 @@ namespace redsquirrel
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddAdoCommands(*commands, { core.GetDatabase(), repository.id, root });   // the synced copy; no command reaches ADO
+		AddLibraryCommands(*commands, { core.GetDatabase(), core.AppConfig(), repository.id });   // specs from document libraries
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		AddTestCommands(*commands, { root, TestDataFolder(dataFolder), dataFolder / "Flows" }, false);   // the Tests panel; a person approves and runs
 #endif
@@ -127,6 +129,7 @@ namespace redsquirrel
 #endif
 		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
 		agentTools.insert(agentTools.end(), AdoCommandNames().begin(), AdoCommandNames().end());   // the synced ADO copy; comments marked as data
+		agentTools.insert(agentTools.end(), LibraryCommandNames().begin(), LibraryCommandNames().end());   // specs from the libraries, as data
 		for (const Command* remote : commands->List("remote"))
 			if (remote->tier == CommandTier::Navigate)   // other servers' read-only tools; moving or changing stays with people
 				agentTools.push_back(remote->name);

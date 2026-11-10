@@ -26,6 +26,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelAdoCommands.h"
+#include "RedSquirrelLibraryCommands.h"
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 #include "RedSquirrelTestCommands.h"
 #endif
@@ -312,6 +313,7 @@ int main(int argc, char** argv)
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());
 		AddAdoCommands(registry, { core.GetDatabase(), repository.id, root });   // the copy the app synced; rs never reaches ADO itself
+		AddLibraryCommands(registry, { core.GetDatabase(), core.AppConfig(), repository.id });   // specs from document libraries
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		// MCP hosts may list, read statistics and draft suites; approving and running stay with a person.
 		AddTestCommands(registry, { root, TestDataFolder(dataFolder), dataFolder / "Flows" }, options.command == "mcp");
