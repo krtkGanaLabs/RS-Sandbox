@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelTestPanel.h"
 
+#include <cctype>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -77,9 +78,9 @@ namespace redsquirrel
 			message = lastRun.value("suite", std::string()) + ": " + lastRun.value("status", std::string());
 			Refresh();   // history and statistics now include it
 		}
-		else if (what == "approve")
+		else if (what == "approve" || what == "changed")
 		{
-			message = event.text;
+			message = event.text.substr(0, event.text.find('\n'));
 			Refresh();
 		}
 	}
@@ -95,6 +96,27 @@ namespace redsquirrel
 		{
 			if (IconButton("##testsRefresh", ICON_FA_ROTATE, "Read the suites, history and statistics again"))
 				Refresh();
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_BOX_OPEN "  Add samples"))
+				bridge.RunPersonCommand("test_samples", Json::object(), "tests:changed");
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Shared checks for any C++ repository (index, googletest), RedSquirrel's own tests and this repository's starters.\n"
+					"Saved for every repository as drafts, each with its flow under Flows > Tests.");
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_PASTE "  Import from clipboard"))
+			{
+				// A suite an agent wrote (test_schema tells it the format): saved as a draft with its flow.
+				const char* clipboard = ImGui::GetClipboardText();
+				const Json suite = Json::parse(clipboard != nullptr ? clipboard : "", nullptr, false);
+				std::string fileName;
+				for (const char letter : suite.is_object() ? suite.value("name", std::string()) : std::string())
+					if (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '-' || letter == '_')
+						fileName += letter;
+				if (fileName.empty())
+					message = "The clipboard holds no test suite (rs-testsuite/1 JSON with a name).";
+				else
+					bridge.RunPersonCommand("test_import", { { "name", fileName.substr(0, 64) }, { "suite", clipboard } }, "tests:changed");
+			}
 			ImGui::SameLine();
 			StatusChip(theme, (ICON_FA_SERVER "  " + environment).c_str(), Token::Info);
 			if (ImGui::IsItemHovered())
@@ -187,6 +209,12 @@ namespace redsquirrel
 			bridge.RunPersonCommand("test_run", { { "suite", name } }, "tests:run");
 		}
 		ImGui::EndDisabled();
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Update from its flow"))
+			bridge.RunPersonCommand("test_from_flow", { { "suite", name } }, "tests:changed");
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Its flow \"Test · %s\" is under Flows > Tests: one node per test. Edit the nodes there, then make the suite from it "
+				"(a draft again, so approve it once more).", name.c_str());
 		ImGui::SameLine();
 		Switch(theme, "##nightly", &nightly);
 		ImGui::SameLine();
