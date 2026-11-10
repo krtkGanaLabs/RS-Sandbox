@@ -17,14 +17,30 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 
+# APACE next to this repository (..\APACE): its ExternalLibraries/src has ImGui (docking), GLFW (prebuilt)
+# and SQLite. Each is used only when third_party/ does not have it, so a plain clone builds beside APACE
+# with nothing copied. Point APACE_DIR elsewhere when APACE sits in another folder.
+get_filename_component(_apaceDefault "${CMAKE_CURRENT_SOURCE_DIR}/../../../APACE" ABSOLUTE)
+set(APACE_DIR "${_apaceDefault}" CACHE PATH "APACE checkout whose ExternalLibraries/src fills in missing libraries")
+set(APACE_LIBRARIES_DIR "${APACE_DIR}/ExternalLibraries/src")
+if(EXISTS "${APACE_LIBRARIES_DIR}")
+    message(STATUS "RedSquirrel: APACE's libraries at ${APACE_LIBRARIES_DIR} fill in what third_party/ lacks")
+endif()
+
 # The window is GLFW with OpenGL 3, as in APACE, so the app builds on Windows, Linux and macOS.
-# Point GLFW_DIR at a GLFW source folder (APACE's copy, or third_party/glfw); without one an
-# installed GLFW package is used.
+# Point GLFW_DIR at a GLFW source folder (APACE's copy, or third_party/glfw); without one, APACE's
+# prebuilt GLFW (MSVC) or an installed GLFW package is used.
 set(GLFW_DIR "" CACHE PATH "GLFW source folder")
 if(NOT GLFW_DIR AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/glfw/CMakeLists.txt")
     set(GLFW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/glfw")
 endif()
-if(GLFW_DIR)
+if(NOT GLFW_DIR AND MSVC AND EXISTS "${APACE_LIBRARIES_DIR}/GLFW/lib-vc2015/glfw3.lib")
+    add_library(glfw STATIC IMPORTED)
+    set_target_properties(glfw PROPERTIES
+        IMPORTED_LOCATION "${APACE_LIBRARIES_DIR}/GLFW/lib-vc2015/glfw3.lib"
+        INTERFACE_INCLUDE_DIRECTORIES "${APACE_LIBRARIES_DIR}/GLFW/include")
+    message(STATUS "RedSquirrel: GLFW from APACE (prebuilt)")
+elseif(GLFW_DIR)
     set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -44,7 +60,8 @@ if(NOT IMGUI_DIR)
     foreach(_candidate
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/imgui"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../../external/imgui")
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../external/imgui"
+            "${APACE_LIBRARIES_DIR}/imgui")
         if(EXISTS "${_candidate}/imgui.cpp")
             set(IMGUI_DIR "${_candidate}")
             break()

@@ -12,6 +12,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # executable does not get two SQLites. The host's copy must be built with SQLITE_ENABLE_FTS5.
 set(SQLITE_DIR "" CACHE PATH "Folder with the sqlite3.c amalgamation")
 option(SQLITE_FROM_HOST "Use SQLITE_DIR for the header only; the host links its own SQLite" OFF)
+# Not set: the repository's third_party/sqlite, else APACE's copy when APACE sits next to this repository.
+if(NOT SQLITE_DIR)
+    get_filename_component(_repositoryRoot "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+    foreach(_sqliteCandidate "${_repositoryRoot}/third_party/sqlite" "${_repositoryRoot}/../APACE/ExternalLibraries/src/SQLite")
+        if(EXISTS "${_sqliteCandidate}/sqlite3.c")
+            set(SQLITE_DIR "${_sqliteCandidate}")
+            message(STATUS "RSCore: SQLite from ${_sqliteCandidate}")
+            break()
+        endif()
+    endforeach()
+endif()
 
 if(SQLITE_DIR AND SQLITE_FROM_HOST)
     add_library(RedSquirrelSqlite INTERFACE)
