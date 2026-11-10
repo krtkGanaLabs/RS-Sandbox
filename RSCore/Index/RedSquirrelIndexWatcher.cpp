@@ -79,9 +79,15 @@ namespace redsquirrel
 		{
 			return;
 		}
-		if (const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); seconds > 1.0)
+		const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+		lastLookSeconds = seconds;
+		// A slow look is said once every ten minutes, with how long the watcher now waits between looks.
+		if (seconds > 1.0 && (!slowSaidAt || now - *slowSaidAt > 600.0))
+		{
+			slowSaidAt = now;
 			Log(LogLevel::Warning, "Watching " + root.generic_string() + ": one look at " + std::to_string(nowFiles.size()) + " files took "
-				+ std::to_string(seconds).substr(0, 5) + " s");
+				+ std::to_string(seconds).substr(0, 5) + " s; looking every " + std::to_string(static_cast<int>(seconds * kSlowLookFactor + 0.5)) + " s");
+		}
 		if (nowFiles != files)
 		{
 			files = std::move(nowFiles);
@@ -106,10 +112,12 @@ namespace redsquirrel
 		Stop();
 		thread = std::jthread([this, intervalSeconds](std::stop_token stop)
 		{
-			const auto interval = std::chrono::duration<double>(intervalSeconds);
 			std::unique_lock<std::mutex> lock(mutex);
 			for (;;)
 			{
+				// A big tree that takes long to look at is looked at less often: the watcher never spends more than
+				// about a fifth of its time walking the folder.
+				const auto interval = std::chrono::duration<double>((std::max)(intervalSeconds, lastLookSeconds.load() * kSlowLookFactor));
 				wake.wait_for(lock, stop, interval, [] { return false; });   // wakes early only to stop
 				if (stop.stop_requested())
 					return;

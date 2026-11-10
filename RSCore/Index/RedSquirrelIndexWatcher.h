@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
@@ -51,6 +52,9 @@ namespace redsquirrel
 		Fingerprint files;
 		Fingerprint projects;
 		std::optional<double> filesChangedAt;
+		static constexpr double kSlowLookFactor = 5.0;   // wait at least this many times one look's length
+		std::atomic<double> lastLookSeconds{ 0.0 };      // how long the last look over the folder took
+		std::optional<double> slowSaidAt;                // when a slow look was last logged
 		std::optional<double> projectsChangedAt;
 
 		std::mutex mutex;
