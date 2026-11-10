@@ -37,6 +37,7 @@ namespace redsquirrel
 		void Open(const Json& draft);
 		void Draw(const RedSquirrelTheme& theme, const std::shared_ptr<const QuickModel>& quick, bool connected);
 		bool IsOpen() const { return open; }
+		void Close() { open = false; }
 
 	private:
 		bool open = false;

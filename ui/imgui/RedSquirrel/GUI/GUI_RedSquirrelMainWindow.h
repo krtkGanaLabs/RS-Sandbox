@@ -47,6 +47,9 @@ namespace redsquirrel
 		// GUI_RedSquirrelTour.cpp. A scene that has nothing to show (no recent page, no branch) shows its place empty.
 		static const std::vector<std::string>& TourScenes();
 		void ShowTourScene(const std::string& scene);
+		// Before the first scene: a repository open and its index run finished. With none open, the fallback
+		// folder (the RedSquirrel sources the tour runs from) is opened once, so the pictures are never empty.
+		bool TourReady(const std::string& fallbackRepository);
 		void EndTour();   // puts back what the tour changed (the companion's size, the theme)
 		// A script's `place` step (RedSquirrelApp --script): ask, atlas, pr, memory, home or flows to the front.
 		void ShowScriptPlace(const std::string& place);

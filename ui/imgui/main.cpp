@@ -120,7 +120,11 @@ int main(int argc, char** argv)
 				std::printf("RedSquirrel tour: %zu screenshots in %s\n", tourScenes.size(), tourFolder.string().c_str());
 				window.RequestClose();
 			}
-			else if (sceneStarted < 0.0 && now - tourStarted > 4.0)
+			else if (sceneStarted < 0.0 && (now - tourStarted < 4.0 || (!app.TourReady(std::filesystem::current_path().string()) && now - tourStarted < 900.0)))
+			{
+				// the repository opens and, the first time, is indexed (up to 15 minutes) before the first picture
+			}
+			else if (sceneStarted < 0.0)
 			{
 				app.ShowTourScene(tourScenes[tourScene]);
 				sceneStarted = now;

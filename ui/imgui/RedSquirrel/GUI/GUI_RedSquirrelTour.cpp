@@ -51,6 +51,7 @@ namespace redsquirrel
 			companionBefore = RedSquirrelCapabilities::Setting("companion");
 		showTests = false;          // the floating windows of earlier scenes close, so each shot shows one thing
 		htmlCards.open = false;
+		reviewPanel.CloseDraft();
 		if (scene == "home")
 			ShowPlace(4);
 		else if (scene == "atlas")
@@ -139,6 +140,21 @@ namespace redsquirrel
 			ShowChatView();
 		else
 			ShowPlace(place == "pr" ? 1 : place == "memory" ? 2 : place == "home" ? 4 : place == "flows" ? 5 : 0);
+	}
+
+	bool GUI_RedSquirrelMainWindow::TourReady(const std::string& fallbackRepository)
+	{
+		static bool fallbackAsked = false;
+		if (navigator.RepositoryId().empty())
+		{
+			if (!fallbackAsked && !fallbackRepository.empty())
+			{
+				bridge.OpenRepository(fallbackRepository, "");
+				fallbackAsked = true;
+			}
+			return false;
+		}
+		return (!navigator.Index().running);
 	}
 
 	void GUI_RedSquirrelMainWindow::EndTour()

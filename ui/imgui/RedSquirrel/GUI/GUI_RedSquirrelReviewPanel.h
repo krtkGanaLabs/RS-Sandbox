@@ -45,6 +45,7 @@ namespace redsquirrel
 		void EndAdoDemo();
 		void ScrollMergeToStoryCheck() { adoViews.ScrollToStoryCheck(); }
 		void OpenDemoDraft() { prDraft.Open(demoDraft); }
+		void CloseDraft() { prDraft.Close(); }
 		// The function on show changed: the other panels follow it (its file in the side bar, its page in the Atlas).
 		void SetFollow(std::function<void(const std::string& relPath, const std::string& name)> follow) { followShown = std::move(follow); }
 		void SetCodeFont(ImFont* font)
