@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "imgui.h"
+#include "imgui_internal.h"
 
 #include "GUI_RedSquirrelFonts.h"
 #include "GUI_RedSquirrelMainWindow.h"
@@ -90,10 +91,26 @@ int main(int argc, char** argv)
 	bool captureAsked = false;
 	while (!app.WantQuit() && window.BeginFrame())
 	{
-		if (embedded)
-			app.DrawWindows();
-		else
-			app.Frame();
+		// The last guard: an error thrown while drawing (the database busy during an index run, say) is logged and
+		// the frame's open windows are closed again, so the app keeps running instead of ending.
+		ImGuiErrorRecoveryState recovery;
+		ImGui::ErrorRecoveryStoreState(&recovery);
+		try
+		{
+			if (embedded)
+				app.DrawWindows();
+			else
+				app.Frame();
+		}
+		catch (const std::exception& problem)
+		{
+			redsquirrel::Log(redsquirrel::LogLevel::Error, std::string("A frame stopped: ") + problem.what());
+			ImGuiIO& recoveryIo = ImGui::GetIO();
+			const bool assertBefore = recoveryIo.ConfigErrorRecoveryEnableAssert;
+			recoveryIo.ConfigErrorRecoveryEnableAssert = false;   // closing what the frame left open is expected here
+			ImGui::ErrorRecoveryTryToRecoverState(&recovery);
+			recoveryIo.ConfigErrorRecoveryEnableAssert = assertBefore;
+		}
 		if (!tourFolder.empty())
 		{
 			const double now = ImGui::GetTime();
