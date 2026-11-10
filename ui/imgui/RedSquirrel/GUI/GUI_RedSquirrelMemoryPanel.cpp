@@ -330,6 +330,29 @@ namespace redsquirrel
 		else if (clicked == 2 && notes > 0)
 			Select(Kind::Note, bridge.Notes(repoId).List().front().id);
 
+		// The design's stack: headers on top, context cards, the brief, footers at the bottom, each kind in its colour.
+		// Empty kinds show where they would go, so the page explains itself before anything is kept.
+		ImGui::Spacing();
+		SectionTitle(theme, "How every request is put together");
+		std::vector<PromptPart> headers;
+		std::vector<PromptPart> footers;
+		for (const PromptContext& context : contexts)
+			if (context.enabled)
+				(context.place == ContextPlace::Footer ? footers : headers).push_back({ std::string(context.place == ContextPlace::Footer ? "Footer" : "Header")
+					+ " · " + context.name + (context.team ? " · team" : ""), context.text });
+		std::vector<PromptPart> contextParts;
+		for (const nlohmann::json& card : WorkState::Instance().ContextCards())
+			contextParts.push_back({ "Context · " + card.value("title", "Context"), card.value("text", "") });
+		if (headers.empty())
+			headers.push_back({ "Header · none yet", "Goes before every request: house style, rules. Add one with + Team context or + My context, "
+				"or keep what you type in the chat as a header." });
+		if (contextParts.empty())
+			contextParts.push_back({ "Context · none yet", "Pages and texts between the headers and the brief. Pages join from the Atlas." });
+		if (footers.empty())
+			footers.push_back({ "Footer · none yet", "Goes after every request: what to send back, how to answer." });
+		PromptStack(theme, headers, contextParts, { "The brief", "What you asked, and what RedSquirrel found." }, footers);
+		ImGui::Spacing();
+
 		DrawPrompts(theme);
 	}
 
