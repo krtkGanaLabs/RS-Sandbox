@@ -158,6 +158,8 @@ namespace redsquirrel
 		text += "\n## Call picture\n\n" + ReviewMermaid(report) + "\n";
 		if (!report.changeSet.empty())
 			text += report.changeSet + "\n";
+		if (!report.pullRequest.empty())
+			text += report.pullRequest + "\n";
 		if (options.full)
 		{
 			text += "## The diff\n\n";

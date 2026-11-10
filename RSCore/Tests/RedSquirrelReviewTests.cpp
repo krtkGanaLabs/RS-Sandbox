@@ -170,3 +170,17 @@ TEST(RedSquirrelReview, ChecksFindAChangedSignatureANewThreadAndNoTest)
 	RSCore::Instance().Stop();
 	std::filesystem::remove_all(folder);
 }
+
+TEST(RedSquirrelReview, ThePullRequestFromTheStoredCopyGoesIntoTheBriefAndTheReviewFile)
+{
+	using namespace redsquirrel;
+	ReviewReport report;
+	report.branch = "story/1145";
+	report.head = "abc1234";
+	report.base = "master";
+	report.pullRequest = "## Merge: PR 1174 Ensure max is not 0\n\n- [ ] Required reviewer: no vote yet\n";
+	EXPECT_NE(ReviewBrief(report, { false, true }).find("## Merge: PR 1174"), std::string::npos);
+	EXPECT_NE(ReviewToMarkdown(report).find("## Merge: PR 1174"), std::string::npos);
+	report.pullRequest.clear();
+	EXPECT_EQ(ReviewBrief(report, { false, true }).find("## Merge:"), std::string::npos) << "nothing when the copy has no PR for the branch";
+}

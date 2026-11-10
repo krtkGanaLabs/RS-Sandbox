@@ -62,6 +62,7 @@ namespace redsquirrel
 		std::vector<std::string> commits;   // subjects, oldest first
 		std::vector<ReviewCheck> checks;
 		int mergesCleanly = -1;             // 1 clean, 0 conflicts, -1 not known (old git)
+		std::string pullRequest;    // the Azure DevOps pull request (checks, people's threads as data, stories) from the stored copy (filled by the caller)
 		std::string changeSet;      // the change symbol by symbol, as Markdown sections (filled by the caller, see ChangeSetSection)
 		std::string instructions;   // the team's review rules, from .redsquirrel/review.md
 		std::string error;

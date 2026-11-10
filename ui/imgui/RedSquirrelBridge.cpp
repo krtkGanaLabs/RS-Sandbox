@@ -24,6 +24,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
 #include "RedSquirrelProviderConfig.h"
+#include "RedSquirrelAdoSync.h"
 #include "RedSquirrelChangeSet.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelReviewBrief.h"
@@ -508,7 +509,10 @@ std::filesystem::path AtlasWrittenFile(const std::string& repoId) {
 }
 
 void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head) {
-    Enqueue([repoId, base, head] {
+    // The Azure DevOps copy as it is now (a shared, read-only snapshot), so the worker never touches the sync.
+    ado::AdoSync* adoSync = session_.Ado();
+    std::shared_ptr<const ado::AdoSnapshot> adoCopy = adoSync != nullptr ? adoSync->Snapshot() : nullptr;
+    Enqueue([repoId, base, head, adoCopy] {
         const std::optional<RepositoryRecord> repository = Repository(repoId);
         if (!repository)
             return Failure(EventType::ReviewData, "Unknown repository", repoId, head);
@@ -522,6 +526,9 @@ void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::st
         const ChangeSet changeSet = BuildChangeSet(RSCore::Instance().GetDatabase(), repoId, FromUtf8(repository->rootPath), report.base,
                                                    head.empty() ? "HEAD" : head, changeOptions);
         report.changeSet = ChangeSetSection(changeSet, 24000);
+        if (adoCopy)
+            if (const ado::MergeView* pullRequest = adoCopy->ForBranch(head.empty() ? report.branch : head))
+                report.pullRequest = ado::MergeViewToMarkdown(*pullRequest).substr(0, 16000);   // checks, threads as data, stories
         Json payload = ReviewToJson(report);
         payload["changeSet"] = ChangeSetToJson(changeSet);
         payload["commits"] = report.commits;
