@@ -1,0 +1,48 @@
+# The PR place on the recorded Azure DevOps data: the pull request lanes, one pull request's Merge page with its
+# story check, the drafted description, the board, a story and back. Offline and read-only (Copy writes the clipboard).
+#   RedSquirrelApp.exe --script tests\ui\pr.rsui --shots out\ui-shots-pr
+# Needs a repository open and no Azure DevOps copy yet (then the PR place offers the recorded data).
+timeout 8
+
+click "PR"
+click "Try with recorded data"
+expect text "Pull requests"
+expect item "!1174"
+expect item "!1172"
+screenshot 01-lanes
+
+# A pull request from the lanes: its Merge page with the checks, the reviewers and the story check.
+click "!1174"
+expect text "Story check"
+expect text "Checks"
+expect text "Reviewers"
+expect item "Merges cleanly"
+screenshot 02-merge
+
+# The description drafted from the change and the story, copied in one click, then closed.
+click "Draft PR description"
+expect window "Pull request description"
+click "Copy title and description"
+expect text "Copied."
+expect clipboard "1145"
+screenshot 03-draft
+click "Close" in "Pull request description"
+expect no window "Pull request description"
+
+# The board, a story on it, and from the story back to its pull request.
+click "Board"
+expect item "#1145"
+screenshot 04-board
+click "#1145"
+expect text "Development"
+screenshot 05-story
+click "Pull request !1174"
+expect text "Story check"
+
+# Back to the branches, then out of the demo.
+click "Branches"
+expect no item "Merges cleanly"
+click "!1174"
+click "Leave the demo"
+expect no text "recorded APACE replies"
+screenshot 06-left

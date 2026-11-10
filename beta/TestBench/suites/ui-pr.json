@@ -1,0 +1,11 @@
+{
+  "format": "rs-testsuite/1",
+  "name": "UI PR place",
+  "session": "Before release",
+  "description": "RedSquirrelApp clicks through tests/ui/pr.rsui on the recorded Azure DevOps data: the pull request lanes, a Merge page with its story check, the drafted description, the board, a story and back. Offline and read-only.",
+  "variables": { "app": "${repo}/out/build/x64-release/ui/imgui/RedSquirrelApp.exe" },
+  "tests": [
+    { "name": "pr", "tags": ["ui", "pr"], "steps": [
+      { "do": "app", "path": "tests/ui/pr.rsui", "args": ["${app}"], "timeout": 600 } ] }
+  ]
+}
