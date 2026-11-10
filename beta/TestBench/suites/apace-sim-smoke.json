@@ -1,0 +1,33 @@
+{
+  "format": "rs-testsuite/1",
+  "name": "apace-smoke",
+  "session": "APACE integration",
+  "description": "APACE answers, its UI opens, axes power on, home and stop, and the log stays clean. In simulation, or on the declared test bench. Adapt the get paths and window names to your APACE.",
+  "tags": ["apace"],
+  "environments": ["simulation", "testbench"],
+  "setup": [
+    { "do": "apace_expect", "title": "APACE answers", "line": "ping", "expect": "." },
+    { "do": "apace_expect", "title": "where APACE logs", "line": "log.file", "expect": "\\.log", "saveAs": "apaceLog" },
+    { "do": "log_mark", "path": "${apaceLog}", "mark": "start" }
+  ],
+  "tests": [
+    { "name": "the Resource Manager opens", "tags": ["ui"], "steps": [
+      { "do": "apace", "line": "focus Resource Manager" },
+      { "do": "apace_expect", "line": "exists Resource Manager", "expect": "true|yes|ok" },
+      { "do": "apace", "title": "picture of it", "line": "screenshot path=${run}/resource-manager.png" } ] },
+    { "name": "an axis powers on, homes and stops", "tags": ["motion"], "retries": 1, "timeout": 300,
+      "matrix": [ { "axis": "X" }, { "axis": "Y" } ],
+      "steps": [
+        { "do": "apace", "line": "axes.cmd ${axis} PwrOn" },
+        { "do": "apace_wait", "line": "get \"Axis ${axis}/Powered\"", "expect": "true", "seconds": 20 },
+        { "do": "apace", "line": "axes.cmd ${axis} StartRef" },
+        { "do": "apace_wait", "line": "get \"Axis ${axis}/Homed\"", "expect": "true", "seconds": 120, "maxSeconds": 90 },
+        { "do": "apace", "line": "axes.cmd ${axis} Stop" } ] },
+    { "name": "no new errors in APACE's log", "tags": ["log"], "steps": [
+      { "do": "expect_log", "path": "${apaceLog}", "mark": "start", "reject": "\\b(ERROR|Exception|Assertion)\\b" } ] }
+  ],
+  "onFailure": [
+    { "do": "apace", "title": "APACE's screen", "line": "screenshot path=${run}/failure.png" },
+    { "do": "screenshot", "title": "the desktop" }
+  ]
+}

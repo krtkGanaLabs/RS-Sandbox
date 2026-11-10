@@ -1,0 +1,57 @@
+{
+  "format": "rs-testsuite/1",
+  "name": "windows-check",
+  "session": "Release check",
+  "description": "The Windows build and functionality check: RSCore, the UI, the beta pieces, rs offline, and the app tour screenshots.",
+  "tags": ["windows", "build"],
+  "variables": {
+    "sqlite": "${repo}/third_party/sqlite",
+    "glfw": "${repo}/third_party/glfw",
+    "generator": "Visual Studio 18 2026",
+    "rs": "${repo}/build/Release/rs.exe",
+    "branch": "main"
+  },
+  "setup": [
+    { "do": "run", "title": "git is on the PATH", "args": ["git", "--version"], "expect": "git version" },
+    { "do": "run", "title": "cmake is on the PATH", "args": ["cmake", "--version"], "expect": "cmake version" }
+  ],
+  "tests": [
+    { "name": "RSCore builds", "tags": ["build"], "timeout": 3600, "steps": [
+      { "do": "run", "args": ["cmake", "-S", "RSCore", "-B", "build", "-G", "${generator}", "-A", "x64", "-DSQLITE_DIR=${sqlite}"], "timeout": 600 },
+      { "do": "run", "args": ["cmake", "--build", "build", "--config", "Release"], "timeout": 3000, "reject": " error [A-Z]+[0-9]+:" } ] },
+    { "name": "RSCore tests pass", "tags": ["build", "quick"], "steps": [
+      { "do": "run", "args": ["${repo}/build/Release/RSCoreTests.exe"], "timeout": 1200, "expect": "\\[  PASSED  \\]", "reject": "\\[  FAILED  \\]" } ] },
+    { "name": "UI builds", "tags": ["build"], "timeout": 3600, "steps": [
+      { "do": "run", "args": ["cmake", "-S", "ui/imgui", "-B", "build-ui", "-G", "${generator}", "-A", "x64", "-DSQLITE_DIR=${sqlite}", "-DGLFW_DIR=${glfw}", "-DREDSQUIRREL_BUILD_TESTS=ON"], "timeout": 600 },
+      { "do": "run", "args": ["cmake", "--build", "build-ui", "--config", "Release"], "timeout": 3000, "reject": " error [A-Z]+[0-9]+:" } ] },
+    { "name": "UI tests pass", "tags": ["build", "quick"], "steps": [
+      { "do": "run", "args": ["${repo}/build-ui/Release/RedSquirrelTests.exe"], "timeout": 1200, "expect": "\\[  PASSED  \\]", "reject": "\\[  FAILED  \\]" } ] },
+    { "name": "beta builds and passes its tests", "tags": ["build", "beta"], "timeout": 3600,
+      "matrix": [ { "piece": "Drey", "tests": "DreyTests" }, { "piece": "RSGuard", "tests": "RSGuardTests" },
+                  { "piece": "AnswerEval", "tests": "AnswerEvalTests" }, { "piece": "TestBench", "tests": "TestBenchTests" } ],
+      "steps": [
+        { "do": "run", "args": ["cmake", "-S", "beta/${piece}", "-B", "build/beta-${piece}", "-G", "${generator}", "-A", "x64"], "timeout": 600 },
+        { "do": "run", "args": ["cmake", "--build", "build/beta-${piece}", "--config", "Release"], "timeout": 2400, "reject": " error [A-Z]+[0-9]+:" },
+        { "do": "run", "args": ["${repo}/build/beta-${piece}/Release/${tests}.exe"], "timeout": 900, "expect": "\\[  PASSED  \\]", "reject": "\\[  FAILED  \\]" } ] },
+    { "name": "rs indexes this repository, then has nothing to do", "tags": ["rs", "quick"], "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "index"], "timeout": 600, "expect": "completed" },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "index"], "expect": "nothing changed", "maxSeconds": 15 } ] },
+    { "name": "rs answers offline", "tags": ["rs", "quick"], "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "search_symbols", "BuildChangeSet"], "expect": "BuildChangeSet" },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "callers", "BuildChangeSet"], "expect": "." },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "ask", "who calls BuildChangeSet"], "expect": "BuildChangeSet" },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "list_flows"], "expect": "Ask" },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "change_set", "base=${branch}"], "exitCode": null, "reject": "Unknown command" } ] },
+    { "name": "rs chat refuses offline with directions", "tags": ["rs"], "steps": [
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "chat", "hello"], "exitCode": 2, "expect": "offline|No model" } ] },
+    { "name": "the app tour takes its screenshots", "tags": ["app"], "timeout": 600, "steps": [
+      { "do": "run", "args": ["${repo}/build-ui/Release/RedSquirrelApp.exe", "--tour", "${run}/tour"], "timeout": 300, "expect": "screenshots" },
+      { "do": "expect_file", "path": "${run}/tour/01-home.png", "newerThanRun": true } ] }
+  ],
+  "onFailure": [
+    { "do": "screenshot", "title": "the desktop when it failed" }
+  ],
+  "teardown": [
+    { "do": "note", "text": "Reports: report.md, junit.xml and run.json in this run's folder." }
+  ]
+}

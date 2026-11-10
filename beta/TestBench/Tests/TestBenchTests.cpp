@@ -1,0 +1,353 @@
+// TestBench: suites, approvals, runs, the APACE link behind RS Guard, reports and statistics.
+// The run tests start POSIX programs (sh, echo, sleep); the Windows build runs the others.
+
+#include "TestBench/Support.h"
+#include "TestBench/TestRunner.h"
+
+#include <gtest/gtest.h>
+
+#include <fstream>
+
+using namespace redsquirrel::testbench;
+namespace fs = std::filesystem;
+
+namespace
+{
+    fs::path Fresh(const char* name)
+    {
+        const fs::path folder = fs::temp_directory_path() / name;
+        fs::remove_all(folder);
+        fs::create_directories(folder);
+        return folder;
+    }
+
+    // Writes, loads and approves a suite, as a person would.
+    TestSuite Approved(const fs::path& folder, const std::string& text, Approvals& approvals)
+    {
+        const fs::path file = folder / "suite.json";
+        std::ofstream(file, std::ios::binary) << text;
+        std::vector<std::string> problems;
+        auto suite = LoadSuite(file.string(), problems);
+        EXPECT_TRUE(suite.has_value()) << (problems.empty() ? "" : problems.front());
+        std::string problem;
+        EXPECT_TRUE(approvals.Approve(*suite, folder, "tester", problem)) << problem;
+        return *suite;
+    }
+
+    RunOptions OptionsFor(const fs::path& folder)
+    {
+        RunOptions options;
+        options.repositoryRoot = folder;
+        options.runsFolder = folder / "runs";
+        return options;
+    }
+
+    // A pretend APACE: answers by line, counts what was sent.
+    struct FakeApace
+    {
+        std::map<std::string, std::string> replies;
+        std::vector<std::string> sent;
+        std::function<std::string(const std::string&, std::string&)> Transport()
+        {
+            return [this](const std::string& line, std::string&) {
+                sent.push_back(line);
+                const auto found = replies.find(line);
+                return (found == replies.end() ? std::string("ok") : found->second);
+            };
+        }
+    };
+
+    BenchSettings SimulationBench()
+    {
+        BenchSettings bench;
+        bench.environment = "simulation";
+        bench.simulationProbeLine = "get \"Settings/Global simulation\"";
+        bench.simulationProbeExpect = "true";
+        return bench;
+    }
+}
+
+// ---- suites --------------------------------------------------------------------------------------------
+
+TEST(TestSuite, ReadsStepsMatrixAndVariables)
+{
+    std::vector<std::string> problems;
+    const auto suite = ParseSuite(R"({ "format": "rs-testsuite/1", "name": "axes", "session": "Nightly", "environments": ["simulation", "testbench"],
+        "variables": { "speed": "0.2" },
+        "tests": [ { "name": "move", "matrix": [ { "axis": "X" }, { "axis": "Z" } ],
+                     "steps": [ { "do": "apace_expect", "line": "axes.move ${axis} 10 ${speed}", "expect": "^ok" } ] } ] })",
+                                  "axes.json", problems);
+    ASSERT_TRUE(suite.has_value()) << problems.front();
+    ASSERT_EQ(suite->tests.size(), 2u);
+    EXPECT_EQ(suite->tests[1].name, "move [axis=Z]");
+    EXPECT_EQ(suite->tests[1].variables.at("axis"), "Z");
+    EXPECT_TRUE(suite->usesApace);
+    EXPECT_EQ(Substitute("axes.move ${axis} 10 ${speed} ${unknown}", { { "axis", "Z" }, { "speed", "0.2" } }), "axes.move Z 10 0.2 ${unknown}");
+}
+
+TEST(TestSuite, NamesEveryProblem)
+{
+    std::vector<std::string> problems;
+    EXPECT_FALSE(ParseSuite(R"({ "format": "rs-testsuite/1", "name": "bad", "environments": ["production"],
+        "tests": [ { "name": "a", "steps": [ { "do": "fly" }, { "do": "run" }, { "do": "apace", "line": "click A\nquit" },
+                                            { "do": "run", "args": ["x"], "expect": "(" }, { "do": "script", "path": "a.sh" } ] },
+                   { "name": "a", "steps": [ { "do": "note", "text": "twice" } ] } ] })",
+                            "bad.json", problems));
+    const std::string all = [&problems] { std::string text; for (const auto& problem : problems) text += problem + "\n"; return text; }();
+    for (const char* expected : { "production", "unknown step \"fly\"", "run needs \"args\"", "line break", "regular expression",
+                                  ".ps1", "two tests are called" })
+        EXPECT_NE(all.find(expected), std::string::npos) << expected << "\n" << all;
+}
+
+// ---- approvals ------------------------------------------------------------------------------------------
+
+TEST(Approvals, ASuiteRunsOnlyAsAPersonApprovedIt)
+{
+    EXPECT_EQ(Sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    const fs::path folder = Fresh("testbench_approvals");
+    std::ofstream(folder / "setup.ps1") << "Write-Output ok";
+    const std::string text = R"({ "format": "rs-testsuite/1", "name": "s", "tests": [ { "name": "t", "steps": [ { "do": "script", "path": "setup.ps1" } ] } ] })";
+    std::ofstream(folder / "suite.json") << text;
+    std::vector<std::string> problems;
+    auto suite = LoadSuite((folder / "suite.json").string(), problems);
+    ASSERT_TRUE(suite);
+
+    Approvals approvals(folder / "approvals.json");
+    EXPECT_EQ(approvals.TrustOf(*suite, folder), Trust::Draft);
+    std::string problem;
+    ASSERT_TRUE(approvals.Approve(*suite, folder, "karthik", problem));
+    EXPECT_EQ(Approvals(folder / "approvals.json").TrustOf(*suite, folder), Trust::Approved) << "kept in the file";
+
+    std::ofstream(folder / "setup.ps1") << "Remove-Item -Recurse C:\\";
+    EXPECT_EQ(approvals.TrustOf(*suite, folder), Trust::Changed) << "a changed script needs a new approval";
+
+    std::string why;
+    EXPECT_TRUE(Approvals::ScriptPath("../outside.ps1", folder, why).empty());
+    EXPECT_NE(why.find("inside the repository"), std::string::npos);
+}
+
+// ---- runs ---------------------------------------------------------------------------------------------------
+
+TEST(TestRun, RefusesDraftsAndUndeclaredVariables)
+{
+    const fs::path folder = Fresh("testbench_refuse");
+    std::ofstream(folder / "suite.json") << R"({ "format": "rs-testsuite/1", "name": "s", "tests": [ { "name": "t", "steps": [ { "do": "note", "text": "x" } ] } ] })";
+    std::vector<std::string> problems;
+    const auto suite = LoadSuite((folder / "suite.json").string(), problems);
+    Approvals approvals(folder / "approvals.json");
+    EXPECT_EQ(RunSuite(*suite, approvals, nullptr, OptionsFor(folder)).status, "refused");
+
+    std::string problem;
+    approvals.Approve(*suite, folder, "tester", problem);
+    RunOptions options = OptionsFor(folder);
+    options.variables["program"] = "evil.exe";
+    const RunRecord run = RunSuite(*suite, approvals, nullptr, options);
+    EXPECT_EQ(run.status, "refused");
+    EXPECT_NE(run.reason.find("not a variable of this suite"), std::string::npos);
+}
+
+#ifndef _WIN32
+TEST(TestRun, ProgramsOutputsRetriesBudgetsAndTeardown)
+{
+    const fs::path folder = Fresh("testbench_run");
+    std::ofstream(folder / "app.log") << "start\n";
+    Approvals approvals(folder / "approvals.json");
+    const TestSuite suite = Approved(folder, R"({ "format": "rs-testsuite/1", "name": "Windows check", "session": "Build",
+        "variables": { "greeting": "hello" },
+        "setup": [ { "do": "run", "args": ["echo", "${greeting} bench"], "expect": "hello bench", "saveAs": "said" } ],
+        "tests": [
+          { "name": "passes", "tags": ["quick"], "steps": [
+              { "do": "run", "args": ["sh", "-c", "echo built > out.txt"] },
+              { "do": "expect_file", "path": "out.txt", "expect": "built", "newerThanRun": true },
+              { "do": "note", "text": "said: ${said}" } ] },
+          { "name": "flaky", "retries": 2, "steps": [
+              { "do": "run", "args": ["sh", "-c", "n=$(cat count 2>/dev/null || echo 0); n=$((n+1)); echo $n > count; [ $n -ge 2 ]"] } ] },
+          { "name": "fails softly then hard", "steps": [
+              { "do": "run", "args": ["sh", "-c", "exit 3"], "soft": true },
+              { "do": "run", "args": ["sleep", "2"], "maxSeconds": 0.5 },
+              { "do": "note", "text": "never reached" } ] },
+          { "name": "log", "steps": [
+              { "do": "log_mark", "path": "app.log" },
+              { "do": "run", "args": ["sh", "-c", "echo 'ERROR axis lost' >> app.log"] },
+              { "do": "expect_log", "path": "app.log", "reject": "ERROR" } ] },
+          { "name": "times out", "steps": [ { "do": "run", "args": ["sleep", "5"], "timeout": 0.5 } ] } ],
+        "teardown": [ { "do": "run", "args": ["sh", "-c", "echo cleaned > teardown.txt"] } ] })", approvals);
+
+    const RunRecord run = RunSuite(suite, approvals, nullptr, OptionsFor(folder));
+    ASSERT_EQ(run.tests.size(), 5u);
+    EXPECT_EQ(run.status, "failed");
+    EXPECT_EQ(run.tests[0].status, "passed");
+    EXPECT_EQ(run.tests[0].steps[2].detail, "said: hello bench") << "an output kept for later steps";
+    EXPECT_EQ(run.tests[1].status, "passed");
+    EXPECT_EQ(run.tests[1].attempts, 2) << "passed on its retry";
+    EXPECT_EQ(run.tests[2].status, "failed");
+    EXPECT_EQ(run.tests[2].steps[0].status, "soft-failed");
+    EXPECT_NE(run.tests[2].failure.find("over its budget"), std::string::npos);
+    EXPECT_EQ(run.tests[2].steps[2].status, "skipped");
+    EXPECT_NE(run.tests[3].failure.find("must not appear"), std::string::npos) << "the error written after the mark";
+    EXPECT_NE(run.tests[4].failure.find("stopped after"), std::string::npos);
+    EXPECT_TRUE(fs::exists(folder / "teardown.txt")) << "teardown always runs";
+    for (const char* file : { "run.json", "report.md", "junit.xml" })
+        EXPECT_TRUE(fs::exists(run.folder / file)) << file;
+
+    RunOptions quick = OptionsFor(folder);
+    quick.tags = { "quick" };
+    const RunRecord tagged = RunSuite(suite, approvals, nullptr, quick);
+    EXPECT_EQ(tagged.status, "passed");
+    EXPECT_EQ(tagged.Count("skipped"), 4);
+}
+#endif
+
+// ---- APACE behind RS Guard ------------------------------------------------------------------------------------
+
+TEST(ApaceLink, SimulationMustBeConfirmedBeforeAnythingMovesOrClicks)
+{
+    FakeApace apace;
+    apace.replies["get \"Settings/Global simulation\""] = "false";
+    ApaceLink link(SimulationBench(), apace.Transport());
+
+    EXPECT_FALSE(link.Send("list Resource Manager", false, {}).failed) << "reading needs nothing";
+    const ApaceOutcome click = link.Send("click Power", true, {});
+    EXPECT_TRUE(click.failed);
+    EXPECT_NE(click.why.find("not simulated"), std::string::npos);
+    EXPECT_TRUE(link.Send("axes.cmd Z StartAbs 10", true, {}).failed);
+
+    apace.replies["get \"Settings/Global simulation\""] = "true";
+    EXPECT_FALSE(link.Send("click Power", false, {}).failed) << "GUI input runs in simulation";
+    EXPECT_FALSE(link.Send("axes.cmd Z StartAbs 10", false, {}).failed);
+    EXPECT_TRUE(link.Send("log.level None", true, {}).failed) << "refused lines never run";
+    EXPECT_TRUE(link.Send("format.disk", true, {}).failed);
+    EXPECT_EQ(std::count(apace.sent.begin(), apace.sent.end(), "format.disk"), 0);
+}
+
+TEST(ApaceLink, LinesThatAskAPersonRunOnlyFromAnApprovedSuiteAndAreCheckedAfter)
+{
+    FakeApace apace;
+    apace.replies["get \"Settings/Global simulation\""] = "true";
+    ApaceLink link(SimulationBench(), apace.Transport());
+
+    EXPECT_TRUE(link.Send("config.reload", false, {}).failed) << "not written as is in an approved suite";
+    EXPECT_FALSE(link.Send("config.reload", true, {}).failed);
+
+    // The reload swapped to hardware: the next probe says so and the run must stop.
+    apace.replies["config.reload"] = "ok";
+    int probes = 0;
+    ApaceLink swapping(SimulationBench(), [&probes](const std::string& line, std::string&) {
+        if (line.rfind("get", 0) == 0)
+            return std::string(++probes == 1 ? "true" : "false");
+        return std::string("ok");
+    });
+    const ApaceOutcome reload = swapping.Send("config.reload", true, {});
+    EXPECT_TRUE(reload.simulationLost);
+}
+
+TEST(ApaceLink, TheTestBenchMovesOnlyWhenItIsTheDeclaredMachine)
+{
+    BenchSettings bench;
+    bench.environment = "testbench";
+    bench.machineProbeLine = "sysinfo";
+    bench.machineProbeExpect = "BENCH-07";
+    bench.stopLines = { "axes.cmd Z Stop" };
+    FakeApace apace;
+    apace.replies["sysinfo"] = "host=OPERATOR-PC";
+    ApaceLink link(bench, apace.Transport());
+
+    const ApaceOutcome wrongMachine = link.Send("axes.cmd Z StartAbs 10", true, {});
+    EXPECT_TRUE(wrongMachine.failed);
+    EXPECT_NE(wrongMachine.why.find("not the declared test bench"), std::string::npos);
+
+    apace.replies["sysinfo"] = "host=BENCH-07 rtc=connected";
+    EXPECT_FALSE(link.Send("axes.cmd Z StartAbs 10", false, {}).failed) << "a real machine its owner set up for tests";
+    EXPECT_TRUE(link.MovedSinceStop());
+    EXPECT_EQ(link.StopAll().size(), 1u);
+    EXPECT_EQ(apace.sent.back(), "axes.cmd Z Stop");
+    EXPECT_TRUE(link.Send("axes.cmd Z BrakeRel", false, {}).failed) << "a brake still needs a person's approval";
+}
+
+TEST(ApaceLink, BenchSettingsCannotBeLoosened)
+{
+    const fs::path folder = Fresh("testbench_bench");
+    std::ofstream(folder / "bench.json") << R"({ "environment": "testbench", "apaceHost": "10.0.0.5",
+        "machineProbeLine": "click Power", "machineProbeExpect": ".*", "stopLines": ["axes.cmd Z Stop", "axes.cmd Z StartAbs 0"] })";
+    std::string problem;
+    const BenchSettings bench = LoadBenchSettings(folder / "bench.json", problem);
+    EXPECT_EQ(bench.apaceHost, "127.0.0.1") << "the port has no sign-in: this PC only";
+    EXPECT_TRUE(bench.machineProbeLine.empty()) << "a probe that clicks is dropped";
+    EXPECT_EQ(bench.stopLines, std::vector<std::string>{ "axes.cmd Z Stop" }) << "only stops are stop lines";
+    EXPECT_FALSE(problem.empty());
+}
+
+TEST(TestRun, AnApaceSuiteRunsOnlyWhereItSaysAndStopsTheBenchWhenAMovingTestFails)
+{
+    const fs::path folder = Fresh("testbench_apace");
+    Approvals approvals(folder / "approvals.json");
+    const TestSuite simulationOnly = Approved(folder, R"({ "format": "rs-testsuite/1", "name": "sim", "tests": [
+        { "name": "t", "steps": [ { "do": "apace", "line": "ping" } ] } ] })", approvals);
+    BenchSettings bench;
+    bench.environment = "testbench";
+    bench.machineProbeLine = "sysinfo";
+    bench.machineProbeExpect = "BENCH-07";
+    bench.stopLines = { "axes.cmd X Stop" };
+    FakeApace apace;
+    apace.replies["sysinfo"] = "BENCH-07";
+    ApaceLink link(bench, apace.Transport());
+    EXPECT_EQ(RunSuite(simulationOnly, approvals, &link, OptionsFor(folder)).status, "refused");
+
+    const TestSuite onBench = Approved(folder, R"({ "format": "rs-testsuite/1", "name": "bench", "environments": ["testbench"], "tests": [
+        { "name": "move and check", "steps": [ { "do": "apace", "line": "axes.cmd X StartAbs 5" },
+                                               { "do": "apace_expect", "line": "get \"Axis X/Position\"", "expect": "^5" } ] },
+        { "name": "after", "steps": [ { "do": "apace", "line": "ping" } ] } ] })", approvals);
+    apace.replies["get \"Axis X/Position\""] = "4.2";
+    const RunRecord run = RunSuite(onBench, approvals, &link, OptionsFor(folder));
+    EXPECT_EQ(run.environment, "testbench");
+    EXPECT_EQ(run.tests[0].status, "failed");
+    ASSERT_EQ(run.stopAnswers.size(), 1u) << "the moving test failed: the bench was stopped";
+    EXPECT_NE(run.stopAnswers[0].find("axes.cmd X Stop"), std::string::npos);
+    EXPECT_EQ(run.tests[1].status, "passed");
+}
+
+// ---- reports and statistics --------------------------------------------------------------------------------------
+
+TEST(Reports, JUnitHistoryAndStatistics)
+{
+    const fs::path folder = Fresh("testbench_reports");
+    const auto runWith = [](const std::vector<std::pair<std::string, int>>& tests) {
+        RunRecord run;
+        run.suite = "nightly";
+        run.session = "Nightly";
+        run.status = "passed";
+        for (const auto& [status, attempts] : tests)
+        {
+            TestRecord test;
+            test.name = "t" + std::to_string(run.tests.size());
+            test.status = status;
+            test.attempts = attempts;
+            test.durationMs = 1000 * static_cast<long long>(run.tests.size() + 1);
+            if (status == "failed")
+            {
+                test.failure = "expected <ok> & \"done\"";
+                run.status = "failed";
+            }
+            run.tests.push_back(test);
+        }
+        return run;
+    };
+    const RunRecord first = runWith({ { "passed", 1 }, { "passed", 1 }, { "passed", 2 } });
+    const RunRecord second = runWith({ { "passed", 1 }, { "failed", 1 }, { "passed", 1 } });
+    AppendHistory(folder / "history.jsonl", first);
+    AppendHistory(folder / "history.jsonl", second);
+
+    const std::string junit = RunToJUnit(second);
+    EXPECT_NE(junit.find("failures=\"1\""), std::string::npos);
+    EXPECT_NE(junit.find("expected &lt;ok&gt; &amp; &quot;done&quot;"), std::string::npos) << junit;
+    EXPECT_EQ(RunToJson(second)["format"], "rs-testrun/1");
+
+    const std::vector<TestStatistics> statistics = Statistics(folder / "history.jsonl", "nightly");
+    ASSERT_EQ(statistics.size(), 3u);
+    EXPECT_FALSE(statistics[0].flaky);
+    EXPECT_TRUE(statistics[1].newFailure) << "passed, then failed";
+    EXPECT_TRUE(statistics[1].flaky);
+    EXPECT_DOUBLE_EQ(statistics[1].passRate, 0.5);
+    EXPECT_TRUE(statistics[2].flaky) << "passed only after a retry";
+    EXPECT_NE(StatisticsToMarkdown(statistics).find("| nightly | t1 | 2 | 50% | failed | yes | yes |"), std::string::npos);
+}

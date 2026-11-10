@@ -1,0 +1,12 @@
+{
+  "_comment": "Copy to %LOCALAPPDATA%\\RedSquirrel\\TestBench\\bench.json and adapt. Only the person at this PC sets this file; suites cannot change it.",
+  "environment": "simulation",
+  "apacePort": 8790,
+  "replySeconds": 30,
+  "simulationProbeLine": "get \"Settings/Global simulation\"",
+  "simulationProbeExpect": "^(true|1|on)$",
+  "machineProbeLine": "sysinfo",
+  "machineProbeExpect": "BENCH-07",
+  "stopLines": ["axes.cmd X Stop", "axes.cmd Y Stop", "axes.cmd Z Stop"],
+  "fileFolders": []
+}
