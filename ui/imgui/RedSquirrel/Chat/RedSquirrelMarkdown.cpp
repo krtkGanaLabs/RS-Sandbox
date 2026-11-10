@@ -18,6 +18,12 @@ namespace redsquirrel
 		}
 
 		bool StartsWith(std::string_view text, std::string_view prefix) { return text.substr(0, prefix.size()) == prefix; }
+		std::string_view TrimRight(std::string_view text)
+		{
+			while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
+				text.remove_suffix(1);
+			return text;
+		}
 
 		bool IsRule(std::string_view line)
 		{
@@ -249,6 +255,7 @@ namespace redsquirrel
 		constexpr size_t none = static_cast<size_t>(-1);
 		size_t paragraph = none;   // open paragraph that the next text line continues
 		size_t code = none;        // open fenced code block
+		std::string fence;         // what closes it: ``` or ::: (Azure DevOps wiki blocks, ":::mermaid" ... ":::")
 		size_t table = none;       // open table that the next | row continues
 		std::string paragraphText;
 		bool breakAfter = false;   // the last text line ended with two spaces or a backslash: the next one starts a new line
@@ -320,7 +327,7 @@ namespace redsquirrel
 
 			if (code != none)
 			{
-				if (StartsWith(body, "```"))
+				if (fence == "```" ? StartsWith(body, "```") : TrimRight(body) == ":::")
 				{
 					code = none;
 					continue;
@@ -329,9 +336,16 @@ namespace redsquirrel
 				lines += (lines.empty() ? "" : "\n") + std::string(line);
 				continue;
 			}
-			if (StartsWith(body, "```"))
+			if (StartsWith(body, ":::") && TrimRight(body) == ":::")
+				continue;   // a closing ::: with nothing open: dropped, so it cannot swallow the rest
+			if (StartsWith(body, "```") || StartsWith(body, ":::"))
 			{
-				addBlock(BlockKind::Code, 0, "").language = std::string(body.substr(3));
+				// "```cpp", and the wiki's ":::mermaid" (also "::: mermaid"): a block whose lines are kept as they are.
+				fence = std::string(body.substr(0, 3));
+				std::string_view language = body.substr(3);
+				while (!language.empty() && language.front() == ' ')
+					language.remove_prefix(1);
+				addBlock(BlockKind::Code, 0, "").language = std::string(TrimRight(language));
 				code = blocks.size() - 1;
 				continue;
 			}

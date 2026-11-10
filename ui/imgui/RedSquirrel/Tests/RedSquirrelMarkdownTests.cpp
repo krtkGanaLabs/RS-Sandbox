@@ -40,6 +40,19 @@ TEST(RedSquirrelMarkdown, CodeFenceKeepsLinesAsTheyAre)
 	EXPECT_EQ(blocks[1].runs[0].text, "after");
 }
 
+TEST(RedSquirrelMarkdown, WikiColonBlocksAreFencesToo)
+{
+	// Azure DevOps wiki pages: ":::mermaid" ... ":::" with no blank lines around, as one block, not one paragraph.
+	const auto blocks = ParseMarkdown("## 02 Register\n:::mermaid\nsequenceDiagram\n  Op->>APACE: Scan\n:::\nafter\n::: mermaid \ngraph TD\n:::\n:::");
+	ASSERT_EQ(blocks.size(), 4u);
+	EXPECT_EQ(blocks[1].kind, BlockKind::Code);
+	EXPECT_EQ(blocks[1].language, "mermaid");
+	EXPECT_EQ(blocks[1].code, "sequenceDiagram\n  Op->>APACE: Scan");
+	EXPECT_EQ(blocks[2].runs[0].text, "after");
+	EXPECT_EQ(blocks[3].language, "mermaid");   // "::: mermaid " with spaces; the stray ::: at the end is dropped
+	EXPECT_EQ(blocks[3].code, "graph TD");
+}
+
 TEST(RedSquirrelMarkdown, AnUnclosedFenceRunsToTheEndWhileStreaming)
 {
 	const auto blocks = ParseMarkdown("Here:\n```\nvoid f();\nvoid g();");
