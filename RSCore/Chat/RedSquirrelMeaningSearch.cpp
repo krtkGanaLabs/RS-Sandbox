@@ -661,6 +661,14 @@ namespace redsquirrel
 		}
 		struct Scored { const Named* entry; double score; std::set<std::string> matched; };
 		std::vector<Scored> scored;
+		// Test code answers questions about tests; asked about anything else it ranks below the code it tests.
+		const bool askedAboutTests = std::any_of(asked.begin(), asked.end(), [](const std::string& word) { return word.rfind("test", 0) == 0; });
+		const auto isTestCode = [](const Named& entry)
+		{
+			std::string lower = entry.relPath + " " + entry.qualified;
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return (lower.find("test") != std::string::npos);
+		};
 		for (const Named& entry : named)
 		{
 			double score = 0.0;
@@ -707,6 +715,8 @@ namespace redsquirrel
 				continue;   // variables and objects are not cards; a function's page shows the ones it uses
 			else if (entry.kind == "macro")
 				score *= 0.8;
+			if (!askedAboutTests && isTestCode(entry))
+				score *= 0.5;
 			scored.push_back({ &entry, score, std::move(matched) });
 		}
 		std::sort(scored.begin(), scored.end(), [](const Scored& left, const Scored& right) { return left.score > right.score; });

@@ -33,7 +33,7 @@ namespace redsquirrel
 			"x64", "x86", "Win32", "Debug", "Release", "RelWithDebInfo", "ipch",
 			"build", "_build", "out", "cmake-build-debug", "cmake-build-release", "CMakeFiles", "bin", "obj",
 			"DerivedData", "Pods", "Carthage", "packages", "node_modules", "ThirdParty", "third_party",
-			"extern", "external", "vendor" };
+			"extern", "external", "vendor", "ExternalLibraries", "3rdparty", "thirdparty" };
 		std::uintmax_t maxFileBytes = 2'000'000;
 		int parseThreads = 0;             // 0: one per processor core
 		std::uintmax_t documentMaxBytes = 400'000;   // so one huge file does not crowd out the rest
