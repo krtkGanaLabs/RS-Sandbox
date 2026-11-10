@@ -133,6 +133,14 @@ namespace redsquirrel
 		}
 	}
 
+	void GUI_RedSquirrelMainWindow::ShowScriptPlace(const std::string& place)
+	{
+		if (place == "ask")
+			ShowChatView();
+		else
+			ShowPlace(place == "pr" ? 1 : place == "memory" ? 2 : place == "home" ? 4 : place == "flows" ? 5 : 0);
+	}
+
 	void GUI_RedSquirrelMainWindow::EndTour()
 	{
 		showTests = false;

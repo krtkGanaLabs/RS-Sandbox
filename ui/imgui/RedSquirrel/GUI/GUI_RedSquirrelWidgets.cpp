@@ -479,7 +479,7 @@ namespace redsquirrel
 		{
 			ImGui::SetCursorScreenPos(ImVec2(x, origin.y + pad));
 			ImGui::PushID(index);
-			if (ImGui::InvisibleButton("##segment", ImVec2(widths[static_cast<std::size_t>(index)], height)) && *selected != index)
+			if (ImGui::InvisibleButton((std::string(labels[index]) + "##segment").c_str(), ImVec2(widths[static_cast<std::size_t>(index)], height)) && *selected != index)
 			{
 				*selected = index;
 				changed = true;

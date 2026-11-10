@@ -16,10 +16,24 @@
 
 namespace redsquirrel
 {
+	namespace
+	{
+		bool& PickerAllowed()
+		{
+			static bool allowed = true;
+			return allowed;
+		}
+	}
+
+	void AllowFolderPicker(bool allowed)
+	{
+		PickerAllowed() = allowed;
+	}
+
 #ifdef _WIN32
 	bool HasFolderPicker()
 	{
-		return true;
+		return PickerAllowed();
 	}
 
 	std::optional<std::string> PickFolder(const std::string& title)

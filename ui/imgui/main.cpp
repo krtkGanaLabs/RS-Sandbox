@@ -1,6 +1,9 @@
 // The standalone RedSquirrel application. --embed draws only the windows, as inside a host.
 // --tour <folder> opens each place in turn, saves a screenshot of it (01-home.png, ...) and quits.
+// --script <file.rsui> [--shots <folder>] clicks through the app as the script says, checks what appears, writes
+// report.md, report.json and the screenshots into the folder and quits; the exit code is the number of failed steps.
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <cstdio>
@@ -15,18 +18,41 @@
 #include "RedSquirrelAppWindow.h"
 #include "RedSquirrelVersion.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelFolderPicker.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelUiScript.h"
 
 int main(int argc, char** argv)
 {
 	bool embedded = false;
 	std::filesystem::path tourFolder;
+	std::filesystem::path scriptFile;
+	std::filesystem::path shotsFolder = "ui-shots";
 	for (int index = 1; index < argc; ++index)
 	{
-		embedded = embedded || std::string(argv[index]) == "--embed";
-		if (std::string(argv[index]) == "--tour" && index + 1 < argc)
+		const std::string argument = argv[index];
+		embedded = embedded || argument == "--embed";
+		if (argument == "--tour" && index + 1 < argc)
 			tourFolder = argv[++index];
+		else if (argument == "--script" && index + 1 < argc)
+			scriptFile = argv[++index];
+		else if (argument == "--shots" && index + 1 < argc)
+			shotsFolder = argv[++index];
+	}
+	redsquirrel::RedSquirrelUiScript script;
+	if (!scriptFile.empty())
+	{
+		std::string problem;
+		if (!script.Load(scriptFile, problem))
+		{
+			std::fprintf(stderr, "RedSquirrel script: %s\n", problem.c_str());
+			return 2;
+		}
+		script.SetShotsFolder(shotsFolder);
+		std::error_code ignored;
+		std::filesystem::create_directories(shotsFolder, ignored);
+		redsquirrel::AllowFolderPicker(false);   // a modal system dialog would stop the frames
 	}
 
 	redsquirrel::RedSquirrelAppWindow window;
@@ -49,6 +75,13 @@ int main(int argc, char** argv)
 	app.SetCanCapture(true);   // this window draws its own frames, so it can read them back
 	app.Start();
 	app.SetCodeFont(fonts.mono);
+	if (!scriptFile.empty())
+	{
+		redsquirrel::RedSquirrelUiScript::Install();
+		script.SetActions({ [&app](const std::string& place) { app.ShowScriptPlace(place); },
+			[&app](const std::string& scene) { app.ShowTourScene(scene); } });
+	}
+	const double scriptStarted = ImGui::GetTime();
 	// The tour: a few seconds for the repository to open, then each scene gets time to load before its picture.
 	const auto tourScenes = redsquirrel::GUI_RedSquirrelMainWindow::TourScenes();
 	std::size_t tourScene = 0;
@@ -95,6 +128,17 @@ int main(int argc, char** argv)
 				}
 			}
 		}
+		if (!scriptFile.empty() && ImGui::GetTime() - scriptStarted > 3.0)   // the repository and its index open first
+		{
+			if (const auto shot = script.AfterFrame(ImGui::GetTime()))
+				window.CaptureNextFrame(*shot);
+			if (script.Done())
+			{
+				const std::filesystem::path report = script.WriteReport();
+				std::printf("RedSquirrel script: %d passed, %d failed, report in %s\n", script.Passed(), script.Failed(), report.string().c_str());
+				window.RequestClose();
+			}
+		}
 		// A screenshot asked this frame (the camera, an agent, a timer): this frame, cropped to its panel.
 		if (const auto shot = app.TakeScreenshot())
 			window.CaptureNextFrame(shot->file, static_cast<int>(shot->crop.x), static_cast<int>(shot->crop.y), static_cast<int>(shot->crop.z),
@@ -106,11 +150,12 @@ int main(int argc, char** argv)
 	// seconds to stop; whatever still hangs is named in the log and the process ends anyway.
 	window.Hide();
 	redsquirrel::Log(redsquirrel::LogLevel::Info, "Closing");
-	std::thread([]
+	const int exitCode = scriptFile.empty() ? 0 : (std::min)(script.Failed(), 100);
+	std::thread([exitCode]
 	{
 		std::this_thread::sleep_for(std::chrono::seconds(4));
 		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing took over 4 s; ending the process");
-		std::_Exit(0);
+		std::_Exit(exitCode);
 	}).detach();
-	return 0;
+	return exitCode;
 }

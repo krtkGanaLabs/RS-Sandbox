@@ -1,0 +1,652 @@
+#include "RedSquirrelUiScript.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdarg>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+
+#include <nlohmann/json.hpp>
+
+#include "imgui.h"
+#include "imgui_internal.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		// One item drawn in the last frame: its label as written, as shown, its window and where it was visible.
+		struct SeenItem
+		{
+			std::string raw;
+			std::string label;    // lower case, without ##id and icons
+			std::string window;   // lower case, the root window's shown name
+			ImRect rect;
+			bool disabled = false;
+			int order = 0;        // later drawn: in front
+		};
+
+		struct Capture
+		{
+			std::vector<SeenItem> building;
+			std::vector<SeenItem> items;      // the last finished frame
+			std::string text;                 // the text drawn in the last finished frame, lower case
+			std::vector<std::string> windows; // windows shown in the last finished frame, lower case
+			RedSquirrelUiScript* script = nullptr;
+			double now = 0.0;
+		};
+
+		Capture& Seen()
+		{
+			static Capture capture;
+			return capture;
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		// "<icon>  Copy for agent##copy" -> "copy for agent": the words a person reads on it.
+		std::string Shown(const std::string& raw)
+		{
+			std::string text = raw;
+			if (const std::size_t hidden = text.find("##"); hidden != std::string::npos)
+				text.resize(hidden);
+			std::size_t start = 0;
+			while (start < text.size() && (static_cast<unsigned char>(text[start]) >= 0x80 || std::isspace(static_cast<unsigned char>(text[start]))))
+				++start;
+			std::size_t end = text.size();
+			while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1])))
+				--end;
+			return (Lower(text.substr(start, end - start)));
+		}
+
+		std::string IdPart(const std::string& raw)
+		{
+			const std::size_t hidden = raw.find("##");
+			return (hidden == std::string::npos ? std::string() : Lower(raw.substr(hidden)));
+		}
+
+		bool Contains(const std::string& haystack, const std::string& needle)
+		{
+			return (haystack.find(needle) != std::string::npos);
+		}
+
+		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
+		// enabled before disabled, the front-most last.
+		const SeenItem* FindItem(const std::string& wanted, const std::string& window, bool enabledOnly)
+		{
+			const std::string query = Lower(wanted);
+			const bool byId = query.rfind("##", 0) == 0;
+			const std::string words = byId ? query : Shown(wanted);
+			const std::string inWindow = Lower(window);
+			const SeenItem* best = nullptr;
+			int bestScore = 0;
+			for (const SeenItem& item : Seen().items)
+			{
+				if (!inWindow.empty() && !Contains(item.window, inWindow))
+					continue;
+				if (enabledOnly && item.disabled)
+					continue;
+				int score = 0;
+				if (byId)
+					score = IdPart(item.raw) == query || Lower(item.raw) == query ? 3 : Contains(IdPart(item.raw), query) ? 1 : 0;
+				else if (!item.label.empty())
+					score = item.label == words ? 3 : Contains(item.label, words) ? 1 : 0;
+				if (score == 0)
+					continue;
+				score = score * 2 + (item.disabled ? 0 : 1);
+				if (best == nullptr || score > bestScore || (score == bestScore && item.order > best->order))
+				{
+					best = &item;
+					bestScore = score;
+				}
+			}
+			return best;
+		}
+
+		bool TextShown(const std::string& wanted)
+		{
+			const std::string query = Lower(wanted);
+			const Capture& capture = Seen();
+			if (Contains(capture.text, query))
+				return true;
+			for (const SeenItem& item : capture.items)
+				if (Contains(item.label, query))
+					return true;
+			for (const std::string& window : capture.windows)
+				if (Contains(window, query))
+					return true;
+			return false;
+		}
+
+		bool WindowShown(const std::string& wanted)
+		{
+			const std::string query = Shown(wanted);
+			for (const std::string& window : Seen().windows)
+				if (Contains(window, query))
+					return true;
+			return false;
+		}
+
+		std::string SomeLabels()
+		{
+			std::string list;
+			int count = 0;
+			for (const SeenItem& item : Seen().items)
+				if (!item.label.empty() && count < 12 && !Contains(list, "\"" + item.label + "\""))
+				{
+					list += (count++ > 0 ? ", \"" : "\"") + item.label + "\"";
+				}
+			return list;
+		}
+
+		ImGuiKey KeyNamed(const std::string& name)
+		{
+			const std::string key = Lower(name);
+			if (key == "enter" || key == "return")
+				return ImGuiKey_Enter;
+			if (key == "escape" || key == "esc")
+				return ImGuiKey_Escape;
+			if (key == "tab")
+				return ImGuiKey_Tab;
+			if (key == "down")
+				return ImGuiKey_DownArrow;
+			if (key == "up")
+				return ImGuiKey_UpArrow;
+			if (key == "backspace")
+				return ImGuiKey_Backspace;
+			return ImGuiKey_None;
+		}
+
+		// Words, with "quoted words" as one.
+		std::vector<std::string> Words(const std::string& text, std::string& error)
+		{
+			std::vector<std::string> words;
+			std::size_t at = 0;
+			while (at < text.size())
+			{
+				while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at])))
+					++at;
+				if (at >= text.size())
+					break;
+				if (text[at] == '"')
+				{
+					const std::size_t close = text.find('"', at + 1);
+					if (close == std::string::npos)
+					{
+						error = "a quote is not closed";
+						return {};
+					}
+					words.push_back(text.substr(at + 1, close - at - 1));
+					at = close + 1;
+				}
+				else
+				{
+					std::size_t end = at;
+					while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end])))
+						++end;
+					words.push_back(text.substr(at, end - at));
+					at = end;
+				}
+			}
+			return words;
+		}
+	}
+}
+
+// ImGui's test-engine hooks (IMGUI_ENABLE_TEST_ENGINE): every labelled item reports itself while it is drawn.
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext*, ImGuiID, const ImRect&, const ImGuiLastItemData*)
+{
+}
+
+void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID, const char* label, ImGuiItemStatusFlags)
+{
+	if (label == nullptr || label[0] == '\0')
+		return;
+	ImGuiContext& g = *context;
+	ImGuiWindow* window = g.CurrentWindow;
+	if (ImGui::FindWindowByName(label) != nullptr)
+		return;   // a child window ends as an item of its parent: not something to click
+	ImRect rect = g.LastItemData.Rect;
+	if (window != nullptr)
+		rect.ClipWith(window->ClipRect);
+	if (const ImGuiViewport* viewport = window != nullptr && window->Viewport != nullptr ? window->Viewport : ImGui::GetMainViewport())
+		rect.ClipWith(ImRect(viewport->Pos, ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y)));
+	if (rect.GetWidth() < 1.0f || rect.GetHeight() < 1.0f)
+		return;   // scrolled out of sight or clipped away: a person could not click it either
+	redsquirrel::SeenItem item;
+	item.raw = label;
+	item.label = redsquirrel::Shown(label);
+	item.window = window != nullptr && window->RootWindow != nullptr ? redsquirrel::Shown(window->RootWindow->Name) : std::string();
+	item.rect = rect;
+	item.disabled = (g.LastItemData.ItemFlags & ImGuiItemFlags_Disabled) != 0;
+	auto& building = redsquirrel::Seen().building;
+	item.order = static_cast<int>(building.size());
+	building.push_back(std::move(item));
+}
+
+void ImGuiTestEngineHook_Log(ImGuiContext*, const char*, ...)
+{
+}
+
+const char* ImGuiTestEngine_FindItemDebugLabel(ImGuiContext*, ImGuiID)
+{
+	return nullptr;
+}
+
+namespace redsquirrel
+{
+	void RedSquirrelUiScript::Install()
+	{
+		ImGuiContext* context = ImGui::GetCurrentContext();
+		context->TestEngineHookItems = true;
+		// Before the frame: the script's input for it. ImGui reads its input queue later in NewFrame.
+		ImGuiContextHook before;
+		before.Type = ImGuiContextHookType_NewFramePre;
+		before.Callback = [](ImGuiContext*, ImGuiContextHook*)
+		{
+			if (Seen().script != nullptr)
+				Seen().script->BeforeNewFrame(Seen().now);
+		};
+		ImGui::AddContextHook(context, &before);
+		// After NewFrame: items and text are collected while the app draws. Logging is ImGui's own text capture; it
+		// runs only for a step that reads text, because while it runs ImGui stops clipping long lists and texts.
+		ImGuiContextHook started;
+		started.Type = ImGuiContextHookType_NewFramePost;
+		started.Callback = [](ImGuiContext* ctx, ImGuiContextHook*)
+		{
+			ctx->TestEngineHookItems = true;
+			Seen().building.clear();
+			if (!ctx->LogEnabled && ctx->CurrentWindow != nullptr && Seen().script != nullptr && Seen().script->WantsText())
+			{
+				ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
+				ctx->ItemUnclipByLog = false;
+			}
+		};
+		ImGui::AddContextHook(context, &started);
+		ImGuiContextHook ended;
+		ended.Type = ImGuiContextHookType_EndFramePre;
+		ended.Callback = [](ImGuiContext* ctx, ImGuiContextHook*)
+		{
+			Capture& capture = Seen();
+			if (ctx->LogEnabled && (ctx->LogFlags & ImGuiLogFlags_OutputBuffer) != 0)
+			{
+				capture.text = Lower(ctx->LogBuffer.c_str());
+				ImGui::LogFinish();
+			}
+			capture.items = std::move(capture.building);
+			capture.building.clear();
+			capture.windows.clear();
+			for (ImGuiWindow* window : ctx->Windows)
+				if (window->Active && !window->Hidden && !window->IsFallbackWindow && ((window->Flags & ImGuiWindowFlags_ChildWindow) == 0 || window->DockIsActive))
+					capture.windows.push_back(Shown(window->Name));
+		};
+		ImGui::AddContextHook(context, &ended);
+	}
+
+	bool RedSquirrelUiScript::ParseLine(const std::string& text, int line, Step& step, std::string& error)
+	{
+		step = Step{};
+		step.line = line;
+		step.source = text;
+		std::vector<std::string> words = Words(text, error);
+		if (!error.empty() || words.empty())
+			return false;
+		step.verb = Lower(words[0]);
+		const auto need = [&](std::size_t count) { if (words.size() < count) error = "\"" + step.verb + "\" needs more words"; return (words.size() >= count); };
+		if (step.verb == "click" || step.verb == "hover")
+		{
+			if (!need(2))
+				return false;
+			step.argument = words[1];
+			if (words.size() >= 4 && Lower(words[2]) == "in")
+				step.window = words[3];
+			else if (words.size() > 2)
+			{
+				error = "after the label only in \"window\" may follow";
+				return false;
+			}
+			return true;
+		}
+		if (step.verb == "expect")
+		{
+			if (!need(3))
+				return false;
+			std::size_t at = 1;
+			if (Lower(words[at]) == "no")
+			{
+				step.negated = true;
+				++at;
+			}
+			if (!need(at + 1))
+				return false;
+			step.verb = "expect " + Lower(words[at]);
+			step.argument = words.size() > at + 1 ? words[at + 1] : std::string();
+			if (words.size() == at + 4 && Lower(words[at + 2]) == "in" && step.verb == "expect item")
+				step.window = words[at + 3];
+			else if (words.size() > at + 2)
+			{
+				error = "only expect item takes in \"window\" after what to look for";
+				return false;
+			}
+			if (step.verb != "expect text" && step.verb != "expect window" && step.verb != "expect item" && step.verb != "expect clipboard")
+			{
+				error = "expect text|window|item|clipboard";
+				return false;
+			}
+			if (step.argument.empty() && step.verb != "expect clipboard")
+			{
+				error = "\"" + step.verb + "\" needs what to look for";
+				return false;
+			}
+			return true;
+		}
+		if (step.verb == "wait" || step.verb == "timeout")
+		{
+			if (!need(2))
+				return false;
+			try
+			{
+				step.seconds = std::stod(words[1]);
+			}
+			catch (...)
+			{
+				error = "\"" + words[1] + "\" is not a number of seconds";
+				return false;
+			}
+			return true;
+		}
+		if (step.verb == "type" || step.verb == "screenshot" || step.verb == "place" || step.verb == "scene")
+		{
+			if (!need(2))
+				return false;
+			step.argument = words[1];
+			static const char* const places[] = { "ask", "atlas", "pr", "memory", "home", "flows" };
+			if (step.verb == "place" && std::none_of(std::begin(places), std::end(places), [&step](const char* place) { return (Lower(step.argument) == place); }))
+			{
+				error = "place ask|atlas|pr|memory|home|flows";
+				return false;
+			}
+			return true;
+		}
+		if (step.verb == "press")
+		{
+			if (!need(2))
+				return false;
+			step.argument = words[1];
+			if (KeyNamed(step.argument) == ImGuiKey_None)
+			{
+				error = "unknown key \"" + step.argument + "\" (Enter, Escape, Tab, Up, Down, Backspace)";
+				return false;
+			}
+			return true;
+		}
+		if (step.verb == "dump")
+			return true;
+		error = "unknown step \"" + words[0] + "\"";
+		return false;
+	}
+
+	bool RedSquirrelUiScript::Load(const std::filesystem::path& file, std::string& error)
+	{
+		std::ifstream input(file);
+		if (!input)
+		{
+			error = "cannot read " + file.string();
+			return false;
+		}
+		scriptFile = file;
+		steps.clear();
+		std::string text;
+		int line = 0;
+		while (std::getline(input, text))
+		{
+			++line;
+			if (!text.empty() && text.back() == '\r')
+				text.pop_back();
+			const std::size_t first = text.find_first_not_of(" \t");
+			if (first == std::string::npos || text[first] == '#')
+				continue;
+			Step step;
+			std::string problem;
+			if (!ParseLine(text.substr(first), line, step, problem))
+			{
+				error = file.filename().string() + ":" + std::to_string(line) + ": " + problem;
+				return false;
+			}
+			steps.push_back(step);
+		}
+		Seen().script = this;
+		finished = steps.empty();
+		return true;
+	}
+
+	void RedSquirrelUiScript::BeforeNewFrame(double)
+	{
+		if (finished || current >= steps.size() || phase == 0)
+			return;
+		ImGuiIO& io = ImGui::GetIO();
+		const Step& step = steps[current];
+		if (step.verb == "click" || step.verb == "hover")
+		{
+			// The place every frame: the backend may report the real cursor first (outside the window, unfocused).
+			io.AddMousePosEvent(targetX, targetY);
+			if (phase == 2 && step.verb == "click")
+				io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+			else if (phase == 3 && step.verb == "click")
+				io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		}
+		else if (step.verb == "type" && phase == 1)
+			io.AddInputCharactersUTF8(step.argument.c_str());
+		else if (step.verb == "press")
+			io.AddKeyEvent(KeyNamed(step.argument), phase == 1);
+	}
+
+	void RedSquirrelUiScript::Finish(bool passed, const std::string& detail, double now, const std::string& screenshot)
+	{
+		Outcome outcome;
+		outcome.line = steps[current].line;
+		outcome.source = steps[current].source;
+		outcome.passed = passed;
+		outcome.detail = detail;
+		outcome.screenshot = screenshot;
+		outcome.seconds = stepStarted >= 0.0 ? now - stepStarted : 0.0;
+		outcomes.push_back(outcome);
+		++current;
+		phase = 0;
+		stepStarted = -1.0;
+		finished = current >= steps.size();
+	}
+
+	std::optional<std::filesystem::path> RedSquirrelUiScript::AfterFrame(double now)
+	{
+		Seen().now = now;
+		if (finished)
+			return std::nullopt;
+		if (stepStarted < 0.0)
+			stepStarted = now;
+		const Step& step = steps[current];
+		const bool late = now - stepStarted > stepTimeout;
+		const auto fail = [&](const std::string& detail) -> std::optional<std::filesystem::path>
+		{
+			// The frame as it was when the step gave up: the picture says why more often than the words.
+			char name[48];
+			std::snprintf(name, sizeof(name), "fail-line%03d.png", step.line);
+			Finish(false, detail, now, name);
+			return (shotsFolder / name);
+		};
+
+		if (step.verb == "click" || step.verb == "hover")
+		{
+			if (phase == 0)
+			{
+				const SeenItem* item = FindItem(step.argument, step.window, false);
+				if (item == nullptr || (step.verb == "click" && item->disabled))
+				{
+					if (late)
+						return (fail(item != nullptr ? "\"" + step.argument + "\" is there but disabled"
+							: "no \"" + step.argument + "\"" + (step.window.empty() ? "" : " in \"" + step.window + "\"") + " on the screen; seen: " + SomeLabels()));
+					return std::nullopt;
+				}
+				targetX = (item->rect.Min.x + item->rect.Max.x) * 0.5f;
+				targetY = (item->rect.Min.y + item->rect.Max.y) * 0.5f;
+				phase = 1;
+				return std::nullopt;
+			}
+			if (step.verb == "hover" && phase >= 1)
+			{
+				if (++phase > 12)   // long enough for a hover panel or a tooltip to open
+					Finish(true, "", now);
+				return std::nullopt;
+			}
+			if (++phase > 4)
+				Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb == "type")
+		{
+			if (phase == 0)
+				phase = 1;
+			else
+				Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb == "press")
+		{
+			if (++phase > 2)
+				Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb == "wait")
+		{
+			if (now - stepStarted >= step.seconds)
+				Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb == "timeout")
+		{
+			stepTimeout = step.seconds;
+			Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb.rfind("expect ", 0) == 0)
+		{
+			bool shown = false;
+			if (step.verb == "expect text")
+				shown = TextShown(step.argument);
+			else if (step.verb == "expect window")
+				shown = WindowShown(step.argument);
+			else if (step.verb == "expect item")
+				shown = FindItem(step.argument, step.window, false) != nullptr;
+			else
+			{
+				const char* clipboard = ImGui::GetClipboardText();
+				const std::string text = clipboard != nullptr ? clipboard : "";
+				shown = step.argument.empty() ? !text.empty() : Contains(Lower(text), Lower(step.argument));
+			}
+			if (shown != step.negated)
+			{
+				if (++phase > 1)   // so in two frames running, not a flicker
+				{
+					Finish(true, "", now);
+					return std::nullopt;
+				}
+			}
+			else
+				phase = 0;
+			if (late)
+				return (fail(step.negated ? "still there after " + std::to_string(static_cast<int>(stepTimeout)) + " s"
+					: "not there after " + std::to_string(static_cast<int>(stepTimeout)) + " s"));
+			return std::nullopt;
+		}
+		if (step.verb == "screenshot")
+		{
+			std::string name = step.argument;
+			if (name.size() < 4 || name.substr(name.size() - 4) != ".png")
+				name += ".png";
+			Finish(true, "", now, name);
+			return (shotsFolder / name);
+		}
+		if (step.verb == "place" || step.verb == "scene")
+		{
+			if (phase == 0)
+			{
+				if (step.verb == "place" && actions.showPlace)
+					actions.showPlace(Lower(step.argument));
+				else if (step.verb == "scene" && actions.showScene)
+					actions.showScene(Lower(step.argument));
+				else
+					return (fail("the app gave the script no way to do this"));
+				phase = 1;
+			}
+			else if (++phase > 20)   // a third of a second for the place to come up
+				Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb == "dump")
+		{
+			// Everything the script can click and read in this frame: for writing scripts.
+			std::error_code ignored;
+			std::filesystem::create_directories(shotsFolder, ignored);
+			std::ofstream dump(shotsFolder / ("dump-line" + std::to_string(step.line) + ".txt"));
+			dump << "# windows\n";
+			for (const std::string& window : Seen().windows)
+				dump << window << "\n";
+			dump << "\n# items: label | id | window | x y w h | disabled\n";
+			for (const SeenItem& item : Seen().items)
+				dump << item.label << " | " << IdPart(item.raw) << " | " << item.window << " | " << static_cast<int>(item.rect.Min.x) << " "
+					 << static_cast<int>(item.rect.Min.y) << " " << static_cast<int>(item.rect.GetWidth()) << " " << static_cast<int>(item.rect.GetHeight())
+					 << (item.disabled ? " | disabled" : "") << "\n";
+			dump << "\n# text\n" << Seen().text << "\n";
+			Finish(true, "", now);
+			return std::nullopt;
+		}
+		return (fail("unknown step"));
+	}
+
+	int RedSquirrelUiScript::Passed() const
+	{
+		return (static_cast<int>(std::count_if(outcomes.begin(), outcomes.end(), [](const Outcome& outcome) { return outcome.passed; })));
+	}
+
+	int RedSquirrelUiScript::Failed() const
+	{
+		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())));
+	}
+
+	std::filesystem::path RedSquirrelUiScript::WriteReport() const
+	{
+		std::error_code ignored;
+		std::filesystem::create_directories(shotsFolder, ignored);
+		nlohmann::json report;
+		report["script"] = scriptFile.string();
+		report["passed"] = Passed();
+		report["failed"] = Failed();
+		report["steps"] = nlohmann::json::array();
+		std::ostringstream markdown;
+		markdown << "# " << scriptFile.filename().string() << ": " << Passed() << " passed, " << Failed() << " failed\n\n";
+		markdown << "| Line | Step | Result | Detail | Picture |\n|---|---|---|---|---|\n";
+		for (const Outcome& outcome : outcomes)
+		{
+			report["steps"].push_back({ { "line", outcome.line }, { "step", outcome.source }, { "passed", outcome.passed }, { "detail", outcome.detail },
+				{ "screenshot", outcome.screenshot }, { "seconds", outcome.seconds } });
+			std::string step = outcome.source;
+			std::replace(step.begin(), step.end(), '|', '/');
+			markdown << "| " << outcome.line << " | `" << step << "` | " << (outcome.passed ? "pass" : "**FAIL**") << " | " << outcome.detail << " | "
+					 << (outcome.screenshot.empty() ? "" : "[" + outcome.screenshot + "](" + outcome.screenshot + ")") << " |\n";
+		}
+		for (std::size_t index = outcomes.size(); index < steps.size(); ++index)
+		{
+			report["steps"].push_back({ { "line", steps[index].line }, { "step", steps[index].source }, { "passed", false }, { "detail", "not reached" } });
+			markdown << "| " << steps[index].line << " | `" << steps[index].source << "` | **not reached** | | |\n";
+		}
+		std::ofstream(shotsFolder / "report.json") << report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
+		std::ofstream(shotsFolder / "report.md") << markdown.str();
+		return (shotsFolder / "report.md");
+	}
+}

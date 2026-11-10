@@ -244,7 +244,10 @@ if(WIN32)
     set(REDSQUIRREL_ICON RedSquirrel.rc)
 endif()
 
-add_executable(RedSquirrelApp WIN32 main.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
+add_executable(RedSquirrelApp WIN32 main.cpp RedSquirrel/Platform/RedSquirrelUiScript.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
+# --script: ImGui's test-engine hooks report every item while it is drawn (RedSquirrelUiScript.cpp). The app only; the
+# host stub and the tests build ImGui without them.
+target_compile_definitions(RedSquirrelApp PRIVATE IMGUI_ENABLE_TEST_ENGINE)
 add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
 foreach(target RedSquirrelApp RedSquirrelHostStub)
     target_include_directories(${target} PRIVATE "${IMGUI_BACKENDS_DIR}")

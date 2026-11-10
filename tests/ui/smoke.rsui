@@ -1,0 +1,72 @@
+# RedSquirrel smoke test: clicks through the app as a person would and checks that each click does something.
+# Offline and read-only: nothing is sent, nothing in the repository changes (Copy writes the clipboard).
+#   RedSquirrelApp.exe --script tests\ui\smoke.rsui --shots out\ui-shots
+# Needs a repository open (the one RedSquirrel opened last). Steps wait up to `timeout` seconds for what they look for.
+timeout 8
+screenshot 01-start
+
+# The header's places: each one brings its page to the front.
+click "Atlas"
+expect item "##atlasFind"
+click "PR"
+expect item "Copy for agent" in "PR"
+click "Memory"
+expect text "Prompt contexts"
+screenshot 02-memory
+
+# Ask, offline: the question is answered from the index.
+click "Ask"
+click "##RedSquirrelInput"
+type "what does main call"
+press Enter
+expect text "what does main call"
+wait 2
+screenshot 03-ask
+
+# The Atlas search: a find page with what matches.
+click "Atlas"
+click "##atlasFind"
+type "main"
+press Enter
+expect text "Functions"
+screenshot 04-atlas-find
+
+# The Atlas home: Copy for agent opens its choices and Copy fills the clipboard; Export opens its choices.
+click "##home" in "Code & Atlas"
+click "Copy for agent" in "Code & Atlas"
+click "Copy"
+expect clipboard ""
+press Escape
+click "Export" in "Code & Atlas"
+expect item "Home, notes and reviews"
+screenshot 05-export
+press Escape
+expect no item "Home, notes and reviews"
+
+# Open a folder: the folder field opens (the system picker is off while a script runs); Escape closes it.
+click "##pill" in "RedSquirrel"
+click "Open a folder"
+expect item "##path"
+screenshot 06-open-folder
+press Escape
+expect no item "##path"
+click "##pill" in "RedSquirrel"
+
+# The PR page on demo data: the story check, then the PR description drafted from it.
+click "PR"
+scene storycheck
+expect text "Story check"
+screenshot 07-story-check
+click "Draft PR description"
+expect window "Pull request description"
+click "Copy title and description"
+expect text "Copied."
+expect clipboard "1145"
+screenshot 08-pr-draft
+click "Leave the demo"
+expect no text "recorded APACE replies"
+
+# Settings opens its page.
+click "Settings"
+expect window "Settings"
+screenshot 09-settings

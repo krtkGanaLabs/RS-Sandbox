@@ -48,6 +48,8 @@ namespace redsquirrel
 		static const std::vector<std::string>& TourScenes();
 		void ShowTourScene(const std::string& scene);
 		void EndTour();   // puts back what the tour changed (the companion's size, the theme)
+		// A script's `place` step (RedSquirrelApp --script): ask, atlas, pr, memory, home or flows to the front.
+		void ShowScriptPlace(const std::string& place);
 		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); htmlCards.SetCodeFont(font); }
 
 	private:
