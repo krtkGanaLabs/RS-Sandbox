@@ -40,7 +40,7 @@ namespace redsquirrel
 	{
 		// The offline story in order: the code from the index, the review without a model, Azure DevOps from the
 		// stored copy, tests, flows, an agent's page, memory and settings. Nothing in it needs a network or a model.
-		static const std::vector<std::string> scenes = { "home", "atlas", "page", "ask", "pr", "review", "merge", "story", "board", "tests",
+		static const std::vector<std::string> scenes = { "home", "atlas", "page", "ask", "pr", "review", "merge", "storycheck", "prdraft", "story", "board", "tests",
 			"testflow", "flows", "html", "memory", "settings", "pill" };
 		return scenes;
 	}
@@ -96,12 +96,16 @@ namespace redsquirrel
 			ShowPlace(0);
 			RedSquirrelCapabilities::SetSetting("companion", "pill");
 		}
-		else if (scene == "merge" || scene == "board" || scene == "story")
+		else if (scene == "merge" || scene == "board" || scene == "story" || scene == "storycheck" || scene == "prdraft")
 		{
 			// Azure DevOps on recorded APACE replies: the same pages with or without a network or a sign-in.
 			RedSquirrelCapabilities::SetSetting("companion", companionBefore.empty() ? "full" : companionBefore);
 			ShowPlace(1);
 			reviewPanel.ShowAdoDemo(scene == "board", scene == "story" ? 1145 : 0);
+			if (scene == "storycheck")
+				reviewPanel.ScrollMergeToStoryCheck();   // the branch against its story, at the foot of the Merge page
+			if (scene == "prdraft")
+				reviewPanel.OpenDemoDraft();               // the description written from the change and the story
 		}
 		else if (scene == "tests")
 		{
