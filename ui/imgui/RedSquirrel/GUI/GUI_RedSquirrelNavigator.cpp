@@ -18,6 +18,7 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelFolderPicker.h"
+#include "RedSquirrelPaths.h"
 
 namespace redsquirrel
 {
@@ -764,8 +765,71 @@ namespace redsquirrel
 
 	// The loaded repository: a smaller pill in its accent. While its index runs the squirrel works in it with the
 	// progress; otherwise hovering it opens what its index holds and Update / Full re-index.
+	namespace
+	{
+		// Whether a repository's folder is still there, looked at once every two seconds per folder (a renamed or
+		// moved copy, a disconnected drive).
+		bool FolderStillThere(const std::string& rootPath)
+		{
+			static std::map<std::string, std::pair<double, bool>> looked;
+			const double now = ImGui::GetTime();
+			auto found = looked.find(rootPath);
+			if (found == looked.end() || now - found->second.first > 2.0)
+			{
+				std::error_code error;
+				const bool there = std::filesystem::is_directory(FromUtf8(rootPath), error);
+				found = looked.insert_or_assign(rootPath, std::make_pair(now, there)).first;
+			}
+			return found->second.second;
+		}
+	}
+
+	void GUI_RedSquirrelNavigator::DrawMissingRepository(const RedSquirrelTheme& theme, const RepositoryRow& row)
+	{
+		// One clear card instead of errors in every panel: where it was, and the two ways on.
+		if (BeginFlatCard(theme, "##missing"))
+		{
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(12.0f));
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s: folder not found", row.name.c_str());
+			ImGui::TextDisabled("%s was renamed, moved or is on a drive that is not connected.", row.rootPath.c_str());
+			ImGui::PopTextWrapPos();
+			if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Locate..."))
+			{
+				if (HasFolderPicker())
+				{
+					if (const std::optional<std::string> picked = PickFolder("Where is " + row.name + " now?"))
+					{
+						const std::string oldId = row.id;
+						bridge.OpenRepository(*picked, row.name);
+						if (repoId == oldId)
+							repoId.clear();
+						bridge.RemoveRepository(oldId);
+					}
+				}
+				else
+					AskForRepository();
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Pick its new folder: it opens and indexes there, and this entry goes.");
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_TRASH_CAN "  Remove from the list"))
+			{
+				const std::string oldId = row.id;
+				if (repoId == oldId)
+					repoId.clear();
+				bridge.RemoveRepository(oldId);
+			}
+		}
+		EndFlatCard();
+	}
+
 	void GUI_RedSquirrelNavigator::DrawLoadedRepository(const RedSquirrelTheme& theme, const RepositoryRow& row)
 	{
+		if (!row.rootPath.empty() && !FolderStillThere(row.rootPath))
+		{
+			DrawMissingRepository(theme, row);
+			return;
+		}
 		ImGui::PushID("##loaded");
 		const Token accent = RepositoryAccent(row.id);
 		const bool overLast = ImGui::IsMouseHoveringRect(loadedMin, loadedMax) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);

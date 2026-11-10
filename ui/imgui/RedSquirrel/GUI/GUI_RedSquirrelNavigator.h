@@ -160,6 +160,7 @@ namespace redsquirrel
 		std::string WorkspaceFolder() const;
 		void ScanWorkspace();
 		void DrawWorkspace(const RedSquirrelTheme& theme);
+		void DrawMissingRepository(const RedSquirrelTheme& theme, const RepositoryRow& row);
 		void DrawLoadedRepository(const RedSquirrelTheme& theme, const RepositoryRow& row);
 		Token RepositoryAccent(const std::string& id) const;   // its colour, in the order it was added
 		void QueueIndexing(const std::string& id);
