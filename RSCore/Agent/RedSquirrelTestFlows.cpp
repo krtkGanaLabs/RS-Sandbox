@@ -135,7 +135,7 @@ namespace redsquirrel
     { "name": "the index builds", "tags": ["index"], "steps": [
       { "do": "run", "args": ["${rs}", "--repo", "${repo}", "index"], "expect": "files", "timeout": 1800 } ] },
     { "name": "a symbol is found", "steps": [
-      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "search_symbols", "${symbol}"], "expect": "${symbol}" } ] },
+      { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "search_symbols", "${symbol}"], "expect": "(function|method|class|struct) ", "reject": "No symbols found" } ] },
     { "name": "its callers are listed", "steps": [
       { "do": "run", "args": ["${rs}", "--repo", "${repo}", "--no-index", "callers", "${symbol}"], "exitCode": null } ] },
     { "name": "rs answers offline and refuses a model run", "steps": [

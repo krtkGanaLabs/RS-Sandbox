@@ -5,6 +5,7 @@
 
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelTestCommands.h"
+#include "TestBench/TestSuite.h"
 
 using namespace redsquirrel;
 
@@ -150,6 +151,8 @@ TEST(TestFlows, TheSamplesAreValidSuitesWithFlows)
 		ASSERT_TRUE(suite.is_object()) << file;
 		EXPECT_EQ(suite.value("format", ""), "rs-testsuite/1") << file;
 		EXPECT_NE(SuiteToFlow(registry, suite), nullptr) << file;
+		std::vector<std::string> problems;
+		EXPECT_TRUE(testbench::ParseSuite(text, file + ".json", problems).has_value()) << file << ": " << (problems.empty() ? "" : problems.front());
 	}
 }
 
