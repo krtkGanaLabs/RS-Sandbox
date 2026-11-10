@@ -32,7 +32,8 @@ namespace redsquirrel
 		void SetShowInDiff(std::function<void(const std::string& relPath, int line)> show) { showInDiff = std::move(show); }
 		// The diff's markers: the people's threads on each (file, line) of the branch's pull request.
 		std::map<std::pair<std::string, int>, std::vector<ado::ThreadMarker>> Markers(const std::string& branch);
-		void FocusThread(int threadId);   // from a diff marker: the Merge page scrolls to it and outlines it
+		void FocusThread(int threadId);
+		void OpenStory(int workItemId) { openedItem = workItemId; }   // a story page, as from the board   // from a diff marker: the Merge page scrolls to it and outlines it
 		void UseDemo(bool on);   // recorded APACE replies instead of the sync: the tour, and trying it without a network
 		const std::string& DemoBranch() const;
 

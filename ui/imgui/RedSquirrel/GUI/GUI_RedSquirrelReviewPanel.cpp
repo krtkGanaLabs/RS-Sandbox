@@ -111,11 +111,13 @@ namespace redsquirrel
 		});
 	}
 
-	void GUI_RedSquirrelReviewPanel::ShowAdoDemo(bool board)
+	void GUI_RedSquirrelReviewPanel::ShowAdoDemo(bool board, int story)
 	{
 		adoViews.UseDemo(true);
 		adoPage = board ? AdoPage::Board : AdoPage::Merge;
 		adoBranch = adoViews.DemoBranch();
+		if (story != 0)
+			adoViews.OpenStory(story);
 	}
 
 	void GUI_RedSquirrelReviewPanel::EndAdoDemo()

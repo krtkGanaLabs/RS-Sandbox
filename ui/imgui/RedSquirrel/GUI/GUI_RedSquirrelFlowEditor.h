@@ -26,6 +26,7 @@ namespace redsquirrel
 		void SetBranches(std::function<std::vector<std::string>()> list) { branches = std::move(list); }
 		void SetOverlay(ImVec2 position, ImVec2 size) { overlayPosition = position; overlaySize = size; overlay = true; dockTarget = 0; }
 
+		void OpenFlow(const std::string& name) { Open(name); }   // a flow by name, from outside (the tour)
 	private:
 		unsigned int dockTarget = 0;
 		bool overlay = false;

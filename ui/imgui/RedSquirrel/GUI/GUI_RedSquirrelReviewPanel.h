@@ -41,7 +41,7 @@ namespace redsquirrel
 			adoViews.SetOpenFile(std::move(open));
 		}
 		// The tour: the Merge and Board pages on recorded APACE replies, then back to the person's own.
-		void ShowAdoDemo(bool board);
+		void ShowAdoDemo(bool board, int story = 0);   // story: open that work item's page
 		void EndAdoDemo();
 		// The function on show changed: the other panels follow it (its file in the side bar, its page in the Atlas).
 		void SetFollow(std::function<void(const std::string& relPath, const std::string& name)> follow) { followShown = std::move(follow); }

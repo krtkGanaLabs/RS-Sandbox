@@ -66,7 +66,11 @@ namespace redsquirrel
 			return;
 		}
 		if (what == "list")
+		{
 			suites = event.payload.is_array() ? event.payload : Json::array();
+			if (chosen.empty() && !suites.empty())
+				chosen = suites.front().value("name", std::string());   // open on a suite, not on an empty page
+		}
 		else if (what == "stats")
 			statistics = event.payload.is_array() ? event.payload : Json::array();
 		else if (what == "history")
