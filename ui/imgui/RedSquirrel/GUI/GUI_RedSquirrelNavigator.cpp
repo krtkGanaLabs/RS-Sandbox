@@ -631,14 +631,14 @@ namespace redsquirrel
 							SelectRepository(repository.id);
 						const bool rowHovered = ImGui::IsItemHovered();
 						const ImVec2 rowMax = ImGui::GetItemRectMax();
-						const float pill = (rowMax.y - rowMin.y);
+						const float rowPill = (rowMax.y - rowMin.y);
 						ImDrawList* rowList = ImGui::GetWindowDrawList();
 						if (loaded || rowHovered)
-							rowList->AddRectFilled(rowMin, rowMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(accent), loaded ? 0.22f : 0.10f)), pill * 0.5f);
-						rowList->AddCircleFilled(ImVec2(rowMin.x + pill * 0.5f, rowMin.y + pill * 0.5f), pill * 0.18f,
+							rowList->AddRectFilled(rowMin, rowMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(accent), loaded ? 0.22f : 0.10f)), rowPill * 0.5f);
+						rowList->AddCircleFilled(ImVec2(rowMin.x + rowPill * 0.5f, rowMin.y + rowPill * 0.5f), rowPill * 0.18f,
 							ToU32(theme.Get(repository.id.empty() ? Token::Border : accent)));
-						const float labelY = rowMin.y + (pill - ImGui::GetTextLineHeight()) * 0.5f;
-						rowList->AddText(ImVec2(rowMin.x + pill, labelY), ToU32(theme.Get(repository.id.empty() ? Token::TextMuted : Token::Text)), repository.name.c_str());
+						const float labelY = rowMin.y + (rowPill - ImGui::GetTextLineHeight()) * 0.5f;
+						rowList->AddText(ImVec2(rowMin.x + rowPill, labelY), ToU32(theme.Get(repository.id.empty() ? Token::TextMuted : Token::Text)), repository.name.c_str());
 						if (ImGui::IsItemHovered())
 							ImGui::SetTooltip("%s", repository.path.c_str());
 						// At the right: what can be done, shown on the row under the mouse (and on the loaded one).
@@ -649,7 +649,7 @@ namespace redsquirrel
 						// The row's actions sit inside its right end: chips one chip high, centred on the row, a grid step in.
 						const float chip = ChipHeight(theme);
 						const float chipGap = GridUnit(theme);
-						ImGui::SetCursorScreenPos(ImVec2(rowMax.x - chip * 2.0f - chipGap * 2.0f, rowMin.y + (pill - chip) * 0.5f));
+						ImGui::SetCursorScreenPos(ImVec2(rowMax.x - chip * 2.0f - chipGap * 2.0f, rowMin.y + (rowPill - chip) * 0.5f));
 						if (repository.id.empty())
 						{
 							if (rowHovered || ImGui::IsMouseHoveringRect(rowMin, rowMax))

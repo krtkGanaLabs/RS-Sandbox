@@ -398,10 +398,10 @@ namespace redsquirrel
 							const float phase = std::fmod(carried + along, 11.0f);
 							if (phase < 6.0f)
 							{
-								const float to = (std::min)(piece, along + 6.0f - phase);
+								const float dashEnd = (std::min)(piece, along + 6.0f - phase);
 								drawList->AddLine(ImVec2(a.x + (b.x - a.x) * along / piece, a.y + (b.y - a.y) * along / piece),
-									ImVec2(a.x + (b.x - a.x) * to / piece, a.y + (b.y - a.y) * to / piece), edgeColor, thickness);
-								along = to;
+									ImVec2(a.x + (b.x - a.x) * dashEnd / piece, a.y + (b.y - a.y) * dashEnd / piece), edgeColor, thickness);
+								along = dashEnd;
 							}
 							else
 								along += 10.0f - phase;
