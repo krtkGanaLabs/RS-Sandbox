@@ -11,12 +11,15 @@ namespace redsquirrel
 	// REDSQUIRREL_WITH_TESTBENCH (beta/TestBench present).
 	//   Navigate: test_list, test_history, test_stats    Change: test_import (always a draft)
 	//   Approve (a person only): test_approve, test_run
+	//   App only: test_schema (the format, for an agent writing a suite), test_samples (the shared sample suites,
+	//   for every repository), test_from_flow (a suite's flow, edited in the flow editor, back to a draft suite)
 	// forHosts (rs mcp): only test_list, test_stats and test_import, so an outside agent can read and draft
 	// but never approve, run, or reach APACE.
 	struct TestSources
 	{
 		std::filesystem::path root;       // the repository: team suites in .redsquirrel/tests
 		std::filesystem::path testData;   // <data>/TestBench: suites/, approvals.json, bench.json, runs/, history.jsonl
+		std::filesystem::path flows;      // <data>/Flows: each suite's flow ("Test · <suite>") goes here, for the flow editor
 	};
 	void AddTestCommands(CommandRegistry& registry, const TestSources& sources, bool forHosts);
 	std::filesystem::path TestDataFolder(const std::filesystem::path& dataFolder);   // <data>/TestBench

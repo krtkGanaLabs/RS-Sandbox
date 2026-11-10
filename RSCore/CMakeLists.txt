@@ -65,6 +65,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelAgentNodes.cpp
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
+    Agent/RedSquirrelTestFlows.cpp
     Agent/RedSquirrelTools.cpp
     Chat/RedSquirrelChatService.cpp
     Chat/RedSquirrelChatOnce.cpp

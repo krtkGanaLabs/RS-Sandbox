@@ -97,3 +97,82 @@ TEST_F(TestCommandsTest, TheLatestRunForACommitIsFoundEitherWayRound)
 	EXPECT_EQ(LatestTestRun(data, "windows-check", "abc1234def99").value("status", ""), "passed");
 	EXPECT_TRUE(LatestTestRun(data, "windows-check", "fff0000").is_null());
 }
+
+#include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelFlowXml.h"
+#include "RedSquirrelTestFlows.h"
+
+TEST(TestFlows, ASuiteBecomesAFlowOfTestNodesAndComesBackFromIt)
+{
+	FlowRegistry registry;
+	RegisterAgentNodes(registry);
+	const Json suite = Json::parse(kSuite);
+	const std::unique_ptr<FlowGraph> flow = SuiteToFlow(registry, suite);
+	ASSERT_NE(flow, nullptr);
+	EXPECT_EQ(flow->name, "Test · quick-notes");
+	EXPECT_EQ(flow->section, "Tests");
+	int tests = 0;
+	bool runs = false;
+	for (const auto& node : flow->Nodes())
+	{
+		if (const NodeProperty* output = node->Property("output"); output != nullptr && output->value.rfind("test_", 0) == 0)
+			++tests;
+		if (const NodeProperty* tool = node->Property("tool"); tool != nullptr && tool->value == "test_run")
+			runs = true;
+	}
+	EXPECT_EQ(tests, 2);
+	EXPECT_TRUE(runs) << "running the flow runs the suite, after the approval node";
+
+	// Through the XML the flow editor saves, an edited test node comes back into the suite.
+	LoadedFlow loaded = FlowFromXml(registry, FlowToXml(*flow));
+	ASSERT_NE(loaded.flow, nullptr);
+	for (auto& node : loaded.flow->Nodes())
+		if (node->name == "says hello")
+			node->Property("text")->value = R"({ "name": "says hello", "steps": [ { "do": "note", "text": "hello, edited" } ] })";
+	std::string problem;
+	const Json back = FlowToSuite(*loaded.flow, suite, problem);
+	ASSERT_EQ(problem, "");
+	ASSERT_EQ(back["tests"].size(), 2u);
+	EXPECT_EQ(back["tests"][0]["steps"][0]["text"], "hello, edited");
+	EXPECT_EQ(back["name"], "quick-notes") << "the header stays";
+
+	EXPECT_EQ(SuiteToFlow(registry, Json::parse(R"({ "name": "empty", "tests": [] })")), nullptr);
+}
+
+TEST(TestFlows, TheSamplesAreValidSuitesWithFlows)
+{
+	FlowRegistry registry;
+	RegisterAgentNodes(registry);
+	ASSERT_GE(SampleSuites().size(), 3u);
+	for (const auto& [file, text] : SampleSuites())
+	{
+		const Json suite = Json::parse(text, nullptr, false);
+		ASSERT_TRUE(suite.is_object()) << file;
+		EXPECT_EQ(suite.value("format", ""), "rs-testsuite/1") << file;
+		EXPECT_NE(SuiteToFlow(registry, suite), nullptr) << file;
+	}
+}
+
+TEST_F(TestCommandsTest, SamplesAndFlowsAreWrittenForEveryRepositoryAndAnEditedFlowIsADraftAgain)
+{
+	registry = std::make_unique<CommandRegistry>(CommandScope{ "repo", folder / "repo" }, nullptr);
+	AddTestCommands(*registry, { folder / "repo", folder / "data" / "TestBench", folder / "data" / "Flows" }, false);
+	ASSERT_EQ(registry->Run("test_samples", Json::object(), person).error, "");
+	EXPECT_TRUE(std::filesystem::exists(folder / "data" / "TestBench" / "suites" / "cpp-index-checks.json"));
+	EXPECT_TRUE(std::filesystem::exists(folder / "data" / "Flows" / "test-cpp-index-checks.xml"));
+	const CommandResult again = registry->Run("test_samples", Json::object(), person);
+	EXPECT_NE(again.text.find("kept cpp-index-checks"), std::string::npos) << "never overwritten";
+
+	ASSERT_EQ(registry->Run("test_import", { { "name", "quick-notes" }, { "suite", kSuite } }, person).error, "");
+	ASSERT_EQ(registry->Run("test_approve", { { "suite", "quick-notes" } }, person).error, "");
+	ASSERT_EQ(registry->Run("test_from_flow", { { "suite", "quick-notes" } }, person).error, "");
+	bool found = false;
+	for (const Json& suite : registry->Run("test_list", Json::object(), person).data)
+		if (suite["name"] == "quick-notes")
+		{
+			found = true;
+			EXPECT_EQ(suite["trust"], "changed") << "made again from its flow: a person approves it again";
+		}
+	EXPECT_TRUE(found);
+	EXPECT_NE(registry->Run("test_schema", Json::object(), person).text.find("rs-testsuite/1"), std::string::npos);
+}

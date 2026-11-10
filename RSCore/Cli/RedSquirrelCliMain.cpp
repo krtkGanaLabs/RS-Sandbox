@@ -306,7 +306,7 @@ int main(int argc, char** argv)
 		AddAdoCommands(registry, { core.GetDatabase(), repository.id, root });   // the copy the app synced; rs never reaches ADO itself
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		// MCP hosts may list, read statistics and draft suites; approving and running stay with a person.
-		AddTestCommands(registry, { root, TestDataFolder(dataFolder) }, options.command == "mcp");
+		AddTestCommands(registry, { root, TestDataFolder(dataFolder), dataFolder / "Flows" }, options.command == "mcp");
 #endif
 		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows");   // every flow is a command too
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers, for a person at

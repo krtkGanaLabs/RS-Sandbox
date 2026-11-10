@@ -6,7 +6,10 @@
 #include <sstream>
 
 #include "TestBench/ApaceLink.h"
+#include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelTestFlows.h"
 #include "TestBench/Support.h"
 #include "TestBench/TestRunner.h"
 #include "TestBench/TestSuite.h"
@@ -61,6 +64,32 @@ namespace redsquirrel
 				if (const char* value = std::getenv(variable); value != nullptr && *value != '\0')
 					return value;
 			return "unknown";
+		}
+
+		// The suite's flow next to the personal flows, so the flow editor lists it under Tests. Returns the file, or empty.
+		std::string WriteFlow(const TestSources& sources, const std::string& fileName, const Json& suite)
+		{
+			if (sources.flows.empty())
+				return {};
+			FlowRegistry registry;
+			RegisterAgentNodes(registry);
+			const std::unique_ptr<FlowGraph> flow = SuiteToFlow(registry, suite);
+			if (!flow)
+				return {};
+			std::error_code error;
+			fs::create_directories(sources.flows, error);
+			const fs::path file = sources.flows / ("test-" + fileName + ".xml");
+			return (SaveFlow(*flow, file) ? ToUtf8(file) : std::string());
+		}
+
+		bool SaveDraft(const TestSources& sources, const std::string& fileName, const std::string& text)
+		{
+			const fs::path folder = sources.testData / "suites";
+			std::error_code error;
+			fs::create_directories(folder, error);
+			std::ofstream file(folder / (fileName + ".json"), std::ios::binary);
+			file << text;   // never approved here: a changed file is a draft again
+			return (static_cast<bool>(file));
 		}
 
 		bool SameCommit(const std::string& left, const std::string& right)
@@ -155,7 +184,7 @@ namespace redsquirrel
 
 		registry.Add({ "test", "test_import", "Save a test suite (rs-testsuite/1 JSON) as a draft in your suites. It runs only after a person approves it.",
 			{ { "name", ParameterKind::Text, "File name, letters, digits, - and _ only", true, {}, {}, {}, {} },
-			  { "suite", ParameterKind::Text, "The suite's JSON", true, {}, {}, {}, {} } },
+			  { "suite", ParameterKind::Text, std::string("The suite's JSON. ") + TestSuiteFormatGuide(), true, {}, {}, {}, {} } },
 			CommandTier::Change, [sources](const Json& arguments)
 			{
 				const std::string name = arguments["name"].get<std::string>();
@@ -173,14 +202,15 @@ namespace redsquirrel
 						why += (why.empty() ? "" : "; ") + problem;
 					return CommandResult::Failed("Not a valid suite: " + why);
 				}
-				const fs::path folder = sources.testData / "suites";
-				std::error_code error;
-				fs::create_directories(folder, error);
-				std::ofstream(folder / (name + ".json"), std::ios::binary) << text;   // never approved here: a changed file is a draft again
+				if (!SaveDraft(sources, name, text))
+					return CommandResult::Failed("Could not write the suite");
+				const std::string flowFile = WriteFlow(sources, name, Json::parse(text, nullptr, false));
 				CommandResult result;
-				result.data = { { "name", suite->name }, { "file", ToUtf8(folder / (name + ".json")) }, { "tests", suite->tests.size() },
-					{ "usesApace", suite->usesApace }, { "trust", "draft" } };
-				result.text = "Saved " + suite->name + " as a draft (" + std::to_string(suite->tests.size()) + " tests). A person approves it in the Tests panel before it can run.";
+				result.data = { { "name", suite->name }, { "file", ToUtf8(sources.testData / "suites" / (name + ".json")) }, { "tests", suite->tests.size() },
+					{ "usesApace", suite->usesApace }, { "trust", "draft" }, { "flow", flowFile } };
+				result.text = "Saved " + suite->name + " as a draft (" + std::to_string(suite->tests.size()) + " tests)" +
+					(flowFile.empty() ? "" : ", with its flow \"" + TestFlowName(suite->name) + "\" in the flow editor") +
+					". A person approves it in the Tests panel before it can run.";
 				return result;
 			} });
 
@@ -211,6 +241,72 @@ namespace redsquirrel
 						run->value("commit", "") + "  " + std::to_string(run->value("ms", 0LL) / 1000) + " s\n";
 				if (result.text.empty())
 					result.text = "No runs yet.";
+				return result;
+			} });
+
+		registry.Add({ "test", "test_schema", "The test suite format (rs-testsuite/1) with every step kind, for writing a suite that test_import accepts.",
+			{}, CommandTier::Navigate, [](const Json&)
+			{
+				CommandResult result;
+				result.text = TestSuiteFormatGuide();
+				return result;
+			} });
+
+		registry.Add({ "test", "test_samples", "Add the sample suites to your suites, for every repository: shared C++ checks (index, googletest) and "
+			"RedSquirrel's own tests, plus this repository's starter suites. Existing files are kept; each comes as a draft with its flow.",
+			{}, CommandTier::Change, [sources](const Json&)
+			{
+				std::vector<std::pair<std::string, std::string>> samples = SampleSuites();
+				std::error_code error;
+				for (const auto& entry : fs::directory_iterator(sources.root / "beta" / "TestBench" / "suites", error))
+					if (entry.path().extension() == ".json")
+					{
+						std::ifstream file(entry.path(), std::ios::binary);
+						std::stringstream text;
+						text << file.rdbuf();
+						samples.push_back({ ToUtf8(entry.path().stem()), text.str() });
+					}
+				CommandResult result;
+				result.data = Json::array();
+				for (const auto& [fileName, text] : samples)
+				{
+					const bool exists = fs::exists(sources.testData / "suites" / (fileName + ".json"));
+					if (!exists && (!SaveDraft(sources, fileName, text) || WriteFlow(sources, fileName, Json::parse(text, nullptr, false)).empty()))
+						return CommandResult::Failed("Could not write " + fileName);
+					result.data.push_back({ { "file", fileName }, { "added", !exists } });
+					result.text += (exists ? "kept " : "added ") + fileName + "\n";
+				}
+				return result;
+			} });
+
+		registry.Add({ "test", "test_from_flow", "Make a suite again from its flow (\"Test · <suite>\") after its test nodes were edited in the flow editor; "
+			"saved as a draft, so a person approves it again.",
+			{ { "suite", ParameterKind::Text, "The suite's name", true, {}, {}, {}, {} } },
+			CommandTier::Change, [sources](const Json& arguments)
+			{
+				const std::string name = arguments["suite"].get<std::string>();
+				const std::vector<FoundSuite> suites = AllSuites(sources);
+				const FoundSuite* found = Find(suites, name);
+				if (found == nullptr)
+					return CommandResult::Failed("No suite " + name);
+				const std::string fileName = ToUtf8(fs::path(FromUtf8(found->suite.path)).stem());
+				FlowRegistry registry;
+				RegisterAgentNodes(registry);
+				const LoadedFlow loaded = LoadFlow(registry, sources.flows / ("test-" + fileName + ".xml"));
+				if (!loaded.flow)
+					return CommandResult::Failed("No flow for " + name + (loaded.warnings.empty() ? "" : ": " + loaded.warnings.front()));
+				std::string problem;
+				const Json suite = FlowToSuite(*loaded.flow, Json::parse(found->suite.sourceText, nullptr, false), problem);
+				if (!problem.empty())
+					return CommandResult::Failed(problem);
+				std::vector<std::string> problems;
+				if (!ParseSuite(suite.dump(2), fileName + ".json", problems))
+					return CommandResult::Failed("The edited tests do not make a valid suite: " + (problems.empty() ? std::string() : problems.front()));
+				if (!SaveDraft(sources, fileName, suite.dump(2)))
+					return CommandResult::Failed("Could not write the suite");
+				CommandResult result;
+				result.data = suite;
+				result.text = "Saved " + name + " from its flow as a draft (" + std::to_string(suite["tests"].size()) + " tests); approve it again to run it.";
 				return result;
 			} });
 

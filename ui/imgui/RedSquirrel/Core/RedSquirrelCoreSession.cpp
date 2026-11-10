@@ -93,7 +93,7 @@ namespace redsquirrel
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddAdoCommands(*commands, { core.GetDatabase(), repository.id, root });   // the synced copy; no command reaches ADO
 #ifdef REDSQUIRREL_WITH_TESTBENCH
-		AddTestCommands(*commands, { root, TestDataFolder(dataFolder) }, false);   // the Tests panel; a person approves and runs
+		AddTestCommands(*commands, { root, TestDataFolder(dataFolder), dataFolder / "Flows" }, false);   // the Tests panel; a person approves and runs
 #endif
 		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
@@ -123,6 +123,7 @@ namespace redsquirrel
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		agentTools.push_back("test_list");        // the suites and whether they are approved; agents never approve or run
 		agentTools.push_back("test_stats");
+		agentTools.push_back("test_schema");      // to write a suite the person then imports
 #endif
 		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
 		agentTools.insert(agentTools.end(), AdoCommandNames().begin(), AdoCommandNames().end());   // the synced ADO copy; comments marked as data
@@ -134,6 +135,9 @@ namespace redsquirrel
 		// What Tool steps of a flow may run, never offered to a model: every read-only command of this repository, and
 		// the few changes a flow makes after a person approved (a step that changes refuses to run before an approval).
 		std::vector<std::string> flowTools = { "apply_diff", "create_branch", "import_page", "remember", "handoff_save" };
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		flowTools.push_back("test_run");   // a test suite's flow runs it after the person approved in the flow
+#endif
 		for (const Command* command : commands->List())
 			if (command->tier == CommandTier::Navigate && command->area != "remote" && command->area != "ui")
 				flowTools.push_back(command->name);
