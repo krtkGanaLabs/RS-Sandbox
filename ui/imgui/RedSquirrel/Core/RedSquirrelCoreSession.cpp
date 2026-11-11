@@ -16,6 +16,7 @@
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelAtlasCommands.h"
 #include "RedSquirrelPrContextCommands.h"
+#include "RedSquirrelStaticCommands.h"
 #include "RedSquirrelStoryCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
@@ -91,6 +92,7 @@ namespace redsquirrel
 		});
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddStoryCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence });   // a branch against its story
+		AddStaticCommands(*commands, root, dataFolder / "Reports" / ToUtf8(root.filename()));   // the static checks, for flows
 		AddAtlasCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows", {}, &core.FlowRuns());   // the notebook line runs flows too
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model

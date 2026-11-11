@@ -50,6 +50,7 @@
 #include "RedSquirrelAtlasCommands.h"
 #include "RedSquirrelPrContextCommands.h"
 #include "RedSquirrelStoryCommands.h"
+#include "RedSquirrelStaticCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
@@ -460,6 +461,7 @@ int main(int argc, char** argv)
 		AddAskCommand(registry, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddStoryCommands(registry, { core.GetDatabase(), repository.id, root, core.Settings().retrieval.minEdgeConfidence });   // a branch against its story
+		AddStaticCommands(registry, root, dataFolder / "Reports" / ToUtf8(root.filename()));   // the static checks, for flows
 		AddAtlasCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());
