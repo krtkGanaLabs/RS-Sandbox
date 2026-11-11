@@ -1,0 +1,5786 @@
+[
+{
+"hash": "cfe583f",
+"date": "2026-11-06",
+"subject": "chore: import Cairn as RedSquirrel base",
+"type": "chore",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "37f5efe",
+"date": "2026-11-06",
+"subject": "refactor(ingest): use tree-sitter as the only parser",
+"type": "refactor",
+"scope": "ingest",
+"why": ""
+},
+{
+"hash": "b1816d1",
+"date": "2026-11-06",
+"subject": "refactor(config): replace pydantic with standard-library records",
+"type": "refactor",
+"scope": "config",
+"why": ""
+},
+{
+"hash": "17fa5d6",
+"date": "2026-11-06",
+"subject": "feat(llm): add Claude API backend on the standard library",
+"type": "feat",
+"scope": "llm",
+"why": ""
+},
+{
+"hash": "f862e81",
+"date": "2026-11-06",
+"subject": "refactor(llm): make the remote backend provider-independent",
+"type": "refactor",
+"scope": "llm",
+"why": ""
+},
+{
+"hash": "bebcf68",
+"date": "2026-11-06",
+"subject": "refactor(agent): replace langgraph with an own state machine",
+"type": "refactor",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "6bbf3e2",
+"date": "2026-11-06",
+"subject": "feat(llm): make the local model backend optional",
+"type": "feat",
+"scope": "llm",
+"why": ""
+},
+{
+"hash": "4f1177c",
+"date": "2026-11-06",
+"subject": "test(security): allow network access only in provider modules",
+"type": "test",
+"scope": "security",
+"why": ""
+},
+{
+"hash": "8ce007a",
+"date": "2026-11-06",
+"subject": "feat(ui): add async logger based on GEAR",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0fc8fef",
+"date": "2026-11-06",
+"subject": "refactor: rename package to redsquirrel",
+"type": "refactor",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "282ffbe",
+"date": "2026-11-06",
+"subject": "feat(agent): add vendor-neutral tool loop with chat_completions and anthropic providers",
+"type": "feat",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "bac4685",
+"date": "2026-11-06",
+"subject": "test(ui): add GoogleTest suite for the logger",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "961f147",
+"date": "2026-11-06",
+"subject": "feat(agent): run chats through the tool loop with approval for edits",
+"type": "feat",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "b015205",
+"date": "2026-11-06",
+"subject": "feat(changes): commit each approved step on a local llmgen branch",
+"type": "feat",
+"scope": "changes",
+"why": ""
+},
+{
+"hash": "1acf377",
+"date": "2026-11-06",
+"subject": "feat(agent): plan change requests before editing, one step at a time",
+"type": "feat",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "910583d",
+"date": "2026-11-06",
+"subject": "feat(agent): attach a call-graph figure to each plan",
+"type": "feat",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "63e92a5",
+"date": "2026-11-06",
+"subject": "feat(llm): add optional GitHub Copilot provider locked to RedSquirrel tools",
+"type": "feat",
+"scope": "llm",
+"why": ""
+},
+{
+"hash": "860efde",
+"date": "2026-11-06",
+"subject": "docs(design): add UI design spec",
+"type": "docs",
+"scope": "design",
+"why": ""
+},
+{
+"hash": "3a4ea2d",
+"date": "2026-11-06",
+"subject": "docs(design): add diff colours, mix-ratio tints, atlas and memory to the UI spec",
+"type": "docs",
+"scope": "design",
+"why": ""
+},
+{
+"hash": "30d54c3",
+"date": "2026-11-06",
+"subject": "feat(changes): add word-level and syntax colour spans to diffs",
+"type": "feat",
+"scope": "changes",
+"why": ""
+},
+{
+"hash": "d50acfc",
+"date": "2026-11-06",
+"subject": "feat(storage): add repository and user memory with retention",
+"type": "feat",
+"scope": "storage",
+"why": ""
+},
+{
+"hash": "7967132",
+"date": "2026-11-06",
+"subject": "feat(graph): build a repository atlas after each index run",
+"type": "feat",
+"scope": "graph",
+"why": ""
+},
+{
+"hash": "afcad67",
+"date": "2026-11-06",
+"subject": "feat(ui): add theme tokens derived from the host style",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "28e1f6a",
+"date": "2026-11-06",
+"subject": "refactor(ui): apply the RedSquirrel naming convention to logger, theme and tests",
+"type": "refactor",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "39c82d6",
+"date": "2026-11-06",
+"subject": "feat(services): choose model and Ask/Build mode per message, add model health check",
+"type": "feat",
+"scope": "services",
+"why": ""
+},
+{
+"hash": "3263c61",
+"date": "2026-11-06",
+"subject": "feat(ui): expose models, model check, atlas and memory through the bridge",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "980f175",
+"date": "2026-11-06",
+"subject": "refactor(ui): rename logger to RedSquirrelGearLog and bridge to RedSquirrelBridge, move old UI to redsquirrel::legacy",
+"type": "refactor",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "05c88cf",
+"date": "2026-11-06",
+"subject": "feat(ui): compile in Inter and Font Awesome 7 from GEAR",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0600948",
+"date": "2026-11-06",
+"subject": "feat(ui): use Roboto as the default font, as in APACE",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0e33659",
+"date": "2026-11-06",
+"subject": "feat(ui): add Settings window with model checks and keys in Windows Credential Manager",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "2839a5a",
+"date": "2026-11-06",
+"subject": "feat(ui): add chat timeline model with phases and decisions",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "fbc1d1d",
+"date": "2026-11-06",
+"subject": "feat(ui): add chat window with bubbles, phase pills, decisions and input",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "914cd3f",
+"date": "2026-11-07",
+"subject": "feat(ui): add animated red squirrel mascot to the chat",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "4d915f5",
+"date": "2026-11-07",
+"subject": "feat(chat): stop a running ask or resume from the UI",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "c56aff3",
+"date": "2026-11-07",
+"subject": "feat(chat): undo and redo approved steps with Ctrl+Z and Ctrl+Y",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "6aa0488",
+"date": "2026-11-07",
+"subject": "fix(bindings): take CancelToken from the services facade",
+"type": "fix",
+"scope": "bindings",
+"why": ""
+},
+{
+"hash": "adfe48a",
+"date": "2026-11-07",
+"subject": "feat(chat): show plan steps and coloured diffs inside review cards",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "daaab77",
+"date": "2026-11-07",
+"subject": "feat(chat): render replies as Markdown with code blocks",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "81b6e38",
+"date": "2026-11-07",
+"subject": "feat(chat): highlight changed words in the plain diff fallback",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "ecfc35c",
+"date": "2026-11-07",
+"subject": "feat(chat): reopen saved conversations with any decision still waiting",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "12ced72",
+"date": "2026-11-07",
+"subject": "feat(ui): add main window with docked sidebar and chat, replacing the legacy panel",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "e8222e8",
+"date": "2026-11-07",
+"subject": "feat(ui): save appearance settings in ui.toml and apply them live",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "da95025",
+"date": "2026-11-07",
+"subject": "feat(ui): use the red squirrel logo as the application icon",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "5242d4a",
+"date": "2026-11-07",
+"subject": "feat(ui): add the repository atlas and the plan figure on a shared graph canvas",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "52957a4",
+"date": "2026-11-07",
+"subject": "feat(mcp): serve the code tools to Claude Desktop and Claude Code over stdio",
+"type": "feat",
+"scope": "mcp",
+"why": ""
+},
+{
+"hash": "e68037a",
+"date": "2026-11-07",
+"subject": "feat(apace): add the static plugin, a host-agnostic assistant and a shared Python runtime",
+"type": "feat",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "092ae95",
+"date": "2026-11-07",
+"subject": "refactor(apace): draw through optional IPlugin UI hooks instead of a Module",
+"type": "refactor",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "0f259a9",
+"date": "2026-11-07",
+"subject": "feat(core): read Visual Studio solutions and serve files to the code viewer",
+"type": "feat",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "e50f98f",
+"date": "2026-11-07",
+"subject": "feat(ui): add the navigator rail with solution explorer and a tabbed code viewer",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "be604b8",
+"date": "2026-11-07",
+"subject": "feat(chat): show citation chips that open the cited file and line",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "438ab11",
+"date": "2026-11-07",
+"subject": "feat(ui): add the full diff viewer, the run trace window and a status strip",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1cc496c",
+"date": "2026-11-07",
+"subject": "chore(ui): remove the legacy Cairn panel",
+"type": "chore",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "cad7773",
+"date": "2026-11-07",
+"subject": "feat(agent): seed each question with local context, keep a working set, add grep",
+"type": "feat",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "485010c",
+"date": "2026-11-07",
+"subject": "feat(chat): show the files a question started with on its reply",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "d3cafba",
+"date": "2026-11-07",
+"subject": "feat(chat): show pins and the working set above the input, each removable",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "6d502bd",
+"date": "2026-11-07",
+"subject": "fix(retrieval): fall back to the app settings when the stores carry none",
+"type": "fix",
+"scope": "retrieval",
+"why": ""
+},
+{
+"hash": "204ca11",
+"date": "2026-11-07",
+"subject": "test(agent): cover the starting context with an overview and used files",
+"type": "test",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "a85def1",
+"date": "2026-11-07",
+"subject": "feat(bridge): run quick calls, agent runs and indexing on separate lanes",
+"type": "feat",
+"scope": "bridge",
+"why": ""
+},
+{
+"hash": "3f0c6b3",
+"date": "2026-11-07",
+"subject": "feat(core): add the C++ core with ids, hashes, logging and the SQLite database",
+"type": "feat",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "5147b3d",
+"date": "2026-11-07",
+"subject": "feat(core): add the repository and working-set stores behind the core singleton",
+"type": "feat",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "72746eb",
+"date": "2026-11-07",
+"subject": "refactor(rscore): rename the C++ core to RSCore",
+"type": "refactor",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "80422cf",
+"date": "2026-11-07",
+"subject": "feat(rscore): add the index settings and wildcard file rules",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "5223f3b",
+"date": "2026-11-07",
+"subject": "feat(rscore): scan repositories and watch them for changes in the background",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "0540368",
+"date": "2026-11-07",
+"subject": "chore(rscore): build tree-sitter, tinyxml2 and googletest from third_party",
+"type": "chore",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "91d182d",
+"date": "2026-11-07",
+"subject": "chore(rscore): vendor tree-sitter, the C++ grammar, tinyxml2 and googletest",
+"type": "chore",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "7269299",
+"date": "2026-11-07",
+"subject": "feat(rscore): parse C++ with tree-sitter into symbols, calls, includes and types",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "1f61fd4",
+"date": "2026-11-07",
+"subject": "feat(rscore): add the file, symbol and index-run stores and keep paths in UTF-8",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "ec026cc",
+"date": "2026-11-07",
+"subject": "feat(rscore): index repositories in parallel and parse only changed files",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "ee78ab8",
+"date": "2026-11-07",
+"subject": "feat(rscore): split documents into headed sections for search",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "0daf0e8",
+"date": "2026-11-07",
+"subject": "feat(rscore): save what the parser found per file so unchanged files need no parsing",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "4a6baa3",
+"date": "2026-11-07",
+"subject": "feat(rscore): resolve calls, includes and base classes into scored edges",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "20f897b",
+"date": "2026-11-07",
+"subject": "feat(rscore): resolve the whole repository on every run and write only changed edges",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "2f7e607",
+"date": "2026-11-07",
+"subject": "feat(rscore): build the repository atlas and profile from the index",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "940a8d0",
+"date": "2026-11-07",
+"subject": "feat(rscore): run index runs in the background with watcher, progress and cancel",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "5e318e0",
+"date": "2026-11-07",
+"subject": "feat(rscore): keep the index and layouts in a per-user data folder by default",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "891d499",
+"date": "2026-11-07",
+"subject": "feat(rscore): export a shared index into the repository and start from it",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "3b8dd8a",
+"date": "2026-11-07",
+"subject": "feat(rscore): search symbols, documents and files, and query the graph",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "c080a28",
+"date": "2026-11-07",
+"subject": "feat(rscore): build the starting context within a token budget",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "07ce43a",
+"date": "2026-11-07",
+"subject": "feat(rscore): model agent flows as node graphs saved in APACE-style XML",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "2417fd4",
+"date": "2026-11-07",
+"subject": "feat(rscore): run flows step by step with approval pauses and checkpoints",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "6c2e1db",
+"date": "2026-11-07",
+"subject": "feat(rscore): add a mailbox to hand one request to running work",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "bfbeaaa",
+"date": "2026-11-07",
+"subject": "refactor(rscore): queue flow commands as structs and let running nodes take notes",
+"type": "refactor",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "ebc5b4e",
+"date": "2026-11-07",
+"subject": "docs(rscore): describe the threading rules",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "4a9af7c",
+"date": "2026-11-07",
+"subject": "docs(rscore): add the RedSquirrel source of truth",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "040d078",
+"date": "2026-11-07",
+"subject": "feat(rscore): talk to Anthropic and OpenAI-compatible models through one neutral interface",
+"type": "feat",
+"scope": "rscore",
+"why": "Neutral chat types, WinHTTP transport with retries and SSE streaming, provider settings with keys from the environment, and a recorded transport so the tests need no network."
+},
+{
+"hash": "6356c90",
+"date": "2026-11-07",
+"subject": "docs(rscore): mark the providers as done in the source of truth",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "f3be5b3",
+"date": "2026-11-07",
+"subject": "fix(rscore): end a run as cancelled when Cancel stops a working node",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "3966799",
+"date": "2026-11-07",
+"subject": "feat(rscore): add agent and tool nodes with read-only code tools and default Ask and Build flows",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "536c81b",
+"date": "2026-11-07",
+"subject": "docs(rscore): describe the agent nodes, tools and default flows",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "a5d1e86",
+"date": "2026-11-07",
+"subject": "feat(rscore): store conversations and their messages, and find the flow of a saved run",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "538979e",
+"date": "2026-11-07",
+"subject": "feat(rscore): link the chat to flow runs with a flow library, run events, notes and reopen",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "24ca21c",
+"date": "2026-11-07",
+"subject": "docs(rscore): describe how the chat drives flow runs",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "291ce22",
+"date": "2026-11-07",
+"subject": "docs(rscore): note the provider, MCP and trust decisions to discuss",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "c734ed4",
+"date": "2026-11-07",
+"subject": "feat(rscore): run every action as a checked, tiered and logged command and move the code tools onto it",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "8c37f18",
+"date": "2026-11-07",
+"subject": "feat(rscore): add the rs command line and an MCP server on the same commands",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "adca4d5",
+"date": "2026-11-07",
+"subject": "docs(rscore): describe commands, the activity log, rs and rs mcp",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "98158ff",
+"date": "2026-11-07",
+"subject": "fix(rscore): read flow links and positions without sscanf so MSVC builds",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "a28bd68",
+"date": "2026-11-07",
+"subject": "test(rscore): keep results alive while the resolver and provider tests read them",
+"type": "test",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "555014d",
+"date": "2026-11-07",
+"subject": "fix(rscore): retry a note sent before a new run's mailbox opens and tell when a note waits",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "6bf63c9",
+"date": "2026-11-07",
+"subject": "docs(rscore): record the first Windows build",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "7addfed",
+"date": "2026-11-07",
+"subject": "fix(rscore): show each method once, drop stray indentation and rank a type above its constructor",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "c8b995e",
+"date": "2026-11-07",
+"subject": "chore(rscore): keep the SQLite amalgamation out of git and say where it comes from",
+"type": "chore",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "5df2d52",
+"date": "2026-11-07",
+"subject": "fix(rscore): label functions in a namespace as functions, not methods",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "3d922fd",
+"date": "2026-11-07",
+"subject": "feat(rscore): let the chat choose the model for agents that name none",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "6822d24",
+"date": "2026-11-07",
+"subject": "feat(ui): run the chat on RSCore flows with a flow picker and approval cards",
+"type": "feat",
+"scope": "ui",
+"why": "The chat sends questions to the core's chat service and draws its events through an ImGui-free feed; a core session owns RSCore, the code commands, the flows and the models for the open repository. Conversations come from RSCore. UI types that clashed with RSCore names are renamed (ChatCitation,..."
+},
+{
+"hash": "f9846e0",
+"date": "2026-11-07",
+"subject": "docs(rscore): mark the chat as running on RSCore",
+"type": "docs",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "7a16ef1",
+"date": "2026-11-07",
+"subject": "feat(rscore): tell where each conversation's run is, so several can run at once",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "a8e670f",
+"date": "2026-11-07",
+"subject": "feat(ui): keep conversations running in the background and show their state when opened",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "3661807",
+"date": "2026-11-07",
+"subject": "feat(rscore): keep the model list in the config and let the chat swap models",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "101f440",
+"date": "2026-11-07",
+"subject": "feat(ui): answer the panels from RSCore instead of embedded Python",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "03ad54d",
+"date": "2026-11-07",
+"subject": "chore: remove the Python core, its tests, scripts and the Cairn-era docs",
+"type": "chore",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "0f291b1",
+"date": "2026-11-07",
+"subject": "feat(rscore): apply an approved diff as one commit on an llmgen/ branch",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "9d8cb14",
+"date": "2026-11-07",
+"subject": "feat(ui): show the git status and undo or redo approved changes",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "eef281e",
+"date": "2026-11-07",
+"subject": "docs: mark the git port as done",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "d709049",
+"date": "2026-11-07",
+"subject": "feat(rscore): read Visual Studio solutions, projects and filters",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "c9baa38",
+"date": "2026-11-07",
+"subject": "feat(ui): show the Solution Explorer from the solution files",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "13e08c7",
+"date": "2026-11-07",
+"subject": "docs: mark the solution reader as done",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "28f129f",
+"date": "2026-11-07",
+"subject": "refactor(rscore): name the provider format chat completions, not after a vendor",
+"type": "refactor",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "4a65a51",
+"date": "2026-11-07",
+"subject": "feat(rscore): build module map, call flow and impact views from the index",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "2d65a2a",
+"date": "2026-11-07",
+"subject": "feat(ui): offer the explain views to the session's commands",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "9224a83",
+"date": "2026-11-07",
+"subject": "fix(rscore): resolve calls in initialisers, lambdas, local objects, nested classes and member chains",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "6f8612c",
+"date": "2026-11-07",
+"subject": "feat(rscore): add class tree, include cycle and file views, and Mermaid output",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "c7c63ba",
+"date": "2026-11-07",
+"subject": "feat(rscore): lay out explain views and write them as SVG and static HTML pages",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "5b1771c",
+"date": "2026-11-07",
+"subject": "feat(ui): show explain views in the Atlas with linked table, code jumps and browser export",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "edfee34",
+"date": "2026-11-07",
+"subject": "feat(rscore): add class tree, include cycle and file impact views and Mermaid output",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "567d9d3",
+"date": "2026-11-07",
+"subject": "fix(rscore): bring back the json, svg and html formats of explain_view",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "e85d278",
+"date": "2026-11-07",
+"subject": "feat(ui): fill the trace window from the run's own events",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "26d8139",
+"date": "2026-11-07",
+"subject": "feat(rscore): let agents ask for an explain view",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "bd669d8",
+"date": "2026-11-07",
+"subject": "feat(ui): draw explain views in the chat from /explain or the model's tool call",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6ce17eb",
+"date": "2026-11-07",
+"subject": "feat(rscore): prepare a branch review as one .rsreview.md file",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "65015d6",
+"date": "2026-11-07",
+"subject": "feat(ui): open the standalone window with GLFW and OpenGL 3 on every platform",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "bc8634a",
+"date": "2026-11-07",
+"subject": "feat(rscore): call models through libcurl on Linux and macOS",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "7950645",
+"date": "2026-11-07",
+"subject": "feat(ui): open exported pages in the default browser on Linux and macOS",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "8915462",
+"date": "2026-11-07",
+"subject": "feat(rscore): connect Claude Code or Copilot to rs mcp with rs host",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "b6b405f",
+"date": "2026-11-07",
+"subject": "feat(rscore): add M365 Copilot as a text-only provider and a tools switch per model",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "3863f37",
+"date": "2026-11-07",
+"subject": "feat(ui): choose M365 Copilot and switch tools per model in Settings",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "5aa3d81",
+"date": "2026-11-07",
+"subject": "docs: add the Windows functionality test checklist",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "b6921a7",
+"date": "2026-11-07",
+"subject": "feat(rscore): grep, diff, read and review any branch without switching to it",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "88b85cf",
+"date": "2026-11-07",
+"subject": "feat(rscore): leave an approved change uncommitted for the IDE's own diff when asked",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "b560c8c",
+"date": "2026-11-07",
+"subject": "feat(ui): choose in Settings where approved changes go",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6dbf8dc",
+"date": "2026-11-07",
+"subject": "chore: add scripts to build llama-server and measure a local model",
+"type": "chore",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "2421ac1",
+"date": "2026-11-07",
+"subject": "feat(rscore): reach other MCP servers through tiers, argument checks and a deny-by-default policy",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "3b19f79",
+"date": "2026-11-07",
+"subject": "feat(ui): start the repository's other MCP servers with the session",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b338c07",
+"date": "2026-11-07",
+"subject": "docs: add notes for AI reviewers, MCP examples and a Python adapter",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "a8c6fbb",
+"date": "2026-11-07",
+"subject": "feat: share reviews and pictures as files, and set up the Copilot CLI",
+"type": "feat",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "eaab685",
+"date": "2026-11-07",
+"subject": "feat(rscore): start and stop a local model server with GPU or CPU profiles and checks first",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "b293e59",
+"date": "2026-11-07",
+"subject": "feat(ui): run a local model from Settings and add it to the models",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "75054c6",
+"date": "2026-11-07",
+"subject": "docs: record what is done and how to run a local model from Settings",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "1f750b9",
+"date": "2026-11-07",
+"subject": "chore: download llama.cpp's prebuilt server when no CUDA Toolkit is installed",
+"type": "chore",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "5af35b1",
+"date": "2026-11-07",
+"subject": "fix: read the CUDA version from newer NVIDIA drivers too",
+"type": "fix",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "f9c4e59",
+"date": "2026-11-07",
+"subject": "fix: accept CUDA builds without a version in the name and list the files when none fits",
+"type": "fix",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "8eef318",
+"date": "2026-11-07",
+"subject": "fix: take the newest llama.cpp release that has Windows builds",
+"type": "fix",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "1e87113",
+"date": "2026-11-07",
+"subject": "fix: show llama-server's version without a PowerShell error",
+"type": "fix",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "3408f5f",
+"date": "2026-11-07",
+"subject": "chore: record the first RTX 5060 Ti measurement and lengthen the long seed",
+"type": "chore",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "7520996",
+"date": "2026-11-07",
+"subject": "docs: record GPU and CPU measurements of a local model",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "14caf44",
+"date": "2026-11-07",
+"subject": "feat(rscore): let a quick model write titles, commit messages and pick the flow within a time budget",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "99b3cb2",
+"date": "2026-11-07",
+"subject": "feat(ui): add the Auto flow, quick titles and the quick model choice in Settings",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "f9bcffc",
+"date": "2026-11-07",
+"subject": "docs: describe the quick tasks in the team guide",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "5ccc36f",
+"date": "2026-11-07",
+"subject": "feat(rscore): remember facts and hand work over between sessions",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "a571281",
+"date": "2026-11-07",
+"subject": "feat(rscore): export reports as one .rsreport.md with embedded pictures",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "7b83161",
+"date": "2026-11-07",
+"subject": "feat(rscore): summary and full activity log levels, rs log, and flow runs in the log",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "bd84d8a",
+"date": "2026-11-07",
+"subject": "feat(ui): let agents open a file or draw a picture in the app",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "c09ca82",
+"date": "2026-11-07",
+"subject": "docs: memory, handoffs, reports, log levels and app commands",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "d7cebe3",
+"date": "2026-11-07",
+"subject": "fix(rscore): give each child process only its own pipes on Windows",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "c26402f",
+"date": "2026-11-07",
+"subject": "fix(rscore): answer a company proxy's login with the Windows sign-in",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "72306c3",
+"date": "2026-11-07",
+"subject": "fix(rscore): include the headers MSVC needs for DPAPI and tolower",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "3b8f7c2",
+"date": "2026-11-07",
+"subject": "feat(ui): let agents pin files and use other servers' read-only tools",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "e39f353",
+"date": "2026-11-07",
+"subject": "fix(rscore): start .cmd and .bat tools such as npx through cmd.exe on Windows",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "7ba550c",
+"date": "2026-11-07",
+"subject": "feat(rscore): pack old activity log days into one file per month",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "19949e8",
+"date": "2026-11-07",
+"subject": "feat(rscore): declare settings in one place and expose them as commands",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "163d80a",
+"date": "2026-11-07",
+"subject": "feat(rscore): save flows for yourself or for the team",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "1369912",
+"date": "2026-11-07",
+"subject": "feat(ui): add a node editor for flows",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "d2aae10",
+"date": "2026-11-07",
+"subject": "docs: add the flow editor, settings and log packing to the Windows test",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "76cbb71",
+"date": "2026-11-08",
+"subject": "fix(tests): write the host setup fixture in binary mode so Windows keeps its line ends",
+"type": "fix",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "ecf8bd4",
+"date": "2026-11-08",
+"subject": "fix(tests): close the call log before removing the remote tools fixture folder",
+"type": "fix",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "6bddd35",
+"date": "2026-11-08",
+"subject": "fix(ui): stop navigator loop variables hiding the index member",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "cbcf16e",
+"date": "2026-11-08",
+"subject": "fix(ui): stop the atlas include loop hiding the target member",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "584b3c8",
+"date": "2026-11-08",
+"subject": "fix(ui): read WINDIR with _dupenv_s on Windows",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0db1f10",
+"date": "2026-11-08",
+"subject": "fix(ui): guard WIN32_LEAN_AND_MEAN against redefinition",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "929c6fd",
+"date": "2026-11-08",
+"subject": "chore(build): keep the GLFW source out of git like the other downloaded sources",
+"type": "chore",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "c43cf56",
+"date": "2026-11-08",
+"subject": "chore(build): ignore the build-ui folder",
+"type": "chore",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "f20839b",
+"date": "2026-11-08",
+"subject": "fix(rscore): find Class::Method inside a namespace for callers, callees and class_hierarchy",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "ee6f2e4",
+"date": "2026-11-08",
+"subject": "fix(rscore): keep &, * and const in function signatures",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "96d8f5b",
+"date": "2026-11-08",
+"subject": "fix(rscore): keep modules without links inside the module map",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "d641156",
+"date": "2026-11-08",
+"subject": "fix(rscore): show stored totals when an index run changes nothing",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "791dd19",
+"date": "2026-11-08",
+"subject": "chore(build): keep a llama.cpp checkout in third_party out of git",
+"type": "chore",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "79fdfda",
+"date": "2026-11-08",
+"subject": "feat(rscore): add rs eval to score questions with known answers",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "68915cd",
+"date": "2026-11-08",
+"subject": "fix(rscore): list every calling function, not only the first 50 calls",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "680efbd",
+"date": "2026-11-08",
+"subject": "perf(rscore): rewrite only the graph rows of files whose links changed",
+"type": "perf",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "997e5a6",
+"date": "2026-11-08",
+"subject": "feat(rscore): resolve overrides, hand-overs, callbacks and member use, and calls through headers",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "b835300",
+"date": "2026-11-08",
+"subject": "feat(rscore): start Ask from the call chain when a question names code",
+"type": "feat",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "929b4a1",
+"date": "2026-11-08",
+"subject": "feat(ui): label may-run, hand-over and member links in the Atlas",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "2da6520",
+"date": "2026-11-08",
+"subject": "docs: describe link kinds, incremental graph updates and rs eval",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "367d899",
+"date": "2026-11-08",
+"subject": "fix(rscore): pick an overload by argument type and keep a known class's overloads",
+"type": "fix",
+"scope": "rscore",
+"why": "A call like ctx->decode(batch) on a class with two one-argument decode()s fell through to every function named decode, and the 0.25 ambiguous edges were hidden by the 0.4 floor, so callees llama_decode was empty. Call sites now carry the plain variables passed, overloads are narrowed by their..."
+},
+{
+"hash": "38b0b63",
+"date": "2026-11-08",
+"subject": "fix(ui): stop the edge label size hiding a parameter (C4457)",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "f25ecfa",
+"date": "2026-11-08",
+"subject": "test(eval): add 11 ACO planner cases checked against its code",
+"type": "test",
+"scope": "eval",
+"why": ""
+},
+{
+"hash": "7c0ad98",
+"date": "2026-11-08",
+"subject": "fix(rscore): read parameter types once per function when picking overloads",
+"type": "fix",
+"scope": "rscore",
+"why": "The type check re-parsed every candidate's signature for every call, and llama.cpp has hundreds of functions with some names, so a full index went from 30 s to about 15 minutes."
+},
+{
+"hash": "e6a1a92",
+"date": "2026-11-08",
+"subject": "perf(rscore): look up the symbol first in graph queries",
+"type": "perf",
+"scope": "rscore",
+"why": "Written as joins, callers, callees, users and class methods scanned every link of their type and checked names afterwards, about 20 ms a step on 180k links. The impact view runs dozens of steps, so it took seconds; starting from the symbol's ids it takes a fraction of one."
+},
+{
+"hash": "d0381f8",
+"date": "2026-11-08",
+"subject": "fix(rscore): unwrap macros that wrap a whole declaration before parsing",
+"type": "fix",
+"scope": "rscore",
+"why": "llama.h writes DEPRECATED(LLAMA_API ... f(...), \"hint\"); and tree-sitter lost that declaration and every one after it in the extern \"C\" block, so calls to llama_decode fell back to 55%. Wrappers defined to expand to their first argument, or named *DEPRECATED*, are blanked out, keeping lines and..."
+},
+{
+"hash": "fdb1176",
+"date": "2026-11-08",
+"subject": "perf(rscore): index symbols by parent so a re-parse does not scan the table",
+"type": "perf",
+"scope": "rscore",
+"why": "parent_symbol_id is ON DELETE SET NULL, and without an index every deleted symbol scanned all symbols for children. Re-parsing llama.cpp into an existing index took about 8 minutes; with the index it takes 11 s."
+},
+{
+"hash": "1620792",
+"date": "2026-11-08",
+"subject": "chore(tools): add one script for the routine Windows build, test and measurement run",
+"type": "chore",
+"scope": "tools",
+"why": "Builds incrementally, runs both test suites, indexes llama.cpp with a time limit and peak memory, times the standard questions, builds and tests ACO and runs its eval, then prints and saves a short report."
+},
+{
+"hash": "a8443bb",
+"date": "2026-11-08",
+"subject": "feat(rscore): read one Atlas node at a time: children, code and call sites",
+"type": "feat",
+"scope": "rscore",
+"why": "A module lists its classes and free functions, a class its bases, derived classes and members, a function what it calls and the members it uses, each with the code as written and the lines around every call site that uses it. Nodes load when opened, so the cost does not grow with the repository."
+},
+{
+"hash": "a5b1c8b",
+"date": "2026-11-08",
+"subject": "feat(ui): turn the Atlas into a code tree with a reader",
+"type": "feat",
+"scope": "ui",
+"why": "The tree opens the repository module by module down to members; the reader shows the open node's code with clickable calls, who calls or uses it with the lines around each use, and its picture. Back, forward and the path followed sit on top; the module map and lists stay on the repository page."
+},
+{
+"hash": "43b4aa5",
+"date": "2026-11-08",
+"subject": "feat(rscore): draw a function as a flowchart from its syntax",
+"type": "feat",
+"scope": "rscore",
+"why": "Runs of plain statements share a box; if, loops, switch, try, return, break and continue get their own, with yes/no, each/done and case labels and dashed lines back to a loop. Exact and without a model."
+},
+{
+"hash": "af74cc6",
+"date": "2026-11-08",
+"subject": "feat(ui): show a function's flowchart in the Atlas picture tab",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "029e62a",
+"date": "2026-11-08",
+"subject": "feat(rscore): build a function's sequence of calls by class and thread",
+"type": "feat",
+"scope": "rscore",
+"why": "Calls in source order, then theirs, a few steps deep. A hand-over or a wake-up starts thread lanes, and what runs on that thread stays in them; overrides are shown as may-run without repeating each one. Exports Mermaid."
+},
+{
+"hash": "beec910",
+"date": "2026-11-08",
+"subject": "feat(ui): draw the sequence diagram in the Atlas picture tab",
+"type": "feat",
+"scope": "ui",
+"why": "Lanes per class and thread, calls as arrows in order, dashed for other threads, callbacks and overrides; a click reads the called function."
+},
+{
+"hash": "5f25656",
+"date": "2026-11-08",
+"subject": "fix(ui): stop an Atlas link name hiding a member (C4458)",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "99b11ff",
+"date": "2026-11-08",
+"subject": "fix(ui): stop a sequence call name hiding a member (C4458)",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "f55de33",
+"date": "2026-11-08",
+"subject": "feat(ui): add the shared style and controls from the design spec",
+"type": "feat",
+"scope": "ui",
+"why": "A style scope gives RedSquirrel's windows the spec's rounding, padding, spacing and token colours while they draw, so the host keeps its own style and RedSquirrel still follows the host's colours. Adds a segmented control, a stepper, a banner, a tag, a flat card, a link, a section title and a..."
+},
+{
+"hash": "a957b10",
+"date": "2026-11-08",
+"subject": "feat(rscore): build Atlas pages that answer one question each",
+"type": "feat",
+"scope": "rscore",
+"why": "The overview says what the repository is (from the README), its main parts with the classes called most, how the parts depend on each other and where to start reading. A module lists its files; a file says who uses it and what it uses, file by file; a class tells its family in a sentence and..."
+},
+{
+"hash": "e1eef34",
+"date": "2026-11-08",
+"subject": "feat(ui): rebuild the Atlas as readable pages and style every panel",
+"type": "feat",
+"scope": "ui",
+"why": "The Atlas shows one page at a time with a location bar, back and forward and a search box; the Explorer opens files in it. The shared style now wraps all RedSquirrel windows, and indexing shows a thin progress line."
+},
+{
+"hash": "820dfcb",
+"date": "2026-11-08",
+"subject": "fix(ui): give each Atlas card its own id and the page title its size",
+"type": "fix",
+"scope": "ui",
+"why": "Two cards with one id were drawn as one, the second appended to the first, so 'Where to start reading' sat inside 'Main parts'."
+},
+{
+"hash": "ba2abbf",
+"date": "2026-11-08",
+"subject": "fix(rscore): end an index run that throws instead of leaving it running",
+"type": "fix",
+"scope": "rscore",
+"why": "An exception out of the pipeline left the repository marked as indexing, so the UI waited forever; the run now ends as failed with the reason logged."
+},
+{
+"hash": "b367c11",
+"date": "2026-11-08",
+"subject": "feat(ui): make the Atlas a side panel of tabs next to the chat",
+"type": "feat",
+"scope": "ui",
+"why": "Each tab keeps its own back-and-forward history. Links inside a page move forward in their tab; code names in the chat, the Explorer's Show in Atlas and the search box open a tab, or bring forward the one already showing it. A tab's x closes it, the panel's close hides it with its tabs kept, and..."
+},
+{
+"hash": "6aacdbb",
+"date": "2026-11-08",
+"subject": "feat(app): log to a file and show which phase an index run is in",
+"type": "feat",
+"scope": "app",
+"why": "The windowed app had no console, so its log went nowhere. It now writes redsquirrel.log next to its database. Each index phase is logged with the time so far, and the progress line and status bar name the phase (looking for files, parsing n of m, linking calls, saving) instead of 0 of 0."
+},
+{
+"hash": "f1f30e0",
+"date": "2026-11-08",
+"subject": "feat(ui): show the open project as a card with stop, and remove projects",
+"type": "feat",
+"scope": "ui",
+"why": "The open project shows its files, symbols and last index, or the running phase with a Stop button. Other projects show their size and date, and a right-click removes one from the list without touching its folder. Unindexed files in the Explorer say so."
+},
+{
+"hash": "488962a",
+"date": "2026-11-08",
+"subject": "fix(app): cap the window at 60 frames a second",
+"type": "fix",
+"scope": "app",
+"why": "The app asked for vsync, but some Windows drivers return from the swap at once, so the window redrew without pause and kept two cores busy while idle. Each frame now waits out the rest of 1/60 s, handling input as it comes."
+},
+{
+"hash": "3309980",
+"date": "2026-11-08",
+"subject": "feat(ui): restyle the chat to the design spec",
+"type": "feat",
+"scope": "ui",
+"why": "Your message is a flat rounded bubble and the answer reads as text on the page; the phases are one quiet line with the current one in the accent; a decision is one card with Approve as the only accent button."
+},
+{
+"hash": "b355a9f",
+"date": "2026-11-08",
+"subject": "feat(ui): give the code view labelled actions and Show in Atlas",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0a95fde",
+"date": "2026-11-08",
+"subject": "feat(ui): show settings as a list of sections beside the chosen page",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "27b6ba6",
+"date": "2026-11-08",
+"subject": "feat(ui): draw flow steps as rounded cards on a dot grid",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "4e01e42",
+"date": "2026-11-08",
+"subject": "fix(ui): close the window at once and end a stuck shutdown after 4 s",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "e640b3e",
+"date": "2026-11-08",
+"subject": "chore(ui): log slow panels, slow requests and slow repository walks",
+"type": "chore",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "419ed59",
+"date": "2026-11-08",
+"subject": "fix(retrieval): walk callers and users through the incoming-edge index",
+"type": "fix",
+"scope": "retrieval",
+"why": ""
+},
+{
+"hash": "35db944",
+"date": "2026-11-08",
+"subject": "feat(atlas): describe each symbol in one line from the code alone",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "8739b8e",
+"date": "2026-11-08",
+"subject": "feat(ui): show a file as a summary of its parts in the code panel",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "7a895a4",
+"date": "2026-11-08",
+"subject": "fix(profile): count each build file's depth once so the sort ends",
+"type": "fix",
+"scope": "profile",
+"why": ""
+},
+{
+"hash": "d43e481",
+"date": "2026-11-08",
+"subject": "feat(atlas): mark few-line functions without a comment as small",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "df163fb",
+"date": "2026-11-08",
+"subject": "feat(ui): pick lines, note thread hand-overs and fold small functions in the code panel",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "f40da52",
+"date": "2026-11-08",
+"subject": "feat(ui): choose the Small and Standard models at the top of Models",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1b9a9ee",
+"date": "2026-11-08",
+"subject": "test(ui): expect a function page to open with its one-line description",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "a3d00ec",
+"date": "2026-11-08",
+"subject": "fix(resolver): leave library calls unlinked instead of matching them by name",
+"type": "fix",
+"scope": "resolver",
+"why": ""
+},
+{
+"hash": "e2ba02b",
+"date": "2026-11-08",
+"subject": "fix(atlas): skip section banners and labels as descriptions",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "2ab5339",
+"date": "2026-11-08",
+"subject": "feat(atlas): map a file into jobs and find the caller paths to a function",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "dbfb7ae",
+"date": "2026-11-08",
+"subject": "feat(atlas): join repeated returns into one flowchart box",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "4605c99",
+"date": "2026-11-08",
+"subject": "feat(ui): show a file as jobs, flowcharts and caller paths in Summary",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "c121641",
+"date": "2026-11-08",
+"subject": "feat(atlas): group a file's functions by role, the main work in reading order",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "8df453e",
+"date": "2026-11-08",
+"subject": "feat(ui): lay out the file Summary like the File design",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "a20ccf0",
+"date": "2026-11-08",
+"subject": "feat(ui): give the standalone app's frame the RedSquirrel colours",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "498f9b0",
+"date": "2026-11-08",
+"subject": "feat(ui): replace the menu bar and status strip with the design's top bar",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "a5e7027",
+"date": "2026-11-08",
+"subject": "feat(ui): make the side bar Chats, Files and Memory with a project picker",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "c98c8f9",
+"date": "2026-11-08",
+"subject": "fix(ui): answer every file request, so the code panel never waits on Loading",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "9b5c173",
+"date": "2026-11-08",
+"subject": "fix(ui): open the flow editor large and centred, beside the chat",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "02a16a2",
+"date": "2026-11-08",
+"subject": "fix(atlas): cut comments on a sentence and a whole UTF-8 character",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "1522b0a",
+"date": "2026-11-08",
+"subject": "feat(ui): add back and forward across the code panel and the Atlas",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "e574265",
+"date": "2026-11-08",
+"subject": "feat(ui): merge Code and Atlas into one reader with file and family diagrams",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "ac9ddfd",
+"date": "2026-11-08",
+"subject": "feat(ui): add a Usage page with tokens per day and per client",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0ecbd24",
+"date": "2026-11-08",
+"subject": "feat(ui): show a flow step's few choices as a segmented control",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b4f1704",
+"date": "2026-11-08",
+"subject": "fix(atlas): read a file's callers and callees through the edge indexes",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "cfb283c",
+"date": "2026-11-08",
+"subject": "feat(flows): tidy a flow's nodes into rows from Start to End",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "09a1744",
+"date": "2026-11-08",
+"subject": "feat(ui): space flowcharts by their boxes and colour graph nodes by kind",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "80c1d49",
+"date": "2026-11-08",
+"subject": "feat(ui): add a light theme and drop dock tabs from the main panels",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "379a7af",
+"date": "2026-11-08",
+"subject": "feat(ui): redraw the squirrel in C++ with smooth moods and small heads",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "a5c108f",
+"date": "2026-11-08",
+"subject": "feat(ui): show answer steps and background work with small squirrel heads",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1ba5d1d",
+"date": "2026-11-08",
+"subject": "feat(ui): list flows beside the editor and open the first one",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "46fe0ea",
+"date": "2026-11-08",
+"subject": "fix(ui): open Settings large and centred",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "94a3076",
+"date": "2026-11-08",
+"subject": "fix(ui): show link words and drop badges in Markdown",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0a404c6",
+"date": "2026-11-08",
+"subject": "fix(ui): open files from chat and pages in the reader",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "07aacac",
+"date": "2026-11-08",
+"subject": "fix(ui): open the panels side by side the first time inside a host",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "280fd5b",
+"date": "2026-11-08",
+"subject": "docs(engineering): describe how APACE hooks RedSquirrel in",
+"type": "docs",
+"scope": "engineering",
+"why": ""
+},
+{
+"hash": "3a6fc60",
+"date": "2026-11-08",
+"subject": "feat(ui): put the chat input, flow and model pills and send button in one card",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "9cb77c4",
+"date": "2026-11-08",
+"subject": "fix(ui): bring the chat back when an old layout hides it behind the reader",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6732bb1",
+"date": "2026-11-08",
+"subject": "fix(ui): keep the side bar foot and the header buttons inside the window",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "98a6728",
+"date": "2026-11-08",
+"subject": "feat(ui): read Markdown tables, nested link addresses and README badges",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "c775ab8",
+"date": "2026-11-08",
+"subject": "feat(ui): show Markdown files as a page in the reader",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b4f6408",
+"date": "2026-11-08",
+"subject": "feat(ui): give floating windows a rounded edge and a hairline border",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "5bb7045",
+"date": "2026-11-08",
+"subject": "feat(ui): pick flow settings from lists and lay flows out left to right with zoom",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "709e93e",
+"date": "2026-11-08",
+"subject": "fix(ui): wrap settings explanations and widen the models table columns",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "cf8eeeb",
+"date": "2026-11-08",
+"subject": "feat(flow): pause a run after the working step when asked",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "03d9cb2",
+"date": "2026-11-08",
+"subject": "feat(ui): add Pause after this step and Carry on to the chat",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "8691cf8",
+"date": "2026-11-08",
+"subject": "fix(ui): drop the flow note about a run_flow command that does not exist",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "70954d4",
+"date": "2026-11-08",
+"subject": "feat(build): link RSCore against a host's SQLite instead of compiling a second copy",
+"type": "feat",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "4f9af8f",
+"date": "2026-11-08",
+"subject": "docs(apace): correct the integration notes from APACE's real frame and build",
+"type": "docs",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "753d2e8",
+"date": "2026-11-08",
+"subject": "feat(build): link RSCore against a host's tinyxml2 instead of compiling a second copy",
+"type": "feat",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "dfeb8b4",
+"date": "2026-11-08",
+"subject": "feat(apace): add the APACE + RedSquirrel developer variant project",
+"type": "feat",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "c1ce215",
+"date": "2026-11-08",
+"subject": "docs(apace): describe the variant, folders, dependencies and build steps",
+"type": "docs",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "c728877",
+"date": "2026-11-08",
+"subject": "fix(apace): compile the plugin glue with APACE's precompiled header",
+"type": "fix",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "37b599d",
+"date": "2026-11-08",
+"subject": "feat(index): leave precompiled headers out of the include graph",
+"type": "feat",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "312cb6f",
+"date": "2026-11-08",
+"subject": "feat(index): list project items from imported property sheets with their properties expanded",
+"type": "feat",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "3f9b7a1",
+"date": "2026-11-08",
+"subject": "fix(ui): inside a host, take back and forward keys only while a RedSquirrel window is active",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "f65b51e",
+"date": "2026-11-08",
+"subject": "fix(overview): keep unlinked modules under the picture and boxes apart by their labels",
+"type": "fix",
+"scope": "overview",
+"why": ""
+},
+{
+"hash": "96fbcdb",
+"date": "2026-11-08",
+"subject": "fix(cli): say which index counts are new and which are totals",
+"type": "fix",
+"scope": "cli",
+"why": ""
+},
+{
+"hash": "3d209e1",
+"date": "2026-11-08",
+"subject": "feat(mcp): mark other servers' answers as data, not instructions",
+"type": "feat",
+"scope": "mcp",
+"why": ""
+},
+{
+"hash": "305994d",
+"date": "2026-11-08",
+"subject": "fix(mcp): stop offering other servers' tools through rs mcp",
+"type": "fix",
+"scope": "mcp",
+"why": ""
+},
+{
+"hash": "2745736",
+"date": "2026-11-08",
+"subject": "feat(mcp): class raw remote commands by verb and give agents a read-only form",
+"type": "feat",
+"scope": "mcp",
+"why": ""
+},
+{
+"hash": "09c456c",
+"date": "2026-11-08",
+"subject": "docs(mcp): describe the Netherlands server with its real tools and the verb table",
+"type": "docs",
+"scope": "mcp",
+"why": ""
+},
+{
+"hash": "f04cf75",
+"date": "2026-11-08",
+"subject": "fix(review): count files, functions and callers in the singular when there is one",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "2133031",
+"date": "2026-11-08",
+"subject": "fix(ui): open the diff and run trace windows large and centred",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0695954",
+"date": "2026-11-08",
+"subject": "feat(agent): let flows ask for a model part and plan Build with the strong one",
+"type": "feat",
+"scope": "agent",
+"why": ""
+},
+{
+"hash": "37fb5aa",
+"date": "2026-11-08",
+"subject": "feat(ui): choose the strong model in Settings and pick parts in the flow editor",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "21273ae",
+"date": "2026-11-08",
+"subject": "test(index): pin APACE's CREATE_THREAD shape as a hand-over",
+"type": "test",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "051b1b4",
+"date": "2026-11-09",
+"subject": "feat(core): add the model_mode setting",
+"type": "feat",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "ef2c702",
+"date": "2026-11-09",
+"subject": "feat(ui): show only model-free work offline",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "36a384a",
+"date": "2026-11-09",
+"subject": "feat(ui): copy a question with its context for M365 Copilot",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1979292",
+"date": "2026-11-09",
+"subject": "fix(ui): keep links level with the text beside them",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "efb2abb",
+"date": "2026-11-09",
+"subject": "feat(ui): one even toolbar for a file, and say where its summary comes from",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b2c2f2f",
+"date": "2026-11-09",
+"subject": "fix(ui): name the hand-off Copy for agent, wrap module rows and fit the file diagram",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "14d23c5",
+"date": "2026-11-09",
+"subject": "fix(overview): drop empty and repeated class names, centre joined returns",
+"type": "fix",
+"scope": "overview",
+"why": ""
+},
+{
+"hash": "9d551e8",
+"date": "2026-11-09",
+"subject": "feat(git): read branches and fetch when the repository is quiet",
+"type": "feat",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "70fea04",
+"date": "2026-11-09",
+"subject": "feat(review): check signatures, threads and tests, and write the brief for an agent",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "057362a",
+"date": "2026-11-09",
+"subject": "feat(atlas): keep notes as Markdown, export pages and draw Mermaid flowcharts",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "8d9ca1c",
+"date": "2026-11-09",
+"subject": "feat(overview): list good aspects and what to watch on the overview",
+"type": "feat",
+"scope": "overview",
+"why": ""
+},
+{
+"hash": "3decba3",
+"date": "2026-11-09",
+"subject": "feat(ui): draw Mermaid flowcharts in Markdown pages",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "658c3a1",
+"date": "2026-11-09",
+"subject": "feat(ui): add the animated switch and the start and git settings",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "5e87844",
+"date": "2026-11-09",
+"subject": "feat(ui): add the PR panel, the branch picker, Copy for agent and the start setup",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "356c08b",
+"date": "2026-11-09",
+"subject": "fix(overview): read the README's sentence through HTML and skip link rows",
+"type": "fix",
+"scope": "overview",
+"why": ""
+},
+{
+"hash": "de72361",
+"date": "2026-11-09",
+"subject": "feat(atlas): make the overview the home page with notes, export and a command line",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "f31b9da",
+"date": "2026-11-09",
+"subject": "fix(ui): give a switch row its height inside auto-sized panels",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "cbe86d1",
+"date": "2026-11-09",
+"subject": "feat(ui): show the branch in the Files tab and review a picked one",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "88f3f9b",
+"date": "2026-11-09",
+"subject": "feat(ui): show how a file works by job, and copy a file for an agent with its size",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "71ec295",
+"date": "2026-11-09",
+"subject": "feat(ui): switch the reader between Atlas and PR, and glide on the wheel",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b8aadd8",
+"date": "2026-11-09",
+"subject": "feat(overview): explain a file in sentences from its comments and calls, and draw its jobs",
+"type": "feat",
+"scope": "overview",
+"why": ""
+},
+{
+"hash": "ab2cc8c",
+"date": "2026-11-09",
+"subject": "feat(atlas): keep every row for agents and exports, order a module's files by who includes them",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "3df83cf",
+"date": "2026-11-09",
+"subject": "fix(ui): size small Mermaid diagrams to their boxes",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "7c5061a",
+"date": "2026-11-09",
+"subject": "feat(atlas): show the class family as a tree, Show all rows, and review badges",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "747b454",
+"date": "2026-11-09",
+"subject": "feat(ui): keep the reviewer's notes per branch and function and send them with the brief",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "e64e892",
+"date": "2026-11-09",
+"subject": "feat(ui): add the Projects tab to the side bar",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "eeb70bb",
+"date": "2026-11-09",
+"subject": "feat(ui): add the Connections card and choice cards for where changes go",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6d6305f",
+"date": "2026-11-09",
+"subject": "feat(flow): add the Review flow: read the branch without a model, then write the page",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "81a06ae",
+"date": "2026-11-09",
+"subject": "fix(ui): centre a flow once its window has its size, and zoom small flows in",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "a4baa56",
+"date": "2026-11-09",
+"subject": "fix(ui): keep a choice card's text inside the card",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "3580156",
+"date": "2026-11-09",
+"subject": "fix(overview): skip licence and tool notes when reading a file's comment",
+"type": "fix",
+"scope": "overview",
+"why": ""
+},
+{
+"hash": "5749b4e",
+"date": "2026-11-09",
+"subject": "feat(overview): describe each main part as a card offline",
+"type": "feat",
+"scope": "overview",
+"why": ""
+},
+{
+"hash": "81267b0",
+"date": "2026-11-09",
+"subject": "feat(chat): keep team and personal prompt contexts",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "73da100",
+"date": "2026-11-09",
+"subject": "feat(ui): add the Memory panel, autosave the work and show it on every first view",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1ce7d24",
+"date": "2026-11-09",
+"subject": "feat(flows): run the flows that need no model offline, the rest behind a switch",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "74bc6dd",
+"date": "2026-11-09",
+"subject": "feat(atlas): tell same-named classes apart and say what each call does",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "51932ce",
+"date": "2026-11-09",
+"subject": "feat(ui): open Settings as a page and list background work in the header",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "305a96f",
+"date": "2026-11-09",
+"subject": "feat(ui): give the squirrel a light and motion per phase, and two ears",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "0d407e3",
+"date": "2026-11-09",
+"subject": "feat(ui): keep the squirrel in the corner as a companion with the background work",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b9a88da",
+"date": "2026-11-09",
+"subject": "fix(ui): keep cards in a row one height and node names readable",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "a8a0fd2",
+"date": "2026-11-09",
+"subject": "fix(ui): route flowchart links in right angles so they stop crossing boxes",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "4b1663d",
+"date": "2026-11-09",
+"subject": "feat(ui): start at a Home page and give the squirrel its corner in the side bar",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "ec11ac1",
+"date": "2026-11-09",
+"subject": "fix(ui): size table columns by what they hold",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "761e499",
+"date": "2026-11-09",
+"subject": "feat(flows): mark model and approval steps on the canvas",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "21a4fc5",
+"date": "2026-11-09",
+"subject": "feat(atlas): colour the class family and the code, and give symbol pages the file's bar",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "6089def",
+"date": "2026-11-09",
+"subject": "feat(ui): slide a see-through capsule over the chosen segment and calm the Done light",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "9e0521d",
+"date": "2026-11-09",
+"subject": "feat(ui): show Home in the centre when connected and give the chat a first view",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1d8fce7",
+"date": "2026-11-09",
+"subject": "feat(ui): lay out the header in three groups and let Home cover the whole window",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6ba5da1",
+"date": "2026-11-09",
+"subject": "feat(ui): give the PR and code panels a first view with branches and recent files",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "7b1ba64",
+"date": "2026-11-09",
+"subject": "fix(review): give the PR columns room and rebuild a picked review after a restart",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "5f8872a",
+"date": "2026-11-09",
+"subject": "feat(review): show changes side by side in code colours, in one wide card",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "d418c95",
+"date": "2026-11-09",
+"subject": "feat(atlas): say why a file is used and note threads from the author's comments",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "139f29a",
+"date": "2026-11-09",
+"subject": "feat(flows): run any flow as a command from rs and rs mcp",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "945e03d",
+"date": "2026-11-09",
+"subject": "feat(ui): open Flows as a page instead of a floating window",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "61fd6c4",
+"date": "2026-11-09",
+"subject": "fix(review): scroll long lines sideways in the side-by-side diff",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "abdbddf",
+"date": "2026-11-09",
+"subject": "feat(ui): shrink the squirrel to a pill in the same corner",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "ae9a850",
+"date": "2026-11-09",
+"subject": "feat(ui): hide scrollbars, wrap every sentence at its panel's edge and use switches throughout",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1889f14",
+"date": "2026-11-09",
+"subject": "fix(ui): keep every settings switch on one edge",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "7072a0d",
+"date": "2026-11-09",
+"subject": "docs(test): update the Windows run list for the new UI and flow commands",
+"type": "docs",
+"scope": "test",
+"why": ""
+},
+{
+"hash": "1a3e9de",
+"date": "2026-11-09",
+"subject": "docs(ui): add the UI checklist",
+"type": "docs",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "3dde7b8",
+"date": "2026-11-09",
+"subject": "feat(atlas): write the Atlas texts with one model call and refresh only what went stale",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "f87e201",
+"date": "2026-11-09",
+"subject": "feat(ui): ask once to set up the Atlas and show the model's texts as sized cards",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "4be52be",
+"date": "2026-11-09",
+"subject": "feat(ui): put Home, back and forward in one see-through capsule",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "085f115",
+"date": "2026-11-09",
+"subject": "feat(review): show the diff as two named lanes in a rounded card",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "d566b4a",
+"date": "2026-11-09",
+"subject": "docs(ui): add the Atlas texts, the header capsule and the diff lanes to the checklist",
+"type": "docs",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "7e24b5a",
+"date": "2026-11-09",
+"subject": "fix(ui): fade the side list out above a line over the squirrel's corner",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "64afd40",
+"date": "2026-11-09",
+"subject": "fix(ui): keep the house icon for the app's Home only",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "f91fbaf",
+"date": "2026-11-09",
+"subject": "fix(flows): put the flow's actions on their own row so nothing runs off a narrow panel",
+"type": "fix",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "193cd3d",
+"date": "2026-11-09",
+"subject": "feat(ui): show the chats beside the solution and put Solution | Folders on the tree's head",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "627189b",
+"date": "2026-11-09",
+"subject": "feat(memory): list recent prompts and let the person keep their own cards",
+"type": "feat",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "a6bdd70",
+"date": "2026-11-09",
+"subject": "feat(chat): greet an empty chat with the squirrel",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "7679104",
+"date": "2026-11-09",
+"subject": "feat(app): add --tour to open each place in turn and save a screenshot of it",
+"type": "feat",
+"scope": "app",
+"why": ""
+},
+{
+"hash": "0ced789",
+"date": "2026-11-09",
+"subject": "fix(ui): rename the locals MSVC warned hide a member",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "7993b7d",
+"date": "2026-11-09",
+"subject": "fix(ui): drop the tab-bar triangle from the docked Settings page",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1d112c3",
+"date": "2026-11-09",
+"subject": "fix(flows): fit a short flow in the canvas and shorten the panel's labels",
+"type": "fix",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "184768c",
+"date": "2026-11-09",
+"subject": "fix(ui): size the squirrel's corner to the room really left so it is never cut",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1bbc982",
+"date": "2026-11-09",
+"subject": "feat(ui): show chats as tablets, the open one on top and older ones fainter",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "2829f63",
+"date": "2026-11-09",
+"subject": "feat(ui): fade recent cards by age, newest strongest",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6ddd86e",
+"date": "2026-11-09",
+"subject": "fix(ui): never show a recent card without a name",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "10d0e9b",
+"date": "2026-11-09",
+"subject": "fix(ui): give PR the full width when connected and open Memory and Settings in the chat's place",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1f6919f",
+"date": "2026-11-09",
+"subject": "test(ui): run the session test connected and expect the four built-in flows",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "ce4862c",
+"date": "2026-11-09",
+"subject": "fix(ui): give Memory's autosave line a foot of its own under the tree",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b0ce9ed",
+"date": "2026-11-09",
+"subject": "fix(ui): pass AddRect's thickness before its flags, as ImGui 1.92.8 expects",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "c2ac481",
+"date": "2026-11-09",
+"subject": "feat(memory): shape header and footer cards, pick a card's kind when adding one, and preview the prompt as a stack",
+"type": "feat",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "db37da4",
+"date": "2026-11-09",
+"subject": "feat(flows): show the prompt's headers and footers as caps on every model step",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "999fbe7",
+"date": "2026-11-09",
+"subject": "feat(ui): fade Memory's notes and chat days and PR's recent reviews by age",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "98dc00b",
+"date": "2026-11-09",
+"subject": "feat(memory): add context cards from Atlas pages or by hand, sent between the headers and the brief",
+"type": "feat",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "c43ca81",
+"date": "2026-11-09",
+"subject": "feat(flows): count the context cards on a model step's header cap",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "97bcd87",
+"date": "2026-11-09",
+"subject": "feat(ui): give each place its own accent, with a switch in Appearance",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "f4ce6ea",
+"date": "2026-11-09",
+"subject": "feat(ui): merge the side bar's tabs into one and make New chat a pill",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "ca72b7e",
+"date": "2026-11-09",
+"subject": "feat(core): add offline meaning search: a phrasebook of question shapes, a meaning ranker and rs ask",
+"type": "feat",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "64aba73",
+"date": "2026-11-09",
+"subject": "feat(chat): answer offline with meaning search, as cards, and keep the chat panel when no model is connected",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "5425e9e",
+"date": "2026-11-09",
+"subject": "feat(ui): link the panels: the side bar selects the Atlas's file and the Atlas follows the PR's function",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "83dde8f",
+"date": "2026-11-09",
+"subject": "docs(ui): add offline meaning search and linked panels to the UI checklist",
+"type": "docs",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "fc7e45d",
+"date": "2026-11-09",
+"subject": "feat(core): answer keyword requests offline: a PR, branch or work item from this clone, a file, class or doc by its keyword",
+"type": "feat",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "1ab2e3f",
+"date": "2026-11-09",
+"subject": "feat(chat): keep typed instructions as a header, footer or context card from the composer",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "035e6df",
+"date": "2026-11-09",
+"subject": "fix(ui): grow graph canvases to their drawing, fit pictures that arrive late, and add taller and full-window buttons",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "05ebc6d",
+"date": "2026-11-09",
+"subject": "feat(ui): show the workspace as a pill that opens into its repositories, and the loaded one as a smaller pill with the squirrel while it indexes",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "550483e",
+"date": "2026-11-09",
+"subject": "fix(core): sharpen meaning search from three rounds of generated questions",
+"type": "fix",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "ef2f25e",
+"date": "2026-11-09",
+"subject": "fix(chat): show the code under a code answer's card",
+"type": "fix",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "5513abe",
+"date": "2026-11-09",
+"subject": "test(core): add generated question sets for meaning search, their runner and the three rounds' reports",
+"type": "test",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "d51ca72",
+"date": "2026-11-09",
+"subject": "feat(ui): draw a screenshot line in Markdown as a picture card",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "4afab3e",
+"date": "2026-11-09",
+"subject": "feat(ui): add the camera: screenshots of the window or a panel, now, after a delay or when something finishes",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "aae2a8b",
+"date": "2026-11-09",
+"subject": "feat(ui): let agents bring a place forward, open an Atlas page and take a screenshot",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "4d8ca9b",
+"date": "2026-11-09",
+"subject": "feat(chat): add the mode pill and the / tool palette to the composer",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "6c0b18d",
+"date": "2026-11-09",
+"subject": "feat(ui): give the camera the place's accent, take the place in front with Ctrl+Shift+S, and let agents take shots and set the copy toggle",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "66a7f9b",
+"date": "2026-11-09",
+"subject": "refactor(ui): draw every pill through one pill style and every hover menu through one hover panel",
+"type": "refactor",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "8b1569a",
+"date": "2026-11-09",
+"subject": "feat(ui): put every control on one grid height with capsule corners, and give the camera a glass lens with a glowing icon",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6dfd20e",
+"date": "2026-11-09",
+"subject": "feat(ui): put small buttons, list rows, tablets and rail buttons on the grid",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "e28e6c9",
+"date": "2026-11-09",
+"subject": "fix(ui): show a request that failed in the core in the header instead of dropping it",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "dfd3530",
+"date": "2026-11-09",
+"subject": "docs(ui): add the audit of every UI hook, request and event",
+"type": "docs",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "efc14a4",
+"date": "2026-11-09",
+"subject": "feat(ui): stretch segmented controls and button rows to their panel's full width so the edges line up",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "1a98412",
+"date": "2026-11-09",
+"subject": "fix(review): tell an agent what the repository is and how to read the brief, and mark new functions as new",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "95b3aae",
+"date": "2026-11-09",
+"subject": "fix(git): keep full paths in branch_diff stats and say git's errors plainly",
+"type": "fix",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "52dc073",
+"date": "2026-11-09",
+"subject": "docs: sort the documents into design, guides, progress and plans, and add the design decisions, APACE link and RS Guard plan",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "d749a15",
+"date": "2026-11-09",
+"subject": "feat(memory): add import_page: a Markdown page into the Atlas, personal or team, bundles split into pages",
+"type": "feat",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "f92114b",
+"date": "2026-11-09",
+"subject": "feat(atlas): add an Import menu (clipboard or file, for me or the team) and show the team's pages",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "2fd4ff9",
+"date": "2026-11-09",
+"subject": "docs(progress): add the tracker of every commit since the start, by day and area, with tests and the Windows hand check",
+"type": "docs",
+"scope": "progress",
+"why": ""
+},
+{
+"hash": "d16a230",
+"date": "2026-11-09",
+"subject": "fix(memory): name the imported page by its title and its team: key",
+"type": "fix",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "4ee50f4",
+"date": "2026-11-09",
+"subject": "fix(markdown): join a wrapped list line to its item instead of starting a paragraph",
+"type": "fix",
+"scope": "markdown",
+"why": ""
+},
+{
+"hash": "b426966",
+"date": "2026-11-09",
+"subject": "fix(ui): fit short table columns to their widest cell so headers and hashes are not clipped",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "ca3490b",
+"date": "2026-11-09",
+"subject": "fix(atlas): cut long note tab titles at the end so the icon and start stay",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "15bb842",
+"date": "2026-11-09",
+"subject": "docs(progress): mark the Windows hand check as 'to do' in text the app's font can draw",
+"type": "docs",
+"scope": "progress",
+"why": ""
+},
+{
+"hash": "07d6c45",
+"date": "2026-11-09",
+"subject": "docs(atlas): add the design decisions as the first team page",
+"type": "docs",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "a91ba50",
+"date": "2026-11-09",
+"subject": "fix(atlas): wrap the Import panel's hint on its own line inside the panel",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "170049b",
+"date": "2026-11-09",
+"subject": "feat(review): tell agents which formatting the Atlas draws when they write a page",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "a97846b",
+"date": "2026-11-09",
+"subject": "feat(notes): edit notes in place and keep pictures and links of imported files pointing at the same files",
+"type": "feat",
+"scope": "notes",
+"why": ""
+},
+{
+"hash": "8f02190",
+"date": "2026-11-09",
+"subject": "feat(markdown): draw colours, highlights, strikes, links, callouts, task lists, line breaks and coloured code",
+"type": "feat",
+"scope": "markdown",
+"why": ""
+},
+{
+"hash": "95fedf7",
+"date": "2026-11-09",
+"subject": "feat(ui): show repository pictures in pages and open links in the Atlas",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "9aaee62",
+"date": "2026-11-09",
+"subject": "feat(ui): add a Markdown editor with a formatting row on hover for notes, team pages and memory cards",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "2d844b7",
+"date": "2026-11-09",
+"subject": "docs(design): show the design decisions with pictures, callouts, status colours and open tasks",
+"type": "docs",
+"scope": "design",
+"why": ""
+},
+{
+"hash": "3f5906e",
+"date": "2026-11-09",
+"subject": "feat(git): list branches, fetch, and make a local branch without switching to it",
+"type": "feat",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "e91efba",
+"date": "2026-11-09",
+"subject": "feat(flows): add Value and Subflow steps, flow sections, and a Start that asks for a branch or a file",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "fada0bb",
+"date": "2026-11-09",
+"subject": "feat(flows): add ready-made flows by section and check that every change waits for an approval",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "e865193",
+"date": "2026-11-09",
+"subject": "feat(flows): let agents read, check and save flows; run_flow walks sub-flows and stops at approvals",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "d7b73dd",
+"date": "2026-11-09",
+"subject": "feat(ui): fold flows into sections, add a node-shaped add menu, Subflow steps and a branch list to run",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "60d7e72",
+"date": "2026-11-09",
+"subject": "feat(chat): run flows without a model step from the mode pill offline, and start a chat when a pin has none",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "0bc305b",
+"date": "2026-11-09",
+"subject": "refactor(ui): remove bridge events and options nothing uses",
+"type": "refactor",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "e2b037d",
+"date": "2026-11-09",
+"subject": "docs: record the flow library, close the hook audit and update the design decisions",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "5bb54f8",
+"date": "2026-11-09",
+"subject": "docs(progress): bring the tracker up to the latest commits",
+"type": "docs",
+"scope": "progress",
+"why": ""
+},
+{
+"hash": "8b9da96",
+"date": "2026-11-09",
+"subject": "feat(core): add the rs-html v1 check and file types told the way VS Code tells them",
+"type": "feat",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "af59a5f",
+"date": "2026-11-09",
+"subject": "feat(notes): file team pages in groups and read a callout's words as a note's first line",
+"type": "feat",
+"scope": "notes",
+"why": ""
+},
+{
+"hash": "c953ff7",
+"date": "2026-11-09",
+"subject": "feat(atlas): draw rs-html pages as cards on the grid and show team page groups",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "176aa80",
+"date": "2026-11-09",
+"subject": "feat(ui): give files an icon and colour by type and show HTML files through rs-html",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "3cdab1a",
+"date": "2026-11-09",
+"subject": "docs(study): compare the Atlas written by Haiku, Sonnet and Opus for three repositories",
+"type": "docs",
+"scope": "study",
+"why": ""
+},
+{
+"hash": "39054ca",
+"date": "2026-11-09",
+"subject": "docs(atlas): add the three model groups as team pages and record rs-html in the design",
+"type": "docs",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "6860cda",
+"date": "2026-11-09",
+"subject": "docs(progress): bring the tracker up to the latest commits",
+"type": "docs",
+"scope": "progress",
+"why": ""
+},
+{
+"hash": "b68aa6d",
+"date": "2026-11-09",
+"subject": "feat(memory): show an rs-html note as its cards in the preview",
+"type": "feat",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "ac6800a",
+"date": "2026-11-09",
+"subject": "chore: ignore the local beta zip and sample bundle folders",
+"type": "chore",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "7950a56",
+"date": "2026-11-09",
+"subject": "feat(rsguard): add verb sets for the remote-control hook",
+"type": "feat",
+"scope": "rsguard",
+"why": ""
+},
+{
+"hash": "93bea15",
+"date": "2026-11-09",
+"subject": "feat(rsguard): add guard rules, approvals, log-only mode and light",
+"type": "feat",
+"scope": "rsguard",
+"why": ""
+},
+{
+"hash": "e075977",
+"date": "2026-11-09",
+"subject": "feat(rsguard): add rsguard tool for gen, sync, verify and export",
+"type": "feat",
+"scope": "rsguard",
+"why": ""
+},
+{
+"hash": "360086d",
+"date": "2026-11-09",
+"subject": "test(rsguard): cover rules, approvals, drift and export",
+"type": "test",
+"scope": "rsguard",
+"why": ""
+},
+{
+"hash": "55ec04b",
+"date": "2026-11-09",
+"subject": "docs(rsguard): describe verb sets, sync and APACE hook",
+"type": "docs",
+"scope": "rsguard",
+"why": ""
+},
+{
+"hash": "95044c1",
+"date": "2026-11-09",
+"subject": "chore(drey): vendor litehtml for the beta HTML viewer",
+"type": "chore",
+"scope": "drey",
+"why": ""
+},
+{
+"hash": "35a213b",
+"date": "2026-11-09",
+"subject": "feat(drey): add HTML cards on ImGui with local-only resources",
+"type": "feat",
+"scope": "drey",
+"why": ""
+},
+{
+"hash": "f429156",
+"date": "2026-11-09",
+"subject": "test(drey): cover policy, layout, links and feed threading",
+"type": "test",
+"scope": "drey",
+"why": ""
+},
+{
+"hash": "e49814d",
+"date": "2026-11-09",
+"subject": "docs(drey): describe the viewer and the merge plan",
+"type": "docs",
+"scope": "drey",
+"why": ""
+},
+{
+"hash": "05ba641",
+"date": "2026-11-09",
+"subject": "feat(answereval): add the answer scorer and the run and report core",
+"type": "feat",
+"scope": "answereval",
+"why": ""
+},
+{
+"hash": "d21579f",
+"date": "2026-11-09",
+"subject": "feat(answereval): add the rseval tool to run variants and write reports",
+"type": "feat",
+"scope": "answereval",
+"why": ""
+},
+{
+"hash": "9273f51",
+"date": "2026-11-09",
+"subject": "test(answereval): cover scoring, variants and reports",
+"type": "test",
+"scope": "answereval",
+"why": ""
+},
+{
+"hash": "a0fa45c",
+"date": "2026-11-09",
+"subject": "docs(answereval): describe cases, variants and the example set",
+"type": "docs",
+"scope": "answereval",
+"why": ""
+},
+{
+"hash": "ab6c15a",
+"date": "2026-11-09",
+"subject": "feat(remote): use RS Guard's verb export as the one verb table, with its argument rules and read-only list",
+"type": "feat",
+"scope": "remote",
+"why": ""
+},
+{
+"hash": "54de19e",
+"date": "2026-11-09",
+"subject": "feat(cli): read a long value from a file with name=@file",
+"type": "feat",
+"scope": "cli",
+"why": ""
+},
+{
+"hash": "6d935a6",
+"date": "2026-11-09",
+"subject": "feat(atlas): let agents write the Atlas with atlas_slots and atlas_write into the repository's shared texts",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "534eb23",
+"date": "2026-11-09",
+"subject": "feat(atlas): lead the home and file pages with the written text, stat tiles and toned cards",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "7da4743",
+"date": "2026-11-09",
+"subject": "docs(atlas): add this repository's Atlas, written by Opus for the project, every part and every file",
+"type": "docs",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "557b741",
+"date": "2026-11-09",
+"subject": "feat(changeset): compare a change symbol by symbol with what it reaches",
+"type": "feat",
+"scope": "changeset",
+"why": "Parses both sides of changed C++ files, matches symbols (overloads apart), and adds callers, caller paths, tests, class family, overrides, thread hand-overs and model-free checks."
+},
+{
+"hash": "b352b6b",
+"date": "2026-11-09",
+"subject": "test(changeset): cover symbol matching and a real branch",
+"type": "test",
+"scope": "changeset",
+"why": "Pure comparison tests, plus a temp git repo indexed by RSCore with a body change, a signature change with an outside caller, a removal, an override and a thread hand-off."
+},
+{
+"hash": "3b612d4",
+"date": "2026-11-09",
+"subject": "docs(changeset): describe checks, output and merge plan",
+"type": "docs",
+"scope": "changeset",
+"why": ""
+},
+{
+"hash": "845b1be",
+"date": "2026-11-09",
+"subject": "feat(drey): draw SVG pictures as shapes in cards",
+"type": "feat",
+"scope": "drey",
+"why": "Inline and file SVGs drawn natively, kept to scale and theme-aware."
+},
+{
+"hash": "a2bcde5",
+"date": "2026-11-09",
+"subject": "feat(drey): add Copy text to cards",
+"type": "feat",
+"scope": "drey",
+"why": "A Copy button per card, copying the page text with picture labels."
+},
+{
+"hash": "5b33901",
+"date": "2026-11-09",
+"subject": "test(drey): cover SVG parsing, inline pictures and copy",
+"type": "test",
+"scope": "drey",
+"why": ""
+},
+{
+"hash": "c2398ca",
+"date": "2026-11-09",
+"subject": "docs(drey): describe step 2 and the show_html tool call",
+"type": "docs",
+"scope": "drey",
+"why": ""
+},
+{
+"hash": "bc6bec2",
+"date": "2026-11-09",
+"subject": "feat(review): bring the change set into RSCore",
+"type": "feat",
+"scope": "review",
+"why": "Moves RedSquirrelChangeSet into RSCore/Review and its tests into RSCoreTests. Adds ChangeSetSection for bigger pages. Test code is no longer told no test reaches it, and only arguments the index knows as functions count as hand-overs."
+},
+{
+"hash": "7d28af5",
+"date": "2026-11-09",
+"subject": "feat(review): add change_set and put the change set into the review export and Copy for agent",
+"type": "feat",
+"scope": "review",
+"why": "change_set gives rs-changeset/1 to agents, rs and rs mcp. review_changes, the .rsreview.md file and the agent briefs carry a Change set section, and the review data carries its JSON."
+},
+{
+"hash": "1ad7919",
+"date": "2026-11-09",
+"subject": "feat(pr): show the change set as cards, checks and tests to run in the PR review",
+"type": "feat",
+"scope": "pr",
+"why": "One card per changed symbol with a change chip, file:line, callers and the signatures before and after; clicking opens its Atlas page. The change set's checks join To look at, and Tests to run sits in the side column."
+},
+{
+"hash": "e466a5e",
+"date": "2026-11-09",
+"subject": "feat(drey): show agents' HTML pages as cards with ui/show_html",
+"type": "feat",
+"scope": "drey",
+"why": "Builds Drey into the app with RedSquirrelTinyXml and the app's ImGui headers (REDSQUIRREL_WITH_DREY). Pictures load with ReadPictureFile as user textures, links open repository files or Atlas pages, and DreyImage holds a texture reference so a new texture draws once uploaded."
+},
+{
+"hash": "f31942a",
+"date": "2026-11-09",
+"subject": "docs(review): add the change set and HTML cards to the status, roadmap and UI checklist",
+"type": "docs",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "bdfa952",
+"date": "2026-11-09",
+"subject": "feat(search): cap text-search lines per file so busy files do not hide the rest",
+"type": "feat",
+"scope": "search",
+"why": "GrepRequest gets maxPerFile (0 = no limit); find_text uses 4, so 30 lines cover at least 8 files."
+},
+{
+"hash": "6f019e8",
+"date": "2026-11-09",
+"subject": "feat(meaning): show names that differ only in words not asked as one family card",
+"type": "feat",
+"scope": "meaning",
+"why": "The best name leads its family; the variants are listed on the card and in JSON, so the first cards show different families."
+},
+{
+"hash": "94fa582",
+"date": "2026-11-09",
+"subject": "test(meaning): count a card's variants in the eval",
+"type": "test",
+"scope": "meaning",
+"why": "Round 3 rises from 65/75 to 71/75 on llama.cpp and from 69/72 to 71/72 on RedSquirrel; overall from 262 to 272 of 277."
+},
+{
+"hash": "9ba7d44",
+"date": "2026-11-09",
+"subject": "fix(drey): draw SVG arrowheads for quoted marker urls, context colours and marker-start",
+"type": "fix",
+"scope": "drey",
+"why": "Quoted url('#id') references now resolve; context-stroke, currentColor or missing fills take the line's colour instead of black; fills on the marker element and marker-start arrows are drawn."
+},
+{
+"hash": "49791df",
+"date": "2026-11-09",
+"subject": "feat(chat): list a meaning card's family behind a +N chip",
+"type": "feat",
+"scope": "chat",
+"why": "A card that stands for names differing only in words not asked gets a chip with the count; it opens a wrapped list of the names, and each name opens its symbol page."
+},
+{
+"hash": "f07220e",
+"date": "2026-11-09",
+"subject": "docs: add the meaning-search result and the Drey arrow fix to the status and Drey notes",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "c801fe0",
+"date": "2026-11-09",
+"subject": "feat(views): keep variables and objects off views except the page of a function using them",
+"type": "feat",
+"scope": "views",
+"why": "Class pages and the class tree list methods only; the file outline lists classes and functions; the change set compares classes and callables; meaning cards leave variables out; search_symbols returns a variable only when asked for by its name."
+},
+{
+"hash": "f4153f1",
+"date": "2026-11-09",
+"subject": "feat(chat): count tokens per flow step and hand them out with the run's end",
+"type": "feat",
+"scope": "chat",
+"why": "NodeTokens per step (name, usage, model calls); Finished, Paused and Cancelled events carry them beside the total."
+},
+{
+"hash": "6ddb01d",
+"date": "2026-11-09",
+"subject": "feat(chat): run one question through a flow to its end without a UI",
+"type": "feat",
+"scope": "chat",
+"why": "RunChatOnce stops at an approval, a pause or the time limit, and gives the answer, steps, tokens and time as JSON or text."
+},
+{
+"hash": "619896b",
+"date": "2026-11-09",
+"subject": "feat(cli): add rs chat to run a flow with its model steps",
+"type": "feat",
+"scope": "cli",
+"why": "The app's models, parts and flows; read-only tools; refuses offline; --json for scripts and AnswerEval."
+},
+{
+"hash": "3dc4bb4",
+"date": "2026-11-09",
+"subject": "feat(mcp): hint read-only tools and limit what one host session may do",
+"type": "feat",
+"scope": "mcp",
+"why": "Tool annotations so hosts ask before changes; 25 changes a session, 120 calls a minute, results cut at 60,000 characters, oversized messages refused."
+},
+{
+"hash": "e2ce5cd",
+"date": "2026-11-09",
+"subject": "feat(chat): keep tokens per step in the run trace and show them in What it did",
+"type": "feat",
+"scope": "chat",
+"why": "The trace keeps the run's NodeTokens; the trace panel draws a Tokens per step table (in, out, cached, calls) with the run's total first."
+},
+{
+"hash": "ab51102",
+"date": "2026-11-09",
+"subject": "test(answereval): add the rs-chat variant",
+"type": "test",
+"scope": "answereval",
+"why": "Runs rs --json chat and reads the answer and the tokens from its JSON."
+},
+{
+"hash": "ba52342",
+"date": "2026-11-09",
+"subject": "docs: describe rs chat and the MCP session limits; mark the command sets and the per-step meter done",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "9c6509e",
+"date": "2026-11-09",
+"subject": "feat(chat): show the run's tokens on the reply and per step in What it did",
+"type": "feat",
+"scope": "chat",
+"why": "What it did loads the trace's tokens per step; the reply's footer gets a chip with the run's tokens and model calls, its tooltip listing the steps."
+},
+{
+"hash": "0dfa921",
+"date": "2026-11-09",
+"subject": "feat(ado): read Azure DevOps pull requests, threads, policies and the board without a model",
+"type": "feat",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "dcdf073",
+"date": "2026-11-09",
+"subject": "feat(ado): keep the last Azure DevOps sync per repository and refresh it in the background",
+"type": "feat",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "77df7a9",
+"date": "2026-11-09",
+"subject": "feat(ado): read Azure DevOps through a signed-in Edge WebView2 when its SDK is in third_party",
+"type": "feat",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "4f4b882",
+"date": "2026-11-09",
+"subject": "feat(ado): add ado_status, ado_pr, ado_item and ado_board for the app, rs and MCP",
+"type": "feat",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "3621836",
+"date": "2026-11-09",
+"subject": "test(ado): cover parsing, the sync, the store and the commands on recorded APACE replies",
+"type": "test",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "e4f79ef",
+"date": "2026-11-09",
+"subject": "feat(pr): show Azure DevOps merge readiness, comments, stories and the board in the PR panel",
+"type": "feat",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "c900ec8",
+"date": "2026-11-09",
+"subject": "feat(tour): add the Merge and Board pages on demo data to the tour",
+"type": "feat",
+"scope": "tour",
+"why": ""
+},
+{
+"hash": "3b31443",
+"date": "2026-11-09",
+"subject": "docs(ado): describe the Azure DevOps link, its sync modes and its safety rules",
+"type": "docs",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "d785dda",
+"date": "2026-11-09",
+"subject": "feat(ado): hold the Azure DevOps sync off while RedSquirrel is offline",
+"type": "feat",
+"scope": "ado",
+"why": "Offline means nothing leaves this PC, so the sync and its browser stay off whatever ado_sync says; the person's choice is kept and comes back once connected. The mode control waits greyed with a note."
+},
+{
+"hash": "ddfd7c2",
+"date": "2026-11-10",
+"subject": "feat(ado): work out the PR panel's badges, threads, diff markers, board and story links from the copy",
+"type": "feat",
+"scope": "ado",
+"why": "Initials, vote and thread states as ADO names them, policy kinds, active-first threads, markers per file and line, board columns with only-mine and priority order, a story's PRs and parent. Pure, tested on hand-made data and the demo copy."
+},
+{
+"hash": "579ea5c",
+"date": "2026-11-10",
+"subject": "feat(pr): draw the Merge, Board and story pages like Azure DevOps, with thread markers on the diff",
+"type": "feat",
+"scope": "pr",
+"why": "PR head with state, readiness and auto-complete chips; reviewer avatars with vote badges; policy rows by kind; thread cards with status pills, replies indented and show-resolved; work item cards with type colour; board columns with counts; a story page with description, acceptance criteria,..."
+},
+{
+"hash": "34b3afa",
+"date": "2026-11-10",
+"subject": "feat(review): add the Azure DevOps pull request to the review file and Copy for agent",
+"type": "feat",
+"scope": "review",
+"why": "From the stored copy only: the checklist, people's threads marked as data, and the linked stories."
+},
+{
+"hash": "57c2c9f",
+"date": "2026-11-10",
+"subject": "feat(testbench): integration test engine with suites, approvals, APACE steps and reports",
+"type": "feat",
+"scope": "testbench",
+"why": "Built and tested on Linux (11 tests); the MSVC build is still to run."
+},
+{
+"hash": "1f5e6d8",
+"date": "2026-11-10",
+"subject": "feat(test): add TestBench's test commands to rs, rs mcp and the app",
+"type": "feat",
+"scope": "test",
+"why": "test_list, test_history and test_stats read; test_import always saves a draft; test_approve and test_run are for a person only. rs mcp gets only test_list, test_stats and test_import; the app's agents get test_list and test_stats. Built when beta/TestBench is present."
+},
+{
+"hash": "7a6216c",
+"date": "2026-11-10",
+"subject": "feat(test): add the Tests window for suites, approvals, runs and statistics",
+"type": "feat",
+"scope": "test",
+"why": "Sessions, suites and tests with their trust; Approve and Run for a person; the last run's step log with its screenshots and report folder; statistics with pass rate, flaky, new failure and p95; the bench's environment shown read-only; the nightly schedule line to copy."
+},
+{
+"hash": "4bdda80",
+"date": "2026-11-10",
+"subject": "feat(pr): show the latest Windows check run for the branch's commit",
+"type": "feat",
+"scope": "pr",
+"why": "From TestBench's history: status, passed, failed and skipped, time, and each failure with its reason."
+},
+{
+"hash": "4eada4c",
+"date": "2026-11-10",
+"subject": "feat(test): turn test suites into flows and back, with shared sample suites and the format for agents",
+"type": "feat",
+"scope": "test",
+"why": "An imported suite gets a flow under Flows > Tests: a node per test holding its steps, a summary, a person's approval, then test_run and the report. test_from_flow makes the edited suite again as a draft. test_samples saves shared C++ checks (index, googletest), RedSquirrel's own tests and the..."
+},
+{
+"hash": "119a31a",
+"date": "2026-11-10",
+"subject": "feat(test): add samples, clipboard import and update-from-flow to the Tests window",
+"type": "feat",
+"scope": "test",
+"why": ""
+},
+{
+"hash": "bcea209",
+"date": "2026-11-10",
+"subject": "docs: add the Azure DevOps pages, TestBench and test flows to the status and UI checklist",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "6501377",
+"date": "2026-11-10",
+"subject": "fix(ui): include Drey's feed by its path in the Drey folder",
+"type": "fix",
+"scope": "ui",
+"why": "A fresh UI configure failed on it; the Drey target exports beta/Drey, so the header is Drey/DreyFeed.h."
+},
+{
+"hash": "9885ecd",
+"date": "2026-11-10",
+"subject": "fix(ui): rename two inner variables that hid outer ones (C4456)",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b72aa3b",
+"date": "2026-11-10",
+"subject": "feat(review): report declaration-only changes and say when the head is not checked out",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "276b33c",
+"date": "2026-11-10",
+"subject": "feat(chat): give family cards their whole family and let log questions reach more files",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "d0d4bee",
+"date": "2026-11-10",
+"subject": "fix(index): resolve calls through a variable whose class is also forward-declared",
+"type": "fix",
+"scope": "index",
+"why": "A header's 'class X;' and the class itself were counted as two classes named X, so a call through a variable of type X outside a class scope was dropped (callees of PrintHelp came back empty). They are one class; the meaning eval is 277/277 again."
+},
+{
+"hash": "544d853",
+"date": "2026-11-10",
+"subject": "feat(pr): show declaration changes, a not-checked-out banner and where callers come from",
+"type": "feat",
+"scope": "pr",
+"why": "'declaration changed · const added' as the card's chip with the prototypes before and after; a banner when the branch's head is not checked out; callers of removed or renamed symbols marked as from the checked-out tree."
+},
+{
+"hash": "142138c",
+"date": "2026-11-10",
+"subject": "feat(chat): count a meaning card's whole family and search the rest",
+"type": "feat",
+"scope": "chat",
+"why": "The chip counts the whole family; past the listed names, 'and N more' runs search_symbols on the family's words."
+},
+{
+"hash": "0aec2eb",
+"date": "2026-11-10",
+"subject": "fix(cli): say what is wrong with a pattern, a value or a parameter instead of answering nothing",
+"type": "fix",
+"scope": "cli",
+"why": "find_text says when a pattern is not an expression it reads (lookbehind) and searched the text as written; log refuses days=abc; read_code past a file's end gives its length; an unknown name=value is refused with the parameters it takes; --help and -h show help; choices are listed; whole-number..."
+},
+{
+"hash": "c6f77ce",
+"date": "2026-11-10",
+"subject": "docs(meaning): add the later eval runs and how a whole family counts",
+"type": "docs",
+"scope": "meaning",
+"why": ""
+},
+{
+"hash": "309d818",
+"date": "2026-11-10",
+"subject": "fix(test): make the cpp-index-checks sample load and check every sample through TestBench",
+"type": "fix",
+"scope": "test",
+"why": "TestBench reads expect as a regular expression before variables are filled in, so ${symbol} there failed and the suite was left out."
+},
+{
+"hash": "3a3ebf0",
+"date": "2026-11-10",
+"subject": "fix(ui): size change cards to their count and say 1 step, not 1 steps",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "2393703",
+"date": "2026-11-10",
+"subject": "feat(test): add an offline-check sample suite",
+"type": "feat",
+"scope": "test",
+"why": "Proves offline mode on any repository: the mode is offline, no model runs, Azure DevOps answers from the stored copy, questions and a review answer from the index."
+},
+{
+"hash": "9aa04de",
+"date": "2026-11-10",
+"subject": "feat(tour): walk the whole offline story: a question, the Azure DevOps story page, Tests, a test flow and an agent's page",
+"type": "feat",
+"scope": "tour",
+"why": "Earlier scenes' floating windows close first; the Tests window opens on a suite."
+},
+{
+"hash": "c4c2198",
+"date": "2026-11-10",
+"subject": "docs(guide): describe what offline mode does and how to check it",
+"type": "docs",
+"scope": "guide",
+"why": ""
+},
+{
+"hash": "a7e9451",
+"date": "2026-11-10",
+"subject": "feat(library): read Word, Markdown and text specs from document folders into the document index",
+"type": "feat",
+"scope": "library",
+"why": ""
+},
+{
+"hash": "cca6e87",
+"date": "2026-11-10",
+"subject": "feat(library): add libraries, library_read, specs_for and library_scan for the app, rs and agents",
+"type": "feat",
+"scope": "library",
+"why": ""
+},
+{
+"hash": "e93bf5d",
+"date": "2026-11-10",
+"subject": "test(library): cover zip, Word to Markdown, scans, cloud-only files and the commands",
+"type": "test",
+"scope": "library",
+"why": ""
+},
+{
+"hash": "92e01af",
+"date": "2026-11-10",
+"subject": "feat(review): check a branch against its story and draft its pull request without a model",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "0089b06",
+"date": "2026-11-10",
+"subject": "feat(review): add story_check and pr_draft for the app, rs and agents",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "bc0e7da",
+"date": "2026-11-10",
+"subject": "test(review): cover story numbers, requirement matching, drafts and the commands on a real branch",
+"type": "test",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "6eaae97",
+"date": "2026-11-10",
+"subject": "feat(review): share the story check JSON, ask it from the chat and give the demo story scope and criteria",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "f9ce2bf",
+"date": "2026-11-10",
+"subject": "feat(ui): story check card on the Merge page, PR description draft and the story on branch cards and chips",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "250c064",
+"date": "2026-11-10",
+"subject": "feat(tour): story check and PR description scenes",
+"type": "feat",
+"scope": "tour",
+"why": ""
+},
+{
+"hash": "006096b",
+"date": "2026-11-10",
+"subject": "docs(guide): story check and PR description offline",
+"type": "docs",
+"scope": "guide",
+"why": ""
+},
+{
+"hash": "45d4b1f",
+"date": "2026-11-10",
+"subject": "build(cmake): take ImGui, GLFW and SQLite from APACE next to the repository when third_party lacks them",
+"type": "build",
+"scope": "cmake",
+"why": ""
+},
+{
+"hash": "8074293",
+"date": "2026-11-10",
+"subject": "build(cmake): find the ImGui backends next to imgui.cpp, as in APACE's copy",
+"type": "build",
+"scope": "cmake",
+"why": ""
+},
+{
+"hash": "613ba27",
+"date": "2026-11-10",
+"subject": "build(cmake): add a top-level CMakeLists so the repository opens as one project",
+"type": "build",
+"scope": "cmake",
+"why": ""
+},
+{
+"hash": "714bf44",
+"date": "2026-11-10",
+"subject": "fix(testbench): guard Windows macros and read the environment with _dupenv_s for MSVC /WX",
+"type": "fix",
+"scope": "testbench",
+"why": ""
+},
+{
+"hash": "bf2535d",
+"date": "2026-11-10",
+"subject": "fix(atlas): read atlas_write's [id] lines without std::regex::multiline, which MSVC lacks",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "5167070",
+"date": "2026-11-10",
+"subject": "fix(chat): split the built-in phrasebook literal under MSVC's 16 KB limit",
+"type": "fix",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "e7dd5a6",
+"date": "2026-11-10",
+"subject": "fix(rscore): read the environment through ReadEnvironment instead of std::getenv for MSVC /WX",
+"type": "fix",
+"scope": "rscore",
+"why": ""
+},
+{
+"hash": "326c7a2",
+"date": "2026-11-10",
+"subject": "fix(tests): keep multi-line raw strings out of gtest macros and rename a shadowing loop variable for MSVC",
+"type": "fix",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "bd7ee6e",
+"date": "2026-11-10",
+"subject": "fix(navigator): open a folder with the Windows folder picker and keep the workspace panel out under its popup",
+"type": "fix",
+"scope": "navigator",
+"why": ""
+},
+{
+"hash": "d56d2b6",
+"date": "2026-11-10",
+"subject": "fix(chat): point the empty reader at Open a folder",
+"type": "fix",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "74c77db",
+"date": "2026-11-10",
+"subject": "feat(atlas): add a search page that lists every class, function and file matching",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "5aebfc0",
+"date": "2026-11-10",
+"subject": "fix(search): rank test code below the code it tests and skip ExternalLibraries",
+"type": "fix",
+"scope": "search",
+"why": ""
+},
+{
+"hash": "69c4e9f",
+"date": "2026-11-10",
+"subject": "fix(ui): centre icon-only buttons, keep the chat bar at the bottom, wrap popovers readably, clamp long cards, fit charts",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "77ae726",
+"date": "2026-11-10",
+"subject": "fix(atlas): open the search page, widen Export, name Continue cards, guide the Explorer, tidy flows on open",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "1a0086d",
+"date": "2026-11-10",
+"subject": "feat(build): add CMake presets and a script for standalone and with-APACE Visual Studio solutions",
+"type": "feat",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "c34e6ab",
+"date": "2026-11-10",
+"subject": "fix(index): look at a slow folder less often and log it once every ten minutes",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "9800498",
+"date": "2026-11-10",
+"subject": "fix(navigator): show a missing repository folder once, with Locate and Remove",
+"type": "fix",
+"scope": "navigator",
+"why": ""
+},
+{
+"hash": "bc80069",
+"date": "2026-11-10",
+"subject": "feat(app): show the version in the window title, Settings and rs --version",
+"type": "feat",
+"scope": "app",
+"why": ""
+},
+{
+"hash": "000a8b9",
+"date": "2026-11-10",
+"subject": "feat(ui): show Ask and the Atlas as separate full-width views, side by side as a View option",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "25054b9",
+"date": "2026-11-10",
+"subject": "fix(atlas): keep searches out of the recent pages' code cards",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "9c59ab5",
+"date": "2026-11-10",
+"subject": "feat(ado): read Azure DevOps once on Refresh, also with the sync off",
+"type": "feat",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "f637bf9",
+"date": "2026-11-10",
+"subject": "feat(pr): draw the PR, board and story pages with node pills",
+"type": "feat",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "8f14075",
+"date": "2026-11-10",
+"subject": "feat(ui): add the click-test runner (RedSquirrelApp --script) and smoke.rsui",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "14525e8",
+"date": "2026-11-10",
+"subject": "feat(testbench): add an app step that runs UI scripts",
+"type": "feat",
+"scope": "testbench",
+"why": ""
+},
+{
+"hash": "5231992",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.2",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "9d40e08",
+"date": "2026-11-10",
+"subject": "fix(chat): say indexing is still running instead of asking a half-written index",
+"type": "fix",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "b6d480f",
+"date": "2026-11-10",
+"subject": "fix(app): keep running when a frame throws, and log the error",
+"type": "fix",
+"scope": "app",
+"why": ""
+},
+{
+"hash": "747ed90",
+"date": "2026-11-10",
+"subject": "fix(index): show the step and its time after parsing instead of 0 of N files",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "bf57f26",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.3",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "0609be3",
+"date": "2026-11-10",
+"subject": "fix(tour): wait for a repository and its index, and close the PR draft between scenes",
+"type": "fix",
+"scope": "tour",
+"why": ""
+},
+{
+"hash": "5a2965b",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.4",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "0a765af",
+"date": "2026-11-10",
+"subject": "fix(ui): stop the white flash when a place is shown for the first time",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "967033a",
+"date": "2026-11-10",
+"subject": "fix(index): stop linking and saving on Stop, and log how long each step takes",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "4e0a780",
+"date": "2026-11-10",
+"subject": "fix(chat): answer while calls are linked, and show the indexing state at the top",
+"type": "fix",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "e4668a4",
+"date": "2026-11-10",
+"subject": "fix(workspace): keep the panel open while its switch is clicked",
+"type": "fix",
+"scope": "workspace",
+"why": ""
+},
+{
+"hash": "5d56b32",
+"date": "2026-11-10",
+"subject": "feat(screenshots): add an on/off switch and cancel waiting shots from the lens",
+"type": "feat",
+"scope": "screenshots",
+"why": ""
+},
+{
+"hash": "e7dc167",
+"date": "2026-11-10",
+"subject": "fix(atlas): scroll the page over figures, zoom with Ctrl, wrap the file cards",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "29580b3",
+"date": "2026-11-10",
+"subject": "fix(markdown): read :::mermaid wiki blocks as fenced blocks",
+"type": "fix",
+"scope": "markdown",
+"why": ""
+},
+{
+"hash": "c4d0fdd",
+"date": "2026-11-10",
+"subject": "fix(memory): show saved index answers as cards and give the card editor one frame",
+"type": "fix",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "d8c0188",
+"date": "2026-11-10",
+"subject": "fix(chat): keep the Keep-as button live with an empty box",
+"type": "fix",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "860b134",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.5",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "e3e1f25",
+"date": "2026-11-10",
+"subject": "perf(index): link common names without ranking hundreds of candidates per call",
+"type": "perf",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "51bbb10",
+"date": "2026-11-10",
+"subject": "perf(index): save links in parts so the app can write between them",
+"type": "perf",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "cb99761",
+"date": "2026-11-10",
+"subject": "fix(index): skip an unreadable entry instead of ending the folder walk",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "946e551",
+"date": "2026-11-10",
+"subject": "fix(build): forget library paths that no longer exist after a folder rename",
+"type": "fix",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "61f4f8b",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.6",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "4af42b9",
+"date": "2026-11-10",
+"subject": "feat(pr): show your and the team's pull requests as lanes in the PR side bar",
+"type": "feat",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "dff6997",
+"date": "2026-11-10",
+"subject": "test(ui): add pr.rsui and its TestBench suite for the PR place",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "62d1c86",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.7",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "5dfc915",
+"date": "2026-11-10",
+"subject": "docs(apace): add the master file for working between the workstation, the laptop and APACE",
+"type": "docs",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "b811321",
+"date": "2026-11-10",
+"subject": "docs(apace): add the Test Editor design with how it fits TestBench and the flows",
+"type": "docs",
+"scope": "apace",
+"why": ""
+},
+{
+"hash": "8cb9b19",
+"date": "2026-11-10",
+"subject": "feat(ui): place rail, sessions with tab groups, Activity drawer, PR Home, My PRs and Reviews",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6992df9",
+"date": "2026-11-10",
+"subject": "feat(tests): Tests place with static checks, reports and exports; squirrel badge; tree only in Code",
+"type": "feat",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "e7826c3",
+"date": "2026-11-10",
+"subject": "feat(ui): side bar serves the place: tree in Code, chats in Ask",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "655d70b",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.8",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "3c51772",
+"date": "2026-11-10",
+"subject": "feat(flow): add logic, loop, counter, wait and note nodes with loop-aware visit limits",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "d9186d4",
+"date": "2026-11-10",
+"subject": "feat(flow): add prompt, classify, extract, summarize, command and script nodes",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "9c12599",
+"date": "2026-11-10",
+"subject": "feat(testbench): run existing APACE processes with app start and stop, logs by time stamp, dashcam and axis trace",
+"type": "feat",
+"scope": "testbench",
+"why": ""
+},
+{
+"hash": "b94b4d2",
+"date": "2026-11-10",
+"subject": "feat(data): keep user data in crash-safe files with schemas, rs schema and report import",
+"type": "feat",
+"scope": "data",
+"why": ""
+},
+{
+"hash": "0b8b75b",
+"date": "2026-11-10",
+"subject": "feat(ui): Code sections, Ask context panel, settings pages, integration editor, PR checks, data export and import",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "153bcb0",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.9",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "60034b8",
+"date": "2026-11-10",
+"subject": "feat(chat): show a tools button and the / hint so commands can be found and run",
+"type": "feat",
+"scope": "chat",
+"why": ""
+},
+{
+"hash": "5bff260",
+"date": "2026-11-10",
+"subject": "feat(memory): show how every request is put together on the Memory page",
+"type": "feat",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "de06e24",
+"date": "2026-11-10",
+"subject": "fix(index): report linking progress about every 100 files",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "806d266",
+"date": "2026-11-10",
+"subject": "fix(ui): keep errors in RedSquirrel's windows from reaching the host's frame",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "978e4e2",
+"date": "2026-11-10",
+"subject": "fix(ui): stop the walkthrough reading past its last step",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "15d8801",
+"date": "2026-11-10",
+"subject": "feat(pr): PR context packets with Small and Full depth, delivery by MCP, prompt or context file, flow palette groups and test processes",
+"type": "feat",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "b65291a",
+"date": "2026-11-10",
+"subject": "chore(release): 0.9.10",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "afacaf2",
+"date": "2026-11-11",
+"subject": "docs: add the current status and the 0.9.9 and 0.9.10 rows of the merge file",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "e2bc06d",
+"date": "2026-11-11",
+"subject": "feat(ui): stable action ids behind the buttons with ui_actions, ui_do, ui_state and ui_wait_for, and a full panel tour",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "2952b73",
+"date": "2026-11-11",
+"subject": "feat(testbench): run a single step and check the",
+"type": "feat",
+"scope": "testbench",
+"why": ""
+},
+{
+"hash": "c000878",
+"date": "2026-11-11",
+"subject": "feat(flow): add Test, APACE and Human nodes",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "cd77f89",
+"date": "2026-11-11",
+"subject": "feat(flow): add the flow_draft command",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "86a3754",
+"date": "2026-11-11",
+"subject": "docs(flow): regenerate the node schema with the new nodes",
+"type": "docs",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "1ea7bfc",
+"date": "2026-11-11",
+"subject": "feat(ui): rail from the top of the window with a grey tint; no Home button in the header",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "042fcaf",
+"date": "2026-11-11",
+"subject": "feat(gear): add GEAR walk format, writer, reader and gear commands",
+"type": "feat",
+"scope": "gear",
+"why": ""
+},
+{
+"hash": "e2a13f6",
+"date": "2026-11-11",
+"subject": "feat(testbench): add combined run summary and ADO logging lines to rstest run",
+"type": "feat",
+"scope": "testbench",
+"why": ""
+},
+{
+"hash": "b542f82",
+"date": "2026-11-11",
+"subject": "feat(gear): add GEAR recorder and its test to the UI tree",
+"type": "feat",
+"scope": "gear",
+"why": ""
+},
+{
+"hash": "d8ae877",
+"date": "2026-11-11",
+"subject": "test(stability): cover declared settings and linking progress",
+"type": "test",
+"scope": "stability",
+"why": ""
+},
+{
+"hash": "5cef5fc",
+"date": "2026-11-11",
+"subject": "feat(flow): one canvas for tests and flows with a run view (states, link values, breakpoints, step, dry run) and PR GatherContext as a node",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "dceb742",
+"date": "2026-11-11",
+"subject": "docs: record the MCP licence and RS Guard decision",
+"type": "docs",
+"scope": "-",
+"why": ""
+},
+{
+"hash": "ddaf2bb",
+"date": "2026-11-11",
+"subject": "fix(flow): run_flow on the shared runner, framed new flows, saved editor runs, real Sim asserts, switches through actions",
+"type": "fix",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "4b0c406",
+"date": "2026-11-11",
+"subject": "feat(sessions): keep links in the session's tab group",
+"type": "feat",
+"scope": "sessions",
+"why": "A file or symbol the session's change did not touch opens as the global page in the same group, with a grey Global chip on its tab. A Global page of something a session changed shows a banner (Changed in !1174 · N findings · Open in !1174) that switches the session on purpose. Chats remember the..."
+},
+{
+"hash": "95e35e6",
+"date": "2026-11-11",
+"subject": "feat(code): add a context rail shared by the Code view and the PR diff",
+"type": "feat",
+"scope": "code",
+"why": "GUI_RedSquirrelCodeOverlays draws gutter marks on lines with findings and a rail beside the open file or symbol: findings from the last static run or checked on demand, callers and tests reaching it from the index, the story criterion in a PR session, and Open in diff / Open at tip between the..."
+},
+{
+"hash": "cb93640",
+"date": "2026-11-11",
+"subject": "feat(ask): list chats by session and day",
+"type": "feat",
+"scope": "ask",
+"why": "The Ask side bar groups chats under their session (Global first, then each session with its colour dot, foldable) and within one by day: Today, Yesterday, then the date. Chats with no session kept stay under Global. Adds the ask.chat.open action and the ask state (open chat, its session, chats..."
+},
+{
+"hash": "33ed6c1",
+"date": "2026-11-11",
+"subject": "test(ui): cover session links, the context rail and chats by session",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "216dfce",
+"date": "2026-11-11",
+"subject": "fix(sessions): match changed symbols exactly and keep every chat's session",
+"type": "fix",
+"scope": "sessions",
+"why": "A qualified symbol counts as changed only by its exact name (or as the class of a changed method); a suffix match is left to pages keyed by a short name, so common names like Run no longer show a false Changed in. The chat learns the active session every frame, not only when drawn; flow runs..."
+},
+{
+"hash": "a88bc03",
+"date": "2026-11-11",
+"subject": "fix(code): check files off the UI thread and key the rail caches by repository",
+"type": "fix",
+"scope": "code",
+"why": "Check this file runs on a worker with a checking state and refuses files over 1 MB. Results are kept per repository and file, dropped when the folder changes or the file is edited. A run counts a missing file as clean only when it covered this repository to the end; LastRun also sees a run that..."
+},
+{
+"hash": "a647c3f",
+"date": "2026-11-11",
+"subject": "fix(ask): group chats by their local day",
+"type": "fix",
+"scope": "ask",
+"why": "Stored times are UTC: they are turned into the local date and time once, for the day headers and the time on each chat, and yesterday is found by the calendar. A chat without a readable time gets no header. The chats' sessions are read once per refresh."
+},
+{
+"hash": "a281e56",
+"date": "2026-11-11",
+"subject": "fix(ui): keep Open a folder in view in the workspace list",
+"type": "fix",
+"scope": "ui",
+"why": "The repositories scroll in a list of their own, sized from the panel's full height, so the foot stays put while the panel opens, however many folders the workspace has."
+},
+{
+"hash": "9037cd8",
+"date": "2026-11-11",
+"subject": "feat(tasks): add task hub with a shared background pool",
+"type": "feat",
+"scope": "tasks",
+"why": ""
+},
+{
+"hash": "12e9617",
+"date": "2026-11-11",
+"subject": "feat(index): emit change events and list index runs in the task hub",
+"type": "feat",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "ad5308f",
+"date": "2026-11-11",
+"subject": "feat(tasks): list flow runs, Azure DevOps sync and git fetch in the task hub",
+"type": "feat",
+"scope": "tasks",
+"why": ""
+},
+{
+"hash": "7494f80",
+"date": "2026-11-11",
+"subject": "feat(review): add rules for the static checks",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "d17a502",
+"date": "2026-11-11",
+"subject": "feat(review): keep a static baseline per branch",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "d8eeca5",
+"date": "2026-11-11",
+"subject": "fix(code): count a whole-repository run by its scope label",
+"type": "fix",
+"scope": "code",
+"why": "Runs over the repository are labelled \"Repository <name>\"; the rail only took the bare word, so a clean file was never known as clean."
+},
+{
+"hash": "6bcf98f",
+"date": "2026-11-11",
+"subject": "feat(activity): list background work from the task hub",
+"type": "feat",
+"scope": "activity",
+"why": "The Activity drawer and the status chip read TaskHub::Snapshot(): each task with its progress, last message, Open and Stop, Pause / Resume and Stop all for the pool, and the hub's history. Settings › Performance (threads, priority, history, pause while APACE is busy) configures the hub as soon..."
+},
+{
+"hash": "37de14f",
+"date": "2026-11-11",
+"subject": "feat(checks): follow the merged rules in Tests and the PR checks",
+"type": "feat",
+"scope": "checks",
+"why": "The level, the checks list and the runs use the RuleSet of built-in, team (.redsquirrel/rules.json) and personal rules; Tests › Static lists where the rules come from and the notes (ignored loosening, a bad pattern, a damaged file). Severity comes from FindingSeverity and the run's checkInfo...."
+},
+{
+"hash": "333286b",
+"date": "2026-11-11",
+"subject": "feat(checks): save a baseline and compare runs with it",
+"type": "feat",
+"scope": "checks",
+"why": "Tests › Static gets Save as baseline for a whole-repository run that finished and an All / New / Fixed / Unchanged filter (All, and nothing new on screen, while there is no baseline). The PR checks load the base branch's baseline (else the branch's own) and can show only findings new against it...."
+},
+{
+"hash": "cca891c",
+"date": "2026-11-11",
+"subject": "feat(atlas): refresh the pages an index run changed",
+"type": "feat",
+"scope": "atlas",
+"why": "The Atlas subscribes to IndexService change events (queued from the index thread, taken on the UI thread) and drops only the pages of the changed files and symbols, plus the overview and module pages when files came or went or calls were linked again; open code tabs of those files read them..."
+},
+{
+"hash": "81199c4",
+"date": "2026-11-11",
+"subject": "test(ui): cover the task hub, rules and the baseline",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "b1e7922",
+"date": "2026-11-11",
+"subject": "fix(review): keep moved findings unchanged and key findings at run time",
+"type": "fix",
+"scope": "review",
+"why": "A finding left over after the exact key match pairs with a baseline entry by its key without the path when that pairing is unique on both sides, so a renamed or moved file stays unchanged instead of all new and all fixed. StaticRun keeps the keys taken when the run read the files;..."
+},
+{
+"hash": "8979faf",
+"date": "2026-11-11",
+"subject": "fix(checks): free runs stopped while queued and drop them on a repository switch",
+"type": "fix",
+"scope": "checks",
+"why": "Running asks the hub whether the task is still queued or going on, so a run stopped before it started no longer leaves dead buttons or a wait on the way out. A run belongs to a generation that moves on with a repository switch, so the old repository's run is neither shown nor compared. A stopped..."
+},
+{
+"hash": "ab05ed9",
+"date": "2026-11-11",
+"subject": "fix(activity): take the hub's state once per frame",
+"type": "fix",
+"scope": "activity",
+"why": "The chip, the drawer, its history and the ui state share one snapshot, taken again only when the frame moved on and the hub changed."
+},
+{
+"hash": "2d7cd43",
+"date": "2026-11-11",
+"subject": "fix(atlas): refresh only what a change touches and reload code tabs safely",
+"type": "fix",
+"scope": "atlas",
+"why": "A relinked call graph refreshes the overview, module and find pages, not every page. A code tab asked to reload while it loads reads the file again once the first answer is in; removed files are not read again."
+},
+{
+"hash": "f681342",
+"date": "2026-11-11",
+"subject": "style(theme): mockup corner radii and dark palette",
+"type": "style",
+"scope": "theme",
+"why": "Buttons and fields use 8 px corners, code-name pills 6 px; chips stay capsules as in the mockups. Dark tokens now use the mockup greys, copper accent and state colours. Sizes and paddings are unchanged."
+},
+{
+"hash": "ac0060a",
+"date": "2026-11-11",
+"subject": "feat(atlas): lay out the overview and module pages as dashboards",
+"type": "feat",
+"scope": "atlas",
+"why": "The overview opens with number tiles (files, classes, modules, findings, changes in 30 days with a weekly spark), a module map sized by files and tinted by recent changes, entry points, hotspots (changes weighted by the last Survey's findings) and recent commits. A module page gets its own..."
+},
+{
+"hash": "8e10196",
+"date": "2026-11-11",
+"subject": "feat(ask): answer offline questions with a compact Atlas card",
+"type": "feat",
+"scope": "ask",
+"why": "One builder in the core (BuildAnswerCard) makes the card for a symbol, file or module, its layer chosen by kind: a small function is its code and where; a function its signature, purpose, callers and calls with confidence, tests and findings; a class its family, overrides, members and users; a..."
+},
+{
+"hash": "f9dd6e9",
+"date": "2026-11-11",
+"subject": "feat(chat): a rounded-square send button with clear states",
+"type": "feat",
+"scope": "chat",
+"why": "The composer's send button is an 8 px rounded square in the accent with an arrow up drawn as lines: muted while the box is empty, lighter on hover, darker when pressed, and a stop square in the error tone while an answer is written. The composer card takes the 12 px corner of the design."
+},
+{
+"hash": "d10f74c",
+"date": "2026-11-11",
+"subject": "feat(pr): PR Home with tiles and two lists",
+"type": "feat",
+"scope": "pr",
+"why": "PR Home follows the design: a title with where the pull requests come from, four tiles (waiting for your review, yours open, branches ready to become a PR, reviews built), then what waits for your review and your own work side by side, each row with its dot, title, a muted line and its buttons...."
+},
+{
+"hash": "f448487",
+"date": "2026-11-11",
+"subject": "style(rail): a cleaner squirrel badge with a state dot",
+"type": "style",
+"scope": "rail",
+"why": "The Activity badge is a 30 px neutral dark disc with the squirrel's head; the state is a small dot at its bottom right cut out of the rail (idle green, working accent with a thin turning arc, waiting amber, failed red), centred on whole pixels so it stays crisp at 1x and 2x, light and dark...."
+},
+{
+"hash": "8e47576",
+"date": "2026-11-11",
+"subject": "test(ui): cover the dashboard layouts, answer cards and PR Home",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "cb499dd",
+"date": "2026-11-11",
+"subject": "feat(review): cite the team document a rule enforces",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "a4fe370",
+"date": "2026-11-11",
+"subject": "feat(review): add include, banned-api and file-header rules",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "217474a",
+"date": "2026-11-11",
+"subject": "feat(review): check pull request and commit metadata against rules",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "c5dae1e",
+"date": "2026-11-11",
+"subject": "feat(review): add guideline cards, tag-picked packet card and review checklist",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "67a789d",
+"date": "2026-11-11",
+"subject": "docs(rules): explain the team rules file and draft cards from wiki pages",
+"type": "docs",
+"scope": "rules",
+"why": ""
+},
+{
+"hash": "65102f7",
+"date": "2026-11-11",
+"subject": "fix(index): let a /**/ in the middle of a glob match no folder",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "8ac794e",
+"date": "2026-11-11",
+"subject": "fix(review): read git ranges the same way whatever the git settings",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "39834ce",
+"date": "2026-11-11",
+"subject": "fix(cli): fail prcheck when its report cannot be written",
+"type": "fix",
+"scope": "cli",
+"why": ""
+},
+{
+"hash": "e79dc9b",
+"date": "2026-11-11",
+"subject": "fix(review): never overwrite or trip on a damaged rules or checklist file",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "e92186d",
+"date": "2026-11-11",
+"subject": "fix(review): refuse runaway patterns, leave members out of banned-api, order includes per #if branch",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "8115df6",
+"date": "2026-11-11",
+"subject": "fix(tools): skip front matter, track fences and keep nested context in the guidelines draft",
+"type": "fix",
+"scope": "tools",
+"why": ""
+},
+{
+"hash": "362b183",
+"date": "2026-11-11",
+"subject": "docs(rules): describe globs, git reading and the tightened rules",
+"type": "docs",
+"scope": "rules",
+"why": ""
+},
+{
+"hash": "4a30a50",
+"date": "2026-11-11",
+"subject": "feat(tests): show rule sources and kinds, and check commits under PR & commit",
+"type": "feat",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "37b609b",
+"date": "2026-11-11",
+"subject": "feat(pr): add PR hygiene and the guideline checklist beside the checks",
+"type": "feat",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "22da64f",
+"date": "2026-11-11",
+"subject": "feat(pr): pick the guideline tags of the packet's Guidelines card",
+"type": "feat",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "2f9e654",
+"date": "2026-11-11",
+"subject": "feat(code): cite the rule's source under findings on the context rail",
+"type": "feat",
+"scope": "code",
+"why": ""
+},
+{
+"hash": "49556f5",
+"date": "2026-11-11",
+"subject": "test(ui): add the guidelines click script and its example repository",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "339cb76",
+"date": "2026-11-11",
+"subject": "fix(ui): open a rule source only for http(s) and after a confirm",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "6183874",
+"date": "2026-11-11",
+"subject": "fix(tests): run PR & commit on the task hub and reset it per repository",
+"type": "fix",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "2619154",
+"date": "2026-11-11",
+"subject": "fix(pr): drop stale results, re-run hygiene once the PR is known, keep the checklist per branch",
+"type": "fix",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "07669d7",
+"date": "2026-11-11",
+"subject": "fix(pr): read the packet's guideline tags only when a rules file changed",
+"type": "fix",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "96f5aeb",
+"date": "2026-11-11",
+"subject": "feat(flow): run parallel branches, catch failed steps and record loop rounds",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "6d864d8",
+"date": "2026-11-11",
+"subject": "feat(review): run the static checks as a command for flows",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "1338b5c",
+"date": "2026-11-11",
+"subject": "feat(flow): import and export flows as one line and lint them",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "86e4bd4",
+"date": "2026-11-11",
+"subject": "feat(review): build prompts from reusable parts with token budgets",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "0096703",
+"date": "2026-11-11",
+"subject": "feat(flow): add a beta preset library with tester feedback",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "370a19b",
+"date": "2026-11-11",
+"subject": "fix(flow): stop runs on unfinished joins and never catch unknown steps",
+"type": "fix",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "6078acc",
+"date": "2026-11-11",
+"subject": "fix(review): give the changed code its budget first and check parts files",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "bd48f85",
+"date": "2026-11-11",
+"subject": "fix(flow): read presets safely and lint sub-flows and approvals per path",
+"type": "fix",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "86863d8",
+"date": "2026-11-11",
+"subject": "fix(flow): report what the one-line export cannot hold",
+"type": "fix",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "34a7ebd",
+"date": "2026-11-11",
+"subject": "fix(flow): copy the presets next to rs on every build",
+"type": "fix",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "100417e",
+"date": "2026-11-11",
+"subject": "feat(flow): import the flow pack as ready, future or rejected presets",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "0d64e75",
+"date": "2026-11-11",
+"subject": "feat(data): export the feedback files with the settings",
+"type": "feat",
+"scope": "data",
+"why": "Settings › Your data › Export now copies, next to the settings file, the flow preset ratings and notes (flow-feedback.json) and the PR review checklist (pr-checklist.json) when they exist. A file naming a key, token or password anywhere is left out and said so. A test checks the files written..."
+},
+{
+"hash": "7c89e14",
+"date": "2026-11-11",
+"subject": "chore(beta): add a cmd script that builds and zips the Windows beta",
+"type": "chore",
+"scope": "beta",
+"why": "Builds x64 Release with the existing preset, stages the app, rs.exe, any DLLs, the C++ runtime and docs/beta, lists the contents, and refuses to zip when the stage holds team files, databases, UserData, logs, test cases or debug symbols, a word from the local private word list, or something that..."
+},
+{
+"hash": "80b94ee",
+"date": "2026-11-11",
+"subject": "docs(beta): add a one-page quick start",
+"type": "docs",
+"scope": "beta",
+"why": ""
+},
+{
+"hash": "d51933a",
+"date": "2026-11-11",
+"subject": "fix(beta): invent the demo data and let a build leave it out",
+"type": "fix",
+"scope": "beta",
+"why": "The recorded Azure DevOps demo now has invented people, organisation, ids, titles, branches and code names; the integration sample suites and two help texts no longer name internal classes, people or paths. The CMake option REDSQUIRREL_DEMO_DATA (on by default) compiles the recorded demo and the..."
+},
+{
+"hash": "cf9fb92",
+"date": "2026-11-11",
+"subject": "fix(atlas): count eight weeks of history and keep pages small",
+"type": "fix",
+"scope": "atlas",
+"why": "The history read the newest 300 commits, so a busy repository filled the 30-day count and faked growth on the weekly line: it now reads the last eight weeks (capped at 5000, shown as at least N when capped) and the newest six commits apart. git runs with core.quotepath off so non-ASCII paths..."
+},
+{
+"hash": "d60134d",
+"date": "2026-11-11",
+"subject": "fix(ask): answer cards that count tests right and never break an answer",
+"type": "fix",
+"scope": "ask",
+"why": "Callers and tests are asked apart with their true counts, so many callers no longer hide a test. The definition lookup prefers the resolved name, escapes LIKE wildcards and orders deterministically; only a defined function is a small one. Module cards skip git. Choices appear only for one name..."
+},
+{
+"hash": "541d0c6",
+"date": "2026-11-11",
+"subject": "fix(pr): show where PR Home's pull requests come from",
+"type": "fix",
+"scope": "pr",
+"why": "The chip reads the real source: Recorded data for the demo, Azure DevOps (amber when the last sync failed) or offline. Row buttons are measured with the style's padding and widths stay at least 1 px."
+},
+{
+"hash": "894cc24",
+"date": "2026-11-11",
+"subject": "feat(rail): use the drawn squirrel badge picture",
+"type": "feat",
+"scope": "rail",
+"why": "The rail badge is the designed picture (Assets/Images/RedSquirrelBadge.svg), rasterized without its status dot at 32, 64 and 128 px by tools/badge_png.py and compiled in; the size follows the framebuffer scale. The state dot is drawn in the picture's cut-out in the theme's colours (idle green,..."
+},
+{
+"hash": "afb3a11",
+"date": "2026-11-11",
+"subject": "fix(msvc): read REDSQUIRREL_PRESETS through ReadEnvironment instead of std::getenv",
+"type": "fix",
+"scope": "msvc",
+"why": ""
+},
+{
+"hash": "84d778c",
+"date": "2026-11-11",
+"subject": "fix(msvc): open the user data file with _wfopen_s",
+"type": "fix",
+"scope": "msvc",
+"why": ""
+},
+{
+"hash": "1a880d7",
+"date": "2026-11-11",
+"subject": "fix(msvc): close the rules file before the tests delete its folder",
+"type": "fix",
+"scope": "msvc",
+"why": ""
+},
+{
+"hash": "b69fdcf",
+"date": "2026-11-11",
+"subject": "fix(flow): show the main palette groups without scrolling, test steps first in test mode",
+"type": "fix",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "54bc6c9",
+"date": "2026-11-11",
+"subject": "feat(index): reuse an older compatible index in a new build",
+"type": "feat",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "f65faf5",
+"date": "2026-11-11",
+"subject": "fix(index): run index runs on the TaskHub and write in short parts",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "6aa180d",
+"date": "2026-11-11",
+"subject": "feat(index): export and import a team index pack",
+"type": "feat",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "b3296e3",
+"date": "2026-11-11",
+"subject": "feat(atlas): give sessions own pages only for what they changed",
+"type": "feat",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "dff000a",
+"date": "2026-11-11",
+"subject": "fix(ui): keep the panels responsive while indexing, add packs and session pages",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "26c252e",
+"date": "2026-11-11",
+"subject": "test(index): cover quick reads during link saves, packs, versions and sessions",
+"type": "test",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "54f3934",
+"date": "2026-11-11",
+"subject": "fix(ui): fit text inside its box and use one text size hierarchy",
+"type": "fix",
+"scope": "ui",
+"why": "One helper (DrawFittedText, FittedText, FitToWidth in the widgets) measures once with a cache, cuts at a character boundary with an ellipsis, clips to the box and shows the whole text on hover; a debug count reports any text drawn wider than its box. Tiles, the module map (name and numbers, the..."
+},
+{
+"hash": "3fbfaab",
+"date": "2026-11-11",
+"subject": "fix(repos): lay out the repository card and its foot cleanly",
+"type": "fix",
+"scope": "repos",
+"why": "The loaded repository's name and state share the row (the state takes at most half), the open card is tall enough for its line and buttons, Stop sits at the right of the progress words with the bar under both, the foot's buttons stack when they would not fit side by side, and the Update all at..."
+},
+{
+"hash": "36fc65f",
+"date": "2026-11-11",
+"subject": "fix(markdown): give code cards a header and say when a diagram is not drawn",
+"type": "fix",
+"scope": "markdown",
+"why": "A code block's header names it on the left and puts Copy at the right edge with room between. Mermaid flowcharts stay drawn; other Mermaid diagrams show their source under \"Mermaid diagram · diagram preview not available\"."
+},
+{
+"hash": "e9281fb",
+"date": "2026-11-11",
+"subject": "fix(storage): time the busy wait by the clock and let a thread set it shorter",
+"type": "fix",
+"scope": "storage",
+"why": ""
+},
+{
+"hash": "cd9a08a",
+"date": "2026-11-11",
+"subject": "fix(core): make Stop wait for background jobs that use the stores",
+"type": "fix",
+"scope": "core",
+"why": ""
+},
+{
+"hash": "d4296c6",
+"date": "2026-11-11",
+"subject": "fix(index): pack only parsed facts, cap and hash packs, confirm imports",
+"type": "fix",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "0a2f0eb",
+"date": "2026-11-11",
+"subject": "fix(atlas): match session symbols exactly, check git reads, own renamed paths",
+"type": "fix",
+"scope": "atlas",
+"why": ""
+},
+{
+"hash": "72476a3",
+"date": "2026-11-11",
+"subject": "fix(ui): keep UI database waits short and drop session pages of an old head",
+"type": "fix",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "2d9b2cd",
+"date": "2026-11-11",
+"subject": "test(index): cover busy budget, stop holds, pack filters and session renames",
+"type": "test",
+"scope": "index",
+"why": ""
+},
+{
+"hash": "923ee27",
+"date": "2026-11-11",
+"subject": "fix(tests): read a column name that carries its unit in the sample machine",
+"type": "fix",
+"scope": "tests",
+"why": "A Target of \"row.target mm\" kept the text \"target mm\" as the position, so MoveAbs X within tolerance failed in every simulated run. The column name is now the part before the first blank."
+},
+{
+"hash": "0b4da77",
+"date": "2026-11-11",
+"subject": "fix(flow): copy the presets next to the app on every build",
+"type": "fix",
+"scope": "flow",
+"why": "The library looks in the program's folder first; until now only rs had a presets folder beside it, so a copied app fell back to the source tree or found none."
+},
+{
+"hash": "eb78c3e",
+"date": "2026-11-11",
+"subject": "feat(flows): add the Flow library page with presets by section, feedback and a PR preset picker",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "d1caf54",
+"date": "2026-11-11",
+"subject": "feat(flows): scroll and pan the flow canvas in Flows and Tests › Integration",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "9fa4576",
+"date": "2026-11-11",
+"subject": "feat(code): give a folder its own summary instead of a file read",
+"type": "feat",
+"scope": "code",
+"why": ""
+},
+{
+"hash": "561bb56",
+"date": "2026-11-11",
+"subject": "fix(code): read the repository root's folder summary too",
+"type": "fix",
+"scope": "code",
+"why": ""
+},
+{
+"hash": "18a4882",
+"date": "2026-11-11",
+"subject": "feat(flows): open Flows on a card library with a preview sheet, the editor as its own page",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "397f150",
+"date": "2026-11-11",
+"subject": "feat(home): make Home a static start page with an Offline explanation; flow.scroll and code.open actions",
+"type": "feat",
+"scope": "home",
+"why": ""
+},
+{
+"hash": "7dd8b5c",
+"date": "2026-11-11",
+"subject": "feat(git): replay a branch onto the latest master step by step",
+"type": "feat",
+"scope": "git",
+"why": "BranchReplay checks the working tree, fetches, makes and verifies a backup branch, lists the own commits with skip suggestions (same patch, maybe squashed, add/revert pairs) and groups, starts a new branch at the remote main branch, cherry-picks in groups and stops on conflicts with..."
+},
+{
+"hash": "bce091b",
+"date": "2026-11-11",
+"subject": "feat(git): run the branch replay steps as commands with a per-repository setup",
+"type": "feat",
+"scope": "git",
+"why": "replay_* commands (area git) share the replay's state through the git folder; writes are Approve, the fetch is Change, nothing pushes. The setup comes from .redsquirrel/replay.json or UserData/replay.json (schema kind replay)."
+},
+{
+"hash": "73454c4",
+"date": "2026-11-11",
+"subject": "feat(flows): add the Replay branch presets, guided and with setup",
+"type": "feat",
+"scope": "flows",
+"why": "Plain steps with a person at the two judgment points (what to skip, each conflict) and an approval before anything writes; the setup preset applies conflict rules, runs build and tests, and leaves a step a connected model may take over to propose skips."
+},
+{
+"hash": "4e9ee48",
+"date": "2026-11-11",
+"subject": "docs(workflows): describe replaying a branch onto the latest master",
+"type": "docs",
+"scope": "workflows",
+"why": ""
+},
+{
+"hash": "14453de",
+"date": "2026-11-11",
+"subject": "perf(git): read the replay's commits and their files in one git log",
+"type": "perf",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "f15ec5d",
+"date": "2026-11-11",
+"subject": "feat(review): find the base from the upstream, origin/HEAD and the main branch names",
+"type": "feat",
+"scope": "review",
+"why": "FindBaseCandidates lists the upstream (unless it is the branch itself on the server), origin/HEAD, then main, master and develop on origin and locally, each with its merge-base and commit count; PickBase takes the first one with commits. ReadGitRange uses it instead of asking for a range."
+},
+{
+"hash": "0fb5946",
+"date": "2026-11-11",
+"subject": "feat(git): find the replay's main branch when there is no setup",
+"type": "feat",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "cba68e8",
+"date": "2026-11-11",
+"subject": "feat(git): read the overview, history, commits and branches for the Git place",
+"type": "feat",
+"scope": "git",
+"why": "Read-only git with argument lists; DeleteBackupBranch removes only a local backup/ branch that is not checked out and not the backup of a replay under way."
+},
+{
+"hash": "3539ccf",
+"date": "2026-11-11",
+"subject": "feat(git): show remotes without credentials and fetch with plain errors",
+"type": "feat",
+"scope": "git",
+"why": "FetchRemote runs git fetch as a child process that a cancel stops, never prompts on a terminal, and turns git's errors into what to do (authentication needed: run a fetch once in your terminal)."
+},
+{
+"hash": "f572f67",
+"date": "2026-11-11",
+"subject": "feat(git): add the Update branch page with its steps, skip form and conflict view",
+"type": "feat",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "83d57e7",
+"date": "2026-11-11",
+"subject": "feat(git): add the Git place with overview, connections, update branch, PR & commit, history and branches",
+"type": "feat",
+"scope": "git",
+"why": "Git sits on the rail between PR and Tests. PR & commit moves there from Tests (its engine stays; tests.pr.* and tests.tab pr still work) with a base dropdown fed by the upstream, origin/HEAD and the main branch names. Reading runs freely on the task hub; deleting a local backup branch and every..."
+},
+{
+"hash": "573d79f",
+"date": "2026-11-11",
+"subject": "test(ui): click through the Git place and Update branch on a fixture with a moved master",
+"type": "test",
+"scope": "ui",
+"why": "git.rsui and replay.rsui run on tests/ui/fixtures/replay_repo.sh; guidelines.rsui and actions.rsui follow PR & commit to the Git place; the workflow doc names the new place."
+},
+{
+"hash": "0c0beb6",
+"date": "2026-11-11",
+"subject": "fix(git): number a second backup made the same day instead of refusing it",
+"type": "fix",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "45fe651",
+"date": "2026-11-11",
+"subject": "test(ui): copy the replay steps through their action, the chip is above the waiting step",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "9a67ee8",
+"date": "2026-11-11",
+"subject": "fix(build): copy the flow presets after the app builds instead of in a separate target",
+"type": "fix",
+"scope": "build",
+"why": ""
+}
+]
