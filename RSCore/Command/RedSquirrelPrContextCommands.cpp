@@ -15,8 +15,10 @@
 #include "RedSquirrelPrContext.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
+#include "RedSquirrelRules.h"
 #include "RedSquirrelStaticChecks.h"
 #include "RedSquirrelStoryCheck.h"
+#include "RedSquirrelUserData.h"
 
 namespace redsquirrel
 {
@@ -80,10 +82,16 @@ namespace redsquirrel
 		};
 	}
 
-	std::string ChecksMarkdown(const std::filesystem::path& root, const std::string& branch, int level,
-		const std::vector<std::pair<std::string, std::string>>& filesWithPatch)
+	RuleSet CommandRules(const std::filesystem::path& root)
 	{
-		const std::vector<std::string> checks = StaticChecksUpTo(level);
+		UserDataStore& store = UserDataStore::Instance();
+		return LoadRules(root, store.IsOpen() ? store.Folder() : std::filesystem::path());
+	}
+
+	std::string ChecksMarkdown(const std::filesystem::path& root, const std::string& branch, int level,
+		const std::vector<std::pair<std::string, std::string>>& filesWithPatch, const RuleSet* rules)
+	{
+		const std::vector<std::string> checks = rules != nullptr ? rules->ChecksUpTo(level) : StaticChecksUpTo(level);
 		std::string text;
 		int number = 0;
 		for (const auto& [path, patch] : filesWithPatch)
@@ -92,7 +100,7 @@ namespace redsquirrel
 			if (source.empty())
 				continue;
 			const std::vector<std::pair<int, int>> changed = ChangedLines(patch, path);
-			for (const StaticFinding& finding : CheckSource(path, source, checks))
+			for (const StaticFinding& finding : CheckSource(path, source, checks, rules))
 			{
 				const int last = (std::max)(finding.line, finding.endLine);
 				bool onChangedLine = false;
@@ -101,8 +109,10 @@ namespace redsquirrel
 				if (!onChangedLine)
 					continue;
 				const StaticCheck* check = FindStaticCheck(finding.check);
+				const std::string cited = finding.citation.Label();
 				text += std::to_string(++number) + ". `" + finding.path + ":" + std::to_string(finding.line) + "` **" + (check ? check->name : finding.check) + "** ("
-					+ (check ? check->severity : std::string("note")) + "): " + finding.message + (finding.symbol.empty() ? "" : " In `" + finding.symbol + "`.") + "\n";
+					+ FindingSeverity(finding) + "): " + finding.message + (finding.symbol.empty() ? "" : " In `" + finding.symbol + "`.")
+					+ (cited.empty() ? "" : " Source: " + cited + ".") + "\n";
 			}
 		}
 		if (text.empty())
@@ -266,7 +276,8 @@ namespace redsquirrel
 				}
 				const std::string pullRequestText = pullRequest != nullptr ? ado::MergeViewToMarkdown(*pullRequest).substr(0, 12000) : std::string();
 				const std::string guidelines = sources.guidelines ? sources.guidelines() : std::string();
-				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks);
+				const RuleSet rules = CommandRules(sources.root);
+				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks, &rules);
 
 				const PrFlow& flow = *flowFound;
 				const std::vector<PacketCard> cards = OrderCards(flow, story, pullRequestText, ChangesMarkdown(files), PrContextMarkdown(context), checks, guidelines);

@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelRuleCitation.h"
+
 namespace redsquirrel
 {
 	// The rules the static checks follow. Three layers, merged in this order: the built-in catalogue (what RedSquirrel
@@ -15,6 +17,8 @@ namespace redsquirrel
 	//            (long-function: lines, complexity: decision points, deep-nesting: blocks, many-parameters, large-file: lines)
 	//   pattern  a regular expression tried on every line of the files matching a glob, with the message to show
 	//   naming   a regular expression the names of one kind of symbol (function, class, struct, enum, member, namespace) must match
+	// Every rule may name its "source" ({doc, section, url}): the team document it enforces. Findings, reports and the
+	// packet's Checks card carry it, so a finding says "Style guide §3.2" instead of only the rule id.
 	// The team may mark a rule "locked": the person's file can then only make it stricter (a higher severity, a lower limit,
 	// an earlier level); turning it off or loosening it is ignored and said in RuleSet::notes.
 	enum class RuleKind { Static, Pattern, Naming };
@@ -35,7 +39,8 @@ namespace redsquirrel
 		std::string files = "**/*";   // pattern: the files, as a glob
 		std::string symbol;           // naming: "function", "class", "struct", "enum", "member" or "namespace"
 		std::string message;          // pattern and naming: shown for a finding; empty: a standard text
-		RuleSource source = RuleSource::Default;
+		RuleSource source = RuleSource::Default;   // the layer it came from (not the "source" of the file: that is citation)
+		RuleCitation citation;        // "source" in the file: the team document and section the rule enforces
 	};
 
 	struct RuleSet

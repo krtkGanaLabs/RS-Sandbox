@@ -95,6 +95,8 @@ namespace redsquirrel
 			if (object.contains("options") && object["options"].is_object() && object["options"].contains("limit") &&
 				object["options"]["limit"].is_number_integer())
 				rule.limit = object["options"]["limit"].get<int>();
+			if (object.contains("source"))
+				rule.citation = RuleCitation::FromJson(object["source"]);
 			if (object.contains("kind") && object["kind"].is_string())
 			{
 				bool known = false;
@@ -209,6 +211,10 @@ namespace redsquirrel
 			problems.push_back("The level must be 0 to 3.");
 		if (!KnownSeverity(rule.severity))
 			problems.push_back("The severity must be error, warning or note.");
+		if (!rule.citation.Empty() && rule.citation.doc.empty())
+			problems.push_back("The source needs a doc (the document's name).");
+		if (rule.citation.url.find_first_of(" \t\r\n") != std::string::npos)
+			problems.push_back("The source url cannot contain spaces or line breaks.");
 		if (rule.kind == RuleKind::Static)
 		{
 			const std::string& check = rule.check.empty() ? rule.id : rule.check;
@@ -342,6 +348,8 @@ namespace redsquirrel
 				{ "enabled", rule.enabled }, { "kind", RuleKindName(rule.kind) } };
 			if (rule.locked)
 				object["locked"] = true;
+			if (!rule.citation.Empty())
+				object["source"] = rule.citation.ToJson();
 			if (rule.kind == RuleKind::Static)
 			{
 				if (!rule.check.empty() && rule.check != rule.id)

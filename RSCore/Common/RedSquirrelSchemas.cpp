@@ -139,7 +139,7 @@ namespace redsquirrel
 		const char* const kRulesSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/rules.schema.json",
-	"x-rs-version": 1,
+	"x-rs-version": 2,
 	"title": "RedSquirrel static check rules",
 	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked.",
 	"type": "object",
@@ -168,8 +168,21 @@ namespace redsquirrel
 					"pattern": { "type": "string", "description": "pattern: a regular expression (ECMAScript) tried on each line. naming: the whole name must match it." },
 					"files": { "type": "string", "description": "pattern: a glob, \"**/*.cpp\"." },
 					"symbol": { "enum": ["function", "class", "struct", "enum", "member", "namespace"], "description": "naming: which names." },
-					"message": { "type": "string" }
+					"message": { "type": "string" },
+					"source": { "$ref": "#/$defs/source" }
 				}
+			}
+		}
+	},
+	"$defs": {
+		"source": {
+			"description": "The team document the rule enforces; findings and reports cite it as \"<doc> §<section>\". A plain string is taken as the doc.",
+			"type": ["object", "string"],
+			"required": ["doc"],
+			"properties": {
+				"doc": { "type": "string", "description": "The document's name, \"Style guide\"." },
+				"section": { "type": "string", "description": "The section, \"3.2\"." },
+				"url": { "type": "string", "description": "A link to the page or heading; SARIF reports give it as helpUri." }
 			}
 		}
 	}
@@ -332,7 +345,7 @@ namespace redsquirrel
 		const char* const kStaticReportSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/static-report.schema.json",
-	"x-rs-version": 2,
+	"x-rs-version": 3,
 	"title": "RedSquirrel static check report",
 	"description": "One run of the static checks: Reports/<repository>/static-*.json, Tests › Static › Export JSON, rs static --format json. Opened again under Tests › Reports.",
 	"type": "object",
@@ -361,7 +374,8 @@ namespace redsquirrel
 					"end": { "type": "integer", "minimum": 0 },
 					"symbol": { "type": "string" },
 					"message": { "type": "string" },
-					"severity": { "enum": ["error", "warning", "note"], "description": "Only when the rules used changed it from the check's own." }
+					"severity": { "enum": ["error", "warning", "note"], "description": "Only when the rules used changed it from the check's own." },
+					"source": { "$ref": "#/$defs/source", "description": "Only when the rule names a source: the team document it enforces." }
 				}
 			}
 		},
@@ -373,9 +387,17 @@ namespace redsquirrel
 				"required": ["id", "severity"],
 				"properties": {
 					"id": { "type": "string" }, "name": { "type": "string" }, "category": { "type": "string" }, "level": { "type": "integer" },
-					"severity": { "enum": ["error", "warning", "note"] }, "why": { "type": "string" }
+					"severity": { "enum": ["error", "warning", "note"] }, "why": { "type": "string" },
+					"source": { "$ref": "#/$defs/source" }
 				}
 			}
+		}
+	},
+	"$defs": {
+		"source": {
+			"type": "object",
+			"required": ["doc"],
+			"properties": { "doc": { "type": "string" }, "section": { "type": "string" }, "url": { "type": "string" } }
 		}
 	}
 })rs";

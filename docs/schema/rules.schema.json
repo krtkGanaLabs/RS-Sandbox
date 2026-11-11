@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/rules.schema.json",
-	"x-rs-version": 1,
+	"x-rs-version": 2,
 	"title": "RedSquirrel static check rules",
 	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked.",
 	"type": "object",
@@ -30,8 +30,21 @@
 					"pattern": { "type": "string", "description": "pattern: a regular expression (ECMAScript) tried on each line. naming: the whole name must match it." },
 					"files": { "type": "string", "description": "pattern: a glob, \"**/*.cpp\"." },
 					"symbol": { "enum": ["function", "class", "struct", "enum", "member", "namespace"], "description": "naming: which names." },
-					"message": { "type": "string" }
+					"message": { "type": "string" },
+					"source": { "$ref": "#/$defs/source" }
 				}
+			}
+		}
+	},
+	"$defs": {
+		"source": {
+			"description": "The team document the rule enforces; findings and reports cite it as \"<doc> §<section>\". A plain string is taken as the doc.",
+			"type": ["object", "string"],
+			"required": ["doc"],
+			"properties": {
+				"doc": { "type": "string", "description": "The document's name, \"Style guide\"." },
+				"section": { "type": "string", "description": "The section, \"3.2\"." },
+				"url": { "type": "string", "description": "A link to the page or heading; SARIF reports give it as helpUri." }
 			}
 		}
 	}

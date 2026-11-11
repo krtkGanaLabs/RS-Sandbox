@@ -28,7 +28,14 @@ namespace redsquirrel
 	// The text is the packet as Markdown; the data is the packet JSON (schema "packet").
 	void AddPrContextCommands(CommandRegistry& registry, const PrContextSources& sources);
 
-	// The checks card: the findings of the changed lines at a level, as the My PRs Checks page copies them.
+	struct RuleSet;
+
+	// The checks card: the findings of the changed lines at a level, as the My PRs Checks page copies them. With rules,
+	// their limits, severities and own rules apply, and a finding names the rule's source ("Style guide §3.2").
 	std::string ChecksMarkdown(const std::filesystem::path& root, const std::string& branch, int level,
-		const std::vector<std::pair<std::string, std::string>>& filesWithPatch);
+		const std::vector<std::pair<std::string, std::string>>& filesWithPatch, const RuleSet* rules = nullptr);
+
+	// The rules a command uses: the built-in ones, the team's file of the repository, and the person's file when the
+	// app's UserData is open (the app and rs open it; a test that does not gets the team's file only).
+	RuleSet CommandRules(const std::filesystem::path& root);
 }

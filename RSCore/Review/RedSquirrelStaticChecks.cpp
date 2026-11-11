@@ -449,6 +449,20 @@ namespace redsquirrel
 			return FindStaticCheck(id);
 		}
 
+		// "Style guide §3.2" as a Markdown link when the source has a url.
+		std::string CitationMarkdown(const RuleCitation& citation)
+		{
+			const std::string label = citation.Label().empty() ? citation.url : citation.Label();
+			return (citation.url.empty() ? label : "[" + label + "](" + citation.url + ")");
+		}
+
+		std::string CitationHtml(const RuleCitation& citation)
+		{
+			const std::string label = Escape(citation.Label().empty() ? citation.url : citation.Label());
+			const bool linkable = citation.url.rfind("http://", 0) == 0 || citation.url.rfind("https://", 0) == 0 || citation.url.rfind("file:", 0) == 0;
+			return (linkable ? "<a href=\"" + Escape(citation.url) + "\">" + label + "</a>" : label);
+		}
+
 		std::vector<StaticCheck> ReportChecks(const StaticRun& run)
 		{
 			std::vector<StaticCheck> checks = StaticCatalogue();
@@ -517,6 +531,17 @@ namespace redsquirrel
 			if (customChecks.size() < 512)   // a safety cap; the reports carry their own copy of this
 				customChecks.push_back(check);
 		}
+	}
+
+	const RuleCitation* CheckCitation(const StaticRun& run, const std::string& checkId)
+	{
+		const auto found = run.citations.find(checkId);
+		if (found != run.citations.end() && !found->second.Empty())
+			return &found->second;
+		for (const StaticFinding& finding : run.findings)
+			if (finding.check == checkId && !finding.citation.Empty())
+				return &finding.citation;
+		return nullptr;
 	}
 
 	std::string FindingSeverity(const StaticFinding& finding)
@@ -655,6 +680,8 @@ namespace redsquirrel
 				const StaticCheck* check = FindStaticCheck(finding.check);
 				if (rule != nullptr && (rule->kind != RuleKind::Static || check == nullptr || check->severity != rule->severity))   // the team's own rules always carry theirs
 					finding.severity = rule->severity;
+				if (rule != nullptr)
+					finding.citation = rule->citation;
 			}
 		std::stable_sort(findings.begin(), findings.end(), [](const StaticFinding& a, const StaticFinding& b) { return a.line < b.line; });
 		return findings;
@@ -683,6 +710,8 @@ namespace redsquirrel
 				info.severity = rule->severity;
 				info.level = rule->level;
 				run.checkInfo.push_back(info);
+				if (!rule->citation.Empty())
+					run.citations[id] = rule->citation;
 			}
 		}
 		const auto start = std::chrono::steady_clock::now();
@@ -732,6 +761,8 @@ namespace redsquirrel
 			if (!counts.count(check.id))
 				continue;
 			out << "\n## " << check.name << "\n\n" << check.why << "\n\n";
+			if (const RuleCitation* citation = CheckCitation(run, check.id))
+				out << "Source: " << CitationMarkdown(*citation) << "\n\n";
 			for (const StaticFinding& finding : run.findings)
 				if (finding.check == check.id)
 					out << "- `" << finding.path << ":" << finding.line << "`" << (finding.symbol.empty() ? "" : " in `" + finding.symbol + "`") << ": " << finding.message << "\n";
@@ -772,7 +803,9 @@ namespace redsquirrel
 		{
 			if (!counts.count(check.id))
 				continue;
-			out << "<h2 class=\"" << check.severity << "\">" << Escape(check.name) << " · " << counts.at(check.id) << "</h2><p class=\"m\">" << Escape(check.why) << "</p><ul>";
+			const RuleCitation* citation = CheckCitation(run, check.id);
+			out << "<h2 class=\"" << check.severity << "\">" << Escape(check.name) << " · " << counts.at(check.id) << "</h2><p class=\"m\">" << Escape(check.why)
+				<< (citation != nullptr ? " · Source: " + CitationHtml(*citation) : std::string()) << "</p><ul>";
 			for (const StaticFinding& finding : run.findings)
 				if (finding.check == check.id)
 					out << "<li><code>" << Escape(finding.path) << ":" << finding.line << "</code> " << (finding.symbol.empty() ? "" : "in <code>" + Escape(finding.symbol) + "</code> ")
@@ -788,14 +821,30 @@ namespace redsquirrel
 		Json rules = Json::array();
 		for (const std::string& id : run.checks)
 			if (const StaticCheck* check = RunCheck(run, id))
-				rules.push_back({ { "id", check->id }, { "name", check->name }, { "shortDescription", { { "text", check->name } } },
+			{
+				Json rule = { { "id", check->id }, { "name", check->name }, { "shortDescription", { { "text", check->name } } },
 					{ "fullDescription", { { "text", check->why } } }, { "defaultConfiguration", { { "level", check->severity } } },
-					{ "properties", { { "category", check->category }, { "level", "L" + std::to_string(check->level) } } } });
+					{ "properties", { { "category", check->category }, { "level", "L" + std::to_string(check->level) } } } };
+				// The team document the rule enforces: helpUri is what Visual Studio and VS Code open from the Error List.
+				if (const RuleCitation* citation = CheckCitation(run, id))
+				{
+					if (!citation->url.empty())
+						rule["helpUri"] = citation->url;
+					rule["help"] = { { "text", "Source: " + (citation->Label().empty() ? citation->url : citation->Label()) } };
+					rule["properties"]["source"] = citation->ToJson();
+				}
+				rules.push_back(rule);
+			}
 		Json results = Json::array();
 		for (const StaticFinding& finding : run.findings)
-			results.push_back({ { "ruleId", finding.check }, { "level", FindingSeverity(finding) }, { "message", { { "text", finding.message } } },
+		{
+			Json result = { { "ruleId", finding.check }, { "level", FindingSeverity(finding) }, { "message", { { "text", finding.message } } },
 				{ "locations", Json::array({ { { "physicalLocation", { { "artifactLocation", { { "uri", finding.path }, { "uriBaseId", "SRCROOT" } } },
-					{ "region", { { "startLine", finding.line }, { "endLine", (std::max)(finding.line, finding.endLine) } } } } } } }) } });
+					{ "region", { { "startLine", finding.line }, { "endLine", (std::max)(finding.line, finding.endLine) } } } } } } }) } };
+			if (!finding.citation.Empty())
+				result["properties"] = { { "source", finding.citation.Label() } };
+			results.push_back(result);
+		}
 		std::string rootUri = "file:///" + fs::path(run.root).generic_string();
 		if (rootUri.rfind("file:////", 0) == 0)
 			rootUri.erase(7, 1);
@@ -856,12 +905,22 @@ namespace redsquirrel
 			findings.push_back({ { "check", finding.check }, { "path", finding.path }, { "line", finding.line }, { "end", finding.endLine },
 				{ "symbol", finding.symbol }, { "message", finding.message } });
 		for (std::size_t index = 0; index < run.findings.size(); ++index)
+		{
 			if (!run.findings[index].severity.empty())
 				findings[index]["severity"] = run.findings[index].severity;
+			if (!run.findings[index].citation.Empty())
+				findings[index]["source"] = run.findings[index].citation.ToJson();
+		}
 		Json info = Json::array();
 		for (const StaticCheck& check : run.checkInfo)
-			info.push_back({ { "id", check.id }, { "name", check.name }, { "category", check.category }, { "level", check.level },
-				{ "severity", check.severity }, { "why", check.why } });
+		{
+			Json entry = { { "id", check.id }, { "name", check.name }, { "category", check.category }, { "level", check.level },
+				{ "severity", check.severity }, { "why", check.why } };
+			const auto citation = run.citations.find(check.id);
+			if (citation != run.citations.end() && !citation->second.Empty())
+				entry["source"] = citation->second.ToJson();
+			info.push_back(entry);
+		}
 		// Names its schema, so an agent or a script knows what it holds (rs schema get static-report).
 		Json json = { { "$schema", "rs-schema/static-report.schema.json" }, { "version", 1 }, { "kind", "static" }, { "scope", run.scope }, { "root", run.root }, { "started", run.started }, { "seconds", run.seconds },
 			{ "files", run.files }, { "lines", run.lines }, { "cancelled", run.cancelled }, { "checks", run.checks }, { "findings", findings } };
@@ -885,11 +944,23 @@ namespace redsquirrel
 		run.cancelled = json.value("cancelled", false);
 		run.checks = json.value("checks", std::vector<std::string>());
 		for (const Json& finding : json.value("findings", Json::array()))
+		{
 			run.findings.push_back({ finding.value("check", std::string()), finding.value("path", std::string()), finding.value("line", 0), finding.value("end", 0),
 				finding.value("symbol", std::string()), finding.value("message", std::string()), finding.value("severity", std::string()) });
+			if (finding.contains("source"))
+				run.findings.back().citation = RuleCitation::FromJson(finding["source"]);
+		}
 		for (const Json& check : json.value("checkInfo", Json::array()))
+		{
 			run.checkInfo.push_back({ check.value("id", std::string()), check.value("name", std::string()), check.value("category", std::string()),
 				check.value("level", 1), check.value("severity", std::string("note")), check.value("why", std::string()) });
+			if (check.contains("source"))
+			{
+				const RuleCitation citation = RuleCitation::FromJson(check["source"]);
+				if (!citation.Empty())
+					run.citations[run.checkInfo.back().id] = citation;
+			}
+		}
 		return true;
 	}
 

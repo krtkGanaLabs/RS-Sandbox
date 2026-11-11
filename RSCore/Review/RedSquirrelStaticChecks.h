@@ -1,9 +1,11 @@
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "RedSquirrelRuleCitation.h"
 #include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
@@ -40,6 +42,7 @@ namespace redsquirrel
 		std::string symbol;      // the function or class it is in, when known
 		std::string message;
 		std::string severity;    // set when a rule changed it from the catalogue's (or for a rule of the team's own); empty: the catalogue's
+		RuleCitation citation;   // the rule's source ("Style guide §3.2"), when the rules used name one
 	};
 
 	struct StaticRun
@@ -53,6 +56,7 @@ namespace redsquirrel
 		bool cancelled = false;
 		std::vector<std::string> checks;   // the ids that ran
 		std::vector<StaticCheck> checkInfo;   // how each ran check was named and rated by the rules used (empty: the catalogue's); reports read this
+		std::map<std::string, RuleCitation> citations;   // by check id: the source the rules used name for it; reports cite it
 		std::vector<StaticFinding> findings;
 		// FindingKeys of the findings, taken from the files when the run read them (StartStaticChecksTask fills it), so a
 		// baseline saved or compared later does not read a working tree that changed meanwhile. Empty: worked out then.
@@ -64,6 +68,8 @@ namespace redsquirrel
 	// The catalogue's check, or a rule of the team's own that RegisterRuleChecks announced (category "Rules").
 	const StaticCheck* FindStaticCheck(const std::string& id);
 	void RegisterRuleChecks(const std::vector<StaticCheck>& checks);   // pattern and naming rules, so reports can name them
+	// The source a run's check cites: the run's own, else the first finding of that check that carries one; null when none.
+	const RuleCitation* CheckCitation(const StaticRun& run, const std::string& checkId);
 	// The severity a finding is shown with: its own when a rule set one, else its check's.
 	std::string FindingSeverity(const StaticFinding& finding);
 	// The ids of the checks at or below a level (L1 runs L0 and L1).
