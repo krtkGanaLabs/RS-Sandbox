@@ -92,6 +92,10 @@ namespace redsquirrel
 		bool finished = false;
 	};
 
+	// How long the calling thread waits for another connection's write lock before its statement fails as busy (default
+	// 10 s). The UI thread sets a short one, so a frame shows "busy" instead of hanging behind a long write.
+	void SetBusyBudgetForThisThread(std::chrono::milliseconds budget);
+
 	// A long write cut into short transactions, so the other writers (the chat, the settings, the Atlas) wait a moment
 	// instead of minutes. Call Boundary between two whole units (a file's rows): it commits once the open part has run
 	// past the budget and begins the next one. What is not committed rolls back when this goes out of scope.

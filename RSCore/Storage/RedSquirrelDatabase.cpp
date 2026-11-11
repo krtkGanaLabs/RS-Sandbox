@@ -28,12 +28,21 @@ namespace redsquirrel
 			return (Ticks() - lastBusyTicks.load() < 30);
 		}
 
+		// How long this thread waits for another connection's write lock: 10 s, or what SetBusyBudgetForThisThread said
+		// (the UI thread asks for less, so a frame never hangs on a long write; it gets "busy" and tries again).
+		thread_local std::chrono::milliseconds busyBudget{ 10000 };
+		thread_local std::chrono::steady_clock::time_point busySince;
+
 		// SQLite's busy timeout sleeps longer and longer (up to 100 ms a try) and so misses the short gaps between the
-		// parts of a long write; this one tries every 2 ms, for 10 s like before.
+		// parts of a long write; this one tries every 2 ms. Timed by the clock, not by tries: a 2 ms sleep lasts up to
+		// 15.6 ms on Windows.
 		int RetrySoon(void*, int count)
 		{
 			lastBusyTicks = Ticks();
-			if (count >= 5000)
+			const auto now = std::chrono::steady_clock::now();
+			if (count == 0)
+				busySince = now;
+			if (now - busySince >= busyBudget)
 				return 0;
 			std::this_thread::sleep_for(std::chrono::milliseconds(2));
 			return 1;
@@ -41,6 +50,8 @@ namespace redsquirrel
 
 		std::string Message(sqlite3* connection, std::string_view context)
 		{
+			if (connection != nullptr && (sqlite3_errcode(connection) & 0xff) == SQLITE_BUSY)
+				return std::string(context) + ": the database is busy (another write is running); try again in a moment";
 			return std::string(context) + ": " + (connection ? sqlite3_errmsg(connection) : "out of memory");
 		}
 	}
@@ -234,6 +245,11 @@ namespace redsquirrel
 	{
 		connection.Execute("COMMIT");
 		finished = true;
+	}
+
+	void SetBusyBudgetForThisThread(std::chrono::milliseconds budget)
+	{
+		busyBudget = budget;
 	}
 
 	WriteParts::WriteParts(Connection& connection, std::chrono::milliseconds budget)
