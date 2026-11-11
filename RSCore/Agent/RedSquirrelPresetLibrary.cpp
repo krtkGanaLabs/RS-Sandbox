@@ -31,6 +31,34 @@ namespace redsquirrel
 	{
 		using Json = nlohmann::json;
 
+		// Fields of files people edit, read without throwing: a wrong type reads as missing.
+		std::string StringOf(const Json& item, const char* key, const std::string& fallback = std::string())
+		{
+			return (item.is_object() && item.contains(key) && item[key].is_string() ? item[key].get<std::string>() : fallback);
+		}
+
+		bool BoolOf(const Json& item, const char* key)
+		{
+			return (item.is_object() && item.contains(key) && item[key].is_boolean() && item[key].get<bool>());
+		}
+
+		int IntOf(const Json& item, const char* key)
+		{
+			return (item.is_object() && item.contains(key) && item[key].is_number_integer() ? static_cast<int>(item[key].get<long long>()) : 0);
+		}
+
+		// A preset file named by an index stays inside the index's folder: no absolute path, no "..".
+		bool InsideFolder(const std::string& relative)
+		{
+			const std::filesystem::path path = FromUtf8(relative);
+			if (relative.empty() || path.is_absolute() || path.has_root_name() || path.has_root_directory())
+				return false;
+			for (const std::filesystem::path& part : path)
+				if (part == "..")
+					return false;
+			return true;
+		}
+
 		const std::vector<std::string> kSectionOrder = { "PR", "Ask and Atlas", "Tests", "Code analysis", "Process" };
 
 		std::size_t SectionRank(const std::string& section)
@@ -87,22 +115,26 @@ namespace redsquirrel
 		{
 			std::vector<PresetEntry> entries;
 			const std::optional<Json> index = ReadJsonWithBackup(folder / "index.json");
-			if (index && index->value("presets", Json()).is_array())
+			if (index && index->is_object() && index->contains("presets") && (*index)["presets"].is_array())
 			{
 				for (const Json& item : (*index)["presets"])
 				{
 					PresetEntry entry;
-					entry.id = item.value("id", std::string());
-					entry.name = item.value("name", entry.id);
-					entry.section = item.value("section", std::string());
-					entry.purpose = item.value("purpose", std::string());
-					for (const Json& tag : item.value("tags", Json::array()))
-						if (tag.is_string())
-							entry.tags.push_back(tag.get<std::string>());
-					entry.stage = item.value("stage", std::string());
-					entry.dsl = item.value("dsl", std::string());
-					entry.needsModel = item.value("needsModel", false);
-					entry.file = folder / FromUtf8(item.value("file", std::string()));
+					entry.id = StringOf(item, "id");
+					entry.name = StringOf(item, "name", entry.id);
+					entry.section = StringOf(item, "section");
+					entry.purpose = StringOf(item, "purpose");
+					if (item.is_object() && item.contains("tags") && item["tags"].is_array())
+						for (const Json& tag : item["tags"])
+							if (tag.is_string())
+								entry.tags.push_back(tag.get<std::string>());
+					entry.stage = StringOf(item, "stage");
+					entry.dsl = StringOf(item, "dsl");
+					entry.needsModel = BoolOf(item, "needsModel");
+					const std::string relative = StringOf(item, "file");
+					if (!InsideFolder(relative))
+						continue;
+					entry.file = folder / FromUtf8(relative);
 					entry.team = team;
 					std::error_code error;
 					if (!entry.id.empty() && std::filesystem::is_regular_file(entry.file, error))
@@ -127,7 +159,7 @@ namespace redsquirrel
 			std::optional<Json> document = ReadJsonWithBackup(file);
 			if (!document || !document->is_object())
 				document = Json::object();
-			if (!(*document).value("presets", Json()).is_object())
+			if (!document->contains("presets") || !(*document)["presets"].is_object())
 				(*document)["presets"] = Json::object();
 			return *document;
 		}
@@ -214,7 +246,10 @@ namespace redsquirrel
 		std::vector<PresetEntry> merged;
 		for (std::size_t index = 0; index < folders.size(); ++index)
 		{
-			const bool team = index > 0 && folders[index].filename() == "presets" && folders[index].parent_path().filename() == "flows";
+			// A team folder is <repo>/.redsquirrel/flows/presets (as PresetFolders gives it); a shipped one is anything else.
+			const std::filesystem::path folder = folders[index].lexically_normal();
+			const std::filesystem::path name = folder.filename().empty() ? folder.parent_path() : folder;
+			const bool team = name.filename() == "presets" && name.parent_path().filename() == "flows" && name.parent_path().parent_path().filename() == ".redsquirrel";
 			for (PresetEntry& entry : ReadFolder(registry, folders[index], team))
 			{
 				const auto same = std::find_if(merged.begin(), merged.end(), [&](const PresetEntry& known) { return known.id == entry.id; });
@@ -297,7 +332,7 @@ namespace redsquirrel
 		if (!presets.contains(id) || !presets[id].is_object())
 			return std::nullopt;
 		const Json& item = presets[id];
-		return PresetFeedback{ item.value("rating", 0), item.value("note", std::string()), item.value("updated", std::string()) };
+		return PresetFeedback{ std::clamp(IntOf(item, "rating"), 0, 5), StringOf(item, "note"), StringOf(item, "updated") };
 	}
 
 	bool FlowPresetLibrary::SetFeedback(const std::string& id, int rating, const std::string& note, std::string& error)

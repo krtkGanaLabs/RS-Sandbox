@@ -1,6 +1,7 @@
 #include "RedSquirrelFlowLint.h"
 
 #include <algorithm>
+#include <functional>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -241,6 +242,49 @@ namespace redsquirrel
 			}
 		}
 
+		// Sub-flows: what they do counts as done by the Subflow step.
+		std::set<NodeId> changingSubflows;
+		for (const auto& node : flow.Nodes())
+		{
+			if (node->Type() != "NodeSubflow")
+				continue;
+			const std::string inner = node->Text("flow");
+			if (!options.loadFlow)
+			{
+				report.warnings.push_back(Quoted(*node) + " runs the flow " + inner + ", which was not checked");
+				continue;
+			}
+			std::vector<std::string> path = { flow.name };
+			std::function<void(const std::string&)> visit = [&](const std::string& name)
+			{
+				if (std::find(path.begin(), path.end(), name) != path.end() || path.size() > 4)
+				{
+					report.errors.push_back(Quoted(*node) + " leads back to " + name + ": sub-flows may not run themselves");
+					return;
+				}
+				const std::unique_ptr<FlowGraph> loaded = options.loadFlow(name);
+				if (!loaded)
+				{
+					report.errors.push_back(Quoted(*node) + " runs the flow " + name + ", which does not exist");
+					return;
+				}
+				path.push_back(name);
+				for (const auto& step : loaded->Nodes())
+				{
+					if (step->Type() == "NodeApproval" || step->Type() == "NodeAsk")
+						report.errors.push_back(Quoted(*node) + " runs " + name + ", which waits for a person; put the approval in this flow");
+					if (ChangesOrPosts(*step))
+						changingSubflows.insert(node->id);
+					if (step->NeedsModel())
+						report.needsModel.push_back(node->name + " > " + (step->name.empty() ? step->Type() : step->name));
+					if (step->Type() == "NodeSubflow")
+						visit(step->Text("flow"));
+				}
+				path.pop_back();
+			};
+			visit(inner);
+		}
+
 		// Posting and changing steps wait for a person.
 		std::set<NodeId> reached;
 		std::vector<NodeId> pending = { kStartNodeId };
@@ -253,7 +297,7 @@ namespace redsquirrel
 			const FlowNode* node = flow.Find(current);
 			if (node == nullptr || node->Type() == "NodeApproval")
 				continue;
-			if (ChangesOrPosts(*node))
+			if (ChangesOrPosts(*node) || changingSubflows.count(node->id) != 0)
 				report.errors.push_back(Quoted(*node) + (node->Posts() ? " posts" : " changes something") + " with no Approval before it");
 			for (const NodeLink& connection : node->connections)
 				pending.push_back(connection.target);
@@ -313,6 +357,7 @@ namespace redsquirrel
 			error = "\"flows\" is not a list";
 			return flows;
 		}
+		const auto string = [](const Json& item, const char* key) { return (item.contains(key) && item[key].is_string() ? item[key].get<std::string>() : std::string()); };
 		for (const Json& item : list)
 		{
 			if (!item.is_object() || !item.contains("dsl") || !item["dsl"].is_string())
@@ -321,12 +366,13 @@ namespace redsquirrel
 				continue;
 			}
 			std::vector<std::string> tags;
-			for (const Json& tag : item.value("tags", Json::array()))
-				if (tag.is_string())
-					tags.push_back(tag.get<std::string>());
-			const std::string description = item.value("description", item.value("purpose", std::string()));
-			flows.push_back(FromDslFields(registry, item["dsl"].get<std::string>(), item.value("id", std::string()), item.value("name", std::string()),
-				item.value("section", std::string()), description, tags, item.value("stage", std::string())));
+			if (item.contains("tags") && item["tags"].is_array())
+				for (const Json& tag : item["tags"])
+					if (tag.is_string())
+						tags.push_back(tag.get<std::string>());
+			const std::string description = !string(item, "description").empty() ? string(item, "description") : string(item, "purpose");
+			flows.push_back(FromDslFields(registry, item["dsl"].get<std::string>(), string(item, "id"), string(item, "name"), string(item, "section"),
+				description, tags, string(item, "stage")));
 		}
 		return flows;
 	}

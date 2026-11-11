@@ -1,6 +1,8 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -15,13 +17,18 @@ namespace redsquirrel
 	//  - typed values: every value a step reads ({{name}} in a setting, or a setting that names a value) is written by a
 	//    step before it or is a run input, and a step made from the catalog reads a kind it accepts;
 	//  - a step that posts or changes something (a pull request comment, a tool that changes the repository, a process on
-	//    the machine) has an Approval before it on every path from Start;
+	//    the machine, a sub-flow that does one of these) has an Approval before it on every path from Start. Paths count:
+	//    an Approval in one Parallel branch does not cover the other branches or the steps after the Join (at run time the
+	//    approval is one value of the run, so this check is what keeps such a flow out);
+	//  - a sub-flow exists, does not wait for a person and does not run itself;
 	//  - steps that need a model are listed, and the flow passes an offline dry run: it finishes, with those skipped.
 	struct LintOptions
 	{
 		std::set<std::string> runInputs = { "question", "branch", "base", "feedback" };
 		bool dryRun = true;
 		const FlowCatalog* catalog = nullptr;   // empty: the default one
+		// Sub-flows by name, so a Subflow step is checked for what its flow does; without it a Subflow is a warning.
+		std::function<std::unique_ptr<FlowGraph>(const std::string& name)> loadFlow;
 	};
 
 	struct LintReport
