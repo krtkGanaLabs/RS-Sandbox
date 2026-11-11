@@ -308,4 +308,11 @@ if(REDSQUIRREL_BUILD_TESTS)
     target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)
+
+    # GEAR recorder on a real ImGui frame without a window (not yet hooked into the app).
+    add_executable(RedSquirrelGearRecorderTests RedSquirrel/Logger/RedSquirrelGearRecorder.cpp RedSquirrel/Tests/RedSquirrelGearRecorderTests.cpp
+        "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" "${IMGUI_DIR}/imgui_tables.cpp" "${IMGUI_DIR}/imgui_widgets.cpp")
+    target_include_directories(RedSquirrelGearRecorderTests PRIVATE RedSquirrel/Logger "${IMGUI_DIR}")
+    target_link_libraries(RedSquirrelGearRecorderTests PRIVATE RSCore ${REDSQUIRREL_GTEST_LIBS})
+    add_test(NAME RedSquirrelGearRecorderTests COMMAND RedSquirrelGearRecorderTests)
 endif()
