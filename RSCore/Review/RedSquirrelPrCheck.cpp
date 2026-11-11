@@ -546,21 +546,40 @@ namespace redsquirrel
 		const std::string headCommit = Trimmed(Git(root, { "rev-parse", "--verify", "--quiet", head + "^{commit}" }, ok));
 		if (!ok)
 			return candidates;
+		const std::vector<std::string> mainNames = { "main", "master", "develop" };
+		std::vector<std::string> remotes;
+		{
+			std::istringstream lines(Git(root, { "remote" }, ok));
+			for (std::string remote; std::getline(lines, remote);)
+				if (!Trimmed(remote).empty())
+					remotes.push_back(Trimmed(remote));
+		}
 		std::vector<std::pair<std::string, std::string>> names;   // name, why
+		std::vector<std::string> remoteHeads;
+		for (const std::string& remote : remotes)
+		{
+			// Each remote's HEAD names its main branch, whatever the remote is called.
+			const std::string remoteHead = Trimmed(Git(root, { "symbolic-ref", "--quiet", "--short", "refs/remotes/" + remote + "/HEAD" }, ok));
+			if (ok && !remoteHead.empty())
+				remoteHeads.push_back(remoteHead);
+		}
 		if (!branch.empty() && branch != "HEAD")
 		{
 			const std::string upstream = Trimmed(Git(root, { "rev-parse", "--abbrev-ref", "--symbolic-full-name", branch + "@{upstream}" }, ok));
 			const std::size_t slash = upstream.find('/');
-			// The same branch on the server is where it was pushed, not what it started from.
-			if (ok && !upstream.empty() && (slash == std::string::npos || upstream.substr(slash + 1) != branch))
+			const std::string shortName = slash == std::string::npos ? upstream : upstream.substr(slash + 1);
+			// Only an upstream that is a main branch is a base; a feature-style upstream is where the branch was pushed.
+			const bool mainLike = std::find(mainNames.begin(), mainNames.end(), shortName) != mainNames.end()
+				|| std::find(remoteHeads.begin(), remoteHeads.end(), upstream) != remoteHeads.end();
+			if (ok && !upstream.empty() && shortName != branch && mainLike)
 				names.push_back({ upstream, "upstream" });
 		}
-		const std::string originHead = Trimmed(Git(root, { "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD" }, ok));
-		if (ok && !originHead.empty())
-			names.push_back({ originHead, "origin/HEAD" });
-		for (const char* main : { "main", "master", "develop" })
+		for (const std::string& remoteHead : remoteHeads)
+			names.push_back({ remoteHead, remoteHead.substr(0, remoteHead.find('/')) + "/HEAD" });
+		for (const std::string& main : mainNames)
 		{
-			names.push_back({ std::string("origin/") + main, "main branch" });
+			for (const std::string& remote : remotes)
+				names.push_back({ remote + "/" + main, "main branch" });
 			names.push_back({ main, "main branch" });
 		}
 		for (const auto& [name, why] : names)
@@ -585,9 +604,13 @@ namespace redsquirrel
 
 	std::string PickBase(const std::vector<BaseCandidate>& candidates)
 	{
+		// The nearest main branch: the fewest own commits on top of it (ties: the earlier in the list).
+		const BaseCandidate* best = nullptr;
 		for (const BaseCandidate& candidate : candidates)
-			if (candidate.commits > 0)
-				return candidate.name;
+			if (candidate.commits > 0 && (best == nullptr || candidate.commits < best->commits))
+				best = &candidate;
+		if (best != nullptr)
+			return best->name;
 		return (candidates.empty() ? std::string() : candidates.front().name);
 	}
 
