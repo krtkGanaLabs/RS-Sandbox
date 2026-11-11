@@ -15,7 +15,7 @@ As of 2026-11-11. This page is the current source; older pages are history. Evid
 Home, Ask, Code (Atlas, Walkthrough, Code view, Survey, Wiki), PR (Home, My PRs, Reviews), Git, Tests (Static, Integration, Reports), Flows (library plus editor), Memory, Settings, and the Activity drawer. See [places and features](engineering/places-and-features.md).
 
 ## Tests
-RSCoreTests: 458 pass, 1 skip. Click scripts in `tests/ui/` pass except two known failures (`places` line 13, `integration` "1 fail") that also fail on older builds. See [build, test, release](engineering/build-test-release.md).
+RSCoreTests: 475 pass, 1 skip. All click scripts in `tests/ui/` pass. See [build, test, release](engineering/build-test-release.md).
 
 ## Open items
 - Git review fixes (findings from review of the Git place not yet applied).
