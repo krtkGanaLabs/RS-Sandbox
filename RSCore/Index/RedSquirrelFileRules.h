@@ -25,7 +25,8 @@ namespace redsquirrel
 		bool SkipsFolder(std::string_view folderName) const;
 		bool Accepts(std::string_view relPath) const;
 
-		// "*" also crosses "/", and a leading "**/" may match no folder at all, so "**/*.cpp" takes "a.cpp".
+		// "*" also crosses "/"; a leading "**/" and a "/**/" in the middle may match no folder at all, so "**/*.cpp" takes
+		// "a.cpp" and "src/**/*.cpp" takes "src/a.cpp".
 		static bool Matches(std::string_view path, std::string_view pattern);
 
 	private:

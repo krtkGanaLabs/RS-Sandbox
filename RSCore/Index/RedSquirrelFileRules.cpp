@@ -185,8 +185,26 @@ namespace redsquirrel
 			std::none_of(excludeGlobs.begin(), excludeGlobs.end(), matches);
 	}
 
+	namespace
+	{
+		// Each "/**/" from 'from' on is tried as it is (one or more folders) and as "/" (no folder); at most eight of them.
+		bool MatchesFolderStars(std::string_view path, const std::string& pattern, std::size_t from, int depth)
+		{
+			const std::size_t star = depth < 8 ? pattern.find("/**/", from) : std::string::npos;
+			if (star == std::string::npos)
+				return Wildcard(path, pattern);
+			if (MatchesFolderStars(path, pattern, star + 1, depth + 1))
+				return true;
+			const std::string collapsed = pattern.substr(0, star) + "/" + pattern.substr(star + 4);
+			return MatchesFolderStars(path, collapsed, star + 1, depth + 1);
+		}
+	}
+
 	bool FileRules::Matches(std::string_view path, std::string_view pattern)
 	{
-		return Wildcard(path, pattern) || (pattern.substr(0, 3) == "**/" && Wildcard(path, pattern.substr(3)));
+		const std::string text(pattern);
+		if (MatchesFolderStars(path, text, 0, 0))
+			return true;
+		return (pattern.substr(0, 3) == "**/" && MatchesFolderStars(path, text.substr(3), 0, 0));
 	}
 }

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelIds.h"
@@ -151,4 +152,63 @@ TEST_F(IndexTest, WatcherThreadStopsPromptly)
 	const auto started = std::chrono::steady_clock::now();
 	watcher.Stop();
 	EXPECT_TRUE(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+}
+
+namespace
+{
+	// The matching before "/**/" could match no folder: '*' and '?' as in a regular expression, plus the leading "**/" rule.
+	bool MatchedBefore(const std::string& path, const std::string& glob)
+	{
+		const auto plain = [&](const std::string& pattern)
+		{
+			std::string expression;
+			for (const char letter : pattern)
+			{
+				if (letter == '*')
+					expression += ".*";
+				else if (letter == '?')
+					expression += ".";
+				else if (std::string("\\^$.|+()[]{}").find(letter) != std::string::npos)
+					expression += std::string("\\") + letter;
+				else
+					expression += letter;
+			}
+			return std::regex_match(path, std::regex(expression));
+		};
+		return (plain(glob) || (glob.rfind("**/", 0) == 0 && plain(glob.substr(3))));
+	}
+}
+
+TEST(RedSquirrelFileRules, AFolderStarInTheMiddleMayMatchNoFolder)
+{
+	EXPECT_TRUE(FileRules::Matches("src/a.cpp", "src/**/*.cpp"));
+	EXPECT_TRUE(FileRules::Matches("src/x/y/a.cpp", "src/**/*.cpp"));
+	EXPECT_FALSE(FileRules::Matches("lib/a.cpp", "src/**/*.cpp"));
+	EXPECT_TRUE(FileRules::Matches("a/b/c.h", "a/**/b/**/c.h"));
+	EXPECT_TRUE(FileRules::Matches("a/x/b/c.h", "a/**/b/**/c.h"));
+	EXPECT_TRUE(FileRules::Matches("a/b/y/c.h", "a/**/b/**/c.h"));
+	EXPECT_TRUE(FileRules::Matches("a/x/b/y/z/c.h", "a/**/b/**/c.h"));
+	EXPECT_FALSE(FileRules::Matches("a/c.h", "a/**/b/**/c.h"));
+	EXPECT_TRUE(FileRules::Matches("tests/a.cpp", "**/tests/**"));
+	EXPECT_TRUE(FileRules::Matches("x/tests/y/a.cpp", "**/tests/**"));
+}
+
+TEST(RedSquirrelFileRules, TheIndexGlobsMatchAsBefore)
+{
+	// Every default include, document and exclude glob of the index has no "/**/" in the middle, so each one matches
+	// exactly the paths it matched before.
+	const IndexSettings settings;
+	std::vector<std::string> globs = settings.includeGlobs;
+	globs.insert(globs.end(), settings.documentGlobs.begin(), settings.documentGlobs.end());
+	globs.insert(globs.end(), settings.excludeGlobs.begin(), settings.excludeGlobs.end());
+	const std::vector<std::string> paths = { "a.cpp", "src/a.cpp", "src/deep/x/a.hpp", "a.pb.cc", "gen/a.pb.h", "ui/moc_window.cpp", "ui_main.h",
+		"src/ui_main.h", "docs/readme.md", "cmakelists.txt", "sub/cmakelists.txt", "x.generated.h", "a.grpc.pb.cc", "parser/lex.yy.c", "a.tab.h",
+		"app/app.vcxproj", "app/app.vcxproj.filters", "tool.exe", "src/a.cppx", "src/a_gen.cpp", "src/a.g.cpp", "notes.txt", "src/a.inl" };
+	for (const std::string& glob : globs)
+		for (const std::string& path : paths)
+			EXPECT_EQ(FileRules::Matches(path, glob), MatchedBefore(path, glob)) << path << " with " << glob;
+	const FileRules rules{ settings };
+	EXPECT_TRUE(rules.Accepts("src/deep/x/a.hpp"));
+	EXPECT_FALSE(rules.Accepts("gen/a.pb.h"));
+	EXPECT_FALSE(rules.Accepts("src/a_gen.cpp"));
 }
