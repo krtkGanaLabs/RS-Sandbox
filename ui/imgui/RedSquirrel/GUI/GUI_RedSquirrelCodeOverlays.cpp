@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -289,6 +290,13 @@ namespace redsquirrel
 			ImGui::PushTextWrapPos(0.0f);
 			ImGui::TextUnformatted(row.c_str());
 			ImGui::PopTextWrapPos();
+			if (!finding.citation.Empty())
+			{
+				// The team document the rule enforces, under the finding.
+				ImGui::Indent(theme.metrics.Space(3));
+				CitationLink(theme, finding.citation, std::to_string(index));
+				ImGui::Unindent(theme.metrics.Space(3));
+			}
 			if (clicked && goLine)
 				goLine(finding.line);
 			ImGui::PopID();
