@@ -54,6 +54,9 @@ namespace redsquirrel
 		std::vector<std::string> checks;   // the ids that ran
 		std::vector<StaticCheck> checkInfo;   // how each ran check was named and rated by the rules used (empty: the catalogue's); reports read this
 		std::vector<StaticFinding> findings;
+		// FindingKeys of the findings, taken from the files when the run read them (StartStaticChecksTask fills it), so a
+		// baseline saved or compared later does not read a working tree that changed meanwhile. Empty: worked out then.
+		std::vector<std::string> findingKeys;
 	};
 
 	// Every check the engine knows, in catalogue order.
@@ -84,6 +87,10 @@ namespace redsquirrel
 	// Runs the checks on the shared background pool, so the Activity drawer lists them with progress, Stop and Pause.
 	// done gets the run (cancelled ones too) on a pool thread.
 	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::vector<std::string> files,
+		StaticOptions options, std::function<void(StaticRun)> done);
+	// The same, with the files listed inside the task (a whole-repository walk is not done on the caller's thread); the
+	// list's length is reported as the task's total before the first file.
+	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::function<std::vector<std::string>()> listFiles,
 		StaticOptions options, std::function<void(StaticRun)> done);
 
 	// Reports. Markdown and HTML to read; SARIF 2.1.0 (Visual Studio's Error List and VS Code open it); JUnit XML for CI

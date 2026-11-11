@@ -74,6 +74,24 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// The keys the run took when it read the files; else read now (an imported run, a test).
+		std::vector<std::string> KeysOf(const StaticRun& run)
+		{
+			return (run.findingKeys.size() == run.findings.size() ? run.findingKeys : FindingKeys(run.root, run.findings));
+		}
+
+		// A key without its path ("check|path|symbol|hash[#n]" -> "check|symbol|hash[#n]"): the same finding in a file that
+		// was renamed or moved.
+		std::string WithoutPath(const std::string& key)
+		{
+			const std::size_t first = key.find('|');
+			const std::size_t second = first == std::string::npos ? std::string::npos : key.find('|', first + 1);
+			return (second == std::string::npos ? key : key.substr(0, first) + key.substr(second));
+		}
+	}
+
 	std::vector<std::string> FindingKeys(const std::string& root, const std::vector<StaticFinding>& findings)
 	{
 		std::map<std::string, std::vector<std::string>> fileLines;   // each file is read once
@@ -111,7 +129,7 @@ namespace redsquirrel
 		baseline.commit = commit;
 		baseline.created = NowText();
 		baseline.checks = run.checks;
-		const std::vector<std::string> keys = FindingKeys(run.root, run.findings);
+		const std::vector<std::string> keys = KeysOf(run);
 		for (std::size_t index = 0; index < run.findings.size(); ++index)
 		{
 			const StaticFinding& finding = run.findings[index];
@@ -131,7 +149,10 @@ namespace redsquirrel
 		std::map<std::string, const BaselineEntry*> remaining;
 		for (const BaselineEntry& entry : baseline.entries)
 			remaining.emplace(entry.key, &entry);
-		const std::vector<std::string> keys = FindingKeys(run.root, run.findings);
+		const std::vector<std::string> keys = KeysOf(run);
+		// First the same key in the same file; what is left pairs by the key without its path when that pairing is unique on
+		// both sides, so a renamed or moved file keeps its findings unchanged instead of all new and all fixed.
+		std::vector<std::size_t> unmatched;
 		for (std::size_t index = 0; index < run.findings.size(); ++index)
 		{
 			const auto known = remaining.find(keys[index]);
@@ -141,8 +162,27 @@ namespace redsquirrel
 				remaining.erase(known);
 			}
 			else
-				result.added.push_back({ run.findings[index], keys[index] });
+				unmatched.push_back(index);
 		}
+		std::map<std::string, std::vector<std::size_t>> runByMoveKey;
+		for (const std::size_t index : unmatched)
+			runByMoveKey[WithoutPath(keys[index])].push_back(index);
+		std::map<std::string, std::vector<std::string>> baselineByMoveKey;
+		for (const auto& [key, entry] : remaining)
+			baselineByMoveKey[WithoutPath(key)].push_back(key);
+		std::vector<bool> moved(run.findings.size(), false);
+		for (const auto& [moveKey, indexes] : runByMoveKey)
+		{
+			const auto other = baselineByMoveKey.find(moveKey);
+			if (indexes.size() != 1 || other == baselineByMoveKey.end() || other->second.size() != 1)
+				continue;
+			result.unchanged.push_back({ run.findings[indexes.front()], keys[indexes.front()] });
+			remaining.erase(other->second.front());
+			moved[indexes.front()] = true;
+		}
+		for (const std::size_t index : unmatched)
+			if (!moved[index])
+				result.added.push_back({ run.findings[index], keys[index] });
 		for (const BaselineEntry& entry : baseline.entries)
 		{
 			if (remaining.find(entry.key) == remaining.end())

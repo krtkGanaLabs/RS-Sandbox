@@ -1,4 +1,5 @@
 #include "RedSquirrelStaticChecks.h"
+#include "RedSquirrelBaseline.h"
 
 #include <algorithm>
 #include <chrono>
@@ -895,10 +896,20 @@ namespace redsquirrel
 	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::vector<std::string> files,
 		StaticOptions options, std::function<void(StaticRun)> done)
 	{
+		return StartStaticChecksTask(hub, title, root, [files = std::move(files)] { return files; }, std::move(options), std::move(done));
+	}
+
+	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::function<std::vector<std::string>()> listFiles,
+		StaticOptions options, std::function<void(StaticRun)> done)
+	{
 		// The rules are copied into the task: the caller's set may be gone before the pool gets to it.
 		std::shared_ptr<const RuleSet> rules = options.rules != nullptr ? std::make_shared<const RuleSet>(*options.rules) : nullptr;
-		return hub.Submit(title, TaskKind::Checks, [root, files = std::move(files), options = std::move(options), done = std::move(done), rules](TaskContext& task)
+		return hub.Submit(title, TaskKind::Checks, [root, listFiles = std::move(listFiles), options = std::move(options), done = std::move(done), rules](TaskContext& task)
 		{
+			const std::vector<std::string> files = listFiles ? listFiles() : std::vector<std::string>();
+			task.Progress(0, static_cast<int>(files.size()));
+			if (options.progress)
+				options.progress(0, static_cast<int>(files.size()));
 			StaticOptions mine = options;
 			mine.rules = rules.get();
 			// Asked between files: a held hub waits here, so a pause stops the run at a file boundary.
@@ -915,6 +926,7 @@ namespace redsquirrel
 					asked(finished, total);
 			};
 			StaticRun run = RunStaticChecks(root, files, mine);
+			run.findingKeys = FindingKeys(root, run.findings);   // the lines as they are now, on this thread
 			if (done)
 				done(std::move(run));
 		});

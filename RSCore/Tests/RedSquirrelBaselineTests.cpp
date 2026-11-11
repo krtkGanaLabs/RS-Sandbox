@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "RedSquirrelBaseline.h"
+#include "RedSquirrelTaskHub.h"
 
 using namespace redsquirrel;
 
@@ -153,4 +154,68 @@ TEST_F(BaselineTest, TheBaselineIsKeptPerBranchAndReadBack)
 	EXPECT_EQ(CompareToBaseline(*loaded, Run({ "src/a.cpp" })).unchanged.size(), 2u);
 	std::ofstream(master, std::ios::binary) << "{ broken";
 	EXPECT_FALSE(LoadBaseline(master).has_value());
+}
+
+TEST_F(BaselineTest, ARenamedFileKeepsItsFindings)
+{
+	Write("src/a.cpp", kOld);
+	const Baseline baseline = MakeBaseline(Run({ "src/a.cpp" }), "demo", "master");
+	ASSERT_EQ(baseline.entries.size(), 2u);
+
+	// The same code under another name and folder: unchanged, not all new and all fixed.
+	std::filesystem::remove(folder / "src/a.cpp");
+	Write("lib/loader.cpp", kOld);
+	const StaticRun moved = Run({ "lib/loader.cpp" });
+	const std::vector<std::string> scanned = { "lib/loader.cpp", "src/a.cpp" };
+	const BaselineComparison comparison = CompareToBaseline(baseline, moved, &scanned);
+	EXPECT_EQ(comparison.unchanged.size(), 2u);
+	EXPECT_TRUE(comparison.added.empty());
+	EXPECT_TRUE(comparison.fixed.empty());
+}
+
+TEST_F(BaselineTest, KeysTakenAtRunTimeSurviveALaterEdit)
+{
+	Write("src/a.cpp", kOld);
+	StaticRun run = Run({ "src/a.cpp" });
+	run.findingKeys = FindingKeys(run.root, run.findings);   // as StartStaticChecksTask does
+	const std::vector<std::string> keys = run.findingKeys;
+	Write("src/a.cpp", "// edited after the run\n");      // the working tree moves on before the save
+	const Baseline baseline = MakeBaseline(run, "demo", "master");
+	ASSERT_EQ(baseline.entries.size(), keys.size());
+	for (std::size_t index = 0; index < keys.size(); ++index)
+		EXPECT_EQ(baseline.entries[index].key, keys[index]);
+}
+
+TEST_F(BaselineTest, AnAmbiguousMoveStaysNewAndFixed)
+{
+	// Two files with the same finding renamed at once: the pairing is not unique, so it is not guessed.
+	Write("src/a.cpp", "void F() { goto end; end:; }\n");
+	Write("src/b.cpp", "void F() { goto end; end:; }\n");
+	const Baseline baseline = MakeBaseline(Run({ "src/a.cpp", "src/b.cpp" }), "demo", "master");
+	ASSERT_EQ(baseline.entries.size(), 2u);
+	std::filesystem::remove(folder / "src/a.cpp");
+	std::filesystem::remove(folder / "src/b.cpp");
+	Write("src/c.cpp", "void F() { goto end; end:; }\n");
+	Write("src/d.cpp", "void F() { goto end; end:; }\n");
+	const BaselineComparison comparison = CompareToBaseline(baseline, Run({ "src/c.cpp", "src/d.cpp" }));
+	EXPECT_EQ(comparison.added.size(), 2u);
+	EXPECT_EQ(comparison.fixed.size(), 2u);
+	EXPECT_TRUE(comparison.unchanged.empty());
+}
+
+TEST_F(BaselineTest, AChecksTaskListsItsFilesAndKeysTheFindings)
+{
+	Write("src/a.cpp", kOld);
+	TaskHub hub;
+	StaticOptions options;
+	options.checks = { "empty-catch", "catch-all" };
+	bool listedInTask = false;
+	StaticRun result;
+	StartStaticChecksTask(hub, "checks", folder.string(), [&listedInTask] { listedInTask = true; return std::vector<std::string>{ "src/a.cpp" }; },
+		options, [&result](StaticRun run) { result = std::move(run); });
+	ASSERT_TRUE(hub.WaitForIdle(20.0));
+	EXPECT_TRUE(listedInTask);
+	ASSERT_EQ(result.findings.size(), 2u);
+	ASSERT_EQ(result.findingKeys.size(), 2u);   // taken when the run read the file
+	EXPECT_EQ(result.findingKeys, FindingKeys(folder.string(), result.findings));
 }
