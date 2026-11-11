@@ -100,6 +100,40 @@ namespace redsquirrel
 		checking.reset();
 	}
 
+	const GUI_RedSquirrelCodeOverlays::FolderFindings& GUI_RedSquirrelCodeOverlays::FindingsUnder(const std::string& folder)
+	{
+		const std::shared_ptr<const StaticRun> run = lastRun ? lastRun() : nullptr;
+		if (run != folderRunRead)
+		{
+			folderRunRead = run;
+			folderFromRun.clear();
+		}
+		const std::string key = Key(folder);
+		if (const auto cached = folderFromRun.find(key); cached != folderFromRun.end())
+			return cached->second;
+		FolderFindings found;
+		if (run != nullptr && SameRoot(run->root))
+		{
+			const std::string prefix = folder.empty() || folder == "." ? std::string() : folder + "/";
+			std::map<std::string, std::size_t> byFile;
+			for (const StaticFinding& finding : run->findings)
+				if (finding.path.compare(0, prefix.size(), prefix) == 0)
+					++byFile[finding.path];
+			for (const auto& [path, count] : byFile)
+			{
+				found.count += count;
+				found.files.emplace_back(path, count);
+			}
+			std::sort(found.files.begin(), found.files.end(), [](const auto& left, const auto& right)
+				{ return (left.second != right.second ? left.second > right.second : left.first < right.first); });
+			// A run over another folder says nothing of this one; a run over the whole repository says it is clean.
+			found.known = found.count > 0 || (run->scope.rfind("Repository", 0) == 0 && !run->cancelled);
+			if (found.known)
+				found.source = "last run " + run->started;
+		}
+		return (folderFromRun[key] = std::move(found));
+	}
+
 	const GUI_RedSquirrelCodeOverlays::FileFindings& GUI_RedSquirrelCodeOverlays::Findings(const std::string& relPath)
 	{
 		TakeChecked();

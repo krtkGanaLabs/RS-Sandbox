@@ -120,6 +120,7 @@ namespace redsquirrel
 			return *tab;
 		CodeTab fresh;
 		fresh.relPath = relPath;
+		fresh.folder = IsRepositoryFolder(bridge.Session().Root(), relPath);   // drawn as a folder at once; the answer says for sure
 		tabs.push_back(std::move(fresh));
 		bridge.ViewFile(repoId, relPath);
 		return tabs.back();
@@ -200,6 +201,12 @@ namespace redsquirrel
 		if (tab == tabs.end())
 			return std::nullopt;
 		return CodePlace{ tab->relPath, tab->view, tab->view == 1 ? tab->highlightLine : 0, tab->view == 0 ? tab->lastOpened : std::string() };
+	}
+
+	bool GUI_RedSquirrelCodeViewer::FolderShown() const
+	{
+		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == shownRelPath; });
+		return (tab != tabs.end() && tab->folder && !tab->loading);
 	}
 
 	void GUI_RedSquirrelCodeViewer::Restore(const CodePlace& place)
@@ -296,6 +303,13 @@ namespace redsquirrel
 			tab->error = event.error;
 			return;
 		}
+		tab->error.clear();
+		tab->folder = event.payload.contains("folder");
+		if (tab->folder)
+		{
+			tab->folderSummary = FolderSummaryFromJson(event.payload["folder"]);
+			return;
+		}
 		tab->rows = RowsFromView(event.payload);
 		tab->truncated = event.payload.value("truncated", false);
 		tab->outline.clear();
@@ -342,6 +356,11 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelCodeViewer::DrawTab(const RedSquirrelTheme& theme, CodeTab& tab)
 	{
+		if (tab.folder)
+		{
+			DrawFolder(theme, tab);
+			return;
+		}
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 		// One toolbar under the Atlas's path: the views on the left, what can be done with the file on the right, all
 		// the same height. The path itself is the Atlas's breadcrumb; the file's name heads the summary.
@@ -526,18 +545,24 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelCodeViewer::Reload(const std::string& relPath)
 	{
-		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == relPath; });
-		if (tab == tabs.end() || repoId.empty())
+		if (repoId.empty())
 			return;
-		if (tab->loading)
+		// The file's own tab, and the tabs of the folders it is in: their numbers may have changed with it.
+		for (CodeTab& tab : tabs)
 		{
-			tab->reloadPending = true;   // asked again once the reading in flight has come back
-			return;
+			const bool folderOfIt = tab.folder && (tab.relPath.empty() || tab.relPath == "." || relPath.rfind(tab.relPath + "/", 0) == 0);
+			if (tab.relPath != relPath && !folderOfIt)
+				continue;
+			if (tab.loading)
+			{
+				tab.reloadPending = true;   // asked again once the reading in flight has come back
+				continue;
+			}
+			tab.reloadPending = false;
+			// The old text stays on screen until the new arrives; the place (line, opened function) is applied again then.
+			tab.scrollToLine = tab.highlightLine;
+			bridge.ViewFile(repoId, tab.relPath);
 		}
-		tab->reloadPending = false;
-		// The old text stays on screen until the new arrives; the place (line, opened function) is applied again then.
-		tab->scrollToLine = tab->highlightLine;
-		bridge.ViewFile(repoId, relPath);
 	}
 
 	std::string GUI_RedSquirrelCodeViewer::SymbolAt(const std::string& relPath, int line) const
@@ -1201,6 +1226,153 @@ namespace redsquirrel
 		ImGui::PopTextWrapPos();
 		if (!tab.scrollToExpand)
 			tab.expandName.clear();
+		ImGui::EndChild();
+	}
+
+	// A folder: what is in it (files with code, classes, functions), its sub-folders, the classes with the most members,
+	// the files with the most code and the last static run's findings under it. A row moves this tab there.
+	void GUI_RedSquirrelCodeViewer::DrawFolder(const RedSquirrelTheme& theme, CodeTab& tab)
+	{
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		const FolderSummary& folder = tab.folderSummary;
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(24.0f), theme.metrics.Scaled(20.0f)));
+		const bool visible = ImGui::BeginChild("##folderSummary", ImGui::GetContentRegionAvail(), ImGuiChildFlags_AlwaysUseWindowPadding);
+		ImGui::PopStyleVar();
+		if (!visible)
+		{
+			ImGui::EndChild();
+			return;
+		}
+		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(1180.0f));
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+		const std::string shownPath = tab.relPath.empty() || tab.relPath == "." ? std::string("the repository") : tab.relPath;
+		PushCodeFont(codeFont);
+		TitleText(theme, (std::string(ICON_FA_FOLDER_OPEN "  ") + (tab.relPath.empty() || tab.relPath == "." ? std::string("Repository") : FileName(tab.relPath))).c_str());
+		PopCodeFont(codeFont);
+		if (tab.loading)
+			TextColoredWrapped(muted, "Reading the folder...");
+		else if (!tab.error.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", tab.error.c_str());
+		else
+		{
+			const auto plural = [](int count, const char* one, const char* many) { return (std::to_string(count) + " " + (count == 1 ? one : many)); };
+			std::string facts = "Folder " + shownPath + " · " + plural(folder.files, "file with code", "files with code");
+			if (folder.files != folder.filesHere)
+				facts += " (" + std::to_string(folder.filesHere) + " right here)";
+			facts += " · " + plural(folder.classes, "class", "classes") + " · " + plural(folder.functions, "function", "functions")
+				+ " · " + plural(static_cast<int>(folder.subFolders.size()), "sub-folder", "sub-folders");
+			if (folder.filesOnDisk > folder.filesHere)
+				facts += " · " + plural(folder.filesOnDisk - folder.filesHere, "other file", "other files") + " here";
+			TextColoredWrapped(muted, "%s", facts.c_str());
+			if (folder.files == 0)
+				TextColoredWrapped(muted, ICON_FA_CIRCLE_INFO "  Nothing under this folder is in the index yet: index the project, or open a file in it.");
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(12.0f)));
+
+			// One row per entry, its name on the left and a detail at the right; a click moves this tab there.
+			const auto row = [&](const std::string& label, const std::string& id, const std::string& detail, Token tone)
+			{
+				const float rowWidth = ImGui::GetContentRegionAvail().x;
+				PushCodeFont(codeFont);
+				const bool clicked = ImGui::Selectable((label + "##" + id).c_str(), false, ImGuiSelectableFlags_None, ImVec2(rowWidth, 0.0f));
+				PopCodeFont(codeFont);
+				if (!detail.empty())
+				{
+					const ImVec2 at(ImGui::GetItemRectMax().x - ImGui::CalcTextSize(detail.c_str()).x, ImGui::GetItemRectMin().y);
+					ImGui::GetWindowDrawList()->AddText(at, ToU32(theme.Get(tone)), detail.c_str());
+				}
+				return clicked;
+			};
+			const auto open = [this](const std::string& relPath, int line)
+			{
+				if (go)
+					go(relPath, line > 0 ? "code:" + std::to_string(line) : std::string());   // this tab moves, back returns here
+				else
+					Open(relPath, line);
+			};
+			const std::string prefix = folder.relPath.empty() ? std::string() : folder.relPath + "/";
+			const auto inside = [&prefix](const std::string& relPath) { return (relPath.compare(0, prefix.size(), prefix) == 0 ? relPath.substr(prefix.size()) : relPath); };
+			const float gap = theme.metrics.Scaled(16.0f);
+			const bool sideBySide = width >= theme.metrics.Scaled(700.0f);
+			const float cardWidth = sideBySide ? (width - gap) * 0.5f : width;
+
+			if (BeginFlatCard(theme, "##folderSubs", cardWidth))
+			{
+				ImGui::TextUnformatted(ICON_FA_FOLDER "  Sub-folders");
+				if (folder.subFolders.empty())
+					TextColoredWrapped(muted, "none");
+				for (std::size_t index = 0; index < folder.subFolders.size(); ++index)
+				{
+					const SubFolder& sub = folder.subFolders[index];
+					if (row(inside(sub.relPath), "folderSub" + std::to_string(index), sub.files > 0 ? plural(sub.files, "file", "files") : "no code",
+						sub.files > 0 ? Token::TextMuted : Token::TextSecondary))
+						open(sub.relPath, 0);
+				}
+			}
+			EndFlatCard();
+			if (sideBySide)
+				ImGui::SameLine(0.0f, gap);
+			if (BeginFlatCard(theme, "##folderFindings", cardWidth))
+			{
+				ImGui::TextUnformatted(ICON_FA_TRIANGLE_EXCLAMATION "  Findings");
+				if (overlays == nullptr)
+					TextColoredWrapped(muted, "not known");
+				else
+				{
+					const GUI_RedSquirrelCodeOverlays::FolderFindings& findings = overlays->FindingsUnder(folder.relPath);
+					if (!findings.known)
+						TextColoredWrapped(muted, "No static run over the whole repository yet: run the static checks in Tests to see them here.");
+					else
+					{
+						TextColoredWrapped(muted, "%zu %s · %s", findings.count, findings.count == 1 ? "finding" : "findings", findings.source.c_str());
+						for (std::size_t index = 0; index < findings.files.size() && index < 8; ++index)
+							if (row(inside(findings.files[index].first), "folderFinding" + std::to_string(index), std::to_string(findings.files[index].second),
+								Token::Warning))
+								open(findings.files[index].first, 0);
+						if (findings.files.size() > 8)
+							TextColoredWrapped(muted, "and %zu more files", findings.files.size() - 8);
+					}
+				}
+			}
+			EndFlatCard();
+
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			if (BeginFlatCard(theme, "##folderClasses", cardWidth))
+			{
+				ImGui::TextUnformatted(ICON_FA_CUBE "  Main classes");
+				if (folder.mainClasses.empty())
+					TextColoredWrapped(muted, "none in the index");
+				for (std::size_t index = 0; index < folder.mainClasses.size(); ++index)
+				{
+					const FolderClass& type = folder.mainClasses[index];
+					if (row(type.name, "folderClass" + std::to_string(index), plural(type.members, "member", "members") + " · " + inside(type.relPath), Token::TextMuted))
+						open(type.relPath, type.line);
+				}
+			}
+			EndFlatCard();
+			if (sideBySide)
+				ImGui::SameLine(0.0f, gap);
+			if (BeginFlatCard(theme, "##folderFiles", cardWidth))
+			{
+				ImGui::TextUnformatted(ICON_FA_FILE_CODE "  Files with the most code");
+				if (folder.topFiles.empty())
+					TextColoredWrapped(muted, "none in the index");
+				for (std::size_t index = 0; index < folder.topFiles.size(); ++index)
+				{
+					const FolderFile& file = folder.topFiles[index];
+					if (row(inside(file.relPath), "folderFile" + std::to_string(index), plural(file.symbols, "symbol", "symbols"), Token::TextMuted))
+						open(file.relPath, 0);
+				}
+			}
+			EndFlatCard();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(12.0f)));
+			if (RedSquirrelCapabilities::Chat() && ImGui::Button(ICON_FA_COMMENTS "  Ask about this folder"))
+				chat.Prefill("Explain what the folder " + shownPath + " holds and how its parts fit together.");
+			if (RedSquirrelCapabilities::Chat())
+				ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_LINK "  Copy the path##copyFolderPath"))
+				ImGui::SetClipboardText(tab.relPath.c_str());
+		}
+		ImGui::PopTextWrapPos();
 		ImGui::EndChild();
 	}
 

@@ -127,6 +127,7 @@ add_library(RSCore STATIC
     Overview/RedSquirrelAnswerCard.cpp
     Overview/RedSquirrelDescriber.cpp
     Overview/RedSquirrelFileMap.cpp
+    Overview/RedSquirrelFolderSummary.cpp
     Overview/RedSquirrelAtlasTree.cpp
     Overview/RedSquirrelFunctionFlow.cpp
     Overview/RedSquirrelSequence.cpp
@@ -364,6 +365,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFixtureEvalTests.cpp
         Tests/RedSquirrelFunctionFlowTests.cpp
         Tests/RedSquirrelDescriberTests.cpp
+        Tests/RedSquirrelFolderSummaryTests.cpp
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp

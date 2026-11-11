@@ -14,6 +14,7 @@
 #include "GUI_RedSquirrelGraphCanvas.h"
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelFileMap.h"
+#include "RedSquirrelFolderSummary.h"
 #include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelBridge.h"
@@ -107,6 +108,8 @@ namespace redsquirrel
 		GraphView jobsCanvas;
 		std::vector<MarkdownBlock> storyBlocks;   // the file in sentences, from its map
 		bool scrollToExpand = false;
+		bool folder = false;           // a folder: its own summary instead of a file's
+		FolderSummary folderSummary;
 	};
 
 	// Read-only code tabs with syntax colours and an outline. UI thread only.
@@ -139,10 +142,13 @@ namespace redsquirrel
 		// Back and forward: where the panel is now (empty when no file is shown), and going back to a place.
 		std::optional<CodePlace> CurrentPlace() const;
 		void Restore(const CodePlace& place);
+		// For the ui state: the tab drawn last is a folder's summary.
+		bool FolderShown() const;
 
 	private:
 		void DrawTab(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawSummary(const RedSquirrelTheme& theme, CodeTab& tab);
+		void DrawFolder(const RedSquirrelTheme& theme, CodeTab& tab);
 		void DrawPicked(const RedSquirrelTheme& theme, CodeTab& tab);
 		void Go(CodeTab& tab, const std::string& place);
 		static void ApplyPlace(CodeTab& tab, const std::string& place);

@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "RedSquirrelAtlasPage.h"
@@ -62,6 +63,16 @@ namespace redsquirrel
 		std::string RailFile() const { return railFile; }
 		std::size_t RailFindings() const { return railFindings; }
 		bool Checked(const std::string& relPath);
+		// The last static run's findings under a folder, for its summary: known only from a run over the whole repository
+		// or that folder. Files with the most findings first.
+		struct FolderFindings
+		{
+			bool known = false;
+			std::string source;
+			std::size_t count = 0;
+			std::vector<std::pair<std::string, std::size_t>> files;
+		};
+		const FolderFindings& FindingsUnder(const std::string& folder);
 		// Starts the checks on one file on a worker (the rail shows "checking..."); empty when started, else why not.
 		std::string CheckNow(const std::string& relPath);
 		bool Checking() const { return checking.has_value(); }
@@ -102,6 +113,8 @@ namespace redsquirrel
 		std::shared_ptr<const StaticRun> runRead;          // the run the cache below was made from
 		std::map<std::string, FileFindings> fromRun;       // by root and file (Key), from runRead
 		std::map<std::string, FileFindings> checkedHere;   // by root and file, checked on demand (newer than any run)
+		std::shared_ptr<const StaticRun> folderRunRead;    // the run folderFromRun was made from
+		std::map<std::string, FolderFindings> folderFromRun;   // by root and folder (Key)
 		std::optional<Pending> checking;
 		std::map<std::string, std::string> checkMessages;  // by root and file: why it could not be checked
 		std::string railFile;

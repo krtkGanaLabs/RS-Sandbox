@@ -15,6 +15,7 @@
 #include "RedSquirrelAtlasWriter.h"
 #include "RedSquirrelDescriber.h"
 #include "RedSquirrelFileMap.h"
+#include "RedSquirrelFolderSummary.h"
 #include "RedSquirrelSequence.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelFileRules.h"
@@ -353,6 +354,10 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
         const std::optional<std::filesystem::path> file = InsideRoot(FromUtf8(repository->rootPath), relPath);
         if (!file)
             return Failure(EventType::ViewFile, "That file is outside the repository", repoId, relPath);
+        // A folder is not read: it gets its own summary (files, classes, sub-folders); the view adds the findings.
+        if (IsRepositoryFolder(FromUtf8(repository->rootPath), relPath))
+            return Answer(EventType::ViewFile, { { "folder", FolderSummaryToJson(ReadFolderSummary(RSCore::Instance().GetDatabase(), repoId,
+                FromUtf8(repository->rootPath), relPath)) } }, repoId, relPath);
         std::ifstream stream(*file, std::ios::binary);
         if (!stream)
             return Failure(EventType::ViewFile, "Could not read " + relPath, repoId, relPath);
