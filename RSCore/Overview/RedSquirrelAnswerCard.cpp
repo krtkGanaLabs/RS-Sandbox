@@ -12,6 +12,7 @@
 #include "RedSquirrelDescriber.h"
 #include "RedSquirrelGraphQueries.h"
 #include "RedSquirrelStaticChecks.h"
+#include "RedSquirrelUtf8.h"
 
 namespace redsquirrel
 {
@@ -38,13 +39,6 @@ namespace redsquirrel
 			return (owner.empty() ? name : owner + "::" + LastPart(name));
 		}
 
-		bool IsTestPath(const std::string& relPath)
-		{
-			std::string lower = relPath;
-			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-			return (lower.find("test") != std::string::npos);
-		}
-
 		std::string Plural(int count, const char* one, const char* many)
 		{
 			return (std::to_string(count) + " " + (count == 1 ? one : many));
@@ -58,7 +52,7 @@ namespace redsquirrel
 			{
 				if (!line.empty() && line.back() == '\r')
 					line.pop_back();
-				lines.push_back(std::move(line));
+				lines.push_back(ValidUtf8(line));   // a file in another encoding must not break the answer's JSON
 			}
 			return lines;
 		}
@@ -66,16 +60,14 @@ namespace redsquirrel
 		// The first sentence or two of a description, without the Markdown backticks: a card has room for that much.
 		std::string Purpose(const std::string& text)
 		{
-			std::string plain = text;
+			std::string plain = ValidUtf8(text);
 			std::erase(plain, '`');
 			std::size_t end = plain.find(". ");
 			if (end != std::string::npos)
 				end = plain.find(". ", end + 2);
 			if (end != std::string::npos)
 				plain = plain.substr(0, end + 1);
-			if (plain.size() > 240)
-				plain = plain.substr(0, plain.rfind(' ', 237)) + "...";
-			return plain;
+			return (Utf8Shorten(plain, 240));
 		}
 
 		// Moves the first rows into the section and counts the rest, so the card stays small.
@@ -84,6 +76,11 @@ namespace redsquirrel
 			const std::size_t kept = (std::min)(rows.size(), kRowsPerSection);
 			section.more = static_cast<int>(rows.size() - kept);
 			rows.resize(kept);
+			for (AnswerCardRow& row : rows)
+			{
+				row.label = Utf8Shorten(ValidUtf8(row.label), 160);
+				row.detail = Utf8Shorten(ValidUtf8(row.detail), 200);
+			}
 			section.rows = std::move(rows);
 		}
 
@@ -102,18 +99,35 @@ namespace redsquirrel
 			int startLine = 0;
 			int endLine = 0;
 			std::string signature;
+			bool isDefinition = false;   // the body is here, not only a declaration
 		};
+
+		// A LIKE pattern that matches the text literally: % and _ in a name are not wildcards.
+		std::string LikeEscaped(const std::string& text)
+		{
+			std::string escaped;
+			for (const char letter : text)
+			{
+				if (letter == '%' || letter == '_' || letter == '\\')
+					escaped.push_back('\\');
+				escaped.push_back(letter);
+			}
+			return escaped;
+		}
 
 		std::optional<Definition> FindDefinition(Connection& connection, const std::string& repositoryId, const std::string& name)
 		{
-			// The exact qualified name first, then a name that ends with it; a definition before a declaration.
-			Statement row = connection.Prepare("SELECT s.qualified_name, s.kind, f.rel_path, s.start_line, s.end_line, COALESCE(s.signature, '') FROM symbols s "
-				"JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND (s.qualified_name = ?2 OR s.qualified_name LIKE '%::' || ?2 OR s.name = ?2) "
-				"ORDER BY s.qualified_name = ?2 DESC, s.is_definition DESC, s.kind IN ('class', 'struct', 'function', 'method') DESC LIMIT 1");
-			row.Bind(1, repositoryId).Bind(2, name);
+			// The exact qualified name first (the answer's own resolved name), then a name that ends with it, then the bare
+			// name; a definition before a declaration; ties broken by place, so the same question gives the same card.
+			Statement row = connection.Prepare("SELECT s.qualified_name, s.kind, f.rel_path, s.start_line, s.end_line, COALESCE(s.signature, ''), s.is_definition "
+				"FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND (s.qualified_name = ?2 OR s.qualified_name LIKE '%::' || ?3 ESCAPE '\\' "
+				"OR s.name = ?2) ORDER BY s.qualified_name = ?2 DESC, s.qualified_name LIKE '%::' || ?3 ESCAPE '\\' DESC, s.is_definition DESC, "
+				"s.kind IN ('class', 'struct', 'function', 'method') DESC, f.rel_path, s.start_line LIMIT 1");
+			row.Bind(1, repositoryId).Bind(2, name).Bind(3, LikeEscaped(name));
 			if (!row.Step())
 				return std::nullopt;
-			return Definition{ row.Text(0), row.Text(1), row.Text(2), static_cast<int>(row.Int(3)), static_cast<int>(row.Int(4)), row.Text(5) };
+			return Definition{ row.Text(0), row.Text(1), row.Text(2), static_cast<int>(row.Int(3)), static_cast<int>(row.Int(4)), ValidUtf8(row.Text(5)),
+				row.Int(6) != 0 };
 		}
 
 		// The level-1 checks over one file; only the findings between first and last (0: the whole file).
@@ -130,7 +144,7 @@ namespace redsquirrel
 				if (last > 0 && (finding.line < first || finding.line > last))
 					continue;
 				const StaticCheck* check = FindStaticCheck(finding.check);
-				rows.push_back({ check != nullptr ? check->name : finding.check, "line " + std::to_string(finding.line) + " · " + finding.message,
+				rows.push_back({ check != nullptr ? check->name : finding.check, "line " + std::to_string(finding.line) + " · " + ValidUtf8(finding.message),
 					"file:" + relPath, -1.0 });
 			}
 			return rows;
@@ -194,38 +208,60 @@ namespace redsquirrel
 				return code;
 			}
 
+			// The first callers (strongest call first) from test files or from the rest, and how many there are in all.
+			std::vector<AnswerCardRow> CallerRows(const std::string& name, bool tests, int& total)
+			{
+				const char* const where = "FROM symbols callee CROSS JOIN graph_edges e ON e.dst_id = callee.id JOIN symbols caller ON caller.id = e.src_id "
+					"JOIN files f ON f.id = caller.file_id WHERE callee.repo_id = ?1 AND callee.qualified_name = ?2 AND e.type = 'CALLS' AND e.repo_id = ?1 "
+					"AND e.confidence >= ?3 AND (lower(f.rel_path) LIKE '%test%') = ?4 ";
+				Statement count = connection.Prepare(std::string("SELECT COUNT(DISTINCT caller.id) ") + where);
+				count.Bind(1, repositoryId).Bind(2, name).Bind(3, minConfidence).Bind(4, tests ? 1 : 0);
+				total = count.Step() ? static_cast<int>(count.Int(0)) : 0;
+				Statement row = connection.Prepare(std::string("SELECT caller.qualified_name, f.rel_path, e.line, MAX(e.confidence) ") + where
+					+ "GROUP BY caller.id ORDER BY MAX(e.confidence) DESC, caller.qualified_name LIMIT 5");
+				row.Bind(1, repositoryId).Bind(2, name).Bind(3, minConfidence).Bind(4, tests ? 1 : 0);
+				std::vector<AnswerCardRow> rows;
+				while (row.Step())
+					rows.push_back({ ShortLabel(row.Text(0)), row.Text(1) + ":" + std::to_string(row.Int(2)), "symbol:" + row.Text(0), row.Real(3) });
+				return rows;
+			}
+
 			AnswerCard Function(const Definition& definition)
 			{
 				AnswerCard card = Header(definition);
 				const int lines = definition.endLine - definition.startLine + 1;
 				const SymbolDescription described = DescribeSymbol(database, repositoryId, root, definition.name, minConfidence);
-				if (lines <= kAnswerCardTinyLines)
+				if (definition.isDefinition && lines <= kAnswerCardTinyLines)
 				{
 					// A getter or a forwarder: its code says it all, with the author's first sentence when there is one.
 					card.layer = "line";
 					card.code = Lines(definition, kAnswerCardTinyLines);
 					if (described.source == "comment")
-						card.purpose = Purpose(described.text.substr(0, described.text.find(". ") == std::string::npos ? std::string::npos : described.text.find(". ") + 1));
+					{
+						const std::size_t stop = described.text.find(". ");
+						card.purpose = Purpose(stop == std::string::npos ? described.text : described.text.substr(0, stop + 1));
+					}
 					return card;
 				}
 				card.layer = "function";
 				card.purpose = Purpose(described.text);
-				std::vector<AnswerCardRow> callers;
-				std::vector<AnswerCardRow> tests;
-				for (const GraphRow& caller : graph.CallersOf(repositoryId, definition.name, 40))
-				{
-					AnswerCardRow row{ ShortLabel(caller.name), caller.relPath + ":" + std::to_string(caller.line), "symbol:" + caller.name, caller.confidence };
-					(IsTestPath(caller.relPath) ? tests : callers).push_back(std::move(row));
-				}
+				// Callers outside the tests and the tests themselves, each asked on its own with its true count, so a long
+				// list of callers never hides that a test reaches it.
+				int callerTotal = 0;
+				int testTotal = 0;
+				std::vector<AnswerCardRow> callers = CallerRows(definition.name, false, callerTotal);
+				std::vector<AnswerCardRow> tests = CallerRows(definition.name, true, testTotal);
 				std::vector<AnswerCardRow> callees;
 				for (const GraphRow& callee : graph.CalleesOf(repositoryId, definition.name, 40))
 					callees.push_back({ ShortLabel(callee.name), callee.relPath + ":" + std::to_string(callee.line), "symbol:" + callee.name, callee.confidence });
 				AnswerCardSection callerSection{ "callers", "Callers", {}, 0, true };
 				Fill(callerSection, std::move(callers));
+				callerSection.more = (std::max)(0, callerTotal - static_cast<int>(callerSection.rows.size()));
 				AnswerCardSection calleeSection{ "callees", "Calls", {}, 0, true };
 				Fill(calleeSection, std::move(callees));
 				AnswerCardSection testSection{ "tests", "Tests", {}, 0, true };
 				Fill(testSection, std::move(tests));
+				testSection.more = (std::max)(0, testTotal - static_cast<int>(testSection.rows.size()));
 				AnswerCardSection findingSection{ "findings", "Findings", {}, 0, true };
 				Fill(findingSection, Findings(root, definition.relPath, definition.startLine, definition.endLine));
 				for (AnswerCardSection* section : { &callerSection, &calleeSection, &testSection, &findingSection })
@@ -310,7 +346,8 @@ namespace redsquirrel
 			// A file or a module: the slice of its Atlas page a card has room for, with the file's findings.
 			AnswerCard FromPage(const std::string& kind, const std::string& name)
 			{
-				const AtlasPage page = ReadAtlasPage(database, repositoryId, root, kind, name, minConfidence);
+				// No git here: an answer must not wait on the history; the card has no use for it.
+				const AtlasPage page = ReadAtlasPage(database, repositoryId, root, kind, name, minConfidence, false);
 				if (!page.error.empty() || page.title.empty())
 					return {};
 				AnswerCard card;
@@ -319,7 +356,7 @@ namespace redsquirrel
 				card.title = kind == "file" ? name : page.title;
 				card.key = kind + ":" + name;
 				card.relPath = kind == "file" ? name : std::string();
-				card.where = page.subtitle;
+				card.where = ValidUtf8(page.subtitle);
 				if (!page.sentences.empty())
 					card.purpose = Purpose(page.sentences.front());
 				for (const AtlasSection& section : page.sections)

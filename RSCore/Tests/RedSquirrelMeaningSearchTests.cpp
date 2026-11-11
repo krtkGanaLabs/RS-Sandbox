@@ -12,6 +12,7 @@
 #include "RedSquirrelMeaningSearch.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSearch.h"
+#include "RedSquirrelUtf8.h"
 
 using namespace redsquirrel;
 
@@ -216,6 +217,40 @@ TEST_F(MeaningTest, AnAnswerCarriesACardShapedByWhatItIsAbout)
 	// Nothing known: no card.
 	EXPECT_TRUE(BuildAnswerCard(core.GetDatabase(), repository.id, folder / "repo", "symbol:NoSuchName", 0.3).Empty());
 	EXPECT_EQ(AnswerChoiceCard("Which one?", { { "A", "class", "symbol:A", -1.0 }, { "B", "file", "file:B", -1.0 } }).choices.size(), 2u);
+}
+
+TEST_F(MeaningTest, ACardCountsTestsApartAndSurvivesAnotherEncoding)
+{
+	// Ten lines, a Windows-1252 byte in its comment, called from a test and from code.
+	std::ofstream(folder / "repo" / "motion" / "Long.cpp", std::ios::binary)
+		<< "// Moves in steps (caf\xE9 style).\nint LongMove(int steps)\n{\n\tint done = 0;\n\twhile (done < steps)\n\t{\n\t\t++done;\n\t}\n\tdone += 1;\n\treturn done;\n}\n"
+		   "int Driver() { return LongMove(4); }\n";
+	std::ofstream(folder / "repo" / "tests" / "LongTests.cpp", std::ios::binary) << "int LongMove(int steps);\nvoid TestLongMove() { LongMove(3); }\n";
+	RSCore& core = RSCore::Instance();
+	core.Indexing().Start(repository.id);
+	for (int attempt = 0; attempt < 200; ++attempt)
+	{
+		const IndexState state = core.Indexing().State(repository.id);
+		if (!state.running && state.lastRun)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(25));
+	}
+	const AnswerCard card = BuildAnswerCard(core.GetDatabase(), repository.id, folder / "repo", "symbol:LongMove", 0.3);
+	EXPECT_EQ(card.layer, "function");
+	for (const AnswerCardSection& section : card.sections)
+	{
+		if (section.id == "tests")
+			EXPECT_EQ(section.rows.size() + static_cast<std::size_t>(section.more), 1u);
+		if (section.id == "callers")
+			for (const AnswerCardRow& row : section.rows)
+				EXPECT_EQ(row.label.find("Test"), std::string::npos);
+	}
+	EXPECT_NO_THROW(AnswerCardToJson(card).dump());
+
+	// A name with LIKE wildcards matches only itself.
+	EXPECT_TRUE(BuildAnswerCard(core.GetDatabase(), repository.id, folder / "repo", "symbol:Long_ove", 0.3).Empty());
+	EXPECT_EQ(Utf8Prefix("ab\xC3\xA9", 3), "ab");
+	EXPECT_EQ(ValidUtf8("a\xE9"), "a\xEF\xBF\xBD");
 }
 
 TEST_F(MeaningTest, NamesThatDifferOnlyInWordsNotAskedAreOneFamilyCard)

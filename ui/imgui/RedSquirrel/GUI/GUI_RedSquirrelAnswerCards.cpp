@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <map>
 
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelUtf8.h"
 #include "RedSquirrelWorkState.h"
+#include "imgui_internal.h"
 #include "imgui.h"
 
 // An offline answer's card in the chat: the thing asked about as a compact Atlas card. Its header and buttons stay
@@ -19,16 +22,22 @@ namespace redsquirrel
 			if (card.layer == "choices")
 				return "several fit";
 			if (card.layer == "line")
-				return "small function";
+				return (card.kind == "function" || card.kind == "method" ? "small function" : card.kind.c_str());
 			return (card.kind.empty() ? card.layer.c_str() : card.kind.c_str());
 		}
 
-		// The words of a detail shortened to the room left on the line.
+		// The words of a detail shortened to the room left on the line, never inside a character: a binary search
+		// over the cut, remembered per text and width so a row costs one lookup per frame.
 		std::string Fitted(const std::string& text, float room)
 		{
-			std::string shown = text;
-			while (shown.size() > 6 && ImGui::CalcTextSize(shown.c_str()).x > room)
-				shown = shown.substr(0, shown.size() - 5) + "...";
+			static std::map<std::pair<std::string, int>, std::string> cache;
+			const std::pair<std::string, int> key(text, static_cast<int>(room));
+			if (const auto found = cache.find(key); found != cache.end())
+				return found->second;
+			if (cache.size() > 2000)
+				cache.clear();
+			std::string shown = Utf8Fit(text, room, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
+			cache.emplace(key, shown);
 			return shown;
 		}
 	}
@@ -191,6 +200,17 @@ namespace redsquirrel
 						ImGui::TreePop();
 					}
 					ImGui::PopStyleVar();
+					// At its top or bottom the body hands the wheel to the chat, so scrolling never sticks on a card.
+					const float wheel = ImGui::GetIO().MouseWheel;
+					ImGuiWindow* body = ImGui::GetCurrentWindow();
+					if (wheel != 0.0f && ImGui::IsWindowHovered() && body->ParentWindow != nullptr
+						&& ((wheel > 0.0f && body->Scroll.y <= 0.0f) || (wheel < 0.0f && body->Scroll.y >= body->ScrollMax.y)))
+					{
+						ImGuiWindow* chatWindow = body->ParentWindow;
+						while (chatWindow->ParentWindow != nullptr && (chatWindow->Flags & ImGuiWindowFlags_ChildWindow) != 0 && chatWindow->ScrollMax.y <= 0.0f)
+							chatWindow = chatWindow->ParentWindow;
+						ImGui::SetScrollY(chatWindow, chatWindow->Scroll.y - wheel * 5.0f * ImGui::GetTextLineHeightWithSpacing());
+					}
 				}
 				ImGui::EndChild();
 			}

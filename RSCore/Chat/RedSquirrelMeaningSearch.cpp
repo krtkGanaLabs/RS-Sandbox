@@ -1176,7 +1176,16 @@ namespace redsquirrel
 				keyed.push_back(&found);
 		if (keyed.size() == 1)
 			return (BuildAnswerCard(database, repositoryId, root, keyed.front()->key, kCardConfidence));
-		if (keyed.size() > 1 && answer.subject.empty())
+		// Choices only for one name found in several places (an ambiguous lookup); a list answer (callers, files,
+		// a search) keeps its list and gets no card.
+		const auto shortName = [](const std::string& title) {
+			std::string last = title.substr(title.rfind("::") == std::string::npos ? 0 : title.rfind("::") + 2);
+			last = last.substr(last.rfind('/') == std::string::npos ? 0 : last.rfind('/') + 1);
+			return (Lower(last));
+		};
+		const bool oneName = keyed.size() > 1 && std::all_of(keyed.begin(), keyed.end(),
+			[&](const MeaningCard* card) { return shortName(card->title) == shortName(keyed.front()->title); });
+		if (oneName && answer.subject.empty())
 		{
 			std::vector<AnswerCardRow> choices;
 			for (std::size_t index = 0; index < keyed.size() && index < 6; ++index)

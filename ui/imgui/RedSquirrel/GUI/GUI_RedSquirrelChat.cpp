@@ -5,6 +5,7 @@
 #include "RedSquirrelWorkState.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <cstring>
 #include <map>
@@ -302,7 +303,7 @@ namespace redsquirrel
 		timeline.AddUserMessage(question);
 		session.Conversations().AddMessage(conversationId, "user", question);
 		// Off the UI thread: the ranker reads every name once per index, which takes a moment the first time.
-		RunQuick([this, id = conversationId, question] { return QuickResult{ "meaning", id, question, MeaningAnswerToJson(session.AskOffline(question)).dump() }; });
+		RunQuick([this, id = conversationId, question] { return QuickResult{ "meaning", id, question, MeaningAnswerToJson(session.AskOffline(question)).dump(-1, ' ', false, Json::error_handler_t::replace) }; });
 	}
 
 	void GUI_RedSquirrelChat::RunQuick(std::function<QuickResult()> task)
@@ -1394,7 +1395,8 @@ namespace redsquirrel
 			}
 		}
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize);
-		const bool canSend = !repoId.empty() && !stopping && (busy || input[0] != '\0');
+		const bool typed = std::any_of(input.begin(), std::find(input.begin(), input.end(), '\0'), [](char letter) { return !std::isspace(static_cast<unsigned char>(letter)); });
+		const bool canSend = !repoId.empty() && !stopping && (busy || typed);
 		const bool clicked = SendButton(theme, busy, canSend, buttonSize);
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip(stopping ? "Stopping..." : busy ? "Stop. Enter sends what you typed as a note to the working step."
@@ -1446,11 +1448,17 @@ namespace redsquirrel
 		std::string summary = answer.summary;
 		if (hasCard)
 		{
-			// The first sentence: a full stop with a space after it (a file name's dot is not one), or the first line.
-			const std::size_t period = summary.find(". ");
-			const std::size_t line = summary.find('\n');
-			const std::size_t stop = (std::min)(period == std::string::npos ? summary.size() : period + 1, line);
-			summary = summary.substr(0, stop);
+			// The first sentence of the first line with words: a full stop with a space after it (a file name's dot is
+			// not one), never inside a code fence; with nothing left, the whole reply stays.
+			const std::size_t start = summary.find_first_not_of(" \t\r\n");
+			std::string first = start == std::string::npos ? std::string() : summary.substr(start);
+			const std::size_t period = first.find(". ");
+			const std::size_t line = first.find('\n');
+			first = first.substr(0, (std::min)(period == std::string::npos ? first.size() : period + 1, line));
+			if (const std::size_t fence = first.find("```"); fence != std::string::npos)
+				first = first.substr(0, fence);
+			if (first.find_first_not_of(" \t") != std::string::npos)
+				summary = first;
 		}
 		if (!summary.empty())
 			DrawMarkdown(theme, ParseMarkdown(summary), width, codeFont);
@@ -1861,7 +1869,7 @@ namespace redsquirrel
 			answer.cards = CardsFromCommand(result.data, result.text, name == "find_text" ? "line" : name == "search_docs" ? "doc" : "function");
 			answer.summary = !result.error.empty() ? "`/" + path + "` could not run: " + result.error
 				: answer.cards.empty() ? std::string() : std::to_string(answer.cards.size()) + (answer.cards.size() == 1 ? " result." : " results.");
-			return QuickResult{ "meaning", id, shown, MeaningAnswerToJson(answer).dump() };
+			return QuickResult{ "meaning", id, shown, MeaningAnswerToJson(answer).dump(-1, ' ', false, Json::error_handler_t::replace) };
 		});
 	}
 
