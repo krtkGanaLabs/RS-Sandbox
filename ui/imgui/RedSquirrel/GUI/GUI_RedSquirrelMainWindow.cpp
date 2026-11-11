@@ -1582,9 +1582,10 @@ namespace redsquirrel
 		failed = failed || chatMood == MascotMood::Failed;
 		waiting = waiting || chatMood == MascotMood::Waiting;
 		const double now = ImGui::GetTime();
-		const float diameter = look.metrics.Scaled(40.0f);
+		const float diameter = look.metrics.Scaled(30.0f);
 		const ImVec2 slot = ImGui::GetCursorScreenPos();
-		const ImVec2 centre(slot.x + railWidth * 0.5f, slot.y + room * 0.5f);
+		// Whole pixels at the centre, so the circle edges stay crisp at 1x and 2x.
+		const ImVec2 centre(std::floor(slot.x + railWidth * 0.5f) + 0.5f, std::floor(slot.y + room * 0.5f) + 0.5f);
 		ImGui::SetCursorScreenPos(ImVec2(centre.x - diameter * 0.5f, centre.y - diameter * 0.5f));
 		if (ImGui::InvisibleButton("Activity##badge", ImVec2(diameter, diameter)))
 		{
@@ -1595,23 +1596,27 @@ namespace redsquirrel
 		}
 		const bool hovered = ImGui::IsItemHovered();
 		ImDrawList* list = ImGui::GetWindowDrawList();
-		const Token tone = failed ? Token::Error : waiting ? Token::Warning : working ? Token::Accent : Token::Success;
-		const ImU32 face = darkStyle ? IM_COL32(12, 12, 12, 255) : IM_COL32(255, 255, 255, 255);
+		// A neutral dark disc with the squirrel; the state is a small dot at the bottom right, cut out of the rail.
 		const float radius = diameter * 0.5f;
-		list->AddCircleFilled(centre, radius, face, 40);
-		list->AddCircle(centre, radius, ToU32(Mix(look.Get(Token::Border), look.Get(tone), 0.35f)), 40, 1.0f);
+		const Rgba disc = darkStyle ? Rgba{ 0.15f, 0.15f, 0.16f, 1.0f } : Rgba{ 0.17f, 0.17f, 0.185f, 1.0f };   // a step above the dark rail
+		const int segments = 48;
+		list->AddCircleFilled(centre, radius, ToU32(hovered ? Mix(disc, look.Get(Token::Text), 0.08f) : disc), segments);
+		list->AddCircle(centre, radius - 0.5f, ToU32(Mix(look.Get(Token::Border), look.Get(Token::Text), hovered ? 0.25f : 0.0f)), segments, 1.0f);
+		// The head's drawing is a little taller than wide and its ear leans left: centred by eye, not by its box.
+		const float headSize = diameter * 0.62f;
+		GUI_RedSquirrelMascot::DrawHead(list, ImVec2(centre.x - headSize * 0.47f, centre.y - headSize * 0.6f), headSize, MascotHead::Plain, look, now);
+		const Token tone = failed ? Token::Error : waiting ? Token::Warning : working ? Token::Accent : Token::Success;
 		if (working && !look.metrics.reduceMotion)
 		{
-			// A quarter arc going round while work runs.
+			// Work running: a thin arc turning just outside the disc.
 			const float start = static_cast<float>(std::fmod(now * 3.2, 6.2831853));
-			list->PathArcTo(centre, radius - 1.0f, start, start + 1.7f, 24);
-			list->PathStroke(ToU32(look.Get(tone)), 0, 2.4f);
+			list->PathArcTo(centre, radius + look.metrics.Scaled(2.0f), start, start + 1.9f, segments);
+			list->PathStroke(ToU32(look.Get(tone)), ImDrawFlags_None, look.metrics.Scaled(1.4f));
 		}
-		else
-			list->AddCircle(centre, radius - 1.0f, ToU32(look.Get(tone)), 40, hovered ? 2.4f : 1.8f);
-		const MascotHead head = failed ? MascotHead::Failed : waiting ? MascotHead::Waiting : working ? MascotHead::Working : MascotHead::Done;
-		const float headSize = diameter * 0.68f;
-		GUI_RedSquirrelMascot::DrawHead(list, ImVec2(centre.x - headSize * 0.5f, centre.y - headSize * 0.52f), headSize, head, look, now);
+		const float dotRadius = (std::max)(2.5f, diameter * 0.12f);
+		const ImVec2 dot(centre.x + radius * 0.74f, centre.y + radius * 0.74f);
+		list->AddCircleFilled(dot, dotRadius + look.metrics.Scaled(2.0f), ToU32(Mix(look.Get(Token::Surface0), look.Get(Token::Surface2), 0.45f)), 24);   // the rail behind it
+		list->AddCircleFilled(dot, dotRadius, ToU32(look.Get(tone)), 24);
 		if (hovered)
 		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);

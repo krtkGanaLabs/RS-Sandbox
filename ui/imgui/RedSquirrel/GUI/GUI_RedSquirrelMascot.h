@@ -14,7 +14,8 @@ namespace redsquirrel
 	enum class MascotLed { Green, GreenBreathe, Red, RedBlink, Off };
 
 	// What a 22 px head beside a step says.
-	enum class MascotHead { Thinking, Reading, Working, Agent, Waiting, Done, Failed, Paused, Queued };
+	// Plain: the head alone, no ring or mark, for a badge that shows the state itself.
+	enum class MascotHead { Thinking, Reading, Working, Agent, Waiting, Done, Failed, Paused, Queued, Plain };
 
 	// The red squirrel: curves written in C++ (no SVG, no generator), each part turning around its own pivot, moods
 	// reached through a small spring so a change of mood never jumps. UI thread only.
