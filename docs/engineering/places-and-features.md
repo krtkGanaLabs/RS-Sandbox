@@ -1,0 +1,33 @@
+# Places and features
+
+The left rail has one button per place. Code locations are under `ui/imgui/RedSquirrel/GUI/` (file prefix `GUI_RedSquirrel`) unless stated. Action ids are the stable names behind buttons; scripts and MCP (`ui_actions`, `ui_do`, `ui_state`, `ui_wait_for`, e2bc06d) use them. Open a place with `place.open place=<name>`.
+
+| Place | Pages | Code | Main action ids |
+|---|---|---|---|
+| Home | Static start page: quick actions, repositories, Continue, Changed since you were here, Checks, Flows | `HomeScreen` | `code.open`, `flowlib.preview` |
+| Ask | Chat on the left by session and day, conversation, context panel, composer with `/` tools; offline answers as Atlas cards | `Chat`, `AnswerCards`, `Navigator` | `ask.chat.open`, `ask.context_panel` |
+| Code | Atlas, Walkthrough, Code view (context rail), Survey, Wiki; the only place with the repository tree | `Atlas*`, `CodeViewer`, `CodeOverlays`, `Tour` | `code.section`, `atlas.open`, `code.open_line`, `code.overlay.toggle`, `code.overlay.check` |
+| PR | Home, My PRs, Reviews: change set, side-by-side diff, checks, packet, hygiene, guideline checklist | `PrPages`, `PrChecks`, `ReviewPanel`, `ReviewCards` | `pr.view`, `pr.run_checks`, `pr.review_branch`, `pr.check.accept`, `pr.check.hide`, `pr.checks.new_only`, `pr.guideline.set`, `pr.preset` |
+| Git | Overview and Connections, Update branch, PR & commit, History, Branches | `GitPlace`, `BranchReplay` | `git.page`, `git.fetch`, `git.update.start`, `git.update.resolve`, `git.update.abort`, `git.commits.run`, `git.branch.delete` |
+| Tests | Static, Integration (editor, run, coverage, processes), Reports | `TestsPlace`, `TestPanel`, `TestEditor` | `tests.tab`, `tests.static.run`, `tests.static.export`, `tests.baseline.save`, `tests.integration.run` |
+| Flows | Card library, then a separate editor page with Palette and Inspector | `FlowLibrary`, `FlowEditor` | `flowlib.open`, `flowlib.run`, `flowlib.dry_run`, `flowlib.new`, `flow.run`, `flow.step` |
+| Memory | Cards, pages, chats, prompt stack | `MemoryPanel` | none listed |
+| Settings | Models, Performance, Connections and keys, Your data, appearance | `Settings` | `settings.open`, `settings.export`, `settings.import` |
+| Activity | Drawer opened from the status chip or squirrel badge: tasks, Pause/Resume, Stop all, history | `MainWindow` | `activity.open`, `activity.pause`, `activity.stop` |
+
+Sessions (`Sessions`): a session is a branch or PR with its own tab group (8 tabs). `session.new`, `session.switch`, `session.open_in`. See [decision 5](../decisions/README.md).
+
+## Flows
+One schema for prompts and steps (`docs/schema/flow.xsd`, `flow-nodes.schema.json`). Nodes include logic, loop, counter, wait, note, prompt, classify, extract, summarize, command, script, Test, APACE and Human (3c51772, d9186d4, c000878). Loops, Parallel and Join run one branch after another; failed steps can follow an on-error link (96f5aeb). Lint demands an Approval before any posting or changing step on each path. Nodes that need a model are skipped offline. Presets are files in the app folder (0096703); a flow pack imports as ready, future or rejected (100417e); a flow exports as one line (1338b5c).
+
+## Checks, rules, baseline, guidelines
+- Static checks come from tree-sitter, in levels L0 to L3 (`RSCore/Review/`). Efficiency checks marked "likely" are built but parked (see [status](../STATUS.md)).
+- Rules layer: built in, then team `.redsquirrel/rules.json`, then personal `UserData/rules.json`. Locked team rules can only be tightened (7494f80). Schema: `docs/schema/rules.schema.json`.
+- Baseline per branch: New, Fixed, Unchanged, with path-independent keys (d17a502). Schema: `docs/schema/baseline.schema.json`.
+- Guidelines: machine-checkable rules become checks with a cited source; judgement rules become guideline cards with stable ids that feed the PR checklist and the packet (c5dae1e, 37b609b). User doc: [rules/Guidelines.md](../rules/Guidelines.md). Company guideline text is kept out of this repository.
+- Exports: HTML, Markdown, SARIF, JUnit, CSV (6992df9).
+
+## Packets and hand-off
+PR context packets come in Small and Full depth (15d8801) and are delivered by MCP `pr_context`, a prompt file, a context file or the clipboard. "Copy for agent" exists on some cards (b2c2f2f). "Copy to agent" everywhere is coming.
+
+Other documents: [Git replay workflow](../workflows/ReplayBranch.md), [offline guide](../guide/RedSquirrel_OfflineMode.md).

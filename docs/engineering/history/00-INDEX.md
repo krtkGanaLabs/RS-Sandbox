@@ -1,3 +1,5 @@
+> History: written before the 2026-11-11 docs refresh; may be out of date. Current pages: [architecture](../architecture.md), [places and features](../places-and-features.md).
+
 # RedSquirrel — engineering notes
 
 Load the part you need. The overview, status and roadmap are in `../design/RedSquirrel_SourceOfTruth.md`.

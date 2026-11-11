@@ -1,3 +1,5 @@
+> History: written before the 2026-11-11 docs refresh; may be out of date. Current pages: [architecture](../architecture.md), [places and features](../places-and-features.md).
+
 # Azure DevOps link
 
 RedSquirrel reads pull requests, their comment threads and branch policies, and the team's board from Azure DevOps (cloud), read only and without a model. The PR panel shows them as two pages, Merge and Board; the `ado_*` commands give the same data to `rs`, MCP hosts and agents.
