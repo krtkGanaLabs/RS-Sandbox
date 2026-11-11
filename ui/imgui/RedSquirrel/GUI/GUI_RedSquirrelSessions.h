@@ -16,7 +16,7 @@ namespace redsquirrel
 	{
 		enum class Kind { Global, Review, Mine, Branch, Manual };
 		std::string id;          // "global", "pr:1174", "branch:story/1128", "manual:Investigation 1"
-		std::string name;        // "!1174 SmartTimePlanner max", "story/1128", "Investigation 1"
+		std::string name;        // "!1174 MotionPlanner max", "story/1128", "Investigation 1"
 		std::string detail;      // "you review", "yours", "local · 2 ahead", "by hand"
 		std::string branch;      // the source branch, when there is one
 		int pullRequest = 0;

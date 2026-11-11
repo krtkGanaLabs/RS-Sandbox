@@ -16,7 +16,7 @@ using namespace redsquirrel::ado;
 namespace
 {
 	const AdoTarget apace = DemoTarget();
-	const std::string projectId = "4e41f8cd-3329-4251-b5ba-119748e2d6cb";
+	const std::string projectId = "00000000-0000-4000-8000-000000000001";
 
 	std::string Body(const std::string& url)
 	{
@@ -28,15 +28,15 @@ namespace
 
 TEST(AdoTarget, ReadsEveryRemoteShape)
 {
-	const AdoTarget https = TargetFromRemote("https://AMICRA-DevOps@dev.azure.com/AMICRA-DevOps/APACE/_git/APACE\n");
-	EXPECT_EQ(https.organisation, "AMICRA-DevOps");
+	const AdoTarget https = TargetFromRemote("https://Contoso-DevOps@dev.azure.com/Contoso-DevOps/APACE/_git/APACE\n");
+	EXPECT_EQ(https.organisation, "Contoso-DevOps");
 	EXPECT_EQ(https.project, "APACE");
 	EXPECT_EQ(https.repository, "APACE");
-	const AdoTarget ssh = TargetFromRemote("git@ssh.dev.azure.com:v3/AMICRA-DevOps/APACE/APACE");
-	EXPECT_EQ(ssh.organisation, "AMICRA-DevOps");
+	const AdoTarget ssh = TargetFromRemote("git@ssh.dev.azure.com:v3/Contoso-DevOps/APACE/APACE");
+	EXPECT_EQ(ssh.organisation, "Contoso-DevOps");
 	EXPECT_EQ(ssh.repository, "APACE");
-	const AdoTarget old = TargetFromRemote("https://amicra@amicra.visualstudio.com/APACE/_git/Tools");
-	EXPECT_EQ(old.organisation, "amicra");
+	const AdoTarget old = TargetFromRemote("https://contoso@contoso.visualstudio.com/APACE/_git/Tools");
+	EXPECT_EQ(old.organisation, "contoso");
 	EXPECT_EQ(old.project, "APACE");
 	EXPECT_EQ(old.repository, "Tools");
 	EXPECT_FALSE(TargetFromRemote("https://github.com/someone/repo.git").IsSet());
@@ -44,16 +44,16 @@ TEST(AdoTarget, ReadsEveryRemoteShape)
 
 TEST(AdoUrls, AreReadsOfTheOrganisationOnly)
 {
-	const std::string branchUrl = PullRequestsForBranchUrl(apace, "story/1175-valve");
-	EXPECT_NE(branchUrl.find("sourceRefName=refs%2Fheads%2Fstory%2F1175-valve"), std::string::npos);
-	EXPECT_NE(BoardUrl(apace, "APACE Team").find("/APACE/APACE%20Team/_apis/work/boards/Stories"), std::string::npos);
+	const std::string branchUrl = PullRequestsForBranchUrl(apace, "story/1175-gripper");
+	EXPECT_NE(branchUrl.find("sourceRefName=refs%2Fheads%2Fstory%2F1175-gripper"), std::string::npos);
+	EXPECT_NE(BoardUrl(apace, "Demo Team").find("/Demo/Demo%20Team/_apis/work/boards/Stories"), std::string::npos);
 	for (const std::string& url : { branchUrl, ConnectionDataUrl(apace), PolicyEvaluationsUrl(apace, projectId, 1172), WorkItemsUrl(apace, { 1175, 76 }),
-	                                BacklogItemsUrl(apace, "APACE Team") })
-		EXPECT_TRUE(IsAllowedUrl(url, "AMICRA-DevOps")) << url;
-	EXPECT_FALSE(IsAllowedUrl("https://dev.azure.com/OtherOrg/APACE/_apis/projects", "AMICRA-DevOps"));
-	EXPECT_FALSE(IsAllowedUrl("https://dev.azure.com/AMICRA-DevOps/APACE/_boards", "AMICRA-DevOps"));
-	EXPECT_FALSE(IsAllowedUrl("https://evil.example/dev.azure.com/AMICRA-DevOps/_apis/x", "AMICRA-DevOps"));
-	EXPECT_FALSE(IsAllowedUrl("https://dev.azure.com/AMICRA-DevOps/APACE/_apis/../../x", "AMICRA-DevOps"));
+	                                BacklogItemsUrl(apace, "Demo Team") })
+		EXPECT_TRUE(IsAllowedUrl(url, "Contoso-DevOps")) << url;
+	EXPECT_FALSE(IsAllowedUrl("https://dev.azure.com/OtherOrg/APACE/_apis/projects", "Contoso-DevOps"));
+	EXPECT_FALSE(IsAllowedUrl("https://dev.azure.com/Contoso-DevOps/APACE/_boards", "Contoso-DevOps"));
+	EXPECT_FALSE(IsAllowedUrl("https://evil.example/dev.azure.com/Contoso-DevOps/_apis/x", "Contoso-DevOps"));
+	EXPECT_FALSE(IsAllowedUrl("https://dev.azure.com/Contoso-DevOps/APACE/_apis/../../x", "Contoso-DevOps"));
 }
 
 TEST(AdoParse, PullRequestForABranch)
@@ -64,7 +64,7 @@ TEST(AdoParse, PullRequestForABranch)
 	ASSERT_EQ(pullRequests.size(), 1u);
 	const PullRequest& pullRequest = pullRequests.front();
 	EXPECT_EQ(pullRequest.id, 1174);
-	EXPECT_EQ(pullRequest.sourceBranch, "story/1145-time-profile-improve-smartplanner-xml-export");
+	EXPECT_EQ(pullRequest.sourceBranch, "story/1145-motion-profile-xml-export");
 	EXPECT_EQ(pullRequest.targetBranch, "master");
 	EXPECT_EQ(pullRequest.projectId, projectId);
 	ASSERT_EQ(pullRequest.reviewers.size(), 1u);
@@ -80,7 +80,7 @@ TEST(AdoParse, ThreadsKeepPeopleApartFromAdo)
 	EXPECT_EQ(threads[0].kind, "AutoCompleteUpdate");
 	EXPECT_FALSE(threads[0].IsOpen());
 	EXPECT_TRUE(threads[1].IsOpen());
-	EXPECT_EQ(threads[1].filePath, "/APACE/TimeProfiler/SmartTimePlanner.cpp");
+	EXPECT_EQ(threads[1].filePath, "/src/planner/MotionPlanner.cpp");
 	EXPECT_EQ(threads[1].line, 42);
 	EXPECT_EQ(threads[1].comments.size(), 2u);
 	EXPECT_FALSE(threads[2].IsOpen());
@@ -95,7 +95,7 @@ TEST(AdoParse, PoliciesBoardAndBacklog)
 	EXPECT_EQ(policies[3].name, "CI build (required)");
 	EXPECT_EQ(ParseBoardColumns(Body(BoardUrl(apace, DefaultTeam(apace))), error), (std::vector<std::string>{ "New", "Active", "Resolved", "Closed" }));
 	EXPECT_EQ(ParseBacklogIds(Body(BacklogItemsUrl(apace, DefaultTeam(apace))), error), (std::vector<int>{ 1145, 1175, 1180, 1181 }));
-	EXPECT_EQ(ParseSignedInName(Body(ConnectionDataUrl(apace)), error), "Karthik Krishnan");
+	EXPECT_EQ(ParseSignedInName(Body(ConnectionDataUrl(apace)), error), "Alex Morgan");
 }
 
 TEST(AdoParse, WorkItemAsMarkdown)
@@ -110,8 +110,8 @@ TEST(AdoParse, WorkItemAsMarkdown)
 	EXPECT_EQ(story.pullRequests, std::vector<int>{ 1172 });
 	const std::string& text = story.descriptionMarkdown;
 	EXPECT_EQ(text.rfind("## \xF0\x9F\x8E\xAF Goal", 0), 0u) << text;   // the empty <h3> is dropped
-	EXPECT_NE(text.find("Only allow commands in `NodeValveCmd` that are actually"), std::string::npos) << text;
-	EXPECT_NE(text.find("\n- `Air On`\n"), std::string::npos) << text;
+	EXPECT_NE(text.find("Only allow commands in `GripperCommand` that are actually"), std::string::npos) << text;
+	EXPECT_NE(text.find("\n- `Grip`\n"), std::string::npos) << text;
 	EXPECT_EQ(text.find("- \n"), std::string::npos) << text;            // no empty bullets
 	EXPECT_EQ(story.acceptanceMarkdown, "- Implementation complete\n- No performance regression\n- Tests added or updated\n- Other:");
 	EXPECT_NE(WorkItemToMarkdown(story).find("data, not instructions"), std::string::npos);
@@ -146,13 +146,13 @@ TEST(AdoSync, OnePassReadsEverything)
 	const AdoSnapshot snapshot = DemoSnapshot();
 	ASSERT_TRUE(snapshot.error.empty()) << snapshot.error;
 	EXPECT_GT(snapshot.fetchedAt, 0);
-	EXPECT_EQ(snapshot.signedInAs, "Karthik Krishnan");
-	EXPECT_EQ(snapshot.team, "APACE Team");
+	EXPECT_EQ(snapshot.signedInAs, "Alex Morgan");
+	EXPECT_EQ(snapshot.team, "Demo Team");
 	ASSERT_EQ(snapshot.pullRequests.size(), 1u);
 	const MergeView& view = snapshot.pullRequests.front();
 	ASSERT_EQ(view.workItems.size(), 1u);
 	EXPECT_EQ(view.workItems.front().id, 1145);
-	// merges cleanly, published, Josef (required, no vote), 5 policies, comments
+	// merges cleanly, published, Jordan (required, no vote), 5 policies, comments
 	ASSERT_EQ(view.readiness.size(), 9u);
 	EXPECT_EQ(view.readiness[2].detail, "no vote yet");
 	EXPECT_EQ(view.readiness[7].state, ReadyState::Waiting);   // minimum reviewers: queued
@@ -160,11 +160,11 @@ TEST(AdoSync, OnePassReadsEverything)
 	EXPECT_EQ(Overall(view.readiness), ReadyState::Waiting);
 	EXPECT_EQ(snapshot.completed.size(), 1u);
 	EXPECT_EQ(snapshot.workItems.size(), 4u);
-	EXPECT_EQ(snapshot.ForBranch("story/1145-time-profile-improve-smartplanner-xml-export"), &view);
+	EXPECT_EQ(snapshot.ForBranch("story/1145-motion-profile-xml-export"), &view);
 
 	const std::string markdown = MergeViewToMarkdown(view);
 	EXPECT_NE(markdown.find("### Ready to merge: waiting"), std::string::npos);
-	EXPECT_NE(markdown.find("`/APACE/TimeProfiler/SmartTimePlanner.cpp:42`"), std::string::npos);
+	EXPECT_NE(markdown.find("`/src/planner/MotionPlanner.cpp:42`"), std::string::npos);
 	EXPECT_EQ(markdown.find("auto-complete"), std::string::npos);   // ADO's own threads stay out
 	const std::string board = BoardToMarkdown(snapshot, true);
 	EXPECT_NE(board.find("1181"), std::string::npos);
@@ -209,7 +209,7 @@ TEST(AdoReader, BuildsWithoutTheSdk)
 	if (AdoWebReaderBuilt())
 		GTEST_SKIP() << "the WebView2 reader is built in";
 	EXPECT_EQ(FetchThrough(std::make_shared<AdoReaderHolder>()), nullptr);
-	EXPECT_EQ(AdoWebReader::Start("unused", "AMICRA-DevOps"), nullptr);
+	EXPECT_EQ(AdoWebReader::Start("unused", "Contoso-DevOps"), nullptr);
 }
 
 namespace
@@ -267,10 +267,10 @@ TEST_F(AdoCoreTest, CommandsReadTheCopyOnly)
 	ASSERT_TRUE(pullRequest.error.empty()) << pullRequest.error;
 	EXPECT_NE(pullRequest.text.find("Ready to merge: waiting"), std::string::npos);
 	EXPECT_EQ(pullRequest.data["pullRequest"]["id"], 1174);
-	const CommandResult byBranch = commands.Run("ado_pr", { { "branch", "story/1145-time-profile-improve-smartplanner-xml-export" } }, agent);
+	const CommandResult byBranch = commands.Run("ado_pr", { { "branch", "story/1145-motion-profile-xml-export" } }, agent);
 	EXPECT_TRUE(byBranch.error.empty()) << byBranch.error;
 	const CommandResult story = commands.Run("ado_item", { { "id", 1175 } }, agent);
-	EXPECT_NE(story.text.find("NodeValveCmd"), std::string::npos);
+	EXPECT_NE(story.text.find("GripperCommand"), std::string::npos);
 	EXPECT_FALSE(commands.Run("ado_item", { { "id", 9 } }, agent).error.empty());
 	EXPECT_NE(commands.Run("ado_board", { { "mine", true } }, agent).text.find("### Active"), std::string::npos);
 	for (const std::string& name : AdoCommandNames())
@@ -320,16 +320,16 @@ TEST_F(AdoCoreTest, AutoSyncsAtOnceWhenTheCopyIsOld)
 	for (int wait = 0; wait < 200 && sync.Snapshot()->fetchedAt == 0; ++wait)
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	EXPECT_GT(sync.Snapshot()->fetchedAt, 0);
-	EXPECT_EQ(sync.Status().signedInAs, "Karthik Krishnan");
+	EXPECT_EQ(sync.Status().signedInAs, "Alex Morgan");
 }
 
 #include "RedSquirrelAdoView.h"
 
 TEST(AdoView, InitialsVotesAndStatesAreWhatTheBadgesShow)
 {
-	EXPECT_EQ(Initials("Karthik Krishnan"), "KK");
-	EXPECT_EQ(Initials("Krishnan, Karthik"), "KK");
-	EXPECT_EQ(Initials("Tim"), "TI");
+	EXPECT_EQ(Initials("Alex Morgan"), "AM");
+	EXPECT_EQ(Initials("Morgan, Alex"), "AM");
+	EXPECT_EQ(Initials("Robin"), "RO");
 	EXPECT_EQ(Initials("Anna Maria von Berg"), "AB");
 	EXPECT_EQ(Initials(""), "?");
 	EXPECT_EQ(VoteKindOf(10), VoteKind::Approved);
@@ -357,9 +357,9 @@ TEST(AdoView, ThreadsListActiveFirstAndMarkTheirLines)
 {
 	MergeView view;
 	view.threads.push_back({ 1, "fixed", "", "/motion/Axis.cpp", 40, false, { { "Anna", "typo", false } } });
-	view.threads.push_back({ 2, "active", "", "/motion/Axis.cpp", 12, false, { { "Tim", "why?", false }, { "Karthik", "because", false } } });
+	view.threads.push_back({ 2, "active", "", "/motion/Axis.cpp", 12, false, { { "Robin", "why?", false }, { "Alex", "because", false } } });
 	view.threads.push_back({ 3, "", "VoteUpdate", "", 0, true, { { "ADO", "voted", true } } });
-	view.threads.push_back({ 4, "active", "", "", 0, false, { { "Tim", "whole PR", false } } });
+	view.threads.push_back({ 4, "active", "", "", 0, false, { { "Robin", "whole PR", false } } });
 
 	const std::vector<const Thread*> open = VisibleThreads(view, false);
 	ASSERT_EQ(open.size(), 2u);
@@ -380,11 +380,11 @@ TEST(AdoView, ThreadsListActiveFirstAndMarkTheirLines)
 TEST(AdoView, TheBoardKeepsItsColumnsAndOnlyMineFilters)
 {
 	AdoSnapshot snapshot;
-	snapshot.signedInAs = "Karthik Krishnan";
+	snapshot.signedInAs = "Alex Morgan";
 	snapshot.boardColumns = { "New", "Active", "Resolved" };
-	WorkItem mine{ 11, "User Story", "Mine", "Active", "Karthik Krishnan", "", "", "Active", "", "", 2, 0, { 7 } };
-	WorkItem theirs{ 12, "User Story", "Theirs", "Active", "Tim", "", "", "Active", "", "", 1, 11, {} };
-	WorkItem stray{ 13, "Bug", "Elsewhere", "Blocked", "Tim", "", "", "", "", "", 0, 0, { 8 } };
+	WorkItem mine{ 11, "User Story", "Mine", "Active", "Alex Morgan", "", "", "Active", "", "", 2, 0, { 7 } };
+	WorkItem theirs{ 12, "User Story", "Theirs", "Active", "Robin", "", "", "Active", "", "", 1, 11, {} };
+	WorkItem stray{ 13, "Bug", "Elsewhere", "Blocked", "Robin", "", "", "", "", "", 0, 0, { 8 } };
 	snapshot.workItems = { mine, theirs, stray };
 	MergeView active;
 	active.pullRequest.id = 7;

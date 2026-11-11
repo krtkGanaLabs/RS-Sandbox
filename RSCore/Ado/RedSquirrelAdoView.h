@@ -13,7 +13,7 @@
 
 namespace redsquirrel::ado
 {
-	// "Karthik Krishnan" → "KK", "Krishnan, Karthik" → "KK", "Tim" → "TI", "" → "?".
+	// "Alex Morgan" → "AM", "Morgan, Alex" → "AM", "Robin" → "RO", "" → "?".
 	std::string Initials(const std::string& name);
 
 	enum class VoteKind { Approved, Suggestions, None, Waiting, Rejected };

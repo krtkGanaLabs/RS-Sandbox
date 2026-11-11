@@ -65,7 +65,7 @@ expect text "Copied."
 expect clipboard "1145"
 screenshot 08-pr-draft
 click "Leave the demo"
-expect no text "recorded APACE replies"
+expect no text "recorded replies"
 
 # Settings opens its page.
 click "Settings"

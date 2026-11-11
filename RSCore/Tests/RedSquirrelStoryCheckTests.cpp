@@ -18,32 +18,32 @@ using namespace redsquirrel;
 namespace
 {
 	// Story 1175 of the demo copy: acceptance bullets plus an "Included" scope with code names.
-	ado::WorkItem ValveStory()
+	ado::WorkItem GripperStory()
 	{
 		const ado::AdoSnapshot snapshot = ado::DemoSnapshot();
 		const ado::WorkItem* story = snapshot.FindWorkItem(1175);
 		return story != nullptr ? *story : ado::WorkItem{};
 	}
 
-	ChangeSet ValveChange(bool withTest)
+	ChangeSet GripperChange(bool withTest)
 	{
 		ChangeSet changeSet;
 		ChangedSymbol supported;
-		supported.qualifiedName = "NodeValveCmd::SupportedCommands";
+		supported.qualifiedName = "GripperCommand::SupportedCommands";
 		supported.name = "SupportedCommands";
 		supported.kind = "method";
 		supported.change = SymbolChange::Added;
-		supported.relPath = "ProcessManager/NodeValveCmd.cpp";
+		supported.relPath = "src/tools/GripperCommand.cpp";
 		changeSet.symbols.push_back(supported);
-		changeSet.files.push_back("ProcessManager/NodeValveCmd.cpp");
+		changeSet.files.push_back("src/tools/GripperCommand.cpp");
 		if (withTest)
-			changeSet.files.push_back("Tests/NodeValveCmdTests.cpp");
+			changeSet.files.push_back("Tests/GripperCommandTests.cpp");
 		return changeSet;
 	}
 
 	const auto known = [](const std::string& name)
 	{
-		static const std::set<std::string> names = { "NodeValveCmd", "SupportedCommands", "NodeValveCmd::SupportedCommands", "AirValve" };
+		static const std::set<std::string> names = { "GripperCommand", "SupportedCommands", "GripperCommand::SupportedCommands", "VacuumGripper" };
 		return names.count(name) != 0;
 	};
 
@@ -70,9 +70,9 @@ namespace
 
 TEST(StoryCheck, ReadsTheStoryNumberFromABranch)
 {
-	EXPECT_EQ(StoryFromBranch("story/1175-valve-commands"), 1175);
-	EXPECT_EQ(StoryFromBranch("story/1145-time-profile-improve-smartplanner-xml-export"), 1145);
-	EXPECT_EQ(StoryFromBranch("feature/US-1175_valves"), 1175);
+	EXPECT_EQ(StoryFromBranch("story/1175-gripper-commands"), 1175);
+	EXPECT_EQ(StoryFromBranch("story/1145-motion-profile-xml-export"), 1145);
+	EXPECT_EQ(StoryFromBranch("feature/US-1175_grippers"), 1175);
 	EXPECT_EQ(StoryFromBranch("bug/1181"), 1181);
 	EXPECT_EQ(StoryFromBranch("main"), 0);
 	EXPECT_EQ(StoryFromBranch("release/2026.1"), 0);
@@ -81,9 +81,9 @@ TEST(StoryCheck, ReadsTheStoryNumberFromABranch)
 
 TEST(StoryCheck, MatchesRequirementsToTheChange)
 {
-	const ado::WorkItem story = ValveStory();
+	const ado::WorkItem story = GripperStory();
 	ASSERT_EQ(story.id, 1175);
-	const StoryCheck check = CheckStory(story, ValveChange(true), known);
+	const StoryCheck check = CheckStory(story, GripperChange(true), known);
 
 	const CriterionCheck* tests = Find(check, "Tests added or updated");
 	ASSERT_NE(tests, nullptr);
@@ -97,12 +97,12 @@ TEST(StoryCheck, MatchesRequirementsToTheChange)
 	const CriterionCheck* show = Find(check, "Only show supported commands");
 	ASSERT_NE(show, nullptr);
 	EXPECT_EQ(show->from, "Included");
-	EXPECT_EQ(show->state, CriterionState::Seen);   // names `NodeValveCmd`, whose method changed
+	EXPECT_EQ(show->state, CriterionState::Seen);   // names `GripperCommand`, whose method changed
 	const CriterionCheck* determine = Find(check, "Determine the commands");
 	ASSERT_NE(determine, nullptr);
-	EXPECT_EQ(determine->state, CriterionState::Partly);   // shares "command" and "valve" with the changed method
-	EXPECT_EQ(determine->evidence, std::vector<std::string>{ "NodeValveCmd::SupportedCommands" });
-	EXPECT_EQ(check.namedAndChanged, std::vector<std::string>{ "NodeValveCmd" });
+	EXPECT_EQ(determine->state, CriterionState::Partly);   // shares "command" and "gripper" with the changed method
+	EXPECT_EQ(determine->evidence, std::vector<std::string>{ "GripperCommand::SupportedCommands" });
+	EXPECT_EQ(check.namedAndChanged, std::vector<std::string>{ "GripperCommand" });
 
 	const std::string markdown = StoryCheckToMarkdown(check);
 	EXPECT_NE(markdown.find("**seen** · Tests added or updated"), std::string::npos) << markdown;
@@ -117,27 +117,27 @@ TEST(StoryCheck, MissingTestsAndUnrelatedChangesShow)
 	other.name = "StartCommand";
 	other.relPath = "Motion/AxisBase.cpp";
 	unrelated.symbols.push_back(other);
-	const StoryCheck check = CheckStory(ValveStory(), unrelated, known);
+	const StoryCheck check = CheckStory(GripperStory(), unrelated, known);
 	EXPECT_EQ(Find(check, "Tests added or updated")->state, CriterionState::NotSeen);
 	EXPECT_EQ(Find(check, "Only show supported commands")->state, CriterionState::NotSeen);
-	EXPECT_EQ(check.namedNotChanged, std::vector<std::string>{ "NodeValveCmd" });
+	EXPECT_EQ(check.namedNotChanged, std::vector<std::string>{ "GripperCommand" });
 }
 
 TEST(StoryCheck, DraftsAShortPullRequest)
 {
-	const ado::WorkItem story = ValveStory();
-	const ChangeSet changeSet = ValveChange(true);
+	const ado::WorkItem story = GripperStory();
+	const ChangeSet changeSet = GripperChange(true);
 	const StoryCheck check = CheckStory(story, changeSet, known);
-	const PullRequestDraft draft = DraftPullRequest("story/1175-valve-commands", &story, changeSet, &check);
-	EXPECT_EQ(draft.title, "(feat) - NodeValveCmd - Limit commands to supported valve operations");
-	EXPECT_NE(draft.body.find("- `NodeValveCmd::SupportedCommands` added (NodeValveCmd.cpp)"), std::string::npos) << draft.body;
+	const PullRequestDraft draft = DraftPullRequest("story/1175-gripper-commands", &story, changeSet, &check);
+	EXPECT_EQ(draft.title, "(feat) - GripperCommand - Limit commands to supported gripper operations");
+	EXPECT_NE(draft.body.find("- `GripperCommand::SupportedCommands` added (GripperCommand.cpp)"), std::string::npos) << draft.body;
 	EXPECT_NE(draft.body.find("Tests updated: 1 file(s)."), std::string::npos) << draft.body;
 	EXPECT_NE(draft.body.find("Related work items: #1175"), std::string::npos);
 	EXPECT_EQ(draft.body.find("Generated"), std::string::npos);
 	const PullRequestDraft bare = DraftPullRequest("story/1180-new-board-story", nullptr, ChangeSet{}, nullptr);
 	EXPECT_EQ(bare.title, "(feat) - New board story");
 	EXPECT_NE(bare.body.find("No test reaches this change yet."), std::string::npos);
-	EXPECT_NE(PullRequestFacts("story/1175-valve-commands", &story, changeSet, &check).find("Tests added or updated: seen"), std::string::npos);
+	EXPECT_NE(PullRequestFacts("story/1175-gripper-commands", &story, changeSet, &check).find("Tests added or updated: seen"), std::string::npos);
 }
 
 TEST(StoryCheck, CommandsFindTheStoryFromTheBranch)
@@ -145,18 +145,18 @@ TEST(StoryCheck, CommandsFindTheStoryFromTheBranch)
 	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_storycheck";
 	std::filesystem::remove_all(folder);
 	const std::filesystem::path repo = folder / "repo";
-	Write(repo / "ProcessManager/NodeValveCmd.cpp", "struct NodeValveCmd {\n    int Run() { return 1; }\n};\n");
+	Write(repo / "src/tools/GripperCommand.cpp", "struct GripperCommand {\n    int Run() { return 1; }\n};\n");
 	Git(repo, { "init", "-q", "-b", "main" });
 	Git(repo, { "config", "user.name", "Test" });
 	Git(repo, { "config", "user.email", "test@example.com" });
 	Git(repo, { "add", "." });
 	Git(repo, { "commit", "-q", "-m", "chore: start" });
-	Git(repo, { "switch", "-q", "-c", "story/1175-valve-commands" });
-	Write(repo / "ProcessManager/NodeValveCmd.cpp",
-		"struct NodeValveCmd {\n    int Run() { return 1; }\n    int SupportedCommands() { return 3; }\n};\n");
-	Write(repo / "Tests/NodeValveCmdTests.cpp", "void TestSupported() {}\n");
+	Git(repo, { "switch", "-q", "-c", "story/1175-gripper-commands" });
+	Write(repo / "src/tools/GripperCommand.cpp",
+		"struct GripperCommand {\n    int Run() { return 1; }\n    int SupportedCommands() { return 3; }\n};\n");
+	Write(repo / "Tests/GripperCommandTests.cpp", "void TestSupported() {}\n");
 	Git(repo, { "add", "." });
-	Git(repo, { "commit", "-q", "-m", "feat(node): list supported valve commands" });
+	Git(repo, { "commit", "-q", "-m", "feat(node): list supported gripper commands" });
 
 	CoreSettings settings;
 	settings.storage.databaseFile = folder / "redsquirrel.db";
@@ -212,20 +212,20 @@ TEST(RedSquirrelStoryCheck, TheDemoStoryChecksAgainstItsChangeAsTheCommandsDo)
 	ASSERT_NE(story, nullptr);
 	ChangeSet changeSet;
 	ChangedSymbol symbol;
-	symbol.qualifiedName = "SmartPlannerXmlExport::WriteMaxima";
-	symbol.name = "WriteMaxima";
+	symbol.qualifiedName = "PlannerXmlExport::WriteLimits";
+	symbol.name = "WriteLimits";
 	symbol.kind = "method";
-	symbol.relPath = "Planner/SmartPlannerXmlExport.cpp";
+	symbol.relPath = "Planner/PlannerXmlExport.cpp";
 	changeSet.symbols.push_back(symbol);
 	changeSet.files = { symbol.relPath };
-	const StoryCheck check = CheckStory(*story, changeSet, [](const std::string& name) { return name == "WriteMaxima" || name == "TimeProfile"; });
+	const StoryCheck check = CheckStory(*story, changeSet, [](const std::string& name) { return name == "WriteLimits" || name == "MotionProfile"; });
 	const Json data = StoryCheckData(check, "story/1145-x", "master");
 	EXPECT_EQ(data["story"], 1145);
-	EXPECT_EQ(data["title"], "Time profile - Improve SmartPlanner XML export");
+	EXPECT_EQ(data["title"], "Motion profile - Improve the planner XML export");
 	ASSERT_GE(data["criteria"].size(), 3u);
 	bool sawMaxima = false;
 	for (const Json& criterion : data["criteria"])
-		if (criterion["text"].get<std::string>().find("WriteMaxima") != std::string::npos)
+		if (criterion["text"].get<std::string>().find("WriteLimits") != std::string::npos)
 		{
 			sawMaxima = true;
 			EXPECT_EQ(criterion["state"], "seen") << criterion.dump();

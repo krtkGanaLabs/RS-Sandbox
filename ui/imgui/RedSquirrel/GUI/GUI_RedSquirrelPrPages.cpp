@@ -188,9 +188,11 @@ namespace redsquirrel
 			heading("Reviews \xC2\xB7 to review", "each opens as a review");
 			if (toReview.empty())
 			{
-				TextDisabledWrapped(seeds.empty() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
-					: "Nothing waits for your review.");
-				if (seeds.empty() && ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
+				// Without the demo build there is no recorded data to offer, so point at the connection instead.
+				TextDisabledWrapped(!seeds.empty() ? "Nothing waits for your review."
+					: GUI_RedSquirrelAdoViews::DemoAvailable() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
+					: "Azure DevOps pull requests show here once Azure DevOps is connected (Settings \xE2\x80\xBA Connections) and refreshed.");
+				if (seeds.empty() && GUI_RedSquirrelAdoViews::DemoAvailable() && ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 				{
 					ShowAdoDemo(false);
 					prView = 2;

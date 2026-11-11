@@ -9,7 +9,7 @@
 
 namespace redsquirrel
 {
-	// The story number a branch carries: "story/1175-valve-commands" → 1175, "feature/US-1175_x" → 1175,
+	// The story number a branch carries: "story/1175-gripper-commands" → 1175, "feature/US-1175_x" → 1175,
 	// "bug/1181" → 1181; 0 when the branch names none. The first number of 2 to 7 digits after a '/' or "US-".
 	int StoryFromBranch(const std::string& branch);
 

@@ -65,7 +65,7 @@ namespace redsquirrel
 			} });
 
 		registry.Add({ "library", "specs_for", "Find library sections (specs, design docs) that name a code symbol, best first.",
-			{ { "name", ParameterKind::Text, "The symbol, e.g. NodeValveCmd or AxisBase::StartCommand", true, {}, {}, {}, {} } },
+			{ { "name", ParameterKind::Text, "The symbol, e.g. Parser or Axis::Start", true, {}, {}, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
 				const std::vector<SpecMention> mentions = SpecsMentioning(sources.database, sources.repositoryId, arguments["name"].get<std::string>());

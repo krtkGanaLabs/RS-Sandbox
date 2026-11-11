@@ -9,7 +9,9 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#ifdef REDSQUIRREL_DEMO_DATA
 #include "RedSquirrelAdoDemo.h"
+#endif
 #include "RedSquirrelCoreSession.h"
 #include "imgui.h"
 
@@ -55,13 +57,22 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAdoViews::UseDemo(bool on)
 	{
+#ifdef REDSQUIRREL_DEMO_DATA
 		demo = on ? std::make_shared<const AdoSnapshot>(DemoSnapshot()) : nullptr;
+#else
+		(void)on;
+		demo = nullptr;   // a build without the demo data: the views show the person's own copy or their empty states
+#endif
 		openedItem = 0;
 	}
 
 	const std::string& GUI_RedSquirrelAdoViews::DemoBranch() const
 	{
-		static const std::string branch = "story/1145-time-profile-improve-smartplanner-xml-export";
+#ifdef REDSQUIRREL_DEMO_DATA
+		static const std::string branch = "story/1145-motion-profile-xml-export";
+#else
+		static const std::string branch;
+#endif
 		return branch;
 	}
 
@@ -237,7 +248,7 @@ namespace redsquirrel
 		const std::int64_t now = NowSeconds();
 		if (demo)
 		{
-			StatusChip(theme, ICON_FA_CIRCLE_INFO "  Demo · recorded APACE replies", Token::Info);
+			StatusChip(theme, ICON_FA_CIRCLE_INFO "  Demo · recorded replies", Token::Info);
 			ImGui::SameLine();
 			PillStyle leave = TintedPill(theme, Token::TextSecondary, 0.06f);
 			leave.outline = true;
@@ -251,7 +262,7 @@ namespace redsquirrel
 		if (sync == nullptr)
 		{
 			TextDisabledWrapped("This repository's remote is not on Azure DevOps, so there is nothing to sync.");
-			if (ImGui::Button(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
+			if (DemoAvailable() && ImGui::Button(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
 				UseDemo(true);
 			return false;
 		}
@@ -303,11 +314,11 @@ namespace redsquirrel
 
 		if (!status.canFetch)
 			Banner(theme, Token::Info, "Reader", "This RedSquirrel has no Azure DevOps reader built in yet (the WebView2 SDK goes in third_party/webview2). "
-				"The last copy and the demo still work.");
+				"The last copy still works.");
 		if (snapshot.fetchedAt == 0)
 		{
 			TextDisabledWrapped(status.mode == AdoSyncMode::Off ? "Sync is off and there is no copy yet." : "No copy yet: the first pass fills it.");
-			if (ImGui::Button(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
+			if (DemoAvailable() && ImGui::Button(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
 				UseDemo(true);
 			return false;
 		}

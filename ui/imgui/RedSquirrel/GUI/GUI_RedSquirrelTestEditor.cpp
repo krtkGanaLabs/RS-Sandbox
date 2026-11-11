@@ -51,16 +51,16 @@ namespace redsquirrel
 		std::vector<IntegrationVerb> SampleVerbs()
 		{
 			return {
-				{ "MoveAbs", "motion", "AxisBase::MoveAbs", "AxisBase.cpp" },
-				{ "MoveRel", "motion", "AxisBase::MoveRel", "AxisBase.cpp" },
-				{ "Home", "motion", "AxisBase::Home", "AxisHoming.cpp" },
-				{ "Stop", "stop", "AxisBase::Stop", "AxisBase.cpp" },
-				{ "GetState", "read", "AxisBase::GetState", "AxisBase.cpp" },
-				{ "ReadPosition", "read", "AxisBase::ActualPosition", "AxisBase.cpp" },
-				{ "SetValve", "process", "NodeValveCmd::Execute", "NodeValveCmd.cpp" },
-				{ "ClearErrors", "stop", "AxisBase::ClearChannelErrors", "AxisBase.cpp" },
+				{ "MoveAbs", "motion", "Axis::MoveAbs", "Axis.cpp" },
+				{ "MoveRel", "motion", "Axis::MoveRel", "Axis.cpp" },
+				{ "Home", "motion", "Axis::Home", "Homing.cpp" },
+				{ "Stop", "stop", "Axis::Stop", "Axis.cpp" },
+				{ "GetState", "read", "Axis::GetState", "Axis.cpp" },
+				{ "ReadPosition", "read", "Axis::ActualPosition", "Axis.cpp" },
+				{ "SetValve", "process", "ValveStep::Execute", "ValveStep.cpp" },
+				{ "ClearErrors", "stop", "Axis::ClearErrors", "Axis.cpp" },
 				{ "SetSimulation", "config", "Machine::SetSimulation", "Machine.cpp" },
-				{ "Retrigger", "motion", "AxisBase::Retrigger", "AxisOverlap.cpp" },
+				{ "Retrigger", "motion", "Axis::Retrigger", "MoveQueue.cpp" },
 			};
 		}
 
@@ -83,8 +83,8 @@ namespace redsquirrel
 					Node("Teardown", "Clear errors") };
 				test.nodes[1].steps = { { "Call", "Home X" }, { "Call", "Home Y" }, { "Call", "Home Z" }, { "Call", "Home Rz" } };
 				test.verbs = { "Home", "GetState" };
-				test.handlers = { "AxisBase::Home", "AxisBase::GetState" };
-				test.files = { "AxisHoming.cpp", "AxisBase.cpp" };
+				test.handlers = { "Axis::Home", "Axis::GetState" };
+				test.files = { "Homing.cpp", "Axis.cpp" };
 				axes.tests.push_back(test);
 			}
 			{
@@ -96,10 +96,10 @@ namespace redsquirrel
 					Node("WaitEvent", "X · Done · timeout 3 s", "X", { { "Event", "Done" }, { "Timeout", "3 s" } }),
 					Node("And", "3 asserts"), Assert("X.position == target ±0.002"), Assert("X.state == Idle"), Assert("Move time ≤ row.maxMs"),
 					Node("Teardown", "Disable X · clear errors") };
-				test.nodes[1].steps = { { "Call", "MoveAbs" }, { "Wait", "Done" }, { "Log", "TimeProfiler mark" } };
+				test.nodes[1].steps = { { "Call", "MoveAbs" }, { "Wait", "Done" }, { "Log", "Timing mark" } };
 				test.verbs = { "MoveAbs", "GetState", "ReadPosition" };
-				test.handlers = { "AxisBase::MoveAbs", "AxisBase::GetState", "AxisBase::ActualPosition" };
-				test.files = { "AxisBase.cpp" };
+				test.handlers = { "Axis::MoveAbs", "Axis::GetState", "Axis::ActualPosition" };
+				test.files = { "Axis.cpp" };
 				axes.tests.push_back(test);
 			}
 			{
@@ -114,8 +114,8 @@ namespace redsquirrel
 					Node("And", "3 asserts"), Assert("Rz.position == 10 ±0.01"), Assert("No alarm"), Assert("Travel == +20°"),
 					Node("Teardown", "Clear errors") };
 				test.verbs = { "MoveAbs", "ReadPosition" };
-				test.handlers = { "AxisBase::MoveAbs", "AxisBase::ActualPosition" };
-				test.files = { "AxisBase.cpp", "AxisRotative.cpp" };
+				test.handlers = { "Axis::MoveAbs", "Axis::ActualPosition" };
+				test.files = { "Axis.cpp", "RotaryAxis.cpp" };
 				axes.tests.push_back(test);
 			}
 			{
@@ -130,8 +130,8 @@ namespace redsquirrel
 					Node("And", "2 asserts"), Assert("X.position == 40 ±0.002"), Assert("No error"),
 					Node("Teardown", "Clear errors") };
 				test.verbs = { "MoveAbs", "Retrigger" };
-				test.handlers = { "AxisBase::MoveAbs", "AxisBase::Retrigger" };
-				test.files = { "AxisBase.cpp", "AxisOverlap.cpp" };
+				test.handlers = { "Axis::MoveAbs", "Axis::Retrigger" };
+				test.files = { "Axis.cpp", "MoveQueue.cpp" };
 				axes.tests.push_back(test);
 			}
 			{
@@ -146,8 +146,8 @@ namespace redsquirrel
 					Node("And", "2 asserts"), Assert("Y.homed == true"), Assert("No alarm"),
 					Node("Teardown", "Safe position") };
 				test.verbs = { "MoveAbs", "Stop", "ClearErrors", "Home" };
-				test.handlers = { "AxisBase::MoveAbs", "AxisBase::Stop", "AxisBase::ClearChannelErrors", "AxisBase::Home" };
-				test.files = { "AxisBase.cpp", "AxisHoming.cpp" };
+				test.handlers = { "Axis::MoveAbs", "Axis::Stop", "Axis::ClearErrors", "Axis::Home" };
+				test.files = { "Axis.cpp", "Homing.cpp" };
 				axes.tests.push_back(test);
 			}
 			{
@@ -182,8 +182,8 @@ namespace redsquirrel
 					Node("And", "1 assert"), Assert("V2.state == Closed"),
 					Node("Teardown", "Close V2") };
 				test.verbs = { "SetValve" };
-				test.handlers = { "NodeValveCmd::Execute" };
-				test.files = { "NodeValveCmd.cpp" };
+				test.handlers = { "ValveStep::Execute" };
+				test.files = { "ValveStep.cpp" };
 				process.tests.push_back(test);
 			}
 			suites.push_back(process);
@@ -1082,8 +1082,8 @@ namespace redsquirrel
 			test.nodes = { Node("Setup", "Sim", "", { { "Mode", "Sim" } }), Node("Call", "MoveAbs X to row.target", "X", { { "Verb", "MoveAbs" }, { "Axis", "X" } }),
 				Node("WaitEvent", "X · Done · timeout 3 s", "X"), Node("And", "1 assert"), Assert("X.position == target ±0.002"), Node("Teardown", "Clear errors") };
 			test.verbs = { "MoveAbs" };
-			test.handlers = { "AxisBase::MoveAbs" };
-			test.files = { "AxisBase.cpp" };
+			test.handlers = { "Axis::MoveAbs" };
+			test.files = { "Axis.cpp" };
 			suite.tests.push_back(test);
 			testIndex = static_cast<int>(suite.tests.size()) - 1;
 			nodeIndex = 0;

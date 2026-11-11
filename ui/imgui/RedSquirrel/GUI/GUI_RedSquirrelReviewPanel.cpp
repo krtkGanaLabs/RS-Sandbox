@@ -16,7 +16,9 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#ifdef REDSQUIRREL_DEMO_DATA
 #include "RedSquirrelAdoDemo.h"
+#endif
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelStoryCheck.h"
 #include "RedSquirrelStoryCommands.h"
@@ -141,6 +143,7 @@ namespace redsquirrel
 			bridge.RunCommand("pr_draft", { { "branch", branch } }, "prdraft:" + branch);
 	}
 
+#ifdef REDSQUIRREL_DEMO_DATA
 	namespace
 	{
 		// The tour's branch is not in git: its change is written here, then checked against the demo story by the
@@ -160,15 +163,23 @@ namespace redsquirrel
 				symbol.headLine = line;
 				changeSet.symbols.push_back(symbol);
 			};
-			add("SmartPlannerXmlExport::WriteMaxima", "WriteMaxima", "method", SymbolChange::BodyChanged, "Planner/SmartPlannerXmlExport.cpp", 212);
-			add("SmartPlannerXmlExport::AxisLimit", "AxisLimit", "method", SymbolChange::Added, "Planner/SmartPlannerXmlExport.cpp", 248);
-			changeSet.files = { "Planner/SmartPlannerXmlExport.cpp", "Planner/SmartPlannerXmlExport.h" };
+			add("PlannerXmlExport::WriteLimits", "WriteLimits", "method", SymbolChange::BodyChanged, "Planner/PlannerXmlExport.cpp", 212);
+			add("PlannerXmlExport::AxisLimit", "AxisLimit", "method", SymbolChange::Added, "Planner/PlannerXmlExport.cpp", 248);
+			changeSet.files = { "Planner/PlannerXmlExport.cpp", "Planner/PlannerXmlExport.h" };
 			return changeSet;
 		}
 	}
 
+#endif
+
 	void GUI_RedSquirrelReviewPanel::ShowAdoDemo(bool board, int story)
 	{
+#ifndef REDSQUIRREL_DEMO_DATA
+		// A build without the demo data: nothing recorded to show; the PR place keeps its empty states.
+		(void)board;
+		(void)story;
+		return;
+#else
 		adoViews.UseDemo(true);
 		adoPage = board ? AdoPage::Board : AdoPage::Merge;
 		adoBranch = adoViews.DemoBranch();
@@ -177,13 +188,14 @@ namespace redsquirrel
 		const ado::AdoSnapshot snapshot = ado::DemoSnapshot();
 		const ado::WorkItem* demoStory = snapshot.FindWorkItem(StoryFromBranch(adoBranch));
 		const ChangeSet changeSet = DemoChangeSet();
-		const auto known = [](const std::string& name) { return name == "SmartPlannerXmlExport" || name == "TimeProfile" || name == "WriteMaxima"; };
+		const auto known = [](const std::string& name) { return name == "PlannerXmlExport" || name == "MotionProfile" || name == "WriteLimits"; };
 		if (demoStory != nullptr)
 		{
 			const StoryCheck check = CheckStory(*demoStory, changeSet, known);
 			storyChecks[adoBranch] = StoryCheckData(check, adoBranch, "master");
 			demoDraft = PullRequestDraftData(adoBranch, demoStory, "linked by pull request 1174", changeSet, &check);
 		}
+#endif
 	}
 
 	void GUI_RedSquirrelReviewPanel::EndAdoDemo()
@@ -639,8 +651,9 @@ namespace redsquirrel
 			if (BeginFlatCard(theme, "##prLanesEmpty"))
 			{
 				SectionTitle(theme, ICON_FA_CODE_PULL_REQUEST "  Pull requests");
-				TextDisabledWrapped("Azure DevOps pull requests show here after a Refresh. To see how it works:");
-				if (ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
+				TextDisabledWrapped(GUI_RedSquirrelAdoViews::DemoAvailable() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
+					: "Azure DevOps pull requests show here once Azure DevOps is connected (Settings › Connections) and refreshed.");
+				if (GUI_RedSquirrelAdoViews::DemoAvailable() && ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 					ShowAdoDemo(false);
 			}
 			EndFlatCard();

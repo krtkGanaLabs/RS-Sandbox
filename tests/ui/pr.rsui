@@ -44,7 +44,7 @@ click "Branches"
 expect no item "Merges cleanly"
 click "!1174"
 click "Leave the demo"
-expect no text "recorded APACE replies"
+expect no text "recorded replies"
 screenshot 06-left
 
 # The PR place's pages: Home, My PRs (the packet) and Reviews.

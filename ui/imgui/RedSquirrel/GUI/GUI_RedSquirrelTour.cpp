@@ -99,7 +99,7 @@ namespace redsquirrel
 		}
 		else if (scene == "merge" || scene == "board" || scene == "story" || scene == "storycheck" || scene == "prdraft")
 		{
-			// Azure DevOps on recorded APACE replies: the same pages with or without a network or a sign-in.
+			// Azure DevOps on recorded demo replies: the same pages with or without a network or a sign-in.
 			RedSquirrelCapabilities::SetSetting("companion", companionBefore.empty() ? "full" : companionBefore);
 			ShowPlace(1);
 			reviewPanel.ShowAdoDemo(scene == "board", scene == "story" ? 1145 : 0);

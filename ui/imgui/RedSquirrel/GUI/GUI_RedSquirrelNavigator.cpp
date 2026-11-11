@@ -589,7 +589,7 @@ namespace redsquirrel
 		if (ImGui::BeginPopup("OpenRepository"))
 		{
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
-			ImGui::InputTextWithHint("##path", "Folder, e.g. D:\\Code\\APACE", openPath.data(), openPath.size());
+			ImGui::InputTextWithHint("##path", "Folder, e.g. D:\\Code\\my-project", openPath.data(), openPath.size());
 			if (HasFolderPicker())
 			{
 				ImGui::SameLine();

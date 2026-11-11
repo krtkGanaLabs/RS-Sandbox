@@ -172,7 +172,7 @@ namespace redsquirrel
 		registry.Add({ "memory", "handoff_save", "Leave work for the next session: what was done, what is open, and the files it was about.",
 			{ Text("title", "A few words"), Text("text", "What was done, what is open, what to watch"),
 			  { "files", ParameterKind::List, "Repository-relative files it was about", false, Json::array(), {}, {}, {} },
-			  Text("from", "Who leaves it, e.g. claude, copilot, karthik", false) },
+			  Text("from", "Who leaves it, e.g. claude, copilot, alex", false) },
 			CommandTier::Change, [sources, store](const Json& arguments)
 			{
 				Handoff handoff{ {}, arguments["title"].get<std::string>(), arguments["text"].get<std::string>(), {}, arguments["from"].get<std::string>(), {} };

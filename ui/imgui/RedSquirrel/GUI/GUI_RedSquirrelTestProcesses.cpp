@@ -22,11 +22,16 @@ namespace redsquirrel
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 	namespace
 	{
+		// Examples shown while no process folder is set; a build without the demo data shows none.
 		std::vector<testbench::ApaceProcess> StandInProcesses()
 		{
+#ifdef REDSQUIRREL_DEMO_DATA
 			return { { "Calibrate Head", {}, 12, "Moves the head to the calibration marks and stores the offsets" },
 				{ "Home All Axes", {}, 6, "Homes X, Y, Z and the rotary axis in order" },
 				{ "Pick And Place", {}, 24, "Picks a die from the wafer and places it on the substrate" } };
+#else
+			return {};
+#endif
 		}
 	}
 

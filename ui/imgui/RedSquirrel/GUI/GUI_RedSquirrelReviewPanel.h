@@ -59,7 +59,7 @@ namespace redsquirrel
 			prChecks.SetOpenFile(open);
 			adoViews.SetOpenFile(std::move(open));
 		}
-		// The tour: the Merge and Board pages on recorded APACE replies, then back to the person's own.
+		// The tour: the Merge and Board pages on recorded demo replies, then back to the person's own.
 		void ShowAdoDemo(bool board, int story = 0);   // story: open that work item's page
 		void EndAdoDemo();
 		void ScrollMergeToStoryCheck() { adoViews.ScrollToStoryCheck(); }

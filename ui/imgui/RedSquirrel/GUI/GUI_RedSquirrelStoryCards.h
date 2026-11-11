@@ -26,7 +26,7 @@ namespace redsquirrel
 	// onDraft: the "Draft PR description" button on the card's title line.
 	void DrawStoryCheckCard(const RedSquirrelTheme& theme, const Json& check, const StoryCheckLinks& links, const std::function<void()>& onDraft = nullptr);
 
-	// "#1145 · Time profile - Improve ..." for a branch chip; empty when the copy knows no story for it.
+	// "#1145 · Motion profile - Improve ..." for a branch chip; empty when the copy knows no story for it.
 	std::string StoryChipText(int story, const std::string& title, std::size_t maxTitle = 48);
 
 	// The pull request description to start from (pr_draft's JSON): title and body to edit, Copy in one click, and

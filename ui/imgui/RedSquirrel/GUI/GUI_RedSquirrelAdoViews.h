@@ -39,13 +39,22 @@ namespace redsquirrel
 		void SetStoryCheck(std::function<const Json*(const std::string& branch)> check) { storyCheck = std::move(check); }
 		void SetDraftPullRequest(std::function<void(const std::string& branch)> draft) { draftPullRequest = std::move(draft); }
 		void SetOpenSymbol(std::function<void(const std::string& name)> open) { openSymbol = std::move(open); }
-		// "#1145 · Time profile - ..." for a branch: its pull request's story, else the number in its name; empty for none.
+		// "#1145 · Motion profile - ..." for a branch: its pull request's story, else the number in its name; empty for none.
 		std::string StoryLabel(const std::string& branch, std::size_t maxTitle = 48);
 		void FocusThread(int threadId);
 		void ScrollToStoryCheck() { scrollToStoryCheck = true; }
 		void OpenStory(int workItemId) { openedItem = workItemId; }   // a story page, as from the board   // from a diff marker: the Merge page scrolls to it and outlines it
-		void UseDemo(bool on);   // recorded APACE replies instead of the sync: the tour, and trying it without a network
+		void UseDemo(bool on);   // recorded demo replies instead of the sync: the tour, and trying it without a network
 		const std::string& DemoBranch() const;
+		// Whether this build has the recorded demo (CMake option REDSQUIRREL_DEMO_DATA); without it no "Try" button shows.
+		static constexpr bool DemoAvailable()
+		{
+#ifdef REDSQUIRREL_DEMO_DATA
+			return true;
+#else
+			return false;
+#endif
+		}
 
 		void DrawMerge(const RedSquirrelTheme& theme, const std::string& branch);
 		// The PR side bar's lanes from the sync's copy: Yours (pull requests you opened) and Team (the others, with

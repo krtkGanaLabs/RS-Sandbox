@@ -75,7 +75,6 @@ add_library(RSCore STATIC
     Library/RedSquirrelDocx.cpp
     Library/RedSquirrelLibrary.cpp
     Library/RedSquirrelZip.cpp
-    Ado/RedSquirrelAdoDemo.cpp
     Ado/RedSquirrelAdoStore.cpp
     Ado/RedSquirrelAdoSync.cpp
     Ado/RedSquirrelAdoView.cpp
@@ -234,6 +233,15 @@ target_include_directories(RSCore PUBLIC
 target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
 
+# Demo data: the recorded Azure DevOps replies behind "Try with recorded data", the tour and the stand-in samples.
+# On for development (tests and click scripts use it); off for packages that leave the team, which then compile none of it
+# and show empty states instead.
+option(REDSQUIRREL_DEMO_DATA "Compile in the recorded Azure DevOps demo and the stand-in samples" ON)
+if(REDSQUIRREL_DEMO_DATA)
+    target_sources(RSCore PRIVATE Ado/RedSquirrelAdoDemo.cpp)
+    target_compile_definitions(RSCore PUBLIC REDSQUIRREL_DEMO_DATA=1)
+endif()
+
 # TestBench (beta): integration test suites as commands (test_list, test_run, ...) when beta/TestBench is present.
 option(REDSQUIRREL_WITH_TESTBENCH "Add TestBench's test commands from beta/TestBench" ON)
 set(REDSQUIRREL_TESTBENCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../beta/TestBench")
@@ -366,6 +374,12 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelGuidelinesTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
+    if(NOT REDSQUIRREL_DEMO_DATA)
+        # These tests read the recorded demo; without it they are left out.
+        get_target_property(rscoreTestSources RSCoreTests SOURCES)
+        list(REMOVE_ITEM rscoreTestSources Tests/RedSquirrelAdoTests.cpp Tests/RedSquirrelStoryCheckTests.cpp Tests/RedSquirrelPrContextTests.cpp)
+        set_target_properties(RSCoreTests PROPERTIES SOURCES "${rscoreTestSources}")
+    endif()
     if(TARGET fake_apace)
         add_dependencies(RSCoreTests fake_apace)   # the flow nodes' tests start the stand-in hook
         target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FAKE_APACE="$<TARGET_FILE:fake_apace>")

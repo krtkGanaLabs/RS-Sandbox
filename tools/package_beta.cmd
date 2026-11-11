@@ -46,10 +46,12 @@ where cmake >nul 2>nul || (echo CMake not found: install "C++ CMake tools for Wi
 where ninja >nul 2>nul || (echo Ninja not found: install "C++ CMake tools for Windows" in the Visual Studio Installer. & exit /b 1)
 
 rem ---- 3. Configure and build x64 Release with the existing preset (CMakePresets.json: x64-release). ---------------
-rem Only the two programs colleagues run: the app (RedSquirrelApp) and the command line (RedSquirrelCli, named rs.exe).
-cmake --preset x64-release || exit /b 1
-cmake --build --preset x64-release --target RedSquirrelApp RedSquirrelCli || exit /b 1
-set "BUILD=%ROOT%\out\build\x64-release"
+rem Its own build folder, so the day-to-day x64-release build keeps its settings: here the demo data is left out
+rem (REDSQUIRREL_DEMO_DATA=OFF: no recorded Azure DevOps replies or stand-in samples in the programs; the views show
+rem their empty states). Only the two programs colleagues run: the app and the command line (RedSquirrelCli, rs.exe).
+set "BUILD=%ROOT%\out\build\x64-release-beta"
+cmake --preset x64-release -B "%BUILD%" -DREDSQUIRREL_DEMO_DATA=OFF || exit /b 1
+cmake --build "%BUILD%" --target RedSquirrelApp RedSquirrelCli || exit /b 1
 
 rem Ninja puts each program in its own folder of the build tree; look for them rather than guess the layout.
 set "APP="
