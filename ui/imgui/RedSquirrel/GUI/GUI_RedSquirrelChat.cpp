@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelChat.h"
+#include "GUI_RedSquirrelSessions.h"
 
 #include "RedSquirrelLog.h"
 #include "RedSquirrelWorkState.h"
@@ -210,6 +211,7 @@ namespace redsquirrel
 		if (conversationId.empty())
 		{
 			conversationId = session.Conversations().Create(session.RepositoryId(), TitleFallback(question)).id;
+			GUI_RedSquirrelSessions::RememberChat(conversationId, sessionId);   // a new chat belongs to the active session
 			if (conversationsChanged)
 				conversationsChanged();
 			if (quick)
@@ -241,6 +243,7 @@ namespace redsquirrel
 		if (conversationId.empty())
 		{
 			conversationId = session.Conversations().Create(session.RepositoryId(), TitleFallback(question)).id;
+			GUI_RedSquirrelSessions::RememberChat(conversationId, sessionId);   // a new chat belongs to the active session
 			if (conversationsChanged)
 				conversationsChanged();
 		}
@@ -428,6 +431,7 @@ namespace redsquirrel
 			if (!session.IsOpen())
 				return;
 			conversationId = session.Conversations().Create(session.RepositoryId(), "About " + std::filesystem::path(relPath).filename().string()).id;
+			GUI_RedSquirrelSessions::RememberChat(conversationId, sessionId);   // a new chat belongs to the active session
 			ResetView();
 			showRequested = true;
 		}
@@ -1771,6 +1775,7 @@ namespace redsquirrel
 		if (conversationId.empty())
 		{
 			conversationId = session.Conversations().Create(session.RepositoryId(), TitleFallback(shown)).id;
+			GUI_RedSquirrelSessions::RememberChat(conversationId, sessionId);   // a new chat belongs to the active session
 			if (conversationsChanged)
 				conversationsChanged();
 		}

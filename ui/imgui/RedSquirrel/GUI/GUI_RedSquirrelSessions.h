@@ -49,6 +49,10 @@ namespace redsquirrel
 		bool Known(const std::string& id) const;
 		void SetOnSwitch(std::function<void(const WorkSession&)> callback) { onSwitch = std::move(callback); }
 		static Rgba Colour(int index);
+		// The session each chat was started in, kept in UserData/sessions.json ("chats"). Chats from before have none:
+		// they list under Global, and their links open in the active session.
+		static void RememberChat(const std::string& conversationId, const std::string& sessionId);
+		static std::string ChatSession(const std::string& conversationId);   // "" when none was kept
 		// The header chip: a dot in the session's colour, its name and a list to switch from.
 		void DrawChip(const RedSquirrelTheme& theme);
 

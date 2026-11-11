@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -491,6 +492,7 @@ namespace redsquirrel
 		}
 		DrawBar(theme);
 		ImGui::Separator();
+		DrawChangedBanner(theme);
 		DrawWritingQuestion(theme);
 		const bool home = Current().rfind("overview:", 0) == 0;
 		const float lineHeight = home ? ImGui::GetFrameHeight() * 2.6f : 0.0f;
@@ -519,7 +521,7 @@ namespace redsquirrel
 		ImGui::End();
 	}
 
-	void GUI_RedSquirrelAtlas::DrawTabs(const RedSquirrelTheme&)
+	void GUI_RedSquirrelAtlas::DrawTabs(const RedSquirrelTheme& theme)
 	{
 		if (ImGui::GetIO().KeyCtrl && ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(ImGuiKey_T, false) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
 			ReopenClosedTab();
@@ -545,10 +547,33 @@ namespace redsquirrel
 					--cut;   // never inside a UTF-8 letter
 				label = titled ? label.substr(0, cut) + "..." : "..." + label.substr(cut);
 			}
+			// A page this session's change did not touch is the global one: room after the name for a grey chip.
+			const bool globalHere = IsGlobalHere(key);
+			const std::string shownLabel = label;
+			const char* const chipText = "Global";
+			const float chipPad = ImGui::GetFontSize() * 0.4f;
+			const float chipWidth = ImGui::CalcTextSize(chipText).x + chipPad * 2.0f;
+			if (globalHere)
+				while (ImGui::CalcTextSize(label.c_str()).x < ImGui::CalcTextSize(shownLabel.c_str()).x + chipWidth + chipPad)
+					label += " ";
 			label += "###tab" + std::to_string(tab.id);
 			bool open = true;
 			const ImGuiTabItemFlags flags = selectActive && tab.id == activeTab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
-			if (ImGui::BeginTabItem(label.c_str(), &open, flags))
+			const bool selected = ImGui::BeginTabItem(label.c_str(), &open, flags);
+			if (globalHere)
+			{
+				const ImVec2 tabMin = ImGui::GetItemRectMin();
+				const ImVec2 tabMax = ImGui::GetItemRectMax();
+				const float chipX = tabMin.x + ImGui::GetStyle().FramePadding.x + ImGui::CalcTextSize(shownLabel.c_str()).x + chipPad;
+				const float chipHeight = ImGui::GetFontSize() + 2.0f;
+				const float chipY = (tabMin.y + tabMax.y - chipHeight) * 0.5f;
+				ImDrawList* drawList = ImGui::GetWindowDrawList();
+				drawList->AddRectFilled(ImVec2(chipX, chipY), ImVec2(chipX + chipWidth, chipY + chipHeight), ToU32(theme.Get(Token::Surface2)), chipHeight * 0.5f);
+				drawList->AddText(ImVec2(chipX + chipPad, chipY + 1.0f), ToU32(theme.Get(Token::TextMuted)), chipText);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Not changed in this session: the page of the whole repository, kept in this group.");
+			}
+			if (selected)
 			{
 				if (!selectActive)
 					activeTab = tab.id;
@@ -1377,5 +1402,106 @@ namespace redsquirrel
 		if (clicked && openReview)
 			openReview(reviewBranch);
 		return clicked;
+	}
+	const GUI_RedSquirrelAtlas::SessionChanges* GUI_RedSquirrelAtlas::ChangesOf(const std::string& id) const
+	{
+		for (const SessionChanges& changes : sessionChanges)
+			if (changes.id == id)
+				return &changes;
+		return nullptr;
+	}
+
+	bool GUI_RedSquirrelAtlas::ChangedIn(const SessionChanges& changes, const std::string& key) const
+	{
+		const std::string base = BaseKey(key);
+		if (base.rfind("file:", 0) == 0)
+			return (changes.files.count(base.substr(5)) > 0);
+		if (base.rfind("symbol:", 0) != 0)
+			return false;
+		// A symbol by its qualified or short name; a class counts when one of its methods changed.
+		const std::string name = base.substr(7);
+		for (const std::string& function : changes.functions)
+		{
+			if (function == name || function.rfind(name + "::", 0) == 0)
+				return true;
+			if (function.size() > name.size() + 2 && function.compare(function.size() - name.size() - 2, std::string::npos, "::" + name) == 0)
+				return true;
+			if (name.size() > function.size() + 2 && name.compare(name.size() - function.size() - 2, std::string::npos, "::" + function) == 0)
+				return true;
+		}
+		return false;
+	}
+
+	const GUI_RedSquirrelAtlas::SessionChanges* GUI_RedSquirrelAtlas::ChangedBy(const std::string& key) const
+	{
+		for (const SessionChanges& changes : sessionChanges)
+			if (changes.id != "global" && ChangedIn(changes, key))
+				return &changes;
+		return nullptr;
+	}
+
+	bool GUI_RedSquirrelAtlas::IsGlobalHere(const std::string& key) const
+	{
+		if (group == "global")
+			return false;
+		const std::string base = BaseKey(key);
+		if (base.rfind("file:", 0) != 0 && base.rfind("symbol:", 0) != 0)
+			return false;
+		const SessionChanges* changes = ChangesOf(group);
+		return (changes == nullptr || !ChangedIn(*changes, base));   // a session with no built change has touched nothing yet
+	}
+
+	std::string GUI_RedSquirrelAtlas::PageScope()
+	{
+		const std::string key = BaseKey(Current());
+		if (group == "global" || (key.rfind("file:", 0) != 0 && key.rfind("symbol:", 0) != 0))
+			return {};
+		return (IsGlobalHere(key) ? "global" : "session");
+	}
+
+	std::string GUI_RedSquirrelAtlas::ChangedElsewhere()
+	{
+		if (group != "global")
+			return {};
+		const SessionChanges* changes = ChangedBy(Current());
+		return (changes == nullptr ? std::string() : changes->id);
+	}
+
+	bool GUI_RedSquirrelAtlas::TakeSessionOpen(std::string& sessionId, std::string& key)
+	{
+		if (pendingSession.empty())
+			return false;
+		sessionId = std::exchange(pendingSession, std::string());
+		key = std::exchange(pendingKey, std::string());
+		return true;
+	}
+
+	// On a Global page: "Changed in !1174 · 2 findings · Open in !1174". Opening switches the session on purpose, so the
+	// header chip and the tab strip change with it.
+	void GUI_RedSquirrelAtlas::DrawChangedBanner(const RedSquirrelTheme& theme)
+	{
+		if (group != "global")
+			return;
+		const SessionChanges* changes = ChangedBy(Current());
+		if (changes == nullptr)
+			return;
+		const float dot = ImGui::GetFontSize() * 0.32f;
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		const float lineHeight = ImGui::GetFrameHeight();
+		ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot + 2.0f, at.y + lineHeight * 0.5f), dot, changes->colour != 0 ? changes->colour : ToU32(theme.Get(Token::Accent)));
+		ImGui::Dummy(ImVec2(dot * 2.0f + 6.0f, lineHeight));
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(("Changed in " + changes->label).c_str());
+		ImGui::SameLine();
+		const std::string findings = changes->checked ? "· " + std::to_string(changes->findings) + (changes->findings == 1 ? " finding" : " findings") : "· not checked yet";
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", findings.c_str());
+		ImGui::SameLine();
+		if (ChipButton(theme, (ICON_FA_ARROW_RIGHT "  Open in " + changes->label + "##sessionOpen").c_str()))
+			AskSessionOpen(changes->id, Current());
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Switch to the session %s and show this page in its tabs.", changes->label.c_str());
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 	}
 }

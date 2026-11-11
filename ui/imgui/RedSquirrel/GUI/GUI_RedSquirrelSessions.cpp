@@ -88,6 +88,27 @@ namespace redsquirrel
 		}
 	}
 
+	void GUI_RedSquirrelSessions::RememberChat(const std::string& conversationId, const std::string& sessionId)
+	{
+		if (conversationId.empty() || sessionId.empty())
+			return;
+		nlohmann::json chats = UserDataStore::Instance().Value("sessions", "chats");
+		if (!chats.is_object())
+			chats = nlohmann::json::object();
+		chats[conversationId] = sessionId;
+		UserDataStore::Instance().SetValue("sessions", "chats", chats);
+	}
+
+	std::string GUI_RedSquirrelSessions::ChatSession(const std::string& conversationId)
+	{
+		if (conversationId.empty())
+			return {};
+		const nlohmann::json chats = UserDataStore::Instance().Value("sessions", "chats");
+		if (!chats.is_object() || !chats.contains(conversationId) || !chats.at(conversationId).is_string())
+			return {};
+		return chats.at(conversationId).get<std::string>();
+	}
+
 	const WorkSession& GUI_RedSquirrelSessions::Active() const
 	{
 		for (const WorkSession& session : sessions)

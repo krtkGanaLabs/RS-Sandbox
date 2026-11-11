@@ -204,11 +204,16 @@ namespace redsquirrel
 
 	GUI_RedSquirrelReviewPanel::Marks GUI_RedSquirrelReviewPanel::CurrentMarks() const
 	{
+		return MarksFor(shown);
+	}
+
+	GUI_RedSquirrelReviewPanel::Marks GUI_RedSquirrelReviewPanel::MarksFor(const std::string& branch) const
+	{
 		Marks marks;
-		const auto found = reviews.find(shown);
+		const auto found = reviews.find(branch);
 		if (found == reviews.end())
 			return marks;
-		marks.branch = shown;
+		marks.branch = branch;
 		if (found->second.report.contains("files"))
 			for (const Json& file : found->second.report.at("files"))
 			{

@@ -144,7 +144,7 @@ namespace redsquirrel
 				OpenKey(link);
 		});
 		memoryPanel.SetOpenKey([this](const std::string& key) { OpenKey(key); });
-		chat.SetOpenKey([this](const std::string& key) { OpenKey(key); });
+		chat.SetOpenKey([this](const std::string& key) { FollowChatSession(); OpenKey(key); });
 		// One selection across the panels: the PR's function on show is the Atlas's page and the side bar's file.
 		reviewPanel.SetFollow([this](const std::string& relPath, const std::string& name)
 		{
@@ -171,6 +171,7 @@ namespace redsquirrel
 		});
 		chat.SetOpenFile([this](const std::string& relPath, int line)
 		{
+			FollowChatSession();
 			showAtlas = true;
 			atlas.Show();
 			atlas.OpenFile(relPath, line);
@@ -729,6 +730,10 @@ namespace redsquirrel
 		if (const std::string picked = startSetup.TakeContinue(); !picked.empty())
 			OpenKey(picked);
 		{
+			std::string openSession;
+			std::string openKey;
+			if (atlas.TakeSessionOpen(openSession, openKey))
+				OpenInSession(openSession, openKey);
 			GUI_RedSquirrelReviewPanel::Marks marks = reviewPanel.CurrentMarks();
 			atlas.SetReviewMarks(marks.branch, std::move(marks.files), std::move(marks.functions),
 				[this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
@@ -798,7 +803,7 @@ namespace redsquirrel
 		{
 			// The Ask view's context panel: only where the chat has the centre to itself.
 			chat.SetContextPanelAllowed(separate);
-			chat.SetSession(sessions.Active().name, sessions.Active().detail);
+			chat.SetSession(sessions.Active().name, sessions.Active().detail, sessions.Active().id);
 			plainPanel(0.2f, 0.55f);
 			timed("Chat", [&] { chat.Draw(current); });
 		}
@@ -1299,6 +1304,38 @@ namespace redsquirrel
 					active.push_back(local.name);
 		}
 		sessions.Refresh(reviewPanel.SessionSeeds(), active);
+		// What each session's built review changes, for the Atlas's link rules (the chip and the banner).
+		std::vector<GUI_RedSquirrelAtlas::SessionChanges> changes;
+		for (const WorkSession& session : sessions.All())
+		{
+			if (session.kind == WorkSession::Kind::Global || session.branch.empty() || !reviewPanel.ReviewBuilt(session.branch))
+				continue;
+			GUI_RedSquirrelReviewPanel::Marks marks = reviewPanel.MarksFor(session.branch);
+			const GUI_RedSquirrelPrChecks::Summary checks = reviewPanel.Checks().SummaryFor(session.branch);
+			changes.push_back({ session.id, session.pullRequest > 0 ? "!" + std::to_string(session.pullRequest) : session.branch,
+				ToU32(GUI_RedSquirrelSessions::Colour(session.colour)), std::move(marks.files), std::move(marks.functions),
+				checks.found > checks.hidden ? checks.found - checks.hidden : 0, checks.ran });
+		}
+		atlas.SetSessionChanges(std::move(changes));
+	}
+
+	// A link or snippet from a chat opens in the session the chat belongs to; a chat with none kept stays in the active one.
+	void GUI_RedSquirrelMainWindow::FollowChatSession()
+	{
+		const std::string from = GUI_RedSquirrelSessions::ChatSession(chat.ConversationId());
+		if (!from.empty() && from != sessions.Active().id && sessions.Known(from))
+			sessions.Activate(from);
+	}
+
+	// The Global page's "Open in !1174": switch the session, then show the same page in its tab group.
+	void GUI_RedSquirrelMainWindow::OpenInSession(const std::string& sessionId, const std::string& key)
+	{
+		if (!sessions.Known(sessionId))
+			return;
+		sessions.Activate(sessionId);
+		ShowPlace(0);
+		if (!key.empty())
+			atlas.OpenPage(key);
 	}
 
 	void GUI_RedSquirrelMainWindow::DrawPlaceRail()

@@ -86,6 +86,29 @@ namespace redsquirrel
 		void SetReviewMarks(const std::string& branch, std::set<std::string> files, std::set<std::string> functions,
 			std::function<void(const std::string&)> openReview);
 		void Hide() { visible = false; }
+		// What each session's change touches, for the link rules: inside a session a file or symbol it did not change
+		// opens as the global page (a grey "Global" chip on its tab); a Global page of something a session changed shows
+		// a banner whose "Open in" switches to that session on purpose.
+		struct SessionChanges
+		{
+			std::string id;          // the session's id
+			std::string label;       // "!1174", or the branch
+			unsigned int colour = 0;
+			std::set<std::string> files;
+			std::set<std::string> functions;
+			std::size_t findings = 0;
+			bool checked = false;    // the PR checks ran on it
+		};
+		void SetSessionChanges(std::vector<SessionChanges> changes) { sessionChanges = std::move(changes); }
+		// The banner's "Open in": the session to switch to and the page to show there, taken once by the window.
+		bool TakeSessionOpen(std::string& sessionId, std::string& key);
+		void AskSessionOpen(const std::string& sessionId, const std::string& key) { pendingSession = sessionId; pendingKey = key; }
+		// "session" when the active session changed the page in front, "global" for a file or symbol it did not touch,
+		// "" in Global or for other pages. The banner's session on a Global page, else empty.
+		std::string PageScope();
+		std::string ChangedElsewhere();
+		// A page the Atlas has read (null until the core answered); asks for it the first time.
+		const AtlasPage* PageFor(const std::string& key) { return Page(key); }
 		bool Writing() const { return writing > 0; }   // a model is writing Atlas texts
 		// The Code place's sections over the window: Atlas (the tabs), Walkthrough, Code view, Survey and Wiki.
 		enum Section { SectionAtlas = 0, SectionWalkthrough, SectionCode, SectionSurvey, SectionWiki, SectionCount };
@@ -214,6 +237,14 @@ namespace redsquirrel
 		std::set<std::string> reviewFunctions;
 		std::function<void(const std::string&)> openReview;
 		int ReviewCount(const std::string& module) const;    // changed files under a module
+		std::vector<SessionChanges> sessionChanges;
+		std::string pendingSession;
+		std::string pendingKey;
+		bool ChangedIn(const SessionChanges& changes, const std::string& key) const;
+		const SessionChanges* ChangesOf(const std::string& id) const;
+		const SessionChanges* ChangedBy(const std::string& key) const;   // the first session that changed it
+		bool IsGlobalHere(const std::string& key) const;                  // a file or symbol the group's session left alone
+		void DrawChangedBanner(const RedSquirrelTheme& theme);
 		bool ReviewBadge(const RedSquirrelTheme& theme, const AtlasRow& row);   // draws it after a row; true when clicked
 
 		// The sections (GUI_RedSquirrelAtlasSections.cpp).

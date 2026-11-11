@@ -11,6 +11,11 @@
 		"version": { "type": "integer", "minimum": 1 },
 		"manual": { "type": "array", "items": { "type": "string" }, "description": "Names of the sessions made by hand (their id is \"manual:<name>\")." },
 		"active": { "type": "string", "description": "The active session's id: \"global\", \"pr:1174\", \"branch:story/1128\" or \"manual:<name>\"." },
+		"chats": {
+			"type": "object",
+			"description": "Chat (conversation) id to the id of the session it was started in. Chats not listed belong to Global.",
+			"additionalProperties": { "type": "string" }
+		},
 		"repositories": {
 			"type": "object",
 			"description": "By repository id.",

@@ -93,7 +93,7 @@ namespace redsquirrel
 		// The context panel on the right of the Ask view: what this conversation uses. Shown only where the chat has the
 		// centre to itself (the separate Ask view); the session is the header chip's.
 		void SetContextPanelAllowed(bool allowed) { contextPanelAllowed = allowed; }
-		void SetSession(const std::string& name, const std::string& detail) { sessionName = name; sessionDetail = detail; }
+		void SetSession(const std::string& name, const std::string& detail, const std::string& id = "global") { sessionName = name; sessionDetail = detail; sessionId = id; }
 		// The conversation as Markdown: each question, its answer and the places cited, for another agent or a note.
 		std::string BriefMarkdown() const;
 
@@ -200,6 +200,7 @@ namespace redsquirrel
 		std::function<std::vector<BackgroundTask>()> backgroundTasks;
 		void DrawBackgroundTray(const RedSquirrelTheme& theme);
 		std::function<void()> conversationsChanged;
+		std::string sessionId = "global";   // the active session's id: a chat started now is kept under it
 		std::function<std::string()> indexBusy;
 		std::function<std::string()> indexNote;
 		std::function<void(const std::string&)> openKey;

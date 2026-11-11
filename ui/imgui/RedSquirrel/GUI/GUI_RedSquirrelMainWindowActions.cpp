@@ -115,7 +115,8 @@ namespace redsquirrel
 		const int section = (std::clamp)(atlas.CurrentSection(), 0, 4);
 		if (place == "code")
 			state["code"] = { { "section", sectionNames[section] }, { "tabs", atlas.TabCount() }, { "page", atlas.CurrentPageKey() },
-				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() } };
+				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() }, { "page_scope", atlas.PageScope() },
+				{ "changed_in", atlas.ChangedElsewhere() } };
 		if (place == "pr")
 		{
 			static const char* const views[] = { "home", "mine", "reviews" };
@@ -190,6 +191,16 @@ namespace redsquirrel
 						return done("Switched to " + id);
 					}
 				return no("No session " + wanted);
+			} });
+		hub.Register({ "session.open_in", "Open in session", "On a Global page changed in a session: switch to that session and show the page there.",
+			{}, UiActionClass::Navigate, [this] { return (CurrentPlace() == "code" && !atlas.ChangedElsewhere().empty()); },
+			[this, done, no](const Json&)
+			{
+				const std::string id = atlas.ChangedElsewhere();
+				if (id.empty())
+					return no("The page in front is not changed in any session");
+				OpenInSession(id, atlas.CurrentPageKey());
+				return done("Opened in " + id);
 			} });
 		hub.Register({ "session.new", "New session", "Start a session by hand and switch to it.", {}, UiActionClass::Navigate, {},
 			[this, done](const Json&)

@@ -85,6 +85,8 @@ namespace redsquirrel
 		GUI_RedSquirrelSessions sessions;   // Global, pull requests, branches, by hand: each its own tab group
 		double sessionsRefreshedAt = -10.0;
 		void RefreshSessions();
+		void FollowChatSession();
+		void OpenInSession(const std::string& sessionId, const std::string& key);
 		void ShowPlace(int place);   // the Atlas (0), the PR panel (1) or Memory (2) to the front
 		void OpenKey(const std::string& key);
 		// What keeps going in the background (index, fetch, a review, a flow run, autosave): the chat's tray and the

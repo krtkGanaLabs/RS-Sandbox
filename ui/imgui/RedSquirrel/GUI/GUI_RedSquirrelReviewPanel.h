@@ -97,6 +97,7 @@ namespace redsquirrel
 			std::set<std::string> functions;
 		};
 		Marks CurrentMarks() const;
+		Marks MarksFor(const std::string& branch) const;   // any built review's; empty until it is built
 
 	private:
 		UiCall uiCall;   // buttons run the registered actions through it
