@@ -132,7 +132,7 @@ TEST_F(BranchReplayTest, ReplaysOwnCommitsOntoTheMovedMaster)
 	EXPECT_EQ(Read("c.txt"), "c master\n");
 	const ReplayResult verify = replay.Verify();
 	EXPECT_TRUE(verify.ok) << verify.problem;
-	EXPECT_NE(verify.CommandText().find("git diff origin/master --stat"), std::string::npos);
+	EXPECT_NE(verify.CommandText().find("git diff " + replay.State().base + " --stat"), std::string::npos);   // against where it started
 
 	// Only shown, never run: the server has no new branch.
 	EXPECT_NE(replay.PushCommand().find("git push -u origin feature-replay"), std::string::npos);
@@ -561,4 +561,192 @@ TEST_F(BranchReplayTest, TheConnectionsShowTheRemoteWithoutSecretsAndFetchSaysWh
 	const GitFetchResult broken = FetchRemote(Work(), "broken");
 	EXPECT_FALSE(broken.ok);
 	EXPECT_NE(broken.message.find("does not lead to a repository"), std::string::npos) << broken.output;
+}
+
+// ---- review fixes ------------------------------------------------------------------------------------------------------
+
+TEST_F(BranchReplayTest, ANonAsciiConflictIsNeverDroppedAsDeleted)
+{
+	const std::string name = "\xC3\xBC-notiz.txt";   // ü-notiz.txt, UTF-8 as git prints it
+	CommitIn("work", name, "mine\n", "feat(n): a note");
+	CommitIn("origin", name, "master\n", "feat(n): the same note on master");
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickAll().conflict);
+	const std::vector<ConflictFile> conflicts = replay.Conflicts();
+	ASSERT_EQ(conflicts.size(), 1u);
+	EXPECT_EQ(conflicts[0].path, name);
+	EXPECT_FALSE(conflicts[0].deleted);   // both sides have it
+	ASSERT_EQ(conflicts[0].hunks.size(), 1u);
+	// Gone from the disk although both sides have it: not dropped from the index.
+	std::filesystem::remove(Work() / std::filesystem::path(std::u8string(u8"ü-notiz.txt")));
+	EXPECT_FALSE(replay.MarkResolved(name).ok);
+	EXPECT_EQ(replay.Conflicts().size(), 1u);
+	ASSERT_TRUE(replay.Resolve(name, ConflictChoice::Mine).ok);
+	ASSERT_TRUE(replay.MarkResolved(name).ok);
+	ASSERT_TRUE(replay.Continue().ok);
+	EXPECT_EQ(Git({ "show", "HEAD:" + name }), "mine");
+}
+
+TEST_F(BranchReplayTest, MergeCommitsAreRefusedAndMissingWorkIsFound)
+{
+	Git({ "checkout", "-q", "-b", "sub" });
+	CommitIn("work", "c.txt", "c sub\n", "feat(c): on a sub-branch");
+	Git({ "checkout", "-q", "feature" });
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	Git({ "merge", "-q", "--no-ff", "-m", "Merge sub", "sub" });
+	CommitIn("origin", "a.txt", "one\n", "feat(a): master moves");
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	const ReplayResult listed = replay.List(commits);
+	ASSERT_TRUE(listed.ok);
+	ASSERT_FALSE(listed.notes.empty());
+	EXPECT_NE(listed.notes[0].find("merge commit"), std::string::npos);
+	const ReplayResult start = replay.Start(commits);
+	EXPECT_FALSE(start.ok);
+	EXPECT_NE(start.problem.find("merge commit"), std::string::npos);
+	EXPECT_EQ(Git({ "branch", "--show-current" }), "feature");
+}
+
+TEST_F(BranchReplayTest, VerifyFindsWorkASkipLeftBehind)
+{
+	CommitIn("work", "b.txt", "b one\n", "feat(b): first");
+	CommitIn("work", "b.txt", "b two\n", "feat(b): second");
+	CommitIn("origin", "a.txt", "one\n", "feat(a): master moves");
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	commits[1].skip = true;   // a wrong skip: master does not have it
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickAll().ok);
+	const ReplayResult verify = replay.Verify();
+	EXPECT_FALSE(verify.ok);
+	EXPECT_NE(verify.problem.find("not on the new branch (b.txt)"), std::string::npos) << verify.problem;
+}
+
+TEST_F(BranchReplayTest, GitRunsUntranslatedAndCredentialsAreHidden)
+{
+#ifndef _WIN32
+	const ProcessResult shown = RunProcess("sh", { "-c", "echo $LC_ALL-$LANGUAGE" }, Work(), {}, std::chrono::seconds(10), { { "LC_ALL", "C" }, { "LANGUAGE", "C" } });
+	EXPECT_EQ(shown.output, "C-C\n");
+#endif
+	EXPECT_EQ(HideCredentials("fatal: unable to access 'https://user:tok3n@host/org/x.git/' and http://abc@h2/y"),
+		"fatal: unable to access 'https://host/org/x.git/' and http://h2/y");
+	EXPECT_EQ(StripCredentials("https://user:tok3n@host/org/x.git"), "https://host/org/x.git");
+}
+
+TEST_F(BranchReplayTest, AbortLeavesAPersonsOwnCherryPickAlone)
+{
+	CommitIn("origin", "a.txt", "one\ntwo master\nthree\n", "feat(a): master");
+	Git({ "fetch", "-q", "origin" });
+	CommitIn("work", "a.txt", "one\ntwo mine\nthree\n", "feat(a): mine");
+	EXPECT_FALSE(RunProcess("git", { "cherry-pick", "origin/master" }, Work()).Succeeded());   // the person's own, stopped on a conflict
+	const ReplayResult abort = BranchReplay(Work()).Abort();
+	EXPECT_TRUE(abort.ok);
+	EXPECT_EQ(abort.summary, "Nothing to undo");
+	EXPECT_TRUE(RunProcess("git", { "rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD" }, Work()).Succeeded());   // still theirs
+}
+
+TEST_F(BranchReplayTest, AbortAfterTheBranchMovedKeepsTheNewCommitAndTheBackup)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	BranchReplay replay(Work());
+	Prepare(replay);
+	const std::string backup = replay.State().backupBranch;
+	const std::string backupHead = replay.State().originalHead;
+	CommitIn("work", "c.txt", "c later\n", "feat(c): made after the backup");
+	const std::string moved = Git({ "rev-parse", "HEAD" });
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	const ReplayResult start = replay.Start(commits);   // the branch moved: refused
+	EXPECT_FALSE(start.ok);
+	EXPECT_NE(start.problem.find("moved"), std::string::npos);
+	const ReplayResult abort = replay.Abort();
+	ASSERT_TRUE(abort.ok) << abort.problem;
+	ASSERT_FALSE(abort.notes.empty());
+	EXPECT_EQ(Git({ "rev-parse", "HEAD" }), moved);
+	EXPECT_EQ(Git({ "rev-parse", backup }), backupHead);
+	EXPECT_FALSE(BranchReplay(Work()).State().Active());
+}
+
+TEST_F(BranchReplayTest, PicksAndVerifyRefuseWhenTheBranchMovedOrIsAnother)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("work", "c.txt", "c mine\n", "feat(c): change c");
+	CommitIn("origin", "a.txt", "one\n", "feat(a): master moves");
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickNextGroup().ok);
+	CommitIn("work", "d.txt", "d\n", "chore: someone else's commit");
+	const ReplayResult next = replay.PickNextGroup();
+	EXPECT_FALSE(next.ok);
+	EXPECT_NE(next.problem.find("moved"), std::string::npos);
+	Git({ "reset", "-q", "--hard", "HEAD~1" });
+	ASSERT_TRUE(replay.PickAll().ok);
+	Git({ "checkout", "-q", "feature" });
+	const ReplayResult verify = replay.Verify();
+	EXPECT_FALSE(verify.ok);
+	EXPECT_NE(verify.problem.find("not feature-replay"), std::string::npos) << verify.problem;
+	Git({ "checkout", "-q", "feature-replay" });
+	EXPECT_TRUE(replay.Verify().ok);
+}
+
+TEST_F(BranchReplayTest, InARevertChainTheFirstCommitStays)
+{
+	CommitIn("work", "d.txt", "debug\n", "feat(d): add d");
+	Git({ "revert", "--no-edit", "HEAD" });
+	Git({ "revert", "--no-edit", "HEAD" });
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_EQ(commits.size(), 3u);
+	EXPECT_EQ(commits[0].reason, SkipReason::None);   // A stays
+	EXPECT_EQ(commits[1].reason, SkipReason::RevertPair);
+	EXPECT_EQ(commits[2].reason, SkipReason::RevertPair);
+}
+
+TEST_F(BranchReplayTest, KeepBothKeepsLineEndsAndOrderedMarkersDecide)
+{
+	CommitIn("origin", "w.txt", "one\r\ntwo\r\nthree", "chore: windows file");
+	Git({ "pull", "-q", "origin", "master" });
+	CommitIn("work", "w.txt", "one\r\ntwo mine\r\nthree", "feat(w): mine");
+	CommitIn("origin", "w.txt", "one\r\ntwo master\r\nthree", "feat(w): master");
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickAll().conflict);
+	ASSERT_TRUE(replay.Resolve("w.txt", ConflictChoice::Both).ok);
+	EXPECT_EQ(Read("w.txt"), "one\r\ntwo master\r\ntwo mine\r\nthree");   // CRLF kept, no newline added at the end
+	EXPECT_EQ(replay.Conflicts().size(), 1u);   // not marked resolved by itself
+
+	// A lone ======= is text (a Markdown underline); only the ordered triple is a conflict.
+	WriteIn("work", "w.txt", "Title\n=======\ntext\n");
+	EXPECT_TRUE(replay.MarkResolved("w.txt").ok);
+	EXPECT_TRUE(replay.Continue().ok);
+}
+
+TEST_F(BranchReplayTest, MarkResolvedAnywayAfterTheMarkersAreChecked)
+{
+	CommitIn("work", "a.txt", "one\ntwo mine\nthree\n", "feat(a): mine");
+	CommitIn("origin", "a.txt", "one\ntwo master\nthree\n", "feat(a): master");
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickAll().conflict);
+	WriteIn("work", "a.txt", "<<<<<<< kept on purpose\na\n=======\nb\n>>>>>>> example\n");
+	EXPECT_FALSE(replay.MarkResolved("a.txt").ok);
+	EXPECT_TRUE(replay.MarkResolved("a.txt", true).ok);
 }

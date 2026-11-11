@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -20,6 +22,9 @@ namespace redsquirrel
 	// (the original branch checked out at its commit, the backup kept); nothing is ever pushed, the push command is only
 	// shown. Git runs with argument lists, never a shell line; names that start with '-' are refused. Every call blocks,
 	// so call it off the UI thread.
+
+	// Every scheme://user:secret@ in a text without what signs in, for anything shown or logged.
+	std::string HideCredentials(const std::string& text);
 
 	// One git call: the arguments after "git" as run, what it printed (stdout and stderr), and whether it worked.
 	struct ReplayCommand
@@ -136,6 +141,8 @@ namespace redsquirrel
 		std::size_t picked = 0;                // how many of picks are on the new branch
 		std::size_t groupEnd = 0;              // the end of the group being picked
 		std::vector<std::string> skipped;      // the commits the person left out
+		std::string head;                      // the new branch's commit after the last pick, to tell when something else moved it
+		nlohmann::json setup;                  // the setup as it was at the backup
 		bool Active() const { return !originalBranch.empty(); }
 		bool Done() const { return (started && picked >= picks.size()); }
 		nlohmann::json ToJson() const;
@@ -151,6 +158,8 @@ namespace redsquirrel
 		const ReplayState& State() const { return state; }
 		const std::filesystem::path& Root() const { return root; }
 		std::string Upstream() const { return setup.Upstream(); }
+		static std::string BackupNameFor(const ReplaySetup& setup, const std::string& branch);
+		static std::string NewBranchFor(const ReplaySetup& setup, const std::string& branch);
 		std::string SuggestedBackupName(const std::string& branch) const;
 		std::string SuggestedNewBranch(const std::string& branch) const;
 		std::string CurrentBranch() const;
@@ -174,7 +183,8 @@ namespace redsquirrel
 		std::vector<ConflictFile> Conflicts() const;
 		ReplayResult Resolve(const std::string& path, ConflictChoice choice);
 		ReplayResult ApplyRules();     // every conflicted file a setup rule matches
-		ReplayResult MarkResolved(const std::string& path);
+		// anyway: also when the file still looks like it has conflict markers (the person checked it).
+		ReplayResult MarkResolved(const std::string& path, bool anyway = false);
 		// Adds the files without markers, continues the cherry-pick (git -c core.editor=true cherry-pick --continue) and
 		// picks the remaining groups.
 		ReplayResult Continue(bool pickRest = true);
@@ -187,6 +197,8 @@ namespace redsquirrel
 		ReplayResult RunConfigured(bool tests, std::chrono::seconds timeout = std::chrono::seconds(1800));
 		// 8. The command to push, for the person to copy. RedSquirrel never runs it.
 		std::string PushCommand() const;
+		// Stops a fetch or the picks between groups when it says so (the task hub's Stop).
+		void SetCancel(std::function<bool()> cancel) { cancelled = std::move(cancel); }
 		// Forgets a finished or aborted replay (the branches stay).
 		void Forget();
 
@@ -198,13 +210,17 @@ namespace redsquirrel
 		std::vector<std::string> Unmerged() const;
 		std::filesystem::path StateFile() const;
 		void Load();
-		void Save() const;
+		bool Save() const;
+		std::set<int> Stages(const std::string& path) const;   // the index stages of an unmerged path (1 base, 2 ours, 3 theirs)
+		bool OnDisk(const std::string& path) const;
+		std::string HeadProblem(const std::string& branch, const std::string& head) const;
 		ReplayResult PickFrom(ReplayResult result, const ReplayCommand& run);
 		bool WasEmptyPick(const ReplayCommand& run) const;
 
 		std::filesystem::path root;
 		ReplaySetup setup;
 		ReplayState state;
+		std::function<bool()> cancelled;
 	};
 
 	// The steps as Markdown for a colleague or a model to follow outside the app: the commands, the two judgment points

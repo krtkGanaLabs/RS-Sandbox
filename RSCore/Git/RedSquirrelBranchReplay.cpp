@@ -9,6 +9,7 @@
 #include <set>
 #include <sstream>
 
+#include "RedSquirrelGitPlace.h"
 #include "RedSquirrelProcess.h"
 
 namespace redsquirrel
@@ -102,13 +103,31 @@ namespace redsquirrel
 			return (line.size() == 7 || line[7] == ' ');
 		}
 
+		// Conflict markers count only as the ordered triple <<<<<<< ... ======= ... >>>>>>>; a lone ======= (a Markdown
+		// heading underline) or a stray <<<<<<< line is text.
 		bool HasMarkers(const std::string& text)
 		{
+			int part = 0;
 			for (const std::string& line : Lines(text))
-				if (IsMarker(line, '<') || IsMarker(line, '>'))
+			{
+				if (part == 0 && IsMarker(line, '<'))
+					part = 1;
+				else if (part == 1 && IsMarker(line, '='))
+					part = 2;
+				else if (part == 2 && IsMarker(line, '>'))
 					return true;
+			}
 			return false;
 		}
+
+		// A path git printed (UTF-8) as a path of this system: on Windows a plain std::string would be read as ANSI.
+		std::filesystem::path Utf8Path(const std::string& text)
+		{
+			return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size()));
+		}
+
+		// git's messages untranslated, so what it says can be read here.
+		const ProcessEnvironment kEnglish = { { "LC_ALL", "C" }, { "LANGUAGE", "C" } };
 
 		std::string ReadFile(const std::filesystem::path& file)
 		{
@@ -201,6 +220,12 @@ namespace redsquirrel
 
 		constexpr const char* kStateFile = "redsquirrel-replay.json";
 		const std::vector<std::string> kDiff3 = { "-c", "merge.conflictStyle=diff3" };
+	}
+
+	std::string HideCredentials(const std::string& text)
+	{
+		static const std::regex credentials(R"(([A-Za-z][A-Za-z0-9+.\-]*://)[^\s/@]+@)");
+		return std::regex_replace(text, credentials, "$1");
 	}
 
 	std::string ReplayCommand::Line() const
@@ -431,7 +456,7 @@ namespace redsquirrel
 		return { { "originalBranch", originalBranch }, { "originalHead", originalHead }, { "backupBranch", backupBranch },
 			{ "backupVerified", backupVerified }, { "base", base }, { "newBranch", newBranch }, { "started", started }, { "picks", picks },
 			{ "pickSubjects", pickSubjects }, { "pickFiles", pickFiles }, { "groups", groups }, { "picked", picked }, { "groupEnd", groupEnd },
-			{ "skipped", skipped } };
+			{ "skipped", skipped }, { "head", head }, { "setup", setup } };
 	}
 
 	ReplayState ReplayState::FromJson(const Json& json)
@@ -455,6 +480,8 @@ namespace redsquirrel
 		state.picked = json.value("picked", static_cast<std::size_t>(0));
 		state.groupEnd = json.value("groupEnd", static_cast<std::size_t>(0));
 		state.skipped = StringList(json.value("skipped", Json::array()));
+		state.head = json.value("head", std::string());
+		state.setup = json.value("setup", Json::object());
 		state.pickSubjects.resize(state.picks.size());
 		state.pickFiles.resize(state.picks.size());
 		state.groups.resize(state.picks.size(), 0);
@@ -491,7 +518,7 @@ namespace redsquirrel
 		std::vector<std::string> full = { "-c", "core.pager=", "-c", "credential.interactive=never", "-c", "core.quotepath=false",
 			"-c", "advice.detachedHead=false" };
 		full.insert(full.end(), arguments.begin(), arguments.end());
-		return RunProcess("git", full, root, std::string(), timeout);
+		return RunProcess("git", full, root, std::string(), timeout, kEnglish);
 	}
 
 	ReplayCommand BranchReplay::Git(const std::vector<std::string>& arguments, std::chrono::seconds timeout) const
@@ -508,7 +535,7 @@ namespace redsquirrel
 			output += "\n(stopped: it took longer than " + std::to_string(timeout.count()) + " s)";
 		while (!output.empty() && std::isspace(static_cast<unsigned char>(output.back())))
 			output.pop_back();   // only the end: a status line starts with a space
-		command.output = output;
+		command.output = HideCredentials(output);   // a remote's address may carry a token
 		return command;
 	}
 
@@ -530,14 +557,24 @@ namespace redsquirrel
 		return Value({ "symbolic-ref", "--quiet", "--short", "HEAD" });
 	}
 
-	std::string BranchReplay::SuggestedBackupName(const std::string& branch) const
+	std::string BranchReplay::BackupNameFor(const ReplaySetup& setup, const std::string& branch)
 	{
 		return Replace(Replace(setup.backupPattern, "<branch>", branch), "<date>", Today());
 	}
 
-	std::string BranchReplay::SuggestedNewBranch(const std::string& branch) const
+	std::string BranchReplay::NewBranchFor(const ReplaySetup& setup, const std::string& branch)
 	{
 		return Replace(Replace(setup.newBranchPattern, "<branch>", branch), "<date>", Today());
+	}
+
+	std::string BranchReplay::SuggestedBackupName(const std::string& branch) const
+	{
+		return BackupNameFor(setup, branch);
+	}
+
+	std::string BranchReplay::SuggestedNewBranch(const std::string& branch) const
+	{
+		return NewBranchFor(setup, branch);
 	}
 
 	std::filesystem::path BranchReplay::StateFile() const
@@ -553,13 +590,34 @@ namespace redsquirrel
 		if (file.empty() || !std::filesystem::exists(file, error))
 			return;
 		state = ReplayState::FromJson(Json::parse(ReadFile(file), nullptr, false));
+		if (state.Active() && state.setup.is_object() && !state.setup.empty())
+		{
+			// The setup as it was at the backup: a replay.json changed mid-replay does not change this one.
+			std::string problem;
+			const std::string source = state.setup.value("source", std::string("the backup"));
+			setup = ReplaySetupFromJson(state.setup, problem);
+			setup.source = source;
+		}
 	}
 
-	void BranchReplay::Save() const
+	bool BranchReplay::Save() const
 	{
+		// Written next to it and moved over it, so a crash never leaves half a state.
 		const std::filesystem::path file = StateFile();
-		if (!file.empty())
-			std::ofstream(file, std::ios::binary | std::ios::trunc) << state.ToJson().dump(2) << "\n";
+		if (file.empty())
+			return false;
+		std::filesystem::path temporary = file;
+		temporary += ".tmp";
+		{
+			std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+			stream << state.ToJson().dump(2) << "\n";
+			stream.flush();
+			if (!stream.good())
+				return false;
+		}
+		std::error_code error;
+		std::filesystem::rename(temporary, file, error);
+		return !error;
 	}
 
 	void BranchReplay::Forget()
@@ -589,6 +647,36 @@ namespace redsquirrel
 		return Value({ "rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD" });
 	}
 
+	std::set<int> BranchReplay::Stages(const std::string& path) const
+	{
+		// git ls-files -u: "<mode> <hash> <stage>\t<path>"; 1 the base, 2 ours (the new branch), 3 theirs (the commit picked).
+		std::set<int> stages;
+		for (const std::string& line : Lines(Value({ "ls-files", "-u", "--", path })))
+		{
+			const std::size_t tab = line.find('\t');
+			if (tab != std::string::npos && tab >= 2)
+				stages.insert(line[tab - 1] - '0');
+		}
+		return stages;
+	}
+
+	bool BranchReplay::OnDisk(const std::string& path) const
+	{
+		std::error_code error;
+		return std::filesystem::exists(root / Utf8Path(path), error);
+	}
+
+	std::string BranchReplay::HeadProblem(const std::string& branch, const std::string& head) const
+	{
+		const std::string current = CurrentBranch();
+		if (current != branch)
+			return ("The branch checked out is " + (current.empty() ? std::string("none (detached)") : current) + ", not " + branch +
+				": check out " + branch + " again, or abort");
+		if (!head.empty() && Value({ "rev-parse", "HEAD" }) != head)
+			return (branch + " moved since the replay recorded it (a commit, a reset or another tool): abort, or check what changed");
+		return std::string();
+	}
+
 	ReplayResult BranchReplay::Check(const std::string& expectedBranch)
 	{
 		ReplayResult result;
@@ -603,6 +691,12 @@ namespace redsquirrel
 		if (!remote.ok)
 		{
 			result.problem = "This repository has no remote called " + setup.remote;
+			return result;
+		}
+		if (Value({ "rev-parse", "--is-shallow-repository" }) == "true")
+		{
+			result.problem = "This clone is shallow (made with --depth): its history is cut, so the own commits cannot be told apart. "
+				"Run git fetch --unshallow first";
 			return result;
 		}
 		if (state.Active())
@@ -674,10 +768,17 @@ namespace redsquirrel
 	{
 		ReplayResult result;
 		result.step = ReplayStep::Fetch;
-		const ReplayCommand fetched = Run(result, { "fetch", setup.remote }, std::chrono::seconds(180));
+		// The same fetch as the Git place's: the person's own git and credential manager, stopped by a cancel.
+		const GitFetchResult fetched = FetchRemote(root, setup.remote, cancelled);
+		ReplayCommand command;
+		command.arguments = { "fetch", setup.remote };
+		command.output = HideCredentials(fetched.output);
+		command.ok = fetched.ok;
+		command.exitCode = fetched.ok ? 0 : 1;
+		result.commands.push_back(command);
 		if (!fetched.ok)
 		{
-			result.problem = "git fetch failed: " + fetched.output.substr(0, 300);
+			result.problem = fetched.cancelled ? "The fetch was stopped" : "git fetch: " + fetched.message;
 			return result;
 		}
 		const std::string upstream = Value({ "rev-parse", "--verify", "--quiet", Upstream() + "^{commit}" });
@@ -750,6 +851,8 @@ namespace redsquirrel
 		state.originalHead = head;
 		state.backupBranch = name;
 		state.backupVerified = true;
+		state.setup = ReplaySetupToJson(setup);
+		state.setup["source"] = setup.source.empty() ? std::string("the defaults") : setup.source;
 		Save();
 		result.ok = true;
 		result.summary = "Backup " + name + " made at " + Short(head) + ", the same commit as " + branch;
@@ -818,30 +921,41 @@ namespace redsquirrel
 					}
 			}
 
-		// A commit and its revert: both can go.
+		// A commit and its revert: both can go. Newest first and each commit in one pair at most, so in a chain A, revert A,
+		// revert of that revert, the last two cancel out and A stays.
 		static const std::regex reverts(R"(This reverts commit ([0-9a-f]{7,40}))");
-		for (ReplayCommit& revert : commits)
+		for (auto revert = commits.rbegin(); revert != commits.rend(); ++revert)
 		{
 			std::smatch match;
-			const std::string& body = bodies[revert.hash];
-			if (!std::regex_search(body, match, reverts))
+			const std::string& body = bodies[revert->hash];
+			if (revert->reason != SkipReason::None || !std::regex_search(body, match, reverts))
 				continue;
 			const std::string reverted = match[1].str();
 			for (ReplayCommit& original : commits)
-				if (&original != &revert && StartsWith(original.hash, reverted) && original.reason != SkipReason::InMaster && revert.reason != SkipReason::InMaster)
+				if (&original != &*revert && StartsWith(original.hash, reverted) && original.reason == SkipReason::None)
 				{
 					original.reason = SkipReason::RevertPair;
-					original.because = "reverted by " + revert.shortHash + " " + revert.subject;
+					original.because = "reverted by " + revert->shortHash + " " + revert->subject;
 					original.skip = true;
-					revert.reason = SkipReason::RevertPair;
-					revert.because = "reverts " + original.shortHash + " " + original.subject;
-					revert.skip = true;
+					revert->reason = SkipReason::RevertPair;
+					revert->because = "reverts " + original.shortHash + " " + original.subject;
+					revert->skip = true;
+					break;
 				}
 		}
 
 		// Maybe: the same subject as a main branch commit (or a line of a squash commit's message), or the same files and
 		// most of the same changed lines. The person checks those.
 		const std::string mergeBase = Value({ "merge-base", upstream, tip });
+		if (mergeBase.empty())
+		{
+			result.problem = "The branch and " + Upstream() + " share no history (or the clone is shallow): there is nothing to replay onto";
+			return result;
+		}
+		const std::string merges = Value({ "rev-list", "--merges", "--count", upstream + ".." + tip, "--" });
+		if (!merges.empty() && merges != "0")
+			result.notes.push_back("The branch has " + merges + " merge " + (merges == "1" ? "commit" : "commits") + ": commits that came in through them "
+				"are not replayed, so the new branch cannot be started. Rebase or merge instead.");
 		if (!mergeBase.empty())
 		{
 			struct MasterCommit
@@ -952,6 +1066,11 @@ namespace redsquirrel
 			result.problem = "The new branch " + state.newBranch + " is made already";
 			return result;
 		}
+		if (const std::string problem = HeadProblem(state.originalBranch, state.originalHead); !problem.empty())
+		{
+			result.problem = problem;
+			return result;
+		}
 		const ReplayCommand status = Run(result, { "status", "--porcelain=v1", "--untracked-files=no" });
 		if (!Trim(status.output).empty())
 		{
@@ -962,6 +1081,14 @@ namespace redsquirrel
 		if (upstream.empty())
 		{
 			result.problem = "There is no " + Upstream() + ": fetch first";
+			return result;
+		}
+		// Merge commits bring in commits the first-parent list does not show: replaying would lose them.
+		const std::string merges = Value({ "rev-list", "--merges", "--count", upstream + ".." + state.originalHead, "--" });
+		if (!merges.empty() && merges != "0")
+		{
+			result.problem = "The branch has " + merges + " merge " + (merges == "1" ? "commit" : "commits") +
+				": the commits they brought in would not be replayed. Rebase or merge instead";
 			return result;
 		}
 		const std::string name = requested.empty() ? SuggestedNewBranch(state.originalBranch) : requested;
@@ -1011,6 +1138,7 @@ namespace redsquirrel
 		state.started = true;
 		state.newBranch = name;
 		state.base = upstream;
+		state.head = upstream;
 		state.picked = 0;
 		state.groupEnd = 0;
 		Save();
@@ -1027,9 +1155,10 @@ namespace redsquirrel
 		return result;
 	}
 
-	bool BranchReplay::WasEmptyPick(const ReplayCommand& run) const
+	bool BranchReplay::WasEmptyPick(const ReplayCommand&) const
 	{
-		return (run.output.find("is now empty") != std::string::npos || run.output.find("nothing to commit") != std::string::npos);
+		// Told from the repository, not from git's words: no file in conflict and nothing staged.
+		return (Unmerged().empty() && Git({ "diff", "--cached", "--quiet" }).ok);
 	}
 
 	ReplayResult BranchReplay::PickFrom(ReplayResult result, const ReplayCommand& first)
@@ -1040,6 +1169,7 @@ namespace redsquirrel
 			if (run.ok)
 			{
 				state.picked = state.groupEnd;
+				state.head = Value({ "rev-parse", "HEAD" });
 				Save();
 				result.ok = true;
 				result.conflict = false;
@@ -1057,7 +1187,7 @@ namespace redsquirrel
 			if (at != state.picks.end())
 				state.picked = static_cast<std::size_t>(at - state.picks.begin());
 			const std::string label = Short(stopped) + (at != state.picks.end() ? " " + state.pickSubjects[state.picked] : std::string());
-			if (Unmerged().empty() && WasEmptyPick(run))
+			if (WasEmptyPick(run))
 			{
 				// Nothing of it is left to apply (the main branch has it already): skipping it changes nothing.
 				result.notes.push_back(label + ": nothing left to apply, skipped");
@@ -1092,9 +1222,9 @@ namespace redsquirrel
 			result.conflict = true;
 			return result;
 		}
-		if (CurrentBranch() != state.newBranch)
+		if (const std::string problem = HeadProblem(state.newBranch, state.head); !problem.empty())
 		{
-			result.problem = "The branch checked out is not " + state.newBranch + " any more";
+			result.problem = problem;
 			return result;
 		}
 		if (state.picked >= state.picks.size())
@@ -1131,6 +1261,12 @@ namespace redsquirrel
 			all.conflict = next.conflict;
 			if (!next.ok || state.Done())
 				break;
+			if (cancelled && cancelled())
+			{
+				all.ok = false;
+				all.problem = "Stopped after " + std::to_string(state.picked) + " of " + std::to_string(state.picks.size()) + " picks; pick the rest when you like";
+				break;
+			}
 		}
 		return all;
 	}
@@ -1143,17 +1279,18 @@ namespace redsquirrel
 			ConflictFile file;
 			file.path = path;
 			file.rule = ConflictRuleFor(setup, path);
-			std::error_code error;
-			if (!std::filesystem::exists(root / path, error))
+			// Deleted is what git's stages say (one side has no version), never a guess from the disk.
+			const std::set<int> stages = Stages(path);
+			file.deleted = stages.count(2) == 0 || stages.count(3) == 0;
+			if (!OnDisk(path))
 			{
-				file.deleted = true;
 				files.push_back(file);
 				continue;
 			}
 			int part = 0;   // 0 outside, 1 ours, 2 base, 3 theirs
 			ConflictHunk hunk;
 			int number = 0;
-			for (const std::string& line : Lines(ReadFile(root / path)))
+			for (const std::string& line : Lines(ReadFile(root / Utf8Path(path))))
 			{
 				++number;
 				if (part == 0 && IsMarker(line, '<'))
@@ -1204,13 +1341,23 @@ namespace redsquirrel
 		}
 		if (choice == ConflictChoice::Both)
 		{
-			// Each conflicted region becomes the main branch's lines followed by mine; the order is the person's to check.
-			const std::filesystem::path file = root / path;
+			// Each conflicted region becomes the main branch's lines followed by mine, byte for byte: the line ends (LF or
+			// CRLF) and whether the file ends with a newline stay as they were. Not marked resolved: the person checks the order.
+			const std::filesystem::path file = root / Utf8Path(path);
+			const std::string text = ReadFile(file);
 			std::string kept;
 			int part = 0;
 			int regions = 0;
-			for (const std::string& line : Lines(ReadFile(file)))
+			std::size_t start = 0;
+			while (start < text.size())
 			{
+				std::size_t end = text.find('\n', start);
+				end = end == std::string::npos ? text.size() : end + 1;
+				const std::string raw = text.substr(start, end - start);
+				std::string line = raw;
+				while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+					line.pop_back();
+				start = end;
 				if (part == 0 && IsMarker(line, '<'))
 				{
 					part = 1;
@@ -1233,22 +1380,29 @@ namespace redsquirrel
 					continue;
 				}
 				if (part != 2)
-					kept += line + "\n";
+					kept += raw;
 			}
-			if (regions == 0)
+			if (regions == 0 || part != 0)
 			{
-				result.problem = path + " has no conflict markers to keep both sides of";
+				result.problem = path + (regions == 0 ? " has no conflict markers to keep both sides of" : " has a conflict region that does not end");
 				return result;
 			}
-			std::ofstream(file, std::ios::binary | std::ios::trunc) << kept;
+			std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+			stream << kept;
+			stream.flush();
+			if (!stream.good())
+			{
+				result.problem = "Could not write " + path;
+				return result;
+			}
 			result.ok = true;
 			result.summary = "Kept both sides of " + path + " in " + std::to_string(regions) + (regions == 1 ? " place" : " places") +
 				" (master first): check the order, then mark it resolved";
 			return result;
 		}
 		const bool master = choice == ConflictChoice::Master;
-		const std::string stage = master ? ":2:" : ":3:";
-		const bool sideHasIt = !Value({ "rev-parse", "--verify", "--quiet", stage + path }).empty();
+		const std::set<int> stages = Stages(path);
+		const bool sideHasIt = stages.count(master ? 2 : 3) != 0;
 		const ReplayCommand run = sideHasIt ? Run(result, { "checkout", master ? "--ours" : "--theirs", "--", path })
 											: Run(result, { "rm", "--quiet", "--", path });
 		if (!run.ok)
@@ -1261,16 +1415,27 @@ namespace redsquirrel
 		return result;
 	}
 
-	ReplayResult BranchReplay::MarkResolved(const std::string& path)
+	ReplayResult BranchReplay::MarkResolved(const std::string& path, bool anyway)
 	{
 		ReplayResult result;
 		result.step = ReplayStep::Pick;
-		std::error_code error;
-		const bool exists = std::filesystem::exists(root / path, error);
-		if (exists && HasMarkers(ReadFile(root / path)))
+		const bool exists = OnDisk(path);
+		if (exists && !anyway && HasMarkers(ReadFile(root / Utf8Path(path))))
 		{
 			result.problem = path + " still has conflict markers";
 			return result;
+		}
+		if (!exists)
+		{
+			// Only a side git says deleted it may leave the index; a file merely not found here (a path this system could not
+			// open) is never dropped.
+			const std::set<int> stages = Stages(path);
+			const bool deletedBySide = !stages.empty() && (stages.count(2) == 0 || stages.count(3) == 0);
+			if (!deletedBySide)
+			{
+				result.problem = path + " is not on the disk although both sides have it: restore it (Keep master or Keep mine) first";
+				return result;
+			}
 		}
 		const ReplayCommand run = exists ? Run(result, { "add", "--", path }) : Run(result, { "rm", "--quiet", "--cached", "--ignore-unmatch", "--", path });
 		if (!run.ok)
@@ -1316,9 +1481,14 @@ namespace redsquirrel
 	{
 		ReplayResult result;
 		result.step = ReplayStep::Pick;
+		if (!state.started)
+		{
+			result.problem = "No replay is under way";
+			return result;
+		}
 		if (!PickInProgress())
 		{
-			if (state.started && !state.Done() && pickRest)
+			if (!state.Done() && pickRest)
 				return PickAll();
 			result.ok = state.Done();
 			result.summary = state.Done() ? "Every commit is picked" : "No pick is waiting";
@@ -1326,13 +1496,15 @@ namespace redsquirrel
 				result.problem = result.summary;
 			return result;
 		}
+		if (CurrentBranch() != state.newBranch)
+		{
+			result.problem = "The cherry-pick waiting is not on " + state.newBranch + ": it is not this replay's";
+			return result;
+		}
 		std::vector<std::string> marked;
 		for (const std::string& path : Unmerged())
-		{
-			std::error_code error;
-			if (std::filesystem::exists(root / path, error) && HasMarkers(ReadFile(root / path)))
+			if (OnDisk(path) && HasMarkers(ReadFile(root / Utf8Path(path))))
 				marked.push_back(path);
-		}
 		if (!marked.empty())
 		{
 			std::string list;
@@ -1372,34 +1544,41 @@ namespace redsquirrel
 	{
 		ReplayResult result;
 		result.step = ReplayStep::Pick;
-		if (PickInProgress())
-			Run(result, { "cherry-pick", "--abort" });
 		if (!state.Active())
 		{
+			// Nothing of ours to undo: a cherry-pick the person started themselves is theirs and stays.
 			result.ok = true;
 			result.summary = "Nothing to undo";
 			return result;
 		}
+		if (state.started && PickInProgress() && CurrentBranch() == state.newBranch)
+			Run(result, { "cherry-pick", "--abort" });
 		if (CurrentBranch() != state.originalBranch)
 		{
 			const ReplayCommand back = Run(result, { "checkout", state.originalBranch });
 			if (!back.ok)
 			{
-				result.problem = "Could not check out " + state.originalBranch + ": " + back.output.substr(0, 300) + ". The backup " + state.backupBranch + " is kept.";
+				result.problem = "Could not check out " + state.originalBranch + ": " + back.output.substr(0, 300) + ". The backup " + state.backupBranch +
+					" is kept; Forget clears the replay once you have sorted it out.";
 				return result;
 			}
 		}
 		if (state.started && !state.newBranch.empty() && !Value({ "rev-parse", "--verify", "--quiet", "refs/heads/" + state.newBranch }).empty())
 			Run(result, { "branch", "-D", state.newBranch });
-		const ReplayCommand compared = Run(result, { "rev-parse", "HEAD", state.backupBranch });
-		const std::vector<std::string> hashes = Lines(compared.output);
-		if (CurrentBranch() != state.originalBranch || hashes.size() != 2 || hashes[0] != state.originalHead || hashes[1] != state.originalHead)
+		// The backup is what must be intact; the original branch may have moved on since (a commit made meanwhile stays).
+		const std::string backupAt = Value({ "rev-parse", "--verify", "--quiet", "refs/heads/" + state.backupBranch });
+		if (backupAt != state.originalHead)
 		{
-			result.problem = state.originalBranch + " is not back at " + Short(state.originalHead) + ": the backup " + state.backupBranch + " has that commit";
+			result.problem = "The backup " + state.backupBranch + " is not at " + Short(state.originalHead) + " any more: nothing else was changed. "
+				"Forget clears the replay once you have checked your branches.";
 			return result;
 		}
+		const std::string head = Value({ "rev-parse", "HEAD" });
+		if (head != state.originalHead)
+			result.notes.push_back(state.originalBranch + " is at " + Short(head) + ", not at " + Short(state.originalHead) +
+				" where the replay started: it moved meanwhile and was left as it is. The backup has the old commit.");
 		result.ok = true;
-		result.summary = "Back on " + state.originalBranch + " at " + Short(state.originalHead) + "; the backup " + state.backupBranch + " is kept";
+		result.summary = "Back on " + state.originalBranch + "; the backup " + state.backupBranch + " is kept";
 		Forget();
 		return result;
 	}
@@ -1418,6 +1597,11 @@ namespace redsquirrel
 			result.problem = "The picks are not finished";
 			return result;
 		}
+		if (const std::string problem = HeadProblem(state.newBranch, state.head); !problem.empty())
+		{
+			result.problem = problem;
+			return result;
+		}
 		const ReplayCommand status = Run(result, { "status", "--porcelain=v1" });
 		std::vector<std::string> changed;
 		for (const std::string& line : Lines(status.output))
@@ -1430,16 +1614,17 @@ namespace redsquirrel
 		}
 		if (!Git({ "merge-base", "--is-ancestor", state.base, "HEAD" }).ok)
 		{
-			result.problem = "HEAD does not start at " + Upstream() + "'s commit " + Short(state.base);
+			result.problem = "HEAD does not start at the commit the replay started from (" + Short(state.base) + ")";
 			return result;
 		}
-		Run(result, { "diff", Upstream(), "--stat" });
+		// Against the commit the new branch started at, not the remote's branch now (it may have moved since).
+		Run(result, { "diff", state.base, "--stat" });
 		std::set<std::string> own;
 		for (std::size_t index = 0; index < state.picks.size(); ++index)
 			own.insert(state.pickFiles[index].begin(), state.pickFiles[index].end());
 		std::vector<std::string> extra;
 		std::size_t differing = 0;
-		for (const std::string& file : Lines(Value({ "diff", "--name-only", Upstream() })))
+		for (const std::string& file : Lines(Value({ "diff", "--name-only", state.base })))
 		{
 			if (file.empty())
 				continue;
@@ -1447,16 +1632,42 @@ namespace redsquirrel
 			if (own.count(file) == 0)
 				extra.push_back(file);
 		}
+		const auto list = [](const std::vector<std::string>& files)
+		{
+			std::string text;
+			for (std::size_t index = 0; index < files.size() && index < 6; ++index)
+				text += (index > 0 ? ", " : "") + files[index];
+			return (text + (files.size() > 6 ? " ..." : ""));
+		};
 		if (!extra.empty())
 		{
-			std::string list;
-			for (std::size_t index = 0; index < extra.size() && index < 6; ++index)
-				list += (index > 0 ? ", " : "") + extra[index];
-			result.problem = "The branch also changes files none of your commits touch: " + list + (Value({ "rev-parse", Upstream() }) != state.base ? " (" + Upstream() + " moved since the start: fetch shows it)" : std::string());
+			result.problem = "The branch also changes files none of your commits touch: " + list(extra);
+			return result;
+		}
+		// Nothing of the old branch may be missing: a file only the branch changed (master left it alone since the branches
+		// parted) must read the same as on the backup. A wrong skip or a commit a merge brought in shows here.
+		const std::string parted = Value({ "merge-base", state.base, state.originalHead });
+		std::set<std::string> branchFiles;
+		for (const std::string& file : Lines(Value({ "diff", "--name-only", parted, state.originalHead, "--" })))
+			if (!file.empty())
+				branchFiles.insert(file);
+		std::vector<std::string> missing;
+		for (const std::string& file : branchFiles)
+		{
+			if (!parted.empty() && !Git({ "diff", "--quiet", parted, state.base, "--", file }).ok)
+				continue;   // master changed it too: the content was merged by hand or by git, it may differ
+			if (!Git({ "diff", "--quiet", state.originalHead, "HEAD", "--", file }).ok)
+				missing.push_back(file);
+		}
+		if (!missing.empty())
+		{
+			result.problem = "Some of your old branch's work is not on the new branch (" + list(missing) + "): a skipped commit or a commit a merge "
+				"brought in. Compare with the backup " + state.backupBranch;
 			return result;
 		}
 		result.ok = true;
-		result.summary = "Clean; " + std::to_string(differing) + (differing == 1 ? " file differs" : " files differ") + " from " + Upstream() + ", all from your commits. Build and test next.";
+		result.summary = "Clean; " + std::to_string(differing) + (differing == 1 ? " file differs" : " files differ") + " from " + Short(state.base) +
+			", all from your commits, and nothing of the old branch is missing. Build and test next.";
 		return result;
 	}
 
@@ -1477,7 +1688,7 @@ namespace redsquirrel
 		ran.arguments = arguments;
 		ran.exitCode = run.exitCode;
 		ran.ok = run.Succeeded();
-		ran.output = Trim(run.output + (run.errors.empty() ? std::string() : "\n" + run.errors));
+		ran.output = HideCredentials(Trim(run.output + (run.errors.empty() ? std::string() : "\n" + run.errors)));
 		if (ran.output.size() > 20000)
 			ran.output = "...\n" + ran.output.substr(ran.output.size() - 20000);   // the end says what failed
 		result.commands.push_back(ran);
