@@ -14,6 +14,7 @@
 #include "RedSquirrelDefaultFlows.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelReplayCommands.h"
 #include "RedSquirrelChatOnce.h"
 #include "RedSquirrelRecordedTransport.h"
 
@@ -391,7 +392,8 @@ TEST_F(ChatTest, TheFlowEditorSavesForThePersonOrTheTeam)
 TEST_F(ChatTest, EveryBuiltInFlowHasASectionAndPassesItsChecks)
 {
 	// Every command the ready-made flows use changes nothing, except these, which wait behind an approval.
-	const std::set<std::string> changing = { "apply_diff", "create_branch", "import_page", "remember" };
+	std::set<std::string> changing = { "apply_diff", "create_branch", "import_page", "remember" };
+	changing.insert(ReplayWriteCommandNames().begin(), ReplayWriteCommandNames().end());
 	const auto changes = [&](const std::string& tool) { return (changing.count(tool) != 0); };
 	for (const std::unique_ptr<FlowGraph>& flow : MakeBuiltInFlows(registry))
 	{

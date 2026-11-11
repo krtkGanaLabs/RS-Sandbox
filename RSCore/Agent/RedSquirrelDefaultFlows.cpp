@@ -201,6 +201,110 @@ namespace redsquirrel
 		constexpr const char* kSetUp = "Set up";
 		constexpr const char* kChecks = "Checks";
 		constexpr const char* kModel = "With a model";
+
+		// Replay branch: the steps of the Update branch page as a flow. Plain Tool steps; a person at the two judgment points
+		// (what to skip, how each conflict is resolved) and an approval before anything writes. withSetup reads the repository's
+		// replay setup, applies its conflict rules, runs its build and tests, and leaves a step a connected model may take over
+		// to propose the skips; the person still answers and approves.
+		std::unique_ptr<FlowGraph> MakeReplayFlow(const FlowRegistry& registry, const std::string& section, bool withSetup)
+		{
+			auto flow = std::make_unique<FlowGraph>(registry);
+			flow->name = withSetup ? kReplayWithSetupFlowName : kReplayGuidedFlowName;
+			flow->description = withSetup
+				? "Replays your branch onto the latest master with this repository's setup: its names, conflict rules, build and tests. Never pushes."
+				: "Replays your branch onto the latest master: backup, your commits picked onto a new branch, you decide what to skip and each conflict. Never pushes.";
+			flow->section = section;
+			NodeId previous = kStartNodeId;
+			const auto add = [&](const std::string& type, const std::string& name, const std::vector<std::pair<std::string, std::string>>& settings, bool link = true)
+			{
+				FlowNode* node = flow->Add(type, name);
+				for (const auto& [key, value] : settings)
+					if (NodeProperty* property = node->Property(key))
+						property->value = value;
+				if (link)
+				{
+					Link(*flow, previous, kPin1, node->id);
+					previous = node->id;
+				}
+				return node;
+			};
+			const auto tool = [&](const std::string& name, const std::string& command, const std::string& arguments, const std::string& output)
+			{
+				return add("NodeTool", name, { { "tool", command }, { "arguments", arguments }, { "output", output } });
+			};
+			const auto approve = [&](const std::string& name, const std::string& value)
+			{
+				FlowNode* node = add("NodeApproval", name, { { "value", value }, { "noteTo", "feedback" } });
+				Link(*flow, node->id, kPin2, kEndNodeId);   // rejected: nothing more is done
+				return node;
+			};
+
+			if (withSetup)
+				tool("Read the setup", "replay_setup", "{}", "setup");
+			tool("Check the repository", "replay_check", "{}", "checked");
+			add("NodeValue", "Say what will happen", { { "output", "plan" }, { "text", std::string(withSetup ? "Setup: {{setup}}\n\n" : "") +
+				"{{checked}}\n\nFetch the server, then make a backup branch of the branch you are on and compare its hash. Nothing else changes yet." } });
+			approve("Approve fetch and backup", "plan");
+			tool("Fetch", "replay_fetch", "{}", "fetched");
+			tool("Back up the branch", "replay_backup", "{}", "backup");
+			tool("List my commits", "replay_plan", "{}", "commits");
+			std::string question = "{{commits}}\n\nWhich commits should be left out? Type their hashes separated by spaces, \"suggested\" for the "
+				"suggestion above, or \"none\".";
+			if (withSetup)
+			{
+				// The hook: offline this writes the suggestion; with a model connected, a Prompt step can take its place and write
+				// its own proposal into the same value. Either way the person answers below and approves.
+				add("NodeValue", "Proposal", { { "output", "proposal" }, { "text", "suggested" } });
+				add("NodeNote", "A model may propose here", { { "text", "With a model connected, put a Prompt step in place of Proposal: it reads "
+					"{{commits}} and writes the hashes to skip into proposal. The person still answers the question and approves." } }, false);
+				question += "\n\nProposed: {{proposal}}";
+			}
+			// A question skipped instead of answered puts everything back (the backup stays).
+			FlowNode* putBack = add("NodeTool", "Put it back", { { "tool", "replay_abort" }, { "arguments", "{}" }, { "output", "answer" } }, false);
+			Link(*flow, putBack->id, kPin1, kEndNodeId);
+			const FlowNode* skips = add("NodeAsk", "Which commits to skip", { { "question", question }, { "output", "skips" } });
+			Link(*flow, skips->id, kPin2, putBack->id);
+			add("NodeValue", "Say what will be picked", { { "output", "plan" }, { "text",
+				"Make a new branch at the server's master and cherry-pick your commits onto it in groups, oldest first, leaving out: {{skips}}." } });
+			approve("Approve the new branch and the picks", "plan");
+			tool("Start the new branch", "replay_start", R"({ "skip": "{{skips}}" })", "started");
+			tool("Pick the commits", "replay_pick", "{}", "picked");
+
+			// Until no pick waits for a conflict: show the files, a person resolves them and says continue or abort.
+			FlowNode* loop = add("NodeWhile", "While a conflict waits", { { "condition", "picked contains \"Conflict in\"" }, { "most", "50" }, { "roundTo", "round" } });
+			if (withSetup)
+				tool("Apply the conflict rules", "replay_apply_rules", "{}", "ruled");
+			tool("Show the conflicts", "replay_conflicts", "{}", "conflicts");
+			const FlowNode* resolve = add("NodeAsk", "Resolve the conflicts", { { "question", "{{picked}}\n\n{{conflicts}}\n\nResolve each file (in the Update branch page, or in your "
+				"editor), then answer continue. Answer abort to put everything back as it was; the backup stays." }, { "output", "conflictAnswer" } });
+			Link(*flow, resolve->id, kPin2, putBack->id);
+			FlowNode* resume = tool("Continue or abort", "replay_resume", R"({ "choice": "{{conflictAnswer}}" })", "picked");
+			Link(*flow, resume->id, kPin1, loop->id);
+			previous = loop->id;
+			const PinId done = kPin2;
+			FlowNode* verify = flow->Add("NodeTool", "Verify");
+			verify->Property("tool")->value = "replay_verify";
+			verify->Property("arguments")->value = "{}";
+			verify->Property("output")->value = "verified";
+			Link(*flow, loop->id, done, verify->id);
+			previous = verify->id;
+			std::string answer = "## Picks\n\n```text\n{{picked}}\n```\n\n## Verify\n\n```text\n{{verified}}\n```\n\n";
+			if (withSetup)
+			{
+				approve("Approve the build and the tests", "verified");
+				tool("Build", "replay_run", R"({ "which": "build" })", "built");
+				tool("Test", "replay_run", R"({ "which": "test" })", "tested");
+				answer += "## Build\n\n```text\n{{built}}\n```\n\n## Tests\n\n```text\n{{tested}}\n```\n\n";
+			}
+			tool("The push command", "replay_push_command", "{}", "push");
+			answer += "## Push it yourself when everything passes\n\n```text\n{{push}}\n```\n";
+			if (withSetup)
+				answer += "\nThe setup's checklist is in Setup above.\n";
+			add("NodeValue", "Put it together", { { "output", "answer" }, { "text", answer } });
+			Link(*flow, previous, kPin1, kEndNodeId);
+			return flow;
+		}
+
 	}
 
 	std::vector<std::unique_ptr<FlowGraph>> MakeBuiltInFlows(const FlowRegistry& registry)
@@ -236,6 +340,8 @@ namespace redsquirrel
 				Approve("Approve the branch", "plan"),
 				Tool("Make the branch", "create_branch", R"({ "name": "{{branch}}", "from": "{{question}}" })", "made"),
 				Tool("Write the review page", "review_changes", R"({ "head": "{{branch}}", "format": "page" })", "answer") }), kGitChange);
+		add(MakeReplayFlow(registry, kGitChange, false), kGitChange);
+		add(MakeReplayFlow(registry, kGitChange, true), kGitChange);
 
 		// Search: by text only, by names, by meaning only, and all together.
 		add(Chain(registry, kSearch, "Text search", "Lines whose text matches; the question is a regular expression.", "question",

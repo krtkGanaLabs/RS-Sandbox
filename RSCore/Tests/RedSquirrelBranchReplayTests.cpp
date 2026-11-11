@@ -3,8 +3,11 @@
 #include <fstream>
 #include <sstream>
 
+#include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelBranchReplay.h"
 #include "RedSquirrelCommandRegistry.h"
+#include "RedSquirrelDefaultFlows.h"
+#include "RedSquirrelFlowRun.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReplayCommands.h"
 
@@ -404,5 +407,61 @@ TEST_F(BranchReplayTest, TheCommandsRunTheStepsAndNeverPush)
 	EXPECT_NE(registry.Run("replay_push_command", Json::object(), model).text.find("git push -u origin feature-replay"), std::string::npos);
 	EXPECT_NE(registry.Run("replay_steps", { { "with_setup", true } }, model).text.find("## Setup"), std::string::npos);
 	EXPECT_EQ(registry.Find("replay_push"), nullptr);   // there is no command that pushes
+	EXPECT_EQ(GitIn("origin", { "branch", "--list", "feature-replay" }), "");
+}
+
+TEST_F(BranchReplayTest, TheGuidedFlowAsksAtTheJudgmentsAndWaitsForApprovals)
+{
+	CommitIn("work", "a.txt", "one\ntwo mine\nthree\n", "feat(a): change two");
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("origin", "a.txt", "one\ntwo master\nthree\n", "feat(a): change two on master");
+	FlowRegistry nodes;
+	RegisterAgentNodes(nodes);
+	std::unique_ptr<FlowGraph> flow;
+	for (std::unique_ptr<FlowGraph>& candidate : MakeBuiltInFlows(nodes))
+		if (candidate->name == kReplayGuidedFlowName)
+			flow = std::move(candidate);
+	ASSERT_TRUE(flow);
+	CommandRegistry commands({ "repo", Work() }, nullptr);
+	AddReplayCommands(commands, Work(), folder / "UserData");
+	std::vector<std::string> names = ReplayWriteCommandNames();
+	for (const Command* command : commands.List())
+		if (command->tier == CommandTier::Navigate)
+			names.push_back(command->name);
+	ToolRegistry actions;
+	AddCommandTools(actions, commands, names, { "flow", CommandTier::Approve, {}, {} });
+	AgentServices services;
+	services.caller = { "ui", CommandTier::Approve, {}, {} };
+	services.actions = &actions;
+	FlowContext context;
+	context.services = &services;
+	FlowRun run(*flow, context);
+	run.Start();
+	const auto waitsFor = [&run](const std::string& text)
+	{
+		run.WaitUntilStopped();
+		EXPECT_EQ(run.Status(), RunStatus::Waiting) << run.Snapshot().message;
+		EXPECT_NE(run.Snapshot().message.find(text), std::string::npos) << run.Snapshot().message;
+	};
+	waitsFor("Waiting for approval");
+	EXPECT_EQ(Git({ "branch", "--list", "backup/*" }), "");   // nothing was written before the approval
+	run.Decide(true);
+	waitsFor("Which commits should be left out");
+	run.Decide(true, "none");
+	waitsFor("Waiting for approval");
+	run.Decide(true);
+	waitsFor("Resolve each file");
+	{
+		BranchReplay page(Work());   // the person resolves it, as on the Update branch page
+		ASSERT_TRUE(page.Resolve("a.txt", ConflictChoice::Mine).ok);
+		ASSERT_TRUE(page.MarkResolved("a.txt").ok);
+	}
+	run.Decide(true, "continue");
+	run.WaitUntilStopped();
+	ASSERT_EQ(run.Status(), RunStatus::Finished) << run.Snapshot().message;
+	const std::string answer = run.Snapshot().values.at("answer");
+	EXPECT_NE(answer.find("git push -u origin feature-replay"), std::string::npos);
+	EXPECT_NE(answer.find("Clean"), std::string::npos);
+	EXPECT_EQ(Read("a.txt"), "one\ntwo mine\nthree\n");
 	EXPECT_EQ(GitIn("origin", { "branch", "--list", "feature-replay" }), "");
 }

@@ -23,6 +23,10 @@ namespace redsquirrel
 	inline constexpr const char* kReviewPageFlowName = "Review page";
 	std::unique_ptr<FlowGraph> MakeReviewPageFlow(const FlowRegistry& registry);
 
+	// Replay branch onto the latest master (Git, changes): guided, or with the repository's replay setup.
+	inline constexpr const char* kReplayGuidedFlowName = "Replay branch (guided)";
+	inline constexpr const char* kReplayWithSetupFlowName = "Replay branch (with setup)";
+
 	// Every built-in flow, each filed in a section of the flow picker: the four above with a model or for reviews,
 	// and ready-made flows that run without a model, built from Tool, Value, Approval and Subflow steps:
 	// Git, read only (pull request review, branches, what changed, the working copy, getting up to date),
