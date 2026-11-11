@@ -4,8 +4,10 @@ When `master` moves underneath your branch in a way git cannot see through (a pu
 history rewrite), a plain rebase or merge replays or conflicts on changes that are already there. Replaying copies only
 your own commits, oldest first, onto a new branch made from the server's `master`, and leaves your old branch untouched.
 
-RedSquirrel does this in **PR › My PRs › Update branch** (also reachable from **PR › Home**), and as two flows under
-**Flows › Git, changes**: *Replay branch (guided)* and *Replay branch (with setup)*.
+RedSquirrel does this in **Git › Update branch** (the Git place on the rail; also reachable from your branch on
+**PR › Home**), and as two flows under **Flows › Git, changes**: *Replay branch (guided)* and *Replay branch (with setup)*.
+The Git place's **Overview** shows the base it found (the upstream, `origin/HEAD`, then `main`, `master` or `develop`) and
+the backup branches; **Branches** can delete a local `backup/` branch after a confirm, never a remote branch.
 
 ## When to use it
 

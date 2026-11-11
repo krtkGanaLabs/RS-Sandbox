@@ -1,5 +1,5 @@
 # Team guidelines as checks, on the invented repository of tests/ui/guidelines_repo.sh (example-axis): rule sources on the
-# static findings and on the code rail, the PR & commit tab with its export, PR hygiene and the guideline checklist beside
+# static findings and on the code rail, Git › PR & commit with its base and export, PR hygiene and the guideline checklist beside
 # My PRs › Checks, and the guideline tags of the packet. Offline: git and the files only, nothing is sent.
 #   bash tests/ui/guidelines_repo.sh <folder>/example-axis, index it with rs, then
 #   RedSquirrelApp.exe --script tests\ui\guidelines.rsui --shots out\ui-shots-guidelines
@@ -15,9 +15,12 @@ expect text "strcpy is not to be used here"
 expect item "Example style guide"
 screenshot "01-static-sources"
 
-# Tests › PR & commit: the pull request rules on the branch's commits, then a Markdown export under Reports.
+# Git › PR & commit: the base found for the branch (main), the pull request rules on its commits, then a Markdown export under Reports.
+click "Git"
 click "PR & commit"
 expect item "Check the commits"
+expect text "main"
+expect state place=git
 click "Check the commits"
 wait 2
 expect text "does not follow the commit format"

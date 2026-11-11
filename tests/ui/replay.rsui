@@ -1,0 +1,71 @@
+# Git › Update branch on a fixture whose master moved: the steps with their commands, the skip form with its reasons,
+# a conflict aborted (everything back, the backup kept), then the same replay again with the conflict resolved, verified,
+# and the push command shown (never run).
+#   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
+#   open <folder>/replay-demo as the repository, then
+#   RedSquirrelApp.exe --script tests\ui\replay.rsui --shots out\ui-shots-replay
+timeout 60
+wait 2
+click "Git"
+click "Update branch"
+expect text "Check the repository"
+expect text "nothing uncommitted"
+expect text "git fetch origin"
+expect state page=update
+screenshot "01-steps"
+
+# An AI caller cannot write: the fetch is an approval.
+refuse "git.update.fetch"
+
+# Fetch, then the backup with its hashes compared, then the skip form.
+click "Confirm fetch"
+expect text "origin/master is at"
+click "Confirm backup"
+expect text "the same commit as feature/replay-demo"
+expect text "already in master (certain)"
+expect text "add/revert pair"
+expect text "maybe squashed (check)"
+screenshot "02-skip-form"
+
+# The new branch at origin/master, then the picks: one empty (the squashed commit) is skipped, then a conflict.
+click "Confirm new branch"
+expect text "On feature/replay-demo-replay at origin/master"
+click "Confirm pick all"
+expect text "Conflict in 1 file"
+expect text "README.md"
+expect text "within its limits"
+expect text "at its own speed"
+expect item "Keep master"
+screenshot "03-conflict"
+
+# Abort: back on the old branch at its commit, the backup kept.
+click "Abort and put back"
+click "Confirm abort"
+expect text "Back on feature/replay-demo"
+expect text "is kept"
+screenshot "04-aborted"
+
+# Again, to the end: keep mine, mark it resolved, continue, verified.
+click "Confirm fetch"
+expect text "origin/master is at"
+click "Confirm backup"
+expect text "backup/feature/replay-demo-"
+click "Confirm new branch"
+click "Confirm pick all"
+expect text "Conflict in 1 file"
+click "Keep mine"
+click "Confirm and mark resolved"
+expect text "marked resolved"
+click "Confirm continue"
+expect text "Clean"
+expect text "git push -u origin feature/replay-demo-replay"
+expect text "RedSquirrel never pushes"
+screenshot "05-verified"
+
+# The steps as Markdown for a colleague, and the way in from Home.
+click "Copy steps with setup"
+expect clipboard "## Steps"
+click "PR"
+click "Home"
+expect item "Update branch"
+screenshot "06-home"

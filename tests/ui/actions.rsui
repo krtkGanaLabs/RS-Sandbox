@@ -14,6 +14,10 @@ expect state atlas.open
 expect state pr.view
 expect state pr.review_branch
 expect state tests.tab
+expect state git.commits.run
+expect state tests.pr.run
+expect state git.update.open
+expect state git.page
 expect state tests.static.run
 expect state tests.report.import
 expect state tests.integration.run
@@ -36,5 +40,9 @@ expect state id=global
 do "place.open" place=tests
 do "tests.tab" tab=reports
 expect state tab=reports
+# PR & commit moved to PR › Git: the old tab name leads there.
+do "tests.tab" tab=pr
+expect state place=git
+expect state page=commits
 do "place.open" place=home
 expect state place=home

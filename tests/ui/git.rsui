@@ -1,0 +1,69 @@
+# The Git place on the fixture of tests/ui/fixtures/replay_repo.sh: Overview (branch, base with its dropdown, files, backups),
+# Connections (the remote, a fetch, Azure DevOps), History (the branch against the base, filtered, a commit's diff), PR & commit and Update branch, and Branches with the
+# confirm before a local backup branch is deleted. Reading only, apart from that one delete.
+#   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
+#   open <folder>/replay-demo as the repository, then
+#   RedSquirrelApp.exe --script tests\ui\git.rsui --shots out\ui-shots-git
+timeout 60
+wait 2
+click "Git"
+expect state place=git
+expect text "On feature/replay-demo"
+expect text "No upstream"
+expect text "origin/master"
+expect text "Clean: nothing uncommitted."
+expect text "backup/feature/replay-demo-old"
+screenshot "01-overview"
+
+# Connections: the remote without credentials, a fetch through the person's own git, Azure DevOps not set up here.
+expect text "Connections"
+expect text "fixture_git/origin"
+expect text "Not connected"
+expect item "Open Settings"
+expect state available=false
+click "Fetch"
+expect text "Fetched origin"
+expect text "Last fetch: just now"
+refuse "git.fetch"
+
+# History: the branch's own commits since master, filtered, one commit's diff.
+click "History"
+expect state page=history
+expect text "docs: describe the home speed"
+click "docs: describe the home speed"
+expect text "+Moves the axis and homes it at its own speed."
+screenshot "02-history"
+do "git.history.filter" text=revert
+expect text "chore(debug): add a trace line"
+expect state history=1
+do "git.history.filter" text=
+
+# PR & commit moved here from Tests; Update branch starts with its check.
+click "PR & commit"
+expect item "Check the commits"
+expect state page=commits
+screenshot "03-commits"
+click "Update branch"
+expect text "Check the repository"
+expect text "git fetch origin"
+screenshot "04-update"
+
+# Branches: local and remote; a local backup branch only goes after its confirm, and an AI caller cannot delete it.
+click "Branches"
+expect text "origin/master"
+expect text "feature/replay-demo"
+refuse "git.branch.delete" name=backup/feature/replay-demo-old confirm=yes
+click "Delete"
+expect item "Confirm delete"
+screenshot "05-confirm-delete"
+click "Keep it"
+expect no item "Confirm delete"
+click "Delete"
+click "Confirm delete"
+expect text "Deleted the local branch backup/feature/replay-demo-old"
+expect state backups=0
+screenshot "06-deleted"
+
+# The old Tests tab name leads here too.
+do "tests.tab" tab=pr
+expect state page=commits
