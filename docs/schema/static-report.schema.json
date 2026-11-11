@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/static-report.schema.json",
-	"x-rs-version": 1,
+	"x-rs-version": 2,
 	"title": "RedSquirrel static check report",
 	"description": "One run of the static checks: Reports/<repository>/static-*.json, Tests › Static › Export JSON, rs static --format json. Opened again under Tests › Reports.",
 	"type": "object",
@@ -29,7 +29,20 @@
 					"line": { "type": "integer", "minimum": 0 },
 					"end": { "type": "integer", "minimum": 0 },
 					"symbol": { "type": "string" },
-					"message": { "type": "string" }
+					"message": { "type": "string" },
+					"severity": { "enum": ["error", "warning", "note"], "description": "Only when the rules used changed it from the check's own." }
+				}
+			}
+		},
+		"checkInfo": {
+			"type": "array",
+			"description": "Only when rules were used: how each check that ran was named and rated.",
+			"items": {
+				"type": "object",
+				"required": ["id", "severity"],
+				"properties": {
+					"id": { "type": "string" }, "name": { "type": "string" }, "category": { "type": "string" }, "level": { "type": "integer" },
+					"severity": { "enum": ["error", "warning", "note"] }, "why": { "type": "string" }
 				}
 			}
 		}

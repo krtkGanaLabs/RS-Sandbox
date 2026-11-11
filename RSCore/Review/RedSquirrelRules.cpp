@@ -1,0 +1,381 @@
+#include "RedSquirrelRules.h"
+
+#include <algorithm>
+#include <fstream>
+#include <regex>
+#include <set>
+#include <sstream>
+
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelStaticChecks.h"
+#include "RedSquirrelUserData.h"
+#include "nlohmann/json.hpp"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		using Json = nlohmann::json;
+
+		// The built-in limits, as the engine always had them.
+		int DefaultLimit(const std::string& checkId)
+		{
+			if (checkId == "long-function") return 80;
+			if (checkId == "deep-nesting") return 4;
+			if (checkId == "many-parameters") return 6;
+			if (checkId == "complexity") return 15;
+			if (checkId == "large-file") return 1500;
+			return 0;
+		}
+
+		int SeverityRank(const std::string& severity)
+		{
+			if (severity == "error")
+				return 2;
+			return (severity == "warning" ? 1 : 0);
+		}
+
+		bool KnownSeverity(const std::string& severity)
+		{
+			return (severity == "error" || severity == "warning" || severity == "note");
+		}
+
+		bool KnownSymbol(const std::string& symbol)
+		{
+			static const std::set<std::string> kinds = { "function", "class", "struct", "enum", "member", "namespace" };
+			return (kinds.count(symbol) != 0);
+		}
+
+		bool RegexFine(const std::string& pattern, std::string& problem)
+		{
+			try
+			{
+				const std::regex compiled(pattern, std::regex::ECMAScript);
+				(void)compiled;
+				return true;
+			}
+			catch (const std::regex_error& error)
+			{
+				problem = error.what();
+				return false;
+			}
+		}
+
+		RuleKind KindFromName(const std::string& name, bool& known)
+		{
+			known = true;
+			if (name == "static") return RuleKind::Static;
+			if (name == "pattern") return RuleKind::Pattern;
+			if (name == "naming") return RuleKind::Naming;
+			known = false;
+			return RuleKind::Static;
+		}
+
+		// Reads the fields the object has onto the rule; the rest keeps its value. Returns the problem, empty when it is fine.
+		std::string ApplyFields(Rule& rule, const Json& object)
+		{
+			const auto text = [&](const char* key, std::string& target)
+			{
+				if (object.contains(key) && object[key].is_string())
+					target = object[key].get<std::string>();
+			};
+			text("title", rule.title);
+			text("severity", rule.severity);
+			text("check", rule.check);
+			text("pattern", rule.pattern);
+			text("files", rule.files);
+			text("symbol", rule.symbol);
+			text("message", rule.message);
+			if (object.contains("level") && object["level"].is_number_integer())
+				rule.level = object["level"].get<int>();
+			if (object.contains("enabled") && object["enabled"].is_boolean())
+				rule.enabled = object["enabled"].get<bool>();
+			if (object.contains("locked") && object["locked"].is_boolean())
+				rule.locked = object["locked"].get<bool>();
+			if (object.contains("options") && object["options"].is_object() && object["options"].contains("limit") &&
+				object["options"]["limit"].is_number_integer())
+				rule.limit = object["options"]["limit"].get<int>();
+			if (object.contains("kind") && object["kind"].is_string())
+			{
+				bool known = false;
+				const RuleKind kind = KindFromName(object["kind"].get<std::string>(), known);
+				if (!known)
+					return "unknown kind \"" + object["kind"].get<std::string>() + "\"";
+				rule.kind = kind;
+			}
+			return std::string();
+		}
+
+		// What the person's file may do to a locked team rule: nothing that makes it weaker.
+		Rule StricterOnly(const Rule& team, const Rule& wanted, std::vector<std::string>& notes)
+		{
+			Rule result = team;
+			const std::string label = "Personal rule \"" + team.id + "\" is locked by the team: ";
+			result.title = wanted.title;
+			if (!wanted.enabled && team.enabled)
+				notes.push_back(label + "it cannot be turned off.");
+			if (SeverityRank(wanted.severity) >= SeverityRank(team.severity))
+				result.severity = wanted.severity;
+			else
+				notes.push_back(label + "its severity cannot be lowered.");
+			if (wanted.level <= team.level)
+				result.level = wanted.level;
+			else
+				notes.push_back(label + "it cannot be moved to a later level.");
+			if (team.limit > 0 && wanted.limit > 0)
+			{
+				if (wanted.limit <= team.limit)
+					result.limit = wanted.limit;
+				else
+					notes.push_back(label + "its limit cannot be raised.");
+			}
+			if (wanted.pattern != team.pattern || wanted.files != team.files || wanted.symbol != team.symbol || wanted.kind != team.kind ||
+				wanted.check != team.check)
+				notes.push_back(label + "what it matches cannot be changed.");
+			result.message = wanted.message.empty() ? team.message : wanted.message;
+			return result;
+		}
+	}
+
+	const char* RuleKindName(RuleKind kind)
+	{
+		switch (kind)
+		{
+		case RuleKind::Static: return "static";
+		case RuleKind::Pattern: return "pattern";
+		case RuleKind::Naming: return "naming";
+		}
+		return "static";
+	}
+
+	const char* RuleSourceName(RuleSource source)
+	{
+		switch (source)
+		{
+		case RuleSource::Default: return "default";
+		case RuleSource::Team: return "team";
+		case RuleSource::Personal: return "personal";
+		}
+		return "default";
+	}
+
+	const Rule* RuleSet::Find(const std::string& id) const
+	{
+		for (const Rule& rule : rules)
+			if (rule.id == id)
+				return &rule;
+		return nullptr;
+	}
+
+	std::vector<std::string> RuleSet::ChecksUpTo(int level) const
+	{
+		std::vector<std::string> ids;
+		for (const Rule& rule : rules)
+			if (rule.enabled && rule.level <= level)
+				ids.push_back(rule.id);
+		return ids;
+	}
+
+	int RuleSet::LimitOf(const std::string& checkId, int fallback) const
+	{
+		const Rule* rule = Find(checkId);
+		return ((rule != nullptr && rule->limit > 0) ? rule->limit : fallback);
+	}
+
+	RuleSet DefaultRules()
+	{
+		RuleSet set;
+		for (const StaticCheck& check : StaticCatalogue())
+		{
+			Rule rule;
+			rule.id = check.id;
+			rule.title = check.name;
+			rule.level = check.level;
+			rule.severity = check.severity;
+			rule.check = check.id;
+			rule.limit = DefaultLimit(check.id);
+			set.rules.push_back(rule);
+		}
+		return set;
+	}
+
+	std::vector<std::string> ValidateRule(const Rule& rule)
+	{
+		std::vector<std::string> problems;
+		std::string problem;
+		if (rule.id.empty())
+			problems.push_back("The rule has no id.");
+		if (rule.level < 0 || rule.level > 3)
+			problems.push_back("The level must be 0 to 3.");
+		if (!KnownSeverity(rule.severity))
+			problems.push_back("The severity must be error, warning or note.");
+		if (rule.kind == RuleKind::Static)
+		{
+			const std::string& check = rule.check.empty() ? rule.id : rule.check;
+			const auto& catalogue = StaticCatalogue();
+			if (std::none_of(catalogue.begin(), catalogue.end(), [&](const StaticCheck& known) { return known.id == check; }))
+				problems.push_back("\"" + check + "\" is not a built-in check.");
+			if (rule.limit < 0)
+				problems.push_back("The limit cannot be negative.");
+		}
+		else
+		{
+			if (rule.pattern.empty())
+				problems.push_back("The rule needs a pattern.");
+			else if (!RegexFine(rule.pattern, problem))
+				problems.push_back("The pattern is not a valid regular expression: " + problem);
+			if (rule.kind == RuleKind::Naming && !KnownSymbol(rule.symbol))
+				problems.push_back("The symbol must be function, class, struct, enum, member or namespace.");
+			if (rule.kind == RuleKind::Pattern && rule.files.empty())
+				problems.push_back("The rule needs a files glob.");
+		}
+		return problems;
+	}
+
+	bool ApplyRulesFile(RuleSet& set, const std::string& text, RuleSource source, const std::string& fileLabel)
+	{
+		const Json document = Json::parse(text, nullptr, false);
+		if (document.is_discarded() || !document.is_object() || !document.contains("rules") || !document["rules"].is_array())
+		{
+			set.notes.push_back(fileLabel + " is not a rules file (an object with a \"rules\" list); it was ignored.");
+			return false;
+		}
+		RuleSet next = set;
+		std::set<std::string> seen;
+		for (const Json& object : document["rules"])
+		{
+			const std::string id = (object.is_object() && object.contains("id") && object["id"].is_string()) ? object["id"].get<std::string>() : std::string();
+			if (id.empty() || !seen.insert(id).second)
+			{
+				next.notes.push_back(fileLabel + ": a rule without an id, or an id used twice, was left out.");
+				continue;
+			}
+			const auto existing = std::find_if(next.rules.begin(), next.rules.end(), [&](const Rule& rule) { return rule.id == id; });
+			Rule rule;
+			if (existing != next.rules.end())
+				rule = *existing;
+			else
+			{
+				rule.id = id;
+				rule.title = id;
+				rule.kind = RuleKind::Pattern;   // a new rule without a kind is a pattern rule; the checks below say what is missing
+			}
+			const std::string kindProblem = ApplyFields(rule, object);
+			std::vector<std::string> problems = ValidateRule(rule);
+			if (!kindProblem.empty())
+				problems.insert(problems.begin(), kindProblem);
+			if (!problems.empty())
+			{
+				next.notes.push_back(fileLabel + ": rule \"" + id + "\" was left out. " + problems.front());
+				continue;
+			}
+			rule.source = source;
+			if (existing != next.rules.end())
+			{
+				if (existing->locked && source == RuleSource::Personal)
+				{
+					Rule kept = StricterOnly(*existing, rule, next.notes);
+					kept.source = existing->source;   // still the team's rule, only stricter
+					*existing = kept;
+				}
+				else
+					*existing = rule;
+			}
+			else
+				next.rules.push_back(rule);
+		}
+		set = std::move(next);
+		return true;
+	}
+
+	std::filesystem::path TeamRulesFile(const std::filesystem::path& repositoryRoot)
+	{
+		return (repositoryRoot / ".redsquirrel" / "rules.json");
+	}
+
+	std::filesystem::path PersonalRulesFile(const std::filesystem::path& userDataFolder)
+	{
+		return (userDataFolder / "rules.json");
+	}
+
+	namespace
+	{
+		// The file's text; when it is missing or cut short, its .bak (a crash between the two renames of a save leaves only that).
+		bool ReadWhole(const std::filesystem::path& file, std::string& text)
+		{
+			text.clear();
+			std::ifstream stream(file, std::ios::binary);
+			if (stream)
+			{
+				std::ostringstream buffer;
+				buffer << stream.rdbuf();
+				text = buffer.str();
+				if (!nlohmann::json::parse(text, nullptr, false).is_discarded())
+					return true;
+			}
+			if (const std::optional<nlohmann::json> backup = ReadJsonWithBackup(file))
+			{
+				text = backup->dump();
+				return true;
+			}
+			return !text.empty();   // damaged and no backup: the text still tells the person so
+		}
+	}
+
+	RuleSet LoadRules(const std::filesystem::path& repositoryRoot, const std::filesystem::path& userDataFolder)
+	{
+		RuleSet set = DefaultRules();
+		std::string text;
+		if (!repositoryRoot.empty() && ReadWhole(TeamRulesFile(repositoryRoot), text))
+			ApplyRulesFile(set, text, RuleSource::Team, "The team's rules.json");
+		if (!userDataFolder.empty() && ReadWhole(PersonalRulesFile(userDataFolder), text))
+			ApplyRulesFile(set, text, RuleSource::Personal, "Your rules.json");
+		return set;
+	}
+
+	std::string RulesFileText(const std::vector<Rule>& rules)
+	{
+		Json list = Json::array();
+		for (const Rule& rule : rules)
+		{
+			Json object = { { "id", rule.id }, { "title", rule.title }, { "level", rule.level }, { "severity", rule.severity },
+				{ "enabled", rule.enabled }, { "kind", RuleKindName(rule.kind) } };
+			if (rule.locked)
+				object["locked"] = true;
+			if (rule.kind == RuleKind::Static)
+			{
+				if (!rule.check.empty() && rule.check != rule.id)
+					object["check"] = rule.check;
+				if (rule.limit > 0)
+					object["options"] = { { "limit", rule.limit } };
+			}
+			else
+			{
+				object["pattern"] = rule.pattern;
+				object["message"] = rule.message;
+				if (rule.kind == RuleKind::Pattern)
+					object["files"] = rule.files;
+				else
+					object["symbol"] = rule.symbol;
+			}
+			list.push_back(object);
+		}
+		const Json document = { { "$schema", "rs-schema/rules.schema.json" }, { "version", 1 }, { "rules", list } };
+		return (document.dump(2) + "\n");
+	}
+
+	bool SaveRulesFile(const std::filesystem::path& file, const std::vector<Rule>& rules, std::string& error)
+	{
+		for (const Rule& rule : rules)
+		{
+			const std::vector<std::string> problems = ValidateRule(rule);
+			if (!problems.empty())
+			{
+				error = "Rule \"" + rule.id + "\": " + problems.front();
+				return false;
+			}
+		}
+		// No .bak: the team's file is in the repository, where a stray backup would show up as a change.
+		return WriteFileAtomic(file, RulesFileText(rules), error, false);
+	}
+}

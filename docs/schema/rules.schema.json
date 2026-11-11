@@ -1,0 +1,38 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/rules.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel static check rules",
+	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked.",
+	"type": "object",
+	"required": ["rules"],
+	"properties": {
+		"$schema": { "const": "rs-schema/rules.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"rules": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["id"],
+				"properties": {
+					"id": { "type": "string", "description": "A built-in check id (long-function, empty-catch ...) to change it, or a new id for the team's own rule." },
+					"title": { "type": "string" },
+					"level": { "type": "integer", "minimum": 0, "maximum": 3, "description": "0 Essentials, 1 Team, 2 Style, 3 Everything: the rule runs at this level and above." },
+					"severity": { "enum": ["error", "warning", "note"] },
+					"enabled": { "type": "boolean" },
+					"locked": { "type": "boolean", "description": "Team file only: your file can then only make the rule stricter." },
+					"kind": { "enum": ["static", "pattern", "naming"] },
+					"check": { "type": "string", "description": "static: the built-in check id when it differs from the rule id." },
+					"options": {
+						"type": "object",
+						"properties": { "limit": { "type": "integer", "minimum": 1, "description": "long-function and large-file: lines; complexity: decision points; deep-nesting: blocks; many-parameters: parameters." } }
+					},
+					"pattern": { "type": "string", "description": "pattern: a regular expression (ECMAScript) tried on each line. naming: the whole name must match it." },
+					"files": { "type": "string", "description": "pattern: a glob, \"**/*.cpp\"." },
+					"symbol": { "enum": ["function", "class", "struct", "enum", "member", "namespace"], "description": "naming: which names." },
+					"message": { "type": "string" }
+				}
+			}
+		}
+	}
+}

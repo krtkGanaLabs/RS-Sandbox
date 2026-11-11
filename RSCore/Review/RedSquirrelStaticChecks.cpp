@@ -7,6 +7,9 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <deque>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <cstring>
@@ -14,6 +17,8 @@
 
 #include <tree_sitter/api.h>
 
+#include "RedSquirrelFileRules.h"
+#include "RedSquirrelRules.h"
 #include "RedSquirrelVersion.h"
 #include "nlohmann/json.hpp"
 
@@ -26,15 +31,81 @@ namespace redsquirrel
 		using Json = nlohmann::json;
 		namespace fs = std::filesystem;
 
-		constexpr int kLongFunction = 80;      // lines
-		constexpr int kDeepNesting = 4;        // blocks inside blocks
-		constexpr int kManyParameters = 6;
-		constexpr int kComplexity = 15;        // decision points + 1
-		constexpr int kLargeFile = 1500;       // lines
+		// The limits of the checks that have one; the defaults are what the engine always used, a rules file changes them.
+		struct Limits
+		{
+			int longFunction = 80;      // lines
+			int deepNesting = 4;        // blocks inside blocks
+			int manyParameters = 6;
+			int complexity = 15;        // decision points + 1
+			int largeFile = 1500;       // lines
+		};
+
+		// A naming rule ready to run.
+		struct NamingRule
+		{
+			std::string id;
+			std::string title;
+			std::string symbol;
+			std::string message;
+			std::string pattern;
+			std::shared_ptr<const std::regex> expression;
+		};
 
 		std::string Type(TSNode node) { return ts_node_is_null(node) ? std::string() : ts_node_type(node); }
 		int Line(TSNode node) { return static_cast<int>(ts_node_start_point(node).row) + 1; }
 		int EndLine(TSNode node) { return static_cast<int>(ts_node_end_point(node).row) + 1; }
+
+		// Each pattern is compiled once for the whole process; null for one that does not compile. Bounded, so a long session
+		// with many edited rules does not grow it without end.
+		std::shared_ptr<const std::regex> CompiledRegex(const std::string& pattern)
+		{
+			static std::mutex mutex;
+			static std::map<std::string, std::shared_ptr<const std::regex>> cache;
+			std::lock_guard<std::mutex> lock(mutex);
+			const auto found = cache.find(pattern);
+			if (found != cache.end())
+				return found->second;
+			if (cache.size() >= 256)
+				cache.clear();
+			std::shared_ptr<const std::regex> compiled;
+			try
+			{
+				compiled = std::make_shared<const std::regex>(pattern);
+			}
+			catch (const std::regex_error&)
+			{
+			}
+			cache[pattern] = compiled;
+			return compiled;
+		}
+
+		// std::regex recurses on long input; a failure counts as "no match", never as a crash.
+		bool NameMatches(const std::string& name, const std::regex& expression)
+		{
+			try
+			{
+				return std::regex_match(name, expression);
+			}
+			catch (const std::regex_error&)
+			{
+				return true;
+			}
+		}
+
+		bool SearchMatches(const std::string& text, const std::regex& expression)
+		{
+			try
+			{
+				return std::regex_search(text, expression);
+			}
+			catch (const std::regex_error&)
+			{
+				return false;
+			}
+		}
+
+		constexpr std::size_t kLongestPatternLine = 2000;   // minified files have lines no regex should be tried on
 
 		struct Walker
 		{
@@ -43,6 +114,8 @@ namespace redsquirrel
 			const std::set<std::string>& on;
 			std::vector<StaticFinding>& out;
 			bool header = false;
+			Limits limits;
+			std::vector<NamingRule> naming;
 
 			std::string Text(TSNode node) const
 			{
@@ -135,11 +208,11 @@ namespace redsquirrel
 			void Function(TSNode node, const std::string& name)
 			{
 				const int lines = EndLine(node) - Line(node) + 1;
-				if (lines > kLongFunction)
-					Add("long-function", node, name, name + " is " + std::to_string(lines) + " lines long (limit " + std::to_string(kLongFunction) + ").");
+				if (lines > limits.longFunction)
+					Add("long-function", node, name, name + " is " + std::to_string(lines) + " lines long (limit " + std::to_string(limits.longFunction) + ").");
 				const int parameters = Parameters(node);
-				if (parameters > kManyParameters)
-					Add("many-parameters", node, name, name + " takes " + std::to_string(parameters) + " parameters (limit " + std::to_string(kManyParameters) + ").");
+				if (parameters > limits.manyParameters)
+					Add("many-parameters", node, name, name + " takes " + std::to_string(parameters) + " parameters (limit " + std::to_string(limits.manyParameters) + ").");
 				const TSNode body = Field(node, "body");
 				if (ts_node_is_null(body))
 					return;
@@ -147,20 +220,68 @@ namespace redsquirrel
 				int deepest = 0;
 				TSNode deepestAt = body;
 				Measure(body, 0, complexity, deepest, deepestAt);
-				if (complexity > kComplexity)
-					Add("complexity", node, name, name + " has a complexity of " + std::to_string(complexity) + " (limit " + std::to_string(kComplexity) + ").");
-				if (deepest > kDeepNesting)
+				if (complexity > limits.complexity)
+					Add("complexity", node, name, name + " has a complexity of " + std::to_string(complexity) + " (limit " + std::to_string(limits.complexity) + ").");
+				if (deepest > limits.deepNesting)
 				{
 					StaticFinding finding{ "deep-nesting", path, Line(deepestAt), EndLine(deepestAt), name,
-						name + " nests " + std::to_string(deepest) + " blocks deep here (limit " + std::to_string(kDeepNesting) + ")." };
+						name + " nests " + std::to_string(deepest) + " blocks deep here (limit " + std::to_string(limits.deepNesting) + ")." };
 					if (On("deep-nesting"))
 						out.push_back(finding);
 				}
 			}
 
+			// Names the team has rules for: functions, types, enums, namespaces and data members.
+			void CheckNaming(TSNode node, const std::string& type, const std::string& symbol)
+			{
+				std::string kind;
+				std::string name;
+				if (type == "function_definition")
+				{
+					kind = "function";
+					name = FunctionName(node);
+					const std::size_t scope = name.rfind("::");
+					if (scope != std::string::npos)
+						name = name.substr(scope + 2);
+					if (name.empty() || name[0] == '~' || name.rfind("operator", 0) == 0 || name.find_first_of("<(") != std::string::npos)
+						return;   // destructors, operators and what the parser could not name
+				}
+				else if (type == "class_specifier" || type == "struct_specifier" || type == "enum_specifier" || type == "namespace_definition")
+				{
+					kind = (type == "class_specifier" ? "class" : type == "struct_specifier" ? "struct" : type == "enum_specifier" ? "enum" : "namespace");
+					if (ts_node_is_null(Field(node, "body")))
+						return;   // a forward declaration or an elaborated type, not a definition
+					name = Text(Field(node, "name"));
+				}
+				else if (type == "field_declaration")
+				{
+					TSNode declarator = Field(node, "declarator");
+					while (!ts_node_is_null(declarator) && Type(declarator) != "field_identifier")
+					{
+						if (Type(declarator) == "function_declarator")
+							return;   // a method declaration
+						declarator = Field(declarator, "declarator");
+					}
+					if (ts_node_is_null(declarator))
+						return;
+					kind = "member";
+					name = Text(declarator);
+				}
+				else
+					return;
+				if (name.empty())
+					return;
+				for (const NamingRule& rule : naming)
+					if (rule.symbol == kind && On(rule.id.c_str()) && !NameMatches(name, *rule.expression))
+						out.push_back({ rule.id, path, Line(node), EndLine(node), symbol, rule.message.empty() ?
+							("The " + kind + " name \"" + name + "\" does not match the naming rule \"" + rule.title + "\" (" + rule.pattern + ").") : rule.message, std::string() });
+			}
+
 			void Visit(TSNode node, const std::string& symbol, const std::string& className, bool topLevel)
 			{
 				const std::string type = Type(node);
+				if (!naming.empty())
+					CheckNaming(node, type, symbol);
 				std::string inside = symbol;
 				std::string inClass = className;
 				if (type == "function_definition")
@@ -318,10 +439,25 @@ namespace redsquirrel
 			return counts;
 		}
 
-		std::string Severity(const std::string& check)
+		// The catalogue in order, then the team's own rules the run used.
+		const StaticCheck* RunCheck(const StaticRun& run, const std::string& id)
 		{
-			const StaticCheck* info = FindStaticCheck(check);
-			return info != nullptr ? info->severity : "note";
+			for (const StaticCheck& info : run.checkInfo)
+				if (info.id == id)
+					return &info;
+			return FindStaticCheck(id);
+		}
+
+		std::vector<StaticCheck> ReportChecks(const StaticRun& run)
+		{
+			std::vector<StaticCheck> checks = StaticCatalogue();
+			for (StaticCheck& check : checks)
+				if (const StaticCheck* info = RunCheck(run, check.id))
+					check = *info;
+			for (const std::string& id : run.checks)
+				if (RunCheck(run, id) != nullptr && std::none_of(checks.begin(), checks.end(), [&](const StaticCheck& known) { return known.id == id; }))
+					checks.push_back(*RunCheck(run, id));
+			return checks;
 		}
 	}
 
@@ -350,12 +486,44 @@ namespace redsquirrel
 		return catalogue;
 	}
 
+	namespace
+	{
+		// Rules of the team's own, announced by the engine. Entries are only ever added, so a pointer handed out stays valid.
+		std::mutex customMutex;
+		std::deque<StaticCheck> customChecks;
+	}
+
 	const StaticCheck* FindStaticCheck(const std::string& id)
 	{
 		for (const StaticCheck& check : StaticCatalogue())
 			if (check.id == id)
 				return &check;
+		std::lock_guard<std::mutex> lock(customMutex);
+		for (auto it = customChecks.rbegin(); it != customChecks.rend(); ++it)   // the latest announcement of an id wins
+			if (it->id == id)
+				return &*it;
 		return nullptr;
+	}
+
+	void RegisterRuleChecks(const std::vector<StaticCheck>& checks)
+	{
+		std::lock_guard<std::mutex> lock(customMutex);
+		for (const StaticCheck& check : checks)
+		{
+			const auto same = std::find_if(customChecks.rbegin(), customChecks.rend(), [&](const StaticCheck& known) { return known.id == check.id; });
+			if (same != customChecks.rend() && same->name == check.name && same->level == check.level && same->severity == check.severity && same->why == check.why)
+				continue;
+			if (customChecks.size() < 512)   // a safety cap; the reports carry their own copy of this
+				customChecks.push_back(check);
+		}
+	}
+
+	std::string FindingSeverity(const StaticFinding& finding)
+	{
+		if (!finding.severity.empty())
+			return finding.severity;
+		const StaticCheck* check = FindStaticCheck(finding.check);
+		return (check != nullptr ? check->severity : std::string("note"));
 	}
 
 	std::vector<std::string> StaticChecksUpTo(int level)
@@ -407,10 +575,39 @@ namespace redsquirrel
 		return files;
 	}
 
-	std::vector<StaticFinding> CheckSource(const std::string& relPath, const std::string& source, const std::vector<std::string>& checks)
+	std::vector<StaticFinding> CheckSource(const std::string& relPath, const std::string& source, const std::vector<std::string>& checks,
+		const RuleSet* rules)
 	{
 		std::vector<StaticFinding> findings;
 		const std::set<std::string> on(checks.begin(), checks.end());
+		Limits limits;
+		std::vector<NamingRule> naming;
+		std::vector<std::pair<const Rule*, std::shared_ptr<const std::regex>>> patterns;
+		if (rules != nullptr)
+		{
+			limits.longFunction = rules->LimitOf("long-function", limits.longFunction);
+			limits.deepNesting = rules->LimitOf("deep-nesting", limits.deepNesting);
+			limits.manyParameters = rules->LimitOf("many-parameters", limits.manyParameters);
+			limits.complexity = rules->LimitOf("complexity", limits.complexity);
+			limits.largeFile = rules->LimitOf("large-file", limits.largeFile);
+			std::vector<StaticCheck> announced;
+			for (const Rule& rule : rules->rules)
+			{
+				if (rule.kind == RuleKind::Static)
+					continue;
+				announced.push_back({ rule.id, rule.title, "Rules", rule.level, rule.severity, rule.message.empty() ? rule.title : rule.message });
+				if (on.count(rule.id) == 0)
+					continue;
+				const std::shared_ptr<const std::regex> expression = CompiledRegex(rule.pattern);
+				if (!expression)
+					continue;   // checked when the rules were read; one that still fails is skipped
+				if (rule.kind == RuleKind::Naming)
+					naming.push_back({ rule.id, rule.title, rule.symbol, rule.message, rule.pattern, expression });
+				else if (FileRules::Matches(relPath, rule.files))
+					patterns.emplace_back(&rule, expression);
+			}
+			RegisterRuleChecks(announced);
+		}
 		std::unique_ptr<TSParser, decltype(&ts_parser_delete)> parser(ts_parser_new(), ts_parser_delete);
 		ts_parser_set_language(parser.get(), tree_sitter_cpp());
 		std::unique_ptr<TSTree, decltype(&ts_tree_delete)> tree(
@@ -420,12 +617,12 @@ namespace redsquirrel
 		const fs::path path(relPath);
 		std::string extension = path.extension().string();
 		const bool header = extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx";
-		Walker walker{ source, relPath, on, findings, header };
+		Walker walker{ source, relPath, on, findings, header, limits, std::move(naming) };
 		const TSNode root = ts_tree_root_node(tree.get());
 		walker.Visit(root, "", "", true);
 		const int lines = static_cast<int>(std::count(source.begin(), source.end(), '\n')) + 1;
-		if (on.count("large-file") && lines > kLargeFile)
-			findings.push_back({ "large-file", relPath, 1, 1, "", relPath + " has " + std::to_string(lines) + " lines (limit " + std::to_string(kLargeFile) + ")." });
+		if (on.count("large-file") && lines > limits.largeFile)
+			findings.push_back({ "large-file", relPath, 1, 1, "", relPath + " has " + std::to_string(lines) + " lines (limit " + std::to_string(limits.largeFile) + ")." });
 		if (on.count("header-guard") && header)
 		{
 			const bool pragma = source.find("#pragma once") != std::string::npos;
@@ -441,7 +638,24 @@ namespace redsquirrel
 			if (!pragma && !guard)
 				findings.push_back({ "header-guard", relPath, 1, 1, "", "No #pragma once and no include guard." });
 		}
-		std::sort(findings.begin(), findings.end(), [](const StaticFinding& a, const StaticFinding& b) { return a.line < b.line; });
+		if (!patterns.empty())
+		{
+			std::istringstream lines(source);
+			std::string text;
+			for (int number = 1; std::getline(lines, text); ++number)
+				for (const auto& [rule, expression] : patterns)
+					if (text.size() <= kLongestPatternLine && SearchMatches(text, *expression))
+						findings.push_back({ rule->id, relPath, number, number, "", rule->message.empty() ? ("Matches the rule \"" + rule->title + "\".") : rule->message, std::string() });
+		}
+		if (rules != nullptr)
+			for (StaticFinding& finding : findings)
+			{
+				const Rule* rule = rules->Find(finding.check);
+				const StaticCheck* check = FindStaticCheck(finding.check);
+				if (rule != nullptr && (rule->kind != RuleKind::Static || check == nullptr || check->severity != rule->severity))   // the team's own rules always carry theirs
+					finding.severity = rule->severity;
+			}
+		std::stable_sort(findings.begin(), findings.end(), [](const StaticFinding& a, const StaticFinding& b) { return a.line < b.line; });
 		return findings;
 	}
 
@@ -450,7 +664,26 @@ namespace redsquirrel
 		StaticRun run;
 		run.root = root;
 		run.started = Now();
-		run.checks = options.checks.empty() ? StaticChecksUpTo(1) : options.checks;
+		run.checks = options.checks.empty() ? (options.rules != nullptr ? options.rules->ChecksUpTo(1) : StaticChecksUpTo(1)) : options.checks;
+		if (options.rules != nullptr)
+		{
+			// What the rules made of each check, kept in the run so its reports stay right when other rules are used later.
+			for (const std::string& id : run.checks)
+			{
+				const Rule* rule = options.rules->Find(id);
+				const StaticCheck* known = nullptr;
+				for (const StaticCheck& check : StaticCatalogue())
+					if (check.id == id)
+						known = &check;
+				if (rule == nullptr)
+					continue;
+				StaticCheck info = known != nullptr ? *known : StaticCheck{ id, rule->title, "Rules", rule->level, rule->severity,
+					rule->message.empty() ? rule->title : rule->message };
+				info.severity = rule->severity;
+				info.level = rule->level;
+				run.checkInfo.push_back(info);
+			}
+		}
 		const auto start = std::chrono::steady_clock::now();
 		int done = 0;
 		for (const std::string& relPath : files)
@@ -468,7 +701,7 @@ namespace redsquirrel
 				const std::string source = text.str();
 				if (source.size() < 4u * 1024u * 1024u)   // generated tables and amalgamations are not read
 				{
-					const std::vector<StaticFinding> found = CheckSource(relPath, source, run.checks);
+					const std::vector<StaticFinding> found = CheckSource(relPath, source, run.checks, options.rules);
 					run.findings.insert(run.findings.end(), found.begin(), found.end());
 					run.lines += static_cast<int>(std::count(source.begin(), source.end(), '\n')) + 1;
 					++run.files;
@@ -490,10 +723,10 @@ namespace redsquirrel
 		const std::map<std::string, int> counts = CountByCheck(run);
 		out << "| Check | Category | Severity | Findings |\n|---|---|---|---|\n";
 		for (const std::string& id : run.checks)
-			if (const StaticCheck* check = FindStaticCheck(id))
+			if (const StaticCheck* check = RunCheck(run, id))
 				out << "| " << check->name << " | " << check->category << " | " << check->severity << " | " << (counts.count(id) ? counts.at(id) : 0) << " |\n";
 		std::string last;
-		for (const StaticCheck& check : StaticCatalogue())
+		for (const StaticCheck& check : ReportChecks(run))
 		{
 			if (!counts.count(check.id))
 				continue;
@@ -512,7 +745,7 @@ namespace redsquirrel
 		int errors = 0, warnings = 0, notes = 0;
 		for (const StaticFinding& finding : run.findings)
 		{
-			const std::string severity = Severity(finding.check);
+			const std::string severity = FindingSeverity(finding);
 			errors += severity == "error";
 			warnings += severity == "warning";
 			notes += severity == "note";
@@ -530,11 +763,11 @@ namespace redsquirrel
 			<< "</div>errors</div><div class=\"c\"><div class=\"n warning\">" << warnings << "</div>warnings</div><div class=\"c\"><div class=\"n note\">" << notes << "</div>notes</div></div>";
 		out << "<table><tr><th>Check</th><th>Category</th><th>Severity</th><th>Findings</th></tr>";
 		for (const std::string& id : run.checks)
-			if (const StaticCheck* check = FindStaticCheck(id))
+			if (const StaticCheck* check = RunCheck(run, id))
 				out << "<tr><td>" << Escape(check->name) << "</td><td>" << Escape(check->category) << "</td><td class=\"" << check->severity << "\">" << check->severity
 					<< "</td><td>" << (counts.count(id) ? counts.at(id) : 0) << "</td></tr>";
 		out << "</table>";
-		for (const StaticCheck& check : StaticCatalogue())
+		for (const StaticCheck& check : ReportChecks(run))
 		{
 			if (!counts.count(check.id))
 				continue;
@@ -553,13 +786,13 @@ namespace redsquirrel
 	{
 		Json rules = Json::array();
 		for (const std::string& id : run.checks)
-			if (const StaticCheck* check = FindStaticCheck(id))
+			if (const StaticCheck* check = RunCheck(run, id))
 				rules.push_back({ { "id", check->id }, { "name", check->name }, { "shortDescription", { { "text", check->name } } },
 					{ "fullDescription", { { "text", check->why } } }, { "defaultConfiguration", { { "level", check->severity } } },
 					{ "properties", { { "category", check->category }, { "level", "L" + std::to_string(check->level) } } } });
 		Json results = Json::array();
 		for (const StaticFinding& finding : run.findings)
-			results.push_back({ { "ruleId", finding.check }, { "level", Severity(finding.check) }, { "message", { { "text", finding.message } } },
+			results.push_back({ { "ruleId", finding.check }, { "level", FindingSeverity(finding) }, { "message", { { "text", finding.message } } },
 				{ "locations", Json::array({ { { "physicalLocation", { { "artifactLocation", { { "uri", finding.path }, { "uriBaseId", "SRCROOT" } } },
 					{ "region", { { "startLine", finding.line }, { "endLine", (std::max)(finding.line, finding.endLine) } } } } } } }) } });
 		std::string rootUri = "file:///" + fs::path(run.root).generic_string();
@@ -581,7 +814,7 @@ namespace redsquirrel
 			<< "\" failures=\"" << counts.size() << "\" time=\"" << run.seconds << "\">\n";
 		for (const std::string& id : run.checks)
 		{
-			const StaticCheck* check = FindStaticCheck(id);
+			const StaticCheck* check = RunCheck(run, id);
 			out << "  <testcase classname=\"static." << (check ? Escape(check->category) : "") << "\" name=\"" << Escape(id) << "\"";
 			if (!counts.count(id))
 			{
@@ -610,7 +843,7 @@ namespace redsquirrel
 		std::ostringstream out;
 		out << "check,severity,path,line,symbol,message\n";
 		for (const StaticFinding& finding : run.findings)
-			out << finding.check << "," << Severity(finding.check) << "," << quote(finding.path) << "," << finding.line << "," << quote(finding.symbol) << ","
+			out << finding.check << "," << FindingSeverity(finding) << "," << quote(finding.path) << "," << finding.line << "," << quote(finding.symbol) << ","
 				<< quote(finding.message) << "\n";
 		return out.str();
 	}
@@ -621,9 +854,18 @@ namespace redsquirrel
 		for (const StaticFinding& finding : run.findings)
 			findings.push_back({ { "check", finding.check }, { "path", finding.path }, { "line", finding.line }, { "end", finding.endLine },
 				{ "symbol", finding.symbol }, { "message", finding.message } });
+		for (std::size_t index = 0; index < run.findings.size(); ++index)
+			if (!run.findings[index].severity.empty())
+				findings[index]["severity"] = run.findings[index].severity;
+		Json info = Json::array();
+		for (const StaticCheck& check : run.checkInfo)
+			info.push_back({ { "id", check.id }, { "name", check.name }, { "category", check.category }, { "level", check.level },
+				{ "severity", check.severity }, { "why", check.why } });
 		// Names its schema, so an agent or a script knows what it holds (rs schema get static-report).
-		const Json json = { { "$schema", "rs-schema/static-report.schema.json" }, { "version", 1 }, { "kind", "static" }, { "scope", run.scope }, { "root", run.root }, { "started", run.started }, { "seconds", run.seconds },
+		Json json = { { "$schema", "rs-schema/static-report.schema.json" }, { "version", 1 }, { "kind", "static" }, { "scope", run.scope }, { "root", run.root }, { "started", run.started }, { "seconds", run.seconds },
 			{ "files", run.files }, { "lines", run.lines }, { "cancelled", run.cancelled }, { "checks", run.checks }, { "findings", findings } };
+		if (!info.empty())
+			json["checkInfo"] = info;
 		return json.dump(1);
 	}
 
@@ -643,7 +885,38 @@ namespace redsquirrel
 		run.checks = json.value("checks", std::vector<std::string>());
 		for (const Json& finding : json.value("findings", Json::array()))
 			run.findings.push_back({ finding.value("check", std::string()), finding.value("path", std::string()), finding.value("line", 0), finding.value("end", 0),
-				finding.value("symbol", std::string()), finding.value("message", std::string()) });
+				finding.value("symbol", std::string()), finding.value("message", std::string()), finding.value("severity", std::string()) });
+		for (const Json& check : json.value("checkInfo", Json::array()))
+			run.checkInfo.push_back({ check.value("id", std::string()), check.value("name", std::string()), check.value("category", std::string()),
+				check.value("level", 1), check.value("severity", std::string("note")), check.value("why", std::string()) });
 		return true;
+	}
+
+	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::vector<std::string> files,
+		StaticOptions options, std::function<void(StaticRun)> done)
+	{
+		// The rules are copied into the task: the caller's set may be gone before the pool gets to it.
+		std::shared_ptr<const RuleSet> rules = options.rules != nullptr ? std::make_shared<const RuleSet>(*options.rules) : nullptr;
+		return hub.Submit(title, TaskKind::Checks, [root, files = std::move(files), options = std::move(options), done = std::move(done), rules](TaskContext& task)
+		{
+			StaticOptions mine = options;
+			mine.rules = rules.get();
+			// Asked between files: a held hub waits here, so a pause stops the run at a file boundary.
+			mine.cancelled = [&task, asked = options.cancelled]
+			{
+				if (task.ShouldPause() && !task.WaitWhilePaused())
+					return true;
+				return (task.Cancelled() || (asked && asked()));
+			};
+			mine.progress = [&task, asked = options.progress](int finished, int total)
+			{
+				task.Progress(finished, total);
+				if (asked)
+					asked(finished, total);
+			};
+			StaticRun run = RunStaticChecks(root, files, mine);
+			if (done)
+				done(std::move(run));
+		});
 	}
 }

@@ -96,6 +96,25 @@
 			]
 		},
 		{
+			"name": "rules",
+			"file": "rules.schema.json",
+			"id": "rs-schema/rules.schema.json",
+			"description": "The static check rules: limits, severities, the team's own pattern and naming rules; locked team rules",
+			"usedBy": [
+				"<repository>/.redsquirrel/rules.json",
+				"UserData/rules.json"
+			]
+		},
+		{
+			"name": "baseline",
+			"file": "baseline.schema.json",
+			"id": "rs-schema/baseline.schema.json",
+			"description": "A whole-repository static run kept per branch to tell new findings from old ones",
+			"usedBy": [
+				"Reports/<repository>/baseline/<branch>.json"
+			]
+		},
+		{
 			"name": "flow",
 			"file": "flow.xsd",
 			"id": "rs-schema/flow.xsd",

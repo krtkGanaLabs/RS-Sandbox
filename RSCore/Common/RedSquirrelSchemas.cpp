@@ -136,6 +136,79 @@ namespace redsquirrel
 	}
 })rs";
 
+		const char* const kRulesSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/rules.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel static check rules",
+	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked.",
+	"type": "object",
+	"required": ["rules"],
+	"properties": {
+		"$schema": { "const": "rs-schema/rules.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"rules": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["id"],
+				"properties": {
+					"id": { "type": "string", "description": "A built-in check id (long-function, empty-catch ...) to change it, or a new id for the team's own rule." },
+					"title": { "type": "string" },
+					"level": { "type": "integer", "minimum": 0, "maximum": 3, "description": "0 Essentials, 1 Team, 2 Style, 3 Everything: the rule runs at this level and above." },
+					"severity": { "enum": ["error", "warning", "note"] },
+					"enabled": { "type": "boolean" },
+					"locked": { "type": "boolean", "description": "Team file only: your file can then only make the rule stricter." },
+					"kind": { "enum": ["static", "pattern", "naming"] },
+					"check": { "type": "string", "description": "static: the built-in check id when it differs from the rule id." },
+					"options": {
+						"type": "object",
+						"properties": { "limit": { "type": "integer", "minimum": 1, "description": "long-function and large-file: lines; complexity: decision points; deep-nesting: blocks; many-parameters: parameters." } }
+					},
+					"pattern": { "type": "string", "description": "pattern: a regular expression (ECMAScript) tried on each line. naming: the whole name must match it." },
+					"files": { "type": "string", "description": "pattern: a glob, \"**/*.cpp\"." },
+					"symbol": { "enum": ["function", "class", "struct", "enum", "member", "namespace"], "description": "naming: which names." },
+					"message": { "type": "string" }
+				}
+			}
+		}
+	}
+})rs";
+
+		const char* const kBaselineSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/baseline.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel static check baseline",
+	"description": "Reports/<repository>/baseline/<branch>.json. A whole-repository static run kept to compare later runs with: what is new, fixed or unchanged. Findings are matched by key, which ignores the line number.",
+	"type": "object",
+	"required": ["$schema", "version", "repository", "branch", "checks", "findings"],
+	"properties": {
+		"$schema": { "const": "rs-schema/baseline.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repository": { "type": "string" },
+		"branch": { "type": "string" },
+		"commit": { "type": "string" },
+		"created": { "type": "string", "description": "Local time, \"2026-11-11 09:30\"." },
+		"checks": { "type": "array", "items": { "type": "string" }, "description": "The check ids that ran." },
+		"findings": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["key", "check", "path"],
+				"properties": {
+					"key": { "type": "string", "description": "check|path|symbol|hash of the line's text without extra white space (#2 for an identical repeat)." },
+					"check": { "type": "string" },
+					"path": { "type": "string" },
+					"line": { "type": "integer" },
+					"symbol": { "type": "string" },
+					"message": { "type": "string" }
+				}
+			}
+		}
+	}
+})rs";
+
 		const char* const kWalkthroughSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/walkthrough.schema.json",
@@ -259,7 +332,7 @@ namespace redsquirrel
 		const char* const kStaticReportSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/static-report.schema.json",
-	"x-rs-version": 1,
+	"x-rs-version": 2,
 	"title": "RedSquirrel static check report",
 	"description": "One run of the static checks: Reports/<repository>/static-*.json, Tests › Static › Export JSON, rs static --format json. Opened again under Tests › Reports.",
 	"type": "object",
@@ -287,7 +360,20 @@ namespace redsquirrel
 					"line": { "type": "integer", "minimum": 0 },
 					"end": { "type": "integer", "minimum": 0 },
 					"symbol": { "type": "string" },
-					"message": { "type": "string" }
+					"message": { "type": "string" },
+					"severity": { "enum": ["error", "warning", "note"], "description": "Only when the rules used changed it from the check's own." }
+				}
+			}
+		},
+		"checkInfo": {
+			"type": "array",
+			"description": "Only when rules were used: how each check that ran was named and rated.",
+			"items": {
+				"type": "object",
+				"required": ["id", "severity"],
+				"properties": {
+					"id": { "type": "string" }, "name": { "type": "string" }, "category": { "type": "string" }, "level": { "type": "integer" },
+					"severity": { "enum": ["error", "warning", "note"] }, "why": { "type": "string" }
 				}
 			}
 		}
@@ -436,7 +522,7 @@ namespace redsquirrel
 		const Embedded kEmbedded[] = {
 			{ "settings", kSettingsSchema }, { "sessions", kSessionsSchema }, { "prompts", kPromptsSchema }, { "pr-checks", kPrChecksSchema },
 			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
-			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "flow", kFlowXsd },
+			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "baseline", kBaselineSchema }, { "flow", kFlowXsd },
 		};
 
 		std::string ReadText(const std::filesystem::path& file)
@@ -513,6 +599,9 @@ namespace redsquirrel
 			{ "static-report", "static-report.schema.json", "One run of the static checks", { "Reports/<repository>/static-*.json", "rs static --format json" } },
 			{ "packet", "packet.schema.json", "A My PRs packet as data: branch, flow, header, sections, footer", { "Reports/<repository>/packet-*.json" } },
 			{ "report-index", "report-index.schema.json", "The list of reports in a repository's Reports folder", { "Reports/<repository>/index.json" } },
+			{ "rules", "rules.schema.json", "The static check rules: limits, severities, the team's own pattern and naming rules; locked team rules",
+				{ "<repository>/.redsquirrel/rules.json", "UserData/rules.json" } },
+			{ "baseline", "baseline.schema.json", "A whole-repository static run kept per branch to tell new findings from old ones", { "Reports/<repository>/baseline/<branch>.json" } },
 			{ "flow", "flow.xsd", "A flow file: <APACE FileType=\"RedSquirrelFlow\"> with its nodes, links and settings (XML Schema)",
 				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
 			{ "flow-nodes", "flow-nodes.schema.json", "Every flow node type with its menu path, summary, description, settings and outputs, for writing flows",

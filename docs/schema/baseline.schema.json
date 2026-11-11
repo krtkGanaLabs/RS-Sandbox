@@ -1,0 +1,33 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/baseline.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel static check baseline",
+	"description": "Reports/<repository>/baseline/<branch>.json. A whole-repository static run kept to compare later runs with: what is new, fixed or unchanged. Findings are matched by key, which ignores the line number.",
+	"type": "object",
+	"required": ["$schema", "version", "repository", "branch", "checks", "findings"],
+	"properties": {
+		"$schema": { "const": "rs-schema/baseline.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repository": { "type": "string" },
+		"branch": { "type": "string" },
+		"commit": { "type": "string" },
+		"created": { "type": "string", "description": "Local time, \"2026-11-11 09:30\"." },
+		"checks": { "type": "array", "items": { "type": "string" }, "description": "The check ids that ran." },
+		"findings": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["key", "check", "path"],
+				"properties": {
+					"key": { "type": "string", "description": "check|path|symbol|hash of the line's text without extra white space (#2 for an identical repeat)." },
+					"check": { "type": "string" },
+					"path": { "type": "string" },
+					"line": { "type": "integer" },
+					"symbol": { "type": "string" },
+					"message": { "type": "string" }
+				}
+			}
+		}
+	}
+}
