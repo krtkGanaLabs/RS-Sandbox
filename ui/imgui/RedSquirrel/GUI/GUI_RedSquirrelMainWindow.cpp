@@ -31,6 +31,7 @@ namespace redsquirrel
 		  navigator(bridgeToUse, chat, code, bridgeToUse.Session(), [this] { settings.Open(); }), atlas(bridgeToUse, chat),
 		  flowEditor(bridgeToUse.Session()), reviewPanel(bridgeToUse), testPanel(bridgeToUse), memoryPanel(bridgeToUse)
 	{
+		testsPlace.Editor().SetSession(&bridgeToUse.Session());   // the Integration editor draws its tests on the flow canvas
 	}
 
 	namespace

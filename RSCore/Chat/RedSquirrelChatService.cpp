@@ -1,5 +1,7 @@
 #include "RedSquirrelChatService.h"
 
+#include "RedSquirrelFlowXml.h"
+
 #include <algorithm>
 #include <chrono>
 
@@ -77,6 +79,64 @@ namespace redsquirrel
 		setup.activity->Write(std::move(entry));
 	}
 
+	// What every run's services share: the tools, commands, repository and the bench's data folder.
+	void ChatService::FillServices(AgentServices& services, const std::string& callerId) const
+	{
+		services.tools = setup.tools.get();
+		services.actions = setup.actions.get();
+		services.loadFlow = [this](const std::string& name) { return setup.flows.Load(name); };
+		services.commands = setup.commands;
+		services.caller = { setup.commandClient, DefaultMaxTier(setup.commandClient), callerId, {} };
+		services.root = setup.root;
+		services.testData = setup.testData;
+	}
+
+	std::vector<EditorRun::Card> EditorRun::TakeCards()
+	{
+		const std::scoped_lock lock(mutex);
+		return std::exchange(cards, {});
+	}
+
+	std::vector<std::string> EditorRun::TakeLog()
+	{
+		const std::scoped_lock lock(mutex);
+		return std::exchange(log, {});
+	}
+
+	std::unique_ptr<EditorRun> ChatService::StartEditorRun(const FlowGraph& source, const std::string& input, bool dryRun, std::set<NodeId> breakpoints)
+	{
+		LoadedFlow copy = FlowFromXml(setup.flows.Registry(), FlowToXml(source));
+		if (!copy.flow)
+			return nullptr;
+		auto editorRun = std::make_unique<EditorRun>();
+		editorRun->flow = std::move(copy.flow);
+		{
+			const std::scoped_lock lock(mutex);
+			editorRun->services.providers = setup.providers;
+			editorRun->services.roles = modelParts;
+		}
+		FillServices(editorRun->services, "editor");
+		EditorRun* owner = editorRun.get();
+		editorRun->services.onText = [](NodeId, std::string_view) {};
+		editorRun->services.onToolCall = [owner](NodeId, const ToolCall& call, const ToolResult& result)
+		{
+			const std::scoped_lock lock(owner->mutex);
+			owner->log.push_back(call.name + " " + call.arguments.dump() + " -> " + (result.isError ? "error: " : "") + FirstLine(result.content));
+		};
+		editorRun->services.onShow = [owner](NodeId node, const std::string& title, const std::string& markdown, const std::string& image)
+		{
+			const std::scoped_lock lock(owner->mutex);
+			owner->cards.push_back({ node, title, markdown, image });
+		};
+		FlowContext context;
+		context.values["question"] = input;
+		context.dryRun = dryRun;
+		context.services = &editorRun->services;
+		editorRun->run = std::make_unique<FlowRun>(*editorRun->flow, std::move(context));
+		editorRun->run->SetBreakpoints(std::move(breakpoints));
+		return editorRun;
+	}
+
 	std::shared_ptr<ChatService::ActiveRun> ChatService::Prepare(const std::string& conversationId, std::unique_ptr<FlowGraph> flow, FlowContext context)
 	{
 		auto active = std::make_shared<ActiveRun>();
@@ -95,12 +155,7 @@ namespace redsquirrel
 			active->services.providers = setup.providers;
 			active->services.roles = modelParts;
 		}
-		active->services.tools = setup.tools.get();
-		active->services.actions = setup.actions.get();
-		active->services.loadFlow = [this](const std::string& name) { return setup.flows.Load(name); };
-		active->services.commands = setup.commands;
-		active->services.caller = { setup.commandClient, DefaultMaxTier(setup.commandClient), conversationId, {} };
-		active->services.root = setup.root;
+		FillServices(active->services, conversationId);
 		active->services.onText = [this, owner](NodeId node, std::string_view text)
 		{
 			Push({ owner->conversationId, ChatEventKind::Text, node, {}, NodeState::Running, std::string(text), {}, {}, owner->serial });
@@ -109,6 +164,10 @@ namespace redsquirrel
 		{
 			Push({ owner->conversationId, ChatEventKind::ToolCall, node, {}, NodeState::Running, call.name + " " + call.arguments.dump(),
 				(result.isError ? "error: " : "") + FirstLine(result.content), {}, owner->serial });
+		};
+		active->services.onShow = [this, owner](NodeId node, const std::string& title, const std::string& markdown, const std::string& image)
+		{
+			Push({ owner->conversationId, ChatEventKind::Show, node, title, NodeState::Done, markdown, image, {}, owner->serial });
 		};
 		active->services.onUsage = [owner](NodeId node, const TokenUsage& usage)
 		{

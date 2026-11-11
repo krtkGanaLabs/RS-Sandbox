@@ -2,12 +2,14 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "nlohmann/json.hpp"
 
+#include "GUI_RedSquirrelFlowEditor.h"
 #include "GUI_RedSquirrelTestProcesses.h"
 #include "RedSquirrelTheme.h"
 
@@ -61,7 +63,7 @@ namespace redsquirrel
 		std::string file;
 	};
 
-	// Tests › Integration: Editor (Test Sets, the test as a flow, the Inspector, the Data Table, a run bar), Run (the step
+	// Tests › Integration: Editor (Test Sets, the test as a flow on the flow editor's canvas, the Inspector, the Data Table, a run bar), Run (the step
 	// log, the results grid, the timing chart) and Coverage (verbs reached, tests affected by the branch, untested handlers).
 	// On stub data until the Test nodes and the hook's verb catalogue exist: a run is simulated and never touches a machine.
 	class GUI_RedSquirrelTestEditor
@@ -70,6 +72,9 @@ namespace redsquirrel
 		void SetRepository(const std::filesystem::path& folder);
 		void SetBranch(const std::string& name, std::function<std::vector<std::string>()> files);
 		void SetOpenTestBench(std::function<void()> open) { openTestBench = std::move(open); }
+		// The session the test flows are saved in (as draft flows) and run with; without one the canvas stays empty.
+		void SetSession(RedSquirrelCoreSession* sessionToUse);
+		GUI_RedSquirrelFlowEditor* FlowCanvas() { return testFlow.get(); }   // the canvas in test mode, for the flow.* ui actions
 		void Draw(const RedSquirrelTheme& theme);
 		// The suites into UserData/test-suites.json when they changed; once a second at most, also while hidden.
 		void Keep(bool now = false);
@@ -109,7 +114,12 @@ namespace redsquirrel
 		void Load();
 		void DrawEditor(const RedSquirrelTheme& theme);
 		void DrawSets(const RedSquirrelTheme& theme);
-		void DrawCanvas(const RedSquirrelTheme& theme, IntegrationTest& test);
+		void DrawFlowCanvas(const RedSquirrelTheme& theme, IntegrationTest& test);
+		void ShowTestFlow(IntegrationTest& test);
+		void SaveDraft();
+		void DropDrafts();
+		std::string DraftName(const IntegrationSuite& suite, const IntegrationTest& test) const;
+		void PumpRunQueue();
 		void DrawDataTable(const RedSquirrelTheme& theme, IntegrationSuite& suite);
 		void DrawInspector(const RedSquirrelTheme& theme, IntegrationTest& test);
 		void DrawRunBar(const RedSquirrelTheme& theme);
@@ -123,6 +133,14 @@ namespace redsquirrel
 		std::vector<std::pair<int, int>> Affected() const;
 		IntegrationTest* Selected();
 
+		RedSquirrelCoreSession* session = nullptr;
+		std::unique_ptr<GUI_RedSquirrelFlowEditor> testFlow;   // the canvas and runner, in test mode
+		std::string shownFlowKey;                              // which test the canvas holds
+		std::pair<int, int> shownFlowTest{ -1, -1 };
+		double draftEditedAt = -1.0;                           // when the open flow was first edited and not yet saved
+		std::vector<std::pair<int, int>> runQueue;             // the tests of a Sim run still to go through the flow runner
+		std::size_t runQueueAt = 0;
+		bool queueStarted = false;
 		std::filesystem::path root;
 		bool loaded = false;
 		bool sample = true;

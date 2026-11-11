@@ -847,6 +847,51 @@
 			}
 		},
 		{
+			"title": "NodeGatherContext",
+			"description": "Builds the pull request packet for a branch or a pull request number: the story, the pull request, the diff, the Gather Context, the checks and the guidelines, wrapped in the prompts of the named PR flow. No model. Follows Done, or Failed with the reason.",
+			"x-path": "PR/GatherContext",
+			"x-summary": "Gathers the context of a pull request",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeGatherContext"
+				},
+				"branch": {
+					"description": "Branch: The branch to gather for; empty is the checked-out one. {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": "{{question}}"
+				},
+				"pr": {
+					"description": "Pull request: A pull request number of the Azure DevOps copy; 0 uses the branch",
+					"x-kind": "number",
+					"default": "0"
+				},
+				"depth": {
+					"description": "Depth: small: changed code, signatures, types. full: adds call sites, callee bodies, tests, class family, commits",
+					"x-kind": "choice",
+					"default": "small",
+					"enum": [
+						"small",
+						"full"
+					]
+				},
+				"flow": {
+					"description": "PR flow: Whose prompts wrap the packet: Review, Self-review, Describe, Test plan, Risk check or a flow of .redsquirrel/flows/pr",
+					"x-kind": "text",
+					"default": "Review"
+				},
+				"output": {
+					"description": "Writes: The packet text; <name>.id, .tokens and .card.<id> get the rest",
+					"x-kind": "text",
+					"default": "packet"
+				}
+			}
+		},
+		{
 			"title": "NodeRunSuite",
 			"description": "Runs an approved test suite through the test bench and writes its status (passed, failed, aborted), report and folder to values. A suite a person has not approved, or that changed since, is refused. Follows Passed or Failed.",
 			"x-path": "Test/RunSuite",

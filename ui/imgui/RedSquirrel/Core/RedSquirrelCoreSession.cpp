@@ -164,7 +164,7 @@ namespace redsquirrel
 		SetQuickModel(QuickModelName());
 
 		chat = std::make_unique<ChatService>(ChatSetup{ repository.id, root, core.Conversations(), core.FlowRuns(), *flows,
-			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions, 3000, activity, commands.get(), "ui" });   // Command nodes run as the person
+			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions, 3000, activity, commands.get(), "ui", TestDataFolder(dataFolder) });   // Command nodes run as the person; the Test and APACE steps use the bench folder
 		ApplyModelParts();
 		return true;
 	}

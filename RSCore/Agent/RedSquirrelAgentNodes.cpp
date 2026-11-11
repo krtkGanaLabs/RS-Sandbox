@@ -1,4 +1,5 @@
 #include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelPrNodes.h"
 
 #include "RedSquirrelBenchNodes.h"
 #include "RedSquirrelHumanNodes.h"
@@ -285,6 +286,7 @@ namespace redsquirrel
 		registry.Register<NodeSubflow>("Flow/Subflow");
 		RegisterModelNodes(registry);
 		RegisterHumanNodes(registry);
+		RegisterPrNodes(registry);
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		RegisterBenchNodes(registry);
 #endif

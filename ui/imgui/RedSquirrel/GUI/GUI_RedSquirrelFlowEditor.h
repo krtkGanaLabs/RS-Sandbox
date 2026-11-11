@@ -3,7 +3,9 @@
 #include <functional>
 
 #include <memory>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "imgui.h"
 #include "RedSquirrelCoreSession.h"
@@ -27,7 +29,43 @@ namespace redsquirrel
 		void SetOverlay(ImVec2 position, ImVec2 size) { overlayPosition = position; overlaySize = size; overlay = true; dockTarget = 0; }
 
 		void OpenFlow(const std::string& name) { Open(name); }   // a flow by name, from outside (the tour)
+
+		// ---- Test mode: this canvas and runner inside Tests > Integration (no flow list; the palette is cut to the Flow,
+		// Logic, Loop, Test, APACE and Human steps). Runs there are simulations: tools, models and APACE steps are stubbed.
+		void SetTestMode(bool on) { testMode = on; }
+		void DrawEmbedded(const RedSquirrelTheme& theme, ImVec2 size);
+		void LoadGraph(std::unique_ptr<FlowGraph> graph, const std::string& name);   // a flow made elsewhere (a test), tidied
+		FlowGraph* Graph() { return flow.get(); }
+		bool Dirty() const { return dirty; }
+		void ClearDirty() { dirty = false; }
+		NodeId SelectedNode() const { return selected; }
+		void SelectNode(NodeId node) { selected = node; }
+		void DrawNodeSettings(const RedSquirrelTheme& theme) { if (flow) DrawSelected(theme); }
+
+		// ---- The run view (also the ui actions flow.run, flow.dry_run, flow.step, flow.breakpoint). Each returns why
+		// it did not, or empty.
+		std::string RunNow(bool dry);
+		std::string StepOnce();
+		std::string ContinueRun();
+		std::string StopRun();
+		std::string ToggleBreakpoint(NodeId node = 0);   // 0: the selected node
+		bool HasFlow() const { return flow != nullptr; }
+		bool RunActive() const;                          // a run is going or paused
+		bool RunFinished() const;                        // the last run ended (finished, failed or stopped)
+		std::string RunState() const;                    // idle, running, paused, waiting, finished, cancelled
+		std::size_t BreakpointCount() const { return breakpoints.size(); }
+		bool RunWasDry() const { return viewDry; }
+		NodeState StateOf(NodeId node) const;
+		std::string LastValueFrom(NodeId node) const;
+		int VisitsOf(NodeId node) const;
+		const std::string& OpenName() const { return openName; }
 	private:
+		void DrawRunBar(const RedSquirrelTheme& theme);
+		void PollRun();
+		void ResetRun();
+		std::string StartLocal(bool dry, bool stepFirst);
+		std::string RunInputText() const;
+		RunStatus CurrentStatus() const;
 		unsigned int dockTarget = 0;
 		bool overlay = false;
 		ImVec2 overlayPosition{};
@@ -60,6 +98,18 @@ namespace redsquirrel
 		std::string capHeaders;
 		std::string capFooters;
 		double capsReadAt = -10.0;
+		// The run view: a run of a copy of the flow made for the editor (breakpoints, Step once, Dry run), or a chat run
+		// the Run button started; the canvas shows whichever it was, from its snapshot.
+		bool testMode = false;
+		std::unique_ptr<EditorRun> localRun;
+		std::string chatRun;            // the conversation of a chat run, while its states are shown
+		RunSnapshot view;               // the states, visits and last values the canvas shows
+		bool viewDry = false;
+		bool dryOnly = false;           // Step once starts a dry run
+		std::set<NodeId> breakpoints;
+		std::string runNote;            // what the run view says: paused before, finished, why it could not start
+		std::vector<std::string> runLog;
+		std::vector<EditorRun::Card> shownCards;
 		NodeId selected = 0;
 		NodeId dragging = 0;
 		NodeId linkFrom = 0;          // a link is being drawn from this node's output pin

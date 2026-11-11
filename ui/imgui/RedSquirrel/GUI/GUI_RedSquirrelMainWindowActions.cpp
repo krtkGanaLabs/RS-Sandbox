@@ -147,6 +147,14 @@ namespace redsquirrel
 					{ "mode", testsPlace.Editor().RealMode() ? "real" : "sim" }, { "suites", testsPlace.Editor().SuiteCount() }, { "run_finished", testsPlace.Editor().RunFinished() } };
 			state["tests"] = tests;
 		}
+		{
+			// The flow canvas in front: the Flows place, or the Integration editor's test canvas.
+			GUI_RedSquirrelFlowEditor* canvas = place == "flows" ? &flowEditor
+				: (place == "tests" && testsPlace.Tab() == 1 && testsPlace.Editor().Page() == 0) ? testsPlace.Editor().FlowCanvas() : nullptr;
+			if (canvas != nullptr && canvas->HasFlow())
+				state["flow"] = { { "name", canvas->OpenName() }, { "run", canvas->RunState() }, { "dry", canvas->RunWasDry() },
+					{ "breakpoints", canvas->BreakpointCount() }, { "test_mode", place == "tests" } };
+		}
 		if (place == "settings")
 			for (const auto& [name, number] : kSettingsPages)
 				if (number == settings.Section())
@@ -325,6 +333,62 @@ namespace redsquirrel
 				testsPlace.SetTab(2);
 				const std::string notice = testsPlace.ImportReport(Text(arguments, "path"));
 				return (notice.rfind("Imported", 0) == 0 ? done(notice) : no(notice));
+			} });
+		// The flow canvas in front, for the run view's actions: the Flows place, or the Integration editor's test canvas.
+		const auto activeCanvas = [this]() -> GUI_RedSquirrelFlowEditor*
+		{
+			if (CurrentPlace() == "tests" && testsPlace.Tab() == 1 && testsPlace.Editor().Page() == 0)
+				return testsPlace.Editor().FlowCanvas();
+			return (CurrentPlace() == "flows" ? &flowEditor : nullptr);
+		};
+		const char* const noCanvas = "Open a flow in Flows, or the Integration editor in Tests, first";
+		hub.Register({ "flow.run", "Run the open flow", "Run the open flow: in Flows a normal run (with its breakpoints), in the Integration editor a simulation with the machine steps stubbed.",
+			{}, UiActionClass::Change, {},
+			[activeCanvas, noCanvas, done, no](const Json&)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr)
+					return no(noCanvas);
+				const std::string problem = canvas->RunNow(false);
+				return (problem.empty() ? done("The flow runs") : no(problem));
+			} });
+		hub.Register({ "flow.dry_run", "Dry run the open flow", "Run only the logic of the open flow (Flow, Logic, Loop); tools, models and APACE steps are stubbed and marked.",
+			{}, UiActionClass::Navigate, {},
+			[activeCanvas, noCanvas, done, no](const Json&)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr)
+					return no(noCanvas);
+				const std::string problem = canvas->RunNow(true);
+				return (problem.empty() ? done("The dry run started") : no(problem));
+			} });
+		hub.Register({ "flow.step", "Step the open flow once", "Run the next node of the open flow and pause (starts a run that pauses after Start when none is going).",
+			{}, UiActionClass::Change, {},
+			[activeCanvas, noCanvas, done, no](const Json&)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr)
+					return no(noCanvas);
+				const std::string problem = canvas->StepOnce();
+				return (problem.empty() ? done("Stepped once") : no(problem));
+			} });
+		hub.Register({ "flow.breakpoint", "Toggle a breakpoint", "Pause before a node of the open flow: the node by name, or the selected one.",
+			{ argument("node", "text", false) }, UiActionClass::Navigate, {},
+			[activeCanvas, noCanvas, done, no](const Json& arguments)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				NodeId target = 0;
+				const std::string wanted = Text(arguments, "node");
+				if (!wanted.empty())
+					for (const auto& node : canvas->Graph()->Nodes())
+						if (target == 0 && (node->name == wanted || node->Type() == "Node" + wanted))
+							target = node->id;
+				if (!wanted.empty() && target == 0)
+					return no("No node called " + wanted);
+				const std::string problem = canvas->ToggleBreakpoint(target);
+				return (problem.empty() ? done("Toggled the breakpoint") : no(problem));
 			} });
 		hub.Register({ "tests.integration.run", "Run integration tests (Sim)", "Run the open suite of the Integration tab in the simulator. Real runs are refused.", {},
 			UiActionClass::Navigate, {},

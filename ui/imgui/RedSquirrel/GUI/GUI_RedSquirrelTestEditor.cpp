@@ -11,6 +11,7 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCoreSession.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelUserData.h"
 #include "imgui.h"
@@ -337,19 +338,93 @@ namespace redsquirrel
 			return (SuiteFromJson(Json::parse(text.str(), nullptr, false), file.stem().string(), suite) && !suite.tests.empty());
 		}
 
-		// An arrow from the bottom of one node to the top of the next, with right angles when they are not in line.
-		void Arrow(ImDrawList* list, ImVec2 from, ImVec2 to, ImU32 colour, float thickness, float head)
+		void SetProperty(FlowNode& node, const std::string& key, const std::string& value)
 		{
-			if (from.x == to.x)
-				list->AddLine(from, ImVec2(to.x, to.y - head), colour, thickness);
-			else
+			if (NodeProperty* property = node.Property(key))
+				property->value = value;
+		}
+
+		// A test as a flow: Start, one step per node, End. Setup starts the application, a call sends a hook line, a wait
+		// reads the state back, an And is a value step that only groups, an assert asserts, teardown stops the application. Every other output
+		// (failed) leads to End.
+		std::unique_ptr<FlowGraph> TestToFlow(const FlowRegistry& registry, const IntegrationSuite& suite, const IntegrationTest& test, const std::string& name)
+		{
+			auto flow = std::make_unique<FlowGraph>(registry);
+			flow->name = name;
+			flow->section = "Tests";
+			flow->description = std::string(suite.source == "sample" ? "(sample) " : "") + "The test " + test.name + " of " + suite.name + " as a flow. Runs in the editor are simulated.";
+			NodeId previous = kStartNodeId;
+			for (const IntegrationNode& node : test.nodes)
 			{
-				const float middle = (from.y + to.y) * 0.5f;
-				list->AddLine(from, ImVec2(from.x, middle), colour, thickness);
-				list->AddLine(ImVec2(from.x, middle), ImVec2(to.x, middle), colour, thickness);
-				list->AddLine(ImVec2(to.x, middle), ImVec2(to.x, to.y - head), colour, thickness);
+				const char* type = node.kind == "Setup" ? "NodeAppStart" : node.kind == "Call" ? "NodeHookLine" : node.kind == "WaitEvent" ? "NodeReadback"
+					: node.kind == "Assert" ? "NodeAssert" : node.kind == "Teardown" ? "NodeAppStop" : "NodeValue";
+				FlowNode* added = flow->Add(type, node.text);
+				if (added == nullptr)
+					added = flow->Add("NodeValue", node.text);   // a build without the bench nodes
+				if (added == nullptr)
+					continue;
+				if (node.kind == "Call")
+				{
+					std::string line = node.text;
+					if (!node.steps.empty())
+					{
+						line.clear();
+						for (const IntegrationStep& step : node.steps)
+							line += (line.empty() ? "" : "; ") + step.action + " " + step.value;
+					}
+					SetProperty(*added, "line", line);
+				}
+				else if (node.kind == "WaitEvent")
+					SetProperty(*added, "line", "get \"Axis " + (node.axis.empty() ? std::string("X") : node.axis) + "/State\"");
+				else if (node.kind == "Assert")
+					SetProperty(*added, "message", node.text);
+				flow->Connect(previous, kPin1, added->id, kPin1);
+				for (const PinInfo& pin : added->OutputPins())
+					if (pin.id != kPin1)
+						flow->Connect(added->id, pin.id, kEndNodeId, kPin1);
+				previous = added->id;
 			}
-			list->AddTriangleFilled(ImVec2(to.x - head * 0.6f, to.y - head), ImVec2(to.x + head * 0.6f, to.y - head), to, colour);
+			flow->Connect(previous, kPin1, kEndNodeId, kPin1);
+			return flow;
+		}
+
+		// The nodes of a test back from its (edited) flow, in the order the flow runs them; a node that is still there keeps
+		// what the old one had (keyword steps, axis, properties).
+		std::vector<IntegrationNode> FlowToNodes(const FlowGraph& flow, const std::vector<IntegrationNode>& before)
+		{
+			std::vector<IntegrationNode> nodes;
+			NodeId current = kStartNodeId;
+			bool underAnd = false;
+			for (int guard = 0; guard < 500; ++guard)
+			{
+				const FlowNode* from = flow.Find(current);
+				if (from == nullptr || from->connections.empty())
+					break;
+				const auto first = std::find_if(from->connections.begin(), from->connections.end(), [](const NodeLink& link) { return link.outputPin == kPin1; });
+				if (first == from->connections.end())
+					break;
+				current = first->target;
+				const FlowNode* node = flow.Find(current);
+				if (node == nullptr || node->Type() == "NodeEnd")
+					break;
+				const std::string& type = node->Type();
+				const std::string kind = type == "NodeAppStart" ? "Setup" : type == "NodeAppStop" ? "Teardown" : type == "NodeAssert" ? "Assert"
+					: type == "NodeReadback" ? "WaitEvent" : type == "NodeValue" && node->name.rfind("And", 0) == 0 ? "And" : "Call";
+				IntegrationNode made = Node(kind, node->name);
+				for (const IntegrationNode& old : before)
+					if (old.kind == kind && old.text == node->name)
+					{
+						made = old;
+						break;
+					}
+				if (kind == "And")
+					underAnd = true;
+				else if (kind != "Assert")
+					underAnd = false;
+				made.underAnd = kind == "Assert" && underAnd;
+				nodes.push_back(made);
+			}
+			return nodes;
 		}
 	}
 
@@ -408,6 +483,7 @@ namespace redsquirrel
 				edited = true;
 			}
 		keptAt = -10.0;
+		shownFlowKey.clear();
 		suiteIndex = 0;
 		testIndex = 0;
 		nodeIndex = 0;
@@ -537,12 +613,15 @@ namespace redsquirrel
 		if (tests.empty() || (hasRun && !current.finished))
 			return;
 		current = Plan(tests, label, false);
+		runQueue = (testFlow && session != nullptr && session->IsOpen()) ? tests : std::vector<std::pair<int, int>>();
+		runQueueAt = 0;
+		queueStarted = false;
 		current.number = ++runs;
 		current.startedAt = ImGui::GetTime();
 		hasRun = true;
 		for (const auto& [suiteAt, testAt] : tests)
 			suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
-		notice = "Sim run #" + std::to_string(current.number) + " · " + label + ": simulated on stub data, no machine is touched.";
+		notice = "Sim run #" + std::to_string(current.number) + " · " + label + ": run through the flow runner with the machine steps stubbed; no machine is touched.";
 		noticeWarns = false;
 	}
 
@@ -550,8 +629,13 @@ namespace redsquirrel
 	{
 		if (!hasRun || current.finished)
 			return;
-		const double duration = 1.6;   // the stub run ticks through its steps over a moment
-		if (ImGui::GetTime() - current.startedAt < duration)
+		if (!runQueue.empty())
+		{
+			PumpRunQueue();
+			if (runQueueAt < runQueue.size())
+				return;
+		}
+		else if (ImGui::GetTime() - current.startedAt < 1.6)   // no canvas: the stub run ticks through its steps over a moment
 			return;
 		current.finished = true;
 		int total = 0;
@@ -636,6 +720,7 @@ namespace redsquirrel
 			{
 				// Back to the suites as shipped (the files, or the sample): the kept edits are dropped.
 				UserDataStore::Instance().SetAt("test-suites", { "repositories", ToUtf8(root) }, Json{ { "suites", Json::array() } });
+				DropDrafts();
 				Load();
 			}
 			if (ImGui::IsItemHovered())
@@ -670,7 +755,7 @@ namespace redsquirrel
 			if (test != nullptr)
 			{
 				IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteIndex)];
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s  ›", suite.name.c_str());
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s%s  ›", suite.name.c_str(), suite.source == "sample" ? " (sample)" : "");
 				ImGui::SameLine();
 				ImGui::TextUnformatted(test->name.c_str());
 				const std::string dataLabel = "Data Table · " + std::to_string(suite.rows.size()) + " rows";
@@ -678,10 +763,11 @@ namespace redsquirrel
 				SegmentedControl(theme, "##centreTab", tabs, 2, &centreTab, theme.metrics.Scaled(300.0f));
 				const float runBar = theme.metrics.Scaled(132.0f);
 				const float height = (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().y - runBar);
-				if (ImGui::BeginChild("##centreBody", ImVec2(0.0f, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+				if (ImGui::BeginChild("##centreBody", ImVec2(0.0f, height), ImGuiChildFlags_Borders,
+					centreTab == 0 ? (ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse) : ImGuiWindowFlags_HorizontalScrollbar))
 				{
 					if (centreTab == 0)
-						DrawCanvas(theme, *test);
+						DrawFlowCanvas(theme, *test);
 					else
 						DrawDataTable(theme, suite);
 				}
@@ -776,100 +862,135 @@ namespace redsquirrel
 			ImGui::SetTooltip("A Move & Verify test from the template, in this suite (kept in memory)");
 	}
 
-	void GUI_RedSquirrelTestEditor::DrawCanvas(const RedSquirrelTheme& theme, IntegrationTest& test)
+	void GUI_RedSquirrelTestEditor::SetSession(RedSquirrelCoreSession* sessionToUse)
 	{
-		ImDrawList* list = ImGui::GetWindowDrawList();
-		const ImVec2 origin = ImGui::GetCursorScreenPos();
-		const float area = ImGui::GetContentRegionAvail().x;
-		const float width = (std::min)(theme.metrics.Scaled(380.0f), area - theme.metrics.Scaled(24.0f));
-		const float lineHeight = ImGui::GetTextLineHeight();
-		const float nodeHeight = lineHeight * 2.0f + theme.metrics.Scaled(16.0f);
-		const float rowGap = theme.metrics.Scaled(26.0f);
-		const float columnGap = theme.metrics.Scaled(12.0f);
-		const float centre = origin.x + area * 0.5f;
-		const float head = theme.metrics.Scaled(6.0f);
-		const ImU32 edge = ToU32(theme.Get(Token::TextMuted));
-		// The step results of the last finished run of this test, by node.
-		std::map<int, std::string> results;
-		if (hasRun && current.finished)
-			for (const RunStep& step : current.steps)
-				if (step.node >= 0 && &suites[static_cast<std::size_t>(step.suite)].tests[static_cast<std::size_t>(step.test)] == &test)
-					results[step.node] = step.result;
-		float top = origin.y + theme.metrics.Scaled(10.0f);
-		std::vector<ImVec2> ends;   // the bottoms the next node links from
-		std::size_t index = 0;
-		const auto drawNode = [&](std::size_t at, ImVec2 min, float boxWidth)
+		if (session == sessionToUse)
+			return;
+		session = sessionToUse;
+		testFlow.reset();
+		shownFlowKey.clear();
+		if (session != nullptr)
 		{
-			const IntegrationNode& node = test.nodes[at];
-			const ImVec2 max(min.x + boxWidth, min.y + nodeHeight);
-			ImGui::SetCursorScreenPos(min);
-			ImGui::PushID(static_cast<int>(at));
-			if (ImGui::InvisibleButton((node.text + "##node").c_str(), ImVec2(boxWidth, nodeHeight)))
-				nodeIndex = static_cast<int>(at);
-			const bool hovered = ImGui::IsItemHovered();
-			ImGui::PopID();
-			const bool chosen = static_cast<int>(at) == nodeIndex;
-			const float rounding = theme.metrics.Scaled(8.0f);
-			list->AddRectFilled(min, max, ToU32(theme.Get(hovered ? Token::Surface2 : Token::Surface1)), rounding);
-			list->AddRect(min, max, ToU32(theme.Get(chosen ? Token::Accent : Token::Border)), rounding, ImDrawFlags_None, chosen ? 2.0f : 1.0f);
-			list->AddRectFilled(min, ImVec2(min.x + theme.metrics.Scaled(4.0f), max.y), ToU32(theme.Get(KindTone(node.kind))), rounding, ImDrawFlags_RoundCornersLeft);
-			const ImVec4 clip(min.x, min.y, max.x - theme.metrics.Scaled(18.0f), max.y);
-			std::string kind = node.kind;
-			std::transform(kind.begin(), kind.end(), kind.begin(), [](unsigned char letter) { return static_cast<char>(std::toupper(letter)); });
-			if (!node.steps.empty())
-				kind += " · KEYWORD · " + std::to_string(node.steps.size()) + " steps";
-			const float pad = theme.metrics.Scaled(12.0f);
-			list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.82f, ImVec2(min.x + pad, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(KindTone(node.kind))),
-				kind.c_str(), nullptr, 0.0f, &clip);
-			list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(min.x + pad, min.y + theme.metrics.Scaled(8.0f) + lineHeight), ToU32(theme.Get(Token::Text)),
-				node.text.c_str(), nullptr, 0.0f, &clip);
-			if (const auto found = results.find(static_cast<int>(at)); found != results.end())
-				list->AddCircleFilled(ImVec2(max.x - theme.metrics.Scaled(10.0f), min.y + theme.metrics.Scaled(10.0f)), theme.metrics.Scaled(4.0f),
-					ToU32(theme.Get(StatusTone(found->second))));
-		};
-		while (index < test.nodes.size())
-		{
-			if (!test.nodes[index].underAnd)
-			{
-				const ImVec2 min(centre - width * 0.5f, top);
-				for (const ImVec2& from : ends)
-					Arrow(list, from, ImVec2(centre, top), edge, 1.5f, head);
-				drawNode(index, min, width);
-				ends = { ImVec2(centre, top + nodeHeight) };
-				++index;
-			}
-			else
-			{
-				// The asserts of an And side by side under it.
-				std::size_t last = index;
-				while (last < test.nodes.size() && test.nodes[last].underAnd)
-					++last;
-				const float count = static_cast<float>(last - index);
-				const float boxWidth = (std::min)(width * 0.8f, (area - theme.metrics.Scaled(24.0f) - columnGap * (count - 1.0f)) / count);
-				const float rowWidth = boxWidth * count + columnGap * (count - 1.0f);
-				float left = centre - rowWidth * 0.5f;
-				std::vector<ImVec2> bottoms;
-				for (std::size_t at = index; at < last; ++at)
-				{
-					const float middle = left + boxWidth * 0.5f;
-					for (const ImVec2& from : ends)
-						Arrow(list, from, ImVec2(middle, top), edge, 1.5f, head);
-					drawNode(at, ImVec2(left, top), boxWidth);
-					bottoms.push_back(ImVec2(middle, top + nodeHeight));
-					left += boxWidth + columnGap;
-				}
-				ends = bottoms;
-				index = last;
-			}
-			top += nodeHeight + rowGap;
+			testFlow = std::make_unique<GUI_RedSquirrelFlowEditor>(*session);
+			testFlow->SetTestMode(true);
 		}
-		ImGui::SetCursorScreenPos(ImVec2(origin.x, top));
-		ImGui::Dummy(ImVec2(1.0f, 1.0f));
-		std::string state = "last run: " + test.status;
-		if (hasRun && current.finished && test.status != "not run")
-			state += " · Sim · run #" + std::to_string(current.number);
-		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + theme.metrics.Scaled(10.0f));
-		ImGui::TextColored(ToVec4(theme.Get(StatusTone(test.status))), "%s", state.c_str());
+	}
+
+	std::string GUI_RedSquirrelTestEditor::DraftName(const IntegrationSuite& suite, const IntegrationTest& test) const
+	{
+		return ("Test · " + suite.name + " · " + test.name);
+	}
+
+	// Puts the open test on the canvas: its draft flow when one was saved, else the test converted to a flow.
+	void GUI_RedSquirrelTestEditor::ShowTestFlow(IntegrationTest& test)
+	{
+		if (session == nullptr || !session->IsOpen() || !testFlow || suites.empty())
+			return;
+		const IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteIndex)];
+		const std::string key = DraftName(suite, test);
+		if (key == shownFlowKey && testFlow->HasFlow())
+			return;
+		if (testFlow->Dirty())
+			SaveDraft();
+		std::unique_ptr<FlowGraph> graph = session->FlowFiles().Load(key);
+		if (!graph)
+			graph = TestToFlow(session->FlowFiles().Registry(), suite, test, key);
+		testFlow->LoadGraph(std::move(graph), key);
+		shownFlowKey = key;
+		shownFlowTest = { suiteIndex, testIndex };
+		draftEditedAt = -1.0;
+	}
+
+	// The edited flow as a draft flow of yours (Flows > Tests); the test's own nodes follow it.
+	void GUI_RedSquirrelTestEditor::SaveDraft()
+	{
+		FlowGraph* graph = testFlow ? testFlow->Graph() : nullptr;
+		if (graph == nullptr || session == nullptr || shownFlowKey.empty())
+			return;
+		graph->name = shownFlowKey;
+		graph->section = "Tests";
+		const std::string problem = session->FlowFiles().Save(*graph, FlowOrigin::Personal);
+		testFlow->ClearDirty();
+		draftEditedAt = -1.0;
+		notice = problem.empty() ? "Saved the draft flow \"" + shownFlowKey + "\" (Flows > Tests)." : problem;
+		noticeWarns = !problem.empty();
+		const auto [suiteAt, testAt] = shownFlowTest;
+		if (problem.empty() && suiteAt >= 0 && suiteAt < static_cast<int>(suites.size()) && testAt >= 0 && testAt < static_cast<int>(suites[static_cast<std::size_t>(suiteAt)].tests.size()))
+		{
+			IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+			std::vector<IntegrationNode> nodes = FlowToNodes(*graph, test.nodes);
+			if (!nodes.empty())
+				test.nodes = std::move(nodes);
+		}
+	}
+
+	// Undo all edits also drops the draft flows of these tests.
+	void GUI_RedSquirrelTestEditor::DropDrafts()
+	{
+		if (session == nullptr || !session->IsOpen())
+			return;
+		std::set<std::string> names;
+		for (const IntegrationSuite& suite : suites)
+			for (const IntegrationTest& test : suite.tests)
+				names.insert(DraftName(suite, test));
+		for (const FlowEntry& entry : session->Flows())
+		{
+			std::error_code error;
+			if (entry.origin == FlowOrigin::Personal && !entry.file.empty() && names.count(entry.name) != 0)
+				std::filesystem::remove(entry.file, error);
+		}
+		shownFlowKey.clear();
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawFlowCanvas(const RedSquirrelTheme& theme, IntegrationTest& test)
+	{
+		ShowTestFlow(test);
+		if (!testFlow || !testFlow->HasFlow())
+		{
+			TextDisabledWrapped("Open a repository to see the test as a flow.");
+			return;
+		}
+		testFlow->DrawEmbedded(theme, ImGui::GetContentRegionAvail());
+		std::string last = "last run: " + test.status;
+		ImGui::TextColored(ToVec4(theme.Get(StatusTone(test.status))), "%s", last.c_str());
+		// An edit is kept as a draft flow a moment after the last change.
+		if (testFlow->Dirty())
+		{
+			if (draftEditedAt < 0.0)
+				draftEditedAt = ImGui::GetTime();
+			else if (ImGui::GetTime() - draftEditedAt > 0.8)
+				SaveDraft();
+		}
+	}
+
+	// The tests of a Sim run go through the flow runner one after another, the canvas following; true when all are done.
+	void GUI_RedSquirrelTestEditor::PumpRunQueue()
+	{
+		if (runQueueAt >= runQueue.size())
+			return;
+		if (!queueStarted)
+		{
+			const auto [suiteAt, testAt] = runQueue[runQueueAt];
+			suiteIndex = suiteAt;
+			testIndex = testAt;
+			IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+			ShowTestFlow(test);
+			const std::string problem = testFlow ? testFlow->RunNow(true) : std::string("no canvas");
+			queueStarted = true;
+			if (!problem.empty())
+			{
+				notice = "A test did not run on the canvas: " + problem;
+				noticeWarns = true;
+				queueStarted = false;
+				++runQueueAt;
+			}
+			return;
+		}
+		if (testFlow && testFlow->RunFinished())
+		{
+			++runQueueAt;
+			queueStarted = false;
+		}
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawDataTable(const RedSquirrelTheme& theme, IntegrationSuite& suite)
@@ -917,26 +1038,32 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestEditor::DrawInspector(const RedSquirrelTheme& theme, IntegrationTest& test)
 	{
 		SectionTitle(theme, "Inspector");
-		if (test.nodes.empty())
+		ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", test.name.c_str());
+		std::string tags;
+		for (const std::string& tag : test.tags)
+			tags += "#" + tag + "  ";
+		if (!tags.empty())
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", tags.c_str());
+		ImGui::Spacing();
+		// The node picked on the canvas: its settings are the flow editor's own; a call that is a keyword also shows its steps.
+		std::string pickedName;
+		FlowNode* pickedFlowNode = nullptr;
+		if (testFlow && testFlow->HasFlow())
 		{
-			TextDisabledWrapped("This test has no nodes.");
+			pickedFlowNode = testFlow->Graph()->Find(testFlow->SelectedNode());
+			if (pickedFlowNode != nullptr)
+				pickedName = pickedFlowNode->name;
+			testFlow->DrawNodeSettings(theme);
+		}
+		const auto match = std::find_if(test.nodes.begin(), test.nodes.end(), [&](const IntegrationNode& each) { return !pickedName.empty() && each.text == pickedName; });
+		if (match == test.nodes.end())
+		{
+			ImGui::Spacing();
+			TextDisabledWrapped("Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
 			return;
 		}
-		nodeIndex = std::clamp(nodeIndex, 0, static_cast<int>(test.nodes.size()) - 1);
-		IntegrationNode& node = test.nodes[static_cast<std::size_t>(nodeIndex)];
-		ImGui::TextColored(ToVec4(theme.Get(KindTone(node.kind))), "%s%s", node.kind.c_str(), node.steps.empty() ? "" : " · Keyword");
-		InputString("##nodeText", node.text, "what the node does");
-		ImGui::Spacing();
-		for (std::size_t index = 0; index < node.properties.size(); ++index)
-		{
-			auto& [name, value] = node.properties[index];
-			ImGui::PushID(static_cast<int>(index));
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", name.c_str());
-			ImGui::SameLine(theme.metrics.Scaled(120.0f));
-			InputString("##property", value, "");
-			ImGui::PopID();
-		}
+		nodeIndex = static_cast<int>(match - test.nodes.begin());
+		IntegrationNode& node = *match;
 		if (node.kind == "Call")
 		{
 			ImGui::Spacing();
@@ -992,25 +1119,16 @@ namespace redsquirrel
 			if (!any)
 				TextDisabledWrapped("No verb of the catalogue in this call.");
 		}
-		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::Spacing();
-		if (ChipButton(theme, ICON_FA_PLUS "  Assert after"))
+		if (pickedFlowNode != nullptr && node.kind == "Call" && !node.steps.empty())
 		{
-			IntegrationNode added = Assert("value == expected");
-			added.underAnd = node.kind == "And" || node.underAnd;
-			test.nodes.insert(test.nodes.begin() + nodeIndex + 1, added);
-			++nodeIndex;
+			// The call's hook line follows its keyword steps.
+			std::string line;
+			for (const IntegrationStep& step : node.steps)
+				line += (line.empty() ? "" : "; ") + step.action + " " + step.value;
+			SetProperty(*pickedFlowNode, "line", line);
 		}
-		ImGui::SameLine();
-		ImGui::BeginDisabled(node.kind == "Setup" || node.kind == "Teardown");
-		if (ChipButton(theme, ICON_FA_XMARK "  Remove node"))
-		{
-			test.nodes.erase(test.nodes.begin() + nodeIndex);
-			nodeIndex = (std::max)(0, nodeIndex - 1);
-		}
-		ImGui::EndDisabled();
-		TextDisabledWrapped("Changes stay in memory: the sample is not saved.");
+		ImGui::Spacing();
+		TextDisabledWrapped("Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawRunBar(const RedSquirrelTheme& theme)
@@ -1072,7 +1190,8 @@ namespace redsquirrel
 			ImGui::SetTooltip("TestBench: the suites, runs and statistics as they are today");
 		if (busy)
 		{
-			const float fraction = static_cast<float>((std::min)(1.0, (ImGui::GetTime() - current.startedAt) / 1.6));
+			const float fraction = runQueue.empty() ? static_cast<float>((std::min)(1.0, (ImGui::GetTime() - current.startedAt) / 1.6))
+				: static_cast<float>(runQueueAt) / static_cast<float>(runQueue.size());
 			ThinProgress(theme, fraction, "");
 		}
 		if (!notice.empty())

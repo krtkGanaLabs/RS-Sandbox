@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <set>
 
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelWorkState.h"
@@ -79,6 +80,41 @@ namespace redsquirrel
 			const float dx = point.x - target.x;
 			const float dy = point.y - target.y;
 			return dx * dx + dy * dy <= radius * radius;
+		}
+
+		// The run view's colours, by what a node is doing: idle grey, ready amber, running blue, done green, done on the other
+		// output teal, error red (the states APACE's process editor shows).
+		ImU32 StateColour(const RedSquirrelTheme& theme, NodeState state)
+		{
+			switch (state)
+			{
+			case NodeState::Ready: return ToU32(theme.Get(Token::Warning));
+			case NodeState::Running: return ToU32(theme.Get(Token::Info));
+			case NodeState::Done: return ToU32(theme.Get(Token::Success));
+			case NodeState::DoneAlt: return ToU32(Mix(theme.Get(Token::Success), theme.Get(Token::Info), 0.5f));
+			case NodeState::Error: return ToU32(theme.Get(Token::Error));
+			case NodeState::Idle: break;
+			}
+			return ToU32(theme.Get(Token::TextMuted));
+		}
+
+		const char* StateLabel(NodeState state)
+		{
+			switch (state)
+			{
+			case NodeState::Ready: return "Ready";
+			case NodeState::Running: return "Running";
+			case NodeState::Done: return "Done";
+			case NodeState::DoneAlt: return "Done (other)";
+			case NodeState::Error: return "Error";
+			case NodeState::Idle: break;
+			}
+			return "Idle";
+		}
+
+		ImVec2 BreakpointPoint(ImVec2 nodeCorner)
+		{
+			return ImVec2(nodeCorner.x + 2.0f, nodeCorner.y + 2.0f);
 		}
 
 		std::string OriginName(FlowOrigin origin)
@@ -179,6 +215,8 @@ namespace redsquirrel
 		flow = session.FlowFiles().Load(name, &warnings);
 		openName = flow ? name : std::string();
 		dirty = false;
+		ResetRun();
+		breakpoints.clear();
 		selected = dragging = linkFrom = 0;
 		status = warnings.empty() ? std::string() : warnings.front();
 		if (!flow)
@@ -238,6 +276,7 @@ namespace redsquirrel
 					Open(pendingOpen);
 					pendingOpen.clear();
 				}
+				PollRun();
 				const bool offlineNow = RedSquirrelCapabilities::Mode() != ModelMode::Connected;
 				if (!flow && !entries.empty())
 				{
@@ -254,6 +293,8 @@ namespace redsquirrel
 					flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
 					flow->name = "New flow";
 					openName.clear();
+					ResetRun();
+					breakpoints.clear();
 					dirty = true;
 					selected = 0;
 					status.clear();
@@ -311,10 +352,11 @@ namespace redsquirrel
 				ImGui::SameLine();
 				ImGui::BeginGroup();
 				DrawToolbar(theme);
+				DrawRunBar(theme);
 				if (flow)
 				{
 					const float panelWidth = 300.0f;
-					ImGui::BeginChild("##canvas", ImVec2(-panelWidth, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
+					ImGui::BeginChild("##canvas", ImVec2(-panelWidth, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
 					DrawCanvas(theme);
 					ImGui::EndChild();
 					ImGui::SameLine();
@@ -456,7 +498,24 @@ namespace redsquirrel
 				{
 					ImVec2 to;
 					if (outputs[index].id == link.outputPin && inputPoint(link.target, link.inputPin, to))
-						curve(PinPoint(nodeCorner(*node), index, true), to, ToU32(theme.Get(Token::TextMuted)));
+					{
+						const ImVec2 from = PinPoint(nodeCorner(*node), index, true);
+						const NodeState sourceState = StateOf(node->id);
+						const bool travelled = sourceState == NodeState::Done || sourceState == NodeState::DoneAlt;
+						curve(from, to, travelled && !view.states.empty() ? StateColour(theme, sourceState) : ToU32(theme.Get(Token::TextMuted)));
+						// The last value this step handed on, small on its link.
+						const std::string last = travelled ? LastValueFrom(node->id) : std::string();
+						if (!last.empty() && index == 0 && (outputs.size() == 1 || sourceState == NodeState::Done))
+						{
+							const bool back = to.x < from.x + 20.0f;
+							const float drop = 90.0f + std::abs(to.x - from.x) * 0.15f;
+							const ImVec2 middle((from.x + to.x) * 0.5f, back ? (from.y + to.y) * 0.5f + drop * 0.75f : (from.y + to.y) * 0.5f - 12.0f);
+							const ImVec2 textSize = ImGui::CalcTextSize(last.c_str());
+							const ImVec2 min(middle.x - textSize.x * 0.5f - 3.0f, middle.y - 1.0f);
+							draw->AddRectFilled(min, ImVec2(min.x + textSize.x + 6.0f, min.y + textSize.y + 2.0f), ToU32(theme.Get(Token::Surface0)), 4.0f);
+							draw->AddText(ImVec2(min.x + 3.0f, min.y + 1.0f), ToU32(theme.Get(Token::TextSecondary)), last.c_str());
+						}
+					}
 				}
 		}
 
@@ -485,7 +544,16 @@ namespace redsquirrel
 				hoveredNode = node->id;
 		}
 
-		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		NodeId hoveredBreakpoint = 0;
+		for (const auto& node : flow->Nodes())
+			if (Near(mouse, BreakpointPoint(nodeCorner(*node)), 7.0f))
+				hoveredBreakpoint = node->id;
+		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredBreakpoint != 0)
+		{
+			ToggleBreakpoint(hoveredBreakpoint);
+			selected = hoveredBreakpoint;
+		}
+		else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 		{
 			if (hoveredOutput != 0)
 			{
@@ -542,6 +610,8 @@ namespace redsquirrel
 			addAt = ImVec2(mouse.x - origin.x, mouse.y - origin.y);
 			ImGui::OpenPopup(menuNode != 0 ? "##nodeMenu" : "##addMenu");
 		}
+		if (ImGui::IsWindowFocused() && selected != 0 && ImGui::IsKeyPressed(ImGuiKey_F9))
+			ToggleBreakpoint(selected);
 		if (ImGui::IsWindowFocused() && selected != 0 && ImGui::IsKeyPressed(ImGuiKey_Delete) && flow->Remove(selected))
 		{
 			selected = 0;
@@ -615,7 +685,11 @@ namespace redsquirrel
 			const std::string type = node->Type();
 			const Token edgeTone = isSelected ? Token::Accent : type == "NodeAgent" ? Token::Accent : type == "NodeApproval" ? Token::Warning
 				: type == "NodeSubflow" ? Token::Info : Token::Border;
-			draw->AddRect(at, end, ToU32(theme.Get(edgeTone)), rounding, isSelected ? 2.0f : edgeTone == Token::Border ? 1.0f : 1.5f);
+			const NodeState nodeState = StateOf(node->id);
+			const bool hasState = !view.states.empty() && nodeState != NodeState::Idle;
+			if (hasState)
+				draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), (StateColour(theme, nodeState) & 0x00FFFFFFu) | 0x59000000u, rounding, ImDrawFlags_RoundCornersTop);
+			draw->AddRect(at, end, hasState ? StateColour(theme, nodeState) : ToU32(theme.Get(edgeTone)), rounding, hasState || isSelected ? 2.0f : edgeTone == Token::Border ? 1.0f : 1.5f);
 			std::string kind = type.substr(type.rfind("Node", 0) == 0 ? 4 : 0);
 			if (type == "NodeTool")
 				kind = "Command";
@@ -637,6 +711,38 @@ namespace redsquirrel
 			if (!node->name.empty())
 				draw->AddText(ImVec2(at.x + 10.0f, end.y - 21.0f), ToU32(theme.Get(edgeTone == Token::Border ? Token::TextMuted : edgeTone)), kind.c_str());
 			draw->PopClipRect();
+			// Run view: a dot for the state, a counter on loops, "stub" where a dry run does not really run the step, the breakpoint.
+			if (!view.states.empty() || viewDry)
+			{
+				const bool stubbed = view.stubbed.count(node->id) != 0 || (viewDry && !RunsInDryRun(type) && RunActive());
+				float right = end.x - 14.0f;
+				if (!view.states.empty())
+				{
+					draw->AddCircleFilled(ImVec2(right, at.y + kHeaderHeight * 0.5f), 5.0f, StateColour(theme, nodeState));
+					right -= 14.0f;
+				}
+				if (node->Rounds() > 0 || type == "NodeCounter")
+				{
+					const int passes = VisitsOf(node->id);
+					if (passes > 0)
+					{
+						const std::string badge = node->Rounds() > 0 ? std::to_string(passes) + "/" + std::to_string(node->Rounds()) : std::to_string(passes);
+						const ImVec2 textSize = ImGui::CalcTextSize(badge.c_str());
+						const ImVec2 min(right - textSize.x - 8.0f, at.y + 4.0f);
+						draw->AddRectFilled(min, ImVec2(min.x + textSize.x + 8.0f, min.y + textSize.y + 2.0f), ToU32(theme.Get(Token::Accent)), 8.0f);
+						draw->AddText(ImVec2(min.x + 4.0f, min.y + 1.0f), ToU32(theme.Get(Token::Surface0)), badge.c_str());
+					}
+				}
+				if (stubbed)
+					draw->AddText(ImVec2(end.x - 46.0f, end.y - 21.0f), ToU32(theme.Get(Token::Warning)), "stub");
+			}
+			if (breakpoints.count(node->id) != 0)
+			{
+				draw->AddCircleFilled(BreakpointPoint(at), 6.0f, ToU32(theme.Get(Token::Error)));
+				draw->AddCircle(BreakpointPoint(at), 6.0f, ToU32(theme.Get(Token::Surface0)), 0, 1.5f);
+			}
+			else if (hoveredBreakpoint == node->id)
+				draw->AddCircle(BreakpointPoint(at), 6.0f, ToU32(theme.Get(Token::Error)), 0, 1.5f);
 
 			const std::vector<PinInfo> inputs = node->InputPins();
 			const std::vector<PinInfo> outputs = node->OutputPins();
@@ -669,9 +775,24 @@ namespace redsquirrel
 		}
 		draw->PopClipRect();
 
+		// Each node also as an invisible item over its drawn box, so it has a name the UI scripts and the screen state can
+		// find. The canvas's own button above is under them and still takes every click.
+		for (const auto& node : flow->Nodes())
+		{
+			const ImVec2 at = nodeCorner(*node);
+			const ImVec2 min(corner.x + (at.x - corner.x) * zoom, corner.y + (at.y - corner.y) * zoom);
+			const ImVec2 itemSize(kNodeWidth * zoom, NodeHeight(*node) * zoom);
+			if (min.x > corner.x + size.x || min.y > corner.y + size.y || min.x + itemSize.x < corner.x || min.y + itemSize.y < corner.y)
+				continue;
+			const std::string kindName = node->Type().rfind("Node", 0) == 0 ? node->Type().substr(4) : node->Type();
+			const std::string itemLabel = (node->name.empty() ? kindName : node->name) + "##canvasnode" + std::to_string(node->id);
+			ImGui::SetCursorScreenPos(min);
+			ImGui::InvisibleButton(itemLabel.c_str(), itemSize);
+		}
+
 		// Right-click on the canvas: a big menu shaped like a node, its title bar on top. Steps to add on the left, by kind;
 		// every ready-made flow on the right, by section, added as one Subflow step (double-click it to open its steps).
-		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(600.0f), 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(testMode ? 340.0f : 600.0f), 0.0f));
 		if (menuCentre.x > 0.0f)
 		{
 			ImGui::SetNextWindowPos(menuCentre, ImGuiCond_Always, ImVec2(0.5f, 0.5f));   // opened by a command: in the canvas's middle
@@ -693,17 +814,21 @@ namespace redsquirrel
 			ImGui::SameLine();
 			ImGui::TextDisabled("a step, or a ready-made flow as one step");
 			ImGui::SetCursorScreenPos(ImVec2(titleMin.x, titleMin.y + titleHeight + theme.metrics.Space(2)));
-			const float columnWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-			const float columnHeight = theme.metrics.Scaled(360.0f);
+			const float columnWidth = testMode ? ImGui::GetContentRegionAvail().x : (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+			const float columnHeight = theme.metrics.Scaled(testMode ? 560.0f : 360.0f);
 			std::string about;   // what the hovered entry does, shown under both columns
 			ImGui::BeginChild("##steps", ImVec2(columnWidth, columnHeight));
 			ImGui::SeparatorText("Steps");
 			// Grouped by what the step does; hovering a step says what it does (its typeSummary).
 			struct PaletteGroup { const char* path; const char* title; };
 			const PaletteGroup groups[] = { { "Flow", "Flow" }, { "Logic", "Logic · decide by a value" }, { "Loop", "Loop · repeat a step" },
-				{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" } };
+				{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" },
+				{ "PR", "PR · a pull request packet" }, { "Test", "Test · run, assert, read back" }, { "APACE", "APACE · drive the application" }, { "Human", "Human · ask or show a person" } };
+			const std::set<std::string> testGroups = { "Flow", "Logic", "Loop", "Test", "APACE", "Human" };
 			for (const PaletteGroup& group : groups)
 			{
+				if (testMode && testGroups.count(group.path) == 0)
+					continue;
 				bool titled = false;
 				for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
 				{
@@ -718,6 +843,8 @@ namespace redsquirrel
 					const char* icon = type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
 						: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" ? ICON_FA_CODE_BRANCH
 						: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : type.type == "NodeCommand" ? ICON_FA_TERMINAL
+						: group_ == "Test" ? ICON_FA_FLASK : group_ == "APACE" ? ICON_FA_MICROCHIP : group_ == "Human" ? ICON_FA_USER_CHECK
+						: group_ == "PR" ? ICON_FA_CODE_PULL_REQUEST
 						: group_ == "AI" ? ICON_FA_ROBOT : group_ == "Loop" ? ICON_FA_ROTATE : group_ == "Logic" ? ICON_FA_CODE_BRANCH : ICON_FA_PEN;
 					const std::string label = std::string(icon) + "  " + type.path.substr(type.path.rfind('/') + 1);
 					if (ImGui::Selectable(label.c_str()))
@@ -731,6 +858,8 @@ namespace redsquirrel
 				}
 			}
 			ImGui::EndChild();
+			if (!testMode)
+			{
 			ImGui::SameLine();
 			ImGui::BeginChild("##ready", ImVec2(0.0f, columnHeight));
 			ImGui::SeparatorText("Ready-made flows");
@@ -772,6 +901,7 @@ namespace redsquirrel
 				ImGui::PopID();
 			}
 			ImGui::EndChild();
+			}
 			ImGui::Separator();
 			TextDisabledWrapped("%s", about.empty() ? "Hover a step or a flow to see what it does. A ready-made flow goes in as one step; double-click it to open its steps."
 				: about.c_str());
@@ -794,6 +924,8 @@ namespace redsquirrel
 						dirty = true;
 					}
 				}
+				if (ImGui::MenuItem(ICON_FA_CIRCLE "  Toggle breakpoint", "F9"))
+					ToggleBreakpoint(node->id);
 				if (ImGui::MenuItem(ICON_FA_TRASH "  Remove node", "Del", false, node->id != kStartNodeId && node->id != kEndNodeId))
 				{
 					flow->Remove(menuNode);
@@ -1069,10 +1201,8 @@ namespace redsquirrel
 		ImGui::BeginDisabled(!runnable || dirty);
 		if (ImGui::Button(ICON_FA_PLAY "  Run"))
 		{
-			const std::string input = runInput.empty() && asks == "branch" ? "HEAD" : runInput;
-			const std::string conversation = session.Conversations().Create(session.RepositoryId(), openName + ": " + input).id;
-			const SendOutcome outcome = session.Chat().Send(conversation, openName, input);
-			runStatus = outcome == SendOutcome::Started ? "Running; the result is kept in Memory, under Chats." : "Could not start this flow.";
+			const std::string problem = RunNow(false);
+			runStatus = problem.empty() ? (chatRun.empty() ? "Running here, with its breakpoints." : "Running; the result is kept in Memory, under Chats.") : problem;
 		}
 		ImGui::EndDisabled();
 		ImGui::PushTextWrapPos(0.0f);
@@ -1083,5 +1213,319 @@ namespace redsquirrel
 		else if (!runStatus.empty())
 			TextDisabledWrapped("%s", runStatus.c_str());
 		ImGui::PopTextWrapPos();
+	}
+
+	// ---- The run view ---------------------------------------------------------------------------------------------
+
+	RunStatus GUI_RedSquirrelFlowEditor::CurrentStatus() const
+	{
+		if (localRun)
+			return localRun->Run().Status();
+		return (chatRun.empty() ? RunStatus::Idle : view.status);
+	}
+
+	bool GUI_RedSquirrelFlowEditor::RunActive() const
+	{
+		const RunStatus status = CurrentStatus();
+		return (status == RunStatus::Running || status == RunStatus::Waiting || status == RunStatus::Paused);
+	}
+
+	bool GUI_RedSquirrelFlowEditor::RunFinished() const
+	{
+		const RunStatus status = CurrentStatus();
+		return ((localRun || !chatRun.empty()) && (status == RunStatus::Finished || status == RunStatus::Cancelled));
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::RunState() const
+	{
+		return ((localRun || !chatRun.empty()) ? RunStatusName(CurrentStatus()) : "idle");
+	}
+
+	NodeState GUI_RedSquirrelFlowEditor::StateOf(NodeId node) const
+	{
+		const auto found = view.states.find(node);
+		return (found == view.states.end() ? NodeState::Idle : found->second);
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::LastValueFrom(NodeId node) const
+	{
+		const auto found = view.outputs.find(node);
+		return (found == view.outputs.end() ? std::string() : found->second);
+	}
+
+	int GUI_RedSquirrelFlowEditor::VisitsOf(NodeId node) const
+	{
+		const auto found = view.visits.find(node);
+		return (found == view.visits.end() ? 0 : found->second);
+	}
+
+	void GUI_RedSquirrelFlowEditor::ResetRun()
+	{
+		localRun.reset();
+		chatRun.clear();
+		view = {};
+		viewDry = false;
+		runNote.clear();
+		runLog.clear();
+		shownCards.clear();
+	}
+
+	void GUI_RedSquirrelFlowEditor::PollRun()
+	{
+		if (localRun)
+		{
+			view = localRun->Run().Snapshot();
+			for (EditorRun::Card& card : localRun->TakeCards())
+				shownCards.push_back(std::move(card));
+			for (std::string& line : localRun->TakeLog())
+				runLog.push_back(std::move(line));
+			if (runLog.size() > 40)
+				runLog.erase(runLog.begin(), runLog.end() - 40);
+		}
+		else if (!chatRun.empty() && session.IsOpen())
+		{
+			if (const std::optional<RunSnapshot> snapshot = session.Chat().RunOf(chatRun))
+				view = *snapshot;
+		}
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::RunInputText() const
+	{
+		const FlowNode* start = flow ? flow->Find(kStartNodeId) : nullptr;
+		const std::string asks = start != nullptr ? start->Text("asks") : std::string("question");
+		return (runInput.empty() && asks == "branch" ? std::string("HEAD") : runInput);
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::StartLocal(bool dry, bool stepFirst)
+	{
+		if (!flow)
+			return "No flow is open";
+		if (!session.IsOpen())
+			return "Open a repository first";
+		ResetRun();
+		localRun = session.Chat().StartEditorRun(*flow, RunInputText(), dry, breakpoints);
+		if (!localRun)
+			return "Could not start this flow";
+		viewDry = dry;
+		if (stepFirst)
+			localRun->Run().Step();
+		else
+			localRun->Run().Start();
+		runNote = dry ? "Dry run: only the logic runs, the other steps are stubbed." : "Running here, with its breakpoints.";
+		return {};
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::RunNow(bool dry)
+	{
+		if (!flow)
+			return "No flow is open";
+		if (!session.IsOpen())
+			return "Open a repository first";
+		if (RunActive())
+			return "A run is going; stop it or let it finish";
+		const bool simulate = dry || testMode;
+		if (!simulate && openNeedsModel && RedSquirrelCapabilities::Mode() != ModelMode::Connected)
+			return "This flow has a model step; it runs when connected. A dry run works now.";
+		if (simulate || !breakpoints.empty() || dirty || openName.empty())
+			return StartLocal(simulate, false);
+		// A plain run is a conversation like any chat, so its result is kept in Memory > Chats.
+		ResetRun();
+		const std::string input = RunInputText();
+		const std::string conversation = session.Conversations().Create(session.RepositoryId(), openName + ": " + input).id;
+		if (session.Chat().Send(conversation, openName, input) != SendOutcome::Started)
+			return "Could not start this flow.";
+		chatRun = conversation;
+		runNote = "Running; the result is kept in Memory, under Chats.";
+		return {};
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::StepOnce()
+	{
+		if (!flow)
+			return "No flow is open";
+		if (localRun)
+		{
+			const RunStatus status = localRun->Run().Status();
+			if (status == RunStatus::Paused)
+			{
+				localRun->Run().Step();
+				return {};
+			}
+			if (status == RunStatus::Running || status == RunStatus::Idle)
+				return "The run is working; wait for it to pause";
+			if (status == RunStatus::Waiting)
+				return "The run waits for a decision";
+		}
+		else if (!chatRun.empty() && RunActive())
+			return "A run is going; stop it first";
+		return StartLocal(dryOnly || testMode, true);
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::ContinueRun()
+	{
+		if (localRun && localRun->Run().Status() == RunStatus::Paused)
+		{
+			localRun->Run().Continue();
+			return {};
+		}
+		if (!chatRun.empty() && session.Chat().Continue(chatRun))
+			return {};
+		return "There is no paused run";
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::StopRun()
+	{
+		if (localRun && RunActive())
+		{
+			localRun->Run().Cancel();
+			return {};
+		}
+		if (!chatRun.empty() && session.Chat().Cancel(chatRun))
+			return {};
+		return "There is no run to stop";
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::ToggleBreakpoint(NodeId node)
+	{
+		if (!flow)
+			return "No flow is open";
+		const NodeId target = node != 0 ? node : selected;
+		if (target == 0 || flow->Find(target) == nullptr)
+			return "Select a node first";
+		if (breakpoints.erase(target) == 0)
+			breakpoints.insert(target);
+		if (localRun)
+			localRun->Run().SetBreakpoints(breakpoints);
+		return {};
+	}
+
+	void GUI_RedSquirrelFlowEditor::DrawRunBar(const RedSquirrelTheme& theme)
+	{
+		if (!flow)
+			return;
+		const bool active = RunActive();
+		const std::string state = RunState();
+		ImGui::BeginDisabled(active);
+		if (ImGui::Button(ICON_FA_FLASK "  Dry run"))
+			runNote = RunNow(true);
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Runs only the logic (Flow, Logic, Loop). Tools, models and APACE steps are stubbed and marked.");
+		ImGui::SameLine();
+		ImGui::BeginDisabled(state == "running" || state == "waiting");
+		if (ImGui::Button(ICON_FA_FORWARD_STEP "  Step once"))
+			runNote = StepOnce();
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(state != "paused");
+		if (ImGui::Button(ICON_FA_PLAY "  Continue"))
+			runNote = ContinueRun();
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!active);
+		if (ImGui::Button(ICON_FA_STOP "  Stop"))
+			runNote = StopRun();
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(selected == 0);
+		if (ImGui::Button(ICON_FA_CIRCLE "  Breakpoint"))
+			runNote = ToggleBreakpoint();
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Pause before the selected node (F9, or click the corner of a node)");
+		if (!testMode)
+		{
+			ImGui::SameLine();
+			ImGui::Checkbox("Dry only##stepDry", &dryOnly);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Step once starts a dry run");
+		}
+		if (state == "waiting" && localRun)
+		{
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_CHECK "  Approve"))
+				localRun->Run().Decide(true);
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_XMARK "  Reject"))
+				localRun->Run().Decide(false);
+		}
+		// What the run says, and the colours of the states.
+		const bool simulated = viewDry || testMode;
+		std::string line = state == "idle" ? std::string() : "Run " + state + (viewDry ? " (dry)" : "");
+		if (!view.message.empty() && (state == "paused" || state == "waiting"))
+			line += ": " + view.message;
+		else if (!runNote.empty() && state == "idle")
+			line = runNote;
+		if (simulated && state == "idle" && runNote.empty())
+			line = testMode ? "Sim: tools, models and APACE steps are stubbed; only the logic runs." : std::string();
+		if (!line.empty())
+			TextColoredWrapped(ToVec4(theme.Get(simulated ? Token::Warning : Token::TextMuted)), "%s", line.c_str());
+		if (!view.states.empty())
+		{
+			const NodeState legend[] = { NodeState::Idle, NodeState::Ready, NodeState::Running, NodeState::Done, NodeState::DoneAlt, NodeState::Error };
+			for (const NodeState entry : legend)
+			{
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(StateColour(theme, entry)), ICON_FA_CIRCLE);
+				ImGui::SameLine(0.0f, 4.0f);
+				ImGui::TextDisabled("%s", StateLabel(entry));
+				ImGui::SameLine(0.0f, 14.0f);
+			}
+			ImGui::NewLine();
+		}
+		if (!shownCards.empty() || !runLog.empty())
+		{
+			ImGui::SeparatorText("Run log");
+			const std::size_t firstCard = shownCards.size() > 3 ? shownCards.size() - 3 : 0;
+			for (std::size_t index = firstCard; index < shownCards.size(); ++index)
+			{
+				const std::string text = shownCards[index].title + (shownCards[index].markdown.empty() ? "" : ": " + shownCards[index].markdown.substr(0, 240));
+				TextColoredWrapped(ToVec4(theme.Get(Token::Text)), ICON_FA_CLIPBOARD "  %s", text.c_str());
+			}
+			const std::size_t firstLine = runLog.size() > 3 ? runLog.size() - 3 : 0;
+			for (std::size_t index = firstLine; index < runLog.size(); ++index)
+				TextDisabledWrapped("%s", runLog[index].substr(0, 200).c_str());
+		}
+	}
+
+	void GUI_RedSquirrelFlowEditor::LoadGraph(std::unique_ptr<FlowGraph> graph, const std::string& name)
+	{
+		flow = std::move(graph);
+		openName = name;
+		dirty = false;
+		selected = dragging = linkFrom = 0;
+		status.clear();
+		ResetRun();
+		breakpoints.clear();
+		if (!flow)
+			return;
+		TidySideways(*flow);
+		centerView = true;
+		centerFrames = 0;
+	}
+
+	void GUI_RedSquirrelFlowEditor::DrawEmbedded(const RedSquirrelTheme& theme, ImVec2 size)
+	{
+		(void)size;
+		if (!flow)
+		{
+			TextDisabledWrapped("No test flow is open.");
+			return;
+		}
+		PollRun();
+		if (ImGui::Button(ICON_FA_PLUS "  Add step"))
+			openAddMenu = true;
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
+		{
+			TidySideways(*flow);
+			centerView = true;
+			dirty = true;
+		}
+		ImGui::SameLine();
+		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "edited, saving as a draft flow" : status.c_str());
+		DrawRunBar(theme);
+		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
+		DrawCanvas(theme);
+		ImGui::EndChild();
 	}
 }

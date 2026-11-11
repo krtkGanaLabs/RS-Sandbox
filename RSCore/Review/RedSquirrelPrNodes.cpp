@@ -1,0 +1,180 @@
+#include "RedSquirrelPrNodes.h"
+
+#include "RedSquirrelAgentNodes.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr const char* kHeaderValue = "prompt.header";
+		constexpr const char* kFooterValue = "prompt.footer";
+		constexpr const char* kExtraValue = "prompt.extra";
+		constexpr const char* kCardPrefix = "card.";
+
+		void Set(FlowNode& node, const std::string& key, const std::string& value)
+		{
+			if (NodeProperty* property = node.Property(key))
+				property->value = value;
+		}
+
+		std::string CardTitle(const std::string& id)
+		{
+			return (std::string("Card: ") + id);
+		}
+	}
+
+	void RegisterPrNodes(FlowRegistry& registry)
+	{
+		registry.Register<NodeGatherContext>("PR/GatherContext");
+	}
+
+	NodeGatherContext::NodeGatherContext()
+	{
+		AddProperty({ "branch", "Branch", PropertyKind::Text, "{{question}}", {}, "The branch to gather for; empty is the checked-out one. {{name}} is replaced by that value" });
+		AddProperty({ "pr", "Pull request", PropertyKind::Number, "0", {}, "A pull request number of the Azure DevOps copy; 0 uses the branch" });
+		AddProperty({ "depth", "Depth", PropertyKind::Choice, "small", { "small", "full" }, "small: changed code, signatures, types. full: adds call sites, callee bodies, tests, class family, commits" });
+		AddProperty({ "flow", "PR flow", PropertyKind::Text, "Review", {}, "Whose prompts wrap the packet: Review, Self-review, Describe, Test plan, Risk check or a flow of .redsquirrel/flows/pr" });
+		AddProperty({ "output", "Writes", PropertyKind::Text, "packet", {}, "The packet text; <name>.id, .tokens and .card.<id> get the rest" });
+	}
+
+	NodeResult NodeGatherContext::Execute(FlowContext& context)
+	{
+		const AgentServices* services = context.services;
+		if (services == nullptr || services->commands == nullptr)
+			return "This step needs RedSquirrel's commands; start the flow from the app or rs";
+		if (services->commands->Find("pr_context") == nullptr)
+			return "The pr_context command is not available in this build";
+		Json arguments = { { "branch", FillValues(Text("branch"), context.values) }, { "pr", Number("pr", 0) }, { "flow", Text("flow") },
+			{ "depth", Text("depth") }, { "with_cards", true } };
+		const CommandResult result = services->commands->Run("pr_context", arguments, services->caller);
+		const std::string output = Text("output");
+		if (!result.error.empty())
+		{
+			context.values[output] = result.error;
+			return { NodeState::DoneAlt, kPin2, result.error, true };
+		}
+		context.values[output] = result.text;
+		context.values[output + ".id"] = result.data.value("id", std::string());
+		context.values[output + ".tokens"] = std::to_string(result.data.value("gatherTokens", 0));
+		context.values[output + ".footer"] = result.data.value("footer", std::string());
+		context.values[output + ".extra"] = result.data.value("extra", std::string());
+		for (const Json& card : result.data.value("cards", Json::array()))
+			context.values[output + "." + kCardPrefix + card.value("id", std::string())] = card.value("text", std::string());
+		return { NodeState::Done, kPin1 };
+	}
+
+	std::vector<std::string> NodeGatherContext::Problems() const
+	{
+		std::vector<std::string> problems;
+		if (Text("output").empty())
+			problems.push_back("the packet goes nowhere (set Writes)");
+		if (Text("flow").empty())
+			problems.push_back("no PR flow named");
+		return problems;
+	}
+
+	const FlowRegistry& PrFlowRegistry()
+	{
+		static const FlowRegistry registry = []
+		{
+			FlowRegistry made;
+			RegisterAgentNodes(made);   // includes the PR step
+			return made;
+		}();
+		return registry;
+	}
+
+	std::unique_ptr<FlowGraph> PrFlowToGraph(const FlowRegistry& registry, const PrFlow& flow)
+	{
+		auto graph = std::make_unique<FlowGraph>(registry);
+		graph->name = flow.name;
+		graph->section = "Pull requests";
+		graph->description = "The pull request packet for " + flow.name + ": gather the context, then the prompts and cards around it.";
+		if (FlowNode* start = graph->Find(kStartNodeId))
+			Set(*start, "asks", "branch");
+
+		NodeId previous = kStartNodeId;
+		float row = 0.0f;
+		const auto append = [&](const char* type, const std::string& name) -> FlowNode*
+		{
+			FlowNode* node = graph->Add(type, name, { 40.0f + row * 230.0f, 60.0f });
+			if (node == nullptr)
+				return nullptr;
+			row += 1.0f;
+			graph->Connect(previous, kPin1, node->id, kPin1);
+			previous = node->id;
+			return node;
+		};
+		NodeId gatherId = 0;
+		if (FlowNode* gather = append("NodeGatherContext", "Gather context"))
+		{
+			Set(*gather, "flow", flow.name);
+			gatherId = gather->id;
+		}
+		if (FlowNode* header = append("NodeValue", "Header"))
+		{
+			Set(*header, "output", kHeaderValue);
+			Set(*header, "text", flow.header);
+		}
+		for (const std::string& id : flow.cardsOn)
+			if (FlowNode* card = append("NodeValue", CardTitle(id)))
+			{
+				Set(*card, "output", kCardPrefix + id);
+				Set(*card, "text", "{{packet." + std::string(kCardPrefix) + id + "}}");
+			}
+		if (FlowNode* extra = append("NodeValue", "Extra prompt"))
+		{
+			Set(*extra, "output", kExtraValue);
+			Set(*extra, "text", flow.extra);
+		}
+		if (FlowNode* footer = append("NodeValue", "Footer"))
+		{
+			Set(*footer, "output", kFooterValue);
+			Set(*footer, "text", flow.footer);
+		}
+		graph->Connect(previous, kPin1, kEndNodeId, kPin1);
+		if (gatherId != 0)
+			graph->Connect(gatherId, kPin2, kEndNodeId, kPin1);   // a failed gather ends the flow, the reason in the packet value
+		FlowNode* end = graph->Find(kEndNodeId);
+		if (end != nullptr)
+			end->position = { 40.0f + row * 230.0f, 60.0f };
+		return graph;
+	}
+
+	std::optional<PrFlow> PrFlowFromGraph(const FlowGraph& graph)
+	{
+		if (graph.name.empty())
+			return std::nullopt;
+		PrFlow flow;
+		flow.name = graph.name;
+		bool gathers = false;
+		NodeId current = kStartNodeId;
+		for (int guard = 0; guard < 200; ++guard)
+		{
+			const FlowNode* node = graph.Find(current);
+			if (node == nullptr || node->connections.empty())
+				break;
+			current = node->connections.front().target;
+			const FlowNode* next = graph.Find(current);
+			if (next == nullptr || next->Type() == "NodeEnd")
+				break;
+			if (next->Type() == "NodeGatherContext")
+				gathers = true;
+			else if (next->Type() == "NodeValue")
+			{
+				const std::string output = next->Text("output");
+				if (output == kHeaderValue)
+					flow.header = next->Text("text");
+				else if (output == kFooterValue)
+					flow.footer = next->Text("text");
+				else if (output == kExtraValue)
+					flow.extra = next->Text("text");
+				else if (output.rfind(kCardPrefix, 0) == 0)
+					flow.cardsOn.push_back(output.substr(std::string(kCardPrefix).size()));
+			}
+		}
+		if (!gathers)
+			return std::nullopt;
+		return flow;
+	}
+}

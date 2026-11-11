@@ -68,6 +68,9 @@ namespace redsquirrel
 		case ChatEventKind::ToolCall:
 			trace.steps.push_back({ "tool", Shortened(event.text, 60), event.text, event.detail, {}, 0 });
 			break;
+		case ChatEventKind::Show:
+			trace.steps.push_back({ "tool", "Show: " + Shortened(event.nodeName, 50), event.nodeName, Shortened(event.text, 400), {}, 0 });
+			break;
 		case ChatEventKind::Waiting:
 			trace.status = "waiting";
 			break;
@@ -95,7 +98,7 @@ namespace redsquirrel
 		Record(event);
 		const bool scroll = ApplyToTimeline(event);
 		if (event.kind != ChatEventKind::Started && event.kind != ChatEventKind::Step && event.kind != ChatEventKind::Text &&
-			event.kind != ChatEventKind::ToolCall && event.kind != ChatEventKind::Note)
+			event.kind != ChatEventKind::ToolCall && event.kind != ChatEventKind::Note && event.kind != ChatEventKind::Show)
 			timeline.SetTraceId(std::to_string(event.run));   // the reply now exists and shows the trace button
 		return scroll;
 	}
@@ -118,6 +121,9 @@ namespace redsquirrel
 			return true;
 		case ChatEventKind::ToolCall:
 			timeline.OnStage(currentNode, Shortened(event.text, 80) + (event.detail.empty() ? "" : " -> " + Shortened(event.detail, 80)));
+			return false;
+		case ChatEventKind::Show:
+			timeline.OnStage(currentNode, "card: " + Shortened(event.nodeName, 40) + (event.text.empty() ? "" : ": " + Shortened(event.text, 120)));
 			return false;
 		case ChatEventKind::Note:
 			timeline.OnStage(currentNode, "note: " + Shortened(event.text, 60) + " (" + event.detail + ")");

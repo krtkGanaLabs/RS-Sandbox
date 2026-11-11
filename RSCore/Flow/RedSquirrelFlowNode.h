@@ -78,6 +78,7 @@ namespace redsquirrel
 		SteeringMailbox* steering = nullptr;   // notes sent while the run works; a long node takes them between steps
 		AgentServices* services = nullptr;     // models and tools; flows without agents leave it empty
 		int depth = 0;                         // 0 for a run; one more inside each sub-flow
+		bool dryRun = false;                   // only the logic runs; every other step is skipped and marked as stubbed
 
 		bool Cancelled() const { return cancel != nullptr && cancel->load(std::memory_order_acquire); }
 	};

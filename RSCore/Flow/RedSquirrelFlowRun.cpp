@@ -52,6 +52,13 @@ namespace redsquirrel
 		}
 	}
 
+	bool RunsInDryRun(const std::string& nodeType)
+	{
+		static const std::set<std::string> logic = { "NodeStart", "NodeEnd", "NodeBranch", "NodeValue", "NodeNote", "NodeCompare", "NodeAnd", "NodeOr",
+			"NodeNot", "NodeSwitch", "NodeRepeat", "NodeForEach", "NodeWhile", "NodeCounter" };
+		return (logic.count(nodeType) != 0);
+	}
+
 	const char* RunStatusName(RunStatus status)
 	{
 		switch (status)
@@ -237,6 +244,22 @@ namespace redsquirrel
 		Post(FlowCmd::Cancel{});
 	}
 
+	void FlowRun::SetBreakpoints(std::set<NodeId> nodes)
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		breakpoints = std::move(nodes);
+	}
+
+	void FlowRun::Step()
+	{
+		pauseAfterStep.store(true, std::memory_order_release);
+		const RunStatus status = Status();
+		if (status == RunStatus::Paused)
+			Continue();
+		else if (status == RunStatus::Idle)
+			Start();
+	}
+
 	void FlowRun::PauseAfterStep()
 	{
 		pauseAfterStep.store(true, std::memory_order_release);   // read between nodes on the run's thread
@@ -343,19 +366,56 @@ namespace redsquirrel
 				Finish(RunStatus::Paused, working.message);
 				return;
 			}
+			bool atBreakpoint = false;
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				atBreakpoint = breakpoints.count(nodeId) != 0;
+			}
+			if (atBreakpoint && releasedBreakpoint != nodeId && working.states[nodeId] != NodeState::Ready)
+			{
+				// Pause before the node; Continue (or Step) runs it.
+				releasedBreakpoint = nodeId;
+				Finish(RunStatus::Paused, "Breakpoint before " + (node->name.empty() ? node->Type() : node->name) + "; Continue carries on");
+				return;
+			}
+			releasedBreakpoint = 0;
 			if (working.states[nodeId] != NodeState::Ready)
 				++visits;   // a waiting node answering its decision is the same visit
 			SetNodeState(nodeId, NodeState::Running);
 			NodeResult result = NodeState::Error;
+			const std::map<std::string, std::string> valuesBefore = context.values;
 			try
 			{
-				result = const_cast<FlowNode*>(node)->Execute(context);
+				if (context.dryRun && !RunsInDryRun(node->Type()))
+				{
+					result = NodeResult(NodeState::Done, kPin1, "Dry run: not executed");
+					working.stubbed.insert(nodeId);
+				}
+				else
+					result = const_cast<FlowNode*>(node)->Execute(context);
 			}
 			catch (const std::exception& error)
 			{
 				result = NodeResult(std::string("Failed: ") + error.what());
 			}
 			working.values = context.values;
+			{
+				// What this node handed on, for the label on its links: the first value it changed.
+				std::string handed;
+				for (const auto& [key, value] : context.values)
+				{
+					const auto before = valuesBefore.find(key);
+					if (before == valuesBefore.end() || before->second != value)
+					{
+						std::string shown = value.substr(0, value.find('\n'));
+						if (shown.size() > 24)
+							shown = shown.substr(0, 23) + "...";
+						handed = key + " = " + shown;
+						break;
+					}
+				}
+				working.outputs[nodeId] = handed;
+			}
 			if (cancel.load(std::memory_order_acquire))   // a node stopped by Cancel did not fail
 			{
 				SetNodeState(nodeId, NodeState::Idle);

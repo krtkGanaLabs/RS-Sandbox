@@ -6,6 +6,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <variant>
@@ -36,10 +37,16 @@ namespace redsquirrel
 		std::map<NodeId, int> visits;
 		std::map<std::string, std::string> values;
 		std::string message;
+		// For the run view only, not saved: the last value each step handed on, and the steps a dry run skipped.
+		std::map<NodeId, std::string> outputs;
+		std::set<NodeId> stubbed;
 
 		std::string Encode() const;
 		static std::optional<RunSnapshot> Decode(const std::string& text);
 	};
+
+	// True for the steps a dry run still runs: Start, End and the Flow, Logic and Loop steps that only look at values.
+	bool RunsInDryRun(const std::string& nodeType);
 
 	// What other threads ask a run to do. Queued and handled one by one on the run's thread.
 	namespace FlowCmd
@@ -90,6 +97,9 @@ namespace redsquirrel
 		void Cancel();
 		// Lets the working node finish, then pauses before the next one; Continue carries on from there.
 		void PauseAfterStep();
+		// Steps the run view sets: pause before these nodes (Continue runs the one it paused at), and run one node at a time.
+		void SetBreakpoints(std::set<NodeId> nodes);
+		void Step();   // runs the next node (starts the run when it has not started), then pauses
 		// A note for the node that is working right now (an agent takes it at its next step). Not
 		// taken in time, or the run stopped first: the outcome says so and the UI sends it as a new message.
 		SteeringMailbox::Result Steer(std::string note, std::chrono::milliseconds wait = std::chrono::milliseconds(500));
@@ -120,6 +130,8 @@ namespace redsquirrel
 		std::string conversationId;
 		std::atomic<bool> cancel{ false };
 		std::atomic<bool> pauseAfterStep{ false };
+		std::set<NodeId> breakpoints;   // under mutex
+		NodeId releasedBreakpoint = 0;  // the breakpoint Continue just ran past; run thread only
 		SteeringMailbox steering;
 
 		mutable std::mutex mutex;

@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -32,6 +33,7 @@ namespace redsquirrel
 		Finished,   // text is the reply, already saved as a message
 		Cancelled,
 		Note,       // a note sent while the run worked: detail says whether the agent took it
+		Show,       // a Human/Show card: nodeName is its title, text its markdown, detail a picture's path
 	};
 
 	// What one step of a run spent on models: every call of that node added up.
@@ -81,6 +83,36 @@ namespace redsquirrel
 		std::shared_ptr<ActivityLog> activity;   // runs and decisions go to the activity log when set
 		const CommandRegistry* commands = nullptr;   // for Command nodes; outlives the service
 		std::string commandClient = "ui";            // who the Command nodes run as ("ui", "cli:flow", "mcp:<name>")
+		std::filesystem::path testData = {};         // TestBench's data folder, for the Test and APACE steps; empty: they say they need the bench
+	};
+
+	// One run for the flow editor: a copy of the flow with the same models, tools and commands as a chat run, driven by the
+	// run view (breakpoints, Step once, Dry run). Nothing is saved in a conversation. The cards and log lines it makes are
+	// queued for the UI, which takes them once per frame.
+	class EditorRun
+	{
+	public:
+		struct Card
+		{
+			NodeId node = 0;
+			std::string title;
+			std::string markdown;
+			std::string image;
+		};
+
+		FlowRun& Run() { return *run; }
+		const FlowGraph& Flow() const { return *flow; }
+		std::vector<Card> TakeCards();
+		std::vector<std::string> TakeLog();
+
+	private:
+		friend class ChatService;
+		std::unique_ptr<FlowGraph> flow;
+		AgentServices services;
+		std::mutex mutex;
+		std::vector<Card> cards;
+		std::vector<std::string> log;
+		std::unique_ptr<FlowRun> run;   // last: it stops first
 	};
 
 	// Links the chat to flow runs. A message starts the chosen flow for its conversation with the
@@ -104,6 +136,10 @@ namespace redsquirrel
 		bool PauseAfterStep(const std::string& conversationId);   // the working step finishes, then the run pauses
 		// Carries on a run that waited or was paused when the app closed; false when there is none.
 		bool Reopen(const std::string& conversationId);
+
+		// A run of a copy of `source` for the editor's run view; null when the copy cannot be made. `input` is the question
+		// (or branch). The run has not started: the caller starts it (Start or Step) so it can show the states from the first.
+		std::unique_ptr<EditorRun> StartEditorRun(const FlowGraph& source, const std::string& input, bool dryRun, std::set<NodeId> breakpoints);
 
 		std::vector<ChatEvent> TakeEvents();
 		std::optional<RunSnapshot> RunOf(const std::string& conversationId) const;
@@ -138,6 +174,7 @@ namespace redsquirrel
 			std::vector<std::jthread> noteSenders;
 		};
 
+		void FillServices(AgentServices& services, const std::string& callerId) const;
 		std::shared_ptr<ActiveRun> Find(const std::string& conversationId) const;
 		void Record(const ActiveRun& active, const std::string& action, const std::string& arguments, const std::string& outcome = "ok");
 		std::shared_ptr<ActiveRun> FindRun(std::uint64_t serial) const;

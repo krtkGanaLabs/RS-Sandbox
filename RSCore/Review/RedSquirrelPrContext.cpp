@@ -7,6 +7,8 @@
 #include <set>
 #include <sstream>
 
+#include "RedSquirrelFlowXml.h"
+#include "RedSquirrelPrNodes.h"
 #include "RedSquirrelSchemas.h"
 #include "RedSquirrelUserData.h"
 #include "tinyxml2.h"
@@ -958,8 +960,35 @@ namespace redsquirrel
 		return (repoRoot / ".redsquirrel" / "flows" / "pr");
 	}
 
+	namespace
+	{
+		std::string PrFlowFileName(const std::string& name)
+		{
+			std::string file;
+			for (const char letter : name)
+				file.push_back(std::isalnum(static_cast<unsigned char>(letter)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(letter))) : '-');
+			return file;
+		}
+
+		// The built-in flows as flow files, written the first time they are needed so a team can read, change and commit them.
+		void EnsurePrFlowFiles(const std::filesystem::path& repoRoot)
+		{
+			std::error_code code;
+			for (const PrFlow& flow : BuiltInPrFlows())
+			{
+				const std::filesystem::path file = PrFlowsFolder(repoRoot) / (PrFlowFileName(flow.name) + ".xml");
+				if (std::filesystem::exists(file, code))
+					continue;
+				std::filesystem::create_directories(PrFlowsFolder(repoRoot), code);
+				if (const std::unique_ptr<FlowGraph> graph = PrFlowToGraph(PrFlowRegistry(), flow))
+					SaveFlow(*graph, file);
+			}
+		}
+	}
+
 	std::vector<PrFlow> LoadPrFlows(const std::filesystem::path& repoRoot)
 	{
+		EnsurePrFlowFiles(repoRoot);
 		std::vector<PrFlow> flows = BuiltInPrFlows();
 		std::error_code code;
 		std::vector<std::filesystem::path> files;
@@ -973,7 +1002,16 @@ namespace redsquirrel
 			std::ostringstream all;
 			all << stream.rdbuf();
 			std::string error;
-			if (std::optional<PrFlow> flow = PrFlowFromXml(all.str(), error))
+			std::optional<PrFlow> flow;
+			if (all.str().find("FileType=\"RedSquirrelFlow\"") != std::string::npos)
+			{
+				const LoadedFlow loaded = FlowFromXml(PrFlowRegistry(), all.str());
+				if (loaded.flow)
+					flow = PrFlowFromGraph(*loaded.flow);
+			}
+			else
+				flow = PrFlowFromXml(all.str(), error);   // the older single-purpose file
+			if (flow)
 			{
 				const auto same = std::find_if(flows.begin(), flows.end(), [&](const PrFlow& other) { return other.name == flow->name; });
 				if (same != flows.end())
@@ -987,9 +1025,7 @@ namespace redsquirrel
 
 	bool SavePrFlow(const std::filesystem::path& repoRoot, const PrFlow& flow, std::string& error)
 	{
-		std::string file;
-		for (const char letter : flow.name)
-			file.push_back(std::isalnum(static_cast<unsigned char>(letter)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(letter))) : '-');
+		const std::string file = PrFlowFileName(flow.name);
 		if (file.empty())
 		{
 			error = "The flow has no name";
@@ -997,6 +1033,12 @@ namespace redsquirrel
 		}
 		std::error_code code;
 		std::filesystem::create_directories(PrFlowsFolder(repoRoot), code);
-		return WriteFileAtomic(PrFlowsFolder(repoRoot) / (file + ".xml"), PrFlowToXml(flow), error, false);
+		const std::unique_ptr<FlowGraph> graph = PrFlowToGraph(PrFlowRegistry(), flow);
+		if (!graph || !SaveFlow(*graph, PrFlowsFolder(repoRoot) / (file + ".xml")))
+		{
+			error = "The flow file could not be written";
+			return false;
+		}
+		return true;
 	}
 }
