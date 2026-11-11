@@ -453,21 +453,21 @@ namespace redsquirrel
 		Json packet = PacketDocument(branch, base, flow.name, flow.header, sections, flow.footer, LocalTime("%Y-%m-%d %H:%M"));
 		if (mineStudio.HasPacket())
 		{
-			const Json shown = mineStudio.ExportJson(branch, base, LocalTime("%Y-%m-%d %H:%M"));
+			const Json studioExport = mineStudio.ExportJson(branch, base, LocalTime("%Y-%m-%d %H:%M"));
 			for (const char* key : { "depth", "contents", "notIncluded", "nameOnly" })
-				if (shown.contains(key))
-					packet[key] = shown[key];
+				if (studioExport.contains(key))
+					packet[key] = studioExport[key];
 			packet["version"] = 2;
 		}
 		const std::filesystem::path file = folder / ("packet-" + LocalTime("%Y%m%d-%H%M%S") + (asJson ? ".json" : ".md"));
-		std::string error;
-		if (WriteFileAtomic(file, asJson ? packet.dump(1) : PacketMarkdownText(packet), error, false))
+		std::string writeError;
+		if (WriteFileAtomic(file, asJson ? packet.dump(1) : PacketMarkdownText(packet), writeError, false))
 		{
 			exportNotice = "Saved " + ToUtf8(file);
 			WriteReportIndex(folder, ToUtf8(folder.filename()));
 		}
 		else
-			exportNotice = error;
+			exportNotice = writeError;
 	}
 
 	void GUI_RedSquirrelReviewPanel::DrawPrWidgets(const RedSquirrelTheme& theme, const Json& report)
@@ -519,9 +519,9 @@ namespace redsquirrel
 				ImGui::TextColored(ToVec4(theme.Get(status == "passed" ? Token::Success : Token::Error)), "%s", status.c_str());
 				ImGui::SameLine();
 				ImGui::TextDisabled("%s · commit %s", run.value("suite", std::string("windows-check")).c_str(), run.value("commit", std::string()).c_str());
-				int shown = 0;
+				int failingShown = 0;
 				for (const Json& test : run.value("tests", Json::array()))
-					if (test.value("status", std::string()) != "passed" && shown++ < 5)
+					if (test.value("status", std::string()) != "passed" && failingShown++ < 5)
 						TextDisabledWrapped("%s: %s", test.value("name", std::string()).c_str(), test.value("reason", test.value("status", std::string())).c_str());
 			}
 		}
