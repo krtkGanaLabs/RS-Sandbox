@@ -95,7 +95,7 @@ namespace
 
 	void PrintHelp(const CommandRegistry& registry)
 	{
-		std::cout << "rs [--repo <folder>] [--data <folder>] [--json] [--no-index] <command> [value ...] [name=value ...]\n\n"
+		std::cout << "rs [--repo <folder> | -C <folder>] [--data <folder>] [--json] [--no-index] <command> [value ...] [name=value ...]\n\n"
 			"  help [command]   this list, or one command's parameters\n"
 			"  index            update the index and say what changed\n"
 			"  mcp              serve the commands to an MCP host over stdio\n"
@@ -104,6 +104,8 @@ namespace
 			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps;\n"
 			"                   log pack [days=30] merges older days into one file per month\n"
 			"  eval <cases.json> [seed=off]   score questions with known answers against this repository\n"
+			"  prcheck [base..head] [pr=N] [level=3] [format=md|html|sarif|junit|csv|json] [out=file]   the team's pull request rules\n"
+			"                   on those commits (pr_check); exits with 1 when a finding is an error\n"
 			"  schema list | get <kind> | write <folder>   the schemas of RedSquirrel's files (index, one kind, or all into a folder)\n"
 			"  chat \"<question>\" [flow=Ask] [model=<name>] [timeout=300]   run a flow with its model steps, as the app does;\n"
 			"                   prints the answer (--json: answer, steps, tokens per step, time); stops at an approval\n";
@@ -117,6 +119,37 @@ namespace
 			}
 			std::cout << "  " << command->name << std::string(command->name.size() < 17 ? 17 - command->name.size() : 1, ' ') << command->summary << "\n";
 		}
+	}
+
+	// pr_check for CI: the report to stdout or out=, exit 1 when a finding is an error, 2 when it could not run.
+	int RunPrCheck(const CommandRegistry& registry, const CliOptions& options, const std::string& outFile)
+	{
+		const Command* command = registry.Find("pr_check");
+		Json arguments;
+		if (command == nullptr)
+			return 2;
+		if (const std::string problem = CliArguments(*command, options.values, arguments); !problem.empty())
+		{
+			std::cerr << problem << "\n\n" << CommandUsage(*command);
+			return 2;
+		}
+		if (options.json && !arguments.contains("format"))
+			arguments["format"] = "json";
+		const CommandResult result = registry.Run("pr_check", arguments, { "cli", DefaultMaxTier("cli"), {}, {} });
+		if (!result.error.empty())
+		{
+			std::cerr << result.error << "\n";
+			return 2;
+		}
+		if (outFile.empty())
+			std::cout << result.text << (result.text.empty() || result.text.back() == '\n' ? "" : "\n");
+		else
+		{
+			std::ofstream file(FromUtf8(outFile), std::ios::binary);
+			file << result.text;
+			std::cerr << result.data.value("findings", Json::array()).size() << " findings, " << result.data.value("errors", 0) << " errors, " << outFile << "\n";
+		}
+		return result.data.value("errors", 0) > 0 ? 1 : 0;
 	}
 
 	int RunCommand(const CommandRegistry& registry, const CliOptions& options)
@@ -327,7 +360,25 @@ namespace
 
 int main(int argc, char** argv)
 {
-	const CliOptions options = ParseCommandLine(Arguments(argc, argv));
+	CliOptions options = ParseCommandLine(Arguments(argc, argv));
+	// rs prcheck [base..head] [out=file]: pr_check with the range as a plain value; out= is written here, not by the command.
+	std::string prCheckOut;
+	if (options.command == "prcheck")
+	{
+		options.command = "pr_check";
+		options.refreshIndex = false;   // git and the Azure DevOps copy only: the index is not used
+		std::vector<std::string> values;
+		for (const std::string& value : options.values)
+		{
+			if (value.rfind("out=", 0) == 0)
+				prCheckOut = value.substr(4);
+			else if (value.find('=') == std::string::npos && value != "help")
+				values.push_back("range=" + value);
+			else
+				values.push_back(value);
+		}
+		options.values = values;
+	}
 	PrepareConsole(options.command == "mcp");
 	if (options.command == "version")
 	{
@@ -515,6 +566,8 @@ int main(int argc, char** argv)
 			McpServer server(registry, [&refresh] { refresh(); });
 			server.Serve(std::cin, std::cout);
 		}
+		else if (options.command == "pr_check" && !(options.values.size() == 1 && options.values.front() == "help"))
+			exitCode = RunPrCheck(registry, options, prCheckOut);
 		else
 			exitCode = RunCommand(registry, options);
 	}

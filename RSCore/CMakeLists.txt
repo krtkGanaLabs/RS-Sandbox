@@ -135,6 +135,7 @@ add_library(RSCore STATIC
     Review/RedSquirrelStaticChecks.cpp
     Review/RedSquirrelRules.cpp
     Review/RedSquirrelBaseline.cpp
+    Review/RedSquirrelPrCheck.cpp
     Review/RedSquirrelReportFiles.cpp
     Review/RedSquirrelPrContext.cpp
     Review/RedSquirrelPrNodes.cpp
@@ -337,6 +338,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelBaselineTests.cpp
         Tests/RedSquirrelRuleSourceTests.cpp
         Tests/RedSquirrelCodeRuleKindsTests.cpp
+        Tests/RedSquirrelPrCheckTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
     if(TARGET fake_apace)

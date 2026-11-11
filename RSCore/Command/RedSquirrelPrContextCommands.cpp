@@ -12,6 +12,7 @@
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelGraphQueries.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelPrCheck.h"
 #include "RedSquirrelPrContext.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
@@ -122,6 +123,57 @@ namespace redsquirrel
 
 	void AddPrContextCommands(CommandRegistry& registry, const PrContextSources& sources)
 	{
+		registry.Add({ "review", "pr_check",
+			"The team's pull request rules on a range of commits: commit subjects, a linked work item, the description, tests next to source "
+			"changes, the branch name and what the diff must not add (keys, user paths, listed names). From git and the Azure DevOps copy; "
+			"no network. Each finding names its rule, severity and the team document the rule comes from.",
+			{ { "range", ParameterKind::Text, "base..head; empty is the default branch (origin/HEAD, main, master)..HEAD", false, "", {}, {}, {} },
+				{ "pr", ParameterKind::Integer, "A pull request number of the Azure DevOps copy; 0 is the active one of the head branch", false, 0, {}, 0.0, {} },
+				{ "level", ParameterKind::Integer, "Run the rules of this level and below, 0 Essentials to 3 All", false, 3, {}, 0.0, 3.0 },
+				{ "format", ParameterKind::Choice, "The report's format", false, "md", { "md", "html", "sarif", "junit", "csv", "json" }, {}, {} } },
+			CommandTier::Navigate, [sources](const Json& arguments)
+			{
+				const PrGitRange range = ReadGitRange(sources.root, arguments["range"].get<std::string>());
+				if (!range.error.empty())
+					return CommandResult::Failed(range.error);
+				PrData prData;
+				const int pullRequestId = arguments["pr"].get<int>();
+				if (const std::optional<ado::AdoSnapshot> snapshot = ado::AdoStore(sources.database).Load(sources.repositoryId))
+				{
+					const ado::MergeView* view = pullRequestId > 0 ? snapshot->FindPullRequest(pullRequestId)
+						: (range.branch.empty() ? nullptr : snapshot->ForBranch(range.branch));
+					if (view != nullptr)
+						prData = PrDataFromMergeView(*view);
+				}
+				if (pullRequestId > 0 && !prData.known)
+					return CommandResult::Failed("Pull request " + std::to_string(pullRequestId) + " is not in the Azure DevOps copy");
+				const RuleSet rules = CommandRules(sources.root);
+				const int level = arguments["level"].get<int>();
+				std::vector<std::string> notes = rules.notes;
+				const std::vector<StaticFinding> findings = CheckPullRequest(prData, range.commits, range.diff, rules, range.branch, level, &notes);
+				StaticRun run = PrCheckRun("Pull request checks " + range.base + ".." + range.head, findings, rules, level);
+				run.root = ToUtf8(sources.root);
+				run.started = Now();
+				if (run.checks.empty())
+					notes.push_back("No pull request rules: add rules of kind \"pr\" to .redsquirrel/rules.json (docs/rules/Guidelines.md).");
+				const std::string format = arguments["format"].get<std::string>();
+				CommandResult result;
+				result.text = format == "html" ? StaticReportHtml(run) : format == "sarif" ? StaticReportSarif(run) : format == "junit" ? StaticReportJUnit(run)
+					: format == "csv" ? StaticReportCsv(run) : format == "json" ? StaticReportJson(run) : StaticReportMarkdown(run);
+				if (format == "md")
+					for (const std::string& line : notes)
+						result.text += "\n> " + line + "\n";
+				result.data = Json::parse(StaticReportJson(run));
+				int errors = 0;
+				for (const StaticFinding& finding : findings)
+					errors += FindingSeverity(finding) == "error" ? 1 : 0;
+				result.data["errors"] = errors;
+				result.data["notes"] = notes;
+				result.data["commits"] = range.commits.size();
+				result.data["pr"] = prData.id;
+				return result;
+			} });
+
 		registry.Add({ "review", "pr_context",
 			"The packet of a pull request or branch in one answer, so you do not search for it: the story, the pull request, the diff, a Gather Context "
 			"(changed functions before and after, callers and callees with a confidence label, types, and in depth full the call sites, callee bodies, tests, "

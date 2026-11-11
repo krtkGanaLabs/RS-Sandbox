@@ -70,6 +70,7 @@ namespace redsquirrel
 			if (name == "include") return RuleKind::Include;
 			if (name == "banned-api") return RuleKind::BannedApi;
 			if (name == "file-header") return RuleKind::FileHeader;
+			if (name == "pr") return RuleKind::Pr;
 			known = false;
 			return RuleKind::Static;
 		}
@@ -104,6 +105,8 @@ namespace redsquirrel
 			list("required", rule.required);
 			list("order", rule.order);
 			list("names", rule.names);
+			list("sources", rule.sources);
+			list("tests", rule.tests);
 			if (object.contains("level") && object["level"].is_number_integer())
 				rule.level = object["level"].get<int>();
 			if (object.contains("enabled") && object["enabled"].is_boolean())
@@ -151,7 +154,7 @@ namespace redsquirrel
 			}
 			if (wanted.pattern != team.pattern || wanted.files != team.files || wanted.symbol != team.symbol || wanted.kind != team.kind ||
 				wanted.check != team.check || wanted.forbidden != team.forbidden || wanted.required != team.required || wanted.order != team.order ||
-				wanted.names != team.names || wanted.match != team.match)
+				wanted.names != team.names || wanted.match != team.match || wanted.sources != team.sources || wanted.tests != team.tests)
 				notes.push_back(label + "what it matches cannot be changed.");
 			result.message = wanted.message.empty() ? team.message : wanted.message;
 			return result;
@@ -168,6 +171,7 @@ namespace redsquirrel
 		case RuleKind::Include: return "include";
 		case RuleKind::BannedApi: return "banned-api";
 		case RuleKind::FileHeader: return "file-header";
+		case RuleKind::Pr: return "pr";
 		}
 		return "static";
 	}
@@ -183,6 +187,13 @@ namespace redsquirrel
 		return "default";
 	}
 
+	const std::vector<std::string>& PrCheckIds()
+	{
+		static const std::vector<std::string> ids = { "commit-subject", "subject-length", "work-item", "pr-description", "tests-touched", "branch-name",
+			"diff-content" };
+		return ids;
+	}
+
 	const Rule* RuleSet::Find(const std::string& id) const
 	{
 		for (const Rule& rule : rules)
@@ -195,7 +206,7 @@ namespace redsquirrel
 	{
 		std::vector<std::string> ids;
 		for (const Rule& rule : rules)
-			if (rule.enabled && rule.level <= level)
+			if (rule.enabled && rule.level <= level && rule.kind != RuleKind::Pr)
 				ids.push_back(rule.id);
 		return ids;
 	}
@@ -254,6 +265,23 @@ namespace redsquirrel
 				for (const std::string& pattern : *list)
 					if (!RegexFine(pattern, problem))
 						problems.push_back("\"" + pattern + "\" is not a valid regular expression: " + problem);
+		}
+		else if (rule.kind == RuleKind::Pr)
+		{
+			const std::string& check = rule.check.empty() ? rule.id : rule.check;
+			const std::vector<std::string>& known = PrCheckIds();
+			if (std::find(known.begin(), known.end(), check) == known.end())
+				problems.push_back("\"" + check + "\" is not a pull request check (commit-subject, subject-length, work-item, pr-description, tests-touched, "
+					"branch-name, diff-content).");
+			if (check == "branch-name" && rule.pattern.empty())
+				problems.push_back("The branch-name check needs a pattern.");
+			if (!rule.pattern.empty() && !RegexFine(rule.pattern, problem))
+				problems.push_back("The pattern is not a valid regular expression: " + problem);
+			for (const std::string& pattern : rule.forbidden)
+				if (!RegexFine(pattern, problem))
+					problems.push_back("\"" + pattern + "\" is not a valid regular expression: " + problem);
+			if (rule.limit < 0)
+				problems.push_back("The limit cannot be negative.");
 		}
 		else if (rule.kind == RuleKind::BannedApi)
 		{
@@ -418,6 +446,24 @@ namespace redsquirrel
 					object["forbidden"] = rule.forbidden;
 					object["required"] = rule.required;
 					object["order"] = rule.order;
+				}
+				if (rule.kind == RuleKind::Pr)
+				{
+					object.erase("files");
+					object["check"] = rule.check.empty() ? rule.id : rule.check;
+					if (!rule.pattern.empty())
+						object["pattern"] = rule.pattern;
+					if (rule.limit > 0)
+						object["options"] = { { "limit", rule.limit } };
+					const auto listed = [&](const char* key, const std::vector<std::string>& values)
+					{
+						if (!values.empty())
+							object[key] = values;
+					};
+					listed("forbidden", rule.forbidden);
+					listed("names", rule.names);
+					listed("sources", rule.sources);
+					listed("tests", rule.tests);
 				}
 				if (rule.kind == RuleKind::BannedApi)
 				{

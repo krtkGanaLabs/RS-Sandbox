@@ -1,0 +1,494 @@
+#include "RedSquirrelPrCheck.h"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdlib>
+#include <memory>
+#include <regex>
+#include <set>
+#include <sstream>
+
+#include "RedSquirrelAdo.h"
+#include "RedSquirrelFileRules.h"
+#include "RedSquirrelProcess.h"
+#include "RedSquirrelReview.h"
+#include "RedSquirrelRules.h"
+#include "RedSquirrelStoryCheck.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr const char* kDefaultSubject = R"(^(feat|fix|refactor|test|docs|chore)\([a-z0-9-]+\): .+)";
+		constexpr const char* kDefaultWorkItem = R"((^|[^A-Za-z0-9&])(AB)?#[0-9]+)";
+		constexpr int kDefaultSubjectLength = 72;
+		constexpr std::size_t kLongestDiffLine = 2000;   // generated and minified lines are not searched
+
+		// What a diff must not add when the rule lists nothing itself. Named, so a finding never repeats the text it found.
+		struct KnownSecret
+		{
+			const char* label;
+			const char* pattern;
+		};
+		const std::vector<KnownSecret>& KnownSecrets()
+		{
+			static const std::vector<KnownSecret> secrets = {
+				{ "a private key", R"(-----BEGIN [A-Z ]*PRIVATE KEY-----)" },
+				{ "a password or key in quotes", R"((password|passwd|pwd|secret|api[_-]?key|token|client[_-]?secret)\s*[:=]\s*["'][^"'\s]{6,}["'])" },
+				{ "a cloud access key id", R"(\bAKIA[0-9A-Z]{16}\b)" },
+				{ "an absolute path to a user folder", R"([A-Za-z]:\\+Users\\+)" },
+				{ "an absolute path to a home folder", R"((^|[\s"'=(])/(home|Users)/[A-Za-z0-9._-]+/)" },
+			};
+			return secrets;
+		}
+
+		std::shared_ptr<const std::regex> Compile(const std::string& pattern, bool ignoreCase = false)
+		{
+			try
+			{
+				return std::make_shared<const std::regex>(pattern, ignoreCase ? std::regex::ECMAScript | std::regex::icase : std::regex::ECMAScript);
+			}
+			catch (const std::regex_error&)
+			{
+				return nullptr;
+			}
+		}
+
+		// A regex that fails on its input (too long, too complex) counts as no match.
+		bool Finds(const std::regex& expression, const std::string& text)
+		{
+			try
+			{
+				return std::regex_search(text, expression);
+			}
+			catch (const std::regex_error&)
+			{
+				return false;
+			}
+		}
+
+		int CodePoints(const std::string& text)
+		{
+			return static_cast<int>(std::count_if(text.begin(), text.end(), [](char letter) { return (static_cast<unsigned char>(letter) & 0xC0) != 0x80; }));
+		}
+
+		std::string Trimmed(const std::string& text)
+		{
+			const std::size_t first = text.find_first_not_of(" \t\r\n");
+			if (first == std::string::npos)
+				return std::string();
+			const std::size_t last = text.find_last_not_of(" \t\r\n");
+			return text.substr(first, last - first + 1);
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		bool IsWordLetter(char letter)
+		{
+			return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_' || (static_cast<unsigned char>(letter) & 0x80) != 0);
+		}
+
+		// A whole word, in any case: "Example" is found in "an example." but not in "examples".
+		bool HasWord(const std::string& lowerLine, const std::string& lowerWord)
+		{
+			if (lowerWord.empty())
+				return false;
+			for (std::size_t at = lowerLine.find(lowerWord); at != std::string::npos; at = lowerLine.find(lowerWord, at + 1))
+			{
+				const bool startsWord = at == 0 || !IsWordLetter(lowerLine[at - 1]);
+				const std::size_t end = at + lowerWord.size();
+				const bool endsWord = end >= lowerLine.size() || !IsWordLetter(lowerLine[end]);
+				if (startsWord && endsWord)
+					return true;
+			}
+			return false;
+		}
+
+		bool MatchesAny(const std::string& path, const std::vector<std::string>& globs)
+		{
+			return std::any_of(globs.begin(), globs.end(), [&](const std::string& glob) { return FileRules::Matches(path, glob); });
+		}
+
+		std::string ShortHash(const std::string& hash)
+		{
+			return hash.substr(0, 7);
+		}
+
+		std::string Ordinal(std::size_t index)
+		{
+			return std::to_string(index + 1);
+		}
+
+		struct AddedLine
+		{
+			std::string path;
+			int line = 0;
+			std::string text;
+		};
+
+		// "@@ -12,3 +14,5 @@": the start and count of one side ('-' or '+'); a count left out is 1.
+		void HunkSide(const std::string& header, char side, int& start, int& count)
+		{
+			start = 0;
+			count = 0;
+			const std::size_t at = header.find(std::string(" ") + side);
+			if (at == std::string::npos)
+				return;
+			const char* text = header.c_str() + at + 2;
+			char* end = nullptr;
+			start = static_cast<int>(std::strtol(text, &end, 10));
+			count = (end != nullptr && *end == ',') ? static_cast<int>(std::strtol(end + 1, nullptr, 10)) : 1;
+		}
+
+		// The added lines of a unified diff with their line numbers on the new side. Inside a hunk its counts decide, so
+		// an added line that starts with "++" is not taken for a file header.
+		std::vector<AddedLine> AddedLines(const std::string& diff)
+		{
+			std::vector<AddedLine> lines;
+			std::istringstream stream(diff);
+			std::string path;
+			int next = 0;
+			int oldLeft = 0;
+			int newLeft = 0;
+			for (std::string text; std::getline(stream, text);)
+			{
+				if (!text.empty() && text.back() == '\r')
+					text.pop_back();
+				if (oldLeft > 0 || newLeft > 0)
+				{
+					const char kind = text.empty() ? ' ' : text[0];
+					if (kind == '+')
+					{
+						if (!path.empty())
+							lines.push_back({ path, next, text.substr(1) });
+						++next;
+						--newLeft;
+					}
+					else if (kind == '-')
+						--oldLeft;
+					else if (kind != '\\')
+					{
+						++next;
+						--oldLeft;
+						--newLeft;
+					}
+					continue;
+				}
+				if (text.rfind("+++ ", 0) == 0)
+				{
+					path = text.substr(4);
+					if (path.rfind("b/", 0) == 0)
+						path.erase(0, 2);
+					if (path == "/dev/null")
+						path.clear();
+				}
+				else if (text.rfind("@@ ", 0) == 0)
+				{
+					int start = 0;
+					HunkSide(text, '-', start, oldLeft);
+					HunkSide(text, '+', next, newLeft);
+				}
+			}
+			return lines;
+		}
+	}
+
+	PrData PrDataFromMergeView(const ado::MergeView& view)
+	{
+		PrData data;
+		data.known = view.pullRequest.id > 0;
+		data.id = view.pullRequest.id;
+		data.title = view.pullRequest.title;
+		data.description = view.pullRequest.description;
+		data.sourceBranch = view.pullRequest.sourceBranch;
+		data.targetBranch = view.pullRequest.targetBranch;
+		for (const ado::WorkItem& item : view.workItems)
+			data.workItems.push_back(item.id);
+		return data;
+	}
+
+	std::vector<std::string> DiffPaths(const std::string& diff)
+	{
+		std::vector<std::string> paths;
+		std::istringstream stream(diff);
+		for (std::string text; std::getline(stream, text);)
+		{
+			if (text.rfind("diff --git ", 0) != 0)
+				continue;
+			if (!text.empty() && text.back() == '\r')
+				text.pop_back();
+			// diff --git a/<old> b/<new>: the new name; a deleted file keeps its name on both sides.
+			const std::size_t newSide = text.rfind(" b/");
+			if (newSide != std::string::npos)
+				paths.push_back(text.substr(newSide + 3));
+		}
+		std::sort(paths.begin(), paths.end());
+		paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+		return paths;
+	}
+
+	std::vector<std::string> PrChecksUpTo(const RuleSet& rules, int level)
+	{
+		std::vector<std::string> ids;
+		for (const Rule& rule : rules.rules)
+			if (rule.kind == RuleKind::Pr && rule.enabled && rule.level <= level)
+				ids.push_back(rule.id);
+		return ids;
+	}
+
+	std::vector<StaticFinding> CheckPullRequest(const PrData& prData, const std::vector<PrCommit>& commits, const std::string& diff, const RuleSet& rules,
+		const std::string& branch, int level, std::vector<std::string>* notes)
+	{
+		std::vector<StaticFinding> findings;
+		const std::string branchName = !prData.sourceBranch.empty() ? prData.sourceBranch : branch;
+		const auto note = [&](const std::string& text)
+		{
+			if (notes != nullptr)
+				notes->push_back(text);
+		};
+		std::vector<AddedLine> added;
+		bool addedRead = false;
+		for (const std::string& id : PrChecksUpTo(rules, level))
+		{
+			const Rule& rule = *rules.Find(id);
+			const std::string check = rule.check.empty() ? rule.id : rule.check;
+			const auto add = [&](const std::string& path, int line, const std::string& where, const std::string& text)
+			{
+				StaticFinding finding(rule.id, path, line, line, where, rule.message.empty() ? text : rule.message + " (" + text + ")", rule.severity);
+				finding.citation = rule.citation;
+				findings.push_back(std::move(finding));
+			};
+			if (check == "commit-subject")
+			{
+				const std::shared_ptr<const std::regex> expression = Compile(rule.pattern.empty() ? kDefaultSubject : rule.pattern);
+				for (const PrCommit& commit : commits)
+					if (expression && !Finds(*expression, commit.subject))
+						add("", 0, "commit " + ShortHash(commit.hash), "The subject \"" + commit.subject + "\" does not follow the commit format.");
+			}
+			else if (check == "subject-length")
+			{
+				const int limit = rule.limit > 0 ? rule.limit : kDefaultSubjectLength;
+				for (const PrCommit& commit : commits)
+					if (CodePoints(commit.subject) > limit)
+						add("", 0, "commit " + ShortHash(commit.hash), "The subject is " + std::to_string(CodePoints(commit.subject)) + " characters long (limit " +
+							std::to_string(limit) + ").");
+			}
+			else if (check == "work-item")
+			{
+				const std::shared_ptr<const std::regex> expression = Compile(rule.pattern.empty() ? kDefaultWorkItem : rule.pattern);
+				bool linked = !prData.workItems.empty() || StoryFromBranch(branchName) > 0;
+				for (std::size_t index = 0; !linked && expression && index < commits.size(); ++index)
+					linked = Finds(*expression, commits[index].subject) || Finds(*expression, commits[index].body);
+				if (!linked)
+					add("", 0, prData.known ? "pull request " + std::to_string(prData.id) : "branch " + branchName,
+						"No linked work item: the pull request links none, the branch name has no number and no commit names one (#123).");
+			}
+			else if (check == "pr-description")
+			{
+				if (!prData.known)
+				{
+					note("\"" + rule.id + "\" was not checked: no pull request for this branch in the Azure DevOps copy.");
+					continue;
+				}
+				const int wanted = (std::max)(rule.limit, 1);
+				const int length = CodePoints(Trimmed(prData.description));
+				if (length == 0)
+					add("", 0, "pull request " + std::to_string(prData.id), "The pull request has no description.");
+				else if (length < wanted)
+					add("", 0, "pull request " + std::to_string(prData.id), "The description has " + std::to_string(length) + " characters; at least " +
+						std::to_string(wanted) + " are asked for.");
+			}
+			else if (check == "tests-touched")
+			{
+				const std::vector<std::string> sources = rule.sources.empty() ? std::vector<std::string>{ "**/*.cpp", "**/*.cc", "**/*.cxx", "**/*.h", "**/*.hpp" }
+					: rule.sources;
+				const std::vector<std::string> tests = rule.tests.empty() ? std::vector<std::string>{ "**/tests/**", "**/test/**", "**/*Tests.cpp", "**/*Test.cpp",
+					"**/*_test.cpp", "**/test_*.cpp" } : rule.tests;
+				std::vector<std::string> changedSources;
+				bool testsChanged = false;
+				for (const std::string& path : DiffPaths(diff))
+				{
+					if (MatchesAny(path, tests))
+						testsChanged = true;
+					else if (MatchesAny(path, sources))
+						changedSources.push_back(path);
+				}
+				if (!changedSources.empty() && !testsChanged)
+					add(changedSources.front(), 0, "diff", std::to_string(changedSources.size()) + " source files changed and no test file did (first: " +
+						changedSources.front() + ").");
+			}
+			else if (check == "branch-name")
+			{
+				const std::shared_ptr<const std::regex> expression = Compile(rule.pattern);
+				if (branchName.empty())
+					note("\"" + rule.id + "\" was not checked: the branch is not known.");
+				else if (expression && !Finds(*expression, branchName))
+					add("", 0, "branch " + branchName, "The branch name \"" + branchName + "\" does not follow the branch naming.");
+			}
+			else if (check == "diff-content")
+			{
+				if (!addedRead)
+				{
+					added = AddedLines(diff);
+					addedRead = true;
+				}
+				std::vector<std::pair<std::string, std::shared_ptr<const std::regex>>> patterns;
+				if (rule.forbidden.empty() && rule.names.empty())
+					for (const KnownSecret& secret : KnownSecrets())
+						patterns.emplace_back(secret.label, Compile(secret.pattern, true));
+				for (std::size_t index = 0; index < rule.forbidden.size(); ++index)
+					patterns.emplace_back("text matching pattern " + Ordinal(index) + " of the rule", Compile(rule.forbidden[index]));
+				std::vector<std::string> names;
+				for (const std::string& name : rule.names)
+					names.push_back(Lower(Trimmed(name)));
+				for (const AddedLine& line : added)
+				{
+					if (line.text.size() > kLongestDiffLine)
+						continue;
+					std::string found;
+					for (const auto& [label, expression] : patterns)
+						if (expression && Finds(*expression, line.text))
+						{
+							found = label;
+							break;
+						}
+					if (found.empty() && !names.empty())
+					{
+						const std::string lower = Lower(line.text);
+						for (std::size_t index = 0; index < names.size() && found.empty(); ++index)
+							if (HasWord(lower, names[index]))
+								found = "name " + Ordinal(index) + " of the rule's list";
+					}
+					// The text itself is never repeated: it may be the secret.
+					if (!found.empty())
+						add(line.path, line.line, "diff", "The line adds " + found + ".");
+				}
+			}
+		}
+		return findings;
+	}
+
+	StaticRun PrCheckRun(const std::string& scope, const std::vector<StaticFinding>& findings, const RuleSet& rules, int level)
+	{
+		StaticRun run;
+		run.scope = scope;
+		run.checks = PrChecksUpTo(rules, level);
+		std::vector<StaticCheck> announced;
+		for (const std::string& id : run.checks)
+		{
+			const Rule& rule = *rules.Find(id);
+			const std::string check = rule.check.empty() ? rule.id : rule.check;
+			announced.push_back({ rule.id, rule.title, "Pull request", rule.level, rule.severity, rule.message.empty() ? "Pull request check " + check + "." : rule.message });
+			if (!rule.citation.Empty())
+				run.citations[id] = rule.citation;
+		}
+		RegisterRuleChecks(announced);
+		run.checkInfo = announced;
+		run.findings = findings;
+		return run;
+	}
+
+	std::vector<PrCommit> ParseGitLog(const std::string& text)
+	{
+		std::vector<PrCommit> commits;
+		std::size_t start = 0;
+		while (start < text.size())
+		{
+			std::size_t end = text.find('\x1e', start);
+			if (end == std::string::npos)
+				end = text.size();
+			const std::string record = Trimmed(text.substr(start, end - start));
+			start = end + 1;
+			if (record.empty())
+				continue;
+			const std::size_t first = record.find('\x1f');
+			const std::size_t second = first == std::string::npos ? std::string::npos : record.find('\x1f', first + 1);
+			PrCommit commit;
+			commit.hash = record.substr(0, first);
+			if (first != std::string::npos)
+				commit.subject = record.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+			if (second != std::string::npos)
+				commit.body = Trimmed(record.substr(second + 1));
+			commits.push_back(std::move(commit));
+		}
+		return commits;
+	}
+
+	namespace
+	{
+		std::string Git(const std::filesystem::path& root, std::vector<std::string> arguments, bool& ok)
+		{
+			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
+			const ProcessResult run = RunProcess("git", arguments, root, {}, std::chrono::seconds(60));
+			ok = run.Succeeded();
+			return run.output;
+		}
+
+		bool RefExists(const std::filesystem::path& root, const std::string& ref)
+		{
+			bool ok = false;
+			Git(root, { "rev-parse", "--verify", "--quiet", ref + "^{commit}" }, ok);
+			return ok;
+		}
+	}
+
+	PrGitRange ReadGitRange(const std::filesystem::path& root, const std::string& range)
+	{
+		PrGitRange result;
+		const std::string text = Trimmed(range);
+		const std::size_t dots = text.find("..");
+		if (dots == std::string::npos)
+		{
+			result.base = text;
+			result.head = "HEAD";
+		}
+		else
+		{
+			result.base = text.substr(0, dots);
+			const std::size_t headStart = text.compare(dots, 3, "...") == 0 ? dots + 3 : dots + 2;
+			result.head = text.substr(headStart);
+			if (result.head.empty())
+				result.head = "HEAD";
+		}
+		if (result.base.empty())
+			for (const char* candidate : { "origin/HEAD", "origin/main", "origin/master", "main", "master" })
+				if (RefExists(root, candidate))
+				{
+					result.base = candidate;
+					break;
+				}
+		if (result.base.empty())
+		{
+			result.error = "No base branch found; give the range as base..head";
+			return result;
+		}
+		if (!IsSafeRef(result.base) || !IsSafeRef(result.head))
+		{
+			result.error = "Not a branch or commit name: " + text;
+			return result;
+		}
+		if (!RefExists(root, result.base) || !RefExists(root, result.head))
+		{
+			result.error = "git does not know " + (RefExists(root, result.base) ? result.head : result.base);
+			return result;
+		}
+		bool ok = false;
+		result.commits = ParseGitLog(Git(root, { "log", "--no-merges", "--reverse", "--format=%H%x1f%s%x1f%b%x1e", result.base + ".." + result.head }, ok));
+		if (!ok)
+		{
+			result.error = "git log failed for " + result.base + ".." + result.head;
+			return result;
+		}
+		result.diff = Git(root, { "diff", "--no-color", "--no-ext-diff", "-U0", result.base + "..." + result.head }, ok);
+		if (!ok)
+			result.error = "git diff failed for " + result.base + "..." + result.head;
+		std::string branch = Trimmed(Git(root, { "rev-parse", "--abbrev-ref", result.head }, ok));
+		result.branch = ok && branch != "HEAD" ? branch : std::string();
+		return result;
+	}
+}

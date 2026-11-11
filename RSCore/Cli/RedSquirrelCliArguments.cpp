@@ -97,8 +97,8 @@ namespace redsquirrel
 				options.json = true;
 			else if (argument == "--no-index")
 				options.refreshIndex = false;
-			else if ((argument == "--repo" || argument == "--data") && index + 1 < arguments.size())
-				(argument == "--repo" ? options.repository : options.dataFolder) = FromUtf8(arguments[++index]);
+			else if ((argument == "--repo" || argument == "-C" || argument == "--data") && index + 1 < arguments.size())
+				(argument == "--data" ? options.dataFolder : options.repository) = FromUtf8(arguments[++index]);   // -C as in git
 			else if (argument.rfind("--", 0) == 0)
 				options.error = "Unknown option " + argument;
 			else

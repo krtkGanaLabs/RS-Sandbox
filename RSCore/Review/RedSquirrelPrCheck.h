@@ -1,0 +1,71 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "RedSquirrelStaticChecks.h"
+
+namespace redsquirrel
+{
+	struct RuleSet;
+	namespace ado { struct MergeView; }
+
+	// Checks of a pull request and its commits instead of its code: the rules of kind "pr" in rules.json. Nothing is
+	// fetched: the commits and the diff come from git, the pull request from the Azure DevOps copy the app synced.
+	//
+	//   commit-subject  every commit subject matches "pattern"; without one: ^(feat|fix|refactor|test|docs|chore)\([a-z0-9-]+\): .+
+	//   subject-length  no commit subject is longer than options.limit characters (72)
+	//   work-item       the pull request links a work item, or the branch name or a commit names one ("pattern", #123 or AB#123)
+	//   pr-description  the pull request's description has at least options.limit characters (1: not empty)
+	//   tests-touched   a change to "sources" (globs) also changes "tests" (globs)
+	//   branch-name     the branch name matches "pattern"
+	//   diff-content    no added line matches "forbidden" (regular expressions) or has a word of "names" (any case);
+	//                   with neither: private keys, passwords and keys in quotes, cloud key ids, absolute user folder paths
+	// A finding says which rule (check), its severity and the rule's source; a diff finding has the file and line.
+	struct PrData
+	{
+		bool known = false;          // a pull request was found; without one, pr-description is not checked
+		int id = 0;
+		std::string title;
+		std::string description;
+		std::string sourceBranch;    // without refs/heads/
+		std::string targetBranch;
+		std::vector<int> workItems;
+	};
+	PrData PrDataFromMergeView(const ado::MergeView& view);
+
+	struct PrCommit
+	{
+		std::string hash;
+		std::string subject;
+		std::string body;
+	};
+
+	// branch: the branch checked by branch-name and work-item when prData has no source branch.
+	std::vector<StaticFinding> CheckPullRequest(const PrData& prData, const std::vector<PrCommit>& commits, const std::string& diff, const RuleSet& rules,
+		const std::string& branch = std::string(), int level = 3, std::vector<std::string>* notes = nullptr);
+
+	// The enabled pr rules at or below the level, in rule order.
+	std::vector<std::string> PrChecksUpTo(const RuleSet& rules, int level = 3);
+	// The findings as a run, so every static report (Markdown, HTML, SARIF, JUnit, CSV, JSON) can show them.
+	StaticRun PrCheckRun(const std::string& scope, const std::vector<StaticFinding>& findings, const RuleSet& rules, int level = 3);
+
+	// From git alone: the commits of base..head (no merges, oldest first), the diff of base...head and head's branch name.
+	struct PrGitRange
+	{
+		std::string base;
+		std::string head;
+		std::string branch;
+		std::vector<PrCommit> commits;
+		std::string diff;
+		std::string error;    // empty: read
+	};
+	// "base..head", "base...head", "base" (base..HEAD) or empty (the first of origin/HEAD, origin/main, origin/master, main,
+	// master that exists, ..HEAD).
+	PrGitRange ReadGitRange(const std::filesystem::path& root, const std::string& range);
+	// The output of git log --format=%H%x1f%s%x1f%b%x1e.
+	std::vector<PrCommit> ParseGitLog(const std::string& text);
+	// The paths a unified diff touches (the new name of a moved file; the old one of a deleted file).
+	std::vector<std::string> DiffPaths(const std::string& diff);
+}

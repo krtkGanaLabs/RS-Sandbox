@@ -26,6 +26,12 @@ namespace redsquirrel
 	// pages build. Arguments: branch (empty: checked out) or pr (id), flow (Review, Self-review, Describe, Test plan, Risk check or a
 	// flow of .redsquirrel/flows/pr), depth (small, full), budget (tokens, 0 for the depth's own), checks_level (0 to 3).
 	// The text is the packet as Markdown; the data is the packet JSON (schema "packet").
+	//
+	// pr_check (area "review", Navigate): the pull request rules (kind "pr" in rules.json) on a range of commits, from git and
+	// the Azure DevOps copy, no network. Arguments: range (base..head; empty: the default branch..HEAD), pr (id; 0: the
+	// active pull request of the head branch in the copy), level (0 to 3), format (md, html, sarif, junit, csv, json).
+	// The text is the report; the data is the static-report JSON plus "errors" (findings of severity error) and "notes".
+	// rs -C <repo> prcheck [base..head] runs it and exits with 1 when there is an error.
 	void AddPrContextCommands(CommandRegistry& registry, const PrContextSources& sources);
 
 	struct RuleSet;

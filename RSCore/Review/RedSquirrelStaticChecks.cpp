@@ -811,8 +811,8 @@ namespace redsquirrel
 			std::vector<StaticCheck> announced;
 			for (const Rule& rule : rules->rules)
 			{
-				if (rule.kind == RuleKind::Static)
-					continue;
+				if (rule.kind == RuleKind::Static || rule.kind == RuleKind::Pr)
+					continue;   // pr rules check the pull request, not the code (CheckPullRequest)
 				announced.push_back({ rule.id, rule.title, "Rules", rule.level, rule.severity, rule.message.empty() ? rule.title : rule.message });
 				if (on.count(rule.id) == 0)
 					continue;
@@ -978,7 +978,12 @@ namespace redsquirrel
 				out << "Source: " << CitationMarkdown(*citation) << "\n\n";
 			for (const StaticFinding& finding : run.findings)
 				if (finding.check == check.id)
-					out << "- `" << finding.path << ":" << finding.line << "`" << (finding.symbol.empty() ? "" : " in `" + finding.symbol + "`") << ": " << finding.message << "\n";
+				{
+					// A pull request finding of a commit or the description has no file: its symbol says where.
+					const std::string where = finding.path.empty() ? std::string() : "`" + finding.path + ":" + std::to_string(finding.line) + "`";
+					const std::string in = finding.symbol.empty() ? std::string() : (where.empty() ? "`" + finding.symbol + "`" : " in `" + finding.symbol + "`");
+					out << "- " << where << in << ": " << finding.message << "\n";
+				}
 		}
 		return out.str();
 	}

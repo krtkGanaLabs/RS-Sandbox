@@ -22,11 +22,14 @@ namespace redsquirrel
 	//                with its <> or "" ("<windows.h>", "\"Foo.h\"")
 	//   banned-api   names that must not be called ("match": "call") or used at all ("identifier"), with the text to use instead
 	//   file-header  a regular expression the first lines (options.limit, 10 when not set) of the files matching a glob must match
+	//   pr           a check of the pull request, its commits and its diff instead of the code; "check" names which
+	//                (PrCheckIds: commit-subject, subject-length, work-item, pr-description, tests-touched, branch-name,
+	//                diff-content). None runs unless a rules file adds it; CheckPullRequest (RedSquirrelPrCheck.h) runs them.
 	// Every rule may name its "source" ({doc, section, url}): the team document it enforces. Findings, reports and the
 	// packet's Checks card carry it, so a finding says "Style guide §3.2" instead of only the rule id.
 	// The team may mark a rule "locked": the person's file can then only make it stricter (a higher severity, a lower limit,
 	// an earlier level); turning it off or loosening it is ignored and said in RuleSet::notes.
-	enum class RuleKind { Static, Pattern, Naming, Include, BannedApi, FileHeader };
+	enum class RuleKind { Static, Pattern, Naming, Include, BannedApi, FileHeader, Pr };
 	enum class RuleSource { Default, Team, Personal };
 
 	struct Rule
@@ -44,12 +47,14 @@ namespace redsquirrel
 		std::string files = "**/*";   // pattern: the files, as a glob
 		std::string symbol;           // naming: "function", "class", "struct", "enum", "member" or "namespace"
 		std::string message;          // the team's own rules: shown for a finding; empty: a standard text
-		std::vector<std::string> forbidden;   // include: includes that must not appear (regular expressions)
+		std::vector<std::string> forbidden;   // include: includes that must not appear (regular expressions); pr diff-content: added lines
 		std::vector<std::string> required;    // include: includes each matching file must have
 		std::vector<std::string> order;       // include: the groups, in the order they must come; an include in no group is free
-		std::vector<std::string> names;       // banned-api: "strcpy", "std::auto_ptr"
+		std::vector<std::string> names;       // banned-api: "strcpy", "std::auto_ptr"; pr diff-content: words added lines must not have
 		std::string replacement;              // banned-api: what to use instead, shown with the finding
 		std::string match = "call";           // banned-api: "call" (only calls) or "identifier" (any use of the name)
+		std::vector<std::string> sources;     // pr tests-touched: globs of the source files
+		std::vector<std::string> tests;       // pr tests-touched: globs of the test files
 		RuleSource source = RuleSource::Default;   // the layer it came from (not the "source" of the file: that is citation)
 		RuleCitation citation;        // "source" in the file: the team document and section the rule enforces
 	};
@@ -60,14 +65,17 @@ namespace redsquirrel
 		std::vector<std::string> notes;     // files that could not be read, rules left out, loosening that was ignored
 
 		const Rule* Find(const std::string& id) const;
-		// The ids of the enabled rules at or below a level; what the engine runs. Same order as rules.
+		// The ids of the enabled code rules at or below a level; what the engine runs. Same order as rules. The pr rules are
+		// not in it: CheckPullRequest runs those.
 		std::vector<std::string> ChecksUpTo(int level) const;
 		// The limit of a static check (long-function ...), or fallback when the rule has none.
 		int LimitOf(const std::string& checkId, int fallback) const;
 	};
 
-	const char* RuleKindName(RuleKind kind);       // "static", "pattern", "naming", "include", "banned-api", "file-header"
+	const char* RuleKindName(RuleKind kind);       // "static", "pattern", "naming", "include", "banned-api", "file-header", "pr"
 	const char* RuleSourceName(RuleSource source); // "default", "team", "personal"
+	// The checks a pr rule can name: commit-subject, subject-length, work-item, pr-description, tests-touched, branch-name, diff-content.
+	const std::vector<std::string>& PrCheckIds();
 
 	// Today's catalogue as rules, with the limits the engine always used. Nothing else changes without a rules file.
 	RuleSet DefaultRules();

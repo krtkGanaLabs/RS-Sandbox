@@ -8,7 +8,7 @@
 
 namespace redsquirrel
 {
-	// rs [--repo <folder>] [--data <folder>] [--json] [--no-index] <command> [value ...] [name=value ...]
+	// rs [--repo <folder> | -C <folder>] [--data <folder>] [--json] [--no-index] <command> [value ...] [name=value ...]
 	struct CliOptions
 	{
 		std::filesystem::path repository;   // default: the current folder
