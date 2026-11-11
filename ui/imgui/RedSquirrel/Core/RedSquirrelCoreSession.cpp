@@ -10,6 +10,7 @@
 #endif
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelGitWorkspace.h"
+#include "RedSquirrelReplayCommands.h"
 #include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelCapabilities.h"
@@ -90,6 +91,7 @@ namespace redsquirrel
 			const std::shared_ptr<const QuickModel> quick = holder->Get();   // the quick model words it, else the template
 			return quick ? quick->CommitMessage(summary, files) : CommitMessage(summary, files);
 		});
+		AddReplayCommands(*commands, root, dataFolder / "UserData");   // the Update branch page's steps, for the Replay branch flows
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddStoryCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence });   // a branch against its story
 		AddStaticCommands(*commands, root, dataFolder / "Reports" / ToUtf8(root.filename()));   // the static checks, for flows
@@ -148,6 +150,7 @@ namespace redsquirrel
 		// What Tool steps of a flow may run, never offered to a model: every read-only command of this repository, and
 		// the few changes a flow makes after a person approved (a step that changes refuses to run before an approval).
 		std::vector<std::string> flowTools = { "apply_diff", "create_branch", "import_page", "remember", "handoff_save" };
+		flowTools.insert(flowTools.end(), ReplayWriteCommandNames().begin(), ReplayWriteCommandNames().end());   // the Replay branch flows, after an approval
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		flowTools.push_back("test_run");   // a test suite's flow runs it after the person approved in the flow
 #endif

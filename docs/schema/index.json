@@ -124,6 +124,16 @@
 			]
 		},
 		{
+			"name": "replay",
+			"file": "replay.schema.json",
+			"id": "rs-schema/replay.schema.json",
+			"description": "How Update branch replays a branch onto the latest main branch: names, conflict rules, build and test",
+			"usedBy": [
+				"<repository>/.redsquirrel/replay.json",
+				"UserData/replay.json"
+			]
+		},
+		{
 			"name": "flow",
 			"file": "flow.xsd",
 			"id": "rs-schema/flow.xsd",

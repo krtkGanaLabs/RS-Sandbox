@@ -4,7 +4,9 @@
 #include <sstream>
 
 #include "RedSquirrelBranchReplay.h"
+#include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelProcess.h"
+#include "RedSquirrelReplayCommands.h"
 
 using namespace redsquirrel;
 
@@ -140,7 +142,7 @@ TEST_F(BranchReplayTest, CommitsAlreadyInMasterAreSuggestedAndEmptyPicksAreSkipp
 	CommitIn("work", "c.txt", "c mine\n", "feat(c): change c for the panel");
 	CommitIn("work", "a.txt", "one\ntwo\nthree\nfour\n", "feat(a): add four");
 	// The first one exactly (the same patch), the second one squashed with other work under another subject.
-	CommitIn("origin", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("origin", "b.txt", "b mine\n", "feat(b): change b, picked on master");   // the same patch, another commit
 	WriteIn("origin", "c.txt", "c mine\n");
 	WriteIn("origin", "d.txt", "other work\n");
 	GitIn("origin", { "add", "." });
@@ -375,4 +377,32 @@ TEST(RedSquirrelBranchReplay, NamesGlobsSetupAndSteps)
 	EXPECT_NE(full.find("cmake --build out"), std::string::npos);
 	EXPECT_NE(full.find("- [ ] Run the machine test"), std::string::npos);
 	EXPECT_NE(full.find("`*.g.cs`"), std::string::npos);
+}
+
+TEST_F(BranchReplayTest, TheCommandsRunTheStepsAndNeverPush)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("work", "c.txt", "c mine\n", "feat(c): change c");
+	CommitIn("origin", "b.txt", "b mine\n", "feat(b): change b, picked on master");   // the same patch, another commit
+	CommandRegistry registry({ "repo", Work() }, nullptr);
+	AddReplayCommands(registry, Work(), folder / "UserData");
+	const CommandCaller person{ "ui", CommandTier::Approve, {}, {} };
+	const CommandCaller model{ "mcp:claude", CommandTier::Navigate, {}, {} };
+	EXPECT_EQ(registry.Find("replay_backup")->tier, CommandTier::Approve);
+	EXPECT_FALSE(registry.Run("replay_backup", Json::object(), model).error.empty());   // a model cannot write
+	EXPECT_EQ(registry.Run("replay_check", Json::object(), model).error, "");
+	EXPECT_EQ(registry.Run("replay_fetch", Json::object(), person).error, "");
+	EXPECT_EQ(registry.Run("replay_backup", Json::object(), person).error, "");
+	const CommandResult plan = registry.Run("replay_plan", Json::object(), model);
+	ASSERT_EQ(plan.error, "");
+	EXPECT_NE(plan.text.find("already in master (certain)"), std::string::npos) << plan.text;
+	EXPECT_NE(plan.text.find("Suggested to skip: "), std::string::npos);
+	EXPECT_FALSE(registry.Run("replay_start", { { "skip", "zzzz" } }, person).error.empty());
+	EXPECT_EQ(registry.Run("replay_start", { { "skip", "suggested" } }, person).error, "");
+	EXPECT_EQ(registry.Run("replay_pick", Json::object(), person).error, "");
+	EXPECT_NE(registry.Run("replay_verify", Json::object(), model).text.find("Clean"), std::string::npos);
+	EXPECT_NE(registry.Run("replay_push_command", Json::object(), model).text.find("git push -u origin feature-replay"), std::string::npos);
+	EXPECT_NE(registry.Run("replay_steps", { { "with_setup", true } }, model).text.find("## Setup"), std::string::npos);
+	EXPECT_EQ(registry.Find("replay_push"), nullptr);   // there is no command that pushes
+	EXPECT_EQ(GitIn("origin", { "branch", "--list", "feature-replay" }), "");
 }

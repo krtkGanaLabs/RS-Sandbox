@@ -677,11 +677,45 @@ namespace redsquirrel
 </xs:schema>
 )rs";
 
+		const char* const kReplaySchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/replay.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel branch replay setup",
+	"description": "<repository>/.redsquirrel/replay.json (the team's) or one entry of UserData/replay.json under repositories.<folder> or repositories.default (yours). How Update branch replays a branch onto the latest main branch. Every field is optional; a field left out keeps its default.",
+	"type": "object",
+	"required": [],
+	"properties": {
+		"$schema": { "const": "rs-schema/replay.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"remote": { "type": "string", "default": "origin" },
+		"mainBranch": { "type": "string", "default": "master" },
+		"backupPattern": { "type": "string", "default": "backup/<branch>-<date>", "description": "<branch> is the branch, <date> today as YYYY-MM-DD." },
+		"newBranchPattern": { "type": "string", "default": "<branch>-replay" },
+		"conflictRules": {
+			"type": "array",
+			"description": "The first rule whose glob matches a conflicted file proposes its side; the person still confirms.",
+			"items": {
+				"type": "object",
+				"required": ["glob", "take"],
+				"properties": {
+					"glob": { "type": "string", "description": "* within a folder, ** over folders, ? one character; without a '/' it matches the file name anywhere." },
+					"take": { "enum": ["master", "mine"] }
+				}
+			}
+		},
+		"build": { "type": "array", "items": { "type": "string" }, "description": "The program, then each argument; never a shell line." },
+		"test": { "type": "array", "items": { "type": "string" }, "description": "The program, then each argument; never a shell line." },
+		"checklist": { "type": "array", "items": { "type": "string" }, "description": "What to look at before pushing." },
+		"repositories": { "type": "object", "description": "UserData/replay.json only: a setup per repository folder ('/'), or default.", "additionalProperties": { "type": "object" } }
+	}
+})rs";
+
 		struct Embedded { const char* kind; const char* text; };
 		const Embedded kEmbedded[] = {
 			{ "settings", kSettingsSchema }, { "sessions", kSessionsSchema }, { "prompts", kPromptsSchema }, { "pr-checks", kPrChecksSchema },
 			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
-			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "pr-checklist", kPrChecklistSchema }, { "baseline", kBaselineSchema }, { "flow", kFlowXsd },
+			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "pr-checklist", kPrChecklistSchema }, { "baseline", kBaselineSchema }, { "replay", kReplaySchema }, { "flow", kFlowXsd },
 			{ "flow-presets", kFlowPresetsSchema }, { "flow-feedback", kFlowFeedbackSchema },
 		};
 
@@ -764,6 +798,8 @@ namespace redsquirrel
 			{ "pr-checklist", "pr-checklist.schema.json", "The review checklist per pull request: each guideline card open, ok or not ok, with a note",
 				{ "UserData/pr-checklist.json" } },
 			{ "baseline", "baseline.schema.json", "A whole-repository static run kept per branch to tell new findings from old ones", { "Reports/<repository>/baseline/<branch>.json" } },
+			{ "replay", "replay.schema.json", "How Update branch replays a branch onto the latest main branch: names, conflict rules, build and test",
+				{ "<repository>/.redsquirrel/replay.json", "UserData/replay.json" } },
 			{ "flow", "flow.xsd", "A flow file: <APACE FileType=\"RedSquirrelFlow\"> with its nodes, links and settings (XML Schema)",
 				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
 			{ "flow-presets", "flow-presets.schema.json", "The flow presets by section, each a flow file next to the index",

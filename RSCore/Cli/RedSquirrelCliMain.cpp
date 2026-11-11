@@ -41,6 +41,7 @@
 #include "RedSquirrelContextSeed.h"
 #include "RedSquirrelEval.h"
 #include "RedSquirrelGitCommands.h"
+#include "RedSquirrelReplayCommands.h"
 #include "RedSquirrelHostSetup.h"
 #include "RedSquirrelMemoryCommands.h"
 #include "RedSquirrelSeal.h"
@@ -528,6 +529,7 @@ int main(int argc, char** argv)
 		CommandRegistry registry({ repository.id, root }, activity);
 		AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, root, core.Settings().retrieval.chunkContextLines });
 		AddGitCommands(registry, root);
+		AddReplayCommands(registry, root, dataFolder / "UserData");   // the branch replay; the terminal runs its reading steps
 		AddAskCommand(registry, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddStoryCommands(registry, { core.GetDatabase(), repository.id, root, core.Settings().retrieval.minEdgeConfidence });   // a branch against its story
