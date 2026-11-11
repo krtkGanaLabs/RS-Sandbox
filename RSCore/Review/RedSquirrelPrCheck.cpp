@@ -24,6 +24,9 @@ namespace redsquirrel
 		constexpr const char* kDefaultWorkItem = R"((^|[^A-Za-z0-9&])(AB)?#[0-9]+)";
 		constexpr int kDefaultSubjectLength = 72;
 		constexpr std::size_t kLongestDiffLine = 2000;   // generated and minified lines are not searched
+		constexpr std::size_t kLongestText = 2000;       // a subject, body or branch is searched in its first 2000 characters
+		constexpr int kMostCommits = 1000;
+		constexpr std::size_t kLargestDiff = 8u * 1024u * 1024u;
 
 		// What a diff must not add when the rule lists nothing itself. Named, so a finding never repeats the text it found.
 		struct KnownSecret
@@ -55,17 +58,78 @@ namespace redsquirrel
 			}
 		}
 
-		// A regex that fails on its input (too long, too complex) counts as no match.
+		// A regex that fails on its input (too complex) counts as no match; std::regex recurses, so long texts are cut first.
 		bool Finds(const std::regex& expression, const std::string& text)
 		{
 			try
 			{
+				if (text.size() > kLongestText)
+					return std::regex_search(text.substr(0, kLongestText), expression);
 				return std::regex_search(text, expression);
 			}
 			catch (const std::regex_error&)
 			{
 				return false;
 			}
+			catch (const std::exception&)
+			{
+				return false;
+			}
+		}
+
+		// The label of the first known secret the text has, or empty.
+		std::string SecretIn(const std::string& text)
+		{
+			static const std::vector<std::pair<std::string, std::shared_ptr<const std::regex>>> compiled = []
+			{
+				std::vector<std::pair<std::string, std::shared_ptr<const std::regex>>> made;
+				for (const KnownSecret& secret : KnownSecrets())
+					made.emplace_back(secret.label, Compile(secret.pattern, true));
+				return made;
+			}();
+			for (const auto& [label, expression] : compiled)
+				if (expression && Finds(*expression, text))
+					return label;
+			return std::string();
+		}
+
+		// A subject as a finding shows it: hidden when it looks like it holds a secret.
+		std::string ShownSubject(const std::string& subject)
+		{
+			const std::string secret = SecretIn(subject);
+			return (secret.empty() ? "\"" + subject.substr(0, 200) + "\"" : "(hidden: it looks like it has " + secret + ")");
+		}
+
+		// A path as git writes it: "a/x y.cpp" or quoted with C escapes, "\"a/caf\\303\\251.cpp\"", maybe with a tab after it.
+		std::string GitPath(std::string text)
+		{
+			const std::size_t tab = text.find('\t');
+			if (tab != std::string::npos && (text.empty() || text[0] != '"'))
+				text.erase(tab);
+			if (text.size() >= 2 && text.front() == '"')
+			{
+				std::string out;
+				for (std::size_t index = 1; index < text.size() && text[index] != '"'; ++index)
+				{
+					if (text[index] != '\\' || index + 1 >= text.size())
+					{
+						out += text[index];
+						continue;
+					}
+					const char code = text[++index];
+					if (code >= '0' && code <= '7' && index + 2 < text.size())
+					{
+						out += static_cast<char>(((code - '0') << 6) | ((text[index + 1] - '0') << 3) | (text[index + 2] - '0'));
+						index += 2;
+					}
+					else
+						out += code == 't' ? '\t' : code == 'n' ? '\n' : code;
+				}
+				text = out;
+			}
+			if (text.rfind("a/", 0) == 0 || text.rfind("b/", 0) == 0)
+				text.erase(0, 2);
+			return (text == "/dev/null" || text == "dev/null" ? std::string() : text);
 		}
 
 		int CodePoints(const std::string& text)
@@ -180,13 +244,7 @@ namespace redsquirrel
 					continue;
 				}
 				if (text.rfind("+++ ", 0) == 0)
-				{
-					path = text.substr(4);
-					if (path.rfind("b/", 0) == 0)
-						path.erase(0, 2);
-					if (path == "/dev/null")
-						path.clear();
-				}
+					path = GitPath(text.substr(4));
 				else if (text.rfind("@@ ", 0) == 0)
 				{
 					int start = 0;
@@ -216,17 +274,58 @@ namespace redsquirrel
 	{
 		std::vector<std::string> paths;
 		std::istringstream stream(diff);
+		std::string fromHeader;   // diff --git a/<old> b/<new>, for a file without ---/+++ lines (binary, mode only)
+		std::string oldPath;
+		std::string newPath;
+		const auto finish = [&]
+		{
+			const std::string path = !newPath.empty() ? newPath : !oldPath.empty() ? oldPath : fromHeader;
+			if (!path.empty())
+				paths.push_back(path);
+			fromHeader.clear();
+			oldPath.clear();
+			newPath.clear();
+		};
+		bool inFile = false;
+		int oldLeft = 0;
+		int newLeft = 0;
 		for (std::string text; std::getline(stream, text);)
 		{
-			if (text.rfind("diff --git ", 0) != 0)
-				continue;
 			if (!text.empty() && text.back() == '\r')
 				text.pop_back();
-			// diff --git a/<old> b/<new>: the new name; a deleted file keeps its name on both sides.
-			const std::size_t newSide = text.rfind(" b/");
-			if (newSide != std::string::npos)
-				paths.push_back(text.substr(newSide + 3));
+			if (oldLeft > 0 || newLeft > 0)
+			{
+				const char kind = text.empty() ? ' ' : text[0];
+				oldLeft -= kind == '+' || kind == '\\' ? 0 : 1;
+				newLeft -= kind == '-' || kind == '\\' ? 0 : 1;
+				continue;
+			}
+			if (text.rfind("diff --git ", 0) == 0)
+			{
+				if (inFile)
+					finish();
+				inFile = true;
+				const std::size_t newSide = text.rfind(" b/");
+				fromHeader = text.find('"') == std::string::npos && newSide != std::string::npos ? text.substr(newSide + 3) : std::string();
+				if (text.find('"') != std::string::npos)
+				{
+					const std::size_t quote = text.rfind(" \"b/");
+					fromHeader = quote != std::string::npos ? GitPath(text.substr(quote + 1)) : std::string();
+				}
+			}
+			else if (text.rfind("--- ", 0) == 0)
+				oldPath = GitPath(text.substr(4));
+			else if (text.rfind("+++ ", 0) == 0)
+				newPath = GitPath(text.substr(4));
+			else if (text.rfind("@@ ", 0) == 0)
+			{
+				int start = 0;
+				HunkSide(text, '-', start, oldLeft);
+				HunkSide(text, '+', start, newLeft);
+			}
 		}
+		if (inFile)
+			finish();
 		std::sort(paths.begin(), paths.end());
 		paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
 		return paths;
@@ -242,7 +341,7 @@ namespace redsquirrel
 	}
 
 	std::vector<StaticFinding> CheckPullRequest(const PrData& prData, const std::vector<PrCommit>& commits, const std::string& diff, const RuleSet& rules,
-		const std::string& branch, int level, std::vector<std::string>* notes)
+		const std::string& branch, int level, std::vector<std::string>* notes, const std::vector<std::string>* changedPaths)
 	{
 		std::vector<StaticFinding> findings;
 		const std::string branchName = !prData.sourceBranch.empty() ? prData.sourceBranch : branch;
@@ -268,7 +367,7 @@ namespace redsquirrel
 				const std::shared_ptr<const std::regex> expression = Compile(rule.pattern.empty() ? kDefaultSubject : rule.pattern);
 				for (const PrCommit& commit : commits)
 					if (expression && !Finds(*expression, commit.subject))
-						add("", 0, "commit " + ShortHash(commit.hash), "The subject \"" + commit.subject + "\" does not follow the commit format.");
+						add("", 0, "commit " + ShortHash(commit.hash), "The subject " + ShownSubject(commit.subject) + " does not follow the commit format.");
 			}
 			else if (check == "subject-length")
 			{
@@ -311,7 +410,7 @@ namespace redsquirrel
 					"**/*_test.cpp", "**/test_*.cpp" } : rule.tests;
 				std::vector<std::string> changedSources;
 				bool testsChanged = false;
-				for (const std::string& path : DiffPaths(diff))
+				for (const std::string& path : changedPaths != nullptr ? *changedPaths : DiffPaths(diff))
 				{
 					if (MatchesAny(path, tests))
 						testsChanged = true;
@@ -478,17 +577,48 @@ namespace redsquirrel
 			return result;
 		}
 		bool ok = false;
-		result.commits = ParseGitLog(Git(root, { "log", "--no-merges", "--reverse", "--format=%H%x1f%s%x1f%b%x1e", result.base + ".." + result.head }, ok));
+		// "--" ends the revisions: nothing after it is read as an option or a ref.
+		result.commits = ParseGitLog(Git(root, { "log", "--no-merges", "--max-count=" + std::to_string(kMostCommits), "--format=%H%x1f%s%x1f%b%x1e",
+			result.base + ".." + result.head, "--" }, ok));
 		if (!ok)
 		{
 			result.error = "git log failed for " + result.base + ".." + result.head;
 			return result;
 		}
-		result.diff = Git(root, { "diff", "--no-color", "--no-ext-diff", "-U0", result.base + "..." + result.head }, ok);
+		std::reverse(result.commits.begin(), result.commits.end());   // oldest first; the newest are the ones kept when there are too many
+		if (static_cast<int>(result.commits.size()) >= kMostCommits)
+			result.notes.push_back("Only the newest " + std::to_string(kMostCommits) + " commits of " + result.base + ".." + result.head + " were checked.");
+		// Fixed prefixes and no converters: diff.noprefix, diff.mnemonicPrefix or a textconv in the person's config must not
+		// change what is parsed.
+		const std::vector<std::string> plain = { "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/" };
+		std::vector<std::string> arguments = { "diff" };
+		arguments.insert(arguments.end(), plain.begin(), plain.end());
+		arguments.insert(arguments.end(), { "-U0", result.base + "..." + result.head, "--" });
+		result.diff = Git(root, arguments, ok);
 		if (!ok)
+		{
 			result.error = "git diff failed for " + result.base + "..." + result.head;
-		std::string branch = Trimmed(Git(root, { "rev-parse", "--abbrev-ref", result.head }, ok));
-		result.branch = ok && branch != "HEAD" ? branch : std::string();
+			return result;
+		}
+		if (result.diff.size() > kLargestDiff)
+		{
+			const std::size_t cut = result.diff.rfind('\n', kLargestDiff);
+			result.diff.resize(cut == std::string::npos ? kLargestDiff : cut + 1);
+			result.notes.push_back("The diff is larger than " + std::to_string(kLargestDiff / (1024 * 1024)) + " MB; only its start was checked for content.");
+		}
+		const std::string names = Git(root, { "diff", "--no-color", "--name-only", "-z", "--no-renames", result.base + "..." + result.head, "--" }, ok);
+		for (std::size_t start = 0; ok && start < names.size();)
+		{
+			const std::size_t end = names.find('\0', start);
+			const std::string path = names.substr(start, end == std::string::npos ? std::string::npos : end - start);
+			if (!path.empty())
+				result.paths.push_back(path);
+			start = end == std::string::npos ? names.size() : end + 1;
+		}
+		std::sort(result.paths.begin(), result.paths.end());
+		// The branch name only for a local branch: a remote ref or a commit has none to check.
+		const std::string full = Trimmed(Git(root, { "rev-parse", "--symbolic-full-name", result.head }, ok));
+		result.branch = ok && full.rfind("refs/heads/", 0) == 0 ? full.substr(11) : std::string();
 		return result;
 	}
 }

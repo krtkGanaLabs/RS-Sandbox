@@ -42,16 +42,21 @@ namespace redsquirrel
 		std::string body;
 	};
 
-	// branch: the branch checked by branch-name and work-item when prData has no source branch.
+	// branch: the branch checked by branch-name and work-item when prData has no source branch (empty: branch-name is not
+	// checked). changedPaths: the paths the change touches (PrGitRange::paths); null: read from the diff.
+	// A subject is searched in its first 2000 characters; a subject that looks like it holds a secret is not shown.
 	std::vector<StaticFinding> CheckPullRequest(const PrData& prData, const std::vector<PrCommit>& commits, const std::string& diff, const RuleSet& rules,
-		const std::string& branch = std::string(), int level = 3, std::vector<std::string>* notes = nullptr);
+		const std::string& branch = std::string(), int level = 3, std::vector<std::string>* notes = nullptr,
+		const std::vector<std::string>* changedPaths = nullptr);
 
 	// The enabled pr rules at or below the level, in rule order.
 	std::vector<std::string> PrChecksUpTo(const RuleSet& rules, int level = 3);
 	// The findings as a run, so every static report (Markdown, HTML, SARIF, JUnit, CSV, JSON) can show them.
 	StaticRun PrCheckRun(const std::string& scope, const std::vector<StaticFinding>& findings, const RuleSet& rules, int level = 3);
 
-	// From git alone: the commits of base..head (no merges, oldest first), the diff of base...head and head's branch name.
+	// From git alone: the commits of base..head (no merges, oldest first, at most the newest 1000), the diff of base...head
+	// (fixed a/ b/ prefixes, no textconv, at most 8 MB), the paths it touches and head's local branch name (empty when head
+	// is a remote ref or a commit). What was cut is said in notes.
 	struct PrGitRange
 	{
 		std::string base;
@@ -59,6 +64,8 @@ namespace redsquirrel
 		std::string branch;
 		std::vector<PrCommit> commits;
 		std::string diff;
+		std::vector<std::string> paths;   // git diff --name-only -z
+		std::vector<std::string> notes;
 		std::string error;    // empty: read
 	};
 	// "base..head", "base...head", "base" (base..HEAD) or empty (the first of origin/HEAD, origin/main, origin/master, main,

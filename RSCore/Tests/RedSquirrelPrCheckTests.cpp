@@ -240,3 +240,86 @@ TEST(PrCheck, TheCommandLineTakesDashC)
 	EXPECT_EQ(options.command, "prcheck");
 	EXPECT_EQ(options.values, std::vector<std::string>{ "main..HEAD" });
 }
+
+TEST(PrCheck, QuotedPathsTabsAndBinaryFilesAreRead)
+{
+	const std::string diff =
+		"diff --git \"a/src/caf\\303\\251 x.cpp\" \"b/src/caf\\303\\251 x.cpp\"\n"
+		"--- \"a/src/caf\\303\\251 x.cpp\"\n"
+		"+++ \"b/src/caf\\303\\251 x.cpp\"\n"
+		"@@ -0,0 +1 @@\n"
+		"+const char* token = \"abcdefgh123\";\n"
+		"diff --git a/docs/with space.md b/docs/with space.md\n"
+		"--- a/docs/with space.md\t\n"
+		"+++ b/docs/with space.md\t\n"
+		"@@ -1 +1 @@\n"
+		"-old\n"
+		"+new\n"
+		"diff --git a/img/logo.png b/img/logo.png\n"
+		"Binary files a/img/logo.png and b/img/logo.png differ\n"
+		"diff --git a/old.cpp b/old.cpp\n"
+		"deleted file mode 100644\n"
+		"--- a/old.cpp\n"
+		"+++ /dev/null\n"
+		"@@ -1 +0,0 @@\n"
+		"-int gone;\n";
+	EXPECT_EQ(DiffPaths(diff), (std::vector<std::string>{ "docs/with space.md", "img/logo.png", "old.cpp", "src/caf\xC3\xA9 x.cpp" }));
+	const RuleSet set = With(R"({ "rules": [ { "id": "diff-content", "kind": "pr" } ] })");
+	const std::vector<StaticFinding> found = CheckPullRequest({}, {}, diff, set);
+	ASSERT_EQ(found.size(), 1u);
+	EXPECT_EQ(found[0].path, "src/caf\xC3\xA9 x.cpp");
+	EXPECT_EQ(found[0].line, 1);
+}
+
+TEST(PrCheck, SubjectsWithSecretsAreHiddenAndLongTextsAreCut)
+{
+	const RuleSet set = With(R"({ "rules": [ { "id": "commit-subject", "kind": "pr" }, { "id": "work-item", "kind": "pr" } ] })");
+	const std::vector<PrCommit> commits = { { "5555555", "set password = \"hunter2hunter2\" for the demo", "" },
+		{ "6666666", std::string(200000, 'a'), std::string(200000, '#') } };
+	const std::vector<StaticFinding> found = Of(CheckPullRequest({}, commits, "", set, "feature/x"), "commit-subject");
+	ASSERT_EQ(found.size(), 2u);
+	EXPECT_EQ(found[0].message.find("hunter2"), std::string::npos);
+	EXPECT_NE(found[0].message.find("hidden"), std::string::npos);
+	EXPECT_LT(found[1].message.size(), 400u);   // a long subject is shortened in the finding
+}
+
+TEST(PrCheck, GitSettingsDoNotChangeWhatIsReadAndOnlyLocalBranchesAreNamed)
+{
+	const std::filesystem::path repo = TestRepo();
+	Git(repo, { "init", "-q", "-b", "main" });
+	Git(repo, { "config", "user.name", "Example" });
+	Git(repo, { "config", "user.email", "example@example.invalid" });
+	Git(repo, { "config", "diff.noprefix", "true" });
+	Git(repo, { "config", "diff.mnemonicPrefix", "true" });
+	Git(repo, { "config", "color.diff", "always" });
+	std::ofstream(repo / "src" / "a.cpp", std::ios::binary) << "int a = 1;\n";
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "chore(repo): start" });
+	Git(repo, { "checkout", "-q", "-b", "Feature_Bad" });
+	std::ofstream(repo / "src" / "b c.cpp", std::ios::binary) << "const char* token = \"abcdefgh123\";\n";
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "feat(repo): add b" });
+	const PrGitRange range = ReadGitRange(repo, "main..HEAD");
+	ASSERT_EQ(range.error, "");
+	EXPECT_EQ(range.paths, std::vector<std::string>{ "src/b c.cpp" });
+	EXPECT_EQ(DiffPaths(range.diff), std::vector<std::string>{ "src/b c.cpp" });
+	EXPECT_EQ(range.branch, "Feature_Bad");
+	const RuleSet set = With(R"({ "rules": [ { "id": "diff-content", "kind": "pr" }, { "id": "branch-name", "kind": "pr", "pattern": "^feature/" } ] })");
+	const std::vector<StaticFinding> found = CheckPullRequest({}, range.commits, range.diff, set, range.branch, 3, nullptr, &range.paths);
+	ASSERT_EQ(Of(found, "diff-content").size(), 1u);
+	EXPECT_EQ(Of(found, "diff-content")[0].path, "src/b c.cpp");
+	EXPECT_EQ(Of(found, "branch-name").size(), 1u);
+	// A commit, not a branch: no branch name to check, and a note says so.
+	bool ok = false;
+	const ProcessResult head = RunProcess("git", { "rev-parse", "HEAD" }, repo);
+	ok = head.Succeeded();
+	ASSERT_TRUE(ok);
+	std::string hash = head.output.substr(0, 40);
+	const PrGitRange detached = ReadGitRange(repo, "main.." + hash);
+	ASSERT_EQ(detached.error, "");
+	EXPECT_EQ(detached.branch, "");
+	std::vector<std::string> notes;
+	EXPECT_TRUE(Of(CheckPullRequest({}, detached.commits, detached.diff, set, detached.branch, 3, &notes), "branch-name").empty());
+	EXPECT_FALSE(notes.empty());
+	std::filesystem::remove_all(repo);
+}

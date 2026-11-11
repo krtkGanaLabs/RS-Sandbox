@@ -151,7 +151,8 @@ namespace redsquirrel
 				const RuleSet rules = CommandRules(sources.root);
 				const int level = arguments["level"].get<int>();
 				std::vector<std::string> notes = rules.notes;
-				const std::vector<StaticFinding> findings = CheckPullRequest(prData, range.commits, range.diff, rules, range.branch, level, &notes);
+				notes.insert(notes.end(), range.notes.begin(), range.notes.end());
+				const std::vector<StaticFinding> findings = CheckPullRequest(prData, range.commits, range.diff, rules, range.branch, level, &notes, &range.paths);
 				StaticRun run = PrCheckRun("Pull request checks " + range.base + ".." + range.head, findings, rules, level);
 				run.root = ToUtf8(sources.root);
 				run.started = Now();
