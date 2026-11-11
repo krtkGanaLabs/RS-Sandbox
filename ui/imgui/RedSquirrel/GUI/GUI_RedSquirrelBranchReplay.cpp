@@ -1,6 +1,8 @@
 #include "GUI_RedSquirrelBranchReplay.h"
 
 #include <algorithm>
+#include <cctype>
+#include <iterator>
 #include <chrono>
 #include <cstring>
 #include <fstream>
@@ -66,7 +68,11 @@ namespace redsquirrel
 		if (folder == root)
 			return;
 		root = folder;
-		shared = std::make_shared<Shared>();   // a step of the old repository writes into its own copy
+		// One state per repository (A, B, then A again finds A's), so a step still running for one is never doubled.
+		std::shared_ptr<Shared>& kept = sharedByRoot[folder];
+		if (!kept)
+			kept = std::make_shared<Shared>();
+		shared = kept;
 		choice.clear();
 		choiceFrom = 0;
 		sides.clear();
@@ -115,7 +121,8 @@ namespace redsquirrel
 			std::string problem;
 			ReplaySetup setup = ReadReplaySetup(folder, UserDataFolder(), problem);
 			BranchReplay replay(folder, setup);
-			local.setup = setup;
+			replay.SetCancel([&context] { return context.Cancelled(); });   // Stop in Activity ends a fetch, or the picks between groups
+			local.setup = replay.Setup();   // frozen at the backup while a replay is under way
 			local.setupProblem = problem;
 			work(replay, local);
 			// The view follows the repository, whatever the step did.
@@ -222,12 +229,15 @@ namespace redsquirrel
 				verifyWhenDone(replay, view);
 			});
 		}
-		else if (operation == "resolve" || operation == "mark")
+		else if (operation == "resolve" || operation == "mark" || operation == "mark_anyway")
 		{
+			const bool marking = operation != "resolve";
+			const bool anyway = operation == "mark_anyway";
 			const std::size_t equals = argument.rfind('=');
-			const std::string path = operation == "mark" || equals == std::string::npos ? argument : argument.substr(0, equals);
-			const std::string take = operation == "mark" || equals == std::string::npos ? std::string() : argument.substr(equals + 1);
-			Launch("resolve " + path, ReplayStep::Pick, [path, take](BranchReplay& replay, View& view)
+			const std::string path = marking || equals == std::string::npos ? argument : argument.substr(0, equals);
+			const std::string take = marking || equals == std::string::npos ? std::string() : argument.substr(equals + 1);
+			confirmAnyway.clear();
+			Launch("resolve " + path, ReplayStep::Pick, [path, take, anyway](BranchReplay& replay, View& view)
 			{
 				ReplayResult result;
 				if (!take.empty())
@@ -240,8 +250,16 @@ namespace redsquirrel
 						view.outcomeOk = false;
 						return;
 					}
+					if (take == "both")
+					{
+						// Both sides are in the file now; the person checks the order and marks it resolved.
+						view.fileResults[path] = result;
+						view.outcome = Outcome(result);
+						view.outcomeOk = true;
+						return;
+					}
 				}
-				ReplayResult marked = replay.MarkResolved(path);
+				ReplayResult marked = replay.MarkResolved(path, anyway);
 				marked.commands.insert(marked.commands.begin(), result.commands.begin(), result.commands.end());
 				if (marked.ok && !result.summary.empty())
 					marked.summary = result.summary + "; marked resolved";
@@ -698,16 +716,39 @@ namespace redsquirrel
 				}
 				if (ChipButton(theme, ICON_FA_PEN_TO_SQUARE " Open in editor"))
 				{
+					// The file opens in the program that edits it; a file Windows would run (a script, a program, a link) is not opened.
+					const std::filesystem::path path = root / std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(file.path.data()), file.path.size()));
+					std::string extension = path.extension().string();
+					std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+					static const char* const runnable[] = { ".bat", ".cmd", ".exe", ".com", ".lnk", ".js", ".jse", ".vbs", ".vbe", ".wsf", ".wsh", ".ps1", ".psm1",
+						".msi", ".scr", ".hta", ".cpl", ".reg", ".url", ".pif", ".application", ".appref-ms" };
 					std::string error;
-					if (!OpenWithSystem(root / file.path, error))
+					if (std::find(std::begin(runnable), std::end(runnable), extension) != std::end(runnable))
+						notice = file.path + " would run, not open: open it in your editor yourself";
+					else if (!OpenWithSystem(path, error))
 						notice = error;
 				}
 				static const char* const sideNames[] = { "master", "mine", "both" };
-				if (ImGui::Button((std::string(ICON_FA_CIRCLE_CHECK " Confirm and mark resolved##") + file.path).c_str()))
+				if (ImGui::Button((std::string(ICON_FA_CIRCLE_CHECK) + (side == 2 ? " Confirm keep both##" : " Confirm and mark resolved##") + file.path).c_str()))
 					Do("resolve", file.path + "=" + sideNames[side]);
 				ImGui::SameLine();
 				if (ChipButton(theme, "Mark resolved (edited)"))
 					Do("mark", file.path);
+				ImGui::SameLine();
+				if (confirmAnyway != file.path)
+				{
+					if (ChipButton(theme, "Mark resolved anyway"))
+						confirmAnyway = file.path;
+				}
+				else
+				{
+					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Mark %s resolved although it may still have conflict markers?", file.path.c_str());
+					if (ImGui::Button("Confirm mark anyway"))
+						Do("mark_anyway", file.path);
+					ImGui::SameLine();
+					if (ChipButton(theme, "Not yet"))
+						confirmAnyway.clear();
+				}
 				if (const auto found = view.fileResults.find(file.path); found != view.fileResults.end() && !found->second.ok)
 					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", found->second.problem.c_str());
 			}
@@ -769,6 +810,13 @@ namespace redsquirrel
 			view.state.newBranch.empty() ? "nothing" : view.state.newBranch.c_str(), view.state.backupBranch.c_str());
 		if (ImGui::Button("Confirm abort"))
 			Do("abort", std::string());
+		if (!view.outcomeOk)
+		{
+			// Abort could not finish (the backup moved, a checkout failed): forgetting the replay clears it, the branches stay.
+			ImGui::SameLine();
+			if (ChipButton(theme, "Forget this replay"))
+				Do("forget", std::string());
+		}
 		ImGui::SameLine();
 		if (ChipButton(theme, "Keep going"))
 			confirmAbort = false;
@@ -814,8 +862,7 @@ namespace redsquirrel
 			if (ImGui::Button("Confirm backup"))
 			{
 				// The suggested name may be taken by an earlier backup today: then the engine numbers it (-2, -3 ...).
-				const BranchReplay names(std::filesystem::path(), view.setup);
-				const std::string suggested = names.SuggestedBackupName(view.state.Active() ? view.state.originalBranch : branchShown);
+				const std::string suggested = BranchReplay::BackupNameFor(view.setup, view.state.Active() ? view.state.originalBranch : branchShown);
 				Do("backup", backupName == suggested ? std::string() : std::string(backupName));
 			}
 			break;
@@ -973,9 +1020,8 @@ namespace redsquirrel
 		if (namesFor != original || (!view.state.Active() && view.state.backupBranch.empty() && backupName[0] == '\0'))
 		{
 			// The names the setup suggests, editable before their step is confirmed.
-			const BranchReplay names(std::filesystem::path(), view.setup);
-			CopyName(backupName, sizeof(backupName), names.SuggestedBackupName(original));
-			CopyName(newBranchName, sizeof(newBranchName), names.SuggestedNewBranch(original));
+			CopyName(backupName, sizeof(backupName), BranchReplay::BackupNameFor(view.setup, original));
+			CopyName(newBranchName, sizeof(newBranchName), BranchReplay::NewBranchFor(view.setup, original));
 			namesFor = original;
 		}
 

@@ -118,6 +118,8 @@ namespace redsquirrel
 		char newBranchName[160] = {};
 		std::string namesFor;   // the branch the two names were filled for
 		bool confirmAbort = false;
+		std::string confirmAnyway;   // the conflicted file whose Mark resolved anyway waits for its confirm
+		std::map<std::filesystem::path, std::shared_ptr<Shared>> sharedByRoot;
 		std::uint64_t scrolledAt = 0;   // the view's revision the page last scrolled for; after each step it shows the one that waits
 		int scrollFrames = 0;           // frames left to check that the waiting step's end is in view (cards settle their size)
 		int currentStep = -1;   // this frame's first step that waits, runs or has a problem

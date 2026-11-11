@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -130,6 +131,7 @@ namespace redsquirrel
 		bool firstParent = true;
 		bool noMerges = false;
 		std::string confirmDelete;   // the backup branch whose delete waits for its Confirm
+		std::map<std::filesystem::path, std::shared_ptr<Shared>> sharedByRoot;
 		std::string announcedBase;   // the base last given to baseChanged
 		std::vector<TaskId> launched;
 		ImFont* codeFont = nullptr;

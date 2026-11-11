@@ -61,7 +61,11 @@ namespace redsquirrel
 		if (folder == root)
 			return;
 		root = folder;
-		shared = std::make_shared<Shared>();   // a read of the old repository writes into its own copy
+		// One state per repository (A, B, then A again finds A's), so a read still running for one is never doubled.
+		std::shared_ptr<Shared>& kept = sharedByRoot[folder];
+		if (!kept)
+			kept = std::make_shared<Shared>();
+		shared = kept;
 		historyFor.clear();
 		confirmDelete.clear();
 		announcedBase.clear();
@@ -531,8 +535,9 @@ namespace redsquirrel
 					}
 					else
 					{
-						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Delete the local branch %s? Its commits stay reachable only through the reflog.",
-							row.name.c_str());
+						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Delete the local branch %s at %s? %s", row.name.c_str(), row.commit.c_str(),
+							row.unique > 0 ? (std::to_string(row.unique) + (row.unique == 1 ? " commit is" : " commits are") + " on no other branch: after this only the reflog has "
+								+ (row.unique == 1 ? "it." : "them.")).c_str() : row.unique == 0 ? "Every commit of it is on another branch too." : "");
 						if (ImGui::Button("Confirm delete"))
 							ChooseVia(uiCall, "git.branch.delete", { { "name", row.name }, { "confirm", "yes" } }, [&] { ConfirmDelete(row.name); });
 						ImGui::SameLine();
