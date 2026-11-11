@@ -1,0 +1,1014 @@
+#include "GUI_RedSquirrelBranchReplay.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <thread>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelShare.h"
+#include "RedSquirrelUserData.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr ReplayStep kSteps[] = { ReplayStep::Check, ReplayStep::Fetch, ReplayStep::Backup, ReplayStep::List, ReplayStep::Start,
+			ReplayStep::Pick, ReplayStep::Verify, ReplayStep::Push };
+
+		int Index(ReplayStep step)
+		{
+			return static_cast<int>(step);
+		}
+
+		bool TaskActive(TaskId id)
+		{
+			TaskInfo info;
+			return (id != 0 && TaskHub::Instance().Find(id, info) && !IsFinished(info.state));
+		}
+
+		void CopyName(char* into, std::size_t size, const std::string& text)
+		{
+			std::strncpy(into, text.c_str(), size - 1);
+			into[size - 1] = '\0';
+		}
+
+		std::string Outcome(const ReplayResult& result)
+		{
+			if (result.ok)
+				return result.summary;
+			return (result.conflict ? result.problem : "Stopped: " + result.problem);
+		}
+
+		std::string SafeFileName(std::string text)
+		{
+			for (char& character : text)
+				if (!std::isalnum(static_cast<unsigned char>(character)) && character != '-' && character != '_')
+					character = '-';
+			return text;
+		}
+	}
+
+	GUI_RedSquirrelBranchReplay::~GUI_RedSquirrelBranchReplay()
+	{
+		// A step on the hub holds its own copy of the shared state, so it may finish after the page; wait briefly anyway,
+		// so quitting does not cut a git command short.
+		for (int waited = 0; waited < 500 && std::any_of(launched.begin(), launched.end(), [](TaskId id) { return TaskActive(id); }); ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	void GUI_RedSquirrelBranchReplay::SetRoot(const std::filesystem::path& folder)
+	{
+		if (folder == root)
+			return;
+		root = folder;
+		shared = std::make_shared<Shared>();   // a step of the old repository writes into its own copy
+		choice.clear();
+		choiceFrom = 0;
+		sides.clear();
+		namesFor.clear();
+		confirmAbort = false;
+		notice.clear();
+	}
+
+	GUI_RedSquirrelBranchReplay::View GUI_RedSquirrelBranchReplay::Snapshot() const
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		return shared->view;
+	}
+
+	bool GUI_RedSquirrelBranchReplay::Busy() const
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		return !shared->view.busy.empty();
+	}
+
+	std::string GUI_RedSquirrelBranchReplay::LastOutcome() const
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		return shared->view.outcome;
+	}
+
+	void GUI_RedSquirrelBranchReplay::Launch(const std::string& title, ReplayStep step, Work work)
+	{
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (!shared->view.busy.empty())
+				return;
+			shared->view.busy = title;
+			shared->view.busyStep = Index(step);
+			++shared->view.revision;
+		}
+		std::shared_ptr<Shared> state = shared;
+		const std::filesystem::path folder = root;
+		const TaskId id = TaskHub::Instance().Submit("Update branch · " + title, TaskKind::Git, [state, folder, work](TaskContext& context)
+		{
+			View local;
+			{
+				std::lock_guard<std::mutex> lock(state->mutex);
+				local = state->view;
+			}
+			std::string problem;
+			ReplaySetup setup = ReadReplaySetup(folder, UserDataFolder(), problem);
+			BranchReplay replay(folder, setup);
+			local.setup = setup;
+			local.setupProblem = problem;
+			work(replay, local);
+			// The view follows the repository, whatever the step did.
+			local.state = replay.State();
+			local.pickInProgress = replay.PickInProgress();
+			local.currentBranch = replay.CurrentBranch();
+			local.conflicts = local.pickInProgress ? replay.Conflicts() : std::vector<ConflictFile>();
+			local.push = replay.PushCommand();
+			if (local.outcomeOk)
+				context.Message(local.outcome);
+			else
+				context.Fail(local.outcome);
+			local.busy.clear();
+			local.busyStep = -1;
+			local.loaded = true;
+			std::lock_guard<std::mutex> lock(state->mutex);
+			local.revision = state->view.revision + 1;
+			state->view = std::move(local);
+		});
+		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
+		launched.push_back(id);
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		shared->task = id;
+	}
+
+	void GUI_RedSquirrelBranchReplay::Do(const std::string& operation, const std::string& argument)
+	{
+		// Each step records its result for its card and the banner; a step that wrote is followed by the reading ones it makes due.
+		const auto record = [](View& view, ReplayStep step, const ReplayResult& result)
+		{
+			view.results[Index(step)] = result;
+			view.outcome = Outcome(result);
+			view.outcomeOk = result.ok || result.conflict;
+		};
+		const auto listCommits = [](BranchReplay& replay, View& view)
+		{
+			std::vector<ReplayCommit> commits;
+			const ReplayResult listed = replay.List(commits);
+			view.results[Index(ReplayStep::List)] = listed;
+			if (listed.ok)
+			{
+				view.commits = commits;
+				++view.commitsRevision;
+			}
+		};
+		const auto verifyWhenDone = [](BranchReplay& replay, View& view)
+		{
+			if (replay.State().Done() && !replay.PickInProgress())
+			{
+				const ReplayResult pickOutcome = view.results[Index(ReplayStep::Pick)];
+				const ReplayResult verified = replay.Verify();
+				view.results[Index(ReplayStep::Verify)] = verified;
+				view.outcome = pickOutcome.summary + (verified.ok ? ". " + verified.summary : ". Verify: " + verified.problem);
+				view.outcomeOk = verified.ok;
+			}
+		};
+		if (operation == "refresh")
+		{
+			Launch("check", ReplayStep::Check, [listCommits](BranchReplay& replay, View& view)
+			{
+				view.results[Index(ReplayStep::Check)] = replay.Check();
+				const ReplayState& state = replay.State();
+				if (state.Active() && state.backupVerified && !state.started)
+					listCommits(replay, view);
+				if (state.Done() && !replay.PickInProgress() && view.results.count(Index(ReplayStep::Verify)) == 0)
+					view.results[Index(ReplayStep::Verify)] = replay.Verify();
+			});
+		}
+		else if (operation == "fetch")
+			Launch("fetch", ReplayStep::Fetch, [record](BranchReplay& replay, View& view) { record(view, ReplayStep::Fetch, replay.Fetch()); });
+		else if (operation == "backup")
+		{
+			Launch("backup", ReplayStep::Backup, [record, listCommits, argument](BranchReplay& replay, View& view)
+			{
+				const ReplayResult made = replay.Backup(argument);
+				record(view, ReplayStep::Backup, made);
+				if (made.ok)
+					listCommits(replay, view);   // the skip form comes next; reading the commits changes nothing
+			});
+		}
+		else if (operation == "skip")
+		{
+			const std::size_t equals = argument.find('=');
+			const std::string hash = argument.substr(0, equals);
+			const bool on = equals == std::string::npos || argument.substr(equals + 1) != "off";
+			for (ReplayCommit& commit : choice)
+				if (!hash.empty() && commit.hash.rfind(hash, 0) == 0)
+					commit.skip = on;
+		}
+		else if (operation == "start")
+		{
+			const std::vector<ReplayCommit> picked = choice;
+			Launch("new branch", ReplayStep::Start, [record, picked, argument](BranchReplay& replay, View& view)
+			{
+				record(view, ReplayStep::Start, replay.Start(picked, argument));
+			});
+		}
+		else if (operation == "pick" || operation == "pick_all")
+		{
+			const bool all = operation == "pick_all";
+			Launch(all ? "pick all" : "pick", ReplayStep::Pick, [record, verifyWhenDone, all](BranchReplay& replay, View& view)
+			{
+				record(view, ReplayStep::Pick, all ? replay.PickAll() : replay.PickNextGroup());
+				verifyWhenDone(replay, view);
+			});
+		}
+		else if (operation == "resolve" || operation == "mark")
+		{
+			const std::size_t equals = argument.rfind('=');
+			const std::string path = operation == "mark" || equals == std::string::npos ? argument : argument.substr(0, equals);
+			const std::string take = operation == "mark" || equals == std::string::npos ? std::string() : argument.substr(equals + 1);
+			Launch("resolve " + path, ReplayStep::Pick, [path, take](BranchReplay& replay, View& view)
+			{
+				ReplayResult result;
+				if (!take.empty())
+				{
+					result = replay.Resolve(path, take == "mine" ? ConflictChoice::Mine : take == "both" ? ConflictChoice::Both : ConflictChoice::Master);
+					if (!result.ok)
+					{
+						view.fileResults[path] = result;
+						view.outcome = Outcome(result);
+						view.outcomeOk = false;
+						return;
+					}
+				}
+				ReplayResult marked = replay.MarkResolved(path);
+				marked.commands.insert(marked.commands.begin(), result.commands.begin(), result.commands.end());
+				if (marked.ok && !result.summary.empty())
+					marked.summary = result.summary + "; marked resolved";
+				view.fileResults[path] = marked;
+				view.outcome = Outcome(marked);
+				view.outcomeOk = marked.ok;
+			});
+		}
+		else if (operation == "rules")
+		{
+			Launch("conflict rules", ReplayStep::Pick, [](BranchReplay& replay, View& view)
+			{
+				const ReplayResult result = replay.ApplyRules();
+				view.outcome = Outcome(result);
+				view.outcomeOk = result.ok;
+				for (const std::string& note : result.notes)
+					view.outcome += "; " + note;
+			});
+		}
+		else if (operation == "continue")
+		{
+			Launch("continue", ReplayStep::Pick, [record, verifyWhenDone](BranchReplay& replay, View& view)
+			{
+				record(view, ReplayStep::Pick, replay.Continue());
+				view.fileResults.clear();
+				verifyWhenDone(replay, view);
+			});
+		}
+		else if (operation == "abort")
+		{
+			confirmAbort = false;
+			Launch("abort", ReplayStep::Pick, [](BranchReplay& replay, View& view)
+			{
+				const ReplayResult result = replay.Abort();
+				view.outcome = Outcome(result);
+				view.outcomeOk = result.ok;
+				if (!result.ok)
+				{
+					view.results[Index(ReplayStep::Pick)] = result;
+					return;
+				}
+				// Back to the start: the steps read the repository again, the backup is named in the banner.
+				view.results.clear();
+				view.commits.clear();
+				view.fileResults.clear();
+				view.hasBuildResult = view.hasTestResult = false;
+				view.aborted = true;
+				view.results[Index(ReplayStep::Check)] = replay.Check();
+			});
+		}
+		else if (operation == "verify")
+			Launch("verify", ReplayStep::Verify, [record](BranchReplay& replay, View& view) { record(view, ReplayStep::Verify, replay.Verify()); });
+		else if (operation == "build" || operation == "test")
+		{
+			const bool tests = operation == "test";
+			Launch(tests ? "tests" : "build", ReplayStep::Verify, [tests](BranchReplay& replay, View& view)
+			{
+				const ReplayResult result = replay.RunConfigured(tests);
+				(tests ? view.tests : view.build) = result;
+				(tests ? view.hasTestResult : view.hasBuildResult) = true;
+				view.outcome = Outcome(result);
+				view.outcomeOk = result.ok;
+			});
+		}
+		else if (operation == "forget")
+		{
+			Launch("forget", ReplayStep::Check, [](BranchReplay& replay, View& view)
+			{
+				replay.Forget();
+				view.results.clear();
+				view.commits.clear();
+				view.fileResults.clear();
+				view.aborted = false;
+				view.outcome = "The replay is finished; its branches stay";
+				view.outcomeOk = true;
+				view.results[Index(ReplayStep::Check)] = replay.Check();
+			});
+		}
+		else if (operation == "propose" && proposer)
+		{
+			const auto propose = proposer;
+			const std::vector<ReplayCommit> commits = choice;
+			Launch("proposal", ReplayStep::List, [propose, commits](BranchReplay& replay, View& view)
+			{
+				view.proposal = propose(commits, replay.PickInProgress() ? replay.Conflicts() : std::vector<ConflictFile>());
+				++view.proposalRevision;
+				view.outcome = "Proposed: check each choice, then confirm" + (view.proposal.note.empty() ? std::string() : " (" + view.proposal.note + ")");
+				view.outcomeOk = true;
+			});
+		}
+		else if (operation == "copy_steps" || operation == "copy_steps_setup")
+		{
+			ImGui::SetClipboardText(StepsMarkdown(operation == "copy_steps_setup").c_str());
+			notice = "Copied the steps as Markdown.";
+		}
+		else if (operation == "save_steps")
+			SaveSteps(argument == "setup");
+		else if (operation == "copy_push")
+		{
+			ImGui::SetClipboardText(Snapshot().push.c_str());
+			notice = "Copied the push command.";
+		}
+	}
+
+	void GUI_RedSquirrelBranchReplay::ProcessPending()
+	{
+		{
+			// A step cancelled in Activity before it ran never reports back: the page is free again.
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (!shared->view.busy.empty() && !TaskActive(shared->task))
+			{
+				shared->view.busy.clear();
+				shared->view.busyStep = -1;
+				shared->view.outcome = "The step was stopped before it ran";
+				shared->view.outcomeOk = false;
+			}
+		}
+		std::vector<std::pair<std::string, std::string>> asked;
+		asked.swap(pending);
+		for (const auto& [operation, argument] : asked)
+			Do(operation, argument);
+	}
+
+	std::string GUI_RedSquirrelBranchReplay::StepsMarkdown(bool withSetup) const
+	{
+		const View view = Snapshot();
+		const std::string branch = view.state.Active() ? view.state.originalBranch : branchShown;
+		return ReplayMarkdown(view.setup, withSetup, branch);
+	}
+
+	void GUI_RedSquirrelBranchReplay::SaveSteps(bool withSetup)
+	{
+		const std::filesystem::path folder = reportsFolder ? reportsFolder() : std::filesystem::path();
+		if (folder.empty())
+		{
+			notice = "No reports folder: open a repository first.";
+			return;
+		}
+		std::error_code error;
+		std::filesystem::create_directories(folder, error);
+		const std::filesystem::path file = folder / ("replay-steps-" + SafeFileName(branchShown) + (withSetup ? "-setup" : "") + ".md");
+		std::ofstream(file, std::ios::binary | std::ios::trunc) << StepsMarkdown(withSetup);
+		notice = "Saved " + file.filename().string() + " in Tests › Reports.";
+	}
+
+	GUI_RedSquirrelBranchReplay::StepState GUI_RedSquirrelBranchReplay::StateOf(const View& view, ReplayStep step) const
+	{
+		if (view.busyStep == Index(step))
+			return StepState::Running;
+		const auto found = view.results.find(Index(step));
+		const bool ran = found != view.results.end();
+		const bool ok = ran && found->second.ok;
+		const ReplayState& state = view.state;
+		const auto done = [this, &view](ReplayStep other) { return (StateOf(view, other) == StepState::Done); };
+		switch (step)
+		{
+		case ReplayStep::Check:
+			return (!ran ? StepState::Pending : ok ? StepState::Done : StepState::Problem);
+		case ReplayStep::Fetch:
+			if (state.Active() || ok)
+				return StepState::Done;
+			if (ran)
+				return StepState::Problem;
+			return (done(ReplayStep::Check) ? StepState::Waiting : StepState::Pending);
+		case ReplayStep::Backup:
+			if (state.backupVerified)
+				return StepState::Done;
+			if (ran)
+				return StepState::Problem;
+			return (done(ReplayStep::Fetch) ? StepState::Waiting : StepState::Pending);
+		case ReplayStep::List:
+			if (state.started)
+				return StepState::Done;
+			if (ran && !ok)
+				return StepState::Problem;
+			return (state.backupVerified ? StepState::Waiting : StepState::Pending);
+		case ReplayStep::Start:
+			if (state.started)
+				return StepState::Done;
+			if (ran && !ok)
+				return StepState::Problem;
+			return StepState::Pending;   // confirmed under the skip form, where the choice is made
+		case ReplayStep::Pick:
+			if (state.Done() && !view.pickInProgress)
+				return StepState::Done;
+			if (view.pickInProgress || (ran && found->second.conflict))
+				return StepState::Waiting;
+			if (ran && !ok)
+				return StepState::Problem;
+			return (state.started ? StepState::Waiting : StepState::Pending);
+		case ReplayStep::Verify:
+			if (ok)
+				return StepState::Done;
+			if (ran)
+				return StepState::Problem;
+			return (done(ReplayStep::Pick) ? StepState::Waiting : StepState::Pending);
+		case ReplayStep::Push:
+			return (done(ReplayStep::Verify) ? StepState::Waiting : StepState::Pending);
+		}
+		return StepState::Pending;
+	}
+
+	std::string GUI_RedSquirrelBranchReplay::Preview(const View& view, ReplayStep step) const
+	{
+		const ReplaySetup& setup = view.setup;
+		const std::string branch = view.state.Active() ? view.state.originalBranch : branchShown;
+		switch (step)
+		{
+		case ReplayStep::Check:
+			return "git rev-parse --show-toplevel\ngit remote get-url " + setup.remote + "\ngit symbolic-ref --quiet --short HEAD\ngit status --porcelain=v1";
+		case ReplayStep::Fetch:
+			return ("git fetch " + setup.remote);
+		case ReplayStep::Backup:
+			return ("git branch " + std::string(backupName) + "\ngit rev-parse " + branch + " " + std::string(backupName));
+		case ReplayStep::List:
+			return ("git log --first-parent --no-merges --oneline " + setup.Upstream() + ".." + branch + "\ngit cherry -v " + setup.Upstream() + " " + branch);
+		case ReplayStep::Start:
+			return ("git checkout -b " + std::string(newBranchName) + " " + setup.Upstream() + "\ngit rev-parse HEAD " + setup.Upstream());
+		case ReplayStep::Pick:
+		{
+			const ReplayState& state = view.state;
+			if (!state.started || state.picked >= state.picks.size())
+				return "git -c merge.conflictStyle=diff3 cherry-pick <the next group, oldest first>";
+			std::string line = "git -c merge.conflictStyle=diff3 cherry-pick";
+			for (std::size_t index = state.picked; index < state.picks.size() && state.groups[index] == state.groups[state.picked]; ++index)
+				line += " " + state.picks[index].substr(0, 10);
+			return line;
+		}
+		case ReplayStep::Verify:
+			return ("git status --porcelain=v1\ngit diff " + setup.Upstream() + " --stat");
+		case ReplayStep::Push:
+			return view.push;
+		}
+		return std::string();
+	}
+
+	void GUI_RedSquirrelBranchReplay::DrawCommandBlock(const RedSquirrelTheme& theme, const char* id, const std::string& commands, const std::string& output)
+	{
+		if (commands.empty())
+			return;
+		ImGui::PushID(id);
+		{
+			const ImVec2 start = ImGui::GetCursorScreenPos();
+			const float width = ImGui::GetContentRegionAvail().x;
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			list->ChannelsSplit(2);
+			list->ChannelsSetCurrent(1);
+			ImGui::Indent(theme.metrics.Scaled(8.0f));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+			if (codeFont != nullptr)
+				ImGui::PushFont(codeFont);
+			ImGui::PushTextWrapPos(start.x + width - theme.metrics.Scaled(70.0f));
+			ImGui::TextUnformatted(commands.c_str(), commands.c_str() + (commands.back() == '\n' ? commands.size() - 1 : commands.size()));
+			ImGui::PopTextWrapPos();
+			if (codeFont != nullptr)
+				ImGui::PopFont();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+			ImGui::Unindent(theme.metrics.Scaled(8.0f));
+			const ImVec2 end(start.x + width, ImGui::GetCursorScreenPos().y);
+			list->ChannelsSetCurrent(0);
+			list->AddRectFilled(start, end, ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
+			list->ChannelsMerge();
+			const ImVec2 after = ImGui::GetCursorScreenPos();
+			ImGui::SetCursorScreenPos(ImVec2(end.x - theme.metrics.Scaled(64.0f), start.y + theme.metrics.Scaled(3.0f)));
+			if (ChipButton(theme, ICON_FA_COPY " Copy##command"))
+			{
+				ImGui::SetClipboardText(commands.c_str());
+				notice = "Copied the command.";
+			}
+			ImGui::SetCursorScreenPos(after);
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));   // an item at the cursor, so the window grows to it
+		}
+		if (!output.empty())
+		{
+			if (ImGui::TreeNodeEx("Output##output", ImGuiTreeNodeFlags_SpanAvailWidth))
+			{
+				const int lines = static_cast<int>(std::count(output.begin(), output.end(), '\n')) + 1;
+				const float height = (std::min)(static_cast<float>(lines) * ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(10.0f), theme.metrics.Scaled(220.0f));
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				ImGui::InputTextMultiline("##outputText", const_cast<char*>(output.c_str()), output.size() + 1, ImVec2(-1.0f, height), ImGuiInputTextFlags_ReadOnly);
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+				if (ChipButton(theme, ICON_FA_COPY " Copy output"))
+				{
+					ImGui::SetClipboardText(output.c_str());
+					notice = "Copied the output.";
+				}
+				ImGui::TreePop();
+			}
+		}
+		ImGui::PopID();
+	}
+
+	void GUI_RedSquirrelBranchReplay::DrawCommits(const RedSquirrelTheme& theme, const View& view)
+	{
+		if (choiceFrom != view.commitsRevision)
+		{
+			choice = view.commits;
+			choiceFrom = view.commitsRevision;
+		}
+		if (proposalFrom != view.proposalRevision)
+		{
+			proposalFrom = view.proposalRevision;
+			for (ReplayCommit& commit : choice)
+				commit.skip = std::find(view.proposal.skip.begin(), view.proposal.skip.end(), commit.hash) != view.proposal.skip.end();
+			for (const auto& [path, take] : view.proposal.takes)
+				sides[path] = take == "mine" ? 1 : take == "both" ? 2 : 0;
+		}
+		if (choice.empty())
+		{
+			TextDisabledWrapped("No own commits on this branch that %s lacks: there is nothing to replay.", view.setup.Upstream().c_str());
+			return;
+		}
+		TextDisabledWrapped("Oldest first. Ticked commits are left out. The reasons are suggestions: a \"maybe\" needs a look at both commits.");
+		if (ImGui::BeginTable("##replayCommits", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
+		{
+			ImGui::TableSetupColumn("Skip", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(44.0f));
+			ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+			ImGui::TableSetupColumn("Why", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+			ImGui::TableSetupColumn("Group", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(56.0f));
+			ImGui::TableHeadersRow();
+			int group = 0;
+			const std::vector<std::string>* previous = nullptr;
+			for (ReplayCommit& commit : choice)
+			{
+				// Groups follow the choice: consecutive picked commits that share a file go together.
+				int shown = 0;
+				if (!commit.skip)
+				{
+					bool overlaps = false;
+					if (previous != nullptr)
+						for (const std::string& file : commit.files)
+							overlaps = overlaps || std::find(previous->begin(), previous->end(), file) != previous->end();
+					group += overlaps ? 0 : 1;
+					shown = group;
+					previous = &commit.files;
+				}
+				ImGui::PushID(commit.hash.c_str());
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::Checkbox(("##skip" + commit.shortHash).c_str(), &commit.skip);
+				ImGui::TableNextColumn();
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", commit.shortHash.c_str());
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+				ImGui::SameLine();
+				ImGui::TextWrapped("%s", commit.subject.c_str());
+				if (ImGui::IsItemHovered() && !commit.files.empty())
+				{
+					std::string files;
+					for (const std::string& file : commit.files)
+						files += file + "\n";
+					ImGui::SetTooltip("%s", files.c_str());
+				}
+				ImGui::TableNextColumn();
+				if (commit.reason != SkipReason::None)
+				{
+					const Token tone = commit.reason == SkipReason::InMaster ? Token::Success : commit.reason == SkipReason::RevertPair ? Token::Info : Token::Warning;
+					StatusChip(theme, SkipReasonText(commit.reason), tone);
+					TextDisabledWrapped("%s", commit.because.c_str());
+				}
+				ImGui::TableNextColumn();
+				if (shown > 0)
+					ImGui::Text("%d", shown);
+				else
+					ImGui::TextDisabled("skip");
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+		if (proposer && ChipButton(theme, ICON_FA_HAND " Propose with the model"))
+			Do("propose", std::string());
+	}
+
+	void GUI_RedSquirrelBranchReplay::DrawConflicts(const RedSquirrelTheme& theme, const View& view)
+	{
+		if (view.conflicts.empty())
+		{
+			TextDisabledWrapped("Every conflicted file is marked resolved: continue to commit it and pick the rest.");
+			return;
+		}
+		bool anyRule = false;
+		for (const ConflictFile& file : view.conflicts)
+			anyRule = anyRule || !file.rule.empty();
+		if (anyRule && ChipButton(theme, ICON_FA_CIRCLE_CHECK " Confirm the setup's rules"))
+			Do("rules", std::string());
+		for (const ConflictFile& file : view.conflicts)
+		{
+			ImGui::PushID(file.path.c_str());
+			if (BeginFlatCard(theme, "##conflictFile"))
+			{
+				ImGui::TextUnformatted((ICON_FA_CODE_COMPARE "  " + file.path).c_str());
+				if (!file.rule.empty())
+				{
+					ImGui::SameLine();
+					Tag(theme, ("rule: take " + file.rule).c_str());
+				}
+				if (sides.count(file.path) == 0)
+					sides[file.path] = file.rule == "mine" ? 1 : 0;
+				int& side = sides[file.path];
+				if (file.deleted)
+					TextDisabledWrapped("One side deleted this file, the other changed it. Keep master or mine decides whether it stays.");
+				else if (file.hunks.empty())
+					TextDisabledWrapped("No conflict markers are left in it.");
+				int shownHunks = 0;
+				for (const ConflictHunk& hunk : file.hunks)
+				{
+					if (++shownHunks > 12)
+					{
+						TextDisabledWrapped("... %d more regions: open the file to see them.", static_cast<int>(file.hunks.size()) - 12);
+						break;
+					}
+					ImGui::TextDisabled("Line %d", hunk.line);
+					ImGui::PushID(hunk.line);
+					if (ImGui::BeginTable("##hunk", 3, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame))
+					{
+						ImGui::TableSetupColumn("master (on the new branch)");
+						ImGui::TableSetupColumn("before both");
+						ImGui::TableSetupColumn("mine (the commit picked)");
+						ImGui::TableHeadersRow();
+						ImGui::TableNextRow();
+						const std::string* parts[] = { &hunk.ours, &hunk.base, &hunk.theirs };
+						const Token tones[] = { Token::Info, Token::Surface2, Token::Success };
+						for (int column = 0; column < 3; ++column)
+						{
+							ImGui::TableNextColumn();
+							ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tones[column]), column == 1 ? 0.5f : 0.14f)));
+							if (codeFont != nullptr)
+								ImGui::PushFont(codeFont);
+							const std::string& text = *parts[column];
+							if (text.empty())
+								ImGui::TextDisabled("(nothing)");
+							else
+								ImGui::TextUnformatted(text.c_str(), text.c_str() + text.size() - (text.back() == '\n' ? 1 : 0));
+							if (codeFont != nullptr)
+								ImGui::PopFont();
+						}
+						ImGui::EndTable();
+					}
+					ImGui::PopID();
+				}
+				ImGui::Spacing();
+				ImGui::RadioButton("Keep master", &side, 0);
+				ImGui::SameLine();
+				ImGui::RadioButton("Keep mine", &side, 1);
+				ImGui::SameLine();
+				if (!file.deleted)
+				{
+					ImGui::RadioButton("Keep both", &side, 2);
+					ImGui::SameLine();
+				}
+				if (ChipButton(theme, ICON_FA_PEN_TO_SQUARE " Open in editor"))
+				{
+					std::string error;
+					if (!OpenWithSystem(root / file.path, error))
+						notice = error;
+				}
+				static const char* const sideNames[] = { "master", "mine", "both" };
+				if (ImGui::Button((std::string(ICON_FA_CIRCLE_CHECK " Confirm and mark resolved##") + file.path).c_str()))
+					Do("resolve", file.path + "=" + sideNames[side]);
+				ImGui::SameLine();
+				if (ChipButton(theme, "Mark resolved (edited)"))
+					Do("mark", file.path);
+				if (const auto found = view.fileResults.find(file.path); found != view.fileResults.end() && !found->second.ok)
+					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", found->second.problem.c_str());
+			}
+			EndFlatCard();
+			ImGui::PopID();
+		}
+	}
+
+	void GUI_RedSquirrelBranchReplay::DrawVerify(const RedSquirrelTheme& theme, const View& view)
+	{
+		if (ChipButton(theme, ICON_FA_ROTATE " Run verify"))
+			Do("verify", std::string());
+		ImGui::SameLine();
+		if (launchTests && ChipButton(theme, "Run static checks"))
+			launchTests(false);
+		ImGui::SameLine();
+		if (launchTests && ChipButton(theme, "Open test suites"))
+			launchTests(true);
+		if (!view.setup.buildCommand.empty() || !view.setup.testCommand.empty())
+		{
+			if (!view.setup.buildCommand.empty() && ImGui::Button("Confirm build"))
+				Do("build", std::string());
+			if (!view.setup.buildCommand.empty() && !view.setup.testCommand.empty())
+				ImGui::SameLine();
+			if (!view.setup.testCommand.empty() && ImGui::Button("Confirm tests"))
+				Do("test", std::string());
+		}
+		else
+			TextDisabledWrapped("The setup has no build or test command: build and test in your own tools (and on the machine where it matters).");
+		for (const bool tests : { false, true })
+		{
+			if (!(tests ? view.hasTestResult : view.hasBuildResult))
+				continue;
+			const ReplayResult& result = tests ? view.tests : view.build;
+			TextColoredWrapped(ToVec4(theme.Get(result.ok ? Token::Success : Token::Error)), "%s", Outcome(result).c_str());
+			DrawCommandBlock(theme, tests ? "##testRun" : "##buildRun", result.CommandText(), result.OutputText());
+		}
+		if (!view.setup.checklist.empty())
+		{
+			SectionTitle(theme, "Before pushing");
+			for (const std::string& item : view.setup.checklist)
+				ImGui::BulletText("%s", item.c_str());
+		}
+	}
+
+	void GUI_RedSquirrelBranchReplay::DrawAbort(const RedSquirrelTheme& theme, const View& view)
+	{
+		// While a replay is under way it can be undone from the step that waits: back to the original branch at its commit,
+		// the new branch deleted, the backup kept.
+		ImGui::Spacing();
+		if (!confirmAbort)
+		{
+			if (ChipButton(theme, ICON_FA_ARROW_ROTATE_LEFT " Abort and put back"))
+				confirmAbort = true;
+			return;
+		}
+		TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Abort the cherry-pick, check out %s at %s and delete %s? The backup %s stays.",
+			view.state.originalBranch.c_str(), view.state.originalHead.substr(0, 7).c_str(),
+			view.state.newBranch.empty() ? "nothing" : view.state.newBranch.c_str(), view.state.backupBranch.c_str());
+		if (ImGui::Button("Confirm abort"))
+			Do("abort", std::string());
+		ImGui::SameLine();
+		if (ChipButton(theme, "Keep going"))
+			confirmAbort = false;
+	}
+
+	void GUI_RedSquirrelBranchReplay::DrawStepBody(const RedSquirrelTheme& theme, const View& view, ReplayStep step)
+	{
+		const StepState state = StateOf(view, step);
+		const auto found = view.results.find(Index(step));
+		const bool busy = !view.busy.empty();
+		if (found != view.results.end())
+		{
+			const ReplayResult& result = found->second;
+			if (result.ok)
+				ImGui::TextWrapped("%s", result.summary.c_str());
+			else
+				TextColoredWrapped(ToVec4(theme.Get(result.conflict ? Token::Warning : Token::Error)), "%s", result.problem.c_str());
+			for (const std::string& note : result.notes)
+				TextDisabledWrapped("%s", note.c_str());
+		}
+		const bool waiting = state == StepState::Waiting || state == StepState::Problem;
+		// The command: what ran, or before it ran what will.
+		const std::string ran = found != view.results.end() ? found->second.CommandText() : std::string();
+		const std::string shown = ran.empty() || (waiting && step != ReplayStep::Check && step != ReplayStep::Pick) ? Preview(view, step) : ran;
+		const std::string id = std::string("##command") + ReplayStepName(step);
+		DrawCommandBlock(theme, id.c_str(), shown, found != view.results.end() ? found->second.OutputText() : std::string());
+		if (!waiting || busy)
+			return;
+		ImGui::Spacing();
+		switch (step)
+		{
+		case ReplayStep::Check:
+			if (ChipButton(theme, ICON_FA_ROTATE " Check again"))
+				Do("refresh", std::string());
+			break;
+		case ReplayStep::Fetch:
+			if (ImGui::Button("Confirm fetch"))
+				Do("fetch", std::string());
+			break;
+		case ReplayStep::Backup:
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(320.0f));
+			ImGui::InputText("Backup branch", backupName, sizeof(backupName));
+			if (ImGui::Button("Confirm backup"))
+				Do("backup", backupName);
+			break;
+		case ReplayStep::List:
+		{
+			DrawCommits(theme, view);
+			if (choice.empty())
+				break;
+			// The choice is confirmed together with the next step's write: the new branch and the picks it will hold.
+			ImGui::Spacing();
+			int skipped = 0;
+			for (const ReplayCommit& commit : choice)
+				skipped += commit.skip ? 1 : 0;
+			TextDisabledWrapped("Next: makes %s at %s and checks it out; %d of %d commits will be picked (step 6).", newBranchName, view.setup.Upstream().c_str(),
+				static_cast<int>(choice.size()) - skipped, static_cast<int>(choice.size()));
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(320.0f));
+			ImGui::InputText("New branch", newBranchName, sizeof(newBranchName));
+			if (ImGui::Button("Confirm new branch"))
+				Do("start", newBranchName);
+			break;
+		}
+		case ReplayStep::Start:
+			break;
+		case ReplayStep::Pick:
+			if (view.pickInProgress)
+			{
+				DrawConflicts(theme, view);
+				ImGui::Spacing();
+				if (ImGui::Button("Confirm continue"))
+					Do("continue", std::string());
+				ImGui::SameLine();
+				TextDisabledWrapped("Commits what is resolved and picks the rest.");
+			}
+			else
+			{
+				const ReplayState& replay = view.state;
+				TextDisabledWrapped("%d of %d picked.", static_cast<int>(replay.picked), static_cast<int>(replay.picks.size()));
+				if (ImGui::Button("Confirm pick next group"))
+					Do("pick", std::string());
+				ImGui::SameLine();
+				if (ImGui::Button("Confirm pick all"))
+					Do("pick_all", std::string());
+			}
+			break;
+		case ReplayStep::Verify:
+			DrawVerify(theme, view);
+			break;
+		case ReplayStep::Push:
+			TextDisabledWrapped("RedSquirrel never pushes. When the build and the tests pass, copy the command and push it yourself.");
+			if (ChipButton(theme, ICON_FA_COPY " Copy push command"))
+				Do("copy_push", std::string());
+			ImGui::SameLine();
+			if (ChipButton(theme, "Finish: forget this replay"))
+				Do("forget", std::string());
+			break;
+		}
+		if (view.state.Active() && Index(step) == currentStep && step != ReplayStep::Push)
+			DrawAbort(theme, view);
+	}
+
+	void GUI_RedSquirrelBranchReplay::DrawStep(const RedSquirrelTheme& theme, const View& view, ReplayStep step)
+	{
+		const StepState state = StateOf(view, step);
+		struct Look { const char* label; Token tone; };
+		static const Look looks[] = { { "not yet", Token::TextMuted }, { "running", Token::Info }, { "done", Token::Success },
+			{ "waiting for you", Token::Accent }, { "problem", Token::Error } };
+		const Look& look = looks[static_cast<int>(state)];
+		ImGui::PushID(Index(step));
+		const bool firstLook = Index(step) == currentStep && scrolledAt != view.revision;
+		if (firstLook)
+		{
+			scrolledAt = view.revision;
+			scrollFrames = 4;
+		}
+		const bool scrollHere = Index(step) == currentStep && scrollFrames > 0;
+		const float windowTop = ImGui::GetWindowPos().y;
+		const float windowBottom = windowTop + ImGui::GetWindowHeight();
+		if (firstLook)
+		{
+			// The step that needs the person comes into view by itself, unless its top is in view already.
+			const float top = ImGui::GetCursorScreenPos().y;
+			if (top < windowTop || top > windowTop + (windowBottom - windowTop) * 0.5f)
+				ImGui::SetScrollHereY(0.04f);
+		}
+		if (BeginFlatCard(theme, "##replayStep"))
+		{
+			StatusChip(theme, (std::string(look.label) + "##state").c_str(), look.tone);
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			const std::string title = std::to_string(Index(step) + 1) + "  " + ReplayStepTitle(step);
+			if (state == StepState::Pending)
+				ImGui::TextDisabled("%s", title.c_str());
+			else
+				ImGui::TextUnformatted(title.c_str());
+			if (step == ReplayStep::List || step == ReplayStep::Pick)
+			{
+				ImGui::SameLine();
+				ImGui::TextDisabled(step == ReplayStep::List ? "· your judgment: what to skip" : "· your judgment: each conflict");
+			}
+			// A pending step only names itself; the open ones show their command, output and what to do.
+			if (state != StepState::Pending)
+				DrawStepBody(theme, view, step);
+			else if (step != ReplayStep::Push)
+				DrawCommandBlock(theme, ReplayStepName(step), Preview(view, step), std::string());
+		}
+		EndFlatCard();
+		if (scrollHere)
+		{
+			// Its Confirm sits at the bottom of the card: that end must be in view too.
+			if (ImGui::GetCursorScreenPos().y > windowBottom)
+				ImGui::SetScrollHereY(0.96f);
+			--scrollFrames;
+		}
+		ImGui::PopID();
+		ImGui::Spacing();
+	}
+
+	nlohmann::json GUI_RedSquirrelBranchReplay::StateJson() const
+	{
+		const View view = Snapshot();
+		static const char* const stateNames[] = { "pending", "running", "done", "waiting", "problem" };
+		nlohmann::json steps = nlohmann::json::object();
+		std::string current;
+		for (const ReplayStep step : kSteps)
+		{
+			const StepState state = StateOf(view, step);
+			steps[ReplayStepName(step)] = stateNames[static_cast<int>(state)];
+			if (current.empty() && (state == StepState::Waiting || state == StepState::Problem || state == StepState::Running))
+				current = ReplayStepName(step);
+		}
+		int skipped = 0;
+		for (const ReplayCommit& commit : choice)
+			skipped += commit.skip ? 1 : 0;
+		return { { "step", current }, { "steps", steps }, { "running", view.busy }, { "active", view.state.Active() }, { "backup", view.state.backupBranch },
+			{ "new_branch", view.state.newBranch }, { "commits", choice.size() }, { "skipped", skipped }, { "picked", view.state.picked },
+			{ "picks", view.state.picks.size() }, { "conflicts", view.conflicts.size() }, { "aborted", view.aborted }, { "outcome", view.outcome } };
+	}
+
+	void GUI_RedSquirrelBranchReplay::Draw(const RedSquirrelTheme& theme, const std::string& branch)
+	{
+		if (root.empty())
+		{
+			TextDisabledWrapped("Open a repository first.");
+			return;
+		}
+		branchShown = branch;
+		ProcessPending();
+		View view = Snapshot();
+		if (!view.loaded && view.busy.empty())
+		{
+			Do("refresh", std::string());
+			view = Snapshot();
+		}
+		const std::string original = view.state.Active() ? view.state.originalBranch : branch;
+		if (namesFor != original || (!view.state.Active() && view.state.backupBranch.empty() && backupName[0] == '\0'))
+		{
+			// The names the setup suggests, editable before their step is confirmed.
+			const BranchReplay names(std::filesystem::path(), view.setup);
+			CopyName(backupName, sizeof(backupName), names.SuggestedBackupName(original));
+			CopyName(newBranchName, sizeof(newBranchName), names.SuggestedNewBranch(original));
+			namesFor = original;
+		}
+
+		TextDisabledWrapped("Replays your own commits onto the latest %s on a new branch, one step at a time: for when %s moved underneath your branch "
+			"(a squashed pull request). Every write waits for its Confirm; nothing is ever pushed.", view.setup.Upstream().c_str(), view.setup.mainBranch.c_str());
+		ImGui::TextDisabled("Setup: %s", view.setup.source.empty() ? "the defaults (add .redsquirrel/replay.json for your own)" : view.setup.source.c_str());
+		if (!view.setupProblem.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", view.setupProblem.c_str());
+		if (ChipButton(theme, ICON_FA_COPY " Copy steps"))
+			Do("copy_steps", std::string());
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_COPY " Copy steps with setup"))
+			Do("copy_steps_setup", std::string());
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_FILE_EXPORT " Save steps as Markdown"))
+			Do("save_steps", "setup");
+		if (!notice.empty())
+			TextDisabledWrapped("%s", notice.c_str());
+		ImGui::Spacing();
+
+		if (!view.busy.empty())
+			ThinProgress(theme, -1.0f, ("Running: " + view.busy + " (see Activity)").c_str());
+		if (!view.outcome.empty())
+			Banner(theme, view.outcomeOk ? (view.aborted ? Token::Info : Token::Success) : Token::Error, view.outcomeOk ? "Last step" : "Problem", view.outcome.c_str());
+		if (view.state.Active())
+			TextDisabledWrapped("Backup: %s. Abort (in the step that waits) puts everything back as it was.", view.state.backupBranch.c_str());
+		ImGui::Spacing();
+		currentStep = -1;
+		for (const ReplayStep step : kSteps)
+		{
+			const StepState state = StateOf(view, step);
+			if (state == StepState::Waiting || state == StepState::Problem)
+			{
+				currentStep = Index(step);
+				break;
+			}
+		}
+		for (const ReplayStep step : kSteps)
+			DrawStep(theme, view, step);
+	}
+}
