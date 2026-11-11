@@ -7,6 +7,7 @@
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelFlowIds.h"
 #include "RedSquirrelFlowLibrary.h"
+#include "RedSquirrelLogicNodes.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
 
@@ -131,7 +132,59 @@ namespace redsquirrel
 		}
 	}
 
-	void AddFlowCommands(CommandRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder)
+
+	namespace
+	{
+		// Every registered step for someone who writes flows: path, what it does, pins and settings. `forUser` steps only.
+		std::string PaletteText(const FlowRegistry& nodes, Json& palette)
+		{
+			std::string text;
+			palette = Json::array();
+			for (const NodeTypeEntry& entry : nodes.Types())
+			{
+				const std::unique_ptr<FlowNode> node = nodes.Create(entry.type);
+				if (!node || !entry.forUser)
+					continue;
+				Json properties = Json::array();
+				Json inputs = Json::array();
+				Json outputs = Json::array();
+				text += "\n## " + entry.path + "  (type " + entry.type + ")\n" + node->Description() + "\n";
+				std::string pins = "  pins: in ";
+				for (const PinInfo& pin : node->InputPins())
+				{
+					inputs.push_back({ { "pin", pin.id }, { "label", pin.label } });
+					pins += std::to_string(pin.id) + " ";
+				}
+				pins += "/ out ";
+				for (const PinInfo& pin : node->OutputPins())
+				{
+					outputs.push_back({ { "pin", pin.id }, { "label", pin.label } });
+					pins += std::to_string(pin.id) + "=" + (pin.label.empty() ? "next" : pin.label) + " ";
+				}
+				text += pins + "\n";
+				for (const NodeProperty& property : node->properties)
+				{
+					properties.push_back({ { "key", property.key }, { "default", property.value }, { "help", property.tooltip } });
+					text += "  - " + property.key + " (default `" + property.value + "`): " + property.tooltip + "\n";
+				}
+				palette.push_back({ { "type", entry.type }, { "path", entry.path }, { "description", node->Description() }, { "inputs", inputs },
+					{ "outputs", outputs }, { "properties", properties } });
+			}
+			return text;
+		}
+
+		// The first <APACE ...>...</APACE> block of a reply (models wrap it in fences or a sentence).
+		std::string ExtractFlowXml(const std::string& reply)
+		{
+			const std::size_t open = reply.find("<APACE");
+			const std::size_t close = reply.rfind("</APACE>");
+			if (open == std::string::npos || close == std::string::npos || close < open)
+				return {};
+			return reply.substr(open, close + 8 - open);
+		}
+	}
+
+	void AddFlowCommands(CommandRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder, FlowDraftModel askModel)
 	{
 		auto nodes = std::make_shared<FlowRegistry>();
 		RegisterAgentNodes(*nodes);
@@ -297,6 +350,99 @@ namespace redsquirrel
 				CommandResult result;
 				result.text = "Saved " + loaded.flow->name + " as a draft of yours; it shows under Flows.";
 				result.data = { { "flow", loaded.flow->name }, { "file", ToUtf8(savedTo) } };
+				return result;
+			} });
+
+		registry.Add({ "view", "flow_draft",
+			"Turn words into a flow draft. With a model connected it writes the flow; without one it returns the palette of steps and the "
+			"rules, and you write the flow XML and call flow_draft again with xml=. The flow is always saved as the person's own draft "
+			"(never shared, never approved) and the problems found come back with it.",
+			{ { "words", ParameterKind::Text, "What the flow should do, in plain words", false, "", {}, {}, {} },
+			  { "nodes", ParameterKind::List, "Optional: ids of the steps of `flow` the words are about (revise these)", false, Json::array(), {}, {}, {} },
+			  { "flow", ParameterKind::Text, "Optional: the flow the selected nodes belong to", false, "", {}, {}, {} },
+			  { "xml", ParameterKind::Text, "The flow file's text when you wrote it yourself", false, "", {}, {}, {} } },
+			CommandTier::Change, [nodes, library, changes, askModel](const Json& arguments)
+			{
+				std::string xml = arguments["xml"].get<std::string>();
+				const std::string words = arguments["words"].get<std::string>();
+				std::string mode = "xml";
+				if (xml.empty())
+				{
+					if (words.empty())
+						return CommandResult::Failed("Say what the flow should do (words), or give the flow's xml");
+					Json palette;
+					const std::string steps = PaletteText(*nodes, palette);
+					const std::unique_ptr<FlowGraph> example = library->Load("Search everything");
+					const std::string exampleXml = example ? FlowToXml(*example) : std::string();
+					std::string rules =
+						"A flow runs from Start (id 1) to End (id 2) through steps linked by pins. Every step needs a name, an id of its own, "
+						"and its settings as in the palette; every output pin should lead somewhere. Values are named texts: the question, and "
+						"what steps write; {{name}} in a setting is replaced by that value.\n"
+						"A step that changes the repository or moves the machine (Tool steps that change files, Command steps above Navigate, "
+						"APACE/Process, APACE/AppStart, APACE/HookLine with a moving line) needs an Approval step before it on every path. "
+						"Human/Ask and the APACE and Test steps are for a person's run only. Test/RunSuite runs a suite a person approved.\n"
+						"Conditions: " + ConditionSyntaxHelp() + "\n";
+					std::string context;
+					if (const std::string base = arguments["flow"].get<std::string>(); !base.empty())
+					{
+						if (const std::unique_ptr<FlowGraph> flow = library->Load(base))
+						{
+							context = "\nThe flow to revise (" + base + "):\n" + FlowToXml(*flow) + "\n";
+							std::string ids;
+							for (const Json& id : arguments["nodes"])
+								ids += (ids.empty() ? "" : ", ") + id.get<std::string>();
+							if (!ids.empty())
+								context += "The person selected the steps with ids: " + ids + ". Change those; keep the rest as it is.\n";
+						}
+					}
+					const std::string system = "You write RedSquirrel flows as XML, from the palette below. Answer with the flow file only: "
+						"one <APACE FileType=\"RedSquirrelFlow\" Version=\"1.0\"> element, no commentary.\n\n# Rules\n" + rules +
+						"\n# Palette\n" + steps + "\n# File format (an example)\n" + exampleXml + "\n";
+					if (!askModel)
+					{
+						CommandResult result;
+						result.text = "No model is connected here, so write the flow yourself: the person wants \"" + words + "\".\n" + context +
+							"\nWrite the flow file from the palette and the rules below, then call flow_draft again with xml=.\n\n# Rules\n" + rules +
+							"\n# Palette\n" + steps + "\n# File format (an example)\n```xml\n" + exampleXml + "\n```\n";
+						result.data = { { "mode", "palette" }, { "words", words }, { "palette", palette }, { "rules", rules }, { "example", exampleXml },
+							{ "condition_syntax", ConditionSyntaxHelp() }, { "saved", false } };
+						return result;
+					}
+					std::string modelError;
+					const std::string reply = askModel(system, words + context, modelError);
+					if (!modelError.empty())
+						return CommandResult::Failed("The model could not draft the flow: " + modelError);
+					xml = ExtractFlowXml(reply);
+					if (xml.empty())
+						return CommandResult::Failed("The model did not answer with a flow file; try again or give xml=");
+					mode = "model";
+				}
+
+				LoadedFlow loaded = FlowFromXml(*nodes, xml);
+				if (!loaded.flow)
+					return CommandResult::Failed("Not a flow file: " + (loaded.warnings.empty() ? std::string("unreadable") : loaded.warnings.front()));
+				std::vector<std::string> problems = loaded.warnings;
+				for (std::string& problem : CheckFlow(*loaded.flow, *library, changes))
+					problems.push_back(std::move(problem));
+				// A draft never takes the place of a flow that exists, whoever wrote it.
+				std::set<std::string> taken;
+				for (const FlowEntry& entry : library->List())
+					taken.insert(entry.name);
+				std::string name = loaded.flow->name.empty() ? "Draft: " + (words.empty() ? std::string("flow") : words.substr(0, 40)) : loaded.flow->name;
+				std::string unique = name;
+				for (int number = 1; taken.count(unique) != 0; ++number)
+					unique = name + (number == 1 ? " (draft)" : " (draft " + std::to_string(number) + ")");
+				loaded.flow->name = unique;
+				if (loaded.flow->description.empty())
+					loaded.flow->description = words;
+				std::filesystem::path savedTo;
+				if (const std::string problem = library->Save(*loaded.flow, FlowOrigin::Personal, &savedTo); !problem.empty())
+					return CommandResult::Failed(problem);
+				CommandResult result;
+				result.text = "Saved " + unique + " as a draft of yours (not shared, not approved); it shows under Flows." +
+					(problems.empty() ? std::string(" It passes the checks.") : "\nIt has problems to fix before it runs:\n- " + Join(problems, "\n- "));
+				result.data = { { "flow", unique }, { "file", ToUtf8(savedTo) }, { "mode", mode }, { "saved", true }, { "draft", true },
+					{ "valid", problems.empty() }, { "problems", problems } };
 				return result;
 			} });
 	}

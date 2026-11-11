@@ -410,7 +410,24 @@ int main(int argc, char** argv)
 		// MCP hosts may list, read statistics and draft suites; approving and running stay with a person.
 		AddTestCommands(registry, { root, TestDataFolder(dataFolder), dataFolder / "Flows" }, options.command == "mcp");
 #endif
-		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows");   // every flow is a command too
+		// flow_draft asks a model when one is connected (rs flow_draft); `rs mcp` hands the palette to the host's own model instead.
+		FlowDraftModel flowDrafter;
+		if (options.command == "flow_draft")
+		{
+			const std::vector<std::shared_ptr<const ChatProvider>> draftProviders = CliProviders(core, std::shared_ptr<HttpTransport>(MakeSystemTransport()));
+			if (!draftProviders.empty())
+				flowDrafter = [provider = draftProviders.front()](const std::string& system, const std::string& prompt, std::string& error)
+				{
+					ChatRequest request;
+					request.system = system;
+					request.maxTokens = 8192;
+					request.messages.push_back({ ChatRole::User, prompt, {}, {}, false });
+					const ModelTurn turn = provider->Complete(request);
+					error = turn.error;
+					return turn.text;
+				};
+		}
+		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows", flowDrafter);   // every flow is a command too
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers, for a person at
 		// the command line. Started only when they may be needed, so a plain code question stays quick. Never for
 		// `rs mcp`: a host that wants another server connects to it itself, under its own trust settings, instead
