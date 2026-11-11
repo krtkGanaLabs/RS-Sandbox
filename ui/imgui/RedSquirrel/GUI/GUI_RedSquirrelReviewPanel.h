@@ -99,6 +99,8 @@ namespace redsquirrel
 		bool PacketVisible() const { return ((prView == 1 && myPrPage == 0 && reviews.count(lastBranch) != 0) || (prView == 2 && view == 6 && reviews.count(shown) != 0)); }
 		std::string ChecksBranch() const { return (prView == 2 ? shown : lastBranch); }
 		GUI_RedSquirrelPrChecks& Checks() { return prChecks; }
+		// The Git place at one of its pages (PR Home's Update branch on your own branch).
+		void SetOpenGit(std::function<void(int page)> open) { openGit = std::move(open); }
 		GUI_RedSquirrelPrStudio& StudioInView() { return (prView == 2 ? reviewStudio : mineStudio); }
 		// What the review on show changes, for the Atlas's badges: its branch, files and functions.
 		struct Marks
@@ -131,6 +133,7 @@ namespace redsquirrel
 		void DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
 		int prView = 0;        // 0 Home, 1 My PRs, 2 Reviews
 		int myPrPage = 0;      // My PRs: 0 Packet, 1 Checks
+		std::function<void(int)> openGit;
 		GUI_RedSquirrelPrChecks prChecks;   // the static checks on a branch's changed lines (My PRs and a review's Checks)
 		std::string packetHeader;   // the checks' copy is wrapped in these; the packet flows keep their own
 		std::string packetFooter;

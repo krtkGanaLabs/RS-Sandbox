@@ -1,0 +1,642 @@
+#include "GUI_RedSquirrelGitPlace.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <thread>
+#include <utility>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		bool TaskActive(TaskId id)
+		{
+			TaskInfo info;
+			return (id != 0 && TaskHub::Instance().Find(id, info) && !IsFinished(info.state));
+		}
+
+		std::string BaseLabel(const BaseCandidate& candidate)
+		{
+			return (candidate.name + "  \xC2\xB7  " + candidate.why + ", " + std::to_string(candidate.commits) + (candidate.commits == 1 ? " commit" : " commits"));
+		}
+
+		// A line of a commit as a diff: added lines green, removed red, hunk headers and file headers in their own tones.
+		Token LineTone(const std::string& line)
+		{
+			if (line.rfind("+++", 0) == 0 || line.rfind("---", 0) == 0 || line.rfind("diff --git", 0) == 0)
+				return Token::TextSecondary;
+			if (line.rfind("@@", 0) == 0)
+				return Token::Info;
+			if (!line.empty() && line[0] == '+')
+				return Token::Success;
+			if (!line.empty() && line[0] == '-')
+				return Token::Error;
+			return Token::Text;
+		}
+	}
+
+	const std::vector<std::string>& GUI_RedSquirrelGitPlace::PageNames()
+	{
+		static const std::vector<std::string> names = { "overview", "update", "commits", "history", "branches" };
+		return names;
+	}
+
+	GUI_RedSquirrelGitPlace::~GUI_RedSquirrelGitPlace()
+	{
+		// The jobs keep their own copy of the shared state; wait briefly so quitting does not cut a git command short.
+		for (int waited = 0; waited < 300 && std::any_of(launched.begin(), launched.end(), [](TaskId id) { return TaskActive(id); }); ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	void GUI_RedSquirrelGitPlace::SetRepository(const std::filesystem::path& folder)
+	{
+		replay.SetRoot(folder);
+		if (folder == root)
+			return;
+		root = folder;
+		shared = std::make_shared<Shared>();   // a read of the old repository writes into its own copy
+		historyFor.clear();
+		confirmDelete.clear();
+		announcedBase.clear();
+	}
+
+	void GUI_RedSquirrelGitPlace::SetBranch(const std::string& name)
+	{
+		if (name == branch)
+			return;
+		branch = name;
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		shared->data.loaded = false;   // read again: the upstream, the base and the history follow the branch
+	}
+
+	GUI_RedSquirrelGitPlace::Data GUI_RedSquirrelGitPlace::Snapshot() const
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		return shared->data;
+	}
+
+	void GUI_RedSquirrelGitPlace::Launch(const std::string& title, Work work)
+	{
+		if (root.empty())
+			return;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (!shared->data.busy.empty() && TaskActive(shared->task))
+				return;
+			shared->data.busy = title;
+		}
+		std::shared_ptr<Shared> state = shared;
+		const std::filesystem::path folder = root;
+		const TaskId id = TaskHub::Instance().Submit("Git · " + title, TaskKind::Git, [state, folder, work](TaskContext& context)
+		{
+			Data local;
+			{
+				std::lock_guard<std::mutex> lock(state->mutex);
+				local = state->data;
+			}
+			work(folder, local, context);
+			if (!local.noticeOk)
+				context.Fail(local.notice);
+			local.busy.clear();
+			local.loaded = true;
+			std::lock_guard<std::mutex> lock(state->mutex);
+			local.revision = state->data.revision + 1;
+			state->data = std::move(local);
+		});
+		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
+		launched.push_back(id);
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		shared->task = id;
+	}
+
+	void GUI_RedSquirrelGitPlace::Refresh()
+	{
+		Launch("read", [](const std::filesystem::path& folder, Data& data, TaskContext&)
+		{
+			data.overview = ReadGitOverview(folder);
+			data.bases = FindBaseCandidates(folder);
+			if (std::none_of(data.bases.begin(), data.bases.end(), [&data](const BaseCandidate& candidate) { return candidate.name == data.base; }))
+				data.base = PickBase(data.bases);
+			data.branches = ReadGitBranches(folder, data.branchesError);
+			data.notice.clear();
+			data.noticeOk = true;
+		});
+		historyFor.clear();   // and the history again once this read is in
+	}
+
+	void GUI_RedSquirrelGitPlace::LoadHistory()
+	{
+		const Data data = Snapshot();
+		GitHistoryFilter filter;
+		filter.text = historyText;
+		filter.firstParent = firstParent;
+		filter.noMerges = noMerges;
+		historyFor = data.base + "|" + filter.text + "|" + (firstParent ? "1" : "0") + (noMerges ? "1" : "0");
+		Launch("history", [filter](const std::filesystem::path& folder, Data& state, TaskContext&)
+		{
+			state.historyError.clear();
+			state.history = ReadGitHistory(folder, state.base, filter, state.historyError);
+		});
+	}
+
+	std::string GUI_RedSquirrelGitPlace::SetBase(const std::string& name)
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		const auto found = std::find_if(shared->data.bases.begin(), shared->data.bases.end(), [&name](const BaseCandidate& candidate) { return candidate.name == name; });
+		if (found == shared->data.bases.end())
+			return ("Not one of the bases found: " + name);
+		shared->data.base = name;
+		++shared->data.revision;
+		return std::string();
+	}
+
+	std::string GUI_RedSquirrelGitPlace::Base() const
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		return shared->data.base;
+	}
+
+	void GUI_RedSquirrelGitPlace::SetHistoryText(const std::string& text)
+	{
+		std::strncpy(historyText, text.c_str(), sizeof(historyText) - 1);
+		historyText[sizeof(historyText) - 1] = '\0';
+	}
+
+	std::string GUI_RedSquirrelGitPlace::ShowCommit(const std::string& hash)
+	{
+		std::string full;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			for (const GitLogEntry& entry : shared->data.history)
+				if (!hash.empty() && entry.hash.rfind(hash, 0) == 0)
+					full = entry.hash;
+		}
+		if (full.empty())
+			return ("Not a commit of the history on show: " + hash);
+		Launch("commit " + full.substr(0, 7), [full](const std::filesystem::path& folder, Data& data, TaskContext&)
+		{
+			std::string error;
+			data.commitHash = full;
+			data.commitText = ReadGitCommit(folder, full, error);
+			if (!error.empty())
+				data.commitText = error;
+		});
+		return std::string();
+	}
+
+	std::string GUI_RedSquirrelGitPlace::AskDelete(const std::string& name)
+	{
+		const Data data = Snapshot();
+		const auto found = std::find_if(data.branches.begin(), data.branches.end(), [&name](const GitBranchRow& row) { return row.name == name; });
+		if (found == data.branches.end() || !found->backup)
+			return ("Only a local backup/ branch can be deleted here: " + name);
+		confirmDelete = name;
+		return std::string();
+	}
+
+	std::string GUI_RedSquirrelGitPlace::ConfirmDelete(const std::string& name)
+	{
+		if (const std::string problem = AskDelete(name); !problem.empty())
+			return problem;
+		confirmDelete.clear();
+		Launch("delete " + name, [name](const std::filesystem::path& folder, Data& data, TaskContext&)
+		{
+			const std::string problem = DeleteBackupBranch(folder, name);
+			data.noticeOk = problem.empty();
+			data.notice = problem.empty() ? "Deleted the local branch " + name + " (nothing on the server changed)" : problem;
+			data.overview = ReadGitOverview(folder);
+			data.branches = ReadGitBranches(folder, data.branchesError);
+		});
+		return std::string();
+	}
+
+	std::string GUI_RedSquirrelGitPlace::Fetch(const std::string& wanted)
+	{
+		const Data data = Snapshot();
+		std::string remote = wanted;
+		if (remote.empty())
+			remote = data.overview.remotes.empty() ? std::string("origin") : data.overview.remotes.front().name;
+		if (std::none_of(data.overview.remotes.begin(), data.overview.remotes.end(), [&remote](const GitRemoteInfo& info) { return info.name == remote; }))
+			return ("No remote called " + remote);
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (!shared->data.busy.empty() && TaskActive(shared->task))
+				return "Git is reading; try again in a moment";
+			shared->data.fetching = true;
+		}
+		Launch("fetch " + remote, [remote](const std::filesystem::path& folder, Data& state, TaskContext& context)
+		{
+			const GitFetchResult fetched = FetchRemote(folder, remote, [&context] { return context.Cancelled(); });
+			state.fetching = false;
+			state.fetchOutput = fetched.output;
+			state.noticeOk = fetched.ok || fetched.cancelled;
+			state.notice = fetched.cancelled ? "The fetch was stopped" : fetched.ok ? "Fetched " + remote : "Fetch: " + fetched.message;
+			state.overview = ReadGitOverview(folder);
+			state.bases = FindBaseCandidates(folder);
+			state.branches = ReadGitBranches(folder, state.branchesError);
+		});
+		return std::string();
+	}
+
+	void GUI_RedSquirrelGitPlace::StopFetch()
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		if (shared->data.fetching && shared->task != 0)
+			TaskHub::Instance().Cancel(shared->task);
+	}
+
+	std::string GUI_RedSquirrelGitPlace::SyncAdo()
+	{
+		if (!syncAdo)
+			return "Azure DevOps is not available here";
+		if (!syncAdo())
+			return "Azure DevOps is not connected: set it up in Settings › Connections";
+		adoNotice = "Syncing with Azure DevOps";
+		return std::string();
+	}
+
+	void GUI_RedSquirrelGitPlace::DrawConnections(const RedSquirrelTheme& theme, const Data& data)
+	{
+		SectionTitle(theme, "Connections");
+		// Git: each remote's address without what signs in, the last fetch and a fetch through the person's own git.
+		ImGui::TextUnformatted(ICON_FA_CODE_BRANCH "  Git remote");
+		if (data.overview.remotes.empty())
+			TextDisabledWrapped("No remote: this repository is only on this PC.");
+		for (const GitRemoteInfo& remote : data.overview.remotes)
+			ImGui::BulletText("%s  %s", remote.name.c_str(), remote.url.c_str());
+		ImGui::TextDisabled("Last fetch: %s", data.overview.lastFetch.empty() ? "never" : data.overview.lastFetch.c_str());
+		if (data.fetching)
+		{
+			ImGui::TextDisabled(ICON_FA_SPINNER "  Fetching...");
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_STOP "  Stop##gitFetch"))
+				StopFetch();
+		}
+		else if (!data.overview.remotes.empty() && ChipButton(theme, ICON_FA_ROTATE "  Fetch##gitFetch"))
+			ChooseVia(uiCall, "git.fetch", nlohmann::json::object(), [&] { Fetch(); });
+		TextDisabledWrapped("Fetch only brings the server's branches; it signs in through your own git and credential manager.");
+		ImGui::Spacing();
+		// Azure DevOps: as Settings › Connections has it; the token is never shown.
+		ImGui::TextUnformatted(ICON_FA_CLOUD "  Azure DevOps");
+		const AdoInfo ado = adoStatus ? adoStatus() : AdoInfo();
+		if (!ado.available)
+			TextDisabledWrapped("Not connected: this repository's remote is not on Azure DevOps, or no reader is built in. Pull requests and the board stay "
+				"empty until it is set up in Settings › Connections.");
+		else
+		{
+			ImGui::Text("%s  %s", ado.connected ? "Connected" : "Not connected", ado.where.c_str());
+			ImGui::TextDisabled("Sign-in: %s Â· last sync: %s", ado.tokenSet ? "Windows sign-in and a token (set)" : "Windows sign-in",
+				ado.lastSync.empty() ? "never" : ado.lastSync.c_str());
+			if (!ado.error.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", ado.error.c_str());
+		}
+		if (ChipButton(theme, ICON_FA_GEAR "  Open Settings âº Connections"))
+			ChooseVia(uiCall, "git.connections.settings", nlohmann::json::object(), [&] { OpenConnections(); });
+		ImGui::SameLine();
+		if (ado.syncing)
+			ImGui::TextDisabled(ICON_FA_SPINNER "  Syncing...");
+		else if (ChipButton(theme, ICON_FA_ROTATE "  Sync now##adoSync"))
+			ChooseVia(uiCall, "git.ado.sync", nlohmann::json::object(), [&] { adoNotice = SyncAdo(); });
+		if (!adoNotice.empty())
+			TextDisabledWrapped("%s", adoNotice.c_str());
+	}
+
+	nlohmann::json GUI_RedSquirrelGitPlace::StateJson() const
+	{
+		const Data data = Snapshot();
+		nlohmann::json state = { { "page", PageNames()[static_cast<std::size_t>((std::clamp)(page, 0, 4))] }, { "branch", data.overview.branch },
+			{ "upstream", data.overview.upstream }, { "ahead", data.overview.ahead }, { "behind", data.overview.behind }, { "base", data.base },
+			{ "bases", data.bases.size() }, { "dirty", data.overview.dirty.size() }, { "backups", data.overview.backups.size() },
+			{ "history", data.history.size() }, { "commit", data.commitHash.substr(0, std::min<std::size_t>(7, data.commitHash.size())) },
+			{ "branches", data.branches.size() }, { "confirm_delete", confirmDelete }, { "running", data.busy }, { "notice", data.notice },
+			{ "remotes", data.overview.remotes.size() }, { "last_fetch", data.overview.lastFetch }, { "fetching", data.fetching } };
+		const AdoInfo ado = adoStatus ? adoStatus() : AdoInfo();
+		state["ado"] = { { "available", ado.available }, { "connected", ado.connected }, { "last_sync", ado.lastSync } };
+		if (page == 1)
+			state["replay"] = replay.StateJson();
+		return state;
+	}
+
+	void GUI_RedSquirrelGitPlace::DrawBaseChoice(const RedSquirrelTheme& theme, const Data& data)
+	{
+		std::string preview = data.base.empty() ? std::string("No main branch found") : data.base;
+		for (const BaseCandidate& candidate : data.bases)
+			if (candidate.name == data.base)
+				preview = BaseLabel(candidate);
+		ImGui::SetNextItemWidth((std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(420.0f)));
+		if (ImGui::BeginCombo("##gitBase", preview.c_str()))
+		{
+			for (const BaseCandidate& candidate : data.bases)
+				if (ImGui::Selectable((BaseLabel(candidate) + "##" + candidate.name).c_str(), candidate.name == data.base))
+					ChooseVia(uiCall, "git.base", { { "name", candidate.name } }, [&] { SetBase(candidate.name); });
+			if (data.bases.empty())
+				ImGui::TextDisabled("No upstream, origin/HEAD, main, master or develop here.");
+			ImGui::EndCombo();
+		}
+		if (data.bases.empty())
+			TextDisabledWrapped("No main branch to compare with: PR & commit takes a typed range instead (e.g. trunk..HEAD).");
+		for (const BaseCandidate& candidate : data.bases)
+			if (candidate.name == data.base)
+				TextDisabledWrapped("%d %s since %s left it (merge-base %s).", candidate.commits, candidate.commits == 1 ? "commit" : "commits",
+					candidate.name.c_str(), candidate.mergeBase.substr(0, 7).c_str());
+	}
+
+	void GUI_RedSquirrelGitPlace::DrawOverview(const RedSquirrelTheme& theme, const Data& data)
+	{
+		const GitOverview& overview = data.overview;
+		if (!overview.error.empty())
+		{
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", overview.error.c_str());
+			return;
+		}
+		if (BeginFlatCard(theme, "##gitRepository"))
+		{
+			SectionTitle(theme, ICON_FA_CODE_BRANCH "  Branch");
+			ImGui::TextUnformatted(overview.top.c_str());
+			if (overview.branch.empty())
+				ImGui::Text("Detached at %s", overview.head.c_str());
+			else
+				ImGui::Text("On %s at %s", overview.branch.c_str(), overview.head.c_str());
+			if (overview.upstream.empty())
+				TextDisabledWrapped("No upstream: the branch is not on the server yet.");
+			else
+				ImGui::Text("Upstream %s: %d ahead, %d behind", overview.upstream.c_str(), overview.ahead, overview.behind);
+		}
+		EndFlatCard();
+		ImGui::Spacing();
+		if (BeginFlatCard(theme, "##gitBaseCard"))
+		{
+			SectionTitle(theme, "Base");
+			TextDisabledWrapped("Found from the upstream, origin/HEAD, then main, master and develop. History and PR & commit compare with it.");
+			DrawBaseChoice(theme, data);
+		}
+		EndFlatCard();
+		ImGui::Spacing();
+		if (BeginFlatCard(theme, "##gitDirty"))
+		{
+			SectionTitle(theme, "Not committed");
+			if (overview.dirty.empty())
+				ImGui::TextUnformatted("Clean: nothing uncommitted.");
+			if (codeFont != nullptr)
+				ImGui::PushFont(codeFont);
+			for (std::size_t index = 0; index < overview.dirty.size() && index < 40; ++index)
+				ImGui::TextUnformatted(overview.dirty[index].c_str());
+			if (codeFont != nullptr)
+				ImGui::PopFont();
+			if (overview.dirty.size() > 40)
+				ImGui::TextDisabled("and %zu more", overview.dirty.size() - 40);
+		}
+		EndFlatCard();
+		ImGui::Spacing();
+		if (BeginFlatCard(theme, "##gitBackups"))
+		{
+			SectionTitle(theme, "Backup branches");
+			if (overview.backups.empty())
+				TextDisabledWrapped("None. Update branch makes one before it changes anything.");
+			for (const std::string& backup : overview.backups)
+				ImGui::BulletText("%s", backup.c_str());
+			if (!overview.backups.empty() && ChipButton(theme, "Show in Branches"))
+				ChooseVia(uiCall, "git.page", { { "page", "branches" } }, [&] { page = 4; });
+		}
+		EndFlatCard();
+		ImGui::Spacing();
+		if (BeginFlatCard(theme, "##gitConnections"))
+			DrawConnections(theme, data);
+		EndFlatCard();
+	}
+
+	void GUI_RedSquirrelGitPlace::DrawCommit(const RedSquirrelTheme& theme, const Data& data)
+	{
+		if (data.commitHash.empty())
+		{
+			TextDisabledWrapped("Pick a commit to see what it changed.");
+			return;
+		}
+		if (ChipButton(theme, ICON_FA_COPY " Copy hash"))
+			ImGui::SetClipboardText(data.commitHash.c_str());
+		if (codeFont != nullptr)
+			ImGui::PushFont(codeFont);
+		const char* text = data.commitText.c_str();
+		const char* end = text + data.commitText.size();
+		int shown = 0;
+		while (text < end && shown < 4000)
+		{
+			const char* lineEnd = static_cast<const char*>(std::memchr(text, '\n', static_cast<std::size_t>(end - text)));
+			if (lineEnd == nullptr)
+				lineEnd = end;
+			const std::string line(text, lineEnd);
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(LineTone(line))));
+			ImGui::TextUnformatted(line.empty() ? " " : line.c_str());
+			ImGui::PopStyleColor();
+			text = lineEnd + 1;
+			++shown;
+		}
+		if (codeFont != nullptr)
+			ImGui::PopFont();
+	}
+
+	void GUI_RedSquirrelGitPlace::DrawHistory(const RedSquirrelTheme& theme, const Data& data)
+	{
+		const float listWidth = (std::max)(theme.metrics.Scaled(360.0f), ImGui::GetContentRegionAvail().x * 0.45f);
+		if (ImGui::BeginChild("##gitHistoryList", ImVec2(listWidth, 0.0f)))
+		{
+			ImGui::Text("%s..HEAD", data.base.empty() ? "(no base)" : data.base.c_str());
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::InputTextWithHint("##historyFilter", "Filter: words of the subject, an author or a hash", historyText, sizeof(historyText));
+			ImGui::Checkbox("First parent only", &firstParent);
+			ImGui::SameLine();
+			ImGui::Checkbox("No merges", &noMerges);
+			if (!data.historyError.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.historyError.c_str());
+			else if (data.history.empty())
+				TextDisabledWrapped(data.base.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
+			ImGui::TextDisabled("%zu commits", data.history.size());
+			for (const GitLogEntry& entry : data.history)
+			{
+				ImGui::PushID(entry.hash.c_str());
+				const bool picked = entry.hash == data.commitHash;
+				if (ImGui::Selectable((entry.shortHash + "  " + entry.subject).c_str(), picked))
+					ChooseVia(uiCall, "git.history.show", { { "commit", entry.hash } }, [&] { ShowCommit(entry.hash); });
+				ImGui::TextDisabled("    %s \xC2\xB7 %s%s", entry.date.c_str(), entry.author.c_str(), entry.merge ? " \xC2\xB7 merge" : "");
+				ImGui::PopID();
+			}
+		}
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(14.0f));
+		if (ImGui::BeginChild("##gitCommit", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar))
+			DrawCommit(theme, data);
+		ImGui::EndChild();
+	}
+
+	void GUI_RedSquirrelGitPlace::DrawBranches(const RedSquirrelTheme& theme, const Data& data)
+	{
+		TextDisabledWrapped("Local and remote branches, newest first. Only a local backup/ branch can be deleted here, after a confirm; a remote branch "
+			"never is, and nothing is pushed.");
+		if (!data.branchesError.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.branchesError.c_str());
+		for (const bool remote : { false, true })
+		{
+			SectionTitle(theme, remote ? "Remote" : "Local");
+			if (!ImGui::BeginTable(remote ? "##gitRemote" : "##gitLocal", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
+				continue;
+			ImGui::TableSetupColumn("Branch", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+			ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+			ImGui::TableSetupColumn("Last change", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+			ImGui::TableSetupColumn(remote ? "" : "Upstream", ImGuiTableColumnFlags_WidthStretch, 2.4f);
+			ImGui::TableHeadersRow();
+			for (const GitBranchRow& row : data.branches)
+			{
+				if (row.remote != remote)
+					continue;
+				ImGui::PushID(row.name.c_str());
+				ImGui::TableNextRow();
+				if (row.backup)
+					ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Warning), 0.16f)));
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(row.name.c_str());
+				if (row.current)
+				{
+					ImGui::SameLine();
+					Tag(theme, "checked out");
+				}
+				if (row.backup)
+				{
+					ImGui::SameLine();
+					Tag(theme, "backup");
+				}
+				ImGui::TableNextColumn();
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				ImGui::TextUnformatted(row.commit.c_str());
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+				ImGui::TableNextColumn();
+				ImGui::TextDisabled("%s", row.when.c_str());
+				ImGui::TableNextColumn();
+				if (!remote)
+					ImGui::TextDisabled("%s %s", row.upstream.c_str(), row.track.c_str());
+				if (row.backup && !row.current)
+				{
+					if (confirmDelete != row.name)
+					{
+						if (ChipButton(theme, ICON_FA_TRASH " Delete"))
+							ChooseVia(uiCall, "git.branch.delete", { { "name", row.name } }, [&] { AskDelete(row.name); });
+					}
+					else
+					{
+						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Delete the local branch %s? Its commits stay reachable only through the reflog.",
+							row.name.c_str());
+						if (ImGui::Button("Confirm delete"))
+							ChooseVia(uiCall, "git.branch.delete", { { "name", row.name }, { "confirm", "yes" } }, [&] { ConfirmDelete(row.name); });
+						ImGui::SameLine();
+						if (ChipButton(theme, "Keep it"))
+							confirmDelete.clear();
+					}
+				}
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+	}
+
+	void GUI_RedSquirrelGitPlace::Draw(const RedSquirrelTheme& theme)
+	{
+		Data data = Snapshot();
+		{
+			// A read cancelled in Activity before it ran never reports back: the place is free again.
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (!shared->data.busy.empty() && !TaskActive(shared->task))
+				shared->data.busy.clear();
+		}
+		if (!root.empty() && !data.loaded && data.busy.empty())
+		{
+			Refresh();
+			data = Snapshot();
+		}
+		if (data.loaded && data.base != announcedBase)
+		{
+			announcedBase = data.base;
+			if (baseChanged)
+				baseChanged(data.base);
+		}
+		if (page == 3 && data.loaded && data.busy.empty())
+		{
+			const std::string key = data.base + "|" + historyText + "|" + (firstParent ? "1" : "0") + (noMerges ? "1" : "0");
+			if (key != historyFor)
+				LoadHistory();
+		}
+
+		// Over the whole work area right of the rail, like Tests: a page of its own, not a tab in a dock node.
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport->WorkPos, ImGuiCond_Always);
+		ImGui::SetNextWindowSize(viewport->WorkSize, ImGuiCond_Always);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(20.0f), theme.metrics.Scaled(12.0f)));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse
+			| ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+		const bool shownNow = ImGui::Begin(ICON_FA_CODE_BRANCH "  Git###RedSquirrel/Git", nullptr, flags);
+		ImGui::PopStyleVar();
+		if (std::exchange(focusNext, false) || !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+		if (!shownNow)
+		{
+			ImGui::End();
+			return;
+		}
+		{
+			const StyleScope style(theme);   // popped before End: the window's style stack must match at End
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			static const char* const pages[] = { ICON_FA_HOUSE "  Overview", ICON_FA_CODE_MERGE "  Update branch", ICON_FA_LIST_CHECK "  PR & commit",
+				ICON_FA_CLOCK_ROTATE_LEFT "  History", ICON_FA_CODE_BRANCH "  Branches" };
+			int pickedPage = page;
+			if (SegmentedControl(theme, "##gitPage", pages, 5, &pickedPage, theme.metrics.Scaled(760.0f)) && pickedPage != page)
+				ChooseVia(uiCall, "git.page", { { "page", PageNames()[static_cast<std::size_t>(pickedPage)] } }, [&] { page = pickedPage; });
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_ROTATE "  Refresh##git"))
+				Refresh();
+			if (!data.busy.empty())
+			{
+				ImGui::SameLine();
+				ImGui::TextDisabled(ICON_FA_SPINNER "  Reading: %s", data.busy.c_str());
+			}
+			if (!data.notice.empty())
+				TextColoredWrapped(ToVec4(theme.Get(data.noticeOk ? Token::Success : Token::Error)), "%s", data.notice.c_str());
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
+			if (root.empty())
+				TextDisabledWrapped("Open a repository to see its git.");
+			else if (page == 2)
+			{
+				// The team's pull request rules on the branch's commits; the engine, its runs and exports belong to the Tests place.
+				if (drawCommitChecks)
+					drawCommitChecks(theme);
+			}
+			else if (ImGui::BeginChild("##gitPageBody", ImVec2(0.0f, 0.0f)))
+			{
+				if (page == 0)
+					DrawOverview(theme, data);
+				else if (page == 1)
+				{
+					if (branch.empty() && !replay.Busy())
+						TextDisabledWrapped("Check out your own branch: Update branch replays its commits onto the latest main branch when that moved underneath it.");
+					else
+						replay.Draw(theme, branch);
+				}
+				else if (page == 3)
+					DrawHistory(theme, data);
+				else
+					DrawBranches(theme, data);
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
+				ImGui::EndChild();
+			}
+			else
+				ImGui::EndChild();
+		}
+		ImGui::End();
+	}
+}

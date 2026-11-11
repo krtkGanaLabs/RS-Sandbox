@@ -125,6 +125,52 @@ namespace redsquirrel
 		// The Code place's Survey sums up the Tests place's newest whole-repository run and sends you there.
 		atlas.SetReportsFolder([this] { return testsPlace.ReportsFolder(); });
 		reviewPanel.SetReportsFolder([this] { return testsPlace.ReportsFolder(); });
+		// The Git place: PR & commit is drawn there and run by the Tests place's engine (its rules, runs and exports); the base
+		// picked on Overview is the one it checks against. Update branch › Verify opens the Tests place.
+		gitPlace.SetDrawCommitChecks([this](const RedSquirrelTheme& theme) { testsPlace.DrawCommitChecks(theme); });
+		gitPlace.SetBaseChanged([this](const std::string& base) { testsPlace.SetPrBase(base); });
+		testsPlace.SetPrBaseChanged([this](const std::string& base) { gitPlace.SetBase(base); });
+		gitPlace.SetReportsFolder([this] { return testsPlace.ReportsFolder(); });
+		gitPlace.SetLaunchTests([this](bool suites)
+		{
+			ShowPlace(6);
+			if (suites)
+				testsPlace.SetTab(1);
+			else
+				testsPlace.RunStatic(1, 1);
+		});
+		// Overview › Connections: Azure DevOps as Settings › Connections has it; the token only says whether it is set.
+		gitPlace.SetAdoStatus([this]
+		{
+			GUI_RedSquirrelGitPlace::AdoInfo info;
+			const std::string organisation = RedSquirrelCapabilities::Setting("ado_organisation");
+			const std::string project = RedSquirrelCapabilities::Setting("ado_project");
+			info.where = organisation.empty() && project.empty() ? std::string("from the git remote")
+				: "dev.azure.com/" + (organisation.empty() ? std::string("<org>") : organisation) + "/" + (project.empty() ? std::string("<project>") : project);
+			info.tokenSet = !SecretStore::Hint("ado_pat").empty();
+			if (ado::AdoSync* sync = bridge.Session().Ado(); sync != nullptr)
+			{
+				const ado::AdoSyncStatus status = sync->Status();
+				info.available = status.canFetch;
+				info.connected = status.fetchedAt > 0 && status.error.empty();
+				info.error = status.error;
+				info.syncing = status.syncing;
+				if (status.fetchedAt > 0)
+				{
+					const std::int64_t seconds = (std::max)(std::int64_t(0), static_cast<std::int64_t>(std::time(nullptr)) - status.fetchedAt);
+					info.lastSync = seconds < 60 ? "just now" : seconds < 3600 ? std::to_string(seconds / 60) + " min ago"
+						: seconds < 86400 ? std::to_string(seconds / 3600) + " h ago" : std::to_string(seconds / 86400) + " days ago";
+				}
+			}
+			return info;
+		});
+		gitPlace.SetOpenConnections([this] { settings.OpenAt(1); });
+		gitPlace.SetSyncAdo([this] { return bridge.Session().RefreshAdoOnce(); });
+		reviewPanel.SetOpenGit([this](int page)
+		{
+			gitPlace.SetPage(page);
+			ShowPlace(7);
+		});
 		atlas.SetOpenTests([this](bool run)
 		{
 			ShowPlace(6);
@@ -314,6 +360,7 @@ namespace redsquirrel
 		sessions.SetUiCall(uiCall);
 		reviewPanel.SetUiCall(uiCall);
 		testsPlace.SetUiCall(uiCall);
+		gitPlace.SetUiCall(uiCall);
 		testsPlace.Editor().SetUiCall(uiCall);
 		atlas.SetUiCall(uiCall);
 		settings.SetUiCall(uiCall);
@@ -947,6 +994,20 @@ namespace redsquirrel
 			const PlaceColours placeScope(placeTheme);
 			testsPlace.Draw(placeTheme, pageDock);
 		}
+		if (standalone && frontPanel == 7 && !homeActive)
+		{
+			// The Git place: Overview, Update branch, PR & commit, History and Branches, over the work area right of the rail.
+			if (const RepositoryRow* repository = navigator.CurrentRepository(); repository != nullptr)
+			{
+				gitPlace.SetRepository(FromUtf8(repository->rootPath));
+				testsPlace.SetRepository(repository->name, FromUtf8(repository->rootPath));   // PR & commit's engine
+			}
+			gitPlace.SetBranch(branch);
+			testsPlace.SetBranch(branch, [this] { return reviewPanel.ChangedFiles(branch); });
+			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Review, placeColours);
+			const PlaceColours placeScope(placeTheme);
+			gitPlace.Draw(placeTheme);
+		}
 		if (focusPlace >= 0)
 		{
 			if (!standalone)
@@ -1054,8 +1115,8 @@ namespace redsquirrel
 		if (place == 5 && RedSquirrelCapabilities::ChatPanel())
 		{
 			// Connected, the reader is a narrow column beside the chat: Flows takes the centre instead, the Atlas stays.
-			if (frontPanel == 6)
-				frontPanel = 0;   // leaving Tests: its full page would stay over Flows
+			if (frontPanel == 6 || frontPanel == 7)
+				frontPanel = 0;   // leaving Tests or Git: its full page would stay over Flows
 			showFlows = true;
 			flowsInCentre = true;
 			homeActive = false;
@@ -1091,6 +1152,11 @@ namespace redsquirrel
 		{
 			flowsInCentre = false;   // Tests takes the centre; Flows stays open behind it
 			testsPlace.Focus();
+		}
+		else if (place == 7)
+		{
+			flowsInCentre = false;   // Git takes the centre like Tests
+			gitPlace.Focus();
 		}
 		else
 		{
@@ -1314,7 +1380,8 @@ namespace redsquirrel
 		switch (kind)
 		{
 		case TaskKind::Index: case TaskKind::Atlas: ShowPlace(0); break;
-		case TaskKind::Ado: case TaskKind::Git: ShowPlace(1); break;
+		case TaskKind::Ado: ShowPlace(1); break;
+		case TaskKind::Git: ShowPlace(7); break;
 		case TaskKind::Checks: ShowPlace(6); break;
 		case TaskKind::Flow: ShowPlace(5); break;
 		case TaskKind::Export: ShowPlace(2); break;
@@ -1565,6 +1632,7 @@ namespace redsquirrel
 				{ ICON_FA_COMMENTS, "Ask", Place::Chat, "Ask: chats with offline cards or the model", separate },
 				{ ICON_FA_MAP, "Code", Place::Atlas, "Code: Atlas, Walkthrough, Code view, Survey, Wiki", true },
 				{ ICON_FA_CODE_PULL_REQUEST, "PR", Place::Review, "PR: Home, My PRs and Reviews", true },
+				{ ICON_FA_CODE_BRANCH, "Git", Place::Review, "Git: overview, update branch, PR & commit, history and branches", true },
 				{ ICON_FA_FLASK, "Tests", Place::Flows, "Tests: static checks, integration tests and reports", true },
 				{ ICON_FA_DIAGRAM_PROJECT, "Flows", Place::Flows, "Flows: the editor, the library and runs", true },
 				{ ICON_FA_BRAIN, "Memory", Place::Memory, "Memory: notes, chats and cards kept", true },
@@ -1573,28 +1641,30 @@ namespace redsquirrel
 			if (atHome)
 				active = 0;
 			else if (settings.IsOpen() && frontPanel == 3)
-				active = 7;
+				active = 8;
 			else if (flowsFront)
-				active = 5;
-			else if (frontPanel == 6)
+				active = 6;
+			else if (frontPanel == 7)
 				active = 4;
+			else if (frontPanel == 6)
+				active = 5;
 			else if (frontPanel == 0)
 				active = separate && chatFront ? 1 : 2;
 			else if (frontPanel == 1)
 				active = 3;
 			else if (frontPanel == 2)
-				active = 6;
+				active = 7;
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 windowPos = ImGui::GetWindowPos();
 			const float itemHeight = current.metrics.Scaled(54.0f);
 			const float inset = current.metrics.Scaled(8.0f);
 			const float labelSize = RoleSize(current, TextRole::Caption) - 1.0f;   // the caption, a hair smaller to sit under a rail icon
-			for (int index = 0; index < 8; ++index)
+			for (int index = 0; index < 9; ++index)
 			{
 				const Item& item = items[index];
 				if (!item.shown)
 					continue;
-				if (index == 7)   // the Activity badge, then Settings, at the foot
+				if (index == 8)   // the Activity badge, then Settings, at the foot
 				{
 					const float badgeRoom = current.metrics.Scaled(56.0f);
 					ImGui::SetCursorPosY((std::max)(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - itemHeight - badgeRoom - current.metrics.Scaled(10.0f)));
@@ -1630,7 +1700,7 @@ namespace redsquirrel
 					ToU32(index == active ? current.Get(Token::Text) : current.Get(Token::TextMuted)), item.name);
 				if (pressed)
 				{
-					static const char* const placeIds[] = { "home", "ask", "code", "pr", "tests", "flows", "memory", "settings" };
+					static const char* const placeIds[] = { "home", "ask", "code", "pr", "git", "tests", "flows", "memory", "settings" };
 					RunUiAction("place.open", { { "place", placeIds[index] } });   // the same path as the tool
 				}
 			}

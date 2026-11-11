@@ -21,8 +21,9 @@ namespace redsquirrel
 			const char* name;
 			int place;   // ShowPlace's number; -1 ask, -2 settings
 		};
-		constexpr std::array<PlaceName, 8> kPlaces = { { { "home", 4 }, { "ask", -1 }, { "code", 0 }, { "pr", 1 }, { "tests", 6 }, { "flows", 5 }, { "memory", 2 }, { "settings", -2 } } };
-		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "tests", "flows", "memory", "settings" };
+		constexpr std::array<PlaceName, 9> kPlaces = { { { "home", 4 }, { "ask", -1 }, { "code", 0 }, { "pr", 1 }, { "git", 7 }, { "tests", 6 }, { "flows", 5 },
+			{ "memory", 2 }, { "settings", -2 } } };
+		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "flows", "memory", "settings" };
 		const std::vector<std::string> kSectionChoices = { "atlas", "walkthrough", "code", "survey", "wiki" };
 		// Settings pages by name; the number is the page the Settings window keeps.
 		constexpr std::array<std::pair<const char*, int>, 9> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
@@ -65,6 +66,8 @@ namespace redsquirrel
 			return "flows";
 		if (frontPanel == 6)
 			return "tests";
+		if (frontPanel == 7)
+			return "git";
 		if (frontPanel == 0)
 			return (separate && chatFront ? "ask" : "code");
 		return (frontPanel == 1 ? "pr" : "memory");
@@ -166,6 +169,13 @@ namespace redsquirrel
 		}
 		if (place == "home")
 			state["home"] = { { "repositories", navigator.Repositories().size() }, { "changed_commits", homeScreen.ChangedCommits() } };
+		if (place == "git")
+		{
+			Json git = gitPlace.StateJson();
+			if (gitPlace.Page() == 2)
+				git["commits"] = { { "base", testsPlace.PrBase() }, { "shown", testsPlace.HasPrCheck() }, { "running", testsPlace.PrCheckRunning() } };
+			state["git"] = git;
+		}
 		if (place == "tests")
 		{
 			static const char* const tabs[] = { "static", "integration", "reports" };
@@ -405,6 +415,111 @@ namespace redsquirrel
 				reviewPanel.Review(Text(arguments, "branch"));
 				return done("Reviewing " + Text(arguments, "branch"));
 			} });
+		// The Git place. Reading may run freely; deleting a backup branch and every Update branch step that writes are approvals,
+		// so only a person (or a script acting as one) runs them and an AI caller is refused. Nothing pushes.
+		hub.Register({ "git.page", "Git page", "Show a page of the Git place: overview, update (Update branch), commits (PR & commit), history or branches.",
+			{ argument("page", "choice", true, GUI_RedSquirrelGitPlace::PageNames()) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				ShowPlace(7);
+				gitPlace.SetPage(IndexOf(GUI_RedSquirrelGitPlace::PageNames(), Text(arguments, "page")));
+				return done("Git shows " + Text(arguments, "page"));
+			} });
+		const auto gitShown = [this] { return (CurrentPlace() == "git"); };
+		hub.Register({ "git.refresh", "Read git again", "Read the branch, upstream, base, files, history and branches again.", {}, UiActionClass::Navigate, gitShown,
+			[this, done](const Json&) { gitPlace.Refresh(); return done("Reading git again"); } });
+		hub.Register({ "git.base", "Pick the base", "Compare the branch with another of the bases found (see ui_state git.bases).", { argument("name", "text", true) },
+			UiActionClass::Navigate, gitShown,
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = gitPlace.SetBase(Text(arguments, "name"));
+				return (problem.empty() ? done("The base is " + Text(arguments, "name")) : no(problem));
+			} });
+		hub.Register({ "git.history.filter", "Filter the history", "Show only the commits whose subject, author or hash has these words.", { argument("text", "text", false) },
+			UiActionClass::Navigate, gitShown,
+			[this, done](const Json& arguments)
+			{
+				gitPlace.SetPage(3);
+				gitPlace.SetHistoryText(Text(arguments, "text"));
+				return done("History filtered by \"" + Text(arguments, "text") + "\"");
+			} });
+		hub.Register({ "git.history.show", "Show a commit", "Show what a commit of the history changed (its hash or the start of it).", { argument("commit", "text", true) },
+			UiActionClass::Navigate, gitShown,
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = gitPlace.ShowCommit(Text(arguments, "commit"));
+				return (problem.empty() ? done("Showing " + Text(arguments, "commit")) : no(problem));
+			} });
+		hub.Register({ "git.branch.delete", "Delete a backup branch", "Delete a local backup/ branch: without confirm=yes it asks first. Never another branch, never a remote one.",
+			{ argument("name", "text", true), argument("confirm", "choice", false, { "yes" }) }, UiActionClass::Approve, gitShown,
+			[this, done, no](const Json& arguments)
+			{
+				const std::string name = Text(arguments, "name");
+				const bool confirmed = Text(arguments, "confirm") == "yes";
+				const std::string problem = confirmed ? gitPlace.ConfirmDelete(name) : gitPlace.AskDelete(name);
+				return (problem.empty() ? done(confirmed ? "Deleting " + name : "Confirm the delete of " + name) : no(problem));
+			} });
+		hub.Register({ "git.fetch", "Fetch", "git fetch a remote (the first one when none is named): only the server's branches move. Stop it in Activity.",
+			{ argument("remote", "text", false) }, UiActionClass::Change, gitShown,
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = gitPlace.Fetch(Text(arguments, "remote"));
+				return (problem.empty() ? done("Fetching") : no(problem));
+			} });
+		hub.Register({ "git.fetch.stop", "Stop the fetch", "Stop a fetch that is running.", {}, UiActionClass::Navigate, gitShown,
+			[this, done](const Json&) { gitPlace.StopFetch(); return done("Stopping the fetch"); } });
+		hub.Register({ "git.ado.sync", "Sync Azure DevOps", "Read Azure DevOps once now (the same sync as the PR place's Refresh).", {}, UiActionClass::Change, gitShown,
+			[this, done, no](const Json&)
+			{
+				const std::string problem = gitPlace.SyncAdo();
+				return (problem.empty() ? done("Syncing with Azure DevOps") : no(problem));
+			} });
+		hub.Register({ "git.connections.settings", "Connection settings", "Open Settings › Connections (Azure DevOps organisation, project and sign-in).", {},
+			UiActionClass::Navigate, {},
+			[this, done](const Json&) { gitPlace.OpenConnections(); return done("Settings › Connections is open"); } });
+		// Git › Update branch: each step by id.
+		hub.Register({ "git.update.open", "Update branch", "Show Git › Update branch: replay the checked-out branch onto the latest main branch.", {},
+			UiActionClass::Navigate, {},
+			[this, done](const Json&)
+			{
+				gitPlace.SetPage(1);
+				ShowPlace(7);
+				return done("Update branch is open");
+			} });
+		const auto replayShown = [this] { return (CurrentPlace() == "git" && gitPlace.Page() == 1); };
+		struct ReplayAction { const char* id; const char* title; const char* summary; const char* operation; UiActionClass kind; const char* argumentName; };
+		static const ReplayAction replayActions[] = {
+			{ "git.update.check", "Check again", "Check the repository, the branch and a clean working tree again.", "refresh", UiActionClass::Navigate, nullptr },
+			{ "git.update.fetch", "Confirm fetch", "Fetch the remote (only its branches move).", "fetch", UiActionClass::Approve, nullptr },
+			{ "git.update.backup", "Confirm backup", "Make the backup branch and compare its hash; name: empty for the setup's.", "backup", UiActionClass::Approve, "name" },
+			{ "git.update.skip", "Skip a commit", "Tick or untick a commit in the skip form: commit=<hash>=on|off.", "skip", UiActionClass::Change, "commit" },
+			{ "git.update.start", "Confirm new branch", "Make the new branch at the remote main branch with the commits not skipped; branch: empty for the setup's.", "start", UiActionClass::Approve, "branch" },
+			{ "git.update.pick", "Confirm pick next group", "Cherry-pick the next group of commits; stops on a conflict.", "pick", UiActionClass::Approve, nullptr },
+			{ "git.update.pick_all", "Confirm pick all", "Cherry-pick the groups one after another until done or a conflict.", "pick_all", UiActionClass::Approve, nullptr },
+			{ "git.update.resolve", "Resolve a conflicted file", "Keep a side of a conflicted file and mark it resolved: file=<path>=master|mine|both.", "resolve", UiActionClass::Approve, "file" },
+			{ "git.update.continue", "Confirm continue", "Commit what is resolved and pick the rest.", "continue", UiActionClass::Approve, nullptr },
+			{ "git.update.abort", "Confirm abort", "Abort: the original branch back at its commit, the new branch deleted, the backup kept.", "abort", UiActionClass::Approve, nullptr },
+			{ "git.update.verify", "Run verify", "Check the replayed branch: clean, and the difference to the main branch only in your files.", "verify", UiActionClass::Navigate, nullptr },
+			{ "git.update.copy_steps", "Copy the steps", "Copy the replay's steps as Markdown; setup=yes adds this repository's setup.", "copy_steps", UiActionClass::Read, "setup" },
+		};
+		for (const ReplayAction& action : replayActions)
+		{
+			std::vector<UiActionArgument> arguments;
+			if (action.argumentName != nullptr)
+				arguments.push_back(argument(action.argumentName, "text", std::string(action.operation) == "skip" || std::string(action.operation) == "resolve"));
+			const std::string operation = action.operation;
+			const std::string argumentName = action.argumentName != nullptr ? action.argumentName : "";
+			hub.Register({ action.id, action.title, action.summary, arguments, action.kind, replayShown,
+				[this, done, operation, argumentName](const Json& given)
+				{
+					std::string value = argumentName.empty() ? std::string() : Text(given, argumentName.c_str());
+					std::string asked = operation;
+					if (operation == "copy_steps" && (value == "yes" || value == "on" || value == "true"))
+						asked = "copy_steps_setup";
+					gitPlace.Replay().Ask(asked, value);
+					return done("Update branch: " + operation + " at the next frame");
+				} });
+		}
 		const auto checksShown = [this] { return (CurrentPlace() == "pr" && reviewPanel.ChecksVisible()); };
 		hub.Register({ "pr.run_checks", "Run PR checks", "Run the static checks on the lines the branch changed (the Checks page of My PRs or a review).", {},
 			UiActionClass::Navigate, checksShown,
@@ -452,31 +567,41 @@ namespace redsquirrel
 				return (problem.empty() ? done("Delivered by " + Text(arguments, "how")) : no(problem));
 			} });
 
-		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports or PR & commit in the Tests place.",
+		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration or Reports in the Tests place (pr: Git › PR & commit, where it moved).",
 			{ argument("tab", "choice", true, { "static", "integration", "reports", "pr" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
-				ShowPlace(6);
 				const std::string tab = Text(arguments, "tab");
-				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "pr" ? 3 : 0);
+				if (tab == "pr")
+				{
+					gitPlace.SetPage(2);
+					ShowPlace(7);
+					return done("PR & commit is in the Git place");
+				}
+				ShowPlace(6);
+				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : 0);
 				return done("Tests shows " + tab);
 			} });
-		hub.Register({ "tests.pr.run", "Check commits", "Run the team's pull request rules on base..head (empty: the checked-out branch against its base).",
-			{ argument("range", "text", false) }, UiActionClass::Navigate, {},
-			[this, done, no](const Json& arguments)
-			{
-				ShowPlace(6);
-				testsPlace.SetTab(3);
-				const std::string problem = testsPlace.RunPrCheck(Text(arguments, "range"));
-				return (problem.empty() ? done("The pull request checks started") : no(problem));
-			} });
-		hub.Register({ "tests.pr.export", "Export PR checks", "Write the PR & commit run on show as md, sarif or json under Reports.",
-			{ argument("format", "choice", true, { "md", "sarif", "json" }) }, UiActionClass::Change, [this] { return testsPlace.HasPrCheck(); },
-			[this, done, no](const Json& arguments)
-			{
-				const std::string notice = testsPlace.ExportPrCheck(Text(arguments, "format"));
-				return (notice.rfind("Saved", 0) == 0 ? done(notice) : no(notice));
-			} });
+		// Git › PR & commit. The tests.pr.* ids are the same actions under their old names, so scripts and callers keep working.
+		for (const char* id : { "git.commits.run", "tests.pr.run" })
+			hub.Register({ id, "Check commits", "Run the team's pull request rules on base..head (empty: the checked-out branch against the base picked, "
+				"or the one found from the upstream, origin/HEAD, main, master or develop).",
+				{ argument("range", "text", false), argument("base", "text", false) }, UiActionClass::Navigate, {},
+				[this, done, no](const Json& arguments)
+				{
+					gitPlace.SetPage(2);
+					ShowPlace(7);
+					const std::string problem = testsPlace.RunPrCheck(Text(arguments, "range"), Text(arguments, "base"));
+					return (problem.empty() ? done("The pull request checks started") : no(problem));
+				} });
+		for (const char* id : { "git.commits.export", "tests.pr.export" })
+			hub.Register({ id, "Export PR checks", "Write the PR & commit run on show as md, sarif or json under Reports.",
+				{ argument("format", "choice", true, { "md", "sarif", "json" }) }, UiActionClass::Change, [this] { return testsPlace.HasPrCheck(); },
+				[this, done, no](const Json& arguments)
+				{
+					const std::string notice = testsPlace.ExportPrCheck(Text(arguments, "format"));
+					return (notice.rfind("Saved", 0) == 0 ? done(notice) : no(notice));
+				} });
 		hub.Register({ "tests.integration.page", "Integration page", "Show the Editor, Run, Coverage or Processes page of the Integration tab.",
 			{ argument("page", "choice", true, GUI_RedSquirrelTestEditor::PageNames()) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)

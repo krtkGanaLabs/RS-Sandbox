@@ -23,6 +23,7 @@
 #include "GUI_RedSquirrelTestPanel.h"
 #include "GUI_RedSquirrelScreenshots.h"
 #include "GUI_RedSquirrelSessions.h"
+#include "GUI_RedSquirrelGitPlace.h"
 #include "GUI_RedSquirrelTestsPlace.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
@@ -65,7 +66,7 @@ namespace redsquirrel
 		UiActionHub& Actions() { return bridge.Session().UiActions(); }
 		std::pair<bool, std::string> RunScriptAction(const std::string& id, const std::vector<std::pair<std::string, std::string>>& arguments, bool person);
 		std::string UiStateText() { return bridge.Session().UiActions().StateText(); }
-		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); htmlCards.SetCodeFont(font); }
+		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); htmlCards.SetCodeFont(font); gitPlace.SetCodeFont(font); }
 
 	private:
 		void PumpEvents();
@@ -84,6 +85,7 @@ namespace redsquirrel
 		bool activityOpen = false;
 		unsigned int dockspace = 0;   // the standalone dockspace, for pages whose host panel is not docked yet
 		GUI_RedSquirrelTestsPlace testsPlace;   // the Tests place (frontPanel 6)
+		GUI_RedSquirrelGitPlace gitPlace;       // the Git place (frontPanel 7)
 		GUI_RedSquirrelSessions sessions;   // Global, pull requests, branches, by hand: each its own tab group
 		double sessionsRefreshedAt = -10.0;
 		void RefreshSessions();

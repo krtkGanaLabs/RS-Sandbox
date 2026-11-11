@@ -198,11 +198,18 @@ namespace redsquirrel
 				// Without the demo build there is no recorded data to offer, so point at the connection instead.
 				TextDisabledWrapped(!seeds.empty() ? "Nothing waits for your review."
 					: GUI_RedSquirrelAdoViews::DemoAvailable() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
-					: "Azure DevOps pull requests show here once Azure DevOps is connected (Settings \xE2\x80\xBA Connections) and refreshed.");
+					: "Azure DevOps pull requests show here once Azure DevOps is connected and synced (Git \xE2\x80\xBA Overview \xE2\x80\xBA Connections).");
 				if (seeds.empty() && GUI_RedSquirrelAdoViews::DemoAvailable() && ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 				{
 					ShowAdoDemo(false);
 					prView = 2;
+				}
+				if (seeds.empty() && openGit)
+				{
+					if (GUI_RedSquirrelAdoViews::DemoAvailable())
+						ImGui::SameLine();
+					if (ChipButton(theme, ICON_FA_CODE_BRANCH "  Connections##prHomeConnections"))
+						openGit(0);
 				}
 			}
 			for (std::size_t index = 0; index < toReview.size() && index < 8; ++index)
@@ -261,13 +268,16 @@ namespace redsquirrel
 				std::string detail = branch.current ? "checked out" : "local";
 				if (branch.ahead > 0)
 					detail += " \xC2\xB7 " + std::to_string(branch.ahead) + " ahead";
+				if (branch.behind > 0)
+					detail += " \xC2\xB7 " + std::to_string(branch.behind) + " behind";
 				if (!branch.when.empty())
 					detail += " \xC2\xB7 " + branch.when;
 				if (const std::string story = adoViews.StoryLabel(branch.name, 32); !story.empty())
 					detail += " \xC2\xB7 " + story;
 				detail += " \xC2\xB7 not a PR yet";
 				const char* reviewLabel = reviews.count(branch.name) != 0 ? "Open review##selfReview" : "Self-review##selfReview";
-				const float buttons = buttonWidth(reviewLabel) + (branch.current ? buttonWidth("Open my packet") + ImGui::GetStyle().ItemSpacing.x : 0.0f);
+				const float buttons = buttonWidth(reviewLabel) + (branch.current ? buttonWidth("Open my packet") + buttonWidth("Update branch")
+					+ ImGui::GetStyle().ItemSpacing.x * 2.0f : 0.0f);
 				const ImVec2 bottom = rowFrame(branch.current ? Token::Warning : Token::TextMuted, branch.name, detail, buttons);
 				if (ImGui::Button(reviewLabel))
 				{
@@ -279,6 +289,10 @@ namespace redsquirrel
 					ImGui::SameLine();
 					if (ImGui::Button("Open my packet##myPacket"))
 						prView = 1;
+					// When master moved underneath (a squashed pull request): replay the branch onto it, in the Git place.
+					ImGui::SameLine();
+					if (ImGui::Button("Update branch##homeUpdate") && openGit)
+						openGit(1);
 				}
 				endRow(bottom);
 				ImGui::PopID();

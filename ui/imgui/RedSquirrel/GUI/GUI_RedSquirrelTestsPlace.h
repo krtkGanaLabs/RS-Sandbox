@@ -17,6 +17,7 @@
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelTestEditor.h"
 #include "RedSquirrelBaseline.h"
+#include "RedSquirrelPrCheck.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelStaticChecks.h"
 #include "RedSquirrelTheme.h"
@@ -24,8 +25,9 @@
 namespace redsquirrel
 {
 	// The Tests place: Static (the checks over a repository, a branch's changed files, a folder or a file, with reports
-	// to export), Integration (the TestBench suites and flows), Reports (every report made, newest first, to open
-	// again) and PR & commit (the team's pull request rules on a range of commits). The checks run on their own thread and can be stopped. UI thread only, apart from that run.
+	// to export), Integration (the TestBench suites and flows) and Reports (every report made, newest first, to open
+	// again). It also owns PR & commit (the team's pull request rules on a range of commits), drawn under PR › Git through
+	// DrawCommitChecks. The checks run on their own thread and can be stopped. UI thread only, apart from that run.
 	class GUI_RedSquirrelTestsPlace
 	{
 	public:
@@ -50,7 +52,7 @@ namespace redsquirrel
 		std::filesystem::path ReportsFolder() const;
 		// The Integration editor's suites into UserData now (at exit), not at the next once-a-second keep.
 		void KeepEdits() { testEditor.Keep(true); }
-		// ui actions. Tabs: static, integration, reports, pr (PR & commit).
+		// ui actions. Tabs: static, integration, reports.
 		int Tab() const { return tab; }
 		void SetTab(int which) { tab = which; focusNext = true; }
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
@@ -73,8 +75,13 @@ namespace redsquirrel
 		}
 		std::size_t ReportCount() const { return reportIndex.size(); }
 		// PR & commit: the pull request rules (kind "pr") on base..head, from git on a thread of its own. Empty range: the
-		// checked-out branch against its base. Empty when started, else why not.
-		std::string RunPrCheck(const std::string& range);
+		// checked-out branch against the base picked (base, else the one found first). Empty when started, else why not.
+		std::string RunPrCheck(const std::string& range, const std::string& base = std::string());
+		// PR › Git › PR & commit: the base dropdown, the range, the rules and the run on show.
+		void DrawCommitChecks(const RedSquirrelTheme& theme) { DrawPullRequest(theme); }
+		const std::string& PrBase() const { return prBase; }
+		void SetPrBase(const std::string& base) { prBase = base; }   // the Git place's choice; the dropdown here can change it again
+		void SetPrBaseChanged(std::function<void(const std::string&)> changed) { prBaseChanged = std::move(changed); }
 		// The PR & commit run on show as md, sarif or json under Reports (prcheck-*.<ext>): the file written, or why not.
 		std::string ExportPrCheck(const std::string& format);
 		bool HasPrCheck() const { return (prShown != nullptr && prShown->error.empty()); }
@@ -98,6 +105,13 @@ namespace redsquirrel
 			int commits = 0;
 		};
 		std::string prRange;                  // what the person typed: base..head
+		// The bases the checked-out branch can be compared with (upstream, origin/HEAD, main, master, develop) and the one
+		// picked; read again when the repository or the branch changes, or on Refresh.
+		std::vector<BaseCandidate> prBases;
+		std::string prBase;
+		std::string prBasesFor;
+		void ReadPrBases();
+		std::function<void(const std::string&)> prBaseChanged;   // a base picked here goes back to the Git place
 		// The run is a task on the shared pool. It publishes under mutex only while prGeneration is still its own: a newer
 		// run, Cancel, another repository or the place going away moves the generation on.
 		std::uint64_t prTask = 0;

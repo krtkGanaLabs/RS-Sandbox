@@ -1,0 +1,145 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "GUI_RedSquirrelBranchReplay.h"
+#include "GUI_RedSquirrelUiCall.h"
+#include "RedSquirrelGitPlace.h"
+#include "RedSquirrelPrCheck.h"
+#include "RedSquirrelTaskHub.h"
+#include "RedSquirrelTheme.h"
+#include "nlohmann/json.hpp"
+
+struct ImFont;
+
+namespace redsquirrel
+{
+	// The Git place, on the rail between PR and Tests: Overview (the repository, the branch, its upstream, ahead and behind,
+	// the base found with a dropdown to change it, the files not committed, the backup branches), Update branch (the branch
+	// replayed onto the latest main branch), PR & commit (the team's pull request rules on the branch's commits, drawn by
+	// the Tests place's engine), History (the branch's commits against the base, filtered, a click shows the commit) and
+	// Branches (local and remote; only local backup/ branches can be deleted, after a confirm). Reading runs freely on the
+	// task hub; every write waits for a Confirm. Nothing is ever pushed.
+	class GUI_RedSquirrelGitPlace
+	{
+	public:
+		GUI_RedSquirrelGitPlace() = default;
+		~GUI_RedSquirrelGitPlace();
+		GUI_RedSquirrelGitPlace(const GUI_RedSquirrelGitPlace&) = delete;
+		GUI_RedSquirrelGitPlace& operator=(const GUI_RedSquirrelGitPlace&) = delete;
+
+		void SetRepository(const std::filesystem::path& folder);
+		void SetBranch(const std::string& name);
+		void SetCodeFont(ImFont* font)
+		{
+			codeFont = font;
+			replay.SetCodeFont(font);
+		}
+		void SetReportsFolder(std::function<std::filesystem::path()> folder) { replay.SetReportsFolder(std::move(folder)); }
+		void SetLaunchTests(std::function<void(bool suites)> launch) { replay.SetLaunchTests(std::move(launch)); }
+		void SetDrawCommitChecks(std::function<void(const RedSquirrelTheme&)> draw) { drawCommitChecks = std::move(draw); }
+		// The base picked here is the one PR & commit checks against.
+		void SetBaseChanged(std::function<void(const std::string&)> changed) { baseChanged = std::move(changed); }
+		void SetUiCall(UiCall call) { uiCall = std::move(call); }
+		// Overview › Connections: Azure DevOps as Settings › Connections has it (the token is never shown), and the ways to
+		// open those settings and to sync now.
+		struct AdoInfo
+		{
+			bool available = false;    // the repository's remote is on Azure DevOps and a reader is built in
+			bool connected = false;    // a sync went through
+			std::string where;         // dev.azure.com/<org>/<project>
+			bool tokenSet = false;
+			std::string lastSync;      // "5 min ago"; empty when never
+			std::string error;
+			bool syncing = false;
+		};
+		void SetAdoStatus(std::function<AdoInfo()> status) { adoStatus = std::move(status); }
+		void SetOpenConnections(std::function<void()> open) { openConnections = std::move(open); }
+		void SetSyncAdo(std::function<bool()> sync) { syncAdo = std::move(sync); }
+		void Draw(const RedSquirrelTheme& theme);
+		void Focus() { focusNext = true; }
+
+		// ui actions.
+		static const std::vector<std::string>& PageNames();   // overview, update, commits, history, branches
+		int Page() const { return page; }
+		void SetPage(int which) { page = which; }
+		GUI_RedSquirrelBranchReplay& Replay() { return replay; }
+		void Refresh();
+		std::string SetBase(const std::string& name);              // empty when it is one of the bases found, else why not
+		std::string Base() const;
+		void SetHistoryText(const std::string& text);
+		std::string ShowCommit(const std::string& hash);           // a commit of the history (a hash or its start); empty when asked
+		std::string AskDelete(const std::string& name);            // shows the confirm for a local backup branch; empty when shown
+		std::string ConfirmDelete(const std::string& name);        // deletes it on the hub; empty when started
+		std::string Fetch(const std::string& remote = std::string());   // git fetch on the hub (Stop in Activity ends it); empty when started
+		void StopFetch();
+		std::string SyncAdo();                                     // the existing Azure DevOps sync, once; empty when asked
+		void OpenConnections() { if (openConnections) openConnections(); }
+		nlohmann::json StateJson() const;
+
+	private:
+		struct Data
+		{
+			bool loaded = false;
+			std::string busy;
+			GitOverview overview;
+			std::vector<BaseCandidate> bases;
+			std::string base;
+			std::vector<GitLogEntry> history;
+			std::string historyError;
+			std::vector<GitBranchRow> branches;
+			std::string branchesError;
+			std::string commitHash;
+			std::string commitText;
+			std::string notice;
+			bool noticeOk = true;
+			bool fetching = false;
+			std::string fetchOutput;
+			std::uint64_t revision = 0;
+		};
+		struct Shared
+		{
+			mutable std::mutex mutex;
+			Data data;
+			TaskId task = 0;
+		};
+		using Work = std::function<void(const std::filesystem::path& root, Data& data, TaskContext& context)>;
+		void Launch(const std::string& title, Work work);
+		Data Snapshot() const;
+		void LoadHistory();
+		void DrawOverview(const RedSquirrelTheme& theme, const Data& data);
+		void DrawBaseChoice(const RedSquirrelTheme& theme, const Data& data);
+		void DrawHistory(const RedSquirrelTheme& theme, const Data& data);
+		void DrawCommit(const RedSquirrelTheme& theme, const Data& data);
+		void DrawBranches(const RedSquirrelTheme& theme, const Data& data);
+		void DrawConnections(const RedSquirrelTheme& theme, const Data& data);
+
+		std::shared_ptr<Shared> shared = std::make_shared<Shared>();
+		std::filesystem::path root;
+		std::string branch;
+		int page = 0;
+		bool focusNext = false;
+		char historyText[128] = {};
+		std::string historyFor;      // base|text|flags the history on show was read for
+		bool firstParent = true;
+		bool noMerges = false;
+		std::string confirmDelete;   // the backup branch whose delete waits for its Confirm
+		std::string announcedBase;   // the base last given to baseChanged
+		std::vector<TaskId> launched;
+		ImFont* codeFont = nullptr;
+		UiCall uiCall;
+		std::function<void(const RedSquirrelTheme&)> drawCommitChecks;
+		std::function<void(const std::string&)> baseChanged;
+		GUI_RedSquirrelBranchReplay replay;
+		std::function<AdoInfo()> adoStatus;
+		std::function<void()> openConnections;
+		std::function<bool()> syncAdo;
+		std::string adoNotice;
+	};
+}

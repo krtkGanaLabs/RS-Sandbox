@@ -353,12 +353,14 @@ namespace redsquirrel
 		{
 		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports",
-			ICON_FA_CODE_BRANCH "  PR & commit" };
+		// PR & commit lives under PR › Git now; its engine stays here.
+		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports" };
+		if (tab > 2)
+			tab = 0;
 		int pickedTab = tab;
-		if (SegmentedControl(theme, "##testsTab", tabs, 4, &pickedTab, theme.metrics.Scaled(600.0f)) && pickedTab != tab)
+		if (SegmentedControl(theme, "##testsTab", tabs, 3, &pickedTab, theme.metrics.Scaled(480.0f)) && pickedTab != tab)
 		{
-			static const char* const names[] = { "static", "integration", "reports", "pr" };
+			static const char* const names[] = { "static", "integration", "reports" };
 			ChooseVia(uiCall, "tests.tab", { { "tab", names[pickedTab] } }, [&] { tab = pickedTab; });
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
@@ -368,10 +370,8 @@ namespace redsquirrel
 			DrawStatic(theme);
 		else if (tab == 1)
 			DrawIntegration(theme);
-		else if (tab == 2)
-			DrawReports(theme);
 		else
-			DrawPullRequest(theme);
+			DrawReports(theme);
 		}
 		ImGui::End();
 	}
@@ -983,13 +983,24 @@ namespace redsquirrel
 		prNotice = "Stopped.";
 	}
 
-	std::string GUI_RedSquirrelTestsPlace::RunPrCheck(const std::string& range)
+	void GUI_RedSquirrelTestsPlace::ReadPrBases()
+	{
+		prBasesFor = ToUtf8(root) + "|" + branch;
+		prBases = root.empty() ? std::vector<BaseCandidate>() : FindBaseCandidates(root);
+		const bool stillThere = std::any_of(prBases.begin(), prBases.end(), [this](const BaseCandidate& candidate) { return candidate.name == prBase; });
+		if (!stillThere)
+			prBase = PickBase(prBases);
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::RunPrCheck(const std::string& range, const std::string& base)
 	{
 		if (root.empty())
 			return "Open a repository first";
 		if (PrCheckRunning())
 			return "The pull request checks are running";
 		prRange = range;
+		if (!base.empty())
+			prBase = base;
 		prNotice.clear();
 		ReloadRules();
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId id) { return !TaskActive(id); }), launched.end());
@@ -998,7 +1009,7 @@ namespace redsquirrel
 		prRunning = true;
 		// git is asked on the shared pool: a big range must not stop the window, and Stop or a new repository drops it.
 		prTask = TaskHub::Instance().Submit("PR checks · " + (range.empty() ? std::string("this branch") : range), TaskKind::Git,
-			[this, folder = root, wanted = range, ruleSet = rules, mine, current](TaskContext& task)
+			[this, folder = root, wanted = range, chosen = prBase, ruleSet = rules, mine, current](TaskContext& task)
 		{
 			const auto publish = [&](std::shared_ptr<const PrCheckOutcome> outcome)
 			{
@@ -1010,12 +1021,8 @@ namespace redsquirrel
 			};
 			auto outcome = std::make_shared<PrCheckOutcome>();
 			std::string text = wanted;
-			if (text.empty())
-			{
-				const std::string base = GitStatus(folder).Read().base;   // the branch's base, as the PR place shows it
-				if (!base.empty())
-					text = base + "..HEAD";
-			}
+			if (text.empty() && !chosen.empty())
+				text = chosen + "..HEAD";   // the base picked in the dropdown; else ReadGitRange finds one
 			if (task.Cancelled() || current->load() != mine)
 				return;
 			const PrGitRange read = ReadGitRange(folder, text);
@@ -1085,8 +1092,40 @@ namespace redsquirrel
 		const float sideWidth = theme.metrics.Scaled(360.0f);
 		if (ImGui::BeginChild("##prCheckSide", ImVec2(sideWidth, 0.0f)))
 		{
+			// The base: found from the upstream, origin/HEAD and the main branch names; the dropdown changes it.
+			if (prBasesFor != ToUtf8(root) + "|" + branch)
+				ReadPrBases();
+			SectionTitle(theme, "Base");
+			const auto label = [](const BaseCandidate& candidate)
+			{
+				return (candidate.name + "  \xC2\xB7  " + candidate.why + ", " + std::to_string(candidate.commits) + (candidate.commits == 1 ? " commit" : " commits"));
+			};
+			std::string preview = prBase.empty() ? std::string("No main branch found") : prBase;
+			for (const BaseCandidate& candidate : prBases)
+				if (candidate.name == prBase)
+					preview = label(candidate);
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(84.0f));
+			if (ImGui::BeginCombo("##prBase", preview.c_str()))
+			{
+				for (const BaseCandidate& candidate : prBases)
+					if (ImGui::Selectable((label(candidate) + "##" + candidate.name).c_str(), candidate.name == prBase))
+					{
+						prBase = candidate.name;
+						if (prBaseChanged)
+							prBaseChanged(prBase);
+					}
+				if (prBases.empty())
+					ImGui::TextDisabled("No upstream, origin/HEAD, main, master or develop here.");
+				ImGui::EndCombo();
+			}
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_ROTATE "  Refresh##prBases"))
+				ReadPrBases();
+			if (prBases.empty())
+				TextDisabledWrapped("No main branch to compare with: type the range below, e.g. trunk..HEAD.");
+			ImGui::Spacing();
 			SectionTitle(theme, "Range");
-			InputString("##prRange", prRange, "base..head; empty: this branch against its base");
+			InputString("##prRange", prRange, "base..head; empty: this branch against the base above");
 			ImGui::Spacing();
 			if (PrCheckRunning())
 			{

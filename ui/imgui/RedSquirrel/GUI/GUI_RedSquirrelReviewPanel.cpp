@@ -652,9 +652,11 @@ namespace redsquirrel
 			{
 				SectionTitle(theme, ICON_FA_CODE_PULL_REQUEST "  Pull requests");
 				TextDisabledWrapped(GUI_RedSquirrelAdoViews::DemoAvailable() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
-					: "Azure DevOps pull requests show here once Azure DevOps is connected (Settings › Connections) and refreshed.");
+					: "Azure DevOps pull requests show here once Azure DevOps is connected and synced (Git › Overview › Connections).");
 				if (GUI_RedSquirrelAdoViews::DemoAvailable() && ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 					ShowAdoDemo(false);
+				if (openGit && ChipButton(theme, ICON_FA_CODE_BRANCH "  Connections##prLanesConnections"))
+					openGit(0);
 			}
 			EndFlatCard();
 		}
