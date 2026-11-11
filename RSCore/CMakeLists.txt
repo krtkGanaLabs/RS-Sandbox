@@ -196,6 +196,7 @@ add_library(RSCore STATIC
     Index/RedSquirrelResolver.cpp
     Index/RedSquirrelSharedIndex.cpp
     Index/RedSquirrelIndexVersion.cpp
+    Index/RedSquirrelIndexPack.cpp
     Index/RedSquirrelSolution.cpp
     Index/RedSquirrelScanner.cpp
     Llm/RedSquirrelAnthropic.cpp

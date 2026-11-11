@@ -91,6 +91,9 @@ namespace redsquirrel
 		bool asked = false;
 	};
 
+	// Where the texts written for a repository are kept in a data folder (DefaultDataFolder() for the app).
+	std::filesystem::path AtlasWrittenFileIn(const std::filesystem::path& dataFolder, const std::string& repositoryId);
+
 	// Sends the system text, the request and a token budget to a model; nothing when it failed.
 	using AtlasCompleter = std::function<std::optional<std::string>(const std::string& system, const std::string& request, int maxTokens)>;
 

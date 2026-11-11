@@ -303,4 +303,9 @@ namespace redsquirrel
 				}
 		return result;
 	}
+
+	std::filesystem::path AtlasWrittenFileIn(const std::filesystem::path& dataFolder, const std::string& repositoryId)
+	{
+		return (dataFolder / "Atlas" / repositoryId / "written.json");
+	}
 }

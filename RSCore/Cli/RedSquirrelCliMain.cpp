@@ -58,6 +58,8 @@
 #include "RedSquirrelMcpServer.h"
 #include "RedSquirrelRemoteTools.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelAtlasWriter.h"
+#include "RedSquirrelIndexPack.h"
 #include "RedSquirrelProcess.h"
 
 using namespace redsquirrel;
@@ -101,6 +103,8 @@ namespace
 		std::cout << "rs [--repo <folder> | -C <folder>] [--data <folder>] [--json] [--no-index] <command> [value ...] [name=value ...]\n\n"
 			"  help [command]   this list, or one command's parameters\n"
 			"  index            update the index and say what changed\n"
+			"  pack export [f]  write the index and Atlas texts of this repository to one file for the team\n"
+			"  pack import <f>  check the pack is for this repository, take its Atlas texts and index from it\n"
 			"  mcp              serve the commands to an MCP host over stdio\n"
 			"  host <claude|copilot|copilot-cli> [write]   connect Claude Code, Copilot in VS Code or the Copilot CLI to rs mcp\n"
 			"                   (shows the files; write saves them)\n"
@@ -374,6 +378,51 @@ namespace
 	}
 }
 
+namespace
+{
+	// rs pack export [file] | rs pack import <file>: the team's prebuilt index and Atlas texts.
+	int RunPack(const CliOptions& options, RSCore& core, const RepositoryRecord& repository, const std::filesystem::path& dataFolder)
+	{
+		const std::string action = options.values.empty() ? std::string() : options.values.front();
+		const std::filesystem::path atlas = AtlasWrittenFileIn(dataFolder, repository.id);
+		if (action == "export")
+		{
+			const std::filesystem::path file = options.values.size() > 1 ? FromUtf8(options.values[1])
+				: dataFolder / "Exports" / (repository.name + ".rspack");
+			if (options.refreshIndex)
+				IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+			const IndexPackExport written = ExportIndexPack(core.GetDatabase(), repository, atlas, file);
+			if (!written.ok)
+			{
+				std::cerr << written.error << "\n";
+				return 1;
+			}
+			std::cout << "Wrote " << ToUtf8(file) << ": " << DescribeIndexPack(written.info) << "\n";
+			return 0;
+		}
+		if (action == "import" && options.values.size() > 1)
+		{
+			const IndexPackImport prepared = PrepareIndexPackImport(FromUtf8(options.values[1]), FromUtf8(repository.rootPath), atlas);
+			if (!prepared.ok)
+			{
+				std::cerr << prepared.error << "\n";
+				return 1;
+			}
+			IndexOptions indexOptions;
+			indexOptions.seed = prepared.seed;
+			const IndexRun run = IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, indexOptions, nullptr);
+			std::cout << "Pack: " << DescribeIndexPack(prepared.info) << "\n" << IndexStatusName(run.status) << ": " << run.filesReused
+				<< " files taken from the pack, " << (run.filesParsed - run.filesReused) << " parsed (they differ from the pack), "
+				<< prepared.atlasTextsAdded << " Atlas texts added\n";
+			if (!run.error.empty())
+				std::cerr << run.error << "\n";
+			return run.status == IndexStatus::Completed ? 0 : 1;
+		}
+		std::cerr << "rs pack export [file] | rs pack import <file>\n";
+		return 2;
+	}
+}
+
 int main(int argc, char** argv)
 {
 	CliOptions options = ParseCommandLine(Arguments(argc, argv));
@@ -445,6 +494,9 @@ int main(int argc, char** argv)
 	{
 		return IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
 	};
+
+	if (options.command == "pack")
+		return RunPack(options, core, repository, dataFolder);
 
 	int exitCode = 0;
 	if (options.command == "index")
