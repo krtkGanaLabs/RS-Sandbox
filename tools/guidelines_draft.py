@@ -80,23 +80,45 @@ def code_of(heading):
     return (letters[:3] or "GEN").ljust(3, "X")
 
 
+FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+
+
+def page_lines(path):
+    """The page's lines without a YAML front matter block (--- ... --- or ... at the very top). A byte order mark and
+    bytes that are not UTF-8 never stop the draft."""
+    lines = pathlib.Path(path).read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    if lines and lines[0].strip() == "---":
+        for index in range(1, len(lines)):
+            if lines[index].strip() in ("---", "..."):
+                return lines[index + 1:]
+    return lines
+
+
 def read_bullets(path):
-    """[(section, heading text, bullet text)] for every bullet outside code blocks; continuation lines are joined."""
+    """[(section, heading text, bullet text)] for every bullet outside code blocks; continuation lines are joined, and
+    a nested bullet carries its parent bullet's text as context."""
     items = []
     section = ""
     heading = ""
-    fenced = False
+    fence = None          # the opening fence ("```", "~~~~"), closed only by the same character at least as long
     current = None
-    for raw in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
-        if raw.strip().startswith("```") or raw.strip().startswith("~~~"):
-            fenced = not fenced
+    parents = []          # [(indent, text)] of the open bullets above the current one
+    for raw in page_lines(path):
+        match = FENCE.match(raw)
+        if match:
+            marker = match.group(1)
+            if fence is None:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence) and raw.strip() == marker:
+                fence = None
             current = None
             continue
-        if fenced:
+        if fence is not None:
             continue
         match = HEADING.match(raw)
         if match:
             current = None
+            parents = []
             heading = clean(match.group(2))
             numbered = NUMBERED_HEADING.match(heading)
             section = numbered.group(1) if numbered else heading
@@ -104,19 +126,28 @@ def read_bullets(path):
             continue
         match = BULLET.match(raw)
         if match:
-            current = [section, heading, match.group(3).strip()]
+            indent = len(match.group(1).expandtabs(4))
+            while parents and parents[-1][0] >= indent:
+                parents.pop()
+            context = parents[-1][1] if parents else ""
+            current = [section, heading, match.group(3).strip(), context]
             items.append(current)
+            parents.append((indent, current))
             continue
         if current is not None and raw.strip() and raw.startswith((" ", "\t")):
             current[2] += " " + raw.strip()
         elif not raw.strip():
             current = None
-    return [(section, heading, clean(text)) for section, heading, text in items]
+    result = []
+    for section, heading, text, context in items:
+        parent = clean(context[2]) if context else ""
+        result.append((section, heading, clean(text), parent))
+    return result
 
 
 def page_title(path):
     """The page's first level-one heading, else its file name."""
-    for raw in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
+    for raw in page_lines(path):
         match = HEADING.match(raw)
         if match and len(match.group(1)) == 1:
             return clean(match.group(2))
@@ -129,7 +160,7 @@ def draft(pages, doc, url, prefix):
     used = set()
     for page in pages:
         page_doc = doc or page_title(page)
-        for section, heading, text in read_bullets(page):
+        for section, heading, text, parent in read_bullets(page):
             if not rule_like(text):
                 continue
             code = code_of(heading or page_doc)
@@ -142,7 +173,8 @@ def draft(pages, doc, url, prefix):
             source = {"doc": page_doc, "section": section}
             if url:
                 source["url"] = url + ("#" + slug(heading) if heading else "")
-            cards.append({"id": card_id, "title": title_of(text), "text": text, "tags": tags_for(heading, text), "source": source,
+            body = text + ("\n\nUnder: " + parent if parent else "")
+            cards.append({"id": card_id, "title": title_of(text), "text": body, "tags": tags_for(heading, text + " " + parent), "source": source,
                           "checkable": False, "checks": []})
     return {"$schema": "rs-schema/rules.schema.json", "version": 1, "draft": True, "rules": [], "guidelines": cards}
 
@@ -155,13 +187,16 @@ def main(argv):
     parser.add_argument("--url", help="a link to the page; the heading is added as #anchor")
     parser.add_argument("--prefix", default="G", help="the first part of every card id (default G: G-NAM-01)")
     options = parser.parse_args(argv)
+    if not re.match(r"^[A-Za-z][A-Za-z0-9]*$", options.prefix):
+        parser.error("--prefix must be letters and digits, starting with a letter (G, TEAM1): card ids are <prefix>-ABC-01")
     for page in options.pages:
         if not pathlib.Path(page).is_file():
             parser.error("no such file: " + page)
-    text = json.dumps(draft(options.pages, options.doc, options.url, options.prefix), indent=2, ensure_ascii=False) + "\n"
+    result = draft(options.pages, options.doc, options.url, options.prefix)
+    text = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
     if options.out:
         pathlib.Path(options.out).write_text(text, encoding="utf-8")
-        print("%d guideline cards written to %s (draft: fill in checks by hand)" % (text.count('"checkable"'), options.out), file=sys.stderr)
+        print("%d guideline cards written to %s (draft: fill in checks by hand)" % (len(result["guidelines"]), options.out), file=sys.stderr)
     else:
         sys.stdout.write(text)
     return 0
