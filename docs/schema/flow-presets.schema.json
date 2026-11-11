@@ -1,0 +1,31 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/flow-presets.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel flow presets index",
+	"description": "presets/index.json (shipped) and <repository>/.redsquirrel/flows/presets/index.json (the team's). The ready-made flows by section, each a flow file next to the index. Made from the flow files by rs flows index.",
+	"type": "object",
+	"required": ["$schema", "version", "presets"],
+	"properties": {
+		"$schema": { "const": "rs-schema/flow-presets.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"presets": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["id", "name", "section", "file"],
+				"properties": {
+					"id": { "type": "string", "description": "The file's stem; a team preset with the same id replaces a shipped one." },
+					"name": { "type": "string" },
+					"section": { "type": "string", "description": "PR, Ask and Atlas, Tests, Code analysis, Process, or a team's own." },
+					"purpose": { "type": "string", "description": "One line." },
+					"tags": { "type": "array", "items": { "type": "string" } },
+					"stage": { "type": "string", "description": "beta while testers try it." },
+					"file": { "type": "string", "description": "The flow file, relative to the index, with '/'." },
+					"dsl": { "type": "string", "description": "The flow as one line (a>b|c), empty when it has no one-line form." },
+					"needsModel": { "type": "boolean", "description": "A step asks a model; offline the flow runs as a dry run." }
+				}
+			}
+		}
+	}
+}

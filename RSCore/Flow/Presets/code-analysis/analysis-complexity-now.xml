@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Complexity now</name>
+        <description>Complexity, long functions and deep nesting on the whole repository</description>
+        <section>Code analysis</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>analysis</item>
+            <item>complexity</item>
+            <item>offline</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=446.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>3</id>
+                <name>test.static</name>
+                <maxVisits>3</maxVisits>
+                <dsl>test.static:complexity+long-function+deep-nesting</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <command>static_checks</command>
+                    <arguments>{ "checks": ["complexity", "long-function", "deep-nesting"], "level": 1 }</arguments>
+                    <output>findings</output>
+                    <dataTo>findings.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>4</id>
+                <name>human.show Complexity</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:Complexity</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <title>Complexity</title>
+                    <text>{{findings}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

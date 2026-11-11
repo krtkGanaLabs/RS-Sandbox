@@ -134,6 +134,25 @@
 			]
 		},
 		{
+			"name": "flow-presets",
+			"file": "flow-presets.schema.json",
+			"id": "rs-schema/flow-presets.schema.json",
+			"description": "The flow presets by section, each a flow file next to the index",
+			"usedBy": [
+				"presets/index.json",
+				"<repository>/.redsquirrel/flows/presets/index.json"
+			]
+		},
+		{
+			"name": "flow-feedback",
+			"file": "flow-feedback.schema.json",
+			"id": "rs-schema/flow-feedback.schema.json",
+			"description": "A tester's rating and note per flow preset",
+			"usedBy": [
+				"UserData/flow-feedback.json"
+			]
+		},
+		{
 			"name": "flow-nodes",
 			"file": "flow-nodes.schema.json",
 			"id": "rs-schema/flow-nodes.schema.json",

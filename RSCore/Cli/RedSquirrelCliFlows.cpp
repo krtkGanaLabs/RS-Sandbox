@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelFlowDsl.h"
 #include "RedSquirrelFlowLint.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelPresetLibrary.h"
+#include "RedSquirrelUserData.h"
 #include "nlohmann/json.hpp"
 
 namespace redsquirrel
@@ -197,6 +200,78 @@ namespace redsquirrel
 				out << "  problem: " << problem << "\n";
 			return (imported.problems.empty() ? 0 : 1);
 		}
+
+		int List(const FlowsCliPlaces& places, bool json, std::ostream& out)
+		{
+			const FlowPresetLibrary library(Registry(), places.presetFolders, FeedbackFile(places.userData));
+			if (json)
+			{
+				Json presets = Json::array();
+				for (const PresetEntry& entry : library.List())
+					presets.push_back({ { "id", entry.id }, { "name", entry.name }, { "section", entry.section }, { "purpose", entry.purpose },
+						{ "tags", entry.tags }, { "stage", entry.stage }, { "needsModel", entry.needsModel }, { "dsl", entry.dsl }, { "team", entry.team } });
+				out << presets.dump(1) << "\n";
+				return 0;
+			}
+			for (const std::string& section : library.Sections())
+			{
+				out << "\n" << section << ":\n";
+				for (const PresetEntry& entry : library.InSection(section))
+				{
+					const std::optional<PresetFeedback> feedback = library.Feedback(entry.id);
+					out << "  " << entry.id << std::string(entry.id.size() < 30 ? 30 - entry.id.size() : 1, ' ') << entry.purpose
+						<< (entry.needsModel ? " [model]" : " [offline]") << (feedback && feedback->rating > 0 ? " (" + std::to_string(feedback->rating) + "/5)" : "") << "\n";
+				}
+			}
+			out << "\n" << library.List().size() << " presets\n";
+			return 0;
+		}
+
+		int Index(const std::vector<std::string>& values, std::ostream& out, std::ostream& err)
+		{
+			if (values.empty())
+			{
+				err << "rs flows index <presets folder>\n";
+				return 2;
+			}
+			const std::filesystem::path folder = FromUtf8(values.front());
+			const Json index = PresetIndexJson(Registry(), folder);
+			std::string error;
+			if (!WriteFileAtomic(folder / "index.json", index.dump(1) + "\n", error, false))
+			{
+				err << error << "\n";
+				return 1;
+			}
+			out << index["presets"].size() << " presets in " << ToUtf8(folder / "index.json") << "\n";
+			return 0;
+		}
+
+		int Feedback(const std::vector<std::string>& values, const FlowsCliPlaces& places, std::ostream& out, std::ostream& err)
+		{
+			FlowPresetLibrary library(Registry(), places.presetFolders, FeedbackFile(places.userData));
+			if (values.empty())
+			{
+				out << library.FeedbackJson().dump(1) << "\n";
+				return 0;
+			}
+			int rating = 0;
+			std::string note;
+			for (std::size_t index = 1; index < values.size(); ++index)
+			{
+				if (values[index].rfind("rating=", 0) == 0)
+					rating = std::atoi(values[index].c_str() + 7);
+				else if (values[index].rfind("note=", 0) == 0)
+					note = values[index].substr(5);
+			}
+			std::string error;
+			if (!library.SetFeedback(values.front(), rating, note, error))
+			{
+				err << error << "\n";
+				return 1;
+			}
+			out << "Saved for " << values.front() << "\n";
+			return 0;
+		}
 	}
 
 	int RunFlowsCli(const std::vector<std::string>& values, const FlowsCliPlaces& places, bool json, std::ostream& out, std::ostream& err)
@@ -214,7 +289,14 @@ namespace redsquirrel
 			return Import(rest, places, out, err);
 		if (action == "dsl")
 			return Dsl(rest, out, err);
-		err << "rs flows catalog | dsl <file.xml|\"a>b\"> | import <file> [to=mine|team|<folder>] | lint [file|folder|team ...]\n";
+		if (action == "list")
+			return List(places, json, out);
+		if (action == "index")
+			return Index(rest, out, err);
+		if (action == "feedback")
+			return Feedback(rest, places, out, err);
+		err << "rs flows list | catalog | dsl <file.xml|\"a>b\"> | import <file> [to=mine|team|<folder>] | lint [file|folder|team ...]\n"
+			"  | index <presets folder> | feedback [<preset id> rating=1..5 note=\"...\"]\n";
 		return 2;
 	}
 }

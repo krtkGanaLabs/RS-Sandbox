@@ -18,6 +18,16 @@
 			<xs:element name="description" type="xs:string" minOccurs="0"/>
 			<!-- The list the flow is shown under; left out when empty. -->
 			<xs:element name="section" type="xs:string" minOccurs="0"/>
+			<!-- "beta" for a preset still being tried out; left out for a finished flow. -->
+			<xs:element name="stage" type="xs:string" minOccurs="0"/>
+			<!-- Words to find the flow by in the library: pr, offline, small, ... -->
+			<xs:element name="tags" minOccurs="0">
+				<xs:complexType>
+					<xs:sequence>
+						<xs:element name="item" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
 			<xs:element name="nodes" minOccurs="0">
 				<xs:complexType>
 					<xs:sequence>
@@ -36,10 +46,12 @@
 			<xs:element name="id" type="xs:unsignedInt"/>
 			<xs:element name="name" type="xs:string"/>
 			<xs:element name="maxVisits" type="xs:unsignedInt" minOccurs="0"/>
+			<!-- The one-line step the node was made from, "ts.query:perf"; left out for a node drawn by hand. -->
+			<xs:element name="dsl" type="xs:string" minOccurs="0"/>
 			<xs:element name="connections" minOccurs="0">
 				<xs:complexType>
 					<xs:sequence>
-						<!-- One link from this node: "out=1|in=1|node=5" (output pin, input pin of the target, target node id; pins 1 to 127). -->
+						<!-- One link from this node: "out=1|in=1|node=5" (output pin, input pin of the target, target node id; pins 1 to 127, out=127 is the on-error link). -->
 						<xs:element name="item" type="ConnectionType" minOccurs="0" maxOccurs="unbounded"/>
 					</xs:sequence>
 				</xs:complexType>

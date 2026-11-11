@@ -1,0 +1,141 @@
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <set>
+#include <sstream>
+
+#include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelFlowDsl.h"
+#include "RedSquirrelFlowLint.h"
+#include "RedSquirrelFlowXml.h"
+#include "RedSquirrelPresetLibrary.h"
+#include "RedSquirrelSchemas.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	const FlowRegistry& Nodes()
+	{
+		static const FlowRegistry registry = []
+		{
+			FlowRegistry made;
+			RegisterAgentNodes(made);
+			return made;
+		}();
+		return registry;
+	}
+
+	std::filesystem::path Folder(const std::string& name)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("rs_presets_" + name);
+		std::filesystem::remove_all(folder);
+		std::filesystem::create_directories(folder);
+		return folder;
+	}
+
+	std::string ReadAll(const std::filesystem::path& file)
+	{
+		std::ifstream stream(file, std::ios::binary);
+		std::ostringstream text;
+		text << stream.rdbuf();
+		return text.str();
+	}
+}
+
+TEST(FlowPresets, EveryPresetLoadsLintsCleanAndDryRunsOffline)
+{
+	ASSERT_FALSE(SourcePresetFolder().empty());
+	const FlowPresetLibrary library(Nodes(), { SourcePresetFolder() }, Folder("lint") / "feedback.json");
+	const std::vector<PresetEntry> presets = library.List();
+	EXPECT_GE(presets.size(), 78u);
+	int offline = 0;
+	std::set<std::string> ids;
+	for (const PresetEntry& entry : presets)
+	{
+		EXPECT_TRUE(ids.insert(entry.id).second) << entry.id;
+		EXPECT_EQ(entry.stage, "beta") << entry.id;
+		EXPECT_FALSE(entry.purpose.empty()) << entry.id;
+		EXPECT_FALSE(entry.section.empty()) << entry.id;
+		const bool taggedOffline = std::find(entry.tags.begin(), entry.tags.end(), "offline") != entry.tags.end();
+		EXPECT_EQ(taggedOffline, !entry.needsModel) << entry.id;
+		std::vector<std::string> warnings;
+		const std::unique_ptr<FlowGraph> flow = library.Load(entry.id, &warnings);
+		ASSERT_NE(flow, nullptr) << entry.id;
+		EXPECT_TRUE(warnings.empty()) << entry.id << ": " << warnings.front();
+		const LintReport report = LintFlow(*flow, warnings);
+		EXPECT_TRUE(report.Clean()) << report.Text();
+		EXPECT_TRUE(report.dryRunClean) << entry.id << ": " << report.dryRunMessage;
+		EXPECT_EQ(report.offline, !entry.needsModel) << entry.id;
+		offline += report.offline ? 1 : 0;
+	}
+	EXPECT_GE(offline, 40) << "most presets run without a model";
+	EXPECT_EQ(library.Sections(), (std::vector<std::string>{ "PR", "Ask and Atlas", "Tests", "Code analysis", "Process" }));
+	EXPECT_GE(library.InSection("PR").size(), 27u) << "nine PR tasks in two or three variants";
+	EXPECT_FALSE(library.WithTag("loop").empty());
+	EXPECT_FALSE(library.WithTag("posts").empty());
+}
+
+TEST(FlowPresets, TheIndexAndTheOneLineFormMatchTheFiles)
+{
+	const std::filesystem::path folder = SourcePresetFolder();
+	const nlohmann::json index = nlohmann::json::parse(ReadAll(folder / "index.json"));
+	EXPECT_EQ(index, PresetIndexJson(Nodes(), folder)) << "run rs flows index on the presets folder after changing a preset";
+	EXPECT_EQ(index.value("$schema", std::string()), SchemaId("flow-presets"));
+	for (const nlohmann::json& item : index["presets"])
+	{
+		const std::string dsl = item.value("dsl", std::string());
+		ASSERT_FALSE(dsl.empty()) << item.value("id", std::string());
+		const DslImport again = FlowFromDsl(Nodes(), dsl);
+		ASSERT_NE(again.flow, nullptr) << dsl;
+		EXPECT_TRUE(again.problems.empty()) << dsl << ": " << again.problems.front();
+		std::string error;
+		EXPECT_EQ(FlowToDsl(*again.flow, error), dsl) << "the one-line form round-trips";
+	}
+}
+
+TEST(FlowPresets, FeedbackIsSavedAtomicallyWithItsSchema)
+{
+	const std::filesystem::path folder = Folder("feedback");
+	const std::filesystem::path file = FeedbackFile(folder);
+	FlowPresetLibrary library(Nodes(), { SourcePresetFolder() }, file);
+	std::string error;
+	EXPECT_FALSE(library.Feedback("pr-review-strict-small").has_value());
+	ASSERT_TRUE(library.SetFeedback("pr-review-strict-small", 4, "Good packet; the context card is long", error)) << error;
+	const std::optional<PresetFeedback> saved = library.Feedback("pr-review-strict-small");
+	ASSERT_TRUE(saved.has_value());
+	EXPECT_EQ(saved->rating, 4);
+	EXPECT_EQ(saved->note, "Good packet; the context card is long");
+	EXPECT_FALSE(saved->updated.empty());
+	ASSERT_TRUE(library.SetFeedback("tests-flaky", 0, "Only a note", error)) << error;
+	EXPECT_TRUE(std::filesystem::exists(file.string() + ".bak")) << "the previous good copy is kept";
+	const nlohmann::json document = nlohmann::json::parse(ReadAll(file));
+	EXPECT_EQ(document.value("$schema", std::string()), SchemaId("flow-feedback"));
+	EXPECT_EQ(document["presets"].size(), 2u);
+	EXPECT_TRUE(MissingRequiredKeys(nlohmann::json::parse(*SchemaText("flow-feedback")), document).empty());
+	EXPECT_FALSE(library.SetFeedback("pr-review-strict-small", 6, "", error));
+	EXPECT_FALSE(library.SetFeedback("no-such-preset", 3, "", error));
+	EXPECT_EQ(FlowPresetLibrary(Nodes(), { SourcePresetFolder() }, file).Feedback("tests-flaky")->note, "Only a note") << "read back by a new library";
+	std::filesystem::remove_all(folder);
+}
+
+TEST(FlowPresets, ATeamPresetReplacesOrAddsByIdAndIsLinted)
+{
+	const std::filesystem::path root = Folder("team");
+	const std::filesystem::path team = TeamPresetFolder(root);
+	DslImport own = FlowFromDsl(Nodes(), "git.status>human.show:Ours");
+	own.flow->name = "Ours";
+	own.flow->section = "Team";
+	own.flow->tags = { "team" };
+	own.flow->description = "The team's own";
+	ASSERT_TRUE(SaveFlow(*own.flow, team / "team" / "team-status.xml"));
+	ASSERT_TRUE(SaveFlow(*own.flow, team / "pr" / "pr-review-strict-small.xml"));   // replaces the shipped one
+	const FlowPresetLibrary library(Nodes(), { SourcePresetFolder(), team }, root / "feedback.json");
+	ASSERT_TRUE(library.Find("team-status").has_value());
+	EXPECT_TRUE(library.Find("team-status")->team);
+	EXPECT_EQ(library.Find("pr-review-strict-small")->name, "Ours");
+	EXPECT_EQ(library.WithTag("team").size(), 2u);
+	EXPECT_EQ(library.Sections().back(), "Team");
+	EXPECT_TRUE(LintFlowFile(Nodes(), library.Find("team-status")->file).Clean());
+	std::filesystem::remove_all(root);
+}

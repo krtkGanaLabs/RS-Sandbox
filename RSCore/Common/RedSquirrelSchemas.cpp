@@ -531,6 +531,67 @@ namespace redsquirrel
 	}
 })rs";
 
+		const char* const kFlowPresetsSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/flow-presets.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel flow presets index",
+	"description": "presets/index.json (shipped) and <repository>/.redsquirrel/flows/presets/index.json (the team's). The ready-made flows by section, each a flow file next to the index. Made from the flow files by rs flows index.",
+	"type": "object",
+	"required": ["$schema", "version", "presets"],
+	"properties": {
+		"$schema": { "const": "rs-schema/flow-presets.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"presets": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["id", "name", "section", "file"],
+				"properties": {
+					"id": { "type": "string", "description": "The file's stem; a team preset with the same id replaces a shipped one." },
+					"name": { "type": "string" },
+					"section": { "type": "string", "description": "PR, Ask and Atlas, Tests, Code analysis, Process, or a team's own." },
+					"purpose": { "type": "string", "description": "One line." },
+					"tags": { "type": "array", "items": { "type": "string" } },
+					"stage": { "type": "string", "description": "beta while testers try it." },
+					"file": { "type": "string", "description": "The flow file, relative to the index, with '/'." },
+					"dsl": { "type": "string", "description": "The flow as one line (a>b|c), empty when it has no one-line form." },
+					"needsModel": { "type": "boolean", "description": "A step asks a model; offline the flow runs as a dry run." }
+				}
+			}
+		}
+	}
+}
+)rs";
+
+		const char* const kFlowFeedbackSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/flow-feedback.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel flow preset feedback",
+	"description": "UserData/flow-feedback.json. What a tester thought of each preset: a rating and a note, written atomically (the previous copy kept as .bak).",
+	"type": "object",
+	"required": ["$schema", "version", "presets"],
+	"properties": {
+		"$schema": { "const": "rs-schema/flow-feedback.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"presets": {
+			"type": "object",
+			"description": "By preset id.",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["rating", "note"],
+				"properties": {
+					"rating": { "type": "integer", "minimum": 0, "maximum": 5, "description": "1 to 5; 0 when only a note was left." },
+					"note": { "type": "string", "maxLength": 4000 },
+					"updated": { "type": "string", "description": "UTC, ISO 8601." }
+				}
+			}
+		}
+	}
+}
+)rs";
+
 		const char* const kFlowXsd = R"rs(<?xml version="1.0" encoding="UTF-8"?>
 <!-- RedSquirrel flow files (rs-schema/flow.xsd): Flows/*.xml and <repository>/.redsquirrel/flows/*.xml.
      Written by FlowToXml and read by FlowFromXml. Unknown node types and settings are skipped with a warning on load. -->
@@ -621,6 +682,7 @@ namespace redsquirrel
 			{ "settings", kSettingsSchema }, { "sessions", kSessionsSchema }, { "prompts", kPromptsSchema }, { "pr-checks", kPrChecksSchema },
 			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
 			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "pr-checklist", kPrChecklistSchema }, { "baseline", kBaselineSchema }, { "flow", kFlowXsd },
+			{ "flow-presets", kFlowPresetsSchema }, { "flow-feedback", kFlowFeedbackSchema },
 		};
 
 		std::string ReadText(const std::filesystem::path& file)
@@ -704,6 +766,9 @@ namespace redsquirrel
 			{ "baseline", "baseline.schema.json", "A whole-repository static run kept per branch to tell new findings from old ones", { "Reports/<repository>/baseline/<branch>.json" } },
 			{ "flow", "flow.xsd", "A flow file: <APACE FileType=\"RedSquirrelFlow\"> with its nodes, links and settings (XML Schema)",
 				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
+			{ "flow-presets", "flow-presets.schema.json", "The flow presets by section, each a flow file next to the index",
+				{ "presets/index.json", "<repository>/.redsquirrel/flows/presets/index.json" } },
+			{ "flow-feedback", "flow-feedback.schema.json", "A tester's rating and note per flow preset", { "UserData/flow-feedback.json" } },
 			{ "flow-nodes", "flow-nodes.schema.json", "Every flow node type with its menu path, summary, description, settings and outputs, for writing flows",
 				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
 			{ "flow-conditions", "flow-conditions.schema.json", "The condition syntax of Compare, And, Or, Not and While: <value> <operator> <text>",

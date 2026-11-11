@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Story check</name>
+        <description>Each acceptance criterion as seen, partly, not seen, no model</description>
+        <section>Process</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>process</item>
+            <item>story</item>
+            <item>offline</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=446.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>3</id>
+                <name>pr.story</name>
+                <maxVisits>3</maxVisits>
+                <dsl>pr.story</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <command>story_check</command>
+                    <arguments>{ "branch": "{{question}}" }</arguments>
+                    <output>story</output>
+                    <dataTo>story.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>4</id>
+                <name>human.show Story check</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:Story check</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <title>Story check</title>
+                    <text>{{story}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Baseline compare: several</name>
+        <description>Asks for branches, then compares each one's baseline</description>
+        <section>Tests</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>tests</item>
+            <item>baseline</item>
+            <item>offline</item>
+            <item>loop</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=730.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeAsk</nodeType>
+                <id>3</id>
+                <name>human.ask</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.ask:Which baseline branches (one per line)?</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <question>Which baseline branches (one per line)?</question>
+                    <output>reply</output>
+                    <required>true</required>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeForEach</nodeType>
+                <id>4</id>
+                <name>each.line</name>
+                <maxVisits>3</maxVisits>
+                <dsl>each.line</dsl>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                    <item>out=2|in=1|node=7</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <items></items>
+                    <from>reply</from>
+                    <split>lines</split>
+                    <path></path>
+                    <itemTo>item</itemTo>
+                    <indexTo>index</indexTo>
+                    <most>100</most>
+                    <onError>pause</onError>
+                    <errorsTo>loopErrors</errorsTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>5</id>
+                <name>test.baseline {{item}}</name>
+                <maxVisits>3</maxVisits>
+                <dsl>test.baseline:{{item}}</dsl>
+                <connections>
+                    <item>out=1|in=1|node=6</item>
+                    <item>out=2|in=1|node=4</item>
+                </connections>
+                <nodePosition>X=160.0|Y=446.0</nodePosition>
+                <properties>
+                    <command>static_checks</command>
+                    <arguments>{ "baseline": "{{item}}" }</arguments>
+                    <output>baseline</output>
+                    <dataTo>baseline.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeValue</nodeType>
+                <id>6</id>
+                <name>collect</name>
+                <maxVisits>3</maxVisits>
+                <dsl>collect</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                </connections>
+                <nodePosition>X=295.0|Y=588.0</nodePosition>
+                <properties>
+                    <output>results</output>
+                    <text>{{results}}{{baseline}}
+
+</text>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>7</id>
+                <name>human.show Per baseline</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:Per baseline</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=430.0|Y=446.0</nodePosition>
+                <properties>
+                    <title>Per baseline</title>
+                    <text>{{results}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

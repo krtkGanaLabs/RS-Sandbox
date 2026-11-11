@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Impact of a change</name>
+        <description>Code, callers and impact of a symbol you plan to change</description>
+        <section>Ask and Atlas</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>ask</item>
+            <item>impact</item>
+            <item>offline</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=872.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>3</id>
+                <name>code.read</name>
+                <maxVisits>3</maxVisits>
+                <dsl>code.read</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <command>read_symbol</command>
+                    <arguments>{ "symbol": "{{question}}" }</arguments>
+                    <output>code</output>
+                    <dataTo>code.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>4</id>
+                <name>code.callers</name>
+                <maxVisits>3</maxVisits>
+                <dsl>code.callers</dsl>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <command>callers</command>
+                    <arguments>{ "symbol": "{{question}}" }</arguments>
+                    <output>callers</output>
+                    <dataTo>callers.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>5</id>
+                <name>code.view impact</name>
+                <maxVisits>3</maxVisits>
+                <dsl>code.view:impact</dsl>
+                <connections>
+                    <item>out=1|in=1|node=6</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=446.0</nodePosition>
+                <properties>
+                    <command>explain_view</command>
+                    <arguments>{ "view": "impact", "target": "{{question}}" }</arguments>
+                    <output>view</output>
+                    <dataTo>view.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePromptParts</nodeType>
+                <id>6</id>
+                <name>prompt impact.change/code/table</name>
+                <maxVisits>3</maxVisits>
+                <dsl>prompt:impact.change/code/table</dsl>
+                <connections>
+                    <item>out=1|in=1|node=7</item>
+                </connections>
+                <nodePosition>X=295.0|Y=588.0</nodePosition>
+                <properties>
+                    <header>impact.change</header>
+                    <cards>code</cards>
+                    <footer>table</footer>
+                    <extra></extra>
+                    <guidelineTags></guidelineTags>
+                    <budget>0</budget>
+                    <output>prompt</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>7</id>
+                <name>human.show Impact packet</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:Impact packet</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=730.0</nodePosition>
+                <properties>
+                    <title>Impact packet</title>
+                    <text>{{prompt}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

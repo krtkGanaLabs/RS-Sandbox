@@ -324,12 +324,27 @@
 					"default": ""
 				},
 				"from": {
-					"description": "Or the lines of: A value whose lines are the items",
+					"description": "Or the items of: A value holding the items: changed files, commits, findings, tags, test cases",
+					"x-kind": "text",
+					"default": ""
+				},
+				"split": {
+					"description": "Items are: lines: one per line; commas: separated by commas; json: an array (or the array under Path) of a JSON value",
+					"x-kind": "choice",
+					"default": "lines",
+					"enum": [
+						"lines",
+						"commas",
+						"json"
+					]
+				},
+				"path": {
+					"description": "Path: json only: where the array is, e.g. findings or data.files; empty: the value is the array",
 					"x-kind": "text",
 					"default": ""
 				},
 				"itemTo": {
-					"description": "Item goes to: The value that holds the item during a round",
+					"description": "Item goes to: The value that holds the item during a round; for a JSON object also <name>.<field>",
 					"x-kind": "text",
 					"default": "item"
 				},
@@ -339,9 +354,24 @@
 					"default": "index"
 				},
 				"most": {
-					"description": "At most: Items from a value: more than this stops with an error",
+					"description": "At most: Items from a value: more than this stops with an error (the iteration cap)",
 					"x-kind": "number",
 					"default": "100"
+				},
+				"onError": {
+					"description": "When a step fails: pause: the run pauses on the step; skip: note it and go on with the next item; break: note it and leave the loop by Done",
+					"x-kind": "choice",
+					"default": "pause",
+					"enum": [
+						"pause",
+						"skip",
+						"break"
+					]
+				},
+				"errorsTo": {
+					"description": "Failures go to: skip and break: one line per failed item",
+					"x-kind": "text",
+					"default": "loopErrors"
 				}
 			}
 		},
@@ -451,6 +481,77 @@
 				"text": {
 					"description": "Note: For people reading the flow",
 					"x-kind": "multiline text",
+					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodeParallel",
+			"description": "Runs each branch, one after another in the order of the outputs (deterministic, on one thread): the same results as side by side when each branch writes its own values. Link every branch to one Join.",
+			"x-path": "Flow/Parallel",
+			"x-summary": "Runs branches one after another",
+			"x-forUser": true,
+			"x-outputs": [
+				"Branch 1",
+				"Branch 2"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeParallel"
+				},
+				"branches": {
+					"description": "Branches: How many branches, 2 to 8; they run in this order",
+					"x-kind": "number",
+					"default": "2"
+				}
+			}
+		},
+		{
+			"title": "NodeJoin",
+			"description": "Goes on once every branch of the Parallel before it got here, and writes the listed values one after another (each under its name) to its output.",
+			"x-path": "Flow/Join",
+			"x-summary": "Waits for all branches and merges them",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeJoin"
+				},
+				"merge": {
+					"description": "Merges: Values to put one after another into the output, one per line; empty merges none",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
+				"output": {
+					"description": "Writes: The merged text",
+					"x-kind": "text",
+					"default": "joined"
+				}
+			}
+		},
+		{
+			"title": "NodePlaceholder",
+			"description": "Stands for a step an imported flow named but RedSquirrel does not know. It never runs: map the name in the flow catalog or replace this node.",
+			"x-path": "Flow/Placeholder",
+			"x-summary": "Holds the place of an unknown step",
+			"x-forUser": false,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodePlaceholder"
+				},
+				"wanted": {
+					"description": "Step: The step name the imported flow used",
+					"x-kind": "text",
+					"default": ""
+				},
+				"param": {
+					"description": "Parameter: Its parameter",
+					"x-kind": "text",
 					"default": ""
 				}
 			}
@@ -741,6 +842,11 @@
 					"description": "Writes: The value that gets the result, or the error",
 					"x-kind": "text",
 					"default": "commandResult"
+				},
+				"dataTo": {
+					"description": "Data goes to: Optional: a value that gets the result's data as JSON (lists for a ForEach)",
+					"x-kind": "text",
+					"default": ""
 				}
 			}
 		},
@@ -893,6 +999,96 @@
 					"description": "Writes: The packet text; <name>.id, .tokens and .card.<id> get the rest",
 					"x-kind": "text",
 					"default": "packet"
+				}
+			}
+		},
+		{
+			"title": "NodePostComment",
+			"description": "Puts a comment, a reply or a description for the pull request into the outbox and shows it, for a person to post. Runs only after an Approval.",
+			"x-path": "ADO/PostComment",
+			"x-summary": "Queues a pull request comment to post",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodePostComment"
+				},
+				"kind": {
+					"description": "Posts: A new comment, replies to the threads, or the description",
+					"x-kind": "choice",
+					"default": "comment",
+					"enum": [
+						"comment",
+						"reply",
+						"description"
+					]
+				},
+				"text": {
+					"description": "Text: Markdown; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{{answer}}"
+				},
+				"branch": {
+					"description": "Branch: Whose pull request; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": "{{question}}"
+				},
+				"output": {
+					"description": "Writes: Gets the outbox file",
+					"x-kind": "text",
+					"default": "posted"
+				}
+			}
+		},
+		{
+			"title": "NodePromptParts",
+			"description": "Makes the prompt from parts named by id: a header, a set of context cards (each with a token budget) and a footer, plus extra text. Reads the cards from the run's values (the Gather Context packet, command results). Writes the prompt, its tokens and what the budget cut.",
+			"x-path": "PR/PromptParts",
+			"x-summary": "Makes a prompt from header, cards and footer",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodePromptParts"
+				},
+				"header": {
+					"description": "Header: A header part: review.strict, self.strict, describe.plain, explain.symbol, ...",
+					"x-kind": "text",
+					"default": "review.strict"
+				},
+				"cards": {
+					"description": "Cards: A card set: pr.small, pr.full, story, changes, callers, tests, history, checks, guidelines, ui, ...",
+					"x-kind": "text",
+					"default": "pr.small"
+				},
+				"footer": {
+					"description": "Footer: A footer part: findings_json, steps_json, short_md, checklist, reply_drafts, list, ...",
+					"x-kind": "text",
+					"default": "list"
+				},
+				"extra": {
+					"description": "Extra: Text after the cards and before the footer; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": ""
+				},
+				"guidelineTags": {
+					"description": "Guideline tags: Tags of the guideline cards to include, one per line (the slot for guideline selection)",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
+				"budget": {
+					"description": "Token budget: Most tokens of all cards; 0 uses the card set's",
+					"x-kind": "number",
+					"default": "0"
+				},
+				"output": {
+					"description": "Writes: The prompt; <name>.tokens, .cut and .missing get the rest",
+					"x-kind": "text",
+					"default": "prompt"
 				}
 			}
 		},

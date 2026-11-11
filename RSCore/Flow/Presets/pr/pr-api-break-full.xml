@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>API break: full</name>
+        <description>The same with the full context; findings as JSON</description>
+        <section>PR</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>pr</item>
+            <item>api-break</item>
+            <item>offline</item>
+            <item>full</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=588.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeGatherContext</nodeType>
+                <id>3</id>
+                <name>pr.context full</name>
+                <maxVisits>3</maxVisits>
+                <dsl>pr.context:full</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <branch>{{question}}</branch>
+                    <pr>0</pr>
+                    <depth>full</depth>
+                    <flow>Review</flow>
+                    <output>packet</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePromptParts</nodeType>
+                <id>4</id>
+                <name>prompt</name>
+                <maxVisits>3</maxVisits>
+                <dsl>prompt:api.break/pr.full/findings_json</dsl>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <header>api.break</header>
+                    <cards>pr.full</cards>
+                    <footer>findings_json</footer>
+                    <extra></extra>
+                    <guidelineTags></guidelineTags>
+                    <budget>0</budget>
+                    <output>prompt</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>5</id>
+                <name>human.show API break packet</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:API break packet</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=446.0</nodePosition>
+                <properties>
+                    <title>API break packet</title>
+                    <text>{{prompt}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

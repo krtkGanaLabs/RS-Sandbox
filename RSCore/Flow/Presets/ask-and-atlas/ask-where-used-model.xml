@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Where used: model</name>
+        <description>The model says what each use expects</description>
+        <section>Ask and Atlas</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>ask</item>
+            <item>where-used</item>
+            <item>needs-model</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=872.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>3</id>
+                <name>code.callers</name>
+                <maxVisits>3</maxVisits>
+                <dsl>code.callers</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <command>callers</command>
+                    <arguments>{ "symbol": "{{question}}" }</arguments>
+                    <output>callers</output>
+                    <dataTo>callers.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>4</id>
+                <name>code.view impact</name>
+                <maxVisits>3</maxVisits>
+                <dsl>code.view:impact</dsl>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <command>explain_view</command>
+                    <arguments>{ "view": "impact", "target": "{{question}}" }</arguments>
+                    <output>view</output>
+                    <dataTo>view.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePromptParts</nodeType>
+                <id>5</id>
+                <name>prompt where.used/code/short_md</name>
+                <maxVisits>3</maxVisits>
+                <dsl>prompt:where.used/code/short_md</dsl>
+                <connections>
+                    <item>out=1|in=1|node=6</item>
+                </connections>
+                <nodePosition>X=295.0|Y=446.0</nodePosition>
+                <properties>
+                    <header>where.used</header>
+                    <cards>code</cards>
+                    <footer>short_md</footer>
+                    <extra></extra>
+                    <guidelineTags></guidelineTags>
+                    <budget>0</budget>
+                    <output>prompt</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePrompt</nodeType>
+                <id>6</id>
+                <name>llm.prompt</name>
+                <maxVisits>3</maxVisits>
+                <dsl>llm.prompt</dsl>
+                <connections>
+                    <item>out=1|in=1|node=7</item>
+                </connections>
+                <nodePosition>X=295.0|Y=588.0</nodePosition>
+                <properties>
+                    <provider>small</provider>
+                    <instructions>Answer briefly and exactly.</instructions>
+                    <prompt>{{prompt}}</prompt>
+                    <output>answer</output>
+                    <maxTokens>2048</maxTokens>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>7</id>
+                <name>human.show Where used</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:Where used</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=730.0</nodePosition>
+                <properties>
+                    <title>Where used</title>
+                    <text>{{answer}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

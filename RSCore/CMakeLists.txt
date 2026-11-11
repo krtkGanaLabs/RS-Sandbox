@@ -87,6 +87,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
     Agent/RedSquirrelFlowLint.cpp
+    Agent/RedSquirrelPresetLibrary.cpp
     Agent/RedSquirrelTestFlows.cpp
     Agent/RedSquirrelTools.cpp
     Chat/RedSquirrelChatService.cpp
@@ -271,10 +272,17 @@ else()
     target_compile_options(RSCore PRIVATE -Wall -Wextra -Werror)
 endif()
 
+# The flow presets ship as files: next to rs (copied after each build) and, for builds run from the build folder, found
+# in the source tree.
+set_source_files_properties(Agent/RedSquirrelPresetLibrary.cpp PROPERTIES
+    COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_PRESETS=\"${CMAKE_CURRENT_SOURCE_DIR}/Flow/Presets\"")
+
 # rs: the command line and MCP server on the same commands as the app.
 add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
 set_target_properties(RedSquirrelCli PROPERTIES OUTPUT_NAME rs)
 target_link_libraries(RedSquirrelCli PRIVATE RSCore)
+add_custom_command(TARGET RedSquirrelCli POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Flow/Presets" "$<TARGET_FILE_DIR:RedSquirrelCli>/presets")
 if(WIN32)
     target_link_libraries(RedSquirrelCli PRIVATE shell32)
 endif()
@@ -321,6 +329,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFlowLoopTests.cpp
         Tests/RedSquirrelFlowDslTests.cpp
         Tests/RedSquirrelPromptPartsTests.cpp
+        Tests/RedSquirrelPresetLibraryTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelHumanNodesTests.cpp

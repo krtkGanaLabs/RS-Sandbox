@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Static: per changed file</name>
+        <description>Checks file by file over the branch's changed files</description>
+        <section>Tests</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>tests</item>
+            <item>static</item>
+            <item>offline</item>
+            <item>loop</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=730.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>3</id>
+                <name>git.diff</name>
+                <maxVisits>3</maxVisits>
+                <dsl>git.diff</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <command>review_changes</command>
+                    <arguments>{ "head": "{{question}}", "format": "markdown" }</arguments>
+                    <output>diff</output>
+                    <dataTo>diff.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeForEach</nodeType>
+                <id>4</id>
+                <name>each.file</name>
+                <maxVisits>3</maxVisits>
+                <dsl>each.file</dsl>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                    <item>out=2|in=1|node=7</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <items></items>
+                    <from>diff.data</from>
+                    <split>json</split>
+                    <path>files</path>
+                    <itemTo>file</itemTo>
+                    <indexTo>index</indexTo>
+                    <most>200</most>
+                    <onError>skip</onError>
+                    <errorsTo>loopErrors</errorsTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>5</id>
+                <name>test.static.file</name>
+                <maxVisits>3</maxVisits>
+                <dsl>test.static.file</dsl>
+                <connections>
+                    <item>out=1|in=1|node=6</item>
+                    <item>out=2|in=1|node=4</item>
+                </connections>
+                <nodePosition>X=160.0|Y=446.0</nodePosition>
+                <properties>
+                    <command>static_checks</command>
+                    <arguments>{ "paths": [ "{{file.path}}" ], "checks": [] }</arguments>
+                    <output>findings</output>
+                    <dataTo>findings.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeValue</nodeType>
+                <id>6</id>
+                <name>collect</name>
+                <maxVisits>3</maxVisits>
+                <dsl>collect</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                </connections>
+                <nodePosition>X=295.0|Y=588.0</nodePosition>
+                <properties>
+                    <output>results</output>
+                    <text>{{results}}{{findings}}
+
+</text>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>7</id>
+                <name>human.show Checks per changed file</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:Checks per changed file</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=430.0|Y=446.0</nodePosition>
+                <properties>
+                    <title>Checks per changed file</title>
+                    <text>{{results}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Review: with UI state</name>
+        <description>A friendly review checklist with the recorded UI state card</description>
+        <section>PR</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>pr</item>
+            <item>review</item>
+            <item>ui</item>
+            <item>offline</item>
+            <item>small</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties>
+                    <asks>branch</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=588.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeGatherContext</nodeType>
+                <id>3</id>
+                <name>pr.context small</name>
+                <maxVisits>3</maxVisits>
+                <dsl>pr.context:small</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162.0</nodePosition>
+                <properties>
+                    <branch>{{question}}</branch>
+                    <pr>0</pr>
+                    <depth>small</depth>
+                    <flow>Review</flow>
+                    <output>packet</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePromptParts</nodeType>
+                <id>4</id>
+                <name>prompt</name>
+                <maxVisits>3</maxVisits>
+                <dsl>prompt:review.friendly/ui/checklist</dsl>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304.0</nodePosition>
+                <properties>
+                    <header>review.friendly</header>
+                    <cards>ui</cards>
+                    <footer>checklist</footer>
+                    <extra></extra>
+                    <guidelineTags></guidelineTags>
+                    <budget>0</budget>
+                    <output>prompt</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>5</id>
+                <name>human.show UI review packet</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:UI review packet</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=446.0</nodePosition>
+                <properties>
+                    <title>UI review packet</title>
+                    <text>{{prompt}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

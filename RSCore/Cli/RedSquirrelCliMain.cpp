@@ -36,6 +36,7 @@
 #include "RedSquirrelVersion.h"
 #include "RedSquirrelCliChat.h"
 #include "RedSquirrelCliFlows.h"
+#include "RedSquirrelPresetLibrary.h"
 #include "RedSquirrelCodeCommands.h"
 #include "RedSquirrelContextSeed.h"
 #include "RedSquirrelEval.h"
@@ -109,7 +110,8 @@ namespace
 			"  prcheck [base..head] [pr=N] [level=3] [format=md|html|sarif|junit|csv|json] [out=file]   the team's pull request rules\n"
 			"                   on those commits (pr_check); exits with 1 when a finding is an error\n"
 			"  schema list | get <kind> | write <folder>   the schemas of RedSquirrel's files (index, one kind, or all into a folder)\n"
-			"  flows catalog | dsl <file.xml|\"a>b\"> | import <file.json|.xml|.txt> [to=mine|team|<folder>] | lint [files|team]\n"
+			"  flows list | catalog | dsl <file.xml|\"a>b\"> | import <file.json|.xml|.txt> [to=mine|team|<folder>] | lint [files|team]\n"
+			"        | index <folder> | feedback [<id> rating=1..5 note=...]\n"
 			"                   the flow library: one-line steps, import, and checks of every preset (offline dry run)\n"
 			"  chat \"<question>\" [flow=Ask] [model=<name>] [timeout=300]   run a flow with its model steps, as the app does;\n"
 			"                   prints the answer (--json: answer, steps, tokens per step, time); stops at an approval\n";
@@ -415,7 +417,8 @@ int main(int argc, char** argv)
 		std::error_code error;
 		const std::filesystem::path root = std::filesystem::weakly_canonical(options.repository, error);
 		const std::filesystem::path dataFolder = options.dataFolder.empty() ? DefaultDataFolder() : options.dataFolder;
-		const FlowsCliPlaces places{ root, root / CoreSettings().index.sharedIndexFolder / "flows", dataFolder / "Flows", {}, dataFolder / "UserData" };
+		const FlowsCliPlaces places{ root, root / CoreSettings().index.sharedIndexFolder / "flows", dataFolder / "Flows", PresetFolders(root),
+			dataFolder / "UserData" };
 		return RunFlowsCli(options.values, places, options.json, std::cout, std::cerr);
 	}
 

@@ -1,0 +1,1349 @@
+{
+ "$schema": "rs-schema/flow-presets.schema.json",
+ "presets": [
+  {
+   "dsl": "pr.context:full>prompt:api.break/pr.full/findings_json>human.show:\"API break packet\"",
+   "file": "pr/pr-api-break-full.xml",
+   "id": "pr-api-break-full",
+   "name": "API break: full",
+   "needsModel": false,
+   "purpose": "The same with the full context; findings as JSON",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "api-break",
+    "offline",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:api.break/pr.full/findings_json>llm.prompt>human.approve>ado.pr_comment",
+   "file": "pr/pr-api-break-post.xml",
+   "id": "pr-api-break-post",
+   "name": "API break: post",
+   "needsModel": true,
+   "purpose": "The model checks for breaking changes; you approve the comment",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "api-break",
+    "needs-model",
+    "posts",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:api.break/changes/list>human.show:\"API break packet\"",
+   "file": "pr/pr-api-break-small.xml",
+   "id": "pr-api-break-small",
+   "name": "API break: small",
+   "needsModel": false,
+   "purpose": "Breaking changes to signatures, virtuals, enums and headers, from the diff and checks",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "api-break",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:blast.radius/pr.full/table>human.show:\"Blast radius packet\"",
+   "file": "pr/pr-blast-full.xml",
+   "id": "pr-blast-full",
+   "name": "Blast radius: packet",
+   "needsModel": false,
+   "purpose": "Everything the change can reach, from the full context, as a table",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "blast-radius",
+    "offline",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:blast.radius/pr.full/short_md>llm.prompt>human.show:\"Blast radius\"",
+   "file": "pr/pr-blast-model.xml",
+   "id": "pr-blast-model",
+   "name": "Blast radius: with a model",
+   "needsModel": true,
+   "purpose": "The model names what the change can reach",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "blast-radius",
+    "needs-model",
+    "full"
+   ]
+  },
+  {
+   "dsl": "git.diff>each.file(code.file>collect)>prompt:blast.radius/analysis/table>human.show:\"Blast radius\"",
+   "file": "pr/pr-blast-per-file.xml",
+   "id": "pr-blast-per-file",
+   "name": "Blast radius: per file",
+   "needsModel": false,
+   "purpose": "Each changed file with its includes and includers, in one packet",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "blast-radius",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "git.diff|pr.story>prompt:brief.reviewer/describe/checklist>human.show:\"Reviewer brief\"",
+   "file": "pr/pr-brief-facts.xml",
+   "id": "pr-brief-facts",
+   "name": "Reviewer brief: facts",
+   "needsModel": false,
+   "purpose": "The change and the story check side by side as a checklist packet, no Gather",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "brief",
+    "offline",
+    "parallel"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:brief.reviewer/pr.small/short_md>llm.prompt>human.approve>ado.pr_comment",
+   "file": "pr/pr-brief-post.xml",
+   "id": "pr-brief-post",
+   "name": "Reviewer brief: post",
+   "needsModel": true,
+   "purpose": "The model writes the brief, queued as a PR comment after your approval",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "brief",
+    "needs-model",
+    "posts",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:brief.reviewer/pr.small/short_md>human.show:\"Reviewer brief packet\"",
+   "file": "pr/pr-brief-small.xml",
+   "id": "pr-brief-small",
+   "name": "Reviewer brief: packet",
+   "needsModel": false,
+   "purpose": "Where to start, what is risky, what to skim, for the reviewer",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "brief",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.draft>human.show:\"Description draft\"",
+   "file": "pr/pr-describe-facts.xml",
+   "id": "pr-describe-facts",
+   "name": "Describe: facts only",
+   "needsModel": false,
+   "purpose": "A PR title and description drafted from facts, no model",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "describe",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "pr.draft>human.approve>ado.pr_description",
+   "file": "pr/pr-describe-facts-post.xml",
+   "id": "pr-describe-facts-post",
+   "name": "Describe: facts, post",
+   "needsModel": false,
+   "purpose": "The facts-only draft queued as the PR description after your approval",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "describe",
+    "offline",
+    "posts"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:describe.reviewer/describe/headings>llm.prompt>human.approve>ado.pr_description",
+   "file": "pr/pr-describe-reviewer-post.xml",
+   "id": "pr-describe-reviewer-post",
+   "name": "Describe: for reviewers, post",
+   "needsModel": true,
+   "purpose": "Reviewer-oriented description by the model, queued after your approval",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "describe",
+    "needs-model",
+    "posts",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:describe.plain/describe/headings>human.show:\"Description packet\"",
+   "file": "pr/pr-describe-small.xml",
+   "id": "pr-describe-small",
+   "name": "Describe: plain packet",
+   "needsModel": false,
+   "purpose": "Packet for a plain PR description with the team headings",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "describe",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:replies.friendly/replies/reply_drafts>llm.prompt>human.approve>ado.reply",
+   "file": "pr/pr-replies-friendly-post.xml",
+   "id": "pr-replies-friendly-post",
+   "name": "Replies: friendly, post",
+   "needsModel": true,
+   "purpose": "Friendly replies by the model, queued after your approval",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "replies",
+    "needs-model",
+    "posts",
+    "small"
+   ]
+  },
+  {
+   "dsl": "ado.pr>prompt:replies.threads/replies/reply_drafts>human.show:\"Reply packet\"",
+   "file": "pr/pr-replies-threads.xml",
+   "id": "pr-replies-threads",
+   "name": "Replies: per thread",
+   "needsModel": false,
+   "purpose": "Packet to draft one reply per open review thread",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "replies",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "ado.pr>human.ask:\"What did you change for the reviewers?\">prompt:replies.friendly/replies/reply_drafts>llm.prompt>human.approve>ado.reply",
+   "file": "pr/pr-replies-with-notes.xml",
+   "id": "pr-replies-with-notes",
+   "name": "Replies: from your notes",
+   "needsModel": true,
+   "purpose": "You say what changed; the model drafts the replies; you approve them",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "replies",
+    "needs-model",
+    "posts"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:review.friendly/pr.small/short_md>llm.prompt>human.show:Review",
+   "file": "pr/pr-review-friendly-model.xml",
+   "id": "pr-review-friendly-model",
+   "name": "Review: friendly, with a model",
+   "needsModel": true,
+   "purpose": "A friendly short review written by the connected model",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "needs-model",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:review.strict/checks/list>human.show:\"Guidelines packet\"",
+   "file": "pr/pr-review-guidelines.xml",
+   "id": "pr-review-guidelines",
+   "name": "Review: checks and guidelines",
+   "needsModel": false,
+   "purpose": "Only the new findings and the pinned guidelines, for a second look",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "guidelines",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:review.strict/guidelines/list>human.show:\"Guidelines check packet\"",
+   "file": "pr/pr-review-guidelines-only.xml",
+   "id": "pr-review-guidelines-only",
+   "name": "Review: guidelines only",
+   "needsModel": false,
+   "purpose": "The guidelines card alone (tags slot ready) with a strict header",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "guidelines",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "git.diff>ts.parse>ts.query:perf_rules|ts.query:naming>prompt:review_perf/checks/list>human.show:\"Efficiency packet\"",
+   "file": "pr/pr-review-perf-checks.xml",
+   "id": "pr-review-perf-checks",
+   "name": "Review: efficiency from checks",
+   "needsModel": false,
+   "purpose": "Efficiency and naming checks side by side, merged into one packet",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "efficiency",
+    "offline",
+    "parallel"
+   ]
+  },
+  {
+   "dsl": "git.diff>ts.parse>ts.query:perf_rules|ts.query:naming>llm.prompt:review_perf>human.approve>ado.pr_comment",
+   "file": "pr/pr-review-perf-post.xml",
+   "id": "pr-review-perf-post",
+   "name": "Review: efficiency, post",
+   "needsModel": true,
+   "purpose": "The efficiency checks reviewed by the model and queued as a PR comment after your approval",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "efficiency",
+    "needs-model",
+    "parallel",
+    "posts"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:review.safety/pr.full/findings_json>llm.prompt>human.approve>ado.pr_comment",
+   "file": "pr/pr-review-safety-post.xml",
+   "id": "pr-review-safety-post",
+   "name": "Review: machine safety, post",
+   "needsModel": true,
+   "purpose": "Safety-first review by the model, approved by you, queued as a PR comment",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "needs-model",
+    "posts",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:review.strict/pr.full/findings_json>human.show:\"Review packet\"",
+   "file": "pr/pr-review-strict-full.xml",
+   "id": "pr-review-strict-full",
+   "name": "Review: strict, full",
+   "needsModel": false,
+   "purpose": "Strict review packet with the full context; the answer comes back as findings JSON",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "offline",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:review.strict/pr.small/list>human.show:\"Review packet\"",
+   "file": "pr/pr-review-strict-small.xml",
+   "id": "pr-review-strict-small",
+   "name": "Review: strict, small",
+   "needsModel": false,
+   "purpose": "Strict review packet with the small context and a list answer, to paste into your model",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:review.friendly/ui/checklist>human.show:\"UI review packet\"",
+   "file": "pr/pr-review-ui-state.xml",
+   "id": "pr-review-ui-state",
+   "name": "Review: with UI state",
+   "needsModel": false,
+   "purpose": "A friendly review checklist with the recorded UI state card",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "review",
+    "ui",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:risk.rate/pr.small/rating>llm.prompt>human.show:Risk",
+   "file": "pr/pr-risk-model.xml",
+   "id": "pr-risk-model",
+   "name": "Risk: with a model",
+   "needsModel": true,
+   "purpose": "Risk rating per function from the connected model",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "risk",
+    "needs-model",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:risk.release/pr.full/checklist>human.show:\"Release risk packet\"",
+   "file": "pr/pr-risk-release-full.xml",
+   "id": "pr-risk-release-full",
+   "name": "Risk: before a release",
+   "needsModel": false,
+   "purpose": "Is it safe to merge before a release; what could go wrong on the machine",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "risk",
+    "offline",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:risk.rate/pr.small/rating>human.show:\"Risk packet\"",
+   "file": "pr/pr-risk-small.xml",
+   "id": "pr-risk-small",
+   "name": "Risk: per function, small",
+   "needsModel": false,
+   "purpose": "Low/medium/high per changed function with one reason each",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "risk",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:self.strict/self.full/findings_json>human.show:\"Self-review packet\"",
+   "file": "pr/pr-self-review-full.xml",
+   "id": "pr-self-review-full",
+   "name": "Self-review: full",
+   "needsModel": false,
+   "purpose": "Your own change with the full context and the tests; findings as JSON",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "self-review",
+    "offline",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:self.quick/self.small/short_md>llm.prompt>human.show:\"Before you push\"",
+   "file": "pr/pr-self-review-quick-model.xml",
+   "id": "pr-self-review-quick-model",
+   "name": "Self-review: quick, with a model",
+   "needsModel": true,
+   "purpose": "Only what would block the merge, from the connected model",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "self-review",
+    "needs-model",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:self.strict/self.small/list>human.show:\"Self-review packet\"",
+   "file": "pr/pr-self-review-small.xml",
+   "id": "pr-self-review-small",
+   "name": "Self-review: small",
+   "needsModel": false,
+   "purpose": "Your own change against the story, small context, before you open the PR",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "self-review",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>test.list>prompt:testplan.cases/self.full/testcases>llm.prompt>human.show:\"Test plan\"",
+   "file": "pr/pr-testplan-model.xml",
+   "id": "pr-testplan-model",
+   "name": "Test plan: with suites, model",
+   "needsModel": true,
+   "purpose": "The model plans tests knowing the integration suites",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "test-plan",
+    "needs-model",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>prompt:testplan.risk/self.full/checklist>human.show:\"Test plan packet\"",
+   "file": "pr/pr-testplan-risk-full.xml",
+   "id": "pr-testplan-risk-full",
+   "name": "Test plan: by risk, full",
+   "needsModel": false,
+   "purpose": "Tests ordered by what is most likely to break, as a checklist",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "test-plan",
+    "offline",
+    "full"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>prompt:testplan.cases/self.small/testcases>human.show:\"Test plan packet\"",
+   "file": "pr/pr-testplan-small.xml",
+   "id": "pr-testplan-small",
+   "name": "Test plan: cases, small",
+   "needsModel": false,
+   "purpose": "Test cases for the change with inputs and expected results",
+   "section": "PR",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "pr",
+    "test-plan",
+    "offline",
+    "small"
+   ]
+  },
+  {
+   "dsl": "code.ask>human.show:Answer",
+   "file": "ask-and-atlas/ask-explain-index.xml",
+   "id": "ask-explain-index",
+   "name": "Explain from the index",
+   "needsModel": false,
+   "purpose": "An answer from the index alone, no model",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "explain",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "code.read>code.callers>prompt:explain.symbol/callers/short_md>human.show:\"Explain packet\"",
+   "file": "ask-and-atlas/ask-explain-symbol.xml",
+   "id": "ask-explain-symbol",
+   "name": "Explain a symbol: packet",
+   "needsModel": false,
+   "purpose": "The code and its callers of the symbol you name, ready for your model",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "explain",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "code.read>code.callers|code.callees>prompt:explain.symbol/callers/short_md>llm.prompt>human.show:Explanation",
+   "file": "ask-and-atlas/ask-explain-symbol-model.xml",
+   "id": "ask-explain-symbol-model",
+   "name": "Explain a symbol: model",
+   "needsModel": true,
+   "purpose": "The model explains the symbol with its callers and callees",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "explain",
+    "needs-model",
+    "parallel"
+   ]
+  },
+  {
+   "dsl": "code.read>code.view:impact>prompt:impact.change/code/short_md>agent:standard>human.show:Impact",
+   "file": "ask-and-atlas/ask-impact-agent.xml",
+   "id": "ask-impact-agent",
+   "name": "Impact of a change: agent",
+   "needsModel": true,
+   "purpose": "An agent with the read-only code tools assesses the impact",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "impact",
+    "needs-model"
+   ]
+  },
+  {
+   "dsl": "code.read>code.callers>code.view:impact>prompt:impact.change/code/table>human.show:\"Impact packet\"",
+   "file": "ask-and-atlas/ask-impact-change.xml",
+   "id": "ask-impact-change",
+   "name": "Impact of a change",
+   "needsModel": false,
+   "purpose": "Code, callers and impact of a symbol you plan to change",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "impact",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "code.view:call_flow>code.ask>prompt:reach.path/code/steps_json>human.show:\"How it reaches\"",
+   "file": "ask-and-atlas/ask-reach-path.xml",
+   "id": "ask-reach-path",
+   "name": "How X reaches Y",
+   "needsModel": false,
+   "purpose": "The call flow and the index answer, for a step-by-step path",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "reach",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "code.view:call_flow>prompt:reach.path/code/steps_json>llm.prompt>human.show:\"How it reaches\"",
+   "file": "ask-and-atlas/ask-reach-path-model.xml",
+   "id": "ask-reach-path-model",
+   "name": "How X reaches Y: model",
+   "needsModel": true,
+   "purpose": "The model walks the call flow with file:line per step",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "reach",
+    "needs-model",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "code.callers>code.view:impact>prompt:where.used/code/table>human.show:\"Where used\"",
+   "file": "ask-and-atlas/ask-where-used.xml",
+   "id": "ask-where-used",
+   "name": "Where used",
+   "needsModel": false,
+   "purpose": "Callers and the impact picture of a symbol as a table packet",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "where-used",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "code.callers>code.view:impact>prompt:where.used/code/short_md>llm.prompt>human.show:\"Where used\"",
+   "file": "ask-and-atlas/ask-where-used-model.xml",
+   "id": "ask-where-used-model",
+   "name": "Where used: model",
+   "needsModel": true,
+   "purpose": "The model says what each use expects",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "where-used",
+    "needs-model"
+   ]
+  },
+  {
+   "dsl": "memory.recall|code.ask>human.show:\"What we know\"",
+   "file": "ask-and-atlas/ask-with-memory.xml",
+   "id": "ask-with-memory",
+   "name": "Ask with memory",
+   "needsModel": false,
+   "purpose": "What the team remembered and what the index says, side by side",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "ask",
+    "memory",
+    "offline",
+    "parallel"
+   ]
+  },
+  {
+   "dsl": "code.family>code.read>prompt:explain.symbol/code/short_md>human.show:\"Class family\"",
+   "file": "ask-and-atlas/atlas-class-family.xml",
+   "id": "atlas-class-family",
+   "name": "Class family",
+   "needsModel": false,
+   "purpose": "Bases, derived classes and the code of a class, explained as a packet",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "atlas",
+    "explain",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "code.view:module_map>human.show:\"Module map\"",
+   "file": "ask-and-atlas/atlas-module-map.xml",
+   "id": "atlas-module-map",
+   "name": "Module map",
+   "needsModel": false,
+   "purpose": "The module map picture, nothing else",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "atlas",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "code.view:module_map>atlas.slots>prompt:tour.module/code/steps_json>human.show:\"Tour packet\"",
+   "file": "ask-and-atlas/atlas-tour-module.xml",
+   "id": "atlas-tour-module",
+   "name": "Module tour: packet",
+   "needsModel": false,
+   "purpose": "The module map and the Atlas places for an onboarding tour",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "atlas",
+    "tour",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "code.view:module_map>prompt:tour.module/code/short_md>llm.prompt>human.show:Tour",
+   "file": "ask-and-atlas/atlas-tour-module-model.xml",
+   "id": "atlas-tour-module-model",
+   "name": "Module tour: model",
+   "needsModel": true,
+   "purpose": "The model gives the onboarding tour from the module map",
+   "section": "Ask and Atlas",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "atlas",
+    "tour",
+    "needs-model"
+   ]
+  },
+  {
+   "dsl": "human.ask:\"Which baseline branches (one per line)?\">each.line(test.baseline:{{item}}>collect)>human.show:\"Per baseline\"",
+   "file": "tests/tests-baseline-branches.xml",
+   "id": "tests-baseline-branches",
+   "name": "Baseline compare: several",
+   "needsModel": false,
+   "purpose": "Asks for branches, then compares each one's baseline",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "baseline",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "test.baseline>human.show:\"Against the baseline\"",
+   "file": "tests/tests-baseline-compare.xml",
+   "id": "tests-baseline-compare",
+   "name": "Baseline compare",
+   "needsModel": false,
+   "purpose": "New and fixed findings against the master baseline",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "baseline",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "test.history>test.stats>prompt:triage.failure/tests/checklist>human.show:\"Triage packet\"",
+   "file": "tests/tests-failure-triage.xml",
+   "id": "tests-failure-triage",
+   "name": "Failure triage: packet",
+   "needsModel": false,
+   "purpose": "History and statistics of the suites as a triage checklist packet",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "triage",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "test.history>test.stats>prompt:triage.failure/tests/steps_json>llm.prompt>human.show:\"Triage draft\"",
+   "file": "tests/tests-failure-triage-model.xml",
+   "id": "tests-failure-triage-model",
+   "name": "Failure triage: draft",
+   "needsModel": true,
+   "purpose": "The model drafts a triage with next steps",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "triage",
+    "needs-model"
+   ]
+  },
+  {
+   "dsl": "test.stats>human.show:\"Flaky and slow\"",
+   "file": "tests/tests-flaky.xml",
+   "id": "tests-flaky",
+   "name": "Flaky and slow tests",
+   "needsModel": false,
+   "purpose": "Pass rate, flaky tests and p95 time per test",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "triage",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "pr.context:full>test.list>prompt:testplan.cases/tests/testcases>human.show:\"Tests packet\"",
+   "file": "tests/tests-for-change.xml",
+   "id": "tests-for-change",
+   "name": "Tests for a change",
+   "needsModel": false,
+   "purpose": "The full context and the suites in one test-plan packet",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "test-plan",
+    "offline",
+    "full"
+   ]
+  },
+  {
+   "dsl": "test.history>human.ask:\"Which suite to run again?\">human.approve>test.run:{{reply}}>human.show:Replay",
+   "file": "tests/tests-integration-replay.xml",
+   "id": "tests-integration-replay",
+   "name": "Integration replay",
+   "needsModel": false,
+   "purpose": "Shows the last runs, asks which suite to replay, runs it after approval",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "integration",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "apace.probe:simulation>human.approve>test.run:Nightly>human.show:Run",
+   "file": "tests/tests-integration-run.xml",
+   "id": "tests-integration-run",
+   "name": "Integration run",
+   "needsModel": false,
+   "purpose": "Checks the environment, waits for your approval, runs the Nightly suite",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "integration",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "test.list>human.show:Suites",
+   "file": "tests/tests-list-suites.xml",
+   "id": "tests-list-suites",
+   "name": "List suites",
+   "needsModel": false,
+   "purpose": "The integration suites and whether they are approved",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "integration",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "test.static:headers>human.show:\"Headers and includes\"",
+   "file": "tests/tests-static-headers.xml",
+   "id": "tests-static-headers",
+   "name": "Static: headers and includes",
+   "needsModel": false,
+   "purpose": "Header guards and using namespace in headers",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "static",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "test.static>human.show:\"Static checks\"",
+   "file": "tests/tests-static-level1.xml",
+   "id": "tests-static-level1",
+   "name": "Static checks: team level",
+   "needsModel": false,
+   "purpose": "The team-level static checks on the whole repository",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "static",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "git.diff>each.file(test.static.file>collect)>human.show:\"Checks per changed file\"",
+   "file": "tests/tests-static-per-file.xml",
+   "id": "tests-static-per-file",
+   "name": "Static: per changed file",
+   "needsModel": false,
+   "purpose": "Checks file by file over the branch's changed files",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "static",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "test.static:risky|test.static:concurrency>human.show:\"Risky and concurrency\"",
+   "file": "tests/tests-static-risky-concurrency.xml",
+   "id": "tests-static-risky-concurrency",
+   "name": "Static: risky and concurrency",
+   "needsModel": false,
+   "purpose": "Two scopes of checks run one after another and merged",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "static",
+    "offline",
+    "parallel"
+   ]
+  },
+  {
+   "dsl": "test.static:complexity+long-function+deep-nesting>human.show:Complexity",
+   "file": "code-analysis/analysis-complexity-now.xml",
+   "id": "analysis-complexity-now",
+   "name": "Complexity now",
+   "needsModel": false,
+   "purpose": "Complexity, long functions and deep nesting on the whole repository",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "complexity",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "human.ask:\"Which tags (one per line)?\">each.tag(test.baseline:{{tag}}>collect)>prompt:complexity.trend/analysis/table>human.show:\"Complexity trend\"",
+   "file": "code-analysis/analysis-complexity-trend.xml",
+   "id": "analysis-complexity-trend",
+   "name": "Complexity trend over tags",
+   "needsModel": false,
+   "purpose": "For each tag you name, its saved baseline compared, then a trend packet",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "complexity",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "human.ask:\"Which tags (one per line)?\">each.tag(test.baseline:{{tag}}>collect)>prompt:complexity.trend/analysis/short_md>llm.prompt>human.show:\"Complexity trend\"",
+   "file": "code-analysis/analysis-complexity-trend-model.xml",
+   "id": "analysis-complexity-trend-model",
+   "name": "Complexity trend: model",
+   "needsModel": true,
+   "purpose": "The same over tags, described by the model",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "complexity",
+    "needs-model",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "test.static:perf>each.finding(code.read:{{finding.symbol}}>collect)>prompt:efficiency.scan/analysis/table>llm.prompt>human.show:Efficiency",
+   "file": "code-analysis/analysis-efficiency-model.xml",
+   "id": "analysis-efficiency-model",
+   "name": "Efficiency scan: model",
+   "needsModel": true,
+   "purpose": "Reads the code of every finding, then the model ranks them",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "efficiency",
+    "needs-model",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "test.static:perf>prompt:efficiency.scan/analysis/table>human.show:\"Efficiency packet\"",
+   "file": "code-analysis/analysis-efficiency-scan.xml",
+   "id": "analysis-efficiency-scan",
+   "name": "Efficiency scan",
+   "needsModel": false,
+   "purpose": "Size and concurrency findings ranked in a table packet",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "efficiency",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "test.static:size>each.finding(code.read:{{finding.symbol}}>collect)>prompt:hotspots/analysis/table>human.show:Hotspots",
+   "file": "code-analysis/analysis-hotspots.xml",
+   "id": "analysis-hotspots",
+   "name": "Hotspots",
+   "needsModel": false,
+   "purpose": "The code of each size finding, gathered per finding",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "hotspots",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "test.static:size>prompt:hotspots/analysis/short_md>llm.prompt>human.show:Hotspots",
+   "file": "code-analysis/analysis-hotspots-model.xml",
+   "id": "analysis-hotspots-model",
+   "name": "Hotspots: model",
+   "needsModel": true,
+   "purpose": "The model names the functions most worth simplifying",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "hotspots",
+    "needs-model"
+   ]
+  },
+  {
+   "dsl": "test.static:hygiene>each.finding(collect)>human.show:Hygiene",
+   "file": "code-analysis/analysis-hygiene.xml",
+   "id": "analysis-hygiene",
+   "name": "Hygiene scan",
+   "needsModel": false,
+   "purpose": "TODOs and commented-out code, one entry per finding",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "hygiene",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "code.view:include_cycles>test.static:headers>prompt:include.cost/analysis/table>human.show:\"Include cost\"",
+   "file": "code-analysis/analysis-include-cost.xml",
+   "id": "analysis-include-cost",
+   "name": "Include cost",
+   "needsModel": false,
+   "purpose": "Include cycles and header findings as a table packet",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "includes",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "git.diff>each.file(code.file>collect)>prompt:include.cost/analysis/table>human.show:\"Include cost\"",
+   "file": "code-analysis/analysis-include-per-file.xml",
+   "id": "analysis-include-per-file",
+   "name": "Include cost: per changed file",
+   "needsModel": false,
+   "purpose": "Each changed file's includes and includers",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "includes",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "git.diff>each.file(test.static.file>collect)>prompt:efficiency.scan/analysis/short_md>llm.prompt>human.show:\"Per-file checks\"",
+   "file": "code-analysis/analysis-per-file-checks-model.xml",
+   "id": "analysis-per-file-checks-model",
+   "name": "Per-file checks: model",
+   "needsModel": true,
+   "purpose": "Checks per changed file, then the model summarizes them",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "per-file",
+    "needs-model",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "git.diff>each.file(code.file>collect)>human.show:\"Changed files\"",
+   "file": "code-analysis/analysis-per-file-overview.xml",
+   "id": "analysis-per-file-overview",
+   "name": "Changed files overview",
+   "needsModel": false,
+   "purpose": "Symbols, includes and includers of each changed file",
+   "section": "Code analysis",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "analysis",
+    "per-file",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "git.grep:\"TODO|FIXME\">human.show:\"TODOs on the branch\"",
+   "file": "process/process-branch-todos.xml",
+   "id": "process-branch-todos",
+   "name": "TODOs on the branch",
+   "needsModel": false,
+   "purpose": "TODO and FIXME lines of the checked-out branch",
+   "section": "Process",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "process",
+    "git",
+    "offline",
+    "parallel"
+   ]
+  },
+  {
+   "dsl": "human.ask:\"Paste the commit messages, one per line\">each.commit(value:{{commit}}>collect)>prompt:commit.check/history/checklist>human.show:\"Commit check packet\"",
+   "file": "process/process-commit-check.xml",
+   "id": "process-commit-check",
+   "name": "Commit message check",
+   "needsModel": false,
+   "purpose": "Paste commit messages; each goes into a checklist packet for the team format",
+   "section": "Process",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "process",
+    "commits",
+    "offline",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "human.ask:\"Paste the commit messages, one per line\">each.commit(value:{{commit}}>collect)>prompt:commit.check/history/checklist>llm.prompt>human.show:\"Commit check\"",
+   "file": "process/process-commit-check-model.xml",
+   "id": "process-commit-check-model",
+   "name": "Commit message check: model",
+   "needsModel": true,
+   "purpose": "The model checks each message against the team format",
+   "section": "Process",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "process",
+    "commits",
+    "needs-model",
+    "loop"
+   ]
+  },
+  {
+   "dsl": "ado.pr>pr.story>prompt:pr.hygiene/describe/checklist>human.show:\"PR hygiene packet\"",
+   "file": "process/process-pr-hygiene.xml",
+   "id": "process-pr-hygiene",
+   "name": "PR hygiene",
+   "needsModel": false,
+   "purpose": "Title, description, story, size and threads as a checklist packet",
+   "section": "Process",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "process",
+    "hygiene",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "ado.pr>pr.story>prompt:pr.hygiene/describe/checklist>llm.prompt>human.approve>ado.pr_comment",
+   "file": "process/process-pr-hygiene-post.xml",
+   "id": "process-pr-hygiene-post",
+   "name": "PR hygiene: post",
+   "needsModel": true,
+   "purpose": "The model checks the PR hygiene; you approve the comment",
+   "section": "Process",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "process",
+    "hygiene",
+    "needs-model",
+    "posts"
+   ]
+  },
+  {
+   "dsl": "pr.story>human.show:\"Story check\"",
+   "file": "process/process-story-check.xml",
+   "id": "process-story-check",
+   "name": "Story check",
+   "needsModel": false,
+   "purpose": "Each acceptance criterion as seen, partly, not seen, no model",
+   "section": "Process",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "process",
+    "story",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "git.branches|git.status>human.show:\"Branches and working copy\"",
+   "file": "process/process-working-copy.xml",
+   "id": "process-working-copy",
+   "name": "Branches and working copy",
+   "needsModel": false,
+   "purpose": "The branches and the uncommitted files, side by side",
+   "section": "Process",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "process",
+    "git",
+    "offline",
+    "parallel"
+   ]
+  }
+ ],
+ "version": 1
+}

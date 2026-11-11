@@ -1,0 +1,26 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/flow-feedback.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel flow preset feedback",
+	"description": "UserData/flow-feedback.json. What a tester thought of each preset: a rating and a note, written atomically (the previous copy kept as .bak).",
+	"type": "object",
+	"required": ["$schema", "version", "presets"],
+	"properties": {
+		"$schema": { "const": "rs-schema/flow-feedback.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"presets": {
+			"type": "object",
+			"description": "By preset id.",
+			"additionalProperties": {
+				"type": "object",
+				"required": ["rating", "note"],
+				"properties": {
+					"rating": { "type": "integer", "minimum": 0, "maximum": 5, "description": "1 to 5; 0 when only a note was left." },
+					"note": { "type": "string", "maxLength": 4000 },
+					"updated": { "type": "string", "description": "UTC, ISO 8601." }
+				}
+			}
+		}
+	}
+}
