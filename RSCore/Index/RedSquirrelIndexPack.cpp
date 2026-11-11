@@ -9,6 +9,7 @@
 #include "RedSquirrelAtlasWriter.h"
 #include "RedSquirrelCppParser.h"
 #include "RedSquirrelGitWorkspace.h"
+#include "RedSquirrelHash.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelIndexVersion.h"
 #include "RedSquirrelLog.h"
@@ -81,17 +82,24 @@ namespace redsquirrel
 		const std::size_t scheme = clean.find("://");
 		if (scheme != std::string::npos)
 		{
+			// Everything up to the last '@' is the user part, even when the password holds a '/'. A path with an '@'
+			// loses a little of itself; that is safer than keeping a password.
 			const std::size_t hostStart = scheme + 3;
-			const std::size_t slash = clean.find('/', hostStart);
-			const std::size_t at = clean.rfind('@', slash == std::string::npos ? std::string::npos : slash);
+			const std::size_t at = clean.rfind('@');
 			if (at != std::string::npos && at >= hostStart)
 				clean.erase(hostStart, at + 1 - hostStart);
+			return clean;
 		}
+		// scp style, "user@host:path": the user goes as well.
+		const std::size_t colon = clean.find(':');
+		const std::size_t at = clean.rfind('@', colon);
+		if (colon != std::string::npos && at != std::string::npos && at < colon)
+			clean.erase(0, at + 1);
 		return clean;
 	}
 
 	IndexPackExport ExportIndexPack(Database& database, const RepositoryRecord& repository, const std::filesystem::path& atlasWrittenFile,
-		const std::filesystem::path& packFile)
+		const std::filesystem::path& packFile, const std::atomic<bool>* cancel)
 	{
 		IndexPackExport result;
 		const std::filesystem::path root = FromUtf8(repository.rootPath);
@@ -124,9 +132,12 @@ namespace redsquirrel
 		std::filesystem::path partial = packFile;
 		partial += ".partial";
 		std::filesystem::remove(partial, error);
+		bool stopped = false;
 		try
 		{
 			{
+				// Everything that holds the file lives in this block: it is closed before the rename, and before the
+				// catch below removes the partial file (Windows removes no open file).
 				Connection pack(partial);
 				pack.Execute("PRAGMA journal_mode=DELETE;"   // one file, no -wal beside it
 					"CREATE TABLE pack_info (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;"
@@ -134,14 +145,23 @@ namespace redsquirrel
 					" parse_status TEXT NOT NULL, facts TEXT NOT NULL) WITHOUT ROWID;"
 					"CREATE TABLE pack_atlas (name TEXT PRIMARY KEY, json TEXT NOT NULL) WITHOUT ROWID;");
 				Transaction transaction(pack);
+				// Only facts of files that were parsed, by a parser whose results this build (and so the team's) accepts.
 				Statement rows = database.ForThisThread().Prepare(
 					"SELECT f.rel_path, f.sha256, f.parse_status, ff.parser_version, ff.facts FROM files f "
-					"JOIN file_facts ff ON ff.file_id = f.id WHERE f.repo_id = ? ORDER BY f.rel_path");
+					"JOIN file_facts ff ON ff.file_id = f.id WHERE f.repo_id = ? AND f.parse_status IN ('ok', 'partial') "
+					"ORDER BY f.rel_path");
 				rows.Bind(1, repository.id);
 				Statement insert = pack.Prepare(
 					"INSERT OR REPLACE INTO pack_files(rel_path, sha256, parser_version, parse_status, facts) VALUES (?, ?, ?, ?, ?)");
 				while (rows.Step())
 				{
+					if (cancel != nullptr && cancel->load())
+					{
+						stopped = true;
+						break;
+					}
+					if (!ParserVersionAccepted(rows.Text(3)))
+						continue;
 					insert.Bind(1, rows.Text(0)).Bind(2, rows.Text(1)).Bind(3, rows.Text(3)).Bind(4, rows.Text(2)).Bind(5, rows.Text(4)).Run();
 					insert.Reset();
 					++info.files;
@@ -162,8 +182,15 @@ namespace redsquirrel
 				Put(pack, "files", std::to_string(info.files));
 				Put(pack, "atlas_texts", std::to_string(info.atlasTexts));
 				Put(pack, "uncommitted", std::to_string(info.uncommitted));
-				transaction.Commit();
+				if (!stopped)
+					transaction.Commit();
 			}   // closed before it is renamed (Windows renames no open file)
+			if (stopped)
+			{
+				std::filesystem::remove(partial, error);
+				result.error = "Stopped";
+				return result;
+			}
 			if (info.files == 0)
 			{
 				std::filesystem::remove(partial, error);
@@ -184,6 +211,7 @@ namespace redsquirrel
 			result.error = std::string("Could not write the pack: ") + problem.what();
 			return result;
 		}
+		info.sha256 = Sha256OfFile(packFile);
 		result.ok = true;
 		Log(LogLevel::Info, "Index pack of " + repository.name + ": " + DescribeIndexPack(info));
 		return result;
@@ -198,13 +226,19 @@ namespace redsquirrel
 			contents.error = "No pack at " + ToUtf8(packFile);
 			return contents;
 		}
+		const std::uintmax_t bytes = std::filesystem::file_size(packFile, error);
+		if (error || bytes > kMaxPackBytes)
+		{
+			contents.error = "The pack is larger than a pack may be (" + std::to_string(kMaxPackBytes >> 20) + " MB)";
+			return contents;
+		}
 		try
 		{
 			Connection pack(packFile, true);
 			std::unordered_map<std::string, std::string> values;
-			Statement rows = pack.Prepare("SELECT key, value FROM pack_info");
+			Statement rows = pack.Prepare("SELECT key, value FROM pack_info LIMIT 100");
 			while (rows.Step())
-				values[rows.Text(0)] = rows.Text(1);
+				values[rows.Text(0).substr(0, 64)] = rows.Text(1).substr(0, kMaxPackValueBytes);
 			IndexPackInfo& info = contents.info;
 			info.format = values["format"];
 			info.packVersion = Number(values["pack_version"]);
@@ -225,17 +259,28 @@ namespace redsquirrel
 				contents.error = "Not a RedSquirrel index pack";
 				return contents;
 			}
-			Statement atlas = pack.Prepare("SELECT json FROM pack_atlas WHERE name = 'written'");
+			Statement count = pack.Prepare("SELECT COUNT(*) FROM pack_files");
+			if (count.Step() && count.Int(0) > kMaxPackFiles)
+			{
+				contents.error = "The pack lists more files than a pack may (" + std::to_string(kMaxPackFiles) + ")";
+				return contents;
+			}
+			Statement atlas = pack.Prepare("SELECT json FROM pack_atlas WHERE name = 'written' AND length(json) <= ?");
+			atlas.Bind(1, static_cast<std::int64_t>(kMaxPackAtlasBytes));
 			if (atlas.Step())
 				contents.atlasJson = atlas.Text(0);
 			if (withFacts)
 			{
+				// Rows too big for a file's facts are left out (their files are simply parsed).
 				auto facts = std::make_shared<std::unordered_map<std::string, SharedFacts>>();
-				Statement files = pack.Prepare("SELECT rel_path, sha256, parser_version, parse_status, facts FROM pack_files");
+				Statement files = pack.Prepare("SELECT rel_path, sha256, parser_version, parse_status, facts FROM pack_files "
+					"WHERE length(facts) <= ? AND length(rel_path) <= 1024 LIMIT ?");
+				files.Bind(1, static_cast<std::int64_t>(kMaxPackFactsBytes)).Bind(2, kMaxPackFiles);
 				while (files.Step())
 					(*facts)[files.Text(0)] = { files.Text(1), files.Text(2), ParseStatusFrom(files.Text(3)), files.Text(4) };
 				contents.facts = std::move(facts);
 			}
+			contents.info.sha256 = Sha256OfFile(packFile);
 		}
 		catch (const std::exception& problem)
 		{
@@ -269,7 +314,7 @@ namespace redsquirrel
 	{
 		IndexPackImport result;
 		IndexPackContents contents = ReadIndexPack(packFile, false);
-		result.info = contents.info;
+		result.info = contents.info;   // with the file's hash, for the record of where the index came from
 		if (contents.error.empty())
 			contents.error = CheckIndexPack(contents.info, root);
 		if (!contents.error.empty())
@@ -306,6 +351,14 @@ namespace redsquirrel
 		return result;
 	}
 
+	void RecordImportedPack(Database& database, const std::string& repositoryId, const IndexPackInfo& info)
+	{
+		const Json record = { { "sha256", info.sha256 }, { "commit", info.commit }, { "remote", info.remote }, { "app_version", info.appVersion },
+			{ "imported_at", NowUtc() } };
+		database.ForThisThread().Prepare("INSERT INTO index_info(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+			.Bind(1, "pack:" + repositoryId).Bind(2, record.dump()).Run();
+	}
+
 	std::string DescribeIndexPack(const IndexPackInfo& info)
 	{
 		const std::string commit = info.commit.substr(0, 9);
@@ -313,6 +366,7 @@ namespace redsquirrel
 			+ (info.branch.empty() || info.branch == "HEAD" ? std::string() : " (" + info.branch + ")")
 			+ ", " + std::to_string(info.atlasTexts) + " Atlas texts, built " + info.createdAt.substr(0, 10)
 			+ (info.appVersion.empty() ? std::string() : " by " + info.appVersion)
-			+ (info.uncommitted > 0 ? "; " + std::to_string(info.uncommitted) + " files were uncommitted" : std::string()));
+			+ (info.uncommitted > 0 ? "; " + std::to_string(info.uncommitted) + " files were uncommitted" : std::string())
+			+ (info.sha256.empty() ? std::string() : "; SHA-256 " + info.sha256.substr(0, 12)));
 	}
 }

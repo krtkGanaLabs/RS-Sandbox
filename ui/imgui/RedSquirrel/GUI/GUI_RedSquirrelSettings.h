@@ -111,6 +111,8 @@ namespace redsquirrel
 			std::string text;
 			bool warns = false;
 			bool busy = false;
+			std::string confirmFile;   // checked and waiting for "Import it": where it is
+			std::string confirmText;   // what the person confirms: its source, commit and hash
 		};
 		std::shared_ptr<PackNotice> packNotice = std::make_shared<PackNotice>();
 		std::array<char, 1024> packFile{};
@@ -119,7 +121,9 @@ namespace redsquirrel
 	public:
 		// The settings.pack_export / settings.pack_import actions and the two buttons; the answer says what started.
 		std::string ExportPack(const std::filesystem::path& file);
+		// Import pack checks the file first (repository, versions, hash) and asks; ConfirmImportPack then imports it.
 		std::string ImportPack(const std::filesystem::path& file);
+		std::string ConfirmImportPack();
 	private:
 		void DrawAppearance(const RedSquirrelTheme& theme);
 		void DrawUsage(const RedSquirrelTheme& theme);

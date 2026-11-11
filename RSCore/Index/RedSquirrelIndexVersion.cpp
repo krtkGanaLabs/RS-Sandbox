@@ -17,10 +17,11 @@ namespace redsquirrel
 			if (text.empty() || !std::isdigit(static_cast<unsigned char>(text.front())))
 				return -1;
 			long number = 0;
+			int digits = 0;
 			for (const char character : text)
 			{
-				if (!std::isdigit(static_cast<unsigned char>(character)))
-					break;
+				if (!std::isdigit(static_cast<unsigned char>(character)) || ++digits > 9)
+					break;   // nine digits at most: no overflow, whatever the text says
 				number = number * 10 + (character - '0');
 			}
 			return number;

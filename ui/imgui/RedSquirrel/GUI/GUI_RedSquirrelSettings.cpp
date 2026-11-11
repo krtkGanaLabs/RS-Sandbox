@@ -32,6 +32,7 @@
 
 #include <ctime>
 #include <thread>
+#include <utility>
 
 namespace redsquirrel
 {
@@ -699,11 +700,13 @@ namespace redsquirrel
 		bool busy = false;
 		std::string text;
 		bool warns = false;
+		std::string confirmText;
 		{
 			std::lock_guard<std::mutex> lock(packNotice->mutex);
 			busy = packNotice->busy;
 			text = packNotice->text;
 			warns = packNotice->warns;
+			confirmText = packNotice->confirmFile.empty() ? std::string() : packNotice->confirmText;
 		}
 		ImGui::BeginDisabled(busy);
 		if (ChipButton(theme, ICON_FA_BOX_ARCHIVE "  Export pack"))
@@ -712,7 +715,27 @@ namespace redsquirrel
 		if (ChipButton(theme, ICON_FA_BOX_OPEN "  Import pack"))
 			ImportPack(FromUtf8(packFile.data()));
 		ImGui::EndDisabled();
-		if (!text.empty())
+		if (!confirmText.empty())
+		{
+			// A pack is trusted input: the person sees where it is from before anything of it is taken.
+			if (BeginFlatCard(theme, "##packConfirm"))
+			{
+				TextColoredWrapped(ToVec4(theme.Get(Token::Text)), "%s", confirmText.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Packs are trusted input: import only packs from colleagues.");
+				if (ChipButton(theme, ICON_FA_CHECK "  Import it"))
+					ConfirmImportPack();
+				ImGui::SameLine();
+				if (ChipButton(theme, "Cancel##pack"))
+				{
+					std::lock_guard<std::mutex> lock(packNotice->mutex);
+					packNotice->confirmFile.clear();
+					packNotice->text = "Not imported.";
+					packNotice->warns = false;
+				}
+			}
+			EndFlatCard();
+		}
+		else if (!text.empty())
 			TextColoredWrapped(ToVec4(theme.Get(warns ? Token::Warning : busy ? Token::TextSecondary : Token::Success)), "%s", text.c_str());
 	}
 
@@ -735,12 +758,13 @@ namespace redsquirrel
 			std::string text;
 			bool warns = true;
 			RSCore& core = RSCore::Instance();
-			const std::optional<RepositoryRecord> repository = core.IsRunning() ? core.Repositories().Get(repositoryId) : std::nullopt;
+			const CoreUse hold = core.Use();   // the app's stop waits for this job, and ends it early
+			const std::optional<RepositoryRecord> repository = hold ? core.Repositories().Get(repositoryId) : std::nullopt;
 			if (!repository)
-				text = "The repository is no longer known";
+				text = hold ? "The repository is no longer known" : "Stopped";
 			else
 			{
-				const IndexPackExport written = ExportIndexPack(core.GetDatabase(), *repository, AtlasWrittenFile(repositoryId), file);
+				const IndexPackExport written = ExportIndexPack(core.GetDatabase(), *repository, AtlasWrittenFile(repositoryId), file, hold.StopFlag());
 				warns = !written.ok;
 				text = written.ok ? "Wrote " + ToUtf8(file) + ": " + DescribeIndexPack(written.info) : written.error;
 				if (!written.ok)
@@ -759,35 +783,90 @@ namespace redsquirrel
 		RedSquirrelCoreSession& open = bridge.Session();
 		if (!RSCore::Instance().IsRunning() || !open.IsOpen())
 			return "Open a repository first";
-		const std::string repositoryId = open.RepositoryId();
 		const std::filesystem::path root = open.Root();
 		const std::shared_ptr<PackNotice> notice = packNotice;
 		{
 			std::lock_guard<std::mutex> lock(notice->mutex);
 			notice->busy = true;
 			notice->warns = false;
+			notice->confirmFile.clear();
 			notice->text = "Checking the pack...";
 		}
-		TaskHub::Instance().Submit("Import index pack", TaskKind::Export, [repositoryId, root, file, notice](TaskContext& context)
+		// First only its description, repository and hash (no facts read); the import waits for the person's yes.
+		TaskHub::Instance().Submit("Check index pack", TaskKind::Export, [root, file, notice](TaskContext& context)
 		{
-			const IndexPackImport prepared = PrepareIndexPackImport(file, root, AtlasWrittenFile(repositoryId));
-			std::string text;
-			if (!prepared.ok)
-			{
-				text = prepared.error;
-				context.Fail(prepared.error);
-			}
-			else if (!RSCore::Instance().IsRunning() || !RSCore::Instance().Indexing().StartFrom(repositoryId, prepared.seed))
-				text = "The pack fits, but an index run of this repository is already going; import again when it is done";
-			else
-				text = "Pack " + DescribeIndexPack(prepared.info) + ". " + std::to_string(prepared.atlasTextsAdded)
-					+ " Atlas texts added; the index now takes the pack's files and parses the ones that differ (see Activity).";
+			const IndexPackContents contents = ReadIndexPack(file, false);
+			std::string problem = contents.error.empty() ? CheckIndexPack(contents.info, root) : contents.error;
+			if (!problem.empty())
+				context.Fail(problem);
+			const IndexPackInfo& info = contents.info;
 			std::lock_guard<std::mutex> lock(notice->mutex);
 			notice->busy = false;
-			notice->warns = !prepared.ok;
+			notice->warns = !problem.empty();
+			notice->text = problem;
+			if (problem.empty())
+			{
+				notice->confirmFile = ToUtf8(file);
+				notice->confirmText = "Import " + ToUtf8(file.filename()) + " from " + (info.remote.empty() ? std::string("an unnamed remote") : info.remote)
+					+ "? " + DescribeIndexPack(info) + ". SHA-256 " + info.sha256 + ".";
+			}
+		});
+		return "Checking the pack " + ToUtf8(file);
+	}
+
+	std::string GUI_RedSquirrelSettings::ConfirmImportPack()
+	{
+		RedSquirrelCoreSession& open = bridge.Session();
+		std::string file;
+		{
+			std::lock_guard<std::mutex> lock(packNotice->mutex);
+			file = std::exchange(packNotice->confirmFile, std::string());
+		}
+		if (file.empty())
+			return "Nothing to import";
+		if (!RSCore::Instance().IsRunning() || !open.IsOpen())
+			return "Open a repository first";
+		const std::string repositoryId = open.RepositoryId();
+		const std::filesystem::path root = open.Root();
+		const std::filesystem::path packPath = FromUtf8(file);
+		const std::shared_ptr<PackNotice> notice = packNotice;
+		{
+			std::lock_guard<std::mutex> lock(notice->mutex);
+			notice->busy = true;
+			notice->warns = false;
+			notice->text = "Importing the pack...";
+		}
+		TaskHub::Instance().Submit("Import index pack", TaskKind::Export, [repositoryId, root, packPath, notice](TaskContext& context)
+		{
+			RSCore& core = RSCore::Instance();
+			const CoreUse hold = core.Use();
+			std::string text;
+			bool ok = false;
+			if (!hold)
+				text = "Stopped";
+			else
+			{
+				const IndexPackImport prepared = PrepareIndexPackImport(packPath, root, AtlasWrittenFile(repositoryId));
+				if (!prepared.ok)
+					text = prepared.error;
+				else if (!core.Indexing().StartFrom(repositoryId, prepared.seed))
+					text = "The pack fits, but an index run of this repository is already going; import again when it is done";
+				else
+				{
+					ok = true;
+					RecordImportedPack(core.GetDatabase(), repositoryId, prepared.info);
+					text = "Pack " + DescribeIndexPack(prepared.info) + ". " + std::to_string(prepared.atlasTextsAdded)
+						+ " Atlas texts added; the index now takes the pack's files and parses the ones that differ (see Activity).";
+				}
+			}
+			if (!ok)
+				context.Fail(text);
+			std::lock_guard<std::mutex> lock(notice->mutex);
+			notice->busy = false;
+			notice->warns = !ok;
 			notice->text = text;
 		});
-		return "Importing the pack from " + ToUtf8(file);
+		return "Importing the pack from " + file;
 	}
 
 	// The Your data page's two buttons and the settings.export / settings.import actions. No key or token is in the file.

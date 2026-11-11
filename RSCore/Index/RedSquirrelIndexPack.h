@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -21,6 +23,14 @@ namespace redsquirrel
 	inline constexpr const char* kIndexPackFormat = "redsquirrel-index-pack";
 	inline constexpr int kIndexPackVersion = 1;
 
+	// A pack is trusted input (import one only from colleagues), but a broken or hostile file must not exhaust the PC:
+	// what is read from one is capped.
+	inline constexpr std::uintmax_t kMaxPackBytes = 2ull * 1024 * 1024 * 1024;
+	inline constexpr std::int64_t kMaxPackFiles = 500000;
+	inline constexpr std::size_t kMaxPackFactsBytes = 16u * 1024 * 1024;   // one file's facts
+	inline constexpr std::size_t kMaxPackAtlasBytes = 32u * 1024 * 1024;
+	inline constexpr std::size_t kMaxPackValueBytes = 4096;               // one pack_info value
+
 	struct IndexPackInfo
 	{
 		std::string format;
@@ -37,11 +47,13 @@ namespace redsquirrel
 		int files = 0;                    // code files with facts
 		int atlasTexts = 0;
 		int uncommitted = 0;              // files that differed from the commit when it was built
+		std::string sha256;               // of the pack file itself, so people can tell packs apart (not stored in it)
 	};
 
 	// The first commit(s) of the repository's history, sorted and comma separated; empty when it is no git clone.
 	std::string RepositoryIdentity(const std::filesystem::path& root);
-	// "https://name:token@host/x.git" -> "https://host/x.git"; anything after '?' goes too.
+	// "https://name:token@host/x.git" -> "https://host/x.git" (a password with '/' too), "user@host:x.git" ->
+	// "host:x.git"; anything after '?' goes too.
 	std::string RemoteWithoutCredentials(const std::string& url);
 
 	struct IndexPackExport
@@ -52,9 +64,10 @@ namespace redsquirrel
 	};
 
 	// Writes the pack of a repository's index (and the Atlas texts kept in atlasWrittenFile, when it exists). The
-	// file is written beside and renamed at the end, so a pack is never half written. Blocks; run it on the TaskHub.
+	// file is written beside and renamed at the end, so a pack is never half written. Only files parsed (ok or partial)
+	// with facts this build accepts go in. Blocks; run it on the TaskHub; `cancel` ends it early (nothing is written).
 	IndexPackExport ExportIndexPack(Database& database, const RepositoryRecord& repository, const std::filesystem::path& atlasWrittenFile,
-		const std::filesystem::path& packFile);
+		const std::filesystem::path& packFile, const std::atomic<bool>* cancel = nullptr);
 
 	struct IndexPackContents
 	{
@@ -82,6 +95,9 @@ namespace redsquirrel
 	// index run is the caller's: start it with the seed. Blocks; run it on the TaskHub.
 	IndexPackImport PrepareIndexPackImport(const std::filesystem::path& packFile, const std::filesystem::path& root,
 		const std::filesystem::path& atlasWrittenFile);
+
+	// Keeps which pack a repository's index was imported from (its hash, commit and source), in index_info.
+	void RecordImportedPack(Database& database, const std::string& repositoryId, const IndexPackInfo& info);
 
 	// One line for people: "12,345 files at 1a2b3c4 (main), built 2026-11-11 by 0.9.11".
 	std::string DescribeIndexPack(const IndexPackInfo& info);

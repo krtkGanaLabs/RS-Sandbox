@@ -391,7 +391,7 @@ namespace
 				: dataFolder / "Exports" / (repository.name + ".rspack");
 			if (options.refreshIndex)
 				IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
-			const IndexPackExport written = ExportIndexPack(core.GetDatabase(), repository, atlas, file);
+			const IndexPackExport written = ExportIndexPack(core.GetDatabase(), repository, atlas, file);   // its hash is in the line below
 			if (!written.ok)
 			{
 				std::cerr << written.error << "\n";
@@ -411,7 +411,11 @@ namespace
 			IndexOptions indexOptions;
 			indexOptions.seed = prepared.seed;
 			const IndexRun run = IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, indexOptions, nullptr);
-			std::cout << "Pack: " << DescribeIndexPack(prepared.info) << "\n" << IndexStatusName(run.status) << ": " << run.filesReused
+			if (run.status == IndexStatus::Completed)
+				RecordImportedPack(core.GetDatabase(), repository.id, prepared.info);
+			// Packs are trusted input: say where it came from, so the person can tell it is a colleague's.
+			std::cout << "Pack from " << (prepared.info.remote.empty() ? std::string("an unnamed remote") : prepared.info.remote)
+				<< " (import packs only from colleagues): " << DescribeIndexPack(prepared.info) << "\n" << IndexStatusName(run.status) << ": " << run.filesReused
 				<< " files taken from the pack, " << (run.filesParsed - run.filesReused) << " parsed (they differ from the pack), "
 				<< prepared.atlasTextsAdded << " Atlas texts added\n";
 			if (!run.error.empty())
