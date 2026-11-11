@@ -2,6 +2,7 @@
 #include "GUI_RedSquirrelSessions.h"
 
 #include <algorithm>
+#include <vector>
 #include <cfloat>
 #include <cctype>
 #include <cmath>
@@ -821,7 +822,8 @@ namespace redsquirrel
 			ImGui::TextDisabled("a step, or a ready-made flow as one step");
 			ImGui::SetCursorScreenPos(ImVec2(titleMin.x, titleMin.y + titleHeight + theme.metrics.Space(2)));
 			const float columnWidth = testMode ? ImGui::GetContentRegionAvail().x : (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-			const float columnHeight = theme.metrics.Scaled(testMode ? 560.0f : 360.0f);
+			// Tall enough that the main groups show without scrolling now that Flow has Parallel, Join and Subflow too.
+			const float columnHeight = theme.metrics.Scaled(testMode ? 560.0f : 520.0f);
 			std::string about;   // what the hovered entry does, shown under both columns
 			ImGui::BeginChild("##steps", ImVec2(columnWidth, columnHeight));
 			ImGui::SeparatorText("Steps");
@@ -831,7 +833,15 @@ namespace redsquirrel
 				{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" },
 				{ "PR", "PR · a pull request packet" }, { "Test", "Test · run, assert, read back" }, { "APACE", "APACE · drive the application" }, { "Human", "Human · ask or show a person" } };
 			const std::set<std::string> testGroups = { "Flow", "Logic", "Loop", "Test", "APACE", "Human" };
-			for (const PaletteGroup& group : groups)
+			// A test flow is mostly Test, APACE and Human steps, so those come first in test mode.
+			std::vector<PaletteGroup> ordered(std::begin(groups), std::end(groups));
+			if (testMode)
+				std::stable_partition(ordered.begin(), ordered.end(), [](const PaletteGroup& group)
+					{
+						const std::string path = group.path;
+						return (path == "Test" || path == "APACE" || path == "Human");
+					});
+			for (const PaletteGroup& group : ordered)
 			{
 				if (testMode && testGroups.count(group.path) == 0)
 					continue;
