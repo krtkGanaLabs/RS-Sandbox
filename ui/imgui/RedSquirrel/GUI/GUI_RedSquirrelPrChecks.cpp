@@ -14,6 +14,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelWorkState.h"
@@ -152,8 +153,11 @@ namespace redsquirrel
 				paths.push_back(path);
 				(*changed)[path] = lines;
 			}
+		// The merged rules (built-in, team, personal) decide the checks, their levels, limits and severities.
+		const RuleSet rules = LoadRules(root, UserDataFolder());
 		StaticOptions options;
-		options.checks = StaticChecksUpTo(3);
+		options.checks = rules.ChecksUpTo(3);
+		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
 		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
 			[this, changed, branch](StaticRun run)
@@ -162,6 +166,7 @@ namespace redsquirrel
 				checks->ran = true;
 				checks->when = ClockNow();
 				checks->files = run.files;
+				checks->checkInfo = run.checkInfo;
 				for (const auto& [path, lines] : *changed)
 					checks->changedLines += static_cast<int>(lines.size());
 				for (StaticFinding& finding : run.findings)
@@ -220,9 +225,9 @@ namespace redsquirrel
 		int number = 0;
 		for (const Found* found : rows)
 		{
-			const StaticCheck* check = FindStaticCheck(found->finding.check);
+			const StaticCheck* check = state.Info(found->finding.check);
 			text += std::to_string(++number) + ". `" + found->finding.path + ":" + std::to_string(found->finding.line) + "` **" +
-				(check ? check->name : found->finding.check) + "** (" + (check ? check->severity : std::string("note")) + "): " + found->finding.message;
+				(check ? check->name : found->finding.check) + "** (" + FindingSeverity(found->finding) + "): " + found->finding.message;
 			if (!found->finding.symbol.empty())
 				text += " In `" + found->finding.symbol + "`.";
 			text += "\n";
@@ -307,6 +312,7 @@ namespace redsquirrel
 				state.files = result->files;
 				state.changedLines = result->changedLines;
 				state.found = std::move(result->found);
+				state.checkInfo = std::move(result->checkInfo);
 				result.reset();
 			}
 		}
@@ -352,7 +358,7 @@ namespace redsquirrel
 		int hiddenHere = 0;
 		for (const Found& found : state.found)
 		{
-			const StaticCheck* check = FindStaticCheck(found.finding.check);
+			const StaticCheck* check = state.Info(found.finding.check);
 			if (check == nullptr || check->level > level)
 				continue;
 			if (onlyChanged && !found.onChangedLine)
@@ -373,7 +379,7 @@ namespace redsquirrel
 		int accepted = 0;
 		for (const Found* found : rows)
 		{
-			const std::string severity = FindStaticCheck(found->finding.check)->severity;
+			const std::string severity = FindingSeverity(found->finding);
 			errors += severity == "error";
 			warnings += severity == "warning";
 			notes += severity == "note";
@@ -441,8 +447,8 @@ namespace redsquirrel
 			order.push_back(id);
 		std::sort(order.begin(), order.end(), [&](const std::string& left, const std::string& right)
 		{
-			const int leftRank = SeverityRank(FindStaticCheck(left)->severity);
-			const int rightRank = SeverityRank(FindStaticCheck(right)->severity);
+			const int leftRank = SeverityRank(state.Info(left)->severity);
+			const int rightRank = SeverityRank(state.Info(right)->severity);
 			if (leftRank != rightRank)
 				return leftRank < rightRank;
 			return stacks[left].size() > stacks[right].size();
@@ -455,7 +461,7 @@ namespace redsquirrel
 		bool changed = false;
 		for (const std::string& id : order)
 		{
-			const StaticCheck* check = FindStaticCheck(id);
+			const StaticCheck* check = state.Info(id);
 			const std::vector<const Found*>& list = stacks[id];
 			ImGui::PushID(id.c_str());
 			if (BeginFlatCard(theme, "##ruleStack"))

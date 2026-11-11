@@ -9,15 +9,16 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelRules.h"
+#include "RedSquirrelUserData.h"
 
 namespace redsquirrel
 {
 	namespace
 	{
-		int Rank(const std::string& checkId)
+		int Rank(const StaticFinding& finding)
 		{
-			const StaticCheck* check = FindStaticCheck(checkId);
-			const std::string severity = check != nullptr ? check->severity : std::string();
+			const std::string severity = FindingSeverity(finding);   // a rule may have changed it from the catalogue's
 			return (severity == "error" ? 2 : severity == "warning" ? 1 : 0);
 		}
 
@@ -52,7 +53,7 @@ namespace redsquirrel
 		file.marks.clear();
 		for (const StaticFinding& finding : file.findings)
 		{
-			const int rank = Rank(finding.check);
+			const int rank = Rank(finding);
 			const auto found = file.marks.find(finding.line);
 			if (found == file.marks.end() || rank > (found->second == Token::Error ? 2 : found->second == Token::Warning ? 1 : 0))
 				file.marks[finding.line] = ToneOf(rank);
@@ -160,13 +161,15 @@ namespace redsquirrel
 			return (checkMessages[key] = "Over 1 MB: run the checks from the Tests place");
 		checkMessages.erase(key);
 		// Read and checked on a worker, so a big file never stops the frame; the rail says "checking..." meanwhile.
-		std::vector<std::string> checks = StaticChecksUpTo(1);
-		checking = Pending{ key, relPath, written, std::async(std::launch::async, [file, relPath, checks = std::move(checks)]
+		// The same merged rules as the Tests place (built-in, team, personal), at the Team level.
+		auto rules = std::make_shared<const RuleSet>(LoadRules(root, UserDataFolder()));
+		std::vector<std::string> checks = rules->ChecksUpTo(1);
+		checking = Pending{ key, relPath, written, std::async(std::launch::async, [file, relPath, checks = std::move(checks), rules]
 		{
 			std::ifstream in(file, std::ios::binary);
 			std::ostringstream text;
 			text << in.rdbuf();
-			return CheckSource(relPath, text.str(), checks);
+			return CheckSource(relPath, text.str(), checks, rules.get());
 		}) };
 		return {};
 	}
@@ -276,7 +279,7 @@ namespace redsquirrel
 		{
 			const StaticFinding& finding = file.findings[index];
 			ImGui::PushID(static_cast<int>(index));
-			const Token tone = ToneOf(Rank(finding.check));
+			const Token tone = ToneOf(Rank(finding));
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
 			const std::string row = std::to_string(finding.line) + "  " + finding.message;
 			const bool clicked = ImGui::Selectable(("##finding" + std::to_string(index)).c_str(), finding.line == line, 0,

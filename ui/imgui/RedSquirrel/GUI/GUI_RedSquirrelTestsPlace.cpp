@@ -19,6 +19,7 @@
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelSecretStore.h"
 #include "RedSquirrelShare.h"
+#include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the page stays over the docked panels
@@ -29,6 +30,25 @@ namespace redsquirrel
 
 	namespace
 	{
+		// A check's severity as the run's rules rated it (its checkInfo), else the catalogue's; "note" when unknown.
+		std::string CheckSeverity(const StaticRun& run, const std::string& id)
+		{
+			for (const StaticCheck& info : run.checkInfo)
+				if (info.id == id)
+					return info.severity;
+			const StaticCheck* check = FindStaticCheck(id);
+			return (check != nullptr ? check->severity : std::string("note"));
+		}
+
+		std::string CheckName(const StaticRun& run, const std::string& id)
+		{
+			for (const StaticCheck& info : run.checkInfo)
+				if (info.id == id && !info.name.empty())
+					return info.name;
+			const StaticCheck* check = FindStaticCheck(id);
+			return (check != nullptr ? check->name : id);
+		}
+
 		Token Tone(const std::string& severity)
 		{
 			return severity == "error" ? Token::Error : severity == "warning" ? Token::Warning : Token::Info;
@@ -94,6 +114,8 @@ namespace redsquirrel
 		repoName = name;
 		root = folder;
 		testEditor.SetRepository(folder);
+		ReloadRules();
+		enabled.clear();   // the level's checks come from this repository's rules
 		shown.reset();
 		reportsReadAt = -100.0;
 	}
@@ -118,7 +140,7 @@ namespace redsquirrel
 			return;
 		scope = 0;
 		if (enabled.empty())
-			for (const std::string& id : StaticChecksUpTo(level))
+			for (const std::string& id : rules.ChecksUpTo(level))
 				enabled.insert(id);
 		Start();
 	}
@@ -127,7 +149,7 @@ namespace redsquirrel
 	{
 		level = index;
 		enabled.clear();
-		for (const std::string& id : StaticChecksUpTo(level))
+		for (const std::string& id : rules.ChecksUpTo(level))
 			enabled.insert(id);
 	}
 
@@ -207,6 +229,7 @@ namespace redsquirrel
 		total = static_cast<int>(files.size());
 		StaticOptions options;
 		options.checks = checks;
+		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
 		options.progress = [this](int count, int) { done = count; };
 		task = StartStaticChecksTask(TaskHub::Instance(), "Static checks · " + label, base, files, std::move(options),
@@ -298,10 +321,19 @@ namespace redsquirrel
 		ImGui::End();
 	}
 
+	// The rules the checks follow: built-in, then the team's .redsquirrel/rules.json, then the person's UserData/rules.json.
+	void GUI_RedSquirrelTestsPlace::ReloadRules()
+	{
+		rules = root.empty() ? DefaultRules() : LoadRules(root, UserDataFolder());
+		rulesReadAt = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+	}
+
 	void GUI_RedSquirrelTestsPlace::DrawStatic(const RedSquirrelTheme& theme)
 	{
+		if (ImGui::GetTime() - rulesReadAt > 3.0 && !running.load())
+			ReloadRules();   // a rules file edited by hand shows within a few seconds
 		if (enabledFromLevel && enabled.empty())
-			for (const std::string& id : StaticChecksUpTo(level))
+			for (const std::string& id : rules.ChecksUpTo(level))
 				enabled.insert(id);
 		const float sideWidth = theme.metrics.Scaled(360.0f);
 		if (ImGui::BeginChild("##staticSide", ImVec2(sideWidth, 0.0f)))
@@ -349,28 +381,55 @@ namespace redsquirrel
 				TextDisabledWrapped("%zu checks", enabled.size());
 			}
 			ImGui::Spacing();
+			SectionTitle(theme, "Rules");
+			{
+				// Where the rules come from, and what was not taken (a damaged file, a bad pattern, loosening a locked rule).
+				int team = 0;
+				int personal = 0;
+				for (const Rule& rule : rules.rules)
+				{
+					team += rule.source == RuleSource::Team ? 1 : 0;
+					personal += rule.source == RuleSource::Personal ? 1 : 0;
+				}
+				TextDisabledWrapped("Built-in%s%s.", team > 0 ? (", " + std::to_string(team) + " from the team's .redsquirrel/rules.json").c_str() : "",
+					personal > 0 ? (", " + std::to_string(personal) + " from your rules.json").c_str() : "");
+				for (const std::string& note : rules.notes)
+					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", note.c_str());
+			}
+			ImGui::Spacing();
 			SectionTitle(theme, "Checks");
 			std::string category;
-			for (const StaticCheck& check : StaticCatalogue())
+			for (const Rule& rule : rules.rules)
 			{
-				if (check.category != category)
+				const StaticCheck* check = FindStaticCheck(rule.kind == RuleKind::Static && !rule.check.empty() ? rule.check : rule.id);
+				const std::string ruleCategory = rule.kind != RuleKind::Static ? std::string("Team rules") : check != nullptr ? check->category : std::string("Rules");
+				if (ruleCategory != category)
 				{
-					category = check.category;
+					category = ruleCategory;
 					ImGui::Spacing();
 					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", category.c_str());
 				}
-				bool on = enabled.count(check.id) != 0;
-				if (ImGui::Checkbox((check.name + "##" + check.id).c_str(), &on))
+				const std::string name = !rule.title.empty() ? rule.title : check != nullptr ? check->name : rule.id;
+				ImGui::BeginDisabled(!rule.enabled);
+				bool on = rule.enabled && enabled.count(rule.id) != 0;
+				if (ImGui::Checkbox((name + "##" + rule.id).c_str(), &on))
 				{
 					if (on)
-						enabled.insert(check.id);
+						enabled.insert(rule.id);
 					else
-						enabled.erase(check.id);
+						enabled.erase(rule.id);
 				}
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s\nL%d · %s · from the syntax tree", check.why.c_str(), check.level, check.severity.c_str());
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip("%s\nL%d · %s · %s%s%s", check != nullptr ? check->why.c_str() : rule.message.c_str(), rule.level, rule.severity.c_str(),
+						RuleSourceName(rule.source), rule.locked ? " · locked by the team" : "", rule.enabled ? "" : " · off in the rules");
 				ImGui::SameLine();
-				ImGui::TextColored(ToVec4(theme.Get(Tone(check.severity))), "L%d", check.level);
+				ImGui::TextColored(ToVec4(theme.Get(Tone(rule.severity))), "L%d", rule.level);
+				if (rule.source != RuleSource::Default)
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", rule.source == RuleSource::Team ? "team" : "yours");
+				}
 			}
 		}
 		ImGui::EndChild();
@@ -399,8 +458,7 @@ namespace redsquirrel
 		for (const StaticFinding& finding : run.findings)
 		{
 			++counts[finding.check];
-			const StaticCheck* check = FindStaticCheck(finding.check);
-			const std::string severity = check ? check->severity : "note";
+			const std::string severity = FindingSeverity(finding);
 			errors += severity == "error";
 			warnings += severity == "warning";
 			notes += severity == "note";
@@ -453,8 +511,7 @@ namespace redsquirrel
 		const float barSpace = (std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(330.0f));
 		for (const auto& [id, count] : order)
 		{
-			const StaticCheck* check = FindStaticCheck(id);
-			const std::string name = check ? check->name : id;
+			const std::string name = CheckName(run, id);
 			const ImVec2 at = ImGui::GetCursorScreenPos();
 			const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
 			if (ImGui::InvisibleButton((name + "##bar").c_str(), ImVec2(ImGui::GetContentRegionAvail().x, rowHeight)))
@@ -466,12 +523,12 @@ namespace redsquirrel
 			const float x = at.x + theme.metrics.Scaled(260.0f);
 			const float width = barSpace * static_cast<float>(count) / static_cast<float>(most);
 			list->AddRectFilled(ImVec2(x, at.y + rowHeight * 0.3f), ImVec2(x + (std::max)(2.0f, width), at.y + rowHeight * 0.75f),
-				ToU32(theme.Get(Tone(check ? check->severity : "note"))), 3.0f);
+				ToU32(theme.Get(Tone(CheckSeverity(run, id)))), 3.0f);
 			const std::string number = std::to_string(count);
 			list->AddText(ImVec2(x + width + 8.0f, at.y + 2.0f), ToU32(theme.Get(Token::TextMuted)), number.c_str());
 		}
 		ImGui::Spacing();
-		SectionTitle(theme, filter.empty() ? "Findings" : ("Findings · " + (FindStaticCheck(filter) ? FindStaticCheck(filter)->name : filter)).c_str());
+		SectionTitle(theme, filter.empty() ? "Findings" : ("Findings · " + CheckName(run, filter)).c_str());
 		std::vector<const StaticFinding*> rows;
 		for (const StaticFinding& finding : run.findings)
 			if (filter.empty() || finding.check == filter)
@@ -484,9 +541,8 @@ namespace redsquirrel
 			for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
 			{
 				const StaticFinding& finding = *rows[static_cast<std::size_t>(index)];
-				const StaticCheck* check = FindStaticCheck(finding.check);
 				ImGui::PushID(index);
-				ImGui::TextColored(ToVec4(theme.Get(Tone(check ? check->severity : "note"))), ICON_FA_CIRCLE);
+				ImGui::TextColored(ToVec4(theme.Get(Tone(FindingSeverity(finding)))), ICON_FA_CIRCLE);
 				ImGui::SameLine();
 				const std::string where = finding.path + ":" + std::to_string(finding.line);
 				if (ImGui::SmallButton(where.c_str()) && openFile)

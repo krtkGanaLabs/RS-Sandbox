@@ -64,6 +64,15 @@ namespace redsquirrel
 			std::vector<Marks> redo;
 			std::set<std::string> opened;   // rules whose whole list is shown
 			bool marksLoaded = false;
+			std::vector<StaticCheck> checkInfo;   // how the run's rules named and rated each check
+			// A check as this run rated it (level, severity, name), else the catalogue's; null when unknown.
+			const StaticCheck* Info(const std::string& id) const
+			{
+				for (const StaticCheck& info : checkInfo)
+					if (info.id == id)
+						return &info;
+				return FindStaticCheck(id);
+			}
 		};
 		void Start(const std::string& branch, const nlohmann::json& report);
 		void Change(BranchChecks& state, const std::string& branch, const Marks& next);

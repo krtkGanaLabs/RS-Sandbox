@@ -14,6 +14,7 @@
 #include "nlohmann/json.hpp"
 
 #include "GUI_RedSquirrelTestEditor.h"
+#include "RedSquirrelRules.h"
 #include "RedSquirrelStaticChecks.h"
 #include "RedSquirrelTheme.h"
 
@@ -73,6 +74,9 @@ namespace redsquirrel
 		void DrawPacket(const RedSquirrelTheme& theme);
 		void Start();
 		void Join();
+		void ReloadRules();
+		RuleSet rules = DefaultRules();   // built-in, team, personal; what the level and the runs use
+		double rulesReadAt = -100.0;
 		void Export(const StaticRun& run, const std::string& format);
 		void SetLevel(int index);
 
