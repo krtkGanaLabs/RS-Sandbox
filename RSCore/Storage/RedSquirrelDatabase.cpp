@@ -207,6 +207,8 @@ namespace redsquirrel
 		{
 			const std::string message = error ? error : "unknown error";
 			sqlite3_free(error);
+			if ((sqlite3_errcode(handle) & 0xff) == SQLITE_BUSY)
+				throw DatabaseError(Message(handle, "Execute failed"));   // says "busy", so the UI can say so too
 			throw DatabaseError("Execute failed: " + message);
 		}
 	}
@@ -270,8 +272,11 @@ namespace redsquirrel
 		// setting, on the UI thread) would do it when the log passes SQLite's checkpoint size, and wait for it.
 		connection.Execute("PRAGMA wal_checkpoint(PASSIVE)");
 		// A writer that waited gets its turn before the next part: its busy handler retries every 2 ms.
-		if (SomeoneWaits())
-			std::this_thread::sleep_for(std::chrono::milliseconds(8));
+		// Until it is in: its busy handler marks each try, and a try comes every 2 ms (about 16 ms on Windows, whose
+		// sleeps are that coarse), so a quiet 30 ms means it got the lock. Never more than a fifth of a second.
+		const auto yielded = std::chrono::steady_clock::now();
+		while (SomeoneWaits() && std::chrono::steady_clock::now() - yielded < std::chrono::milliseconds(200))
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		transaction.emplace(connection);
 		partStarted = std::chrono::steady_clock::now();
 		return true;
