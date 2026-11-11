@@ -1,30 +1,31 @@
 # RedSquirrel documentation
 
-Every page here is plain Markdown: it reads on any Git host and opens in RedSquirrel's Atlas (Import → From this file).
+Plain Markdown; it reads on any Git host and in the app's Wiki. Start with [Status](STATUS.md).
 
-## design: why it is built this way
-- [Design decisions](design/RedSquirrel_DesignDecisions.md): the choices that shaped RedSquirrel and the reasons behind them. Start here.
-- [Source of truth](design/RedSquirrel_SourceOfTruth.md): decisions, layout, status, roadmap and open decisions.
-- [UI spec](design/RedSquirrel_UiSpec.md): what the ImGui front end shows and how.
+## Current
+- [Status](STATUS.md): versions, places, tests, open items.
+- [Phase 1](phase1/README.md): done, parked, Phase 2.
+- [Decisions](decisions/README.md): 19 decisions with context and evidence.
+- [Changes by release](changes/README.md) (every commit with its why) and [release summaries](changes/releases.md). Data: `changes/commits.json`.
+- Site: `site/index.html`, one self-contained page with all of this, built by `tools/docs_site.py`.
 
-## engineering: how it works inside
-- [Engineering index](engineering/00-INDEX.md): threading, commands, the command line and MCP, the APACE hook.
+## Engineering
+- [Architecture](engineering/architecture.md)
+- [Places and features](engineering/places-and-features.md)
+- [Conventions and style](engineering/conventions-and-style.md)
+- [Build, test, release](engineering/build-test-release.md)
+- History: [old index](engineering/history/00-INDEX.md), [Azure DevOps link](engineering/history/11-azure-devops.md)
 
-## guides: how to use and check it
-- [Team guide](guides/RedSquirrel_TeamGuide.md): for colleagues trying it.
-- [Windows test](guides/RedSquirrel_WindowsTest.md): the hand test on Windows, command by command.
+## Guides
+- [Beta quick start](beta/QuickStart.md)
+- [Offline mode](guide/RedSquirrel_OfflineMode.md)
+- [Windows hand test](guides/RedSquirrel_WindowsTest.md)
+- [Guidelines as checks](rules/Guidelines.md)
+- [Branch replay workflow](workflows/ReplayBranch.md)
 
-## progress: where it stands
-- [Tracker](progress/RedSquirrel_Tracker.md): every commit since the start, by day and area, with what is tested.
-- [UI checklist](progress/RedSquirrel_UIChecklist.md): every panel and what has been checked where.
-- [Hook audit](progress/RedSquirrel_HookAudit.md): every UI hook, app request and core event, checked.
-
-## plans: what comes next
-- [APACE link](plans/RedSquirrel_ApaceLink.md): how RedSquirrel joins APACE and what APACE needs.
-- [RS Guard](plans/RedSquirrel_RSGuardPlan.md): checking remote commands inside APACE before they run.
-
-Tool results live with their tools: `tools/meaning_eval` (offline meaning search tests), `tools/local-models`, `tools/retrieval-eval`.
-
-## Studies
-
-- [study/RedSquirrel_AtlasModelStudy.md](study/RedSquirrel_AtlasModelStudy.md): the Atlas written by Haiku, Sonnet and Opus for three repositories, as text and as rs-html, with times, tokens and screenshots.
+## Design, progress, study
+- [Design decisions (earlier)](design/RedSquirrel_DesignDecisions.md)
+- [Tracker](progress/RedSquirrel_Tracker.md), [UI checklist](progress/RedSquirrel_UIChecklist.md), [Hook audit](progress/RedSquirrel_HookAudit.md)
+- [APACE merge notes](apace/RedSquirrel_APACE_Merge.md), [Test Editor design](apace/RedSquirrel_TestEditor.md)
+- [Atlas model study](study/RedSquirrel_AtlasModelStudy.md)
+- Schemas: `schema/` (JSON schemas for every user-data file)
