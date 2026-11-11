@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMainWindow.h"
+#include "RedSquirrelTaskHub.h"
 
 #include <algorithm>
 #include <vector>
@@ -23,6 +24,8 @@
 #include "imgui_internal.h"   // DockBuilder for the first-run layout, window scroll for the glide
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
+#include <ctime>
 
 namespace redsquirrel
 {
@@ -523,11 +526,14 @@ namespace redsquirrel
 				for (const auto& task : BackgroundTasks(false))
 					runningCount += task.state != MascotHead::Done ? 1 : 0;
 				std::string chip = status.empty() ? std::string(ICON_FA_CIRCLE_CHECK "  All quiet") : (failing ? status : std::string(ICON_FA_SIGNAL "  ") + status);
-				if (runningCount > 1 && !failing)
+				const bool hubPaused = TaskHub::Instance().Paused();
+				if (hubPaused && !failing)
+					chip = std::string(ICON_FA_PAUSE "  Paused") + (runningCount > 0 ? "  ·  " + std::to_string(runningCount) + " waiting" : std::string());
+				else if (runningCount > 1 && !failing)
 					chip += "  ·  " + std::to_string(runningCount) + " running";
 				ImGui::SameLine(0.0f, gap);
 				ImGui::SetCursorPosY(frameY);
-				if (StatusChip(current, (chip + "##activity").c_str(), failing ? Token::Error : runningCount > 0 ? Token::Accent : Token::TextMuted))
+				if (StatusChip(current, (chip + "##activity").c_str(), failing ? Token::Error : hubPaused ? Token::Warning : runningCount > 0 ? Token::Accent : Token::TextMuted))
 					activityOpen = !activityOpen;
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip(failing ? "%s\nThe log has the details. Click for Activity." : "Activity: what runs in the background. Click to open.", lastFailure.c_str());
@@ -1147,25 +1153,48 @@ namespace redsquirrel
 	std::vector<GUI_RedSquirrelChat::BackgroundTask> GUI_RedSquirrelMainWindow::BackgroundTasks(bool withIdle)
 	{
 		std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks;
+		// The task hub first: indexing, fetches, flow runs and static checks are listed there, each with its progress and
+		// Stop; a click opens the place that shows that kind of work.
+		const TaskSnapshot hub = TaskHub::Instance().Snapshot();
+		bool indexing = false;
+		bool fetching = false;
+		bool flowing = false;
+		for (const TaskInfo& info : hub.active)
+		{
+			indexing = indexing || info.kind == TaskKind::Index;
+			fetching = fetching || info.kind == TaskKind::Git;
+			flowing = flowing || info.kind == TaskKind::Flow;
+			GUI_RedSquirrelChat::BackgroundTask task;
+			task.label = info.title;
+			task.state = info.state == TaskState::Queued || hub.paused ? MascotHead::Waiting : info.kind == TaskKind::Flow ? MascotHead::Agent : MascotHead::Working;
+			task.open = [this, kind = info.kind] { OpenTaskPlace(kind); };
+			if (info.cancellable)
+				task.cancel = [id = info.id] { TaskHub::Instance().Cancel(id); };
+			task.taskId = info.id;
+			task.progress = info.total > 0 ? static_cast<float>(info.done) / static_cast<float>(info.total) : -1.0f;
+			task.detail = info.state == TaskState::Queued ? (hub.paused ? std::string("paused, waits to start") : std::string("waiting for a free thread"))
+				: hub.paused ? "paused" + (info.message.empty() ? std::string() : " · " + info.message) : info.message;
+			tasks.push_back(std::move(task));
+		}
 		const RepositoryRow* repository = navigator.CurrentRepository();
-		if (repository != nullptr && navigator.Index().running)
+		if (repository != nullptr && navigator.Index().running && !indexing)
 			tasks.push_back({ "Indexing " + repository->name + " · " + navigator.Index().Describe(), MascotHead::Working, [this] { ShowPlace(0); },
 				[this, id = repository->id] { bridge.CancelIndex(id); } });
-		else if (withIdle && repository != nullptr)
+		else if (withIdle && repository != nullptr && !navigator.Index().running)
 			tasks.push_back({ "Index · " + std::to_string(repository->files) + " files, up to date", MascotHead::Done, {} });
 		GitWatcher& git = bridge.Git();
-		if (git.Fetching())
+		if (git.Fetching() && !fetching)
 			tasks.push_back({ "Fetching the remote branches", MascotHead::Reading, [this] { ShowPlace(1); } });
-		else if (const std::string error = git.LastError(); !error.empty())
+		else if (const std::string error = git.LastError(); !error.empty() && !git.Fetching())
 			tasks.push_back({ "Fetch failed · " + error, MascotHead::Failed, [this] { ShowPlace(1); } });
-		else if (withIdle && !gitRoot.empty())
+		else if (withIdle && !gitRoot.empty() && !git.Fetching())
 		{
 			const std::string fetched = git.Snapshot().lastFetch;
 			tasks.push_back({ fetched.empty() ? "Not fetched yet" : "Fetched " + fetched, MascotHead::Done, [this] { ShowPlace(1); } });
 		}
 		if (const std::string branchName = reviewPanel.BuildingBranch(); !branchName.empty())
 			tasks.push_back({ "Reviewing " + branchName, MascotHead::Working, [this] { ShowPlace(1); } });
-		if (bridge.Session().IsOpen() && bridge.Session().Chat().AnyRunning())
+		if (!flowing && bridge.Session().IsOpen() && bridge.Session().Chat().AnyRunning())
 			tasks.push_back({ "A flow is running", MascotHead::Agent, [this]
 			{
 				if (RedSquirrelCapabilities::ChatPanel())
@@ -1173,8 +1202,6 @@ namespace redsquirrel
 				else
 					ShowPlace(2);   // offline the run's result lands in Memory, under Chats
 			} });
-		if (testsPlace.Running())
-			tasks.push_back({ testsPlace.Progress(), MascotHead::Working, [this] { ShowPlace(6); }, [this] { testsPlace.Cancel(); } });
 		if (atlas.Writing())
 			tasks.push_back({ "Writing the Atlas with the model", MascotHead::Thinking, [this] { ShowPlace(0); } });
 		if (showFlows)
@@ -1182,6 +1209,44 @@ namespace redsquirrel
 		if (withIdle && WorkState::Instance().IsOpen())
 			tasks.push_back({ "Autosave · " + WorkState::Instance().LastSaved(), MascotHead::Done, [this] { ShowPlace(2); } });
 		return tasks;
+	}
+
+	// Where a kind of hub work shows: the Code place for the index and the Atlas, PR for git and Azure DevOps, Tests for
+	// the checks, Flows for a flow run, Memory for an export.
+	void GUI_RedSquirrelMainWindow::OpenTaskPlace(TaskKind kind)
+	{
+		switch (kind)
+		{
+		case TaskKind::Index: case TaskKind::Atlas: ShowPlace(0); break;
+		case TaskKind::Ado: case TaskKind::Git: ShowPlace(1); break;
+		case TaskKind::Checks: ShowPlace(6); break;
+		case TaskKind::Flow: ShowPlace(5); break;
+		case TaskKind::Export: ShowPlace(2); break;
+		}
+	}
+
+	// Settings › Performance drives the hub: threads, priority and history apply as soon as they change.
+	void GUI_RedSquirrelMainWindow::ApplyTaskHubSettings()
+	{
+		const auto setting = [](const char* key, const std::string& fallback)
+		{
+			const std::string value = RedSquirrelCapabilities::Setting(key);
+			return (value.empty() ? fallback : value);
+		};
+		const std::string threads = setting("background_threads", "2");
+		const std::string priority = setting("background_priority", "below_normal");
+		const std::string history = setting("activity_history", "25");
+		const std::string pause = setting("pause_when_apace_busy", "on");
+		const std::string applied = threads + "|" + priority + "|" + history + "|" + pause;
+		if (applied == hubSettingsApplied)
+			return;
+		hubSettingsApplied = applied;
+		TaskHubSettings next;
+		next.backgroundThreads = (std::clamp)(std::atoi(threads.c_str()), 1, 4);
+		next.belowNormalPriority = priority != "normal";
+		next.historyLimit = (std::max)(1, std::atoi(history.c_str()));
+		next.pauseWhenApaceBusy = pause == "on";
+		TaskHub::Instance().Configure(next);
 	}
 
 	void GUI_RedSquirrelMainWindow::DrawCompanion(const RedSquirrelTheme& look, ImVec2 slot)
@@ -1321,6 +1386,7 @@ namespace redsquirrel
 		if (now - sessionsRefreshedAt < 1.0)
 			return;   // once a second is plenty: the sync and git change far slower
 		sessionsRefreshedAt = now;
+		ApplyTaskHubSettings();
 		std::vector<std::string> active;
 		if (!gitRoot.empty())
 		{
@@ -1566,6 +1632,27 @@ namespace redsquirrel
 				activityOpen = false;
 			TextDisabledWrapped("What runs in the background. Open one where it shows, or stop it.");
 			ImGui::Spacing();
+			{
+				// Pause holds the queued work and lets running work stop at its next safe point; Resume lets it all go on.
+				TaskHub& hub = TaskHub::Instance();
+				const bool paused = hub.Paused();
+				if (ChipButton(look, paused ? ICON_FA_PLAY "  Resume background work##hubPause" : ICON_FA_PAUSE "  Pause background work##hubPause"))
+				{
+					if (paused)
+						hub.Resume();
+					else
+						hub.Pause();
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip(paused ? "Let the waiting work start and the paused work go on." : "Queued work waits; running work stops at its next file or step.");
+				ImGui::SameLine();
+				ImGui::BeginDisabled(hub.Snapshot().active.empty());
+				if (ChipButton(look, ICON_FA_STOP "  Stop all##hubStopAll"))
+					hub.CancelAll();
+				ImGui::EndDisabled();
+				if (paused)
+					TextColoredWrapped(ToVec4(look.Get(Token::Warning)), "Paused: nothing new starts until you resume.");
+			}
 			const std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks = BackgroundTasks(true);
 			const double now = ImGui::GetTime();
 			const float headSize = ImGui::GetTextLineHeight() * 1.5f;
@@ -1600,7 +1687,16 @@ namespace redsquirrel
 					ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
 					ImGui::PushTextWrapPos(start.x + full - look.metrics.Scaled(10.0f) - ImGui::GetWindowPos().x);
 					ImGui::TextUnformatted(task.label.c_str());
+					if (!task.detail.empty())
+						TextColoredWrapped(ToVec4(look.Get(Token::TextMuted)), "%s", task.detail.c_str());
 					ImGui::PopTextWrapPos();
+					if (task.progress >= 0.0f)
+					{
+						ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
+						ImGui::PushItemWidth(full - headSize - look.metrics.Scaled(28.0f));
+						ThinProgress(look, task.progress, "");
+						ImGui::PopItemWidth();
+					}
 					ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
 					if (task.open && ChipButton(look, "Open"))
 					{
@@ -1628,6 +1724,33 @@ namespace redsquirrel
 				{
 					ImGui::Spacing();
 					TextDisabledWrapped("Nothing running.");
+				}
+			}
+			{
+				// What the hub finished lately, newest first: done, failed or stopped, with its last word.
+				const TaskSnapshot snapshot = TaskHub::Instance().Snapshot();
+				if (!snapshot.history.empty())
+				{
+					ImGui::Spacing();
+					ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "HISTORY");
+					const double wallNow = static_cast<double>(std::time(nullptr));
+					for (const TaskInfo& info : snapshot.history)
+					{
+						ImGui::PushID(static_cast<int>(info.id));
+						const Token tone = info.state == TaskState::Failed ? Token::Error : info.state == TaskState::Cancelled ? Token::Warning : Token::Success;
+						const char* icon = info.state == TaskState::Failed ? ICON_FA_TRIANGLE_EXCLAMATION : info.state == TaskState::Cancelled ? ICON_FA_STOP : ICON_FA_CHECK;
+						ImGui::TextColored(ToVec4(look.Get(tone)), "%s", icon);
+						ImGui::SameLine();
+						ImGui::PushTextWrapPos(0.0f);
+						ImGui::TextUnformatted(info.title.c_str());
+						const int ago = info.finishedAt > 0.0 ? static_cast<int>(wallNow - info.finishedAt) : -1;
+						const std::string when = ago < 0 ? std::string() : ago < 60 ? "just now" : ago < 3600 ? std::to_string(ago / 60) + " min ago"
+							: std::to_string(ago / 3600) + " h ago";
+						TextColoredWrapped(ToVec4(look.Get(Token::TextMuted)), "%s%s%s", TaskStateName(info.state), when.empty() ? "" : (" · " + when).c_str(),
+							info.message.empty() ? "" : (" · " + info.message).c_str());
+						ImGui::PopTextWrapPos();
+						ImGui::PopID();
+					}
 				}
 			}
 			ImGui::Spacing();

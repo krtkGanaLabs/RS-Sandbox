@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+
+#include "RedSquirrelTaskHub.h"
 #include <array>
 
 #include "RedSquirrelPaths.h"
@@ -113,6 +115,18 @@ namespace redsquirrel
 		const WorkSession& session = sessions.Active();
 		Json state = { { "place", place }, { "session", { { "id", session.id }, { "name", session.name } } }, { "repository", navigator.RepositoryId() },
 			{ "branch", branch }, { "sessions", sessions.All().size() }, { "activity_open", activityOpen }, { "background_tasks", BackgroundTasks(false).size() } };
+		{
+			// The task hub: what runs (id, kind, state, how far) and how much history it keeps.
+			const TaskSnapshot hubState = TaskHub::Instance().Snapshot();
+			Json active = Json::array();
+			for (const TaskInfo& info : hubState.active)
+				active.push_back({ { "id", info.id }, { "title", info.title }, { "kind", TaskKindName(info.kind) }, { "state", TaskStateName(info.state) },
+					{ "done", info.done }, { "total", info.total } });
+			Json finished = Json::array();
+			for (const TaskInfo& info : hubState.history)
+				finished.push_back({ { "title", info.title }, { "kind", TaskKindName(info.kind) }, { "state", TaskStateName(info.state) } });
+			state["tasks"] = { { "paused", hubState.paused }, { "pool", hubState.poolSize }, { "active", active }, { "history", finished } };
+		}
 		const int section = (std::clamp)(atlas.CurrentSection(), 0, 4);
 		if (place == "code")
 			state["code"] = { { "section", sectionNames[section] }, { "tabs", atlas.TabCount() }, { "page", atlas.CurrentPageKey() },
@@ -223,6 +237,29 @@ namespace redsquirrel
 			[this, done](const Json&) { sessions.OpenChooser(); return done("Opened the session list"); } });
 		hub.Register({ "activity.open", "Open Activity", "Open the Activity drawer: running and finished background work.", {}, UiActionClass::Navigate, {},
 			[this, done](const Json&) { activityOpen = true; return done("Activity is open"); } });
+		hub.Register({ "activity.pause", "Pause background work", "Pause or resume the task hub: queued work waits, running work stops at its next safe point.",
+			{ argument("state", "choice", true, { "on", "off" }) }, UiActionClass::Change, {},
+			[done](const Json& arguments)
+			{
+				if (Text(arguments, "state") == "on")
+					TaskHub::Instance().Pause();
+				else
+					TaskHub::Instance().Resume();
+				return done(TaskHub::Instance().Paused() ? "Background work is paused" : "Background work goes on");
+			} });
+		hub.Register({ "activity.stop", "Stop a background task", "Stop one task of the Activity drawer by its id (see ui_state tasks), or all of them.",
+			{ argument("task", "text", true) }, UiActionClass::Change, {},
+			[done, no](const Json& arguments)
+			{
+				const std::string wanted = Text(arguments, "task");
+				if (wanted == "all")
+				{
+					TaskHub::Instance().CancelAll();
+					return done("Stopped all background tasks");
+				}
+				const TaskId id = static_cast<TaskId>(std::strtoull(wanted.c_str(), nullptr, 10));
+				return (TaskHub::Instance().Cancel(id) ? done("Stopped task " + wanted) : no("No running task " + wanted));
+			} });
 		hub.Register({ "activity.close", "Close Activity", "Close the Activity drawer.", {}, UiActionClass::Navigate, [this] { return activityOpen; },
 			[this, done](const Json&) { activityOpen = false; return done("Activity is closed"); } });
 		hub.Register({ "ask.chat.open", "Open a chat", "Open a chat of the Ask side bar by its id or title.", { argument("chat", "text", true) },

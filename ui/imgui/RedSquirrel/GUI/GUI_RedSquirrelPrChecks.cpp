@@ -1,6 +1,9 @@
 #include "GUI_RedSquirrelPrChecks.h"
 
 #include <algorithm>
+#include <chrono>
+#include <map>
+#include <thread>
 #include <cmath>
 #include <ctime>
 #include <fstream>
@@ -11,6 +14,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
@@ -67,14 +71,6 @@ namespace redsquirrel
 			return lines;
 		}
 
-		std::string ReadText(const std::filesystem::path& file)
-		{
-			std::ifstream stream(file, std::ios::binary);
-			std::ostringstream text;
-			text << stream.rdbuf();
-			return text.str();
-		}
-
 		std::string ClockNow()
 		{
 			const std::time_t now = std::time(nullptr);
@@ -108,9 +104,12 @@ namespace redsquirrel
 
 	GUI_RedSquirrelPrChecks::~GUI_RedSquirrelPrChecks()
 	{
+		// The run is a task on the hub's pool: stop it and wait (briefly) until its last step has let go of this object.
 		cancel = true;
-		if (worker.joinable())
-			worker.join();
+		if (task != 0)
+			TaskHub::Instance().Cancel(task);
+		for (int waited = 0; running.load() && waited < 1000; ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
 
 	void GUI_RedSquirrelPrChecks::SetRoot(const std::filesystem::path& folder)
@@ -125,8 +124,6 @@ namespace redsquirrel
 	{
 		if (running || root.empty())
 			return;
-		if (worker.joinable())
-			worker.join();
 		// What to check: each changed file with the lines the branch added or changed; without a patch (cut or binary),
 		// the changed functions from start to end.
 		std::vector<std::pair<std::string, std::set<int>>> files;
@@ -144,26 +141,33 @@ namespace redsquirrel
 		cancel = false;
 		running = true;
 		runningFor = branch;
-		const std::filesystem::path base = root;
-		worker = std::thread([this, files, base, branch]
-		{
-			auto checks = std::make_unique<BranchChecks>();
-			checks->ran = true;
-			checks->when = ClockNow();
-			const std::vector<std::string> every = StaticChecksUpTo(3);   // all levels once; the level switch only filters
-			for (const auto& [path, lines] : files)
+		// On the task hub's pool: the whole changed files are checked (all levels once; the level switch only filters),
+		// then each finding is marked by whether it falls on a line the branch changed.
+		std::vector<std::string> paths;
+		auto changed = std::make_shared<std::map<std::string, std::set<int>>>();
+		std::error_code error;
+		for (const auto& [path, lines] : files)
+			if (std::filesystem::is_regular_file(root / FromUtf8(path), error))
 			{
-				if (cancel)
-					break;
-				const std::filesystem::path file = base / FromUtf8(path);
-				std::error_code error;
-				if (!std::filesystem::is_regular_file(file, error))
-					continue;
-				++checks->files;
-				checks->changedLines += static_cast<int>(lines.size());
-				for (StaticFinding& finding : CheckSource(path, ReadText(file), every))
+				paths.push_back(path);
+				(*changed)[path] = lines;
+			}
+		StaticOptions options;
+		options.checks = StaticChecksUpTo(3);
+		options.cancelled = [this] { return cancel.load(); };
+		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
+			[this, changed, branch](StaticRun run)
+			{
+				auto checks = std::make_unique<BranchChecks>();
+				checks->ran = true;
+				checks->when = ClockNow();
+				checks->files = run.files;
+				for (const auto& [path, lines] : *changed)
+					checks->changedLines += static_cast<int>(lines.size());
+				for (StaticFinding& finding : run.findings)
 				{
 					Found found;
+					const std::set<int>& lines = (*changed)[finding.path];
 					const int last = (std::max)(finding.line, finding.endLine);
 					const auto inside = lines.lower_bound(finding.line);
 					found.onChangedLine = inside != lines.end() && *inside <= last;
@@ -171,12 +175,11 @@ namespace redsquirrel
 					found.finding = std::move(finding);
 					checks->found.push_back(std::move(found));
 				}
-			}
-			std::lock_guard<std::mutex> lock(mutex);
-			result = std::move(checks);
-			resultFor = branch;
-			running = false;
-		});
+				std::lock_guard<std::mutex> lock(mutex);
+				result = std::move(checks);
+				resultFor = branch;
+				running = false;
+			});
 	}
 
 	void GUI_RedSquirrelPrChecks::LoadMarks(BranchChecks& state, const std::string& branch)

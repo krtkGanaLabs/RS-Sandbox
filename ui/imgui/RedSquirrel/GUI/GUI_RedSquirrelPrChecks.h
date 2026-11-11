@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <cstdint>
 #include <mutex>
 #include <set>
 #include <string>
@@ -80,7 +81,7 @@ namespace redsquirrel
 		bool onlyChanged = true;
 		std::string notice;
 
-		std::thread worker;
+		std::uint64_t task = 0;   // the run's id in the task hub
 		std::atomic<bool> running{ false };
 		std::atomic<bool> cancel{ false };
 		std::string runningFor;   // UI thread

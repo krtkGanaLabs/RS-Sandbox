@@ -17,7 +17,4 @@ namespace redsquirrel
 		// What the UI may show: "set · ends 4f" (two characters at most, none for a short secret) or empty when unset.
 		static std::string Hint(const std::string& name);
 	};
-
-	// Lowers the calling thread to below-normal priority, for background work that should not slow the UI or APACE.
-	void LowerCurrentThreadPriority();
 }

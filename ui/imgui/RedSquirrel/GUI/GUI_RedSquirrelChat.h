@@ -2,6 +2,7 @@
 #include <set>
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <future>
@@ -79,6 +80,9 @@ namespace redsquirrel
 			MascotHead state = MascotHead::Working;
 			std::function<void()> open;   // a click on it; may be empty
 			std::function<void()> cancel;   // stops it; empty when it cannot be stopped
+			std::uint64_t taskId = 0;       // its entry in the task hub, when it is one
+			float progress = -1.0f;         // 0 to 1 when the hub knows how far it is
+			std::string detail;             // the hub's last message, or when it ended
 		};
 		MascotMood Mood() const { return mascot.Mood(); }   // what the answer in progress is doing; the companion shows it
 		void SetBackgroundTasks(std::function<std::vector<BackgroundTask>()> tasks) { backgroundTasks = std::move(tasks); }

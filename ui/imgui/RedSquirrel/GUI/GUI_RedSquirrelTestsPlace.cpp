@@ -1,6 +1,8 @@
 #include "GUI_RedSquirrelTestsPlace.h"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -17,6 +19,7 @@
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelSecretStore.h"
 #include "RedSquirrelShare.h"
+#include "RedSquirrelTaskHub.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the page stays over the docked panels
 
@@ -65,10 +68,23 @@ namespace redsquirrel
 		Join();
 	}
 
+	void GUI_RedSquirrelTestsPlace::Cancel()
+	{
+		cancel = true;
+		if (task != 0)
+			TaskHub::Instance().Cancel(task);
+	}
+
 	void GUI_RedSquirrelTestsPlace::Join()
 	{
-		if (worker.joinable())
-			worker.join();
+		// The run is a task on the hub's pool: stop it and wait (briefly) until its last step has let go of this object.
+		if (!running.load())
+			return;
+		cancel = true;
+		if (task != 0)
+			TaskHub::Instance().Cancel(task);
+		for (int waited = 0; running.load() && waited < 1000; ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
 
 	void GUI_RedSquirrelTestsPlace::SetRepository(const std::string& name, const std::filesystem::path& folder)
@@ -185,34 +201,30 @@ namespace redsquirrel
 		const std::string base = ToUtf8(root);
 		const std::filesystem::path folder = ReportsFolder();
 		const bool whole = scope == 0;
-		const bool lowPriority = RedSquirrelCapabilities::Setting("background_priority") != "normal";   // Settings › Performance
-		worker = std::thread([this, picked, label, checks, base, folder, whole, lowPriority]
-		{
-			if (lowPriority)
-				LowerCurrentThreadPriority();
-			auto run = std::make_shared<StaticRun>();
-			if (whole || !picked.empty())
+		// On the task hub's pool (its threads and priority come from Settings › Performance): the Activity drawer lists the
+		// run with its progress, Stop and Pause.
+		const std::vector<std::string> files = whole || !picked.empty() ? StaticFilesUnder(base, picked) : std::vector<std::string>();
+		total = static_cast<int>(files.size());
+		StaticOptions options;
+		options.checks = checks;
+		options.cancelled = [this] { return cancel.load(); };
+		options.progress = [this](int count, int) { done = count; };
+		task = StartStaticChecksTask(TaskHub::Instance(), "Static checks · " + label, base, files, std::move(options),
+			[this, label, base, folder](StaticRun finished)
 			{
-				const std::vector<std::string> files = StaticFilesUnder(base, picked);
-				total = static_cast<int>(files.size());
-				StaticOptions options;
-				options.checks = checks;
-				options.cancelled = [this] { return cancel.load(); };
-				options.progress = [this](int count, int) { done = count; };
-				*run = RunStaticChecks(base, files, options);
-			}
-			run->root = base;
-			run->scope = label;
-			std::error_code error;
-			std::filesystem::create_directories(folder, error);
-			std::string problem;
-			WriteFileAtomic(folder / ("static-" + Stamp() + ".json"), StaticReportJson(*run), problem, false);
-			{
-				std::lock_guard<std::mutex> lock(mutex);
-				result = run;
-			}
-			running = false;
-		});
+				auto run = std::make_shared<StaticRun>(std::move(finished));
+				run->root = base;
+				run->scope = label;
+				std::error_code error;
+				std::filesystem::create_directories(folder, error);
+				std::string problem;
+				WriteFileAtomic(folder / ("static-" + Stamp() + ".json"), StaticReportJson(*run), problem, false);
+				{
+					std::lock_guard<std::mutex> lock(mutex);
+					result = run;
+				}
+				running = false;
+			});
 	}
 
 	void GUI_RedSquirrelTestsPlace::Export(const StaticRun& run, const std::string& format)

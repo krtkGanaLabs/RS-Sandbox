@@ -12,8 +12,6 @@
 #endif
 #include <windows.h>
 #elif defined(__linux__)
-#include <sys/resource.h>
-#include <sys/syscall.h>
 #include <unistd.h>
 #endif
 
@@ -118,15 +116,5 @@ namespace redsquirrel
 			Wipe(*secret);
 		Hints()[name] = hint;
 		return hint;
-	}
-
-	void LowerCurrentThreadPriority()
-	{
-#ifdef _WIN32
-		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-#elif defined(__linux__)
-		// On Linux the nice value is per thread: 10 is "below normal" without starving it.
-		setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10);
-#endif
 	}
 }

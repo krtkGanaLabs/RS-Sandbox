@@ -734,16 +734,16 @@ namespace redsquirrel
 			"Files parsed at once while indexing. Auto is half of this PC's " + std::to_string(cores) + " cores. Applies from the next start.",
 			"index_threads", threadValues, threadLabels);
 		SettingChoiceRow(theme, "##backgroundThreads", "Background threads for checks and Atlas",
-			"Saved; this build still runs static checks and Atlas work on one thread each.",
+			"The shared pool for static checks, PR checks and other background jobs. Applies to jobs that start next.",
 			"background_threads", { "1", "2", "3", "4" }, { "1 thread", "2 threads", "3 threads", "4 threads" });
 
 		ImGui::Spacing();
 		SectionTitle(theme, "PRIORITY");
 		SettingSwitchRow(theme, "##belowNormal", "Run background work at below-normal priority",
-			"Static checks in Tests use it from their next run. Indexing keeps normal priority in this build.",
+			"The background pool and the index's parse threads use it for work that starts next.",
 			"background_priority", "below_normal", "normal");
 		SettingSwitchRow(theme, "##pauseForApace", "Pause background work while APACE is busy",
-			"Saved for RedSquirrel inside APACE. Standalone there is no APACE process to wait for.",
+			"Inside APACE the host pauses the pool while APACE is busy. Standalone, Pause in the Activity drawer does it by hand.",
 			"pause_when_apace_busy", "on", "off");
 
 		ImGui::Spacing();
@@ -763,7 +763,7 @@ namespace redsquirrel
 
 		ImGui::Spacing();
 		SectionTitle(theme, "ACTIVITY");
-		SettingChoiceRow(theme, "##activityHistory", "Activity history", "Finished items the Activity drawer lists.",
+		SettingChoiceRow(theme, "##activityHistory", "Activity history", "Finished jobs the Activity drawer keeps in its history.",
 			"activity_history", { "10", "25", "50", "100" }, { "10 items", "25 items", "50 items", "100 items" });
 		ImGui::Spacing();
 		TextDisabledWrapped("Saved at once.");

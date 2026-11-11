@@ -26,6 +26,7 @@
 #include "GUI_RedSquirrelTestsPlace.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUiActions.h"
 
 namespace redsquirrel
@@ -86,6 +87,9 @@ namespace redsquirrel
 		GUI_RedSquirrelSessions sessions;   // Global, pull requests, branches, by hand: each its own tab group
 		double sessionsRefreshedAt = -10.0;
 		void RefreshSessions();
+		void OpenTaskPlace(TaskKind kind);
+		void ApplyTaskHubSettings();
+		std::string hubSettingsApplied;
 		void FollowChatSession();
 		void OpenInSession(const std::string& sessionId, const std::string& key);
 		void ShowPlace(int place);   // the Atlas (0), the PR panel (1) or Memory (2) to the front

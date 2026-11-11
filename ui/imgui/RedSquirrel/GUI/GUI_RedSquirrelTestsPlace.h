@@ -6,6 +6,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <cstdint>
 #include <thread>
 #include <vector>
 
@@ -37,7 +38,7 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme, unsigned int dockTarget);
 		bool Running() const { return running.load(); }
 		std::string Progress() const;
-		void Cancel() { cancel = true; }
+		void Cancel();
 		void Focus() { focusNext = true; }   // comes to the front of its dock node on the next Draw
 		// The Static tab in front; with run, the checks start over the whole repository (as Run the checks would).
 		void ShowStatic(bool run);
@@ -90,7 +91,7 @@ namespace redsquirrel
 		std::string filter;   // a check id to show alone; empty for all
 		std::string notice;   // the last export, or what went wrong
 
-		std::thread worker;
+		std::uint64_t task = 0;   // the run's id in the task hub
 		std::atomic<bool> running{ false };
 		std::atomic<bool> cancel{ false };
 		std::atomic<int> done{ 0 };
