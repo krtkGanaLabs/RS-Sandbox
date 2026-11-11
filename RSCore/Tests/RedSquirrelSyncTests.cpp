@@ -53,12 +53,12 @@ namespace
 			std::filesystem::remove_all(folder, error);
 		}
 
-		void StartCore(const std::string& databaseName)
+		void StartCore(const std::string& databaseName, bool watch = false)
 		{
 			CoreSettings settings;
 			settings.storage.databaseFile = folder / databaseName;
 			settings.index.parseThreads = 2;
-			settings.index.watch = false;
+			settings.index.watch = watch;
 			RSCore::Instance().Start(settings);
 		}
 
@@ -113,6 +113,7 @@ namespace
 // it makes (a setting, a chat) must come back at once, not after the save.
 TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 {
+	StartCore("redsquirrel.db", true);   // with the watcher, whose first look at a tree must not hold anyone up
 	RSCore& core = RSCore::Instance();
 	const RepositoryRecord other = core.Repositories().Upsert("other", ToUtf8(folder / "other"));
 	const RepositoryRecord big = core.Repositories().Upsert("big", ToUtf8(folder / "big"));
@@ -156,13 +157,24 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 	});
 	EXPECT_TRUE(WaitUntil([&] { return (firstPart.load() || saved.load()); }, 120.0));
 
+	// What the UI thread does while a run writes: start watching a big tree, flip a setting, ask, stop a run, read
+	// the Activity drawer. None of it may wait on the run: about 50 ms is the bar (a frame or three).
+	const std::filesystem::path watchedRoot = folder / "watched";
+	for (int file = 0; file < 3000; ++file)
+		Write(watchedRoot / ("part" + std::to_string(file % 30)) / ("f" + std::to_string(file) + ".cpp"), "void F() {}\n");
+	const RepositoryRecord watched = core.Repositories().Upsert("watched", ToUtf8(watchedRoot));
+	auto start = std::chrono::steady_clock::now();
+	core.Indexing().Watch(watched.id);
+	const double watchCall = SecondsSince(start);
+
 	double slowestRead = 0.0;
 	double slowestWrite = 0.0;
+	double slowestUiCall = 0.0;
 	int samples = 0;
 	Connection& reader = core.GetDatabase().ForThisThread();
 	while (!saved.load())
 	{
-		auto start = std::chrono::steady_clock::now();
+		start = std::chrono::steady_clock::now();
 		{   // the statements end before the write, or their read snapshot would block it
 		Statement callers = reader.Prepare("SELECT COUNT(*) FROM graph_edges WHERE repo_id = ? AND type = 'CALLS' AND src_id = ?");
 		callers.Bind(1, other.id).Bind(2, "o_src_7");
@@ -177,7 +189,16 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 		slowestRead = (std::max)(slowestRead, SecondsSince(start));
 
 		start = std::chrono::steady_clock::now();
-		core.AppConfig().Set("sync_test_value", std::to_string(samples));
+		core.AppConfig().Set("index_at_start", samples % 2 == 0 ? "off" : "on");   // the "Update all at start" switch
+		EXPECT_TRUE(core.AppConfig().Get("index_at_start").has_value());
+		core.Indexing().Cancel(watched.id);                     // Stop: fire and forget
+		core.Indexing().Snapshot(watched.id);
+		TaskHub::Instance().Snapshot();                         // the Activity drawer
+		slowestUiCall = (std::max)(slowestUiCall, SecondsSince(start));
+
+		start = std::chrono::steady_clock::now();
+		const ConversationRecord asked = core.Conversations().Create(other.id, "Asked while indexing");   // Ask writes its question
+		core.Conversations().AddMessage(asked.id, "user", "who calls Home?");
 		slowestWrite = (std::max)(slowestWrite, SecondsSince(start));
 		++samples;
 		std::this_thread::sleep_for(std::chrono::milliseconds(15));
@@ -185,12 +206,20 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 	saver.join();
 	RecordProperty("slowest_read_ms", static_cast<int>(slowestRead * 1000.0));
 	RecordProperty("slowest_write_ms", static_cast<int>(slowestWrite * 1000.0));
+	RecordProperty("slowest_ui_call_ms", static_cast<int>(slowestUiCall * 1000.0));
+	RecordProperty("watch_call_ms", static_cast<int>(watchCall * 1000.0));
 	RecordProperty("samples", samples);
 
 	EXPECT_GT(parts.load(), 2);      // written in short parts, not one long transaction
 	EXPECT_GT(samples, 2);           // the save ran long enough to be read beside
 	EXPECT_LT(slowestRead, 0.25);    // reads never wait for the writer
-	EXPECT_LT(slowestWrite, 1.5);    // a small write waits at most for one short part
+	EXPECT_LT(slowestWrite, 0.5);    // a small write waits at most for one short part
+	EXPECT_LT(slowestUiCall, 0.05);  // settings, stop, state: from memory, never behind the run
+	EXPECT_LT(watchCall, 0.05);      // the tree is looked at on the hub
+	EXPECT_TRUE(core.AppConfig().Flush());
+	Statement setting = reader.Prepare("SELECT value FROM app_config WHERE key = 'index_at_start'");
+	ASSERT_TRUE(setting.Step());
+	EXPECT_EQ(setting.Text(0), (samples - 1) % 2 == 0 ? "off" : "on");   // the last flip reached the database
 	Statement count = reader.Prepare("SELECT COUNT(*) FROM graph_edges WHERE repo_id = ?");
 	count.Bind(1, big.id);
 	count.Step();
@@ -481,7 +510,8 @@ TEST_F(SyncTest, AShortBusyBudgetFailsFastBehindAWrite)
 	std::string problem;
 	try
 	{
-		core.AppConfig().Set("busy_test", "x");
+		// A direct write (settings no longer are one: they go to memory and a writer thread).
+		core.GetDatabase().ForThisThread().Execute("INSERT OR REPLACE INTO index_info(key, value) VALUES ('busy_test', 'x')");
 	}
 	catch (const DatabaseError& error)
 	{
@@ -493,7 +523,7 @@ TEST_F(SyncTest, AShortBusyBudgetFailsFastBehindAWrite)
 	writer.join();
 	EXPECT_NE(problem.find("busy"), std::string::npos) << problem;
 	EXPECT_LT(waited, 1.5);
-	core.AppConfig().Set("busy_test", "y");   // fine once the write is done
+	core.GetDatabase().ForThisThread().Execute("INSERT OR REPLACE INTO index_info(key, value) VALUES ('busy_test', 'y')");   // fine once the write is done
 }
 
 // Stop waits for the background jobs that hold the core, and gives no new hold once it began.
