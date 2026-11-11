@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 
@@ -58,32 +59,81 @@ namespace redsquirrel
 		}
 	}
 
+	void GUI_RedSquirrelCodeOverlays::SetRoot(const std::filesystem::path& folder)
+	{
+		if (folder == root)
+			return;
+		root = folder;
+		fromRun.clear();
+		checkedHere.clear();
+		checkMessages.clear();
+		runRead.reset();
+	}
+
+	bool GUI_RedSquirrelCodeOverlays::SameRoot(const std::string& folder) const
+	{
+		const auto plain = [](std::filesystem::path path)
+		{
+			std::string text = path.lexically_normal().generic_string();
+			while (text.size() > 1 && text.back() == '/')
+				text.pop_back();
+			return text;
+		};
+		return (!folder.empty() && !root.empty() && plain(folder) == plain(root));
+	}
+
+	void GUI_RedSquirrelCodeOverlays::TakeChecked()
+	{
+		if (!checking || checking->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+			return;
+		FileFindings file;
+		file.findings = checking->result.get();
+		file.known = true;
+		file.source = "checked now";
+		file.written = checking->written;
+		Mark(file);
+		// Only for the folder it was asked in: a repository switched meanwhile drops it.
+		if (checking->key == Key(checking->relPath))
+			checkedHere[checking->key] = std::move(file);
+		checking.reset();
+	}
+
 	const GUI_RedSquirrelCodeOverlays::FileFindings& GUI_RedSquirrelCodeOverlays::Findings(const std::string& relPath)
 	{
-		if (const auto here = checkedHere.find(relPath); here != checkedHere.end())
-			return here->second;
-		// The last run: read again when a newer one is on show; a file it did not read stays unknown.
+		TakeChecked();
+		const std::string key = Key(relPath);
+		if (const auto here = checkedHere.find(key); here != checkedHere.end())
+		{
+			// Checked here and not edited since: newer than any run. An edit drops it, so Check this file comes back.
+			std::error_code error;
+			const std::filesystem::file_time_type written = std::filesystem::last_write_time(root / std::filesystem::path(relPath), error);
+			if (!error && written == here->second.written)
+				return here->second;
+			checkedHere.erase(here);
+		}
+		// The last run: read again when a newer one is on show. Only a run over this folder counts; a file it did not
+		// list is clean only when it went over the whole repository to the end (not cancelled, not imported from elsewhere).
 		const std::shared_ptr<const StaticRun> run = lastRun ? lastRun() : nullptr;
 		if (run != runRead)
 		{
 			runRead = run;
 			fromRun.clear();
 		}
-		const auto cached = fromRun.find(relPath);
+		const auto cached = fromRun.find(key);
 		if (cached != fromRun.end())
 			return cached->second;
 		FileFindings file;
-		if (run != nullptr)
+		if (run != nullptr && SameRoot(run->root))
 		{
 			for (const StaticFinding& finding : run->findings)
 				if (finding.path == relPath)
 					file.findings.push_back(finding);
-			// A run lists only files with findings; one under its root that it read is known to be clean too.
-			file.known = !file.findings.empty() || run->scope == "Repository";
-			file.source = "last run " + run->started;
+			file.known = !file.findings.empty() || (run->scope == "Repository" && !run->cancelled);
+			if (file.known)
+				file.source = "last run " + run->started;
 		}
 		Mark(file);
-		return (fromRun[relPath] = std::move(file));
+		return (fromRun[key] = std::move(file));
 	}
 
 	bool GUI_RedSquirrelCodeOverlays::Checked(const std::string& relPath)
@@ -93,19 +143,31 @@ namespace redsquirrel
 
 	std::string GUI_RedSquirrelCodeOverlays::CheckNow(const std::string& relPath)
 	{
+		constexpr std::uintmax_t kLargest = 1024 * 1024;   // larger files wait for a run in the Tests place
+		TakeChecked();
 		if (relPath.empty() || root.empty())
 			return "No file to check";
-		std::ifstream in(root / std::filesystem::path(relPath), std::ios::binary);
-		if (!in)
-			return ("Could not read " + relPath);
-		std::ostringstream text;
-		text << in.rdbuf();
-		FileFindings file;
-		file.findings = CheckSource(relPath, text.str(), StaticChecksUpTo(1));
-		file.known = true;
-		file.source = "checked now";
-		Mark(file);
-		checkedHere[relPath] = std::move(file);
+		if (checking)
+			return ("Still checking " + checking->relPath);
+		const std::string key = Key(relPath);
+		const std::filesystem::path file = root / std::filesystem::path(relPath);
+		std::error_code error;
+		const std::uintmax_t size = std::filesystem::file_size(file, error);
+		const std::filesystem::file_time_type written = std::filesystem::last_write_time(file, error);
+		if (error)
+			return (checkMessages[key] = "Could not read " + relPath);
+		if (size > kLargest)
+			return (checkMessages[key] = "Over 1 MB: run the checks from the Tests place");
+		checkMessages.erase(key);
+		// Read and checked on a worker, so a big file never stops the frame; the rail says "checking..." meanwhile.
+		std::vector<std::string> checks = StaticChecksUpTo(1);
+		checking = Pending{ key, relPath, written, std::async(std::launch::async, [file, relPath, checks = std::move(checks)]
+		{
+			std::ifstream in(file, std::ios::binary);
+			std::ostringstream text;
+			text << in.rdbuf();
+			return CheckSource(relPath, text.str(), checks);
+		}) };
 		return {};
 	}
 
@@ -192,14 +254,24 @@ namespace redsquirrel
 		ImGui::Separator();
 		ImGui::TextUnformatted("Findings");
 		ImGui::SameLine();
-		TextColoredWrapped(muted, file.known ? "%zu · %s" : "not checked", file.findings.size(), file.source.c_str());
-		if (!file.known || file.source != "checked now")
+		const bool checkingThis = checking.has_value() && checking->key == Key(relPath);
+		if (checkingThis)
+			TextColoredWrapped(muted, "checking...");
+		else if (file.known)
+			TextColoredWrapped(muted, "%zu · %s", file.findings.size(), file.source.c_str());
+		else
+			TextColoredWrapped(muted, "not checked");
+		if (!checkingThis && file.source != "checked now")
 		{
+			ImGui::BeginDisabled(checking.has_value());
 			if (ChipButton(theme, ICON_FA_MAGNIFYING_GLASS "  Check this file##railCheck"))
 				CheckNow(relPath);
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Run the static checks (Team level) on this file now, offline.");
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Run the static checks (Team level) on this file now, offline. Up to 1 MB.");
 		}
+		if (const auto message = checkMessages.find(Key(relPath)); message != checkMessages.end())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", message->second.c_str());
 		for (std::size_t index = 0; index < file.findings.size() && index < 8; ++index)
 		{
 			const StaticFinding& finding = file.findings[index];

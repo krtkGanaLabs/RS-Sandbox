@@ -561,17 +561,18 @@ namespace redsquirrel
 						std::string patch;
 						for (const Json& file : report.value("files", Json::array()))
 							patch += file.value("patch", std::string());
-						// The rail is about the file the diff was sent to, else the chosen function's, else the first.
-						std::string railFile = diffJump.file;
+						// The rail is about the file the diff was just sent to, else the chosen function's, else the first.
+						const bool jumped = !diffJump.file.empty() && ImGui::GetTime() - diffJump.at < 2.5;
+						std::string railFile = jumped ? diffJump.file : std::string();
 						std::string railSymbol;
-						int railLine = diffJump.line < 0 ? -diffJump.line : diffJump.line;
+						int railLine = !jumped ? 0 : diffJump.line < 0 ? -diffJump.line : diffJump.line;
 						int functionIndex = 0;
 						for (const Json& file : report.value("files", Json::array()))
 						{
 							if (railFile.empty() && functionIndex == 0)
 								railFile = file.value("path", std::string());
 							for (const Json& function : file.value("functions", Json::array()))
-								if (functionIndex++ == selectedFunction && diffJump.file.empty())
+								if (functionIndex++ == selectedFunction && !jumped)
 								{
 									railFile = file.value("path", std::string());
 									railSymbol = function.value("name", std::string());
@@ -582,7 +583,8 @@ namespace redsquirrel
 						const float railWidth = overlays != nullptr ? overlays->RailWidth(theme, room.x) : 0.0f;
 						if (railWidth > 0.0f)
 						{
-							if (ImGui::BeginChild("##diffColumn", ImVec2(room.x - railWidth - ImGui::GetStyle().ItemSpacing.x, room.y)))
+							if (ImGui::BeginChild("##diffColumn", ImVec2(room.x - railWidth - ImGui::GetStyle().ItemSpacing.x, room.y), ImGuiChildFlags_None,
+									ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
 								DrawSideBySide(theme, patch, 0.0f);
 							ImGui::EndChild();
 							ImGui::SameLine();
@@ -1299,6 +1301,11 @@ namespace redsquirrel
 					}
 				diffJump.line = -diffJump.line;   // scrolled once; the minus keeps the line for the outline
 			}
+			// Findings mark the after side only when it is the working copy (the review's branch is checked out): the
+			// checks read the files there, so their line numbers are the after side's. Fetched once per file.
+			const bool marksApply = overlays != nullptr && !lastBranch.empty() && shown == lastBranch;
+			std::string marksFile;
+			const std::map<int, Token>* marksOfFile = nullptr;
 			ImGuiListClipper clipper;
 			clipper.Begin(static_cast<int>(lanes.rows.size()), rowHeight);
 			while (clipper.Step())
@@ -1326,11 +1333,15 @@ namespace redsquirrel
 							row.rightKind == '\0' && row.leftKind == '-' ? '\0' : (row.rightKind == '\0' ? ' ' : row.rightKind),
 							line < lanes.rightSpans.size() ? &lanes.rightSpans[line] : nullptr);
 						const ImVec2 right(at.x + laneWidth + laneGap, at.y);
-						if (overlays != nullptr && row.rightNumber > 0)
+						if (marksApply && row.rightNumber > 0)
 						{
 							// A finding on the after side's line: a dot in its gutter, as in the Code view.
-							const std::map<int, Token>& marks = overlays->GutterMarks(row.file);
-							if (const auto marked = marks.find(row.rightNumber); marked != marks.end())
+							if (marksOfFile == nullptr || row.file != marksFile)
+							{
+								marksFile = row.file;
+								marksOfFile = &overlays->GutterMarks(row.file);
+							}
+							if (const auto marked = marksOfFile->find(row.rightNumber); marked != marksOfFile->end())
 								drawList->AddCircleFilled(ImVec2(right.x + 6.0f, at.y + rowHeight * 0.5f), rowHeight * 0.18f, ToU32(theme.Get(marked->second)));
 						}
 						if (diffJump.line < 0 && row.file == diffJump.file && row.rightNumber == -diffJump.line && ImGui::GetTime() - diffJump.at < 2.5)

@@ -285,7 +285,7 @@ namespace redsquirrel
 			[this, done, no](const Json&)
 			{
 				const std::string problem = codeOverlays.CheckNow(codeOverlays.RailFile());
-				return (problem.empty() ? done("Checked " + codeOverlays.RailFile()) : no(problem));
+				return (problem.empty() ? done("Checking " + codeOverlays.RailFile() + "; the rail shows the findings when done") : no(problem));
 			} });
 		hub.Register({ "walkthrough.next", "Walkthrough: next step", "Mark the step as read and go to the next one.", {}, UiActionClass::Navigate,
 			[this] { return (CurrentPlace() == "code" && atlas.CurrentSection() == GUI_RedSquirrelAtlas::SectionWalkthrough); },

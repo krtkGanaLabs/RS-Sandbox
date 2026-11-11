@@ -2,8 +2,10 @@
 
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -32,7 +34,8 @@ namespace redsquirrel
 			bool pullRequest = false;
 		};
 
-		void SetRoot(const std::filesystem::path& folder) { root = folder; }
+		// The open repository's folder; another one drops what was read or checked for the last.
+		void SetRoot(const std::filesystem::path& folder);
 		void SetLastRun(std::function<std::shared_ptr<const StaticRun>()> run) { lastRun = std::move(run); }
 		// The Atlas's pages: the callers and the tests come from a file's or a symbol's "Who uses it".
 		void SetPages(std::function<const AtlasPage*(const std::string& key)> pages) { pageFor = std::move(pages); }
@@ -59,7 +62,9 @@ namespace redsquirrel
 		std::string RailFile() const { return railFile; }
 		std::size_t RailFindings() const { return railFindings; }
 		bool Checked(const std::string& relPath);
-		std::string CheckNow(const std::string& relPath);   // the code.overlay.check action; empty when done, else why not
+		// Starts the checks on one file on a worker (the rail shows "checking..."); empty when started, else why not.
+		std::string CheckNow(const std::string& relPath);
+		bool Checking() const { return checking.has_value(); }
 
 	private:
 		struct FileFindings
@@ -68,7 +73,19 @@ namespace redsquirrel
 			std::string source;              // "last run 2026-11-10 21:04" or "checked now"
 			std::vector<StaticFinding> findings;
 			std::map<int, Token> marks;
+			std::filesystem::file_time_type written{};   // checked here: the file's time then; an edit drops the result
 		};
+		// One file being checked on a worker; the future is the result's hand-over between the threads.
+		struct Pending
+		{
+			std::string key;
+			std::string relPath;
+			std::filesystem::file_time_type written{};
+			std::future<std::vector<StaticFinding>> result;
+		};
+		std::string Key(const std::string& relPath) const { return (root.generic_string() + "|" + relPath); }
+		bool SameRoot(const std::string& folder) const;
+		void TakeChecked();   // a finished check moves into checkedHere
 		const FileFindings& Findings(const std::string& relPath);
 		void Mark(FileFindings& file) const;
 		void DrawUses(const RedSquirrelTheme& theme, const char* title, const std::vector<const AtlasRow*>& rows, const char* id);
@@ -83,8 +100,10 @@ namespace redsquirrel
 		Session session;
 		bool shown = true;
 		std::shared_ptr<const StaticRun> runRead;          // the run the cache below was made from
-		std::map<std::string, FileFindings> fromRun;       // by file, from runRead
-		std::map<std::string, FileFindings> checkedHere;   // by file, checked on demand (newer than any run)
+		std::map<std::string, FileFindings> fromRun;       // by root and file (Key), from runRead
+		std::map<std::string, FileFindings> checkedHere;   // by root and file, checked on demand (newer than any run)
+		std::optional<Pending> checking;
+		std::map<std::string, std::string> checkMessages;  // by root and file: why it could not be checked
 		std::string railFile;
 		std::size_t railFindings = 0;
 	};

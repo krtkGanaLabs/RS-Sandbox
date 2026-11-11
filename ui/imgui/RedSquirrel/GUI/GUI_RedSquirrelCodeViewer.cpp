@@ -501,7 +501,7 @@ namespace redsquirrel
 		const ImVec2 room = ImGui::GetContentRegionAvail();
 		const float railWidth = overlays != nullptr ? overlays->RailWidth(theme, room.x) : 0.0f;
 		const float gap = railWidth > 0.0f ? ImGui::GetStyle().ItemSpacing.x : 0.0f;
-		if (ImGui::BeginChild("##codeColumn", ImVec2(room.x - railWidth - gap, room.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar))
+		if (ImGui::BeginChild("##codeColumn", ImVec2(room.x - railWidth - gap, room.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
 		{
 			DrawPicked(theme, tab);
 			DrawCodeRows(theme, tab.rows, codeFont, ImGui::GetContentRegionAvail(), tab.scrollToLine, tab.highlightLine, &tab.picked,
