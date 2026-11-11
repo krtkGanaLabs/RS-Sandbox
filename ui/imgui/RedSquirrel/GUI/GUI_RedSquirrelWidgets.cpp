@@ -260,8 +260,8 @@ namespace redsquirrel
 		const Metrics& metrics = theme.metrics;
 		const auto var = [&](ImGuiStyleVar which, float value) { ImGui::PushStyleVar(which, value); ++vars; };
 		const auto pair = [&](ImGuiStyleVar which, float x, float y) { ImGui::PushStyleVar(which, ImVec2(metrics.Scaled(x), metrics.Scaled(y))); ++vars; };
-		// Controls are capsules on the grid: as tall as ControlHeight, rounded by half of it.
-		var(ImGuiStyleVar_FrameRounding, ControlHeight(theme) * 0.5f);
+		// Buttons and fields use the mockups' 8 px corner; only chips (DrawPill) are capsules.
+		var(ImGuiStyleVar_FrameRounding, metrics.Scaled(8.0f));
 		var(ImGuiStyleVar_ChildRounding, metrics.Scaled(12.0f));
 		var(ImGuiStyleVar_PopupRounding, metrics.Scaled(8.0f));
 		var(ImGuiStyleVar_WindowRounding, metrics.Scaled(8.0f));
@@ -325,7 +325,7 @@ namespace redsquirrel
 	{
 		ImGuiStyle& style = ImGui::GetStyle();
 		const Metrics& metrics = theme.metrics;
-		style.FrameRounding = metrics.Scaled(6.0f);
+		style.FrameRounding = metrics.Scaled(8.0f);
 		style.TabRounding = metrics.Scaled(8.0f);
 		style.ScrollbarRounding = metrics.Scaled(8.0f);
 		style.ScrollbarSize = 0.0f;   // no bars: the wheel scrolls what is under the mouse
@@ -857,8 +857,8 @@ namespace redsquirrel
 	void DrawPillShape(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max, const PillStyle& style, bool hovered,
 		float rounding)
 	{
-		if (rounding < 0.0f)
-			rounding = (max.y - min.y) * 0.5f;
+		if (rounding < 0.0f)   // one chip shape: a capsule, or the mockups' 6 px tag for code names
+			rounding = style.tag ? theme.metrics.Scaled(6.0f) : (max.y - min.y) * 0.5f;
 		const Rgba fill = style.solid ? (hovered ? Mix(style.tone, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f) : style.tone)
 			: Mix(theme.Get(style.surface), style.tone, style.fill + (hovered ? style.hoverLift : 0.0f));
 		drawList->AddRectFilled(min, max, ToU32(fill), rounding);

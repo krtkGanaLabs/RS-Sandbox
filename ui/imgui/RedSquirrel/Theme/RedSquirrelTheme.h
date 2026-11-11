@@ -55,7 +55,7 @@ namespace redsquirrel
 		std::array<float, 6> spacing{ 4, 8, 12, 16, 24, 32 }; // S1..S6
 		float radiusSmall = 6.0f;
 		float radiusMedium = 10.0f;
-		float radiusLarge = 16.0f;
+		float radiusLarge = 12.0f;
 		float fontSmall = 12.0f;
 		float fontBody = 14.0f;
 		float fontTitle = 16.0f;

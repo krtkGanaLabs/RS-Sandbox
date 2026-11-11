@@ -59,7 +59,8 @@ namespace redsquirrel
 			ImGui::PushID(index);
 			const bool isFile = evidence.find('/') != std::string::npos ||
 				(evidence.find('.') != std::string::npos && evidence.find("::") == std::string::npos);
-			PillStyle style = TintedPill(theme, isFile ? Token::Info : Token::SynFunction, 0.12f);   // the graph's node look
+			PillStyle style = TintedPill(theme, isFile ? Token::Info : Token::SynFunction, 0.12f);
+			style.tag = true;   // the graph's node look
 			style.outline = true;
 			style.surface = Token::Surface1;
 			if (DrawPill(theme, (std::string(isFile ? ICON_FA_FILE_CODE "  " : ICON_FA_CODE "  ") + evidence).c_str(), style))

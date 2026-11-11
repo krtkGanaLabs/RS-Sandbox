@@ -109,6 +109,7 @@ namespace redsquirrel
 		}
 		PillStyle style = TintedPill(theme, tone, 0.16f);
 		style.hoverLift = 0.08f;
+		style.tag = true;
 		style.outline = true;
 		style.surface = Token::Surface1;
 		return (DrawPill(theme, label.c_str(), style));

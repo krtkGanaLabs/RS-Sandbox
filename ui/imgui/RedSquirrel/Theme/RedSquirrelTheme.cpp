@@ -40,7 +40,22 @@ namespace redsquirrel
 		constexpr HueSpec InfoHue{ 205.0f, 0.66f, 0.40f };
 		constexpr float StateSaturation = 0.65f;
 
-		constexpr const char* DefaultAccent = "#D2552B";   // red-squirrel copper
+		constexpr const char* DefaultAccent = "#D2552B";   // red-squirrel copper (light theme; readable on white)
+
+		// The dark palette of the design mockups (U01 to U17): ground, card, raised control, line, three text levels,
+		// the copper accent and the four state colours.
+		constexpr const char* MockSurface0 = "#0F0F10";
+		constexpr const char* MockSurface1 = "#17171A";
+		constexpr const char* MockSurface2 = "#1D1D21";
+		constexpr const char* MockBorder = "#2C2C31";
+		constexpr const char* MockText = "#ECECEE";
+		constexpr const char* MockTextSecondary = "#A9A9B1";
+		constexpr const char* MockTextMuted = "#8B8B93";
+		constexpr const char* MockAccent = "#E0763A";
+		constexpr const char* MockSuccess = "#4CC38A";
+		constexpr const char* MockWarning = "#E0A43A";
+		constexpr const char* MockError = "#E5534B";
+		constexpr const char* MockInfo = "#5AA9F2";
 
 		Rgba FromSpec(const HueSpec& spec, bool dark, float saturation = StateSaturation)
 		{
@@ -155,7 +170,7 @@ namespace redsquirrel
 		auto get = [&c](Token token) { return c[static_cast<size_t>(token)]; };
 
 		// Surfaces: same hue as the host background, one and two steps "up".
-		const Rgba surface0 = host.windowBackground;
+		const Rgba surface0 = dark ? Hex(MockSurface0) : host.windowBackground;
 		set(Token::Surface0, surface0);
 		set(Token::Surface1, Elevate(surface0, dark, 0.04f));
 		set(Token::Surface2, Elevate(surface0, dark, 0.08f));
@@ -166,13 +181,23 @@ namespace redsquirrel
 		set(Token::Text, hostText);
 		set(Token::TextSecondary, EnsureContrast(Mix(surface0, hostText, 0.72f), get(Token::Surface1), MinimumTextContrast));
 		set(Token::TextMuted, EnsureContrast(Mix(surface0, hostText, 0.50f), get(Token::Surface1), 3.0f));
+		if (dark)
+		{   // the mockups' own greys, still checked for contrast
+			set(Token::Surface0, Hex(MockSurface0));
+			set(Token::Surface1, Hex(MockSurface1));
+			set(Token::Surface2, Hex(MockSurface2));
+			set(Token::Border, Hex(MockBorder));
+			set(Token::Text, EnsureContrast(Hex(MockText), get(Token::Surface2), MinimumTextContrast));
+			set(Token::TextSecondary, EnsureContrast(Hex(MockTextSecondary), get(Token::Surface1), MinimumTextContrast));
+			set(Token::TextMuted, EnsureContrast(Hex(MockTextMuted), get(Token::Surface1), 3.0f));
+		}
 
-		const Rgba accent = host.hasAccent ? host.accent : Hex(DefaultAccent);
+		const Rgba accent = host.hasAccent ? host.accent : Hex(dark ? MockAccent : DefaultAccent);
 		set(Token::Accent, accent);
-		set(Token::Success, FromSpec(SuccessHue, dark));
-		set(Token::Warning, FromSpec(WarningHue, dark));
-		set(Token::Error, FromSpec(ErrorHue, dark));
-		set(Token::Info, FromSpec(InfoHue, dark));
+		set(Token::Success, dark ? Hex(MockSuccess) : FromSpec(SuccessHue, dark));
+		set(Token::Warning, dark ? Hex(MockWarning) : FromSpec(WarningHue, dark));
+		set(Token::Error, dark ? Hex(MockError) : FromSpec(ErrorHue, dark));
+		set(Token::Info, dark ? Hex(MockInfo) : FromSpec(InfoHue, dark));
 
 		// Tints are solid mixes against the surface they sit on (spec section 5).
 		set(Token::UserTintStart, Mix(surface0, accent, 0.18f));

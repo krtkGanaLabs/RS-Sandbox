@@ -165,6 +165,7 @@ namespace redsquirrel
 		float hoverLift = 0.12f;
 		bool outline = false;
 		bool plainText = false;     // words in the text colour instead of the tone (a chip that is on)
+		bool tag = false;           // a code name (class, file, branch): 6 px corners instead of a capsule
 		float height = 0.0f;        // 0: the frame height
 		Token surface = Token::Surface2;
 	};

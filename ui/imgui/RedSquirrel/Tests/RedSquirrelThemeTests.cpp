@@ -102,7 +102,7 @@ TEST(RedSquirrelTheme, HostAccentWinsOverTheDefault)
 	host.accent = Hex("#3D7EFF");
 	host.hasAccent = true;
 	EXPECT_NEAR(Resolve(host).Get(Token::Accent).blue, 1.0f, 0.001f);
-	EXPECT_NEAR(Resolve(DarkHost()).Get(Token::Accent).red, Hex("#D2552B").red, 0.001f);
+	EXPECT_NEAR(Resolve(DarkHost()).Get(Token::Accent).red, Hex("#E0763A").red, 0.001f);
 }
 
 TEST(RedSquirrelTheme, OverridesApplyAndProblemsAreReportedNotFatal)
