@@ -1,6 +1,9 @@
 #pragma once
 
+#include <atomic>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 
 #include "RedSquirrelAppConfigStore.h"
 #include "RedSquirrelConversationStore.h"
@@ -21,6 +24,29 @@
 
 namespace redsquirrel
 {
+	class RSCore;
+
+	// A background job's hold on the core (a TaskHub job: a session's Atlas, a pack export or import). While one is held,
+	// Stop waits; once Stop has begun, Use gives an empty one, so no job reaches a store after it is gone.
+	class CoreUse
+	{
+	public:
+		CoreUse() = default;
+		~CoreUse();
+		CoreUse(CoreUse&& other) noexcept : core(other.core) { other.core = nullptr; }
+		CoreUse& operator=(CoreUse&&) = delete;
+		CoreUse(const CoreUse&) = delete;
+		CoreUse& operator=(const CoreUse&) = delete;
+
+		explicit operator bool() const { return (core != nullptr); }
+		const std::atomic<bool>* StopFlag() const;   // set once Stop begins: long work ends early
+
+	private:
+		friend class RSCore;
+		explicit CoreUse(RSCore* core) : core(core) {}
+		RSCore* core = nullptr;
+	};
+
 	// The one entry point for the standalone app and the APACE plugin. It owns the
 	// database and every service; the services themselves are plain classes.
 	// Start and Stop belong to the thread that owns the app; the accessors may be used
@@ -33,6 +59,8 @@ namespace redsquirrel
 		void Start(const CoreSettings& settings);   // opens the database and brings its schema up to date
 		void Stop();
 		bool IsRunning() const { return database != nullptr; }
+		// For a job on the TaskHub: check it, and keep it for as long as the job uses the stores.
+		CoreUse Use();
 
 		const CoreSettings& Settings() const { return settings; }
 		Database& GetDatabase() { return *database; }
@@ -57,6 +85,13 @@ namespace redsquirrel
 	private:
 		RSCore() = default;
 		~RSCore() = default;
+
+		friend class CoreUse;
+		std::mutex useMutex;
+		std::condition_variable useEnded;
+		int users = 0;
+		bool accepting = false;
+		std::atomic<bool> stopping{ false };
 
 		CoreSettings settings;
 		std::unique_ptr<Database> database;

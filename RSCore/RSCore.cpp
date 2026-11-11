@@ -14,6 +14,31 @@ namespace redsquirrel
 		return core;
 	}
 
+	CoreUse::~CoreUse()
+	{
+		if (core == nullptr)
+			return;
+		{
+			std::lock_guard<std::mutex> lock(core->useMutex);
+			--core->users;
+		}
+		core->useEnded.notify_all();
+	}
+
+	const std::atomic<bool>* CoreUse::StopFlag() const
+	{
+		return (core != nullptr ? &core->stopping : nullptr);
+	}
+
+	CoreUse RSCore::Use()
+	{
+		std::lock_guard<std::mutex> lock(useMutex);
+		if (!accepting || database == nullptr)
+			return CoreUse();
+		++users;
+		return CoreUse(this);
+	}
+
 	void RSCore::Start(const CoreSettings& newSettings)
 	{
 		if (IsRunning())
@@ -38,11 +63,23 @@ namespace redsquirrel
 		ApplyPerformanceSettings(*appConfig, settings.index);
 		TaskHub::Instance().Configure(ReadTaskHubSettings(*appConfig));
 		indexing = std::make_unique<IndexService>(*database, *repositories, IndexingStores(), *profiles, settings.index);
+		{
+			std::lock_guard<std::mutex> lock(useMutex);
+			stopping = false;
+			accepting = true;
+		}
 		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
 	}
 
 	void RSCore::Stop()
 	{
+		{
+			// The jobs that hold the core finish first (they see the stop flag and end early); no new one starts.
+			std::unique_lock<std::mutex> lock(useMutex);
+			accepting = false;
+			stopping = true;
+			useEnded.wait(lock, [this] { return (users == 0); });
+		}
 		indexing.reset();   // first: stops its threads while the stores still exist
 		appConfig.reset();
 		flowRuns.reset();
