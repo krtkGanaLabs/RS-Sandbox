@@ -1,0 +1,53 @@
+# Copy to agent: one shared button (Small | Large) that copies only the relevant context as Markdown for an external agent.
+# The action agent.copy takes the same path as the buttons: a symbol, a code selection, the Tests report and a finding.
+# Offline: the text is built from the index and the files, nothing is sent (the clipboard is written).
+#   RedSquirrelApp.exe --script tests\ui\agentcopy.rsui --shots out\ui-shots-agentcopy
+timeout 45
+wait 2
+expect state agent.copy
+
+# By id: Small has the signature and place, Large adds the code around it. Both start with the contents and the budget list.
+do "agent.copy" kind=symbol target=symbol:log_softmax depth=small
+wait 3
+expect clipboard "## Contents"
+expect clipboard "Not included (budget)"
+expect clipboard "log_softmax"
+expect clipboard "Small leaves out on purpose"
+do "agent.copy" kind=symbol target=symbol:log_softmax depth=large
+wait 3
+expect clipboard "## Contents"
+expect clipboard "Code ("
+
+# A selection: the lines and the function around them.
+do "agent.copy" kind=selection path=tools/perplexity/perplexity.cpp first_line=62 last_line=64 depth=small
+wait 3
+expect clipboard "enclosing function"
+
+# The button on an Atlas page: its tooltip counts the tokens before anything is copied, the popover has Small | Large.
+do "atlas.open" name=log_softmax
+wait 2
+expect item "Copy to agent"
+hover "Copy to agent"
+wait 2
+expect text "tokens"
+click "Copy to agent"
+expect text "Not included (budget)"
+click "Large"
+expect text "Large:"
+screenshot "01-popover"
+click "Copy now"
+expect clipboard "## Contents"
+expect text "Copied"
+
+# The Tests report and one finding of it.
+click "Tests"
+click "L0 Essentials"
+click "Run the checks"
+expect text "findings"
+expect item "Copy to agent"
+do "agent.copy" kind=tests_report depth=small
+wait 3
+expect clipboard "## Contents"
+expect clipboard "findings"
+expect clipboard "No baseline: every finding counts as new"
+screenshot "02-tests"
