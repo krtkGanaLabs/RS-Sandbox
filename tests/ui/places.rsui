@@ -10,6 +10,8 @@ expect item "##atlasFind"
 click "Walkthrough"
 expect text "A first tour"
 screenshot "01-walkthrough"
+# Start from the first step, so a tour finished in an earlier run does not hide "Next step".
+click "Start over"
 click "Next step"
 expect item "Previous step"
 expect text "read · step"
