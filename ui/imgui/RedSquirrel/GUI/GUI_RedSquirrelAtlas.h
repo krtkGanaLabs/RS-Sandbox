@@ -89,6 +89,11 @@ namespace redsquirrel
 		// The Code place's sections over the window: Atlas (the tabs), Walkthrough, Code view, Survey and Wiki.
 		enum Section { SectionAtlas = 0, SectionWalkthrough, SectionCode, SectionSurvey, SectionWiki, SectionCount };
 		int CurrentSection() const { return section; }
+		void WalkMove(int delta) { walkDelta += delta; visible = true; section = SectionWalkthrough; }   // applied where the steps are known
+		std::size_t WalkStepNumber() const { return walkStep + 1; }
+		std::size_t WalkStepCount() const { return walkCount; }
+		std::string CurrentPageKey() { return Current(); }
+		std::size_t TabCount() const { return tabs.size(); }
 		void ShowSection(int which) { visible = true; section = which; }
 		// Survey reads the newest whole-repository run from the Tests place's reports; its buttons switch to Tests
 		// (run: start the checks over the repository there).
@@ -221,6 +226,8 @@ namespace redsquirrel
 		void KeepWalk();
 		std::string walkFor;   // the repository the progress below belongs to
 		std::size_t walkStep = 0;
+		int walkDelta = 0;
+		std::size_t walkCount = 0;
 		std::set<std::string> walkDone;
 		// Code view: the file opened last (and its line), drawn by the code panel.
 		std::string lastFile;

@@ -25,6 +25,7 @@
 #include "GUI_RedSquirrelTestsPlace.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelUiActions.h"
 
 namespace redsquirrel
 {
@@ -58,10 +59,19 @@ namespace redsquirrel
 		void EndTour();   // puts back what the tour changed (the companion's size, the theme)
 		// A script's `place` step (RedSquirrelApp --script): ask, atlas, pr, memory, home or flows to the front.
 		void ShowScriptPlace(const std::string& place);
+		// The UI actions (GUI_RedSquirrelMainWindowActions.cpp): the hub lives in the core session; a script's `do` step runs them.
+		UiActionHub& Actions() { return bridge.Session().UiActions(); }
+		std::pair<bool, std::string> RunScriptAction(const std::string& id, const std::vector<std::pair<std::string, std::string>>& arguments, bool person);
+		std::string UiStateText() { return bridge.Session().UiActions().StateText(); }
 		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); htmlCards.SetCodeFont(font); }
 
 	private:
 		void PumpEvents();
+		void RegisterUiActions();
+		std::string CurrentPlace() const;               // home, ask, code, pr, tests, flows, memory or settings
+		bool OpenPlace(const std::string& name);        // the rail's buttons and place.open
+		UiActionResult RunUiAction(const std::string& id, const Json& arguments);   // a click, as a person
+		Json UiStateJson();
 		void BuildDefaultLayout(unsigned int dockspaceId);
 		void DrawHeaderBar();
 		// The places down the left edge (Home, Ask, Code, PR, Flows, Memory, Settings); standalone only.

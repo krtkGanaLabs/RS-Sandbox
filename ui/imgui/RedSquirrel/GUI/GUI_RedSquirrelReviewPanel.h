@@ -72,6 +72,21 @@ namespace redsquirrel
 			adoViews.SetCodeFont(font);
 		}
 		bool Building() const { return !building.empty(); }
+		// ui actions: the three views, My PRs' Packet or Checks, a review's views, and the panels that follow.
+		int PrView() const { return prView; }
+		void SetPrView(int which) { prView = which; }
+		int MyPrPage() const { return myPrPage; }
+		void SetMyPrPage(int which) { myPrPage = which; }
+		int ReviewViewIndex() const { return view; }
+		void SetReviewViewIndex(int which) { view = which; }
+		const std::string& ShownBranch() const { return shown; }
+		const std::string& CheckedOutBranch() const { return lastBranch; }
+		bool ReviewBuilt(const std::string& branch) const { return reviews.count(branch) != 0; }
+		bool ChecksVisible() const { return ((prView == 1 && myPrPage == 1 && reviews.count(lastBranch) != 0) || (prView == 2 && view == 5 && reviews.count(shown) != 0)); }
+		bool PacketVisible() const { return ((prView == 1 && myPrPage == 0 && reviews.count(lastBranch) != 0) || (prView == 2 && view == 6 && reviews.count(shown) != 0)); }
+		std::string ChecksBranch() const { return (prView == 2 ? shown : lastBranch); }
+		GUI_RedSquirrelPrChecks& Checks() { return prChecks; }
+		GUI_RedSquirrelPrStudio& StudioInView() { return (prView == 2 ? reviewStudio : mineStudio); }
 		// What the review on show changes, for the Atlas's badges: its branch, files and functions.
 		struct Marks
 		{

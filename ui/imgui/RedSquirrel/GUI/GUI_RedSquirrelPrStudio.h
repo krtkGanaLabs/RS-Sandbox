@@ -26,6 +26,13 @@ namespace redsquirrel
 		// id keeps one state per place ("mine", "review"); prId is 0 for a branch without a pull request.
 		void Draw(const RedSquirrelTheme& theme, const std::string& branch, int prId);
 		void OnEvent(const Event& event);   // the pr_context answer
+		// ui actions: the flow by name, Small or Full, and a delivery (mcp, prompt_file, context_file, clipboard).
+		std::string SelectFlow(const std::string& name);
+		void SetDepth(bool full);
+		std::string DeliverNow(const std::string& how);
+		std::vector<std::string> FlowNames();
+		int FlowIndex() const { return flowIndex; }
+		bool Full() const { return depth == 1; }
 		bool HasPacket() const { return packet.is_object(); }
 		const PrFlow& Flow() const { return edit; }   // the flow on show with the person's prompts
 		// The packet as the person has it now (their prompts, their switches) in the packet schema.
@@ -46,6 +53,8 @@ namespace redsquirrel
 		ImFont* codeFont = nullptr;
 		std::vector<PrFlow> flows;
 		bool flowsLoaded = false;
+		std::string shownBranch;     // what the last Draw showed: the deliveries use it
+		int shownPr = 0;
 		int flowIndex = 0;
 		int depth = 0;               // 0 Small, 1 Full
 		PrFlow edit;                 // the picked flow with the person's changes to its prompts

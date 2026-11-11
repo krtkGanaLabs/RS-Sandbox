@@ -92,7 +92,9 @@ int main(int argc, char** argv)
 	{
 		redsquirrel::RedSquirrelUiScript::Install();
 		script.SetActions({ [&app](const std::string& place) { app.ShowScriptPlace(place); },
-			[&app](const std::string& scene) { app.ShowTourScene(scene); } });
+			[&app](const std::string& scene) { app.ShowTourScene(scene); },
+			[&app](const std::string& id, const std::vector<std::pair<std::string, std::string>>& arguments, bool person) { return app.RunScriptAction(id, arguments, person); },
+			[&app] { return app.UiStateText(); } });
 	}
 	const double scriptStarted = ImGui::GetTime();
 	// The tour: a few seconds for the repository to open, then each scene gets time to load before its picture.

@@ -266,6 +266,7 @@ namespace redsquirrel
 			LoadTrace(traceId);
 		});
 		settings.SetAppearanceFile(InUserData("ui.toml"));
+		RegisterUiActions();
 		settings.Start();
 		navigator.Start();
 	}
@@ -278,6 +279,8 @@ namespace redsquirrel
 			if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || io.MouseWheel != 0.0f || ImGui::IsAnyMouseDown() || io.InputQueueCharacters.Size > 0)
 				adoSync->NoteActivity();
 		}
+		bridge.Session().UiActions().Attach();   // from now on tool calls wait for this window
+		bridge.Session().UiActions().Pump();
 		for (const UiRequest& request : bridge.Session().TakeUiRequests())
 		{
 			if (request.action == "open_file")
@@ -955,6 +958,7 @@ namespace redsquirrel
 			return;
 		}
 		homeActive = false;
+		flowsInCentre = false;   // any other place takes the centre from Flows
 		if (place == 0)
 			chatFront = false;   // separate: the Atlas comes in front of the chat
 		if (frontPanel == 3 && place != 3)
@@ -1394,17 +1398,8 @@ namespace redsquirrel
 					ToU32(index == active ? current.Get(Token::Text) : current.Get(Token::TextMuted)), item.name);
 				if (pressed)
 				{
-					switch (index)
-					{
-					case 0: ShowPlace(4); break;
-					case 1: ShowChatView(); break;
-					case 2: ShowPlace(0); break;
-					case 3: ShowPlace(1); break;
-					case 4: ShowPlace(6); break;
-					case 5: ShowPlace(5); break;
-					case 6: ShowPlace(2); break;
-					default: settings.Open(); break;
-					}
+					static const char* const placeIds[] = { "home", "ask", "code", "pr", "tests", "flows", "memory", "settings" };
+					RunUiAction("place.open", { { "place", placeIds[index] } });   // the same path as the tool
 				}
 			}
 			drawList->AddLine(ImVec2(windowPos.x + width - 1.0f, windowPos.y), ImVec2(windowPos.x + width - 1.0f, windowPos.y + ImGui::GetWindowHeight()),
@@ -1438,7 +1433,12 @@ namespace redsquirrel
 		const ImVec2 centre(slot.x + railWidth * 0.5f, slot.y + room * 0.5f);
 		ImGui::SetCursorScreenPos(ImVec2(centre.x - diameter * 0.5f, centre.y - diameter * 0.5f));
 		if (ImGui::InvisibleButton("Activity##badge", ImVec2(diameter, diameter)))
-			activityOpen = !activityOpen;
+		{
+			if (activityOpen)
+				RunUiAction("activity.close", Json::object());
+			else
+				RunUiAction("activity.open", Json::object());
+		}
 		const bool hovered = ImGui::IsItemHovered();
 		ImDrawList* list = ImGui::GetWindowDrawList();
 		const Token tone = failed ? Token::Error : waiting ? Token::Warning : working ? Token::Accent : Token::Success;

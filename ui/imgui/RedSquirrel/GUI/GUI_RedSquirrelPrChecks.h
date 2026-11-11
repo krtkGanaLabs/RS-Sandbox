@@ -33,6 +33,11 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report, const std::string* header = nullptr,
 			const std::string* footer = nullptr);
 		bool Running() const { return running.load(); }
+		// ui actions: run, undo, redo, accept <key|#n>, hide <key|#n>; done at the next Draw, where the branch and the report are known.
+		void Ask(const std::string& operation, const std::string& argument = {}) { pending.push_back({ operation, argument }); }
+		struct Summary { bool ran = false; std::size_t found = 0; std::size_t hidden = 0; std::size_t accepted = 0; bool canUndo = false; bool canRedo = false; };
+		Summary SummaryFor(const std::string& branch) const;
+		const std::string& LastOutcome() const { return lastOutcome; }
 
 	private:
 		struct Found
@@ -68,6 +73,9 @@ namespace redsquirrel
 		std::filesystem::path root;
 		std::function<void(const std::string&, int)> openFile;
 		std::map<std::string, BranchChecks> branches;
+		std::string Perform(const std::string& operation, const std::string& argument, const std::string& branch, const nlohmann::json& report);
+		std::vector<std::pair<std::string, std::string>> pending;
+		std::string lastOutcome;
 		int level = 1;
 		bool onlyChanged = true;
 		std::string notice;

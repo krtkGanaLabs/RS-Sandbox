@@ -73,6 +73,14 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme);
 		// The suites into UserData/test-suites.json when they changed; once a second at most, also while hidden.
 		void Keep(bool now = false);
+		// ui actions: the Editor, Run, Coverage or Processes page; a run of the open suite in Sim (Real is refused).
+		static const std::vector<std::string>& PageNames();
+		void ShowPage(int which) { page = which; }
+		int Page() const { return page; }
+		bool RealMode() const { return mode == 1; }
+		std::string RunSuite();
+		std::size_t SuiteCount() const { return suites.size(); }
+		bool RunFinished() const { return hasRun && current.finished; }
 
 	private:
 		struct RunStep

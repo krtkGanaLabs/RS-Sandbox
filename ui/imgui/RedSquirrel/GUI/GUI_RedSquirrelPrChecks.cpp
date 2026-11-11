@@ -228,6 +228,69 @@ namespace redsquirrel
 		return text;
 	}
 
+	GUI_RedSquirrelPrChecks::Summary GUI_RedSquirrelPrChecks::SummaryFor(const std::string& branch) const
+	{
+		Summary summary;
+		if (const auto found = branches.find(branch); found != branches.end())
+		{
+			const BranchChecks& state = found->second;
+			summary = { state.ran, state.found.size(), state.marks.hidden.size(), state.marks.accepted.size(), !state.undo.empty(), !state.redo.empty() };
+		}
+		return summary;
+	}
+
+	// The one place a check button or a ui action does its work; the text says why nothing happened, else it is empty.
+	std::string GUI_RedSquirrelPrChecks::Perform(const std::string& operation, const std::string& argument, const std::string& branch, const Json& report)
+	{
+		BranchChecks& state = branches[branch];
+		if (!state.marksLoaded)
+			LoadMarks(state, branch);
+		if (operation == "run")
+		{
+			if (running.load() || root.empty())
+				return "The checks cannot start now";
+			Start(branch, report);
+			return {};
+		}
+		if (operation == "undo" || operation == "redo")
+		{
+			std::vector<Marks>& from = operation == "undo" ? state.undo : state.redo;
+			std::vector<Marks>& to = operation == "undo" ? state.redo : state.undo;
+			if (from.empty())
+				return "Nothing to " + operation;
+			to.push_back(state.marks);
+			state.marks = from.back();
+			from.pop_back();
+			SaveMarks(state, branch);
+			return {};
+		}
+		// accept and hide name a finding by its key or by its number (#3) in the order of the run
+		std::string key = argument;
+		if (!argument.empty() && argument.front() == '#')
+		{
+			const std::size_t number = static_cast<std::size_t>((std::max)(0, std::atoi(argument.c_str() + 1)));
+			if (number == 0 || number > state.found.size())
+				return "No finding " + argument;
+			key = state.found[number - 1].key;
+		}
+		else if (std::none_of(state.found.begin(), state.found.end(), [&key](const Found& found) { return (found.key == key); }))
+			return "No finding " + argument;
+		Marks next = state.marks;
+		if (operation == "accept")
+		{
+			if (!next.accepted.erase(key))
+				next.accepted.insert(key);
+		}
+		else
+		{
+			next.hidden.insert(key);
+			next.accepted.erase(key);
+		}
+		notice.clear();
+		Change(state, branch, next);
+		return {};
+	}
+
 	void GUI_RedSquirrelPrChecks::Draw(const RedSquirrelTheme& theme, const std::string& branch, const Json& report, const std::string* header,
 		const std::string* footer)
 	{
@@ -247,6 +310,8 @@ namespace redsquirrel
 		BranchChecks& state = branches[branch];
 		if (!state.marksLoaded)
 			LoadMarks(state, branch);
+		for (const auto& [operation, argument] : std::exchange(pending, {}))   // asked by an action (ui_do) between frames
+			lastOutcome = Perform(operation, argument, branch, report);
 		const bool busy = running.load();
 
 		// The bar: run, the level, the scope, then what the person did (undo, redo, reset hidden) and the copy.
@@ -256,7 +321,7 @@ namespace redsquirrel
 		{
 			ImGui::BeginDisabled(busy || root.empty());
 			if (ChipButton(theme, state.ran ? ICON_FA_ROTATE_RIGHT "  Re-run checks" : ICON_FA_PLAY "  Run checks"))
-				Start(branch, report);
+				Perform("run", {}, branch, report);
 			ImGui::EndDisabled();
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("The static checks on this branch's changed files, from the syntax tree: no build, nothing leaves this PC.");
@@ -314,22 +379,12 @@ namespace redsquirrel
 
 		ImGui::BeginDisabled(state.undo.empty());
 		if (ChipButton(theme, ICON_FA_ROTATE_LEFT "  Undo"))
-		{
-			state.redo.push_back(state.marks);
-			state.marks = state.undo.back();
-			state.undo.pop_back();
-			SaveMarks(state, branch);
-		}
+			Perform("undo", {}, branch, report);
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(state.redo.empty());
 		if (ChipButton(theme, ICON_FA_ROTATE_RIGHT "  Redo"))
-		{
-			state.undo.push_back(state.marks);
-			state.marks = state.redo.back();
-			state.redo.pop_back();
-			SaveMarks(state, branch);
-		}
+			Perform("redo", {}, branch, report);
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(state.marks.hidden.empty());
@@ -449,22 +504,12 @@ namespace redsquirrel
 					ImGui::PopTextWrapPos();
 					ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - buttons));
 					if (ChipButton(theme, isAccepted ? ICON_FA_CHECK "  Accepted" : "Accept"))
-					{
-						if (isAccepted)
-							next.accepted.erase(found.key);
-						else
-							next.accepted.insert(found.key);
-						changed = true;
-					}
+						Perform("accept", found.key, branch, report);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip(isAccepted ? "Click to take it back" : "You will fix it: it goes into the copy for Copilot or Claude");
 					ImGui::SameLine();
 					if (ChipButton(theme, ICON_FA_EYE_SLASH "  Hide"))
-					{
-						next.hidden.insert(found.key);
-						next.accepted.erase(found.key);
-						changed = true;
-					}
+						Perform("hide", found.key, branch, report);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Only hides it for you; Undo or Reset hidden brings it back");
 					ImGui::PopID();

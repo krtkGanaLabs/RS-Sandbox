@@ -71,6 +71,10 @@ namespace redsquirrel
 		// The dock node it opens in: the reader's place, so Settings is a page like the Atlas, not a window on top.
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
 		void OpenAt(int page) { section = page; isOpen = true; }
+		int Section() const { return section; }
+		std::string ExportSettings(const std::filesystem::path& file);   // the notice (also shown on the page)
+		std::string ImportSettings(const std::filesystem::path& file);
+		static std::filesystem::path DefaultSettingsFile();
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 

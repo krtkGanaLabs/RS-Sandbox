@@ -156,7 +156,17 @@ namespace redsquirrel
 			}
 		if (steps.empty())
 			steps.push_back(partsSection->rows.front());
+		if (walkDelta != 0)   // walkthrough.next / walkthrough.previous, and the two buttons below
+		{
+			if (walkDelta > 0)
+				walkDone.insert(steps[(std::min)(walkStep, steps.size() - 1)].name);   // Next marks the step as read
+			const int moved = static_cast<int>(walkStep) + walkDelta;
+			walkStep = static_cast<std::size_t>((std::clamp)(moved, 0, static_cast<int>(steps.size()) - 1));
+			walkDelta = 0;
+			KeepWalk();
+		}
 		walkStep = (std::min)(walkStep, steps.size() - 1);
+		walkCount = steps.size();
 		std::size_t read = 0;
 		for (const AtlasRow& step : steps)
 			read += walkDone.count(step.name);
@@ -262,21 +272,13 @@ namespace redsquirrel
 			ImGui::Spacing();
 			ImGui::BeginDisabled(walkStep == 0);
 			if (ImGui::Button(ICON_FA_ARROW_LEFT "  Previous step"))
-			{
-				--walkStep;
-				KeepWalk();
-			}
+				WalkMove(-1);
 			ImGui::EndDisabled();
 			ImGui::SameLine();
 			const bool last = walkStep + 1 >= steps.size();
 			// Next marks this step as read: going on is the usual way of saying so.
 			if (ImGui::Button(last ? ICON_FA_CIRCLE_CHECK "  Finish the tour" : "Next step  " ICON_FA_ARROW_RIGHT))
-			{
-				walkDone.insert(row.name);
-				if (!last)
-					++walkStep;
-				KeepWalk();
-			}
+				WalkMove(1);
 			if (walkStep + 1 < steps.size())   // asked again: Next may have just moved to the last step
 			{
 				ImGui::SameLine();

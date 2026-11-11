@@ -42,6 +42,9 @@ namespace redsquirrel
 		const WorkSession& Active() const;
 		// Makes one active; onSwitch runs with it, so the places show its tab group.
 		void Activate(const std::string& id);
+		std::string NewSession();   // makes one by hand and returns its id (the caller activates it)
+		void OpenChooser() { chooserRequested = true; }   // the chip's popup opens on the next DrawChip
+		bool Known(const std::string& id) const;
 		void SetOnSwitch(std::function<void(const WorkSession&)> callback) { onSwitch = std::move(callback); }
 		static Rgba Colour(int index);
 		// The header chip: a dot in the session's colour, its name and a list to switch from.
@@ -51,6 +54,7 @@ namespace redsquirrel
 		std::vector<WorkSession> sessions;
 		std::vector<std::string> manual;   // names of the sessions made by hand, kept in UserData/sessions.json
 		bool manualLoaded = false;
+		bool chooserRequested = false;
 		std::string activeId = "global";
 		std::function<void(const WorkSession&)> onSwitch;
 	};

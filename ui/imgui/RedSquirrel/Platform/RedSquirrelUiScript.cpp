@@ -334,9 +334,9 @@ namespace redsquirrel
 				error = "only expect item takes in \"window\" after what to look for";
 				return false;
 			}
-			if (step.verb != "expect text" && step.verb != "expect window" && step.verb != "expect item" && step.verb != "expect clipboard")
+			if (step.verb != "expect text" && step.verb != "expect window" && step.verb != "expect item" && step.verb != "expect clipboard" && step.verb != "expect state")
 			{
-				error = "expect text|window|item|clipboard";
+				error = "expect text|window|item|clipboard|state";
 				return false;
 			}
 			if (step.argument.empty() && step.verb != "expect clipboard")
@@ -383,6 +383,22 @@ namespace redsquirrel
 			{
 				error = "unknown key \"" + step.argument + "\" (Enter, Escape, Tab, Up, Down, Backspace)";
 				return false;
+			}
+			return true;
+		}
+		if (step.verb == "do" || step.verb == "refuse")
+		{
+			if (!need(2))
+				return false;
+			step.argument = words[1];
+			for (std::size_t at = 2; at < words.size(); ++at)
+			{
+				if (words[at].find('=') == std::string::npos || words[at].front() == '=')
+				{
+					error = "after the action id only name=value words may follow";
+					return false;
+				}
+				step.extra.push_back(words[at]);
 			}
 			return true;
 		}
@@ -543,6 +559,14 @@ namespace redsquirrel
 				shown = WindowShown(step.argument);
 			else if (step.verb == "expect item")
 				shown = FindItem(step.argument, step.window, false) != nullptr;
+			else if (step.verb == "expect state")
+			{
+				// The state as name=value words without quotes, so a script can say place=pr or ran=true.
+				std::string state = actions.uiState ? actions.uiState() : std::string();
+				state.erase(std::remove(state.begin(), state.end(), '"'), state.end());
+				std::replace(state.begin(), state.end(), ':', '=');
+				shown = (state.find(step.argument) != std::string::npos);
+			}
 			else
 			{
 				const char* clipboard = ImGui::GetClipboardText();
@@ -588,6 +612,26 @@ namespace redsquirrel
 				Finish(true, "", now);
 			return std::nullopt;
 		}
+		if (step.verb == "do" || step.verb == "refuse")
+		{
+			if (phase == 0)
+			{
+				if (!actions.doAction)
+					return (fail("the app gave the script no actions"));
+				std::vector<std::pair<std::string, std::string>> arguments;
+				for (const std::string& word : step.extra)
+					arguments.push_back({ word.substr(0, word.find('=')), word.substr(word.find('=') + 1) });
+				const auto [ok, text] = actions.doAction(step.argument, arguments, step.verb == "do");
+				if (step.verb == "do" && !ok)
+					return (fail(step.argument + ": " + text));
+				if (step.verb == "refuse" && ok)
+					return (fail(step.argument + " was not refused for an AI caller: " + text));
+				phase = 1;
+			}
+			else if (++phase > 6)   // a few frames for the screen to follow
+				Finish(true, "", now);
+			return std::nullopt;
+		}
 		if (step.verb == "dump")
 		{
 			// Everything the script can click and read in this frame: for writing scripts.
@@ -603,6 +647,8 @@ namespace redsquirrel
 					 << static_cast<int>(item.rect.Min.y) << " " << static_cast<int>(item.rect.GetWidth()) << " " << static_cast<int>(item.rect.GetHeight())
 					 << (item.disabled ? " | disabled" : "") << "\n";
 			dump << "\n# text\n" << Seen().text << "\n";
+			if (actions.uiState)
+				dump << "\n# state\n" << actions.uiState() << "\n";
 			Finish(true, "", now);
 			return std::nullopt;
 		}

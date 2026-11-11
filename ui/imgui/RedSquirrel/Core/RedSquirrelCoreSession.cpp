@@ -102,6 +102,7 @@ namespace redsquirrel
 #endif
 		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
+		AddUiActionCommands(*commands, uiActions);   // the buttons by id; the CLI has no window, so they say they need the app
 		AddSchemaCommands(*commands);   // the schemas of the files, the same as rs schema
 		AddPrContextCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root) });   // the PR packet, also for MCP
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
@@ -133,6 +134,7 @@ namespace redsquirrel
 		agentTools.push_back("test_stats");
 		agentTools.push_back("test_schema");      // to write a suite the person then imports
 #endif
+		agentTools.insert(agentTools.end(), UiActionCommandNames().begin(), UiActionCommandNames().end());   // look and navigate; changes need a person
 		agentTools.insert(agentTools.end(), UiCommandNames().begin(), UiCommandNames().end());   // show the person a file or a picture
 		agentTools.insert(agentTools.end(), AdoCommandNames().begin(), AdoCommandNames().end());   // the synced ADO copy; comments marked as data
 		agentTools.insert(agentTools.end(), LibraryCommandNames().begin(), LibraryCommandNames().end());   // specs from the libraries, as data

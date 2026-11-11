@@ -21,6 +21,9 @@ namespace redsquirrel
 	//   expect item "Draft PR description"     expect no item "##path"     expect clipboard "#1145"
 	//   screenshot ask-answer     place ask|atlas|pr|memory|home|flows     scene <tour scene>     dump
 	//   timeout 8   (seconds a step waits for its label or text; 5 by default)
+	//   do "pr.view" view=mine page=checks     runs a UI action by its id (see ui_actions), as a person
+	//   refuse "settings.export"               passes when an AI caller without approval is refused that action
+	//   expect state place=pr                  the compact state of the screen (ui_state), as name=value words, holds the text
 	class RedSquirrelUiScript
 	{
 	public:
@@ -29,6 +32,10 @@ namespace redsquirrel
 		{
 			std::function<void(const std::string& place)> showPlace;
 			std::function<void(const std::string& scene)> showScene;
+			// `do "id" name=value`: runs a UI action by id, as a person (or, for `refuse`, as an AI caller with no approval).
+			// Gives ok and the result text. uiState: the compact screen state, for `expect state`.
+			std::function<std::pair<bool, std::string>(const std::string& id, const std::vector<std::pair<std::string, std::string>>& arguments, bool person)> doAction;
+			std::function<std::string()> uiState;
 		};
 
 		bool Load(const std::filesystem::path& file, std::string& error);
@@ -59,6 +66,7 @@ namespace redsquirrel
 			std::string window;   // click/hover ... in "window"
 			bool negated = false; // expect no ...
 			double seconds = 0.0;
+			std::vector<std::string> extra;   // do / refuse: the name=value words
 		};
 		struct Outcome
 		{

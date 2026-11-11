@@ -96,6 +96,29 @@ namespace redsquirrel
 		return sessions.front();
 	}
 
+	bool GUI_RedSquirrelSessions::Known(const std::string& id) const
+	{
+		return std::any_of(sessions.begin(), sessions.end(), [&id](const WorkSession& session) { return (session.id == id); });
+	}
+
+	// A session by hand, named Investigation <n>; the chip's New session button and the session.new action.
+	std::string GUI_RedSquirrelSessions::NewSession()
+	{
+		if (!manualLoaded)
+		{
+			manual = SavedManual();
+			manualLoaded = true;
+		}
+		std::string name = "Investigation " + std::to_string(manual.size() + 1);
+		for (int number = static_cast<int>(manual.size()) + 2; std::find(manual.begin(), manual.end(), name) != manual.end(); ++number)
+			name = "Investigation " + std::to_string(number);   // never two of one name
+		manual.push_back(name);
+		UserDataStore::Instance().SetValue("sessions", "manual", manual);
+		sessions.push_back({ "manual:" + name, name, "by hand", "", 0, WorkSession::Kind::Manual,
+			1 + static_cast<int>(std::hash<std::string>{}("manual:" + name) % 6) });
+		return "manual:" + name;
+	}
+
 	void GUI_RedSquirrelSessions::Activate(const std::string& id)
 	{
 		if (id == activeId)
@@ -138,8 +161,9 @@ namespace redsquirrel
 			if (!ImGui::IsPopupOpen("##sessions"))
 				ImGui::SetTooltip("Session: %s. Each has its own tabs and history; back and forward stay inside it.", active.name.c_str());
 		}
-		if (pressed)
+		if (pressed || chooserRequested)
 			ImGui::OpenPopup("##sessions");
+		chooserRequested = false;
 		ImGui::SetNextWindowPos(ImVec2(at.x, at.y + height + theme.metrics.Scaled(4.0f)));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(12.0f), theme.metrics.Scaled(10.0f)));
 		if (ImGui::BeginPopup("##sessions"))
@@ -181,16 +205,7 @@ namespace redsquirrel
 			ImGui::Separator();
 			ImGui::Spacing();
 			if (ChipButton(theme, ICON_FA_PLUS "  New session"))
-			{
-				std::string name = "Investigation " + std::to_string(manual.size() + 1);
-				for (int number = static_cast<int>(manual.size()) + 2; std::find(manual.begin(), manual.end(), name) != manual.end(); ++number)
-					name = "Investigation " + std::to_string(number);   // never two of one name
-				manual.push_back(name);
-				UserDataStore::Instance().SetValue("sessions", "manual", manual);
-				sessions.push_back({ "manual:" + name, name, "by hand", "", 0, WorkSession::Kind::Manual,
-					1 + static_cast<int>(std::hash<std::string>{}("manual:" + name) % 6) });
-				pick = "manual:" + name;
-			}
+				pick = NewSession();
 			if (!pick.empty())
 			{
 				Activate(pick);

@@ -501,6 +501,31 @@ namespace redsquirrel
 		return run;
 	}
 
+	const std::vector<std::string>& GUI_RedSquirrelTestEditor::PageNames()
+	{
+		static const std::vector<std::string> names = { "editor", "run", "coverage", "processes" };
+		return names;
+	}
+
+	// The run bar's Run suite, for the ui action. Real runs are refused here too: only Sim runs from outside a click.
+	std::string GUI_RedSquirrelTestEditor::RunSuite()
+	{
+		if (!loaded)
+			Load();
+		if (mode == 1)
+			return "Real runs need a person at the machine: switch to Sim";
+		if (suites.empty() || suiteIndex >= static_cast<int>(suites.size()))
+			return "There is no suite to run";
+		if (hasRun && !current.finished)
+			return "A run is going";
+		std::vector<std::pair<int, int>> whole;
+		for (std::size_t testAt = 0; testAt < suites[static_cast<std::size_t>(suiteIndex)].tests.size(); ++testAt)
+			whole.push_back({ suiteIndex, static_cast<int>(testAt) });
+		StartRun(whole, "suite " + suites[static_cast<std::size_t>(suiteIndex)].name);
+		page = 1;
+		return {};
+	}
+
 	void GUI_RedSquirrelTestEditor::StartRun(const std::vector<std::pair<int, int>>& tests, const std::string& label)
 	{
 		if (mode == 1)

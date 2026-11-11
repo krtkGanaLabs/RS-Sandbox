@@ -1,0 +1,369 @@
+#include "GUI_RedSquirrelMainWindow.h"
+
+#include <algorithm>
+#include <array>
+
+#include "RedSquirrelPaths.h"
+
+// The UI actions: every important button as a tool with a stable id (RedSquirrelUiActions.h). The buttons call
+// OpenPlace / RunUiAction themselves where they can, so a click and a tool call take the same path. The
+// tools (ui_actions, ui_do, ui_state, ui_wait_for) and the script runner's `do` step reach them through the hub.
+namespace redsquirrel
+{
+	namespace
+	{
+		struct PlaceName
+		{
+			const char* name;
+			int place;   // ShowPlace's number; -1 ask, -2 settings
+		};
+		constexpr std::array<PlaceName, 8> kPlaces = { { { "home", 4 }, { "ask", -1 }, { "code", 0 }, { "pr", 1 }, { "tests", 6 }, { "flows", 5 }, { "memory", 2 }, { "settings", -2 } } };
+		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "tests", "flows", "memory", "settings" };
+		const std::vector<std::string> kSectionChoices = { "atlas", "walkthrough", "code", "survey", "wiki" };
+		// Settings pages by name; the number is the page the Settings window keeps.
+		constexpr std::array<std::pair<const char*, int>, 9> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
+			{ "appearance", 4 }, { "usage", 5 }, { "mode", 6 }, { "performance", 7 }, { "data", 8 } } };
+
+		std::string Text(const Json& arguments, const char* name)
+		{
+			return (arguments.contains(name) && arguments[name].is_string() ? arguments[name].get<std::string>() : std::string());
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		std::vector<std::string> Names(const auto& table)
+		{
+			std::vector<std::string> names;
+			for (const auto& entry : table)
+				names.push_back(entry.first);
+			return names;
+		}
+
+		int IndexOf(const std::vector<std::string>& choices, const std::string& value)
+		{
+			const auto found = std::find(choices.begin(), choices.end(), value);
+			return (found == choices.end() ? -1 : static_cast<int>(found - choices.begin()));
+		}
+	}
+
+	std::string GUI_RedSquirrelMainWindow::CurrentPlace() const
+	{
+		const bool separate = SeparateChat() && RedSquirrelCapabilities::ChatPanel();
+		if (showHome && homeActive)
+			return "home";
+		if (settings.IsOpen() && frontPanel == 3)
+			return "settings";
+		if ((frontPanel == 5 || flowsInCentre) && showFlows)
+			return "flows";
+		if (frontPanel == 6)
+			return "tests";
+		if (frontPanel == 0)
+			return (separate && chatFront ? "ask" : "code");
+		return (frontPanel == 1 ? "pr" : "memory");
+	}
+
+	// The rail's buttons and place.open.
+	bool GUI_RedSquirrelMainWindow::OpenPlace(const std::string& name)
+	{
+		if (name == "ask")
+		{
+			if (!(SeparateChat() && RedSquirrelCapabilities::ChatPanel()))
+				return false;
+			ShowChatView();
+			return true;
+		}
+		if (name == "settings")
+		{
+			settings.Open();
+			return true;
+		}
+		for (const PlaceName& place : kPlaces)
+			if (name == place.name && place.place >= 0)
+			{
+				ShowPlace(place.place);
+				return true;
+			}
+		return false;
+	}
+
+	UiActionResult GUI_RedSquirrelMainWindow::RunUiAction(const std::string& id, const Json& arguments)
+	{
+		return bridge.Session().UiActions().RunNow(id, arguments, { true, true });   // a click is a person
+	}
+
+	// A script's do (a person) and refuse (an AI caller with no approval).
+	std::pair<bool, std::string> GUI_RedSquirrelMainWindow::RunScriptAction(const std::string& id, const std::vector<std::pair<std::string, std::string>>& arguments, bool person)
+	{
+		Json given = Json::object();
+		for (const auto& [name, value] : arguments)
+			given[name] = value;
+		const UiActionResult result = bridge.Session().UiActions().RunNow(id, given, { person, person });
+		return { result.ok, result.text };
+	}
+
+	Json GUI_RedSquirrelMainWindow::UiStateJson()
+	{
+		static const char* const sectionNames[] = { "atlas", "walkthrough", "code", "survey", "wiki" };
+		const std::string place = CurrentPlace();
+		const WorkSession& session = sessions.Active();
+		Json state = { { "place", place }, { "session", { { "id", session.id }, { "name", session.name } } }, { "repository", navigator.RepositoryId() },
+			{ "branch", branch }, { "sessions", sessions.All().size() }, { "activity_open", activityOpen }, { "background_tasks", BackgroundTasks(false).size() } };
+		const int section = (std::clamp)(atlas.CurrentSection(), 0, 4);
+		if (place == "code")
+			state["code"] = { { "section", sectionNames[section] }, { "tabs", atlas.TabCount() }, { "page", atlas.CurrentPageKey() },
+				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() } };
+		if (place == "pr")
+		{
+			static const char* const views[] = { "home", "mine", "reviews" };
+			static const char* const reviewViews[] = { "review", "diff", "agent_page", "merge", "board", "checks", "packet" };
+			const int view = (std::clamp)(reviewPanel.PrView(), 0, 2);
+			Json pr = { { "view", views[view] }, { "checked_out", reviewPanel.CheckedOutBranch() }, { "reviewing", reviewPanel.ShownBranch() } };
+			if (view == 1)
+				pr["page"] = reviewPanel.MyPrPage() == 1 ? "checks" : "packet";
+			else if (view == 2)
+				pr["page"] = reviewViews[(std::clamp)(reviewPanel.ReviewViewIndex(), 0, 6)];
+			const GUI_RedSquirrelPrChecks::Summary checks = reviewPanel.Checks().SummaryFor(reviewPanel.ChecksBranch());
+			pr["checks"] = { { "ran", checks.ran }, { "findings", checks.found }, { "hidden", checks.hidden }, { "accepted", checks.accepted } };
+			if (reviewPanel.PacketVisible())
+			{
+				GUI_RedSquirrelPrStudio& studio = reviewPanel.StudioInView();
+				const std::vector<std::string> flows = studio.FlowNames();
+				pr["packet"] = { { "flow", studio.FlowIndex() < static_cast<int>(flows.size()) ? flows[static_cast<std::size_t>(studio.FlowIndex())] : std::string() },
+					{ "depth", studio.Full() ? "full" : "small" }, { "has_packet", studio.HasPacket() } };
+			}
+			state["pr"] = pr;
+		}
+		if (place == "tests")
+		{
+			static const char* const tabs[] = { "static", "integration", "reports" };
+			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 2)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
+				{ "reports", testsPlace.ReportCount() } };
+			if (testsPlace.Tab() == 1)
+				tests["integration"] = { { "page", GUI_RedSquirrelTestEditor::PageNames()[static_cast<std::size_t>((std::clamp)(testsPlace.Editor().Page(), 0, 3))] },
+					{ "mode", testsPlace.Editor().RealMode() ? "real" : "sim" }, { "suites", testsPlace.Editor().SuiteCount() }, { "run_finished", testsPlace.Editor().RunFinished() } };
+			state["tests"] = tests;
+		}
+		if (place == "settings")
+			for (const auto& [name, number] : kSettingsPages)
+				if (number == settings.Section())
+					state["settings"] = { { "page", name } };
+		return state;
+	}
+
+	void GUI_RedSquirrelMainWindow::RegisterUiActions()
+	{
+		UiActionHub& hub = bridge.Session().UiActions();
+		hub.SetStateProvider([this] { return UiStateJson(); });
+		const auto argument = [](const char* name, const char* type, bool required, std::vector<std::string> choices = {}) { return UiActionArgument{ name, type, required, std::move(choices) }; };
+		const auto done = [](std::string text) { return UiActionResult::Done(std::move(text)); };
+		const auto no = [](std::string text) { return UiActionResult::Failed(std::move(text)); };
+		const auto inPlace = [this](const char* place) { return [this, place] { return (CurrentPlace() == place); }; };
+
+		hub.Register({ "place.open", "Open a place", "Bring a place of the app to the front.", { argument("place", "choice", true, kPlaceChoices) }, UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string place = Text(arguments, "place");
+				return (OpenPlace(place) ? done("Opened " + place) : no(place + " is not available in this window"));
+			} });
+		hub.Register({ "session.switch", "Switch session", "Switch to a work session by its id or name (see ui_state).", { argument("session", "text", true) },
+			UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string wanted = Text(arguments, "session");
+				for (const WorkSession& session : sessions.All())
+					if (session.id == wanted || Lower(session.name) == Lower(wanted))
+					{
+						const std::string id = session.id;
+						sessions.Activate(id);
+						return done("Switched to " + id);
+					}
+				return no("No session " + wanted);
+			} });
+		hub.Register({ "session.new", "New session", "Start a session by hand and switch to it.", {}, UiActionClass::Navigate, {},
+			[this, done](const Json&)
+			{
+				const std::string id = sessions.NewSession();
+				sessions.Activate(id);
+				return done("Started " + id);
+			} });
+		hub.Register({ "session.chooser", "Session list", "Open the session chip's list.", {}, UiActionClass::Navigate, {},
+			[this, done](const Json&) { sessions.OpenChooser(); return done("Opened the session list"); } });
+		hub.Register({ "activity.open", "Open Activity", "Open the Activity drawer: running and finished background work.", {}, UiActionClass::Navigate, {},
+			[this, done](const Json&) { activityOpen = true; return done("Activity is open"); } });
+		hub.Register({ "activity.close", "Close Activity", "Close the Activity drawer.", {}, UiActionClass::Navigate, [this] { return activityOpen; },
+			[this, done](const Json&) { activityOpen = false; return done("Activity is closed"); } });
+		hub.Register({ "ask.context_panel", "Ask context panel", "Show or fold the context panel beside the chat.", { argument("state", "choice", true, { "on", "off" }) },
+			UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				if (!OpenPlace("ask"))
+					return no("The Ask view is not available in this window");
+				RedSquirrelCapabilities::SetSetting("ask_context_panel", Text(arguments, "state"));
+				return done("The context panel is " + Text(arguments, "state"));
+			} });
+
+		hub.Register({ "code.section", "Code section", "Show a section of the Code place.", { argument("section", "choice", true, kSectionChoices) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				ShowPlace(0);
+				atlas.ShowSection(IndexOf(kSectionChoices, Text(arguments, "section")));
+				return done("Code shows " + Text(arguments, "section"));
+			} });
+		hub.Register({ "atlas.open", "Open in the Atlas", "Open a function, class, file or module page of the Atlas by name.", { argument("name", "text", true) },
+			UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				ShowPlace(0);
+				atlas.ShowSection(GUI_RedSquirrelAtlas::SectionAtlas);
+				atlas.OpenName(Text(arguments, "name"));
+				return done("Opened " + Text(arguments, "name"));
+			} });
+		hub.Register({ "walkthrough.next", "Walkthrough: next step", "Mark the step as read and go to the next one.", {}, UiActionClass::Navigate,
+			[this] { return (CurrentPlace() == "code" && atlas.CurrentSection() == GUI_RedSquirrelAtlas::SectionWalkthrough); },
+			[this, done](const Json&) { atlas.WalkMove(1); return done("Next step"); } });
+		hub.Register({ "walkthrough.previous", "Walkthrough: previous step", "Go back one step.", {}, UiActionClass::Navigate,
+			[this] { return (CurrentPlace() == "code" && atlas.CurrentSection() == GUI_RedSquirrelAtlas::SectionWalkthrough); },
+			[this, done](const Json&) { atlas.WalkMove(-1); return done("Previous step"); } });
+
+		hub.Register({ "pr.view", "PR view", "Show Home, My PRs or Reviews in the PR place; page: packet or checks (My PRs), review, diff, checks or packet (Reviews).",
+			{ argument("view", "choice", true, { "home", "mine", "reviews" }), argument("page", "choice", false, { "packet", "checks", "review", "diff" }) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				ShowPlace(1);
+				const std::string view = Text(arguments, "view");
+				const std::string page = Text(arguments, "page");
+				reviewPanel.SetPrView(view == "mine" ? 1 : view == "reviews" ? 2 : 0);
+				if (view == "mine" && !page.empty())
+					reviewPanel.SetMyPrPage(page == "checks" ? 1 : 0);
+				else if (view == "reviews" && !page.empty())
+					reviewPanel.SetReviewViewIndex(page == "diff" ? 1 : page == "checks" ? 5 : page == "packet" ? 6 : 0);
+				return done("PR shows " + view + (page.empty() ? "" : " / " + page));
+			} });
+		hub.Register({ "pr.review_branch", "Review a branch", "Build (or show) the review of a branch in Reviews.", { argument("branch", "text", true) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				ShowPlace(1);
+				reviewPanel.SetPrView(2);
+				reviewPanel.Review(Text(arguments, "branch"));
+				return done("Reviewing " + Text(arguments, "branch"));
+			} });
+		const auto checksShown = [this] { return (CurrentPlace() == "pr" && reviewPanel.ChecksVisible()); };
+		hub.Register({ "pr.run_checks", "Run PR checks", "Run the static checks on the lines the branch changed (the Checks page of My PRs or a review).", {},
+			UiActionClass::Navigate, checksShown,
+			[this, done](const Json&) { reviewPanel.Checks().Ask("run"); return done("The checks start at the next frame"); } });
+		hub.Register({ "pr.check.accept", "Accept a finding", "Accept (or take back) a finding by its number #n or key: it goes into the copy for Copilot or Claude.",
+			{ argument("id", "text", true) }, UiActionClass::Change, checksShown,
+			[this, done](const Json& arguments) { reviewPanel.Checks().Ask("accept", Text(arguments, "id")); return done("Accepted " + Text(arguments, "id")); } });
+		hub.Register({ "pr.check.hide", "Hide a finding", "Hide a finding by its number #n or key, for you only.", { argument("id", "text", true) }, UiActionClass::Change, checksShown,
+			[this, done](const Json& arguments) { reviewPanel.Checks().Ask("hide", Text(arguments, "id")); return done("Hid " + Text(arguments, "id")); } });
+		hub.Register({ "pr.undo", "Undo a mark", "Undo the last accept or hide on the Checks page.", {}, UiActionClass::Change, checksShown,
+			[this, done](const Json&) { reviewPanel.Checks().Ask("undo"); return done("Undo"); } });
+		hub.Register({ "pr.redo", "Redo a mark", "Redo the last undone accept or hide.", {}, UiActionClass::Change, checksShown,
+			[this, done](const Json&) { reviewPanel.Checks().Ask("redo"); return done("Redo"); } });
+
+		const auto packetShown = [this] { return (CurrentPlace() == "pr" && reviewPanel.PacketVisible()); };
+		hub.Register({ "packet.flow", "Packet flow", "Pick the packet flow by name (Review, Self-review, Describe, Test plan, Risk check, ...).", { argument("name", "text", true) },
+			UiActionClass::Navigate, packetShown,
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = reviewPanel.StudioInView().SelectFlow(Text(arguments, "name"));
+				return (problem.empty() ? done("Flow " + Text(arguments, "name")) : no(problem));
+			} });
+		hub.Register({ "packet.depth", "Packet depth", "Gather Small or Full context.", { argument("depth", "choice", true, { "small", "full" }) }, UiActionClass::Navigate, packetShown,
+			[this, done](const Json& arguments) { reviewPanel.StudioInView().SetDepth(Text(arguments, "depth") == "full"); return done("Depth " + Text(arguments, "depth")); } });
+		hub.Register({ "packet.deliver", "Deliver the packet", "Hand the packet over: show the MCP call, write the prompt file or the context file, or copy it.",
+			{ argument("how", "choice", true, { "mcp", "prompt_file", "context_file", "clipboard" }) }, UiActionClass::Change, packetShown,
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = reviewPanel.StudioInView().DeliverNow(Text(arguments, "how"));
+				return (problem.empty() ? done("Delivered by " + Text(arguments, "how")) : no(problem));
+			} });
+
+		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration or Reports in the Tests place.", { argument("tab", "choice", true, { "static", "integration", "reports" }) },
+			UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(Text(arguments, "tab") == "integration" ? 1 : Text(arguments, "tab") == "reports" ? 2 : 0);
+				return done("Tests shows " + Text(arguments, "tab"));
+			} });
+		hub.Register({ "tests.integration.page", "Integration page", "Show the Editor, Run, Coverage or Processes page of the Integration tab.",
+			{ argument("page", "choice", true, GUI_RedSquirrelTestEditor::PageNames()) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(1);
+				testsPlace.Editor().ShowPage(IndexOf(GUI_RedSquirrelTestEditor::PageNames(), Text(arguments, "page")));
+				return done("Integration shows " + Text(arguments, "page"));
+			} });
+		hub.Register({ "tests.static.run", "Run static checks", "Run the static checks over the repository, the branch's changes or a path, at a level 0 to 3.",
+			{ argument("scope", "choice", false, { "repository", "branch", "path" }), argument("level", "int", false) }, UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				ShowPlace(6);
+				const std::string scope = Text(arguments, "scope");
+				const int level = arguments.contains("level") && arguments["level"].is_number_integer() ? arguments["level"].get<int>() : 1;
+				const std::string problem = testsPlace.RunStatic(scope == "branch" ? 1 : scope == "path" ? 2 : 0, (std::clamp)(level, 0, 3));
+				return (problem.empty() ? done("The static checks started") : no(problem));
+			} });
+		hub.Register({ "tests.static.export", "Export static report", "Write the shown static run as a report: html, md, sarif, junit, csv or json.",
+			{ argument("format", "choice", true, { "html", "md", "sarif", "junit", "csv", "json" }) }, UiActionClass::Change, [this] { return testsPlace.HasRun(); },
+			[this, done, no](const Json& arguments)
+			{
+				const std::string notice = testsPlace.ExportShown(Text(arguments, "format"));
+				return (notice.rfind("Saved", 0) == 0 ? done(notice) : no(notice));
+			} });
+		hub.Register({ "tests.report.import", "Import a report", "Import a static report or packet JSON from a path into the Reports tab.", { argument("path", "text", true) },
+			UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(2);
+				const std::string notice = testsPlace.ImportReport(Text(arguments, "path"));
+				return (notice.rfind("Imported", 0) == 0 ? done(notice) : no(notice));
+			} });
+		hub.Register({ "tests.integration.run", "Run integration tests (Sim)", "Run the open suite of the Integration tab in the simulator. Real runs are refused.", {},
+			UiActionClass::Navigate, {},
+			[this, done, no](const Json&)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(1);
+				const std::string problem = testsPlace.Editor().RunSuite();
+				return (problem.empty() ? done("The suite runs in Sim") : no(problem));
+			} });
+
+		hub.Register({ "settings.open", "Open a Settings page", "Open Settings at a page.", { argument("page", "choice", true, Names(kSettingsPages)) }, UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string page = Text(arguments, "page");
+				for (const auto& [name, number] : kSettingsPages)
+					if (page == name)
+					{
+						if ((number == 0 || number == 2) && !RedSquirrelCapabilities::ModelSettings())
+							return no("The model pages are not listed in Offline mode");
+						settings.OpenAt(number);
+						return done("Settings shows " + page);
+					}
+				return no("No page " + page);
+			} });
+		hub.Register({ "settings.export", "Export settings", "Write every setting (no key or token) as a JSON file; the default is Exports/settings.json in the data folder.",
+			{ argument("path", "text", false) }, UiActionClass::Change, {},
+			[this, done](const Json& arguments)
+			{
+				const std::string path = Text(arguments, "path");
+				return done(settings.ExportSettings(path.empty() ? GUI_RedSquirrelSettings::DefaultSettingsFile() : FromUtf8(path)));
+			} });
+		hub.Register({ "settings.import", "Import settings", "Read settings from a JSON file; the default is Exports/settings.json in the data folder.",
+			{ argument("path", "text", false) }, UiActionClass::Change, {},
+			[this, done](const Json& arguments)
+			{
+				const std::string path = Text(arguments, "path");
+				return done(settings.ImportSettings(path.empty() ? GUI_RedSquirrelSettings::DefaultSettingsFile() : FromUtf8(path)));
+			} });
+		(void)inPlace;
+	}
+}

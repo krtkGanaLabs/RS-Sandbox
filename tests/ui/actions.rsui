@@ -1,0 +1,40 @@
+# The UI action registry: every action is listed in the screen state with its id, and an AI caller without an approval
+# is refused every change and approve action (it may still look and navigate). The buttons and `do` take the same path.
+#   RedSquirrelApp.exe --script tests\ui\actions.rsui --shots out\ui-shots-actions
+timeout 20
+wait 2
+do "place.open" place=pr
+expect state place=pr
+expect state place.open
+expect state session.switch
+expect state session.new
+expect state activity.open
+expect state code.section
+expect state atlas.open
+expect state pr.view
+expect state pr.review_branch
+expect state tests.tab
+expect state tests.static.run
+expect state tests.report.import
+expect state tests.integration.run
+expect state settings.open
+expect state settings.export
+expect state settings.import
+
+# Changes are refused for an AI caller with no approval, and nothing was written.
+refuse "settings.export"
+refuse "settings.import"
+refuse "tests.report.import" path=/tmp/none.json
+refuse "ask.context_panel" state=off
+do "ui.list"
+
+# A navigation by id moves the screen like the button does.
+do "session.new"
+expect state name=Investigation
+do "session.switch" session=global
+expect state id=global
+do "place.open" place=tests
+do "tests.tab" tab=reports
+expect state tab=reports
+do "place.open" place=home
+expect state place=home

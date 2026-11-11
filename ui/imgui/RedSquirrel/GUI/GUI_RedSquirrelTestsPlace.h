@@ -44,6 +44,15 @@ namespace redsquirrel
 		std::filesystem::path ReportsFolder() const;
 		// The Integration editor's suites into UserData now (at exit), not at the next once-a-second keep.
 		void KeepEdits() { testEditor.Keep(true); }
+		// ui actions. Tabs: static, integration, reports.
+		int Tab() const { return tab; }
+		void SetTab(int which) { tab = which; focusNext = true; }
+		GUI_RedSquirrelTestEditor& Editor() { return testEditor; }
+		std::string RunStatic(int scopeIndex, int levelIndex);   // the Run the checks button; empty when started, else why not
+		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
+		std::string ImportReport(const std::string& path);        // the Reports tab's Import
+		bool HasRun() const { return shown != nullptr; }
+		std::size_t ReportCount() const { return reportIndex.size(); }
 
 	private:
 		void DrawStatic(const RedSquirrelTheme& theme);
@@ -55,6 +64,7 @@ namespace redsquirrel
 		void Start();
 		void Join();
 		void Export(const StaticRun& run, const std::string& format);
+		void SetLevel(int index);
 
 		std::string repoName;
 		std::filesystem::path root;

@@ -11,6 +11,7 @@
 #include "RSCore.h"
 #include "RedSquirrelQuickModel.h"
 #include "RedSquirrelUiCommands.h"
+#include "RedSquirrelUiActions.h"
 #include "RedSquirrelRemoteTools.h"
 #include "RedSquirrelChatService.h"
 #include "RedSquirrelCodeCommands.h"
@@ -49,6 +50,7 @@ namespace redsquirrel
 		const CommandRegistry& Commands() const { return *commands; }
 		// What commands asked the window to show since the last frame. UI thread.
 		std::vector<UiRequest> TakeUiRequests() { return uiRequests->TakeAll(); }
+		UiActionHub& UiActions() { return *uiActions; }   // every important button as an action, by id
 		std::vector<FlowEntry> Flows() const { return flows->List(); }
 		const FlowLibrary& FlowFiles() const { return *flows; }   // load, save and the node types, for the flow editor
 
@@ -104,6 +106,7 @@ namespace redsquirrel
 		std::vector<std::shared_ptr<McpClient>> remoteClients;   // other MCP servers, behind their tiers
 		std::shared_ptr<ActivityLog> activity;                   // commands, runs and decisions
 		std::shared_ptr<UiRequestQueue> uiRequests = std::make_shared<UiRequestQueue>();
+		std::shared_ptr<UiActionHub> uiActions = std::make_shared<UiActionHub>();
 		std::shared_ptr<QuickModelHolder> quickModel = std::make_shared<QuickModelHolder>();   // read by flows too
 		std::unique_ptr<FlowRegistry> registry;
 		std::unique_ptr<FlowLibrary> flows;

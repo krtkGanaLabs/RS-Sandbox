@@ -107,6 +107,52 @@ namespace redsquirrel
 		Start();
 	}
 
+	void GUI_RedSquirrelTestsPlace::SetLevel(int index)
+	{
+		level = index;
+		enabled.clear();
+		for (const std::string& id : StaticChecksUpTo(level))
+			enabled.insert(id);
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::RunStatic(int scopeIndex, int levelIndex)
+	{
+		if (running.load())
+			return "The checks are running already";
+		if (root.empty())
+			return "No repository is open";
+		scope = scopeIndex;
+		if (scope == 2 && scopePath.empty())
+			return "The Path scope needs a folder or file in the app first";
+		tab = 0;
+		focusNext = true;
+		SetLevel(levelIndex);
+		Start();
+		return {};
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::ExportShown(const std::string& format)
+	{
+		if (!shown)
+			return "Run the static checks first: there is nothing to export";
+		Export(*shown, format);
+		return notice;
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::ImportReport(const std::string& path)
+	{
+		importPath = path;
+		std::string error;
+		const std::filesystem::path imported = ImportReportFile(FromUtf8(path), ReportsFolder(), repoName, Stamp(), error);
+		reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + ": newest below.";
+		reportsNoticeWarns = imported.empty();
+		if (!imported.empty())
+			importEdited = false;
+		reportsListing.clear();
+		reportsReadAt = -100.0;
+		return reportsNotice;
+	}
+
 	std::string GUI_RedSquirrelTestsPlace::Progress() const
 	{
 		return "Static checks · " + std::to_string(done.load()) + " of " + std::to_string(total.load()) + " files";
@@ -265,11 +311,7 @@ namespace redsquirrel
 			SectionTitle(theme, "Level");
 			static const char* const levels[] = { "L0 Essentials", "L1 Team", "L2 Style", "L3 All" };
 			if (SegmentedControl(theme, "##level", levels, 4, &level, sideWidth - theme.metrics.Scaled(12.0f)))
-			{
-				enabled.clear();
-				for (const std::string& id : StaticChecksUpTo(level))
-					enabled.insert(id);
-			}
+				SetLevel(level);
 			ImGui::Spacing();
 			const bool busy = running.load();
 			if (busy)
@@ -565,17 +607,10 @@ namespace redsquirrel
 		ImGui::BeginDisabled(importPath.empty());
 		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import"))
 		{
-			std::string error;
 			std::string path = importPath;
 			if (path.size() > 1 && path.front() == '"' && path.back() == '"')
 				path = path.substr(1, path.size() - 2);   // pasted from Explorer's Copy as path
-			const std::filesystem::path imported = ImportReportFile(FromUtf8(path), ReportsFolder(), repoName, Stamp(), error);
-			reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + ": newest below.";
-			reportsNoticeWarns = imported.empty();
-			if (!imported.empty())
-				importEdited = false;
-			reportsListing.clear();
-			reportsReadAt = -100.0;
+			ImportReport(path);
 		}
 		ImGui::EndDisabled();
 		if (!reportsNotice.empty())

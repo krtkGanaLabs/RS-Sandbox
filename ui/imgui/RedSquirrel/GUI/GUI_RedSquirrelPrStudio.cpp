@@ -177,8 +177,60 @@ namespace redsquirrel
 			notice += problem.empty() ? "\nAdded to .git/info/exclude, so git does not list it." : "\n" + problem;
 	}
 
+	std::string GUI_RedSquirrelPrStudio::SelectFlow(const std::string& name)
+	{
+		if (!flowsLoaded)
+			LoadFlows();
+		for (std::size_t at = 0; at < flows.size(); ++at)
+			if (flows[at].name.size() == name.size() && std::equal(name.begin(), name.end(), flows[at].name.begin(), [](char left, char right) { return (std::tolower(static_cast<unsigned char>(left)) == std::tolower(static_cast<unsigned char>(right))); }))
+			{
+				flowIndex = static_cast<int>(at);
+				return {};
+			}
+		return "No flow called " + name;
+	}
+
+	void GUI_RedSquirrelPrStudio::SetDepth(bool full)
+	{
+		depth = full ? 1 : 0;
+		requestedKey.clear();
+	}
+
+	// The four deliveries, for the buttons and for the ui action alike.
+	std::string GUI_RedSquirrelPrStudio::DeliverNow(const std::string& how)
+	{
+		if (!packet.is_object())
+			return "There is no packet to deliver yet";
+		if (how == "mcp")
+			showMcp = !showMcp;
+		else if (how == "prompt_file")
+			Deliver(shownBranch, shownPr, true, false);
+		else if (how == "context_file")
+			Deliver(shownBranch, shownPr, false, true);
+		else if (how == "clipboard")
+		{
+			ImGui::SetClipboardText(PacketTextNow().c_str());
+			notice = "Copied the packet to the clipboard.";
+		}
+		else
+			return "Unknown delivery " + how;
+		return {};
+	}
+
+	std::vector<std::string> GUI_RedSquirrelPrStudio::FlowNames()
+	{
+		if (!flowsLoaded)
+			LoadFlows();
+		std::vector<std::string> names;
+		for (const PrFlow& flow : flows)
+			names.push_back(flow.name);
+		return names;
+	}
+
 	void GUI_RedSquirrelPrStudio::Draw(const RedSquirrelTheme& theme, const std::string& branch, int prId)
 	{
+		shownBranch = branch;
+		shownPr = prId;
 		if (!flowsLoaded)
 			LoadFlows();
 		DrawFlowPicker(theme);
@@ -218,8 +270,9 @@ namespace redsquirrel
 		ImGui::TextDisabled("Depth");
 		ImGui::SameLine();
 		static const char* const depths[] = { "Small", "Full" };
-		if (SegmentedControl(theme, "##prDepth", depths, 2, &depth, theme.metrics.Scaled(180.0f)))
-			requestedKey.clear();
+		int pickedDepth = depth;
+		if (SegmentedControl(theme, "##prDepth", depths, 2, &pickedDepth, theme.metrics.Scaled(180.0f)))
+			SetDepth(pickedDepth == 1);
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
 		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export flow"))
 		{
@@ -328,19 +381,16 @@ namespace redsquirrel
 			ImGui::Spacing();
 			TextDisabledWrapped("All four carry the same text: the cards that are switched on, between the prompts.");
 			if (ChipButton(theme, ICON_FA_PLUG "  MCP"))
-				showMcp = !showMcp;
+				DeliverNow("mcp");
 			ImGui::SameLine();
 			if (ChipButton(theme, ICON_FA_FILE_CODE "  Prompt file"))
-				Deliver(branch, prId, true, false);
+				DeliverNow("prompt_file");
 			ImGui::SameLine();
 			if (ChipButton(theme, ICON_FA_FILE_LINES "  Context file"))
-				Deliver(branch, prId, false, true);
+				DeliverNow("context_file");
 			ImGui::SameLine();
 			if (ChipButton(theme, ICON_FA_CLIPBOARD "  Clipboard"))
-			{
-				ImGui::SetClipboardText(PacketTextNow().c_str());
-				notice = "Copied the packet to the clipboard.";
-			}
+				DeliverNow("clipboard");
 			const std::string id = packet.value("id", PacketId(prId, branch));
 			ImGui::TextDisabled("Prompt file: %s   ·   Context file: %s", PromptFileRelPath(id).c_str(), ContextFileRelPath(id).c_str());
 			if (showMcp)

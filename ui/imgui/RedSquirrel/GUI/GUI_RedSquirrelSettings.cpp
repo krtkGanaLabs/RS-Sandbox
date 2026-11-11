@@ -655,44 +655,60 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(-1.0f);
 		ImGui::InputTextWithHint("##settingsFile", "the full path of a settings JSON", settingsFile.data(), settingsFile.size());
 		const std::filesystem::path file = FromUtf8(settingsFile.data());
-		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export settings") && RSCore::Instance().IsRunning())
-		{
-			const std::time_t now = std::time(nullptr);
-			std::tm local{};
-#ifdef _WIN32
-			localtime_s(&local, &now);
-#else
-			localtime_r(&now, &local);
-#endif
-			char stamp[32];
-			std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
-			std::string error;
-			const bool written = WriteFileAtomic(file, ExportSettingsDocument(RSCore::Instance().AppConfig(), stamp).dump(1, '\t'), error, false);
-			dataNotice = written ? "Exported the settings to " + ToUtf8(file) : error;
-			dataNoticeWarns = !written;
-		}
+		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export settings"))
+			ExportSettings(file);
 		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import settings") && RSCore::Instance().IsRunning())
-		{
-			const std::optional<Json> document = ReadJsonWithBackup(file);
-			if (!document)
-			{
-				dataNotice = "Cannot read " + ToUtf8(file) + " as JSON.";
-				dataNoticeWarns = true;
-			}
-			else
-			{
-				int applied = 0;
-				const std::vector<std::string> problems = ImportSettingsDocument(RSCore::Instance().AppConfig(), *document, applied);
-				RedSquirrelCapabilities::Load();
-				bridge.ApplyModelMode();
-				dataNotice = "Imported " + std::to_string(applied) + " settings from " + ToUtf8(file.filename()) + (problems.empty() ? "." : "; not taken: " + problems.front()
-					+ (problems.size() > 1 ? " (and " + std::to_string(problems.size() - 1) + " more)" : ""));
-				dataNoticeWarns = !problems.empty();
-			}
-		}
+		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import settings"))
+			ImportSettings(file);
 		if (!dataNotice.empty())
 			TextColoredWrapped(ToVec4(theme.Get(dataNoticeWarns ? Token::Warning : Token::Success)), "%s", dataNotice.c_str());
+	}
+
+	// The Your data page's two buttons and the settings.export / settings.import actions. No key or token is in the file.
+	std::string GUI_RedSquirrelSettings::ExportSettings(const std::filesystem::path& file)
+	{
+		if (!RSCore::Instance().IsRunning())
+			return "The core is not running";
+		const std::time_t now = std::time(nullptr);
+		std::tm local{};
+#ifdef _WIN32
+		localtime_s(&local, &now);
+#else
+		localtime_r(&now, &local);
+#endif
+		char stamp[32];
+		std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
+		std::string error;
+		const bool written = WriteFileAtomic(file, ExportSettingsDocument(RSCore::Instance().AppConfig(), stamp).dump(1, '\t'), error, false);
+		dataNotice = written ? "Exported the settings to " + ToUtf8(file) : error;
+		dataNoticeWarns = !written;
+		return dataNotice;
+	}
+
+	std::string GUI_RedSquirrelSettings::ImportSettings(const std::filesystem::path& file)
+	{
+		if (!RSCore::Instance().IsRunning())
+			return "The core is not running";
+		const std::optional<Json> document = ReadJsonWithBackup(file);
+		if (!document)
+		{
+			dataNotice = "Cannot read " + ToUtf8(file) + " as JSON.";
+			dataNoticeWarns = true;
+			return dataNotice;
+		}
+		int applied = 0;
+		const std::vector<std::string> problems = ImportSettingsDocument(RSCore::Instance().AppConfig(), *document, applied);
+		RedSquirrelCapabilities::Load();
+		bridge.ApplyModelMode();
+		dataNotice = "Imported " + std::to_string(applied) + " settings from " + ToUtf8(file.filename()) + (problems.empty() ? "." : "; not taken: " + problems.front()
+			+ (problems.size() > 1 ? " (and " + std::to_string(problems.size() - 1) + " more)" : ""));
+		dataNoticeWarns = !problems.empty();
+		return dataNotice;
+	}
+
+	std::filesystem::path GUI_RedSquirrelSettings::DefaultSettingsFile()
+	{
+		return (DefaultDataFolder() / "Exports" / "settings.json");
 	}
 
 	void GUI_RedSquirrelSettings::DrawPerformance(const RedSquirrelTheme& theme)

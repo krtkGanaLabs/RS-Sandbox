@@ -1,0 +1,203 @@
+# The whole app, place by place and sub-view by sub-view, driven by action ids (`do`), one screenshot each. The line
+# above every screenshot says in one line what the panel shows: tools/ui_gallery.py turns them into gallery.html.
+#   RedSquirrelApp.exe --script tests\ui\tour.rsui --shots out\ui-shots-tour
+# Needs a repository open on a branch with changes (the PR pages), offline. The last steps switch to Connected for two pages.
+timeout 15
+wait 3
+
+# Home: repositories, search and where you left off.
+do "place.open" place=home
+expect state place=home
+screenshot "01-home"
+
+# Ask with the context panel open on the right: what the next question will be sent with.
+do "place.open" place=ask
+do "ask.context_panel" state=on
+expect state place=ask
+wait 1
+screenshot "02-ask-context"
+
+# Code, Atlas section: the repository's overview page with its parts.
+do "code.section" section=atlas
+expect state section=atlas
+screenshot "03-code-atlas"
+
+# Code, Walkthrough section: the main parts as a reading path, the first step open.
+do "code.section" section=walkthrough
+expect text "A first tour"
+screenshot "04-code-walkthrough"
+
+# Code, Walkthrough one step back: the previous main part of the repository is open, with Previous step and Next step below it.
+do "walkthrough.previous"
+wait 1
+screenshot "05-code-walkthrough-previous"
+
+# Code, Code view section: the file opened last as code, with its path.
+do "code.section" section=code
+expect state section=code
+screenshot "06-code-view"
+
+# Code, Survey section: the newest whole-repository static run, summed up.
+do "code.section" section=survey
+expect state section=survey
+screenshot "07-code-survey"
+
+# Code, Wiki section: the repository's docs as pages.
+do "code.section" section=wiki
+expect state section=wiki
+screenshot "08-code-wiki"
+
+# PR Home: pull requests and branches in lanes, with the sync state.
+do "pr.view" view=home
+expect state view=home
+screenshot "09-pr-home"
+
+# PR, My PRs, Packet: the checked-out branch's packet, built first (diff, both sides of each function, callers).
+do "pr.view" view=mine page=packet
+do "pr.review_branch" branch=feature/backend-timing-log
+do "pr.view" view=mine page=packet
+timeout 60
+expect text "Deliver"
+timeout 15
+do "packet.flow" name=Describe
+wait 2
+screenshot "10-pr-mine-packet"
+
+# PR, My PRs, Packet at Full depth: the call sites, callee bodies and tests are gathered too, so the token meter grows.
+do "packet.depth" depth=full
+wait 3
+screenshot "11-pr-mine-packet-full"
+do "packet.depth" depth=small
+
+# PR, My PRs, Checks: the static checks on the lines the branch changed, before the first run.
+do "pr.view" view=mine page=checks
+expect state page=checks
+screenshot "12-pr-mine-checks-before"
+
+# PR, My PRs, Checks after the run: findings grouped by rule, each with Accept and Hide.
+do "pr.run_checks"
+timeout 60
+expect state ran=true
+timeout 15
+wait 1
+screenshot "13-pr-mine-checks"
+
+# PR, Reviews: the review of a branch built from its diff, one function at a time.
+do "pr.view" view=reviews page=review
+do "pr.review_branch" branch=feature/backend-timing-log
+wait 2
+screenshot "14-pr-reviews"
+
+# PR, Reviews, Checks view: the same static checks inside a review.
+do "pr.view" view=reviews page=checks
+wait 1
+screenshot "15-pr-reviews-checks"
+
+# PR, Reviews, Packet view: the packet flows for the pull request on show, with the four deliveries.
+do "pr.view" view=reviews page=packet
+wait 2
+screenshot "16-pr-reviews-packet"
+
+# Tests, Static: scope, level and the checks on the left, the run's findings and the export formats on the right.
+do "tests.tab" tab=static
+screenshot "17-tests-static"
+
+# Tests, Static after a run over the repository at level L1: tiles, findings by rule and the export chips.
+do "tests.static.run" scope=repository level=1
+timeout 90
+expect text "findings"
+timeout 15
+screenshot "18-tests-static-run"
+
+# Tests, Integration, Editor: the test sets on the left, the test as a canvas of steps, the inspector on the right.
+do "tests.integration.page" page=editor
+wait 1
+screenshot "19-tests-integration-editor"
+
+# Tests, Integration, Run: the Sim run of the open suite with its step log and results grid.
+do "tests.integration.run"
+wait 3
+expect state page=run
+screenshot "20-tests-integration-run"
+
+# Tests, Integration, Coverage: which hook verbs and handlers the tests reach.
+do "tests.integration.page" page=coverage
+wait 1
+screenshot "21-tests-integration-coverage"
+
+# Tests, Integration, Processes: the APACE process catalog and the tests drafted from it.
+do "tests.integration.page" page=processes
+wait 1
+screenshot "22-tests-integration-processes"
+
+# Tests, Reports: the saved static reports and packets, and the import field.
+do "tests.tab" tab=reports
+wait 1
+screenshot "23-tests-reports"
+
+# Flows: the editor, the library and the runs.
+do "place.open" place=flows
+expect state place=flows
+screenshot "24-flows"
+
+# Memory: the notes, chats and cards that are kept.
+do "place.open" place=memory
+expect state place=memory
+screenshot "25-memory"
+
+# Settings, Mode and Git: Offline or Connected, and what each shows.
+do "settings.open" page=mode
+expect state page=mode
+screenshot "26-settings-mode"
+
+# Settings, Connections and keys: Azure DevOps and the libraries; no key is shown in plain text.
+do "settings.open" page=connections
+screenshot "27-settings-connections"
+
+# Settings, Performance: index threads, priority and when the Atlas refreshes.
+do "settings.open" page=performance
+screenshot "28-settings-performance"
+
+# Settings, Changes: how an applied change is committed.
+do "settings.open" page=changes
+screenshot "29-settings-changes"
+
+# Settings, Appearance: theme, place colours and the squirrel.
+do "settings.open" page=appearance
+screenshot "30-settings-appearance"
+
+# Settings, Usage: runs and tokens per day.
+do "settings.open" page=usage
+screenshot "31-settings-usage"
+
+# Settings, Your data: where the data lives, and export and import of the settings.
+do "settings.open" page=data
+screenshot "32-settings-data"
+
+# Activity drawer: running and finished background work, each opening where it shows.
+do "activity.open"
+wait 1
+expect state activity_open=true
+screenshot "33-activity"
+do "activity.close"
+
+# The session chip's list: Global, pull requests, branches and sessions by hand, with New session.
+do "place.open" place=code
+do "session.chooser"
+wait 1
+screenshot "34-session-chip"
+press Escape
+
+# Settings, Models and Local model are listed only in Connected mode: switch for these two pages, and back.
+do "settings.open" page=mode
+click "Connected"
+do "settings.open" page=models
+wait 1
+screenshot "35-settings-models"
+
+# Settings, Local model: the llama.cpp server this PC can run, its model file and limits.
+do "settings.open" page=local_model
+screenshot "36-settings-local-model"
+do "settings.open" page=mode
+click "Offline"
+do "place.open" place=home
