@@ -140,6 +140,8 @@ Json WorkingSetRows(const std::string& conversationId) {
 }  // namespace
 
 RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
+    // Built on the UI thread: its database waits stay short, so a frame shows "busy" instead of hanging on a long write.
+    SetBusyBudgetForThisThread(std::chrono::milliseconds(2000));
     try {
         if (!RSCore::Instance().IsRunning())
             RSCore::Instance().Start(settings);
@@ -489,6 +491,8 @@ void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::stri
             page = SessionPage(page, *overlay, kind, name);   // the global page's frame with the session's facts on top
         Event answer = Answer(EventType::AtlasPage, AtlasPageToJson(page), repoId, kind + "\n" + name);
         answer.text = own ? sessionId : std::string();
+        if (own)
+            answer.payload["session_head"] = overlay->headCommit;   // the UI drops it when the session moved on meanwhile
         return answer;
     });
 }
@@ -504,14 +508,16 @@ void RedSquirrelBridge::PrepareSessionAtlas(const std::string& repoId, const std
         answer.type = EventType::SessionAtlas;
         answer.ctxRepo = repoId;
         answer.ctxStr = sessionId;
-        const std::optional<RepositoryRecord> repository = RSCore::Instance().IsRunning() ? Repository(repoId) : std::nullopt;
+        // Held while the job reads the stores: RSCore::Stop waits for it, and once Stop began none is given.
+        const CoreUse hold = RSCore::Instance().Use();
+        const std::optional<RepositoryRecord> repository = hold ? Repository(repoId) : std::nullopt;
         if (!repository) {
-            answer.error = "Unknown repository";
+            answer.error = hold ? "Unknown repository" : "Stopping";
         } else {
             context.Message("Reading the files " + head + " changed");
             const std::shared_ptr<const SessionOverlay> previous = cache->Get(sessionId);
             auto overlay = std::make_shared<SessionOverlay>(BuildSessionOverlay(FromUtf8(repository->rootPath), sessionId, repoId, base, head,
-                previous && previous->repositoryId == repoId ? previous.get() : nullptr));
+                previous && previous->repositoryId == repoId ? previous.get() : nullptr, hold.StopFlag()));
             answer.ok = overlay->error.empty();
             answer.error = overlay->error;
             Json files = Json::array();
@@ -522,7 +528,10 @@ void RedSquirrelBridge::PrepareSessionAtlas(const std::string& repoId, const std
                     rebuilt.push_back(path);
             }
             answer.payload = { { "files", files }, { "symbols", overlay->symbols }, { "rebuilt", rebuilt }, { "read", overlay->rebuilt },
-                { "reused", overlay->reused }, { "head", overlay->head }, { "merge_base", overlay->mergeBase } };
+                { "reused", overlay->reused }, { "head", overlay->head }, { "head_commit", overlay->headCommit },
+                { "merge_base", overlay->mergeBase }, { "warning", overlay->warning } };
+            if (!overlay->warning.empty())
+                Log(LogLevel::Warning, "Session Atlas " + head + ": " + overlay->warning);
             context.Progress(static_cast<int>(overlay->files.size()), static_cast<int>(overlay->files.size()),
                 std::to_string(overlay->rebuilt) + " read, " + std::to_string(overlay->reused) + " carried over");
             if (answer.ok)
