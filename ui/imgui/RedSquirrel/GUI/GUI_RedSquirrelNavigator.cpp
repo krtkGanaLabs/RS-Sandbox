@@ -806,83 +806,92 @@ namespace redsquirrel
 			{
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
 				ImGui::Indent(theme.metrics.Scaled(8.0f));
-				for (const WorkspaceGroup& group : workspace)
+				// The repositories scroll on their own, so the foot (Open a folder, Workspace) stays in view however many there are.
+				const float footHeight = ImGui::GetFrameHeightWithSpacing() * 2.0f + theme.metrics.Scaled(6.0f);
+				// From the panel's full height, not the sliding one, so the foot does not move while the panel opens.
+				const float listHeight = full - footHeight - theme.metrics.Scaled(8.0f) - ImGui::GetStyle().ItemSpacing.y * 2.0f;
+				if (ImGui::BeginChild("##repositoryList", ImVec2(0.0f, (std::max)(ImGui::GetFrameHeight(), listHeight)),
+						ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground))
 				{
-					ImGui::PushID(group.name.c_str());
-					if (!group.name.empty())
+					for (const WorkspaceGroup& group : workspace)
 					{
-						ImGui::AlignTextToFramePadding();
-						ImGui::TextDisabled("%s  %s", ICON_FA_FOLDER, group.name.c_str());
-					}
-					for (const WorkspaceRepository& repository : group.repositories)
-					{
-						ImGui::PushID(repository.path.c_str());
-						const float indent = group.name.empty() ? 0.0f : theme.metrics.Scaled(14.0f);
-						ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
-						const ImVec2 rowMin = ImGui::GetCursorScreenPos();
-						const float rowWidth = ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f);
-						const bool loaded = !repository.id.empty() && repository.id == repoId;
-						const Token accent = repository.id.empty() ? Token::TextMuted : RepositoryAccent(repository.id);
-						if (ImGui::InvisibleButton("##row", ImVec2(rowWidth, rowHeight - theme.metrics.Scaled(4.0f))) && !repository.id.empty() && !loaded)
-							SelectRepository(repository.id);
-						const bool rowHovered = ImGui::IsItemHovered();
-						const ImVec2 rowMax = ImGui::GetItemRectMax();
-						const float rowPill = (rowMax.y - rowMin.y);
-						ImDrawList* rowList = ImGui::GetWindowDrawList();
-						if (loaded || rowHovered)
-							rowList->AddRectFilled(rowMin, rowMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(accent), loaded ? 0.22f : 0.10f)), rowPill * 0.5f);
-						rowList->AddCircleFilled(ImVec2(rowMin.x + rowPill * 0.5f, rowMin.y + rowPill * 0.5f), rowPill * 0.18f,
-							ToU32(theme.Get(repository.id.empty() ? Token::Border : accent)));
-						const float labelY = rowMin.y + (rowPill - ImGui::GetTextLineHeight()) * 0.5f;
-						rowList->AddText(ImVec2(rowMin.x + rowPill, labelY), ToU32(theme.Get(repository.id.empty() ? Token::TextMuted : Token::Text)), repository.name.c_str());
-						if (ImGui::IsItemHovered())
-							ImGui::SetTooltip("%s", repository.path.c_str());
-						// At the right: what can be done, shown on the row under the mouse (and on the loaded one).
-						const RepositoryRow* row = nullptr;
-						for (const RepositoryRow& known : repositories)
-							if (known.id == repository.id)
-								row = &known;
-						// The row's actions sit inside its right end: chips one chip high, centred on the row, a grid step in.
-						const float chip = ChipHeight(theme);
-						const float chipGap = GridUnit(theme);
-						ImGui::SetCursorScreenPos(ImVec2(rowMax.x - chip * 2.0f - chipGap * 2.0f, rowMin.y + (rowPill - chip) * 0.5f));
-						if (repository.id.empty())
+						ImGui::PushID(group.name.c_str());
+						if (!group.name.empty())
 						{
-							if (rowHovered || ImGui::IsMouseHoveringRect(rowMin, rowMax))
-							{
-								ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(ICON_FA_PLUS "  Add").x - theme.metrics.Scaled(20.0f), ImGui::GetCursorScreenPos().y));
-								if (ChipButton(theme, ICON_FA_PLUS "  Add"))
-									bridge.OpenRepository(repository.path, repository.name);
-							}
+							ImGui::AlignTextToFramePadding();
+							ImGui::TextDisabled("%s  %s", ICON_FA_FOLDER, group.name.c_str());
 						}
-						else if (ImGui::IsMouseHoveringRect(rowMin, rowMax) || loaded)
+						for (const WorkspaceRepository& repository : group.repositories)
 						{
-							if (ChipButton(theme, ICON_FA_ARROWS_ROTATE, chip))
-								QueueIndexing(repository.id);
+							ImGui::PushID(repository.path.c_str());
+							const float indent = group.name.empty() ? 0.0f : theme.metrics.Scaled(14.0f);
+							ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
+							const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+							const float rowWidth = ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f);
+							const bool loaded = !repository.id.empty() && repository.id == repoId;
+							const Token accent = repository.id.empty() ? Token::TextMuted : RepositoryAccent(repository.id);
+							if (ImGui::InvisibleButton("##row", ImVec2(rowWidth, rowHeight - theme.metrics.Scaled(4.0f))) && !repository.id.empty() && !loaded)
+								SelectRepository(repository.id);
+							const bool rowHovered = ImGui::IsItemHovered();
+							const ImVec2 rowMax = ImGui::GetItemRectMax();
+							const float rowPill = (rowMax.y - rowMin.y);
+							ImDrawList* rowList = ImGui::GetWindowDrawList();
+							if (loaded || rowHovered)
+								rowList->AddRectFilled(rowMin, rowMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(accent), loaded ? 0.22f : 0.10f)), rowPill * 0.5f);
+							rowList->AddCircleFilled(ImVec2(rowMin.x + rowPill * 0.5f, rowMin.y + rowPill * 0.5f), rowPill * 0.18f,
+								ToU32(theme.Get(repository.id.empty() ? Token::Border : accent)));
+							const float labelY = rowMin.y + (rowPill - ImGui::GetTextLineHeight()) * 0.5f;
+							rowList->AddText(ImVec2(rowMin.x + rowPill, labelY), ToU32(theme.Get(repository.id.empty() ? Token::TextMuted : Token::Text)), repository.name.c_str());
 							if (ImGui::IsItemHovered())
-								ImGui::SetTooltip("Update its index%s", row != nullptr && !row->lastIndexed.empty() ? (" (last " + ShortDate(row->lastIndexed) + ")").c_str() : "");
-							ImGui::SameLine(0.0f, chipGap);
-							if (ChipButton(theme, ICON_FA_XMARK, chip))
+								ImGui::SetTooltip("%s", repository.path.c_str());
+							// At the right: what can be done, shown on the row under the mouse (and on the loaded one).
+							const RepositoryRow* row = nullptr;
+							for (const RepositoryRow& known : repositories)
+								if (known.id == repository.id)
+									row = &known;
+							// The row's actions sit inside its right end: chips one chip high, centred on the row, a grid step in.
+							const float chip = ChipHeight(theme);
+							const float chipGap = GridUnit(theme);
+							ImGui::SetCursorScreenPos(ImVec2(rowMax.x - chip * 2.0f - chipGap * 2.0f, rowMin.y + (rowPill - chip) * 0.5f));
+							if (repository.id.empty())
 							{
-								if (repository.id == repoId)
-									repoId.clear();
-								bridge.RemoveRepository(repository.id);
+								if (rowHovered || ImGui::IsMouseHoveringRect(rowMin, rowMax))
+								{
+									ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(ICON_FA_PLUS "  Add").x - theme.metrics.Scaled(20.0f), ImGui::GetCursorScreenPos().y));
+									if (ChipButton(theme, ICON_FA_PLUS "  Add"))
+										bridge.OpenRepository(repository.path, repository.name);
+								}
 							}
-							if (ImGui::IsItemHovered())
-								ImGui::SetTooltip("Remove from the list: forgets it and its index here, the folder is not touched");
+							else if (ImGui::IsMouseHoveringRect(rowMin, rowMax) || loaded)
+							{
+								if (ChipButton(theme, ICON_FA_ARROWS_ROTATE, chip))
+									QueueIndexing(repository.id);
+								if (ImGui::IsItemHovered())
+									ImGui::SetTooltip("Update its index%s", row != nullptr && !row->lastIndexed.empty() ? (" (last " + ShortDate(row->lastIndexed) + ")").c_str() : "");
+								ImGui::SameLine(0.0f, chipGap);
+								if (ChipButton(theme, ICON_FA_XMARK, chip))
+								{
+									if (repository.id == repoId)
+										repoId.clear();
+									bridge.RemoveRepository(repository.id);
+								}
+								if (ImGui::IsItemHovered())
+									ImGui::SetTooltip("Remove from the list: forgets it and its index here, the folder is not touched");
+							}
+							else if (row != nullptr)
+							{
+								const std::string files = std::to_string(row->files) + " files";
+								ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(files.c_str()).x - theme.metrics.Scaled(10.0f), labelY));
+								ImGui::TextDisabled("%s", files.c_str());
+							}
+							ImGui::SetCursorScreenPos(ImVec2(rowMin.x - indent, rowMax.y + theme.metrics.Scaled(4.0f)));
+							ImGui::Dummy(ImVec2(0.0f, 0.0f));
+							ImGui::PopID();
 						}
-						else if (row != nullptr)
-						{
-							const std::string files = std::to_string(row->files) + " files";
-							ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(files.c_str()).x - theme.metrics.Scaled(10.0f), labelY));
-							ImGui::TextDisabled("%s", files.c_str());
-						}
-						ImGui::SetCursorScreenPos(ImVec2(rowMin.x - indent, rowMax.y + theme.metrics.Scaled(4.0f)));
-						ImGui::Dummy(ImVec2(0.0f, 0.0f));
 						ImGui::PopID();
 					}
-					ImGui::PopID();
 				}
+				ImGui::EndChild();
 				// The foot: another folder, the workspace folder itself, and updating them all at start.
 				const std::vector<float> foot = RowWidths(theme, { ICON_FA_PLUS "  Open a folder...", ICON_FA_PEN "  Workspace" },
 					ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
