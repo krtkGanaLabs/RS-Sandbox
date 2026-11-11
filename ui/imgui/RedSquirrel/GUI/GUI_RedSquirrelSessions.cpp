@@ -204,11 +204,17 @@ namespace redsquirrel
 			ImGui::Spacing();
 			ImGui::Separator();
 			ImGui::Spacing();
+			bool startNew = false;
 			if (ChipButton(theme, ICON_FA_PLUS "  New session"))
-				pick = NewSession();
-			if (!pick.empty())
+				startNew = true;
+			if (startNew)
 			{
-				Activate(pick);
+				ChooseVia(uiCall, "session.new", nlohmann::json::object(), [&] { Activate(NewSession()); });
+				ImGui::CloseCurrentPopup();
+			}
+			else if (!pick.empty())
+			{
+				ChooseVia(uiCall, "session.switch", { { "session", pick } }, [&] { Activate(pick); });
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::EndPopup();

@@ -92,7 +92,7 @@ namespace redsquirrel
 		AddViewCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
 		AddStoryCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence });   // a branch against its story
 		AddAtlasCommands(*commands, { core.GetDatabase(), *graph, repository.id, active.retrieval.minEdgeConfidence, root });
-		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");   // the notebook line runs flows too
+		AddFlowCommands(*commands, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows", {}, &core.FlowRuns());   // the notebook line runs flows too
 		AddAskCommand(*commands, core.GetDatabase(), repository.id, root, dataFolder);   // offline meaning search: the chat without a model
 		AddMemoryCommands(*commands, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddAdoCommands(*commands, { core.GetDatabase(), repository.id, root });   // the synced copy; no command reaches ADO

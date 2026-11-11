@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "GUI_RedSquirrelUiCall.h"
 #include "nlohmann/json.hpp"
 
 #include "GUI_RedSquirrelTestEditor.h"
@@ -47,6 +48,7 @@ namespace redsquirrel
 		// ui actions. Tabs: static, integration, reports.
 		int Tab() const { return tab; }
 		void SetTab(int which) { tab = which; focusNext = true; }
+		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		GUI_RedSquirrelTestEditor& Editor() { return testEditor; }
 		std::string RunStatic(int scopeIndex, int levelIndex);   // the Run the checks button; empty when started, else why not
 		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
@@ -55,6 +57,7 @@ namespace redsquirrel
 		std::size_t ReportCount() const { return reportIndex.size(); }
 
 	private:
+		UiCall uiCall;   // buttons run the registered actions through it
 		void DrawStatic(const RedSquirrelTheme& theme);
 		void DrawResults(const RedSquirrelTheme& theme, const StaticRun& run);
 		void DrawIntegration(const RedSquirrelTheme& theme);

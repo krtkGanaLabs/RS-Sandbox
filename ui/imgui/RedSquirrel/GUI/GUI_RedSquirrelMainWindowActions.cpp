@@ -237,8 +237,8 @@ namespace redsquirrel
 			[this] { return (CurrentPlace() == "code" && atlas.CurrentSection() == GUI_RedSquirrelAtlas::SectionWalkthrough); },
 			[this, done](const Json&) { atlas.WalkMove(-1); return done("Previous step"); } });
 
-		hub.Register({ "pr.view", "PR view", "Show Home, My PRs or Reviews in the PR place; page: packet or checks (My PRs), review, diff, checks or packet (Reviews).",
-			{ argument("view", "choice", true, { "home", "mine", "reviews" }), argument("page", "choice", false, { "packet", "checks", "review", "diff" }) }, UiActionClass::Navigate, {},
+		hub.Register({ "pr.view", "PR view", "Show Home, My PRs or Reviews in the PR place; page: packet or checks (My PRs), review, diff, agent, merge, board, checks or packet (Reviews).",
+			{ argument("view", "choice", true, { "home", "mine", "reviews" }), argument("page", "choice", false, { "packet", "checks", "review", "diff", "agent", "merge", "board" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				ShowPlace(1);
@@ -248,7 +248,7 @@ namespace redsquirrel
 				if (view == "mine" && !page.empty())
 					reviewPanel.SetMyPrPage(page == "checks" ? 1 : 0);
 				else if (view == "reviews" && !page.empty())
-					reviewPanel.SetReviewViewIndex(page == "diff" ? 1 : page == "checks" ? 5 : page == "packet" ? 6 : 0);
+					reviewPanel.SetReviewViewIndex(page == "diff" ? 1 : page == "agent" ? 2 : page == "merge" ? 3 : page == "board" ? 4 : page == "checks" ? 5 : page == "packet" ? 6 : 0);
 				return done("PR shows " + view + (page.empty() ? "" : " / " + page));
 			} });
 		hub.Register({ "pr.review_branch", "Review a branch", "Build (or show) the review of a branch in Reviews.", { argument("branch", "text", true) }, UiActionClass::Navigate, {},

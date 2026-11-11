@@ -131,3 +131,45 @@ TEST_F(FlowDraftTest, ItIsAChangeTierCommandAnAgentMayCall)
 	EXPECT_EQ(registry->Find("flow_draft")->tier, CommandTier::Change);
 	EXPECT_NE(registry->Run("flow_draft", { { "words", "x" } }, { "mcp", CommandTier::Navigate, {}, {} }).error, "") << "above a read-only caller";
 }
+
+TEST_F(FlowDraftTest, RunFlowRunsLogicAndLoopStepsThroughTheRunnerAndStopsAtAHumanStep)
+{
+	const auto registry = Registry();
+	const auto save = [&](FlowGraph& flow)
+	{
+		std::filesystem::create_directories(folder / "mine");
+		std::ofstream(folder / "mine" / (flow.name + ".xml")) << FlowToXml(flow);
+	};
+
+	// Start -> Repeat (3 times) around a Counter -> End.
+	FlowGraph looping(nodes);
+	looping.name = "Count three";
+	FlowNode* repeat = looping.Add("NodeRepeat");
+	repeat->Property("times")->value = "3";
+	FlowNode* counter = looping.Add("NodeCounter");
+	counter->Property("value")->value = "count";
+	EXPECT_EQ(looping.Connect(kStartNodeId, kPin1, repeat->id, kPin1), "");
+	EXPECT_EQ(looping.Connect(repeat->id, kPin1, counter->id, kPin1), "");
+	EXPECT_EQ(looping.Connect(counter->id, kPin1, repeat->id, kPin1), "");
+	EXPECT_EQ(looping.Connect(repeat->id, kPin2, kEndNodeId, kPin1), "");
+	save(looping);
+	const CommandResult counted = registry->Run("run_flow", { { "name", "Count three" }, { "question", "go" } }, agent);
+	ASSERT_EQ(counted.error, "");
+	EXPECT_EQ(counted.data["values"]["count"], "3");
+	EXPECT_FALSE(counted.data["model_steps_left"].get<bool>());
+
+	// A question belongs to a person: the run stops there and says so.
+	FlowGraph asking(nodes);
+	asking.name = "Ask first";
+	asking.Add("NodeAsk");
+	EXPECT_EQ(asking.Connect(kStartNodeId, kPin1, 3, kPin1), "");
+	EXPECT_EQ(asking.Connect(3, kPin1, kEndNodeId, kPin1), "");
+	EXPECT_EQ(asking.Connect(3, kPin2, kEndNodeId, kPin1), "");
+	save(asking);
+	const CommandResult person = registry->Run("run_flow", { { "name", "Ask first" } }, { "ui", CommandTier::Navigate, {}, {} });
+	ASSERT_EQ(person.error, "");
+	EXPECT_TRUE(person.data["model_steps_left"].get<bool>());
+	EXPECT_NE(person.text.find("Waits for a person"), std::string::npos) << person.text;
+	const CommandResult ai = registry->Run("run_flow", { { "name", "Ask first" } }, agent);
+	EXPECT_NE(ai.error.find("Only a person can answer"), std::string::npos) << ai.error << ai.text;
+}

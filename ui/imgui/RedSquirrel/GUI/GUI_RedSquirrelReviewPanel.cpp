@@ -354,7 +354,12 @@ namespace redsquirrel
 			static const char* const views[] = { ICON_FA_HOUSE "  Home", ICON_FA_USER "  My PRs", ICON_FA_USERS "  Reviews" };
 			// Three even segments with room around them, so the page below never crowds the switch.
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-			SegmentedControl(theme, "##prView", views, 3, &prView, theme.metrics.Scaled(420.0f));
+			int pickedView = prView;
+			if (SegmentedControl(theme, "##prView", views, 3, &pickedView, theme.metrics.Scaled(420.0f)) && pickedView != prView)
+			{
+				static const char* const names[] = { "home", "mine", "reviews" };
+				ChooseVia(uiCall, "pr.view", { { "view", names[pickedView] } }, [&] { prView = pickedView; });
+			}
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
 		}
 		if (prView == 0 && adoPage == AdoPage::None)
@@ -482,7 +487,12 @@ namespace redsquirrel
 				ImGui::Spacing();
 				const std::string pageId = AgentPageId(shown);
 				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board", "Checks", "Packet" };
-				SegmentedControl(theme, "##prView", views, 7, &view);
+				int pickedPage = view;
+				if (SegmentedControl(theme, "##prView", views, 7, &pickedPage) && pickedPage != view)
+				{
+					static const char* const names[] = { "review", "diff", "agent", "merge", "board", "checks", "packet" };
+					ChooseVia(uiCall, "pr.view", { { "view", "reviews" }, { "page", names[pickedPage] } }, [&] { view = pickedPage; });
+				}
 				ImGui::SameLine();
 				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy for agent ≈ 999K").x +
 					theme.metrics.Scaled(110.0f);

@@ -85,7 +85,10 @@ namespace redsquirrel
 		static const char* const labels[] = { ICON_FA_MAP "  Atlas", ICON_FA_ROUTE "  Walkthrough", ICON_FA_CODE "  Code view",
 			ICON_FA_CHART_COLUMN "  Survey", ICON_FA_BOOK_OPEN "  Wiki" };
 		const float wanted = theme.metrics.Scaled(560.0f);
-		SegmentedControl(theme, "##codeSections", labels, SectionCount, &section, (std::min)(wanted, ImGui::GetContentRegionAvail().x));
+		static const char* const names[] = { "atlas", "walkthrough", "code", "survey", "wiki" };
+		int picked = section;
+		if (SegmentedControl(theme, "##codeSections", labels, SectionCount, &picked, (std::min)(wanted, ImGui::GetContentRegionAvail().x)) && picked != section)
+			ChooseVia(uiCall, "code.section", { { "section", names[picked] } }, [&] { section = picked; });
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 	}
 

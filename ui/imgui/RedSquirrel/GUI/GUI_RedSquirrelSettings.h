@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GUI_RedSquirrelUiCall.h"
 #include <array>
 #include <map>
 #include <filesystem>
@@ -71,6 +72,7 @@ namespace redsquirrel
 		// The dock node it opens in: the reader's place, so Settings is a page like the Atlas, not a window on top.
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
 		void OpenAt(int page) { section = page; isOpen = true; }
+		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Section() const { return section; }
 		std::string ExportSettings(const std::filesystem::path& file);   // the notice (also shown on the page)
 		std::string ImportSettings(const std::filesystem::path& file);
@@ -82,6 +84,7 @@ namespace redsquirrel
 		const std::vector<ModelRow>& Models() const { return models; }
 
 	private:
+		UiCall uiCall;   // the section list runs settings.open through it
 		void DrawMode(const RedSquirrelTheme& theme);
 		void DrawModels(const RedSquirrelTheme& theme);
 		void SaveModels();

@@ -87,7 +87,8 @@ namespace redsquirrel
 	};
 
 	// One run for the flow editor: a copy of the flow with the same models, tools and commands as a chat run, driven by the
-	// run view (breakpoints, Step once, Dry run). Nothing is saved in a conversation. The cards and log lines it makes are
+	// run view (breakpoints, Step once, Dry run). A run that is not a dry run is saved as a conversation titled "Flow run: <flow>"
+	// (see ChatService::SyncEditorRun), so it shows under Memory > Chats like a chat run. The cards and log lines it makes are
 	// queued for the UI, which takes them once per frame.
 	class EditorRun
 	{
@@ -109,6 +110,8 @@ namespace redsquirrel
 		friend class ChatService;
 		std::unique_ptr<FlowGraph> flow;
 		AgentServices services;
+		std::string conversationId;   // where the run is saved; empty for a dry run
+		bool saved = false;           // the outcome is written
 		std::mutex mutex;
 		std::vector<Card> cards;
 		std::vector<std::string> log;
@@ -138,8 +141,11 @@ namespace redsquirrel
 		bool Reopen(const std::string& conversationId);
 
 		// A run of a copy of `source` for the editor's run view; null when the copy cannot be made. `input` is the question
-		// (or branch). The run has not started: the caller starts it (Start or Step) so it can show the states from the first.
-		std::unique_ptr<EditorRun> StartEditorRun(const FlowGraph& source, const std::string& input, bool dryRun, std::set<NodeId> breakpoints);
+		// (or branch). simulate (with dryRun): machine steps answer from their simulated values and asserts really check. The run has not started: the caller starts it (Start or Step) so it can show the states from the first.
+		std::unique_ptr<EditorRun> StartEditorRun(const FlowGraph& source, const std::string& input, bool dryRun, std::set<NodeId> breakpoints, bool simulate = false);
+
+		// Writes the outcome of a saved editor run into its conversation once it has finished or stopped. UI thread, once per frame.
+		void SyncEditorRun(EditorRun& editorRun);
 
 		std::vector<ChatEvent> TakeEvents();
 		std::optional<RunSnapshot> RunOf(const std::string& conversationId) const;

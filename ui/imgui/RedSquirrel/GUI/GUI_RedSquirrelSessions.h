@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "GUI_RedSquirrelUiCall.h"
 #include "RedSquirrelColor.h"
 #include "RedSquirrelTheme.h"
 
@@ -35,6 +36,7 @@ namespace redsquirrel
 	class GUI_RedSquirrelSessions
 	{
 	public:
+		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		GUI_RedSquirrelSessions();
 		// Rebuilds the list: Global, the pull requests, the active branches (not already a pull request's), the ones by hand.
 		void Refresh(const std::vector<SessionSeed>& pullRequests, const std::vector<std::string>& activeBranches);
@@ -51,6 +53,7 @@ namespace redsquirrel
 		void DrawChip(const RedSquirrelTheme& theme);
 
 	private:
+		UiCall uiCall;   // buttons run the registered actions through it
 		std::vector<WorkSession> sessions;
 		std::vector<std::string> manual;   // names of the sessions made by hand, kept in UserData/sessions.json
 		bool manualLoaded = false;

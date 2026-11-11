@@ -47,6 +47,9 @@ namespace redsquirrel
 		std::map<std::string, Command> commands;
 	};
 
+	// Who is running the command that is running on this thread (a handler has no caller argument); null outside a run.
+	const CommandCaller* CurrentCaller();
+
 	// The default ceiling per client: a person in the UI may approve; a script or an AI may at most
 	// change RedSquirrel state, and never approves its own work.
 	CommandTier DefaultMaxTier(const std::string& client);

@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 
+#include "GUI_RedSquirrelUiCall.h"
 #include "imgui.h"
 #include <vector>
 
@@ -75,6 +76,7 @@ namespace redsquirrel
 		// ui actions: the three views, My PRs' Packet or Checks, a review's views, and the panels that follow.
 		int PrView() const { return prView; }
 		void SetPrView(int which) { prView = which; }
+		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int MyPrPage() const { return myPrPage; }
 		void SetMyPrPage(int which) { myPrPage = which; }
 		int ReviewViewIndex() const { return view; }
@@ -97,6 +99,7 @@ namespace redsquirrel
 		Marks CurrentMarks() const;
 
 	private:
+		UiCall uiCall;   // buttons run the registered actions through it
 		struct ReviewData
 		{
 			Json report;

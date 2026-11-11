@@ -206,7 +206,10 @@ namespace redsquirrel
 					// The name in the id too, so a script can pick a page by what it reads.
 					const std::string rowId = std::string(kSections[index]) + "##section";
 					if (NavRow(theme, rowId.c_str(), nullptr, kSections[index], nullptr, section == index))
-						section = index;
+					{
+						static const char* const kPageNames[] = { "models", "connections", "local_model", "changes", "appearance", "usage", "mode", "performance", "data" };
+						ChooseVia(uiCall, "settings.open", { { "page", kPageNames[index] } }, [&] { section = index; });
+					}
 					ImGui::PopID();
 				}
 			}

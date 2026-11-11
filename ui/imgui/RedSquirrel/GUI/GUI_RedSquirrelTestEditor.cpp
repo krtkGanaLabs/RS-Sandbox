@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
+#include <map>
+#include <mutex>
 #include <cstdio>
 #include <fstream>
 #include <set>
@@ -11,7 +14,9 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelFlowRun.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelUserData.h"
 #include "imgui.h"
@@ -111,7 +116,6 @@ namespace redsquirrel
 				test.verbs = { "MoveAbs", "ReadPosition" };
 				test.handlers = { "AxisBase::MoveAbs", "AxisBase::ActualPosition" };
 				test.files = { "AxisBase.cpp", "AxisRotative.cpp" };
-				test.failsInSample = true;
 				axes.tests.push_back(test);
 			}
 			{
@@ -144,6 +148,22 @@ namespace redsquirrel
 				test.verbs = { "MoveAbs", "Stop", "ClearErrors", "Home" };
 				test.handlers = { "AxisBase::MoveAbs", "AxisBase::Stop", "AxisBase::ClearChannelErrors", "AxisBase::Home" };
 				test.files = { "AxisBase.cpp", "AxisHoming.cpp" };
+				axes.tests.push_back(test);
+			}
+			{
+				// Fails on purpose, so the Results view shows a failure: the expected position is wrong, the simulated machine is right.
+				IntegrationTest test;
+				test.name = "Fails on purpose (wrong expected position)";
+				test.tags = { "expected-fail" };
+				test.nodes = { Node("Setup", "Home X · Sim", "", { { "Mode", "Sim" } }),
+					Node("Call", "MoveAbs X to 12.5", "X", { { "Verb", "MoveAbs" }, { "Axis", "X" }, { "Target", "12.5 mm" } }),
+					Node("WaitEvent", "X · Done · timeout 3 s", "X", { { "Event", "Done" }, { "Timeout", "3 s" } }),
+					Node("And", "1 assert"), Assert("X.position == 99 ±0.002"),
+					Node("Teardown", "Disable X") };
+				test.verbs = { "MoveAbs", "ReadPosition" };
+				test.handlers = { "AxisBase::MoveAbs", "AxisBase::ActualPosition" };
+				test.files = { "AxisBase.cpp" };
+				test.failsInSample = true;   // marked: this one is meant to fail
 				axes.tests.push_back(test);
 			}
 			suites.push_back(axes);
@@ -344,16 +364,163 @@ namespace redsquirrel
 				property->value = value;
 		}
 
+
+		std::string TrimText(const std::string& text)
+		{
+			const std::size_t first = text.find_first_not_of(" \t");
+			return (first == std::string::npos ? std::string() : text.substr(first, text.find_last_not_of(" \t") - first + 1));
+		}
+
+		std::string PropertyOf(const IntegrationNode& node, const std::string& key)
+		{
+			for (const auto& [name, value] : node.properties)
+				if (name == key)
+					return value;
+			return {};
+		}
+
+		// "row.target mm", "target" or "350 °" as the simulated machine reads it: a data table cell of the first row, units dropped.
+		std::string Resolve(const IntegrationSuite& suite, std::string text)
+		{
+			text = TrimText(text);
+			if (text.rfind("row.", 0) == 0)
+				text.erase(0, 4);
+			for (std::size_t column = 0; column < suite.columns.size(); ++column)
+				if (suite.columns[column] == text && !suite.rows.empty() && column < suite.rows.front().size())
+					text = suite.rows.front()[column];
+			char* end = nullptr;
+			std::strtod(text.c_str(), &end);
+			if (end != text.c_str() && *end != '\0')
+				text = TrimText(text.substr(0, static_cast<std::size_t>(end - text.c_str())));   // the unit goes
+			return text;
+		}
+
+		struct ParsedAssert
+		{
+			std::string value;
+			std::string op = "==";
+			std::string expected;
+			std::string tolerance = "0";
+		};
+
+		// "X.position == target ±0.002", "Move time ≤ row.maxMs", "No alarm" as the settings of an Assert step.
+		ParsedAssert ParseAssert(const IntegrationSuite& suite, std::string text)
+		{
+			ParsedAssert parsed;
+			if (text.rfind("No ", 0) == 0)
+			{
+				parsed.value = TrimText(text.substr(3));
+				std::transform(parsed.value.begin(), parsed.value.end(), parsed.value.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+				parsed.expected = "none";
+				return parsed;
+			}
+			if (const std::size_t plusMinus = text.find("\xC2\xB1"); plusMinus != std::string::npos)
+			{
+				parsed.tolerance = TrimText(text.substr(plusMinus + 2));
+				text = text.substr(0, plusMinus);
+			}
+			const std::vector<std::pair<std::string, std::string>> operators = { { " == ", "==" }, { " != ", "!=" }, { " \xE2\x89\xA4 ", "<=" },
+				{ " \xE2\x89\xA5 ", ">=" }, { " < ", "<" }, { " > ", ">" } };
+			for (const auto& [written, op] : operators)
+				if (const std::size_t at = text.find(written); at != std::string::npos)
+				{
+					parsed.value = TrimText(text.substr(0, at));
+					parsed.op = op;
+					parsed.expected = Resolve(suite, text.substr(at + written.size()));
+					return parsed;
+				}
+			parsed.value = TrimText(text);   // not a comparison: it checks that the value is there
+			parsed.op = "exists";
+			return parsed;
+		}
+
+		// The simulated machine: what the stub steps hand on, from the suite's data table and what each call does.
+		class StubMachine
+		{
+		public:
+			StubMachine() { values = { { "alarm", "none" }, { "error", "none" } }; }
+
+			void Call(const IntegrationSuite& suite, const IntegrationNode& node)
+			{
+				const std::string verb = PropertyOf(node, "Verb");
+				const std::string axis = PropertyOf(node, "Axis");
+				if (verb == "Home")
+				{
+					std::string axes = PropertyOf(node, "Axes");
+					for (std::size_t from = 0; from < axes.size();)
+					{
+						const std::size_t comma = axes.find(',', from);
+						const std::string one = TrimText(axes.substr(from, comma == std::string::npos ? std::string::npos : comma - from));
+						if (!one.empty())
+						{
+							values[one + ".homed"] = "true";
+							values[one + ".state"] = "Idle";
+						}
+						from = comma == std::string::npos ? axes.size() : comma + 1;
+					}
+					if (!axis.empty())
+					{
+						values[axis + ".homed"] = "true";
+						values[axis + ".state"] = "Idle";
+					}
+				}
+				else if (verb == "MoveAbs" || verb == "Retrigger")
+				{
+					const std::string target = Resolve(suite, PropertyOf(node, "Target"));
+					const auto before = values.find(axis + ".position");
+					if (before != values.end() && axis == "Rz")
+					{
+						// A rotative axis takes the shortest way round.
+						double travel = std::atof(target.c_str()) - std::atof(before->second.c_str());
+						while (travel > 180.0)
+							travel -= 360.0;
+						while (travel <= -180.0)
+							travel += 360.0;
+						char text[32];
+						std::snprintf(text, sizeof(text), "%+g", travel);
+						values["Travel"] = text;
+					}
+					values[axis + ".position"] = target;
+					values[axis + ".state"] = "Idle";
+					const std::string limit = Resolve(suite, "maxMs");
+					values["Move time"] = std::to_string(static_cast<int>(std::atof(limit.c_str()) * 0.6));   // inside the limit
+				}
+				else if (verb == "Stop")
+					values[axis + ".state"] = "Idle";
+				else if (verb == "ClearErrors")
+				{
+					values["alarm"] = "none";
+					values["error"] = "none";
+				}
+				else if (verb == "SetValve")
+					values[PropertyOf(node, "Valve") + ".state"] = PropertyOf(node, "Command") == "Open" ? "Open" : "Closed";
+			}
+
+			// What a step hands on after it: every value, one key=value per line.
+			std::string Snapshot() const
+			{
+				std::string lines;
+				for (const auto& [key, value] : values)
+					lines += (lines.empty() ? "" : "\n") + key + "=" + value;
+				return lines;
+			}
+
+		private:
+			std::map<std::string, std::string> values;
+		};
+
 		// A test as a flow: Start, one step per node, End. Setup starts the application, a call sends a hook line, a wait
 		// reads the state back, an And is a value step that only groups, an assert asserts, teardown stops the application. Every other output
 		// (failed) leads to End.
-		std::unique_ptr<FlowGraph> TestToFlow(const FlowRegistry& registry, const IntegrationSuite& suite, const IntegrationTest& test, const std::string& name)
+		std::unique_ptr<FlowGraph> TestToFlow(const FlowRegistry& registry, const IntegrationSuite& suite, const IntegrationTest& test, const std::string& name,
+			std::vector<NodeId>* stepIds = nullptr)
 		{
 			auto flow = std::make_unique<FlowGraph>(registry);
 			flow->name = name;
 			flow->section = "Tests";
 			flow->description = std::string(suite.source == "sample" ? "(sample) " : "") + "The test " + test.name + " of " + suite.name + " as a flow. Runs in the editor are simulated.";
 			NodeId previous = kStartNodeId;
+			StubMachine machine;
 			for (const IntegrationNode& node : test.nodes)
 			{
 				const char* type = node.kind == "Setup" ? "NodeAppStart" : node.kind == "Call" ? "NodeHookLine" : node.kind == "WaitEvent" ? "NodeReadback"
@@ -361,8 +528,15 @@ namespace redsquirrel
 				FlowNode* added = flow->Add(type, node.text);
 				if (added == nullptr)
 					added = flow->Add("NodeValue", node.text);   // a build without the bench nodes
+				if (stepIds != nullptr)
+					stepIds->push_back(added != nullptr ? added->id : 0);
 				if (added == nullptr)
 					continue;
+				// The simulated machine answers each step from the data table, so an assert checks a real value.
+				if (node.kind == "Call")
+					machine.Call(suite, node);
+				if (node.kind == "Setup" || node.kind == "Call" || node.kind == "WaitEvent")
+					SetProperty(*added, "sim", machine.Snapshot());
 				if (node.kind == "Call")
 				{
 					std::string line = node.text;
@@ -377,7 +551,14 @@ namespace redsquirrel
 				else if (node.kind == "WaitEvent")
 					SetProperty(*added, "line", "get \"Axis " + (node.axis.empty() ? std::string("X") : node.axis) + "/State\"");
 				else if (node.kind == "Assert")
+				{
+					const ParsedAssert parsed = ParseAssert(suite, node.text);
+					SetProperty(*added, "value", parsed.value);
+					SetProperty(*added, "op", parsed.op);
+					SetProperty(*added, "expected", parsed.expected);
+					SetProperty(*added, "tolerance", parsed.tolerance);
 					SetProperty(*added, "message", node.text);
+				}
 				flow->Connect(previous, kPin1, added->id, kPin1);
 				for (const PinInfo& pin : added->OutputPins())
 					if (pin.id != kPin1)
@@ -386,6 +567,55 @@ namespace redsquirrel
 			}
 			flow->Connect(previous, kPin1, kEndNodeId, kPin1);
 			return flow;
+		}
+
+		// What the simulated machine does with a test: the flow runs on the flow runner with the machine steps answering from
+		// their simulated values, and each node's outcome comes back (in the order of the test's nodes).
+		struct SimulatedNode
+		{
+			bool reached = false;
+			bool failed = false;
+			std::string detail;
+		};
+
+		std::vector<SimulatedNode> SimulateTest(const IntegrationSuite& suite, const IntegrationTest& test)
+		{
+			static const FlowRegistry registry = []
+			{
+				FlowRegistry made;
+				RegisterAgentNodes(made);
+				return made;
+			}();
+			std::vector<NodeId> ids;
+			const std::unique_ptr<FlowGraph> flow = TestToFlow(registry, suite, test, test.name, &ids);
+			std::vector<SimulatedNode> outcome(test.nodes.size());
+			AgentServices services;
+			FlowContext context;
+			context.dryRun = true;
+			context.simulate = true;
+			context.services = &services;
+			std::mutex mutex;
+			std::map<NodeId, std::pair<NodeState, std::string>> seen;
+			{
+				FlowRun run(*flow, std::move(context), [&](const RunEvent& event)
+				{
+					const std::scoped_lock lock(mutex);
+					if (event.node != 0 && (event.state == NodeState::Done || event.state == NodeState::DoneAlt || event.state == NodeState::Error))
+						seen[event.node] = { event.state, event.message };
+				});
+				run.Start();
+				run.WaitUntilStopped();
+			}
+			for (std::size_t index = 0; index < outcome.size() && index < ids.size(); ++index)
+			{
+				const auto found = seen.find(ids[index]);
+				if (found == seen.end())
+					continue;
+				outcome[index].reached = true;
+				outcome[index].failed = found->second.first != NodeState::Done;
+				outcome[index].detail = found->second.second;
+			}
+			return outcome;
 		}
 
 		// The nodes of a test back from its (edited) flow, in the order the flow runs them; a node that is still there keeps
@@ -538,10 +768,7 @@ namespace redsquirrel
 		{
 			const IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
 			run.steps.push_back({ suiteAt, testAt, -1, test.name, "info", 0, "", false });
-			int lastAssert = -1;
-			for (std::size_t index = 0; index < test.nodes.size(); ++index)
-				if (test.nodes[index].kind == "Assert")
-					lastAssert = static_cast<int>(index);
+			const std::vector<SimulatedNode> simulated = real ? std::vector<SimulatedNode>() : SimulateTest(suites[static_cast<std::size_t>(suiteAt)], test);
 			bool failed = false;
 			for (std::size_t index = 0; index < test.nodes.size(); ++index)
 			{
@@ -563,12 +790,13 @@ namespace redsquirrel
 					milliseconds = 30 + static_cast<int>(spread % 60u);
 				else if (node.kind == "And")
 					milliseconds = 0;
-				const bool fails = !real && test.failsInSample && static_cast<int>(index) == lastAssert;
+				const bool reached = real || (index < simulated.size() && simulated[index].reached);
+				const bool fails = !real && index < simulated.size() && simulated[index].failed;
 				failed = failed || fails;
 				std::string text = node.kind + " · " + node.text;
 				if (fails)
-					text += " · got +340° (long way round)";
-				run.steps.push_back({ suiteAt, testAt, static_cast<int>(index), text, real ? "planned" : fails ? "fail" : "pass", milliseconds, node.axis,
+					text += " · " + simulated[index].detail;
+				run.steps.push_back({ suiteAt, testAt, static_cast<int>(index), text, real ? "planned" : fails ? "fail" : reached ? "pass" : "skip", milliseconds, node.axis,
 					node.kind == "Call" || node.kind == "WaitEvent" || node.kind == "Setup" });
 			}
 			if (!real)
@@ -706,7 +934,9 @@ namespace redsquirrel
 		Tick();
 		Keep();
 		static const char* const pages[] = { "Editor", "Run", "Coverage", "Processes" };
-		SegmentedControl(theme, "##integrationPage", pages, 4, &page, theme.metrics.Scaled(440.0f));
+		int pickedPage = page;
+		if (SegmentedControl(theme, "##integrationPage", pages, 4, &pickedPage, theme.metrics.Scaled(440.0f)) && pickedPage != page)
+			ChooseVia(uiCall, "tests.integration.page", { { "page", PageNames()[static_cast<std::size_t>(pickedPage)] } }, [&] { page = pickedPage; });
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
 		ImGui::AlignTextToFramePadding();
 		if (sample)

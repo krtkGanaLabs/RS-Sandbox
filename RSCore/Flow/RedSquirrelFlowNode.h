@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <atomic>
 #include <map>
 #include <string>
@@ -78,6 +80,7 @@ namespace redsquirrel
 		SteeringMailbox* steering = nullptr;   // notes sent while the run works; a long node takes them between steps
 		AgentServices* services = nullptr;     // models and tools; flows without agents leave it empty
 		int depth = 0;                         // 0 for a run; one more inside each sub-flow
+		bool simulate = false;                 // with dryRun: machine steps answer from their own simulated values (the Tests editor's Sim) and asserts really check
 		bool dryRun = false;                   // only the logic runs; every other step is skipped and marked as stubbed
 
 		bool Cancelled() const { return cancel != nullptr && cancel->load(std::memory_order_acquire); }
@@ -90,6 +93,8 @@ namespace redsquirrel
 		virtual ~FlowNode() = default;
 
 		virtual NodeResult Execute(FlowContext& context) = 0;
+		// In a simulation (dryRun and simulate) a step may answer itself instead of being skipped: its result, or nothing to be skipped.
+		virtual std::optional<NodeResult> Simulate(FlowContext& context) { (void)context; return std::nullopt; }
 		virtual std::vector<PinInfo> InputPins() const { return { { kPin1, "" } }; }
 		virtual std::vector<PinInfo> OutputPins() const { return { { kPin1, "" } }; }
 		virtual bool NeedsPredecessor() const { return true; }

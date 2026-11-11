@@ -18,6 +18,7 @@ namespace redsquirrel
 	// caller, an outside agent, which writes the XML and calls flow_draft again with xml=. Either way the flow is saved
 	// as the person's own draft, never shared and never approved, and the problems found come back with it.
 	// askModel(system, prompt, error) returns the model's text; empty with error when it failed.
+	class FlowRunStore;   // run_flow saves its checkpoints there when given
 	using FlowDraftModel = std::function<std::string(const std::string& system, const std::string& prompt, std::string& error)>;
-	void AddFlowCommands(CommandRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder, FlowDraftModel askModel = {});
+	void AddFlowCommands(CommandRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder, FlowDraftModel askModel = {}, FlowRunStore* runStore = nullptr);
 }

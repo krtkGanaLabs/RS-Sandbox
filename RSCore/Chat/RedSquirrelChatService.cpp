@@ -103,7 +103,7 @@ namespace redsquirrel
 		return std::exchange(log, {});
 	}
 
-	std::unique_ptr<EditorRun> ChatService::StartEditorRun(const FlowGraph& source, const std::string& input, bool dryRun, std::set<NodeId> breakpoints)
+	std::unique_ptr<EditorRun> ChatService::StartEditorRun(const FlowGraph& source, const std::string& input, bool dryRun, std::set<NodeId> breakpoints, bool simulate)
 	{
 		LoadedFlow copy = FlowFromXml(setup.flows.Registry(), FlowToXml(source));
 		if (!copy.flow)
@@ -131,10 +131,36 @@ namespace redsquirrel
 		FlowContext context;
 		context.values["question"] = input;
 		context.dryRun = dryRun;
+		context.simulate = simulate && dryRun;
 		context.services = &editorRun->services;
 		editorRun->run = std::make_unique<FlowRun>(*editorRun->flow, std::move(context));
 		editorRun->run->SetBreakpoints(std::move(breakpoints));
+		if (!dryRun)
+		{
+			// Saved like a chat run, in the same store, marked by its title.
+			const ConversationRecord record = setup.conversations.Create(setup.repositoryId, "Flow run: " + editorRun->flow->name);
+			editorRun->conversationId = record.id;
+			setup.conversations.AddMessage(record.id, "user", input.empty() ? "Run the flow " + editorRun->flow->name : input);
+		}
 		return editorRun;
+	}
+
+	void ChatService::SyncEditorRun(EditorRun& editorRun)
+	{
+		if (editorRun.conversationId.empty() || editorRun.saved)
+			return;
+		const RunStatus status = editorRun.Run().Status();
+		if (status != RunStatus::Finished && status != RunStatus::Cancelled)
+			return;
+		editorRun.saved = true;
+		std::string text = "Stopped.";
+		if (status == RunStatus::Finished)
+		{
+			const RunSnapshot snapshot = editorRun.Run().Snapshot();
+			const auto answer = snapshot.values.find("answer");
+			text = (answer != snapshot.values.end() && !answer->second.empty()) ? answer->second : std::string("Done.");
+		}
+		setup.conversations.AddMessage(editorRun.conversationId, "assistant", text);
 	}
 
 	std::shared_ptr<ChatService::ActiveRun> ChatService::Prepare(const std::string& conversationId, std::unique_ptr<FlowGraph> flow, FlowContext context)

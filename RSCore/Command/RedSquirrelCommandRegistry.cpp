@@ -1,3 +1,4 @@
+#include <utility>
 #include "RedSquirrelCommandRegistry.h"
 
 #include <algorithm>
@@ -39,6 +40,13 @@ namespace redsquirrel
 		return listed;
 	}
 
+	namespace
+	{
+		thread_local const CommandCaller* currentCaller = nullptr;
+	}
+
+	const CommandCaller* CurrentCaller() { return currentCaller; }
+
 	CommandResult CommandRegistry::Run(const std::string& name, const Json& arguments, const CommandCaller& caller) const
 	{
 		const auto started = std::chrono::steady_clock::now();
@@ -53,6 +61,7 @@ namespace redsquirrel
 			result = CommandResult::Failed(problem);
 		else
 		{
+			const CommandCaller* outer = std::exchange(currentCaller, &caller);
 			try
 			{
 				result = command->run(checked);
@@ -61,6 +70,7 @@ namespace redsquirrel
 			{
 				result = CommandResult::Failed(name + " failed: " + problem.what());
 			}
+			currentCaller = outer;
 		}
 
 		if (log)

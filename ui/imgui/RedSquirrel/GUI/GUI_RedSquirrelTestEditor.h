@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "GUI_RedSquirrelUiCall.h"
 #include "nlohmann/json.hpp"
 
 #include "GUI_RedSquirrelFlowEditor.h"
@@ -81,6 +82,7 @@ namespace redsquirrel
 		// ui actions: the Editor, Run, Coverage or Processes page; a run of the open suite in Sim (Real is refused).
 		static const std::vector<std::string>& PageNames();
 		void ShowPage(int which) { page = which; }
+		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Page() const { return page; }
 		bool RealMode() const { return mode == 1; }
 		std::string RunSuite();
@@ -88,6 +90,7 @@ namespace redsquirrel
 		bool RunFinished() const { return hasRun && current.finished; }
 
 	private:
+		UiCall uiCall;   // buttons run the registered actions through it
 		struct RunStep
 		{
 			int suite = 0;

@@ -198,7 +198,9 @@ namespace redsquirrel
 			return;
 		}
 		static const char* const pages[] = { ICON_FA_BOX_OPEN "  Packet", ICON_FA_LIST_CHECK "  Checks" };
-		SegmentedControl(theme, "##myPrPage", pages, 2, &myPrPage, theme.metrics.Scaled(280.0f));
+		int pickedPage = myPrPage;
+		if (SegmentedControl(theme, "##myPrPage", pages, 2, &pickedPage, theme.metrics.Scaled(280.0f)) && pickedPage != myPrPage)
+			ChooseVia(uiCall, "pr.view", { { "view", "mine" }, { "page", pickedPage == 1 ? "checks" : "packet" } }, [&] { myPrPage = pickedPage; });
 		ImGui::Spacing();
 		if (myPrPage == 1)
 		{

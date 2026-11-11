@@ -225,6 +225,7 @@ namespace redsquirrel
 		// only when the person saves it, and the next open tidies it again.
 		TidySideways(*flow);
 		centerView = true;
+		centerFrames = 0;
 	}
 
 	void GUI_RedSquirrelFlowEditor::Save(FlowOrigin where)
@@ -296,8 +297,12 @@ namespace redsquirrel
 					ResetRun();
 					breakpoints.clear();
 					dirty = true;
-					selected = 0;
+					selected = dragging = linkFrom = 0;
 					status.clear();
+					// Start and End sit where the flow is drawn, not off-screen: tidy and fit the canvas to them.
+					TidySideways(*flow);
+					centerView = true;
+					centerFrames = 0;
 				}
 				ImGui::Spacing();
 				// Offline, flows with a model step are hidden behind a switch and greyed when shown; connected, all show.
@@ -1275,6 +1280,7 @@ namespace redsquirrel
 		if (localRun)
 		{
 			view = localRun->Run().Snapshot();
+			session.Chat().SyncEditorRun(*localRun);   // a finished run is saved under Memory > Chats
 			for (EditorRun::Card& card : localRun->TakeCards())
 				shownCards.push_back(std::move(card));
 			for (std::string& line : localRun->TakeLog())
@@ -1303,7 +1309,7 @@ namespace redsquirrel
 		if (!session.IsOpen())
 			return "Open a repository first";
 		ResetRun();
-		localRun = session.Chat().StartEditorRun(*flow, RunInputText(), dry, breakpoints);
+		localRun = session.Chat().StartEditorRun(*flow, RunInputText(), dry, breakpoints, testMode);
 		if (!localRun)
 			return "Could not start this flow";
 		viewDry = dry;

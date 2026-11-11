@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include "GUI_RedSquirrelUiCall.h"
 #include "RedSquirrelSyntaxSpans.h"
 #include <functional>
 #include <map>
@@ -95,12 +96,14 @@ namespace redsquirrel
 		std::string CurrentPageKey() { return Current(); }
 		std::size_t TabCount() const { return tabs.size(); }
 		void ShowSection(int which) { visible = true; section = which; }
+		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		// Survey reads the newest whole-repository run from the Tests place's reports; its buttons switch to Tests
 		// (run: start the checks over the repository there).
 		void SetReportsFolder(std::function<std::filesystem::path()> folder) { reportsFolder = std::move(folder); }
 		void SetOpenTests(std::function<void(bool run)> open) { openTests = std::move(open); }
 
 	private:
+		UiCall uiCall;   // buttons run the registered actions through it
 		static std::string Key(const std::string& kind, const std::string& name);
 		static std::string BaseKey(const std::string& key);   // without the "@place" of a file key
 		const AtlasPage* Page(const std::string& key);   // asks the core the first time

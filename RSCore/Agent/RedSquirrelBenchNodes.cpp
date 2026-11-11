@@ -141,6 +141,31 @@ namespace redsquirrel
 		registry.Register<NodeProbe>("APACE/Probe");
 	}
 
+	namespace
+	{
+		// A simulated step hands on the values its "sim" setting lists (key=value per line), as a real one would read them back.
+		std::optional<NodeResult> SimulatedValues(const FlowNode& node, FlowContext& context)
+		{
+			for (const std::string& line : node.List("sim"))
+				if (const std::size_t equals = line.find('='); equals != std::string::npos && equals > 0)
+					context.values[line.substr(0, equals)] = FillValues(line.substr(equals + 1), context.values);
+			return NodeResult(NodeState::Done, kPin1, "Simulated: no machine was touched");
+		}
+	}
+
+	std::optional<NodeResult> NodeAssert::Simulate(FlowContext& context) { return Execute(context); }
+	std::optional<NodeResult> NodeAppStart::Simulate(FlowContext& context) { return SimulatedValues(*this, context); }
+	std::optional<NodeResult> NodeAppStop::Simulate(FlowContext& context) { (void)context; return NodeResult(NodeState::Done, kPin1, "Simulated: no machine was touched"); }
+	std::optional<NodeResult> NodeProcess::Simulate(FlowContext& context) { return SimulatedValues(*this, context); }
+	std::optional<NodeResult> NodeHookLine::Simulate(FlowContext& context) { return SimulatedValues(*this, context); }
+	std::optional<NodeResult> NodeReadback::Simulate(FlowContext& context)
+	{
+		const std::optional<NodeResult> result = SimulatedValues(*this, context);
+		if (context.values.count(Text("output")) == 0)
+			context.values[Text("output")] = "simulated";
+		return result;
+	}
+
 	// ---- Test ----------------------------------------------------------------------------------------------
 
 	NodeRunSuite::NodeRunSuite()
@@ -238,6 +263,7 @@ namespace redsquirrel
 
 	NodeReadback::NodeReadback()
 	{
+		AddProperty({ "sim", "Simulated values", PropertyKind::List, "", {}, "In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine" });
 		AddProperty({ "line", "Read line", PropertyKind::Text, "get \"Axis X/Position\"", {}, "A read-only hook line; {{name}} is replaced by that value" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "reading", {}, "The reply (without the leading ok); <name>.class gets RS Guard's class" });
 	}
@@ -279,6 +305,7 @@ namespace redsquirrel
 
 	NodeAppStart::NodeAppStart()
 	{
+		AddProperty({ "sim", "Simulated values", PropertyKind::List, "", {}, "In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine" });
 		AddProperty({ "program", "Program", PropertyKind::Text, "apace", {}, "A program bench.json names (never a path)" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "appStart", {}, "Gets the status; <name>.detail says what happened" });
 	}
@@ -321,6 +348,7 @@ namespace redsquirrel
 
 	NodeProcess::NodeProcess()
 	{
+		AddProperty({ "sim", "Simulated values", PropertyKind::List, "", {}, "In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine" });
 		AddProperty({ "process", "Process", PropertyKind::Text, "", {}, "The name of an existing APACE process; {{name}} is replaced by that value" });
 		AddProperty({ "seconds", "Seconds at most", PropertyKind::Number, "600", {}, "Then it is paused and reset, and this step fails" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "processResult", {}, "Gets the status; <name>.detail, .output (steps and log) and .artifact (the trace or log file)" });
@@ -344,6 +372,7 @@ namespace redsquirrel
 
 	NodeHookLine::NodeHookLine()
 	{
+		AddProperty({ "sim", "Simulated values", PropertyKind::List, "", {}, "In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine" });
 		AddProperty({ "line", "Line", PropertyKind::Text, "get \"Axis X/Position\"", {}, "One hook line. A {{name}} is replaced by that value, but then it never counts as written as is" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "hookReply", {}, "Gets the reply; <name>.class gets RS Guard's class" });
 	}

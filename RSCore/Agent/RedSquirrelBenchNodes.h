@@ -43,6 +43,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Asserts a value against an expected one";
 		NodeAssert();
 		NodeResult Execute(FlowContext& context) override;
+		std::optional<NodeResult> Simulate(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Passed" }, { kPin2, "Failed" } }; }
 		std::vector<std::string> Problems() const override;
 	};
@@ -56,6 +57,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Reads a value from the machine's software";
 		NodeReadback();
 		NodeResult Execute(FlowContext& context) override;
+		std::optional<NodeResult> Simulate(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Done" }, { kPin2, "Failed" } }; }
 		std::vector<std::string> Problems() const override;
 	};
@@ -69,6 +71,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Starts a bench program";
 		NodeAppStart();
 		NodeResult Execute(FlowContext& context) override;
+		std::optional<NodeResult> Simulate(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Done" }, { kPin2, "Failed" } }; }
 		std::vector<std::string> Problems() const override;
 	};
@@ -82,6 +85,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Stops a bench program this run started";
 		NodeAppStop();
 		NodeResult Execute(FlowContext& context) override;
+		std::optional<NodeResult> Simulate(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Done" }, { kPin2, "Failed" } }; }
 		std::vector<std::string> Problems() const override;
 	};
@@ -96,6 +100,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Runs an existing APACE process to its end";
 		NodeProcess();
 		NodeResult Execute(FlowContext& context) override;
+		std::optional<NodeResult> Simulate(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Done" }, { kPin2, "Failed" } }; }
 		std::vector<std::string> Problems() const override;
 	};
@@ -110,6 +115,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Sends one line to the machine's software";
 		NodeHookLine();
 		NodeResult Execute(FlowContext& context) override;
+		std::optional<NodeResult> Simulate(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Done" }, { kPin2, "Failed" } }; }
 		std::vector<std::string> Problems() const override;
 	};

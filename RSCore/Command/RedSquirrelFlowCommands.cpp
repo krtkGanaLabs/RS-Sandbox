@@ -6,6 +6,7 @@
 
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelFlowIds.h"
+#include "RedSquirrelFlowRun.h"
 #include "RedSquirrelFlowLibrary.h"
 #include "RedSquirrelLogicNodes.h"
 #include "RedSquirrelFlowXml.h"
@@ -15,100 +16,24 @@ namespace redsquirrel
 {
 	namespace
 	{
-		// "{{question}}" and "{{brief}}" in a step's text become the values gathered so far.
-		std::string Fill(std::string text, const std::map<std::string, std::string>& values)
-		{
-			for (const auto& [name, value] : values)
-			{
-				const std::string mark = "{{" + name + "}}";
-				for (std::size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + value.size()))
-					text.replace(at, mark.size(), value);
-			}
-			return text;
-		}
+		const char* const kHandedBack = "_handed_back";   // value the model steps append to, for the agent that called
 
-		// A value placed inside JSON text: quotes, backslashes and line ends escaped, without the outer quotes.
-		std::string JsonInner(const std::string& value)
+		// run_flow has no model: a model step writes what it was told to do into the hand-back and leaves a marker as its output.
+		class HandBackAgent : public NodeAgent
 		{
-			const std::string dumped = Json(value).dump();
-			return dumped.substr(1, dumped.size() - 2);
-		}
-	}
-
-	namespace
-	{
-		// One walk of a flow for run_flow: command steps run here, Value and Branch steps work on the values, sub-flows are
-		// walked in turn, a model step is handed back, and an approval stops the walk (it belongs to a person).
-		std::string Walk(const FlowLibrary& library, const CommandRegistry& commands, const FlowGraph& flow,
-			std::map<std::string, std::string>& values, std::string& handedBack, int depth)
-		{
-			std::set<NodeId> visited;
-			NodeId at = kStartNodeId;
-			while (at != kEndNodeId && visited.insert(at).second)
+		public:
+			NodeResult Execute(FlowContext& context) override
 			{
-				const FlowNode* node = flow.Find(at);
-				if (node == nullptr)
-					break;
-				PinId pin = kPin1;
-				if (node->Type() == "NodeTool")
-				{
-					const std::string tool = node->Text("tool");
-					Json toolArguments = Json::object();
-					if (const std::string text = node->Text("arguments"); !text.empty())
-					{
-						std::map<std::string, std::string> escaped;
-						for (const auto& [key, value] : values)
-							escaped[key] = JsonInner(value);
-						toolArguments = Json::parse(Fill(text, escaped), nullptr, false);
-						if (toolArguments.is_discarded())
-							return ("The step " + node->name + " has arguments that are not JSON.");
-					}
-					const CommandResult step = commands.Run(tool, toolArguments, { "flow", CommandTier::Navigate, {}, {} });
-					if (!step.error.empty())
-						return ("The step " + node->name + " (" + tool + ") failed: " + step.error);
-					const std::string output = node->Text("output");
-					values[output.empty() ? "answer" : output] = step.text;
-				}
-				else if (node->Type() == "NodeAgent")
-				{
-					// Not run here: what it is told to do, and what it reads, for the agent that called.
-					handedBack += "\n## Step for you: " + node->name + "\n\n" + Fill(node->Text("instructions"), values) + "\n";
-					for (const std::string& input : node->List("inputs"))
-						if (const auto found = values.find(input); found != values.end() && input != "question")
-							handedBack += "\n### " + input + "\n\n" + found->second + "\n";
-					const std::string output = node->Text("output");
-					values[output.empty() ? "answer" : output] = "(written by you in the step above)";
-				}
-				else if (node->Type() == "NodeApproval")
-				{
-					const auto shown = values.find(node->Text("value"));
-					handedBack += "\n## Waits for a person: " + node->name + "\n\n" + (shown != values.end() ? shown->second : node->Text("value")) +
-						"\n\nThe flow stops here; a person approves it in RedSquirrel.\n";
-					return {};
-				}
-				else if (node->Type() == "NodeSubflow")
-				{
-					const std::unique_ptr<FlowGraph> inner = library.Load(node->Text("flow"));
-					if (!inner)
-						return ("No flow named " + node->Text("flow"));
-					if (depth >= 4)
-						return ("Sub-flows nest more than 4 deep at " + node->Text("flow"));
-					if (const std::string problem = Walk(library, commands, *inner, values, handedBack, depth + 1); !problem.empty())
-						return (node->Text("flow") + ": " + problem);
-				}
-				else if (node->Type() == "NodeValue" || node->Type() == "NodeBranch")
-				{
-					FlowContext context;
-					context.values = values;
-					const NodeResult result = const_cast<FlowNode*>(node)->Execute(context);
-					values = context.values;
-					pin = result.outputPin;
-				}
-				const auto next = std::find_if(node->connections.begin(), node->connections.end(), [&](const NodeLink& link) { return link.outputPin == pin; });
-				at = next == node->connections.end() ? kEndNodeId : next->target;
+				std::string& handedBack = context.values[kHandedBack];
+				handedBack += "\n## Step for you: " + name + "\n\n" + FillValues(Text("instructions"), context.values) + "\n";
+				for (const std::string& input : List("inputs"))
+					if (const auto found = context.values.find(input); found != context.values.end() && input != "question")
+						handedBack += "\n### " + input + "\n\n" + found->second + "\n";
+				const std::string output = Text("output");
+				context.values[output.empty() ? "answer" : output] = "(written by you in the step above)";
+				return NodeState::Done;
 			}
-			return {};
-		}
+		};
 
 		std::string Join(const std::vector<std::string>& parts, const std::string& separator)
 		{
@@ -184,12 +109,18 @@ namespace redsquirrel
 		}
 	}
 
-	void AddFlowCommands(CommandRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder, FlowDraftModel askModel)
+	void AddFlowCommands(CommandRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder, FlowDraftModel askModel, FlowRunStore* runStore)
 	{
 		auto nodes = std::make_shared<FlowRegistry>();
 		RegisterAgentNodes(*nodes);
+		auto runLibraryFolders = std::make_pair(teamFolder, personalFolder);
 		auto library = std::make_shared<FlowLibrary>(*nodes, std::move(teamFolder), std::move(personalFolder));
 		CommandRegistry* commands = &registry;
+		// run_flow loads its flows with a registry whose model step hands its instructions back instead of calling a model.
+		auto runNodes = std::make_shared<FlowRegistry>();
+		RegisterAgentNodes(*runNodes);
+		runNodes->Register<HandBackAgent>("Agent/Agent");
+		auto runLibrary = std::make_shared<FlowLibrary>(*runNodes, runLibraryFolders.first, runLibraryFolders.second);
 		const auto changes = [commands](const std::string& tool)
 		{
 			const Command* command = commands->Find(tool);
@@ -218,16 +149,48 @@ namespace redsquirrel
 			"gathered, for the calling agent to do. The run stops at an approval, which belongs to a person.",
 			{ { "name", ParameterKind::Text, "The flow, as list_flows names it, e.g. Review page", true, {}, {}, {}, {} },
 			  { "question", ParameterKind::Text, "What the flow starts with: a question, or a branch for the review flows", false, "", {}, {}, {} } },
-			CommandTier::Navigate, [library, commands](const Json& arguments)
+			CommandTier::Navigate, [runNodes, runLibrary, commands, runStore](const Json& arguments)
 			{
 				const std::string name = arguments["name"].get<std::string>();
-				const std::unique_ptr<FlowGraph> flow = library->Load(name);
+				const std::unique_ptr<FlowGraph> flow = runLibrary->Load(name);
 				if (!flow)
 					return CommandResult::Failed("No flow named " + name + "; list_flows names them.");
-				std::map<std::string, std::string> values = { { "question", arguments["question"].get<std::string>() } };
-				std::string handedBack;   // the model steps' instructions, for the agent that called
-				if (const std::string problem = Walk(*library, *commands, *flow, values, handedBack, 0); !problem.empty())
-					return CommandResult::Failed(problem);
+
+				// The same runner as the chat and the editor, as the caller: its tier, the approvals, the checkpoints.
+				const CommandCaller* current = CurrentCaller();
+				const CommandCaller caller = current != nullptr ? *current : CommandCaller{ "flow", CommandTier::Navigate, {}, {} };
+				ToolRegistry tools;
+				std::vector<std::string> names;
+				for (const Command* command : commands->List())
+					if (command->area != "remote" && command->area != "ui" && command->tier <= caller.maxTier && command->name != "run_flow")
+						names.push_back(command->name);
+				AddCommandTools(tools, *commands, names, caller);
+				AgentServices services;
+				services.tools = &tools;
+				services.commands = commands;
+				services.caller = caller;
+				services.loadFlow = [runLibrary](const std::string& flowName) { return runLibrary->Load(flowName); };
+				FlowContext context;
+				context.services = &services;
+				context.values["question"] = arguments["question"].get<std::string>();
+				FlowRun run(*flow, std::move(context), nullptr, runStore, caller.conversationId.empty() ? "run_flow" : caller.conversationId);
+				run.Start();
+				run.WaitUntilStopped();
+				const RunSnapshot end = run.Snapshot();
+				std::map<std::string, std::string> values = end.values;
+				std::string handedBack;
+				if (const auto found = values.find(kHandedBack); found != values.end())
+				{
+					handedBack = found->second;
+					values.erase(found);
+				}
+				if (end.status == RunStatus::Waiting)
+				{
+					// An approval or a question belongs to a person: say where it stopped.
+					handedBack += "\n## Waits for a person\n\n" + end.message + "\n\nThe flow stops here; a person answers it in RedSquirrel.\n";
+				}
+				else if (end.status != RunStatus::Finished)
+					return CommandResult::Failed(end.message.empty() ? std::string("The flow stopped before the end") : end.message);
 				CommandResult result;
 				const auto answer = values.find("answer");
 				result.text = handedBack.empty() ? (answer != values.end() ? answer->second : std::string("Done."))

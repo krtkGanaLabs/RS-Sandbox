@@ -386,7 +386,16 @@ namespace redsquirrel
 			const std::map<std::string, std::string> valuesBefore = context.values;
 			try
 			{
-				if (context.dryRun && !RunsInDryRun(node->Type()))
+				std::optional<NodeResult> simulated;
+				if (context.dryRun && context.simulate && !RunsInDryRun(node->Type()))
+					simulated = const_cast<FlowNode*>(node)->Simulate(context);
+				if (simulated)
+				{
+					result = *simulated;
+					if (node->Type() != "NodeAssert")
+						working.stubbed.insert(nodeId);   // an assert really checks; the machine steps around it are simulated
+				}
+				else if (context.dryRun && !RunsInDryRun(node->Type()))
 				{
 					result = NodeResult(NodeState::Done, kPin1, "Dry run: not executed");
 					working.stubbed.insert(nodeId);

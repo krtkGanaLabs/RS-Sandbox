@@ -427,7 +427,7 @@ int main(int argc, char** argv)
 					return turn.text;
 				};
 		}
-		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows", flowDrafter);   // every flow is a command too
+		AddFlowCommands(registry, root / core.Settings().index.sharedIndexFolder / "flows", dataFolder / "Flows", flowDrafter, &core.FlowRuns());   // every flow is a command too
 		// Other MCP servers of this repository (.redsquirrel/mcp-servers.json), behind their tiers, for a person at
 		// the command line. Started only when they may be needed, so a plain code question stays quick. Never for
 		// `rs mcp`: a host that wants another server connects to it itself, under its own trust settings, instead

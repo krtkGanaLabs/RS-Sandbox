@@ -268,6 +268,14 @@ namespace redsquirrel
 		});
 		settings.SetAppearanceFile(InUserData("ui.toml"));
 		RegisterUiActions();
+		// The switches and the session chip run the registered actions, so a click and a tool call take one path.
+		const UiCall uiCall = [this](const std::string& id, const Json& arguments) { return RunUiAction(id, arguments).ok; };
+		sessions.SetUiCall(uiCall);
+		reviewPanel.SetUiCall(uiCall);
+		testsPlace.SetUiCall(uiCall);
+		testsPlace.Editor().SetUiCall(uiCall);
+		atlas.SetUiCall(uiCall);
+		settings.SetUiCall(uiCall);
 		settings.Start();
 		navigator.Start();
 	}

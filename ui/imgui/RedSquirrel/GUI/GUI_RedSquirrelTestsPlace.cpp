@@ -267,7 +267,12 @@ namespace redsquirrel
 		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports" };
-		SegmentedControl(theme, "##testsTab", tabs, 3, &tab, theme.metrics.Scaled(440.0f));
+		int pickedTab = tab;
+		if (SegmentedControl(theme, "##testsTab", tabs, 3, &pickedTab, theme.metrics.Scaled(440.0f)) && pickedTab != tab)
+		{
+			static const char* const names[] = { "static", "integration", "reports" };
+			ChooseVia(uiCall, "tests.tab", { { "tab", names[pickedTab] } }, [&] { tab = pickedTab; });
+		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
 		if (root.empty())
 			TextDisabledWrapped("Open a repository to run checks on it.");

@@ -9,6 +9,7 @@
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelFlowCommands.h"
 #include "RedSquirrelFlowLibrary.h"
+#include "RedSquirrelFlowRun.h"
 #include "RedSquirrelTestCommands.h"
 
 using namespace redsquirrel;
@@ -262,4 +263,38 @@ TEST_F(BenchNodesTest, AFlowWithMachineStepsNeedsAnApprovalOnEveryPathAndTheNode
 	ASSERT_EQ(approved.Connect(run->id, kPin1, kEndNodeId, kPin1), "");
 	ASSERT_EQ(approved.Connect(run->id, kPin2, kEndNodeId, kPin1), "");
 	EXPECT_TRUE(CheckFlow(approved, library, none).empty());
+}
+
+TEST(BenchNodesSimulation, SimulatedStepsHandOnValuesAndAssertsReallyCheckThem)
+{
+	FlowRegistry registry;
+	RegisterAgentNodes(registry);
+	const auto run = [&](const std::string& expected)
+	{
+		FlowGraph flow(registry);
+		FlowNode* move = flow.Add("NodeHookLine");
+		move->Property("line")->value = "moveabs X 12.5";
+		move->Property("sim")->value = "X.position=12.5";
+		FlowNode* check = flow.Add("NodeAssert");
+		check->Property("value")->value = "X.position";
+		check->Property("expected")->value = expected;
+		check->Property("tolerance")->value = "0.002";
+		EXPECT_EQ(flow.Connect(kStartNodeId, kPin1, move->id, kPin1), "");
+		EXPECT_EQ(flow.Connect(move->id, kPin1, check->id, kPin1), "");
+		EXPECT_EQ(flow.Connect(move->id, kPin2, kEndNodeId, kPin1), "");
+		EXPECT_EQ(flow.Connect(check->id, kPin1, kEndNodeId, kPin1), "");
+		EXPECT_EQ(flow.Connect(check->id, kPin2, kEndNodeId, kPin1), "");
+		AgentServices services;
+		FlowContext context;
+		context.dryRun = true;
+		context.simulate = true;
+		context.services = &services;
+		FlowRun flowRun(flow, std::move(context));
+		flowRun.Start();
+		flowRun.WaitUntilStopped();
+		EXPECT_EQ(flowRun.Status(), RunStatus::Finished);
+		return flowRun.Snapshot().states.at(check->id);
+	};
+	EXPECT_EQ(run("12.5"), NodeState::Done);
+	EXPECT_EQ(run("99"), NodeState::DoneAlt) << "a wrong expected value fails";
 }
