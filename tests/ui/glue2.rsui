@@ -10,6 +10,16 @@ expect item "Run the checks"
 expect text "Built-in"
 click "L0 Essentials"
 
+# Stopped while still queued: the job never runs, yet the place is free again at once (no dead Stop, no "0 of N").
+do "activity.pause" state=on
+click "Run the checks"
+wait 1
+expect state state=queued
+do "activity.stop" task=all
+expect item "Run the checks"
+expect state running=false
+do "activity.pause" state=off
+
 # Paused: the run waits in the queue; Activity says so, Resume lets it go.
 do "activity.pause" state=on
 expect state paused=true

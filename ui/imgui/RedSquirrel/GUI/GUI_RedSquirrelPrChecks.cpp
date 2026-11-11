@@ -104,28 +104,57 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// Whether a hub task is still queued or running; one cancelled while queued never runs its job.
+		bool TaskActive(TaskId id)
+		{
+			TaskInfo info;
+			return (id != 0 && TaskHub::Instance().Find(id, info) && !IsFinished(info.state));
+		}
+	}
+
 	GUI_RedSquirrelPrChecks::~GUI_RedSquirrelPrChecks()
 	{
-		// The run is a task on the hub's pool: stop it and wait (briefly) until its last step has let go of this object.
+		// Every run started here is a hub task that may still touch this object: stop them and wait (briefly) until the
+		// hub says each is over, queued ones included.
+		DropRun();
+		for (int waited = 0; waited < 1000 && std::any_of(launched.begin(), launched.end(), [](TaskId id) { return TaskActive(id); }); ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	bool GUI_RedSquirrelPrChecks::Running() const
+	{
+		return (running.load() && TaskActive(task));
+	}
+
+	// The run in progress stops counting (another repository, the panel going away): its callback sees the generation moved on.
+	void GUI_RedSquirrelPrChecks::DropRun()
+	{
+		generation->fetch_add(1);
 		cancel = true;
 		if (task != 0)
 			TaskHub::Instance().Cancel(task);
-		for (int waited = 0; running.load() && waited < 1000; ++waited)
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		running = false;
+		std::lock_guard<std::mutex> lock(mutex);
+		result.reset();
 	}
 
 	void GUI_RedSquirrelPrChecks::SetRoot(const std::filesystem::path& folder)
 	{
 		if (folder == root)
 			return;
+		if (running.load())
+			DropRun();   // the old repository's run is not shown here
 		root = folder;
 		branches.clear();
 	}
 
 	void GUI_RedSquirrelPrChecks::Start(const std::string& branch, const Json& report)
 	{
-		if (running || root.empty())
+		if (Running() || root.empty())
 			return;
+		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId id) { return !TaskActive(id); }), launched.end());
 		// What to check: each changed file with the lines the branch added or changed; without a patch (cut or binary),
 		// the changed functions from start to end.
 		std::vector<std::pair<std::string, std::set<int>>> files;
@@ -160,17 +189,27 @@ namespace redsquirrel
 		options.checks = rules.ChecksUpTo(3);
 		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
-		// The baseline to say what is new: the base branch's (what the team kept for it), else this branch's own.
-		std::shared_ptr<const Baseline> baseline;
-		if (reportsFolder)
-			for (const std::string& name : { report.value("base", std::string()), branch })
-				if (!name.empty() && baseline == nullptr)
-					if (std::optional<Baseline> loaded = LoadBaseline(BaselineFile(reportsFolder(), name)))
-						baseline = std::make_shared<const Baseline>(std::move(*loaded));
+		// The baseline to say what is new: the base branch's (what the team kept for it), else this branch's own; read in the task.
+		const std::filesystem::path baselines = reportsFolder ? reportsFolder() : std::filesystem::path();
+		const std::vector<std::string> baselineNames = { report.value("base", std::string()), branch };
+		const std::uint64_t mine = generation->fetch_add(1) + 1;
+		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
 		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
-			[this, changed, branch, baseline, paths](StaticRun run)
+			[this, changed, branch, baselines, baselineNames, paths, mine, current](StaticRun run)
 			{
-				// New vs the baseline, by the keys that survive line moves; only the files this run read are compared.
+				if (current->load() != mine)
+					return;   // dropped: another repository, or the panel going away
+				if (run.cancelled)
+				{
+					running = false;   // stopped part way: not a result to show as the branch's checks
+					return;
+				}
+				std::shared_ptr<const Baseline> baseline;
+				for (const std::string& name : baselineNames)
+					if (!name.empty() && !baselines.empty() && baseline == nullptr)
+						if (std::optional<Baseline> loaded = LoadBaseline(BaselineFile(baselines, name)))
+							baseline = std::make_shared<const Baseline>(std::move(*loaded));
+				// New vs the baseline, by the keys taken when the run read the files; only the files it read are compared.
 				std::set<std::string> added;
 				std::string summary;
 				if (baseline != nullptr)
@@ -206,6 +245,7 @@ namespace redsquirrel
 				resultFor = branch;
 				running = false;
 			});
+		launched.push_back(task);
 	}
 
 	void GUI_RedSquirrelPrChecks::LoadMarks(BranchChecks& state, const std::string& branch)
@@ -276,7 +316,7 @@ namespace redsquirrel
 			LoadMarks(state, branch);
 		if (operation == "run")
 		{
-			if (running.load() || root.empty())
+			if (Running() || root.empty())
 				return "The checks cannot start now";
 			Start(branch, report);
 			return {};
@@ -344,7 +384,9 @@ namespace redsquirrel
 			LoadMarks(state, branch);
 		for (const auto& [operation, argument] : std::exchange(pending, {}))   // asked by an action (ui_do) between frames
 			lastOutcome = Perform(operation, argument, branch, report);
-		const bool busy = running.load();
+		if (running.load() && !TaskActive(task))
+			running = false;   // stopped while queued: the job never ran, so nothing else would say so
+		const bool busy = Running();
 
 		// The bar: run, the level, the scope, then what the person did (undo, redo, reset hidden) and the copy.
 		if (busy && runningFor == branch)
@@ -480,8 +522,10 @@ namespace redsquirrel
 			order.push_back(id);
 		std::sort(order.begin(), order.end(), [&](const std::string& left, const std::string& right)
 		{
-			const int leftRank = SeverityRank(state.Info(left)->severity);
-			const int rightRank = SeverityRank(state.Info(right)->severity);
+			const StaticCheck* leftCheck = state.Info(left);
+			const StaticCheck* rightCheck = state.Info(right);
+			const int leftRank = SeverityRank(leftCheck != nullptr ? leftCheck->severity : std::string("note"));
+			const int rightRank = SeverityRank(rightCheck != nullptr ? rightCheck->severity : std::string("note"));
 			if (leftRank != rightRank)
 				return leftRank < rightRank;
 			return stacks[left].size() > stacks[right].size();

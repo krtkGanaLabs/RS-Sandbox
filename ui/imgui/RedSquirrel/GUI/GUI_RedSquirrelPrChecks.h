@@ -36,7 +36,7 @@ namespace redsquirrel
 		// a Copy to Copilot / Claude button wraps the findings left in them.
 		void Draw(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report, const std::string* header = nullptr,
 			const std::string* footer = nullptr);
-		bool Running() const { return running.load(); }
+		bool Running() const;   // a run is queued or going on in the task hub
 		// ui actions: run, undo, redo, accept <key|#n>, hide <key|#n>; done at the next Draw, where the branch and the report are known.
 		void Ask(const std::string& operation, const std::string& argument = {}) { pending.push_back({ operation, argument }); }
 		struct Summary { bool ran = false; std::size_t found = 0; std::size_t hidden = 0; std::size_t accepted = 0; bool canUndo = false; bool canRedo = false; };
@@ -99,6 +99,9 @@ namespace redsquirrel
 		std::string notice;
 
 		std::uint64_t task = 0;   // the run's id in the task hub
+		std::vector<std::uint64_t> launched;   // runs started here that may still be in the hub, waited for on the way out
+		std::shared_ptr<std::atomic<std::uint64_t>> generation = std::make_shared<std::atomic<std::uint64_t>>(0);
+		void DropRun();
 		std::atomic<bool> running{ false };
 		std::atomic<bool> cancel{ false };
 		std::string runningFor;   // UI thread

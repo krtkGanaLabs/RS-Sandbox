@@ -89,6 +89,35 @@ namespace redsquirrel
 		Join();
 	}
 
+	namespace
+	{
+		// Whether a hub task is still queued or running. One cancelled while queued never runs its job, so the place
+		// cannot wait for the job's last step to say it is over: it asks the hub.
+		bool TaskActive(TaskId id)
+		{
+			TaskInfo info;
+			return (id != 0 && TaskHub::Instance().Find(id, info) && !IsFinished(info.state));
+		}
+	}
+
+	bool GUI_RedSquirrelTestsPlace::Running() const
+	{
+		return (running.load() && TaskActive(task));
+	}
+
+	// The run on show stops counting: a newer run, another repository or the place going away. Its callback sees the
+	// generation moved on and leaves everything as it is.
+	void GUI_RedSquirrelTestsPlace::DropRun()
+	{
+		generation->fetch_add(1);
+		cancel = true;
+		if (task != 0)
+			TaskHub::Instance().Cancel(task);
+		running = false;
+		std::lock_guard<std::mutex> lock(mutex);
+		result.reset();
+	}
+
 	void GUI_RedSquirrelTestsPlace::Cancel()
 	{
 		cancel = true;
@@ -98,20 +127,20 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::Join()
 	{
-		// The run is a task on the hub's pool: stop it and wait (briefly) until its last step has let go of this object.
-		if (!running.load())
-			return;
-		cancel = true;
-		if (task != 0)
-			TaskHub::Instance().Cancel(task);
-		for (int waited = 0; running.load() && waited < 1000; ++waited)
+		// Every run started here is a hub task that may still touch this object: stop them and wait (briefly) until the
+		// hub says each is over, queued ones included.
+		DropRun();
+		for (int waited = 0; waited < 1000 && std::any_of(launched.begin(), launched.end(), [](TaskId id) { return TaskActive(id); }); ++waited)
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		launched.clear();
 	}
 
 	void GUI_RedSquirrelTestsPlace::SetRepository(const std::string& name, const std::filesystem::path& folder)
 	{
 		if (folder == root)
 			return;
+		if (running.load())
+			DropRun();   // the old repository's run is not shown or saved against this one
 		repoName = name;
 		root = folder;
 		testEditor.SetRepository(folder);
@@ -137,7 +166,7 @@ namespace redsquirrel
 	{
 		tab = 0;
 		focusNext = true;
-		if (!run || running)
+		if (!run || Running())
 			return;
 		scope = 0;
 		if (enabled.empty())
@@ -156,7 +185,7 @@ namespace redsquirrel
 
 	std::string GUI_RedSquirrelTestsPlace::RunStatic(int scopeIndex, int levelIndex)
 	{
-		if (running.load())
+		if (Running())
 			return "The checks are running already";
 		if (root.empty())
 			return "No repository is open";
@@ -199,9 +228,9 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::Start()
 	{
-		if (running || root.empty())
+		if (Running() || root.empty())
 			return;
-		Join();
+		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId id) { return !TaskActive(id); }), launched.end());
 		cancel = false;
 		done = 0;
 		total = 0;
@@ -225,18 +254,22 @@ namespace redsquirrel
 		const std::filesystem::path folder = ReportsFolder();
 		const bool whole = scope == 0;
 		// On the task hub's pool (its threads and priority come from Settings › Performance): the Activity drawer lists the
-		// run with its progress, Stop and Pause.
-		const std::vector<std::string> files = whole || !picked.empty() ? StaticFilesUnder(base, picked) : std::vector<std::string>();
-		total = static_cast<int>(files.size());
-		runFiles = whole ? nullptr : std::make_shared<const std::vector<std::string>>(files);   // what a partial run looked at, for the baseline
+		// run with its progress, Stop and Pause. The files are listed in the task too: a whole-repository walk takes a while.
+		auto listed = std::make_shared<std::vector<std::string>>();
+		const std::uint64_t mine = generation->fetch_add(1) + 1;
+		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
 		StaticOptions options;
 		options.checks = checks;
 		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
-		options.progress = [this](int count, int) { done = count; };
-		task = StartStaticChecksTask(TaskHub::Instance(), "Static checks · " + label, base, files, std::move(options),
-			[this, label, base, folder](StaticRun finished)
+		options.progress = [this](int count, int all) { done = count; total = all; };
+		task = StartStaticChecksTask(TaskHub::Instance(), "Static checks · " + label, base,
+			[base, picked, whole, listed] { *listed = whole || !picked.empty() ? StaticFilesUnder(base, picked) : std::vector<std::string>(); return *listed; },
+			std::move(options),
+			[this, label, base, folder, listed, whole, mine, current](StaticRun finished)
 			{
+				if (current->load() != mine)
+					return;   // dropped: a newer run or another repository
 				auto run = std::make_shared<StaticRun>(std::move(finished));
 				run->root = base;
 				run->scope = label;
@@ -247,9 +280,11 @@ namespace redsquirrel
 				{
 					std::lock_guard<std::mutex> lock(mutex);
 					result = run;
+					resultFiles = whole ? nullptr : std::shared_ptr<const std::vector<std::string>>(listed);   // what a partial run read, for the baseline
 				}
 				running = false;
 			});
+		launched.push_back(task);
 	}
 
 	void GUI_RedSquirrelTestsPlace::Export(const StaticRun& run, const std::string& format)
@@ -273,13 +308,15 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::Draw(const RedSquirrelTheme& theme, unsigned int dockTarget)
 	{
+		if (running.load() && !TaskActive(task))
+			running = false;   // stopped while queued: the job never ran, so nothing else would say so
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			if (result)
 			{
 				shown = result;
 				result.reset();
-				shownFiles = runFiles;
+				shownFiles = resultFiles;
 				compared = nullptr;
 				reportsReadAt = -100.0;
 			}
@@ -366,7 +403,7 @@ namespace redsquirrel
 			if (SegmentedControl(theme, "##level", levels, 4, &level, sideWidth - theme.metrics.Scaled(12.0f)))
 				SetLevel(level);
 			ImGui::Spacing();
-			const bool busy = running.load();
+			const bool busy = Running();
 			if (busy)
 			{
 				const float fraction = total.load() > 0 ? static_cast<float>(done.load()) / static_cast<float>(total.load()) : -1.0f;
@@ -476,6 +513,8 @@ namespace redsquirrel
 			return "Run the static checks first";
 		if (shown->scope.rfind("Repository", 0) != 0 || shown->cancelled)
 			return "A baseline is a whole-repository run that finished: run the Repository scope first";
+		if (shown->findingKeys.size() != shown->findings.size())
+			return "A baseline is made from a run made here (an opened report has no keys of its lines): run the checks again";
 		std::string error;
 		const Baseline made = MakeBaseline(*shown, repoName, BaselineBranch());
 		if (!SaveBaseline(BaselineFile(ReportsFolder(), BaselineBranch()), made, error))
@@ -541,7 +580,7 @@ namespace redsquirrel
 		}
 		ImGui::SameLine();
 		{
-			const bool whole = run.scope.rfind("Repository", 0) == 0 && !run.cancelled;
+			const bool whole = run.scope.rfind("Repository", 0) == 0 && !run.cancelled && run.findingKeys.size() == run.findings.size();
 			ImGui::BeginDisabled(!whole);
 			if (ChipButton(theme, ICON_FA_BOOKMARK "  Save as baseline"))
 			{
@@ -560,7 +599,9 @@ namespace redsquirrel
 
 		// Against the branch's baseline, when there is one: New, Fixed and Unchanged. Without one nothing changes here.
 		const Baseline* kept = CurrentBaseline();
-		const bool comparable = kept != nullptr && (run.scope.rfind("Repository", 0) == 0 || shownFiles != nullptr);
+		// Only a run made here: its keys were taken when it read the files, so nothing is read from the working tree now.
+		const bool keyed = run.findingKeys.size() == run.findings.size();
+		const bool comparable = kept != nullptr && keyed && (run.scope.rfind("Repository", 0) == 0 || shownFiles != nullptr);
 		if (comparable && compared != &run)
 		{
 			comparison = CompareToBaseline(*kept, run, run.scope.rfind("Repository", 0) == 0 ? nullptr : shownFiles.get());
@@ -580,6 +621,8 @@ namespace redsquirrel
 			baselineFilter = 0;
 			if (kept == nullptr)
 				TextDisabledWrapped("No baseline for %s yet: Save as baseline after a whole-repository run to see what is new.", BaselineBranch().c_str());
+			else if (!keyed)
+				TextDisabledWrapped("An opened report is not compared with the baseline: run the checks here to see what is new.");
 		}
 		if (comparable && baselineFilter == 2)
 		{

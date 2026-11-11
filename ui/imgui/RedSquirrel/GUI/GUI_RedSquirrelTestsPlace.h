@@ -39,7 +39,7 @@ namespace redsquirrel
 			testEditor.SetOpenTestBench(std::move(open));
 		}
 		void Draw(const RedSquirrelTheme& theme, unsigned int dockTarget);
-		bool Running() const { return running.load(); }
+		bool Running() const;   // a run is queued or going on in the task hub
 		std::string Progress() const;
 		void Cancel();
 		void Focus() { focusNext = true; }   // comes to the front of its dock node on the next Draw
@@ -91,7 +91,7 @@ namespace redsquirrel
 		BaselineComparison comparison;
 		const StaticRun* compared = nullptr;     // the run the comparison was made for
 		int baselineFilter = 0;                  // All, New, Fixed, Unchanged
-		std::shared_ptr<const std::vector<std::string>> runFiles;     // the files the running partial run reads
+		std::shared_ptr<const std::vector<std::string>> resultFiles;  // under mutex: the files the finished partial run read
 		std::shared_ptr<const std::vector<std::string>> shownFiles;   // and those of the run on show (null: whole repository)
 		void Export(const StaticRun& run, const std::string& format);
 		void SetLevel(int index);
@@ -112,6 +112,11 @@ namespace redsquirrel
 		std::string notice;   // the last export, or what went wrong
 
 		std::uint64_t task = 0;   // the run's id in the task hub
+		std::vector<std::uint64_t> launched;   // runs started here that may still be in the hub, waited for on the way out
+		// Moves on when a run is dropped (a newer run, another repository, the place going away): a finished callback of an
+		// older generation leaves everything as it is.
+		std::shared_ptr<std::atomic<std::uint64_t>> generation = std::make_shared<std::atomic<std::uint64_t>>(0);
+		void DropRun();
 		std::atomic<bool> running{ false };
 		std::atomic<bool> cancel{ false };
 		std::atomic<int> done{ 0 };
