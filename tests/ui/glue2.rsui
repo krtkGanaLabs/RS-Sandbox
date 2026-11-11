@@ -1,0 +1,52 @@
+# Background work on the task hub, rules and the baseline: the Tests place's run is a hub task (paused, listed in Activity
+# with its state, resumed, then in the history), the checks list follows the merged rules, a whole-repository run saved as
+# the branch's baseline gives New / Fixed / Unchanged, and the PR checks can show only what is new against it.
+#   RedSquirrelApp.exe --script tests\ui\glue2.rsui --shots out\ui-shots-glue2
+# Needs a repository with a checked-out branch ahead of its base (here feature/backend-timing-log).
+timeout 30
+wait 2
+click "Tests"
+expect item "Run the checks"
+expect text "Built-in"
+click "L0 Essentials"
+
+# Paused: the run waits in the queue; Activity says so, Resume lets it go.
+do "activity.pause" state=on
+expect state paused=true
+click "Run the checks"
+wait 1
+expect state state=queued
+do "activity.open"
+expect text "paused, waits to start"
+expect item "Resume background work"
+screenshot "01-activity-paused"
+click "Resume background work"
+expect state paused=false
+wait 3
+expect state kind=checks,state=done
+expect text "HISTORY"
+screenshot "02-activity-history"
+do "activity.close"
+
+# The run as the branch's baseline; against itself nothing is new and everything is unchanged.
+expect text "findings"
+expect text "No baseline for"
+click "Save as baseline"
+expect text "Saved as the baseline"
+expect state exists=true
+do "tests.baseline.filter" filter=new
+expect text "Nothing new since the baseline."
+screenshot "03-baseline-new"
+do "tests.baseline.filter" filter=unchanged
+expect state filter=unchanged
+do "tests.baseline.filter" filter=all
+
+# PR checks with the baseline: "New vs baseline" appears and filters.
+click "PR"
+click "My PRs"
+click "Checks"
+click "Run checks"
+expect item "New vs baseline"
+click "New vs baseline"
+expect state new_vs_baseline=true
+screenshot "04-pr-new-vs-baseline"
