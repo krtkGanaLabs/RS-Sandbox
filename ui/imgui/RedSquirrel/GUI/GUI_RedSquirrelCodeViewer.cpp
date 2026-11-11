@@ -283,6 +283,13 @@ namespace redsquirrel
 			return;   // closed while loading
 		tab->loading = false;
 		tab->documentRead = false;
+		if (tab->reloadPending)
+		{
+			// The file changed while it was being read: read it once more (the answer below may already be old).
+			tab->reloadPending = false;
+			tab->loading = true;
+			bridge.ViewFile(repoId, tab->relPath);
+		}
 		tab->appliedPlace = "\x01";   // the outline is new: apply the place again
 		if (!event.ok)
 		{
@@ -520,8 +527,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelCodeViewer::Reload(const std::string& relPath)
 	{
 		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == relPath; });
-		if (tab == tabs.end() || tab->loading || repoId.empty())
+		if (tab == tabs.end() || repoId.empty())
 			return;
+		if (tab->loading)
+		{
+			tab->reloadPending = true;   // asked again once the reading in flight has come back
+			return;
+		}
+		tab->reloadPending = false;
 		// The old text stays on screen until the new arrives; the place (line, opened function) is applied again then.
 		tab->scrollToLine = tab->highlightLine;
 		bridge.ViewFile(repoId, relPath);

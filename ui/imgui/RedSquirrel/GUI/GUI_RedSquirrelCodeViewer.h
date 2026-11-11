@@ -80,6 +80,7 @@ namespace redsquirrel
 		std::vector<OutlineEntry> outline;
 		std::string error;
 		bool loading = true;
+		bool reloadPending = false;   // the index saw it change while it was loading
 		bool truncated = false;
 		int scrollToLine = 0;
 		int highlightLine = 0;

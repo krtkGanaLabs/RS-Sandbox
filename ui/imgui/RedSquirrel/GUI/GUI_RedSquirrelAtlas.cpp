@@ -109,7 +109,7 @@ namespace redsquirrel
 				const bool touched = (key.rfind("file:", 0) == 0 && paths.count(key.substr(5)) > 0)
 					|| (key.rfind("symbol:", 0) == 0 && (names.count(key.substr(7)) > 0 || paths.count(page.relPath) > 0))
 					|| (!page.relPath.empty() && paths.count(page.relPath) > 0)
-					|| (structure && (key.rfind("overview:", 0) == 0 || key.rfind("module:", 0) == 0 || key.rfind("find:", 0) == 0 || change.graphChanged));
+					|| (structure && (key.rfind("overview:", 0) == 0 || key.rfind("module:", 0) == 0 || key.rfind("find:", 0) == 0));
 				if (touched)
 					dropped.push_back(key);
 			}
@@ -125,8 +125,12 @@ namespace redsquirrel
 				familyFor.clear();
 				explainedFor.clear();
 			}
-			if (filesChanged && !paths.empty())
-				filesChanged(std::vector<std::string>(paths.begin(), paths.end()));
+			// The code panel reads again the files still there; a removed file's tab keeps what it showed.
+			std::set<std::string> reread = paths;
+			for (const std::string& removed : change.filesRemoved)
+				reread.erase(removed);
+			if (filesChanged && !reread.empty())
+				filesChanged(std::vector<std::string>(reread.begin(), reread.end()));
 		}
 	}
 
