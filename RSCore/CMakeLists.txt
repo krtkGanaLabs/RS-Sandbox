@@ -185,6 +185,7 @@ add_library(RSCore STATIC
     Flow/RedSquirrelFlowXml.cpp
     Flow/RedSquirrelLogicNodes.cpp
     Gear/RedSquirrelGearWalk.cpp
+    Git/RedSquirrelBranchReplay.cpp
     Git/RedSquirrelGitWorkspace.cpp
     Git/RedSquirrelGitStatus.cpp
     Git/RedSquirrelProcess.cpp
@@ -327,6 +328,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelLogicNodesTests.cpp
         Tests/RedSquirrelModelNodesTests.cpp
         Tests/RedSquirrelGearWalkTests.cpp
+        Tests/RedSquirrelBranchReplayTests.cpp
         Tests/RedSquirrelGitTests.cpp
         Tests/RedSquirrelGraphLayoutTests.cpp
         Tests/RedSquirrelSolutionTests.cpp

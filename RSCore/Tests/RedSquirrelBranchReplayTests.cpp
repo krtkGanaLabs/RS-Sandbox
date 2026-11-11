@@ -1,0 +1,378 @@
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <sstream>
+
+#include "RedSquirrelBranchReplay.h"
+#include "RedSquirrelProcess.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	// A server repository with master, and a clone with the person's branch on it. Master moves on the server.
+	class BranchReplayTest : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			folder = std::filesystem::temp_directory_path() / ("redsquirrel_replay_" + std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()));
+			std::filesystem::remove_all(folder);
+			std::filesystem::create_directories(folder / "origin");
+			GitIn("origin", { "init", "-q", "-b", "master" });
+			Identity("origin");
+			WriteIn("origin", "a.txt", "one\ntwo\nthree\n");
+			WriteIn("origin", "b.txt", "b\n");
+			WriteIn("origin", "c.txt", "c\n");
+			GitIn("origin", { "add", "." });
+			GitIn("origin", { "commit", "-q", "-m", "chore: start" });
+			RunProcess("git", { "clone", "-q", "origin", "work" }, folder);
+			Identity("work");
+			GitIn("work", { "checkout", "-q", "-b", "feature" });
+		}
+
+		void TearDown() override { std::filesystem::remove_all(folder); }
+
+		void Identity(const std::string& where)
+		{
+			GitIn(where, { "config", "user.name", "Test" });
+			GitIn(where, { "config", "user.email", "test@example.com" });
+		}
+
+		std::string GitIn(const std::string& where, const std::vector<std::string>& arguments)
+		{
+			const ProcessResult result = RunProcess("git", arguments, folder / where);
+			EXPECT_TRUE(result.Succeeded()) << result.errors;
+			std::string output = result.output;
+			while (!output.empty() && (output.back() == '\n' || output.back() == '\r'))
+				output.pop_back();
+			return output;
+		}
+
+		std::string Git(const std::vector<std::string>& arguments) { return GitIn("work", arguments); }
+
+		void WriteIn(const std::string& where, const std::string& relPath, const std::string& text)
+		{
+			std::ofstream(folder / where / relPath, std::ios::binary) << text;
+		}
+
+		std::string Read(const std::string& relPath)
+		{
+			std::ifstream stream(folder / "work" / relPath, std::ios::binary);
+			std::ostringstream text;
+			text << stream.rdbuf();
+			return text.str();
+		}
+
+		void CommitIn(const std::string& where, const std::string& relPath, const std::string& text, const std::string& message)
+		{
+			WriteIn(where, relPath, text);
+			GitIn(where, { "add", "--", relPath });
+			GitIn(where, { "commit", "-q", "-m", message });
+		}
+
+		std::filesystem::path Work() const { return (folder / "work"); }
+
+		// Check, fetch and backup, each expected to work.
+		void Prepare(BranchReplay& replay)
+		{
+			const ReplayResult check = replay.Check("feature");
+			ASSERT_TRUE(check.ok) << check.problem;
+			const ReplayResult fetch = replay.Fetch();
+			ASSERT_TRUE(fetch.ok) << fetch.problem;
+			const ReplayResult backup = replay.Backup();
+			ASSERT_TRUE(backup.ok) << backup.problem;
+		}
+
+		std::filesystem::path folder;
+	};
+
+	const ReplayCommit* Find(const std::vector<ReplayCommit>& commits, const std::string& subject)
+	{
+		for (const ReplayCommit& commit : commits)
+			if (commit.subject == subject)
+				return &commit;
+		return nullptr;
+	}
+}
+
+TEST_F(BranchReplayTest, ReplaysOwnCommitsOntoTheMovedMaster)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("origin", "c.txt", "c master\n", "feat(c): change c on master");
+	const std::string oldHead = Git({ "rev-parse", "HEAD" });
+
+	BranchReplay replay(Work());
+	Prepare(replay);
+	EXPECT_EQ(replay.State().backupBranch.rfind("backup/feature-", 0), 0u);
+	EXPECT_EQ(Git({ "rev-parse", replay.State().backupBranch }), oldHead);
+	std::vector<ReplayCommit> commits;
+	const ReplayResult list = replay.List(commits);
+	ASSERT_TRUE(list.ok) << list.problem;
+	ASSERT_EQ(commits.size(), 1u);
+	EXPECT_FALSE(commits[0].skip);
+	EXPECT_EQ(commits[0].group, 1);
+	EXPECT_EQ(commits[0].files, std::vector<std::string>({ "b.txt" }));
+	EXPECT_NE(list.CommandText().find("git log --first-parent --no-merges --oneline origin/master..feature"), std::string::npos);
+
+	const ReplayResult start = replay.Start(commits);
+	ASSERT_TRUE(start.ok) << start.problem;
+	EXPECT_EQ(Git({ "branch", "--show-current" }), "feature-replay");
+	EXPECT_EQ(Git({ "rev-parse", "HEAD" }), Git({ "rev-parse", "origin/master" }));
+	const ReplayResult pick = replay.PickAll();
+	ASSERT_TRUE(pick.ok) << pick.problem;
+	EXPECT_TRUE(replay.State().Done());
+	EXPECT_EQ(Read("b.txt"), "b mine\n");
+	EXPECT_EQ(Read("c.txt"), "c master\n");
+	const ReplayResult verify = replay.Verify();
+	EXPECT_TRUE(verify.ok) << verify.problem;
+	EXPECT_NE(verify.CommandText().find("git diff origin/master --stat"), std::string::npos);
+
+	// Only shown, never run: the server has no new branch.
+	EXPECT_NE(replay.PushCommand().find("git push -u origin feature-replay"), std::string::npos);
+	EXPECT_EQ(GitIn("origin", { "branch", "--list", "feature-replay" }), "");
+	EXPECT_EQ(Git({ "rev-parse", "feature" }), oldHead);   // the old branch is untouched
+}
+
+TEST_F(BranchReplayTest, CommitsAlreadyInMasterAreSuggestedAndEmptyPicksAreSkipped)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("work", "c.txt", "c mine\n", "feat(c): change c for the panel");
+	CommitIn("work", "a.txt", "one\ntwo\nthree\nfour\n", "feat(a): add four");
+	// The first one exactly (the same patch), the second one squashed with other work under another subject.
+	CommitIn("origin", "b.txt", "b mine\n", "feat(b): change b");
+	WriteIn("origin", "c.txt", "c mine\n");
+	WriteIn("origin", "d.txt", "other work\n");
+	GitIn("origin", { "add", "." });
+	GitIn("origin", { "commit", "-q", "-m", "Merged PR 7: panel work", "-m", "* feat(c): change c for the panel\n* other work" });
+
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_EQ(commits.size(), 3u);
+	const ReplayCommit* same = Find(commits, "feat(b): change b");
+	const ReplayCommit* squashed = Find(commits, "feat(c): change c for the panel");
+	const ReplayCommit* own = Find(commits, "feat(a): add four");
+	ASSERT_TRUE(same && squashed && own);
+	EXPECT_EQ(same->reason, SkipReason::InMaster);
+	EXPECT_TRUE(same->skip);
+	EXPECT_STREQ(SkipReasonText(same->reason), "already in master (certain)");
+	EXPECT_EQ(squashed->reason, SkipReason::MaybeSquashed);
+	EXPECT_FALSE(squashed->skip);   // a maybe is for the person to check
+	EXPECT_NE(squashed->because.find("panel work"), std::string::npos);
+	EXPECT_EQ(own->reason, SkipReason::None);
+
+	// Picked anyway, the squashed one has nothing left to apply: it is skipped with a note, not a conflict.
+	ASSERT_TRUE(replay.Start(commits).ok);
+	const ReplayResult pick = replay.PickAll();
+	ASSERT_TRUE(pick.ok) << pick.problem;
+	ASSERT_FALSE(pick.notes.empty());
+	EXPECT_NE(pick.notes[0].find("nothing left to apply"), std::string::npos);
+	EXPECT_EQ(Git({ "rev-list", "--count", "origin/master..HEAD" }), "1");
+	EXPECT_TRUE(replay.Verify().ok);
+}
+
+TEST_F(BranchReplayTest, AnAddAndItsRevertArePaired)
+{
+	CommitIn("work", "d.txt", "debug\n", "chore: add debug output");
+	Git({ "revert", "--no-edit", "HEAD" });
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("origin", "c.txt", "c master\n", "feat(c): change c on master");
+
+	BranchReplay replay(Work());
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_EQ(commits.size(), 3u);
+	EXPECT_EQ(commits[0].reason, SkipReason::RevertPair);
+	EXPECT_EQ(commits[1].reason, SkipReason::RevertPair);
+	EXPECT_TRUE(commits[0].skip && commits[1].skip);
+	EXPECT_NE(commits[0].because.find("reverted by"), std::string::npos);
+	EXPECT_EQ(commits[2].reason, SkipReason::None);
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickAll().ok);
+	EXPECT_FALSE(std::filesystem::exists(Work() / "d.txt"));
+	EXPECT_EQ(Git({ "rev-list", "--count", "origin/master..HEAD" }), "1");
+}
+
+TEST_F(BranchReplayTest, AConflictIsResolvedAndTheRestIsPicked)
+{
+	CommitIn("work", "a.txt", "one\ntwo mine\nthree\n", "feat(a): change two");
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("origin", "a.txt", "one\ntwo master\nthree\n", "feat(a): change two on master");
+	ReplaySetup setup;
+	setup.conflictRules.push_back({ "generated/**", "master" });
+	BranchReplay replay(Work(), setup);
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	EXPECT_EQ(commits[0].group, 1);
+	EXPECT_EQ(commits[1].group, 2);   // other files: a group of its own
+	ASSERT_TRUE(replay.Start(commits).ok);
+	const ReplayResult pick = replay.PickAll();
+	EXPECT_FALSE(pick.ok);
+	EXPECT_TRUE(pick.conflict);
+	EXPECT_TRUE(replay.PickInProgress());
+	const std::vector<ConflictFile> conflicts = replay.Conflicts();
+	ASSERT_EQ(conflicts.size(), 1u);
+	EXPECT_EQ(conflicts[0].path, "a.txt");
+	ASSERT_EQ(conflicts[0].hunks.size(), 1u);
+	EXPECT_EQ(conflicts[0].hunks[0].ours, "two master\n");
+	EXPECT_EQ(conflicts[0].hunks[0].base, "two\n");
+	EXPECT_EQ(conflicts[0].hunks[0].theirs, "two mine\n");
+	EXPECT_TRUE(conflicts[0].rule.empty());
+
+	// Continuing with the markers still in is refused; then mine is kept and marked resolved.
+	EXPECT_FALSE(replay.Continue().ok);
+	EXPECT_FALSE(replay.MarkResolved("a.txt").ok);
+	ASSERT_TRUE(replay.Resolve("a.txt", ConflictChoice::Mine).ok);
+	ASSERT_TRUE(replay.MarkResolved("a.txt").ok);
+	const ReplayResult rest = replay.Continue();
+	ASSERT_TRUE(rest.ok) << rest.problem;
+	EXPECT_NE(rest.CommandText().find("git -c core.editor=true -c merge.conflictStyle=diff3 cherry-pick --continue"), std::string::npos);
+	EXPECT_TRUE(replay.State().Done());
+	EXPECT_EQ(Read("a.txt"), "one\ntwo mine\nthree\n");
+	EXPECT_EQ(Read("b.txt"), "b mine\n");
+	EXPECT_TRUE(replay.Verify().ok);
+}
+
+TEST_F(BranchReplayTest, KeepBothAndTheSetupsRules)
+{
+	std::filesystem::create_directories(folder / "origin" / "generated");
+	CommitIn("origin", "generated/ids.h", "#define A 1\n", "chore: generated ids");
+	Git({ "pull", "-q", "origin", "master" });
+	std::filesystem::create_directories(Work() / "generated");
+	WriteIn("work", "generated/ids.h", "#define A 2\n");
+	WriteIn("work", "a.txt", "one\ntwo mine\nthree\n");
+	Git({ "add", "." });
+	Git({ "commit", "-q", "-m", "feat(a): ids and two" });
+	WriteIn("origin", "generated/ids.h", "#define A 3\n");
+	WriteIn("origin", "a.txt", "one\ntwo master\nthree\n");
+	GitIn("origin", { "add", "." });
+	GitIn("origin", { "commit", "-q", "-m", "feat: master side" });
+
+	ReplaySetup setup;
+	setup.conflictRules.push_back({ "generated/**", "master" });
+	BranchReplay replay(Work(), setup);
+	Prepare(replay);
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickAll().conflict);
+	const std::vector<ConflictFile> conflicts = replay.Conflicts();
+	ASSERT_EQ(conflicts.size(), 2u);
+	const ReplayResult rules = replay.ApplyRules();
+	ASSERT_TRUE(rules.ok) << rules.problem;
+	EXPECT_EQ(Read("generated/ids.h"), "#define A 3\n");
+	ASSERT_EQ(replay.Conflicts().size(), 1u);
+	ASSERT_TRUE(replay.Resolve("a.txt", ConflictChoice::Both).ok);
+	EXPECT_EQ(Read("a.txt"), "one\ntwo master\ntwo mine\nthree\n");
+	ASSERT_TRUE(replay.Continue().ok);
+	EXPECT_TRUE(replay.Verify().ok);
+}
+
+TEST_F(BranchReplayTest, AbortPutsEverythingBack)
+{
+	CommitIn("work", "a.txt", "one\ntwo mine\nthree\n", "feat(a): change two");
+	CommitIn("origin", "a.txt", "one\ntwo master\nthree\n", "feat(a): change two on master");
+	const std::string oldHead = Git({ "rev-parse", "HEAD" });
+	BranchReplay replay(Work());
+	Prepare(replay);
+	const std::string backup = replay.State().backupBranch;
+	std::vector<ReplayCommit> commits;
+	ASSERT_TRUE(replay.List(commits).ok);
+	ASSERT_TRUE(replay.Start(commits).ok);
+	ASSERT_TRUE(replay.PickAll().conflict);
+
+	const ReplayResult abort = replay.Abort();
+	ASSERT_TRUE(abort.ok) << abort.problem;
+	EXPECT_EQ(Git({ "branch", "--show-current" }), "feature");
+	EXPECT_EQ(Git({ "rev-parse", "HEAD" }), oldHead);
+	EXPECT_EQ(Git({ "rev-parse", backup }), oldHead);
+	EXPECT_EQ(Git({ "branch", "--list", "feature-replay" }), "");
+	EXPECT_EQ(Git({ "status", "--porcelain" }), "");
+	EXPECT_EQ(Read("a.txt"), "one\ntwo mine\nthree\n");
+	EXPECT_FALSE(replay.PickInProgress());
+	EXPECT_FALSE(BranchReplay(Work()).State().Active());   // the state is gone, a new replay can start
+}
+
+TEST_F(BranchReplayTest, ADirtyTreeIsRefused)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	WriteIn("work", "b.txt", "half done\n");
+	WriteIn("work", "notes.txt", "untracked\n");
+	BranchReplay replay(Work());
+	const ReplayResult check = replay.Check();
+	EXPECT_FALSE(check.ok);
+	EXPECT_NE(check.problem.find("Uncommitted changes in 1 file"), std::string::npos);
+	EXPECT_NE(check.problem.find("b.txt"), std::string::npos);
+	// Nothing writes without a verified backup.
+	EXPECT_FALSE(replay.Start({}).ok);
+	EXPECT_EQ(Git({ "branch", "--list", "feature-replay" }), "");
+	Git({ "checkout", "--", "b.txt" });
+	const ReplayResult clean = replay.Check();
+	EXPECT_TRUE(clean.ok) << clean.problem;
+	ASSERT_EQ(clean.notes.size(), 1u);   // the untracked file is mentioned, not refused
+}
+
+TEST_F(BranchReplayTest, TheBackupIsVerifiedAndNamesAreChecked)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	BranchReplay replay(Work());
+	EXPECT_FALSE(replay.Backup("-D").ok);
+	EXPECT_FALSE(replay.Backup("--force").ok);
+	EXPECT_EQ(Git({ "for-each-ref", "refs/heads/-D", "refs/heads/--force" }), "");
+	Git({ "branch", "taken" });
+	EXPECT_FALSE(replay.Backup("taken").ok);
+	const ReplayResult backup = replay.Backup("backup/mine");
+	ASSERT_TRUE(backup.ok) << backup.problem;
+	EXPECT_TRUE(replay.State().backupVerified);
+	EXPECT_NE(backup.CommandText().find("git rev-parse feature backup/mine"), std::string::npos);
+	EXPECT_EQ(Git({ "rev-parse", "backup/mine" }), Git({ "rev-parse", "feature" }));
+	// The state survives a new engine on the same folder (a restart, a flow step).
+	EXPECT_EQ(BranchReplay(Work()).State().backupBranch, "backup/mine");
+	ASSERT_TRUE(replay.Fetch().ok);
+	EXPECT_FALSE(replay.Start({}, "-x").ok);
+	EXPECT_FALSE(replay.Start({}, "taken").ok);
+	EXPECT_EQ(Git({ "branch", "--show-current" }), "feature");
+}
+
+TEST(RedSquirrelBranchReplay, NamesGlobsSetupAndSteps)
+{
+	EXPECT_FALSE(BranchNameProblem("-x").empty());
+	EXPECT_FALSE(BranchNameProblem("a..b").empty());
+	EXPECT_FALSE(BranchNameProblem("a b").empty());
+	EXPECT_TRUE(BranchNameProblem("backup/feature-2026-11-11").empty());
+	EXPECT_TRUE(PathMatchesGlob("src/generated/ids.h", "**/generated/**"));
+	EXPECT_TRUE(PathMatchesGlob("generated/ids.h", "generated/**"));
+	EXPECT_TRUE(PathMatchesGlob("ui/Form.Designer.cs", "*.Designer.cs"));
+	EXPECT_FALSE(PathMatchesGlob("src/a.cpp", "src/*.h"));
+	EXPECT_FALSE(PathMatchesGlob("src/deep/a.h", "src/*.h"));
+
+	ReplayCommand command;
+	command.arguments = { "commit", "-m", "two words", "--", "a.txt" };
+	EXPECT_EQ(command.Line(), "git commit -m \"two words\" -- a.txt");
+
+	std::string problem;
+	const ReplaySetup setup = ReplaySetupFromJson(nlohmann::json::parse(R"({ "mainBranch": "main", "backupPattern": "safe/<branch>",
+		"conflictRules": [ { "glob": "*.g.cs", "take": "master" } ], "build": ["cmake", "--build", "out"], "checklist": ["Run the machine test"] })"), problem);
+	EXPECT_EQ(problem, "");
+	EXPECT_EQ(setup.Upstream(), "origin/main");
+	EXPECT_EQ(ConflictRuleFor(setup, "ui/View.g.cs"), "master");
+	EXPECT_EQ(ConflictRuleFor(setup, "ui/View.cs"), "");
+	ReplaySetupFromJson(nlohmann::json::parse(R"({ "build": "cmake --build out" })"), problem);
+	EXPECT_NE(problem.find("must be a list"), std::string::npos);
+
+	const std::string plain = ReplayMarkdown(setup, false, "feature/x");
+	EXPECT_NE(plain.find("git fetch origin"), std::string::npos);
+	EXPECT_NE(plain.find("origin/master..feature/x"), std::string::npos);
+	EXPECT_NE(plain.find("which commits to skip"), std::string::npos);
+	EXPECT_EQ(plain.find("## Setup"), std::string::npos);
+	const std::string full = ReplayMarkdown(setup, true, "feature/x");
+	EXPECT_NE(full.find("origin/main..feature/x"), std::string::npos);
+	EXPECT_NE(full.find("git branch safe/feature/x"), std::string::npos);
+	EXPECT_NE(full.find("cmake --build out"), std::string::npos);
+	EXPECT_NE(full.find("- [ ] Run the machine test"), std::string::npos);
+	EXPECT_NE(full.find("`*.g.cs`"), std::string::npos);
+}
