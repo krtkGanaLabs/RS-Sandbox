@@ -784,6 +784,325 @@
 					"default": "scriptOutput"
 				}
 			}
+		},
+		{
+			"title": "NodeAsk",
+			"description": "Pauses the run and asks a person a question; the run carries on when the person types an answer, which is written to the output value. A person only: an AI caller cannot answer it. Skipping follows Skipped.",
+			"x-path": "Human/Ask",
+			"x-summary": "Asks a person for a value",
+			"x-forUser": true,
+			"x-outputs": [
+				"Answered",
+				"Skipped"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAsk"
+				},
+				"question": {
+					"description": "Question: {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "What value should the next step use?"
+				},
+				"output": {
+					"description": "Writes: The value that gets the typed answer",
+					"x-kind": "text",
+					"default": "answer"
+				},
+				"required": {
+					"description": "An answer is required: An empty answer asks again; otherwise it is a valid answer",
+					"x-kind": "toggle (true or false)",
+					"default": "true"
+				}
+			}
+		},
+		{
+			"title": "NodeShow",
+			"description": "Shows a card to the person: a title, markdown text (with {{name}} replaced by that value) and optionally the path of a picture. It goes to the chat and the run log; the run does not wait.",
+			"x-path": "Human/Show",
+			"x-summary": "Shows a card or picture to a person",
+			"x-forUser": true,
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeShow"
+				},
+				"title": {
+					"description": "Title: {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": "Result"
+				},
+				"text": {
+					"description": "Text: Markdown; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": "{{answer}}"
+				},
+				"image": {
+					"description": "Picture: Optional: the path of a picture (PNG, SVG) to show; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodeRunSuite",
+			"description": "Runs an approved test suite through the test bench and writes its status (passed, failed, aborted), report and folder to values. A suite a person has not approved, or that changed since, is refused. Follows Passed or Failed.",
+			"x-path": "Test/RunSuite",
+			"x-summary": "Runs an approved test suite",
+			"x-forUser": true,
+			"x-outputs": [
+				"Passed",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeRunSuite"
+				},
+				"suite": {
+					"description": "Suite: The suite's name as the Tests panel lists it; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				},
+				"tag": {
+					"description": "Only tests tagged: Optional",
+					"x-kind": "text",
+					"default": ""
+				},
+				"output": {
+					"description": "Writes: Gets the status; <name>.report, .folder and .reason get the report, the run folder and why it was refused or stopped",
+					"x-kind": "text",
+					"default": "testRun"
+				}
+			}
+		},
+		{
+			"title": "NodeAssert",
+			"description": "Checks a value against an expected one (equal, less, greater, contains, matches, ...; numbers within a tolerance) and says so in the run log. Follows Passed or Failed.",
+			"x-path": "Test/Assert",
+			"x-summary": "Asserts a value against an expected one",
+			"x-forUser": true,
+			"x-outputs": [
+				"Passed",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAssert"
+				},
+				"value": {
+					"description": "Value: The value to check",
+					"x-kind": "text",
+					"default": "result"
+				},
+				"op": {
+					"description": "Is: Numbers compare as numbers when both sides are numbers",
+					"x-kind": "choice",
+					"default": "==",
+					"enum": [
+						"==",
+						"!=",
+						"<",
+						"<=",
+						">",
+						">=",
+						"contains",
+						"!contains",
+						"startswith",
+						"endswith",
+						"matches",
+						"exists",
+						"empty"
+					]
+				},
+				"expected": {
+					"description": "Expected: {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				},
+				"tolerance": {
+					"description": "Tolerance: For numbers: how far apart still counts as equal",
+					"x-kind": "text",
+					"default": "0"
+				},
+				"message": {
+					"description": "Message: Optional: what the check is about, for the log",
+					"x-kind": "text",
+					"default": ""
+				},
+				"writes": {
+					"description": "Writes: Optional: a value that gets passed or failed",
+					"x-kind": "text",
+					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodeReadback",
+			"description": "Sends one read-only line to APACE's hook (e.g. get \"Axis X/Position\") and writes its reply to a value. Lines that are not reads are refused. Follows Done, or Failed when the hook did not answer.",
+			"x-path": "Test/Readback",
+			"x-summary": "Reads a value from the machine's software",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeReadback"
+				},
+				"line": {
+					"description": "Read line: A read-only hook line; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": "get \"Axis X/Position\""
+				},
+				"output": {
+					"description": "Writes: The reply (without the leading ok); <name>.class gets RS Guard's class",
+					"x-kind": "text",
+					"default": "reading"
+				}
+			}
+		},
+		{
+			"title": "NodeAppStart",
+			"description": "Starts a program that the bench settings (bench.json) name, e.g. apace, and waits until it is ready. A person's approval earlier in the run is needed. Follows Done or Failed.",
+			"x-path": "APACE/AppStart",
+			"x-summary": "Starts a bench program",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAppStart"
+				},
+				"program": {
+					"description": "Program: A program bench.json names (never a path)",
+					"x-kind": "text",
+					"default": "apace"
+				},
+				"output": {
+					"description": "Writes: Gets the status; <name>.detail says what happened",
+					"x-kind": "text",
+					"default": "appStart"
+				}
+			}
+		},
+		{
+			"title": "NodeAppStop",
+			"description": "Closes a program this run started with AppStart (asks it to close, then ends it). A program the run did not start is left alone. Follows Done or Failed.",
+			"x-path": "APACE/AppStop",
+			"x-summary": "Stops a bench program this run started",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAppStop"
+				},
+				"program": {
+					"description": "Program: A program this run started",
+					"x-kind": "text",
+					"default": "apace"
+				},
+				"output": {
+					"description": "Writes: Gets the status; <name>.detail says what happened",
+					"x-kind": "text",
+					"default": "appStop"
+				}
+			}
+		},
+		{
+			"title": "NodeProcess",
+			"description": "Runs an existing APACE process from its start to its end, as a test suite's apace_process step does (simulation or the declared test bench only), and writes the outcome, log and trace to values. A person's approval earlier in the run is needed. Follows Done, or Failed on an error or a time-out.",
+			"x-path": "APACE/Process",
+			"x-summary": "Runs an existing APACE process to its end",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeProcess"
+				},
+				"process": {
+					"description": "Process: The name of an existing APACE process; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				},
+				"seconds": {
+					"description": "Seconds at most: Then it is paused and reset, and this step fails",
+					"x-kind": "number",
+					"default": "600"
+				},
+				"output": {
+					"description": "Writes: Gets the status; <name>.detail, .output (steps and log) and .artifact (the trace or log file)",
+					"x-kind": "text",
+					"default": "processResult"
+				}
+			}
+		},
+		{
+			"title": "NodeHookLine",
+			"description": "Sends one line to APACE's hook after RS Guard classified it. Reads and stops go through; a line that moves, edits a process or changes the configuration needs a person's approval earlier in the run, and runs only as written (no {{name}}). Refused for an AI caller. Follows Done or Failed.",
+			"x-path": "APACE/HookLine",
+			"x-summary": "Sends one line to the machine's software",
+			"x-forUser": true,
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeHookLine"
+				},
+				"line": {
+					"description": "Line: One hook line. A {{name}} is replaced by that value, but then it never counts as written as is",
+					"x-kind": "text",
+					"default": "get \"Axis X/Position\""
+				},
+				"output": {
+					"description": "Writes: Gets the reply; <name>.class gets RS Guard's class",
+					"x-kind": "text",
+					"default": "hookReply"
+				}
+			}
+		},
+		{
+			"title": "NodeProbe",
+			"description": "Asks the bench's own probe where APACE runs now: the simulation, or the declared test bench. Writes the answer to a value. Follows Confirmed when it is what was expected, otherwise Not confirmed.",
+			"x-path": "APACE/Probe",
+			"x-summary": "Checks that APACE runs in simulation or on the bench",
+			"x-forUser": true,
+			"x-outputs": [
+				"Confirmed",
+				"Not confirmed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeProbe"
+				},
+				"expect": {
+					"description": "Expected: Where APACE should run; any only reports it",
+					"x-kind": "choice",
+					"default": "any",
+					"enum": [
+						"any",
+						"simulation",
+						"testbench"
+					]
+				},
+				"output": {
+					"description": "Writes: Gets simulation or testbench when confirmed, otherwise why not",
+					"x-kind": "text",
+					"default": "environment"
+				}
+			}
 		}
 	]
 }
