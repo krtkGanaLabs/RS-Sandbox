@@ -56,9 +56,13 @@ namespace redsquirrel
 		float radiusSmall = 6.0f;
 		float radiusMedium = 10.0f;
 		float radiusLarge = 12.0f;
-		float fontSmall = 12.0f;
+		// The one text size hierarchy, in pixels at scale 1: display (the large numbers of tiles), title (a page),
+		// section (a card or section heading), body, caption (small muted lines, labels of tiny controls), code.
+		float fontDisplay = 24.0f;
+		float fontTitle = 20.0f;
+		float fontSection = 15.0f;
 		float fontBody = 14.0f;
-		float fontTitle = 16.0f;
+		float fontSmall = 12.0f;   // the caption
 		float fontMono = 13.0f;
 		float pulseSeconds = 1.5f;
 		bool reduceMotion = false;

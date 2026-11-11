@@ -264,6 +264,11 @@ namespace redsquirrel
 		metric("radius_medium", theme.metrics.radiusMedium);
 		metric("radius_large", theme.metrics.radiusLarge);
 		metric("font_body", theme.metrics.fontBody);
+		metric("font_display", theme.metrics.fontDisplay);
+		metric("font_title", theme.metrics.fontTitle);
+		metric("font_section", theme.metrics.fontSection);
+		metric("font_caption", theme.metrics.fontSmall);
+		metric("font_code", theme.metrics.fontMono);
 		metric("pulse_seconds", theme.metrics.pulseSeconds);
 		if (const auto found = overrides.values.find("reduce_motion"); found != overrides.values.end())
 			theme.metrics.reduceMotion = (found->second == "true" || found->second == "1");
@@ -272,7 +277,8 @@ namespace redsquirrel
 		{
 			const bool knownColor = std::find(TokenNames.begin(), TokenNames.end(), key) != TokenNames.end();
 			const bool knownMetric = key == "radius_small" || key == "radius_medium" || key == "radius_large"
-				|| key == "font_body" || key == "pulse_seconds" || key == "reduce_motion"
+				|| key == "font_body" || key == "font_display" || key == "font_title" || key == "font_section" || key == "font_caption" || key == "font_code"
+				|| key == "pulse_seconds" || key == "reduce_motion"
 				|| key == "show_mascot" || key == "follow_host_accent";
 			if (!knownColor && !knownMetric)
 				Report(problems, "ui.toml: unknown key " + key);

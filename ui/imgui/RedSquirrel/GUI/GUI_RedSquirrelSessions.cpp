@@ -167,9 +167,8 @@ namespace redsquirrel
 		const Rgba colour = Colour(active.colour);
 		const float height = ImGui::GetFrameHeight();
 		const float dot = height * 0.30f;
-		std::string label = active.name;
-		if (label.size() > 34)
-			label = label.substr(0, 31) + "...";
+		// At most about 34 characters wide, cut on a character with an ellipsis (the whole name is in the tooltip).
+		const std::string label = FitToWidth(active.name, ImGui::CalcTextSize("M").x * 20.0f);
 		const float textWidth = ImGui::CalcTextSize(label.c_str()).x;
 		const float caretWidth = ImGui::CalcTextSize(ICON_FA_CHEVRON_DOWN).x * 0.8f;
 		const float width = height * 0.5f + dot + theme.metrics.Scaled(8.0f) + textWidth + theme.metrics.Scaled(10.0f) + caretWidth + height * 0.45f;
@@ -228,9 +227,11 @@ namespace redsquirrel
 						ToU32(chosen ? Mix(theme.Get(Token::Surface1), Colour(session.colour), 0.22f) : theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
 				const float y = rowAt.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
 				rows->AddCircleFilled(ImVec2(rowAt.x + theme.metrics.Scaled(12.0f), rowAt.y + rowHeight * 0.5f), dot * 0.5f, ToU32(Colour(session.colour)), 16);
-				rows->AddText(ImVec2(rowAt.x + theme.metrics.Scaled(24.0f), y), ToU32(theme.Get(Token::Text)), session.name.c_str());
 				const ImVec2 detailSize = ImGui::CalcTextSize(session.detail.c_str());
-				rows->AddText(ImVec2(rowAt.x + rowWidth - detailSize.x - theme.metrics.Scaled(10.0f), y), ToU32(theme.Get(Token::TextMuted)), session.detail.c_str());
+				const float detailX = rowAt.x + rowWidth - detailSize.x - theme.metrics.Scaled(10.0f);
+				rows->AddText(ImVec2(detailX, y), ToU32(theme.Get(Token::TextMuted)), session.detail.c_str());
+				DrawFittedText(rows, ImVec2(rowAt.x + theme.metrics.Scaled(24.0f), y), ImVec2(detailX - theme.metrics.Scaled(8.0f), rowAt.y + rowHeight), session.name,
+					ToU32(theme.Get(Token::Text)));
 				ImGui::PopID();
 			}
 			ImGui::Spacing();

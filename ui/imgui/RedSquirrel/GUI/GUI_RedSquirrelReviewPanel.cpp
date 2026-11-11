@@ -678,8 +678,10 @@ namespace redsquirrel
 			}
 			const std::string state = std::string(hasPage ? "Agent page" : "Offline") + " · " + std::to_string(checks) + " to look at · " + data.when;
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			drawList->AddText(ImVec2(rowMin.x + pad * 1.5f, rowMin.y + pad), ToU32(theme.Get(Token::Text)), branch.c_str());
-			drawList->AddText(ImVec2(rowMin.x + pad * 1.5f, rowMin.y + pad * 2.0f + lineHeight), ToU32(theme.Get(hasPage ? Token::Info : Token::TextMuted)), state.c_str());
+			const float rowRight = ImGui::GetItemRectMax().x - pad;
+			DrawFittedText(drawList, ImVec2(rowMin.x + pad * 1.5f, rowMin.y + pad), ImVec2(rowRight, rowMin.y + pad + lineHeight), branch, ToU32(theme.Get(Token::Text)));
+			DrawFittedText(drawList, ImVec2(rowMin.x + pad * 1.5f, rowMin.y + pad * 2.0f + lineHeight), ImVec2(rowRight, rowMin.y + pad * 2.0f + lineHeight * 2.0f), state,
+				ToU32(theme.Get(hasPage ? Token::Info : Token::TextMuted)));
 			ImGui::PopID();
 		}
 		if (!building.empty() && reviews.count(building) == 0)

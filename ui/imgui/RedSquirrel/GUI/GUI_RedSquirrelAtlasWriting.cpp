@@ -92,13 +92,9 @@ namespace redsquirrel
 		const float indent = theme.metrics.Space(3);
 		ImGui::Indent(indent);
 		const float width = ImGui::GetContentRegionAvail().x;
-#if IMGUI_VERSION_NUM >= 19200
-		ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.12f);
-#endif
+		PushTextRole(theme, TextRole::Section);   // the lead reads a step above the body
 		DrawMarkdown(theme, ParseMarkdown(text->text), width, codeFont);
-#if IMGUI_VERSION_NUM >= 19200
-		ImGui::PopFont();
-#endif
+		PopTextRole();
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
 		ImGui::TextUnformatted((std::string(ICON_FA_WAND_MAGIC_SPARKLES "  ") + ModelName(text->model) + " \xC2\xB7 " + WrittenWhen(text->writtenAt)).c_str());
 		ImGui::PopStyleColor();

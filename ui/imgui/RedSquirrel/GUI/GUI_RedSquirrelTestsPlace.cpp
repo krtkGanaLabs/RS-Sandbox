@@ -592,8 +592,9 @@ namespace redsquirrel
 			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(10.0f));
 			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(10.0f));
 			const std::string number = std::to_string(tiles[index].value);
-			list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.5f, ImVec2(at.x + gap, at.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(tiles[index].tone)), number.c_str());
-			list->AddText(ImVec2(at.x + gap, at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(7.0f)), ToU32(theme.Get(Token::TextMuted)), tiles[index].label);
+			list->AddText(ImGui::GetFont(), RoleSize(theme, TextRole::Display), ImVec2(at.x + gap, at.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(tiles[index].tone)), number.c_str());
+			const float labelY = at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(7.0f);
+			DrawFittedText(list, ImVec2(at.x + gap, labelY), ImVec2(at.x + tileWidth - gap, at.y + tileHeight), tiles[index].label, ToU32(theme.Get(Token::TextMuted)));
 		}
 		ImGui::Spacing();
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Export");
@@ -709,8 +710,8 @@ namespace redsquirrel
 			ImDrawList* list = ImGui::GetWindowDrawList();
 			if (filter == id || ImGui::IsItemHovered())
 				list->AddRectFilled(at, ImVec2(at.x + ImGui::GetContentRegionAvail().x, at.y + rowHeight), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(4.0f));
-			list->AddText(ImVec2(at.x + 6.0f, at.y + 2.0f), ToU32(theme.Get(Token::Text)), name.c_str());
 			const float x = at.x + theme.metrics.Scaled(260.0f);
+			DrawFittedText(list, ImVec2(at.x + 6.0f, at.y + 2.0f), ImVec2(x - 8.0f, at.y + rowHeight), name, ToU32(theme.Get(Token::Text)));
 			const float width = barSpace * static_cast<float>(count) / static_cast<float>(most);
 			list->AddRectFilled(ImVec2(x, at.y + rowHeight * 0.3f), ImVec2(x + (std::max)(2.0f, width), at.y + rowHeight * 0.75f),
 				ToU32(theme.Get(Tone(CheckSeverity(run, id)))), 3.0f);

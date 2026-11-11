@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <map>
 
 #include "GUI_RedSquirrelWidgets.h"
@@ -25,21 +26,6 @@ namespace redsquirrel
 				return (card.kind == "function" || card.kind == "method" ? "small function" : card.kind.c_str());
 			return (card.kind.empty() ? card.layer.c_str() : card.kind.c_str());
 		}
-
-		// The words of a detail shortened to the room left on the line, never inside a character: a binary search
-		// over the cut, remembered per text and width so a row costs one lookup per frame.
-		std::string Fitted(const std::string& text, float room)
-		{
-			static std::map<std::pair<std::string, int>, std::string> cache;
-			const std::pair<std::string, int> key(text, static_cast<int>(room));
-			if (const auto found = cache.find(key); found != cache.end())
-				return found->second;
-			if (cache.size() > 2000)
-				cache.clear();
-			std::string shown = Utf8Fit(text, room, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
-			cache.emplace(key, shown);
-			return shown;
-		}
 	}
 
 	void GUI_RedSquirrelChat::DrawAnswerCard(const RedSquirrelTheme& theme, const AnswerCard& card, size_t index)
@@ -55,13 +41,18 @@ namespace redsquirrel
 			// Where it came from, small and in the offline colour; what kind of thing on the right.
 			{
 				const ImVec2 at = ImGui::GetCursorScreenPos();
-				const float small = ImGui::GetFontSize() * 0.86f;
-				const char* source = "OFFLINE \xC2\xB7 FROM THE INDEX";
-				drawList->AddText(ImGui::GetFont(), small, at, ToU32(theme.Get(Token::Success)), source);
-				drawList->AddText(ImGui::GetFont(), small, ImVec2(at.x + 0.5f, at.y), ToU32(theme.Get(Token::Success)), source);
+				const float small = RoleSize(theme, TextRole::Caption);
+				const float right = at.x + ImGui::GetContentRegionAvail().x;
 				const char* kind = LayerName(card);
-				const float kindWidth = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, kind).x + 1.0f;
-				drawList->AddText(ImGui::GetFont(), small, ImVec2(at.x + ImGui::GetContentRegionAvail().x - kindWidth, at.y), ToU32(theme.Get(Token::TextMuted)), kind);
+				FittedStyle smallStyle;
+				smallStyle.size = small;
+				smallStyle.align = TextAlign::Right;
+				const float kindWidth = (std::min)((right - at.x) * 0.4f, ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, kind).x + 2.0f);
+				DrawFittedText(drawList, ImVec2(right - kindWidth, at.y), ImVec2(right, at.y + small + 2.0f), kind, ToU32(theme.Get(Token::TextMuted)), smallStyle);
+				smallStyle.align = TextAlign::Left;
+				smallStyle.bold = true;
+				DrawFittedText(drawList, at, ImVec2(right - kindWidth - theme.metrics.Space(2), at.y + small + 2.0f), "OFFLINE \xC2\xB7 FROM THE INDEX",
+					ToU32(theme.Get(Token::Success)), smallStyle);
 				ImGui::Dummy(ImVec2(0.0f, small + theme.metrics.Scaled(4.0f)));
 			}
 
@@ -69,8 +60,8 @@ namespace redsquirrel
 			if (codeFont != nullptr)
 				ImGui::PushFont(codeFont);
 			const ImVec2 titleAt = ImGui::GetCursorScreenPos();
-			ImGui::TextUnformatted(card.title.c_str());
-			drawList->AddText(ImVec2(titleAt.x + 0.6f, titleAt.y), ToU32(theme.Get(Token::Text)), card.title.c_str());
+			FittedText(card.title, ImGui::GetContentRegionAvail().x - 1.0f);
+			drawList->AddText(ImVec2(titleAt.x + 0.6f, titleAt.y), ToU32(theme.Get(Token::Text)), FitToWidth(card.title, ImGui::GetItemRectSize().x).c_str());
 			if (codeFont != nullptr)
 				ImGui::PopFont();
 			if (!card.where.empty())
@@ -89,7 +80,9 @@ namespace redsquirrel
 				{
 					const AnswerCardRow& row = card.choices[choice];
 					const char* icon = row.detail == "file" ? ICON_FA_FILE_CODE : row.detail == "class" || row.detail == "struct" ? ICON_FA_CUBE : ICON_FA_CODE;
-					const std::string label = std::string(icon) + "  " + row.label + "##choice" + std::to_string(choice);
+					// A chip never wider than the card: a long name is cut, its whole name on hover.
+					const std::string label = std::string(icon) + "  " + FitToWidth(row.label, ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(56.0f))
+						+ "##choice" + std::to_string(choice);
 					if (choice > 0)
 						ImGui::SameLine();
 					if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(row.label.c_str()).x + theme.metrics.Scaled(48.0f))
@@ -171,8 +164,10 @@ namespace redsquirrel
 							ImGui::PushID(static_cast<int>(rowIndex));
 							if (!row.key.empty())
 							{
-								if (Link(theme, "##row", row.label.c_str(), codeFont) && openKey)
+								if (Link(theme, "##row", FitToWidth(row.label, ImGui::GetContentRegionAvail().x * 0.6f, codeFont).c_str(), codeFont) && openKey)
 									openKey(row.key);
+								if (ImGui::IsItemHovered())
+									ImGui::SetTooltip("%s", row.label.c_str());
 							}
 							else
 								ImGui::TextUnformatted(row.label.c_str());
@@ -188,7 +183,7 @@ namespace redsquirrel
 							if (!row.detail.empty())
 							{
 								ImGui::SameLine(0.0f, theme.metrics.Space(2));
-								const std::string detail = Fitted(row.detail, ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
+								const std::string detail = FitToWidth(row.detail, ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
 								ImGui::TextDisabled("%s", detail.c_str());
 								if (detail != row.detail && ImGui::IsItemHovered())
 									ImGui::SetTooltip("%s", row.detail.c_str());

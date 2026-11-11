@@ -6,7 +6,6 @@
 #include <map>
 
 #include "GUI_RedSquirrelWidgets.h"
-#include "RedSquirrelUtf8.h"
 #include "IconsFontAwesome7.h"
 #include "imgui.h"
 
@@ -45,20 +44,15 @@ namespace redsquirrel
 			return digits;
 		}
 
-		// Text drawn twice a pixel apart: the body font has no bold weight.
-		void BoldText(ImDrawList* drawList, float size, ImVec2 at, ImU32 colour, const char* text)
-		{
-			drawList->AddText(ImGui::GetFont(), size, at, colour, text);
-			drawList->AddText(ImGui::GetFont(), size, ImVec2(at.x + 0.6f, at.y), colour, text);
-		}
-
 		// A card's heading (real text, so it can be found), drawn a second time a hair to the right for weight, and a
 		// muted note at its right when there is room.
 		void CardHeading(const RedSquirrelTheme& theme, const char* title, const char* note = nullptr)
 		{
 			const ImVec2 at = ImGui::GetCursorScreenPos();
+			PushTextRole(theme, TextRole::Section);
 			ImGui::TextUnformatted(title);
-			ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + 0.6f, at.y), ToU32(theme.Get(Token::Text)), title);
+			ImGui::GetWindowDrawList()->AddText(nullptr, ImGui::GetFontSize(), ImVec2(at.x + 0.6f, at.y), ToU32(theme.Get(Token::Text)), title);
+			PopTextRole();
 			if (note != nullptr && note[0] != '\0')
 			{
 				const float noteWidth = ImGui::CalcTextSize(note).x;
@@ -105,7 +99,7 @@ namespace redsquirrel
 				return;
 			const float gap = theme.metrics.Space(3);
 			const float tileWidth = (std::max)(1.0f, (width - gap * static_cast<float>(tiles.size() - 1)) / static_cast<float>(tiles.size()));
-			const float numberSize = ImGui::GetFontSize() * 1.75f;
+			const float numberSize = RoleSize(theme, TextRole::Display);
 			const float pad = theme.metrics.Scaled(14.0f);
 			const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() + numberSize + theme.metrics.Scaled(22.0f);
 			const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
@@ -119,16 +113,20 @@ namespace redsquirrel
 				const ImVec2 max(min.x + tileWidth, min.y + tileHeight);
 				drawList->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), rounding);
 				drawList->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding);
-				drawList->PushClipRect(min, ImVec2(max.x - pad * 0.5f, max.y), true);
-				drawList->AddText(ImVec2(min.x + pad, min.y + pad), ToU32(theme.Get(Token::TextSecondary)), tile.label.c_str());
+				// Label, number and note each cut to the tile with an ellipsis (the whole text on hover).
+				const float right = max.x - pad;
+				DrawFittedText(drawList, ImVec2(min.x + pad, min.y + pad), ImVec2(right, min.y + pad + ImGui::GetTextLineHeight()), tile.label,
+					ToU32(theme.Get(Token::TextSecondary)));
 				const float numberTop = min.y + pad + ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
-				BoldText(drawList, numberSize, ImVec2(min.x + pad, numberTop), ToU32(theme.Get(tile.tone)), tile.value.c_str());
+				FittedStyle number;
+				number.size = numberSize;
+				number.bold = true;
+				DrawFittedText(drawList, ImVec2(min.x + pad, numberTop), ImVec2(right, numberTop + numberSize + 2.0f), tile.value, ToU32(theme.Get(tile.tone)), number);
 				const float below = numberTop + numberSize + theme.metrics.Scaled(6.0f);
 				if (tile.spark != nullptr && tile.spark->size() >= 2)
-					Sparkline(drawList, theme, ImVec2(min.x + pad, below), ImVec2(max.x - pad, below + theme.metrics.Scaled(14.0f)), *tile.spark);
+					Sparkline(drawList, theme, ImVec2(min.x + pad, below), ImVec2((std::max)(min.x + pad, right), below + theme.metrics.Scaled(14.0f)), *tile.spark);
 				else if (!tile.note.empty())
-					drawList->AddText(ImVec2(min.x + pad, below), ToU32(theme.Get(Token::TextMuted)), tile.note.c_str());
-				drawList->PopClipRect();
+					DrawFittedText(drawList, ImVec2(min.x + pad, below), ImVec2(right, max.y - 2.0f), tile.note, ToU32(theme.Get(Token::TextMuted)));
 				ImGui::Dummy(ImVec2(tileWidth, tileHeight));
 			}
 		}
@@ -260,12 +258,17 @@ namespace redsquirrel
 					const AtlasRow& row = start->rows[index];
 					ImGui::PushID(static_cast<int>(index));
 					PushCode();
-					const std::string label = row.kind == "file" ? std::string("main()") : row.label + "()";
+					// The name gets up to two thirds of the row; the file takes what is left; both cut with an ellipsis.
+					const std::string label = FitToWidth(row.kind == "file" ? std::string("main()") : row.label + "()", ImGui::GetContentRegionAvail().x * 0.66f);
 					if (Link(theme, "##entry", label.c_str()))
 						Follow(row);
+					if (ImGui::IsItemHovered() && row.kind != "file")
+						ImGui::SetTooltip("%s", row.label.c_str());
 					PopCode();
 					ImGui::SameLine(0.0f, theme.metrics.Space(1));
-					ImGui::TextDisabled("%s", (std::string("\xC2\xB7 ") + row.relPath.substr(row.relPath.find_last_of('/') == std::string::npos ? 0 : row.relPath.find_last_of('/') + 1)).c_str());
+					const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+					FittedText(std::string("\xC2\xB7 ") + row.relPath.substr(row.relPath.find_last_of('/') == std::string::npos ? 0 : row.relPath.find_last_of('/') + 1),
+						ImGui::GetContentRegionAvail().x, &muted);
 					ImGui::PopID();
 				}
 		}
@@ -288,7 +291,7 @@ namespace redsquirrel
 				const AtlasCommit& commit = page.history.recent[index];
 				ImGui::PushID(static_cast<int>(index) + 100);
 				const float room = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(commit.when.c_str()).x - theme.metrics.Scaled(24.0f);
-				const std::string subject = Utf8Fit(commit.subject, room, [](const std::string& text) { return (ImGui::CalcTextSize(text.c_str()).x); });
+				const std::string subject = FitToWidth(commit.subject, room);
 				// The first file it changed opens; a commit of no indexed file shows only.
 				std::string firstFile;
 				for (const std::string& file : commit.files)
@@ -386,15 +389,34 @@ namespace redsquirrel
 			drawList->AddRectFilled(min, max, ToU32(Mix(surface, theme.Get(Token::Accent), heat * 0.28f)), rounding);
 			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), theme.Get(Token::Accent), heat * 0.55f)), rounding, 0,
 				hovered ? theme.metrics.Scaled(1.5f) : 1.0f);
-			drawList->PushClipRect(min, max, true);
-			const bool roomy = max.x - min.x > theme.metrics.Scaled(64.0f);   // a sliver keeps its tooltip, not a cut name
-			if (roomy && max.y - min.y > ImGui::GetTextLineHeight() + pad)
-				BoldText(drawList, ImGui::GetFontSize(), ImVec2(min.x + pad, min.y + pad * 0.8f), ToU32(theme.Get(Token::Text)), name.c_str());
+			// What fits the tile: the name and its numbers when there is room, the name alone (cut, or on two lines) when
+			// small, nothing when tiny (the tooltip has it all). Never outside the tile.
 			const std::string facts = rest ? Grouped(restFiles) + " files"
-				: Grouped(tile->files) + " files" + (tile->changes > 0 ? kDot + std::to_string(tile->changes) + " changes" : std::string());
-			if (roomy && max.y - min.y > ImGui::GetTextLineHeight() * 2.0f + pad * 2.0f)
-				drawList->AddText(ImVec2(min.x + pad, max.y - pad * 0.8f - ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)), facts.c_str());
-			drawList->PopClipRect();
+				: Grouped(tile->files) + " files" + (tile->changes > 0 ? kDot + std::to_string(tile->changes) + (tile->changes == 1 ? " change" : " changes") : std::string());
+			const std::string shortFacts = rest ? facts : Grouped(tile->files) + " files";
+			const float tileWidth = max.x - min.x;
+			const float tileHeight = max.y - min.y;
+			const float line = ImGui::GetTextLineHeight();
+			const float inset = (std::min)(pad, (std::max)(theme.metrics.Scaled(4.0f), tileWidth * 0.08f));
+			const ImVec2 textMin(min.x + inset, min.y + inset * 0.8f);
+			const ImVec2 textMax(max.x - inset, max.y - inset * 0.8f);
+			const bool fitsName = tileWidth >= theme.metrics.Scaled(34.0f) && tileHeight >= line + inset * 1.6f;
+			const bool fitsFacts = tileHeight >= line * 2.0f + inset * 2.4f;
+			if (fitsName)
+			{
+				FittedStyle nameStyle;
+				nameStyle.bold = true;
+				nameStyle.lines = tileHeight >= line * 3.0f + inset * 2.4f ? 2 : 1;
+				nameStyle.tooltip = false;   // the tile's own tooltip says it all
+				DrawFittedText(drawList, textMin, ImVec2(textMax.x, fitsFacts ? textMax.y - line : textMax.y), name, ToU32(theme.Get(Token::Text)), nameStyle);
+			}
+			if (fitsName && fitsFacts)
+			{
+				FittedStyle factsStyle;
+				factsStyle.tooltip = false;
+				const std::string shownFacts = FitToWidth(facts, textMax.x - textMin.x) == facts ? facts : shortFacts;
+				DrawFittedText(drawList, ImVec2(textMin.x, textMax.y - line), textMax, shownFacts, ToU32(theme.Get(Token::TextMuted)), factsStyle);
+			}
 			if (hovered)
 			{
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -441,7 +463,7 @@ namespace redsquirrel
 			const std::string name = path.substr(path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/') + 1);
 			ImGui::PushID(static_cast<int>(index) + 200);
 			const float rowTop = ImGui::GetCursorScreenPos().y;
-			if (Link(theme, "##hot", name.c_str()))
+			if (Link(theme, "##hot", FitToWidth(name, ImGui::GetContentRegionAvail().x - barWidth - theme.metrics.Space(3)).c_str()))
 				OpenFile(path, 0);
 			if (ImGui::IsItemHovered())
 			{
@@ -590,10 +612,11 @@ namespace redsquirrel
 			const Rgba fill = accent ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.22f) : theme.Get(hovered ? Token::Surface2 : Token::Surface0);
 			drawList->AddRectFilled(min, max, ToU32(fill), rounding);
 			drawList->AddRect(min, max, ToU32(accent ? theme.Get(Token::Accent) : theme.Get(Token::Border)), rounding);
-			const std::string shown = Utf8Fit(label, boxWidth - theme.metrics.Scaled(12.0f), [](const std::string& text) { return (ImGui::CalcTextSize(text.c_str()).x); });
-			const ImVec2 size = ImGui::CalcTextSize(shown.c_str());
-			drawList->AddText(ImVec2(min.x + (boxWidth - size.x) * 0.5f, min.y + (boxHeight - size.y) * 0.5f),
-				ToU32(accent ? theme.Get(Token::Accent) : theme.Get(Token::Text)), shown.c_str());
+			FittedStyle centred;
+			centred.align = TextAlign::Centre;
+			centred.middle = true;
+			DrawFittedText(drawList, ImVec2(min.x + theme.metrics.Scaled(6.0f), min.y), ImVec2(max.x - theme.metrics.Scaled(6.0f), max.y), label,
+				ToU32(accent ? theme.Get(Token::Accent) : theme.Get(Token::Text)), centred);
 			if (hovered)
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			return clicked;
@@ -632,7 +655,8 @@ namespace redsquirrel
 		side(uses, rightCount, false);
 		box(module, "##centre", centreMin, true, false);
 		if (leftCount == 0 && rightCount == 0)
-			drawList->AddText(ImVec2(origin.x, centreMax.y + rowGap), ToU32(theme.Get(Token::TextMuted)), "No other module includes it, and it includes none.");
+			DrawFittedText(drawList, ImVec2(origin.x, centreMax.y + rowGap), ImVec2(origin.x + width, centreMax.y + rowGap + labelHeight),
+				"No other module includes it, and it includes none.", ToU32(theme.Get(Token::TextMuted)));
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + height + (leftCount == 0 && rightCount == 0 ? labelHeight : 0.0f)));
 		ImGui::Dummy(ImVec2(width, 0.0f));
 	}

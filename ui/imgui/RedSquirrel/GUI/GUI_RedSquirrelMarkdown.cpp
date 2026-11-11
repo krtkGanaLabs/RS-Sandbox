@@ -21,15 +21,15 @@ namespace redsquirrel
 {
 	namespace
 	{
-		float HeadingScale(int level)
+		// Headings take the theme's text hierarchy: # a title, ## a section, the rest bold body text.
+		float HeadingScale(const RedSquirrelTheme& theme, int level)
 		{
-			switch (level)
-			{
-			case 1:  return 1.45f;
-			case 2:  return 1.3f;
-			case 3:  return 1.15f;
-			default: return 1.05f;
-			}
+			const float body = theme.metrics.fontBody > 0.0f ? theme.metrics.fontBody : 14.0f;
+			if (level == 1)
+				return (theme.metrics.fontTitle / body);
+			if (level == 2)
+				return (theme.metrics.fontSection / body);
+			return 1.0f;
 		}
 
 		std::function<void(const std::string&)>& InlineCodeAction()
@@ -353,7 +353,7 @@ namespace redsquirrel
 			case BlockKind::Heading:
 				if (index > 0 && block.level <= 2)
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-				FlowRuns(theme, block.runs, fontSize * HeadingScale(block.level), Token::Text, true, width);
+				FlowRuns(theme, block.runs, fontSize * HeadingScale(theme, block.level), Token::Text, true, width);
 				if (block.level <= 2)
 				{
 					// A document's chapters get a hairline under the title, as on GitHub.

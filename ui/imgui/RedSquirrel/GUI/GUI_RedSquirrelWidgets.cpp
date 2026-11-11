@@ -5,8 +5,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
+#include <cfloat>
+#include <functional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelUtf8.h"
 
 namespace redsquirrel
 {
@@ -173,9 +178,7 @@ namespace redsquirrel
 			drawList->AddText(ImVec2(right, textY), ToU32(theme.Get(Token::TextMuted)), trailing);
 			right -= theme.metrics.Space(2);
 		}
-		drawList->PushClipRect(ImVec2(x, min.y), ImVec2((std::max)(x, right), max.y), true);
-		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : Token::Text)), label);
-		drawList->PopClipRect();
+		DrawFittedText(drawList, ImVec2(x, textY), ImVec2((std::max)(x, right), max.y), label, ToU32(theme.Get(muted ? Token::TextMuted : Token::Text)));
 		return (clicked && ImGui::IsMouseReleased(ImGuiMouseButton_Left));
 	}
 
@@ -414,8 +417,12 @@ namespace redsquirrel
 			used += widths.back();
 		}
 		const float share = labels.empty() ? 0.0f : (std::max)(0.0f, total - used) / static_cast<float>(labels.size());
+		// Too narrow for the words: every button gives up the same part of its width, so the row still ends at
+		// `total` (the caller fits the labels with FitToWidth).
+		const float labelsWidth = used - gap * static_cast<float>(labels.empty() ? 0 : labels.size() - 1);
+		const float shrink = total < used && labelsWidth > 0.0f ? (std::max)(0.0f, total - (used - labelsWidth)) / labelsWidth : 1.0f;
 		for (float& width : widths)
-			width = std::floor(width + share);
+			width = (std::max)(1.0f, std::floor(width * shrink + share));
 		return widths;
 	}
 
@@ -607,24 +614,46 @@ namespace redsquirrel
 		return clicked;
 	}
 
-	void TitleText(const RedSquirrelTheme& theme, const char* text)
+	float RoleSize(const RedSquirrelTheme& theme, TextRole role)
 	{
-		const float scale = theme.metrics.fontTitle > 0.0f && theme.metrics.fontBody > 0.0f ? 20.0f / theme.metrics.fontBody : 1.4f;
+		const Metrics& metrics = theme.metrics;
+		const float body = metrics.fontBody > 0.0f ? metrics.fontBody : 14.0f;
+		const float pixels = role == TextRole::Display ? metrics.fontDisplay : role == TextRole::Title ? metrics.fontTitle
+			: role == TextRole::Section ? metrics.fontSection : role == TextRole::Caption ? metrics.fontSmall : role == TextRole::Code ? metrics.fontMono : body;
+		return (std::round(ImGui::GetFontSize() * pixels / body));
+	}
+
+	void PushTextRole(const RedSquirrelTheme& theme, TextRole role)
+	{
 #if IMGUI_VERSION_NUM >= 19200
-		ImGui::PushFont(nullptr, ImGui::GetFontSize() * scale);
-		ImGui::TextUnformatted(text);
+		ImGui::PushFont(nullptr, RoleSize(theme, role));
+#else
+		ImGui::SetWindowFontScale(RoleSize(theme, role) / ImGui::GetFontSize());
+#endif
+	}
+
+	void PopTextRole()
+	{
+#if IMGUI_VERSION_NUM >= 19200
 		ImGui::PopFont();
 #else
-		ImGui::SetWindowFontScale(scale);
-		ImGui::TextUnformatted(text);
 		ImGui::SetWindowFontScale(1.0f);
 #endif
+	}
+
+	void TitleText(const RedSquirrelTheme& theme, const char* text)
+	{
+		PushTextRole(theme, TextRole::Title);
+		ImGui::TextUnformatted(text);
+		PopTextRole();
 	}
 
 	void SectionTitle(const RedSquirrelTheme& theme, const char* text)
 	{
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		PushTextRole(theme, TextRole::Section);
 		ImGui::TextUnformatted(text);
+		PopTextRole();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
 	}
 
@@ -922,7 +951,7 @@ namespace redsquirrel
 			const float textWidth = width - pad * 2.0f;
 			const float labelHeight = ImGui::GetTextLineHeightWithSpacing();
 			// A page as context can be long: the stack shows its start, the brief carries all of it.
-			const std::string shown = part.text.size() > 280 ? part.text.substr(0, 277) + "..." : part.text;
+			const std::string shown = Utf8Shorten(part.text, 280);
 			const float textHeight = shown.empty() ? 0.0f : ImGui::CalcTextSize(shown.c_str(), nullptr, false, textWidth).y;
 			const ImVec2 max(min.x + width, min.y + pad * 2.0f + labelHeight + textHeight);
 			ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
@@ -934,7 +963,8 @@ namespace redsquirrel
 			const Rgba ground = kind == 1 ? theme.Get(Token::Surface0) : Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.16f);
 			drawList->AddRectFilled(min, max, ToU32(ground), rounding, corners);
 			drawList->AddRect(min, max, ToU32(theme.Get(tone)), rounding, kind == 1 ? 1.0f : 1.5f, corners);
-			drawList->AddText(ImVec2(min.x + pad, min.y + pad), ToU32(theme.Get(kind == 1 ? Token::TextMuted : tone)), part.label.c_str());
+			DrawFittedText(drawList, ImVec2(min.x + pad, min.y + pad), ImVec2(max.x - pad, min.y + pad + labelHeight), part.label,
+				ToU32(theme.Get(kind == 1 ? Token::TextMuted : tone)));
 			ImGui::SetCursorScreenPos(ImVec2(min.x + pad, min.y + pad + labelHeight));
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(kind == 1 ? Token::TextMuted : Token::TextSecondary)));
@@ -998,9 +1028,7 @@ namespace redsquirrel
 			drawList->AddText(ImVec2(right, textY), faded(theme.Get(Token::Warning)), badge);
 			right -= theme.metrics.Scaled(8.0f);
 		}
-		drawList->PushClipRect(min, ImVec2(right, max.y), true);
-		drawList->AddText(ImVec2(min.x + pad, textY), faded(theme.Get(Token::Text)), title);
-		drawList->PopClipRect();
+		DrawFittedText(drawList, ImVec2(min.x + pad, textY), ImVec2((std::max)(min.x + pad, right), max.y), title, faded(theme.Get(Token::Text)));
 		if (hovered)
 		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -1186,9 +1214,10 @@ namespace redsquirrel
 				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(choice.tone), lit ? 0.32f : 0.16f)), radius, choice.corners);
 				drawList->AddRect(min, max, ToU32(theme.Get(choice.tone)), radius, 1.5f, choice.corners);
 				const float padding = theme.metrics.Scaled(10.0f);
-				drawList->AddText(ImVec2(min.x + padding, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(choice.tone)), choice.title);
-				drawList->AddText(ImVec2(min.x + padding, min.y + theme.metrics.Scaled(6.0f) + ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)),
-					choice.detail);
+				const float top = min.y + theme.metrics.Scaled(6.0f);
+				DrawFittedText(drawList, ImVec2(min.x + padding, top), ImVec2(max.x - padding, top + ImGui::GetTextLineHeight()), choice.title, ToU32(theme.Get(choice.tone)));
+				DrawFittedText(drawList, ImVec2(min.x + padding, top + ImGui::GetTextLineHeight()), ImVec2(max.x - padding, max.y), choice.detail,
+					ToU32(theme.Get(Token::TextMuted)));
 			}
 			ImGui::EndDisabled();
 			EndHoverPanel();
@@ -1239,5 +1268,153 @@ namespace redsquirrel
 		if (kindId == "python" || kindId == "shell" || kindId == "powershell" || kindId == "batch")
 			return Token::SynType;
 		return Token::TextSecondary;
+	}
+
+	namespace
+	{
+		constexpr const char* kEllipsis = "\xE2\x80\xA6";
+		int overflows = 0;
+
+		// Text widths by font, size and text; forgotten now and then so the map stays small.
+		float MeasuredWidth(ImFont* font, float size, const std::string& text)
+		{
+			struct Key
+			{
+				const ImFont* font;
+				float size;
+				std::string text;
+				bool operator==(const Key& other) const { return font == other.font && size == other.size && text == other.text; }
+			};
+			struct KeyHash
+			{
+				std::size_t operator()(const Key& key) const
+				{
+					return (std::hash<std::string>()(key.text) ^ (std::hash<const void*>()(key.font) << 1) ^ (std::hash<float>()(key.size) << 2));
+				}
+			};
+			static std::unordered_map<Key, float, KeyHash> widths;
+			if (widths.size() > 8192)
+				widths.clear();
+			Key key{ font, size, text };
+			if (const auto found = widths.find(key); found != widths.end())
+				return found->second;
+			const float width = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str(), text.c_str() + text.size()).x;
+			widths.emplace(std::move(key), width);
+			return width;
+		}
+
+		std::string Fit(ImFont* font, float size, const std::string& text, float room)
+		{
+			if (MeasuredWidth(font, size, text) <= room)
+				return text;
+			if (MeasuredWidth(font, size, kEllipsis) > room)
+				return std::string();
+			std::size_t low = 0;
+			std::size_t high = text.size();
+			while (low < high)
+			{
+				const std::size_t middle = (low + high + 1) / 2;
+				if (MeasuredWidth(font, size, Utf8Prefix(text, middle) + kEllipsis) <= room)
+					low = middle;
+				else
+					high = middle - 1;
+			}
+			std::string cut = Utf8Prefix(text, low);
+			while (!cut.empty() && cut.back() == ' ')
+				cut.pop_back();
+			return (cut + kEllipsis);
+		}
+
+		// Where a name may wrap: after the last natural break that leaves the first line within room.
+		std::size_t WrapPoint(ImFont* font, float size, const std::string& text, float room)
+		{
+			std::size_t best = std::string::npos;
+			for (std::size_t at = 1; at < text.size(); ++at)
+			{
+				const char letter = text[at - 1];
+				const bool breakAfter = letter == ' ' || letter == '/' || letter == '_' || letter == '-' || (letter == ':' && at >= 2 && text[at - 2] == ':');
+				if (!breakAfter)
+					continue;
+				if (MeasuredWidth(font, size, text.substr(0, at)) > room)
+					break;
+				best = at;
+			}
+			return best;
+		}
+	}
+
+	std::string FitToWidth(const std::string& text, float width, ImFont* font, float size)
+	{
+		ImFont* used = font != nullptr ? font : ImGui::GetFont();
+		return (Fit(used, size > 0.0f ? size : ImGui::GetFontSize(), text, width));
+	}
+
+	bool DrawFittedText(ImDrawList* drawList, ImVec2 min, ImVec2 max, const std::string& text, ImU32 colour, const FittedStyle& style)
+	{
+		ImFont* font = style.font != nullptr ? style.font : ImGui::GetFont();
+		const float size = style.size > 0.0f ? style.size : ImGui::GetFontSize();
+		const float room = max.x - min.x - (style.bold ? 1.0f : 0.0f);
+		const float lineHeight = size * 1.0f + 2.0f;
+		if (room <= 0.0f || max.y - min.y < size * 0.6f)
+			return !text.empty();
+		std::vector<std::string> shown;
+		bool cut = false;
+		if (style.lines >= 2 && max.y - min.y >= lineHeight * 2.0f && MeasuredWidth(font, size, text) > room)
+		{
+			const std::size_t wrap = WrapPoint(font, size, text, room);
+			if (wrap != std::string::npos)
+			{
+				shown.push_back(text.substr(0, wrap));
+				std::string rest = text.substr(wrap);
+				while (!rest.empty() && rest.front() == ' ')
+					rest.erase(rest.begin());
+				shown.push_back(Fit(font, size, rest, room));
+				cut = shown.back() != rest;
+			}
+		}
+		if (shown.empty())
+		{
+			shown.push_back(Fit(font, size, text, room));
+			cut = shown.back() != text;
+		}
+		const float blockHeight = lineHeight * static_cast<float>(shown.size()) - 2.0f;
+		float y = style.middle ? min.y + (max.y - min.y - blockHeight) * 0.5f : min.y;
+		drawList->PushClipRect(min, max, true);
+		for (const std::string& line : shown)
+		{
+			if (line.empty())
+				continue;
+			const float width = MeasuredWidth(font, size, line);
+			if (width > room + 0.5f)
+				++overflows;   // the guard: should never happen
+			const float x = style.align == TextAlign::Left ? min.x : style.align == TextAlign::Centre ? min.x + (room - width) * 0.5f : max.x - width;
+			drawList->AddText(font, size, ImVec2(std::floor(x), std::floor(y)), colour, line.c_str());
+			if (style.bold)
+				drawList->AddText(font, size, ImVec2(std::floor(x) + 0.6f, std::floor(y)), colour, line.c_str());
+			y += lineHeight;
+		}
+		drawList->PopClipRect();
+		if (cut && style.tooltip && ImGui::IsMouseHoveringRect(min, max) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+			ImGui::SetTooltip("%s", text.c_str());
+		return cut;
+	}
+
+	bool FittedText(const std::string& text, float width, const ImVec4* colour)
+	{
+		const std::string shown = FitToWidth(text, (std::max)(0.0f, width));
+		const bool cut = shown != text;
+		if (colour != nullptr)
+			ImGui::PushStyleColor(ImGuiCol_Text, *colour);
+		ImGui::TextUnformatted(shown.c_str());
+		if (colour != nullptr)
+			ImGui::PopStyleColor();
+		if (cut && ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", text.c_str());
+		return cut;
+	}
+
+	int FittedTextOverflows()
+	{
+		return overflows;
 	}
 }

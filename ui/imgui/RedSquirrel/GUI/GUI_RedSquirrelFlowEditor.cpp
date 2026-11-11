@@ -713,11 +713,10 @@ namespace redsquirrel
 				kind = "Value " ICON_FA_ARROW_RIGHT " " + node->Text("output");
 			const std::string title = node->name.empty() ? kind : node->name;
 			// The title in the header; what kind of step it is on the line under it, so the two never run into each other.
-			draw->PushClipRect(at, ImVec2(end.x - 6.0f, end.y), true);
-			draw->AddText(ImVec2(at.x + 10.0f, at.y + 5.0f), ToU32(theme.Get(Token::Text)), title.c_str());
+			DrawFittedText(draw, ImVec2(at.x + 10.0f, at.y + 5.0f), ImVec2(end.x - 6.0f, at.y + 5.0f + ImGui::GetTextLineHeight()), title, ToU32(theme.Get(Token::Text)));
 			if (!node->name.empty())
-				draw->AddText(ImVec2(at.x + 10.0f, end.y - 21.0f), ToU32(theme.Get(edgeTone == Token::Border ? Token::TextMuted : edgeTone)), kind.c_str());
-			draw->PopClipRect();
+				DrawFittedText(draw, ImVec2(at.x + 10.0f, end.y - 21.0f), ImVec2(end.x - 6.0f, end.y), kind,
+					ToU32(theme.Get(edgeTone == Token::Border ? Token::TextMuted : edgeTone)));
 			// Run view: a dot for the state, a counter on loops, "stub" where a dry run does not really run the step, the breakpoint.
 			if (!view.states.empty() || viewDry)
 			{

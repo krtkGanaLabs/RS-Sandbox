@@ -1330,6 +1330,7 @@ namespace redsquirrel
 			DrawPalette(theme, paletteHeight);
 		const bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(),
 			ImVec2(ImGui::GetContentRegionAvail().x, lineHeight * 3.0f), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine
+			| ImGuiInputTextFlags_WordWrap   // long questions wrap onto the next line instead of scrolling out of sight
 			| (input[0] == '/' ? ImGuiInputTextFlags_CallbackCompletion : 0), input[0] == '/' ? &GUI_RedSquirrelChat::CompleteTool : nullptr, this);
 		if (input[0] == '/' && ImGui::IsItemActive())
 		{
@@ -1342,9 +1343,15 @@ namespace redsquirrel
 		ImGui::PopStyleVar();
 		ImGui::PopStyleColor();
 		if (input[0] == '\0' && !focusedInput)
-			ImGui::GetWindowDrawList()->AddText(ImGui::GetItemRectMin(), ToU32(theme.Get(Token::TextMuted)),
+		{
+			// The hint wraps once and is cut with an ellipsis in a narrow window, never clipped mid-letter.
+			FittedStyle hint;
+			hint.lines = 2;
+			hint.tooltip = false;
+			DrawFittedText(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
 				repoId.empty() ? "Open a repository to ask about it" : RedSquirrelCapabilities::Chat() ? "Ask about the code, or say what to build...  ( / for tools )"
-				: "Ask about the code: who calls, where is, what breaks...  ( / for tools )");
+				: "Ask about the code: who calls, where is, what breaks...  ( / for tools )", ToU32(theme.Get(Token::TextMuted)), hint);
+		}
 
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + padding * 0.5f);
 		if (RedSquirrelCapabilities::Chat())
@@ -1421,7 +1428,10 @@ namespace redsquirrel
 		DrawModePill(theme);
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("answered from the index  ·  / for tools");
+		// Room left of the tools, keep-as and send buttons at the right; cut with an ellipsis when narrow.
+		const float room = ImGui::GetContentRegionAvail().x - (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) * 3.0f - ImGui::GetStyle().ItemSpacing.x;
+		const ImVec4 muted = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+		FittedText("answered from the index  \xC2\xB7  / for tools", room, &muted);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("No model: questions are answered from the index, nothing leaves this PC.\n"
 				"Type / at the start for every command by area: /code/callers, /git/branch_diff, /ui/screenshot ...");
@@ -1788,9 +1798,7 @@ namespace redsquirrel
 			x += ImGui::CalcTextSize("/").x;
 			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), command.name.c_str());
 			x += ImGui::CalcTextSize(command.name.c_str()).x + theme.metrics.Scaled(14.0f);
-			drawList->PushClipRect(ImVec2(x, min.y), ImVec2(max.x - theme.metrics.Scaled(8.0f), max.y), true);
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), command.summary.c_str());
-			drawList->PopClipRect();
+			DrawFittedText(drawList, ImVec2(x, textY), ImVec2((std::max)(x, max.x - theme.metrics.Scaled(8.0f)), max.y), command.summary, ToU32(theme.Get(Token::TextMuted)));
 			ImGui::PopID();
 		}
 		// What the picked one takes: required names bold, optional ones with their default.
@@ -1922,12 +1930,12 @@ namespace redsquirrel
 				list->AddRectFilled(rowMin, ImVec2(rowMin.x + rowWidth, rowMin.y + rowHeight), ToU32(Mix(theme.Get(Token::Surface2), theme.Get(rowTone), 0.2f)),
 					theme.metrics.Scaled(10.0f));
 			const float pad = theme.metrics.Scaled(10.0f);
-			list->AddText(ImVec2(rowMin.x + pad, rowMin.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(enabled ? rowTone : Token::TextMuted)),
-				(std::string(icon) + "  " + name).c_str());
-			list->PushClipRect(rowMin, ImVec2(rowMin.x + rowWidth - pad, rowMin.y + rowHeight), true);
-			list->AddText(ImVec2(rowMin.x + pad, rowMin.y + theme.metrics.Scaled(6.0f) + ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)),
-				enabled ? what : "needs a model: connect one in Settings");
-			list->PopClipRect();
+			const float top = rowMin.y + theme.metrics.Scaled(6.0f);
+			const float right = rowMin.x + rowWidth - pad;
+			DrawFittedText(list, ImVec2(rowMin.x + pad, top), ImVec2(right, top + ImGui::GetTextLineHeight()), std::string(icon) + "  " + name,
+				ToU32(theme.Get(enabled ? rowTone : Token::TextMuted)));
+			DrawFittedText(list, ImVec2(rowMin.x + pad, top + ImGui::GetTextLineHeight()), ImVec2(right, rowMin.y + rowHeight), enabled ? what : "needs a model: connect one in Settings",
+				ToU32(theme.Get(Token::TextMuted)));
 			ImGui::PopID();
 		};
 		for (const Mode& mode : kModes)

@@ -424,7 +424,7 @@ namespace redsquirrel
 			drawList->AddRectFilled(min, max, ToU32(FillFor(theme, node.kind, lit)), rounding);
 			drawList->AddRect(min, max, ToU32(theme.Get(marked ? Token::Accent : BorderFor(node.kind))), rounding, 0,
 				node.kind == "focus" || marked ? 2.5f : 1.5f);
-			drawList->AddText(ImVec2(min.x + 10.0f, min.y + 6.0f), ToU32(theme.Get(Token::Text)), node.label.c_str());
+			DrawFittedText(drawList, ImVec2(min.x + 10.0f, min.y + 6.0f), ImVec2(max.x - 6.0f, max.y - 2.0f), node.label, ToU32(theme.Get(Token::Text)));
 		}
 		drawList->PopClipRect();
 

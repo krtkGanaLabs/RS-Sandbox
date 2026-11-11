@@ -105,7 +105,7 @@ namespace redsquirrel
 		};
 		const float gap = theme.metrics.Space(3);
 		const float tileWidth = (std::max)(1.0f, (width - gap * 3.0f) / 4.0f);
-		const float big = ImGui::GetFontSize() * 1.7f;
+		const float big = RoleSize(theme, TextRole::Display);
 		const float pad = theme.metrics.Scaled(16.0f);
 		const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() * 2.0f + big + theme.metrics.Scaled(10.0f);
 		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
@@ -125,15 +125,18 @@ namespace redsquirrel
 			ImDrawList* list = ImGui::GetWindowDrawList();
 			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(hovered ? Token::Surface2 : Token::Surface1)), rounding);
 			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), rounding);
-			list->PushClipRect(at, ImVec2(at.x + tileWidth - pad * 0.5f, at.y + tileHeight), true);
-			list->AddText(ImVec2(at.x + pad, at.y + pad), ToU32(theme.Get(Token::TextSecondary)), tile.label);
+			const float right = at.x + tileWidth - pad;
+			DrawFittedText(list, ImVec2(at.x + pad, at.y + pad), ImVec2(right, at.y + pad + ImGui::GetTextLineHeight()), tile.label, ToU32(theme.Get(Token::TextSecondary)));
 			const std::string number = std::to_string(tile.value);
 			const ImVec2 numberAt(at.x + pad, at.y + pad + ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f));
-			list->AddText(ImGui::GetFont(), big, numberAt, ToU32(theme.Get(tile.value == 0 && tile.tone != Token::Text ? Token::TextMuted : tile.tone)), number.c_str());
-			list->AddText(ImGui::GetFont(), big, ImVec2(numberAt.x + 0.6f, numberAt.y), ToU32(theme.Get(tile.value == 0 && tile.tone != Token::Text ? Token::TextMuted : tile.tone)), number.c_str());
+			FittedStyle numberStyle;
+			numberStyle.size = big;
+			numberStyle.bold = true;
+			DrawFittedText(list, numberAt, ImVec2(right, numberAt.y + big + 2.0f), number,
+				ToU32(theme.Get(tile.value == 0 && tile.tone != Token::Text ? Token::TextMuted : tile.tone)), numberStyle);
 			if (!tile.note.empty())
-				list->AddText(ImVec2(at.x + pad, numberAt.y + big + theme.metrics.Scaled(4.0f)), ToU32(theme.Get(Token::TextMuted)), tile.note.c_str());
-			list->PopClipRect();
+				DrawFittedText(list, ImVec2(at.x + pad, numberAt.y + big + theme.metrics.Scaled(4.0f)), ImVec2(right, at.y + tileHeight - 2.0f), tile.note,
+					ToU32(theme.Get(Token::TextMuted)));
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
@@ -148,12 +151,13 @@ namespace redsquirrel
 			const float pad = theme.metrics.Scaled(12.0f);
 			list->AddCircleFilled(ImVec2(at.x + pad + 3.0f, at.y + rowHeight * 0.5f), theme.metrics.Scaled(4.0f), ToU32(theme.Get(dot)), 16);
 			const float textX = at.x + pad * 2.0f + 4.0f;
-			list->PushClipRect(ImVec2(textX, at.y), ImVec2(at.x + rowWidth - buttonsWidth - pad, at.y + rowHeight), true);
+			const float textRight = at.x + rowWidth - buttonsWidth - pad;
 			const ImVec2 titleAt(textX, at.y + theme.metrics.Scaled(10.0f));
-			list->AddText(titleAt, ToU32(theme.Get(Token::Text)), title.c_str());
-			list->AddText(ImVec2(titleAt.x + 0.6f, titleAt.y), ToU32(theme.Get(Token::Text)), title.c_str());
-			list->AddText(ImVec2(textX, titleAt.y + ImGui::GetTextLineHeight() + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::TextMuted)), detail.c_str());
-			list->PopClipRect();
+			FittedStyle titleStyle;
+			titleStyle.bold = true;
+			DrawFittedText(list, titleAt, ImVec2(textRight, titleAt.y + ImGui::GetTextLineHeight()), title, ToU32(theme.Get(Token::Text)), titleStyle);
+			const float detailY = titleAt.y + ImGui::GetTextLineHeight() + theme.metrics.Scaled(2.0f);
+			DrawFittedText(list, ImVec2(textX, detailY), ImVec2(textRight, detailY + ImGui::GetTextLineHeight()), detail, ToU32(theme.Get(Token::TextMuted)));
 			// The buttons sit level with the row's middle, at its right edge.
 			ImGui::SetCursorScreenPos(ImVec2(at.x + rowWidth - buttonsWidth - pad, at.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f));
 			return (ImVec2(at.x, at.y + rowHeight));
@@ -170,14 +174,10 @@ namespace redsquirrel
 		// A list's heading a little larger and heavier, its note muted at the right of the same line.
 		const auto heading = [&theme](const char* title, const char* note) {
 			const ImVec2 at = ImGui::GetCursorScreenPos();
-#if IMGUI_VERSION_NUM >= 19200
-			ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.15f);
-#endif
+			PushTextRole(theme, TextRole::Section);
 			ImGui::TextUnformatted(title);
 			ImGui::GetWindowDrawList()->AddText(nullptr, ImGui::GetFontSize(), ImVec2(at.x + 0.6f, at.y), ToU32(theme.Get(Token::Text)), title);
-#if IMGUI_VERSION_NUM >= 19200
-			ImGui::PopFont();
-#endif
+			PopTextRole();
 			const float noteWidth = ImGui::CalcTextSize(note).x;
 			if (ImGui::GetContentRegionAvail().x > ImGui::GetItemRectSize().x + noteWidth + theme.metrics.Space(4))
 			{

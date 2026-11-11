@@ -493,9 +493,9 @@ namespace redsquirrel
 				if (!day.empty() && day != dayShown)   // no header for a chat without a readable time
 				{
 					const std::string label = day == today ? "Today" : day == yesterday ? "Yesterday" : DayLabel(day);
-					ImGui::PushFont(nullptr, ImGui::GetFontSize() * 0.86f);
+					PushTextRole(theme, TextRole::Caption);
 					TextColoredWrapped(muted, "%s", label.c_str());
-					ImGui::PopFont();
+					PopTextRole();
 					dayShown = day;
 				}
 				tablet(*row);
@@ -836,10 +836,13 @@ namespace redsquirrel
 		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
 		const float padding = theme.metrics.Scaled(12.0f);
 		const std::string label = std::string(workspaceOpen > 0.5f ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER) + "  " + folderName;
-		drawList->AddText(ImVec2(min.x + padding, textY), ToU32(theme.Get(Token::Text)), label.c_str());
 		const std::string count = std::to_string(added) + " of " + std::to_string(found) + " added  " + (workspaceOpen > 0.5f ? ICON_FA_CHEVRON_UP : ICON_FA_CHEVRON_DOWN);
 		const float countWidth = ImGui::CalcTextSize(count.c_str()).x;
 		drawList->AddText(ImVec2(min.x + width - padding - countWidth, textY), ToU32(theme.Get(Token::TextMuted)), count.c_str());
+		FittedStyle quiet;
+		quiet.tooltip = false;   // the pill has its own tooltip: the folder's path
+		DrawFittedText(drawList, ImVec2(min.x + padding, textY), ImVec2(min.x + width - padding - countWidth - theme.metrics.Scaled(8.0f), min.y + height), label,
+			ToU32(theme.Get(Token::Text)), quiet);
 		if (ImGui::IsItemHovered() && workspaceOpen < 0.1f)
 			ImGui::SetTooltip("%s", folder.empty() ? "Open a repository to set the workspace" : folder.c_str());
 
@@ -893,7 +896,12 @@ namespace redsquirrel
 							rowList->AddCircleFilled(ImVec2(rowMin.x + rowPill * 0.5f, rowMin.y + rowPill * 0.5f), rowPill * 0.18f,
 								ToU32(theme.Get(repository.id.empty() ? Token::Border : accent)));
 							const float labelY = rowMin.y + (rowPill - ImGui::GetTextLineHeight()) * 0.5f;
-							rowList->AddText(ImVec2(rowMin.x + rowPill, labelY), ToU32(theme.Get(repository.id.empty() ? Token::TextMuted : Token::Text)), repository.name.c_str());
+							{
+								FittedStyle quiet;
+								quiet.tooltip = false;   // the row's tooltip is the path
+								DrawFittedText(rowList, ImVec2(rowMin.x + rowPill, labelY), ImVec2(rowMax.x - rowPill * 0.5f, rowMax.y), repository.name,
+									ToU32(theme.Get(repository.id.empty() ? Token::TextMuted : Token::Text)), quiet);
+							}
 							if (ImGui::IsItemHovered())
 								ImGui::SetTooltip("%s", repository.path.c_str());
 							// At the right: what can be done, shown on the row under the mouse (and on the loaded one).
@@ -1099,10 +1107,22 @@ namespace redsquirrel
 			drawList->AddCircleFilled(ImVec2(x + line * 0.3f, min.y + closed * 0.5f), line * 0.28f, ToU32(theme.Get(accent)));
 			x += line * 0.9f;
 		}
-		drawList->AddText(ImVec2(x, min.y + (closed - line) * 0.5f), ToU32(theme.Get(Token::Text)), row.name.c_str());
 		const std::string state = index.running ? index.Describe() : std::to_string(row.files) + " files";
 		const float stateWidth = ImGui::CalcTextSize(state.c_str()).x;
 		drawList->AddText(ImVec2(max.x - padding - stateWidth, min.y + (closed - line) * 0.5f), ToU32(theme.Get(Token::TextMuted)), state.c_str());
+		{
+			const std::string state = index.running ? index.Describe() : std::to_string(row.files) + " files";
+			const float textY = min.y + (closed - line) * 0.5f;
+			const float right = max.x - padding;
+			const float stateWidth = (std::min)(ImGui::CalcTextSize(state.c_str()).x, (right - x) * 0.5f);
+			FittedStyle quiet;
+			quiet.tooltip = false;   // the row's tooltip is the root path
+			quiet.align = TextAlign::Right;
+			DrawFittedText(drawList, ImVec2(right - stateWidth, textY), ImVec2(right, min.y + closed), state, ToU32(theme.Get(Token::TextMuted)), quiet);
+			quiet.align = TextAlign::Left;
+			DrawFittedText(drawList, ImVec2(x, textY), ImVec2((std::max)(x, right - stateWidth - theme.metrics.Scaled(8.0f)), min.y + closed), row.name,
+				ToU32(theme.Get(Token::Text)), quiet);
+		}
 		ImGui::Dummy(ImVec2(width, height));
 		if (ImGui::IsItemHovered() && loadedOpen < 0.1f)
 			ImGui::SetTooltip("%s", row.rootPath.c_str());

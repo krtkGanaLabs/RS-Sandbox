@@ -221,4 +221,36 @@ namespace redsquirrel
 
 	// A thin progress line with a label above it, instead of a filled bar.
 	void ThinProgress(const RedSquirrelTheme& theme, float fraction, const char* label);
+
+	// The text size hierarchy (theme metrics fontDisplay..fontMono): every text that is not body text takes one of
+	// these instead of its own factor. Sizes are in pixels, relative to the body text in front.
+	enum class TextRole { Display, Title, Section, Body, Caption, Code };
+	float RoleSize(const RedSquirrelTheme& theme, TextRole role);
+	void PushTextRole(const RedSquirrelTheme& theme, TextRole role);   // the current font at the role's size
+	void PopTextRole();
+
+	// Text inside a box, for every place that draws text in a fixed size (tiles, chips, cards, rows): measured once
+	// (widths are cached), cut at a character boundary with an ellipsis when it does not fit, clipped to the box, and
+	// the whole text as a tooltip while the mouse is over a cut one. lines 2 lets a name wrap once at a natural break
+	// (space, /, _, ::, -) before it is cut, when the box is tall enough. Nothing is drawn when not even the ellipsis
+	// fits. Returns true when the text was cut (or left out).
+	enum class TextAlign { Left, Centre, Right };
+	struct FittedStyle
+	{
+		TextAlign align = TextAlign::Left;
+		int lines = 1;
+		ImFont* font = nullptr;   // the current font when null
+		float size = 0.0f;        // the current font size when 0
+		bool bold = false;        // drawn twice a hair apart: the body font has no bold weight
+		bool tooltip = true;
+		bool middle = false;      // centred vertically in the box instead of on its top
+	};
+	bool DrawFittedText(ImDrawList* drawList, ImVec2 min, ImVec2 max, const std::string& text, ImU32 colour, const FittedStyle& style = {});
+	// The item variant: a text item at the cursor at most `width` wide (an item, so scripts and the reader find it),
+	// cut the same way, with the tooltip. colour null: the text colour.
+	bool FittedText(const std::string& text, float width, const ImVec4* colour = nullptr);
+	// The same cut without drawing: what DrawFittedText would show on one line of `width`.
+	std::string FitToWidth(const std::string& text, float width, ImFont* font = nullptr, float size = 0.0f);
+	// A debug count: texts the helper drew wider than their box (it should stay 0). The click-test harness logs it.
+	int FittedTextOverflows();
 }

@@ -1342,7 +1342,8 @@ namespace redsquirrel
 				: mood == MascotMood::Thinking || mood == MascotMood::Planning ? MascotHead::Thinking : mood == MascotMood::Review ? MascotHead::Reading
 				: mood == MascotMood::Building ? MascotHead::Working : mood == MascotMood::Paused ? MascotHead::Paused : MascotHead::Done;
 			GUI_RedSquirrelMascot::DrawHead(drawList, ImVec2(min.x + 4.0f, min.y + 3.0f), height - 6.0f, head, look, now);
-			drawList->AddText(ImVec2(min.x + height + 6.0f, min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), ToU32(look.Get(tone)), label.c_str());
+			DrawFittedText(drawList, ImVec2(min.x + height + 6.0f, min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), ImVec2(min.x + width - height * 0.3f, min.y + height),
+				label, ToU32(look.Get(tone)));
 		}
 		if (hovered)
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -1390,8 +1391,9 @@ namespace redsquirrel
 						rowList->AddRectFilled(rowStart, ImVec2(rowStart.x + rowWidth, rowStart.y + rowHeight), ToU32(look.Get(Token::Surface2)), look.metrics.Scaled(8.0f));
 					GUI_RedSquirrelMascot::DrawHead(rowList, ImVec2(rowStart.x + look.metrics.Scaled(6.0f), rowStart.y + (rowHeight - headSize) * 0.5f), headSize,
 						task.state, look, now);
-					rowList->AddText(ImVec2(rowStart.x + headSize + look.metrics.Scaled(18.0f), rowStart.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f),
-						ToU32(look.Get(task.state == MascotHead::Done ? Token::TextSecondary : Token::Text)), task.label.c_str());
+					DrawFittedText(rowList, ImVec2(rowStart.x + headSize + look.metrics.Scaled(18.0f), rowStart.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f),
+						ImVec2(rowStart.x + rowWidth - look.metrics.Scaled(8.0f), rowStart.y + rowHeight), task.label,
+						ToU32(look.Get(task.state == MascotHead::Done ? Token::TextSecondary : Token::Text)));
 					ImGui::PopID();
 				}
 				ImGui::EndPopup();
@@ -1512,7 +1514,7 @@ namespace redsquirrel
 			const ImVec2 windowPos = ImGui::GetWindowPos();
 			const float itemHeight = current.metrics.Scaled(54.0f);
 			const float inset = current.metrics.Scaled(8.0f);
-			const float labelSize = ImGui::GetFontSize() * 0.78f;
+			const float labelSize = RoleSize(current, TextRole::Caption) - 1.0f;   // the caption, a hair smaller to sit under a rail icon
 			for (int index = 0; index < 8; ++index)
 			{
 				const Item& item = items[index];

@@ -175,10 +175,17 @@ namespace redsquirrel
 		std::string label = std::string(ICON_FA_CODE_BRANCH "  ") + snapshot.branch;
 		if (const int story = StoryFromBranch(snapshot.branch); story > 0)
 			label = std::string(ICON_FA_CODE_BRANCH "  #") + std::to_string(story) + "  " + snapshot.branch;   // the title is in the tooltip
-		if (const std::string counts = Counts(snapshot.aheadOfBase, snapshot.behindBase); !counts.empty())
-			label += "   " + counts;
+		std::string counts = Counts(snapshot.aheadOfBase, snapshot.behindBase);
+		if (!counts.empty())
+			counts = "   " + counts;
+		// The branch's name cut to the chip with an ellipsis, its counts always whole (the full name is in the tooltip).
+		const float buttonWidth = (std::max)(1.0f, ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.3f);
+		const float room = buttonWidth - ImGui::GetStyle().FramePadding.x * 2.0f - ImGui::CalcTextSize(counts.c_str()).x;
+		label = FitToWidth(label, room) + counts;
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface1)));
-		const bool open = ImGui::Button((label + "##branchChip").c_str(), ImVec2(-ImGui::GetFrameHeight() * 1.3f, 0.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+		const bool open = ImGui::Button((label + "##branchChip").c_str(), ImVec2(buttonWidth, 0.0f));
+		ImGui::PopStyleVar();
 		ImGui::PopStyleColor();
 		if (ImGui::IsItemHovered())
 		{
@@ -420,11 +427,11 @@ namespace redsquirrel
 			const char* name = useModels ? "Connected" : "Offline";
 			const char* meaning = useModels ? "Models answer in the chat, run flows and review. Only what you send leaves this PC."
 				: "Nothing leaves this PC. The chat is a command line; reviews are built here and copied out.";
-			ImGui::SetWindowFontScale(1.25f);
+			PushTextRole(theme, TextRole::Title);
 			const ImVec2 nameSize = ImGui::CalcTextSize(name);
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + (width - nameSize.x) * 0.5f, ImGui::GetItemRectMax().y + theme.metrics.Scaled(10.0f)));
 			TextColoredWrapped(ToVec4(theme.Get(useModels ? Token::Accent : Token::Success)), "%s", name);
-			ImGui::SetWindowFontScale(1.0f);
+			PopTextRole();
 			const float textWidth = width - theme.metrics.Scaled(60.0f);
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + theme.metrics.Scaled(30.0f), ImGui::GetCursorScreenPos().y + theme.metrics.Scaled(4.0f)));
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
