@@ -107,6 +107,10 @@ namespace redsquirrel
 
 	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens = 0);
 
+	// Leaves out items until the included ones fit the budget (cut order above, the last of a group first) and sets tokens.
+	// Also used by the agent context, so every packet cuts the same way.
+	void CutToBudget(PrContext& context);
+
 	// "resolved" (0.85 and up), "likely" (0.6 and up), else "name only".
 	const char* ConfidenceLabel(double confidence);
 

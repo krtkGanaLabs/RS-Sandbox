@@ -548,10 +548,17 @@ namespace redsquirrel
 		for (std::size_t position = 0; position < context.items.size(); ++position)
 			context.items[position].id = "C" + std::to_string(position + 1);
 
+		CutToBudget(context);
+		return context;
+	}
+
+	void CutToBudget(PrContext& context)
+	{
 		// The budget: cut the least related first, the last of a group before the first; never changed code, signatures or declarations.
 		int total = 0;
 		for (const ContextItem& item : context.items)
-			total += item.tokens;
+			if (item.included)
+				total += item.tokens;
 		const ContextGroup cutOrder[] = { ContextGroup::CalleeBody, ContextGroup::CallSite, ContextGroup::Test, ContextGroup::Commits, ContextGroup::Family,
 			ContextGroup::TypeBody, ContextGroup::WholeFile };
 		for (const ContextGroup group : cutOrder)
@@ -562,7 +569,6 @@ namespace redsquirrel
 					total -= item->tokens;
 				}
 		context.tokens = total;
-		return context;
 	}
 
 	std::string PrContextMarkdown(const PrContext& context)
