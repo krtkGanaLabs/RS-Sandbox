@@ -201,8 +201,13 @@ namespace redsquirrel
 		void DrawWritten(const RedSquirrelTheme& theme, const std::vector<std::pair<std::string, int>>& wanted);   // id, span (0: its own)
 		void DrawWritingQuestion(const RedSquirrelTheme& theme);
 		void DrawOverviewWriting(const RedSquirrelTheme& theme);
-		// The home's numbers ("367 files with code · 456 classes · 29 parts") as tiles, the source in small words above.
-		void DrawStatTiles(const RedSquirrelTheme& theme, const std::string& subtitle);
+		// The pages as dashboards (GUI_RedSquirrelAtlasDashboard.cpp): the overview's tiles, module map, entry points,
+		// hotspots and recent changes; a module's tiles, how it connects and its main classes.
+		void DrawOverviewDashboard(const RedSquirrelTheme& theme, const AtlasPage& page, float width);
+		void DrawModuleMap(const RedSquirrelTheme& theme, const AtlasPage& page, float height);
+		void DrawHotspots(const RedSquirrelTheme& theme, const AtlasPage& page);
+		void DrawModuleDashboard(const RedSquirrelTheme& theme, const AtlasPage& page, float width);
+		void DrawConnections(const RedSquirrelTheme& theme, const std::string& module, const AtlasSection* usedBy, const AtlasSection* uses);
 		// The written overview as the page's lead, with an accent bar and who wrote it; false when there is none.
 		bool DrawLead(const RedSquirrelTheme& theme);
 		bool DrawLeadText(const RedSquirrelTheme& theme, const AtlasWritten* text);

@@ -62,6 +62,35 @@ namespace redsquirrel
 		std::string note;
 	};
 
+	// A tile of the overview's module map (a module page has its own one): how big the part is and how often it changed
+	// lately, so the map can size and tint it.
+	struct AtlasModuleTile
+	{
+		std::string module;
+		int files = 0;
+		int classes = 0;
+		int changes = 0;     // recent commits that touched it
+		std::string role;    // library, program, tooling, tests
+		std::vector<std::string> keyClasses;
+	};
+	struct AtlasCommit
+	{
+		std::string hash;
+		std::string subject;
+		std::string when;    // "2 h ago"
+		std::vector<std::string> files;
+	};
+	// The recent history from git (the newest commits, up to kAtlasHistoryCommits); empty when the folder is no clone.
+	struct AtlasHistory
+	{
+		int commits = 0;                                     // commits read
+		int lastThirtyDays = 0;
+		std::vector<int> weekly;                             // commits per week, the oldest of eight weeks first
+		std::vector<std::pair<std::string, int>> hotFiles;   // the files changed most, most first
+		std::vector<AtlasCommit> recent;                     // newest first
+	};
+	inline constexpr int kAtlasHistoryCommits = 300;
+
 	// A page of the Atlas: an answer to one question about one thing, with the noise left out.
 	struct AtlasPage
 	{
@@ -83,6 +112,8 @@ namespace redsquirrel
 		std::vector<std::string> code;               // function
 		bool codeCut = false;
 		std::vector<AtlasUse> uses;                  // function and field: each caller or user with its lines
+		std::vector<AtlasModuleTile> moduleMap;      // overview: every part; module: its own tile
+		AtlasHistory history;                        // overview: the repository's; module: its folder's
 		std::string error;
 	};
 

@@ -70,56 +70,6 @@ namespace redsquirrel
 		}
 	}
 
-	void GUI_RedSquirrelAtlas::DrawStatTiles(const RedSquirrelTheme& theme, const std::string& subtitle)
-	{
-		std::vector<std::string> parts;
-		for (std::size_t at = 0; at <= subtitle.size();)
-		{
-			std::size_t end = subtitle.find(" \xC2\xB7 ", at);
-			parts.push_back(subtitle.substr(at, end == std::string::npos ? std::string::npos : end - at));
-			at = end == std::string::npos ? subtitle.size() + 1 : end + 4;
-		}
-		std::vector<std::pair<std::string, std::string>> tiles;   // number, what it counts
-		std::string source;
-		for (const std::string& part : parts)
-		{
-			const std::size_t space = part.find(' ');
-			if (space != std::string::npos && space > 0 && std::isdigit(static_cast<unsigned char>(part[0])))
-				tiles.push_back({ part.substr(0, space), part.substr(space + 1) });
-			else if (!part.empty())
-				source += (source.empty() ? "" : " \xC2\xB7 ") + part;
-		}
-		if (!source.empty())
-			TextDisabledWrapped("%s", source.c_str());
-		if (tiles.empty())
-			return;
-		// Tiles in a row: the number large and bold in the accent, its label small and muted under it.
-		const float gap = theme.metrics.Space(2);
-		const float tileWidth = (std::min)(theme.metrics.Scaled(150.0f), (ImGui::GetContentRegionAvail().x - gap * static_cast<float>(tiles.size() - 1)) / static_cast<float>(tiles.size()));
-		const float numberSize = ImGui::GetFontSize() * 1.6f;
-		const float tileHeight = numberSize + ImGui::GetTextLineHeight() + theme.metrics.Space(2) * 2.0f;
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		ImGui::Spacing();
-		for (std::size_t index = 0; index < tiles.size(); ++index)
-		{
-			if (index > 0)
-				ImGui::SameLine(0.0f, gap);
-			const ImVec2 min = ImGui::GetCursorScreenPos();
-			const ImVec2 max(min.x + tileWidth, min.y + tileHeight);
-			const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
-			drawList->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), rounding);
-			drawList->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding);
-			const float pad = theme.metrics.Space(2) + 2.0f;
-			drawList->AddText(ImGui::GetFont(), numberSize, ImVec2(min.x + pad, min.y + pad), ToU32(theme.Get(Token::Accent)), tiles[index].first.c_str());
-			drawList->AddText(ImGui::GetFont(), numberSize, ImVec2(min.x + pad + 1.0f, min.y + pad), ToU32(theme.Get(Token::Accent)), tiles[index].first.c_str());
-			drawList->PushClipRect(min, ImVec2(max.x - pad * 0.5f, max.y), true);
-			drawList->AddText(ImVec2(min.x + pad, min.y + pad + numberSize), ToU32(theme.Get(Token::TextMuted)), tiles[index].second.c_str());
-			drawList->PopClipRect();
-			ImGui::Dummy(ImVec2(tileWidth, tileHeight));
-		}
-		ImGui::Spacing();
-	}
-
 	bool GUI_RedSquirrelAtlas::DrawLead(const RedSquirrelTheme& theme)
 	{
 		return (DrawLeadText(theme, written.Get("overview")));

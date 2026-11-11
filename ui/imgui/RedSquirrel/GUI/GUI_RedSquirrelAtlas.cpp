@@ -11,6 +11,7 @@
 #include "imgui_internal.h"   // the tab bar's rectangle, for the session colour under it
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <utility>
 
@@ -1284,7 +1285,10 @@ namespace redsquirrel
 		{
 			// The home's hero: the numbers as tiles, the actions, then the written overview as the lead with the
 			// README's own words folded under it; with no written overview, the README's words lead.
-			DrawStatTiles(theme, page.subtitle);
+			// The numbers, the module map and the ways in first, as a dashboard; the actions and the written words under it.
+			if (page.subtitle.rfind("From the README", 0) == 0)
+				TextDisabledWrapped("From the README");
+			DrawOverviewDashboard(theme, page, width);
 			DrawHomeHeader(theme, page);
 			ImGui::Spacing();
 			if (DrawLead(theme))
@@ -1297,6 +1301,12 @@ namespace redsquirrel
 			}
 			else
 				DrawSentences(theme, page.sentences, width);
+		}
+		else if (page.kind == "module")
+		{
+			// The module's numbers, how it connects and its main classes; its sentences go into the "In one line" card.
+			TextDisabledWrapped("module \xC2\xB7 %s", page.subtitle.c_str());
+			DrawModuleDashboard(theme, page, width);
 		}
 		else
 		{
@@ -1378,11 +1388,60 @@ namespace redsquirrel
 		}
 		else if (page.kind == "class")
 		{
-			if (!page.family.empty())
+			// Its shape and its members side by side when there is room, as on the design; who uses it under them.
+			const AtlasSection* methods = nullptr;
+			for (const AtlasSection* section : sections)
+				if (section->id == "methods")
+					methods = section;
+			const float gap = theme.metrics.Space(3);
+			const bool sideBySide = methods != nullptr && width > theme.metrics.Scaled(760.0f);
+			const float shapeWidth = sideBySide ? std::floor((width - gap) * 0.5f) : width;
+			ImGui::BeginGroup();
+			if (BeginFlatCard(theme, "##family", shapeWidth))
 			{
-				if (BeginFlatCard(theme, "##family"))
+				ImGui::TextUnformatted("Shape");
+				if (page.family.empty())
+					TextDisabledWrapped("No base class and nothing built on it.");
+				else
 					DrawFamily(theme, page);
+			}
+			EndFlatCard();
+			ImGui::EndGroup();
+			if (sideBySide)
+			{
+				ImGui::SameLine(0.0f, gap);
+				ImGui::BeginGroup();
+				if (BeginFlatCard(theme, "##members", width - shapeWidth - gap))
+				{
+					ImGui::TextUnformatted("Members");
+					TextDisabledWrapped("click a member to open it here");
+					ImGui::Spacing();
+					PushCode();
+					const std::size_t shown = expandedSections.count(Current() + "#methods") > 0 ? methods->rows.size() : (std::min)(methods->rows.size(), std::size_t(24));
+					for (std::size_t index = 0; index < shown; ++index)
+					{
+						const AtlasRow& row = methods->rows[index];
+						const std::string label = row.label + "()";
+						if (index > 0)
+							ImGui::SameLine();
+						if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(label.c_str()).x + theme.metrics.Scaled(28.0f))
+							ImGui::NewLine();
+						ImGui::PushID(static_cast<int>(index));
+						PillStyle style = TintedPill(theme, Token::Info, 0.14f);
+						style.tag = true;
+						if (DrawPill(theme, (label + "##member").c_str(), style))
+							Follow(row);
+						if (ImGui::IsItemHovered() && !row.detail.empty())
+							ImGui::SetTooltip("%s", row.detail.c_str());
+						ImGui::PopID();
+					}
+					PopCode();
+					if (shown < methods->rows.size() && Link(theme, "##allMembers", ("Show all " + std::to_string(methods->rows.size())).c_str()))
+						expandedSections.insert(Current() + "#methods");
+				}
 				EndFlatCard();
+				ImGui::EndGroup();
+				sections.erase(std::remove(sections.begin(), sections.end(), methods), sections.end());
 			}
 			DrawGrid(theme, page);
 			ImGui::Spacing();

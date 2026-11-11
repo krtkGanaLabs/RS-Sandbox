@@ -12,6 +12,7 @@
 #include "RedSquirrelAtlas.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelGraphQueries.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 #include <chrono>
 #include <sstream>
@@ -265,6 +266,75 @@ namespace redsquirrel
 				section.shown = shown;   // every row kept; the screen shows the first ones
 		}
 
+		// The newest commits (of a folder, when given): how many lately, per week, the files changed most and the last few.
+		AtlasHistory ReadHistory(const std::filesystem::path& root, const std::string& folder, std::map<std::string, int>* moduleChanges = nullptr)
+		{
+			AtlasHistory history;
+			std::vector<std::string> arguments = { "log", "-n", std::to_string(kAtlasHistoryCommits), "--name-only", "--format=%x1e%h%x1f%ct%x1f%s" };
+			if (!folder.empty() && folder != ".")
+			{
+				arguments.push_back("--");
+				arguments.push_back(folder);
+			}
+			const ProcessResult log = RunProcess("git", arguments, root, {}, std::chrono::seconds(10));
+			if (!log.Succeeded())
+				return history;
+			const auto now = std::chrono::system_clock::now();
+			const long long nowSeconds = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+			constexpr long long kWeek = 7LL * 24 * 3600;
+			history.weekly.assign(8, 0);
+			std::map<std::string, int> changes;
+			std::istringstream records(log.output);
+			for (std::string record; std::getline(records, record, '\x1e');)
+			{
+				std::istringstream lines(record);
+				std::string head;
+				if (!std::getline(lines, head) || head.empty())
+					continue;
+				const std::size_t first = head.find('\x1f');
+				const std::size_t second = first == std::string::npos ? std::string::npos : head.find('\x1f', first + 1);
+				if (second == std::string::npos)
+					continue;
+				AtlasCommit commit;
+				commit.hash = head.substr(0, first);
+				const long long seconds = std::atoll(head.substr(first + 1, second - first - 1).c_str());
+				commit.subject = head.substr(second + 1);
+				if (!commit.subject.empty() && commit.subject.back() == '\r')
+					commit.subject.pop_back();
+				commit.when = Ago(std::chrono::system_clock::time_point(std::chrono::seconds(seconds)), now);
+				std::set<std::string> touchedModules;
+				for (std::string line; std::getline(lines, line);)
+				{
+					if (!line.empty() && line.back() == '\r')
+						line.pop_back();
+					if (!line.empty())
+					{
+						++changes[line];
+						touchedModules.insert(AtlasModuleOf(line));
+						commit.files.push_back(line);
+					}
+				}
+				if (moduleChanges != nullptr)
+					for (const std::string& module : touchedModules)
+						++(*moduleChanges)[module];
+				++history.commits;
+				const long long age = nowSeconds - seconds;
+				if (age <= 30LL * 24 * 3600)
+					++history.lastThirtyDays;
+				if (age >= 0 && age < 8 * kWeek)
+					++history.weekly[static_cast<std::size_t>(7 - age / kWeek)];
+				if (history.recent.size() < 6)
+					history.recent.push_back(std::move(commit));
+			}
+			std::vector<std::pair<int, std::string>> often;
+			for (const auto& [path, count] : changes)
+				often.emplace_back(-count, path);
+			std::sort(often.begin(), often.end());
+			for (std::size_t index = 0; index < often.size() && index < 12; ++index)
+				history.hotFiles.emplace_back(often[index].second, -often[index].first);
+			return history;
+		}
+
 		class Builder
 		{
 		public:
@@ -386,6 +456,17 @@ namespace redsquirrel
 				}
 				Trim(parts, 9);
 				parts.hiddenNote = "smaller parts";
+				// The module map: every part but the tests, sized by files and tinted by how often it changed lately.
+				std::map<std::string, int> moduleChanges;
+				page.history = ReadHistory(root, std::string(), &moduleChanges);
+				for (const auto& [rank, size, module] : ordered)
+				{
+					const ModuleFacts& facts = modules.at(module);
+					AtlasModuleTile tile{ module, facts.files, facts.classes, moduleChanges[module], roleName(module), {} };
+					if (const auto found = key.find(module); found != key.end())
+						tile.keyClasses = found->second;
+					page.moduleMap.push_back(std::move(tile));
+				}
 				page.sections.push_back(std::move(parts));
 
 				Layers(modules);
@@ -594,6 +675,19 @@ namespace redsquirrel
 					files.rows.push_back({ "file", file.relPath, file.relPath.substr(module == "." ? 0 : module.size() + 1), detail, "", file.relPath, 0 });
 				}
 				page.subtitle = Plural(count, "file", "files") + " with code";
+				// Its own tile and history, for the numbers on top of its page.
+				{
+					const std::map<std::string, ModuleFacts> modules = ModulesOf(connection, repositoryId);
+					AtlasModuleTile tile{ module, count, 0, 0, std::string(), {} };
+					if (const auto facts = modules.find(module); facts != modules.end())
+						tile.classes = facts->second.classes;
+					const std::map<std::string, std::vector<std::string>> key = KeyClasses(connection, repositoryId, minConfidence);
+					if (const auto found = key.find(module); found != key.end())
+						tile.keyClasses = found->second;
+					page.history = ReadHistory(root, module);
+					tile.changes = page.history.commits;
+					page.moduleMap.push_back(std::move(tile));
+				}
 				Trim(files, 15);
 				files.hiddenNote = "smaller files";
 				page.sections.push_back(std::move(files));
@@ -1349,11 +1443,31 @@ namespace redsquirrel
 		for (const AtlasUse& use : page.uses)
 			uses.push_back({ { "user", use.user }, { "rel_path", use.relPath }, { "line", use.line }, { "how", use.how },
 				{ "first_line", use.firstLine }, { "lines", use.lines } });
-		return { { "kind", page.kind }, { "name", page.name }, { "title", page.title }, { "subtitle", page.subtitle }, { "location", location },
+		Json json = { { "kind", page.kind }, { "name", page.name }, { "title", page.title }, { "subtitle", page.subtitle }, { "location", location },
 			{ "sentences", page.sentences }, { "banners", banners }, { "layers", layers }, { "layers_note", page.layersNote }, { "family", family },
 			{ "grid", { { "columns", page.grid.columns }, { "rows", page.grid.rows }, { "note", page.grid.note } } }, { "sections", sections },
 			{ "rel_path", page.relPath }, { "line", page.line }, { "code_first_line", page.codeFirstLine }, { "code", page.code },
 			{ "code_cut", page.codeCut }, { "uses", uses }, { "error", page.error } };
+		if (!page.moduleMap.empty())
+		{
+			Json tiles = Json::array();
+			for (const AtlasModuleTile& tile : page.moduleMap)
+				tiles.push_back({ { "module", tile.module }, { "files", tile.files }, { "classes", tile.classes }, { "changes", tile.changes },
+					{ "role", tile.role }, { "key_classes", tile.keyClasses } });
+			json["module_map"] = std::move(tiles);
+		}
+		if (page.history.commits > 0)
+		{
+			Json recent = Json::array();
+			for (const AtlasCommit& commit : page.history.recent)
+				recent.push_back({ { "hash", commit.hash }, { "subject", commit.subject }, { "when", commit.when }, { "files", commit.files } });
+			Json hot = Json::array();
+			for (const auto& [path, changes] : page.history.hotFiles)
+				hot.push_back({ { "path", path }, { "changes", changes } });
+			json["history"] = { { "commits", page.history.commits }, { "last_30_days", page.history.lastThirtyDays }, { "weekly", page.history.weekly },
+				{ "hot_files", hot }, { "recent", recent } };
+		}
+		return json;
 	}
 
 	AtlasPage AtlasPageFromJson(const Json& json)
@@ -1394,6 +1508,20 @@ namespace redsquirrel
 			page.uses.push_back({ use.value("user", ""), use.value("rel_path", ""), use.value("line", 0), use.value("how", ""),
 				use.value("first_line", 0), use.value("lines", std::vector<std::string>()) });
 		page.error = json.value("error", "");
+		for (const Json& tile : json.value("module_map", Json::array()))
+			page.moduleMap.push_back({ tile.value("module", ""), tile.value("files", 0), tile.value("classes", 0), tile.value("changes", 0),
+				tile.value("role", ""), tile.value("key_classes", std::vector<std::string>()) });
+		if (const Json history = json.value("history", Json::object()); history.is_object() && !history.empty())
+		{
+			page.history.commits = history.value("commits", 0);
+			page.history.lastThirtyDays = history.value("last_30_days", 0);
+			page.history.weekly = history.value("weekly", std::vector<int>());
+			for (const Json& hot : history.value("hot_files", Json::array()))
+				page.history.hotFiles.emplace_back(hot.value("path", ""), hot.value("changes", 0));
+			for (const Json& commit : history.value("recent", Json::array()))
+				page.history.recent.push_back({ commit.value("hash", ""), commit.value("subject", ""), commit.value("when", ""),
+					commit.value("files", std::vector<std::string>()) });
+		}
 		return page;
 	}
 
