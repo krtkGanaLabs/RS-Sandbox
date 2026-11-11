@@ -90,7 +90,9 @@ namespace redsquirrel
 		std::string safe;
 		for (const char letter : branch.empty() ? std::string("current") : branch)
 			safe.push_back(std::isalnum(static_cast<unsigned char>(letter)) || letter == '-' || letter == '_' ? letter : '-');
-		return (repoRoot / ".redsquirrel" / "outbox" / ("pr-" + safe + "-" + kind + ".md"));
+		// Only the three kinds name a file, whatever a flow file says.
+		const std::string known = kind == "reply" || kind == "description" ? kind : std::string("comment");
+		return (repoRoot / ".redsquirrel" / "outbox" / ("pr-" + safe + "-" + known + ".md"));
 	}
 
 	NodePostComment::NodePostComment()
@@ -106,6 +108,9 @@ namespace redsquirrel
 		const auto approved = context.values.find(kApprovedValue);
 		if (approved == context.values.end() || approved->second != "yes")
 			return "A pull request comment goes out only after a person approved it; put an Approval before this step";
+		const std::string kind = Text("kind");
+		if (kind != "comment" && kind != "reply" && kind != "description")
+			return NodeResult("Posts \"" + kind + "\": only comment, reply or description");
 		const std::string text = FillValues(Text("text"), context.values);
 		if (text.find_first_not_of(" \t\r\n") == std::string::npos)
 			return "Nothing to post: the text is empty";
@@ -126,9 +131,12 @@ namespace redsquirrel
 
 	std::vector<std::string> NodePostComment::Problems() const
 	{
+		std::vector<std::string> problems;
 		if (Text("text").find_first_not_of(" \t\r\n") == std::string::npos)
-			return { "nothing to post" };
-		return {};
+			problems.push_back("nothing to post");
+		if (Text("kind") != "comment" && Text("kind") != "reply" && Text("kind") != "description")
+			problems.push_back("posts \"" + Text("kind") + "\": only comment, reply or description");
+		return problems;
 	}
 
 	const FlowRegistry& PrFlowRegistry()

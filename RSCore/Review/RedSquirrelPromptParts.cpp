@@ -1,6 +1,7 @@
 #include "RedSquirrelPromptParts.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -89,23 +90,24 @@ namespace redsquirrel
 
 	const std::vector<PromptCard>& PromptCards()
 	{
+		// Priority: 0 is kept first; the changes are never cut.
 		static const std::vector<PromptCard> cards = {
-			{ "story", "Story", { "packet.card.story", "story" }, 1500, "No story: the Azure DevOps copy has none for this branch." },
-			{ "pr", "Pull request", { "packet.card.pr", "pr" }, 1500, "No pull request in the Azure DevOps copy for this branch." },
-			{ "changes", "Changes", { "packet.card.changes", "diff", "changes" }, 6000, "No changed files." },
-			{ "context", "Gather Context", { "packet.card.context" }, 24000, "No context was gathered." },
-			{ "checks", "Checks", { "packet.card.checks", "findings", "joined" }, 2000, "No new findings on the changed lines." },
-			{ "guidelines", "Guidelines", { "packet.card.guidelines", "guidelines" }, 2000, "No guidelines page is pinned (Settings, Wiki)." },
-			{ "callers", "Callers", { "callers" }, 2000, "No callers were looked up." },
-			{ "callees", "Callees", { "callees" }, 1500, "No callees were looked up." },
-			{ "code", "Code", { "code" }, 3000, "No code was read." },
-			{ "tests", "Tests", { "tests", "testRun", "packet.card.tests" }, 2000, "No tests were listed or run." },
-			{ "history", "Test history", { "history", "stats" }, 1500, "No test history." },
-			{ "commits", "Commits", { "commits", "results" }, 1500, "No commits were listed." },
-			{ "findings", "Findings", { "findings", "joined", "results", "baseline" }, 4000, "No findings." },
-			{ "overview", "Overview", { "overview", "view", "symbols", "family", "slots" }, 3000, "No overview was made." },
-			{ "ui", "UI state", { "ui.state" }, 800, "No UI state was recorded." },
-			{ "notes", "Notes", { "reply", "feedback" }, 1000, "(no notes)" },
+			{ "story", "Story", { "packet.card.story", "story" }, 1500, "No story: the Azure DevOps copy has none for this branch.", 2 },
+			{ "pr", "Pull request", { "packet.card.pr", "pr" }, 1500, "No pull request in the Azure DevOps copy for this branch.", 3 },
+			{ "changes", "Changes", { "packet.card.changes", "diff", "changes" }, 6000, "No changed files.", 0, true },
+			{ "context", "Gather Context", { "packet.card.context" }, 24000, "No context was gathered.", 1 },
+			{ "checks", "Checks", { "packet.card.checks", "findings", "joined" }, 2000, "No new findings on the changed lines.", 4 },
+			{ "guidelines", "Guidelines", { "packet.card.guidelines", "guidelines" }, 2000, "No guidelines page is pinned (Settings, Wiki).", 5 },
+			{ "callers", "Callers", { "callers" }, 2000, "No callers were looked up.", 8 },
+			{ "callees", "Callees", { "callees" }, 1500, "No callees were looked up.", 11 },
+			{ "code", "Code", { "code" }, 3000, "No code was read.", 6 },
+			{ "tests", "Tests", { "tests", "testRun", "packet.card.tests" }, 2000, "No tests were listed or run.", 10 },
+			{ "history", "Test history", { "history", "stats" }, 1500, "No test history.", 12 },
+			{ "commits", "Commits", { "commits", "results" }, 1500, "No commits were listed.", 13 },
+			{ "findings", "Findings", { "joined", "results", "findings", "baseline" }, 4000, "No findings.", 7 },
+			{ "overview", "Overview", { "overview", "view", "symbols", "family", "slots", "found" }, 3000, "No overview was made.", 9 },
+			{ "ui", "UI state", { "ui.state" }, 800, "No UI state was recorded.", 14 },
+			{ "notes", "Notes", { "reply", "feedback" }, 1000, "(no notes)", 15 },
 		};
 		return cards;
 	}
@@ -184,11 +186,11 @@ namespace redsquirrel
 			Footer("rating", "Risk rating", "Rate each changed function low, medium or high with one reason each, then name the riskiest one."),
 			Footer("table", "Table", "Answer as a Markdown table with one row per item, then one line with the thing to do first."),
 			// Card sets: the context, in reading order
-			Cards("pr.small", "PR, small", { "story", "pr", "changes:3000", "context:4000", "checks", "guidelines" }, 10000),
+			Cards("pr.small", "PR, small", { "story", "pr", "changes", "context:4000", "checks", "guidelines" }, 10000),
 			Cards("pr.full", "PR, full", { "story", "pr", "changes", "context", "checks", "guidelines" }, 32000),
-			Cards("self.small", "Self-review, small", { "story", "changes:3000", "context:4000", "checks", "guidelines" }, 9000),
+			Cards("self.small", "Self-review, small", { "story", "changes", "context:4000", "checks", "guidelines" }, 9000),
 			Cards("self.full", "Self-review, full", { "story", "changes", "context", "checks", "guidelines", "tests" }, 30000),
-			Cards("describe", "Describe", { "story", "pr", "changes:4000" }, 7000),
+			Cards("describe", "Describe", { "story", "pr", "changes" }, 7000),
 			Cards("story", "Story only", { "story" }, 1500),
 			Cards("changes", "Changes and checks", { "changes", "checks" }, 8000),
 			Cards("callers", "Code and callers", { "code", "callers", "callees" }, 6500),
@@ -197,7 +199,7 @@ namespace redsquirrel
 			Cards("checks", "Checks and guidelines", { "findings", "guidelines" }, 6000),
 			Cards("guidelines", "Guidelines only", { "guidelines" }, 2000),
 			Cards("ui", "UI state", { "ui" }, 800),
-			Cards("replies", "Threads", { "pr", "changes:3000", "guidelines", "notes" }, 7500),
+			Cards("replies", "Threads", { "pr", "changes", "guidelines", "notes" }, 7500),
 			Cards("analysis", "Analysis", { "findings", "overview", "code" }, 9000),
 			Cards("code", "Code", { "code", "overview", "callers" }, 7000),
 		};
@@ -209,44 +211,108 @@ namespace redsquirrel
 		return (repoRoot / ".redsquirrel" / "flows" / "parts.json");
 	}
 
-	std::vector<PromptPart> LoadPromptParts(const std::filesystem::path& repoRoot, std::vector<std::string>* notes)
+	bool ReadPromptPartsFile(const std::filesystem::path& file, std::vector<PromptPart>& parts, std::vector<std::string>* notes)
 	{
-		std::vector<PromptPart> parts = BuiltInPromptParts();
+		const auto note = [notes](const std::string& text)
+		{
+			if (notes != nullptr)
+				notes->push_back(text);
+		};
 		std::error_code code;
-		const std::filesystem::path file = PromptPartsFile(repoRoot);
-		if (repoRoot.empty() || !std::filesystem::is_regular_file(file, code))
-			return parts;
+		if (!std::filesystem::is_regular_file(file, code))
+			return false;
 		std::ifstream stream(file, std::ios::binary);
 		std::ostringstream text;
 		text << stream.rdbuf();
 		const Json document = Json::parse(text.str(), nullptr, false);
-		if (document.is_discarded() || !document.is_object() || !document.value("parts", Json()).is_array())
+		const std::string label = file.filename().string();
+		if (document.is_discarded() || !document.is_object() || !document.contains("parts") || !document["parts"].is_array())
 		{
-			if (notes != nullptr)
-				notes->push_back("parts.json is not { \"parts\": [ ... ] }; only the built-in parts are used");
-			return parts;
+			note(label + " is not { \"parts\": [ ... ] }; its parts are not used");
+			return false;
 		}
+		// Every field is checked for its type: a wrong one is a note and that part or field is left out.
+		const auto string = [](const Json& item, const char* key) { return (item.contains(key) && item[key].is_string() ? item[key].get<std::string>() : std::string()); };
 		for (const Json& item : document["parts"])
 		{
-			bool known = false;
-			const PromptPartKind kind = KindFrom(item.value("kind", std::string()), known);
-			const std::string id = item.value("id", std::string());
-			if (!known || id.empty())
+			if (!item.is_object())
 			{
-				if (notes != nullptr)
-					notes->push_back("a part without an id or a kind (header, footer, cards) was left out");
+				note(label + ": a part that is not an object was left out");
 				continue;
 			}
-			PromptPart part{ id, kind, item.value("title", id), item.value("text", std::string()), {}, item.value("budget", kind == PromptPartKind::Cards ? 8000 : 400) };
-			for (const Json& card : item.value("cards", Json::array()))
-				if (card.is_string())
-					part.cards.push_back(card.get<std::string>());
+			bool known = false;
+			const PromptPartKind kind = KindFrom(string(item, "kind"), known);
+			const std::string id = string(item, "id");
+			if (!known || id.empty())
+			{
+				note(label + ": a part without an id or a kind (header, footer, cards) was left out");
+				continue;
+			}
+			const int fallback = kind == PromptPartKind::Cards ? 8000 : 400;
+			int budget = fallback;
+			if (item.contains("budget"))
+			{
+				if (item["budget"].is_number_integer() && item["budget"].get<long long>() > 0 && item["budget"].get<long long>() <= 1000000)
+					budget = static_cast<int>(item["budget"].get<long long>());
+				else
+					note(label + ": the budget of " + id + " is not a positive whole number; " + std::to_string(fallback) + " is used");
+			}
+			PromptPart part{ id, kind, string(item, "title").empty() ? id : string(item, "title"), string(item, "text"), {}, budget };
+			if (item.contains("cards") && item["cards"].is_array())
+			{
+				for (const Json& card : item["cards"])
+				{
+					if (!card.is_string())
+						continue;
+					const std::string entry = card.get<std::string>();
+					const std::size_t colon = entry.find(':');
+					if (FindPromptCard(entry.substr(0, colon)) == nullptr)
+					{
+						note(label + ": " + id + " names no card \"" + entry.substr(0, colon) + "\"");
+						continue;
+					}
+					char* end = nullptr;
+					const long tokens = colon == std::string::npos ? 1 : std::strtol(entry.c_str() + colon + 1, &end, 10);
+					if (colon != std::string::npos && (end == nullptr || *end != '\0' || tokens <= 0))
+					{
+						note(label + ": \"" + entry + "\" in " + id + " has no token budget; the card's own is used");
+						part.cards.push_back(entry.substr(0, colon));
+						continue;
+					}
+					part.cards.push_back(entry);
+				}
+			}
+			else if (kind == PromptPartKind::Cards)
+				note(label + ": the card set " + id + " lists no cards");
 			const auto same = std::find_if(parts.begin(), parts.end(), [&](const PromptPart& other) { return other.kind == kind && other.id == id; });
 			if (same != parts.end())
 				*same = std::move(part);
 			else
 				parts.push_back(std::move(part));
 		}
+		return true;
+	}
+
+	std::string PromptPartsJson(const std::vector<PromptPart>& parts)
+	{
+		Json list = Json::array();
+		for (const PromptPart& part : parts)
+		{
+			Json item = { { "id", part.id }, { "kind", PromptPartKindName(part.kind) }, { "title", part.title }, { "budget", part.budgetTokens } };
+			if (part.kind == PromptPartKind::Cards)
+				item["cards"] = part.cards;
+			else
+				item["text"] = part.text;
+			list.push_back(item);
+		}
+		return (Json({ { "parts", list } }).dump(1) + "\n");
+	}
+
+	std::vector<PromptPart> LoadPromptParts(const std::filesystem::path& repoRoot, std::vector<std::string>* notes)
+	{
+		std::vector<PromptPart> parts = BuiltInPromptParts();
+		if (!repoRoot.empty())
+			ReadPromptPartsFile(PromptPartsFile(repoRoot), parts, notes);
 		return parts;
 	}
 
@@ -258,49 +324,95 @@ namespace redsquirrel
 
 	AssembledPrompt AssemblePrompt(const PromptRequest& request, const std::map<std::string, std::string>& values)
 	{
+		struct Slot
+		{
+			const PromptCard* card = nullptr;
+			std::string title;
+			std::string text;
+			int budget = 0;
+			bool included = true;
+		};
 		AssembledPrompt prompt;
 		if (request.header != nullptr && !request.header->text.empty())
 			prompt.text += request.header->text + "\n\n";
-		int remaining = request.budgetTokens > 0 ? request.budgetTokens : request.cards != nullptr ? request.cards->budgetTokens : 0;
-		const bool limited = remaining > 0;
+		std::vector<Slot> slots;
 		if (request.cards != nullptr)
 			for (const std::string& entry : request.cards->cards)
 			{
 				const std::size_t colon = entry.find(':');
-				const std::string id = entry.substr(0, colon);
-				const PromptCard* card = FindPromptCard(id);
+				const PromptCard* card = FindPromptCard(entry.substr(0, colon));
 				if (card == nullptr)
+				{
+					prompt.notes.push_back("no card \"" + entry.substr(0, colon) + "\"");
 					continue;
-				int budget = colon == std::string::npos ? card->budgetTokens : std::atoi(entry.c_str() + colon + 1);
-				std::string title = card->title;
+				}
+				Slot slot{ card, card->title, {}, card->budgetTokens, true };
+				if (colon != std::string::npos)
+				{
+					char* end = nullptr;
+					const long budget = std::strtol(entry.c_str() + colon + 1, &end, 10);
+					if (end != nullptr && *end == '\0' && budget > 0 && budget <= 1000000)
+						slot.budget = static_cast<int>(budget);
+					else
+						prompt.notes.push_back("\"" + entry + "\": the budget is not a number of tokens; the card's own " + std::to_string(card->budgetTokens) + " is used");
+				}
 				const std::string* value = FirstSet(values, card->values);
-				std::string text = value != nullptr ? *value : card->empty;
+				slot.text = value != nullptr ? *value : card->empty;
 				if (value == nullptr)
-					prompt.missing.push_back(id);
-				if (id == "guidelines" && !request.guidelineTags.empty())
+					prompt.missing.push_back(card->id);
+				if (card->id == "guidelines" && !request.guidelineTags.empty())
 				{
 					// The slot for guideline cards chosen by tag: the tags are named, the page follows.
-					title += " (tags: " + JoinList(request.guidelineTags, ", ") + ")";
-					text = "Tags: " + JoinList(request.guidelineTags, ", ") + "\n\n" + text;
+					slot.title += " (tags: " + JoinList(request.guidelineTags, ", ") + ")";
+					slot.text = "Tags: " + JoinList(request.guidelineTags, ", ") + "\n\n" + slot.text;
 				}
-				if (limited && remaining < 100)
+				slots.push_back(std::move(slot));
+			}
+		// The budget goes to the cards by priority, and the changed code is never cut: it is reserved first, then the most
+		// related cards get theirs, and the least related are cut or left out first. They are written in reading order.
+		int remaining = request.budgetTokens > 0 ? request.budgetTokens : request.cards != nullptr ? request.cards->budgetTokens : 0;
+		const bool limited = remaining > 0;
+		std::vector<std::size_t> order(slots.size());
+		for (std::size_t index = 0; index < order.size(); ++index)
+			order[index] = index;
+		std::stable_sort(order.begin(), order.end(), [&](std::size_t left, std::size_t right) { return slots[left].card->priority < slots[right].card->priority; });
+		for (const std::size_t index : order)
+		{
+			Slot& slot = slots[index];
+			const int tokens = EstimateTokens(slot.text);
+			if (slot.card->neverCut)
+			{
+				if (limited && tokens > remaining)
+					prompt.cut.push_back(slot.card->id + " (kept whole: " + std::to_string(tokens - remaining) + " tokens over the budget)");
+				remaining -= tokens;
+				continue;
+			}
+			int budget = slot.budget;
+			if (limited)
+			{
+				if (remaining < 100)
 				{
-					prompt.cut.push_back(id + " (left out: budget)");
+					slot.included = false;
+					prompt.cut.push_back(slot.card->id + " (left out: budget)");
 					continue;
 				}
-				if (limited)
-					budget = (std::min)(budget, remaining);
-				const int tokens = EstimateTokens(text);
-				if (tokens > budget)
-				{
-					prompt.cut.push_back(id + " (cut to " + std::to_string(budget) + " of " + std::to_string(tokens) + " tokens)");
-					text = CutTo(text, budget);
-				}
-				if (limited)
-					remaining -= (std::min)(EstimateTokens(text), remaining);
-				prompt.cards.push_back(id);
-				prompt.text += "## " + title + "\n\n" + text + (text.empty() || text.back() != '\n' ? "\n\n" : "\n");
+				budget = (std::min)(budget, remaining);
 			}
+			if (tokens > budget)
+			{
+				prompt.cut.push_back(slot.card->id + " (cut to " + std::to_string(budget) + " of " + std::to_string(tokens) + " tokens)");
+				slot.text = CutTo(slot.text, budget);
+			}
+			if (limited)
+				remaining -= (std::min)(EstimateTokens(slot.text), remaining);
+		}
+		for (const Slot& slot : slots)
+		{
+			if (!slot.included)
+				continue;
+			prompt.cards.push_back(slot.card->id);
+			prompt.text += "## " + slot.title + "\n\n" + slot.text + (slot.text.empty() || slot.text.back() != '\n' ? "\n\n" : "\n");
+		}
 		if (!prompt.cut.empty())
 			prompt.text += "## Not included (budget)\n\n- " + JoinList(prompt.cut, "\n- ") + "\n\n";
 		if (!request.extra.empty())
@@ -342,6 +454,7 @@ namespace redsquirrel
 		context.values[output + ".tokens"] = std::to_string(prompt.tokens);
 		context.values[output + ".cut"] = JoinList(prompt.cut, "\n");
 		context.values[output + ".missing"] = JoinList(prompt.missing, "\n");
+		context.values[output + ".notes"] = JoinList(prompt.notes, "\n");
 		context.values["prompt.guidelineTags"] = JoinList(request.guidelineTags, "\n");
 		return { NodeState::Done, kPin1, std::to_string(prompt.tokens) + " tokens" + (prompt.cut.empty() ? "" : ", " + std::to_string(prompt.cut.size()) + " cut") };
 	}
