@@ -298,9 +298,8 @@ add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
 set_target_properties(RedSquirrelCli PROPERTIES OUTPUT_NAME rs)
 target_link_libraries(RedSquirrelCli PRIVATE RSCore)
 # Copied on every build, not only when rs links, so a changed preset never hides behind an old copy.
-add_custom_target(RedSquirrelPresets ALL
+add_custom_command(TARGET RedSquirrelCli POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Flow/Presets" "$<TARGET_FILE_DIR:RedSquirrelCli>/presets")
-add_dependencies(RedSquirrelCli RedSquirrelPresets)
 if(WIN32)
     target_link_libraries(RedSquirrelCli PRIVATE shell32)
 endif()
