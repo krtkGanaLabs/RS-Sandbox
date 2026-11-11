@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelNavigator.h"
+#include "GUI_RedSquirrelSessions.h"
 #include "RedSquirrelFileKinds.h"
 #include "GUI_RedSquirrelReviewKit.h"
 
@@ -52,6 +53,21 @@ namespace redsquirrel
 			return text;
 		}
 
+		// "Mon 9 Nov" for "2026-11-09": a chat group's day, short and in English like the rest of the app.
+		std::string DayLabel(const std::string& day)
+		{
+			std::tm when{};
+			if (day.size() < 10 || std::sscanf(day.c_str(), "%4d-%2d-%2d", &when.tm_year, &when.tm_mon, &when.tm_mday) != 3)
+				return day;
+			when.tm_year -= 1900;
+			when.tm_mon -= 1;
+			when.tm_hour = 12;
+			std::mktime(&when);   // fills in the weekday
+			static const char* const weekdays[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+			static const char* const months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+			return (std::string(weekdays[(std::clamp)(when.tm_wday, 0, 6)]) + " " + std::to_string(when.tm_mday) + " " + months[(std::clamp)(when.tm_mon, 0, 11)]);
+		}
+
 		bool Contains(const std::string& text, const char* query)
 		{
 			if (query == nullptr || *query == '\0')
@@ -89,7 +105,38 @@ namespace redsquirrel
 		if (!session.IsOpen())
 			return;
 		for (const ConversationRecord& conversation : session.Conversations().List(session.RepositoryId()))
-			conversations.push_back({ conversation.id, conversation.title, conversation.updatedAt, false });
+		{
+			const std::string kept = GUI_RedSquirrelSessions::ChatSession(conversation.id);
+			conversations.push_back({ conversation.id, conversation.title, conversation.updatedAt, false, kept.empty() ? "global" : kept });
+		}
+	}
+
+	std::string GUI_RedSquirrelNavigator::ChatIdFor(const std::string& idOrTitle) const
+	{
+		for (const ConversationRow& row : conversations)
+			if (row.id == idOrTitle || row.title == idOrTitle)
+				return row.id;
+		for (const ConversationRow& row : conversations)   // then a part of the title, newest first as listed
+			if (!idOrTitle.empty() && Contains(row.title, idOrTitle.c_str()))
+				return row.id;
+		return {};
+	}
+
+	std::vector<std::pair<std::string, std::size_t>> GUI_RedSquirrelNavigator::ChatsBySession() const
+	{
+		std::vector<std::pair<std::string, std::size_t>> counts;
+		for (const ConversationRow& row : conversations)
+		{
+			if (row.archived)
+				continue;
+			const std::string session = sessionList != nullptr && !sessionList->Known(row.session) ? "global" : row.session;
+			const auto found = std::find_if(counts.begin(), counts.end(), [&](const auto& count) { return (count.first == session); });
+			if (found == counts.end())
+				counts.push_back({ session, 1 });
+			else
+				++found->second;
+		}
+		return counts;
 	}
 
 	void GUI_RedSquirrelNavigator::Start()
@@ -335,22 +382,104 @@ namespace redsquirrel
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open");
 				tablet(row);
 			}
-		const char* groups[] = { "Today", "Yesterday", "Earlier", "Archived" };
-		for (int group = 0; group < 4; ++group)
+		// Under their session (Global first, then each with its colour dot), and within one by day: Today, Yesterday,
+		// then the date. A session a chat names that is gone lists it under Global.
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		std::vector<std::pair<std::string, std::string>> groups;   // session id, name
+		std::vector<unsigned int> dots;
+		if (sessionList != nullptr)
+			for (const WorkSession& work : sessionList->All())
+			{
+				groups.push_back({ work.id, work.kind == WorkSession::Kind::Global ? std::string("Global") : work.name });
+				dots.push_back(ToU32(GUI_RedSquirrelSessions::Colour(work.colour)));
+			}
+		else
 		{
-			if (group == 3 && !showArchived)
-				break;
+			groups.push_back({ "global", "Global" });
+			dots.push_back(ToU32(GUI_RedSquirrelSessions::Colour(0)));
+		}
+		const auto groupOf = [&](const ConversationRow& row)
+		{
+			for (const auto& group : groups)
+				if (group.first == row.session)
+					return row.session;
+			return std::string("global");
+		};
+		for (std::size_t group = 0; group < groups.size(); ++group)
+		{
+			bool sessionShown = false;
+			std::string dayShown;
+			const bool folded = foldedChatSessions.count(groups[group].first) > 0;
+			std::size_t inGroup = 0;
+			for (const ConversationRow* row : byAge)
+				if (!row->archived && row->id != openId && groupOf(*row) == groups[group].first && Contains(row->title, chatQuery.data()))
+					++inGroup;
+			for (const ConversationRow* row : byAge)
+			{
+				if (row->archived || row->id == openId || groupOf(*row) != groups[group].first || !Contains(row->title, chatQuery.data()))
+					continue;
+				if (!sessionShown)
+				{
+					// The session: a dot in its colour, its name and how many chats; a click folds it.
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+					const float radius = ImGui::GetFontSize() * 0.25f;
+					const std::string count = std::to_string(inGroup) + (folded ? "  " ICON_FA_CHEVRON_RIGHT : "  " ICON_FA_CHEVRON_DOWN);
+					const float countWidth = ImGui::CalcTextSize(count.c_str()).x;
+					// The name cut to the room left of the count, so a long branch never runs under it.
+					std::string name = "     " + groups[group].second;
+					const float room = ImGui::GetContentRegionAvail().x - countWidth - ImGui::GetFontSize();
+					if (ImGui::CalcTextSize(name.c_str()).x > room)
+					{
+						while (name.size() > 6 && ImGui::CalcTextSize((name + "...").c_str()).x > room)
+						{
+							name.pop_back();
+							while (name.size() > 6 && (static_cast<unsigned char>(name.back()) & 0xC0) == 0x80)
+								name.pop_back();   // never inside a UTF-8 letter
+						}
+						name += "...";
+					}
+					if (ImGui::Selectable((name + "##chatSession" + groups[group].first).c_str(), false))
+					{
+						if (folded)
+							foldedChatSessions.erase(groups[group].first);
+						else
+							foldedChatSessions.insert(groups[group].first);
+					}
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip(folded ? "Show this session's chats" : "Fold this session's chats");
+					const ImVec2 itemMin = ImGui::GetItemRectMin();
+					const ImVec2 itemMax = ImGui::GetItemRectMax();
+					const float middle = (itemMin.y + itemMax.y) * 0.5f;
+					ImDrawList* drawList = ImGui::GetWindowDrawList();
+					drawList->AddCircleFilled(ImVec2(itemMin.x + radius + 4.0f, middle), radius, dots[group]);
+					drawList->AddText(ImVec2(itemMax.x - countWidth - 4.0f, middle - ImGui::GetTextLineHeight() * 0.5f), ToU32(theme.Get(Token::TextMuted)), count.c_str());
+					sessionShown = true;
+				}
+				if (folded)
+					break;
+				const std::string day = row->updatedAt.substr(0, 10);
+				if (day != dayShown)
+				{
+					const std::string label = day == today ? "Today" : day == yesterday ? "Yesterday" : DayLabel(day);
+					ImGui::PushFont(nullptr, ImGui::GetFontSize() * 0.86f);
+					TextColoredWrapped(muted, "%s", label.c_str());
+					ImGui::PopFont();
+					dayShown = day;
+				}
+				tablet(*row);
+			}
+		}
+		if (showArchived)
+		{
 			bool headerShown = false;
 			for (const ConversationRow* row : byAge)
 			{
-				const std::string day = row->updatedAt.substr(0, 10);
-				const int rowGroup = row->archived ? 3 : day == today ? 0 : day == yesterday ? 1 : 2;
-				if (rowGroup != group || row->id == openId || !Contains(row->title, chatQuery.data()))
+				if (!row->archived || row->id == openId || !Contains(row->title, chatQuery.data()))
 					continue;
 				if (!headerShown)
 				{
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-					TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", groups[group]);
+					TextColoredWrapped(muted, "Archived");
 					headerShown = true;
 				}
 				tablet(*row);

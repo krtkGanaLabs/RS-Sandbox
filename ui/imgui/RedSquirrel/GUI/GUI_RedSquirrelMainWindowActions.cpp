@@ -119,6 +119,14 @@ namespace redsquirrel
 				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() }, { "page_scope", atlas.PageScope() },
 				{ "changed_in", atlas.ChangedElsewhere() }, { "overlay", { { "shown", codeOverlays.Shown() }, { "file", codeOverlays.RailFile() },
 				{ "findings", codeOverlays.RailFindings() } } } };
+		if (place == "ask")
+		{
+			Json groups = Json::object();
+			for (const auto& [session, count] : navigator.ChatsBySession())
+				groups[session] = count;
+			state["ask"] = { { "chat", chat.ConversationId() }, { "chat_session", GUI_RedSquirrelSessions::ChatSession(chat.ConversationId()) },
+				{ "chat_groups", groups } };
+		}
 		if (place == "pr")
 		{
 			static const char* const views[] = { "home", "mine", "reviews" };
@@ -217,6 +225,16 @@ namespace redsquirrel
 			[this, done](const Json&) { activityOpen = true; return done("Activity is open"); } });
 		hub.Register({ "activity.close", "Close Activity", "Close the Activity drawer.", {}, UiActionClass::Navigate, [this] { return activityOpen; },
 			[this, done](const Json&) { activityOpen = false; return done("Activity is closed"); } });
+		hub.Register({ "ask.chat.open", "Open a chat", "Open a chat of the Ask side bar by its id or title.", { argument("chat", "text", true) },
+			UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string id = navigator.ChatIdFor(Text(arguments, "chat"));
+				if (id.empty() || !OpenPlace("ask"))
+					return no("No chat " + Text(arguments, "chat"));
+				chat.OpenConversation(id);
+				return done("Opened the chat " + id);
+			} });
 		hub.Register({ "ask.context_panel", "Ask context panel", "Show or fold the context panel beside the chat.", { argument("state", "choice", true, { "on", "off" }) },
 			UiActionClass::Change, {},
 			[this, done, no](const Json& arguments)

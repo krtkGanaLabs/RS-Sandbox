@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "imgui.h"
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -18,6 +19,7 @@
 
 namespace redsquirrel
 {
+	class GUI_RedSquirrelSessions;
 	enum class NavigatorSection { Chats, Projects, Explorer, Memory, Count };
 
 	struct RepositoryRow
@@ -36,6 +38,7 @@ namespace redsquirrel
 		std::string title;
 		std::string updatedAt;
 		bool archived = false;
+		std::string session = "global";   // the session it was started in; chats from before belong to Global
 	};
 
 	struct MemoryRow
@@ -84,6 +87,11 @@ namespace redsquirrel
 		// The file on show elsewhere (the Atlas, the PR, a chat card): its folders open and its row is selected and scrolled to.
 		void Reveal(const std::string& relPath);
 		void RefreshConversations();   // from RSCore, where the chat keeps them
+		// The sessions the chats list under: Global first, then each with its colour dot.
+		void SetSessions(const GUI_RedSquirrelSessions* list) { sessionList = list; }
+		// For the ui state: session id -> chats under it (archived left out).
+		std::vector<std::pair<std::string, std::size_t>> ChatsBySession() const;
+		std::string ChatIdFor(const std::string& idOrTitle) const;   // the ask.chat.open action; empty when none
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
 		const std::string& RepositoryId() const { return repoId; }
@@ -139,6 +147,8 @@ namespace redsquirrel
 		std::string repoId;
 		std::vector<RepositoryRow> repositories;
 		std::vector<ConversationRow> conversations;
+		const GUI_RedSquirrelSessions* sessionList = nullptr;
+		std::set<std::string> foldedChatSessions;   // sessions whose chats are folded in the Ask side bar
 		std::vector<MemoryRow> memory;
 		IndexStatusView index;
 		double nextIndexPoll = 0.0;

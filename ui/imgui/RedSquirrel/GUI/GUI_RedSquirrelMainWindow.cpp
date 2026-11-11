@@ -122,6 +122,7 @@ namespace redsquirrel
 		});
 		// One context rail for the Code view and the PR diff: findings from the Tests place's last run (or checked on
 		// demand), callers and tests from the Atlas's pages, the story criterion from the review, jumps between the two.
+		navigator.SetSessions(&sessions);   // the Ask side bar lists the chats under their session
 		code.SetOverlays(&codeOverlays);
 		reviewPanel.SetOverlays(&codeOverlays);
 		codeOverlays.SetLastRun([this] { return testsPlace.LastRun(); });
