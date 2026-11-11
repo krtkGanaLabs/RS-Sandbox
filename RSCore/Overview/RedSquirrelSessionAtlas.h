@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -38,6 +39,8 @@ namespace redsquirrel
 		std::vector<ChangedSymbol> changes;      // symbol by symbol, base to head
 		std::vector<SessionSymbol> headSymbols;  // what the file defines at the head
 		std::vector<std::string> headLines;      // the file at the head, for the code of a changed symbol
+		std::string skipped;      // why it was not read: "binary", "a Git LFS pointer", "larger than 2 MB"; empty when read
+		std::string renamedTo;    // a renamed file's old path: where it went
 	};
 
 	struct SessionOverlay
@@ -52,19 +55,23 @@ namespace redsquirrel
 		std::set<std::string> symbols;              // qualified names the session changed
 		int rebuilt = 0;          // files read and parsed for this overlay
 		int reused = 0;           // files carried over from the previous overlay (same blobs)
-		std::string error;
+		std::string error;        // no overlay (git could not compare, or stopped)
+		std::string warning;      // files git could not read: left out, they show the global page
 
 		bool ChangesFile(const std::string& relPath) const { return (files.count(relPath) > 0); }
-		bool ChangesSymbol(const std::string& qualifiedName) const;   // the full name or its last part
+		// A qualified name matches only itself; a short name (no "::") matches a changed symbol's last part.
+		bool ChangesSymbol(const std::string& qualifiedName) const;
 		// Whether a page belongs to the session: a changed file, or a changed symbol. Every other page is the global
 		// one, reused as it is.
 		bool Owns(const std::string& kind, const std::string& name) const;
 	};
 
-	// Compares head with its merge base with `base` (empty: main, then master, then their origin/ copies). Blocks on git:
-	// run it on the TaskHub. With `previous` (the same session's last overlay) unchanged files are not read again.
+	// Compares head with its merge base with `base` (empty: main, then master, then their origin/ copies). The session is
+	// its committed head: uncommitted edits in the working tree are the global Atlas's (the index reads the working tree).
+	// Blocks on git: run it on the TaskHub. With `previous` (the same session's last overlay) unchanged files are not
+	// read again; `cancel` ends it early with error "Stopped".
 	SessionOverlay BuildSessionOverlay(const std::filesystem::path& root, const std::string& sessionId, const std::string& repositoryId,
-		const std::string& base, const std::string& head, const SessionOverlay* previous = nullptr);
+		const std::string& base, const std::string& head, const SessionOverlay* previous = nullptr, const std::atomic<bool>* cancel = nullptr);
 
 	// The session's page for a page it owns: the global page's frame with the session's own facts on top (a banner, what
 	// changed, what the file defines at the head, a changed function's code at the head). A page it does not own comes

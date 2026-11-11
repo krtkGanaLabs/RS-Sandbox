@@ -348,6 +348,7 @@ namespace redsquirrel
 			std::set<std::string> files;
 			std::set<std::string> symbols;
 			std::string branch;
+			std::string headCommit;   // the overlay's; a session page built for another head is dropped
 			double askedAt = -1.0;
 		};
 		std::map<std::string, SessionOwned> sessionOwned;

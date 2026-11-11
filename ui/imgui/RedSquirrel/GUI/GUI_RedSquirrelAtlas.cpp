@@ -353,6 +353,8 @@ namespace redsquirrel
 			const std::string name = key.substr(7);
 			if (found->second.symbols.count(name) > 0)
 				return true;
+			if (name.find("::") != std::string::npos)
+				return false;   // a qualified name owns only itself: Other::Run is not a changed Foo::Run
 			return std::any_of(found->second.symbols.begin(), found->second.symbols.end(), [&name](const std::string& changed)
 			{
 				const std::size_t colons = changed.rfind("::");
@@ -522,7 +524,11 @@ namespace redsquirrel
 			if (!event.text.empty())
 			{
 				asked.erase(event.text + "|" + key);
-				sessionPages[event.text][key] = std::move(page);   // the session's own page
+				// Built from an overlay the session has since moved past (a new commit on its branch): not kept, the
+				// page is asked again from the current one when it is shown.
+				const auto owned = sessionOwned.find(event.text);
+				if (owned != sessionOwned.end() && event.payload.value("session_head", std::string()) == owned->second.headCommit)
+					sessionPages[event.text][key] = std::move(page);   // the session's own page
 			}
 			else
 				pages[key] = std::move(page);
@@ -534,6 +540,10 @@ namespace redsquirrel
 			SessionOwned& owned = sessionOwned[event.ctxStr];
 			owned.files.clear();
 			owned.symbols.clear();
+			const std::string headCommit = event.payload.value("head_commit", std::string());
+			if (headCommit != owned.headCommit)
+				sessionPages[event.ctxStr].clear();   // another head: every own page is built again from it
+			owned.headCommit = headCommit;
 			for (const Json& file : event.payload.value("files", Json::array()))
 				owned.files.insert(file.get<std::string>());
 			for (const Json& symbol : event.payload.value("symbols", Json::array()))
