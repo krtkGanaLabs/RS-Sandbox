@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelReviewPanel.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 
 #include <algorithm>
 #include <cctype>
@@ -544,12 +545,14 @@ namespace redsquirrel
 				}
 				ImGui::SameLine();
 				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy for agent ≈ 999K").x +
-					theme.metrics.Scaled(110.0f);
+					theme.metrics.Scaled(110.0f) + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
 				ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - actions));
 				if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import page"))
 					ImportPage(shown);
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Copy the agent's answer, then click: it is kept as a note and opens as the Agent page.");
+				ImGui::SameLine();
+				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when, [branch = shown] { return Json{ { "kind", "pr" }, { "key", branch } }; }, true);
 				ImGui::SameLine();
 				const Json reportCopy = report;
 				const std::string notes = NotesMarkdown(shown);

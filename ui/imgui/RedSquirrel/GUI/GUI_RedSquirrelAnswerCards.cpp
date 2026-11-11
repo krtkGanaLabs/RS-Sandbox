@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelChat.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -228,6 +229,12 @@ namespace redsquirrel
 				}
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip(inContext ? "In every brief as context. Click to take it out." : "Add this card to every brief as context.");
+				if (!card.key.empty())
+				{
+					// Small: signature, place, purpose, top callers and callees. Large adds the code around them.
+					ImGui::SameLine();
+					CopyToAgentButton(theme, ("##cardAgent" + std::to_string(index)).c_str(), "card|" + card.key, [key = card.key] { return Json{ { "kind", "symbol" }, { "key", key } }; });
+				}
 				if (!card.relPath.empty())
 				{
 					ImGui::SameLine();

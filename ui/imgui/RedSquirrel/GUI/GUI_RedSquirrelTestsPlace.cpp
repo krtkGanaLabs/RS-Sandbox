@@ -9,6 +9,8 @@
 #include <sstream>
 #include <utility>
 
+#include "GUI_RedSquirrelAgentCopy.h"
+#include "RedSquirrelAgentContext.h"
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -28,6 +30,25 @@
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the page stays over the docked panels
+
+namespace redsquirrel
+{
+	namespace
+	{
+		// The arguments of Copy to agent for a finding: the report carries the findings of the same check, so the similar ones travel with it.
+		Json FindingAgentArguments(const StaticRun& run, const StaticFinding& finding)
+		{
+			StaticRun same;
+			same.scope = run.scope;
+			same.findings.push_back(finding);
+			for (const StaticFinding& other : run.findings)
+				if (other.check == finding.check && !(other.path == finding.path && other.line == finding.line) && same.findings.size() < 60)
+					same.findings.push_back(other);
+			return Json{ { "kind", "finding" }, { "check", finding.check }, { "path", finding.path }, { "line", finding.line }, { "message", finding.message },
+				{ "report", StaticReportJson(same) } };
+		}
+	}
+}
 
 namespace redsquirrel
 {
@@ -577,6 +598,27 @@ namespace redsquirrel
 		return {};
 	}
 
+	// Findings new since the baseline of a whole-repository run made here; without one every finding counts as new.
+	Json GUI_RedSquirrelTestsPlace::ReportAgentArguments(const StaticRun& run) const
+	{
+		Json arguments = { { "kind", "tests_report" }, { "report", StaticReportJson(run) } };
+		const Baseline* kept = const_cast<GUI_RedSquirrelTestsPlace*>(this)->CurrentBaseline();
+		if (kept != nullptr && run.findingKeys.size() == run.findings.size() && run.scope.rfind("Repository", 0) == 0)
+		{
+			Json keys = Json::array();
+			for (const KeyedFinding& added : CompareToBaseline(*kept, run).added)
+				keys.push_back(AgentFindingKey(added.finding));
+			arguments["new_findings"] = keys;
+			arguments["baseline"] = true;
+		}
+		return arguments;
+	}
+
+	Json GUI_RedSquirrelTestsPlace::AgentReportArguments() const
+	{
+		return (shown ? ReportAgentArguments(*shown) : Json());
+	}
+
 	void GUI_RedSquirrelTestsPlace::DrawResults(const RedSquirrelTheme& theme, const StaticRun& run)
 	{
 		TitleText(theme, run.scope.c_str());
@@ -644,6 +686,9 @@ namespace redsquirrel
 				ImGui::SetTooltip(whole ? "Keep this run as the baseline of %s: later runs say what is new, fixed or unchanged."
 					: "Only a whole-repository run that finished can be the baseline (of %s).", BaselineBranch().c_str());
 		}
+		ImGui::SameLine();
+		CopyToAgentButton(theme, "##reportAgent", "report|" + run.scope + "|" + run.started + "|" + std::to_string(run.findings.size()),
+			[this, &run] { return ReportAgentArguments(run); });
 		if (!notice.empty())
 			TextDisabledWrapped("%s", notice.c_str());
 		ImGui::Spacing();
@@ -766,6 +811,9 @@ namespace redsquirrel
 					ImGui::SameLine();
 					CitationLink(theme, finding.citation, std::to_string(index));
 				}
+				ImGui::SameLine();
+				CopyToAgentButton(theme, "##findingAgent", "finding|" + AgentFindingKey(finding) + "|" + run.started,
+					[&run, &finding] { return FindingAgentArguments(run, finding); }, true);
 				ImGui::PopID();
 			}
 	}
@@ -1237,6 +1285,12 @@ namespace redsquirrel
 			{
 				ImGui::SameLine();
 				CitationLink(theme, finding.citation, std::to_string(index));
+			}
+			if (!finding.path.empty())
+			{
+				ImGui::SameLine();
+				CopyToAgentButton(theme, "##prFindingAgent", "prfinding|" + AgentFindingKey(finding) + "|" + run.started,
+					[&run, &finding] { return FindingAgentArguments(run, finding); }, true);
 			}
 			ImGui::PopID();
 		}

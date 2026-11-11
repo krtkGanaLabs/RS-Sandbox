@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMainWindow.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "RedSquirrelTaskHub.h"
 
 #include <algorithm>
@@ -239,6 +240,7 @@ namespace redsquirrel
 		});
 		// Every copied brief carries the prompt contexts, team and personal, and the context cards between the headers and
 		// the brief, so the agent gets them each time.
+		AttachAgentCopy(bridge);   // Copy to agent asks the agent_context command through it
 		SetBriefWrapper([this](const std::string& brief) { return memoryPanel.Contexts().Apply(WorkState::Instance().ContextBlock() + brief); });
 		theme = std::make_unique<GUI_RedSquirrelThemeRuntime>(InUserData("ui.toml"));
 		// One reader for files and the Atlas: every file opens as a page of the side panel, drawn by the code panel's
@@ -417,6 +419,7 @@ namespace redsquirrel
 				lastFailure = event.error;
 				lastFailureUntil = ImGui::GetTime() + 12.0;
 			}
+			AgentCopyOnEvent(event);
 			settings.OnEvent(event);
 			chat.OnEvent(event);
 			navigator.OnEvent(event);

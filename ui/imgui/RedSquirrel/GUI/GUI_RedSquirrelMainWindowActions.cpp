@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMainWindow.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -567,6 +568,38 @@ namespace redsquirrel
 				return (problem.empty() ? done("Delivered by " + Text(arguments, "how")) : no(problem));
 			} });
 
+		// Copy to agent by its id: kind symbol (target symbol:Name or file:path), selection (path, first_line, last_line), finding (check, path,
+		// line, message), tests_report (the run on show), conflict (path, or every file) or pr (target: the branch). The text is asked of
+		// the agent_context command and lands on the clipboard when it arrives (ui_wait_for or a short wait in a script).
+		hub.Register({ "agent.copy", "Copy to agent", "Copy only the relevant context as Markdown for an external agent: a symbol or file, a code selection, a finding, the Tests report, "
+			"an Update branch conflict or a pull request, Small or Large. The same text the agent_context tool gives.",
+			{ argument("kind", "choice", true, { "symbol", "selection", "finding", "tests_report", "conflict", "pr" }), argument("depth", "choice", false, { "small", "large" }),
+				argument("target", "text", false), argument("path", "text", false), argument("first_line", "int", false), argument("last_line", "int", false),
+				argument("check", "text", false), argument("line", "int", false), argument("message", "text", false) },
+			UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				Json asked = Json::object();
+				for (const char* name : { "kind", "depth", "path", "check", "message" })
+					if (arguments.contains(name) && arguments[name].is_string())
+						asked[name] = arguments[name];
+				if (!Text(arguments, "target").empty())
+					asked["key"] = Text(arguments, "target");   // "key" would be refused as a secret-like argument name
+				for (const char* name : { "first_line", "last_line", "line" })
+					if (arguments.contains(name) && arguments[name].is_number_integer())
+						asked[name] = arguments[name];
+				if (Text(arguments, "kind") == "tests_report")
+				{
+					if (!testsPlace.HasRun())
+						return no("Run the static checks first");
+					Json report = testsPlace.AgentReportArguments();
+					for (const auto& [name, value] : asked.items())
+						report[name] = value;
+					asked = report;
+				}
+				const std::string problem = AgentCopyStart(asked);
+				return (problem.empty() ? done("Asked for the " + Text(arguments, "kind") + " context; it is on the clipboard when it arrives") : no(problem));
+			} });
 		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration or Reports in the Tests place (pr: Git › PR & commit, where it moved).",
 			{ argument("tab", "choice", true, { "static", "integration", "reports", "pr" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)

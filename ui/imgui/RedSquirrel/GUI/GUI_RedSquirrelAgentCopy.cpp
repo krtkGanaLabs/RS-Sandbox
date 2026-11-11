@@ -1,0 +1,237 @@
+#include "GUI_RedSquirrelAgentCopy.h"
+
+#include <cstdio>
+#include <map>
+#include <set>
+#include <vector>
+
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelWorkState.h"
+#include "imgui.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr double kFreshSeconds = 30.0;
+
+		struct Slot
+		{
+			bool waiting = false;
+			bool ok = false;
+			std::string error;
+			std::string markdown;
+			std::string title;
+			int tokens = 0;
+			int budget = 0;
+			std::vector<std::string> notIncluded;
+			double asked = -1000.0;
+		};
+
+		struct State
+		{
+			RedSquirrelBridge* bridge = nullptr;
+			std::map<std::string, Slot> slots;                 // by the arguments, depth included
+			std::map<std::string, std::string> tags;           // tag -> slot key
+			std::set<std::string> copyWhenReady;               // slot keys the action wants on the clipboard
+			int serial = 0;
+			std::map<ImGuiID, int> depths;                     // 0 Small, 1 Large, per button
+			std::map<ImGuiID, double> copiedAt;                // per button, for its short confirmation
+			std::string lastKind;
+		};
+
+		State& Shared()
+		{
+			static State state;
+			return state;
+		}
+
+		Slot& Ask(const std::string& key, const Json& arguments)
+		{
+			State& state = Shared();
+			Slot& slot = state.slots[key];
+			const double now = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+			const bool stale = !slot.waiting && now - slot.asked > kFreshSeconds;
+			if (stale && state.bridge != nullptr)
+			{
+				slot.waiting = true;
+				slot.asked = now;
+				const std::string tag = "agentcopy:" + std::to_string(++state.serial);
+				state.tags[tag] = key;
+				state.bridge->RunCommand("agent_context", arguments, tag);
+			}
+			return slot;
+		}
+
+		std::string TokenText(int tokens)
+		{
+			if (tokens < 1000)
+				return ("\xE2\x89\x88 " + std::to_string(tokens < 100 ? tokens : (tokens + 5) / 10 * 10) + " tokens");
+			char text[32];
+			std::snprintf(text, sizeof(text), "\xE2\x89\x88 %.1fK tokens", static_cast<double>(tokens) / 1000.0);
+			return text;
+		}
+
+		void Put(const Slot& slot, const std::string& kind)
+		{
+			ImGui::SetClipboardText(slot.markdown.c_str());
+			WorkState::Instance().RememberPrompt("agent", slot.markdown);   // Memory lists it under Recent prompts
+			Shared().lastKind = kind;
+		}
+	}
+
+	void AttachAgentCopy(RedSquirrelBridge& bridge)
+	{
+		Shared().bridge = &bridge;
+	}
+
+	void AgentCopyOnEvent(const Event& event)
+	{
+		if (event.type != EventType::CommandRun || event.ctxStr.rfind("agentcopy:", 0) != 0)
+			return;
+		State& state = Shared();
+		const auto tag = state.tags.find(event.ctxStr);
+		if (tag == state.tags.end())
+			return;
+		const std::string key = tag->second;
+		state.tags.erase(tag);
+		Slot& slot = state.slots[key];
+		slot.waiting = false;
+		slot.ok = event.ok;
+		slot.error = event.error;
+		if (event.ok)
+		{
+			slot.markdown = event.text;
+			slot.title = event.payload.value("title", std::string());
+			slot.tokens = event.payload.value("tokens", 0);
+			slot.budget = event.payload.value("budgetTokens", 0);
+			slot.notIncluded.clear();
+			for (const Json& line : event.payload.value("notIncluded", Json::array()))
+				if (line.is_string())
+					slot.notIncluded.push_back(line.get<std::string>());
+		}
+		if (state.copyWhenReady.erase(key) != 0 && event.ok)
+			Put(slot, event.payload.value("kind", std::string()));
+	}
+
+	std::string AgentCopyStart(const Json& arguments)
+	{
+		State& state = Shared();
+		if (state.bridge == nullptr)
+			return "Copy to agent is not ready yet";
+		Json asked = arguments;
+		if (!asked.contains("depth"))
+			asked["depth"] = "small";
+		const std::string key = asked.dump();
+		Slot& slot = state.slots[key];
+		slot.asked = -1000.0;   // always fresh for an action
+		state.copyWhenReady.insert(key);
+		Ask(key, asked);
+		return std::string();
+	}
+
+	std::string AgentCopyLastKind()
+	{
+		return Shared().lastKind;
+	}
+
+	bool CopyToAgentButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheId, const std::function<Json()>& arguments, bool compact)
+	{
+		State& state = Shared();
+		bool copied = false;
+		ImGui::PushID(id);
+		const ImGuiID buttonId = ImGui::GetID("##button");
+		int depth = state.depths[buttonId];
+		const auto slotFor = [&](int which) -> Slot&
+		{
+			const std::string key = cacheId + "|" + (which == 1 ? "large" : "small");
+			Slot& slot = state.slots[key];
+			const double now = ImGui::GetTime();
+			if (!slot.waiting && now - slot.asked > kFreshSeconds)
+			{
+				Json asked = arguments();
+				asked["depth"] = which == 1 ? "large" : "small";
+				state.tags["agentcopy:" + std::to_string(state.serial + 1)] = key;
+				slot.waiting = true;
+				slot.asked = now;
+				if (state.bridge != nullptr)
+					state.bridge->RunCommand("agent_context", asked, "agentcopy:" + std::to_string(++state.serial));
+				else
+					slot.waiting = false;
+			}
+			return slot;
+		};
+
+		const Slot* known = nullptr;
+		{
+			const auto found = state.slots.find(cacheId + "|" + (depth == 1 ? "large" : "small"));
+			known = found == state.slots.end() ? nullptr : &found->second;
+		}
+		const std::string label = compact ? std::string(ICON_FA_CLIPBOARD "##copyToAgent")
+			: std::string(ICON_FA_CLIPBOARD "  Copy to agent") + (known != nullptr && known->ok ? "  " + TokenText(known->tokens) : std::string());
+		const bool clicked = compact ? IconOnlyButton(label.c_str(), ImVec2(ImGui::GetFrameHeight(), 0.0f)) : StatusChip(theme, label.c_str(), Token::Accent);
+		if (ImGui::IsItemHovered())
+		{
+			const Slot& slot = slotFor(depth);
+			if (slot.ok)
+				ImGui::SetTooltip("Copies the %s context as Markdown for an external agent: %s, %d left out by the budget.\nNothing is sent from here; no keys or tokens.",
+					depth == 1 ? "Large" : "Small", TokenText(slot.tokens).c_str(), static_cast<int>(slot.notIncluded.size()));
+			else if (!slot.error.empty())
+				ImGui::SetTooltip("Nothing to copy: %s", slot.error.c_str());
+			else
+				ImGui::SetTooltip("Copy to agent: counting the tokens ...");
+		}
+		if (clicked)
+			ImGui::OpenPopup("##copyToAgentPopover");
+		const float width = theme.metrics.Scaled(420.0f);
+		ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, 480.0f));
+		if (ImGui::BeginPopup("##copyToAgentPopover"))
+		{
+			static const char* const sizes[] = { "Small", "Large" };
+			if (SegmentedControl(theme, "##agentDepth", sizes, 2, &depth))
+				state.depths[buttonId] = depth;
+			const Slot& small = slotFor(0);
+			const Slot& large = slotFor(1);
+			const Slot& slot = depth == 1 ? large : small;
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			if (slot.ok)
+				TextDisabledWrapped("%s", TokenText(slot.tokens).c_str());
+			else if (!slot.error.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", slot.error.c_str());
+			else
+				TextDisabledWrapped("counting ...");
+			TextDisabledWrapped(depth == 1 ? "Large: the essentials plus the code around them: callers, callee bodies, types, tests, commits, whole functions."
+				: "Small: the essentials only. Large adds the code around them.");
+			if (slot.ok)
+			{
+				ImGui::Spacing();
+				ImGui::TextUnformatted(slot.notIncluded.empty() ? "Not included (budget): nothing" : "Not included (budget)");
+				for (std::size_t line = 0; line < slot.notIncluded.size() && line < 5; ++line)
+					TextDisabledWrapped("- %s", slot.notIncluded[line].c_str());
+				if (slot.notIncluded.size() > 5)
+					TextDisabledWrapped("- and %zu more", slot.notIncluded.size() - 5);
+			}
+			ImGui::Spacing();
+			ImGui::BeginDisabled(!slot.ok);
+			if (ImGui::Button(ICON_FA_COPY "  Copy now"))
+			{
+				Put(slot, "button");
+				state.copiedAt[buttonId] = ImGui::GetTime();
+				copied = true;
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndDisabled();
+			ImGui::EndPopup();
+		}
+		if (!compact && state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5)
+		{
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied");
+		}
+		ImGui::PopID();
+		return copied;
+	}
+}

@@ -16,6 +16,7 @@ expect state pr.review_branch
 expect state tests.tab
 expect state git.commits.run
 expect state tests.pr.run
+expect state agent.copy
 expect state git.update.open
 expect state git.page
 expect state tests.static.run

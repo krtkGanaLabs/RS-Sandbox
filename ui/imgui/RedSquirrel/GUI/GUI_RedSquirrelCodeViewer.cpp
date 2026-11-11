@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelCodeViewer.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelCodeOverlays.h"
 #include "RedSquirrelFileKinds.h"
 #include "RedSquirrelHtmlPage.h"
@@ -602,9 +603,10 @@ namespace redsquirrel
 		ImGui::SameLine();
 		if (RedSquirrelCapabilities::Chat() && ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()))
 			chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
-		if (RedSquirrelCapabilities::Handoff() && ImGui::Button(ICON_FA_COPY "  Copy for agent"))
-			ImGui::SetClipboardText(AgentHandoff("Explain these lines of " + tab.relPath + " (" + range + ").",
-				"```cpp\n" + pickedText() + "```\n").c_str());
+		if (RedSquirrelCapabilities::Handoff())
+			CopyToAgentButton(theme, "##selectionAgent", "selection|" + tab.relPath + "|" + std::to_string(tab.picked.first) + "|" + std::to_string(tab.picked.last),
+				[path = tab.relPath, first = tab.picked.first, last = tab.picked.last]
+				{ return Json{ { "kind", "selection" }, { "path", path }, { "first_line", first }, { "last_line", last } }; });
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_COPY "  Copy"))
 			ImGui::SetClipboardText(pickedText().c_str());

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <thread>
 
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -660,6 +661,10 @@ namespace redsquirrel
 					ImGui::SameLine();
 					Tag(theme, ("rule: take " + file.rule).c_str());
 				}
+				// The conflict for an external agent: hunks and both commit messages, Large adds the whole sides and what master changed.
+				ImGui::SameLine();
+				CopyToAgentButton(theme, "##agentConflict", "conflict|" + file.path + "|" + std::to_string(file.hunks.size()),
+					[path = file.path] { return Json{ { "kind", "conflict" }, { "path", path } }; });
 				if (sides.count(file.path) == 0)
 					sides[file.path] = file.rule == "mine" ? 1 : 0;
 				int& side = sides[file.path];

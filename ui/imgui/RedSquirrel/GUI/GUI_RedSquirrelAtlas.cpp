@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelAtlas.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "RSCore.h"
 #include "RedSquirrelSyntaxSpans.h"
 #include "GUI_RedSquirrelCodeViewer.h"
@@ -1457,24 +1458,13 @@ namespace redsquirrel
 			}
 			if (RedSquirrelCapabilities::Handoff())
 			{
-				// The whole page as Markdown, never the trimmed view; Full adds its code; asked for, a page to send back.
+				// The whole page as Markdown for the brief cards; the copy to an agent is built by RSCore (Small | Large).
 				const std::string pageText = AtlasPageToMarkdown(page);
-				std::string code;
-				for (std::size_t index = 0; index < page.code.size(); ++index)
-					code += page.code[index] + "\n";
-				const std::string subject = "`" + page.name + "`";
-				const float copyWidth = ImGui::CalcTextSize("Copy for agent  = 99K").x + theme.metrics.Scaled(44.0f)
+				const float copyWidth = ImGui::CalcTextSize("Copy to agent  = 99K tokens").x + theme.metrics.Scaled(44.0f)
 					+ ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;   // and the context toggle after it
 				ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - copyWidth);
-				AgentCopyButton(theme, "##symbolCopy", page.name + "/" + std::to_string(pageText.size()) + "/" + std::to_string(code.size()),
-					[question, pageText, code, subject](bool full, bool askPage) {
-						std::string brief = AgentHandoff(question, pageText);
-						if (full && !code.empty())
-							brief += "\n```cpp\n" + code + "```\n";
-						if (askPage)
-							brief += "\n" + PageRequest(subject);
-						return brief;
-					}, "symbol");
+				CopyToAgentButton(theme, "##symbolCopy", "symbol|" + page.name,
+					[key = std::string(page.kind == "function" || page.kind == "field" || page.kind == "class" ? "symbol:" + page.name : "file:" + page.relPath)] { return Json{ { "kind", "symbol" }, { "key", key } }; });
 				ImGui::SameLine();
 				ContextCardButton(theme, "##symbolContext", Key("symbol", page.name), page.title, [pageText] { return pageText; });
 			}

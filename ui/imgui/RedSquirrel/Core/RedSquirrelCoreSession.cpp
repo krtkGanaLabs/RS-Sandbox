@@ -16,6 +16,7 @@
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelSettingsCommands.h"
 #include "RedSquirrelAtlasCommands.h"
+#include "RedSquirrelAgentCommands.h"
 #include "RedSquirrelPrContextCommands.h"
 #include "RedSquirrelStaticCommands.h"
 #include "RedSquirrelStoryCommands.h"
@@ -109,6 +110,7 @@ namespace redsquirrel
 		AddUiActionCommands(*commands, uiActions);   // the buttons by id; the CLI has no window, so they say they need the app
 		AddSchemaCommands(*commands);   // the schemas of the files, the same as rs schema
 		AddPrContextCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root) });   // the PR packet, also for MCP
+		AddAgentCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root) }, dataFolder / "UserData");   // Copy to agent, also for MCP
 		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
 			if (key == "log_detail" && activity)   // the rest is read where it is used
 				activity->SetDetail(ActivityDetailFrom(value));
