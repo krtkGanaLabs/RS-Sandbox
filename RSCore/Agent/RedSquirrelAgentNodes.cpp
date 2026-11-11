@@ -1,4 +1,7 @@
 #include "RedSquirrelAgentNodes.h"
+
+#include "RedSquirrelFlowControl.h"
+#include "RedSquirrelFlowRun.h"
 #include "RedSquirrelPrNodes.h"
 
 #include "RedSquirrelBenchNodes.h"
@@ -249,7 +252,7 @@ namespace redsquirrel
 	{
 		std::deque<NodeId> pending = { kStartNodeId };
 		std::map<NodeId, int> visits;
-		while (!pending.empty())
+		while (!pending.empty() || PullDeferred(context.values, pending))
 		{
 			if (context.Cancelled())
 				return "Stopped";
@@ -262,7 +265,10 @@ namespace redsquirrel
 			NodeResult result = NodeState::Error;
 			try
 			{
-				result = node->Execute(context);
+				if (context.dryRun && !RunsInDryRun(node->Type()))
+					result = NodeResult(NodeState::Done, kPin1, "Dry run: not executed");
+				else
+					result = node->Execute(context);
 			}
 			catch (const std::exception& error)
 			{
@@ -271,9 +277,17 @@ namespace redsquirrel
 			if (result.state == NodeState::Ready)
 				return (node->name + " waits for a person; put approvals in the outer flow");
 			if (result.state != NodeState::Done && result.state != NodeState::DoneAlt)
-				return (node->name + ": " + (result.message.empty() ? std::string("failed") : result.message));
+			{
+				const std::string message = result.message.empty() ? std::string("failed") : result.message;
+				const std::optional<ErrorRoute> route = RouteError(flow, *node, message, context.values);
+				if (!route)
+					return (node->name + ": " + message);
+				std::erase_if(pending, [&](NodeId waiting) { return route->drop.count(waiting) != 0; });
+				pending.insert(pending.end(), route->next.begin(), route->next.end());
+				continue;
+			}
 			for (const NodeLink& connection : node->connections)
-				if (connection.outputPin == result.outputPin)
+				if (connection.outputPin == result.outputPin && result.outputPin != kNoPin)
 					pending.push_back(connection.target);
 		}
 		return NodeState::Done;

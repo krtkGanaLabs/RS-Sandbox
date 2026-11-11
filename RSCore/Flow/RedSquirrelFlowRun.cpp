@@ -1,7 +1,9 @@
 #include "RedSquirrelFlowRun.h"
 
 #include <algorithm>
+#include <cstdlib>
 
+#include "RedSquirrelFlowControl.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelTaskHub.h"
@@ -55,11 +57,28 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		std::mutex dryRunMutex;
+
+		std::set<std::string>& DryRunTypes()
+		{
+			static std::set<std::string> logic = { "NodeStart", "NodeEnd", "NodeBranch", "NodeValue", "NodeNote", "NodeCompare", "NodeAnd", "NodeOr",
+				"NodeNot", "NodeSwitch", "NodeRepeat", "NodeForEach", "NodeWhile", "NodeCounter", "NodeParallel", "NodeJoin" };
+			return logic;
+		}
+	}
+
 	bool RunsInDryRun(const std::string& nodeType)
 	{
-		static const std::set<std::string> logic = { "NodeStart", "NodeEnd", "NodeBranch", "NodeValue", "NodeNote", "NodeCompare", "NodeAnd", "NodeOr",
-			"NodeNot", "NodeSwitch", "NodeRepeat", "NodeForEach", "NodeWhile", "NodeCounter" };
-		return (logic.count(nodeType) != 0);
+		std::lock_guard<std::mutex> lock(dryRunMutex);
+		return (DryRunTypes().count(nodeType) != 0);
+	}
+
+	void AllowInDryRun(const std::string& nodeType)
+	{
+		std::lock_guard<std::mutex> lock(dryRunMutex);
+		DryRunTypes().insert(nodeType);
 	}
 
 	const char* RunStatusName(RunStatus status)
@@ -361,8 +380,15 @@ namespace redsquirrel
 	{
 		SteeringMailbox::OpenScope steeringOpen(steering, "The run has just stopped; send it as a new message");
 		context.values = working.values;
-		while (!working.pending.empty())
+		for (;;)
 		{
+			if (working.pending.empty())
+			{
+				// A Parallel's later branches wait until nothing else is pending.
+				if (!PullDeferred(context.values, working.pending))
+					break;
+				working.values = context.values;
+			}
 			if (cancel.load(std::memory_order_acquire))
 			{
 				Finish(RunStatus::Cancelled, "Stopped");
@@ -414,7 +440,7 @@ namespace redsquirrel
 				}
 				else if (context.dryRun && !RunsInDryRun(node->Type()))
 				{
-					result = NodeResult(NodeState::Done, kPin1, "Dry run: not executed");
+					result = NodeResult(NodeState::Done, kPin1, node->NeedsModel() ? "Dry run: needs a model, skipped" : "Dry run: not executed");
 					working.stubbed.insert(nodeId);
 				}
 				else
@@ -433,6 +459,8 @@ namespace redsquirrel
 					const auto before = valuesBefore.find(key);
 					if (before == valuesBefore.end() || before->second != value)
 					{
+						if (!key.empty() && key.front() == '_')
+							continue;   // the loops' and branches' own bookkeeping
 						std::string shown = value.substr(0, value.find('\n'));
 						if (shown.size() > 24)
 							shown = shown.substr(0, 23) + "...";
@@ -456,8 +484,34 @@ namespace redsquirrel
 			}
 			if (result.state == NodeState::Error || result.state == NodeState::Idle || result.state == NodeState::Running)
 			{
+				const std::string message = result.message.empty() ? "Failed" : result.message;
+				if (const std::optional<ErrorRoute> route = RouteError(flow, *node, message, context.values))
+				{
+					// Caught: an on-error link, or the ForEach around it skips the item or breaks the loop.
+					working.values = context.values;
+					working.pending.pop_front();
+					std::erase_if(working.pending, [&](NodeId waiting) { return route->drop.count(waiting) != 0; });
+					for (const NodeId target : route->next)
+					{
+						working.pending.push_back(target);
+						if (target != route->loop)
+							working.states[target] = NodeState::Idle;
+					}
+					if (route->loop != 0)
+						for (auto round = working.rounds.rbegin(); round != working.rounds.rend(); ++round)
+							if (round->loop == route->loop)
+							{
+								round->error = (node->name.empty() ? node->Type() : node->name) + ": " + message;
+								break;
+							}
+					SetNodeState(nodeId, NodeState::Error, message + " (" + route->how + ")");
+					Log(LogLevel::Warning, node->name + ": " + message + " (" + route->how + ")");
+					Publish();
+					SaveCheckpoint();
+					continue;
+				}
 				--visits;   // trying again with Continue is not another pass
-				SetNodeState(nodeId, NodeState::Error, result.message.empty() ? "Failed" : result.message);
+				SetNodeState(nodeId, NodeState::Error, message);
 				Finish(RunStatus::Paused, working.message);
 				return;
 			}
@@ -466,7 +520,7 @@ namespace redsquirrel
 			for (const NodeLink& connection : node->connections)
 				if (connection.outputPin == result.outputPin)
 					next.push_back(connection.target);
-			if (next.empty() && node->NeedsSuccessor())
+			if (next.empty() && node->NeedsSuccessor() && result.outputPin != kNoPin)
 			{
 				working.pending.push_front(nodeId);
 				--visits;
@@ -476,6 +530,7 @@ namespace redsquirrel
 			}
 			if (result.logWarning && !result.message.empty())
 				Log(LogLevel::Warning, node->name + ": " + result.message);
+			NoteRound(*node, result);
 			SetNodeState(nodeId, result.state, result.message);
 			for (const NodeId target : next)
 			{
@@ -484,13 +539,55 @@ namespace redsquirrel
 			}
 			Publish();
 			SaveCheckpoint();
-			if (pauseAfterStep.exchange(false, std::memory_order_acq_rel) && !working.pending.empty())
+			if (pauseAfterStep.exchange(false, std::memory_order_acq_rel) && (!working.pending.empty() || working.values.count(kDeferredValue) != 0))
 			{
 				Finish(RunStatus::Paused, "Paused after " + (node->name.empty() ? node->Type() : node->name) + "; Continue carries on");
 				return;
 			}
 		}
 		Finish(RunStatus::Finished);
+	}
+
+	void FlowRun::NoteRound(const FlowNode& node, const NodeResult& result)
+	{
+		if (node.Rounds() <= 0)
+			return;
+		// The round that just ended: what it changed.
+		const auto started = roundStart.find(node.id);
+		if (started != roundStart.end())
+		{
+			for (auto round = working.rounds.rbegin(); round != working.rounds.rend(); ++round)
+				if (round->loop == node.id && round->open)
+				{
+					round->open = false;
+					for (const auto& [key, value] : context.values)
+					{
+						if (key.empty() || key.front() == '_')
+							continue;
+						const auto before = started->second.find(key);
+						if (before == started->second.end() || before->second != value)
+							round->changed.push_back({ key, value.size() > 200 ? value.substr(0, 197) + "..." : value });
+					}
+					break;
+				}
+			roundStart.erase(started);
+		}
+		if (result.outputPin != kPin1 || result.state != NodeState::Done)
+			return;
+		LoopRound round;
+		round.loop = node.id;
+		const auto counter = context.values.find("_loop." + std::to_string(node.id));
+		round.index = counter != context.values.end() ? std::atoi(counter->second.c_str()) : 0;
+		if (node.Type() == "NodeForEach" && !node.Text("itemTo").empty())
+		{
+			const auto item = context.values.find(node.Text("itemTo"));
+			if (item != context.values.end())
+				round.item = item->second;
+		}
+		if (working.rounds.size() >= RunSnapshot::kMostRounds)
+			working.rounds.erase(working.rounds.begin());
+		working.rounds.push_back(std::move(round));
+		roundStart[node.id] = context.values;
 	}
 
 	void FlowRun::Finish(RunStatus status, const std::string& message)

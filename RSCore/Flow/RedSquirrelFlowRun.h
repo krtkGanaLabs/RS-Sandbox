@@ -27,6 +27,17 @@ namespace redsquirrel
 		std::string message;
 	};
 
+	// One round of a loop as the run view shows it: the item, the values the round changed and why it failed, if it did.
+	struct LoopRound
+	{
+		NodeId loop = 0;
+		int index = 0;                 // 1, 2, ...
+		std::string item;              // ForEach: the item; other loops: empty
+		std::vector<std::pair<std::string, std::string>> changed;   // value -> what it held at the end of the round
+		std::string error;             // a step that failed in this round (skipped or broke the loop)
+		bool open = true;              // the round is still running
+	};
+
 	// Everything needed to carry on later or after a restart.
 	struct RunSnapshot
 	{
@@ -40,13 +51,18 @@ namespace redsquirrel
 		// For the run view only, not saved: the last value each step handed on, and the steps a dry run skipped.
 		std::map<NodeId, std::string> outputs;
 		std::set<NodeId> stubbed;
+		std::vector<LoopRound> rounds;   // every round of every loop, oldest first (at most kMostRounds)
+		static constexpr std::size_t kMostRounds = 2000;
 
 		std::string Encode() const;
 		static std::optional<RunSnapshot> Decode(const std::string& text);
 	};
 
-	// True for the steps a dry run still runs: Start, End and the Flow, Logic and Loop steps that only look at values.
+	// True for the steps a dry run still runs: Start, End and the Flow, Logic and Loop steps that only look at values
+	// (Parallel and Join too). Other steps are skipped and marked as stubbed; a step that needs a model says so.
 	bool RunsInDryRun(const std::string& nodeType);
+	// The steps that only write values from other values (Value, the prompt assembly) are added by their modules.
+	void AllowInDryRun(const std::string& nodeType);
 
 	// What other threads ask a run to do. Queued and handled one by one on the run's thread.
 	namespace FlowCmd
@@ -122,6 +138,7 @@ namespace redsquirrel
 		void SetNodeState(NodeId node, NodeState state, const std::string& message = {});
 		void SaveCheckpoint();
 		void Publish();   // copies the run thread's state for readers
+		void NoteRound(const FlowNode& node, const NodeResult& result);   // the run view's rounds, after a loop node ran
 
 		const FlowGraph& flow;
 		FlowContext context;
@@ -132,6 +149,7 @@ namespace redsquirrel
 		std::atomic<bool> pauseAfterStep{ false };
 		std::set<NodeId> breakpoints;   // under mutex
 		NodeId releasedBreakpoint = 0;  // the breakpoint Continue just ran past; run thread only
+		std::map<NodeId, std::map<std::string, std::string>> roundStart;   // the values when each open round began; run thread only
 		SteeringMailbox steering;
 
 		mutable std::mutex mutex;

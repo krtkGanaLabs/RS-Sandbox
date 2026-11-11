@@ -16,6 +16,11 @@ namespace redsquirrel
 	constexpr NodeId kFirstCustomNodeId = 3;
 	constexpr PinId kPin1 = 1;
 	constexpr PinId kPin2 = 2;
+	// Not a pin a node draws: a result on kNoPin ends that pass without following any link (a Join waiting for the
+	// other branches). kErrorPin is the "on error" output every node may link (Try/Catch): a failed step follows it
+	// instead of pausing the run.
+	constexpr PinId kNoPin = 0;
+	constexpr PinId kErrorPin = 127;
 
 	constexpr std::uint32_t InputPinKey(NodeId node, PinId pin)
 	{

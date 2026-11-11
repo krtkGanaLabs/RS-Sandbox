@@ -47,7 +47,7 @@ namespace redsquirrel
 
 	bool FlowNeedsModel(const FlowGraph& flow)
 	{
-		return (std::any_of(flow.Nodes().begin(), flow.Nodes().end(), [](const auto& node) { return node->Type() == "NodeAgent"; }));
+		return (std::any_of(flow.Nodes().begin(), flow.Nodes().end(), [](const auto& node) { return node->NeedsModel(); }));
 	}
 
 	FlowLibrary::FlowLibrary(const FlowRegistry& registry, std::filesystem::path teamFolder, std::filesystem::path personalFolder)

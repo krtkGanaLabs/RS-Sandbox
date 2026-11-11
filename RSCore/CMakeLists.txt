@@ -169,6 +169,7 @@ add_library(RSCore STATIC
     Storage/RedSquirrelRepositoryStore.cpp
     Storage/RedSquirrelSymbolStore.cpp
     Storage/RedSquirrelWorkingSetStore.cpp
+    Flow/RedSquirrelFlowControl.cpp
     Flow/RedSquirrelFlowGraph.cpp
     Flow/RedSquirrelFlowNode.cpp
     Flow/RedSquirrelFlowRegistry.cpp
@@ -312,6 +313,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelStoryCheckTests.cpp
         Tests/RedSquirrelPrContextTests.cpp
         Tests/RedSquirrelFlowDebugTests.cpp
+        Tests/RedSquirrelFlowLoopTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelHumanNodesTests.cpp

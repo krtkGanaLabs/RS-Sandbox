@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,10 @@ namespace redsquirrel
 		// How often one run may pass through a node: its maxVisits, times (rounds + 1) of every loop whose body holds it
 		// (the steps a loop's first output leads to that come back to it). Nested loops multiply; capped at a million.
 		int VisitLimit(NodeId id) const;
+		// The body of a loop node: the steps its first output leads to that come back to it (empty for other nodes).
+		std::set<NodeId> LoopBody(NodeId loop) const;
+		// The loop nodes whose body holds the node, the innermost (smallest body) first.
+		std::vector<NodeId> LoopsAround(NodeId id) const;
 
 		// Places the nodes in rows from Start (top) to End (bottom): each node one row below the deepest node that leads
 		// to it, side by side in a row in the order of the nodes above, so links run downwards and seldom cross. Links

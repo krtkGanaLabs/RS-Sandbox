@@ -8,6 +8,8 @@
 #include <sstream>
 #include <thread>
 
+#include "nlohmann/json.hpp"
+
 namespace redsquirrel
 {
 	namespace
@@ -366,10 +368,16 @@ namespace redsquirrel
 	NodeForEach::NodeForEach()
 	{
 		AddProperty({ "items", "Items", PropertyKind::List, "", {}, "One per line; or leave empty and name a value below" });
-		AddProperty({ "from", "Or the lines of", PropertyKind::Text, "", {}, "A value whose lines are the items" });
-		AddProperty({ "itemTo", "Item goes to", PropertyKind::Text, "item", {}, "The value that holds the item during a round" });
+		AddProperty({ "from", "Or the items of", PropertyKind::Text, "", {}, "A value holding the items: changed files, commits, findings, tags, test cases" });
+		AddProperty({ "split", "Items are", PropertyKind::Choice, "lines", { "lines", "commas", "json" },
+			"lines: one per line; commas: separated by commas; json: an array (or the array under Path) of a JSON value" });
+		AddProperty({ "path", "Path", PropertyKind::Text, "", {}, "json only: where the array is, e.g. findings or data.files; empty: the value is the array" });
+		AddProperty({ "itemTo", "Item goes to", PropertyKind::Text, "item", {}, "The value that holds the item during a round; for a JSON object also <name>.<field>" });
 		AddProperty({ "indexTo", "Number goes to", PropertyKind::Text, "index", {}, "The value that holds 1, 2, ..." });
-		AddProperty({ "most", "At most", PropertyKind::Number, "100", {}, "Items from a value: more than this stops with an error" });
+		AddProperty({ "most", "At most", PropertyKind::Number, "100", {}, "Items from a value: more than this stops with an error (the iteration cap)" });
+		AddProperty({ "onError", "When a step fails", PropertyKind::Choice, "pause", { "pause", "skip", "break" },
+			"pause: the run pauses on the step; skip: note it and go on with the next item; break: note it and leave the loop by Done" });
+		AddProperty({ "errorsTo", "Failures go to", PropertyKind::Text, "loopErrors", {}, "skip and break: one line per failed item" });
 	}
 
 	std::vector<std::string> NodeForEach::Items(const FlowContext& context) const
@@ -380,10 +388,22 @@ namespace redsquirrel
 		const std::string* text = Lookup(context.values, Text("from"));
 		if (text == nullptr)
 			return items;
-		std::istringstream lines(*text);
-		for (std::string line; std::getline(lines, line);)
-			if (!Trim(line).empty())
-				items.push_back(Trim(line));
+		const std::string split = Text("split");
+		if (split == "json")
+		{
+			nlohmann::json value = nlohmann::json::parse(*text, nullptr, false);
+			std::istringstream path(Text("path"));
+			for (std::string step; std::getline(path, step, '.') && value.is_object();)
+				value = value.contains(step) ? value[step] : nlohmann::json();
+			if (value.is_array())
+				for (const nlohmann::json& element : value)
+					items.push_back(element.is_string() ? element.get<std::string>() : element.dump());
+			return items;
+		}
+		std::istringstream parts(*text);
+		for (std::string part; std::getline(parts, part, split == "commas" ? ',' : '\n');)
+			if (!Trim(part).empty())
+				items.push_back(Trim(part));
 		return items;
 	}
 
@@ -395,6 +415,11 @@ namespace redsquirrel
 
 	NodeResult NodeForEach::Execute(FlowContext& context)
 	{
+		if (context.values.erase(LoopKey(*this) + ".break") != 0)
+		{
+			context.values.erase(LoopKey(*this));   // a step of the body failed and the loop breaks
+			return { NodeState::DoneAlt, kPin2, "Left the loop after a failed step", true };
+		}
 		const std::vector<std::string> items = Items(context);
 		const int round = RoundOf(context, *this);
 		if (round == 0 && static_cast<int>(items.size()) > Rounds())
@@ -405,8 +430,20 @@ namespace redsquirrel
 			return { NodeState::DoneAlt, kPin2 };
 		}
 		context.values[LoopKey(*this)] = std::to_string(round + 1);
-		if (!Text("itemTo").empty())
-			context.values[Text("itemTo")] = items[static_cast<std::size_t>(round)];
+		const std::string& item = items[static_cast<std::size_t>(round)];
+		if (const std::string itemTo = Text("itemTo"); !itemTo.empty())
+		{
+			context.values[itemTo] = item;
+			// The fields of a JSON object item, so a step can read {{item.path}} or {{item.line}}.
+			if (Text("split") == "json" && !item.empty() && item.front() == '{')
+			{
+				const nlohmann::json object = nlohmann::json::parse(item, nullptr, false);
+				if (object.is_object())
+					for (const auto& [key, field] : object.items())
+						if (field.is_primitive())
+							context.values[itemTo + "." + key] = field.is_string() ? field.get<std::string>() : field.dump();
+			}
+		}
 		if (!Text("indexTo").empty())
 			context.values[Text("indexTo")] = std::to_string(round + 1);
 		return { NodeState::Done, kPin1 };
@@ -416,6 +453,8 @@ namespace redsquirrel
 	{
 		if (List("items").empty() && Text("from").empty())
 			return { "no items and no value to take them from" };
+		if (List("items").empty() && Number("most", 100) <= 0)
+			return { "at most 0 items: the loop never runs" };
 		return {};
 	}
 

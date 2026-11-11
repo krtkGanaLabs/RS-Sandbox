@@ -78,7 +78,9 @@ namespace redsquirrel
 			return "unknown node";
 		if (source == target)
 			return "a node cannot link to itself";
-		if (!HasPin(from->OutputPins(), outputPin) || !HasPin(to->InputPins(), inputPin))
+		// The on-error output is there on every step that has outputs at all (Try/Catch).
+		const bool errorPin = outputPin == kErrorPin && !from->OutputPins().empty();
+		if ((!errorPin && !HasPin(from->OutputPins(), outputPin)) || !HasPin(to->InputPins(), inputPin))
 			return "no such pin";
 		const bool exists = std::any_of(from->connections.begin(), from->connections.end(), [&](const NodeLink& connection)
 			{ return connection.outputPin == outputPin && connection.target == target && connection.inputPin == inputPin; });
@@ -184,6 +186,72 @@ namespace redsquirrel
 				limit = std::min<long long>(limit * (rounds + 1), 1000000);
 		}
 		return (static_cast<int>(limit));
+	}
+
+	std::set<NodeId> FlowGraph::LoopBody(NodeId loop) const
+	{
+		std::set<NodeId> body;
+		const FlowNode* node = Find(loop);
+		if (node == nullptr || node->Rounds() <= 0)
+			return body;
+		// Forward from the first output without passing the loop, then keep the steps that lead back to it.
+		std::set<NodeId> forward;
+		std::vector<NodeId> pending;
+		for (const NodeLink& connection : node->connections)
+			if (connection.outputPin == kPin1)
+				pending.push_back(connection.target);
+		while (!pending.empty())
+		{
+			const NodeId current = pending.back();
+			pending.pop_back();
+			if (current == loop || !forward.insert(current).second)
+				continue;
+			if (const FlowNode* step = Find(current))
+				for (const NodeLink& connection : step->connections)
+					pending.push_back(connection.target);
+		}
+		for (const NodeId candidate : forward)
+		{
+			std::set<NodeId> seen;
+			std::vector<NodeId> walk = { candidate };
+			bool back = false;
+			while (!walk.empty() && !back)
+			{
+				const NodeId current = walk.back();
+				walk.pop_back();
+				if (!seen.insert(current).second)
+					continue;
+				if (const FlowNode* step = Find(current))
+					for (const NodeLink& connection : step->connections)
+					{
+						if (connection.target == loop)
+							back = true;
+						else if (forward.count(connection.target) != 0)
+							walk.push_back(connection.target);
+					}
+			}
+			if (back)
+				body.insert(candidate);
+		}
+		return body;
+	}
+
+	std::vector<NodeId> FlowGraph::LoopsAround(NodeId id) const
+	{
+		std::vector<std::pair<std::size_t, NodeId>> around;
+		for (const auto& node : nodes)
+		{
+			if (node->id == id || node->Rounds() <= 0)
+				continue;
+			const std::set<NodeId> body = LoopBody(node->id);
+			if (body.count(id) != 0)
+				around.push_back({ body.size(), node->id });
+		}
+		std::sort(around.begin(), around.end());
+		std::vector<NodeId> loops;
+		for (const auto& [size, loop] : around)
+			loops.push_back(loop);
+		return loops;
 	}
 
 	void FlowGraph::Arrange(float nodeWidth, float (*height)(const FlowNode&), float columnGap, float rowGap)

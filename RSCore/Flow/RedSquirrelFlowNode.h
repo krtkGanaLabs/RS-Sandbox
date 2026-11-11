@@ -102,6 +102,10 @@ namespace redsquirrel
 		virtual std::vector<std::string> Problems() const { return {}; }   // the node's own checks
 		// A loop node: at most how many rounds one pass makes. The nodes of its body may run that many more times.
 		virtual int Rounds() const { return 0; }
+		// Asks a model (or a network service), so it runs only when one is connected; an offline dry run skips it.
+		virtual bool NeedsModel() const { return false; }
+		// Posts or sends something outside RedSquirrel (a pull request comment); a flow needs an Approval before it.
+		virtual bool Posts() const { return false; }
 
 		const std::string& Type() const { return type; }
 		const std::string& Description() const { return description; }

@@ -29,7 +29,7 @@ namespace redsquirrel
 	// approval before them on some path from Start. `changes` tells whether a tool changes the repository.
 	std::vector<std::string> CheckFlow(const FlowGraph& flow, const FlowLibrary& library, const std::function<bool(const std::string& tool)>& changes);
 
-	// True when a step of the flow asks a model (an agent node); such a flow cannot run offline.
+	// True when a step of the flow asks a model (an agent or a prompt step); such a flow cannot run offline.
 	bool FlowNeedsModel(const FlowGraph& flow);
 
 	// The flows the chat can run: the built-in Ask and Build, the team's flows from the repository

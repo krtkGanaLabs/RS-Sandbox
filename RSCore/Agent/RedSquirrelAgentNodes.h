@@ -63,6 +63,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Answers with a model and its tools";
 		NodeAgent();
 		NodeResult Execute(FlowContext& context) override;
+		bool NeedsModel() const override { return true; }
 		std::vector<std::string> Problems() const override;
 
 	private:

@@ -25,6 +25,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Asks a model one question";
 		NodePrompt();
 		NodeResult Execute(FlowContext& context) override;
+		bool NeedsModel() const override { return true; }
 		std::vector<std::string> Problems() const override;
 	};
 
@@ -39,6 +40,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Sorts a text into labels with a model";
 		NodeClassify();
 		NodeResult Execute(FlowContext& context) override;
+		bool NeedsModel() const override { return true; }
 		std::vector<PinInfo> OutputPins() const override;
 		std::vector<std::string> Problems() const override;
 	};
@@ -52,6 +54,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Reads fields out of a text with a model";
 		NodeExtract();
 		NodeResult Execute(FlowContext& context) override;
+		bool NeedsModel() const override { return true; }
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Done" }, { kPin2, "Missing" } }; }
 		std::vector<std::string> Problems() const override;
 	};
@@ -64,6 +67,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Shortens a text with a model";
 		NodeSummarize();
 		NodeResult Execute(FlowContext& context) override;
+		bool NeedsModel() const override { return true; }
 		std::vector<std::string> Problems() const override;
 	};
 
