@@ -2,7 +2,6 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
-#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -15,6 +14,7 @@
 #include "GUI_RedSquirrelUiCall.h"
 #include "nlohmann/json.hpp"
 
+#include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelTestEditor.h"
 #include "RedSquirrelBaseline.h"
 #include "RedSquirrelRules.h"
@@ -76,7 +76,8 @@ namespace redsquirrel
 		// The PR & commit run on show as md, sarif or json under Reports (prcheck-*.<ext>): the file written, or why not.
 		std::string ExportPrCheck(const std::string& format);
 		bool HasPrCheck() const { return (prShown != nullptr && prShown->error.empty()); }
-		bool PrCheckRunning() const { return prPending.valid(); }
+		bool PrCheckRunning() const;
+		void CancelPrCheck();   // the Cancel chip: the run is dropped, a late answer is ignored
 
 	private:
 		UiCall uiCall;   // buttons run the registered actions through it
@@ -95,9 +96,16 @@ namespace redsquirrel
 			int commits = 0;
 		};
 		std::string prRange;                  // what the person typed: base..head
-		std::future<std::shared_ptr<const PrCheckOutcome>> prPending;
+		// The run is a task on the shared pool. It publishes under mutex only while prGeneration is still its own: a newer
+		// run, Cancel, another repository or the place going away moves the generation on.
+		std::uint64_t prTask = 0;
+		std::shared_ptr<std::atomic<std::uint64_t>> prGeneration = std::make_shared<std::atomic<std::uint64_t>>(0);
+		std::atomic<bool> prRunning{ false };
+		std::shared_ptr<const PrCheckOutcome> prResult;   // under mutex: the finished run, picked up by Draw
 		std::shared_ptr<const PrCheckOutcome> prShown;
 		std::string prNotice;
+		RulesFileWatch prRulesWatch;
+		void DropPrCheck();
 		void Start();
 		void Join();
 		void ReloadRules();

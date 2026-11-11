@@ -134,6 +134,7 @@ namespace redsquirrel
 		// Every run started here is a hub task that may still touch this object: stop them and wait (briefly) until the
 		// hub says each is over, queued ones included.
 		DropRun();
+		DropPrCheck();
 		for (int waited = 0; waited < 1000 && std::any_of(launched.begin(), launched.end(), [](TaskId id) { return TaskActive(id); }); ++waited)
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 		launched.clear();
@@ -147,6 +148,12 @@ namespace redsquirrel
 			DropRun();   // the old repository's run is not shown or saved against this one
 		repoName = name;
 		root = folder;
+		// PR & commit starts empty for the new repository; an answer for the old one is dropped.
+		DropPrCheck();
+		prShown.reset();
+		prRange.clear();
+		prNotice.clear();
+		prRulesWatch.Reset();
 		testEditor.SetRepository(folder);
 		ReloadRules();
 		enabled.clear();   // the level's checks come from this repository's rules
@@ -938,18 +945,52 @@ namespace redsquirrel
 		}
 	}
 
+	bool GUI_RedSquirrelTestsPlace::PrCheckRunning() const
+	{
+		return (prRunning.load() && TaskActive(prTask));
+	}
+
+	void GUI_RedSquirrelTestsPlace::DropPrCheck()
+	{
+		prGeneration->fetch_add(1);
+		if (prTask != 0)
+			TaskHub::Instance().Cancel(prTask);
+		prRunning = false;
+		std::lock_guard<std::mutex> lock(mutex);
+		prResult.reset();
+	}
+
+	void GUI_RedSquirrelTestsPlace::CancelPrCheck()
+	{
+		DropPrCheck();
+		prNotice = "Stopped.";
+	}
+
 	std::string GUI_RedSquirrelTestsPlace::RunPrCheck(const std::string& range)
 	{
 		if (root.empty())
 			return "Open a repository first";
-		if (prPending.valid())
+		if (PrCheckRunning())
 			return "The pull request checks are running";
 		prRange = range;
 		prNotice.clear();
 		ReloadRules();
-		// git is asked on a thread of its own: a big range must not stop the window.
-		prPending = std::async(std::launch::async, [folder = root, wanted = range, ruleSet = rules]() -> std::shared_ptr<const PrCheckOutcome>
+		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId id) { return !TaskActive(id); }), launched.end());
+		const std::uint64_t mine = prGeneration->fetch_add(1) + 1;
+		std::shared_ptr<std::atomic<std::uint64_t>> current = prGeneration;
+		prRunning = true;
+		// git is asked on the shared pool: a big range must not stop the window, and Stop or a new repository drops it.
+		prTask = TaskHub::Instance().Submit("PR checks · " + (range.empty() ? std::string("this branch") : range), TaskKind::Git,
+			[this, folder = root, wanted = range, ruleSet = rules, mine, current](TaskContext& task)
 		{
+			const auto publish = [&](std::shared_ptr<const PrCheckOutcome> outcome)
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				if (current->load() != mine)
+					return;   // dropped meanwhile: a late answer changes nothing
+				prResult = std::move(outcome);
+				prRunning = false;
+			};
 			auto outcome = std::make_shared<PrCheckOutcome>();
 			std::string text = wanted;
 			if (text.empty())
@@ -958,11 +999,16 @@ namespace redsquirrel
 				if (!base.empty())
 					text = base + "..HEAD";
 			}
+			if (task.Cancelled() || current->load() != mine)
+				return;
 			const PrGitRange read = ReadGitRange(folder, text);
+			if (task.Cancelled() || current->load() != mine)
+				return;
 			if (!read.error.empty())
 			{
 				outcome->error = read.error;
-				return outcome;
+				publish(outcome);
+				return;
 			}
 			outcome->notes = ruleSet.notes;
 			outcome->notes.insert(outcome->notes.end(), read.notes.begin(), read.notes.end());
@@ -983,8 +1029,9 @@ namespace redsquirrel
 			outcome->commits = static_cast<int>(read.commits.size());
 			if (outcome->run.checks.empty())
 				outcome->notes.push_back("No pull request rules yet: add rules of kind \"pr\" to .redsquirrel/rules.json (docs/rules/Guidelines.md).");
-			return outcome;
+			publish(outcome);
 		});
+		launched.push_back(prTask);
 		return {};
 	}
 
@@ -997,26 +1044,39 @@ namespace redsquirrel
 		const std::string extension = format == "sarif" || format == "json" ? format : "md";
 		std::error_code error;
 		std::filesystem::create_directories(ReportsFolder(), error);
-		const std::filesystem::path file = ReportsFolder() / ("prcheck-" + Stamp() + "." + extension);
+		// Two exports in the same second get -2, -3 ...: one never replaces the other.
+		const std::string stamp = Stamp();
+		std::filesystem::path file = ReportsFolder() / ("prcheck-" + stamp + "." + extension);
+		for (int number = 2; std::filesystem::exists(file, error) && number < 1000; ++number)
+			file = ReportsFolder() / ("prcheck-" + stamp + "-" + std::to_string(number) + "." + extension);
 		std::string problem;
-		prNotice = WriteFileAtomic(file, text, problem, false) ? "Saved " + ToUtf8(file) : problem;
+		prNotice = WriteFileAtomic(file, text, problem, false) ? "Saved " + ToUtf8(file) : "Could not save the report: " + problem;
 		return prNotice;
 	}
 
 	void GUI_RedSquirrelTestsPlace::DrawPullRequest(const RedSquirrelTheme& theme)
 	{
-		if (prPending.valid() && prPending.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-			prShown = prPending.get();
-		if (ImGui::GetTime() - rulesReadAt > 3.0 && !prPending.valid())
-			ReloadRules();
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (prResult)
+				prShown = std::exchange(prResult, nullptr);
+		}
+		if (prRunning.load() && !TaskActive(prTask))
+			prRunning = false;   // cancelled while queued: the job never ran
+		if (prRulesWatch.Changed(root) && !PrCheckRunning())
+			ReloadRules();   // only when a rules file changed
 		const float sideWidth = theme.metrics.Scaled(360.0f);
 		if (ImGui::BeginChild("##prCheckSide", ImVec2(sideWidth, 0.0f)))
 		{
 			SectionTitle(theme, "Range");
 			InputString("##prRange", prRange, "base..head; empty: this branch against its base");
 			ImGui::Spacing();
-			if (prPending.valid())
+			if (PrCheckRunning())
+			{
 				TextDisabledWrapped(ICON_FA_SPINNER "  Reading the commits and the diff...");
+				if (ChipButton(theme, ICON_FA_STOP "  Cancel##prCheckCancel"))
+					CancelPrCheck();
+			}
 			else if (ChipButton(theme, ICON_FA_PLAY "  Check the commits##prCheckRun"))
 				prNotice = RunPrCheck(prRange);
 			ImGui::Spacing();
