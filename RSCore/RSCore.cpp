@@ -34,6 +34,7 @@ namespace redsquirrel
 		flowRuns = std::make_unique<FlowRunStore>(*database);
 		appConfig = std::make_unique<AppConfigStore>(*database);
 		ApplyPerformanceSettings(*appConfig, settings.index);
+		TaskHub::Instance().Configure(ReadTaskHubSettings(*appConfig));
 		indexing = std::make_unique<IndexService>(*database, *repositories, IndexingStores(), *profiles, settings.index);
 		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
 	}

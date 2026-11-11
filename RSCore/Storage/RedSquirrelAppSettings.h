@@ -7,6 +7,7 @@
 
 #include "RedSquirrelAppConfigStore.h"
 #include "RedSquirrelSettings.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -31,6 +32,10 @@ namespace redsquirrel
 	// Settings › Performance over the index settings the host passed: parse threads (auto is half of cores, 1 to 8)
 	// and when changed files are picked up. Read once at start. cores 0 asks the machine.
 	void ApplyPerformanceSettings(AppConfigStore& config, IndexSettings& index, unsigned int cores = 0);
+
+	// Settings › Performance for the shared background pool: background_threads, background_priority, activity_history and
+	// pause_when_apace_busy. Read once at start; the host may call TaskHub::Configure again after a change.
+	TaskHubSettings ReadTaskHubSettings(AppConfigStore& config);
 
 	class UserDataStore;
 	// Keys that would name a key, token or password: never mirrored to a file, exported or imported.

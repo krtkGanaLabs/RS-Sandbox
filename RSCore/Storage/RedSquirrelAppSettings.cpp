@@ -110,6 +110,16 @@ namespace redsquirrel
 			index.watchIntervalSeconds = std::stod(ReadSetting(config, "atlas_refresh_minutes")) * 60.0;
 	}
 
+	TaskHubSettings ReadTaskHubSettings(AppConfigStore& config)
+	{
+		TaskHubSettings hub;
+		hub.backgroundThreads = std::stoi(ReadSetting(config, "background_threads"));
+		hub.belowNormalPriority = (ReadSetting(config, "background_priority") == "below_normal");
+		hub.historyLimit = std::stoi(ReadSetting(config, "activity_history"));
+		hub.pauseWhenApaceBusy = (ReadSetting(config, "pause_when_apace_busy") == "on");
+		return hub;
+	}
+
 	bool IsSecretSettingKey(const std::string& key)
 	{
 		std::string lower = key;

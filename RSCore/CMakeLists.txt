@@ -116,6 +116,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelPaths.cpp
     Common/RedSquirrelUserData.cpp
     Common/RedSquirrelSchemas.cpp
+    Common/RedSquirrelTaskHub.cpp
     Common/RedSquirrelAgentSchemas.cpp
     Overview/RedSquirrelAtlas.cpp
     Overview/RedSquirrelAtlasPage.cpp
@@ -328,6 +329,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelStorageTests.cpp
         Tests/RedSquirrelStabilityTests.cpp
         Tests/RedSquirrelUserDataTests.cpp
+        Tests/RedSquirrelTaskHubTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
     if(TARGET fake_apace)
