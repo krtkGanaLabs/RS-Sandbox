@@ -30,8 +30,11 @@ namespace redsquirrel
 		};
 		using Clock = std::function<double()>;      // seconds; replaceable for tests
 
+		// The first look at the tree happens here; `cancel` (a TaskHub task's flag) ends it early, and the watcher then
+		// never starts.
 		IndexWatcher(std::filesystem::path root, FileRules rules, Callbacks callbacks, double settleSeconds,
-			Clock clock = nullptr);
+			Clock clock = nullptr, const std::atomic<bool>* cancel = nullptr);
+		bool Stopped() const { return stopped.load(); }
 		~IndexWatcher();
 		IndexWatcher(const IndexWatcher&) = delete;
 		IndexWatcher& operator=(const IndexWatcher&) = delete;
@@ -42,7 +45,8 @@ namespace redsquirrel
 
 	private:
 		using Fingerprint = std::map<std::string, std::pair<std::int64_t, std::uintmax_t>>;
-		void TakeFingerprints(Fingerprint& files, Fingerprint& projects) const;
+		void TakeFingerprints(Fingerprint& files, Fingerprint& projects, const std::atomic<bool>* cancel = nullptr) const;
+		std::atomic<bool> stopped{ false };   // set by Stop: any walk, the first one too, ends at the next file
 
 		std::filesystem::path root;
 		FileRules rules;

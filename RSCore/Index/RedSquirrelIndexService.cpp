@@ -377,11 +377,12 @@ namespace redsquirrel
 				++Entry(repositoryId).state.projectChanges;
 			};
 			// The first look at the whole tree happens here, without the lock: Snapshot is read every frame.
+			// The task's flag ends the walk early when StopAll cancels it, so a big tree never holds up the app's stop.
 			auto watcher = std::make_unique<IndexWatcher>(FromUtf8(repository->rootPath), FileRules(settings), std::move(callbacks),
-				settings.watchSettleSeconds);
+				settings.watchSettleSeconds, nullptr, context.CancelFlag());
 			std::lock_guard<std::mutex> lock(mutex);
 			Repository& entry = Entry(repositoryId);
-			if (stopping || context.Cancelled() || entry.watcher)
+			if (stopping || context.Cancelled() || watcher->Stopped() || entry.watcher)
 				return;   // the unused watcher goes after the lock, it never started
 			entry.watcher = std::move(watcher);
 			entry.watcher->Start(settings.watchIntervalSeconds);
@@ -409,9 +410,11 @@ namespace redsquirrel
 	{
 		// Watchers first, so no new run starts; then the waiting line goes, the runs on the hub are cancelled, and this
 		// waits until the hub has let go of each (a run takes the lock to report its result, so no lock is held here).
+		// `stopping` first, in the same lock as the watchers are listed: a watcher set up meanwhile is not installed.
 		std::vector<IndexWatcher*> watchers;
 		{
 			std::lock_guard<std::mutex> lock(mutex);
+			stopping = true;
 			for (auto& [id, entry] : entries)
 				if (entry->watcher)
 					watchers.push_back(entry->watcher.get());
@@ -421,7 +424,6 @@ namespace redsquirrel
 		std::vector<TaskId> tasks;
 		{
 			std::lock_guard<std::mutex> lock(mutex);
-			stopping = true;
 			for (const std::string& id : waiting)
 			{
 				Repository& entry = Entry(id);
@@ -442,6 +444,10 @@ namespace redsquirrel
 			hub.Cancel(task);
 		std::unique_lock<std::mutex> lock(mutex);
 		turnEnded.wait(lock, [this] { return (outstanding == 0); });
+		// Listed again: nothing new can have come (stopping was set first), but no watcher may outlive this.
+		for (auto& [id, entry] : entries)
+			if (entry->watcher)
+				entry->watcher->Stop();
 		entries.clear();
 		stopping = false;
 	}

@@ -27,12 +27,24 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		struct WalkStopped {};   // the app is closing: a walk of a large tree ends here instead of keeping it open
+	}
+
 	IndexWatcher::IndexWatcher(std::filesystem::path root, FileRules rules, Callbacks callbacks, double settleSeconds,
-		Clock clock)
+		Clock clock, const std::atomic<bool>* cancel)
 		: root(std::move(root)), rules(std::move(rules)), callbacks(std::move(callbacks)), settleSeconds(settleSeconds),
 		clock(clock ? std::move(clock) : Clock(SteadySeconds))
 	{
-		TakeFingerprints(files, projects);
+		try
+		{
+			TakeFingerprints(files, projects, cancel);
+		}
+		catch (const WalkStopped&)
+		{
+			stopped = true;   // cancelled while it first looked: it is never started
+		}
 	}
 
 	IndexWatcher::~IndexWatcher()
@@ -40,17 +52,12 @@ namespace redsquirrel
 		Stop();
 	}
 
-	namespace
-	{
-		struct WalkStopped {};   // the app is closing: a walk of a large tree ends here instead of keeping it open
-	}
 
-	void IndexWatcher::TakeFingerprints(Fingerprint& foundFiles, Fingerprint& foundProjects) const
+	void IndexWatcher::TakeFingerprints(Fingerprint& foundFiles, Fingerprint& foundProjects, const std::atomic<bool>* cancel) const
 	{
-		const std::stop_token stop = thread.get_stop_token();
 		ForEachFile(root, rules, [&](const std::filesystem::directory_entry& entry, const std::string& relPath)
 		{
-			if (stop.stop_requested())
+			if (stopped.load() || (cancel != nullptr && cancel->load()))
 				throw WalkStopped{};
 			const bool project = IsProjectFile(relPath);
 			const bool indexed = rules.Accepts(relPath);
@@ -109,7 +116,13 @@ namespace redsquirrel
 
 	void IndexWatcher::Start(double intervalSeconds)
 	{
-		Stop();
+		if (thread.joinable())
+		{
+			thread.request_stop();
+			thread.join();
+		}
+		if (stopped.load())
+			return;   // stopped, or cancelled during its first look
 		thread = std::jthread([this, intervalSeconds](std::stop_token stop)
 		{
 			std::unique_lock<std::mutex> lock(mutex);
@@ -137,6 +150,7 @@ namespace redsquirrel
 
 	void IndexWatcher::Stop()
 	{
+		stopped = true;
 		if (!thread.joinable())
 			return;
 		thread.request_stop();
