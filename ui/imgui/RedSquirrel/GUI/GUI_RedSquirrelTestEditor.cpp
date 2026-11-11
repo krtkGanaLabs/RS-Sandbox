@@ -385,9 +385,14 @@ namespace redsquirrel
 			text = TrimText(text);
 			if (text.rfind("row.", 0) == 0)
 				text.erase(0, 4);
+			// A column name may carry its unit ("target mm"): the name is what stands before the first blank.
+			const std::string columnName = text.substr(0, text.find(' '));
 			for (std::size_t column = 0; column < suite.columns.size(); ++column)
-				if (suite.columns[column] == text && !suite.rows.empty() && column < suite.rows.front().size())
+				if ((suite.columns[column] == text || suite.columns[column] == columnName) && !suite.rows.empty() && column < suite.rows.front().size())
+				{
 					text = suite.rows.front()[column];
+					break;
+				}
 			char* end = nullptr;
 			std::strtod(text.c_str(), &end);
 			if (end != text.c_str() && *end != '\0')
