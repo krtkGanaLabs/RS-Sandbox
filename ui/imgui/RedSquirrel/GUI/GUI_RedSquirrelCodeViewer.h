@@ -133,6 +133,8 @@ namespace redsquirrel
 		void SetOverlays(GUI_RedSquirrelCodeOverlays* shared) { overlays = shared; }
 		// The function or class around a line of a file already open here; empty when none is known.
 		std::string SymbolAt(const std::string& relPath, int line) const;
+		// A file the index saw change: an open tab reads it again (its code, outline and page); others wait until opened.
+		void Reload(const std::string& relPath);
 		// Back and forward: where the panel is now (empty when no file is shown), and going back to a place.
 		std::optional<CodePlace> CurrentPlace() const;
 		void Restore(const CodePlace& place);

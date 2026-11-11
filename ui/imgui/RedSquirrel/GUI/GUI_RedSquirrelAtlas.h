@@ -7,6 +7,8 @@
 #include "RedSquirrelSyntaxSpans.h"
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
@@ -18,6 +20,7 @@
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelAtlasWriter.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelGraphLayout.h"
 #include "RedSquirrelMarkdown.h"
@@ -37,6 +40,12 @@ namespace redsquirrel
 	{
 	public:
 		GUI_RedSquirrelAtlas(RedSquirrelBridge& bridge, GUI_RedSquirrelChat& chat);
+		~GUI_RedSquirrelAtlas();
+		GUI_RedSquirrelAtlas(const GUI_RedSquirrelAtlas&) = delete;
+		GUI_RedSquirrelAtlas& operator=(const GUI_RedSquirrelAtlas&) = delete;
+		// After an index run: the files whose pages were refreshed (changed, added or removed), so the code panel reads them again.
+		void SetFilesChanged(std::function<void(const std::vector<std::string>&)> changed) { filesChanged = std::move(changed); }
+		std::size_t Refreshes() const { return refreshes; }   // pages dropped by change events so far, for the ui state
 
 		void SetRepository(const std::string& repoId);
 		void Draw(const RedSquirrelTheme& theme);
@@ -238,6 +247,19 @@ namespace redsquirrel
 		std::function<void(const std::string&)> openReview;
 		int ReviewCount(const std::string& module) const;    // changed files under a module
 		std::vector<SessionChanges> sessionChanges;
+		// The index's change events: the handler runs on the index thread and only queues; Draw takes them on the UI
+		// thread and drops just the pages they touch (a file, its symbols, the pages built from them).
+		struct ChangeInbox
+		{
+			std::mutex mutex;
+			std::vector<IndexChange> changes;
+		};
+		std::shared_ptr<ChangeInbox> inbox = std::make_shared<ChangeInbox>();
+		int subscription = 0;
+		void Subscribe();
+		void TakeChanges();
+		std::function<void(const std::vector<std::string>&)> filesChanged;
+		std::size_t refreshes = 0;
 		std::string pendingSession;
 		std::string pendingKey;
 		bool ChangedIn(const SessionChanges& changes, const std::string& key) const;

@@ -130,7 +130,7 @@ namespace redsquirrel
 		const int section = (std::clamp)(atlas.CurrentSection(), 0, 4);
 		if (place == "code")
 			state["code"] = { { "section", sectionNames[section] }, { "tabs", atlas.TabCount() }, { "page", atlas.CurrentPageKey() },
-				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() }, { "page_scope", atlas.PageScope() },
+				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() }, { "page_scope", atlas.PageScope() }, { "refreshed_pages", atlas.Refreshes() },
 				{ "changed_in", atlas.ChangedElsewhere() }, { "overlay", { { "shown", codeOverlays.Shown() }, { "file", codeOverlays.RailFile() },
 				{ "findings", codeOverlays.RailFindings() } } } };
 		if (place == "ask")

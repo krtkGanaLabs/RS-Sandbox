@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelAtlas.h"
+#include "RSCore.h"
 #include "RedSquirrelSyntaxSpans.h"
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "RedSquirrelReviewBrief.h"
@@ -54,6 +55,79 @@ namespace redsquirrel
 	GUI_RedSquirrelAtlas::GUI_RedSquirrelAtlas(RedSquirrelBridge& bridgeToUse, GUI_RedSquirrelChat& chatToUse)
 		: bridge(bridgeToUse), chat(chatToUse)
 	{
+	}
+
+	GUI_RedSquirrelAtlas::~GUI_RedSquirrelAtlas()
+	{
+		// Unsubscribe waits for a call in flight; the core may already be gone at the very end, then nothing calls us.
+		if (subscription != 0 && RSCore::Instance().IsRunning())
+			RSCore::Instance().Indexing().Unsubscribe(subscription);
+	}
+
+	void GUI_RedSquirrelAtlas::Subscribe()
+	{
+		if (subscription != 0 || !RSCore::Instance().IsRunning())
+			return;
+		std::weak_ptr<ChangeInbox> box = inbox;
+		subscription = RSCore::Instance().Indexing().Subscribe([box](const IndexChange& change)
+		{
+			if (const std::shared_ptr<ChangeInbox> open = box.lock())
+			{
+				std::lock_guard<std::mutex> lock(open->mutex);
+				open->changes.push_back(change);
+			}
+		});
+	}
+
+	// On the UI thread: the pages a finished index run touched are read again (the open ones at once, the others when
+	// opened). The overview and module pages follow when files came or went or the calls were linked again.
+	void GUI_RedSquirrelAtlas::TakeChanges()
+	{
+		std::vector<IndexChange> taken;
+		{
+			std::lock_guard<std::mutex> lock(inbox->mutex);
+			taken.swap(inbox->changes);
+		}
+		for (const IndexChange& change : taken)
+		{
+			if (change.repositoryId != repoId || change.Empty())
+				continue;
+			std::set<std::string> paths;
+			for (const std::vector<std::string>* list : { &change.filesAdded, &change.filesChanged, &change.filesRemoved })
+				paths.insert(list->begin(), list->end());
+			std::set<std::string> names;
+			for (const IndexSymbolChange& symbol : change.symbols)
+			{
+				names.insert(symbol.qualifiedName);
+				paths.insert(symbol.path);
+			}
+			const bool structure = !change.filesAdded.empty() || !change.filesRemoved.empty() || change.graphChanged
+				|| change.symbolsTotal > static_cast<int>(change.symbols.size());   // more than listed: read everything again
+			std::vector<std::string> dropped;
+			for (const auto& [key, page] : pages)
+			{
+				const bool touched = (key.rfind("file:", 0) == 0 && paths.count(key.substr(5)) > 0)
+					|| (key.rfind("symbol:", 0) == 0 && (names.count(key.substr(7)) > 0 || paths.count(page.relPath) > 0))
+					|| (!page.relPath.empty() && paths.count(page.relPath) > 0)
+					|| (structure && (key.rfind("overview:", 0) == 0 || key.rfind("module:", 0) == 0 || key.rfind("find:", 0) == 0 || change.graphChanged));
+				if (touched)
+					dropped.push_back(key);
+			}
+			for (const std::string& key : dropped)
+			{
+				pages.erase(key);
+				asked.erase(key);
+			}
+			refreshes += dropped.size();
+			if (!dropped.empty() || structure)
+			{
+				flowFor.clear();       // the pictures are built again from the fresh pages
+				familyFor.clear();
+				explainedFor.clear();
+			}
+			if (filesChanged && !paths.empty())
+				filesChanged(std::vector<std::string>(paths.begin(), paths.end()));
+		}
 	}
 
 	std::string GUI_RedSquirrelAtlas::Key(const std::string& kind, const std::string& name)
@@ -425,8 +499,9 @@ namespace redsquirrel
 			for (const Json& page : event.payload)
 				modulePages.emplace_back(page.value("title", std::string()), page.value("markdown", std::string()));
 		}
-		else if (event.type == EventType::IndexStatus && event.ok && !event.payload.value("running", false))
+		else if (event.type == EventType::IndexStatus && event.ok && !event.payload.value("running", false) && subscription == 0)
 		{
+			// Without the change events (the core was not running when the Atlas first drew): every page is read again.
 			pages.clear();   // read again after each index run, one opened page at a time
 			asked.clear();
 			flowFor.clear();
@@ -453,6 +528,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::Draw(const RedSquirrelTheme& theme)
 	{
+		Subscribe();
+		TakeChanges();   // also while hidden, so the pages are fresh when it comes back
 		if (!visible)
 			return;   // hidden, its tabs kept; the chat's links or the View menu bring it back
 		if (!ImGui::Begin(ICON_FA_MAP "  Code & Atlas###RedSquirrel/Atlas", &visible))

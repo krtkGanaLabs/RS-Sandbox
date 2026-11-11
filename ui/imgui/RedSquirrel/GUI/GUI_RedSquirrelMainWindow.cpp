@@ -155,6 +155,12 @@ namespace redsquirrel
 		});
 		ShowPlace(4);   // every launch starts at Home
 		atlas.SetOpenKey([this](const std::string& key) { OpenKey(key); });
+		// After an index run the Atlas drops the pages of what changed; the code panel reads those files again.
+		atlas.SetFilesChanged([this](const std::vector<std::string>& files)
+		{
+			for (const std::string& relPath : files)
+				code.Reload(relPath);
+		});
 		htmlCards.SetOpenLink([this](const std::string& link)
 		{
 			// A card's link: a repository file opens in the code view, anything else is an Atlas page key. No web.

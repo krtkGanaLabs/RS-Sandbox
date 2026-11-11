@@ -517,6 +517,16 @@ namespace redsquirrel
 		}
 	}
 
+	void GUI_RedSquirrelCodeViewer::Reload(const std::string& relPath)
+	{
+		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == relPath; });
+		if (tab == tabs.end() || tab->loading || repoId.empty())
+			return;
+		// The old text stays on screen until the new arrives; the place (line, opened function) is applied again then.
+		tab->scrollToLine = tab->highlightLine;
+		bridge.ViewFile(repoId, relPath);
+	}
+
 	std::string GUI_RedSquirrelCodeViewer::SymbolAt(const std::string& relPath, int line) const
 	{
 		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == relPath; });
