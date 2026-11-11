@@ -25,8 +25,8 @@ namespace redsquirrel
 		{
 			std::vector<std::string> full = { "-c", "core.pager=", "-c", "credential.interactive=never", "-c", "core.quotepath=false" };
 			full.insert(full.end(), arguments.begin(), arguments.end());
-			const ProcessResult run = RunProcess("git", full, root, std::string(), timeout);
-			return { run.Succeeded(), run.Succeeded() ? run.output : (run.errors.empty() ? run.output : run.errors) };
+			const ProcessResult run = RunProcess("git", full, root, std::string(), timeout, { { "LC_ALL", "C" }, { "LANGUAGE", "C" } });
+			return { run.Succeeded(), HideCredentials(run.Succeeded() ? run.output : (run.errors.empty() ? run.output : run.errors)) };
 		}
 
 		std::string Trim(const std::string& text)
@@ -218,6 +218,12 @@ namespace redsquirrel
 			row.track = fields[5];
 			row.current = !row.remote && current.ok && Trim(current.text) == row.name;
 			row.backup = !row.remote && row.name.rfind("backup/", 0) == 0;
+			if (row.backup)
+			{
+				// What would only be reachable through the reflog once it is gone: its commits on no other branch.
+				const Output unique = Git(root, { "rev-list", "--count", "refs/heads/" + row.name, "--not", "--exclude=refs/heads/" + row.name, "--branches", "--remotes" });
+				row.unique = unique.ok ? std::atoi(Trim(unique.text).c_str()) : -1;
+			}
 			rows.push_back(row);
 		}
 		return rows;
@@ -225,6 +231,8 @@ namespace redsquirrel
 
 	std::string StripCredentials(const std::string& url)
 	{
+		if (url.find("://") != std::string::npos)
+			return HideCredentials(url);
 		const std::size_t scheme = url.find("://");
 		if (scheme == std::string::npos)
 			return url;
@@ -267,7 +275,7 @@ namespace redsquirrel
 		std::string error;
 		const std::vector<std::string> arguments = { "-c", "core.pager=", "-c", "credential.interactive=never", "-c", "core.askPass=",
 			"fetch", "--progress", remote };
-		if (!child.Start("git", arguments, root, error, true))
+		if (!child.Start("git", arguments, root, error, true, { { "LC_ALL", "C" }, { "LANGUAGE", "C" }, { "GIT_TERMINAL_PROMPT", "0" } }))
 		{
 			result.message = "git could not start: " + error;
 			return result;
@@ -278,6 +286,7 @@ namespace redsquirrel
 			if (cancelled && cancelled())
 			{
 				child.Stop();
+				result.output = HideCredentials(result.output);
 				result.cancelled = true;
 				result.message = "Stopped";
 				return result;
@@ -299,8 +308,9 @@ namespace redsquirrel
 		}
 		while (const std::optional<std::string> line = child.ReadLine(std::chrono::milliseconds(50)))
 			result.output += *line + "\n";
-		const std::string lower = Lower(result.output);
-		result.ok = lower.find("fatal:") == std::string::npos && lower.find("error:") == std::string::npos;
+		child.Stop();
+		result.output = HideCredentials(result.output);   // an address in an error may carry a token
+		result.ok = child.ExitCode() == 0;
 		result.message = result.ok ? "Fetched " + remote : FetchProblem(result.output);
 		return result;
 	}

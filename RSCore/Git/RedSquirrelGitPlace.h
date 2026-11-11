@@ -65,6 +65,7 @@ namespace redsquirrel
 		bool remote = false;
 		bool current = false;
 		bool backup = false;    // a local backup/* branch: the only kind the Git place may delete
+		int unique = 0;         // backup only: its commits on no other branch (-1 unknown)
 	};
 	std::vector<GitBranchRow> ReadGitBranches(const std::filesystem::path& root, std::string& error);
 
