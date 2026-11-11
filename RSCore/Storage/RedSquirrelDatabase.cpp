@@ -17,6 +17,10 @@ namespace redsquirrel
 		// When a connection of this process last waited for the write lock. A long write (WriteParts) looks at it between
 		// two units and lets the waiting one in first, so a small write never starves behind part after part.
 		std::atomic<std::int64_t> lastBusyTicks{ 0 };
+		// Counts the waits that began: a long write yields once to each, so a UI that writes every frame cannot keep it
+		// yielding. The long writer's own waits are not counted.
+		std::atomic<std::uint64_t> waitGeneration{ 0 };
+		thread_local bool longWriter = false;
 
 		std::int64_t Ticks()
 		{
@@ -38,8 +42,13 @@ namespace redsquirrel
 		// 15.6 ms on Windows.
 		int RetrySoon(void*, int count)
 		{
-			lastBusyTicks = Ticks();
 			const auto now = std::chrono::steady_clock::now();
+			if (!longWriter)
+			{
+				lastBusyTicks = Ticks();
+				if (count == 0)
+					++waitGeneration;
+			}
 			if (count == 0)
 				busySince = now;
 			if (now - busySince >= busyBudget)
@@ -257,13 +266,24 @@ namespace redsquirrel
 	WriteParts::WriteParts(Connection& connection, std::chrono::milliseconds budget)
 		: connection(connection), budget(budget)
 	{
+		longWriter = true;
+		yieldedGeneration = waitGeneration.load();
 		transaction.emplace(connection);
 		partStarted = std::chrono::steady_clock::now();
 	}
 
+	WriteParts::~WriteParts()
+	{
+		longWriter = false;
+	}
+
 	bool WriteParts::Boundary()
 	{
-		if (!transaction || (!SomeoneWaits() && std::chrono::steady_clock::now() - partStarted < budget))
+		const auto ran = std::chrono::steady_clock::now() - partStarted;
+		const std::uint64_t generation = waitGeneration.load();
+		// A writer waiting that this write has not yielded to yet: let it in once at least 30 ms of work are done.
+		const bool newWaiter = SomeoneWaits() && generation != yieldedGeneration;
+		if (!transaction || (ran < budget && !(newWaiter && ran >= std::chrono::milliseconds(30))))
 			return false;
 		transaction->Commit();
 		++parts;
@@ -274,9 +294,13 @@ namespace redsquirrel
 		// A writer that waited gets its turn before the next part: its busy handler retries every 2 ms.
 		// Until it is in: its busy handler marks each try, and a try comes every 2 ms (about 16 ms on Windows, whose
 		// sleeps are that coarse), so a quiet 30 ms means it got the lock. Never more than a fifth of a second.
-		const auto yielded = std::chrono::steady_clock::now();
-		while (SomeoneWaits() && std::chrono::steady_clock::now() - yielded < std::chrono::milliseconds(200))
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		if (newWaiter)
+		{
+			yieldedGeneration = generation;
+			const auto yielded = std::chrono::steady_clock::now();
+			while (SomeoneWaits() && std::chrono::steady_clock::now() - yielded < std::chrono::milliseconds(40))
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
 		transaction.emplace(connection);
 		partStarted = std::chrono::steady_clock::now();
 		return true;

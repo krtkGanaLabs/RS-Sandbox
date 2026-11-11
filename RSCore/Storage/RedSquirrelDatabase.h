@@ -103,6 +103,7 @@ namespace redsquirrel
 	{
 	public:
 		explicit WriteParts(Connection& connection, std::chrono::milliseconds budget = std::chrono::milliseconds(150));
+		~WriteParts();
 		WriteParts(const WriteParts&) = delete;
 		WriteParts& operator=(const WriteParts&) = delete;
 
@@ -116,6 +117,7 @@ namespace redsquirrel
 		std::optional<Transaction> transaction;
 		std::chrono::steady_clock::time_point partStarted;
 		int parts = 0;
+		std::uint64_t yieldedGeneration = 0;   // the last waiter this write let in
 	};
 
 	// The database file with one connection per thread. WAL lets indexing write while the chat reads.
