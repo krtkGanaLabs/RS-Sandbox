@@ -953,22 +953,32 @@ namespace redsquirrel
 				}
 				ImGui::EndChild();
 				// The foot: another folder, the workspace folder itself, and updating them all at start.
-				const std::vector<float> foot = RowWidths(theme, { ICON_FA_PLUS "  Open a folder...", ICON_FA_PEN "  Workspace" },
-					ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
-				if (ImGui::Button(ICON_FA_PLUS "  Open a folder...", ImVec2(foot[0], 0.0f)))
+				// Side by side when both labels fit, else one under the other at full width: the words are never cut.
+				const float footWidth = ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f);
+				const float framePadding = ImGui::GetStyle().FramePadding.x * 2.0f;
+				const float naturalWidth = ImGui::CalcTextSize(ICON_FA_PLUS "  Open a folder...").x + ImGui::CalcTextSize(ICON_FA_PEN "  Workspace").x
+					+ framePadding * 2.0f + ImGui::GetStyle().ItemSpacing.x;
+				const bool stacked = naturalWidth > footWidth;
+				const std::vector<float> foot = stacked ? std::vector<float>{ footWidth, footWidth }
+					: RowWidths(theme, { ICON_FA_PLUS "  Open a folder...", ICON_FA_PEN "  Workspace" }, footWidth);
+				const float footX = ImGui::GetCursorScreenPos().x;
+				if (ImGui::Button((FitToWidth(ICON_FA_PLUS "  Open a folder...", foot[0] - framePadding) + "##openFolder").c_str(), ImVec2(foot[0], 0.0f)))
 				{
 					if (HasFolderPicker())
 						AskForRepository();
 					else
 						ImGui::OpenPopup("OpenRepository");
 				}
-				ImGui::SameLine();
-				if (ImGui::Button(ICON_FA_PEN "  Workspace", ImVec2(foot[1], 0.0f)))
+				if (!stacked)
+					ImGui::SameLine();
+				if (ImGui::Button((FitToWidth(ICON_FA_PEN "  Workspace", foot[1] - framePadding) + "##workspaceFolderButton").c_str(), ImVec2(foot[1], 0.0f)))
 				{
 					std::snprintf(workspaceInput.data(), workspaceInput.size(), "%s", folder.c_str());
 					ImGui::OpenPopup("##workspaceFolder");
 				}
 				bool atStart = RedSquirrelCapabilities::Setting("index_at_start") == "on";
+				// In line with the buttons above it, inside the panel's padding.
+				ImGui::SetCursorScreenPos(ImVec2(footX, ImGui::GetCursorScreenPos().y));
 				if (Switch(theme, "##atStart", &atStart))
 					RedSquirrelCapabilities::SetSetting("index_at_start", atStart ? "on" : "off");
 				ImGui::SameLine();
@@ -1081,7 +1091,8 @@ namespace redsquirrel
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const float line = ImGui::GetTextLineHeight();
 		const float closed = ImGui::GetFrameHeight();
-		const float open = closed + (ImGui::GetFrameHeight() + line) + theme.metrics.Scaled(12.0f);
+		// Open: a line of words (the progress or what the index holds) with its bar or buttons under it, and padding.
+		const float open = closed + line + ImGui::GetStyle().ItemSpacing.y + ImGui::GetFrameHeight() + theme.metrics.Scaled(12.0f);
 		const float height = closed + (open - closed) * loadedOpen;
 		const ImVec2 max(min.x + width, min.y + height);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -1107,9 +1118,8 @@ namespace redsquirrel
 			drawList->AddCircleFilled(ImVec2(x + line * 0.3f, min.y + closed * 0.5f), line * 0.28f, ToU32(theme.Get(accent)));
 			x += line * 0.9f;
 		}
-		const std::string state = index.running ? index.Describe() : std::to_string(row.files) + " files";
-		const float stateWidth = ImGui::CalcTextSize(state.c_str()).x;
-		drawList->AddText(ImVec2(max.x - padding - stateWidth, min.y + (closed - line) * 0.5f), ToU32(theme.Get(Token::TextMuted)), state.c_str());
+		// The name on the left, the state on the right: the state takes at most half the row, the name what is left,
+		// each cut with an ellipsis, so the two never run into each other.
 		{
 			const std::string state = index.running ? index.Describe() : std::to_string(row.files) + " files";
 			const float textY = min.y + (closed - line) * 0.5f;
@@ -1136,14 +1146,32 @@ namespace redsquirrel
 			ImGui::PushItemWidth(width - padding * 2.0f);
 			if (index.running)
 			{
-				ThinProgress(theme, index.Fraction(), (index.stage == "parsing" ? std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files"
-					: index.Describe()).c_str());
-				if (ChipButton(theme, ICON_FA_STOP "  Stop"))
+				// What it is doing (cut to the room left of Stop), Stop at the right edge, the progress line under both.
+				const float inner = width - padding * 2.0f;
+				const float stopWidth = ImGui::CalcTextSize(ICON_FA_STOP "  Stop").x + ImGui::GetStyle().FramePadding.x * 2.0f + theme.metrics.Scaled(8.0f);
+				const std::string doing = index.stage == "parsing" ? std::to_string(index.filesParsed) + " of " + std::to_string(index.filesTotal) + " files"
+					: index.Describe();
+				const ImVec4 muted = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+				ImGui::AlignTextToFramePadding();
+				FittedText(doing, inner - stopWidth - theme.metrics.Space(2), &muted);
+				ImGui::SetCursorScreenPos(ImVec2(min.x + padding + inner - stopWidth, ImGui::GetItemRectMin().y - ImGui::GetStyle().FramePadding.y));
+				if (ChipButton(theme, ICON_FA_STOP "  Stop", stopWidth))
 					bridge.CancelIndex(repoId);
+				const float barY = ImGui::GetItemRectMax().y + ImGui::GetStyle().ItemSpacing.y;
+				const float barHeight = theme.metrics.Scaled(3.0f);
+				const float fraction = std::clamp(index.Fraction(), 0.0f, 1.0f);
+				drawList->AddRectFilled(ImVec2(min.x + padding, barY), ImVec2(min.x + padding + inner, barY + barHeight), ToU32(theme.Get(Token::Surface2)), barHeight);
+				if (fraction > 0.0f)
+					drawList->AddRectFilled(ImVec2(min.x + padding, barY), ImVec2(min.x + padding + inner * fraction, barY + barHeight), ToU32(theme.Get(accent)), barHeight);
+				ImGui::Dummy(ImVec2(inner, barHeight));
 			}
 			else
 			{
-				ImGui::TextDisabled("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
+				{
+					const ImVec4 muted = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+					FittedText(std::to_string(row.symbols) + " symbols \xC2\xB7 indexed " + (row.lastIndexed.empty() ? std::string("never") : ShortDate(row.lastIndexed)),
+						width - padding * 2.0f, &muted);
+				}
 				// The two buttons fill the pill's inside, edge to edge.
 				const std::vector<float> buttons = RowWidths(theme, { ICON_FA_ARROWS_ROTATE "  Update", "Full re-index" }, width - padding * 2.0f);
 				if (ChipButton(theme, ICON_FA_ARROWS_ROTATE "  Update", buttons[0]))
