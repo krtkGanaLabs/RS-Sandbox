@@ -529,11 +529,33 @@ namespace redsquirrel
 			ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - rightWidth);
 			const float rightStart = ImGui::GetCursorScreenPos().x;
 			ImGui::SetCursorPosY(frameY);
+			// Offline, the chip explains itself (the same words as Home); connected, it opens the mode's settings.
 			if (StatusChip(current, modeLabel, offline ? Token::Success : Token::Accent))
-				settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
+			{
+				if (offline)
+					ImGui::OpenPopup("##offlineExplained");
+				else
+					settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
+			}
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip(offline ? "Offline: no model is used and nothing leaves this PC. Reading, diagrams, review and Copy for agent work."
-					: "Connected: the chat and flows use the models in Settings.");
+				ImGui::SetTooltip("%s", offline ? kOfflineMeaning : "Connected: the chat and flows use the models in Settings.");
+			ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + current.metrics.Scaled(6.0f)), ImGuiCond_Appearing);
+			ImGui::SetNextWindowSize(ImVec2(current.metrics.Scaled(420.0f), 0.0f));
+			if (ImGui::BeginPopup("##offlineExplained"))
+			{
+				ImGui::TextUnformatted(ICON_FA_PLUG_CIRCLE_XMARK "  How RedSquirrel runs");
+				ImGui::Spacing();
+				ImGui::PushTextWrapPos(0.0f);
+				TextColoredWrapped(ToVec4(current.Get(Token::TextSecondary)), "%s", kOfflineExplained);
+				ImGui::PopTextWrapPos();
+				ImGui::Spacing();
+				if (ChipButton(current, ICON_FA_GEAR "  Mode settings##offlineModeSettings"))
+				{
+					settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
+					ImGui::CloseCurrentPopup();
+				}
+				ImGui::EndPopup();
+			}
 			{
 				// The status chip: the index, a fetch, a review or a flow at a glance; a click opens the Activity drawer.
 				int runningCount = 0;
@@ -954,20 +976,66 @@ namespace redsquirrel
 		if (showHome && homeActive)
 		{
 			// The start page: on every launch and from the Home button. The Atlas, PR and Memory keep their own first views.
-			std::vector<HomeRepository> repositories;
+			HomeData data;
+			const IndexStatusView& index = navigator.Index();
 			for (const RepositoryRow& row : navigator.Repositories())
-				repositories.push_back({ row.id, row.name, std::to_string(row.files) + " files"
-					+ (row.lastIndexed.size() < 16 ? std::string() : " · indexed " + row.lastIndexed.substr(0, 10) + " " + row.lastIndexed.substr(11, 5)),
-					row.id == navigator.RepositoryId() });
+			{
+				HomeRepository repository;
+				repository.id = row.id;
+				repository.name = row.name;
+				repository.detail = std::to_string(row.files) + " files"
+					+ (row.lastIndexed.size() < 16 ? std::string() : " · indexed " + row.lastIndexed.substr(0, 10) + " " + row.lastIndexed.substr(11, 5));
+				repository.current = row.id == navigator.RepositoryId();
+				if (repository.current)
+				{
+					data.root = FromUtf8(row.rootPath);
+					repository.branch = gitRepoId == row.id ? branch : std::string();
+					repository.indexing = index.running;
+					repository.progress = index.Fraction();
+					repository.indexFailed = !index.error.empty();
+					repository.indexState = index.running ? index.Describe() : !index.error.empty() ? index.error
+						: "Index ready \xC2\xB7 " + std::to_string(row.files) + " files";
+				}
+				else
+					repository.indexState = row.lastIndexed.empty() ? std::string("Not indexed yet") : "Indexed " + row.lastIndexed.substr(0, 10);
+				data.repositories.push_back(std::move(repository));
+			}
+			data.repositoryId = navigator.RepositoryId();
+			// Continue: the active session, the pages its tabs show and what was opened last.
+			const WorkSession& active = sessions.Active();
+			data.resume.sessionId = active.id;
+			data.resume.sessionName = active.name;
+			data.resume.sessionDetail = active.detail;
+			data.resume.colour = GUI_RedSquirrelSessions::Colour(active.colour);
+			data.resume.tabs = atlas.TabKeys();
+			data.resume.recent = WorkState::Instance().Recent({}, 4);
+			for (const WorkSession& session : sessions.All())
+			{
+				data.myPullRequests += session.kind == WorkSession::Kind::Mine ? 1 : 0;
+				data.reviews += session.kind == WorkSession::Kind::Review ? 1 : 0;
+			}
+			if (const std::shared_ptr<const StaticRun> run = testsPlace.LastRun())
+			{
+				data.checks.run = true;
+				data.checks.started = run->started;
+				data.checks.scope = run->scope;
+				data.checks.findings = run->findings.size();
+				if (const std::optional<BaselineComparison> against = testsPlace.LastRunAgainstBaseline())
+				{
+					data.checks.baseline = true;
+					data.checks.added = against->added.size();
+					data.checks.fixed = against->fixed.size();
+				}
+			}
+			data.recentFlows = flowEditor.PresetLibrary().RecentCards(3);
+			data.suggestedFlows = flowEditor.PresetLibrary().SuggestedCards(3);
 			HomeActions actions;
 			actions.find = [this](const std::string& name) { ShowPlace(0); atlas.Open("find", name); };   // every match, to pick from
 			actions.openRepository = [this](const std::string& id) { navigator.Open(id); ShowPlace(0); };
 			actions.openKey = [this](const std::string& key) { OpenKey(key); };
-			actions.openPlace = [this](int place) { ShowPlace(place); };
 			actions.addRepository = [this] { navigator.AskForRepository(); };
-			if (withChat)
-				actions.startChat = [this] { ShowChatView(); };
-			actions.openFlows = [this] { ShowPlace(5); };
+			actions.resumeSession = [this](const std::string& id) { if (id != sessions.Active().id) sessions.Activate(id); ShowPlace(0); };
+			actions.run = [this](const std::string& id, const Json& arguments) { return RunUiAction(id, arguments).ok; };
 			// The whole window under the header, in front of every panel.
 			const ImGuiViewport* viewport = ImGui::GetMainViewport();
 			ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -975,7 +1043,7 @@ namespace redsquirrel
 			ImGui::SetNextWindowViewport(viewport->ID);
 			if (showHome)
 			{
-				homeScreen.Draw(current, repositories, actions, companion.Mood(), &showHome);
+				homeScreen.Draw(current, data, actions, &showHome);
 			}
 		}
 		startSetup.Draw(current, bridge.Git(), [this] { bridge.ApplyModelMode(); });

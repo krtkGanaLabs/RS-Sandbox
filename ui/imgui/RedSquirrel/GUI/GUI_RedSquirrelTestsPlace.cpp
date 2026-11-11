@@ -541,6 +541,21 @@ namespace redsquirrel
 		return (baseline ? &*baseline : nullptr);
 	}
 
+	std::optional<BaselineComparison> GUI_RedSquirrelTestsPlace::LastRunAgainstBaseline()
+	{
+		const std::shared_ptr<const StaticRun> run = LastRun();
+		const Baseline* against = CurrentBaseline();
+		if (!run || against == nullptr)
+			return std::nullopt;
+		if (run != homeRun || homeBaselineFor != baselineFor)
+		{
+			homeRun = run;
+			homeBaselineFor = baselineFor;
+			homeComparison = CompareToBaseline(*against, *run);
+		}
+		return homeComparison;
+	}
+
 	std::string GUI_RedSquirrelTestsPlace::SaveAsBaseline()
 	{
 		if (!shown)
@@ -554,6 +569,7 @@ namespace redsquirrel
 		if (!SaveBaseline(BaselineFile(ReportsFolder(), BaselineBranch()), made, error))
 			return error;
 		baseline = made;
+		homeRun.reset();   // Home compares again with the new baseline
 		baselineFor = repoName + "|" + BaselineBranch();
 		compared = nullptr;
 		baselineFilter = 0;

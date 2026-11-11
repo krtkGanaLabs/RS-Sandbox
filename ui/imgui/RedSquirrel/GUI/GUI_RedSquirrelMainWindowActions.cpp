@@ -133,7 +133,7 @@ namespace redsquirrel
 			state["code"] = { { "section", sectionNames[section] }, { "tabs", atlas.TabCount() }, { "page", atlas.CurrentPageKey() },
 				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() }, { "page_scope", atlas.PageScope() }, { "refreshed_pages", atlas.Refreshes() },
 				{ "changed_in", atlas.ChangedElsewhere() }, { "overlay", { { "shown", codeOverlays.Shown() }, { "file", codeOverlays.RailFile() },
-				{ "findings", codeOverlays.RailFindings() } } } };
+				{ "findings", codeOverlays.RailFindings() } } }, { "folder_summary", code.FolderShown() } };
 		if (place == "ask")
 		{
 			Json groups = Json::object();
@@ -164,6 +164,8 @@ namespace redsquirrel
 			}
 			state["pr"] = pr;
 		}
+		if (place == "home")
+			state["home"] = { { "repositories", navigator.Repositories().size() }, { "changed_commits", homeScreen.ChangedCommits() } };
 		if (place == "tests")
 		{
 			static const char* const tabs[] = { "static", "integration", "reports" };
@@ -185,11 +187,18 @@ namespace redsquirrel
 				GUI_RedSquirrelFlowLibrary& library = flowEditor.PresetLibrary();
 				state["flows"] = { { "view", flowEditor.CurrentView() == GUI_RedSquirrelFlowEditor::View::Library ? "library" : "editor" },
 					{ "library_section", library.Section() }, { "library_tag", library.Tag() }, { "library_shown", library.Shown().size() },
-					{ "preset", flowEditor.OpenPresetId() } };
+					{ "preset", flowEditor.OpenPresetId() }, { "sheet", library.PreviewKey() }, { "palette", flowEditor.PaletteShown() },
+					{ "inspector", flowEditor.InspectorShown() } };
 			}
 			if (canvas != nullptr && canvas->HasFlow())
 				state["flow"] = { { "name", canvas->OpenName() }, { "run", canvas->RunState() }, { "dry", canvas->RunWasDry() },
 					{ "breakpoints", canvas->BreakpointCount() }, { "test_mode", place == "tests" } };
+			if (canvas != nullptr && canvas->HasFlow())
+			{
+				// Which sides of the flow are out of view, for the scroll checks.
+				const GUI_RedSquirrelFlowEditor::CanvasView shown = canvas->CanvasViewNow();
+				state["flow"]["hidden"] = { { "left", shown.hiddenLeft }, { "right", shown.hiddenRight }, { "top", shown.hiddenTop }, { "bottom", shown.hiddenBottom } };
+			}
 		}
 		if (place == "settings")
 			for (const auto& [name, number] : kSettingsPages)
@@ -308,6 +317,16 @@ namespace redsquirrel
 				atlas.ShowSection(GUI_RedSquirrelAtlas::SectionAtlas);
 				atlas.OpenName(Text(arguments, "name"));
 				return done("Opened " + Text(arguments, "name"));
+			} });
+		hub.Register({ "code.open", "Open a file or folder", "Open the summary of a repository file or folder in the Code place.",
+			{ argument("path", "text", true) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				const std::string relPath = Text(arguments, "path");
+				ShowPlace(0);
+				atlas.ShowSection(GUI_RedSquirrelAtlas::SectionAtlas);
+				atlas.OpenFile(relPath, 0);
+				return done("Opened " + relPath);
 			} });
 		hub.Register({ "code.open_line", "Open code at a line", "Open a repository file's code in the Code place at a line.",
 			{ argument("path", "text", true), argument("line", "text", false) }, UiActionClass::Navigate, {},
@@ -526,6 +545,33 @@ namespace redsquirrel
 				return (problem.empty() ? done(std::string(what) + " " + Text(arguments, "preset")) : no(problem));
 			};
 		};
+		hub.Register({ "flowlib.preview", "Preview a flow", "Open the library's preview sheet on a preset (by id) or a flow (by name); empty closes it.",
+			{ argument("preset", "text", false), argument("flow", "text", false) }, UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				OpenPlace("flows");
+				flowEditor.ShowView(GUI_RedSquirrelFlowEditor::View::Library);
+				const std::string key = !Text(arguments, "preset").empty() ? "preset:" + Text(arguments, "preset")
+					: !Text(arguments, "flow").empty() ? "flow:" + Text(arguments, "flow") : std::string();
+				const std::string problem = flowEditor.PresetLibrary().Preview(key);
+				return (problem.empty() ? done(key.empty() ? "Closed the preview" : "Previewing " + key) : no(problem));
+			} });
+		hub.Register({ "flowlib.new", "New flow", "Open an empty flow (Start and End) in the flow editor.", {}, UiActionClass::Navigate, {},
+			[this, done](const Json&)
+			{
+				OpenPlace("flows");
+				flowEditor.NewFlow();
+				return done("A new flow is open");
+			} });
+		hub.Register({ "flowlib.panels", "Editor panels", "Show or fold the flow editor's palette and inspector panels.",
+			{ argument("palette", "choice", false, { "on", "off" }), argument("inspector", "choice", false, { "on", "off" }) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				const bool palette = arguments.contains("palette") ? Text(arguments, "palette") == "on" : flowEditor.PaletteShown();
+				const bool inspector = arguments.contains("inspector") ? Text(arguments, "inspector") == "on" : flowEditor.InspectorShown();
+				flowEditor.SetPanels(palette, inspector);
+				return done("The editor's panels are set");
+			} });
 		hub.Register({ "flowlib.open", "Open a preset", "Open a flow preset in the editor (a copy; Save keeps it as yours).", { argument("preset", "text", true) },
 			UiActionClass::Navigate, {}, presetAction(0, "Opened") });
 		hub.Register({ "flowlib.dry_run", "Dry run a preset", "Open a flow preset and dry run it: model and changing steps are stubbed.", { argument("preset", "text", true) },
@@ -583,6 +629,17 @@ namespace redsquirrel
 					return no(noCanvas);
 				const std::string problem = canvas->StepOnce();
 				return (problem.empty() ? done("Stepped once") : no(problem));
+			} });
+		hub.Register({ "flow.scroll", "Scroll the flow canvas", "Move the canvas in front by most of a page, as a click on its scroll bar does.",
+			{ argument("to", "choice", true, { "left", "right", "up", "down" }) }, UiActionClass::Navigate, {},
+			[activeCanvas, noCanvas, done, no](const Json& arguments)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				const std::string to = Text(arguments, "to");
+				canvas->ScrollCanvasPage(to == "right" ? 1.0f : to == "left" ? -1.0f : 0.0f, to == "down" ? 1.0f : to == "up" ? -1.0f : 0.0f);
+				return done("Scrolled the canvas " + to);
 			} });
 		hub.Register({ "flow.breakpoint", "Toggle a breakpoint", "Pause before a node of the open flow: the node by name, or the selected one.",
 			{ argument("node", "text", false) }, UiActionClass::Navigate, {},

@@ -63,6 +63,8 @@ namespace redsquirrel
 		int BaselineFilter() const { return baselineFilter; }
 		bool HasBaseline() { return (CurrentBaseline() != nullptr); }
 		bool HasRun() const { return shown != nullptr; }
+		// For Home: the newest run against the checked-out branch's baseline; nothing without a run or a baseline.
+		std::optional<BaselineComparison> LastRunAgainstBaseline();
 		// The newest run for the code overlays: one just finished (even while Tests is not drawn), else the one on show.
 		std::shared_ptr<const StaticRun> LastRun() const
 		{
@@ -118,6 +120,9 @@ namespace redsquirrel
 		std::string baselineFor;                 // repository|branch the baseline above was read for
 		BaselineComparison comparison;
 		const StaticRun* compared = nullptr;     // the run the comparison was made for
+		std::shared_ptr<const StaticRun> homeRun;   // the run Home's comparison below was made for
+		std::string homeBaselineFor;
+		BaselineComparison homeComparison;
 		int baselineFilter = 0;                  // All, New, Fixed, Unchanged
 		std::shared_ptr<const std::vector<std::string>> resultFiles;  // under mutex: the files the finished partial run read
 		std::shared_ptr<const std::vector<std::string>> shownFiles;   // and those of the run on show (null: whole repository)

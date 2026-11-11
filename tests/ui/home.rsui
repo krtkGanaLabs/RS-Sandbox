@@ -1,0 +1,49 @@
+# Home as a static start page (no chat): the repositories with their branch and index, Continue, what changed on the base
+# branch since the last visit, my pull requests and reviews, the last static checks, the flows (recent runs and beta
+# presets to try) and the quick actions. The search stays as a jump bar.
+#   RedSquirrelApp.exe --script tests\ui\home.rsui --shots out\ui-shots-home
+timeout 20
+wait 2
+do "place.open" place=home
+expect state place=home
+expect text "Repositories"
+expect item "Open a folder"
+expect text "Continue"
+expect text "Changed since you were here"
+expect text "Your work"
+expect text "Checks"
+expect text "Beta presets to try"
+expect item "Ask a question"
+expect item "Update branch"
+expect item "##homeFind"
+expect no item "##RedSquirrelInput" in "Home"
+screenshot "01-home"
+
+# What Offline means: the card on Home, and the header's Offline chip opens the same words.
+expect text "How RedSquirrel runs"
+expect text "Offline means no language model is connected"
+click "Offline"
+expect item "Mode settings"
+press Escape
+expect no item "Mode settings"
+
+# The quick actions: Ask opens Ask; the cards' links open their places.
+click "Ask a question"
+expect state place=ask
+do "place.open" place=home
+click "My PRs"
+expect state place=pr
+do "place.open" place=home
+click "Open Tests"
+expect state place=tests
+do "place.open" place=home
+click "All flows"
+expect state place=flows
+expect state view=library
+
+# The jump bar: a name opens its find page in Code.
+do "place.open" place=home
+click "##homeFind"
+type "main"
+press Enter
+expect state place=code

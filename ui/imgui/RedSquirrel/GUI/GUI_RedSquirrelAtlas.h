@@ -133,6 +133,15 @@ namespace redsquirrel
 		std::size_t WalkStepCount() const { return walkCount; }
 		std::string CurrentPageKey() { return Current(); }
 		std::size_t TabCount() const { return tabs.size(); }
+		// The page each tab shows now, for Home's Continue.
+		std::vector<std::string> TabKeys() const
+		{
+			std::vector<std::string> keys;
+			for (const Tab& tab : tabs)
+				if (tab.at < tab.history.size())
+					keys.push_back(tab.history[tab.at]);
+			return keys;
+		}
 		void ShowSection(int which) { visible = true; section = which; }
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		// Survey reads the newest whole-repository run from the Tests place's reports; its buttons switch to Tests

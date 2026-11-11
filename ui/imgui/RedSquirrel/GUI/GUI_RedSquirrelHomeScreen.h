@@ -1,46 +1,125 @@
 #pragma once
 
 #include <array>
+#include <filesystem>
 #include <functional>
+#include <future>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "GUI_RedSquirrelMascot.h"
+#include "GUI_RedSquirrelFlowLibrary.h"
+#include "GUI_RedSquirrelUiCall.h"
+#include "RedSquirrelPrCheck.h"
 #include "RedSquirrelTheme.h"
+#include "RedSquirrelWorkState.h"
 
 namespace redsquirrel
 {
-	// What the Home screen offers to open: a repository, a recent piece of work, a place.
+	// What Offline means, said the same way on Home and by the header's Offline chip.
+	inline constexpr const char* kOfflineMeaning = "Offline means no language model is connected.";
+	inline constexpr const char* kOfflineExplained = "Offline means no language model is connected. Everything here comes from your local index and git. "
+		"Git and Azure DevOps can still be connected (Git place \xE2\x80\xBA Overview \xE2\x80\xBA Connections, Settings \xE2\x80\xBA Connections and keys).";
+
+	// What Home shows, gathered by the main window each frame from what the places already hold. Empty parts show an
+	// empty state that says where the data comes from.
 	struct HomeRepository
 	{
 		std::string id;
 		std::string name;
-		std::string detail;   // "1523 files · indexed today"
+		std::string detail;       // "1523 files · indexed 2026-11-11 09:30"
+		std::string branch;       // the checked-out branch, known for the open repository only
 		bool current = false;
+		bool indexing = false;
+		float progress = -1.0f;   // 0..1 while parsing; below 0 a step without a count
+		std::string indexState;   // "Parsing 120 of 191 files", "Index ready", the error
+		bool indexFailed = false;
+	};
+
+	struct HomeContinue
+	{
+		std::string sessionId;
+		std::string sessionName;
+		std::string sessionDetail;
+		Rgba colour{};
+		std::vector<std::string> tabs;     // the session's open pages, as page keys ("file:src/a.cpp", "symbol:Name")
+		std::vector<RecentItem> recent;    // where the person was last, newest first
+	};
+
+	struct HomeChecks
+	{
+		bool run = false;           // a static run is known
+		std::string started;
+		std::string scope;
+		std::size_t findings = 0;
+		bool baseline = false;      // the checked-out branch has a baseline
+		std::size_t added = 0;      // new against the baseline
+		std::size_t fixed = 0;
+	};
+
+	struct HomeData
+	{
+		std::vector<HomeRepository> repositories;
+		std::string repositoryId;    // the open one; empty when none
+		std::filesystem::path root;
+		HomeContinue resume;
+		int myPullRequests = 0;
+		int reviews = 0;
+		HomeChecks checks;
+		std::vector<FlowCardInfo> recentFlows;
+		std::vector<FlowCardInfo> suggestedFlows;
 	};
 
 	struct HomeActions
 	{
 		std::function<void(const std::string&)> find;           // a class, function or file name: opens it in the Atlas
 		std::function<void(const std::string&)> openRepository;  // by id
-		std::function<void(const std::string&)> openKey;         // a recent item's key
-		std::function<void(int)> openPlace;                      // 0 Atlas, 1 PR, 2 Memory
-		std::function<void()> openFlows;
-		std::function<void()> addRepository;
-		std::function<void()> startChat;   // connected only: back to the chat in the centre
+		std::function<void()> addRepository;                     // Open a folder
+		std::function<void(const std::string&)> openKey;         // a page key or a recent item's key
+		std::function<void(const std::string&)> resumeSession;   // by id: the session active, its tabs in Code
+		UiCall run;                                              // the rest go through the registered ui actions
 	};
 
-	// The app's start page, shown on every launch and by the Home button: the squirrel in the middle, then one card
-	// made for this person, with the search, their repositories and where they left off. The Atlas, PR and Memory keep
-	// their own first views; this is where a session begins. UI thread only.
+	// The commits that came to the base branch since the person was last here, and the modules they touched.
+	struct HomeChanges
+	{
+		std::string base;            // "origin/main"
+		std::string baseHash;
+		bool firstVisit = false;     // nothing recorded yet: the next visit compares with now
+		std::vector<PrCommit> commits;   // oldest first
+		std::vector<std::pair<std::string, int>> modules;   // module -> files changed, most first
+		std::string error;
+	};
+	// From git alone (a worker may call it): the base branch (origin/HEAD, origin/main, origin/master, main, master),
+	// and when seenHash is a commit, seenHash..base.
+	HomeChanges ReadHomeChanges(const std::filesystem::path& root, const std::string& seenHash);
+
+	// The app's start page, shown on every launch and by the Home button: a static page, no chat. The repositories with
+	// their branch and index, where the person left off, what changed on the base branch since the last visit, their
+	// pull requests and reviews, the last static checks, the flows (recent runs and beta presets to try) and a row of
+	// quick actions. The search stays as a jump bar. UI thread only.
 	class GUI_RedSquirrelHomeScreen
 	{
 	public:
-		void Draw(const RedSquirrelTheme& theme, const std::vector<HomeRepository>& repositories, const HomeActions& actions,
-			MascotMood mood, bool* open);
+		void Draw(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, bool* open);
+		// For the ui state: the base commits since the last visit, -1 while they are read or unknown.
+		int ChangedCommits() const { return changes && changes->error.empty() && !changes->firstVisit ? static_cast<int>(changes->commits.size()) : -1; }
 
 	private:
-		GUI_RedSquirrelMascot mascot;
+		void DrawRepositories(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawContinue(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawChanges(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawWork(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawChecks(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawFlows(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void ReadChanges(const HomeData& data);
+
 		std::array<char, 256> query{};
+		bool focusFind = false;
+		std::string quickNote;                       // why a quick action could not run
+		std::string changesFor;                      // the repository the changes below were read for
+		std::future<HomeChanges> reading;
+		std::optional<HomeChanges> changes;
 	};
 }

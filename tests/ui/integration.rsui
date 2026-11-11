@@ -17,6 +17,13 @@ expect text "TimeProfiler mark"
 click "Step"
 screenshot "01-editor"
 
+# The test canvas scrolls like the Flows one: a page to the right hides the test's start, a page back shows it again.
+do "flow.scroll" to=right
+expect state left=true,right
+screenshot "01b-canvas-scrolled"
+do "flow.scroll" to=left
+expect state left=false,right
+
 # The Data Table beside the canvas.
 click "Data Table"
 expect item "Last row"

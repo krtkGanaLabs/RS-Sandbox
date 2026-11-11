@@ -1,0 +1,25 @@
+# Code › Summary of a folder: what is in it (files with code, classes, functions), its sub-folders, its main classes,
+# the files with the most code and the last static run's findings under it, instead of "Could not read <folder>".
+# A sub-folder moves the tab there; a file still opens its own summary.
+#   RedSquirrelApp.exe --script tests\ui\folder.rsui --shots out\ui-shots-folder
+timeout 30
+wait 2
+do "code.open" path=ggml/src
+wait 2
+expect state folder_summary=true
+expect text "Sub-folders"
+expect text "Main classes"
+expect text "Files with the most code"
+expect text "Findings"
+expect no text "Could not read"
+screenshot "01-folder"
+
+click "ggml-cpu"
+wait 2
+expect state page=file=ggml/src/ggml-cpu
+expect state folder_summary=true
+screenshot "02-sub-folder"
+
+do "code.open" path=ggml/src/ggml-backend-reg.cpp
+wait 2
+expect state folder_summary=false
