@@ -465,3 +465,13 @@ TEST_F(BranchReplayTest, TheGuidedFlowAsksAtTheJudgmentsAndWaitsForApprovals)
 	EXPECT_EQ(Read("a.txt"), "one\ntwo mine\nthree\n");
 	EXPECT_EQ(GitIn("origin", { "branch", "--list", "feature-replay" }), "");
 }
+
+TEST_F(BranchReplayTest, WithoutASetupTheMainBranchIsFound)
+{
+	GitIn("origin", { "branch", "-m", "master", "main" });
+	Git({ "fetch", "-q", "--prune", "origin" });
+	Git({ "remote", "set-head", "origin", "--auto" });
+	const BranchReplay replay(Work());
+	EXPECT_EQ(replay.Setup().mainBranch, "main");
+	EXPECT_EQ(replay.Upstream(), "origin/main");
+}

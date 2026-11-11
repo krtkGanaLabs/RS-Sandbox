@@ -468,6 +468,21 @@ namespace redsquirrel
 		, setup(std::move(setup))
 	{
 		Load();
+		// Without a setup file the main branch is found: the remote's HEAD, else main, master or develop on the remote.
+		if (this->setup.source.empty() && !this->root.empty() && Value({ "rev-parse", "--verify", "--quiet", Upstream() + "^{commit}" }).empty())
+		{
+			std::vector<std::string> names;
+			const std::string remoteHead = Value({ "symbolic-ref", "--quiet", "--short", "refs/remotes/" + this->setup.remote + "/HEAD" });
+			if (remoteHead.rfind(this->setup.remote + "/", 0) == 0)
+				names.push_back(remoteHead.substr(this->setup.remote.size() + 1));
+			names.insert(names.end(), { "main", "master", "develop" });
+			for (const std::string& name : names)
+				if (BranchNameProblem(name).empty() && !Value({ "rev-parse", "--verify", "--quiet", this->setup.remote + "/" + name + "^{commit}" }).empty())
+				{
+					this->setup.mainBranch = name;
+					break;
+				}
+		}
 	}
 
 	ProcessResult BranchReplay::RunGit(const std::vector<std::string>& arguments, std::chrono::seconds timeout) const
