@@ -1,7 +1,10 @@
 #include "RedSquirrelAgentCommands.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 #include "RedSquirrelBranchReplay.h"
