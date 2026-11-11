@@ -1,6 +1,7 @@
 #include "RSCore.h"
 
 #include "RedSquirrelAppSettings.h"
+#include "RedSquirrelIndexVersion.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMigrations.h"
 #include "RedSquirrelPaths.h"
@@ -20,6 +21,7 @@ namespace redsquirrel
 		settings = newSettings;
 		auto opened = std::make_unique<Database>(settings.storage.databaseFile);
 		ApplyMigrations(opened->ForThisThread());
+		CheckIndexSchema(opened->ForThisThread());   // a new install picks up this index; only a real schema change rebuilds
 		database = std::move(opened);
 		repositories = std::make_unique<RepositoryStore>(*database);
 		workingSet = std::make_unique<WorkingSetStore>(*database);

@@ -34,7 +34,9 @@ namespace redsquirrel
 	class Resolver
 	{
 	public:
-		static constexpr const char* kVersion = "7";   // raise when the rules change, so stored graphs are resolved again
+		static constexpr const char* kVersion = "7";   // raise when the rules change; a full re-index picks them up
+		// Stored graphs from this version on are kept; raise it only when older links would be wrong.
+		static constexpr const char* kCompatibleVersion = "7";
 		// fileIdByPath must hold every file in the repository, so includes find their target.
 		// cancelled: asked between files; when it says yes the graph so far comes back and the caller drops it.
 		// progress: told the files done and the total about every 100 files, so a long link shows it moves.

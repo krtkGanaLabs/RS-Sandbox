@@ -445,6 +445,13 @@ CREATE TABLE IF NOT EXISTS library_files (
     PRIMARY KEY (repo_id, library, rel_path)
 ) WITHOUT ROWID;
 )sql" },
+			{ "0017_index_info.sql", R"sql(
+-- What the index as a whole was written with (index_schema), so a newer build reuses an older index it can read.
+CREATE TABLE IF NOT EXISTS index_info (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) WITHOUT ROWID;
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()
