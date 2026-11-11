@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,12 @@ namespace redsquirrel
 	// What the Git place reads from a repository. Every function here only reads, except DeleteBackupBranch, which deletes
 	// one local backup/ branch and nothing else (never a remote branch; nothing is ever pushed). git runs with argument
 	// lists, never a shell line. Every call blocks, so call it off the UI thread.
+
+	struct GitRemoteInfo
+	{
+		std::string name;   // origin
+		std::string url;    // without a user name, password or token
+	};
 
 	struct GitOverview
 	{
@@ -21,6 +28,8 @@ namespace redsquirrel
 		int behind = 0;               // and the other way round
 		std::vector<std::string> dirty;      // "M  src/a.cpp" lines of git status --porcelain (tracked and untracked)
 		std::vector<std::string> backups;    // local backup/* branches
+		std::vector<GitRemoteInfo> remotes;
+		std::string lastFetch;               // "3 min ago", from FETCH_HEAD; empty when never fetched
 		std::string error;
 	};
 	GitOverview ReadGitOverview(const std::filesystem::path& root);
@@ -58,6 +67,23 @@ namespace redsquirrel
 		bool backup = false;    // a local backup/* branch: the only kind the Git place may delete
 	};
 	std::vector<GitBranchRow> ReadGitBranches(const std::filesystem::path& root, std::string& error);
+
+	// A remote's address without what signs in: https://user:token@host/x -> https://host/x. scp-like ssh addresses
+	// (git@host:org/repo) keep their user, which is not a secret.
+	std::string StripCredentials(const std::string& url);
+
+	// git fetch <remote> through the person's own git and credential manager, never asking on a terminal. It only moves
+	// the remote's branches. Stopped when cancelled says so. message says plainly what went wrong.
+	struct GitFetchResult
+	{
+		bool ok = false;
+		bool cancelled = false;
+		std::string output;
+		std::string message;
+	};
+	GitFetchResult FetchRemote(const std::filesystem::path& root, const std::string& remote, const std::function<bool()>& cancelled = nullptr);
+	// What git's fetch output means for a person: "authentication needed: run a fetch once in your terminal", ...
+	std::string FetchProblem(const std::string& output);
 
 	// Deletes one local branch under backup/ (git branch -D). Refuses any other name, a name that starts with '-', the
 	// branch checked out and the backup of a replay that is under way. Empty when deleted, else why not.

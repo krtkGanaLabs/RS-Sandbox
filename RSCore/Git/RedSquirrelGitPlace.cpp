@@ -4,6 +4,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <sstream>
 
 #include "RedSquirrelBranchReplay.h"
@@ -121,6 +122,20 @@ namespace redsquirrel
 			overview.dirty.push_back(line);
 		for (const std::string& line : Lines(Git(root, { "for-each-ref", "--format=%(refname:short)", "refs/heads/backup/" }).text))
 			overview.backups.push_back(line);
+		for (const std::string& name : Lines(Git(root, { "remote" }).text))
+		{
+			const Output url = Git(root, { "remote", "get-url", "--", name });
+			overview.remotes.push_back({ name, url.ok ? StripCredentials(Trim(url.text)) : std::string() });
+		}
+		const std::string gitFolder = Trim(Git(root, { "rev-parse", "--absolute-git-dir" }).text);
+		std::error_code error;
+		const auto fetched = std::filesystem::last_write_time(std::filesystem::path(gitFolder) / "FETCH_HEAD", error);
+		if (!gitFolder.empty() && !error)
+		{
+			const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - fetched).count();
+			overview.lastFetch = seconds < 60 ? "just now" : seconds < 3600 ? std::to_string(seconds / 60) + " min ago"
+				: seconds < 86400 ? std::to_string(seconds / 3600) + " h ago" : std::to_string(seconds / 86400) + " days ago";
+		}
 		return overview;
 	}
 
@@ -206,6 +221,88 @@ namespace redsquirrel
 			rows.push_back(row);
 		}
 		return rows;
+	}
+
+	std::string StripCredentials(const std::string& url)
+	{
+		const std::size_t scheme = url.find("://");
+		if (scheme == std::string::npos)
+			return url;
+		const std::size_t hostStart = scheme + 3;
+		const std::size_t pathStart = url.find('/', hostStart);
+		const std::size_t at = url.rfind('@', pathStart == std::string::npos ? std::string::npos : pathStart);
+		if (at == std::string::npos || at < hostStart)
+			return url;
+		return (url.substr(0, hostStart) + url.substr(at + 1));
+	}
+
+	std::string FetchProblem(const std::string& output)
+	{
+		const std::string text = Lower(output);
+		for (const char* sign : { "authentication failed", "could not read username", "could not read password", "terminal prompts disabled",
+			"invalid username or password", "401", "403", "permission denied (publickey)" })
+			if (text.find(sign) != std::string::npos)
+				return "authentication needed: run a fetch once in your terminal, so your credential manager signs in";
+		for (const char* sign : { "could not resolve host", "unable to access", "connection timed out", "network is unreachable", "failed to connect" })
+			if (text.find(sign) != std::string::npos)
+				return "the server cannot be reached: check the network or the VPN";
+		if (text.find("does not appear to be a git repository") != std::string::npos || text.find("repository not found") != std::string::npos)
+			return "the remote's address does not lead to a repository: check it with git remote -v";
+		for (const std::string& line : Lines(output))
+			if (line.rfind("fatal:", 0) == 0 || line.rfind("error:", 0) == 0)
+				return line;
+		return "git fetch failed";
+	}
+
+	GitFetchResult FetchRemote(const std::filesystem::path& root, const std::string& remote, const std::function<bool()>& cancelled)
+	{
+		GitFetchResult result;
+		if (remote.empty() || remote.front() == '-' || !Git(root, { "remote", "get-url", "--", remote }).ok)
+		{
+			result.message = "No remote called " + remote;
+			return result;
+		}
+		// A child process, so a Stop in Activity ends it; no terminal prompt, the credential manager signs in as it always does.
+		ChildProcess child;
+		std::string error;
+		const std::vector<std::string> arguments = { "-c", "core.pager=", "-c", "credential.interactive=never", "-c", "core.askPass=",
+			"fetch", "--progress", remote };
+		if (!child.Start("git", arguments, root, error, true))
+		{
+			result.message = "git could not start: " + error;
+			return result;
+		}
+		const auto started = std::chrono::steady_clock::now();
+		while (true)
+		{
+			if (cancelled && cancelled())
+			{
+				child.Stop();
+				result.cancelled = true;
+				result.message = "Stopped";
+				return result;
+			}
+			if (std::chrono::steady_clock::now() - started > std::chrono::minutes(5))
+			{
+				child.Stop();
+				result.message = "git fetch took longer than 5 minutes and was stopped";
+				return result;
+			}
+			if (const std::optional<std::string> line = child.ReadLine(std::chrono::milliseconds(200)); line.has_value())
+			{
+				if (result.output.size() < 20000)
+					result.output += *line + "\n";
+				continue;
+			}
+			if (!child.Running())
+				break;
+		}
+		while (const std::optional<std::string> line = child.ReadLine(std::chrono::milliseconds(50)))
+			result.output += *line + "\n";
+		const std::string lower = Lower(result.output);
+		result.ok = lower.find("fatal:") == std::string::npos && lower.find("error:") == std::string::npos;
+		result.message = result.ok ? "Fetched " + remote : FetchProblem(result.output);
+		return result;
 	}
 
 	std::string DeleteBackupBranch(const std::filesystem::path& root, const std::string& name)

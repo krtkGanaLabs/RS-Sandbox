@@ -533,3 +533,32 @@ TEST_F(BranchReplayTest, TheGitPlaceReadsTheRepositoryAndDeletesOnlyLocalBackups
 	ASSERT_TRUE(replay.Backup("backup/live").ok);
 	EXPECT_NE(DeleteBackupBranch(Work(), "backup/live"), "");
 }
+
+TEST_F(BranchReplayTest, TheConnectionsShowTheRemoteWithoutSecretsAndFetchSaysWhatWentWrong)
+{
+	EXPECT_EQ(StripCredentials("https://user:secret-token@dev.azure.com/org/project/_git/repo"), "https://dev.azure.com/org/project/_git/repo");
+	EXPECT_EQ(StripCredentials("https://token@github.com/org/repo.git"), "https://github.com/org/repo.git");
+	EXPECT_EQ(StripCredentials("git@github.com:org/repo.git"), "git@github.com:org/repo.git");
+	EXPECT_EQ(StripCredentials("https://host/path/with@sign"), "https://host/path/with@sign");
+	EXPECT_NE(FetchProblem("fatal: Authentication failed for 'https://host/x'").find("authentication needed: run a fetch once in your terminal"), std::string::npos);
+	EXPECT_NE(FetchProblem("fatal: could not read Username for 'https://host': terminal prompts disabled").find("authentication needed"), std::string::npos);
+	EXPECT_NE(FetchProblem("fatal: unable to access 'https://x/': Could not resolve host: x").find("cannot be reached"), std::string::npos);
+
+	Git({ "remote", "set-url", "origin", (folder / "origin").string() });
+	const GitOverview before = ReadGitOverview(Work());
+	ASSERT_EQ(before.remotes.size(), 1u);
+	EXPECT_EQ(before.remotes[0].name, "origin");
+	CommitIn("origin", "c.txt", "c master\n", "feat(c): change c on master");
+	const GitFetchResult fetched = FetchRemote(Work(), "origin");
+	EXPECT_TRUE(fetched.ok) << fetched.output;
+	EXPECT_EQ(Git({ "rev-parse", "origin/master" }), GitIn("origin", { "rev-parse", "master" }));
+	EXPECT_FALSE(ReadGitOverview(Work()).lastFetch.empty());
+	EXPECT_FALSE(FetchRemote(Work(), "-origin").ok);
+	EXPECT_FALSE(FetchRemote(Work(), "nowhere").ok);
+	const GitFetchResult stopped = FetchRemote(Work(), "origin", [] { return true; });
+	EXPECT_TRUE(stopped.cancelled);
+	Git({ "remote", "add", "broken", (folder / "missing").string() });
+	const GitFetchResult broken = FetchRemote(Work(), "broken");
+	EXPECT_FALSE(broken.ok);
+	EXPECT_NE(broken.message.find("does not lead to a repository"), std::string::npos) << broken.output;
+}
