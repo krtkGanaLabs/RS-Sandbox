@@ -26,6 +26,14 @@ screenshot "02-pr-commit"
 click "Markdown"
 expect text "Saved"
 
+# A source's address comes from the repository's file: it opens only after a popup that shows it in full.
+click "Example process page"
+expect item "Open in the browser"
+expect text "https://wiki.example.invalid/process#commits"
+screenshot "02b-source-confirm"
+click "Cancel"
+expect no text "https://wiki.example.invalid/process#commits"
+
 # PR › My PRs › Checks: the code findings, the PR hygiene stack and the guideline checklist beside them.
 click "PR"
 click "My PRs"
