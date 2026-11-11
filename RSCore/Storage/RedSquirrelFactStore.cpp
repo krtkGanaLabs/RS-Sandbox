@@ -7,7 +7,7 @@ namespace redsquirrel
 		if (files.empty())
 			return;
 		Connection& connection = database.ForThisThread();
-		Transaction transaction(connection);
+		WriteParts parts(connection);
 		Statement upsert = connection.Prepare(
 			"INSERT INTO file_facts(file_id, repo_id, parser_version, facts) VALUES (?, ?, ?, ?) "
 			"ON CONFLICT(file_id) DO UPDATE SET parser_version = excluded.parser_version, facts = excluded.facts");
@@ -15,8 +15,9 @@ namespace redsquirrel
 		{
 			upsert.Bind(1, file.fileId).Bind(2, repositoryId).Bind(3, file.parserVersion).Bind(4, file.facts).Run();
 			upsert.Reset();
+			parts.Boundary();
 		}
-		transaction.Commit();
+		parts.Commit();
 	}
 
 	std::unordered_map<std::string, std::string> FactStore::ParserVersions(const std::string& repositoryId)

@@ -25,6 +25,7 @@ namespace redsquirrel
 		int symbolsWritten = 0;
 		int edgesWritten = 0;
 		std::string error;
+		int filesReused = 0;   // taken from the shared index or an imported pack instead of parsed (not stored)
 	};
 
 	class IndexRunStore

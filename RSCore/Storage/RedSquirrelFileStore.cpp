@@ -50,7 +50,7 @@ namespace redsquirrel
 	void FileStore::Save(const std::string& repositoryId, const std::vector<ScannedFile>& files)
 	{
 		Connection& connection = database.ForThisThread();
-		Transaction transaction(connection);
+		WriteParts parts(connection);   // short parts: a big scan never holds the write lock for long
 		Statement insert = connection.Prepare(
 			"INSERT INTO files(id, repo_id, rel_path, language, size_bytes, sha256, mtime_ns, parse_status) "
 			"VALUES (?, ?, ?, ?, ?, ?, ?, 'pending') "
@@ -63,8 +63,9 @@ namespace redsquirrel
 			insert.Bind(1, file.id).Bind(2, repositoryId).Bind(3, file.relPath).Bind(4, LanguageName(file.language))
 				.Bind(5, static_cast<std::int64_t>(file.sizeBytes)).Bind(6, file.sha256).Bind(7, file.mtimeNs).Run();
 			insert.Reset();
+			parts.Boundary();
 		}
-		transaction.Commit();
+		parts.Commit();
 	}
 
 	std::vector<std::string> FileStore::RemoveMissing(const std::string& repositoryId, const std::unordered_set<std::string>& presentIds)
@@ -78,14 +79,15 @@ namespace redsquirrel
 				gone.push_back(row.Text(0));
 		if (gone.empty())
 			return gone;
-		Transaction transaction(connection);
+		WriteParts parts(connection);
 		Statement remove = connection.Prepare("DELETE FROM files WHERE id = ?");
 		for (const std::string& id : gone)
 		{
 			remove.Bind(1, id).Run();
 			remove.Reset();
+			parts.Boundary();
 		}
-		transaction.Commit();
+		parts.Commit();
 		return gone;
 	}
 
@@ -95,7 +97,7 @@ namespace redsquirrel
 			return;
 		Connection& connection = database.ForThisThread();
 		const std::string stamp = NowUtc();
-		Transaction transaction(connection);
+		WriteParts parts(connection);
 		Statement update = connection.Prepare("UPDATE files SET parse_status = ?, parse_error = ?, indexed_at = ? WHERE id = ?");
 		for (const FileStatusUpdate& file : updates)
 		{
@@ -106,8 +108,9 @@ namespace redsquirrel
 				update.Bind(2, file.error);
 			update.Bind(3, stamp).Bind(4, file.fileId).Run();
 			update.Reset();
+			parts.Boundary();
 		}
-		transaction.Commit();
+		parts.Commit();
 	}
 
 	std::optional<FileRecord> FileStore::Get(const std::string& fileId)

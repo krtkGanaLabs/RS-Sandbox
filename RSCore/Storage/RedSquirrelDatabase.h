@@ -1,9 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -60,6 +62,8 @@ namespace redsquirrel
 	{
 	public:
 		explicit Connection(const std::filesystem::path& file);
+		// readOnly: an existing file opened as it is (no WAL switch, nothing written), e.g. a pack from a share.
+		Connection(const std::filesystem::path& file, bool readOnly);
 		~Connection();
 		Connection(const Connection&) = delete;
 		Connection& operator=(const Connection&) = delete;
@@ -86,6 +90,28 @@ namespace redsquirrel
 	private:
 		Connection& connection;
 		bool finished = false;
+	};
+
+	// A long write cut into short transactions, so the other writers (the chat, the settings, the Atlas) wait a moment
+	// instead of minutes. Call Boundary between two whole units (a file's rows): it commits once the open part has run
+	// past the budget and begins the next one. What is not committed rolls back when this goes out of scope.
+	class WriteParts
+	{
+	public:
+		explicit WriteParts(Connection& connection, std::chrono::milliseconds budget = std::chrono::milliseconds(150));
+		WriteParts(const WriteParts&) = delete;
+		WriteParts& operator=(const WriteParts&) = delete;
+
+		bool Boundary();   // true when it committed a part
+		void Commit();     // the last part
+		int Parts() const { return parts; }
+
+	private:
+		Connection& connection;
+		std::chrono::milliseconds budget;
+		std::optional<Transaction> transaction;
+		std::chrono::steady_clock::time_point partStarted;
+		int parts = 0;
 	};
 
 	// The database file with one connection per thread. WAL lets indexing write while the chat reads.

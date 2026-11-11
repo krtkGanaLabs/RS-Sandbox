@@ -2,12 +2,43 @@
 
 #include <sqlite3.h>
 
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <thread>
+#include <utility>
+
 #include "RedSquirrelPaths.h"
 
 namespace redsquirrel
 {
 	namespace
 	{
+		// When a connection of this process last waited for the write lock. A long write (WriteParts) looks at it between
+		// two units and lets the waiting one in first, so a small write never starves behind part after part.
+		std::atomic<std::int64_t> lastBusyTicks{ 0 };
+
+		std::int64_t Ticks()
+		{
+			return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+
+		bool SomeoneWaits()
+		{
+			return (Ticks() - lastBusyTicks.load() < 30);
+		}
+
+		// SQLite's busy timeout sleeps longer and longer (up to 100 ms a try) and so misses the short gaps between the
+		// parts of a long write; this one tries every 2 ms, for 10 s like before.
+		int RetrySoon(void*, int count)
+		{
+			lastBusyTicks = Ticks();
+			if (count >= 5000)
+				return 0;
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+			return 1;
+		}
+
 		std::string Message(sqlite3* connection, std::string_view context)
 		{
 			return std::string(context) + ": " + (connection ? sqlite3_errmsg(connection) : "out of memory");
@@ -125,11 +156,31 @@ namespace redsquirrel
 			sqlite3_close(handle);
 			throw DatabaseError(error);
 		}
+		// The busy handler first: switching to WAL can need a lock another connection holds for a moment.
+		sqlite3_busy_handler(handle, RetrySoon, nullptr);
 		Execute("PRAGMA journal_mode=WAL;"
 			"PRAGMA synchronous=NORMAL;"
 			"PRAGMA foreign_keys=ON;"
-			"PRAGMA busy_timeout=10000;"
 			"PRAGMA temp_store=MEMORY;");
+	}
+
+	Connection::Connection(const std::filesystem::path& file, bool readOnly)
+	{
+		if (!readOnly)
+		{
+			Connection opened(file);
+			std::swap(handle, opened.handle);
+			return;
+		}
+		if (sqlite3_open_v2(ToUtf8(file).c_str(), &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nullptr) != SQLITE_OK)
+		{
+			const std::string error = Message(handle, "Cannot open " + ToUtf8(file));
+			sqlite3_close(handle);
+			handle = nullptr;
+			throw DatabaseError(error);
+		}
+		sqlite3_busy_handler(handle, RetrySoon, nullptr);
+		Execute("PRAGMA query_only=ON;");
 	}
 
 	Connection::~Connection()
@@ -185,6 +236,42 @@ namespace redsquirrel
 		finished = true;
 	}
 
+	WriteParts::WriteParts(Connection& connection, std::chrono::milliseconds budget)
+		: connection(connection), budget(budget)
+	{
+		transaction.emplace(connection);
+		partStarted = std::chrono::steady_clock::now();
+	}
+
+	bool WriteParts::Boundary()
+	{
+		if (!transaction || (!SomeoneWaits() && std::chrono::steady_clock::now() - partStarted < budget))
+			return false;
+		transaction->Commit();
+		++parts;
+		transaction.reset();   // the lock goes here: a writer waiting for it gets its turn
+		// The part goes into the database file now, on this thread: otherwise the next small write (the chat, a
+		// setting, on the UI thread) would do it when the log passes SQLite's checkpoint size, and wait for it.
+		connection.Execute("PRAGMA wal_checkpoint(PASSIVE)");
+		// A writer that waited gets its turn before the next part: its busy handler retries every 2 ms.
+		if (SomeoneWaits())
+			std::this_thread::sleep_for(std::chrono::milliseconds(8));
+		transaction.emplace(connection);
+		partStarted = std::chrono::steady_clock::now();
+		return true;
+	}
+
+	void WriteParts::Commit()
+	{
+		if (!transaction)
+			return;
+		transaction->Commit();
+		++parts;
+		transaction.reset();
+		if (parts > 1)
+			connection.Execute("PRAGMA wal_checkpoint(PASSIVE)");   // a long write leaves no backlog for the next small one
+	}
+
 	Database::Database(std::filesystem::path file)
 		: file(std::move(file))
 	{
@@ -194,10 +281,19 @@ namespace redsquirrel
 
 	Connection& Database::ForThisThread()
 	{
+		const std::thread::id thread = std::this_thread::get_id();
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			const auto found = connections.find(thread);
+			if (found != connections.end())
+				return *found->second;
+		}
+		// Opened without the lock: opening can wait on the file, and every other thread asks this map for its connection.
+		auto opened = std::make_unique<Connection>(file);
 		std::lock_guard<std::mutex> lock(mutex);
-		std::unique_ptr<Connection>& connection = connections[std::this_thread::get_id()];
+		std::unique_ptr<Connection>& connection = connections[thread];
 		if (!connection)
-			connection = std::make_unique<Connection>(file);
+			connection = std::move(opened);
 		return *connection;
 	}
 }

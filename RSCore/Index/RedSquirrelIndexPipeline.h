@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "RedSquirrelIndexRunStore.h"
 #include "RedSquirrelParsedFile.h"
 #include "RedSquirrelRepositoryStore.h"
+#include "RedSquirrelSharedIndex.h"
 #include "RedSquirrelSettings.h"
 #include "RedSquirrelSymbolStore.h"
 
@@ -22,6 +24,9 @@ namespace redsquirrel
 	{
 		bool full = false;   // parse every file again, not only changed ones
 		int maxFiles = 0;    // 0: no limit
+		// Facts to start from (an imported pack), by path: a file whose content matches is taken, not parsed.
+		using SeedPointer = std::shared_ptr<const std::unordered_map<std::string, SharedFacts>>;
+		SeedPointer seed;
 	};
 
 	struct IndexProgress
@@ -32,6 +37,9 @@ namespace redsquirrel
 	};
 
 	using IndexProgressCallback = std::function<void(const IndexProgress&)>;
+
+	// What a stage is called where people read it (the Activity drawer, the repository panel): "Saving the links".
+	std::string IndexStageLabel(const std::string& stage);
 
 	// What one finished run changed, for the Atlas and the file lists to refresh only what moved. A symbol counts as
 	// changed when its signature or its length in lines differs; a symbol that only moved to another line did not change.
@@ -96,7 +104,8 @@ namespace redsquirrel
 			int failed = 0;
 		};
 
-		std::vector<ParsedFile> TakeFromSharedIndex(const std::filesystem::path& root, std::vector<const ScannedFile*>& targets) const;
+		std::vector<ParsedFile> TakeFromSharedIndex(const std::filesystem::path& root, std::vector<const ScannedFile*>& targets,
+			const std::unordered_map<std::string, SharedFacts>* seed) const;
 		ParseOutcome ParseAll(const std::filesystem::path& root, const std::vector<const ScannedFile*>& targets,
 			const IndexProgressCallback& progress, const std::atomic<bool>* cancel) const;
 		int SaveSymbols(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
@@ -109,7 +118,7 @@ namespace redsquirrel
 		int ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
 			const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
 			const std::function<void()>& saving = nullptr, const std::function<bool()>& cancelled = nullptr,
-			const std::function<void(int done, int total)>& linking = nullptr);
+			const std::function<void(int done, int total)>& linking = nullptr, const std::function<void(int done, int total)>& writing = nullptr);
 
 		IndexStores stores;
 		const IndexSettings& settings;

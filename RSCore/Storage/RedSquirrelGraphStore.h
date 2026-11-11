@@ -62,7 +62,8 @@ namespace redsquirrel
 		// whose links point into it, instead of comparing every row of a large repository.
 		SyncCounts SyncGraph(const std::string& repositoryId, const std::vector<GraphEdge>& edges,
 			const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion,
-			const std::function<bool()>& cancelled = nullptr);   // asked per file; yes keeps the parts written, the next run carries on
+			const std::function<bool()>& cancelled = nullptr,   // asked per file; yes keeps the parts written, the next run carries on
+			const std::function<void(int done, int total)>& progress = nullptr);   // files written so far, after each part
 		// The resolver version the stored graph was made with; empty before the first graph.
 		std::string ResolverVersion(const std::string& repositoryId);
 		int EdgeCount(const std::string& repositoryId, const std::string& type = "");

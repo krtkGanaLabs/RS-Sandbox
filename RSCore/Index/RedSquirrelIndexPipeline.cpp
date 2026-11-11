@@ -14,6 +14,7 @@
 #include "RedSquirrelDocumentSplitter.h"
 #include "RedSquirrelFactsCodec.h"
 #include "RedSquirrelIds.h"
+#include "RedSquirrelIndexVersion.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelResolver.h"
@@ -89,6 +90,25 @@ namespace redsquirrel
 		}
 	}
 
+	std::string IndexStageLabel(const std::string& stage)
+	{
+		if (stage == "queued")
+			return "Waiting to start";
+		if (stage == "scanning")
+			return "Looking for files";
+		if (stage == "parsing")
+			return "Parsing";
+		if (stage == "documents")
+			return "Reading documents";
+		if (stage == "resolving")
+			return "Linking calls";
+		if (stage == "graph")
+			return "Saving the links";
+		if (stage == "completed")
+			return "Saving";
+		return stage;
+	}
+
 	IndexRun IndexPipeline::Run(const RepositoryRecord& repository, const IndexOptions& options,
 		const IndexProgressCallback& progress, const std::atomic<bool>* cancel)
 	{
@@ -139,7 +159,7 @@ namespace redsquirrel
 				{
 					codeFiles.push_back(&file);
 					const auto version = factVersions.find(file.id);
-					if (changed || version == factVersions.end() || version->second != CppParser::kVersion)
+					if (changed || version == factVersions.end() || !ParserVersionAccepted(version->second))
 						codeTargets.push_back(&file);
 				}
 				else if (IsDocument(file.language) && changed)
@@ -176,8 +196,9 @@ namespace redsquirrel
 
 			// A newer resolver makes different links from the same facts, so it resolves again once.
 			const bool graphChanged = options.full || !codeTargets.empty() || !removed.empty() ||
-				stores.graph.ResolverVersion(repository.id) != Resolver::kVersion;
-			std::vector<ParsedFile> shared = TakeFromSharedIndex(root, codeTargets);
+				!ResolverVersionAccepted(stores.graph.ResolverVersion(repository.id));
+			std::vector<ParsedFile> shared = TakeFromSharedIndex(root, codeTargets, options.seed.get());
+			run.filesReused = static_cast<int>(shared.size());
 
 			setStatus(IndexStatus::Parsing);
 			ParseOutcome outcome = ParseAll(root, codeTargets, progress, cancel);
@@ -222,6 +243,12 @@ namespace redsquirrel
 						// How far linking has come, about every 100 files; not logged, the log keeps the phase times.
 						if (progress)
 							progress({ "resolving", done, total });
+					},
+					[&](int done, int total)
+					{
+						// How many files' links are written, after each short part.
+						if (progress)
+							progress({ "graph", done, total });
 					});
 				checkCancel();   // Stop during linking or saving: nothing half-written stays
 			}
@@ -262,31 +289,37 @@ namespace redsquirrel
 
 	// Takes the targets whose content matches the shared index out of the list and returns their facts.
 	std::vector<ParsedFile> IndexPipeline::TakeFromSharedIndex(const std::filesystem::path& root,
-		std::vector<const ScannedFile*>& targets) const
+		std::vector<const ScannedFile*>& targets, const std::unordered_map<std::string, SharedFacts>* seed) const
 	{
 		std::vector<ParsedFile> taken;
-		if (!settings.useSharedIndex || targets.empty())
+		if (targets.empty() || (!settings.useSharedIndex && seed == nullptr))
 			return taken;
-		const std::unordered_map<std::string, SharedFacts> shared = LoadSharedIndex(root / FromUtf8(settings.sharedIndexFolder));
-		if (shared.empty())
+		const std::unordered_map<std::string, SharedFacts> shared = settings.useSharedIndex
+			? LoadSharedIndex(root / FromUtf8(settings.sharedIndexFolder)) : std::unordered_map<std::string, SharedFacts>();
+		if (shared.empty() && (seed == nullptr || seed->empty()))
 			return taken;
+		// A file is taken when its content is the one the facts were made from, by a parser whose results still fit.
+		const auto take = [](const std::unordered_map<std::string, SharedFacts>& from, const ScannedFile& file, ParsedFile& parsed)
+		{
+			const auto found = from.find(file.relPath);
+			return (found != from.end() && found->second.sha256 == file.sha256 && ParserVersionAccepted(found->second.parserVersion) &&
+				DecodeFacts(found->second.facts, parsed));
+		};
 		std::vector<const ScannedFile*> remaining;
 		for (const ScannedFile* file : targets)
 		{
-			const auto found = shared.find(file->relPath);
 			ParsedFile parsed;
 			parsed.relPath = file->relPath;
 			parsed.language = file->language;
 			parsed.backend = CppParser::kBackend;
 			parsed.parserVersion = CppParser::kVersion;
-			if (found != shared.end() && found->second.sha256 == file->sha256 && found->second.parserVersion == CppParser::kVersion &&
-				DecodeFacts(found->second.facts, parsed))
+			if ((seed != nullptr && take(*seed, *file, parsed)) || take(shared, *file, parsed))
 				taken.push_back(std::move(parsed));
 			else
 				remaining.push_back(file);
 		}
-		Log(LogLevel::Info, "Shared index: " + std::to_string(taken.size()) + " files taken, " + std::to_string(remaining.size()) +
-			" to parse");
+		Log(LogLevel::Info, std::string(seed != nullptr ? "Pack" : "Shared index") + ": " + std::to_string(taken.size()) + " files taken, " +
+			std::to_string(remaining.size()) + " to parse");
 		targets = std::move(remaining);
 		return taken;
 	}
@@ -427,7 +460,8 @@ namespace redsquirrel
 
 	int IndexPipeline::ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
 		const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
-		const std::function<void()>& saving, const std::function<bool()>& cancelled, const std::function<void(int done, int total)>& linking)
+		const std::function<void()>& saving, const std::function<bool()>& cancelled, const std::function<void(int done, int total)>& linking,
+		const std::function<void(int done, int total)>& writing)
 	{
 		const auto started = std::chrono::steady_clock::now();
 		const auto seconds = [&started] { return (std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()).substr(0, 6)); };
@@ -468,7 +502,8 @@ namespace redsquirrel
 		if (saving)
 			saving();
 		SyncCounts references;
-		const SyncCounts edges = stores.graph.SyncGraph(repositoryId, graph.edges, graph.references, references, Resolver::kVersion, cancelled);
+		const SyncCounts edges = stores.graph.SyncGraph(repositoryId, graph.edges, graph.references, references, Resolver::kVersion, cancelled,
+			writing);
 		Log(LogLevel::Info, "Graph: " + std::to_string(edges.total) + " edges (" + std::to_string(edges.changed) + " rewritten), " +
 			std::to_string(references.total) + " references (" + std::to_string(references.changed) + " rewritten), " +
 			std::to_string(graph.unresolvedCalls) + " calls outside the repository, after " + seconds() + " s");

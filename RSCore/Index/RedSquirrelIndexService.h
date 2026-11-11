@@ -1,45 +1,56 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
 #include <unordered_map>
+#include <vector>
 
 #include "RedSquirrelAtlas.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelIndexWatcher.h"
 #include "RedSquirrelProfile.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
 	struct IndexState
 	{
-		bool running = false;
+		bool running = false;     // queued or running
+		bool queued = false;      // waiting for the run of another repository
 		IndexProgress progress;
 		std::optional<IndexRun> lastRun;
 		int fileChanges = 0;      // counters the UI compares to know what to reload
 		int projectChanges = 0;
 	};
 
-	// Runs index runs in the background, one at a time per repository, keeps the watcher and the
-	// atlas of each repository, and refreshes the profile after every run. Any thread.
+	// Runs index runs on the TaskHub, one repository at a time (the others wait in order), keeps the watcher and the
+	// atlas of each repository, and refreshes the profile after every run. Any thread. Snapshot never touches the
+	// database, so the UI can read it every frame while a run writes.
 	class IndexService
 	{
 	public:
 		IndexService(Database& database, RepositoryStore& repositories, const IndexStores& stores, ProfileStore& profiles,
-			const IndexSettings& settings);
+			const IndexSettings& settings, TaskHub& hub = TaskHub::Instance());
 		~IndexService();
 		IndexService(const IndexService&) = delete;
 		IndexService& operator=(const IndexService&) = delete;
 
 		bool Start(const std::string& repositoryId, bool full = false);   // false while one runs or when unknown
+		// The same, starting from facts (an imported pack): files whose content matches are taken, the others parsed.
+		using SeedFacts = std::shared_ptr<const std::unordered_map<std::string, SharedFacts>>;
+		bool StartFrom(const std::string& repositoryId, SeedFacts seed);
+		// "Update all": each in turn, after what already runs; the ids already queued or running are left as they are.
+		int StartAll(const std::vector<std::string>& repositoryIds, bool full = false);   // how many were queued
 		void Cancel(const std::string& repositoryId);
-		IndexState State(const std::string& repositoryId);
+		IndexState State(const std::string& repositoryId);      // may read the last run from the database
+		IndexState Snapshot(const std::string& repositoryId);   // memory only: for the UI, every frame
 		void Watch(const std::string& repositoryId);   // reindex changes in the background from now on
 		std::shared_ptr<const Atlas> AtlasOf(const std::string& repositoryId);
 		void StopAll();
@@ -54,14 +65,22 @@ namespace redsquirrel
 		struct Repository
 		{
 			IndexState state;
-			std::atomic<bool> cancel{ false };
-			std::jthread run;
+			bool full = false;
+			IndexOptions::SeedPointer seed;
+			std::string name;          // for the task's title
+			TaskId task = 0;           // the hub's task while submitted
+			bool turnOpen = false;     // submitted and the hub has not let go of it yet
+			bool cancelAsked = false;  // Stop was asked for this turn
 			std::unique_ptr<IndexWatcher> watcher;
 			std::shared_ptr<const Atlas> atlas;
 		};
+		struct Ticket;   // ends a submitted run's turn however the hub lets go of it (ran, dropped, stopped)
 
 		Repository& Entry(const std::string& repositoryId);   // under the mutex
-		void RunIndex(const std::string& repositoryId, const RepositoryRecord& repository, bool full);
+		bool QueueLocked(const std::string& repositoryId, const std::string& name, bool full, SeedFacts seed = nullptr);   // under the mutex
+		void SubmitNext();   // without the mutex: the hub may drop a job (and end its turn) inside Submit
+		void TurnEnded(const std::string& repositoryId, bool ran);
+		void RunIndex(const std::string& repositoryId, bool full, SeedFacts seed, const TaskContext& context);
 
 		Database& database;
 		RepositoryStore& repositories;
@@ -79,7 +98,13 @@ namespace redsquirrel
 		};
 		std::map<int, std::shared_ptr<Subscriber>> subscribers;
 		int nextSubscription = 1;
+		TaskHub& hub;
 		std::mutex mutex;
 		std::unordered_map<std::string, std::unique_ptr<Repository>> entries;
+		std::deque<std::string> waiting;   // queued repositories, in order
+		bool submitted = false;            // a run is on the hub (queued there or running)
+		int outstanding = 0;               // tickets alive; StopAll waits for none
+		bool stopping = false;
+		std::condition_variable turnEnded;
 	};
 }

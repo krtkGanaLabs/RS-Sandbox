@@ -72,6 +72,8 @@ namespace redsquirrel
 	public:
 		TaskId Id() const { return id; }
 		bool Cancelled() const { return (flag != nullptr && flag->load()); }
+		// The flag Cancel sets, for work that looks at a plain flag (the index pipeline); null outside a task.
+		const std::atomic<bool>* CancelFlag() const { return flag.get(); }
 		bool ShouldPause() const;
 		// Blocks while the hub is paused; false when the task was cancelled meanwhile.
 		bool WaitWhilePaused() const;

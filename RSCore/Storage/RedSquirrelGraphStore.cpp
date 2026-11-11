@@ -237,7 +237,7 @@ namespace redsquirrel
 
 	SyncCounts GraphStore::SyncGraph(const std::string& repositoryId, const std::vector<GraphEdge>& edges,
 		const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion,
-		const std::function<bool()>& cancelled)
+		const std::function<bool()>& cancelled, const std::function<void(int done, int total)>& progress)
 	{
 		struct Group
 		{
@@ -271,31 +271,10 @@ namespace redsquirrel
 
 		SyncCounts edgeCounts;
 		referenceCounts = {};
-		std::vector<std::string> rebuild;   // index definitions to create again after a bulk load
-		// The indexes come back however this ends (done, Stop, an error), after the open part is rolled back.
-		struct RebuildIndexes
-		{
-			Connection& connection;
-			std::vector<std::string>& definitions;
-			~RebuildIndexes()
-			{
-				for (std::string definition : definitions)
-					try
-					{
-						for (const char* create : { "CREATE INDEX ", "CREATE UNIQUE INDEX " })
-							if (definition.rfind(create, 0) == 0)
-								definition.insert(std::char_traits<char>::length(create), "IF NOT EXISTS ");
-						connection.Execute(definition);
-					}
-					catch (const DatabaseError& problem)
-					{
-						Log(LogLevel::Error, std::string("Graph: an index was not rebuilt: ") + problem.what());
-					}
-			}
-		} rebuildIndexes{ connection, rebuild };
-		// Written in parts of about 50,000 rows, each its own transaction: the chat and the Atlas write between
-		// the parts instead of waiting for one long write. A run stopped half way keeps the parts written, and
-		// their fingerprints let the next run carry on from there.
+		// Written in short parts at file boundaries, each its own transaction: the chat, the settings and the Atlas
+		// write between the parts instead of waiting for one long write, and readers keep every index all along (WAL
+		// readers see the last committed part, never a table without its indexes). A run stopped half way keeps the
+		// parts written, and their fingerprints let the next run carry on from there.
 		// A large page cache for this write only: the edge and reference tables with their unique keys are far
 		// bigger than SQLite's default 2 MB, and a cache that holds them saves most of the disk reads.
 		connection.Execute("PRAGMA cache_size=-262144");
@@ -307,26 +286,12 @@ namespace redsquirrel
 				try { connection.Execute("PRAGMA cache_size=-2000"); } catch (const DatabaseError&) {}
 			}
 		} defaultCache{ connection };
-		constexpr int kRowsPerPart = 50000;
-		int rowsInPart = 0;
-		std::optional<Transaction> transaction;
-		transaction.emplace(connection);
+		WriteParts parts(connection);
 		if (stored.empty())
 		{
-			// The first run, or rows from before files were remembered: replace everything once. Loading without
-			// the indexes and building them once at the end is several times faster than keeping them up to date.
+			// The first run, or rows from before files were remembered: what this repository had goes once.
 			connection.Prepare("DELETE FROM graph_edges WHERE repo_id = ?").Bind(1, repositoryId).Run();
 			connection.Prepare("DELETE FROM symbol_references WHERE repo_id = ?").Bind(1, repositoryId).Run();
-			std::vector<std::string> names;
-			Statement indexes = connection.Prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL "
-				"AND tbl_name IN ('graph_edges', 'symbol_references')");
-			while (indexes.Step())
-			{
-				names.push_back(indexes.Text(0));
-				rebuild.push_back(indexes.Text(1));
-			}
-			for (const std::string& name : names)
-				connection.Execute("DROP INDEX \"" + name + "\"");
 		}
 		Statement insertEdge = connection.Prepare(
 			"INSERT INTO graph_edges(repo_id, type, src_id, dst_id, line, confidence, resolution, access, file_id) "
@@ -347,10 +312,12 @@ namespace redsquirrel
 		Statement saveHash = connection.Prepare(
 			"INSERT INTO graph_file_hashes(repo_id, file_id, edges_hash, references_hash) VALUES (?, ?, ?, ?) "
 			"ON CONFLICT(repo_id, file_id) DO UPDATE SET edges_hash = excluded.edges_hash, references_hash = excluded.references_hash");
+		const int groupsTotal = static_cast<int>(groups.size());
+		int groupsDone = 0;
 		for (const auto& [fileId, group] : groups)
 		{
 			if (cancelled && cancelled())
-				return edgeCounts;   // Stop: the transaction rolls back, the stored graph stays as it was
+				return edgeCounts;   // Stop: the open part rolls back; the parts written stay with their fingerprints
 			const std::string edgesHash = group.edges.Text();
 			const std::string referencesHash = group.references.Text();
 			const auto before = stored.find(fileId);
@@ -392,16 +359,12 @@ namespace redsquirrel
 			{
 				saveHash.Bind(1, repositoryId).Bind(2, fileId).Bind(3, edgesHash).Bind(4, referencesHash).Run();
 				saveHash.Reset();
-				rowsInPart += static_cast<int>((edgesSame ? 0 : group.edgeRows.size()) + (referencesSame ? 0 : group.referenceRows.size()));
 			}
 			if (before != stored.end())
 				stored.erase(before);
-			if (rowsInPart >= kRowsPerPart)
-			{
-				transaction->Commit();
-				transaction.emplace(connection);
-				rowsInPart = 0;
-			}
+			++groupsDone;
+			if (parts.Boundary() && progress)
+				progress(groupsDone, groupsTotal);
 		}
 		Statement dropHash = connection.Prepare("DELETE FROM graph_file_hashes WHERE repo_id = ? AND file_id = ?");
 		for (const auto& [fileId, hashes] : stored)   // files that produce nothing any more
@@ -410,12 +373,14 @@ namespace redsquirrel
 			forFile(dropReferences, fileId);
 			forFile(dropHash, fileId);
 			++edgeCounts.removed;
+			parts.Boundary();
 		}
 		saveHash.Bind(1, repositoryId).Bind(2, kResolverRow).Bind(3, resolverVersion).Bind(4, "").Run();
 		saveHash.Reset();
-		transaction->Commit();
-		transaction.reset();
-		Log(LogLevel::Info, "Graph: links written; building the indexes again");
+		parts.Commit();
+		if (progress)
+			progress(groupsTotal, groupsTotal);
+		Log(LogLevel::Info, "Graph: links written in " + std::to_string(parts.Parts()) + " parts");
 		edgeCounts.total = static_cast<int>(edges.size());
 		referenceCounts.total = static_cast<int>(references.size());
 		return edgeCounts;

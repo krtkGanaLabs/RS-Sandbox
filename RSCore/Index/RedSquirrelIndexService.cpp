@@ -1,14 +1,31 @@
 #include "RedSquirrelIndexService.h"
 
+#include <algorithm>
+
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
+	// Lives in the hub's job: when the hub lets go of the job (after it ran, or dropped before it started because it
+	// was cancelled or the hub stops), the repository's turn ends and the next one waiting is submitted.
+	struct IndexService::Ticket
+	{
+		IndexService* service = nullptr;
+		std::string repositoryId;
+		bool ran = false;
+
+		~Ticket()
+		{
+			if (service != nullptr)
+				service->TurnEnded(repositoryId, ran);
+		}
+	};
+
 	IndexService::IndexService(Database& database, RepositoryStore& repositories, const IndexStores& stores,
-		ProfileStore& profiles, const IndexSettings& settings)
-		: database(database), repositories(repositories), stores(stores), profiles(profiles), settings(settings)
+		ProfileStore& profiles, const IndexSettings& settings, TaskHub& hub)
+		: database(database), repositories(repositories), stores(stores), profiles(profiles), settings(settings), hub(hub)
 	{
 	}
 
@@ -25,82 +42,190 @@ namespace redsquirrel
 		return *entry;
 	}
 
+	bool IndexService::QueueLocked(const std::string& repositoryId, const std::string& name, bool full, SeedFacts seed)
+	{
+		Repository& entry = Entry(repositoryId);
+		if (entry.state.running)
+			return false;
+		entry.state.running = true;
+		entry.state.queued = true;
+		entry.state.progress = { "queued", 0, 0 };
+		entry.full = full;
+		entry.seed = std::move(seed);
+		entry.name = name;
+		entry.cancelAsked = false;
+		waiting.push_back(repositoryId);
+		return true;
+	}
+
 	bool IndexService::Start(const std::string& repositoryId, bool full)
 	{
 		const std::optional<RepositoryRecord> repository = repositories.Get(repositoryId);
 		if (!repository)
 			return false;
-		std::lock_guard<std::mutex> lock(mutex);
-		Repository& entry = Entry(repositoryId);
-		if (entry.state.running)
-			return false;
-		if (entry.run.joinable())
-			entry.run.join();   // the previous run has finished; reap its thread
-		entry.state.running = true;
-		entry.state.progress = { "queued", 0, 0 };
-		entry.cancel = false;
-		entry.run = std::jthread([this, repositoryId, record = *repository, full] { RunIndex(repositoryId, record, full); });
-		return true;
-	}
-
-	void IndexService::RunIndex(const std::string& repositoryId, const RepositoryRecord& repository, bool full)
-	{
-		Repository* entry = nullptr;
+		bool queued = false;
 		{
 			std::lock_guard<std::mutex> lock(mutex);
-			entry = &Entry(repositoryId);
+			queued = QueueLocked(repositoryId, repository->name, full);
 		}
-		IndexPipeline pipeline(stores, settings);
-		std::optional<IndexChange> pending;   // handed out once the state and the Atlas cache are current
-		pipeline.SetChangeHandler([&pending](const IndexChange& change) { pending = change; });
-		IndexRun run;
-		// Listed in the Activity drawer. Parsing keeps its own threads; the task only shows progress and stops the run.
-		// The cancel function sets the flag directly: it must not take the service's lock, the task ends under it.
-		TaskHub& hub = TaskHub::Instance();
-		std::atomic<bool>* cancelFlag = &entry->cancel;
-		ScopedTask task(hub, "Index " + repository.name, TaskKind::Index, [cancelFlag] { *cancelFlag = true; });
-		try
+		if (queued)
+			SubmitNext();
+		return queued;
+	}
+
+	bool IndexService::StartFrom(const std::string& repositoryId, SeedFacts seed)
+	{
+		const std::optional<RepositoryRecord> repository = repositories.Get(repositoryId);
+		if (!repository)
+			return false;
+		bool queued = false;
 		{
-			if (hub.ShouldPause())
+			std::lock_guard<std::mutex> lock(mutex);
+			queued = QueueLocked(repositoryId, repository->name, false, std::move(seed));
+		}
+		if (queued)
+			SubmitNext();
+		return queued;
+	}
+
+	int IndexService::StartAll(const std::vector<std::string>& repositoryIds, bool full)
+	{
+		std::vector<RepositoryRecord> known;
+		for (const std::string& id : repositoryIds)
+			if (const std::optional<RepositoryRecord> repository = repositories.Get(id))
+				known.push_back(*repository);
+		int queued = 0;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			for (const RepositoryRecord& repository : known)
+				if (QueueLocked(repository.id, repository.name, full))
+					++queued;
+		}
+		if (queued > 0)
+			SubmitNext();
+		return queued;
+	}
+
+	void IndexService::SubmitNext()
+	{
+		std::string repositoryId;
+		std::string name;
+		bool full = false;
+		SeedFacts seed;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (stopping || submitted || waiting.empty())
+				return;
+			repositoryId = waiting.front();
+			waiting.pop_front();
+			Repository& entry = Entry(repositoryId);
+			entry.state.queued = false;
+			entry.turnOpen = true;
+			name = entry.name;
+			full = entry.full;
+			seed = std::move(entry.seed);
+			submitted = true;
+			++outstanding;
+		}
+		auto ticket = std::make_shared<Ticket>();
+		ticket->service = this;
+		ticket->repositoryId = repositoryId;
+		const TaskId task = hub.Submit("Index " + name, TaskKind::Index, [this, ticket, repositoryId, full, seed](TaskContext& context)
+		{
+			ticket->ran = true;
+			RunIndex(repositoryId, full, seed, context);
+		});
+		bool cancelNow = false;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			Repository& entry = Entry(repositoryId);
+			if (entry.turnOpen)
 			{
-				hub.Update(task.Id(), 0, 0, "Waiting: background work is held");
-				hub.WaitWhilePaused(&entry->cancel);
+				entry.task = task;
+				cancelNow = entry.cancelAsked;   // Stop came before the task had an id
 			}
-			run = pipeline.Run(repository, { full, 0 }, [&](const IndexProgress& progress)
+		}
+		if (cancelNow)
+			hub.Cancel(task);
+	}
+
+	void IndexService::TurnEnded(const std::string& repositoryId, bool ran)
+	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			Repository& entry = Entry(repositoryId);
+			entry.task = 0;
+			entry.turnOpen = false;
+			if (!ran)
 			{
-				hub.Update(task.Id(), progress.done, progress.total, progress.stage);
-				std::lock_guard<std::mutex> lock(mutex);
-				entry->state.progress = progress;
-			}, &entry->cancel);
+				// Dropped before it started (Stop on a held queue, or the hub going away): nothing ran, nothing changed.
+				entry.state.running = false;
+				entry.state.progress = { "cancelled", 0, 0 };
+			}
+			submitted = false;
 		}
-		catch (const std::exception& error)
+		SubmitNext();
 		{
-			// Whatever went wrong, the run is over: "running" must not stay set, or the UI waits forever.
+			std::lock_guard<std::mutex> lock(mutex);
+			--outstanding;
+		}
+		turnEnded.notify_all();
+	}
+
+	void IndexService::RunIndex(const std::string& repositoryId, bool full, SeedFacts seed, const TaskContext& context)
+	{
+		IndexRun run;
+		const std::optional<RepositoryRecord> repository = repositories.Get(repositoryId);
+		std::optional<IndexChange> pending;   // handed out once the state and the Atlas cache are current
+		if (!repository)
+		{
 			run.status = IndexStatus::Failed;
-			run.error = error.what();
-			Log(LogLevel::Error, "Indexing " + repository.name + " stopped: " + run.error);
+			run.error = "The repository is no longer known";
 		}
-		if (run.status == IndexStatus::Completed)
+		else
 		{
+			IndexPipeline pipeline(stores, settings);
+			pipeline.SetChangeHandler([&pending](const IndexChange& change) { pending = change; });
 			try
 			{
-				repositories.MarkIndexed(repositoryId);
-				profiles.Save(repositoryId, BuildProfile(database.ForThisThread(), repositoryId, FromUtf8(repository.rootPath)));
+				// The phase and its count go to the Activity drawer and to the state the UI reads; nothing waits on the UI.
+				run = pipeline.Run(*repository, { full, 0, std::move(seed) }, [&](const IndexProgress& progress)
+				{
+					context.Progress(progress.done, progress.total, IndexStageLabel(progress.stage));
+					std::lock_guard<std::mutex> lock(mutex);
+					Entry(repositoryId).state.progress = progress;
+				}, context.CancelFlag());
 			}
 			catch (const std::exception& error)
 			{
-				Log(LogLevel::Warning, std::string("Refreshing the repository profile failed; the index is fine: ") + error.what());
+				// Whatever went wrong, the run is over: "running" must not stay set, or the UI waits forever.
+				run.status = IndexStatus::Failed;
+				run.error = error.what();
+				Log(LogLevel::Error, "Indexing " + repository->name + " stopped: " + run.error);
+			}
+			if (run.status == IndexStatus::Completed)
+			{
+				try
+				{
+					repositories.MarkIndexed(repositoryId);
+					profiles.Save(repositoryId, BuildProfile(database.ForThisThread(), repositoryId, FromUtf8(repository->rootPath)));
+				}
+				catch (const std::exception& error)
+				{
+					Log(LogLevel::Warning, std::string("Refreshing the repository profile failed; the index is fine: ") + error.what());
+				}
 			}
 		}
-		if (run.status == IndexStatus::Cancelled)
-			task.End(TaskState::Cancelled);
-		else if (run.status == IndexStatus::Failed)
-			task.End(TaskState::Failed, run.error);
+		if (run.status == IndexStatus::Failed)
+			context.Fail(run.error);
 		{
 			std::lock_guard<std::mutex> lock(mutex);
-			entry->state.running = false;
-			entry->state.lastRun = run;
-			entry->atlas.reset();   // built again on the next request
+			Repository& entry = Entry(repositoryId);
+			entry.state.running = false;
+			entry.state.queued = false;
+			entry.state.progress = { run.status == IndexStatus::Completed ? "completed" : IndexStatusName(run.status), run.filesParsed, run.filesTotal };
+			entry.state.lastRun = run;
+			entry.atlas.reset();   // built again on the next request; until then readers keep the last one
 		}
 		if (pending)
 			Publish(*pending);
@@ -148,18 +273,50 @@ namespace redsquirrel
 
 	void IndexService::Cancel(const std::string& repositoryId)
 	{
+		TaskId task = 0;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			const auto found = entries.find(repositoryId);
+			if (found == entries.end())
+				return;
+			Repository& entry = *found->second;
+			if (entry.state.queued)
+			{
+				// Still waiting for another repository's run: it leaves the line and never starts.
+				waiting.erase(std::remove(waiting.begin(), waiting.end(), repositoryId), waiting.end());
+				entry.state.queued = false;
+				entry.state.running = false;
+				entry.state.progress = { "cancelled", 0, 0 };
+				return;
+			}
+			entry.cancelAsked = true;
+			task = entry.task;
+		}
+		if (task != 0)
+			hub.Cancel(task);   // the hub's flag is the one the pipeline looks at
+	}
+
+	IndexState IndexService::Snapshot(const std::string& repositoryId)
+	{
 		std::lock_guard<std::mutex> lock(mutex);
 		const auto found = entries.find(repositoryId);
-		if (found != entries.end())
-			found->second->cancel = true;
+		return (found == entries.end() ? IndexState() : found->second->state);
 	}
 
 	IndexState IndexService::State(const std::string& repositoryId)
 	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			Repository& entry = Entry(repositoryId);
+			if (entry.state.lastRun || entry.state.running)
+				return entry.state;
+		}
+		// The last run from before this start, read without the lock: a run's progress must never wait on a read.
+		std::optional<IndexRun> latest = stores.runs.Latest(repositoryId);
 		std::lock_guard<std::mutex> lock(mutex);
 		Repository& entry = Entry(repositoryId);
 		if (!entry.state.lastRun && !entry.state.running)
-			entry.state.lastRun = stores.runs.Latest(repositoryId);
+			entry.state.lastRun = std::move(latest);
 		return entry.state;
 	}
 
@@ -208,23 +365,40 @@ namespace redsquirrel
 
 	void IndexService::StopAll()
 	{
-		// Watchers first, so no new run starts; then cancel and wait for the runs. The joins happen
-		// outside the lock, because a finishing run takes it to report its result.
-		std::vector<Repository*> all;
+		// Watchers first, so no new run starts; then the waiting line goes, the runs on the hub are cancelled, and this
+		// waits until the hub has let go of each (a run takes the lock to report its result, so no lock is held here).
+		std::vector<IndexWatcher*> watchers;
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			for (auto& [id, entry] : entries)
-				all.push_back(entry.get());
+				if (entry->watcher)
+					watchers.push_back(entry->watcher.get());
 		}
-		for (Repository* entry : all)
-			if (entry->watcher)
-				entry->watcher->Stop();
-		for (Repository* entry : all)
-			entry->cancel = true;
-		for (Repository* entry : all)
-			if (entry->run.joinable())
-				entry->run.join();
-		std::lock_guard<std::mutex> lock(mutex);
+		for (IndexWatcher* watcher : watchers)
+			watcher->Stop();
+		std::vector<TaskId> tasks;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			stopping = true;
+			for (const std::string& id : waiting)
+			{
+				Repository& entry = Entry(id);
+				entry.state.queued = false;
+				entry.state.running = false;
+			}
+			waiting.clear();
+			for (auto& [id, entry] : entries)
+			{
+				entry->cancelAsked = true;
+				if (entry->task != 0)
+					tasks.push_back(entry->task);
+			}
+		}
+		for (const TaskId task : tasks)
+			hub.Cancel(task);
+		std::unique_lock<std::mutex> lock(mutex);
+		turnEnded.wait(lock, [this] { return (outstanding == 0); });
 		entries.clear();
+		stopping = false;
 	}
 }

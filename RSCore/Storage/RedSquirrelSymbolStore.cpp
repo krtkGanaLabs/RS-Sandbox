@@ -7,7 +7,9 @@ namespace redsquirrel
 		if (files.empty())
 			return 0;
 		Connection& connection = database.ForThisThread();
-		Transaction transaction(connection);
+		// A file's symbols are replaced together; between files the write lock is let go now and then (a first run
+		// writes millions of rows, and the chat and the settings must not wait for all of them).
+		WriteParts parts(connection);
 		Statement remove = connection.Prepare("DELETE FROM symbols WHERE file_id = ?");
 		Statement insert = connection.Prepare(
 			"INSERT INTO symbols(id, repo_id, file_id, kind, name, qualified_name, start_line, end_line, signature, "
@@ -34,8 +36,9 @@ namespace redsquirrel
 				written += connection.Changes();
 				insert.Reset();
 			}
+			parts.Boundary();
 		}
-		transaction.Commit();
+		parts.Commit();
 		return written;
 	}
 
