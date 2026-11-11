@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- RedSquirrel badge. Status dot is cut out of the badge (mask) so it reads on ANY background. -->
+  <defs>
+    <mask id="cut">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="51" cy="51" r="10" fill="#000"/>
+    </mask>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F26A2E"/>
+      <stop offset="1" stop-color="#D9481A"/>
+    </linearGradient>
+  </defs>
+
+  <g mask="url(#cut)">
+    <circle cx="32" cy="32" r="31" fill="#1C1E24"/>
+    <circle cx="32" cy="32" r="30.5" fill="none" stroke="#FFFFFF" stroke-opacity=".08"/>
+
+    <!-- tail: one bold curl behind the head = instant squirrel silhouette -->
+    <path d="M38 52 C52 50 56 36 50 24 C46 16 36 14 33 21 C38 20 43 24 42 31 C41 38 36 41 33 44 Z" fill="#B83A12"/>
+
+    <!-- ears with tufts -->
+    <path d="M19 26 L17 11 L27 21 Z" fill="url(#fur)"/>
+    <path d="M30 21 L35 9 L37 24 Z" fill="url(#fur)"/>
+    <path d="M18.5 22 L18 15 L23 20 Z" fill="#7A2408"/>
+    <path d="M32.5 21 L34.5 15 L35.5 22 Z" fill="#7A2408"/>
+
+    <!-- head -->
+    <path d="M14 36 C14 26 20 20 27 20 C35 20 39 27 38 35 C37 44 31 49 25 49 C18 49 14 43 14 36 Z" fill="url(#fur)"/>
+    <!-- cheek / muzzle -->
+    <path d="M17 41 C20 38 25 38 28 41 C28 46 24 48 21 47.5 C18.5 47 17 44 17 41 Z" fill="#FCE6D4"/>
+
+    <!-- eye with catchlight -->
+    <circle cx="23" cy="33" r="2.6" fill="#16171B"/>
+    <circle cx="23.9" cy="32.1" r=".9" fill="#FFFFFF"/>
+    <!-- nose -->
+    <ellipse cx="16.2" cy="40.2" rx="1.6" ry="1.2" fill="#16171B"/>
+  </g>
+
+  <!-- status dot (swap fill: #22C55E online, #F59E0B busy, #EF4444 error, #6B7280 offline) -->
+  <circle id="status" cx="51" cy="51" r="7.5" fill="#22C55E"/>
+</svg>

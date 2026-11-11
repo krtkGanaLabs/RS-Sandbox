@@ -12,6 +12,7 @@
 
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelBadge.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelLog.h"
@@ -1582,10 +1583,12 @@ namespace redsquirrel
 		failed = failed || chatMood == MascotMood::Failed;
 		waiting = waiting || chatMood == MascotMood::Waiting;
 		const double now = ImGui::GetTime();
-		const float diameter = look.metrics.Scaled(30.0f);
+		const float diameter = look.metrics.Scaled(32.0f);   // the picture's own 32 px at 1x, 64 at 2x
 		const ImVec2 slot = ImGui::GetCursorScreenPos();
 		// Whole pixels at the centre, so the circle edges stay crisp at 1x and 2x.
 		const ImVec2 centre(std::floor(slot.x + railWidth * 0.5f) + 0.5f, std::floor(slot.y + room * 0.5f) + 0.5f);
+		const BadgeState state = failed ? BadgeState::Failed : waiting ? BadgeState::Waiting : working ? BadgeState::Working
+			: !navigator.RepositoryId().empty() ? BadgeState::Idle : BadgeState::Offline;   // grey: no repository to work on
 		ImGui::SetCursorScreenPos(ImVec2(centre.x - diameter * 0.5f, centre.y - diameter * 0.5f));
 		if (ImGui::InvisibleButton("Activity##badge", ImVec2(diameter, diameter)))
 		{
@@ -1596,7 +1599,14 @@ namespace redsquirrel
 		}
 		const bool hovered = ImGui::IsItemHovered();
 		ImDrawList* list = ImGui::GetWindowDrawList();
-		// A neutral dark disc with the squirrel; the state is a small dot at the bottom right, cut out of the rail.
+		if (DrawRailBadge(list, ImVec2(std::floor(centre.x - diameter * 0.5f), std::floor(centre.y - diameter * 0.5f)), diameter, state, look, now))
+		{
+			if (hovered)
+				list->AddCircle(centre, diameter * 0.5f, ToU32(Mix(look.Get(Token::Border), look.Get(Token::Text), 0.3f)), 48, 1.0f);
+		}
+		else
+		{
+		// The picture could not be made into a texture: the drawn badge, a dark disc with the head and the same dot.
 		const float radius = diameter * 0.5f;
 		const Rgba disc = darkStyle ? Rgba{ 0.15f, 0.15f, 0.16f, 1.0f } : Rgba{ 0.17f, 0.17f, 0.185f, 1.0f };   // a step above the dark rail
 		const int segments = 48;
@@ -1617,6 +1627,7 @@ namespace redsquirrel
 		const ImVec2 dot(centre.x + radius * 0.74f, centre.y + radius * 0.74f);
 		list->AddCircleFilled(dot, dotRadius + look.metrics.Scaled(2.0f), ToU32(Mix(look.Get(Token::Surface0), look.Get(Token::Surface2), 0.45f)), 24);   // the rail behind it
 		list->AddCircleFilled(dot, dotRadius, ToU32(look.Get(tone)), 24);
+		}
 		if (hovered)
 		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);

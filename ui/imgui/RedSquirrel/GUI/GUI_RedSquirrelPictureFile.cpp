@@ -45,12 +45,17 @@ namespace redsquirrel
 		if (!stream)
 			return false;
 		const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-		if (bytes.empty() || bytes.size() > 64u * 1024u * 1024u)
+		return (ReadPictureBytes(bytes.data(), bytes.size(), widest, rgba, width, height));
+	}
+
+	bool ReadPictureBytes(const unsigned char* bytes, std::size_t size, int widest, std::vector<unsigned char>& rgba, int& width, int& height)
+	{
+		if (bytes == nullptr || size == 0 || size > 64u * 1024u * 1024u)
 			return false;
 		int sourceWidth = 0;
 		int sourceHeight = 0;
 		int channels = 0;
-		unsigned char* pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &sourceWidth, &sourceHeight, &channels, 4);
+		unsigned char* pixels = stbi_load_from_memory(bytes, static_cast<int>(size), &sourceWidth, &sourceHeight, &channels, 4);
 		if (pixels == nullptr || sourceWidth <= 0 || sourceHeight <= 0)
 		{
 			stbi_image_free(pixels);

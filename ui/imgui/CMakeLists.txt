@@ -137,6 +137,10 @@ function(redsquirrel_embed sourceFile symbol)
 endfunction()
 redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/Roboto-Medium.ttf" RedSquirrelFontRoboto)
 redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/FontAwesome7-Solid-900.otf" RedSquirrelFontAwesomeSolid)
+# The rail badge, rasterized from Images/RedSquirrelBadge.svg by tools/badge_png.py (without its state dot).
+redsquirrel_embed("${REDSQUIRREL_ASSETS}/Images/RedSquirrelBadge32.png" RedSquirrelBadge32)
+redsquirrel_embed("${REDSQUIRREL_ASSETS}/Images/RedSquirrelBadge64.png" RedSquirrelBadge64)
+redsquirrel_embed("${REDSQUIRREL_ASSETS}/Images/RedSquirrelBadge128.png" RedSquirrelBadge128)
 add_custom_target(RedSquirrelEmbeddedAssets DEPENDS ${REDSQUIRREL_EMBEDDED_HEADERS})
 
 # --- RSCore -----------------------------------------------------------------
@@ -176,6 +180,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelTestsPlace.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlasDashboard.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAnswerCards.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelBadge.cpp
     RedSquirrel/GUI/GUI_RedSquirrelCodeOverlays.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMainWindowActions.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestEditor.cpp
