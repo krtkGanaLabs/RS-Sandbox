@@ -1,0 +1,460 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "RSCore.h"
+#include "RedSquirrelAtlasWriter.h"
+#include "RedSquirrelCppParser.h"
+#include "RedSquirrelResolver.h"
+#include "RedSquirrelIds.h"
+#include "RedSquirrelIndexPack.h"
+#include "RedSquirrelIndexPipeline.h"
+#include "RedSquirrelIndexVersion.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelProcess.h"
+#include "RedSquirrelSessionAtlas.h"
+#include "RedSquirrelTaskHub.h"
+
+using namespace redsquirrel;
+
+namespace
+{
+	double SecondsSince(std::chrono::steady_clock::time_point start)
+	{
+		return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+	}
+
+	class SyncTest : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			folder = std::filesystem::temp_directory_path() / ("redsquirrel_sync_" +
+				std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()));
+			std::filesystem::remove_all(folder);
+			std::filesystem::create_directories(folder);
+			StartCore("redsquirrel.db");
+		}
+
+		void TearDown() override
+		{
+			TaskHub::Instance().Resume();
+			RSCore::Instance().Stop();
+			std::error_code error;
+			std::filesystem::remove_all(folder, error);
+		}
+
+		void StartCore(const std::string& databaseName)
+		{
+			CoreSettings settings;
+			settings.storage.databaseFile = folder / databaseName;
+			settings.index.parseThreads = 2;
+			settings.index.watch = false;
+			RSCore::Instance().Start(settings);
+		}
+
+		void Write(const std::filesystem::path& file, const std::string& text)
+		{
+			std::filesystem::create_directories(file.parent_path());
+			std::ofstream(file, std::ios::binary) << text;
+		}
+
+		bool Git(const std::filesystem::path& where, std::vector<std::string> arguments)
+		{
+			arguments.insert(arguments.begin(), { "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false" });
+			return RunProcess("git", arguments, where).Succeeded();
+		}
+
+		// A clone with two code files and a readme on main.
+		std::filesystem::path MakeRepository(const std::string& name, const std::string& firstLine = "// first")
+		{
+			const std::filesystem::path root = folder / name;
+			Write(root / "src" / "Axis.cpp", firstLine + "\nnamespace motion\n{\nvoid Home() {}\nvoid Move(int target) { Home(); }\n}\n");
+			Write(root / "src" / "Io.h", "struct Io { int Read(); };\n");
+			Write(root / "README.md", "# Demo\n");
+			EXPECT_TRUE(Git(root, { "init", "-q", "-b", "main" }));
+			EXPECT_TRUE(Git(root, { "add", "-A" }));
+			EXPECT_TRUE(Git(root, { "commit", "-q", "-m", "first" }));
+			return root;
+		}
+
+		IndexRun Index(const RepositoryRecord& repository, IndexOptions options = {})
+		{
+			RSCore& core = RSCore::Instance();
+			return IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, options, nullptr);
+		}
+
+		bool WaitUntil(const std::function<bool()>& done, double seconds = 20.0)
+		{
+			const auto start = std::chrono::steady_clock::now();
+			while (!done())
+			{
+				if (SecondsSince(start) > seconds)
+					return false;
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+			return true;
+		}
+
+		std::filesystem::path folder;
+	};
+}
+
+// The freeze: while a big repository's links are saved (minutes on a large one), what the UI reads and the small writes
+// it makes (a setting, a chat) must come back at once, not after the save.
+TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
+{
+	RSCore& core = RSCore::Instance();
+	const RepositoryRecord other = core.Repositories().Upsert("other", ToUtf8(folder / "other"));
+	const RepositoryRecord big = core.Repositories().Upsert("big", ToUtf8(folder / "big"));
+	GraphStore& graph = core.Graph();
+
+	std::vector<GraphEdge> few;
+	for (int index = 0; index < 2000; ++index)
+		few.push_back({ "CALLS", "o_src_" + std::to_string(index % 50), "o_dst_" + std::to_string(index), index, 0.9, "", "", "o_file_" + std::to_string(index % 40) });
+	SyncCounts ignored;
+	graph.SyncGraph(other.id, few, {}, ignored, Resolver::kVersion);
+
+	std::vector<GraphEdge> edges;
+	std::vector<SymbolReference> references;
+	constexpr int kFiles = 2000;
+	constexpr int kRowsPerFile = 100;
+	edges.reserve(kFiles * kRowsPerFile);
+	references.reserve(kFiles * kRowsPerFile);
+	for (int file = 0; file < kFiles; ++file)
+	{
+		const std::string fileId = "b_file_" + std::to_string(file);
+		for (int row = 0; row < kRowsPerFile; ++row)
+		{
+			edges.push_back({ "CALLS", "b_src_" + std::to_string(file) + "_" + std::to_string(row % 9), "b_dst_" + std::to_string((file * 7 + row) % 5000),
+				row, 0.8, "member", "", fileId });
+			references.push_back({ "b_sym_" + std::to_string((file + row) % 7000), fileId, row, "call", "b_src_" + std::to_string(file), 0.8, "member" });
+		}
+	}
+
+	std::atomic<bool> firstPart{ false };
+	std::atomic<bool> saved{ false };
+	std::atomic<int> parts{ 0 };
+	std::jthread saver([&]   // joins on every way out, an assertion too
+	{
+		SyncCounts referenceCounts;
+		graph.SyncGraph(big.id, edges, references, referenceCounts, Resolver::kVersion, nullptr, [&](int, int)
+		{
+			++parts;
+			firstPart = true;
+		});
+		saved = true;
+	});
+	EXPECT_TRUE(WaitUntil([&] { return (firstPart.load() || saved.load()); }, 120.0));
+
+	double slowestRead = 0.0;
+	double slowestWrite = 0.0;
+	int samples = 0;
+	Connection& reader = core.GetDatabase().ForThisThread();
+	while (!saved.load())
+	{
+		auto start = std::chrono::steady_clock::now();
+		{   // the statements end before the write, or their read snapshot would block it
+		Statement callers = reader.Prepare("SELECT COUNT(*) FROM graph_edges WHERE repo_id = ? AND type = 'CALLS' AND src_id = ?");
+		callers.Bind(1, other.id).Bind(2, "o_src_7");
+		EXPECT_TRUE(callers.Step());
+		EXPECT_EQ(callers.Int(0), 40);   // the other repository's links, whole and indexed all along
+		Statement into = reader.Prepare("SELECT COUNT(*) FROM graph_edges WHERE repo_id = ? AND type = 'CALLS' AND dst_id = ?");
+		into.Bind(1, big.id).Bind(2, "b_dst_11");
+		into.Step();
+		}
+		const IndexState state = core.Indexing().Snapshot(big.id);   // what the panel reads every frame
+		EXPECT_FALSE(state.running);
+		slowestRead = (std::max)(slowestRead, SecondsSince(start));
+
+		start = std::chrono::steady_clock::now();
+		core.AppConfig().Set("sync_test_value", std::to_string(samples));
+		slowestWrite = (std::max)(slowestWrite, SecondsSince(start));
+		++samples;
+		std::this_thread::sleep_for(std::chrono::milliseconds(15));
+	}
+	saver.join();
+	RecordProperty("slowest_read_ms", static_cast<int>(slowestRead * 1000.0));
+	RecordProperty("slowest_write_ms", static_cast<int>(slowestWrite * 1000.0));
+	RecordProperty("samples", samples);
+
+	EXPECT_GT(parts.load(), 2);      // written in short parts, not one long transaction
+	EXPECT_GT(samples, 2);           // the save ran long enough to be read beside
+	EXPECT_LT(slowestRead, 0.25);    // reads never wait for the writer
+	EXPECT_LT(slowestWrite, 1.5);    // a small write waits at most for one short part
+	Statement count = reader.Prepare("SELECT COUNT(*) FROM graph_edges WHERE repo_id = ?");
+	count.Bind(1, big.id);
+	count.Step();
+	EXPECT_EQ(count.Int(0), static_cast<std::int64_t>(edges.size()));
+}
+
+// Update all: the service queues the repositories and the TaskHub runs them one after another, each as its own task.
+TEST_F(SyncTest, UpdateAllRunsEachRepositoryInTurnOnTheHub)
+{
+	RSCore& core = RSCore::Instance();
+	Write(folder / "first" / "a.cpp", "void A() {}\n");
+	Write(folder / "second" / "b.cpp", "void B() {}\n");
+	const RepositoryRecord first = core.Repositories().Upsert("first", ToUtf8(folder / "first"));
+	const RepositoryRecord second = core.Repositories().Upsert("second", ToUtf8(folder / "second"));
+
+	TaskHub::Instance().Pause();   // held, so the order can be seen before anything runs
+	EXPECT_EQ(core.Indexing().StartAll({ first.id, second.id }), 2);
+	EXPECT_EQ(core.Indexing().StartAll({ first.id }), 0);   // already queued
+	const IndexState waiting = core.Indexing().Snapshot(second.id);
+	EXPECT_TRUE(waiting.running);
+	EXPECT_TRUE(waiting.queued);
+	EXPECT_EQ(waiting.progress.stage, "queued");
+	TaskHub::Instance().Resume();
+
+	ASSERT_TRUE(WaitUntil([&] { return (!core.Indexing().Snapshot(first.id).running && !core.Indexing().Snapshot(second.id).running); }));
+	ASSERT_TRUE(core.Indexing().Snapshot(second.id).lastRun.has_value());
+	EXPECT_EQ(core.Indexing().Snapshot(second.id).lastRun->status, IndexStatus::Completed);
+	const TaskSnapshot tasks = TaskHub::Instance().Snapshot();
+	const auto finished = [&tasks](const std::string& title) -> const TaskInfo*
+	{
+		for (const TaskInfo& info : tasks.history)
+			if (info.title == title)
+				return &info;
+		return nullptr;
+	};
+	const TaskInfo* firstTask = finished("Index first");
+	const TaskInfo* secondTask = finished("Index second");
+	ASSERT_NE(firstTask, nullptr);
+	ASSERT_NE(secondTask, nullptr);
+	EXPECT_EQ(firstTask->state, TaskState::Done);
+	// One at a time: the second run started after the first had finished (UTC ISO times compare as text).
+	const IndexRun firstRun = *core.Indexing().Snapshot(first.id).lastRun;
+	const IndexRun secondRun = *core.Indexing().Snapshot(second.id).lastRun;
+	EXPECT_LE(firstRun.finishedAt, secondRun.startedAt);
+}
+
+TEST_F(SyncTest, StopTakesAWaitingRepositoryOutOfTheLine)
+{
+	RSCore& core = RSCore::Instance();
+	Write(folder / "first" / "a.cpp", "void A() {}\n");
+	Write(folder / "second" / "b.cpp", "void B() {}\n");
+	const RepositoryRecord first = core.Repositories().Upsert("first", ToUtf8(folder / "first"));
+	const RepositoryRecord second = core.Repositories().Upsert("second", ToUtf8(folder / "second"));
+	TaskHub::Instance().Pause();
+	ASSERT_EQ(core.Indexing().StartAll({ first.id, second.id }), 2);
+	core.Indexing().Cancel(second.id);
+	EXPECT_FALSE(core.Indexing().Snapshot(second.id).running);   // at once: it never started
+	core.Indexing().Cancel(first.id);                             // held on the hub: the hub drops it
+	EXPECT_TRUE(WaitUntil([&] { return !core.Indexing().Snapshot(first.id).running; }, 5.0));
+	TaskHub::Instance().Resume();
+}
+
+TEST_F(SyncTest, VersionsFromTheCompatibleOneOnAreAccepted)
+{
+	EXPECT_TRUE(VersionAccepted("7", "7"));
+	EXPECT_TRUE(VersionAccepted("8", "7"));     // a newer build's facts
+	EXPECT_TRUE(VersionAccepted("7.3", "7"));
+	EXPECT_FALSE(VersionAccepted("6", "7"));
+	EXPECT_FALSE(VersionAccepted("", "7"));
+	EXPECT_TRUE(VersionAccepted("treesitter-a", "treesitter-a"));
+	EXPECT_FALSE(VersionAccepted("treesitter-a", "7"));
+	EXPECT_TRUE(ParserVersionAccepted(CppParser::kVersion));
+	EXPECT_TRUE(ResolverVersionAccepted(Resolver::kVersion));
+}
+
+// A new install or version folder opens the same per-user index: nothing is parsed or linked again for that alone.
+TEST_F(SyncTest, ANewBuildPicksUpTheIndexAnOlderBuildWrote)
+{
+	RSCore& core = RSCore::Instance();
+	Write(folder / "repo" / "src" / "Axis.cpp", "namespace motion { void Home() {} void Move() { Home(); } }\n");
+	const RepositoryRecord repository = core.Repositories().Upsert("repo", ToUtf8(folder / "repo"));
+	ASSERT_EQ(Index(repository).filesParsed, 1);
+
+	// Another build on the same data folder, whose parser and resolver are newer but compatible: the stored facts
+	// carry an older number within the range, and a newer one from a build that ran in between.
+	core.GetDatabase().ForThisThread().Execute("UPDATE file_facts SET parser_version = '9'");
+	core.Stop();
+	StartCore("redsquirrel.db");
+	RSCore& again = RSCore::Instance();
+	const IndexRun run = Index(*again.Repositories().Get(repository.id));
+	EXPECT_EQ(run.status, IndexStatus::Completed);
+	EXPECT_EQ(run.filesParsed, 0);   // used as it is
+	EXPECT_FALSE(again.Symbols().ByQualifiedName(repository.id, "motion::Move").empty());
+
+	// Facts older than the compatible version are parsed again, once.
+	again.GetDatabase().ForThisThread().Execute("UPDATE file_facts SET parser_version = '1'");
+	EXPECT_EQ(Index(repository).filesParsed, 1);
+	EXPECT_EQ(Index(repository).filesParsed, 0);
+}
+
+TEST_F(SyncTest, TheIndexSchemaIsRecordedAndANewerOneIsUsedAsItIs)
+{
+	Connection& connection = RSCore::Instance().GetDatabase().ForThisThread();
+	IndexSchemaCheck check = CheckIndexSchema(connection);   // RSCore recorded it at start already
+	EXPECT_EQ(check.stored, kIndexSchema);
+	EXPECT_FALSE(check.rebuild);
+	connection.Execute("UPDATE index_info SET value = '99' WHERE key = 'index_schema'");
+	check = CheckIndexSchema(connection);
+	EXPECT_TRUE(check.newerBuild);
+	EXPECT_FALSE(check.rebuild);
+	Statement stored = connection.Prepare("SELECT value FROM index_info WHERE key = 'index_schema'");
+	ASSERT_TRUE(stored.Step());
+	EXPECT_EQ(stored.Text(0), "99");   // an older build never lowers it
+}
+
+TEST_F(SyncTest, RemotesLoseTheirCredentials)
+{
+	EXPECT_EQ(RemoteWithoutCredentials("https://name:token123@dev.example.com/team/_git/repo?x=1"), "https://dev.example.com/team/_git/repo");
+	EXPECT_EQ(RemoteWithoutCredentials("https://dev.example.com/team/repo.git"), "https://dev.example.com/team/repo.git");
+	EXPECT_EQ(RemoteWithoutCredentials("git@host:team/repo.git"), "git@host:team/repo.git");
+}
+
+// The team's pack: exported once, imported on another PC; only the files that differ from its commit are parsed.
+TEST_F(SyncTest, APackIsImportedIntoACloneAndOnlyTheFilesThatDifferAreParsed)
+{
+	RSCore& core = RSCore::Instance();
+	const std::filesystem::path source = MakeRepository("source");
+	ASSERT_TRUE(Git(source, { "remote", "add", "origin", "https://someone:secret-token@dev.example.com/team/repo.git" }));
+	const RepositoryRecord repository = core.Repositories().Upsert("source", ToUtf8(source));
+	ASSERT_EQ(Index(repository).status, IndexStatus::Completed);
+	const std::filesystem::path atlasFile = AtlasWrittenFileIn(folder / "data", repository.id);
+	{
+		AtlasWrittenStore texts;
+		texts.Load(atlasFile);
+		texts.Put("file:src/Axis.cpp", { "Axis", "Moves the axis.", AtlasSlotSize::Small, "model", 1, "f1" });
+		std::filesystem::create_directories(atlasFile.parent_path());
+		ASSERT_TRUE(texts.Save());
+	}
+
+	const std::filesystem::path packFile = folder / "team.rspack";
+	const IndexPackExport written = ExportIndexPack(core.GetDatabase(), repository, atlasFile, packFile);
+	ASSERT_TRUE(written.ok) << written.error;
+	EXPECT_EQ(written.info.files, 2);
+	EXPECT_EQ(written.info.atlasTexts, 1);
+	EXPECT_EQ(written.info.remote, "https://dev.example.com/team/repo.git");
+	EXPECT_FALSE(written.info.commit.empty());
+	EXPECT_FALSE(std::filesystem::exists(folder / "team.rspack.partial"));
+	EXPECT_FALSE(std::filesystem::exists(folder / "team.rspack-wal"));   // one file
+	{
+		std::ifstream bytes(packFile, std::ios::binary);
+		const std::string all((std::istreambuf_iterator<char>(bytes)), std::istreambuf_iterator<char>());
+		EXPECT_EQ(all.find("secret-token"), std::string::npos);
+	}
+	{
+		Connection pack(packFile, true);
+		Statement tables = pack.Prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
+		std::vector<std::string> names;
+		while (tables.Step())
+			names.push_back(tables.Text(0));
+		EXPECT_EQ(names, (std::vector<std::string>{ "pack_atlas", "pack_files", "pack_info" }));   // nothing else goes in
+	}
+
+	// Another PC: a clone with one file changed since, and its own empty database.
+	const std::filesystem::path clone = folder / "clone";
+	ASSERT_TRUE(Git(folder, { "clone", "-q", ToUtf8(source), ToUtf8(clone) }));
+	Write(clone / "src" / "Io.h", "struct Io { int Read(); int Write(int value); };\n");
+	core.Stop();
+	StartCore("other-pc.db");
+	RSCore& otherPc = RSCore::Instance();
+	const RepositoryRecord cloned = otherPc.Repositories().Upsert("clone", ToUtf8(clone));
+	const std::filesystem::path cloneAtlas = AtlasWrittenFileIn(folder / "data2", cloned.id);
+	const IndexPackImport prepared = PrepareIndexPackImport(packFile, clone, cloneAtlas);
+	ASSERT_TRUE(prepared.ok) << prepared.error;
+	EXPECT_EQ(prepared.atlasTextsAdded, 1);
+	IndexOptions options;
+	options.seed = prepared.seed;
+	const IndexRun run = Index(cloned, options);
+	EXPECT_EQ(run.status, IndexStatus::Completed);
+	EXPECT_EQ(run.filesReused, 1);                    // Axis.cpp came from the pack
+	EXPECT_EQ(run.filesParsed - run.filesReused, 1);  // Io.h differs, so it was parsed
+	EXPECT_FALSE(otherPc.Symbols().ByQualifiedName(cloned.id, "motion::Move").empty());
+	AtlasWrittenStore imported;
+	imported.Load(cloneAtlas);
+	ASSERT_NE(imported.Get("file:src/Axis.cpp"), nullptr);
+
+	// Through the service, as the Settings page does it: on the hub, from the seed.
+	Write(clone / "src" / "Io.h", "struct Io { int Read(); };\n");
+	ASSERT_TRUE(otherPc.Indexing().StartFrom(cloned.id, prepared.seed));
+	ASSERT_TRUE(WaitUntil([&] { return !otherPc.Indexing().Snapshot(cloned.id).running; }));
+	EXPECT_EQ(otherPc.Indexing().Snapshot(cloned.id).lastRun->status, IndexStatus::Completed);
+
+	// A different repository is refused.
+	const std::filesystem::path stranger = MakeRepository("stranger", "// another history");
+	EXPECT_NE(CheckIndexPack(prepared.info, stranger).find("another repository"), std::string::npos);
+}
+
+// A session's Atlas: its own pages only for what it changed, the global ones for the rest; built again, it reads only
+// the files whose blobs moved.
+TEST_F(SyncTest, ASessionOwnsOnlyWhatItChangedAndReusesTheRest)
+{
+	RSCore& core = RSCore::Instance();
+	const std::filesystem::path root = MakeRepository("session");
+	const RepositoryRecord repository = core.Repositories().Upsert("session", ToUtf8(root));
+	ASSERT_EQ(Index(repository).status, IndexStatus::Completed);
+	ASSERT_TRUE(Git(root, { "checkout", "-q", "-b", "feature" }));
+	Write(root / "src" / "Axis.cpp", "// first\nnamespace motion\n{\nvoid Home() {}\nvoid Move(int target, int speed) { Home(); }\n}\n");
+	Write(root / "src" / "Brake.cpp", "void Brake() {}\n");
+	ASSERT_TRUE(Git(root, { "add", "-A" }));
+	ASSERT_TRUE(Git(root, { "commit", "-q", "-m", "feature" }));
+
+	const SessionOverlay overlay = BuildSessionOverlay(root, "branch:feature", repository.id, "main", "feature");
+	ASSERT_TRUE(overlay.error.empty()) << overlay.error;
+	EXPECT_EQ(overlay.files.size(), 2u);
+	EXPECT_EQ(overlay.rebuilt, 2);
+	EXPECT_TRUE(overlay.Owns("file", "src/Axis.cpp"));
+	EXPECT_TRUE(overlay.Owns("file", "src/Brake.cpp"));
+	EXPECT_FALSE(overlay.Owns("file", "src/Io.h"));        // untouched: the global page
+	EXPECT_FALSE(overlay.Owns("overview", ""));
+	EXPECT_TRUE(overlay.Owns("symbol", "motion::Move"));
+	EXPECT_FALSE(overlay.Owns("symbol", "motion::Home"));
+
+	const double minConfidence = core.Settings().retrieval.minEdgeConfidence;
+	const AtlasPage globalIo = ReadAtlasPage(core.GetDatabase(), repository.id, root, "file", "src/Io.h", minConfidence, false);
+	const AtlasPage io = SessionPage(globalIo, overlay, "file", "src/Io.h");
+	EXPECT_EQ(io.title, globalIo.title);
+	EXPECT_EQ(io.banners.size(), globalIo.banners.size());   // reused as it is
+	const AtlasPage globalAxis = ReadAtlasPage(core.GetDatabase(), repository.id, root, "file", "src/Axis.cpp", minConfidence, false);
+	const AtlasPage axis = SessionPage(globalAxis, overlay, "file", "src/Axis.cpp");
+	ASSERT_FALSE(axis.sections.empty());
+	EXPECT_EQ(axis.sections.front().id, "session");
+	EXPECT_FALSE(axis.sections.front().rows.empty());
+	ASSERT_FALSE(axis.banners.empty());
+	EXPECT_EQ(axis.banners.front().label, "This session");
+	const AtlasPage brake = SessionPage(ReadAtlasPage(core.GetDatabase(), repository.id, root, "file", "src/Brake.cpp", minConfidence, false),
+		overlay, "file", "src/Brake.cpp");
+	EXPECT_TRUE(brake.error.empty());   // new in the session: not in the global index, still a page
+	const AtlasPage move = SessionPage(ReadAtlasPage(core.GetDatabase(), repository.id, root, "symbol", "motion::Move", minConfidence, false),
+		overlay, "symbol", "motion::Move");
+	ASSERT_FALSE(move.code.empty());
+	EXPECT_NE(move.code.front().find("speed"), std::string::npos);   // the code at the session's head
+
+	// Texts: the global one for an unchanged file; a changed file has (and gets) its own.
+	AtlasWrittenStore global;
+	global.Put("file:src/Io.h", { "Io", "Reads.", AtlasSlotSize::Small, "model", 1, "a" });
+	global.Put("file:src/Axis.cpp", { "Axis", "Moves.", AtlasSlotSize::Small, "model", 1, "b" });
+	AtlasWrittenStore session;
+	ASSERT_NE(SessionText(global, session, overlay, "file:src/Io.h"), nullptr);
+	EXPECT_EQ(SessionText(global, session, overlay, "file:src/Axis.cpp"), nullptr);
+	EXPECT_EQ(SessionText(global, session, overlay, "overview"), global.Get("overview"));
+
+	// Built again: nothing moved, nothing is read. Then one file moves: only it is read.
+	const SessionOverlay again = BuildSessionOverlay(root, "branch:feature", repository.id, "main", "feature", &overlay);
+	EXPECT_EQ(again.rebuilt, 0);
+	EXPECT_EQ(again.reused, 2);
+	Write(root / "src" / "Brake.cpp", "void Brake() {}\nvoid Release() {}\n");
+	ASSERT_TRUE(Git(root, { "commit", "-q", "-am", "release" }));
+	const SessionOverlay moved = BuildSessionOverlay(root, "branch:feature", repository.id, "main", "feature", &again);
+	EXPECT_EQ(moved.rebuilt, 1);
+	EXPECT_EQ(moved.reused, 1);
+	EXPECT_TRUE(moved.Owns("symbol", "Release"));
+
+	SessionAtlasCache cache;
+	cache.Put(std::make_shared<SessionOverlay>(moved));
+	ASSERT_NE(cache.Get("branch:feature"), nullptr);
+	EXPECT_EQ(cache.Get("other"), nullptr);
+	EXPECT_EQ(SessionAtlasFile(folder, repository.id, "branch:feature").filename().string(), "branch_feature.json");
+}
