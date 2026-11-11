@@ -145,8 +145,18 @@ namespace
 			std::cout << result.text << (result.text.empty() || result.text.back() == '\n' ? "" : "\n");
 		else
 		{
-			std::ofstream file(FromUtf8(outFile), std::ios::binary);
-			file << result.text;
+			std::ofstream file(FromUtf8(outFile), std::ios::binary | std::ios::trunc);
+			if (file)
+			{
+				file << result.text;
+				file.flush();
+			}
+			if (!file)
+			{
+				// A CI step must not pass because the report it uploads was never written.
+				std::cerr << "Could not write " << outFile << "\n";
+				return 2;
+			}
 			std::cerr << result.data.value("findings", Json::array()).size() << " findings, " << result.data.value("errors", 0) << " errors, " << outFile << "\n";
 		}
 		return result.data.value("errors", 0) > 0 ? 1 : 0;
