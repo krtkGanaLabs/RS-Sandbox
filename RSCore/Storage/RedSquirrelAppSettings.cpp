@@ -103,6 +103,7 @@ namespace redsquirrel
 			const int half = static_cast<int>(cores == 0 ? std::thread::hardware_concurrency() : cores) / 2;
 			index.parseThreads = (threads == "auto" ? std::clamp(half, 1, 8) : std::stoi(threads));
 		}
+		index.belowNormalPriority = (ReadSetting(config, "background_priority") == "below_normal");
 		const std::string refresh = ReadSetting(config, "atlas_refresh");
 		if (refresh == "manual")
 			index.watch = false;

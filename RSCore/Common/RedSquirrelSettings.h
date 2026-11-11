@@ -36,6 +36,7 @@ namespace redsquirrel
 			"extern", "external", "vendor", "ExternalLibraries", "3rdparty", "thirdparty" };
 		std::uintmax_t maxFileBytes = 2'000'000;
 		int parseThreads = 0;             // 0: one per processor core
+		bool belowNormalPriority = false; // parse threads run below normal priority (Settings › Performance, background_priority)
 		std::uintmax_t documentMaxBytes = 400'000;   // so one huge file does not crowd out the rest
 		bool watch = true;                // reindex changed files in the background
 		double watchIntervalSeconds = 3.0;

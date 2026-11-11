@@ -2,6 +2,7 @@
 
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -50,11 +51,24 @@ namespace redsquirrel
 			entry = &Entry(repositoryId);
 		}
 		IndexPipeline pipeline(stores, settings);
+		std::optional<IndexChange> pending;   // handed out once the state and the Atlas cache are current
+		pipeline.SetChangeHandler([&pending](const IndexChange& change) { pending = change; });
 		IndexRun run;
+		// Listed in the Activity drawer. Parsing keeps its own threads; the task only shows progress and stops the run.
+		// The cancel function sets the flag directly: it must not take the service's lock, the task ends under it.
+		TaskHub& hub = TaskHub::Instance();
+		std::atomic<bool>* cancelFlag = &entry->cancel;
+		ScopedTask task(hub, "Index " + repository.name, TaskKind::Index, [cancelFlag] { *cancelFlag = true; });
 		try
 		{
+			if (hub.ShouldPause())
+			{
+				hub.Update(task.Id(), 0, 0, "Waiting: background work is held");
+				hub.WaitWhilePaused(&entry->cancel);
+			}
 			run = pipeline.Run(repository, { full, 0 }, [&](const IndexProgress& progress)
 			{
+				hub.Update(task.Id(), progress.done, progress.total, progress.stage);
 				std::lock_guard<std::mutex> lock(mutex);
 				entry->state.progress = progress;
 			}, &entry->cancel);
@@ -78,10 +92,58 @@ namespace redsquirrel
 				Log(LogLevel::Warning, std::string("Refreshing the repository profile failed; the index is fine: ") + error.what());
 			}
 		}
-		std::lock_guard<std::mutex> lock(mutex);
-		entry->state.running = false;
-		entry->state.lastRun = run;
-		entry->atlas.reset();   // built again on the next request
+		if (run.status == IndexStatus::Cancelled)
+			task.End(TaskState::Cancelled);
+		else if (run.status == IndexStatus::Failed)
+			task.End(TaskState::Failed, run.error);
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			entry->state.running = false;
+			entry->state.lastRun = run;
+			entry->atlas.reset();   // built again on the next request
+		}
+		if (pending)
+			Publish(*pending);
+	}
+
+	int IndexService::Subscribe(IndexChangeHandler handler)
+	{
+		auto subscriber = std::make_shared<Subscriber>();
+		subscriber->handler = std::move(handler);
+		std::lock_guard<std::mutex> lock(subscriberMutex);
+		subscribers[nextSubscription] = std::move(subscriber);
+		return nextSubscription++;
+	}
+
+	void IndexService::Unsubscribe(int subscription)
+	{
+		std::shared_ptr<Subscriber> subscriber;
+		{
+			std::lock_guard<std::mutex> lock(subscriberMutex);
+			const auto found = subscribers.find(subscription);
+			if (found == subscribers.end())
+				return;
+			subscriber = found->second;
+			subscribers.erase(found);
+		}
+		std::lock_guard<std::mutex> wait(subscriber->calling);   // a call in flight finishes first
+		subscriber->removed = true;
+	}
+
+	void IndexService::Publish(const IndexChange& change)
+	{
+		std::vector<std::shared_ptr<Subscriber>> handlers;
+		{
+			std::lock_guard<std::mutex> lock(subscriberMutex);
+			for (const auto& [id, subscriber] : subscribers)
+				handlers.push_back(subscriber);
+		}
+		for (const std::shared_ptr<Subscriber>& subscriber : handlers)   // no lock of the service is held while a handler runs
+		{
+			std::lock_guard<std::mutex> calling(subscriber->calling);
+			if (!subscriber->removed)
+				subscriber->handler(change);
+		}
 	}
 
 	void IndexService::Cancel(const std::string& repositoryId)

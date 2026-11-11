@@ -33,6 +33,34 @@ namespace redsquirrel
 
 	using IndexProgressCallback = std::function<void(const IndexProgress&)>;
 
+	// What one finished run changed, for the Atlas and the file lists to refresh only what moved. A symbol counts as
+	// changed when its signature or its length in lines differs; a symbol that only moved to another line did not change.
+	enum class IndexSymbolChangeKind { Added, Removed, Changed };
+
+	struct IndexSymbolChange
+	{
+		IndexSymbolChangeKind change = IndexSymbolChangeKind::Changed;
+		std::string kind;            // "function", "class", ...
+		std::string qualifiedName;
+		std::string path;            // the file it is in
+	};
+
+	struct IndexChange
+	{
+		std::string repositoryId;
+		std::vector<std::string> filesAdded;
+		std::vector<std::string> filesChanged;   // code and documents whose content differs
+		std::vector<std::string> filesRemoved;
+		std::vector<IndexSymbolChange> symbols;       // at most kMaxSymbols; symbolsTotal says how many there were
+		int symbolsTotal = 0;
+		bool graphChanged = false;               // calls and references were linked again
+
+		static constexpr int kMaxSymbols = 500;
+		bool Empty() const { return (filesAdded.empty() && filesChanged.empty() && filesRemoved.empty() && symbolsTotal == 0); }
+	};
+
+	using IndexChangeHandler = std::function<void(const IndexChange&)>;
+
 	struct IndexStores
 	{
 		FileStore& files;
@@ -52,6 +80,9 @@ namespace redsquirrel
 	{
 	public:
 		IndexPipeline(const IndexStores& stores, const IndexSettings& settings) : stores(stores), settings(settings) {}
+
+		// Called once at the end of a completed run that changed something, on the thread that ran it.
+		void SetChangeHandler(IndexChangeHandler handler) { onChange = std::move(handler); }
 
 		// Never throws; a failed or cancelled run says so in its status.
 		IndexRun Run(const RepositoryRecord& repository, const IndexOptions& options, const IndexProgressCallback& progress,
@@ -82,5 +113,6 @@ namespace redsquirrel
 
 		IndexStores stores;
 		const IndexSettings& settings;
+		IndexChangeHandler onChange;
 	};
 }

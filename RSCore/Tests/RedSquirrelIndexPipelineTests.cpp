@@ -11,6 +11,10 @@
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSharedIndex.h"
+#include "RedSquirrelTaskHub.h"
+#include <chrono>
+#include <mutex>
+#include <thread>
 
 using namespace redsquirrel;
 
@@ -248,4 +252,138 @@ TEST_F(IndexPipelineTest, LibraryCallsAreNotMatchedToOurClassesByName)
 	const std::vector<GraphRow> used = queries.CalleesOf(repository.id, "use", 50);
 	ASSERT_EQ(used.size(), 1u);   // a receiver whose type is known still finds its method
 	EXPECT_EQ(used[0].name, "cache_lru::move");
+}
+
+namespace
+{
+	bool HasSymbol(const IndexChange& change, IndexSymbolChangeKind kind, const std::string& qualifiedName)
+	{
+		return std::any_of(change.symbols.begin(), change.symbols.end(), [&](const IndexSymbolChange& symbol)
+		{
+			return (symbol.change == kind && symbol.qualifiedName == qualifiedName);
+		});
+	}
+}
+
+TEST_F(IndexPipelineTest, AReindexOfOneChangedFileSaysWhatChanged)
+{
+	Write("src/Axis.cpp", "namespace motion {\nvoid Home() {}\nvoid Move(int target) {}\nvoid Keep() {}\n}\n");
+	Write("src/Io.h", "struct Io { int Read(); };\n");
+	std::vector<IndexChange> events;
+	RSCore& core = RSCore::Instance();
+	const auto indexWithEvents = [&]
+	{
+		IndexPipeline pipeline(core.IndexingStores(), core.Settings().index);
+		pipeline.SetChangeHandler([&events](const IndexChange& change) { events.push_back(change); });
+		return pipeline.Run(repository, { false, 0 }, nullptr);
+	};
+
+	ASSERT_EQ(indexWithEvents().status, IndexStatus::Completed);
+	ASSERT_EQ(events.size(), 1u);   // the first run: everything is new
+	EXPECT_EQ(events[0].filesAdded.size(), 2u);
+	EXPECT_TRUE(events[0].filesChanged.empty());
+	EXPECT_TRUE(HasSymbol(events[0], IndexSymbolChangeKind::Added, "motion::Move"));
+
+	ASSERT_EQ(indexWithEvents().status, IndexStatus::Completed);
+	EXPECT_EQ(events.size(), 1u);   // nothing changed: no event
+
+	// Move is gone, Stop is new, Home got longer, Keep only moved down a line.
+	Write("src/Axis.cpp", "namespace motion {\nvoid Home()\n{\n}\n\nvoid Keep() {}\nvoid Stop() {}\n}\n");
+	ASSERT_EQ(indexWithEvents().status, IndexStatus::Completed);
+	ASSERT_EQ(events.size(), 2u);
+	const IndexChange& change = events[1];
+	EXPECT_EQ(change.repositoryId, repository.id);
+	EXPECT_EQ(change.filesChanged, std::vector<std::string>{ "src/Axis.cpp" });
+	EXPECT_TRUE(change.filesAdded.empty());
+	EXPECT_TRUE(change.filesRemoved.empty());
+	EXPECT_TRUE(HasSymbol(change, IndexSymbolChangeKind::Removed, "motion::Move"));
+	EXPECT_TRUE(HasSymbol(change, IndexSymbolChangeKind::Added, "motion::Stop"));
+	EXPECT_TRUE(HasSymbol(change, IndexSymbolChangeKind::Changed, "motion::Home"));
+	EXPECT_FALSE(HasSymbol(change, IndexSymbolChangeKind::Changed, "motion::Keep"));
+	EXPECT_FALSE(HasSymbol(change, IndexSymbolChangeKind::Added, "motion::Keep"));
+	EXPECT_EQ(change.symbolsTotal, static_cast<int>(change.symbols.size()));
+	EXPECT_TRUE(change.graphChanged);
+
+	std::filesystem::remove(folder / "repo" / "src" / "Io.h");
+	ASSERT_EQ(indexWithEvents().status, IndexStatus::Completed);
+	ASSERT_EQ(events.size(), 3u);
+	EXPECT_EQ(events[2].filesRemoved, std::vector<std::string>{ "src/Io.h" });
+	EXPECT_TRUE(HasSymbol(events[2], IndexSymbolChangeKind::Removed, "Io"));
+}
+
+TEST_F(IndexPipelineTest, TheServiceTellsSubscribersAfterItsStateIsCurrent)
+{
+	Write("src/Axis.cpp", "void Home() {}\n");
+	RSCore& core = RSCore::Instance();
+	std::mutex mutex;
+	std::vector<IndexChange> events;
+	bool runningWhenTold = true;
+	const int subscription = core.Indexing().Subscribe([&](const IndexChange& change)
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		runningWhenTold = core.Indexing().State(change.repositoryId).running;
+		events.push_back(change);
+	});
+	ASSERT_TRUE(core.Indexing().Start(repository.id));
+	for (int wait = 0; wait < 2000 && core.Indexing().State(repository.id).running; ++wait)
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	for (int wait = 0; wait < 200; ++wait)
+	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (!events.empty())
+				break;
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	core.Indexing().Unsubscribe(subscription);
+	std::lock_guard<std::mutex> lock(mutex);
+	ASSERT_EQ(events.size(), 1u);
+	EXPECT_EQ(events[0].filesAdded, std::vector<std::string>{ "src/Axis.cpp" });
+	EXPECT_FALSE(runningWhenTold);
+	// The run was listed in the Activity drawer and ended there.
+	const TaskSnapshot snapshot = TaskHub::Instance().Snapshot();
+	EXPECT_TRUE(std::any_of(snapshot.history.begin(), snapshot.history.end(), [](const TaskInfo& info)
+	{
+		return (info.kind == TaskKind::Index && info.state == TaskState::Done && info.title == "Index demo");
+	}));
+}
+
+TEST_F(IndexPipelineTest, CancelEndsAnIndexRunThatWaitsForAHeldHub)
+{
+	Write("src/Axis.cpp", "void Home() {}\n");
+	RSCore& core = RSCore::Instance();
+	TaskHub::Instance().Pause();
+	ASSERT_TRUE(core.Indexing().Start(repository.id));
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	EXPECT_TRUE(core.Indexing().State(repository.id).running);   // held, not started
+	core.Indexing().Cancel(repository.id);
+	bool ended = false;
+	for (int wait = 0; wait < 400 && !ended; ++wait)
+	{
+		ended = !core.Indexing().State(repository.id).running;
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	TaskHub::Instance().Resume();
+	EXPECT_TRUE(ended);
+}
+
+TEST_F(IndexPipelineTest, UnsubscribeWaitsForAHandlerThatIsRunning)
+{
+	Write("src/Axis.cpp", "void Home() {}\n");
+	RSCore& core = RSCore::Instance();
+	std::atomic<bool> inside{ false };
+	std::atomic<bool> finished{ false };
+	const int subscription = core.Indexing().Subscribe([&](const IndexChange&)
+	{
+		inside = true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(150));
+		finished = true;
+	});
+	ASSERT_TRUE(core.Indexing().Start(repository.id));
+	for (int wait = 0; wait < 1000 && !inside.load(); ++wait)
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	ASSERT_TRUE(inside.load());
+	core.Indexing().Unsubscribe(subscription);
+	EXPECT_TRUE(finished.load());   // it returned only after the call in flight
 }

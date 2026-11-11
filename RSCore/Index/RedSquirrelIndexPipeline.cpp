@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -17,6 +18,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelResolver.h"
 #include "RedSquirrelSharedIndex.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -33,6 +35,48 @@ namespace redsquirrel
 			buffer << stream.rdbuf();
 			content = buffer.str();
 			return true;
+		}
+
+		// One line per symbol that says what a change to it would be: its signature and its length in lines.
+		std::string SymbolShape(const std::string& signature, int startLine, int endLine, bool isDefinition)
+		{
+			return (signature + "#" + std::to_string(endLine - startLine) + (isDefinition ? "d" : "u"));
+		}
+
+		using ShapesByName = std::map<std::string, std::vector<std::string>>;   // "kind|qualifiedName" to the shapes under it
+
+		void DiffSymbols(const std::string& path, ShapesByName before, ShapesByName after, std::vector<IndexSymbolChange>& out)
+		{
+			for (auto& [name, shapes] : after)
+			{
+				const std::size_t bar = name.find('|');
+				const std::string kind = name.substr(0, bar);
+				const std::string qualifiedName = name.substr(bar + 1);
+				std::sort(shapes.begin(), shapes.end());
+				const auto old = before.find(name);
+				if (old == before.end())
+				{
+					out.push_back({ IndexSymbolChangeKind::Added, kind, qualifiedName, path });
+					continue;
+				}
+				std::sort(old->second.begin(), old->second.end());
+				if (old->second != shapes)
+					out.push_back({ IndexSymbolChangeKind::Changed, kind, qualifiedName, path });
+				before.erase(old);
+			}
+			for (const auto& [name, shapes] : before)
+			{
+				const std::size_t bar = name.find('|');
+				out.push_back({ IndexSymbolChangeKind::Removed, name.substr(0, bar), name.substr(bar + 1), path });
+			}
+		}
+
+		ShapesByName ShapesOf(const std::vector<SymbolRecord>& symbols)
+		{
+			ShapesByName shapes;
+			for (const SymbolRecord& symbol : symbols)
+				shapes[symbol.kind + "|" + symbol.qualifiedName].push_back(SymbolShape(symbol.signature, symbol.startLine, symbol.endLine, symbol.isDefinition));
+			return shapes;
 		}
 
 		bool ContentChanged(const ScannedFile& file, const std::unordered_map<std::string, StoredFileState>& stored)
@@ -101,6 +145,27 @@ namespace redsquirrel
 				else if (IsDocument(file.language) && changed)
 					documentTargets.push_back(&file);
 			}
+			IndexChange change;
+			change.repositoryId = repository.id;
+			std::vector<IndexSymbolChange> symbolChanges;
+			if (onChange)
+			{
+				for (const ScannedFile* file : codeTargets)
+					(stored.count(file->id) ? change.filesChanged : change.filesAdded).push_back(file->relPath);
+				for (const ScannedFile* file : documentTargets)
+					(stored.count(file->id) ? change.filesChanged : change.filesAdded).push_back(file->relPath);
+				// Files that left: their symbols and path are read now, before the rows go.
+				for (const auto& [fileId, state] : stored)
+					if (presentIds.count(fileId) == 0)
+					{
+						const std::optional<FileRecord> gone = stores.files.Get(fileId);
+						if (!gone)
+							continue;
+						change.filesRemoved.push_back(gone->relPath);
+						if (CppParser::Supports(LanguageFor(gone->relPath)))
+							DiffSymbols(gone->relPath, ShapesOf(stores.symbols.ForFile(fileId)), {}, symbolChanges);
+					}
+			}
 			stores.files.Save(repository.id, scan.files);
 			const std::vector<std::string> removed = stores.files.RemoveMissing(repository.id, presentIds);
 			stores.documents.RemoveForFiles(removed);   // the search table has no foreign key
@@ -124,6 +189,19 @@ namespace redsquirrel
 			}
 			run.filesParsed = static_cast<int>(outcome.parsed.size());
 			run.filesFailed = outcome.failed;
+			if (onChange)
+			{
+				// Compared with what is stored, before it is replaced. A new file has nothing to compare with: all its symbols are new.
+				for (const ParsedFile& file : outcome.parsed)
+				{
+					ShapesByName after;
+					for (const SymbolInfo& symbol : file.symbols)
+						after[std::string(SymbolKindName(symbol.kind)) + "|" + symbol.qualifiedName].push_back(
+							SymbolShape(symbol.signature, symbol.span.startLine, symbol.span.endLine, symbol.isDefinition));
+					const std::string& fileId = fileIdByPath.at(file.relPath);
+					DiffSymbols(file.relPath, stored.count(fileId) ? ShapesOf(stores.symbols.ForFile(fileId)) : ShapesByName(), std::move(after), symbolChanges);
+				}
+			}
 			run.symbolsWritten = SaveSymbols(repository.id, outcome.parsed, fileIdByPath);
 			SaveFacts(repository.id, outcome.parsed, fileIdByPath);
 			stores.files.SetStatuses(outcome.statuses);
@@ -154,6 +232,16 @@ namespace redsquirrel
 			run.finishedAt = NowUtc();
 			stores.runs.Save(run);
 			report("completed", run.filesParsed, run.filesParsed);
+			if (onChange)
+			{
+				change.symbolsTotal = static_cast<int>(symbolChanges.size());
+				if (symbolChanges.size() > static_cast<std::size_t>(IndexChange::kMaxSymbols))
+					symbolChanges.resize(IndexChange::kMaxSymbols);
+				change.symbols = std::move(symbolChanges);
+				change.graphChanged = graphChanged;
+				if (!change.Empty())
+					onChange(change);
+			}
 		}
 		catch (const RunCancelled&)
 		{
@@ -216,8 +304,11 @@ namespace redsquirrel
 		std::atomic<int> done{ 0 };
 		std::mutex progressMutex;
 
+		const bool lowerPriority = settings.belowNormalPriority;
 		const auto work = [&]
 		{
+			if (lowerPriority)
+				LowerCurrentThreadPriority();   // parsing is the heavy part; the UI and APACE come first
 			CppParser parser;   // tree-sitter parsers are not shared between threads
 			std::string content;
 			for (std::size_t index = next++; index < targets.size(); index = next++)

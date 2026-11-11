@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -42,6 +44,12 @@ namespace redsquirrel
 		std::shared_ptr<const Atlas> AtlasOf(const std::string& repositoryId);
 		void StopAll();
 
+		// What each completed run changed (files, symbols), from the watcher's runs and from asked ones. The handler runs on
+		// the indexing thread, so it should only record or post; it must not call Subscribe or Unsubscribe.
+		// Unsubscribe returns only when no call of that handler is running, so it is safe to destroy what it uses after.
+		int Subscribe(IndexChangeHandler handler);   // the id to unsubscribe with
+		void Unsubscribe(int subscription);
+
 	private:
 		struct Repository
 		{
@@ -60,6 +68,17 @@ namespace redsquirrel
 		IndexStores stores;
 		ProfileStore& profiles;
 		const IndexSettings& settings;
+		void Publish(const IndexChange& change);
+
+		std::mutex subscriberMutex;
+		struct Subscriber
+		{
+			IndexChangeHandler handler;
+			std::mutex calling;      // held while the handler runs, so Unsubscribe can wait for a call in flight
+			bool removed = false;    // under calling
+		};
+		std::map<int, std::shared_ptr<Subscriber>> subscribers;
+		int nextSubscription = 1;
 		std::mutex mutex;
 		std::unordered_map<std::string, std::unique_ptr<Repository>> entries;
 	};
