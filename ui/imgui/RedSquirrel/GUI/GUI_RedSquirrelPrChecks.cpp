@@ -10,11 +10,13 @@
 #include <sstream>
 #include <utility>
 
+#include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelBaseline.h"
+#include "RedSquirrelPrContext.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
@@ -194,8 +196,14 @@ namespace redsquirrel
 		const std::vector<std::string> baselineNames = { report.value("base", std::string()), branch };
 		const std::uint64_t mine = generation->fetch_add(1) + 1;
 		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
+		// PR hygiene: the team's pull request rules on base..branch, read from git in the same task; the pull request (its
+		// description, its work items) comes from the Azure DevOps copy, asked here on the UI thread.
+		auto ruleCopy = std::make_shared<const RuleSet>(rules);
+		const PrData prData = pullRequestData ? pullRequestData(branch) : PrData{};
+		const std::string base = report.value("base", std::string());
+		const std::filesystem::path folder = root;
 		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
-			[this, changed, branch, baselines, baselineNames, paths, mine, current](StaticRun run)
+			[this, changed, branch, baselines, baselineNames, paths, mine, current, ruleCopy, prData, base, folder](StaticRun run)
 			{
 				if (current->load() != mine)
 					return;   // dropped: another repository, or the panel going away
@@ -228,6 +236,18 @@ namespace redsquirrel
 				checks->baselineSummary = summary;
 				for (const auto& [path, lines] : *changed)
 					checks->changedLines += static_cast<int>(lines.size());
+				if (!PrChecksUpTo(*ruleCopy).empty())
+				{
+					checks->hygieneRan = true;
+					const PrGitRange range = ReadGitRange(folder, base.empty() ? std::string() : base + ".." + branch);
+					if (!range.error.empty())
+						checks->hygieneNotes.push_back(range.error);
+					else
+					{
+						checks->hygieneNotes = range.notes;
+						checks->hygiene = CheckPullRequest(prData, range.commits, range.diff, *ruleCopy, range.branch, 3, &checks->hygieneNotes, &range.paths);
+					}
+				}
 				for (StaticFinding& finding : run.findings)
 				{
 					Found found;
@@ -363,6 +383,30 @@ namespace redsquirrel
 	void GUI_RedSquirrelPrChecks::Draw(const RedSquirrelTheme& theme, const std::string& branch, const Json& report, const std::string* header,
 		const std::string* footer)
 	{
+		drawnBranch = branch;
+		// The checks, and the guideline checklist beside them; below them when the room is narrow.
+		const float side = theme.metrics.Scaled(340.0f);
+		const float gap = theme.metrics.Scaled(14.0f);
+		const float room = ImGui::GetContentRegionAvail().x;
+		if (room < theme.metrics.Scaled(900.0f))
+		{
+			DrawChecks(theme, branch, report, header, footer);
+			ImGui::Spacing();
+			DrawGuidelines(theme, branch);
+			return;
+		}
+		if (ImGui::BeginChild("##prChecksMain", ImVec2(room - side - gap, 0.0f)))
+			DrawChecks(theme, branch, report, header, footer);
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, gap);
+		if (ImGui::BeginChild("##prGuidelines", ImVec2(0.0f, 0.0f)))
+			DrawGuidelines(theme, branch);
+		ImGui::EndChild();
+	}
+
+	void GUI_RedSquirrelPrChecks::DrawChecks(const RedSquirrelTheme& theme, const std::string& branch, const Json& report, const std::string* header,
+		const std::string* footer)
+	{
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			if (result)
@@ -376,6 +420,9 @@ namespace redsquirrel
 				state.checkInfo = std::move(result->checkInfo);
 				state.baselineKnown = result->baselineKnown;
 				state.baselineSummary = std::move(result->baselineSummary);
+				state.hygieneRan = result->hygieneRan;
+				state.hygiene = std::move(result->hygiene);
+				state.hygieneNotes = std::move(result->hygieneNotes);
 				result.reset();
 			}
 		}
@@ -506,6 +553,8 @@ namespace redsquirrel
 		if (!notice.empty() && header != nullptr)
 			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", notice.c_str());
 		ImGui::Spacing();
+		if (state.hygieneRan)
+			DrawHygiene(theme, state, branch);
 		if (rows.empty())
 		{
 			TextDisabledWrapped(state.found.empty() ? "Nothing found in the changed files." : onlyChanged ? "Nothing new on the changed lines at this level."
@@ -588,6 +637,11 @@ namespace redsquirrel
 					ImGui::AlignTextToFramePadding();
 					ImGui::TextUnformatted((found.finding.message + (found.onChangedLine ? "" : "  (older)")).c_str());
 					ImGui::PopTextWrapPos();
+					if (!found.finding.citation.Empty())
+					{
+						ImGui::SameLine();
+						CitationLink(theme, found.finding.citation, std::to_string(index));
+					}
 					ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - buttons));
 					if (ChipButton(theme, isAccepted ? ICON_FA_CHECK "  Accepted" : "Accept"))
 						Perform("accept", found.key, branch, report);
@@ -619,6 +673,165 @@ namespace redsquirrel
 		{
 			notice.clear();
 			Change(state, branch, next);
+		}
+	}
+
+	// The team's pull request rules on the branch's commits, as one stack above the code findings.
+	void GUI_RedSquirrelPrChecks::DrawHygiene(const RedSquirrelTheme& theme, const BranchChecks& state, const std::string& branch)
+	{
+		ImGui::PushID("##prHygiene");
+		if (BeginFlatCard(theme, "##prHygieneCard"))
+		{
+			int errors = 0;
+			for (const StaticFinding& finding : state.hygiene)
+				errors += FindingSeverity(finding) == "error" ? 1 : 0;
+			ImGui::TextUnformatted(("PR hygiene · " + std::to_string(state.hygiene.size())).c_str());
+			ImGui::SameLine();
+			ImGui::TextColored(ToVec4(theme.Get(errors > 0 ? Token::Error : state.hygiene.empty() ? Token::Success : Token::Warning)), "%s",
+				errors > 0 ? (std::to_string(errors) + (errors == 1 ? " error" : " errors")).c_str() : state.hygiene.empty() ? "all fine" : "to look at");
+			TextDisabledWrapped("The team's pull request rules on the commits of %s: subjects, work item, description, tests, branch name, diff content.",
+				branch.c_str());
+			if (state.hygiene.empty())
+				TextDisabledWrapped("Nothing found: the commits follow the pull request rules.");
+			for (std::size_t index = 0; index < state.hygiene.size(); ++index)
+			{
+				const StaticFinding& finding = state.hygiene[index];
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextColored(ToVec4(theme.Get(Tone(FindingSeverity(finding)))), ICON_FA_CIRCLE);
+				ImGui::SameLine();
+				if (!finding.path.empty())
+				{
+					const std::string where = finding.path + (finding.line > 0 ? ":" + std::to_string(finding.line) : std::string());
+					if (ChipButton(theme, (where + "##hygieneAt").c_str()) && openFile)
+						openFile(finding.path, (std::max)(1, finding.line));
+				}
+				else
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", finding.symbol.c_str());
+				ImGui::SameLine();
+				const StaticCheck* check = state.Info(finding.check);
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", check != nullptr ? check->name.c_str() : finding.check.c_str());
+				ImGui::SameLine();
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextUnformatted(finding.message.c_str());
+				ImGui::PopTextWrapPos();
+				if (!finding.citation.Empty())
+				{
+					ImGui::SameLine();
+					CitationLink(theme, finding.citation, "hygiene" + std::to_string(index));
+				}
+				ImGui::PopID();
+			}
+			for (const std::string& note : state.hygieneNotes)
+				TextDisabledWrapped(ICON_FA_CIRCLE_INFO "  %s", note.c_str());
+		}
+		EndFlatCard();
+		ImGui::PopID();
+		ImGui::Spacing();
+	}
+
+	const RuleSet& GUI_RedSquirrelPrChecks::GuideRules()
+	{
+		// A rules file edited by hand shows within a few seconds.
+		if (ImGui::GetTime() - guideRulesAt > 3.0)
+		{
+			guideRules = root.empty() ? DefaultRules() : LoadRules(root, UserDataFolder());
+			guideRulesAt = ImGui::GetTime();
+		}
+		return guideRules;
+	}
+
+	std::string GUI_RedSquirrelPrChecks::RepositoryKey() const
+	{
+		return (repositoryId.empty() ? ToUtf8(root) : repositoryId);
+	}
+
+	std::string GUI_RedSquirrelPrChecks::ChecklistKey(const std::string& branch) const
+	{
+		const PrData pullRequest = pullRequestData ? pullRequestData(branch) : PrData{};
+		return PacketId(pullRequest.known ? pullRequest.id : 0, branch);
+	}
+
+	std::string GUI_RedSquirrelPrChecks::SetGuideline(const std::string& id, const std::string& stateName, const std::string& note)
+	{
+		if (drawnBranch.empty())
+			return "Open the Checks of a branch first";
+		ChecklistState state = ChecklistState::Open;
+		if (!ChecklistStateFromName(stateName, state))
+			return "The state is open, ok or not-ok";
+		const GuidelineCard* card = GuideRules().FindGuideline(id);
+		if (card == nullptr)
+			return "No guideline card " + id;
+		const std::string key = ChecklistKey(drawnBranch);
+		noteDrafts[key + "|" + id] = note;
+		if (!SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), key, id, state, note))
+			return "The checklist could not be saved";
+		return {};
+	}
+
+	// Beside the checks: the guideline cards only a person can judge, each open, ok or not ok with a note, per pull request.
+	void GUI_RedSquirrelPrChecks::DrawGuidelines(const RedSquirrelTheme& theme, const std::string& branch)
+	{
+		SectionTitle(theme, "Guidelines");
+		const std::vector<GuidelineCard> cards = ChecklistCards(GuideRules(), {});
+		if (cards.empty())
+		{
+			TextDisabledWrapped("No team guidelines yet \xE2\x80\x94 add .redsquirrel/rules.json");
+			const std::string doc = "docs/rules/Guidelines.md";
+			std::error_code error;
+			const bool here = !root.empty() && std::filesystem::is_regular_file(root / FromUtf8(doc), error);
+			if (Link(theme, (doc + "##guidelinesDoc").c_str(), doc.c_str()) && here && openFile)
+				openFile(doc, 1);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip(here ? "Open it in Code" : "How to write the team's file: docs/rules/Guidelines.md in RedSquirrel's repository");
+			return;
+		}
+		const std::string key = ChecklistKey(branch);
+		const PrChecklist checklist = LoadPrChecklist(UserDataStore::Instance(), RepositoryKey(), key, cards);
+		TextDisabledWrapped("%d ok · %d not ok · %d open · for %s", checklist.Count(ChecklistState::Ok), checklist.Count(ChecklistState::NotOk),
+			checklist.Count(ChecklistState::Open), key.c_str());
+		if (ChipButton(theme, ICON_FA_COPY "  Copy checklist##guidelinesCopy"))
+			ImGui::SetClipboardText(ChecklistMarkdown(checklist).c_str());
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("The checklist as Markdown, for a review comment");
+		ImGui::Spacing();
+		static const char* const states[] = { "Still open", "Ok", "Not ok" };
+		for (std::size_t index = 0; index < checklist.items.size(); ++index)
+		{
+			const ChecklistItem& item = checklist.items[index];
+			const GuidelineCard& card = cards[index];
+			ImGui::PushID(card.id.c_str());
+			if (BeginFlatCard(theme, "##guidelineCard"))
+			{
+				const Token tone = item.state == ChecklistState::Ok ? Token::Success : item.state == ChecklistState::NotOk ? Token::Error : Token::TextMuted;
+				ImGui::TextColored(ToVec4(theme.Get(tone)), item.state == ChecklistState::Ok ? ICON_FA_CIRCLE_CHECK : item.state == ChecklistState::NotOk
+					? ICON_FA_CIRCLE_XMARK : ICON_FA_CIRCLE);
+				ImGui::SameLine();
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextUnformatted((card.id + "  " + card.title).c_str());
+				ImGui::PopTextWrapPos();
+				if (!card.citation.Empty())
+					CitationLink(theme, card.citation, card.id);
+				if (!card.text.empty() && card.text != card.title)
+					TextDisabledWrapped("%s", card.text.c_str());
+				int picked = static_cast<int>(item.state);
+				const float width = ImGui::GetContentRegionAvail().x;
+				if (SegmentedControl(theme, "##guidelineState", states, 3, &picked, width))
+					SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), key, card.id, static_cast<ChecklistState>(picked),
+						noteDrafts.count(key + "|" + card.id) ? noteDrafts[key + "|" + card.id] : item.note);
+				std::string& draft = noteDrafts.try_emplace(key + "|" + card.id, item.note).first->second;
+				char buffer[512] = {};
+				const std::size_t length = (std::min)(draft.size(), sizeof(buffer) - 1);
+				std::copy(draft.begin(), draft.begin() + static_cast<std::ptrdiff_t>(length), buffer);
+				ImGui::SetNextItemWidth(width);
+				if (ImGui::InputTextWithHint("##guidelineNote", "a note: where, what to change", buffer, sizeof(buffer)))
+					draft = buffer;
+				if (ImGui::IsItemDeactivatedAfterEdit())
+					SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), key, card.id, item.state, draft);
+			}
+			EndFlatCard();
+			ImGui::PopID();
+			ImGui::Spacing();
 		}
 	}
 }

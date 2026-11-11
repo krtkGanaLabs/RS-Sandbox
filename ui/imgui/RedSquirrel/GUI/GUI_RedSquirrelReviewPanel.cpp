@@ -114,6 +114,7 @@ namespace redsquirrel
 			diffJump = { relPath, line, ImGui::GetTime() };
 		});
 		adoViews.SetStoryCheck([this](const std::string& branch) { return StoryCheckFor(branch); });
+		prChecks.SetPullRequestData([this](const std::string& branch) { return adoViews.PrDataFor(branch); });   // PR hygiene and the checklist
 		adoViews.SetDraftPullRequest([this](const std::string& branch) { DraftPullRequest(branch); });
 		adoViews.SetOpenSymbol([this](const std::string& name)
 		{
@@ -196,6 +197,7 @@ namespace redsquirrel
 		if (repo == repoId)
 			return;
 		repoId = repo;
+		prChecks.SetRepositoryId(repo);   // the review checklist is kept per repository
 		reviews.clear();
 		shown.clear();
 		building.clear();

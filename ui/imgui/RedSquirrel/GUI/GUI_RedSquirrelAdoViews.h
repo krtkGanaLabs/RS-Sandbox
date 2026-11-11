@@ -9,6 +9,7 @@
 
 #include "RedSquirrelAdo.h"
 #include "RedSquirrelAdoView.h"
+#include "RedSquirrelPrCheck.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelTheme.h"
 #include "GUI_RedSquirrelStoryCards.h"
@@ -57,6 +58,9 @@ namespace redsquirrel
 		std::vector<SessionSeed> SessionSeeds();
 		// The number of the active pull request from this branch in the copy (or the demo); 0 when there is none.
 		int PullRequestIdFor(const std::string& branch);
+		// The active pull request from this branch as the PR hygiene rules read it (description, work items); known false
+		// when the copy has none.
+		PrData PrDataFor(const std::string& branch);
 
 	private:
 		std::shared_ptr<const ado::AdoSnapshot> Current();

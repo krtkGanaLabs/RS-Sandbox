@@ -11,6 +11,8 @@
 #include <thread>
 #include <vector>
 
+#include "RedSquirrelGuidelines.h"
+#include "RedSquirrelPrCheck.h"
 #include "RedSquirrelStaticChecks.h"
 #include "RedSquirrelTheme.h"
 #include "nlohmann/json.hpp"
@@ -20,6 +22,8 @@ namespace redsquirrel
 	// The static checks on a branch's changed files, kept to the lines the branch changed: one card per rule with its
 	// findings, a level switch (L0 to L3), Accept and Hide per finding with Undo, Redo and Reset hidden. Shared by
 	// My PRs (with Copy to Copilot / Claude) and a review's Checks tab. The checks run on their own thread when asked.
+	// With them: the team's pull request rules on the branch's commits (a "PR hygiene" stack) and, beside the checks, the
+	// review checklist of the team's guideline cards (open, ok or not ok with a note, kept in UserData per pull request).
 	class GUI_RedSquirrelPrChecks
 	{
 	public:
@@ -32,6 +36,13 @@ namespace redsquirrel
 		bool OnlyNew() const { return onlyNew; }
 		void SetOnlyNew(bool on) { onlyNew = on; }
 		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
+		void SetRepositoryId(const std::string& id) { repositoryId = id; }   // the checklist's key in UserData
+		// A branch's pull request in the Azure DevOps copy: its number keys the checklist, its description and work items feed
+		// the PR hygiene rules. Unset or known false: the branch alone.
+		void SetPullRequestData(std::function<PrData(const std::string& branch)> lookup) { pullRequestData = std::move(lookup); }
+		// ui action: one checklist item of the branch on show; state open, ok or not-ok. Empty when set, else why not.
+		std::string SetGuideline(const std::string& id, const std::string& state, const std::string& note);
+		const std::string& ShownBranch() const { return drawnBranch; }
 		// report: the branch's built review (files with their patch and changed functions). With header and footer,
 		// a Copy to Copilot / Claude button wraps the findings left in them.
 		void Draw(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report, const std::string* header = nullptr,
@@ -69,6 +80,9 @@ namespace redsquirrel
 			std::set<std::string> opened;   // rules whose whole list is shown
 			bool marksLoaded = false;
 			std::vector<StaticCheck> checkInfo;   // how the run's rules named and rated each check
+			bool hygieneRan = false;              // the team has pull request rules and they ran on the branch's commits
+			std::vector<StaticFinding> hygiene;   // their findings: commits, the description, the branch, the diff
+			std::vector<std::string> hygieneNotes;
 			bool baselineKnown = false;           // a baseline was there to compare with
 			std::string baselineSummary;          // "3 new, 2 fixed, 40 unchanged vs baseline (master)"
 			// A check as this run rated it (level, severity, name), else the catalogue's; null when unknown.
@@ -81,6 +95,18 @@ namespace redsquirrel
 			}
 		};
 		void Start(const std::string& branch, const nlohmann::json& report);
+		void DrawChecks(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report, const std::string* header, const std::string* footer);
+		void DrawHygiene(const RedSquirrelTheme& theme, const BranchChecks& state, const std::string& branch);
+		void DrawGuidelines(const RedSquirrelTheme& theme, const std::string& branch);
+		const RuleSet& GuideRules();
+		std::string ChecklistKey(const std::string& branch) const;
+		std::string RepositoryKey() const;
+		std::string repositoryId;
+		std::function<PrData(const std::string&)> pullRequestData;
+		RuleSet guideRules;
+		double guideRulesAt = -100.0;
+		std::map<std::string, std::string> noteDrafts;   // checklist key|card: the note as typed, saved when the field is left
+		std::string drawnBranch;
 		void Change(BranchChecks& state, const std::string& branch, const Marks& next);
 		void LoadMarks(BranchChecks& state, const std::string& branch);
 		void SaveMarks(const BranchChecks& state, const std::string& branch);

@@ -387,6 +387,14 @@ namespace redsquirrel
 			[this, done](const Json& arguments) { reviewPanel.Checks().Ask("accept", Text(arguments, "id")); return done("Accepted " + Text(arguments, "id")); } });
 		hub.Register({ "pr.check.hide", "Hide a finding", "Hide a finding by its number #n or key, for you only.", { argument("id", "text", true) }, UiActionClass::Change, checksShown,
 			[this, done](const Json& arguments) { reviewPanel.Checks().Ask("hide", Text(arguments, "id")); return done("Hid " + Text(arguments, "id")); } });
+		hub.Register({ "pr.guideline.set", "Set a guideline", "On the checklist beside the Checks: mark a guideline card open, ok or not-ok, with a note.",
+			{ argument("id", "text", true), argument("state", "choice", true, { "open", "ok", "not-ok" }), argument("note", "text", false) }, UiActionClass::Change,
+			checksShown,
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = reviewPanel.Checks().SetGuideline(Text(arguments, "id"), Text(arguments, "state"), Text(arguments, "note"));
+				return (problem.empty() ? done(Text(arguments, "id") + " is " + Text(arguments, "state")) : no(problem));
+			} });
 		hub.Register({ "pr.undo", "Undo a mark", "Undo the last accept or hide on the Checks page.", {}, UiActionClass::Change, checksShown,
 			[this, done](const Json&) { reviewPanel.Checks().Ask("undo"); return done("Undo"); } });
 		hub.Register({ "pr.redo", "Redo a mark", "Redo the last undone accept or hide.", {}, UiActionClass::Change, checksShown,

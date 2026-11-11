@@ -450,6 +450,13 @@ namespace redsquirrel
 		return (view != nullptr ? view->pullRequest.id : 0);
 	}
 
+	PrData GUI_RedSquirrelAdoViews::PrDataFor(const std::string& branch)
+	{
+		const std::shared_ptr<const AdoSnapshot> snapshot = Current();
+		const MergeView* view = snapshot ? snapshot->ForBranch(branch) : nullptr;
+		return (view != nullptr ? PrDataFromMergeView(*view) : PrData{});
+	}
+
 	void GUI_RedSquirrelAdoViews::DrawMerge(const RedSquirrelTheme& theme, const std::string& branch)
 	{
 		const std::shared_ptr<const AdoSnapshot> snapshot = Current();
