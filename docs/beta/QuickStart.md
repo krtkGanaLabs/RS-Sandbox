@@ -13,11 +13,18 @@ RedSquirrel's own index of your repository. The index is built on your PC and up
 - **Tests**: static checks over the repository, a branch or a folder, with reports you can export.
 - **Flows**: ready-made flows (presets) you can open, run and rate.
 
-## Install
+## Get the app
+Delivery is not decided yet. Use the path that matches how you received it.
+
+**If you got the app zip (prebuilt)**
 1. Unzip `RedSquirrel_<version>-beta.zip` anywhere you like (your Documents folder is fine). No installer, no admin rights.
 2. Run `RedSquirrelApp.exe`. `rs.exe` next to it is the same tool for a terminal (`rs help`).
 
 To update, unzip the new version next to the old one and delete the old folder; your data stays where it is (see below).
+
+**If you build it yourself**
+1. Double-click `open_vs.cmd` in the folder. It opens `out\vs-standalone\RedSquirrel.sln` and writes it first if it is missing.
+2. Set the startup project to `RedSquirrelApp` and the configuration to `Release`, then build and run.
 
 ## Open a repository
 Click the folder pill at the top left, then **Open a folder...**, and pick the folder of a git repository with C or C++
@@ -36,6 +43,28 @@ far it is, and the **Activity** drawer (click the chip) lists everything that ru
    the result as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV. **Save as baseline** lets later runs
    show only what is new.
 5. **Flows (1 min).** Open **Flows**, pick a preset, run it, and give it a rating and a note. This feedback helps us most.
+
+## Home, Git, Flows and Copy to agent
+**Home.** The static start page: quick actions, your repositories, Continue, what changed since you were here, checks
+and flows. When the chip at the top says **Offline**, it means no language model is connected.
+
+**Git place.** Use it to bring your branch up to date and to look around.
+- **Overview** and **Connections** show the base branch RedSquirrel found, your backup branches and the remotes.
+- **Update branch** replays your own commits, oldest first, onto a new branch made from the server's latest `master`.
+  It never pushes; it shows the push command for you to copy. Every step that writes asks for **Confirm**. **Abort**
+  puts everything back: your original branch stays as it was and the backup stays.
+- **PR & commit** runs the checks on a pull request or on commits.
+- **History** lists the commits.
+- **Branches** can delete a local `backup/` branch after a confirm. It never deletes a remote branch.
+
+**Flows.** **Flows** opens a library of cards. Pick one to preview, run or rate it. Editing happens on a separate
+editor page with a Palette and an Inspector.
+
+**Copy to agent.** A button that copies only the context that matters, as Markdown, for an AI assistant you already use.
+Choose **Small** (signature and place) or **Large** (adds the code around it). Both start with a table of contents and
+a list of what was left out. It is available for a symbol, a code selection, a finding, a Tests report, an Update
+branch conflict and a pull request. Secrets are cut out and secret files are never read. On some cards it may still
+be called Copy for agent.
 
 ## Not in this beta
 - No model calls: the chat, agent steps of flows and rewording texts wait for a connected mode. Each says so.
