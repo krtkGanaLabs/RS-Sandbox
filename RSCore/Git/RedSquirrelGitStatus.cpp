@@ -3,6 +3,7 @@
 #include <sstream>
 
 #include "RedSquirrelProcess.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -299,7 +300,12 @@ namespace redsquirrel
 				{
 					fetching = true;
 					std::string error;
-					status->Fetch(error);
+					{
+						ScopedTask task(TaskHub::Instance(), "Git fetch", TaskKind::Git);   // git itself cannot be stopped half way
+						status->Fetch(error);
+						if (!error.empty())
+							task.End(TaskState::Failed, error);
+					}
 					fetching = false;
 					std::lock_guard lock(mutex);
 					lastError = error;

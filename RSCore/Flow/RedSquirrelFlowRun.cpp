@@ -1,7 +1,10 @@
 #include "RedSquirrelFlowRun.h"
 
+#include <algorithm>
+
 #include "RedSquirrelIds.h"
 #include "RedSquirrelLog.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -210,7 +213,21 @@ namespace redsquirrel
 				command = std::move(commands.front());
 				commands.pop_front();
 			}
+			// Commands that run nodes are listed in the Activity drawer; Stop there is the same as Cancel().
+			std::optional<ScopedTask> task;
+			if (std::holds_alternative<FlowCmd::Start>(command) || std::holds_alternative<FlowCmd::Decide>(command) ||
+				std::holds_alternative<FlowCmd::Continue>(command))
+				task.emplace(TaskHub::Instance(), "Flow " + flow.name, TaskKind::Flow, [this] { cancel.store(true, std::memory_order_release); });
 			std::visit([this](const auto& next) { Handle(next); }, command);   // no lock held while nodes run
+			if (task)
+			{
+				// A node that failed leaves the run paused on it; that is how a failed run looks here.
+				const bool failed = std::any_of(working.states.begin(), working.states.end(), [](const auto& state) { return state.second == NodeState::Error; });
+				if (working.status == RunStatus::Cancelled)
+					task->End(TaskState::Cancelled);
+				else if (failed && working.status == RunStatus::Paused)
+					task->End(TaskState::Failed, working.message);
+			}
 			std::lock_guard<std::mutex> lock(mutex);
 			busy = !commands.empty();
 			if (!busy)

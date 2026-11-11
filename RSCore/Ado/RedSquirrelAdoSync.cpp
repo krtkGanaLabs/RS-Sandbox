@@ -1,6 +1,7 @@
 #include "RedSquirrelAdoSync.h"
 
 #include "RedSquirrelLog.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel::ado
 {
@@ -148,7 +149,18 @@ namespace redsquirrel::ado
 			const std::string teamNow = team;
 			lock.unlock();   // no lock across the network
 
-			AdoSnapshot next = SyncOnce(setup.target, teamNow, setup.fetch, *previous, [this, &stop, once] { return (stop.stop_requested() || (off.load() && !once)); });
+			std::atomic<bool> stoppedFromDrawer{ false };
+			AdoSnapshot next;
+			{
+				// Its own scope: the task ends (and takes the hub's lock) before this thread takes the sync lock again.
+				ScopedTask task(TaskHub::Instance(), "Azure DevOps sync", TaskKind::Ado, [&stoppedFromDrawer] { stoppedFromDrawer = true; });
+				next = SyncOnce(setup.target, teamNow, setup.fetch, *previous,
+					[this, &stop, once, &stoppedFromDrawer] { return (stop.stop_requested() || stoppedFromDrawer.load() || (off.load() && !once)); });
+				if (stoppedFromDrawer.load())
+					task.End(TaskState::Cancelled);   // checked first: a stopped sync usually carries an error text too
+				else if (!next.error.empty())
+					task.End(TaskState::Failed, next.error);
+			}
 			try
 			{
 				store.Save(setup.repositoryId, next);
