@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <set>
 
 #include "GUI_RedSquirrelMarkdown.h"
 #include "RedSquirrelMarkdown.h"
@@ -45,33 +46,63 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawHome(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
 	{
-		if (!ImGui::BeginChild("##prHome", ImVec2(0.0f, 0.0f)))
+		if (!ImGui::BeginChild("##prHome", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding))
 		{
 			ImGui::EndChild();
 			return;
 		}
-		// The numbers first, each a way in; then what waits for you, then your own branch, then every branch.
+		// The numbers first, each a way in; then two lists side by side: what waits for your review, and your own work.
 		const std::vector<SessionSeed> seeds = adoViews.SessionSeeds();
-		int toReview = 0;
-		int mine = 0;
+		std::vector<const SessionSeed*> toReview;
+		std::vector<const SessionSeed*> mine;
+		std::set<std::string> withPr;
 		for (const SessionSeed& seed : seeds)
 		{
-			toReview += seed.reviewer ? 1 : 0;
-			mine += seed.mine ? 1 : 0;
+			if (seed.reviewer)
+				toReview.push_back(&seed);
+			if (seed.mine)
+				mine.push_back(&seed);
+			withPr.insert(seed.branch);
 		}
-		int branches = 0;
+		// Local branches with work on them and no pull request yet: the current one first.
+		std::vector<const GitBranch*> ready;
 		for (const GitBranch& local : snapshot.local)
-			branches += local.name != snapshot.base ? 1 : 0;
-		struct Tile { int value; const char* label; Token tone; int view; };
+			if (local.name != snapshot.base && withPr.count(local.name) == 0)
+				ready.push_back(&local);
+		std::stable_sort(ready.begin(), ready.end(), [](const GitBranch* left, const GitBranch* right) { return left->current && !right->current; });
+
+		const float width = ImGui::GetContentRegionAvail().x;
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		TitleText(theme, "Pull requests");
+		{
+			// Where the pull requests come from, at the right of the title.
+			const bool connected = !seeds.empty();
+			const std::string source = connected ? "Azure DevOps" : "Azure DevOps \xC2\xB7 offline";
+			const float chipWidth = ImGui::CalcTextSize(source.c_str()).x + theme.metrics.Scaled(34.0f);
+			ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - chipWidth);
+			StatusChip(theme, source.c_str(), connected ? Token::Success : Token::TextMuted);
+		}
+		ImGui::Spacing();
+
+		struct Tile { int value; const char* label; std::string note; Token tone; int view; };
+		std::string mineNote;
+		if (!mine.empty())
+			mineNote = "!" + std::to_string(mine.front()->pullRequest) + " \xC2\xB7 " + mine.front()->title;
+		std::string readyNote;
+		if (!ready.empty())
+			readyNote = ready.front()->name + (ready.front()->ahead > 0 ? " \xC2\xB7 " + std::to_string(ready.front()->ahead) + " commits ahead" : std::string());
 		const Tile tiles[] = {
-			{ toReview, "waiting for your review", toReview > 0 ? Token::Accent : Token::TextMuted, 2 },
-			{ mine, "your pull requests", Token::Info, 1 },
-			{ branches, "local branches", Token::TextSecondary, 0 },
-			{ static_cast<int>(reviews.size()), "reviews built", Token::Success, 2 },
+			{ static_cast<int>(toReview.size()), "Waiting for your review", toReview.empty() ? std::string("nothing waits") : std::string(), toReview.empty() ? Token::TextMuted : Token::Accent, 2 },
+			{ static_cast<int>(mine.size()), "Yours, open", mineNote, Token::Text, 1 },
+			{ static_cast<int>(ready.size()), "Branches ready to become a PR", readyNote, Token::Text, 0 },
+			{ static_cast<int>(reviews.size()), "Reviews built", reviews.empty() ? std::string("none this session") : std::string(), Token::Info, 2 },
 		};
-		const float gap = theme.metrics.Scaled(10.0f);
-		const float tileWidth = (std::min)(theme.metrics.Scaled(190.0f), (ImGui::GetContentRegionAvail().x - gap * 3.0f) / 4.0f);
-		const float tileHeight = theme.metrics.Scaled(62.0f);
+		const float gap = theme.metrics.Space(3);
+		const float tileWidth = (width - gap * 3.0f) / 4.0f;
+		const float big = ImGui::GetFontSize() * 1.7f;
+		const float pad = theme.metrics.Scaled(16.0f);
+		const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() * 2.0f + big + theme.metrics.Scaled(10.0f);
+		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
 		for (int index = 0; index < 4; ++index)
 		{
 			const Tile& tile = tiles[index];
@@ -83,88 +114,170 @@ namespace redsquirrel
 				prView = tile.view;
 			ImGui::PopID();
 			const bool hovered = ImGui::IsItemHovered() && tile.view != 0;
+			if (hovered)
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			ImDrawList* list = ImGui::GetWindowDrawList();
-			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(hovered ? Token::Surface2 : Token::Surface1)), theme.metrics.Scaled(10.0f));
-			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(10.0f));
+			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(hovered ? Token::Surface2 : Token::Surface1)), rounding);
+			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), rounding);
+			list->PushClipRect(at, ImVec2(at.x + tileWidth - pad * 0.5f, at.y + tileHeight), true);
+			list->AddText(ImVec2(at.x + pad, at.y + pad), ToU32(theme.Get(Token::TextSecondary)), tile.label);
 			const std::string number = std::to_string(tile.value);
-			const float big = ImGui::GetFontSize() * 1.6f;
-			list->AddText(ImGui::GetFont(), big, ImVec2(at.x + theme.metrics.Scaled(12.0f), at.y + theme.metrics.Scaled(8.0f)), ToU32(theme.Get(tile.tone)), number.c_str());
-			list->AddText(ImVec2(at.x + theme.metrics.Scaled(12.0f), at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(8.0f)),
-				ToU32(theme.Get(Token::TextMuted)), tile.label);
+			const ImVec2 numberAt(at.x + pad, at.y + pad + ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f));
+			list->AddText(ImGui::GetFont(), big, numberAt, ToU32(theme.Get(tile.value == 0 && tile.tone != Token::Text ? Token::TextMuted : tile.tone)), number.c_str());
+			list->AddText(ImGui::GetFont(), big, ImVec2(numberAt.x + 0.6f, numberAt.y), ToU32(theme.Get(tile.value == 0 && tile.tone != Token::Text ? Token::TextMuted : tile.tone)), number.c_str());
+			if (!tile.note.empty())
+				list->AddText(ImVec2(at.x + pad, numberAt.y + big + theme.metrics.Scaled(4.0f)), ToU32(theme.Get(Token::TextMuted)), tile.note.c_str());
+			list->PopClipRect();
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
-		// Your own branch: its packet is one click away.
-		if (!snapshot.branch.empty() && snapshot.branch != snapshot.base)
-		{
-			if (BeginFlatCard(theme, "##homeMine"))
-			{
-				SectionTitle(theme, ICON_FA_USER "  Your branch");
-				ImGui::TextUnformatted(snapshot.branch.c_str());
-				if (const std::string story = adoViews.StoryLabel(snapshot.branch, 48); !story.empty())
-					TextDisabledWrapped("%s", story.c_str());
-				if (ChipButton(theme, ICON_FA_BOX_OPEN "  Open my packet"))
-					prView = 1;
-				ImGui::SameLine();
-				if (ChipButton(theme, ICON_FA_MAGNIFYING_GLASS "  Review it"))
-				{
-					Review(snapshot.branch);
-					prView = 2;
-				}
-			}
-			EndFlatCard();
-			ImGui::Spacing();
-		}
+		// A row of a list: a dot in its tone, the title and a muted line under it, the buttons at the right.
+		const auto rowFrame = [&theme](Token dot, const std::string& title, const std::string& detail, float buttonsWidth) {
+			const float rowWidth = ImGui::GetContentRegionAvail().x;
+			const float rowHeight = ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(22.0f);
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			ImDrawList* list = ImGui::GetWindowDrawList();
+			list->AddRectFilled(at, ImVec2(at.x + rowWidth, at.y + rowHeight), ToU32(theme.Get(Token::Surface0)), theme.metrics.Scaled(8.0f));
+			list->AddRect(at, ImVec2(at.x + rowWidth, at.y + rowHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(8.0f));
+			const float pad = theme.metrics.Scaled(12.0f);
+			list->AddCircleFilled(ImVec2(at.x + pad + 3.0f, at.y + rowHeight * 0.5f), theme.metrics.Scaled(4.0f), ToU32(theme.Get(dot)), 16);
+			const float textX = at.x + pad * 2.0f + 4.0f;
+			list->PushClipRect(ImVec2(textX, at.y), ImVec2(at.x + rowWidth - buttonsWidth - pad, at.y + rowHeight), true);
+			const ImVec2 titleAt(textX, at.y + theme.metrics.Scaled(10.0f));
+			list->AddText(titleAt, ToU32(theme.Get(Token::Text)), title.c_str());
+			list->AddText(ImVec2(titleAt.x + 0.6f, titleAt.y), ToU32(theme.Get(Token::Text)), title.c_str());
+			list->AddText(ImVec2(textX, titleAt.y + ImGui::GetTextLineHeight() + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::TextMuted)), detail.c_str());
+			list->PopClipRect();
+			// The buttons sit level with the row's middle, at its right edge.
+			ImGui::SetCursorScreenPos(ImVec2(at.x + rowWidth - buttonsWidth - pad, at.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f));
+			return (ImVec2(at.x, at.y + rowHeight));
+		};
+		const auto buttonWidth = [&theme](const char* label) {
+			return (ImGui::CalcTextSize(label, nullptr, true).x + theme.metrics.Scaled(24.0f));
+		};
+		const auto endRow = [&theme](ImVec2 bottom) {
+			ImGui::SetCursorScreenPos(ImVec2(bottom.x, bottom.y + theme.metrics.Space(2)));
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		};
 
-		// The pull requests from Azure DevOps (or the recorded demo): picking one opens its Merge page under Reviews.
-		const float before = ImGui::GetCursorPosY();
-		adoViews.DrawPullRequestLanes(theme, std::string(), [this](const std::string& branch)
-		{
-			adoPage = AdoPage::Merge;
-			adoBranch = branch;
-			prView = 2;
-		});
-		if (ImGui::GetCursorPosY() == before)
-		{
-			if (BeginFlatCard(theme, "##homeLanesEmpty"))
+		// A list's heading a little larger and heavier, its note muted at the right of the same line.
+		const auto heading = [&theme](const char* title, const char* note) {
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+#if IMGUI_VERSION_NUM >= 19200
+			ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.15f);
+#endif
+			ImGui::TextUnformatted(title);
+			ImGui::GetWindowDrawList()->AddText(nullptr, ImGui::GetFontSize(), ImVec2(at.x + 0.6f, at.y), ToU32(theme.Get(Token::Text)), title);
+#if IMGUI_VERSION_NUM >= 19200
+			ImGui::PopFont();
+#endif
+			const float noteWidth = ImGui::CalcTextSize(note).x;
+			if (ImGui::GetContentRegionAvail().x > ImGui::GetItemRectSize().x + noteWidth + theme.metrics.Space(4))
 			{
-				SectionTitle(theme, ICON_FA_CODE_PULL_REQUEST "  Pull requests");
-				TextDisabledWrapped("Azure DevOps pull requests show here after a Refresh. To see how it works:");
-				if (ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
+				ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - noteWidth);
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("%s", note);
+			}
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		};
+		const bool twoColumns = width > theme.metrics.Scaled(760.0f);
+		const float columnWidth = twoColumns ? (width - gap) * 0.5f : width;
+		ImGui::BeginGroup();
+		if (BeginFlatCard(theme, "##homeToReview", columnWidth))
+		{
+			heading("Reviews \xC2\xB7 to review", "each opens as a review");
+			if (toReview.empty())
+			{
+				TextDisabledWrapped(seeds.empty() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
+					: "Nothing waits for your review.");
+				if (seeds.empty() && ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 				{
 					ShowAdoDemo(false);
 					prView = 2;
 				}
 			}
-			EndFlatCard();
-		}
-		ImGui::Spacing();
-		std::vector<GridCard> cards;
-		std::vector<std::string> names;
-		for (const GitBranch& candidate : snapshot.local)
-		{
-			if (candidate.name == snapshot.base)
-				continue;
-			std::string meta = candidate.current ? "checked out" : "";
-			if (const std::string story = adoViews.StoryLabel(candidate.name, 28); !story.empty())
-				meta = story + (meta.empty() ? "" : " · " + meta);
-			std::string text = candidate.when.empty() ? std::string() : "last commit " + candidate.when;
-			if (candidate.ahead > 0 || candidate.behind > 0)
-				text += (text.empty() ? "" : " · ") + std::to_string(candidate.ahead) + " ahead, " + std::to_string(candidate.behind) + " behind";
-			cards.push_back({ candidate.name, meta, text, reviews.count(candidate.name) != 0 ? "reviewed: open it" : "click to review",
-				candidate.current ? Token::Accent : Token::Border, {} });
-			names.push_back(candidate.name);
-		}
-		if (!cards.empty())
-		{
-			SectionTitle(theme, "Branches");
-			const int picked = CardGrid(theme, "##homeBranches", cards, 240.0f);
-			if (picked >= 0)
+			for (std::size_t index = 0; index < toReview.size() && index < 8; ++index)
 			{
-				Review(names[static_cast<std::size_t>(picked)]);
-				prView = 2;
+				const SessionSeed& seed = *toReview[index];
+				ImGui::PushID(static_cast<int>(index));
+				const std::string story = adoViews.StoryLabel(seed.branch, 40);
+				const ImVec2 bottom = rowFrame(Token::Info, "!" + std::to_string(seed.pullRequest) + " \xC2\xB7 " + seed.title,
+					seed.branch + (story.empty() ? std::string() : " \xC2\xB7 " + story), buttonWidth("Review"));
+				if (index == 0)
+				{
+					ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
+					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Accent), Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f)));
+					ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
+				}
+				if (ImGui::Button("Review##reviewSeed"))
+				{
+					adoPage = AdoPage::Merge;
+					adoBranch = seed.branch;
+					prView = 2;
+				}
+				if (index == 0)
+					ImGui::PopStyleColor(3);
+				endRow(bottom);
+				ImGui::PopID();
 			}
 		}
+		EndFlatCard();
+		ImGui::EndGroup();
+		if (twoColumns)
+			ImGui::SameLine(0.0f, gap);
+		ImGui::BeginGroup();
+		if (BeginFlatCard(theme, "##homeMine", columnWidth))
+		{
+			heading("My PRs \xC2\xB7 my changes", "a curated packet for each");
+			if (mine.empty() && ready.empty())
+				TextDisabledWrapped(snapshot.repository ? "No pull request of yours, and no branch with work on it." : "Not a git clone: no branches to show.");
+			for (std::size_t index = 0; index < mine.size() && index < 6; ++index)
+			{
+				const SessionSeed& seed = *mine[index];
+				ImGui::PushID(static_cast<int>(index) + 100);
+				const ImVec2 bottom = rowFrame(Token::Success, "!" + std::to_string(seed.pullRequest) + " \xC2\xB7 " + seed.title, seed.branch, buttonWidth("Open packet"));
+				if (ImGui::Button("Open packet##minePacket"))
+				{
+					adoPage = AdoPage::Merge;
+					adoBranch = seed.branch;
+					prView = 2;
+				}
+				endRow(bottom);
+				ImGui::PopID();
+			}
+			for (std::size_t index = 0; index < ready.size() && index < 6; ++index)
+			{
+				const GitBranch& branch = *ready[index];
+				ImGui::PushID(static_cast<int>(index) + 200);
+				std::string detail = branch.current ? "checked out" : "local";
+				if (branch.ahead > 0)
+					detail += " \xC2\xB7 " + std::to_string(branch.ahead) + " ahead";
+				if (!branch.when.empty())
+					detail += " \xC2\xB7 " + branch.when;
+				if (const std::string story = adoViews.StoryLabel(branch.name, 32); !story.empty())
+					detail += " \xC2\xB7 " + story;
+				detail += " \xC2\xB7 not a PR yet";
+				const float buttons = branch.current ? buttonWidth("Self-review") + buttonWidth("Open my packet") + ImGui::GetStyle().ItemSpacing.x : buttonWidth("Self-review");
+				const ImVec2 bottom = rowFrame(branch.current ? Token::Warning : Token::TextMuted, branch.name, detail, buttons);
+				if (ImGui::Button(reviews.count(branch.name) != 0 ? "Open review##selfReview" : "Self-review##selfReview"))
+				{
+					Review(branch.name);
+					prView = 2;
+				}
+				if (branch.current)
+				{
+					ImGui::SameLine();
+					if (ImGui::Button("Open my packet##myPacket"))
+						prView = 1;
+				}
+				endRow(bottom);
+				ImGui::PopID();
+			}
+			if (ready.size() > 6)
+				ImGui::TextDisabled("and %zu more branches", ready.size() - 6);
+		}
+		EndFlatCard();
+		ImGui::EndGroup();
 		ImGui::EndChild();
 	}
 
