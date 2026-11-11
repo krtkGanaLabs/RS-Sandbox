@@ -104,6 +104,10 @@ namespace redsquirrel::testbench
         // The run's own folder: APACE may write screenshots there.
         void AddFileFolder(const std::filesystem::path& folder) { m_settings.fileFolders.push_back(folder); }
 
+        // Asks the bench's own probe now where this runs (simulation or the declared test bench). True when confirmed;
+        // otherwise why not. The same check Send makes before a line that moves.
+        bool CheckEnvironment(std::string& why);
+
         bool EnvironmentConfirmed() const { return m_environmentConfirmed; }
         const std::string& Environment() const { return m_settings.environment; }
         bool MovedSinceStop() const { return m_movedSinceStop; }

@@ -236,6 +236,12 @@ namespace redsquirrel::testbench
         return m_environmentConfirmed;
     }
 
+    bool ApaceLink::CheckEnvironment(std::string& why)
+    {
+        std::scoped_lock lock(m_mutex);
+        return Probe(why);
+    }
+
     std::vector<std::string> ApaceLink::StopAll()
     {
         std::scoped_lock lock(m_mutex);

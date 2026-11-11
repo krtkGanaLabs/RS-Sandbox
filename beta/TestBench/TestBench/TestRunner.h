@@ -3,6 +3,7 @@
 // TestBench: approvals, the run, and what a run leaves behind (rs-testrun/1 JSON, Markdown, JUnit XML, history).
 
 #include "ApaceLink.h"
+#include "AppControl.h"
 #include "TestSuite.h"
 
 #include <filesystem>
@@ -94,6 +95,22 @@ namespace redsquirrel::testbench
     // Runs setup, every test (with retries), and teardown; teardown always runs. link may be null when the suite has
     // no APACE steps. Writes run.json, report.md and junit.xml into the run's folder.
     RunRecord RunSuite(const TestSuite& suite, const Approvals& approvals, ApaceLink* link, const RunOptions& options);
+
+    // One step on its own, through the same code RunSuite runs it with (RunStep): used by flow nodes (APACE/AppStart,
+    // AppStop, Process, HookLine). `approved` has the meaning it has in an approved suite: a line written as is may
+    // ask a person at the machine. The variables are the step's ${name}s and take what the step saves.
+    struct SingleStep
+    {
+        ApaceLink* link = nullptr;                  // null: steps that need APACE fail with "no APACE link"
+        AppControl* apps = nullptr;                 // from the same link; what it started, it stops
+        bool approved = false;
+        std::filesystem::path repositoryRoot;
+        std::filesystem::path runFolder;            // artifacts (logs, traces, screenshots) go here; made if missing
+        std::map<std::string, std::string> variables;
+        bool aborted = false;                       // out: the machine is not simulated any more
+        std::string abortReason;
+    };
+    StepRecord RunSingleStep(const Step& step, SingleStep& context);
 
     // ---- reports and statistics ---------------------------------------------------------------------------
 

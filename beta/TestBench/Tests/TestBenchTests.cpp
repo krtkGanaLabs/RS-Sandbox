@@ -545,3 +545,47 @@ TEST(ApaceProcess, NothingStartsWhenTheMachineIsNotSimulated)
     const std::string written((std::istreambuf_iterator<char>(log)), std::istreambuf_iterator<char>());
     EXPECT_EQ(written.find("started"), std::string::npos) << "APACE was never asked to open or start it";
 }
+
+TEST(ApaceProcess, SingleStepsRunThroughTheSameCodeAsASuiteAndCheckTheEnvironment)
+{
+    const fs::path folder = Fresh("testbench_single");
+    std::string problem;
+    const BenchSettings bench = LoadBenchSettings(WriteFakeBench(folder, FreePort(7), "on"), problem);
+    ApaceLink link(bench);
+    AppControl apps(link.Settings(), &link, folder / "run");
+    SingleStep context;
+    context.link = &link;
+    context.apps = &apps;
+    context.runFolder = folder / "run";
+    context.repositoryRoot = folder;
+
+    Step start;
+    start.kind = StepKind::AppStart;
+    start.name = "apace";
+    EXPECT_EQ(RunSingleStep(start, context).status, "passed");
+
+    std::string why;
+    EXPECT_TRUE(link.CheckEnvironment(why)) << why;
+    EXPECT_TRUE(link.EnvironmentConfirmed());
+
+    Step process;
+    process.kind = StepKind::ApaceProcess;
+    process.text = "Calibrate";
+    process.timeoutSeconds = 20.0;
+    const StepRecord done = RunSingleStep(process, context);
+    EXPECT_EQ(done.status, "passed") << done.detail;
+    EXPECT_NE(done.output.find("Process Calibrate finished"), std::string::npos);
+    process.text = "Made_Up";
+    EXPECT_NE(RunSingleStep(process, context).detail.find("not an existing process"), std::string::npos);
+
+    Step line;
+    line.kind = StepKind::Apace;
+    line.text = "process.start";
+    context.approved = false;
+    EXPECT_EQ(RunSingleStep(line, context).status, "passed") << "a line RS Guard lets through in simulation";
+    Step stop;
+    stop.kind = StepKind::AppStop;
+    stop.name = "apace";
+    EXPECT_EQ(RunSingleStep(stop, context).status, "passed");
+    EXPECT_FALSE(link.CheckEnvironment(why)) << "the hook is gone";
+}

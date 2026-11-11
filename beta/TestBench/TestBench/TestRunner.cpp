@@ -680,6 +680,26 @@ namespace redsquirrel::testbench
         return static_cast<int>(std::count_if(tests.begin(), tests.end(), [&wanted](const TestRecord& test) { return test.status == wanted; }));
     }
 
+    StepRecord RunSingleStep(const Step& step, SingleStep& context)
+    {
+        static const TestSuite none;
+        RunOptions options;
+        options.repositoryRoot = context.repositoryRoot;
+        options.trigger        = "flow";
+        RunRecord record;
+        record.folder = context.runFolder;
+        std::error_code ignored;
+        if (!context.runFolder.empty())
+            std::filesystem::create_directories(context.runFolder, ignored);
+        RunState run{ none, context.link, options, context.approved, context.variables, {}, std::filesystem::file_time_type::clock::now(), 0, false, "", record };
+        run.apps = context.apps;
+        const StepRecord result = RunStep(step, run, {});
+        context.variables   = run.variables;
+        context.aborted     = run.aborted;
+        context.abortReason = run.abortReason;
+        return result;
+    }
+
     RunRecord RunSuite(const TestSuite& suite, const Approvals& approvals, ApaceLink* link, const RunOptions& options)
     {
         RunRecord record;
