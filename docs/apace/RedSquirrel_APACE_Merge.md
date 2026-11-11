@@ -143,6 +143,11 @@ void ApaceRemoteControlSetGuard(GuardFunction guard);   // set from APACEApp, li
   - unknown: refused.
 - The Python MCP stays untouched; changing their C++ file needs the owning team's agreement.
 
+**MCP licence gate (decided 2026-11-11):** `RemoteControl.cpp` opens its listener only when the licence is valid, not
+expired and has `mcp_server`; it closes it when the licence is lost. RS Guard (set by the plugin) checks the same
+`McpLicence::Allowed()` per command and logs every command and verdict to RedSquirrel's logger. The Python MCP keeps
+connecting to APACE; RedSquirrel is not the connector.
+
 ## Later: RS Guard and the logger
 - **RS Guard:** it moves out of RSCore into a small library (verb table, check, approval queue, log, light) that APACE
   core can link without RedSquirrel's UI.

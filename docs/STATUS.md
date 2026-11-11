@@ -75,6 +75,17 @@ Held: Parallel/Join/Try (runner change).
 MSVC fixes; the APACE hook (0.10) and the RS Guard split; model-backed chat and agent nodes; live ADO (sign-in, posting
 only after a confirm); the verb catalogue from the hook for Integration; the A/B check of PR packets on past PRs.
 
+## Decided: MCP licence and RS Guard (2026-11-11)
+- The transport stays in APACE: `RemoteControl.cpp` keeps its listener and opens it only when the licence is valid, not
+  expired and has the `mcp_server` feature (`McpLicence::Allowed()`); it closes it when the licence is lost. Existing
+  licences have no such feature, so existing installs stay MCP-disabled.
+- RedSquirrel holds policy and the log: its plugin sets the guard callback in `pump()`; every command and verdict reaches
+  RS Guard and RedSquirrel's logger (log-only first, then verb class by class), with the licence check per command as the
+  runtime backstop. The Netherlands team's Python MCP keeps connecting to APACE unchanged.
+- Why: the licence is APACE's authority and must work without RedSquirrel installed; one small change in the owning team's
+  file instead of a new endpoint; the guard already sees every command in-process; a RedSquirrel error falls back to
+  APACE's own gate and log.
+
 ## Rules
 - Commits `<type>(<scope>): <summary>`, no attribution lines. One writer at a time: `git status` and no `.git\*.lock`.
 - `gamma/`, `theta/`, `think/` belong to other chats: read only from here.

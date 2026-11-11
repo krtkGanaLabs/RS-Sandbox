@@ -997,6 +997,11 @@
 				"nodeType": {
 					"const": "NodeReadback"
 				},
+				"sim": {
+					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
 				"line": {
 					"description": "Read line: A read-only hook line; {{name}} is replaced by that value",
 					"x-kind": "text",
@@ -1022,6 +1027,11 @@
 			"properties": {
 				"nodeType": {
 					"const": "NodeAppStart"
+				},
+				"sim": {
+					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
+					"x-kind": "list (one item per line)",
+					"default": ""
 				},
 				"program": {
 					"description": "Program: A program bench.json names (never a path)",
@@ -1075,6 +1085,11 @@
 				"nodeType": {
 					"const": "NodeProcess"
 				},
+				"sim": {
+					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
+					"x-kind": "list (one item per line)",
+					"default": ""
+				},
 				"process": {
 					"description": "Process: The name of an existing APACE process; {{name}} is replaced by that value",
 					"x-kind": "text",
@@ -1105,6 +1120,11 @@
 			"properties": {
 				"nodeType": {
 					"const": "NodeHookLine"
+				},
+				"sim": {
+					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
+					"x-kind": "list (one item per line)",
+					"default": ""
 				},
 				"line": {
 					"description": "Line: One hook line. A {{name}} is replaced by that value, but then it never counts as written as is",
