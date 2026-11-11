@@ -1,0 +1,105 @@
+#pragma once
+
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "RedSquirrelAnswerCard.h"
+#include "RedSquirrelPrContext.h"
+#include "RedSquirrelStaticChecks.h"
+
+namespace redsquirrel
+{
+	// Copy to agent: only the context that matters for one thing, as Markdown to paste into an external agent (Copilot,
+	// Claude) while RedSquirrel is offline. One entry point for every button and for MCP; it reuses the pull request
+	// context items (GatherContext, the same budget and cut order) and the answer card. The data comes through small
+	// functions, so the unit tests need no database. Never a key, a token or anything from UserData.
+	enum class AgentKind { Symbol, Selection, Finding, TestsReport, Conflict, Pr };
+	enum class AgentDepth { Small, Large };
+
+	const char* AgentKindName(AgentKind kind);     // symbol, selection, finding, tests_report, conflict, pr
+	bool AgentKindFromName(const std::string& name, AgentKind& kind);
+	const char* AgentDepthName(AgentDepth depth);  // small, large
+
+	struct AgentOrigin
+	{
+		std::string repository;
+		std::string branch;
+		std::string commit;
+	};
+
+	// The text of a rule and where it comes from, for a finding.
+	struct AgentRule
+	{
+		std::string name;        // "Detached thread"
+		std::string source;      // "Style guide §3.2"
+		std::string guideline;   // the guideline's text, when the team has one
+	};
+
+	struct AgentConflictHunk
+	{
+		int line = 0;
+		std::string base;
+		std::string master;
+		std::string mine;
+	};
+
+	// One file of the Update branch conflict.
+	struct AgentConflict
+	{
+		std::string path;
+		std::vector<AgentConflictHunk> hunks;
+		std::string masterMessage;   // subject of master's last commit on the file, or several lines
+		std::string mineMessage;     // subject of the commit being picked
+		std::string masterSide;      // the whole file as master has it (Large)
+		std::string mineSide;        // the whole file as mine has it (Large)
+		std::string masterChanges;   // the diff of what master changed in the file since my commit's parent (Large)
+	};
+
+	struct AgentSources
+	{
+		AgentOrigin origin;
+		ContextIndex index;   // readFile, callers, callees, locate, testsReaching, recentCommits
+		std::function<std::optional<ContextFunction>(const std::string& name)> findFunction;                       // by symbol name, with its lines
+		std::function<std::optional<ContextFunction>(const std::string& relPath, int line)> enclosing;             // the function a line is in
+		std::function<AnswerCard(const std::string& key)> card;                                                    // "symbol:x", "file:y"
+		std::function<AgentRule(const std::string& checkId)> rule;
+		std::function<std::vector<AgentConflict>(const std::string& path)> conflicts;                              // empty path: every file in conflict
+		std::function<std::string(AgentDepth depth)> prPacket;                                                     // the pull request packet's Markdown
+	};
+
+	struct AgentTarget
+	{
+		std::string key;           // symbol: "symbol:Axis::Home" or "file:motion/Axis.cpp"
+		std::string relPath;       // selection and finding
+		int firstLine = 0;
+		int lastLine = 0;
+		std::vector<StaticFinding> findings;   // finding: the first is the one, the rest are similar ones of the same run
+		StaticRun run;                         // tests report
+		bool hasBaseline = false;              // tests report: newFindings is the answer of a baseline compare (it may be empty)
+		std::set<std::string> newFindings;     // tests report: AgentFindingKey of the findings new since the baseline
+	};
+
+	struct AgentContext
+	{
+		std::string title;
+		std::string markdown;
+		int tokens = 0;                        // of the Markdown, as copied
+		int budgetTokens = 0;
+		std::vector<std::string> notIncluded;  // what the budget or the depth left out, one line each
+		std::string error;                     // nothing to copy: why
+	};
+
+	std::string AgentFindingKey(const StaticFinding& finding);   // "check|path|line"
+
+	// Small: 6000 tokens, Large: 24000 (the pull request context's budgets), unless budgetTokens is set.
+	AgentContext BuildAgentContext(const AgentSources& sources, AgentKind kind, const AgentTarget& target, AgentDepth depth, int budgetTokens = 0);
+
+	// Cuts what looks like a secret from text: values after password, secret, token, key and the like, private key
+	// blocks, and well-known token shapes.
+	std::string RedactSecrets(const std::string& text);
+	// A file that is secrets by its name (.env, *.pem, *.pfx, id_rsa, secrets.*): its content is never read.
+	bool LooksLikeSecretFile(const std::string& relPath);
+}

@@ -148,6 +148,8 @@ add_library(RSCore STATIC
     Review/RedSquirrelPrNodes.cpp
     Review/RedSquirrelPromptParts.cpp
     Command/RedSquirrelPrContextCommands.cpp
+    Command/RedSquirrelAgentCommands.cpp
+    Overview/RedSquirrelAgentContext.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelHtmlPage.cpp
     Common/RedSquirrelFileKinds.cpp
@@ -344,6 +346,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelChangeSetTests.cpp
         Tests/RedSquirrelStoryCheckTests.cpp
         Tests/RedSquirrelPrContextTests.cpp
+        Tests/RedSquirrelAgentContextTests.cpp
         Tests/RedSquirrelFlowDebugTests.cpp
         Tests/RedSquirrelFlowLoopTests.cpp
         Tests/RedSquirrelFlowDslTests.cpp

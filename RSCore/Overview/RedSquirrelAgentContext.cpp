@@ -1,0 +1,675 @@
+#include "RedSquirrelAgentContext.h"
+
+#include <algorithm>
+#include <cctype>
+#include <map>
+#include <sstream>
+
+namespace redsquirrel
+{
+	namespace
+	{
+		std::vector<std::string> SplitLines(const std::string& text)
+		{
+			std::vector<std::string> lines;
+			std::string current;
+			for (const char letter : text)
+			{
+				if (letter == '\n')
+				{
+					if (!current.empty() && current.back() == '\r')
+						current.pop_back();
+					lines.push_back(current);
+					current.clear();
+				}
+				else
+					current.push_back(letter);
+			}
+			if (!current.empty())
+				lines.push_back(current);
+			return lines;
+		}
+
+		// Lines first..last (1-based), at most maxLines; a cut ends with a line saying so.
+		std::string Slice(const std::vector<std::string>& lines, int first, int last, int maxLines)
+		{
+			std::string text;
+			int shown = 0;
+			first = (std::max)(first, 1);
+			last = (std::min)(last, static_cast<int>(lines.size()));
+			for (int number = first; number <= last; ++number)
+			{
+				if (++shown > maxLines)
+				{
+					text += "// ... " + std::to_string(last - number + 1) + " more lines\n";
+					break;
+				}
+				text += lines[static_cast<std::size_t>(number - 1)] + "\n";
+			}
+			return text;
+		}
+
+		std::string Fence(const std::string& code)
+		{
+			return ("```cpp\n" + code + (code.empty() || code.back() != '\n' ? "\n" : "") + "```\n");
+		}
+
+		std::string Where(const std::string& relPath, int line)
+		{
+			return (relPath + ":" + std::to_string(line));
+		}
+
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		bool StartsWith(const std::string& text, const std::string& prefix)
+		{
+			return (text.rfind(prefix, 0) == 0);
+		}
+
+		bool ValueLetter(char letter)
+		{
+			return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_' || letter == '-' || letter == '+' || letter == '/' || letter == '=' || letter == '.');
+		}
+
+		// After a word like "password" or "token": an assignment of a literal gets its value cut. Returns the position to go on from.
+		std::size_t RedactValueAfter(const std::string& line, std::size_t at, std::string& out)
+		{
+			std::size_t position = at;
+			while (position < line.size() && (std::isalnum(static_cast<unsigned char>(line[position])) != 0 || line[position] == '_' || line[position] == '-'
+				|| line[position] == '"' || line[position] == '\'' || line[position] == ']' || line[position] == ' '))
+			{
+				if (line[position] == ' ' && (position + 1 >= line.size() || (line[position + 1] != '=' && line[position + 1] != ':' && line[position + 1] != ' ')))
+					break;
+				++position;
+			}
+			if (position >= line.size() || (line[position] != '=' && line[position] != ':'))
+				return at;
+			++position;
+			if (position < line.size() && line[position] == '=')
+				++position;
+			while (position < line.size() && line[position] == ' ')
+				++position;
+			if (position >= line.size())
+				return at;
+			if (line[position] == '"' || line[position] == '\'')
+			{
+				const std::size_t close = line.find(line[position], position + 1);
+				if (close == std::string::npos || close - position - 1 < 3)
+					return at;
+				out += line.substr(at, position + 1 - at) + "[redacted]";
+				return close;   // the closing quote is copied by the caller
+			}
+			std::size_t end = position;
+			while (end < line.size() && ValueLetter(line[end]))
+				++end;
+			if (end - position < 12 || (end < line.size() && line[end] == '('))
+				return at;
+			out += line.substr(at, position - at) + "[redacted]";
+			return end;
+		}
+
+		std::string RedactLine(const std::string& line)
+		{
+			static const char* const words[] = { "password", "passwd", "secret", "token", "apikey", "api_key", "api-key", "accesskey", "access_key", "credential",
+				"connectionstring", "private_key", "authorization", "bearer" };
+			const std::string lower = Lower(line);
+			std::string out;
+			std::size_t at = 0;
+			while (at < line.size())
+			{
+				std::size_t hit = std::string::npos;
+				std::size_t hitEnd = 0;
+				for (const char* word : words)
+				{
+					const std::size_t found = lower.find(word, at);
+					if (found != std::string::npos && found < hit)
+					{
+						hit = found;
+						hitEnd = found + std::string(word).size();
+					}
+				}
+				if (hit == std::string::npos)
+					break;
+				out += line.substr(at, hitEnd - at);
+				if (hitEnd >= 6 && lower.compare(hitEnd - 6, 6, "bearer") == 0)
+				{
+					// "Bearer <token>": the word after it is the secret.
+					std::size_t value = hitEnd;
+					while (value < line.size() && line[value] == ' ')
+						++value;
+					std::size_t end = value;
+					while (end < line.size() && ValueLetter(line[end]))
+						++end;
+					if (end - value >= 12)
+					{
+						out += line.substr(hitEnd, value - hitEnd) + "[redacted]";
+						at = end;
+						continue;
+					}
+				}
+				const std::size_t next = RedactValueAfter(line, hitEnd, out);
+				at = (next == hitEnd ? hitEnd : next);
+			}
+			out += line.substr(at);
+
+			// Well-known token shapes anywhere in the line.
+			std::string shaped;
+			std::size_t position = 0;
+			while (position < out.size())
+			{
+				if (!(std::isalnum(static_cast<unsigned char>(out[position])) != 0 || out[position] == '_' || out[position] == '-'))
+				{
+					shaped.push_back(out[position++]);
+					continue;
+				}
+				std::size_t end = position;
+				while (end < out.size() && (std::isalnum(static_cast<unsigned char>(out[end])) != 0 || out[end] == '_' || out[end] == '-' || out[end] == '.'))
+					++end;
+				const std::string word = out.substr(position, end - position);
+				const bool shape = word.size() >= 20 && (StartsWith(word, "ghp_") || StartsWith(word, "gho_") || StartsWith(word, "github_pat_") || StartsWith(word, "glpat-")
+					|| StartsWith(word, "xoxb-") || StartsWith(word, "xoxp-") || StartsWith(word, "sk-") || (StartsWith(word, "AKIA") && word.size() == 20)
+					|| (StartsWith(word, "eyJ") && word.size() >= 30));
+				shaped += shape ? std::string("[redacted]") : word;
+				position = end;
+			}
+			return shaped;
+		}
+
+		struct Builder
+		{
+			const AgentSources& sources;
+			AgentKind kind;
+			AgentDepth depth;
+			PrContext context;
+			std::vector<std::string> extraNotIncluded;
+			std::string what;   // "Axis::Home (function)"
+			std::string error;
+			ContextIndex index;   // the sources' index with secret files closed
+
+			bool Large() const { return (depth == AgentDepth::Large); }
+
+			void Add(ContextGroup group, const std::string& title, const std::string& relPath, int line, const std::string& text)
+			{
+				ContextItem item;
+				item.group = group;
+				item.title = title;
+				item.relPath = relPath;
+				item.line = line;
+				item.text = RedactSecrets(text);
+				item.tokens = EstimateTokens(item.text) + 12;
+				context.items.push_back(std::move(item));
+			}
+
+			std::vector<std::string> LinesOf(const std::string& relPath) const
+			{
+				return (index.readFile ? SplitLines(index.readFile(relPath)) : std::vector<std::string>());
+			}
+
+			// What GatherContext finds around one function, filtered to the groups the target wants.
+			void AddAround(const ContextFunction& function, const std::set<ContextGroup>& groups, bool callersOnly, int topRows)
+			{
+				ContextFunction fn = function;
+				fn.isNew = true;
+				const PrContext gathered = GatherContext({ ContextChangedFile{ fn.relPath, std::string(), 0, 0, { fn } } }, index,
+					Large() ? ContextDepth::Full : ContextDepth::Small, 1000000);
+				int callers = 0;
+				int callees = 0;
+				for (const ContextItem& item : gathered.items)
+				{
+					if (groups.count(item.group) == 0)
+						continue;
+					if (item.group == ContextGroup::Signature)
+					{
+						const bool isCaller = StartsWith(item.title, "caller of");
+						if (callersOnly && !isCaller)
+							continue;
+						if (++(isCaller ? callers : callees) > topRows)
+							continue;
+					}
+					if (item.group == ContextGroup::Changed)
+					{
+						std::string text = item.text;
+						if (StartsWith(text, "After ("))
+							text = "Code (" + text.substr(7);
+						Add(item.group, "code of " + fn.name, item.relPath, item.line, text);
+						continue;
+					}
+					ContextItem copy = item;
+					copy.text = RedactSecrets(copy.text);
+					copy.tokens = EstimateTokens(copy.text) + 12;
+					context.items.push_back(std::move(copy));
+				}
+			}
+
+			void Symbol(const AgentTarget& target)
+			{
+				const AnswerCard card = sources.card ? sources.card(target.key) : AnswerCard();
+				const std::size_t colon = target.key.find(':');
+				const std::string name = colon == std::string::npos ? target.key : target.key.substr(colon + 1);
+				std::optional<ContextFunction> function;
+				if (StartsWith(target.key, "symbol:") && sources.findFunction)
+					function = sources.findFunction(name);
+				if (card.Empty() && !function)
+				{
+					error = "Nothing in the index for " + target.key;
+					return;
+				}
+				const std::string relPath = function ? function->relPath : card.relPath;
+				const int line = function ? function->start : card.line;
+				what = (card.title.empty() ? name : card.title) + (card.kind.empty() ? std::string() : " (" + card.kind + ")");
+				if (function || !Large())
+				{
+					std::string about;
+					if (!card.signature.empty())
+						about += "Signature: `" + card.signature + "`\n\n";
+					about += "Location: " + (card.where.empty() ? Where(relPath, line) : card.where) + "\n\n";
+					if (!card.purpose.empty())
+						about += "Purpose: " + card.purpose + "\n";
+					Add(ContextGroup::Changed, "about " + (card.title.empty() ? name : card.title), relPath, line, about);
+				}
+				else
+					Add(ContextGroup::Changed, "about " + (card.title.empty() ? name : card.title), relPath, line, AnswerCardMarkdown(card));
+				if (function)
+				{
+					std::set<ContextGroup> groups = { ContextGroup::Signature };
+					if (Large())
+						groups = { ContextGroup::Changed, ContextGroup::Signature, ContextGroup::CallSite, ContextGroup::CalleeBody, ContextGroup::TypeDeclaration,
+							ContextGroup::TypeBody, ContextGroup::Test, ContextGroup::Commits };
+					AddAround(*function, groups, false, Large() ? 8 : 5);
+				}
+				else if (Large() && index.recentCommits && !relPath.empty())
+				{
+					std::string text;
+					int shown = 0;
+					for (const std::string& commit : index.recentCommits(relPath))
+						if (++shown <= 5)
+							text += "- " + commit + "\n";
+					if (!text.empty())
+						Add(ContextGroup::Commits, "last commits of " + relPath, relPath, 1, text);
+				}
+			}
+
+			void Selection(const AgentTarget& target)
+			{
+				const std::vector<std::string> lines = LinesOf(target.relPath);
+				if (lines.empty())
+				{
+					error = "Cannot read " + target.relPath;
+					return;
+				}
+				const int first = (std::max)(target.firstLine, 1);
+				const int last = (std::max)(target.lastLine, first);
+				what = "lines " + std::to_string(first) + "-" + std::to_string(last) + " of " + target.relPath;
+				Add(ContextGroup::Changed, "selection " + std::to_string(first) + "-" + std::to_string(last), target.relPath, first, Fence(Slice(lines, first, last, 200)));
+				const std::optional<ContextFunction> function = sources.enclosing ? sources.enclosing(target.relPath, first) : std::nullopt;
+				if (!function)
+					return;
+				if (function->start != first || function->end != last)
+					Add(ContextGroup::Changed, "enclosing function " + function->name, target.relPath, function->start,
+						Where(target.relPath, function->start) + "-" + std::to_string(function->end) + ":\n" + Fence(Slice(lines, function->start, function->end, 150)));
+				if (Large())
+					AddAround(*function, { ContextGroup::Signature, ContextGroup::CallSite, ContextGroup::TypeDeclaration, ContextGroup::TypeBody, ContextGroup::Test }, true, 8);
+			}
+
+			std::string LineText(const std::string& relPath, int line, int around = 0) const
+			{
+				const std::vector<std::string> lines = LinesOf(relPath);
+				if (lines.empty() || line < 1)
+					return std::string();
+				return Fence(Slice(lines, line - around, line + around, 2 * around + 1));
+			}
+
+			void Finding(const AgentTarget& target)
+			{
+				if (target.findings.empty())
+				{
+					error = "No finding given";
+					return;
+				}
+				const StaticFinding& finding = target.findings.front();
+				const AgentRule rule = sources.rule ? sources.rule(finding.check) : AgentRule();
+				what = (rule.name.empty() ? finding.check : rule.name) + " at " + Where(finding.path, finding.line);
+				std::string text = "- Rule: **" + (rule.name.empty() ? finding.check : rule.name) + "** (`" + finding.check + "`)\n";
+				const std::string source = rule.source.empty() ? finding.citation.Label() : rule.source;
+				text += "- Source guideline: " + (source.empty() ? std::string("none named for this rule") : source) + "\n";
+				if (!rule.guideline.empty())
+					text += "- Guideline text: " + rule.guideline + "\n";
+				Add(ContextGroup::Changed, "rule " + finding.check, finding.path, finding.line, text);
+				const int last = (std::max)(finding.endLine, finding.line);
+				const std::vector<std::string> lines = LinesOf(finding.path);
+				std::string where = "Finding: " + finding.message + "\n\n" + Where(finding.path, finding.line) + (last > finding.line ? "-" + std::to_string(last) : std::string()) + "\n";
+				if (!lines.empty())
+					where += Fence(Slice(lines, finding.line - 2, last + 2, 40));
+				Add(ContextGroup::Changed, "the lines", finding.path, finding.line, where);
+				if (!Large())
+					return;
+				if (const std::optional<ContextFunction> function = sources.enclosing ? sources.enclosing(finding.path, finding.line) : std::nullopt)
+					Add(ContextGroup::Changed, "whole function " + function->name, finding.path, function->start,
+						Where(finding.path, function->start) + "-" + std::to_string(function->end) + ":\n" + Fence(Slice(lines, function->start, function->end, 150)));
+				int similar = 0;
+				for (std::size_t index = 1; index < target.findings.size(); ++index)
+				{
+					const StaticFinding& other = target.findings[index];
+					if (++similar > 12)
+					{
+						extraNotIncluded.push_back("similar findings (" + std::to_string(target.findings.size() - 13) + " more): the first 12 are shown");
+						break;
+					}
+					Add(ContextGroup::CallSite, "similar " + Where(other.path, other.line), other.path, other.line, other.message + "\n\n" + LineText(other.path, other.line));
+				}
+			}
+
+			void TestsReport(const AgentTarget& target)
+			{
+				const StaticRun& run = target.run;
+				what = run.scope.empty() ? std::string("static checks report") : run.scope;
+				std::map<std::string, int> perCheck;
+				int errors = 0;
+				int fresh = 0;
+				std::vector<const StaticFinding*> newOnes;
+				for (const StaticFinding& finding : run.findings)
+				{
+					++perCheck[finding.check];
+					errors += FindingSeverity(finding) == "error" ? 1 : 0;
+					if (!target.hasBaseline || target.newFindings.count(AgentFindingKey(finding)) != 0)
+					{
+						++fresh;
+						newOnes.push_back(&finding);
+					}
+				}
+				std::string summary = run.scope + (run.started.empty() ? std::string() : ", " + run.started) + "\n\n- " + std::to_string(run.findings.size()) + " findings, "
+					+ std::to_string(errors) + " errors, " + std::to_string(run.files) + " files, " + std::to_string(run.lines) + " lines\n";
+				summary += !target.hasBaseline ? "- No baseline: every finding counts as new\n" : "- " + std::to_string(fresh) + " new since the baseline\n";
+				for (const auto& [check, count] : perCheck)
+					summary += "- " + check + ": " + std::to_string(count) + "\n";
+				Add(ContextGroup::Changed, "summary", std::string(), 0, summary);
+
+				// The new findings per file (never cut, capped), then in Large every finding with its line.
+				const std::size_t cap = Large() ? 400 : 80;
+				const auto perFile = [&](const std::vector<const StaticFinding*>& rows, ContextGroup group, bool withCode, const std::string& title)
+				{
+					std::map<std::string, std::vector<const StaticFinding*>> byFile;
+					std::size_t counted = 0;
+					for (const StaticFinding* row : rows)
+					{
+						if (++counted > cap)
+							break;
+						byFile[row->path].push_back(row);
+					}
+					for (const auto& [path, findings] : byFile)
+					{
+						const std::vector<std::string> lines = withCode ? LinesOf(path) : std::vector<std::string>();
+						std::string text;
+						for (const StaticFinding* row : findings)
+						{
+							text += "- line " + std::to_string(row->line) + " `" + row->check + "`: " + row->message + "\n";
+							if (withCode && row->line >= 1 && row->line <= static_cast<int>(lines.size()))
+								text += Fence(Slice(lines, row->line, row->line, 1));
+						}
+						Add(group, title + " " + path, path, findings.front()->line, text);
+					}
+					if (rows.size() > cap)
+						extraNotIncluded.push_back(std::to_string(rows.size() - cap) + " more findings (cap of " + std::to_string(cap) + ")");
+				};
+				if (Large())
+				{
+					std::vector<const StaticFinding*> all;
+					for (const StaticFinding& finding : run.findings)
+						all.push_back(&finding);
+					perFile(all, ContextGroup::CallSite, true, "findings in");
+				}
+				else
+					perFile(newOnes, ContextGroup::Signature, false, "new findings in");
+			}
+
+			void Conflict(const AgentTarget& target)
+			{
+				const std::vector<AgentConflict> files = sources.conflicts ? sources.conflicts(target.relPath) : std::vector<AgentConflict>();
+				if (files.empty())
+				{
+					error = "No file is in conflict";
+					return;
+				}
+				what = files.size() == 1 ? "conflict in " + files.front().path : std::to_string(files.size()) + " files in conflict";
+				for (const AgentConflict& file : files)
+				{
+					std::string hunks;
+					int number = 0;
+					for (const AgentConflictHunk& hunk : file.hunks)
+					{
+						hunks += "Region " + std::to_string(++number) + " (line " + std::to_string(hunk.line) + ")\n\nBase (before both):\n" + Fence(hunk.base)
+							+ "\nMaster:\n" + Fence(hunk.master) + "\nMine:\n" + Fence(hunk.mine) + "\n";
+					}
+					if (hunks.empty())
+						hunks = "No regions to show: one side deleted the file or the markers are gone.\n";
+					Add(ContextGroup::Changed, "conflicting regions of " + file.path, file.path, file.hunks.empty() ? 1 : file.hunks.front().line, hunks);
+					Add(ContextGroup::Signature, "both commit messages for " + file.path, file.path, 1,
+						"- Master: " + (file.masterMessage.empty() ? std::string("(not found)") : file.masterMessage) + "\n- Mine: "
+						+ (file.mineMessage.empty() ? std::string("(not found)") : file.mineMessage) + "\n");
+				}
+				if (!Large())
+					return;
+				for (const AgentConflict& file : files)
+				{
+					if (!file.masterChanges.empty())
+						Add(ContextGroup::Family, "what master changed in " + file.path, file.path, 1, "```diff\n" + file.masterChanges + (file.masterChanges.back() == '\n' ? "" : "\n") + "```\n");
+					if (!file.masterSide.empty())
+						Add(ContextGroup::WholeFile, "master's side of " + file.path, file.path, 1, Fence(Slice(SplitLines(file.masterSide), 1, 400, 400)));
+					if (!file.mineSide.empty())
+						Add(ContextGroup::WholeFile, "my side of " + file.path, file.path, 1, Fence(Slice(SplitLines(file.mineSide), 1, 400, 400)));
+				}
+			}
+		};
+
+		const char* LeftOutAtSmall(AgentKind kind)
+		{
+			switch (kind)
+			{
+			case AgentKind::Symbol: return "caller call sites, callee bodies, the types used, tests reaching it and recent commits";
+			case AgentKind::Selection: return "callers and their call sites, the types used and the tests reaching the function";
+			case AgentKind::Finding: return "the whole function and similar findings";
+			case AgentKind::TestsReport: return "the unchanged findings and the code line of each";
+			case AgentKind::Conflict: return "both whole files and what master changed in them";
+			case AgentKind::Pr: return "call sites, callee bodies, tests, class family, commits and small files";
+			}
+			return "";
+		}
+
+		const char* KindText(AgentKind kind)
+		{
+			switch (kind)
+			{
+			case AgentKind::Symbol: return "a function, class or file";
+			case AgentKind::Selection: return "a selection of code";
+			case AgentKind::Finding: return "a finding of the static checks";
+			case AgentKind::TestsReport: return "a static checks report";
+			case AgentKind::Conflict: return "a conflict of Update branch";
+			case AgentKind::Pr: return "a pull request";
+			}
+			return "";
+		}
+
+		std::string Header(const AgentOrigin& origin, const std::string& what, AgentKind kind, int tokens, int budget)
+		{
+			return "> RedSquirrel context of " + std::string(KindText(kind)) + (what.empty() ? std::string() : ": " + what) + ", to paste into an external agent. From repo "
+				+ (origin.repository.empty() ? "?" : origin.repository) + ", branch " + (origin.branch.empty() ? "?" : origin.branch) + ", commit "
+				+ (origin.commit.empty() ? "?" : origin.commit) + ". About " + std::to_string(tokens) + " tokens (budget " + std::to_string(budget) + ").\n\n";
+		}
+	}
+
+	const char* AgentKindName(AgentKind kind)
+	{
+		switch (kind)
+		{
+		case AgentKind::Symbol: return "symbol";
+		case AgentKind::Selection: return "selection";
+		case AgentKind::Finding: return "finding";
+		case AgentKind::TestsReport: return "tests_report";
+		case AgentKind::Conflict: return "conflict";
+		case AgentKind::Pr: return "pr";
+		}
+		return "symbol";
+	}
+
+	bool AgentKindFromName(const std::string& name, AgentKind& kind)
+	{
+		for (const AgentKind candidate : { AgentKind::Symbol, AgentKind::Selection, AgentKind::Finding, AgentKind::TestsReport, AgentKind::Conflict, AgentKind::Pr })
+			if (name == AgentKindName(candidate))
+			{
+				kind = candidate;
+				return true;
+			}
+		return false;
+	}
+
+	const char* AgentDepthName(AgentDepth depth)
+	{
+		return (depth == AgentDepth::Large ? "large" : "small");
+	}
+
+	std::string AgentFindingKey(const StaticFinding& finding)
+	{
+		return (finding.check + "|" + finding.path + "|" + std::to_string(finding.line));
+	}
+
+	bool LooksLikeSecretFile(const std::string& relPath)
+	{
+		const std::string lower = Lower(relPath);
+		const std::size_t slash = lower.find_last_of("/\\");
+		const std::string name = slash == std::string::npos ? lower : lower.substr(slash + 1);
+		if (name == ".env" || StartsWith(name, ".env.") || name == "id_rsa" || name == "id_ed25519" || StartsWith(name, "secrets.") || StartsWith(name, "secret.") || name == ".npmrc"
+			|| name == ".netrc" || name == "credentials" || name == "credentials.json")
+			return true;
+		for (const char* extension : { ".pem", ".pfx", ".p12", ".key", ".keystore", ".jks" })
+			if (name.size() > std::string(extension).size() && name.compare(name.size() - std::string(extension).size(), std::string::npos, extension) == 0)
+				return true;
+		return false;
+	}
+
+	std::string RedactSecrets(const std::string& text)
+	{
+		std::string out;
+		bool inPrivateKey = false;
+		std::size_t start = 0;
+		while (true)
+		{
+			std::size_t end = text.find('\n', start);
+			const bool last = (end == std::string::npos);
+			if (last)
+				end = text.size();
+			const std::string line = text.substr(start, end - start);
+			const bool closes = (line.find("-----END") != std::string::npos);
+			if (inPrivateKey)
+				inPrivateKey = !closes;   // the key's lines are dropped
+			else
+			{
+				if (line.find("-----BEGIN") != std::string::npos && line.find("PRIVATE KEY") != std::string::npos)
+				{
+					out += "[private key removed]";
+					inPrivateKey = !closes;
+				}
+				else
+					out += RedactLine(line);
+				if (!last)
+					out += '\n';
+			}
+			if (last)
+				break;
+			start = end + 1;
+		}
+		return out;
+	}
+
+	AgentContext BuildAgentContext(const AgentSources& sources, AgentKind kind, const AgentTarget& target, AgentDepth depth, int budgetTokens)
+	{
+		AgentContext result;
+		result.budgetTokens = budgetTokens > 0 ? budgetTokens : (depth == AgentDepth::Large ? kFullBudgetTokens : kSmallBudgetTokens);
+
+		if (kind == AgentKind::Pr)
+		{
+			const std::string packet = sources.prPacket ? sources.prPacket(depth) : std::string();
+			if (packet.empty())
+			{
+				result.error = "No packet for this pull request or branch";
+				return result;
+			}
+			// The packet has its own contents and its own list of what the budget cut: read that list back.
+			bool inList = false;
+			for (const std::string& line : SplitLines(packet))
+			{
+				if (StartsWith(line, "## "))
+					inList = (line.find("Not included") != std::string::npos);
+				else if (inList && StartsWith(line, "- "))
+					result.notIncluded.push_back(line.substr(2));
+			}
+			result.title = "Pull request packet";
+			result.markdown = RedactSecrets(Header(sources.origin, sources.origin.branch, kind, 0, result.budgetTokens) + packet);
+			result.tokens = EstimateTokens(result.markdown);
+			result.markdown = RedactSecrets(Header(sources.origin, sources.origin.branch, kind, result.tokens, result.budgetTokens) + packet);
+			result.tokens = EstimateTokens(result.markdown);
+			return result;
+		}
+
+		Builder builder{ sources, kind, depth, PrContext(), {}, std::string(), std::string(), sources.index };
+		builder.context.depth = depth == AgentDepth::Large ? ContextDepth::Full : ContextDepth::Small;
+		builder.context.budgetTokens = result.budgetTokens;
+		if (sources.index.readFile)
+		{
+			const auto read = sources.index.readFile;
+			builder.index.readFile = [read](const std::string& relPath) { return (LooksLikeSecretFile(relPath) ? std::string() : read(relPath)); };
+		}
+		switch (kind)
+		{
+		case AgentKind::Symbol: builder.Symbol(target); break;
+		case AgentKind::Selection: builder.Selection(target); break;
+		case AgentKind::Finding: builder.Finding(target); break;
+		case AgentKind::TestsReport: builder.TestsReport(target); break;
+		case AgentKind::Conflict: builder.Conflict(target); break;
+		case AgentKind::Pr: break;
+		}
+		if (!builder.error.empty())
+		{
+			result.error = builder.error;
+			return result;
+		}
+		for (std::size_t position = 0; position < builder.context.items.size(); ++position)
+			builder.context.items[position].id = "C" + std::to_string(position + 1);
+		CutToBudget(builder.context);
+
+		for (const ContextItem& item : builder.context.items)
+			if (!item.included)
+				result.notIncluded.push_back(item.title + (item.relPath.empty() ? std::string() : " " + Where(item.relPath, item.line)) + " [" + ContextGroupName(item.group) + "]");
+		for (const std::string& line : builder.extraNotIncluded)
+			result.notIncluded.push_back(line);
+
+		result.title = builder.what;
+		const auto render = [&](int tokens)
+		{
+			std::string text = "# Copy to agent: " + builder.what + " (" + AgentDepthName(depth) + ")\n\n" + Header(sources.origin, builder.what, kind, tokens, result.budgetTokens);
+			text += "## Contents\n\n";
+			for (const ContextItem& item : builder.context.items)
+				if (item.included)
+					text += "- " + item.id + " " + item.title + (item.relPath.empty() ? std::string() : " — " + Where(item.relPath, item.line)) + "\n";
+			text += "\n## Not included (budget)\n\n";
+			if (result.notIncluded.empty())
+				text += "Nothing was cut.\n";
+			for (const std::string& line : result.notIncluded)
+				text += "- " + line + "\n";
+			if (depth == AgentDepth::Small)
+				text += "\nSmall leaves out on purpose: " + std::string(LeftOutAtSmall(kind)) + ". Copy Large to get them.\n";
+			for (const ContextItem& item : builder.context.items)
+				if (item.included)
+					text += "\n## " + item.id + " " + item.title + "\n\n" + item.text + (item.text.empty() || item.text.back() != '\n' ? "\n" : "");
+			return RedactSecrets(text);
+		};
+		result.markdown = render(0);
+		result.tokens = EstimateTokens(result.markdown);
+		result.markdown = render(result.tokens);
+		result.tokens = EstimateTokens(result.markdown);
+		return result;
+	}
+}
