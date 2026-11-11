@@ -761,7 +761,9 @@ namespace redsquirrel
 		}
 		const std::string range = Upstream() + ".." + (tipName.empty() ? tip : tipName);
 		Run(result, { "log", "--first-parent", "--no-merges", "--oneline", range });
-		const ReplayCommand log = Git({ "log", "--first-parent", "--no-merges", "--reverse", "--format=%H%x1f%h%x1f%s%x1f%b%x1e", Upstream() + ".." + tip, "--" });
+		// One call for every commit with its message and files: the files follow the \x1d after the message.
+		const ReplayCommand log = Git({ "log", "--first-parent", "--no-merges", "--reverse", "--name-only", "--format=%x1e%H%x1f%h%x1f%s%x1f%b%x1d",
+			Upstream() + ".." + tip, "--" });
 		if (!log.ok)
 		{
 			result.problem = "git log failed: " + log.output.substr(0, 300);
@@ -770,17 +772,19 @@ namespace redsquirrel
 		std::map<std::string, std::string> bodies;
 		for (const std::string& record : Split(log.output, '\x1e'))
 		{
-			const std::vector<std::string> fields = Split(Trim(record), '\x1f');
-			if (fields.size() < 3 || fields[0].empty())
+			const std::size_t namesAt = record.find('\x1d');
+			const std::vector<std::string> fields = Split(record.substr(0, namesAt), '\x1f');
+			if (fields.size() < 3 || Trim(fields[0]).empty())
 				continue;
 			ReplayCommit commit;
-			commit.hash = fields[0];
+			commit.hash = Trim(fields[0]);
 			commit.shortHash = fields[1];
 			commit.subject = fields[2];
 			bodies[commit.hash] = fields.size() > 3 ? fields[3] : std::string();
-			for (const std::string& file : Lines(Value({ "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", commit.hash })))
-				if (!file.empty())
-					commit.files.push_back(file);
+			if (namesAt != std::string::npos)
+				for (const std::string& file : Lines(record.substr(namesAt + 1)))
+					if (!Trim(file).empty())
+						commit.files.push_back(Trim(file));
 			commits.push_back(commit);
 		}
 
