@@ -236,6 +236,7 @@ TEST(Rules, RulesSurviveSavingAndTheSchemaIsRegistered)
 	EXPECT_FALSE(ValidateRule(broken).empty());
 	EXPECT_FALSE(SaveRulesFile(folder / "bad.json", { broken }, error));
 	EXPECT_FALSE(std::filesystem::exists(folder / "bad.json"));
+	stream.close();   // Windows cannot delete a file that is still open
 	std::filesystem::remove_all(folder);
 
 	ASSERT_NE(FindSchemaKind("rules"), nullptr);

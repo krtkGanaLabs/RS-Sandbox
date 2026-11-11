@@ -68,6 +68,7 @@ TEST(RuleSource, ASourceWithoutADocIsRefusedAndTheSourceSurvivesSaving)
 	EXPECT_EQ(again.Find("goto")->citation.url, "https://wiki.example.invalid/style#3.2");
 	EXPECT_EQ(again.Find("no-printf")->citation.doc, "Example logging page");
 	EXPECT_TRUE(MissingRequiredKeys(nlohmann::json::parse(*SchemaText("rules")), nlohmann::json::parse(text)).empty());
+	stream.close();   // Windows cannot delete a file that is still open
 	std::filesystem::remove_all(folder);
 }
 
