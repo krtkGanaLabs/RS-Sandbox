@@ -31,7 +31,8 @@ namespace redsquirrel
 	{
 		if (root.empty())
 			return false;
-		const std::optional<std::filesystem::path> folder = InsideRoot(root, Plain(relPath));
+		const std::string plain = Plain(relPath);
+		const std::optional<std::filesystem::path> folder = plain.empty() ? std::optional<std::filesystem::path>(root) : InsideRoot(root, plain);
 		std::error_code error;
 		return (folder && std::filesystem::is_directory(*folder, error));
 	}
@@ -86,7 +87,7 @@ namespace redsquirrel
 			summary.mainClasses.push_back({ classes.Text(0), classes.Text(1), static_cast<int>(classes.Int(2)), static_cast<int>(classes.Int(3)) });
 
 		// The disk: the sub-folders (with or without code) and the files right in it.
-		if (const std::optional<std::filesystem::path> path = InsideRoot(root, folder))
+		if (const std::optional<std::filesystem::path> path = folder.empty() ? std::optional<std::filesystem::path>(root) : InsideRoot(root, folder))
 		{
 			std::error_code error;
 			for (std::filesystem::directory_iterator entry(*path, error), end; !error && entry != end; entry.increment(error))
