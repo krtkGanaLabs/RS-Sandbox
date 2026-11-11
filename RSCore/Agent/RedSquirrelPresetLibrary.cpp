@@ -22,6 +22,7 @@
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelProvider.h"
 #include "RedSquirrelSchemas.h"
 #include "RedSquirrelUserData.h"
 
@@ -187,7 +188,7 @@ namespace redsquirrel
 	std::vector<std::filesystem::path> PresetFolders(const std::filesystem::path& repoRoot)
 	{
 		std::vector<std::filesystem::path> candidates;
-		if (const char* chosen = std::getenv("REDSQUIRREL_PRESETS"); chosen != nullptr && *chosen != '\0')
+		if (const std::string chosen = ReadEnvironment("REDSQUIRREL_PRESETS"); !chosen.empty())
 			candidates.push_back(FromUtf8(chosen));
 		else
 		{
