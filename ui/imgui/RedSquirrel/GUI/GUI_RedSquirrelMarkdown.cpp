@@ -269,12 +269,29 @@ namespace redsquirrel
 		void DrawCode(const RedSquirrelTheme& theme, const MarkdownBlock& block, size_t index, ImFont* codeFont)
 		{
 			ImGui::PushID(static_cast<int>(index));
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", block.language.empty() ? "code" : block.language.c_str());
-			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_COPY))
-				ImGui::SetClipboardText(block.code.c_str());
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Copy");
+			// The card's header: what the block is on the left (a Mermaid diagram that cannot be drawn says so), Copy at
+			// the right edge, with room between them.
+			{
+				const bool diagram = block.language == "mermaid";
+				const std::string label = diagram ? "Mermaid diagram" : block.language.empty() ? "code" : block.language;
+				const char* copyLabel = ICON_FA_COPY "  Copy##codeCopy";
+				const float copyWidth = ImGui::CalcTextSize(copyLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f + theme.metrics.Scaled(8.0f);
+				const float left = ImGui::GetCursorPosX();
+				const float right = ImGui::GetContentRegionAvail().x + left;
+				ImGui::AlignTextToFramePadding();
+				const ImVec4 muted = ToVec4(theme.Get(Token::TextSecondary));
+				PushTextRole(theme, TextRole::Caption);
+				FittedText(diagram ? label + "  \xC2\xB7  diagram preview not available" : label, right - left - copyWidth - theme.metrics.Space(3), &muted);
+				PopTextRole();
+				if (diagram && ImGui::IsItemHovered())
+					ImGui::SetTooltip("Only Mermaid flowcharts (flowchart / graph) are drawn here; this one is shown as its source.");
+				ImGui::SameLine((std::max)(left, right - copyWidth));
+				if (ChipButton(theme, copyLabel, copyWidth))
+					ImGui::SetClipboardText(block.code.c_str());
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Copy the block's text");
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+			}
 
 			if (codeFont != nullptr)
 			{
