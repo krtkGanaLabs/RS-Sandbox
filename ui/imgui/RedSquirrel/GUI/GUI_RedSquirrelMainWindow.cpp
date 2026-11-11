@@ -397,26 +397,24 @@ namespace redsquirrel
 
 			// Left: Home, back, forward, then the app and where you are.
 			ImGui::SetCursorPosY(frameY);
-			const bool atHome = showHome && homeActive;
-			// One see-through capsule holding Home, back and forward. Home is a round button in the squirrel's own orange,
-			// the arrows sit in round hover spots beside it; the capsule is as tall as the other buttons on the bar.
+			// One see-through capsule holding back and forward (Home is the rail's first place); each arrow sits in a round
+			// hover spot, and the capsule is as tall as the other buttons on the bar.
 			{
 				const float side = ImGui::GetFrameHeight();
 				const float slot = side * 1.12f;
 				const float inset = side * 0.08f;
 				const ImVec2 pillMin(ImGui::GetCursorScreenPos().x, windowPos.y + frameY);
-				const ImVec2 pillMax(pillMin.x + slot * 3.0f + inset * 2.0f, pillMin.y + side);
+				const ImVec2 pillMax(pillMin.x + slot * 2.0f + inset * 2.0f, pillMin.y + side);
 				const Rgba surface = current.Get(Token::Surface2);
 				const Rgba line = current.Get(Token::Border);
 				drawList->AddRectFilled(pillMin, pillMax, ToU32(Rgba{ surface.red, surface.green, surface.blue, 0.55f }), side * 0.5f);
 				drawList->AddRect(pillMin, pillMax, ToU32(Rgba{ line.red, line.green, line.blue, 0.7f }), side * 0.5f);
 				struct Segment { const char* icon; const char* id; const char* tip; bool enabled; };
 				const Segment segments[] = {
-					{ ICON_FA_HOUSE, "home", "Home: repositories, search and where you left off", true },
 					{ ICON_FA_ARROW_LEFT, "back", "Back (Alt+Left)", atlas.CanStep(-1) },
 					{ ICON_FA_ARROW_RIGHT, "forward", "Forward (Alt+Right)", atlas.CanStep(1) },
 				};
-				for (int index = 0; index < 3; ++index)
+				for (int index = 0; index < 2; ++index)   // back and forward; Home lives in the rail
 				{
 					const Segment& segment = segments[index];
 					const ImVec2 at(pillMin.x + inset + slot * static_cast<float>(index), pillMin.y);
@@ -432,28 +430,14 @@ namespace redsquirrel
 					const ImVec2 centre(at.x + slot * 0.5f, at.y + side * 0.5f);
 					const float radius = side * 0.40f;
 					ImU32 ink = ToU32(current.Get(segment.enabled ? Token::Text : Token::TextMuted));
-					if (index == 0)
-					{
-						// The squirrel's fur, brighter while Home is shown or hovered.
-						const float strength = atHome ? 1.0f : hovered ? 0.92f : 0.78f;
-						drawList->AddCircleFilled(centre, radius, IM_COL32(0xE0, 0x62, 0x2A, static_cast<int>(255 * strength)), 24);
-						drawList->AddCircleFilled(ImVec2(centre.x - radius * 0.3f, centre.y - radius * 0.35f), radius * 0.45f,
-							IM_COL32(0xF5, 0x9A, 0x2C, static_cast<int>(90 * strength)), 16);
-						ink = IM_COL32_WHITE;
-					}
-					else if (hovered && segment.enabled)
+					if (hovered && segment.enabled)
 						drawList->AddCircleFilled(centre, radius, ToU32(current.Get(Token::Surface1)), 24);
 					const ImVec2 iconSize = ImGui::CalcTextSize(segment.icon);
 					drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ink, segment.icon);
 					if (pressed && segment.enabled)
 					{
-						if (index == 0)
-							ShowPlace(4);
-						else
-						{
-							ShowPlace(0);
-							atlas.Step(index == 1 ? -1 : 1);
-						}
+						ShowPlace(0);
+						atlas.Step(index == 0 ? -1 : 1);
 					}
 				}
 				ImGui::SetCursorScreenPos(ImVec2(pillMax.x, pillMin.y));
@@ -1045,8 +1029,8 @@ namespace redsquirrel
 		}
 		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
 		RefreshSessions();
+		DrawPlaceRail();    // first: the rail takes the full height, the header starts right of it
 		DrawHeaderBar();
-		DrawPlaceRail();
 #ifdef IMGUI_HAS_DOCK
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
 		dockspace = dockspaceId;
@@ -1316,7 +1300,8 @@ namespace redsquirrel
 		const RedSquirrelTheme& current = theme->Current();
 		const float width = current.metrics.Scaled(68.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, current.metrics.Scaled(8.0f)));
-		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(current.Get(Token::Surface0)));
+		// A slightly grey tint, so the rail reads as its own column from the top of the window to the bottom.
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(Mix(current.Get(Token::Surface0), current.Get(Token::Surface2), 0.45f)));
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse;
 		const bool open = ImGui::BeginViewportSideBar("##RedSquirrelRail", ImGui::GetMainViewport(), ImGuiDir_Left, width, flags);
 		ImGui::PopStyleColor();
