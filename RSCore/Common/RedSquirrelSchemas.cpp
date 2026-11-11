@@ -136,17 +136,70 @@ namespace redsquirrel
 	}
 })rs";
 
+		const char* const kPrChecklistSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/pr-checklist.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel PR review checklist",
+	"description": "UserData/pr-checklist.json. Per repository and pull request (its number, else the branch with '/' as '-'), each guideline card judged in the review: open, ok or not ok, with a note.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/pr-checklist.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"description": "By pull request.",
+				"additionalProperties": {
+					"type": "object",
+					"description": "By guideline card id, \"G-NAM-03\".",
+					"additionalProperties": {
+						"type": "object",
+						"required": ["state"],
+						"properties": {
+							"state": { "enum": ["open", "ok", "not-ok"] },
+							"note": { "type": "string" },
+							"when": { "type": "integer", "description": "Seconds since 1970 of the last change." }
+						}
+					}
+				}
+			}
+		}
+	}
+})rs";
+
 		const char* const kRulesSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/rules.schema.json",
 	"x-rs-version": 2,
 	"title": "RedSquirrel static check rules",
-	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked.",
+	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked. A file has rules, guidelines or both.",
 	"type": "object",
-	"required": ["rules"],
+	"required": [],
+	"anyOf": [{ "required": ["rules"] }, { "required": ["guidelines"] }],
 	"properties": {
 		"$schema": { "const": "rs-schema/rules.schema.json" },
 		"version": { "type": "integer", "minimum": 1 },
+		"draft": { "type": "boolean", "description": "Written by tools/guidelines_draft.py: read it, fill in the checks, then drop this flag. RedSquirrel reads a draft like any file." },
+		"guidelines": {
+			"type": "array",
+			"description": "Guideline cards: the guidelines as a person reads them. The packet's Guidelines card takes those of the tags a PR flow names; the review checklist lists the ones that are not checkable.",
+			"items": {
+				"type": "object",
+				"required": ["id"],
+				"properties": {
+					"id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*$", "description": "Stable, \"G-NAM-03\": checklists and links point at it." },
+					"title": { "type": "string" },
+					"text": { "type": "string", "description": "Markdown." },
+					"tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }, "description": "\"naming\", \"threading\", \"ui\", \"process\", ..." },
+					"source": { "$ref": "#/$defs/source" },
+					"checkable": { "type": "boolean", "description": "false (the default): only a person can judge it; true: the rules in checks do." },
+					"checks": { "type": "array", "items": { "type": "string" }, "description": "Ids of the rules that check this card; empty until a person writes them." }
+				}
+			}
+		},
 		"rules": {
 			"type": "array",
 			"items": {
@@ -413,7 +466,7 @@ namespace redsquirrel
 		const char* const kPacketSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/packet.schema.json",
-	"x-rs-version": 2,
+	"x-rs-version": 3,
 	"title": "RedSquirrel My PRs packet",
 	"description": "A branch's packet as data (PR › My PRs › Export packet): the flow's header prompt, the sections as Markdown and the footer prompt. Reports/<repository>/packet-*.json.",
 	"type": "object",
@@ -426,6 +479,8 @@ namespace redsquirrel
 		"base": { "type": "string" },
 		"flow": { "type": "string", "description": "\"Review\", \"Self-review\", \"Describe\", \"Test plan\", \"Risk check\" or a flow of .redsquirrel/flows/pr." },
 		"depth": { "enum": ["small", "full"], "description": "Depth of the Gather Context card." },
+		"guidelineTags": { "type": "array", "items": { "type": "string" }, "description": "The tags whose guideline cards the Guidelines card took (the flow's, or the ones asked for); left out when none were named." },
+		"guidelines": { "type": "array", "items": { "type": "string" }, "description": "The ids of the guideline cards in the Guidelines card; left out when there were none." },
 		"tokens": { "type": "integer", "description": "About how many tokens the packet has." },
 		"contents": { "type": "array", "description": "Gather Context: every included item with id, group, title, path and line." },
 		"notIncluded": { "type": "array", "description": "Gather Context: what the token budget cut, so no one has to search for it." },
@@ -552,7 +607,7 @@ namespace redsquirrel
 		const Embedded kEmbedded[] = {
 			{ "settings", kSettingsSchema }, { "sessions", kSessionsSchema }, { "prompts", kPromptsSchema }, { "pr-checks", kPrChecksSchema },
 			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
-			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "baseline", kBaselineSchema }, { "flow", kFlowXsd },
+			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "pr-checklist", kPrChecklistSchema }, { "baseline", kBaselineSchema }, { "flow", kFlowXsd },
 		};
 
 		std::string ReadText(const std::filesystem::path& file)
@@ -629,8 +684,10 @@ namespace redsquirrel
 			{ "static-report", "static-report.schema.json", "One run of the static checks", { "Reports/<repository>/static-*.json", "rs static --format json" } },
 			{ "packet", "packet.schema.json", "A My PRs packet as data: branch, flow, header, sections, footer", { "Reports/<repository>/packet-*.json" } },
 			{ "report-index", "report-index.schema.json", "The list of reports in a repository's Reports folder", { "Reports/<repository>/index.json" } },
-			{ "rules", "rules.schema.json", "The static check rules: limits, severities, the team's own pattern and naming rules; locked team rules",
+			{ "rules", "rules.schema.json", "The rules: limits, severities, the team's own code and pull request rules, locked team rules, and the guideline cards",
 				{ "<repository>/.redsquirrel/rules.json", "UserData/rules.json" } },
+			{ "pr-checklist", "pr-checklist.schema.json", "The review checklist per pull request: each guideline card open, ok or not ok, with a note",
+				{ "UserData/pr-checklist.json" } },
 			{ "baseline", "baseline.schema.json", "A whole-repository static run kept per branch to tell new findings from old ones", { "Reports/<repository>/baseline/<branch>.json" } },
 			{ "flow", "flow.xsd", "A flow file: <APACE FileType=\"RedSquirrelFlow\"> with its nodes, links and settings (XML Schema)",
 				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },

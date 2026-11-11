@@ -884,6 +884,11 @@
 					"x-kind": "text",
 					"default": "Review"
 				},
+				"guidelineTags": {
+					"description": "Guideline tags: The tags whose guideline cards (rules.json) the Guidelines card takes, \"naming, threading\"; empty: the flow's, else every card",
+					"x-kind": "text",
+					"default": ""
+				},
 				"output": {
 					"description": "Writes: The packet text; <name>.id, .tokens and .card.<id> get the rest",
 					"x-kind": "text",

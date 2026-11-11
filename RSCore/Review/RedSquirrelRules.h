@@ -59,12 +59,30 @@ namespace redsquirrel
 		RuleCitation citation;        // "source" in the file: the team document and section the rule enforces
 	};
 
+	// A guideline card: one rule of the team's guidelines as a person reads it, with a stable id ("G-NAM-03") so a review
+	// checklist and a link keep pointing at it. Kept in the same rules.json ("guidelines"); the person's file can add cards
+	// and change a team card's text, the same id replaces field by field. The packet's Guidelines card takes the cards
+	// whose tags a flow names (RedSquirrelGuidelines.h).
+	struct GuidelineCard
+	{
+		std::string id;                     // "G-NAM-03": letters, digits and '-'
+		std::string title;
+		std::string text;                   // Markdown
+		std::vector<std::string> tags;      // "naming", "threading", "ui", "process", ...: lower case, digits and '-'
+		RuleCitation citation;              // "source" in the file
+		bool checkable = false;             // false: only a person can judge it (the review checklist has it); true: rules check it
+		std::vector<std::string> checks;    // the ids of the rules that check it; empty until a person writes them
+		RuleSource source = RuleSource::Team;   // the layer it came from
+	};
+
 	struct RuleSet
 	{
 		std::vector<Rule> rules;            // catalogue order first, then the added rules in file order
+		std::vector<GuidelineCard> guidelines;   // team cards in file order, then the person's own
 		std::vector<std::string> notes;     // files that could not be read, rules left out, loosening that was ignored
 
 		const Rule* Find(const std::string& id) const;
+		const GuidelineCard* FindGuideline(const std::string& id) const;
 		// The ids of the enabled code rules at or below a level; what the engine runs. Same order as rules. The pr rules are
 		// not in it: CheckPullRequest runs those.
 		std::vector<std::string> ChecksUpTo(int level) const;
@@ -79,17 +97,23 @@ namespace redsquirrel
 
 	// Today's catalogue as rules, with the limits the engine always used. Nothing else changes without a rules file.
 	RuleSet DefaultRules();
-	// Applies one rules file's text onto the set. A damaged file changes nothing (false, and a note); a rule that does not
-	// check out is left out with a note while the others apply. For the personal layer, locked team rules cannot be loosened.
+	// Applies one rules file's text onto the set: its "rules" and its "guidelines" (a file may have either or both). A damaged
+	// file changes nothing (false, and a note); a rule or card that does not check out is left out with a note while the
+	// others apply. For the personal layer, locked team rules cannot be loosened.
 	bool ApplyRulesFile(RuleSet& set, const std::string& text, RuleSource source, const std::string& fileLabel = "rules.json");
 	// Team (<root>/.redsquirrel/rules.json) then personal (<userDataFolder>/rules.json); a missing file is fine.
 	RuleSet LoadRules(const std::filesystem::path& repositoryRoot, const std::filesystem::path& userDataFolder);
 	std::filesystem::path TeamRulesFile(const std::filesystem::path& repositoryRoot);
 	std::filesystem::path PersonalRulesFile(const std::filesystem::path& userDataFolder);
 
-	// The text of a rules file for these rules (schema "rules"), every field written out. For saving what a person edited.
-	std::string RulesFileText(const std::vector<Rule>& rules);
+	// The text of a rules file for these rules and cards (schema "rules"), every field written out. For saving what a person edited.
+	std::string RulesFileText(const std::vector<Rule>& rules, const std::vector<GuidelineCard>& guidelines = {});
+	// Writes the rules; the file's guidelines (and anything else in it) stay as they are.
 	bool SaveRulesFile(const std::filesystem::path& file, const std::vector<Rule>& rules, std::string& error);
+	// Writes the guideline cards; the file's rules stay as they are.
+	bool SaveGuidelinesFile(const std::filesystem::path& file, const std::vector<GuidelineCard>& guidelines, std::string& error);
+	// A card's problems as one line each: a bad id or tag, no title, a source without a doc. Empty: the card is fine.
+	std::vector<std::string> ValidateGuideline(const GuidelineCard& card);
 	// A rule's problems as one line each: a bad level, severity or regular expression, a missing id. Empty: the rule is fine.
 	std::vector<std::string> ValidateRule(const Rule& rule);
 }

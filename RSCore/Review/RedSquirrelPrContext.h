@@ -136,6 +136,7 @@ namespace redsquirrel
 		std::string footer;
 		std::vector<std::string> cardsOn;   // card ids switched on; the others start off
 		std::string extra;                  // extra prompt, after the cards and before the footer
+		std::vector<std::string> guidelineTags;   // the tags whose guideline cards the Guidelines card takes; empty: every card
 	};
 	const std::vector<PrFlow>& BuiltInPrFlows();   // Review, Self-review, Describe, Test plan, Risk check
 	const PrFlow* FindPrFlow(const std::string& name);
@@ -146,7 +147,8 @@ namespace redsquirrel
 	std::vector<PacketCard> OrderCards(const PrFlow& flow, const std::string& story, const std::string& pullRequest, const std::string& changes,
 		const std::string& context, const std::string& checks, const std::string& guidelines);
 	std::string PacketText(const PrFlow& flow, const std::vector<PacketCard>& cards);   // header, the cards that are on, extra, footer
-	// The packet JSON (schema "packet"): sections are the cards that are on; depth and tokens are extra.
+	// The packet JSON (schema "packet"): sections are the cards that are on; depth and tokens are extra; guidelineTags when
+	// the flow names some.
 	nlohmann::json PacketJson(const PrFlow& flow, const std::vector<PacketCard>& cards, const std::string& branch, const std::string& base,
 		const std::string& made, ContextDepth depth, const PrContext& context);
 

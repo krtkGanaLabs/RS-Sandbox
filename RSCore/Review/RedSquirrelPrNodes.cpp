@@ -1,6 +1,7 @@
 #include "RedSquirrelPrNodes.h"
 
 #include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelGuidelines.h"
 
 namespace redsquirrel
 {
@@ -34,6 +35,7 @@ namespace redsquirrel
 		AddProperty({ "pr", "Pull request", PropertyKind::Number, "0", {}, "A pull request number of the Azure DevOps copy; 0 uses the branch" });
 		AddProperty({ "depth", "Depth", PropertyKind::Choice, "small", { "small", "full" }, "small: changed code, signatures, types. full: adds call sites, callee bodies, tests, class family, commits" });
 		AddProperty({ "flow", "PR flow", PropertyKind::Text, "Review", {}, "Whose prompts wrap the packet: Review, Self-review, Describe, Test plan, Risk check or a flow of .redsquirrel/flows/pr" });
+		AddProperty({ "guidelineTags", "Guideline tags", PropertyKind::Text, "", {}, "The tags whose guideline cards (rules.json) the Guidelines card takes, \"naming, threading\"; empty: the flow's, else every card" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "packet", {}, "The packet text; <name>.id, .tokens and .card.<id> get the rest" });
 	}
 
@@ -46,6 +48,9 @@ namespace redsquirrel
 			return "The pr_context command is not available in this build";
 		Json arguments = { { "branch", FillValues(Text("branch"), context.values) }, { "pr", Number("pr", 0) }, { "flow", Text("flow") },
 			{ "depth", Text("depth") }, { "with_cards", true } };
+		const std::vector<std::string> tags = ParseTagList(Text("guidelineTags"));
+		if (!tags.empty())
+			arguments["guideline_tags"] = tags;
 		const CommandResult result = services->commands->Run("pr_context", arguments, services->caller);
 		const std::string output = Text("output");
 		if (!result.error.empty())
@@ -109,6 +114,7 @@ namespace redsquirrel
 		if (FlowNode* gather = append("NodeGatherContext", "Gather context"))
 		{
 			Set(*gather, "flow", flow.name);
+			Set(*gather, "guidelineTags", JoinTagList(flow.guidelineTags));
 			gatherId = gather->id;
 		}
 		if (FlowNode* header = append("NodeValue", "Header"))
@@ -159,7 +165,10 @@ namespace redsquirrel
 			if (next == nullptr || next->Type() == "NodeEnd")
 				break;
 			if (next->Type() == "NodeGatherContext")
+			{
 				gathers = true;
+				flow.guidelineTags = ParseTagList(next->Text("guidelineTags"));
+			}
 			else if (next->Type() == "NodeValue")
 			{
 				const std::string output = next->Text("output");

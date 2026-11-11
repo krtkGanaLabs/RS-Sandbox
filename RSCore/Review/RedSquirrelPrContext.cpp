@@ -662,19 +662,19 @@ namespace redsquirrel
 		static const std::vector<PrFlow> flows = {
 			{ "Review", "Review the pull request below as a strict senior C++ reviewer who did not write it. Check it against the story and the guidelines.",
 				"Answer as a list: file:line, the problem, the fix. Separate must-fix from suggestions. Say \"nothing found\" when there is nothing.",
-				{ "header", "story", "pr", "changes", "context", "checks", "guidelines", "extra" }, {} },
+				{ "header", "story", "pr", "changes", "context", "checks", "guidelines", "extra" }, {}, {} },
 			{ "Self-review", "Review my change below as a strict senior C++ reviewer. Look for bugs, unsafe changes, threading and lifetime problems, and missing tests.",
 				"Answer as a list: file:line, the problem, the fix. Say \"nothing found\" when there is nothing.",
-				{ "header", "story", "changes", "context", "checks", "guidelines", "extra" }, {} },
+				{ "header", "story", "changes", "context", "checks", "guidelines", "extra" }, {}, {} },
 			{ "Describe", "Write the pull request description for the change below.",
 				"Use the headings Summary, Why, What changed, How it was tested, Risks. Plain language, no marketing.",
-				{ "header", "story", "pr", "changes", "context", "extra" }, {} },
+				{ "header", "story", "pr", "changes", "context", "extra" }, {}, {} },
 			{ "Test plan", "Plan the tests for the change below. The callers show what else the change reaches.",
 				"List test cases with inputs and expected results, and mark which existing tests already cover them.",
-				{ "header", "story", "changes", "context", "extra" }, {} },
+				{ "header", "story", "changes", "context", "extra" }, {}, {} },
 			{ "Risk check", "Assess the risk of the change below for a motion-control code base.",
 				"Rate each changed function low, medium or high with one reason each, then name the riskiest one.",
-				{ "header", "changes", "context", "checks", "extra" }, {} },
+				{ "header", "changes", "context", "checks", "extra" }, {}, {} },
 		};
 		return flows;
 	}
@@ -711,6 +711,13 @@ namespace redsquirrel
 		element->InsertEndChild(cards);
 		for (const std::string& card : flow.cardsOn)
 			text(cards, "item", card);
+		if (!flow.guidelineTags.empty())
+		{
+			tinyxml2::XMLElement* tags = document.NewElement("guidelineTags");
+			element->InsertEndChild(tags);
+			for (const std::string& tag : flow.guidelineTags)
+				text(tags, "item", tag);
+		}
 		tinyxml2::XMLPrinter printer;
 		document.Print(&printer);
 		return printer.CStr();
@@ -750,6 +757,10 @@ namespace redsquirrel
 			for (const tinyxml2::XMLElement* item = cards->FirstChildElement("item"); item; item = item->NextSiblingElement("item"))
 				if (item->GetText())
 					flow.cardsOn.push_back(item->GetText());
+		if (const tinyxml2::XMLElement* tags = element->FirstChildElement("guidelineTags"))
+			for (const tinyxml2::XMLElement* item = tags->FirstChildElement("item"); item; item = item->NextSiblingElement("item"))
+				if (item->GetText())
+					flow.guidelineTags.push_back(item->GetText());
 		return flow;
 	}
 
@@ -827,6 +838,8 @@ namespace redsquirrel
 		packet["contents"] = gathered["contents"];
 		packet["notIncluded"] = gathered["notIncluded"];
 		packet["nameOnly"] = gathered["nameOnly"];
+		if (!flow.guidelineTags.empty())
+			packet["guidelineTags"] = flow.guidelineTags;
 		return packet;
 	}
 

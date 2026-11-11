@@ -1,6 +1,7 @@
 #include "RedSquirrelRules.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <regex>
 #include <set>
@@ -129,6 +130,58 @@ namespace redsquirrel
 			return std::string();
 		}
 
+		std::vector<std::string> StringList(const Json& value)
+		{
+			std::vector<std::string> list;
+			if (value.is_array())
+				for (const Json& item : value)
+					if (item.is_string() && !item.get<std::string>().empty())
+						list.push_back(item.get<std::string>());
+			return list;
+		}
+
+		// Reads the fields the object has onto the card; the rest keeps its value. Tags are kept in lower case.
+		void ApplyCardFields(GuidelineCard& card, const Json& object)
+		{
+			if (object.contains("title") && object["title"].is_string())
+				card.title = object["title"].get<std::string>();
+			if (object.contains("text") && object["text"].is_string())
+				card.text = object["text"].get<std::string>();
+			if (object.contains("source"))
+				card.citation = RuleCitation::FromJson(object["source"]);
+			if (object.contains("checkable") && object["checkable"].is_boolean())
+				card.checkable = object["checkable"].get<bool>();
+			if (object.contains("checks") && object["checks"].is_array())
+				card.checks = StringList(object["checks"]);
+			if (object.contains("tags") && object["tags"].is_array())
+			{
+				card.tags = StringList(object["tags"]);
+				for (std::string& tag : card.tags)
+					std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			}
+		}
+
+		Json CardJson(const GuidelineCard& card)
+		{
+			Json object = { { "id", card.id }, { "title", card.title }, { "text", card.text }, { "tags", card.tags }, { "checkable", card.checkable },
+				{ "checks", card.checks } };
+			if (!card.citation.Empty())
+				object["source"] = card.citation.ToJson();
+			return object;
+		}
+
+		// The file as JSON, or an empty object when it is missing or damaged.
+		Json ExistingFile(const std::filesystem::path& file)
+		{
+			std::ifstream stream(file, std::ios::binary);
+			if (!stream)
+				return Json::object();
+			std::ostringstream buffer;
+			buffer << stream.rdbuf();
+			const Json document = Json::parse(buffer.str(), nullptr, false);
+			return (document.is_object() ? document : Json::object());
+		}
+
 		// What the person's file may do to a locked team rule: nothing that makes it weaker.
 		Rule StricterOnly(const Rule& team, const Rule& wanted, std::vector<std::string>& notes)
 		{
@@ -200,6 +253,33 @@ namespace redsquirrel
 			if (rule.id == id)
 				return &rule;
 		return nullptr;
+	}
+
+	const GuidelineCard* RuleSet::FindGuideline(const std::string& id) const
+	{
+		for (const GuidelineCard& card : guidelines)
+			if (card.id == id)
+				return &card;
+		return nullptr;
+	}
+
+	std::vector<std::string> ValidateGuideline(const GuidelineCard& card)
+	{
+		static const std::regex idForm(R"(^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*$)");
+		static const std::regex tagForm(R"(^[a-z0-9][a-z0-9-]*$)");
+		std::vector<std::string> problems;
+		if (card.id.empty() || card.id.size() > 64 || !std::regex_match(card.id, idForm))
+			problems.push_back("The id must be letters and digits in parts joined by '-', like G-NAM-03.");
+		if (card.title.empty())
+			problems.push_back("The card has no title.");
+		for (const std::string& tag : card.tags)
+			if (tag.size() > 40 || !std::regex_match(tag, tagForm))
+				problems.push_back("The tag \"" + tag + "\" must be lower case letters, digits and '-'.");
+		if (!card.citation.Empty() && card.citation.doc.empty())
+			problems.push_back("The source needs a doc (the document's name).");
+		if (card.citation.url.find_first_of(" \t\r\n") != std::string::npos)
+			problems.push_back("The source url cannot contain spaces or line breaks.");
+		return problems;
 	}
 
 	std::vector<std::string> RuleSet::ChecksUpTo(int level) const
@@ -314,14 +394,17 @@ namespace redsquirrel
 	bool ApplyRulesFile(RuleSet& set, const std::string& text, RuleSource source, const std::string& fileLabel)
 	{
 		const Json document = Json::parse(text, nullptr, false);
-		if (document.is_discarded() || !document.is_object() || !document.contains("rules") || !document["rules"].is_array())
+		const bool hasRules = document.is_object() && document.contains("rules") && document["rules"].is_array();
+		const bool hasGuidelines = document.is_object() && document.contains("guidelines") && document["guidelines"].is_array();
+		const bool badList = document.is_object() && ((document.contains("rules") && !hasRules) || (document.contains("guidelines") && !hasGuidelines));
+		if (document.is_discarded() || !document.is_object() || (!hasRules && !hasGuidelines) || badList)
 		{
-			set.notes.push_back(fileLabel + " is not a rules file (an object with a \"rules\" list); it was ignored.");
+			set.notes.push_back(fileLabel + " is not a rules file (an object with a \"rules\" or \"guidelines\" list); it was ignored.");
 			return false;
 		}
 		RuleSet next = set;
 		std::set<std::string> seen;
-		for (const Json& object : document["rules"])
+		for (const Json& object : document.value("rules", Json::array()))
 		{
 			const std::string id = (object.is_object() && object.contains("id") && object["id"].is_string()) ? object["id"].get<std::string>() : std::string();
 			if (id.empty() || !seen.insert(id).second)
@@ -362,6 +445,40 @@ namespace redsquirrel
 			}
 			else
 				next.rules.push_back(rule);
+		}
+		std::set<std::string> seenCards;
+		for (const Json& object : document.value("guidelines", Json::array()))
+		{
+			const std::string id = (object.is_object() && object.contains("id") && object["id"].is_string()) ? object["id"].get<std::string>() : std::string();
+			if (id.empty() || !seenCards.insert(id).second)
+			{
+				next.notes.push_back(fileLabel + ": a guideline card without an id, or an id used twice, was left out.");
+				continue;
+			}
+			const auto existing = std::find_if(next.guidelines.begin(), next.guidelines.end(), [&](const GuidelineCard& card) { return card.id == id; });
+			GuidelineCard card;
+			if (existing != next.guidelines.end())
+				card = *existing;
+			else
+			{
+				card.id = id;
+				card.title = id;
+			}
+			ApplyCardFields(card, object);
+			const std::vector<std::string> problems = ValidateGuideline(card);
+			if (!problems.empty())
+			{
+				next.notes.push_back(fileLabel + ": guideline \"" + id + "\" was left out. " + problems.front());
+				continue;
+			}
+			card.source = source;
+			for (const std::string& check : card.checks)
+				if (next.Find(check) == nullptr)
+					next.notes.push_back(fileLabel + ": guideline \"" + id + "\" names the check \"" + check + "\", which is not a rule.");
+			if (existing != next.guidelines.end())
+				*existing = card;
+			else
+				next.guidelines.push_back(card);
 		}
 		set = std::move(next);
 		return true;
@@ -412,7 +529,7 @@ namespace redsquirrel
 		return set;
 	}
 
-	std::string RulesFileText(const std::vector<Rule>& rules)
+	std::string RulesFileText(const std::vector<Rule>& rules, const std::vector<GuidelineCard>& guidelines)
 	{
 		Json list = Json::array();
 		for (const Rule& rule : rules)
@@ -475,7 +592,14 @@ namespace redsquirrel
 			}
 			list.push_back(object);
 		}
-		const Json document = { { "$schema", "rs-schema/rules.schema.json" }, { "version", 1 }, { "rules", list } };
+		Json document = { { "$schema", "rs-schema/rules.schema.json" }, { "version", 1 }, { "rules", list } };
+		if (!guidelines.empty())
+		{
+			Json cards = Json::array();
+			for (const GuidelineCard& card : guidelines)
+				cards.push_back(CardJson(card));
+			document["guidelines"] = cards;
+		}
 		return (document.dump(2) + "\n");
 	}
 
@@ -490,7 +614,36 @@ namespace redsquirrel
 				return false;
 			}
 		}
+		// The cards in the file are not the rules editor's: they stay as they are.
+		Json document = Json::parse(RulesFileText(rules));
+		const Json existing = ExistingFile(file);
+		if (existing.contains("guidelines") && existing["guidelines"].is_array())
+			document["guidelines"] = existing["guidelines"];
 		// No .bak: the team's file is in the repository, where a stray backup would show up as a change.
-		return WriteFileAtomic(file, RulesFileText(rules), error, false);
+		return WriteFileAtomic(file, document.dump(2) + "\n", error, false);
+	}
+
+	bool SaveGuidelinesFile(const std::filesystem::path& file, const std::vector<GuidelineCard>& guidelines, std::string& error)
+	{
+		std::set<std::string> ids;
+		for (const GuidelineCard& card : guidelines)
+		{
+			const std::vector<std::string> problems = ValidateGuideline(card);
+			if (!problems.empty() || !ids.insert(card.id).second)
+			{
+				error = "Guideline \"" + card.id + "\": " + (problems.empty() ? std::string("the id is used twice.") : problems.front());
+				return false;
+			}
+		}
+		Json document = ExistingFile(file);
+		document["$schema"] = "rs-schema/rules.schema.json";
+		document["version"] = 1;
+		if (!document.contains("rules") || !document["rules"].is_array())
+			document["rules"] = Json::array();
+		Json cards = Json::array();
+		for (const GuidelineCard& card : guidelines)
+			cards.push_back(CardJson(card));
+		document["guidelines"] = cards;
+		return WriteFileAtomic(file, document.dump(2) + "\n", error, false);
 	}
 }

@@ -99,10 +99,19 @@
 			"name": "rules",
 			"file": "rules.schema.json",
 			"id": "rs-schema/rules.schema.json",
-			"description": "The static check rules: limits, severities, the team's own pattern and naming rules; locked team rules",
+			"description": "The rules: limits, severities, the team's own code and pull request rules, locked team rules, and the guideline cards",
 			"usedBy": [
 				"<repository>/.redsquirrel/rules.json",
 				"UserData/rules.json"
+			]
+		},
+		{
+			"name": "pr-checklist",
+			"file": "pr-checklist.schema.json",
+			"id": "rs-schema/pr-checklist.schema.json",
+			"description": "The review checklist per pull request: each guideline card open, ok or not ok, with a note",
+			"usedBy": [
+				"UserData/pr-checklist.json"
 			]
 		},
 		{
@@ -190,6 +199,11 @@
 			"file": "test-suites.json",
 			"kind": "test-suite",
 			"description": "Tests › Integration: the suites as edited in the editor, per repository"
+		},
+		{
+			"file": "pr-checklist.json",
+			"kind": "pr-checklist",
+			"description": "The review checklist per pull request: each guideline card open, ok or not ok, with a note"
 		}
 	],
 	"elsewhere": [

@@ -3,12 +3,31 @@
 	"$id": "rs-schema/rules.schema.json",
 	"x-rs-version": 2,
 	"title": "RedSquirrel static check rules",
-	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked.",
+	"description": "<repository>/.redsquirrel/rules.json (the team's) and UserData/rules.json (yours). Lists only what it changes or adds on top of the built-in checks; a field left out keeps its value. Yours can turn off or loosen a team rule unless it is locked. A file has rules, guidelines or both.",
 	"type": "object",
-	"required": ["rules"],
+	"required": [],
+	"anyOf": [{ "required": ["rules"] }, { "required": ["guidelines"] }],
 	"properties": {
 		"$schema": { "const": "rs-schema/rules.schema.json" },
 		"version": { "type": "integer", "minimum": 1 },
+		"draft": { "type": "boolean", "description": "Written by tools/guidelines_draft.py: read it, fill in the checks, then drop this flag. RedSquirrel reads a draft like any file." },
+		"guidelines": {
+			"type": "array",
+			"description": "Guideline cards: the guidelines as a person reads them. The packet's Guidelines card takes those of the tags a PR flow names; the review checklist lists the ones that are not checkable.",
+			"items": {
+				"type": "object",
+				"required": ["id"],
+				"properties": {
+					"id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*$", "description": "Stable, \"G-NAM-03\": checklists and links point at it." },
+					"title": { "type": "string" },
+					"text": { "type": "string", "description": "Markdown." },
+					"tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }, "description": "\"naming\", \"threading\", \"ui\", \"process\", ..." },
+					"source": { "$ref": "#/$defs/source" },
+					"checkable": { "type": "boolean", "description": "false (the default): only a person can judge it; true: the rules in checks do." },
+					"checks": { "type": "array", "items": { "type": "string" }, "description": "Ids of the rules that check this card; empty until a person writes them." }
+				}
+			}
+		},
 		"rules": {
 			"type": "array",
 			"items": {

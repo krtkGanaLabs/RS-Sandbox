@@ -1,0 +1,33 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/pr-checklist.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel PR review checklist",
+	"description": "UserData/pr-checklist.json. Per repository and pull request (its number, else the branch with '/' as '-'), each guideline card judged in the review: open, ok or not ok, with a note.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/pr-checklist.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"description": "By pull request.",
+				"additionalProperties": {
+					"type": "object",
+					"description": "By guideline card id, \"G-NAM-03\".",
+					"additionalProperties": {
+						"type": "object",
+						"required": ["state"],
+						"properties": {
+							"state": { "enum": ["open", "ok", "not-ok"] },
+							"note": { "type": "string" },
+							"when": { "type": "integer", "description": "Seconds since 1970 of the last change." }
+						}
+					}
+				}
+			}
+		}
+	}
+}

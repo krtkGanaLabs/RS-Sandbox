@@ -11,6 +11,7 @@
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelGraphQueries.h"
+#include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelPrContext.h"
@@ -185,7 +186,9 @@ namespace redsquirrel
 				{ "depth", ParameterKind::Choice, "small: changed code, signatures, types. full: adds call sites, callee bodies, tests, class family, commits, small files", false, "small", { "small", "full" }, {}, {} },
 				{ "budget", ParameterKind::Integer, "Token budget of the Gather Context; 0 is 6000 for small and 24000 for full", false, 0, {}, 0.0, {} },
 				{ "checks_level", ParameterKind::Integer, "Level of the checks card, 0 Essentials to 3 All", false, 1, {}, 0.0, 3.0 },
-				{ "with_cards", ParameterKind::Toggle, "Add every card's text to the data (the app's preview switches them)", false, false, {}, {}, {} } },
+				{ "with_cards", ParameterKind::Toggle, "Add every card's text to the data (the app's preview switches them)", false, false, {}, {}, {} },
+				{ "guideline_tags", ParameterKind::List, "The tags whose guideline cards (rules.json) the Guidelines card takes; empty: the flow's, else every card", false,
+					Json::array(), {}, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
 				std::string branch = arguments["branch"].get<std::string>();
@@ -327,11 +330,17 @@ namespace redsquirrel
 						story = ado::WorkItemToMarkdown(*workItem);
 				}
 				const std::string pullRequestText = pullRequest != nullptr ? ado::MergeViewToMarkdown(*pullRequest).substr(0, 12000) : std::string();
-				const std::string guidelines = sources.guidelines ? sources.guidelines() : std::string();
 				const RuleSet rules = CommandRules(sources.root);
+				const PrFlow& flow = *flowFound;
+				std::vector<std::string> guidelineTags;
+				for (const Json& tag : arguments["guideline_tags"])
+					if (tag.is_string())
+						guidelineTags.push_back(tag.get<std::string>());
+				guidelineTags = guidelineTags.empty() ? flow.guidelineTags : ParseTagList(JoinTagList(guidelineTags));
+				const std::vector<GuidelineCard> guidelineCards = SelectGuidelines(rules, guidelineTags);
+				const std::string guidelines = GuidelinesMarkdown(guidelineCards, sources.guidelines ? sources.guidelines() : std::string(), guidelineTags);
 				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks, &rules);
 
-				const PrFlow& flow = *flowFound;
 				const std::vector<PacketCard> cards = OrderCards(flow, story, pullRequestText, ChangesMarkdown(files), PrContextMarkdown(context), checks, guidelines);
 				CommandResult result;
 				result.text = PacketText(flow, cards);
@@ -339,6 +348,17 @@ namespace redsquirrel
 				result.data["pr"] = pullRequest != nullptr ? pullRequest->pullRequest.id : 0;
 				result.data["id"] = PacketId(result.data["pr"].get<int>(), branch);
 				result.data["gatherTokens"] = context.tokens;
+				if (!guidelineTags.empty())
+					result.data["guidelineTags"] = guidelineTags;
+				else
+					result.data.erase("guidelineTags");
+				if (!guidelineCards.empty())
+				{
+					Json ids = Json::array();
+					for (const GuidelineCard& card : guidelineCards)
+						ids.push_back(card.id);
+					result.data["guidelines"] = ids;
+				}
 				if (arguments["with_cards"].get<bool>())
 				{
 					Json all = Json::array();
