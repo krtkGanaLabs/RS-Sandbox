@@ -21,6 +21,58 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// The composer's send button: a rounded square in the accent with an arrow up; muted while there is nothing to
+		// send, a stop square while an answer is being written. Drawn with lines, so it is crisp at any scale.
+		bool SendButton(const RedSquirrelTheme& theme, bool busy, bool enabled, float size)
+		{
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			ImGui::BeginDisabled(!enabled);
+			const bool clicked = ImGui::InvisibleButton("##send", ImVec2(size, size));
+			ImGui::EndDisabled();
+			const bool hovered = enabled && ImGui::IsItemHovered();
+			const bool held = enabled && ImGui::IsItemActive();
+			if (hovered)
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			const ImVec2 max(min.x + size, min.y + size);
+			const ImVec2 centre((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const float rounding = theme.metrics.Scaled(8.0f);
+			const Rgba white{ 1.0f, 1.0f, 1.0f, 1.0f };
+			const Rgba black{ 0.0f, 0.0f, 0.0f, 1.0f };
+			if (busy)
+			{
+				// Working: a quiet square in the error tone with the stop mark, brighter under the pointer.
+				const Rgba fill = Mix(theme.Get(Token::Surface2), theme.Get(Token::Error), hovered ? 0.34f : 0.2f);
+				drawList->AddRectFilled(min, max, ToU32(fill), rounding);
+				drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), theme.Get(Token::Error), 0.6f)), rounding);
+				const float half = size * 0.15f;
+				drawList->AddRectFilled(ImVec2(centre.x - half, centre.y - half), ImVec2(centre.x + half, centre.y + half),
+					ToU32(theme.Get(enabled ? Token::Error : Token::TextMuted)), theme.metrics.Scaled(2.0f));
+				return clicked;
+			}
+			const Rgba accent = theme.Get(Token::Accent);
+			const Rgba fill = !enabled ? theme.Get(Token::Surface2) : held ? Mix(accent, black, 0.12f) : hovered ? Mix(accent, white, 0.12f) : accent;
+			drawList->AddRectFilled(min, max, ToU32(fill), rounding);
+			if (!enabled)
+				drawList->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding);
+			// The arrow: a stem and a chevron with round ends.
+			const ImU32 ink = enabled ? ToU32(white) : ToU32(theme.Get(Token::TextMuted));
+			const float thickness = (std::max)(1.5f, size * 0.075f);
+			const float top = centre.y - size * 0.24f;
+			drawList->AddLine(ImVec2(centre.x, centre.y + size * 0.24f), ImVec2(centre.x, top + thickness * 0.3f), ink, thickness);
+			drawList->PathLineTo(ImVec2(centre.x - size * 0.19f, top + size * 0.19f));
+			drawList->PathLineTo(ImVec2(centre.x, top));
+			drawList->PathLineTo(ImVec2(centre.x + size * 0.19f, top + size * 0.19f));
+			drawList->PathStroke(ink, ImDrawFlags_None, thickness);
+			for (const ImVec2 end : { ImVec2(centre.x - size * 0.19f, top + size * 0.19f), ImVec2(centre.x + size * 0.19f, top + size * 0.19f),
+					ImVec2(centre.x, centre.y + size * 0.24f), ImVec2(centre.x, top) })
+				drawList->AddCircleFilled(end, thickness * 0.5f, ink, 12);
+			return clicked;
+		}
+	}
+
+	namespace
+	{
 		// Draws the content of `drawContent`, sized to fit, on a flat rounded fill (a bubble) or on nothing (an answer
 		// reads like text on the page, as in the design spec).
 		template <typename Content>
@@ -1243,7 +1295,7 @@ namespace redsquirrel
 	// One card, as in the design: what you type on top, the flow and model pills and the send button under it.
 	void GUI_RedSquirrelChat::DrawInput(const RedSquirrelTheme& theme)
 	{
-		const float radius = theme.metrics.Scaled(14.0f);
+		const float radius = theme.metrics.Scaled(12.0f);
 		const float buttonSize = ImGui::GetFrameHeight();   // one control high, like the pills beside it
 		const float lineHeight = ImGui::GetTextLineHeight();
 		const float padding = theme.metrics.Space(3);
@@ -1342,18 +1394,11 @@ namespace redsquirrel
 			}
 		}
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonSize);
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, buttonSize * 0.5f);
-		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(busy ? theme.Get(Token::Error) : theme.Get(Token::Accent)));
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
-		ImGui::BeginDisabled(repoId.empty() || stopping);
-		const bool clicked = IconOnlyButton(busy ? ICON_FA_STOP : ICON_FA_PAPER_PLANE, ImVec2(buttonSize, buttonSize));
-		ImGui::EndDisabled();
-		ImGui::PopStyleColor(3);
-		ImGui::PopStyleVar();
+		const bool canSend = !repoId.empty() && !stopping && (busy || input[0] != '\0');
+		const bool clicked = SendButton(theme, busy, canSend, buttonSize);
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip(stopping ? "Stopping..." : busy ? "Stop. Enter sends what you typed as a note to the working step."
-				: "Send (Enter). Ctrl+Enter adds a new line.");
+				: input[0] == '\0' ? "Type a question first. Enter sends, Ctrl+Enter adds a new line." : "Send (Enter). Ctrl+Enter adds a new line.");
 		ImGui::EndChild();
 		if (clicked && busy)
 		{
