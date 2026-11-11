@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace redsquirrel
@@ -25,9 +26,11 @@ namespace redsquirrel
 	// Runs a program found on the PATH with these arguments in a folder, hands it the input on
 	// stdin and waits for it, at most the timeout (then it is stopped). No shell, no window.
 	// Safe on any thread.
+	// environment: variables set (or replaced) for the program only, e.g. LC_ALL=C so git's messages are not translated.
+	using ProcessEnvironment = std::vector<std::pair<std::string, std::string>>;
 	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
 		const std::filesystem::path& folder, const std::string& input = {},
-		std::chrono::milliseconds timeout = std::chrono::seconds(30));
+		std::chrono::milliseconds timeout = std::chrono::seconds(30), const ProcessEnvironment& environment = {});
 
 	// A program that keeps running and talks in lines over stdin and stdout (an MCP server, a model
 	// server). stderr goes nowhere, so a chatty program cannot block. Start, WriteLine and Stop one at a
@@ -42,12 +45,14 @@ namespace redsquirrel
 
 		// mergeErrors: stderr comes with stdout, for programs that report on stderr (llama-server).
 		bool Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
-			std::string& error, bool mergeErrors = false);
+			std::string& error, bool mergeErrors = false, const ProcessEnvironment& environment = {});
 		bool WriteLine(const std::string& line);
 		// The next line of output, without its line end; empty when the time is up or the program ended.
 		std::optional<std::string> ReadLine(std::chrono::milliseconds timeout);
 		bool Running() const;
 		void Stop();
+		// After Stop: the exit code of a program that ended by itself (-1 when it was stopped or never ran).
+		int ExitCode() const { return exitCode; }
 
 	private:
 		void ReadOutput();
@@ -56,6 +61,7 @@ namespace redsquirrel
 		std::condition_variable lineReady;
 		std::deque<std::string> lines;
 		bool ended = true;
+		int exitCode = -1;
 		std::thread reader;
 #ifdef _WIN32
 		void* process = nullptr;

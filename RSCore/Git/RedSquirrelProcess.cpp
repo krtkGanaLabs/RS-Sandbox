@@ -1,6 +1,7 @@
 #include "RedSquirrelProcess.h"
 
 #include <algorithm>
+#include <cwchar>
 #include <cwctype>
 #include <thread>
 
@@ -60,8 +61,41 @@ namespace redsquirrel
 		// Starts the child with only these handles inherited. With plain handle inheritance the child would
 		// also get the pipe ends another thread is making for its own child at that moment, keep them open,
 		// and that thread's read would wait for this child to end.
+		// The parent's environment with these variables set: a block CreateProcessW takes (sorted, double-zero ended).
+		std::vector<wchar_t> EnvironmentBlock(const ProcessEnvironment& environment)
+		{
+			std::vector<std::wstring> entries;
+			const auto lowerName = [](const std::wstring& entry)
+			{
+				std::wstring name = entry.substr(0, entry.find(L'=', 1));
+				std::transform(name.begin(), name.end(), name.begin(), [](wchar_t letter) { return static_cast<wchar_t>(towlower(letter)); });
+				return name;
+			};
+			std::vector<std::wstring> replaced;
+			for (const auto& [name, value] : environment)
+				replaced.push_back(lowerName(Wide(name) + L"="));
+			if (wchar_t* current = GetEnvironmentStringsW(); current != nullptr)
+			{
+				for (const wchar_t* entry = current; *entry != L'\0'; entry += wcslen(entry) + 1)
+					if (std::find(replaced.begin(), replaced.end(), lowerName(entry)) == replaced.end())
+						entries.push_back(entry);
+				FreeEnvironmentStringsW(current);
+			}
+			for (const auto& [name, value] : environment)
+				entries.push_back(Wide(name) + L"=" + Wide(value));
+			std::sort(entries.begin(), entries.end(), [&lowerName](const std::wstring& left, const std::wstring& right) { return lowerName(left) < lowerName(right); });
+			std::vector<wchar_t> block;
+			for (const std::wstring& entry : entries)
+			{
+				block.insert(block.end(), entry.begin(), entry.end());
+				block.push_back(L'\0');
+			}
+			block.push_back(L'\0');
+			return block;
+		}
+
 		BOOL StartChild(std::wstring& commandLine, const std::filesystem::path& folder, const STARTUPINFOW& startup,
-			std::vector<HANDLE> handles, PROCESS_INFORMATION& process)
+			std::vector<HANDLE> handles, PROCESS_INFORMATION& process, const ProcessEnvironment& environment = {})
 		{
 			std::sort(handles.begin(), handles.end());
 			handles.erase(std::unique(handles.begin(), handles.end()), handles.end());   // the list takes each handle once
@@ -79,8 +113,8 @@ namespace redsquirrel
 			extended.lpAttributeList = attributes;
 			const BOOL started = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles.data(), handles.size() * sizeof(HANDLE),
 				nullptr, nullptr)
-				&& CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
-					folder.empty() ? nullptr : folder.c_str(), &extended.StartupInfo, &process);
+				&& CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+					environment.empty() ? nullptr : EnvironmentBlock(environment).data(), folder.empty() ? nullptr : folder.c_str(), &extended.StartupInfo, &process);
 			DeleteProcThreadAttributeList(attributes);
 			return started;
 		}
@@ -142,7 +176,7 @@ namespace redsquirrel
 	}
 
 	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
-		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout)
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment)
 	{
 		ProcessResult result;
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
@@ -172,7 +206,7 @@ namespace redsquirrel
 		startup.hStdOutput = outWrite;
 		startup.hStdError = errWrite;
 		PROCESS_INFORMATION process{};
-		const BOOL started = StartChild(commandLine, folder, startup, { inRead, outWrite, errWrite }, process);
+		const BOOL started = StartChild(commandLine, folder, startup, { inRead, outWrite, errWrite }, process, environment);
 		CloseHandle(inRead);
 		CloseHandle(outWrite);
 		CloseHandle(errWrite);
@@ -214,7 +248,7 @@ namespace redsquirrel
 	}
 #else
 	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
-		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout)
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment)
 	{
 		ProcessResult result;
 		int inPipe[2], outPipe[2], errPipe[2];
@@ -239,6 +273,8 @@ namespace redsquirrel
 				close(descriptor);
 			if (!folder.empty() && chdir(folder.c_str()) != 0)
 				_exit(126);
+			for (const auto& [name, value] : environment)
+				setenv(name.c_str(), value.c_str(), 1);
 			execvp(program.c_str(), argv.data());
 			_exit(127);
 		}
@@ -367,7 +403,7 @@ namespace redsquirrel
 
 #ifdef _WIN32
 	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
-		std::string& error, bool mergeErrors)
+		std::string& error, bool mergeErrors, const ProcessEnvironment& environment)
 	{
 		Stop();
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
@@ -394,7 +430,7 @@ namespace redsquirrel
 		startup.hStdOutput = outWrite;
 		startup.hStdError = mergeErrors ? outWrite : nowhere;
 		PROCESS_INFORMATION created{};
-		const BOOL started = StartChild(commandLine, folder, startup, { inRead, outWrite, startup.hStdError }, created);
+		const BOOL started = StartChild(commandLine, folder, startup, { inRead, outWrite, startup.hStdError }, created, environment);
 		CloseHandle(inRead);
 		CloseHandle(outWrite);
 		if (nowhere != INVALID_HANDLE_VALUE)
@@ -437,8 +473,11 @@ namespace redsquirrel
 		}
 		if (process != nullptr)
 		{
+			exitCode = -1;
 			if (WaitForSingleObject(process, 1000) == WAIT_TIMEOUT)
 				TerminateProcess(process, 1);
+			else if (DWORD code = 0; GetExitCodeProcess(process, &code))
+				exitCode = static_cast<int>(code);
 			WaitForSingleObject(process, INFINITE);
 			CloseHandle(process);
 			process = nullptr;
@@ -453,7 +492,7 @@ namespace redsquirrel
 	}
 #else
 	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
-		std::string& error, bool mergeErrors)
+		std::string& error, bool mergeErrors, const ProcessEnvironment& environment)
 	{
 		Stop();
 		int inPipe[2], outPipe[2];
@@ -478,6 +517,8 @@ namespace redsquirrel
 				close(descriptor);
 			if (!folder.empty() && chdir(folder.c_str()) != 0)
 				_exit(126);
+			for (const auto& [name, value] : environment)
+				setenv(name.c_str(), value.c_str(), 1);
 			execvp(program.c_str(), argv.data());
 			_exit(127);
 		}
@@ -529,9 +570,13 @@ namespace redsquirrel
 		if (processId > 0)
 		{
 			int status = 0;
-			for (int waited = 0; waited < 100 && waitpid(processId, &status, WNOHANG) == 0; ++waited)
+			exitCode = -1;
+			pid_t reaped = 0;
+			for (int waited = 0; waited < 100 && (reaped = waitpid(processId, &status, WNOHANG)) == 0; ++waited)
 				std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			if (waitpid(processId, &status, WNOHANG) == 0)
+			if (reaped == processId && WIFEXITED(status))
+				exitCode = WEXITSTATUS(status);
+			else if (reaped == 0)
 			{
 				kill(processId, SIGKILL);
 				waitpid(processId, &status, 0);
