@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelCodeViewer.h"
+#include "GUI_RedSquirrelCodeOverlays.h"
 #include "RedSquirrelFileKinds.h"
 #include "RedSquirrelHtmlPage.h"
 #include "RedSquirrelWorkState.h"
@@ -358,6 +359,14 @@ namespace redsquirrel
 			placeOnRow(0.0f);
 			if (ImGui::Button(showOutline ? ICON_FA_LIST "  Hide the list" : ICON_FA_LIST "  In this file"))
 				showOutline = !showOutline;
+			if (overlays != nullptr)
+			{
+				placeOnRow(0.0f);
+				if (ImGui::Button(overlays->Shown() ? ICON_FA_LAYER_GROUP "  Hide context##overlay" : ICON_FA_LAYER_GROUP "  Context##overlay"))
+					overlays->Toggle();
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Findings, callers, tests and the story beside the code, with marks in the gutter");
+			}
 		}
 		if (ImGui::GetTime() - copiedAt < 3.0)
 		{
@@ -488,10 +497,37 @@ namespace redsquirrel
 			ImGui::EndChild();
 			ImGui::SameLine();
 		}
-		ImGui::BeginGroup();
-		DrawPicked(theme, tab);
-		DrawCodeRows(theme, tab.rows, codeFont, ImGui::GetContentRegionAvail(), tab.scrollToLine, tab.highlightLine, &tab.picked);
-		ImGui::EndGroup();
+		// The code, and the context rail at its right when the overlays are on.
+		const ImVec2 room = ImGui::GetContentRegionAvail();
+		const float railWidth = overlays != nullptr ? overlays->RailWidth(theme, room.x) : 0.0f;
+		const float gap = railWidth > 0.0f ? ImGui::GetStyle().ItemSpacing.x : 0.0f;
+		if (ImGui::BeginChild("##codeColumn", ImVec2(room.x - railWidth - gap, room.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar))
+		{
+			DrawPicked(theme, tab);
+			DrawCodeRows(theme, tab.rows, codeFont, ImGui::GetContentRegionAvail(), tab.scrollToLine, tab.highlightLine, &tab.picked,
+				overlays != nullptr ? &overlays->GutterMarks(tab.relPath) : nullptr);
+		}
+		ImGui::EndChild();
+		if (railWidth > 0.0f)
+		{
+			ImGui::SameLine();
+			const int line = tab.picked.Has() ? tab.picked.first : tab.highlightLine;
+			overlays->DrawRail(theme, GUI_RedSquirrelCodeOverlays::View::Code, tab.relPath, SymbolAt(tab.relPath, line), line, ImVec2(railWidth, room.y),
+				[this, &tab](int to) { Go(tab, "code:" + std::to_string(to)); });
+		}
+	}
+
+	std::string GUI_RedSquirrelCodeViewer::SymbolAt(const std::string& relPath, int line) const
+	{
+		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == relPath; });
+		if (tab == tabs.end() || line <= 0)
+			return {};
+		// The innermost entry around the line: a method rather than its class.
+		const OutlineEntry* best = nullptr;
+		for (const OutlineEntry& entry : tab->outline)
+			if (entry.line <= line && line <= (std::max)(entry.endLine, entry.line) && (best == nullptr || entry.line >= best->line))
+				best = &entry;
+		return (best == nullptr ? std::string() : best->name);
 	}
 
 	// The lines picked in the code, with what can be done with them, and any thread note that falls inside them.

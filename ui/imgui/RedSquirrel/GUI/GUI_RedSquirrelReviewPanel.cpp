@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "GUI_RedSquirrelChangeSetCards.h"
+#include "GUI_RedSquirrelCodeOverlays.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -223,6 +224,35 @@ namespace redsquirrel
 						marks.functions.insert(function.value("name", std::string()));
 			}
 		return marks;
+	}
+
+	std::string GUI_RedSquirrelReviewPanel::CriterionFor(const std::string& branch, const std::string& relPath, const std::string& symbol)
+	{
+		const Json* check = branch.empty() ? nullptr : StoryCheckFor(branch);
+		if (check == nullptr || !check->contains("criteria"))
+			return {};
+		// The first criterion whose evidence names the symbol (or, with none, the file).
+		const std::string shortName = symbol.substr(symbol.rfind("::") == std::string::npos ? 0 : symbol.rfind("::") + 2);
+		for (const bool byFile : { false, true })
+			for (const Json& criterion : check->at("criteria"))
+				for (const Json& evidence : criterion.value("evidence", Json::array()))
+				{
+					const std::string named = evidence.is_string() ? evidence.get<std::string>() : std::string();
+					const bool matches = byFile ? (!relPath.empty() && named.find(relPath) != std::string::npos)
+						: (!shortName.empty() && named.find(shortName) != std::string::npos);
+					if (matches)
+						return (criterion.value("text", std::string()) + " · " + criterion.value("state", std::string()));
+				}
+		return {};
+	}
+
+	void GUI_RedSquirrelReviewPanel::ShowInDiff(const std::string& branch, const std::string& relPath, int line)
+	{
+		Review(branch);
+		prView = 2;
+		view = 1;   // the Diff tab
+		adoPage = AdoPage::None;
+		diffJump = { relPath, line, ImGui::GetTime() };
 	}
 
 	void GUI_RedSquirrelReviewPanel::Review(const std::string& branch)
@@ -531,7 +561,36 @@ namespace redsquirrel
 						std::string patch;
 						for (const Json& file : report.value("files", Json::array()))
 							patch += file.value("patch", std::string());
-						DrawSideBySide(theme, patch, 0.0f);
+						// The rail is about the file the diff was sent to, else the chosen function's, else the first.
+						std::string railFile = diffJump.file;
+						std::string railSymbol;
+						int railLine = diffJump.line < 0 ? -diffJump.line : diffJump.line;
+						int functionIndex = 0;
+						for (const Json& file : report.value("files", Json::array()))
+						{
+							if (railFile.empty() && functionIndex == 0)
+								railFile = file.value("path", std::string());
+							for (const Json& function : file.value("functions", Json::array()))
+								if (functionIndex++ == selectedFunction && diffJump.file.empty())
+								{
+									railFile = file.value("path", std::string());
+									railSymbol = function.value("name", std::string());
+									railLine = function.value("start", 0);
+								}
+						}
+						const ImVec2 room = ImGui::GetContentRegionAvail();
+						const float railWidth = overlays != nullptr ? overlays->RailWidth(theme, room.x) : 0.0f;
+						if (railWidth > 0.0f)
+						{
+							if (ImGui::BeginChild("##diffColumn", ImVec2(room.x - railWidth - ImGui::GetStyle().ItemSpacing.x, room.y)))
+								DrawSideBySide(theme, patch, 0.0f);
+							ImGui::EndChild();
+							ImGui::SameLine();
+							overlays->DrawRail(theme, GUI_RedSquirrelCodeOverlays::View::Diff, railFile, railSymbol, railLine, ImVec2(railWidth, room.y),
+								[this, railFile](int to) { diffJump = { railFile, to, ImGui::GetTime() }; });
+						}
+						else
+							DrawSideBySide(theme, patch, 0.0f);
 					}
 					else if (view == 2)
 						DrawAgentPage(theme, found->second);
@@ -1267,6 +1326,13 @@ namespace redsquirrel
 							row.rightKind == '\0' && row.leftKind == '-' ? '\0' : (row.rightKind == '\0' ? ' ' : row.rightKind),
 							line < lanes.rightSpans.size() ? &lanes.rightSpans[line] : nullptr);
 						const ImVec2 right(at.x + laneWidth + laneGap, at.y);
+						if (overlays != nullptr && row.rightNumber > 0)
+						{
+							// A finding on the after side's line: a dot in its gutter, as in the Code view.
+							const std::map<int, Token>& marks = overlays->GutterMarks(row.file);
+							if (const auto marked = marks.find(row.rightNumber); marked != marks.end())
+								drawList->AddCircleFilled(ImVec2(right.x + 6.0f, at.y + rowHeight * 0.5f), rowHeight * 0.18f, ToU32(theme.Get(marked->second)));
+						}
 						if (diffJump.line < 0 && row.file == diffJump.file && row.rightNumber == -diffJump.line && ImGui::GetTime() - diffJump.at < 2.5)
 							drawList->AddRect(right, ImVec2(right.x + laneWidth, right.y + rowHeight), ToU32(theme.Get(Token::Accent)), 3.0f, 0, 2.0f);
 						if (const auto marked = markers.find({ row.file, row.rightNumber }); row.rightNumber > 0 && marked != markers.end())

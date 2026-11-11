@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -50,8 +51,9 @@ namespace redsquirrel
 		bool Contains(int line) const { return first > 0 && line >= first && line <= last; }
 	};
 
+	// marks: a line's tone for a dot in the gutter (the code overlays' findings), when given.
 	void DrawCodeRows(const RedSquirrelTheme& theme, const std::vector<DiffRow>& rows, ImFont* codeFont, ImVec2 size,
-		int& scrollToLine, int highlightLine, CodeLines* picked = nullptr);
+		int& scrollToLine, int highlightLine, CodeLines* picked = nullptr, const std::map<int, Token>* marks = nullptr);
 
 	// A whole diff at `size`: unified with both line numbers, or side by side (old | new).
 	void DrawDiffBody(const RedSquirrelTheme& theme, const DiffFile& file, ImFont* codeFont, ImVec2 size, bool sideBySide);

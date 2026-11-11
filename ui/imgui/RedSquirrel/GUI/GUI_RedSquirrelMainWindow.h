@@ -12,6 +12,7 @@
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelSettings.h"
 #include "GUI_RedSquirrelCodeViewer.h"
+#include "GUI_RedSquirrelCodeOverlays.h"
 #include "GUI_RedSquirrelDiffViewer.h"
 #include "GUI_RedSquirrelHomeScreen.h"
 #include "GUI_RedSquirrelHtmlCards.h"
@@ -108,6 +109,7 @@ namespace redsquirrel
 		GUI_RedSquirrelDiffViewer diffViewer;
 		GUI_RedSquirrelTracePanel tracePanel;
 		GUI_RedSquirrelReviewPanel reviewPanel;
+		GUI_RedSquirrelCodeOverlays codeOverlays;   // the context rail and gutter marks of the Code view and the PR diff
 		GUI_RedSquirrelTestPanel testPanel;   // TestBench suites, runs and statistics
 		GUI_RedSquirrelStartSetup startSetup;
 		GUI_RedSquirrelMemoryPanel memoryPanel;

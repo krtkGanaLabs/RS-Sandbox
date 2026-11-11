@@ -22,6 +22,7 @@ struct ImFont;
 
 namespace redsquirrel
 {
+	class GUI_RedSquirrelCodeOverlays;
 	// The PR panel: branches on the left with the reviews made so far; the chosen review on the right as
 	// Review (checks, commits, changed functions next to their diff and who they reach), Diff, and the
 	// agent's page once it is imported. Everything here is built without a model.
@@ -98,6 +99,12 @@ namespace redsquirrel
 		};
 		Marks CurrentMarks() const;
 		Marks MarksFor(const std::string& branch) const;   // any built review's; empty until it is built
+		// The story criterion a file or symbol of a branch serves, from its story check ("text · seen"); empty when none.
+		std::string CriterionFor(const std::string& branch, const std::string& relPath, const std::string& symbol);
+		// The Reviews page's Diff of a branch, scrolled to a file's line (the rail's "Open in diff").
+		void ShowInDiff(const std::string& branch, const std::string& relPath, int line);
+		// The rail beside the Diff: findings, callers and the way back to the code (shared with the Code view).
+		void SetOverlays(GUI_RedSquirrelCodeOverlays* shared) { overlays = shared; }
 
 	private:
 		UiCall uiCall;   // buttons run the registered actions through it
@@ -193,7 +200,8 @@ namespace redsquirrel
 			int line = 0;
 			double at = 0.0;   // when it was asked, for the short highlight
 		};
-		DiffJump diffJump;   // a thread's "in the diff": scroll the diff to this line once, then outline it a moment
+		DiffJump diffJump;
+		GUI_RedSquirrelCodeOverlays* overlays = nullptr;   // a thread's "in the diff": scroll the diff to this line once, then outline it a moment
 		std::string diffBase;   // the diff's sides are named after the branches: Before · master, After · feature/x
 		std::string diffHead;
 	};

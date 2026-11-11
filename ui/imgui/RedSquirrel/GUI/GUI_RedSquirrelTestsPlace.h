@@ -54,6 +54,7 @@ namespace redsquirrel
 		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
 		std::string ImportReport(const std::string& path);        // the Reports tab's Import
 		bool HasRun() const { return shown != nullptr; }
+		std::shared_ptr<const StaticRun> LastRun() const { return shown; }   // the run on show, for the code overlays
 		std::size_t ReportCount() const { return reportIndex.size(); }
 
 	private:

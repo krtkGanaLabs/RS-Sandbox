@@ -23,6 +23,7 @@
 
 namespace redsquirrel
 {
+	class GUI_RedSquirrelCodeOverlays;
 	struct OutlineEntry
 	{
 		std::string name;
@@ -128,6 +129,10 @@ namespace redsquirrel
 		// Draws a file's written text as the lead of its summary, under its title; false when there is none.
 		void SetWrittenLead(std::function<bool(const RedSquirrelTheme&, const std::string&)> lead) { writtenLead = std::move(lead); }
 		void SetOpenElsewhere(std::function<void(const std::string&, int)> open) { openElsewhere = std::move(open); }
+		// The context rail and the gutter marks, shared with the PR diff.
+		void SetOverlays(GUI_RedSquirrelCodeOverlays* shared) { overlays = shared; }
+		// The function or class around a line of a file already open here; empty when none is known.
+		std::string SymbolAt(const std::string& relPath, int line) const;
 		// Back and forward: where the panel is now (empty when no file is shown), and going back to a place.
 		std::optional<CodePlace> CurrentPlace() const;
 		void Restore(const CodePlace& place);
@@ -159,6 +164,7 @@ namespace redsquirrel
 		std::function<void(const std::string&, const std::string&)> go;
 		std::function<bool(const RedSquirrelTheme&, const std::string&)> writtenLead;
 		std::function<void(const std::string&, int)> openElsewhere;
+		GUI_RedSquirrelCodeOverlays* overlays = nullptr;
 		double copiedAt = -10.0;   // when "Copy for agent" was last pressed, for its short confirmation
 	};
 }

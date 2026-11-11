@@ -120,8 +120,30 @@ namespace redsquirrel
 			ShowPlace(6);
 			testsPlace.ShowStatic(run);
 		});
+		// One context rail for the Code view and the PR diff: findings from the Tests place's last run (or checked on
+		// demand), callers and tests from the Atlas's pages, the story criterion from the review, jumps between the two.
+		code.SetOverlays(&codeOverlays);
+		reviewPanel.SetOverlays(&codeOverlays);
+		codeOverlays.SetLastRun([this] { return testsPlace.LastRun(); });
+		codeOverlays.SetPages([this](const std::string& key) { return atlas.PageFor(key); });
+		codeOverlays.SetCriterion([this](const std::string& branchName, const std::string& relPath, const std::string& symbol)
+		{
+			return reviewPanel.CriterionFor(branchName, relPath, symbol);
+		});
+		codeOverlays.SetOpenInDiff([this](const std::string& branchName, const std::string& relPath, int line)
+		{
+			ShowPlace(1);
+			reviewPanel.ShowInDiff(branchName, relPath, line);
+		});
+		codeOverlays.SetOpenAtTip([this](const std::string& relPath, int line)
+		{
+			ShowPlace(0);
+			atlas.OpenFile(relPath, (std::max)(line, 1));   // at a line, so the code shows rather than the summary
+		});
+		codeOverlays.SetOpenName([this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); });
 		sessions.SetOnSwitch([this](const WorkSession& session)
 		{
+			sessionsRefreshedAt = -10.0;   // the rail and the link rules follow at once
 			// The places follow the session: Code shows its tab group; in the PR place its pull request's review opens.
 			atlas.UseGroup(session.id, session.kind == WorkSession::Kind::Global ? 0u : ToU32(GUI_RedSquirrelSessions::Colour(session.colour)));
 			if (frontPanel == 1 && !session.branch.empty())
@@ -725,7 +747,10 @@ namespace redsquirrel
 		atlas.SetRepository(navigator.RepositoryId());
 		reviewPanel.SetRepository(navigator.RepositoryId());
 		if (const RepositoryRow* repository = navigator.CurrentRepository(); repository != nullptr)
+		{
 			reviewPanel.SetRepositoryRoot(FromUtf8(repository->rootPath));
+			codeOverlays.SetRoot(FromUtf8(repository->rootPath));
+		}
 		memoryPanel.SetRepository(navigator.RepositoryId());
 		if (const std::string picked = startSetup.TakeContinue(); !picked.empty())
 			OpenKey(picked);
@@ -1316,6 +1341,13 @@ namespace redsquirrel
 				ToU32(GUI_RedSquirrelSessions::Colour(session.colour)), std::move(marks.files), std::move(marks.functions),
 				checks.found > checks.hidden ? checks.found - checks.hidden : 0, checks.ran });
 		}
+		// The rail's session: its label and changed files when its review is built.
+		GUI_RedSquirrelCodeOverlays::Session railSession;
+		const WorkSession& inFront = sessions.Active();
+		for (const GUI_RedSquirrelAtlas::SessionChanges& change : changes)
+			if (change.id == inFront.id)
+				railSession = { change.label, inFront.branch, change.files, inFront.pullRequest > 0 };
+		codeOverlays.SetSession(std::move(railSession));
 		atlas.SetSessionChanges(std::move(changes));
 	}
 

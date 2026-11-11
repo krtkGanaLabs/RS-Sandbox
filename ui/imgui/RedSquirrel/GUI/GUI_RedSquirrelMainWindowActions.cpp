@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 
 #include "RedSquirrelPaths.h"
@@ -116,7 +117,8 @@ namespace redsquirrel
 		if (place == "code")
 			state["code"] = { { "section", sectionNames[section] }, { "tabs", atlas.TabCount() }, { "page", atlas.CurrentPageKey() },
 				{ "walkthrough_step", atlas.WalkStepNumber() }, { "walkthrough_steps", atlas.WalkStepCount() }, { "page_scope", atlas.PageScope() },
-				{ "changed_in", atlas.ChangedElsewhere() } };
+				{ "changed_in", atlas.ChangedElsewhere() }, { "overlay", { { "shown", codeOverlays.Shown() }, { "file", codeOverlays.RailFile() },
+				{ "findings", codeOverlays.RailFindings() } } } };
 		if (place == "pr")
 		{
 			static const char* const views[] = { "home", "mine", "reviews" };
@@ -240,6 +242,32 @@ namespace redsquirrel
 				atlas.ShowSection(GUI_RedSquirrelAtlas::SectionAtlas);
 				atlas.OpenName(Text(arguments, "name"));
 				return done("Opened " + Text(arguments, "name"));
+			} });
+		hub.Register({ "code.open_line", "Open code at a line", "Open a repository file's code in the Code place at a line.",
+			{ argument("path", "text", true), argument("line", "text", false) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				const std::string relPath = Text(arguments, "path");
+				const int line = (std::max)(1, std::atoi(Text(arguments, "line").c_str()));
+				ShowPlace(0);
+				atlas.ShowSection(GUI_RedSquirrelAtlas::SectionAtlas);
+				atlas.OpenFile(relPath, line);
+				return done("Opened " + relPath + ":" + std::to_string(line));
+			} });
+		hub.Register({ "code.overlay.toggle", "Code context", "Show or hide the context rail and gutter marks of the Code view and the PR diff.",
+			{ argument("state", "choice", false, { "on", "off" }) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				const std::string wanted = Text(arguments, "state");
+				codeOverlays.SetShown(wanted.empty() ? !codeOverlays.Shown() : wanted == "on");
+				return done(codeOverlays.Shown() ? "The context rail is on" : "The context rail is off");
+			} });
+		hub.Register({ "code.overlay.check", "Check this file", "Run the static checks on the file the context rail shows.", {}, UiActionClass::Navigate,
+			[this] { return (!codeOverlays.RailFile().empty()); },
+			[this, done, no](const Json&)
+			{
+				const std::string problem = codeOverlays.CheckNow(codeOverlays.RailFile());
+				return (problem.empty() ? done("Checked " + codeOverlays.RailFile()) : no(problem));
 			} });
 		hub.Register({ "walkthrough.next", "Walkthrough: next step", "Mark the step as read and go to the next one.", {}, UiActionClass::Navigate,
 			[this] { return (CurrentPlace() == "code" && atlas.CurrentSection() == GUI_RedSquirrelAtlas::SectionWalkthrough); },

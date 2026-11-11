@@ -235,7 +235,7 @@ namespace redsquirrel
 	}
 
 	void DrawCodeRows(const RedSquirrelTheme& theme, const std::vector<DiffRow>& rows, ImFont* codeFont, ImVec2 size,
-		int& scrollToLine, int highlightLine, CodeLines* picked)
+		int& scrollToLine, int highlightLine, CodeLines* picked, const std::map<int, Token>* marks)
 	{
 		if (codeFont != nullptr)
 			PushCodeFont(codeFont);
@@ -259,9 +259,18 @@ namespace redsquirrel
 				for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
 				{
 					const DiffRow& row = rows[static_cast<size_t>(index)];
-					const float top = ImGui::GetCursorScreenPos().y;
+					const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+					const float top = rowStart.y;
 					DrawRow(theme, row, gutterWidth, rowWidth, LineNumbers::New,
 						row.newLine == highlightLine || (picked != nullptr && picked->Contains(row.newLine)));
+					if (marks != nullptr && row.newLine > 0)
+						if (const auto marked = marks->find(row.newLine); marked != marks->end())
+						{
+							// A finding on this line: a dot at the gutter's left edge, in its severity's tone.
+							const float radius = lineHeight * 0.2f;
+							ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(rowStart.x + radius + 1.0f, top + lineHeight * 0.5f), radius,
+								ToU32(theme.Get(marked->second)));
+						}
 					if (!hovered || row.newLine <= 0 || mouseY < top || mouseY >= top + lineHeight)
 						continue;
 					if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))

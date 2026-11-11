@@ -1,0 +1,276 @@
+#include "GUI_RedSquirrelCodeOverlays.h"
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <sstream>
+
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		int Rank(const std::string& checkId)
+		{
+			const StaticCheck* check = FindStaticCheck(checkId);
+			const std::string severity = check != nullptr ? check->severity : std::string();
+			return (severity == "error" ? 2 : severity == "warning" ? 1 : 0);
+		}
+
+		Token ToneOf(int rank)
+		{
+			return (rank == 2 ? Token::Error : rank == 1 ? Token::Warning : Token::Info);
+		}
+
+		bool InTests(const AtlasRow& row)
+		{
+			std::string where = row.relPath.empty() ? row.name : row.relPath;
+			std::transform(where.begin(), where.end(), where.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return (where.find("test") != std::string::npos);
+		}
+
+		std::string ShortName(const std::string& name)
+		{
+			const std::size_t split = name.rfind("::");
+			return (split == std::string::npos ? name : name.substr(split + 2));
+		}
+	}
+
+	float GUI_RedSquirrelCodeOverlays::RailWidth(const RedSquirrelTheme& theme, float available) const
+	{
+		if (!shown || available < theme.metrics.Scaled(520.0f))
+			return 0.0f;   // too narrow: the code keeps the room
+		return ((std::min)(theme.metrics.Scaled(280.0f), available * 0.3f));
+	}
+
+	void GUI_RedSquirrelCodeOverlays::Mark(FileFindings& file) const
+	{
+		file.marks.clear();
+		for (const StaticFinding& finding : file.findings)
+		{
+			const int rank = Rank(finding.check);
+			const auto found = file.marks.find(finding.line);
+			if (found == file.marks.end() || rank > (found->second == Token::Error ? 2 : found->second == Token::Warning ? 1 : 0))
+				file.marks[finding.line] = ToneOf(rank);
+		}
+	}
+
+	const GUI_RedSquirrelCodeOverlays::FileFindings& GUI_RedSquirrelCodeOverlays::Findings(const std::string& relPath)
+	{
+		if (const auto here = checkedHere.find(relPath); here != checkedHere.end())
+			return here->second;
+		// The last run: read again when a newer one is on show; a file it did not read stays unknown.
+		const std::shared_ptr<const StaticRun> run = lastRun ? lastRun() : nullptr;
+		if (run != runRead)
+		{
+			runRead = run;
+			fromRun.clear();
+		}
+		const auto cached = fromRun.find(relPath);
+		if (cached != fromRun.end())
+			return cached->second;
+		FileFindings file;
+		if (run != nullptr)
+		{
+			for (const StaticFinding& finding : run->findings)
+				if (finding.path == relPath)
+					file.findings.push_back(finding);
+			// A run lists only files with findings; one under its root that it read is known to be clean too.
+			file.known = !file.findings.empty() || run->scope == "Repository";
+			file.source = "last run " + run->started;
+		}
+		Mark(file);
+		return (fromRun[relPath] = std::move(file));
+	}
+
+	bool GUI_RedSquirrelCodeOverlays::Checked(const std::string& relPath)
+	{
+		return Findings(relPath).known;
+	}
+
+	std::string GUI_RedSquirrelCodeOverlays::CheckNow(const std::string& relPath)
+	{
+		if (relPath.empty() || root.empty())
+			return "No file to check";
+		std::ifstream in(root / std::filesystem::path(relPath), std::ios::binary);
+		if (!in)
+			return ("Could not read " + relPath);
+		std::ostringstream text;
+		text << in.rdbuf();
+		FileFindings file;
+		file.findings = CheckSource(relPath, text.str(), StaticChecksUpTo(1));
+		file.known = true;
+		file.source = "checked now";
+		Mark(file);
+		checkedHere[relPath] = std::move(file);
+		return {};
+	}
+
+	const std::map<int, Token>& GUI_RedSquirrelCodeOverlays::GutterMarks(const std::string& relPath)
+	{
+		static const std::map<int, Token> none;
+		if (!shown || relPath.empty())
+			return none;
+		return Findings(relPath).marks;
+	}
+
+	void GUI_RedSquirrelCodeOverlays::DrawUses(const RedSquirrelTheme& theme, const char* title, const std::vector<const AtlasRow*>& rows, const char* id)
+	{
+		constexpr std::size_t kShown = 5;
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		ImGui::TextUnformatted(title);
+		ImGui::SameLine();
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu", rows.size());
+		ImGui::PushID(id);
+		for (std::size_t index = 0; index < rows.size() && index < kShown; ++index)
+		{
+			const AtlasRow& row = *rows[index];
+			ImGui::PushID(static_cast<int>(index));
+			const std::string label = row.label.empty() ? ShortName(row.name) : row.label;
+			if (Link(theme, "##use", label.c_str()) && openName && !row.name.empty())
+				openName(row.name);
+			if (ImGui::IsItemHovered() && !row.relPath.empty())
+				ImGui::SetTooltip("%s%s", row.relPath.c_str(), row.line > 0 ? (":" + std::to_string(row.line)).c_str() : "");
+			ImGui::PopID();
+		}
+		if (rows.size() > kShown)
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "and %zu more", rows.size() - kShown);
+		ImGui::PopID();
+	}
+
+	void GUI_RedSquirrelCodeOverlays::DrawRail(const RedSquirrelTheme& theme, View view, const std::string& relPath, const std::string& symbol, int line,
+		ImVec2 size, const std::function<void(int)>& goLine)
+	{
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface1)));
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme.metrics.Scaled(10.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Space(3), theme.metrics.Space(3)));
+		const bool open = ImGui::BeginChild("##contextRail", size, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+		ImGui::PopStyleVar(2);
+		ImGui::PopStyleColor();
+		if (!open || relPath.empty())
+		{
+			if (open)
+				TextColoredWrapped(muted, "Open a file to see its context.");
+			ImGui::EndChild();
+			return;
+		}
+		railFile = relPath;
+		ImGui::PushID(relPath.c_str());
+		// What it is: the symbol at the line, else the file, and where.
+		const std::string fileName = std::filesystem::path(relPath).filename().string();
+		ImGui::TextUnformatted(symbol.empty() ? fileName.c_str() : ShortName(symbol).c_str());
+		TextColoredWrapped(muted, "%s%s", symbol.empty() ? relPath.c_str() : fileName.c_str(), line > 0 ? (":" + std::to_string(line)).c_str() : "");
+		const bool inChange = !session.label.empty() && session.files.count(relPath) > 0;
+		if (!session.label.empty())
+			TextColoredWrapped(ToVec4(theme.Get(inChange ? Token::Accent : Token::TextMuted)), inChange ? ICON_FA_CODE_PULL_REQUEST "  Changed in %s" : "Not changed in %s",
+				session.label.c_str());
+
+		// The jumps between the two views, on top so they are found at once.
+		if (view == View::Code && inChange && openInDiff)
+		{
+			if (ChipButton(theme, ICON_FA_CODE_COMPARE "  Open in diff##railDiff"))
+				openInDiff(session.branch, relPath, line);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("The pull request's diff of this file, at this line.");
+		}
+		else if (view == View::Diff && openAtTip)
+		{
+			if (ChipButton(theme, ICON_FA_CODE "  Open at tip##railTip"))
+				openAtTip(relPath, line);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("The file as it is now, in the Code view.");
+		}
+
+		// Findings: the static checks on this file.
+		const FileFindings& file = Findings(relPath);
+		railFindings = file.findings.size();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		ImGui::Separator();
+		ImGui::TextUnformatted("Findings");
+		ImGui::SameLine();
+		TextColoredWrapped(muted, file.known ? "%zu · %s" : "not checked", file.findings.size(), file.source.c_str());
+		if (!file.known || file.source != "checked now")
+		{
+			if (ChipButton(theme, ICON_FA_MAGNIFYING_GLASS "  Check this file##railCheck"))
+				CheckNow(relPath);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Run the static checks (Team level) on this file now, offline.");
+		}
+		for (std::size_t index = 0; index < file.findings.size() && index < 8; ++index)
+		{
+			const StaticFinding& finding = file.findings[index];
+			ImGui::PushID(static_cast<int>(index));
+			const Token tone = ToneOf(Rank(finding.check));
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+			const std::string row = std::to_string(finding.line) + "  " + finding.message;
+			const bool clicked = ImGui::Selectable(("##finding" + std::to_string(index)).c_str(), finding.line == line, 0,
+				ImVec2(0.0f, ImGui::GetTextLineHeight()));
+			ImGui::PopStyleColor();
+			ImGui::SameLine(theme.metrics.Space(3));
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextUnformatted(row.c_str());
+			ImGui::PopTextWrapPos();
+			if (clicked && goLine)
+				goLine(finding.line);
+			ImGui::PopID();
+		}
+		if (file.findings.size() > 8)
+			TextColoredWrapped(muted, "and %zu more", file.findings.size() - 8);
+
+		// Callers and tests: from the symbol's page when there is one, else the file's.
+		const AtlasPage* page = nullptr;
+		if (pageFor)
+		{
+			if (!symbol.empty())
+				page = pageFor("symbol:" + symbol);
+			if (page == nullptr || !page->error.empty())
+				page = pageFor("file:" + relPath);
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		ImGui::Separator();
+		if (page == nullptr)
+			TextColoredWrapped(muted, "Reading the index...");
+		else
+		{
+			std::vector<const AtlasRow*> callers;
+			std::vector<const AtlasRow*> tests;
+			bool testsKnown = false;
+			for (const AtlasSection& section : page->sections)
+				if (section.id == "used_by")
+					for (const AtlasRow& row : section.rows)
+					{
+						if (row.label == "Tests")
+						{
+							testsKnown = true;   // the index's own count of tests, as a row of its own
+							continue;
+						}
+						(InTests(row) ? tests : callers).push_back(&row);
+					}
+			DrawUses(theme, "Callers", callers, "##callers");
+			// Tests reaching it: only when the index knows any test that uses it; otherwise the row stays hidden.
+			if (!tests.empty() || testsKnown)
+				DrawUses(theme, "Tests reaching", tests, "##tests");
+		}
+
+		// The story criterion this serves, in a pull request's session.
+		if (session.pullRequest && criterionFor)
+		{
+			const std::string criterion = criterionFor(session.branch, relPath, symbol);
+			if (!criterion.empty())
+			{
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				ImGui::Separator();
+				TextColoredWrapped(muted, "Serves story criterion");
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextUnformatted(criterion.c_str());
+				ImGui::PopTextWrapPos();
+			}
+		}
+		ImGui::PopID();
+		ImGui::EndChild();
+	}
+}
