@@ -7,6 +7,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,6 +20,8 @@
 #include "RedSquirrelIndexPack.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelIndexVersion.h"
+#include "RedSquirrelIndexWatcher.h"
+#include "RedSquirrelFileRules.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelSessionAtlas.h"
@@ -616,4 +619,102 @@ TEST_F(SyncTest, ASessionOwnsExactNamesAndBothSidesOfARename)
 	const AtlasPage other = SessionPage(AtlasPage{ "function", "other::Move", "Move" }, overlay, "symbol", "other::Move");
 	EXPECT_EQ(other.title, "Move");
 	EXPECT_TRUE(other.banners.empty());
+}
+
+namespace
+{
+	// Another connection holds the write lock until `release` is set.
+	std::jthread HoldTheWriteLock(Database& database, std::atomic<bool>& holding, std::atomic<bool>& release)
+	{
+		return std::jthread([&database, &holding, &release]
+		{
+			Connection& connection = database.ForThisThread();
+			Transaction transaction(connection);
+			connection.Execute("INSERT OR REPLACE INTO index_info(key, value) VALUES ('lock_test', '1')");
+			holding = true;
+			while (!release.load())
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			transaction.Commit();
+		});
+	}
+
+	std::string StoredSetting(Database& database, const std::string& key)
+	{
+		Statement row = database.ForThisThread().Prepare("SELECT value FROM app_config WHERE key = ?");
+		row.Bind(1, key);
+		return (row.Step() ? row.Text(0) : std::string("<none>"));
+	}
+}
+
+// Closing while the database is busy for a moment: the pending setting is still saved (real pauses between tries).
+TEST_F(SyncTest, ASettingChangedJustBeforeClosingIsSavedThroughABusyMoment)
+{
+	Database& database = RSCore::Instance().GetDatabase();
+	std::atomic<bool> holding{ false };
+	std::atomic<bool> release{ false };
+	double closing = 0.0;
+	{
+		std::optional<AppConfigStore> store;
+		store.emplace(database);
+		std::jthread holder = HoldTheWriteLock(database, holding, release);
+		ASSERT_TRUE(WaitUntil([&] { return holding.load(); }));
+		store->Set("index_at_start", "off");
+		std::jthread releaser([&release] { std::this_thread::sleep_for(std::chrono::milliseconds(1200)); release = true; });
+		const auto start = std::chrono::steady_clock::now();
+		store.reset();   // closing now, while the lock is still held
+		closing = SecondsSince(start);
+	}
+	EXPECT_EQ(StoredSetting(database, "index_at_start"), "off");
+	EXPECT_LT(closing, 3.6);
+}
+
+// Flush gives up after failed tries, but a new change makes it wait for that change's own try.
+TEST_F(SyncTest, FlushWaitsForTheTryOfANewChangeAfterFailures)
+{
+	Database& database = RSCore::Instance().GetDatabase();
+	AppConfigStore store(database);
+	std::atomic<bool> holding{ false };
+	std::atomic<bool> release{ false };
+	{
+		std::jthread holder = HoldTheWriteLock(database, holding, release);
+		ASSERT_TRUE(WaitUntil([&] { return holding.load(); }));
+		store.Set("flush_test", "one");
+		EXPECT_FALSE(store.Flush());   // three failed tries while the lock is held
+		release = true;
+	}
+	store.Set("flush_test", "two");
+	EXPECT_TRUE(store.Flush());
+	EXPECT_EQ(StoredSetting(database, "flush_test"), "two");
+	EXPECT_EQ(store.Get("flush_test").value_or(""), "two");
+}
+
+// Settings another instance saved are seen within about a second.
+TEST_F(SyncTest, SettingsSavedByAnotherInstanceArePickedUp)
+{
+	Database& database = RSCore::Instance().GetDatabase();
+	AppConfigStore store(database);
+	EXPECT_FALSE(store.Get("other_instance").has_value());
+	std::jthread other([&database]
+	{
+		database.ForThisThread().Execute("INSERT OR REPLACE INTO app_config(key, value) VALUES ('other_instance', 'yes')");
+	});
+	other.join();
+	EXPECT_TRUE(WaitUntil([&] { return (store.Get("other_instance").value_or("") == "yes"); }, 5.0));
+}
+
+// The watcher's first look is cancelled by its task's flag: it never starts, and StopAll does not wait for a big walk.
+TEST_F(SyncTest, AWatchersFirstLookEndsWhenItsTaskIsCancelled)
+{
+	for (int file = 0; file < 200; ++file)
+		Write(folder / "tree" / ("f" + std::to_string(file) + ".cpp"), "void F() {}\n");
+	std::atomic<bool> cancelled{ true };
+	IndexWatcher watcher(folder / "tree", FileRules(IndexSettings()), {}, 1.0, nullptr, &cancelled);
+	EXPECT_TRUE(watcher.Stopped());
+	watcher.Start(0.05);   // does nothing: it was stopped during its first look
+	EXPECT_TRUE(watcher.Stopped());
+	std::atomic<bool> running{ false };
+	IndexWatcher live(folder / "tree", FileRules(IndexSettings()), {}, 1.0, nullptr, &running);
+	EXPECT_FALSE(live.Stopped());
+	live.Stop();
+	EXPECT_TRUE(live.Stopped());
 }
