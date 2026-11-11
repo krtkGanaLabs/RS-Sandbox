@@ -83,7 +83,7 @@ TEST(BannedApiRules, CallsAreFoundWithTheReplacementAndStringsAreNot)
 TEST(BannedApiRules, IdentifierModeFindsEveryUseAndQualifiedNamesNeedTheirScope)
 {
 	const RuleSet set = With(R"({ "rules": [ { "id": "no-auto-ptr", "kind": "banned-api", "match": "identifier", "names": ["std::auto_ptr"],
-		"replacement": "std::unique_ptr" }, { "id": "no-detach", "kind": "banned-api", "names": ["detach"] } ] })");
+		"replacement": "std::unique_ptr" }, { "id": "no-detach", "kind": "banned-api", "names": ["detach"], "members": true } ] })");
 	const std::string hit = "#include <memory>\nstd::auto_ptr<int> Make();\nvoid G(std::thread& worker)\n{\n\tworker.detach();\n\tauto_ptr<int> local;\n}\n";
 	const std::vector<StaticFinding> all = Checked(set, "a.cpp", hit);
 	const std::vector<StaticFinding> autoPtr = Of(all, "no-auto-ptr");
@@ -152,4 +152,59 @@ TEST(CodeRuleKinds, ALockedBannedListCannotBeChangedByYou)
 	EXPECT_EQ(set.Find("no-gets")->names, std::vector<std::string>{ "gets" });
 	EXPECT_EQ(set.Find("no-gets")->severity, "error");   // stricter is fine
 	EXPECT_TRUE(std::any_of(set.notes.begin(), set.notes.end(), [](const std::string& note) { return note.find("cannot be changed") != std::string::npos; }));
+}
+
+TEST(BannedApiRules, AnotherClassesMemberOfTheSameNameIsLeftAlone)
+{
+	const RuleSet set = With(R"({ "rules": [ { "id": "no-free", "kind": "banned-api", "names": ["free"] },
+		{ "id": "no-free-anywhere", "kind": "banned-api", "match": "identifier", "names": ["free"] } ] })");
+	const std::string source = "void F(Pool& pool, Pool* other, void* raw)\n{\n\tpool.free(raw);\n\tother->free(raw);\n\tfree(raw);\n\tstd::free(raw);\n}\n";
+	const std::vector<StaticFinding> all = Checked(set, "a.cpp", source);
+	const std::vector<StaticFinding> calls = Of(all, "no-free");
+	ASSERT_EQ(calls.size(), 2u);   // free and std::free, not pool.free or other->free
+	EXPECT_EQ(calls[0].line, 5);
+	EXPECT_EQ(calls[1].line, 6);
+	EXPECT_EQ(Of(all, "no-free-anywhere").size(), 2u);   // the member names are field names, not the banned free
+	const RuleSet members = With(R"({ "rules": [ { "id": "no-free", "kind": "banned-api", "names": ["free"], "members": true } ] })");
+	EXPECT_EQ(Of(Checked(members, "a.cpp", source), "no-free").size(), 4u);
+}
+
+TEST(IncludeRules, BranchesOfAnIfAreNotComparedWithEachOther)
+{
+	const RuleSet set = With(R"({ "rules": [ { "id": "includes", "kind": "include", "required": ["^<cstdint>$"], "order": ["^\"", "^<"] } ] })");
+	const std::string branches = "#include \"Local.h\"\n#ifdef _WIN32\n#include \"Win.h\"\n#include <windows.h>\n#else\n#include \"Posix.h\"\n"
+		"#include <unistd.h>\n#endif\n#include <cstdint>\n";
+	EXPECT_TRUE(Of(Checked(set, "a.cpp", branches), "includes").empty());
+	const std::vector<StaticFinding> inside = Of(Checked(set, "a.cpp", "#include <cstdint>\n#if X\n#include <a>\n#include \"b.h\"\n#endif\n"), "includes");
+	ASSERT_EQ(inside.size(), 1u);   // within one branch the order still counts
+	EXPECT_EQ(inside[0].line, 4);
+	// A required include only inside #if may not be compiled: it does not count.
+	const std::vector<StaticFinding> conditional = Of(Checked(set, "a.cpp", "#ifdef X\n#include <cstdint>\n#endif\n"), "includes");
+	ASSERT_EQ(conditional.size(), 1u);
+	EXPECT_NE(conditional[0].message.find("outside #if"), std::string::npos);
+}
+
+TEST(CodeRuleKinds, LongAndRunawayPatternsAreRefused)
+{
+	RuleSet set = DefaultRules();
+	ASSERT_TRUE(ApplyRulesFile(set, R"({ "rules": [
+		{ "id": "nested-plus", "kind": "pattern", "pattern": "(a+)+$" },
+		{ "id": "nested-star", "kind": "pattern", "pattern": "(a*b)*c" },
+		{ "id": "nested-deep", "kind": "include", "forbidden": ["((x+)y)+"] },
+		{ "id": "fine-set", "kind": "pattern", "pattern": "[(+)]+ and \\(a+\\)+" },
+		{ "id": "fine-group", "kind": "pattern", "pattern": "(ab)+c+" } ] })", RuleSource::Team));
+	EXPECT_EQ(set.Find("nested-plus"), nullptr);
+	EXPECT_EQ(set.Find("nested-star"), nullptr);
+	EXPECT_EQ(set.Find("nested-deep"), nullptr);
+	EXPECT_NE(set.Find("fine-set"), nullptr);
+	EXPECT_NE(set.Find("fine-group"), nullptr);
+	RuleSet longOne = DefaultRules();
+	const std::string file = "{ \"rules\": [ { \"id\": \"long\", \"kind\": \"pattern\", \"pattern\": \"" + std::string(301, 'a') + "\" } ] }";
+	ASSERT_TRUE(ApplyRulesFile(longOne, file, RuleSource::Team));
+	EXPECT_EQ(longOne.Find("long"), nullptr);
+	ASSERT_FALSE(longOne.notes.empty());
+	EXPECT_NE(longOne.notes.front().find("300"), std::string::npos);
+	// A very long line is searched in its first 2000 characters, never all of it.
+	const RuleSet fine = With(R"({ "rules": [ { "id": "tail", "kind": "file-header", "pattern": "END", "options": { "limit": 1 } } ] })");
+	EXPECT_EQ(Of(Checked(fine, "a.cpp", std::string(100000, 'x') + "END\n"), "tail").size(), 1u);
 }

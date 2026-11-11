@@ -47,8 +47,57 @@ namespace redsquirrel
 			return (kinds.count(symbol) != 0);
 		}
 
+		// A group with a repeat inside that is repeated itself, (x+)+ or (a*b)*: on a line that almost matches it tries every
+		// split, which takes for ever. Escapes and [...] sets are skipped.
+		bool NestedRepeat(const std::string& pattern)
+		{
+			std::vector<bool> repeatInside;   // one per open group
+			bool inSet = false;
+			for (std::size_t index = 0; index < pattern.size(); ++index)
+			{
+				const char letter = pattern[index];
+				if (letter == '\\')
+				{
+					++index;
+					continue;
+				}
+				if (inSet)
+				{
+					inSet = letter != ']';
+					continue;
+				}
+				if (letter == '[')
+					inSet = true;
+				else if (letter == '(')
+					repeatInside.push_back(false);
+				else if ((letter == '+' || letter == '*' || letter == '{') && !repeatInside.empty())
+					repeatInside.back() = true;
+				else if (letter == ')' && !repeatInside.empty())
+				{
+					const bool inner = repeatInside.back();
+					repeatInside.pop_back();
+					const char after = index + 1 < pattern.size() ? pattern[index + 1] : '\0';
+					if (inner && (after == '+' || after == '*' || after == '{'))
+						return true;
+					if (inner && !repeatInside.empty())
+						repeatInside.back() = true;   // ((a+)b)+ repeats it too
+				}
+			}
+			return false;
+		}
+
 		bool RegexFine(const std::string& pattern, std::string& problem)
 		{
+			if (pattern.size() > 300)
+			{
+				problem = "it is longer than 300 characters";
+				return false;
+			}
+			if (NestedRepeat(pattern))
+			{
+				problem = "a repeated group with a repeat inside, like (x+)+, can take for ever on a long line";
+				return false;
+			}
 			try
 			{
 				const std::regex compiled(pattern, std::regex::ECMAScript);
@@ -114,6 +163,8 @@ namespace redsquirrel
 				rule.enabled = object["enabled"].get<bool>();
 			if (object.contains("locked") && object["locked"].is_boolean())
 				rule.locked = object["locked"].get<bool>();
+			if (object.contains("members") && object["members"].is_boolean())
+				rule.members = object["members"].get<bool>();
 			if (object.contains("options") && object["options"].is_object() && object["options"].contains("limit") &&
 				object["options"]["limit"].is_number_integer())
 				rule.limit = object["options"]["limit"].get<int>();
@@ -221,7 +272,7 @@ namespace redsquirrel
 			}
 			if (wanted.pattern != team.pattern || wanted.files != team.files || wanted.symbol != team.symbol || wanted.kind != team.kind ||
 				wanted.check != team.check || wanted.forbidden != team.forbidden || wanted.required != team.required || wanted.order != team.order ||
-				wanted.names != team.names || wanted.match != team.match || wanted.sources != team.sources || wanted.tests != team.tests)
+				wanted.names != team.names || wanted.match != team.match || wanted.members != team.members || wanted.sources != team.sources || wanted.tests != team.tests)
 				notes.push_back(label + "what it matches cannot be changed.");
 			result.message = wanted.message.empty() ? team.message : wanted.message;
 			return result;
@@ -600,6 +651,8 @@ namespace redsquirrel
 				{
 					object["names"] = rule.names;
 					object["match"] = rule.match;
+					if (rule.members)
+						object["members"] = true;
 					if (!rule.replacement.empty())
 						object["replacement"] = rule.replacement;
 				}

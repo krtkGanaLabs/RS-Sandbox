@@ -86,6 +86,8 @@ namespace redsquirrel
 		{
 			try
 			{
+				if (name.size() > 2000)
+					return true;   // not a name anyone wrote: no finding
 				return std::regex_match(name, expression);
 			}
 			catch (const std::regex_error&)
@@ -98,6 +100,8 @@ namespace redsquirrel
 		{
 			try
 			{
+				if (text.size() > 2000)
+					return std::regex_search(text.substr(0, 2000), expression);   // std::regex recurses per character
 				return std::regex_search(text, expression);
 			}
 			catch (const std::regex_error&)
@@ -113,6 +117,7 @@ namespace redsquirrel
 		{
 			const Rule* rule = nullptr;
 			bool anyUse = false;   // "identifier": every use of the name, not only calls
+			bool members = false;  // also obj.name() and ptr->name(): another class's member of the same name
 		};
 
 		// A name as written, without spaces, template arguments or a leading "::"; "->" becomes ".".
@@ -141,8 +146,8 @@ namespace redsquirrel
 			return out;
 		}
 
-		// "strcpy" is banned as std::strcpy and obj.strcpy too; "std::auto_ptr" only with its namespace.
-		bool BannedNameIs(const std::string& used, const std::string& bannedName)
+		// "strcpy" is banned as std::strcpy too, and as obj.strcpy only with members; "std::auto_ptr" only with its namespace.
+		bool BannedNameIs(const std::string& used, const std::string& bannedName, bool members)
 		{
 			const std::string wanted = NormalizedName(bannedName);
 			if (wanted.empty())
@@ -157,7 +162,11 @@ namespace redsquirrel
 				if (scope != std::string::npos)
 					cut = scope + 2;
 				if (member != std::string::npos && (cut == std::string::npos || member + 1 > cut))
+				{
+					if (!members)
+						return false;   // a member of some object: its own function of that name, not the banned one
 					cut = member + 1;
+				}
 				return (cut != std::string::npos && used.compare(cut, std::string::npos, wanted) == 0);
 			}
 			const std::string tail = "::" + wanted;
@@ -168,13 +177,21 @@ namespace redsquirrel
 		{
 			std::string text;   // as written: <vector> or "Foo.h"
 			int line = 0;
+			uint32_t block = 0; // 0: not inside #if; else the start of the innermost #if, #ifdef, #elif or #else branch
 		};
 
+		bool IsConditionalBranch(const std::string& type)
+		{
+			return (type == "preproc_if" || type == "preproc_ifdef" || type == "preproc_elif" || type == "preproc_elifdef" || type == "preproc_else");
+		}
+
 		// Every #include, also those inside #if blocks and in code the parser could not read.
-		void CollectIncludes(TSNode node, const std::string& source, std::vector<IncludeLine>& includes, int depth)
+		void CollectIncludes(TSNode node, const std::string& source, std::vector<IncludeLine>& includes, int depth, uint32_t block = 0)
 		{
 			if (ts_node_is_null(node) || depth > 400)
 				return;
+			if (IsConditionalBranch(Type(node)))
+				block = ts_node_start_byte(node) + 1;
 			if (Type(node) == "preproc_include")
 			{
 				const TSNode path = ts_node_child_by_field_name(node, "path", 4);
@@ -183,12 +200,12 @@ namespace redsquirrel
 					const uint32_t start = ts_node_start_byte(path);
 					const uint32_t end = ts_node_end_byte(path);
 					if (end > start && end <= source.size())
-						includes.push_back({ source.substr(start, end - start), Line(node) });
+						includes.push_back({ source.substr(start, end - start), Line(node), block });
 				}
 				return;
 			}
 			for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
-				CollectIncludes(ts_node_named_child(node, index), source, includes, depth + 1);
+				CollectIncludes(ts_node_named_child(node, index), source, includes, depth + 1, block);
 		}
 
 		bool PatternFinds(const std::string& pattern, const std::string& text)
@@ -210,16 +227,22 @@ namespace redsquirrel
 						add(include.line, "#include " + include.text + " is not allowed here (" + rule.title + ").");
 						break;
 					}
+			// Only an include outside #if counts as there: one in a branch may not be compiled.
 			for (const std::string& pattern : rule.required)
-				if (std::none_of(includes.begin(), includes.end(), [&](const IncludeLine& include) { return PatternFinds(pattern, include.text); }))
-					add(1, "The file does not include " + pattern + " (" + rule.title + ").");
+				if (std::none_of(includes.begin(), includes.end(), [&](const IncludeLine& include) { return include.block == 0 && PatternFinds(pattern, include.text); }))
+					add(1, "The file does not include " + pattern + " outside #if (" + rule.title + ").");
 			if (rule.order.empty())
 				return;
 			// Each include's group is the first that matches; one in a group before the highest seen so far is out of order.
-			int highest = -1;
-			std::string highestText;
+			// Each #if, #elif and #else branch is ordered on its own, the includes outside #if together.
+			std::map<uint32_t, std::pair<int, std::string>> highestOf;   // by block: the highest group so far and its include
 			for (const IncludeLine& include : includes)
 			{
+				auto found = highestOf.find(include.block);
+				if (found == highestOf.end())
+					found = highestOf.emplace(include.block, std::make_pair(-1, std::string())).first;
+				int& highest = found->second.first;
+				std::string& highestText = found->second.second;
 				int group = -1;
 				for (std::size_t index = 0; index < rule.order.size() && group < 0; ++index)
 					if (PatternFinds(rule.order[index], include.text))
@@ -246,7 +269,7 @@ namespace redsquirrel
 				const std::size_t next = source.find('\n', end);
 				end = next == std::string::npos ? source.size() : next + 1;
 			}
-			const std::string head = source.substr(0, (std::min)(end, static_cast<std::size_t>(64 * 1024)));
+			const std::string head = source.substr(0, (std::min)(end, static_cast<std::size_t>(2000)));   // std::regex recurses per character
 			const std::shared_ptr<const std::regex> expression = CompiledRegex(rule.pattern);
 			if (!expression)
 				return;
@@ -444,8 +467,10 @@ namespace redsquirrel
 				const bool call = type == "call_expression";
 				if (call)
 					used = NormalizedName(Text(Field(node, "function")));
-				else if (type == "identifier" || type == "type_identifier" || type == "field_identifier" || type == "qualified_identifier")
+				else if (type == "identifier" || type == "type_identifier" || type == "qualified_identifier")
 					used = NormalizedName(Text(node));
+				else if (type == "field_identifier")
+					used = "." + NormalizedName(Text(node));   // a member: only rules with members find it
 				if (used.empty() || used.size() > 300)
 					return;
 				for (const BannedRule& entry : banned)
@@ -453,7 +478,7 @@ namespace redsquirrel
 					if (!call && !entry.anyUse)
 						continue;
 					for (const std::string& name : entry.rule->names)
-						if (BannedNameIs(used, name) && bannedAt.insert({ entry.rule->id, Line(node) }).second)
+						if (BannedNameIs(used, name, entry.members) && bannedAt.insert({ entry.rule->id, Line(node) }).second)
 						{
 							const Rule& rule = *entry.rule;
 							std::string message = rule.message.empty() ? (NormalizedName(name) + " is not to be used here (" + rule.title + ").") : rule.message;
@@ -823,7 +848,7 @@ namespace redsquirrel
 					if (rule.kind == RuleKind::Include)
 						includeRules.push_back(&rule);
 					else if (rule.kind == RuleKind::BannedApi)
-						banned.push_back({ &rule, rule.match == "identifier" });
+						banned.push_back({ &rule, rule.match == "identifier", rule.members });
 					else
 						headerRules.push_back(&rule);
 					continue;

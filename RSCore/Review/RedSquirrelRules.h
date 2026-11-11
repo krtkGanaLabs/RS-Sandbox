@@ -53,6 +53,7 @@ namespace redsquirrel
 		std::vector<std::string> names;       // banned-api: "strcpy", "std::auto_ptr"; pr diff-content: words added lines must not have
 		std::string replacement;              // banned-api: what to use instead, shown with the finding
 		std::string match = "call";           // banned-api: "call" (only calls) or "identifier" (any use of the name)
+		bool members = false;                 // banned-api: a plain name also as a member, obj.free() and ptr->free()
 		std::vector<std::string> sources;     // pr tests-touched: globs of the source files
 		std::vector<std::string> tests;       // pr tests-touched: globs of the test files
 		RuleSource source = RuleSource::Default;   // the layer it came from (not the "source" of the file: that is citation)
