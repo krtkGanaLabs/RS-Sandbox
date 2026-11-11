@@ -104,7 +104,10 @@ namespace redsquirrel
 	DslImport FlowFromDsl(const FlowRegistry& registry, const std::string& text, const FlowCatalog& catalog = DefaultFlowCatalog());
 	// The line of a flow made of a chain of steps, Parallel/Join stages and loops; empty with `error` when the flow has
 	// other shapes (a step with two next steps that is not a Parallel, a loop without a way out).
-	std::string FlowToDsl(const FlowGraph& flow, std::string& error, const FlowCatalog& catalog = DefaultFlowCatalog());
+	// An on-error link has no one-line form: that is an error. Settings the line would not bring back (a ForEach's onError,
+	// a changed prompt) go to `warnings`, one per step, so nothing is lost without a word.
+	std::string FlowToDsl(const FlowGraph& flow, std::string& error, const FlowCatalog& catalog = DefaultFlowCatalog(),
+		std::vector<std::string>* warnings = nullptr);
 
 	// The catalog step a node was made from, by its tag (or by its type and settings); null when none matches.
 	const CatalogStep* CatalogStepOf(const FlowNode& node, const FlowCatalog& catalog = DefaultFlowCatalog());

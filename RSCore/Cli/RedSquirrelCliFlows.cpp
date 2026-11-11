@@ -6,6 +6,7 @@
 
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelFlowDsl.h"
+#include "RedSquirrelFlowLibrary.h"
 #include "RedSquirrelFlowLint.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
@@ -98,10 +99,21 @@ namespace redsquirrel
 			}
 			int failed = 0;
 			Json reports = Json::array();
+			// Sub-flows by name: the presets, then the built-in, team and personal flows.
+			const FlowPresetLibrary presets(Registry(), places.presetFolders, {});
+			const FlowLibrary flows(Registry(), places.teamFolder, places.personalFolder);
+			LintOptions options;
+			options.loadFlow = [&](const std::string& name) -> std::unique_ptr<FlowGraph>
+			{
+				for (const PresetEntry& entry : presets.List())
+					if (entry.name == name)
+						return presets.Load(entry.id);
+				return flows.Load(name);
+			};
 			for (const std::filesystem::path& file : files)
 			{
 				// A PR flow folder of the older single-purpose files is not a flow graph; leave those to the PR place.
-				const LintReport report = LintFlowFile(Registry(), file);
+				const LintReport report = LintFlowFile(Registry(), file, options);
 				if (!report.Clean())
 					++failed;
 				if (json)
@@ -179,13 +191,16 @@ namespace redsquirrel
 					return 1;
 				}
 				std::string error;
-				const std::string line = FlowToDsl(*loaded.flow, error);
+				std::vector<std::string> warnings;
+				const std::string line = FlowToDsl(*loaded.flow, error, DefaultFlowCatalog(), &warnings);
 				if (line.empty())
 				{
 					err << "No one-line form: " << error << "\n";
 					return 1;
 				}
 				out << line << "\n";
+				for (const std::string& warning : warnings)
+					out << "  warning: " << warning << "\n";
 				return 0;
 			}
 			const DslImport imported = FlowFromDsl(Registry(), values.front());

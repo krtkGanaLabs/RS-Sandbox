@@ -508,6 +508,11 @@ namespace redsquirrel
 						error = node == nullptr ? "a link leads nowhere" : "nested too deep";
 						return text;
 					}
+					if (std::any_of(node->connections.begin(), node->connections.end(), [](const NodeLink& link) { return link.outputPin == kErrorPin; }))
+					{
+						error = "\"" + node->name + "\" has an on-error link, which the one-line form cannot hold";
+						return text;
+					}
 					std::string stage;
 					if (node->Type() == "NodeParallel")
 					{
@@ -830,7 +835,19 @@ namespace redsquirrel
 		return imported;
 	}
 
-	std::string FlowToDsl(const FlowGraph& flow, std::string& error, const FlowCatalog& catalog)
+	namespace
+	{
+		// A step as its type, tag and settings: what the line must bring back.
+		std::string Signature(const FlowNode& node)
+		{
+			std::string text = node.Type() + "|" + node.dslStep;
+			for (const NodeProperty& property : node.properties)
+				text += "|" + property.key + "=" + property.value;
+			return text;
+		}
+	}
+
+	std::string FlowToDsl(const FlowGraph& flow, std::string& error, const FlowCatalog& catalog, std::vector<std::string>* warnings)
 	{
 		const FlowNode* start = flow.Find(kStartNodeId);
 		const NodeId first = start != nullptr ? PrimaryNext(*start) : 0;
@@ -842,7 +859,29 @@ namespace redsquirrel
 		Exporter exporter(flow, catalog);
 		const std::string text = exporter.Chain(first, kEndNodeId, 0);
 		error = exporter.error;
-		return (error.empty() ? text : std::string());
+		if (!error.empty())
+			return {};
+		if (warnings != nullptr)
+		{
+			// Read the line back and name every step whose settings it does not bring back.
+			const DslImport again = FlowFromDsl(flow.Registry(), text, catalog);
+			std::multiset<std::string> made;
+			if (again.flow)
+				for (const auto& node : again.flow->Nodes())
+					if (node->id != kStartNodeId && node->id != kEndNodeId)
+						made.insert(Signature(*node));
+			for (const auto& node : flow.Nodes())
+			{
+				if (node->id == kStartNodeId || node->id == kEndNodeId || node->Type() == "NodeNote")
+					continue;
+				const auto found = made.find(Signature(*node));
+				if (found != made.end())
+					made.erase(found);
+				else
+					warnings->push_back("\"" + node->name + "\": its settings are not all in the one-line form");
+			}
+		}
+		return text;
 	}
 
 	NodePlaceholder::NodePlaceholder()

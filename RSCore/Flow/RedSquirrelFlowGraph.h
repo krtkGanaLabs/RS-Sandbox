@@ -26,6 +26,7 @@ namespace redsquirrel
 		const FlowNode* Find(NodeId id) const;
 		const std::vector<std::unique_ptr<FlowNode>>& Nodes() const { return nodes; }
 		NodeId NextNodeId() const;
+		const FlowRegistry& Registry() const { return registry; }
 
 		// Static checks like APACE's graph problems: dead ends, nodes no run can reach, unlinked outputs.
 		std::vector<std::string> Problems() const;

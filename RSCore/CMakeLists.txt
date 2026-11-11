@@ -330,6 +330,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFlowDslTests.cpp
         Tests/RedSquirrelPromptPartsTests.cpp
         Tests/RedSquirrelPresetLibraryTests.cpp
+        Tests/RedSquirrelFlowSafetyTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelHumanNodesTests.cpp
