@@ -30,8 +30,10 @@ Details live in two more files: `claude/RedSquirrel_APACE_Link.md` (how RedSquir
 | 0.9.6 | `61f4f8b` | linking without ranking hundreds of candidates (164 s → 38 s on a 4,401-file test), links saved in parts, scanner fix, CMake forgets moved paths | not yet measured on APACE |
 | 0.9.7 | `62d1c86` | PR side bar lanes, `tests/ui/pr.rsui` | Windows build not yet run |
 | 0.9.8 | `v0.9.8` | new shell: place rail, sessions with tab groups, Activity drawer and squirrel badge; PR Home · My PRs · Reviews; Tests place with static checks (18, tree-sitter), reports and exports (HTML, Markdown, SARIF, JUnit, CSV), `rs static`; repository tree only in Code | Windows build not yet run; click tests `sessions.rsui`, `tests.rsui` new |
+| 0.9.9 | `v0.9.9` | beta FlowLogic, FlowAi, TestBenchV2; Code sections, Ask context panel, Settings Performance and keys, Integration editor, PR checks, UserData files and schemas | MSVC not built |
+| 0.9.10 | `v0.9.10` | PR context packets with MCP `pr_context`, flow palette groups, Tests Processes, chat tools button, Memory stack, frame guard for hosted windows, linking progress | MSVC not built |
 
-Next: 0.9.9 Ask context panel, the Code place sections, the Integration test editor, Memory clean-up. 0.10 is the APACE hook,
+Next: the UI action registry, the flow designer, Memory clean-up; see docs/STATUS.md. 0.10 is the APACE hook,
 1.0 is the merge into `main`.
 
 ## Open issues
