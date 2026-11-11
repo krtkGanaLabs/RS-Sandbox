@@ -6,6 +6,7 @@
 #include "RedSquirrelTaskHub.h"
 #include <array>
 
+#include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
 
 // The UI actions: every important button as a tool with a stable id (RedSquirrelUiActions.h). The buttons call
@@ -407,6 +408,13 @@ namespace redsquirrel
 			{
 				const std::string problem = reviewPanel.StudioInView().SelectFlow(Text(arguments, "name"));
 				return (problem.empty() ? done("Flow " + Text(arguments, "name")) : no(problem));
+			} });
+		hub.Register({ "packet.guideline_tags", "Guideline tags", "Pick the guideline tags of the packet's Guidelines card (\"naming, threading\"); empty for every card.",
+			{ argument("tags", "text", false) }, UiActionClass::Navigate, packetShown,
+			[this, done](const Json& arguments)
+			{
+				reviewPanel.StudioInView().SetGuidelineTags(ParseTagList(Text(arguments, "tags")));
+				return done("Guideline tags: " + (Text(arguments, "tags").empty() ? std::string("every card") : Text(arguments, "tags")));
 			} });
 		hub.Register({ "packet.depth", "Packet depth", "Gather Small or Full context.", { argument("depth", "choice", true, { "small", "full" }) }, UiActionClass::Navigate, packetShown,
 			[this, done](const Json& arguments) { reviewPanel.StudioInView().SetDepth(Text(arguments, "depth") == "full"); return done("Depth " + Text(arguments, "depth")); } });

@@ -7,6 +7,7 @@
 
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelPrContext.h"
+#include "RedSquirrelRules.h"
 #include "RedSquirrelTheme.h"
 
 struct ImFont;
@@ -31,6 +32,10 @@ namespace redsquirrel
 		void SetDepth(bool full);
 		std::string DeliverNow(const std::string& how);
 		std::vector<std::string> FlowNames();
+		// The guideline tags of the flow on show (empty: every card): the Guidelines card is gathered again with them, and
+		// Export flow keeps them in the flow file.
+		void SetGuidelineTags(const std::vector<std::string>& tags);
+		const std::vector<std::string>& GuidelineTagsNow() const { return edit.guidelineTags; }
 		int FlowIndex() const { return flowIndex; }
 		bool Full() const { return depth == 1; }
 		bool HasPacket() const { return packet.is_object(); }
@@ -45,6 +50,9 @@ namespace redsquirrel
 		int TokensNow() const;
 		void Deliver(const std::string& branch, int prId, bool promptFile, bool contextFile);
 		void DrawFlowPicker(const RedSquirrelTheme& theme);
+		void DrawGuidelineTags(const RedSquirrelTheme& theme);
+		RuleSet guideRules;          // for the tags of the team's guideline cards, read again every few seconds
+		double guideRulesAt = -100.0;
 		void DrawCards(const RedSquirrelTheme& theme);
 		void DrawDeliver(const RedSquirrelTheme& theme, const std::string& branch, int prId);
 

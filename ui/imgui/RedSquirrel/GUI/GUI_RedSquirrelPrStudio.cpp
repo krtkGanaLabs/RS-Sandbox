@@ -9,8 +9,10 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelMarkdown.h"
+#include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelReportFiles.h"
+#include "RedSquirrelUserData.h"
 #include "imgui.h"
 
 namespace redsquirrel
@@ -71,14 +73,17 @@ namespace redsquirrel
 	void GUI_RedSquirrelPrStudio::Request(const std::string& branch, int prId)
 	{
 		const PrFlow& flow = flows[static_cast<std::size_t>(flowIndex)];
-		const std::string key = branch + "|" + std::to_string(prId) + "|" + flow.name + "|" + std::to_string(depth);
+		const std::string tags = JoinTagList(edit.guidelineTags);
+		const std::string key = branch + "|" + std::to_string(prId) + "|" + flow.name + "|" + std::to_string(depth) + "|" + tags;
 		if (key == requestedKey)
 			return;
 		requestedKey = key;
 		waiting = true;
 		error.clear();
-		bridge.RunCommand("pr_context", { { "branch", branch }, { "pr", prId }, { "flow", flow.name }, { "depth", depth == 1 ? "full" : "small" }, { "with_cards", true } },
-			"prctx:" + key);
+		Json arguments = { { "branch", branch }, { "pr", prId }, { "flow", flow.name }, { "depth", depth == 1 ? "full" : "small" }, { "with_cards", true } };
+		if (!edit.guidelineTags.empty())
+			arguments["guideline_tags"] = edit.guidelineTags;   // the tags as the person picked them, saved or not
+		bridge.RunCommand("pr_context", arguments, "prctx:" + key);
 	}
 
 	void GUI_RedSquirrelPrStudio::OnEvent(const Event& event)
@@ -241,6 +246,7 @@ namespace redsquirrel
 			editFor = picked.name;
 			requestedKey.clear();
 		}
+		DrawGuidelineTags(theme);
 		Request(branch, prId);
 		ImGui::Spacing();
 		if (waiting)
@@ -253,6 +259,55 @@ namespace redsquirrel
 		ImGui::Spacing();
 		DrawCards(theme);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
+	}
+
+	void GUI_RedSquirrelPrStudio::SetGuidelineTags(const std::vector<std::string>& tags)
+	{
+		if (flows.empty())
+			LoadFlows();
+		if (editFor.empty() && !flows.empty())
+		{
+			edit = flows[static_cast<std::size_t>(flowIndex)];
+			editFor = edit.name;
+		}
+		edit.guidelineTags = ParseTagList(JoinTagList(tags));
+		requestedKey.clear();
+	}
+
+	// Which guideline cards the packet's Guidelines card takes: a chip per tag of the team's cards, none picked for all.
+	void GUI_RedSquirrelPrStudio::DrawGuidelineTags(const RedSquirrelTheme& theme)
+	{
+		if (ImGui::GetTime() - guideRulesAt > 3.0)
+		{
+			guideRules = root.empty() ? DefaultRules() : LoadRules(root, UserDataFolder());
+			guideRulesAt = ImGui::GetTime();
+		}
+		const std::vector<std::string> tags = GuidelineTags(guideRules);
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("Guideline tags");
+		ImGui::SameLine();
+		if (tags.empty())
+		{
+			ImGui::AlignTextToFramePadding();
+			TextDisabledWrapped("no guideline cards yet: the Guidelines card has the pinned page alone (.redsquirrel/rules.json, docs/rules/Guidelines.md)");
+			return;
+		}
+		std::vector<std::string> picked = edit.guidelineTags;
+		for (const std::string& tag : tags)
+		{
+			const bool on = std::find(picked.begin(), picked.end(), tag) != picked.end();
+			if (ChipButton(theme, ((on ? ICON_FA_CHECK "  " : "") + tag + "##guidelineTag").c_str()))
+			{
+				if (on)
+					picked.erase(std::remove(picked.begin(), picked.end(), tag), picked.end());
+				else
+					picked.push_back(tag);
+				SetGuidelineTags(picked);
+			}
+			ImGui::SameLine();
+		}
+		ImGui::AlignTextToFramePadding();
+		TextDisabledWrapped(picked.empty() ? "none picked: every card" : "Export flow keeps them");
 	}
 
 	void GUI_RedSquirrelPrStudio::DrawFlowPicker(const RedSquirrelTheme& theme)
