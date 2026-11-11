@@ -64,6 +64,12 @@ namespace redsquirrel
 		bool RunFinished() const;                        // the last run ended (finished, failed or stopped)
 		std::string RunState() const;                    // idle, running, paused, waiting, finished, cancelled
 		std::size_t BreakpointCount() const { return breakpoints.size(); }
+		// The canvas view: which sides of the flow are out of view, and scrolling it by screen pixels (positive x shows
+		// more of the right, positive y more of the bottom), as the scroll bars, the wheel and a drag do.
+		struct CanvasView { bool hiddenLeft = false; bool hiddenRight = false; bool hiddenTop = false; bool hiddenBottom = false; float zoom = 1.0f; };
+		CanvasView CanvasViewNow() const;
+		void ScrollCanvas(float x, float y);
+		void ScrollCanvasPage(float across, float down) { ScrollCanvas(across * canvasSize.x * 0.9f, down * canvasSize.y * 0.9f); }
 		bool RunWasDry() const { return viewDry; }
 		NodeState StateOf(NodeId node) const;
 		std::string LastValueFrom(NodeId node) const;
@@ -84,6 +90,8 @@ namespace redsquirrel
 		void DrawToolbar(const RedSquirrelTheme& theme);
 		void DrawRun(const RedSquirrelTheme& theme, bool runnable);
 		void DrawCanvas(const RedSquirrelTheme& theme);
+		void DrawScrollBars(const RedSquirrelTheme& theme, ImVec2 corner, ImVec2 size);
+		bool FlowBounds(ImVec2& low, ImVec2& high) const;   // the nodes' extent with their caps, false when empty
 		void DrawSelected(const RedSquirrelTheme& theme);
 		void Save(FlowOrigin where);
 
@@ -110,6 +118,8 @@ namespace redsquirrel
 		float zoom = 1.0f;
 		bool centerView = false;   // put the flow in view on the next frame (after opening or tidying)
 		int centerFrames = 0;
+		bool panning = false;            // Ctrl+left-drag moves the view
+		ImVec2 canvasSize{ 0.0f, 0.0f }; // the canvas as last drawn, without its scroll bars
 		// The enabled prompt contexts, drawn as caps on every model step: headers above, footers below. Read every few seconds.
 		std::string capHeaders;
 		std::string capFooters;

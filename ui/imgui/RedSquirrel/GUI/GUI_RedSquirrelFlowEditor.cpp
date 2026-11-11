@@ -449,8 +449,12 @@ namespace redsquirrel
 	{
 		ImDrawList* draw = ImGui::GetWindowDrawList();
 		const ImVec2 corner = ImGui::GetCursorScreenPos();
-		const ImVec2 size = ImGui::GetContentRegionAvail();
-		ImGui::InvisibleButton("##canvasInput", ImVec2(std::max(size.x, 50.0f), std::max(size.y, 50.0f)),
+		// The scroll bars keep a strip on the right and at the bottom, so the canvas never draws under them.
+		const float bar = ImGui::GetStyle().ScrollbarSize;
+		const ImVec2 room = ImGui::GetContentRegionAvail();
+		const ImVec2 size((std::max)(room.x - bar, 50.0f), (std::max)(room.y - bar, 50.0f));
+		canvasSize = size;
+		ImGui::InvisibleButton("##canvasInput", size,
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
 		const bool hovered = ImGui::IsItemHovered();
 		const ImGuiIO& io = ImGui::GetIO();
@@ -477,11 +481,21 @@ namespace redsquirrel
 			pan.x = high.x - low.x + margin * 2 < room.x ? (room.x - (high.x - low.x)) * 0.5f - low.x : margin - low.x;
 			pan.y = high.y - low.y + margin * 2 < room.y ? (room.y - (high.y - low.y)) * 0.5f - low.y : margin - low.y;
 		}
-		// The wheel zooms around the mouse. The flow is drawn at full size and its vertices scaled afterwards, so the
-		// mouse is turned back into full-size coordinates for everything below.
+		// The wheel scrolls (Shift or a sideways wheel: left and right), Ctrl+wheel zooms around the mouse. The flow is
+		// drawn at full size and its vertices scaled afterwards, so the mouse is turned back into full-size coordinates
+		// for everything below.
 		if (hovered)
-			ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);   // the wheel zooms the canvas, it does not scroll the window
-		if (hovered && io.MouseWheel != 0.0f)
+		{
+			ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);   // the wheel moves the canvas, not the window around it
+			ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelX);
+		}
+		if (hovered && !io.KeyCtrl && (io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f))
+		{
+			const bool sideways = io.KeyShift && io.MouseWheelH == 0.0f;
+			const float step = theme.metrics.Scaled(60.0f);
+			ScrollCanvas(-(sideways ? io.MouseWheel : io.MouseWheelH) * step, sideways ? 0.0f : -io.MouseWheel * step);
+		}
+		if (hovered && io.KeyCtrl && io.MouseWheel != 0.0f)
 		{
 			const ImVec2 pointed((io.MousePos.x - corner.x) / zoom - pan.x, (io.MousePos.y - corner.y) / zoom - pan.y);
 			zoom = std::clamp(zoom * (io.MouseWheel > 0.0f ? 1.1f : 1.0f / 1.1f), kZoomLeast, kZoomMost);
@@ -605,7 +619,9 @@ namespace redsquirrel
 		for (const auto& node : flow->Nodes())
 			if (Near(mouse, BreakpointPoint(nodeCorner(*node)), 7.0f))
 				hoveredBreakpoint = node->id;
-		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredBreakpoint != 0)
+		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && io.KeyCtrl)
+			panning = true;   // Ctrl+drag moves the view, wherever it starts
+		else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredBreakpoint != 0)
 		{
 			ToggleBreakpoint(hoveredBreakpoint);
 			selected = hoveredBreakpoint;
@@ -639,11 +655,13 @@ namespace redsquirrel
 				dirty |= problem.empty();
 			}
 			linkFrom = dragging = 0;
+			panning = false;
 		}
-		if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle))
+		if ((panning && ImGui::IsMouseDown(ImGuiMouseButton_Left)) || (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)))
 		{
 			pan.x += io.MouseDelta.x / zoom;
 			pan.y += io.MouseDelta.y / zoom;
+			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 		}
 		if (hovered && hoveredNode != 0 && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 			if (const FlowNode* node = flow->Find(hoveredNode); node != nullptr && node->Type() == "NodeSubflow" && !node->Text("flow").empty())
@@ -1036,6 +1054,100 @@ namespace redsquirrel
 			for (size_t index = 0; index < std::min<size_t>(problems.size(), 4); ++index)
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problems[index].c_str());
 		}
+		DrawScrollBars(theme, corner, size);
+	}
+
+	bool GUI_RedSquirrelFlowEditor::FlowBounds(ImVec2& low, ImVec2& high) const
+	{
+		if (!flow || flow->Nodes().empty())
+			return false;
+		low = ImVec2(FLT_MAX, FLT_MAX);
+		high = ImVec2(-FLT_MAX, -FLT_MAX);
+		const float cap = 22.0f;   // the header and footer caps of a model step, and a subflow's second card
+		for (const auto& node : flow->Nodes())
+		{
+			low = ImVec2((std::min)(low.x, node->position.x), (std::min)(low.y, node->position.y - cap));
+			high = ImVec2((std::max)(high.x, node->position.x + kNodeWidth + cap), (std::max)(high.y, node->position.y + NodeHeight(*node) + cap));
+		}
+		const float margin = 40.0f;
+		low = ImVec2(low.x - margin, low.y - margin);
+		high = ImVec2(high.x + margin, high.y + margin);
+		return true;
+	}
+
+	GUI_RedSquirrelFlowEditor::CanvasView GUI_RedSquirrelFlowEditor::CanvasViewNow() const
+	{
+		CanvasView shown;
+		shown.zoom = zoom;
+		ImVec2 low;
+		ImVec2 high;
+		if (!FlowBounds(low, high) || canvasSize.x <= 0.0f)
+			return shown;
+		// What the canvas shows, in flow coordinates; the margin around the flow may stay out of view.
+		const ImVec2 first(-pan.x, -pan.y);
+		const ImVec2 last(first.x + canvasSize.x / zoom, first.y + canvasSize.y / zoom);
+		const float margin = 40.0f - 1.0f;
+		shown.hiddenLeft = low.x + margin < first.x;
+		shown.hiddenRight = high.x - margin > last.x;
+		shown.hiddenTop = low.y + margin < first.y;
+		shown.hiddenBottom = high.y - margin > last.y;
+		return shown;
+	}
+
+	void GUI_RedSquirrelFlowEditor::ScrollCanvas(float x, float y)
+	{
+		pan.x -= x / zoom;
+		pan.y -= y / zoom;
+	}
+
+	// A bar on the right and one at the bottom, each with a thumb for the part of the flow in view: drag the thumb, or
+	// click the track to move a page. The tracks are always there so the canvas keeps its size; a thumb only when
+	// part of the flow is out of view on that axis.
+	void GUI_RedSquirrelFlowEditor::DrawScrollBars(const RedSquirrelTheme& theme, ImVec2 corner, ImVec2 size)
+	{
+		ImDrawList* draw = ImGui::GetWindowDrawList();
+		const ImGuiIO& io = ImGui::GetIO();
+		const float bar = ImGui::GetStyle().ScrollbarSize;
+		ImVec2 low;
+		ImVec2 high;
+		const bool any = FlowBounds(low, high);
+		for (int axis = 0; axis < 2; ++axis)
+		{
+			const bool across = axis == 0;
+			const float length = across ? size.x : size.y;
+			const ImVec2 trackMin = across ? ImVec2(corner.x, corner.y + size.y) : ImVec2(corner.x + size.x, corner.y);
+			const ImVec2 trackSize = across ? ImVec2(length, bar) : ImVec2(bar, length);
+			ImGui::SetCursorScreenPos(trackMin);
+			ImGui::InvisibleButton(across ? "##canvasScrollX" : "##canvasScrollY", trackSize);
+			const bool active = ImGui::IsItemActive();
+			const bool hoveredBar = ImGui::IsItemHovered();
+			const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+			const float view = length / zoom;
+			const float first = across ? -pan.x : -pan.y;
+			const float spanLow = any ? (std::min)(across ? low.x : low.y, first) : first;
+			const float spanHigh = any ? (std::max)(across ? high.x : high.y, first + view) : first + view;
+			const float span = spanHigh - spanLow;
+			draw->AddRectFilled(trackMin, ImVec2(trackMin.x + trackSize.x, trackMin.y + trackSize.y), ToU32(theme.Get(Token::Surface0)));
+			if (span <= view + 1.0f)
+				continue;
+			const float thumbLength = (std::max)(length * view / span, bar * 2.0f);
+			const float travel = (std::max)(length - thumbLength, 1.0f);
+			const float thumbAt = travel * (first - spanLow) / (span - view);
+			const float mouseAt = (across ? io.MousePos.x - trackMin.x : io.MousePos.y - trackMin.y);
+			const bool onThumb = mouseAt >= thumbAt && mouseAt <= thumbAt + thumbLength;
+			float moved = 0.0f;   // flow units the view moves by
+			if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f))
+				moved = (across ? io.MouseDelta.x : io.MouseDelta.y) * (span - view) / travel;
+			else if (clicked && !onThumb)
+				moved = (mouseAt < thumbAt ? -view : view) * 0.9f;
+			if (moved != 0.0f)
+				(across ? pan.x : pan.y) -= moved;
+			const float inset = 2.0f;
+			const ImVec2 thumbMin = across ? ImVec2(trackMin.x + thumbAt, trackMin.y + inset) : ImVec2(trackMin.x + inset, trackMin.y + thumbAt);
+			const ImVec2 thumbMax = across ? ImVec2(thumbMin.x + thumbLength, trackMin.y + bar - inset) : ImVec2(trackMin.x + bar - inset, thumbMin.y + thumbLength);
+			const Token tone = active ? Token::Accent : hoveredBar && onThumb ? Token::TextMuted : Token::Surface2;
+			draw->AddRectFilled(thumbMin, thumbMax, ToU32(theme.Get(tone)), bar * 0.5f);
+		}
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawSelected(const RedSquirrelTheme& theme)
@@ -1044,7 +1156,7 @@ namespace redsquirrel
 		if (node == nullptr)
 		{
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Select a node to change it.");
-			ImGui::TextWrapped("Drag a node to move it, drag from a green pin to a blue one to link, right-click for more, middle-drag to pan, wheel to zoom.");
+			ImGui::TextWrapped("Drag a node to move it, drag from a green pin to a blue one to link, right-click for more. Ctrl+drag or middle-drag to pan, the wheel or the scroll bars to scroll (Shift for sideways), Ctrl+wheel to zoom.");
 			return;
 		}
 		const std::string& type = node->Type();
@@ -1686,7 +1798,8 @@ namespace redsquirrel
 		ImGui::SameLine();
 		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "edited, saving as a draft flow" : status.c_str());
 		DrawRunBar(theme);
-		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
+		// One line under the canvas stays free for the test's last run.
+		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, -ImGui::GetTextLineHeightWithSpacing()), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
 		DrawCanvas(theme);
 		ImGui::EndChild();
 	}
