@@ -754,6 +754,7 @@ namespace redsquirrel
 				if (stage != index.stage || !wasRunning)
 					index.stageSince = ImGui::GetTime();
 				index.running = true;
+				index.stopping = state.stopping;
 				index.stage = stage;
 				index.done = state.progress.done;
 				index.total = state.progress.total;
@@ -767,6 +768,7 @@ namespace redsquirrel
 			else if (wasRunning)
 			{
 				index.running = false;
+				index.stopping = false;
 				index.stage = state.progress.stage;
 				index.error = state.lastRun ? state.lastRun->error : std::string();
 				if (state.lastRun)
@@ -1428,6 +1430,8 @@ namespace redsquirrel
 		const int seconds = static_cast<int>(ImGui::GetTime() - stageSince);
 		const std::string since = stageSince >= 0.0 && seconds >= 2
 			? "  ·  " + (seconds >= 60 ? std::to_string(seconds / 60) + " min " : std::string()) + std::to_string(seconds % 60) + " s" : std::string();
+		if (stopping)
+			return "Stopping...";   // asked; the run ends at its next safe point
 		if (stage == "documents")
 			return ("Reading documents" + since);
 		const std::string count = total > 0 ? " " + std::to_string(done) + " of " + std::to_string(total) + " files" : std::string();

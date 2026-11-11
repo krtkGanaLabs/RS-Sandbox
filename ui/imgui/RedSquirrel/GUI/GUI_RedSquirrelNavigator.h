@@ -59,6 +59,7 @@ namespace redsquirrel
 		float Fraction() const;
 
 		bool running = false;
+		bool stopping = false;   // Stop was asked; the run ends at its next safe point
 		int filesParsed = 0;
 		int filesTotal = 0;
 		int done = 0;    // the current stage's count: files parsed, linked or whose links are saved

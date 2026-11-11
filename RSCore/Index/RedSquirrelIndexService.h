@@ -24,6 +24,7 @@ namespace redsquirrel
 	{
 		bool running = false;     // queued or running
 		bool queued = false;      // waiting for the run of another repository
+		bool stopping = false;    // Stop was asked; the run ends at its next safe point
 		IndexProgress progress;
 		std::optional<IndexRun> lastRun;
 		int fileChanges = 0;      // counters the UI compares to know what to reload
@@ -51,7 +52,9 @@ namespace redsquirrel
 		void Cancel(const std::string& repositoryId);
 		IndexState State(const std::string& repositoryId);      // may read the last run from the database
 		IndexState Snapshot(const std::string& repositoryId);   // memory only: for the UI, every frame
-		void Watch(const std::string& repositoryId);   // reindex changes in the background from now on
+		// Reindex changes in the background from now on. Returns at once: the watcher's first look at the folder (seconds
+		// on a big tree) runs on the TaskHub, never on the caller's thread nor under this service's lock.
+		void Watch(const std::string& repositoryId);
 		std::shared_ptr<const Atlas> AtlasOf(const std::string& repositoryId);
 		void StopAll();
 
@@ -70,6 +73,8 @@ namespace redsquirrel
 			std::string name;          // for the task's title
 			TaskId task = 0;           // the hub's task while submitted
 			bool turnOpen = false;     // submitted and the hub has not let go of it yet
+			bool watchAsked = false;   // the watcher is being set up on the hub
+			TaskId watchTask = 0;
 			bool cancelAsked = false;  // Stop was asked for this turn
 			std::unique_ptr<IndexWatcher> watcher;
 			std::shared_ptr<const Atlas> atlas;

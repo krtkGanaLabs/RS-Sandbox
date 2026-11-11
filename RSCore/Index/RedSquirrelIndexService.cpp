@@ -160,6 +160,7 @@ namespace redsquirrel
 			{
 				// Dropped before it started (Stop on a held queue, or the hub going away): nothing ran, nothing changed.
 				entry.state.running = false;
+				entry.state.stopping = false;
 				entry.state.progress = { "cancelled", 0, 0 };
 			}
 			submitted = false;
@@ -223,6 +224,7 @@ namespace redsquirrel
 			Repository& entry = Entry(repositoryId);
 			entry.state.running = false;
 			entry.state.queued = false;
+			entry.state.stopping = false;
 			entry.state.progress = { run.status == IndexStatus::Completed ? "completed" : IndexStatusName(run.status), run.filesParsed, run.filesTotal };
 			entry.state.lastRun = run;
 			entry.atlas.reset();   // built again on the next request; until then readers keep the last one
@@ -290,10 +292,11 @@ namespace redsquirrel
 				return;
 			}
 			entry.cancelAsked = true;
+			entry.state.stopping = entry.state.running;   // shown as "Stopping..." until the run has ended
 			task = entry.task;
 		}
 		if (task != 0)
-			hub.Cancel(task);   // the hub's flag is the one the pipeline looks at
+			hub.Cancel(task);   // fire and forget: the hub's flag is the one the pipeline looks at
 	}
 
 	IndexState IndexService::Snapshot(const std::string& repositoryId)
@@ -324,30 +327,69 @@ namespace redsquirrel
 	{
 		if (!settings.watch)
 			return;
-		const std::optional<RepositoryRecord> repository = repositories.Get(repositoryId);
-		if (!repository)
-			return;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			Repository& entry = Entry(repositoryId);
+			if (stopping || entry.watcher || entry.watchAsked)
+				return;
+			entry.watchAsked = true;
+			++outstanding;   // StopAll waits for the setup as for a run
+		}
+		// Ends the setup's share of `outstanding` however the hub lets go of the job (ran, or dropped when cancelled).
+		struct SetupDone
+		{
+			IndexService* service = nullptr;
+			std::string repositoryId;
+			~SetupDone()
+			{
+				{
+					std::lock_guard<std::mutex> lock(service->mutex);
+					Repository& entry = service->Entry(repositoryId);
+					entry.watchAsked = false;
+					entry.watchTask = 0;
+					--service->outstanding;
+				}
+				service->turnEnded.notify_all();
+			}
+		};
+		auto done = std::make_shared<SetupDone>();
+		done->service = this;
+		done->repositoryId = repositoryId;
+		const TaskId task = hub.Submit("Watch for changes", TaskKind::Index, [this, repositoryId, done](TaskContext& context)
+		{
+			if (context.Cancelled())
+				return;
+			const std::optional<RepositoryRecord> repository = repositories.Get(repositoryId);
+			if (!repository)
+				return;
+			IndexWatcher::Callbacks callbacks;
+			callbacks.filesChanged = [this, repositoryId]
+			{
+				if (!Start(repositoryId))
+					return false;   // busy: asked again on the next poll
+				std::lock_guard<std::mutex> lock(mutex);
+				++Entry(repositoryId).state.fileChanges;
+				return true;
+			};
+			callbacks.projectsChanged = [this, repositoryId]
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				++Entry(repositoryId).state.projectChanges;
+			};
+			// The first look at the whole tree happens here, without the lock: Snapshot is read every frame.
+			auto watcher = std::make_unique<IndexWatcher>(FromUtf8(repository->rootPath), FileRules(settings), std::move(callbacks),
+				settings.watchSettleSeconds);
+			std::lock_guard<std::mutex> lock(mutex);
+			Repository& entry = Entry(repositoryId);
+			if (stopping || context.Cancelled() || entry.watcher)
+				return;   // the unused watcher goes after the lock, it never started
+			entry.watcher = std::move(watcher);
+			entry.watcher->Start(settings.watchIntervalSeconds);
+		});
 		std::lock_guard<std::mutex> lock(mutex);
 		Repository& entry = Entry(repositoryId);
-		if (entry.watcher)
-			return;
-		IndexWatcher::Callbacks callbacks;
-		callbacks.filesChanged = [this, repositoryId]
-		{
-			if (!Start(repositoryId))
-				return false;   // busy: asked again on the next poll
-			std::lock_guard<std::mutex> lock(mutex);
-			++Entry(repositoryId).state.fileChanges;
-			return true;
-		};
-		callbacks.projectsChanged = [this, repositoryId]
-		{
-			std::lock_guard<std::mutex> lock(mutex);
-			++Entry(repositoryId).state.projectChanges;
-		};
-		entry.watcher = std::make_unique<IndexWatcher>(FromUtf8(repository->rootPath), FileRules(settings), std::move(callbacks),
-			settings.watchSettleSeconds);
-		entry.watcher->Start(settings.watchIntervalSeconds);
+		if (entry.watchAsked)
+			entry.watchTask = task;
 	}
 
 	std::shared_ptr<const Atlas> IndexService::AtlasOf(const std::string& repositoryId)
@@ -392,6 +434,8 @@ namespace redsquirrel
 				entry->cancelAsked = true;
 				if (entry->task != 0)
 					tasks.push_back(entry->task);
+				if (entry->watchTask != 0)
+					tasks.push_back(entry->watchTask);
 			}
 		}
 		for (const TaskId task : tasks)
