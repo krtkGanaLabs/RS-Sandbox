@@ -267,6 +267,11 @@ add_executable(RedSquirrelApp WIN32 main.cpp RedSquirrel/Platform/RedSquirrelUiS
 # --script: ImGui's test-engine hooks report every item while it is drawn (RedSquirrelUiScript.cpp). The app only; the
 # host stub and the tests build ImGui without them.
 target_compile_definitions(RedSquirrelApp PRIVATE IMGUI_ENABLE_TEST_ENGINE)
+# The flow presets next to the app, as next to rs: the library finds <program folder>/presets first, so a copied app works
+# without the source tree. Copied on every build, so a changed preset never hides behind an old copy.
+add_custom_target(RedSquirrelAppPresets ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../../RSCore/Flow/Presets" "$<TARGET_FILE_DIR:RedSquirrelApp>/presets")
+add_dependencies(RedSquirrelApp RedSquirrelAppPresets)
 add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
 foreach(target RedSquirrelApp RedSquirrelHostStub)
     target_include_directories(${target} PRIVATE "${IMGUI_BACKENDS_DIR}")
