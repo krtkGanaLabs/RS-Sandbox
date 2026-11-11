@@ -410,13 +410,30 @@ namespace redsquirrel
 				return (problem.empty() ? done("Delivered by " + Text(arguments, "how")) : no(problem));
 			} });
 
-		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration or Reports in the Tests place.", { argument("tab", "choice", true, { "static", "integration", "reports" }) },
-			UiActionClass::Navigate, {},
+		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports or PR & commit in the Tests place.",
+			{ argument("tab", "choice", true, { "static", "integration", "reports", "pr" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				ShowPlace(6);
-				testsPlace.SetTab(Text(arguments, "tab") == "integration" ? 1 : Text(arguments, "tab") == "reports" ? 2 : 0);
-				return done("Tests shows " + Text(arguments, "tab"));
+				const std::string tab = Text(arguments, "tab");
+				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "pr" ? 3 : 0);
+				return done("Tests shows " + tab);
+			} });
+		hub.Register({ "tests.pr.run", "Check commits", "Run the team's pull request rules on base..head (empty: the checked-out branch against its base).",
+			{ argument("range", "text", false) }, UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(3);
+				const std::string problem = testsPlace.RunPrCheck(Text(arguments, "range"));
+				return (problem.empty() ? done("The pull request checks started") : no(problem));
+			} });
+		hub.Register({ "tests.pr.export", "Export PR checks", "Write the PR & commit run on show as md, sarif or json under Reports.",
+			{ argument("format", "choice", true, { "md", "sarif", "json" }) }, UiActionClass::Change, [this] { return testsPlace.HasPrCheck(); },
+			[this, done, no](const Json& arguments)
+			{
+				const std::string notice = testsPlace.ExportPrCheck(Text(arguments, "format"));
+				return (notice.rfind("Saved", 0) == 0 ? done(notice) : no(notice));
 			} });
 		hub.Register({ "tests.integration.page", "Integration page", "Show the Editor, Run, Coverage or Processes page of the Integration tab.",
 			{ argument("page", "choice", true, GUI_RedSquirrelTestEditor::PageNames()) }, UiActionClass::Navigate, {},

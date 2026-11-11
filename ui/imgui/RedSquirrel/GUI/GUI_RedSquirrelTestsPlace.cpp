@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <thread>
 #include <fstream>
 #include <map>
 #include <sstream>
 #include <utility>
 
+#include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelMarkdown.h"
@@ -20,6 +22,8 @@
 #include "RedSquirrelSecretStore.h"
 #include "RedSquirrelShare.h"
 #include "RedSquirrelBaseline.h"
+#include "RedSquirrelGitStatus.h"
+#include "RedSquirrelPrCheck.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
@@ -342,11 +346,12 @@ namespace redsquirrel
 		{
 		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports" };
+		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports",
+			ICON_FA_CODE_BRANCH "  PR & commit" };
 		int pickedTab = tab;
-		if (SegmentedControl(theme, "##testsTab", tabs, 3, &pickedTab, theme.metrics.Scaled(440.0f)) && pickedTab != tab)
+		if (SegmentedControl(theme, "##testsTab", tabs, 4, &pickedTab, theme.metrics.Scaled(600.0f)) && pickedTab != tab)
 		{
-			static const char* const names[] = { "static", "integration", "reports" };
+			static const char* const names[] = { "static", "integration", "reports", "pr" };
 			ChooseVia(uiCall, "tests.tab", { { "tab", names[pickedTab] } }, [&] { tab = pickedTab; });
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
@@ -356,8 +361,10 @@ namespace redsquirrel
 			DrawStatic(theme);
 		else if (tab == 1)
 			DrawIntegration(theme);
-		else
+		else if (tab == 2)
 			DrawReports(theme);
+		else
+			DrawPullRequest(theme);
 		}
 		ImGui::End();
 	}
@@ -440,8 +447,14 @@ namespace redsquirrel
 			ImGui::Spacing();
 			SectionTitle(theme, "Checks");
 			std::string category;
+			int prRules = 0;
 			for (const Rule& rule : rules.rules)
 			{
+				if (rule.kind == RuleKind::Pr)
+				{
+					++prRules;   // checked under PR & commit, not in a static run
+					continue;
+				}
 				const StaticCheck* check = FindStaticCheck(rule.kind == RuleKind::Static && !rule.check.empty() ? rule.check : rule.id);
 				const std::string ruleCategory = rule.kind != RuleKind::Static ? std::string("Team rules") : check != nullptr ? check->category : std::string("Rules");
 				if (ruleCategory != category)
@@ -462,16 +475,30 @@ namespace redsquirrel
 				}
 				ImGui::EndDisabled();
 				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("%s\nL%d · %s · %s%s%s", check != nullptr ? check->why.c_str() : rule.message.c_str(), rule.level, rule.severity.c_str(),
-						RuleSourceName(rule.source), rule.locked ? " · locked by the team" : "", rule.enabled ? "" : " · off in the rules");
+					ImGui::SetTooltip("%s\n%s · L%d · %s · %s%s%s%s", check != nullptr ? check->why.c_str() : rule.message.c_str(), RuleKindName(rule.kind), rule.level,
+						rule.severity.c_str(), RuleSourceName(rule.source), rule.locked ? " · locked by the team" : "", rule.enabled ? "" : " · off in the rules",
+						rule.citation.Empty() ? "" : ("\nSource: " + rule.citation.Label()).c_str());
 				ImGui::SameLine();
 				ImGui::TextColored(ToVec4(theme.Get(Tone(rule.severity))), "L%d", rule.level);
+				if (rule.kind != RuleKind::Static)
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", RuleKindName(rule.kind));
+				}
 				if (rule.source != RuleSource::Default)
 				{
 					ImGui::SameLine();
 					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", rule.source == RuleSource::Team ? "team" : "yours");
 				}
 			}
+			if (prRules > 0)
+			{
+				ImGui::Spacing();
+				TextDisabledWrapped("%d pull request %s: PR & commit runs %s.", prRules, prRules == 1 ? "rule" : "rules", prRules == 1 ? "it" : "them");
+			}
+			if (!rules.guidelines.empty())
+				TextDisabledWrapped("%zu guideline %s for the review checklist (PR place) and the packet.", rules.guidelines.size(),
+					rules.guidelines.size() == 1 ? "card" : "cards");
 		}
 		ImGui::EndChild();
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(18.0f));
@@ -710,6 +737,11 @@ namespace redsquirrel
 					ImGui::SameLine();
 				}
 				ImGui::TextUnformatted(finding.message.c_str());
+				if (!finding.citation.Empty())
+				{
+					ImGui::SameLine();
+					CitationLink(theme, finding.citation, std::to_string(index));
+				}
 				ImGui::PopID();
 			}
 	}
@@ -904,5 +936,194 @@ namespace redsquirrel
 			EndFlatCard();
 			ImGui::PopID();
 		}
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::RunPrCheck(const std::string& range)
+	{
+		if (root.empty())
+			return "Open a repository first";
+		if (prPending.valid())
+			return "The pull request checks are running";
+		prRange = range;
+		prNotice.clear();
+		ReloadRules();
+		// git is asked on a thread of its own: a big range must not stop the window.
+		prPending = std::async(std::launch::async, [folder = root, wanted = range, ruleSet = rules]() -> std::shared_ptr<const PrCheckOutcome>
+		{
+			auto outcome = std::make_shared<PrCheckOutcome>();
+			std::string text = wanted;
+			if (text.empty())
+			{
+				const std::string base = GitStatus(folder).Read().base;   // the branch's base, as the PR place shows it
+				if (!base.empty())
+					text = base + "..HEAD";
+			}
+			const PrGitRange read = ReadGitRange(folder, text);
+			if (!read.error.empty())
+			{
+				outcome->error = read.error;
+				return outcome;
+			}
+			outcome->notes = ruleSet.notes;
+			outcome->notes.insert(outcome->notes.end(), read.notes.begin(), read.notes.end());
+			// No pull request data here (the PR place has the Azure DevOps copy): pr-description says it was not checked.
+			const std::vector<StaticFinding> findings = CheckPullRequest({}, read.commits, read.diff, ruleSet, read.branch, 3, &outcome->notes, &read.paths);
+			outcome->run = PrCheckRun("Pull request checks " + read.base + ".." + read.head, findings, ruleSet);
+			outcome->run.root = ToUtf8(folder);
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char started[32];
+			std::strftime(started, sizeof(started), "%Y-%m-%d %H:%M", &local);
+			outcome->run.started = started;
+			outcome->commits = static_cast<int>(read.commits.size());
+			if (outcome->run.checks.empty())
+				outcome->notes.push_back("No pull request rules yet: add rules of kind \"pr\" to .redsquirrel/rules.json (docs/rules/Guidelines.md).");
+			return outcome;
+		});
+		return {};
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::ExportPrCheck(const std::string& format)
+	{
+		if (!HasPrCheck())
+			return "Check a range of commits first";
+		const StaticRun& run = prShown->run;
+		const std::string text = format == "sarif" ? StaticReportSarif(run) : format == "json" ? StaticReportJson(run) : StaticReportMarkdown(run);
+		const std::string extension = format == "sarif" || format == "json" ? format : "md";
+		std::error_code error;
+		std::filesystem::create_directories(ReportsFolder(), error);
+		const std::filesystem::path file = ReportsFolder() / ("prcheck-" + Stamp() + "." + extension);
+		std::string problem;
+		prNotice = WriteFileAtomic(file, text, problem, false) ? "Saved " + ToUtf8(file) : problem;
+		return prNotice;
+	}
+
+	void GUI_RedSquirrelTestsPlace::DrawPullRequest(const RedSquirrelTheme& theme)
+	{
+		if (prPending.valid() && prPending.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+			prShown = prPending.get();
+		if (ImGui::GetTime() - rulesReadAt > 3.0 && !prPending.valid())
+			ReloadRules();
+		const float sideWidth = theme.metrics.Scaled(360.0f);
+		if (ImGui::BeginChild("##prCheckSide", ImVec2(sideWidth, 0.0f)))
+		{
+			SectionTitle(theme, "Range");
+			InputString("##prRange", prRange, "base..head; empty: this branch against its base");
+			ImGui::Spacing();
+			if (prPending.valid())
+				TextDisabledWrapped(ICON_FA_SPINNER "  Reading the commits and the diff...");
+			else if (ChipButton(theme, ICON_FA_PLAY "  Check the commits##prCheckRun"))
+				prNotice = RunPrCheck(prRange);
+			ImGui::Spacing();
+			SectionTitle(theme, "Pull request rules");
+			const std::vector<std::string> ids = PrChecksUpTo(rules);
+			if (ids.empty())
+				TextDisabledWrapped("None yet. Add rules of kind \"pr\" to the team's .redsquirrel/rules.json: commit format, a linked work item, tests "
+					"with the sources, the branch name, what the diff must not add (docs/rules/Guidelines.md).");
+			for (const std::string& id : ids)
+			{
+				const Rule* rule = rules.Find(id);
+				if (rule == nullptr)
+					continue;
+				ImGui::PushID(id.c_str());
+				ImGui::TextColored(ToVec4(theme.Get(Tone(rule->severity))), ICON_FA_CIRCLE);
+				ImGui::SameLine();
+				ImGui::TextUnformatted(rule->title.c_str());
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", (rule->check.empty() ? rule->id : rule->check).c_str());
+				if (!rule->citation.Empty())
+				{
+					ImGui::Indent(theme.metrics.Scaled(20.0f));
+					CitationLink(theme, rule->citation, "rule");
+					ImGui::Unindent(theme.metrics.Scaled(20.0f));
+				}
+				ImGui::PopID();
+			}
+			for (const std::string& note : rules.notes)
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", note.c_str());
+		}
+		ImGui::EndChild();
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(18.0f));
+		if (!ImGui::BeginChild("##prCheckMain", ImVec2(0.0f, 0.0f)))
+		{
+			ImGui::EndChild();
+			return;
+		}
+		if (prShown == nullptr)
+		{
+			TitleText(theme, "PR & commit");
+			TextDisabledWrapped("The team's pull request rules on a range of commits: commit subjects, a linked work item, tests next to source changes, "
+				"the branch name and what the diff must not add. From git only: nothing is fetched and nothing leaves this PC.");
+			if (!prNotice.empty())
+				TextDisabledWrapped("%s", prNotice.c_str());
+			ImGui::EndChild();
+			return;
+		}
+		if (!prShown->error.empty())
+		{
+			TitleText(theme, "PR & commit");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", prShown->error.c_str());
+			ImGui::EndChild();
+			return;
+		}
+		const StaticRun& run = prShown->run;
+		TitleText(theme, run.scope.c_str());
+		int errors = 0;
+		for (const StaticFinding& finding : run.findings)
+			errors += FindingSeverity(finding) == "error" ? 1 : 0;
+		TextDisabledWrapped("%s · %d commits · %d rules · %zu findings · %d errors", run.started.c_str(), prShown->commits, static_cast<int>(run.checks.size()),
+			run.findings.size(), errors);
+		ImGui::Spacing();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Export");
+		const std::pair<const char*, const char*> formats[] = { { "Markdown##prExportMd", "md" }, { "SARIF##prExportSarif", "sarif" }, { "JSON##prExportJson", "json" } };
+		for (const auto& [label, format] : formats)
+		{
+			ImGui::SameLine();
+			if (ChipButton(theme, label))
+				ExportPrCheck(format);
+		}
+		if (!prNotice.empty())
+			TextDisabledWrapped("%s", prNotice.c_str());
+		for (const std::string& note : prShown->notes)
+			TextDisabledWrapped(ICON_FA_CIRCLE_INFO "  %s", note.c_str());
+		ImGui::Spacing();
+		SectionTitle(theme, "Findings");
+		if (run.findings.empty())
+			TextDisabledWrapped(run.checks.empty() ? "No pull request rules ran." : "Nothing found: the commits follow the rules.");
+		for (std::size_t index = 0; index < run.findings.size(); ++index)
+		{
+			const StaticFinding& finding = run.findings[index];
+			ImGui::PushID(static_cast<int>(index));
+			ImGui::TextColored(ToVec4(theme.Get(Tone(FindingSeverity(finding)))), ICON_FA_CIRCLE);
+			ImGui::SameLine();
+			if (!finding.path.empty())
+			{
+				const std::string where = finding.path + ":" + std::to_string(finding.line);
+				if (ImGui::SmallButton(where.c_str()) && openFile)
+					openFile(finding.path, finding.line);
+				ImGui::SameLine();
+			}
+			else if (!finding.symbol.empty())
+			{
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", finding.symbol.c_str());
+				ImGui::SameLine();
+			}
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", CheckName(run, finding.check).c_str());
+			ImGui::SameLine();
+			ImGui::TextUnformatted(finding.message.c_str());
+			if (!finding.citation.Empty())
+			{
+				ImGui::SameLine();
+				CitationLink(theme, finding.citation, std::to_string(index));
+			}
+			ImGui::PopID();
+		}
+		ImGui::EndChild();
 	}
 }

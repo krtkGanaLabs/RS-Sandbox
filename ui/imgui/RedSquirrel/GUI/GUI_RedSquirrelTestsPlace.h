@@ -2,6 +2,7 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -23,8 +24,8 @@
 namespace redsquirrel
 {
 	// The Tests place: Static (the checks over a repository, a branch's changed files, a folder or a file, with reports
-	// to export), Integration (the TestBench suites and flows) and Reports (every report made, newest first, to open
-	// again). The checks run on their own thread and can be stopped. UI thread only, apart from that run.
+	// to export), Integration (the TestBench suites and flows), Reports (every report made, newest first, to open
+	// again) and PR & commit (the team's pull request rules on a range of commits). The checks run on their own thread and can be stopped. UI thread only, apart from that run.
 	class GUI_RedSquirrelTestsPlace
 	{
 	public:
@@ -49,7 +50,7 @@ namespace redsquirrel
 		std::filesystem::path ReportsFolder() const;
 		// The Integration editor's suites into UserData now (at exit), not at the next once-a-second keep.
 		void KeepEdits() { testEditor.Keep(true); }
-		// ui actions. Tabs: static, integration, reports.
+		// ui actions. Tabs: static, integration, reports, pr (PR & commit).
 		int Tab() const { return tab; }
 		void SetTab(int which) { tab = which; focusNext = true; }
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
@@ -69,6 +70,13 @@ namespace redsquirrel
 			return (result ? result : shown);
 		}
 		std::size_t ReportCount() const { return reportIndex.size(); }
+		// PR & commit: the pull request rules (kind "pr") on base..head, from git on a thread of its own. Empty range: the
+		// checked-out branch against its base. Empty when started, else why not.
+		std::string RunPrCheck(const std::string& range);
+		// The PR & commit run on show as md, sarif or json under Reports (prcheck-*.<ext>): the file written, or why not.
+		std::string ExportPrCheck(const std::string& format);
+		bool HasPrCheck() const { return (prShown != nullptr && prShown->error.empty()); }
+		bool PrCheckRunning() const { return prPending.valid(); }
 
 	private:
 		UiCall uiCall;   // buttons run the registered actions through it
@@ -78,6 +86,18 @@ namespace redsquirrel
 		void DrawReports(const RedSquirrelTheme& theme);
 		void RefreshReports();
 		void DrawPacket(const RedSquirrelTheme& theme);
+		void DrawPullRequest(const RedSquirrelTheme& theme);
+		struct PrCheckOutcome
+		{
+			StaticRun run;                    // the findings as a run, so the static exporters write them
+			std::vector<std::string> notes;   // the rules' notes and what git cut or did not check
+			std::string error;                // the range could not be read
+			int commits = 0;
+		};
+		std::string prRange;                  // what the person typed: base..head
+		std::future<std::shared_ptr<const PrCheckOutcome>> prPending;
+		std::shared_ptr<const PrCheckOutcome> prShown;
+		std::string prNotice;
 		void Start();
 		void Join();
 		void ReloadRules();
