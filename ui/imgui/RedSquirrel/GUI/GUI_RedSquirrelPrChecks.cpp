@@ -118,6 +118,7 @@ namespace redsquirrel
 
 	GUI_RedSquirrelPrChecks::~GUI_RedSquirrelPrChecks()
 	{
+		FlushNotes();   // a note typed and not yet saved is kept
 		// Every run started here is a hub task that may still touch this object: stop them and wait (briefly) until the
 		// hub says each is over, queued ones included.
 		DropRun();
@@ -137,19 +138,29 @@ namespace redsquirrel
 		cancel = true;
 		if (task != 0)
 			TaskHub::Instance().Cancel(task);
+		if (hygieneTask != 0)
+			TaskHub::Instance().Cancel(hygieneTask);
 		running = false;
+		hygieneRunning = false;
 		std::lock_guard<std::mutex> lock(mutex);
 		result.reset();
+		hygieneResults.clear();
 	}
 
 	void GUI_RedSquirrelPrChecks::SetRoot(const std::filesystem::path& folder)
 	{
 		if (folder == root)
 			return;
-		if (running.load())
+		FlushNotes();   // into the old repository's checklist
+		if (running.load() || hygieneRunning.load())
 			DropRun();   // the old repository's run is not shown here
 		root = folder;
 		branches.clear();
+		guideRules = DefaultRules();
+		guideWatch.Reset();
+		noteDrafts.clear();
+		dirtyNotes.clear();
+		checklist = ChecklistCache{};
 	}
 
 	void GUI_RedSquirrelPrChecks::Start(const std::string& branch, const Json& report)
@@ -196,14 +207,8 @@ namespace redsquirrel
 		const std::vector<std::string> baselineNames = { report.value("base", std::string()), branch };
 		const std::uint64_t mine = generation->fetch_add(1) + 1;
 		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
-		// PR hygiene: the team's pull request rules on base..branch, read from git in the same task; the pull request (its
-		// description, its work items) comes from the Azure DevOps copy, asked here on the UI thread.
-		auto ruleCopy = std::make_shared<const RuleSet>(rules);
-		const PrData prData = pullRequestData ? pullRequestData(branch) : PrData{};
-		const std::string base = report.value("base", std::string());
-		const std::filesystem::path folder = root;
 		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
-			[this, changed, branch, baselines, baselineNames, paths, mine, current, ruleCopy, prData, base, folder](StaticRun run)
+			[this, changed, branch, baselines, baselineNames, paths, mine, current](StaticRun run)
 			{
 				if (current->load() != mine)
 					return;   // dropped: another repository, or the panel going away
@@ -236,18 +241,6 @@ namespace redsquirrel
 				checks->baselineSummary = summary;
 				for (const auto& [path, lines] : *changed)
 					checks->changedLines += static_cast<int>(lines.size());
-				if (!PrChecksUpTo(*ruleCopy).empty())
-				{
-					checks->hygieneRan = true;
-					const PrGitRange range = ReadGitRange(folder, base.empty() ? std::string() : base + ".." + branch);
-					if (!range.error.empty())
-						checks->hygieneNotes.push_back(range.error);
-					else
-					{
-						checks->hygieneNotes = range.notes;
-						checks->hygiene = CheckPullRequest(prData, range.commits, range.diff, *ruleCopy, range.branch, 3, &checks->hygieneNotes, &range.paths);
-					}
-				}
 				for (StaticFinding& finding : run.findings)
 				{
 					Found found;
@@ -261,11 +254,51 @@ namespace redsquirrel
 					checks->found.push_back(std::move(found));
 				}
 				std::lock_guard<std::mutex> lock(mutex);
+				if (current->load() != mine)
+					return;   // dropped while the run was being put together: DropRun has already cleared what was there
 				result = std::move(checks);
 				resultFor = branch;
 				running = false;
 			});
 		launched.push_back(task);
+		StartHygiene(branch, report.value("base", std::string()));
+	}
+
+	void GUI_RedSquirrelPrChecks::StartHygiene(const std::string& branch, const std::string& base)
+	{
+		const RuleSet rules = LoadRules(root, UserDataFolder());
+		if (PrChecksUpTo(rules).empty() || root.empty())
+			return;   // the team has no pull request rules: no stack
+		// The pull request (its description, its work items) from the Azure DevOps copy, asked here on the UI thread.
+		const PrData prData = pullRequestData ? pullRequestData(branch) : PrData{};
+		const std::uint64_t mine = generation->load();
+		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
+		hygieneRunning = true;
+		hygieneTask = TaskHub::Instance().Submit("PR hygiene · " + branch, TaskKind::Git,
+			[this, rules, prData, branch, base, folder = root, mine, current](TaskContext& task)
+			{
+				auto outcome = std::make_unique<Hygiene>();
+				outcome->ran = true;
+				outcome->prKnown = prData.known;
+				outcome->base = base;
+				if (!task.Cancelled() && current->load() == mine)
+				{
+					const PrGitRange range = ReadGitRange(folder, base.empty() ? std::string() : base + ".." + branch);
+					if (!range.error.empty())
+						outcome->notes.push_back(range.error);
+					else
+					{
+						outcome->notes = range.notes;
+						outcome->findings = CheckPullRequest(prData, range.commits, range.diff, rules, range.branch, 3, &outcome->notes, &range.paths);
+					}
+				}
+				std::lock_guard<std::mutex> lock(mutex);
+				if (current->load() != mine || task.Cancelled())
+					return;   // dropped: another repository, a new run, or the panel going away
+				hygieneResults[branch] = std::move(outcome);
+				hygieneRunning = false;
+			});
+		launched.push_back(hygieneTask);
 	}
 
 	void GUI_RedSquirrelPrChecks::LoadMarks(BranchChecks& state, const std::string& branch)
@@ -420,11 +453,18 @@ namespace redsquirrel
 				state.checkInfo = std::move(result->checkInfo);
 				state.baselineKnown = result->baselineKnown;
 				state.baselineSummary = std::move(result->baselineSummary);
-				state.hygieneRan = result->hygieneRan;
-				state.hygiene = std::move(result->hygiene);
-				state.hygieneNotes = std::move(result->hygieneNotes);
 				result.reset();
 			}
+			for (auto& [name, outcome] : hygieneResults)
+			{
+				BranchChecks& target = branches[name];
+				target.hygieneRan = outcome->ran;
+				target.hygienePrKnown = outcome->prKnown;
+				target.hygieneBase = outcome->base;
+				target.hygiene = std::move(outcome->findings);
+				target.hygieneNotes = std::move(outcome->notes);
+			}
+			hygieneResults.clear();
 		}
 		BranchChecks& state = branches[branch];
 		if (!state.marksLoaded)
@@ -433,6 +473,16 @@ namespace redsquirrel
 			lastOutcome = Perform(operation, argument, branch, report);
 		if (running.load() && !TaskActive(task))
 			running = false;   // stopped while queued: the job never ran, so nothing else would say so
+		if (hygieneRunning.load() && !TaskActive(hygieneTask))
+			hygieneRunning = false;
+		// PR hygiene ran before the Azure DevOps copy knew the pull request: once it does, its description and work items count.
+		if (state.hygieneRan && !state.hygienePrKnown && !hygieneRunning.load() && !Running() && pullRequestData &&
+			ImGui::GetTime() - pullRequestPolledAt > 2.0)
+		{
+			pullRequestPolledAt = ImGui::GetTime();
+			if (pullRequestData(branch).known)
+				StartHygiene(branch, state.hygieneBase);
+		}
 		const bool busy = Running();
 
 		// The bar: run, the level, the scope, then what the person did (undo, redo, reset hidden) and the copy.
@@ -732,11 +782,12 @@ namespace redsquirrel
 
 	const RuleSet& GUI_RedSquirrelPrChecks::GuideRules()
 	{
-		// A rules file edited by hand shows within a few seconds.
-		if (ImGui::GetTime() - guideRulesAt > 3.0)
+		// Read again only when the team's or the person's rules file changed.
+		if (!root.empty() && guideWatch.Changed(root))
 		{
-			guideRules = root.empty() ? DefaultRules() : LoadRules(root, UserDataFolder());
-			guideRulesAt = ImGui::GetTime();
+			FlushNotes();   // typed notes go to the checklist before it is built again
+			guideRules = LoadRules(root, UserDataFolder());
+			checklist.valid = false;
 		}
 		return guideRules;
 	}
@@ -746,10 +797,53 @@ namespace redsquirrel
 		return (repositoryId.empty() ? ToUtf8(root) : repositoryId);
 	}
 
+	// By branch: the key stays the same when the Azure DevOps copy learns of the pull request later.
 	std::string GUI_RedSquirrelPrChecks::ChecklistKey(const std::string& branch) const
 	{
+		return PacketId(0, branch);
+	}
+
+	// Items an earlier build kept under the pull request's number move to the branch's key once, when the branch has none.
+	void GUI_RedSquirrelPrChecks::MigrateChecklist(const std::string& branch, const std::string& key)
+	{
 		const PrData pullRequest = pullRequestData ? pullRequestData(branch) : PrData{};
-		return PacketId(pullRequest.known ? pullRequest.id : 0, branch);
+		if (!pullRequest.known || pullRequest.id <= 0)
+			return;
+		UserDataStore& store = UserDataStore::Instance();
+		const Json mine = store.At("pr-checklist", { "repositories", RepositoryKey(), key });
+		const Json older = store.At("pr-checklist", { "repositories", RepositoryKey(), std::to_string(pullRequest.id) });
+		if ((mine.is_object() && !mine.empty()) || !older.is_object() || older.empty())
+			return;
+		store.SetAt("pr-checklist", { "repositories", RepositoryKey(), key }, older);
+		store.Save("pr-checklist");
+	}
+
+	bool GUI_RedSquirrelPrChecks::SaveItem(const std::string& id, ChecklistState state, const std::string& note)
+	{
+		if (!checklist.valid)
+			return false;
+		const bool saved = SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), checklist.key, id, state, note);
+		// The cached list follows the write; nothing is read back.
+		for (ChecklistItem& item : checklist.list.items)
+			if (item.guideline == id)
+			{
+				item.state = state;
+				item.note = note;
+			}
+		dirtyNotes.erase(id);
+		return saved;
+	}
+
+	// Notes typed but not saved yet (the field still had focus when the page, the branch or the repository changed).
+	void GUI_RedSquirrelPrChecks::FlushNotes()
+	{
+		if (!checklist.valid || dirtyNotes.empty())
+			return;
+		for (const std::string& id : std::set<std::string>(dirtyNotes))
+			for (const ChecklistItem& item : checklist.list.items)
+				if (item.guideline == id)
+					SaveItem(id, item.state, noteDrafts[checklist.key + "|" + id]);
+		dirtyNotes.clear();
 	}
 
 	std::string GUI_RedSquirrelPrChecks::SetGuideline(const std::string& id, const std::string& stateName, const std::string& note)
@@ -759,21 +853,52 @@ namespace redsquirrel
 		ChecklistState state = ChecklistState::Open;
 		if (!ChecklistStateFromName(stateName, state))
 			return "The state is open, ok or not-ok";
-		const GuidelineCard* card = GuideRules().FindGuideline(id);
-		if (card == nullptr)
+		if (GuideRules().FindGuideline(id) == nullptr)
 			return "No guideline card " + id;
-		const std::string key = ChecklistKey(drawnBranch);
-		noteDrafts[key + "|" + id] = note;
-		if (!SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), key, id, state, note))
+		if (!checklist.valid || checklist.branch != drawnBranch)
+			return "Open the Checks of " + drawnBranch + " first";
+		noteDrafts[checklist.key + "|" + id] = note;
+		if (!SaveItem(id, state, note))
 			return "The checklist could not be saved";
 		return {};
 	}
 
-	// Beside the checks: the guideline cards only a person can judge, each open, ok or not ok with a note, per pull request.
+	namespace
+	{
+		int ResizeNote(ImGuiInputTextCallbackData* data)
+		{
+			if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
+			{
+				std::string* text = static_cast<std::string*>(data->UserData);
+				text->resize(static_cast<std::size_t>(data->BufTextLen));
+				data->Buf = text->data();
+			}
+			return 0;
+		}
+	}
+
+	// Beside the checks: the guideline cards only a person can judge, each open, ok or not ok with a note, per branch.
 	void GUI_RedSquirrelPrChecks::DrawGuidelines(const RedSquirrelTheme& theme, const std::string& branch)
 	{
+		// Shown again after another page (or the first time): what was typed and not saved is saved now.
+		const int frame = ImGui::GetFrameCount();
+		if (frame > guidelinesFrame + 1)
+			FlushNotes();
+		guidelinesFrame = frame;
+		const RuleSet& rules = GuideRules();
+		if (!checklist.valid || checklist.branch != branch)
+		{
+			FlushNotes();   // the other branch's typed notes, into its own checklist
+			checklist = ChecklistCache{};
+			checklist.branch = branch;
+			checklist.key = ChecklistKey(branch);
+			checklist.cards = ChecklistCards(rules, {});
+			MigrateChecklist(branch, checklist.key);
+			checklist.list = LoadPrChecklist(UserDataStore::Instance(), RepositoryKey(), checklist.key, checklist.cards);
+			checklist.valid = true;
+		}
 		SectionTitle(theme, "Guidelines");
-		const std::vector<GuidelineCard> cards = ChecklistCards(GuideRules(), {});
+		const std::vector<GuidelineCard>& cards = checklist.cards;
 		if (cards.empty())
 		{
 			TextDisabledWrapped("No team guidelines yet \xE2\x80\x94 add .redsquirrel/rules.json");
@@ -786,20 +911,24 @@ namespace redsquirrel
 				ImGui::SetTooltip(here ? "Open it in Code" : "How to write the team's file: docs/rules/Guidelines.md in RedSquirrel's repository");
 			return;
 		}
-		const std::string key = ChecklistKey(branch);
-		const PrChecklist checklist = LoadPrChecklist(UserDataStore::Instance(), RepositoryKey(), key, cards);
-		TextDisabledWrapped("%d ok · %d not ok · %d open · for %s", checklist.Count(ChecklistState::Ok), checklist.Count(ChecklistState::NotOk),
-			checklist.Count(ChecklistState::Open), key.c_str());
+		const PrChecklist& list = checklist.list;
+		TextDisabledWrapped("%d ok · %d not ok · %d open · for %s", list.Count(ChecklistState::Ok), list.Count(ChecklistState::NotOk),
+			list.Count(ChecklistState::Open), branch.c_str());
 		if (ChipButton(theme, ICON_FA_COPY "  Copy checklist##guidelinesCopy"))
-			ImGui::SetClipboardText(ChecklistMarkdown(checklist).c_str());
+		{
+			FlushNotes();
+			ImGui::SetClipboardText(ChecklistMarkdown(checklist.list).c_str());
+		}
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("The checklist as Markdown, for a review comment");
 		ImGui::Spacing();
 		static const char* const states[] = { "Still open", "Ok", "Not ok" };
-		for (std::size_t index = 0; index < checklist.items.size(); ++index)
+		for (std::size_t index = 0; index < cards.size() && index < checklist.list.items.size(); ++index)
 		{
-			const ChecklistItem& item = checklist.items[index];
 			const GuidelineCard& card = cards[index];
+			const ChecklistItem item = checklist.list.items[index];   // a copy: a save below changes the cached one
+			const std::string draftKey = checklist.key + "|" + card.id;
+			std::string& draft = noteDrafts.try_emplace(draftKey, item.note).first->second;
 			ImGui::PushID(card.id.c_str());
 			if (BeginFlatCard(theme, "##guidelineCard"))
 			{
@@ -810,24 +939,34 @@ namespace redsquirrel
 				ImGui::PushTextWrapPos(0.0f);
 				ImGui::TextUnformatted((card.id + "  " + card.title).c_str());
 				ImGui::PopTextWrapPos();
-				if (!card.citation.Empty())
-					CitationLink(theme, card.citation, card.id);
+				CitationLink(theme, card.citation, card.id);
 				if (!card.text.empty() && card.text != card.title)
 					TextDisabledWrapped("%s", card.text.c_str());
 				int picked = static_cast<int>(item.state);
 				const float width = ImGui::GetContentRegionAvail().x;
+				// The state goes with the note as typed so far: neither is lost when both change in one frame.
 				if (SegmentedControl(theme, "##guidelineState", states, 3, &picked, width))
-					SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), key, card.id, static_cast<ChecklistState>(picked),
-						noteDrafts.count(key + "|" + card.id) ? noteDrafts[key + "|" + card.id] : item.note);
-				std::string& draft = noteDrafts.try_emplace(key + "|" + card.id, item.note).first->second;
-				char buffer[512] = {};
-				const std::size_t length = (std::min)(draft.size(), sizeof(buffer) - 1);
-				std::copy(draft.begin(), draft.begin() + static_cast<std::ptrdiff_t>(length), buffer);
-				ImGui::SetNextItemWidth(width);
-				if (ImGui::InputTextWithHint("##guidelineNote", "a note: where, what to change", buffer, sizeof(buffer)))
-					draft = buffer;
+					SaveItem(card.id, static_cast<ChecklistState>(picked), draft);
+				if (ImGui::InputTextMultiline("##guidelineNote", draft.data(), draft.capacity() + 1, ImVec2(width, ImGui::GetTextLineHeight() * 2.6f),
+						ImGuiInputTextFlags_CallbackResize, ResizeNote, &draft))
+					dirtyNotes.insert(card.id);
+				if (draft.empty() && !ImGui::IsItemActive())
+				{
+					// A multi-line field has no hint of its own: the same muted text, drawn in its corner.
+					const ImVec2 corner = ImGui::GetItemRectMin();
+					ImGui::GetWindowDrawList()->AddText(ImVec2(corner.x + ImGui::GetStyle().FramePadding.x, corner.y + ImGui::GetStyle().FramePadding.y),
+						ToU32(theme.Get(Token::TextMuted)), "a note: where, what to change");
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Saved when you leave the field.");
 				if (ImGui::IsItemDeactivatedAfterEdit())
-					SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), key, card.id, item.state, draft);
+				{
+					ChecklistState now = item.state;
+					for (const ChecklistItem& cached : checklist.list.items)
+						if (cached.guideline == card.id)
+							now = cached.state;   // a state picked this frame is kept
+					SaveItem(card.id, now, draft);
+				}
 			}
 			EndFlatCard();
 			ImGui::PopID();

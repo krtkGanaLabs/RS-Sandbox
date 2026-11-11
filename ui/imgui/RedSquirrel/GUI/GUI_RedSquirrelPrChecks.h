@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "GUI_RedSquirrelCitation.h"
 #include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelStaticChecks.h"
@@ -37,8 +38,8 @@ namespace redsquirrel
 		void SetOnlyNew(bool on) { onlyNew = on; }
 		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
 		void SetRepositoryId(const std::string& id) { repositoryId = id; }   // the checklist's key in UserData
-		// A branch's pull request in the Azure DevOps copy: its number keys the checklist, its description and work items feed
-		// the PR hygiene rules. Unset or known false: the branch alone.
+		// A branch's pull request in the Azure DevOps copy: its description and work items feed the PR hygiene rules (run
+		// again when the copy learns of the pull request later). Unset or known false: the branch alone.
 		void SetPullRequestData(std::function<PrData(const std::string& branch)> lookup) { pullRequestData = std::move(lookup); }
 		// ui action: one checklist item of the branch on show; state open, ok or not-ok. Empty when set, else why not.
 		std::string SetGuideline(const std::string& id, const std::string& state, const std::string& note);
@@ -83,6 +84,8 @@ namespace redsquirrel
 			bool hygieneRan = false;              // the team has pull request rules and they ran on the branch's commits
 			std::vector<StaticFinding> hygiene;   // their findings: commits, the description, the branch, the diff
 			std::vector<std::string> hygieneNotes;
+			bool hygienePrKnown = false;          // the run had the pull request of the copy; false: run again once it is known
+			std::string hygieneBase;
 			bool baselineKnown = false;           // a baseline was there to compare with
 			std::string baselineSummary;          // "3 new, 2 fixed, 40 unchanged vs baseline (master)"
 			// A check as this run rated it (level, severity, name), else the catalogue's; null when unknown.
@@ -95,6 +98,35 @@ namespace redsquirrel
 			}
 		};
 		void Start(const std::string& branch, const nlohmann::json& report);
+		// PR hygiene on the pool: the team's pull request rules on base..branch. Publishes only while the generation is its own.
+		void StartHygiene(const std::string& branch, const std::string& base);
+		struct Hygiene
+		{
+			bool ran = false;
+			bool prKnown = false;
+			std::string base;
+			std::vector<StaticFinding> findings;
+			std::vector<std::string> notes;
+		};
+		std::map<std::string, std::unique_ptr<Hygiene>> hygieneResults;   // under mutex: finished runs by branch, picked up by Draw
+		std::uint64_t hygieneTask = 0;
+		std::atomic<bool> hygieneRunning{ false };
+		double pullRequestPolledAt = -100.0;
+		// The checklist beside the checks, built once per branch and rules, changed in place on a write.
+		struct ChecklistCache
+		{
+			bool valid = false;
+			std::string branch;
+			std::string key;
+			std::vector<GuidelineCard> cards;
+			PrChecklist list;
+		};
+		ChecklistCache checklist;
+		std::set<std::string> dirtyNotes;   // card ids whose typed note is not saved yet
+		int guidelinesFrame = -10;          // the last frame the checklist was drawn: a gap means the page was left
+		void FlushNotes();
+		bool SaveItem(const std::string& id, ChecklistState state, const std::string& note);
+		void MigrateChecklist(const std::string& branch, const std::string& key);
 		void DrawChecks(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report, const std::string* header, const std::string* footer);
 		void DrawHygiene(const RedSquirrelTheme& theme, const BranchChecks& state, const std::string& branch);
 		void DrawGuidelines(const RedSquirrelTheme& theme, const std::string& branch);
@@ -103,8 +135,8 @@ namespace redsquirrel
 		std::string RepositoryKey() const;
 		std::string repositoryId;
 		std::function<PrData(const std::string&)> pullRequestData;
-		RuleSet guideRules;
-		double guideRulesAt = -100.0;
+		RuleSet guideRules = DefaultRules();
+		RulesFileWatch guideWatch;
 		std::map<std::string, std::string> noteDrafts;   // checklist key|card: the note as typed, saved when the field is left
 		std::string drawnBranch;
 		void Change(BranchChecks& state, const std::string& branch, const Marks& next);
