@@ -1,6 +1,7 @@
 #include "RedSquirrelFlowControl.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <sstream>
 
 namespace redsquirrel
@@ -52,8 +53,13 @@ namespace redsquirrel
 				return deferred;
 			std::istringstream items(found->second);
 			for (std::string item; std::getline(items, item, ',');)
-				if (!item.empty())
-					deferred.push_back(static_cast<NodeId>(std::stoul(item)));
+			{
+				// A damaged checkpoint must not throw: what does not read as a node id is dropped.
+				char* end = nullptr;
+				const unsigned long node = std::strtoul(item.c_str(), &end, 10);
+				if (!item.empty() && end != nullptr && *end == '\0' && node > 0 && node <= 0xFFFFFFul)
+					deferred.push_back(static_cast<NodeId>(node));
+			}
 			return deferred;
 		}
 
@@ -93,9 +99,25 @@ namespace redsquirrel
 		return true;
 	}
 
+	std::optional<std::string> OpenBranches(const FlowGraph& flow, const std::map<std::string, std::string>& values, NodeId* parallelId)
+	{
+		const std::vector<ParallelFrame> frames = ReadFrames(values);
+		if (frames.empty())
+			return std::nullopt;
+		const ParallelFrame& open = frames.front();
+		if (parallelId != nullptr)
+			*parallelId = open.parallel;
+		const FlowNode* parallel = flow.Find(open.parallel);
+		const int missing = open.expected - open.arrived;
+		return ("The Join after \"" + (parallel != nullptr ? parallel->name : std::string("Parallel")) + "\" waits for " + std::to_string(missing) +
+			(missing == 1 ? " branch" : " branches") + " that ended elsewhere; link every branch to the Join");
+	}
+
 	std::optional<ErrorRoute> RouteError(const FlowGraph& flow, const FlowNode& node, const std::string& message, std::map<std::string, std::string>& values)
 	{
 		ErrorRoute route;
+		if (node.Type() == "NodePlaceholder")
+			return std::nullopt;   // an unknown step is never caught: the run stops on it
 		for (const NodeLink& connection : node.connections)
 			if (connection.outputPin == kErrorPin)
 				route.next.push_back(connection.target);

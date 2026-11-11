@@ -290,6 +290,8 @@ namespace redsquirrel
 				if (connection.outputPin == result.outputPin && result.outputPin != kNoPin)
 					pending.push_back(connection.target);
 		}
+		if (const std::optional<std::string> open = OpenBranches(flow, context.values))
+			return NodeResult(*open);
 		return NodeState::Done;
 	}
 

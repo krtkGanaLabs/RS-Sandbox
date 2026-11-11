@@ -51,11 +51,16 @@ namespace redsquirrel
 		// For the run view only, not saved: the last value each step handed on, and the steps a dry run skipped.
 		std::map<NodeId, std::string> outputs;
 		std::set<NodeId> stubbed;
-		std::vector<LoopRound> rounds;   // every round of every loop, oldest first (at most kMostRounds)
+		std::vector<LoopRound> rounds;   // every round of every loop, oldest first (at most kMostRounds); only in Snapshot()
 		static constexpr std::size_t kMostRounds = 2000;
+		// Saved: the values when each open loop round began, so a resumed run closes the round with what it changed.
+		std::map<NodeId, std::map<std::string, std::string>> roundStart;
 
 		std::string Encode() const;
-		static std::optional<RunSnapshot> Decode(const std::string& text);
+		static std::optional<RunSnapshot> Decode(const std::string& text);   // nothing for a damaged text
+
+	private:
+		static std::optional<RunSnapshot> DecodeLines(const std::string& text);
 	};
 
 	// True for the steps a dry run still runs: Start, End and the Flow, Logic and Loop steps that only look at values
@@ -122,8 +127,10 @@ namespace redsquirrel
 		bool NoteWaiting() const;                         // a note waits for the working node to take it
 		void WaitUntilStopped();                          // until it waits, pauses, finishes or is cancelled
 
-		RunSnapshot Snapshot() const;
+		RunSnapshot Snapshot() const;   // with the loop rounds
 		RunStatus Status() const;
+		// The loop rounds from a running count on (rounds dropped by the cap still count), for a view that adds new ones only.
+		std::vector<LoopRound> RoundsFrom(std::size_t first, std::size_t* total = nullptr) const;
 
 	private:
 		void Post(FlowCommand command);
@@ -149,7 +156,8 @@ namespace redsquirrel
 		std::atomic<bool> pauseAfterStep{ false };
 		std::set<NodeId> breakpoints;   // under mutex
 		NodeId releasedBreakpoint = 0;  // the breakpoint Continue just ran past; run thread only
-		std::map<NodeId, std::map<std::string, std::string>> roundStart;   // the values when each open round began; run thread only
+		std::vector<LoopRound> rounds;    // under mutex; kept out of `published` so a step does not copy them all
+		std::size_t roundsDropped = 0;    // rounds removed by the cap, under mutex
 		SteeringMailbox steering;
 
 		mutable std::mutex mutex;

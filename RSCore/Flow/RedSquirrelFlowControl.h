@@ -32,9 +32,13 @@ namespace redsquirrel
 	// Takes the next deferred branch when nothing else is pending; false when there is none.
 	bool PullDeferred(std::map<std::string, std::string>& values, std::deque<NodeId>& pending);
 
+	// Nothing is pending and nothing deferred, but a Parallel is still open: a branch ended without reaching its Join, so
+	// the Join and what follows it never ran. The message for that error and the Parallel; empty when none is open.
+	std::optional<std::string> OpenBranches(const FlowGraph& flow, const std::map<std::string, std::string>& values, NodeId* parallel = nullptr);
+
 	// Where a failed step goes instead of pausing the run: its on-error links, else the innermost ForEach around it when
 	// that one skips the item or breaks the loop. `drop` are the pending steps of the loop body to forget. Empty when the
-	// run stops on the error as before.
+	// run stops on the error as before, and always for a Placeholder: an unknown step is never caught.
 	struct ErrorRoute
 	{
 		std::vector<NodeId> next;

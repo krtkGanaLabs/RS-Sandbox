@@ -108,10 +108,25 @@ namespace redsquirrel
 			text += "visits\t" + std::to_string(node) + "\t" + std::to_string(count) + "\n";
 		for (const auto& [key, value] : values)
 			text += "value\t" + Escape(key) + "\t" + Escape(value) + "\n";
+		for (const auto& [loop, started] : roundStart)
+			for (const auto& [key, value] : started)
+				text += "roundvalue\t" + std::to_string(loop) + "\t" + Escape(key) + "\t" + Escape(value) + "\n";
 		return text;
 	}
 
 	std::optional<RunSnapshot> RunSnapshot::Decode(const std::string& text)
+	{
+		try
+		{
+			return DecodeLines(text);
+		}
+		catch (const std::exception&)
+		{
+			return std::nullopt;   // a damaged checkpoint (a number that is not one) reads as none
+		}
+	}
+
+	std::optional<RunSnapshot> RunSnapshot::DecodeLines(const std::string& text)
 	{
 		RunSnapshot snapshot;
 		std::size_t start = 0;
@@ -150,6 +165,8 @@ namespace redsquirrel
 				snapshot.visits[static_cast<NodeId>(std::stoul(fields[1]))] = std::stoi(fields[2]);
 			else if (tag == "value" && fields.size() == 3)
 				snapshot.values[fields[1]] = fields[2];
+			else if (tag == "roundvalue" && fields.size() == 4)
+				snapshot.roundStart[static_cast<NodeId>(std::stoul(fields[1]))][fields[2]] = fields[3];
 			else if (!tag.empty())
 				return std::nullopt;
 		}
@@ -360,7 +377,21 @@ namespace redsquirrel
 	RunSnapshot FlowRun::Snapshot() const
 	{
 		std::lock_guard<std::mutex> lock(mutex);
-		return published;
+		RunSnapshot snapshot = published;
+		snapshot.rounds = rounds;
+		return snapshot;
+	}
+
+	std::vector<LoopRound> FlowRun::RoundsFrom(std::size_t first, std::size_t* total) const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		if (total != nullptr)
+			*total = roundsDropped + rounds.size();
+		const std::size_t start = first > roundsDropped ? first - roundsDropped : 0;
+		if (start >= rounds.size())
+			return {};
+		// The last round may still change (open, an error noted); a view asks again from its count minus one.
+		return { rounds.begin() + static_cast<std::ptrdiff_t>(start), rounds.end() };
 	}
 
 	RunStatus FlowRun::Status() const
@@ -371,8 +402,14 @@ namespace redsquirrel
 
 	void FlowRun::Publish()
 	{
-		std::lock_guard<std::mutex> lock(mutex);
-		published = working;
+		// The open rounds' start values are the run thread's (and the checkpoint's); readers do not need a copy every step.
+		std::map<NodeId, std::map<std::string, std::string>> starts = std::move(working.roundStart);
+		working.roundStart.clear();
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			published = working;
+		}
+		working.roundStart = std::move(starts);
 	}
 
 	// Runs nodes until one waits, fails, the flow ends or the run is cancelled.
@@ -498,16 +535,24 @@ namespace redsquirrel
 							working.states[target] = NodeState::Idle;
 					}
 					if (route->loop != 0)
-						for (auto round = working.rounds.rbegin(); round != working.rounds.rend(); ++round)
+					{
+						std::lock_guard<std::mutex> lock(mutex);
+						for (auto round = rounds.rbegin(); round != rounds.rend(); ++round)
 							if (round->loop == route->loop)
 							{
 								round->error = (node->name.empty() ? node->Type() : node->name) + ": " + message;
 								break;
 							}
+					}
 					SetNodeState(nodeId, NodeState::Error, message + " (" + route->how + ")");
 					Log(LogLevel::Warning, node->name + ": " + message + " (" + route->how + ")");
 					Publish();
 					SaveCheckpoint();
+					if (pauseAfterStep.exchange(false, std::memory_order_acq_rel))
+					{
+						Finish(RunStatus::Paused, "Paused after " + (node->name.empty() ? node->Type() : node->name) + " failed (" + route->how + "); Continue carries on");
+						return;
+					}
 					continue;
 				}
 				--visits;   // trying again with Continue is not another pass
@@ -545,6 +590,13 @@ namespace redsquirrel
 				return;
 			}
 		}
+		NodeId parallel = 0;
+		if (const std::optional<std::string> open = OpenBranches(flow, working.values, &parallel))
+		{
+			SetNodeState(parallel, NodeState::Error, *open);
+			Finish(RunStatus::Paused, *open);
+			return;
+		}
 		Finish(RunStatus::Finished);
 	}
 
@@ -552,25 +604,29 @@ namespace redsquirrel
 	{
 		if (node.Rounds() <= 0)
 			return;
+		std::map<NodeId, std::map<std::string, std::string>>& starts = working.roundStart;
 		// The round that just ended: what it changed.
-		const auto started = roundStart.find(node.id);
-		if (started != roundStart.end())
+		const auto started = starts.find(node.id);
+		if (started != starts.end())
 		{
-			for (auto round = working.rounds.rbegin(); round != working.rounds.rend(); ++round)
+			std::vector<std::pair<std::string, std::string>> changed;
+			for (const auto& [key, value] : context.values)
+			{
+				if (key.empty() || key.front() == '_')
+					continue;
+				const auto before = started->second.find(key);
+				if (before == started->second.end() || before->second != value)
+					changed.push_back({ key, value.size() > 200 ? value.substr(0, 197) + "..." : value });
+			}
+			std::lock_guard<std::mutex> lock(mutex);
+			for (auto round = rounds.rbegin(); round != rounds.rend(); ++round)
 				if (round->loop == node.id && round->open)
 				{
 					round->open = false;
-					for (const auto& [key, value] : context.values)
-					{
-						if (key.empty() || key.front() == '_')
-							continue;
-						const auto before = started->second.find(key);
-						if (before == started->second.end() || before->second != value)
-							round->changed.push_back({ key, value.size() > 200 ? value.substr(0, 197) + "..." : value });
-					}
+					round->changed = std::move(changed);
 					break;
 				}
-			roundStart.erase(started);
+			starts.erase(node.id);
 		}
 		if (result.outputPin != kPin1 || result.state != NodeState::Done)
 			return;
@@ -584,10 +640,16 @@ namespace redsquirrel
 			if (item != context.values.end())
 				round.item = item->second;
 		}
-		if (working.rounds.size() >= RunSnapshot::kMostRounds)
-			working.rounds.erase(working.rounds.begin());
-		working.rounds.push_back(std::move(round));
-		roundStart[node.id] = context.values;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (rounds.size() >= RunSnapshot::kMostRounds)
+			{
+				rounds.erase(rounds.begin());
+				++roundsDropped;
+			}
+			rounds.push_back(std::move(round));
+		}
+		starts[node.id] = context.values;
 	}
 
 	void FlowRun::Finish(RunStatus status, const std::string& message)
