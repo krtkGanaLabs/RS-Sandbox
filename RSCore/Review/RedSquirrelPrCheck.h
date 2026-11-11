@@ -68,8 +68,22 @@ namespace redsquirrel
 		std::vector<std::string> notes;
 		std::string error;    // empty: read
 	};
-	// "base..head", "base...head", "base" (base..HEAD) or empty (the first of origin/HEAD, origin/main, origin/master, main,
-	// master that exists, ..HEAD).
+	// A branch head may be compared against: its name, where head left it (git merge-base) and how many commits head has since.
+	struct BaseCandidate
+	{
+		std::string name;        // "origin/main", "develop"
+		std::string mergeBase;   // full hash
+		int commits = 0;         // in mergeBase..head
+		std::string why;         // "upstream", "origin/HEAD", "main branch"
+	};
+	// The bases head can be checked against, in this order: the upstream of head's branch (unless it is the same branch on
+	// the server), origin/HEAD, then main, master and develop (on origin, then local). Only refs that exist, without repeats
+	// and without head's own branch.
+	std::vector<BaseCandidate> FindBaseCandidates(const std::filesystem::path& root, const std::string& head = "HEAD");
+	// The first candidate head has commits on top of, else the first one; empty when there is none.
+	std::string PickBase(const std::vector<BaseCandidate>& candidates);
+
+	// "base..head", "base...head", "base" (base..HEAD) or empty (PickBase of FindBaseCandidates, ..HEAD).
 	PrGitRange ReadGitRange(const std::filesystem::path& root, const std::string& range);
 	// The output of git log --format=%H%x1f%s%x1f%b%x1e.
 	std::vector<PrCommit> ParseGitLog(const std::string& text);

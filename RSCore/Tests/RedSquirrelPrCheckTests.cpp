@@ -232,6 +232,52 @@ TEST(PrCheck, GitGivesTheCommitsTheDiffAndTheBranch)
 	std::filesystem::remove_all(repo);
 }
 
+TEST(PrCheck, TheBaseIsTheUpstreamOriginHeadOrAMainBranch)
+{
+	const std::filesystem::path server = TestRepo();
+	Git(server, { "init", "-q", "-b", "main" });
+	Git(server, { "config", "user.name", "Example" });
+	Git(server, { "config", "user.email", "example@example.invalid" });
+	std::ofstream(server / "src" / "a.cpp", std::ios::binary) << "int a = 1;\n";
+	Git(server, { "add", "." });
+	Git(server, { "commit", "-q", "-m", "chore(repo): start" });
+	Git(server, { "branch", "develop" });
+	const std::filesystem::path clone = server.parent_path() / "rs_prcheck_clone";
+	std::filesystem::remove_all(clone);
+	Git(server.parent_path(), { "clone", "-q", server.string(), clone.string() });
+	Git(clone, { "config", "user.name", "Example" });
+	Git(clone, { "config", "user.email", "example@example.invalid" });
+	Git(clone, { "checkout", "-q", "-b", "feature/x", "--track", "origin/develop" });
+	std::ofstream(clone / "src" / "a.cpp", std::ios::binary | std::ios::app) << "int b = 2;\n";
+	Git(clone, { "commit", "-q", "-am", "feat(a): add b" });
+
+	const std::vector<BaseCandidate> bases = FindBaseCandidates(clone);
+	ASSERT_GE(bases.size(), 3u);
+	EXPECT_EQ(bases[0].name, "origin/develop");   // the upstream comes first
+	EXPECT_EQ(bases[0].why, "upstream");
+	EXPECT_EQ(bases[0].commits, 1);
+	EXPECT_EQ(bases[1].name, "origin/main");      // then origin/HEAD
+	EXPECT_EQ(PickBase(bases), "origin/develop");
+	EXPECT_EQ(ReadGitRange(clone, "").base, "origin/develop");
+
+	// The branch pushed to its own name on the server is not a base.
+	Git(clone, { "push", "-q", "-u", "origin", "feature/x" });
+	EXPECT_EQ(FindBaseCandidates(clone)[0].name, "origin/main");
+
+	// No main branch at all: a friendly problem, not a request to type a range.
+	const std::filesystem::path lonely = TestRepo();
+	Git(lonely, { "init", "-q", "-b", "trunk" });
+	Git(lonely, { "config", "user.name", "Example" });
+	Git(lonely, { "config", "user.email", "example@example.invalid" });
+	std::ofstream(lonely / "src" / "a.cpp", std::ios::binary) << "int a = 1;\n";
+	Git(lonely, { "add", "." });
+	Git(lonely, { "commit", "-q", "-m", "chore(repo): start" });
+	EXPECT_TRUE(FindBaseCandidates(lonely).empty());
+	EXPECT_NE(ReadGitRange(lonely, "").error.find("pick a base branch"), std::string::npos);
+	std::filesystem::remove_all(lonely);
+	std::filesystem::remove_all(clone);
+}
+
 TEST(PrCheck, TheCommandLineTakesDashC)
 {
 	const CliOptions options = ParseCommandLine({ "-C", "/work/example", "prcheck", "main..HEAD" });

@@ -536,6 +536,61 @@ namespace redsquirrel
 		}
 	}
 
+	std::vector<BaseCandidate> FindBaseCandidates(const std::filesystem::path& root, const std::string& head)
+	{
+		std::vector<BaseCandidate> candidates;
+		if (!IsSafeRef(head))
+			return candidates;
+		bool ok = false;
+		const std::string branch = Trimmed(Git(root, { "rev-parse", "--abbrev-ref", head }, ok));
+		const std::string headCommit = Trimmed(Git(root, { "rev-parse", "--verify", "--quiet", head + "^{commit}" }, ok));
+		if (!ok)
+			return candidates;
+		std::vector<std::pair<std::string, std::string>> names;   // name, why
+		if (!branch.empty() && branch != "HEAD")
+		{
+			const std::string upstream = Trimmed(Git(root, { "rev-parse", "--abbrev-ref", "--symbolic-full-name", branch + "@{upstream}" }, ok));
+			const std::size_t slash = upstream.find('/');
+			// The same branch on the server is where it was pushed, not what it started from.
+			if (ok && !upstream.empty() && (slash == std::string::npos || upstream.substr(slash + 1) != branch))
+				names.push_back({ upstream, "upstream" });
+		}
+		const std::string originHead = Trimmed(Git(root, { "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD" }, ok));
+		if (ok && !originHead.empty())
+			names.push_back({ originHead, "origin/HEAD" });
+		for (const char* main : { "main", "master", "develop" })
+		{
+			names.push_back({ std::string("origin/") + main, "main branch" });
+			names.push_back({ main, "main branch" });
+		}
+		for (const auto& [name, why] : names)
+		{
+			if (name == branch || !IsSafeRef(name) || std::any_of(candidates.begin(), candidates.end(), [&name](const BaseCandidate& known) { return known.name == name; }))
+				continue;
+			if (!RefExists(root, name))
+				continue;
+			const std::string mergeBase = Trimmed(Git(root, { "merge-base", name, headCommit }, ok));
+			if (!ok || mergeBase.empty())
+				continue;
+			const std::string count = Trimmed(Git(root, { "rev-list", "--count", mergeBase + ".." + headCommit, "--" }, ok));
+			BaseCandidate candidate;
+			candidate.name = name;
+			candidate.mergeBase = mergeBase;
+			candidate.commits = ok ? std::atoi(count.c_str()) : 0;
+			candidate.why = why;
+			candidates.push_back(candidate);
+		}
+		return candidates;
+	}
+
+	std::string PickBase(const std::vector<BaseCandidate>& candidates)
+	{
+		for (const BaseCandidate& candidate : candidates)
+			if (candidate.commits > 0)
+				return candidate.name;
+		return (candidates.empty() ? std::string() : candidates.front().name);
+	}
+
 	PrGitRange ReadGitRange(const std::filesystem::path& root, const std::string& range)
 	{
 		PrGitRange result;
@@ -554,16 +609,11 @@ namespace redsquirrel
 			if (result.head.empty())
 				result.head = "HEAD";
 		}
-		if (result.base.empty())
-			for (const char* candidate : { "origin/HEAD", "origin/main", "origin/master", "main", "master" })
-				if (RefExists(root, candidate))
-				{
-					result.base = candidate;
-					break;
-				}
+		if (result.base.empty() && IsSafeRef(result.head))
+			result.base = PickBase(FindBaseCandidates(root, result.head));
 		if (result.base.empty())
 		{
-			result.error = "No base branch found; give the range as base..head";
+			result.error = "No main branch to compare with (tried the upstream, origin/HEAD, main, master and develop): pick a base branch";
 			return result;
 		}
 		if (!IsSafeRef(result.base) || !IsSafeRef(result.head))
