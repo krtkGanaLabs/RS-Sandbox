@@ -1069,6 +1069,9 @@ namespace redsquirrel
 		}
 		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
 		RefreshSessions();
+		// Every frame, drawn or not: a chat or a flow run started now is kept under the session in front.
+		chat.SetSession(sessions.Active().name, sessions.Active().detail, sessions.Active().id);
+		flowEditor.SetSessionId(sessions.Active().id);
 		DrawPlaceRail();    // first: the rail takes the full height, the header starts right of it
 		DrawHeaderBar();
 #ifdef IMGUI_HAS_DOCK
@@ -1356,8 +1359,9 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::FollowChatSession()
 	{
 		const std::string from = GUI_RedSquirrelSessions::ChatSession(chat.ConversationId());
-		if (!from.empty() && from != sessions.Active().id && sessions.Known(from))
-			sessions.Activate(from);
+		if (from.empty() || from == sessions.Active().id)
+			return;
+		sessions.Activate(sessions.Known(from) ? from : std::string("global"));   // a session that is gone: its chats are Global's
 	}
 
 	// The Global page's "Open in !1174": switch the session, then show the same page in its tab group.

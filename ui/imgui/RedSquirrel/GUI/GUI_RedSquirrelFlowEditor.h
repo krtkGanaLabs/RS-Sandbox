@@ -22,6 +22,7 @@ namespace redsquirrel
 		explicit GUI_RedSquirrelFlowEditor(RedSquirrelCoreSession& session) : session(session) {}
 
 		void Draw(const RedSquirrelTheme& theme, bool* open);
+		void SetSessionId(const std::string& id) { sessionId = id; }   // a run's chat is kept under the active session
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; overlay = false; }   // the reader's place: Flows is a page, not a window on top
 		// Or a page over a given area (connected: the chat and the reader together, so the canvas has room).
 		// The branches the Run box offers when a flow asks for one (Start: Asks for branch), newest first.
@@ -80,6 +81,7 @@ namespace redsquirrel
 		RedSquirrelCoreSession& session;
 		std::unique_ptr<FlowGraph> flow;
 		std::string openName;
+		std::string sessionId = "global";
 		bool dirty = false;
 		bool openNeedsModel = true;   // the open flow has a model step
 		std::string runInput;

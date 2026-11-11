@@ -1418,15 +1418,15 @@ namespace redsquirrel
 			return (changes.files.count(base.substr(5)) > 0);
 		if (base.rfind("symbol:", 0) != 0)
 			return false;
-		// A symbol by its qualified or short name; a class counts when one of its methods changed.
+		// A qualified name matches exactly (a class also when one of its methods changed); only a page keyed by a short name
+		// matches a changed method's last part, so a common name (Run, Update) is not "changed" for every class.
 		const std::string name = base.substr(7);
+		const bool qualified = name.find("::") != std::string::npos;
 		for (const std::string& function : changes.functions)
 		{
 			if (function == name || function.rfind(name + "::", 0) == 0)
 				return true;
-			if (function.size() > name.size() + 2 && function.compare(function.size() - name.size() - 2, std::string::npos, "::" + name) == 0)
-				return true;
-			if (name.size() > function.size() + 2 && name.compare(name.size() - function.size() - 2, std::string::npos, "::" + function) == 0)
+			if (!qualified && function.size() > name.size() + 2 && function.compare(function.size() - name.size() - 2, std::string::npos, "::" + name) == 0)
 				return true;
 		}
 		return false;

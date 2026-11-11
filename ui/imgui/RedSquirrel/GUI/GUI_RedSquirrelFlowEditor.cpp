@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelFlowEditor.h"
+#include "GUI_RedSquirrelSessions.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -1338,6 +1339,7 @@ namespace redsquirrel
 		ResetRun();
 		const std::string input = RunInputText();
 		const std::string conversation = session.Conversations().Create(session.RepositoryId(), openName + ": " + input).id;
+		GUI_RedSquirrelSessions::RememberChat(conversation, sessionId);
 		if (session.Chat().Send(conversation, openName, input) != SendOutcome::Started)
 			return "Could not start this flow.";
 		chatRun = conversation;
