@@ -116,6 +116,7 @@ namespace redsquirrel
 		std::vector<NodeLink> connections;   // outgoing, kept on the source node as in APACE
 		std::vector<NodeProperty> properties;
 		int maxVisits = 3;                     // how often one run may pass through, so loops end
+		std::string dslStep;                   // the one-line step it was made from ("ts.query:perf"); empty when drawn by hand
 
 		NodeProperty* Property(const std::string& key);
 		const NodeProperty* Property(const std::string& key) const;

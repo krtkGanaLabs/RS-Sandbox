@@ -1,7 +1,11 @@
 #include "RedSquirrelPrNodes.h"
 
+#include <cctype>
+
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelGuidelines.h"
+#include "RedSquirrelPaths.h"
+#include "RedSquirrelUserData.h"
 
 namespace redsquirrel
 {
@@ -27,6 +31,7 @@ namespace redsquirrel
 	void RegisterPrNodes(FlowRegistry& registry)
 	{
 		registry.Register<NodeGatherContext>("PR/GatherContext");
+		registry.Register<NodePostComment>("ADO/PostComment");
 	}
 
 	NodeGatherContext::NodeGatherContext()
@@ -76,6 +81,52 @@ namespace redsquirrel
 		if (Text("flow").empty())
 			problems.push_back("no PR flow named");
 		return problems;
+	}
+
+	std::filesystem::path OutboxFile(const std::filesystem::path& repoRoot, const std::string& branch, const std::string& kind)
+	{
+		std::string safe;
+		for (const char letter : branch.empty() ? std::string("current") : branch)
+			safe.push_back(std::isalnum(static_cast<unsigned char>(letter)) || letter == '-' || letter == '_' ? letter : '-');
+		return (repoRoot / ".redsquirrel" / "outbox" / ("pr-" + safe + "-" + kind + ".md"));
+	}
+
+	NodePostComment::NodePostComment()
+	{
+		AddProperty({ "kind", "Posts", PropertyKind::Choice, "comment", { "comment", "reply", "description" }, "A new comment, replies to the threads, or the description" });
+		AddProperty({ "text", "Text", PropertyKind::MultilineText, "{{answer}}", {}, "Markdown; {{name}} is replaced by that value" });
+		AddProperty({ "branch", "Branch", PropertyKind::Text, "{{question}}", {}, "Whose pull request; {{name}} is replaced by that value" });
+		AddProperty({ "output", "Writes", PropertyKind::Text, "posted", {}, "Gets the outbox file" });
+	}
+
+	NodeResult NodePostComment::Execute(FlowContext& context)
+	{
+		const auto approved = context.values.find(kApprovedValue);
+		if (approved == context.values.end() || approved->second != "yes")
+			return "A pull request comment goes out only after a person approved it; put an Approval before this step";
+		const std::string text = FillValues(Text("text"), context.values);
+		if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+			return "Nothing to post: the text is empty";
+		std::string where = "the run's values";
+		if (context.services != nullptr && !context.services->root.empty())
+		{
+			const std::filesystem::path file = OutboxFile(context.services->root, FillValues(Text("branch"), context.values), Text("kind"));
+			std::string error;
+			if (!WriteFileAtomic(file, text, error, false))
+				return ("The outbox file could not be written: " + error);
+			where = ToUtf8(file);
+		}
+		if (context.services != nullptr && context.services->onShow)
+			context.services->onShow(id, "To post: " + Text("kind"), text, {});
+		context.values[Text("output")] = where;
+		return { NodeState::Done, kPin1, "In the outbox: " + where };
+	}
+
+	std::vector<std::string> NodePostComment::Problems() const
+	{
+		if (Text("text").find_first_not_of(" \t\r\n") == std::string::npos)
+			return { "nothing to post" };
+		return {};
 	}
 
 	const FlowRegistry& PrFlowRegistry()

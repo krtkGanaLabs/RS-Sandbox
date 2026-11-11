@@ -45,6 +45,8 @@ namespace redsquirrel
 		std::string name;
 		std::string description;
 		std::string section;   // where the flow picker files it: "Git, read only", "Search", ...; empty: the team's or yours
+		std::vector<std::string> tags;   // for finding a flow in the library: "pr", "offline", "small", ...
+		std::string stage;               // "beta" for a preset still being tried out; empty for a finished flow
 
 	private:
 		const FlowRegistry& registry;

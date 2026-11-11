@@ -86,6 +86,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelBenchNodes.cpp
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
+    Agent/RedSquirrelFlowLint.cpp
     Agent/RedSquirrelTestFlows.cpp
     Agent/RedSquirrelTools.cpp
     Chat/RedSquirrelChatService.cpp
@@ -93,6 +94,7 @@ add_library(RSCore STATIC
     Chat/RedSquirrelPromptContexts.cpp
     Cli/RedSquirrelCliArguments.cpp
     Cli/RedSquirrelCliChat.cpp
+    Cli/RedSquirrelCliFlows.cpp
     Cli/RedSquirrelEval.cpp
     Cli/RedSquirrelHostSetup.cpp
     Cli/RedSquirrelMcpServer.cpp
@@ -171,6 +173,7 @@ add_library(RSCore STATIC
     Storage/RedSquirrelSymbolStore.cpp
     Storage/RedSquirrelWorkingSetStore.cpp
     Flow/RedSquirrelFlowControl.cpp
+    Flow/RedSquirrelFlowDsl.cpp
     Flow/RedSquirrelFlowGraph.cpp
     Flow/RedSquirrelFlowNode.cpp
     Flow/RedSquirrelFlowRegistry.cpp
@@ -315,6 +318,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelPrContextTests.cpp
         Tests/RedSquirrelFlowDebugTests.cpp
         Tests/RedSquirrelFlowLoopTests.cpp
+        Tests/RedSquirrelFlowDslTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelHumanNodesTests.cpp

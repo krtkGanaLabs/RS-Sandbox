@@ -268,6 +268,7 @@ namespace redsquirrel
 		AddProperty({ "command", "Command", PropertyKind::Text, "search_symbols", {}, "A RedSquirrel command name (rs commands lists them)" });
 		AddProperty({ "arguments", "Arguments", PropertyKind::MultilineText, R"({ "query": "{{question}}" })", {}, "JSON; {{name}} is replaced by that value" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "commandResult", {}, "The value that gets the result, or the error" });
+		AddProperty({ "dataTo", "Data goes to", PropertyKind::Text, "", {}, "Optional: a value that gets the result's data as JSON (lists for a ForEach)" });
 	}
 
 	bool IsSuiteStepOnly(const std::string& name)
@@ -307,6 +308,8 @@ namespace redsquirrel
 			return { NodeState::DoneAlt, kPin2, result.error, true };
 		}
 		context.values[Text("output")] = result.text.empty() ? result.data.dump() : result.text;
+		if (!Text("dataTo").empty())
+			context.values[Text("dataTo")] = result.data.is_null() ? std::string("{}") : result.data.dump();
 		return { NodeState::Done, kPin1 };
 	}
 

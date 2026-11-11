@@ -98,6 +98,15 @@ namespace redsquirrel
 		AddText(document, element, "description", flow.description);
 		if (!flow.section.empty())
 			AddText(document, element, "section", flow.section);
+		if (!flow.stage.empty())
+			AddText(document, element, "stage", flow.stage);
+		if (!flow.tags.empty())
+		{
+			XMLElement* tags = document.NewElement("tags");
+			element->InsertEndChild(tags);
+			for (const std::string& tag : flow.tags)
+				AddText(document, tags, "item", tag);
+		}
 		XMLElement* nodes = document.NewElement("nodes");
 		element->InsertEndChild(nodes);
 		for (const auto& node : flow.Nodes())
@@ -108,6 +117,8 @@ namespace redsquirrel
 			AddText(document, item, "id", std::to_string(node->id));
 			AddText(document, item, "name", node->name);
 			AddText(document, item, "maxVisits", std::to_string(node->maxVisits));
+			if (!node->dslStep.empty())
+				AddText(document, item, "dsl", node->dslStep);
 			XMLElement* connections = document.NewElement("connections");
 			item->InsertEndChild(connections);
 			for (const NodeLink& connection : node->connections)
@@ -157,6 +168,11 @@ namespace redsquirrel
 		flow->name = TextOf(element, "name");
 		flow->description = TextOf(element, "description");
 		flow->section = TextOf(element, "section");
+		flow->stage = TextOf(element, "stage");
+		if (const XMLElement* tags = element->FirstChildElement("tags"))
+			for (const XMLElement* tag = tags->FirstChildElement("item"); tag; tag = tag->NextSiblingElement("item"))
+				if (tag->GetText())
+					flow->tags.push_back(tag->GetText());
 		const XMLElement* nodes = element->FirstChildElement("nodes");
 		for (const XMLElement* item = nodes ? nodes->FirstChildElement("item") : nullptr; item; item = item->NextSiblingElement("item"))
 		{
@@ -182,6 +198,7 @@ namespace redsquirrel
 				}
 			}
 			node->name = TextOf(item, "name");
+			node->dslStep = TextOf(item, "dsl");
 			if (const std::string visits = TextOf(item, "maxVisits"); !visits.empty())
 				node->maxVisits = static_cast<int>(NumberOf(visits));
 			float x = 0.0f;

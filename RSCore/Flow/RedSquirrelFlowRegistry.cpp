@@ -1,6 +1,7 @@
 #include "RedSquirrelFlowRegistry.h"
 
 #include "RedSquirrelFlowControl.h"
+#include "RedSquirrelFlowDsl.h"
 #include "RedSquirrelLogicNodes.h"
 
 namespace redsquirrel
@@ -14,6 +15,7 @@ namespace redsquirrel
 		Register<NodeValue>("Flow/Value");
 		RegisterLogicNodes(*this);
 		RegisterControlNodes(*this);
+		Register<NodePlaceholder>("Flow/Placeholder", false);   // made by an import for a step it does not know
 	}
 
 	std::unique_ptr<FlowNode> FlowRegistry::Create(const std::string& type) const
