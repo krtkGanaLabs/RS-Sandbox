@@ -1,5 +1,8 @@
 #include "RedSquirrelAgentNodes.h"
 
+#include "RedSquirrelBenchNodes.h"
+#include "RedSquirrelHumanNodes.h"
+
 #include "RedSquirrelModelNodes.h"
 
 #include <algorithm>
@@ -281,5 +284,9 @@ namespace redsquirrel
 		registry.Register<NodeTool>("Agent/Tool");
 		registry.Register<NodeSubflow>("Flow/Subflow");
 		RegisterModelNodes(registry);
+		RegisterHumanNodes(registry);
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		RegisterBenchNodes(registry);
+#endif
 	}
 }

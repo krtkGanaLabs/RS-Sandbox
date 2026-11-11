@@ -162,6 +162,25 @@ namespace redsquirrel
 		return Holds(Lookup(values, name), op, FillValues(right, values), tolerance, why);
 	}
 
+	bool CompareValues(const std::string* value, const std::string& op, const std::string& expected, double tolerance, std::string& why)
+	{
+		return Holds(value, op, expected, std::fabs(tolerance), why);
+	}
+
+	const std::vector<std::string>& ConditionOperators()
+	{
+		return kOperators;
+	}
+
+	std::string ConditionSyntaxHelp()
+	{
+		return "A condition is one line: <value> <operator> <text>. <value> is the name of a value in the run (question, plan, tests, ...); "
+			"<text> may hold {{name}}, replaced by that value, and may be in quotes. Operators: == != < <= > >= (as numbers when both sides are "
+			"numbers, within the node's tolerance, else as text), contains, !contains, startswith, endswith, matches (a regular expression), "
+			"and exists / empty, which need no text. Examples: tests == passed;  axisX >= 12.5;  log contains \"finished\";  note exists. "
+			"And/Or take one condition per line.";
+	}
+
 	void RegisterLogicNodes(FlowRegistry& registry)
 	{
 		registry.Register<NodeCompare>("Logic/Compare");

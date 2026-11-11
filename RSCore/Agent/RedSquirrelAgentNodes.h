@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
@@ -15,6 +16,12 @@
 
 namespace redsquirrel
 {
+	struct BenchSession;   // the APACE link and the programs a run started (RedSquirrelBenchNodes.cpp)
+
+	// True for a caller that is an AI (an agent node, an MCP host): it may run a flow, but not answer a person's question
+	// or reach the machine.
+	bool CallerIsAi(const CommandCaller& caller);
+
 	// Models and tools for the agent nodes of a run. The callbacks are called on the run's thread:
 	// the UI queues what it shows and never draws from them.
 	struct AgentServices
@@ -32,6 +39,12 @@ namespace redsquirrel
 		const CommandRegistry* commands = nullptr;
 		CommandCaller caller = {};
 		std::filesystem::path root = {};   // the repository, for Script nodes
+		// TestBench's data folder (<data>/TestBench: suites, approvals.json, bench.json, runs/) for the Test and APACE nodes.
+		std::filesystem::path testData = {};
+		// A card from a Human/Show node: title, markdown, and a picture's path (either may be empty). Called on the run's thread.
+		std::function<void(NodeId node, const std::string& title, const std::string& markdown, const std::string& image)> onShow;
+		// The APACE link and what the run started; made by the first Test or APACE node and kept for the run.
+		std::shared_ptr<BenchSession> bench;
 		// A fresh copy of a flow by name, for Subflow nodes; empty for an unknown name.
 		std::function<std::unique_ptr<FlowGraph>(const std::string& name)> loadFlow;
 

@@ -147,6 +147,8 @@ namespace redsquirrel
 		{
 			if (node->Type() == "NodeTool" && changes(node->Text("tool")))
 				changingSteps.insert(node->id);
+			if (node->Type() == "NodeProcess" || node->Type() == "NodeAppStart")   // they start programs and move the machine (simulated or on the bench)
+				changingSteps.insert(node->id);
 			if (node->Type() != "NodeSubflow" || node->Text("flow").empty())
 				continue;
 			const std::string inner = node->Text("flow");

@@ -101,6 +101,13 @@ namespace redsquirrel
 		}
 	}
 
+	std::shared_ptr<testbench::TestSuite> FindTestSuite(const TestSources& sources, const std::string& name)
+	{
+		const std::vector<FoundSuite> suites = AllSuites(sources);
+		const FoundSuite* found = Find(suites, name);
+		return (found == nullptr ? nullptr : std::make_shared<testbench::TestSuite>(found->suite));
+	}
+
 	fs::path TestDataFolder(const fs::path& dataFolder)
 	{
 		return (dataFolder / "TestBench");

@@ -82,6 +82,8 @@ add_library(RSCore STATIC
     Ado/RedSquirrelAdoWebView2.cpp
     Agent/RedSquirrelAgentNodes.cpp
     Agent/RedSquirrelModelNodes.cpp
+    Agent/RedSquirrelHumanNodes.cpp
+    Agent/RedSquirrelBenchNodes.cpp
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
     Agent/RedSquirrelTestFlows.cpp
@@ -225,7 +227,7 @@ if(REDSQUIRREL_WITH_TESTBENCH AND EXISTS "${REDSQUIRREL_TESTBENCH_DIR}/CMakeList
     target_sources(RSCore PRIVATE Command/RedSquirrelTestCommands.cpp)
     target_link_libraries(RSCore PUBLIC TestBench)
     target_compile_definitions(RSCore PUBLIC REDSQUIRREL_WITH_TESTBENCH=1)
-    set(REDSQUIRREL_TESTBENCH_TESTS Tests/RedSquirrelTestCommandsTests.cpp)
+    set(REDSQUIRREL_TESTBENCH_TESTS Tests/RedSquirrelTestCommandsTests.cpp Tests/RedSquirrelBenchNodesTests.cpp)
     message(STATUS "RSCore: TestBench test commands from beta/TestBench")
 endif()
 if(NOT WIN32)
@@ -301,6 +303,8 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelPrContextTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
+        Tests/RedSquirrelHumanNodesTests.cpp
+        Tests/RedSquirrelFlowDraftTests.cpp
         Tests/RedSquirrelNotesTests.cpp
         Tests/RedSquirrelHtmlPageTests.cpp
         Tests/RedSquirrelFileKindsTests.cpp
@@ -320,6 +324,10 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelUserDataTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
+    if(TARGET fake_apace)
+        add_dependencies(RSCoreTests fake_apace)   # the flow nodes' tests start the stand-in hook
+        target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FAKE_APACE="$<TARGET_FILE:fake_apace>")
+    endif()
     # Test repositories with known answers (Tests/Fixtures), read from the source tree.
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures")
     # docs/schema is written from the built-in schemas by a test, so the copies in the repository never drift.

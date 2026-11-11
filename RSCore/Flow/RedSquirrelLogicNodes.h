@@ -23,6 +23,13 @@ namespace redsquirrel
 	// False with why when the line cannot be read.
 	bool EvaluateCondition(const std::string& line, const std::map<std::string, std::string>& values, double tolerance, std::string& why);
 
+	// The same comparison with the value and the expected text given apart (Test/Assert uses it). `value` is null when the
+	// value is not set. The operators are the ones above.
+	bool CompareValues(const std::string* value, const std::string& op, const std::string& expected, double tolerance, std::string& why);
+	const std::vector<std::string>& ConditionOperators();
+	// The condition syntax in words, for a model or an agent that writes flows.
+	std::string ConditionSyntaxHelp();
+
 	void RegisterLogicNodes(FlowRegistry& registry);
 
 	// Follows Yes when one condition holds, else No.
