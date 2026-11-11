@@ -61,6 +61,8 @@ namespace redsquirrel
 		root = folder;
 		flowsLoaded = false;
 		requestedKey.clear();
+		guideRules = DefaultRules();   // the new repository's cards are read at the next Draw
+		guideWatch.Reset();
 	}
 
 	void GUI_RedSquirrelPrStudio::LoadFlows()
@@ -277,11 +279,8 @@ namespace redsquirrel
 	// Which guideline cards the packet's Guidelines card takes: a chip per tag of the team's cards, none picked for all.
 	void GUI_RedSquirrelPrStudio::DrawGuidelineTags(const RedSquirrelTheme& theme)
 	{
-		if (ImGui::GetTime() - guideRulesAt > 3.0)
-		{
-			guideRules = root.empty() ? DefaultRules() : LoadRules(root, UserDataFolder());
-			guideRulesAt = ImGui::GetTime();
-		}
+		if (!root.empty() && guideWatch.Changed(root))
+			guideRules = LoadRules(root, UserDataFolder());
 		const std::vector<std::string> tags = GuidelineTags(guideRules);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextDisabled("Guideline tags");

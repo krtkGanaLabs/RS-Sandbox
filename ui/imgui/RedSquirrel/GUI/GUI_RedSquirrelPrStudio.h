@@ -7,6 +7,7 @@
 
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelPrContext.h"
+#include "GUI_RedSquirrelCitation.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTheme.h"
 
@@ -51,8 +52,8 @@ namespace redsquirrel
 		void Deliver(const std::string& branch, int prId, bool promptFile, bool contextFile);
 		void DrawFlowPicker(const RedSquirrelTheme& theme);
 		void DrawGuidelineTags(const RedSquirrelTheme& theme);
-		RuleSet guideRules;          // for the tags of the team's guideline cards, read again every few seconds
-		double guideRulesAt = -100.0;
+		RuleSet guideRules;          // for the tags of the team's guideline cards, read again when a rules file changed
+		RulesFileWatch guideWatch;   // the rules are read again only when a rules file changed
 		void DrawCards(const RedSquirrelTheme& theme);
 		void DrawDeliver(const RedSquirrelTheme& theme, const std::string& branch, int prId);
 
