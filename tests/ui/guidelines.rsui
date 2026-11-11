@@ -1,0 +1,58 @@
+# Team guidelines as checks, on the invented repository of tests/ui/guidelines_repo.sh (example-axis): rule sources on the
+# static findings and on the code rail, the PR & commit tab with its export, PR hygiene and the guideline checklist beside
+# My PRs › Checks, and the guideline tags of the packet. Offline: git and the files only, nothing is sent.
+#   bash tests/ui/guidelines_repo.sh <folder>/example-axis, index it with rs, then
+#   RedSquirrelApp.exe --script tests\ui\guidelines.rsui --shots out\ui-shots-guidelines
+timeout 90
+wait 2
+
+# Tests › Static: each finding names the team document its rule comes from; the rule list shows the kinds.
+click "Tests"
+click "Static"
+click "Run the checks"
+wait 2
+expect text "strcpy is not to be used here"
+expect item "Example style guide"
+screenshot "01-static-sources"
+
+# Tests › PR & commit: the pull request rules on the branch's commits, then a Markdown export under Reports.
+click "PR & commit"
+expect item "Check the commits"
+click "Check the commits"
+wait 2
+expect text "does not follow the commit format"
+expect item "Example process page"
+screenshot "02-pr-commit"
+click "Markdown"
+expect text "Saved"
+
+# PR › My PRs › Checks: the code findings, the PR hygiene stack and the guideline checklist beside them.
+click "PR"
+click "My PRs"
+expect item "Packet"
+click "Checks"
+expect item "Run checks"
+click "Run checks"
+wait 2
+expect text "PR hygiene"
+expect text "G-NAM-01  Names say what they hold"
+expect text "0 ok"
+click "Ok"
+expect text "1 ok"
+screenshot "03-hygiene-checklist"
+
+# The packet: the Guidelines card takes the cards of the picked tags; the copy has the naming card.
+click "Packet"
+expect item "naming"
+click "naming"
+wait 2
+screenshot "04-packet-tags"
+click "Clipboard"
+expect clipboard "G-NAM-01 Names say what they hold"
+
+# Back in Tests › Static, a finding opened in Code: the context rail cites the rule's source under it.
+click "Tests"
+click "Static"
+click "src/Axis.cpp:11"
+wait 2
+screenshot "05-code-rail"
