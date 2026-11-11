@@ -14,6 +14,7 @@
 #include "RedSquirrelGraphQueries.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
+#include "RedSquirrelUtf8.h"
 #include <chrono>
 #include <sstream>
 
@@ -267,23 +268,30 @@ namespace redsquirrel
 		}
 
 		// The newest commits (of a folder, when given): how many lately, per week, the files changed most and the last few.
-		AtlasHistory ReadHistory(const std::filesystem::path& root, const std::string& folder, std::map<std::string, int>* moduleChanges = nullptr)
+		// One git log pass: each commit's hash, time, subject and files. Paths come back unquoted (core.quotepath off),
+		// so a folder with non-ASCII letters keeps its module.
+		struct LoggedCommit
 		{
-			AtlasHistory history;
-			std::vector<std::string> arguments = { "log", "-n", std::to_string(kAtlasHistoryCommits), "--name-only", "--format=%x1e%h%x1f%ct%x1f%s" };
+			AtlasCommit commit;
+			long long seconds = 0;
+			std::vector<std::string> files;
+		};
+		std::vector<LoggedCommit> GitLog(const std::filesystem::path& root, const std::string& folder, std::vector<std::string> limits)
+		{
+			std::vector<std::string> arguments = { "-c", "core.quotepath=false", "log" };
+			arguments.insert(arguments.end(), limits.begin(), limits.end());
+			arguments.push_back("--name-only");
+			arguments.push_back("--format=%x1e%h%x1f%ct%x1f%s");
 			if (!folder.empty() && folder != ".")
 			{
 				arguments.push_back("--");
 				arguments.push_back(folder);
 			}
+			std::vector<LoggedCommit> logged;
 			const ProcessResult log = RunProcess("git", arguments, root, {}, std::chrono::seconds(10));
 			if (!log.Succeeded())
-				return history;
+				return logged;
 			const auto now = std::chrono::system_clock::now();
-			const long long nowSeconds = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
-			constexpr long long kWeek = 7LL * 24 * 3600;
-			history.weekly.assign(8, 0);
-			std::map<std::string, int> changes;
 			std::istringstream records(log.output);
 			for (std::string record; std::getline(records, record, '\x1e');)
 			{
@@ -295,37 +303,58 @@ namespace redsquirrel
 				const std::size_t second = first == std::string::npos ? std::string::npos : head.find('\x1f', first + 1);
 				if (second == std::string::npos)
 					continue;
-				AtlasCommit commit;
-				commit.hash = head.substr(0, first);
-				const long long seconds = std::atoll(head.substr(first + 1, second - first - 1).c_str());
-				commit.subject = head.substr(second + 1);
-				if (!commit.subject.empty() && commit.subject.back() == '\r')
-					commit.subject.pop_back();
-				commit.when = Ago(std::chrono::system_clock::time_point(std::chrono::seconds(seconds)), now);
-				std::set<std::string> touchedModules;
+				LoggedCommit entry;
+				entry.commit.hash = head.substr(0, first);
+				entry.seconds = std::atoll(head.substr(first + 1, second - first - 1).c_str());
+				entry.commit.subject = ValidUtf8(head.substr(second + 1));
+				if (!entry.commit.subject.empty() && entry.commit.subject.back() == '\r')
+					entry.commit.subject.pop_back();
+				entry.commit.when = Ago(std::chrono::system_clock::time_point(std::chrono::seconds(entry.seconds)), now);
 				for (std::string line; std::getline(lines, line);)
 				{
 					if (!line.empty() && line.back() == '\r')
 						line.pop_back();
 					if (!line.empty())
-					{
-						++changes[line];
-						touchedModules.insert(AtlasModuleOf(line));
-						commit.files.push_back(line);
-					}
+						entry.files.push_back(ValidUtf8(line));
+				}
+				entry.commit.filesTotal = static_cast<int>(entry.files.size());
+				entry.commit.files.assign(entry.files.begin(), entry.files.begin() + (std::min)(entry.files.size(), std::size_t(kAtlasCommitFiles)));
+				logged.push_back(std::move(entry));
+			}
+			return logged;
+		}
+
+		// The last eight weeks (counts, the weekly line, the files and modules changed most) and the newest commits.
+		AtlasHistory ReadHistory(const std::filesystem::path& root, const std::string& folder, std::map<std::string, int>* moduleChanges = nullptr)
+		{
+			AtlasHistory history;
+			const long long nowSeconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+			constexpr long long kWeek = 7LL * 24 * 3600;
+			history.weekly.assign(8, 0);
+			const std::vector<LoggedCommit> weeks = GitLog(root, folder, { "--since=8.weeks", "-n", std::to_string(kAtlasHistoryCommits) });
+			history.capped = static_cast<int>(weeks.size()) >= kAtlasHistoryCommits;
+			std::map<std::string, int> changes;
+			for (const LoggedCommit& entry : weeks)
+			{
+				std::set<std::string> touchedModules;
+				for (const std::string& file : entry.files)
+				{
+					++changes[file];
+					touchedModules.insert(AtlasModuleOf(file));
 				}
 				if (moduleChanges != nullptr)
 					for (const std::string& module : touchedModules)
 						++(*moduleChanges)[module];
 				++history.commits;
-				const long long age = nowSeconds - seconds;
+				const long long age = nowSeconds - entry.seconds;
 				if (age <= 30LL * 24 * 3600)
 					++history.lastThirtyDays;
 				if (age >= 0 && age < 8 * kWeek)
 					++history.weekly[static_cast<std::size_t>(7 - age / kWeek)];
-				if (history.recent.size() < 6)
-					history.recent.push_back(std::move(commit));
 			}
+			// The newest commits, however old: a quiet repository still shows what changed last.
+			for (LoggedCommit& entry : GitLog(root, folder, { "-n", "6" }))
+				history.recent.push_back(std::move(entry.commit));
 			std::vector<std::pair<int, std::string>> often;
 			for (const auto& [path, count] : changes)
 				often.emplace_back(-count, path);
@@ -338,9 +367,9 @@ namespace redsquirrel
 		class Builder
 		{
 		public:
-			Builder(Database& database, const std::string& repositoryId, const std::filesystem::path& root, double minConfidence)
+			Builder(Database& database, const std::string& repositoryId, const std::filesystem::path& root, double minConfidence, bool withHistory)
 				: database(database), connection(database.ForThisThread()), repositoryId(repositoryId), root(root),
-				  minConfidence(minConfidence), graph(database, minConfidence) {}
+				  minConfidence(minConfidence), withHistory(withHistory), graph(database, minConfidence) {}
 
 			AtlasPage Read(const std::string& kind, const std::string& name)
 			{
@@ -458,7 +487,8 @@ namespace redsquirrel
 				parts.hiddenNote = "smaller parts";
 				// The module map: every part but the tests, sized by files and tinted by how often it changed lately.
 				std::map<std::string, int> moduleChanges;
-				page.history = ReadHistory(root, std::string(), &moduleChanges);
+				if (withHistory)
+					page.history = ReadHistory(root, std::string(), &moduleChanges);
 				for (const auto& [rank, size, module] : ordered)
 				{
 					const ModuleFacts& facts = modules.at(module);
@@ -544,7 +574,7 @@ namespace redsquirrel
 					watch.rows.push_back(SymbolRow(name, name, std::to_string(big.Int(3) + 1) + " lines in one function", big.Text(1), static_cast<int>(big.Int(2))));
 				}
 				// The files changed most often lately: where the next bug is likeliest.
-				const ProcessResult log = RunProcess("git", { "log", "-n", "40", "--name-only", "--format=" }, root, {}, std::chrono::seconds(10));
+				const ProcessResult log = RunProcess("git", { "-c", "core.quotepath=false", "log", "-n", "40", "--name-only", "--format=" }, root, {}, std::chrono::seconds(10));
 				if (log.Succeeded())
 				{
 					std::map<std::string, int> changes;
@@ -684,7 +714,8 @@ namespace redsquirrel
 					const std::map<std::string, std::vector<std::string>> key = KeyClasses(connection, repositoryId, minConfidence);
 					if (const auto found = key.find(module); found != key.end())
 						tile.keyClasses = found->second;
-					page.history = ReadHistory(root, module);
+					if (withHistory)
+						page.history = ReadHistory(root, module);
 					tile.changes = page.history.commits;
 					page.moduleMap.push_back(std::move(tile));
 				}
@@ -1382,6 +1413,7 @@ namespace redsquirrel
 			const std::string& repositoryId;
 			std::filesystem::path root;
 			double minConfidence;
+			bool withHistory = true;
 			GraphQueries graph;
 			AtlasPage page;
 		};
@@ -1400,9 +1432,9 @@ namespace redsquirrel
 	}
 
 	AtlasPage ReadAtlasPage(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
-		const std::string& kind, const std::string& name, double minConfidence)
+		const std::string& kind, const std::string& name, double minConfidence, bool withHistory)
 	{
-		Builder builder(database, repositoryId, root, minConfidence);
+		Builder builder(database, repositoryId, root, minConfidence, withHistory);
 		return builder.Read(kind, name);
 	}
 
@@ -1456,15 +1488,16 @@ namespace redsquirrel
 					{ "role", tile.role }, { "key_classes", tile.keyClasses } });
 			json["module_map"] = std::move(tiles);
 		}
-		if (page.history.commits > 0)
+		if (page.history.commits > 0 || !page.history.recent.empty())
 		{
 			Json recent = Json::array();
 			for (const AtlasCommit& commit : page.history.recent)
-				recent.push_back({ { "hash", commit.hash }, { "subject", commit.subject }, { "when", commit.when }, { "files", commit.files } });
+				recent.push_back({ { "hash", commit.hash }, { "subject", commit.subject }, { "when", commit.when }, { "files", commit.files },
+					{ "files_total", commit.filesTotal } });
 			Json hot = Json::array();
 			for (const auto& [path, changes] : page.history.hotFiles)
 				hot.push_back({ { "path", path }, { "changes", changes } });
-			json["history"] = { { "commits", page.history.commits }, { "last_30_days", page.history.lastThirtyDays }, { "weekly", page.history.weekly },
+			json["history"] = { { "commits", page.history.commits }, { "capped", page.history.capped }, { "last_30_days", page.history.lastThirtyDays }, { "weekly", page.history.weekly },
 				{ "hot_files", hot }, { "recent", recent } };
 		}
 		return json;
@@ -1514,13 +1547,14 @@ namespace redsquirrel
 		if (const Json history = json.value("history", Json::object()); history.is_object() && !history.empty())
 		{
 			page.history.commits = history.value("commits", 0);
+			page.history.capped = history.value("capped", false);
 			page.history.lastThirtyDays = history.value("last_30_days", 0);
 			page.history.weekly = history.value("weekly", std::vector<int>());
 			for (const Json& hot : history.value("hot_files", Json::array()))
 				page.history.hotFiles.emplace_back(hot.value("path", ""), hot.value("changes", 0));
 			for (const Json& commit : history.value("recent", Json::array()))
 				page.history.recent.push_back({ commit.value("hash", ""), commit.value("subject", ""), commit.value("when", ""),
-					commit.value("files", std::vector<std::string>()) });
+					commit.value("files", std::vector<std::string>()), commit.value("files_total", 0) });
 		}
 		return page;
 	}

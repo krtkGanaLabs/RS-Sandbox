@@ -78,18 +78,22 @@ namespace redsquirrel
 		std::string hash;
 		std::string subject;
 		std::string when;    // "2 h ago"
-		std::vector<std::string> files;
+		std::vector<std::string> files;   // the first kAtlasCommitFiles
+		int filesTotal = 0;               // all it changed (a first commit can change thousands)
 	};
-	// The recent history from git (the newest commits, up to kAtlasHistoryCommits); empty when the folder is no clone.
+	// The history from git: the commits of the last eight weeks (at most kAtlasHistoryCommits; capped then, and the
+	// counts read "at least"), and the newest few commits whatever their age. Empty when the folder is no clone.
 	struct AtlasHistory
 	{
-		int commits = 0;                                     // commits read
+		int commits = 0;                                     // commits read in the eight weeks
+		bool capped = false;                                 // more commits than read: the counts are lower bounds
 		int lastThirtyDays = 0;
 		std::vector<int> weekly;                             // commits per week, the oldest of eight weeks first
-		std::vector<std::pair<std::string, int>> hotFiles;   // the files changed most, most first
+		std::vector<std::pair<std::string, int>> hotFiles;   // the files changed most in the eight weeks, most first
 		std::vector<AtlasCommit> recent;                     // newest first
 	};
-	inline constexpr int kAtlasHistoryCommits = 300;
+	inline constexpr int kAtlasHistoryCommits = 5000;
+	inline constexpr int kAtlasCommitFiles = 20;
 
 	// A page of the Atlas: an answer to one question about one thing, with the noise left out.
 	struct AtlasPage
@@ -122,8 +126,9 @@ namespace redsquirrel
 	std::string RepositoryAbout(Database& database, const std::string& repositoryId, const std::filesystem::path& root);
 
 	// kind: overview, module (by name), file (by path) or symbol (a qualified or short name).
+	// withHistory false skips git (the overview's and a module's history): for callers that must answer quickly.
 	AtlasPage ReadAtlasPage(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
-		const std::string& kind, const std::string& name, double minConfidence);
+		const std::string& kind, const std::string& name, double minConfidence, bool withHistory = true);
 
 	// The short name of a class among others: its last part, or its last two when another one shares it
 	// (two input_decision classes in different models read "clef::input_decision" and "decision2::input_decision").

@@ -6,6 +6,7 @@
 #include <map>
 
 #include "GUI_RedSquirrelWidgets.h"
+#include "RedSquirrelUtf8.h"
 #include "IconsFontAwesome7.h"
 #include "imgui.h"
 
@@ -103,7 +104,7 @@ namespace redsquirrel
 			if (tiles.empty())
 				return;
 			const float gap = theme.metrics.Space(3);
-			const float tileWidth = (width - gap * static_cast<float>(tiles.size() - 1)) / static_cast<float>(tiles.size());
+			const float tileWidth = (std::max)(1.0f, (width - gap * static_cast<float>(tiles.size() - 1)) / static_cast<float>(tiles.size()));
 			const float numberSize = ImGui::GetFontSize() * 1.75f;
 			const float pad = theme.metrics.Scaled(14.0f);
 			const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() + numberSize + theme.metrics.Scaled(22.0f);
@@ -219,8 +220,9 @@ namespace redsquirrel
 			tiles.push_back({ "Findings", Grouped(survey.findings), survey.findings > 0 ? Token::Warning : Token::Success, "from the last Survey" });
 		else
 			tiles.push_back({ "Findings", "-", Token::TextMuted, "no Survey run yet" });
-		if (page.history.commits > 0)
-			tiles.push_back({ "Changed, 30 days", Grouped(page.history.lastThirtyDays), Token::Text, "", &page.history.weekly });
+		if (page.history.commits > 0 || !page.history.recent.empty())
+			tiles.push_back({ "Changed, 30 days", (page.history.capped ? "\xE2\x89\xA5" : "") + Grouped(page.history.lastThirtyDays), Token::Text,
+				page.history.capped ? "more than were read" : "", &page.history.weekly });
 		else
 			tiles.push_back({ "Changed, 30 days", "-", Token::TextMuted, "no git history" });
 		ImGui::Spacing();
@@ -230,8 +232,8 @@ namespace redsquirrel
 		// The map on the left, the ways in and what moves on the right.
 		const float gap = theme.metrics.Space(3);
 		const bool twoColumns = width > theme.metrics.Scaled(760.0f);
-		const float leftWidth = twoColumns ? std::floor((width - gap) * 0.58f) : width;
-		const float rightWidth = twoColumns ? width - leftWidth - gap : width;
+		const float leftWidth = (std::max)(1.0f, twoColumns ? std::floor((width - gap) * 0.58f) : width);
+		const float rightWidth = (std::max)(1.0f, twoColumns ? width - leftWidth - gap : width);
 		ImGui::BeginGroup();
 		if (BeginFlatCard(theme, "##moduleMap", leftWidth))
 		{
@@ -285,10 +287,8 @@ namespace redsquirrel
 			{
 				const AtlasCommit& commit = page.history.recent[index];
 				ImGui::PushID(static_cast<int>(index) + 100);
-				std::string subject = commit.subject;
 				const float room = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(commit.when.c_str()).x - theme.metrics.Scaled(24.0f);
-				while (subject.size() > 8 && ImGui::CalcTextSize(subject.c_str()).x > room)
-					subject = subject.substr(0, subject.size() - 4) + "...";
+				const std::string subject = Utf8Fit(commit.subject, room, [](const std::string& text) { return (ImGui::CalcTextSize(text.c_str()).x); });
 				// The first file it changed opens; a commit of no indexed file shows only.
 				std::string firstFile;
 				for (const std::string& file : commit.files)
@@ -302,7 +302,7 @@ namespace redsquirrel
 					if (Link(theme, "##commit", subject.c_str()))
 						OpenFile(firstFile, 0);
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("%s  %s\n%zu files, the first opens", commit.hash.c_str(), commit.subject.c_str(), commit.files.size());
+						ImGui::SetTooltip("%s  %s\n%d files, the first opens", commit.hash.c_str(), commit.subject.c_str(), commit.filesTotal);
 				}
 				else
 					ImGui::TextUnformatted(subject.c_str());
@@ -433,7 +433,7 @@ namespace redsquirrel
 			return;
 		}
 		const double top = -ranked.front().first;
-		const float barWidth = ImGui::GetContentRegionAvail().x * 0.42f;
+		const float barWidth = (std::max)(1.0f, ImGui::GetContentRegionAvail().x * 0.42f);
 		const float barHeight = theme.metrics.Scaled(6.0f);
 		for (std::size_t index = 0; index < ranked.size() && index < 4; ++index)
 		{
@@ -480,8 +480,9 @@ namespace redsquirrel
 		tiles.push_back({ "Classes", own == nullptr ? "-" : Grouped(own->classes), Token::Text, "" });
 		tiles.push_back({ "Used by modules", usedBy == nullptr ? "0" : std::to_string(usedBy->rows.size()), Token::Text, "" });
 		tiles.push_back({ "Uses modules", uses == nullptr ? "0" : std::to_string(uses->rows.size()), Token::Text, "" });
-		if (page.history.commits > 0)
-			tiles.push_back({ "Changed, 30 days", std::to_string(page.history.lastThirtyDays), Token::Text, "", &page.history.weekly });
+		if (page.history.commits > 0 || !page.history.recent.empty())
+			tiles.push_back({ "Changed, 30 days", (page.history.capped ? "\xE2\x89\xA5" : "") + std::to_string(page.history.lastThirtyDays), Token::Text, "",
+				&page.history.weekly });
 		else
 			tiles.push_back({ "Changed, 30 days", "-", Token::TextMuted, "no git history" });
 		ImGui::Spacing();
@@ -490,8 +491,8 @@ namespace redsquirrel
 
 		const float gap = theme.metrics.Space(3);
 		const bool twoColumns = width > theme.metrics.Scaled(760.0f);
-		const float leftWidth = twoColumns ? std::floor((width - gap) * 0.6f) : width;
-		const float rightWidth = twoColumns ? width - leftWidth - gap : width;
+		const float leftWidth = (std::max)(1.0f, twoColumns ? std::floor((width - gap) * 0.6f) : width);
+		const float rightWidth = (std::max)(1.0f, twoColumns ? width - leftWidth - gap : width);
 		ImGui::BeginGroup();
 		if (BeginFlatCard(theme, "##connects", leftWidth))
 		{
@@ -555,7 +556,7 @@ namespace redsquirrel
 		constexpr std::size_t kSide = 5;
 		const float width = ImGui::GetContentRegionAvail().x;
 		const float boxHeight = ImGui::GetFrameHeight() + theme.metrics.Scaled(4.0f);
-		const float boxWidth = (std::min)(theme.metrics.Scaled(170.0f), width * 0.3f);
+		const float boxWidth = (std::max)(1.0f, (std::min)(theme.metrics.Scaled(170.0f), width * 0.3f));
 		const float rowGap = theme.metrics.Scaled(12.0f);
 		const auto sideRows = [&](const AtlasSection* section) {
 			return (section == nullptr ? std::size_t(0) : (std::min)(section->rows.size(), kSide) + (section->rows.size() > kSide ? 1 : 0));
@@ -589,9 +590,7 @@ namespace redsquirrel
 			const Rgba fill = accent ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.22f) : theme.Get(hovered ? Token::Surface2 : Token::Surface0);
 			drawList->AddRectFilled(min, max, ToU32(fill), rounding);
 			drawList->AddRect(min, max, ToU32(accent ? theme.Get(Token::Accent) : theme.Get(Token::Border)), rounding);
-			std::string shown = label;
-			while (shown.size() > 4 && ImGui::CalcTextSize(shown.c_str()).x > boxWidth - theme.metrics.Scaled(12.0f))
-				shown = shown.substr(0, shown.size() - 4) + "...";
+			const std::string shown = Utf8Fit(label, boxWidth - theme.metrics.Scaled(12.0f), [](const std::string& text) { return (ImGui::CalcTextSize(text.c_str()).x); });
 			const ImVec2 size = ImGui::CalcTextSize(shown.c_str());
 			drawList->AddText(ImVec2(min.x + (boxWidth - size.x) * 0.5f, min.y + (boxHeight - size.y) * 0.5f),
 				ToU32(accent ? theme.Get(Token::Accent) : theme.Get(Token::Text)), shown.c_str());
