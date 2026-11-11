@@ -187,6 +187,7 @@ add_library(RSCore STATIC
     Flow/RedSquirrelLogicNodes.cpp
     Gear/RedSquirrelGearWalk.cpp
     Git/RedSquirrelBranchReplay.cpp
+    Git/RedSquirrelGitPlace.cpp
     Git/RedSquirrelGitWorkspace.cpp
     Git/RedSquirrelGitStatus.cpp
     Git/RedSquirrelProcess.cpp

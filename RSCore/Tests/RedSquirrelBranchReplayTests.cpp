@@ -8,6 +8,7 @@
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelDefaultFlows.h"
 #include "RedSquirrelFlowRun.h"
+#include "RedSquirrelGitPlace.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReplayCommands.h"
 
@@ -474,4 +475,61 @@ TEST_F(BranchReplayTest, WithoutASetupTheMainBranchIsFound)
 	const BranchReplay replay(Work());
 	EXPECT_EQ(replay.Setup().mainBranch, "main");
 	EXPECT_EQ(replay.Upstream(), "origin/main");
+}
+
+TEST_F(BranchReplayTest, TheGitPlaceReadsTheRepositoryAndDeletesOnlyLocalBackups)
+{
+	CommitIn("work", "b.txt", "b mine\n", "feat(b): change b");
+	CommitIn("work", "c.txt", "c mine\n", "fix(c): change c");
+	Git({ "push", "-q", "-u", "origin", "feature" });
+	CommitIn("work", "a.txt", "one\n", "feat(a): one line");
+	WriteIn("work", "notes.txt", "untracked\n");
+	Git({ "branch", "backup/feature-old" });
+	Git({ "branch", "keep-me" });
+
+	const GitOverview overview = ReadGitOverview(Work());
+	ASSERT_TRUE(overview.repository);
+	EXPECT_EQ(overview.branch, "feature");
+	EXPECT_EQ(overview.upstream, "origin/feature");
+	EXPECT_EQ(overview.ahead, 1);
+	EXPECT_EQ(overview.behind, 0);
+	ASSERT_EQ(overview.dirty.size(), 1u);
+	EXPECT_EQ(overview.backups, std::vector<std::string>({ "backup/feature-old" }));
+
+	std::string error;
+	GitHistoryFilter filter;
+	std::vector<GitLogEntry> history = ReadGitHistory(Work(), "origin/master", filter, error);
+	ASSERT_EQ(error, "");
+	ASSERT_EQ(history.size(), 3u);
+	EXPECT_EQ(history[0].subject, "feat(a): one line");   // newest first
+	filter.text = "FIX";
+	history = ReadGitHistory(Work(), "origin/master", filter, error);
+	ASSERT_EQ(history.size(), 1u);
+	EXPECT_NE(ReadGitCommit(Work(), history[0].hash, error).find("+c mine"), std::string::npos);
+	EXPECT_EQ(ReadGitCommit(Work(), "--output=x", error), "");
+	EXPECT_TRUE(ReadGitHistory(Work(), "--all", filter, error).empty());
+
+	const std::vector<GitBranchRow> branches = ReadGitBranches(Work(), error);
+	const auto row = [&branches](const std::string& name) { return std::find_if(branches.begin(), branches.end(), [&name](const GitBranchRow& branch) { return branch.name == name; }); };
+	ASSERT_NE(row("feature"), branches.end());
+	EXPECT_TRUE(row("feature")->current);
+	EXPECT_TRUE(row("backup/feature-old")->backup);
+	EXPECT_TRUE(row("origin/feature")->remote);
+	EXPECT_EQ(row("origin/HEAD"), branches.end());
+
+	// Only a local backup/ branch goes; never another branch, a remote one or an option.
+	EXPECT_NE(DeleteBackupBranch(Work(), "keep-me"), "");
+	EXPECT_NE(DeleteBackupBranch(Work(), "origin/feature"), "");
+	EXPECT_NE(DeleteBackupBranch(Work(), "-D"), "");
+	EXPECT_NE(DeleteBackupBranch(Work(), "backup/none"), "");
+	EXPECT_EQ(DeleteBackupBranch(Work(), "backup/feature-old"), "");
+	EXPECT_EQ(Git({ "branch", "--list", "backup/*" }), "");
+	EXPECT_NE(Git({ "branch", "--list", "keep-me" }), "");
+	EXPECT_NE(GitIn("origin", { "branch", "--list", "feature" }), "");   // the server is untouched
+
+	// The backup of a replay under way stays.
+	BranchReplay replay(Work());
+	Git({ "stash", "-u", "-q" });
+	ASSERT_TRUE(replay.Backup("backup/live").ok);
+	EXPECT_NE(DeleteBackupBranch(Work(), "backup/live"), "");
 }
