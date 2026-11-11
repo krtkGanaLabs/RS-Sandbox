@@ -43,7 +43,9 @@ namespace redsquirrel
 		bool WriteAndFlush(const std::filesystem::path& file, const std::string& text)
 		{
 #ifdef _WIN32
-			FILE* handle = _wfopen(file.c_str(), L"wb");
+			FILE* handle = nullptr;
+			if (_wfopen_s(&handle, file.c_str(), L"wb") != 0)
+				handle = nullptr;
 #else
 			FILE* handle = std::fopen(file.c_str(), "wb");
 #endif
