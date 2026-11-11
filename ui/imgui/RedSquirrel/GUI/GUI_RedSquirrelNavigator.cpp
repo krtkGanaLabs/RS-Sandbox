@@ -243,8 +243,14 @@ namespace redsquirrel
 			{
 				startQueued = true;
 				if (RedSquirrelCapabilities::Setting("index_at_start") == "on")
+				{
+					// One request: RSCore's index service runs them one after another on the TaskHub.
+					std::vector<std::string> ids;
 					for (const RepositoryRow& row : repositories)
-						QueueIndexing(row.id);
+						ids.push_back(row.id);
+					updating.insert(ids.begin(), ids.end());
+					bridge.StartIndexAll(ids);
+				}
 			}
 			if (event.type == EventType::OpenRepository && !list.empty())
 			{
@@ -259,17 +265,6 @@ namespace redsquirrel
 		}
 		case EventType::StartIndex:
 		case EventType::IndexStatus:
-			// A repository updating from the queue: when it is done, the next one starts (from Draw).
-			if (!queuedIndexing.empty() && event.ctxRepo == queuedIndexing)
-			{
-				const bool running = event.ok && (event.payload.value("running", false) || event.type == EventType::StartIndex);
-				if (!running)
-				{
-					queuedIndexing.clear();
-					bridge.ListRepositories();
-				}
-				nextQueuePoll = ImGui::GetTime() + 2.0;
-			}
 			if (event.ctxRepo != repoId)
 				break;
 			if (!event.ok)
@@ -289,7 +284,6 @@ namespace redsquirrel
 				index.stage = stage;
 				index.error = Text(run, "error");
 			}
-			nextIndexPoll = index.running ? ImGui::GetTime() + 1.0 : 0.0;
 			if (!index.running)
 			{
 				bridge.ListRepositories();   // fresh counts
@@ -743,8 +737,66 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::QueueIndexing(const std::string& id)
 	{
-		if (id != queuedIndexing && std::find(indexQueue.begin(), indexQueue.end(), id) == indexQueue.end())
-			indexQueue.push_back(id);
+		updating.insert(id);
+		bridge.StartIndex(id, false);   // behind a run of another repository when one runs: RSCore keeps the order
+	}
+
+	void GUI_RedSquirrelNavigator::ReadIndexState()
+	{
+		// The open repository: its phase and count straight from memory, so the bar moves while a run writes for minutes.
+		if (!repoId.empty())
+		{
+			const IndexState state = bridge.IndexSnapshot(repoId);
+			const bool wasRunning = index.running;
+			if (state.running)
+			{
+				const std::string& stage = state.progress.stage;
+				if (stage != index.stage || !wasRunning)
+					index.stageSince = ImGui::GetTime();
+				index.running = true;
+				index.stage = stage;
+				index.done = state.progress.done;
+				index.total = state.progress.total;
+				if (stage == "parsing")
+				{
+					index.filesParsed = state.progress.done;
+					index.filesTotal = state.progress.total;
+				}
+				index.error.clear();
+			}
+			else if (wasRunning)
+			{
+				index.running = false;
+				index.stage = state.progress.stage;
+				index.error = state.lastRun ? state.lastRun->error : std::string();
+				if (state.lastRun)
+				{
+					index.filesParsed = state.lastRun->filesParsed;
+					index.filesTotal = state.lastRun->filesTotal;
+				}
+				bridge.ListRepositories();   // fresh counts
+				bridge.GetSolution(repoId);   // "indexed" marks may have changed
+				bridge.ListFiles(repoId, "", 200000);
+				updating.erase(repoId);
+			}
+		}
+		// The others sent to update: once one is done the list gets its fresh counts. A few times a second is plenty.
+		if (updating.empty() || ImGui::GetTime() < nextUpdatingCheck)
+			return;
+		nextUpdatingCheck = ImGui::GetTime() + 0.5;
+		bool finished = false;
+		for (auto it = updating.begin(); it != updating.end();)
+		{
+			if (*it != repoId && !bridge.IndexSnapshot(*it).running)
+			{
+				it = updating.erase(it);
+				finished = true;
+			}
+			else
+				++it;
+		}
+		if (finished)
+			bridge.ListRepositories();
 	}
 
 	// The workspace pill: the folder, how many repositories; on hover it opens downwards into its folders and their
@@ -1318,6 +1370,8 @@ namespace redsquirrel
 	{
 		if (stage == "parsing" || stage.empty())
 			return (filesTotal > 0 ? static_cast<float>(filesParsed) / static_cast<float>(filesTotal) : 0.0f);
+		if ((stage == "resolving" || stage == "graph") && total > 0)
+			return (static_cast<float>(done) / static_cast<float>(total));
 		return -1.0f;
 	}
 
@@ -1328,10 +1382,11 @@ namespace redsquirrel
 			? "  ·  " + (seconds >= 60 ? std::to_string(seconds / 60) + " min " : std::string()) + std::to_string(seconds % 60) + " s" : std::string();
 		if (stage == "documents")
 			return ("Reading documents" + since);
+		const std::string count = total > 0 ? " " + std::to_string(done) + " of " + std::to_string(total) + " files" : std::string();
 		if (stage == "resolving")
-			return ("Linking calls" + since);
+			return ("Linking calls" + count + since);
 		if (stage == "graph")
-			return ("Saving the links" + since);
+			return ("Saving the links" + count + since);
 		if (stage == "completed")
 			return ("Saving" + since);
 		if (stage == "queued")
@@ -1345,24 +1400,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::Draw(const RedSquirrelTheme& theme)
 	{
-		// The queue: one repository at a time, polled every two seconds, never beside a run of the open one.
-		if (!queuedIndexing.empty() && ImGui::GetTime() >= nextQueuePoll)
-		{
-			nextQueuePoll = ImGui::GetTime() + 2.0;
-			bridge.GetIndexStatus(queuedIndexing);
-		}
-		if (queuedIndexing.empty() && !indexQueue.empty() && !index.running)
-		{
-			queuedIndexing = indexQueue.front();
-			indexQueue.pop_front();
-			bridge.StartIndex(queuedIndexing, false);
-			nextQueuePoll = ImGui::GetTime() + 2.0;
-		}
-		if (index.running && nextIndexPoll > 0.0 && ImGui::GetTime() >= nextIndexPoll)
-		{
-			nextIndexPoll = 0.0;
-			bridge.GetIndexStatus(repoId);
-		}
+		ReadIndexState();
 
 		if (ImGui::Begin(ICON_FA_FOLDER_TREE "  RedSquirrel###RedSquirrel/Navigator"))
 		{

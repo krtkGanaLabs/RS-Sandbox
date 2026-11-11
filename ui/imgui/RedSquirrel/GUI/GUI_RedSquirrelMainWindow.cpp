@@ -151,6 +151,7 @@ namespace redsquirrel
 			sessionsRefreshedAt = -10.0;   // the rail and the link rules follow at once
 			// The places follow the session: Code shows its tab group; in the PR place its pull request's review opens.
 			atlas.UseGroup(session.id, session.kind == WorkSession::Kind::Global ? 0u : ToU32(GUI_RedSquirrelSessions::Colour(session.colour)));
+			atlas.SetSessionSource(session.id, session.branch);   // its own pages only for what it changed
 			if (frontPanel == 1 && !session.branch.empty())
 				reviewPanel.Review(session.branch);
 		});

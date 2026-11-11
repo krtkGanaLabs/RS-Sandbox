@@ -27,6 +27,8 @@
 #include "RedSquirrelShare.h"
 #include "RedSquirrelUserData.h"
 #include "RSCore.h"
+#include "RedSquirrelIndexPack.h"
+#include "RedSquirrelTaskHub.h"
 
 #include <ctime>
 #include <thread>
@@ -666,6 +668,126 @@ namespace redsquirrel
 			ImportSettings(file);
 		if (!dataNotice.empty())
 			TextColoredWrapped(ToVec4(theme.Get(dataNoticeWarns ? Token::Warning : Token::Success)), "%s", dataNotice.c_str());
+		DrawPack(theme);
+	}
+
+	void GUI_RedSquirrelSettings::DrawPack(const RedSquirrelTheme& theme)
+	{
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Index pack for the team");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "The open repository's index and Atlas texts in one file, with the "
+			"commit it was built at. Importing checks it is the same repository, adds the Atlas texts you have none for and parses "
+			"only the files that differ. No key, token, chat, memory or setting goes into it.");
+		RedSquirrelCoreSession& open = bridge.Session();
+		const std::string repositoryId = open.IsOpen() ? open.RepositoryId() : std::string();
+		if (repositoryId.empty())
+		{
+			TextDisabledWrapped("Open a repository first.");
+			return;
+		}
+		if (packFor != repositoryId)
+		{
+			packFor = repositoryId;
+			const std::string name = ToUtf8(open.Root().filename());
+			std::snprintf(packFile.data(), packFile.size(), "%s",
+				ToUtf8(DefaultDataFolder() / "Exports" / ((name.empty() ? std::string("repository") : name) + ".rspack")).c_str());
+		}
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::InputTextWithHint("##packFile", "the full path of an .rspack file", packFile.data(), packFile.size());
+		bool busy = false;
+		std::string text;
+		bool warns = false;
+		{
+			std::lock_guard<std::mutex> lock(packNotice->mutex);
+			busy = packNotice->busy;
+			text = packNotice->text;
+			warns = packNotice->warns;
+		}
+		ImGui::BeginDisabled(busy);
+		if (ChipButton(theme, ICON_FA_BOX_ARCHIVE "  Export pack"))
+			ExportPack(FromUtf8(packFile.data()));
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_BOX_OPEN "  Import pack"))
+			ImportPack(FromUtf8(packFile.data()));
+		ImGui::EndDisabled();
+		if (!text.empty())
+			TextColoredWrapped(ToVec4(theme.Get(warns ? Token::Warning : busy ? Token::TextSecondary : Token::Success)), "%s", text.c_str());
+	}
+
+	std::string GUI_RedSquirrelSettings::ExportPack(const std::filesystem::path& file)
+	{
+		RedSquirrelCoreSession& open = bridge.Session();
+		if (!RSCore::Instance().IsRunning() || !open.IsOpen())
+			return "Open a repository first";
+		const std::string repositoryId = open.RepositoryId();
+		const std::shared_ptr<PackNotice> notice = packNotice;
+		{
+			std::lock_guard<std::mutex> lock(notice->mutex);
+			notice->busy = true;
+			notice->warns = false;
+			notice->text = "Writing the pack...";
+		}
+		// On the TaskHub: a big index takes a while to copy, and the page must stay quick meanwhile.
+		TaskHub::Instance().Submit("Export index pack", TaskKind::Export, [repositoryId, file, notice](TaskContext& context)
+		{
+			std::string text;
+			bool warns = true;
+			RSCore& core = RSCore::Instance();
+			const std::optional<RepositoryRecord> repository = core.IsRunning() ? core.Repositories().Get(repositoryId) : std::nullopt;
+			if (!repository)
+				text = "The repository is no longer known";
+			else
+			{
+				const IndexPackExport written = ExportIndexPack(core.GetDatabase(), *repository, AtlasWrittenFile(repositoryId), file);
+				warns = !written.ok;
+				text = written.ok ? "Wrote " + ToUtf8(file) + ": " + DescribeIndexPack(written.info) : written.error;
+				if (!written.ok)
+					context.Fail(written.error);
+			}
+			std::lock_guard<std::mutex> lock(notice->mutex);
+			notice->busy = false;
+			notice->warns = warns;
+			notice->text = text;
+		});
+		return "Exporting the pack to " + ToUtf8(file);
+	}
+
+	std::string GUI_RedSquirrelSettings::ImportPack(const std::filesystem::path& file)
+	{
+		RedSquirrelCoreSession& open = bridge.Session();
+		if (!RSCore::Instance().IsRunning() || !open.IsOpen())
+			return "Open a repository first";
+		const std::string repositoryId = open.RepositoryId();
+		const std::filesystem::path root = open.Root();
+		const std::shared_ptr<PackNotice> notice = packNotice;
+		{
+			std::lock_guard<std::mutex> lock(notice->mutex);
+			notice->busy = true;
+			notice->warns = false;
+			notice->text = "Checking the pack...";
+		}
+		TaskHub::Instance().Submit("Import index pack", TaskKind::Export, [repositoryId, root, file, notice](TaskContext& context)
+		{
+			const IndexPackImport prepared = PrepareIndexPackImport(file, root, AtlasWrittenFile(repositoryId));
+			std::string text;
+			if (!prepared.ok)
+			{
+				text = prepared.error;
+				context.Fail(prepared.error);
+			}
+			else if (!RSCore::Instance().IsRunning() || !RSCore::Instance().Indexing().StartFrom(repositoryId, prepared.seed))
+				text = "The pack fits, but an index run of this repository is already going; import again when it is done";
+			else
+				text = "Pack " + DescribeIndexPack(prepared.info) + ". " + std::to_string(prepared.atlasTextsAdded)
+					+ " Atlas texts added; the index now takes the pack's files and parses the ones that differ (see Activity).";
+			std::lock_guard<std::mutex> lock(notice->mutex);
+			notice->busy = false;
+			notice->warns = !prepared.ok;
+			notice->text = text;
+		});
+		return "Importing the pack from " + ToUtf8(file);
 	}
 
 	// The Your data page's two buttons and the settings.export / settings.import actions. No key or token is in the file.

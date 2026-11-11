@@ -1,5 +1,8 @@
 #pragma once
 
+#include <memory>
+#include <mutex>
+
 #include "GUI_RedSquirrelUiCall.h"
 #include <array>
 #include <map>
@@ -100,6 +103,24 @@ namespace redsquirrel
 		std::array<char, 1024> settingsFile{};
 		std::string dataNotice;
 		bool dataNoticeWarns = false;
+		// Export pack / Import pack: the open repository's index and Atlas texts in one file for the team. Both run on the
+		// TaskHub; the page reads what they said from here (the job may end after the page is gone, so it is shared).
+		struct PackNotice
+		{
+			std::mutex mutex;
+			std::string text;
+			bool warns = false;
+			bool busy = false;
+		};
+		std::shared_ptr<PackNotice> packNotice = std::make_shared<PackNotice>();
+		std::array<char, 1024> packFile{};
+		std::string packFor;   // the repository the path was filled in for
+		void DrawPack(const RedSquirrelTheme& theme);
+	public:
+		// The settings.pack_export / settings.pack_import actions and the two buttons; the answer says what started.
+		std::string ExportPack(const std::filesystem::path& file);
+		std::string ImportPack(const std::filesystem::path& file);
+	private:
 		void DrawAppearance(const RedSquirrelTheme& theme);
 		void DrawUsage(const RedSquirrelTheme& theme);
 		// The Usage page: tokens per day and per client this week, read from the activity log when the page opens.

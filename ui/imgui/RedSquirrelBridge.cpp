@@ -34,6 +34,7 @@
 #include "RedSquirrelShare.h"
 #include "RedSquirrelSolution.h"
 #include "RedSquirrelSyntaxSpans.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel {
 
@@ -145,14 +146,18 @@ RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
     } catch (const std::exception& problem) {
         startup_error_ = std::string("RedSquirrel's core could not start: ") + problem.what();
     }
-    worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop); });
+    worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Main); });
+    quick_worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Quick); });
 }
 
 RedSquirrelBridge::~RedSquirrelBridge() {
     worker_.request_stop();
+    quick_worker_.request_stop();
     job_ready_.notify_all();
     if (worker_.joinable())
         worker_.join();
+    if (quick_worker_.joinable())
+        quick_worker_.join();
     session_.Close();   // stops the chat's runs while the core still runs
     if (RSCore::Instance().IsRunning())
         RSCore::Instance().Stop();
@@ -160,8 +165,14 @@ RedSquirrelBridge::~RedSquirrelBridge() {
 
 std::vector<Event> RedSquirrelBridge::PollEvents() {
     std::vector<Event> taken;
-    const std::scoped_lock lock(event_mutex_);
-    taken.swap(events_);
+    {
+        const std::scoped_lock lock(event_mutex_);
+        taken.swap(events_);
+    }
+    const std::scoped_lock lock(late_events_->mutex);
+    for (Event& event : late_events_->events)
+        taken.push_back(std::move(event));
+    late_events_->events.clear();
     return taken;
 }
 
@@ -170,26 +181,27 @@ void RedSquirrelBridge::PushEvent(Event event) {
     events_.push_back(std::move(event));
 }
 
-void RedSquirrelBridge::Enqueue(Job job) {
+void RedSquirrelBridge::Enqueue(Job job, Lane lane) {
     if (!startup_error_.empty())
         return;   // nothing can answer; the window shows the startup error
     in_flight_.fetch_add(1, std::memory_order_relaxed);
     {
         const std::scoped_lock lock(job_mutex_);
-        jobs_.push_back(std::move(job));
+        (lane == Lane::Quick ? quick_jobs_ : jobs_).push_back(std::move(job));
     }
-    job_ready_.notify_one();
+    job_ready_.notify_all();   // both lanes wait on it; the other one goes back to sleep
 }
 
-void RedSquirrelBridge::WorkerLoop(std::stop_token stop) {
+void RedSquirrelBridge::WorkerLoop(std::stop_token stop, Lane lane) {
+    std::deque<Job>& queue = lane == Lane::Quick ? quick_jobs_ : jobs_;
     for (;;) {
         Job job;
         {
             std::unique_lock<std::mutex> lock(job_mutex_);
-            if (!job_ready_.wait(lock, stop, [this] { return !jobs_.empty(); }))
+            if (!job_ready_.wait(lock, stop, [&queue] { return !queue.empty(); }))
                 return;   // stopped
-            job = std::move(jobs_.front());
-            jobs_.pop_front();
+            job = std::move(queue.front());
+            queue.pop_front();
         }
         Event event;
         const auto started = std::chrono::steady_clock::now();
@@ -222,7 +234,7 @@ void RedSquirrelBridge::OpenRepository(const std::string& rootPath, const std::s
         const RepositoryRecord repository = RSCore::Instance().Repositories().Upsert(
             name.empty() ? ToUtf8(root.filename()) : name, ToUtf8(root));
         return Answer(EventType::OpenRepository, RepositoryRow(repository), repository.id);
-    });
+    }, Lane::Quick);
 }
 
 void RedSquirrelBridge::ListRepositories() {
@@ -231,7 +243,7 @@ void RedSquirrelBridge::ListRepositories() {
         for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List())
             rows.push_back(RepositoryRow(repository));
         return Answer(EventType::ListRepositories, rows);
-    });
+    }, Lane::Quick);
 }
 
 void RedSquirrelBridge::CancelIndex(const std::string& repoId) {
@@ -246,18 +258,33 @@ void RedSquirrelBridge::RemoveRepository(const std::string& repoId) {
         for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List())
             rows.push_back(RepositoryRow(repository));
         return Answer(EventType::ListRepositories, rows);
-    });
+    }, Lane::Quick);
 }
 
 void RedSquirrelBridge::StartIndex(const std::string& repoId, bool full) {
     Enqueue([repoId, full] {
         RSCore::Instance().Indexing().Start(repoId, full);   // false when one already runs: that is fine
-        return Answer(EventType::StartIndex, IndexStateRow(RSCore::Instance().Indexing().State(repoId)), repoId);
-    });
+        return Answer(EventType::StartIndex, IndexStateRow(RSCore::Instance().Indexing().Snapshot(repoId)), repoId);
+    }, Lane::Quick);
+}
+
+void RedSquirrelBridge::StartIndexAll(const std::vector<std::string>& repoIds) {
+    if (repoIds.empty())
+        return;
+    Enqueue([repoIds] {
+        RSCore::Instance().Indexing().StartAll(repoIds);
+        return Answer(EventType::StartIndex, IndexStateRow(RSCore::Instance().Indexing().Snapshot(repoIds.front())), repoIds.front());
+    }, Lane::Quick);
+}
+
+IndexState RedSquirrelBridge::IndexSnapshot(const std::string& repoId) const {
+    if (repoId.empty() || !startup_error_.empty() || !RSCore::Instance().IsRunning())
+        return {};
+    return RSCore::Instance().Indexing().Snapshot(repoId);
 }
 
 void RedSquirrelBridge::GetIndexStatus(const std::string& repoId) {
-    Enqueue([repoId] { return Answer(EventType::IndexStatus, IndexStateRow(RSCore::Instance().Indexing().State(repoId)), repoId); });
+    Enqueue([repoId] { return Answer(EventType::IndexStatus, IndexStateRow(RSCore::Instance().Indexing().State(repoId)), repoId); }, Lane::Quick);
 }
 
 void RedSquirrelBridge::ListFiles(const std::string& repoId, const std::string& prefix, int limit) {
@@ -266,7 +293,7 @@ void RedSquirrelBridge::ListFiles(const std::string& repoId, const std::string& 
         for (const FileRecord& file : RSCore::Instance().Files().List(repoId, prefix, limit))
             rows.push_back({ { "rel_path", file.relPath } });
         return Answer(EventType::FileList, rows, repoId);
-    });
+    }, Lane::Quick);
 }
 
 void RedSquirrelBridge::GetSolution(const std::string& repoId) {
@@ -297,7 +324,7 @@ void RedSquirrelBridge::GetSolution(const std::string& repoId) {
             if (!listed.count(relPath))
                 loose.push_back(relPath);
         return Answer(EventType::Solution, { { "solutions", solutions }, { "loose", loose } }, repoId);
-    });
+    }, Lane::Quick);
 }
 
 void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
@@ -310,7 +337,7 @@ void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
             return Answer(EventType::GitStatus, { { "branch", "" }, { "uncommitted", 0 } }, repoId);
         return Answer(EventType::GitStatus,
             { { "branch", workspace.CurrentBranch() }, { "uncommitted", static_cast<int>(workspace.Uncommitted().size()) } }, repoId);
-    });
+    }, Lane::Quick);
 }
 
 void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& relPath) {
@@ -393,7 +420,7 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
         Log(LogLevel::Error, "Opening " + relPath + " failed: " + problem.what());
         return Failure(EventType::ViewFile, std::string("Could not open it: ") + problem.what(), repoId, relPath);
       }
-    });
+    }, Lane::Quick);
 }
 
 void RedSquirrelBridge::Undo(const std::string& repoId) {
@@ -448,15 +475,63 @@ void RedSquirrelBridge::Explain(const std::string& repoId, const std::string& ki
     });
 }
 
-void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name) {
-    Enqueue([repoId, kind, name] {
+void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name, const std::string& sessionId) {
+    std::shared_ptr<const SessionOverlay> overlay = sessionId.empty() ? nullptr : session_atlases_->Get(sessionId);
+    Enqueue([repoId, kind, name, sessionId, overlay] {
         RSCore& core = RSCore::Instance();
         const std::optional<RepositoryRecord> repository = core.Repositories().Get(repoId);
         if (!repository)
             return Failure(EventType::AtlasPage, "Unknown repository", repoId, kind + "\n" + name);
-        const AtlasPage page = redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), kind, name,
+        AtlasPage page = redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), kind, name,
             core.Settings().retrieval.minEdgeConfidence);
-        return Answer(EventType::AtlasPage, AtlasPageToJson(page), repoId, kind + "\n" + name);
+        const bool own = overlay && overlay->repositoryId == repoId && overlay->Owns(kind, name);
+        if (own)
+            page = SessionPage(page, *overlay, kind, name);   // the global page's frame with the session's facts on top
+        Event answer = Answer(EventType::AtlasPage, AtlasPageToJson(page), repoId, kind + "\n" + name);
+        answer.text = own ? sessionId : std::string();
+        return answer;
+    });
+}
+
+void RedSquirrelBridge::PrepareSessionAtlas(const std::string& repoId, const std::string& sessionId, const std::string& base,
+    const std::string& head) {
+    if (!startup_error_.empty() || sessionId.empty() || head.empty())
+        return;
+    const std::weak_ptr<LateEvents> sink = late_events_;
+    const std::shared_ptr<SessionAtlasCache> cache = session_atlases_;
+    TaskHub::Instance().Submit("Session Atlas " + head, TaskKind::Atlas, [repoId, sessionId, base, head, sink, cache](TaskContext& context) {
+        Event answer;
+        answer.type = EventType::SessionAtlas;
+        answer.ctxRepo = repoId;
+        answer.ctxStr = sessionId;
+        const std::optional<RepositoryRecord> repository = RSCore::Instance().IsRunning() ? Repository(repoId) : std::nullopt;
+        if (!repository) {
+            answer.error = "Unknown repository";
+        } else {
+            context.Message("Reading the files " + head + " changed");
+            const std::shared_ptr<const SessionOverlay> previous = cache->Get(sessionId);
+            auto overlay = std::make_shared<SessionOverlay>(BuildSessionOverlay(FromUtf8(repository->rootPath), sessionId, repoId, base, head,
+                previous && previous->repositoryId == repoId ? previous.get() : nullptr));
+            answer.ok = overlay->error.empty();
+            answer.error = overlay->error;
+            Json files = Json::array();
+            Json rebuilt = Json::array();
+            for (const auto& [path, file] : overlay->files) {
+                files.push_back(path);
+                if (!previous || !previous->files.count(path) || previous->files.at(path).headBlob != file.headBlob)
+                    rebuilt.push_back(path);
+            }
+            answer.payload = { { "files", files }, { "symbols", overlay->symbols }, { "rebuilt", rebuilt }, { "read", overlay->rebuilt },
+                { "reused", overlay->reused }, { "head", overlay->head }, { "merge_base", overlay->mergeBase } };
+            context.Progress(static_cast<int>(overlay->files.size()), static_cast<int>(overlay->files.size()),
+                std::to_string(overlay->rebuilt) + " read, " + std::to_string(overlay->reused) + " carried over");
+            if (answer.ok)
+                cache->Put(std::move(overlay));
+        }
+        if (const std::shared_ptr<LateEvents> open = sink.lock()) {
+            const std::scoped_lock lock(open->mutex);
+            open->events.push_back(std::move(answer));
+        }
     });
 }
 
@@ -508,7 +583,7 @@ void RedSquirrelBridge::WriteAtlas(const std::string& repoId, const std::string&
 }
 
 std::filesystem::path AtlasWrittenFile(const std::string& repoId) {
-    return DefaultDataFolder() / "Atlas" / repoId / "written.json";
+    return AtlasWrittenFileIn(DefaultDataFolder(), repoId);
 }
 
 void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head) {

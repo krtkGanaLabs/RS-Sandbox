@@ -61,6 +61,8 @@ namespace redsquirrel
 		bool running = false;
 		int filesParsed = 0;
 		int filesTotal = 0;
+		int done = 0;    // the current stage's count: files parsed, linked or whose links are saved
+		int total = 0;
 		std::string stage;   // queued, scanning, parsing, documents, resolving, graph, completed
 		double stageSince = -1.0;   // ImGui time the stage started; below 0 unknown
 		std::string error;
@@ -152,7 +154,6 @@ namespace redsquirrel
 		std::set<std::string> foldedChatSessions;   // sessions whose chats are folded in the Ask side bar
 		std::vector<MemoryRow> memory;
 		IndexStatusView index;
-		double nextIndexPoll = 0.0;
 
 		std::vector<ExplorerSolutionInput> solutions;
 		std::vector<std::string> looseFiles;
@@ -182,6 +183,7 @@ namespace redsquirrel
 		void DrawLoadedRepository(const RedSquirrelTheme& theme, const RepositoryRow& row);
 		Token RepositoryAccent(const std::string& id) const;   // its colour, in the order it was added
 		void QueueIndexing(const std::string& id);
+		void ReadIndexState();   // from the index's in-memory snapshot, every frame; never waits on the database
 		std::vector<WorkspaceGroup> workspace;
 		std::string scannedFor;            // the folder and repository count the scan was made for
 		float workspaceOpen = 0.0f;        // 0 closed, 1 open: eased toward the hover
@@ -190,9 +192,8 @@ namespace redsquirrel
 		float loadedOpen = 0.0f;
 		ImVec2 loadedMin{}, loadedMax{};
 		std::array<char, 1024> workspaceInput{};
-		std::deque<std::string> indexQueue;   // repositories to update one after another (at start, or "Update all")
-		std::string queuedIndexing;           // the one updating now from the queue
-		double nextQueuePoll = 0.0;
+		std::set<std::string> updating;       // repositories sent to update (at start, or one by one); RSCore runs them in turn
+		double nextUpdatingCheck = 0.0;
 		bool startQueued = false;
 		std::string selectedPath;   // the file on show, highlighted in the tree
 		bool revealPending = false; // its folders are still to open (the tree may not be built yet)

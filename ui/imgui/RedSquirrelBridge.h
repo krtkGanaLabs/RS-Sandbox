@@ -7,6 +7,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -15,6 +16,7 @@
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelNotes.h"
+#include "RedSquirrelSessionAtlas.h"
 #include "RedSquirrelLocalModel.h"
 #include "nlohmann/json.hpp"
 
@@ -60,6 +62,7 @@ enum class EventType {
     ReviewData,
     ModulePages,
     AtlasWrite,
+    SessionAtlas,
 };
 
 struct Event {
@@ -98,7 +101,13 @@ public:
     void GetHealth();
     void OpenRepository(const std::string& rootPath, const std::string& name);
     void ListRepositories();
+    // Queues an index run on the TaskHub (one repository at a time); answers at once with the state.
     void StartIndex(const std::string& repoId, bool full);
+    // "Update all": every one of them in turn, behind what already runs.
+    void StartIndexAll(const std::vector<std::string>& repoIds);
+    // The index state from memory: what runs, its phase and done/total. Never waits on the database or on the
+    // request queue, so the UI reads it every frame. UI thread.
+    IndexState IndexSnapshot(const std::string& repoId) const;
     // Asks the running index of a repository to stop; the next status says when it has. Not queued: the queue may be busy.
     void CancelIndex(const std::string& repoId);
     // Forgets a repository and its index; the folder on disk is not touched. Answers with the new list.
@@ -117,7 +126,12 @@ public:
     void Redo(const std::string& repoId);
     void GetAtlas(const std::string& repoId);
     // One Atlas page: overview, module (name), file (path) or symbol (qualified or short name).
-    void ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name);
+    // With a session: a page the session changed is its own (event.text is the session id); any other is the global one.
+    void ReadAtlasPage(const std::string& repoId, const std::string& kind, const std::string& name, const std::string& sessionId = {});
+    // A session's overlay of the Atlas (its changed files and symbols against base, empty: main or master), built on
+    // the TaskHub from the last one, so only files whose blobs moved are read again. EventType::SessionAtlas, ctxStr the
+    // session; the payload lists what it owns.
+    void PrepareSessionAtlas(const std::string& repoId, const std::string& sessionId, const std::string& base, const std::string& head);
     // Writes the Atlas texts a model fills: scope "repository" (overview, where to start, each main part) or a file's
     // path. Only missing or stale texts go to the model, in one call; the payload is the whole store after it.
     // Connected only; without a model it answers with the store as it is.
@@ -188,8 +202,11 @@ public:
 
 private:
     using Job = std::function<Event()>;
-    void Enqueue(Job job);
-    void WorkerLoop(std::stop_token stop);
+    // Two lanes, each in order: the quick one (repositories, file lists, the tree, a file, index state) never waits
+    // behind a slow request of the other (an Atlas page, a review, a command, a model).
+    enum class Lane { Main, Quick };
+    void Enqueue(Job job, Lane lane = Lane::Main);
+    void WorkerLoop(std::stop_token stop, Lane lane);
     void PushEvent(Event event);
 
     GitWatcher git_;
@@ -198,12 +215,21 @@ private:
     std::mutex job_mutex_;
     std::condition_variable_any job_ready_;
     std::deque<Job> jobs_;
+    std::deque<Job> quick_jobs_;
     mutable std::mutex event_mutex_;
     std::vector<Event> events_;
+    // Answers from TaskHub jobs, which may finish after the bridge is gone: they hold this weakly.
+    struct LateEvents {
+        std::mutex mutex;
+        std::vector<Event> events;
+    };
+    std::shared_ptr<LateEvents> late_events_ = std::make_shared<LateEvents>();
+    std::shared_ptr<SessionAtlasCache> session_atlases_ = std::make_shared<SessionAtlasCache>();
     std::atomic<int> in_flight_{0};
     std::map<std::string, std::vector<std::string>> undone_;   // per repository, newest last; worker thread only
     LocalModelServer localModel_;      // before the worker, so a start in progress ends before it goes away
-    std::jthread worker_;              // last: stops before what the jobs use goes away
+    std::jthread worker_;              // last: stop before what the jobs use goes away
+    std::jthread quick_worker_;
 };
 
 }  // namespace redsquirrel

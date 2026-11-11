@@ -118,6 +118,8 @@ namespace redsquirrel
 			{
 				pages.erase(key);
 				asked.erase(key);
+				for (auto& [session, own] : sessionPages)   // a session page sits on the global one's frame
+					own.erase(key);
 			}
 			refreshes += dropped.size();
 			if (!dropped.empty() || structure)
@@ -183,6 +185,13 @@ namespace redsquirrel
 		LoadWritten();
 		pages.clear();
 		asked.clear();
+		sessionPages.clear();
+		for (auto& [id, owned] : sessionOwned)
+		{
+			owned.files.clear();
+			owned.symbols.clear();
+			owned.askedAt = -1.0;   // asked again for this repository when the session is used
+		}
 		tabs.clear();
 		OpenTab(Key("overview", ""));
 		explainedFor.clear();
@@ -194,6 +203,19 @@ namespace redsquirrel
 		const std::string key = BaseKey(place);
 		if (key.rfind("note:", 0) == 0 || key.rfind("team:", 0) == 0)
 			return nullptr;   // a note is Markdown, read from the note store
+		// In a session, only what it changed has a page of its own; everything else is the global page, read once.
+		if (group != "global" && OwnedBySession(group, key))
+		{
+			std::map<std::string, AtlasPage>& own = sessionPages[group];
+			if (const auto found = own.find(key); found != own.end())
+				return &found->second;
+			if (!repoId.empty() && asked.insert(group + "|" + key).second)
+			{
+				const std::size_t colon = key.find(':');
+				bridge.ReadAtlasPage(repoId, key.substr(0, colon), key.substr(colon + 1), group);
+			}
+			return nullptr;
+		}
 		if (const auto found = pages.find(key); found != pages.end())
 			return &found->second;
 		if (!repoId.empty() && asked.insert(key).second)
@@ -304,6 +326,52 @@ namespace redsquirrel
 		selectActive = true;
 		const auto shown = sectionByGroup.find(id);
 		section = shown != sectionByGroup.end() ? shown->second : SectionAtlas;
+	}
+
+	void GUI_RedSquirrelAtlas::SetSessionSource(const std::string& sessionId, const std::string& branch)
+	{
+		if (sessionId.empty() || sessionId == "global" || branch.empty() || repoId.empty())
+			return;
+		SessionOwned& owned = sessionOwned[sessionId];
+		// Asked again after a while, so new commits on the branch show; the overlay reads only the files that moved.
+		if (owned.branch == branch && owned.askedAt >= 0.0 && ImGui::GetTime() - owned.askedAt < 30.0)
+			return;
+		owned.branch = branch;
+		owned.askedAt = ImGui::GetTime();
+		bridge.PrepareSessionAtlas(repoId, sessionId, "", branch);
+	}
+
+	bool GUI_RedSquirrelAtlas::OwnedBySession(const std::string& sessionId, const std::string& key) const
+	{
+		const auto found = sessionOwned.find(sessionId);
+		if (found == sessionOwned.end())
+			return false;
+		if (key.rfind("file:", 0) == 0)
+			return (found->second.files.count(key.substr(5)) > 0);
+		if (key.rfind("symbol:", 0) == 0)
+		{
+			const std::string name = key.substr(7);
+			if (found->second.symbols.count(name) > 0)
+				return true;
+			return std::any_of(found->second.symbols.begin(), found->second.symbols.end(), [&name](const std::string& changed)
+			{
+				const std::size_t colons = changed.rfind("::");
+				return ((colons == std::string::npos ? changed : changed.substr(colons + 2)) == name);
+			});
+		}
+		return false;
+	}
+
+	std::size_t GUI_RedSquirrelAtlas::SessionOwnedCount() const
+	{
+		const auto found = sessionOwned.find(group);
+		return (found == sessionOwned.end() ? 0 : found->second.files.size() + found->second.symbols.size());
+	}
+
+	std::size_t GUI_RedSquirrelAtlas::SessionPageCount() const
+	{
+		const auto found = sessionPages.find(group);
+		return (found == sessionPages.end() ? 0 : found->second.size());
 	}
 
 	namespace
@@ -451,7 +519,36 @@ namespace redsquirrel
 				}
 				WorkState::Instance().Touch({ key, page.kind, page.title, where, 0 });
 			}
-			pages[key] = std::move(page);
+			if (!event.text.empty())
+			{
+				asked.erase(event.text + "|" + key);
+				sessionPages[event.text][key] = std::move(page);   // the session's own page
+			}
+			else
+				pages[key] = std::move(page);
+		}
+		else if (event.type == EventType::SessionAtlas)
+		{
+			if (event.ctxRepo != repoId || !event.ok)
+				return;
+			SessionOwned& owned = sessionOwned[event.ctxStr];
+			owned.files.clear();
+			owned.symbols.clear();
+			for (const Json& file : event.payload.value("files", Json::array()))
+				owned.files.insert(file.get<std::string>());
+			for (const Json& symbol : event.payload.value("symbols", Json::array()))
+				owned.symbols.insert(symbol.get<std::string>());
+			// Pages of files read again are built again; the session's other pages, and every global one, stay.
+			std::map<std::string, AtlasPage>& own = sessionPages[event.ctxStr];
+			std::set<std::string> rebuilt;
+			for (const Json& file : event.payload.value("rebuilt", Json::array()))
+				rebuilt.insert(file.get<std::string>());
+			for (auto it = own.begin(); it != own.end();)
+			{
+				const bool stale = !OwnedBySession(event.ctxStr, it->first) || rebuilt.count(it->second.relPath) > 0
+					|| (it->first.rfind("file:", 0) == 0 && rebuilt.count(it->first.substr(5)) > 0);
+				it = stale ? own.erase(it) : std::next(it);
+			}
 		}
 		else if (event.type == EventType::Explain && event.text == "atlas")
 		{
@@ -1587,6 +1684,8 @@ namespace redsquirrel
 		const std::string base = BaseKey(key);
 		if (base.rfind("file:", 0) != 0 && base.rfind("symbol:", 0) != 0)
 			return false;
+		if (OwnedBySession(group, base))
+			return false;   // the session's overlay has its own page for it
 		const SessionChanges* changes = ChangesOf(group);
 		return (changes == nullptr || !ChangedIn(*changes, base));   // a session with no built change has touched nothing yet
 	}

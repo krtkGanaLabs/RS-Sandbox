@@ -74,6 +74,12 @@ namespace redsquirrel
 		// A session's tab group: the open tabs are put away under the old id and the new id's come back (an Overview
 		// for a group never seen). The strip wears the session's colour. At most kTabLimit tabs; the oldest goes.
 		void UseGroup(const std::string& id, unsigned int colour);
+		// The branch a session works on: its overlay is built on the TaskHub (again when asked later, reading only what
+		// moved), and then the pages of what it changed are its own while every other page stays the global one.
+		void SetSessionSource(const std::string& sessionId, const std::string& branch);
+		// Files and symbols the session in front owns (its overlay); for the ui state and the tests.
+		std::size_t SessionOwnedCount() const;
+		std::size_t SessionPageCount() const;
 		// Per session of this repository: the Code section it showed last and the pages in its tabs, for
 		// UserData/sessions.json. Restore puts back the groups not open yet; the one in front keeps what it has.
 		Json SessionsState() const;
@@ -336,6 +342,17 @@ namespace redsquirrel
 
 		std::map<std::string, AtlasPage> pages;   // by Key
 		std::set<std::string> asked;
+		// The session overlays: what each owns, and its own pages (only for those; the rest are `pages`, shared).
+		struct SessionOwned
+		{
+			std::set<std::string> files;
+			std::set<std::string> symbols;
+			std::string branch;
+			double askedAt = -1.0;
+		};
+		std::map<std::string, SessionOwned> sessionOwned;
+		std::map<std::string, std::map<std::string, AtlasPage>> sessionPages;
+		bool OwnedBySession(const std::string& sessionId, const std::string& key) const;
 		std::vector<Tab> tabs;
 		struct TabGroup { std::vector<Tab> tabs; int activeTab = 0; std::vector<std::string> closed; };
 		std::map<std::string, TabGroup> groups;
