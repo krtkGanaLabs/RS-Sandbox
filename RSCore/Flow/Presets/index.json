@@ -1343,6 +1343,1111 @@
     "offline",
     "parallel"
    ]
+  },
+  {
+   "dsl": "Value>Command",
+   "file": "flowpack/pack-a01-full-repo-index.xml",
+   "id": "pack-a01-full-repo-index",
+   "name": "Full repo index",
+   "needsModel": false,
+   "purpose": "From the flow pack (A01); runs offline now",
+   "section": "Flow pack: Code",
+   "stage": "beta",
+   "tags": [
+    "flowpack",
+    "code",
+    "ready"
+   ]
+  },
+  {
+   "dsl": "Command>Value>Command",
+   "file": "flowpack/pack-a02-incremental-index-on-commit.xml",
+   "id": "pack-a02-incremental-index-on-commit",
+   "name": "Incremental index on commit",
+   "needsModel": false,
+   "purpose": "From the flow pack (A02); runs offline now",
+   "section": "Flow pack: Code",
+   "stage": "beta",
+   "tags": [
+    "flowpack",
+    "code",
+    "ready"
+   ]
+  },
+  {
+   "dsl": "git_churn:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"git_churn\\\",\\\"writes\\\":\\\"v3\\\"}\">metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"complexity\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v4\\\"}\">hotspots:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"hotspots\\\",\\\"writes\\\":\\\"v5\\\"}\">Command",
+   "file": "flowpack/pack-a04-hotspot-ranking-churn-x-complexity.xml",
+   "id": "pack-a04-hotspot-ranking-churn-x-complexity",
+   "name": "Hotspot ranking (churn x complexity)",
+   "needsModel": false,
+   "purpose": "From the flow pack (A04); waits for git_churn, metrics, hotspots",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:git_churn",
+    "future:metrics",
+    "future:hotspots"
+   ]
+  },
+  {
+   "dsl": "Value>ts.query>findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"findings\\\",\\\"writes\\\":\\\"v5\\\"}\">survey_baseline:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"tool\\\":\\\"survey_baseline\\\",\\\"writes\\\":\\\"v6\\\"}\">Command",
+   "file": "flowpack/pack-a05-efficiency-rule-scan.xml",
+   "id": "pack-a05-efficiency-rule-scan",
+   "name": "Efficiency rule scan",
+   "needsModel": false,
+   "purpose": "From the flow pack (A05); waits for findings, survey_baseline",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:findings",
+    "future:survey_baseline"
+   ]
+  },
+  {
+   "dsl": "Value>metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"include_cost\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v4\\\"}\">hotspots:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"hotspots\\\",\\\"writes\\\":\\\"v5\\\"}\">Command",
+   "file": "flowpack/pack-a06-include-bloat-analysis.xml",
+   "id": "pack-a06-include-bloat-analysis",
+   "name": "Include bloat analysis",
+   "needsModel": false,
+   "purpose": "From the flow pack (A06); waits for metrics, hotspots",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:metrics",
+    "future:hotspots"
+   ]
+  },
+  {
+   "dsl": "code.callers>filter_findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"unreferenced\\\\\\\"}\\\",\\\"tool\\\":\\\"filter_findings\\\",\\\"writes\\\":\\\"v4\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v5\\\"}\">agent>human.approve>survey_baseline:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"survey_baseline\\\",\\\"writes\\\":\\\"v8\\\"}\"",
+   "file": "flowpack/pack-a07-dead-code-triage.xml",
+   "id": "pack-a07-dead-code-triage",
+   "name": "Dead code triage",
+   "needsModel": true,
+   "purpose": "From the flow pack (A07); waits for filter_findings, make_context, survey_baseline",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:filter_findings",
+    "future:make_context",
+    "future:survey_baseline"
+   ]
+  },
+  {
+   "dsl": "Value>metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"clones\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v4\\\"}\">findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"findings\\\",\\\"writes\\\":\\\"v5\\\"}\">Command",
+   "file": "flowpack/pack-a08-duplicate-code-detection.xml",
+   "id": "pack-a08-duplicate-code-detection",
+   "name": "Duplicate code detection",
+   "needsModel": false,
+   "purpose": "From the flow pack (A08); waits for metrics, findings",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:metrics",
+    "future:findings"
+   ]
+  },
+  {
+   "dsl": "git_tags:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"git_tags\\\",\\\"writes\\\":\\\"v3\\\"}\">ForEach(metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"complexity\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v5\\\"}\")>metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v6\\\"}\">Command",
+   "file": "flowpack/pack-a09-complexity-trend-across-tags.xml",
+   "id": "pack-a09-complexity-trend-across-tags",
+   "name": "Complexity trend across tags",
+   "needsModel": false,
+   "purpose": "From the flow pack (A09); waits for git_tags, metrics",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:git_tags",
+    "future:metrics"
+   ]
+  },
+  {
+   "dsl": "Command>git_blame:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"tool\\\":\\\"git_blame\\\",\\\"writes\\\":\\\"v4\\\"}\">metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"ownership\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v5\\\"}\">Command",
+   "file": "flowpack/pack-a10-ownership-knowledge-map.xml",
+   "id": "pack-a10-ownership-knowledge-map",
+   "name": "Ownership / knowledge map",
+   "needsModel": false,
+   "purpose": "From the flow pack (A10); waits for git_blame, metrics",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:git_blame",
+    "future:metrics"
+   ]
+  },
+  {
+   "dsl": "code.search>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v4\\\"}\">agent",
+   "file": "flowpack/pack-a12-explain-symbol.xml",
+   "id": "pack-a12-explain-symbol",
+   "name": "Explain symbol",
+   "needsModel": true,
+   "purpose": "From the flow pack (A12); waits for make_context",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "code.search>code.callers",
+   "file": "flowpack/pack-a13-where-is-it-used.xml",
+   "id": "pack-a13-where-is-it-used",
+   "name": "Where is it used",
+   "needsModel": false,
+   "purpose": "From the flow pack (A13); runs offline now",
+   "section": "Flow pack: Code",
+   "stage": "beta",
+   "tags": [
+    "flowpack",
+    "code",
+    "ready"
+   ]
+  },
+  {
+   "dsl": "ado_workitem:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"ado_workitem\\\",\\\"writes\\\":\\\"v3\\\"}\">git_log:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"AB#id\\\\\\\"}\\\",\\\"tool\\\":\\\"git_log\\\",\\\"writes\\\":\\\"v4\\\"}\">code.file>Command",
+   "file": "flowpack/pack-a14-work-item-to-code-map.xml",
+   "id": "pack-a14-work-item-to-code-map",
+   "name": "Work item to code map",
+   "needsModel": false,
+   "purpose": "From the flow pack (A14); waits for ado_workitem, git_log",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:ado_workitem",
+    "future:git_log"
+   ]
+  },
+  {
+   "dsl": "gear_record:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"gear_record\\\",\\\"writes\\\":\\\"v3\\\"}\">code.search>trace_map:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"trace_map\\\",\\\"writes\\\":\\\"v5\\\"}\">hotspots:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"tool\\\":\\\"hotspots\\\",\\\"writes\\\":\\\"v6\\\"}\">Command",
+   "file": "flowpack/pack-a15-profiler-trace-overlay.xml",
+   "id": "pack-a15-profiler-trace-overlay",
+   "name": "Profiler trace overlay",
+   "needsModel": false,
+   "purpose": "From the flow pack (A15); waits for gear_record, trace_map, hotspots",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:gear_record",
+    "future:trace_map",
+    "future:hotspots"
+   ]
+  },
+  {
+   "dsl": "code.view>code.view>Branch>survey_baseline:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"survey_baseline\\\",\\\"writes\\\":\\\"v6\\\"}\">Command",
+   "file": "flowpack/pack-a16-module-dependency-and-cycles.xml",
+   "id": "pack-a16-module-dependency-and-cycles",
+   "name": "Module dependency + cycles",
+   "needsModel": false,
+   "purpose": "From the flow pack (A16); waits for survey_baseline",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:survey_baseline"
+   ]
+  },
+  {
+   "dsl": "git_log:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"git_log\\\",\\\"writes\\\":\\\"v3\\\"}\">ado_workitem:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_workitem\\\",\\\"writes\\\":\\\"v4\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"workitem\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v5\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"history\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>human.approve>report.export",
+   "file": "flowpack/pack-a18-release-notes-draft.xml",
+   "id": "pack-a18-release-notes-draft",
+   "name": "Release notes draft",
+   "needsModel": true,
+   "purpose": "From the flow pack (A18); waits for git_log, ado_workitem, make_context",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:git_log",
+    "future:ado_workitem",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "findings_hidden:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"findings_hidden\\\",\\\"writes\\\":\\\"v3\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v4\\\"}\">agent>human.approve>rules_write:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"tool\\\":\\\"rules_write\\\",\\\"writes\\\":\\\"v7\\\"}\"",
+   "file": "flowpack/pack-a19-rule-false-positive-tuning.xml",
+   "id": "pack-a19-rule-false-positive-tuning",
+   "name": "Rule false-positive tuning",
+   "needsModel": true,
+   "purpose": "From the flow pack (A19); waits for findings_hidden, make_context, rules_write",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:findings_hidden",
+    "future:make_context",
+    "future:rules_write"
+   ]
+  },
+  {
+   "dsl": "code.search",
+   "file": "flowpack/pack-a20-cross-repo-symbol-search.xml",
+   "id": "pack-a20-cross-repo-symbol-search",
+   "name": "Cross-repo symbol search",
+   "needsModel": false,
+   "purpose": "From the flow pack (A20); runs offline now",
+   "section": "Flow pack: Code",
+   "stage": "beta",
+   "tags": [
+    "flowpack",
+    "code",
+    "ready"
+   ]
+  },
+  {
+   "dsl": "Value>ts.query>Value>Command",
+   "file": "flowpack/pack-a21-imgui-widget-inventory.xml",
+   "id": "pack-a21-imgui-widget-inventory",
+   "name": "ImGui widget inventory",
+   "needsModel": false,
+   "purpose": "From the flow pack (A21); runs offline now",
+   "section": "Flow pack: Code",
+   "stage": "beta",
+   "tags": [
+    "flowpack",
+    "code",
+    "ready"
+   ]
+  },
+  {
+   "dsl": "code.search>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v4\\\"}\">agent>report.export",
+   "file": "flowpack/pack-a22-onboarding-code-tour.xml",
+   "id": "pack-a22-onboarding-code-tour",
+   "name": "Onboarding code tour",
+   "needsModel": true,
+   "purpose": "From the flow pack (A22); waits for make_context",
+   "section": "Flow pack: Code",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "code",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "eval_set:\"{\\\"args\\\":\\\"{\\\\\\\"param\\\\\\\": \\\\\\\"labeled_prs\\\\\\\"}\\\",\\\"tool\\\":\\\"eval_set\\\",\\\"writes\\\":\\\"v3\\\"}\">test.run>eval_compare:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"tool\\\":\\\"eval_compare\\\",\\\"writes\\\":\\\"v5\\\"}\">report.export",
+   "file": "flowpack/pack-r21-review-quality-eval-harness.xml",
+   "id": "pack-r21-review-quality-eval-harness",
+   "name": "Review quality eval (harness)",
+   "needsModel": false,
+   "purpose": "From the flow pack (R21); waits for eval_set, eval_compare",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:eval_set",
+    "future:eval_compare"
+   ]
+  },
+  {
+   "dsl": "Command>Value>git.changes>build:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"build\\\",\\\"writes\\\":\\\"v7\\\"}\">test.run>Branch>human.approve>ado_post_status:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v7}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_post_status\\\",\\\"writes\\\":\\\"v11\\\"}\">Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t04-impacted-test-selection.xml",
+   "id": "pack-t04-impacted-test-selection",
+   "name": "Impacted test selection",
+   "needsModel": false,
+   "purpose": "From the flow pack (T04); waits for Test/Teardown, build, ado_post_status",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:build",
+    "future:ado_post_status"
+   ]
+  },
+  {
+   "dsl": "Value>build:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"build\\\",\\\"writes\\\":\\\"v5\\\"}\">repeat(test.run)>metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"flakiness\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v8\\\"}\">survey_baseline:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v8}}\\\\\\\"}\\\",\\\"tool\\\":\\\"survey_baseline\\\",\\\"writes\\\":\\\"v9\\\"}\">Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t05-flaky-test-detection.xml",
+   "id": "pack-t05-flaky-test-detection",
+   "name": "Flaky test detection",
+   "needsModel": false,
+   "purpose": "From the flow pack (T05); waits for Test/Teardown, build, metrics, survey_baseline",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:build",
+    "future:metrics",
+    "future:survey_baseline"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">Test/WaitEvent:\"{\\\"state\\\":\\\"idle\\\",\\\"timeoutMs\\\":\\\"10000\\\",\\\"via\\\":\\\"wait_for\\\"}\">apace.probe>Assert>report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t06-imgui-smoke-test.xml",
+   "id": "pack-t06-imgui-smoke-test",
+   "name": "ImGui smoke test",
+   "needsModel": false,
+   "purpose": "From the flow pack (T06); waits for Test/Teardown, Test/Setup, Test/WaitEvent",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:Test/WaitEvent"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">Command>test.run>Assert>report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t07-recorded-action-replay.xml",
+   "id": "pack-t07-recorded-action-replay",
+   "name": "Recorded action replay",
+   "needsModel": false,
+   "purpose": "From the flow pack (T07); waits for Test/Teardown, Test/Setup",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">gear_record:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"gear_record\\\",\\\"writes\\\":\\\"v6\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"ui_state\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v7\\\"}\">agent>human.approve>write_file:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v8}}\\\\\\\"}\\\",\\\"tool\\\":\\\"write_file\\\",\\\"writes\\\":\\\"v10\\\"}\">Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t08-recording-to-test-case.xml",
+   "id": "pack-t08-recording-to-test-case",
+   "name": "Recording to test case",
+   "needsModel": true,
+   "purpose": "From the flow pack (T08); waits for Test/Teardown, Test/Setup, gear_record, make_context, write_file",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:gear_record",
+    "future:make_context",
+    "future:write_file"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">Process>Test/WaitEvent:\"{\\\"state\\\":\\\"done\\\",\\\"timeoutMs\\\":\\\"10000\\\",\\\"via\\\":\\\"wait_for\\\"}\">Test/SequenceAssert:\"{\\\"what\\\":\\\"events\\\"}\">report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t09-process-flow-integration.xml",
+   "id": "pack-t09-process-flow-integration",
+   "name": "Process flow integration",
+   "needsModel": false,
+   "purpose": "From the flow pack (T09); waits for Test/Teardown, Test/Setup, Test/WaitEvent, Test/SequenceAssert",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:Test/WaitEvent",
+    "future:Test/SequenceAssert"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">ForEach(HookLine>Test/WaitEvent:\"{\\\"state\\\":\\\"idle\\\",\\\"timeoutMs\\\":\\\"10000\\\",\\\"via\\\":\\\"wait_for\\\"}\">HookLine>Test/WaitEvent:\"{\\\"state\\\":\\\"done\\\",\\\"timeoutMs\\\":\\\"10000\\\",\\\"via\\\":\\\"wait_for\\\"}\">Readback>Assert)>report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t10-axis-home-and-move-in-sim.xml",
+   "id": "pack-t10-axis-home-and-move-in-sim",
+   "name": "Axis home + move in sim",
+   "needsModel": false,
+   "purpose": "From the flow pack (T10); waits for Test/Teardown, Test/Setup, Test/WaitEvent",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:Test/WaitEvent"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">HookLine>human.approve>HookLine>Assert>ado_post_status:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"ado_post_status\\\",\\\"writes\\\":\\\"v10\\\"}\">Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t11-simreal-switch-regression.xml",
+   "id": "pack-t11-simreal-switch-regression",
+   "name": "Sim/real switch regression",
+   "needsModel": false,
+   "purpose": "From the flow pack (T11); waits for Test/Teardown, Test/Setup, ado_post_status",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:ado_post_status"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">make_context:\"{\\\"args\\\":\\\"{}\\\",\\\"recipe\\\":\\\"ui_state\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>survey_baseline:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v7}}\\\\\\\"}\\\",\\\"tool\\\":\\\"survey_baseline\\\",\\\"writes\\\":\\\"v8\\\"}\">report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t13-exploratory-ui-agent.xml",
+   "id": "pack-t13-exploratory-ui-agent",
+   "name": "Exploratory UI agent",
+   "needsModel": true,
+   "purpose": "From the flow pack (T13); waits for Test/Teardown, Test/Setup, make_context, survey_baseline",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:make_context",
+    "future:survey_baseline"
+   ]
+  },
+  {
+   "dsl": "test.history>apace.probe>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"history\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>human.approve>ado_create_bug:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v7}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_create_bug\\\",\\\"writes\\\":\\\"v9\\\"}\">Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t14-failure-triage-to-bug.xml",
+   "id": "pack-t14-failure-triage-to-bug",
+   "name": "Failure triage to bug",
+   "needsModel": true,
+   "purpose": "From the flow pack (T14); waits for Test/Teardown, make_context, ado_create_bug",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:make_context",
+    "future:ado_create_bug"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">apace.probe>image_diff:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"golden\\\\\\\"}\\\",\\\"tool\\\":\\\"image_diff\\\",\\\"writes\\\":\\\"v7\\\"}\">Branch>report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t16-golden-screenshot-diff.xml",
+   "id": "pack-t16-golden-screenshot-diff",
+   "name": "Golden screenshot diff",
+   "needsModel": false,
+   "purpose": "From the flow pack (T16); waits for Test/Teardown, Test/Setup, image_diff",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:image_diff"
+   ]
+  },
+  {
+   "dsl": "AppStart>Test/Setup:\"{\\\"mode\\\":\\\"Sim\\\",\\\"requiresHomed\\\":\\\"0\\\"}\">repeat(HookLine>Test/WaitEvent:\"{\\\"state\\\":\\\"done\\\",\\\"timeoutMs\\\":\\\"10000\\\",\\\"via\\\":\\\"wait_for\\\"}\">Readback)>metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v9}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"timing\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v10\\\"}\">Branch>human.approve>PostComment>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t17-timing-regression-vs-baseline.xml",
+   "id": "pack-t17-timing-regression-vs-baseline",
+   "name": "Timing regression vs baseline",
+   "needsModel": false,
+   "purpose": "From the flow pack (T17); waits for Test/Teardown, Test/Setup, Test/WaitEvent, metrics",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:Test/Setup",
+    "future:Test/WaitEvent",
+    "future:metrics"
+   ]
+  },
+  {
+   "dsl": "test.run>test.run>test.run>report.export>human.approve>ado_publish_run:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v7}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_publish_run\\\",\\\"writes\\\":\\\"v9\\\"}\">Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t18-nightly-integration-suite.xml",
+   "id": "pack-t18-nightly-integration-suite",
+   "name": "Nightly integration suite",
+   "needsModel": false,
+   "purpose": "From the flow pack (T18); waits for Test/Teardown, ado_publish_run",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:ado_publish_run"
+   ]
+  },
+  {
+   "dsl": "apace.probe>symbolicate:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"symbolicate\\\",\\\"writes\\\":\\\"v5\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"history\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>test.run>Assert>report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t19-crash-reproduction.xml",
+   "id": "pack-t19-crash-reproduction",
+   "name": "Crash reproduction",
+   "needsModel": true,
+   "purpose": "From the flow pack (T19); waits for Test/Teardown, symbolicate, make_context",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:symbolicate",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>ForEach(xml_mutate:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"xml_mutate\\\",\\\"writes\\\":\\\"v6\\\"}\">human.approve>HookLine>Assert)>report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t20-recipe-xml-fuzzing.xml",
+   "id": "pack-t20-recipe-xml-fuzzing",
+   "name": "Recipe XML fuzzing",
+   "needsModel": false,
+   "purpose": "From the flow pack (T20); waits for Test/Teardown, xml_mutate",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:xml_mutate"
+   ]
+  },
+  {
+   "dsl": "human.approve>repeat(git_bisect:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"git_bisect\\\",\\\"writes\\\":\\\"v6\\\"}\">build:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"build\\\",\\\"writes\\\":\\\"v7\\\"}\">test.run)>report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t22-regression-bisect.xml",
+   "id": "pack-t22-regression-bisect",
+   "name": "Regression bisect",
+   "needsModel": false,
+   "purpose": "From the flow pack (T22); waits for Test/Teardown, git_bisect, build",
+   "section": "Flow pack: Integration",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "integration-suite",
+    "future",
+    "future:Test/Teardown",
+    "future:git_bisect",
+    "future:build"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>Value>git.changes>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v7\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-a03-pr-impact-blast-radius.xml",
+   "id": "pack-a03-pr-impact-blast-radius",
+   "name": "PR impact / blast radius",
+   "needsModel": true,
+   "purpose": "From the flow pack (A03); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>git.changes>Branch>human.approve>PostComment",
+   "file": "flowpack/pack-a11-public-api-break-detection.xml",
+   "id": "pack-a11-public-api-break-detection",
+   "name": "Public API break detection",
+   "needsModel": false,
+   "purpose": "From the flow pack (A11); runs offline now",
+   "section": "Flow pack: PR",
+   "stage": "beta",
+   "tags": [
+    "flowpack",
+    "pr",
+    "ready"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>git.changes>metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"risk\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v6\\\"}\">human.approve>ado_post_label:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_post_label\\\",\\\"writes\\\":\\\"v8\\\"}\"",
+   "file": "flowpack/pack-a17-pr-risk-score-and-label.xml",
+   "id": "pack-a17-pr-risk-score-and-label",
+   "name": "PR risk score + label",
+   "needsModel": false,
+   "purpose": "From the flow pack (A17); waits for metrics, ado_post_label",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:metrics",
+    "future:ado_post_label"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>pr.context>agent>findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"findings\\\",\\\"writes\\\":\\\"v7\\\"}\">human.approve>PostComment",
+   "file": "flowpack/pack-r01-general-pr-review.xml",
+   "id": "pack-r01-general-pr-review",
+   "name": "General PR review",
+   "needsModel": true,
+   "purpose": "From the flow pack (R01); waits for findings",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:findings"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>Value>ts.query>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v7\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r02-performance-review.xml",
+   "id": "pack-r02-performance-review",
+   "name": "Performance review",
+   "needsModel": true,
+   "purpose": "From the flow pack (R02); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>Value>filter_findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"shared_state\\\\\\\"}\\\",\\\"tool\\\":\\\"filter_findings\\\",\\\"writes\\\":\\\"v5\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r03-concurrency-review.xml",
+   "id": "pack-r03-concurrency-review",
+   "name": "Concurrency review",
+   "needsModel": true,
+   "purpose": "From the flow pack (R03); waits for filter_findings, make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:filter_findings",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>Value>ts.query>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r04-naming-team-style.xml",
+   "id": "pack-r04-naming-team-style",
+   "name": "Naming / team style",
+   "needsModel": true,
+   "purpose": "From the flow pack (R04); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "git_log:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"git_log\\\",\\\"writes\\\":\\\"v3\\\"}\">Branch>human.approve>ado_post_status:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_post_status\\\",\\\"writes\\\":\\\"v6\\\"}\"",
+   "file": "flowpack/pack-r05-commit-message-lint.xml",
+   "id": "pack-r05-commit-message-lint",
+   "name": "Commit message lint",
+   "needsModel": false,
+   "purpose": "From the flow pack (R05); waits for git_log, ado_post_status",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:git_log",
+    "future:ado_post_status"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>ado_workitem:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_workitem\\\",\\\"writes\\\":\\\"v5\\\"}\">pr.context>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"workitem\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v7\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r06-pr-description-generator.xml",
+   "id": "pack-r06-pr-description-generator",
+   "name": "PR description generator",
+   "needsModel": true,
+   "purpose": "From the flow pack (R06); waits for ado_workitem, make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:ado_workitem",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "ado.pr>ado.pr>ForEach(make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>human.approve>PostComment)",
+   "file": "flowpack/pack-r07-draft-replies-to-review-comments.xml",
+   "id": "pack-r07-draft-replies-to-review-comments",
+   "name": "Draft replies to review comments",
+   "needsModel": true,
+   "purpose": "From the flow pack (R07); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "ado.pr>ForEach(Command>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>Branch>human.approve>ado_thread_status:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v7}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_thread_status\\\",\\\"writes\\\":\\\"v10\\\"}\")",
+   "file": "flowpack/pack-r08-verify-comment-was-fixed.xml",
+   "id": "pack-r08-verify-comment-was-fixed",
+   "name": "Verify comment was fixed",
+   "needsModel": true,
+   "purpose": "From the flow pack (R08); waits for make_context, ado_thread_status",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context",
+    "future:ado_thread_status"
+   ]
+  },
+  {
+   "dsl": "Command>Value>git.changes>filter_findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"untested\\\\\\\"}\\\",\\\"tool\\\":\\\"filter_findings\\\",\\\"writes\\\":\\\"v6\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v7\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r09-untested-change-detection.xml",
+   "id": "pack-r09-untested-change-detection",
+   "name": "Untested change detection",
+   "needsModel": true,
+   "purpose": "From the flow pack (R09); waits for filter_findings, make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:filter_findings",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "ado.pr>ado_workitem:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_workitem\\\",\\\"writes\\\":\\\"v4\\\"}\">Command>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"workitem\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">pr.context>agent>human.approve>PostComment",
+   "file": "flowpack/pack-r10-acceptance-criteria-check.xml",
+   "id": "pack-r10-acceptance-criteria-check",
+   "name": "Acceptance criteria check",
+   "needsModel": true,
+   "purpose": "From the flow pack (R10); waits for ado_workitem, make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:ado_workitem",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>Value>ts.query>findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"tool\\\":\\\"findings\\\",\\\"writes\\\":\\\"v6\\\"}\">human.approve>PostComment",
+   "file": "flowpack/pack-r11-unsafe-api-usage.xml",
+   "id": "pack-r11-unsafe-api-usage",
+   "name": "Unsafe API usage",
+   "needsModel": false,
+   "purpose": "From the flow pack (R11); waits for findings",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:findings"
+   ]
+  },
+  {
+   "dsl": "Command>Value>ts.query>ts.query>findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"findings\\\",\\\"writes\\\":\\\"v7\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v7}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v8\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r12-memory-ownership-review.xml",
+   "id": "pack-r12-memory-ownership-review",
+   "name": "Memory / ownership review",
+   "needsModel": true,
+   "purpose": "From the flow pack (R12); waits for findings, make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:findings",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>Value>ts.query>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v6\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r13-error-handling-review.xml",
+   "id": "pack-r13-error-handling-review",
+   "name": "Error handling review",
+   "needsModel": true,
+   "purpose": "From the flow pack (R13); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"history\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v4\\\"}\">agent>report.export",
+   "file": "flowpack/pack-r14-cherry-pick-port-review.xml",
+   "id": "pack-r14-cherry-pick-port-review",
+   "name": "Cherry-pick / port review",
+   "needsModel": true,
+   "purpose": "From the flow pack (R14); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>pr.context>agent>agent>agent>findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v8}}\\\\\\\"}\\\",\\\"tool\\\":\\\"findings\\\",\\\"writes\\\":\\\"v9\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r15-multi-reviewer-panel-and-judge.xml",
+   "id": "pack-r15-multi-reviewer-panel-and-judge",
+   "name": "Multi-reviewer panel + judge",
+   "needsModel": true,
+   "purpose": "From the flow pack (R15); waits for findings",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:findings"
+   ]
+  },
+  {
+   "dsl": "git_diff_staged:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"git_diff_staged\\\",\\\"writes\\\":\\\"v3\\\"}\">pr.context>agent",
+   "file": "flowpack/pack-r16-self-review-before-push.xml",
+   "id": "pack-r16-self-review-before-push",
+   "name": "Self-review before push",
+   "needsModel": true,
+   "purpose": "From the flow pack (R16); waits for git_diff_staged",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:git_diff_staged"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>pr.context>agent",
+   "file": "flowpack/pack-r17-reviewer-brief.xml",
+   "id": "pack-r17-reviewer-brief",
+   "name": "Reviewer brief",
+   "needsModel": true,
+   "purpose": "From the flow pack (R17); runs offline now",
+   "section": "Flow pack: PR",
+   "stage": "beta",
+   "tags": [
+    "flowpack",
+    "pr",
+    "ready"
+   ]
+  },
+  {
+   "dsl": "Command>git.changes>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v5\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r18-refactor-safety-check.xml",
+   "id": "pack-r18-refactor-safety-check",
+   "name": "Refactor safety check",
+   "needsModel": true,
+   "purpose": "From the flow pack (R18); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>git.changes>make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"code_slice\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v5\\\"}\">agent>human.approve>PostComment",
+   "file": "flowpack/pack-r19-header-abi-review.xml",
+   "id": "pack-r19-header-abi-review",
+   "name": "Header / ABI review",
+   "needsModel": true,
+   "purpose": "From the flow pack (R19); waits for make_context",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:make_context"
+   ]
+  },
+  {
+   "dsl": "Command>filter_findings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v3}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"xml\\\\\\\"}\\\",\\\"tool\\\":\\\"filter_findings\\\",\\\"writes\\\":\\\"v4\\\"}\">xml_validate:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"xml_validate\\\",\\\"writes\\\":\\\"v5\\\"}\">human.approve>PostComment",
+   "file": "flowpack/pack-r20-config-xml-change-review.xml",
+   "id": "pack-r20-config-xml-change-review",
+   "name": "Config XML change review",
+   "needsModel": false,
+   "purpose": "From the flow pack (R20); waits for filter_findings, xml_validate",
+   "section": "Flow pack: PR",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "pr",
+    "future",
+    "future:filter_findings",
+    "future:xml_validate"
+   ]
+  },
+  {
+   "dsl": "Value>build:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"debug\\\\\\\"}\\\",\\\"tool\\\":\\\"build\\\",\\\"writes\\\":\\\"v5\\\"}\">build:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"release\\\\\\\"}\\\",\\\"tool\\\":\\\"build\\\",\\\"writes\\\":\\\"v6\\\"}\">build_warnings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"build_warnings\\\",\\\"writes\\\":\\\"v7\\\"}\">report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t01-build-matrix-and-warnings.xml",
+   "id": "pack-t01-build-matrix-and-warnings",
+   "name": "Build matrix + warnings",
+   "needsModel": false,
+   "purpose": "From the flow pack (T01); waits for Test/Teardown, build, build_warnings",
+   "section": "Flow pack: Tests",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "tests",
+    "future",
+    "future:Test/Teardown",
+    "future:build",
+    "future:build_warnings"
+   ]
+  },
+  {
+   "dsl": "ado.pr>Command>build:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\"}\\\",\\\"tool\\\":\\\"build\\\",\\\"writes\\\":\\\"v6\\\"}\">build_warnings:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"build_warnings\\\",\\\"writes\\\":\\\"v7\\\"}\">human.approve>PostComment>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t02-pr-warning-diff.xml",
+   "id": "pack-t02-pr-warning-diff",
+   "name": "PR warning diff",
+   "needsModel": false,
+   "purpose": "From the flow pack (T02); waits for Test/Teardown, build, build_warnings",
+   "section": "Flow pack: Tests",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "tests",
+    "future",
+    "future:Test/Teardown",
+    "future:build",
+    "future:build_warnings"
+   ]
+  },
+  {
+   "dsl": "Value>ts.query>Value>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t03-offline-test-discovery.xml",
+   "id": "pack-t03-offline-test-discovery",
+   "name": "Offline test discovery",
+   "needsModel": false,
+   "purpose": "From the flow pack (T03); waits for Test/Teardown",
+   "section": "Flow pack: Tests",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "tests",
+    "future",
+    "future:Test/Teardown"
+   ]
+  },
+  {
+   "dsl": "ts.query>ui_coverage:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ui_coverage\\\",\\\"writes\\\":\\\"v5\\\"}\">metrics:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v5}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"ui_coverage\\\\\\\"}\\\",\\\"tool\\\":\\\"metrics\\\",\\\"writes\\\":\\\"v6\\\"}\">Command>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t12-ui-coverage-map.xml",
+   "id": "pack-t12-ui-coverage-map",
+   "name": "UI coverage map",
+   "needsModel": false,
+   "purpose": "From the flow pack (T12); waits for Test/Teardown, ui_coverage, metrics",
+   "section": "Flow pack: Tests",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "tests",
+    "future",
+    "future:Test/Teardown",
+    "future:ui_coverage",
+    "future:metrics"
+   ]
+  },
+  {
+   "dsl": "ado_workitem:\"{\\\"args\\\":\\\"{}\\\",\\\"tool\\\":\\\"ado_workitem\\\",\\\"writes\\\":\\\"v4\\\"}\">make_context:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v4}}\\\\\\\"}\\\",\\\"recipe\\\":\\\"workitem\\\",\\\"tool\\\":\\\"make_context\\\",\\\"writes\\\":\\\"v5\\\"}\">agent>human.approve>ado_create_testcase:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\"}\\\",\\\"tool\\\":\\\"ado_create_testcase\\\",\\\"writes\\\":\\\"v8\\\"}\">Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t15-test-plan-from-work-item.xml",
+   "id": "pack-t15-test-plan-from-work-item",
+   "name": "Test plan from work item",
+   "needsModel": true,
+   "purpose": "From the flow pack (T15); waits for Test/Teardown, ado_workitem, make_context, ado_create_testcase",
+   "section": "Flow pack: Tests",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "tests",
+    "future",
+    "future:Test/Teardown",
+    "future:ado_workitem",
+    "future:make_context",
+    "future:ado_create_testcase"
+   ]
+  },
+  {
+   "dsl": "Command>Value>ts.query>eval_set:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v6}}\\\\\\\", \\\\\\\"param\\\\\\\": \\\\\\\"expected\\\\\\\"}\\\",\\\"tool\\\":\\\"eval_set\\\",\\\"writes\\\":\\\"v7\\\"}\">eval_compare:\"{\\\"args\\\":\\\"{\\\\\\\"input\\\\\\\": \\\\\\\"{{v7}}\\\\\\\"}\\\",\\\"tool\\\":\\\"eval_compare\\\",\\\"writes\\\":\\\"v8\\\"}\">report.export>Test/Teardown:\"{\\\"clearErrors\\\":\\\"1\\\",\\\"safePosition\\\":\\\"1\\\",\\\"stop\\\":\\\"1\\\"}\"",
+   "file": "flowpack/pack-t21-analyzer-rule-golden-tests.xml",
+   "id": "pack-t21-analyzer-rule-golden-tests",
+   "name": "Analyzer rule golden tests",
+   "needsModel": false,
+   "purpose": "From the flow pack (T21); waits for Test/Teardown, eval_set, eval_compare",
+   "section": "Flow pack: Tests",
+   "stage": "future",
+   "tags": [
+    "flowpack",
+    "tests",
+    "future",
+    "future:Test/Teardown",
+    "future:eval_set",
+    "future:eval_compare"
+   ]
   }
  ],
  "version": 1

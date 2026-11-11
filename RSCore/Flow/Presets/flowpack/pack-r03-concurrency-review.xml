@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Concurrency review</name>
+        <description>From the flow pack (R03); waits for filter_findings, make_context</description>
+        <section>Flow pack: PR</section>
+        <stage>future</stage>
+        <tags>
+            <item>flowpack</item>
+            <item>pr</item>
+            <item>future</item>
+            <item>future:filter_findings</item>
+            <item>future:make_context</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=40.0|Y=60.0</nodePosition>
+                <properties>
+                    <asks>question</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=2200.0|Y=60.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>3</id>
+                <name>branch_diff</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=4</item>
+                </connections>
+                <nodePosition>X=280.0|Y=60.0</nodePosition>
+                <properties>
+                    <command>branch_diff</command>
+                    <arguments>{ "base": "{{base}}", "head": "{{question}}" }</arguments>
+                    <output>v3</output>
+                    <dataTo>v3.data</dataTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeValue</nodeType>
+                <id>4</id>
+                <name>index (kept current)</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                </connections>
+                <nodePosition>X=520.0|Y=60.0</nodePosition>
+                <properties>
+                    <output>v4</output>
+                    <text>{{v3}}</text>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePlaceholder</nodeType>
+                <id>5</id>
+                <name>filter_findings</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=6</item>
+                </connections>
+                <nodePosition>X=760.0|Y=60.0</nodePosition>
+                <properties>
+                    <wanted>filter_findings</wanted>
+                    <param>{"args":"{\"input\": \"{{v4}}\", \"param\": \"shared_state\"}","tool":"filter_findings","writes":"v5"}</param>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePlaceholder</nodeType>
+                <id>6</id>
+                <name>make_context</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=7</item>
+                </connections>
+                <nodePosition>X=1000.0|Y=60.0</nodePosition>
+                <properties>
+                    <wanted>make_context</wanted>
+                    <param>{"args":"{\"input\": \"{{v5}}\"}","recipe":"code_slice","tool":"make_context","writes":"v6"}</param>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeAgent</nodeType>
+                <id>7</id>
+                <name>Agent</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=8</item>
+                </connections>
+                <nodePosition>X=1240.0|Y=60.0</nodePosition>
+                <properties>
+                    <provider></provider>
+                    <instructions>You review a C++ change. Cite file:line, keep team rules over taste, no nitpicks unless the level asks.
+
+&lt;task: review concurrency&gt;
+
+Answer JSON: {"findings":[{"file":"","line":0,"rule":"","severity":"low|med|high","msg":"","fix":""}]}</instructions>
+                    <inputs>v6
+feedback7</inputs>
+                    <output>v7</output>
+                    <tools></tools>
+                    <maxTurns>1</maxTurns>
+                    <maxTokens>1500</maxTokens>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeApproval</nodeType>
+                <id>8</id>
+                <name>Approval</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=9</item>
+                    <item>out=2|in=1|node=7</item>
+                </connections>
+                <nodePosition>X=1480.0|Y=60.0</nodePosition>
+                <properties>
+                    <value>v7</value>
+                    <noteTo>feedback7</noteTo>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePostComment</nodeType>
+                <id>9</id>
+                <name>Tool</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=1720.0|Y=60.0</nodePosition>
+                <properties>
+                    <kind>comment</kind>
+                    <text>{{v7}}</text>
+                    <branch>{{question}}</branch>
+                    <output>v9</output>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

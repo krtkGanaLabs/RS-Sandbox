@@ -41,13 +41,14 @@ namespace redsquirrel
 		bool offline = true;                   // no step needs a model
 		bool dryRunClean = false;
 		std::string dryRunMessage;
+		bool skipped = false;                  // a "future" flow: listed, not linted or dry-run (it waits for missing steps)
 
 		bool Clean() const { return errors.empty(); }
 		std::string Text() const;   // one block: the flow, then a line per error, warning and model step
 	};
 
 	LintReport LintFlow(const FlowGraph& flow, const std::vector<std::string>& loadWarnings = {}, const LintOptions& options = {});
-	// Loads and lints a flow file (.xml).
+	// Loads and lints a flow file (.xml); a flow of stage "future" is only listed (skipped).
 	LintReport LintFlowFile(const FlowRegistry& registry, const std::filesystem::path& file, const LintOptions& options = {});
 
 	// The values a step reads and the ones it writes (names; a written "packet" also covers "packet.card.story").

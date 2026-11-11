@@ -21,8 +21,9 @@ namespace redsquirrel
 		const std::set<std::string> kReadNames = { "value", "from", "inputs", "merge" };
 		// Settings whose whole value is the name of a value written.
 		const std::set<std::string> kWriteNames = { "output", "writes", "itemTo", "indexTo", "roundTo", "noteTo", "errorsTo", "dataTo" };
-		// Commands and tools that change the repository, RedSquirrel's shared state or the machine, or that decide.
-		const std::set<std::string> kChanging = { "apply_diff", "create_branch", "merge_it", "atlas_write", "remember", "forget", "note",
+		// Commands and tools that change the repository, RedSquirrel's shared state or the machine, or that decide. Writing
+		// the Atlas is not among them: it is RedSquirrel's own page, kept with its history.
+		const std::set<std::string> kChanging = { "apply_diff", "create_branch", "merge_it", "remember", "forget", "note",
 			"share_memory", "import_page", "set_setting", "handoff_save", "flow_save", "flow_draft", "test_approve", "test_run", "test_import",
 			"gear_record_start", "gear_record_stop", "gear_mark" };
 
@@ -335,6 +336,12 @@ namespace redsquirrel
 		{
 			report.flow = ToUtf8(file.stem());
 			report.errors = loaded.warnings;
+		}
+		else if (loaded.flow->stage == "future")
+		{
+			report.flow = loaded.flow->name;
+			report.skipped = true;
+			report.dryRunMessage = "skipped: " + loaded.flow->description;
 		}
 		else
 			report = LintFlow(*loaded.flow, loaded.warnings, options);

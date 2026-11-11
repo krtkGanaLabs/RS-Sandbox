@@ -54,6 +54,8 @@ TEST(FlowPresets, EveryPresetLoadsLintsCleanAndDryRunsOffline)
 	for (const PresetEntry& entry : presets)
 	{
 		EXPECT_TRUE(ids.insert(entry.id).second) << entry.id;
+		if (std::find(entry.tags.begin(), entry.tags.end(), "flowpack") != entry.tags.end())
+			continue;   // the imported flow pack has its own test (FlowPack)
 		EXPECT_EQ(entry.stage, "beta") << entry.id;
 		EXPECT_FALSE(entry.purpose.empty()) << entry.id;
 		EXPECT_FALSE(entry.section.empty()) << entry.id;
@@ -70,7 +72,9 @@ TEST(FlowPresets, EveryPresetLoadsLintsCleanAndDryRunsOffline)
 		offline += report.offline ? 1 : 0;
 	}
 	EXPECT_GE(offline, 40) << "most presets run without a model";
-	EXPECT_EQ(library.Sections(), (std::vector<std::string>{ "PR", "Ask and Atlas", "Tests", "Code analysis", "Process" }));
+	const std::vector<std::string> sections = library.Sections();
+	ASSERT_GE(sections.size(), 5u);
+	EXPECT_EQ(std::vector<std::string>(sections.begin(), sections.begin() + 5), (std::vector<std::string>{ "PR", "Ask and Atlas", "Tests", "Code analysis", "Process" }));
 	EXPECT_GE(library.InSection("PR").size(), 27u) << "nine PR tasks in two or three variants";
 	EXPECT_FALSE(library.WithTag("loop").empty());
 	EXPECT_FALSE(library.WithTag("posts").empty());
@@ -84,6 +88,9 @@ TEST(FlowPresets, TheIndexAndTheOneLineFormMatchTheFiles)
 	EXPECT_EQ(index.value("$schema", std::string()), SchemaId("flow-presets"));
 	for (const nlohmann::json& item : index["presets"])
 	{
+		const std::vector<std::string> tags = item.value("tags", std::vector<std::string>{});
+		if (std::find(tags.begin(), tags.end(), "flowpack") != tags.end())
+			continue;   // drawn by another design: not every one has a one-line form
 		const std::string dsl = item.value("dsl", std::string());
 		ASSERT_FALSE(dsl.empty()) << item.value("id", std::string());
 		const DslImport again = FlowFromDsl(Nodes(), dsl);
@@ -135,7 +142,8 @@ TEST(FlowPresets, ATeamPresetReplacesOrAddsByIdAndIsLinted)
 	EXPECT_TRUE(library.Find("team-status")->team);
 	EXPECT_EQ(library.Find("pr-review-strict-small")->name, "Ours");
 	EXPECT_EQ(library.WithTag("team").size(), 2u);
-	EXPECT_EQ(library.Sections().back(), "Team");
+	const std::vector<std::string> sections = library.Sections();
+	EXPECT_NE(std::find(sections.begin(), sections.end(), "Team"), sections.end());
 	EXPECT_TRUE(LintFlowFile(Nodes(), library.Find("team-status")->file).Clean());
 	std::filesystem::remove_all(root);
 }

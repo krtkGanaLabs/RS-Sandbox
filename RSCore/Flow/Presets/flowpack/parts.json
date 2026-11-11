@@ -1,0 +1,286 @@
+{
+ "parts": [
+  {
+   "budget": 400,
+   "id": "hdr.A",
+   "kind": "header",
+   "text": "You analyse C++ in this repository. Use only the facts given; say when a fact is missing.",
+   "title": "hdr.A"
+  },
+  {
+   "budget": 400,
+   "id": "hdr.R",
+   "kind": "header",
+   "text": "You review a C++ change. Cite file:line, keep team rules over taste, no nitpicks unless the level asks.",
+   "title": "hdr.R"
+  },
+  {
+   "budget": 400,
+   "id": "hdr.T",
+   "kind": "header",
+   "text": "You are a test engineer for an ImGui machine-control app. Only palette nodes and read-only verbs; motion only in Sim.",
+   "title": "hdr.T"
+  },
+  {
+   "budget": 300,
+   "id": "ftr.findings",
+   "kind": "footer",
+   "text": "Answer JSON: {\"findings\":[{\"file\":\"\",\"line\":0,\"rule\":\"\",\"severity\":\"low|med|high\",\"msg\":\"\",\"fix\":\"\"}]}",
+   "title": "ftr.findings"
+  },
+  {
+   "budget": 300,
+   "id": "ftr.text",
+   "kind": "footer",
+   "text": "Answer in short Markdown, at most 200 words.",
+   "title": "ftr.text"
+  },
+  {
+   "budget": 300,
+   "id": "ftr.steps",
+   "kind": "footer",
+   "text": "Answer JSON: {\"steps\":[{\"node\":\"\",\"props\":{}}]} using palette node types only.",
+   "title": "ftr.steps"
+  },
+  {
+   "budget": 400,
+   "id": "task.abi_review",
+   "kind": "header",
+   "text": "<task: abi review>",
+   "title": "task.abi_review"
+  },
+  {
+   "budget": 400,
+   "id": "task.ac_check",
+   "kind": "header",
+   "text": "<task: ac check>",
+   "title": "task.ac_check"
+  },
+  {
+   "budget": 400,
+   "id": "task.actions_to_test",
+   "kind": "header",
+   "text": "<task: actions to test>",
+   "title": "task.actions_to_test"
+  },
+  {
+   "budget": 400,
+   "id": "task.dead_code_triage",
+   "kind": "header",
+   "text": "<task: dead code triage>",
+   "title": "task.dead_code_triage"
+  },
+  {
+   "budget": 400,
+   "id": "task.dedupe_rank",
+   "kind": "header",
+   "text": "<task: dedupe rank>",
+   "title": "task.dedupe_rank"
+  },
+  {
+   "budget": 400,
+   "id": "task.explain_symbol",
+   "kind": "header",
+   "text": "<task: explain symbol>",
+   "title": "task.explain_symbol"
+  },
+  {
+   "budget": 400,
+   "id": "task.impact_summary",
+   "kind": "header",
+   "text": "<task: impact summary>",
+   "title": "task.impact_summary"
+  },
+  {
+   "budget": 400,
+   "id": "task.port_review",
+   "kind": "header",
+   "text": "<task: port review>",
+   "title": "task.port_review"
+  },
+  {
+   "budget": 400,
+   "id": "task.pr_description",
+   "kind": "header",
+   "text": "<task: pr description>",
+   "title": "task.pr_description"
+  },
+  {
+   "budget": 400,
+   "id": "task.refactor_check",
+   "kind": "header",
+   "text": "<task: refactor check>",
+   "title": "task.refactor_check"
+  },
+  {
+   "budget": 400,
+   "id": "task.release_notes",
+   "kind": "header",
+   "text": "<task: release notes>",
+   "title": "task.release_notes"
+  },
+  {
+   "budget": 400,
+   "id": "task.repro_steps",
+   "kind": "header",
+   "text": "<task: repro steps>",
+   "title": "task.repro_steps"
+  },
+  {
+   "budget": 400,
+   "id": "task.review_concurrency",
+   "kind": "header",
+   "text": "<task: review concurrency>",
+   "title": "task.review_concurrency"
+  },
+  {
+   "budget": 400,
+   "id": "task.review_errors",
+   "kind": "header",
+   "text": "<task: review errors>",
+   "title": "task.review_errors"
+  },
+  {
+   "budget": 400,
+   "id": "task.review_general",
+   "kind": "header",
+   "text": "<task: review general>",
+   "title": "task.review_general"
+  },
+  {
+   "budget": 400,
+   "id": "task.review_memory",
+   "kind": "header",
+   "text": "<task: review memory>",
+   "title": "task.review_memory"
+  },
+  {
+   "budget": 400,
+   "id": "task.review_perf",
+   "kind": "header",
+   "text": "<task: review perf>",
+   "title": "task.review_perf"
+  },
+  {
+   "budget": 400,
+   "id": "task.review_reply",
+   "kind": "header",
+   "text": "<task: review reply>",
+   "title": "task.review_reply"
+  },
+  {
+   "budget": 400,
+   "id": "task.review_style",
+   "kind": "header",
+   "text": "<task: review style>",
+   "title": "task.review_style"
+  },
+  {
+   "budget": 400,
+   "id": "task.reviewer_brief",
+   "kind": "header",
+   "text": "<task: reviewer brief>",
+   "title": "task.reviewer_brief"
+  },
+  {
+   "budget": 400,
+   "id": "task.rule_tuning",
+   "kind": "header",
+   "text": "<task: rule tuning>",
+   "title": "task.rule_tuning"
+  },
+  {
+   "budget": 400,
+   "id": "task.suggest_tests",
+   "kind": "header",
+   "text": "<task: suggest tests>",
+   "title": "task.suggest_tests"
+  },
+  {
+   "budget": 400,
+   "id": "task.test_plan",
+   "kind": "header",
+   "text": "<task: test plan>",
+   "title": "task.test_plan"
+  },
+  {
+   "budget": 400,
+   "id": "task.tour_guide",
+   "kind": "header",
+   "text": "<task: tour guide>",
+   "title": "task.tour_guide"
+  },
+  {
+   "budget": 400,
+   "id": "task.triage",
+   "kind": "header",
+   "text": "<task: triage>",
+   "title": "task.triage"
+  },
+  {
+   "budget": 400,
+   "id": "task.ui_explorer",
+   "kind": "header",
+   "text": "<task: ui explorer>",
+   "title": "task.ui_explorer"
+  },
+  {
+   "budget": 400,
+   "id": "task.verify_fix",
+   "kind": "header",
+   "text": "<task: verify fix>",
+   "title": "task.verify_fix"
+  },
+  {
+   "budget": 5000,
+   "cards": [
+    "code",
+    "callers",
+    "findings"
+   ],
+   "id": "ctx.code_slice",
+   "kind": "cards",
+   "title": "ctx.code_slice"
+  },
+  {
+   "budget": 5000,
+   "cards": [
+    "story",
+    "pr",
+    "changes",
+    "context"
+   ],
+   "id": "ctx.pr_bundle",
+   "kind": "cards",
+   "title": "ctx.pr_bundle"
+  },
+  {
+   "budget": 5000,
+   "cards": [
+    "story"
+   ],
+   "id": "ctx.workitem",
+   "kind": "cards",
+   "title": "ctx.workitem"
+  },
+  {
+   "budget": 5000,
+   "cards": [
+    "commits",
+    "history"
+   ],
+   "id": "ctx.history",
+   "kind": "cards",
+   "title": "ctx.history"
+  },
+  {
+   "budget": 5000,
+   "cards": [
+    "ui"
+   ],
+   "id": "ctx.ui_state",
+   "kind": "cards",
+   "title": "ctx.ui_state"
+  }
+ ]
+}

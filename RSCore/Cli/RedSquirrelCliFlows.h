@@ -15,6 +15,7 @@ namespace redsquirrel
 	//   lint [file or folder ... | team] checks flows (default: every preset; team: the repository's flows); exit 1 on an error
 	//   index <folder>                  writes the presets folder's index.json from its flow files
 	//   feedback [<id> rating=N note=..]  shows every preset's feedback, or saves one
+	//   pack <folder> to=<folder>       maps a flow pack (flows/, tests/, cards.json): ready, future or reject, and its status
 	struct FlowsCliPlaces
 	{
 		std::filesystem::path repository;     // the repository root

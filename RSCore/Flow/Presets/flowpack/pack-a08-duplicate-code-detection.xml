@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Duplicate code detection</name>
+        <description>From the flow pack (A08); waits for metrics, findings</description>
+        <section>Flow pack: Code</section>
+        <stage>future</stage>
+        <tags>
+            <item>flowpack</item>
+            <item>code</item>
+            <item>future</item>
+            <item>future:metrics</item>
+            <item>future:findings</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=40.0|Y=60.0</nodePosition>
+                <properties>
+                    <asks>question</asks>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=1480.0|Y=60.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeValue</nodeType>
+                <id>3</id>
+                <name>index (kept current)</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                </connections>
+                <nodePosition>X=280.0|Y=60.0</nodePosition>
+                <properties>
+                    <output>v3</output>
+                    <text>The index is current.</text>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePlaceholder</nodeType>
+                <id>4</id>
+                <name>metrics</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                </connections>
+                <nodePosition>X=520.0|Y=60.0</nodePosition>
+                <properties>
+                    <wanted>metrics</wanted>
+                    <param>{"args":"{\"input\": \"{{v3}}\", \"param\": \"clones\"}","tool":"metrics","writes":"v4"}</param>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodePlaceholder</nodeType>
+                <id>5</id>
+                <name>findings</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=6</item>
+                </connections>
+                <nodePosition>X=760.0|Y=60.0</nodePosition>
+                <properties>
+                    <wanted>findings</wanted>
+                    <param>{"args":"{\"input\": \"{{v4}}\"}","tool":"findings","writes":"v5"}</param>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeCommand</nodeType>
+                <id>6</id>
+                <name>atlas_write</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                    <item>out=2|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=1000.0|Y=60.0</nodePosition>
+                <properties>
+                    <command>atlas_write</command>
+                    <arguments>{"texts":"{{v5}}"}</arguments>
+                    <output>v6</output>
+                    <dataTo>v6.data</dataTo>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

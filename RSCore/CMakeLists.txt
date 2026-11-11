@@ -87,6 +87,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelDefaultFlows.cpp
     Agent/RedSquirrelFlowLibrary.cpp
     Agent/RedSquirrelFlowLint.cpp
+    Agent/RedSquirrelFlowPack.cpp
     Agent/RedSquirrelPresetLibrary.cpp
     Agent/RedSquirrelTestFlows.cpp
     Agent/RedSquirrelTools.cpp
@@ -333,6 +334,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelPromptPartsTests.cpp
         Tests/RedSquirrelPresetLibraryTests.cpp
         Tests/RedSquirrelFlowSafetyTests.cpp
+        Tests/RedSquirrelFlowPackTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelHumanNodesTests.cpp

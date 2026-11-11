@@ -1,6 +1,9 @@
 #include "RedSquirrelCliFlows.h"
 
 #include <algorithm>
+#include <fstream>
+#include <map>
+#include <sstream>
 #include <cctype>
 #include <cstdlib>
 
@@ -8,6 +11,7 @@
 #include "RedSquirrelFlowDsl.h"
 #include "RedSquirrelFlowLibrary.h"
 #include "RedSquirrelFlowLint.h"
+#include "RedSquirrelFlowPack.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPresetLibrary.h"
@@ -98,6 +102,7 @@ namespace redsquirrel
 				return 2;
 			}
 			int failed = 0;
+			int skipped = 0;
 			Json reports = Json::array();
 			// Sub-flows by name: the presets, then the built-in, team and personal flows.
 			const FlowPresetLibrary presets(Registry(), places.presetFolders, {});
@@ -116,16 +121,18 @@ namespace redsquirrel
 				const LintReport report = LintFlowFile(Registry(), file, options);
 				if (!report.Clean())
 					++failed;
+				if (report.skipped)
+					++skipped;
 				if (json)
 					reports.push_back({ { "flow", report.flow }, { "file", ToUtf8(file) }, { "errors", report.errors }, { "warnings", report.warnings },
-						{ "needsModel", report.needsModel }, { "offline", report.offline }, { "dryRun", report.dryRunMessage } });
+						{ "needsModel", report.needsModel }, { "offline", report.offline }, { "dryRun", report.dryRunMessage }, { "skipped", report.skipped } });
 				else if (!report.Clean() || !report.warnings.empty())
 					out << report.Text();
 			}
 			if (json)
-				out << Json({ { "files", files.size() }, { "failed", failed }, { "reports", reports } }).dump(1) << "\n";
+				out << Json({ { "files", files.size() }, { "failed", failed }, { "skipped", skipped }, { "reports", reports } }).dump(1) << "\n";
 			else
-				out << files.size() << " flows linted, " << failed << (failed == 1 ? " with errors" : " with errors") << "\n";
+				out << files.size() - skipped << " flows linted, " << failed << " with errors" << (skipped > 0 ? ", " + std::to_string(skipped) + " future ones listed only" : std::string()) << "\n";
 			return (failed == 0 ? 0 : 1);
 		}
 
@@ -289,6 +296,67 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// rs flows pack <flow pack folder> to=<folder>: maps another design's flows and tests, classifies them, and writes the
+		// ready and future ones as flow files, the cards as parts.json and flowdb_status.md.
+		int Pack(const std::vector<std::string>& values, std::ostream& out, std::ostream& err)
+		{
+			std::filesystem::path target;
+			for (const std::string& value : values)
+				if (value.rfind("to=", 0) == 0)
+					target = FromUtf8(value.substr(3));
+			if (values.empty() || target.empty())
+			{
+				err << "rs flows pack <flow pack folder> to=<folder>\n";
+				return 2;
+			}
+			const std::filesystem::path pack = FromUtf8(values.front());
+			const auto read = [](const std::filesystem::path& file)
+			{
+				std::ifstream stream(file, std::ios::binary);
+				std::ostringstream text;
+				text << stream.rdbuf();
+				return text.str();
+			};
+			std::vector<std::string> notes;
+			const std::vector<PromptPart> cards = PackCards(read(pack / "cards.json"), notes);
+			std::vector<std::filesystem::path> files;
+			for (const char* folder : { "flows", "tests" })
+			{
+				std::error_code error;
+				for (const auto& entry : std::filesystem::directory_iterator(pack / folder, error))
+					if (entry.path().extension() == ".xml")
+						files.push_back(entry.path());
+			}
+			std::sort(files.begin(), files.end(), [](const std::filesystem::path& left, const std::filesystem::path& right) { return left.filename() < right.filename(); });
+			std::vector<PackFlow> flows;
+			for (const std::filesystem::path& file : files)
+			{
+				PackFlow imported = ImportPackFlow(Registry(), read(file), ToUtf8(file.stem()), cards);
+				if (imported.flow && imported.status != "reject" && !SaveFlow(*imported.flow, target / (imported.id + ".xml")))
+					err << "Could not write " << imported.id << "\n";
+				flows.push_back(std::move(imported));
+			}
+			std::string error;
+			std::filesystem::create_directories(target);
+			if (!WriteFileAtomic(target / "parts.json", PromptPartsJson(cards), error, false) ||
+				!WriteFileAtomic(target / "flowdb_status.md", PackStatusMarkdown(flows), error, false))
+			{
+				err << error << "\n";
+				return 1;
+			}
+			std::map<std::string, int> counts;
+			for (const PackFlow& flow : flows)
+				++counts[flow.status];
+			out << flows.size() << " pack files: " << counts["ready"] << " ready, " << counts["future"] << " future, " << counts["reject"] << " rejected; "
+				<< cards.size() << " cards as prompt parts\n";
+			for (const std::string& note : notes)
+				out << "  note: " << note << "\n";
+			return 0;
+		}
+	}
+
 	int RunFlowsCli(const std::vector<std::string>& values, const FlowsCliPlaces& places, bool json, std::ostream& out, std::ostream& err)
 	{
 		const std::string action = values.empty() ? std::string() : values.front();
@@ -310,8 +378,10 @@ namespace redsquirrel
 			return Index(rest, out, err);
 		if (action == "feedback")
 			return Feedback(rest, places, out, err);
+		if (action == "pack")
+			return Pack(rest, out, err);
 		err << "rs flows list | catalog | dsl <file.xml|\"a>b\"> | import <file> [to=mine|team|<folder>] | lint [file|folder|team ...]\n"
-			"  | index <presets folder> | feedback [<preset id> rating=1..5 note=\"...\"]\n";
+			"  | index <presets folder> | feedback [<preset id> rating=1..5 note=\"...\"] | pack <flow pack folder> to=<folder>\n";
 		return 2;
 	}
 }
