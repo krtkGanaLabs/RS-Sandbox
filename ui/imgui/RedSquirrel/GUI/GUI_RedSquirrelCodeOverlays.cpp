@@ -128,7 +128,7 @@ namespace redsquirrel
 			for (const StaticFinding& finding : run->findings)
 				if (finding.path == relPath)
 					file.findings.push_back(finding);
-			file.known = !file.findings.empty() || (run->scope == "Repository" && !run->cancelled);
+			file.known = !file.findings.empty() || (run->scope.rfind("Repository", 0) == 0 && !run->cancelled);   // "Repository <name>"
 			if (file.known)
 				file.source = "last run " + run->started;
 		}
