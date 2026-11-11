@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,7 @@ namespace redsquirrel
 		// they list under Global, and their links open in the active session.
 		static void RememberChat(const std::string& conversationId, const std::string& sessionId);
 		static std::string ChatSession(const std::string& conversationId);   // "" when none was kept
+		static std::map<std::string, std::string> ChatSessions();             // every chat kept, chat id -> session id
 		// The header chip: a dot in the session's colour, its name and a list to switch from.
 		void DrawChip(const RedSquirrelTheme& theme);
 

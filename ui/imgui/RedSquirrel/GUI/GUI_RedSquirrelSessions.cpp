@@ -109,6 +109,17 @@ namespace redsquirrel
 		return chats.at(conversationId).get<std::string>();
 	}
 
+	std::map<std::string, std::string> GUI_RedSquirrelSessions::ChatSessions()
+	{
+		std::map<std::string, std::string> kept;
+		const nlohmann::json chats = UserDataStore::Instance().Value("sessions", "chats");
+		if (chats.is_object())
+			for (const auto& [conversation, session] : chats.items())
+				if (session.is_string())
+					kept[conversation] = session.get<std::string>();
+		return kept;
+	}
+
 	const WorkSession& GUI_RedSquirrelSessions::Active() const
 	{
 		for (const WorkSession& session : sessions)

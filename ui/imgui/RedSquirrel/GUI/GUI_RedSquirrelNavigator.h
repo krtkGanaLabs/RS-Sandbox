@@ -39,6 +39,7 @@ namespace redsquirrel
 		std::string updatedAt;
 		bool archived = false;
 		std::string session = "global";   // the session it was started in; chats from before belong to Global
+		std::string localTime;            // updatedAt (UTC) as local "YYYY-MM-DD HH:MM"; empty when unreadable
 	};
 
 	struct MemoryRow

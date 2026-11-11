@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -38,18 +39,50 @@ namespace redsquirrel
 			return (isoTime.size() >= 16 ? isoTime.substr(0, 10) + " " + isoTime.substr(11, 5) : isoTime);
 		}
 
-		// "YYYY-MM-DD" for today minus `daysBack`, in local time.
+		// "YYYY-MM-DD" for today minus `daysBack`, in local time: by the calendar, so a daylight-saving day is no trap.
 		std::string LocalDate(int daysBack)
 		{
-			const std::time_t when = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now() - std::chrono::hours(24 * daysBack));
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			local.tm_mday -= daysBack;
+			local.tm_hour = 12;
+			local.tm_isdst = -1;
+			std::mktime(&local);   // normalises the day, month and year
+			char text[16];
+			std::strftime(text, sizeof(text), "%Y-%m-%d", &local);
+			return text;
+		}
+
+		// A stored UTC time ("2026-11-11T00:30:12.000000+00:00") as local "YYYY-MM-DD HH:MM"; empty when it is not one.
+		std::string LocalTime(const std::string& isoUtc)
+		{
+			std::tm utc{};
+			if (std::sscanf(isoUtc.c_str(), "%4d-%2d-%2d%*c%2d:%2d", &utc.tm_year, &utc.tm_mon, &utc.tm_mday, &utc.tm_hour, &utc.tm_min) != 5)
+				return {};
+			if (isoUtc.size() >= 19 && isoUtc[16] == ':')
+				utc.tm_sec = std::atoi(isoUtc.c_str() + 17);
+			utc.tm_year -= 1900;
+			utc.tm_mon -= 1;
+#ifdef _WIN32
+			const std::time_t when = _mkgmtime(&utc);
+#else
+			const std::time_t when = timegm(&utc);
+#endif
+			if (when == static_cast<std::time_t>(-1))
+				return {};
 			std::tm local{};
 #ifdef _WIN32
 			localtime_s(&local, &when);
 #else
 			localtime_r(&when, &local);
 #endif
-			char text[16];
-			std::strftime(text, sizeof(text), "%Y-%m-%d", &local);
+			char text[24];
+			std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
 			return text;
 		}
 
@@ -104,10 +137,12 @@ namespace redsquirrel
 		conversations.clear();
 		if (!session.IsOpen())
 			return;
+		const std::map<std::string, std::string> kept = GUI_RedSquirrelSessions::ChatSessions();   // read once, not per chat
 		for (const ConversationRecord& conversation : session.Conversations().List(session.RepositoryId()))
 		{
-			const std::string kept = GUI_RedSquirrelSessions::ChatSession(conversation.id);
-			conversations.push_back({ conversation.id, conversation.title, conversation.updatedAt, false, kept.empty() ? "global" : kept });
+			const auto found = kept.find(conversation.id);
+			conversations.push_back({ conversation.id, conversation.title, conversation.updatedAt, false, found == kept.end() ? "global" : found->second,
+				LocalTime(conversation.updatedAt) });
 		}
 	}
 
@@ -363,7 +398,10 @@ namespace redsquirrel
 		};
 		const auto when = [&](const ConversationRow& row)
 		{
-			return (row.updatedAt.substr(0, 10) == today && row.updatedAt.size() >= 16 ? row.updatedAt.substr(11, 5) : ShortDate(row.updatedAt));
+			// The time on its own today, else the local date and time; a time that is not one shows as stored.
+			if (row.localTime.empty())
+				return ShortDate(row.updatedAt);
+			return (row.localTime.substr(0, 10) == today ? row.localTime.substr(11, 5) : row.localTime);
 		};
 		const auto tablet = [&](const ConversationRow& row)
 		{
@@ -457,8 +495,8 @@ namespace redsquirrel
 				}
 				if (folded)
 					break;
-				const std::string day = row->updatedAt.substr(0, 10);
-				if (day != dayShown)
+				const std::string day = row->localTime.substr(0, 10);
+				if (!day.empty() && day != dayShown)   // no header for a chat without a readable time
 				{
 					const std::string label = day == today ? "Today" : day == yesterday ? "Yesterday" : DayLabel(day);
 					ImGui::PushFont(nullptr, ImGui::GetFontSize() * 0.86f);
