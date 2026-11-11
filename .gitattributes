@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Windows scripts need CRLF: cmd misreads goto and call :label in a file with LF line ends.
+*.cmd text eol=crlf
+*.bat text eol=crlf
