@@ -150,6 +150,7 @@ add_library(RSCore STATIC
     Overview/RedSquirrelHtmlPage.cpp
     Common/RedSquirrelFileKinds.cpp
     Overview/RedSquirrelAtlasWriter.cpp
+    Overview/RedSquirrelSessionAtlas.cpp
     Chat/RedSquirrelMeaningSearch.cpp
     Chat/RedSquirrelMeaningPhrases.cpp
     Overview/RedSquirrelProfile.cpp
