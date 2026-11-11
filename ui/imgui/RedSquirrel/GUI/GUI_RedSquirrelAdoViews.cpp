@@ -84,6 +84,20 @@ namespace redsquirrel
 		return sync != nullptr ? sync->Snapshot() : nullptr;
 	}
 
+	GUI_RedSquirrelAdoViews::Source GUI_RedSquirrelAdoViews::PullRequestSource(std::int64_t* fetchedAt, std::string* error)
+	{
+		if (demo)
+			return Source::Demo;
+		const std::shared_ptr<const AdoSnapshot> snapshot = Current();
+		if (!snapshot || snapshot->fetchedAt == 0)
+			return Source::None;
+		if (fetchedAt != nullptr)
+			*fetchedAt = snapshot->fetchedAt;
+		if (error != nullptr)
+			*error = snapshot->error;
+		return Source::Sync;
+	}
+
 	std::vector<SessionSeed> GUI_RedSquirrelAdoViews::SessionSeeds()
 	{
 		std::vector<SessionSeed> seeds;

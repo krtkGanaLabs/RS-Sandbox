@@ -75,12 +75,18 @@ namespace redsquirrel
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		TitleText(theme, "Pull requests");
 		{
-			// Where the pull requests come from, at the right of the title.
-			const bool connected = !seeds.empty();
-			const std::string source = connected ? "Azure DevOps" : "Azure DevOps \xC2\xB7 offline";
+			// Where the pull requests come from, at the right of the title: the recorded demo, the last sync (amber when
+			// its last pass failed), or nothing yet.
+			std::string syncError;
+			const GUI_RedSquirrelAdoViews::Source from = adoViews.PullRequestSource(nullptr, &syncError);
+			const std::string source = from == GUI_RedSquirrelAdoViews::Source::Demo ? "Recorded data"
+				: from == GUI_RedSquirrelAdoViews::Source::Sync ? (syncError.empty() ? "Azure DevOps" : "Azure DevOps \xC2\xB7 last sync failed")
+				: "Azure DevOps \xC2\xB7 offline";
+			const Token tone = from == GUI_RedSquirrelAdoViews::Source::Demo ? Token::Info
+				: from == GUI_RedSquirrelAdoViews::Source::Sync ? (syncError.empty() ? Token::Success : Token::Warning) : Token::TextMuted;
 			const float chipWidth = ImGui::CalcTextSize(source.c_str()).x + theme.metrics.Scaled(34.0f);
-			ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - chipWidth);
-			StatusChip(theme, source.c_str(), connected ? Token::Success : Token::TextMuted);
+			ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - chipWidth));
+			StatusChip(theme, source.c_str(), tone);
 		}
 		ImGui::Spacing();
 
@@ -98,7 +104,7 @@ namespace redsquirrel
 			{ static_cast<int>(reviews.size()), "Reviews built", reviews.empty() ? std::string("none this session") : std::string(), Token::Info, 2 },
 		};
 		const float gap = theme.metrics.Space(3);
-		const float tileWidth = (width - gap * 3.0f) / 4.0f;
+		const float tileWidth = (std::max)(1.0f, (width - gap * 3.0f) / 4.0f);
 		const float big = ImGui::GetFontSize() * 1.7f;
 		const float pad = theme.metrics.Scaled(16.0f);
 		const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() * 2.0f + big + theme.metrics.Scaled(10.0f);
@@ -133,7 +139,7 @@ namespace redsquirrel
 
 		// A row of a list: a dot in its tone, the title and a muted line under it, the buttons at the right.
 		const auto rowFrame = [&theme](Token dot, const std::string& title, const std::string& detail, float buttonsWidth) {
-			const float rowWidth = ImGui::GetContentRegionAvail().x;
+			const float rowWidth = (std::max)(1.0f, ImGui::GetContentRegionAvail().x);
 			const float rowHeight = ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(22.0f);
 			const ImVec2 at = ImGui::GetCursorScreenPos();
 			ImDrawList* list = ImGui::GetWindowDrawList();
@@ -152,8 +158,9 @@ namespace redsquirrel
 			ImGui::SetCursorScreenPos(ImVec2(at.x + rowWidth - buttonsWidth - pad, at.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f));
 			return (ImVec2(at.x, at.y + rowHeight));
 		};
-		const auto buttonWidth = [&theme](const char* label) {
-			return (ImGui::CalcTextSize(label, nullptr, true).x + theme.metrics.Scaled(24.0f));
+		// A button's real width: its shown words and the frame padding the style gives it.
+		const auto buttonWidth = [](const char* label) {
+			return (ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f);
 		};
 		const auto endRow = [&theme](ImVec2 bottom) {
 			ImGui::SetCursorScreenPos(ImVec2(bottom.x, bottom.y + theme.metrics.Space(2)));
@@ -181,7 +188,7 @@ namespace redsquirrel
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 		};
 		const bool twoColumns = width > theme.metrics.Scaled(760.0f);
-		const float columnWidth = twoColumns ? (width - gap) * 0.5f : width;
+		const float columnWidth = (std::max)(1.0f, twoColumns ? (width - gap) * 0.5f : width);
 		ImGui::BeginGroup();
 		if (BeginFlatCard(theme, "##homeToReview", columnWidth))
 		{
@@ -259,9 +266,10 @@ namespace redsquirrel
 				if (const std::string story = adoViews.StoryLabel(branch.name, 32); !story.empty())
 					detail += " \xC2\xB7 " + story;
 				detail += " \xC2\xB7 not a PR yet";
-				const float buttons = branch.current ? buttonWidth("Self-review") + buttonWidth("Open my packet") + ImGui::GetStyle().ItemSpacing.x : buttonWidth("Self-review");
+				const char* reviewLabel = reviews.count(branch.name) != 0 ? "Open review##selfReview" : "Self-review##selfReview";
+				const float buttons = buttonWidth(reviewLabel) + (branch.current ? buttonWidth("Open my packet") + ImGui::GetStyle().ItemSpacing.x : 0.0f);
 				const ImVec2 bottom = rowFrame(branch.current ? Token::Warning : Token::TextMuted, branch.name, detail, buttons);
-				if (ImGui::Button(reviews.count(branch.name) != 0 ? "Open review##selfReview" : "Self-review##selfReview"))
+				if (ImGui::Button(reviewLabel))
 				{
 					Review(branch.name);
 					prView = 2;

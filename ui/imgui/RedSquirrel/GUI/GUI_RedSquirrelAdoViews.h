@@ -71,6 +71,10 @@ namespace redsquirrel
 		// when the copy has none.
 		PrData PrDataFor(const std::string& branch);
 
+		// Where the pull requests on show come from: the recorded demo, the sync's copy (and when it was read), or none.
+		enum class Source { None, Demo, Sync };
+		Source PullRequestSource(std::int64_t* fetchedAt = nullptr, std::string* error = nullptr);
+
 	private:
 		std::shared_ptr<const ado::AdoSnapshot> Current();
 		bool DrawHeader(const RedSquirrelTheme& theme, const ado::AdoSnapshot& snapshot);   // false: nothing to show beneath
