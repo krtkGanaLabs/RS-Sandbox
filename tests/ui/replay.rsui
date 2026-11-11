@@ -63,7 +63,8 @@ expect text "RedSquirrel never pushes"
 screenshot "05-verified"
 
 # The steps as Markdown for a colleague, and the way in from Home.
-do "git.update.copy_steps" setup=yes   # the same as the Copy steps with setup chip at the top of the page
+# The same as the Copy steps with setup chip at the top of the page.
+do "git.update.copy_steps" setup=yes
 expect clipboard "## Steps"
 click "PR"
 click "Home"
