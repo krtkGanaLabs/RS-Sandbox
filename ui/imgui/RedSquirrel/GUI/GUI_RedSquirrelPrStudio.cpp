@@ -12,6 +12,7 @@
 #include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelReportFiles.h"
+#include "RedSquirrelPrNodes.h"
 #include "RedSquirrelUserData.h"
 #include "imgui.h"
 
@@ -68,6 +69,12 @@ namespace redsquirrel
 	void GUI_RedSquirrelPrStudio::LoadFlows()
 	{
 		flows = LoadPrFlows(root);
+		for (const PrFlow& taken : presetFlows)   // presets picked as packet flows stay in the list
+		{
+			const auto same = std::find_if(flows.begin(), flows.end(), [&](const PrFlow& other) { return (other.name == taken.name); });
+			if (same == flows.end())
+				flows.push_back(taken);
+		}
 		flowsLoaded = true;
 		flowIndex = (std::min)(flowIndex, static_cast<int>(flows.size()) - 1);
 	}
@@ -241,6 +248,7 @@ namespace redsquirrel
 		if (!flowsLoaded)
 			LoadFlows();
 		DrawFlowPicker(theme);
+		DrawPresetPicker(theme);
 		const PrFlow& picked = flows[static_cast<std::size_t>(flowIndex)];
 		if (editFor != picked.name)
 		{
@@ -307,6 +315,97 @@ namespace redsquirrel
 		}
 		ImGui::AlignTextToFramePadding();
 		TextDisabledWrapped(picked.empty() ? "none picked: every card" : "Export flow keeps them");
+	}
+
+	FlowPresetLibrary* GUI_RedSquirrelPrStudio::Presets()
+	{
+		RedSquirrelCoreSession& session = bridge.Session();
+		if (!session.IsOpen())
+			return nullptr;
+		if (!presets || presetsFor != session.Root())
+		{
+			presetsFor = session.Root();
+			presets = std::make_unique<FlowPresetLibrary>(session.FlowFiles().Registry(), PresetFolders(session.Root()), FeedbackFile(UserDataFolder()));
+		}
+		return presets.get();
+	}
+
+	std::string GUI_RedSquirrelPrStudio::PickPreset(const std::string& id)
+	{
+		FlowPresetLibrary* library = Presets();
+		const std::optional<PresetEntry> entry = library != nullptr ? library->Find(id) : std::nullopt;
+		if (!entry)
+			return ("No preset " + id);
+		if (entry->stage == "future")
+			return "This preset is for later; it is not ready to run";
+		presetPicked = id;
+		// A preset built on a PR prompt step is a packet flow: the cards, depth and deliveries below work with it.
+		const std::unique_ptr<FlowGraph> graph = library->Load(id);
+		std::optional<PrFlow> packetFlow = graph ? PrFlowFromGraph(*graph) : std::nullopt;
+		if (packetFlow)
+		{
+			packetFlow->name = "Preset · " + entry->name;
+			const auto same = std::find_if(presetFlows.begin(), presetFlows.end(), [&](const PrFlow& other) { return (other.name == packetFlow->name); });
+			if (same == presetFlows.end())
+				presetFlows.push_back(*packetFlow);
+			LoadFlows();
+			const std::string problem = SelectFlow(packetFlow->name);
+			notice = problem.empty() ? "Packet flow from the preset " + entry->name : problem;
+			return problem;
+		}
+		if (!openPreset)
+			return "This preset is not a packet flow; open it in Flows";
+		openPreset(id);
+		notice = "Opened " + entry->name + " in Flows";
+		return {};
+	}
+
+	// Beside the packet flows, the beta presets by section (PR first): a pick takes a packet flow, or opens it in Flows.
+	void GUI_RedSquirrelPrStudio::DrawPresetPicker(const RedSquirrelTheme& theme)
+	{
+		FlowPresetLibrary* library = Presets();
+		if (library == nullptr)
+			return;
+		std::vector<PresetEntry> ready;
+		for (const PresetEntry& entry : library->List())
+			if (entry.stage != "future")
+				ready.push_back(entry);
+		if (ready.empty())
+			return;
+		// PR presets first, then the other sections as the library has them.
+		std::stable_sort(ready.begin(), ready.end(), [](const PresetEntry& left, const PresetEntry& right)
+		{
+			return ((left.section == "PR" ? 0 : 1) < (right.section == "PR" ? 0 : 1));
+		});
+		const auto picked = std::find_if(ready.begin(), ready.end(), [&](const PresetEntry& entry) { return (entry.id == presetPicked); });
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("Presets");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
+		if (ImGui::BeginCombo("##prPreset", picked != ready.end() ? picked->name.c_str() : "Pick a beta preset"))
+		{
+			std::string section;
+			for (const PresetEntry& entry : ready)
+			{
+				if (entry.section != section)
+				{
+					section = entry.section;
+					ImGui::SeparatorText(section.c_str());
+				}
+				const std::string label = entry.name + (entry.needsModel ? "  (needs a model)" : "") + "##preset" + entry.id;
+				if (ImGui::Selectable(label.c_str(), entry.id == presetPicked))
+					PickPreset(entry.id);
+				if (ImGui::IsItemHovered() && !entry.purpose.empty())
+					ImGui::SetTooltip("%s", entry.purpose.c_str());
+			}
+			ImGui::EndCombo();
+		}
+		if (picked != ready.end() && openPreset)
+		{
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in Flows##prPresetOpen"))
+				openPreset(picked->id);
+		}
 	}
 
 	void GUI_RedSquirrelPrStudio::DrawFlowPicker(const RedSquirrelTheme& theme)

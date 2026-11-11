@@ -119,6 +119,18 @@ namespace redsquirrel
 			return ImVec2(nodeCorner.x + 2.0f, nodeCorner.y + 2.0f);
 		}
 
+		// The "on error" output every step has: on the card's bottom edge, right of the middle, in the error tone.
+		ImVec2 ErrorPinPoint(ImVec2 nodeCorner, const FlowNode& node)
+		{
+			return ImVec2(nodeCorner.x + kNodeWidth - 26.0f, nodeCorner.y + NodeHeight(node));
+		}
+
+		bool HasErrorPin(const FlowNode& node)
+		{
+			const std::string type = node.Type();
+			return (type != "NodeStart" && type != "NodeEnd" && type != "NodeNote" && type != "NodePlaceholder" && !node.OutputPins().empty());
+		}
+
 		std::string OriginName(FlowOrigin origin)
 		{
 			return origin == FlowOrigin::Team ? "team" : origin == FlowOrigin::Personal ? "yours" : "built-in";
@@ -216,6 +228,7 @@ namespace redsquirrel
 		std::vector<std::string> warnings;
 		flow = session.FlowFiles().Load(name, &warnings);
 		openName = flow ? name : std::string();
+		presetId.clear();
 		dirty = false;
 		ResetRun();
 		breakpoints.clear();
@@ -268,8 +281,26 @@ namespace redsquirrel
 			if (overlay)
 				if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))   // under a popup from the header (the camera, View)
 					ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+			// The Library of ready-made presets, or the editor with the flows on the left.
+			static const char* const views[] = { ICON_FA_BOOK_OPEN "  Library", ICON_FA_DIAGRAM_PROJECT "  Edit flow" };
+			int shownView = static_cast<int>(page);
+			if (SegmentedControl(theme, "##flowsView", views, 2, &shownView, theme.metrics.Scaled(300.0f)))
+				page = static_cast<View>(shownView);
+			{
+				GUI_RedSquirrelFlowLibrary::Request asked = GUI_RedSquirrelFlowLibrary::Request::None;
+				std::string askedId;
+				if (library.TakeRequest(asked, askedId))
+				{
+					const std::string problem = OpenPreset(askedId, asked == GUI_RedSquirrelFlowLibrary::Request::DryRun ? 1
+						: asked == GUI_RedSquirrelFlowLibrary::Request::Run ? 2 : 0);
+					if (!problem.empty())
+						runNote = problem;
+				}
+			}
 			if (!session.IsOpen())
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
+			else if (page == View::Library)
+				library.Draw(theme);
 			else
 			{
 				// As in the design: the flows on the left, the open one in the middle, the chosen step on the right.
@@ -287,7 +318,8 @@ namespace redsquirrel
 					const auto first = std::find_if(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return !offlineNow || !entry.needsModel; });
 					Open((first != entries.end() ? *first : entries.front()).name);
 				}
-				openNeedsModel = std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
+				openNeedsModel = !presetId.empty() && openName.empty() ? presetNeedsModel
+					: std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
 				ImGui::BeginChild("##flowList", ImVec2(220.0f, 0.0f), ImGuiChildFlags_Borders);
 				ImGui::TextUnformatted("Flows");
 				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(ICON_FA_PLUS "  New").x - ImGui::GetStyle().FramePadding.x * 2.0f);
@@ -499,6 +531,19 @@ namespace redsquirrel
 		};
 		for (const auto& node : flow->Nodes())
 		{
+			// An on-error link: from the card's bottom edge, down and round to its target, in the error tone, so it never
+			// reads as the normal way on.
+			for (const NodeLink& link : node->connections)
+			{
+				ImVec2 to;
+				if (link.outputPin != kErrorPin || !inputPoint(link.target, link.inputPin, to))
+					continue;
+				const ImVec2 from = ErrorPinPoint(nodeCorner(*node), *node);
+				const bool taken = !view.states.empty() && StateOf(node->id) == NodeState::Error;
+				const ImU32 tone = ToU32(theme.Get(Token::Error));
+				draw->AddBezierCubic(from, ImVec2(from.x, from.y + 60.0f), ImVec2(to.x - 60.0f, to.y), to, (tone & 0x00FFFFFFu) | (taken ? 0xFF000000u : 0xB0000000u), taken ? 2.5f : 1.5f);
+				draw->AddText(ImVec2(from.x + 6.0f, from.y + 2.0f), tone, "on error");
+			}
 			const std::vector<PinInfo> outputs = node->OutputPins();
 			for (const NodeLink& link : node->connections)
 				for (size_t index = 0; index < outputs.size(); ++index)
@@ -547,6 +592,11 @@ namespace redsquirrel
 					hoveredInput = node->id;
 					hoveredInputPin = inputs[index].id;
 				}
+			if (HasErrorPin(*node) && Near(mouse, ErrorPinPoint(at, *node), kPinRadius + 3.0f))
+			{
+				hoveredOutput = node->id;
+				hoveredOutputPin = kErrorPin;
+			}
 			if (mouse.x >= at.x && mouse.x <= at.x + kNodeWidth && mouse.y >= at.y && mouse.y <= at.y + NodeHeight(*node))
 				hoveredNode = node->id;
 		}
@@ -625,7 +675,10 @@ namespace redsquirrel
 			dirty = true;
 		}
 
-		if (linkFrom != 0)
+		if (linkFrom != 0 && linkPin == kErrorPin)
+			if (const FlowNode* node = flow->Find(linkFrom))
+				curve(ErrorPinPoint(nodeCorner(*node), *node), mouse, ToU32(theme.Get(Token::Error)));
+		if (linkFrom != 0 && linkPin != kErrorPin)
 			if (const FlowNode* node = flow->Find(linkFrom))
 			{
 				const std::vector<PinInfo> outputs = node->OutputPins();
@@ -690,8 +743,15 @@ namespace redsquirrel
 			draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), ToU32(theme.Get(Token::Surface2)), rounding, ImDrawFlags_RoundCornersTop);
 			// As on the board: what a step is, by its edge. A model step in the accent, a person's approval in amber.
 			const std::string type = node->Type();
+			// Loops (ForEach, While, Repeat) in the info tone, Parallel and its Join in the success tone with a band on the
+			// header, so where a flow fans out, comes back together or goes round reads at a glance.
+			const bool loopNode = type == "NodeForEach" || type == "NodeWhile" || type == "NodeRepeat";
+			const bool forkNode = type == "NodeParallel" || type == "NodeJoin";
 			const Token edgeTone = isSelected ? Token::Accent : type == "NodeAgent" ? Token::Accent : type == "NodeApproval" ? Token::Warning
-				: type == "NodeSubflow" ? Token::Info : Token::Border;
+				: type == "NodeSubflow" || loopNode ? Token::Info : forkNode ? Token::Success : Token::Border;
+			if (loopNode || forkNode)
+				draw->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderHeight), (ToU32(theme.Get(loopNode ? Token::Info : Token::Success)) & 0x00FFFFFFu) | 0x40000000u,
+					rounding, ImDrawFlags_RoundCornersTop);
 			const NodeState nodeState = StateOf(node->id);
 			const bool hasState = !view.states.empty() && nodeState != NodeState::Idle;
 			if (hasState)
@@ -711,6 +771,14 @@ namespace redsquirrel
 				kind = ICON_FA_LAYER_GROUP "  " + (node->Text("flow").empty() ? std::string("Flow") : node->Text("flow"));
 			else if (type == "NodeValue")
 				kind = "Value " ICON_FA_ARROW_RIGHT " " + node->Text("output");
+			else if (type == "NodeForEach")
+				kind = ICON_FA_ARROWS_ROTATE "  For each" + (node->Text("split").empty() ? std::string() : " · " + node->Text("split"));
+			else if (type == "NodeWhile" || type == "NodeRepeat")
+				kind = std::string(ICON_FA_ARROWS_ROTATE "  ") + (type == "NodeWhile" ? "While" : "Repeat");
+			else if (type == "NodeParallel")
+				kind = ICON_FA_CODE_BRANCH "  Parallel · " + std::to_string(node->OutputPins().size()) + " branches";
+			else if (type == "NodeJoin")
+				kind = ICON_FA_CODE_MERGE "  Join";
 			const std::string title = node->name.empty() ? kind : node->name;
 			// The title in the header; what kind of step it is on the line under it, so the two never run into each other.
 			DrawFittedText(draw, ImVec2(at.x + 10.0f, at.y + 5.0f), ImVec2(end.x - 6.0f, at.y + 5.0f + ImGui::GetTextLineHeight()), title, ToU32(theme.Get(Token::Text)));
@@ -764,6 +832,18 @@ namespace redsquirrel
 				draw->AddCircleFilled(point, kPinRadius, ToU32(theme.Get(hoveredOutput == node->id && hoveredOutputPin == outputs[index].id ? Token::Accent : Token::Success)));
 				const ImVec2 labelSize = ImGui::CalcTextSize(outputs[index].label.c_str());
 				draw->AddText(ImVec2(point.x - 10.0f - labelSize.x, point.y - 7.0f), ToU32(theme.Get(Token::TextSecondary)), outputs[index].label.c_str());
+			}
+			if (HasErrorPin(*node))
+			{
+				// The on-error pin: filled when a link leaves it, a ring otherwise; drag from it like any output.
+				const ImVec2 point = ErrorPinPoint(at, *node);
+				const bool linked = std::any_of(node->connections.begin(), node->connections.end(), [](const NodeLink& link) { return (link.outputPin == kErrorPin); });
+				const bool pinHovered = hoveredOutput == node->id && hoveredOutputPin == kErrorPin;
+				const ImU32 tone = ToU32(theme.Get(pinHovered ? Token::Accent : Token::Error));
+				if (linked || pinHovered)
+					draw->AddCircleFilled(point, kPinRadius - 1.0f, tone);
+				else
+					draw->AddCircle(point, kPinRadius - 1.0f, (tone & 0x00FFFFFFu) | 0x90000000u, 0, 1.5f);
 			}
 		}
 		draw->PopClipRect();
@@ -971,6 +1051,7 @@ namespace redsquirrel
 		const std::string kind = type.rfind("Node", 0) == 0 ? type.substr(4) : type;   // "NodeAgent" reads as "Agent"
 		TitleText(theme, kind.c_str());
 		ImGui::TextWrapped("%s", node->Description().c_str());
+		DrawRounds(theme, node->id);
 		ImGui::Separator();
 		ImGui::TextUnformatted("Name");
 		ImGui::SetNextItemWidth(-1.0f);
@@ -1502,6 +1583,70 @@ namespace redsquirrel
 			for (std::size_t index = firstLine; index < runLog.size(); ++index)
 				TextDisabledWrapped("%s", runLog[index].substr(0, 200).c_str());
 		}
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::OpenPreset(const std::string& id, int runKind)
+	{
+		FlowPresetLibrary* presets = library.Library();
+		const std::optional<PresetEntry> entry = presets != nullptr ? presets->Find(id) : std::nullopt;
+		if (!entry)
+			return ("No preset " + id);
+		if (GUI_RedSquirrelFlowLibrary::IsFuture(*entry))
+			return ("This preset is for later: it needs " + GUI_RedSquirrelFlowLibrary::NeedsOf(*entry));
+		if (RunActive())
+			return "A run is going; stop it or let it finish";
+		std::vector<std::string> warnings;
+		std::unique_ptr<FlowGraph> graph = presets->Load(id, &warnings);
+		if (!graph)
+			return ("Could not read the preset " + id);
+		// A fresh copy, not saved under a name: runs are local (with the run view), Save keeps it as yours.
+		LoadGraph(std::move(graph), std::string());
+		presetId = id;
+		presetNeedsModel = entry->needsModel;
+		openNeedsModel = entry->needsModel;
+		status = warnings.empty() ? "Preset " + entry->name + ": Save keeps a copy as yours." : warnings.front();
+		page = View::Editor;
+		if (runKind == 0)
+			return {};
+		return RunNow(runKind == 1);
+	}
+
+	// The rounds a loop made in the run on show: each one's item, the values it changed (not the run's own "_" values)
+	// and an error it caught, newest last; the round still going is marked.
+	void GUI_RedSquirrelFlowEditor::DrawRounds(const RedSquirrelTheme& theme, NodeId loop)
+	{
+		std::vector<const LoopRound*> rounds;
+		for (const LoopRound& round : view.rounds)
+			if (round.loop == loop)
+				rounds.push_back(&round);
+		if (rounds.empty())
+			return;
+		ImGui::Spacing();
+		SectionTitle(theme, ("Rounds · " + std::to_string(rounds.size())).c_str());
+		constexpr std::size_t kShown = 50;
+		if (ImGui::BeginChild("##rounds", ImVec2(0.0f, theme.metrics.Scaled(180.0f)), ImGuiChildFlags_Borders))
+		{
+			const std::size_t first = rounds.size() > kShown ? rounds.size() - kShown : 0;
+			if (first > 0)
+				TextDisabledWrapped("The last %zu of %zu rounds.", kShown, rounds.size());
+			for (std::size_t index = first; index < rounds.size(); ++index)
+			{
+				const LoopRound& round = *rounds[index];
+				std::string line = "#" + std::to_string(round.index) + (round.item.empty() ? std::string() : "  " + round.item);
+				if (round.open)
+					line += "  (running)";
+				ImGui::TextUnformatted(line.c_str());
+				std::string changed;
+				for (const auto& [name, value] : round.changed)
+					if (!name.empty() && name[0] != '_')
+						changed += (changed.empty() ? "" : ", ") + name + " = " + (value.size() > 40 ? value.substr(0, 37) + "..." : value);
+				if (!changed.empty())
+					TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", changed.c_str());
+				if (!round.error.empty())
+					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", round.error.c_str());
+			}
+		}
+		ImGui::EndChild();
 	}
 
 	void GUI_RedSquirrelFlowEditor::LoadGraph(std::unique_ptr<FlowGraph> graph, const std::string& name)

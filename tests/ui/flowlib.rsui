@@ -1,0 +1,44 @@
+# The Flows place's Library: the presets by section with a tag filter and a search, a ready preset dry run in the editor
+# (its loop rounds in the run view), a rating and a note saved for the testers' feedback, a future preset greyed with what
+# it needs, and the presets beside the packet flows in the PR place. Offline: dry runs stub every model and changing step.
+#   RedSquirrelApp.exe --script tests\ui\flowlib.rsui --shots out\ui-shots-flowlib
+timeout 30
+wait 2
+click "Flows"
+click "Library"
+expect state view=library
+expect text "Flow library"
+expect item "Dry run"
+screenshot "01-library"
+
+# A tag, then one preset by search.
+do "flowlib.filter" tag=loop
+expect state library_tag=loop
+do "flowlib.filter" tag=any search=analysis-per-file
+expect text "Changed files overview"
+click "Dry run"
+wait 2
+expect state view=editor
+expect state preset=analysis-per-file-overview
+expect state dry=true
+click "each.file"
+wait 1
+screenshot "02-dry-run"
+
+# Feedback: a rating and a note, shown on the card.
+click "Library"
+do "flowlib.rate" preset=analysis-per-file-overview rating=4 note=useful
+expect text "useful"
+screenshot "03-rated"
+
+# A future preset: greyed, with what it still needs, and nothing to run.
+do "flowlib.filter" search=hotspot-ranking
+expect text "Needs: git_churn, metrics, hotspots"
+expect no item "Dry run"
+screenshot "04-future"
+do "flowlib.filter" search=
+
+# The PR place: the presets beside the packet flows.
+click "PR"
+click "My PRs"
+expect text "Presets"

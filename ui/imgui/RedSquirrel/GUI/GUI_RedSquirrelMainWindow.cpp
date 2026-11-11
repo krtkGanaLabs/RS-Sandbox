@@ -111,6 +111,12 @@ namespace redsquirrel
 		startSetup.OpenIfAsked();
 		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
 		reviewPanel.SetOpenName([this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); });
+		reviewPanel.SetOpenPreset([this](const std::string& id)
+		{
+			ShowPlace(5);
+			const std::string problem = flowEditor.OpenPreset(id, 0);
+			(void)problem;   // the editor shows it in its status line
+		});
 		reviewPanel.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
 		navigator.SetCompanion([this](ImVec2 slot) { if (theme) DrawCompanion(theme->Current(), slot); }, 96.0f);
 		navigator.SetGoHome([this] { ShowPlace(4); });

@@ -180,6 +180,13 @@ namespace redsquirrel
 			// The flow canvas in front: the Flows place, or the Integration editor's test canvas.
 			GUI_RedSquirrelFlowEditor* canvas = place == "flows" ? &flowEditor
 				: (place == "tests" && testsPlace.Tab() == 1 && testsPlace.Editor().Page() == 0) ? testsPlace.Editor().FlowCanvas() : nullptr;
+			if (place == "flows")
+			{
+				GUI_RedSquirrelFlowLibrary& library = flowEditor.PresetLibrary();
+				state["flows"] = { { "view", flowEditor.CurrentView() == GUI_RedSquirrelFlowEditor::View::Library ? "library" : "editor" },
+					{ "library_section", library.Section() }, { "library_tag", library.Tag() }, { "library_shown", library.Shown().size() },
+					{ "preset", flowEditor.OpenPresetId() } };
+			}
 			if (canvas != nullptr && canvas->HasFlow())
 				state["flow"] = { { "name", canvas->OpenName() }, { "run", canvas->RunState() }, { "dry", canvas->RunWasDry() },
 					{ "breakpoints", canvas->BreakpointCount() }, { "test_mode", place == "tests" } };
@@ -485,6 +492,59 @@ namespace redsquirrel
 				testsPlace.SetTab(2);
 				const std::string notice = testsPlace.ImportReport(Text(arguments, "path"));
 				return (notice.rfind("Imported", 0) == 0 ? done(notice) : no(notice));
+			} });
+		// The Flows place's Library: the view, its filters, and a preset opened, dry run, run or rated.
+		hub.Register({ "flowlib.view", "Flows view", "Show the Library of presets or the flow editor in Flows.", { argument("view", "choice", true, { "library", "editor" }) },
+			UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				OpenPlace("flows");
+				flowEditor.ShowView(Text(arguments, "view") == "library" ? GUI_RedSquirrelFlowEditor::View::Library : GUI_RedSquirrelFlowEditor::View::Editor);
+				return done("Flows shows the " + Text(arguments, "view"));
+			} });
+		hub.Register({ "flowlib.filter", "Filter the library", "Filter the flow library by section (PR, Ask & Atlas, Tests, Code analysis, Process, Flow pack; empty for all), tag and search text.",
+			{ argument("section", "text", false), argument("tag", "text", false), argument("search", "text", false) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				OpenPlace("flows");
+				flowEditor.ShowView(GUI_RedSquirrelFlowEditor::View::Library);
+				GUI_RedSquirrelFlowLibrary& library = flowEditor.PresetLibrary();
+				if (arguments.contains("section"))
+					library.SetSection(Text(arguments, "section") == "all" ? std::string() : Text(arguments, "section"));
+				if (arguments.contains("tag"))
+					library.SetTag(Text(arguments, "tag") == "any" ? std::string() : Text(arguments, "tag"));
+				if (arguments.contains("search"))
+					library.SetSearch(Text(arguments, "search"));
+				return done(std::to_string(library.Shown().size()) + " presets shown");
+			} });
+		const auto presetAction = [this, done, no](int runKind, const char* what)
+		{
+			return [this, done, no, runKind, what](const Json& arguments)
+			{
+				OpenPlace("flows");
+				const std::string problem = flowEditor.OpenPreset(Text(arguments, "preset"), runKind);
+				return (problem.empty() ? done(std::string(what) + " " + Text(arguments, "preset")) : no(problem));
+			};
+		};
+		hub.Register({ "flowlib.open", "Open a preset", "Open a flow preset in the editor (a copy; Save keeps it as yours).", { argument("preset", "text", true) },
+			UiActionClass::Navigate, {}, presetAction(0, "Opened") });
+		hub.Register({ "flowlib.dry_run", "Dry run a preset", "Open a flow preset and dry run it: model and changing steps are stubbed.", { argument("preset", "text", true) },
+			UiActionClass::Navigate, {}, presetAction(1, "Dry run of") });
+		hub.Register({ "flowlib.run", "Run a preset", "Open a flow preset and run it (offline only presets without a model step).", { argument("preset", "text", true) },
+			UiActionClass::Change, {}, presetAction(2, "Running") });
+		hub.Register({ "flowlib.rate", "Rate a preset", "Save a tester's rating (1 to 5, 0 for none) and note for a flow preset.",
+			{ argument("preset", "text", true), argument("rating", "text", true), argument("note", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = flowEditor.PresetLibrary().Rate(Text(arguments, "preset"), std::atoi(Text(arguments, "rating").c_str()), Text(arguments, "note"));
+				return (problem.empty() ? done("Rated " + Text(arguments, "preset")) : no(problem));
+			} });
+		hub.Register({ "pr.preset", "Packet from a preset", "In the PR packet, take a flow preset: a PR prompt preset becomes the packet flow, any other opens in Flows.",
+			{ argument("preset", "text", true) }, UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = reviewPanel.StudioInView().PickPreset(Text(arguments, "preset"));
+				return (problem.empty() ? done("Took the preset " + Text(arguments, "preset")) : no(problem));
 			} });
 		// The flow canvas in front, for the run view's actions: the Flows place, or the Integration editor's test canvas.
 		const auto activeCanvas = [this]() -> GUI_RedSquirrelFlowEditor*

@@ -10,6 +10,7 @@
 #include "imgui.h"
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelTheme.h"
+#include "GUI_RedSquirrelFlowLibrary.h"
 
 namespace redsquirrel
 {
@@ -30,6 +31,14 @@ namespace redsquirrel
 		void SetOverlay(ImVec2 position, ImVec2 size) { overlayPosition = position; overlaySize = size; overlay = true; dockTarget = 0; }
 
 		void OpenFlow(const std::string& name) { Open(name); }   // a flow by name, from outside (the tour)
+		// The Library (ready-made presets) or the editor, at the top of the Flows place.
+		enum class View { Library = 0, Editor = 1 };
+		View CurrentView() const { return page; }
+		void ShowView(View which) { page = which; }
+		GUI_RedSquirrelFlowLibrary& PresetLibrary() { return library; }
+		// A preset in the editor (a fresh copy; Save keeps it as yours), optionally started as a dry or real run.
+		std::string OpenPreset(const std::string& id, int runKind);   // runKind 0 open, 1 dry run, 2 run; empty when done
+		const std::string& OpenPresetId() const { return presetId; }
 
 		// ---- Test mode: this canvas and runner inside Tests > Integration (no flow list; the palette is cut to the Flow,
 		// Logic, Loop, Test, APACE and Human steps). Runs there are simulations: tools, models and APACE steps are stubbed.
@@ -79,6 +88,11 @@ namespace redsquirrel
 		void Save(FlowOrigin where);
 
 		RedSquirrelCoreSession& session;
+		GUI_RedSquirrelFlowLibrary library{ session };
+		View page = View::Editor;   // Library or editor
+		std::string presetId;            // the preset in the editor, while it is not saved under a name
+		bool presetNeedsModel = false;
+		void DrawRounds(const RedSquirrelTheme& theme, NodeId loop);
 		std::unique_ptr<FlowGraph> flow;
 		std::string openName;
 		std::string sessionId = "global";

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <map>
 #include <string>
 #include <vector>
@@ -9,6 +11,7 @@
 #include "RedSquirrelPrContext.h"
 #include "GUI_RedSquirrelCitation.h"
 #include "RedSquirrelRules.h"
+#include "RedSquirrelPresetLibrary.h"
 #include "RedSquirrelTheme.h"
 
 struct ImFont;
@@ -37,6 +40,10 @@ namespace redsquirrel
 		// Export flow keeps them in the flow file.
 		void SetGuidelineTags(const std::vector<std::string>& tags);
 		const std::vector<std::string>& GuidelineTagsNow() const { return edit.guidelineTags; }
+		// The flow presets beside the packet flows, by section: a preset made of a PR prompt step becomes a packet flow
+		// here; any other opens in Flows through this.
+		void SetOpenPreset(std::function<void(const std::string& id)> open) { openPreset = std::move(open); }
+		std::string PickPreset(const std::string& id);   // the pr.preset action; empty when done, else why not
 		int FlowIndex() const { return flowIndex; }
 		bool Full() const { return depth == 1; }
 		bool HasPacket() const { return packet.is_object(); }
@@ -54,6 +61,13 @@ namespace redsquirrel
 		void DrawGuidelineTags(const RedSquirrelTheme& theme);
 		RuleSet guideRules;          // for the tags of the team's guideline cards, read again when a rules file changed
 		RulesFileWatch guideWatch;   // the rules are read again only when a rules file changed
+		void DrawPresetPicker(const RedSquirrelTheme& theme);
+		FlowPresetLibrary* Presets();
+		std::unique_ptr<FlowPresetLibrary> presets;
+		std::filesystem::path presetsFor;
+		std::vector<PrFlow> presetFlows;   // presets taken as packet flows this session, kept across LoadFlows
+		std::string presetPicked;          // the preset id the picker shows
+		std::function<void(const std::string&)> openPreset;
 		void DrawCards(const RedSquirrelTheme& theme);
 		void DrawDeliver(const RedSquirrelTheme& theme, const std::string& branch, int prId);
 

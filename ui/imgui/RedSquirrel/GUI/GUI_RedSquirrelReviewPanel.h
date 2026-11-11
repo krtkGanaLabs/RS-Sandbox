@@ -53,6 +53,12 @@ namespace redsquirrel
 			reportsFolder = folder;
 			prChecks.SetReportsFolder(std::move(folder));   // the checks find the baselines there
 		}
+		// A flow preset picked in a packet that is not a packet flow opens in Flows through this.
+		void SetOpenPreset(std::function<void(const std::string&)> open)
+		{
+			mineStudio.SetOpenPreset(open);
+			reviewStudio.SetOpenPreset(std::move(open));
+		}
 		void SetOpenFile(std::function<void(const std::string&, int)> open)
 		{
 			openFile = open;
