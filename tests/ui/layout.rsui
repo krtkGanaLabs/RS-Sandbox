@@ -1,0 +1,79 @@
+# The pages laid out like the design: the Atlas home as a dashboard (numbers, module map, entry points, hotspots,
+# recent changes), a module page (numbers, how it connects, main classes), an offline answer as a compact card in
+# the chat with its buttons, the composer's send button, and PR Home with its tiles and two lists.
+#   RedSquirrelApp.exe --script tests\ui\layout.rsui --shots out\ui-shots
+# Offline and read-only. Needs a repository open (the one RedSquirrel opened last).
+timeout 8
+
+# The Atlas home: the numbers on top, the module map beside the ways in.
+click "Code"
+click "##home" in "Code & Atlas"
+expect text "Module map"
+expect text "Entry points"
+expect text "Hotspots"
+expect text "Recent changes"
+expect item "##mapTile0"
+screenshot "01-atlas-home"
+
+# A tile of the map opens its module: the numbers, how it connects and its main classes.
+click "##mapTile0"
+expect text "How it connects"
+expect text "Main classes"
+expect text "In one line"
+screenshot "02-atlas-module"
+
+# Ask offline: the answer is one line and a card with folding sections and its buttons.
+click "Ask"
+click "New chat"
+click "##RedSquirrelInput"
+type "what does llama_decode do"
+press Enter
+wait 2
+expect text "OFFLINE"
+expect item "Open in Atlas"
+expect item "Add to context"
+expect item "##allResults"
+screenshot "03-ask-card"
+click "Add to context"
+expect item "In context"
+click "In context"
+expect item "Add to context"
+
+# A small function is its code and where; a class its family, members and users.
+click "##RedSquirrelInput"
+type "what is llama_n_ctx"
+press Enter
+wait 2
+expect text "uint32_t llama_n_ctx"
+screenshot "03b-ask-line"
+click "##RedSquirrelInput"
+type "what is llama_context"
+press Enter
+wait 2
+expect text "Members"
+screenshot "03c-ask-class"
+
+# The composer: the send button is muted while the box is empty, the accent when there is something to send.
+click "##RedSquirrelInput"
+type "where is the main loop"
+hover "##send"
+screenshot "04-composer"
+press Enter
+wait 2
+click "Open in Atlas"
+expect item "##atlasFind"
+
+# PR Home: four tiles, what waits for your review and your own work side by side.
+click "PR"
+click "Home"
+expect item "Waiting for your review"
+expect item "Branches ready to become a PR"
+expect text "Reviews · to review"
+expect text "My PRs · my changes"
+screenshot "05-pr-home"
+
+# The squirrel badge at the foot of the rail opens Activity.
+click "##badge"
+expect text "What runs in the background"
+screenshot "06-badge-activity"
+press Escape
