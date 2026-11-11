@@ -17,7 +17,9 @@ namespace redsquirrel
 	// The UI reads settings every frame and writes one when a switch is flipped, also while an index run writes for
 	// minutes: so reads come from memory once read, and writes go to memory at once and to the database from a writer
 	// thread of this store. A setting is therefore never waited for on the UI thread; the destructor (and Flush)
-	// writes what is still pending.
+	// writes what is still pending (trying for up to 3 s when the database is busy). Settings saved by another instance
+	// are picked up within about a second (PRAGMA data_version), except for keys changed here and not saved yet: the
+	// last writer wins.
 	class AppConfigStore
 	{
 	public:
@@ -34,6 +36,7 @@ namespace redsquirrel
 
 	private:
 		void WriterLoop(std::stop_token stop);
+		void RefreshFromDatabase(Connection& connection);   // writer thread, without the lock
 		bool WritePending(std::unique_lock<std::mutex>& lock);   // takes the pending changes, writes them without the lock
 
 		Database& database;
@@ -45,6 +48,7 @@ namespace redsquirrel
 		std::uint64_t queued = 0;   // changes asked for so far
 		std::uint64_t stored = 0;   // changes written so far
 		bool failed = false;
+		std::int64_t dataVersion = -1;   // writer thread only
 		std::jthread writer;        // last: stops before the rest goes
 	};
 }
