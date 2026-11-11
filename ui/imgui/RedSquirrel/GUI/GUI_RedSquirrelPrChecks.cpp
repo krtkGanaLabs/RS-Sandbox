@@ -14,6 +14,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelBaseline.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
@@ -159,14 +160,33 @@ namespace redsquirrel
 		options.checks = rules.ChecksUpTo(3);
 		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
+		// The baseline to say what is new: the base branch's (what the team kept for it), else this branch's own.
+		std::shared_ptr<const Baseline> baseline;
+		if (reportsFolder)
+			for (const std::string& name : { report.value("base", std::string()), branch })
+				if (!name.empty() && baseline == nullptr)
+					if (std::optional<Baseline> loaded = LoadBaseline(BaselineFile(reportsFolder(), name)))
+						baseline = std::make_shared<const Baseline>(std::move(*loaded));
 		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
-			[this, changed, branch](StaticRun run)
+			[this, changed, branch, baseline, paths](StaticRun run)
 			{
+				// New vs the baseline, by the keys that survive line moves; only the files this run read are compared.
+				std::set<std::string> added;
+				std::string summary;
+				if (baseline != nullptr)
+				{
+					const BaselineComparison comparison = CompareToBaseline(*baseline, run, &paths);
+					for (const KeyedFinding& keyed : comparison.added)
+						added.insert(keyed.finding.check + "|" + keyed.finding.path + "|" + std::to_string(keyed.finding.line) + "|" + keyed.finding.message);
+					summary = comparison.Summary() + " (" + baseline->branch + ")";
+				}
 				auto checks = std::make_unique<BranchChecks>();
 				checks->ran = true;
 				checks->when = ClockNow();
 				checks->files = run.files;
 				checks->checkInfo = run.checkInfo;
+				checks->baselineKnown = baseline != nullptr;
+				checks->baselineSummary = summary;
 				for (const auto& [path, lines] : *changed)
 					checks->changedLines += static_cast<int>(lines.size());
 				for (StaticFinding& finding : run.findings)
@@ -177,6 +197,7 @@ namespace redsquirrel
 					const auto inside = lines.lower_bound(finding.line);
 					found.onChangedLine = inside != lines.end() && *inside <= last;
 					found.key = finding.check + "|" + finding.path + "|" + std::to_string(finding.line) + "|" + finding.message;
+					found.isNew = baseline == nullptr || added.count(found.key) != 0;
 					found.finding = std::move(finding);
 					checks->found.push_back(std::move(found));
 				}
@@ -313,6 +334,8 @@ namespace redsquirrel
 				state.changedLines = result->changedLines;
 				state.found = std::move(result->found);
 				state.checkInfo = std::move(result->checkInfo);
+				state.baselineKnown = result->baselineKnown;
+				state.baselineSummary = std::move(result->baselineSummary);
 				result.reset();
 			}
 		}
@@ -342,6 +365,14 @@ namespace redsquirrel
 		ImGui::Checkbox("Only changed lines", &onlyChanged);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Only findings on lines this branch added or changed: what the change brings, not what was there before.");
+		if (state.baselineKnown)
+		{
+			// Besides the changed lines: only what the baseline did not have (a moved or re-indented line keeps its key).
+			ImGui::SameLine();
+			ImGui::Checkbox("New vs baseline", &onlyNew);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Only findings the saved baseline does not have: %s", state.baselineSummary.c_str());
+		}
 
 		if (!state.ran)
 		{
@@ -366,6 +397,8 @@ namespace redsquirrel
 				++older;
 				continue;
 			}
+			if (onlyNew && state.baselineKnown && !found.isNew)
+				continue;
 			if (state.marks.hidden.count(found.key) != 0)
 			{
 				++hiddenHere;

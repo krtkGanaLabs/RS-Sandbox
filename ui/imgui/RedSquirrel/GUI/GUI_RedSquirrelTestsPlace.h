@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <cstdint>
@@ -14,6 +15,7 @@
 #include "nlohmann/json.hpp"
 
 #include "GUI_RedSquirrelTestEditor.h"
+#include "RedSquirrelBaseline.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelStaticChecks.h"
 #include "RedSquirrelTheme.h"
@@ -55,6 +57,10 @@ namespace redsquirrel
 		std::string RunStatic(int scopeIndex, int levelIndex);   // the Run the checks button; empty when started, else why not
 		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
 		std::string ImportReport(const std::string& path);        // the Reports tab's Import
+		std::string SaveAsBaseline();                             // the run on show as the branch's baseline; empty when saved, else why not
+		void SetBaselineFilter(int which) { baselineFilter = which; }   // 0 all, 1 new, 2 fixed, 3 unchanged
+		int BaselineFilter() const { return baselineFilter; }
+		bool HasBaseline() { return (CurrentBaseline() != nullptr); }
 		bool HasRun() const { return shown != nullptr; }
 		// The newest run for the code overlays: one just finished (even while Tests is not drawn), else the one on show.
 		std::shared_ptr<const StaticRun> LastRun() const
@@ -77,6 +83,16 @@ namespace redsquirrel
 		void ReloadRules();
 		RuleSet rules = DefaultRules();   // built-in, team, personal; what the level and the runs use
 		double rulesReadAt = -100.0;
+		// The baseline of the checked-out branch (Reports/<repo>/baseline/<branch>.json) and the shown run against it.
+		std::string BaselineBranch() const;
+		const Baseline* CurrentBaseline();
+		std::optional<Baseline> baseline;
+		std::string baselineFor;                 // repository|branch the baseline above was read for
+		BaselineComparison comparison;
+		const StaticRun* compared = nullptr;     // the run the comparison was made for
+		int baselineFilter = 0;                  // All, New, Fixed, Unchanged
+		std::shared_ptr<const std::vector<std::string>> runFiles;     // the files the running partial run reads
+		std::shared_ptr<const std::vector<std::string>> shownFiles;   // and those of the run on show (null: whole repository)
 		void Export(const StaticRun& run, const std::string& format);
 		void SetLevel(int index);
 

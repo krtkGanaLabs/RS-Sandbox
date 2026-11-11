@@ -19,6 +19,7 @@
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelSecretStore.h"
 #include "RedSquirrelShare.h"
+#include "RedSquirrelBaseline.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
@@ -227,6 +228,7 @@ namespace redsquirrel
 		// run with its progress, Stop and Pause.
 		const std::vector<std::string> files = whole || !picked.empty() ? StaticFilesUnder(base, picked) : std::vector<std::string>();
 		total = static_cast<int>(files.size());
+		runFiles = whole ? nullptr : std::make_shared<const std::vector<std::string>>(files);   // what a partial run looked at, for the baseline
 		StaticOptions options;
 		options.checks = checks;
 		options.rules = &rules;   // copied into the task
@@ -277,6 +279,8 @@ namespace redsquirrel
 			{
 				shown = result;
 				result.reset();
+				shownFiles = runFiles;
+				compared = nullptr;
 				reportsReadAt = -100.0;
 			}
 		}
@@ -448,6 +452,42 @@ namespace redsquirrel
 		ImGui::EndChild();
 	}
 
+	std::string GUI_RedSquirrelTestsPlace::BaselineBranch() const
+	{
+		return (branch.empty() ? std::string("default") : branch);
+	}
+
+	// The baseline of the checked-out branch, read again when the branch changed or one was saved.
+	const Baseline* GUI_RedSquirrelTestsPlace::CurrentBaseline()
+	{
+		const std::string wanted = repoName + "|" + BaselineBranch();
+		if (baselineFor != wanted)
+		{
+			baselineFor = wanted;
+			baseline = LoadBaseline(BaselineFile(ReportsFolder(), BaselineBranch()));
+			compared = nullptr;
+		}
+		return (baseline ? &*baseline : nullptr);
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::SaveAsBaseline()
+	{
+		if (!shown)
+			return "Run the static checks first";
+		if (shown->scope.rfind("Repository", 0) != 0 || shown->cancelled)
+			return "A baseline is a whole-repository run that finished: run the Repository scope first";
+		std::string error;
+		const Baseline made = MakeBaseline(*shown, repoName, BaselineBranch());
+		if (!SaveBaseline(BaselineFile(ReportsFolder(), BaselineBranch()), made, error))
+			return error;
+		baseline = made;
+		baselineFor = repoName + "|" + BaselineBranch();
+		compared = nullptr;
+		baselineFilter = 0;
+		notice = "Saved as the baseline of " + BaselineBranch() + ": " + std::to_string(made.entries.size()) + " findings.";
+		return {};
+	}
+
 	void GUI_RedSquirrelTestsPlace::DrawResults(const RedSquirrelTheme& theme, const StaticRun& run)
 	{
 		TitleText(theme, run.scope.c_str());
@@ -499,9 +539,82 @@ namespace redsquirrel
 			std::filesystem::create_directories(ReportsFolder(), error);
 			OpenWithSystem(ReportsFolder(), failure);
 		}
+		ImGui::SameLine();
+		{
+			const bool whole = run.scope.rfind("Repository", 0) == 0 && !run.cancelled;
+			ImGui::BeginDisabled(!whole);
+			if (ChipButton(theme, ICON_FA_BOOKMARK "  Save as baseline"))
+			{
+				const std::string problem = SaveAsBaseline();
+				if (!problem.empty())
+					notice = problem;
+			}
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip(whole ? "Keep this run as the baseline of %s: later runs say what is new, fixed or unchanged."
+					: "Only a whole-repository run that finished can be the baseline (of %s).", BaselineBranch().c_str());
+		}
 		if (!notice.empty())
 			TextDisabledWrapped("%s", notice.c_str());
 		ImGui::Spacing();
+
+		// Against the branch's baseline, when there is one: New, Fixed and Unchanged. Without one nothing changes here.
+		const Baseline* kept = CurrentBaseline();
+		const bool comparable = kept != nullptr && (run.scope.rfind("Repository", 0) == 0 || shownFiles != nullptr);
+		if (comparable && compared != &run)
+		{
+			comparison = CompareToBaseline(*kept, run, run.scope.rfind("Repository", 0) == 0 ? nullptr : shownFiles.get());
+			compared = &run;
+		}
+		if (comparable)
+		{
+			static const char* const filters[] = { "All", "New", "Fixed", "Unchanged" };
+			SegmentedControl(theme, "##baselineFilter", filters, 4, &baselineFilter, theme.metrics.Scaled(360.0f));
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			TextDisabledWrapped("%s (baseline of %s, %s)", comparison.Summary().c_str(), kept->branch.c_str(), kept->created.c_str());
+			ImGui::Spacing();
+		}
+		else
+		{
+			baselineFilter = 0;
+			if (kept == nullptr)
+				TextDisabledWrapped("No baseline for %s yet: Save as baseline after a whole-repository run to see what is new.", BaselineBranch().c_str());
+		}
+		if (comparable && baselineFilter == 2)
+		{
+			SectionTitle(theme, ("Fixed since the baseline · " + std::to_string(comparison.fixed.size())).c_str());
+			if (comparison.fixed.empty())
+				TextDisabledWrapped("Nothing fixed yet.");
+			for (std::size_t index = 0; index < comparison.fixed.size() && index < 500; ++index)
+			{
+				const BaselineEntry& entry = comparison.fixed[index];
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK);
+				ImGui::SameLine();
+				const std::string where = entry.path + ":" + std::to_string(entry.line);
+				if (ImGui::SmallButton(where.c_str()) && openFile)
+					openFile(entry.path, entry.line);
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s · %s", CheckName(run, entry.check).c_str(), entry.message.c_str());
+				ImGui::PopID();
+			}
+			return;
+		}
+		// The findings the filter keeps (all of them without a baseline or with All).
+		std::vector<const StaticFinding*> keptRows;
+		if (comparable && baselineFilter == 1)
+			for (const KeyedFinding& keyed : comparison.added)
+				keptRows.push_back(&keyed.finding);
+		else if (comparable && baselineFilter == 3)
+			for (const KeyedFinding& keyed : comparison.unchanged)
+				keptRows.push_back(&keyed.finding);
+		else
+			for (const StaticFinding& finding : run.findings)
+				keptRows.push_back(&finding);
+		counts.clear();
+		for (const StaticFinding* finding : keptRows)
+			++counts[finding->check];
 
 		// By check: a bar each, longest first; a click shows that check alone.
 		SectionTitle(theme, "By check");
@@ -530,11 +643,11 @@ namespace redsquirrel
 		ImGui::Spacing();
 		SectionTitle(theme, filter.empty() ? "Findings" : ("Findings · " + CheckName(run, filter)).c_str());
 		std::vector<const StaticFinding*> rows;
-		for (const StaticFinding& finding : run.findings)
-			if (filter.empty() || finding.check == filter)
-				rows.push_back(&finding);
+		for (const StaticFinding* finding : keptRows)
+			if (filter.empty() || finding->check == filter)
+				rows.push_back(finding);
 		if (rows.empty())
-			TextDisabledWrapped(run.findings.empty() ? "Nothing found." : "None for this check.");
+			TextDisabledWrapped(keptRows.empty() ? (baselineFilter == 1 ? "Nothing new since the baseline." : "Nothing found.") : "None for this check.");
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(rows.size()));
 		while (clipper.Step())
@@ -721,6 +834,8 @@ namespace redsquirrel
 						if (kind == "static" && StaticRunFromJson(text.str(), *loaded))
 						{
 							shown = loaded;
+							shownFiles = nullptr;
+							compared = nullptr;
 							filter.clear();
 							notice = "Opened " + name;
 							tab = 0;

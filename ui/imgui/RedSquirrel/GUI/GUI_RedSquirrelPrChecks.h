@@ -28,6 +28,9 @@ namespace redsquirrel
 		GUI_RedSquirrelPrChecks(const GUI_RedSquirrelPrChecks&) = delete;
 		GUI_RedSquirrelPrChecks& operator=(const GUI_RedSquirrelPrChecks&) = delete;
 		void SetRoot(const std::filesystem::path& folder);
+		void SetReportsFolder(std::function<std::filesystem::path()> folder) { reportsFolder = std::move(folder); }   // where baselines are
+		bool OnlyNew() const { return onlyNew; }
+		void SetOnlyNew(bool on) { onlyNew = on; }
 		void SetOpenFile(std::function<void(const std::string& relPath, int line)> open) { openFile = std::move(open); }
 		// report: the branch's built review (files with their patch and changed functions). With header and footer,
 		// a Copy to Copilot / Claude button wraps the findings left in them.
@@ -45,6 +48,7 @@ namespace redsquirrel
 		{
 			StaticFinding finding;
 			bool onChangedLine = false;
+			bool isNew = true;   // not in the baseline (true when there is none)
 			std::string key;   // check, file, line and message: stays the same between runs
 		};
 		struct Marks
@@ -65,6 +69,8 @@ namespace redsquirrel
 			std::set<std::string> opened;   // rules whose whole list is shown
 			bool marksLoaded = false;
 			std::vector<StaticCheck> checkInfo;   // how the run's rules named and rated each check
+			bool baselineKnown = false;           // a baseline was there to compare with
+			std::string baselineSummary;          // "3 new, 2 fixed, 40 unchanged vs baseline (master)"
 			// A check as this run rated it (level, severity, name), else the catalogue's; null when unknown.
 			const StaticCheck* Info(const std::string& id) const
 			{
@@ -88,6 +94,8 @@ namespace redsquirrel
 		std::string lastOutcome;
 		int level = 1;
 		bool onlyChanged = true;
+		bool onlyNew = false;   // New vs baseline: off, so nothing changes until it is asked for
+		std::function<std::filesystem::path()> reportsFolder;
 		std::string notice;
 
 		std::uint64_t task = 0;   // the run's id in the task hub

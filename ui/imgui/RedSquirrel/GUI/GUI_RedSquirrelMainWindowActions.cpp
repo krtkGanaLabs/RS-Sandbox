@@ -152,7 +152,8 @@ namespace redsquirrel
 			else if (view == 2)
 				pr["page"] = reviewViews[(std::clamp)(reviewPanel.ReviewViewIndex(), 0, 6)];
 			const GUI_RedSquirrelPrChecks::Summary checks = reviewPanel.Checks().SummaryFor(reviewPanel.ChecksBranch());
-			pr["checks"] = { { "ran", checks.ran }, { "findings", checks.found }, { "hidden", checks.hidden }, { "accepted", checks.accepted } };
+			pr["checks"] = { { "ran", checks.ran }, { "findings", checks.found }, { "hidden", checks.hidden }, { "accepted", checks.accepted },
+				{ "new_vs_baseline", reviewPanel.Checks().OnlyNew() } };
 			if (reviewPanel.PacketVisible())
 			{
 				GUI_RedSquirrelPrStudio& studio = reviewPanel.StudioInView();
@@ -167,6 +168,8 @@ namespace redsquirrel
 			static const char* const tabs[] = { "static", "integration", "reports" };
 			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 2)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
 				{ "reports", testsPlace.ReportCount() } };
+			static const char* const baselineFilters[] = { "all", "new", "fixed", "unchanged" };
+			tests["baseline"] = { { "exists", testsPlace.HasBaseline() }, { "filter", baselineFilters[(std::clamp)(testsPlace.BaselineFilter(), 0, 3)] } };
 			if (testsPlace.Tab() == 1)
 				tests["integration"] = { { "page", GUI_RedSquirrelTestEditor::PageNames()[static_cast<std::size_t>((std::clamp)(testsPlace.Editor().Page(), 0, 3))] },
 					{ "mode", testsPlace.Editor().RealMode() ? "real" : "sim" }, { "suites", testsPlace.Editor().SuiteCount() }, { "run_finished", testsPlace.Editor().RunFinished() } };
@@ -323,6 +326,28 @@ namespace redsquirrel
 			{
 				const std::string problem = codeOverlays.CheckNow(codeOverlays.RailFile());
 				return (problem.empty() ? done("Checking " + codeOverlays.RailFile() + "; the rail shows the findings when done") : no(problem));
+			} });
+		hub.Register({ "tests.baseline.save", "Save as baseline", "Keep the whole-repository run on show as the checked-out branch's baseline.", {},
+			UiActionClass::Change, [this] { return (CurrentPlace() == "tests" && testsPlace.HasRun()); },
+			[this, done, no](const Json&)
+			{
+				const std::string problem = testsPlace.SaveAsBaseline();
+				return (problem.empty() ? done("Saved the baseline") : no(problem));
+			} });
+		hub.Register({ "tests.baseline.filter", "Baseline filter", "Show all findings, or only those new, fixed or unchanged against the baseline.",
+			{ argument("filter", "choice", true, { "all", "new", "fixed", "unchanged" }) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				static const std::vector<std::string> filters = { "all", "new", "fixed", "unchanged" };
+				testsPlace.SetBaselineFilter(IndexOf(filters, Text(arguments, "filter")));
+				return done("Showing " + Text(arguments, "filter"));
+			} });
+		hub.Register({ "pr.checks.new_only", "New vs baseline", "In the PR checks, show only findings the baseline does not have.",
+			{ argument("state", "choice", true, { "on", "off" }) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				reviewPanel.Checks().SetOnlyNew(Text(arguments, "state") == "on");
+				return done(std::string("New vs baseline is ") + Text(arguments, "state"));
 			} });
 		hub.Register({ "walkthrough.next", "Walkthrough: next step", "Mark the step as read and go to the next one.", {}, UiActionClass::Navigate,
 			[this] { return (CurrentPlace() == "code" && atlas.CurrentSection() == GUI_RedSquirrelAtlas::SectionWalkthrough); },

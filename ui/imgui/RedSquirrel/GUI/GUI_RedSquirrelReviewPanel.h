@@ -48,7 +48,11 @@ namespace redsquirrel
 		void Review(const std::string& branch);                   // builds it, or shows it when built
 		void SetOpenName(std::function<void(const std::string&)> open) { openName = std::move(open); }
 		// Where My PRs › Export packet writes (the Tests place's Reports folder of this repository).
-		void SetReportsFolder(std::function<std::filesystem::path()> folder) { reportsFolder = std::move(folder); }
+		void SetReportsFolder(std::function<std::filesystem::path()> folder)
+		{
+			reportsFolder = folder;
+			prChecks.SetReportsFolder(std::move(folder));   // the checks find the baselines there
+		}
 		void SetOpenFile(std::function<void(const std::string&, int)> open)
 		{
 			openFile = open;
