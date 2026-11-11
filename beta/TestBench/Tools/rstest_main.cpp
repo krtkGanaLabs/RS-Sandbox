@@ -3,7 +3,8 @@
 //   rstest list                                   suites, their session, environments and whether a person approved them
 //   rstest check <suite>                          problems, APACE lines with RS Guard's class, scripts, what is needed to run
 //   rstest approve <suite>                        a person at this console approves the suite as it is now
-//   rstest run <suite...> [--session S] [--tag T] [--var name=value] [--junit file] [--trigger scheduled]
+//   rstest run <suite...> [--session S] [--tag T] [--var name=value] [--junit file] [--summary file] [--trigger scheduled]
+//                                                 inside Azure DevOps (TF_BUILD set) failures are also printed as ##vso error lines
 //   rstest history [suite] [--last N]
 //   rstest stats [suite] [--last N]
 //   rstest schedule <suite> --at HH:MM            prints the Windows Task Scheduler line to run it daily (you run it)
@@ -46,6 +47,7 @@ namespace
         std::vector<std::string> tags;
         std::map<std::string, std::string> variables;
         fs::path junit;
+        fs::path summary;
         std::string trigger = "cli";
         std::string at;
         int last = 20;
@@ -100,6 +102,7 @@ namespace
             else if (word == "--session") options.session = next();
             else if (word == "--tag") options.tags.push_back(next());
             else if (word == "--junit") options.junit = next();
+            else if (word == "--summary") options.summary = next();
             else if (word == "--trigger") options.trigger = next();
             else if (word == "--at") options.at = next();
             else if (word == "--last") options.last = std::max(1, std::atoi(next().c_str()));
@@ -249,6 +252,7 @@ namespace
             std::cerr << "bench.json: " << benchProblem << "\n";
 
         int exitCode = 0;
+        std::vector<RunRecord> runs;
         for (const TestSuite& suite : chosen)
         {
             ApaceLink link(bench);
@@ -267,6 +271,19 @@ namespace
                       << run.Count("skipped") << " skipped" << (run.reason.empty() ? "" : " · " + run.reason) << "\n  " << (run.folder / "report.md").string()
                       << "\n";
             exitCode = std::max(exitCode, run.status == "passed" ? 0 : run.status == "failed" ? 1 : 2);
+            runs.push_back(run);
+        }
+
+        // Azure DevOps reads these lines from the output: each failure as an error, the summary on the run page.
+        const bool insidePipeline = !EnvironmentValue("TF_BUILD").empty();
+        if (insidePipeline)
+            for (const std::string& line : FailureLines(runs))
+                std::cout << "##vso[task.logissue type=error]" << line << "\n";
+        if (!options.summary.empty())
+        {
+            std::ofstream(options.summary, std::ios::binary) << RunsToSummary(runs);
+            if (insidePipeline)
+                std::cout << "##vso[task.uploadsummary]" << fs::absolute(options.summary).string() << "\n";
         }
         return exitCode;
     }
@@ -397,7 +414,7 @@ int main(int count, char** arguments)
         return 0;
     }
 
-    std::cerr << "rstest list | check <suite> | approve <suite> | run <suite...> [--session S] [--tag T] [--var n=v] [--junit f]\n"
+    std::cerr << "rstest list | check <suite> | approve <suite> | run <suite...> [--session S] [--tag T] [--var n=v] [--junit f] [--summary f]\n"
                  "       | history [suite] [--last N] | stats [suite] [--last N] | schedule <suite> --at HH:MM\n"
                  "       | processes | draft-processes   (APACE's existing processes, from bench.json's processes.folder)\n"
                  "       options: --repo <folder> --data <folder>\n";

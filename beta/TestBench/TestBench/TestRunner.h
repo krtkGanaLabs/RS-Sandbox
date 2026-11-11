@@ -117,6 +117,10 @@ namespace redsquirrel::testbench
     nlohmann::json RunToJson(const RunRecord& run);    // rs-testrun/1: what the panel and agents read
     std::string RunToMarkdown(const RunRecord& run);
     std::string RunToJUnit(const RunRecord& run);       // for Azure DevOps and other pipelines
+    // One short line per failed test or refused/aborted run: "suite / test — reason" (first line, at most 120 characters).
+    std::vector<std::string> FailureLines(const std::vector<RunRecord>& runs);
+    // A pipeline summary over all runs of one call: totals, then the failure lines.
+    std::string RunsToSummary(const std::vector<RunRecord>& runs);
 
     void AppendHistory(const std::filesystem::path& historyFile, const RunRecord& run);
 

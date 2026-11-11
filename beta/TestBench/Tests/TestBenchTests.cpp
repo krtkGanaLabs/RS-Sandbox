@@ -589,3 +589,55 @@ TEST(ApaceProcess, SingleStepsRunThroughTheSameCodeAsASuiteAndCheckTheEnvironmen
     EXPECT_EQ(RunSingleStep(stop, context).status, "passed");
     EXPECT_FALSE(link.CheckEnvironment(why)) << "the hook is gone";
 }
+
+TEST(RunSummary, CountsAllRunsAndNamesEachFailureOnOneLine)
+{
+    TestRecord passedTest;
+    passedTest.name = "Home";
+    passedTest.status = "passed";
+    TestRecord failedTest;
+    failedTest.name = "MoveAbs";
+    failedTest.status = "failed";
+    failedTest.failure = "timeout waiting Done\nsecond line";
+    RunRecord motion;
+    motion.suite = "motion";
+    motion.status = "failed";
+    motion.tests = { passedTest, failedTest };
+    RunRecord gem;
+    gem.suite = "gem";
+    gem.status = "refused";
+    gem.reason = "not approved";
+
+    const std::string summary = RunsToSummary({ motion, gem });
+    EXPECT_NE(summary.find("## 1/2 passed · 1 failed\n"), std::string::npos);
+    EXPECT_NE(summary.find("- motion / MoveAbs — timeout waiting Done\n"), std::string::npos);
+    EXPECT_EQ(summary.find("second line"), std::string::npos);
+    EXPECT_NE(summary.find("- gem refused — not approved\n"), std::string::npos);
+}
+
+TEST(RunSummary, AllPassedHasNoFailureLines)
+{
+    TestRecord passedTest;
+    passedTest.name = "Home";
+    passedTest.status = "passed";
+    RunRecord run;
+    run.suite = "motion";
+    run.status = "passed";
+    run.tests = { passedTest };
+    EXPECT_EQ(RunsToSummary({ run }), "## 1/1 passed\n\n");
+    EXPECT_TRUE(FailureLines({ run }).empty());
+}
+
+TEST(RunSummary, CutsLongReasons)
+{
+    TestRecord failedTest;
+    failedTest.name = "t";
+    failedTest.status = "failed";
+    failedTest.failure = std::string(300, 'x');
+    RunRecord run;
+    run.suite = "s";
+    run.tests = { failedTest };
+    const std::vector<std::string> lines = FailureLines({ run });
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0], "s / t — " + std::string(117, 'x') + "...");
+}

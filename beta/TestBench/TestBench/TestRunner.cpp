@@ -1079,6 +1079,57 @@ namespace redsquirrel::testbench
         return statistics;
     }
 
+    namespace
+    {
+        // The first line of a reason, cut so one failure stays one short line.
+        std::string ShortReason(const std::string& reason, std::size_t maxLength = 120)
+        {
+            std::string firstLine = reason.substr(0, reason.find_first_of("\r\n"));
+            if (firstLine.size() > maxLength)
+                firstLine = firstLine.substr(0, maxLength - 3) + "...";
+            return firstLine;
+        }
+    }
+
+    std::vector<std::string> FailureLines(const std::vector<RunRecord>& runs)
+    {
+        std::vector<std::string> lines;
+        for (const RunRecord& run : runs)
+        {
+            if (run.status == "refused" || run.status == "aborted")
+                lines.push_back(run.suite + " " + run.status + " — " + ShortReason(run.reason));
+            for (const TestRecord& test : run.tests)
+                if (test.status == "failed")
+                    lines.push_back(run.suite + " / " + test.name + " — " + ShortReason(test.failure));
+        }
+        return lines;
+    }
+
+    std::string RunsToSummary(const std::vector<RunRecord>& runs)
+    {
+        int passedTests = 0;
+        int failedTests = 0;
+        int skippedTests = 0;
+        int allTests = 0;
+        for (const RunRecord& run : runs)
+        {
+            passedTests += run.Count("passed");
+            failedTests += run.Count("failed");
+            skippedTests += run.Count("skipped");
+            allTests += static_cast<int>(run.tests.size());
+        }
+        std::ostringstream out;
+        out << "## " << passedTests << "/" << allTests << " passed";
+        if (failedTests > 0)
+            out << " · " << failedTests << " failed";
+        if (skippedTests > 0)
+            out << " · " << skippedTests << " skipped";
+        out << "\n\n";
+        for (const std::string& line : FailureLines(runs))
+            out << "- " << line << "\n";
+        return out.str();
+    }
+
     std::string StatisticsToMarkdown(const std::vector<TestStatistics>& statistics)
     {
         std::ostringstream out;
