@@ -107,8 +107,12 @@ Function length, parameter count and nesting are these static checks; there is n
 { "id": "no-printf", "kind": "pattern", "pattern": "\\bprintf\\s*\\(", "files": "src/*.cpp", "message": "Use the logger." }
 ```
 
+Every regular expression of a rules file has at most 300 characters, and a repeated group with a repeat inside
+(`(x+)+`, `(a*b)*`) is refused: on a line that almost matches it would take for ever. Texts are searched in their
+first 2000 characters.
+
 `pattern` is an ECMAScript regular expression tried on every line of the files matching `files` (a glob; `*` also
-crosses `/`, so `src/*.cpp` takes `src/motion/Axis.cpp` too, and `**/*.cpp` takes `a.cpp`; `src/**/*.cpp` needs a folder below `src`). Lines longer than 2000 characters are skipped.
+crosses `/`, so `src/*.cpp` takes `src/motion/Axis.cpp` too; `**/` and `/**/` may match no folder, so `**/*.cpp` takes `a.cpp` and `src/**/*.cpp` takes `src/a.cpp`). Lines longer than 2000 characters are skipped.
 
 ### naming: names of one kind of symbol
 
@@ -137,10 +141,11 @@ Each pattern is tried on the include as written, with its `<>` or `""`: `<vector
 | Field | Meaning |
 |---|---|
 | `forbidden` | an include that matches one is a finding on its line |
-| `required` | each must match at least one include of the file, else a finding on line 1 |
+| `required` | each must match at least one include of the file outside `#if`, else a finding on line 1 |
 | `order` | groups in order; an include's group is the first pattern it matches, an include in no group is free; an include in an earlier group after one of a later group is a finding |
 
-Includes inside `#if` blocks count in the order they are written.
+Each `#if`, `#ifdef`, `#elif` and `#else` branch is ordered on its own, and the includes outside `#if` together, so
+two branches are never compared with each other. `forbidden` looks at every include.
 
 ### banned-api: names that must not be called or used
 
@@ -151,7 +156,8 @@ Includes inside `#if` blocks count in the order they are written.
 
 | Field | Meaning |
 |---|---|
-| `names` | a plain name (`strcpy`) is also found as `std::strcpy` and `buffer.strcpy`; a qualified name (`std::auto_ptr`) only with its scope |
+| `names` | a plain name (`strcpy`) is also found as `std::strcpy`; a qualified name (`std::auto_ptr`) only with its scope |
+| `members` | `true`: a plain name is also found as a member, `buffer.free()` and `pointer->free()`; `false` (the default) leaves another class's member of that name alone |
 | `match` | `call` (the default): only calls; `identifier`: every use of the name, also in a type or a declaration |
 | `replacement` | what to use instead; added to the finding as "Instead: ..." |
 
@@ -190,7 +196,12 @@ A rule of kind `pr` names its check in `check` (or in its id). None runs unless 
 | `diff-content` | no added line has what the team keeps out of the repository | `forbidden`: regular expressions; `names`: words in any case (people's or customers' names, internal host names); with neither: private keys, passwords and keys in quotes, cloud key ids, absolute paths to user folders (`C:\Users\...`, `/home/...`) |
 
 A finding never repeats the text it found (it may be the secret): it says "The line adds a password or key in quotes."
-or "The line adds name 2 of the rule's list." with the file and line.
+or "The line adds name 2 of the rule's list." with the file and line. A commit subject a finding quotes is hidden when
+it looks like it holds such a secret.
+
+git is read the same way whatever its settings: fixed `a/` `b/` prefixes, no textconv, no colour. At most the newest
+1000 commits and the first 8 MB of the diff are checked; a note says when more was there. `branch-name` is checked
+only for a local branch (or the pull request's source branch), not for a remote ref or a bare commit.
 
 ```json
 { "id": "keep-out", "kind": "pr", "check": "diff-content", "severity": "error",
