@@ -310,7 +310,7 @@ TEST_F(SyncTest, RemotesLoseTheirCredentials)
 {
 	EXPECT_EQ(RemoteWithoutCredentials("https://name:token123@dev.example.com/team/_git/repo?x=1"), "https://dev.example.com/team/_git/repo");
 	EXPECT_EQ(RemoteWithoutCredentials("https://dev.example.com/team/repo.git"), "https://dev.example.com/team/repo.git");
-	EXPECT_EQ(RemoteWithoutCredentials("git@host:team/repo.git"), "git@host:team/repo.git");
+	EXPECT_EQ(RemoteWithoutCredentials("git@host:team/repo.git"), "host:team/repo.git");   // scp style: the user goes too
 }
 
 // The team's pack: exported once, imported on another PC; only the files that differ from its commit are parsed.
@@ -457,4 +457,133 @@ TEST_F(SyncTest, ASessionOwnsOnlyWhatItChangedAndReusesTheRest)
 	ASSERT_NE(cache.Get("branch:feature"), nullptr);
 	EXPECT_EQ(cache.Get("other"), nullptr);
 	EXPECT_EQ(SessionAtlasFile(folder, repository.id, "branch:feature").filename().string(), "branch_feature.json");
+}
+
+// The UI thread waits only briefly for a long write; it gets "busy" instead of hanging (the clock decides, not tries).
+TEST_F(SyncTest, AShortBusyBudgetFailsFastBehindAWrite)
+{
+	RSCore& core = RSCore::Instance();
+	std::atomic<bool> holding{ false };
+	std::atomic<bool> release{ false };
+	std::jthread writer([&]
+	{
+		Connection& connection = core.GetDatabase().ForThisThread();
+		Transaction transaction(connection);
+		connection.Prepare("INSERT INTO index_info(key, value) VALUES ('busy_test', '1')").Run();
+		holding = true;
+		while (!release.load())
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		transaction.Commit();
+	});
+	ASSERT_TRUE(WaitUntil([&] { return holding.load(); }));
+	SetBusyBudgetForThisThread(std::chrono::milliseconds(200));
+	const auto start = std::chrono::steady_clock::now();
+	std::string problem;
+	try
+	{
+		core.AppConfig().Set("busy_test", "x");
+	}
+	catch (const DatabaseError& error)
+	{
+		problem = error.what();
+	}
+	const double waited = SecondsSince(start);
+	SetBusyBudgetForThisThread(std::chrono::milliseconds(10000));
+	release = true;
+	writer.join();
+	EXPECT_NE(problem.find("busy"), std::string::npos) << problem;
+	EXPECT_LT(waited, 1.5);
+	core.AppConfig().Set("busy_test", "y");   // fine once the write is done
+}
+
+// Stop waits for the background jobs that hold the core, and gives no new hold once it began.
+TEST_F(SyncTest, StopWaitsForJobsThatHoldTheCore)
+{
+	RSCore& core = RSCore::Instance();
+	std::atomic<bool> held{ false };
+	std::atomic<bool> sawStop{ false };
+	std::jthread job([&]
+	{
+		const CoreUse hold = core.Use();
+		held = static_cast<bool>(hold);
+		for (int wait = 0; wait < 200 && !hold.StopFlag()->load(); ++wait)
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		sawStop = hold.StopFlag()->load();
+		std::this_thread::sleep_for(std::chrono::milliseconds(150));
+		core.Repositories().List();   // still allowed: Stop has not torn anything down yet
+	});
+	ASSERT_TRUE(WaitUntil([&] { return held.load(); }));
+	const auto start = std::chrono::steady_clock::now();
+	core.Stop();
+	EXPECT_GE(SecondsSince(start), 0.1);
+	job.join();
+	EXPECT_TRUE(sawStop.load());
+	EXPECT_FALSE(static_cast<bool>(core.Use()));
+}
+
+TEST_F(SyncTest, OnlyParsedFilesWithAcceptedFactsGoIntoAPack)
+{
+	RSCore& core = RSCore::Instance();
+	const std::filesystem::path source = MakeRepository("filtered");
+	Write(source / "src" / "Old.cpp", "void Old() {}\n");
+	const RepositoryRecord repository = core.Repositories().Upsert("filtered", ToUtf8(source));
+	ASSERT_EQ(Index(repository).status, IndexStatus::Completed);
+	Connection& connection = core.GetDatabase().ForThisThread();
+	connection.Prepare("UPDATE files SET parse_status = 'failed' WHERE repo_id = ? AND rel_path = 'src/Io.h'").Bind(1, repository.id).Run();
+	connection.Execute("UPDATE file_facts SET parser_version = '1' WHERE file_id IN (SELECT id FROM files WHERE rel_path = 'src/Old.cpp')");
+	const IndexPackExport written = ExportIndexPack(core.GetDatabase(), repository, {}, folder / "filtered.rspack");
+	ASSERT_TRUE(written.ok) << written.error;
+	EXPECT_EQ(written.info.files, 1);   // Axis.cpp only
+	EXPECT_EQ(written.info.sha256.size(), 64u);
+	const IndexPackContents read = ReadIndexPack(folder / "filtered.rspack");
+	ASSERT_TRUE(read.facts);
+	EXPECT_EQ(read.facts->size(), 1u);
+	EXPECT_EQ(read.info.sha256, written.info.sha256);
+
+	std::atomic<bool> stop{ true };
+	EXPECT_EQ(ExportIndexPack(core.GetDatabase(), repository, {}, folder / "stopped.rspack", &stop).error, "Stopped");
+	EXPECT_FALSE(std::filesystem::exists(folder / "stopped.rspack"));
+	EXPECT_FALSE(std::filesystem::exists(folder / "stopped.rspack.partial"));
+}
+
+TEST_F(SyncTest, RemotesLoseEveryKindOfCredential)
+{
+	EXPECT_EQ(RemoteWithoutCredentials("https://name:pa/ss@word@dev.example.com/team/repo.git"), "https://dev.example.com/team/repo.git");
+	EXPECT_EQ(RemoteWithoutCredentials("ssh://git@host:22/team/repo.git"), "ssh://host:22/team/repo.git");
+	EXPECT_EQ(RemoteWithoutCredentials("someone@host:team/repo.git"), "host:team/repo.git");
+	EXPECT_EQ(RemoteWithoutCredentials("/local/folder/repo"), "/local/folder/repo");
+	EXPECT_TRUE(VersionAccepted("99999999999999999999999", "7"));   // capped, no overflow
+}
+
+TEST_F(SyncTest, ASessionOwnsExactNamesAndBothSidesOfARename)
+{
+	RSCore& core = RSCore::Instance();
+	const std::filesystem::path root = MakeRepository("renames");
+	Write(root / "src" / "Other.cpp", "namespace other\n{\nvoid Move() {}\n}\n");
+	ASSERT_TRUE(Git(root, { "add", "-A" }));
+	ASSERT_TRUE(Git(root, { "commit", "-q", "-m", "other" }));
+	const RepositoryRecord repository = core.Repositories().Upsert("renames", ToUtf8(root));
+	ASSERT_TRUE(Git(root, { "checkout", "-q", "-b", "feature" }));
+	Write(root / "src" / "Axis.cpp", "// first\nnamespace motion\n{\nvoid Home() {}\nvoid Move(int target, int speed) { Home(); }\n}\n");
+	ASSERT_TRUE(Git(root, { "mv", "src/Io.h", "src/Inout.h" }));
+	Write(root / "src" / "Blob.h", std::string("bin\0ary", 7));
+	ASSERT_TRUE(Git(root, { "add", "-A" }));
+	ASSERT_TRUE(Git(root, { "commit", "-q", "-m", "feature" }));
+
+	const SessionOverlay overlay = BuildSessionOverlay(root, "branch:feature", repository.id, "main", "feature");
+	ASSERT_TRUE(overlay.error.empty()) << overlay.error;
+	EXPECT_TRUE(overlay.Owns("symbol", "motion::Move"));
+	EXPECT_FALSE(overlay.Owns("symbol", "other::Move"));   // same short name, another symbol: the global page
+	EXPECT_TRUE(overlay.Owns("symbol", "Move"));
+	EXPECT_TRUE(overlay.Owns("file", "src/Inout.h"));
+	EXPECT_TRUE(overlay.Owns("file", "src/Io.h"));         // the old path is gone in the session
+	EXPECT_EQ(overlay.files.at("src/Io.h").renamedTo, "src/Inout.h");
+	ASSERT_TRUE(overlay.Owns("file", "src/Blob.h"));
+	EXPECT_EQ(overlay.files.at("src/Blob.h").skipped, "binary");   // listed, never parsed
+	const AtlasPage old = SessionPage(AtlasPage(), overlay, "file", "src/Io.h");
+	ASSERT_GE(old.banners.size(), 2u);
+	EXPECT_EQ(old.banners[1].label, "Renamed");
+	const AtlasPage other = SessionPage(AtlasPage{ "function", "other::Move", "Move" }, overlay, "symbol", "other::Move");
+	EXPECT_EQ(other.title, "Move");
+	EXPECT_TRUE(other.banners.empty());
 }
