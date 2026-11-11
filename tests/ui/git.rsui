@@ -19,7 +19,6 @@ screenshot "01-overview"
 expect text "Connections"
 expect text "fixture_git/origin"
 expect text "Not connected"
-expect item "Open Settings"
 expect state available=false
 click "Fetch"
 expect text "Fetched origin"

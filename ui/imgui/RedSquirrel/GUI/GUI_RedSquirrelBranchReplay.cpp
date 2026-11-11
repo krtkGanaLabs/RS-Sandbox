@@ -812,7 +812,12 @@ namespace redsquirrel
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(320.0f));
 			ImGui::InputText("Backup branch", backupName, sizeof(backupName));
 			if (ImGui::Button("Confirm backup"))
-				Do("backup", backupName);
+			{
+				// The suggested name may be taken by an earlier backup today: then the engine numbers it (-2, -3 ...).
+				const BranchReplay names(std::filesystem::path(), view.setup);
+				const std::string suggested = names.SuggestedBackupName(view.state.Active() ? view.state.originalBranch : branchShown);
+				Do("backup", backupName == suggested ? std::string() : std::string(backupName));
+			}
 			break;
 		case ReplayStep::List:
 		{

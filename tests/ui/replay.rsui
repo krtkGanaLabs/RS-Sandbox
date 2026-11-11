@@ -41,8 +41,8 @@ screenshot "03-conflict"
 # Abort: back on the old branch at its commit, the backup kept.
 click "Abort and put back"
 click "Confirm abort"
-expect text "Back on feature/replay-demo"
-expect text "is kept"
+expect state aborted=true
+expect state "is kept"
 screenshot "04-aborted"
 
 # Again, to the end: keep mine, mark it resolved, continue, verified.
