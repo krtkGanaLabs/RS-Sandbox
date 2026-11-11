@@ -117,7 +117,7 @@ namespace redsquirrel
 			{ "branch", branch }, { "sessions", sessions.All().size() }, { "activity_open", activityOpen }, { "background_tasks", BackgroundTasks(false).size() } };
 		{
 			// The task hub: what runs (id, kind, state, how far) and how much history it keeps.
-			const TaskSnapshot hubState = TaskHub::Instance().Snapshot();
+			const TaskSnapshot& hubState = HubSnapshot();
 			Json active = Json::array();
 			for (const TaskInfo& info : hubState.active)
 				active.push_back({ { "id", info.id }, { "title", info.title }, { "kind", TaskKindName(info.kind) }, { "state", TaskStateName(info.state) },

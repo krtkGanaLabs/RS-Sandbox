@@ -89,6 +89,9 @@ namespace redsquirrel
 		void RefreshSessions();
 		void OpenTaskPlace(TaskKind kind);
 		void ApplyTaskHubSettings();
+		const TaskSnapshot& HubSnapshot();
+		TaskSnapshot hubSnapshot;
+		int hubSnapshotFrame = -2;
 		std::string hubSettingsApplied;
 		void FollowChatSession();
 		void OpenInSession(const std::string& sessionId, const std::string& key);

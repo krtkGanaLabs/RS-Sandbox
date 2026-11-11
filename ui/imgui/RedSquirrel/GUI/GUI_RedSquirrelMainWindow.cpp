@@ -1161,7 +1161,7 @@ namespace redsquirrel
 		std::vector<GUI_RedSquirrelChat::BackgroundTask> tasks;
 		// The task hub first: indexing, fetches, flow runs and static checks are listed there, each with its progress and
 		// Stop; a click opens the place that shows that kind of work.
-		const TaskSnapshot hub = TaskHub::Instance().Snapshot();
+		const TaskSnapshot& hub = HubSnapshot();
 		bool indexing = false;
 		bool fetching = false;
 		bool flowing = false;
@@ -1215,6 +1215,20 @@ namespace redsquirrel
 		if (withIdle && WorkState::Instance().IsOpen())
 			tasks.push_back({ "Autosave · " + WorkState::Instance().LastSaved(), MascotHead::Done, [this] { ShowPlace(2); } });
 		return tasks;
+	}
+
+	// One copy of the hub's state per frame for the chip, the drawer, its history and the companion: taken again only when
+	// the frame moved on and the hub's revision changed.
+	const TaskSnapshot& GUI_RedSquirrelMainWindow::HubSnapshot()
+	{
+		const int frame = ImGui::GetCurrentContext() != nullptr ? ImGui::GetFrameCount() : -1;
+		if (frame != hubSnapshotFrame)
+		{
+			hubSnapshotFrame = frame;
+			if (TaskHub::Instance().Revision() != hubSnapshot.revision || frame < 0)
+				hubSnapshot = TaskHub::Instance().Snapshot();
+		}
+		return hubSnapshot;
 	}
 
 	// Where a kind of hub work shows: the Code place for the index and the Atlas, PR for git and Azure DevOps, Tests for
@@ -1652,7 +1666,7 @@ namespace redsquirrel
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip(paused ? "Let the waiting work start and the paused work go on." : "Queued work waits; running work stops at its next file or step.");
 				ImGui::SameLine();
-				ImGui::BeginDisabled(hub.Snapshot().active.empty());
+				ImGui::BeginDisabled(HubSnapshot().active.empty());
 				if (ChipButton(look, ICON_FA_STOP "  Stop all##hubStopAll"))
 					hub.CancelAll();
 				ImGui::EndDisabled();
@@ -1734,7 +1748,7 @@ namespace redsquirrel
 			}
 			{
 				// What the hub finished lately, newest first: done, failed or stopped, with its last word.
-				const TaskSnapshot snapshot = TaskHub::Instance().Snapshot();
+				const TaskSnapshot& snapshot = HubSnapshot();
 				if (!snapshot.history.empty())
 				{
 					ImGui::Spacing();
