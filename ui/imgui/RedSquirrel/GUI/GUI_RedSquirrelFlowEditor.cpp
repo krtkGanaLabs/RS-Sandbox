@@ -229,6 +229,7 @@ namespace redsquirrel
 		flow = session.FlowFiles().Load(name, &warnings);
 		openName = flow ? name : std::string();
 		presetId.clear();
+		runKey = flow ? "flow:" + name : std::string();
 		dirty = false;
 		ResetRun();
 		breakpoints.clear();
@@ -281,147 +282,199 @@ namespace redsquirrel
 			if (overlay)
 				if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))   // under a popup from the header (the camera, View)
 					ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
-			// The Library of ready-made presets, or the editor with the flows on the left.
-			static const char* const views[] = { ICON_FA_BOOK_OPEN "  Library", ICON_FA_DIAGRAM_PROJECT "  Edit flow" };
-			int shownView = static_cast<int>(page);
-			if (SegmentedControl(theme, "##flowsView", views, 2, &shownView, theme.metrics.Scaled(300.0f)))
-				page = static_cast<View>(shownView);
+			// The library of every flow as cards first; a card opens the editor, a page of its own with a way back.
 			{
 				GUI_RedSquirrelFlowLibrary::Request asked = GUI_RedSquirrelFlowLibrary::Request::None;
-				std::string askedId;
-				if (library.TakeRequest(asked, askedId))
+				std::string askedKey;
+				std::string askedInput;
+				if (library.TakeRequest(asked, askedKey, askedInput))
 				{
-					const std::string problem = OpenPreset(askedId, asked == GUI_RedSquirrelFlowLibrary::Request::DryRun ? 1
-						: asked == GUI_RedSquirrelFlowLibrary::Request::Run ? 2 : 0);
-					if (!problem.empty())
-						runNote = problem;
+					if (asked == GUI_RedSquirrelFlowLibrary::Request::New)
+						NewFlow();
+					else
+					{
+						const std::string problem = OpenCard(askedKey, asked == GUI_RedSquirrelFlowLibrary::Request::DryRun ? 1
+							: asked == GUI_RedSquirrelFlowLibrary::Request::Run ? 2 : 0, askedInput);
+						if (!problem.empty())
+							runNote = problem;
+					}
 				}
 			}
+			if (!pendingOpen.empty() && session.IsOpen())
+			{
+				Open(pendingOpen);   // a double-click on a Subflow step, or the eye in the add menu
+				pendingOpen.clear();
+				page = View::Editor;
+			}
+			if (page == View::Editor && !flow)
+				page = View::Library;   // nothing to edit: back to the cards
 			if (!session.IsOpen())
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
 			else if (page == View::Library)
 				library.Draw(theme);
 			else
-			{
-				// As in the design: the flows on the left, the open one in the middle, the chosen step on the right.
-				const std::vector<FlowEntry> entries = session.Flows();
-				if (!pendingOpen.empty())
-				{
-					Open(pendingOpen);
-					pendingOpen.clear();
-				}
-				PollRun();
-				const bool offlineNow = RedSquirrelCapabilities::Mode() != ModelMode::Connected;
-				if (!flow && !entries.empty())
-				{
-					// Offline, the first flow that can run; connected, the first.
-					const auto first = std::find_if(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return !offlineNow || !entry.needsModel; });
-					Open((first != entries.end() ? *first : entries.front()).name);
-				}
-				openNeedsModel = !presetId.empty() && openName.empty() ? presetNeedsModel
-					: std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
-				ImGui::BeginChild("##flowList", ImVec2(220.0f, 0.0f), ImGuiChildFlags_Borders);
-				ImGui::TextUnformatted("Flows");
-				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(ICON_FA_PLUS "  New").x - ImGui::GetStyle().FramePadding.x * 2.0f);
-				if (ChipButton(theme, ICON_FA_PLUS "  New"))
-				{
-					flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
-					flow->name = "New flow";
-					openName.clear();
-					ResetRun();
-					breakpoints.clear();
-					dirty = true;
-					selected = dragging = linkFrom = 0;
-					status.clear();
-					// Start and End sit where the flow is drawn, not off-screen: tidy and fit the canvas to them.
-					TidySideways(*flow);
-					centerView = true;
-					centerFrames = 0;
-				}
-				ImGui::Spacing();
-				// Offline, flows with a model step are hidden behind a switch and greyed when shown; connected, all show.
-				const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
-				const bool showModelFlows = RedSquirrelCapabilities::ModelFlows();
-				std::string section;
-				bool sectionOpen = true;
-				for (const FlowEntry& entry : entries)
-				{
-					if (entry.needsModel && !showModelFlows)
-						continue;
-					if (entry.section != section)
-					{
-						// Sections fold; the open flow's section and the Git ones start open.
-						section = entry.section;
-						const bool holdsOpen = std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& other) { return other.section == section && other.name == openName; });
-						ImGui::SetNextItemOpen(holdsOpen || section.rfind("Git", 0) == 0, holdsOpen ? ImGuiCond_Always : ImGuiCond_Appearing);
-						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
-						sectionOpen = ImGui::TreeNodeEx(("##section" + section).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen,
-							"%s", section.c_str());
-						ImGui::PopStyleColor();
-					}
-					if (!sectionOpen)
-						continue;
-					const bool runnable = connected || !entry.needsModel;
-					ImGui::PushID(entry.name.c_str());
-					if (!runnable)
-						ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
-					// Sections say where a flow comes from; a tag only for the team's, yours, or one that cannot run now.
-					const std::string tag = !runnable ? "needs a model" : entry.origin == FlowOrigin::BuiltIn ? "" : OriginName(entry.origin);
-					if (NavRow(theme, "##flowRow", entry.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT, entry.name.c_str(), tag.c_str(), entry.name == openName))
-						Open(entry.name);
-					if (!runnable)
-						ImGui::PopStyleVar();
-					if (ImGui::IsItemHovered() && !entry.description.empty())
-						ImGui::SetTooltip("%s", entry.description.c_str());
-					ImGui::PopID();
-				}
-				ImGui::Spacing();
-				ImGui::PushTextWrapPos(0.0f);
-				TextDisabledWrapped(ICON_FA_BOLT " runs without a model. The others have a model step and run when connected.");
-				ImGui::PopTextWrapPos();
-				if (!connected)
-				{
-					bool shown = showModelFlows;
-					if (SwitchRow(theme, "##modelFlows", "Model flows", "Show the flows that run once a model is connected.", &shown))
-						RedSquirrelCapabilities::SetSetting("show_model_flows", shown ? "on" : "off");
-				}
-				ImGui::Spacing();
-				DrawRun(theme, connected || !openNeedsModel);
-				ImGui::EndChild();
-				ImGui::SameLine();
-				ImGui::BeginGroup();
-				DrawToolbar(theme);
-				DrawRunBar(theme);
-				if (flow)
-				{
-					const float panelWidth = 300.0f;
-					ImGui::BeginChild("##canvas", ImVec2(-panelWidth, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
-					DrawCanvas(theme);
-					ImGui::EndChild();
-					ImGui::SameLine();
-					ImGui::BeginChild("##selected", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-					DrawSelected(theme);
-					ImGui::EndChild();
-				}
-				ImGui::EndGroup();
-			}
+				DrawEditorPage(theme);
+			PollRun();
+			NoteRunEnd();
 		}
 		ImGui::End();
+	}
+
+	// The editor as a page of its own: a way back to the library and the flow's name on top, the actions and the run
+	// bar under it, then the canvas over the whole page between two side panels that fold away: the step palette with
+	// the run on the left, the inspector (the flow's name and description, the step chosen) on the right.
+	void GUI_RedSquirrelFlowEditor::DrawEditorPage(const RedSquirrelTheme& theme)
+	{
+		const std::vector<FlowEntry> entries = session.Flows();
+		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+		openNeedsModel = !presetId.empty() && openName.empty() ? presetNeedsModel
+			: openName.empty() ? FlowNeedsModel(*flow)
+			: std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
+
+		if (ImGui::Button(ICON_FA_CHEVRON_LEFT "  Flows##flowsBack"))
+		{
+			page = View::Library;
+			return;
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Back to the library");
+		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
+		TitleText(theme, flow->name.empty() ? "Untitled flow" : flow->name.c_str());
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "unsaved" : status.c_str());
+		// The panels' switches at the right of the title.
+		const char* paletteLabel = showPalette ? ICON_FA_CHECK "  Palette##togglePalette" : "Palette##togglePalette";
+		const char* inspectorLabel = showInspector ? ICON_FA_CHECK "  Inspector##toggleInspector" : "Inspector##toggleInspector";
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const float togglesWidth = ImGui::CalcTextSize(paletteLabel, nullptr, true).x + ImGui::CalcTextSize(inspectorLabel, nullptr, true).x
+			+ style.FramePadding.x * 4.0f + style.ItemSpacing.x + theme.metrics.Scaled(8.0f);
+		ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - togglesWidth));
+		if (ChipButton(theme, paletteLabel))
+			showPalette = !showPalette;
+		ImGui::SameLine();
+		if (ChipButton(theme, inspectorLabel))
+			showInspector = !showInspector;
+		DrawToolbar(theme);
+		DrawRunBar(theme);
+
+		const float gap = style.ItemSpacing.x;
+		const float paletteWidth = showPalette ? theme.metrics.Scaled(250.0f) : 0.0f;
+		const float inspectorWidth = showInspector ? theme.metrics.Scaled(310.0f) : 0.0f;
+		if (showPalette)
+		{
+			if (ImGui::BeginChild("##palette", ImVec2(paletteWidth, 0.0f), ImGuiChildFlags_Borders))
+			{
+				if (ImGui::CollapsingHeader(ICON_FA_PLUS "  Steps", ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					// A click adds the step in the middle of what the canvas shows.
+					const ImVec2 middle(canvasSize.x * 0.5f / zoom - pan.x, canvasSize.y * 0.5f / zoom - pan.y);
+					std::string about;
+					DrawStepPalette(theme, middle, about);
+					if (!about.empty())
+						TextDisabledWrapped("%s", about.c_str());
+				}
+				if (ImGui::CollapsingHeader(ICON_FA_PLAY "  Run", ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					if (!connected)
+					{
+						bool shown = RedSquirrelCapabilities::ModelFlows();
+						if (SwitchRow(theme, "##modelFlows", "Model flows", "Show the flows that run once a model is connected.", &shown))
+							RedSquirrelCapabilities::SetSetting("show_model_flows", shown ? "on" : "off");
+					}
+					DrawRun(theme, connected || !openNeedsModel);
+				}
+			}
+			ImGui::EndChild();
+			ImGui::SameLine(0.0f, gap);
+		}
+		ImGui::BeginChild("##canvas", ImVec2(showInspector ? -(inspectorWidth + gap) : 0.0f, 0.0f), ImGuiChildFlags_Borders,
+			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
+		DrawCanvas(theme);
+		ImGui::EndChild();
+		if (showInspector)
+		{
+			ImGui::SameLine(0.0f, gap);
+			if (ImGui::BeginChild("##selected", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+			{
+				ImGui::TextDisabled("Flow");
+				ImGui::SetNextItemWidth(-1.0f);
+				dirty |= InputString("##name", flow->name);
+				ImGui::SetNextItemWidth(-1.0f);
+				dirty |= InputString("##description", flow->description);
+				if (ImGui::IsItemHovered() && !flow->description.empty())
+					ImGui::SetTooltip("%s", flow->description.c_str());
+				ImGui::Separator();
+				DrawSelected(theme);
+			}
+			ImGui::EndChild();
+		}
+	}
+
+	void GUI_RedSquirrelFlowEditor::NewFlow()
+	{
+		if (!session.IsOpen())
+			return;
+		flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
+		flow->name = "New flow";
+		openName.clear();
+		presetId.clear();
+		runKey.clear();
+		ResetRun();
+		breakpoints.clear();
+		dirty = true;
+		selected = dragging = linkFrom = 0;
+		status.clear();
+		// Start and End sit where the flow is drawn, not off-screen: tidy and fit the canvas to them.
+		TidySideways(*flow);
+		centerView = true;
+		centerFrames = 0;
+		page = View::Editor;
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::OpenCard(const std::string& key, int runKind, const std::string& input)
+	{
+		if (key.rfind("preset:", 0) == 0)
+		{
+			if (!input.empty())
+				runInput = input;
+			const std::string problem = OpenPreset(key.substr(7), 0);
+			if (!problem.empty() || runKind == 0)
+				return problem;
+			runInput = input.empty() ? runInput : input;
+			return RunNow(runKind == 1);
+		}
+		if (key.rfind("flow:", 0) != 0)
+			return ("No flow " + key);
+		if (RunActive())
+			return "A run is going; stop it or let it finish";
+		Open(key.substr(5));
+		if (!flow)
+			return ("Could not read the flow " + key.substr(5));
+		page = View::Editor;
+		if (!input.empty())
+			runInput = input;
+		return (runKind == 0 ? std::string() : RunNow(runKind == 1));
+	}
+
+	void GUI_RedSquirrelFlowEditor::NoteRunEnd()
+	{
+		const std::string state = RunState();
+		if (state == runStateSeen)
+			return;
+		const bool ended = state == "finished" || state == "cancelled";
+		if (ended && !runKey.empty())   // a dry run can start and end between two frames
+		{
+			const bool failed = std::any_of(view.states.begin(), view.states.end(), [](const auto& entry) { return (entry.second == NodeState::Error); });
+			library.NoteRun(runKey, state == "cancelled" ? "stopped" : failed ? "failed" : viewDry ? "dry run done" : "passed", failed || state == "cancelled");
+		}
+		runStateSeen = state;
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawToolbar(const RedSquirrelTheme& theme)
 	{
 		if (!flow)
 			return;
-		// Two rows, so nothing runs off a narrow panel: the name and what it does, then the actions.
-		const float nameWidth = (std::min)(theme.metrics.Scaled(200.0f), ImGui::GetContentRegionAvail().x * 0.35f);
-		ImGui::SetNextItemWidth(nameWidth);
-		dirty |= InputString("##name", flow->name);
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(-1.0f);
-		dirty |= InputString("##description", flow->description);
-		if (ImGui::IsItemHovered() && !flow->description.empty())
-			ImGui::SetTooltip("%s", flow->description.c_str());
 		// The step palette without a right-click: Flow, Logic, Loop, AI, Tools and Agent steps, and ready-made flows.
 		if (ImGui::Button(ICON_FA_PLUS "  Add step"))
 			openAddMenu = true;
@@ -441,8 +494,7 @@ namespace redsquirrel
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_USERS "  Save for the team"))
 			Save(FlowOrigin::Team);
-		ImGui::SameLine();
-		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "unsaved" : status.c_str());
+		(void)theme;
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawCanvas(const RedSquirrelTheme& theme)
@@ -924,52 +976,7 @@ namespace redsquirrel
 			std::string about;   // what the hovered entry does, shown under both columns
 			ImGui::BeginChild("##steps", ImVec2(columnWidth, columnHeight));
 			ImGui::SeparatorText("Steps");
-			// Grouped by what the step does; hovering a step says what it does (its typeSummary).
-			struct PaletteGroup { const char* path; const char* title; };
-			const PaletteGroup groups[] = { { "Flow", "Flow" }, { "Logic", "Logic · decide by a value" }, { "Loop", "Loop · repeat a step" },
-				{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" },
-				{ "PR", "PR · a pull request packet" }, { "Test", "Test · run, assert, read back" }, { "APACE", "APACE · drive the application" }, { "Human", "Human · ask or show a person" } };
-			const std::set<std::string> testGroups = { "Flow", "Logic", "Loop", "Test", "APACE", "Human" };
-			// A test flow is mostly Test, APACE and Human steps, so those come first in test mode.
-			std::vector<PaletteGroup> ordered(std::begin(groups), std::end(groups));
-			if (testMode)
-				std::stable_partition(ordered.begin(), ordered.end(), [](const PaletteGroup& group)
-					{
-						const std::string path = group.path;
-						return (path == "Test" || path == "APACE" || path == "Human");
-					});
-			for (const PaletteGroup& group : ordered)
-			{
-				if (testMode && testGroups.count(group.path) == 0)
-					continue;
-				bool titled = false;
-				for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
-				{
-					if (!type.forUser || type.path.rfind(std::string(group.path) + "/", 0) != 0)
-						continue;
-					if (!titled)
-					{
-						ImGui::TextDisabled("%s", group.title);
-						titled = true;
-					}
-					const std::string group_ = group.path;
-					const char* icon = type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
-						: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" ? ICON_FA_CODE_BRANCH
-						: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : type.type == "NodeCommand" ? ICON_FA_TERMINAL
-						: group_ == "Test" ? ICON_FA_FLASK : group_ == "APACE" ? ICON_FA_MICROCHIP : group_ == "Human" ? ICON_FA_USER_CHECK
-						: group_ == "PR" ? ICON_FA_CODE_PULL_REQUEST
-						: group_ == "AI" ? ICON_FA_ROBOT : group_ == "Loop" ? ICON_FA_ROTATE : group_ == "Logic" ? ICON_FA_CODE_BRANCH : ICON_FA_PEN;
-					const std::string label = std::string(icon) + "  " + type.path.substr(type.path.rfind('/') + 1);
-					if (ImGui::Selectable(label.c_str()))
-						if (FlowNode* added = flow->Add(type.type, {}, { addAt.x, addAt.y }))
-						{
-							selected = added->id;
-							dirty = true;
-						}
-					if (ImGui::IsItemHovered())
-						about = type.summary;
-				}
-			}
+			DrawStepPalette(theme, addAt, about);
 			ImGui::EndChild();
 			if (!testMode)
 			{
@@ -1055,6 +1062,59 @@ namespace redsquirrel
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problems[index].c_str());
 		}
 		DrawScrollBars(theme, corner, size);
+	}
+
+	// The steps to add, grouped by what they do (in test mode Test, APACE and Human first); a click adds one at `at`
+	// and selects it, hovering one says what it does in `about`. The add menu and the editor's palette panel share it.
+	void GUI_RedSquirrelFlowEditor::DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about)
+	{
+		(void)theme;
+		// Grouped by what the step does; hovering a step says what it does (its typeSummary).
+		struct PaletteGroup { const char* path; const char* title; };
+		const PaletteGroup groups[] = { { "Flow", "Flow" }, { "Logic", "Logic · decide by a value" }, { "Loop", "Loop · repeat a step" },
+			{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" },
+			{ "PR", "PR · a pull request packet" }, { "Test", "Test · run, assert, read back" }, { "APACE", "APACE · drive the application" }, { "Human", "Human · ask or show a person" } };
+		const std::set<std::string> testGroups = { "Flow", "Logic", "Loop", "Test", "APACE", "Human" };
+		// A test flow is mostly Test, APACE and Human steps, so those come first in test mode.
+		std::vector<PaletteGroup> ordered(std::begin(groups), std::end(groups));
+		if (testMode)
+			std::stable_partition(ordered.begin(), ordered.end(), [](const PaletteGroup& group)
+				{
+					const std::string path = group.path;
+					return (path == "Test" || path == "APACE" || path == "Human");
+				});
+		for (const PaletteGroup& group : ordered)
+		{
+			if (testMode && testGroups.count(group.path) == 0)
+				continue;
+			bool titled = false;
+			for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
+			{
+				if (!type.forUser || type.path.rfind(std::string(group.path) + "/", 0) != 0)
+					continue;
+				if (!titled)
+				{
+					ImGui::TextDisabled("%s", group.title);
+					titled = true;
+				}
+				const std::string group_ = group.path;
+				const char* icon = type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
+					: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" ? ICON_FA_CODE_BRANCH
+					: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : type.type == "NodeCommand" ? ICON_FA_TERMINAL
+					: group_ == "Test" ? ICON_FA_FLASK : group_ == "APACE" ? ICON_FA_MICROCHIP : group_ == "Human" ? ICON_FA_USER_CHECK
+					: group_ == "PR" ? ICON_FA_CODE_PULL_REQUEST
+					: group_ == "AI" ? ICON_FA_ROBOT : group_ == "Loop" ? ICON_FA_ROTATE : group_ == "Logic" ? ICON_FA_CODE_BRANCH : ICON_FA_PEN;
+				const std::string label = std::string(icon) + "  " + type.path.substr(type.path.rfind('/') + 1);
+				if (ImGui::Selectable(label.c_str()))
+					if (FlowNode* added = flow->Add(type.type, {}, { at.x, at.y }))
+					{
+						selected = added->id;
+						dirty = true;
+					}
+				if (ImGui::IsItemHovered())
+					about = type.summary;
+			}
+		}
 	}
 
 	bool GUI_RedSquirrelFlowEditor::FlowBounds(ImVec2& low, ImVec2& high) const
@@ -1714,6 +1774,7 @@ namespace redsquirrel
 		// A fresh copy, not saved under a name: runs are local (with the run view), Save keeps it as yours.
 		LoadGraph(std::move(graph), std::string());
 		presetId = id;
+		runKey = "preset:" + id;
 		presetNeedsModel = entry->needsModel;
 		openNeedsModel = entry->needsModel;
 		status = warnings.empty() ? "Preset " + entry->name + ": Save keeps a copy as yours." : warnings.front();

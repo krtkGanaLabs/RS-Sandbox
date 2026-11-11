@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,10 +13,54 @@
 
 namespace redsquirrel
 {
-	// The Flows place's Library: the ready-made flows (presets) by section, with a tag filter and a search. Each shows
-	// what it is for, its status (beta, ready, or future with what it still needs), whether it needs a model, and the
-	// tester's rating and note. Open, Dry run and Run are handed to the editor (TakeRequest); a future preset is shown
-	// greyed with what it needs and cannot be opened to run.
+	// One flow as a card, the same in the Flows library and on Home: its name, one line on what it is for, a status
+	// chip (ready, beta, future, built in, yours, the team's), whether it needs a model, its last run and its rating.
+	struct FlowCardInfo
+	{
+		std::string key;          // "preset:<id>" or "flow:<name>"
+		std::string name;
+		std::string purpose;
+		std::string section;      // as shown: "PR", "Ask & Atlas", ..., "Built in", "Mine & Team"
+		std::string status;       // "ready", "beta", "future: git_churn", "built in", "mine", "team"
+		std::string needs;        // a future preset: what it still needs
+		std::vector<std::string> tags;
+		bool future = false;
+		bool needsModel = false;
+		std::string lastRun;      // "passed", "failed", "dry run done", "stopped"; empty: never run here
+		std::string lastRunAt;    // "2026-11-11 14:02"
+		bool lastRunFailed = false;
+		int rating = 0;           // 0: none
+	};
+	// Draws the card `width` wide at the cursor; true when it was clicked. A future card is drawn faint.
+	bool DrawFlowCard(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected);
+	// The cards in as many columns as fit, at least minWidth each; the index of the one clicked, or -1.
+	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey);
+
+	// The last run of each flow and preset, kept in UserData/flow-runs.json so the cards can say how it went. UI thread.
+	class FlowRunLog
+	{
+	public:
+		struct Entry
+		{
+			std::string result;   // passed, failed, dry run done, stopped
+			std::string at;       // local time, "2026-11-11 14:02"
+			bool failed = false;
+		};
+		void Note(const std::string& key, const std::string& result, bool failed);
+		std::optional<Entry> Find(const std::string& key);
+		// The keys run lately, the newest first.
+		std::vector<std::string> Recent(std::size_t most);
+
+	private:
+		void Load();
+		bool loaded = false;
+		std::map<std::string, Entry> entries;
+	};
+
+	// The Flows place's first view: every flow as a card, stacked by section (PR, Ask & Atlas, Tests, Code analysis,
+	// Process, Flow pack, then the built-in flows and Mine & Team), with a search, a tag filter and New flow on top.
+	// A card opens a preview sheet at the right: the steps in order, what the flow asks for, Dry run, Run, Open in
+	// editor and the rating. The editor itself is the place's other page; the library hands it what was asked for.
 	class GUI_RedSquirrelFlowLibrary
 	{
 	public:
@@ -23,9 +68,9 @@ namespace redsquirrel
 
 		void Draw(const RedSquirrelTheme& theme);
 
-		enum class Request { None, Open, DryRun, Run };
-		// What a button asked for since the last call, with the preset's id; false when nothing was asked.
-		bool TakeRequest(Request& what, std::string& id);
+		enum class Request { None, Open, DryRun, Run, New };
+		// What was asked for since the last call: a card's key ("preset:<id>", "flow:<name>") and the input to run with.
+		bool TakeRequest(Request& what, std::string& key, std::string& input);
 		FlowPresetLibrary* Library();   // for the open repository, made on first use; null without a repository
 
 		// The library's sections as shown: the shipped ones, then "Flow pack" for every section the pack brought.
@@ -38,6 +83,14 @@ namespace redsquirrel
 		// Offline only the presets without a model step run for real; connected, every preset that is not future.
 		static bool Runnable(const PresetEntry& entry, bool connected);
 
+		// Every flow as a card, in library order (presets, then the session's built-in and own flows).
+		std::vector<FlowCardInfo> Cards();
+		// For Home: the flows run lately, and beta presets to try that were not run yet.
+		std::vector<FlowCardInfo> RecentCards(std::size_t most);
+		std::vector<FlowCardInfo> SuggestedCards(std::size_t most);
+		// The editor tells how a run of a card's flow ended.
+		void NoteRun(const std::string& key, const std::string& result, bool failed) { runs.Note(key, result, failed); }
+
 		// ui actions and state.
 		void SetSection(const std::string& shown) { section = shown; }
 		void SetTag(const std::string& name) { tag = name; }
@@ -46,23 +99,36 @@ namespace redsquirrel
 		const std::string& Tag() const { return tag; }
 		const std::string& Search() const { return search; }
 		std::vector<PresetEntry> Shown();   // the presets the filters let through, in library order
+		std::size_t ShownCards();           // every card the filters let through
 		std::string Rate(const std::string& id, int rating, const std::string& note);   // empty when saved, else why not
-		std::string Ask(Request what, const std::string& id);                          // as the buttons do; empty when asked
+		std::string Ask(Request what, const std::string& id);                          // a preset, as the sheet's buttons do
+		std::string AskKey(Request what, const std::string& key);                       // any card
+		std::string Preview(const std::string& key);   // opens the sheet on a card ("" closes it); empty when shown
+		const std::string& PreviewKey() const { return sheetKey; }
 
 	private:
-		bool Matches(const PresetEntry& entry) const;
-		void DrawCard(const RedSquirrelTheme& theme, const PresetEntry& entry, bool connected);
+		bool Matches(const FlowCardInfo& card) const;
+		void DrawSheet(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width);
+		std::unique_ptr<FlowGraph> LoadCard(const std::string& key);
 
 		RedSquirrelCoreSession& session;
 		std::unique_ptr<FlowPresetLibrary> library;
 		std::filesystem::path libraryFor;   // the repository root the library was made for
+		FlowRunLog runs;
 		std::string section;                // "" all, else a shown section
 		std::string tag;                    // "" any
 		std::string search;
-		std::map<std::string, std::string> noteDrafts;   // by preset id, while a note is edited
+		std::string sheetKey;               // the card the preview sheet shows; "" none
+		std::string sheetFor;               // the key the steps below were read for
+		std::vector<std::string> sheetSteps;
+		std::string sheetAsks;              // what the flow's Start asks for: question, branch, file
+		std::string sheetInput;
+		std::string noteDraft;
+		bool editingNote = false;
 		std::string notice;
 		bool noticeWarns = false;
 		Request pending = Request::None;
-		std::string pendingId;
+		std::string pendingKey;
+		std::string pendingInput;
 	};
 }

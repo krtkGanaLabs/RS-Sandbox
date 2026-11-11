@@ -71,6 +71,7 @@ screenshot "06-reviews-packet"
 # The flow editor's palette: Flow, Logic, Loop, AI, Tools and Agent steps, each with what it does on hover.
 click "Flows"
 wait 1
+click "New flow"
 click "Add step"
 expect text "Logic"
 expect text "Loop"

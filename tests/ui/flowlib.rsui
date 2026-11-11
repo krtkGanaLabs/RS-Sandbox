@@ -1,21 +1,28 @@
-# The Flows place's Library: the presets by section with a tag filter and a search, a ready preset dry run in the editor
-# (its loop rounds in the run view), a rating and a note saved for the testers' feedback, a future preset greyed with what
-# it needs, and the presets beside the packet flows in the PR place. Offline: dry runs stub every model and changing step.
+# The Flows place opens on its library: every flow as a card, stacked by section, with a search, a tag filter and New
+# flow. A card opens a preview sheet (the steps, the input, Dry run, Run, Open in editor, the rating); the editor is a
+# page of its own with a way back, folding side panels and the loop rounds in its run view. A future preset is greyed
+# with what it needs; the presets also sit beside the packet flows in the PR place. Offline: dry runs stub every model
+# and changing step.
 #   RedSquirrelApp.exe --script tests\ui\flowlib.rsui --shots out\ui-shots-flowlib
 timeout 30
 wait 2
 click "Flows"
-click "Library"
 expect state view=library
-expect text "Flow library"
-expect item "Dry run"
+expect item "New flow"
+expect item "##flowSearch"
 screenshot "01-library"
 
-# A tag, then one preset by search.
+# A tag, then one preset by search, and its preview sheet.
 do "flowlib.filter" tag=loop
 expect state library_tag=loop
 do "flowlib.filter" tag=any search=analysis-per-file
-expect text "Changed files overview"
+click "Changed files overview"
+expect state sheet=preset=analysis-per-file-overview
+expect text "Steps"
+expect item "Open in editor"
+screenshot "02-preview"
+
+# Dry run from the sheet: the editor page, with the loop's rounds in the run view.
 click "Dry run"
 wait 2
 expect state view=editor
@@ -23,20 +30,50 @@ expect state preset=analysis-per-file-overview
 expect state dry=true
 click "each.file"
 wait 1
-screenshot "02-dry-run"
+screenshot "03-dry-run"
 
-# Feedback: a rating and a note, shown on the card.
-click "Library"
+# The canvas scrolls: a page to the right hides the flow's start, a page back shows it again.
+do "flow.scroll" to=right
+expect state left=true,right
+screenshot "03b-scrolled"
+do "flow.scroll" to=left
+expect state left=false,right
+
+# The side panels fold away and come back.
+click "Palette"
+expect state palette=false
+click "Inspector"
+expect state inspector=false
+screenshot "04-canvas-only"
+click "Palette"
+click "Inspector"
+expect state palette=true
+expect state inspector=true
+
+# Back to the library: the card and its sheet tell how the run went; a rating and a note for the testers' feedback.
+click "##flowsBack"
+expect state view=library
+expect text "Last run: dry run done"
 do "flowlib.rate" preset=analysis-per-file-overview rating=4 note=useful
 expect text "useful"
-screenshot "03-rated"
+screenshot "05-rated"
 
 # A future preset: greyed, with what it still needs, and nothing to run.
 do "flowlib.filter" search=hotspot-ranking
+do "flowlib.preview" preset=pack-a04-hotspot-ranking-churn-x-complexity
 expect text "Needs: git_churn, metrics, hotspots"
 expect no item "Dry run"
-screenshot "04-future"
+screenshot "06-future"
 do "flowlib.filter" search=
+do "flowlib.preview"
+expect state sheet=,
+
+# New flow: an empty flow on the editor page.
+click "New flow"
+expect state view=editor
+expect item "Add step"
+click "##flowsBack"
+expect state view=library
 
 # The PR place: the presets beside the packet flows.
 click "PR"

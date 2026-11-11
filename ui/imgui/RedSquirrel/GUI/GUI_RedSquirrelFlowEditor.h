@@ -38,6 +38,13 @@ namespace redsquirrel
 		GUI_RedSquirrelFlowLibrary& PresetLibrary() { return library; }
 		// A preset in the editor (a fresh copy; Save keeps it as yours), optionally started as a dry or real run.
 		std::string OpenPreset(const std::string& id, int runKind);   // runKind 0 open, 1 dry run, 2 run; empty when done
+		// A card of the library ("preset:<id>" or "flow:<name>") in the editor page, run or dry run when asked; empty when done.
+		std::string OpenCard(const std::string& key, int runKind, const std::string& input = std::string());
+		void NewFlow();   // an empty flow (Start and End) in the editor page
+		// The editor page's side panels: the palette with the run on the left, the inspector on the right.
+		bool PaletteShown() const { return showPalette; }
+		bool InspectorShown() const { return showInspector; }
+		void SetPanels(bool palette, bool inspector) { showPalette = palette; showInspector = inspector; }
 		const std::string& OpenPresetId() const { return presetId; }
 
 		// ---- Test mode: this canvas and runner inside Tests > Integration (no flow list; the palette is cut to the Flow,
@@ -88,6 +95,9 @@ namespace redsquirrel
 		ImVec2 overlaySize{};
 		void Open(const std::string& name);
 		void DrawToolbar(const RedSquirrelTheme& theme);
+		void DrawEditorPage(const RedSquirrelTheme& theme);
+		void DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about);
+		void NoteRunEnd();   // tells the library how a run of the open card ended, once
 		void DrawRun(const RedSquirrelTheme& theme, bool runnable);
 		void DrawCanvas(const RedSquirrelTheme& theme);
 		void DrawScrollBars(const RedSquirrelTheme& theme, ImVec2 corner, ImVec2 size);
@@ -97,7 +107,11 @@ namespace redsquirrel
 
 		RedSquirrelCoreSession& session;
 		GUI_RedSquirrelFlowLibrary library{ session };
-		View page = View::Editor;   // Library or editor
+		View page = View::Library;  // the library first; the editor is a page of its own
+		bool showPalette = true;
+		bool showInspector = true;
+		std::string runKey;              // the card the open flow came from, for its last run on the card
+		std::string runStateSeen = "idle";
 		std::string presetId;            // the preset in the editor, while it is not saved under a name
 		bool presetNeedsModel = false;
 		void DrawRounds(const RedSquirrelTheme& theme, NodeId loop);

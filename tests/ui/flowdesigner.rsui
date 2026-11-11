@@ -62,7 +62,7 @@ click "Sim"
 do "place.open" place=flows
 expect state place=flows
 wait 1
-click "New"
+click "New flow"
 click "Add step"
 expect text "Loop · repeat a step"
 screenshot "06-flows-palette"

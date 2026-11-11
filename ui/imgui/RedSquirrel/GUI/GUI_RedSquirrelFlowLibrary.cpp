@@ -3,20 +3,27 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
+#include <ctime>
+#include <set>
+#include <utility>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelColor.h"
 #include "RedSquirrelUserData.h"
+#include "RedSquirrelUtf8.h"
 #include "imgui.h"
 
 namespace redsquirrel
 {
 	namespace
 	{
-		// The sections in the order a tester meets them; the flow pack's own sections fold into one.
-		const std::array<const char*, 6> kShownSections = { "PR", "Ask & Atlas", "Tests", "Code analysis", "Process", "Flow pack" };
+		// The sections in the order a tester meets them; the flow pack's own sections fold into one. The session's flows
+		// come after them: the built-in ones, then the person's and the team's own.
+		const std::array<const char*, 8> kShownSections = { "PR", "Ask & Atlas", "Tests", "Code analysis", "Process", "Flow pack", "Built in", "Mine & Team" };
 
 		std::string Lower(std::string text)
 		{
@@ -39,6 +46,175 @@ namespace redsquirrel
 		{
 			return ImGui::InputTextWithHint(id, hint, text.data(), text.capacity() + 1, ImGuiInputTextFlags_CallbackResize, ResizeString, &text);
 		}
+
+		std::string Fit(const std::string& text, float room)
+		{
+			return Utf8Fit(text, room, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
+		}
+
+		std::string LocalNow()
+		{
+			const std::time_t now = std::time(nullptr);
+			std::tm local{};
+#ifdef _WIN32
+			localtime_s(&local, &now);
+#else
+			localtime_r(&now, &local);
+#endif
+			char text[32] = {};
+			std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+			return text;
+		}
+
+		// "14:02" for today, else "2026-11-03".
+		std::string ShortTime(const std::string& at)
+		{
+			const std::string today = LocalNow().substr(0, 10);
+			return (at.size() >= 16 && at.compare(0, 10, today) == 0 ? at.substr(11, 5) : at.substr(0, 10));
+		}
+
+		Token StatusTone(const FlowCardInfo& card)
+		{
+			return (card.future ? Token::Warning : card.status == "ready" ? Token::Success : card.status == "beta" ? Token::Info : Token::TextSecondary);
+		}
+
+		bool IsPresetKey(const std::string& key) { return (key.rfind("preset:", 0) == 0); }
+	}
+
+	bool DrawFlowCard(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected)
+	{
+		const float pad = theme.metrics.Scaled(14.0f);
+		const float line = ImGui::GetTextLineHeight();
+		const float gapY = theme.metrics.Scaled(6.0f);
+		const float height = pad * 2.0f + line * 3.0f + gapY * 2.0f + theme.metrics.Scaled(4.0f);
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + width, min.y + height);
+		ImGui::PushID(card.key.c_str());
+		const bool clicked = ImGui::InvisibleButton((card.name + "##card").c_str(), ImVec2(width, height));
+		const bool hovered = ImGui::IsItemHovered();
+		ImGui::PopID();
+		if (hovered && !card.purpose.empty())
+			ImGui::SetTooltip("%s", card.purpose.c_str());
+
+		ImDrawList* draw = ImGui::GetWindowDrawList();
+		const float fade = card.future ? 0.55f : 1.0f;   // a future preset reads as a placeholder
+		const auto colour = [&](Token token) { Rgba tone = theme.Get(token); tone.alpha *= fade; return ToU32(tone); };
+		const float rounding = theme.metrics.Scaled(10.0f);
+		draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Surface2), hovered ? 0.5f : 0.0f)), rounding);
+		draw->AddRect(min, max, ToU32(theme.Get(selected ? Token::Accent : Token::Border)), rounding, 0, selected ? 2.0f : 1.0f);
+
+		// The status chip, top right; the name gets the rest of the first line.
+		const Token tone = StatusTone(card);
+		const std::string chip = Fit(card.future ? std::string("future") : card.status, width * 0.4f);
+		const ImVec2 chipText = ImGui::CalcTextSize(chip.c_str());
+		const float chipPad = theme.metrics.Scaled(8.0f);
+		const ImVec2 chipMax(max.x - pad, min.y + pad + line + theme.metrics.Scaled(2.0f));
+		const ImVec2 chipMin(chipMax.x - chipText.x - chipPad * 2.0f, min.y + pad - theme.metrics.Scaled(2.0f));
+		draw->AddRectFilled(chipMin, chipMax, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.22f * fade)), (chipMax.y - chipMin.y) * 0.5f);
+		draw->AddText(ImVec2(chipMin.x + chipPad, min.y + pad), colour(tone), chip.c_str());
+		const std::string name = Fit(card.name, chipMin.x - min.x - pad * 2.0f);
+		draw->AddText(ImVec2(min.x + pad, min.y + pad), colour(Token::Text), name.c_str());
+
+		// What it is for, one line.
+		float y = min.y + pad + line + gapY;
+		const std::string purpose = Fit(card.purpose.empty() ? std::string("No description") : card.purpose, width - pad * 2.0f);
+		draw->AddText(ImVec2(min.x + pad, y), colour(Token::TextSecondary), purpose.c_str());
+
+		// The foot: what it needs (a future preset), else the model marker and the last run; the rating at the right.
+		y += line + gapY + theme.metrics.Scaled(4.0f);
+		float x = min.x + pad;
+		std::string stars;
+		for (int star = 0; star < card.rating; ++star)
+			stars += ICON_FA_STAR;
+		const float starsWidth = stars.empty() ? 0.0f : ImGui::CalcTextSize(stars.c_str()).x;
+		if (!stars.empty())
+			draw->AddText(ImVec2(max.x - pad - starsWidth, y), colour(Token::Warning), stars.c_str());
+		const float footRoom = max.x - pad - (stars.empty() ? 0.0f : starsWidth + pad) - x;
+		if (card.future)
+		{
+			const std::string needs = Fit("Needs: " + card.needs, footRoom);
+			draw->AddText(ImVec2(x, y), colour(Token::Warning), needs.c_str());
+		}
+		else
+		{
+			if (card.needsModel)
+			{
+				const char* marker = ICON_FA_ROBOT "  model";
+				draw->AddText(ImVec2(x, y), colour(Token::Info), marker);
+				x += ImGui::CalcTextSize(marker).x + pad;
+			}
+			const std::string run = card.lastRun.empty() ? std::string("not run yet") : card.lastRun + " \xC2\xB7 " + ShortTime(card.lastRunAt);
+			const Token runTone = card.lastRun.empty() ? Token::TextMuted : card.lastRunFailed ? Token::Error : Token::Success;
+			const std::string fitted = Fit(run, max.x - pad - (stars.empty() ? 0.0f : starsWidth + pad) - x);
+			draw->AddText(ImVec2(x, y), colour(runTone), fitted.c_str());
+		}
+		return clicked;
+	}
+
+	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey)
+	{
+		const float gap = theme.metrics.Scaled(12.0f);
+		const float room = ImGui::GetContentRegionAvail().x;
+		const float least = theme.metrics.Scaled(minWidth);
+		const int columns = (std::max)(1, static_cast<int>(std::floor((room + gap) / (least + gap))));
+		const float width = (room - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+		int clicked = -1;
+		ImGui::PushID(id);
+		for (std::size_t index = 0; index < cards.size(); ++index)
+		{
+			if (index % static_cast<std::size_t>(columns) != 0)
+				ImGui::SameLine(0.0f, gap);
+			else if (index > 0)
+				ImGui::Dummy(ImVec2(0.0f, gap - ImGui::GetStyle().ItemSpacing.y));
+			if (DrawFlowCard(theme, cards[index], width, cards[index].key == selectedKey))
+				clicked = static_cast<int>(index);
+		}
+		ImGui::PopID();
+		return clicked;
+	}
+
+	void FlowRunLog::Load()
+	{
+		if (loaded)
+			return;
+		loaded = true;
+		const std::optional<nlohmann::json> saved = ReadJsonWithBackup(UserDataFolder() / "flow-runs.json");
+		if (!saved || !saved->is_object())
+			return;
+		for (const auto& [key, value] : saved->value("runs", nlohmann::json::object()).items())
+			if (value.is_object())
+				entries[key] = { value.value("result", ""), value.value("at", ""), value.value("failed", false) };
+	}
+
+	void FlowRunLog::Note(const std::string& key, const std::string& result, bool failed)
+	{
+		Load();
+		entries[key] = { result, LocalNow(), failed };
+		nlohmann::json runs = nlohmann::json::object();
+		for (const auto& [name, entry] : entries)
+			runs[name] = { { "result", entry.result }, { "at", entry.at }, { "failed", entry.failed } };
+		std::string error;
+		WriteFileAtomic(UserDataFolder() / "flow-runs.json", nlohmann::json{ { "version", 1 }, { "runs", runs } }.dump(1), error);
+	}
+
+	std::optional<FlowRunLog::Entry> FlowRunLog::Find(const std::string& key)
+	{
+		Load();
+		const auto found = entries.find(key);
+		return (found == entries.end() ? std::nullopt : std::optional<Entry>(found->second));
+	}
+
+	std::vector<std::string> FlowRunLog::Recent(std::size_t most)
+	{
+		Load();
+		std::vector<std::pair<std::string, std::string>> byTime;
+		for (const auto& [key, entry] : entries)
+			byTime.emplace_back(entry.at, key);
+		std::sort(byTime.rbegin(), byTime.rend());
+		std::vector<std::string> keys;
+		for (std::size_t index = 0; index < byTime.size() && index < most; ++index)
+			keys.push_back(byTime[index].second);
+		return keys;
 	}
 
 	FlowPresetLibrary* GUI_RedSquirrelFlowLibrary::Library()
@@ -50,7 +226,8 @@ namespace redsquirrel
 			// Shipped presets (next to the program, else the source tree), then the team's in the repository.
 			libraryFor = session.Root();
 			library = std::make_unique<FlowPresetLibrary>(session.FlowFiles().Registry(), PresetFolders(session.Root()), FeedbackFile(UserDataFolder()));
-			noteDrafts.clear();
+			sheetKey.clear();
+			sheetFor.clear();
 		}
 		return library.get();
 	}
@@ -90,17 +267,90 @@ namespace redsquirrel
 		return (!IsFuture(entry) && (connected || !entry.needsModel));
 	}
 
-	bool GUI_RedSquirrelFlowLibrary::Matches(const PresetEntry& entry) const
+	std::vector<FlowCardInfo> GUI_RedSquirrelFlowLibrary::Cards()
 	{
-		if (!section.empty() && ShownSection(entry.section) != section)
+		std::vector<FlowCardInfo> cards;
+		const auto withRun = [this](FlowCardInfo& card)
+		{
+			if (const std::optional<FlowRunLog::Entry> run = runs.Find(card.key))
+			{
+				card.lastRun = run->result;
+				card.lastRunAt = run->at;
+				card.lastRunFailed = run->failed;
+			}
+		};
+		if (FlowPresetLibrary* presets = Library())
+			for (const PresetEntry& entry : presets->List())
+			{
+				FlowCardInfo card;
+				card.key = "preset:" + entry.id;
+				card.name = entry.name;
+				card.purpose = entry.purpose;
+				card.section = ShownSection(entry.section);
+				card.status = StatusOf(entry);
+				card.future = IsFuture(entry);
+				card.needs = NeedsOf(entry);
+				card.needsModel = entry.needsModel;
+				card.tags = entry.tags;
+				if (const std::optional<PresetFeedback> feedback = presets->Feedback(entry.id))
+					card.rating = feedback->rating;
+				withRun(card);
+				cards.push_back(std::move(card));
+			}
+		if (session.IsOpen())
+			for (const FlowEntry& entry : session.Flows())
+			{
+				FlowCardInfo card;
+				card.key = "flow:" + entry.name;
+				card.name = entry.name;
+				card.purpose = entry.description;
+				const bool own = entry.origin != FlowOrigin::BuiltIn;
+				card.section = own ? "Mine & Team" : "Built in";
+				card.status = entry.origin == FlowOrigin::Team ? "team" : entry.origin == FlowOrigin::Personal ? "mine" : "built in";
+				card.needsModel = entry.needsModel;
+				if (!entry.section.empty())
+					card.tags.push_back(entry.section);
+				withRun(card);
+				cards.push_back(std::move(card));
+			}
+		return cards;
+	}
+
+	std::vector<FlowCardInfo> GUI_RedSquirrelFlowLibrary::RecentCards(std::size_t most)
+	{
+		const std::vector<FlowCardInfo> all = Cards();
+		std::vector<FlowCardInfo> recent;
+		for (const std::string& key : runs.Recent(most))
+			for (const FlowCardInfo& card : all)
+				if (card.key == key)
+					recent.push_back(card);
+		return recent;
+	}
+
+	std::vector<FlowCardInfo> GUI_RedSquirrelFlowLibrary::SuggestedCards(std::size_t most)
+	{
+		// Beta presets that run here as they are (offline: no model step) and were not run yet, ready ones first.
+		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+		std::vector<FlowCardInfo> suggested;
+		for (int pass = 0; pass < 2; ++pass)
+			for (const FlowCardInfo& card : Cards())
+				if (suggested.size() < most && IsPresetKey(card.key) && !card.future && card.lastRun.empty() && (connected || !card.needsModel)
+					&& (card.status == "ready") == (pass == 0))
+					suggested.push_back(card);
+		return suggested;
+	}
+
+	bool GUI_RedSquirrelFlowLibrary::Matches(const FlowCardInfo& card) const
+	{
+		if (!section.empty() && card.section != section)
 			return false;
-		if (!tag.empty() && std::find(entry.tags.begin(), entry.tags.end(), tag) == entry.tags.end())
+		if (!tag.empty() && std::find(card.tags.begin(), card.tags.end(), tag) == card.tags.end())
 			return false;
 		if (search.empty())
 			return true;
 		const std::string wanted = Lower(search);
-		std::string haystack = Lower(entry.id + " " + entry.name + " " + entry.purpose);
-		for (const std::string& name : entry.tags)
+		std::string haystack = Lower(card.key + " " + card.name + " " + card.purpose);
+		for (const std::string& name : card.tags)
 			haystack += " " + Lower(name);
 		return (haystack.find(wanted) != std::string::npos);
 	}
@@ -109,33 +359,66 @@ namespace redsquirrel
 	{
 		std::vector<PresetEntry> shown;
 		if (FlowPresetLibrary* presets = Library())
-			for (const PresetEntry& entry : presets->List())
-				if (Matches(entry))
-					shown.push_back(entry);
+			for (const FlowCardInfo& card : Cards())
+				if (IsPresetKey(card.key) && Matches(card))
+					if (const std::optional<PresetEntry> entry = presets->Find(card.key.substr(7)))
+						shown.push_back(*entry);
 		return shown;
 	}
 
-	bool GUI_RedSquirrelFlowLibrary::TakeRequest(Request& what, std::string& id)
+	std::size_t GUI_RedSquirrelFlowLibrary::ShownCards()
+	{
+		const std::vector<FlowCardInfo> all = Cards();
+		return static_cast<std::size_t>(std::count_if(all.begin(), all.end(), [this](const FlowCardInfo& card) { return Matches(card); }));
+	}
+
+	bool GUI_RedSquirrelFlowLibrary::TakeRequest(Request& what, std::string& key, std::string& input)
 	{
 		if (pending == Request::None)
 			return false;
 		what = std::exchange(pending, Request::None);
-		id = std::exchange(pendingId, std::string());
+		key = std::exchange(pendingKey, std::string());
+		input = std::exchange(pendingInput, std::string());
 		return true;
 	}
 
 	std::string GUI_RedSquirrelFlowLibrary::Ask(Request what, const std::string& id)
 	{
-		FlowPresetLibrary* presets = Library();
-		const std::optional<PresetEntry> entry = presets != nullptr ? presets->Find(id) : std::nullopt;
-		if (!entry)
-			return ("No preset " + id);
-		if (IsFuture(*entry))
-			return ("This preset is for later: it needs " + NeedsOf(*entry));
-		if (what == Request::Run && !Runnable(*entry, RedSquirrelCapabilities::Mode() == ModelMode::Connected))
-			return "This preset has a model step; it runs when connected. A dry run works now.";
+		return AskKey(what, "preset:" + id);
+	}
+
+	std::string GUI_RedSquirrelFlowLibrary::AskKey(Request what, const std::string& key)
+	{
+		if (what == Request::New)
+		{
+			pending = what;
+			pendingKey.clear();
+			return {};
+		}
+		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+		if (IsPresetKey(key))
+		{
+			FlowPresetLibrary* presets = Library();
+			const std::optional<PresetEntry> entry = presets != nullptr ? presets->Find(key.substr(7)) : std::nullopt;
+			if (!entry)
+				return ("No preset " + key.substr(7));
+			if (IsFuture(*entry))
+				return ("This preset is for later: it needs " + NeedsOf(*entry));
+			if (what == Request::Run && !Runnable(*entry, connected))
+				return "This preset has a model step; it runs when connected. A dry run works now.";
+		}
+		else
+		{
+			const std::vector<FlowEntry> flows = session.IsOpen() ? session.Flows() : std::vector<FlowEntry>();
+			const auto entry = std::find_if(flows.begin(), flows.end(), [&](const FlowEntry& flow) { return ("flow:" + flow.name == key); });
+			if (entry == flows.end())
+				return ("No flow " + key);
+			if (what == Request::Run && entry->needsModel && !connected)
+				return "This flow has a model step; it runs when connected. A dry run works now.";
+		}
 		pending = what;
-		pendingId = id;
+		pendingKey = key;
+		pendingInput = key == sheetKey ? sheetInput : std::string();
 		return {};
 	}
 
@@ -149,113 +432,216 @@ namespace redsquirrel
 		std::string error;
 		if (!presets->SetFeedback(id, (std::clamp)(rating, 0, 5), note, error))
 			return error;
-		noteDrafts.erase(id);
+		editingNote = false;
 		return {};
 	}
 
-	void GUI_RedSquirrelFlowLibrary::DrawCard(const RedSquirrelTheme& theme, const PresetEntry& entry, bool connected)
+	std::string GUI_RedSquirrelFlowLibrary::Preview(const std::string& key)
 	{
-		const bool future = IsFuture(entry);
-		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
-		ImGui::PushID(entry.id.c_str());
-		if (BeginFlatCard(theme, "##preset"))
+		if (key.empty())
 		{
-			// A future preset reads as a placeholder: greyed, with what it still needs, and nothing to run.
-			if (future)
-				ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.55f);
-			ImGui::TextUnformatted(entry.name.c_str());
-			ImGui::SameLine();
-			const std::string status = StatusOf(entry);
-			const Token tone = future ? Token::Warning : status == "ready" ? Token::Success : Token::Info;
-			StatusChip(theme, status.size() > 48 ? (status.substr(0, 45) + "...").c_str() : status.c_str(), tone);
-			if (entry.needsModel)
-			{
-				ImGui::SameLine();
-				StatusChip(theme, ICON_FA_ROBOT "  needs a model", Token::TextMuted);
-			}
-			if (entry.team)
-			{
-				ImGui::SameLine();
-				StatusChip(theme, "team", Token::TextSecondary);
-			}
-			if (!entry.purpose.empty())
-				TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", entry.purpose.c_str());
-			std::string tags;
-			for (const std::string& name : entry.tags)
-				if (name.rfind("future", 0) != 0 && name != "beta" && name != "ready")
-					tags += (tags.empty() ? "" : "  ·  ") + name;
-			if (!tags.empty())
-				TextColoredWrapped(muted, "%s", tags.c_str());
-			if (future)
-				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Needs: %s", NeedsOf(entry).c_str());
+			sheetKey.clear();
+			return {};
+		}
+		const std::vector<FlowCardInfo> all = Cards();
+		if (std::none_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.key == key); }))
+			return ("No flow or preset " + key);
+		if (sheetKey != key)
+		{
+			sheetInput.clear();
+			editingNote = false;
+		}
+		sheetKey = key;
+		return {};
+	}
 
-			// What can be done with it: open the steps, a dry run (stubs for model and changing steps), a real run. A future
-			// preset has none of them until the steps it needs exist.
-			if (!future)
+	std::unique_ptr<FlowGraph> GUI_RedSquirrelFlowLibrary::LoadCard(const std::string& key)
+	{
+		if (IsPresetKey(key))
+		{
+			FlowPresetLibrary* presets = Library();
+			return (presets != nullptr ? presets->Load(key.substr(7)) : nullptr);
+		}
+		if (key.rfind("flow:", 0) == 0 && session.IsOpen())
+			return session.FlowFiles().Load(key.substr(5));
+		return nullptr;
+	}
+
+	void GUI_RedSquirrelFlowLibrary::DrawSheet(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width)
+	{
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		if (sheetFor != card.key)
+		{
+			// The steps in the order a run meets them: from Start along the links, each once; notes left out.
+			sheetFor = card.key;
+			sheetSteps.clear();
+			sheetAsks = "question";
+			if (const std::unique_ptr<FlowGraph> graph = LoadCard(card.key))
 			{
-				if (ChipButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open##open"))
-					Ask(Request::Open, entry.id);
+				if (const FlowNode* start = graph->Find(kStartNodeId))
+					if (!start->Text("asks").empty())
+						sheetAsks = start->Text("asks");
+				std::vector<NodeId> order = { kStartNodeId };
+				std::set<NodeId> seen = { kStartNodeId };
+				for (std::size_t at = 0; at < order.size(); ++at)
+					if (const FlowNode* node = graph->Find(order[at]))
+						for (const NodeLink& link : node->connections)
+							if (seen.insert(link.target).second)
+								order.push_back(link.target);
+				for (const auto& node : graph->Nodes())
+					if (seen.insert(node->id).second)
+						order.push_back(node->id);   // steps no link reaches, last
+				for (const NodeId id : order)
+					if (const FlowNode* node = graph->Find(id))
+					{
+						const std::string type = node->Type();
+						if (type == "NodeStart" || type == "NodeEnd" || type == "NodeNote")
+							continue;
+						const std::string kind = type.rfind("Node", 0) == 0 ? type.substr(4) : type;
+						sheetSteps.push_back((node->name.empty() ? kind : node->name) + "\x1f" + kind);
+					}
+			}
+		}
+
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface1)));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(18.0f), theme.metrics.Scaled(16.0f)));
+		const bool open = ImGui::BeginChild("##flowSheet", ImVec2(width, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+		ImGui::PopStyleVar();
+		ImGui::PopStyleColor();
+		if (open)
+		{
+			const float closeWidth = ImGui::GetFrameHeight();
+			ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - closeWidth - theme.metrics.Scaled(8.0f));
+			TitleText(theme, card.name.c_str());
+			ImGui::PopTextWrapPos();
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - closeWidth);
+			if (ChipButton(theme, ICON_FA_XMARK "##sheetClose", closeWidth))
+				sheetKey.clear();
+			StatusChip(theme, card.status.size() > 40 ? (card.status.substr(0, 37) + "...").c_str() : card.status.c_str(), StatusTone(card));
+			if (card.needsModel)
+			{
 				ImGui::SameLine();
-				if (ChipButton(theme, ICON_FA_FLASK "  Dry run##dry"))
-					Ask(Request::DryRun, entry.id);
+				StatusChip(theme, ICON_FA_ROBOT "  needs a model", Token::Info);
+			}
+			ImGui::PushTextWrapPos(0.0f);
+			if (!card.purpose.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", card.purpose.c_str());
+			if (card.future)
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Needs: %s", card.needs.c_str());
+			if (!card.lastRun.empty())
+				TextColoredWrapped(ToVec4(theme.Get(card.lastRunFailed ? Token::Error : Token::Success)), "Last run: %s \xC2\xB7 %s", card.lastRun.c_str(), card.lastRunAt.c_str());
+			else
+				TextColoredWrapped(muted, "Not run here yet.");
+			ImGui::Spacing();
+
+			SectionTitle(theme, "Steps");
+			if (sheetSteps.empty())
+				TextColoredWrapped(muted, "No steps could be read.");
+			for (std::size_t index = 0; index < sheetSteps.size(); ++index)
+			{
+				const std::string& step = sheetSteps[index];
+				const std::size_t cut = step.find('\x1f');
+				ImGui::TextColored(muted, "%2zu", index + 1);
 				ImGui::SameLine();
-				const bool runnable = Runnable(entry, connected);
+				ImGui::TextUnformatted(step.substr(0, cut).c_str());
+				if (cut != std::string::npos && step.substr(cut + 1) != step.substr(0, cut))
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(muted, "\xC2\xB7 %s", step.substr(cut + 1).c_str());
+				}
+			}
+			ImGui::Spacing();
+
+			if (!card.future)
+			{
+				SectionTitle(theme, "Input");
+				ImGui::SetNextItemWidth(-1.0f);
+				InputHint("##sheetInput", sheetAsks == "branch" ? "A branch (empty: this one)" : sheetAsks == "file" ? "A file, from the repository's root"
+					: "The question, or a branch for the review flows", sheetInput);
+				ImGui::Spacing();
+				const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+				if (ImGui::Button(ICON_FA_FLASK "  Dry run##sheetDry"))
+				{
+					const std::string problem = AskKey(Request::DryRun, card.key);
+					notice = problem;
+					noticeWarns = !problem.empty();
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Only the logic runs: model and changing steps are stubbed, nothing is sent or written");
+				ImGui::SameLine();
+				const bool runnable = connected || !card.needsModel;
 				ImGui::BeginDisabled(!runnable);
-				if (ChipButton(theme, ICON_FA_PLAY "  Run##run"))
-					Ask(Request::Run, entry.id);
+				if (ImGui::Button(ICON_FA_PLAY "  Run##sheetRun"))
+				{
+					const std::string problem = AskKey(Request::Run, card.key);
+					notice = problem;
+					noticeWarns = !problem.empty();
+				}
 				ImGui::EndDisabled();
 				if (!runnable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 					ImGui::SetTooltip("It has a model step: it runs when connected. Dry run works now.");
-				ImGui::SameLine(0.0f, theme.metrics.Space(4));
+				ImGui::SameLine();
+				if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Open in editor##sheetOpen"))
+					AskKey(Request::Open, card.key);
 			}
 
-			// Feedback: a rating of 1 to 5 and a note, saved for the team to read (Settings › Your data › Export).
-			const std::optional<PresetFeedback> feedback = library->Feedback(entry.id);
-			const int rating = feedback ? feedback->rating : 0;
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-			for (int star = 1; star <= 5; ++star)
+			// Feedback on a preset: a rating of 1 to 5 and a note, for the team (Settings › Your data › Export).
+			if (IsPresetKey(card.key) && library)
 			{
-				ImGui::PushID(star);
-				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(star <= rating ? Token::Warning : Token::Border)));
-				if (ImGui::SmallButton(ICON_FA_STAR))
+				const std::string id = card.key.substr(7);
+				const std::optional<PresetFeedback> feedback = library->Feedback(id);
+				const int rating = feedback ? feedback->rating : 0;
+				ImGui::Spacing();
+				SectionTitle(theme, "Rate");
+				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+				for (int star = 1; star <= 5; ++star)
 				{
-					const std::string problem = Rate(entry.id, star == rating ? 0 : star, feedback ? feedback->note : std::string());
-					notice = problem.empty() ? "Rated " + entry.name + ": " + std::to_string(star == rating ? 0 : star) + " of 5" : problem;
-					noticeWarns = !problem.empty();
+					ImGui::PushID(star);
+					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(star <= rating ? Token::Warning : Token::Border)));
+					if (ImGui::SmallButton(ICON_FA_STAR))
+					{
+						const std::string problem = Rate(id, star == rating ? 0 : star, feedback ? feedback->note : std::string());
+						notice = problem.empty() ? "Rated " + card.name + ": " + std::to_string(star == rating ? 0 : star) + " of 5" : problem;
+						noticeWarns = !problem.empty();
+					}
+					ImGui::PopStyleColor();
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%d of 5", star);
+					ImGui::PopID();
+					ImGui::SameLine(0.0f, 2.0f);
 				}
 				ImGui::PopStyleColor();
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%d of 5", star);
-				ImGui::PopID();
-				ImGui::SameLine(0.0f, 2.0f);
-			}
-			ImGui::PopStyleColor();
-			ImGui::NewLine();
-			const auto draft = noteDrafts.find(entry.id);
-			if (draft == noteDrafts.end())
-			{
-				if (feedback && !feedback->note.empty())
-					TextColoredWrapped(muted, ICON_FA_PEN "  %s", feedback->note.c_str());
-				if (Link(theme, "##editNote", feedback && !feedback->note.empty() ? "Edit the note" : "Add a note"))
-					noteDrafts[entry.id] = feedback ? feedback->note : std::string();
-			}
-			else
-			{
-				ImGui::SetNextItemWidth(-theme.metrics.Scaled(110.0f));
-				InputHint("##note", "What worked, what did not", draft->second);
-				ImGui::SameLine();
-				if (ChipButton(theme, "Save note##saveNote"))
+				ImGui::NewLine();
+				if (!editingNote)
 				{
-					const std::string problem = Rate(entry.id, rating, draft->second);
-					notice = problem.empty() ? "Saved the note on " + entry.name : problem;
-					noticeWarns = !problem.empty();
+					if (feedback && !feedback->note.empty())
+						TextColoredWrapped(muted, ICON_FA_PEN "  %s", feedback->note.c_str());
+					if (Link(theme, "##editNote", feedback && !feedback->note.empty() ? "Edit the note" : "Add a note"))
+					{
+						noteDraft = feedback ? feedback->note : std::string();
+						editingNote = true;
+					}
+				}
+				else
+				{
+					ImGui::SetNextItemWidth(-1.0f);
+					InputHint("##note", "What worked, what did not", noteDraft);
+					if (ChipButton(theme, "Save note##saveNote"))
+					{
+						const std::string problem = Rate(id, rating, noteDraft);
+						notice = problem.empty() ? "Saved the note on " + card.name : problem;
+						noticeWarns = !problem.empty();
+					}
 				}
 			}
-			if (future)
-				ImGui::PopStyleVar();
+			if (!notice.empty())
+			{
+				ImGui::Spacing();
+				TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::Success)), "%s", notice.c_str());
+			}
+			ImGui::PopTextWrapPos();
 		}
-		EndFlatCard();
-		ImGui::PopID();
+		ImGui::EndChild();
 	}
 
 	void GUI_RedSquirrelFlowLibrary::Draw(const RedSquirrelTheme& theme)
@@ -266,88 +652,88 @@ namespace redsquirrel
 			TextDisabledWrapped("Open a repository first.");
 			return;
 		}
-		const std::vector<PresetEntry> all = presets->List();
-		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
-		const float sideWidth = theme.metrics.Scaled(230.0f);
-		if (ImGui::BeginChild("##librarySide", ImVec2(sideWidth, 0.0f), ImGuiChildFlags_Borders))
-		{
-			ImGui::TextUnformatted("Sections");
-			const auto count = [&](const std::string& shown)
-			{
-				return std::count_if(all.begin(), all.end(), [&](const PresetEntry& entry) { return (shown.empty() || ShownSection(entry.section) == shown); });
-			};
-			if (NavRow(theme, "##sectionAll", ICON_FA_LAYER_GROUP, "All", std::to_string(count("")).c_str(), section.empty()))
-				section.clear();
-			for (const char* shown : kShownSections)
-			{
-				const auto many = count(shown);
-				if (many == 0)
-					continue;
-				if (NavRow(theme, (std::string("##section") + shown).c_str(), ICON_FA_FOLDER, shown, std::to_string(many).c_str(), section == shown))
-					section = shown;
-			}
-			// A team may bring sections of its own.
-			std::vector<std::string> others;
-			for (const PresetEntry& entry : all)
-			{
-				const std::string shown = ShownSection(entry.section);
-				if (std::find(kShownSections.begin(), kShownSections.end(), shown) == kShownSections.end()
-					&& std::find(others.begin(), others.end(), shown) == others.end())
-					others.push_back(shown);
-			}
-			for (const std::string& shown : others)
-				if (NavRow(theme, ("##section" + shown).c_str(), ICON_FA_USERS, shown.c_str(), std::to_string(count(shown)).c_str(), section == shown))
-					section = shown;
-			ImGui::Spacing();
-			ImGui::TextUnformatted("Tag");
-			ImGui::SetNextItemWidth(-1.0f);
-			if (ImGui::BeginCombo("##flowTag", tag.empty() ? "Any tag" : tag.c_str()))
-			{
-				if (ImGui::Selectable("Any tag", tag.empty()))
-					tag.clear();
-				for (const std::string& name : presets->Tags())
-					if (name.rfind("future:", 0) != 0 && ImGui::Selectable(name.c_str(), name == tag))
-						tag = name;
-				ImGui::EndCombo();
-			}
-			ImGui::Spacing();
-			ImGui::SetNextItemWidth(-1.0f);
-			InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search presets", search);
-			ImGui::Spacing();
-			TextDisabledWrapped(ICON_FA_FLASK " Dry run: model and changing steps are stubbed, nothing is sent or written. "
-				"Run: offline only presets without a model step. Future presets wait for the steps they name.");
-			if (ChipButton(theme, ICON_FA_ROTATE "  Reload##libraryReload"))
-				presets->Reload();
-		}
-		ImGui::EndChild();
+		const std::vector<FlowCardInfo> all = Cards();
+
+		// The head: the title and New flow, then the search, a section and a tag to narrow the cards.
+		TitleText(theme, "Flows");
 		ImGui::SameLine();
-		if (ImGui::BeginChild("##libraryList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		std::size_t shown = 0;
+		for (const FlowCardInfo& card : all)
+			shown += Matches(card) ? 1 : 0;
+		ImGui::AlignTextToFramePadding();
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu flows", shown, all.size());
+		const char* newLabel = ICON_FA_PLUS "  New flow";
+		const float newWidth = ImGui::CalcTextSize(newLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - newWidth);
+		if (ImGui::Button(newLabel))
+			AskKey(Request::New, "");
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(300.0f));
+		InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search flows", search);
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(170.0f));
+		if (ImGui::BeginCombo("##flowSection", section.empty() ? "All sections" : section.c_str()))
 		{
-			std::size_t shown = 0;
-			for (const PresetEntry& entry : all)
-				shown += Matches(entry) ? 1 : 0;
-			TitleText(theme, section.empty() ? "Flow library" : section.c_str());
-			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu presets%s%s", shown, all.size(), tag.empty() ? "" : (" · tag " + tag).c_str(),
-				search.empty() ? "" : (" · \"" + search + "\"").c_str());
-			if (!notice.empty())
-				TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::Success)), "%s", notice.c_str());
-			ImGui::Spacing();
+			if (ImGui::Selectable("All sections", section.empty()))
+				section.clear();
+			for (const char* name : kShownSections)
+				if (std::any_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.section == name); }) && ImGui::Selectable(name, section == name))
+					section = name;
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(170.0f));
+		if (ImGui::BeginCombo("##flowTag", tag.empty() ? "Any tag" : tag.c_str()))
+		{
+			if (ImGui::Selectable("Any tag", tag.empty()))
+				tag.clear();
+			for (const std::string& name : presets->Tags())
+				if (name.rfind("future:", 0) != 0 && ImGui::Selectable(name.c_str(), name == tag))
+					tag = name;
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_ROTATE "##libraryReload"))
+			presets->Reload();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Read the presets again");
+		ImGui::Spacing();
+
+		// The cards by section, the preview sheet at the right of them.
+		const auto selected = std::find_if(all.begin(), all.end(), [this](const FlowCardInfo& card) { return (card.key == sheetKey); });
+		const float sheetWidth = selected != all.end() ? (std::min)(theme.metrics.Scaled(380.0f), ImGui::GetContentRegionAvail().x * 0.45f) : 0.0f;
+		const float gap = theme.metrics.Scaled(12.0f);
+		if (ImGui::BeginChild("##libraryList", ImVec2(sheetWidth > 0.0f ? -(sheetWidth + gap) : 0.0f, 0.0f), ImGuiChildFlags_None))
+		{
 			if (shown == 0)
-				TextDisabledWrapped(all.empty() ? "No presets found: they come with RedSquirrel (a presets folder next to the program)." : "No preset matches.");
-			std::string lastSection;
-			for (const PresetEntry& entry : all)
+				TextDisabledWrapped(all.empty() ? "No flows found: the presets come with RedSquirrel (a presets folder next to the program)." : "No flow matches.");
+			std::vector<std::string> order(kShownSections.begin(), kShownSections.end());
+			for (const FlowCardInfo& card : all)
+				if (std::find(order.begin(), order.end(), card.section) == order.end())
+					order.insert(order.end() - 2, card.section);   // a team's own preset section, before the session's flows
+			for (const std::string& name : order)
 			{
-				if (!Matches(entry))
+				std::vector<FlowCardInfo> cards;
+				for (const FlowCardInfo& card : all)
+					if (card.section == name && Matches(card))
+						cards.push_back(card);
+				if (cards.empty())
 					continue;
-				if (entry.section != lastSection)
+				ImGui::Spacing();
+				SectionTitle(theme, (name + "  \xC2\xB7  " + std::to_string(cards.size())).c_str());
+				const int clicked = FlowCardGrid(theme, ("##grid" + name).c_str(), cards, 250.0f, sheetKey);
+				if (clicked >= 0)
 				{
-					lastSection = entry.section;
-					ImGui::Spacing();
-					SectionTitle(theme, entry.section.c_str());
+					const std::string key = cards[static_cast<std::size_t>(clicked)].key;
+					Preview(key == sheetKey ? std::string() : key);
 				}
-				DrawCard(theme, entry, connected);
 			}
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
 		}
 		ImGui::EndChild();
+		if (selected != all.end())
+		{
+			ImGui::SameLine(0.0f, gap);
+			DrawSheet(theme, *selected, sheetWidth);
+		}
 	}
 }
