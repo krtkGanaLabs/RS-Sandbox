@@ -21,14 +21,20 @@
 					"severity": { "enum": ["error", "warning", "note"] },
 					"enabled": { "type": "boolean" },
 					"locked": { "type": "boolean", "description": "Team file only: your file can then only make the rule stricter." },
-					"kind": { "enum": ["static", "pattern", "naming"] },
+					"kind": { "enum": ["static", "pattern", "naming", "include", "banned-api", "file-header"] },
 					"check": { "type": "string", "description": "static: the built-in check id when it differs from the rule id." },
 					"options": {
 						"type": "object",
-						"properties": { "limit": { "type": "integer", "minimum": 1, "description": "long-function and large-file: lines; complexity: decision points; deep-nesting: blocks; many-parameters: parameters." } }
+						"properties": { "limit": { "type": "integer", "minimum": 1, "description": "long-function and large-file: lines; complexity: decision points; deep-nesting: blocks; many-parameters: parameters; file-header: the first lines it looks at (10)." } }
 					},
-					"pattern": { "type": "string", "description": "pattern: a regular expression (ECMAScript) tried on each line. naming: the whole name must match it." },
-					"files": { "type": "string", "description": "pattern: a glob, \"**/*.cpp\"." },
+					"pattern": { "type": "string", "description": "pattern: a regular expression (ECMAScript) tried on each line. naming: the whole name must match it. file-header: searched in the first lines." },
+					"files": { "type": "string", "description": "pattern, include, banned-api, file-header: a glob, \"**/*.cpp\"." },
+					"forbidden": { "type": "array", "items": { "type": "string" }, "description": "include: regular expressions an include as written (<vector>, \"Foo.h\") must not match." },
+					"required": { "type": "array", "items": { "type": "string" }, "description": "include: each must match one include of the file." },
+					"order": { "type": "array", "items": { "type": "string" }, "description": "include: groups in order; an include's group is the first that matches, an include in no group is free." },
+					"names": { "type": "array", "items": { "type": "string" }, "description": "banned-api: names, \"strcpy\" (also std::strcpy and obj.strcpy) or \"std::auto_ptr\"." },
+					"match": { "enum": ["call", "identifier"], "description": "banned-api: only calls (the default) or every use of the name." },
+					"replacement": { "type": "string", "description": "banned-api: what to use instead, added to the finding." },
 					"symbol": { "enum": ["function", "class", "struct", "enum", "member", "namespace"], "description": "naming: which names." },
 					"message": { "type": "string" },
 					"source": { "$ref": "#/$defs/source" }

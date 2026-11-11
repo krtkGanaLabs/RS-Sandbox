@@ -336,6 +336,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelRulesTests.cpp
         Tests/RedSquirrelBaselineTests.cpp
         Tests/RedSquirrelRuleSourceTests.cpp
+        Tests/RedSquirrelCodeRuleKindsTests.cpp
     )
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
     if(TARGET fake_apace)

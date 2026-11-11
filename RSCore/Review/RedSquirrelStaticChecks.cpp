@@ -108,6 +108,161 @@ namespace redsquirrel
 
 		constexpr std::size_t kLongestPatternLine = 2000;   // minified files have lines no regex should be tried on
 
+		// A banned-api rule ready to run.
+		struct BannedRule
+		{
+			const Rule* rule = nullptr;
+			bool anyUse = false;   // "identifier": every use of the name, not only calls
+		};
+
+		// A name as written, without spaces, template arguments or a leading "::"; "->" becomes ".".
+		std::string NormalizedName(const std::string& text)
+		{
+			std::string out;
+			int depth = 0;
+			for (std::size_t index = 0; index < text.size(); ++index)
+			{
+				const char letter = text[index];
+				if (letter == '-' && index + 1 < text.size() && text[index + 1] == '>')
+				{
+					if (depth == 0)
+						out += '.';
+					++index;
+				}
+				else if (letter == '<')
+					++depth;
+				else if (letter == '>')
+					depth = depth > 0 ? depth - 1 : 0;
+				else if (depth == 0 && !std::isspace(static_cast<unsigned char>(letter)))
+					out += letter;
+			}
+			if (out.rfind("::", 0) == 0)
+				out.erase(0, 2);
+			return out;
+		}
+
+		// "strcpy" is banned as std::strcpy and obj.strcpy too; "std::auto_ptr" only with its namespace.
+		bool BannedNameIs(const std::string& used, const std::string& bannedName)
+		{
+			const std::string wanted = NormalizedName(bannedName);
+			if (wanted.empty())
+				return false;
+			if (used == wanted)
+				return true;
+			if (wanted.find("::") == std::string::npos)
+			{
+				const std::size_t scope = used.rfind("::");
+				const std::size_t member = used.rfind('.');
+				std::size_t cut = std::string::npos;
+				if (scope != std::string::npos)
+					cut = scope + 2;
+				if (member != std::string::npos && (cut == std::string::npos || member + 1 > cut))
+					cut = member + 1;
+				return (cut != std::string::npos && used.compare(cut, std::string::npos, wanted) == 0);
+			}
+			const std::string tail = "::" + wanted;
+			return (used.size() > tail.size() && used.compare(used.size() - tail.size(), tail.size(), tail) == 0);
+		}
+
+		struct IncludeLine
+		{
+			std::string text;   // as written: <vector> or "Foo.h"
+			int line = 0;
+		};
+
+		// Every #include, also those inside #if blocks and in code the parser could not read.
+		void CollectIncludes(TSNode node, const std::string& source, std::vector<IncludeLine>& includes, int depth)
+		{
+			if (ts_node_is_null(node) || depth > 400)
+				return;
+			if (Type(node) == "preproc_include")
+			{
+				const TSNode path = ts_node_child_by_field_name(node, "path", 4);
+				if (!ts_node_is_null(path))
+				{
+					const uint32_t start = ts_node_start_byte(path);
+					const uint32_t end = ts_node_end_byte(path);
+					if (end > start && end <= source.size())
+						includes.push_back({ source.substr(start, end - start), Line(node) });
+				}
+				return;
+			}
+			for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+				CollectIncludes(ts_node_named_child(node, index), source, includes, depth + 1);
+		}
+
+		bool PatternFinds(const std::string& pattern, const std::string& text)
+		{
+			const std::shared_ptr<const std::regex> expression = CompiledRegex(pattern);
+			return (expression && SearchMatches(text, *expression));
+		}
+
+		void CheckIncludes(const Rule& rule, const std::vector<IncludeLine>& includes, const std::string& relPath, std::vector<StaticFinding>& findings)
+		{
+			const auto add = [&](int line, const std::string& text)
+			{
+				findings.push_back({ rule.id, relPath, line, line, "", rule.message.empty() ? text : rule.message, std::string() });
+			};
+			for (const IncludeLine& include : includes)
+				for (const std::string& pattern : rule.forbidden)
+					if (PatternFinds(pattern, include.text))
+					{
+						add(include.line, "#include " + include.text + " is not allowed here (" + rule.title + ").");
+						break;
+					}
+			for (const std::string& pattern : rule.required)
+				if (std::none_of(includes.begin(), includes.end(), [&](const IncludeLine& include) { return PatternFinds(pattern, include.text); }))
+					add(1, "The file does not include " + pattern + " (" + rule.title + ").");
+			if (rule.order.empty())
+				return;
+			// Each include's group is the first that matches; one in a group before the highest seen so far is out of order.
+			int highest = -1;
+			std::string highestText;
+			for (const IncludeLine& include : includes)
+			{
+				int group = -1;
+				for (std::size_t index = 0; index < rule.order.size() && group < 0; ++index)
+					if (PatternFinds(rule.order[index], include.text))
+						group = static_cast<int>(index);
+				if (group < 0)
+					continue;
+				if (group < highest)
+					add(include.line, "#include " + include.text + " (group " + std::to_string(group + 1) + ") comes after " + highestText + " (group " +
+						std::to_string(highest + 1) + "); " + rule.title + ".");
+				else
+				{
+					highest = group;
+					highestText = include.text;
+				}
+			}
+		}
+
+		void CheckFileHeader(const Rule& rule, const std::string& source, const std::string& relPath, std::vector<StaticFinding>& findings)
+		{
+			const int wanted = rule.limit > 0 ? rule.limit : 10;
+			std::size_t end = 0;
+			for (int line = 0; line < wanted && end < source.size(); ++line)
+			{
+				const std::size_t next = source.find('\n', end);
+				end = next == std::string::npos ? source.size() : next + 1;
+			}
+			const std::string head = source.substr(0, (std::min)(end, static_cast<std::size_t>(64 * 1024)));
+			const std::shared_ptr<const std::regex> expression = CompiledRegex(rule.pattern);
+			if (!expression)
+				return;
+			try
+			{
+				if (std::regex_search(head, *expression))
+					return;
+			}
+			catch (const std::regex_error&)
+			{
+				return;   // too complex for this text: no finding rather than a wrong one
+			}
+			findings.push_back({ rule.id, relPath, 1, 1, "", rule.message.empty() ? ("The first " + std::to_string(wanted) +
+				" lines do not have the file header of \"" + rule.title + "\".") : rule.message, std::string() });
+		}
+
 		struct Walker
 		{
 			const std::string& source;
@@ -117,9 +272,13 @@ namespace redsquirrel
 			bool header = false;
 			Limits limits;
 			std::vector<NamingRule> naming;
+			std::vector<BannedRule> banned;
+			std::set<std::pair<std::string, int>> bannedAt;   // rule and line already reported: a qualified name is one finding
 
 			std::string Text(TSNode node) const
 			{
+				if (ts_node_is_null(node))
+					return std::string();   // a field the parser could not fill in broken code
 				const uint32_t start = ts_node_start_byte(node);
 				const uint32_t end = ts_node_end_byte(node);
 				return end > start && end <= source.size() ? source.substr(start, end - start) : std::string();
@@ -278,11 +437,41 @@ namespace redsquirrel
 							("The " + kind + " name \"" + name + "\" does not match the naming rule \"" + rule.title + "\" (" + rule.pattern + ").") : rule.message, std::string() });
 			}
 
+			// Calls (and with "identifier" every use) of the names a banned-api rule lists.
+			void CheckBanned(TSNode node, const std::string& type, const std::string& symbol)
+			{
+				std::string used;
+				const bool call = type == "call_expression";
+				if (call)
+					used = NormalizedName(Text(Field(node, "function")));
+				else if (type == "identifier" || type == "type_identifier" || type == "field_identifier" || type == "qualified_identifier")
+					used = NormalizedName(Text(node));
+				if (used.empty() || used.size() > 300)
+					return;
+				for (const BannedRule& entry : banned)
+				{
+					if (!call && !entry.anyUse)
+						continue;
+					for (const std::string& name : entry.rule->names)
+						if (BannedNameIs(used, name) && bannedAt.insert({ entry.rule->id, Line(node) }).second)
+						{
+							const Rule& rule = *entry.rule;
+							std::string message = rule.message.empty() ? (NormalizedName(name) + " is not to be used here (" + rule.title + ").") : rule.message;
+							if (!rule.replacement.empty())
+								message += " Instead: " + rule.replacement;
+							out.push_back({ rule.id, path, Line(node), EndLine(node), symbol, message, std::string() });
+							break;
+						}
+				}
+			}
+
 			void Visit(TSNode node, const std::string& symbol, const std::string& className, bool topLevel)
 			{
 				const std::string type = Type(node);
 				if (!naming.empty())
 					CheckNaming(node, type, symbol);
+				if (!banned.empty())
+					CheckBanned(node, type, symbol);
 				std::string inside = symbol;
 				std::string inClass = className;
 				if (type == "function_definition")
@@ -609,6 +798,9 @@ namespace redsquirrel
 		Limits limits;
 		std::vector<NamingRule> naming;
 		std::vector<std::pair<const Rule*, std::shared_ptr<const std::regex>>> patterns;
+		std::vector<BannedRule> banned;
+		std::vector<const Rule*> includeRules;
+		std::vector<const Rule*> headerRules;
 		if (rules != nullptr)
 		{
 			limits.longFunction = rules->LimitOf("long-function", limits.longFunction);
@@ -624,6 +816,18 @@ namespace redsquirrel
 				announced.push_back({ rule.id, rule.title, "Rules", rule.level, rule.severity, rule.message.empty() ? rule.title : rule.message });
 				if (on.count(rule.id) == 0)
 					continue;
+				if (rule.kind == RuleKind::Include || rule.kind == RuleKind::BannedApi || rule.kind == RuleKind::FileHeader)
+				{
+					if (!FileRules::Matches(relPath, rule.files))
+						continue;
+					if (rule.kind == RuleKind::Include)
+						includeRules.push_back(&rule);
+					else if (rule.kind == RuleKind::BannedApi)
+						banned.push_back({ &rule, rule.match == "identifier" });
+					else
+						headerRules.push_back(&rule);
+					continue;
+				}
 				const std::shared_ptr<const std::regex> expression = CompiledRegex(rule.pattern);
 				if (!expression)
 					continue;   // checked when the rules were read; one that still fails is skipped
@@ -643,9 +847,18 @@ namespace redsquirrel
 		const fs::path path(relPath);
 		std::string extension = path.extension().string();
 		const bool header = extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx";
-		Walker walker{ source, relPath, on, findings, header, limits, std::move(naming) };
+		Walker walker{ source, relPath, on, findings, header, limits, std::move(naming), std::move(banned), {} };
 		const TSNode root = ts_tree_root_node(tree.get());
 		walker.Visit(root, "", "", true);
+		if (!includeRules.empty())
+		{
+			std::vector<IncludeLine> includes;
+			CollectIncludes(root, source, includes, 0);
+			for (const Rule* rule : includeRules)
+				CheckIncludes(*rule, includes, relPath, findings);
+		}
+		for (const Rule* rule : headerRules)
+			CheckFileHeader(*rule, source, relPath, findings);
 		const int lines = static_cast<int>(std::count(source.begin(), source.end(), '\n')) + 1;
 		if (on.count("large-file") && lines > limits.largeFile)
 			findings.push_back({ "large-file", relPath, 1, 1, "", relPath + " has " + std::to_string(lines) + " lines (limit " + std::to_string(limits.largeFile) + ")." });

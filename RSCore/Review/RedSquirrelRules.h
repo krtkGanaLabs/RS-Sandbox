@@ -12,16 +12,21 @@ namespace redsquirrel
 	// checks without any file), the team's .redsquirrel/rules.json in the repository, and the person's own rules.json in
 	// UserData. A file lists only what it changes or adds; a field it leaves out keeps the value from the layer below.
 	//
-	// A rule is one of three kinds:
-	//   static   one of the built-in checks by id ("check"), with its level, severity, on/off and its limit
-	//            (long-function: lines, complexity: decision points, deep-nesting: blocks, many-parameters, large-file: lines)
-	//   pattern  a regular expression tried on every line of the files matching a glob, with the message to show
-	//   naming   a regular expression the names of one kind of symbol (function, class, struct, enum, member, namespace) must match
+	// A rule is one of these kinds:
+	//   static       one of the built-in checks by id ("check"), with its level, severity, on/off and its limit
+	//                (long-function: lines, complexity: decision points, deep-nesting: blocks, many-parameters, large-file: lines)
+	//   pattern      a regular expression tried on every line of the files matching a glob, with the message to show
+	//   naming       a regular expression the names of one kind of symbol (function, class, struct, enum, member, namespace) must match
+	//   include      the #include lines of the files matching a glob: patterns that must not appear ("forbidden"), that must
+	//                ("required"), and groups that must come in order ("order"); each is tried on the include as written,
+	//                with its <> or "" ("<windows.h>", "\"Foo.h\"")
+	//   banned-api   names that must not be called ("match": "call") or used at all ("identifier"), with the text to use instead
+	//   file-header  a regular expression the first lines (options.limit, 10 when not set) of the files matching a glob must match
 	// Every rule may name its "source" ({doc, section, url}): the team document it enforces. Findings, reports and the
 	// packet's Checks card carry it, so a finding says "Style guide §3.2" instead of only the rule id.
 	// The team may mark a rule "locked": the person's file can then only make it stricter (a higher severity, a lower limit,
 	// an earlier level); turning it off or loosening it is ignored and said in RuleSet::notes.
-	enum class RuleKind { Static, Pattern, Naming };
+	enum class RuleKind { Static, Pattern, Naming, Include, BannedApi, FileHeader };
 	enum class RuleSource { Default, Team, Personal };
 
 	struct Rule
@@ -38,7 +43,13 @@ namespace redsquirrel
 		std::string pattern;          // pattern and naming: the regular expression (ECMAScript)
 		std::string files = "**/*";   // pattern: the files, as a glob
 		std::string symbol;           // naming: "function", "class", "struct", "enum", "member" or "namespace"
-		std::string message;          // pattern and naming: shown for a finding; empty: a standard text
+		std::string message;          // the team's own rules: shown for a finding; empty: a standard text
+		std::vector<std::string> forbidden;   // include: includes that must not appear (regular expressions)
+		std::vector<std::string> required;    // include: includes each matching file must have
+		std::vector<std::string> order;       // include: the groups, in the order they must come; an include in no group is free
+		std::vector<std::string> names;       // banned-api: "strcpy", "std::auto_ptr"
+		std::string replacement;              // banned-api: what to use instead, shown with the finding
+		std::string match = "call";           // banned-api: "call" (only calls) or "identifier" (any use of the name)
 		RuleSource source = RuleSource::Default;   // the layer it came from (not the "source" of the file: that is citation)
 		RuleCitation citation;        // "source" in the file: the team document and section the rule enforces
 	};
@@ -55,7 +66,7 @@ namespace redsquirrel
 		int LimitOf(const std::string& checkId, int fallback) const;
 	};
 
-	const char* RuleKindName(RuleKind kind);       // "static", "pattern", "naming"
+	const char* RuleKindName(RuleKind kind);       // "static", "pattern", "naming", "include", "banned-api", "file-header"
 	const char* RuleSourceName(RuleSource source); // "default", "team", "personal"
 
 	// Today's catalogue as rules, with the limits the engine always used. Nothing else changes without a rules file.

@@ -67,6 +67,9 @@ namespace redsquirrel
 			if (name == "static") return RuleKind::Static;
 			if (name == "pattern") return RuleKind::Pattern;
 			if (name == "naming") return RuleKind::Naming;
+			if (name == "include") return RuleKind::Include;
+			if (name == "banned-api") return RuleKind::BannedApi;
+			if (name == "file-header") return RuleKind::FileHeader;
 			known = false;
 			return RuleKind::Static;
 		}
@@ -86,6 +89,21 @@ namespace redsquirrel
 			text("files", rule.files);
 			text("symbol", rule.symbol);
 			text("message", rule.message);
+			text("replacement", rule.replacement);
+			text("match", rule.match);
+			const auto list = [&](const char* key, std::vector<std::string>& target)
+			{
+				if (!object.contains(key) || !object[key].is_array())
+					return;
+				target.clear();
+				for (const Json& item : object[key])
+					if (item.is_string() && !item.get<std::string>().empty())
+						target.push_back(item.get<std::string>());
+			};
+			list("forbidden", rule.forbidden);
+			list("required", rule.required);
+			list("order", rule.order);
+			list("names", rule.names);
 			if (object.contains("level") && object["level"].is_number_integer())
 				rule.level = object["level"].get<int>();
 			if (object.contains("enabled") && object["enabled"].is_boolean())
@@ -132,7 +150,8 @@ namespace redsquirrel
 					notes.push_back(label + "its limit cannot be raised.");
 			}
 			if (wanted.pattern != team.pattern || wanted.files != team.files || wanted.symbol != team.symbol || wanted.kind != team.kind ||
-				wanted.check != team.check)
+				wanted.check != team.check || wanted.forbidden != team.forbidden || wanted.required != team.required || wanted.order != team.order ||
+				wanted.names != team.names || wanted.match != team.match)
 				notes.push_back(label + "what it matches cannot be changed.");
 			result.message = wanted.message.empty() ? team.message : wanted.message;
 			return result;
@@ -146,6 +165,9 @@ namespace redsquirrel
 		case RuleKind::Static: return "static";
 		case RuleKind::Pattern: return "pattern";
 		case RuleKind::Naming: return "naming";
+		case RuleKind::Include: return "include";
+		case RuleKind::BannedApi: return "banned-api";
+		case RuleKind::FileHeader: return "file-header";
 		}
 		return "static";
 	}
@@ -224,6 +246,26 @@ namespace redsquirrel
 			if (rule.limit < 0)
 				problems.push_back("The limit cannot be negative.");
 		}
+		else if (rule.kind == RuleKind::Include)
+		{
+			if (rule.forbidden.empty() && rule.required.empty() && rule.order.empty())
+				problems.push_back("The include rule needs forbidden, required or order.");
+			for (const std::vector<std::string>* list : { &rule.forbidden, &rule.required, &rule.order })
+				for (const std::string& pattern : *list)
+					if (!RegexFine(pattern, problem))
+						problems.push_back("\"" + pattern + "\" is not a valid regular expression: " + problem);
+		}
+		else if (rule.kind == RuleKind::BannedApi)
+		{
+			static const std::regex name(R"(^(::)?[A-Za-z_~][A-Za-z0-9_]*(::[A-Za-z_~][A-Za-z0-9_]*)*$)");
+			if (rule.names.empty())
+				problems.push_back("The banned-api rule needs names.");
+			for (const std::string& banned : rule.names)
+				if (!std::regex_match(banned, name))
+					problems.push_back("\"" + banned + "\" is not a name (letters, digits, _ and ::).");
+			if (rule.match != "call" && rule.match != "identifier")
+				problems.push_back("The match must be call or identifier.");
+		}
 		else
 		{
 			if (rule.pattern.empty())
@@ -232,9 +274,12 @@ namespace redsquirrel
 				problems.push_back("The pattern is not a valid regular expression: " + problem);
 			if (rule.kind == RuleKind::Naming && !KnownSymbol(rule.symbol))
 				problems.push_back("The symbol must be function, class, struct, enum, member or namespace.");
-			if (rule.kind == RuleKind::Pattern && rule.files.empty())
-				problems.push_back("The rule needs a files glob.");
+			if (rule.kind == RuleKind::FileHeader && (rule.limit < 0 || rule.limit > 500))
+				problems.push_back("The header's lines (options.limit) must be 1 to 500.");
 		}
+		if ((rule.kind == RuleKind::Pattern || rule.kind == RuleKind::Include || rule.kind == RuleKind::BannedApi || rule.kind == RuleKind::FileHeader)
+			&& rule.files.empty())
+			problems.push_back("The rule needs a files glob.");
 		return problems;
 	}
 
@@ -359,12 +404,28 @@ namespace redsquirrel
 			}
 			else
 			{
-				object["pattern"] = rule.pattern;
 				object["message"] = rule.message;
-				if (rule.kind == RuleKind::Pattern)
+				if (rule.kind != RuleKind::Naming)
 					object["files"] = rule.files;
-				else
+				if (rule.kind == RuleKind::Pattern || rule.kind == RuleKind::Naming || rule.kind == RuleKind::FileHeader)
+					object["pattern"] = rule.pattern;
+				if (rule.kind == RuleKind::Naming)
 					object["symbol"] = rule.symbol;
+				if (rule.kind == RuleKind::FileHeader && rule.limit > 0)
+					object["options"] = { { "limit", rule.limit } };
+				if (rule.kind == RuleKind::Include)
+				{
+					object["forbidden"] = rule.forbidden;
+					object["required"] = rule.required;
+					object["order"] = rule.order;
+				}
+				if (rule.kind == RuleKind::BannedApi)
+				{
+					object["names"] = rule.names;
+					object["match"] = rule.match;
+					if (!rule.replacement.empty())
+						object["replacement"] = rule.replacement;
+				}
 			}
 			list.push_back(object);
 		}
