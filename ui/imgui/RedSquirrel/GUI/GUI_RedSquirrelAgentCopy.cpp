@@ -55,10 +55,10 @@ namespace redsquirrel
 			const bool stale = !slot.waiting && now - slot.asked > kFreshSeconds;
 			if (stale && state.bridge != nullptr)
 			{
-				slot.waiting = true;
-				slot.asked = now;
 				const std::string tag = "agentcopy:" + std::to_string(++state.serial);
 				state.tags[tag] = key;
+				slot.waiting = true;
+				slot.asked = now;
 				state.bridge->RunCommand("agent_context", arguments, tag);
 			}
 			return slot;
@@ -126,6 +126,7 @@ namespace redsquirrel
 		const std::string key = asked.dump();
 		Slot& slot = state.slots[key];
 		slot.asked = -1000.0;   // always fresh for an action
+		slot.waiting = false;   // an answer still on its way is replaced by this ask
 		state.copyWhenReady.insert(key);
 		Ask(key, asked);
 		return std::string();
@@ -152,13 +153,14 @@ namespace redsquirrel
 			{
 				Json asked = arguments();
 				asked["depth"] = which == 1 ? "large" : "small";
-				state.tags["agentcopy:" + std::to_string(state.serial + 1)] = key;
-				slot.waiting = true;
-				slot.asked = now;
 				if (state.bridge != nullptr)
-					state.bridge->RunCommand("agent_context", asked, "agentcopy:" + std::to_string(++state.serial));
-				else
-					slot.waiting = false;
+				{
+					const std::string tag = "agentcopy:" + std::to_string(++state.serial);
+					state.tags[tag] = key;
+					slot.waiting = true;
+					slot.asked = now;
+					state.bridge->RunCommand("agent_context", asked, tag);
+				}
 			}
 			return slot;
 		};

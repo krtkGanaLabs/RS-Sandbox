@@ -102,4 +102,6 @@ namespace redsquirrel
 	std::string RedactSecrets(const std::string& text);
 	// A file that is secrets by its name (.env, *.pem, *.pfx, id_rsa, secrets.*): its content is never read.
 	bool LooksLikeSecretFile(const std::string& relPath);
+	// At most `most` bytes, cut on a character boundary (never inside a UTF-8 sequence), with a marker when something was cut.
+	std::string CapText(const std::string& text, std::size_t most);
 }

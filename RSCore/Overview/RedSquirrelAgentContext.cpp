@@ -7,6 +7,8 @@
 
 namespace redsquirrel
 {
+	std::string CapText(const std::string& text, std::size_t most);
+
 	namespace
 	{
 		std::vector<std::string> SplitLines(const std::string& text)
@@ -44,7 +46,7 @@ namespace redsquirrel
 					text += "// ... " + std::to_string(last - number + 1) + " more lines\n";
 					break;
 				}
-				text += lines[static_cast<std::size_t>(number - 1)] + "\n";
+				text += CapText(lines[static_cast<std::size_t>(number - 1)], 400) + "\n";
 			}
 			return text;
 		}
@@ -75,47 +77,157 @@ namespace redsquirrel
 			return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_' || letter == '-' || letter == '+' || letter == '/' || letter == '=' || letter == '.');
 		}
 
-		// After a word like "password" or "token": an assignment of a literal gets its value cut. Returns the position to go on from.
-		std::size_t RedactValueAfter(const std::string& line, std::size_t at, std::string& out)
+		bool IdentifierLetter(char letter)
+		{
+			return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_');
+		}
+
+		// scheme://user:pass@host: the user and password are masked.
+		std::string RedactUrls(const std::string& line)
+		{
+			std::string out;
+			std::size_t at = 0;
+			while (true)
+			{
+				const std::size_t scheme = line.find("://", at);
+				if (scheme == std::string::npos)
+					break;
+				const std::size_t start = scheme + 3;
+				std::size_t end = start;
+				while (end < line.size() && line[end] != '/' && line[end] != '?' && line[end] != '#' && line[end] != '"' && line[end] != '\'' && line[end] != ' ' && line[end] != '\t' && line[end] != '<' && line[end] != '>')
+					++end;
+				const std::size_t sign = end == start ? std::string::npos : line.rfind('@', end - 1);
+				if (sign != std::string::npos && sign >= start && line.substr(start, sign - start) != "git")
+				{
+					out += line.substr(at, start - at) + "[redacted]";
+					at = sign;
+				}
+				else
+				{
+					out += line.substr(at, end - at);
+					at = end;
+				}
+			}
+			return (out + line.substr(at));
+		}
+
+		struct KeyWord
+		{
+			const char* text;
+			bool whole;    // only as a word of its own (key, pat, pwd), not inside other names
+			bool strong;   // a password-like name: any literal value counts, however short
+		};
+
+		bool WholeWordAt(const std::string& lower, std::size_t at, std::size_t length)
+		{
+			const bool before = at == 0 || !std::isalnum(static_cast<unsigned char>(lower[at - 1]));
+			const bool after = at + length >= lower.size() || !std::isalnum(static_cast<unsigned char>(lower[at + length]));
+			return (before && after);
+		}
+
+		// After a name like "password" or "token": an assignment of a literal gets its value cut ("x", x, <Password>x</Password>,
+		// "Authorization: Basic x"). Appends the text from at to the cut and "[redacted]", and returns where to go on; at when nothing was cut.
+		std::size_t RedactValueAfter(const std::string& line, std::size_t at, bool strong, std::string& out)
 		{
 			std::size_t position = at;
-			while (position < line.size() && (std::isalnum(static_cast<unsigned char>(line[position])) != 0 || line[position] == '_' || line[position] == '-'
-				|| line[position] == '"' || line[position] == '\'' || line[position] == ']' || line[position] == ' '))
+			while (position < line.size() && (IdentifierLetter(line[position]) || line[position] == '-' || line[position] == '"' || line[position] == '\'' || line[position] == ']'))
+				++position;
+			std::size_t probe = position;
+			while (probe < line.size() && line[probe] == ' ')
+				++probe;
+			bool markup = false;
+			if (probe < line.size() && (line[probe] == '=' || line[probe] == ':'))
 			{
-				if (line[position] == ' ' && (position + 1 >= line.size() || (line[position + 1] != '=' && line[position + 1] != ':' && line[position + 1] != ' ')))
-					break;
+				position = probe + 1;
+				if (position < line.size() && line[position] == '=')
+					++position;
+			}
+			else if (position < line.size() && line[position] == '>')
+			{
+				markup = true;
 				++position;
 			}
-			if (position >= line.size() || (line[position] != '=' && line[position] != ':'))
+			else
 				return at;
-			++position;
-			if (position < line.size() && line[position] == '=')
-				++position;
 			while (position < line.size() && line[position] == ' ')
 				++position;
 			if (position >= line.size())
 				return at;
+			if (markup)
+			{
+				const std::size_t close = line.find('<', position);
+				const std::size_t end = close == std::string::npos ? line.size() : close;
+				if (end <= position)
+					return at;
+				out += line.substr(at, position - at) + "[redacted]";
+				return end;
+			}
+			// "Basic x" and "Bearer x": the scheme stays, the credential goes.
+			std::size_t word = position;
+			while (word < line.size() && std::isalpha(static_cast<unsigned char>(line[word])) != 0)
+				++word;
+			const std::string scheme = Lower(line.substr(position, word - position));
+			bool afterScheme = false;
+			if ((scheme == "basic" || scheme == "bearer" || scheme == "digest" || scheme == "token") && word + 1 < line.size() && line[word] == ' ')
+			{
+				position = word + 1;
+				afterScheme = true;
+			}
 			if (line[position] == '"' || line[position] == '\'')
 			{
 				const std::size_t close = line.find(line[position], position + 1);
-				if (close == std::string::npos || close - position - 1 < 3)
+				if (close == std::string::npos || close == position + 1)
 					return at;
 				out += line.substr(at, position + 1 - at) + "[redacted]";
 				return close;   // the closing quote is copied by the caller
 			}
 			std::size_t end = position;
-			while (end < line.size() && ValueLetter(line[end]))
-				++end;
-			if (end - position < 12 || (end < line.size() && line[end] == '('))
-				return at;
+			if (strong)
+			{
+				while (end < line.size() && std::isspace(static_cast<unsigned char>(line[end])) == 0 && line[end] != ';' && line[end] != ',' && line[end] != '<' && line[end] != '"' && line[end] != '\'' && line[end] != ')')
+					++end;
+				if (end == position || line.find('(', position) < end)
+					return at;   // a call, not a literal
+			}
+			else
+			{
+				while (end < line.size() && ValueLetter(line[end]))
+					++end;
+				if (end - position < (afterScheme ? 6u : 12u) || (end < line.size() && line[end] == '('))
+					return at;
+			}
 			out += line.substr(at, position - at) + "[redacted]";
 			return end;
 		}
 
-		std::string RedactLine(const std::string& line)
+		bool AdoToken(const std::string& word)
 		{
-			static const char* const words[] = { "password", "passwd", "secret", "token", "apikey", "api_key", "api-key", "accesskey", "access_key", "credential",
-				"connectionstring", "private_key", "authorization", "bearer" };
+			if (word.size() != 52)
+				return false;
+			return std::all_of(word.begin(), word.end(), [](char letter) { return ((letter >= 'a' && letter <= 'z') || (letter >= '2' && letter <= '7')); });
+		}
+
+		bool HighEntropy(const std::string& word)
+		{
+			if (word.size() < 40)
+				return false;
+			bool lower = false, upper = false, digit = false;
+			for (const char letter : word)
+			{
+				lower = lower || (letter >= 'a' && letter <= 'z');
+				upper = upper || (letter >= 'A' && letter <= 'Z');
+				digit = digit || (letter >= '0' && letter <= '9');
+			}
+			return (lower && upper && digit);
+		}
+
+		std::string RedactLine(const std::string& input)
+		{
+			static const KeyWord words[] = { { "password", false, true }, { "passwd", false, true }, { "pwd", true, true }, { "secret", false, true },
+				{ "token", false, false }, { "apikey", false, false }, { "api_key", false, false }, { "api-key", false, false }, { "accesskey", false, false },
+				{ "access_key", false, false }, { "accountkey", false, false }, { "account_key", false, false }, { "credential", false, false },
+				{ "connectionstring", false, false }, { "private_key", false, false }, { "authorization", false, false }, { "key", true, false }, { "pat", true, false } };
+			const std::string line = RedactUrls(input);
 			const std::string lower = Lower(line);
 			std::string out;
 			std::size_t at = 0;
@@ -123,36 +235,40 @@ namespace redsquirrel
 			{
 				std::size_t hit = std::string::npos;
 				std::size_t hitEnd = 0;
-				for (const char* word : words)
+				bool strong = false;
+				for (const KeyWord& word : words)
 				{
-					const std::size_t found = lower.find(word, at);
+					const std::size_t length = std::string(word.text).size();
+					std::size_t found = lower.find(word.text, at);
+					while (found != std::string::npos && word.whole && !WholeWordAt(lower, found, length))
+						found = lower.find(word.text, found + 1);
 					if (found != std::string::npos && found < hit)
 					{
 						hit = found;
-						hitEnd = found + std::string(word).size();
+						hitEnd = found + length;
+						strong = word.strong;
+					}
+				}
+				const std::size_t bearer = lower.find("bearer ", at);
+				if (bearer != std::string::npos && bearer < hit)
+				{
+					// "Bearer <token>" on its own.
+					std::size_t end = bearer + 7;
+					while (end < line.size() && ValueLetter(line[end]))
+						++end;
+					if (end - (bearer + 7) >= 8)
+					{
+						out += line.substr(at, bearer + 7 - at) + "[redacted]";
+						at = end;
+						continue;
 					}
 				}
 				if (hit == std::string::npos)
 					break;
 				out += line.substr(at, hitEnd - at);
-				if (hitEnd >= 6 && lower.compare(hitEnd - 6, 6, "bearer") == 0)
-				{
-					// "Bearer <token>": the word after it is the secret.
-					std::size_t value = hitEnd;
-					while (value < line.size() && line[value] == ' ')
-						++value;
-					std::size_t end = value;
-					while (end < line.size() && ValueLetter(line[end]))
-						++end;
-					if (end - value >= 12)
-					{
-						out += line.substr(hitEnd, value - hitEnd) + "[redacted]";
-						at = end;
-						continue;
-					}
-				}
-				const std::size_t next = RedactValueAfter(line, hitEnd, out);
-				at = (next == hitEnd ? hitEnd : next);
+				at = RedactValueAfter(line, hitEnd, strong, out);
+				if (at < hitEnd)
+					at = hitEnd;
 			}
 			out += line.substr(at);
 
@@ -173,7 +289,7 @@ namespace redsquirrel
 				const bool shape = word.size() >= 20 && (StartsWith(word, "ghp_") || StartsWith(word, "gho_") || StartsWith(word, "github_pat_") || StartsWith(word, "glpat-")
 					|| StartsWith(word, "xoxb-") || StartsWith(word, "xoxp-") || StartsWith(word, "sk-") || (StartsWith(word, "AKIA") && word.size() == 20)
 					|| (StartsWith(word, "eyJ") && word.size() >= 30));
-				shaped += shape ? std::string("[redacted]") : word;
+				shaped += (shape || AdoToken(word) || HighEntropy(word)) ? std::string("[redacted]") : word;
 				position = end;
 			}
 			return shaped;
@@ -189,6 +305,7 @@ namespace redsquirrel
 			std::string what;   // "Axis::Home (function)"
 			std::string error;
 			ContextIndex index;   // the sources' index with secret files closed
+			mutable std::map<std::string, std::vector<std::string>> lineCache;   // each file read once
 
 			bool Large() const { return (depth == AgentDepth::Large); }
 
@@ -199,14 +316,17 @@ namespace redsquirrel
 				item.title = title;
 				item.relPath = relPath;
 				item.line = line;
-				item.text = RedactSecrets(text);
+				item.text = RedactSecrets(CapText(text, 40000));
 				item.tokens = EstimateTokens(item.text) + 12;
 				context.items.push_back(std::move(item));
 			}
 
-			std::vector<std::string> LinesOf(const std::string& relPath) const
+			const std::vector<std::string>& LinesOf(const std::string& relPath) const
 			{
-				return (index.readFile ? SplitLines(index.readFile(relPath)) : std::vector<std::string>());
+				auto found = lineCache.find(relPath);
+				if (found == lineCache.end())
+					found = lineCache.emplace(relPath, index.readFile ? SplitLines(index.readFile(relPath)) : std::vector<std::string>()).first;
+				return found->second;
 			}
 
 			// What GatherContext finds around one function, filtered to the groups the target wants.
@@ -239,7 +359,7 @@ namespace redsquirrel
 						continue;
 					}
 					ContextItem copy = item;
-					copy.text = RedactSecrets(copy.text);
+					copy.text = RedactSecrets(CapText(copy.text, 40000));
 					copy.tokens = EstimateTokens(copy.text) + 12;
 					context.items.push_back(std::move(copy));
 				}
@@ -295,7 +415,7 @@ namespace redsquirrel
 
 			void Selection(const AgentTarget& target)
 			{
-				const std::vector<std::string> lines = LinesOf(target.relPath);
+				const std::vector<std::string>& lines = LinesOf(target.relPath);
 				if (lines.empty())
 				{
 					error = "Cannot read " + target.relPath;
@@ -317,7 +437,7 @@ namespace redsquirrel
 
 			std::string LineText(const std::string& relPath, int line, int around = 0) const
 			{
-				const std::vector<std::string> lines = LinesOf(relPath);
+				const std::vector<std::string>& lines = LinesOf(relPath);
 				if (lines.empty() || line < 1)
 					return std::string();
 				return Fence(Slice(lines, line - around, line + around, 2 * around + 1));
@@ -340,7 +460,7 @@ namespace redsquirrel
 					text += "- Guideline text: " + rule.guideline + "\n";
 				Add(ContextGroup::Changed, "rule " + finding.check, finding.path, finding.line, text);
 				const int last = (std::max)(finding.endLine, finding.line);
-				const std::vector<std::string> lines = LinesOf(finding.path);
+				const std::vector<std::string>& lines = LinesOf(finding.path);
 				std::string where = "Finding: " + finding.message + "\n\n" + Where(finding.path, finding.line) + (last > finding.line ? "-" + std::to_string(last) : std::string()) + "\n";
 				if (!lines.empty())
 					where += Fence(Slice(lines, finding.line - 2, last + 2, 40));
@@ -435,14 +555,34 @@ namespace redsquirrel
 					return;
 				}
 				what = files.size() == 1 ? "conflict in " + files.front().path : std::to_string(files.size()) + " files in conflict";
+				std::vector<AgentConflict> shown;
 				for (const AgentConflict& file : files)
+				{
+					if (LooksLikeSecretFile(file.path))
+						extraNotIncluded.push_back(file.path + " (secret file left out)");
+					else if (shown.size() >= 20)
+						extraNotIncluded.push_back(file.path + " (more than 20 files in conflict)");
+					else
+						shown.push_back(file);
+				}
+				if (shown.empty())
+				{
+					error = "Only secret files are in conflict: nothing to copy";
+					return;
+				}
+				for (const AgentConflict& file : shown)
 				{
 					std::string hunks;
 					int number = 0;
 					for (const AgentConflictHunk& hunk : file.hunks)
 					{
-						hunks += "Region " + std::to_string(++number) + " (line " + std::to_string(hunk.line) + ")\n\nBase (before both):\n" + Fence(hunk.base)
-							+ "\nMaster:\n" + Fence(hunk.master) + "\nMine:\n" + Fence(hunk.mine) + "\n";
+						if (++number > 12)
+						{
+							extraNotIncluded.push_back(std::to_string(file.hunks.size() - 12) + " more regions of " + file.path);
+							break;
+						}
+						hunks += "Region " + std::to_string(number) + " (line " + std::to_string(hunk.line) + ")\n\nBase (before both):\n" + Fence(CapText(hunk.base, 4000))
+							+ "\nMaster:\n" + Fence(CapText(hunk.master, 4000)) + "\nMine:\n" + Fence(CapText(hunk.mine, 4000)) + "\n";
 					}
 					if (hunks.empty())
 						hunks = "No regions to show: one side deleted the file or the markers are gone.\n";
@@ -453,7 +593,7 @@ namespace redsquirrel
 				}
 				if (!Large())
 					return;
-				for (const AgentConflict& file : files)
+				for (const AgentConflict& file : shown)
 				{
 					if (!file.masterChanges.empty())
 						Add(ContextGroup::Family, "what master changed in " + file.path, file.path, 1, "```diff\n" + file.masterChanges + (file.masterChanges.back() == '\n' ? "" : "\n") + "```\n");
@@ -550,6 +690,16 @@ namespace redsquirrel
 		return false;
 	}
 
+	std::string CapText(const std::string& text, std::size_t most)
+	{
+		if (text.size() <= most)
+			return text;
+		std::size_t end = most;
+		while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+			--end;   // a continuation byte: back to the lead byte of the character
+		return (text.substr(0, end) + " ... cut");
+	}
+
 	std::string RedactSecrets(const std::string& text)
 	{
 		std::string out;
@@ -591,11 +741,41 @@ namespace redsquirrel
 
 		if (kind == AgentKind::Pr)
 		{
-			const std::string packet = sources.prPacket ? sources.prPacket(depth) : std::string();
-			if (packet.empty())
+			const std::string raw = sources.prPacket ? sources.prPacket(depth) : std::string();
+			if (raw.empty())
 			{
 				result.error = "No packet for this pull request or branch";
 				return result;
+			}
+			// Sections and contents lines about a secret file are dropped; the rest is cut to a size an agent can take.
+			std::string packet;
+			int skipLevel = 0;
+			for (const std::string& line : SplitLines(CapText(raw, 400000)))
+			{
+				const int level = static_cast<int>(line.find_first_not_of('#'));
+				const bool heading = StartsWith(line, "#") && level > 0 && level < 5 && line.size() > static_cast<std::size_t>(level) && line[static_cast<std::size_t>(level)] == ' ';
+				if (heading && skipLevel > 0 && level <= skipLevel)
+					skipLevel = 0;
+				bool secret = false;
+				std::string wordText;
+				for (std::size_t position = 0; position <= line.size(); ++position)
+				{
+					const char letter = position < line.size() ? line[position] : ' ';
+					if (std::isspace(static_cast<unsigned char>(letter)) != 0 || letter == '`' || letter == '(' || letter == ')')
+					{
+						secret = secret || (!wordText.empty() && LooksLikeSecretFile(wordText.substr(0, wordText.find(':'))));
+						wordText.clear();
+					}
+					else
+						wordText.push_back(letter);
+				}
+				if (secret && heading)
+					skipLevel = level;
+				if (secret)
+					result.notIncluded.push_back(line.substr(0, 120) + " (secret file left out)");
+				if (secret || skipLevel > 0)
+					continue;
+				packet += line + "\n";
 			}
 			// The packet has its own contents and its own list of what the budget cut: read that list back.
 			bool inList = false;
@@ -614,7 +794,7 @@ namespace redsquirrel
 			return result;
 		}
 
-		Builder builder{ sources, kind, depth, PrContext(), {}, std::string(), std::string(), sources.index };
+		Builder builder{ sources, kind, depth, PrContext(), {}, std::string(), std::string(), sources.index, {} };
 		builder.context.depth = depth == AgentDepth::Large ? ContextDepth::Full : ContextDepth::Small;
 		builder.context.budgetTokens = result.budgetTokens;
 		if (sources.index.readFile)

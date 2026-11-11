@@ -36,11 +36,6 @@ namespace redsquirrel
 			return text.substr(first);
 		}
 
-		std::string Capped(const std::string& text, std::size_t most)
-		{
-			return (text.size() > most ? text.substr(0, most) + "\n... cut\n" : text);
-		}
-
 		// A path of the repository only: relative, inside the root, never a secrets file.
 		bool ReadableRelPath(const std::filesystem::path& root, const std::string& relPath, std::filesystem::path& file)
 		{
@@ -56,9 +51,10 @@ namespace redsquirrel
 		std::string ReadFile(const std::filesystem::path& file)
 		{
 			std::ifstream stream(file, std::ios::binary);
-			std::ostringstream text;
-			text << stream.rdbuf();
-			return text.str();
+			std::string text(2 * 1024 * 1024, '\0');   // a file over 2 MB is cut: an agent cannot take more anyway
+			stream.read(text.data(), static_cast<std::streamsize>(text.size()));
+			text.resize(static_cast<std::size_t>(stream.gcount()));
+			return text;
 		}
 
 		std::vector<ContextRef> Refs(const std::vector<GraphRow>& rows)
@@ -82,6 +78,13 @@ namespace redsquirrel
 			{
 				if (!path.empty() && file.path != path)
 					continue;
+				if (LooksLikeSecretFile(file.path))
+				{
+					AgentConflict hidden;   // named only: the builder lists it as left out
+					hidden.path = file.path;
+					files.push_back(std::move(hidden));
+					continue;
+				}
 				AgentConflict entry;
 				entry.path = file.path;
 				for (const ConflictHunk& hunk : file.hunks)
@@ -90,10 +93,10 @@ namespace redsquirrel
 				std::string master = Trimmed(GitOut(root, { "log", "-3", "--format=%h %s", "HEAD", "--", file.path }));
 				std::replace(master.begin(), master.end(), '\n', ';');
 				entry.masterMessage = master;
-				entry.masterSide = Capped(GitOut(root, { "show", ":2:" + file.path }), 60000);
-				entry.mineSide = Capped(GitOut(root, { "show", ":3:" + file.path }), 60000);
+				entry.masterSide = CapText(GitOut(root, { "show", ":2:" + file.path }), 60000);
+				entry.mineSide = CapText(GitOut(root, { "show", ":3:" + file.path }), 60000);
 				if (!commit.empty())
-					entry.masterChanges = Capped(GitOut(root, { "diff", commit + "^", "HEAD", "--", file.path }), 20000);
+					entry.masterChanges = CapText(GitOut(root, { "diff", commit + "^", "HEAD", "--", file.path }), 20000);
 				files.push_back(std::move(entry));
 			}
 			return files;
@@ -183,7 +186,7 @@ namespace redsquirrel
 			for (const GuidelineCard& card : rules.guidelines)
 				if (std::find(card.checks.begin(), card.checks.end(), checkId) != card.checks.end())
 				{
-					found.guideline = card.id + " " + card.title + ": " + Capped(card.text, 1200);
+					found.guideline = card.id + " " + card.title + ": " + CapText(card.text, 1200);
 					if (found.source.empty())
 						found.source = card.citation.Label();
 					break;
@@ -238,7 +241,11 @@ namespace redsquirrel
 				target.lastLine = arguments["last_line"].get<int>();
 				const std::string report = arguments["report"].get<std::string>();
 				StaticRun run;
+				if (report.size() > 8 * 1024 * 1024)
+					return CommandResult::Failed("The report is too large to copy");
 				const bool haveRun = !report.empty() && StaticRunFromJson(report, run);
+				if (run.findings.size() > 2000)
+					run.findings.resize(2000);   // more would not fit any budget
 				if (kind == AgentKind::Finding)
 				{
 					StaticFinding main(arguments["check"].get<std::string>(), target.relPath, arguments["line"].get<int>(), 0, "", arguments["message"].get<std::string>());
@@ -262,7 +269,7 @@ namespace redsquirrel
 					target.run = run;
 					target.hasBaseline = arguments["baseline"].get<bool>();
 					for (const Json& key : arguments["new_findings"])
-						if (key.is_string())
+						if (key.is_string() && target.newFindings.size() < 5000)
 							target.newFindings.insert(key.get<std::string>());
 				}
 				const AgentSources agent = MakeAgentSources(sources, userDataFolder, registryPointer);

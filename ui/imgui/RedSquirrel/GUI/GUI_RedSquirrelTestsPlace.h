@@ -68,6 +68,10 @@ namespace redsquirrel
 		// The agent_context arguments for the run on show (Copy to agent): its report and what is new since the baseline. Null without a run.
 		nlohmann::json AgentReportArguments() const;
 		nlohmann::json ReportAgentArguments(const StaticRun& run) const;
+	private:
+		mutable std::string agentReportKey;            // the run and baseline the cached arguments are for
+		mutable nlohmann::json agentReportArguments;   // built once per run: the report JSON and the compare are not cheap
+	public:
 		// For Home: the newest run against the checked-out branch's baseline; nothing without a run or a baseline.
 		std::optional<BaselineComparison> LastRunAgainstBaseline();
 		// The newest run for the code overlays: one just finished (even while Tests is not drawn), else the one on show.

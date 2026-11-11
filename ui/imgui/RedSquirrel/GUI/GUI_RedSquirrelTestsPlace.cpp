@@ -601,8 +601,12 @@ namespace redsquirrel
 	// Findings new since the baseline of a whole-repository run made here; without one every finding counts as new.
 	Json GUI_RedSquirrelTestsPlace::ReportAgentArguments(const StaticRun& run) const
 	{
-		Json arguments = { { "kind", "tests_report" }, { "report", StaticReportJson(run) } };
 		const Baseline* kept = const_cast<GUI_RedSquirrelTestsPlace*>(this)->CurrentBaseline();
+		const std::string cacheKey = std::to_string(reinterpret_cast<std::uintptr_t>(&run)) + "|" + run.scope + "|" + run.started + "|" + std::to_string(run.findings.size())
+			+ "|" + (kept != nullptr ? kept->created : std::string());
+		if (cacheKey == agentReportKey)
+			return agentReportArguments;
+		Json arguments = { { "kind", "tests_report" }, { "report", StaticReportJson(run) } };
 		if (kept != nullptr && run.findingKeys.size() == run.findings.size() && run.scope.rfind("Repository", 0) == 0)
 		{
 			Json keys = Json::array();
@@ -611,6 +615,8 @@ namespace redsquirrel
 			arguments["new_findings"] = keys;
 			arguments["baseline"] = true;
 		}
+		agentReportKey = cacheKey;
+		agentReportArguments = arguments;
 		return arguments;
 	}
 

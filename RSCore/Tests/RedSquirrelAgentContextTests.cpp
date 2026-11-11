@@ -334,3 +334,104 @@ TEST(AgentContext, TestsReportWithoutBaselineCountsEveryFindingAsNewAndNamesIt)
 	EXPECT_TRUE(Has(small.markdown, "line 4 `detached-thread`"));
 	EXPECT_TRUE(Has(small.markdown, "line 5 `detached-thread`"));
 }
+
+TEST(AgentContext, RedactSecretsCoversShortPasswordsUrlsSchemesMarkupAndShapes)
+{
+	EXPECT_EQ(RedactSecrets("password = \"p@ss!\";"), "password = \"[redacted]\";");
+	EXPECT_EQ(RedactSecrets("pwd=a!b@c"), "pwd=[redacted]");
+	EXPECT_EQ(RedactSecrets("Server=db;Password=x1;Timeout=5"), "Server=db;Password=[redacted];Timeout=5");
+	EXPECT_EQ(RedactSecrets("secret: hunter2"), "secret: [redacted]");
+	EXPECT_EQ(RedactSecrets("url = https://alice:s3cr3t@example.com/repo.git"), "url = https://[redacted]@example.com/repo.git");
+	EXPECT_EQ(RedactSecrets("clone ssh://git@example.com/repo.git"), "clone ssh://git@example.com/repo.git");
+	EXPECT_EQ(RedactSecrets("Authorization: Basic dXNlcjpwYXNzd29yZA=="), "Authorization: Basic [redacted]");
+	EXPECT_EQ(RedactSecrets("Authorization: Bearer abcdef0123456789"), "Authorization: Bearer [redacted]");
+	EXPECT_EQ(RedactSecrets("<Password>hunter2</Password>"), "<Password>[redacted]</Password>");
+	EXPECT_EQ(RedactSecrets("\"password\": \"x\","), "\"password\": \"[redacted]\",");
+	EXPECT_EQ(RedactSecrets("AccountKey=Zm9vYmFyYmF6cXV4MTIzNDU2;"), "AccountKey=[redacted];");
+	EXPECT_EQ(RedactSecrets("pat: abcdefghijklmnop"), "pat: [redacted]");
+	EXPECT_EQ(RedactSecrets("key = \"abc\""), "key = \"[redacted]\"");
+	const std::string ado(52, 'a');
+	EXPECT_EQ(RedactSecrets("use " + ado + " here"), "use [redacted] here");
+	EXPECT_EQ(RedactSecrets("blob QWxhZGRpbjpvcGVuIHNlc2FtZTEyMzQ1Njc4OWFiY2RlZmdoaWo here"), "blob [redacted] here");
+	// Ordinary code stays: calls, member access, a key type, a commit hash.
+	const std::string plain = "auto key = MakeKey(a);\nstd::map<int, int> keys;\nif (pwd.empty()) return;\ncommit 0123456789abcdef0123456789abcdef01234567";
+	EXPECT_EQ(RedactSecrets(plain), plain);
+}
+
+TEST(AgentContext, SecretFilesAreLeftOutOfConflictsAndThePacket)
+{
+	AgentSources sources = MakeSources();
+	sources.conflicts = [](const std::string&)
+	{
+		AgentConflict secret;
+		secret.path = "config/.env";
+		secret.hunks.push_back({ 1, "A=1", "API_KEY=masterSecretValue99", "API_KEY=mineSecretValue99" });
+		AgentConflict plain;
+		plain.path = "src/Axis.cpp";
+		plain.hunks.push_back({ 3, "a", "b", "c" });
+		return std::vector<AgentConflict>{ secret, plain };
+	};
+	const AgentContext conflict = BuildAgentContext(sources, AgentKind::Conflict, AgentTarget(), AgentDepth::Large);
+	ASSERT_TRUE(conflict.error.empty());
+	EXPECT_FALSE(Has(conflict.markdown, "masterSecretValue99"));
+	EXPECT_TRUE(Has(conflict.markdown, "config/.env (secret file left out)"));
+	EXPECT_TRUE(Has(conflict.markdown, "conflicting regions of src/Axis.cpp"));
+	sources.conflicts = [](const std::string&) { AgentConflict secret; secret.path = "a.pem"; return std::vector<AgentConflict>{ secret }; };
+	EXPECT_FALSE(BuildAgentContext(sources, AgentKind::Conflict, AgentTarget(), AgentDepth::Small).error.empty());
+
+	sources.prPacket = [](AgentDepth)
+	{
+		return std::string("# Packet\n\n## Contents\n\n- C1 changed Load \xE2\x80\x94 src/Config.cpp:1\n- C2 file \xE2\x80\x94 deploy/server.pem:1\n\n## Changes\n\n### deploy/server.pem (+1 -0)\n\nPRIVATE-BODY\n\n### src/Axis.cpp (+1 -0)\n\nPUBLIC-BODY\n");
+	};
+	const AgentContext pr = BuildAgentContext(sources, AgentKind::Pr, AgentTarget(), AgentDepth::Small);
+	EXPECT_FALSE(Has(pr.markdown, "PRIVATE-BODY"));
+	EXPECT_FALSE(Has(pr.markdown, "server.pem:1"));
+	EXPECT_TRUE(Has(pr.markdown, "PUBLIC-BODY"));
+	EXPECT_TRUE(Has(pr.markdown, "src/Config.cpp:1"));
+	bool listed = false;
+	for (const std::string& line : pr.notIncluded)
+		listed = listed || Has(line, "secret file left out");
+	EXPECT_TRUE(listed);
+}
+
+TEST(AgentContext, HugeItemsAndLongLinesAreCutWithAMarker)
+{
+	AgentSources sources = MakeSources();
+	std::string big;
+	for (int line = 0; line < 400; ++line)
+		big += std::string(1000, 'x') + "\n";
+	sources.index.readFile = [big](const std::string&) { return big; };
+	AgentTarget target;
+	target.relPath = "src/Big.cpp";
+	target.firstLine = 1;
+	target.lastLine = 300;
+	const AgentContext context = BuildAgentContext(sources, AgentKind::Selection, target, AgentDepth::Small, 1000000);
+	ASSERT_TRUE(context.error.empty());
+	EXPECT_TRUE(Has(context.markdown, " ... cut"));
+	EXPECT_LT(context.markdown.size(), 60000u);
+	EXPECT_FALSE(Has(context.markdown, std::string(500, 'x')));   // a line is cut at 400 characters
+	// A conflict with many regions lists the rest as not included.
+	sources = MakeSources();
+	sources.conflicts = [](const std::string&)
+	{
+		AgentConflict file;
+		file.path = "src/Axis.cpp";
+		for (int region = 0; region < 20; ++region)
+			file.hunks.push_back({ region + 1, "a", "b", "c" });
+		return std::vector<AgentConflict>{ file };
+	};
+	const AgentContext conflict = BuildAgentContext(sources, AgentKind::Conflict, AgentTarget(), AgentDepth::Small);
+	bool noted = false;
+	for (const std::string& line : conflict.notIncluded)
+		noted = noted || Has(line, "8 more regions of src/Axis.cpp");
+	EXPECT_TRUE(noted);
+}
+
+TEST(AgentContext, CapTextNeverCutsInsideAUtf8Character)
+{
+	const std::string text = "ab\xC3\xA4\xC3\xA4\xC3\xA4";   // a, b, then three two-byte characters
+	EXPECT_EQ(CapText(text, 100), text);
+	EXPECT_EQ(CapText(text, 3), "ab ... cut");         // byte 3 is the second half of a character: back to its lead byte
+	EXPECT_EQ(CapText(text, 4), "ab\xC3\xA4 ... cut");
+	EXPECT_EQ(CapText(text, 5), "ab\xC3\xA4 ... cut");
+}
