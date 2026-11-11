@@ -162,12 +162,15 @@ namespace redsquirrel
 			item.title = card.title;
 			if (saved.is_object() && saved.contains(card.id) && saved[card.id].is_object())
 			{
+				// Each field is read only when it has its type: a damaged or hand-edited file never stops the review.
 				const Json& entry = saved[card.id];
 				ChecklistState state = ChecklistState::Open;
-				if (ChecklistStateFromName(entry.value("state", std::string("open")), state))
+				if (entry.contains("state") && entry["state"].is_string() && ChecklistStateFromName(entry["state"].get<std::string>(), state))
 					item.state = state;
-				item.note = entry.value("note", std::string());
-				item.when = entry.value("when", 0LL);
+				if (entry.contains("note") && entry["note"].is_string())
+					item.note = entry["note"].get<std::string>();
+				if (entry.contains("when") && entry["when"].is_number_integer())
+					item.when = entry["when"].get<long long>();
 			}
 			checklist.items.push_back(item);
 		}

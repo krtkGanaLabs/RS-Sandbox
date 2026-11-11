@@ -108,9 +108,9 @@ namespace redsquirrel
 
 	// The text of a rules file for these rules and cards (schema "rules"), every field written out. For saving what a person edited.
 	std::string RulesFileText(const std::vector<Rule>& rules, const std::vector<GuidelineCard>& guidelines = {});
-	// Writes the rules; the file's guidelines (and anything else in it) stay as they are.
+	// Writes the rules; the file's guidelines stay as they are. A file that is there but damaged is not overwritten (false).
 	bool SaveRulesFile(const std::filesystem::path& file, const std::vector<Rule>& rules, std::string& error);
-	// Writes the guideline cards; the file's rules stay as they are.
+	// Writes the guideline cards; the file's rules stay as they are. A damaged file is not overwritten (false).
 	bool SaveGuidelinesFile(const std::filesystem::path& file, const std::vector<GuidelineCard>& guidelines, std::string& error);
 	// A card's problems as one line each: a bad id or tag, no title, a source without a doc. Empty: the card is fine.
 	std::vector<std::string> ValidateGuideline(const GuidelineCard& card);

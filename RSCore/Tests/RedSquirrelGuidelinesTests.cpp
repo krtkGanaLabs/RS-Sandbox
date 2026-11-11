@@ -239,3 +239,33 @@ TEST(Guidelines, TheReviewChecklistIsKeptPerPullRequestInUserData)
 	EXPECT_FALSE(ChecklistStateFromName("maybe", state));
 	std::filesystem::remove_all(folder);
 }
+
+TEST(Guidelines, ADamagedChecklistOrRulesFileIsNeverAProblemOrOverwritten)
+{
+	RuleSet set = DefaultRules();
+	ASSERT_TRUE(ApplyRulesFile(set, kTeamFile, RuleSource::Team));
+	const std::vector<GuidelineCard> cards = ChecklistCards(set, {});
+	const std::filesystem::path folder = Folder("rs_guidelines_damaged");
+	{
+		UserDataStore store;
+		store.Open(folder);
+		store.SetAt("pr-checklist", { "repositories", "repo-1", "7" }, nlohmann::json{ { "G-NAM-01", { { "state", 3 }, { "note", { 1, 2 } }, { "when", "soon" } } },
+			{ "G-THR-01", "not an object" } });
+		const PrChecklist list = LoadPrChecklist(store, "repo-1", "7", cards);
+		ASSERT_EQ(list.items.size(), 2u);
+		EXPECT_EQ(list.items[0].state, ChecklistState::Open);
+		EXPECT_EQ(list.items[0].note, "");
+		EXPECT_EQ(list.items[0].when, 0);
+		EXPECT_EQ(list.items[1].state, ChecklistState::Open);
+	}
+	const std::filesystem::path file = folder / "rules.json";
+	std::ofstream(file, std::ios::binary) << "{ \"rules\": [ broken";
+	std::string error;
+	EXPECT_FALSE(SaveRulesFile(file, {}, error));
+	EXPECT_NE(error.find("damaged"), std::string::npos);
+	EXPECT_FALSE(SaveGuidelinesFile(file, set.guidelines, error));
+	EXPECT_EQ(ReadAll(file), "{ \"rules\": [ broken");   // left for the person to repair
+	std::filesystem::remove(file);
+	EXPECT_TRUE(SaveGuidelinesFile(file, set.guidelines, error)) << error;   // a missing file is fine
+	std::filesystem::remove_all(folder);
+}

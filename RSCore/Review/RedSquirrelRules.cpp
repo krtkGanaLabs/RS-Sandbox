@@ -170,16 +170,30 @@ namespace redsquirrel
 			return object;
 		}
 
-		// The file as JSON, or an empty object when it is missing or damaged.
-		Json ExistingFile(const std::filesystem::path& file)
+		// The file as JSON: an empty object when it is missing; false when it is there but damaged, so a save does not
+		// overwrite what a person may still want to repair.
+		bool ExistingFile(const std::filesystem::path& file, Json& document, std::string& error)
 		{
+			document = Json::object();
+			std::error_code code;
+			if (!std::filesystem::exists(file, code))
+				return true;
 			std::ifstream stream(file, std::ios::binary);
 			if (!stream)
-				return Json::object();
+			{
+				error = "Cannot read " + file.filename().string() + "; it was not overwritten.";
+				return false;
+			}
 			std::ostringstream buffer;
 			buffer << stream.rdbuf();
-			const Json document = Json::parse(buffer.str(), nullptr, false);
-			return (document.is_object() ? document : Json::object());
+			const Json parsed = Json::parse(buffer.str(), nullptr, false);
+			if (parsed.is_discarded() || !parsed.is_object())
+			{
+				error = file.filename().string() + " is damaged (not a JSON object); repair or remove it first, it was not overwritten.";
+				return false;
+			}
+			document = parsed;
+			return true;
 		}
 
 		// What the person's file may do to a locked team rule: nothing that makes it weaker.
@@ -616,7 +630,9 @@ namespace redsquirrel
 		}
 		// The cards in the file are not the rules editor's: they stay as they are.
 		Json document = Json::parse(RulesFileText(rules));
-		const Json existing = ExistingFile(file);
+		Json existing;
+		if (!ExistingFile(file, existing, error))
+			return false;
 		if (existing.contains("guidelines") && existing["guidelines"].is_array())
 			document["guidelines"] = existing["guidelines"];
 		// No .bak: the team's file is in the repository, where a stray backup would show up as a change.
@@ -635,7 +651,9 @@ namespace redsquirrel
 				return false;
 			}
 		}
-		Json document = ExistingFile(file);
+		Json document;
+		if (!ExistingFile(file, document, error))
+			return false;
 		document["$schema"] = "rs-schema/rules.schema.json";
 		document["version"] = 1;
 		if (!document.contains("rules") || !document["rules"].is_array())
