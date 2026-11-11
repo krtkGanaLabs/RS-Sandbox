@@ -755,9 +755,11 @@ namespace redsquirrel
 			else
 				DrawReply(theme, entries[index], index);
 		}
-		if (scrollToBottom)
+		if (scrollToBottom || scrollSettle > 0)
 		{
+			// A card measures itself on its first frames: stay at the bottom a few more, so it is seen whole.
 			ImGui::SetScrollHereY(1.0f);
+			scrollSettle = scrollToBottom ? 4 : scrollSettle - 1;
 			scrollToBottom = false;
 		}
 	}
@@ -1394,12 +1396,31 @@ namespace redsquirrel
 			style.height = ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f);
 			DrawPill(theme, (label + "##answerChip").c_str(), style);
 		}
-		if (!answer.summary.empty())
-			DrawMarkdown(theme, ParseMarkdown(answer.summary), width, codeFont);
+		// With a card, the reply above it is one line: the card says the rest.
+		const bool hasCard = !answer.card.Empty();
+		std::string summary = answer.summary;
+		if (hasCard)
+		{
+			// The first sentence: a full stop with a space after it (a file name's dot is not one), or the first line.
+			const std::size_t period = summary.find(". ");
+			const std::size_t line = summary.find('\n');
+			const std::size_t stop = (std::min)(period == std::string::npos ? summary.size() : period + 1, line);
+			summary = summary.substr(0, stop);
+		}
+		if (!summary.empty())
+			DrawMarkdown(theme, ParseMarkdown(summary), width, codeFont);
 		ImGui::Spacing();
+		if (hasCard)
+			DrawAnswerCard(theme, answer.card, index);
 
-		// The cards, in the groups the command gave them (Callers, Derived, Files, ...).
-		std::size_t first = 0;
+		// The cards, in the groups the command gave them (Callers, Derived, Files, ...); folded under the answer card.
+		bool showResults = !hasCard;
+		if (hasCard && !answer.cards.empty())
+		{
+			const std::string fold = "All " + std::to_string(answer.cards.size()) + (answer.cards.size() == 1 ? " result" : " results") + "##allResults";
+			showResults = ImGui::TreeNodeEx(fold.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+		}
+		std::size_t first = showResults ? 0 : answer.cards.size();
 		while (first < answer.cards.size())
 		{
 			std::size_t last = first;
@@ -1479,7 +1500,10 @@ namespace redsquirrel
 			}
 			first = last;
 		}
-		if ((answer.cards.empty() || answer.entry == "code" || answer.entry == "fetch:function") && !answer.text.empty() && answer.understood)
+		if (hasCard && !answer.cards.empty() && showResults)
+			ImGui::TreePop();
+		if ((answer.cards.empty() || answer.entry == "code" || answer.entry == "fetch:function") && !answer.text.empty() && answer.understood
+			&& (!hasCard || answer.card.layer == "file" || answer.card.layer == "module"))
 		{
 			if (BeginFlatCard(theme, "##meaningText"))
 			{

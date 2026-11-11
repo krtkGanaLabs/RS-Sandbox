@@ -120,6 +120,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelAgentSchemas.cpp
     Overview/RedSquirrelAtlas.cpp
     Overview/RedSquirrelAtlasPage.cpp
+    Overview/RedSquirrelAnswerCard.cpp
     Overview/RedSquirrelDescriber.cpp
     Overview/RedSquirrelFileMap.cpp
     Overview/RedSquirrelAtlasTree.cpp

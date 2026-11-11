@@ -1,0 +1,229 @@
+#include "GUI_RedSquirrelChat.h"
+
+#include <algorithm>
+#include <cfloat>
+
+#include "GUI_RedSquirrelWidgets.h"
+#include "IconsFontAwesome7.h"
+#include "RedSquirrelWorkState.h"
+#include "imgui.h"
+
+// An offline answer's card in the chat: the thing asked about as a compact Atlas card. Its header and buttons stay
+// put; its body scrolls inside a fixed height, so a long card never pushes the conversation away.
+namespace redsquirrel
+{
+	namespace
+	{
+		const char* LayerName(const AnswerCard& card)
+		{
+			if (card.layer == "choices")
+				return "several fit";
+			if (card.layer == "line")
+				return "small function";
+			return (card.kind.empty() ? card.layer.c_str() : card.kind.c_str());
+		}
+
+		// The words of a detail shortened to the room left on the line.
+		std::string Fitted(const std::string& text, float room)
+		{
+			std::string shown = text;
+			while (shown.size() > 6 && ImGui::CalcTextSize(shown.c_str()).x > room)
+				shown = shown.substr(0, shown.size() - 5) + "...";
+			return shown;
+		}
+	}
+
+	void GUI_RedSquirrelChat::DrawAnswerCard(const RedSquirrelTheme& theme, const AnswerCard& card, size_t index)
+	{
+		ImGui::PushID(static_cast<int>(index) + 90000);
+		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(760.0f));
+		ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(Mix(theme.Get(Token::Border), theme.Get(Token::Success), 0.45f)));
+		const bool open = BeginFlatCard(theme, "##answerCard", width);
+		ImGui::PopStyleColor();
+		if (open)
+		{
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			// Where it came from, small and in the offline colour; what kind of thing on the right.
+			{
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const float small = ImGui::GetFontSize() * 0.86f;
+				const char* source = "OFFLINE \xC2\xB7 FROM THE INDEX";
+				drawList->AddText(ImGui::GetFont(), small, at, ToU32(theme.Get(Token::Success)), source);
+				drawList->AddText(ImGui::GetFont(), small, ImVec2(at.x + 0.5f, at.y), ToU32(theme.Get(Token::Success)), source);
+				const char* kind = LayerName(card);
+				const float kindWidth = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, kind).x + 1.0f;
+				drawList->AddText(ImGui::GetFont(), small, ImVec2(at.x + ImGui::GetContentRegionAvail().x - kindWidth, at.y), ToU32(theme.Get(Token::TextMuted)), kind);
+				ImGui::Dummy(ImVec2(0.0f, small + theme.metrics.Scaled(4.0f)));
+			}
+
+			// The title in the code font, where it is beside it when there is room.
+			if (codeFont != nullptr)
+				ImGui::PushFont(codeFont);
+			const ImVec2 titleAt = ImGui::GetCursorScreenPos();
+			ImGui::TextUnformatted(card.title.c_str());
+			drawList->AddText(ImVec2(titleAt.x + 0.6f, titleAt.y), ToU32(theme.Get(Token::Text)), card.title.c_str());
+			if (codeFont != nullptr)
+				ImGui::PopFont();
+			if (!card.where.empty())
+			{
+				const float room = ImGui::GetContentRegionAvail().x - ImGui::GetItemRectSize().x - theme.metrics.Space(3);
+				if (ImGui::CalcTextSize(card.where.c_str()).x < room)
+					ImGui::SameLine(0.0f, theme.metrics.Space(3));
+				TextDisabledWrapped("%s", card.where.c_str());
+			}
+
+			if (card.layer == "choices")
+			{
+				// Several names fit: one chip each, the best first; a chip opens its page.
+				TextDisabledWrapped("More than one name fits. Pick one:");
+				for (std::size_t choice = 0; choice < card.choices.size(); ++choice)
+				{
+					const AnswerCardRow& row = card.choices[choice];
+					const char* icon = row.detail == "file" ? ICON_FA_FILE_CODE : row.detail == "class" || row.detail == "struct" ? ICON_FA_CUBE : ICON_FA_CODE;
+					const std::string label = std::string(icon) + "  " + row.label + "##choice" + std::to_string(choice);
+					if (choice > 0)
+						ImGui::SameLine();
+					if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(row.label.c_str()).x + theme.metrics.Scaled(48.0f))
+						ImGui::NewLine();
+					if (ChipButton(theme, label.c_str()) && openKey && !row.key.empty())
+						openKey(row.key);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s: opens its page in the Atlas", row.detail.c_str());
+				}
+			}
+			else
+			{
+				// The body scrolls inside a fixed height; the header above and the buttons below stay.
+				ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, theme.metrics.Scaled(300.0f)));
+				ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+				const bool body = ImGui::BeginChild("##cardBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
+				ImGui::PopStyleColor();
+				if (body)
+				{
+					if (!card.signature.empty() && card.layer != "line")
+					{
+						if (codeFont != nullptr)
+							ImGui::PushFont(codeFont);
+						TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", card.signature.c_str());
+						if (codeFont != nullptr)
+							ImGui::PopFont();
+					}
+					if (!card.purpose.empty())
+						ImGui::TextWrapped("%s", card.purpose.c_str());
+					if (!card.code.empty())
+					{
+						// A small function's code on a darker strip, the line numbers muted.
+						ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface0)));
+						ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(10.0f), theme.metrics.Scaled(6.0f)));
+						ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme.metrics.Scaled(6.0f));
+						if (ImGui::BeginChild("##cardCode", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding))
+						{
+							if (codeFont != nullptr)
+								ImGui::PushFont(codeFont);
+							for (std::size_t line = 0; line < card.code.size(); ++line)
+							{
+								ImGui::TextDisabled("%4d", card.line + static_cast<int>(line));
+								ImGui::SameLine();
+								ImGui::TextUnformatted(card.code[line].c_str());
+							}
+							if (codeFont != nullptr)
+								ImGui::PopFont();
+						}
+						ImGui::EndChild();
+						ImGui::PopStyleVar(2);
+						ImGui::PopStyleColor();
+					}
+					// Tests and findings with nothing in them say so on one line, above the lists: that they are missing is the news.
+					bool statusShown = false;
+					for (const AnswerCardSection& section : card.sections)
+					{
+						if (!section.rows.empty() || (section.id != "tests" && section.id != "findings"))
+							continue;
+						if (statusShown)
+							ImGui::SameLine(0.0f, theme.metrics.Space(4));
+						const bool tests = section.id == "tests";
+						TextColoredWrapped(ToVec4(theme.Get(tests ? Token::Warning : Token::Success)), "%s", tests ? ICON_FA_FLASK "  no test reaches it"
+							: ICON_FA_CHECK "  no findings");
+						statusShown = true;
+					}
+					ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, theme.metrics.Scaled(3.0f)));
+					for (std::size_t sectionIndex = 0; sectionIndex < card.sections.size(); ++sectionIndex)
+					{
+						const AnswerCardSection& section = card.sections[sectionIndex];
+						const int total = static_cast<int>(section.rows.size()) + section.more;
+						if (section.rows.empty())
+							continue;
+						const std::string heading = section.title + "  " + std::to_string(total) + "##section" + std::to_string(sectionIndex);
+						if (!ImGui::TreeNodeEx(heading.c_str(), (section.open ? ImGuiTreeNodeFlags_DefaultOpen : 0) | ImGuiTreeNodeFlags_SpanAvailWidth))
+							continue;
+						for (std::size_t rowIndex = 0; rowIndex < section.rows.size(); ++rowIndex)
+						{
+							const AnswerCardRow& row = section.rows[rowIndex];
+							ImGui::PushID(static_cast<int>(rowIndex));
+							if (!row.key.empty())
+							{
+								if (Link(theme, "##row", row.label.c_str(), codeFont) && openKey)
+									openKey(row.key);
+							}
+							else
+								ImGui::TextUnformatted(row.label.c_str());
+							if (row.confidence >= 0.0)
+							{
+								// How sure the index is of the call: plain when sure, amber when it guessed.
+								ImGui::SameLine(0.0f, theme.metrics.Space(2));
+								const Token tone = row.confidence >= 0.8 ? Token::Success : row.confidence >= 0.5 ? Token::Warning : Token::TextMuted;
+								ImGui::TextColored(ToVec4(theme.Get(tone)), "%d%%", static_cast<int>(row.confidence * 100.0 + 0.5));
+								if (ImGui::IsItemHovered())
+									ImGui::SetTooltip("How sure the index is that this call goes here.");
+							}
+							if (!row.detail.empty())
+							{
+								ImGui::SameLine(0.0f, theme.metrics.Space(2));
+								const std::string detail = Fitted(row.detail, ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
+								ImGui::TextDisabled("%s", detail.c_str());
+								if (detail != row.detail && ImGui::IsItemHovered())
+									ImGui::SetTooltip("%s", row.detail.c_str());
+							}
+							ImGui::PopID();
+						}
+						if (section.more > 0)
+							ImGui::TextDisabled("and %d more on its page", section.more);
+						ImGui::TreePop();
+					}
+					ImGui::PopStyleVar();
+				}
+				ImGui::EndChild();
+			}
+
+			// What to do with it: open the whole page, put it in every brief, pin its file to this chat.
+			if (card.layer != "choices")
+			{
+				ImGui::Spacing();
+				if (ChipButton(theme, ICON_FA_BOOK_OPEN "  Open in Atlas##cardOpen") && openKey && !card.key.empty())
+					openKey(card.key);
+				ImGui::SameLine();
+				WorkState& work = WorkState::Instance();
+				const bool inContext = work.HasContextCard(card.key);
+				if (ChipButton(theme, inContext ? ICON_FA_CHECK "  In context##cardContext" : ICON_FA_LAYER_GROUP "  Add to context##cardContext"))
+				{
+					if (inContext)
+						work.RemoveContextCardFor(card.key);
+					else
+						work.AddContextCard(card.title, AnswerCardMarkdown(card), card.key);
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip(inContext ? "In every brief as context. Click to take it out." : "Add this card to every brief as context.");
+				if (!card.relPath.empty())
+				{
+					ImGui::SameLine();
+					if (ChipButton(theme, ICON_FA_THUMBTACK "  Pin##cardPin"))
+						PinFile(card.relPath);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Pin %s to this chat: the next questions start from it.", card.relPath.c_str());
+				}
+			}
+		}
+		EndFlatCard();
+		ImGui::PopID();
+	}
+}

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelAnswerCard.h"
 #include "RedSquirrelChat.h"
 
 namespace redsquirrel
@@ -76,6 +77,7 @@ namespace redsquirrel
 		std::vector<std::string> next;
 		std::string text;           // the command's own text, for Copy and for a code card
 		bool understood = true;     // false: nothing fit; the chat offers to teach the phrasebook
+		AnswerCard card{};          // the thing asked about as a compact Atlas card, or choices when several fit; empty for none
 	};
 
 	Json MeaningAnswerToJson(const MeaningAnswer& answer);
@@ -133,6 +135,9 @@ namespace redsquirrel
 		MeaningSearch(Database& database, const CommandRegistry& commands, std::string repositoryId, std::filesystem::path root);
 
 		MeaningAnswer Answer(const std::string& question, const Phrasebook& book);
+		// The card for an answer: its subject when the index knows it, else the one card it found, else choices when
+		// several names fit. Answer attaches it; public so a test or a packet can build one for a stored answer.
+		AnswerCard CardFor(const MeaningAnswer& answer);
 		// The ranker alone: the symbols, files and folders whose words mean what the words ask, best first.
 		std::vector<MeaningCard> Rank(const std::string& words, const Phrasebook& book, std::size_t most = 12);
 
@@ -147,6 +152,7 @@ namespace redsquirrel
 			std::vector<std::string> words;       // name words, stemmed
 			std::vector<std::string> pathWords;   // folder and file words, stemmed
 		};
+		MeaningAnswer AnswerQuestion(const std::string& question, const Phrasebook& book);
 		void Load();
 		std::string ResolveSymbol(const std::string& subject, std::string* relPath, int* line);
 		std::string ResolveFile(const std::string& subject);

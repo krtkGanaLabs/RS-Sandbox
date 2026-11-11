@@ -23,6 +23,9 @@ namespace redsquirrel
 
 	namespace
 	{
+		// Calls an answer card lists: the same floor as the Atlas pages.
+		constexpr double kCardConfidence = 0.4;
+
 		std::string Lower(std::string text)
 		{
 			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
@@ -271,9 +274,12 @@ namespace redsquirrel
 			}
 			cards.push_back(std::move(item));
 		}
-		return { { "question", answer.question }, { "entry", answer.entry }, { "subject", answer.subject }, { "summary", answer.summary },
+		Json json = { { "question", answer.question }, { "entry", answer.entry }, { "subject", answer.subject }, { "summary", answer.summary },
 			{ "cards", cards }, { "picture", answer.picture }, { "pictureTarget", answer.pictureTarget }, { "next", answer.next },
 			{ "text", answer.text }, { "understood", answer.understood } };
+		if (!answer.card.Empty())
+			json["card"] = AnswerCardToJson(answer.card);
+		return json;
 	}
 
 	MeaningAnswer MeaningAnswerFromJson(const Json& json)
@@ -294,6 +300,7 @@ namespace redsquirrel
 				answer.next.push_back(next.get<std::string>());
 		answer.text = json.value("text", "");
 		answer.understood = json.value("understood", true);
+		answer.card = AnswerCardFromJson(json.value("card", Json()));
 		return answer;
 	}
 
@@ -1139,6 +1146,47 @@ namespace redsquirrel
 	}
 
 	MeaningAnswer MeaningSearch::Answer(const std::string& question, const Phrasebook& book)
+	{
+		MeaningAnswer answer = AnswerQuestion(question, book);
+		if (answer.understood)
+			answer.card = CardFor(answer);
+		return answer;
+	}
+
+	AnswerCard MeaningSearch::CardFor(const MeaningAnswer& answer)
+	{
+		// The subject the shape resolved, when it names a symbol or a file of the index.
+		const auto isKeyed = [](const MeaningCard& card) {
+			return (card.key.rfind("symbol:", 0) == 0 || card.key.rfind("file:", 0) == 0 || card.key.rfind("module:", 0) == 0);
+		};
+		if (!answer.subject.empty() && answer.entry != "meaning")
+		{
+			const bool path = answer.subject.find('/') != std::string::npos || answer.subject.find('.') != std::string::npos;
+			AnswerCard card = BuildAnswerCard(database, repositoryId, root, (path ? "file:" : "symbol:") + answer.subject, kCardConfidence);
+			if (card.Empty() && path)
+				card = BuildAnswerCard(database, repositoryId, root, "symbol:" + answer.subject, kCardConfidence);
+			if (!card.Empty())
+				return card;
+		}
+		// No subject: one card found is the answer; several are choices, the best first.
+		std::vector<const MeaningCard*> keyed;
+		std::set<std::string> seen;
+		for (const MeaningCard& found : answer.cards)
+			if (isKeyed(found) && seen.insert(found.key).second)
+				keyed.push_back(&found);
+		if (keyed.size() == 1)
+			return (BuildAnswerCard(database, repositoryId, root, keyed.front()->key, kCardConfidence));
+		if (keyed.size() > 1 && answer.subject.empty())
+		{
+			std::vector<AnswerCardRow> choices;
+			for (std::size_t index = 0; index < keyed.size() && index < 6; ++index)
+				choices.push_back({ keyed[index]->title, keyed[index]->kind, keyed[index]->key, -1.0 });
+			return (AnswerChoiceCard("Which one?", std::move(choices)));
+		}
+		return {};
+	}
+
+	MeaningAnswer MeaningSearch::AnswerQuestion(const std::string& question, const Phrasebook& book)
 	{
 		// A keyword request for a PR, a branch or a work item comes first: no question shape is about those.
 		const std::optional<Phrasebook::Request> request = book.FindRequest(question);

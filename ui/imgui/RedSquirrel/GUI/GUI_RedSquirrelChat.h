@@ -175,6 +175,7 @@ namespace redsquirrel
 		std::array<char, 8192> input{};
 		std::array<char, 1024> revisionNote{};
 		bool scrollToBottom = false;
+		int scrollSettle = 0;   // frames left at the bottom while a new answer card sizes itself
 		GUI_RedSquirrelMascot mascot;
 		bool wasBusy = false;
 		bool stopping = false;
@@ -210,6 +211,8 @@ namespace redsquirrel
 		std::function<void(const std::string&)> openKey;
 		std::set<std::string> openFamilies;   // meaning cards whose family list is open, as "entry/card"
 		void DrawMeaning(const RedSquirrelTheme& theme, const MeaningAnswer& answer, size_t index);
+		// The answer's card (GUI_RedSquirrelAnswerCards.cpp): fixed height, folding sections, Open in Atlas, Add to context, Pin.
+		void DrawAnswerCard(const RedSquirrelTheme& theme, const AnswerCard& card, size_t index);
 		void DrawOfflineChip(const RedSquirrelTheme& theme);
 		// The mode pill at the left of the box: Ask, Build, or one of the flows; on hover, the choices in their colours.
 		void DrawModePill(const RedSquirrelTheme& theme);

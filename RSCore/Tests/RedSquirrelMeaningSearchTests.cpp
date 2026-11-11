@@ -178,6 +178,46 @@ TEST_F(MeaningTest, QuestionsAreAnsweredFromTheIndexWithoutAModel)
 	EXPECT_FALSE(answer.understood);
 }
 
+TEST_F(MeaningTest, AnAnswerCarriesACardShapedByWhatItIsAbout)
+{
+	RSCore& core = RSCore::Instance();
+	CodeSearch search(core.GetDatabase(), core.Files(), core.Symbols());
+	GraphQueries graph(core.GetDatabase(), 0.3);
+	CommandRegistry registry({ repository.id, folder / "repo" }, nullptr);
+	AddCodeCommands(registry, { search, graph, core.Files(), core.Symbols(), repository.id, folder / "repo" });
+	MeaningSearch meaning(core.GetDatabase(), registry, repository.id, folder / "repo");
+	const Phrasebook book;
+
+	// A one-line function: its line and where, nothing more.
+	const MeaningAnswer answer = meaning.Answer("who calls ResetHoming", book);
+	EXPECT_EQ(answer.card.layer, "line");
+	EXPECT_EQ(answer.card.title, "Axis::ResetHoming");
+	ASSERT_EQ(answer.card.code.size(), 1u);
+	EXPECT_NE(answer.card.code[0].find("ResetHoming"), std::string::npos);
+	EXPECT_EQ(answer.card.where, "motion/Axis.cpp:2");
+
+	// A class: its members, and who uses it from outside.
+	const AnswerCard axis = BuildAnswerCard(core.GetDatabase(), repository.id, folder / "repo", "symbol:Axis", 0.3);
+	EXPECT_EQ(axis.layer, "class");
+	bool hasMembers = false;
+	for (const AnswerCardSection& section : axis.sections)
+		hasMembers = hasMembers || (section.id == "members" && section.rows.size() == 2u);
+	EXPECT_TRUE(hasMembers);
+
+	// A file: the slice of its page; the same card back from JSON, and as Markdown for a brief.
+	const AnswerCard file = BuildAnswerCard(core.GetDatabase(), repository.id, folder / "repo", "file:motion/Axis.cpp", 0.3);
+	EXPECT_EQ(file.layer, "file");
+	const AnswerCard back = AnswerCardFromJson(AnswerCardToJson(file));
+	EXPECT_EQ(back.title, file.title);
+	EXPECT_EQ(back.sections.size(), file.sections.size());
+	EXPECT_NE(AnswerCardMarkdown(axis).find("Axis"), std::string::npos);
+	EXPECT_EQ(MeaningAnswerFromJson(MeaningAnswerToJson(answer)).card.title, "Axis::ResetHoming");
+
+	// Nothing known: no card.
+	EXPECT_TRUE(BuildAnswerCard(core.GetDatabase(), repository.id, folder / "repo", "symbol:NoSuchName", 0.3).Empty());
+	EXPECT_EQ(AnswerChoiceCard("Which one?", { { "A", "class", "symbol:A", -1.0 }, { "B", "file", "file:B", -1.0 } }).choices.size(), 2u);
+}
+
 TEST_F(MeaningTest, NamesThatDifferOnlyInWordsNotAskedAreOneFamilyCard)
 {
 	// Backends of one operation: a question without the backend's word cannot pick one, so they share a card.
