@@ -5,6 +5,7 @@
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelPromptParts.h"
 #include "RedSquirrelUserData.h"
 
 namespace redsquirrel
@@ -32,6 +33,7 @@ namespace redsquirrel
 	{
 		registry.Register<NodeGatherContext>("PR/GatherContext");
 		registry.Register<NodePostComment>("ADO/PostComment");
+		RegisterPromptPartNodes(registry);
 	}
 
 	NodeGatherContext::NodeGatherContext()
@@ -219,6 +221,25 @@ namespace redsquirrel
 			{
 				gathers = true;
 				flow.guidelineTags = ParseTagList(next->Text("guidelineTags"));
+			}
+			else if (next->Type() == "NodePromptParts")
+			{
+				// A flow made of prompt parts: the studio shows the parts' texts and the packet cards of the set.
+				const std::vector<PromptPart>& parts = BuiltInPromptParts();
+				if (const PromptPart* header = FindPromptPart(parts, PromptPartKind::Header, next->Text("header")))
+					flow.header = header->text;
+				if (const PromptPart* footer = FindPromptPart(parts, PromptPartKind::Footer, next->Text("footer")))
+					flow.footer = footer->text;
+				flow.extra = next->Text("extra");
+				flow.cardsOn = { "header" };
+				if (const PromptPart* cards = FindPromptPart(parts, PromptPartKind::Cards, next->Text("cards")))
+					for (const std::string& entry : cards->cards)
+					{
+						const std::string id = entry.substr(0, entry.find(':'));
+						if (id == "story" || id == "pr" || id == "changes" || id == "context" || id == "checks" || id == "guidelines")
+							flow.cardsOn.push_back(id);
+					}
+				flow.cardsOn.push_back("extra");
 			}
 			else if (next->Type() == "NodeValue")
 			{

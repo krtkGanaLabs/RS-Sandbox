@@ -239,6 +239,22 @@ namespace redsquirrel
 			return parts;
 		}
 
+		std::mutex resolverMutex;
+		std::function<std::optional<std::string>(const std::string&)>& Resolver()
+		{
+			static std::function<std::optional<std::string>(const std::string&)> resolver;
+			return resolver;
+		}
+
+		std::string PartText(const std::string& id)
+		{
+			std::lock_guard<std::mutex> lock(resolverMutex);
+			if (Resolver())
+				if (const std::optional<std::string> text = Resolver()(id))
+					return *text;
+			return id;
+		}
+
 		// {{in}}, {{in.name}}, {{out}}, {{out.self}} (a reference to the output), {{param}}, {{param.list}} (a JSON list of the
 		// parameter's parts between +) and {{param?x}} in a catalog setting; any other {{name}} stays for the run to fill.
 		std::string Fill(const std::string& text, const std::string& in, const std::string& out, const std::string& param)
@@ -274,6 +290,14 @@ namespace redsquirrel
 				}
 				else if (token.rfind("param?", 0) == 0)
 					filled += param.empty() ? reference(token.substr(6)) : param;
+				else if (token == "param.part")
+					filled += PartText(param);
+				else if (token.size() == 7 && token.rfind("param.", 0) == 0 && token[6] >= '1' && token[6] <= '9')
+				{
+					const std::vector<std::string> parts = SplitList(param, '/');
+					const std::size_t index = static_cast<std::size_t>(token[6] - '1');
+					filled += index < parts.size() ? parts[index] : std::string();
+				}
 				else if (token == "out.self")
 					filled += "{{" + out + "}}";
 				else
@@ -659,8 +683,11 @@ namespace redsquirrel
 			Node("apace.probe", "NodeProbe", { { "expect", "{{param}}" }, { "output", "{{out}}" } }, "", "text", "environment",
 				"Where APACE runs: simulation or test bench", "any"),
 			// A model (needs one connected; skipped in an offline dry run)
-			Node("llm.prompt", "NodePrompt", { { "instructions", "{{param}}" }, { "prompt", "{{in}}" }, { "output", "{{out}}" }, { "maxTokens", "2048" } },
-				"any", "answer", "answer", "Asks a model once with the text before it (param: the instructions)", "Answer briefly and exactly."),
+			Node("prompt", "NodePromptParts", { { "header", "{{param.1}}" }, { "cards", "{{param.2}}" }, { "footer", "{{param.3}}" }, { "output", "{{out}}" } },
+				"any", "prompt", "prompt", "The prompt from parts by id, no model (param: header/cards/footer, e.g. review.strict/pr.small/list)",
+				"review.strict/pr.small/list"),
+			Node("llm.prompt", "NodePrompt", { { "instructions", "{{param.part}}" }, { "prompt", "{{in}}" }, { "output", "{{out}}" }, { "maxTokens", "2048" } },
+				"any", "answer", "answer", "Asks a model once with the text before it (param: a header part id, or the instructions)", "Answer briefly and exactly."),
 			Node("llm.summarize", "NodeSummarize", { { "text", "{{in}}" }, { "output", "{{out}}" } }, "any", "text", "summary", "Shortens the text with a model"),
 			Node("agent", "NodeAgent", { { "provider", "{{param}}" }, { "inputs", "question\n{{in.name}}" }, { "output", "{{out}}" } }, "any", "answer", "answer",
 				"A model with the read-only code tools (param: small, standard or strong)"),
@@ -732,6 +759,12 @@ namespace redsquirrel
 				(!step.itemKind.empty() ? "each " + step.itemKind : step.writes.empty() ? "-" : step.writes) + " | " + step.summary +
 				(step.needsModel ? " (needs a model)" : "") + (step.posts ? " (an approval first)" : "") + " |\n";
 		return table;
+	}
+
+	void SetPromptPartResolver(std::function<std::optional<std::string>(const std::string& id)> resolver)
+	{
+		std::lock_guard<std::mutex> lock(resolverMutex);
+		Resolver() = std::move(resolver);
 	}
 
 	const FlowCatalog& DefaultFlowCatalog()

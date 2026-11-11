@@ -143,6 +143,7 @@ add_library(RSCore STATIC
     Review/RedSquirrelReportFiles.cpp
     Review/RedSquirrelPrContext.cpp
     Review/RedSquirrelPrNodes.cpp
+    Review/RedSquirrelPromptParts.cpp
     Command/RedSquirrelPrContextCommands.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelHtmlPage.cpp
@@ -319,6 +320,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFlowDebugTests.cpp
         Tests/RedSquirrelFlowLoopTests.cpp
         Tests/RedSquirrelFlowDslTests.cpp
+        Tests/RedSquirrelPromptPartsTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         ${REDSQUIRREL_TESTBENCH_TESTS}
         Tests/RedSquirrelHumanNodesTests.cpp

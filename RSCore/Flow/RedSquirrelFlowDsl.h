@@ -50,7 +50,8 @@ namespace redsquirrel
 	// ---- The catalog ----------------------------------------------------------------------------------------------------
 	// One generic step name and how it becomes a node. In the settings, {{in}} is the value the step reads (what the step
 	// before it wrote), {{in.name}} that value's name, {{out}} the value it writes, {{out.self}} a reference to it, {{param}}
-	// the parameter, {{param.list}} its parts between + as a JSON list and {{param?x}} the parameter or else the value x.
+	// the parameter, {{param.list}} its parts between + as a JSON list, {{param.1}} .. {{param.3}} its parts between /,
+	// {{param.part}} the header part of that id (else the parameter) and {{param?x}} the parameter or else the value x.
 	struct CatalogStep
 	{
 		std::string name;          // "git.diff"
@@ -86,6 +87,10 @@ namespace redsquirrel
 	};
 
 	const FlowCatalog& DefaultFlowCatalog();
+
+	// How {{param.part}} turns a parameter into text: the prompt parts module gives a header part's text by its id.
+	// Without a resolver, or for an id it does not know, the parameter is used as it is.
+	void SetPromptPartResolver(std::function<std::optional<std::string>(const std::string& id)> resolver);
 
 	// ---- To a flow and back ---------------------------------------------------------------------------------------------
 	struct DslImport
