@@ -414,3 +414,32 @@ TEST(RedSquirrelReportFiles, ExportedReportsImportBackAndAreListed)
 	std::filesystem::remove_all(folder);
 	std::filesystem::remove_all(outside);
 }
+
+TEST(RedSquirrelUserData, ExportTakesTheFeedbackFilesButNoSecret)
+{
+	const std::filesystem::path folder = TestFolder("bundle");
+	const std::filesystem::path userData = folder / "UserData";
+	std::filesystem::create_directories(userData);
+	std::ofstream(userData / "flow-feedback.json") << R"({"$schema":"rs-schema/flow-feedback.schema.json","version":1,"presets":{"Review":{"rating":4,"note":"good"}}})";
+	std::ofstream(userData / "pr-checklist.json") << R"({"$schema":"rs-schema/pr-checklist.schema.json","version":1,"repositories":{}})";
+	std::ofstream(userData / "prompts.json") << R"({"version":1})";   // not part of the feedback export
+	const nlohmann::json settings = { { "$schema", "rs-schema/settings.schema.json" }, { "settings", { { "companion", "pill" } } } };
+	std::vector<std::string> skipped;
+	std::string error;
+	const std::vector<std::string> written = ExportUserDataBundle(settings, userData, folder / "Exports" / "settings.json", skipped, error);
+	EXPECT_EQ(written, (std::vector<std::string>{ "settings.json", "flow-feedback.json", "pr-checklist.json" }));
+	EXPECT_TRUE(skipped.empty());
+	EXPECT_TRUE(std::filesystem::exists(folder / "Exports" / "flow-feedback.json"));
+	EXPECT_FALSE(std::filesystem::exists(folder / "Exports" / "prompts.json"));
+
+	// A file naming a token is left out; a missing one is simply not there.
+	std::filesystem::remove(userData / "pr-checklist.json");
+	std::ofstream(userData / "flow-feedback.json", std::ios::trunc) << R"({"presets":{"Review":{"ado_token":"abc"}}})";
+	std::filesystem::remove_all(folder / "Exports");
+	skipped.clear();
+	const std::vector<std::string> second = ExportUserDataBundle(settings, userData, folder / "Exports" / "settings.json", skipped, error);
+	EXPECT_EQ(second, (std::vector<std::string>{ "settings.json" }));
+	EXPECT_EQ(skipped, (std::vector<std::string>{ "flow-feedback.json" }));
+	EXPECT_FALSE(std::filesystem::exists(folder / "Exports" / "flow-feedback.json"));
+	std::filesystem::remove_all(folder);
+}

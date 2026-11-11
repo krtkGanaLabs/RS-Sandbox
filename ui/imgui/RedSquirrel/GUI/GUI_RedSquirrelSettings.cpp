@@ -652,7 +652,8 @@ namespace redsquirrel
 		ImGui::Spacing();
 		ImGui::TextUnformatted("Export and import settings");
 		TextColoredWrapped(secondary, "Every setting with its value, as a settings JSON (rs schema get settings), for another PC or a fresh start. "
-			"No key or token goes into the file, and none is taken from one.");
+			"Export also copies, next to it, your flow preset ratings and notes and the PR review checklist when you have them: "
+			"send that folder with your feedback. No key or token goes into any file, and none is taken from one.");
 		if (settingsFile[0] == '\0')
 			std::snprintf(settingsFile.data(), settingsFile.size(), "%s", ToUtf8(DefaultDataFolder() / "Exports" / "settings.json").c_str());
 		ImGui::SetNextItemWidth(-1.0f);
@@ -681,10 +682,23 @@ namespace redsquirrel
 #endif
 		char stamp[32];
 		std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
+		// The settings, and beside them the files a tester sends back with feedback (preset ratings and notes, the PR
+		// checklist) when they exist. Never a key or token.
 		std::string error;
-		const bool written = WriteFileAtomic(file, ExportSettingsDocument(RSCore::Instance().AppConfig(), stamp).dump(1, '\t'), error, false);
-		dataNotice = written ? "Exported the settings to " + ToUtf8(file) : error;
-		dataNoticeWarns = !written;
+		std::vector<std::string> skipped;
+		const std::filesystem::path userData = UserDataStore::Instance().IsOpen() ? UserDataStore::Instance().Folder() : UserDataFolder();
+		const std::vector<std::string> written = ExportUserDataBundle(ExportSettingsDocument(RSCore::Instance().AppConfig(), stamp), userData, file, skipped, error);
+		if (written.empty())
+			dataNotice = error;
+		else
+		{
+			std::string names;
+			for (const std::string& name : written)
+				names += (names.empty() ? "" : ", ") + name;
+			dataNotice = "Exported the settings to " + ToUtf8(file) + (written.size() > 1 ? " (with " + names.substr(names.find(", ") + 2) + ")" : std::string())
+				+ (skipped.empty() ? std::string() : "; left out: " + skipped.front());
+		}
+		dataNoticeWarns = written.empty() || !skipped.empty();
 		return dataNotice;
 	}
 

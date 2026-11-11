@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <sstream>
 #include <thread>
 
 #include "RedSquirrelSchemas.h"
@@ -205,5 +207,64 @@ namespace redsquirrel
 				problems.push_back(problem);
 		}
 		return problems;
+	}
+
+	const std::vector<std::string>& FeedbackExportFiles()
+	{
+		static const std::vector<std::string> files = { "flow-feedback.json", "pr-checklist.json" };
+		return files;
+	}
+
+	namespace
+	{
+		// Whether a JSON document names a key, token or password anywhere (an object key), so it is never exported.
+		bool HoldsSecret(const nlohmann::json& document)
+		{
+			if (document.is_object())
+			{
+				for (const auto& [key, value] : document.items())
+					if (IsSecretSettingKey(key) || HoldsSecret(value))
+						return true;
+			}
+			else if (document.is_array())
+			{
+				for (const nlohmann::json& value : document)
+					if (HoldsSecret(value))
+						return true;
+			}
+			return false;
+		}
+	}
+
+	std::vector<std::string> ExportUserDataBundle(const nlohmann::json& settingsDocument, const std::filesystem::path& userDataFolder,
+		const std::filesystem::path& settingsFile, std::vector<std::string>& skipped, std::string& error)
+	{
+		std::vector<std::string> written;
+		if (!WriteFileAtomic(settingsFile, settingsDocument.dump(1, '\t'), error, false))
+			return written;
+		written.push_back(settingsFile.filename().string());
+		const std::filesystem::path target = settingsFile.parent_path();
+		for (const std::string& name : FeedbackExportFiles())
+		{
+			const std::filesystem::path source = userDataFolder / name;
+			std::error_code missing;
+			if (!std::filesystem::is_regular_file(source, missing))
+				continue;   // not made yet: nothing to send
+			std::ifstream stream(source, std::ios::binary);
+			std::ostringstream text;
+			text << stream.rdbuf();
+			const nlohmann::json document = nlohmann::json::parse(text.str(), nullptr, false);
+			if (document.is_discarded() || HoldsSecret(document))
+			{
+				skipped.push_back(name);   // unreadable, or it names a secret: left out
+				continue;
+			}
+			std::string problem;
+			if (WriteFileAtomic(target / name, text.str(), problem, false))
+				written.push_back(name);
+			else
+				skipped.push_back(name + ": " + problem);
+		}
+		return written;
 	}
 }

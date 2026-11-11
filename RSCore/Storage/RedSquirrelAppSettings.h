@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -50,4 +51,12 @@ namespace redsquirrel
 	// Settings › Import settings: each known, non-secret setting through WriteSetting. applied counts the ones taken;
 	// the result lists the ones refused.
 	std::vector<std::string> ImportSettingsDocument(AppConfigStore& config, const nlohmann::json& document, int& applied);
+
+	// Settings › Your data › Export: besides the settings document, the UserData files a tester sends back with feedback,
+	// copied next to it when they exist: the flow preset ratings and notes (flow-feedback.json) and the PR review
+	// checklist (pr-checklist.json). Never a key or token: the settings carry none, and a file with a secret-looking key
+	// is left out (listed in skipped). Returns the file names written into targetFolder, settings first.
+	const std::vector<std::string>& FeedbackExportFiles();
+	std::vector<std::string> ExportUserDataBundle(const nlohmann::json& settingsDocument, const std::filesystem::path& userDataFolder,
+		const std::filesystem::path& settingsFile, std::vector<std::string>& skipped, std::string& error);
 }
