@@ -742,6 +742,7 @@ namespace redsquirrel
 		if (ChipButton(theme, ICON_FA_BOX_OPEN "  Import pack"))
 			ImportPack(FromUtf8(packFile.data()));
 		ImGui::EndDisabled();
+		static int confirmFrames = 0;
 		if (!confirmText.empty())
 		{
 			// A pack is trusted input: the person sees where it is from before anything of it is taken.
@@ -761,9 +762,19 @@ namespace redsquirrel
 				}
 			}
 			EndSectionCard();
+			// The card opens below the buttons, maybe below the fold: bring it into view once.
+			if (confirmFrames < 6)
+			{
+				ImGui::SetScrollHereY(1.0f);
+				++confirmFrames;
+			}
 		}
-		else if (!text.empty())
-			TextColoredWrapped(ToVec4(theme.Get(warns ? Token::Warning : busy ? Token::TextSecondary : Token::Success)), "%s", text.c_str());
+		else
+		{
+			confirmFrames = 0;
+			if (!text.empty())
+				TextColoredWrapped(ToVec4(theme.Get(warns ? Token::Warning : busy ? Token::TextSecondary : Token::Success)), "%s", text.c_str());
+		}
 	}
 
 	std::string GUI_RedSquirrelSettings::ExportPack(const std::filesystem::path& file)
