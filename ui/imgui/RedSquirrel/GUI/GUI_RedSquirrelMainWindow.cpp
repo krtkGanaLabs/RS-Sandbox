@@ -995,7 +995,7 @@ namespace redsquirrel
 			if (const RepositoryRow* repository = navigator.CurrentRepository(); repository != nullptr)
 				testsPlace.SetRepository(repository->name, FromUtf8(repository->rootPath));
 			testsPlace.SetBranch(branch, [this] { return reviewPanel.ChangedFiles(branch); });
-			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Flows, placeColours);
+			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Tests, placeColours);
 			const PlaceColours placeScope(placeTheme);
 			testsPlace.Draw(placeTheme, pageDock);
 		}
@@ -1009,7 +1009,7 @@ namespace redsquirrel
 			}
 			gitPlace.SetBranch(branch);
 			testsPlace.SetBranch(branch, [this] { return reviewPanel.ChangedFiles(branch); });
-			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Review, placeColours);
+			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Git, placeColours);
 			const PlaceColours placeScope(placeTheme);
 			gitPlace.Draw(placeTheme);
 		}
@@ -1637,8 +1637,8 @@ namespace redsquirrel
 				{ ICON_FA_COMMENTS, "Ask", Place::Chat, "Ask: chats with offline cards or the model", separate },
 				{ ICON_FA_MAP, "Code", Place::Atlas, "Code: Atlas, Walkthrough, Code view, Survey, Wiki", true },
 				{ ICON_FA_CODE_PULL_REQUEST, "PR", Place::Review, "PR: Home, My PRs and Reviews", true },
-				{ ICON_FA_CODE_BRANCH, "Git", Place::Review, "Git: overview, update branch, PR & commit, history and branches", true },
-				{ ICON_FA_FLASK, "Tests", Place::Flows, "Tests: static checks, integration tests and reports", true },
+				{ ICON_FA_CODE_BRANCH, "Git", Place::Git, "Git: overview, update branch, PR & commit, history and branches", true },
+				{ ICON_FA_FLASK, "Tests", Place::Tests, "Tests: static checks, integration tests and reports", true },
 				{ ICON_FA_DIAGRAM_PROJECT, "Flows", Place::Flows, "Flows: the editor, the library and runs", true },
 				{ ICON_FA_BRAIN, "Memory", Place::Memory, "Memory: notes, chats and cards kept", true },
 				{ ICON_FA_GEAR, "Settings", Place::Settings, "Settings", true },

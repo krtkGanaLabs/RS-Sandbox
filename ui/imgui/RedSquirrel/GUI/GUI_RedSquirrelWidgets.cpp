@@ -451,7 +451,10 @@ namespace redsquirrel
 		}
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + outer), ToU32(theme.Get(Token::Surface2)), outer * 0.5f);
+		const float trackRounding = metrics.Scaled(8.0f);
+		const float segmentRounding = metrics.Scaled(6.0f);
+		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + outer), ToU32(theme.Get(Token::Surface1)), trackRounding);
+		drawList->AddRect(origin, ImVec2(origin.x + total, origin.y + outer), ToU32(theme.Get(Token::Border)), trackRounding);
 		bool changed = false;
 		ImGui::PushID(id);
 		// Where the capsule is drawn: eased towards the chosen segment, kept between frames.
@@ -478,8 +481,8 @@ namespace redsquirrel
 		{
 			const ImVec2 min(origin.x + shownX, origin.y + pad);
 			const ImVec2 max(min.x + shownW, min.y + height);
-			drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.22f)), height * 0.5f);
-			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.55f)), height * 0.5f, 1.0f);
+			drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.22f)), segmentRounding);
+			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.55f)), segmentRounding, 0, 1.0f);
 		}
 		float x = origin.x + pad;
 		for (int index = 0; index < count; ++index)
@@ -497,7 +500,7 @@ namespace redsquirrel
 			const ImVec2 min(x, origin.y + pad);
 			const ImVec2 max(x + widths[static_cast<std::size_t>(index)], origin.y + pad + height);
 			if (hovered && !on)
-				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.06f)), height * 0.5f);
+				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.06f)), segmentRounding);
 			const ImVec2 textSize = ImGui::CalcTextSize(labels[index]);
 			drawList->AddText(ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
 				ToU32(on ? Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.25f) : theme.Get(Token::TextSecondary)), labels[index]);
@@ -825,8 +828,10 @@ namespace redsquirrel
 	Rgba PlaceColour(Place place, bool dark)
 	{
 		// Hues far enough apart to tell at a glance, of like strength; a little deeper on the light theme.
-		const char* hex = place == Place::Atlas ? "#24A89B" : place == Place::Review ? "#8B6CF0" : place == Place::Memory ? "#D9962B"
-			: place == Place::Flows ? "#3FAE6A" : place == Place::Settings ? "#7C8BA6" : "#D2552B";
+		// The design system's place accents: Code blue, PR violet, Git purple, Tests green, Flows teal, Memory gold.
+		const char* hex = place == Place::Atlas ? "#4C9AFF" : place == Place::Review ? "#C678DD" : place == Place::Memory ? "#E0B341"
+			: place == Place::Flows ? "#2BB5C8" : place == Place::Git ? "#8B7CF6" : place == Place::Tests ? "#3FB37F"
+			: place == Place::Chat ? "#8AB4F8" : place == Place::Settings ? "#7C8BA6" : "#D2552B";
 		Rgba colour{};
 		ParseHex(hex, colour);
 		if (!dark)

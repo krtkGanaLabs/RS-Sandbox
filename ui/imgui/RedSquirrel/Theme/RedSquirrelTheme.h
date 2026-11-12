@@ -56,6 +56,7 @@ namespace redsquirrel
 		float radiusSmall = 6.0f;
 		float radiusMedium = 10.0f;
 		float radiusLarge = 12.0f;
+		float radiusButton = 8.0f;   // buttons and segments; cards use radiusMedium (10), chips radiusLarge (12)
 		// The one text size hierarchy, in pixels at scale 1: display (the large numbers of tiles), title (a page),
 		// section (a card or section heading), body, caption (small muted lines, labels of tiny controls), code.
 		float fontDisplay = 24.0f;

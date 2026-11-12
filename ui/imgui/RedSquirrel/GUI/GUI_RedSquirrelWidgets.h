@@ -128,7 +128,7 @@ namespace redsquirrel
 
 	// Each place has its own accent, so the colour alone tells where you are, as an OS gives each app its tint. Home
 	// and the chat keep the squirrel's copper. PlaceTheme is the base theme with that accent; off, the base itself.
-	enum class Place { Home, Atlas, Review, Memory, Flows, Settings, Chat };
+	enum class Place { Home, Atlas, Review, Memory, Flows, Settings, Chat, Git, Tests };
 	Rgba PlaceColour(Place place, bool dark);
 	RedSquirrelTheme PlaceTheme(const RedSquirrelTheme& base, Place place, bool on);
 	// While a place is drawn: ImGui's own accent colours (check marks, sliders, selection) follow its accent too.

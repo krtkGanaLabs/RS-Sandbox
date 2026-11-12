@@ -52,10 +52,10 @@ namespace redsquirrel
 		constexpr const char* MockTextSecondary = "#A9A9B1";
 		constexpr const char* MockTextMuted = "#8B8B93";
 		constexpr const char* MockAccent = "#E0763A";
-		constexpr const char* MockSuccess = "#4CC38A";
-		constexpr const char* MockWarning = "#E0A43A";
+		constexpr const char* MockSuccess = "#3FB37F";
+		constexpr const char* MockWarning = "#F0A23C";
 		constexpr const char* MockError = "#E5534B";
-		constexpr const char* MockInfo = "#5AA9F2";
+		constexpr const char* MockInfo = "#4C9AFF";
 
 		Rgba FromSpec(const HueSpec& spec, bool dark, float saturation = StateSaturation)
 		{
