@@ -457,11 +457,17 @@ namespace redsquirrel
 	{
 		if (data.commitHash.empty())
 		{
-			TextDisabledWrapped("Pick a commit to see what it changed.");
+			EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, "Pick a commit to see what it changed.");
 			return;
 		}
-		if (ChipButton(theme, ICON_FA_COPY " Copy hash"))
+		if (SecondaryButton(theme, ICON_FA_COPY " Copy hash"))
 			ImGui::SetClipboardText(data.commitHash.c_str());
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+		ImGui::TextUnformatted(data.commitHash.substr(0, 12).c_str());
+		ImGui::PopStyleColor();
+		GroupSeparator(theme);
 		if (codeFont != nullptr)
 			ImGui::PushFont(codeFont);
 		const char* text = data.commitText.c_str();
@@ -485,10 +491,11 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelGitPlace::DrawHistory(const RedSquirrelTheme& theme, const Data& data)
 	{
+		PageHeader(theme, ICON_FA_CLOCK_ROTATE_LEFT, "History", "The commits of this branch since its base. Pick one to see what it changed.");
 		const float listWidth = (std::max)(theme.metrics.Scaled(360.0f), ImGui::GetContentRegionAvail().x * 0.45f);
-		if (ImGui::BeginChild("##gitHistoryList", ImVec2(listWidth, 0.0f)))
+		BeginSplitPane(theme, "##gitHistorySplit", listWidth);
 		{
-			ImGui::Text("%s..HEAD", data.base.empty() ? "(no base)" : data.base.c_str());
+			ImGui::TextDisabled("%s..HEAD", data.base.empty() ? "(no base)" : data.base.c_str());
 			ImGui::SetNextItemWidth(-1.0f);
 			ImGui::InputTextWithHint("##historyFilter", "Filter: words of the subject, an author or a hash", historyText, sizeof(historyText));
 			ImGui::Checkbox("First parent only", &firstParent);
@@ -497,7 +504,8 @@ namespace redsquirrel
 			if (!data.historyError.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.historyError.c_str());
 			else if (data.history.empty())
-				TextDisabledWrapped(data.base.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
+				EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, data.base.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
+			GroupSeparator(theme);
 			ImGui::TextDisabled("%zu commits", data.history.size());
 			for (const GitLogEntry& entry : data.history)
 			{
@@ -509,24 +517,29 @@ namespace redsquirrel
 				ImGui::PopID();
 			}
 		}
-		ImGui::EndChild();
-		ImGui::SameLine(0.0f, theme.metrics.Scaled(14.0f));
-		if (ImGui::BeginChild("##gitCommit", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar))
-			DrawCommit(theme, data);
-		ImGui::EndChild();
+		SplitPaneNext(theme);
+		DrawCommit(theme, data);
+		EndSplitPane();
 	}
 
 	void GUI_RedSquirrelGitPlace::DrawBranches(const RedSquirrelTheme& theme, const Data& data)
 	{
-		TextDisabledWrapped("Local and remote branches, newest first. Only a local backup/ branch can be deleted here, after a confirm; a remote branch "
-			"never is, and nothing is pushed.");
+		PageHeader(theme, ICON_FA_CODE_BRANCH, "Branches", "Local and remote branches, newest first. Only a local backup/ branch can be deleted here, after a confirm; "
+			"a remote branch never is, and nothing is pushed.");
 		if (!data.branchesError.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.branchesError.c_str());
 		for (const bool remote : { false, true })
 		{
-			SectionTitle(theme, remote ? "Remote" : "Local");
-			if (!ImGui::BeginTable(remote ? "##gitRemote" : "##gitLocal", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
+			int rowCount = 0;
+			for (const GitBranchRow& row : data.branches)
+				rowCount += row.remote == remote ? 1 : 0;
+			const bool card = BeginSectionCard(theme, remote ? "##gitRemoteCard" : "##gitLocalCard", remote ? "Remote" : "Local",
+				{ HeaderChip{ std::to_string(rowCount), ChipState::Info } });
+			if (!card || !ImGui::BeginTable(remote ? "##gitRemote" : "##gitLocal", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
+			{
+				EndSectionCard();
 				continue;
+			}
 			ImGui::TableSetupColumn("Branch", ImGuiTableColumnFlags_WidthStretch, 3.0f);
 			ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthStretch, 1.0f);
 			ImGui::TableSetupColumn("Last change", ImGuiTableColumnFlags_WidthStretch, 1.4f);
@@ -567,7 +580,7 @@ namespace redsquirrel
 				{
 					if (confirmDelete != row.name)
 					{
-						if (ChipButton(theme, ICON_FA_TRASH " Delete"))
+						if (SecondaryButton(theme, ICON_FA_TRASH " Delete"))
 							ChooseVia(uiCall, "git.branch.delete", { { "name", row.name } }, [&] { AskDelete(row.name); });
 					}
 					else
@@ -575,16 +588,18 @@ namespace redsquirrel
 						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Delete the local branch %s at %s? %s", row.name.c_str(), row.commit.c_str(),
 							row.unique > 0 ? (std::to_string(row.unique) + (row.unique == 1 ? " commit is" : " commits are") + " on no other branch: after this only the reflog has "
 								+ (row.unique == 1 ? "it." : "them.")).c_str() : row.unique == 0 ? "Every commit of it is on another branch too." : "");
-						if (ImGui::Button("Confirm delete"))
+						if (PrimaryButton(theme, "Confirm delete"))
 							ChooseVia(uiCall, "git.branch.delete", { { "name", row.name }, { "confirm", "yes" } }, [&] { ConfirmDelete(row.name); });
 						ImGui::SameLine();
-						if (ChipButton(theme, "Keep it"))
+						if (SecondaryButton(theme, "Keep it"))
 							confirmDelete.clear();
 					}
 				}
 				ImGui::PopID();
 			}
 			ImGui::EndTable();
+			EndSectionCard();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		}
 	}
 
@@ -640,7 +655,7 @@ namespace redsquirrel
 			if (SegmentedControl(theme, "##gitPage", pages, 5, &pickedPage, theme.metrics.Scaled(760.0f)) && pickedPage != page)
 				ChooseVia(uiCall, "git.page", { { "page", PageNames()[static_cast<std::size_t>(pickedPage)] } }, [&] { page = pickedPage; });
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_ROTATE "  Refresh##git"))
+			if (SecondaryButton(theme, ICON_FA_ROTATE "  Refresh##git"))
 				Refresh();
 			if (!data.busy.empty())
 			{
@@ -665,7 +680,10 @@ namespace redsquirrel
 				else if (page == 1)
 				{
 					if (branch.empty() && !replay.Busy())
-						TextDisabledWrapped("Check out your own branch: Update branch replays its commits onto the latest main branch when that moved underneath it.");
+					{
+						PageHeader(theme, ICON_FA_ROTATE, "Update branch", "Replays your commits onto the latest main branch when it moved underneath your branch.");
+						EmptyState(theme, ICON_FA_CODE_BRANCH, "Check out your own branch: Update branch replays its commits onto the latest main branch when that moved underneath it.");
+					}
 					else
 						replay.Draw(theme, branch);
 				}

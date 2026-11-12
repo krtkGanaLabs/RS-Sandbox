@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelBranchReplay.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cctype>
 #include <iterator>
 #include <chrono>
@@ -10,6 +11,7 @@
 
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelShare.h"
@@ -952,28 +954,25 @@ namespace redsquirrel
 			if (top < windowTop || top > windowTop + (windowBottom - windowTop) * 0.5f)
 				ImGui::SetScrollHereY(0.04f);
 		}
-		if (BeginFlatCard(theme, "##replayStep"))
+		const std::string title = std::to_string(Index(step) + 1) + "  " + ReplayStepTitle(step);
+		const ChipState chipState = state == StepState::Done ? ChipState::Ok : state == StepState::Running ? ChipState::Info
+			: state == StepState::Waiting ? ChipState::Warn : state == StepState::Problem ? ChipState::Bad : ChipState::Neutral;
+		std::vector<HeaderChip> chips;
+		if (step == ReplayStep::List || step == ReplayStep::Pick)
+			chips.push_back({ step == ReplayStep::List ? "your judgment: what to skip" : "your judgment: each conflict", ChipState::Neutral });
+		chips.push_back({ look.label, chipState });
+		(void)look.tone;
+		if (BeginSectionCard(theme, "##replayStep", title.c_str(), chips))
 		{
-			StatusChip(theme, (std::string(look.label) + "##state").c_str(), look.tone);
-			ImGui::SameLine();
-			ImGui::AlignTextToFramePadding();
-			const std::string title = std::to_string(Index(step) + 1) + "  " + ReplayStepTitle(step);
-			if (state == StepState::Pending)
-				ImGui::TextDisabled("%s", title.c_str());
-			else
-				ImGui::TextUnformatted(title.c_str());
-			if (step == ReplayStep::List || step == ReplayStep::Pick)
-			{
-				ImGui::SameLine();
-				ImGui::TextDisabled(step == ReplayStep::List ? "· your judgment: what to skip" : "· your judgment: each conflict");
-			}
 			// A pending step only names itself; the open ones show their command, output and what to do.
 			if (state != StepState::Pending)
 				DrawStepBody(theme, view, step);
 			else if (step != ReplayStep::Push)
 				DrawCommandBlock(theme, ReplayStepName(step), Preview(view, step), std::string());
+			else
+				ImGui::Dummy(ImVec2(0.0f, 1.0f));   // a card with nothing in it still needs an item to grow by
 		}
-		EndFlatCard();
+		EndSectionCard();
 		if (scrollHere)
 		{
 			// Its Confirm sits at the bottom of the card: that end must be in view too.
@@ -1030,22 +1029,33 @@ namespace redsquirrel
 			namesFor = original;
 		}
 
-		TextDisabledWrapped("Replays your own commits onto the latest %s on a new branch, one step at a time: for when %s moved underneath your branch "
-			"(a squashed pull request). Every write waits for its Confirm; nothing is ever pushed.", view.setup.Upstream().c_str(), view.setup.mainBranch.c_str());
-		ImGui::TextDisabled("Setup: %s", view.setup.source.empty() ? "the defaults (add .redsquirrel/replay.json for your own)" : view.setup.source.c_str());
-		if (!view.setupProblem.empty())
-			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", view.setupProblem.c_str());
-		if (ChipButton(theme, ICON_FA_COPY " Copy steps"))
-			Do("copy_steps", std::string());
-		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_COPY " Copy steps with setup"))
-			Do("copy_steps_setup", std::string());
-		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_FILE_EXPORT " Save steps as Markdown"))
-			Do("save_steps", "setup");
-		if (!notice.empty())
-			TextDisabledWrapped("%s", notice.c_str());
-		ImGui::Spacing();
+		{
+			char oneLine[512];
+			std::snprintf(oneLine, sizeof(oneLine), "Replays your own commits onto the latest %s on a new branch, one step at a time: for when %s moved underneath your branch "
+				"(a squashed pull request). Every write waits for its Confirm; nothing is ever pushed.", view.setup.Upstream().c_str(), view.setup.mainBranch.c_str());
+			PageHeader(theme, ICON_FA_ROTATE, "Update branch", oneLine);
+		}
+		if (BeginSectionCard(theme, "##replayInfo", "Setup", { HeaderChip{ view.setup.source.empty() ? "defaults" : "replay.json", ChipState::Neutral } }))
+		{
+			KeyValue(theme, "Setup", view.setup.source.empty() ? "the defaults (add .redsquirrel/replay.json for your own)" : view.setup.source);
+			GroupSeparator(theme, true);
+			TextDisabledWrapped("Team workflow: rebase onto master is preferred; merge master into your branch as the fallback; never merge your branch into master by hand \xE2\x80\x94 that happens through a pull request.");
+			if (!view.setupProblem.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", view.setupProblem.c_str());
+			GroupSeparator(theme);
+			if (SecondaryButton(theme, ICON_FA_COPY " Copy steps"))
+				Do("copy_steps", std::string());
+			ImGui::SameLine();
+			if (SecondaryButton(theme, ICON_FA_COPY " Copy steps with setup"))
+				Do("copy_steps_setup", std::string());
+			ImGui::SameLine();
+			if (SecondaryButton(theme, ICON_FA_FILE_EXPORT " Save steps as Markdown"))
+				Do("save_steps", "setup");
+			if (!notice.empty())
+				TextDisabledWrapped("%s", notice.c_str());
+		}
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
 		if (!view.busy.empty())
 			ThinProgress(theme, -1.0f, ("Running: " + view.busy + " (see Activity)").c_str());
@@ -1053,7 +1063,7 @@ namespace redsquirrel
 			Banner(theme, view.outcomeOk ? (view.aborted ? Token::Info : Token::Success) : Token::Error, view.outcomeOk ? "Last step" : "Problem", view.outcome.c_str());
 		if (view.state.Active())
 			TextDisabledWrapped("Backup: %s. Abort (in the step that waits) puts everything back as it was.", view.state.backupBranch.c_str());
-		ImGui::Spacing();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		currentStep = -1;
 		for (const ReplayStep step : kSteps)
 		{
