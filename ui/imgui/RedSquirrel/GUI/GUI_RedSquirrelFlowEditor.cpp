@@ -569,13 +569,15 @@ namespace redsquirrel
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		const std::string shownStatus = dirty ? (status.empty() ? std::string("unsaved") : "unsaved · " + status) : status;
-		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", shownStatus.c_str());
-		// The panels' switches at the right of the title.
+		// The panels' switches at the right of the title; the status wraps before them, not under them.
 		const char* paletteLabel = showPalette ? ICON_FA_CHECK "  Palette##togglePalette" : "Palette##togglePalette";
 		const char* inspectorLabel = showInspector ? ICON_FA_CHECK "  Inspector##toggleInspector" : "Inspector##toggleInspector";
 		const ImGuiStyle& style = ImGui::GetStyle();
 		const float togglesWidth = ImGui::CalcTextSize(paletteLabel, nullptr, true).x + ImGui::CalcTextSize(inspectorLabel, nullptr, true).x
 			+ style.FramePadding.x * 4.0f + style.ItemSpacing.x + theme.metrics.Scaled(8.0f);
+		ImGui::PushTextWrapPos((std::max)(ImGui::GetCursorPosX() + theme.metrics.Scaled(80.0f), ImGui::GetContentRegionMax().x - togglesWidth - style.ItemSpacing.x));
+		ImGui::TextColored(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", shownStatus.c_str());
+		ImGui::PopTextWrapPos();
 		ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - togglesWidth));
 		if (ChipButton(theme, paletteLabel))
 			showPalette = !showPalette;
