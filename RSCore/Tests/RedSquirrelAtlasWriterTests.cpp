@@ -69,8 +69,32 @@ TEST(RedSquirrelAtlasWriter, LongTextsAreCutAndUnknownIdsDropped)
 	const std::map<std::string, std::string> texts = ParseAtlasWriting("[part:src] " + longText + "\n[made:up] nothing\n[overview]\n\n", slots);
 	ASSERT_EQ(texts.size(), 1u);   // the empty overview is dropped, the made-up id too
 	const std::string& cut = texts.at("part:src");
-	EXPECT_EQ(cut.substr(cut.size() - 3), "...");
+	EXPECT_EQ(cut.substr(cut.size() - 3), "\xE2\x80\xA6");
 	EXPECT_LT(cut.size(), longText.size());
+}
+
+TEST(RedSquirrelAtlasWriter, OneVeryLongWordIsCutToItsSlotToo)
+{
+	const std::vector<AtlasSlot> slots = AtlasRepositorySlots(Overview());
+	const std::string oneWord(120000, 'x');
+	const std::map<std::string, std::string> texts = ParseAtlasWriting("[part:src] " + oneWord + "\n[overview] " + oneWord + "\n", slots);
+	ASSERT_EQ(texts.size(), 2u);
+	const std::string& small = texts.at("part:src");   // a small slot: 18 words
+	EXPECT_LE(small.size(), 18u * 12u + 3u);
+	EXPECT_EQ(small.substr(small.size() - 3), "\xE2\x80\xA6");
+	EXPECT_LE(texts.at("overview").size(), 90u * 12u + 3u);
+
+	// A multi-byte character is never split by the cut.
+	std::string accents;
+	for (int index = 0; index < 400; ++index)
+		accents += "\xC3\xA4";
+	const std::string accented = ParseAtlasWriting("[part:src] " + accents + "\n", slots).at("part:src");
+	ASSERT_GE(accented.size(), 3u);
+	EXPECT_EQ(accented.substr(accented.size() - 3), "\xE2\x80\xA6");
+	EXPECT_EQ((accented.size() - 3) % 2, 0u);
+
+	// A short text stays as written, without a mark.
+	EXPECT_EQ(ParseAtlasWriting("[part:src] Short text.\n", slots).at("part:src"), "Short text.");
 }
 
 TEST(RedSquirrelAtlasWriter, TheStoreKeepsTextsAndTheAnswerToTheQuestion)

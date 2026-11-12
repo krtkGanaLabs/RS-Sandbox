@@ -52,22 +52,41 @@ namespace redsquirrel
 			return facts;
 		}
 
-		// Cuts a text to at most the size's words, at a word, ending in "...".
+		// Cuts a text to its slot: at most the size's words, and at most 12 characters per word of the limit (one very long word
+		// has no space to cut at). The cut ends in "…" and never splits a UTF-8 character.
 		std::string Capped(const std::string& text, AtlasSlotSize size)
 		{
 			const int limit = AtlasSlotWords(size);
+			const std::size_t maxChars = static_cast<std::size_t>(limit) * 12;
 			std::istringstream words(text);
 			std::string word;
 			std::string kept;
 			int count = 0;
+			bool cut = false;
 			while (words >> word)
 			{
 				if (count == limit)
-					return (kept + "...");
+				{
+					cut = true;
+					break;
+				}
 				kept += (count == 0 ? "" : " ") + word;
 				++count;
+				if (kept.size() > maxChars)
+				{
+					cut = true;
+					break;
+				}
 			}
-			return kept;
+			if (kept.size() > maxChars)
+			{
+				std::size_t end = maxChars;
+				while (end > 0 && (static_cast<unsigned char>(kept[end]) & 0xC0) == 0x80)
+					--end;   // back to the start of a character
+				const std::size_t space = kept.rfind(' ', end);
+				kept.resize(space != std::string::npos && space > end / 2 ? space : end);
+			}
+			return (cut ? kept + "\xE2\x80\xA6" : kept);
 		}
 	}
 
