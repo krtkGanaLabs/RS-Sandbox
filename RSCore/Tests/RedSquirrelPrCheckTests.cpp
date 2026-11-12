@@ -278,6 +278,29 @@ TEST(PrCheck, TheBaseIsTheUpstreamOriginHeadOrAMainBranch)
 	std::filesystem::remove_all(clone);
 }
 
+TEST(PrCheck, WithoutARemoteTheBaseIsALocalMainMasterOrDevelop)
+{
+	for (const std::string& mainName : { std::string("main"), std::string("master"), std::string("develop") })
+	{
+		const std::filesystem::path repo = TestRepo();
+		Git(repo, { "init", "-q", "-b", mainName });
+		Git(repo, { "config", "user.name", "Example" });
+		Git(repo, { "config", "user.email", "example@example.invalid" });
+		std::ofstream(repo / "src" / "a.cpp", std::ios::binary) << "int a = 1;\n";
+		Git(repo, { "add", "." });
+		Git(repo, { "commit", "-q", "-m", "chore(repo): start" });
+		Git(repo, { "checkout", "-q", "-b", "feature/x" });
+		std::ofstream(repo / "src" / "a.cpp", std::ios::binary | std::ios::app) << "int b = 2;\n";
+		Git(repo, { "commit", "-q", "-am", "feat(a): add b" });
+		const std::vector<BaseCandidate> bases = FindBaseCandidates(repo);
+		ASSERT_EQ(bases.size(), 1u);
+		EXPECT_EQ(bases[0].name, mainName);
+		EXPECT_EQ(PickBase(bases), mainName);
+		EXPECT_EQ(ReadGitRange(repo, "").base, mainName);
+		std::filesystem::remove_all(repo);
+	}
+}
+
 TEST(PrCheck, TheCommandLineTakesDashC)
 {
 	const CliOptions options = ParseCommandLine({ "-C", "/work/example", "prcheck", "main..HEAD" });

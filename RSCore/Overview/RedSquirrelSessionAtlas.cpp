@@ -72,7 +72,7 @@ namespace redsquirrel
 
 		std::string DefaultBase(const std::filesystem::path& root)
 		{
-			for (const char* candidate : { "main", "master", "origin/main", "origin/master" })
+			for (const char* candidate : { "main", "master", "origin/main", "origin/master", "develop", "origin/develop" })
 				if (Git(root, { "rev-parse", "--verify", "--quiet", candidate }).ok)
 					return candidate;
 			return std::string();

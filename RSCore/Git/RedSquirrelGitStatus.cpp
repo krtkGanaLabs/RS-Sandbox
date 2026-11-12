@@ -133,7 +133,7 @@ namespace redsquirrel
 		if (snapshot.branch == "HEAD")
 			snapshot.branch = Trimmed(Git(root, { "rev-parse", "--short", "HEAD" }).text);
 
-		for (const char* candidate : { "main", "master", "origin/main", "origin/master" })
+		for (const char* candidate : { "main", "master", "origin/main", "origin/master", "develop", "origin/develop" })
 			if (Git(root, { "rev-parse", "--verify", "--quiet", candidate }).ok)
 			{
 				snapshot.base = candidate;

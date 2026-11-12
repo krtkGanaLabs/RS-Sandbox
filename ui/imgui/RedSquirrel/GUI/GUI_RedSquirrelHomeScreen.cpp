@@ -106,7 +106,7 @@ namespace redsquirrel
 			changes.error = "This folder is not a git clone.";
 			return changes;
 		}
-		for (const char* candidate : { "origin/HEAD", "origin/main", "origin/master", "main", "master" })
+		for (const char* candidate : { "origin/HEAD", "origin/main", "origin/master", "main", "master", "develop" })
 		{
 			const ProcessResult found = RunProcess("git", { "-c", "core.pager=", "rev-parse", "--verify", "--quiet", std::string(candidate) + "^{commit}" },
 				root, {}, std::chrono::seconds(20));
@@ -119,7 +119,7 @@ namespace redsquirrel
 		}
 		if (changes.base.empty())
 		{
-			changes.error = "No base branch found (origin/main, origin/master, main or master).";
+			changes.error = "No base branch found (origin/main, origin/master, main, master or develop).";
 			return changes;
 		}
 		if (seenHash.empty())
