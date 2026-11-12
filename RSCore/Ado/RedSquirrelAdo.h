@@ -121,6 +121,7 @@ namespace redsquirrel::ado
 		std::string acceptanceMarkdown;
 		std::string boardColumn;   // empty when the item is on no board
 		std::string iterationPath;
+		std::string tags;          // System.Tags as Azure DevOps sends it: "ToDescribe; Motion"
 		std::string changedDate;
 		int priority = 0;
 		int parent = 0;

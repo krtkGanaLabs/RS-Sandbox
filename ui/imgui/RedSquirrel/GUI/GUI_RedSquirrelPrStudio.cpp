@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
@@ -249,8 +250,15 @@ namespace redsquirrel
 		shownPr = prId;
 		if (!flowsLoaded)
 			LoadFlows();
-		DrawFlowPicker(theme);
-		DrawPresetPicker(theme);
+		BeginCardColumns(theme, "##packetTop");
+		NextCardCell();
+		const bool flowCard = BeginSectionCard(theme, "##packetFlow", "Packet flow",
+			{ HeaderChip{ depth == 1 ? "Full depth" : "Small depth", ChipState::Info } });
+		if (flowCard)
+		{
+			DrawFlowPicker(theme);
+			DrawPresetPicker(theme);
+		}
 		const PrFlow& picked = flows[static_cast<std::size_t>(flowIndex)];
 		if (editFor != picked.name)
 		{
@@ -258,11 +266,20 @@ namespace redsquirrel
 			editFor = picked.name;
 			requestedKey.clear();
 		}
-		DrawGuidelineTags(theme);
+		if (flowCard)
+		{
+			GroupSeparator(theme);
+			DrawGuidelineTags(theme);
+		}
+		EndSectionCard();
 		Request(branch, prId);
-		ImGui::Spacing();
+		NextCardCell();
+		if (packet.is_object())
+			DrawDeliver(theme, branch, prId);   // beside the flow, above the cards, so it stays in reach
+		EndCardColumns();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		if (waiting)
-			TextDisabledWrapped(ICON_FA_SPINNER "  Gathering context: the diff, both sides of each changed function, callers, callees...");
+			EmptyState(theme, ICON_FA_SPINNER, "Gathering context: the diff, both sides of each changed function, callers, callees...");
 		if (waiting && std::chrono::steady_clock::now() - waitingSince > std::chrono::seconds(30))
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "This is a big change and takes longer; the page stays usable and shows what was read if the time runs out.");
 		if (!error.empty())
@@ -272,8 +289,6 @@ namespace redsquirrel
 				packet.value("filesRead", 0), packet.value("filesTotal", 0));
 		if (!packet.is_object())
 			return;
-		DrawDeliver(theme, branch, prId);   // above the cards, so it stays in reach
-		ImGui::Spacing();
 		DrawCards(theme);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 	}
@@ -297,9 +312,7 @@ namespace redsquirrel
 		if (!root.empty() && guideWatch.Changed(root))
 			guideRules = LoadRules(root, UserDataFolder());
 		const std::vector<std::string> tags = GuidelineTags(guideRules);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Guideline tags");
-		ImGui::SameLine();
+		KeyLabel(theme, "Guideline tags");
 		if (tags.empty())
 		{
 			ImGui::AlignTextToFramePadding();
@@ -310,7 +323,7 @@ namespace redsquirrel
 		for (const std::string& tag : tags)
 		{
 			const bool on = std::find(picked.begin(), picked.end(), tag) != picked.end();
-			if (ChipButton(theme, ((on ? ICON_FA_CHECK "  " : "") + tag + "##guidelineTag").c_str()))
+			if (SecondaryButton(theme, ((on ? ICON_FA_CHECK "  " : "") + tag + "##guidelineTag").c_str()))
 			{
 				if (on)
 					picked.erase(std::remove(picked.begin(), picked.end(), tag), picked.end());
@@ -385,9 +398,7 @@ namespace redsquirrel
 			return ((left.section == "PR" ? 0 : 1) < (right.section == "PR" ? 0 : 1));
 		});
 		const auto picked = std::find_if(ready.begin(), ready.end(), [&](const PresetEntry& entry) { return (entry.id == presetPicked); });
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Presets");
-		ImGui::SameLine();
+		KeyLabel(theme, "Presets");
 		ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
 		if (ImGui::BeginCombo("##prPreset", picked != ready.end() ? picked->name.c_str() : "Pick a beta preset"))
 		{
@@ -410,7 +421,7 @@ namespace redsquirrel
 		if (picked != ready.end() && openPreset)
 		{
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in Flows##prPresetOpen"))
+			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in Flows##prPresetOpen"))
 				openPreset(picked->id);
 		}
 	}
@@ -423,18 +434,15 @@ namespace redsquirrel
 		std::vector<const char*> labels;
 		for (const std::string& name : names)
 			labels.push_back(name.c_str());
-		SectionTitle(theme, "Flow");
+		KeyLabel(theme, "Flow");
 		SegmentedControl(theme, "##prFlow", labels.data(), static_cast<int>(labels.size()), &flowIndex);
-		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Depth");
-		ImGui::SameLine();
+		KeyLabel(theme, "Depth");
 		static const char* const depths[] = { "Small", "Full" };
 		int pickedDepth = depth;
 		if (SegmentedControl(theme, "##prDepth", depths, 2, &pickedDepth, theme.metrics.Scaled(180.0f)))
 			SetDepth(pickedDepth == 1);
-		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
-		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export flow"))
+		KeyLabel(theme, "Flow file");
+		if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export flow"))
 		{
 			std::string problem;
 			if (SavePrFlow(root, edit.name.empty() ? flows[static_cast<std::size_t>(flowIndex)] : edit, problem))
@@ -450,14 +458,14 @@ namespace redsquirrel
 				notice = problem;
 		}
 		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import flow"))
+		if (SecondaryButton(theme, ICON_FA_FILE_IMPORT "  Import flow"))
 			importOpen = !importOpen;
 		if (importOpen)
 		{
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(420.0f));
 			ImGui::InputTextWithHint("##importFlowPath", "Path of a flow .xml file", importPath.data(), importPath.capacity() + 1, ImGuiInputTextFlags_CallbackResize, Resize, &importPath);
 			ImGui::SameLine();
-			if (ChipButton(theme, "Import##flowfile"))
+			if (SecondaryButton(theme, "Import##flowfile"))
 			{
 				std::string problem;
 				const std::string text = ReadAll(FromUtf8(importPath));
@@ -483,30 +491,48 @@ namespace redsquirrel
 	void GUI_RedSquirrelPrStudio::DrawCards(const RedSquirrelTheme& theme)
 	{
 		const Json cards = packet.value("cards", Json::array());
+		int switchedOn = 0;
 		for (const Json& entry : cards)
+			switchedOn += cardOn[entry.value("id", std::string())] ? 1 : 0;
+		// One tidy list: switch and title at the left, the token count in a fixed column, Show/Hide at the right edge.
+		if (BeginSectionCard(theme, "##packetCards", "Cards",
+			{ HeaderChip{ std::to_string(switchedOn) + " of " + std::to_string(cards.size()) + " on", ChipState::Info } }))
 		{
-			const std::string id = entry.value("id", std::string());
-			ImGui::PushID(id.c_str());
-			if (BeginFlatCard(theme, "##card"))
+			const float buttonWidth = ImGui::CalcTextSize("Show").x + theme.metrics.Scaled(24.0f);
+			bool first = true;
+			for (const Json& entry : cards)
 			{
+				const std::string id = entry.value("id", std::string());
+				ImGui::PushID(id.c_str());
+				if (!first)
+					GroupSeparator(theme, true);
+				first = false;
 				bool on = cardOn[id];
 				if (ImGui::Checkbox((entry.value("title", std::string()) + "##on").c_str(), &on))
 					cardOn[id] = on;
 				const int cardTokens = id == "header" ? EstimateTokens(edit.header) : id == "extra" ? EstimateTokens(edit.extra) : entry.value("tokens", 0);
-				ImGui::SameLine(ImGui::GetContentRegionMax().x - theme.metrics.Scaled(190.0f));
-				ImGui::TextDisabled("%s tokens", Grouped(cardTokens).c_str());
+				const float rowRight = ImGui::GetWindowContentRegionMax().x;
+				const std::string count = Grouped(cardTokens) + " tokens";
 				ImGui::SameLine();
+				ImGui::SetCursorPosX(rowRight - buttonWidth - theme.metrics.Space(2) - ImGui::CalcTextSize(count.c_str()).x);
+				ImGui::AlignTextToFramePadding();
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(on ? Token::TextSecondary : Token::TextMuted)));
+				ImGui::TextUnformatted(count.c_str());
+				ImGui::PopStyleColor();
+				ImGui::SameLine();
+				ImGui::SetCursorPosX(rowRight - buttonWidth);
 				bool& open = cardOpen[id];
-				if (ChipButton(theme, open ? "Hide##card" : "Show##card"))
+				if (SecondaryButton(theme, open ? "Hide##card" : "Show##card"))
 					open = !open;
 				if (open)
 				{
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 					if (id == "header")
 						TextBox("##editHeader", edit.header, ImGui::GetTextLineHeight() * 3.4f);
 					else if (id == "extra")
 					{
 						TextBox("##editExtra", edit.extra, ImGui::GetTextLineHeight() * 3.4f);
-						ImGui::TextDisabled("Footer prompt, always last");
+						SectionLabel(theme, "Footer prompt, always last");
 						TextBox("##editFooter", edit.footer, ImGui::GetTextLineHeight() * 3.4f);
 					}
 					else
@@ -519,40 +545,42 @@ namespace redsquirrel
 						ImGui::EndChild();
 					}
 				}
+				ImGui::PopID();
 			}
-			EndFlatCard();
-			ImGui::PopID();
 		}
+		EndSectionCard();
 		// The table of contents and what the budget cut, from the packet's own data.
 		const int cut = static_cast<int>(packet.value("notIncluded", Json::array()).size());
 		const int items = static_cast<int>(packet.value("contents", Json::array()).size());
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		TextDisabledWrapped("Gather Context: %d items with path:line, %d left out for the token budget, %d name-only hits.", items, cut,
 			static_cast<int>(packet.value("nameOnly", Json::array()).size()));
 	}
 
 	void GUI_RedSquirrelPrStudio::DrawDeliver(const RedSquirrelTheme& theme, const std::string& branch, int prId)
 	{
-		if (BeginFlatCard(theme, "##deliver"))
+		if (BeginSectionCard(theme, "##deliver", "Deliver", { HeaderChip{ "about " + Grouped(TokensNow()) + " tokens", ChipState::Info } }))
 		{
-			SectionTitle(theme, "Deliver");
 			const int tokens = TokensNow();
 			ThinProgress(theme, static_cast<float>(tokens) / static_cast<float>(kWindowTokens),
 				("about " + Grouped(tokens) + " tokens of " + Grouped(kWindowTokens)).c_str());
 			ImGui::Spacing();
 			TextDisabledWrapped("All four carry the same text: the cards that are switched on, between the prompts.");
-			if (ChipButton(theme, ICON_FA_PLUG "  MCP"))
+			if (SecondaryButton(theme, ICON_FA_PLUG "  MCP"))
 				DeliverNow("mcp");
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_FILE_CODE "  Prompt file"))
+			if (SecondaryButton(theme, ICON_FA_FILE_CODE "  Prompt file"))
 				DeliverNow("prompt_file");
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_FILE_LINES "  Context file"))
+			if (SecondaryButton(theme, ICON_FA_FILE_LINES "  Context file"))
 				DeliverNow("context_file");
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_CLIPBOARD "  Clipboard"))
+			if (SecondaryButton(theme, ICON_FA_CLIPBOARD "  Clipboard"))
 				DeliverNow("clipboard");
 			const std::string id = packet.value("id", PacketId(prId, branch));
-			ImGui::TextDisabled("Prompt file: %s   ·   Context file: %s", PromptFileRelPath(id).c_str(), ContextFileRelPath(id).c_str());
+			GroupSeparator(theme);
+			KeyValue(theme, "Prompt path", PromptFileRelPath(id), codeFont);
+			KeyValue(theme, "Context path", ContextFileRelPath(id), codeFont);
 			if (showMcp)
 			{
 				const Json args = { { "branch", branch }, { "flow", edit.name }, { "depth", depth == 1 ? "full" : "small" } };
@@ -561,7 +589,7 @@ namespace redsquirrel
 				TextDisabledWrapped("Ask your agent (Copilot agent mode, Claude) to call this tool of the RedSquirrel MCP server:");
 				ImGui::TextUnformatted("Tool: pr_context");
 				ImGui::TextUnformatted(("Args: " + args.dump()).c_str());
-				if (ChipButton(theme, ICON_FA_COPY "  Copy tool call"))
+				if (SecondaryButton(theme, ICON_FA_COPY "  Copy tool call"))
 				{
 					ImGui::SetClipboardText(call.c_str());
 					notice = "Copied the tool call.";
@@ -571,6 +599,6 @@ namespace redsquirrel
 			if (!notice.empty() && notice.rfind("Saved", 0) != 0 && notice.rfind("Imported", 0) != 0 && notice.rfind("Not a", 0) != 0)
 				TextDisabledWrapped("%s", notice.c_str());
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 }

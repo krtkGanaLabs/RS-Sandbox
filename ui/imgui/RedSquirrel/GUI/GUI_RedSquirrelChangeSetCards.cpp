@@ -4,6 +4,7 @@
 
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "imgui.h"
@@ -180,18 +181,17 @@ namespace redsquirrel
 
 	void DrawWindowsCheck(const RedSquirrelTheme& theme, const Json& run)
 	{
-		if (BeginFlatCard(theme, "##windowsCheck"))
+		const std::string status = run.is_object() ? run.value("status", "") : std::string();
+		if (BeginSectionCard(theme, "##windowsCheck", "Windows check",
+			{ !run.is_object() ? HeaderChip{ "Not run", ChipState::Neutral }
+				: HeaderChip{ status, status == "passed" ? ChipState::Ok : status == "failed" ? ChipState::Bad : ChipState::Warn } }))
 		{
-			ImGui::TextUnformatted(ICON_FA_DESKTOP "  Windows check");
 			if (!run.is_object())
 			{
-				TextDisabledWrapped("Not run for this commit. rstest run windows-check on the Windows PC fills it.");
-				EndFlatCard();
+				EmptyState(theme, ICON_FA_DESKTOP, "Not run for this commit. rstest run windows-check on the Windows PC fills it.");
+				EndSectionCard();
 				return;
 			}
-			const std::string status = run.value("status", "");
-			ImGui::SameLine();
-			StatusChip(theme, status.c_str(), status == "passed" ? Token::Success : status == "failed" ? Token::Error : Token::Warning);
 			int passed = 0;
 			int failed = 0;
 			int skipped = 0;
@@ -213,9 +213,9 @@ namespace redsquirrel
 					TextDisabledWrapped("%s", failure.c_str());
 			}
 			if (const std::string folder = run.value("folder", ""); !folder.empty())
-				TextDisabledWrapped("Report: %s", folder.c_str());
+				KeyValue(theme, "Report", folder, nullptr);
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void DrawTestsToRun(const RedSquirrelTheme& theme, const Json& changeSet, ImFont* codeFont, const OpenSymbol& openName)
@@ -225,12 +225,11 @@ namespace redsquirrel
 			return;
 		}
 		const Json& tests = ArrayOf(changeSet, "tests");
-		if (BeginFlatCard(theme, "##testsToRun"))
+		if (BeginSectionCard(theme, "##testsToRun", "Tests to run", { HeaderChip{ std::to_string(tests.size()), tests.empty() ? ChipState::Warn : ChipState::Info } }))
 		{
-			ImGui::TextUnformatted(ICON_FA_FLASK "  Tests to run");
 			if (tests.empty())
 			{
-				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "No test reaches the changed symbols through the index.");
+				EmptyState(theme, ICON_FA_FLASK, "No test reaches the changed symbols through the index.");
 			}
 			for (std::size_t index = 0; index < tests.size(); ++index)
 			{
@@ -251,6 +250,6 @@ namespace redsquirrel
 			}
 			TextDisabledWrapped("Tests at the top of the callers' paths, from the index of the checked-out tree.");
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 }

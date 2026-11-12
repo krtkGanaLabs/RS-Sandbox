@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelAdoWidgets.h"
 
 #include <algorithm>
+#include <cctype>
 #include <functional>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -365,6 +366,16 @@ namespace redsquirrel
 		ImGui::PopID();
 	}
 
+	static bool OnHold(const WorkItem& workItem)
+	{
+		std::string lower = workItem.tags;
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+		for (const char* tag : { "todescribe", "toreview", "todiscuss" })
+			if (lower.find(tag) != std::string::npos)
+				return true;
+		return false;
+	}
+
 	bool DrawWorkItemCard(const RedSquirrelTheme& theme, const WorkItem& workItem, float width, int activePullRequest, bool mine)
 	{
 		ImGui::PushID(workItem.id);
@@ -389,6 +400,17 @@ namespace redsquirrel
 		// Line 1: type and id, the PR badge on the right.
 		const std::string head = workItem.type + " " + std::to_string(workItem.id);
 		drawList->AddText(ImVec2(left, at.y + pad), ToU32(theme.Get(WorkItemTone(workItem.type))), head.c_str());
+		if (OnHold(workItem))
+		{
+			// ToDescribe, ToReview and ToDiscuss mean the story waits for people: a warn chip after the type and id.
+			const char* hold = "On hold";
+			const ImVec2 size = ImGui::CalcTextSize(hold);
+			const ImVec2 min(left + ImGui::CalcTextSize(head.c_str()).x + theme.metrics.Scaled(8.0f), at.y + pad - theme.metrics.Scaled(2.0f));
+			const ImVec2 max(min.x + size.x + theme.metrics.Scaled(20.0f), min.y + size.y + theme.metrics.Scaled(4.0f));
+			drawList->AddRectFilled(min, max, ToU32(Mix(ground, theme.Get(Token::Warning), 0.25f)), (max.y - min.y) * 0.5f);
+			drawList->AddCircleFilled(ImVec2(min.x + theme.metrics.Scaled(8.0f), (min.y + max.y) * 0.5f), theme.metrics.Scaled(3.0f), ToU32(theme.Get(Token::Warning)));
+			drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(14.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::Warning)), hold);
+		}
 		if (activePullRequest > 0)
 		{
 			const std::string badge = ICON_FA_CODE_PULL_REQUEST " " + std::to_string(activePullRequest);

@@ -581,6 +581,7 @@ namespace redsquirrel::ado
 			workItem.acceptanceMarkdown = HtmlToMarkdown(Text(fields, "Microsoft.VSTS.Common.AcceptanceCriteria"));
 			workItem.boardColumn = Text(fields, "System.BoardColumn");
 			workItem.iterationPath = Text(fields, "System.IterationPath");
+			workItem.tags = Text(fields, "System.Tags");
 			workItem.changedDate = Text(fields, "System.ChangedDate");
 			workItem.priority = Number(fields, "Microsoft.VSTS.Common.Priority");
 			workItem.parent = Number(fields, "System.Parent");

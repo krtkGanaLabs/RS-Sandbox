@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "GUI_RedSquirrelAdoWidgets.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
@@ -217,18 +218,17 @@ namespace redsquirrel
 			};
 			return (waitsForMe(left) && !waitsForMe(right));
 		});
-		if (BeginFlatCard(theme, "##prLanes"))
+		if (BeginSectionCard(theme, "##prLanes", "Pull requests",
+			{ HeaderChip{ demo ? std::string("recorded demo") : AgeText(snapshot->fetchedAt, NowSeconds()), demo ? ChipState::Info : ChipState::Ok } }))
 		{
-			SectionTitle(theme, ICON_FA_CODE_PULL_REQUEST "  Pull requests");
-			TextDisabledWrapped("%s · %s", me.empty() ? "Azure DevOps" : ("as " + me).c_str(),
-				demo ? "recorded demo" : AgeText(snapshot->fetchedAt, NowSeconds()).c_str());
+			TextDisabledWrapped("%s", me.empty() ? "Azure DevOps" : ("as " + me).c_str());
 			group("Yours", yours, false);
 			group("Team", team, false);
 			group("Completed lately", completed, true);
 			if (yours.empty() && team.empty())
-				TextDisabledWrapped("No active pull requests.");
+				EmptyState(theme, ICON_FA_CODE_PULL_REQUEST, "No active pull requests.");
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	std::string GUI_RedSquirrelAdoViews::StoryLabel(const std::string& branch, std::size_t maxTitle)
@@ -364,14 +364,13 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAdoViews::DrawStory(const RedSquirrelTheme& theme, const AdoSnapshot& snapshot, const WorkItem& workItem)
 	{
-		if (ChipButton(theme, ICON_FA_ARROW_LEFT "  Board##backToBoard"))
+		if (SecondaryButton(theme, ICON_FA_ARROW_LEFT "  Board##backToBoard"))
 		{
 			openedItem = 0;
 			return;
 		}
-		ImGui::Spacing();
-		TextColoredWrapped(ToVec4(theme.Get(WorkItemTone(workItem.type))), "%s %d", workItem.type.c_str(), workItem.id);
-		TitleText(theme, workItem.title.c_str());
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		PageHeader(theme, ICON_FA_LIST_CHECK, workItem.title.c_str(), (workItem.type + " " + std::to_string(workItem.id)).c_str());
 		// The state, who has it, priority and iteration: one row on the control's middle.
 		DrawNodePill(theme, workItem.state + "##state", workItem.state == "Closed" || workItem.state == "Done" ? Token::Success : Token::Info);
 		ImGui::SameLine(0.0f, theme.metrics.Space(3));
@@ -381,7 +380,7 @@ namespace redsquirrel
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s%s%s", workItem.assignedTo.empty() ? "Unassigned" : workItem.assignedTo.c_str(),
 			workItem.priority > 0 ? ("  ·  priority " + std::to_string(workItem.priority)).c_str() : "",
 			workItem.iterationPath.empty() ? "" : ("  ·  " + workItem.iterationPath).c_str());
-		ImGui::Spacing();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
 		const StoryLinks links = LinksOf(snapshot, workItem);
 		const float room = ImGui::GetContentRegionAvail().x;
@@ -390,33 +389,30 @@ namespace redsquirrel
 		const float mainWidth = twoColumns ? (room - gap) * 0.64f : room;
 		if (ImGui::BeginChild("##storyMain", ImVec2(mainWidth, 0.0f), ImGuiChildFlags_AutoResizeY))
 		{
-			if (BeginFlatCard(theme, "##description"))
+			if (BeginSectionCard(theme, "##description", "Description"))
 			{
-				SectionTitle(theme, "Description");
 				if (workItem.descriptionMarkdown.empty())
 					TextDisabledWrapped("No description.");
 				else
 					DrawMarkdown(theme, Parsed(workItem.descriptionMarkdown), ImGui::GetContentRegionAvail().x, codeFont);
 			}
-			EndFlatCard();
-			if (BeginFlatCard(theme, "##acceptance"))
+			EndSectionCard();
+			if (BeginSectionCard(theme, "##acceptance", "Acceptance criteria"))
 			{
-				SectionTitle(theme, "Acceptance criteria");
 				if (workItem.acceptanceMarkdown.empty())
 					TextDisabledWrapped("None written.");
 				else
 					DrawMarkdown(theme, Parsed(workItem.acceptanceMarkdown), ImGui::GetContentRegionAvail().x, codeFont);
 			}
-			EndFlatCard();
+			EndSectionCard();
 		}
 		ImGui::EndChild();
 		if (twoColumns)
 			ImGui::SameLine(0.0f, gap);
 		if (ImGui::BeginChild("##storySide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY))
 		{
-			if (BeginFlatCard(theme, "##links"))
+			if (BeginSectionCard(theme, "##links", "Development"))
 			{
-				SectionTitle(theme, "Development");
 				for (const int pullRequestId : links.activePullRequests)
 				{
 					const MergeView* view = snapshot.FindPullRequest(pullRequestId);
@@ -447,10 +443,9 @@ namespace redsquirrel
 				if (links.activePullRequests.empty() && links.completedPullRequests.empty())
 					TextDisabledWrapped("No pull request is linked.");
 			}
-			EndFlatCard();
-			if (BeginFlatCard(theme, "##parent"))
+			EndSectionCard();
+			if (BeginSectionCard(theme, "##parent", "Parent"))
 			{
-				SectionTitle(theme, "Parent");
 				if (links.parent != nullptr)
 				{
 					if (DrawWorkItemCard(theme, *links.parent, ImGui::GetContentRegionAvail().x))
@@ -461,7 +456,7 @@ namespace redsquirrel
 				else
 					TextDisabledWrapped("None.");
 			}
-			EndFlatCard();
+			EndSectionCard();
 		}
 		ImGui::EndChild();
 	}
@@ -519,10 +514,10 @@ namespace redsquirrel
 		const float gap = theme.metrics.Scaled(12.0f);
 		if (ImGui::BeginChild("##adoConversation", ImVec2(twoColumns ? (room - gap) * 0.62f : 0.0f, 0.0f), ImGuiChildFlags_AutoResizeY))
 		{
-			if (!pullRequest.description.empty() && BeginFlatCard(theme, "##prDescription"))
+			if (!pullRequest.description.empty() && BeginSectionCard(theme, "##prDescription", "Description"))
 				DrawMarkdown(theme, Parsed(pullRequest.description), ImGui::GetContentRegionAvail().x, codeFont);
 			if (!pullRequest.description.empty())
-				EndFlatCard();
+				EndSectionCard();
 			if (storyCheck)
 			{   // the branch against its story, before the conversation: what is still missing is the first question at merge
 				StoryCheckLinks links{ openSymbol, [this](const std::string& relPath) { if (openFile) openFile(relPath, 1); } };
@@ -567,15 +562,13 @@ namespace redsquirrel
 			ImGui::SameLine(0.0f, gap);
 		if (ImGui::BeginChild("##adoSide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY))
 		{
-			if (BeginFlatCard(theme, "##reviewers"))
+			if (BeginSectionCard(theme, "##reviewers", "Reviewers"))
 			{
-				SectionTitle(theme, "Reviewers");
 				DrawReviewers(theme, pullRequest);
 			}
-			EndFlatCard();
-			if (BeginFlatCard(theme, "##policies"))
+			EndSectionCard();
+			if (BeginSectionCard(theme, "##policies", "Checks"))
 			{
-				SectionTitle(theme, "Checks");
 				for (const ReadinessItem& item : view->readiness)
 					if (std::none_of(view->policies.begin(), view->policies.end(), [&item](const Policy& policy) { return policy.name == item.label; }))
 						DrawReadinessRow(theme, item.state, item.label, item.detail);   // the policies get their own rows below
@@ -584,17 +577,16 @@ namespace redsquirrel
 				if (view->policies.empty())
 					TextDisabledWrapped("No branch policies.");
 			}
-			EndFlatCard();
-			if (BeginFlatCard(theme, "##workItems"))
+			EndSectionCard();
+			if (BeginSectionCard(theme, "##workItems", "Work items"))
 			{
-				SectionTitle(theme, "Work items");
 				for (const WorkItem& workItem : view->workItems)
 					if (DrawWorkItemCard(theme, workItem, ImGui::GetContentRegionAvail().x))
 						openedItem = workItem.id;
 				if (view->workItems.empty())
 					TextDisabledWrapped("No work item is linked.");
 			}
-			EndFlatCard();
+			EndSectionCard();
 		}
 		ImGui::EndChild();
 		if (scrollToStoryCheck && storyCheckTop > 0.0f)
@@ -607,6 +599,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelAdoViews::DrawBoard(const RedSquirrelTheme& theme)
 	{
 		const std::shared_ptr<const AdoSnapshot> snapshot = Current();
+		if (openedItem == 0)
+			PageHeader(theme, ICON_FA_TABLE_LIST, "Board", "The team's stories by column, with the pull request each one has. Stories tagged ToDescribe, ToReview or ToDiscuss are on hold.");
 		if (!DrawHeader(theme, snapshot ? *snapshot : AdoSnapshot{}) || !snapshot)
 			return;
 		if (openedItem != 0)
@@ -618,7 +612,7 @@ namespace redsquirrel
 			}
 			openedItem = 0;
 		}
-
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		Switch(theme, "##mine", &mineOnly);
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
@@ -629,7 +623,7 @@ namespace redsquirrel
 		const std::vector<BoardColumn> columns = BoardColumns(*snapshot, mineOnly);
 		if (columns.empty())
 		{
-			TextDisabledWrapped("The board is empty.");
+			EmptyState(theme, ICON_FA_TABLE_LIST, "The board is empty.");
 			return;
 		}
 		// Columns side by side, as wide as the panel allows; below 180 px each they wrap to a new row (no sideways scrolling).

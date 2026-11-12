@@ -12,6 +12,7 @@
 
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
@@ -486,12 +487,14 @@ namespace redsquirrel
 		const bool busy = Running();
 
 		// The bar: run, the level, the scope, then what the person did (undo, redo, reset hidden) and the copy.
+		BeginSectionCard(theme, "##prChecksBar", "Static checks",
+			{ state.ran ? HeaderChip{ "Ran " + state.when, ChipState::Ok } : HeaderChip{ "Not run yet", ChipState::Neutral } });
 		if (busy && runningFor == branch)
 			TextDisabledWrapped(ICON_FA_SPINNER "  Running the checks on the changed files...");
 		else
 		{
 			ImGui::BeginDisabled(busy || root.empty());
-			if (ChipButton(theme, state.ran ? ICON_FA_ROTATE_RIGHT "  Re-run checks" : ICON_FA_PLAY "  Run checks"))
+			if (PrimaryButton(theme, state.ran ? ICON_FA_ROTATE_RIGHT "  Re-run checks" : ICON_FA_PLAY "  Run checks"))
 				Perform("run", {}, branch, report);
 			ImGui::EndDisabled();
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -513,12 +516,12 @@ namespace redsquirrel
 				ImGui::SetTooltip("Only findings the saved baseline does not have: %s", state.baselineSummary.c_str());
 		}
 
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		if (!state.ran)
 		{
-			ImGui::Spacing();
-			TextDisabledWrapped("Run checks reads the %zu changed files of %s from the working copy and keeps the findings on the lines the branch "
-				"changed. Hide what you do not want to see, Accept what you will fix; the copy for Copilot or Claude takes what is left.",
-				report.value("files", Json::array()).size(), branch.c_str());
+			EmptyState(theme, ICON_FA_LIST_CHECK, "Run checks reads the changed files of this branch from the working copy and keeps the findings on the lines the branch "
+				"changed. Hide what you do not want to see, Accept what you will fix; the copy for Copilot or Claude takes what is left.");
 			return;
 		}
 
@@ -558,18 +561,21 @@ namespace redsquirrel
 			accepted += state.marks.accepted.count(found->key) != 0;
 		}
 
+		BeginSectionCard(theme, "##prChecksFindings", onlyChanged ? ("Findings on the lines " + branch + " changed").c_str() : ("Findings in the files " + branch + " changed").c_str(),
+			{ HeaderChip{ std::to_string(rows.size()) + " to look at", rows.empty() ? ChipState::Ok : ChipState::Warn },
+			  HeaderChip{ std::to_string(errors) + " error", errors > 0 ? ChipState::Bad : ChipState::Neutral } });
 		ImGui::BeginDisabled(state.undo.empty());
-		if (ChipButton(theme, ICON_FA_ROTATE_LEFT "  Undo"))
+		if (SecondaryButton(theme, ICON_FA_ROTATE_LEFT "  Undo"))
 			Perform("undo", {}, branch, report);
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(state.redo.empty());
-		if (ChipButton(theme, ICON_FA_ROTATE_RIGHT "  Redo"))
+		if (SecondaryButton(theme, ICON_FA_ROTATE_RIGHT "  Redo"))
 			Perform("redo", {}, branch, report);
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(state.marks.hidden.empty());
-		if (ChipButton(theme, (ICON_FA_EYE "  Reset hidden (" + std::to_string(state.marks.hidden.size()) + ")##resetHidden").c_str()))
+		if (SecondaryButton(theme, (ICON_FA_EYE "  Reset hidden (" + std::to_string(state.marks.hidden.size()) + ")##resetHidden").c_str()))
 		{
 			Marks next = state.marks;
 			next.hidden.clear();
@@ -580,7 +586,7 @@ namespace redsquirrel
 		{
 			ImGui::SameLine();
 			ImGui::BeginDisabled(rows.empty());
-			if (ChipButton(theme, ICON_FA_COPY "  Copy to Copilot / Claude##prChecksCopy"))
+			if (SecondaryButton(theme, ICON_FA_COPY "  Copy to Copilot / Claude##prChecksCopy"))
 			{
 				// The accepted findings when some are, else all that are left; between the packet's prompts.
 				std::vector<const Found*> picked;
@@ -595,19 +601,18 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("The accepted findings (or all left when none is accepted) as Markdown, between the header and footer prompts of My PRs.");
 		}
-		ImGui::Spacing();
-		ImGui::TextUnformatted(onlyChanged ? ("Findings on the lines " + branch + " changed").c_str() : ("Findings in the files " + branch + " changed").c_str());
 		TextDisabledWrapped("%d to look at · %d error · %d warning · %d note · %d accepted · %d hidden · %d files, %d changed lines · run %s%s", static_cast<int>(rows.size()),
 			errors, warnings, notes, accepted, hiddenHere, state.files, state.changedLines, state.when.c_str(),
 			onlyChanged && older > 0 ? (" · " + std::to_string(older) + " older findings in these files not shown").c_str() : "");
 		if (!notice.empty() && header != nullptr)
 			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", notice.c_str());
-		ImGui::Spacing();
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		if (state.hygieneRan)
 			DrawHygiene(theme, state, branch);
 		if (rows.empty())
 		{
-			TextDisabledWrapped(state.found.empty() ? "Nothing found in the changed files." : onlyChanged ? "Nothing new on the changed lines at this level."
+			EmptyState(theme, ICON_FA_CHECK, state.found.empty() ? "Nothing found in the changed files." : onlyChanged ? "Nothing new on the changed lines at this level."
 				: "Nothing left at this level.");
 			return;
 		}
@@ -730,19 +735,17 @@ namespace redsquirrel
 	void GUI_RedSquirrelPrChecks::DrawHygiene(const RedSquirrelTheme& theme, const BranchChecks& state, const std::string& branch)
 	{
 		ImGui::PushID("##prHygiene");
-		if (BeginFlatCard(theme, "##prHygieneCard"))
+		int hygieneErrors = 0;
+		for (const StaticFinding& finding : state.hygiene)
+			hygieneErrors += FindingSeverity(finding) == "error" ? 1 : 0;
+		const std::string hygieneWord = hygieneErrors > 0 ? std::to_string(hygieneErrors) + (hygieneErrors == 1 ? " error" : " errors") : state.hygiene.empty() ? "all fine" : "to look at";
+		if (BeginSectionCard(theme, "##prHygieneCard", ("PR hygiene \xC2\xB7 " + std::to_string(state.hygiene.size())).c_str(),
+			{ HeaderChip{ hygieneWord, hygieneErrors > 0 ? ChipState::Bad : state.hygiene.empty() ? ChipState::Ok : ChipState::Warn } }))
 		{
-			int errors = 0;
-			for (const StaticFinding& finding : state.hygiene)
-				errors += FindingSeverity(finding) == "error" ? 1 : 0;
-			ImGui::TextUnformatted(("PR hygiene · " + std::to_string(state.hygiene.size())).c_str());
-			ImGui::SameLine();
-			ImGui::TextColored(ToVec4(theme.Get(errors > 0 ? Token::Error : state.hygiene.empty() ? Token::Success : Token::Warning)), "%s",
-				errors > 0 ? (std::to_string(errors) + (errors == 1 ? " error" : " errors")).c_str() : state.hygiene.empty() ? "all fine" : "to look at");
 			TextDisabledWrapped("The team's pull request rules on the commits of %s: subjects, work item, description, tests, branch name, diff content.",
 				branch.c_str());
 			if (state.hygiene.empty())
-				TextDisabledWrapped("Nothing found: the commits follow the pull request rules.");
+				EmptyState(theme, ICON_FA_CHECK, "Nothing found: the commits follow the pull request rules.");
 			for (std::size_t index = 0; index < state.hygiene.size(); ++index)
 			{
 				const StaticFinding& finding = state.hygiene[index];
@@ -753,7 +756,7 @@ namespace redsquirrel
 				if (!finding.path.empty())
 				{
 					const std::string where = finding.path + (finding.line > 0 ? ":" + std::to_string(finding.line) : std::string());
-					if (ChipButton(theme, (where + "##hygieneAt").c_str()) && openFile)
+					if (SecondaryButton(theme, (where + "##hygieneAt").c_str()) && openFile)
 						openFile(finding.path, (std::max)(1, finding.line));
 				}
 				else
@@ -775,9 +778,9 @@ namespace redsquirrel
 			for (const std::string& note : state.hygieneNotes)
 				TextDisabledWrapped(ICON_FA_CIRCLE_INFO "  %s", note.c_str());
 		}
-		EndFlatCard();
+		EndSectionCard();
 		ImGui::PopID();
-		ImGui::Spacing();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 	}
 
 	const RuleSet& GUI_RedSquirrelPrChecks::GuideRules()
@@ -914,7 +917,7 @@ namespace redsquirrel
 		const PrChecklist& list = checklist.list;
 		TextDisabledWrapped("%d ok · %d not ok · %d open · for %s", list.Count(ChecklistState::Ok), list.Count(ChecklistState::NotOk),
 			list.Count(ChecklistState::Open), branch.c_str());
-		if (ChipButton(theme, ICON_FA_COPY "  Copy checklist##guidelinesCopy"))
+		if (SecondaryButton(theme, ICON_FA_COPY "  Copy checklist##guidelinesCopy"))
 		{
 			FlushNotes();
 			ImGui::SetClipboardText(ChecklistMarkdown(checklist.list).c_str());

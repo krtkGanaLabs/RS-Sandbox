@@ -1,9 +1,11 @@
 #include "GUI_RedSquirrelReviewPanel.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <ctime>
 #include <set>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -72,23 +74,19 @@ namespace redsquirrel
 		std::stable_sort(ready.begin(), ready.end(), [](const GitBranch* left, const GitBranch* right) { return left->current && !right->current; });
 
 		const float width = ImGui::GetContentRegionAvail().x;
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-		TitleText(theme, "Pull requests");
+		PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, "Pull requests", "What waits for your review, your own work, and the branches that could become a pull request.");
 		{
-			// Where the pull requests come from, at the right of the title: the recorded demo, the last sync (amber when
-			// its last pass failed), or nothing yet.
+			// Where the pull requests come from: the recorded demo, the last sync (amber when its last pass failed), or nothing yet.
 			std::string syncError;
 			const GUI_RedSquirrelAdoViews::Source from = adoViews.PullRequestSource(nullptr, &syncError);
 			const std::string source = from == GUI_RedSquirrelAdoViews::Source::Demo ? "Recorded data"
 				: from == GUI_RedSquirrelAdoViews::Source::Sync ? (syncError.empty() ? "Azure DevOps" : "Azure DevOps \xC2\xB7 last sync failed")
 				: "Azure DevOps \xC2\xB7 offline";
-			const Token tone = from == GUI_RedSquirrelAdoViews::Source::Demo ? Token::Info
-				: from == GUI_RedSquirrelAdoViews::Source::Sync ? (syncError.empty() ? Token::Success : Token::Warning) : Token::TextMuted;
-			const float chipWidth = ImGui::CalcTextSize(source.c_str()).x + theme.metrics.Scaled(34.0f);
-			ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - chipWidth));
-			StatusChip(theme, source.c_str(), tone);
+			const ChipState state = from == GUI_RedSquirrelAdoViews::Source::Demo ? ChipState::Info
+				: from == GUI_RedSquirrelAdoViews::Source::Sync ? (syncError.empty() ? ChipState::Ok : ChipState::Warn) : ChipState::Neutral;
+			StateChip(theme, source.c_str(), state);
 		}
-		ImGui::Spacing();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
 		struct Tile { int value; const char* label; std::string note; Token tone; int view; };
 		std::string mineNote;
@@ -140,66 +138,49 @@ namespace redsquirrel
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
-		// A row of a list: a dot in its tone, the title and a muted line under it, the buttons at the right.
+		// A row of a list: a dot in its tone, the title and a muted line under it, the buttons at the right. Rows are
+		// told apart by a thin separator, not by boxes. Returns the row's bottom.
 		const auto rowFrame = [&theme](Token dot, const std::string& title, const std::string& detail, float buttonsWidth) {
 			const float rowWidth = (std::max)(1.0f, ImGui::GetContentRegionAvail().x);
-			const float rowHeight = ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(22.0f);
+			const float rowHeight = ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(8.0f);
 			const ImVec2 at = ImGui::GetCursorScreenPos();
 			ImDrawList* list = ImGui::GetWindowDrawList();
-			list->AddRectFilled(at, ImVec2(at.x + rowWidth, at.y + rowHeight), ToU32(theme.Get(Token::Surface0)), theme.metrics.Scaled(8.0f));
-			list->AddRect(at, ImVec2(at.x + rowWidth, at.y + rowHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(8.0f));
-			const float pad = theme.metrics.Scaled(12.0f);
-			list->AddCircleFilled(ImVec2(at.x + pad + 3.0f, at.y + rowHeight * 0.5f), theme.metrics.Scaled(4.0f), ToU32(theme.Get(dot)), 16);
-			const float textX = at.x + pad * 2.0f + 4.0f;
+			const float pad = theme.metrics.Space(2);
+			list->AddCircleFilled(ImVec2(at.x + 4.0f, at.y + rowHeight * 0.5f), theme.metrics.Scaled(4.0f), ToU32(theme.Get(dot)), 16);
+			const float textX = at.x + pad + theme.metrics.Space(1) + 4.0f;
 			const float textRight = at.x + rowWidth - buttonsWidth - pad;
-			const ImVec2 titleAt(textX, at.y + theme.metrics.Scaled(10.0f));
+			const ImVec2 titleAt(textX, at.y + theme.metrics.Scaled(2.0f));
 			FittedStyle titleStyle;
 			titleStyle.bold = true;
 			DrawFittedText(list, titleAt, ImVec2(textRight, titleAt.y + ImGui::GetTextLineHeight()), title, ToU32(theme.Get(Token::Text)), titleStyle);
 			const float detailY = titleAt.y + ImGui::GetTextLineHeight() + theme.metrics.Scaled(2.0f);
 			DrawFittedText(list, ImVec2(textX, detailY), ImVec2(textRight, detailY + ImGui::GetTextLineHeight()), detail, ToU32(theme.Get(Token::TextMuted)));
 			// The buttons sit level with the row's middle, at its right edge.
-			ImGui::SetCursorScreenPos(ImVec2(at.x + rowWidth - buttonsWidth - pad, at.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f));
+			ImGui::SetCursorScreenPos(ImVec2(at.x + rowWidth - buttonsWidth, at.y + (rowHeight - ControlHeight(theme)) * 0.5f));
 			return (ImVec2(at.x, at.y + rowHeight));
 		};
-		// A button's real width: its shown words and the frame padding the style gives it.
-		const auto buttonWidth = [](const char* label) {
-			return (ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f);
+		// A block button's real width: its shown words and the block's side padding.
+		const auto buttonWidth = [&theme](const char* label) {
+			return (ImGui::CalcTextSize(label, nullptr, true).x + theme.metrics.Scaled(24.0f));
 		};
-		const auto endRow = [&theme](ImVec2 bottom) {
-			ImGui::SetCursorScreenPos(ImVec2(bottom.x, bottom.y + theme.metrics.Space(2)));
+		const auto endRow = [](ImVec2 bottom) {
+			ImGui::SetCursorScreenPos(ImVec2(bottom.x, bottom.y));
 			ImGui::Dummy(ImVec2(0.0f, 0.0f));
 		};
+		const float spacing = ImGui::GetStyle().ItemSpacing.x;
 
-		// A list's heading a little larger and heavier, its note muted at the right of the same line.
-		const auto heading = [&theme](const char* title, const char* note) {
-			const ImVec2 at = ImGui::GetCursorScreenPos();
-			PushTextRole(theme, TextRole::Section);
-			ImGui::TextUnformatted(title);
-			ImGui::GetWindowDrawList()->AddText(nullptr, ImGui::GetFontSize(), ImVec2(at.x + 0.6f, at.y), ToU32(theme.Get(Token::Text)), title);
-			PopTextRole();
-			const float noteWidth = ImGui::CalcTextSize(note).x;
-			if (ImGui::GetContentRegionAvail().x > ImGui::GetItemRectSize().x + noteWidth + theme.metrics.Space(4))
-			{
-				ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - noteWidth);
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextDisabled("%s", note);
-			}
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-		};
-		const bool twoColumns = width > theme.metrics.Scaled(760.0f);
-		const float columnWidth = (std::max)(1.0f, twoColumns ? (width - gap) * 0.5f : width);
-		ImGui::BeginGroup();
-		if (BeginFlatCard(theme, "##homeToReview", columnWidth))
+		BeginCardColumns(theme, "##prHomeCards");
+		NextCardCell();
+		if (BeginSectionCard(theme, "##homeToReview", "Reviews \xC2\xB7 to review",
+			{ toReview.empty() ? HeaderChip{ "Nothing waits", ChipState::Neutral } : HeaderChip{ std::to_string(toReview.size()), ChipState::Info } }))
 		{
-			heading("Reviews \xC2\xB7 to review", "each opens as a review");
 			if (toReview.empty())
 			{
 				// Without the demo build there is no recorded data to offer, so point at the connection instead.
-				TextDisabledWrapped(!seeds.empty() ? "Nothing waits for your review."
+				EmptyState(theme, ICON_FA_USER_CHECK, !seeds.empty() ? "Nothing waits for your review."
 					: GUI_RedSquirrelAdoViews::DemoAvailable() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
 					: "Azure DevOps pull requests show here once Azure DevOps is connected and synced (Git \xE2\x80\xBA Overview \xE2\x80\xBA Connections).");
-				if (seeds.empty() && GUI_RedSquirrelAdoViews::DemoAvailable() && ChipButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
+				if (seeds.empty() && GUI_RedSquirrelAdoViews::DemoAvailable() && SecondaryButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 				{
 					ShowAdoDemo(false);
 					prView = 2;
@@ -208,51 +189,45 @@ namespace redsquirrel
 				{
 					if (GUI_RedSquirrelAdoViews::DemoAvailable())
 						ImGui::SameLine();
-					if (ChipButton(theme, ICON_FA_CODE_BRANCH "  Connections##prHomeConnections"))
+					if (SecondaryButton(theme, ICON_FA_CODE_BRANCH "  Connections##prHomeConnections"))
 						openGit(0);
 				}
 			}
 			for (std::size_t index = 0; index < toReview.size() && index < 8; ++index)
 			{
 				const SessionSeed& seed = *toReview[index];
+				if (index > 0)
+					GroupSeparator(theme, true);
 				ImGui::PushID(static_cast<int>(index));
 				const std::string story = adoViews.StoryLabel(seed.branch, 40);
 				const ImVec2 bottom = rowFrame(Token::Info, "!" + std::to_string(seed.pullRequest) + " \xC2\xB7 " + seed.title,
 					seed.branch + (story.empty() ? std::string() : " \xC2\xB7 " + story), buttonWidth("Review"));
-				if (index == 0)
-				{
-					ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
-					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Accent), Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f)));
-					ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
-				}
-				if (ImGui::Button("Review##reviewSeed"))
+				const bool clicked = index == 0 ? PrimaryButton(theme, "Review##reviewSeed") : SecondaryButton(theme, "Review##reviewSeed");
+				if (clicked)
 				{
 					adoPage = AdoPage::Merge;
 					adoBranch = seed.branch;
 					prView = 2;
 				}
-				if (index == 0)
-					ImGui::PopStyleColor(3);
 				endRow(bottom);
 				ImGui::PopID();
 			}
 		}
-		EndFlatCard();
-		ImGui::EndGroup();
-		if (twoColumns)
-			ImGui::SameLine(0.0f, gap);
-		ImGui::BeginGroup();
-		if (BeginFlatCard(theme, "##homeMine", columnWidth))
+		EndSectionCard();
+		NextCardCell();
+		if (BeginSectionCard(theme, "##homeMine", "My PRs \xC2\xB7 my changes",
+			{ HeaderChip{ std::to_string(mine.size()) + " open", mine.empty() ? ChipState::Neutral : ChipState::Ok } }))
 		{
-			heading("My PRs \xC2\xB7 my changes", "a curated packet for each");
 			if (mine.empty() && ready.empty())
-				TextDisabledWrapped(snapshot.repository ? "No pull request of yours, and no branch with work on it." : "Not a git clone: no branches to show.");
+				EmptyState(theme, ICON_FA_CODE_BRANCH, snapshot.repository ? "No pull request of yours, and no branch with work on it." : "Not a git clone: no branches to show.");
 			for (std::size_t index = 0; index < mine.size() && index < 6; ++index)
 			{
 				const SessionSeed& seed = *mine[index];
+				if (index > 0)
+					GroupSeparator(theme, true);
 				ImGui::PushID(static_cast<int>(index) + 100);
 				const ImVec2 bottom = rowFrame(Token::Success, "!" + std::to_string(seed.pullRequest) + " \xC2\xB7 " + seed.title, seed.branch, buttonWidth("Open packet"));
-				if (ImGui::Button("Open packet##minePacket"))
+				if (SecondaryButton(theme, "Open packet##minePacket"))
 				{
 					adoPage = AdoPage::Merge;
 					adoBranch = seed.branch;
@@ -261,9 +236,16 @@ namespace redsquirrel
 				endRow(bottom);
 				ImGui::PopID();
 			}
+			if (!mine.empty() && !ready.empty())
+			{
+				GroupSeparator(theme);
+				SectionLabel(theme, "Branches without a pull request");
+			}
 			for (std::size_t index = 0; index < ready.size() && index < 6; ++index)
 			{
 				const GitBranch& branch = *ready[index];
+				if (index > 0)
+					GroupSeparator(theme, true);
 				ImGui::PushID(static_cast<int>(index) + 200);
 				std::string detail = branch.current ? "checked out" : "local";
 				if (branch.ahead > 0)
@@ -277,9 +259,9 @@ namespace redsquirrel
 				detail += " \xC2\xB7 not a PR yet";
 				const char* reviewLabel = reviews.count(branch.name) != 0 ? "Open review##selfReview" : "Self-review##selfReview";
 				const float buttons = buttonWidth(reviewLabel) + (branch.current ? buttonWidth("Open my packet") + buttonWidth("Update branch")
-					+ ImGui::GetStyle().ItemSpacing.x * 2.0f : 0.0f);
+					+ spacing * 2.0f : 0.0f);
 				const ImVec2 bottom = rowFrame(branch.current ? Token::Warning : Token::TextMuted, branch.name, detail, buttons);
-				if (ImGui::Button(reviewLabel))
+				if (SecondaryButton(theme, reviewLabel))
 				{
 					Review(branch.name);
 					prView = 2;
@@ -287,11 +269,11 @@ namespace redsquirrel
 				if (branch.current)
 				{
 					ImGui::SameLine();
-					if (ImGui::Button("Open my packet##myPacket"))
+					if (SecondaryButton(theme, "Open my packet##myPacket"))
 						prView = 1;
 					// When master moved underneath (a squashed pull request): replay the branch onto it, in the Git place.
 					ImGui::SameLine();
-					if (ImGui::Button("Update branch##homeUpdate") && openGit)
+					if (SecondaryButton(theme, "Update branch##homeUpdate") && openGit)
 						openGit(1);
 				}
 				endRow(bottom);
@@ -300,8 +282,8 @@ namespace redsquirrel
 			if (ready.size() > 6)
 				ImGui::TextDisabled("and %zu more branches", ready.size() - 6);
 		}
-		EndFlatCard();
-		ImGui::EndGroup();
+		EndSectionCard();
+		EndCardColumns();
 		ImGui::EndChild();
 	}
 
@@ -315,21 +297,19 @@ namespace redsquirrel
 		const std::string branch = snapshot.branch;
 		if (branch.empty() || branch == snapshot.base)
 		{
-			TitleText(theme, "My PRs");
-			TextDisabledWrapped("Check out your own branch: its packet (what changed, what to look at, who it reaches) is built here, with prompts to "
+			PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", "A curated packet about your change, built without a model.");
+			EmptyState(theme, ICON_FA_CODE_BRANCH, "Check out your own branch: its packet (what changed, what to look at, who it reaches) is built here, with prompts to "
 				"copy into Copilot or Claude.");
 			ImGui::EndChild();
 			return;
 		}
 		const auto found = reviews.find(branch);
-		TitleText(theme, ("My PRs  ·  " + branch).c_str());
-		TextDisabledWrapped("A curated packet about your change, built without a model. Pick a flow; its header and footer prompts wrap the packet when you copy it.");
-		ImGui::Spacing();
+		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a flow; its prompts wrap the packet when you copy it.").c_str());
 		if (found == reviews.end())
 		{
 			if (building == branch)
-				TextDisabledWrapped(ICON_FA_SPINNER "  Building the packet: diff, both sides, callers...");
-			else if (ChipButton(theme, ICON_FA_BOX_OPEN "  Build my packet"))
+				EmptyState(theme, ICON_FA_SPINNER, "Building the packet: diff, both sides, callers...");
+			else if (PrimaryButton(theme, ICON_FA_BOX_OPEN "  Build my packet"))
 				Review(branch);
 			ImGui::EndChild();
 			return;
@@ -338,7 +318,7 @@ namespace redsquirrel
 		int pickedPage = myPrPage;
 		if (SegmentedControl(theme, "##myPrPage", pages, 2, &pickedPage, theme.metrics.Scaled(280.0f)) && pickedPage != myPrPage)
 			ChooseVia(uiCall, "pr.view", { { "view", "mine" }, { "page", pickedPage == 1 ? "checks" : "packet" } }, [&] { myPrPage = pickedPage; });
-		ImGui::Spacing();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		if (myPrPage == 1)
 		{
 			// The checks on the lines this change touched; the copy wraps what is left in the flow's prompts.
@@ -349,15 +329,19 @@ namespace redsquirrel
 			return;
 		}
 		// Kept under Tests › Reports, where it opens again read-only and can be imported on another PC.
-		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export packet (JSON)"))
-			ExportPacket(branch, snapshot.base, true);
-		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_FILE_EXPORT "  Export packet (Markdown)"))
-			ExportPacket(branch, snapshot.base, false);
-		if (!exportNotice.empty())
-			TextDisabledWrapped("%s", exportNotice.c_str());
-		ImGui::Spacing();
 		mineStudio.Draw(theme, branch, 0);
+		if (BeginSectionCard(theme, "##packetExport", "Export"))
+		{
+			if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export packet (JSON)"))
+				ExportPacket(branch, snapshot.base, true);
+			ImGui::SameLine();
+			if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export packet (Markdown)"))
+				ExportPacket(branch, snapshot.base, false);
+			if (!exportNotice.empty())
+				TextDisabledWrapped("%s", exportNotice.c_str());
+		}
+		EndSectionCard();
+
 		ImGui::EndChild();
 	}
 
@@ -481,13 +465,13 @@ namespace redsquirrel
 			if (IsFlowXml(path, patch))
 				flowFiles.emplace_back(path, FlowNodeChanges(patch));
 		}
-		const float gap = theme.metrics.Scaled(10.0f);
-		const float half = (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
-		if (BeginFlatCard(theme, "##prFlowChanges", half))
+		BeginCardColumns(theme, "##prWidgetCards");
+		NextCardCell();
+		if (BeginSectionCard(theme, "##prFlowChanges", "Flow files in this change",
+			{ flowFiles.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(flowFiles.size()), ChipState::Info } }))
 		{
-			SectionTitle(theme, ICON_FA_DIAGRAM_PROJECT "  Flow files in this change");
 			if (flowFiles.empty())
-				TextDisabledWrapped("No flow XML file is changed.");
+				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No flow XML file is changed.");
 			for (const auto& [path, changes] : flowFiles)
 			{
 				int added = 0;
@@ -505,27 +489,31 @@ namespace redsquirrel
 				}
 			}
 		}
-		EndFlatCard();
-		ImGui::SameLine(0.0f, gap);
-		if (BeginFlatCard(theme, "##prBenchRun", 0.0f))
+		EndSectionCard();
+		NextCardCell();
+		const Json run = report.value("windowsCheck", Json());
+		const std::string runStatus = run.is_object() ? run.value("status", std::string("unknown")) : std::string();
+		if (BeginSectionCard(theme, "##prBenchRun", "TestBench for this commit",
+			{ !run.is_object() ? HeaderChip{ "No run", ChipState::Neutral } : HeaderChip{ runStatus, runStatus == "passed" ? ChipState::Ok : ChipState::Bad } }))
 		{
-			SectionTitle(theme, ICON_FA_FLASK "  TestBench for this commit");
-			const Json run = report.value("windowsCheck", Json());
 			if (!run.is_object())
-				TextDisabledWrapped("No TestBench run for commit %s yet (suite windows-check). It shows here once one has run.", report.value("head", std::string("this")).c_str());
+			{
+				char none[256];
+				std::snprintf(none, sizeof(none), "No TestBench run for commit %s yet (suite windows-check). It shows here once one has run.", report.value("head", std::string("this")).c_str());
+				EmptyState(theme, ICON_FA_FLASK, none);
+			}
 			else
 			{
-				const std::string status = run.value("status", std::string("unknown"));
-				ImGui::TextColored(ToVec4(theme.Get(status == "passed" ? Token::Success : Token::Error)), "%s", status.c_str());
-				ImGui::SameLine();
-				ImGui::TextDisabled("%s · commit %s", run.value("suite", std::string("windows-check")).c_str(), run.value("commit", std::string()).c_str());
+				KeyValue(theme, "Suite", run.value("suite", std::string("windows-check")));
+				KeyValue(theme, "Commit", run.value("commit", std::string()), codeFont);
 				int failingShown = 0;
 				for (const Json& test : run.value("tests", Json::array()))
 					if (test.value("status", std::string()) != "passed" && failingShown++ < 5)
 						TextDisabledWrapped("%s: %s", test.value("name", std::string()).c_str(), test.value("reason", test.value("status", std::string())).c_str());
 			}
 		}
-		EndFlatCard();
-		ImGui::Spacing();
+		EndSectionCard();
+		EndCardColumns();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 	}
 }

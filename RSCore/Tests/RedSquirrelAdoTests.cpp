@@ -397,9 +397,9 @@ TEST(AdoView, TheBoardKeepsItsColumnsAndOnlyMineFilters)
 	AdoSnapshot snapshot;
 	snapshot.signedInAs = "Alex Morgan";
 	snapshot.boardColumns = { "New", "Active", "Resolved" };
-	WorkItem mine{ 11, "User Story", "Mine", "Active", "Alex Morgan", "", "", "Active", "", "", 2, 0, { 7 } };
-	WorkItem theirs{ 12, "User Story", "Theirs", "Active", "Robin", "", "", "Active", "", "", 1, 11, {} };
-	WorkItem stray{ 13, "Bug", "Elsewhere", "Blocked", "Robin", "", "", "", "", "", 0, 0, { 8 } };
+	WorkItem mine{ 11, "User Story", "Mine", "Active", "Alex Morgan", "", "", "Active", "", "", "", 2, 0, { 7 } };
+	WorkItem theirs{ 12, "User Story", "Theirs", "Active", "Robin", "", "", "Active", "", "", "", 1, 11, {} };
+	WorkItem stray{ 13, "Bug", "Elsewhere", "Blocked", "Robin", "", "", "", "", "", "", 0, 0, { 8 } };
 	snapshot.workItems = { mine, theirs, stray };
 	MergeView active;
 	active.pullRequest.id = 7;

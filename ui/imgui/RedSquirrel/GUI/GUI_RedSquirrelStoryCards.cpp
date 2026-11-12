@@ -4,6 +4,7 @@
 #include <chrono>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelQuickModel.h"
@@ -98,19 +99,18 @@ namespace redsquirrel
 
 	void DrawStoryCheckCard(const RedSquirrelTheme& theme, const Json& check, const StoryCheckLinks& links, const std::function<void()>& onDraft)
 	{
-		if (BeginFlatCard(theme, "##storyCheck"))
+		if (BeginSectionCard(theme, "##storyCheck", "Story check"))
 		{
-			SectionTitle(theme, ICON_FA_LIST_CHECK "  Story check");
 			if (!check.is_object())
 			{
-				TextDisabledWrapped("Checking the branch against its story...");
-				EndFlatCard();
+				EmptyState(theme, ICON_FA_LIST_CHECK, "Checking the branch against its story...");
+				EndSectionCard();
 				return;
 			}
 			if (check.contains("error"))
 			{
-				TextDisabledWrapped("%s", check.value("error", std::string()).c_str());
-				EndFlatCard();
+				EmptyState(theme, ICON_FA_TRIANGLE_EXCLAMATION, check.value("error", std::string()).c_str());
+				EndSectionCard();
 				return;
 			}
 			const int story = check.value("story", 0);
@@ -193,7 +193,7 @@ namespace redsquirrel
 				ChipRow(theme, tests, links, 60000);
 			}
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelPullRequestDraft::Open(const Json& draft)
