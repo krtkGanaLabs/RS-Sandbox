@@ -388,6 +388,18 @@ TEST(RedSquirrelReportFiles, ExportedReportsImportBackAndAreListed)
 	EXPECT_NE(error.find("not a static report"), std::string::npos);
 	EXPECT_TRUE(ImportReportFile(outside / "missing.json", folder, "demo", "20261110-220300", error).empty());
 
+	// A "kind" that is not text (number, list, object, null) is an unknown kind: refused with a message, never an exception.
+	for (const char* body : { "{ \"kind\": 7 }", "{ \"kind\": [\"packet\"] }", "{ \"kind\": { \"a\": 1 } }", "{ \"kind\": null, \"sections\": [] }" })
+	{
+		std::ofstream(outside / "oddkind.json", std::ios::binary) << body;
+		std::string oddError;
+		std::filesystem::path oddResult;
+		EXPECT_NO_THROW(oddResult = ImportReportFile(outside / "oddkind.json", folder, "demo", "20261110-220400", oddError)) << body;
+		EXPECT_TRUE(oddResult.empty()) << body;
+		EXPECT_NE(oddError.find("\"kind\""), std::string::npos) << body;
+		EXPECT_NO_THROW(EXPECT_TRUE(ReportKindOf(body).empty())) << body;
+	}
+
 	// What was imported reads back as it was exported: the run's findings, the packet's text.
 	StaticRun back;
 	ASSERT_TRUE(StaticRunFromJson(ReadAll(importedRun), back));

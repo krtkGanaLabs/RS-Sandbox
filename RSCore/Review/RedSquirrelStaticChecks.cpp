@@ -1337,7 +1337,7 @@ namespace redsquirrel
 	bool StaticRunFromJson(const std::string& text, StaticRun& run)
 	{
 		const Json json = Json::parse(text, nullptr, false);
-		if (!json.is_object() || json.value("kind", std::string()) != "static")
+		if (!json.is_object() || !json.contains("kind") || !json["kind"].is_string() || json["kind"].get<std::string>() != "static")
 			return false;
 		run = {};
 		run.scope = json.value("scope", std::string());

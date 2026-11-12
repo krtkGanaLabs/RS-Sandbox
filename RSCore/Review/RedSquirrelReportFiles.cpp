@@ -42,10 +42,19 @@ namespace redsquirrel
 		return (text + packet.value("footer", std::string()) + "\n");
 	}
 
+	namespace
+	{
+		// "kind" read without throwing: a file whose kind is a number, list or object has an unknown kind.
+		std::string KindText(const Json& parsed)
+		{
+			return ((parsed.is_object() && parsed.contains("kind") && parsed["kind"].is_string()) ? parsed["kind"].get<std::string>() : std::string());
+		}
+	}
+
 	bool PacketFromJson(const std::string& text, Json& packet)
 	{
 		const Json parsed = Json::parse(text, nullptr, false);
-		if (!parsed.is_object() || parsed.value("kind", std::string()) != "packet" || !parsed.contains("sections") || !parsed["sections"].is_array())
+		if (!parsed.is_object() || KindText(parsed) != "packet" || !parsed.contains("sections") || !parsed["sections"].is_array())
 			return false;
 		packet = parsed;
 		return true;
@@ -56,7 +65,7 @@ namespace redsquirrel
 		const Json parsed = Json::parse(text, nullptr, false);
 		if (!parsed.is_object())
 			return {};
-		const std::string kind = parsed.value("kind", std::string());
+		const std::string kind = KindText(parsed);
 		return (kind == "static" || kind == "packet" ? kind : std::string());
 	}
 
@@ -130,7 +139,7 @@ namespace redsquirrel
 		const std::string text = ReadText(source);
 		if (ReportKindOf(text).empty())
 		{
-			error = ToUtf8(source.filename()) + " is not a static report or a packet (rs schema get static-report, rs schema get packet)";
+			error = ToUtf8(source.filename()) + " is not a static report or a packet: its \"kind\" is missing or not the text static or packet (rs schema get static-report, rs schema get packet)";
 			return {};
 		}
 		std::string name = ToUtf8(source.stem());
