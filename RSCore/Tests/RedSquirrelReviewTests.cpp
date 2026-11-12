@@ -4,6 +4,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelReviewBrief.h"
@@ -183,4 +184,82 @@ TEST(RedSquirrelReview, ThePullRequestFromTheStoredCopyGoesIntoTheBriefAndTheRev
 	EXPECT_NE(ReviewToMarkdown(report).find("## Merge: PR 1174"), std::string::npos);
 	report.pullRequest.clear();
 	EXPECT_EQ(ReviewBrief(report, { false, true }).find("## Merge:"), std::string::npos) << "nothing when the copy has no PR for the branch";
+}
+
+// A local master that is one commit behind origin/master must not make that commit part of the branch.
+TEST(RedSquirrelReview, TheRemoteTrackingBaseWinsOverAStaleLocalBranch)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_review_remote";
+	std::filesystem::remove_all(folder);
+	const std::filesystem::path repo = folder / "repo";
+	Write(repo / "Axis.cpp", "void Move(int target)\n{\n}\n");
+	Git(repo, { "init", "-q", "-b", "master" });
+	Git(repo, { "config", "user.name", "Test" });
+	Git(repo, { "config", "user.email", "test@example.com" });
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "chore: start" });
+	Write(repo / "Axis.cpp", "void Move(int target)\n{\n\tClamp(target);\n}\n");
+	Git(repo, { "commit", "-q", "-am", "Merged PR 1173" });
+	Git(repo, { "update-ref", "refs/remotes/origin/master", "HEAD" });
+	Git(repo, { "switch", "-q", "-c", "feature" });
+	Git(repo, { "branch", "-q", "-f", "master", "HEAD~1" });   // the local master is behind
+
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore::Instance().Start(settings);
+	{
+		RSCore& core = RSCore::Instance();
+		const RepositoryRecord repository = core.Repositories().Upsert("demo", ToUtf8(repo));
+		IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, {}, nullptr);
+		GraphQueries graph(core.GetDatabase(), 0.4);
+		for (const std::string& given : { std::string(), std::string("master") })
+		{
+			const ReviewReport none = BuildReview(graph, repository.id, repo, given);
+			ASSERT_EQ(none.error, "");
+			EXPECT_EQ(none.base, "origin/master");
+			EXPECT_FALSE(none.baseSha.empty());
+			EXPECT_TRUE(none.commits.empty());
+			EXPECT_TRUE(none.files.empty());
+		}
+		EXPECT_EQ(GitStatus(repo).Read().base, "origin/master");
+
+		Write(repo / "Axis.cpp", "void Move(int target)\n{\n\tClamp(target);\n\tLog(target);\n}\n");
+		Git(repo, { "commit", "-q", "-am", "feat(motion): log the target" });
+		const ReviewReport own = BuildReview(graph, repository.id, repo, "master");
+		ASSERT_EQ(own.error, "");
+		ASSERT_EQ(own.commits.size(), 1u);
+		EXPECT_EQ(own.commits[0], "feat(motion): log the target");
+		EXPECT_EQ(own.files.size(), 1u);
+	}
+	RSCore::Instance().Stop();
+	std::filesystem::remove_all(folder);
+}
+
+// A function-level finding is the branch's only when the function is new or the change took it over the limit.
+TEST(RedSquirrelReview, FunctionFindingsOfTheBaseAreNotTheBranchsOwn)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_review_function_findings";
+	std::filesystem::remove_all(folder);
+	const std::filesystem::path repo = folder / "repo";
+	const auto function = [](const std::string& name, int lines)
+	{
+		std::string text = "void " + name + "()\n{\n";
+		for (int line = 0; line < lines; ++line)
+			text += "\tStep();\n";
+		return text + "}\n\n";
+	};
+	Write(repo / "Axis.cpp", function("Big", 90) + function("Mid", 70));
+	Git(repo, { "init", "-q", "-b", "main" });
+	Git(repo, { "config", "user.name", "Test" });
+	Git(repo, { "config", "user.email", "test@example.com" });
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "chore: start" });
+	const std::vector<std::string> checks = StaticChecksUpTo(3);
+	const std::set<std::string> keys = FunctionFindingsAtBase(repo, "main", "Axis.cpp", checks, nullptr);
+	EXPECT_EQ(keys.count("long-function|Axis.cpp|Big"), 1u);   // over the limit before the branch
+	EXPECT_EQ(keys.count("long-function|Axis.cpp|Mid"), 0u);   // would be the branch's if it crossed
+	EXPECT_TRUE(FunctionFindingsAtBase(repo, "main", "New.cpp", checks, nullptr).empty());   // a new file: every function is new
+	EXPECT_TRUE(IsFunctionFinding("complexity"));
+	EXPECT_FALSE(IsFunctionFinding("deep-nesting"));
+	std::filesystem::remove_all(folder);
 }

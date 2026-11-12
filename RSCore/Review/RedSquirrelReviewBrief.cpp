@@ -20,6 +20,8 @@ namespace redsquirrel
 				added += file.added;
 				removed += file.removed;
 			}
+			if (report.commits.empty() && report.files.empty())
+				return ("No commits of its own on this branch yet (compared with " + report.base + (report.baseSha.empty() ? std::string() : " @ " + report.baseSha) + ").");
 			std::string text = "against " + report.base + " · " + Count(report.commits.size(), "commit", "commits") + " · " +
 				Count(report.files.size(), "file", "files") + " · +" + std::to_string(added) + " −" + std::to_string(removed);
 			if (report.mergesCleanly == 1)

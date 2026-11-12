@@ -8,6 +8,7 @@
 
 #include "RedSquirrelCppParser.h"
 #include "RedSquirrelFileRules.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 
 namespace redsquirrel
@@ -89,6 +90,52 @@ namespace redsquirrel
 		return true;
 	}
 
+	bool IsFunctionFinding(const std::string& check)
+	{
+		return (check == "long-function" || check == "complexity" || check == "many-parameters");
+	}
+
+	std::string FunctionFindingKey(const StaticFinding& finding)
+	{
+		return (finding.check + "|" + finding.path + "|" + finding.symbol);
+	}
+
+	std::set<std::string> FunctionFindingsAtBase(const std::filesystem::path& root, const std::string& base, const std::string& relPath,
+		const std::vector<std::string>& checks, const RuleSet* rules)
+	{
+		std::set<std::string> keys;
+		if (base.empty() || !IsSafeRef(base) || relPath.empty())
+			return keys;
+		const GitOutput content = Git(root, { "show", PreferRemoteBranch(root, base) + ":" + relPath });
+		if (!content.ok)
+			return keys;
+		for (const StaticFinding& finding : CheckSource(relPath, content.text, checks, rules))
+			if (IsFunctionFinding(finding.check))
+				keys.insert(FunctionFindingKey(finding));
+		return keys;
+	}
+
+	ReviewTips CurrentReviewTips(const std::filesystem::path& root, const std::string& base, const std::string& head)
+	{
+		ReviewTips tips;
+		if ((!base.empty() && !IsSafeRef(base)) || !IsSafeRef(head))
+			return tips;
+		std::string baseName = PreferRemoteBranch(root, base);
+		if (baseName.empty())
+			for (const char* candidate : { "main", "master", "HEAD~1" })
+			{
+				const std::string preferred = PreferRemoteBranch(root, candidate);
+				if (Git(root, { "rev-parse", "--verify", "--quiet", preferred }).ok)
+				{
+					baseName = preferred;
+					break;
+				}
+			}
+		tips.baseTip = Trimmed(Git(root, { "rev-parse", baseName + "^{commit}" }).text);
+		tips.headTip = Trimmed(Git(root, { "rev-parse", head + "^{commit}" }).text);
+		return tips;
+	}
+
 	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& base, int callersPerFunction, const std::string& head)
 	{
@@ -103,14 +150,20 @@ namespace redsquirrel
 			report.error = "The repository is not a git working tree";
 			return report;
 		}
-		report.base = base;
+		report.base = PreferRemoteBranch(root, base);
 		if (report.base.empty())
 			for (const char* candidate : { "main", "master", "HEAD~1" })
-				if (Git(root, { "rev-parse", "--verify", "--quiet", candidate }).ok)
+			{
+				const std::string preferred = PreferRemoteBranch(root, candidate);
+				if (Git(root, { "rev-parse", "--verify", "--quiet", preferred }).ok)
 				{
-					report.base = candidate;
+					report.base = preferred;
 					break;
 				}
+			}
+		report.baseSha = Trimmed(Git(root, { "rev-parse", "--short", report.base + "^{commit}" }).text);
+		report.baseTip = Trimmed(Git(root, { "rev-parse", report.base + "^{commit}" }).text);
+		report.headTip = Trimmed(Git(root, { "rev-parse", head + "^{commit}" }).text);
 		const GitOutput mergeBase = Git(root, { "merge-base", report.base, head });
 		if (!mergeBase.ok)
 		{
@@ -338,6 +391,7 @@ namespace redsquirrel
 			files.push_back({ { "path", file.relPath }, { "status", file.status }, { "added", file.added }, { "removed", file.removed },
 				{ "functions", functions } });
 		}
-		return { { "kind", "rsreview" }, { "branch", report.branch }, { "head", report.head }, { "base", report.base }, { "files", files } };
+		return { { "kind", "rsreview" }, { "branch", report.branch }, { "head", report.head }, { "base", report.base }, { "base_sha", report.baseSha },
+			{ "base_tip", report.baseTip }, { "head_tip", report.headTip }, { "files", files } };
 	}
 }

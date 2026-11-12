@@ -29,6 +29,7 @@ namespace redsquirrel
 		std::string branch;
 		std::string commit;   // short
 		std::string base;     // the branch it is compared with or merged into; empty when none applies
+		std::string baseSha;  // short commit of that base, when known
 	};
 
 	// The text of a rule and where it comes from, for a finding.
@@ -81,6 +82,7 @@ namespace redsquirrel
 		std::string description;
 		std::string branch;        // the branch the prompt is about
 		std::string base;
+		std::string baseSha;       // short commit of the base the branch is compared with
 		std::vector<ContextChangedFile> files;   // patch, +/- and changed functions of each
 		std::vector<std::string> commits;        // "abc1234 subject", oldest first
 		std::string rules;         // the team's review rules and guidelines, Markdown

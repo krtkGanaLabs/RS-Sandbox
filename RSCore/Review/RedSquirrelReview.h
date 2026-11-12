@@ -1,11 +1,13 @@
 #pragma once
 
 #include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "RedSquirrelChat.h"
 #include "RedSquirrelGraphQueries.h"
+#include "RedSquirrelStaticChecks.h"
 
 namespace redsquirrel
 {
@@ -56,6 +58,9 @@ namespace redsquirrel
 	{
 		std::string base;
 		std::string head;   // short commit
+		std::string baseSha;   // short commit of the base the change is compared with
+		std::string baseTip;   // full commits of the base and of the head when built: a cached review is stale when either moved
+		std::string headTip;
 		std::string branch;
 		std::string about;   // what the repository is, in a few sentences, for a reader who has never seen it (filled by the caller)
 		std::vector<ReviewFile> files;
@@ -74,6 +79,24 @@ namespace redsquirrel
 	// Blocks on git; call it off the UI thread.
 	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& base = {}, int callersPerFunction = 8, const std::string& head = "HEAD");
+
+	// The full commits a review of `head` against `base` (empty: the usual one) would start from. A cached review whose
+	// two differ is stale. Two quick git calls; empty strings when git cannot tell.
+	struct ReviewTips
+	{
+		std::string baseTip;
+		std::string headTip;
+	};
+	ReviewTips CurrentReviewTips(const std::filesystem::path& root, const std::string& base = {}, const std::string& head = "HEAD");
+
+	// Findings about a whole function (long-function, complexity, many-parameters) belong to a branch only when the function
+	// is new in it or the change took it over the limit. FunctionFindingsAtBase lists the keys the base version of a file
+	// already had; a finding of the branch whose key is there was not made by the branch. Empty when the file is not on
+	// the base (new files: every function is new) or git cannot tell.
+	bool IsFunctionFinding(const std::string& check);
+	std::string FunctionFindingKey(const StaticFinding& finding);
+	std::set<std::string> FunctionFindingsAtBase(const std::filesystem::path& root, const std::string& base, const std::string& relPath,
+		const std::vector<std::string>& checks, const RuleSet* rules);
 
 	// A branch or commit name safe to hand to git: not an option, no spaces or control characters.
 	bool IsSafeRef(const std::string& ref);

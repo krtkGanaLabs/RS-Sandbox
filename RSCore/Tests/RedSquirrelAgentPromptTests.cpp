@@ -278,3 +278,22 @@ TEST(AgentPrompt, WritesExamplesWhenAsked)
 	std::ofstream(base + "/symbol.md", std::ios::binary) << BuildAgentContext(MakeSources(), AgentKind::Symbol, SymbolTarget(), AgentDepth::Large).markdown;
 	std::ofstream(base + "/conflict.md", std::ios::binary) << BuildAgentContext(MakeSources(), AgentKind::Conflict, AgentTarget(), AgentDepth::Large).markdown;
 }
+
+TEST(AgentPrompt, ABranchWithNoCommitsOfItsOwnSaysSoAndNamesTheBase)
+{
+	AgentSources sources = MakeSources();
+	sources.prInput = [](const std::string&, const std::string&) -> std::optional<AgentPrInput>
+	{
+		AgentPrInput input;
+		input.branch = "story/1145-axis-limits";
+		input.base = "origin/master";
+		input.baseSha = "79ba2d6";
+		return input;
+	};
+	const AgentContext context = BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small);
+	ASSERT_TRUE(context.error.empty());
+	EXPECT_TRUE(Has(context.markdown, " \xC2\xB7 base origin/master @ 79ba2d6 \xC2\xB7 "));
+	const std::string sentence = "No commits of its own on this branch yet (compared with origin/master @ 79ba2d6).";
+	EXPECT_TRUE(Has(context.markdown, "## C3 Files\n\n" + sentence));
+	EXPECT_TRUE(Has(context.markdown, "## C4 Commits\n\n" + sentence));
+}

@@ -690,7 +690,7 @@ namespace redsquirrel
 		{
 			const auto orElse = [](const std::string& value, const char* none) { return (value.empty() ? std::string(none) : value); };
 			return "# " + TaskTitle(kind, subject) + "\n\nGoal: " + GoalLine(kind) + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
-				+ " \xC2\xB7 base " + orElse(origin.base, "-") + " \xC2\xB7 " + orElse(origin.commit, "?") + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
+				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
 				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + AnswerFormatText(kind) + "\n";
 		}
 
@@ -803,7 +803,7 @@ namespace redsquirrel
 		if (kind == AgentKind::Pr && sources.prInput)
 		{
 			const std::optional<AgentPrInput> input = sources.prInput(target.key, target.notes);
-			if (!input || input->files.empty())
+			if (!input || (input->files.empty() && !input->commits.empty()))
 			{
 				result.error = "No changes found for this pull request or branch";
 				return result;
@@ -812,6 +812,7 @@ namespace redsquirrel
 			if (!input->branch.empty())
 				origin.branch = input->branch;
 			origin.base = input->base;
+			origin.baseSha = input->baseSha;
 			const AgentPrBody body = BuildAgentPrBody(*input, sources.index, depth, result.budgetTokens);
 			result.notIncluded = body.notIncluded;
 			result.title = "Review " + origin.branch + " against its story";

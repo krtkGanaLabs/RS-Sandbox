@@ -97,6 +97,11 @@ namespace redsquirrel
 		};
 	}
 
+	std::string NoOwnCommitsText(const AgentPrInput& input)
+	{
+		return ("No commits of its own on this branch yet (compared with " + (input.base.empty() ? std::string("?") : input.base) + (input.baseSha.empty() ? std::string() : " @ " + input.baseSha) + ").");
+	}
+
 	std::string AgentPrStoryText(const AgentPrStory& story)
 	{
 		if (story.id == 0)
@@ -132,6 +137,7 @@ namespace redsquirrel
 				readable.push_back(file);
 		}
 
+		const bool noOwnCommits = (input.commits.empty() && input.files.empty());
 		std::vector<Section> sections;
 
 		// Story
@@ -156,7 +162,7 @@ namespace redsquirrel
 			for (const ContextChangedFile& file : files)
 				text += "| `" + Cell(file.relPath) + "` | " + std::to_string(file.added) + " | " + std::to_string(file.removed) + " | " + std::to_string(file.functions.size()) + " |\n";
 			if (files.empty())
-				text = "No changed files.\n";
+				text = noOwnCommits ? NoOwnCommitsText(input) + "\n" : std::string("No changed files.\n");
 			sections.push_back({ "Files", text });
 		}
 
@@ -165,7 +171,7 @@ namespace redsquirrel
 			std::string text;
 			for (const std::string& commit : input.commits)
 				text += "- " + commit + "\n";
-			sections.push_back({ "Commits", text.empty() ? std::string("No commits of its own.\n") : text });
+			sections.push_back({ "Commits", text.empty() ? (noOwnCommits ? NoOwnCommitsText(input) + "\n" : std::string("No commits of its own.\n")) : text });
 		}
 
 		// Changed functions and callers
