@@ -1338,7 +1338,10 @@ namespace redsquirrel
 			reviewPanel.Review(name);
 		}
 		else if (kind == "chat" && RedSquirrelCapabilities::ChatPanel())
+		{
+			chat.OpenConversation(name);   // the Ask panel shows that chat, not only itself
 			showChat = true;
+		}
 		else if (kind == "chat" || kind == "context" || kind == "fact")
 			ShowPlace(2);
 		else if (kind == "file")
