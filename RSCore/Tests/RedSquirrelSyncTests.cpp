@@ -145,6 +145,13 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 		}
 	}
 
+	// The tree to watch is made before the save starts: creating 3000 files takes seconds on Windows (virus scanner), which
+	// would let the save end before anything could be read beside it.
+	const std::filesystem::path watchedRoot = folder / "watched";
+	for (int file = 0; file < 3000; ++file)
+		Write(watchedRoot / ("part" + std::to_string(file % 30)) / ("f" + std::to_string(file) + ".cpp"), "void F() {}\n");
+	const RepositoryRecord watched = core.Repositories().Upsert("watched", ToUtf8(watchedRoot));
+
 	std::atomic<bool> firstPart{ false };
 	std::atomic<bool> saved{ false };
 	std::atomic<int> parts{ 0 };
@@ -162,10 +169,6 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 
 	// What the UI thread does while a run writes: start watching a big tree, flip a setting, ask, stop a run, read
 	// the Activity drawer. None of it may wait on the run: about 50 ms is the bar (a frame or three).
-	const std::filesystem::path watchedRoot = folder / "watched";
-	for (int file = 0; file < 3000; ++file)
-		Write(watchedRoot / ("part" + std::to_string(file % 30)) / ("f" + std::to_string(file) + ".cpp"), "void F() {}\n");
-	const RepositoryRecord watched = core.Repositories().Upsert("watched", ToUtf8(watchedRoot));
 	auto start = std::chrono::steady_clock::now();
 	core.Indexing().Watch(watched.id);
 	const double watchCall = SecondsSince(start);
