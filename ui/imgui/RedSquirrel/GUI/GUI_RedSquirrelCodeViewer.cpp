@@ -492,6 +492,9 @@ namespace redsquirrel
 			const float outlineWidth = (std::min)(theme.metrics.Scaled(240.0f), available.x * 0.35f);
 			if (ImGui::BeginChild("##outline", ImVec2(outlineWidth, available.y)))
 			{
+				// The left list wears the body text role (one size smaller than before) with tighter rows.
+				PushTextRole(theme, TextRole::Body);
+				ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, theme.metrics.Scaled(2.0f)));
 				TextColoredWrapped(muted, "In this file");
 				for (size_t index = 0; index < tab.outline.size(); ++index)
 				{
@@ -521,6 +524,8 @@ namespace redsquirrel
 						ImGui::PopID();
 					}
 				}
+				ImGui::PopStyleVar();
+				PopTextRole();
 			}
 			ImGui::EndChild();
 			ImGui::SameLine();
