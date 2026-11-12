@@ -46,7 +46,7 @@ expect item "Run checks"
 click "Run checks"
 wait 2
 expect text "PR hygiene"
-expect text "G-NAM-01  Names say what they hold"
+expect text "test-design-method"
 expect text "0 ok"
 click "Ok"
 expect text "1 ok"
