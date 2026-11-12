@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <set>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront, for Flows over the chat and the reader
@@ -463,16 +464,86 @@ namespace redsquirrel
 			}
 			if (page == View::Editor && !flow)
 				page = View::Library;   // nothing to edit: back to the cards
-			if (!session.IsOpen())
-				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Open a repository first.");
-			else if (page == View::Library)
-				library.Draw(theme);
-			else
-				DrawEditorPage(theme);
+			// A card chosen in the library shows its preview, even while a flow is in the editor.
+			if (library.PreviewKey() != previewSeen)
+			{
+				previewSeen = library.PreviewKey();
+				if (!previewSeen.empty() && page == View::Editor)
+					page = View::Library;
+			}
+			DrawFlowsPage(theme);
 			PollRun();
 			NoteRunEnd();
 		}
 		ImGui::End();
+	}
+
+	// The Flows page: a header and, while no flow is open, a short card on what a flow is; then the library at the left
+	// (the cards) and at the right the editor of the flow that was opened, else the preview of the card that was chosen.
+	// On a narrow window one of the two takes the whole width, with a way back to the library.
+	void GUI_RedSquirrelFlowEditor::DrawFlowsPage(const RedSquirrelTheme& theme)
+	{
+		const bool editing = (page == View::Editor && flow != nullptr);
+		narrowLayout = (ImGui::GetContentRegionAvail().x < theme.metrics.Scaled(1000.0f));
+		// While a flow is open the editor takes the room of the header: its own title row says what is open.
+		if (!editing || !session.IsOpen())
+			PageHeader(theme, ICON_FA_DIAGRAM_PROJECT, "Flows", "Chains of steps RedSquirrel runs for you: pick one, look inside, run it or change it.");
+		if (!session.IsOpen())
+		{
+			EmptyState(theme, ICON_FA_FOLDER_OPEN, "Open a repository first: the flows come with it.");
+			return;
+		}
+		const bool previewing = !library.PreviewKey().empty();
+		if (!editing && !(narrowLayout && previewing))
+		{
+			const std::string count = std::to_string(library.PresetCount()) + " presets";
+			if (BeginSectionCard(theme, "##flowsWhat", "What is a flow",
+				{ { count, ChipState::Neutral }, { "Offline", ChipState::Ok }, { "Approval before posting", ChipState::Info } }))
+			{
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
+					"A flow is a chain of steps RedSquirrel runs for you: gather context, run checks, ask for approval, hand a packet to an agent.");
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Offline steps run here; model steps go to the agent you copy the packet to.");
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Approval is required before any step that posts something.");
+			}
+			EndSectionCard();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		}
+		const auto drawRight = [&]
+		{
+			if (editing)
+				DrawEditorPage(theme);
+			else
+			{
+				if (flow != nullptr)   // a flow is still open in the editor: the way back to it
+				{
+					if (SecondaryButton(theme, ICON_FA_PEN_TO_SQUARE "  Back to the open flow##flowsResume"))
+						page = View::Editor;
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				}
+				if (!library.DrawPreview(theme))
+					EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "Pick a flow on the left to see its steps, or start a new one.");
+			}
+		};
+		if (narrowLayout)
+		{
+			if (editing)
+				drawRight();
+			else if (previewing)
+			{
+				if (SecondaryButton(theme, ICON_FA_CHEVRON_LEFT "  Back to library##flowsBack"))
+					library.Preview(std::string());
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				drawRight();
+			}
+			else
+				library.DrawList(theme);
+			return;
+		}
+		BeginSplitPane(theme, "##flowsSplit", theme.metrics.Scaled(ImGui::GetContentRegionAvail().x < theme.metrics.Scaled(1300.0f) ? 340.0f : 400.0f));
+		library.DrawList(theme);
+		SplitPaneNext(theme);
+		drawRight();
+		EndSplitPane();
 	}
 
 	// The editor as a page of its own: a way back to the library and the flow's name on top, the actions and the run
@@ -486,13 +557,13 @@ namespace redsquirrel
 			: openName.empty() ? FlowNeedsModel(*flow)
 			: std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
 
-		if (ImGui::Button(ICON_FA_CHEVRON_LEFT "  Flows##flowsBack"))
+		if (SecondaryButton(theme, narrowLayout ? ICON_FA_CHEVRON_LEFT "  Back to library##flowsBack" : ICON_FA_XMARK "  Close##flowsBack"))
 		{
 			page = View::Library;
 			return;
 		}
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Back to the library");
+			ImGui::SetTooltip(narrowLayout ? "Back to the library" : "Close the editor; the library stays at the left");
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
 		TitleText(theme, flow->name.empty() ? "Untitled flow" : flow->name.c_str());
 		ImGui::SameLine();
@@ -515,8 +586,8 @@ namespace redsquirrel
 		DrawRunBar(theme);
 
 		const float gap = style.ItemSpacing.x;
-		const float paletteWidth = showPalette ? theme.metrics.Scaled(250.0f) : 0.0f;
-		const float inspectorWidth = showInspector ? theme.metrics.Scaled(310.0f) : 0.0f;
+		const float paletteWidth = showPalette ? theme.metrics.Scaled(narrowLayout ? 250.0f : 220.0f) : 0.0f;
+		const float inspectorWidth = showInspector ? theme.metrics.Scaled(narrowLayout ? 310.0f : 290.0f) : 0.0f;
 		if (showPalette)
 		{
 			if (ImGui::BeginChild("##palette", ImVec2(paletteWidth, 0.0f), ImGuiChildFlags_Borders))
@@ -551,17 +622,31 @@ namespace redsquirrel
 		if (showInspector)
 		{
 			ImGui::SameLine(0.0f, gap);
-			if (ImGui::BeginChild("##selected", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+			if (ImGui::BeginChild("##selected", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 			{
-				ImGui::TextDisabled("Flow");
-				ImGui::SetNextItemWidth(-1.0f);
-				editsPending |= InputString("##name", flow->name);
-				ImGui::SetNextItemWidth(-1.0f);
-				editsPending |= InputString("##description", flow->description);
-				if (ImGui::IsItemHovered() && !flow->description.empty())
-					ImGui::SetTooltip("%s", flow->description.c_str());
-				ImGui::Separator();
-				DrawSelected(theme);
+				ImGui::PushStyleColor(ImGuiCol_FrameBg, ToVec4(theme.Get(Token::Surface0)));   // fields stand out of the card
+				// The flow's own name and description while nothing is chosen; a chosen step takes the room.
+				if (selected == 0 && !linkSelected)
+				{
+					if (BeginSectionCard(theme, "##inspectFlow", "Flow", { { std::to_string(flow->Nodes().size()) + " steps", ChipState::Neutral } }))
+					{
+						ImGui::SetNextItemWidth(-1.0f);
+						editsPending |= InputString("##name", flow->name);
+						ImGui::SetNextItemWidth(-1.0f);
+						editsPending |= InputString("##description", flow->description);
+						if (ImGui::IsItemHovered() && !flow->description.empty())
+							ImGui::SetTooltip("%s", flow->description.c_str());
+					}
+					EndSectionCard();
+					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				}
+				std::vector<HeaderChip> stepChips;
+				if (const FlowNode* chosen = flow->Find(selected))
+					stepChips.push_back({ chosen->Type().rfind("Node", 0) == 0 ? chosen->Type().substr(4) : chosen->Type(), ChipState::Info });
+				if (BeginSectionCard(theme, "##inspectStep", selected != 0 || linkSelected ? (linkSelected && selected == 0 ? "Link" : "Step") : "Selection", stepChips))
+					DrawSelected(theme);
+				EndSectionCard();
+				ImGui::PopStyleColor();
 			}
 			ImGui::EndChild();
 		}

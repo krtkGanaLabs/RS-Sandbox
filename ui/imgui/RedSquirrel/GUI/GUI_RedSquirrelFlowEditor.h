@@ -107,6 +107,7 @@ namespace redsquirrel
 		ImVec2 overlaySize{};
 		void Open(const std::string& name);
 		void DrawToolbar(const RedSquirrelTheme& theme);
+		void DrawFlowsPage(const RedSquirrelTheme& theme);
 		void DrawEditorPage(const RedSquirrelTheme& theme);
 		void DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about);
 		void NoteRunEnd();   // tells the library how a run of the open card ended, once
@@ -127,6 +128,8 @@ namespace redsquirrel
 
 		RedSquirrelCoreSession& session;
 		GUI_RedSquirrelFlowLibrary library{ session };
+		bool narrowLayout = false;       // the window is too narrow for the library and the editor side by side
+		std::string previewSeen;         // the library's chosen card as last drawn, to show it when it changes
 		View page = View::Library;  // the library first; the editor is a page of its own
 		bool showPalette = true;
 		bool showInspector = true;

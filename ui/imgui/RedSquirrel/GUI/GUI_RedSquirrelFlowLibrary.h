@@ -57,16 +57,20 @@ namespace redsquirrel
 		std::map<std::string, Entry> entries;
 	};
 
-	// The Flows place's first view: every flow as a card, stacked by section (PR, Ask & Atlas, Tests, Code analysis,
+	// The Flows place's left side: every flow as a card, stacked by section (PR, Ask & Atlas, Tests, Code analysis,
 	// Process, Flow pack, then the built-in flows and Mine & Team), with a search, a tag filter and New flow on top.
-	// A card opens a preview sheet at the right: the steps in order, what the flow asks for, Dry run, Run, Open in
-	// editor and the rating. The editor itself is the place's other page; the library hands it what was asked for.
+	// A card opens a preview at the right: the steps in order, what the flow asks for, Dry run, Run, Open in
+	// editor and the rating. The editor sits beside the library; the library hands it what was asked for.
 	class GUI_RedSquirrelFlowLibrary
 	{
 	public:
 		explicit GUI_RedSquirrelFlowLibrary(RedSquirrelCoreSession& session) : session(session) {}
 
-		void Draw(const RedSquirrelTheme& theme);
+		// The two halves of the Flows page: the cards in one column (search, filters, sections), and the preview of the
+		// chosen card (its steps, the run, the rating); DrawPreview is false, drawing nothing, while no card is chosen.
+		void DrawList(const RedSquirrelTheme& theme);
+		bool DrawPreview(const RedSquirrelTheme& theme);
+		std::size_t PresetCount();
 
 		enum class Request { None, Open, DryRun, Run, New };
 		// What was asked for since the last call: a card's key ("preset:<id>", "flow:<name>") and the input to run with.
@@ -108,7 +112,7 @@ namespace redsquirrel
 
 	private:
 		bool Matches(const FlowCardInfo& card) const;
-		void DrawSheet(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width);
+		void DrawSheet(const RedSquirrelTheme& theme, const FlowCardInfo& card);
 		std::unique_ptr<FlowGraph> LoadCard(const std::string& key);
 
 		RedSquirrelCoreSession& session;

@@ -4,6 +4,7 @@
 timeout 60
 wait 2
 click "Flows"
+wait 1
 click "New flow"
 expect state view=editor
 expect item "Undo"
