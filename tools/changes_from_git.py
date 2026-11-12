@@ -14,7 +14,7 @@ import json, re, sys, os
 SRC = sys.argv[1] if len(sys.argv) > 1 else "/tmp/claude-0/docsin/gitlog_full.txt"
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "changes")
 SUBJ = re.compile(r"^(\w+)(?:\(([^)]*)\))?!?:\s*(.*)$")
-REL = re.compile(r"^chore\(release\): (\S+)$")
+REL = re.compile(r"^chore\(release\): (?:bump version to )?(\S+)$")
 
 
 def parse(path):
@@ -58,6 +58,8 @@ def main():
         m = REL.match(c["subject"])
         if m:
             groups.append((m.group(1), cur)); cur = []
+        elif c["hash"] == "9a67ee8":  # last commit before the 0.9.12 work; tags v0.9.11, v0.9.11-b
+            groups.append(("after 0.9.10", cur)); cur = []
     if cur:
         groups.append(("after " + groups[-1][0], cur))
     L = ["# Changes by release", "",
@@ -71,7 +73,7 @@ def main():
         L.append("| %s | %s..%s | %s | %d |" % (name, g[0]["date"], g[-1]["date"], rc, len(g)))
     L += ["", "Tags v0.9.0 and v0.9.1 exist on the workstation but have no release commit in the log; "
           "their commits sit in the first group. Tags v0.9.11 and v0.9.11-b have no release commit either; "
-          "they cover the last group (split not recorded).", ""]
+          "they cover the \"After 0.9.10\" group (split not recorded). The 0.9.12 release commit was made early in the next day's work, so most 0.9.12 changes are listed under \"after 0.9.12\".", ""]
     for name, g in groups:
         title = {"0.9.2": "Up to 0.9.2 (includes tags v0.9.0, v0.9.1)", "after 0.9.10": "After 0.9.10 (tags v0.9.11, v0.9.11-b)"}.get(name, name)
         L += ["## " + title, ""]

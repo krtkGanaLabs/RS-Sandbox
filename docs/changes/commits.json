@@ -5782,5 +5782,277 @@
 "type": "fix",
 "scope": "build",
 "why": ""
+},
+{
+"hash": "8ef8420",
+"date": "2026-11-12",
+"subject": "fix(build): compile every MSVC target with /utf-8",
+"type": "fix",
+"scope": "build",
+"why": ""
+},
+{
+"hash": "2dff72b",
+"date": "2026-11-12",
+"subject": "chore(release): bump version to 0.9.12",
+"type": "chore",
+"scope": "release",
+"why": ""
+},
+{
+"hash": "e9086db",
+"date": "2026-11-12",
+"subject": "fix(ado): say a found Azure DevOps repository is found, and tell it from an on-prem server",
+"type": "fix",
+"scope": "ado",
+"why": ""
+},
+{
+"hash": "4a5d94e",
+"date": "2026-11-12",
+"subject": "fix(git): fall back to local main, master or develop when there is no remote",
+"type": "fix",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "7cda2ce",
+"date": "2026-11-12",
+"subject": "feat(code): Code view opens first; context highlights and rail start off",
+"type": "feat",
+"scope": "code",
+"why": ""
+},
+{
+"hash": "1e39d49",
+"date": "2026-11-12",
+"subject": "feat(review): built-in default pull request rules",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "21cde98",
+"date": "2026-11-12",
+"subject": "fix(settings): guard bad answers and bad page numbers, bound Flush, log settings load and save",
+"type": "fix",
+"scope": "settings",
+"why": ""
+},
+{
+"hash": "841dfee",
+"date": "2026-11-12",
+"subject": "fix(pr): stop gathering context after a time limit and show a partial result",
+"type": "fix",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "52b8b8f",
+"date": "2026-11-12",
+"subject": "feat(review): default branch-name and target-branch pull request rules",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "146e54c",
+"date": "2026-11-12",
+"subject": "fix(review): add the default pull request rules in LoadRules, not in the code catalogue",
+"type": "fix",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "670d3e9",
+"date": "2026-11-12",
+"subject": "test(ui): open the Atlas section explicitly in the Code place scripts",
+"type": "test",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "754feb0",
+"date": "2026-11-12",
+"subject": "feat(theme): add design-system state colours, per-place accents and the tinted segmented control",
+"type": "feat",
+"scope": "theme",
+"why": ""
+},
+{
+"hash": "45ffbd9",
+"date": "2026-11-12",
+"subject": "feat(ui): add shared building blocks (page header, section card, key value, chips, buttons, split pane)",
+"type": "feat",
+"scope": "ui",
+"why": ""
+},
+{
+"hash": "df1ee9b",
+"date": "2026-11-12",
+"subject": "refactor(git): build the Overview from the shared blocks",
+"type": "refactor",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "7bac496",
+"date": "2026-11-12",
+"subject": "refactor(tests): build Static from the shared blocks and mark Integration as demo data",
+"type": "refactor",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "d7d9133",
+"date": "2026-11-12",
+"subject": "feat(static): add GoogleTest test-design checks",
+"type": "feat",
+"scope": "static",
+"why": ""
+},
+{
+"hash": "e9b4e87",
+"date": "2026-11-12",
+"subject": "feat(review): add work-item-title check and pr-description default",
+"type": "feat",
+"scope": "review",
+"why": ""
+},
+{
+"hash": "6059dd0",
+"date": "2026-11-12",
+"subject": "feat(rules): add built-in workflow and test-design guideline cards",
+"type": "feat",
+"scope": "rules",
+"why": ""
+},
+{
+"hash": "f1088e7",
+"date": "2026-11-12",
+"subject": "feat(flow): add Merge node and one Join input per branch",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "f03fe35",
+"date": "2026-11-12",
+"subject": "feat(lint): check Rejected paths and Join/Merge ways in",
+"type": "feat",
+"scope": "lint",
+"why": ""
+},
+{
+"hash": "c21d05e",
+"date": "2026-11-12",
+"subject": "feat(flow): add checked editor edits and an undo stack",
+"type": "feat",
+"scope": "flow",
+"why": ""
+},
+{
+"hash": "0801266",
+"date": "2026-11-12",
+"subject": "docs(flows): describe editor edits and note Phase 2",
+"type": "docs",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "f188566",
+"date": "2026-11-12",
+"subject": "feat(flows): make the editor delete, relink, undo and explain refused links",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "85bed42",
+"date": "2026-11-12",
+"subject": "test(flows): add flowedit click script and a Delete key for scripts",
+"type": "test",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "387212b",
+"date": "2026-11-12",
+"subject": "refactor(home): build Home from the shared blocks",
+"type": "refactor",
+"scope": "home",
+"why": ""
+},
+{
+"hash": "561482e",
+"date": "2026-11-12",
+"subject": "refactor(ask): build Ask from the shared blocks",
+"type": "refactor",
+"scope": "ask",
+"why": ""
+},
+{
+"hash": "6b1cf42",
+"date": "2026-11-12",
+"subject": "refactor(memory): build Memory from the shared blocks",
+"type": "refactor",
+"scope": "memory",
+"why": ""
+},
+{
+"hash": "13c20f2",
+"date": "2026-11-12",
+"subject": "refactor(code): build Code from the shared blocks",
+"type": "refactor",
+"scope": "code",
+"why": ""
+},
+{
+"hash": "bd17411",
+"date": "2026-11-12",
+"subject": "feat(flows): test plan presets carry the test-design guideline cards",
+"type": "feat",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "6beb90b",
+"date": "2026-11-12",
+"subject": "refactor(flows): library and editor side by side with design blocks",
+"type": "refactor",
+"scope": "flows",
+"why": ""
+},
+{
+"hash": "4ab4d6c",
+"date": "2026-11-12",
+"subject": "refactor(pr): build PR pages from the shared blocks and mark held board stories",
+"type": "refactor",
+"scope": "pr",
+"why": ""
+},
+{
+"hash": "e7cd1ff",
+"date": "2026-11-12",
+"subject": "refactor(git): build History, Branches and Update branch from the shared blocks",
+"type": "refactor",
+"scope": "git",
+"why": ""
+},
+{
+"hash": "767a485",
+"date": "2026-11-12",
+"subject": "refactor(tests): build Reports, PR & commit and Integration pages from the shared blocks",
+"type": "refactor",
+"scope": "tests",
+"why": ""
+},
+{
+"hash": "f2c0244",
+"date": "2026-11-12",
+"subject": "refactor(settings): page header and section cards for the pages",
+"type": "refactor",
+"scope": "settings",
+"why": ""
 }
 ]

@@ -1,6 +1,6 @@
 # Release summaries
 
-Written from commit subjects only. Hashes are workstation short hashes; every one is listed in [README.md](README.md) with its date. Version tags v0.9.0 to v0.9.11-b exist on the workstation. Only 0.9.2 to 0.9.10 have a `chore(release)` commit in the log; for the others the commit range is not recorded.
+Written from commit subjects only. Hashes are workstation short hashes; every one is listed in [README.md](README.md) with its date. Version tags v0.9.0 to v0.9.11-b exist on the workstation. Only 0.9.2 to 0.9.10 and 0.9.12 have a `chore(release)` commit in the log; for the others the commit range is not recorded.
 
 ## 0.9.0 and 0.9.1 (no release commit)
 These tags have no release commit, so their exact commits are not recorded. The work before 0.9.2 starts at the import of Cairn as the base (cfe583f). Within a day it moved to tree-sitter as the only parser (37f5efe), a standard-library config (b1816d1) and provider-independent model backends (f862e81), then the package was renamed (0fc8fef). On 2026-11-07 the C++ core became RSCore (72746eb) with the atlas and profile built from the index (2f7e607).
@@ -34,3 +34,12 @@ Chat gets a tools button and a `/` hint (60034b8); Memory shows how each request
 
 ## 0.9.11 and 0.9.11-b (no release commit, 126 commits on 2026-11-11)
 The split between the two tags is not recorded; the only beta-specific commits are the beta zip script, quick start and demo data switch (7c89e14, 80b94ee, d51933a). This range added stable UI action ids with ui_do and ui_wait_for (e2bc06d), the Git place with Update branch (f572f67, 83d57e7), flow upgrades (parallel branches and on-error: 96f5aeb; import/export as one line with lint: 1338b5c; preset library: 0096703; flow pack import: 100417e), prompts built from parts with token budgets (86e4bd4), GEAR walk files (042fcaf), and task hub entries for flow runs, sync and fetch (ad5308f). Late fixes covered presets copied on build (9a67ee8) and numbering a second same-day backup (0c0beb6).
+
+## 0.9.12 (2dff72b, 2026-11-12) and the work after it
+The release commit came first (2dff72b) together with the MSVC `/utf-8` fix (8ef8420); the rest of the version's work followed and is listed as "after 0.9.12" in the README (32 commits). It has three themes.
+
+Design system: new state colours, per-place accents and a tinted segmented control (754feb0), shared building blocks (45ffbd9), then Home, Ask, Memory, Code, Git, PR, Tests, Flows and Settings rebuilt from them (387212b, 561482e, 6b1cf42, 13c20f2, df1ee9b, e7cd1ff, 4ab4d6c, 7bac496, 767a485, 6beb90b, f2c0244).
+
+Flows: a Merge node and one Join input per branch (f1088e7), checked editor edits with an undo stack (c21d05e), delete, relink and explained refused links in the editor (f188566), lint for Rejected paths and Join/Merge inputs (f03fe35), a click script for editing (85bed42), and test-plan presets with the test-design guideline cards (bd17411, 6059dd0).
+
+Review, Git and fixes: built-in default pull request rules, overridable by id (1e39d49, 52b8b8f, 146e54c, e9b4e87), GoogleTest test-design checks (d7d9133), Azure DevOps found/on-prem messages (e9086db), fallback to a local main, master or develop when there is no remote (4a5d94e), a time limit with partial result for PR context (841dfee), safer Settings loading and saving with logging (21cde98), and the Code view opening first with highlights and rail off (7cda2ce).
