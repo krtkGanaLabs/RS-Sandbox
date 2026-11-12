@@ -25,8 +25,8 @@ namespace redsquirrel
 {
 	// The Git place, on the rail between PR and Tests: Overview (the repository, the branch, its upstream, ahead and behind,
 	// the base found with a dropdown to change it, the files not committed, the backup branches), Update branch (the branch
-	// replayed onto the latest main branch), PR & commit (the team's pull request rules on the branch's commits, drawn by
-	// the Tests place's engine), History (the branch's commits against the base, filtered, a click shows the commit) and
+	// replayed onto the latest main branch), PR & commit (no tab any more: Overview's Check this branch runs the team's pull request rules
+	// on the focus branch and shows them in a Checks card; page 2 still draws the Tests place's view for the ui actions), History (the branch's commits against the base, filtered, a click shows the commit) and
 	// Branches (local and remote; only local backup/ branches can be deleted, after a confirm). Reading runs freely on the
 	// task hub; every write waits for a Confirm. Nothing is ever pushed.
 	class GUI_RedSquirrelGitPlace
@@ -84,11 +84,32 @@ namespace redsquirrel
 		std::string ConfirmDelete(const std::string& name);        // deletes it on the hub; empty when started
 		std::string Fetch(const std::string& remote = std::string());   // git fetch on the hub (Stop in Activity ends it); empty when started
 		void StopFetch();
+		// Overview › Check this branch: the pull request rules on base..branch of the focus, read on the hub; empty when started, else why not.
+		std::string CheckFocusBranch();
 		std::string SyncAdo();                                     // the existing Azure DevOps sync, once; empty when asked
 		void OpenConnections() { if (openConnections) openConnections(); }
 		nlohmann::json StateJson() const;
 
 	private:
+		// The pull request rules on the commits of the focus branch against its base: one row per rule, passed or not.
+		struct CheckRuleRow
+		{
+			std::string id;
+			std::string title;
+			std::string severity;
+			bool failed = false;
+			std::vector<std::string> messages;   // what it found (the first few)
+		};
+		struct CheckOutcome
+		{
+			bool ran = false;
+			std::string branch;   // the branch it was run for
+			std::string base;
+			std::string error;    // the range could not be read
+			int commits = 0;
+			std::vector<CheckRuleRow> rules;
+			std::vector<std::string> notes;
+		};
 		struct Data
 		{
 			bool loaded = false;
@@ -104,6 +125,7 @@ namespace redsquirrel
 			std::string branchesError;
 			std::string commitHash;
 			std::string commitText;
+			CheckOutcome checkOutcome;
 			std::string notice;
 			bool noticeOk = true;
 			bool fetching = false;
@@ -126,6 +148,8 @@ namespace redsquirrel
 		void DrawCommit(const RedSquirrelTheme& theme, const Data& data);
 		void DrawFocusCommits(const RedSquirrelTheme& theme, const FocusData& focus);
 		void DrawBranches(const RedSquirrelTheme& theme, const Data& data);
+		void DrawRecentBranches(const RedSquirrelTheme& theme, const Data& data, const FocusData& focus);
+		void DrawChecks(const RedSquirrelTheme& theme, const Data& data);
 		void DrawConnections(const RedSquirrelTheme& theme, const Data& data);
 
 		std::shared_ptr<Shared> shared = std::make_shared<Shared>();
