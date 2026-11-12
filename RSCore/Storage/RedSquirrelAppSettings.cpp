@@ -23,6 +23,7 @@ namespace redsquirrel
 				{ "offline", "connected" }, "offline" },
 			{ "strong_model", "The model for hard steps (plans, reviews); empty uses the standard one", {}, "" },
 			{ "ask_at_start", "Show the start setup (mode and git) when RedSquirrel starts", { "yes", "no" }, "yes" },
+			{ "show_labs", "Show the Labs pages (Walkthrough, Wiki) in Code", { "yes", "no" }, "no" },
 			{ "companion", "The squirrel in the side bar: the full figure, or a small pill with its head and the phase", { "full", "pill" }, "full" },
 			{ "git_auto_fetch", "Fetch the remote now and then, only while the repository is quiet: off, or every 2, 5 or 15 minutes",
 				{ "off", "2", "5", "15" }, "2" },

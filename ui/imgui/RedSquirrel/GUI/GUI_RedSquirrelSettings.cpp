@@ -321,6 +321,9 @@ namespace redsquirrel
 			bool askAtStart = RedSquirrelCapabilities::Setting("ask_at_start") != "no";
 			if (SwitchRow(theme, "##askAtStart", "Show the start setup when RedSquirrel starts", "The mode and git choices, once at each start.", &askAtStart))
 				RedSquirrelCapabilities::SetSetting("ask_at_start", askAtStart ? "yes" : "no");
+			bool showLabs = RedSquirrelCapabilities::Setting("show_labs") == "yes";
+			if (SwitchRow(theme, "##showLabs", "Show Labs pages", "Walkthrough and Wiki in Code: early pages, still changing.", &showLabs))
+				RedSquirrelCapabilities::SetSetting("show_labs", showLabs ? "yes" : "no");
 		}
 		ImGui::EndChild();
 	}

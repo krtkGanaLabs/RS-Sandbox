@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -16,7 +17,6 @@
 
 namespace redsquirrel
 {
-	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName);   // GUI_RedSquirrelAgentCopy.cpp
 
 	namespace
 	{
