@@ -9,6 +9,7 @@
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelAgentContext.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
 
@@ -134,6 +135,31 @@ namespace redsquirrel
 		state.copyWhenReady.insert(key);
 		Ask(key, asked);
 		return std::string();
+	}
+
+	// The "context" source: exactly the items of the Ask panel's "In context" list (title, text), in front of an envelope,
+	// nothing else. Put on the clipboard and returned.
+	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName)
+	{
+		std::size_t characters = 0;
+		for (const auto& item : items)
+			characters += item.first.size() + item.second.size();
+		const int tokens = static_cast<int>(characters / 4);
+		std::string markdown = "# Context from RedSquirrel\n\n";
+		markdown += "Task: use the items below as the context for the next request.\n";
+		if (!sessionName.empty() && sessionName != "Global")
+			markdown += "Session: " + sessionName + "\n";
+		markdown += "Size: " + std::to_string(items.size()) + (items.size() == 1 ? " item, " : " items, ") + TokenText(tokens) + "\n\n## Contents\n\n";
+		for (const auto& item : items)
+			markdown += "- " + item.first + "\n";
+		markdown += "\n";
+		for (const auto& item : items)
+			markdown += "## " + item.first + "\n\n" + item.second + "\n\n";
+		markdown = RedactSecrets(markdown);
+		ImGui::SetClipboardText(markdown.c_str());
+		WorkState::Instance().RememberPrompt("agent", markdown);
+		Shared().lastKind = "context";
+		return markdown;
 	}
 
 	std::string AgentCopyLastKind()
