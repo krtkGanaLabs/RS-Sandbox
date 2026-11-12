@@ -182,6 +182,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelAtlasDashboard.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAnswerCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelBadge.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelBlocks.cpp
     RedSquirrel/GUI/GUI_RedSquirrelBranchReplay.cpp
     RedSquirrel/GUI/GUI_RedSquirrelGitPlace.cpp
     RedSquirrel/GUI/GUI_RedSquirrelCodeOverlays.cpp
