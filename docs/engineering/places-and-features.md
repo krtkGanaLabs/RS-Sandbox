@@ -20,6 +20,20 @@ Sessions (`Sessions`): a session is a branch or PR with its own tab group (8 tab
 ## Flows
 One schema for prompts and steps (`docs/schema/flow.xsd`, `flow-nodes.schema.json`). Nodes include logic, loop, counter, wait, note, prompt, classify, extract, summarize, command, script, Test, APACE and Human (3c51772, d9186d4, c000878). Loops, Parallel and Join run one branch after another; failed steps can follow an on-error link (96f5aeb). Lint demands an Approval before any posting or changing step on each path. Nodes that need a model are skipped offline. Presets are files in the app folder (0096703); a flow pack imports as ready, future or rejected (100417e); a flow exports as one line (1338b5c).
 
+The editor selects, edits, deletes and relinks nodes and links (Del, menus, inspector), with undo and redo. Nodes have named pins: Branch (Yes/No), Parallel (N branches), Join (N inputs, waits) and Merge (N inputs, no wait). Refused links say why: taken input, missing pin, a loop no step can leave.
+
+### Phase 2 (not built yet)
+- Model-in-a-loop node: runs a model step again until a condition holds or a maximum of rounds is reached.
+- Its settings: the step (or a sub-flow), the condition (the flow-conditions syntax), the most rounds, and the value each round writes.
+- Each round can see the last round's answer and the reason the condition did not hold yet.
+- Outputs: Done (the condition held) and Gave up (the most rounds reached); both are linkable like any loop.
+- Lint: the loop must have a maximum; a posting step inside it still needs an Approval on its path.
+- Layers to show or hide on the canvas: Offline (steps that run without a model), Model (steps that ask a model), APACE (machine steps).
+- A hidden layer greys its nodes out but keeps their links, so the flow's shape stays readable.
+- The layer choice is a view setting per person, not part of the flow file.
+- Dry runs mark the steps of a hidden layer the same way as shown ones.
+- Open: whether layers also filter the palette.
+
 ## Checks, rules, baseline, guidelines
 - Static checks come from tree-sitter, in levels L0 to L3 (`RSCore/Review/`). Efficiency checks marked "likely" are built but parked (see [status](../STATUS.md)).
 - Rules layer: built in, then team `.redsquirrel/rules.json`, then personal `UserData/rules.json`. Locked team rules can only be tightened (7494f80). Schema: `docs/schema/rules.schema.json`.
