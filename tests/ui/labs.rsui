@@ -13,11 +13,11 @@ expect no item "Walkthrough"
 expect no item "Wiki"
 screenshot "01-labs-off"
 
-# On: the two Labs tabs appear.
+# On: the two Labs tabs appear. (The switch shows as "##switch"; the last one on the page is the Labs switch.)
 do "settings.open" page=mode
 expect text "Show Labs pages"
 expect text "Walkthrough and Wiki in Code: early pages, still changing."
-click "##showLabs"
+click "##switch"
 screenshot "02-switch-on"
 click "Code"
 do "code.section" section=atlas
@@ -27,7 +27,7 @@ screenshot "03-labs-on"
 
 # Off again: both tabs go.
 do "settings.open" page=mode
-click "##showLabs"
+click "##switch"
 click "Code"
 do "code.section" section=atlas
 expect no item "Walkthrough"

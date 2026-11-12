@@ -6,7 +6,7 @@ wait 2
 click "Ask"
 do "ask.context_panel" state=on
 click "##RedSquirrelInput"
-type "what does main call"
+type "what does llama_decode do"
 press Enter
 wait 2
 expect text "IN CONTEXT"
@@ -37,8 +37,8 @@ screenshot "04-removed"
 # The mode panel (the pill over the input) lists Ask, Build, Auto and the Flows by section.
 hover "##mode"
 wait 1
-expect text "Build"
-expect text "Auto"
+# The rows of the panel are drawn without text widgets, so their words cannot be read: the rows themselves are.
+expect item "##row"
 expect text "Flows"
 screenshot "05-mode-panel"
 press Escape

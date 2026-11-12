@@ -5,7 +5,10 @@ timeout 30
 wait 3
 
 do "place.open" place=home
+# The repositories card sits below the pictures of the page.
+scroll down
 expect text "Repositories"
+scroll up
 screenshot "01-home"
 
 do "place.open" place=ask
@@ -80,6 +83,8 @@ do "flowlib.view" view=library
 expect item "New flow"
 screenshot "17-flows-library"
 
+# The editor needs a flow: a new one, as a fresh profile has none open.
+click "New flow"
 do "flowlib.view" view=editor
 expect item "Undo"
 screenshot "18-flows-editor"
