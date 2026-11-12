@@ -198,6 +198,9 @@ namespace redsquirrel
 			const ImGuiWindow* window = ImGui::GetCurrentWindow();
 			if ((window->Flags & ImGuiWindowFlags_AlwaysAutoResize) == 0)
 				return 0.0f;
+			// A card is a child that grows downwards only: its width is the column's, so the text wraps at the card's edge.
+			if ((window->Flags & ImGuiWindowFlags_ChildWindow) != 0 && (window->ChildFlags & ImGuiChildFlags_AutoResizeX) == 0)
+				return 0.0f;
 			const float readable = ImGui::GetFontSize() * 24.0f;
 			return (ImGui::GetCursorPosX() + (std::max)(readable, window->ContentSize.x - ImGui::GetCursorPosX()));
 		}
