@@ -19,7 +19,8 @@ expect text "Fetch the server"
 expect item "##copyCommand"
 screenshot "02-cards"
 
-# The copy icon puts that one command on the clipboard.
+# The copy icon puts that one command on the clipboard (after the cards have settled: the first read of the repository still moves them).
+wait 3
 click "##copyCommand"
 expect clipboard "git"
 # The notice sits at the foot of the page, in the Setup card.
