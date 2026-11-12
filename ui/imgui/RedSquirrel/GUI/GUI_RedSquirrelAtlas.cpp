@@ -326,7 +326,7 @@ namespace redsquirrel
 			OpenTab(Key("overview", ""));
 		selectActive = true;
 		const auto shown = sectionByGroup.find(id);
-		section = shown != sectionByGroup.end() ? shown->second : SectionAtlas;
+		section = shown != sectionByGroup.end() ? shown->second : SectionCode;
 	}
 
 	void GUI_RedSquirrelAtlas::SetSessionSource(const std::string& sessionId, const std::string& branch)

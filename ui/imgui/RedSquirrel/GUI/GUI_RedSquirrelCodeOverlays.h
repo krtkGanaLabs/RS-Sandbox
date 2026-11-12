@@ -109,7 +109,7 @@ namespace redsquirrel
 		std::function<void(const std::string&, int)> openAtTip;
 		std::function<void(const std::string&)> openName;
 		Session session;
-		bool shown = true;
+		bool shown = false;
 		std::shared_ptr<const StaticRun> runRead;          // the run the cache below was made from
 		std::map<std::string, FileFindings> fromRun;       // by root and file (Key), from runRead
 		std::map<std::string, FileFindings> checkedHere;   // by root and file, checked on demand (newer than any run)

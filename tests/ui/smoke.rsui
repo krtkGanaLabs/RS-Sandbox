@@ -7,6 +7,7 @@ screenshot 01-start
 
 # The header's places: each one brings its page to the front.
 click "Code"
+do "code.section" section=atlas   # Code view opens first now
 expect item "##atlasFind"
 click "PR"
 click "Reviews"

@@ -290,7 +290,7 @@ namespace redsquirrel
 		bool ReviewBadge(const RedSquirrelTheme& theme, const AtlasRow& row);   // draws it after a row; true when clicked
 
 		// The sections (GUI_RedSquirrelAtlasSections.cpp).
-		int section = SectionAtlas;
+		int section = SectionCode;
 		std::map<std::string, int> sectionByGroup;   // the section each session showed last
 		void DrawSectionSwitch(const RedSquirrelTheme& theme);
 		void DrawWalkthrough(const RedSquirrelTheme& theme);
