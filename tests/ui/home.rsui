@@ -58,6 +58,7 @@ do "place.open" place=home
 
 # The cards' links open their places.
 scroll down
+wait 1
 click "My PRs"
 expect state place=pr
 do "place.open" place=home
@@ -71,6 +72,7 @@ expect state view=library
 # The jump bar: a name opens its find page in Code.
 do "place.open" place=home
 scroll down
+wait 1
 click "##homeFind"
 type "main"
 press Enter

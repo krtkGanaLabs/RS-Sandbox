@@ -63,13 +63,13 @@ click "##RedSquirrelInput"
 type "global note"
 press Enter
 wait 3
-do "session.switch" session=branch=feature/backend-timing-log
+do "session.switch" session=feature/backend-timing-log
 click "New chat"
 click "##RedSquirrelInput"
 type "what does main call"
 press Enter
 wait 3
-expect state chat_session=branch=feature/backend-timing-log
+expect state chat_session=feature/backend-timing-log
 expect state chat_groups={branch=feature/backend-timing-log=1
 click "New chat"
 wait 1
@@ -85,4 +85,4 @@ click "Global"
 # The chat keeps its session when opened from Global (its links and snippets open there).
 do "session.switch" session=global
 do "ask.chat.open" chat=main
-expect state chat_session=branch=feature/backend-timing-log
+expect state chat_session=feature/backend-timing-log
