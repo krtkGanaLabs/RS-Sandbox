@@ -209,7 +209,10 @@ namespace redsquirrel
 				actions.openRepository(repository.id);
 			const float rounding = theme.metrics.Scaled(8.0f);
 			draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), hovered ? 0.06f : 0.0f)), rounding);
-			draw->AddRect(min, max, ToU32(theme.Get(repository.current ? Token::Accent : Token::Border)), rounding, 0, repository.current ? 2.0f : 1.0f);
+			// A 2 px border sits on whole pixels (half a pixel in from the card's edge), or its top edge comes out dotted.
+			const float inset = repository.current ? 0.5f : 0.0f;
+			draw->AddRect(ImVec2(min.x + inset, min.y + inset), ImVec2(max.x - inset, max.y - inset), ToU32(theme.Get(repository.current ? Token::Accent : Token::Border)),
+				rounding, 0, repository.current ? 2.0f : 1.0f);
 			const float room = cardWidth - pad * 2.0f;
 			float y = min.y + pad;
 			draw->AddText(ImVec2(min.x + pad, y), ToU32(theme.Get(Token::Text)),
