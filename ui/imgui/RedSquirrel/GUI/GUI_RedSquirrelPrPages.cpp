@@ -3,8 +3,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <chrono>
+#include <cstdlib>
 #include <ctime>
+#include <mutex>
 #include <set>
+#include <thread>
 
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelMarkdown.h"
@@ -13,6 +17,9 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelFocus.h"
+#include "RedSquirrelFocusHub.h"
+#include "RedSquirrelProcess.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPrContext.h"
 #include "RedSquirrelReportFiles.h"
@@ -288,6 +295,159 @@ namespace redsquirrel
 		ImGui::EndChild();
 	}
 
+	// The local branches with commits of their own against the base, counted on a worker (the UI thread never runs git).
+	struct GUI_RedSquirrelReviewPanel::OwnCommits
+	{
+		std::mutex mutex;
+		std::vector<std::pair<std::string, int>> rows;   // newest first
+		bool ready = false;
+		bool running = false;
+		std::string signature;
+		std::chrono::steady_clock::time_point started{};
+	};
+
+	// The focus on show: the branch's own commits, or why there are none.
+	void GUI_RedSquirrelReviewPanel::DrawFocusBlock(const RedSquirrelTheme& theme, const char* list, const std::string& branch)
+	{
+		(void)list;
+		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+		if (focus.kind == FocusKind::Repo || focus.branch != branch)
+		{
+			TextDisabledWrapped(ICON_FA_SPINNER "  Reading %s...", branch.c_str());
+			return;
+		}
+		if (focus.commits.empty())
+		{
+			TextDisabledWrapped("No commits of its own on this branch yet (compared with %s @ %s).", focus.base.c_str(), focus.baseSha.c_str());
+			return;
+		}
+		const int total = static_cast<int>(focus.commits.size());
+		const int shownCount = (std::min)(total, 2);   // the page below keeps its room: the newest two, the rest on the Review page
+		TextDisabledWrapped("%d commits of its own (compared with %s @ %s)%s", total, focus.base.c_str(), focus.baseSha.c_str(), total > shownCount ? ", newest first" : "");
+		for (int index = 0; index < shownCount; ++index)
+			ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%s  %s", focus.commits[static_cast<std::size_t>(index)].sha.c_str(), focus.commits[static_cast<std::size_t>(index)].subject.c_str());
+	}
+
+	void GUI_RedSquirrelReviewPanel::DrawMineList(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
+	{
+		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", "The branches you work on: the checked-out one first. Open one for its commits and its packet.");
+		if (!ownCommits)
+			ownCommits = std::make_shared<OwnCommits>();
+		std::string signature = snapshot.branch;
+		for (const GitBranch& candidate : snapshot.local)
+			signature += "|" + candidate.name;
+		{
+			std::lock_guard<std::mutex> lock(ownCommits->mutex);
+			const bool stale = ownCommits->ready && std::chrono::steady_clock::now() - ownCommits->started > std::chrono::seconds(15);
+			if (!ownCommits->running && !repoRootFolder.empty() && (ownCommits->signature != signature || stale))
+			{
+				ownCommits->running = true;
+				ownCommits->signature = signature;
+				ownCommits->started = std::chrono::steady_clock::now();
+				std::set<std::string> names;
+				for (const GitBranch& candidate : snapshot.local)
+					names.insert(candidate.name);
+				std::thread([state = ownCommits, root = repoRootFolder, names]
+				{
+					const ProcessEnvironment environment = { { "LC_ALL", "C" } };
+					std::string base = ResolveFocusBase(root, "master");
+					if (base.empty())
+						base = ResolveFocusBase(root, "main");
+					std::vector<std::pair<std::string, int>> rows;
+					if (!base.empty())
+					{
+						const ProcessResult order = RunProcess("git", { "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads" }, root, {}, std::chrono::seconds(30), environment);
+						std::string line;
+						for (std::size_t at = 0; at <= order.output.size(); ++at)
+						{
+							if (at < order.output.size() && order.output[at] != '\n')
+							{
+								if (order.output[at] != '\r')
+									line += order.output[at];
+								continue;
+							}
+							if (!line.empty() && names.count(line) != 0)
+							{
+								const ProcessResult counted = RunProcess("git", { "rev-list", "--count", base + ".." + line }, root, {}, std::chrono::seconds(30), environment);
+								const int count = counted.Succeeded() ? std::atoi(counted.output.c_str()) : 0;
+								if (count > 0)
+									rows.emplace_back(line, count);
+							}
+							line.clear();
+						}
+					}
+					std::lock_guard<std::mutex> lock(state->mutex);
+					state->rows = std::move(rows);
+					state->ready = true;
+					state->running = false;
+					state->started = std::chrono::steady_clock::now();
+				}).detach();
+			}
+		}
+		std::vector<std::pair<std::string, int>> rows;
+		bool ready = false;
+		{
+			std::lock_guard<std::mutex> lock(ownCommits->mutex);
+			rows = ownCommits->rows;
+			ready = ownCommits->ready;
+		}
+		const auto drawRow = [&](const std::string& name, int commits, bool checkedOut)
+		{
+			ImGui::PushID(name.c_str());
+			if (ImGui::Selectable(name.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
+				OpenMine(name);
+			if (checkedOut)
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "checked out");
+			}
+			if (const int pullRequest = adoViews.PullRequestIdFor(name); pullRequest > 0)
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Info)), "PR !%d", pullRequest);
+			}
+			if (commits > 0)
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%d commits", commits);
+			}
+			ImGui::PopID();
+		};
+		bool any = false;
+		if (!snapshot.branch.empty() && snapshot.branch != snapshot.base)
+		{
+			int commits = 0;
+			for (const auto& row : rows)
+				if (row.first == snapshot.branch)
+					commits = row.second;
+			drawRow(snapshot.branch, commits, true);
+			any = true;
+		}
+		for (const auto& row : rows)
+			if (row.first != snapshot.branch && row.first != snapshot.base)
+			{
+				drawRow(row.first, row.second, false);
+				any = true;
+			}
+		if (ready && !mineAutoOpened)
+		{
+			mineAutoOpened = true;
+			std::vector<std::string> names;
+			if (!snapshot.branch.empty() && snapshot.branch != snapshot.base)
+				names.push_back(snapshot.branch);
+			for (const auto& row : rows)
+				if (row.first != snapshot.branch && row.first != snapshot.base)
+					names.push_back(row.first);
+			if (names.size() == 1)
+			{
+				OpenMine(names.front());
+				pageHistory.pop_back();
+			}
+		}
+		if (!any)
+			TextDisabledWrapped(ready ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
+	}
+
 	void GUI_RedSquirrelReviewPanel::DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
 	{
 		if (!ImGui::BeginChild("##prForMe", ImVec2(0.0f, 0.0f)))
@@ -295,15 +455,15 @@ namespace redsquirrel
 			ImGui::EndChild();
 			return;
 		}
-		const std::string branch = snapshot.branch;
-		if (branch.empty() || branch == snapshot.base)
+		if (openMine.empty())
 		{
-			PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", "A curated packet about your change, built without a model.");
-			EmptyState(theme, ICON_FA_CODE_BRANCH, "Check out your own branch: its packet (what changed, what to look at, who it reaches) is built here, with prompts to "
-				"copy into Copilot or Claude.");
+			DrawMineList(theme, snapshot);
 			ImGui::EndChild();
 			return;
 		}
+		const std::string branch = openMine;
+		TextDisabledWrapped("PR › My PRs › %s", branch.c_str());
+		DrawFocusBlock(theme, "My PRs", branch);
 		const auto found = reviews.find(branch);
 		const std::string agentNotes = NotesMarkdown(branch);
 		PageHeaderWithAgentCopy(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a flow; its prompts wrap the packet when you copy it.").c_str(),

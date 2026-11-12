@@ -21,6 +21,8 @@
 #ifdef REDSQUIRREL_DEMO_DATA
 #include "RedSquirrelAdoDemo.h"
 #endif
+#include "RedSquirrelFocus.h"
+#include "RedSquirrelFocusHub.h"
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelStoryCheck.h"
 #include "RedSquirrelStoryCommands.h"
@@ -217,6 +219,62 @@ namespace redsquirrel
 		building.clear();
 		lastBranch.clear();
 		agentPages.clear();
+		pageHistory.clear();
+		openMine.clear();
+		reviewOpen = false;
+		mineAutoOpened = false;
+		ownCommits.reset();
+	}
+
+	void GUI_RedSquirrelReviewPanel::SetRepositoryRoot(const std::filesystem::path& folder)
+	{
+		repoRootFolder = folder;
+		prChecks.SetRoot(folder);
+		mineStudio.SetRoot(folder);
+		reviewStudio.SetRoot(folder);
+		// The focus needs the repository the app is on (it is also opened by "Open a repository"; a restored one only comes here).
+		if (!folder.empty() && focusRootRequested != folder && RedSquirrelFocusHub::Instance().Snapshot().repoRoot != folder)
+			RedSquirrelFocusHub::Instance().OpenRepository(folder);
+		focusRootRequested = folder;
+	}
+
+	void GUI_RedSquirrelReviewPanel::OpenMine(const std::string& branch)
+	{
+		if (branch.empty())
+			return;
+		pageHistory.push_back(CurrentPage());
+		RedSquirrelFocusHub::Instance().Open("branch:" + branch);
+		const bool wasOpen = reviewOpen;
+		Review(branch);   // builds the packet for the page; the Reviews tab keeps its own list or page
+		reviewOpen = wasOpen;
+		openMine = branch;
+		myPrPage = 0;
+	}
+
+	void GUI_RedSquirrelReviewPanel::OpenReview(const std::string& branch)
+	{
+		if (branch.empty())
+			return;
+		pageHistory.push_back(CurrentPage());
+		RedSquirrelFocusHub::Instance().Open("branch:" + branch);
+		Review(branch);   // sets shown and reviewOpen
+		adoPage = AdoPage::None;
+		view = 0;
+	}
+
+	void GUI_RedSquirrelReviewPanel::GoBack()
+	{
+		if (pageHistory.empty())
+			return;
+		const PageState previous = pageHistory.back();
+		pageHistory.pop_back();
+		prView = previous.view;
+		myPrPage = previous.myPage;
+		openMine = previous.mine;
+		reviewOpen = previous.reviewOpen;
+		shown = previous.shown;
+		view = previous.reviewView;
+		adoPage = AdoPage::None;
 	}
 
 	GUI_RedSquirrelReviewPanel::Marks GUI_RedSquirrelReviewPanel::CurrentMarks() const
@@ -276,6 +334,7 @@ namespace redsquirrel
 		if (branch.empty() || repoId.empty())
 			return;
 		shown = branch;
+		reviewOpen = true;
 		selectedFunction = 0;
 		if (reviews.count(branch) == 0 && building != branch)
 		{
@@ -415,12 +474,20 @@ namespace redsquirrel
 			const bool first = lastBranch.empty();
 			lastBranch = snapshot.branch;
 			if (snapshot.branch != snapshot.base && (first ? shown.empty() : true) && RedSquirrelCapabilities::Setting("review_on_switch") != "off")
+			{
+				const bool wasOpen = reviewOpen;
 				Review(snapshot.branch);
+				reviewOpen = wasOpen;
+			}
 		}
 
 		// A branch picked but not built yet (after a restart, or picked elsewhere): build it, so the review shows, not a blank.
 		if (!shown.empty() && reviews.count(shown) == 0 && building.empty() && error.empty())
+		{
+			const bool wasOpen = reviewOpen;
 			Review(shown);
+			reviewOpen = wasOpen;
+		}
 		CheckFresh(shown);
 
 		{
@@ -480,9 +547,11 @@ namespace redsquirrel
 			if (!error.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
 			const auto found = reviews.find(shown);
-			if (!building.empty() && building == shown)
+			if (reviewOpen && !building.empty() && building == shown)
 				TextDisabledWrapped(ICON_FA_SPINNER "  Reading %s: diff, both sides, callers...", building.c_str());
-			else if (found == reviews.end())
+			else if (reviewOpen && found == reviews.end())
+				TextDisabledWrapped(ICON_FA_SPINNER "  Reading %s...", shown.c_str());
+			else if (!reviewOpen)
 			{
 				// The PR panel's first view: what it does in two lines, the branches as cards to review with one click,
 				// and the reviews already built.
@@ -514,7 +583,7 @@ namespace redsquirrel
 					SectionLabel(theme, "Branches");
 					const int picked = CardGrid(theme, "##branchCards", branchCards, 240.0f);
 					if (picked >= 0)
-						Review(branchNames[static_cast<std::size_t>(picked)]);
+						OpenReview(branchNames[static_cast<std::size_t>(picked)]);
 				}
 				else
 					TextDisabledWrapped("Only %s here: make a branch to review it against %s.", snapshot.base.c_str(), snapshot.base.c_str());
@@ -531,7 +600,7 @@ namespace redsquirrel
 						reviewCards[index].fade = AgeFade(index, reviewCards.size());   // newest strongest, oldest faintest
 					const int picked = CardGrid(theme, "##reviewCards", reviewCards, 240.0f);
 					if (picked >= 0)
-						Review(recentReviews[static_cast<std::size_t>(picked)].title);
+						OpenReview(recentReviews[static_cast<std::size_t>(picked)].title);
 				}
 			}
 			else
@@ -546,6 +615,8 @@ namespace redsquirrel
 					removed += file.value("removed", 0);
 				}
 				const std::string agentNotes = NotesMarkdown(shown);
+				TextDisabledWrapped("PR › Reviews › %s", shown.c_str());
+				DrawFocusBlock(theme, "Reviews", shown);
 				PageHeaderWithAgentCopy(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.", true,
 					"pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes)), shown, agentNotes);
 				TitleText(theme, shown.c_str());
@@ -670,7 +741,7 @@ namespace redsquirrel
 		{
 			const std::string picked = DrawBranchCard(theme, bridge.Git(), true);
 			if (!picked.empty())
-				Review(picked);
+				OpenReview(picked);
 		}
 		EndSectionCard();
 		ImGui::Spacing();
@@ -708,10 +779,7 @@ namespace redsquirrel
 			const float lineHeight = ImGui::GetTextLineHeight();
 			const ImVec2 rowMin = ImGui::GetCursorScreenPos();
 			if (ImGui::Selectable("##review", branch == shown, ImGuiSelectableFlags_None, ImVec2(0.0f, lineHeight * 2.0f + pad * 3.0f)))
-			{
-				shown = branch;
-				selectedFunction = 0;
-			}
+				OpenReview(branch);
 			const std::string state = std::string(hasPage ? "Agent page" : "Offline") + " · " + std::to_string(checks) + " to look at · " + data.when;
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const float rowRight = ImGui::GetItemRectMax().x - pad;

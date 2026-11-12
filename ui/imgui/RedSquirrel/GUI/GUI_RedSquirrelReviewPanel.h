@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 
@@ -33,12 +34,7 @@ namespace redsquirrel
 		explicit GUI_RedSquirrelReviewPanel(RedSquirrelBridge& bridge);
 		void SetRepository(const std::string& repoId);
 		// The repository's folder: the Checks read the changed files from the working copy there.
-		void SetRepositoryRoot(const std::filesystem::path& folder)
-		{
-			prChecks.SetRoot(folder);
-			mineStudio.SetRoot(folder);
-			reviewStudio.SetRoot(folder);
-		}
+		void SetRepositoryRoot(const std::filesystem::path& folder);
 		const std::string& BuildingBranch() const { return building; }   // the branch whose review is being built, else empty
 		void Draw(const RedSquirrelTheme& theme, bool* open);
 		// Connected, the PR panel covers the chat and the reader together (the reader alone is too narrow for the diff);
@@ -88,17 +84,30 @@ namespace redsquirrel
 		// ui actions: the three views, My PRs' Packet or Checks, a review's views, and the panels that follow.
 		int PrView() const { return prView; }
 		void SetPrView(int which) { prView = which; }
+		// Page history of the PR place: every list -> page open pushes where you were; Back pops it.
+		bool CanGoBack() const { return !pageHistory.empty(); }
+		void GoBack();
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int MyPrPage() const { return myPrPage; }
-		void SetMyPrPage(int which) { myPrPage = which; }
+		void SetMyPrPage(int which)
+		{
+			myPrPage = which;
+			if (openMine.empty())
+				openMine = lastBranch;   // a script asking for a tab of My PRs means the checked-out branch's page
+		}
 		int ReviewViewIndex() const { return view; }
-		void SetReviewViewIndex(int which) { view = which; }
+		void SetReviewViewIndex(int which)
+		{
+			view = which;
+			if (reviews.count(shown) != 0)
+				reviewOpen = true;
+		}
 		const std::string& ShownBranch() const { return shown; }
 		const std::string& CheckedOutBranch() const { return lastBranch; }
 		bool ReviewBuilt(const std::string& branch) const { return reviews.count(branch) != 0; }
-		bool ChecksVisible() const { return ((prView == 1 && myPrPage == 1 && reviews.count(lastBranch) != 0) || (prView == 2 && view == 5 && reviews.count(shown) != 0)); }
-		bool PacketVisible() const { return ((prView == 1 && myPrPage == 0 && reviews.count(lastBranch) != 0) || (prView == 2 && view == 6 && reviews.count(shown) != 0)); }
-		std::string ChecksBranch() const { return (prView == 2 ? shown : lastBranch); }
+		bool ChecksVisible() const { return ((prView == 1 && myPrPage == 1 && reviews.count(openMine) != 0) || (prView == 2 && view == 5 && reviews.count(shown) != 0)); }
+		bool PacketVisible() const { return ((prView == 1 && myPrPage == 0 && reviews.count(openMine) != 0) || (prView == 2 && view == 6 && reviews.count(shown) != 0)); }
+		std::string ChecksBranch() const { return (prView == 2 ? shown : openMine); }
 		GUI_RedSquirrelPrChecks& Checks() { return prChecks; }
 		// The Git place at one of its pages (PR Home's Update branch on your own branch).
 		void SetOpenGit(std::function<void(int page)> open) { openGit = std::move(open); }
@@ -134,6 +143,29 @@ namespace redsquirrel
 		void DrawHome(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
 		void DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
 		int prView = 0;        // 0 Home, 1 My PRs, 2 Reviews
+		// List -> page: My PRs and Reviews are lists; opening an entry opens its page (breadcrumb, focus) and pushes the history.
+		struct PageState
+		{
+			int view = 0;
+			int myPage = 0;
+			std::string mine;       // My PRs: the branch whose page is open, empty on the list
+			bool reviewOpen = false;
+			std::string shown;
+			int reviewView = 0;
+		};
+		std::vector<PageState> pageHistory;
+		std::string openMine;
+		bool reviewOpen = false;
+		bool mineAutoOpened = false;
+		PageState CurrentPage() const { return PageState{ prView, myPrPage, openMine, reviewOpen, shown, view }; }
+		void OpenMine(const std::string& branch);
+		void OpenReview(const std::string& branch);
+		void DrawFocusBlock(const RedSquirrelTheme& theme, const char* list, const std::string& branch);
+		void DrawMineList(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);
+		struct OwnCommits;
+		std::shared_ptr<OwnCommits> ownCommits;
+		std::filesystem::path repoRootFolder;
+		std::filesystem::path focusRootRequested;
 		int myPrPage = 0;      // My PRs: 0 Packet, 1 Checks
 		std::function<void(int)> openGit;
 		GUI_RedSquirrelPrChecks prChecks;   // the static checks on a branch's changed lines (My PRs and a review's Checks)
