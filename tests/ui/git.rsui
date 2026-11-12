@@ -1,5 +1,5 @@
 # The Git place on the fixture of tests/ui/fixtures/replay_repo.sh: Overview (branch, base with its dropdown, files, backups),
-# Connections (the remote, a fetch, Azure DevOps), History (the branch against the base, filtered, a commit's diff), PR & commit and Update branch, and Branches with the
+# Connections (the remote, a fetch, Azure DevOps), History (the branch against the base, filtered, a commit's diff), Check this branch and Update branch, and Branches with the
 # confirm before a local backup branch is deleted. Reading only, apart from that one delete.
 #   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
 #   open <folder>/replay-demo as the repository, then
@@ -37,15 +37,20 @@ expect text "chore(debug): add a trace line"
 expect state history=1
 do "git.history.filter" text=
 
-# PR & commit moved here from Tests; Update branch starts with its check.
-click "PR & commit"
-expect item "Check the commits"
-expect state page=commits
-screenshot "03-commits"
+# Overview: pick a branch, "Check this branch" shows the Checks card; Update branch starts with its check.
+click "Overview"
+click "feature/replay-demo"
+expect text "Check this branch"
+click "Check this branch"
+expect text "Pull request rules on"
+screenshot "03-checks"
+click "Clear focus"
 click "Update branch"
 scroll up
 expect text "Check the repository"
-expect text "git fetch origin"
+# The commands are cards drawn without text; Copy steps puts them all on the clipboard.
+do "git.update.copy_steps" setup=no
+expect clipboard "git fetch origin"
 screenshot "04-update"
 
 # Branches: local and remote; a local backup branch only goes after its confirm, and an AI caller cannot delete it.

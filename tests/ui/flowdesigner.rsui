@@ -75,11 +75,15 @@ screenshot "07-flows-run"
 # The PR packet still delivers from flow files.
 do "place.open" place=pr
 click "My PRs"
+click "feature/backend-timing-log"
 expect item "Packet"
 click "Describe"
 wait 3
+scroll down
 expect text "Header prompt"
 expect text "Gather Context"
+scroll up
+scroll up
 click "Context file"
 expect text "Wrote"
 screenshot "08-packet"

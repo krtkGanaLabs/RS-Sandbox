@@ -70,7 +70,7 @@ expect clipboard "Size: Large"
 click "Reviews"
 # The same button on the Reviews page header, for the selected branch.
 click "Branches"
-do "pr.review_branch" branch=feature/backend-timing-log
+do "pr.review_branch" branch=feature/replay-demo
 wait 8
 expect item "Copy to agent"
 screenshot "12-reviews-copy"

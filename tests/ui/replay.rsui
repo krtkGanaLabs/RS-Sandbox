@@ -11,7 +11,7 @@ click "Update branch"
 scroll up
 expect text "Check the repository"
 expect text "nothing uncommitted"
-expect text "git fetch origin"
+expect text "Fetch the server"
 expect state page=update
 screenshot "01-steps"
 
@@ -50,7 +50,10 @@ screenshot "04-aborted"
 click "Confirm fetch"
 expect text "origin/master is at"
 click "Confirm backup"
-expect text "backup/feature/replay-demo-"
+# The commands are cards drawn without text; Copy steps puts them all on the clipboard.
+do "git.update.copy_steps" setup=no
+expect clipboard "git fetch origin"
+expect clipboard "backup/feature/replay-demo-"
 click "Confirm new branch"
 click "Confirm pick all"
 expect text "Conflict in 1 file"

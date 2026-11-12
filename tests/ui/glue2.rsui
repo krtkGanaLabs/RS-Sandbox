@@ -27,7 +27,8 @@ click "Run the checks"
 wait 1
 expect state state=queued
 do "activity.open"
-expect text "paused, waits to start"
+expect text "Paused: nothing new starts until you resume."
+expect text "Waiting"
 expect item "Resume background work"
 screenshot "01-activity-paused"
 click "Resume background work"
@@ -54,6 +55,7 @@ do "tests.baseline.filter" filter=all
 # PR checks with the baseline: "New vs baseline" appears and filters.
 click "PR"
 click "My PRs"
+click "feature/backend-timing-log"
 click "Checks"
 click "Run checks"
 expect item "New vs baseline"

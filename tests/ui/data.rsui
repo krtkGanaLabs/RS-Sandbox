@@ -28,6 +28,7 @@ screenshot "02-imported-run-open"
 # The packet of the checked-out branch exported as JSON (and Markdown), imported back, opened read-only.
 click "PR"
 click "My PRs"
+click "feature/backend-timing-log"
 expect item "Packet"
 click "Packet"
 scroll down

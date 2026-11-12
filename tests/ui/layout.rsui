@@ -69,8 +69,9 @@ click "PR"
 click "Home"
 expect item "Waiting for your review"
 expect item "Branches ready to become a PR"
-expect text "Reviews · to review"
-expect text "My PRs · my changes"
+expect text "Mine"
+expect text "Assigned to me"
+expect text "Others"
 screenshot "05-pr-home"
 
 # The squirrel badge at the foot of the rail opens Activity.

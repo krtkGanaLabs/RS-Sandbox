@@ -78,4 +78,5 @@ expect state view=library
 # The PR place: the presets beside the packet flows.
 click "PR"
 click "My PRs"
+click "feature/backend-timing-log"
 expect text "Presets"

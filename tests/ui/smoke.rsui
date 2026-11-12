@@ -10,8 +10,11 @@ click "Code"
 do "code.section" section=atlas
 expect item "##atlasFind"
 click "PR"
+click "Home"
+click "feature/backend-timing-log"
+expect text "Copy to agent"
+click "Clear focus"
 click "Reviews"
-expect item "Copy for agent" in "PR"
 click "Memory"
 expect text "Prompt contexts"
 screenshot 02-memory
