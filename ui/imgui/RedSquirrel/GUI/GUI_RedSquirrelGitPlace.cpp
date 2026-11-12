@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <thread>
 #include <utility>
@@ -506,16 +507,35 @@ namespace redsquirrel
 			else if (data.history.empty())
 				EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, data.base.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
 			GroupSeparator(theme);
-			ImGui::TextDisabled("%zu commits", data.history.size());
-			for (const GitLogEntry& entry : data.history)
+			char count[32];
+			std::snprintf(count, sizeof(count), "%zu", data.history.size());
+			if (BeginSectionCard(theme, "##gitCommitsCard", ("Commits since " + (data.base.empty() ? std::string("(no base)") : data.base)).c_str(),
+					{ HeaderChip{ count, data.history.empty() ? ChipState::Neutral : ChipState::Info } }))
 			{
-				ImGui::PushID(entry.hash.c_str());
-				const bool picked = entry.hash == data.commitHash;
-				if (ImGui::Selectable((entry.shortHash + "  " + entry.subject).c_str(), picked))
-					ChooseVia(uiCall, "git.history.show", { { "commit", entry.hash } }, [&] { ShowCommit(entry.hash); });
-				ImGui::TextDisabled("    %s \xC2\xB7 %s%s", entry.date.c_str(), entry.author.c_str(), entry.merge ? " \xC2\xB7 merge" : "");
-				ImGui::PopID();
+				for (const GitLogEntry& entry : data.history)
+				{
+					ImGui::PushID(entry.hash.c_str());
+					const bool picked = entry.hash == data.commitHash;
+					const std::string meta = entry.date + " \xC2\xB7 " + entry.author + (entry.merge ? " \xC2\xB7 merge" : "");
+					const float room = ImGui::GetContentRegionAvail().x;
+					const float spacing = ImGui::GetStyle().ItemSpacing.x;
+					const float shaWidth = ImGui::CalcTextSize(entry.shortHash.c_str()).x;
+					const float metaWidth = (std::min)(ImGui::CalcTextSize(meta.c_str()).x, room * 0.35f);
+					ImGui::TextDisabled("%s", entry.shortHash.c_str());
+					ImGui::SameLine();
+					const float subjectWidth = (std::max)(theme.metrics.Scaled(40.0f), room - shaWidth - metaWidth - spacing * 3.0f);
+					if (ImGui::Selectable((entry.subject + "##commit").c_str(), picked, 0, ImVec2(subjectWidth, 0.0f)))
+						ChooseVia(uiCall, "git.history.show", { { "commit", entry.hash } }, [&] { ShowCommit(entry.hash); });
+					ImGui::SameLine();
+					const ImVec2 metaMin = ImGui::GetCursorScreenPos();
+					ImGui::GetWindowDrawList()->PushClipRect(metaMin, ImVec2(metaMin.x + metaWidth, metaMin.y + ImGui::GetTextLineHeight()), true);
+					ImGui::TextDisabled("%s", meta.c_str());
+					ImGui::GetWindowDrawList()->PopClipRect();
+					ImGui::PopID();
+				}
+				ImGui::Dummy(ImVec2(0.0f, 1.0f));   // an empty card still grows its parent
 			}
+			EndSectionCard();
 		}
 		SplitPaneNext(theme);
 		DrawCommit(theme, data);
