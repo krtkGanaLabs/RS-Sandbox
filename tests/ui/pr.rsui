@@ -51,6 +51,7 @@ screenshot 06-left
 click "Home"
 expect item "Try with recorded data"
 click "My PRs"
+click "feature/replay-demo"
 wait 4
 screenshot "10-my-prs"
 # Copy to agent at the right end of the page header: the pull request prompt (envelope, answer format, sections), offline.

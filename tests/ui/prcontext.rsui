@@ -6,6 +6,7 @@ timeout 120
 wait 2
 click "PR"
 click "My PRs"
+click "feature/replay-demo"
 expect item "Packet"
 expect item "Self-review"
 expect item "Risk check"
@@ -59,6 +60,7 @@ screenshot "07-processes"
 # with the same flows, depth, cards and deliveries.
 click "PR"
 click "Reviews"
+click "feature/replay-demo"
 wait 2
 expect text "Flow files in this change"
 expect text "TestBench for this commit"
