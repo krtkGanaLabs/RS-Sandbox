@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelGitPlace.h"
+#include "GUI_RedSquirrelBlocks.h"
 
 #include <algorithm>
 #include <chrono>
@@ -268,28 +269,33 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelGitPlace::DrawConnections(const RedSquirrelTheme& theme, const Data& data)
 	{
-		SectionTitle(theme, "Connections");
 		// Git: each remote's address without what signs in, the last fetch and a fetch through the person's own git.
-		ImGui::TextUnformatted(ICON_FA_CODE_BRANCH "  Git remote");
+		SectionLabel(theme, "Git remotes");
 		if (data.overview.remotes.empty())
 			TextDisabledWrapped("No remote: this repository is only on this PC.");
 		for (const GitRemoteInfo& remote : data.overview.remotes)
-			ImGui::BulletText("%s  %s", remote.name.c_str(), remote.url.c_str());
-		ImGui::TextDisabled("Last fetch: %s", data.overview.lastFetch.empty() ? "never" : data.overview.lastFetch.c_str());
+			KeyValue(theme, remote.name.c_str(), remote.url, codeFont);
 		if (data.fetching)
 		{
 			ImGui::TextDisabled(ICON_FA_SPINNER "  Fetching...");
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_STOP "  Stop##gitFetch"))
+			if (SecondaryButton(theme, ICON_FA_STOP "  Stop##gitFetch"))
 				StopFetch();
 		}
-		else if (!data.overview.remotes.empty() && ChipButton(theme, ICON_FA_ROTATE "  Fetch##gitFetch"))
-			ChooseVia(uiCall, "git.fetch", nlohmann::json::object(), [&] { Fetch(); });
+		else
+		{
+			if (!data.overview.remotes.empty() && SecondaryButton(theme, ICON_FA_ROTATE "  Fetch##gitFetch"))
+				ChooseVia(uiCall, "git.fetch", nlohmann::json::object(), [&] { Fetch(); });
+			ImGui::SameLine();
+			const bool fetched = !data.overview.lastFetch.empty();
+			StateChip(theme, fetched ? ("fetched " + data.overview.lastFetch).c_str() : "never fetched", fetched ? ChipState::Ok : ChipState::Neutral);
+		}
 		TextDisabledWrapped("Fetch only brings the server's branches; it signs in through your own git and credential manager.");
-		ImGui::Spacing();
-		// Azure DevOps: as Settings › Connections has it; the token is never shown.
-		ImGui::TextUnformatted(ICON_FA_CLOUD "  Azure DevOps");
+		GroupSeparator(theme);
+		// Azure DevOps: as Settings > Connections has it; the token is never shown.
+		SectionLabel(theme, "Azure DevOps");
 		const AdoInfo ado = adoStatus ? adoStatus() : AdoInfo();
+		StateChip(theme, ado.available && ado.connected ? "Connected" : "Not connected", ado.available && ado.connected ? ChipState::Ok : ChipState::Warn);
 		if (!ado.available)
 			TextDisabledWrapped("%s", ado.found ? (ado.tokenSet ? "Azure DevOps repository found; no reader is built into this app, so pull requests and the board stay empty."
 					: "Azure DevOps repository found; add a token in Settings › Connections.")
@@ -297,18 +303,18 @@ namespace redsquirrel
 				: "Not connected: this repository's remote is not on Azure DevOps. Pull requests and the board stay empty.");
 		else
 		{
-			ImGui::Text("%s  %s", ado.connected ? "Connected" : "Not connected", ado.where.c_str());
-			ImGui::TextDisabled("Sign-in: %s Â· last sync: %s", ado.tokenSet ? "Windows sign-in and a token (set)" : "Windows sign-in",
+			KeyValue(theme, "Where", ado.where);
+			TextDisabledWrapped("Sign-in: %s. Last sync: %s.", ado.tokenSet ? "Windows sign-in and a token (set)" : "Windows sign-in",
 				ado.lastSync.empty() ? "never" : ado.lastSync.c_str());
 			if (!ado.error.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", ado.error.c_str());
 		}
-		if (ChipButton(theme, ICON_FA_GEAR "  Open Settings âº Connections"))
+		if (PrimaryButton(theme, ICON_FA_GEAR "  Set up connection##gitConnections"))
 			ChooseVia(uiCall, "git.connections.settings", nlohmann::json::object(), [&] { OpenConnections(); });
 		ImGui::SameLine();
 		if (ado.syncing)
 			ImGui::TextDisabled(ICON_FA_SPINNER "  Syncing...");
-		else if (ChipButton(theme, ICON_FA_ROTATE "  Sync now##adoSync"))
+		else if (SecondaryButton(theme, ICON_FA_ROTATE "  Sync now##adoSync"))
 			ChooseVia(uiCall, "git.ado.sync", nlohmann::json::object(), [&] { adoNotice = SyncAdo(); });
 		if (!adoNotice.empty())
 			TextDisabledWrapped("%s", adoNotice.c_str());
@@ -332,90 +338,119 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelGitPlace::DrawBaseChoice(const RedSquirrelTheme& theme, const Data& data)
 	{
-		std::string preview = data.base.empty() ? std::string("No main branch found") : data.base;
-		for (const BaseCandidate& candidate : data.bases)
-			if (candidate.name == data.base)
-				preview = BaseLabel(candidate);
-		ImGui::SetNextItemWidth((std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(420.0f)));
-		if (ImGui::BeginCombo("##gitBase", preview.c_str()))
-		{
-			for (const BaseCandidate& candidate : data.bases)
-				if (ImGui::Selectable((BaseLabel(candidate) + "##" + candidate.name).c_str(), candidate.name == data.base))
-					ChooseVia(uiCall, "git.base", { { "name", candidate.name } }, [&] { SetBase(candidate.name); });
-			if (data.bases.empty())
-				ImGui::TextDisabled("No upstream, origin/HEAD, main, master or develop here.");
-			ImGui::EndCombo();
-		}
 		if (data.bases.empty())
-			TextDisabledWrapped("No main branch to compare with: PR & commit takes a typed range instead (e.g. trunk..HEAD).");
-		for (const BaseCandidate& candidate : data.bases)
-			if (candidate.name == data.base)
-				TextDisabledWrapped("%d %s since %s left it (merge-base %s).", candidate.commits, candidate.commits == 1 ? "commit" : "commits",
-					candidate.name.c_str(), candidate.mergeBase.substr(0, 7).c_str());
+		{
+			TextDisabledWrapped("No upstream, origin/HEAD, main, master or develop here: PR & commit takes a typed range instead (e.g. trunk..HEAD).");
+			return;
+		}
+		// Up to four candidates fit as a segmented control; more go into a dropdown.
+		int chosen = 0;
+		std::vector<std::string> names;
+		for (std::size_t index = 0; index < data.bases.size(); ++index)
+		{
+			names.push_back(data.bases[index].name);
+			if (data.bases[index].name == data.base)
+				chosen = static_cast<int>(index);
+		}
+		if (names.size() <= 4)
+		{
+			std::vector<const char*> labels;
+			for (const std::string& name : names)
+				labels.push_back(name.c_str());
+			int picked = chosen;
+			if (SegmentedControl(theme, "##gitBase", labels.data(), static_cast<int>(labels.size()), &picked, ImGui::GetContentRegionAvail().x) && picked != chosen)
+				ChooseVia(uiCall, "git.base", { { "name", names[static_cast<std::size_t>(picked)] } }, [&] { SetBase(names[static_cast<std::size_t>(picked)]); });
+		}
+		else
+		{
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+			if (ImGui::BeginCombo("##gitBase", BaseLabel(data.bases[static_cast<std::size_t>(chosen)]).c_str()))
+			{
+				for (const BaseCandidate& candidate : data.bases)
+					if (ImGui::Selectable((BaseLabel(candidate) + "##" + candidate.name).c_str(), candidate.name == data.base))
+						ChooseVia(uiCall, "git.base", { { "name", candidate.name } }, [&] { SetBase(candidate.name); });
+				ImGui::EndCombo();
+			}
+		}
+		const BaseCandidate& current = data.bases[static_cast<std::size_t>(chosen)];
+		ImGui::Spacing();
+		KeyValue(theme, "Found from", current.why);
+		KeyValue(theme, "Merge-base", current.mergeBase.substr(0, 7), codeFont);
 	}
 
 	void GUI_RedSquirrelGitPlace::DrawOverview(const RedSquirrelTheme& theme, const Data& data)
 	{
 		const GitOverview& overview = data.overview;
+		PageHeader(theme, ICON_FA_CODE_BRANCH, "Git", "Your branch, its base and connections. RedSquirrel reads git and never pushes.");
 		if (!overview.error.empty())
 		{
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", overview.error.c_str());
 			return;
 		}
-		if (BeginFlatCard(theme, "##gitRepository"))
+		BeginCardColumns(theme, "##gitCards");
+		NextCardCell();
+		if (BeginSectionCard(theme, "##gitRepository", "Branch",
+			{ overview.dirty.empty() ? HeaderChip{ "Clean", ChipState::Ok } : HeaderChip{ std::to_string(overview.dirty.size()) + " not committed", ChipState::Warn } }))
 		{
-			SectionTitle(theme, ICON_FA_CODE_BRANCH "  Branch");
-			ImGui::TextUnformatted(overview.top.c_str());
-			if (overview.branch.empty())
-				ImGui::Text("Detached at %s", overview.head.c_str());
-			else
-				ImGui::Text("On %s at %s", overview.branch.c_str(), overview.head.c_str());
+			KeyValue(theme, "Repository", overview.top, codeFont);
+			KeyValue(theme, "Branch", overview.branch.empty() ? "Detached" : overview.branch, codeFont);
+			KeyValue(theme, "Commit", overview.head, codeFont);
 			if (overview.upstream.empty())
-				TextDisabledWrapped("No upstream: the branch is not on the server yet.");
+				KeyValue(theme, "Upstream", "No upstream: the branch is not on the server yet.");
 			else
-				ImGui::Text("Upstream %s: %d ahead, %d behind", overview.upstream.c_str(), overview.ahead, overview.behind);
+			{
+				KeyLabel(theme, "Upstream");
+				StateChip(theme, (std::to_string(overview.ahead) + " ahead").c_str(), overview.ahead == 0 ? ChipState::Ok : ChipState::Info);
+				ImGui::SameLine();
+				StateChip(theme, (std::to_string(overview.behind) + " behind").c_str(), overview.behind == 0 ? ChipState::Ok : ChipState::Warn);
+				ImGui::NewLine();
+			}
+			if (!overview.dirty.empty())
+			{
+				GroupSeparator(theme);
+				SectionLabel(theme, "Not committed");
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				for (std::size_t index = 0; index < overview.dirty.size() && index < 40; ++index)
+					ImGui::TextUnformatted(overview.dirty[index].c_str());
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+				if (overview.dirty.size() > 40)
+					ImGui::TextDisabled("and %zu more", overview.dirty.size() - 40);
+			}
 		}
-		EndFlatCard();
-		ImGui::Spacing();
-		if (BeginFlatCard(theme, "##gitBaseCard"))
+		EndSectionCard();
+		NextCardCell();
+		int baseCommits = -1;
+		for (const BaseCandidate& candidate : data.bases)
+			if (candidate.name == data.base)
+				baseCommits = candidate.commits;
+		std::vector<HeaderChip> baseChips;
+		if (baseCommits >= 0)
+			baseChips.push_back({ std::to_string(baseCommits) + (baseCommits == 1 ? " commit" : " commits"), ChipState::Info });
+		if (BeginSectionCard(theme, "##gitBaseCard", "Base", baseChips))
 		{
-			SectionTitle(theme, "Base");
-			TextDisabledWrapped("Found from the upstream, origin/HEAD, then main, master and develop. History and PR & commit compare with it.");
 			DrawBaseChoice(theme, data);
+			TextDisabledWrapped("History and PR & commit compare with it. Without a server the local main or master is used.");
 		}
-		EndFlatCard();
-		ImGui::Spacing();
-		if (BeginFlatCard(theme, "##gitDirty"))
+		EndSectionCard();
+		NextCardCell();
+		if (BeginSectionCard(theme, "##gitBackups", "Backup branches",
+			{ overview.backups.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(overview.backups.size()), ChipState::Info } }))
 		{
-			SectionTitle(theme, "Not committed");
-			if (overview.dirty.empty())
-				ImGui::TextUnformatted("Clean: nothing uncommitted.");
-			if (codeFont != nullptr)
-				ImGui::PushFont(codeFont);
-			for (std::size_t index = 0; index < overview.dirty.size() && index < 40; ++index)
-				ImGui::TextUnformatted(overview.dirty[index].c_str());
-			if (codeFont != nullptr)
-				ImGui::PopFont();
-			if (overview.dirty.size() > 40)
-				ImGui::TextDisabled("and %zu more", overview.dirty.size() - 40);
-		}
-		EndFlatCard();
-		ImGui::Spacing();
-		if (BeginFlatCard(theme, "##gitBackups"))
-		{
-			SectionTitle(theme, "Backup branches");
 			if (overview.backups.empty())
-				TextDisabledWrapped("None. Update branch makes one before it changes anything.");
+				EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, "None. Update branch makes one before it changes anything.");
 			for (const std::string& backup : overview.backups)
-				ImGui::BulletText("%s", backup.c_str());
-			if (!overview.backups.empty() && ChipButton(theme, "Show in Branches"))
+				KeyValue(theme, "Backup", backup, codeFont);
+			if (!overview.backups.empty() && SecondaryButton(theme, "Show in Branches"))
 				ChooseVia(uiCall, "git.page", { { "page", "branches" } }, [&] { page = 4; });
 		}
-		EndFlatCard();
-		ImGui::Spacing();
-		if (BeginFlatCard(theme, "##gitConnections"))
+		EndSectionCard();
+		NextCardCell();
+		if (BeginSectionCard(theme, "##gitConnections", "Connections"))
 			DrawConnections(theme, data);
-		EndFlatCard();
+		EndSectionCard();
+		EndCardColumns();
 	}
 
 	void GUI_RedSquirrelGitPlace::DrawCommit(const RedSquirrelTheme& theme, const Data& data)
