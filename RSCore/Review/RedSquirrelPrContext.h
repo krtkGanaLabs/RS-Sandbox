@@ -105,7 +105,9 @@ namespace redsquirrel
 	constexpr int kSmallBudgetTokens = 6000;
 	constexpr int kFullBudgetTokens = 24000;
 	constexpr int kWholeFileLines = 300;
-	constexpr int kCalleeBodyLines = 60;
+	constexpr int kCalleeBodyLines = 60;   // tests' code
+	constexpr int kCalleeBodyMaxLines = 15;   // a callee's body is shown only when it is this short
+	constexpr int kChangedFunctionLines = 300;   // a changed function is shown whole up to this many lines
 	constexpr int kCallSiteLines = 5;
 
 	int EstimateTokens(const std::string& text);   // about four characters to a token

@@ -378,10 +378,10 @@ namespace redsquirrel
 					const int oldFirst = function.start + OldOffset(hunks, function.start, false);
 					const int oldLast = function.end + OldOffset(hunks, function.end, true);
 					if (oldFirst >= 1 && oldLast >= oldFirst)
-						text += "Before (" + Where(file.relPath, oldFirst) + "-" + std::to_string(oldLast) + "):\n" + Fence(Slice(oldLines, oldFirst, oldLast, 150));
+						text += "Before (" + Where(file.relPath, oldFirst) + "-" + std::to_string(oldLast) + "):\n" + Fence(Slice(oldLines, oldFirst, oldLast, kChangedFunctionLines));
 				}
 				const int end = function.end > 0 ? function.end : function.start;
-				text += "After (" + Where(file.relPath, function.start) + "-" + std::to_string(end) + "):\n" + Fence(Slice(newLines, function.start, end, 150));
+				text += "After (" + Where(file.relPath, function.start) + "-" + std::to_string(end) + "):\n" + Fence(Slice(newLines, function.start, end, kChangedFunctionLines));
 				add(ContextGroup::Changed, function.name + (function.signatureChanged ? " (signature changed)" : ""), file.relPath, function.start, text);
 				const std::string body = Slice(newLines, function.start, end, 400);
 				changedBodies += body;
@@ -432,9 +432,11 @@ namespace redsquirrel
 							ConfidenceLabel(callee.confidence));
 						if (full)
 						{
+							// Only a small callee, and not a GUI helper: the others stay a signature above.
+							const bool guiHelper = (callee.relPath.find("/GUI/") != std::string::npos || callee.name.rfind("ImGui::", 0) == 0);
 							int first = 0, last = 0;
-							const std::string body = bodyOf({ callee.name, callee.relPath, callee.line, "function" }, kCalleeBodyLines, first, last);
-							if (!body.empty() && last > first)
+							const std::string body = guiHelper ? std::string() : bodyOf({ callee.name, callee.relPath, callee.line, "function" }, kCalleeBodyMaxLines + 1, first, last);
+							if (!body.empty() && last > first && last - first + 1 <= kCalleeBodyMaxLines)
 								add(ContextGroup::CalleeBody, "callee " + callee.name, callee.relPath, callee.line,
 									"`" + callee.name + "` " + Where(callee.relPath, first) + "-" + std::to_string(last) + ":\n" + Fence(body));
 						}
