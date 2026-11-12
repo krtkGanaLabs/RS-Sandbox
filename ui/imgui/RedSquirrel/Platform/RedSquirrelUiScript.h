@@ -16,7 +16,7 @@ namespace redsquirrel
 	//
 	// One step per line; # starts a comment. Words in quotes may hold spaces.
 	//   click "Ask"                    click "Copy" in "Pull request description"     click "##adoRefresh" (an id)
-	//   hover "PR"     type "who calls main"     press Enter|Escape|Tab|Down|Up     wait 1.5
+	//   scroll down|up     hover "PR"     type "who calls main"     press Enter|Escape|Tab|Down|Up     wait 1.5
 	//   expect text "is called by"     expect no text "Error"     expect window "Settings"
 	//   expect item "Draft PR description"     expect no item "##path"     expect clipboard "#1145"
 	//   screenshot ask-answer     place ask|atlas|pr|memory|home|flows     scene <tour scene>     dump

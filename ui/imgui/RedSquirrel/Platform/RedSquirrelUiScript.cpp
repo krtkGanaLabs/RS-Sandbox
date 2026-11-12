@@ -376,6 +376,18 @@ namespace redsquirrel
 			}
 			return true;
 		}
+		if (step.verb == "scroll")
+		{
+			if (!need(2))
+				return false;
+			step.argument = Lower(words[1]);
+			if (step.argument != "down" && step.argument != "up")
+			{
+				error = "scroll down|up";
+				return false;
+			}
+			return true;
+		}
 		if (step.verb == "press")
 		{
 			if (!need(2))
@@ -463,6 +475,13 @@ namespace redsquirrel
 			io.AddInputCharactersUTF8(step.argument.c_str());
 		else if (step.verb == "press")
 			io.AddKeyEvent(KeyNamed(step.argument), phase == 1);
+		else if (step.verb == "scroll")
+		{
+			// The wheel over the middle of the screen: the page under it scrolls a few screens.
+			io.AddMousePosEvent(io.DisplaySize.x * 0.6f, io.DisplaySize.y * 0.5f);
+			if (phase == 2)
+				io.AddMouseWheelEvent(0.0f, (step.argument == "down") ? -30.0f : 30.0f);
+		}
 	}
 
 	void RedSquirrelUiScript::Finish(bool passed, const std::string& detail, double now, const std::string& screenshot)
@@ -537,6 +556,12 @@ namespace redsquirrel
 		if (step.verb == "press")
 		{
 			if (++phase > 2)
+				Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb == "scroll")
+		{
+			if (++phase > 4)
 				Finish(true, "", now);
 			return std::nullopt;
 		}
