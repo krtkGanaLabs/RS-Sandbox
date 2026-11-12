@@ -1,0 +1,76 @@
+# The flow editor edits: steps from the palette, links made from the inspector, a Branch's Yes and No into a Merge's two
+# inputs, a refused link with its reason, a setting that adds an input, Del on a node, Undo and Redo, an unlink, Save.
+#   RedSquirrelApp.exe --script tests\ui\flowedit.rsui --shots out\ui-shots-flowedit
+timeout 60
+wait 2
+click "Flows"
+click "New flow"
+expect state view=editor
+expect item "Undo"
+expect item "Delete"
+
+# A Branch from the palette: one input, Yes and No.
+click "Branch"
+expect item "##canvasnode3"
+expect text "Links"
+
+# Start to the Branch, from Start's links in the inspector.
+click "Start"
+click "##addLink1"
+click "##pick3_1"
+click "Branch"
+expect text "from Start"
+
+# A Merge: the Branch's Yes and No both go into it, each on its own input; the Merge goes on to End.
+click "Merge"
+expect item "##canvasnode4"
+click "##addLink1"
+click "##pick2_1"
+click "Branch"
+click "##addLink1"
+click "##pick4_1"
+click "##addLink2"
+click "##pick4_1"
+click "Merge"
+expect text "from Branch (Yes)"
+expect text "from Branch (No)"
+screenshot "01-branch-merge"
+
+# A third way into the Merge is refused with the reason: both inputs are taken.
+click "Value"
+expect item "##canvasnode5"
+click "##addLink1"
+click "##pick4_1"
+expect text "Not linked: every input of Merge has a link"
+screenshot "02-refused"
+
+# One more input on the Merge (its Inputs setting), and the link goes in.
+click "Merge"
+click "+"
+click "Value"
+click "##addLink1"
+click "##pick4_1"
+click "Merge"
+expect text "from Value"
+
+# Del removes the selected node with its links; Undo brings it back, Redo removes it again.
+click "Value"
+press "delete"
+expect no item "##canvasnode5"
+expect text "Removed 1 node"
+click "Undo"
+expect item "##canvasnode5"
+click "Redo"
+expect no item "##canvasnode5"
+
+# An unlink from the inspector: the Merge's first input is free again; Undo links it again.
+click "Merge"
+click "##unlinkIn1_3"
+expect text "nothing comes in"
+click "Undo"
+expect text "from Branch (Yes)"
+screenshot "03-undo"
+
+# Saved, the flow is a file the library reads.
+click "Save for me"
+expect text "Saved"

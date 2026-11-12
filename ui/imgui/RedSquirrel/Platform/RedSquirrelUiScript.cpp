@@ -160,6 +160,8 @@ namespace redsquirrel
 				return ImGuiKey_UpArrow;
 			if (key == "backspace")
 				return ImGuiKey_Backspace;
+			if (key == "delete" || key == "del")
+				return ImGuiKey_Delete;
 			return ImGuiKey_None;
 		}
 
