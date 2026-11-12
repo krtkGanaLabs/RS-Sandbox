@@ -35,8 +35,8 @@ Chat gets a tools button and a `/` hint (60034b8); Memory shows how each request
 ## 0.9.11 and 0.9.11-b (no release commit, 126 commits on 2026-11-11)
 The split between the two tags is not recorded; the only beta-specific commits are the beta zip script, quick start and demo data switch (7c89e14, 80b94ee, d51933a). This range added stable UI action ids with ui_do and ui_wait_for (e2bc06d), the Git place with Update branch (f572f67, 83d57e7), flow upgrades (parallel branches and on-error: 96f5aeb; import/export as one line with lint: 1338b5c; preset library: 0096703; flow pack import: 100417e), prompts built from parts with token budgets (86e4bd4), GEAR walk files (042fcaf), and task hub entries for flow runs, sync and fetch (ad5308f). Late fixes covered presets copied on build (9a67ee8) and numbering a second same-day backup (0c0beb6).
 
-## 0.9.12 (2dff72b, 2026-11-12) and the work after it
-The release commit came first (2dff72b) together with the MSVC `/utf-8` fix (8ef8420); the rest of the version's work followed and is listed as "after 0.9.12" in the README (32 commits). It has three themes.
+## 0.9.12 (2dff72b, 2026-11-12)
+The release commit came first (2dff72b) together with the MSVC `/utf-8` fix (8ef8420); the rest of the version's work followed (34 commits in all in the README). It has three themes.
 
 Design system: new state colours, per-place accents and a tinted segmented control (754feb0), shared building blocks (45ffbd9), then Home, Ask, Memory, Code, Git, PR, Tests, Flows and Settings rebuilt from them (387212b, 561482e, 6b1cf42, 13c20f2, df1ee9b, e7cd1ff, 4ab4d6c, 7bac496, 767a485, 6beb90b, f2c0244).
 
