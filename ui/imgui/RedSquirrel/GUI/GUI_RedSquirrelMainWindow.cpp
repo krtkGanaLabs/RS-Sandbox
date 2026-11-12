@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMainWindow.h"
+#include "RedSquirrelFolderPicker.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelFocusHub.h"
@@ -110,7 +111,8 @@ namespace redsquirrel
 			UserDataStore::Instance().Open(UserDataFolder());
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
-		startSetup.OpenIfAsked();
+		if (StartSetupAllowed())
+			startSetup.OpenIfAsked();
 		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
 		reviewPanel.SetOpenName([this](const std::string& name) { ShowPlace(0); atlas.OpenName(name); });
 		reviewPanel.SetOpenPreset([this](const std::string& id)

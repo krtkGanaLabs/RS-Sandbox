@@ -11,5 +11,8 @@ namespace redsquirrel
 	// Scripts (RedSquirrelApp --script) turn the system picker off: a modal dialog would stop the frames. The app's own
 	// folder field opens instead.
 	void AllowFolderPicker(bool allowed);
+	// Scripts also skip the start setup: its popup would sit over every page the script clicks.
+	void AllowStartSetup(bool allowed);
+	bool StartSetupAllowed();
 	std::optional<std::string> PickFolder(const std::string& title);
 }

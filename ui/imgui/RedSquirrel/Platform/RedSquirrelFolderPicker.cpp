@@ -30,6 +30,25 @@ namespace redsquirrel
 		PickerAllowed() = allowed;
 	}
 
+	namespace
+	{
+		bool& SetupAllowed()
+		{
+			static bool allowed = true;
+			return allowed;
+		}
+	}
+
+	void AllowStartSetup(bool allowed)
+	{
+		SetupAllowed() = allowed;
+	}
+
+	bool StartSetupAllowed()
+	{
+		return SetupAllowed();
+	}
+
 #ifdef _WIN32
 	bool HasFolderPicker()
 	{

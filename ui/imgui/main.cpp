@@ -55,6 +55,7 @@ int main(int argc, char** argv)
 		std::error_code ignored;
 		std::filesystem::create_directories(shotsFolder, ignored);
 		redsquirrel::AllowFolderPicker(false);   // a modal system dialog would stop the frames
+		redsquirrel::AllowStartSetup(false);     // so would the start setup popup
 	}
 
 	redsquirrel::RedSquirrelAppWindow window;
