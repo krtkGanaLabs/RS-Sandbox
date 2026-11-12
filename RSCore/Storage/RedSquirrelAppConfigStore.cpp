@@ -35,16 +35,26 @@ namespace redsquirrel
 		}
 		// The first read of a key goes to the database, without the lock (a WAL read never waits for a writer).
 		std::optional<std::string> value;
-		Statement row = database.ForThisThread().Prepare("SELECT value FROM app_config WHERE key = ?");
-		row.Bind(1, key);
-		if (row.Step())
-			value = row.Text(0);
+		try
+		{
+			Statement row = database.ForThisThread().Prepare("SELECT value FROM app_config WHERE key = ?");
+			row.Bind(1, key);
+			if (row.Step())
+				value = row.Text(0);
+		}
+		catch (const std::exception& problem)
+		{
+			// Called on the UI thread: a busy or damaged database must not end the program. Not cached, so the next call tries again.
+			Log(LogLevel::Warning, "Reading setting \"" + key + "\" failed: " + problem.what());
+			return std::nullopt;
+		}
 		std::lock_guard<std::mutex> lock(mutex);
 		return cache.emplace(key, std::move(value)).first->second;   // a Set that came meanwhile wins
 	}
 
 	void AppConfigStore::Set(const std::string& key, const std::string& value)
 	{
+		Log(LogLevel::Debug, "Settings: set " + key);
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			cache[key] = value;
@@ -72,8 +82,11 @@ namespace redsquirrel
 		std::unique_lock<std::mutex> lock(mutex);
 		const std::uint64_t target = queued;
 		changed.notify_all();
-		written.wait(lock, [&] { return (stored >= target || failed); });
-		return !failed;
+		// Bounded: a caller on the UI thread never waits longer than this for a busy database.
+		const bool done = written.wait_for(lock, std::chrono::seconds(2), [&] { return (stored >= target || failed); });
+		if (!done)
+			Log(LogLevel::Warning, "Settings: saving is still going on after 2 s; not waiting any longer");
+		return (done && !failed);
 	}
 
 	bool AppConfigStore::WritePending(std::unique_lock<std::mutex>& lock)
@@ -82,6 +95,7 @@ namespace redsquirrel
 		batch.swap(pending);
 		const std::uint64_t upTo = queued;
 		lock.unlock();
+		Log(LogLevel::Debug, "Settings: saving " + std::to_string(batch.size()) + " change(s)");
 		bool ok = true;
 		try
 		{
@@ -113,7 +127,10 @@ namespace redsquirrel
 		}
 		lock.lock();
 		if (ok)
+		{
 			stored = (std::max)(stored, upTo);
+			Log(LogLevel::Debug, "Settings: saved " + std::to_string(batch.size()) + " change(s)");
+		}
 		else
 			for (auto& [key, value] : batch)
 				pending.emplace(key, std::move(value));   // a newer change made meanwhile stays

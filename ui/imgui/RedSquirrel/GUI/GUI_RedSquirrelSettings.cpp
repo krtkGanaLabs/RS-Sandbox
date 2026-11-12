@@ -17,6 +17,7 @@
 #include "imgui_internal.h"   // ImGuiDockNodeFlags_NoTabBar for the docked page
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelLog.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelActivityLog.h"
 #include "RedSquirrelAppSettings.h"
@@ -77,8 +78,28 @@ namespace redsquirrel
 		bridge.GetProviders();   // refresh the "key present" flags
 	}
 
+	// An answer with a field of the wrong type (a null name, a number for a text) makes nlohmann throw; on the UI thread
+	// that ends the program. The page keeps what it had and the log says which answer it was.
 	void GUI_RedSquirrelSettings::OnEvent(const Event& event)
 	{
+		try
+		{
+			HandleEvent(event);
+		}
+		catch (const std::exception& problem)
+		{
+			Log(LogLevel::Error, std::string("Settings: could not read an answer (event ") + std::to_string(static_cast<int>(event.type)) + "): " + problem.what());
+		}
+		catch (...)
+		{
+			Log(LogLevel::Error, "Settings: could not read an answer (event " + std::to_string(static_cast<int>(event.type)) + ")");
+		}
+	}
+
+	void GUI_RedSquirrelSettings::HandleEvent(const Event& event)
+	{
+		if (event.type == EventType::Providers || event.type == EventType::SaveProviders)
+			Log(LogLevel::Info, std::string("Settings: ") + (event.type == EventType::Providers ? "providers loaded" : "providers saved") + (event.ok ? "" : " (failed: " + event.error + ")"));
 		if (event.type == EventType::LocalModel)
 			localModelMessage = event.ok ? "Running at " + event.payload.value("address", "") : event.error;
 		if (!event.ok && !event.error.empty() && (event.type == EventType::SetApiKey || event.type == EventType::SaveProviders))

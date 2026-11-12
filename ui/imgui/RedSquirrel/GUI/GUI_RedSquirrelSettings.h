@@ -74,7 +74,7 @@ namespace redsquirrel
 		void Close() { isOpen = false; }
 		// The dock node it opens in: the reader's place, so Settings is a page like the Atlas, not a window on top.
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
-		void OpenAt(int page) { section = page; isOpen = true; }
+		void OpenAt(int page) { section = (page >= 0 && page < 9) ? page : kModeSection; isOpen = true; }   // 9 pages; never index past the names
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Section() const { return section; }
 		std::string ExportSettings(const std::filesystem::path& file);   // the notice (also shown on the page)
@@ -82,6 +82,7 @@ namespace redsquirrel
 		static std::filesystem::path DefaultSettingsFile();
 		void Draw(const RedSquirrelTheme& theme);
 		void OnEvent(const Event& event);
+		void HandleEvent(const Event& event);
 
 		const AppearanceSettings& Appearance() const { return appearance; }
 		const std::vector<ModelRow>& Models() const { return models; }
