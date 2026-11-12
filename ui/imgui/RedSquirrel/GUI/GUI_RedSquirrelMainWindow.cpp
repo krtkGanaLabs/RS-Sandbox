@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RedSquirrelTaskHub.h"
+#include "RedSquirrelFocusHub.h"
 
 #include <algorithm>
 #include <vector>
@@ -561,7 +562,23 @@ namespace redsquirrel
 				TextColoredWrapped(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : "  ·  ", branch.c_str());
 			ImGui::SameLine(0.0f, gap * 1.4f);
 			ImGui::SetCursorPosY(frameY);
-			sessions.DrawChip(current);
+			// The focus chip: what is selected right now, app-wide. The session chip stays in the code but is not drawn.
+			{
+				const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+				std::string focusText = "Focus: repository";
+				if (focus.kind == FocusKind::Branch)
+					focusText = "Focus: " + focus.branch;
+				else if (focus.kind == FocusKind::PullRequest)
+					focusText = "Focus: !" + std::to_string(focus.pullRequest) + " " + focus.branch;
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted(focusText.c_str());
+				if (focus.kind != FocusKind::Repo)
+				{
+					ImGui::SameLine(0.0f, gap * 0.6f);
+					if (ImGui::SmallButton("Clear focus"))
+						RedSquirrelFocusHub::Instance().Clear();
+				}
+			}
 			const float leftEnd = ImGui::GetItemRectMax().x - windowPos.x;
 
 			(void)leftEnd;   // the places live in the rail on the left now
@@ -1228,6 +1245,7 @@ namespace redsquirrel
 		}
 		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
 		RefreshSessions();
+		RedSquirrelFocusHub::Instance().Tick(ImGui::GetTime());
 		// Every frame, drawn or not: a chat or a flow run started now is kept under the session in front.
 		chat.SetSession(sessions.Active().name, sessions.Active().detail, sessions.Active().id);
 		flowEditor.SetSessionId(sessions.Active().id);

@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelNavigator.h"
 #include "GUI_RedSquirrelSessions.h"
 #include "RedSquirrelFileKinds.h"
+#include "RedSquirrelFocusHub.h"
 #include "GUI_RedSquirrelReviewKit.h"
 
 #include <algorithm>
@@ -257,6 +258,7 @@ namespace redsquirrel
 			if (event.type == EventType::OpenRepository && !list.empty())
 			{
 				SelectRepository(Text(list[0], "id"));
+				RedSquirrelFocusHub::Instance().OpenRepository(std::filesystem::path(Text(list[0], "root_path")));
 				bridge.StartIndex(repoId, false);
 			}
 			else if (repoId.empty() && !repositories.empty())
