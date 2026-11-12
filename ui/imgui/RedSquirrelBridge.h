@@ -148,7 +148,10 @@ public:
     void PrepareReview(const std::string& repoId, const std::string& base, const std::string& head);
     // The review for the PR panel: the report with its checks, commits and patches, the four briefs
     // (small or full, with or without the page request) and the review page. EventType::ReviewData.
-    void BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head);
+    // With the tips of a review already built (cachedBaseTip, cachedHeadTip), the job first compares them with the branch and
+    // base now and answers {"unchanged":true} without building when both are the same.
+    void BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head, const std::string& cachedBaseTip = {},
+                         const std::string& cachedHeadTip = {});
     // A command from the console or the notebook line, run through the registry as the person.
     // EventType::CommandRun with the text; ctxStr is the tag the caller gave.
     void RunCommand(const std::string& name, const Json& arguments, const std::string& tag);

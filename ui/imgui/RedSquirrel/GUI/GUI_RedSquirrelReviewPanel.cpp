@@ -285,6 +285,22 @@ namespace redsquirrel
 		}
 	}
 
+	// Rebuilds a built review when the branch or its base moved since (a commit, a fetch, a pull), in the background.
+	// The check is two git calls on a worker; at most one runs, and not more often than every few seconds.
+	void GUI_RedSquirrelReviewPanel::CheckFresh(const std::string& branch)
+	{
+		const auto found = reviews.find(branch);
+		if (found == reviews.end() || branch.empty() || repoId.empty() || !building.empty() || !checking.empty())
+			return;
+		const auto now = std::chrono::steady_clock::now();
+		if (now - lastFreshCheck < std::chrono::seconds(4))
+			return;
+		lastFreshCheck = now;
+		const Json& report = found->second.report;
+		checking = branch;
+		bridge.BuildReviewData(repoId, "", branch, report.value("base_tip", std::string()), report.value("head_tip", std::string()));
+	}
+
 	void GUI_RedSquirrelReviewPanel::OnEvent(const Event& event)
 	{
 		if (event.type == EventType::CommandRun && event.ctxStr.rfind("story:", 0) == 0)
@@ -310,11 +326,16 @@ namespace redsquirrel
 			return;
 		if (building == event.ctxStr)
 			building.clear();
+		if (checking == event.ctxStr)
+			checking.clear();
 		if (!event.ok)
 		{
-			error = event.error;
+			if (reviews.count(event.ctxStr) == 0)
+				error = event.error;   // a failed freshness check keeps the review that is there
 			return;
 		}
+		if (event.payload.value("unchanged", false))
+			return;   // the branch and its base are where the built review started from
 		reviews[event.ctxStr] = { event.payload, Now() };
 		WorkState::Instance().Touch({ "review:" + event.ctxStr, "review", event.ctxStr, "branch review", 0 });
 		parsed.erase(event.ctxStr);
@@ -400,6 +421,7 @@ namespace redsquirrel
 		// A branch picked but not built yet (after a restart, or picked elsewhere): build it, so the review shows, not a blank.
 		if (!shown.empty() && reviews.count(shown) == 0 && building.empty() && error.empty())
 			Review(shown);
+		CheckFresh(shown);
 
 		{
 			static const char* const views[] = { ICON_FA_HOUSE "  Home", ICON_FA_USER "  My PRs", ICON_FA_USERS "  Reviews" };
@@ -536,6 +558,12 @@ namespace redsquirrel
 				const int merges = report.value("merges", -1);
 				numbers += merges == 1 ? " · merges cleanly" : merges == 0 ? " · conflicts with " + report.value("base", std::string()) : "";
 				numbers += " · built " + found->second.when;
+				if (report.value("commits", Json::array()).empty() && report.value("files", Json::array()).empty())
+				{
+					const std::string baseSha = report.value("base_sha", std::string());
+					numbers = "No commits of its own on this branch yet (compared with " + report.value("base", std::string()) + (baseSha.empty() ? std::string() : " @ " + baseSha) +
+						") · built " + found->second.when;
+				}
 				TextDisabledWrapped("%s", numbers.c_str());
 				ImGui::Spacing();
 				const std::string pageId = AgentPageId(shown);

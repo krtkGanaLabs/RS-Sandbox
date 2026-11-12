@@ -600,14 +600,20 @@ std::filesystem::path AtlasWrittenFile(const std::string& repoId) {
     return AtlasWrittenFileIn(DefaultDataFolder(), repoId);
 }
 
-void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head) {
+void RedSquirrelBridge::BuildReviewData(const std::string& repoId, const std::string& base, const std::string& head, const std::string& cachedBaseTip,
+                                        const std::string& cachedHeadTip) {
     // The Azure DevOps copy as it is now (a shared, read-only snapshot), so the worker never touches the sync.
     ado::AdoSync* adoSync = session_.Ado();
     std::shared_ptr<const ado::AdoSnapshot> adoCopy = adoSync != nullptr ? adoSync->Snapshot() : nullptr;
-    Enqueue([repoId, base, head, adoCopy] {
+    Enqueue([repoId, base, head, adoCopy, cachedBaseTip, cachedHeadTip] {
         const std::optional<RepositoryRecord> repository = Repository(repoId);
         if (!repository)
             return Failure(EventType::ReviewData, "Unknown repository", repoId, head);
+        if (!cachedBaseTip.empty() || !cachedHeadTip.empty()) {
+            const ReviewTips tips = CurrentReviewTips(FromUtf8(repository->rootPath), base, head.empty() ? "HEAD" : head);
+            if (tips.baseTip == cachedBaseTip && tips.headTip == cachedHeadTip)
+                return Answer(EventType::ReviewData, { { "unchanged", true } }, repoId, head);
+        }
         GraphQueries graph(RSCore::Instance().GetDatabase(), RSCore::Instance().Settings().retrieval.minEdgeConfidence);
         ReviewReport report = BuildReview(graph, repoId, FromUtf8(repository->rootPath), base, 8, head.empty() ? "HEAD" : head);
         report.about = RepositoryAbout(RSCore::Instance().GetDatabase(), repoId, FromUtf8(repository->rootPath));
