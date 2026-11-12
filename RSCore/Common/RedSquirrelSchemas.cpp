@@ -213,10 +213,10 @@ namespace redsquirrel
 					"enabled": { "type": "boolean" },
 					"locked": { "type": "boolean", "description": "Team file only: your file can then only make the rule stricter." },
 					"kind": { "enum": ["static", "pattern", "naming", "include", "banned-api", "file-header", "pr"] },
-					"check": { "type": "string", "description": "static: the built-in check id when it differs from the rule id. pr: commit-subject, subject-length, work-item, pr-description, tests-touched, branch-name or diff-content (the rule id when left out)." },
+					"check": { "type": "string", "description": "static: the built-in check id when it differs from the rule id. pr: commit-subject, subject-length, work-item, pr-description, tests-touched, branch-name, target-branch, work-item-title or diff-content (the rule id when left out)." },
 					"options": {
 						"type": "object",
-						"properties": { "limit": { "type": "integer", "minimum": 1, "description": "long-function and large-file: lines; complexity: decision points; deep-nesting: blocks; many-parameters: parameters; file-header: the first lines it looks at (10); pr subject-length: characters (72); pr pr-description: the fewest characters (1)." } }
+						"properties": { "limit": { "type": "integer", "minimum": 1, "description": "long-function and large-file: lines; complexity: decision points; deep-nesting: blocks; many-parameters: parameters; test-many-assertions: assertions in one test; file-header: the first lines it looks at (10); pr subject-length: characters (72); pr pr-description: the fewest characters (1)." } }
 					},
 					"pattern": { "type": "string", "maxLength": 300, "description": "At most 300 characters and no repeated group with a repeat inside, like (x+)+. pattern: a regular expression (ECMAScript) tried on each line. naming: the whole name must match it. file-header: searched in the first lines. pr commit-subject, branch-name, work-item: searched in the subject, the branch name, the commit texts." },
 					"files": { "type": "string", "description": "pattern, include, banned-api, file-header: a glob, \"**/*.cpp\"." },

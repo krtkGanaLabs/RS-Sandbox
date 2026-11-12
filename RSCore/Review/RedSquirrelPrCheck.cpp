@@ -22,6 +22,7 @@ namespace redsquirrel
 	{
 		constexpr const char* kDefaultSubject = R"(^(feat|fix|refactor|test|docs|chore)\([a-z0-9-]+\): .+)";
 		constexpr const char* kDefaultWorkItem = R"((^|[^A-Za-z0-9&])(AB)?#[0-9]+)";
+		constexpr const char* kDefaultWorkItemTitle = R"(^[^\s-].* - \S.*$)";
 		constexpr int kDefaultSubjectLength = 72;
 		constexpr std::size_t kLongestDiffLine = 2000;   // generated and minified lines are not searched
 		constexpr std::size_t kLongestText = 2000;       // a subject, body or branch is searched in its first 2000 characters
@@ -266,7 +267,11 @@ namespace redsquirrel
 		data.sourceBranch = view.pullRequest.sourceBranch;
 		data.targetBranch = view.pullRequest.targetBranch;
 		for (const ado::WorkItem& item : view.workItems)
+		{
 			data.workItems.push_back(item.id);
+			if ((item.type.empty() || item.type == "User Story" || item.type == "Bug") && !item.title.empty())
+				data.workItemTitles.push_back(item.title);
+		}
 		return data;
 	}
 
@@ -386,6 +391,18 @@ namespace redsquirrel
 				if (!linked)
 					add("", 0, prData.known ? "pull request " + std::to_string(prData.id) : "branch " + branchName,
 						"No linked work item: the pull request links none, the branch name has no number and no commit names one (#123).");
+			}
+			else if (check == "work-item-title")
+			{
+				const std::shared_ptr<const std::regex> expression = Compile(rule.pattern.empty() ? kDefaultWorkItemTitle : rule.pattern);
+				if (prData.workItemTitles.empty())
+				{
+					note("\"" + rule.id + "\" was not checked: no work item titles are available for this pull request.");
+					continue;
+				}
+				for (const std::string& title : prData.workItemTitles)
+					if (expression && !Finds(*expression, title))
+						add("", 0, "work item " + ShownSubject(title), "The work item title should follow \"<Component> - <Short description>\".");
 			}
 			else if (check == "pr-description")
 			{

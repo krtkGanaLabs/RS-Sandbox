@@ -18,6 +18,7 @@ namespace redsquirrel
 	//   subject-length  no commit subject is longer than options.limit characters (72)
 	//   work-item       the pull request links a work item, or the branch name or a commit names one ("pattern", #123 or AB#123)
 	//   pr-description  the pull request's description has at least options.limit characters (1: not empty)
+	//   work-item-title the titles of the linked User Stories and Bugs match "pattern" (default "<Component> - <Short description>")
 	//   tests-touched   a change to "sources" (globs) also changes "tests" (globs)
 	//   branch-name     the branch name matches "pattern"
 	//   diff-content    no added line matches "forbidden" (regular expressions) or has a word of "names" (any case);
@@ -32,6 +33,7 @@ namespace redsquirrel
 		std::string sourceBranch;    // without refs/heads/
 		std::string targetBranch;
 		std::vector<int> workItems;
+		std::vector<std::string> workItemTitles;   // titles of the linked User Stories and Bugs, for work-item-title; empty: not known
 	};
 	PrData PrDataFromMergeView(const ado::MergeView& view);
 

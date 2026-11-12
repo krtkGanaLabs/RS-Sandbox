@@ -443,3 +443,48 @@ TEST(PrCheck, ABuiltInRuleSetChecksPullRequestsWithoutAnyRulesFile)
 	EXPECT_EQ(team.Find("subject-length")->limit, 20);
 	EXPECT_EQ(team.Find("subject-length")->severity, "error");
 }
+
+TEST(PrCheck, DefaultsFollowTheTeamWorkflow)
+{
+	const RuleSet rules = LoadRules({}, {});
+	for (const char* id : { "commit-subject", "subject-length", "branch-name", "target-branch", "work-item", "work-item-title", "pr-description", "tests-touched" })
+		EXPECT_NE(rules.Find(id), nullptr) << id;
+	EXPECT_EQ(rules.Find("work-item-title")->severity, "note");
+	EXPECT_EQ(rules.Find("pr-description")->severity, "note");
+	PrCommit commit;
+	commit.hash = "abcdef1234567890";
+	commit.subject = "feat(axis): add synchronized movement";
+	commit.body = "AB#68";
+	const auto fires = [&](const PrData& data, const std::string& branch, const char* id)
+	{
+		const std::vector<StaticFinding> got = CheckPullRequest(data, { commit }, "", rules, branch, 3, nullptr, nullptr);
+		return std::count_if(got.begin(), got.end(), [id](const StaticFinding& f) { return f.check == id; });
+	};
+	// Prefixes story/ bugfix/ refactor/ docs/, at most 60 characters.
+	for (const char* branch : { "story/68-axis-synchronized-movement", "bugfix/60-imgui-temp-file-issue", "refactor/209-logging-cleanup", "docs/141-readme-update" })
+		EXPECT_EQ(fires(PrData(), branch, "branch-name"), 0) << branch;
+	for (const char* branch : { "feature/68-axis", "hotfix/1-x", "story/axis-movement", "Story/68-Axis" })
+		EXPECT_EQ(fires(PrData(), branch, "branch-name"), 1) << branch;
+	// Work item titles: <Component> - <Short description>; titles are only checked when the copy has them.
+	PrData data;
+	data.known = true;
+	data.id = 7;
+	data.description = "What: adds the retrigger. Why: the stage stopped between moves. Please look at the stop path.";
+	data.workItemTitles = { "Node Editor - Reorganize node categories", "Profiler - Show node names instead of IDs" };
+	EXPECT_EQ(fires(data, "story/1-a", "work-item-title"), 0);
+	data.workItemTitles = { "Reorganize node categories", "-Profiler", "Axis -" };
+	EXPECT_EQ(fires(data, "story/1-a", "work-item-title"), 3);
+	data.workItemTitles.clear();
+	std::vector<std::string> notes;
+	const std::vector<StaticFinding> unknown = CheckPullRequest(data, { commit }, "", rules, "story/1-a", 3, &notes, nullptr);
+	EXPECT_EQ(std::count_if(unknown.begin(), unknown.end(), [](const StaticFinding& f) { return f.check == "work-item-title"; }), 0);
+	EXPECT_FALSE(notes.empty());
+	// The description: too short to say what, why and what to check is a note.
+	data.description = "fix";
+	EXPECT_EQ(fires(data, "story/1-a", "pr-description"), 1);
+	data.description = "Adds the retrigger so a running move can be replaced. Please check the stop path.";
+	EXPECT_EQ(fires(data, "story/1-a", "pr-description"), 0);
+	// The merge request targets master.
+	data.targetBranch = "develop";
+	EXPECT_EQ(fires(data, "story/1-a", "target-branch"), 1);
+}
