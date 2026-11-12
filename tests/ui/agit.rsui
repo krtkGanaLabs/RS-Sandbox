@@ -1,0 +1,21 @@
+# FROZEN acceptance script (A-GIT). Repository: tests/ui/fixtures/focus_repo.sh. Helpers must not edit it.
+timeout 90
+wait 2
+click "Git"
+click "Overview"
+expect text "Branches"
+expect text "story/1114-mine"
+expect text "All branches"
+expect no text "Check this branch"
+screenshot "01-overview"
+click "story/1031-old"
+expect text "Focus: story/1031-old"
+expect text "Check this branch"
+click "Check this branch"
+expect text "Checks"
+screenshot "02-checks"
+click "History"
+click "feat(old): add Old"
+expect text "Commit"
+expect text "src/Old.cpp"
+screenshot "03-history-diff"
