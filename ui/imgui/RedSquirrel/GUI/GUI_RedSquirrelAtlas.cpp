@@ -18,6 +18,7 @@
 
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
@@ -650,9 +651,10 @@ namespace redsquirrel
 			ImGui::End();
 			return;
 		}
+		PageHeader(theme, ICON_FA_CODE, "Code", "Read the repository: its parts, a walkthrough, a file with its code, the survey and the wiki.");
 		if (repoId.empty())
 		{
-			TextDisabledWrapped("Open a repository to see its atlas.");
+			EmptyState(theme, ICON_FA_FOLDER_OPEN, "Open a repository to see its atlas.");
 			ImGui::End();
 			return;
 		}
@@ -674,8 +676,9 @@ namespace redsquirrel
 		if (Active() == nullptr)
 		{
 			ImGui::Spacing();
-			TextDisabledWrapped("Nothing open. Click a name in the chat, or right-click a file in the Explorer and choose Show in Atlas.");
-			if (ImGui::Button(ICON_FA_MAP "  Project overview"))
+			EmptyState(theme, ICON_FA_MAP, "Nothing open. Click a name in the chat, or right-click a file in the Explorer and choose Show in Atlas.");
+			ImGui::Spacing();
+			if (PrimaryButton(theme, ICON_FA_MAP "  Project overview"))
 				OpenTab(Key("overview", ""));
 			ImGui::End();
 			return;
@@ -703,7 +706,7 @@ namespace redsquirrel
 			else if (const AtlasPage* page = Page(current))
 				DrawPage(theme, *page);
 			else
-				TextDisabledWrapped("Reading the index...");
+				EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the index...");
 		}
 		ImGui::EndChild();
 		if (home)

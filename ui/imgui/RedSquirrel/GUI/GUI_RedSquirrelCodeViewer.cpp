@@ -14,6 +14,7 @@
 #include "RedSquirrelFunctionFlow.h"
 #include "GUI_RedSquirrelReviewCards.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
@@ -1248,9 +1249,8 @@ namespace redsquirrel
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(1180.0f));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
 		const std::string shownPath = tab.relPath.empty() || tab.relPath == "." ? std::string("the repository") : tab.relPath;
-		PushCodeFont(codeFont);
-		TitleText(theme, (std::string(ICON_FA_FOLDER_OPEN "  ") + (tab.relPath.empty() || tab.relPath == "." ? std::string("Repository") : FileName(tab.relPath))).c_str());
-		PopCodeFont(codeFont);
+		PageHeader(theme, ICON_FA_FOLDER_OPEN, (tab.relPath.empty() || tab.relPath == "." ? std::string("Repository") : FileName(tab.relPath)).c_str(),
+			"What this folder holds: its sub-folders, findings, main classes and biggest files.");
 		if (tab.loading)
 			TextColoredWrapped(muted, "Reading the folder...");
 		else if (!tab.error.empty())
@@ -1293,15 +1293,13 @@ namespace redsquirrel
 			};
 			const std::string prefix = folder.relPath.empty() ? std::string() : folder.relPath + "/";
 			const auto inside = [&prefix](const std::string& relPath) { return (relPath.compare(0, prefix.size(), prefix) == 0 ? relPath.substr(prefix.size()) : relPath); };
-			const float gap = theme.metrics.Scaled(16.0f);
-			const bool sideBySide = width >= theme.metrics.Scaled(700.0f);
-			const float cardWidth = sideBySide ? (width - gap) * 0.5f : width;
-
-			if (BeginFlatCard(theme, "##folderSubs", cardWidth))
+			BeginCardColumns(theme, "##folderCards");
+			NextCardCell();
+			if (BeginSectionCard(theme, "##folderSubs", "Sub-folders",
+				{ HeaderChip{ std::to_string(folder.subFolders.size()), ChipState::Info } }))
 			{
-				ImGui::TextUnformatted(ICON_FA_FOLDER "  Sub-folders");
 				if (folder.subFolders.empty())
-					TextColoredWrapped(muted, "none");
+					EmptyState(theme, ICON_FA_FOLDER, "No sub-folders.");
 				for (std::size_t index = 0; index < folder.subFolders.size(); ++index)
 				{
 					const SubFolder& sub = folder.subFolders[index];
@@ -1310,22 +1308,20 @@ namespace redsquirrel
 						open(sub.relPath, 0);
 				}
 			}
-			EndFlatCard();
-			if (sideBySide)
-				ImGui::SameLine(0.0f, gap);
-			if (BeginFlatCard(theme, "##folderFindings", cardWidth))
+			EndSectionCard();
+			NextCardCell();
+			if (BeginSectionCard(theme, "##folderFindings", "Findings"))
 			{
-				ImGui::TextUnformatted(ICON_FA_TRIANGLE_EXCLAMATION "  Findings");
 				if (overlays == nullptr)
-					TextColoredWrapped(muted, "not known");
+					EmptyState(theme, ICON_FA_TRIANGLE_EXCLAMATION, "Not known.");
 				else
 				{
 					const GUI_RedSquirrelCodeOverlays::FolderFindings& findings = overlays->FindingsUnder(folder.relPath);
 					if (!findings.known)
-						TextColoredWrapped(muted, "No static run over the whole repository yet: run the static checks in Tests to see them here.");
+						EmptyState(theme, ICON_FA_FLASK, "No static run over the whole repository yet: run the static checks in Tests to see them here.");
 					else
 					{
-						TextColoredWrapped(muted, "%zu %s · %s", findings.count, findings.count == 1 ? "finding" : "findings", findings.source.c_str());
+						KeyValue(theme, "Findings", std::to_string(findings.count) + " (" + findings.source + ")");
 						for (std::size_t index = 0; index < findings.files.size() && index < 8; ++index)
 							if (row(inside(findings.files[index].first), "folderFinding" + std::to_string(index), std::to_string(findings.files[index].second),
 								Token::Warning))
@@ -1335,14 +1331,12 @@ namespace redsquirrel
 					}
 				}
 			}
-			EndFlatCard();
-
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-			if (BeginFlatCard(theme, "##folderClasses", cardWidth))
+			EndSectionCard();
+			NextCardCell();
+			if (BeginSectionCard(theme, "##folderClasses", "Main classes"))
 			{
-				ImGui::TextUnformatted(ICON_FA_CUBE "  Main classes");
 				if (folder.mainClasses.empty())
-					TextColoredWrapped(muted, "none in the index");
+					EmptyState(theme, ICON_FA_CUBE, "No class in the index.");
 				for (std::size_t index = 0; index < folder.mainClasses.size(); ++index)
 				{
 					const FolderClass& type = folder.mainClasses[index];
@@ -1350,14 +1344,12 @@ namespace redsquirrel
 						open(type.relPath, type.line);
 				}
 			}
-			EndFlatCard();
-			if (sideBySide)
-				ImGui::SameLine(0.0f, gap);
-			if (BeginFlatCard(theme, "##folderFiles", cardWidth))
+			EndSectionCard();
+			NextCardCell();
+			if (BeginSectionCard(theme, "##folderFiles", "Files with the most code"))
 			{
-				ImGui::TextUnformatted(ICON_FA_FILE_CODE "  Files with the most code");
 				if (folder.topFiles.empty())
-					TextColoredWrapped(muted, "none in the index");
+					EmptyState(theme, ICON_FA_FILE_CODE, "No file in the index.");
 				for (std::size_t index = 0; index < folder.topFiles.size(); ++index)
 				{
 					const FolderFile& file = folder.topFiles[index];
@@ -1365,13 +1357,14 @@ namespace redsquirrel
 						open(file.relPath, 0);
 				}
 			}
-			EndFlatCard();
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(12.0f)));
-			if (RedSquirrelCapabilities::Chat() && ImGui::Button(ICON_FA_COMMENTS "  Ask about this folder"))
+			EndSectionCard();
+			EndCardColumns();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
+			if (RedSquirrelCapabilities::Chat() && PrimaryButton(theme, ICON_FA_COMMENTS "  Ask about this folder"))
 				chat.Prefill("Explain what the folder " + shownPath + " holds and how its parts fit together.");
 			if (RedSquirrelCapabilities::Chat())
 				ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_LINK "  Copy the path##copyFolderPath"))
+			if (SecondaryButton(theme, ICON_FA_LINK "  Copy the path##copyFolderPath"))
 				ImGui::SetClipboardText(tab.relPath.c_str());
 		}
 		ImGui::PopTextWrapPos();
@@ -1393,10 +1386,8 @@ namespace redsquirrel
 		if (tabs.empty())
 		{
 			// The code panel's first view: the files worked on lately, one click to open; the tree is on the left.
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
-			TitleText(theme, "Code");
-			TextDisabledWrapped("Open a file from Files on the left, a name in the Atlas, or one you had open:");
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+			PageHeader(theme, ICON_FA_FILE_CODE, "File viewer", "Open a file from Files on the left, a name in the Atlas, or one you had open.");
+			SectionLabel(theme, "Recent files");
 			const std::vector<RecentItem> recentFiles = WorkState::Instance().Recent("file", 6);
 			std::vector<GridCard> cards;
 			for (const RecentItem& item : recentFiles)

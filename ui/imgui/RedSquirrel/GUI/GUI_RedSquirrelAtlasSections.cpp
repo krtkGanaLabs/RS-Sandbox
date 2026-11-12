@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "GUI_RedSquirrelMarkdown.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
@@ -70,7 +71,7 @@ namespace redsquirrel
 			ImGui::Text("%d", count);
 		}
 
-		Token SeverityTone(const std::string& severity)
+		[[maybe_unused]] Token SeverityTone(const std::string& severity)
 		{
 			if (severity == "error")
 				return Token::Error;
@@ -129,19 +130,16 @@ namespace redsquirrel
 		const AtlasPage* overview = Page(Key("overview", ""));
 		if (overview == nullptr)
 		{
-			TextDisabledWrapped("Reading the index...");
+			EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the index...");
 			return;
 		}
 		const auto partsSection = std::find_if(overview->sections.begin(), overview->sections.end(), [](const AtlasSection& candidate) { return candidate.id == "parts"; });
 		if (partsSection == overview->sections.end() || partsSection->rows.empty())
 		{
-			if (BeginFlatCard(theme, "##walkEmpty"))
-			{
-				SectionTitle(theme, "No walkthrough yet");
-				TextDisabledWrapped("The walkthrough follows the main parts of the repository, and the index has none yet. "
+			if (BeginSectionCard(theme, "##walkEmpty", "No walkthrough yet"))
+				EmptyState(theme, ICON_FA_ROUTE, "The walkthrough follows the main parts of the repository, and the index has none yet. "
 					"Index the repository (the files count in the header), then come back here.");
-			}
-			EndFlatCard();
+			EndSectionCard();
 			return;
 		}
 		// A tour, not the index: the libraries and programs first, in the overview's order, at most a dozen; tests,
@@ -303,15 +301,15 @@ namespace redsquirrel
 		}
 		if (lastFile.empty() || !fileRenderer)
 		{
-			if (BeginFlatCard(theme, "##codeEmpty"))
+			if (BeginSectionCard(theme, "##codeEmpty", "No file open yet"))
 			{
-				SectionTitle(theme, "No file open yet");
-				TextDisabledWrapped("The code view shows the file you opened last: pick one in the Explorer, click a path in the chat, "
+				EmptyState(theme, ICON_FA_CODE, "The code view shows the file you opened last: pick one in the Explorer, click a path in the chat, "
 					"or open a file page in the Atlas.");
-				if (ImGui::Button(ICON_FA_MAP "  Go to the Atlas"))
+				ImGui::Spacing();
+				if (PrimaryButton(theme, ICON_FA_MAP "  Go to the Atlas"))
 					section = SectionAtlas;
 			}
-			EndFlatCard();
+			EndSectionCard();
 			return;
 		}
 		// The breadcrumb: each folder of the path, then the file.
@@ -413,61 +411,56 @@ namespace redsquirrel
 		ReadSurvey();
 		if (!survey.found)
 		{
-			if (BeginFlatCard(theme, "##surveyEmpty"))
+			if (BeginSectionCard(theme, "##surveyEmpty", "No survey yet"))
 			{
-				SectionTitle(theme, "No survey yet");
-				TextDisabledWrapped("The survey sums up the newest static checks run over the whole repository: findings by category, "
+				EmptyState(theme, ICON_FA_CHART_COLUMN, "The survey sums up the newest static checks run over the whole repository: findings by category, "
 					"by severity and the files with the most. Runs are made in the Tests place and kept with its reports; "
 					"nothing leaves this PC.");
 				ImGui::Spacing();
-				if (ImGui::Button(ICON_FA_PLAY "  Run in Tests") && openTests)
+				if (PrimaryButton(theme, ICON_FA_PLAY "  Run in Tests") && openTests)
 					openTests(true);
 			}
-			EndFlatCard();
+			EndSectionCard();
 			return;
 		}
 		if (ImGui::BeginChild("##surveyBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
-			TitleText(theme, "Survey");
 			char facts[256];
 			std::snprintf(facts, sizeof(facts), "%s · run %s · %d files · %d lines · %.1f s", survey.scope.c_str(), survey.started.c_str(),
 				survey.files, survey.lines, survey.seconds);
-			TextDisabledWrapped("%s", facts);
-			ImGui::Spacing();
-			if (ImGui::Button(ICON_FA_FLASK "  Open in Tests") && openTests)
-				openTests(false);
-			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_ROTATE "  Run again") && openTests)
-				openTests(true);
-			ImGui::Spacing();
-
-			const float cardWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-			const bool sideBySide = cardWidth > theme.metrics.Scaled(320.0f);
-			const float labelWidth = theme.metrics.Scaled(190.0f);
-			if (BeginFlatCard(theme, "##surveyCategories", sideBySide ? cardWidth : 0.0f))
+			if (BeginSectionCard(theme, "##surveyRun", "Survey",
+				{ HeaderChip{ std::to_string(survey.findings) + (survey.findings == 1 ? " finding" : " findings"), survey.findings == 0 ? ChipState::Ok : ChipState::Warn } }))
 			{
-				ImGui::Text("%d findings", survey.findings);
-				for (const auto& [severity, count] : survey.severities)
-				{
-					ImGui::SameLine();
-					StatusChip(theme, (std::to_string(count) + " " + severity).c_str(), SeverityTone(severity));
-				}
+				TextDisabledWrapped("%s", facts);
 				ImGui::Spacing();
+				if (SecondaryButton(theme, ICON_FA_FLASK "  Open in Tests") && openTests)
+					openTests(false);
+				ImGui::SameLine();
+				if (SecondaryButton(theme, ICON_FA_ROTATE "  Run again") && openTests)
+					openTests(true);
+			}
+			EndSectionCard();
+
+			const float labelWidth = theme.metrics.Scaled(190.0f);
+			BeginCardColumns(theme, "##surveyCards");
+			NextCardCell();
+			std::vector<HeaderChip> severityChips;
+			for (const auto& [severity, count] : survey.severities)
+				severityChips.push_back({ std::to_string(count) + " " + severity, severity == "error" ? ChipState::Bad : severity == "warning" ? ChipState::Warn : ChipState::Info });
+			if (BeginSectionCard(theme, "##surveyCategories", "By category", severityChips))
+			{
 				if (survey.categories.empty())
-					TextDisabledWrapped("No findings: every check passed.");
+					EmptyState(theme, ICON_FA_CHECK, "No findings: every check passed.");
 				const int largest = survey.categories.empty() ? 0 : survey.categories.front().second;
 				for (const auto& [category, count] : survey.categories)
 					CountBar(theme, category, count, largest, Token::Accent, labelWidth);
 			}
-			EndFlatCard();
-			if (sideBySide)
-				ImGui::SameLine();
-			if (BeginFlatCard(theme, "##surveyFiles", sideBySide ? cardWidth : 0.0f))
+			EndSectionCard();
+			NextCardCell();
+			if (BeginSectionCard(theme, "##surveyFiles", "Files with the most findings"))
 			{
-				ImGui::TextUnformatted("Files with the most findings");
-				ImGui::Spacing();
 				if (survey.topFiles.empty())
-					TextDisabledWrapped("None.");
+					EmptyState(theme, ICON_FA_FILE_CODE, "None.");
 				for (std::size_t index = 0; index < survey.topFiles.size(); ++index)
 				{
 					const auto& [path, count] = survey.topFiles[index];
@@ -480,7 +473,8 @@ namespace redsquirrel
 					ImGui::PopID();
 				}
 			}
-			EndFlatCard();
+			EndSectionCard();
+			EndCardColumns();
 			ImGui::Spacing();
 			TextDisabledWrapped("From the newest whole-repository run in the Tests place's reports. Branch and folder runs are left out.");
 		}
@@ -609,10 +603,9 @@ namespace redsquirrel
 		if (root.empty())
 		{
 			ImGui::Spacing();
-			if (BeginFlatCard(theme, "##wikiEmpty"))
+			if (BeginSectionCard(theme, "##wikiEmpty", "No wiki folder yet"))
 			{
-				SectionTitle(theme, "No wiki folder yet");
-				TextDisabledWrapped("The wiki lists the Markdown pages of one folder, such as the docs of this repository or a cloned team wiki, "
+				EmptyState(theme, ICON_FA_BOOK_OPEN, "The wiki lists the Markdown pages of one folder, such as the docs of this repository or a cloned team wiki, "
 					"and shows them here, offline. Type its path above and choose Set.");
 				// Folders of this repository that look like documentation, one click away.
 				if (bridge.Session().IsOpen())
@@ -635,7 +628,7 @@ namespace redsquirrel
 						}
 				}
 			}
-			EndFlatCard();
+			EndSectionCard();
 			return;
 		}
 		if (!wikiMessage.empty())
@@ -657,9 +650,8 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##wikiTree", ImVec2(treeWidth, 0.0f), ImGuiChildFlags_Borders))
 		{
 			// The guidelines, pinned over the tree.
-			if (BeginFlatCard(theme, "##wikiGuidelines"))
+			if (BeginSectionCard(theme, "##wikiGuidelines", "Guidelines"))
 			{
-				ImGui::TextUnformatted(ICON_FA_THUMBTACK "  Guidelines");
 				if (guidelinesFound)
 				{
 					TextDisabledWrapped("%s", guidelines.c_str());
@@ -674,7 +666,7 @@ namespace redsquirrel
 				else
 					TextDisabledWrapped("None pinned. Open the team's guidelines page and choose Use as guidelines.");
 			}
-			EndFlatCard();
+			EndSectionCard();
 			ImGui::Spacing();
 			ImGui::TextDisabled("%d pages", static_cast<int>(wikiFiles.size()));
 			// The files as a tree: a folder opens and closes, a file shows on the right.

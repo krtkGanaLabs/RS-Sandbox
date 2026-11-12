@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "imgui.h"
@@ -15,6 +16,8 @@ namespace redsquirrel
 {
 	namespace
 	{
+		std::vector<bool> sizedCardOpen;
+
 		constexpr const char* kDot = " \xC2\xB7 ";
 
 		// "367 files with code · 456 classes · 29 parts": the numbers and what each counts.
@@ -42,6 +45,29 @@ namespace redsquirrel
 			for (int at = static_cast<int>(digits.size()) - 3; at > 0; at -= 3)
 				digits.insert(static_cast<std::size_t>(at), ",");
 			return digits;
+		}
+
+		// A section card of a given width (the dashboards lay two columns out themselves): a child of that width holding the card.
+		bool BeginSizedCard(const RedSquirrelTheme& theme, const char* id, const char* title, float width, const char* note)
+		{
+			const bool wrap = ImGui::BeginChild((std::string(id) + "Wrap").c_str(), ImVec2(width, 0.0f), ImGuiChildFlags_AutoResizeY,
+				ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+			sizedCardOpen.push_back(wrap);
+			std::vector<HeaderChip> chips;
+			if (note != nullptr && note[0] != '\0')
+				chips.push_back({ note, ChipState::Neutral });
+			if (!wrap || !BeginSectionCard(theme, id, title, chips))
+				return false;
+			return true;
+		}
+
+		void EndSizedCard()
+		{
+			if (!sizedCardOpen.empty() && sizedCardOpen.back())
+				EndSectionCard();
+			ImGui::EndChild();
+			if (!sizedCardOpen.empty())
+				sizedCardOpen.pop_back();
 		}
 
 		// A card's heading (real text, so it can be found), drawn a second time a hair to the right for weight, and a
@@ -233,12 +259,11 @@ namespace redsquirrel
 		const float leftWidth = (std::max)(1.0f, twoColumns ? std::floor((width - gap) * 0.58f) : width);
 		const float rightWidth = (std::max)(1.0f, twoColumns ? width - leftWidth - gap : width);
 		ImGui::BeginGroup();
-		if (BeginFlatCard(theme, "##moduleMap", leftWidth))
+		if (BeginSizedCard(theme, "##moduleMap", "Module map", leftWidth, "size: files" " \xC2\xB7 " "colour: changes lately"))
 		{
-			CardHeading(theme, "Module map", "size: files" " \xC2\xB7 " "colour: changes lately");
-			DrawModuleMap(theme, page, theme.metrics.Scaled(twoColumns ? 360.0f : 260.0f));
+			DrawModuleMap(theme, page, theme.metrics.Scaled(twoColumns ? 330.0f : 260.0f));
 		}
-		EndFlatCard();
+		EndSizedCard();
 		ImGui::EndGroup();
 		if (twoColumns)
 			ImGui::SameLine(0.0f, gap);
@@ -247,13 +272,12 @@ namespace redsquirrel
 		for (const AtlasSection& section : page.sections)
 			if (section.id == "start")
 				start = &section;
-		if (BeginFlatCard(theme, "##entryPoints", rightWidth))
+		if (BeginSizedCard(theme, "##entryPoints", "Entry points", rightWidth, ""))
 		{
-			CardHeading(theme, "Entry points");
 			if (start == nullptr || start->rows.empty())
 				TextDisabledWrapped("No main() or central function in the index yet.");
 			else
-				for (std::size_t index = 0; index < start->rows.size() && index < 5; ++index)
+				for (std::size_t index = 0; index < start->rows.size() && index < 3; ++index)
 				{
 					const AtlasRow& row = start->rows[index];
 					ImGui::PushID(static_cast<int>(index));
@@ -272,21 +296,19 @@ namespace redsquirrel
 					ImGui::PopID();
 				}
 		}
-		EndFlatCard();
+		EndSizedCard();
 		ImGui::Dummy(ImVec2(0.0f, gap - ImGui::GetStyle().ItemSpacing.y));
-		if (BeginFlatCard(theme, "##hotspots", rightWidth))
+		if (BeginSizedCard(theme, "##hotspots", "Hotspots", rightWidth, survey.found ? "changes \xC3\x97 findings" : "changes lately"))
 		{
-			CardHeading(theme, "Hotspots", survey.found ? "changes \xC3\x97 findings" : "changes lately");
 			DrawHotspots(theme, page);
 		}
-		EndFlatCard();
+		EndSizedCard();
 		ImGui::Dummy(ImVec2(0.0f, gap - ImGui::GetStyle().ItemSpacing.y));
-		if (BeginFlatCard(theme, "##recentChanges", rightWidth))
+		if (BeginSizedCard(theme, "##recentChanges", "Recent changes", rightWidth, ""))
 		{
-			CardHeading(theme, "Recent changes");
 			if (page.history.recent.empty())
 				TextDisabledWrapped("No git history here.");
-			for (std::size_t index = 0; index < page.history.recent.size() && index < 5; ++index)
+			for (std::size_t index = 0; index < page.history.recent.size() && index < 3; ++index)
 			{
 				const AtlasCommit& commit = page.history.recent[index];
 				ImGui::PushID(static_cast<int>(index) + 100);
@@ -314,7 +336,7 @@ namespace redsquirrel
 				ImGui::PopID();
 			}
 		}
-		EndFlatCard();
+		EndSizedCard();
 		ImGui::EndGroup();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 	}
@@ -516,19 +538,17 @@ namespace redsquirrel
 		const float leftWidth = (std::max)(1.0f, twoColumns ? std::floor((width - gap) * 0.6f) : width);
 		const float rightWidth = (std::max)(1.0f, twoColumns ? width - leftWidth - gap : width);
 		ImGui::BeginGroup();
-		if (BeginFlatCard(theme, "##connects", leftWidth))
+		if (BeginSizedCard(theme, "##connects", "How it connects", leftWidth, "from the includes"))
 		{
-			CardHeading(theme, "How it connects", "from the includes");
 			DrawConnections(theme, page.name, usedBy, uses);
 		}
-		EndFlatCard();
+		EndSizedCard();
 		ImGui::EndGroup();
 		if (twoColumns)
 			ImGui::SameLine(0.0f, gap);
 		ImGui::BeginGroup();
-		if (BeginFlatCard(theme, "##mainClasses", rightWidth))
+		if (BeginSizedCard(theme, "##mainClasses", "Main classes", rightWidth, ""))
 		{
-			CardHeading(theme, "Main classes");
 			std::vector<std::string> classes;
 			if (own != nullptr)
 				for (const std::string& name : own->keyClasses)
@@ -557,17 +577,16 @@ namespace redsquirrel
 				PopCode();
 			}
 		}
-		EndFlatCard();
+		EndSizedCard();
 		ImGui::Dummy(ImVec2(0.0f, gap - ImGui::GetStyle().ItemSpacing.y));
-		if (BeginFlatCard(theme, "##oneLine", rightWidth))
+		if (BeginSizedCard(theme, "##oneLine", "In one line", rightWidth, ""))
 		{
-			CardHeading(theme, "In one line");
 			// The index's own words; a model's summary, when there is one, follows the dashboard as before.
 			for (const std::string& sentence : page.sentences)
 				ImGui::TextWrapped("%s", sentence.c_str());
 			TextDisabledWrapped("built from the index each time it is opened");
 		}
-		EndFlatCard();
+		EndSizedCard();
 		ImGui::EndGroup();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 	}

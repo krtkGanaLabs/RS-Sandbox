@@ -15,12 +15,14 @@
 #include <ctime>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelMascot.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelFolderPicker.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelUtf8.h"
 
 namespace redsquirrel
 {
@@ -607,32 +609,32 @@ namespace redsquirrel
 	// The open project as a card: what it is, how far its index is, and what can be done with it.
 	void GUI_RedSquirrelNavigator::DrawCurrentProject(const RedSquirrelTheme& theme, const RepositoryRow& row)
 	{
-		if (BeginFlatCard(theme, "##current"))
+		const std::string title = Utf8Fit(row.name, ImGui::GetContentRegionAvail().x * 0.5f, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
+		if (BeginSectionCard(theme, "##current", title.c_str(),
+			{ HeaderChip{ std::to_string(row.files) + " files", index.running ? ChipState::Info : ChipState::Ok } }))
 		{
-			ImGui::TextUnformatted(row.name.c_str());
-			ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize("000000 files").x);
-			TextDisabledWrapped("%d files", row.files);
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("%s", row.rootPath.c_str());
 			if (index.running)
 			{
 				ThinProgress(theme, index.Fraction(), index.Describe().c_str());
-				if (ChipButton(theme, "Stop"))
+				ImGui::Spacing();
+				if (SecondaryButton(theme, "Stop"))
 					bridge.CancelIndex(repoId);
 			}
 			else
 			{
-				TextDisabledWrapped("%d symbols · indexed %s", row.symbols, row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed).c_str());
-				if (ChipButton(theme, ICON_FA_ARROWS_ROTATE "  Update"))
+				KeyValue(theme, "Symbols", std::to_string(row.symbols));
+				KeyValue(theme, "Indexed", row.lastIndexed.empty() ? "never" : ShortDate(row.lastIndexed));
+				GroupSeparator(theme);
+				if (SecondaryButton(theme, ICON_FA_ARROWS_ROTATE "  Update"))
 					bridge.StartIndex(repoId, false);
 				ImGui::SameLine();
-				if (ChipButton(theme, "Full re-index"))
+				if (SecondaryButton(theme, "Full re-index"))
 					bridge.StartIndex(repoId, true);
 			}
 			if (!index.error.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", index.error.c_str());
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	std::string GUI_RedSquirrelNavigator::WorkspaceFolder() const
@@ -1040,13 +1042,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelNavigator::DrawMissingRepository(const RedSquirrelTheme& theme, const RepositoryRow& row)
 	{
 		// One clear card instead of errors in every panel: where it was, and the two ways on.
-		if (BeginFlatCard(theme, "##missing"))
+		if (BeginSectionCard(theme, "##missing", "Folder not found", { HeaderChip{ "Missing", ChipState::Bad } }))
 		{
+			KeyValue(theme, "Project", row.name);
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(12.0f));
-			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s: folder not found", row.name.c_str());
 			ImGui::TextDisabled("%s was renamed, moved or is on a drive that is not connected.", row.rootPath.c_str());
 			ImGui::PopTextWrapPos();
-			if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Locate..."))
+			GroupSeparator(theme);
+			if (SecondaryButton(theme, ICON_FA_FOLDER_OPEN "  Locate..."))
 			{
 				if (HasFolderPicker())
 				{
@@ -1065,7 +1068,7 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Pick its new folder: it opens and indexes there, and this entry goes.");
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_TRASH_CAN "  Remove from the list"))
+			if (SecondaryButton(theme, ICON_FA_TRASH_CAN "  Remove from the list"))
 			{
 				const std::string oldId = row.id;
 				if (repoId == oldId)
@@ -1073,7 +1076,7 @@ namespace redsquirrel
 				bridge.RemoveRepository(oldId);
 			}
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelNavigator::DrawLoadedRepository(const RedSquirrelTheme& theme, const RepositoryRow& row)
@@ -1235,7 +1238,7 @@ namespace redsquirrel
 				DrawExplorer(theme);
 		}
 		else
-			TextDisabledWrapped("Pick a project above, or open a folder.");
+			EmptyState(theme, ICON_FA_FOLDER_OPEN, "Pick a project above, or open a folder.");
 	}
 
 	// The foot of the side bar: the Atlas, the flows and the settings, always one click away.
