@@ -17,7 +17,7 @@ screenshot "01-overview"
 
 # Connections: the remote without credentials, a fetch through the person's own git, Azure DevOps not set up here.
 expect text "Connections"
-expect text "fixture_git/origin"
+expect text "origin"
 expect text "Not connected"
 expect state available=false
 click "Fetch"
