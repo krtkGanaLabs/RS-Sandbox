@@ -118,6 +118,14 @@ namespace redsquirrel
 		return (gitFolder.empty() ? 0.0 : QuietSecondsOf(gitFolder));
 	}
 
+	std::string PreferRemoteBranch(const std::filesystem::path& root, const std::string& name)
+	{
+		if (name.empty() || name.rfind("origin/", 0) == 0 || name.rfind("refs/", 0) == 0 || name.rfind("HEAD", 0) == 0)
+			return name;
+		const std::string remote = "origin/" + name;
+		return (Git(root, { "rev-parse", "--verify", "--quiet", remote + "^{commit}" }).ok ? remote : name);
+	}
+
 	GitSnapshot GitStatus::Read() const
 	{
 		GitSnapshot snapshot;
@@ -133,12 +141,15 @@ namespace redsquirrel
 		if (snapshot.branch == "HEAD")
 			snapshot.branch = Trimmed(Git(root, { "rev-parse", "--short", "HEAD" }).text);
 
-		for (const char* candidate : { "main", "master", "origin/main", "origin/master", "develop", "origin/develop" })
-			if (Git(root, { "rev-parse", "--verify", "--quiet", candidate }).ok)
+		for (const char* candidate : { "main", "master", "develop" })
+		{
+			const std::string preferred = PreferRemoteBranch(root, candidate);
+			if (Git(root, { "rev-parse", "--verify", "--quiet", preferred }).ok)
 			{
-				snapshot.base = candidate;
+				snapshot.base = preferred;
 				break;
 			}
+		}
 		if (!snapshot.base.empty() && snapshot.base != snapshot.branch)
 		{
 			const Output counts = Git(root, { "rev-list", "--left-right", "--count", snapshot.base + "...HEAD" });
