@@ -1,8 +1,10 @@
 #include "RedSquirrelPrContextCommands.h"
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 #include "RedSquirrelAdo.h"
@@ -91,7 +93,7 @@ namespace redsquirrel
 	}
 
 	std::string ChecksMarkdown(const std::filesystem::path& root, const std::string& branch, int level,
-		const std::vector<std::pair<std::string, std::string>>& filesWithPatch, const RuleSet* rules)
+		const std::vector<std::pair<std::string, std::string>>& filesWithPatch, const RuleSet* rules, const std::string& base)
 	{
 		const std::vector<std::string> checks = rules != nullptr ? rules->ChecksUpTo(level) : StaticChecksUpTo(level);
 		std::string text;
@@ -102,8 +104,13 @@ namespace redsquirrel
 			if (source.empty())
 				continue;
 			const std::vector<std::pair<int, int>> changed = ChangedLines(patch, path);
-			for (const StaticFinding& finding : CheckSource(path, source, checks, rules))
+			const std::vector<StaticFinding> found = CheckSource(path, source, checks, rules);
+			const bool anyFunctionFinding = std::any_of(found.begin(), found.end(), [](const StaticFinding& finding) { return IsFunctionFinding(finding.check); });
+			const std::set<std::string> atBase = anyFunctionFinding ? FunctionFindingsAtBase(root, base, path, checks, rules) : std::set<std::string>();
+			for (const StaticFinding& finding : found)
 			{
+				if (IsFunctionFinding(finding.check) && atBase.count(FunctionFindingKey(finding)) != 0)
+					continue;   // the function was over the limit before the branch: not the branch's finding
 				const int last = (std::max)(finding.line, finding.endLine);
 				bool onChangedLine = false;
 				for (const auto& [from, to] : changed)
@@ -340,7 +347,7 @@ namespace redsquirrel
 				guidelineTags = guidelineTags.empty() ? flow.guidelineTags : ParseTagList(JoinTagList(guidelineTags));
 				const std::vector<GuidelineCard> guidelineCards = SelectGuidelines(rules, guidelineTags);
 				const std::string guidelines = GuidelinesMarkdown(guidelineCards, sources.guidelines ? sources.guidelines() : std::string(), guidelineTags);
-				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks, &rules);
+				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks, &rules, base);
 
 				const std::vector<PacketCard> cards = OrderCards(flow, story, pullRequestText, ChangesMarkdown(files), PrContextMarkdown(context), checks, guidelines);
 				CommandResult result;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <map>
+#include <set>
 #include <thread>
 #include <cmath>
 #include <ctime>
@@ -18,6 +19,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelBaseline.h"
 #include "RedSquirrelPrContext.h"
+#include "RedSquirrelReview.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
@@ -209,7 +211,7 @@ namespace redsquirrel
 		const std::uint64_t mine = generation->fetch_add(1) + 1;
 		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
 		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
-			[this, changed, branch, baselines, baselineNames, paths, mine, current](StaticRun run)
+			[this, changed, branch, baselines, baselineNames, paths, mine, current, rules, baseName = report.value("base", std::string()), checkIds = options.checks](StaticRun run)
 			{
 				if (current->load() != mine)
 					return;   // dropped: another repository, or the panel going away
@@ -242,6 +244,7 @@ namespace redsquirrel
 				checks->baselineSummary = summary;
 				for (const auto& [path, lines] : *changed)
 					checks->changedLines += static_cast<int>(lines.size());
+				std::map<std::string, std::set<std::string>> atBase;   // path -> the function findings its base version had
 				for (StaticFinding& finding : run.findings)
 				{
 					Found found;
@@ -249,6 +252,14 @@ namespace redsquirrel
 					const int last = (std::max)(finding.line, finding.endLine);
 					const auto inside = lines.lower_bound(finding.line);
 					found.onChangedLine = inside != lines.end() && *inside <= last;
+					if (found.onChangedLine && IsFunctionFinding(finding.check))
+					{
+						// A function-level finding is the branch's only when the function is new or the change took it over the limit.
+						auto before = atBase.find(finding.path);
+						if (before == atBase.end())
+							before = atBase.emplace(finding.path, FunctionFindingsAtBase(root, baseName, finding.path, checkIds, &rules)).first;
+						found.onChangedLine = before->second.count(FunctionFindingKey(finding)) == 0;
+					}
 					found.key = finding.check + "|" + finding.path + "|" + std::to_string(finding.line) + "|" + finding.message;
 					found.isNew = baseline == nullptr || added.count(found.key) != 0;
 					found.finding = std::move(finding);

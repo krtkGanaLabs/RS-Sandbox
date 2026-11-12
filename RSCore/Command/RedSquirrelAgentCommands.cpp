@@ -219,6 +219,7 @@ namespace redsquirrel
 			AgentPrInput input;
 			input.branch = branch;
 			input.base = report.base;
+			input.baseSha = report.baseSha;
 			input.commits = report.commits;
 			input.notes = notes;
 			std::vector<std::pair<std::string, std::string>> forChecks;
@@ -282,7 +283,7 @@ namespace redsquirrel
 				input.rules += (input.rules.empty() ? "" : "\n\n") + guidelines;
 			for (const ReviewCheck& check : report.checks)
 				input.checks += "- " + check.text + (check.relPath.empty() ? std::string() : " (" + check.relPath + (check.line > 0 ? ":" + std::to_string(check.line) : std::string()) + ")") + "\n";
-			const std::string findings = ChecksMarkdown(root, branch, 1, forChecks, &rules);
+			const std::string findings = ChecksMarkdown(root, branch, 1, forChecks, &rules, report.base);
 			if (!findings.empty())
 				input.checks += (input.checks.empty() ? "" : "\n") + findings;
 			return input;
