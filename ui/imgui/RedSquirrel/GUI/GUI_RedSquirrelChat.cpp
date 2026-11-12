@@ -1445,7 +1445,8 @@ namespace redsquirrel
 		const float width = ImGui::GetContentRegionAvail().x;
 		{
 			const bool tool = answer.entry.rfind("tool:", 0) == 0;
-			const std::string label = tool ? std::string(ICON_FA_TERMINAL "  ran /") + answer.entry.substr(5)
+			const std::string label = tool ? std::string(ICON_FA_TERMINAL "  tool \xC2\xB7 ") + answer.entry.substr(5)
+				+ (answer.card.title.empty() ? std::string() : " \xC2\xB7 " + answer.card.title)
 				: std::string(ICON_FA_MAGNIFYING_GLASS "  ") + (!answer.understood ? "not understood yet" : answer.entry == "meaning" ? "by meaning" : "answered from the index");
 			PillStyle style = TintedPill(theme, tool ? Token::SynString : Token::Success, 0.16f);
 			style.surface = Token::Surface1;
@@ -1940,27 +1941,6 @@ namespace redsquirrel
 		};
 		for (const Mode& mode : kModes)
 			row(mode.name, mode.icon, connected ? mode.tone : Token::Success, mode.what, connected || !mode.needsModel);
-		if (session.IsOpen())
-		{
-			// The flows by section, in a list of their own that scrolls; offline the ones without a model step still run.
-			ImGui::Separator();
-			ImGui::TextDisabled("Flows");
-			ImGui::BeginChild("##modeFlows", ImVec2(0.0f, theme.metrics.Scaled(300.0f)));
-			std::string section;
-			for (const FlowEntry& flow : flows)
-			{
-				if (flow.name == "Ask" || flow.name == "Build")
-					continue;
-				if (flow.section != section)
-				{
-					section = flow.section;
-					ImGui::TextDisabled("%s", section.c_str());
-				}
-				row(flow.name.c_str(), flow.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT, Token::SynType,
-					flow.description.empty() ? "a flow of steps" : flow.description.c_str(), connected || !flow.needsModel);
-			}
-			ImGui::EndChild();
-		}
 		ImGui::Separator();
 		ImGui::TextDisabled(ICON_FA_TERMINAL "  / at the start of the box: every tool, by area");
 		EndHoverPanel();

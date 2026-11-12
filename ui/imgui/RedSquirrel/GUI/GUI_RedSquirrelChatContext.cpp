@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <set>
+#include <utility>
+#include <vector>
 
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
@@ -14,6 +16,8 @@
 
 namespace redsquirrel
 {
+	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName);   // GUI_RedSquirrelAgentCopy.cpp
+
 	namespace
 	{
 		// The window a model reads at once, for the meter; an estimate, as the count is.
@@ -184,128 +188,86 @@ namespace redsquirrel
 					}
 		}
 
+		// What is sent to the agent or the local model, and nothing else: the context cards added from the answers (Add to
+		// context) and the files pinned to this chat. Copy to agent copies exactly these.
+		const Json cards = WorkState::Instance().ContextCards();
+		const std::size_t itemCount = cards.size() + pinnedFiles.size();
 		ImGui::AlignTextToFramePadding();
-		SectionLabel(theme, "Context for this chat");
+		SectionLabel(theme, ("In context \xC2\xB7 " + std::to_string(itemCount)).c_str());
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
 		if (ImGui::Button(ICON_FA_ANGLES_RIGHT "##askContextHide", ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 			RedSquirrelCapabilities::SetSetting("ask_context_panel", "off");
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Hide the context panel");
+		if (!sessionName.empty() && sessionName != "Global")
+			TextDisabledWrapped("%s", sessionName.c_str());
 		ImGui::Spacing();
 
-		// The session: what the header's chip says this work is about.
-		SectionLabel(theme, "From the session");
-		if (sessionName.empty() || sessionName == "Global")
-			EmptyState(theme, ICON_FA_LAYER_GROUP, "Global: no pull request or branch is attached. Pick a session in the header to bring its diff and story in.");
-		else
-		{
-			ImGui::TextWrapped("%s", sessionName.c_str());
-			if (!sessionDetail.empty())
-				TextDisabledWrapped("%s", sessionDetail.c_str());
-		}
-		if (headerCount + footerCount > 0)
-			TextDisabledWrapped("%d %s and %d %s go with every request.", headerCount, headerCount == 1 ? "header" : "headers",
-				footerCount, footerCount == 1 ? "footer" : "footers");
-
-		// Pinned: the context cards and the files pinned to this chat.
-		GroupSeparator(theme);
-		SectionLabel(theme, "Pinned");
-		const Json cards = WorkState::Instance().ContextCards();
-		int pinned = 0;
+		const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
+		const float footerHeight = lineHeight * 3.0f + ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetStyle().ItemSpacing.y * 4.0f;
+		ImGui::BeginChild("##askInContext", ImVec2(0.0f, (std::max)(ImGui::GetContentRegionAvail().y - footerHeight, lineHeight * 3.0f)));
+		std::size_t removeCard = static_cast<std::size_t>(-1);
+		std::string removePin;
+		std::vector<std::pair<std::string, std::string>> items;
+		std::size_t characters = static_cast<std::size_t>(promptContextChars);
+		const float removeWidth = ImGui::GetFrameHeight();
 		for (std::size_t index = 0; index < cards.size(); ++index)
 		{
 			const std::string title = cards[index].value("title", std::string("Card"));
+			const std::string text = cards[index].value("text", std::string());
 			const std::string key = cards[index].value("key", std::string());
+			items.emplace_back(title, text);
+			characters += title.size() + text.size();
 			ImGui::PushID(static_cast<int>(index));
-			if (ImGui::Selectable((ICON_FA_LAYER_GROUP "  " + title + "##card").c_str()) && openKey && !key.empty() && key.rfind("typed:", 0) != 0)
+			if (ImGui::Selectable((ICON_FA_LAYER_GROUP "  " + title + "##card").c_str(), false, ImGuiSelectableFlags_None,
+				ImVec2(ImGui::GetContentRegionAvail().x - removeWidth, 0.0f)) && openKey && !key.empty() && key.rfind("typed:", 0) != 0)
 				openKey(key);
+			ImGui::SameLine();
+			if (IconOnlyButton(ICON_FA_XMARK "##remove", ImVec2(removeWidth, 0.0f)))
+				removeCard = index;
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Take it out of the context");
 			ImGui::PopID();
-			++pinned;
 		}
 		for (const ContextFile& file : pinnedFiles)
 		{
+			items.emplace_back(file.relPath, "Pinned file of this chat: " + file.relPath + " (read it in the repository).");
+			characters += file.relPath.size() + 40;
 			ImGui::PushID(file.relPath.c_str());
-			if (ImGui::Selectable((ICON_FA_THUMBTACK "  " + file.relPath + "##pinned").c_str()) && openFile)
+			if (ImGui::Selectable((ICON_FA_THUMBTACK "  " + file.relPath + "##pinned").c_str(), false, ImGuiSelectableFlags_None,
+				ImVec2(ImGui::GetContentRegionAvail().x - removeWidth, 0.0f)) && openFile)
 				openFile(file.relPath, 0);
-			ImGui::PopID();
-			++pinned;
-		}
-		if (pinned == 0)
-			EmptyState(theme, ICON_FA_THUMBTACK, "Nothing pinned. Keep as Context card pins a text to every brief; a file pinned in the Explorer shows here.");
-
-		// Cited: what the answers used so far; a click opens it. The list scrolls, so the meter and the buttons stay at
-		// the bottom of the panel.
-		GroupSeparator(theme);
-		SectionLabel(theme, "Cited");
-		const std::vector<CitedPlace> places = CitedPlaces();
-		const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
-		const float footerHeight = lineHeight * 5.0f + ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 4.0f;
-		ImGui::BeginChild("##askCited", ImVec2(0.0f, (std::max)(ImGui::GetContentRegionAvail().y - footerHeight, lineHeight * 3.0f)));
-		constexpr std::size_t kShownPlaces = 40;
-		for (std::size_t index = 0; index < places.size() && index < kShownPlaces; ++index)
-		{
-			const CitedPlace& place = places[index];
-			ImGui::PushID(static_cast<int>(index));
-			const bool isFile = place.key.empty() || place.key.rfind("file:", 0) == 0;
-			if (ImGui::Selectable(((isFile ? ICON_FA_FILE_LINES "  " : ICON_FA_CUBE "  ") + place.label + "##cited").c_str()))
-			{
-				if (!place.relPath.empty() && openFile && (isFile || !openKey))
-					openFile(place.relPath, place.line);
-				else if (openKey && !place.key.empty())
-					openKey(place.key);
-			}
-			if (ImGui::IsItemHovered() && !place.relPath.empty())
-				ImGui::SetTooltip("%s", PlaceLabel(place.relPath, place.line).c_str());
+			ImGui::SameLine();
+			if (IconOnlyButton(ICON_FA_XMARK "##removePin", ImVec2(removeWidth, 0.0f)))
+				removePin = file.relPath;
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Unpin it from this chat");
 			ImGui::PopID();
 		}
-		if (places.size() > kShownPlaces)
-			ImGui::TextDisabled("and %d more", static_cast<int>(places.size() - kShownPlaces));
-		if (places.empty())
-			EmptyState(theme, ICON_FA_FILE_LINES, "Nothing cited yet. The files and names the answers use collect here; a click opens them.");
+		if (items.empty())
+			EmptyState(theme, ICON_FA_LAYER_GROUP, "Nothing in context. Add to context on an answer card puts it here; what is here is what the agent or the local model gets.");
 		ImGui::EndChild();
+		if (removeCard != static_cast<std::size_t>(-1))
+			WorkState::Instance().RemoveContextCard(removeCard);
+		if (!removePin.empty())
+			bridge.RemovePin(conversationId, removePin);
 
-		// The meter: an estimate of what the conversation would take of a model's window.
 		GroupSeparator(theme);
-		const int tokens = EstimatedTokens();
+		const int tokens = static_cast<int>(characters / 4);
 		ThinProgress(theme, (std::min)(1.0f, static_cast<float>(tokens) / static_cast<float>(kContextBudget)),
 			("context ~" + ShortCount(tokens) + " / " + ShortCount(kContextBudget) + " tokens").c_str());
-		TextDisabledWrapped("An estimate: about four characters a token, with the cards, headers and footers.");
-
+		if (headerCount + footerCount > 0)
+			TextDisabledWrapped("Includes %d %s and %d %s.", headerCount, headerCount == 1 ? "header" : "headers",
+				footerCount, footerCount == 1 ? "footer" : "footers");
 		ImGui::Spacing();
-		if (SecondaryButton(theme, ICON_FA_COPY "  Copy as brief"))
+		ImGui::BeginDisabled(items.empty());
+		if (SecondaryButton(theme, ICON_FA_CLIPBOARD "  Copy to agent"))
 		{
-			const std::string brief = BriefMarkdown();
-			ImGui::SetClipboardText(brief.c_str());
-			WorkState::Instance().RememberPrompt("brief", brief);
-			panelNotice = "Copied: questions, answers and cited places as Markdown.";
+			AgentCopyContext(items, sessionName);
+			panelNotice = "Copied: the " + std::to_string(items.size()) + (items.size() == 1 ? " item" : " items") + " in context, as Markdown.";
 			panelNoticeUntil = ImGui::GetTime() + 4.0;
 		}
-		ImGui::SameLine();
-		if (SecondaryButton(theme, ICON_FA_LAYER_GROUP "  Keep as"))
-			ImGui::OpenPopup("##keepBrief");
-		if (ImGui::BeginPopup("##keepBrief"))
-		{
-			ImGui::TextDisabled("Keep this conversation's brief as");
-			const bool any = std::any_of(timeline.Entries().begin(), timeline.Entries().end(), [](const ChatEntry& entry) { return entry.fromUser; });
-			ImGui::BeginDisabled(!any || !session.IsOpen());
-			std::optional<CardShape> picked;
-			if (ImGui::Selectable("Context card##keepCard"))
-				picked = CardShape::Context;
-			if (ImGui::Selectable("Header##keepHeader"))
-				picked = CardShape::Header;
-			if (ImGui::Selectable("Footer##keepFooter"))
-				picked = CardShape::Footer;
-			ImGui::EndDisabled();
-			if (!any)
-				TextDisabledWrapped("Ask something first.");
-			if (picked)
-			{
-				KeepText(*picked, BriefMarkdown());
-				panelNotice = "Kept. Memory lists it.";
-				panelNoticeUntil = ImGui::GetTime() + 4.0;
-			}
-			ImGui::EndPopup();
-		}
+		ImGui::EndDisabled();
 		if (ImGui::GetTime() < panelNoticeUntil)
 			TextDisabledWrapped("%s", panelNotice.c_str());
 		ImGui::EndChild();
