@@ -266,3 +266,15 @@ TEST(AgentPrompt, NoKeyOrTokenReachesAnyPrompt)
 	const std::string pr = BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown;
 	EXPECT_TRUE(Has(pr, ".env (secret file left out)"));
 }
+
+// REDSQUIRREL_EXAMPLES_DIR=<folder>: writes one example of each prompt (Small for pr, Large for symbol and conflict) for the docs.
+TEST(AgentPrompt, WritesExamplesWhenAsked)
+{
+	const char* folder = std::getenv("REDSQUIRREL_EXAMPLES_DIR");
+	if (folder == nullptr)
+		return;   // not asked
+	const std::string base = folder;
+	std::ofstream(base + "/pr.md", std::ios::binary) << BuildAgentContext(MakeSources(), AgentKind::Pr, PrTarget(), AgentDepth::Large).markdown;
+	std::ofstream(base + "/symbol.md", std::ios::binary) << BuildAgentContext(MakeSources(), AgentKind::Symbol, SymbolTarget(), AgentDepth::Large).markdown;
+	std::ofstream(base + "/conflict.md", std::ios::binary) << BuildAgentContext(MakeSources(), AgentKind::Conflict, AgentTarget(), AgentDepth::Large).markdown;
+}
