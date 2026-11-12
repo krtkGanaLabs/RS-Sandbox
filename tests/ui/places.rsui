@@ -11,8 +11,7 @@ expect item "##atlasFind"
 do "code.section" section=walkthrough
 expect text "A first tour"
 screenshot "01-walkthrough"
-# Start from the first step, so a tour finished in an earlier run does not hide "Next step".
-click "Start over"
+# A fresh profile starts on the first step ("Start over" only shows after a step was read; walktree.rsui covers it).
 click "Next step"
 expect item "Previous step"
 expect text "read · step"
@@ -70,4 +69,4 @@ click "##askContextHide"
 expect item "##askContextShow"
 screenshot "10-ask-folded"
 click "##askContextShow"
-expect text "CONTEXT FOR THIS CHAT"
+expect text "IN CONTEXT"
