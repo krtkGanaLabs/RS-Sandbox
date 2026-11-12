@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "RedSquirrelRules.h"
 #include "RedSquirrelStaticChecks.h"
 
 using namespace redsquirrel;
@@ -108,4 +109,122 @@ TEST(StaticChecks, ReportsRoundTrip)
 	EXPECT_NE(StaticReportCsv(run).find("\"goto makes \"\"the flow\"\" hard\""), std::string::npos);
 	EXPECT_NE(StaticReportHtml(run).find("goto makes &quot;the flow&quot; hard"), std::string::npos);
 	EXPECT_NE(StaticReportMarkdown(run).find("`src/Run.cpp:4` in `Run`"), std::string::npos);
+}
+
+TEST(StaticChecksTestDesign, TestWithoutAssertionIsFound)
+{
+	const std::string source = R"(
+TEST(Axis, MovesToTargetWhenIdle) { Axis axis; axis.MoveTo(5); }
+TEST(Axis, StopsAtSoftLimit) { Axis axis; axis.MoveTo(500); EXPECT_EQ(axis.Position(), 100); }
+TEST_F(AxisFixture, ReportsError) { ASSERT_TRUE(Fails()); }
+TEST(Axis, HelperAsserts) { Axis axis; ExpectPosition(axis, 3); }
+TEST(Axis, CallsMockOnly) { EXPECT_CALL(mock, Stop()).Times(1); }
+TEST(Axis, OnlyAComment) { /* EXPECT_EQ(1, 2); */ }
+)";
+	const std::vector<StaticFinding> findings = CheckSource("tests/AxisTests.cpp", source, { "test-no-assertion" });
+	ASSERT_EQ(findings.size(), 2u);
+	EXPECT_EQ(findings[0].symbol, "Axis.MovesToTargetWhenIdle");
+	EXPECT_EQ(findings[1].symbol, "Axis.OnlyAComment");
+	EXPECT_EQ(FindStaticCheck("test-no-assertion")->level, 0);
+}
+
+TEST(StaticChecksTestDesign, ConstantAssertionsAreFound)
+{
+	const std::string source = R"(
+TEST(Math, Tautologies)
+{
+	EXPECT_TRUE(true);
+	ASSERT_FALSE(false);
+	EXPECT_EQ(value, value);
+	EXPECT_TRUE(IsReady());
+	EXPECT_EQ(value, other);
+}
+)";
+	EXPECT_EQ(Count(CheckSource("tests/MathTests.cpp", source, { "test-constant-assertion" }), "test-constant-assertion"), 3);
+}
+
+TEST(StaticChecksTestDesign, VagueNamesAreFoundAndSpecificOnesAreNot)
+{
+	const std::string source = R"(
+TEST(Axis, Test1) { EXPECT_TRUE(Ok()); }
+TEST(Axis, Works) { EXPECT_TRUE(Ok()); }
+TEST(Axis, Basic_2) { EXPECT_TRUE(Ok()); }
+TEST(Axis, RejectsTargetBeyondSoftLimit) { EXPECT_TRUE(Ok()); }
+TEST(Axis, Position_AtUpperBoundary_IsAccepted) { EXPECT_TRUE(Ok()); }
+)";
+	const std::vector<StaticFinding> findings = CheckSource("tests/AxisTests.cpp", source, { "test-name-vague" });
+	ASSERT_EQ(findings.size(), 3u);
+	EXPECT_EQ(findings[0].symbol, "Axis.Test1");
+	EXPECT_EQ(FindStaticCheck("test-name-vague")->level, 1);
+}
+
+TEST(StaticChecksTestDesign, DisabledTestsAreFound)
+{
+	const std::string source = R"(
+TEST(Axis, DISABLED_Homing) { EXPECT_TRUE(Ok()); }
+TEST(DISABLED_Gripper, Opens) { EXPECT_TRUE(Ok()); }
+TEST(Axis, HomesAfterReset) { EXPECT_TRUE(Ok()); }
+)";
+	EXPECT_EQ(Count(CheckSource("tests/AxisTests.cpp", source, { "test-disabled" }), "test-disabled"), 2);
+}
+
+TEST(StaticChecksTestDesign, SleepIsFoundOnlyInsideATest)
+{
+	const std::string source = R"(
+void Settle() { std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+TEST(Axis, ArrivesInTime)
+{
+	axis.MoveTo(5);
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	Sleep(10);
+	EXPECT_EQ(axis.Position(), 5);
+}
+)";
+	EXPECT_EQ(Count(CheckSource("tests/AxisTests.cpp", source, { "test-sleep" }), "test-sleep"), 2);
+}
+
+TEST(StaticChecksTestDesign, FloatingPointExpectEqIsFound)
+{
+	const std::string source = R"(
+TEST(Speed, AtBoundary)
+{
+	EXPECT_EQ(speed, 0.5);
+	ASSERT_NE(1.25, speed);
+	EXPECT_EQ(count, 3);
+	EXPECT_DOUBLE_EQ(speed, 0.5);
+	EXPECT_NEAR(speed, 0.5, 1e-9);
+}
+)";
+	EXPECT_EQ(Count(CheckSource("tests/SpeedTests.cpp", source, { "test-float-expect-eq" }), "test-float-expect-eq"), 2);
+}
+
+TEST(StaticChecksTestDesign, ManyAssertionsUseTheLimit)
+{
+	std::string body;
+	for (int index = 0; index < 13; ++index)
+		body += "\tEXPECT_EQ(Get(" + std::to_string(index) + "), " + std::to_string(index + 1) + ");\n";
+	const std::string source = "TEST(Table, Rules)\n{\n" + body + "}\nTEST(Table, OneRule)\n{\n\tEXPECT_EQ(Get(1), 2);\n}\n";
+	EXPECT_EQ(Count(CheckSource("tests/TableTests.cpp", source, { "test-many-assertions" }), "test-many-assertions"), 1);
+	RuleSet rules = DefaultRules();
+	ASSERT_NE(rules.Find("test-many-assertions"), nullptr);
+	EXPECT_EQ(rules.Find("test-many-assertions")->limit, 12);
+	for (Rule& rule : rules.rules)
+		if (rule.id == "test-many-assertions")
+			rule.limit = 20;
+	EXPECT_EQ(Count(CheckSource("tests/TableTests.cpp", source, { "test-many-assertions" }, &rules), "test-many-assertions"), 0);
+}
+
+TEST(StaticChecksTestDesign, EveryTestDesignCheckNamesItsMethod)
+{
+	int found = 0;
+	for (const StaticCheck& check : StaticCatalogue())
+		if (check.category == "Test design")
+		{
+			++found;
+			EXPECT_FALSE(check.why.empty()) << check.id;
+		}
+	EXPECT_EQ(found, 7);
+	const std::vector<std::string> level0 = StaticChecksUpTo(0);
+	EXPECT_NE(std::find(level0.begin(), level0.end(), "test-no-assertion"), level0.end());
+	EXPECT_EQ(std::find(level0.begin(), level0.end(), "test-name-vague"), level0.end());
 }

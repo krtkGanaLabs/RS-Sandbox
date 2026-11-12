@@ -40,6 +40,7 @@ namespace redsquirrel
 			int manyParameters = 6;
 			int complexity = 15;        // decision points + 1
 			int largeFile = 1500;       // lines
+			int testAssertions = 12;    // assertions in one gtest test
 		};
 
 		// A naming rule ready to run.
@@ -490,6 +491,147 @@ namespace redsquirrel
 				}
 			}
 
+			// ---- GoogleTest: TEST, TEST_F, TEST_P (tree-sitter reads TEST(Suite, Name) { ... } as a function named TEST) ----
+			int testDepth = 0;   // inside a test body
+
+			static bool IsTestMacro(const std::string& name)
+			{
+				return (name == "TEST" || name == "TEST_F" || name == "TEST_P" || name == "TYPED_TEST" || name == "TYPED_TEST_P");
+			}
+
+			// The two names a test macro takes, "Suite" and "Name"; false when the definition is not one.
+			bool TestNames(TSNode function, std::string& suite, std::string& name) const
+			{
+				TSNode declarator = Field(function, "declarator");
+				while (!ts_node_is_null(declarator) && Type(declarator) != "function_declarator")
+					declarator = Field(declarator, "declarator");
+				if (ts_node_is_null(declarator) || !IsTestMacro(Text(Field(declarator, "declarator"))))
+					return false;
+				const TSNode list = Field(declarator, "parameters");
+				if (ts_node_is_null(list) || ts_node_named_child_count(list) != 2)
+					return false;
+				suite = Text(ts_node_named_child(list, 0));
+				name = Text(ts_node_named_child(list, 1));
+				const auto trim = [](std::string& text)
+				{
+					const std::size_t first = text.find_first_not_of(" \t\r\n");
+					const std::size_t last = text.find_last_not_of(" \t\r\n");
+					text = (first == std::string::npos ? std::string() : text.substr(first, last - first + 1));
+				};
+				trim(suite);
+				trim(name);
+				return (!suite.empty() && !name.empty());
+			}
+
+			static bool IsAssertionName(const std::string& id)
+			{
+				if (id.rfind("EXPECT_", 0) == 0 || id.rfind("ASSERT_", 0) == 0 || id.rfind("GTEST_", 0) == 0)
+					return true;
+				if (id == "FAIL" || id == "ADD_FAILURE" || id == "ADD_FAILURE_AT" || id == "SUCCEED")
+					return true;
+				// A helper written for the test: ExpectNear(...), AssertAxis(...), VerifyMove(...), CheckResult(...).
+				for (const char* prefix : { "Expect", "Assert", "Verify", "Require", "Validate", "Check" })
+					if (id.rfind(prefix, 0) == 0)
+						return true;
+				return false;
+			}
+
+			// Counts the assertions (identifiers) of a body; also sees into what the parser could not read.
+			void CountAssertions(TSNode node, int& count, int depth) const
+			{
+				if (ts_node_is_null(node) || depth > 400)
+					return;
+				if (Type(node) == "identifier")
+				{
+					if (IsAssertionName(Text(node)))
+						++count;
+					return;
+				}
+				for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					CountAssertions(ts_node_named_child(node, index), count, depth + 1);
+			}
+
+			static std::string LowerNoDigits(const std::string& name)
+			{
+				std::string out;
+				for (const char letter : name)
+					if (letter != '_' && !std::isdigit(static_cast<unsigned char>(letter)))
+						out += static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+				return out;
+			}
+
+			static bool VagueTestName(const std::string& name)
+			{
+				static const std::set<std::string> vague = { "", "test", "tests", "case", "works", "work", "basic", "simple", "sample", "example", "sanity", "ok", "foo",
+					"bar", "baz", "temp", "tmp", "misc", "run", "stuff", "new", "mytest", "testcase", "testone", "testtwo", "firsttest", "secondtest", "dummy", "something" };
+				return (vague.count(LowerNoDigits(name)) != 0);
+			}
+
+			void CheckTest(TSNode function, const std::string& suite, const std::string& name)
+			{
+				const std::string symbol = suite + "." + name;
+				if (name.rfind("DISABLED_", 0) == 0 || suite.rfind("DISABLED_", 0) == 0)
+					Add("test-disabled", function, symbol, symbol + " is disabled: its coverage item is not covered and nothing says so.");
+				if (VagueTestName(name))
+					Add("test-name-vague", function, symbol, "The test name \"" + name + "\" does not say what it covers: name the unit, the situation and the expected result.");
+				const TSNode body = Field(function, "body");
+				if (ts_node_is_null(body))
+					return;
+				int assertions = 0;
+				CountAssertions(body, assertions, 0);
+				if (assertions == 0)
+					Add("test-no-assertion", function, symbol, symbol + " has no EXPECT_ or ASSERT_: it runs code but does not check a result.");
+				else if (assertions > limits.testAssertions)
+					Add("test-many-assertions", function, symbol, symbol + " has " + std::to_string(assertions) + " assertions (limit " + std::to_string(limits.testAssertions) +
+						"): split it by equivalence class or rule.");
+			}
+
+			// Inside a test: the arguments of EXPECT_/ASSERT_ macros, sleeps.
+			void CheckTestCall(TSNode call, const std::string& symbol)
+			{
+				const std::string function = Text(Field(call, "function"));
+				const bool equal = (function == "EXPECT_EQ" || function == "ASSERT_EQ");
+				const bool unequal = (function == "EXPECT_NE" || function == "ASSERT_NE");
+				const bool isTrue = (function == "EXPECT_TRUE" || function == "ASSERT_TRUE");
+				const bool isFalse = (function == "EXPECT_FALSE" || function == "ASSERT_FALSE");
+				if (testDepth > 0)
+				{
+					const std::size_t scope = function.find_last_of(":.");
+					const std::string last = (scope == std::string::npos ? function : function.substr(scope + 1));
+					if (last == "sleep_for" || last == "sleep_until" || last == "Sleep" || last == "usleep" || last == "sleep" || last == "SleepEx")
+						Add("test-sleep", call, symbol, "A fixed sleep (" + last + ") makes the test depend on timing: wait for the event or a condition instead.");
+				}
+				if (!equal && !unequal && !isTrue && !isFalse)
+					return;
+				const TSNode arguments = Field(call, "arguments");
+				std::vector<std::string> texts;
+				std::vector<TSNode> nodes;
+				for (uint32_t index = 0; !ts_node_is_null(arguments) && index < ts_node_named_child_count(arguments); ++index)
+				{
+					const TSNode argument = ts_node_named_child(arguments, index);
+					if (Type(argument) == "comment")
+						continue;
+					nodes.push_back(argument);
+					std::string text = Text(argument);
+					text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char letter) { return std::isspace(letter) != 0; }), text.end());
+					texts.push_back(text);
+				}
+				if ((isTrue && texts.size() == 1 && texts[0] == "true") || (isFalse && texts.size() == 1 && texts[0] == "false"))
+					Add("test-constant-assertion", call, symbol, function + "(" + texts[0] + ") cannot fail: it covers nothing.");
+				else if ((equal || unequal) && texts.size() >= 2 && texts[0] == texts[1] && !texts[0].empty())
+					Add("test-constant-assertion", call, symbol, function + " compares " + texts[0] + " with itself: it " + (equal ? "cannot fail." : "cannot pass."));
+				if (equal || unequal)
+					for (const TSNode& argument : nodes)
+					{
+						const std::string text = Text(argument);
+						if (Type(argument) == "number_literal" && text.find('.') != std::string::npos && text.find("0x") == std::string::npos)
+						{
+							Add("test-float-expect-eq", call, symbol, function + " with " + text + ": use EXPECT_DOUBLE_EQ or EXPECT_NEAR, rounding breaks exact equality.");
+							break;
+						}
+					}
+			}
+
 			void Visit(TSNode node, const std::string& symbol, const std::string& className, bool topLevel)
 			{
 				const std::string type = Type(node);
@@ -499,10 +641,19 @@ namespace redsquirrel
 					CheckBanned(node, type, symbol);
 				std::string inside = symbol;
 				std::string inClass = className;
+				bool isTest = false;
 				if (type == "function_definition")
 				{
 					inside = FunctionName(node);
 					Function(node, inside);
+					std::string suite;
+					std::string testName;
+					if (IsTestMacro(inside) && TestNames(node, suite, testName))
+					{
+						isTest = true;
+						inside = suite + "." + testName;
+						CheckTest(node, suite, testName);
+					}
 				}
 				else if (type == "class_specifier" || type == "struct_specifier")
 				{
@@ -580,6 +731,7 @@ namespace redsquirrel
 				else if (type == "call_expression")
 				{
 					const TSNode function = Field(node, "function");
+					CheckTestCall(node, symbol);
 					if (Type(function) == "field_expression" && Text(Field(function, "field")) == "detach")
 						Add("detached-thread", node, symbol, "A detached thread outlives its owner: nobody joins it, stops it or sees it fail.");
 				}
@@ -597,8 +749,10 @@ namespace redsquirrel
 					}
 				}
 				(void)topLevel;
+				testDepth += (isTest ? 1 : 0);
 				for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
 					Visit(ts_node_named_child(node, index), inside, inClass, false);
+				testDepth -= (isTest ? 1 : 0);
 			}
 		};
 
@@ -711,6 +865,13 @@ namespace redsquirrel
 			{ "header-guard", "Header without #pragma once or a guard", "Headers and includes", 0, "error", "Included twice, it redefines everything in it." },
 			{ "todo", "TODO, FIXME, HACK", "Hygiene", 2, "note", "Work left for later that nobody tracks." },
 			{ "commented-code", "Commented-out code", "Hygiene", 3, "note", "Version control keeps old lines; comments with code go stale." },
+			{ "test-no-assertion", "Test without an assertion", "Test design", 0, "warning", "A test case states its expected result (TD3: basis, model, coverage items, cases); without EXPECT_ or ASSERT_ it runs code and verifies nothing." },
+			{ "test-constant-assertion", "Assertion that cannot fail", "Test design", 0, "warning", "EXPECT_TRUE(true) or comparing a value with itself covers no coverage item (TD2); the test passes whatever the code does." },
+			{ "test-name-vague", "Test name does not say what it covers", "Test design", 1, "note", "A test case belongs to one coverage item (TD2); a name like Test1 or Works hides which class, boundary or rule it covers." },
+			{ "test-disabled", "Disabled test", "Test design", 1, "warning", "A DISABLED_ test leaves its coverage item uncovered without anyone seeing it; fix it, delete it or track it." },
+			{ "test-sleep", "Sleep in a test", "Test design", 1, "warning", "A fixed wait makes the result depend on timing (flaky) and slows every run; wait for the event instead." },
+			{ "test-float-expect-eq", "EXPECT_EQ on a floating-point value", "Test design", 1, "warning", "Boundary values (BVA) of measured quantities are compared with EXPECT_DOUBLE_EQ or EXPECT_NEAR, because rounding breaks exact equality." },
+			{ "test-many-assertions", "Test with many assertions", "Test design", 2, "note", "One test case covers one coverage item (TD3); many assertions usually mean several equivalence classes or rules in one test, so a failure does not say which." },
 		};
 		return catalogue;
 	}
@@ -833,6 +994,7 @@ namespace redsquirrel
 			limits.manyParameters = rules->LimitOf("many-parameters", limits.manyParameters);
 			limits.complexity = rules->LimitOf("complexity", limits.complexity);
 			limits.largeFile = rules->LimitOf("large-file", limits.largeFile);
+			limits.testAssertions = rules->LimitOf("test-many-assertions", limits.testAssertions);
 			std::vector<StaticCheck> announced;
 			for (const Rule& rule : rules->rules)
 			{
