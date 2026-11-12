@@ -333,6 +333,59 @@ namespace redsquirrel
 		}
 		EndSectionCard();
 
+		// Every kept item as a selectable row: a click opens it, the way a tree row does.
+		ImGui::Spacing();
+		if (BeginSectionCard(theme, "##memoryItems", "Open an item"))
+		{
+			const auto itemRow = [&](Kind what, const std::string& id, const char* icon, const std::string& title, const std::string& detail,
+				const std::function<void()>& open = {}) {
+				ImGui::PushID((std::string("kept") + std::to_string(static_cast<int>(what)) + id).c_str());
+				const std::string text = std::string(icon) + "  " + (title.empty() ? std::string("Untitled") : title) + (detail.empty() ? "" : "   " + detail);
+				if (ImGui::Selectable((text + "##item").c_str(), false))
+				{
+					if (open)
+						open();
+					else
+						Select(what, id);
+				}
+				ImGui::PopID();
+			};
+			const auto groupTitle = [&](const char* title) {
+				ImGui::Spacing();
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+				ImGui::TextUnformatted(title);
+				ImGui::PopStyleColor();
+			};
+			groupTitle("Chats");
+			std::size_t shown = 0;
+			for (const ConversationRecord& conversation : RSCore::Instance().Conversations().List(repoId, 200))
+			{
+				if (shown++ >= 25)
+					break;
+				itemRow(Kind::Chat, conversation.id, ICON_FA_COMMENTS, conversation.title, conversation.updatedAt.substr(0, 10));
+			}
+			if (shown == 0)
+				TextDisabledWrapped("No chats yet.");
+			groupTitle("Notes");
+			for (const NoteInfo& note : SharedNotes().List())
+				itemRow(Kind::SharedNote, note.id, ICON_FA_BOOK, note.title, "shared");
+			for (const NoteInfo& note : bridge.Notes(repoId).List())
+				itemRow(Kind::Note, note.id, note.kind == "imported" ? ICON_FA_FILE_IMPORT : ICON_FA_BOOKMARK, note.title, note.date);
+			groupTitle("Cards");
+			for (const PromptContext& context : contexts)
+				itemRow(Kind::Context, context.id, ICON_FA_QUOTE_LEFT, context.name, ContextPlaceName(context.place));
+			for (const nlohmann::json& card : WorkState::Instance().ContextCards())
+			{
+				const std::string key = card.value("key", "");
+				itemRow(Kind::Context, "card" + key, ICON_FA_LAYER_GROUP, card.value("title", "Context"), "context",
+					[this, key] { if (!key.empty() && openKey) openKey(key); });
+			}
+			groupTitle("Remembered");
+			for (const MemoryEntry& entry : memory.Recall(repoId, "", 50))
+				itemRow(Kind::Fact, entry.id, ICON_FA_LIGHTBULB, entry.content.substr(0, 60), entry.kind);
+		}
+		EndSectionCard();
+
 		// The design's stack: headers on top, context cards, the brief, footers at the bottom, each kind in its colour.
 		// Empty kinds show where they would go, so the page explains itself before anything is kept.
 		ImGui::Spacing();
@@ -715,6 +768,9 @@ namespace redsquirrel
 		TitleText(theme, conversation && !conversation->title.empty() ? conversation->title.c_str() : "Chat");
 		if (conversation)
 			TextDisabledWrapped("started %s · last %s", conversation->createdAt.c_str(), conversation->updatedAt.c_str());
+		ImGui::Spacing();
+		if (ImGui::Button(ICON_FA_COMMENTS "  Ask with this chat") && openKey)
+			openKey("chat:" + selected);
 		ImGui::Spacing();
 		DrawMarkdown(theme, chatBlocks, ImGui::GetContentRegionAvail().x, codeFont);
 	}
