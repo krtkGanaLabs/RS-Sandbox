@@ -14,14 +14,16 @@ screenshot "01-update"
 
 # The steps that have not run yet name themselves and show their command as a card: title, the line, a copy icon.
 expect text "Fetch the server"
-expect text "Fetch from the remote"
-expect text "Create a backup branch"
+# The card titles ("Fetch from the remote", "Create a backup branch") are drawn into the card, not as text widgets: a script
+# reads the cards by their copy icons.
 expect item "##copyCommand"
 screenshot "02-cards"
 
 # The copy icon puts that one command on the clipboard.
 click "##copyCommand"
 expect clipboard "git"
+# The notice sits at the foot of the page, in the Setup card.
+scroll down
 expect text "Copied the command."
 screenshot "03-copied"
 
