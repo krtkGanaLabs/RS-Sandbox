@@ -514,7 +514,7 @@ namespace redsquirrel
 				drawList->AddRect(pillMin, pillMax, ToU32(Rgba{ line.red, line.green, line.blue, 0.7f }), side * 0.5f);
 				struct Segment { const char* icon; const char* id; const char* tip; bool enabled; };
 				const Segment segments[] = {
-					{ ICON_FA_ARROW_LEFT, "back", "Back (Alt+Left)", atlas.CanStep(-1) },
+					{ ICON_FA_ARROW_LEFT, "back", "Back (Alt+Left)", reviewPanel.CanGoBack() || atlas.CanStep(-1) },
 					{ ICON_FA_ARROW_RIGHT, "forward", "Forward (Alt+Right)", atlas.CanStep(1) },
 				};
 				for (int index = 0; index < 2; ++index)   // back and forward; Home lives in the rail
@@ -539,8 +539,16 @@ namespace redsquirrel
 					drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ink, segment.icon);
 					if (pressed && segment.enabled)
 					{
-						ShowPlace(0);
-						atlas.Step(index == 0 ? -1 : 1);
+						if (index == 0 && reviewPanel.CanGoBack())
+						{
+							ShowPlace(1);
+							reviewPanel.GoBack();   // a PR page leaves to its list before the Atlas steps
+						}
+						else
+						{
+							ShowPlace(0);
+							atlas.Step(index == 0 ? -1 : 1);
+						}
 					}
 				}
 				ImGui::SetCursorScreenPos(ImVec2(pillMax.x, pillMin.y));
@@ -788,7 +796,12 @@ namespace redsquirrel
 			}
 		}
 		if (forUs && ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX1, false)))
-			atlas.Step(-1);
+		{
+			if (reviewPanel.CanGoBack())
+				reviewPanel.GoBack();
+			else
+				atlas.Step(-1);
+		}
 		if (forUs && ((io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)) || ImGui::IsKeyPressed(ImGuiKey_MouseX2, false)))
 			atlas.Step(1);
 		const StyleScope style(current);   // the RedSquirrel look for its own windows only

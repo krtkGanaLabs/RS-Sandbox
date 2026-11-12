@@ -408,6 +408,22 @@ namespace redsquirrel
 					reviewPanel.SetReviewViewIndex(page == "diff" ? 1 : page == "agent" ? 2 : page == "merge" ? 3 : page == "board" ? 4 : page == "checks" ? 5 : page == "packet" ? 6 : 0);
 				return done("PR shows " + view + (page.empty() ? "" : " / " + page));
 			} });
+		hub.Register({ "nav.back", "Back", "Same as the Back button: leaves a PR page for its list, else steps the Atlas back.", {}, UiActionClass::Navigate,
+			[this] { return (reviewPanel.CanGoBack() || atlas.CanStep(-1)); },
+			[this, done](const Json&)
+			{
+				if (reviewPanel.CanGoBack())
+				{
+					ShowPlace(1);
+					reviewPanel.GoBack();
+				}
+				else
+				{
+					ShowPlace(0);
+					atlas.Step(-1);
+				}
+				return done("Back");
+			} });
 		hub.Register({ "pr.review_branch", "Review a branch", "Build (or show) the review of a branch in Reviews.", { argument("branch", "text", true) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
