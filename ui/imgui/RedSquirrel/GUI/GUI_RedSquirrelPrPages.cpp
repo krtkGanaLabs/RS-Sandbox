@@ -443,6 +443,12 @@ namespace redsquirrel
 		const auto found = reviews.find(branch);
 		const std::string agentNotes = NotesMarkdown(branch);
 		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a flow; its prompts wrap the packet when you copy it.").c_str());
+		// Copy to agent sits under the title, so it is in reach without scrolling past the packet.
+		if (found != reviews.end())
+		{
+			const std::string cacheId = "pr|" + branch + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes));
+			CopyToAgentButton(theme, "##pageAgent", cacheId, [branch, agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", agentNotes } }; });
+		}
 
 		// Overview: what the change is for and how big it is.
 		if (BeginSectionCard(theme, "##prOverview", "Overview"))
@@ -557,8 +563,6 @@ namespace redsquirrel
 			EndSectionCard();
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-		const std::string cacheId = "pr|" + branch + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes));
-		CopyToAgentButton(theme, "##pageAgent", cacheId, [branch, agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", agentNotes } }; });
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 		ImGui::EndChild();
 	}
