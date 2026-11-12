@@ -37,7 +37,7 @@ Lint also checks that a Rejected path ends without a posting step, and that Join
 - Open: whether layers also filter the palette.
 
 ## Git, Tests, PR and Settings details
-- Git: Azure DevOps messages tell a found Azure DevOps repository from an on-prem server. When there is no remote, the base branch falls back to a local main, master or develop., and the team workflow (branch name, target branch, work item) is available as a guideline card and as the default PR rules.
+- Git: Azure DevOps messages tell a found Azure DevOps repository from an on-prem server. When there is no remote, the base branch falls back to a local main, master or develop. Update branch shows the team workflow line (rebase onto master preferred, merge master as the fallback, never merge into master by hand), and the team workflow (branch name, target branch, work item) is also a guideline card and the default PR rules.
 - Tests: Static includes GoogleTest test-design checks. Integration shows a "Demo data" banner because it is not connected to real runs yet.
 - PR: default pull request rules are built in (commit subject, subject length, work item, work item title, branch name, target branch, description, tests touched) and can be overridden by id in team or personal rules. Board stories that are on hold carry an "On hold" tag. Gathering PR context stops after 25 seconds and shows a partial result.
 - Settings: pages and answers are guarded against bad values, and loading and saving write to the log (the cause of an earlier hang is not proven).
