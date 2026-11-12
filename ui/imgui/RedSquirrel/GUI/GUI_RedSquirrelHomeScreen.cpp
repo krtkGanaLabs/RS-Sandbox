@@ -7,6 +7,7 @@
 #include <ctime>
 #include <map>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -82,18 +83,6 @@ namespace redsquirrel
 				ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMax().x - ImGui::CalcTextSize(detailFit.c_str()).x, ImGui::GetItemRectMin().y),
 					ToU32(theme.Get(Token::TextMuted)), detailFit.c_str());
 			return clicked;
-		}
-
-		// The title of a card, with an optional action at its right.
-		bool CardHead(const RedSquirrelTheme& theme, const char* title, const char* action)
-		{
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextUnformatted(title);
-			if (action == nullptr)
-				return false;
-			const float width = ImGui::CalcTextSize(action, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-			ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - width));
-			return ChipButton(theme, action);
 		}
 	}
 
@@ -172,30 +161,36 @@ namespace redsquirrel
 		}
 	}
 
+	static void DrawRepositoryCards(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
+
 	void GUI_RedSquirrelHomeScreen::DrawRepositories(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
-		// The title on the left, Open a folder pinned at its right, on one row.
-		const ImVec2 rowStart = ImGui::GetCursorPos();
-		const char* openLabel = ICON_FA_FOLDER_PLUS "  Open a folder##homeOpenFolder";
-		const float openWidth = ImGui::CalcTextSize(openLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-		ImGui::SetCursorPos(ImVec2(rowStart.x + width - openWidth, rowStart.y));
-		if (ChipButton(theme, openLabel) && actions.addRepository)
-			actions.addRepository();
-		const float rowBottom = ImGui::GetCursorPosY();
-		ImGui::SetCursorPos(rowStart);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted("Repositories");
-		ImGui::SetCursorPosY((std::max)(ImGui::GetCursorPosY(), rowBottom));
+		(void)width;
+		if (BeginSectionCard(theme, "##homeReposCard", "Repositories",
+			{ data.repositories.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(data.repositories.size()), ChipState::Info } }))
+		{
+			DrawRepositoryCards(theme, data, actions);
+			if (!data.repositories.empty())
+				GroupSeparator(theme);
+			if (SecondaryButton(theme, ICON_FA_FOLDER_PLUS "  Open a folder##homeOpenFolder") && actions.addRepository)
+				actions.addRepository();
+		}
+		EndSectionCard();
+	}
+
+	// One card per repository: its name, the branch (the open one) or when it was indexed, and the index's state.
+	static void DrawRepositoryCards(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
+	{
 		if (data.repositories.empty())
 		{
-			TextDisabledWrapped("No repository yet: open the folder of a C++ repository. RedSquirrel indexes it on this PC; nothing leaves it.");
+			EmptyState(theme, ICON_FA_FOLDER_OPEN, "No repository yet: open the folder of a C++ repository. RedSquirrel indexes it on this PC; nothing leaves it.");
 			return;
 		}
-		// One card per repository: its name, the branch (the open one) or when it was indexed, and the index's state.
+		const float width = ImGui::GetContentRegionAvail().x;
 		const float gap = theme.metrics.Scaled(12.0f);
 		const int columns = (std::max)(1, static_cast<int>(std::floor((width + gap) / (theme.metrics.Scaled(260.0f) + gap))));
 		const float cardWidth = (width - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
-		const float pad = theme.metrics.Scaled(14.0f);
+		const float pad = theme.metrics.Scaled(12.0f);
 		const float line = ImGui::GetTextLineHeight();
 		const float cardHeight = pad * 2.0f + line * 3.0f + theme.metrics.Scaled(12.0f);
 		ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -212,8 +207,8 @@ namespace redsquirrel
 			ImGui::PopID();
 			if (clicked && actions.openRepository)
 				actions.openRepository(repository.id);
-			const float rounding = theme.metrics.Scaled(10.0f);
-			draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Surface2), hovered ? 0.5f : 0.0f)), rounding);
+			const float rounding = theme.metrics.Scaled(8.0f);
+			draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), hovered ? 0.06f : 0.0f)), rounding);
 			draw->AddRect(min, max, ToU32(theme.Get(repository.current ? Token::Accent : Token::Border)), rounding, 0, repository.current ? 2.0f : 1.0f);
 			const float room = cardWidth - pad * 2.0f;
 			float y = min.y + pad;
@@ -244,14 +239,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelHomeScreen::DrawContinue(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
-		if (BeginFlatCard(theme, "##homeContinueCard", width))
+		(void)width;
+		const HomeContinue& resume = data.resume;
+		if (BeginSectionCard(theme, "##homeContinueCard", "Continue"))
 		{
-			const HomeContinue& resume = data.resume;
-			if (CardHead(theme, ICON_FA_ARROW_RIGHT "  Continue", resume.sessionId.empty() ? nullptr : "Continue in Code##homeContinue") && actions.resumeSession)
-				actions.resumeSession(resume.sessionId);
 			if (!resume.sessionId.empty())
 			{
 				// The session, as the header chip shows it: its colour, its name and what it is.
+				KeyLabel(theme, "Session");
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				const float dot = theme.metrics.Scaled(4.0f);
 				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot, at.y + ImGui::GetTextLineHeight() * 0.5f), dot, ToU32(resume.colour));
@@ -265,66 +260,73 @@ namespace redsquirrel
 				}
 			}
 			if (resume.tabs.empty() && resume.recent.empty())
-				TextDisabledWrapped("Nothing open yet: the pages you open in Code are kept per session and come back here.");
+				EmptyState(theme, ICON_FA_ARROW_RIGHT, "Nothing open yet: the pages you open in Code are kept per session and come back here.");
 			if (!resume.tabs.empty())
 			{
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Open tabs");
-				for (std::size_t index = 0; index < resume.tabs.size() && index < 6; ++index)
+				GroupSeparator(theme);
+				SectionLabel(theme, "Open tabs");
+				for (std::size_t index = 0; index < resume.tabs.size() && index < 3; ++index)
 					if (OpenRow(theme, "homeTab" + std::to_string(index), KeyIcon(resume.tabs[index]), KeyTitle(resume.tabs[index]), "") && actions.openKey)
 						actions.openKey(resume.tabs[index]);
-				if (resume.tabs.size() > 6)
-					TextDisabledWrapped("and %zu more", resume.tabs.size() - 6);
+				if (resume.tabs.size() > 3)
+					TextDisabledWrapped("and %zu more", resume.tabs.size() - 3);
 			}
 			if (!resume.recent.empty())
 			{
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Last opened");
-				for (std::size_t index = 0; index < resume.recent.size() && index < 4; ++index)
+				GroupSeparator(theme);
+				SectionLabel(theme, "Last opened");
+				for (std::size_t index = 0; index < resume.recent.size() && index < 3; ++index)
 				{
 					const RecentItem& item = resume.recent[index];
 					if (OpenRow(theme, "homeRecent" + std::to_string(index), KeyIcon(item.key), item.title, item.kind) && actions.openKey)
 						actions.openKey(item.key);
 				}
 			}
+			if (!resume.sessionId.empty())
+			{
+				GroupSeparator(theme);
+				if (PrimaryButton(theme, "Continue in Code##homeContinue") && actions.resumeSession)
+					actions.resumeSession(resume.sessionId);
+			}
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelHomeScreen::DrawChanges(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
-		if (BeginFlatCard(theme, "##homeChangesCard", width))
+		(void)width;
+		std::vector<HeaderChip> chips;
+		if (changes && changes->error.empty() && !changes->firstVisit && !changes->commits.empty())
+			chips.push_back({ std::to_string(changes->commits.size()) + (changes->commits.size() == 1 ? " new commit" : " new commits"), ChipState::Info });
+		if (BeginSectionCard(theme, "##homeChangesCard", "Changed since you were here", chips))
 		{
-			CardHead(theme, ICON_FA_CODE_BRANCH "  Changed since you were here", nullptr);
-			const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 			if (data.repositoryId.empty())
-				TextDisabledWrapped("Open a repository to see what came in.");
+				EmptyState(theme, ICON_FA_CODE_BRANCH, "Open a repository to see what came in.");
 			else if (!changes)
-				TextColoredWrapped(muted, "Reading git...");
+				EmptyState(theme, ICON_FA_CODE_BRANCH, "Reading git...");
 			else if (!changes->error.empty())
-				TextColoredWrapped(muted, "%s", changes->error.c_str());
+				EmptyState(theme, ICON_FA_TRIANGLE_EXCLAMATION, changes->error.c_str());
 			else if (changes->firstVisit)
-				TextColoredWrapped(muted, "First visit on %s: from the next one, the commits that land on it show here, with the modules they touch.",
-					changes->base.c_str());
+				EmptyState(theme, ICON_FA_CODE_BRANCH, ("First visit on " + changes->base + ": from the next one, the commits that land on it show here, with the modules they touch.").c_str());
 			else if (changes->commits.empty())
-				TextColoredWrapped(muted, "Nothing new on %s since your last visit.", changes->base.c_str());
+				EmptyState(theme, ICON_FA_CHECK, ("Nothing new on " + changes->base + " since your last visit.").c_str());
 			else
 			{
-				ImGui::Text("%zu new %s on %s", changes->commits.size(), changes->commits.size() == 1 ? "commit" : "commits", changes->base.c_str());
-				const float room = ImGui::GetContentRegionAvail().x;
+				KeyValue(theme, "Branch", changes->base);
+				GroupSeparator(theme);
+				SectionLabel(theme, "Newest commits");
 				// The newest first, a few of them.
-				for (std::size_t shown = 0; shown < changes->commits.size() && shown < 5; ++shown)
+				for (std::size_t shown = 0; shown < changes->commits.size() && shown < 3; ++shown)
 				{
 					const PrCommit& commit = changes->commits[changes->commits.size() - 1 - shown];
-					const std::string hash = commit.hash.substr(0, 7);
-					ImGui::TextColored(muted, "%s", hash.c_str());
-					ImGui::SameLine();
-					ImGui::TextUnformatted(Fit(commit.subject, room - ImGui::CalcTextSize(hash.c_str()).x - theme.metrics.Scaled(12.0f)).c_str());
+					KeyValue(theme, commit.hash.substr(0, 7).c_str(), commit.subject);
 				}
-				if (changes->commits.size() > 5)
-					TextColoredWrapped(muted, "and %zu older", changes->commits.size() - 5);
+				if (changes->commits.size() > 3)
+					TextDisabledWrapped("and %zu older", changes->commits.size() - 3);
 				if (!changes->modules.empty())
 				{
-					ImGui::Spacing();
-					ImGui::TextColored(muted, "Touched modules");
+					GroupSeparator(theme);
+					SectionLabel(theme, "Touched modules");
 					for (std::size_t index = 0; index < changes->modules.size() && index < 8; ++index)
 					{
 						const auto& [module, files] = changes->modules[index];
@@ -338,97 +340,103 @@ namespace redsquirrel
 				}
 			}
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelHomeScreen::DrawWork(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
-		if (BeginFlatCard(theme, "##homeWorkCard", width))
+		(void)width;
+		if (BeginSectionCard(theme, "##homeWorkCard", "Your work"))
 		{
-			CardHead(theme, ICON_FA_CODE_PULL_REQUEST "  Your work", nullptr);
-			const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-			const auto stat = [&](const char* id, int count, const char* what, const char* view, const char* button)
+			const auto stat = [&](const char* label, int count, const char* what, const char* view, const char* button)
 			{
-				ImGui::BeginGroup();
-				ImGui::PushID(id);
-				TitleText(theme, std::to_string(count).c_str());
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", what);
-				if (ChipButton(theme, button) && actions.run)
+				KeyLabel(theme, label);
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("%d %s", count, what);
+				ImGui::SameLine();
+				if (SecondaryButton(theme, button) && actions.run)
 					actions.run("pr.view", { { "view", view } });
-				ImGui::PopID();
-				ImGui::EndGroup();
 			};
-			stat("mine", data.myPullRequests, "my pull requests", "mine", ICON_FA_ARROW_RIGHT "  My PRs##homeMine");
-			ImGui::SameLine(ImGui::GetCursorStartPos().x + half + ImGui::GetStyle().ItemSpacing.x);
-			stat("reviews", data.reviews, "waiting for my review", "reviews", ICON_FA_ARROW_RIGHT "  Reviews##homeReviews");
+			stat("Mine", data.myPullRequests, data.myPullRequests == 1 ? "pull request" : "pull requests", "mine", ICON_FA_ARROW_RIGHT "  My PRs##homeMine");
+			stat("To review", data.reviews, "waiting", "reviews", ICON_FA_ARROW_RIGHT "  Reviews##homeReviews");
 			if (data.myPullRequests == 0 && data.reviews == 0)
-				TextDisabledWrapped("No pull requests known here: they come from the Azure DevOps sync (Settings › Connections) and your local branches.");
+			{
+				GroupSeparator(theme);
+				EmptyState(theme, ICON_FA_CODE_PULL_REQUEST, "No pull requests known here: they come from the Azure DevOps sync (Settings \xE2\x80\xBA Connections) and your local branches.");
+			}
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelHomeScreen::DrawChecks(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
-		if (BeginFlatCard(theme, "##homeChecksCard", width))
+		(void)width;
+		const HomeChecks& checks = data.checks;
+		std::vector<HeaderChip> chips;
+		if (checks.run)
+			chips.push_back({ std::to_string(checks.findings) + (checks.findings == 1 ? " finding" : " findings"), checks.findings == 0 ? ChipState::Ok : ChipState::Warn });
+		if (BeginSectionCard(theme, "##homeChecksCard", "Checks", chips))
 		{
-			const bool open = CardHead(theme, ICON_FA_FLASK "  Checks", "Open Tests##homeTests");
-			if (open && actions.run)
+			if (!checks.run)
+				EmptyState(theme, ICON_FA_FLASK, "No static run yet: run the checks in Tests to see the findings and what is new against the baseline here.");
+			else
+			{
+				KeyValue(theme, "Scope", checks.scope);
+				KeyValue(theme, "Started", checks.started);
+				if (!checks.baseline)
+				{
+					KeyValue(theme, "Baseline", "None for this branch: save one in Tests to see what is new.");
+				}
+				else
+				{
+					KeyLabel(theme, "Baseline");
+					StateChip(theme, (std::to_string(checks.added) + " new").c_str(), checks.added > 0 ? ChipState::Warn : ChipState::Ok);
+					ImGui::SameLine();
+					StateChip(theme, (std::to_string(checks.fixed) + " fixed").c_str(), checks.fixed > 0 ? ChipState::Ok : ChipState::Neutral);
+					ImGui::NewLine();
+				}
+			}
+			GroupSeparator(theme);
+			if (SecondaryButton(theme, "Open Tests##homeTests") && actions.run)
 			{
 				actions.run("place.open", { { "place", "tests" } });
 				actions.run("tests.tab", { { "tab", "static" } });
 			}
-			const HomeChecks& checks = data.checks;
-			if (!checks.run)
-				TextDisabledWrapped("No static run yet: run the checks in Tests to see the findings and what is new against the baseline here.");
-			else
-			{
-				TitleText(theme, (std::to_string(checks.findings) + (checks.findings == 1 ? " finding" : " findings")).c_str());
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s \xC2\xB7 %s", checks.scope.c_str(), checks.started.c_str());
-				if (!checks.baseline)
-					TextDisabledWrapped("No baseline for this branch: save one in Tests to see what is new.");
-				else
-					TextColoredWrapped(ToVec4(theme.Get(checks.added > 0 ? Token::Warning : Token::Success)), "%zu new, %zu fixed against the baseline",
-						checks.added, checks.fixed);
-			}
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelHomeScreen::DrawFlows(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
-		const ImVec2 rowStart = ImGui::GetCursorPos();
-		const char* allLabel = ICON_FA_DIAGRAM_PROJECT "  All flows##homeAllFlows";
-		const float allWidth = ImGui::CalcTextSize(allLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-		ImGui::SetCursorPos(ImVec2(rowStart.x + width - allWidth, rowStart.y));
-		if (ChipButton(theme, allLabel) && actions.run)
-			actions.run("place.open", { { "place", "flows" } });
-		const float rowBottom = ImGui::GetCursorPosY();
-		ImGui::SetCursorPos(rowStart);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(ICON_FA_DIAGRAM_PROJECT "  Flows");
-		ImGui::SetCursorPosY((std::max)(ImGui::GetCursorPosY(), rowBottom));
-		// A card opens its preview in Flows: its steps, Dry run, Run and the rating.
-		const auto preview = [&](const FlowCardInfo& card)
+		(void)width;
+		if (BeginSectionCard(theme, "##homeFlowsCard", "Flows"))
 		{
-			if (!actions.run)
-				return;
-			if (card.key.rfind("preset:", 0) == 0)
-				actions.run("flowlib.preview", { { "preset", card.key.substr(7) } });
-			else
-				actions.run("flowlib.preview", { { "flow", card.key.substr(5) } });
-		};
-		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
-		ImGui::TextColored(muted, "Recent runs");
-		if (data.recentFlows.empty())
-			TextDisabledWrapped("No flow run here yet.");
-		else if (const int picked = FlowCardGrid(theme, "##homeRecentFlows", data.recentFlows, 250.0f, ""); picked >= 0)
-			preview(data.recentFlows[static_cast<std::size_t>(picked)]);
-		ImGui::Spacing();
-		ImGui::TextColored(muted, "Beta presets to try");
-		if (data.suggestedFlows.empty())
-			TextDisabledWrapped("Every preset that runs here was tried. The library has the rest.");
-		else if (const int picked = FlowCardGrid(theme, "##homeSuggestedFlows", data.suggestedFlows, 250.0f, ""); picked >= 0)
-			preview(data.suggestedFlows[static_cast<std::size_t>(picked)]);
+			// A card opens its preview in Flows: its steps, Dry run, Run and the rating.
+			const auto preview = [&](const FlowCardInfo& card)
+			{
+				if (!actions.run)
+					return;
+				if (card.key.rfind("preset:", 0) == 0)
+					actions.run("flowlib.preview", { { "preset", card.key.substr(7) } });
+				else
+					actions.run("flowlib.preview", { { "flow", card.key.substr(5) } });
+			};
+			SectionLabel(theme, "Recent runs");
+			if (data.recentFlows.empty())
+				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No flow run here yet.");
+			else if (const int picked = FlowCardGrid(theme, "##homeRecentFlows", data.recentFlows, 250.0f, ""); picked >= 0)
+				preview(data.recentFlows[static_cast<std::size_t>(picked)]);
+			GroupSeparator(theme);
+			SectionLabel(theme, "Beta presets to try");
+			if (data.suggestedFlows.empty())
+				EmptyState(theme, ICON_FA_CHECK, "Every preset that runs here was tried. The library has the rest.");
+			else if (const int picked = FlowCardGrid(theme, "##homeSuggestedFlows", data.suggestedFlows, 250.0f, ""); picked >= 0)
+				preview(data.suggestedFlows[static_cast<std::size_t>(picked)]);
+			GroupSeparator(theme);
+			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  All flows##homeAllFlows") && actions.run)
+				actions.run("place.open", { { "place", "flows" } });
+		}
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelHomeScreen::Draw(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, bool* open)
@@ -456,31 +464,18 @@ namespace redsquirrel
 		const float gap = theme.metrics.Scaled(16.0f);
 		const float third = (width - gap * 2.0f) / 3.0f;
 
-		// The head: where you are, and the quick actions at the right.
+		// The head: where you are, then the quick actions and the jump bar.
 		const auto current = std::find_if(data.repositories.begin(), data.repositories.end(), [](const HomeRepository& repository) { return repository.current; });
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", Greeting());
-		const float titleTop = ImGui::GetCursorPosY();
-		TitleText(theme, current == data.repositories.end() ? "RedSquirrel"
-			: (current->name + (current->branch.empty() ? std::string() : " \xC2\xB7 " + current->branch)).c_str());
-		const char* const quick[] = { ICON_FA_MAGNIFYING_GLASS "  Search##homeSearch", ICON_FA_COMMENTS "  Ask a question##homeAsk",
-			ICON_FA_CODE_BRANCH "  Update branch##homeUpdate" };
-		float quickWidth = 0.0f;
-		for (const char* label : quick)
-			quickWidth += ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().ItemSpacing.x;
-		ImGui::SameLine(ImGui::GetCursorStartPos().x + (std::max)(left, 0.0f) + width - quickWidth + ImGui::GetStyle().ItemSpacing.x);
-		ImGui::SetCursorPosY(titleTop);
-		if (ImGui::Button(quick[0]))
+		const std::string where = current == data.repositories.end() ? std::string("RedSquirrel")
+			: (current->name + (current->branch.empty() ? std::string() : " \xC2\xB7 " + current->branch));
+		PageHeader(theme, ICON_FA_HOUSE, where.c_str(), (std::string(Greeting()) + ". Where you left off, what came in and what is waiting for you.").c_str());
+		if (SecondaryButton(theme, ICON_FA_MAGNIFYING_GLASS "  Search##homeSearch"))
 			focusFind = true;
 		ImGui::SameLine();
-		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.15f)));
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-		const bool ask = ImGui::Button(quick[1]);
-		ImGui::PopStyleColor(3);
-		if (ask)
+		if (PrimaryButton(theme, ICON_FA_COMMENTS "  Ask a question##homeAsk"))
 			quickNote = actions.run && actions.run("place.open", { { "place", "ask" } }) ? std::string() : "Ask is not available here.";
 		ImGui::SameLine();
-		if (ImGui::Button(quick[2]))
+		if (SecondaryButton(theme, ICON_FA_CODE_BRANCH "  Update branch##homeUpdate"))
 			quickNote = actions.run && actions.run("place.open", { { "place", "git" } }) ? std::string()
 				: "Update branch opens the Git place, which is not in this build yet.";
 		if (ImGui::IsItemHovered())
@@ -504,30 +499,33 @@ namespace redsquirrel
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 
-		// How RedSquirrel runs: what Offline means (the header chip opens the same words), or what Connected uses.
-		if (BeginFlatCard(theme, "##homeModeCard", width))
-		{
-			const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
-			ImGui::TextUnformatted(offline ? ICON_FA_PLUG_CIRCLE_XMARK "  How RedSquirrel runs" : ICON_FA_PLUG "  How RedSquirrel runs");
+		// The first row: the repositories and how RedSquirrel runs (what Offline means, or what Connected uses).
+		const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
+		BeginCardColumns(theme, "##homeTop");
+		NextCardCell();
+		DrawRepositories(theme, data, actions, width);
+		NextCardCell();
+		if (BeginSectionCard(theme, "##homeModeCard", "How RedSquirrel runs"))
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", offline ? kOfflineExplained
 				: "Connected: the chat and flows use the models in Settings \xE2\x80\xBA Models; the index and git still do the reading here.");
-		}
-		EndFlatCard();
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
+		EndSectionCard();
+		EndCardColumns();
 
-		// Three columns: where you left off, what came in, and your work over the checks.
-		DrawRepositories(theme, data, actions, width);
-		ImGui::Dummy(ImVec2(0.0f, gap * 0.5f));
-		DrawContinue(theme, data, actions, third);
-		ImGui::SameLine(0.0f, gap);
-		DrawChanges(theme, data, actions, third);
-		ImGui::SameLine(0.0f, gap);
-		ImGui::BeginGroup();
-		DrawWork(theme, data, actions, third);
-		DrawChecks(theme, data, actions, third);
-		ImGui::EndGroup();
-		ImGui::Dummy(ImVec2(0.0f, gap * 0.5f));
-		DrawFlows(theme, data, actions, width);
+		// Three columns, so the page fits one screen: where you left off, what came in with your work and the checks, and the flows.
+		ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(theme.metrics.Space(2), theme.metrics.Space(2)));
+		if (ImGui::BeginTable("##homeCols", 3, ImGuiTableFlags_SizingStretchSame))
+		{
+			ImGui::TableNextColumn();
+			DrawContinue(theme, data, actions, third);
+			ImGui::TableNextColumn();
+			DrawChanges(theme, data, actions, third);
+			DrawWork(theme, data, actions, third);
+			DrawChecks(theme, data, actions, third);
+			ImGui::TableNextColumn();
+			DrawFlows(theme, data, actions, third);
+			ImGui::EndTable();
+		}
+		ImGui::PopStyleVar();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(24.0f)));
 		if (left > 0.0f)
 			ImGui::Unindent(left);
