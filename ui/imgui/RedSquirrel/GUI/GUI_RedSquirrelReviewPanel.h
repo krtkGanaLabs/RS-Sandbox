@@ -158,7 +158,10 @@ namespace redsquirrel
 		bool reviewOpen = false;
 		bool mineAutoOpened = false;
 		PageState CurrentPage() const { return PageState{ prView, myPrPage, openMine, reviewOpen, shown, view }; }
-		void OpenMine(const std::string& branch);
+		void OpenMine(const std::string& branch, int pullRequest = 0);   // pullRequest > 0: the focus is that PR ("pr:<id>")
+		std::string openDiffFile;   // the PR page's file card whose side-by-side diff is open
+		// The local branches with commits of their own against the base (counted on a worker, newest first); false until the first count is in.
+		bool PollOwnCommits(const GitSnapshot& snapshot, std::vector<std::pair<std::string, int>>& rows);
 		void OpenReview(const std::string& branch);
 		void DrawFocusBlock(const RedSquirrelTheme& theme, const char* list, const std::string& branch);
 		void DrawMineList(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);

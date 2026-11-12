@@ -238,12 +238,13 @@ namespace redsquirrel
 		focusRootRequested = folder;
 	}
 
-	void GUI_RedSquirrelReviewPanel::OpenMine(const std::string& branch)
+	void GUI_RedSquirrelReviewPanel::OpenMine(const std::string& branch, int pullRequest)
 	{
 		if (branch.empty())
 			return;
 		pageHistory.push_back(CurrentPage());
-		RedSquirrelFocusHub::Instance().Open("branch:" + branch);
+		RedSquirrelFocusHub::Instance().Open(pullRequest > 0 ? "pr:" + std::to_string(pullRequest) : "branch:" + branch);
+		openDiffFile.clear();
 		const bool wasOpen = reviewOpen;
 		Review(branch);   // builds the packet for the page; the Reviews tab keeps its own list or page
 		reviewOpen = wasOpen;
