@@ -4,7 +4,7 @@
 timeout 60
 wait 2
 click "Code"
-do "code.section" section=atlas   # Code view opens first now
+do "code.section" section=atlas
 expect item "##atlasFind"
 
 # Walkthrough: the main parts as steps; Next marks a step as read.
