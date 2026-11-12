@@ -59,6 +59,36 @@ namespace redsquirrel
 		std::string masterChanges;   // the diff of what master changed in the file since my commit's parent (Large)
 	};
 
+	// What the pull request prompt is made of, as the app has it: the story from the synced Azure DevOps copy, the pull
+	// request, the changed files with their functions and diffs, the commits, the rules and checks, the person's notes.
+	struct AgentPrStory
+	{
+		int id = 0;                // from the linked work item, else from the branch name (story/<id>-...); 0: none
+		bool synced = false;       // the work item is in the Azure DevOps copy
+		std::string title;
+		std::string state;
+		std::string description;   // Markdown
+		std::string acceptance;    // Markdown
+	};
+
+	struct AgentPrInput
+	{
+		AgentPrStory story;
+		bool hasPullRequest = false;
+		std::string title;         // pull request
+		std::string source;
+		std::string target;
+		std::string description;
+		std::string branch;        // the branch the prompt is about
+		std::string base;
+		std::vector<ContextChangedFile> files;   // patch, +/- and changed functions of each
+		std::vector<std::string> commits;        // "abc1234 subject", oldest first
+		std::string rules;         // the team's review rules and guidelines, Markdown
+		std::string checks;        // what the checks found on the changed lines, Markdown
+		std::string notes;         // the person's own notes on this branch
+		std::function<std::string(const std::string& relPath)> readFile;   // a file of the branch's own tree; empty: the sources' index
+	};
+
 	struct AgentSources
 	{
 		AgentOrigin origin;
@@ -68,11 +98,13 @@ namespace redsquirrel
 		std::function<AnswerCard(const std::string& key)> card;                                                    // "symbol:x", "file:y"
 		std::function<AgentRule(const std::string& checkId)> rule;
 		std::function<std::vector<AgentConflict>(const std::string& path)> conflicts;                              // empty path: every file in conflict
+		std::function<std::optional<AgentPrInput>(const std::string& branch, const std::string& notes)> prInput;                 // the pull request prompt's parts; branch empty: the checked-out one
 		std::function<std::string(AgentDepth depth)> prPacket;                                                     // the pull request packet's Markdown
 	};
 
 	struct AgentTarget
 	{
+		std::string notes;         // pr: the person's own notes on the branch
 		std::string key;           // symbol: "symbol:Axis::Home" or "file:motion/Axis.cpp"
 		std::string relPath;       // selection and finding
 		int firstLine = 0;

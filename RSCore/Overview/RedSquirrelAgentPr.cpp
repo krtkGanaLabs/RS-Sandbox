@@ -1,0 +1,305 @@
+#include "RedSquirrelAgentPr.h"
+
+#include <algorithm>
+#include <set>
+
+namespace redsquirrel
+{
+	std::string CapText(const std::string& text, std::size_t most);
+
+	namespace
+	{
+		std::string Where(const std::string& relPath, int line)
+		{
+			return (relPath + (line > 0 ? ":" + std::to_string(line) : std::string()));
+		}
+
+		std::string Trimmed(const std::string& text)
+		{
+			std::size_t first = 0;
+			std::size_t last = text.size();
+			while (first < last && std::isspace(static_cast<unsigned char>(text[first])) != 0)
+				++first;
+			while (last > first && std::isspace(static_cast<unsigned char>(text[last - 1])) != 0)
+				--last;
+			return text.substr(first, last - first);
+		}
+
+		std::string Cell(std::string text)
+		{
+			std::replace(text.begin(), text.end(), '|', '/');
+			std::replace(text.begin(), text.end(), '\n', ' ');
+			return text;
+		}
+
+		// One hunk of a unified diff with the line it starts at on the new side.
+		struct Hunk
+		{
+			int newStart = 0;
+			int newEnd = 0;
+			std::string text;   // header line and body
+		};
+
+		std::vector<Hunk> HunksOf(const std::string& patch)
+		{
+			std::vector<Hunk> hunks;
+			std::size_t position = 0;
+			while (position < patch.size())
+			{
+				std::size_t end = patch.find('\n', position);
+				const bool last = (end == std::string::npos);
+				if (last)
+					end = patch.size();
+				const std::string line = patch.substr(position, end - position);
+				if (line.rfind("@@", 0) == 0)
+				{
+					Hunk hunk;
+					const std::size_t plus = line.find('+');
+					if (plus != std::string::npos)
+					{
+						hunk.newStart = std::atoi(line.c_str() + plus + 1);
+						const std::size_t comma = line.find(',', plus);
+						const std::size_t space = line.find(' ', plus);
+						const int count = (comma != std::string::npos && comma < space) ? std::atoi(line.c_str() + comma + 1) : 1;
+						hunk.newEnd = hunk.newStart + (std::max)(count, 1) - 1;
+					}
+					hunks.push_back(hunk);
+				}
+				if (!hunks.empty())
+					hunks.back().text += line + "\n";
+				position = last ? patch.size() : end + 1;
+			}
+			return hunks;
+		}
+
+		std::vector<ContextChangedFile> Sorted(std::vector<ContextChangedFile> files)
+		{
+			std::stable_sort(files.begin(), files.end(), [](const ContextChangedFile& left, const ContextChangedFile& right) { return left.relPath < right.relPath; });
+			for (ContextChangedFile& file : files)
+				std::stable_sort(file.functions.begin(), file.functions.end(), [](const ContextFunction& left, const ContextFunction& right)
+					{ return (left.start != right.start ? left.start < right.start : left.name < right.name); });
+			return files;
+		}
+
+		std::vector<ContextRef> SortedRefs(std::vector<ContextRef> refs)
+		{
+			std::stable_sort(refs.begin(), refs.end(), [](const ContextRef& left, const ContextRef& right)
+				{ return (left.name != right.name ? left.name < right.name : left.relPath != right.relPath ? left.relPath < right.relPath : left.line < right.line); });
+			refs.erase(std::unique(refs.begin(), refs.end(), [](const ContextRef& left, const ContextRef& right)
+				{ return (left.name == right.name && left.relPath == right.relPath && left.line == right.line); }), refs.end());
+			return refs;
+		}
+
+		struct Section
+		{
+			std::string title;
+			std::string text;
+		};
+	}
+
+	std::string AgentPrStoryText(const AgentPrStory& story)
+	{
+		if (story.id == 0)
+			return "No work item linked";
+		if (!story.synced)
+			return ("Story " + std::to_string(story.id) + ": not synced \xE2\x80\x94 paste it below the prompt");
+		std::string text = "**Story " + std::to_string(story.id) + ": " + story.title + "**" + (story.state.empty() ? std::string() : " \xC2\xB7 " + story.state) + "\n\n";
+		text += "Description:\n\n" + (Trimmed(story.description).empty() ? std::string("(empty)") : CapText(Trimmed(story.description), 6000)) + "\n\n";
+		text += "Acceptance criteria:\n\n" + (Trimmed(story.acceptance).empty() ? std::string("(none written)") : CapText(Trimmed(story.acceptance), 6000));
+		return text;
+	}
+
+	AgentPrBody BuildAgentPrBody(const AgentPrInput& input, const ContextIndex& baseIndex, AgentDepth depth, int budgetTokens)
+	{
+		AgentPrBody body;
+		const bool large = (depth == AgentDepth::Large);
+		ContextIndex index = baseIndex;
+		if (input.readFile)
+			index.readFile = input.readFile;
+		if (index.readFile)
+		{
+			const auto read = index.readFile;
+			index.readFile = [read](const std::string& relPath) { return (LooksLikeSecretFile(relPath) ? std::string() : read(relPath)); };
+		}
+
+		std::vector<ContextChangedFile> files = Sorted(input.files);
+		std::vector<ContextChangedFile> readable;
+		for (const ContextChangedFile& file : files)
+		{
+			if (LooksLikeSecretFile(file.relPath))
+				body.notIncluded.push_back(file.relPath + " (secret file left out)");
+			else
+				readable.push_back(file);
+		}
+
+		std::vector<Section> sections;
+
+		// Story
+		sections.push_back({ "Story", AgentPrStoryText(input.story) });
+
+		// Pull request
+		{
+			std::string text;
+			if (input.hasPullRequest)
+			{
+				text += "Title: " + input.title + "\nSource \xE2\x86\x92 target: " + input.source + " \xE2\x86\x92 " + input.target + "\n\nDescription:\n\n";
+				text += Trimmed(input.description).empty() ? std::string("(empty)") : CapText(Trimmed(input.description), 6000);
+			}
+			else
+				text += "No pull request yet. Branch " + input.branch + " \xE2\x86\x92 " + (input.base.empty() ? std::string("?") : input.base) + "\n\nDescription:\n\n(empty)";
+			sections.push_back({ "Pull request", text });
+		}
+
+		// Files
+		{
+			std::string text = "| File | + | - | Changed functions |\n|---|---|---|---|\n";
+			for (const ContextChangedFile& file : files)
+				text += "| `" + Cell(file.relPath) + "` | " + std::to_string(file.added) + " | " + std::to_string(file.removed) + " | " + std::to_string(file.functions.size()) + " |\n";
+			if (files.empty())
+				text = "No changed files.\n";
+			sections.push_back({ "Files", text });
+		}
+
+		// Commits
+		{
+			std::string text;
+			for (const std::string& commit : input.commits)
+				text += "- " + commit + "\n";
+			sections.push_back({ "Commits", text.empty() ? std::string("No commits of its own.\n") : text });
+		}
+
+		// Changed functions and callers
+		std::set<std::string> tests;
+		{
+			std::string text;
+			const std::size_t callerLimit = large ? 12 : 3;
+			for (const ContextChangedFile& file : readable)
+			{
+				text += "- `" + file.relPath + "`\n";
+				for (const ContextFunction& function : file.functions)
+				{
+					text += "  - `" + function.name + "` " + Where(file.relPath, function.start) + (function.isNew ? ", new" : function.signatureChanged ? ", signature changed" : "") + "\n";
+					const std::vector<ContextRef> callers = index.callers ? SortedRefs(index.callers(function.name)) : std::vector<ContextRef>();
+					for (std::size_t at = 0; at < callers.size() && at < callerLimit; ++at)
+						text += "    - called from `" + callers[at].name + "` " + Where(callers[at].relPath, callers[at].line) + "\n";
+					if (callers.size() > callerLimit)
+						text += "    - and " + std::to_string(callers.size() - callerLimit) + " more callers\n";
+					if (callers.empty())
+						text += "    - no callers found in the index\n";
+					if (index.testsReaching)
+						for (const std::string& test : index.testsReaching(function.name))
+							tests.insert(test);
+				}
+			}
+			sections.push_back({ "Changed functions and callers", text.empty() ? std::string("None.\n") : text });
+		}
+
+		// Fixed sections measured first, so the diff gets what is left of the budget.
+		std::string fixed;
+		for (const Section& section : sections)
+			fixed += section.text;
+		fixed += input.rules + input.checks + input.notes;
+		int remaining = (std::max)(budgetTokens - EstimateTokens(fixed) - 400, 600);
+
+		// Diff: hunks, each under the changed function it falls in.
+		std::string diff;
+		for (const ContextChangedFile& file : readable)
+		{
+			std::string fileText = "### " + file.relPath + " (+" + std::to_string(file.added) + " -" + std::to_string(file.removed) + ")\n\n";
+			const std::vector<Hunk> hunks = HunksOf(file.patch);
+			if (hunks.empty())
+				fileText += "(no textual diff)\n\n";
+			for (const Hunk& hunk : hunks)
+			{
+				std::string in;
+				for (const ContextFunction& function : file.functions)
+					if (function.start <= hunk.newEnd && (function.end == 0 ? function.start : function.end) >= hunk.newStart)
+					{
+						in = function.name;
+						break;
+					}
+				fileText += (in.empty() ? std::string("Outside any function:") : "In `" + in + "`:") + "\n\n```diff\n" + CapText(hunk.text, 12000) + (hunk.text.empty() || hunk.text.back() != '\n' ? "\n" : "") + "```\n\n";
+			}
+			const int cost = EstimateTokens(fileText);
+			if (cost > remaining && !diff.empty())
+			{
+				body.notIncluded.push_back("diff of " + file.relPath + " [budget]");
+				continue;
+			}
+			remaining -= cost;
+			diff += fileText;
+		}
+		std::string wholeFunctions;
+		std::string calleeBodies;
+		std::string testBodies;
+		if (large && remaining > 400 && !readable.empty())
+		{
+			PrContext gathered = GatherContext(readable, index, ContextDepth::Full, remaining);
+			for (const ContextItem& item : gathered.items)
+			{
+				if (!item.included)
+				{
+					if (item.group == ContextGroup::CalleeBody || item.group == ContextGroup::Test)
+						body.notIncluded.push_back(item.title + " " + Where(item.relPath, item.line) + " [budget]");
+					continue;
+				}
+				const std::string entry = "#### " + item.title + " \xE2\x80\x94 " + Where(item.relPath, item.line) + "\n\n" + item.text + (item.text.empty() || item.text.back() != '\n' ? "\n" : "") + "\n";
+				if (item.group == ContextGroup::Changed)
+					wholeFunctions += entry;
+				else if (item.group == ContextGroup::CalleeBody)
+					calleeBodies += entry;
+				else if (item.group == ContextGroup::Test)
+					testBodies += entry;
+			}
+		}
+		else if (!large)
+			body.notIncluded.push_back("whole changed functions, callee bodies and the tests' code [Small]");
+		if (!wholeFunctions.empty())
+			diff += "### Whole changed functions\n\n" + wholeFunctions;
+		if (!calleeBodies.empty())
+			diff += "### Callee bodies\n\n" + calleeBodies;
+		sections.push_back({ "Diff", diff.empty() ? std::string("No diff.\n") : diff });
+
+		// Tests reaching the change
+		{
+			std::string text;
+			for (const std::string& test : tests)
+				text += "- `" + test + "`\n";
+			if (text.empty())
+				text = "No test reaches the changed functions in the index.\n";
+			if (!testBodies.empty())
+				text += "\n" + testBodies;
+			sections.push_back({ "Tests reaching the change", text });
+		}
+
+		// Team rules and check findings
+		{
+			std::string text;
+			if (!Trimmed(input.rules).empty())
+				text += "Team rules:\n\n" + CapText(Trimmed(input.rules), 12000) + "\n\n";
+			text += Trimmed(input.checks).empty() ? std::string("Checks on the changed lines: nothing found.\n") : "Checks on the changed lines:\n\n" + CapText(Trimmed(input.checks), 8000) + "\n";
+			sections.push_back({ "Team rules and check findings", text });
+		}
+
+		// Your notes
+		sections.push_back({ "Your notes", Trimmed(input.notes).empty() ? std::string("(none)\n") : CapText(Trimmed(input.notes), 6000) + "\n" });
+
+		std::string text = "## Contents\n\n";
+		for (std::size_t at = 0; at < sections.size(); ++at)
+			text += "- C" + std::to_string(at + 1) + " " + sections[at].title + "\n";
+		for (std::size_t at = 0; at < sections.size(); ++at)
+		{
+			std::string sectionText = sections[at].text;
+			while (!sectionText.empty() && sectionText.back() == '\n')
+				sectionText.pop_back();
+			text += "\n## C" + std::to_string(at + 1) + " " + sections[at].title + "\n\n" + sectionText + "\n";
+		}
+		text += "\n## Not included (budget)\n\n";
+		if (body.notIncluded.empty())
+			text += "Nothing was cut.\n";
+		for (const std::string& line : body.notIncluded)
+			text += "- " + line + "\n";
+		body.markdown = text;
+		return body;
+	}
+}

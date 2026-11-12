@@ -7,14 +7,19 @@
 #include <memory>
 #include <sstream>
 
+#include "RedSquirrelAdo.h"
+#include "RedSquirrelAdoStore.h"
 #include "RedSquirrelBranchReplay.h"
 #include "RedSquirrelFileMap.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelGraphQueries.h"
+#include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
+#include "RedSquirrelReview.h"
 #include "RedSquirrelRules.h"
+#include "RedSquirrelStoryCheck.h"
 
 namespace redsquirrel
 {
@@ -196,6 +201,92 @@ namespace redsquirrel
 			return found;
 		};
 		agent.conflicts = [root, userDataFolder](const std::string& path) { return ConflictsOf(root, userDataFolder, path); };
+		agent.prInput = [sources, root, userDataFolder](const std::string& branchArgument, const std::string& notes) -> std::optional<AgentPrInput>
+		{
+			std::string branch = branchArgument.empty() ? GitWorkspace(root).CurrentBranch() : branchArgument;
+			if (branch.empty() || !IsSafeRef(branch))
+				return std::nullopt;
+			const std::optional<ado::AdoSnapshot> snapshot = ado::AdoStore(sources.database).Load(sources.repositoryId);
+			const ado::MergeView* pullRequest = snapshot ? snapshot->ForBranch(branch) : nullptr;
+			std::string base = pullRequest != nullptr ? pullRequest->pullRequest.targetBranch : GitStatus(root).Read().base;
+			if (base.empty() || !IsSafeRef(base))
+				base.clear();
+			GraphQueries graph(sources.database, sources.minConfidence);
+			ReviewReport report = BuildReview(graph, sources.repositoryId, root, base, 8, branch);
+			if (!report.error.empty())
+				return std::nullopt;
+
+			AgentPrInput input;
+			input.branch = branch;
+			input.base = report.base;
+			input.commits = report.commits;
+			input.notes = notes;
+			std::vector<std::pair<std::string, std::string>> forChecks;
+			for (const ReviewFile& file : report.files)
+			{
+				ContextChangedFile entry{ file.relPath, file.patch, file.added, file.removed, {} };
+				for (const ReviewFunction& function : file.functions)
+					entry.functions.push_back({ function.name, file.relPath, function.startLine, function.endLine, function.signatureChanged, function.isNew });
+				forChecks.emplace_back(file.relPath, file.patch);
+				input.files.push_back(std::move(entry));
+			}
+			const bool checkedOut = (branch == GitWorkspace(root).CurrentBranch());
+			input.readFile = [root, branch, checkedOut](const std::string& relPath)
+			{
+				std::filesystem::path file;
+				if (!ReadableRelPath(root, relPath, file))
+					return std::string();
+				return (checkedOut ? ReadFile(file) : GitOut(root, { "show", branch + ":" + relPath }));
+			};
+
+			// The story: the pull request's linked work item, else the number in the branch name; its text from the synced copy.
+			int storyId = 0;
+			const ado::WorkItem* workItem = nullptr;
+			if (pullRequest != nullptr && !pullRequest->workItems.empty())
+			{
+				storyId = pullRequest->workItems.front().id;
+				workItem = snapshot->FindWorkItem(storyId);
+				if (workItem == nullptr && !pullRequest->workItems.front().title.empty())
+					workItem = &pullRequest->workItems.front();
+			}
+			if (storyId == 0)
+				storyId = StoryFromBranch(branch);
+			if (workItem == nullptr && storyId != 0 && snapshot)
+				workItem = snapshot->FindWorkItem(storyId);
+			input.story.id = storyId;
+			if (workItem != nullptr)
+			{
+				input.story.synced = true;
+				input.story.title = workItem->title;
+				input.story.state = workItem->state;
+				input.story.description = workItem->descriptionMarkdown;
+				input.story.acceptance = workItem->acceptanceMarkdown;
+			}
+			if (pullRequest != nullptr)
+			{
+				input.hasPullRequest = true;
+				input.title = pullRequest->pullRequest.title;
+				input.source = pullRequest->pullRequest.sourceBranch;
+				input.target = pullRequest->pullRequest.targetBranch;
+				input.description = pullRequest->pullRequest.description;
+			}
+
+			// The team's rules and what the checks found without a model.
+			const RuleSet rules = CommandRules(root);
+			std::ifstream reviewRules(root / ".redsquirrel" / "review.md", std::ios::binary);
+			std::ostringstream reviewText;
+			reviewText << reviewRules.rdbuf();
+			input.rules = reviewText.str();
+			const std::string guidelines = GuidelinesMarkdown(SelectGuidelines(rules, {}), sources.guidelines ? sources.guidelines() : std::string(), {});
+			if (!guidelines.empty())
+				input.rules += (input.rules.empty() ? "" : "\n\n") + guidelines;
+			for (const ReviewCheck& check : report.checks)
+				input.checks += "- " + check.text + (check.relPath.empty() ? std::string() : " (" + check.relPath + (check.line > 0 ? ":" + std::to_string(check.line) : std::string()) + ")") + "\n";
+			const std::string findings = ChecksMarkdown(root, branch, 1, forChecks, &rules);
+			if (!findings.empty())
+				input.checks += (input.checks.empty() ? "" : "\n") + findings;
+			return input;
+		};
 		if (registry != nullptr)
 			agent.prPacket = [registry](AgentDepth depth)
 			{
@@ -230,6 +321,7 @@ namespace redsquirrel
 				{ "report", ParameterKind::Text, "A static report as JSON (finding: for the similar ones; tests_report: the report)", false, "", {}, {}, {} },
 				{ "new_findings", ParameterKind::List, "tests_report: the findings new since the baseline, as check|path|line", false, Json::array(), {}, {}, {} },
 				{ "baseline", ParameterKind::Toggle, "tests_report: new_findings comes from a baseline compare, even when it is empty; off: every finding counts as new", false, false, {}, {}, {} },
+				{ "notes", ParameterKind::Text, "pr: your own notes on the branch, put under Your notes", false, "", {}, {}, {} },
 				{ "budget", ParameterKind::Integer, "Token budget; 0 is 6000 for small and 24000 for large", false, 0, {}, 0.0, {} } },
 			CommandTier::Navigate, [registryPointer, sources, userDataFolder](const Json& arguments)
 			{
@@ -241,6 +333,7 @@ namespace redsquirrel
 				target.relPath = arguments["path"].get<std::string>();
 				target.firstLine = arguments["first_line"].get<int>();
 				target.lastLine = arguments["last_line"].get<int>();
+				target.notes = arguments["notes"].get<std::string>();
 				const std::string report = arguments["report"].get<std::string>();
 				StaticRun run;
 				if (report.size() > 8 * 1024 * 1024)

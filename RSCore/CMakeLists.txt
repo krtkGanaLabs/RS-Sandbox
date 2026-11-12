@@ -150,6 +150,7 @@ add_library(RSCore STATIC
     Command/RedSquirrelPrContextCommands.cpp
     Command/RedSquirrelAgentCommands.cpp
     Overview/RedSquirrelAgentContext.cpp
+    Overview/RedSquirrelAgentPr.cpp
     Overview/RedSquirrelNotes.cpp
     Overview/RedSquirrelHtmlPage.cpp
     Common/RedSquirrelFileKinds.cpp

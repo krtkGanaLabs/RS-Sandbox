@@ -1,5 +1,7 @@
 #include "RedSquirrelAgentContext.h"
 
+#include "RedSquirrelAgentPr.h"
+
 #include <algorithm>
 #include <cctype>
 #include <map>
@@ -797,6 +799,28 @@ namespace redsquirrel
 	{
 		AgentContext result;
 		result.budgetTokens = budgetTokens > 0 ? budgetTokens : (depth == AgentDepth::Large ? kFullBudgetTokens : kSmallBudgetTokens);
+
+		if (kind == AgentKind::Pr && sources.prInput)
+		{
+			const std::optional<AgentPrInput> input = sources.prInput(target.key, target.notes);
+			if (!input || input->files.empty())
+			{
+				result.error = "No changes found for this pull request or branch";
+				return result;
+			}
+			AgentOrigin origin = sources.origin;
+			if (!input->branch.empty())
+				origin.branch = input->branch;
+			origin.base = input->base;
+			const AgentPrBody body = BuildAgentPrBody(*input, sources.index, depth, result.budgetTokens);
+			result.notIncluded = body.notIncluded;
+			result.title = "Review " + origin.branch + " against its story";
+			result.markdown = RedactSecrets(Envelope(kind, origin.branch, origin, depth, 0) + body.markdown);
+			result.tokens = EstimateTokens(result.markdown);
+			result.markdown = RedactSecrets(Envelope(kind, origin.branch, origin, depth, result.tokens) + body.markdown);
+			result.tokens = EstimateTokens(result.markdown);
+			return result;
+		}
 
 		if (kind == AgentKind::Pr)
 		{
