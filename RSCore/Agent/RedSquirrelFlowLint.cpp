@@ -208,6 +208,40 @@ namespace redsquirrel
 
 		// Typed values: each value read has a writer before it (or the reader itself, when it adds to what it wrote).
 		const std::map<NodeId, std::set<NodeId>> reach = Reachable(flow);
+		// Ways in: a Join counts the branches of a Parallel before it, so one with none never waits; a Merge never waits,
+		// so after a Parallel the steps behind it run once per branch.
+		for (const auto& node : flow.Nodes())
+		{
+			if (node->Type() != "NodeJoin" && node->Type() != "NodeMerge")
+				continue;
+			// Reached from a Parallel's branches before any Join closed them.
+			bool afterParallel = false;
+			for (const auto& other : flow.Nodes())
+			{
+				if (other->Type() != "NodeParallel")
+					continue;
+				std::set<NodeId> seen;
+				std::vector<NodeId> pending;
+				for (const NodeLink& link : other->connections)
+					pending.push_back(link.target);
+				while (!pending.empty() && !afterParallel)
+				{
+					const NodeId current = pending.back();
+					pending.pop_back();
+					if (!seen.insert(current).second)
+						continue;
+					afterParallel = current == node->id;
+					const FlowNode* next = flow.Find(current);
+					if (next != nullptr && next->Type() != "NodeJoin")
+						for (const NodeLink& link : next->connections)
+							pending.push_back(link.target);
+				}
+			}
+			if (node->Type() == "NodeJoin" && !afterParallel)
+				report.warnings.push_back(Quoted(*node) + " is a Join with no Parallel before it; a Merge brings ways together");
+			if (node->Type() == "NodeMerge" && afterParallel)
+				report.warnings.push_back(Quoted(*node) + " is a Merge after a Parallel: it does not wait, use a Join");
+		}
 		bool catches = false;
 		for (const auto& node : flow.Nodes())
 			catches = catches || std::any_of(node->connections.begin(), node->connections.end(), [](const NodeLink& link) { return link.outputPin == kErrorPin; });
@@ -296,8 +330,16 @@ namespace redsquirrel
 			if (!reached.insert(current).second)
 				continue;
 			const FlowNode* node = flow.Find(current);
-			if (node == nullptr || node->Type() == "NodeApproval")
+			if (node == nullptr)
 				continue;
+			if (node->Type() == "NodeApproval")
+			{
+				// Only its Approved output is approved: a step after Rejected or on its on-error way still needs one.
+				for (const NodeLink& connection : node->connections)
+					if (connection.outputPin != kPin1)
+						pending.push_back(connection.target);
+				continue;
+			}
 			if (ChangesOrPosts(*node) || changingSubflows.count(node->id) != 0)
 				report.errors.push_back(Quoted(*node) + (node->Posts() ? " posts" : " changes something") + " with no Approval before it");
 			for (const NodeLink& connection : node->connections)
