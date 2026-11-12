@@ -25,6 +25,8 @@ click "##copyCommand"
 expect clipboard "git"
 # The notice sits at the foot of the page, in the Setup card.
 scroll down
+scroll down
+wait 1
 expect text "Copied the command."
 screenshot "03-copied"
 
