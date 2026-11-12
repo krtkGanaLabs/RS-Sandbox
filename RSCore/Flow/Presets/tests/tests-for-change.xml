@@ -52,6 +52,7 @@
                     <depth>full</depth>
                     <flow>Review</flow>
                     <output>packet</output>
+                    <guidelineTags>test-design</guidelineTags>
                 </properties>
             </item>
             <item>
@@ -77,17 +78,17 @@
                 <id>5</id>
                 <name>prompt</name>
                 <maxVisits>3</maxVisits>
-                <dsl>prompt:testplan.cases/tests/testcases</dsl>
+                <dsl>prompt:testplan.cases/tests.design/testcases</dsl>
                 <connections>
                     <item>out=1|in=1|node=6</item>
                 </connections>
                 <nodePosition>X=295.0|Y=446.0</nodePosition>
                 <properties>
                     <header>testplan.cases</header>
-                    <cards>tests</cards>
+                    <cards>tests.design</cards>
                     <footer>testcases</footer>
                     <extra></extra>
-                    <guidelineTags></guidelineTags>
+                    <guidelineTags>test-design</guidelineTags>
                     <budget>0</budget>
                     <output>prompt</output>
                 </properties>

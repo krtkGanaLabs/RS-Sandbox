@@ -195,6 +195,7 @@ namespace redsquirrel
 			Cards("changes", "Changes and checks", { "changes", "checks" }, 8000),
 			Cards("callers", "Code and callers", { "code", "callers", "callees" }, 6500),
 			Cards("tests", "Tests", { "tests", "history" }, 3500),
+			Cards("tests.design", "Tests with test-design guidelines", { "tests", "history", "guidelines" }, 6000),
 			Cards("history", "History", { "commits", "history" }, 3000),
 			Cards("checks", "Checks and guidelines", { "findings", "guidelines" }, 6000),
 			Cards("guidelines", "Guidelines only", { "guidelines" }, 2000),

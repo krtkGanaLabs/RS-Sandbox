@@ -52,6 +52,7 @@
                     <depth>full</depth>
                     <flow>Review</flow>
                     <output>packet</output>
+                    <guidelineTags>test-design</guidelineTags>
                 </properties>
             </item>
             <item>
@@ -69,7 +70,7 @@
                     <cards>self.full</cards>
                     <footer>checklist</footer>
                     <extra></extra>
-                    <guidelineTags></guidelineTags>
+                    <guidelineTags>test-design</guidelineTags>
                     <budget>0</budget>
                     <output>prompt</output>
                 </properties>

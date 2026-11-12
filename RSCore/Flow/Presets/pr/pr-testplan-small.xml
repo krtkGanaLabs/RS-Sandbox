@@ -52,6 +52,7 @@
                     <depth>small</depth>
                     <flow>Review</flow>
                     <output>packet</output>
+                    <guidelineTags>test-design</guidelineTags>
                 </properties>
             </item>
             <item>
@@ -69,7 +70,7 @@
                     <cards>self.small</cards>
                     <footer>testcases</footer>
                     <extra></extra>
-                    <guidelineTags></guidelineTags>
+                    <guidelineTags>test-design</guidelineTags>
                     <budget>0</budget>
                     <output>prompt</output>
                 </properties>

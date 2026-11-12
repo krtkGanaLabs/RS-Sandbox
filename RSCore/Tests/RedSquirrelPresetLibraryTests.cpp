@@ -9,6 +9,7 @@
 #include "RedSquirrelFlowLint.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPresetLibrary.h"
+#include "RedSquirrelPromptParts.h"
 #include "RedSquirrelSchemas.h"
 
 using namespace redsquirrel;
@@ -78,6 +79,37 @@ TEST(FlowPresets, EveryPresetLoadsLintsCleanAndDryRunsOffline)
 	EXPECT_GE(library.InSection("PR").size(), 27u) << "nine PR tasks in two or three variants";
 	EXPECT_FALSE(library.WithTag("loop").empty());
 	EXPECT_FALSE(library.WithTag("posts").empty());
+}
+
+TEST(FlowPresets, TheTestPlanPresetsCarryTheTestDesignGuidelines)
+{
+	const FlowPresetLibrary library(Nodes(), { SourcePresetFolder() }, Folder("testdesign") / "feedback.json");
+	const std::vector<PromptPart> parts = LoadPromptParts(std::filesystem::path());
+	for (const char* id : { "pr-testplan-small", "pr-testplan-model", "pr-testplan-risk-full", "tests-for-change" })
+	{
+		const std::unique_ptr<FlowGraph> flow = library.Load(id);
+		ASSERT_NE(flow, nullptr) << id;
+		int gathers = 0;
+		int prompts = 0;
+		for (const auto& node : flow->Nodes())
+		{
+			if (node->Type() == "NodeGatherContext")
+			{
+				EXPECT_EQ(node->Text("guidelineTags"), "test-design") << id << ": the packet takes the test-design cards";
+				++gathers;
+			}
+			if (node->Type() == "NodePromptParts")
+			{
+				EXPECT_EQ(node->Text("guidelineTags"), "test-design") << id;
+				const PromptPart* cards = FindPromptPart(parts, PromptPartKind::Cards, node->Text("cards"));
+				ASSERT_NE(cards, nullptr) << id << ": " << node->Text("cards");
+				EXPECT_NE(std::find(cards->cards.begin(), cards->cards.end(), "guidelines"), cards->cards.end()) << id << ": the card set has the guidelines card";
+				++prompts;
+			}
+		}
+		EXPECT_EQ(gathers, 1) << id;
+		EXPECT_EQ(prompts, 1) << id;
+	}
 }
 
 TEST(FlowPresets, TheIndexAndTheOneLineFormMatchTheFiles)

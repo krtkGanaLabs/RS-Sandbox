@@ -897,7 +897,7 @@
    ]
   },
   {
-   "dsl": "pr.context:full>test.list>prompt:testplan.cases/tests/testcases>human.show:\"Tests packet\"",
+   "dsl": "pr.context:full>test.list>prompt:testplan.cases/tests.design/testcases>human.show:\"Tests packet\"",
    "file": "tests/tests-for-change.xml",
    "id": "tests-for-change",
    "name": "Tests for a change",
