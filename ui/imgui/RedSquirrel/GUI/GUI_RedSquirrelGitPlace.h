@@ -7,10 +7,12 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "GUI_RedSquirrelBranchReplay.h"
 #include "GUI_RedSquirrelUiCall.h"
+#include "RedSquirrelFocus.h"
 #include "RedSquirrelGitPlace.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelTaskHub.h"
@@ -97,6 +99,8 @@ namespace redsquirrel
 			std::vector<GitLogEntry> history;
 			std::string historyError;
 			std::vector<GitBranchRow> branches;
+			std::map<std::string, std::pair<int, int>> divergence;   // local branch -> {ahead, behind} of divergenceBase
+			std::string divergenceBase;
 			std::string branchesError;
 			std::string commitHash;
 			std::string commitText;
@@ -120,11 +124,13 @@ namespace redsquirrel
 		void DrawBaseChoice(const RedSquirrelTheme& theme, const Data& data);
 		void DrawHistory(const RedSquirrelTheme& theme, const Data& data);
 		void DrawCommit(const RedSquirrelTheme& theme, const Data& data);
+		void DrawFocusCommits(const RedSquirrelTheme& theme, const FocusData& focus);
 		void DrawBranches(const RedSquirrelTheme& theme, const Data& data);
 		void DrawConnections(const RedSquirrelTheme& theme, const Data& data);
 
 		std::shared_ptr<Shared> shared = std::make_shared<Shared>();
 		std::filesystem::path root;
+		std::filesystem::path focusOpenedFor;   // the repository the focus hub was last asked to open
 		std::string branch;
 		int page = 0;
 		bool focusNext = false;

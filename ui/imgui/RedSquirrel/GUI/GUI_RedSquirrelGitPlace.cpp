@@ -8,6 +8,10 @@
 #include <thread>
 #include <utility>
 
+#include "RedSquirrelFocus.h"
+#include "RedSquirrelFocusHub.h"
+#include "RedSquirrelProcess.h"
+
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -22,6 +26,36 @@ namespace redsquirrel
 		{
 			TaskInfo info;
 			return (id != 0 && TaskHub::Instance().Find(id, info) && !IsFinished(info.state));
+		}
+
+		// {ahead, behind} of every local branch against the base (origin/master when it exists), read on the worker.
+		void ReadDivergence(const std::filesystem::path& folder, std::map<std::string, std::pair<int, int>>& result, std::string& baseName)
+		{
+			result.clear();
+			baseName = ResolveFocusBase(folder, "master");
+			if (baseName.empty())
+				baseName = ResolveFocusBase(folder, "main");
+			if (baseName.empty())
+				return;
+			// One call for all branches (git 2.41 and newer; older ones show no numbers).
+			const ProcessResult run = RunProcess("git", { "-c", "core.pager=", "for-each-ref", "--format=%(refname:short)%1f%(ahead-behind:" + baseName + ")", "refs/heads" },
+				folder, std::string(), std::chrono::seconds(30), { { "LC_ALL", "C" }, { "LANGUAGE", "C" } });
+			if (!run.Succeeded())
+				return;
+			std::size_t start = 0;
+			while (start < run.output.size())
+			{
+				std::size_t end = run.output.find('\n', start);
+				if (end == std::string::npos)
+					end = run.output.size();
+				const std::string line = run.output.substr(start, end - start);
+				start = end + 1;
+				const std::size_t split = line.find('\x1f');
+				int ahead = 0;
+				int behind = 0;
+				if (split != std::string::npos && std::sscanf(line.c_str() + split + 1, "%d %d", &ahead, &behind) == 2)
+					result[line.substr(0, split)] = { ahead, behind };
+			}
 		}
 
 		std::string BaseLabel(const BaseCandidate& candidate)
@@ -131,6 +165,7 @@ namespace redsquirrel
 			if (std::none_of(data.bases.begin(), data.bases.end(), [&data](const BaseCandidate& candidate) { return candidate.name == data.base; }))
 				data.base = PickBase(data.bases);
 			data.branches = ReadGitBranches(folder, data.branchesError);
+			ReadDivergence(folder, data.divergence, data.divergenceBase);
 			data.notice.clear();
 			data.noticeOk = true;
 		});
@@ -219,6 +254,7 @@ namespace redsquirrel
 			data.notice = problem.empty() ? "Deleted the local branch " + name + " (nothing on the server changed)" : problem;
 			data.overview = ReadGitOverview(folder);
 			data.branches = ReadGitBranches(folder, data.branchesError);
+			ReadDivergence(folder, data.divergence, data.divergenceBase);
 		});
 		return std::string();
 	}
@@ -247,6 +283,7 @@ namespace redsquirrel
 			state.overview = ReadGitOverview(folder);
 			state.bases = FindBaseCandidates(folder);
 			state.branches = ReadGitBranches(folder, state.branchesError);
+			ReadDivergence(folder, state.divergence, state.divergenceBase);
 		});
 		return std::string();
 	}
@@ -382,6 +419,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelGitPlace::DrawOverview(const RedSquirrelTheme& theme, const Data& data)
 	{
 		const GitOverview& overview = data.overview;
+		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
 		PageHeader(theme, ICON_FA_CODE_BRANCH, "Git", "Your branch, its base and connections. RedSquirrel reads git and never pushes.");
 		if (!overview.error.empty())
 		{
@@ -394,8 +432,18 @@ namespace redsquirrel
 			{ overview.dirty.empty() ? HeaderChip{ "Clean", ChipState::Ok } : HeaderChip{ std::to_string(overview.dirty.size()) + " not committed", ChipState::Warn } }))
 		{
 			KeyValue(theme, "Repository", overview.top, codeFont);
-			KeyValue(theme, "Branch", overview.branch.empty() ? "Detached" : overview.branch, codeFont);
-			KeyValue(theme, "Commit", overview.head, codeFont);
+			if (focus.kind != FocusKind::Repo)
+			{
+				KeyValue(theme, "Branch", focus.branch, codeFont);
+				KeyValue(theme, "Commit", focus.branchSha, codeFont);
+				KeyValue(theme, "Base", focus.base + " @ " + focus.baseSha, codeFont);
+				KeyValue(theme, "Commits", std::to_string(focus.commits.size()) + " since the base");
+			}
+			else
+			{
+				KeyValue(theme, "Branch", overview.branch.empty() ? "Detached" : overview.branch, codeFont);
+				KeyValue(theme, "Commit", overview.head, codeFont);
+			}
 			if (overview.upstream.empty())
 				KeyValue(theme, "Upstream", "No upstream: the branch is not on the server yet.");
 			else
@@ -427,11 +475,14 @@ namespace redsquirrel
 			if (candidate.name == data.base)
 				baseCommits = candidate.commits;
 		std::vector<HeaderChip> baseChips;
-		if (baseCommits >= 0)
-			baseChips.push_back({ std::to_string(baseCommits) + (baseCommits == 1 ? " commit" : " commits"), ChipState::Info });
+		if (baseCommits >= 0 || focus.kind != FocusKind::Repo)
+			baseChips.push_back({ std::to_string(focus.kind != FocusKind::Repo ? static_cast<int>(focus.commits.size()) : baseCommits) + (baseCommits == 1 ? " commit" : " commits"), ChipState::Info });
 		if (BeginSectionCard(theme, "##gitBaseCard", "Base", baseChips))
 		{
-			DrawBaseChoice(theme, data);
+			if (focus.kind != FocusKind::Repo)
+				KeyValue(theme, "Focus base", focus.base + " @ " + focus.baseSha, codeFont);
+			else
+				DrawBaseChoice(theme, data);
 			TextDisabledWrapped("History and PR & commit compare with it. Without a server the local main or master is used.");
 		}
 		EndSectionCard();
@@ -493,10 +544,13 @@ namespace redsquirrel
 	void GUI_RedSquirrelGitPlace::DrawHistory(const RedSquirrelTheme& theme, const Data& data)
 	{
 		PageHeader(theme, ICON_FA_CLOCK_ROTATE_LEFT, "History", "The commits of this branch since its base. Pick one to see what it changed.");
+		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+		const bool focused = focus.kind != FocusKind::Repo;
+		const std::string baseName = focused ? focus.base : data.base;
 		const float listWidth = (std::max)(theme.metrics.Scaled(360.0f), ImGui::GetContentRegionAvail().x * 0.45f);
 		BeginSplitPane(theme, "##gitHistorySplit", listWidth);
 		{
-			ImGui::TextDisabled("%s..HEAD", data.base.empty() ? "(no base)" : data.base.c_str());
+			ImGui::TextDisabled("%s..%s", baseName.empty() ? "(no base)" : baseName.c_str(), focused ? focus.branch.c_str() : "HEAD");
 			ImGui::SetNextItemWidth(-1.0f);
 			ImGui::InputTextWithHint("##historyFilter", "Filter: words of the subject, an author or a hash", historyText, sizeof(historyText));
 			ImGui::Checkbox("First parent only", &firstParent);
@@ -504,18 +558,31 @@ namespace redsquirrel
 			ImGui::Checkbox("No merges", &noMerges);
 			if (!data.historyError.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.historyError.c_str());
-			else if (data.history.empty())
-				EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, data.base.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
+			else if (focused ? focus.commits.empty() : data.history.empty())
+				EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, baseName.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
 			GroupSeparator(theme);
 			char count[32];
-			std::snprintf(count, sizeof(count), "%zu", data.history.size());
-			if (BeginSectionCard(theme, "##gitCommitsCard", ("Commits since " + (data.base.empty() ? std::string("(no base)") : data.base)).c_str(),
-					{ HeaderChip{ count, data.history.empty() ? ChipState::Neutral : ChipState::Info } }))
+			std::snprintf(count, sizeof(count), "%zu", focused ? focus.commits.size() : data.history.size());
+			if (BeginSectionCard(theme, "##gitCommitsCard", ("Commits since " + (baseName.empty() ? std::string("(no base)") : baseName)).c_str(),
+					{ HeaderChip{ count, (focused ? focus.commits.empty() : data.history.empty()) ? ChipState::Neutral : ChipState::Info } }))
 			{
-				for (const GitLogEntry& entry : data.history)
+				std::vector<GitLogEntry> entries = data.history;
+				if (focused)
+				{
+					entries.clear();
+					for (const FocusCommit& commit : focus.commits)
+					{
+						GitLogEntry entry;
+						entry.hash = commit.sha;
+						entry.shortHash = commit.sha;
+						entry.subject = commit.subject;
+						entries.push_back(entry);
+					}
+				}
+				for (const GitLogEntry& entry : entries)
 				{
 					ImGui::PushID(entry.hash.c_str());
-					const bool picked = entry.hash == data.commitHash;
+					const bool picked = !entry.hash.empty() && data.commitHash.rfind(entry.hash, 0) == 0;
 					const std::string meta = entry.date + " \xC2\xB7 " + entry.author + (entry.merge ? " \xC2\xB7 merge" : "");
 					const float room = ImGui::GetContentRegionAvail().x;
 					const float spacing = ImGui::GetStyle().ItemSpacing.x;
@@ -542,49 +609,91 @@ namespace redsquirrel
 		EndSplitPane();
 	}
 
+	void GUI_RedSquirrelGitPlace::DrawFocusCommits(const RedSquirrelTheme& theme, const FocusData& focus)
+	{
+		if (focus.kind == FocusKind::Repo)
+		{
+			EmptyState(theme, ICON_FA_CODE_BRANCH, "Pick a branch to see its commits.");
+			return;
+		}
+		char count[32];
+		std::snprintf(count, sizeof(count), "%zu", focus.commits.size());
+		if (BeginSectionCard(theme, "##gitFocusCommits", ("Commits of " + focus.branch).c_str(),
+				{ HeaderChip{ count, focus.commits.empty() ? ChipState::Neutral : ChipState::Info } }))
+		{
+			if (focus.commits.empty())
+				TextDisabledWrapped("No commits of its own on this branch yet (compared with %s @ %s).", focus.base.c_str(), focus.baseSha.c_str());
+			for (const FocusCommit& commit : focus.commits)
+			{
+				ImGui::TextDisabled("%s", commit.sha.c_str());
+				ImGui::SameLine();
+				ImGui::TextUnformatted(commit.subject.c_str());
+			}
+			ImGui::Dummy(ImVec2(0.0f, 1.0f));
+		}
+		EndSectionCard();
+	}
+
 	void GUI_RedSquirrelGitPlace::DrawBranches(const RedSquirrelTheme& theme, const Data& data)
 	{
-		PageHeader(theme, ICON_FA_CODE_BRANCH, "Branches", "Local and remote branches, newest first. Only a local backup/ branch can be deleted here, after a confirm; "
-			"a remote branch never is, and nothing is pushed.");
+		PageHeader(theme, ICON_FA_CODE_BRANCH, "Branches", "Pick a branch to focus it: every page then follows it. Only a local backup/ branch can be deleted here, "
+			"after a confirm; a remote branch never is, and nothing is pushed.");
 		if (!data.branchesError.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.branchesError.c_str());
+		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+		const std::string base = data.divergenceBase.empty() ? std::string("origin/master") : data.divergenceBase;
+		BeginSplitPane(theme, "##gitBranchSplit", (std::max)(theme.metrics.Scaled(560.0f), ImGui::GetContentRegionAvail().x * 0.6f));
 		for (const bool remote : { false, true })
 		{
-			int rowCount = 0;
+			// The checked-out branch first, then the rest.
+			std::vector<const GitBranchRow*> rows;
 			for (const GitBranchRow& row : data.branches)
-				rowCount += row.remote == remote ? 1 : 0;
+				if (row.remote == remote && row.current)
+					rows.push_back(&row);
+			const std::ptrdiff_t others = static_cast<std::ptrdiff_t>(rows.size());
+			for (const GitBranchRow& row : data.branches)
+				if (row.remote == remote && !row.current)
+					rows.push_back(&row);
+			// By name, so a branch is always where you look for it (git's order is by date, and equal dates shuffle).
+			std::stable_sort(rows.begin() + others, rows.end(),
+				[](const GitBranchRow* left, const GitBranchRow* right) { return left->name < right->name; });
 			const bool card = BeginSectionCard(theme, remote ? "##gitRemoteCard" : "##gitLocalCard", remote ? "Remote" : "Local",
-				{ HeaderChip{ std::to_string(rowCount), ChipState::Info } });
+				{ HeaderChip{ std::to_string(rows.size()), ChipState::Info } });
 			if (!card || !ImGui::BeginTable(remote ? "##gitRemote" : "##gitLocal", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
 			{
 				EndSectionCard();
 				continue;
 			}
-			ImGui::TableSetupColumn("Branch", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+			ImGui::TableSetupColumn("Branch", ImGuiTableColumnFlags_WidthStretch, 4.0f);
+			ImGui::TableSetupColumn(remote ? "" : ("vs " + base).c_str(), ImGuiTableColumnFlags_WidthStretch, 2.0f);
 			ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthStretch, 1.0f);
 			ImGui::TableSetupColumn("Last change", ImGuiTableColumnFlags_WidthStretch, 1.4f);
-			ImGui::TableSetupColumn(remote ? "" : "Upstream", ImGuiTableColumnFlags_WidthStretch, 2.4f);
 			ImGui::TableHeadersRow();
-			for (const GitBranchRow& row : data.branches)
+			for (const GitBranchRow* rowPointer : rows)
 			{
-				if (row.remote != remote)
-					continue;
+				const GitBranchRow& row = *rowPointer;
+				const bool focused = focus.kind != FocusKind::Repo && focus.branch == row.name;
 				ImGui::PushID(row.name.c_str());
 				ImGui::TableNextRow();
 				if (row.backup)
 					ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Warning), 0.16f)));
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(row.name.c_str());
+				if (ImGui::Selectable(row.name.c_str(), focused, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
+					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
 				if (row.current)
 				{
 					ImGui::SameLine();
-					Tag(theme, "checked out");
+					StateChip(theme, "checked out", ChipState::Info);
 				}
 				if (row.backup)
 				{
 					ImGui::SameLine();
-					Tag(theme, "backup");
+					StateChip(theme, "backup", ChipState::Warn);
 				}
+				ImGui::TableNextColumn();
+				const auto divergence = data.divergence.find(row.name);
+				if (!remote && divergence != data.divergence.end())
+					ImGui::TextDisabled("%d ahead, %d behind", divergence->second.first, divergence->second.second);
 				ImGui::TableNextColumn();
 				if (codeFont != nullptr)
 					ImGui::PushFont(codeFont);
@@ -593,11 +702,9 @@ namespace redsquirrel
 					ImGui::PopFont();
 				ImGui::TableNextColumn();
 				ImGui::TextDisabled("%s", row.when.c_str());
-				ImGui::TableNextColumn();
-				if (!remote)
-					ImGui::TextDisabled("%s %s", row.upstream.c_str(), row.track.c_str());
 				if (row.backup && !row.current)
 				{
+					ImGui::SameLine();
 					if (confirmDelete != row.name)
 					{
 						if (SecondaryButton(theme, ICON_FA_TRASH " Delete"))
@@ -621,6 +728,9 @@ namespace redsquirrel
 			EndSectionCard();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		}
+		SplitPaneNext(theme);
+		DrawFocusCommits(theme, focus);
+		EndSplitPane();
 	}
 
 	void GUI_RedSquirrelGitPlace::Draw(const RedSquirrelTheme& theme)
@@ -631,6 +741,13 @@ namespace redsquirrel
 			std::lock_guard<std::mutex> lock(shared->mutex);
 			if (!shared->data.busy.empty() && !TaskActive(shared->task))
 				shared->data.busy.clear();
+		}
+		if (!root.empty() && focusOpenedFor != root)
+		{
+			// The hub follows the repository this place shows, also when it was chosen without an Open event.
+			focusOpenedFor = root;
+			if (RedSquirrelFocusHub::Instance().Snapshot().repoRoot.lexically_normal() != root.lexically_normal())
+				RedSquirrelFocusHub::Instance().OpenRepository(root);
 		}
 		if (!root.empty() && !data.loaded && data.busy.empty())
 		{
