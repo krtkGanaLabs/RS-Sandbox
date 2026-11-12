@@ -10,7 +10,7 @@ cd /d "%~dp0.."
 set "ROOT=%CD%"
 
 rem ---- 1. The version, from the one place the app reads it (RSCore\Common\RedSquirrelVersion.h). --------------------
-rem The line is:  inline constexpr const char* kRedSquirrelVersion = "0.9.10";  so the 2nd token between quotes is it.
+rem The line is:  inline constexpr const char* kRedSquirrelVersion = "0.9.12";  so the 2nd token between quotes is it.
 set "VERSION="
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"kRedSquirrelVersion =" "RSCore\Common\RedSquirrelVersion.h"') do set "VERSION=%%V"
 if not defined VERSION (
