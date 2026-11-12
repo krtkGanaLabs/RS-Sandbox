@@ -41,6 +41,7 @@ namespace redsquirrel
 		{
 			const std::unique_ptr<FlowNode> node = registry.Create(entry.type);
 			Ordered properties = Ordered{ { "nodeType", Ordered{ { "const", entry.type } } } };
+			Ordered inputs = Ordered::array();
 			Ordered outputs = Ordered::array();
 			if (node)
 			{
@@ -52,16 +53,19 @@ namespace redsquirrel
 						item["enum"] = property.choices;
 					properties[property.key] = item;
 				}
+				for (const PinInfo& pin : node->InputPins())
+					inputs.push_back(pin.label.empty() ? "in" : pin.label);
 				for (const PinInfo& pin : node->OutputPins())
 					outputs.push_back(pin.label.empty() ? "out" : pin.label);
 			}
 			variants.push_back(Ordered{ { "title", entry.type }, { "description", node ? node->Description() : entry.summary }, { "x-path", entry.path },
-				{ "x-summary", entry.summary }, { "x-forUser", entry.forUser }, { "x-outputs", outputs }, { "properties", properties } });
+				{ "x-summary", entry.summary }, { "x-forUser", entry.forUser }, { "x-inputs", inputs }, { "x-outputs", outputs }, { "properties", properties } });
 		}
 		Ordered schema = Header("flow-nodes", "RedSquirrel flow node types",
 			"The node types a flow can use, grouped by their menu path (Flow, Logic, Loop, AI, Tools, Agent). <nodeType> in a flow file is the type; "
 			"its settings are the properties below. Tools/Command runs a RedSquirrel command by its tier; Agent/Tool is a tool for an agent. They are "
-			"different nodes: do not swap them. app_start, app_stop and apace_process are test suite steps, never commands or tools.");
+			"different nodes: do not swap them. x-inputs and x-outputs name a node's pins at their defaults; Parallel, Join, Merge and Switch "
+			"have as many as their settings say (connections: out=<output>|in=<input>|node=<id>, pins counted from 1). app_start, app_stop and apace_process are test suite steps, never commands or tools.");
 		schema["type"] = "object";
 		schema["required"] = Ordered::array({ "nodeType" });
 		schema["oneOf"] = variants;

@@ -345,13 +345,14 @@ namespace redsquirrel
 				parallel->Property("branches")->value = std::to_string(count);
 				LinkAll(tails, parallel->id);
 				FlowNode* join = flow.Add("NodeJoin", "Join");
+				join->Property("waysIn")->value = std::to_string(count);   // one input per branch
 				std::vector<std::string> merged;
 				std::set<std::string> kinds;
 				for (int branch = 0; branch < count; ++branch)
 				{
 					Flowing inBranch = flowing;
 					const std::vector<Tail> ends = Item(stage.branches[static_cast<std::size_t>(branch)], { { parallel->id, static_cast<PinId>(branch + 1) } }, inBranch, fallback);
-					LinkAll(ends, join->id);
+					LinkAll(ends, join->id, static_cast<PinId>(branch + 1));
 					if (inBranch.value != flowing.value && std::find(merged.begin(), merged.end(), inBranch.value) == merged.end())
 						merged.push_back(inBranch.value);
 					kinds.insert(inBranch.kind);
@@ -462,10 +463,10 @@ namespace redsquirrel
 				return (count == 1 ? base : base + "_" + std::to_string(count));
 			}
 
-			void LinkAll(const std::vector<Tail>& tails, NodeId target)
+			void LinkAll(const std::vector<Tail>& tails, NodeId target, PinId inputPin = kPin1)
 			{
 				for (const Tail& tail : tails)
-					flow.Connect(tail.node, tail.pin, target, kPin1);
+					flow.Connect(tail.node, tail.pin, target, inputPin);
 			}
 
 			FlowGraph& flow;
@@ -842,7 +843,8 @@ namespace redsquirrel
 		{
 			std::string text = node.Type() + "|" + node.dslStep;
 			for (const NodeProperty& property : node.properties)
-				text += "|" + property.key + "=" + property.value;
+				if (!(property.key == "waysIn" && node.Type() == "NodeJoin"))   // the line sets it from the branches it has
+					text += "|" + property.key + "=" + property.value;
 			return text;
 		}
 	}

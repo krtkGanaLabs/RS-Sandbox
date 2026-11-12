@@ -3,7 +3,7 @@
 	"$id": "rs-schema/flow-nodes.schema.json",
 	"x-rs-version": 2,
 	"title": "RedSquirrel flow node types",
-	"description": "The node types a flow can use, grouped by their menu path (Flow, Logic, Loop, AI, Tools, Agent). <nodeType> in a flow file is the type; its settings are the properties below. Tools/Command runs a RedSquirrel command by its tier; Agent/Tool is a tool for an agent. They are different nodes: do not swap them. app_start, app_stop and apace_process are test suite steps, never commands or tools.",
+	"description": "The node types a flow can use, grouped by their menu path (Flow, Logic, Loop, AI, Tools, Agent). <nodeType> in a flow file is the type; its settings are the properties below. Tools/Command runs a RedSquirrel command by its tier; Agent/Tool is a tool for an agent. They are different nodes: do not swap them. x-inputs and x-outputs name a node's pins at their defaults; Parallel, Join, Merge and Switch have as many as their settings say (connections: out=<output>|in=<input>|node=<id>, pins counted from 1). app_start, app_stop and apace_process are test suite steps, never commands or tools.",
 	"type": "object",
 	"required": [
 		"nodeType"
@@ -15,6 +15,7 @@
 			"x-path": "Flow/Start",
 			"x-summary": "Starts the flow",
 			"x-forUser": false,
+			"x-inputs": [],
 			"x-outputs": [
 				"out"
 			],
@@ -40,6 +41,9 @@
 			"x-path": "Flow/End",
 			"x-summary": "Ends the flow",
 			"x-forUser": false,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [],
 			"properties": {
 				"nodeType": {
@@ -53,6 +57,9 @@
 			"x-path": "Flow/Approval",
 			"x-summary": "Waits for a person to approve or reject",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Approved",
 				"Rejected"
@@ -79,6 +86,9 @@
 			"x-path": "Flow/Branch",
 			"x-summary": "Chooses the next step by a value",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Yes",
 				"No"
@@ -110,6 +120,9 @@
 			"x-path": "Flow/Value",
 			"x-summary": "Writes a value from a text",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -135,6 +148,9 @@
 			"x-path": "Logic/Compare",
 			"x-summary": "Checks a value against an expected one",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Yes",
 				"No"
@@ -191,6 +207,9 @@
 			"x-path": "Logic/And",
 			"x-summary": "Checks that all conditions hold",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Yes",
 				"No"
@@ -212,6 +231,9 @@
 			"x-path": "Logic/Or",
 			"x-summary": "Checks that one of the conditions holds",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Yes",
 				"No"
@@ -233,6 +255,9 @@
 			"x-path": "Logic/Not",
 			"x-summary": "Checks that a condition does not hold",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Yes",
 				"No"
@@ -254,6 +279,9 @@
 			"x-path": "Logic/Switch",
 			"x-summary": "Chooses one of several next steps by a value",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Other"
 			],
@@ -284,6 +312,9 @@
 			"x-path": "Loop/Repeat",
 			"x-summary": "Repeats steps a number of times",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Again",
 				"Done"
@@ -310,6 +341,9 @@
 			"x-path": "Loop/ForEach",
 			"x-summary": "Runs steps once per item of a list",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Each",
 				"Done"
@@ -381,6 +415,9 @@
 			"x-path": "Loop/While",
 			"x-summary": "Repeats steps while a condition holds",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Again",
 				"Done"
@@ -412,6 +449,9 @@
 			"x-path": "Loop/Counter",
 			"x-summary": "Counts in a value",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Below",
 				"Reached"
@@ -453,6 +493,9 @@
 			"x-path": "Flow/Wait",
 			"x-summary": "Waits a while",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -473,6 +516,7 @@
 			"x-path": "Flow/Note",
 			"x-summary": "Adds a note to the flow",
 			"x-forUser": true,
+			"x-inputs": [],
 			"x-outputs": [],
 			"properties": {
 				"nodeType": {
@@ -491,6 +535,9 @@
 			"x-path": "Flow/Parallel",
 			"x-summary": "Runs branches one after another",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Branch 1",
 				"Branch 2"
@@ -512,6 +559,10 @@
 			"x-path": "Flow/Join",
 			"x-summary": "Waits for all branches and merges them",
 			"x-forUser": true,
+			"x-inputs": [
+				"Branch 1",
+				"Branch 2"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -528,6 +579,35 @@
 					"description": "Writes: The merged text",
 					"x-kind": "text",
 					"default": "joined"
+				},
+				"waysIn": {
+					"description": "Inputs: How many inputs, 1 to 8: one per branch, each takes one link",
+					"x-kind": "number",
+					"default": "2"
+				}
+			}
+		},
+		{
+			"title": "NodeMerge",
+			"description": "Brings several ways back to one next step (the Yes and No of a Branch): whichever input a run reaches goes straight on. Use a Join after a Parallel instead; a Merge does not wait.",
+			"x-path": "Flow/Merge",
+			"x-summary": "Brings ways back together, without waiting",
+			"x-forUser": true,
+			"x-inputs": [
+				"In 1",
+				"In 2"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeMerge"
+				},
+				"waysIn": {
+					"description": "Inputs: How many ways come in, 1 to 8; each input takes one link",
+					"x-kind": "number",
+					"default": "2"
 				}
 			}
 		},
@@ -537,6 +617,9 @@
 			"x-path": "Flow/Placeholder",
 			"x-summary": "Holds the place of an unknown step",
 			"x-forUser": false,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -562,6 +645,9 @@
 			"x-path": "Agent/Agent",
 			"x-summary": "Answers with a model and its tools",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -612,6 +698,9 @@
 			"x-path": "Agent/Tool",
 			"x-summary": "Runs a tool",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -642,6 +731,9 @@
 			"x-path": "Flow/Subflow",
 			"x-summary": "Runs another flow as one step",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -672,6 +764,9 @@
 			"x-path": "AI/Prompt",
 			"x-summary": "Asks a model one question",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -712,6 +807,9 @@
 			"x-path": "AI/Classify",
 			"x-summary": "Sorts a text into labels with a model",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"passed",
 				"failed",
@@ -754,6 +852,9 @@
 			"x-path": "AI/Extract",
 			"x-summary": "Reads fields out of a text with a model",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Missing"
@@ -785,6 +886,9 @@
 			"x-path": "AI/Summarize",
 			"x-summary": "Shortens a text with a model",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -820,6 +924,9 @@
 			"x-path": "Tools/Command",
 			"x-summary": "Runs a RedSquirrel command",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Failed"
@@ -856,6 +963,9 @@
 			"x-path": "Tools/Script",
 			"x-summary": "Runs a PowerShell script",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Passed",
 				"Failed"
@@ -897,6 +1007,9 @@
 			"x-path": "Human/Ask",
 			"x-summary": "Asks a person for a value",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Answered",
 				"Skipped"
@@ -928,6 +1041,9 @@
 			"x-path": "Human/Show",
 			"x-summary": "Shows a card or picture to a person",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -958,6 +1074,9 @@
 			"x-path": "PR/GatherContext",
 			"x-summary": "Gathers the context of a pull request",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Failed"
@@ -1008,6 +1127,9 @@
 			"x-path": "ADO/PostComment",
 			"x-summary": "Queues a pull request comment to post",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -1048,6 +1170,9 @@
 			"x-path": "PR/PromptParts",
 			"x-summary": "Makes a prompt from header, cards and footer",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"out"
 			],
@@ -1098,6 +1223,9 @@
 			"x-path": "Test/RunSuite",
 			"x-summary": "Runs an approved test suite",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Passed",
 				"Failed"
@@ -1129,6 +1257,9 @@
 			"x-path": "Test/Assert",
 			"x-summary": "Asserts a value against an expected one",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Passed",
 				"Failed"
@@ -1190,6 +1321,9 @@
 			"x-path": "Test/Readback",
 			"x-summary": "Reads a value from the machine's software",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Failed"
@@ -1221,6 +1355,9 @@
 			"x-path": "APACE/AppStart",
 			"x-summary": "Starts a bench program",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Failed"
@@ -1252,6 +1389,9 @@
 			"x-path": "APACE/AppStop",
 			"x-summary": "Stops a bench program this run started",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Failed"
@@ -1278,6 +1418,9 @@
 			"x-path": "APACE/Process",
 			"x-summary": "Runs an existing APACE process to its end",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Failed"
@@ -1314,6 +1457,9 @@
 			"x-path": "APACE/HookLine",
 			"x-summary": "Sends one line to the machine's software",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Done",
 				"Failed"
@@ -1345,6 +1491,9 @@
 			"x-path": "APACE/Probe",
 			"x-summary": "Checks that APACE runs in simulation or on the bench",
 			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
 			"x-outputs": [
 				"Confirmed",
 				"Not confirmed"

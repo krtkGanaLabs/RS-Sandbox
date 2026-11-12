@@ -73,5 +73,23 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Waits for all branches and merges them";
 		NodeJoin();
 		NodeResult Execute(FlowContext& context) override;
+		// One input per branch ("waysIn", 1 to 8), each taking one link; a run counts the branches, not the inputs.
+		std::vector<PinInfo> InputPins() const override;
+		std::vector<std::string> Problems() const override;
+	};
+
+	// Brings ways that do not run side by side (the two outputs of a Branch) back to one next step: whichever input is
+	// reached goes straight on. Unlike a Join it does not wait for the others.
+	class NodeMerge : public FlowNode
+	{
+	public:
+		static constexpr std::string_view typeDescription =
+			"Brings several ways back to one next step (the Yes and No of a Branch): whichever input a run reaches goes "
+			"straight on. Use a Join after a Parallel instead; a Merge does not wait.";
+		static constexpr std::string_view typeSummary = "Brings ways back together, without waiting";
+		NodeMerge();
+		NodeResult Execute(FlowContext& context) override;
+		std::vector<PinInfo> InputPins() const override;
+		std::vector<std::string> Problems() const override;
 	};
 }

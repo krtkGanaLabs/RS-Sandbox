@@ -64,7 +64,7 @@ namespace redsquirrel
 		std::set<std::string>& DryRunTypes()
 		{
 			static std::set<std::string> logic = { "NodeStart", "NodeEnd", "NodeBranch", "NodeValue", "NodeNote", "NodeCompare", "NodeAnd", "NodeOr",
-				"NodeNot", "NodeSwitch", "NodeRepeat", "NodeForEach", "NodeWhile", "NodeCounter", "NodeParallel", "NodeJoin" };
+				"NodeNot", "NodeSwitch", "NodeRepeat", "NodeForEach", "NodeWhile", "NodeCounter", "NodeParallel", "NodeJoin", "NodeMerge" };
 			return logic;
 		}
 	}

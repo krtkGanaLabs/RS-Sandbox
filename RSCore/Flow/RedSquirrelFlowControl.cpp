@@ -86,6 +86,7 @@ namespace redsquirrel
 	{
 		registry.Register<NodeParallel>("Flow/Parallel");
 		registry.Register<NodeJoin>("Flow/Join");
+		registry.Register<NodeMerge>("Flow/Merge");
 	}
 
 	bool PullDeferred(std::map<std::string, std::string>& values, std::deque<NodeId>& pending)
@@ -209,6 +210,57 @@ namespace redsquirrel
 		maxVisits = NodeParallel::kMostBranches + 1;   // one visit per branch
 		AddProperty({ "merge", "Merges", PropertyKind::List, "", {}, "Values to put one after another into the output, one per line; empty merges none" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "joined", {}, "The merged text" });
+		AddProperty({ "waysIn", "Inputs", PropertyKind::Number, "2", {}, "How many inputs, 1 to 8: one per branch, each takes one link" });
+	}
+
+	namespace
+	{
+		std::vector<PinInfo> NumberedInputs(int count, const std::string& label)
+		{
+			std::vector<PinInfo> pins;
+			for (int input = 1; input <= std::clamp(count, 1, NodeParallel::kMostBranches); ++input)
+				pins.push_back({ static_cast<PinId>(input), label + " " + std::to_string(input) });
+			return pins;
+		}
+
+		std::vector<std::string> InputsProblems(int count)
+		{
+			if (count < 1 || count > NodeParallel::kMostBranches)
+				return { "1 to 8 inputs" };
+			return {};
+		}
+	}
+
+	std::vector<PinInfo> NodeJoin::InputPins() const
+	{
+		return NumberedInputs(Number("waysIn", 2), "Branch");
+	}
+
+	std::vector<std::string> NodeJoin::Problems() const
+	{
+		return InputsProblems(Number("waysIn", 2));
+	}
+
+	NodeMerge::NodeMerge()
+	{
+		maxVisits = NodeParallel::kMostBranches + 1;   // reached once per way in
+		AddProperty({ "waysIn", "Inputs", PropertyKind::Number, "2", {}, "How many ways come in, 1 to 8; each input takes one link" });
+	}
+
+	std::vector<PinInfo> NodeMerge::InputPins() const
+	{
+		return NumberedInputs(Number("waysIn", 2), "In");
+	}
+
+	std::vector<std::string> NodeMerge::Problems() const
+	{
+		return InputsProblems(Number("waysIn", 2));
+	}
+
+	NodeResult NodeMerge::Execute(FlowContext& context)
+	{
+		(void)context;
+		return { NodeState::Done, kPin1 };
 	}
 
 	NodeResult NodeJoin::Execute(FlowContext& context)
