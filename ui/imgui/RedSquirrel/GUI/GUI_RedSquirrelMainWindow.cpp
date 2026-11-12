@@ -1097,6 +1097,21 @@ namespace redsquirrel
 				data.repositories.push_back(std::move(repository));
 			}
 			data.repositoryId = navigator.RepositoryId();
+			// The start page's numbers and cards come from the Atlas's overview page (read once by the core; null until then)
+			// and from the focus snapshot (a copy under a lock).
+			data.overview = data.repositoryId.empty() ? nullptr : atlas.PageFor("overview:");
+			for (const RepositoryRow& row : navigator.Repositories())
+				if (row.id == data.repositoryId && row.lastIndexed.size() >= 16)
+					data.indexedAt = row.lastIndexed.substr(0, 10) + " " + row.lastIndexed.substr(11, 5);
+			if (!data.repositoryId.empty() && gitRepoId == data.repositoryId)
+			{
+				const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+				if (focus.repoRoot == data.root)
+				{
+					data.branchSha = focus.branchSha;
+					data.ownCommits = static_cast<int>(focus.commits.size());
+				}
+			}
 			// Continue: the active session, the pages its tabs show and what was opened last.
 			const WorkSession& active = sessions.Active();
 			data.resume.sessionId = active.id;
@@ -1129,6 +1144,8 @@ namespace redsquirrel
 			actions.find = [this](const std::string& name) { ShowPlace(0); atlas.Open("find", name); };   // every match, to pick from
 			actions.openRepository = [this](const std::string& id) { navigator.Open(id); ShowPlace(0); };
 			actions.openKey = [this](const std::string& key) { OpenKey(key); };
+			actions.openAtlas = [this] { ShowPlace(0); };
+			actions.drawLayers = [this](const RedSquirrelTheme& theme, const AtlasPage& page) { return atlas.DrawLayersFor(theme, page); };
 			actions.addRepository = [this] { navigator.AskForRepository(); };
 			actions.resumeSession = [this](const std::string& id) { if (id != sessions.Active().id) sessions.Activate(id); ShowPlace(0); };
 			actions.run = [this](const std::string& id, const Json& arguments) { return RunUiAction(id, arguments).ok; };

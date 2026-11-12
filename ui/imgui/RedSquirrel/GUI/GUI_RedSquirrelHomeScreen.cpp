@@ -25,18 +25,6 @@ namespace redsquirrel
 {
 	namespace
 	{
-		const char* Greeting()
-		{
-			const std::time_t now = std::time(nullptr);
-			std::tm local{};
-#ifdef _WIN32
-			localtime_s(&local, &now);
-#else
-			localtime_r(&now, &local);
-#endif
-			return (local.tm_hour < 5 ? "Working late" : local.tm_hour < 12 ? "Good morning" : local.tm_hour < 18 ? "Good afternoon" : "Good evening");
-		}
-
 		std::string Fit(const std::string& text, float room)
 		{
 			return Utf8Fit(text, room, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
@@ -69,6 +57,30 @@ namespace redsquirrel
 		{
 			return (key.rfind("file:", 0) == 0 ? ICON_FA_FILE_CODE : key.rfind("symbol:", 0) == 0 ? ICON_FA_CUBE : key.rfind("module:", 0) == 0 ? ICON_FA_FOLDER
 				: key.rfind("chat:", 0) == 0 ? ICON_FA_COMMENTS : key.rfind("review:", 0) == 0 ? ICON_FA_CODE_PULL_REQUEST : ICON_FA_BOOK_OPEN);
+		}
+
+		// Grey bars where a card's data is still being read: the card never shows half-filled text.
+		void Skeleton(const RedSquirrelTheme& theme, int bars)
+		{
+			static const float fractions[] = { 0.9f, 0.65f, 0.8f, 0.5f, 0.7f };
+			const float width = ImGui::GetContentRegionAvail().x;
+			const float barHeight = ImGui::GetTextLineHeight() * 0.6f;
+			const Rgba grey = Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.12f);
+			for (int bar = 0; bar < bars; ++bar)
+			{
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + width * fractions[bar % 5], at.y + barHeight), ToU32(grey), barHeight * 0.5f);
+				ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f)));
+			}
+		}
+
+		int SumFiles(const AtlasPage& page, bool testsOnly)
+		{
+			int total = 0;
+			for (const AtlasModuleTile& tile : page.moduleMap)
+				if (!testsOnly || tile.role == "tests")
+					total += tile.files;
+			return total;
 		}
 
 		// A row of a card that opens something: an icon, the words and a muted detail at the right.
@@ -442,6 +454,176 @@ namespace redsquirrel
 		EndSectionCard();
 	}
 
+	void GUI_RedSquirrelHomeScreen::DrawHeader(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
+	{
+		const auto current = std::find_if(data.repositories.begin(), data.repositories.end(), [](const HomeRepository& repository) { return repository.current; });
+		const std::string name = current == data.repositories.end() ? std::string("RedSquirrel") : current->name;
+		std::string line;
+		const auto add = [&line](const std::string& part)
+		{
+			line += (line.empty() ? std::string() : std::string(" \xC2\xB7 ")) + part;
+		};
+		if (!data.indexedAt.empty())
+			add("indexed " + data.indexedAt);
+		if (current != data.repositories.end() && !current->branch.empty())
+			add("branch " + current->branch + (data.branchSha.empty() ? std::string() : " @ " + data.branchSha));
+		if (line.empty())
+			line = "Open a repository to index it on this PC.";
+
+		const float badge = theme.metrics.Scaled(40.0f);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const Rgba& accent = theme.Get(Token::Accent);
+		ImDrawList* draw = ImGui::GetWindowDrawList();
+		draw->AddCircleFilled(ImVec2(origin.x + badge * 0.5f, origin.y + badge * 0.5f), badge * 0.5f, ToU32(Mix(theme.Get(Token::Surface0), accent, 0.18f)));
+		const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_FOLDER_OPEN);
+		draw->AddText(ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(accent), ICON_FA_FOLDER_OPEN);
+		ImGui::SetCursorScreenPos(ImVec2(origin.x + badge + theme.metrics.Space(3), origin.y - theme.metrics.Scaled(2.0f)));
+		ImGui::BeginGroup();
+		TitleText(theme, name.c_str());
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", line.c_str());
+		ImGui::EndGroup();
+		const float bottom = (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge);
+
+		// Search and the primary Open Atlas at the right of the row.
+		const float framePad = ImGui::GetStyle().FramePadding.x * 2.0f;
+		const float openWidth = ImGui::CalcTextSize(ICON_FA_DIAGRAM_PROJECT "  Open Atlas").x + framePad;
+		const float searchWidth = ImGui::CalcTextSize(ICON_FA_MAGNIFYING_GLASS "  Search").x + framePad;
+		const float spacing = ImGui::GetStyle().ItemSpacing.x;
+		ImGui::SetCursorScreenPos(ImVec2(origin.x + (std::max)(badge, width - openWidth - searchWidth - spacing), origin.y + (badge - ImGui::GetFrameHeight()) * 0.5f));
+		if (SecondaryButton(theme, ICON_FA_MAGNIFYING_GLASS "  Search##homeSearch"))
+			focusFind = true;
+		ImGui::SameLine();
+		if (PrimaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open Atlas##homeOpenAtlas") && actions.openAtlas)
+			actions.openAtlas();
+		ImGui::SetCursorScreenPos(ImVec2(origin.x, bottom + theme.metrics.Space(3)));
+	}
+
+	// Four tiles: Files, Symbols, Tests (from the overview) and Your work (the open branch's own commits).
+	void GUI_RedSquirrelHomeScreen::DrawStatTiles(const RedSquirrelTheme& theme, const HomeData& data, float width)
+	{
+		struct Tile { const char* label; std::string value; std::string note; bool ready; };
+		const bool overviewReady = data.overview != nullptr;
+		const std::vector<Tile> tiles = {
+			{ "Files", overviewReady ? std::to_string(SumFiles(*data.overview, false)) : std::string(), "with code", overviewReady },
+			{ "Symbols", overviewReady ? std::to_string([&] { int total = 0; for (const AtlasModuleTile& tile : data.overview->moduleMap) total += tile.classes; return total; }()) : std::string(),
+				"classes", overviewReady },
+			{ "Tests", overviewReady ? std::to_string(SumFiles(*data.overview, true)) : std::string(), "files in test parts", overviewReady },
+			{ "Your work", data.ownCommits >= 0 ? std::to_string(data.ownCommits) : std::string(), "commits on this branch", data.ownCommits >= 0 },
+		};
+		const float gap = theme.metrics.Scaled(12.0f);
+		const float tileWidth = std::floor((width - gap * 3.0f) / 4.0f);
+		const float pad = theme.metrics.Scaled(12.0f);
+		const float height = pad * 2.0f + ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(18.0f);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImDrawList* draw = ImGui::GetWindowDrawList();
+		const Rgba grey = Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.12f);
+		for (std::size_t index = 0; index < tiles.size(); ++index)
+		{
+			const Tile& tile = tiles[index];
+			const ImVec2 min(origin.x + (tileWidth + gap) * static_cast<float>(index), origin.y);
+			const ImVec2 max(min.x + tileWidth, min.y + height);
+			draw->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(8.0f));
+			draw->AddRect(min, max, ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(8.0f));
+			draw->AddText(ImVec2(min.x + pad, min.y + pad), ToU32(theme.Get(Token::TextMuted)), tile.label);
+			const float valueY = min.y + pad + ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f);
+			if (!tile.ready)
+			{
+				const float barHeight = ImGui::GetTextLineHeight() * 0.9f;
+				draw->AddRectFilled(ImVec2(min.x + pad, valueY + 2.0f), ImVec2(min.x + pad + tileWidth * 0.4f, valueY + 2.0f + barHeight), ToU32(grey), barHeight * 0.5f);
+				continue;
+			}
+			ImGui::SetCursorScreenPos(ImVec2(min.x + pad, valueY));
+			TitleText(theme, tile.value.c_str());
+			draw->AddText(ImVec2(min.x + pad, max.y - pad - ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)), Fit(tile.note, tileWidth - pad * 2.0f).c_str());
+		}
+		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + height));
+		ImGui::Dummy(ImVec2(width, theme.metrics.Space(3)));
+	}
+
+	// The Atlas's own dependency picture, drawn by the Atlas; a click on a module opens its page there.
+	void GUI_RedSquirrelHomeScreen::DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
+	{
+		if (BeginSectionCard(theme, "##homeConnectCard", "How the parts connect"))
+		{
+			if (data.overview == nullptr)
+				Skeleton(theme, 5);
+			else if (data.overview->layers.empty() || !actions.drawLayers)
+				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No dependency picture yet: it appears once the index has read the includes.");
+			else if (actions.drawLayers(theme, *data.overview) && actions.openAtlas)
+				actions.openAtlas();
+		}
+		EndSectionCard();
+	}
+
+	void GUI_RedSquirrelHomeScreen::DrawRecentAndHotspots(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
+	{
+		if (BeginSectionCard(theme, "##homeRecentCard", "Recently changed"))
+		{
+			if (data.overview == nullptr)
+			{
+				Skeleton(theme, 4);
+				GroupSeparator(theme);
+				SectionLabel(theme, "Hotspots");
+				Skeleton(theme, 4);
+			}
+			else
+			{
+				const AtlasHistory& history = data.overview->history;
+				if (history.recent.empty())
+					EmptyState(theme, ICON_FA_CODE_COMMIT, "No git history here.");
+				for (std::size_t index = 0; index < history.recent.size() && index < 4; ++index)
+				{
+					const AtlasCommit& commit = history.recent[index];
+					std::string firstFile;
+					for (const std::string& file : commit.files)
+						if (file.find('.') != std::string::npos)
+						{
+							firstFile = file;
+							break;
+						}
+					if (OpenRow(theme, "homeCommit" + std::to_string(index), ICON_FA_CODE_COMMIT, commit.subject, commit.when) && !firstFile.empty() && actions.openKey)
+						actions.openKey("file:" + firstFile);
+				}
+				GroupSeparator(theme);
+				SectionLabel(theme, "Hotspots");
+				int shown = 0;
+				for (const auto& [path, changes] : history.hotFiles)
+				{
+					if (path.find('.') == std::string::npos || changes < 2)
+						continue;
+					if (shown >= 4)
+						break;
+					const std::string fileName = path.find_last_of('/') == std::string::npos ? path : path.substr(path.find_last_of('/') + 1);
+					if (OpenRow(theme, "homeHot" + std::to_string(shown), ICON_FA_FIRE, fileName, std::to_string(changes) + " changes") && actions.openKey)
+						actions.openKey("file:" + path);
+					++shown;
+				}
+				if (shown == 0)
+					TextDisabledWrapped(history.commits == 0 ? "No git history here, so nothing to weigh." : "No file changed often lately.");
+			}
+		}
+		EndSectionCard();
+	}
+
+	void GUI_RedSquirrelHomeScreen::DrawMainParts(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
+	{
+		if (BeginSectionCard(theme, "##homePartsCard", "Main parts"))
+		{
+			if (data.overview == nullptr)
+				Skeleton(theme, 5);
+			else if (data.overview->sections.empty() || data.overview->sections.front().rows.empty())
+				EmptyState(theme, ICON_FA_CUBES, "No parts yet: they come from the index.");
+			else
+			{
+				const std::vector<AtlasRow>& rows = data.overview->sections.front().rows;
+				for (std::size_t index = 0; index < rows.size() && index < 8; ++index)
+					if (OpenRow(theme, "homePart" + std::to_string(index), ICON_FA_FOLDER, rows[index].label, rows[index].meta) && actions.openKey)
+						actions.openKey("module:" + rows[index].name);
+			}
+		}
+		EndSectionCard();
+	}
+
 	void GUI_RedSquirrelHomeScreen::Draw(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, bool* open)
 	{
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings
@@ -467,24 +649,15 @@ namespace redsquirrel
 		const float gap = theme.metrics.Scaled(16.0f);
 		const float third = (width - gap * 2.0f) / 3.0f;
 
-		// The head: where you are, then the quick actions and the jump bar.
-		const auto current = std::find_if(data.repositories.begin(), data.repositories.end(), [](const HomeRepository& repository) { return repository.current; });
-		const std::string where = current == data.repositories.end() ? std::string("RedSquirrel")
-			: (current->name + (current->branch.empty() ? std::string() : " \xC2\xB7 " + current->branch));
-		PageHeader(theme, ICON_FA_HOUSE, where.c_str(), (std::string(Greeting()) + ". Where you left off, what came in and what is waiting for you.").c_str());
-		if (SecondaryButton(theme, ICON_FA_MAGNIFYING_GLASS "  Search##homeSearch"))
-			focusFind = true;
-		ImGui::SameLine();
-		if (PrimaryButton(theme, ICON_FA_COMMENTS "  Ask a question##homeAsk"))
-			quickNote = actions.run && actions.run("place.open", { { "place", "ask" } }) ? std::string() : "Ask is not available here.";
-		ImGui::SameLine();
-		if (SecondaryButton(theme, ICON_FA_CODE_BRANCH "  Update branch##homeUpdate"))
-			quickNote = actions.run && actions.run("place.open", { { "place", "git" } }) ? std::string()
-				: "Update branch opens the Git place, which is not in this build yet.";
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Fetch and bring the branch up to date in the Git place");
-		if (!quickNote.empty())
-			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", quickNote.c_str());
+		// The head: the repository, then the stat tiles and the two cards of the start page.
+		DrawHeader(theme, data, actions, width);
+		DrawStatTiles(theme, data, width);
+		BeginCardColumns(theme, "##homeOverview");
+		NextCardCell();
+		DrawConnections(theme, data, actions);
+		NextCardCell();
+		DrawRecentAndHotspots(theme, data, actions);
+		EndCardColumns();
 
 		// The jump bar: a class, function or file name opens in the Atlas.
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
@@ -519,6 +692,7 @@ namespace redsquirrel
 		if (ImGui::BeginTable("##homeCols", 3, ImGuiTableFlags_SizingStretchSame))
 		{
 			ImGui::TableNextColumn();
+			DrawMainParts(theme, data, actions);
 			DrawContinue(theme, data, actions, third);
 			ImGui::TableNextColumn();
 			DrawChanges(theme, data, actions, third);

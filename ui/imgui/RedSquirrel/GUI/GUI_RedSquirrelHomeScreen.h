@@ -11,6 +11,7 @@
 
 #include "GUI_RedSquirrelFlowLibrary.h"
 #include "GUI_RedSquirrelUiCall.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelTheme.h"
 #include "RedSquirrelWorkState.h"
@@ -69,6 +70,11 @@ namespace redsquirrel
 		HomeChecks checks;
 		std::vector<FlowCardInfo> recentFlows;
 		std::vector<FlowCardInfo> suggestedFlows;
+		// The repository's overview page from the Atlas, valid for this frame; null while it is read (cards show skeletons).
+		const AtlasPage* overview = nullptr;
+		std::string branchSha;       // short sha of the open branch's tip; empty when unknown
+		std::string indexedAt;       // "2026-11-11 09:30"; empty when never
+		int ownCommits = -1;         // commits on the open branch beyond its base; below 0 while unknown
 	};
 
 	struct HomeActions
@@ -78,6 +84,8 @@ namespace redsquirrel
 		std::function<void()> addRepository;                     // Open a folder
 		std::function<void(const std::string&)> openKey;         // a page key or a recent item's key
 		std::function<void(const std::string&)> resumeSession;   // by id: the session active, its tabs in Code
+		std::function<bool(const RedSquirrelTheme&, const AtlasPage&)> drawLayers;   // the Atlas's dependency picture; true when a module opened
+		std::function<void()> openAtlas;                         // the Atlas place
 		UiCall run;                                              // the rest go through the registered ui actions
 	};
 
@@ -107,6 +115,11 @@ namespace redsquirrel
 		int ChangedCommits() const { return changes && changes->error.empty() && !changes->firstVisit ? static_cast<int>(changes->commits.size()) : -1; }
 
 	private:
+		void DrawHeader(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawStatTiles(const RedSquirrelTheme& theme, const HomeData& data, float width);
+		void DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
+		void DrawRecentAndHotspots(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
+		void DrawMainParts(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
 		void DrawRepositories(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
 		void DrawContinue(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
 		void DrawChanges(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
