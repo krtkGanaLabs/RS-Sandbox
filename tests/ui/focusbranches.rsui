@@ -24,6 +24,7 @@ screenshot "03-follows"
 # Clearing the focus goes back to the repository.
 click "Clear focus"
 expect no text "Focus: bugfix/1174-empty"
+click "Tests"
 click "Git"
 click "Branches"
 click "story/1031-old"
