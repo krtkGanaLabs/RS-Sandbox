@@ -1163,6 +1163,23 @@ namespace redsquirrel
 			prRunning = false;   // cancelled while queued: the job never ran
 		if (prRulesWatch.Changed(root) && !PrCheckRunning())
 			ReloadRules();   // only when a rules file changed
+		// The header sits on top of the page across the full width; the columns (base and rules, result) follow below it.
+		if (prShown == nullptr)
+			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, "PR & commit", "The team's pull request rules on a range of commits: commit subjects, a linked work item, tests next to source changes, "
+				"the branch name and what the diff must not add. From git only: nothing is fetched and nothing leaves this PC.");
+		else if (!prShown->error.empty())
+			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, "PR & commit", "The team's pull request rules on a range of commits.");
+		else
+		{
+			const StaticRun& shownRun = prShown->run;
+			int shownErrors = 0;
+			for (const StaticFinding& finding : shownRun.findings)
+				shownErrors += FindingSeverity(finding) == "error" ? 1 : 0;
+			char summary[256];
+			std::snprintf(summary, sizeof(summary), "%s \xC2\xB7 %d commits \xC2\xB7 %d rules \xC2\xB7 %zu findings \xC2\xB7 %d errors", shownRun.started.c_str(), prShown->commits,
+				static_cast<int>(shownRun.checks.size()), shownRun.findings.size(), shownErrors);
+			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, shownRun.scope.c_str(), summary);
+		}
 		const float sideWidth = theme.metrics.Scaled(360.0f);
 		if (ImGui::BeginChild("##prCheckSide", ImVec2(sideWidth, 0.0f)))
 		{
@@ -1179,7 +1196,7 @@ namespace redsquirrel
 			for (const BaseCandidate& candidate : prBases)
 				if (candidate.name == prBase)
 					preview = label(candidate);
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(84.0f));
+			ImGui::SetNextItemWidth(-1.0f);
 			if (ImGui::BeginCombo("##prBase", preview.c_str()))
 			{
 				for (const BaseCandidate& candidate : prBases)
@@ -1193,14 +1210,14 @@ namespace redsquirrel
 					ImGui::TextDisabled("No upstream, origin/HEAD, main, master or develop here.");
 				ImGui::EndCombo();
 			}
-			ImGui::SameLine();
 			if (SecondaryButton(theme, ICON_FA_ROTATE "  Refresh##prBases"))
 				ReadPrBases();
 			if (prBases.empty())
 				TextDisabledWrapped("No main branch to compare with: type the range below, e.g. trunk..HEAD.");
 			GroupSeparator(theme);
 			SectionLabel(theme, "Range");
-			InputString("##prRange", prRange, "base..head; empty: this branch against the base above");
+			InputString("##prRange", prRange, "base..head");
+			TextDisabledWrapped("Empty: this branch against the base above.");
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			if (PrCheckRunning())
 			{
@@ -1254,8 +1271,6 @@ namespace redsquirrel
 		}
 		if (prShown == nullptr)
 		{
-			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, "PR & commit", "The team's pull request rules on a range of commits: commit subjects, a linked work item, tests next to source changes, "
-				"the branch name and what the diff must not add. From git only: nothing is fetched and nothing leaves this PC.");
 			if (!prNotice.empty())
 				TextDisabledWrapped("%s", prNotice.c_str());
 			ImGui::Dummy(ImVec2(0.0f, 1.0f));
@@ -1264,7 +1279,6 @@ namespace redsquirrel
 		}
 		if (!prShown->error.empty())
 		{
-			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, "PR & commit", "The team's pull request rules on a range of commits.");
 			InfoBanner(theme, ChipState::Bad, prShown->error.c_str());
 			ImGui::Dummy(ImVec2(0.0f, 1.0f));
 		ImGui::EndChild();
@@ -1274,12 +1288,6 @@ namespace redsquirrel
 		int errors = 0;
 		for (const StaticFinding& finding : run.findings)
 			errors += FindingSeverity(finding) == "error" ? 1 : 0;
-		{
-			char summary[256];
-			std::snprintf(summary, sizeof(summary), "%s \xC2\xB7 %d commits \xC2\xB7 %d rules \xC2\xB7 %zu findings \xC2\xB7 %d errors", run.started.c_str(), prShown->commits,
-				static_cast<int>(run.checks.size()), run.findings.size(), errors);
-			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, run.scope.c_str(), summary);
-		}
 		BeginSectionCard(theme, "##prExportCard", "Export");
 		const std::pair<const char*, const char*> formats[] = { { "Markdown##prExportMd", "md" }, { "SARIF##prExportSarif", "sarif" }, { "JSON##prExportJson", "json" } };
 		bool firstFormat = true;
