@@ -1225,9 +1225,12 @@ namespace redsquirrel
 				ImGui::PushID(id.c_str());
 				ImGui::TextColored(ToVec4(theme.Get(Tone(rule->severity))), ICON_FA_CIRCLE);
 				ImGui::SameLine();
+				ImGui::PushTextWrapPos(0.0f);   // a long title wraps inside the card, under its first line
 				ImGui::TextUnformatted(rule->title.c_str());
-				ImGui::SameLine();
+				ImGui::PopTextWrapPos();
+				ImGui::Indent(theme.metrics.Scaled(20.0f));
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", (rule->check.empty() ? rule->id : rule->check).c_str());
+				ImGui::Unindent(theme.metrics.Scaled(20.0f));
 				if (!rule->citation.Empty())
 				{
 					ImGui::Indent(theme.metrics.Scaled(20.0f));

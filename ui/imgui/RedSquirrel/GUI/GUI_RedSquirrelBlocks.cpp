@@ -70,7 +70,9 @@ namespace redsquirrel
 		ImGui::BeginGroup();
 		TitleText(theme, title);
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+		ImGui::PushTextWrapPos(0.0f);   // a long line wraps at the page's edge instead of running out of it
 		ImGui::TextUnformatted(oneLine);
+		ImGui::PopTextWrapPos();
 		ImGui::PopStyleColor();
 		ImGui::EndGroup();
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge) + metrics.Space(5)));

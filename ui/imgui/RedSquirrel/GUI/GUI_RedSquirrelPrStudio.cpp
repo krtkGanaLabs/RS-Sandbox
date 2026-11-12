@@ -333,8 +333,11 @@ namespace redsquirrel
 			}
 			ImGui::SameLine();
 		}
+		const char* hint = picked.empty() ? "none picked: every card" : "Export flow keeps them";
+		if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(hint).x)
+			ImGui::NewLine();   // no room beside the chips: the hint goes under them, whole
 		ImGui::AlignTextToFramePadding();
-		TextDisabledWrapped(picked.empty() ? "none picked: every card" : "Export flow keeps them");
+		TextDisabledWrapped("%s", hint);
 	}
 
 	FlowPresetLibrary* GUI_RedSquirrelPrStudio::Presets()
