@@ -349,6 +349,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelStoryCheckTests.cpp
         Tests/RedSquirrelPrContextTests.cpp
         Tests/RedSquirrelAgentContextTests.cpp
+        Tests/RedSquirrelAgentPromptTests.cpp
         Tests/RedSquirrelFlowDebugTests.cpp
         Tests/RedSquirrelFlowLoopTests.cpp
         Tests/RedSquirrelFlowEditTests.cpp

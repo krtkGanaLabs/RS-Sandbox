@@ -1,0 +1,116 @@
+# Review story/1145-axis-limits against its story
+
+Goal: Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.
+
+Repository: demo · branch story/1145-axis-limits · base master · abc1234
+Size: Small · ≈566 tokens
+
+## Answer format
+
+1. Findings, one per line: file:line · severity (high/medium/low) · problem · suggested fix.
+2. Story check: each acceptance criterion → met / not met / unclear, with file:line.
+3. Missing tests.
+4. Verdict: approve / approve with comments / changes needed.
+
+## Contents
+
+- C1 Story
+- C2 Pull request
+- C3 Files
+- C4 Commits
+- C5 Changed functions and callers
+- C6 Diff
+- C7 Tests reaching the change
+- C8 Team rules and check findings
+- C9 Your notes
+
+## C1 Story
+
+**Story 1145: Limit the axis target** · Active
+
+Description:
+
+The axis must not move beyond its limits.
+
+Acceptance criteria:
+
+- The target is clamped to the limits.
+- A move beyond the limit is refused.
+
+## C2 Pull request
+
+Title: Clamp the axis target
+Source → target: story/1145-axis-limits → master
+
+Description:
+
+(empty)
+
+## C3 Files
+
+| File | + | - | Changed functions |
+|---|---|---|---|
+| `.env` | 1 | 0 | 0 |
+| `src/Axis.cpp` | 1 | 1 | 1 |
+| `src/Zebra.cpp` | 1 | 0 | 0 |
+
+## C4 Commits
+
+- abc1234 fix(axis): clamp the target
+- def5678 test(axis): move is clamped
+
+## C5 Changed functions and callers
+
+- `src/Axis.cpp`
+  - `Axis::Move` src/Axis.cpp:1
+    - called from `Axis::Home` src/Axis.cpp:20
+    - called from `Drive::Run` src/Drive.cpp:4
+- `src/Zebra.cpp`
+
+## C6 Diff
+
+### src/Axis.cpp (+1 -1)
+
+In `Axis::Move`:
+
+```diff
+@@ -1,4 +1,5 @@ int Axis::Move(int target)
+ {
++	int limited = Clamp(target);
+-	int limited = target;
+ 	return (limited * kScale);
+ }
+```
+
+### src/Zebra.cpp (+1 -0)
+
+Outside any function:
+
+```diff
+@@ -1,1 +1,2 @@
+ a
++b
+```
+
+## C7 Tests reaching the change
+
+- `Axis_Moves`
+
+## C8 Team rules and check findings
+
+Team rules:
+
+- Every changed function has a test.
+
+Checks on the changed lines:
+
+1. `src/Axis.cpp:3` **Magic number** (warning): kScale has no name.
+
+## C9 Your notes
+
+Check the home move too.
+
+## Not included (budget)
+
+- .env (secret file left out)
+- whole changed functions, callee bodies and the tests' code [Small]
