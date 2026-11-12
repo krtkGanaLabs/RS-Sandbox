@@ -1855,7 +1855,10 @@ namespace redsquirrel
 				// Pause holds the queued work and lets running work stop at its next safe point; Resume lets it all go on.
 				TaskHub& hub = TaskHub::Instance();
 				const bool paused = hub.Paused();
-				if (ChipButton(look, paused ? ICON_FA_PLAY "  Resume background work##hubPause" : ICON_FA_PAUSE "  Pause background work##hubPause"))
+				// Pause is the warning colour, Resume the ok colour, Stop the error colour: a tinted fill, words in the colour.
+				PillStyle pauseStyle = TintedPill(look, paused ? Token::Success : Token::Warning, 0.2f);
+				pauseStyle.height = ChipHeight(look);
+				if (DrawPill(look, paused ? ICON_FA_PLAY "  Resume background work##hubPause" : ICON_FA_PAUSE "  Pause background work##hubPause", pauseStyle))
 				{
 					if (paused)
 						hub.Resume();
@@ -1866,7 +1869,9 @@ namespace redsquirrel
 					ImGui::SetTooltip(paused ? "Let the waiting work start and the paused work go on." : "Queued work waits; running work stops at its next file or step.");
 				ImGui::SameLine();
 				ImGui::BeginDisabled(HubSnapshot().active.empty());
-				if (ChipButton(look, ICON_FA_STOP "  Stop all##hubStopAll"))
+				PillStyle stopAllStyle = TintedPill(look, Token::Error, 0.2f);
+				stopAllStyle.height = ChipHeight(look);
+				if (DrawPill(look, ICON_FA_STOP "  Stop all##hubStopAll", stopAllStyle))
 					hub.CancelAll();
 				ImGui::EndDisabled();
 				if (paused)
@@ -1878,71 +1883,146 @@ namespace redsquirrel
 			// Settings › Performance: how many finished items are listed.
 			const std::string history = RedSquirrelCapabilities::Setting("activity_history");
 			const int historyLength = history.empty() ? 25 : std::stoi(history);
-			int doneShown = 0;
-			for (int pass = 0; pass < 2; ++pass)
+			// Running and failed work gets one line each: icon, name, state chip, progress, stop. Finished and idle work is
+			// folded into one summary line ("3 done · 1 idle ›") that opens on a click.
+			const auto stateWord = [](MascotHead state) -> const char*
 			{
-				bool any = false;
-				for (const auto& task : tasks)
+				switch (state)
 				{
-					const bool done = task.state == MascotHead::Done;
-					if (done != (pass == 1))
-						continue;
-					if (done && doneShown++ >= historyLength)
-						continue;
-					if (!any)
+				case MascotHead::Thinking: return "Thinking";
+				case MascotHead::Reading: return "Reading";
+				case MascotHead::Working: return "Working";
+				case MascotHead::Agent: return "Agent";
+				case MascotHead::Waiting: return "Waiting";
+				case MascotHead::Done: return "Done";
+				case MascotHead::Failed: return "Failed";
+				case MascotHead::Paused: return "Paused";
+				case MascotHead::Queued: return "Queued";
+				default: return "Idle";
+				}
+			};
+			const auto stateTone = [](MascotHead state) -> Token
+			{
+				switch (state)
+				{
+				case MascotHead::Failed: return Token::Error;
+				case MascotHead::Waiting: case MascotHead::Paused: return Token::Warning;
+				case MascotHead::Done: return Token::Success;
+				case MascotHead::Plain: case MascotHead::Queued: return Token::TextMuted;
+				default: return Token::Accent;
+				}
+			};
+			const auto isFolded = [](const GUI_RedSquirrelChat::BackgroundTask& task) { return task.state == MascotHead::Done || task.state == MascotHead::Plain || task.state == MascotHead::Paused; };
+			const float rowHeight = RowHeight(look);
+			const auto drawRow = [&](const GUI_RedSquirrelChat::BackgroundTask& task)
+			{
+				ImGui::PushID(task.label.c_str());
+				ImDrawList* list = ImGui::GetWindowDrawList();
+				const ImVec2 start = ImGui::GetCursorScreenPos();
+				const float full = ImGui::GetContentRegionAvail().x;
+				const float gap = look.metrics.Scaled(8.0f);
+				list->AddRectFilled(start, ImVec2(start.x + full, start.y + rowHeight), ToU32(look.Get(task.state == MascotHead::Done ? Token::Surface0 : Token::Surface2)), look.metrics.Scaled(8.0f));
+				const float iconSize = rowHeight - look.metrics.Scaled(10.0f);
+				GUI_RedSquirrelMascot::DrawHead(list, ImVec2(start.x + gap, start.y + (rowHeight - iconSize) * 0.5f), iconSize, task.state, look, now);
+				// Right side, from the edge inwards: stop, progress, state chip; the name takes what is left.
+				const bool stoppable = static_cast<bool>(task.cancel) && task.state != MascotHead::Done;
+				PillStyle chipStyle = TintedPill(look, stateTone(task.state), 0.2f);
+				chipStyle.height = ChipHeight(look);
+				const float chipWidth = ImGui::CalcTextSize(stateWord(task.state)).x + look.metrics.Scaled(20.0f);
+				const float stopWidth = stoppable ? ChipHeight(look) + gap : 0.0f;
+				const float barWidth = task.progress >= 0.0f ? look.metrics.Scaled(56.0f) + gap : 0.0f;
+				const float labelX = start.x + gap + iconSize + gap;
+				const float labelWidth = (std::max)(look.metrics.Scaled(40.0f), start.x + full - gap - stopWidth - barWidth - chipWidth - gap - labelX);
+				ImGui::SetCursorScreenPos(ImVec2(labelX, start.y));
+				ImGui::InvisibleButton("##open", ImVec2(labelWidth, rowHeight));
+				const bool labelHovered = ImGui::IsItemHovered();
+				const bool labelClicked = ImGui::IsItemClicked();
+				const ImVec2 textAt(labelX, start.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f);
+				const ImVec4 clip(labelX, start.y, labelX + labelWidth, start.y + rowHeight);
+				list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textAt, ToU32(look.Get(Token::Text)), task.label.c_str(), nullptr, 0.0f, &clip);
+				if (labelHovered)
+				{
+					if (task.open)
+						ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+					ImGui::SetTooltip("%s", task.detail.empty() ? task.label.c_str() : (task.label + "\n" + task.detail).c_str());
+				}
+				if (labelClicked && task.open)
+				{
+					task.open();
+					activityOpen = false;
+				}
+				ImGui::SetCursorScreenPos(ImVec2(labelX + labelWidth + gap, start.y + (rowHeight - ChipHeight(look)) * 0.5f));
+				DrawPill(look, (std::string(stateWord(task.state)) + "##state").c_str(), chipStyle, chipWidth);
+				if (task.progress >= 0.0f)
+				{
+					ImGui::SetCursorScreenPos(ImVec2(labelX + labelWidth + gap + chipWidth + gap, start.y + (rowHeight - look.metrics.Scaled(6.0f)) * 0.5f));
+					ImGui::PushItemWidth(look.metrics.Scaled(56.0f));
+					ThinProgress(look, task.progress, "");
+					ImGui::PopItemWidth();
+				}
+				if (stoppable)
+				{
+					ImGui::SetCursorScreenPos(ImVec2(start.x + full - gap - ChipHeight(look), start.y + (rowHeight - ChipHeight(look)) * 0.5f));
+					PillStyle stopStyle = TintedPill(look, Token::Error, 0.2f);
+					stopStyle.height = ChipHeight(look);
+					if (DrawPill(look, ICON_FA_STOP "##stop", stopStyle, ChipHeight(look)))
+						task.cancel();
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Stop");
+				}
+				ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + rowHeight));
+				ImGui::Dummy(ImVec2(full, look.metrics.Scaled(4.0f)));
+				ImGui::PopID();
+			};
+			int visible = 0;
+			int foldedDone = 0;
+			int foldedIdle = 0;
+			for (const auto& task : tasks)
+			{
+				if (!isFolded(task))
+				{
+					if (visible++ == 0)
 					{
 						ImGui::Spacing();
-						ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "%s", pass == 0 ? "RUNNING" : "IDLE AND DONE");
-						any = true;
+						ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "RUNNING");
 					}
-					ImGui::PushID(task.label.c_str());
-					ImDrawList* list = ImGui::GetWindowDrawList();
-					const ImVec2 start = ImGui::GetCursorScreenPos();
-					const float full = ImGui::GetContentRegionAvail().x;
-					list->ChannelsSplit(2);
-					list->ChannelsSetCurrent(1);
-					ImGui::BeginGroup();
-					ImGui::Dummy(ImVec2(0.0f, look.metrics.Scaled(4.0f)));
-					ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
-					ImGui::PushTextWrapPos(start.x + full - look.metrics.Scaled(10.0f) - ImGui::GetWindowPos().x);
-					ImGui::TextUnformatted(task.label.c_str());
-					if (!task.detail.empty())
-						TextColoredWrapped(ToVec4(look.Get(Token::TextMuted)), "%s", task.detail.c_str());
-					ImGui::PopTextWrapPos();
-					if (task.progress >= 0.0f)
-					{
-						ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
-						ImGui::PushItemWidth(full - headSize - look.metrics.Scaled(28.0f));
-						ThinProgress(look, task.progress, "");
-						ImGui::PopItemWidth();
-					}
-					ImGui::SetCursorScreenPos(ImVec2(start.x + headSize + look.metrics.Scaled(16.0f), ImGui::GetCursorScreenPos().y));
-					if (task.open && ChipButton(look, "Open"))
-					{
-						task.open();
-						activityOpen = false;
-					}
-					if (task.cancel)
-					{
-						if (task.open)
-							ImGui::SameLine();
-						if (ChipButton(look, ICON_FA_STOP "  Stop"))
-							task.cancel();
-					}
-					ImGui::Dummy(ImVec2(full, look.metrics.Scaled(4.0f)));
-					ImGui::EndGroup();
-					const ImVec2 end(start.x + full, ImGui::GetItemRectMax().y);
-					list->ChannelsSetCurrent(0);
-					list->AddRectFilled(start, end, ToU32(look.Get(done ? Token::Surface0 : Token::Surface2)), look.metrics.Scaled(8.0f));
-					list->ChannelsMerge();
-					GUI_RedSquirrelMascot::DrawHead(list, ImVec2(start.x + look.metrics.Scaled(8.0f), start.y + look.metrics.Scaled(6.0f)), headSize, task.state, look, now);
-					ImGui::Dummy(ImVec2(0.0f, look.metrics.Scaled(2.0f)));
-					ImGui::PopID();
+					drawRow(task);
 				}
-				if (!any && pass == 0)
+				else if (task.state == MascotHead::Done)
+					++foldedDone;
+				else
+					++foldedIdle;
+			}
+			if (visible == 0)
+			{
+				ImGui::Spacing();
+				TextDisabledWrapped("Nothing running.");
+			}
+			if (foldedDone + foldedIdle > 0)
+			{
+				ImGui::Spacing();
+				ImGuiStorage* storage = ImGui::GetStateStorage();
+				const ImGuiID foldedId = ImGui::GetID("activityFolded");
+				const bool expanded = storage->GetBool(foldedId, false);
+				std::string summary;
+				if (foldedDone > 0)
+					summary += std::to_string(foldedDone) + " done";
+				if (foldedIdle > 0)
+					summary += std::string(summary.empty() ? "" : " Â· ") + std::to_string(foldedIdle) + " idle";
+				summary += expanded ? "  âº less" : "  âº";
+				if (ChipButton(look, (summary + "##foldedTasks").c_str()))
+					storage->SetBool(foldedId, !expanded);
+				if (expanded)
 				{
-					ImGui::Spacing();
-					TextDisabledWrapped("Nothing running.");
+					int doneShown = 0;
+					for (const auto& task : tasks)
+					{
+						if (!isFolded(task))
+							continue;
+						if (task.state == MascotHead::Done && doneShown++ >= historyLength)
+							continue;
+						drawRow(task);
+					}
 				}
 			}
 			{
@@ -1972,14 +2052,19 @@ namespace redsquirrel
 					}
 				}
 			}
-			ImGui::Spacing();
-			ImGui::Separator();
-			ImGui::Spacing();
-			TextDisabledWrapped("Threads, limits and priority: Settings › Performance.");
-			if (ChipButton(look, ICON_FA_GEAR "  Open Settings"))
+			// The settings entry: one gear in the bottom-right corner of the drawer.
 			{
-				settings.OpenAt(GUI_RedSquirrelSettings::kPerformanceSection);
-				activityOpen = false;
+				const float button = ImGui::GetFrameHeight();
+				const ImVec2 corner(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - look.metrics.Scaled(16.0f) - button,
+					ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - look.metrics.Scaled(14.0f) - button);
+				ImGui::SetCursorScreenPos(corner);
+				if (IconOnlyButton(ICON_FA_GEAR "##activitySettings", ImVec2(button, button)))
+				{
+					settings.OpenAt(GUI_RedSquirrelSettings::kPerformanceSection);
+					activityOpen = false;
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Threads, limits and priority: Settings âº Performance");
 			}
 		}
 		ImGui::End();
