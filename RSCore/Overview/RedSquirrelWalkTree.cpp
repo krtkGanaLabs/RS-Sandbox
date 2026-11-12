@@ -39,6 +39,9 @@ namespace redsquirrel
 		void Remove(WalkTree& tree, std::size_t index)
 		{
 			// Only leaves are ever removed (sub-folders have no children), so the indexes above shift by one.
+			// The parent forgets the leaf first, or a caller emptying a parent's children would never finish.
+			std::vector<std::size_t>& siblings = tree.nodes[tree.nodes[index].parent].children;
+			siblings.erase(std::remove(siblings.begin(), siblings.end(), index), siblings.end());
 			tree.nodes.erase(tree.nodes.begin() + static_cast<std::ptrdiff_t>(index));
 			for (WalkNode& node : tree.nodes)
 			{
