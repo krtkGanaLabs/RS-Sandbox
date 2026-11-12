@@ -19,6 +19,11 @@ namespace redsquirrel
 	// Returns true after a copy.
 	bool CopyToAgentButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheId, const std::function<Json()>& arguments, bool compact = false);
 
+	// The page header (Blocks PageHeader) with Copy to agent (Small | Large) at its right end: the pull request prompt of `branch`, with the
+	// person's notes. canCopy false draws the plain header (nothing to copy yet). cacheId names the content (see CopyToAgentButton).
+	void PageHeaderWithAgentCopy(const RedSquirrelTheme& theme, const char* icon, const char* title, const char* oneLine, bool canCopy, const std::string& cacheId, const std::string& branch,
+		const std::string& notes);
+
 	// agent.copy: asks for the context and puts it on the clipboard when it arrives. Returns the reason it cannot, else empty.
 	std::string AgentCopyStart(const Json& arguments);
 	// The last clipboard copy by the action or the button, for scripts and tests.

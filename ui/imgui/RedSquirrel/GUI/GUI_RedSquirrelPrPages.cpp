@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelReviewPanel.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -304,7 +305,9 @@ namespace redsquirrel
 			return;
 		}
 		const auto found = reviews.find(branch);
-		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a flow; its prompts wrap the packet when you copy it.").c_str());
+		const std::string agentNotes = NotesMarkdown(branch);
+		PageHeaderWithAgentCopy(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a flow; its prompts wrap the packet when you copy it.").c_str(),
+			found != reviews.end(), found != reviews.end() ? "pr|" + branch + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes)) : std::string(), branch, agentNotes);
 		if (found == reviews.end())
 		{
 			if (building == branch)

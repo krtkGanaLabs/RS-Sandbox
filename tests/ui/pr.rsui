@@ -51,5 +51,25 @@ screenshot 06-left
 click "Home"
 expect item "Try with recorded data"
 click "My PRs"
+wait 4
 screenshot "10-my-prs"
+# Copy to agent at the right end of the page header: the pull request prompt (envelope, answer format, sections), offline.
+expect item "Copy to agent"
+click "Copy to agent"
+click "Copy now"
+expect clipboard "against its story"
+expect clipboard "## Answer format"
+expect clipboard "Findings, one per line"
+expect clipboard "## C1 Story"
+expect clipboard "Not included (budget)"
+screenshot "11-my-prs-copy"
+do "agent.copy" kind=pr depth=large
+wait 3
+expect clipboard "Size: Large"
 click "Reviews"
+# The same button on the Reviews page header, for the selected branch.
+click "Branches"
+do "pr.review_branch" branch=feature/backend-timing-log
+wait 8
+expect item "Copy to agent"
+screenshot "12-reviews-copy"

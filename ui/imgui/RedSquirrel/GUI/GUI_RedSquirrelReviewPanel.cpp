@@ -523,7 +523,9 @@ namespace redsquirrel
 					added += file.value("added", 0);
 					removed += file.value("removed", 0);
 				}
-				PageHeader(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.");
+				const std::string agentNotes = NotesMarkdown(shown);
+				PageHeaderWithAgentCopy(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.", true,
+					"pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes)), shown, agentNotes);
 				TitleText(theme, shown.c_str());
 				if (const std::string story = adoViews.StoryLabel(shown, 90); !story.empty())
 					TextColoredWrapped(ToVec4(theme.Get(Token::Info)), ICON_FA_BOOKMARK "  %s", story.c_str());
@@ -553,7 +555,8 @@ namespace redsquirrel
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Copy the agent's answer, then click: it is kept as a note and opens as the Agent page.");
 				ImGui::SameLine();
-				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when, [branch = shown] { return Json{ { "kind", "pr" }, { "key", branch } }; }, true);
+				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(NotesMarkdown(shown))),
+					[branch = shown, notes = NotesMarkdown(shown)] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; }, true);
 				ImGui::SameLine();
 				const Json reportCopy = report;
 				const std::string notes = NotesMarkdown(shown);

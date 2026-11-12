@@ -1,10 +1,12 @@
 #include "GUI_RedSquirrelAgentCopy.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <set>
 #include <vector>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelWorkState.h"
@@ -23,6 +25,7 @@ namespace redsquirrel
 			std::string error;
 			std::string markdown;
 			std::string title;
+			std::string kind;   // symbol, pr, conflict, ...
 			int tokens = 0;
 			int budget = 0;
 			std::vector<std::string> notIncluded;
@@ -104,6 +107,7 @@ namespace redsquirrel
 		{
 			slot.markdown = event.text;
 			slot.title = event.payload.value("title", std::string());
+			slot.kind = event.payload.value("kind", std::string());
 			slot.tokens = event.payload.value("tokens", 0);
 			slot.budget = event.payload.value("budgetTokens", 0);
 			slot.notIncluded.clear();
@@ -219,7 +223,7 @@ namespace redsquirrel
 			ImGui::BeginDisabled(!slot.ok);
 			if (ImGui::Button(ICON_FA_COPY "  Copy now"))
 			{
-				Put(slot, "button");
+				Put(slot, slot.kind.empty() ? std::string("button") : slot.kind);   // the kind the script checks with AgentCopyLastKind
 				state.copiedAt[buttonId] = ImGui::GetTime();
 				copied = true;
 				ImGui::CloseCurrentPopup();
@@ -235,5 +239,21 @@ namespace redsquirrel
 		}
 		ImGui::PopID();
 		return copied;
+	}
+
+	// The page header with Copy to agent (Small | Large) at its right end: the pull request prompt of this branch, offline.
+	void PageHeaderWithAgentCopy(const RedSquirrelTheme& theme, const char* icon, const char* title, const char* oneLine, bool canCopy, const std::string& cacheId, const std::string& branch,
+		const std::string& notes)
+	{
+		const ImVec2 top = ImGui::GetCursorScreenPos();
+		const float available = ImGui::GetContentRegionAvail().x;
+		PageHeader(theme, icon, title, oneLine);
+		if (!canCopy)
+			return;
+		const ImVec2 after = ImGui::GetCursorScreenPos();
+		const float width = ImGui::CalcTextSize(ICON_FA_CLIPBOARD "  Copy to agent  \xE2\x89\x88 99.9K tokens").x + theme.metrics.Scaled(28.0f);
+		ImGui::SetCursorScreenPos(ImVec2(top.x + (std::max)(available - width, 0.0f), top.y));
+		CopyToAgentButton(theme, "##headerAgent", cacheId, [branch, notes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; });
+		ImGui::SetCursorScreenPos(after);
 	}
 }
