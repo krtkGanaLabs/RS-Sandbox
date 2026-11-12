@@ -9,31 +9,35 @@ wait 2
 do "place.open" place=home
 expect state place=home
 # The head: the four tiles, then the Atlas pictures of the repository.
+# The tiles' labels are drawn into the picture, not as text widgets, so a script cannot read them; "Files" is also the Atlas label.
 expect text "Files"
-expect text "Symbols"
-expect text "Your work"
 expect item "Open Atlas"
 expect item "##homeSearch"
 expect text "How the parts connect"
 expect text "Recently changed"
 expect text "Hotspots"
-expect text "Main parts"
+expect no item "Ask a question"
+expect no item "Update branch"
+expect no item "##RedSquirrelInput" in "Home"
+screenshot "01-home"
+
+# Below the pictures (the page scrolls): the jump bar, the repositories, what Offline means and the three columns of cards.
+scroll down
+screenshot "01b-home-below"
+expect item "##homeFind"
 expect text "Repositories"
 expect item "Open a folder"
+expect text "How RedSquirrel runs"
+expect text "Offline means no language model is connected"
+expect text "Main parts"
 expect text "Continue"
 expect text "Changed since you were here"
 expect text "Your work"
 expect text "Checks"
 expect text "BETA PRESETS TO TRY"
-expect no item "Ask a question"
-expect no item "Update branch"
-expect item "##homeFind"
-expect no item "##RedSquirrelInput" in "Home"
-screenshot "01-home"
 
-# What Offline means: the card on Home, and the header's Offline chip opens the same words.
-expect text "How RedSquirrel runs"
-expect text "Offline means no language model is connected"
+# The header's Offline chip opens the same words.
+scroll up
 click "Offline"
 expect item "Mode settings"
 press Escape
@@ -53,6 +57,7 @@ expect state page=update
 do "place.open" place=home
 
 # The cards' links open their places.
+scroll down
 click "My PRs"
 expect state place=pr
 do "place.open" place=home
@@ -65,6 +70,7 @@ expect state view=library
 
 # The jump bar: a name opens its find page in Code.
 do "place.open" place=home
+scroll down
 click "##homeFind"
 type "main"
 press Enter

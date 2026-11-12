@@ -7,8 +7,8 @@ click "Code"
 do "code.section" section=atlas
 expect item "##atlasFind"
 
-# Walkthrough: the main parts as steps; Next marks a step as read.
-click "Walkthrough"
+# Walkthrough (behind the Labs switch, so the action opens it): the main parts as steps; Next marks a step as read.
+do "code.section" section=walkthrough
 expect text "A first tour"
 screenshot "01-walkthrough"
 # Start from the first step, so a tour finished in an earlier run does not hide "Next step".
@@ -43,7 +43,7 @@ wait 1
 screenshot "05-code-view"
 
 # Wiki: a folder of Markdown pages as a tree, the chosen page rendered, the guidelines pinned.
-click "Wiki"
+do "code.section" section=wiki
 click "Clear"
 expect text "No wiki folder yet"
 screenshot "06-wiki-empty"
@@ -54,24 +54,18 @@ expect text "pages"
 click "Use as guidelines"
 expect item "Open guidelines"
 screenshot "07-wiki"
-click "Atlas"
+do "code.section" section=atlas
 expect item "##atlasFind"
 
-# Ask: the context panel beside the conversation, Copy as brief and Keep as, folded and opened again.
+# Ask: the "In context" panel beside the conversation, folded and opened again (its items and Copy to agent: askcontext.rsui).
 click "Ask"
+do "ask.context_panel" state=on
 click "##RedSquirrelInput"
 type "what does main call"
 press Enter
-expect text "CONTEXT FOR THIS CHAT"
+expect text "IN CONTEXT"
 wait 2
 screenshot "08-ask-context"
-click "Copy as brief"
-expect clipboard "## Question"
-expect text "Copied"
-click "Keep as"
-expect item "Context card"
-screenshot "09-keep-as"
-press Escape
 click "##askContextHide"
 expect item "##askContextShow"
 screenshot "10-ask-folded"

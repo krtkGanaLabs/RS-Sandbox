@@ -54,8 +54,16 @@ expect state shown=false
 do "code.overlay.toggle" state=on
 expect state shown=true
 
-# Ask: a chat started now belongs to the active session and lists under it, under Today.
+# Ask: a chat started now belongs to the active session and lists under it, under Today. First a Global chat, so the
+# Global group exists on a fresh profile too (it lists only when it holds a chat).
+do "session.switch" session=global
 click "Ask"
+click "New chat"
+click "##RedSquirrelInput"
+type "global note"
+press Enter
+wait 3
+do "session.switch" session=branch=feature/backend-timing-log
 click "New chat"
 click "##RedSquirrelInput"
 type "what does main call"

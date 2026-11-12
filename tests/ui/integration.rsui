@@ -13,7 +13,7 @@ expect text "Test Sets"
 click "MoveAbs X within tolerance"
 click "MoveAbs X to row.target"
 expect text "Simulated values"
-expect text "TimeProfiler mark"
+expect text "Timing mark"
 click "Step"
 screenshot "01-editor"
 
