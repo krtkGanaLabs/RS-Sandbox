@@ -30,10 +30,18 @@ click "PR"
 click "My PRs"
 expect item "Packet"
 click "Packet"
+scroll down
 expect item "Export packet (JSON)"
 click "Export packet (Markdown)"
+wait 1
+scroll down
+scroll down
 expect text "Saved"
+scroll down
 click "Export packet (JSON)"
+wait 1
+scroll down
+scroll down
 expect text "Saved"
 expect text "packet-"
 screenshot "03-packet-exported"

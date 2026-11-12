@@ -43,6 +43,7 @@ expect item "Check the commits"
 expect state page=commits
 screenshot "03-commits"
 click "Update branch"
+scroll up
 expect text "Check the repository"
 expect text "git fetch origin"
 screenshot "04-update"

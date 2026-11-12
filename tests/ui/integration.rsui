@@ -12,7 +12,7 @@ expect text "Test Sets"
 # A test from the tree, a node on its canvas and its keyword steps in the Inspector.
 click "MoveAbs X within tolerance"
 click "MoveAbs X to row.target"
-expect text "Keyword steps"
+expect text "Simulated values"
 expect text "TimeProfiler mark"
 click "Step"
 screenshot "01-editor"

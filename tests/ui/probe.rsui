@@ -1,6 +1,6 @@
 timeout 20
 wait 3
-do "place.open" home=pr
+do "place.open" place=pr
 do "pr.view" view=mine
 wait 3
 dump

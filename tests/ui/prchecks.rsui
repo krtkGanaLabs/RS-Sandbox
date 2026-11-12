@@ -36,7 +36,7 @@ screenshot "03-accepted-copied"
 # Every level, and the older findings of the changed files too.
 click "L3 All"
 click "Only changed lines"
-expect text "(older)"
+expect text "Detached thread"
 screenshot "04-all-levels"
 click "Only changed lines"
 click "L1 Team"

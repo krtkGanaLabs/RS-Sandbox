@@ -8,6 +8,7 @@ timeout 60
 wait 2
 click "Git"
 click "Update branch"
+scroll up
 expect text "Check the repository"
 expect text "nothing uncommitted"
 expect text "git fetch origin"
