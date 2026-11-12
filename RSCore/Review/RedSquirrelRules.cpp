@@ -376,6 +376,23 @@ namespace redsquirrel
 			rule.limit = DefaultLimit(check.id);
 			set.rules.push_back(rule);
 		}
+		// The pull request rules every team gets until its own rules.json says otherwise (same id: the file overrides).
+		const auto prRule = [&set](const char* id, const char* title, const char* severity, int limit)
+		{
+			Rule rule;
+			rule.id = id;
+			rule.title = title;
+			rule.kind = RuleKind::Pr;
+			rule.check = id;
+			rule.level = 1;
+			rule.severity = severity;
+			rule.limit = limit;
+			set.rules.push_back(rule);
+		};
+		prRule("commit-subject", "Commit subject follows <type>(<scope>): <summary>", "warning", 0);
+		prRule("subject-length", "Commit subject is at most 72 characters", "warning", 72);
+		prRule("work-item", "A work item is linked (#1234, AB#1234 or a story/NNNN branch)", "warning", 0);
+		prRule("tests-touched", "Changed sources come with a test change", "note", 0);
 		return set;
 	}
 

@@ -392,3 +392,39 @@ TEST(PrCheck, GitSettingsDoNotChangeWhatIsReadAndOnlyLocalBranchesAreNamed)
 	EXPECT_FALSE(notes.empty());
 	std::filesystem::remove_all(repo);
 }
+
+TEST(PrCheck, ABuiltInRuleSetChecksPullRequestsWithoutAnyRulesFile)
+{
+	const RuleSet rules = DefaultRules();
+	ASSERT_NE(rules.Find("commit-subject"), nullptr);
+	EXPECT_EQ(rules.Find("commit-subject")->kind, RuleKind::Pr);
+	EXPECT_EQ(rules.Find("tests-touched")->severity, "note");
+	PrCommit bad;
+	bad.hash = "1234567890abcdef";
+	bad.subject = "Fixed some stuff and then more stuff, with a very long subject that goes past the seventy-two character limit";
+	PrCommit good;
+	good.hash = "abcdef1234567890";
+	good.subject = "feat(a): add b";
+	good.body = "AB#1234";
+	const std::string diff = "diff --git a/src/a.cpp b/src/a.cpp\n--- a/src/a.cpp\n+++ b/src/a.cpp\n@@ -1 +1,2 @@\n int a;\n+int b;\n";
+	std::vector<std::string> notes;
+	const std::vector<StaticFinding> findings = CheckPullRequest(PrData(), { bad, good }, diff, rules, "feature/x", 3, &notes, nullptr);
+	const auto count = [&findings](const char* id) { return std::count_if(findings.begin(), findings.end(), [id](const StaticFinding& f) { return f.check == id; }); };
+	EXPECT_EQ(count("commit-subject"), 1);
+	EXPECT_EQ(count("subject-length"), 1);
+	EXPECT_EQ(count("work-item"), 0);   // the second commit names AB#1234
+	EXPECT_EQ(count("tests-touched"), 1);
+	for (const StaticFinding& finding : findings)
+		if (finding.check == "tests-touched")
+			EXPECT_EQ(finding.severity, "note");
+	good.body.clear();
+	const std::vector<StaticFinding> noItem = CheckPullRequest(PrData(), { good }, diff, rules, "feature/x", 3, nullptr, nullptr);
+	EXPECT_EQ(std::count_if(noItem.begin(), noItem.end(), [](const StaticFinding& f) { return f.check == "work-item"; }), 1);
+	const std::vector<StaticFinding> byBranch = CheckPullRequest(PrData(), { good }, diff, rules, "story/1234-gripper", 3, nullptr, nullptr);
+	EXPECT_EQ(std::count_if(byBranch.begin(), byBranch.end(), [](const StaticFinding& f) { return f.check == "work-item"; }), 0);
+	// A team rule with the same id overrides the built-in one.
+	RuleSet team = DefaultRules();
+	ApplyRulesFile(team, R"({"rules":[{"id":"subject-length","kind":"pr","level":1,"severity":"error","options":{"limit":20}}]})", RuleSource::Team);
+	EXPECT_EQ(team.Find("subject-length")->limit, 20);
+	EXPECT_EQ(team.Find("subject-length")->severity, "error");
+}
