@@ -72,6 +72,33 @@ namespace redsquirrel
 				std::swap(node->position.x, node->position.y);
 		}
 
+		// Where a new node goes: at `at`, or the nearest free place around it (right, left, below, above, then further out),
+		// so a second step added in the same place does not hide the first one and stays in view.
+		Position FreeSpot(const FlowGraph& flow, ImVec2 at)
+		{
+			const auto free = [&flow](Position spot)
+			{
+				for (const auto& node : flow.Nodes())
+					if (spot.x < node->position.x + kNodeWidth + 20.0f && spot.x + kNodeWidth + 20.0f > node->position.x
+						&& spot.y < node->position.y + NodeHeight(*node) + 16.0f && spot.y + 110.0f > node->position.y)
+						return false;
+				return true;
+			};
+			const float across = kNodeWidth + 40.0f;
+			const float down = 130.0f;
+			for (int ring = 0; ring <= 4; ++ring)
+				for (int row = -ring; row <= ring; ++row)
+					for (int column = -ring; column <= ring; ++column)
+					{
+						if ((std::max)(std::abs(row), std::abs(column)) != ring)
+							continue;
+						const Position spot{ at.x + static_cast<float>(column) * across, at.y + static_cast<float>(row) * down };
+						if (free(spot))
+							return spot;
+					}
+			return { at.x, at.y };
+		}
+
 		ImVec2 PinPoint(ImVec2 nodeCorner, size_t index, bool output)
 		{
 			return ImVec2(nodeCorner.x + (output ? kNodeWidth : 0.0f), nodeCorner.y + kHeaderHeight + (static_cast<float>(index) + 0.5f) * kPinRow);
@@ -242,6 +269,134 @@ namespace redsquirrel
 		TidySideways(*flow);
 		centerView = true;
 		centerFrames = 0;
+		ResetEdits();
+	}
+
+	void GUI_RedSquirrelFlowEditor::ResetEdits()
+	{
+		selection.clear();
+		linkSelected = movingLink = false;
+		editsPending = false;
+		canvasNote.clear();
+		if (flow)
+			undo.Reset(*flow);
+	}
+
+	void GUI_RedSquirrelFlowEditor::Note(const std::string& text)
+	{
+		canvasNote = text;
+		canvasNoteAt = ImGui::GetTime();
+	}
+
+	void GUI_RedSquirrelFlowEditor::CommitEdits()
+	{
+		if (!flow)
+			return;
+		if (editsPending)
+			dirty = true;
+		// One undo step per edit: a drag when the mouse is let go, a field when it is left.
+		if (!editsPending || ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left))
+			return;
+		editsPending = false;
+		// Fewer inputs or branches: the links of the pins that went go too, so no link is left that the canvas cannot draw.
+		for (const auto& node : flow->Nodes())
+		{
+			const std::vector<PinInfo> outputs = node->OutputPins();
+			std::erase_if(node->connections, [&](const NodeLink& link)
+				{
+					const FlowNode* target = flow->Find(link.target);
+					const std::vector<PinInfo> inputs = target != nullptr ? target->InputPins() : std::vector<PinInfo>();
+					const bool outputThere = link.outputPin == kErrorPin ? !outputs.empty()
+						: std::any_of(outputs.begin(), outputs.end(), [&](const PinInfo& pin) { return (pin.id == link.outputPin); });
+					const bool inputThere = std::any_of(inputs.begin(), inputs.end(), [&](const PinInfo& pin) { return (pin.id == link.inputPin); });
+					return (!outputThere || !inputThere);
+				});
+		}
+		undo.Commit(*flow);
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::UndoEdit()
+	{
+		if (!flow)
+			return "No flow is open";
+		CommitEdits();
+		if (!undo.Undo(*flow))
+			return "Nothing to undo";
+		std::erase_if(selection, [this](NodeId id) { return (flow->Find(id) == nullptr); });
+		if (flow->Find(selected) == nullptr)
+			selected = 0;
+		linkSelected = movingLink = false;
+		linkFrom = dragging = 0;
+		dirty = true;
+		return {};
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::RedoEdit()
+	{
+		if (!flow)
+			return "No flow is open";
+		if (!undo.Redo(*flow))
+			return "Nothing to redo";
+		std::erase_if(selection, [this](NodeId id) { return (flow->Find(id) == nullptr); });
+		if (flow->Find(selected) == nullptr)
+			selected = 0;
+		linkSelected = movingLink = false;
+		linkFrom = dragging = 0;
+		dirty = true;
+		return {};
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::DeleteSelection()
+	{
+		if (!flow)
+			return "No flow is open";
+		if (linkSelected)
+		{
+			linkSelected = false;
+			if (!RemoveLink(*flow, selectedLink))
+				return "That link is gone already";
+			editsPending = true;
+			Note("Removed the link " + NodeLabel(selectedLink.source) + " to " + NodeLabel(selectedLink.target));
+			return {};
+		}
+		std::set<NodeId> going = selection;
+		if (selected != 0)
+			going.insert(selected);
+		going.erase(kStartNodeId);
+		going.erase(kEndNodeId);
+		if (going.empty())
+			return (selected == kStartNodeId || selected == kEndNodeId ? "Start and End stay in every flow" : "Select a node or a link first");
+		const std::size_t removed = RemoveNodes(*flow, going);
+		for (const NodeId id : going)
+			breakpoints.erase(id);
+		selection.clear();
+		selected = 0;
+		editsPending = true;
+		Note(removed == 1 ? "Removed 1 node and its links" : "Removed " + std::to_string(removed) + " nodes and their links");
+		return {};
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::NodeLabel(NodeId id) const
+	{
+		const FlowNode* node = flow ? flow->Find(id) : nullptr;
+		if (node == nullptr)
+			return std::to_string(id);
+		if (!node->name.empty())
+			return node->name;
+		return (node->Type().rfind("Node", 0) == 0 ? node->Type().substr(4) : node->Type());
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::PinLabel(NodeId id, PinId pin, bool output) const
+	{
+		if (output && pin == kErrorPin)
+			return "on error";
+		const FlowNode* node = flow ? flow->Find(id) : nullptr;
+		if (node == nullptr)
+			return std::to_string(pin);
+		for (const PinInfo& info : output ? node->OutputPins() : node->InputPins())
+			if (info.id == pin)
+				return (info.label.empty() ? std::string(output ? "out" : "in") : info.label);
+		return std::to_string(pin);
 	}
 
 	void GUI_RedSquirrelFlowEditor::Save(FlowOrigin where)
@@ -342,7 +497,8 @@ namespace redsquirrel
 		TitleText(theme, flow->name.empty() ? "Untitled flow" : flow->name.c_str());
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
-		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "unsaved" : status.c_str());
+		const std::string shownStatus = dirty ? (status.empty() ? std::string("unsaved") : "unsaved · " + status) : status;
+		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", shownStatus.c_str());
 		// The panels' switches at the right of the title.
 		const char* paletteLabel = showPalette ? ICON_FA_CHECK "  Palette##togglePalette" : "Palette##togglePalette";
 		const char* inspectorLabel = showInspector ? ICON_FA_CHECK "  Inspector##toggleInspector" : "Inspector##toggleInspector";
@@ -399,9 +555,9 @@ namespace redsquirrel
 			{
 				ImGui::TextDisabled("Flow");
 				ImGui::SetNextItemWidth(-1.0f);
-				dirty |= InputString("##name", flow->name);
+				editsPending |= InputString("##name", flow->name);
 				ImGui::SetNextItemWidth(-1.0f);
-				dirty |= InputString("##description", flow->description);
+				editsPending |= InputString("##description", flow->description);
 				if (ImGui::IsItemHovered() && !flow->description.empty())
 					ImGui::SetTooltip("%s", flow->description.c_str());
 				ImGui::Separator();
@@ -409,6 +565,7 @@ namespace redsquirrel
 			}
 			ImGui::EndChild();
 		}
+		CommitEdits();
 	}
 
 	void GUI_RedSquirrelFlowEditor::NewFlow()
@@ -429,6 +586,7 @@ namespace redsquirrel
 		TidySideways(*flow);
 		centerView = true;
 		centerFrames = 0;
+		ResetEdits();
 		page = View::Editor;
 	}
 
@@ -484,10 +642,12 @@ namespace redsquirrel
 		{
 			TidySideways(*flow);
 			centerView = true;
-			dirty = true;
+			editsPending = true;
 		}
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Lay the nodes out in columns from Start to End");
+		ImGui::SameLine();
+		DrawEditButtons();
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save for me"))
 			Save(FlowOrigin::Personal);
@@ -583,58 +743,133 @@ namespace redsquirrel
 				}
 			return false;
 		};
-		const auto curve = [draw](ImVec2 from, ImVec2 to, ImU32 color)
+		// A link's curve: sideways to the right, or for a link back (a rejection going round again) a loop under the boxes,
+		// not a line across them. An on-error link leaves the card's bottom edge and goes down and round.
+		const auto controls = [](ImVec2 from, ImVec2 to, bool error, ImVec2& first, ImVec2& second)
 		{
+			if (error)
+			{
+				first = ImVec2(from.x, from.y + 60.0f);
+				second = ImVec2(to.x - 60.0f, to.y);
+				return;
+			}
 			if (to.x < from.x + 20.0f)
 			{
-				// A link back (a rejection going round again): a loop under the boxes, not a line across them.
 				const float drop = 90.0f + std::abs(to.x - from.x) * 0.15f;
-				draw->AddBezierCubic(from, ImVec2(from.x + 70.0f, from.y + drop), ImVec2(to.x - 70.0f, to.y + drop), to, color, 2.0f);
+				first = ImVec2(from.x + 70.0f, from.y + drop);
+				second = ImVec2(to.x - 70.0f, to.y + drop);
 				return;
 			}
 			const float bend = std::max(40.0f, std::abs(to.x - from.x) * 0.5f);
-			draw->AddBezierCubic(from, ImVec2(from.x + bend, from.y), ImVec2(to.x - bend, to.y), to, color, 2.0f);
+			first = ImVec2(from.x + bend, from.y);
+			second = ImVec2(to.x - bend, to.y);
 		};
+		const auto curve = [draw, &controls](ImVec2 from, ImVec2 to, ImU32 color, float thickness = 2.0f)
+		{
+			ImVec2 first;
+			ImVec2 second;
+			controls(from, to, false, first, second);
+			draw->AddBezierCubic(from, first, second, to, color, thickness);
+		};
+		const auto outputPoint = [&](const FlowNode& node, PinId pin, ImVec2& point)
+		{
+			if (pin == kErrorPin)
+			{
+				point = ErrorPinPoint(nodeCorner(node), node);
+				return HasErrorPin(node);
+			}
+			const std::vector<PinInfo> pins = node.OutputPins();
+			for (size_t index = 0; index < pins.size(); ++index)
+				if (pins[index].id == pin)
+				{
+					point = PinPoint(nodeCorner(node), index, true);
+					return true;
+				}
+			return false;
+		};
+		// Every link as drawn, so a click can find the one under the mouse.
+		struct DrawnLink
+		{
+			LinkRef link;
+			ImVec2 from, first, second, to;
+			size_t outputIndex = 0;
+		};
+		std::vector<DrawnLink> drawnLinks;
 		for (const auto& node : flow->Nodes())
 		{
-			// An on-error link: from the card's bottom edge, down and round to its target, in the error tone, so it never
-			// reads as the normal way on.
-			for (const NodeLink& link : node->connections)
-			{
-				ImVec2 to;
-				if (link.outputPin != kErrorPin || !inputPoint(link.target, link.inputPin, to))
-					continue;
-				const ImVec2 from = ErrorPinPoint(nodeCorner(*node), *node);
-				const bool taken = !view.states.empty() && StateOf(node->id) == NodeState::Error;
-				const ImU32 tone = ToU32(theme.Get(Token::Error));
-				draw->AddBezierCubic(from, ImVec2(from.x, from.y + 60.0f), ImVec2(to.x - 60.0f, to.y), to, (tone & 0x00FFFFFFu) | (taken ? 0xFF000000u : 0xB0000000u), taken ? 2.5f : 1.5f);
-				draw->AddText(ImVec2(from.x + 6.0f, from.y + 2.0f), tone, "on error");
-			}
 			const std::vector<PinInfo> outputs = node->OutputPins();
-			for (const NodeLink& link : node->connections)
+			for (const NodeLink& connection : node->connections)
+			{
+				DrawnLink drawn;
+				drawn.link = { node->id, connection.outputPin, connection.target, connection.inputPin };
+				if (movingLink && drawn.link == moving)
+					continue;   // drawn to the mouse below while it is carried
+				if (!outputPoint(*node, connection.outputPin, drawn.from) || !inputPoint(connection.target, connection.inputPin, drawn.to))
+					continue;
 				for (size_t index = 0; index < outputs.size(); ++index)
+					if (outputs[index].id == connection.outputPin)
+						drawn.outputIndex = index;
+				controls(drawn.from, drawn.to, connection.outputPin == kErrorPin, drawn.first, drawn.second);
+				drawnLinks.push_back(drawn);
+			}
+		}
+		bool linkHovered = false;
+		LinkRef hoveredLink{};
+		{
+			float nearest = 6.0f;
+			for (const DrawnLink& drawn : drawnLinks)
+			{
+				ImVec2 previous = drawn.from;
+				for (int step = 1; step <= 24; ++step)
 				{
-					ImVec2 to;
-					if (outputs[index].id == link.outputPin && inputPoint(link.target, link.inputPin, to))
+					const ImVec2 point = ImBezierCubicCalc(drawn.from, drawn.first, drawn.second, drawn.to, static_cast<float>(step) / 24.0f);
+					const ImVec2 closest = ImLineClosestPoint(previous, point, mouse);
+					const float distance = std::sqrt((closest.x - mouse.x) * (closest.x - mouse.x) + (closest.y - mouse.y) * (closest.y - mouse.y));
+					if (distance < nearest)
 					{
-						const ImVec2 from = PinPoint(nodeCorner(*node), index, true);
-						const NodeState sourceState = StateOf(node->id);
-						const bool travelled = sourceState == NodeState::Done || sourceState == NodeState::DoneAlt;
-						curve(from, to, travelled && !view.states.empty() ? StateColour(theme, sourceState) : ToU32(theme.Get(Token::TextMuted)));
-						// The last value this step handed on, small on its link.
-						const std::string last = travelled ? LastValueFrom(node->id) : std::string();
-						if (!last.empty() && index == 0 && (outputs.size() == 1 || sourceState == NodeState::Done))
-						{
-							const bool back = to.x < from.x + 20.0f;
-							const float drop = 90.0f + std::abs(to.x - from.x) * 0.15f;
-							const ImVec2 middle((from.x + to.x) * 0.5f, back ? (from.y + to.y) * 0.5f + drop * 0.75f : (from.y + to.y) * 0.5f - 12.0f);
-							const ImVec2 textSize = ImGui::CalcTextSize(last.c_str());
-							const ImVec2 min(middle.x - textSize.x * 0.5f - 3.0f, middle.y - 1.0f);
-							draw->AddRectFilled(min, ImVec2(min.x + textSize.x + 6.0f, min.y + textSize.y + 2.0f), ToU32(theme.Get(Token::Surface0)), 4.0f);
-							draw->AddText(ImVec2(min.x + 3.0f, min.y + 1.0f), ToU32(theme.Get(Token::TextSecondary)), last.c_str());
-						}
+						nearest = distance;
+						hoveredLink = drawn.link;
+						linkHovered = true;
 					}
+					previous = point;
 				}
+			}
+		}
+		for (const DrawnLink& drawn : drawnLinks)
+		{
+			const FlowNode* node = flow->Find(drawn.link.source);
+			if (node == nullptr)
+				continue;
+			const bool chosen = linkSelected && drawn.link == selectedLink;
+			const bool pointed = linkHovered && drawn.link == hoveredLink;
+			if (drawn.link.outputPin == kErrorPin)
+			{
+				const bool taken = !view.states.empty() && StateOf(node->id) == NodeState::Error;
+				const ImU32 tone = ToU32(theme.Get(chosen ? Token::Accent : Token::Error));
+				draw->AddBezierCubic(drawn.from, drawn.first, drawn.second, drawn.to, (tone & 0x00FFFFFFu) | (taken || chosen || pointed ? 0xFF000000u : 0xB0000000u),
+					chosen ? 3.5f : taken || pointed ? 2.5f : 1.5f);
+				draw->AddText(ImVec2(drawn.from.x + 6.0f, drawn.from.y + 2.0f), tone, "on error");
+				continue;
+			}
+			const NodeState sourceState = StateOf(node->id);
+			const bool travelled = sourceState == NodeState::Done || sourceState == NodeState::DoneAlt;
+			const ImU32 tone = chosen ? ToU32(theme.Get(Token::Accent)) : travelled && !view.states.empty() ? StateColour(theme, sourceState)
+				: ToU32(theme.Get(pointed ? Token::TextSecondary : Token::TextMuted));
+			draw->AddBezierCubic(drawn.from, drawn.first, drawn.second, drawn.to, tone, chosen ? 3.5f : pointed ? 3.0f : 2.0f);
+			// The last value this step handed on, small on its link.
+			const std::string last = travelled ? LastValueFrom(node->id) : std::string();
+			if (!last.empty() && drawn.outputIndex == 0 && (node->OutputPins().size() == 1 || sourceState == NodeState::Done))
+			{
+				const ImVec2 from = drawn.from;
+				const ImVec2 to = drawn.to;
+				const bool back = to.x < from.x + 20.0f;
+				const float drop = 90.0f + std::abs(to.x - from.x) * 0.15f;
+				const ImVec2 middle((from.x + to.x) * 0.5f, back ? (from.y + to.y) * 0.5f + drop * 0.75f : (from.y + to.y) * 0.5f - 12.0f);
+				const ImVec2 textSize = ImGui::CalcTextSize(last.c_str());
+				const ImVec2 min(middle.x - textSize.x * 0.5f - 3.0f, middle.y - 1.0f);
+				draw->AddRectFilled(min, ImVec2(min.x + textSize.x + 6.0f, min.y + textSize.y + 2.0f), ToU32(theme.Get(Token::Surface0)), 4.0f);
+				draw->AddText(ImVec2(min.x + 3.0f, min.y + 1.0f), ToU32(theme.Get(Token::TextSecondary)), last.c_str());
+			}
 		}
 
 		// What is under the mouse: an output pin, an input pin or a node (the topmost one).
@@ -671,42 +906,132 @@ namespace redsquirrel
 		for (const auto& node : flow->Nodes())
 			if (Near(mouse, BreakpointPoint(nodeCorner(*node)), 7.0f))
 				hoveredBreakpoint = node->id;
+		// Pins and nodes come before links: a link under a card is not what a click on the card means.
+		if (hoveredNode != 0 || hoveredInput != 0 || hoveredOutput != 0)
+			linkHovered = false;
 		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && io.KeyCtrl)
 			panning = true;   // Ctrl+drag moves the view, wherever it starts
 		else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredBreakpoint != 0)
 		{
 			ToggleBreakpoint(hoveredBreakpoint);
-			selected = hoveredBreakpoint;
+			SelectNode(hoveredBreakpoint);
 		}
 		else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 		{
-			if (hoveredOutput != 0)
+			const std::vector<LinkRef> fromOutput = hoveredOutput != 0 ? LinksFrom(*flow, hoveredOutput, hoveredOutputPin) : std::vector<LinkRef>();
+			const std::vector<LinkRef> intoInput = hoveredInput != 0 ? LinksInto(*flow, hoveredInput, hoveredInputPin) : std::vector<LinkRef>();
+			if (hoveredOutput != 0 && io.KeyShift && !fromOutput.empty())
 			{
-				linkFrom = hoveredOutput;
+				// Shift+drag from a linked output: its (last) link's start moves to the output it is dropped on.
+				moving = fromOutput.back();
+				movingLink = movingSource = true;
+			}
+			else if (hoveredOutput != 0)
+			{
+				linkFrom = hoveredOutput;   // a new link from this output
 				linkPin = hoveredOutputPin;
+			}
+			else if (hoveredInput != 0 && !intoInput.empty())
+			{
+				// A drag from a linked input picks the link's end up: dropped on another input it moves, elsewhere it goes.
+				moving = intoInput.back();
+				movingLink = true;
+				movingSource = false;
+			}
+			else if (hoveredNode != 0)
+			{
+				if (io.KeyShift)
+				{
+					// Shift+click adds a node to the selection, or takes it out.
+					if (selection.count(hoveredNode) != 0)
+						selection.erase(hoveredNode);
+					else
+						selection.insert(hoveredNode);
+					selected = selection.count(hoveredNode) != 0 ? hoveredNode : (selection.empty() ? 0 : *selection.begin());
+					linkSelected = false;
+				}
+				else if (selection.count(hoveredNode) == 0)
+					SelectNode(hoveredNode);
+				else
+					selected = hoveredNode;   // a drag of one of several selected nodes moves them all
+				dragging = hoveredNode;
+			}
+			else if (linkHovered)
+			{
+				selection.clear();
+				selected = 0;
+				selectedLink = hoveredLink;
+				linkSelected = true;
 			}
 			else
 			{
-				selected = hoveredNode;
-				dragging = hoveredNode;
+				selection.clear();
+				selected = 0;
+				linkSelected = false;
 			}
 		}
 		if (dragging != 0 && ImGui::IsMouseDown(ImGuiMouseButton_Left) && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f))
-			if (FlowNode* node = flow->Find(dragging))
-			{
-				node->position.x += io.MouseDelta.x / zoom;
-				node->position.y += io.MouseDelta.y / zoom;
-				dirty = true;
-			}
+		{
+			std::set<NodeId> moved = selection;
+			moved.insert(dragging);
+			for (const NodeId id : moved)
+				if (FlowNode* node = flow->Find(id))
+				{
+					node->position.x += io.MouseDelta.x / zoom;
+					node->position.y += io.MouseDelta.y / zoom;
+					editsPending = true;
+				}
+		}
 		if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
 		{
 			if (linkFrom != 0 && hoveredInput != 0)
 			{
-				const std::string problem = flow->Connect(linkFrom, linkPin, hoveredInput, hoveredInputPin);
-				status = problem.empty() ? std::string() : "Not linked: " + problem;
-				dirty |= problem.empty();
+				// Dropped on a Join's or a Merge's taken input, the link takes the next free one.
+				const PinId input = FreeInput(*flow, hoveredInput, hoveredInputPin);
+				const std::string problem = input == kNoPin ? "every input of " + NodeLabel(hoveredInput) + " has a link; add an input"
+					: AddLink(*flow, { linkFrom, linkPin, hoveredInput, input });
+				if (!problem.empty())
+					Note("Not linked: " + problem);
+				editsPending |= problem.empty();
+			}
+			else if (movingLink)
+			{
+				LinkRef to = moving;
+				const bool dropped = movingSource ? hoveredOutput != 0 : hoveredInput != 0;
+				if (movingSource)
+				{
+					to.source = hoveredOutput;
+					to.outputPin = hoveredOutputPin;
+				}
+				else
+				{
+					to.target = hoveredInput;
+					to.inputPin = hoveredInputPin;
+				}
+				if (!dropped)
+				{
+					// Let go of on the empty canvas: the link goes.
+					RemoveLink(*flow, moving);
+					if (linkSelected && selectedLink == moving)
+						linkSelected = false;
+					Note("Removed the link " + NodeLabel(moving.source) + " to " + NodeLabel(moving.target));
+					editsPending = true;
+				}
+				else if (!(to == moving))
+				{
+					const std::string problem = MoveLink(*flow, moving, to);
+					if (!problem.empty())
+						Note("Not moved: " + problem);
+					else
+					{
+						if (linkSelected && selectedLink == moving)
+							selectedLink = to;
+						editsPending = true;
+					}
+				}
 			}
 			linkFrom = dragging = 0;
+			movingLink = false;
 			panning = false;
 		}
 		if ((panning && ImGui::IsMouseDown(ImGuiMouseButton_Left)) || (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)))
@@ -718,7 +1043,7 @@ namespace redsquirrel
 		if (hovered && hoveredNode != 0 && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 			if (const FlowNode* node = flow->Find(hoveredNode); node != nullptr && node->Type() == "NodeSubflow" && !node->Text("flow").empty())
 			{
-				if (dirty)
+				if (dirty || editsPending)
 					status = "Save this flow first; then a double-click opens " + node->Text("flow");
 				else
 					pendingOpen = node->Text("flow");
@@ -735,14 +1060,44 @@ namespace redsquirrel
 		{
 			menuNode = hoveredNode;
 			addAt = ImVec2(mouse.x - origin.x, mouse.y - origin.y);
-			ImGui::OpenPopup(menuNode != 0 ? "##nodeMenu" : "##addMenu");
+			if (menuNode != 0)
+			{
+				if (selection.count(menuNode) == 0)
+					SelectNode(menuNode);
+				ImGui::OpenPopup("##nodeMenu");
+			}
+			else if (linkHovered)
+			{
+				menuLink = hoveredLink;
+				selection.clear();
+				selected = 0;
+				selectedLink = hoveredLink;
+				linkSelected = true;
+				ImGui::OpenPopup("##linkMenu");
+			}
+			else
+				ImGui::OpenPopup("##addMenu");
 		}
-		if (ImGui::IsWindowFocused() && selected != 0 && ImGui::IsKeyPressed(ImGuiKey_F9))
+		// Keys, while the canvas is in front and no text field takes them: F9 a breakpoint, Del deletes, Ctrl+Z / Ctrl+Y
+		// (or Ctrl+Shift+Z) undo and redo, Esc lets go of a selection.
+		const bool keysHere = (ImGui::IsWindowFocused() || hovered) && !io.WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+		if (keysHere && selected != 0 && ImGui::IsKeyPressed(ImGuiKey_F9))
 			ToggleBreakpoint(selected);
-		if (ImGui::IsWindowFocused() && selected != 0 && ImGui::IsKeyPressed(ImGuiKey_Delete) && flow->Remove(selected))
+		if (keysHere && (linkSelected || selected != 0 || !selection.empty()) && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
 		{
+			const std::string problem = DeleteSelection();
+			if (!problem.empty())
+				Note(problem);
+		}
+		if (keysHere && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+			Note(io.KeyShift ? RedoEdit() : UndoEdit());
+		if (keysHere && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))
+			Note(RedoEdit());
+		if (keysHere && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && linkFrom == 0 && !movingLink)
+		{
+			selection.clear();
 			selected = 0;
-			dirty = true;
+			linkSelected = false;
 		}
 
 		if (linkFrom != 0 && linkPin == kErrorPin)
@@ -756,6 +1111,16 @@ namespace redsquirrel
 					if (outputs[index].id == linkPin)
 						curve(PinPoint(nodeCorner(*node), index, true), mouse, ToU32(theme.Get(Token::Accent)));
 			}
+		if (movingLink)
+		{
+			// The carried link: its fixed end on its pin, the other at the mouse.
+			ImVec2 fixed;
+			const FlowNode* source = flow->Find(moving.source);
+			if (movingSource && inputPoint(moving.target, moving.inputPin, fixed))
+				curve(mouse, fixed, ToU32(theme.Get(Token::Accent)), 2.5f);
+			else if (!movingSource && source != nullptr && outputPoint(*source, moving.outputPin, fixed))
+				curve(fixed, mouse, ToU32(theme.Get(Token::Accent)), 2.5f);
+		}
 
 		const std::vector<std::string> problems = flow->Problems();
 		if (ImGui::GetTime() - capsReadAt > 2.0 && session.IsOpen())
@@ -777,7 +1142,7 @@ namespace redsquirrel
 		{
 			const ImVec2 at = nodeCorner(*node);
 			const ImVec2 end(at.x + kNodeWidth, at.y + NodeHeight(*node));
-			const bool isSelected = node->id == selected;
+			const bool isSelected = node->id == selected || selection.count(node->id) != 0;
 			// A step is a card: rounded, its kind in muted text on the right of the header, the selected one outlined in the accent.
 			const float rounding = theme.metrics.Scaled(10.0f);
 			if (node->Type() == "NodeAgent")
@@ -816,7 +1181,7 @@ namespace redsquirrel
 			// Loops (ForEach, While, Repeat) in the info tone, Parallel and its Join in the success tone with a band on the
 			// header, so where a flow fans out, comes back together or goes round reads at a glance.
 			const bool loopNode = type == "NodeForEach" || type == "NodeWhile" || type == "NodeRepeat";
-			const bool forkNode = type == "NodeParallel" || type == "NodeJoin";
+			const bool forkNode = type == "NodeParallel" || type == "NodeJoin" || type == "NodeMerge";
 			const Token edgeTone = isSelected ? Token::Accent : type == "NodeAgent" ? Token::Accent : type == "NodeApproval" ? Token::Warning
 				: type == "NodeSubflow" || loopNode ? Token::Info : forkNode ? Token::Success : Token::Border;
 			if (loopNode || forkNode)
@@ -848,7 +1213,9 @@ namespace redsquirrel
 			else if (type == "NodeParallel")
 				kind = ICON_FA_CODE_BRANCH "  Parallel · " + std::to_string(node->OutputPins().size()) + " branches";
 			else if (type == "NodeJoin")
-				kind = ICON_FA_CODE_MERGE "  Join";
+				kind = ICON_FA_CODE_MERGE "  Join · waits for " + std::to_string(node->InputPins().size());
+			else if (type == "NodeMerge")
+				kind = ICON_FA_CODE_MERGE "  Merge · " + std::to_string(node->InputPins().size()) + " ways in";
 			const std::string title = node->name.empty() ? kind : node->name;
 			// The title in the header; what kind of step it is on the line under it, so the two never run into each other.
 			DrawFittedText(draw, ImVec2(at.x + 10.0f, at.y + 5.0f), ImVec2(end.x - 6.0f, at.y + 5.0f + ImGui::GetTextLineHeight()), title, ToU32(theme.Get(Token::Text)));
@@ -1004,8 +1371,8 @@ namespace redsquirrel
 					if (FlowNode* added = flow->Add("NodeSubflow", entry.name, { addAt.x, addAt.y }))
 					{
 						added->Property("flow")->value = entry.name;
-						selected = added->id;
-						dirty = true;
+						SelectNode(added->id);
+						editsPending = true;
 					}
 				if (ImGui::IsItemHovered())
 					about = entry.description + (entry.needsModel ? "  (has a model step)" : "");
@@ -1034,26 +1401,76 @@ namespace redsquirrel
 			FlowNode* node = flow->Find(menuNode);
 			if (node != nullptr)
 			{
+				ImGui::TextDisabled("%s", NodeLabel(node->id).c_str());
 				for (const NodeLink& link : std::vector<NodeLink>(node->connections))
 				{
-					const FlowNode* target = flow->Find(link.target);
-					const std::string label = std::string(ICON_FA_LINK_SLASH "  Unlink from ") + (target && !target->name.empty() ? target->name : std::to_string(link.target));
+					const std::string label = std::string(ICON_FA_LINK_SLASH "  Unlink ") + PinLabel(node->id, link.outputPin, true) + " to " + NodeLabel(link.target)
+						+ "##unlink" + std::to_string(link.outputPin) + "_" + std::to_string(link.target) + "_" + std::to_string(link.inputPin);
 					if (ImGui::MenuItem(label.c_str()))
 					{
 						flow->Disconnect(node->id, link.outputPin, link.target, link.inputPin);
-						dirty = true;
+						editsPending = true;
 					}
 				}
+				for (const LinkRef& link : Links(*flow))
+					if (link.target == node->id)
+					{
+						const std::string label = std::string(ICON_FA_LINK_SLASH "  Unlink from ") + NodeLabel(link.source) + " (" + PinLabel(link.source, link.outputPin, true) + ")"
+							+ "##unlinkin" + std::to_string(link.source) + "_" + std::to_string(link.outputPin) + "_" + std::to_string(link.inputPin);
+						if (ImGui::MenuItem(label.c_str()))
+						{
+							RemoveLink(*flow, link);
+							editsPending = true;
+						}
+					}
 				if (ImGui::MenuItem(ICON_FA_CIRCLE "  Toggle breakpoint", "F9"))
 					ToggleBreakpoint(node->id);
-				if (ImGui::MenuItem(ICON_FA_TRASH "  Remove node", "Del", false, node->id != kStartNodeId && node->id != kEndNodeId))
+				std::set<NodeId> going = selection;
+				going.insert(node->id);
+				going.erase(kStartNodeId);
+				going.erase(kEndNodeId);
+				const std::string removeLabel = going.size() > 1 ? ICON_FA_TRASH "  Remove " + std::to_string(going.size()) + " nodes" : std::string(ICON_FA_TRASH "  Remove node");
+				if (ImGui::MenuItem(removeLabel.c_str(), "Del", false, !going.empty()))
 				{
-					flow->Remove(menuNode);
-					selected = 0;
-					dirty = true;
+					selection = going;
+					selected = node->id;
+					linkSelected = false;
+					const std::string problem = DeleteSelection();
+					if (!problem.empty())
+						Note(problem);
 				}
 			}
 			ImGui::EndPopup();
+		}
+		if (ImGui::BeginPopup("##linkMenu"))
+		{
+			ImGui::TextDisabled("%s", (NodeLabel(menuLink.source) + " (" + PinLabel(menuLink.source, menuLink.outputPin, true) + ") to " + NodeLabel(menuLink.target)
+				+ " (" + PinLabel(menuLink.target, menuLink.inputPin, false) + ")").c_str());
+			if (ImGui::MenuItem(ICON_FA_TRASH "  Remove link", "Del"))
+			{
+				selectedLink = menuLink;
+				linkSelected = true;
+				const std::string problem = DeleteSelection();
+				if (!problem.empty())
+					Note(problem);
+			}
+			ImGui::EndPopup();
+		}
+		// What an edit said (a refused link and why, a removed one), for a few seconds at the canvas's top.
+		if (!canvasNote.empty() && ImGui::GetTime() - canvasNoteAt < 5.0)
+		{
+			const ImVec2 textSize = ImGui::CalcTextSize(canvasNote.c_str());
+			const ImVec2 min(corner.x + 10.0f, corner.y + 10.0f);
+			ImDrawList* front = ImGui::GetWindowDrawList();
+			const bool refused = canvasNote.rfind("Not ", 0) == 0 || canvasNote.rfind("Nothing", 0) == 0 || canvasNote.find("first") != std::string::npos
+				|| canvasNote.find("stay") != std::string::npos;
+			front->AddRectFilled(min, ImVec2(min.x + textSize.x + 20.0f, min.y + textSize.y + 10.0f), ToU32(theme.Get(Token::Surface2)), 6.0f);
+			front->AddRect(min, ImVec2(min.x + textSize.x + 20.0f, min.y + textSize.y + 10.0f), ToU32(theme.Get(refused ? Token::Warning : Token::Border)), 6.0f);
+			// As a text item, so the UI scripts and the screen state find it.
+			ImGui::SetCursorScreenPos(ImVec2(min.x + 10.0f, min.y + 5.0f));
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(refused ? Token::Warning : Token::Text)));
+			ImGui::TextUnformatted(canvasNote.c_str());
+			ImGui::PopStyleColor();
 		}
 		if (!problems.empty())
 		{
@@ -1099,17 +1516,18 @@ namespace redsquirrel
 				}
 				const std::string group_ = group.path;
 				const char* icon = type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
-					: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" ? ICON_FA_CODE_BRANCH
+					: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" || type.type == "NodeParallel" ? ICON_FA_CODE_BRANCH
+					: type.type == "NodeJoin" || type.type == "NodeMerge" ? ICON_FA_CODE_MERGE
 					: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : type.type == "NodeCommand" ? ICON_FA_TERMINAL
 					: group_ == "Test" ? ICON_FA_FLASK : group_ == "APACE" ? ICON_FA_MICROCHIP : group_ == "Human" ? ICON_FA_USER_CHECK
 					: group_ == "PR" ? ICON_FA_CODE_PULL_REQUEST
 					: group_ == "AI" ? ICON_FA_ROBOT : group_ == "Loop" ? ICON_FA_ROTATE : group_ == "Logic" ? ICON_FA_CODE_BRANCH : ICON_FA_PEN;
 				const std::string label = std::string(icon) + "  " + type.path.substr(type.path.rfind('/') + 1);
 				if (ImGui::Selectable(label.c_str()))
-					if (FlowNode* added = flow->Add(type.type, {}, { at.x, at.y }))
+					if (FlowNode* added = flow->Add(type.type, {}, FreeSpot(*flow, at)))
 					{
-						selected = added->id;
-						dirty = true;
+						SelectNode(added->id);
+						editsPending = true;
 					}
 				if (ImGui::IsItemHovered())
 					about = type.summary;
@@ -1213,10 +1631,18 @@ namespace redsquirrel
 	void GUI_RedSquirrelFlowEditor::DrawSelected(const RedSquirrelTheme& theme)
 	{
 		FlowNode* node = flow->Find(selected);
+		if (node == nullptr && linkSelected)
+		{
+			DrawSelectedLink(theme);
+			return;
+		}
 		if (node == nullptr)
 		{
-			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Select a node to change it.");
-			ImGui::TextWrapped("Drag a node to move it, drag from a green pin to a blue one to link, right-click for more. Ctrl+drag or middle-drag to pan, the wheel or the scroll bars to scroll (Shift for sideways), Ctrl+wheel to zoom.");
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Select a node or a link to change it.");
+			ImGui::TextWrapped("Drag a node to move it (Shift+click picks more), drag from a green pin to a blue one to link. Drag a link's end off a "
+				"blue pin to move it to another one, or let go of it on the canvas to remove it (Shift+drag from a green pin moves its start). "
+				"Click a link to select it; Del removes what is selected, Ctrl+Z and Ctrl+Y undo and redo. Right-click for more. Ctrl+drag or "
+				"middle-drag to pan, the wheel or the scroll bars to scroll (Shift for sideways), Ctrl+wheel to zoom.");
 			return;
 		}
 		const std::string& type = node->Type();
@@ -1227,13 +1653,13 @@ namespace redsquirrel
 		ImGui::Separator();
 		ImGui::TextUnformatted("Name");
 		ImGui::SetNextItemWidth(-1.0f);
-		dirty |= InputString("##nodeName", node->name);
+		editsPending |= InputString("##nodeName", node->name);
 		ImGui::TextUnformatted("Times one run may pass");
 		ImGui::SetNextItemWidth(-1.0f);
 		if (ImGui::InputInt("##visits", &node->maxVisits))
 		{
 			node->maxVisits = std::clamp(node->maxVisits, 1, 50);
-			dirty = true;
+			editsPending = true;
 		}
 		// What the settings can offer instead of free text: the models, the tools and the values this flow uses.
 		std::vector<std::string> models;
@@ -1277,14 +1703,14 @@ namespace redsquirrel
 						if (ImGui::Selectable(label, property.value == value))
 						{
 							property.value = value;
-							dirty = true;
+							editsPending = true;
 						}
 					ImGui::Separator();
 					for (const std::string& name : models)
 						if (ImGui::Selectable(name.c_str(), name == property.value))
 						{
 							property.value = name;
-							dirty = true;
+							editsPending = true;
 						}
 					ImGui::EndCombo();
 				}
@@ -1308,7 +1734,7 @@ namespace redsquirrel
 							property.value = entry.name;
 							if (node->name.empty() || node->name == "Subflow")
 								node->name = entry.name;
-							dirty = true;
+							editsPending = true;
 						}
 						if (ImGui::IsItemHovered())
 							ImGui::SetTooltip("%s", entry.description.c_str());
@@ -1332,7 +1758,7 @@ namespace redsquirrel
 						if (ImGui::Selectable((name + (note.empty() ? "" : "  (" + note + ")")).c_str(), name == property.value))
 						{
 							property.value = name;
-							dirty = true;
+							editsPending = true;
 						}
 					ImGui::EndCombo();
 				}
@@ -1342,31 +1768,31 @@ namespace redsquirrel
 			if (property.key == "tools" && !tools.empty())
 			{
 				if (ImGui::BeginChild("##tools", ImVec2(-1.0f, ImGui::GetFrameHeightWithSpacing() * 6.5f), ImGuiChildFlags_Borders))
-					dirty |= TickList(property.value, tools, theme);
+					editsPending |= TickList(property.value, tools, theme);
 				ImGui::EndChild();
 				ImGui::PopID();
 				continue;
 			}
 			if (property.key == "inputs")
 			{
-				dirty |= TickList(property.value, valueRows, theme);
+				editsPending |= TickList(property.value, valueRows, theme);
 				ImGui::PopID();
 				continue;
 			}
 			if (property.key == "output" || property.key == "value" || property.key == "noteTo" || property.key == "key")
 			{
-				dirty |= ValueName("##value", property.value, values);
+				editsPending |= ValueName("##value", property.value, values);
 				ImGui::PopID();
 				continue;
 			}
 			switch (property.kind)
 			{
 			case PropertyKind::Text:
-				dirty |= InputString("##value", property.value);
+				editsPending |= InputString("##value", property.value);
 				break;
 			case PropertyKind::MultilineText:
 			case PropertyKind::List:   // one item per line
-				dirty |= InputString("##value", property.value, true, property.kind == PropertyKind::List ? 70.0f : 120.0f);
+				editsPending |= InputString("##value", property.value, true, property.kind == PropertyKind::List ? 70.0f : 120.0f);
 				break;
 			case PropertyKind::Number:
 			{
@@ -1374,7 +1800,7 @@ namespace redsquirrel
 				if (ImGui::InputInt("##value", &number))
 				{
 					property.value = std::to_string(number);
-					dirty = true;
+					editsPending = true;
 				}
 				break;
 			}
@@ -1384,7 +1810,7 @@ namespace redsquirrel
 				if (ImGui::Checkbox("##value", &on))
 				{
 					property.value = on ? "true" : "false";
-					dirty = true;
+					editsPending = true;
 				}
 				break;
 			}
@@ -1403,7 +1829,7 @@ namespace redsquirrel
 					if (SegmentedControl(theme, "##segmented", labels.data(), static_cast<int>(labels.size()), &chosen))
 					{
 						property.value = property.choices[static_cast<size_t>(chosen)];
-						dirty = true;
+						editsPending = true;
 					}
 				}
 				else if (ImGui::BeginCombo("##value", property.value.c_str()))
@@ -1412,7 +1838,7 @@ namespace redsquirrel
 						if (ImGui::Selectable(choice.c_str(), choice == property.value))
 						{
 							property.value = choice;
-							dirty = true;
+							editsPending = true;
 						}
 					ImGui::EndCombo();
 				}
@@ -1422,6 +1848,198 @@ namespace redsquirrel
 		}
 		for (const std::string& problem : node->Problems())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
+		DrawLinksOf(theme, *node);
+	}
+
+	namespace
+	{
+		// One end of a link to pick: a node and one of its pins, from every node of the flow but `skip`. A button that drops
+		// the list down, so the UI scripts can click it and each entry (a combo reports neither). `width` 0: the whole row.
+		bool PickPin(const char* id, const std::string& preview, const FlowGraph& flow, NodeId skip, bool outputs, NodeId& node, PinId& pin, float width = 0.0f)
+		{
+			bool picked = false;
+			const std::string popup = std::string(id) + "Popup";
+			if (width <= 0.0f)
+				width = ImGui::GetContentRegionAvail().x;
+			ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+			if (ImGui::Button((preview + "  " ICON_FA_CHEVRON_DOWN + id).c_str(), ImVec2(width, 0.0f)))
+				ImGui::OpenPopup(popup.c_str());
+			ImGui::PopStyleVar();
+			if (ImGui::BeginPopup(popup.c_str()))
+			{
+				for (const auto& candidate : flow.Nodes())
+				{
+					if (candidate->id == skip)
+						continue;
+					std::vector<PinInfo> pins = outputs ? candidate->OutputPins() : candidate->InputPins();
+					if (outputs && HasErrorPin(*candidate))
+						pins.push_back({ kErrorPin, "on error" });
+					const std::string kind = candidate->Type().rfind("Node", 0) == 0 ? candidate->Type().substr(4) : candidate->Type();
+					const std::string name = candidate->name.empty() ? kind : candidate->name;
+					for (const PinInfo& option : pins)
+					{
+						const std::string label = (pins.size() == 1 || option.label.empty() ? name : name + " · " + option.label)
+							+ "##pick" + std::to_string(candidate->id) + "_" + std::to_string(option.id);
+						if (ImGui::Selectable(label.c_str(), candidate->id == node && option.id == pin))
+						{
+							node = candidate->id;
+							pin = option.id;
+							picked = true;
+						}
+					}
+				}
+				ImGui::EndPopup();
+			}
+			return picked;
+		}
+	}
+
+	// The links of the selected node, by its pins: where each output goes (pick another step to move the link there),
+	// what comes into each input, a way to unlink each and to add a link.
+	void GUI_RedSquirrelFlowEditor::DrawLinksOf(const RedSquirrelTheme& theme, FlowNode& node)
+	{
+		const std::vector<PinInfo> inputs = node.InputPins();
+		std::vector<PinInfo> outputs = node.OutputPins();
+		if (HasErrorPin(node))
+			outputs.push_back({ kErrorPin, "on error" });
+		if (inputs.empty() && outputs.empty())
+			return;
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		ImGui::SeparatorText("Links");
+		std::string problem;
+		for (const PinInfo& pin : inputs)
+		{
+			const std::vector<LinkRef> into = LinksInto(*flow, node.id, pin.id);
+			ImGui::TextDisabled("%s %s", ICON_FA_ARROW_RIGHT, pin.label.empty() ? "In" : pin.label.c_str());
+			if (into.empty())
+			{
+				ImGui::SameLine();
+				ImGui::TextDisabled("nothing comes in");
+			}
+			for (const LinkRef& link : into)
+			{
+				ImGui::PushID(static_cast<int>(link.source * 1024u + link.outputPin * 8u + link.inputPin));
+				ImGui::Indent(theme.metrics.Space(3));
+				ImGui::TextUnformatted(("from " + NodeLabel(link.source) + " (" + PinLabel(link.source, link.outputPin, true) + ")").c_str());
+				ImGui::SameLine();
+				if (ImGui::SmallButton((ICON_FA_LINK_SLASH "##unlinkIn" + std::to_string(pin.id) + "_" + std::to_string(link.source)).c_str()))
+				{
+					RemoveLink(*flow, link);
+					editsPending = true;
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Remove this link");
+				ImGui::Unindent(theme.metrics.Space(3));
+				ImGui::PopID();
+			}
+		}
+		for (const PinInfo& pin : outputs)
+		{
+			ImGui::PushID(1000 + pin.id);
+			const std::vector<LinkRef> from = LinksFrom(*flow, node.id, pin.id);
+			ImGui::TextDisabled("%s %s", pin.label.empty() ? "Out" : pin.label.c_str(), ICON_FA_ARROW_RIGHT);
+			int row = 0;
+			for (const LinkRef& link : from)
+			{
+				ImGui::PushID(row);
+				ImGui::Indent(theme.metrics.Space(3));
+				NodeId target = link.target;
+				PinId input = link.inputPin;
+				const float unlinkWidth = ImGui::CalcTextSize(ICON_FA_LINK_SLASH).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().ItemSpacing.x;
+
+				const FlowNode* targetNode = flow->Find(target);
+				const std::string preview = NodeLabel(target) + (targetNode == nullptr || targetNode->InputPins().size() <= 1 ? std::string()
+					: " · " + PinLabel(target, input, false));
+				ImGui::BeginGroup();
+				const std::string rowId = std::to_string(pin.id) + "_" + std::to_string(row);
+				const bool moved = PickPin(("##moveTo" + rowId).c_str(), preview, *flow, node.id, false, target, input, ImGui::GetContentRegionAvail().x - unlinkWidth);
+				ImGui::EndGroup();
+				if (moved)
+				{
+					const std::string refused = MoveLink(*flow, link, { link.source, link.outputPin, target, input });
+					if (refused.empty())
+						editsPending = true;
+					else
+						problem = "Not moved: " + refused;
+				}
+				ImGui::SameLine();
+				if (ImGui::SmallButton((ICON_FA_LINK_SLASH "##unlinkOut" + rowId).c_str()))
+				{
+					RemoveLink(*flow, link);
+					editsPending = true;
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Remove this link");
+				ImGui::Unindent(theme.metrics.Space(3));
+				ImGui::PopID();
+				++row;
+			}
+			ImGui::Indent(theme.metrics.Space(3));
+			NodeId target = 0;
+			PinId input = kPin1;
+			if (PickPin(("##addLink" + std::to_string(pin.id)).c_str(), from.empty() ? "Link to..." : "Also link to...", *flow, node.id, false, target, input))
+			{
+				const PinId free = FreeInput(*flow, target, input);
+				const std::string refused = free == kNoPin ? "every input of " + NodeLabel(target) + " has a link; add an input"
+					: AddLink(*flow, { node.id, pin.id, target, free });
+				if (refused.empty())
+					editsPending = true;
+				else
+					problem = "Not linked: " + refused;
+			}
+			ImGui::Unindent(theme.metrics.Space(3));
+			ImGui::PopID();
+		}
+		if (!problem.empty())
+			Note(problem);
+		if (!canvasNote.empty() && ImGui::GetTime() - canvasNoteAt < 5.0 && canvasNote.rfind("Not ", 0) == 0)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", canvasNote.c_str());
+	}
+
+	// A link chosen on the canvas: its two ends, each can be moved to another pin, and a way to remove it.
+	void GUI_RedSquirrelFlowEditor::DrawSelectedLink(const RedSquirrelTheme& theme)
+	{
+		const std::vector<LinkRef> all = Links(*flow);
+		if (std::find(all.begin(), all.end(), selectedLink) == all.end())
+		{
+			linkSelected = false;
+			return;
+		}
+		TitleText(theme, "Link");
+		std::string problem;
+		ImGui::TextDisabled("From");
+		NodeId source = selectedLink.source;
+		PinId output = selectedLink.outputPin;
+		if (PickPin("##linkFrom", NodeLabel(source) + " · " + PinLabel(source, output, true), *flow, selectedLink.target, true, source, output))
+		{
+			const LinkRef to{ source, output, selectedLink.target, selectedLink.inputPin };
+			problem = MoveLink(*flow, selectedLink, to);
+			if (problem.empty())
+			{
+				selectedLink = to;
+				editsPending = true;
+			}
+		}
+		ImGui::TextDisabled("To");
+		NodeId target = selectedLink.target;
+		PinId input = selectedLink.inputPin;
+		if (PickPin("##linkTo", NodeLabel(target) + " · " + PinLabel(target, input, false), *flow, selectedLink.source, false, target, input))
+		{
+			const LinkRef to{ selectedLink.source, selectedLink.outputPin, target, input };
+			problem = MoveLink(*flow, selectedLink, to);
+			if (problem.empty())
+			{
+				selectedLink = to;
+				editsPending = true;
+			}
+		}
+		if (!problem.empty())
+			Note("Not moved: " + problem);
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		if (ChipButton(theme, ICON_FA_TRASH "  Remove link"))
+			DeleteSelection();
+		if (!canvasNote.empty() && ImGui::GetTime() - canvasNoteAt < 5.0 && canvasNote.rfind("Not ", 0) == 0)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", canvasNote.c_str());
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawRun(const RedSquirrelTheme& theme, bool runnable)
@@ -1831,11 +2449,13 @@ namespace redsquirrel
 		status.clear();
 		ResetRun();
 		breakpoints.clear();
+		ResetEdits();
 		if (!flow)
 			return;
 		TidySideways(*flow);
 		centerView = true;
 		centerFrames = 0;
+		ResetEdits();
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawEmbedded(const RedSquirrelTheme& theme, ImVec2 size)
@@ -1854,8 +2474,10 @@ namespace redsquirrel
 		{
 			TidySideways(*flow);
 			centerView = true;
-			dirty = true;
+			editsPending = true;
 		}
+		ImGui::SameLine();
+		DrawEditButtons();
 		ImGui::SameLine();
 		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "edited, saving as a draft flow" : status.c_str());
 		DrawRunBar(theme);
@@ -1863,5 +2485,36 @@ namespace redsquirrel
 		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, -ImGui::GetTextLineHeightWithSpacing()), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
 		DrawCanvas(theme);
 		ImGui::EndChild();
+		CommitEdits();
+	}
+
+	void GUI_RedSquirrelFlowEditor::DrawEditButtons()
+	{
+		ImGui::BeginDisabled(!undo.CanUndo() && !editsPending);
+		if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Undo"))
+			Note(UndoEdit());
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Undo the last edit (Ctrl+Z)");
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!undo.CanRedo());
+		if (ImGui::Button(ICON_FA_ROTATE_RIGHT "  Redo"))
+			Note(RedoEdit());
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Redo (Ctrl+Y)");
+		ImGui::SameLine();
+		const bool nodesToGo = std::any_of(selection.begin(), selection.end(), [](NodeId id) { return (id != kStartNodeId && id != kEndNodeId); })
+			|| (selected != 0 && selected != kStartNodeId && selected != kEndNodeId);
+		ImGui::BeginDisabled(!linkSelected && !nodesToGo);
+		if (ImGui::Button(ICON_FA_TRASH "  Delete"))
+		{
+			const std::string problem = DeleteSelection();
+			if (!problem.empty())
+				Note(problem);
+		}
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Delete the selected link, or the selected nodes and their links (Del)");
 	}
 }

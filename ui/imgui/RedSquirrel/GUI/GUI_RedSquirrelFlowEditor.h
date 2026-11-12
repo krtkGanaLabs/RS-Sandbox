@@ -9,6 +9,7 @@
 
 #include "imgui.h"
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelFlowEdit.h"
 #include "RedSquirrelTheme.h"
 #include "GUI_RedSquirrelFlowLibrary.h"
 
@@ -56,7 +57,18 @@ namespace redsquirrel
 		bool Dirty() const { return dirty; }
 		void ClearDirty() { dirty = false; }
 		NodeId SelectedNode() const { return selected; }
-		void SelectNode(NodeId node) { selected = node; }
+		void SelectNode(NodeId node) { selected = node; selection.clear(); if (node != 0) selection.insert(node); linkSelected = false; }
+
+		// ---- Editing (the toolbar, the Del key, Ctrl+Z / Ctrl+Y and the menus use these). Each returns why it did not, or
+		// what it did. An edit is checked first: a refused link says why on the canvas and the flow stays as it was.
+		std::string DeleteSelection();          // the selected link, else the selected nodes with their links
+		std::string UndoEdit();
+		std::string RedoEdit();
+		bool CanUndo() const { return undo.CanUndo(); }
+		bool CanRedo() const { return undo.CanRedo(); }
+		const std::set<NodeId>& Selection() const { return selection; }
+		bool LinkIsSelected() const { return linkSelected; }
+		const std::string& CanvasNote() const { return canvasNote; }
 		void DrawNodeSettings(const RedSquirrelTheme& theme) { if (flow) DrawSelected(theme); }
 
 		// ---- The run view (also the ui actions flow.run, flow.dry_run, flow.step, flow.breakpoint). Each returns why
@@ -103,7 +115,15 @@ namespace redsquirrel
 		void DrawScrollBars(const RedSquirrelTheme& theme, ImVec2 corner, ImVec2 size);
 		bool FlowBounds(ImVec2& low, ImVec2& high) const;   // the nodes' extent with their caps, false when empty
 		void DrawSelected(const RedSquirrelTheme& theme);
+		void DrawLinksOf(const RedSquirrelTheme& theme, FlowNode& node);   // the inspector's links of the selected node
+		void DrawSelectedLink(const RedSquirrelTheme& theme);
+		void DrawEditButtons();   // Undo, Redo, Delete
 		void Save(FlowOrigin where);
+		void ResetEdits();     // a flow opened: nothing to undo, nothing selected
+		void CommitEdits();    // once an edit is over (no mouse button, no field active): one undo step
+		void Note(const std::string& text);   // a short message on the canvas (a refused link, a removed one)
+		std::string NodeLabel(NodeId id) const;
+		std::string PinLabel(NodeId id, PinId pin, bool output) const;
 
 		RedSquirrelCoreSession& session;
 		GUI_RedSquirrelFlowLibrary library{ session };
@@ -151,6 +171,17 @@ namespace redsquirrel
 		std::vector<std::string> runLog;
 		std::vector<EditorRun::Card> shownCards;
 		NodeId selected = 0;
+		std::set<NodeId> selection;   // the selected nodes (Shift+click adds); `selected` is the one the inspector shows
+		bool linkSelected = false;    // a link clicked on the canvas; Del removes it
+		LinkRef selectedLink{};
+		bool movingLink = false;      // a link's end picked up from its pin: dropped on another pin it moves, elsewhere it goes
+		bool movingSource = false;    // the end on the output (Shift+drag from an output) rather than on the input
+		LinkRef moving{};
+		LinkRef menuLink{};           // the link the link menu is for
+		FlowUndo undo{ 50 };
+		bool editsPending = false;    // an edit made since the last undo step
+		std::string canvasNote;
+		double canvasNoteAt = -100.0;
 		NodeId dragging = 0;
 		NodeId linkFrom = 0;          // a link is being drawn from this node's output pin
 		PinId linkPin = kPin1;
