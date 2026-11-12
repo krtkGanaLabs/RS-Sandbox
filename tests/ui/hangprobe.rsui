@@ -1,0 +1,30 @@
+# Probe for UI freezes: walks the places that load Git branches and Azure DevOps data; read the "Slow frame" lines in redsquirrel.log.
+# Fixture: git (tests/ui/fixtures/replay_repo.sh <folder>, open <folder>/replay-demo as the repository).
+#   RedSquirrelApp.exe --script tests\ui\hangprobe.rsui --shots out\ui-shots-hangprobe
+timeout 30
+wait 2
+click "Git"
+expect state place=git
+wait 2
+click "Branches"
+expect text "origin/master"
+wait 2
+click "feature/replay-demo"
+wait 1
+click "Overview"
+wait 2
+click "Update branch"
+expect state page=update
+wait 3
+click "Branches"
+wait 2
+click "PR"
+click "Try with recorded data"
+expect text "Pull requests"
+wait 3
+click "Home"
+wait 2
+click "My PRs"
+wait 4
+click "Git"
+wait 2
