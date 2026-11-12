@@ -22,6 +22,46 @@ namespace redsquirrel
 		namespace fs = std::filesystem;
 		using namespace testbench;
 
+		// A script or app step runs a file of the repository: its path must not be absolute and must not climb out with "..".
+		bool PathStaysInside(const std::string& path)
+		{
+			if (path.empty() || path.front() == '/' || path.front() == '\\' || path.front() == '~' || (path.size() > 1 && path[1] == ':'))
+				return false;
+			std::string part;
+			for (std::size_t index = 0; index <= path.size(); ++index)
+			{
+				if (index == path.size() || path[index] == '/' || path[index] == '\\')
+				{
+					if (part == "..")
+						return false;
+					part.clear();
+				}
+				else
+					part += path[index];
+			}
+			return true;
+		}
+
+		// The first script/app path of the suite that leaves the repository, or empty.
+		std::string PathOutsideRepository(const TestSuite& suite)
+		{
+			const auto check = [](const std::vector<Step>& steps) -> std::string
+			{
+				for (const Step& step : steps)
+					if ((step.kind == StepKind::Script || step.kind == StepKind::App) && !PathStaysInside(step.text))
+						return step.text;
+				return {};
+			};
+			for (const std::vector<Step>* steps : { &suite.setup, &suite.teardown, &suite.onFailure })
+				if (const std::string found = check(*steps); !found.empty())
+					return found;
+			for (const TestCase& test : suite.tests)
+				for (const std::vector<Step>* steps : { &test.steps, &test.onFailure })
+					if (const std::string found = check(*steps); !found.empty())
+						return found;
+			return {};
+		}
+
 		struct FoundSuite
 		{
 			TestSuite suite;
@@ -210,6 +250,8 @@ namespace redsquirrel
 						why += (why.empty() ? "" : "; ") + problem;
 					return CommandResult::Failed("Not a valid suite: " + why);
 				}
+				if (const std::string outside = PathOutsideRepository(*suite); !outside.empty())
+					return CommandResult::Failed("Not saved: the script path \"" + outside + "\" is absolute or leaves the repository with \"..\"; use a path inside the repository");
 				if (!SaveDraft(sources, name, text))
 					return CommandResult::Failed("Could not write the suite");
 				const std::string flowFile = WriteFlow(sources, name, Json::parse(text, nullptr, false));

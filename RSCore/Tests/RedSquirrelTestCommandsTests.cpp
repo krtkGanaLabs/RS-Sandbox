@@ -77,6 +77,24 @@ TEST_F(TestCommandsTest, AnImportedSuiteIsADraftUntilAPersonApprovesItThenItRuns
 	EXPECT_EQ(registry->Run("test_list", Json::object(), agent).data[0]["trust"], "changed");
 }
 
+TEST_F(TestCommandsTest, ImportRefusesScriptPathsThatLeaveTheRepositoryBeforeAnyApproval)
+{
+	const CommandCaller agent{ "mcp", CommandTier::Change, {}, {} };
+	const auto suiteWith = [](const std::string& step)
+	{
+		return std::string("{ \"format\": \"rs-testsuite/1\", \"name\": \"s\", \"tests\": [ { \"name\": \"t\", \"steps\": [ ") + step + " ] } ] }";
+	};
+	for (const char* bad : { "../../outside.ps1", "..\\\\outside.ps1", "a/../../b.ps1", "/etc/x.ps1", "C:/x/y.ps1", "\\\\server\\share\\x.ps1" })
+	{
+		const CommandResult refused = registry->Run("test_import", { { "name", "escape" }, { "suite", suiteWith(std::string("{ \"do\": \"script\", \"path\": \"") + bad + "\" }") } }, agent);
+		EXPECT_NE(refused.error.find("leaves the repository"), std::string::npos) << bad << ": " << refused.error;
+	}
+	EXPECT_NE(registry->Run("test_import", { { "name", "escape" }, { "suite", suiteWith("{ \"do\": \"app\", \"path\": \"../x.rsui\" }") } }, agent).error, "");
+	EXPECT_TRUE(registry->Run("test_list", Json::object(), agent).data.empty()) << "nothing was saved";
+	EXPECT_EQ(registry->Run("test_import", { { "name", "inside" }, { "suite", suiteWith("{ \"do\": \"script\", \"path\": \"tools/setup.ps1\" }") } }, agent).error, "");
+	EXPECT_EQ(registry->Run("test_import", { { "name", "withvar" }, { "suite", suiteWith("{ \"do\": \"script\", \"path\": \"${repo}/tools/setup.ps1\" }") } }, agent).error, "");
+}
+
 TEST_F(TestCommandsTest, HostsSeeOnlyListStatisticsAndImport)
 {
 	CommandRegistry hosts(CommandScope{ "repo", folder / "repo" }, nullptr);
