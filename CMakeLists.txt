@@ -14,6 +14,11 @@ foreach(_remembered SQLITE_DIR REDSQUIRREL_THIRD_PARTY TINYXML2_FROM_HOST APACE_
         unset(${_remembered} CACHE)
     endif()
 endforeach()
+# MSVC reads sources as the ANSI code page unless told otherwise, which garbles every UTF-8 literal in the UI
+# ("Settings › Connections"). Set it here so every target below gets it, not only the ones that list it themselves.
+if(MSVC)
+    add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+endif()
 add_subdirectory(ui/imgui)
 
 # Visual Studio solutions (tools\solutions.cmd): F5 starts the app, not ALL_BUILD.
