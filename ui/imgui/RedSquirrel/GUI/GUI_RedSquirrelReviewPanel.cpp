@@ -523,6 +523,7 @@ namespace redsquirrel
 					added += file.value("added", 0);
 					removed += file.value("removed", 0);
 				}
+				PageHeader(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.");
 				TitleText(theme, shown.c_str());
 				if (const std::string story = adoViews.StoryLabel(shown, 90); !story.empty())
 					TextColoredWrapped(ToVec4(theme.Get(Token::Info)), ICON_FA_BOOKMARK "  %s", story.c_str());
