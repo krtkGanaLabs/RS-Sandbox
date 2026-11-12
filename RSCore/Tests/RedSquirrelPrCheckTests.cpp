@@ -422,6 +422,21 @@ TEST(PrCheck, ABuiltInRuleSetChecksPullRequestsWithoutAnyRulesFile)
 	EXPECT_EQ(std::count_if(noItem.begin(), noItem.end(), [](const StaticFinding& f) { return f.check == "work-item"; }), 1);
 	const std::vector<StaticFinding> byBranch = CheckPullRequest(PrData(), { good }, diff, rules, "story/1234-gripper", 3, nullptr, nullptr);
 	EXPECT_EQ(std::count_if(byBranch.begin(), byBranch.end(), [](const StaticFinding& f) { return f.check == "work-item"; }), 0);
+	const auto fires = [&](const std::string& branch, const char* id, const PrData& data)
+	{
+		const std::vector<StaticFinding> got = CheckPullRequest(data, { good }, diff, rules, branch, 3, nullptr, nullptr);
+		return std::count_if(got.begin(), got.end(), [id](const StaticFinding& f) { return f.check == id; });
+	};
+	EXPECT_EQ(fires("story/1234-gripper-retrigger", "branch-name", PrData()), 0);
+	EXPECT_EQ(fires("bugfix/77-x", "branch-name", PrData()), 0);
+	EXPECT_EQ(fires("feature/x", "branch-name", PrData()), 1);
+	EXPECT_EQ(fires("story/1234-" + std::string(60, 'a'), "branch-name", PrData()), 1);   // longer than 60
+	PrData toMain;
+	toMain.known = true;
+	toMain.targetBranch = "main";
+	EXPECT_EQ(fires("story/1-a", "target-branch", toMain), 1);
+	toMain.targetBranch = "master";
+	EXPECT_EQ(fires("story/1-a", "target-branch", toMain), 0);
 	// A team rule with the same id overrides the built-in one.
 	RuleSet team = DefaultRules();
 	ApplyRulesFile(team, R"({"rules":[{"id":"subject-length","kind":"pr","level":1,"severity":"error","options":{"limit":20}}]})", RuleSource::Team);

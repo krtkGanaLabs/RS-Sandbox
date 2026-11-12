@@ -308,7 +308,7 @@ namespace redsquirrel
 	const std::vector<std::string>& PrCheckIds()
 	{
 		static const std::vector<std::string> ids = { "commit-subject", "subject-length", "work-item", "pr-description", "tests-touched", "branch-name",
-			"diff-content" };
+			"diff-content", "target-branch" };
 		return ids;
 	}
 
@@ -391,6 +391,10 @@ namespace redsquirrel
 		};
 		prRule("commit-subject", "Commit subject follows <type>(<scope>): <summary>", "warning", 0);
 		prRule("subject-length", "Commit subject is at most 72 characters", "warning", 72);
+		prRule("branch-name", "Branch is <story|bugfix|refactor|docs>/<id>-<kebab-title>, at most 60 characters", "warning", 0);
+		set.rules.back().pattern = R"(^(?=.{1,60}$)(story|bugfix|refactor|docs)/[0-9]+-[a-z0-9-]+$)";
+		prRule("target-branch", "The pull request targets master", "warning", 0);
+		set.rules.back().pattern = "^master$";
 		prRule("work-item", "A work item is linked (#1234, AB#1234 or a story/NNNN branch)", "warning", 0);
 		prRule("tests-touched", "Changed sources come with a test change", "note", 0);
 		return set;
@@ -434,8 +438,8 @@ namespace redsquirrel
 			const std::vector<std::string>& known = PrCheckIds();
 			if (std::find(known.begin(), known.end(), check) == known.end())
 				problems.push_back("\"" + check + "\" is not a pull request check (commit-subject, subject-length, work-item, pr-description, tests-touched, "
-					"branch-name, diff-content).");
-			if (check == "branch-name" && rule.pattern.empty())
+					"branch-name, diff-content, target-branch).");
+			if ((check == "branch-name" || check == "target-branch") && rule.pattern.empty())
 				problems.push_back("The branch-name check needs a pattern.");
 			if (!rule.pattern.empty() && !RegexFine(rule.pattern, problem))
 				problems.push_back("The pattern is not a valid regular expression: " + problem);

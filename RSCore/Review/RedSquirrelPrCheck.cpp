@@ -429,6 +429,14 @@ namespace redsquirrel
 				else if (expression && !Finds(*expression, branchName))
 					add("", 0, "branch " + branchName, "The branch name \"" + branchName + "\" does not follow the branch naming.");
 			}
+			else if (check == "target-branch")
+			{
+				const std::shared_ptr<const std::regex> expression = Compile(rule.pattern);
+				if (!prData.known || prData.targetBranch.empty())
+					note("\"" + rule.id + "\" was not checked: no pull request for this branch in the Azure DevOps copy.");
+				else if (expression && !Finds(*expression, prData.targetBranch))
+					add("", 0, "pull request " + std::to_string(prData.id), "The pull request targets \"" + prData.targetBranch + "\", not the branch the team merges into.");
+			}
 			else if (check == "diff-content")
 			{
 				if (!addedRead)
