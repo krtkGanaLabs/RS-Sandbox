@@ -4,7 +4,7 @@
 #   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
 #   open <folder>/replay-demo as the repository, then
 #   RedSquirrelApp.exe --script tests\ui\git.rsui --shots out\ui-shots-git
-timeout 60
+timeout 30
 wait 2
 click "Git"
 expect state place=git

@@ -2,7 +2,7 @@
 # The action agent.copy takes the same path as the buttons: a symbol, a code selection, the Tests report and a finding.
 # Offline: the text is built from the index and the files, nothing is sent (the clipboard is written).
 #   RedSquirrelApp.exe --script tests\ui\agentcopy.rsui --shots out\ui-shots-agentcopy
-timeout 45
+timeout 30
 wait 2
 expect state agent.copy
 

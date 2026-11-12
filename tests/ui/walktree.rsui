@@ -1,7 +1,7 @@
 # FROZEN acceptance script, no fixture (the llama repository). The Walkthrough as a tree of the main parts: nodes you
 # open, the "Selected" card with the part's facts, its Key symbols, Read next, and Next step / Previous step.
 #   RedSquirrelApp.exe --script tests\ui\walktree.rsui --shots out\ui-shots-walktree
-timeout 60
+timeout 30
 wait 2
 click "Code"
 do "code.section" section=walkthrough

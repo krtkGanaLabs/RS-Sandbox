@@ -2,7 +2,7 @@
 # repository). Git > Update branch: every command is a card with a plain title and a copy icon; the output of a run is
 # folded under "Output" until it is opened.
 #   RedSquirrelApp.exe --script tests\ui\updatecards.rsui --shots out\ui-shots-updatecards
-timeout 60
+timeout 30
 wait 2
 click "Git"
 click "Update branch"

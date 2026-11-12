@@ -32,7 +32,7 @@ screenshot "06-pr-home"
 do "pr.view" view=mine page=packet
 do "pr.review_branch" branch=feature/backend-timing-log
 do "pr.view" view=mine page=packet
-timeout 60
+timeout 30
 expect text "Deliver"
 timeout 30
 screenshot "07-pr-my-prs"

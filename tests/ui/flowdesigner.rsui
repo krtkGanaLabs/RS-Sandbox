@@ -2,7 +2,7 @@
 # APACE nodes in the palette), a Dry run lights the nodes in the run colours, a breakpoint pauses before a node and Step
 # once goes on; then the Flows place runs a small Logic flow with live states, and the PR packet still delivers.
 #   RedSquirrelApp.exe --script tests\ui\flowdesigner.rsui --shots out\ui-shots-flowdesigner
-timeout 120
+timeout 30
 wait 2
 
 # The Integration editor: a test of the sample suite as a flow.

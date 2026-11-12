@@ -4,7 +4,7 @@
 # chats listed under their session and by day. Offline: the checks read the working copy, nothing is sent.
 #   RedSquirrelApp.exe --script tests\ui\glue.rsui --shots out\ui-shots-glue
 # Needs a repository with a checked-out branch ahead of its base (here feature/backend-timing-log).
-timeout 60
+timeout 30
 wait 2
 do "pr.review_branch" branch=feature/backend-timing-log
 wait 6

@@ -1,7 +1,7 @@
 # The flow editor edits: steps from the palette, links made from the inspector, a Branch's Yes and No into a Merge's two
 # inputs, a refused link with its reason, a setting that adds an input, Del on a node, Undo and Redo, an unlink, Save.
 #   RedSquirrelApp.exe --script tests\ui\flowedit.rsui --shots out\ui-shots-flowedit
-timeout 60
+timeout 30
 wait 2
 click "Flows"
 wait 1

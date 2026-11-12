@@ -1,6 +1,6 @@
 # The Tests place: run the static checks on the repository, see the findings, export, and open the run from Reports.
 #   RedSquirrelApp.exe --script tests\ui\tests.rsui --shots out\ui-shots-tests
-timeout 60
+timeout 30
 wait 2
 click "Tests"
 expect item "Run the checks"

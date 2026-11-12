@@ -1,5 +1,5 @@
 # FROZEN acceptance script (A-GIT). Repository: tests/ui/fixtures/focus_repo.sh. Helpers must not edit it.
-timeout 90
+timeout 30
 wait 2
 click "Git"
 click "Overview"

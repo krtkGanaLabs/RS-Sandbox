@@ -2,7 +2,7 @@
 # Hide with Undo and Redo, the level switch, the copy for Copilot / Claude, then the review's Checks tab and a finding
 # opened in Code. Offline: the checks read the working copy, nothing is sent (Copy writes the clipboard).
 #   RedSquirrelApp.exe --script tests\ui\prchecks.rsui --shots out\ui-shots-prchecks
-timeout 60
+timeout 30
 wait 2
 click "PR"
 click "My PRs"

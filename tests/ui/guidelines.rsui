@@ -3,7 +3,7 @@
 # My PRs › Checks, and the guideline tags of the packet. Offline: git and the files only, nothing is sent.
 #   bash tests/ui/guidelines_repo.sh <folder>/example-axis, index it with rs, then
 #   RedSquirrelApp.exe --script tests\ui\guidelines.rsui --shots out\ui-shots-guidelines
-timeout 90
+timeout 30
 wait 2
 
 # Tests › Static: each finding names the team document its rule comes from; the rule list shows the kinds.

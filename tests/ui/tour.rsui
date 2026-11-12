@@ -56,7 +56,7 @@ screenshot "09-pr-home"
 do "pr.view" view=mine page=packet
 do "pr.review_branch" branch=feature/backend-timing-log
 do "pr.view" view=mine page=packet
-timeout 60
+timeout 30
 expect text "Deliver"
 timeout 15
 do "packet.flow" name=Describe
@@ -76,7 +76,7 @@ screenshot "12-pr-mine-checks-before"
 
 # PR, My PRs, Checks after the run: findings grouped by rule, each with Accept and Hide.
 do "pr.run_checks"
-timeout 60
+timeout 30
 expect state ran=true
 timeout 15
 wait 1
@@ -104,7 +104,7 @@ screenshot "17-tests-static"
 
 # Tests, Static after a run over the repository at level L1: tiles, findings by rule and the export chips.
 do "tests.static.run" scope=repository level=1
-timeout 90
+timeout 30
 expect text "findings"
 timeout 15
 screenshot "18-tests-static-run"

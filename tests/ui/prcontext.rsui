@@ -2,7 +2,7 @@
 # token count per card, Small and Full depth for Gather Context, and the four deliveries. The files are written under the
 # repository's .github/prompts and .redsquirrel/context. Offline: nothing is sent.
 #   RedSquirrelApp.exe --script tests\ui\prcontext.rsui --shots out\ui-shots-prcontext
-timeout 120
+timeout 30
 wait 2
 click "PR"
 click "My PRs"

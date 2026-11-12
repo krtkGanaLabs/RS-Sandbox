@@ -1,7 +1,7 @@
 # Index pack: the open repository's index and Atlas texts exported to one file, then imported back. Both run on the
 # TaskHub; the page shows what they said. Offline; the pack goes to the data folder.
 #   RedSquirrelApp.exe --script tests\ui\sync.rsui --shots out\ui-shots-sync
-timeout 90
+timeout 30
 wait 2
 
 click "Settings"
