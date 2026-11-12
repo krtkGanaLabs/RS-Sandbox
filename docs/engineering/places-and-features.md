@@ -51,6 +51,15 @@ Lint also checks that a Rejected path ends without a posting step, and that Join
 - Exports: HTML, Markdown, SARIF, JUnit, CSV (6992df9).
 
 ## Packets and hand-off
-PR context packets come in Small and Full depth (15d8801) and are delivered by MCP `pr_context`, a prompt file, a context file or the clipboard. "Copy for agent" exists on some cards (b2c2f2f). "Copy to agent" everywhere is coming.
+PR context packets come in Small and Full depth (15d8801) and are delivered by MCP `pr_context`, a prompt file, a context file or the clipboard. "Copy for agent" exists on some cards (b2c2f2f). "Copy to agent" is described below.
 
 Other documents: [Git replay workflow](../workflows/ReplayBranch.md), [offline guide](../guide/RedSquirrel_OfflineMode.md).
+
+## Copy to agent prompts
+Three places build a prompt for an external LLM (Copilot, Claude) that is meant to be answered in one shot. It is made offline from the index, git and the synced Azure DevOps copy, with no model, and goes to the clipboard. The button (Small | Large) shows the size before it copies. The same text is available from the `agent_context` tool.
+
+Every prompt starts the same way: `# <task>`, a `Goal:` line, `Repository: <repo> · branch <b> · base <base> · <short sha>`, `Size: Small|Large · ≈N tokens`, and an `## Answer format` that tells the model how to reply. Then come `## Contents` (C1..Cn) and the sections, and last the list of what the budget left out. The same inputs always give the same bytes, and keys, tokens and secret files never appear.
+
+- **Pull request** (PR › My PRs and PR › Reviews, at the right end of the page header; also in the review panel). Task: "Review <branch> against its story". Sections in a fixed order: Story (id from the linked work item or the branch name, with title, state, description and acceptance criteria; "Story <id>: not synced" or "No work item linked" when there is none), Pull request, Files, Commits, Changed functions and callers, Diff (each hunk under its function; Large adds whole changed functions and callee bodies), Tests reaching the change, Team rules and check findings, Your notes. Answer format: findings with file:line, severity, problem and fix; a story check per criterion; missing tests; a verdict.
+- **Atlas symbol** (symbol page). Task: "Explain <name>". Signature, place, callers and callees; Large adds call sites, callee bodies, types, tests and recent commits. Answer format: what it does, how callers use it, risks, tests.
+- **Update branch conflict** (Git › Update branch). Task: "Resolve the conflict in <file>". Each conflicting region with base, master's side and mine, and both commit messages; Large adds both whole files and what master changed. Answer format: the resolved code per region and one line why.
