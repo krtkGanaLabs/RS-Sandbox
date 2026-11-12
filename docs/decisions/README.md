@@ -1,6 +1,6 @@
 # Decisions
 
-Nineteen decisions from the project chat, 2026-11-06 to 2026-11-11, checked against the commit log. Hashes are in [changes](../changes/README.md). Where no commit records the decision itself, the cited hashes are the closest related work and the page says so.
+Twenty-four decisions from the project chat, 2026-11-06 to 2026-11-12, checked against the commit log. Hashes are in [changes](../changes/README.md). Where no commit records the decision itself, the cited hashes are the closest related work and the page says so.
 
 ## 1. Offline means no language model
 
@@ -210,3 +210,58 @@ Nineteen decisions from the project chat, 2026-11-06 to 2026-11-11, checked agai
 
 **Status:** postponed.  
 **Evidence:** e075977, ab6c15a (RS Guard pieces already in the log; the merge is not done)
+
+## 20. Shared design blocks instead of per-page styling
+
+**Context.** Each place had grown its own cards, spacing and buttons, and the pages looked different.
+
+**Decision.** Pages are built only from the shared blocks (header, section card, key-value, chips, buttons, split pane) with tokens and a per-place accent from the theme.
+
+**Consequences.** A restyle is one change in the blocks. New pages must not style by hand. See [conventions](../engineering/conventions-and-style.md). Some Atlas and Memory detail views are still in the old style.
+
+**Status:** accepted.  
+**Evidence:** 754feb0, 45ffbd9, 387212b, f2c0244
+
+## 21. Compile every MSVC target with /utf-8
+
+**Context.** Source files with non-ASCII text were read differently by MSVC than by the other compilers.
+
+**Decision.** All MSVC targets get the `/utf-8` flag.
+
+**Consequences.** Same text on every platform. The Windows build of the latest changes is still to be verified.
+
+**Status:** accepted.  
+**Evidence:** 8ef8420
+
+## 22. Default PR rules are built in, overridable by id
+
+**Context.** Teams had to write rules before the PR checks said anything.
+
+**Decision.** The rules a team workflow asks for (branch name, target branch, work item and its title, description, commit subject) are built in. A team or personal rule with the same id replaces the default.
+
+**Consequences.** PR checks work from the first start. The defaults are added when rules are loaded, not in the code catalogue.
+
+**Status:** accepted.  
+**Evidence:** 1e39d49, 52b8b8f, e9b4e87, 146e54c, 6059dd0
+
+## 23. Flows are stored as XML, edits are snapshots
+
+**Context.** The editor needed delete, relink and undo without breaking a flow.
+
+**Decision.** A flow stays one XML file. Each edit is checked, then the whole flow is kept as a snapshot on an undo stack.
+
+**Consequences.** Undo and redo are simple and safe. Refused edits say why and change nothing.
+
+**Status:** accepted.  
+**Evidence:** c21d05e, f188566
+
+## 24. Join waits for every branch, Merge takes the first
+
+**Context.** Branches of Parallel and Branch needed two ways to come back together.
+
+**Decision.** Join has one input per branch and waits for all of them. Merge has N inputs and continues when one arrives. Lint checks that both have at least two ways in.
+
+**Consequences.** Flows can drop a branch without a stuck Join. Adding a Join input by click is not built yet.
+
+**Status:** accepted.  
+**Evidence:** f1088e7, f03fe35
