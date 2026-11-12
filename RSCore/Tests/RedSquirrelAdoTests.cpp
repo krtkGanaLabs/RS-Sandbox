@@ -42,6 +42,21 @@ TEST(AdoTarget, ReadsEveryRemoteShape)
 	EXPECT_FALSE(TargetFromRemote("https://github.com/someone/repo.git").IsSet());
 }
 
+TEST(AdoTarget, CloudAndOnPremisesRemotes)
+{
+	const AdoTarget cloud = TargetFromRemote("https://dev.azure.com/AMICRA-DevOps/APACE/_git/APACE");
+	EXPECT_TRUE(cloud.IsSet());
+	EXPECT_EQ(cloud.organisation, "AMICRA-DevOps");
+	EXPECT_EQ(cloud.project, "APACE");
+	EXPECT_EQ(cloud.repository, "APACE");
+	EXPECT_FALSE(IsOnPremRemote("https://dev.azure.com/AMICRA-DevOps/APACE/_git/APACE"));
+	EXPECT_FALSE(IsOnPremRemote("https://contoso.visualstudio.com/APACE/_git/Tools"));
+	EXPECT_FALSE(IsOnPremRemote("https://github.com/someone/repo.git"));
+	const std::string onPrem = "https://atsvm091.atsex.asmpt.com/tfs/ATS_Collection_001/APACE_U/_git/APACE_U";
+	EXPECT_TRUE(IsOnPremRemote(onPrem));
+	EXPECT_FALSE(TargetFromRemote(onPrem).IsSet());   // recognised, but not read
+}
+
 TEST(AdoUrls, AreReadsOfTheOrganisationOnly)
 {
 	const std::string branchUrl = PullRequestsForBranchUrl(apace, "story/1175-gripper");

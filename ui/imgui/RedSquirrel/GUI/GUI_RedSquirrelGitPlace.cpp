@@ -291,8 +291,10 @@ namespace redsquirrel
 		ImGui::TextUnformatted(ICON_FA_CLOUD "  Azure DevOps");
 		const AdoInfo ado = adoStatus ? adoStatus() : AdoInfo();
 		if (!ado.available)
-			TextDisabledWrapped("Not connected: this repository's remote is not on Azure DevOps, or no reader is built in. Pull requests and the board stay "
-				"empty until it is set up in Settings › Connections.");
+			TextDisabledWrapped("%s", ado.found ? (ado.tokenSet ? "Azure DevOps repository found; no reader is built into this app, so pull requests and the board stay empty."
+					: "Azure DevOps repository found; add a token in Settings › Connections.")
+				: ado.onPrem ? "Azure DevOps Server (on-premises) repository found; reading it is not supported yet."
+				: "Not connected: this repository's remote is not on Azure DevOps. Pull requests and the board stay empty.");
 		else
 		{
 			ImGui::Text("%s  %s", ado.connected ? "Connected" : "Not connected", ado.where.c_str());

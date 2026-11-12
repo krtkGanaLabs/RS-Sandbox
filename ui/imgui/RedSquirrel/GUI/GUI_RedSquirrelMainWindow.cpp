@@ -149,8 +149,10 @@ namespace redsquirrel
 			info.where = organisation.empty() && project.empty() ? std::string("from the git remote")
 				: "dev.azure.com/" + (organisation.empty() ? std::string("<org>") : organisation) + "/" + (project.empty() ? std::string("<project>") : project);
 			info.tokenSet = !SecretStore::Hint("ado_pat").empty();
+			info.onPrem = bridge.Session().AdoOnPrem();
 			if (ado::AdoSync* sync = bridge.Session().Ado(); sync != nullptr)
 			{
+				info.found = true;
 				const ado::AdoSyncStatus status = sync->Status();
 				info.available = status.canFetch;
 				info.connected = status.fetchedAt > 0 && status.error.empty();

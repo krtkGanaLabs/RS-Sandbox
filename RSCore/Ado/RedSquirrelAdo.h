@@ -25,6 +25,10 @@ namespace redsquirrel::ado
 	// From a git remote: https://[org@]dev.azure.com/<org>/<project>/_git/<repo>. Empty if it is not ADO.
 	AdoTarget TargetFromRemote(const std::string& remoteUrl);
 
+	// True for an on-premises Azure DevOps Server / TFS remote: https://<server>/tfs/<collection>/<project>/_git/<repo>
+	// (or /<collection>/<project>/_git/<repo> on a server host). Such a remote is recognised, not read.
+	bool IsOnPremRemote(const std::string& remoteUrl);
+
 	// The team whose board is shown when none is set: ADO names a project's first team "<project> Team".
 	std::string DefaultTeam(const AdoTarget& target);
 

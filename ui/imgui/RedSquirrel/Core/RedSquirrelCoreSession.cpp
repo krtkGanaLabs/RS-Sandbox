@@ -327,6 +327,7 @@ namespace redsquirrel
 	{
 		const ProcessResult remote = RunProcess("git", { "remote", "get-url", "origin" }, root, {}, std::chrono::seconds(5));
 		const ado::AdoTarget target = remote.Succeeded() ? ado::TargetFromRemote(remote.output) : ado::AdoTarget{};
+		adoOnPrem = remote.Succeeded() && ado::IsOnPremRemote(remote.output);
 		if (!target.IsSet())
 			return;   // not on Azure DevOps: the PR panel says so
 		RSCore& core = RSCore::Instance();

@@ -52,6 +52,8 @@ namespace redsquirrel
 		// open those settings and to sync now.
 		struct AdoInfo
 		{
+			bool found = false;        // the remote is an Azure DevOps repository (cloud)
+			bool onPrem = false;       // the remote is an on-premises Azure DevOps Server
 			bool available = false;    // the repository's remote is on Azure DevOps and a reader is built in
 			bool connected = false;    // a sync went through
 			std::string where;         // dev.azure.com/<org>/<project>

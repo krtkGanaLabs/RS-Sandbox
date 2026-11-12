@@ -77,6 +77,7 @@ namespace redsquirrel
 
 		// Azure DevOps for the PR panel, read only: null when the repository's remote is not on Azure DevOps. UI thread.
 		ado::AdoSync* Ado() { return adoSync.get(); }
+		bool AdoOnPrem() const { return adoOnPrem; }   // origin is an on-premises Azure DevOps Server: recognised, not read
 		void SetAdoMode(ado::AdoSyncMode mode);   // saved as ado_sync; No sync closes the browser
 		ado::AdoSyncMode ChosenAdoMode() const;   // the ado_sync setting, whatever the model mode
 		bool AdoHeldOffline() const;              // offline: the sync stays off until connected
@@ -88,6 +89,7 @@ namespace redsquirrel
 
 	private:
 		void OpenAdo(const std::filesystem::path& dataFolder);
+		bool adoOnPrem = false;
 		void ApplyAdoMode(ado::AdoSyncMode mode);
 		void ApplyModelParts();
 		void BuildProviders();

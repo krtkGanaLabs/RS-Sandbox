@@ -358,6 +358,15 @@ namespace redsquirrel::ado
 		return target;
 	}
 
+	bool IsOnPremRemote(const std::string& remoteUrl)
+	{
+		const std::string lowered = Lower(remoteUrl);
+		if (lowered.find("/_git/") == std::string::npos || lowered.find("dev.azure.com") != std::string::npos
+			|| lowered.find(".visualstudio.com") != std::string::npos)
+			return false;
+		return (lowered.find("/tfs/") != std::string::npos);
+	}
+
 	std::string DefaultTeam(const AdoTarget& target)
 	{
 		return (target.project + " Team");
