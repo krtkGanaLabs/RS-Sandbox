@@ -194,6 +194,7 @@ add_library(RSCore STATIC
     Git/RedSquirrelGitPlace.cpp
     Git/RedSquirrelGitWorkspace.cpp
     Git/RedSquirrelGitStatus.cpp
+    Git/RedSquirrelFocus.cpp
     Git/RedSquirrelProcess.cpp
     Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelDocumentSplitter.cpp
@@ -345,6 +346,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelOverviewTests.cpp
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelReviewTests.cpp
+        Tests/RedSquirrelFocusTests.cpp
         Tests/RedSquirrelChangeSetTests.cpp
         Tests/RedSquirrelStoryCheckTests.cpp
         Tests/RedSquirrelPrContextTests.cpp
