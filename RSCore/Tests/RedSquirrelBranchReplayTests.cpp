@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -17,6 +18,12 @@ using namespace redsquirrel;
 namespace
 {
 	// A server repository with master, and a clone with the person's branch on it. Master moves on the server.
+	// A relative path given as UTF-8 text (git's way): a plain std::string path would be read as the ANSI code page on Windows.
+	std::filesystem::path Utf8Path(const std::string& text)
+	{
+		return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size()));
+	}
+
 	class BranchReplayTest : public ::testing::Test
 	{
 	protected:
@@ -32,7 +39,7 @@ namespace
 			WriteIn("origin", "c.txt", "c\n");
 			GitIn("origin", { "add", "." });
 			GitIn("origin", { "commit", "-q", "-m", "chore: start" });
-			RunProcess("git", { "clone", "-q", "origin", "work" }, folder);
+			RunProcess("git", { "clone", "-q", "-c", "core.autocrlf=false", "origin", "work" }, folder);   // bytes as written, whatever the machine's autocrlf says
 			Identity("work");
 			GitIn("work", { "checkout", "-q", "-b", "feature" });
 		}
@@ -43,6 +50,7 @@ namespace
 		{
 			GitIn(where, { "config", "user.name", "Test" });
 			GitIn(where, { "config", "user.email", "test@example.com" });
+			GitIn(where, { "config", "core.autocrlf", "false" });   // Windows would turn the LF files into CRLF
 		}
 
 		std::string GitIn(const std::string& where, const std::vector<std::string>& arguments)
@@ -59,12 +67,12 @@ namespace
 
 		void WriteIn(const std::string& where, const std::string& relPath, const std::string& text)
 		{
-			std::ofstream(folder / where / relPath, std::ios::binary) << text;
+			std::ofstream(folder / where / Utf8Path(relPath), std::ios::binary) << text;
 		}
 
 		std::string Read(const std::string& relPath)
 		{
-			std::ifstream stream(folder / "work" / relPath, std::ios::binary);
+			std::ifstream stream(folder / "work" / Utf8Path(relPath), std::ios::binary);
 			std::ostringstream text;
 			text << stream.rdbuf();
 			return text.str();

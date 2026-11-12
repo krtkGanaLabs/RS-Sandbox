@@ -73,7 +73,7 @@ namespace
 
 		bool Git(const std::filesystem::path& where, std::vector<std::string> arguments)
 		{
-			arguments.insert(arguments.begin(), { "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false" });
+			arguments.insert(arguments.begin(), { "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false" });   // LF files stay LF in a clone on Windows too
 			return RunProcess("git", arguments, where).Succeeded();
 		}
 
