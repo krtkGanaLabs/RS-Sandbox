@@ -6,6 +6,7 @@
 #include <cmath>
 #include <map>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelUtf8.h"
@@ -33,30 +34,13 @@ namespace redsquirrel
 	{
 		ImGui::PushID(static_cast<int>(index) + 90000);
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(760.0f));
-		ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(Mix(theme.Get(Token::Border), theme.Get(Token::Success), 0.45f)));
-		const bool open = BeginFlatCard(theme, "##answerCard", width);
-		ImGui::PopStyleColor();
+		// The card sits in a child of its own width, so a wide chat keeps the card readable.
+		const bool wrap = ImGui::BeginChild("##answerWrap", ImVec2(width, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+		const bool open = wrap && BeginSectionCard(theme, "##answerCard", "Offline answer, from the index",
+			{ HeaderChip{ LayerName(card), ChipState::Info } });
 		if (open)
 		{
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			// Where it came from, small and in the offline colour; what kind of thing on the right.
-			{
-				const ImVec2 at = ImGui::GetCursorScreenPos();
-				const float small = RoleSize(theme, TextRole::Caption);
-				const float right = at.x + ImGui::GetContentRegionAvail().x;
-				const char* kind = LayerName(card);
-				FittedStyle smallStyle;
-				smallStyle.size = small;
-				smallStyle.align = TextAlign::Right;
-				const float kindWidth = (std::min)((right - at.x) * 0.4f, ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, kind).x + 2.0f);
-				DrawFittedText(drawList, ImVec2(right - kindWidth, at.y), ImVec2(right, at.y + small + 2.0f), kind, ToU32(theme.Get(Token::TextMuted)), smallStyle);
-				smallStyle.align = TextAlign::Left;
-				smallStyle.bold = true;
-				DrawFittedText(drawList, at, ImVec2(right - kindWidth - theme.metrics.Space(2), at.y + small + 2.0f), "OFFLINE \xC2\xB7 FROM THE INDEX",
-					ToU32(theme.Get(Token::Success)), smallStyle);
-				ImGui::Dummy(ImVec2(0.0f, small + theme.metrics.Scaled(4.0f)));
-			}
-
 			// The title in the code font, where it is beside it when there is room.
 			if (codeFont != nullptr)
 				ImGui::PushFont(codeFont);
@@ -156,6 +140,7 @@ namespace redsquirrel
 						const int total = static_cast<int>(section.rows.size()) + section.more;
 						if (section.rows.empty())
 							continue;
+						GroupSeparator(theme, true);
 						const std::string heading = section.title + "  " + std::to_string(total) + "##section" + std::to_string(sectionIndex);
 						if (!ImGui::TreeNodeEx(heading.c_str(), (section.open ? ImGuiTreeNodeFlags_DefaultOpen : 0) | ImGuiTreeNodeFlags_SpanAvailWidth))
 							continue;
@@ -214,13 +199,13 @@ namespace redsquirrel
 			// What to do with it: open the whole page, put it in every brief, pin its file to this chat.
 			if (card.layer != "choices")
 			{
-				ImGui::Spacing();
-				if (ChipButton(theme, ICON_FA_BOOK_OPEN "  Open in Atlas##cardOpen") && openKey && !card.key.empty())
+				GroupSeparator(theme);
+				if (PrimaryButton(theme, ICON_FA_BOOK_OPEN "  Open in Atlas##cardOpen") && openKey && !card.key.empty())
 					openKey(card.key);
 				ImGui::SameLine();
 				WorkState& work = WorkState::Instance();
 				const bool inContext = work.HasContextCard(card.key);
-				if (ChipButton(theme, inContext ? ICON_FA_CHECK "  In context##cardContext" : ICON_FA_LAYER_GROUP "  Add to context##cardContext"))
+				if (SecondaryButton(theme, inContext ? ICON_FA_CHECK "  In context##cardContext" : ICON_FA_LAYER_GROUP "  Add to context##cardContext"))
 				{
 					if (inContext)
 						work.RemoveContextCardFor(card.key);
@@ -238,14 +223,16 @@ namespace redsquirrel
 				if (!card.relPath.empty())
 				{
 					ImGui::SameLine();
-					if (ChipButton(theme, ICON_FA_THUMBTACK "  Pin##cardPin"))
+					if (SecondaryButton(theme, ICON_FA_THUMBTACK "  Pin##cardPin"))
 						PinFile(card.relPath);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Pin %s to this chat: the next questions start from it.", card.relPath.c_str());
 				}
 			}
 		}
-		EndFlatCard();
+		if (wrap)
+			EndSectionCard();
+		ImGui::EndChild();
 		ImGui::PopID();
 	}
 }

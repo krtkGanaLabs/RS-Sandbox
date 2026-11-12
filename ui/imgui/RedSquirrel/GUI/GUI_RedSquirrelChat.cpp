@@ -11,6 +11,7 @@
 #include <map>
 #include <sstream>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "RedSquirrelCapabilities.h"
@@ -679,6 +680,7 @@ namespace redsquirrel
 		const float pillsHeight = canTryAgain && !timeline.IsBusy() ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
 		const float footerHeight = composerHeight + pillsHeight + spacing + (hasContext ? ImGui::GetFrameHeightWithSpacing() : 0.0f)
 			+ (backgroundTasks && !backgroundTasks().empty() ? ImGui::GetFrameHeightWithSpacing() : 0.0f);
+		PageHeader(theme, ICON_FA_COMMENTS, "Ask", "Who calls what, where a value changes, what a change would break: answered from the index of your code.");
 		// While the index is rebuilt, the chat says so at its top where it is seen, not only after a question.
 		if (const std::string busy = indexBusy ? indexBusy() : std::string(); !busy.empty())
 		{
@@ -764,11 +766,7 @@ namespace redsquirrel
 		else if (entries.empty())
 		{
 			// The chat's first view: a title and questions made from what was open last, one click to put in the box.
-			const char* title = "Ask about your code";
-			ImGui::SetCursorPosX((std::max)(0.0f, (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(title).x * 1.3f) * 0.5f + ImGui::GetCursorPosX()));
-			TitleText(theme, title);
-			centred("Who calls what, where a value changes, what a change would break.");
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(12.0f)));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 			std::vector<std::string> questions;
 			for (const RecentItem& item : WorkState::Instance().Recent({}, 6))
 			{
@@ -786,6 +784,8 @@ namespace redsquirrel
 			if (questions.empty())
 				questions = { "Where does this repository start?", "What are the main parts and how do they depend on each other?" };
 			const float width = (std::min)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(40.0f), theme.metrics.Scaled(560.0f));
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
+			SectionLabel(theme, "Try asking");
 			for (std::size_t index = 0; index < questions.size(); ++index)
 			{
 				ImGui::PushID(static_cast<int>(index));

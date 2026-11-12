@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <set>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
@@ -184,7 +185,7 @@ namespace redsquirrel
 		}
 
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("CONTEXT FOR THIS CHAT");
+		SectionLabel(theme, "Context for this chat");
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
 		if (ImGui::Button(ICON_FA_ANGLES_RIGHT "##askContextHide", ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 			RedSquirrelCapabilities::SetSetting("ask_context_panel", "off");
@@ -193,9 +194,9 @@ namespace redsquirrel
 		ImGui::Spacing();
 
 		// The session: what the header's chip says this work is about.
-		SectionTitle(theme, "From the session");
+		SectionLabel(theme, "From the session");
 		if (sessionName.empty() || sessionName == "Global")
-			TextDisabledWrapped("Global: no pull request or branch is attached. Pick a session in the header to bring its diff and story in.");
+			EmptyState(theme, ICON_FA_LAYER_GROUP, "Global: no pull request or branch is attached. Pick a session in the header to bring its diff and story in.");
 		else
 		{
 			ImGui::TextWrapped("%s", sessionName.c_str());
@@ -207,7 +208,8 @@ namespace redsquirrel
 				footerCount, footerCount == 1 ? "footer" : "footers");
 
 		// Pinned: the context cards and the files pinned to this chat.
-		SectionTitle(theme, "Pinned");
+		GroupSeparator(theme);
+		SectionLabel(theme, "Pinned");
 		const Json cards = WorkState::Instance().ContextCards();
 		int pinned = 0;
 		for (std::size_t index = 0; index < cards.size(); ++index)
@@ -229,11 +231,12 @@ namespace redsquirrel
 			++pinned;
 		}
 		if (pinned == 0)
-			TextDisabledWrapped("Nothing pinned. Keep as Context card pins a text to every brief; a file pinned in the Explorer shows here.");
+			EmptyState(theme, ICON_FA_THUMBTACK, "Nothing pinned. Keep as Context card pins a text to every brief; a file pinned in the Explorer shows here.");
 
 		// Cited: what the answers used so far; a click opens it. The list scrolls, so the meter and the buttons stay at
 		// the bottom of the panel.
-		SectionTitle(theme, "Cited");
+		GroupSeparator(theme);
+		SectionLabel(theme, "Cited");
 		const std::vector<CitedPlace> places = CitedPlaces();
 		const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
 		const float footerHeight = lineHeight * 5.0f + ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 4.0f;
@@ -258,18 +261,18 @@ namespace redsquirrel
 		if (places.size() > kShownPlaces)
 			ImGui::TextDisabled("and %d more", static_cast<int>(places.size() - kShownPlaces));
 		if (places.empty())
-			TextDisabledWrapped("Nothing cited yet. The files and names the answers use collect here; a click opens them.");
+			EmptyState(theme, ICON_FA_FILE_LINES, "Nothing cited yet. The files and names the answers use collect here; a click opens them.");
 		ImGui::EndChild();
 
 		// The meter: an estimate of what the conversation would take of a model's window.
-		ImGui::Spacing();
+		GroupSeparator(theme);
 		const int tokens = EstimatedTokens();
 		ThinProgress(theme, (std::min)(1.0f, static_cast<float>(tokens) / static_cast<float>(kContextBudget)),
 			("context ~" + ShortCount(tokens) + " / " + ShortCount(kContextBudget) + " tokens").c_str());
 		TextDisabledWrapped("An estimate: about four characters a token, with the cards, headers and footers.");
 
 		ImGui::Spacing();
-		if (ImGui::Button(ICON_FA_COPY "  Copy as brief"))
+		if (SecondaryButton(theme, ICON_FA_COPY "  Copy as brief"))
 		{
 			const std::string brief = BriefMarkdown();
 			ImGui::SetClipboardText(brief.c_str());
@@ -278,7 +281,7 @@ namespace redsquirrel
 			panelNoticeUntil = ImGui::GetTime() + 4.0;
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_LAYER_GROUP "  Keep as"))
+		if (SecondaryButton(theme, ICON_FA_LAYER_GROUP "  Keep as"))
 			ImGui::OpenPopup("##keepBrief");
 		if (ImGui::BeginPopup("##keepBrief"))
 		{
