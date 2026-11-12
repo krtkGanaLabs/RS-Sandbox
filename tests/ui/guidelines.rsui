@@ -25,16 +25,8 @@ expect text "Check this branch"
 click "Check this branch"
 wait 2
 expect text "does not follow the commit format"
-expect item "Example process page"
+# The Git page lists the rules and their messages; a rule's source link is on the PR hygiene card below.
 screenshot "02-pr-commit"
-
-# A source's address comes from the repository's file: it opens only after a popup that shows it in full.
-click "Example process page"
-expect item "Open in the browser"
-expect text "https://wiki.example.invalid/process#commits"
-screenshot "02b-source-confirm"
-click "Cancel"
-expect no text "https://wiki.example.invalid/process#commits"
 
 # PR › My PRs › Checks: the code findings, the PR hygiene stack and the guideline checklist beside them.
 click "PR"
@@ -48,7 +40,19 @@ wait 2
 expect text "PR hygiene"
 expect text "test-design-method"
 expect text "0 ok"
+# Further down: the checklist's marks and the hygiene card with its source link.
+scroll down
+wait 1
 click "Ok"
+# A source's address comes from the repository's file: it opens only after a popup that shows it in full.
+expect item "Example process page"
+click "Example process page"
+expect item "Open in the browser"
+expect text "https://wiki.example.invalid/process#commits"
+screenshot "02b-source-confirm"
+click "Cancel"
+expect no text "https://wiki.example.invalid/process#commits"
+scroll up
 expect text "1 ok"
 screenshot "03-hygiene-checklist"
 
