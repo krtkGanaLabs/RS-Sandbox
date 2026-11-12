@@ -146,7 +146,7 @@ TEST(AgentContext, SymbolLargeAddsCallSitesBodiesTypesTestsAndCommits)
 TEST(AgentContext, StartsWithHeaderLineAndContentsAndNotIncludedList)
 {
 	const AgentContext context = BuildAgentContext(MakeSources(), AgentKind::Symbol, SymbolTarget(), AgentDepth::Small);
-	const std::size_t header = context.markdown.find("repo demo, branch story/1145, commit abc1234");
+	const std::size_t header = context.markdown.find("Repository: demo \xC2\xB7 branch story/1145 \xC2\xB7 base - \xC2\xB7 abc1234");
 	const std::size_t contents = context.markdown.find("## Contents");
 	const std::size_t notIncluded = context.markdown.find("## Not included (budget)");
 	ASSERT_NE(header, std::string::npos);
@@ -155,7 +155,9 @@ TEST(AgentContext, StartsWithHeaderLineAndContentsAndNotIncludedList)
 	EXPECT_LT(header, contents);
 	EXPECT_LT(contents, notIncluded);
 	EXPECT_TRUE(Has(context.markdown, "- C1 about Axis::Move \xE2\x80\x94 src/Axis.cpp:1"));
-	EXPECT_TRUE(Has(context.markdown.substr(0, 40), "# Copy to agent"));
+	EXPECT_TRUE(Has(context.markdown.substr(0, 40), "# Explain Axis::Move"));
+	EXPECT_TRUE(Has(context.markdown, "\nSize: Small \xC2\xB7 \xE2\x89\x88"));
+	EXPECT_TRUE(Has(context.markdown, "## Answer format\n\n1. What it does (3\xE2\x80\x93" "5 lines)."));
 	EXPECT_EQ(context.tokens, EstimateTokens(context.markdown));   // the number the button shows is the number copied
 }
 
@@ -284,7 +286,7 @@ TEST(AgentContext, PrReusesThePacketAndReadsItsNotIncludedList)
 	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Pr, target, AgentDepth::Large);
 	ASSERT_TRUE(large.error.empty());
 	EXPECT_TRUE(Has(large.markdown, "# Packet large"));
-	EXPECT_TRUE(Has(large.markdown, "commit abc1234"));
+	EXPECT_TRUE(Has(large.markdown, "branch story/1145 \xC2\xB7 base - \xC2\xB7 abc1234"));
 	ASSERT_EQ(large.notIncluded.size(), 2u);
 	EXPECT_EQ(large.notIncluded[0], "callee Clamp src/Clamp.cpp:2");
 	EXPECT_TRUE(Has(BuildAgentContext(MakeSources(), AgentKind::Pr, target, AgentDepth::Small).markdown, "# Packet small"));

@@ -306,6 +306,7 @@ namespace redsquirrel
 			std::string error;
 			ContextIndex index;   // the sources' index with secret files closed
 			mutable std::map<std::string, std::vector<std::string>> lineCache;   // each file read once
+			std::string subject;   // symbol: its name; conflict: the file (or the number of files)
 
 			bool Large() const { return (depth == AgentDepth::Large); }
 
@@ -380,6 +381,7 @@ namespace redsquirrel
 				}
 				const std::string relPath = function ? function->relPath : card.relPath;
 				const int line = function ? function->start : card.line;
+				subject = (card.title.empty() ? name : card.title);
 				what = (card.title.empty() ? name : card.title) + (card.kind.empty() ? std::string() : " (" + card.kind + ")");
 				if (function || !Large())
 				{
@@ -554,6 +556,7 @@ namespace redsquirrel
 					error = "No file is in conflict";
 					return;
 				}
+				subject = files.size() == 1 ? files.front().path : std::to_string(files.size()) + " files";
 				what = files.size() == 1 ? "conflict in " + files.front().path : std::to_string(files.size()) + " files in conflict";
 				std::vector<AgentConflict> shown;
 				for (const AgentConflict& file : files)
@@ -631,6 +634,62 @@ namespace redsquirrel
 			case AgentKind::Pr: return "a pull request";
 			}
 			return "";
+		}
+
+		// ---- The envelope every in-scope prompt starts with: task, goal, where, size, then the answer format ----------------
+		bool HasEnvelope(AgentKind kind)
+		{
+			return (kind == AgentKind::Pr || kind == AgentKind::Symbol || kind == AgentKind::Conflict);
+		}
+
+		std::string TaskTitle(AgentKind kind, const std::string& subject)
+		{
+			switch (kind)
+			{
+			case AgentKind::Pr: return "Review " + (subject.empty() ? std::string("the branch") : subject) + " against its story";
+			case AgentKind::Symbol: return "Explain " + subject;
+			case AgentKind::Conflict: return (subject.size() > 6 && subject.compare(subject.size() - 6, 6, " files") == 0 ? "Resolve the conflicts in " + subject : "Resolve the conflict in " + subject);
+			default: return subject;
+			}
+		}
+
+		const char* GoalLine(AgentKind kind)
+		{
+			switch (kind)
+			{
+			case AgentKind::Pr: return "Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::Symbol: return "Explain this code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::Conflict: return "Resolve every conflicting region so the file builds and keeps both intents. Everything you need is below; answer in one pass and do not ask for files.";
+			default: return "";
+			}
+		}
+
+		const char* AnswerFormatText(AgentKind kind)
+		{
+			switch (kind)
+			{
+			case AgentKind::Pr:
+				return "1. Findings, one per line: file:line \xC2\xB7 severity (high/medium/low) \xC2\xB7 problem \xC2\xB7 suggested fix.\n"
+					"2. Story check: each acceptance criterion \xE2\x86\x92 met / not met / unclear, with file:line.\n"
+					"3. Missing tests.\n"
+					"4. Verdict: approve / approve with comments / changes needed.\n";
+			case AgentKind::Symbol:
+				return "1. What it does (3\xE2\x80\x93" "5 lines).\n"
+					"2. How it is used by its callers.\n"
+					"3. Risks when changing it.\n"
+					"4. Tests that cover it or are missing.\n";
+			case AgentKind::Conflict:
+				return "For each conflicting region: the resolved code, then one line why (what master changed, what my commit changed).\n";
+			default: return "";
+			}
+		}
+
+		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens)
+		{
+			const auto orElse = [](const std::string& value, const char* none) { return (value.empty() ? std::string(none) : value); };
+			return "# " + TaskTitle(kind, subject) + "\n\nGoal: " + GoalLine(kind) + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
+				+ " \xC2\xB7 base " + orElse(origin.base, "-") + " \xC2\xB7 " + orElse(origin.commit, "?") + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
+				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + AnswerFormatText(kind) + "\n";
 		}
 
 		std::string Header(const AgentOrigin& origin, const std::string& what, AgentKind kind, int tokens, int budget)
@@ -787,14 +846,14 @@ namespace redsquirrel
 					result.notIncluded.push_back(line.substr(2));
 			}
 			result.title = "Pull request packet";
-			result.markdown = RedactSecrets(Header(sources.origin, sources.origin.branch, kind, 0, result.budgetTokens) + packet);
+			result.markdown = RedactSecrets(Envelope(kind, sources.origin.branch, sources.origin, depth, 0) + packet);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = RedactSecrets(Header(sources.origin, sources.origin.branch, kind, result.tokens, result.budgetTokens) + packet);
+			result.markdown = RedactSecrets(Envelope(kind, sources.origin.branch, sources.origin, depth, result.tokens) + packet);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}
 
-		Builder builder{ sources, kind, depth, PrContext(), {}, std::string(), std::string(), sources.index, {} };
+		Builder builder{ sources, kind, depth, PrContext(), {}, std::string(), std::string(), sources.index, {}, {} };
 		builder.context.depth = depth == AgentDepth::Large ? ContextDepth::Full : ContextDepth::Small;
 		builder.context.budgetTokens = result.budgetTokens;
 		if (sources.index.readFile)
@@ -829,7 +888,8 @@ namespace redsquirrel
 		result.title = builder.what;
 		const auto render = [&](int tokens)
 		{
-			std::string text = "# Copy to agent: " + builder.what + " (" + AgentDepthName(depth) + ")\n\n" + Header(sources.origin, builder.what, kind, tokens, result.budgetTokens);
+			std::string text = HasEnvelope(kind) ? Envelope(kind, builder.subject, sources.origin, depth, tokens)
+				: "# Copy to agent: " + builder.what + " (" + AgentDepthName(depth) + ")\n\n" + Header(sources.origin, builder.what, kind, tokens, result.budgetTokens);
 			text += "## Contents\n\n";
 			for (const ContextItem& item : builder.context.items)
 				if (item.included)

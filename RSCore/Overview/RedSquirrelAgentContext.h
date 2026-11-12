@@ -27,7 +27,8 @@ namespace redsquirrel
 	{
 		std::string repository;
 		std::string branch;
-		std::string commit;
+		std::string commit;   // short
+		std::string base;     // the branch it is compared with or merged into; empty when none applies
 	};
 
 	// The text of a rule and where it comes from, for a finding.

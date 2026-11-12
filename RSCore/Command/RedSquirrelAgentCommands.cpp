@@ -9,6 +9,7 @@
 
 #include "RedSquirrelBranchReplay.h"
 #include "RedSquirrelFileMap.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelGraphQueries.h"
 #include "RedSquirrelPaths.h"
@@ -112,6 +113,7 @@ namespace redsquirrel
 		const double minConfidence = sources.minConfidence;
 		agent.origin.repository = ToUtf8(root.filename());
 		agent.origin.branch = GitWorkspace(root).CurrentBranch();
+		agent.origin.base = GitStatus(root).Read().base;
 		agent.origin.commit = Trimmed(GitOut(root, { "rev-parse", "--short", "HEAD" }));
 
 		auto graph = std::make_shared<GraphQueries>(*database, minConfidence);
