@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelTestsPlace.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <chrono>
 #include <ctime>
 #include <thread>
@@ -536,7 +537,7 @@ namespace redsquirrel
 					TextDisabledWrapped("%d pull request %s: PR & commit runs %s.", prRules, prRules == 1 ? "rule" : "rules", prRules == 1 ? "it" : "them");
 				}
 				if (!rules.guidelines.empty())
-					TextDisabledWrapped("%zu guideline %s for the review checklist (PR place) and the packet.", rules.guidelines.size(),
+					TextDisabledWrapped("%zu guideline %s (built-in plus team) for the review checklist (PR place) and the packet.", rules.guidelines.size(),
 						rules.guidelines.size() == 1 ? "card" : "cards");
 			}
 			EndSectionCard();
@@ -880,26 +881,24 @@ namespace redsquirrel
 	{
 		// A packet opened from Reports, read-only: what was copied to Copilot or Claude, as it was.
 		const Json& packet = *shownPacket;
-		if (ChipButton(theme, ICON_FA_ARROW_LEFT "  All reports"))
+		if (SecondaryButton(theme, ICON_FA_ARROW_LEFT "  All reports"))
 		{
 			shownPacket.reset();
 			return;
 		}
-		ImGui::Spacing();
-		TitleText(theme, ("Packet · " + packet.value("flow", std::string()) + " · " + packet.value("branch", std::string())).c_str());
-		TextDisabledWrapped("%s · against %s · read-only · %s", packet.value("made", std::string()).c_str(), packet.value("base", std::string("the base")).c_str(),
-			shownPacketFile.c_str());
-		ImGui::Spacing();
-		if (ChipButton(theme, ICON_FA_COPY "  Copy the packet"))
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		PageHeader(theme, ICON_FA_BOX_OPEN, ("Packet \xC2\xB7 " + packet.value("flow", std::string()) + " \xC2\xB7 " + packet.value("branch", std::string())).c_str(),
+			(packet.value("made", std::string()) + " \xC2\xB7 against " + packet.value("base", std::string("the base")) + " \xC2\xB7 read-only \xC2\xB7 " + shownPacketFile).c_str());
+		if (SecondaryButton(theme, ICON_FA_COPY "  Copy the packet"))
 			ImGui::SetClipboardText(PacketMarkdownText(packet).c_str());
-		ImGui::Spacing();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		if (ImGui::BeginChild("##packetView", ImVec2(0.0f, 0.0f)))
 		{
 			const auto block = [&](const char* id, const std::string& title, const std::string& text, Token tone, bool markdown = false)
 			{
-				if (BeginFlatCard(theme, id))
+				(void)tone;
+				if (BeginSectionCard(theme, id, title.c_str()))
 				{
-					ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", title.c_str());
 					if (markdown)
 						DrawMarkdown(theme, ParseMarkdown(text), ImGui::GetContentRegionAvail().x, nullptr);
 					else
@@ -909,8 +908,8 @@ namespace redsquirrel
 						ImGui::PopTextWrapPos();
 					}
 				}
-				EndFlatCard();
-				ImGui::Spacing();
+				EndSectionCard();
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 			};
 			block("##packetHeaderView", ICON_FA_ARROW_UP "  Header prompt", packet.value("header", std::string()), Token::Accent);
 			int index = 0;
@@ -938,12 +937,10 @@ namespace redsquirrel
 			reportsReadAt = ImGui::GetTime();
 			RefreshReports();
 		}
-		TitleText(theme, "Reports");
-		TextDisabledWrapped("Every report made for %s, newest first: the runs and packets to open again, and the files exported from them. "
-			"index.json lists them (rs schema get report-index).", repoName.c_str());
-		ImGui::Spacing();
+		PageHeader(theme, ICON_FA_FILE_LINES, "Reports", ("Every report made for " + repoName + ", newest first: the runs and packets to open again, and the files exported from them. "
+			"index.json lists them (rs schema get report-index).").c_str());
 		// Import a report: a static report or packet JSON from anywhere (another PC, a colleague, an agent).
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Import a report...");
+		BeginSectionCard(theme, "##reportImport", "Import a report");
 		const float buttonWidth = theme.metrics.Scaled(120.0f);
 		ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth);
 		{
@@ -960,7 +957,7 @@ namespace redsquirrel
 		ImGui::PopItemWidth();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(importPath.empty());
-		if (ChipButton(theme, ICON_FA_FILE_IMPORT "  Import"))
+		if (PrimaryButton(theme, ICON_FA_FILE_IMPORT "  Import", !importPath.empty()))
 		{
 			std::string path = importPath;
 			if (path.size() > 1 && path.front() == '"' && path.back() == '"')
@@ -970,22 +967,28 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 		if (!reportsNotice.empty())
 			TextColoredWrapped(ToVec4(theme.Get(reportsNoticeWarns ? Token::Warning : Token::Success)), "%s", reportsNotice.c_str());
-		ImGui::Spacing();
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		BeginSectionCard(theme, "##reportList", "Reports", { HeaderChip{ std::to_string(reportIndex.size()), reportIndex.empty() ? ChipState::Neutral : ChipState::Info } });
 		if (reportIndex.empty())
-			TextDisabledWrapped("None yet. Run the static checks to make the first, or import one.");
+			EmptyState(theme, ICON_FA_FILE_LINES, "None yet. Run the static checks to make the first, or import one.");
+		bool firstReport = true;
 		for (const Json& entry : reportIndex)
 		{
+			if (!firstReport)
+				GroupSeparator(theme, true);
+			firstReport = false;
 			const std::string name = entry.value("file", std::string());
 			const std::filesystem::path file = ReportsFolder() / FromUtf8(name);
 			const std::string kind = entry.value("kind", std::string());
 			const bool imported = entry.value("imported", false);
 			ImGui::PushID(name.c_str());
-			if (BeginFlatCard(theme, "##report"))
 			{
 				const std::string mark = imported ? "  ·  imported" : "";
 				if (kind == "static" || kind == "packet")
 				{
 					const char* icon = kind == "static" ? ICON_FA_MAGNIFYING_GLASS : ICON_FA_BOX_OPEN;
+					ImGui::AlignTextToFramePadding();
 					ImGui::TextUnformatted((std::string(icon) + "  " + entry.value("title", name) + mark).c_str());
 					if (kind == "static")
 						TextDisabledWrapped("Static · %s · %d findings", entry.value("made", std::string()).c_str(), entry.value("findings", 0));
@@ -993,7 +996,7 @@ namespace redsquirrel
 						TextDisabledWrapped("Packet · %s · opens read-only", entry.value("made", std::string()).c_str());
 					// Imported ones say so on the button too, so each can be told apart (and picked by a script).
 					const std::string openLabel = std::string(imported ? "Open imported " : "Open ") + (kind == "static" ? "run" : "packet");
-					if (ChipButton(theme, kind == "static" && !imported ? "Open" : openLabel.c_str()))
+					if (SecondaryButton(theme, kind == "static" && !imported ? "Open" : openLabel.c_str()))
 					{
 						std::ifstream stream(file, std::ios::binary);
 						std::ostringstream text;
@@ -1018,18 +1021,19 @@ namespace redsquirrel
 				}
 				else
 				{
+					ImGui::AlignTextToFramePadding();
 					ImGui::TextUnformatted((ICON_FA_FILE_EXPORT "  " + name + mark).c_str());
 					TextDisabledWrapped("Exported %s", ToUtf8(file.extension()).c_str() + (file.has_extension() ? 1 : 0));
-					if (ChipButton(theme, "Open with the system"))
+					if (SecondaryButton(theme, "Open with the system"))
 					{
 						std::string failure;
 						OpenWithSystem(file, failure);
 					}
 				}
 			}
-			EndFlatCard();
 			ImGui::PopID();
 		}
+		EndSectionCard();
 	}
 
 	bool GUI_RedSquirrelTestsPlace::PrCheckRunning() const
@@ -1165,7 +1169,8 @@ namespace redsquirrel
 			// The base: found from the upstream, origin/HEAD and the main branch names; the dropdown changes it.
 			if (prBasesFor != ToUtf8(root) + "|" + branch)
 				ReadPrBases();
-			SectionTitle(theme, "Base");
+			BeginSectionCard(theme, "##prBaseCard", "Base and range");
+			SectionLabel(theme, "Base");
 			const auto label = [](const BaseCandidate& candidate)
 			{
 				return (candidate.name + "  \xC2\xB7  " + candidate.why + ", " + std::to_string(candidate.commits) + (candidate.commits == 1 ? " commit" : " commits"));
@@ -1189,25 +1194,26 @@ namespace redsquirrel
 				ImGui::EndCombo();
 			}
 			ImGui::SameLine();
-			if (ChipButton(theme, ICON_FA_ROTATE "  Refresh##prBases"))
+			if (SecondaryButton(theme, ICON_FA_ROTATE "  Refresh##prBases"))
 				ReadPrBases();
 			if (prBases.empty())
 				TextDisabledWrapped("No main branch to compare with: type the range below, e.g. trunk..HEAD.");
-			ImGui::Spacing();
-			SectionTitle(theme, "Range");
+			GroupSeparator(theme);
+			SectionLabel(theme, "Range");
 			InputString("##prRange", prRange, "base..head; empty: this branch against the base above");
-			ImGui::Spacing();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			if (PrCheckRunning())
 			{
 				TextDisabledWrapped(ICON_FA_SPINNER "  Reading the commits and the diff...");
-				if (ChipButton(theme, ICON_FA_STOP "  Cancel##prCheckCancel"))
+				if (SecondaryButton(theme, ICON_FA_STOP "  Cancel##prCheckCancel"))
 					CancelPrCheck();
 			}
-			else if (ChipButton(theme, ICON_FA_PLAY "  Check the commits##prCheckRun"))
+			else if (PrimaryButton(theme, ICON_FA_PLAY "  Check the commits##prCheckRun"))
 				prNotice = RunPrCheck(prRange);
-			ImGui::Spacing();
-			SectionTitle(theme, "Pull request rules");
+			EndSectionCard();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 			const std::vector<std::string> ids = PrChecksUpTo(rules);
+			BeginSectionCard(theme, "##prRulesCard", "Pull request rules", { HeaderChip{ std::to_string(ids.size()), ids.empty() ? ChipState::Neutral : ChipState::Info } });
 			if (ids.empty())
 				TextDisabledWrapped("None yet. Add rules of kind \"pr\" to the team's .redsquirrel/rules.json: commit format, a linked work item, tests "
 					"with the sources, the branch name, what the diff must not add (docs/rules/Guidelines.md).");
@@ -1232,56 +1238,65 @@ namespace redsquirrel
 			}
 			for (const std::string& note : rules.notes)
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", note.c_str());
+			EndSectionCard();
 		}
+		ImGui::Dummy(ImVec2(0.0f, 1.0f));
 		ImGui::EndChild();
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(18.0f));
 		if (!ImGui::BeginChild("##prCheckMain", ImVec2(0.0f, 0.0f)))
 		{
-			ImGui::EndChild();
+			ImGui::Dummy(ImVec2(0.0f, 1.0f));
+		ImGui::EndChild();
 			return;
 		}
 		if (prShown == nullptr)
 		{
-			TitleText(theme, "PR & commit");
-			TextDisabledWrapped("The team's pull request rules on a range of commits: commit subjects, a linked work item, tests next to source changes, "
+			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, "PR & commit", "The team's pull request rules on a range of commits: commit subjects, a linked work item, tests next to source changes, "
 				"the branch name and what the diff must not add. From git only: nothing is fetched and nothing leaves this PC.");
 			if (!prNotice.empty())
 				TextDisabledWrapped("%s", prNotice.c_str());
-			ImGui::EndChild();
+			ImGui::Dummy(ImVec2(0.0f, 1.0f));
+		ImGui::EndChild();
 			return;
 		}
 		if (!prShown->error.empty())
 		{
-			TitleText(theme, "PR & commit");
-			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", prShown->error.c_str());
-			ImGui::EndChild();
+			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, "PR & commit", "The team's pull request rules on a range of commits.");
+			InfoBanner(theme, ChipState::Bad, prShown->error.c_str());
+			ImGui::Dummy(ImVec2(0.0f, 1.0f));
+		ImGui::EndChild();
 			return;
 		}
 		const StaticRun& run = prShown->run;
-		TitleText(theme, run.scope.c_str());
 		int errors = 0;
 		for (const StaticFinding& finding : run.findings)
 			errors += FindingSeverity(finding) == "error" ? 1 : 0;
-		TextDisabledWrapped("%s · %d commits · %d rules · %zu findings · %d errors", run.started.c_str(), prShown->commits, static_cast<int>(run.checks.size()),
-			run.findings.size(), errors);
-		ImGui::Spacing();
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Export");
+		{
+			char summary[256];
+			std::snprintf(summary, sizeof(summary), "%s \xC2\xB7 %d commits \xC2\xB7 %d rules \xC2\xB7 %zu findings \xC2\xB7 %d errors", run.started.c_str(), prShown->commits,
+				static_cast<int>(run.checks.size()), run.findings.size(), errors);
+			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, run.scope.c_str(), summary);
+		}
+		BeginSectionCard(theme, "##prExportCard", "Export");
 		const std::pair<const char*, const char*> formats[] = { { "Markdown##prExportMd", "md" }, { "SARIF##prExportSarif", "sarif" }, { "JSON##prExportJson", "json" } };
+		bool firstFormat = true;
 		for (const auto& [label, format] : formats)
 		{
-			ImGui::SameLine();
-			if (ChipButton(theme, label))
+			if (!firstFormat)
+				ImGui::SameLine();
+			firstFormat = false;
+			if (SecondaryButton(theme, label))
 				ExportPrCheck(format);
 		}
 		if (!prNotice.empty())
 			TextDisabledWrapped("%s", prNotice.c_str());
 		for (const std::string& note : prShown->notes)
 			TextDisabledWrapped(ICON_FA_CIRCLE_INFO "  %s", note.c_str());
-		ImGui::Spacing();
-		SectionTitle(theme, "Findings");
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		BeginSectionCard(theme, "##prFindingsCard", "Findings", { HeaderChip{ std::to_string(run.findings.size()), run.findings.empty() ? ChipState::Ok : errors > 0 ? ChipState::Bad : ChipState::Warn } });
 		if (run.findings.empty())
-			TextDisabledWrapped(run.checks.empty() ? "No pull request rules ran." : "Nothing found: the commits follow the rules.");
+			EmptyState(theme, ICON_FA_CHECK, run.checks.empty() ? "No pull request rules ran." : "Nothing found: the commits follow the rules.");
 		for (std::size_t index = 0; index < run.findings.size(); ++index)
 		{
 			const StaticFinding& finding = run.findings[index];
@@ -1316,6 +1331,8 @@ namespace redsquirrel
 			}
 			ImGui::PopID();
 		}
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, 1.0f));
 		ImGui::EndChild();
 	}
 }

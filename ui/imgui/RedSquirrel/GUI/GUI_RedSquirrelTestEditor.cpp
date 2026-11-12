@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentNodes.h"
@@ -1679,9 +1680,8 @@ namespace redsquirrel
 		const std::vector<std::string> changed = changedFiles ? changedFiles() : std::vector<std::string>();
 		const std::vector<std::pair<int, int>> affected = Affected();
 
-		TitleText(theme, "Coverage and impact");
-		TextDisabledWrapped("From the tests' verbs and the handlers they reach%s; no instrumentation.", sample ? " (sample data and a stub verb table)" : "");
-		ImGui::Spacing();
+		PageHeader(theme, ICON_FA_CHART_LINE, "Coverage and impact", (std::string("From the tests' verbs and the handlers they reach")
+			+ (sample ? " (sample data and a stub verb table)" : "") + "; no instrumentation.").c_str());
 		struct Tile { std::string value; const char* label; Token tone; };
 		const Tile tiles[] = {
 			{ std::to_string(verbsReached) + " / " + std::to_string(verbs.size()), "verbs with a test", Token::Accent },
@@ -1744,10 +1744,9 @@ namespace redsquirrel
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(14.0f));
 		if (ImGui::BeginChild("##coverageSide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
-			if (BeginFlatCard(theme, "##affected"))
+			if (BeginSectionCard(theme, "##affected", "Tests affected by the branch", { HeaderChip{ std::to_string(affected.size()), affected.empty() ? ChipState::Neutral : ChipState::Info } }))
 			{
 				ImGui::PushTextWrapPos(0.0f);   // the card's sentences use its whole width
-				SectionTitle(theme, ICON_FA_CODE_BRANCH "  Tests affected by the branch");
 				if (changed.empty())
 					TextDisabledWrapped("No changed files known for %s yet. Build its review under PR, then come back.", branch.empty() ? "this branch" : branch.c_str());
 				else if (affected.empty())
@@ -1762,7 +1761,7 @@ namespace redsquirrel
 						ImGui::SameLine();
 						ImGui::Text("%s · %s", test.name.c_str(), test.status.c_str());
 					}
-					if (ChipButton(theme, ICON_FA_PLAY "  Run these · Sim"))
+					if (SecondaryButton(theme, ICON_FA_PLAY "  Run these · Sim"))
 					{
 						const int before = mode;
 						mode = 0;
@@ -1773,14 +1772,13 @@ namespace redsquirrel
 				}
 				ImGui::PopTextWrapPos();
 			}
-			EndFlatCard();
-			ImGui::Spacing();
-			if (BeginFlatCard(theme, "##untested"))
+			EndSectionCard();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+			if (BeginSectionCard(theme, "##untested", "Untested handlers", { HeaderChip{ std::to_string(untested.size()), untested.empty() ? ChipState::Ok : ChipState::Warn } }))
 			{
 				ImGui::PushTextWrapPos(0.0f);
-				SectionTitle(theme, "Untested handlers");
 				if (untested.empty())
-					TextDisabledWrapped("Every verb of the table has a test.");
+					EmptyState(theme, ICON_FA_CHECK, "Every verb of the table has a test.");
 				for (const IntegrationVerb* verb : untested)
 				{
 					ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_CIRCLE);
@@ -1792,7 +1790,7 @@ namespace redsquirrel
 					ImGui::Spacing();
 					const IntegrationVerb& next = *untested.front();
 					TextDisabledWrapped("Template for %s: Setup Sim → Call %s X → WaitEvent → And[no alarm, state Idle] → Teardown.", next.handler.c_str(), next.name.c_str());
-					if (ChipButton(theme, ICON_FA_FILE_CIRCLE_PLUS "  Draft a test from template"))
+					if (SecondaryButton(theme, ICON_FA_FILE_CIRCLE_PLUS "  Draft a test from template"))
 						DraftFromTemplate(next);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Adds the drafted test to %s, in memory", suites.empty() ? "the first suite" : suites.front().name.c_str());
@@ -1801,7 +1799,7 @@ namespace redsquirrel
 					TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s", notice.c_str());
 				ImGui::PopTextWrapPos();
 			}
-			EndFlatCard();
+			EndSectionCard();
 		}
 		ImGui::EndChild();
 	}

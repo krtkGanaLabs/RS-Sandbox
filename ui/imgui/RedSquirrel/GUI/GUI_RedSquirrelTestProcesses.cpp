@@ -4,6 +4,7 @@
 #include <fstream>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
@@ -81,17 +82,17 @@ namespace redsquirrel
 	{
 		if (!read)
 			Read();
-		TitleText(theme, "APACE processes");
-		TextDisabledWrapped("The processes that exist, read from their files. Draft tests writes one test per process as a draft; only an approved suite "
+		PageHeader(theme, ICON_FA_DIAGRAM_PROJECT, "APACE processes", "The processes that exist, read from their files. Draft tests writes one test per process as a draft; only an approved suite "
 			"runs, and a process is never created, edited or deleted here.");
-		TextColoredWrapped(ToVec4(theme.Get(standIn ? Token::Warning : Token::TextMuted)), "%s%s", standIn ? ICON_FA_FLASK "  " : "", source.c_str());
+		KeyLabel(theme, "Source");
+		StateChip(theme, source.c_str(), standIn ? ChipState::Warn : ChipState::Neutral);
+		ImGui::NewLine();
 		for (const std::string& problem : problems)
-			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", problem.c_str());
-		ImGui::Spacing();
-		if (ChipButton(theme, ICON_FA_FILE_CIRCLE_PLUS "  Draft tests"))
+			InfoBanner(theme, ChipState::Warn, problem.c_str());
+		if (PrimaryButton(theme, ICON_FA_FILE_CIRCLE_PLUS "  Draft tests"))
 			Draft();
 		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_ROTATE "  Refresh"))
+		if (SecondaryButton(theme, ICON_FA_ROTATE "  Refresh"))
 		{
 			read = false;
 			notice.clear();
@@ -99,30 +100,35 @@ namespace redsquirrel
 		}
 		if (!notice.empty())
 			TextDisabledWrapped("%s", notice.c_str());
-		ImGui::Spacing();
-		for (std::size_t index = 0; index < rows.size(); ++index)
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		if (BeginSectionCard(theme, "##processList", "Processes", { HeaderChip{ std::to_string(rows.size()), rows.empty() ? ChipState::Neutral : ChipState::Info } }))
 		{
-			ImGui::PushID(static_cast<int>(index));
-			if (BeginFlatCard(theme, "##process"))
+			if (rows.empty())
+				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No processes found.");
+			for (std::size_t index = 0; index < rows.size(); ++index)
 			{
+				if (index > 0)
+					GroupSeparator(theme, true);
+				ImGui::PushID(static_cast<int>(index));
 				ImGui::TextUnformatted(rows[index].name.c_str());
 				ImGui::SameLine(ImGui::GetContentRegionMax().x - theme.metrics.Scaled(110.0f));
 				ImGui::TextDisabled("%d nodes", rows[index].nodes);
 				if (!rows[index].description.empty())
 					TextDisabledWrapped("%s", rows[index].description.c_str());
+				ImGui::PopID();
 			}
-			EndFlatCard();
-			ImGui::PopID();
 		}
-		if (rows.empty())
-			TextDisabledWrapped("No processes found.");
+		EndSectionCard();
 		if (!preview.empty())
 		{
-			ImGui::Spacing();
-			SectionTitle(theme, "Drafted suite");
-			if (ImGui::BeginChild("##draftPreview", ImVec2(0.0f, theme.metrics.Scaled(220.0f)), ImGuiChildFlags_Borders))
-				ImGui::TextUnformatted(preview.c_str());
-			ImGui::EndChild();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+			if (BeginSectionCard(theme, "##draftPreviewCard", "Drafted suite"))
+			{
+				if (ImGui::BeginChild("##draftPreview", ImVec2(0.0f, theme.metrics.Scaled(220.0f)), ImGuiChildFlags_Borders))
+					ImGui::TextUnformatted(preview.c_str());
+				ImGui::EndChild();
+			}
+			EndSectionCard();
 		}
 	}
 #else

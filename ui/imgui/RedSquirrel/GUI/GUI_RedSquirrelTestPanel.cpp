@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RSCore.h"
@@ -185,28 +186,26 @@ namespace redsquirrel
 	{
 		const std::string name = suite.value("name", std::string());
 		const std::string trust = suite.value("trust", std::string());
-		TitleText(theme, name.c_str());
-		ImGui::PushTextWrapPos(0.0f);
-		ImGui::TextUnformatted(suite.value("description", std::string()).c_str());
-		ImGui::PopTextWrapPos();
-		StatusChip(theme, trust.c_str(), TrustTone(trust));
+		PageHeader(theme, ICON_FA_FLASK, name.c_str(), suite.value("description", std::string()).c_str());
+		StateChip(theme, trust.c_str(), trust == "approved" ? ChipState::Ok : trust == "draft" ? ChipState::Warn : ChipState::Neutral);
 		ImGui::SameLine();
 		std::string environments;
 		for (const Json& suiteEnvironment : ArrayOf(suite, "environments"))
 			environments += (environments.empty() ? "" : ", ") + suiteEnvironment.get<std::string>();
 		TextDisabledWrapped("runs on %s%s", environments.c_str(), suite.value("usesApace", false) ? " · APACE lines go through RS Guard" : "");
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 
 		// A person's actions: approve the suite as it is now, then run it.
 		if (trust != "approved")
 		{
-			if (ImGui::Button(ICON_FA_STAMP "  Approve as it is"))
+			if (PrimaryButton(theme, ICON_FA_STAMP "  Approve as it is"))
 				bridge.RunPersonCommand("test_approve", { { "suite", name } }, "tests:approve");
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Pins the suite by its SHA-256. A later change makes it a draft again.");
 			ImGui::SameLine();
 		}
 		ImGui::BeginDisabled(trust != "approved" || !running.empty());
-		if (ImGui::Button(running == name ? ICON_FA_SPINNER "  Running..." : ICON_FA_PLAY "  Run"))
+		if (PrimaryButton(theme, running == name ? ICON_FA_SPINNER "  Running..." : ICON_FA_PLAY "  Run", trust == "approved" && running.empty()))
 		{
 			running = name;
 			message.clear();
@@ -214,7 +213,7 @@ namespace redsquirrel
 		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_DIAGRAM_PROJECT "  Update from its flow"))
+		if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Update from its flow"))
 			bridge.RunPersonCommand("test_from_flow", { { "suite", name } }, "tests:changed");
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Its flow \"Test · %s\" is under Flows > Tests: one node per test. Edit the nodes there, then make the suite from it "
@@ -227,7 +226,7 @@ namespace redsquirrel
 		{
 			// The line to give Windows' Task Scheduler; RedSquirrel does not schedule anything itself.
 			const std::string line = "rstest schedule \"" + name + "\" --at 02:00";
-			if (BeginFlatCard(theme, "##schedule"))
+			if (BeginSectionCard(theme, "##schedule", "Nightly run"))
 			{
 				TextDisabledWrapped("Run this once on the bench PC; it prints the Task Scheduler line that runs the suite every night:");
 				ImGui::TextUnformatted(line.c_str());
@@ -235,12 +234,12 @@ namespace redsquirrel
 				if (ImGui::SmallButton(ICON_FA_COPY "  Copy"))
 					ImGui::SetClipboardText(line.c_str());
 			}
-			EndFlatCard();
+			EndSectionCard();
 		}
 
-		if (BeginFlatCard(theme, "##suiteTests"))
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		if (BeginSectionCard(theme, "##suiteTests", "Tests", { HeaderChip{ std::to_string(ArrayOf(suite, "tests").size()), ChipState::Info } }))
 		{
-			SectionTitle(theme, "Tests");
 			for (const Json& test : ArrayOf(suite, "tests"))
 			{
 				std::string tags;
@@ -252,7 +251,8 @@ namespace redsquirrel
 				TextDisabledWrapped("%d %s%s", steps, steps == 1 ? "step" : "steps", tags.c_str());
 			}
 		}
-		EndFlatCard();
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
 		// The run shown: the one just started here, else this suite's newest in the history.
 		const Json* run = lastRun.is_object() && lastRun.value("suite", std::string()) == name ? &lastRun : nullptr;
@@ -267,15 +267,13 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestPanel::DrawRun(const RedSquirrelTheme& theme, const Json& run)
 	{
-		if (!BeginFlatCard(theme, "##lastRun"))
+		const std::string status = run.value("status", std::string());
+		if (!BeginSectionCard(theme, "##lastRun", "Last run",
+			{ HeaderChip{ status, status == "passed" ? ChipState::Ok : status == "failed" ? ChipState::Bad : ChipState::Warn } }))
 		{
-			EndFlatCard();
+			EndSectionCard();
 			return;
 		}
-		const std::string status = run.value("status", std::string());
-		SectionTitle(theme, "Last run");
-		ImGui::SameLine();
-		StatusChip(theme, status.c_str(), StatusTone(status));
 		const long long milliseconds = run.contains("durationMs") ? run.value("durationMs", 0LL) : run.value("ms", 0LL);
 		TextDisabledWrapped("%s · %s · %lld s · %s%s", run.value("started", run.value("startedUtc", std::string())).c_str(),
 			run.value("commit", std::string()).substr(0, 9).c_str(), milliseconds / 1000, run.value("trigger", std::string()).c_str(),
@@ -316,7 +314,8 @@ namespace redsquirrel
 			if (ImGui::SmallButton(ICON_FA_COPY "##copyFolder"))
 				ImGui::SetClipboardText(folder.c_str());
 		}
-		EndFlatCard();
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 	}
 
 	void GUI_RedSquirrelTestPanel::DrawStatistics(const RedSquirrelTheme& theme, const std::string& suite)
@@ -327,9 +326,8 @@ namespace redsquirrel
 				rows.push_back(&row);
 		if (rows.empty())
 			return;
-		if (BeginFlatCard(theme, "##statistics"))
+		if (BeginSectionCard(theme, "##statistics", "Statistics (last 20 runs)"))
 		{
-			SectionTitle(theme, "Statistics (last 20 runs)");
 			if (ImGui::BeginTable("##statTable", 6, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH))
 			{
 				ImGui::TableSetupColumn("Test", ImGuiTableColumnFlags_WidthStretch, 3.0f);
@@ -358,6 +356,6 @@ namespace redsquirrel
 				ImGui::EndTable();
 			}
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 }
