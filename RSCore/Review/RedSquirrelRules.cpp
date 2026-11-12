@@ -362,21 +362,10 @@ namespace redsquirrel
 		return ((rule != nullptr && rule->limit > 0) ? rule->limit : fallback);
 	}
 
-	RuleSet DefaultRules()
+	// The pull request rules every team gets until its own rules.json says otherwise (same id: the file overrides). Added by
+	// LoadRules, not part of DefaultRules(): the catalogue of code checks stays what the engine ships. To add a rule, add a prRule line.
+	void AddDefaultPrRules(RuleSet& set)
 	{
-		RuleSet set;
-		for (const StaticCheck& check : StaticCatalogue())
-		{
-			Rule rule;
-			rule.id = check.id;
-			rule.title = check.name;
-			rule.level = check.level;
-			rule.severity = check.severity;
-			rule.check = check.id;
-			rule.limit = DefaultLimit(check.id);
-			set.rules.push_back(rule);
-		}
-		// The pull request rules every team gets until its own rules.json says otherwise (same id: the file overrides).
 		const auto prRule = [&set](const char* id, const char* title, const char* severity, int limit)
 		{
 			Rule rule;
@@ -397,6 +386,22 @@ namespace redsquirrel
 		set.rules.back().pattern = "^master$";
 		prRule("work-item", "A work item is linked (#1234, AB#1234 or a story/NNNN branch)", "warning", 0);
 		prRule("tests-touched", "Changed sources come with a test change", "note", 0);
+	}
+
+	RuleSet DefaultRules()
+	{
+		RuleSet set;
+		for (const StaticCheck& check : StaticCatalogue())
+		{
+			Rule rule;
+			rule.id = check.id;
+			rule.title = check.name;
+			rule.level = check.level;
+			rule.severity = check.severity;
+			rule.check = check.id;
+			rule.limit = DefaultLimit(check.id);
+			set.rules.push_back(rule);
+		}
 		return set;
 	}
 
@@ -607,6 +612,7 @@ namespace redsquirrel
 	RuleSet LoadRules(const std::filesystem::path& repositoryRoot, const std::filesystem::path& userDataFolder)
 	{
 		RuleSet set = DefaultRules();
+		AddDefaultPrRules(set);
 		std::string text;
 		if (!repositoryRoot.empty() && ReadWhole(TeamRulesFile(repositoryRoot), text))
 			ApplyRulesFile(set, text, RuleSource::Team, "The team's rules.json");

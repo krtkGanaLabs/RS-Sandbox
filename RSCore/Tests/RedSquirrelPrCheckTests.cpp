@@ -395,7 +395,7 @@ TEST(PrCheck, GitSettingsDoNotChangeWhatIsReadAndOnlyLocalBranchesAreNamed)
 
 TEST(PrCheck, ABuiltInRuleSetChecksPullRequestsWithoutAnyRulesFile)
 {
-	const RuleSet rules = DefaultRules();
+	const RuleSet rules = LoadRules({}, {});
 	ASSERT_NE(rules.Find("commit-subject"), nullptr);
 	EXPECT_EQ(rules.Find("commit-subject")->kind, RuleKind::Pr);
 	EXPECT_EQ(rules.Find("tests-touched")->severity, "note");
@@ -438,7 +438,7 @@ TEST(PrCheck, ABuiltInRuleSetChecksPullRequestsWithoutAnyRulesFile)
 	toMain.targetBranch = "master";
 	EXPECT_EQ(fires("story/1-a", "target-branch", toMain), 0);
 	// A team rule with the same id overrides the built-in one.
-	RuleSet team = DefaultRules();
+	RuleSet team = LoadRules({}, {});
 	ApplyRulesFile(team, R"({"rules":[{"id":"subject-length","kind":"pr","level":1,"severity":"error","options":{"limit":20}}]})", RuleSource::Team);
 	EXPECT_EQ(team.Find("subject-length")->limit, 20);
 	EXPECT_EQ(team.Find("subject-length")->severity, "error");
