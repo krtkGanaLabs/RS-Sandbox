@@ -124,6 +124,8 @@ namespace redsquirrel
 		std::string ChangedElsewhere();
 		// A page the Atlas has read (null until the core answered); asks for it the first time.
 		const AtlasPage* PageFor(const std::string& key) { return Page(key); }
+		// The overview's dependency picture for another page (Home); true when a module button opened its page here.
+		bool DrawLayersFor(const RedSquirrelTheme& theme, const AtlasPage& page);
 		bool Writing() const { return writing > 0; }   // a model is writing Atlas texts
 		// The Code place's sections over the window: Atlas (the tabs), Walkthrough, Code view, Survey and Wiki.
 		enum Section { SectionAtlas = 0, SectionWalkthrough, SectionCode, SectionSurvey, SectionWiki, SectionCount };

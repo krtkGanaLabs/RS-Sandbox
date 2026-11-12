@@ -949,6 +949,13 @@ namespace redsquirrel
 		}
 	}
 
+	bool GUI_RedSquirrelAtlas::DrawLayersFor(const RedSquirrelTheme& theme, const AtlasPage& page)
+	{
+		const std::string before = Current();
+		DrawLayers(theme, page);
+		return (Current() != before);
+	}
+
 	void GUI_RedSquirrelAtlas::DrawLayers(const RedSquirrelTheme& theme, const AtlasPage& page)
 	{
 		if (page.layers.empty())
