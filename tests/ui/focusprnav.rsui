@@ -1,0 +1,32 @@
+# FROZEN acceptance script (focus pilot, T3). Helpers must not edit it. Repository: tests/ui/fixtures/focus_repo.sh.
+# PR pages: a list of branches/PRs -> open one -> its page with a breadcrumb -> Back leaves it.
+timeout 90
+wait 2
+click "PR"
+click "My PRs"
+# What I work on: the checked-out branch first, the others below; nothing is opened yet.
+expect text "story/1114-mine"
+expect text "checked out"
+expect text "story/1031-old"
+screenshot "01-list"
+click "story/1114-mine"
+expect text "PR › My PRs › story/1114-mine"
+expect text "Focus: story/1114-mine"
+expect text "feat(axis): retrigger"
+expect no text "Merged PR 1173"
+screenshot "02-opened"
+# Back leaves the PR page and returns to the list; the focus stays.
+do "nav.back"
+expect text "story/1031-old"
+expect no text "PR › My PRs › story/1114-mine"
+expect text "Focus: story/1114-mine"
+screenshot "03-back"
+# Reviews: open another branch the same way; Back returns to the Reviews list.
+click "Reviews"
+click "bugfix/1174-empty"
+expect text "PR › Reviews › bugfix/1174-empty"
+expect text "Focus: bugfix/1174-empty"
+expect text "No commits of its own"
+do "nav.back"
+expect no text "PR › Reviews › bugfix/1174-empty"
+screenshot "04-reviews-back"

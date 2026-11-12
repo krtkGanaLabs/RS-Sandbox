@@ -1,0 +1,33 @@
+# FROZEN acceptance script (focus pilot, T2). Helpers must not edit it. Repository: tests/ui/fixtures/focus_repo.sh.
+# Git › Branches is a selectable list; picking a branch sets the app-wide focus, and every page follows it.
+timeout 90
+wait 2
+click "Git"
+click "Branches"
+# The checked-out branch is on top and marked; branches are rows you can pick, not free text.
+expect text "story/1114-mine"
+expect text "checked out"
+expect text "bugfix/1174-empty"
+expect text "story/1031-old"
+screenshot "01-branches"
+click "bugfix/1174-empty"
+expect text "Focus: bugfix/1174-empty"
+expect text "No commits of its own"
+screenshot "02-picked"
+# The focus follows to the other pages.
+click "Overview"
+expect text "Focus: bugfix/1174-empty"
+click "PR"
+click "My PRs"
+expect text "Focus: bugfix/1174-empty"
+screenshot "03-follows"
+# Clearing the focus goes back to the repository.
+click "Clear focus"
+expect no text "Focus: bugfix/1174-empty"
+click "Git"
+click "Branches"
+click "story/1031-old"
+expect text "Focus: story/1031-old"
+expect text "feat(old): add Old"
+expect no text "Merged PR 1173"
+screenshot "04-old"
