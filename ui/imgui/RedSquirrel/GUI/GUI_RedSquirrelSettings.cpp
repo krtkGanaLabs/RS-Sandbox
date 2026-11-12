@@ -3,6 +3,7 @@
 
 #include <iterator>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 
 #include <cstdio>
@@ -241,8 +242,14 @@ namespace redsquirrel
 			ImGui::SameLine(0.0f, theme.metrics.Space(4));
 			if (ImGui::BeginChild("##settingsPage", ImVec2(0.0f, -footer)))
 			{
-				TitleText(theme, kSections[section]);
-				ImGui::Spacing();
+				{
+					static const char* const kIcons[] = { ICON_FA_MICROCHIP, ICON_FA_KEY, ICON_FA_BOX_OPEN, ICON_FA_LIST_CHECK, ICON_FA_PALETTE, ICON_FA_CHART_LINE,
+						ICON_FA_CODE_BRANCH, ICON_FA_GAUGE_HIGH, ICON_FA_DATABASE };
+					static const char* const kLines[] = { "Which models answer, and whether each is reachable from here.", "Azure DevOps, libraries and the keys they use.",
+						"A model that runs on this PC.", "What an approved change may do, and the log of it.", "Theme and colours.", "What the models were used for, and what it cost.",
+						"Whether RedSquirrel may use models, and how it reads git.", "How much of this PC background work may use.", "What RedSquirrel keeps on this PC, and packs to share." };
+					PageHeader(theme, kIcons[section], kSections[section], kLines[section]);
+				}
 				ImGui::PushTextWrapPos(0.0f);   // explanations wrap at the page edge
 				switch (section)
 				{
@@ -490,8 +497,7 @@ namespace redsquirrel
 
 		// Connections: is each model reachable from here, at a glance.
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
-		SectionTitle(theme, "Connections");
-		if (BeginFlatCard(theme, "##connections"))
+		if (BeginSectionCard(theme, "##connections", "Connections"))
 		{
 			const auto dotRow = [&](Token tone, const std::string& text, const char* button, const std::function<void()>& press)
 			{
@@ -517,7 +523,7 @@ namespace redsquirrel
 				[this, local] { if (local == LocalModelServer::Status::Running) bridge.StopLocalModel(); else bridge.StartLocalModel(); });
 			dotRow(Token::Warning, "Copilot and other agents · Copy for agent: a brief to paste, nothing sent from here", nullptr, nullptr);
 		}
-		EndFlatCard();
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelSettings::SaveModels()
@@ -739,7 +745,7 @@ namespace redsquirrel
 		if (!confirmText.empty())
 		{
 			// A pack is trusted input: the person sees where it is from before anything of it is taken.
-			if (BeginFlatCard(theme, "##packConfirm"))
+			if (BeginSectionCard(theme, "##packConfirm", "Import this pack?"))
 			{
 				TextColoredWrapped(ToVec4(theme.Get(Token::Text)), "%s", confirmText.c_str());
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Packs are trusted input: import only packs from colleagues.");
@@ -754,7 +760,7 @@ namespace redsquirrel
 					packNotice->warns = false;
 				}
 			}
-			EndFlatCard();
+			EndSectionCard();
 		}
 		else if (!text.empty())
 			TextColoredWrapped(ToVec4(theme.Get(warns ? Token::Warning : busy ? Token::TextSecondary : Token::Success)), "%s", text.c_str());
@@ -952,13 +958,11 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSettings::DrawPerformance(const RedSquirrelTheme& theme)
 	{
-		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
-			"How much of this PC background work may use. Reading the index and the views stay quick either way.");
-		ImGui::Spacing();
+		TextDisabledWrapped("Reading the index and the views stay quick either way.");
 		const int cores = static_cast<int>((std::max)(1u, std::thread::hardware_concurrency()));
 		const int automatic = std::clamp(cores / 2, 1, 8);
 
-		SectionTitle(theme, "THREADS");
+		BeginSectionCard(theme, "##perfThreads", "Threads");
 		std::vector<std::string> threadValues = { "auto" };
 		std::vector<std::string> threadLabels = { "Auto (" + std::to_string(automatic) + ")" };
 		for (int count = 1; count <= 8; ++count)
@@ -972,18 +976,20 @@ namespace redsquirrel
 		SettingChoiceRow(theme, "##backgroundThreads", "Background threads for checks and Atlas",
 			"The shared pool for static checks, PR checks and other background jobs. Applies to jobs that start next.",
 			"background_threads", { "1", "2", "3", "4" }, { "1 thread", "2 threads", "3 threads", "4 threads" });
+		EndSectionCard();
 
-		ImGui::Spacing();
-		SectionTitle(theme, "PRIORITY");
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		BeginSectionCard(theme, "##perfPriority", "Priority");
 		SettingSwitchRow(theme, "##belowNormal", "Run background work at below-normal priority",
 			"The background pool and the index's parse threads use it for work that starts next.",
 			"background_priority", "below_normal", "normal");
 		SettingSwitchRow(theme, "##pauseForApace", "Pause background work while APACE is busy",
 			"Inside APACE the host pauses the pool while APACE is busy. Standalone, Pause in the Activity drawer does it by hand.",
 			"pause_when_apace_busy", "on", "off");
+		EndSectionCard();
 
-		ImGui::Spacing();
-		SectionTitle(theme, "ATLAS REFRESH");
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		BeginSectionCard(theme, "##perfAtlas", "Atlas refresh");
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"When the index, and the Atlas built from it, pick up changed files. By hand: only Reindex. Applies from the next start.");
 		static const char* const kRefreshLabels[] = { "On file change", "Every N minutes", "By hand" };
@@ -996,11 +1002,13 @@ namespace redsquirrel
 		if (refreshIndex == 1)
 			SettingChoiceRow(theme, "##refreshMinutes", "Every", "", "atlas_refresh_minutes",
 				{ "5", "15", "30", "60" }, { "5 minutes", "15 minutes", "30 minutes", "60 minutes" });
+		EndSectionCard();
 
-		ImGui::Spacing();
-		SectionTitle(theme, "ACTIVITY");
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		BeginSectionCard(theme, "##perfActivity", "Activity");
 		SettingChoiceRow(theme, "##activityHistory", "Activity history", "Finished jobs the Activity drawer keeps in its history.",
 			"activity_history", { "10", "25", "50", "100" }, { "10 items", "25 items", "50 items", "100 items" });
+		EndSectionCard();
 		ImGui::Spacing();
 		TextDisabledWrapped("Saved at once.");
 	}
