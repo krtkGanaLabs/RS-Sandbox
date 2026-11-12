@@ -1,11 +1,23 @@
-# Home as a static start page (no chat): the repositories with their branch and index, Continue, what changed on the base
-# branch since the last visit, my pull requests and reviews, the last static checks, the flows (recent runs and beta
-# presets to try) and the quick actions. The search stays as a jump bar.
+# Home as a static start page (no chat): the repository header with its stat tiles and Open Atlas, How the parts connect,
+# Recently changed with Hotspots, Main parts, the repositories with their branch and index, Continue, what changed on the
+# base branch since the last visit, my pull requests and reviews, the last static checks, the flows (recent runs and beta
+# presets to try) and the quick actions. The header has no "Ask a question" or "Update branch" button: the rail does that.
+# The search stays as a jump bar.
 #   RedSquirrelApp.exe --script tests\ui\home.rsui --shots out\ui-shots-home
 timeout 20
 wait 2
 do "place.open" place=home
 expect state place=home
+# The head: the four tiles, then the Atlas pictures of the repository.
+expect text "Files"
+expect text "Symbols"
+expect text "Your work"
+expect item "Open Atlas"
+expect item "##homeSearch"
+expect text "How the parts connect"
+expect text "Recently changed"
+expect text "Hotspots"
+expect text "Main parts"
 expect text "Repositories"
 expect item "Open a folder"
 expect text "Continue"
@@ -13,8 +25,8 @@ expect text "Changed since you were here"
 expect text "Your work"
 expect text "Checks"
 expect text "BETA PRESETS TO TRY"
-expect item "Ask a question"
-expect item "Update branch"
+expect no item "Ask a question"
+expect no item "Update branch"
 expect item "##homeFind"
 expect no item "##RedSquirrelInput" in "Home"
 screenshot "01-home"
@@ -27,10 +39,20 @@ expect item "Mode settings"
 press Escape
 expect no item "Mode settings"
 
-# The quick actions: Ask opens Ask; the cards' links open their places.
-click "Ask a question"
+# Open Atlas opens the Code place on its Atlas; Ask and Update branch are reached through the rail.
+click "Open Atlas"
+expect state place=code
+expect state section=atlas
+do "place.open" place=home
+click "Ask"
 expect state place=ask
 do "place.open" place=home
+click "Git"
+click "Update branch"
+expect state page=update
+do "place.open" place=home
+
+# The cards' links open their places.
 click "My PRs"
 expect state place=pr
 do "place.open" place=home

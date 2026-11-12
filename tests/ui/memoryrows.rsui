@@ -1,0 +1,30 @@
+# FROZEN acceptance script, no fixture (the llama repository). Memory lists every kept item as a row under "Open an item";
+# a chat row opens the chat, and "Ask with this chat" goes back to Ask with it.
+#   RedSquirrelApp.exe --script tests\ui\memoryrows.rsui --shots out\ui-shots-memoryrows
+timeout 60
+wait 2
+
+# One chat to keep, so the Chats group has a row.
+click "Ask"
+click "##RedSquirrelInput"
+type "what does main call"
+press Enter
+wait 2
+
+click "Memory"
+expect state place=memory
+expect text "What is kept"
+expect text "Open an item"
+expect text "Chats"
+expect text "Notes"
+expect text "Cards"
+expect text "Remembered"
+screenshot "01-memory-rows"
+
+# A row is a selectable line: a click opens the chat on the right, with the way back to Ask.
+click "what does main call"
+expect item "Ask with this chat"
+screenshot "02-chat-open"
+click "Ask with this chat"
+expect state place=ask
+screenshot "03-ask-with-chat"

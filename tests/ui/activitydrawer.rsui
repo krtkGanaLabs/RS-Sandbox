@@ -1,0 +1,37 @@
+# FROZEN acceptance script, no fixture (the llama repository). The Activity drawer: running and failed work on one line
+# each, finished work folded into one summary chip that opens on a click, the history below, and the gear that opens
+# Settings > Performance.
+#   RedSquirrelApp.exe --script tests\ui\activitydrawer.rsui --shots out\ui-shots-activitydrawer
+timeout 60
+wait 2
+
+# A finished task to fold: one static run on the repository.
+click "Tests"
+click "L0 Essentials"
+click "Run the checks"
+expect text "findings"
+
+do "activity.open"
+wait 1
+expect state activity_open=true
+expect window "Activity"
+screenshot "01-drawer"
+
+# The finished run is not a row: it sits behind the summary chip ("1 done ›"), which opens and folds again.
+expect item "##foldedTasks"
+click "##foldedTasks"
+expect text "less"
+screenshot "02-chip-open"
+click "##foldedTasks"
+expect no text "less"
+expect text "HISTORY"
+screenshot "03-chip-folded"
+
+# The gear in the corner opens Settings on Performance and closes the drawer.
+hover "##activitySettings"
+wait 1
+click "##activitySettings"
+expect window "Settings"
+expect text "Index threads"
+expect state activity_open=false
+screenshot "04-settings-from-gear"

@@ -1,0 +1,29 @@
+# FROZEN acceptance script, fixture: git (tests/ui/fixtures/replay_repo.sh <folder>, open <folder>/replay-demo as the
+# repository). Git > Update branch: every command is a card with a plain title and a copy icon; the output of a run is
+# folded under "Output" until it is opened.
+#   RedSquirrelApp.exe --script tests\ui\updatecards.rsui --shots out\ui-shots-updatecards
+timeout 60
+wait 2
+click "Git"
+click "Update branch"
+expect state page=update
+scroll up
+expect text "Check the repository"
+expect text "Setup"
+screenshot "01-update"
+
+# The steps that have not run yet name themselves and show their command as a card: title, the line, a copy icon.
+expect text "Fetch the server"
+expect text "Fetch from the remote"
+expect text "Create a backup branch"
+expect item "##copyCommand"
+screenshot "02-cards"
+
+# The copy icon puts that one command on the clipboard.
+click "##copyCommand"
+expect clipboard "git"
+expect text "Copied the command."
+screenshot "03-copied"
+
+# No output is open by itself: the text of a run waits behind its "Output" row.
+expect no text "Copy output"

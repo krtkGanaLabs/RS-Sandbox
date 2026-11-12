@@ -1,0 +1,36 @@
+# FROZEN acceptance script, no fixture (the llama repository). The Walkthrough as a tree of the main parts: nodes you
+# open, the "Selected" card with the part's facts, its Key symbols, Read next, and Next step / Previous step.
+#   RedSquirrelApp.exe --script tests\ui\walktree.rsui --shots out\ui-shots-walktree
+timeout 60
+wait 2
+click "Code"
+do "code.section" section=walkthrough
+wait 1
+expect text "A first tour"
+expect item "##walkNode"
+expect text "Selected ·"
+expect text "Key symbols"
+expect text "Read next"
+expect item "Open in Atlas"
+expect item "Mark as read"
+expect text "Next:"
+screenshot "01-walk-tree"
+
+# A node of the tree is a click away: it becomes the selected one.
+click "##walkNode"
+expect text "Selected ·"
+screenshot "02-node-picked"
+
+# Next step moves on and marks the step as read; Previous step comes back.
+click "Next step"
+expect item "Previous step"
+expect text "read · step"
+screenshot "03-next-step"
+click "Previous step"
+expect text "Selected ·"
+screenshot "04-previous-step"
+
+# Open in Atlas leaves the walk for the part's page.
+click "Open in Atlas"
+expect item "##atlasFind"
+screenshot "05-open-in-atlas"
