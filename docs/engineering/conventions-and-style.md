@@ -28,6 +28,36 @@ Plain and short. Say what happens and what is needed, no marketing words. Errors
 - Dark palette tokens (`ui/imgui/RedSquirrel/Theme/RedSquirrelTheme.cpp`): surfaces `#0F0F10`, `#17171A`, `#1D1D21`; border `#2C2C31`; accent `#E0763A`; success `#4CC38A`; warning `#E0A43A`; error `#E5534B`; info `#5AA9F2`. The light theme has no mockup and is unchanged.
 - The rail badge is the designed SVG (`Assets/Images/RedSquirrelBadge.svg`) with a state dot: idle green, working amber with a turning arc, waiting accent, failed red, no repository grey (source: layout hand-over note; commit hash not recorded).
 
+## UI design system
+Pages are built from shared blocks so every place looks and spaces the same. Blocks: `ui/imgui/RedSquirrel/GUI/GUI_RedSquirrelBlocks.h`; colours and metrics: `ui/imgui/RedSquirrel/Theme/`.
+
+**Tokens**
+- Spacing: 4, 8, 12, 16 and 24 px (scaled).
+- Radius: 10 for cards, 8 for buttons and segments, 12 for chips.
+- Colours: background, rail, panel, card, line, text, muted and faint; state colours ok, warn, bad and info. Tinted fills are the accent at about 16 to 22 percent alpha.
+- Accent per place: Git violet, Tests green, Home orange, Code blue, PR purple, Flows teal, Memory yellow, Ask light blue, Settings muted. A block takes the accent from the theme the place passes in.
+- Text sizes stay on the `TextRole` scale; no new sizes.
+
+**Blocks**
+- `PageHeader`: icon badge, title and one muted line; once on top of a page.
+- `BeginSectionCard` / `EndSectionCard`: a card with header, accent bar and chips at the right; the normal container for a group of content. Cards do not nest.
+- `BeginCardColumns`, `NextCardCell`, `EndCardColumns`: put cards in one or two columns by width.
+- `KeyValue`, `KeyLabel`: label and value rows; `KeyLabel` when the value is chips or buttons.
+- `StateChip`: dot and word on a tinted pill for a status.
+- `LevelPill`: the L0 to L3 level of a check.
+- `InfoBanner`: a full-width note, for example "Demo data".
+- `SectionLabel`, `GroupSeparator`: name a group inside a card, and separate groups.
+- `PrimaryButton`, `SecondaryButton`: one main action per card in the accent; every other action secondary.
+- `BeginSplitPane`, `SplitPaneNext`, `EndSplitPane`: a fixed left pane and a right pane, for example library and editor.
+- `EmptyState`: icon and one sentence saying what is missing and what to do.
+- The segmented control wears the same look (tinted active segment).
+
+**Rules**
+- Use at most one or two shapes per panel (accent bar and icon badge); do not add borders around borders.
+- `SectionLabel` uppercases its text, so write it in normal case.
+- Keep the action ids and labels given to `ChooseVia` the same when a page is restyled: click scripts find items by them.
+- Do not style a page by hand; if a block is missing, add it to the blocks file.
+
 ## Commits
 `<type>(<scope>): <summary>`, types feat, fix, refactor, test, docs, chore (plus build, perf, style seen in the log). Short imperative subject in English, one logical change per commit, no attribution lines, no colleague names in the repository. See [changes](../changes/README.md).
 
@@ -36,4 +66,5 @@ The code is built and tested on Linux first, then on Windows with MSVC, so keep 
 - No `sscanf` for links and positions (98158ff); no `std::regex::multiline` (bf2535d); long string literals split below MSVC's 16 KB limit (5167070).
 - Include the headers MSVC needs (72306c3); guard Windows macros and read the environment with `_dupenv_s` under `/WX` (714bf44); do not name locals like members (C4457, C4458: 0ced789).
 - Start `.cmd` and `.bat` tools through `cmd.exe` (e39f353); write fixtures in binary mode so line ends survive (76cbb71).
+- Every MSVC target is compiled with `/utf-8`, so source files with non-ASCII text read the same everywhere (8ef8420).
 - Windows-only code sits behind guards; Linux and macOS use libcurl and the default browser (bc8634a, 7950645).

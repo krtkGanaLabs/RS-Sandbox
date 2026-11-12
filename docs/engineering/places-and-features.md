@@ -6,11 +6,11 @@ The left rail has one button per place. Code locations are under `ui/imgui/RedSq
 |---|---|---|---|
 | Home | Static start page: quick actions, repositories, Continue, Changed since you were here, Checks, Flows | `HomeScreen` | `code.open`, `flowlib.preview` |
 | Ask | Chat on the left by session and day, conversation, context panel, composer with `/` tools; offline answers as Atlas cards | `Chat`, `AnswerCards`, `Navigator` | `ask.chat.open`, `ask.context_panel` |
-| Code | Atlas, Walkthrough, Code view (context rail), Survey, Wiki; the only place with the repository tree | `Atlas*`, `CodeViewer`, `CodeOverlays`, `Tour` | `code.section`, `atlas.open`, `code.open_line`, `code.overlay.toggle`, `code.overlay.check` |
+| Code | Atlas, Walkthrough, Code view (context rail), Survey, Wiki; opens in the Code view, with context highlights and the side rail off until switched on; the only place with the repository tree | `Atlas*`, `CodeViewer`, `CodeOverlays`, `Tour` | `code.section`, `atlas.open`, `code.open_line`, `code.overlay.toggle`, `code.overlay.check` |
 | PR | Home, My PRs, Reviews: change set, side-by-side diff, checks, packet, hygiene, guideline checklist | `PrPages`, `PrChecks`, `ReviewPanel`, `ReviewCards` | `pr.view`, `pr.run_checks`, `pr.review_branch`, `pr.check.accept`, `pr.check.hide`, `pr.checks.new_only`, `pr.guideline.set`, `pr.preset` |
 | Git | Overview and Connections, Update branch, PR & commit, History, Branches | `GitPlace`, `BranchReplay` | `git.page`, `git.fetch`, `git.update.start`, `git.update.resolve`, `git.update.abort`, `git.commits.run`, `git.branch.delete` |
 | Tests | Static, Integration (editor, run, coverage, processes), Reports | `TestsPlace`, `TestPanel`, `TestEditor` | `tests.tab`, `tests.static.run`, `tests.static.export`, `tests.baseline.save`, `tests.integration.run` |
-| Flows | Card library, then a separate editor page with Palette and Inspector | `FlowLibrary`, `FlowEditor` | `flowlib.open`, `flowlib.run`, `flowlib.dry_run`, `flowlib.new`, `flow.run`, `flow.step` |
+| Flows | Card library and editor side by side, with Palette and Inspector | `FlowLibrary`, `FlowEditor` | `flowlib.open`, `flowlib.run`, `flowlib.dry_run`, `flowlib.new`, `flow.run`, `flow.step` |
 | Memory | Cards, pages, chats, prompt stack | `MemoryPanel` | none listed |
 | Settings | Models, Performance, Connections and keys, Your data, appearance | `Settings` | `settings.open`, `settings.export`, `settings.import` |
 | Activity | Drawer opened from the status chip or squirrel badge: tasks, Pause/Resume, Stop all, history | `MainWindow` | `activity.open`, `activity.pause`, `activity.stop` |
@@ -20,7 +20,9 @@ Sessions (`Sessions`): a session is a branch or PR with its own tab group (8 tab
 ## Flows
 One schema for prompts and steps (`docs/schema/flow.xsd`, `flow-nodes.schema.json`). Nodes include logic, loop, counter, wait, note, prompt, classify, extract, summarize, command, script, Test, APACE and Human (3c51772, d9186d4, c000878). Loops, Parallel and Join run one branch after another; failed steps can follow an on-error link (96f5aeb). Lint demands an Approval before any posting or changing step on each path. Nodes that need a model are skipped offline. Presets are files in the app folder (0096703); a flow pack imports as ready, future or rejected (100417e); a flow exports as one line (1338b5c).
 
-The editor selects, edits, deletes and relinks nodes and links (Del, menus, inspector), with undo and redo. Nodes have named pins: Branch (Yes/No), Parallel (N branches), Join (N inputs, waits) and Merge (N inputs, no wait). Refused links say why: taken input, missing pin, a loop no step can leave.
+The editor selects, edits, deletes and relinks nodes and links (Del, menus, inspector). Every edit is checked first and then stored as a snapshot, so undo and redo step back through whole edits. The flow is stored as XML. Nodes have named pins: Branch (Yes/No), Parallel (N branches), Join (one input per branch, waits for all) and Merge (N inputs, continues on the first). Refused links say why: taken input, missing pin, a loop no step can leave.
+
+Lint also checks that a Rejected path ends without a posting step, and that Join and Merge have at least two ways in. Flow test plan presets carry the test-design guideline cards. Click script: `flowedit`.
 
 ### Phase 2 (not built yet)
 - Model-in-a-loop node: runs a model step again until a condition holds or a maximum of rounds is reached.
@@ -34,9 +36,16 @@ The editor selects, edits, deletes and relinks nodes and links (Del, menus, insp
 - Dry runs mark the steps of a hidden layer the same way as shown ones.
 - Open: whether layers also filter the palette.
 
+## Git, Tests, PR and Settings details
+- Git: Azure DevOps messages tell a found Azure DevOps repository from an on-prem server. When there is no remote, the base branch falls back to a local main, master or develop., and the team workflow (branch name, target branch, work item) is available as a guideline card and as the default PR rules.
+- Tests: Static includes GoogleTest test-design checks. Integration shows a "Demo data" banner because it is not connected to real runs yet.
+- PR: default pull request rules are built in (commit subject, subject length, work item, work item title, branch name, target branch, description, tests touched) and can be overridden by id in team or personal rules. Board stories that are on hold carry an "On hold" tag. Gathering PR context stops after 25 seconds and shows a partial result.
+- Settings: pages and answers are guarded against bad values, and loading and saving write to the log (the cause of an earlier hang is not proven).
+
 ## Checks, rules, baseline, guidelines
 - Static checks come from tree-sitter, in levels L0 to L3 (`RSCore/Review/`). Efficiency checks marked "likely" are built but parked (see [status](../STATUS.md)).
-- Rules layer: built in, then team `.redsquirrel/rules.json`, then personal `UserData/rules.json`. Locked team rules can only be tightened (7494f80). Schema: `docs/schema/rules.schema.json`.
+- Test-design checks (GoogleTest) sit beside the code checks in Static.
+- Rules layer: built in (including the default PR rules and the workflow and test-design guideline cards), then team `.redsquirrel/rules.json`, then personal `UserData/rules.json`. Locked team rules can only be tightened (7494f80). Schema: `docs/schema/rules.schema.json`.
 - Baseline per branch: New, Fixed, Unchanged, with path-independent keys (d17a502). Schema: `docs/schema/baseline.schema.json`.
 - Guidelines: machine-checkable rules become checks with a cited source; judgement rules become guideline cards with stable ids that feed the PR checklist and the packet (c5dae1e, 37b609b). User doc: [rules/Guidelines.md](../rules/Guidelines.md). Company guideline text is kept out of this repository.
 - Exports: HTML, Markdown, SARIF, JUnit, CSV (6992df9).
