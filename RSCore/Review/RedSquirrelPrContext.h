@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -95,6 +97,9 @@ namespace redsquirrel
 		int tokens = 0;                      // of the included items
 		std::vector<ContextItem> items;      // all, in reading order; included says which are in the text
 		std::vector<NameOnlyHit> nameOnly;
+		bool partial = false;                // the time allowed ran out: only filesRead of filesTotal changed files were read
+		int filesRead = 0;
+		int filesTotal = 0;
 	};
 
 	constexpr int kSmallBudgetTokens = 6000;
@@ -105,7 +110,10 @@ namespace redsquirrel
 
 	int EstimateTokens(const std::string& text);   // about four characters to a token
 
-	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens = 0);
+	// Reads changed files one after the other and stops when timeLimit has passed (a big change of 1500 files must not run
+	// for ever): the result then has partial set and says how many files it got through.
+	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens = 0,
+		std::chrono::seconds timeLimit = std::chrono::seconds(25));
 
 	// Leaves out items until the included ones fit the budget (cut order above, the last of a group first) and sets tokens.
 	// Also used by the agent context, so every packet cuts the same way.

@@ -327,3 +327,18 @@ TEST(PrContext, AgentSchemasListNodesConditionsAndStepKinds)
 	for (const char* name : { "flow-nodes", "flow-conditions", "test-steps" })
 		EXPECT_NE(listed.find(name), std::string::npos) << name;
 }
+
+TEST(PrContext, StopsAtTheTimeLimitWithAPartialResult)
+{
+	std::vector<ContextChangedFile> files(3);
+	for (std::size_t index = 0; index < files.size(); ++index)
+		files[index].relPath = "src/f" + std::to_string(index) + ".cpp";
+	const PrContext none = GatherContext(files, ContextIndex(), ContextDepth::Small, 0, std::chrono::seconds(0));
+	EXPECT_TRUE(none.partial);
+	EXPECT_EQ(none.filesRead, 0);
+	EXPECT_EQ(none.filesTotal, 3);
+	EXPECT_NE(PrContextMarkdown(none).find("Partial:"), std::string::npos);
+	const PrContext all = GatherContext(files, ContextIndex(), ContextDepth::Small);
+	EXPECT_FALSE(all.partial);
+	EXPECT_EQ(all.filesRead, 3);
+}

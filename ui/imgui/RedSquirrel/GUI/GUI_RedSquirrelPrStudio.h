@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 
 #include <filesystem>
 #include <functional>
@@ -84,6 +85,7 @@ namespace redsquirrel
 		std::string editFor;         // the flow name the edit copy was made from
 		std::string requestedKey;    // branch|pr|flow|depth of the answer asked for
 		bool waiting = false;
+		std::chrono::steady_clock::time_point waitingSince;
 		std::string error;
 		nlohmann::json packet;       // the answer, with every card's text
 		std::map<std::string, bool> cardOn;

@@ -309,9 +309,11 @@ namespace redsquirrel
 		return out;
 	}
 
-	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens)
+	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens, std::chrono::seconds timeLimit)
 	{
+		const auto startedAt = std::chrono::steady_clock::now();
 		PrContext context;
+		context.filesTotal = static_cast<int>(files.size());
 		context.depth = depth;
 		context.budgetTokens = budgetTokens > 0 ? budgetTokens : (depth == ContextDepth::Full ? kFullBudgetTokens : kSmallBudgetTokens);
 		const bool full = depth == ContextDepth::Full;
@@ -356,6 +358,12 @@ namespace redsquirrel
 		std::string changedBodies;
 		for (const ContextChangedFile& file : files)
 		{
+			if (std::chrono::steady_clock::now() - startedAt >= timeLimit)
+			{
+				context.partial = true;   // what is read so far is kept
+				break;
+			}
+			++context.filesRead;
 			changedFiles.insert(file.relPath);
 			const std::string newText = index.readFile ? index.readFile(file.relPath) : std::string();
 			const std::vector<std::string>& newLines = linesOf(file.relPath);
@@ -577,6 +585,9 @@ namespace redsquirrel
 			+ std::to_string(context.budgetTokens) + " tokens)\n\n"
 			"Everything below comes from the index and the files, so you do not need to search for it. Confidence of a link between two functions: "
 			"resolved (the index is sure), likely, name only (matched by name).\n\n## Contents\n\n";
+		if (context.partial)
+			text += "Partial: the time allowed ran out after " + std::to_string(context.filesRead) + " of " + std::to_string(context.filesTotal)
+				+ " changed files; the rest are not covered here.\n\n";
 		for (const ContextItem& item : context.items)
 			if (item.included)
 				text += "- " + item.id + " " + (item.group == ContextGroup::Changed ? "changed " : "") + item.title + " — " + Where(item.relPath, item.line) + "\n";
@@ -648,7 +659,8 @@ namespace redsquirrel
 		Json nameOnly = Json::array();
 		for (const NameOnlyHit& hit : context.nameOnly)
 			nameOnly.push_back({ { "function", hit.function }, { "path", hit.relPath }, { "line", hit.line }, { "text", hit.text } });
-		return { { "depth", ContextDepthName(context.depth) }, { "budgetTokens", context.budgetTokens }, { "tokens", context.tokens }, { "contents", contents },
+		return { { "depth", ContextDepthName(context.depth) }, { "budgetTokens", context.budgetTokens }, { "tokens", context.tokens }, { "partial", context.partial },
+			{ "filesRead", context.filesRead }, { "filesTotal", context.filesTotal }, { "contents", contents },
 			{ "notIncluded", notIncluded }, { "nameOnly", nameOnly }, { "items", items } };
 	}
 

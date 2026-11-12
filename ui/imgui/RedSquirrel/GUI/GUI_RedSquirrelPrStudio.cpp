@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelPrStudio.h"
+#include <chrono>
 
 #include <algorithm>
 #include <fstream>
@@ -88,6 +89,7 @@ namespace redsquirrel
 			return;
 		requestedKey = key;
 		waiting = true;
+		waitingSince = std::chrono::steady_clock::now();
 		error.clear();
 		Json arguments = { { "branch", branch }, { "pr", prId }, { "flow", flow.name }, { "depth", depth == 1 ? "full" : "small" }, { "with_cards", true } };
 		if (!edit.guidelineTags.empty())
@@ -261,8 +263,13 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (waiting)
 			TextDisabledWrapped(ICON_FA_SPINNER "  Gathering context: the diff, both sides of each changed function, callers, callees...");
+		if (waiting && std::chrono::steady_clock::now() - waitingSince > std::chrono::seconds(30))
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "This is a big change and takes longer; the page stays usable and shows what was read if the time runs out.");
 		if (!error.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
+		if (packet.is_object() && packet.value("partial", false))
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Partial context: %d of %d changed files were read in the time allowed.",
+				packet.value("filesRead", 0), packet.value("filesTotal", 0));
 		if (!packet.is_object())
 			return;
 		DrawDeliver(theme, branch, prId);   // above the cards, so it stays in reach
