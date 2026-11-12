@@ -3,16 +3,20 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelThemeRuntime.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelStaticChecks.h"
 #include "RedSquirrelUserData.h"
+#include "RedSquirrelWalkTree.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
 
@@ -201,27 +205,113 @@ namespace redsquirrel
 			(std::to_string(read) + " of " + std::to_string(steps.size()) + " read · step " + std::to_string(walkStep + 1)).c_str());
 		ImGui::Spacing();
 
-		const float listWidth = (std::min)(theme.metrics.Scaled(300.0f), ImGui::GetContentRegionAvail().x * 0.4f);
-		if (ImGui::BeginChild("##walkSteps", ImVec2(listWidth, 0.0f), ImGuiChildFlags_Borders))
+		// The tree is rebuilt every frame from the overview (a dozen parts) and the module pages already read; what
+		// the person opened and picked lives here, per repository.
+		struct WalkView
 		{
-			for (std::size_t index = 0; index < steps.size(); ++index)
+			std::string repo;
+			std::set<std::string> opened;
+			std::string picked;
+			std::size_t seenStep = static_cast<std::size_t>(-1);
+		};
+		static WalkView view;
+		if (view.repo != repoId)
+			view = WalkView{ repoId, {}, std::string(), static_cast<std::size_t>(-1) };
+		if (view.seenStep != walkStep)   // Next / Previous / the script moved the step: the tree follows it
+		{
+			view.seenStep = walkStep;
+			view.picked = steps[walkStep].name;
+			view.opened.insert(view.picked);
+		}
+		std::vector<WalkPart> parts;
+		for (const AtlasRow& step : steps)
+			parts.push_back({ step.name, step.label, step.meta, step.detail, step.extra });
+		WalkTree tree = BuildWalkTree(overview->title, parts);
+		for (const std::string& name : view.opened)
+		{
+			const AtlasPage* page = tree.Find(name) < tree.nodes.size() ? Page(Key("module", name)) : nullptr;   // read once, off the UI thread
+			if (page == nullptr)
+				continue;
+			std::vector<WalkFile> files;
+			for (const AtlasSection& section : page->sections)
+				if (section.id == "files")
+					for (const AtlasRow& file : section.rows)
+						files.push_back({ file.relPath.empty() ? file.name : file.relPath, file.detail });
+			AddWalkFolders(tree, name, files);
+		}
+		std::size_t picked = tree.Find(view.picked);
+		if (picked >= tree.nodes.size())
+			picked = 0;
+
+		const float treeWidth = ImGui::GetContentRegionAvail().x * 0.6f - ImGui::GetStyle().ItemSpacing.x;
+		if (ImGui::BeginChild("##walkSteps", ImVec2(treeWidth, 0.0f), ImGuiChildFlags_Borders))
+		{
+			const std::vector<WalkRow> rows = LayoutWalk(tree, view.opened);
+			const float nodeHeight = theme.metrics.Scaled(46.0f);
+			const float rowPitch = nodeHeight + theme.metrics.Scaled(14.0f);
+			const float indent = theme.metrics.Scaled(30.0f);
+			const float rounding = theme.metrics.Scaled(8.0f);
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const float room = ImGui::GetContentRegionAvail().x;
+			std::map<std::size_t, ImVec2> corner;   // node -> top left
+			std::map<std::size_t, float> width;
+			for (const WalkRow& entry : rows)
 			{
-				const AtlasRow& row = steps[index];
-				const bool done = walkDone.count(row.name) > 0;
-				const std::string marker = done ? std::string(ICON_FA_CIRCLE_CHECK) : std::to_string(index + 1) + ".";
-				const std::string label = marker + "  " + row.label + "##walkStep" + std::to_string(index);
-				if (done)
-					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
-				if (ImGui::Selectable(label.c_str(), index == walkStep, 0, ImVec2(0.0f, RowHeight(theme) - ImGui::GetStyle().ItemSpacing.y)))
+				const float left = static_cast<float>(entry.depth) * indent;
+				corner[entry.node] = ImVec2(origin.x + left, origin.y + static_cast<float>(entry.row) * rowPitch);
+				width[entry.node] = (std::clamp)(room - left - theme.metrics.Scaled(8.0f), theme.metrics.Scaled(150.0f), theme.metrics.Scaled(320.0f));
+			}
+			// Elbows first, under the nodes: down from the parent, then across to each child.
+			const ImU32 lineColor = ToU32(theme.Get(Token::TextMuted));
+			for (const WalkRow& entry : rows)
+			{
+				if (entry.node == 0)
+					continue;
+				const std::size_t parent = tree.nodes[entry.node].parent;
+				const float trunk = corner[parent].x + theme.metrics.Scaled(16.0f);
+				const float middle = corner[entry.node].y + nodeHeight * 0.5f;
+				drawList->AddLine(ImVec2(trunk, corner[parent].y + nodeHeight), ImVec2(trunk, middle), lineColor, 1.5f);
+				drawList->AddLine(ImVec2(trunk, middle), ImVec2(corner[entry.node].x, middle), lineColor, 1.5f);
+			}
+			for (const WalkRow& entry : rows)
+			{
+				const WalkNode& node = tree.nodes[entry.node];
+				const ImVec2 min = corner[entry.node];
+				const ImVec2 max(min.x + width[entry.node], min.y + nodeHeight);
+				ImGui::SetCursorScreenPos(min);
+				ImGui::PushID(static_cast<int>(entry.node));
+				const bool clicked = ImGui::InvisibleButton("##walkNode", ImVec2(max.x - min.x, nodeHeight));
+				ImGui::PopID();
+				const bool chosen = entry.node == picked;
+				const bool done = walkDone.count(node.id) > 0;
+				drawList->AddRectFilled(min, max, ToU32(theme.Get(chosen || ImGui::IsItemHovered() ? Token::Surface2 : Token::Surface1)), rounding);
+				drawList->AddRect(min, max, ToU32(theme.Get(chosen ? Token::Accent : Token::Border)), rounding, 0, chosen ? 2.0f : 1.0f);
+				const float pad = theme.metrics.Scaled(10.0f);
+				const bool open = view.opened.count(node.id) > 0;
+				std::string title = (entry.node == 0 ? std::string(ICON_FA_FOLDER_TREE) : done ? std::string(ICON_FA_CIRCLE_CHECK) : node.expandable ? std::string(open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT) : std::string(ICON_FA_FOLDER))
+					+ "  " + node.label;
+				drawList->AddText(ImVec2(min.x + pad, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(chosen ? Token::Accent : Token::Text)), title.c_str());
+				std::string facts = std::to_string(node.files) + (node.files == 1 ? " file" : " files") + (node.role.empty() ? std::string() : " \xC2\xB7 " + node.role);
+				drawList->AddText(ImVec2(min.x + pad, min.y + nodeHeight * 0.5f + theme.metrics.Scaled(1.0f)), ToU32(theme.Get(Token::TextMuted)), facts.c_str());
+				if (!clicked)
+					continue;
+				view.picked = node.id;
+				if (entry.node != 0 && node.expandable)
 				{
-					walkStep = index;
+					if (!view.opened.erase(node.id))
+						view.opened.insert(node.id);
+				}
+				if (const auto step = std::find_if(steps.begin(), steps.end(), [&](const AtlasRow& candidate) { return candidate.name == node.id; }); step != steps.end())
+				{
+					walkStep = static_cast<std::size_t>(step - steps.begin());
+					view.seenStep = walkStep;
 					KeepWalk();
 				}
-				if (done)
-					ImGui::PopStyleColor();
 			}
-			ImGui::Spacing();
-			TextDisabledWrapped("Built from the index: the main parts in the order the overview lists them, libraries and programs first.");
+			ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + static_cast<float>(rows.size()) * rowPitch));
+			ImGui::Dummy(ImVec2(1.0f, 1.0f));
+			TextDisabledWrapped("Built from the index: the main parts in dependency order, libraries and programs first. Click a part to open it.");
 			if (read > 0 && ImGui::SmallButton("Start over"))
 			{
 				walkDone.clear();
@@ -232,61 +322,72 @@ namespace redsquirrel
 		ImGui::EndChild();
 		ImGui::SameLine();
 
-		const AtlasRow& row = steps[walkStep];
+		const WalkNode& chosen = tree.nodes[picked];
+		const bool isPart = picked != 0 && chosen.parent == 0;
 		if (ImGui::BeginChild("##walkStep", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
 			ImGui::TextDisabled("Step %d of %d", static_cast<int>(walkStep + 1), static_cast<int>(steps.size()));
-			TitleText(theme, row.label.c_str());
-			if (!row.meta.empty())
-				ImGui::TextDisabled("%s", row.meta.c_str());
+			SectionTitle(theme, ("Selected \xC2\xB7 " + chosen.label).c_str());
+			ImGui::TextDisabled("%s", (std::to_string(chosen.files) + (chosen.files == 1 ? " file" : " files") + (chosen.role.empty() ? std::string() : " \xC2\xB7 " + chosen.role)).c_str());
 			ImGui::Spacing();
-			// What the part is: the model's line when one was written, else the index's; names in code font, as on its page.
-			const std::string* line = PartLine(row.name);
-			const std::string role = line != nullptr ? *line : row.detail;
+			// What it is: the model's line for a part when one was written, else the index's; names in code font, as on its page.
+			const std::string* line = isPart ? PartLine(chosen.id) : nullptr;
+			const std::string role = line != nullptr ? *line : chosen.description;
 			if (role.empty())
-				TextDisabledWrapped("No description in the index for this part yet.");
+				TextDisabledWrapped("No description in the index for this one yet.");
 			else
 				DrawSentences(theme, { role }, ImGui::GetContentRegionAvail().x);
 
-			const std::vector<std::string> classes = SplitList(row.extra);
-			SectionTitle(theme, "Key classes");
-			if (classes.empty())
-				TextDisabledWrapped("No class here is used much by the rest of the code.");
-			for (std::size_t index = 0; index < classes.size(); ++index)
+			SectionTitle(theme, "Key symbols");
+			if (chosen.keySymbols.empty())
+				TextDisabledWrapped(isPart ? "No class here is used much by the rest of the code." : "Open the part in the Atlas for its classes.");
+			for (std::size_t index = 0; index < chosen.keySymbols.size(); ++index)
 			{
-				if (index > 0 && ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize(classes[index].c_str()).x + theme.metrics.Scaled(40.0f))
+				if (index > 0 && ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize(chosen.keySymbols[index].c_str()).x + theme.metrics.Scaled(40.0f))
 					ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(index));
-				if (ChipButton(theme, classes[index].c_str()))
-					OpenTab(Key("symbol", classes[index]));
+				if (ChipButton(theme, chosen.keySymbols[index].c_str()))
+					OpenTab(Key("symbol", chosen.keySymbols[index]));
 				ImGui::PopID();
 				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("Open %s in the Atlas", classes[index].c_str());
+					ImGui::SetTooltip("Open %s in the Atlas", chosen.keySymbols[index].c_str());
 			}
 
-			ImGui::Spacing();
-			if (BeginFlatCard(theme, "##walkTry"))
+			SectionTitle(theme, "Read next");
+			const std::vector<std::size_t> next = ReadNext(tree, picked);
+			if (next.empty())
+				TextDisabledWrapped("Nothing after this one: it is the end of the tour.");
+			for (std::size_t index = 0; index < next.size(); ++index)
 			{
-				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
-				ImGui::TextUnformatted(ICON_FA_LIGHTBULB "  Try it");
-				const std::string task = classes.empty() ? std::string("Open the part in the Atlas and pick the file the others include most.")
-					: "Find who calls " + classes.front() + ". Hint: its page in the Atlas lists the callers.";
-				TextDisabledWrapped("%s", task.c_str());
-				ImGui::PopTextWrapPos();
+				if (index > 0 && ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize(tree.nodes[next[index]].label.c_str()).x + theme.metrics.Scaled(40.0f))
+					ImGui::SameLine();
+				ImGui::PushID(static_cast<int>(index));
+				if (ChipButton(theme, tree.nodes[next[index]].label.c_str()))
+				{
+					view.picked = tree.nodes[next[index]].id;
+					if (const auto step = std::find_if(steps.begin(), steps.end(), [&](const AtlasRow& candidate) { return candidate.name == view.picked; }); step != steps.end())
+					{
+						walkStep = static_cast<std::size_t>(step - steps.begin());
+						view.seenStep = walkStep;
+						view.opened.insert(view.picked);
+						KeepWalk();
+					}
+				}
+				ImGui::PopID();
 			}
-			EndFlatCard();
-			ImGui::Spacing();
 
+			ImGui::Spacing();
+			const std::string atlasPart = isPart ? chosen.id : chosen.parent != 0 ? tree.nodes[chosen.parent].id : steps[walkStep].name;
 			if (ImGui::Button(ICON_FA_MAP "  Open in Atlas"))
-				OpenTab(Key("module", row.name));
+				OpenTab(Key("module", atlasPart));
 			ImGui::SameLine();
-			bool done = walkDone.count(row.name) > 0;
+			bool done = walkDone.count(steps[walkStep].name) > 0;
 			if (ImGui::Checkbox("Mark as read", &done))
 			{
 				if (done)
-					walkDone.insert(row.name);
+					walkDone.insert(steps[walkStep].name);
 				else
-					walkDone.erase(row.name);
+					walkDone.erase(steps[walkStep].name);
 				KeepWalk();
 			}
 
