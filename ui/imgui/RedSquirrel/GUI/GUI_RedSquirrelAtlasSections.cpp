@@ -87,9 +87,31 @@ namespace redsquirrel
 			ICON_FA_CHART_COLUMN "  Survey", ICON_FA_BOOK_OPEN "  Wiki" };
 		const float wanted = theme.metrics.Scaled(560.0f);
 		static const char* const names[] = { "atlas", "walkthrough", "code", "survey", "wiki" };
-		int picked = section;
-		if (SegmentedControl(theme, "##codeSections", labels, SectionCount, &picked, (std::min)(wanted, ImGui::GetContentRegionAvail().x)) && picked != section)
-			ChooseVia(uiCall, "code.section", { { "section", names[picked] } }, [&] { section = picked; });
+		// Walkthrough and Wiki are Labs pages: shown with Settings > "Show Labs pages" (show_labs), or while one of them is the page shown
+		// (code.section section=walkthrough|wiki lands there without the setting).
+		const bool labsOn = RedSquirrelCapabilities::Setting("show_labs") == "yes" || section == SectionWalkthrough || section == SectionWiki;
+		const char* shownLabels[SectionCount] = {};
+		int shownSections[SectionCount] = {};
+		int shownCount = 0;
+		int shownSelected = 0;
+		for (int which = 0; which < SectionCount; ++which)
+		{
+			if (!labsOn && (which == SectionWalkthrough || which == SectionWiki))
+				continue;
+			if (which == section)
+				shownSelected = shownCount;
+			shownLabels[shownCount] = labels[which];
+			shownSections[shownCount] = which;
+			++shownCount;
+		}
+		const float tabsWanted = shownCount < SectionCount ? wanted * static_cast<float>(shownCount) / static_cast<float>(SectionCount) : wanted;
+		int picked = shownSelected;
+		if (SegmentedControl(theme, "##codeSections", shownLabels, shownCount, &picked, (std::min)(tabsWanted, ImGui::GetContentRegionAvail().x)) &&
+			picked != shownSelected)
+		{
+			const int target = shownSections[picked];
+			ChooseVia(uiCall, "code.section", { { "section", names[target] } }, [&] { section = target; });
+		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 	}
 
