@@ -199,7 +199,7 @@ TEST(Rules, TeamThenPersonalAreLoadedFromTheirFiles)
 	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "rs_rules_load";
 	std::filesystem::remove_all(folder);
 	const RuleSet none = LoadRules(folder / "repo", folder / "user");   // no files: the catalogue
-	EXPECT_EQ(none.rules.size(), DefaultRules().rules.size() + 6);
+	EXPECT_EQ(none.rules.size(), DefaultRules().rules.size() + 8);
 	EXPECT_TRUE(none.notes.empty());
 	Write(TeamRulesFile(folder / "repo"), R"({ "rules": [ { "id": "deep-nesting", "level": 1, "options": { "limit": 3 }, "locked": true },
 		{ "id": "no-printf", "kind": "pattern", "pattern": "printf" } ] })");

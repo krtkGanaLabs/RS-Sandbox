@@ -26,6 +26,7 @@ namespace redsquirrel
 			if (checkId == "many-parameters") return 6;
 			if (checkId == "complexity") return 15;
 			if (checkId == "large-file") return 1500;
+			if (checkId == "test-many-assertions") return 12;
 			return 0;
 		}
 
@@ -308,7 +309,7 @@ namespace redsquirrel
 	const std::vector<std::string>& PrCheckIds()
 	{
 		static const std::vector<std::string> ids = { "commit-subject", "subject-length", "work-item", "pr-description", "tests-touched", "branch-name",
-			"diff-content", "target-branch" };
+			"diff-content", "target-branch", "work-item-title" };
 		return ids;
 	}
 
@@ -385,7 +386,97 @@ namespace redsquirrel
 		prRule("target-branch", "The pull request targets master", "warning", 0);
 		set.rules.back().pattern = "^master$";
 		prRule("work-item", "A work item is linked (#1234, AB#1234 or a story/NNNN branch)", "warning", 0);
+		prRule("work-item-title", "Work item title is <Component> - <Short description>", "note", 0);
+		prRule("pr-description", "The description says what changed, why, and what to look at", "note", 40);
 		prRule("tests-touched", "Changed sources come with a test change", "note", 0);
+	}
+
+	// The guideline cards every team gets until its own rules.json says otherwise (same id: the file changes it field by field).
+	// Plain English, no names: they travel in the packet and in Copy to agent. Ids are stable; do not reuse one.
+	void AddDefaultGuidelines(RuleSet& set)
+	{
+		const auto card = [&set](const char* id, const char* title, std::vector<std::string> tags, bool checkable, const char* text, std::vector<std::string> checks = {})
+		{
+			GuidelineCard added;
+			added.id = id;
+			added.title = title;
+			added.tags = std::move(tags);
+			added.checkable = checkable;
+			added.text = text;
+			added.checks = std::move(checks);
+			added.source = RuleSource::Default;
+			set.guidelines.push_back(std::move(added));
+		};
+		card("test-design-method", "Test design method: basis, model, coverage items, cases", { "testing", "test-design" }, false,
+			"Design tests in order (ISO/IEC/IEEE 29119-2) before writing any `EXPECT_*`:\n\n"
+			"1. **Test basis**: what the code must do (requirements, work item, interface, existing behaviour).\n"
+			"2. **TD1, test model**: describe the basis as inputs, ranges, states, conditions and effects.\n"
+			"3. **TD2, coverage items**: list what must be covered, e.g. each input class, each boundary, each rule of a decision table.\n"
+			"4. **TD3, test cases**: for each item write preconditions, inputs or actions, expected results, and which coverage item the case executes.\n\n"
+			"Four questions to answer first:\n\n"
+			"- What is the code supposed to do?\n"
+			"- Which inputs, states and conditions matter?\n"
+			"- Which items must be covered, and with which technique?\n"
+			"- Which cases are still missing?\n\n"
+			"Day to day: do not start with `EXPECT_*`. Write the model and the list of coverage items first (a comment or the work item is enough), "
+			"then one test per item, named after what it covers. Keep traceability: every test says why it exists and which item it covers, "
+			"and every item has a test or is listed as missing. GoogleTest is the framework; the method is independent of it.",
+			{ "test-no-assertion", "test-constant-assertion", "test-name-vague", "test-many-assertions" });
+		card("test-design-techniques", "Test design techniques: which one for which code", { "testing", "test-design" }, false,
+			"Pick the technique from the shape of the code under test:\n\n"
+			"| Code shape | Technique | Coverage items |\n"
+			"|---|---|---|\n"
+			"| Input falls into classes (valid, invalid, kinds, sizes) | Equivalence Partitioning (EP) | one value per class |\n"
+			"| Ranges, limits, thresholds, `<`, `<=`, min, max, array bounds | Boundary Value Analysis (BVA) | just below, on and just above each boundary |\n"
+			"| Several conditions combine into effects (`if` chains, flags, modes) | Decision Table (DT) | each rule (column) of the table |\n"
+			"| Many parameters, too many combinations | Combinatorial: pairwise or base choice | each pair of values, or each change from the base case |\n"
+			"| Ranged input with its own classes | EP + BVA | classes, then the boundaries of each |\n"
+			"| Classes that decide a rule | EP + DT | classes as the conditions of the table |\n\n"
+			"Rules of thumb:\n\n"
+			"- Compare floating-point boundaries with a tolerance (`EXPECT_NEAR`), never with `EXPECT_EQ`.\n"
+			"- A boundary in the code (`<` versus `<=`) needs a case on each side of it.\n"
+			"- One test, one coverage item: a failure then says which class, boundary or rule broke.\n"
+			"- Name tests after the item they cover, not `Test1`.",
+			{ "test-float-expect-eq", "test-many-assertions", "test-name-vague" });
+		card("branch-and-pr-workflow", "Branch and pull request workflow", { "process", "git", "pr" }, false,
+			"**Branch**\n\n"
+			"- Create the branch from the work item (the branch tool links it and sets the item Active).\n"
+			"- Prefix by kind: `story/` new functionality, `bugfix/` a bug, `refactor/` no behaviour change, `docs/` documentation only.\n"
+			"- Form `<prefix>/<id>-<short-kebab-title>`, at most 60 characters.\n"
+			"- Commit often, one logical change each: `<type>(<scope>): <summary>` with type feat, fix, refactor, test, docs or chore; English, short.\n\n"
+			"**Keep it current**\n\n"
+			"- Sync with the remote regularly.\n"
+			"- To pick up new work from master, **rebase onto master** (preferred). If conflicts make that impractical, merge master into your branch (fallback).\n"
+			"- Never merge your branch into master by hand: integration happens through the pull request.\n\n"
+			"**Pull request**\n\n"
+			"- Target master, at least one reviewer, work item linked.\n"
+			"- Description: what changed, why, and what reviewers should look at.\n"
+			"- Complete with **squash** (default) or **fast-forward** (a few clean, meaningful commits). No other merge type.\n"
+			"- Tick: complete the work items, delete the source branch. Afterwards delete the local branch too.",
+			{ "commit-subject", "subject-length", "branch-name", "target-branch", "work-item", "pr-description" });
+		card("backlog-and-board", "Backlog and board", { "process", "backlog" }, false,
+			"**Backlog**\n\n"
+			"- All work starts in the backlog, not in chat messages, private to-do lists or standalone items.\n"
+			"- Structure: **Feature** (why it exists) > **User Story** (what to achieve); a **Bug** is linked to a Feature and treated like any other item.\n"
+			"- Create stories and bugs with the + next to their Feature, so they land under it. New items go to the bottom; order decides priority (top = next).\n"
+			"- Title: `<Component> - <Short description>`, e.g. `Node Editor - Reorganize node categories`.\n\n"
+			"**Board columns**\n\n"
+			"New, Selected, Active, Resolved (Closed stays collapsed).\n\n"
+			"- New: created and prioritised by backlog position.\n"
+			"- Selected: ready to be worked on.\n"
+			"- Active: in progress.\n"
+			"- Resolved: implemented, ready to be closed.\n\n"
+			"**On hold**\n\n"
+			"Items tagged `ToDescribe` (not described enough), `ToReview` (needs review by the change board) or `ToDiscuss` (needs a decision) "
+			"are not ready: **do not start them**. They stay in New until the tag is removed and the item is selected. Tags show missing readiness, not progress.",
+			{ "work-item-title" });
+		card("pr-description-contents", "PR description says what, why and what to check", { "process", "pr", "checklist" }, false,
+			"The description names what was changed, why it was changed and anything the reviewers should pay attention to. "
+			"It saves review time and reduces rounds of feedback.");
+		card("pr-merge-type", "Merge type: squash by default, fast-forward when commits are clean", { "process", "pr", "checklist" }, false,
+			"The completion settings use **Squash commit** unless the branch holds a few clean, meaningful commits that are worth keeping, "
+			"in which case **Merge (fast-forward)** is fine. Other merge types are not used. "
+			"Complete the linked work items and delete the source branch.");
 	}
 
 	RuleSet DefaultRules()
@@ -442,8 +533,8 @@ namespace redsquirrel
 			const std::string& check = rule.check.empty() ? rule.id : rule.check;
 			const std::vector<std::string>& known = PrCheckIds();
 			if (std::find(known.begin(), known.end(), check) == known.end())
-				problems.push_back("\"" + check + "\" is not a pull request check (commit-subject, subject-length, work-item, pr-description, tests-touched, "
-					"branch-name, diff-content, target-branch).");
+				problems.push_back("\"" + check + "\" is not a pull request check (commit-subject, subject-length, work-item, work-item-title, pr-description, "
+					"tests-touched, branch-name, diff-content, target-branch).");
 			if ((check == "branch-name" || check == "target-branch") && rule.pattern.empty())
 				problems.push_back("The branch-name check needs a pattern.");
 			if (!rule.pattern.empty() && !RegexFine(rule.pattern, problem))
@@ -613,6 +704,7 @@ namespace redsquirrel
 	{
 		RuleSet set = DefaultRules();
 		AddDefaultPrRules(set);
+		AddDefaultGuidelines(set);
 		std::string text;
 		if (!repositoryRoot.empty() && ReadWhole(TeamRulesFile(repositoryRoot), text))
 			ApplyRulesFile(set, text, RuleSource::Team, "The team's rules.json");

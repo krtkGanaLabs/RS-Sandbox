@@ -85,7 +85,8 @@ TEST(Guidelines, NoRulesFileChangesNothing)
 {
 	const std::filesystem::path repo = Folder("rs_guidelines_none");
 	const RuleSet set = LoadRules(repo, {});
-	EXPECT_TRUE(set.guidelines.empty());
+	EXPECT_EQ(Ids(set.guidelines), (std::vector<std::string>{ "test-design-method", "test-design-techniques", "branch-and-pr-workflow", "backlog-and-board",
+		"pr-description-contents", "pr-merge-type" }));   // the built-in cards, nothing from a file
 	EXPECT_TRUE(set.notes.empty());
 	EXPECT_EQ(GuidelinesMarkdown(SelectGuidelines(set, { "naming" }), "Use plain names."), "Use plain names.");
 	EXPECT_EQ(GuidelinesMarkdown({}, ""), "");
@@ -268,4 +269,38 @@ TEST(Guidelines, ADamagedChecklistOrRulesFileIsNeverAProblemOrOverwritten)
 	std::filesystem::remove(file);
 	EXPECT_TRUE(SaveGuidelinesFile(file, set.guidelines, error)) << error;   // a missing file is fine
 	std::filesystem::remove_all(folder);
+}
+
+TEST(Guidelines, BuiltInCardsAreShortGenericAndTheirChecksExist)
+{
+	const RuleSet set = LoadRules({}, {});
+	for (const GuidelineCard& card : set.guidelines)
+	{
+		EXPECT_TRUE(ValidateGuideline(card).empty()) << card.id;
+		std::istringstream words(card.text);
+		std::string word;
+		int count = 0;
+		while (words >> word)
+			++count;
+		EXPECT_GT(count, 10) << card.id;
+		EXPECT_LE(count, 250) << card.id;
+		EXPECT_EQ(card.text.find("http"), std::string::npos) << card.id;   // no internal addresses
+		for (const std::string& check : card.checks)
+			EXPECT_NE(set.Find(check), nullptr) << card.id << " names " << check;
+	}
+	const GuidelineCard* method = set.FindGuideline("test-design-method");
+	ASSERT_NE(method, nullptr);
+	EXPECT_NE(method->text.find("TD1"), std::string::npos);
+	EXPECT_NE(method->text.find("TD3"), std::string::npos);
+	const GuidelineCard* board = set.FindGuideline("backlog-and-board");
+	ASSERT_NE(board, nullptr);
+	for (const char* tag : { "ToDescribe", "ToReview", "ToDiscuss" })
+		EXPECT_NE(board->text.find(tag), std::string::npos) << tag;
+	// The review checklist lists the two process cards a person judges; a team file can still change a card by id.
+	const std::vector<GuidelineCard> checklist = ChecklistCards(set, { "checklist" });
+	EXPECT_EQ(Ids(checklist), (std::vector<std::string>{ "pr-description-contents", "pr-merge-type" }));
+	RuleSet team = LoadRules({}, {});
+	ASSERT_TRUE(ApplyRulesFile(team, R"({ "guidelines": [ { "id": "pr-merge-type", "title": "Squash only" } ] })", RuleSource::Team));
+	EXPECT_EQ(team.FindGuideline("pr-merge-type")->title, "Squash only");
+	EXPECT_EQ(team.guidelines.size(), set.guidelines.size());
 }

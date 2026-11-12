@@ -23,8 +23,8 @@ namespace redsquirrel
 	//   banned-api   names that must not be called ("match": "call") or used at all ("identifier"), with the text to use instead
 	//   file-header  a regular expression the first lines (options.limit, 10 when not set) of the files matching a glob must match
 	//   pr           a check of the pull request, its commits and its diff instead of the code; "check" names which
-	//                (PrCheckIds: commit-subject, subject-length, work-item, pr-description, tests-touched, branch-name,
-	//                diff-content). None runs unless a rules file adds it; CheckPullRequest (RedSquirrelPrCheck.h) runs them.
+	//                (PrCheckIds: commit-subject, subject-length, work-item, work-item-title, pr-description, tests-touched,
+	//                branch-name, diff-content, target-branch). The default pr rules and cards load with LoadRules; a rules file changes them by id. CheckPullRequest (RedSquirrelPrCheck.h) runs them.
 	// Every rule may name its "source" ({doc, section, url}): the team document it enforces. Findings, reports and the
 	// packet's Checks card carry it, so a finding says "Style guide §3.2" instead of only the rule id.
 	// The team may mark a rule "locked": the person's file can then only make it stricter (a higher severity, a lower limit,

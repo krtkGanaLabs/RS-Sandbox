@@ -98,6 +98,7 @@ finding with "Source: Example style guide §3.2.".
 | `deep-nesting` | blocks inside blocks | 4 |
 | `complexity` | decision points + 1 | 15 |
 | `large-file` | lines of a file | 1500 |
+| `test-many-assertions` | assertions in one gtest test | 12 |
 
 Function length, parameter count and nesting are these static checks; there is no separate rule kind for them.
 
@@ -178,7 +179,7 @@ brace, a cut-off call) gives what can still be found and never stops the run.
 
 ## Rules for the pull request
 
-A rule of kind `pr` names its check in `check` (or in its id). None runs unless a rules file adds it.
+A rule of kind `pr` names its check in `check` (or in its id). The defaults below run without any file; a rules file changes one by id.
 
 ```json
 { "id": "commit-format", "kind": "pr", "check": "commit-subject", "severity": "error",
@@ -191,6 +192,7 @@ A rule of kind `pr` names its check in `check` (or in its id). None runs unless 
 | `subject-length` | no subject longer than the limit | `options.limit` characters (72) |
 | `work-item` | the pull request links a work item, or the branch name has a number (`story/4711-soft-limit`), or a commit names one | `pattern` for the commit texts; without one `#123` or `AB#123` |
 | `pr-description` | the description has at least the limit in characters | `options.limit` (1: not empty); not checked when the copy has no pull request for the branch (a note says so) |
+| `work-item-title` | the titles of the linked User Stories and Bugs match `pattern`; not checked (with a note) when the copy has no titles | `pattern`; without one `<Component> - <Short description>` |
 | `tests-touched` | a change to a source file also changes a test file | `sources` and `tests`: lists of globs (built in: `**/*.cpp`, `**/*.h` ... and `**/tests/**`, `**/*Tests.cpp` ...) |
 | `branch-name` | the branch name matches `pattern` | `pattern` (required), e.g. `^(feature\|bugfix\|story)/[a-z0-9-]+$` |
 | `diff-content` | no added line has what the team keeps out of the repository | `forbidden`: regular expressions; `names`: words in any case (people's or customers' names, internal host names); with neither: private keys, passwords and keys in quotes, cloud key ids, absolute paths to user folders (`C:\Users\...`, `/home/...`) |
@@ -212,6 +214,60 @@ Run them with `rs -C <repository> prcheck [base..head] [format=md|html|sarif|jun
 range it checks the default branch (`origin/HEAD`, `origin/main`, `origin/master`, `main` or `master`)`..HEAD`. It exits
 with 1 when a finding has severity `error`, so a build step can stop on it. The same check is the command `pr_check`
 for the app and MCP hosts.
+
+### Defaults
+
+These pull request rules load without a rules file. They follow a common Azure DevOps workflow; change or switch off any by its id.
+
+| Rule | Default | Severity |
+|---|---|---|
+| `commit-subject` | `<type>(<scope>): <summary>`, type feat, fix, refactor, test, docs or chore | warning |
+| `subject-length` | at most 72 characters | warning |
+| `branch-name` | `story/`, `bugfix/`, `refactor/` or `docs/`, then `<id>-<kebab-title>`, at most 60 characters | warning |
+| `target-branch` | the pull request targets `master` | warning |
+| `work-item` | a work item is linked (`#1234`, `AB#1234` or a number in the branch) | warning |
+| `work-item-title` | `<Component> - <Short description>` | note |
+| `pr-description` | at least 40 characters (what changed, why, what to check) | note |
+| `tests-touched` | a source change also changes a test | note |
+
+The merge type (squash by default, fast-forward for a few clean commits) is not in the data a check can read before the
+merge, so it is a checklist card (`pr-merge-type`) a reviewer ticks.
+
+## Test design checks
+
+Static checks for GoogleTest files (`TEST`, `TEST_F`, `TEST_P`), category "Test design". Each one's "why" cites the method of
+the `test-design-method` card: test basis, test model (TD1), coverage items (TD2), test cases (TD3), with the techniques of
+`test-design-techniques` (equivalence partitioning, boundary value analysis, decision table, pairwise).
+They read the syntax tree only; a helper that asserts for the test must be named `Expect...`, `Assert...`, `Verify...`,
+`Require...`, `Validate...` or `Check...` to count as an assertion.
+
+| Check | Level | Severity | Finds |
+|---|---|---|---|
+| `test-no-assertion` | L0 | warning | a test body with no `EXPECT_`, `ASSERT_`, `FAIL`, `ADD_FAILURE` or assertion helper |
+| `test-constant-assertion` | L0 | warning | `EXPECT_TRUE(true)`, `ASSERT_FALSE(false)`, `EXPECT_EQ(x, x)` |
+| `test-name-vague` | L1 | note | a test named `Test1`, `Works`, `Basic`, `Simple` ... instead of what it covers |
+| `test-disabled` | L1 | warning | a `DISABLED_` test or suite |
+| `test-sleep` | L1 | warning | `sleep_for`, `Sleep`, `usleep` inside a test |
+| `test-float-expect-eq` | L1 | warning | `EXPECT_EQ`/`ASSERT_EQ`/`_NE` with a floating-point literal |
+| `test-many-assertions` | L2 | note | more assertions in one test than the limit (12) |
+
+No built-in check was removed or re-levelled: the existing ones (risky constructs, size, headers, hygiene) fit a C++ team.
+A check that a boundary in the code under test has a test on each side needs the code and the tests together; a
+per-file scan cannot do that reliably, so it is not built in.
+
+## Built-in guideline cards
+
+Loaded without a file, with stable ids; a rules file replaces a card's fields by id. They are in plain English and name no
+people, products or addresses.
+
+| Card | Tags | Content |
+|---|---|---|
+| `test-design-method` | testing, test-design | basis, TD1 model, TD2 coverage items, TD3 cases; the four questions; do not start with `EXPECT_*` |
+| `test-design-techniques` | testing, test-design | which technique for which code shape (EP, BVA, decision table, pairwise, EP+BVA, EP+DT) |
+| `branch-and-pr-workflow` | process, git, pr | branch from the work item, prefixes, sync, rebase onto master (merge master as fallback), never merge into master by hand, PR contents, merge types |
+| `backlog-and-board` | process, backlog | Feature, User Story, Bug; title format; columns New, Selected, Active, Resolved; on-hold tags `ToDescribe`, `ToReview`, `ToDiscuss` must not be started |
+| `pr-description-contents` | process, pr, checklist | the description says what, why and what to check (review checklist item) |
+| `pr-merge-type` | process, pr, checklist | squash by default, fast-forward when commits are clean (review checklist item) |
 
 ## Guideline cards
 
@@ -293,7 +349,7 @@ in the cards' `checks`), removes `draft`, and saves it as `.redsquirrel/rules.js
 
 ## Status
 
-- In place: rule sources in every report and the Checks card, include, banned-api and file-header rules, the pull
+- In place: default pull request rules and built-in cards, test design checks, rule sources in every report and the Checks card, include, banned-api and file-header rules, the pull
   request rules with `rs prcheck` and `pr_check`, guideline cards with tags in the packet, the review checklist model,
   and the draft converter.
 - Open: the screens for editing cards, choosing a flow's tags and ticking the checklist; the static run of `rs static`
