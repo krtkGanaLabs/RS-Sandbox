@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cctype>
 #include <iterator>
+#include <string>
+#include <vector>
 #include <chrono>
 #include <cstring>
 #include <fstream>
@@ -499,41 +501,100 @@ namespace redsquirrel
 		return std::string();
 	}
 
+	namespace
+	{
+		struct CommandInfo
+		{
+			std::string title;
+			std::string effect;
+		};
+
+		// What one git command line does, in plain words, and whether it can be undone.
+		CommandInfo DescribeCommand(const std::string& line)
+		{
+			const auto has = [&line](const char* part) { return line.find(part) != std::string::npos; };
+			if (has("git branch") && !has(" -d") && !has(" -D"))
+				return { "Create a backup branch", "Adds a new branch at the current commit. Nothing else changes. Undo: delete the branch." };
+			if (has("git switch") || has("git checkout"))
+				return { "Switch branch", "Changes the checked-out branch and the files in your working folder. Undo: switch back." };
+			if (has("git fetch"))
+				return { "Fetch from the remote", "Downloads new commits and branches; your files and branches stay as they are. Nothing to undo." };
+			if (has("git cherry-pick"))
+				return { "Apply a commit", "Copies a commit onto the current branch as a new commit. Undo: reset the branch to the commit before it." };
+			if (has("git rebase"))
+				return { "Replay commits onto the new base", "Rewrites the commits of this branch on top of the new base. Undo: reset to the backup branch." };
+			if (has("git merge"))
+				return { "Merge a branch", "Adds a merge commit to the current branch. Undo: reset the branch to the commit before it." };
+			if (has("git push"))
+				return { "Push to the remote", "Publishes the branch for everybody. A forced push replaces the remote history and cannot be undone from here." };
+			if (has("git reset"))
+				return { "Move the branch pointer", "Moves the branch to another commit and may discard changes in your files. Undo: only with the commit id (reflog)." };
+			if (has("git status") || has("git diff") || has("git log") || has("git show") || has("git rev-parse"))
+				return { "Look at the state", "Read-only: shows the state of the repository and changes nothing." };
+			if (has("git add") || has("git commit"))
+				return { "Record changes", "Stages or commits your changes. Undo: reset the branch to the commit before it." };
+			if (has("git stash"))
+				return { "Set changes aside", "Moves uncommitted changes to the stash. Undo: git stash pop." };
+			return { "Run a command", "Runs this command in the repository folder." };
+		}
+	}
+
 	void GUI_RedSquirrelBranchReplay::DrawCommandBlock(const RedSquirrelTheme& theme, const char* id, const std::string& commands, const std::string& output)
 	{
 		if (commands.empty())
 			return;
 		ImGui::PushID(id);
 		{
-			const ImVec2 start = ImGui::GetCursorScreenPos();
-			const float width = ImGui::GetContentRegionAvail().x;
-			ImDrawList* list = ImGui::GetWindowDrawList();
-			list->ChannelsSplit(2);
-			list->ChannelsSetCurrent(1);
-			ImGui::Indent(theme.metrics.Scaled(8.0f));
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
-			if (codeFont != nullptr)
-				ImGui::PushFont(codeFont);
-			ImGui::PushTextWrapPos(start.x + width - theme.metrics.Scaled(70.0f));
-			ImGui::TextUnformatted(commands.c_str(), commands.c_str() + (commands.back() == '\n' ? commands.size() - 1 : commands.size()));
-			ImGui::PopTextWrapPos();
-			if (codeFont != nullptr)
-				ImGui::PopFont();
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
-			ImGui::Unindent(theme.metrics.Scaled(8.0f));
-			const ImVec2 end(start.x + width, ImGui::GetCursorScreenPos().y);
-			list->ChannelsSetCurrent(0);
-			list->AddRectFilled(start, end, ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
-			list->ChannelsMerge();
-			const ImVec2 after = ImGui::GetCursorScreenPos();
-			ImGui::SetCursorScreenPos(ImVec2(end.x - theme.metrics.Scaled(64.0f), start.y + theme.metrics.Scaled(3.0f)));
-			if (ChipButton(theme, ICON_FA_COPY " Copy##command"))
+			std::vector<std::string> lines;
+			size_t from = 0;
+			while (from < commands.size())
 			{
-				ImGui::SetClipboardText(commands.c_str());
-				notice = "Copied the command.";
+				size_t to = commands.find('\n', from);
+				if (to == std::string::npos)
+					to = commands.size();
+				if (to > from)
+					lines.push_back(commands.substr(from, to - from));
+				from = to + 1;
 			}
-			ImGui::SetCursorScreenPos(after);
-			ImGui::Dummy(ImVec2(0.0f, 0.0f));   // an item at the cursor, so the window grows to it
+			const float pad = theme.metrics.Scaled(8.0f);
+			const float copyWidth = theme.metrics.Scaled(36.0f);
+			for (size_t index = 0; index < lines.size(); ++index)
+			{
+				const std::string& line = lines[index];
+				const CommandInfo info = DescribeCommand(line);
+				ImGui::PushID(static_cast<int>(index));
+				const ImVec2 start = ImGui::GetCursorScreenPos();
+				const float width = ImGui::GetContentRegionAvail().x;
+				const float height = ImGui::GetTextLineHeightWithSpacing() * 2.0f + theme.metrics.Scaled(8.0f);
+				ImDrawList* list = ImGui::GetWindowDrawList();
+				list->AddRectFilled(start, ImVec2(start.x + width, start.y + height), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
+				const ImVec2 titlePos(start.x + pad, start.y + theme.metrics.Scaled(4.0f));
+				list->AddText(titlePos, ToU32(theme.Get(Token::Text)), info.title.c_str());
+				const float commandWidth = width - pad * 2.0f - copyWidth;
+				const ImVec2 commandPos(titlePos.x, titlePos.y + ImGui::GetTextLineHeightWithSpacing());
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				const std::string fitted = FitToWidth(line, commandWidth);
+				list->AddText(commandPos, ToU32(theme.Get(Token::Text)), fitted.c_str());
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+				// One invisible item over the card: the tooltip hangs on it.
+				ImGui::InvisibleButton("##card", ImVec2(width, height));
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s\n\n%s", line.c_str(), info.effect.c_str());
+				const ImVec2 after = ImGui::GetCursorScreenPos();
+				ImGui::SetCursorScreenPos(ImVec2(start.x + width - copyWidth - theme.metrics.Scaled(4.0f), start.y + (height - ImGui::GetFrameHeight()) * 0.5f));
+				if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
+				{
+					ImGui::SetClipboardText(line.c_str());
+					notice = "Copied the command.";
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Copy this command");
+				ImGui::SetCursorScreenPos(after);
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+				ImGui::PopID();
+			}
 		}
 		if (!output.empty())
 		{
