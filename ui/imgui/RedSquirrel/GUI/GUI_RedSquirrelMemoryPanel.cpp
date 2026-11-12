@@ -9,6 +9,7 @@
 
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RSCore.h"
@@ -164,7 +165,7 @@ namespace redsquirrel
 		}
 		if (repoId.empty() || !RSCore::Instance().IsRunning())
 		{
-			TextDisabledWrapped("Open a repository to see what RedSquirrel keeps for it.");
+			EmptyState(theme, ICON_FA_BRAIN, "Open a repository to see what RedSquirrel keeps for it.");
 			ImGui::End();
 			return;
 		}
@@ -302,9 +303,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMemoryPanel::DrawHome(const RedSquirrelTheme& theme)
 	{
-		TitleText(theme, "Memory");
-		TextDisabledWrapped("What RedSquirrel keeps for this repository. Everything here can be read and edited; work is saved as you go.");
-		ImGui::Spacing();
+		PageHeader(theme, ICON_FA_BRAIN, "Memory", "What RedSquirrel keeps for this repository. Everything here can be read and edited; work is saved as you go.");
 		const std::vector<PromptContext> contexts = Contexts().List();
 		int teamContexts = 0;
 		for (const PromptContext& context : contexts)
@@ -322,18 +321,22 @@ namespace redsquirrel
 			{ "Chats", std::to_string(chats), "Every chat, kept by day; nothing is lost when the app closes.", "", Token::Border, {} },
 			{ "Remembered", std::to_string(facts), "Facts and decisions the chat was asked to remember.", "", Token::Border, {} },
 		};
-		const int clicked = CardGrid(theme, "##kinds", cards, 240.0f);
-		if (clicked == 0)
-			Select(Kind::Context, contexts.empty() ? "" : contexts.front().id);
-		else if (clicked == 1 && shared > 0)
-			Select(Kind::SharedNote, SharedNotes().List().front().id);
-		else if (clicked == 2 && notes > 0)
-			Select(Kind::Note, bridge.Notes(repoId).List().front().id);
+		if (BeginSectionCard(theme, "##memoryKinds", "What is kept", { HeaderChip{ std::to_string(chats + notes + shared + facts) + " items", ChipState::Info } }))
+		{
+			const int clicked = CardGrid(theme, "##kinds", cards, 240.0f);
+			if (clicked == 0)
+				Select(Kind::Context, contexts.empty() ? "" : contexts.front().id);
+			else if (clicked == 1 && shared > 0)
+				Select(Kind::SharedNote, SharedNotes().List().front().id);
+			else if (clicked == 2 && notes > 0)
+				Select(Kind::Note, bridge.Notes(repoId).List().front().id);
+		}
+		EndSectionCard();
 
 		// The design's stack: headers on top, context cards, the brief, footers at the bottom, each kind in its colour.
 		// Empty kinds show where they would go, so the page explains itself before anything is kept.
 		ImGui::Spacing();
-		SectionTitle(theme, "How every request is put together");
+		const bool stackShown = BeginSectionCard(theme, "##memoryStack", "How every request is put together");
 		std::vector<PromptPart> headers;
 		std::vector<PromptPart> footers;
 		for (const PromptContext& context : contexts)
@@ -350,7 +353,9 @@ namespace redsquirrel
 			contextParts.push_back({ "Context · none yet", "Pages and texts between the headers and the brief. Pages join from the Atlas." });
 		if (footers.empty())
 			footers.push_back({ "Footer · none yet", "Goes after every request: what to send back, how to answer." });
-		PromptStack(theme, headers, contextParts, { "The brief", "What you asked, and what RedSquirrel found." }, footers);
+		if (stackShown)
+			PromptStack(theme, headers, contextParts, { "The brief", "What you asked, and what RedSquirrel found." }, footers);
+		EndSectionCard();
 		ImGui::Spacing();
 
 		DrawPrompts(theme);
@@ -377,9 +382,13 @@ namespace redsquirrel
 
 		const nlohmann::json prompts = work.Prompts();
 		ImGui::Spacing();
-		SectionTitle(theme, "Recent prompts");
-		if (prompts.empty())
-			TextDisabledWrapped("Questions you send in the chat and briefs you copy for an agent appear here, newest first.");
+		const bool recentShown = BeginSectionCard(theme, "##memoryRecent", "Recent prompts",
+			{ HeaderChip{ std::to_string(prompts.size()), prompts.empty() ? ChipState::Neutral : ChipState::Info } });
+		if (!recentShown)
+		{
+		}
+		else if (prompts.empty())
+			EmptyState(theme, ICON_FA_QUOTE_LEFT, "Questions you send in the chat and briefs you copy for an agent appear here, newest first.");
 		else
 		{
 			std::vector<GridCard> cards;
@@ -404,8 +413,10 @@ namespace redsquirrel
 		// Four kinds in the order a brief is built: headers (rounded on top), context cards (square, the middle), footers
 		// (rounded at the bottom), then prompts you copy yourself (rounded all round). A click opens a header or footer,
 		// opens a context card's page, or copies a prompt.
+		EndSectionCard();
 		ImGui::Spacing();
-		SectionTitle(theme, "Your cards");
+		const bool ownShown = BeginSectionCard(theme, "##memoryOwn", "Your cards");
+		(void)ownShown;
 		const std::vector<PromptContext> contexts = Contexts().List();
 		const nlohmann::json contextCards = work.ContextCards();
 		std::vector<GridCard> cards;
@@ -455,6 +466,7 @@ namespace redsquirrel
 		if (!kept.empty() || !contextCards.empty())
 		{
 			// Take one out: a small row under the cards, so a click on a card always does its own thing.
+			GroupSeparator(theme);
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
 			ImGui::TextUnformatted("Remove:");
 			ImGui::PopStyleColor();
@@ -536,6 +548,7 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			ImGui::EndPopup();
 		}
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelMemoryPanel::DrawContext(const RedSquirrelTheme& theme)

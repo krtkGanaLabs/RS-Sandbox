@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
@@ -210,8 +211,8 @@ namespace redsquirrel
 				const int kind = static_cast<int>(session.kind);
 				if (kind != lastKind && kind > 0)
 				{
-					ImGui::Spacing();
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", headings[kind]);
+					GroupSeparator(theme);
+					SectionLabel(theme, headings[kind]);
 				}
 				lastKind = kind;
 				ImGui::PushID(session.id.c_str());
@@ -234,11 +235,9 @@ namespace redsquirrel
 					ToU32(theme.Get(Token::Text)));
 				ImGui::PopID();
 			}
-			ImGui::Spacing();
-			ImGui::Separator();
-			ImGui::Spacing();
+			GroupSeparator(theme);
 			bool startNew = false;
-			if (ChipButton(theme, ICON_FA_PLUS "  New session"))
+			if (SecondaryButton(theme, ICON_FA_PLUS "  New session"))
 				startNew = true;
 			if (startNew)
 			{
