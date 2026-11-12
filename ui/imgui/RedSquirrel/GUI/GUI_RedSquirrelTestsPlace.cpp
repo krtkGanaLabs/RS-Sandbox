@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "GUI_RedSquirrelBlocks.h"
 #include "RedSquirrelAgentContext.h"
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelMarkdown.h"
@@ -411,137 +412,169 @@ namespace redsquirrel
 		if (enabledFromLevel && enabled.empty())
 			for (const std::string& id : rules.ChecksUpTo(level))
 				enabled.insert(id);
+		PageHeader(theme, ICON_FA_CHECK, "Static checks", "Pick a scope and a level, then run. Results export to Markdown, SARIF or CSV.");
+		BeginSplitPane(theme, "##staticSplit", theme.metrics.Scaled(400.0f));
 		const float sideWidth = theme.metrics.Scaled(360.0f);
-		if (ImGui::BeginChild("##staticSide", ImVec2(sideWidth, 0.0f)))
+		(void)sideWidth;
 		{
-			SectionTitle(theme, "Scope");
-			static const char* const scopes[] = { "Repository", "Branch", "Path" };
-			SegmentedControl(theme, "##scope", scopes, 3, &scope, sideWidth - theme.metrics.Scaled(12.0f));
-			ImGui::Spacing();
-			if (scope == 0)
-				TextDisabledWrapped("Every C and C++ file of %s, without build and third-party folders.", repoName.c_str());
-			else if (scope == 1)
+			if (BeginSectionCard(theme, "##staticSetup", "Setup"))
 			{
-				const std::size_t count = changedFiles ? changedFiles().size() : 0;
-				if (branch.empty())
-					TextDisabledWrapped("No branch checked out.");
-				else if (count == 0)
-					TextDisabledWrapped("%s: no changed files known yet. Build its review under PR first.", branch.c_str());
-				else
-					TextDisabledWrapped("%s: %zu changed files.", branch.c_str(), count);
-			}
-			else
-				InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
-			ImGui::Spacing();
-			SectionTitle(theme, "Level");
-			static const char* const levels[] = { "L0 Essentials", "L1 Team", "L2 Style", "L3 All" };
-			if (SegmentedControl(theme, "##level", levels, 4, &level, sideWidth - theme.metrics.Scaled(12.0f)))
-				SetLevel(level);
-			ImGui::Spacing();
-			const bool busy = Running();
-			if (busy)
-			{
-				const float fraction = total.load() > 0 ? static_cast<float>(done.load()) / static_cast<float>(total.load()) : -1.0f;
-				ThinProgress(theme, fraction, "");
-				TextDisabledWrapped("%s", Progress().c_str());
-				if (ChipButton(theme, ICON_FA_STOP "  Stop"))
-					cancel = true;
-			}
-			else
-			{
-				ImGui::BeginDisabled(enabled.empty() || (scope == 2 && scopePath.empty()));
-				if (ChipButton(theme, ICON_FA_PLAY "  Run the checks"))
-					Start();
-				ImGui::EndDisabled();
-				ImGui::SameLine();
-				TextDisabledWrapped("%zu checks", enabled.size());
-			}
-			ImGui::Spacing();
-			SectionTitle(theme, "Rules");
-			{
-				// Where the rules come from, and what was not taken (a damaged file, a bad pattern, loosening a locked rule).
-				int team = 0;
-				int personal = 0;
-				for (const Rule& rule : rules.rules)
+				const float inner = ImGui::GetContentRegionAvail().x;
+				SectionLabel(theme, "Scope");
+				static const char* const scopes[] = { "Repository", "Branch", "Path" };
+				SegmentedControl(theme, "##scope", scopes, 3, &scope, inner);
+				ImGui::Spacing();
+				if (scope == 0)
+					TextDisabledWrapped("Every C and C++ file of %s, without build and third-party folders.", repoName.c_str());
+				else if (scope == 1)
 				{
-					team += rule.source == RuleSource::Team ? 1 : 0;
-					personal += rule.source == RuleSource::Personal ? 1 : 0;
+					const std::size_t count = changedFiles ? changedFiles().size() : 0;
+					if (branch.empty())
+						TextDisabledWrapped("No branch checked out.");
+					else if (count == 0)
+						TextDisabledWrapped("%s: no changed files known yet. Build its review under PR first.", branch.c_str());
+					else
+						TextDisabledWrapped("%s: %zu changed files.", branch.c_str(), count);
 				}
-				TextDisabledWrapped("Built-in%s%s.", team > 0 ? (", " + std::to_string(team) + " from the team's .redsquirrel/rules.json").c_str() : "",
-					personal > 0 ? (", " + std::to_string(personal) + " from your rules.json").c_str() : "");
-				for (const std::string& note : rules.notes)
-					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", note.c_str());
+				else
+					InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
+				ImGui::Spacing();
+				SectionLabel(theme, "Level");
+				static const char* const levels[] = { "L0 Essentials", "L1 Team", "L2 Style", "L3 All" };
+				if (SegmentedControl(theme, "##level", levels, 4, &level, inner))
+					SetLevel(level);
+				ImGui::Spacing();
+				const bool busy = Running();
+				if (busy)
+				{
+					const float fraction = total.load() > 0 ? static_cast<float>(done.load()) / static_cast<float>(total.load()) : -1.0f;
+					ThinProgress(theme, fraction, "");
+					TextDisabledWrapped("%s", Progress().c_str());
+					if (SecondaryButton(theme, ICON_FA_STOP "  Stop"))
+						cancel = true;
+				}
+				else
+				{
+					if (PrimaryButton(theme, ICON_FA_PLAY "  Run the checks", !(enabled.empty() || (scope == 2 && scopePath.empty()))))
+						Start();
+					ImGui::SameLine();
+					StateChip(theme, (std::to_string(enabled.size()) + " checks").c_str(), ChipState::Neutral);
+				}
+				ImGui::Spacing();
+				{
+					// Where the rules come from, and what was not taken (a damaged file, a bad pattern, loosening a locked rule).
+					int team = 0;
+					int personal = 0;
+					for (const Rule& rule : rules.rules)
+					{
+						team += rule.source == RuleSource::Team ? 1 : 0;
+						personal += rule.source == RuleSource::Personal ? 1 : 0;
+					}
+					TextDisabledWrapped("Rules: built-in%s%s.", team > 0 ? (", " + std::to_string(team) + " from the team's .redsquirrel/rules.json").c_str() : "",
+						personal > 0 ? (", " + std::to_string(personal) + " from your rules.json").c_str() : "");
+					for (const std::string& note : rules.notes)
+						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", note.c_str());
+				}
 			}
-			ImGui::Spacing();
-			SectionTitle(theme, "Checks");
-			std::string category;
+			EndSectionCard();
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 			int prRules = 0;
+			int shownRules = 0;
 			for (const Rule& rule : rules.rules)
 			{
-				if (rule.kind == RuleKind::Pr)
-				{
-					++prRules;   // checked under PR & commit, not in a static run
-					continue;
-				}
-				const StaticCheck* check = FindStaticCheck(rule.kind == RuleKind::Static && !rule.check.empty() ? rule.check : rule.id);
-				const std::string ruleCategory = rule.kind != RuleKind::Static ? std::string("Team rules") : check != nullptr ? check->category : std::string("Rules");
-				if (ruleCategory != category)
-				{
-					category = ruleCategory;
-					ImGui::Spacing();
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", category.c_str());
-				}
-				const std::string name = !rule.title.empty() ? rule.title : check != nullptr ? check->name : rule.id;
-				ImGui::BeginDisabled(!rule.enabled);
-				bool on = rule.enabled && enabled.count(rule.id) != 0;
-				if (ImGui::Checkbox((name + "##" + rule.id).c_str(), &on))
-				{
-					if (on)
-						enabled.insert(rule.id);
-					else
-						enabled.erase(rule.id);
-				}
-				ImGui::EndDisabled();
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("%s\n%s · L%d · %s · %s%s%s%s", check != nullptr ? check->why.c_str() : rule.message.c_str(), RuleKindName(rule.kind), rule.level,
-						rule.severity.c_str(), RuleSourceName(rule.source), rule.locked ? " · locked by the team" : "", rule.enabled ? "" : " · off in the rules",
-						rule.citation.Empty() ? "" : ("\nSource: " + rule.citation.Label()).c_str());
-				ImGui::SameLine();
-				ImGui::TextColored(ToVec4(theme.Get(Tone(rule.severity))), "L%d", rule.level);
-				if (rule.kind != RuleKind::Static)
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", RuleKindName(rule.kind));
-				}
-				if (rule.source != RuleSource::Default)
-				{
-					ImGui::SameLine();
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", rule.source == RuleSource::Team ? "team" : "yours");
-				}
+				prRules += rule.kind == RuleKind::Pr ? 1 : 0;
+				shownRules += rule.kind != RuleKind::Pr ? 1 : 0;
 			}
-			if (prRules > 0)
+			if (BeginSectionCard(theme, "##staticChecks", "Checks", { { std::to_string(enabled.size()) + " of " + std::to_string(shownRules) + " on", ChipState::Neutral } }))
 			{
-				ImGui::Spacing();
-				TextDisabledWrapped("%d pull request %s: PR & commit runs %s.", prRules, prRules == 1 ? "rule" : "rules", prRules == 1 ? "it" : "them");
+				std::string category;
+				bool firstGroup = true;
+				for (const Rule& rule : rules.rules)
+				{
+					if (rule.kind == RuleKind::Pr)
+						continue;   // checked under PR & commit, not in a static run
+					const StaticCheck* check = FindStaticCheck(rule.kind == RuleKind::Static && !rule.check.empty() ? rule.check : rule.id);
+					const std::string ruleCategory = rule.kind != RuleKind::Static ? std::string("Team rules") : check != nullptr ? check->category : std::string("Rules");
+					if (firstGroup || ruleCategory != category)
+					{
+						if (!firstGroup)
+							GroupSeparator(theme);
+						firstGroup = false;
+						category = ruleCategory;
+						SectionLabel(theme, category.c_str());
+					}
+					const std::string name = !rule.title.empty() ? rule.title : check != nullptr ? check->name : rule.id;
+					ImGui::BeginDisabled(!rule.enabled);
+					bool on = rule.enabled && enabled.count(rule.id) != 0;
+					if (ImGui::Checkbox((name + "##" + rule.id).c_str(), &on))
+					{
+						if (on)
+							enabled.insert(rule.id);
+						else
+							enabled.erase(rule.id);
+					}
+					ImGui::EndDisabled();
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+						ImGui::SetTooltip("%s\n%s · L%d · %s · %s%s%s%s", check != nullptr ? check->why.c_str() : rule.message.c_str(), RuleKindName(rule.kind), rule.level,
+							rule.severity.c_str(), RuleSourceName(rule.source), rule.locked ? " · locked by the team" : "", rule.enabled ? "" : " · off in the rules",
+							rule.citation.Empty() ? "" : ("\nSource: " + rule.citation.Label()).c_str());
+					if (rule.kind != RuleKind::Static)
+					{
+						ImGui::SameLine();
+						ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", RuleKindName(rule.kind));
+					}
+					if (rule.source != RuleSource::Default)
+					{
+						ImGui::SameLine();
+						ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", rule.source == RuleSource::Team ? "team" : "yours");
+					}
+					LevelPill(theme, rule.level, true);
+				}
+				if (prRules > 0)
+				{
+					ImGui::Spacing();
+					TextDisabledWrapped("%d pull request %s: PR & commit runs %s.", prRules, prRules == 1 ? "rule" : "rules", prRules == 1 ? "it" : "them");
+				}
+				if (!rules.guidelines.empty())
+					TextDisabledWrapped("%zu guideline %s for the review checklist (PR place) and the packet.", rules.guidelines.size(),
+						rules.guidelines.size() == 1 ? "card" : "cards");
 			}
-			if (!rules.guidelines.empty())
-				TextDisabledWrapped("%zu guideline %s for the review checklist (PR place) and the packet.", rules.guidelines.size(),
-					rules.guidelines.size() == 1 ? "card" : "cards");
+			EndSectionCard();
 		}
-		ImGui::EndChild();
-		ImGui::SameLine(0.0f, theme.metrics.Scaled(18.0f));
-		if (ImGui::BeginChild("##staticMain", ImVec2(0.0f, 0.0f)))
+		SplitPaneNext(theme);
 		{
 			if (shown)
-				DrawResults(theme, *shown);
-			else
 			{
-				TitleText(theme, "Static checks");
-				TextDisabledWrapped("Pick a scope and a level, then run. The checks read the syntax tree of each file: no build, no model, nothing leaves "
-					"this PC. Each run is kept under Reports and can be exported as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV.");
+				int errors = 0, warnings = 0, notes = 0;
+				for (const StaticFinding& finding : shown->findings)
+				{
+					const std::string severity = FindingSeverity(finding);
+					errors += severity == "error";
+					warnings += severity == "warning";
+					notes += severity == "note";
+				}
+				std::vector<HeaderChip> chips = { { std::to_string(shown->findings.size()) + " findings", ChipState::Neutral } };
+				if (errors > 0)
+					chips.push_back({ std::to_string(errors) + " errors", ChipState::Bad });
+				if (warnings > 0)
+					chips.push_back({ std::to_string(warnings) + " warnings", ChipState::Warn });
+				if (notes > 0)
+					chips.push_back({ std::to_string(notes) + " notes", ChipState::Info });
+				if (BeginSectionCard(theme, "##staticResults", "Results", chips))
+					DrawResults(theme, *shown);
+				EndSectionCard();
 			}
+			else if (BeginSectionCard(theme, "##staticResults", "Results"))
+			{
+				EmptyState(theme, ICON_FA_CIRCLE_INFO, "No results yet: pick a scope and a level, then run.");
+				ImGui::Spacing();
+				TextDisabledWrapped("The checks read the syntax tree of each file: no build, no model, nothing leaves this PC. Each run is kept under Reports "
+					"and can be exported as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV.");
+			}
+			if (!shown)
+				EndSectionCard();
 		}
-		ImGui::EndChild();
+		EndSplitPane();
 	}
 
 	std::string GUI_RedSquirrelTestsPlace::BaselineBranch() const
@@ -627,39 +660,10 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::DrawResults(const RedSquirrelTheme& theme, const StaticRun& run)
 	{
-		TitleText(theme, run.scope.c_str());
+		ImGui::TextUnformatted(run.scope.c_str());
 		TextDisabledWrapped("%s · %d files · %d lines · %.1f s%s", run.started.c_str(), run.files, run.lines, run.seconds, run.cancelled ? " · stopped early" : "");
 		ImGui::Spacing();
 		std::map<std::string, int> counts;
-		int errors = 0, warnings = 0, notes = 0;
-		for (const StaticFinding& finding : run.findings)
-		{
-			++counts[finding.check];
-			const std::string severity = FindingSeverity(finding);
-			errors += severity == "error";
-			warnings += severity == "warning";
-			notes += severity == "note";
-		}
-		struct Tile { int value; const char* label; Token tone; };
-		const Tile tiles[] = { { static_cast<int>(run.findings.size()), "findings", Token::Text }, { errors, "errors", Token::Error },
-			{ warnings, "warnings", Token::Warning }, { notes, "notes", Token::Info } };
-		const float gap = theme.metrics.Scaled(10.0f);
-		const float tileWidth = theme.metrics.Scaled(150.0f);
-		const float tileHeight = theme.metrics.Scaled(58.0f);
-		for (int index = 0; index < 4; ++index)
-		{
-			if (index > 0)
-				ImGui::SameLine(0.0f, gap);
-			const ImVec2 at = ImGui::GetCursorScreenPos();
-			ImGui::Dummy(ImVec2(tileWidth, tileHeight));
-			ImDrawList* list = ImGui::GetWindowDrawList();
-			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(10.0f));
-			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(10.0f));
-			const std::string number = std::to_string(tiles[index].value);
-			list->AddText(ImGui::GetFont(), RoleSize(theme, TextRole::Display), ImVec2(at.x + gap, at.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(tiles[index].tone)), number.c_str());
-			const float labelY = at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(7.0f);
-			DrawFittedText(list, ImVec2(at.x + gap, labelY), ImVec2(at.x + tileWidth - gap, at.y + tileHeight), tiles[index].label, ToU32(theme.Get(Token::TextMuted)));
-		}
 		ImGui::Spacing();
 		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Export");
 		ImGui::SameLine();
@@ -793,6 +797,15 @@ namespace redsquirrel
 				rows.push_back(finding);
 		if (rows.empty())
 			TextDisabledWrapped(keptRows.empty() ? (baselineFilter == 1 ? "Nothing new since the baseline." : "Nothing found.") : "None for this check.");
+		// The level of a finding is its rule's; a finding of a check without a rule takes it from its severity.
+		const auto levelOf = [this](const StaticFinding& finding)
+		{
+			for (const Rule& rule : rules.rules)
+				if (rule.id == finding.check || rule.check == finding.check)
+					return rule.level;
+			const std::string severity = FindingSeverity(finding);
+			return (severity == "error" ? 0 : severity == "warning" ? 1 : 2);
+		};
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(rows.size()));
 		while (clipper.Step())
@@ -800,7 +813,7 @@ namespace redsquirrel
 			{
 				const StaticFinding& finding = *rows[static_cast<std::size_t>(index)];
 				ImGui::PushID(index);
-				ImGui::TextColored(ToVec4(theme.Get(Tone(FindingSeverity(finding)))), ICON_FA_CIRCLE);
+				LevelPill(theme, levelOf(finding));
 				ImGui::SameLine();
 				const std::string where = finding.path + ":" + std::to_string(finding.line);
 				if (ImGui::SmallButton(where.c_str()) && openFile)
@@ -820,6 +833,7 @@ namespace redsquirrel
 				ImGui::SameLine();
 				CopyToAgentButton(theme, "##findingAgent", "finding|" + AgentFindingKey(finding) + "|" + run.started,
 					[&run, &finding] { return FindingAgentArguments(run, finding); }, true);
+				GroupSeparator(theme, true);
 				ImGui::PopID();
 			}
 	}
@@ -827,6 +841,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestsPlace::DrawIntegration(const RedSquirrelTheme& theme)
 	{
 		// The suites as flows on stub data until the Test nodes and the hook's verb catalogue exist.
+		InfoBanner(theme, ChipState::Info, "Demo data: Integration is not connected yet");
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		testEditor.Draw(theme);
 	}
 
