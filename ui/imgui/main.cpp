@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -22,6 +23,7 @@
 #include "RedSquirrelFolderPicker.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelSlowScope.h"
 #include "RedSquirrelUiScript.h"
 #include "RedSquirrelUserData.h"
 
@@ -110,6 +112,7 @@ int main(int argc, char** argv)
 		// the frame's open windows are closed again, so the app keeps running instead of ending.
 		ImGuiErrorRecoveryState recovery;
 		ImGui::ErrorRecoveryStoreState(&recovery);
+		redsquirrel::SlowFrames::Begin();   // names what a slow frame spent its time on
 		try
 		{
 			if (embedded)
@@ -180,7 +183,25 @@ int main(int argc, char** argv)
 			window.CaptureNextFrame(shot->file, static_cast<int>(shot->crop.x), static_cast<int>(shot->crop.y), static_cast<int>(shot->crop.z),
 				static_cast<int>(shot->crop.w));
 		const ImVec4 background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
-		window.EndFrame(background.x, background.y, background.z);
+		{
+			const redsquirrel::SlowScope present("present");
+			window.EndFrame(background.x, background.y, background.z);
+		}
+		// A frame over 100 ms is one Warning line with the slowest scopes (panel draws, database calls on this thread).
+		std::vector<redsquirrel::SlowFrames::Entry> slowest;
+		const double frameMilliseconds = redsquirrel::SlowFrames::End(slowest);
+		if (frameMilliseconds > 100.0)
+		{
+			std::string place = "frame";
+			std::string detail;
+			for (const auto& entry : slowest)
+			{
+				if (detail.empty() && entry.name.rfind("draw ", 0) == 0)
+					place = entry.name.substr(5);
+				detail += "; " + entry.name + " " + std::to_string(static_cast<int>(entry.milliseconds + 0.5)) + " ms x" + std::to_string(entry.calls);
+			}
+			redsquirrel::Log(redsquirrel::LogLevel::Warning, "Slow frame " + std::to_string(static_cast<int>(frameMilliseconds + 0.5)) + " ms in " + place + detail);
+		}
 	}
 	// Closing: the window goes at once. Background work (an index run, a watcher's walk, a bridge request) gets a few
 	// seconds to stop; whatever still hangs is named in the log and the process ends anyway.

@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "RedSquirrelFolderPicker.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "RedSquirrelSlowScope.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelFocusHub.h"
 
@@ -812,7 +813,11 @@ namespace redsquirrel
 		{
 			static std::map<std::string, double> lastReported;
 			const auto started = std::chrono::steady_clock::now();
-			draw();
+			{
+				const std::string scopeName = std::string("draw ") + panel;
+				const SlowScope slow(scopeName);
+				draw();
+			}
 			const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
 			if (seconds > 0.25 && ImGui::GetTime() - lastReported[panel] > 1.0)
 			{
