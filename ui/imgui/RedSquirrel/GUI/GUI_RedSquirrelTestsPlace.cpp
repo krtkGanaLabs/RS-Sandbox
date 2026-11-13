@@ -12,6 +12,9 @@
 
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
+#include "RSCore.h"
+#include "RedSquirrelAnalysisSetup.h"
 #include "RedSquirrelAgentContext.h"
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelMarkdown.h"
@@ -110,6 +113,96 @@ namespace redsquirrel
 		}
 	}
 
+	// The Tools card's state, shared with its background tasks (they hold the pointer, so it outlives the place).
+	struct GUI_RedSquirrelTestsPlace::AnalysisUi
+	{
+		std::mutex mutex;
+		bool lookStarted = false;   // the tools were asked for (once per session)
+		bool looking = false;       // a lookup task is going
+		bool toolsKnown = false;
+		std::vector<ToolInfo> tools;
+		ProcessEnvironment msvcEnvironment;
+		std::vector<std::unique_ptr<AnalysisProvider>> providers;   // one per tool found, built once
+		AnalysisChoices choices;
+		bool choicesRead = false;
+		CompileDb db;
+		bool dbKnown = false;
+		std::string dbRoot;         // the root the compile database was looked for
+		std::string dbSource;       // "compile_commands.json" | "CMake File API" | "" (guessed)
+		std::string dbFolder;       // shown, relative to the root when it is under it
+		bool hasCMake = false;
+		bool preparing = false;
+		std::string prepareMessage;
+		std::unique_ptr<AnalysisCache> cache;
+		std::vector<TaskId> runTasks;           // analysis tasks of the run, waited for on the way out
+		std::atomic<bool> cancelAnalysis{ false };
+	};
+
+	namespace
+	{
+		const char* const kAnalyserIds[] = { "msvc", "clang-tidy", "cppcheck" };
+
+		std::string AnalyserName(const std::string& id)
+		{
+			return (id == "msvc" ? std::string("MSVC Code Analysis") : id);
+		}
+
+		std::string AnalyserShort(const std::string& id)
+		{
+			return (id == "msvc" ? std::string("MSVC") : id);
+		}
+
+		// "msvc:C6001" -> msvc; no colon: the built-in checks.
+		std::string ToolOfCheck(const std::string& check)
+		{
+			const std::size_t colon = check.find(':');
+			return (colon == std::string::npos ? std::string() : check.substr(0, colon));
+		}
+
+		std::string RuleOfCheck(const std::string& check)
+		{
+			const std::size_t colon = check.find(':');
+			return (colon == std::string::npos ? check : check.substr(colon + 1));
+		}
+
+		// Where a rule is explained, when the tool's naming gives it away.
+		std::string RuleHelpUrl(const std::string& tool, const std::string& rule)
+		{
+			if (tool == "msvc" && rule.size() > 1)
+			{
+				std::string lower = rule;
+				std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+				return ("https://learn.microsoft.com/cpp/code-quality/" + lower);
+			}
+			const std::size_t dash = rule.find('-');
+			if (tool == "clang-tidy" && dash != std::string::npos)
+				return ("https://clang.llvm.org/extra/clang-tidy/checks/" + rule.substr(0, dash) + "/" + rule.substr(dash + 1) + ".html");
+			return {};
+		}
+
+		// An icon in a tone, then text that wraps inside the card.
+		void IconWrapped(const RedSquirrelTheme& theme, const char* icon, Token tone, const std::string& text)
+		{
+			ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", icon);
+			ImGui::SameLine();
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextUnformatted(text.c_str());
+			ImGui::PopTextWrapPos();
+		}
+
+		std::filesystem::path AnalysisDataFolder()
+		{
+			RSCore& core = RSCore::Instance();
+			return (core.IsRunning() ? core.Settings().storage.databaseFile.parent_path() : DefaultDataFolder());
+		}
+
+		bool TaskStillActive(TaskId id)
+		{
+			TaskInfo info;
+			return (id != 0 && TaskHub::Instance().Find(id, info) && !IsFinished(info.state));
+		}
+	}
+
 	GUI_RedSquirrelTestsPlace::~GUI_RedSquirrelTestsPlace()
 	{
 		cancel = true;
@@ -129,7 +222,14 @@ namespace redsquirrel
 
 	bool GUI_RedSquirrelTestsPlace::Running() const
 	{
-		return (running.load() && TaskActive(task));
+		if (!running.load())
+			return false;
+		if (TaskActive(task))
+			return true;
+		if (!analysisUi)
+			return false;
+		std::lock_guard<std::mutex> lock(analysisUi->mutex);
+		return std::any_of(analysisUi->runTasks.begin(), analysisUi->runTasks.end(), [](TaskId id) { return TaskStillActive(id); });
 	}
 
 	// The run on show stops counting: a newer run, another repository or the place going away. Its callback sees the
@@ -138,6 +238,8 @@ namespace redsquirrel
 	{
 		generation->fetch_add(1);
 		cancel = true;
+		if (analysisUi)
+			analysisUi->cancelAnalysis = true;
 		if (task != 0)
 			TaskHub::Instance().Cancel(task);
 		running = false;
@@ -148,6 +250,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestsPlace::Cancel()
 	{
 		cancel = true;
+		if (analysisUi)
+			analysisUi->cancelAnalysis = true;
 		if (task != 0)
 			TaskHub::Instance().Cancel(task);
 	}
@@ -161,6 +265,16 @@ namespace redsquirrel
 		for (int waited = 0; waited < 1000 && std::any_of(launched.begin(), launched.end(), [](TaskId id) { return TaskActive(id); }); ++waited)
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 		launched.clear();
+		if (analysisUi)
+		{
+			const auto active = [this]
+			{
+				std::lock_guard<std::mutex> lock(analysisUi->mutex);
+				return std::any_of(analysisUi->runTasks.begin(), analysisUi->runTasks.end(), [](TaskId id) { return TaskStillActive(id); });
+			};
+			for (int waited = 0; waited < 1000 && active(); ++waited)
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
 	}
 
 	void GUI_RedSquirrelTestsPlace::SetRepository(const std::string& name, const std::filesystem::path& folder)
@@ -298,6 +412,267 @@ namespace redsquirrel
 		return "Static checks · " + std::to_string(done.load()) + " of " + std::to_string(total.load()) + " files";
 	}
 
+	void GUI_RedSquirrelTestsPlace::EnsureAnalysisUi()
+	{
+		if (!analysisUi)
+			analysisUi = std::make_shared<AnalysisUi>();
+		std::lock_guard<std::mutex> lock(analysisUi->mutex);
+		if (!analysisUi->choicesRead)
+		{
+			analysisUi->choicesRead = true;
+			if (RSCore::Instance().IsRunning())
+				analysisUi->choices = ReadAnalysisChoices(RSCore::Instance().AppConfig());
+		}
+	}
+
+	// Finds the tools (once per session) and the compile database of the repository, off the UI thread.
+	void GUI_RedSquirrelTestsPlace::StartLookup(bool findTools)
+	{
+		EnsureAnalysisUi();
+		if (root.empty())
+			return;
+		const std::shared_ptr<AnalysisUi> ui = analysisUi;
+		std::map<std::string, std::string> overrides;
+		{
+			std::lock_guard<std::mutex> lock(ui->mutex);
+			if (ui->looking)
+				return;
+			ui->looking = true;
+			if (findTools)
+				ui->lookStarted = true;
+			overrides = ui->choices.overrides;
+		}
+		const std::string base = ToUtf8(root);
+		const std::string localFolder = LocalCompileDbFolder(ToUtf8(AnalysisDataFolder()), repoName);
+		TaskHub::Instance().Submit("Looking for analysis tools", TaskKind::Checks, [ui, findTools, overrides, base, localFolder](TaskContext&)
+		{
+			std::vector<ToolInfo> tools;
+			ProcessEnvironment environment;
+			std::vector<std::unique_ptr<AnalysisProvider>> providers;
+			if (findTools)
+			{
+				tools = FindAnalysisTools(overrides);
+				for (const ToolInfo& tool : tools)
+					if (tool.id == "msvc" && tool.found)
+						environment = CaptureVcvarsEnvironment(tool);
+				providers = MakeAnalysisProviders(tools, environment);
+			}
+			CompileDb db = FindCompileDb(base, { localFolder });
+			std::string folder = db.location;
+			std::replace(folder.begin(), folder.end(), '\\', '/');
+			const std::string tail = "/compile_commands.json";
+			if (folder.size() > tail.size() && folder.compare(folder.size() - tail.size(), tail.size(), tail) == 0)
+				folder.resize(folder.size() - tail.size());
+			std::string prefix = base;
+			std::replace(prefix.begin(), prefix.end(), '\\', '/');
+			if (!prefix.empty() && folder.size() > prefix.size() && folder.compare(0, prefix.size(), prefix) == 0)
+				folder = folder.substr(prefix.size() + (folder[prefix.size()] == '/' ? 1 : 0));
+			std::error_code error;
+			const bool hasCMake = std::filesystem::exists(FromUtf8(base) / "CMakeLists.txt", error);
+			std::lock_guard<std::mutex> lock(ui->mutex);
+			if (findTools)
+			{
+				ui->tools = std::move(tools);
+				ui->msvcEnvironment = std::move(environment);
+				ui->providers = std::move(providers);
+				ui->toolsKnown = true;
+			}
+			ui->dbSource = db.commands.empty() ? std::string() : db.source;
+			ui->dbFolder = folder;
+			ui->db = std::move(db);
+			ui->dbRoot = base;
+			ui->dbKnown = true;
+			ui->hasCMake = hasCMake;
+			ui->looking = false;
+		});
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::SetTool(const std::string& id, bool on, const std::string& levelName)
+	{
+		if (std::find(std::begin(kAnalyserIds), std::end(kAnalyserIds), id) == std::end(kAnalyserIds))
+			return "Unknown tool " + id + " (msvc, clang-tidy or cppcheck)";
+		if (!levelName.empty() && levelName != "bugs" && levelName != "recommended" && levelName != "full")
+			return "Unknown level " + levelName + " (bugs, recommended or full)";
+		EnsureAnalysisUi();
+		AnalysisChoices copy;
+		{
+			std::lock_guard<std::mutex> lock(analysisUi->mutex);
+			if (on)
+				for (const ToolInfo& tool : analysisUi->tools)
+					if (tool.id == id && !tool.found)
+						return (AnalyserName(id) + " is not installed");
+			analysisUi->choices.enabled[id] = on;
+			if (!levelName.empty())
+				analysisUi->choices.levels[id] = AnalysisLevelFrom(levelName);
+			copy = analysisUi->choices;
+		}
+		if (RSCore::Instance().IsRunning())
+			WriteAnalysisChoices(RSCore::Instance().AppConfig(), copy);
+		return {};
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::PrepareCompileDbNow()
+	{
+		if (root.empty())
+			return "No repository is open";
+		EnsureAnalysisUi();
+		const std::shared_ptr<AnalysisUi> ui = analysisUi;
+		ToolInfo cmake, ninja, msvc;
+		ProcessEnvironment environment;
+		{
+			std::lock_guard<std::mutex> lock(ui->mutex);
+			if (ui->preparing)
+				return "The compile database is being prepared already";
+			for (const ToolInfo& tool : ui->tools)
+			{
+				if (tool.id == "cmake")
+					cmake = tool;
+				else if (tool.id == "ninja")
+					ninja = tool;
+				else if (tool.id == "msvc")
+					msvc = tool;
+			}
+			if (!ui->hasCMake)
+				return "The repository has no CMakeLists.txt at its root";
+			if (!cmake.found || !ninja.found)
+				return "CMake and Ninja are needed (they come with Visual Studio's C++ CMake tools)";
+			environment = ui->msvcEnvironment;
+			ui->preparing = true;
+			ui->prepareMessage.clear();
+		}
+		const std::string base = ToUtf8(root);
+		const std::string outFolder = LocalCompileDbFolder(ToUtf8(AnalysisDataFolder()), repoName);
+		TaskHub::Instance().Submit("Prepare compile database", TaskKind::Checks, [ui, cmake, ninja, msvc, environment, base, outFolder](TaskContext& task)
+		{
+			const PrepareResult prepared = PrepareCompileDb(base, outFolder, cmake, ninja, msvc.found ? &msvc : nullptr, environment);
+			if (!prepared.ok)
+				task.Fail(prepared.message);
+			std::lock_guard<std::mutex> lock(ui->mutex);
+			ui->prepareMessage = prepared.message;
+			ui->preparing = false;
+			ui->dbRoot.clear();   // the card reads the compile database again
+		});
+		return {};
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::ToolsFound() const
+	{
+		std::string ids;
+		if (!analysisUi)
+			return ids;
+		std::lock_guard<std::mutex> lock(analysisUi->mutex);
+		for (const ToolInfo& tool : analysisUi->tools)
+			if (tool.found && std::find(std::begin(kAnalyserIds), std::end(kAnalyserIds), tool.id) != std::end(kAnalyserIds))
+				ids += (ids.empty() ? "" : ",") + tool.id;
+		return ids;
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::AnalysisState() const
+	{
+		const int phase = runPhase.load();
+		return (phase == 1 ? "running" : phase == 2 ? "done" : "idle");
+	}
+
+	// Tools card: the analysers next to RedSquirrel's own checks, each with a switch and a level, and the compile database.
+	void GUI_RedSquirrelTestsPlace::DrawTools(const RedSquirrelTheme& theme)
+	{
+		EnsureAnalysisUi();
+		const std::string base = ToUtf8(root);
+		bool lookTools = false;
+		bool lookDb = false;
+		{
+			std::lock_guard<std::mutex> lock(analysisUi->mutex);
+			lookTools = !analysisUi->lookStarted;
+			lookDb = analysisUi->lookStarted && !analysisUi->looking && !analysisUi->preparing && (!analysisUi->dbKnown || analysisUi->dbRoot != base);
+		}
+		if (!root.empty() && (lookTools || lookDb))
+			StartLookup(lookTools);
+		std::vector<ToolInfo> tools;
+		AnalysisChoices choices;
+		bool looking = false, preparing = false, dbKnown = false, hasCMake = false;
+		std::string dbSource, dbFolder, prepareMessage;
+		{
+			std::lock_guard<std::mutex> lock(analysisUi->mutex);
+			tools = analysisUi->tools;
+			choices = analysisUi->choices;
+			looking = analysisUi->looking || !analysisUi->toolsKnown;
+			preparing = analysisUi->preparing;
+			dbKnown = analysisUi->dbKnown;
+			hasCMake = analysisUi->hasCMake;
+			dbSource = analysisUi->dbSource;
+			dbFolder = analysisUi->dbFolder;
+			prepareMessage = analysisUi->prepareMessage;
+		}
+		const bool busy = Running();
+		if (BeginSectionCard(theme, "##staticTools", "Tools", {}, icons::Tool))
+		{
+			if (looking)
+				IconLabel(theme, icons::Running, Token::TextMuted, "Looking for tools\xE2\x80\xA6");
+			static const char* const levelLabels[] = { "Bugs", "Recommended", "Full" };
+			bool cmakeFound = false, ninjaFound = false;
+			for (const ToolInfo& tool : tools)
+			{
+				cmakeFound = cmakeFound || (tool.id == "cmake" && tool.found);
+				ninjaFound = ninjaFound || (tool.id == "ninja" && tool.found);
+			}
+			for (const char* id : kAnalyserIds)
+			{
+				if (looking)
+					break;
+				const ToolInfo* info = nullptr;
+				for (const ToolInfo& tool : tools)
+					if (tool.id == id)
+						info = &tool;
+				const bool found = (info != nullptr && info->found);
+				ImGui::PushID(id);
+				IconLabel(theme, std::string(id) == "msvc" ? icons::Compiler : icons::Tool, Token::TextSecondary, AnalyserName(id).c_str());
+				ImGui::SameLine();
+				StateChip(theme, found ? ("found " + info->version).c_str() : "not installed", found ? ChipState::Ok : ChipState::Neutral);
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				{
+					if (found)
+						ImGui::SetTooltip("%s", info->path.c_str());
+					else
+						ImGui::SetTooltip("%s", info != nullptr && !info->why.empty() ? info->why.c_str() : "Not found on this PC.");
+				}
+				bool on = AnalyserOn(choices, id, found);
+				int levelIndex = static_cast<int>(AnalyserLevel(choices, id));
+				ImGui::BeginDisabled(busy);
+				if (Switch(theme, "##toolOn", &on, found && !busy))
+					ChooseVia(uiCall, "tests.tools.set", Json{ { "tool", id }, { "on", on ? "true" : "false" } }, [this, id = std::string(id), on] { SetTool(id, on, std::string()); });
+				ImGui::SameLine();
+				ImGui::BeginDisabled(!found || !on);
+				if (SegmentedControl(theme, "##toolLevel", levelLabels, 3, &levelIndex, ImGui::GetContentRegionAvail().x))
+				{
+					const std::string name = AnalysisLevelName(static_cast<AnalysisLevel>(levelIndex));
+					ChooseVia(uiCall, "tests.tools.set", Json{ { "tool", id }, { "on", on ? "true" : "false" }, { "level", name } },
+						[this, id = std::string(id), on, name] { SetTool(id, on, name); });
+				}
+				ImGui::EndDisabled();
+				ImGui::EndDisabled();
+				ImGui::PopID();
+				ImGui::Spacing();
+			}
+			if (!looking && dbKnown)
+			{
+				GroupSeparator(theme);
+				if (!dbSource.empty())
+					IconWrapped(theme, icons::Ok, Token::Success, "Compile database: " + (dbSource == "CMake File API" ? dbSource : std::string("compile_commands.json")) + " in " + dbFolder);
+				else
+				{
+					IconWrapped(theme, icons::Warning, Token::Warning, "Compile database: guessed flags (less exact)");
+					if (preparing)
+						IconLabel(theme, icons::Running, Token::TextMuted, "Preparing the compile database\xE2\x80\xA6");
+					else if (hasCMake && cmakeFound && ninjaFound && SecondaryButton(theme, "Prepare compile database"))
+						ChooseVia(uiCall, "tests.compiledb.prepare", Json::object(), [this] { PrepareCompileDbNow(); });
+				}
+				if (!prepareMessage.empty() && !preparing)
+					TextDisabledWrapped("%s", prepareMessage.c_str());
+			}
+		}
+		EndSectionCard();
+	}
+
 	void GUI_RedSquirrelTestsPlace::Start()
 	{
 		if (Running() || root.empty())
@@ -335,26 +710,140 @@ namespace redsquirrel
 		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
 		options.progress = [this](int count, int all) { done = count; total = all; };
+		// The analysers that are on, with the compile database they will use (a copy: the task owns it).
+		struct RunJoin
+		{
+			std::mutex mutex;
+			std::shared_ptr<StaticRun> run;
+			std::vector<const AnalysisProvider*> providers;
+			std::vector<AnalysisLevel> levels;
+			std::vector<AnalysisOutcome> outcomes;
+			CompileDb db;
+			int pending = 0;
+			bool guessed = false;
+		};
+		auto join = std::make_shared<RunJoin>();
+		EnsureAnalysisUi();
+		const std::shared_ptr<AnalysisUi> ui = analysisUi;
+		std::string guessCompiler = "c++";
+		bool guessMsvc = false;
+		const std::filesystem::path dataFolder = AnalysisDataFolder();
+		{
+			std::lock_guard<std::mutex> lock(ui->mutex);
+			for (const auto& provider : ui->providers)
+				if (AnalyserOn(ui->choices, provider->Id(), true))
+				{
+					join->providers.push_back(provider.get());
+					join->levels.push_back(AnalyserLevel(ui->choices, provider->Id()));
+					if (provider->Id() == "msvc")
+					{
+						guessMsvc = true;
+						guessCompiler = provider->Tool().path;
+					}
+				}
+			if (!join->providers.empty())
+				join->db = ui->db;
+			ui->runTasks.clear();
+			ui->cancelAnalysis = false;
+			if (ui->cache == nullptr && RSCore::Instance().IsRunning())
+				ui->cache = std::make_unique<AnalysisCache>(RSCore::Instance().GetDatabase());
+		}
+		runPhase = 1;
+		const std::filesystem::path scratchBase = dataFolder / "Analysis" / ("run-" + Stamp());
+
+		// Both parts done: merge the analysers' findings into the run, keep it, hand it to the page.
+		const auto publish = [this, join, base, folder, listed, whole, mine, current](bool guessed)
+		{
+			if (current->load() != mine)
+				return;   // dropped: a newer run or another repository
+			auto run = join->run;
+			std::vector<AnalysisToolSummary> tools;
+			if (!join->outcomes.empty())
+			{
+				const bool keyed = run->findingKeys.size() == run->findings.size();
+				for (const AnalysisOutcome& outcome : join->outcomes)
+				{
+					MergeAnalysisIntoRun(*run, outcome, join->providers);
+					tools.insert(tools.end(), outcome.tools.begin(), outcome.tools.end());
+				}
+				if (keyed)
+					run->findingKeys = FindingKeys(base, run->findings);   // so the baseline still compares
+			}
+			std::error_code error;
+			std::filesystem::create_directories(folder, error);
+			std::string problem;
+			WriteFileAtomic(folder / ("static-" + Stamp() + ".json"), StaticReportJson(*run), problem, false);
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				result = run;
+				resultTools = std::move(tools);
+				resultGuessed = guessed;
+				resultFiles = whole ? nullptr : std::shared_ptr<const std::vector<std::string>>(listed);   // what a partial run read, for the baseline
+			}
+			runPhase = 2;
+			running = false;
+		};
+
 		task = StartStaticChecksTask(TaskHub::Instance(), "Static checks · " + label, base,
 			[base, picked, whole, listed] { *listed = whole || !picked.empty() ? StaticFilesUnder(base, picked) : std::vector<std::string>(); return *listed; },
 			std::move(options),
-			[this, label, base, folder, listed, whole, mine, current](StaticRun finished)
+			[this, label, base, listed, mine, current, join, ui, publish, scratchBase, guessMsvc, guessCompiler](StaticRun finished)
 			{
 				if (current->load() != mine)
 					return;   // dropped: a newer run or another repository
-				auto run = std::make_shared<StaticRun>(std::move(finished));
-				run->root = base;
-				run->scope = label;
-				std::error_code error;
-				std::filesystem::create_directories(folder, error);
-				std::string problem;
-				WriteFileAtomic(folder / ("static-" + Stamp() + ".json"), StaticReportJson(*run), problem, false);
+				join->run = std::make_shared<StaticRun>(std::move(finished));
+				join->run->root = base;
+				join->run->scope = label;
+				if (join->providers.empty() || join->run->cancelled || listed->empty())
 				{
-					std::lock_guard<std::mutex> lock(mutex);
-					result = run;
-					resultFiles = whole ? nullptr : std::shared_ptr<const std::vector<std::string>>(listed);   // what a partial run read, for the baseline
+					publish(false);
+					return;
 				}
-				running = false;
+				// A repository without a compile database gets one guessed from the tree.
+				if (join->db.commands.empty())
+				{
+					join->db = GuessCompileDb(base, *listed, guessMsvc, guessCompiler);
+					join->guessed = true;
+				}
+				// One analysis task per level in use (the request carries one level); they run side by side.
+				std::vector<AnalysisLevel> levelsUsed;
+				for (AnalysisLevel wanted : join->levels)
+					if (std::find(levelsUsed.begin(), levelsUsed.end(), wanted) == levelsUsed.end())
+						levelsUsed.push_back(wanted);
+				join->pending = static_cast<int>(levelsUsed.size());
+				for (AnalysisLevel wanted : levelsUsed)
+				{
+					std::vector<const AnalysisProvider*> group;
+					for (std::size_t index = 0; index < join->providers.size(); ++index)
+						if (join->levels[index] == wanted)
+							group.push_back(join->providers[index]);
+					AnalysisRequest request;
+					request.root = base;
+					request.files = *listed;
+					request.level = wanted;
+					request.db = &join->db;
+					request.scratchFolder = ToUtf8(scratchBase / AnalysisLevelName(wanted));
+					request.cancelled = [ui] { return ui->cancelAnalysis.load(); };
+					AnalysisCache* cache = nullptr;
+					{
+						std::lock_guard<std::mutex> lock(ui->mutex);
+						cache = ui->cache.get();
+					}
+					std::lock_guard<std::mutex> lock(ui->mutex);   // the ids are kept before a quick task can report
+					const TaskId started = StartAnalysisTask(TaskHub::Instance(), "Analysers · " + label, std::move(request), std::move(group), cache,
+						[join, publish](AnalysisOutcome outcome)
+						{
+							bool last = false;
+							{
+								std::lock_guard<std::mutex> inner(join->mutex);
+								join->outcomes.push_back(std::move(outcome));
+								last = (--join->pending == 0);
+							}
+							if (last)
+								publish(join->guessed);
+						});
+					ui->runTasks.push_back(started);
+				}
 			});
 		launched.push_back(task);
 	}
@@ -380,7 +869,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::Draw(const RedSquirrelTheme& theme, unsigned int dockTarget)
 	{
-		if (running.load() && !TaskActive(task))
+		if (running.load() && !Running())
 			running = false;   // stopped while queued: the job never ran, so nothing else would say so
 		{
 			std::lock_guard<std::mutex> lock(mutex);
@@ -388,6 +877,9 @@ namespace redsquirrel
 			{
 				shown = result;
 				result.reset();
+				shownTools = std::move(resultTools);
+				resultTools.clear();
+				shownGuessed = resultGuessed;
 				shownFiles = resultFiles;
 				compared = nullptr;
 				reportsReadAt = -100.0;
@@ -456,7 +948,7 @@ namespace redsquirrel
 		const float sideWidth = theme.metrics.Scaled(360.0f);
 		(void)sideWidth;
 		{
-			if (BeginSectionCard(theme, "##staticSetup", "Setup"))
+			if (BeginSectionCard(theme, "##staticSetup", "Setup", {}, icons::Guard))
 			{
 				const float inner = ImGui::GetContentRegionAvail().x;
 				SectionLabel(theme, "Scope");
@@ -506,7 +998,7 @@ namespace redsquirrel
 					ThinProgress(theme, fraction, "");
 					TextDisabledWrapped("%s", Progress().c_str());
 					if (SecondaryButton(theme, ICON_FA_STOP "  Stop"))
-						cancel = true;
+						Cancel();
 				}
 				else
 				{
@@ -533,6 +1025,8 @@ namespace redsquirrel
 			}
 			EndSectionCard();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+			DrawTools(theme);
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 			int prRules = 0;
 			int shownRules = 0;
 			for (const Rule& rule : rules.rules)
@@ -540,7 +1034,7 @@ namespace redsquirrel
 				prRules += rule.kind == RuleKind::Pr ? 1 : 0;
 				shownRules += rule.kind != RuleKind::Pr ? 1 : 0;
 			}
-			if (BeginSectionCard(theme, "##staticChecks", "Checks", { { std::to_string(enabled.size()) + " of " + std::to_string(shownRules) + " on", ChipState::Neutral } }))
+			if (BeginSectionCard(theme, "##staticChecks", "Checks", { { std::to_string(enabled.size()) + " of " + std::to_string(shownRules) + " on", ChipState::Neutral } }, icons::Rules))
 			{
 				for (int groupIndex = 0; groupIndex < 3; ++groupIndex)
 				{
@@ -623,13 +1117,22 @@ namespace redsquirrel
 					chips.push_back({ std::to_string(warnings) + " warnings", ChipState::Warn });
 				if (notes > 0)
 					chips.push_back({ std::to_string(notes) + " notes", ChipState::Info });
-				if (BeginSectionCard(theme, "##staticResults", "Results", chips))
+				for (const AnalysisToolSummary& tool : shownTools)
+					chips.push_back({ AnalyserShort(tool.id) + " " + std::to_string(tool.findings), ChipState::Info });
+				int fromCache = 0;
+				for (const AnalysisToolSummary& tool : shownTools)
+					fromCache += tool.cached;
+				if (fromCache > 0)
+					chips.push_back({ std::to_string(fromCache) + " from cache", ChipState::Neutral });
+				if (shownGuessed && !shownTools.empty())
+					chips.push_back({ "guessed flags", ChipState::Warn });
+				if (BeginSectionCard(theme, "##staticResults", "Results", chips, icons::Checks))
 					DrawResults(theme, *shown);
 				EndSectionCard();
 			}
-			else if (BeginSectionCard(theme, "##staticResults", "Results"))
+			else if (BeginSectionCard(theme, "##staticResults", "Results", {}, icons::Checks))
 			{
-				EmptyState(theme, ICON_FA_CIRCLE_INFO, "No results yet: pick a scope and a level, then run.");
+				EmptyState(theme, icons::Note, "No results yet: pick a scope and a level, then run.");
 				ImGui::Spacing();
 				TextDisabledWrapped("The checks read the syntax tree of each file: no build, no model, nothing leaves this PC. Each run is kept under Reports "
 					"and can be exported as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV.");
@@ -860,45 +1363,65 @@ namespace redsquirrel
 				rows.push_back(finding);
 		if (rows.empty())
 			TextDisabledWrapped(keptRows.empty() ? (baselineFilter == 1 ? "Nothing new since the baseline." : "Nothing found.") : "None for this check.");
-		// The level of a finding is its rule's; a finding of a check without a rule takes it from its severity.
-		const auto levelOf = [this](const StaticFinding& finding)
+		// Skipped files of the analysers, under one collapsed line.
 		{
-			for (const Rule& rule : rules.rules)
-				if (rule.id == finding.check || rule.check == finding.check)
-					return rule.level;
+			std::vector<std::string> skipped;
+			for (const AnalysisToolSummary& tool : shownTools)
+				for (const std::string& entry : tool.skipped)
+					skipped.push_back(AnalyserShort(tool.id) + ": " + entry);
+			if (!skipped.empty() && ImGui::CollapsingHeader(("Skipped (" + std::to_string(skipped.size()) + ")##skipped").c_str()))
+				for (const std::string& entry : skipped)
+					TextDisabledWrapped("%s", entry.c_str());
+		}
+		// Rows differ in height (long messages wrap), so no clipper: the first rows are drawn and the rest is said.
+		const std::size_t drawn = (std::min<std::size_t>)(rows.size(), 600);
+		const float indent = theme.metrics.Scaled(24.0f);
+		for (std::size_t index = 0; index < drawn; ++index)
+		{
+			const StaticFinding& finding = *rows[index];
+			const std::string tool = ToolOfCheck(finding.check);
+			ImGui::PushID(static_cast<int>(index));
 			const std::string severity = FindingSeverity(finding);
-			return (severity == "error" ? 0 : severity == "warning" ? 1 : 2);
-		};
-		ImGuiListClipper clipper;
-		clipper.Begin(static_cast<int>(rows.size()));
-		while (clipper.Step())
-			for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index)
+			SeverityMark(theme, severity.c_str());
+			ImGui::SameLine();
+			const std::string where = finding.path + ":" + std::to_string(finding.line);
+			if (ImGui::SmallButton(where.c_str()) && openFile)
+				openFile(finding.path, finding.line);
+			ImGui::SameLine();
+			StateChip(theme, tool.empty() ? "RedSquirrel" : AnalyserShort(tool).c_str(), tool.empty() ? ChipState::Neutral : ChipState::Info);
+			if (!tool.empty() && shownGuessed)
 			{
-				const StaticFinding& finding = *rows[static_cast<std::size_t>(index)];
-				ImGui::PushID(index);
-				LevelPill(theme, levelOf(finding));
 				ImGui::SameLine();
-				const std::string where = finding.path + ":" + std::to_string(finding.line);
-				if (ImGui::SmallButton(where.c_str()) && openFile)
-					openFile(finding.path, finding.line);
-				ImGui::SameLine();
-				if (!finding.symbol.empty())
-				{
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", finding.symbol.c_str());
-					ImGui::SameLine();
-				}
-				ImGui::TextUnformatted(finding.message.c_str());
-				if (!finding.citation.Empty())
-				{
-					ImGui::SameLine();
-					CitationLink(theme, finding.citation, std::to_string(index));
-				}
-				ImGui::SameLine();
-				CopyToAgentButton(theme, "##findingAgent", "finding|" + AgentFindingKey(finding) + "|" + run.started,
-					[&run, &finding] { return FindingAgentArguments(run, finding); }, true);
-				GroupSeparator(theme, true);
-				ImGui::PopID();
+				StateChip(theme, "guessed flags", ChipState::Warn);
 			}
+			ImGui::SameLine();
+			CopyToAgentButton(theme, "##findingAgent", "finding|" + AgentFindingKey(finding) + "|" + run.started,
+				[&run, &finding] { return FindingAgentArguments(run, finding); }, true);
+			// The message under the head, wrapped inside the card.
+			ImGui::Indent(indent);
+			ImGui::PushTextWrapPos(0.0f);
+			if (!finding.symbol.empty())
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", finding.symbol.c_str());
+			ImGui::TextUnformatted(finding.message.c_str());
+			ImGui::PopTextWrapPos();
+			if (!tool.empty())
+			{
+				const std::string rule = RuleOfCheck(finding.check);
+				const std::string url = RuleHelpUrl(tool, rule);
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", rule.c_str());
+				if (!url.empty() && ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s\nClick to copy the link", url.c_str());
+				if (!url.empty() && ImGui::IsItemClicked())
+					ImGui::SetClipboardText(url.c_str());
+			}
+			if (!finding.citation.Empty())
+				CitationLink(theme, finding.citation, std::to_string(index));
+			ImGui::Unindent(indent);
+			GroupSeparator(theme, true);
+			ImGui::PopID();
+		}
+		if (rows.size() > drawn)
+			TextDisabledWrapped("Showing the first %zu of %zu findings: pick a check above to narrow them.", drawn, rows.size());
 	}
 
 	void GUI_RedSquirrelTestsPlace::DrawIntegration(const RedSquirrelTheme& theme)
@@ -959,7 +1482,7 @@ namespace redsquirrel
 			const auto block = [&](const char* id, const std::string& title, const std::string& text, Token tone, bool markdown = false)
 			{
 				(void)tone;
-				if (BeginSectionCard(theme, id, title.c_str()))
+				if (BeginSectionCard(theme, id, title.c_str(), {}, icons::Note))
 				{
 					if (markdown)
 						DrawMarkdown(theme, ParseMarkdown(text), ImGui::GetContentRegionAvail().x, nullptr);
@@ -1002,7 +1525,7 @@ namespace redsquirrel
 		PageHeader(theme, ICON_FA_FILE_LINES, "Reports", ("Every report made for " + repoName + ", newest first: the runs and packets to open again, and the files exported from them. "
 			"index.json lists them (rs schema get report-index).").c_str());
 		// Import a report: a static report or packet JSON from anywhere (another PC, a colleague, an agent).
-		BeginSectionCard(theme, "##reportImport", "Import a report");
+		BeginSectionCard(theme, "##reportImport", "Import a report", {}, icons::File);
 		const float buttonWidth = theme.metrics.Scaled(120.0f);
 		ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth);
 		{
@@ -1031,9 +1554,9 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(reportsNoticeWarns ? Token::Warning : Token::Success)), "%s", reportsNotice.c_str());
 		EndSectionCard();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-		BeginSectionCard(theme, "##reportList", "Reports", { HeaderChip{ std::to_string(reportIndex.size()), reportIndex.empty() ? ChipState::Neutral : ChipState::Info } });
+		BeginSectionCard(theme, "##reportList", "Reports", { HeaderChip{ std::to_string(reportIndex.size()), reportIndex.empty() ? ChipState::Neutral : ChipState::Info } }, icons::History);
 		if (reportIndex.empty())
-			EmptyState(theme, ICON_FA_FILE_LINES, "None yet. Run the static checks to make the first, or import one.");
+			EmptyState(theme, icons::File, "None yet. Run the static checks to make the first, or import one.");
 		bool firstReport = true;
 		for (const Json& entry : reportIndex)
 		{
@@ -1248,7 +1771,7 @@ namespace redsquirrel
 			// The base: found from the upstream, origin/HEAD and the main branch names; the dropdown changes it.
 			if (prBasesFor != ToUtf8(root) + "|" + branch)
 				ReadPrBases();
-			BeginSectionCard(theme, "##prBaseCard", "Base and range");
+			BeginSectionCard(theme, "##prBaseCard", "Base and range", {}, icons::Compare);
 			SectionLabel(theme, "Base");
 			const auto label = [](const BaseCandidate& candidate)
 			{
@@ -1292,7 +1815,7 @@ namespace redsquirrel
 			EndSectionCard();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 			const std::vector<std::string> ids = PrChecksUpTo(rules);
-			BeginSectionCard(theme, "##prRulesCard", "Pull request rules", { HeaderChip{ std::to_string(ids.size()), ids.empty() ? ChipState::Neutral : ChipState::Info } });
+			BeginSectionCard(theme, "##prRulesCard", "Pull request rules", { HeaderChip{ std::to_string(ids.size()), ids.empty() ? ChipState::Neutral : ChipState::Info } }, icons::Rules);
 			if (ids.empty())
 				TextDisabledWrapped("None yet. Add rules of kind \"pr\" to the team's .redsquirrel/rules.json: commit format, a linked work item, tests "
 					"with the sources, the branch name, what the diff must not add (docs/rules/Guidelines.md).");
@@ -1350,7 +1873,7 @@ namespace redsquirrel
 		int errors = 0;
 		for (const StaticFinding& finding : run.findings)
 			errors += FindingSeverity(finding) == "error" ? 1 : 0;
-		BeginSectionCard(theme, "##prExportCard", "Export");
+		BeginSectionCard(theme, "##prExportCard", "Export", {}, icons::File);
 		const std::pair<const char*, const char*> formats[] = { { "Markdown##prExportMd", "md" }, { "SARIF##prExportSarif", "sarif" }, { "JSON##prExportJson", "json" } };
 		bool firstFormat = true;
 		for (const auto& [label, format] : formats)
@@ -1367,9 +1890,9 @@ namespace redsquirrel
 			TextDisabledWrapped(ICON_FA_CIRCLE_INFO "  %s", note.c_str());
 		EndSectionCard();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-		BeginSectionCard(theme, "##prFindingsCard", "Findings", { HeaderChip{ std::to_string(run.findings.size()), run.findings.empty() ? ChipState::Ok : errors > 0 ? ChipState::Bad : ChipState::Warn } });
+		BeginSectionCard(theme, "##prFindingsCard", "Findings", { HeaderChip{ std::to_string(run.findings.size()), run.findings.empty() ? ChipState::Ok : errors > 0 ? ChipState::Bad : ChipState::Warn } }, icons::Bug);
 		if (run.findings.empty())
-			EmptyState(theme, ICON_FA_CHECK, run.checks.empty() ? "No pull request rules ran." : "Nothing found: the commits follow the rules.");
+			EmptyState(theme, icons::Ok, run.checks.empty() ? "No pull request rules ran." : "Nothing found: the commits follow the rules.");
 		for (std::size_t index = 0; index < run.findings.size(); ++index)
 		{
 			const StaticFinding& finding = run.findings[index];

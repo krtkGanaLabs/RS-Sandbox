@@ -181,7 +181,7 @@ namespace redsquirrel
 		{
 			static const char* const tabs[] = { "static", "integration", "reports" };
 			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 2)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
-				{ "reports", testsPlace.ReportCount() } };
+				{ "reports", testsPlace.ReportCount() }, { "tools_found", testsPlace.ToolsFound() }, { "analysis", testsPlace.AnalysisState() } };
 			static const char* const baselineFilters[] = { "all", "new", "fixed", "unchanged" };
 			tests["baseline"] = { { "exists", testsPlace.HasBaseline() }, { "filter", baselineFilters[(std::clamp)(testsPlace.BaselineFilter(), 0, 3)] } };
 			if (testsPlace.Tab() == 1)
@@ -669,6 +669,21 @@ namespace redsquirrel
 				const int level = arguments.contains("level") && arguments["level"].is_number_integer() ? arguments["level"].get<int>() : 1;
 				const std::string problem = testsPlace.RunStatic(scope == "branch" ? 1 : scope == "path" ? 2 : 0, (std::clamp)(level, 0, 3));
 				return (problem.empty() ? done("The static checks started") : no(problem));
+			} });
+		hub.Register({ "tests.tools.set", "Analyser on or off", "Switch one analyser (msvc, clang-tidy, cppcheck) on or off on Tests > Static and pick its level: bugs, recommended or full.",
+			{ argument("tool", "choice", true, { "msvc", "clang-tidy", "cppcheck" }), argument("on", "choice", true, { "true", "false" }),
+				argument("level", "choice", false, { "bugs", "recommended", "full" }) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = testsPlace.SetTool(Text(arguments, "tool"), Text(arguments, "on") != "false", Text(arguments, "level"));
+				return (problem.empty() ? done("Tool " + Text(arguments, "tool") + " is set") : no(problem));
+			} });
+		hub.Register({ "tests.compiledb.prepare", "Prepare compile database", "Configure the repository with CMake (no build) so the analysers get its real compiler flags.", {},
+			UiActionClass::Change, {},
+			[this, done, no](const Json&)
+			{
+				const std::string problem = testsPlace.PrepareCompileDbNow();
+				return (problem.empty() ? done("Preparing the compile database") : no(problem));
 			} });
 		hub.Register({ "tests.static.export", "Export static report", "Write the shown static run as a report: html, md, sarif, junit, csv or json.",
 			{ argument("format", "choice", true, { "html", "md", "sarif", "junit", "csv", "json" }) }, UiActionClass::Change, [this] { return testsPlace.HasRun(); },

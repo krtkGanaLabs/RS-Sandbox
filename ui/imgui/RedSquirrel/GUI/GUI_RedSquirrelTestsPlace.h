@@ -16,6 +16,7 @@
 
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelTestEditor.h"
+#include "RedSquirrelAnalysisRunner.h"
 #include "RedSquirrelBaseline.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelRules.h"
@@ -60,6 +61,11 @@ namespace redsquirrel
 		std::string RunStatic(int scopeIndex, int levelIndex);   // the Run the checks button; empty when started, else why not
 		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
 		std::string ImportReport(const std::string& path);        // the Reports tab's Import
+		// Tools card: analysers next to the built-in checks. Empty when done, else why not. level: bugs | recommended | full (empty: kept).
+		std::string SetTool(const std::string& id, bool on, const std::string& levelName);
+		std::string PrepareCompileDbNow();                        // the Prepare compile database button
+		std::string ToolsFound() const;                           // ids of the analysers found, comma separated
+		std::string AnalysisState() const;                        // idle | running | done
 		std::string SaveAsBaseline();                             // the run on show as the branch's baseline; empty when saved, else why not
 		void SetBaselineFilter(int which) { baselineFilter = which; }   // 0 all, 1 new, 2 fixed, 3 unchanged
 		int BaselineFilter() const { return baselineFilter; }
@@ -96,6 +102,17 @@ namespace redsquirrel
 		void CancelPrCheck();   // the Cancel chip: the run is dropped, a late answer is ignored
 
 	private:
+		struct AnalysisUi;                         // the Tools card's shared state (tools found, choices, compile database); in the .cpp
+		std::shared_ptr<AnalysisUi> analysisUi;
+		void DrawTools(const RedSquirrelTheme& theme);
+		void EnsureAnalysisUi();
+		void StartLookup(bool findTools);          // tools and compile database, in a background task
+		std::vector<AnalysisToolSummary> shownTools;   // what the analysers did in the run on show
+		bool shownGuessed = false;                      // ... and whether they ran on guessed flags
+		std::vector<AnalysisToolSummary> resultTools;   // under mutex, like result
+		bool resultGuessed = false;
+		std::atomic<std::uint64_t> analysisTask{ 0 };
+		std::atomic<int> runPhase{ 0 };                 // 0 idle, 1 running, 2 done
 		UiCall uiCall;   // buttons run the registered actions through it
 		void DrawStatic(const RedSquirrelTheme& theme);
 		void DrawResults(const RedSquirrelTheme& theme, const StaticRun& run);

@@ -1,0 +1,21 @@
+# FROZEN acceptance script (Round C): Tests > Static runs MSVC Code Analysis next to RedSquirrel's own checks.
+# Maker: the demo world (fixtures/world_repo.sh): world-demo holds C++ files (llama.cpp subset) and has story/2101-retrigger
+# checked out with three own commits, so the Branch scope checks a handful of C++ files. Needs Visual Studio's C++ tools on the PC.
+#   RedSquirrelApp.exe --script tests\ui\analysis.rsui --shots out\ui-shots-analysis
+timeout 30
+wait 3
+expect text "Axis.cpp"
+do "place.open" place=git
+do "git.ado.sync"
+wait 5
+click "Tests"
+do "tests.tab" tab=static
+expect text "Tools"
+expect text "MSVC Code Analysis"
+expect text "clang-tidy"
+do "tests.tools.set" tool=msvc on=true level=recommended
+do "tests.static.run" scope=branch level=1
+expect state analysis=done
+expect text "MSVC"
+screenshot "01-tools"
+screenshot "02-findings"
