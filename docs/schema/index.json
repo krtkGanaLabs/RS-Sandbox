@@ -61,7 +61,7 @@
 			"name": "test-suite",
 			"file": "test-suite.schema.json",
 			"id": "rs-schema/test-suite.schema.json",
-			"description": "Integration test suites as edited; $defs/suite is one suite file",
+			"description": "Integration test suites: $defs/suiteFile is an rs-testsuite/1 file (steps with \"do\"), $defs/suite the editor's stored shape",
 			"usedBy": [
 				"UserData/test-suites.json",
 				"<repository>/.redsquirrel/tests/*.json"

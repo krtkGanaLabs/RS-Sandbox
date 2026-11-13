@@ -86,7 +86,7 @@ TEST_F(TestCommandsTest, ImportRefusesScriptPathsThatLeaveTheRepositoryBeforeAny
 	{
 		return std::string("{ \"format\": \"rs-testsuite/1\", \"name\": \"s\", \"tests\": [ { \"name\": \"t\", \"steps\": [ ") + step + " ] } ] }";
 	};
-	for (const char* bad : { "../../outside.ps1", "..\\\\outside.ps1", "a/../../b.ps1", "/etc/x.ps1", "C:/x/y.ps1", "\\\\server\\share\\x.ps1" })
+	for (const char* bad : { "../../outside.ps1", "..\\\\outside.ps1", "a/../../b.ps1", "/etc/x.ps1", "C:/x/y.ps1", "\\\\\\\\server\\\\share\\\\x.ps1" })
 	{
 		const CommandResult refused = registry->Run("test_import", { { "name", "escape" }, { "suite", suiteWith(std::string("{ \"do\": \"script\", \"path\": \"") + bad + "\" }") } }, agent);
 		EXPECT_NE(refused.error.find("leaves the repository"), std::string::npos) << bad << ": " << refused.error;
@@ -214,7 +214,7 @@ TEST(TestFlows, TheSamplesAreValidSuitesWithFlows)
 
 TEST(TestFlows, TheSuiteSchemaDescribesTheStepsFormatTestImportAccepts)
 {
-	const Json schema = SchemaJson("test-suite");
+	const Json schema = Json::parse(SchemaText("test-suite").value_or("{}"), nullptr, false);
 	const Json& suiteFile = schema["$defs"]["suiteFile"];
 	ASSERT_TRUE(suiteFile.is_object());
 	EXPECT_EQ(suiteFile["properties"]["format"]["const"], "rs-testsuite/1");
