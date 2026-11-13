@@ -306,6 +306,31 @@ namespace redsquirrel
 		return "default";
 	}
 
+	RuleGroup RuleGroupOf(const Rule& rule)
+	{
+		const auto startsWith = [&rule](const char* prefix) { return rule.id.rfind(prefix, 0) == 0; };
+		// My style: the person's own taste (parentheses around computed returns, descriptive names), never the team's.
+		if (startsWith("my-") || startsWith("style-") || rule.id == "return-parens" || rule.id == "descriptive-names" || (rule.source == RuleSource::Personal && rule.kind != RuleKind::Static))
+			return RuleGroup::MyStyle;
+		// Team: the APACE conventions (PascalCase files, classes and methods, camelCase members, CREATE_THREAD thread functions)
+		// and whatever the team's guidelines file adds.
+		if (rule.source == RuleSource::Team || startsWith("naming-") || startsWith("thread-") || rule.id == "detached-thread" || rule.id == "header-guard"
+			|| rule.id == "using-namespace-header")
+			return RuleGroup::Team;
+		return RuleGroup::More;
+	}
+
+	const char* RuleGroupName(RuleGroup group)
+	{
+		switch (group)
+		{
+		case RuleGroup::Team: return "Team";
+		case RuleGroup::MyStyle: return "My style";
+		case RuleGroup::More: return "More checks";
+		}
+		return "More checks";
+	}
+
 	const std::vector<std::string>& PrCheckIds()
 	{
 		static const std::vector<std::string> ids = { "commit-subject", "subject-length", "work-item", "pr-description", "tests-touched", "branch-name",

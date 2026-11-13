@@ -149,6 +149,12 @@ namespace redsquirrel
 		std::shared_ptr<const std::vector<std::string>> shownFiles;   // and those of the run on show (null: whole repository)
 		void Export(const StaticRun& run, const std::string& format);
 		void SetLevel(int index);
+		// The three switches of the Static page (Team, My style, More checks); kept per user in UserData/static-groups.json.
+		void ReadGroups();
+		void SaveGroups() const;
+		void ApplyGroups();   // enabled = the rules of the groups that are on
+		bool groupOn[3] = { true, false, false };
+		bool groupsRead = false;
 
 		std::string repoName;
 		std::filesystem::path root;

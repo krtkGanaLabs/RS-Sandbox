@@ -203,18 +203,56 @@ namespace redsquirrel
 		if (!run || Running())
 			return;
 		scope = 0;
+		ReadGroups();
 		if (enabled.empty())
-			for (const std::string& id : rules.ChecksUpTo(level))
-				enabled.insert(id);
+			ApplyGroups();
 		Start();
 	}
 
+	// The old level scale on the groups: L0 and L1 the team's checks, L2 adds My style, L3 adds More checks.
 	void GUI_RedSquirrelTestsPlace::SetLevel(int index)
 	{
 		level = index;
+		ReadGroups();
+		groupOn[0] = true;
+		groupOn[1] = index >= 2;
+		groupOn[2] = index >= 3;
+		ApplyGroups();
+	}
+
+	void GUI_RedSquirrelTestsPlace::ReadGroups()
+	{
+		if (groupsRead)
+			return;
+		groupsRead = true;
+		std::ifstream in(UserDataFolder() / "static-groups.json");
+		if (!in)
+			return;
+		const Json document = Json::parse(in, nullptr, false);
+		if (!document.is_object())
+			return;
+		static const char* const keys[] = { "team", "myStyle", "more" };
+		for (int index = 0; index < 3; ++index)
+			if (document.contains(keys[index]) && document[keys[index]].is_boolean())
+				groupOn[index] = document[keys[index]].get<bool>();
+	}
+
+	void GUI_RedSquirrelTestsPlace::SaveGroups() const
+	{
+		std::string problem;
+		const Json document = { { "team", groupOn[0] }, { "myStyle", groupOn[1] }, { "more", groupOn[2] } };
+		WriteFileAtomic(UserDataFolder() / "static-groups.json", document.dump(2), problem, false);
+	}
+
+	void GUI_RedSquirrelTestsPlace::ApplyGroups()
+	{
 		enabled.clear();
-		for (const std::string& id : rules.ChecksUpTo(level))
-			enabled.insert(id);
+		for (const std::string& id : rules.ChecksUpTo(3))
+		{
+			const Rule* rule = rules.Find(id);
+			if (rule != nullptr && groupOn[static_cast<int>(RuleGroupOf(*rule))])
+				enabled.insert(id);
+		}
 	}
 
 	std::string GUI_RedSquirrelTestsPlace::RunStatic(int scopeIndex, int levelIndex)
@@ -410,10 +448,10 @@ namespace redsquirrel
 	{
 		if (ImGui::GetTime() - rulesReadAt > 3.0 && !running.load())
 			ReloadRules();   // a rules file edited by hand shows within a few seconds
+		ReadGroups();
 		if (enabledFromLevel && enabled.empty())
-			for (const std::string& id : rules.ChecksUpTo(level))
-				enabled.insert(id);
-		PageHeader(theme, ICON_FA_CHECK, "Static checks", "Pick a scope and a level, then run. Results export to Markdown, SARIF or CSV.");
+			ApplyGroups();
+		PageHeader(theme, ICON_FA_CHECK, "Static checks", "Pick a scope and the groups of checks, then run. Results export to Markdown, SARIF or CSV.");
 		BeginSplitPane(theme, "##staticSplit", theme.metrics.Scaled(400.0f));
 		const float sideWidth = theme.metrics.Scaled(360.0f);
 		(void)sideWidth;
@@ -440,10 +478,26 @@ namespace redsquirrel
 				else
 					InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
 				ImGui::Spacing();
-				SectionLabel(theme, "Level");
-				static const char* const levels[] = { "L0 Essentials", "L1 Team", "L2 Style", "L3 All" };
-				if (SegmentedControl(theme, "##level", levels, 4, &level, inner))
-					SetLevel(level);
+				SectionLabel(theme, "Checks");
+				{
+					int counts[3] = { 0, 0, 0 };
+					for (const Rule& rule : rules.rules)
+						if (rule.kind != RuleKind::Pr && rule.enabled)
+							++counts[static_cast<int>(RuleGroupOf(rule))];
+					static const char* const details[] = { "APACE conventions: PascalCase files, classes and methods, camelCase members, CREATE_THREAD thread functions, the guidelines file.",
+						"Your own taste: parentheses around computed returns, descriptive names. Kept for you only.", "Today's generic rules: size, hygiene, risky constructs, test design." };
+					for (int index = 0; index < 3; ++index)
+					{
+						bool on = groupOn[index];
+						const std::string title = std::string(RuleGroupName(static_cast<RuleGroup>(index))) + " · " + std::to_string(counts[index]);
+						if (SwitchRow(theme, (std::string("##group") + std::to_string(index)).c_str(), title.c_str(), details[index], &on))
+						{
+							groupOn[index] = on;
+							SaveGroups();
+							ApplyGroups();
+						}
+					}
+				}
 				ImGui::Spacing();
 				const bool busy = Running();
 				if (busy)
@@ -488,22 +542,29 @@ namespace redsquirrel
 			}
 			if (BeginSectionCard(theme, "##staticChecks", "Checks", { { std::to_string(enabled.size()) + " of " + std::to_string(shownRules) + " on", ChipState::Neutral } }))
 			{
-				std::string category;
-				bool firstGroup = true;
+				for (int groupIndex = 0; groupIndex < 3; ++groupIndex)
+				{
+				if (groupIndex > 0)
+					GroupSeparator(theme);
+				int inGroup = 0;
+				int onInGroup = 0;
+				for (const Rule& rule : rules.rules)
+					if (rule.kind != RuleKind::Pr && static_cast<int>(RuleGroupOf(rule)) == groupIndex)
+					{
+						++inGroup;
+						onInGroup += enabled.count(rule.id) != 0 ? 1 : 0;
+					}
+				SectionLabel(theme, (std::string(RuleGroupName(static_cast<RuleGroup>(groupIndex))) + " · " + std::to_string(onInGroup) + " of " + std::to_string(inGroup) + " on").c_str());
+				if (!groupOn[groupIndex])
+				{
+					TextDisabledWrapped("Switched off.");
+					continue;
+				}
 				for (const Rule& rule : rules.rules)
 				{
-					if (rule.kind == RuleKind::Pr)
-						continue;   // checked under PR & commit, not in a static run
+					if (rule.kind == RuleKind::Pr || static_cast<int>(RuleGroupOf(rule)) != groupIndex)
+						continue;   // pr rules are checked under PR & commit, not in a static run
 					const StaticCheck* check = FindStaticCheck(rule.kind == RuleKind::Static && !rule.check.empty() ? rule.check : rule.id);
-					const std::string ruleCategory = rule.kind != RuleKind::Static ? std::string("Team rules") : check != nullptr ? check->category : std::string("Rules");
-					if (firstGroup || ruleCategory != category)
-					{
-						if (!firstGroup)
-							GroupSeparator(theme);
-						firstGroup = false;
-						category = ruleCategory;
-						SectionLabel(theme, category.c_str());
-					}
 					const std::string name = !rule.title.empty() ? rule.title : check != nullptr ? check->name : rule.id;
 					ImGui::BeginDisabled(!rule.enabled);
 					bool on = rule.enabled && enabled.count(rule.id) != 0;
@@ -530,6 +591,7 @@ namespace redsquirrel
 						ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", rule.source == RuleSource::Team ? "team" : "yours");
 					}
 					LevelPill(theme, rule.level, true);
+				}
 				}
 				if (prRules > 0)
 				{

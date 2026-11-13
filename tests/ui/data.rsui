@@ -6,8 +6,7 @@ wait 2
 
 # A static run exported as JSON, imported back, opened from Reports.
 click "Tests"
-click "L0 Essentials"
-click "Run the checks"
+do "tests.static.run" level=3
 expect text "findings"
 click "JSON"
 expect text "Saved"

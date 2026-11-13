@@ -8,7 +8,6 @@ wait 2
 click "Tests"
 expect item "Run the checks"
 expect text "Built-in"
-click "L0 Essentials"
 
 # Stopped while still queued: the job never runs, yet the place is free again at once (no dead Stop, no "0 of N").
 do "activity.pause" state=on

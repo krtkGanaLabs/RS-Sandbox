@@ -93,6 +93,11 @@ namespace redsquirrel
 
 	const char* RuleKindName(RuleKind kind);       // "static", "pattern", "naming", "include", "banned-api", "file-header", "pr"
 	const char* RuleSourceName(RuleSource source); // "default", "team", "personal"
+	// The switch a static rule sits under on the Tests page: Team (APACE conventions and the team's guidelines file, on), My style
+	// (the person's own taste, off, kept per user), More checks (the generic rules, off).
+	enum class RuleGroup { Team, MyStyle, More };
+	RuleGroup RuleGroupOf(const Rule& rule);
+	const char* RuleGroupName(RuleGroup group);   // "Team", "My style", "More checks"
 	// The checks a pr rule can name: commit-subject, subject-length, work-item, pr-description, tests-touched, branch-name, diff-content.
 	const std::vector<std::string>& PrCheckIds();
 

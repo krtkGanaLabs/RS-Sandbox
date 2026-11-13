@@ -41,8 +41,7 @@ expect text "Copied"
 
 # The Tests report and one finding of it.
 click "Tests"
-click "L0 Essentials"
-click "Run the checks"
+do "tests.static.run" level=3
 expect text "findings"
 expect item "Copy to agent"
 do "agent.copy" kind=tests_report depth=small

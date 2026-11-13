@@ -1281,17 +1281,59 @@ namespace redsquirrel
 		if (!tags.empty())
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", tags.c_str());
 		ImGui::Spacing();
-		// The node picked on the canvas: its settings are the flow editor's own; a call that is a keyword also shows its steps.
+		// The node picked on the canvas. Above "More" only what a person needs: what the step does, its inputs, the expected
+		// result and the last result with its time. The flow editor's own settings and the keyword steps sit under "More".
 		std::string pickedName;
 		FlowNode* pickedFlowNode = nullptr;
-		if (testFlow && testFlow->HasFlow())
+		const bool hasTestFlow = testFlow && testFlow->HasFlow();
+		if (hasTestFlow)
 		{
 			pickedFlowNode = testFlow->Graph()->Find(testFlow->SelectedNode());
 			if (pickedFlowNode != nullptr)
 				pickedName = pickedFlowNode->name;
-			testFlow->DrawNodeSettings(theme);
 		}
 		const auto match = std::find_if(test.nodes.begin(), test.nodes.end(), [&](const IntegrationNode& each) { return !pickedName.empty() && each.text == pickedName; });
+		if (match == test.nodes.end())
+			TextDisabledWrapped("Pick a step on the canvas to see what it does, its inputs, the expected result and how it ended last time.");
+		else
+		{
+			const IntegrationNode& shownNode = *match;
+			const int shownIndex = static_cast<int>(match - test.nodes.begin());
+			SectionLabel(theme, "What it does");
+			ImGui::TextWrapped("%s · %s", shownNode.kind.c_str(), shownNode.text.c_str());
+			SectionLabel(theme, "Inputs");
+			if (shownNode.properties.empty())
+				TextDisabledWrapped("None.");
+			for (const auto& [key, value] : shownNode.properties)
+				ImGui::BulletText("%s: %s", key.c_str(), value.c_str());
+			SectionLabel(theme, "Expected result");
+			if (shownNode.kind == "Assert")
+				ImGui::TextWrapped("%s", shownNode.text.c_str());
+			else if (shownNode.kind == "WaitEvent")
+				ImGui::TextWrapped("%s within %s", PropertyOf(shownNode, "Event").empty() ? "The event arrives" : (PropertyOf(shownNode, "Event") + " arrives").c_str(),
+					PropertyOf(shownNode, "Timeout").empty() ? "the timeout" : PropertyOf(shownNode, "Timeout").c_str());
+			else if (shownNode.kind == "Setup")
+				ImGui::TextWrapped("The machine is ready for the test.");
+			else if (shownNode.kind == "Teardown")
+				ImGui::TextWrapped("The machine is left clean.");
+			else
+				ImGui::TextWrapped("The step completes without an error.");
+			SectionLabel(theme, "Last result");
+			const RunStep* last = nullptr;
+			if (hasRun)
+				for (const RunStep& each : current.steps)
+					if (each.suite == suiteIndex && each.test == testIndex && each.node == shownIndex)
+						last = &each;
+			if (last == nullptr)
+				TextDisabledWrapped("Not run yet.");
+			else
+				ImGui::TextWrapped("%s · %d ms · %s", last->result.c_str(), last->milliseconds, current.label.c_str());
+		}
+		ImGui::Spacing();
+		if (!ImGui::CollapsingHeader("More"))
+			return;
+		if (hasTestFlow)
+			testFlow->DrawNodeSettings(theme);
 		if (match == test.nodes.end())
 		{
 			ImGui::Spacing();

@@ -68,10 +68,12 @@ screenshot "13-git-branches"
 
 do "tests.tab" tab=static
 expect item "Run the checks"
+expect text "My style"
 screenshot "14-tests-static"
 
 do "tests.tab" tab=integration
 expect item "Open the suites"
+expect text "Pick a step on the canvas"
 screenshot "15-tests-integration"
 
 do "tests.tab" tab=reports

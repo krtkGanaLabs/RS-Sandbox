@@ -4,8 +4,7 @@ timeout 30
 wait 2
 click "Tests"
 expect item "Run the checks"
-click "L0 Essentials"
-click "Run the checks"
+do "tests.static.run" level=3
 expect text "findings"
 screenshot "01-static-run"
 click "HTML"
