@@ -973,7 +973,7 @@ namespace redsquirrel
 					if (HasFolderPicker())
 						AskForRepository();
 					else
-						ImGui::OpenPopup("OpenRepository");
+						wantOpenRepository = true;   // opened below, outside the panel: the panel may close and the folder field must not go with it
 				}
 				if (!stacked)
 					ImGui::SameLine();
@@ -1004,8 +1004,7 @@ namespace redsquirrel
 					}
 					ImGui::EndPopup();
 				}
-				DrawOpenRepositoryPopup(theme);
-				workspacePopupOpen = ImGui::IsPopupOpen("OpenRepository") || ImGui::IsPopupOpen("##workspaceFolder");
+				workspacePopupOpen = ImGui::IsPopupOpen("##workspaceFolder");
 				ImGui::Unindent(theme.metrics.Scaled(8.0f));
 			}
 			else
@@ -1018,6 +1017,11 @@ namespace redsquirrel
 		workspaceMin = min;
 		workspaceMax = max;
 		ImGui::PopID();
+		// The folder field belongs to the window, not to the sliding panel; the panel stays out while it is open.
+		if (std::exchange(wantOpenRepository, false))
+			ImGui::OpenPopup("OpenRepository");
+		DrawOpenRepositoryPopup(theme);
+		workspacePopupOpen = workspacePopupOpen || ImGui::IsPopupOpen("OpenRepository");
 	}
 
 	// The loaded repository: a smaller pill in its accent. While its index runs the squirrel works in it with the
@@ -1211,7 +1215,6 @@ namespace redsquirrel
 			return;
 		}
 		DrawWorkspace(theme);
-		DrawOpenRepositoryPopup(theme);
 		if (current != nullptr)
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
