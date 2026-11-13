@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelGitPlace.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelCitation.h"
+#include "GUI_RedSquirrelIcons.h"
 
 #include <algorithm>
 #include <chrono>
@@ -379,9 +380,13 @@ namespace redsquirrel
 		// Git: each remote's address without what signs in, the last fetch and a fetch through the person's own git.
 		SectionLabel(theme, "Git remotes");
 		if (data.overview.remotes.empty())
-			TextDisabledWrapped("No remote: this repository is only on this PC.");
+			IconLabel(theme, icons::Local, Token::TextMuted, "No remote: this repository is only on this PC.");
 		for (const GitRemoteInfo& remote : data.overview.remotes)
+		{
+			IconLabel(theme, icons::Remote, Token::TextMuted, "");
+			ImGui::SameLine();
 			KeyValue(theme, remote.name.c_str(), remote.url, codeFont);
+		}
 		if (data.fetching)
 		{
 			ImGui::TextDisabled(ICON_FA_SPINNER "  Fetching...");
@@ -395,14 +400,14 @@ namespace redsquirrel
 				ChooseVia(uiCall, "git.fetch", nlohmann::json::object(), [&] { Fetch(); });
 			ImGui::SameLine();
 			const bool fetched = !data.overview.lastFetch.empty();
-			StateChip(theme, fetched ? ("fetched " + data.overview.lastFetch).c_str() : "never fetched", fetched ? ChipState::Ok : ChipState::Neutral);
+			StateChip(theme, fetched ? ("fetched " + data.overview.lastFetch).c_str() : "never fetched", fetched ? ChipState::Ok : ChipState::Neutral, icons::Sync);
 		}
 		TextDisabledWrapped("Fetch only brings the server's branches; it signs in through your own git and credential manager.");
 		GroupSeparator(theme);
 		// Azure DevOps: as Settings > Connections has it; the token is never shown.
 		SectionLabel(theme, "Azure DevOps");
 		const AdoInfo ado = adoStatus ? adoStatus() : AdoInfo();
-		StateChip(theme, ado.available && ado.connected ? "Connected" : "Not connected", ado.available && ado.connected ? ChipState::Ok : ChipState::Warn);
+		StateChip(theme, ado.available && ado.connected ? "Connected" : "Not connected", ado.available && ado.connected ? ChipState::Ok : ChipState::Warn, icons::Connection);
 		if (!ado.available)
 			TextDisabledWrapped("%s", ado.found ? (ado.tokenSet ? "Azure DevOps repository found; no reader is built into this app, so pull requests and the board stay empty."
 					: "Azure DevOps repository found; add a token in Settings › Connections.")
@@ -495,7 +500,7 @@ namespace redsquirrel
 			: outcome.rules.empty() ? HeaderChip{ "No rules", ChipState::Neutral }
 			: failed == 0 ? HeaderChip{ "All passed", ChipState::Ok }
 			: HeaderChip{ std::to_string(failed) + " of " + std::to_string(outcome.rules.size()) + " failed", ChipState::Bad };
-		if (BeginSectionCard(theme, "##gitChecks", "Checks", { chip }))
+		if (BeginSectionCard(theme, "##gitChecks", "Checks", { chip }, icons::Checks))
 		{
 			if (!outcome.error.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", outcome.error.c_str());
@@ -531,10 +536,10 @@ namespace redsquirrel
 		for (const GitBranchRow& row : data.branches)
 			if (!row.remote && rows.size() < 8)
 				rows.push_back(&row);
-		if (BeginSectionCard(theme, "##gitRecentBranches", "Branches", { HeaderChip{ std::to_string(rows.size()), ChipState::Info } }))
+		if (BeginSectionCard(theme, "##gitRecentBranches", "Branches", { HeaderChip{ std::to_string(rows.size()), ChipState::Info } }, icons::Branch))
 		{
 			if (rows.empty())
-				EmptyState(theme, ICON_FA_CODE_BRANCH, "No local branches.");
+				EmptyState(theme, icons::Branch, "No local branches.");
 			for (std::size_t index = 0; index < rows.size(); ++index)
 			{
 				const GitBranchRow& row = *rows[index];
@@ -542,12 +547,14 @@ namespace redsquirrel
 				ImGui::PushID(row.name.c_str());
 				if (index > 0)
 					ImGui::Separator();
+				IconLabel(theme, icons::Branch, Token::TextMuted, "");
+				ImGui::SameLine();
 				if (ImGui::Selectable(row.name.c_str(), focused))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
 				if (row.current)
 				{
 					ImGui::SameLine();
-					StateChip(theme, "checked out", ChipState::Info);
+					StateChip(theme, "checked out", ChipState::Info, icons::Ok);
 				}
 				ImGui::PopID();
 			}
@@ -571,7 +578,8 @@ namespace redsquirrel
 		BeginCardColumns(theme, "##gitCards");
 		NextCardCell();
 		if (BeginSectionCard(theme, "##gitRepository", "Branch",
-			{ overview.dirty.empty() ? HeaderChip{ "Clean", ChipState::Ok } : HeaderChip{ std::to_string(overview.dirty.size()) + " not committed", ChipState::Warn } }))
+			{ overview.dirty.empty() ? HeaderChip{ "Clean", ChipState::Ok, icons::Ok } : HeaderChip{ std::to_string(overview.dirty.size()) + " not committed", ChipState::Warn, icons::Uncommitted } },
+			icons::Branch))
 		{
 			KeyValue(theme, "Repository", overview.top, codeFont);
 			if (focus.kind != FocusKind::Repo)
@@ -596,9 +604,9 @@ namespace redsquirrel
 			else
 			{
 				KeyLabel(theme, "Upstream");
-				StateChip(theme, (std::to_string(overview.ahead) + " ahead").c_str(), overview.ahead == 0 ? ChipState::Ok : ChipState::Info);
+				StateChip(theme, (std::to_string(overview.ahead) + " ahead").c_str(), overview.ahead == 0 ? ChipState::Ok : ChipState::Info, icons::Ahead);
 				ImGui::SameLine();
-				StateChip(theme, (std::to_string(overview.behind) + " behind").c_str(), overview.behind == 0 ? ChipState::Ok : ChipState::Warn);
+				StateChip(theme, (std::to_string(overview.behind) + " behind").c_str(), overview.behind == 0 ? ChipState::Ok : ChipState::Warn, icons::Behind);
 				ImGui::NewLine();
 			}
 			if (!overview.dirty.empty())
@@ -631,7 +639,7 @@ namespace redsquirrel
 		std::vector<HeaderChip> baseChips;
 		if (baseCommits >= 0 || focus.kind != FocusKind::Repo)
 			baseChips.push_back({ std::to_string(focus.kind != FocusKind::Repo ? static_cast<int>(focus.commits.size()) : baseCommits) + (baseCommits == 1 ? " commit" : " commits"), ChipState::Info });
-		if (BeginSectionCard(theme, "##gitBaseCard", "Base", baseChips))
+		if (BeginSectionCard(theme, "##gitBaseCard", "Base", baseChips, icons::Compare))
 		{
 			if (focus.kind != FocusKind::Repo)
 				KeyValue(theme, "Focus base", focus.base + " @ " + focus.baseSha, codeFont);
@@ -642,18 +650,22 @@ namespace redsquirrel
 		EndSectionCard();
 		NextCardCell();
 		if (BeginSectionCard(theme, "##gitBackups", "Backup branches",
-			{ overview.backups.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(overview.backups.size()), ChipState::Info } }))
+			{ overview.backups.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(overview.backups.size()), ChipState::Info } }, icons::Backup))
 		{
 			if (overview.backups.empty())
-				EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, "None. Update branch makes one before it changes anything.");
+				EmptyState(theme, icons::Backup, "None. Update branch makes one before it changes anything.");
 			for (const std::string& backup : overview.backups)
+			{
+				IconLabel(theme, icons::Backup, Token::Warning, "");
+				ImGui::SameLine();
 				KeyValue(theme, "Backup", backup, codeFont);
+			}
 			if (!overview.backups.empty() && SecondaryButton(theme, "Show in Branches"))
 				ChooseVia(uiCall, "git.page", { { "page", "branches" } }, [&] { page = 4; });
 		}
 		EndSectionCard();
 		NextCardCell();
-		if (BeginSectionCard(theme, "##gitConnections", "Connections"))
+		if (BeginSectionCard(theme, "##gitConnections", "Connections", {}, icons::Connection))
 			DrawConnections(theme, data);
 		EndSectionCard();
 		EndCardColumns();
@@ -662,14 +674,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelGitPlace::DrawCommit(const RedSquirrelTheme& theme, const Data& data)
 	{
 		const std::string title = data.commitHash.empty() ? std::string("Commit") : "Commit " + data.commitHash.substr(0, 7);
-		if (!BeginSectionCard(theme, "##gitCommitCard", title.c_str()))
+		if (!BeginSectionCard(theme, "##gitCommitCard", title.c_str(), {}, icons::Commit))
 		{
 			EndSectionCard();
 			return;
 		}
 		if (data.commitHash.empty())
 		{
-			EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, "Pick a commit to see what it changed.");
+			EmptyState(theme, icons::History, "Pick a commit to see what it changed.");
 			EndSectionCard();
 			return;
 		}
@@ -721,12 +733,12 @@ namespace redsquirrel
 			if (!data.historyError.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.historyError.c_str());
 			else if (focused ? focus.commits.empty() : data.history.empty())
-				EmptyState(theme, ICON_FA_CLOCK_ROTATE_LEFT, baseName.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
+				EmptyState(theme, icons::History, baseName.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
 			GroupSeparator(theme);
 			char count[32];
 			std::snprintf(count, sizeof(count), "%zu", focused ? focus.commits.size() : data.history.size());
 			if (BeginSectionCard(theme, "##gitCommitsCard", ("Commits since " + (baseName.empty() ? std::string("(no base)") : baseName)).c_str(),
-					{ HeaderChip{ count, (focused ? focus.commits.empty() : data.history.empty()) ? ChipState::Neutral : ChipState::Info } }))
+					{ HeaderChip{ count, (focused ? focus.commits.empty() : data.history.empty()) ? ChipState::Neutral : ChipState::Info } }, icons::History))
 			{
 				std::vector<GitLogEntry> entries = data.history;
 				if (focused)
@@ -744,6 +756,8 @@ namespace redsquirrel
 				for (const GitLogEntry& entry : entries)
 				{
 					ImGui::PushID(entry.hash.c_str());
+					IconLabel(theme, entry.merge ? icons::Merge : icons::Commit, Token::TextMuted, "");
+					ImGui::SameLine();
 					const bool picked = !entry.hash.empty() && data.commitHash.rfind(entry.hash, 0) == 0;
 					const std::string meta = entry.date.empty() && entry.author.empty() ? std::string() : entry.date + " \xC2\xB7 " + entry.author + (entry.merge ? " \xC2\xB7 merge" : "");
 					const float room = ImGui::GetContentRegionAvail().x;
@@ -775,18 +789,20 @@ namespace redsquirrel
 	{
 		if (focus.kind == FocusKind::Repo)
 		{
-			EmptyState(theme, ICON_FA_CODE_BRANCH, "Pick a branch to see its commits.");
+			EmptyState(theme, icons::Branch, "Pick a branch to see its commits.");
 			return;
 		}
 		char count[32];
 		std::snprintf(count, sizeof(count), "%zu", focus.commits.size());
 		if (BeginSectionCard(theme, "##gitFocusCommits", ("Commits of " + focus.branch).c_str(),
-				{ HeaderChip{ count, focus.commits.empty() ? ChipState::Neutral : ChipState::Info } }))
+				{ HeaderChip{ count, focus.commits.empty() ? ChipState::Neutral : ChipState::Info } }, icons::History))
 		{
 			if (focus.commits.empty())
 				TextDisabledWrapped("No commits of its own on this branch yet (compared with %s @ %s).", focus.base.c_str(), focus.baseSha.c_str());
 			for (const FocusCommit& commit : focus.commits)
 			{
+				IconLabel(theme, icons::Commit, Token::TextMuted, "");
+				ImGui::SameLine();
 				ImGui::TextDisabled("%s", commit.sha.c_str());
 				ImGui::SameLine();
 				ImGui::TextUnformatted(commit.subject.c_str());
@@ -820,7 +836,7 @@ namespace redsquirrel
 			std::stable_sort(rows.begin() + others, rows.end(),
 				[](const GitBranchRow* left, const GitBranchRow* right) { return left->name < right->name; });
 			const bool card = BeginSectionCard(theme, remote ? "##gitRemoteCard" : "##gitLocalCard", remote ? "Remote" : "Local",
-				{ HeaderChip{ std::to_string(rows.size()), ChipState::Info } });
+				{ HeaderChip{ std::to_string(rows.size()), ChipState::Info } }, remote ? icons::Remote : icons::Local);
 			if (!card || !ImGui::BeginTable(remote ? "##gitRemote" : "##gitLocal", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
 			{
 				EndSectionCard();
@@ -840,17 +856,19 @@ namespace redsquirrel
 				if (row.backup)
 					ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Warning), 0.16f)));
 				ImGui::TableNextColumn();
+				IconLabel(theme, row.backup ? icons::Backup : icons::Branch, row.backup ? Token::Warning : Token::TextMuted, "");
+				ImGui::SameLine();
 				if (ImGui::Selectable(row.name.c_str(), focused, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
 				if (row.current)
 				{
 					ImGui::SameLine();
-					StateChip(theme, "checked out", ChipState::Info);
+					StateChip(theme, "checked out", ChipState::Info, icons::Ok);
 				}
 				if (row.backup)
 				{
 					ImGui::SameLine();
-					StateChip(theme, "backup", ChipState::Warn);
+					StateChip(theme, "backup", ChipState::Warn, icons::Backup);
 				}
 				ImGui::TableNextColumn();
 				const auto divergence = data.divergence.find(row.name);
@@ -990,7 +1008,7 @@ namespace redsquirrel
 					if (branch.empty() && !replay.Busy())
 					{
 						PageHeader(theme, ICON_FA_ROTATE, "Update branch", "Replays your commits onto the latest main branch when it moved underneath your branch.");
-						EmptyState(theme, ICON_FA_CODE_BRANCH, "Check out your own branch: Update branch replays its commits onto the latest main branch when that moved underneath it.");
+						EmptyState(theme, icons::Branch, "Check out your own branch: Update branch replays its commits onto the latest main branch when that moved underneath it.");
 					}
 					else
 						replay.Draw(theme, branch);

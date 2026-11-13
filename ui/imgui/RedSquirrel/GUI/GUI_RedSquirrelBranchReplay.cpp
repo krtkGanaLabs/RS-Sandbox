@@ -14,6 +14,7 @@
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelShare.h"
@@ -569,7 +570,14 @@ namespace redsquirrel
 				ImDrawList* list = ImGui::GetWindowDrawList();
 				list->AddRectFilled(start, ImVec2(start.x + width, start.y + height), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
 				const ImVec2 titlePos(start.x + pad, start.y + theme.metrics.Scaled(4.0f));
-				list->AddText(titlePos, ToU32(theme.Get(Token::Text)), info.title.c_str());
+				// The kind of step as a small icon before the title: fetch Sync, rebase/merge Merge, backup Backup, conflict Warning.
+				const bool isConflict = line.find("--abort") != std::string::npos || line.find("--continue") != std::string::npos || line.find("checkout --") != std::string::npos;
+				const char* kindIcon = isConflict ? icons::Warning : line.find("fetch") != std::string::npos ? icons::Sync
+					: (line.find("rebase") != std::string::npos || line.find("merge") != std::string::npos || line.find("cherry-pick") != std::string::npos) ? icons::Merge
+					: line.find("backup") != std::string::npos ? icons::Backup : icons::Commit;
+				const Token kindTone = isConflict ? Token::Warning : Token::Accent;
+				list->AddText(titlePos, ToU32(theme.Get(kindTone)), kindIcon);
+				list->AddText(ImVec2(titlePos.x + theme.metrics.Scaled(22.0f), titlePos.y), ToU32(theme.Get(Token::Text)), info.title.c_str());
 				const float commandWidth = width - pad * 2.0f - copyWidth;
 				const ImVec2 commandPos(titlePos.x, titlePos.y + ImGui::GetTextLineHeightWithSpacing());
 				if (codeFont != nullptr)
@@ -1023,7 +1031,10 @@ namespace redsquirrel
 			chips.push_back({ step == ReplayStep::List ? "your judgment: what to skip" : "your judgment: each conflict", ChipState::Neutral });
 		chips.push_back({ look.label, chipState });
 		(void)look.tone;
-		if (BeginSectionCard(theme, "##replayStep", title.c_str(), chips))
+		// One icon per step kind.
+		static const char* const stepIcons[] = { icons::Checks, icons::Sync, icons::Backup, icons::Commit, icons::Branch, icons::Merge, icons::Test, icons::Ahead };
+		const char* stepIcon = state == StepState::Problem ? icons::Warning : stepIcons[Index(step)];
+		if (BeginSectionCard(theme, "##replayStep", title.c_str(), chips, stepIcon))
 		{
 			// A pending step only names itself; the open ones show their command, output and what to do.
 			if (state != StepState::Pending)
@@ -1096,10 +1107,12 @@ namespace redsquirrel
 				"(a squashed pull request). Every write waits for its Confirm; nothing is ever pushed.", view.setup.Upstream().c_str(), view.setup.mainBranch.c_str());
 			PageHeader(theme, ICON_FA_ROTATE, "Update branch", oneLine);
 		}
-		if (BeginSectionCard(theme, "##replayInfo", "Setup", { HeaderChip{ view.setup.source.empty() ? "defaults" : "replay.json", ChipState::Neutral } }))
+		if (BeginSectionCard(theme, "##replayInfo", "Setup", { HeaderChip{ view.setup.source.empty() ? "defaults" : "replay.json", ChipState::Neutral } }, icons::Tool))
 		{
 			KeyValue(theme, "Setup", view.setup.source.empty() ? "the defaults (add .redsquirrel/replay.json for your own)" : view.setup.source);
 			GroupSeparator(theme, true);
+			IconLabel(theme, icons::Tip, Token::TextMuted, "");
+			ImGui::SameLine();
 			TextDisabledWrapped("Team workflow: rebase onto master is preferred; merge master into your branch as the fallback; never merge your branch into master by hand \xE2\x80\x94 that happens through a pull request.");
 			if (!view.setupProblem.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", view.setupProblem.c_str());
@@ -1123,7 +1136,11 @@ namespace redsquirrel
 		if (!view.outcome.empty())
 			Banner(theme, view.outcomeOk ? (view.aborted ? Token::Info : Token::Success) : Token::Error, view.outcomeOk ? "Last step" : "Problem", view.outcome.c_str());
 		if (view.state.Active())
+		{
+			IconLabel(theme, icons::Backup, Token::Warning, "");
+			ImGui::SameLine();
 			TextDisabledWrapped("Backup: %s. Abort (in the step that waits) puts everything back as it was.", view.state.backupBranch.c_str());
+		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		currentStep = -1;
 		for (const ReplayStep step : kSteps)
