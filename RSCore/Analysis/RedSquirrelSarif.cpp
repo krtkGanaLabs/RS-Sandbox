@@ -277,7 +277,7 @@ namespace redsquirrel
 			return nullptr;
 		}
 
-		void ReadResult(const Json& result, const Json& rules, const std::string& tool, const std::string& toolVersion,
+		void ReadResult(const Json& result, const Json& rules, const Json& artifacts, const std::string& tool, const std::string& toolVersion,
 			const std::map<std::string, std::string>& bases, const std::string& root, size_t runIndex, SarifReadResult& out)
 		{
 			if (!result.is_object())
@@ -288,6 +288,21 @@ namespace redsquirrel
 			const Json* location = FirstOf(result, "locations");
 			const Json* physical = (location != nullptr) ? ObjectAt(*location, "physicalLocation") : nullptr;
 			const Json* artifact = (physical != nullptr) ? ObjectAt(*physical, "artifactLocation") : nullptr;
+			// MSVC names the file only by its index into the run's artifacts list: { "index": 0 }.
+			if (artifact != nullptr && StringOf(*artifact, "uri").empty())
+			{
+				const auto index = artifact->find("index");
+				if (index != artifact->end() && index->is_number_integer() && artifacts.is_array())
+				{
+					const long long at = index->get<long long>();
+					if (at >= 0 && at < static_cast<long long>(artifacts.size()))
+					{
+						const Json* listed = ObjectAt(artifacts[static_cast<size_t>(at)], "location");
+						if (listed != nullptr)
+							artifact = listed;
+					}
+				}
+			}
 			const std::string uri = (artifact != nullptr) ? StringOf(*artifact, "uri") : std::string();
 			if (uri.empty())
 			{
@@ -402,9 +417,12 @@ namespace redsquirrel
 				{
 					continue;
 				}
+				static const Json noArtifacts = Json::array();
+				const auto artifactList = run.find("artifacts");
+				const Json& artifacts = (artifactList != run.end() && artifactList->is_array()) ? *artifactList : noArtifacts;
 				for (const Json& result : *results)
 				{
-					ReadResult(result, *rules, toolName, toolVersion, bases, root, runIndex, out);
+					ReadResult(result, *rules, artifacts, toolName, toolVersion, bases, root, runIndex, out);
 				}
 			}
 			out.ok = true;

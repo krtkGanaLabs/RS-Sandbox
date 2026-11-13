@@ -224,3 +224,23 @@ TEST(SarifReader, RoundTripWithStaticReportSarif)
 	EXPECT_EQ(result.findings[0].message, "Catch block is empty");
 	EXPECT_EQ(result.findings[1].path, "src/y.cpp");
 }
+
+namespace
+{
+	// What MSVC 19.51 wrote for the seeded null read: the file only as an index into run.artifacts.
+	const char* msvcArtifactIndexSarif = R"({"version":"2.1.0","runs":[{"results":[{"ruleId":"C6011",
+		"message":{"text":"Dereferencing NULL pointer 'value'. "},"analysisTarget":{"index":0},
+		"locations":[{"physicalLocation":{"artifactLocation":{"index":0},"region":{"startLine":8,"startColumn":3,"endLine":8,"endColumn":11}}}]}],
+		"tool":{"driver":{"name":"PREfast","fullName":"MSVC Code Analysis","version":"14.51.36260.0"}},
+		"artifacts":[{"location":{"uri":"file:///D:/repo/analysis-seed/SeededNullRead.cpp"}}]}]})";
+}
+
+TEST(SarifReader, MsvcFileByArtifactIndex)
+{
+	const SarifReadResult read = ReadSarif(msvcArtifactIndexSarif, "D:/repo");
+	ASSERT_TRUE(read.ok);
+	ASSERT_EQ(read.findings.size(), 1u);
+	EXPECT_EQ(read.findings[0].ruleId, "C6011");
+	EXPECT_EQ(read.findings[0].path, "analysis-seed/SeededNullRead.cpp");
+	EXPECT_EQ(read.findings[0].line, 8);
+}
