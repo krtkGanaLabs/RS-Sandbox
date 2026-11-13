@@ -49,7 +49,8 @@ press Escape
 expect no item "Home, notes and reviews"
 
 # Open a folder: the folder field opens (the system picker is off while a script runs); Escape closes it.
-click "##pill" in "RedSquirrel"
+# The panel slides out on hover: wait until it is fully open before clicking inside it.
+hover "##pill" in "RedSquirrel"
 click "Open a folder"
 expect item "##path"
 screenshot 06-open-folder
