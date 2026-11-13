@@ -63,9 +63,10 @@ TEST(Rules, ALimitAndASeverityChangeWhatTheEngineFinds)
 	EXPECT_EQ(set.Find("long-function")->level, 1);   // left out: kept
 	const std::vector<StaticFinding> findings = CheckSource("src/a.cpp", kLongish, set.ChecksUpTo(1), &set);
 	ASSERT_EQ(Count(findings, "long-function"), 1);
-	EXPECT_EQ(findings[0].severity, "error");
-	EXPECT_EQ(FindingSeverity(findings[0]), "error");
-	EXPECT_NE(findings[0].message.find("limit 4"), std::string::npos);
+	const auto longFunction = std::find_if(findings.begin(), findings.end(), [](const StaticFinding& finding) { return finding.check == "long-function"; });
+	EXPECT_EQ(longFunction->severity, "error");
+	EXPECT_EQ(FindingSeverity(*longFunction), "error");
+	EXPECT_NE(longFunction->message.find("limit 4"), std::string::npos);
 	EXPECT_EQ(Count(CheckSource("src/a.cpp", kLongish, StaticChecksUpTo(1)), "long-function"), 0);   // without rules: 80 lines
 }
 
@@ -276,7 +277,7 @@ TEST(Rules, VeryLongLinesAreSkippedAndABadPatternNeverCrashes)
 	const std::string minified = "int a;" + std::string(200000, 'x') + "\nint b; z\n";
 	const std::vector<StaticFinding> findings = CheckSource("src/a.cpp", minified, set.ChecksUpTo(1), &set);
 	ASSERT_EQ(Count(findings, "has-x"), 1);   // only the short second line was tried
-	EXPECT_EQ(findings[0].line, 2);
+	EXPECT_EQ(std::find_if(findings.begin(), findings.end(), [](const StaticFinding& finding) { return finding.check == "has-x"; })->line, 2);
 }
 
 TEST(Rules, TheTeamFileGetsNoBackupAndAMissingFileFallsBackToIt)

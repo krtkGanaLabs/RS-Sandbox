@@ -517,7 +517,9 @@ namespace redsquirrel
 			rule.check = check.id;
 			rule.limit = DefaultLimit(check.id);
 			if (check.id.rfind("naming-", 0) == 0 || check.id.rfind("thread-", 0) == 0 || check.id.rfind("my-", 0) == 0)
-				rule.citation.doc = "RedSquirrel built-in rules";   // the source of the rules that ship with the app
+				rule.citation.doc = "RedSquirrel built-in rules";
+			if (check.id == "naming-file")
+				rule.enabled = false;   // most repositories (third-party code) use lower-case file names: a repository turns it on in its rules.json   // the source of the rules that ship with the app
 			set.rules.push_back(rule);
 		}
 		return set;
