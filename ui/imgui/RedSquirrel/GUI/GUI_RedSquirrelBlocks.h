@@ -18,6 +18,9 @@
 //   PrimaryButton     the one main action of a card: filled in the place accent. SecondaryButton: panel fill + border, every other action.
 //   BeginSplitPane    a left pane of fixed width, a 1px divider, a right pane: SplitPaneNext() between them, EndSplitPane() at the end.
 //   EmptyState        a small icon badge and one sentence: what is missing and what to do. Instead of a bare muted line.
+//   SeverityMark      a finding's severity as its coloured icon (red bug, amber triangle, blue info), inline.
+//   IconLabel         an icon in a tone, then the text: list rows and labels (icons from GUI_RedSquirrelIcons.h).
+// Icons: a card title, a chip and a banner can carry one (banners pick theirs from the state); pass null for none.
 // The segmented control (SegmentedControl in Widgets.h) wears the same look: tinted active segment, 8 px corners.
 // Text drawn by these goes through ImGui's text calls, so click scripts can still `expect text` and find items by label.
 
@@ -37,12 +40,14 @@ namespace redsquirrel
 	{
 		std::string text;
 		ChipState state = ChipState::Neutral;
+		const char* icon = nullptr;   // instead of the dot
 	};
 
 	void PageHeader(const RedSquirrelTheme& theme, const char* icon, const char* title, const char* oneLine);
 
 	// `id` must be unique on the page. Returns what BeginChild returns: call EndSectionCard() always.
-	bool BeginSectionCard(const RedSquirrelTheme& theme, const char* id, const char* title, const std::vector<HeaderChip>& chips = {});
+	bool BeginSectionCard(const RedSquirrelTheme& theme, const char* id, const char* title, const std::vector<HeaderChip>& chips = {},
+		const char* icon = nullptr);
 	void EndSectionCard();
 
 	// Cards in a grid of one or two columns (two when the page is wide enough). Returns the column count.
@@ -54,7 +59,7 @@ namespace redsquirrel
 	void KeyValue(const RedSquirrelTheme& theme, const char* label, const std::string& value, ImFont* font = nullptr);
 
 	void KeyLabel(const RedSquirrelTheme& theme, const char* label);
-	void StateChip(const RedSquirrelTheme& theme, const char* text, ChipState state);
+	void StateChip(const RedSquirrelTheme& theme, const char* text, ChipState state, const char* icon = nullptr);
 	void LevelPill(const RedSquirrelTheme& theme, int level, bool atRight = false);
 	void InfoBanner(const RedSquirrelTheme& theme, ChipState state, const char* text);
 
@@ -69,4 +74,8 @@ namespace redsquirrel
 	void EndSplitPane();
 
 	void EmptyState(const RedSquirrelTheme& theme, const char* icon, const char* sentence);
+
+	Token SeverityTone(const char* severity);   // error: Error, warning: Warning, else Info
+	void SeverityMark(const RedSquirrelTheme& theme, const char* severity);
+	void IconLabel(const RedSquirrelTheme& theme, const char* icon, Token tone, const char* text);
 }

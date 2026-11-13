@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 
 #include "imgui_internal.h"
 
@@ -30,22 +31,31 @@ namespace redsquirrel
 		std::vector<ColumnState> openColumns;   // UI thread only
 
 		// Width of a chip made of a dot and `text`, in the caption size (it must be pushed).
-		float ChipWidth(const Metrics& metrics, const char* text)
+		float ChipWidth(const Metrics& metrics, const char* text, const char* icon = nullptr)
 		{
-			return (metrics.Scaled(9.0f) + metrics.Scaled(6.0f) + metrics.Scaled(5.0f) + ImGui::CalcTextSize(text).x + metrics.Scaled(9.0f));
+			const float mark = (icon != nullptr ? ImGui::CalcTextSize(icon).x : metrics.Scaled(6.0f));
+			return (metrics.Scaled(9.0f) + mark + metrics.Scaled(5.0f) + ImGui::CalcTextSize(text).x + metrics.Scaled(9.0f));
 		}
 
-		void DrawChip(const RedSquirrelTheme& theme, ImVec2 at, const char* text, const Rgba& tone)
+		void DrawChip(const RedSquirrelTheme& theme, ImVec2 at, const char* text, const Rgba& tone, const char* icon = nullptr)
 		{
 			const Metrics& metrics = theme.metrics;
 			const float height = metrics.Scaled(20.0f);
-			const float width = ChipWidth(metrics, text);
+			const float width = ChipWidth(metrics, text, icon);
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			drawList->AddRectFilled(at, ImVec2(at.x + width, at.y + height), Tinted(tone, 0.16f), metrics.Scaled(12.0f));
-			drawList->AddCircleFilled(ImVec2(at.x + metrics.Scaled(9.0f) + metrics.Scaled(3.0f), at.y + height * 0.5f), metrics.Scaled(3.0f), ToU32(tone));
 			const ImVec2 textSize = ImGui::CalcTextSize(text);
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(tone));
-			ImGui::RenderText(ImVec2(at.x + metrics.Scaled(20.0f), at.y + (height - textSize.y) * 0.5f), text);
+			float textX = at.x + metrics.Scaled(20.0f);
+			if (icon != nullptr)
+			{
+				const ImVec2 iconSize = ImGui::CalcTextSize(icon);
+				ImGui::RenderText(ImVec2(at.x + metrics.Scaled(9.0f), at.y + (height - iconSize.y) * 0.5f), icon);
+				textX = at.x + metrics.Scaled(9.0f) + iconSize.x + metrics.Scaled(5.0f);
+			}
+			else
+				drawList->AddCircleFilled(ImVec2(at.x + metrics.Scaled(9.0f) + metrics.Scaled(3.0f), at.y + height * 0.5f), metrics.Scaled(3.0f), ToU32(tone));
+			ImGui::RenderText(ImVec2(textX, at.y + (height - textSize.y) * 0.5f), text);
 			ImGui::PopStyleColor();
 		}
 	}
@@ -78,7 +88,8 @@ namespace redsquirrel
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge) + metrics.Space(5)));
 	}
 
-	bool BeginSectionCard(const RedSquirrelTheme& theme, const char* id, const char* title, const std::vector<HeaderChip>& chips)
+	bool BeginSectionCard(const RedSquirrelTheme& theme, const char* id, const char* title, const std::vector<HeaderChip>& chips,
+		const char* icon)
 	{
 		const Metrics& metrics = theme.metrics;
 		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface2)));
@@ -102,6 +113,13 @@ namespace redsquirrel
 		PushTextRole(theme, TextRole::Section);
 		const float lineHeight = ImGui::GetTextLineHeight();
 		ImGui::SetCursorPos(ImVec2(metrics.Scaled(CardPadX), (header - lineHeight) * 0.5f));
+		if (icon != nullptr)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Accent)));
+			ImGui::TextUnformatted(icon);
+			ImGui::PopStyleColor();
+			ImGui::SameLine(0.0f, metrics.Space(2));
+		}
 		ImGui::TextUnformatted(title);
 		PopTextRole();
 		// Chips at the right edge, the last one outermost.
@@ -110,10 +128,10 @@ namespace redsquirrel
 		const float chipHeight = metrics.Scaled(20.0f);
 		for (auto chip = chips.rbegin(); chip != chips.rend(); ++chip)
 		{
-			const float chipWidth = ChipWidth(metrics, chip->text.c_str());
+			const float chipWidth = ChipWidth(metrics, chip->text.c_str(), chip->icon);
 			right -= chipWidth;
 			ImGui::SetCursorPos(ImVec2(right, (header - chipHeight) * 0.5f));
-			StateChip(theme, chip->text.c_str(), chip->state);
+			StateChip(theme, chip->text.c_str(), chip->state, chip->icon);
 			right -= metrics.Space(2);
 		}
 		PopTextRole();
@@ -189,13 +207,13 @@ namespace redsquirrel
 		ImGui::SetCursorScreenPos(ImVec2(at.x + theme.metrics.Scaled(LabelColumn), at.y));
 	}
 
-	void StateChip(const RedSquirrelTheme& theme, const char* text, ChipState state)
+	void StateChip(const RedSquirrelTheme& theme, const char* text, ChipState state, const char* icon)
 	{
 		PushTextRole(theme, TextRole::Caption);
 		const float height = theme.metrics.Scaled(20.0f);
 		const ImVec2 at = ImGui::GetCursorScreenPos();
-		const float width = ChipWidth(theme.metrics, text);
-		DrawChip(theme, at, text, theme.Get(ChipTone(state)));
+		const float width = ChipWidth(theme.metrics, text, icon);
+		DrawChip(theme, at, text, theme.Get(ChipTone(state)), icon);
 		PopTextRole();
 		ImGui::Dummy(ImVec2(width, height));
 	}
@@ -228,14 +246,21 @@ namespace redsquirrel
 		const Rgba& tone = theme.Get(ChipTone(state));
 		const float width = ImGui::GetContentRegionAvail().x;
 		const float pad = metrics.Space(3);
-		const float wrap = (std::max)(40.0f, width - pad * 2.0f);
+		// The state's icon leads the note, in its tone.
+		const char* icon = (state == ChipState::Ok ? icons::Ok : state == ChipState::Warn ? icons::Warning : state == ChipState::Bad ? icons::Failed
+			: state == ChipState::Info ? icons::Note : icons::Tip);
+		const float iconWidth = ImGui::CalcTextSize(icon).x + metrics.Space(2);
+		const float wrap = (std::max)(40.0f, width - pad * 2.0f - iconWidth);
 		const ImVec2 textSize = ImGui::CalcTextSize(text, nullptr, false, wrap);
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		const ImVec2 max(origin.x + width, origin.y + textSize.y + pad * 2.0f);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled(origin, max, Tinted(tone, 0.14f), metrics.Scaled(8.0f));
 		drawList->AddRect(origin, max, Tinted(tone, 0.45f), metrics.Scaled(8.0f));
-		ImGui::SetCursorScreenPos(ImVec2(origin.x + pad, origin.y + pad));
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(tone));
+		ImGui::RenderText(ImVec2(origin.x + pad, origin.y + pad), icon);
+		ImGui::PopStyleColor();
+		ImGui::SetCursorScreenPos(ImVec2(origin.x + pad + iconWidth, origin.y + pad));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + wrap);
 		ImGui::TextUnformatted(text);
 		ImGui::PopTextWrapPos();
@@ -363,5 +388,27 @@ namespace redsquirrel
 		ImGui::EndGroup();
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge)));
 		ImGui::Dummy(ImVec2(0.0f, 0.0f));
+	}
+
+	Token SeverityTone(const char* severity)
+	{
+		const char first = (severity != nullptr ? severity[0] : 'n');
+		return (first == 'e' ? Token::Error : first == 'w' ? Token::Warning : Token::Info);
+	}
+
+	void SeverityMark(const RedSquirrelTheme& theme, const char* severity)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(SeverityTone(severity))));
+		ImGui::TextUnformatted(icons::ForSeverity(severity));
+		ImGui::PopStyleColor();
+	}
+
+	void IconLabel(const RedSquirrelTheme& theme, const char* icon, Token tone, const char* text)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+		ImGui::TextUnformatted(icon);
+		ImGui::PopStyleColor();
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+		ImGui::TextUnformatted(text);
 	}
 }
