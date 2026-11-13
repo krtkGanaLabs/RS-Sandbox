@@ -588,7 +588,7 @@ namespace redsquirrel
 								const float target = pinned ? 1.0f : 0.0f;
 				const float step = (std::min)(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
 				openAmount += (target - openAmount) * step;
-				if (std::fabs(target - openAmount) < 0.01f)
+				if (commandCardsForcedOpen || std::fabs(target - openAmount) < 0.01f)   // a step that waits for the person never animates: its Confirm must not move
 					openAmount = target;
 				storage->SetFloat(openKey, openAmount);
 				const float height = collapsedHeight + openExtra * openAmount;
@@ -616,12 +616,13 @@ namespace redsquirrel
 					list->PopClipRect();
 				}
 				// One invisible item over the card: a click pins it open or closes it again.
-				if (ImGui::InvisibleButton("##card", ImVec2(width, height)))
+				// Only the title row is the click target; the opened body below it is no button.
+				if (ImGui::InvisibleButton("##card", ImVec2(width, collapsedHeight)))
 					storage->SetInt(pinKey, storage->GetInt(pinKey, 0) != 0 ? 0 : 1);
 				// Hovering a closed card only shows a tooltip: the page never reflows under the mouse.
 				if (ImGui::IsItemHovered() && !pinned)
 					ImGui::SetTooltip("%s\n\n%s", line.c_str(), info.effect.c_str());
-				const ImVec2 after = ImGui::GetCursorScreenPos();
+				const ImVec2 after = ImVec2(start.x, start.y + height);
 				ImGui::SetCursorScreenPos(ImVec2(start.x + width - copyWidth - theme.metrics.Scaled(4.0f), start.y + (collapsedHeight - ImGui::GetFrameHeight()) * 0.5f));
 				if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
 				{
