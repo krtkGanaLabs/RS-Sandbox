@@ -6,7 +6,7 @@ timeout 30
 wait 3
 
 # Start: the index is done, then one Azure DevOps sync fills the PR pages.
-expect text "Index ready"
+expect text "Axis.cpp"
 do "place.open" place=git
 do "git.ado.sync"
 wait 5
@@ -21,10 +21,14 @@ do "tests.static.run" scope=branch level=1
 wait 5
 expect text "findings"
 do "place.open" place=git
+do "git.page" page=branches
+click "story/2101-retrigger"
+expect text "Focus: story/2101-retrigger"
 do "git.page" page=overview
 expect text "Check this branch"
 click "Check this branch"
 expect text "Pull request rules on"
+click "Clear focus"
 do "flowlib.dry_run" preset=analysis-per-file-overview
 wait 5
 
@@ -95,7 +99,7 @@ expect state page=history
 expect text "Retrigger"
 screenshot "13-git-history"
 # A commit's diff.
-do "git.history.show" commit=HEAD
+click "feat(axis): retrigger the move"
 wait 2
 expect text "demo/"
 screenshot "14-git-history-diff"

@@ -338,6 +338,7 @@ namespace redsquirrel
 		if (const std::string replayFolder = ReadSetting(core.AppConfig(), "ado_replay_folder"); !replayFolder.empty())
 		{
 			replay = ado::RecordedFetch(std::filesystem::path(replayFolder));
+			adoReplay = true;
 			if (!target.IsSet())
 				target = ado::DemoTarget();   // the folder's replies are recorded for this target
 			adoOnPrem = false;
@@ -375,7 +376,7 @@ namespace redsquirrel
 		adoSync->SetMode(mode);
 		if (mode == ado::AdoSyncMode::Off)
 			adoReader->Set(nullptr);   // closes the browser once a running call is done
-		else if (!adoReader->Get())
+		else if (!adoReplay && !adoReader->Get())
 			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));
 	}
 
@@ -389,6 +390,11 @@ namespace redsquirrel
 	{
 		if (!adoSync)
 			return false;
+		if (adoReplay)
+		{
+			adoSync->RefreshOnce();
+			return true;
+		}
 		if (!adoReader->Get())
 			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));   // null without the WebView2 SDK
 		if (!adoReader->Get())

@@ -90,6 +90,7 @@ namespace redsquirrel
 	private:
 		void OpenAdo(const std::filesystem::path& dataFolder);
 		bool adoOnPrem = false;
+		bool adoReplay = false;   // recorded replies stand in for the network: no browser is needed
 		void ApplyAdoMode(ado::AdoSyncMode mode);
 		void ApplyModelParts();
 		void BuildProviders();
