@@ -6,6 +6,7 @@
 #include <cmath>
 #include <ctime>
 #include <map>
+#include <string>
 
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -19,6 +20,7 @@
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelUtf8.h"
 #include "imgui.h"
+#include "nlohmann/json.hpp"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: Home stays over the panels
 
 namespace redsquirrel
@@ -370,7 +372,12 @@ namespace redsquirrel
 				ImGui::Text("%d %s", count, what);
 				ImGui::SameLine();
 				if (SecondaryButton(theme, button) && actions.run)
-					actions.run("pr.view", { { "view", view } });
+				{
+					// Built as an object on purpose: PR > Home with Mine (or Reviews) selected, the same call the rail makes.
+					nlohmann::json arguments = nlohmann::json::object();
+					arguments["view"] = std::string(view);
+					actions.run("pr.view", arguments);
+				}
 			};
 			stat("Mine", data.myPullRequests, data.myPullRequests == 1 ? "pull request" : "pull requests", "mine", ICON_FA_ARROW_RIGHT "  My PRs##homeMine");
 			stat("To review", data.reviews, "waiting", "reviews", ICON_FA_ARROW_RIGHT "  Reviews##homeReviews");
@@ -513,7 +520,7 @@ namespace redsquirrel
 		const float gap = theme.metrics.Scaled(12.0f);
 		const float tileWidth = std::floor((width - gap * 3.0f) / 4.0f);
 		const float pad = theme.metrics.Scaled(12.0f);
-		const float height = pad * 2.0f + ImGui::GetTextLineHeight() * 2.0f + theme.metrics.Scaled(18.0f);
+		const float height = pad * 2.0f + ImGui::GetTextLineHeight() * 3.8f + theme.metrics.Scaled(8.0f);
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* draw = ImGui::GetWindowDrawList();
 		const Rgba grey = Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.12f);
@@ -524,7 +531,11 @@ namespace redsquirrel
 			const ImVec2 max(min.x + tileWidth, min.y + height);
 			draw->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(8.0f));
 			draw->AddRect(min, max, ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(8.0f));
-			draw->AddText(ImVec2(min.x + pad, min.y + pad), ToU32(theme.Get(Token::TextMuted)), tile.label);
+			// Text items (not AddText) so a click script can read the labels.
+			ImGui::SetCursorScreenPos(ImVec2(min.x + pad, min.y + pad));
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+			ImGui::TextUnformatted(tile.label);
+			ImGui::PopStyleColor();
 			const float valueY = min.y + pad + ImGui::GetTextLineHeight() + theme.metrics.Scaled(4.0f);
 			if (!tile.ready)
 			{
@@ -534,23 +545,73 @@ namespace redsquirrel
 			}
 			ImGui::SetCursorScreenPos(ImVec2(min.x + pad, valueY));
 			TitleText(theme, tile.value.c_str());
-			draw->AddText(ImVec2(min.x + pad, max.y - pad - ImGui::GetTextLineHeight()), ToU32(theme.Get(Token::TextMuted)), Fit(tile.note, tileWidth - pad * 2.0f).c_str());
+			// The note sits below the number, one theme step down.
+			ImGui::SetCursorScreenPos(ImVec2(min.x + pad, ImGui::GetCursorScreenPos().y + theme.metrics.Space(1)));
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+			ImGui::TextUnformatted(Fit(tile.note, tileWidth - pad * 2.0f).c_str());
+			ImGui::PopStyleColor();
 		}
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + height));
 		ImGui::Dummy(ImVec2(width, theme.metrics.Space(3)));
 	}
 
-	// The Atlas's own dependency picture, drawn by the Atlas; a click on a module opens its page there.
+	// The parts as small boxes in rows, an arrow between two rows for "the row above uses the row below"; the details are in
+	// the tooltips. A click on a box opens the part.
 	void GUI_RedSquirrelHomeScreen::DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
 	{
 		if (BeginSectionCard(theme, "##homeConnectCard", "How the parts connect"))
 		{
 			if (data.overview == nullptr)
 				Skeleton(theme, 5);
-			else if (data.overview->layers.empty() || !actions.drawLayers)
+			else if (data.overview->layers.empty())
 				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No dependency picture yet: it appears once the index has read the includes.");
-			else if (actions.drawLayers(theme, *data.overview) && actions.openAtlas)
-				actions.openAtlas();
+			else
+			{
+				const std::vector<AtlasLayer>& layers = data.overview->layers;
+				const auto rowName = [&](std::size_t row) { return (layers[row].label.empty() ? "Row " + std::to_string(row + 1) : layers[row].label); };
+				for (std::size_t row = 0; row < layers.size(); ++row)
+				{
+					ImGui::PushID(static_cast<int>(row));
+					const float startX = ImGui::GetCursorScreenPos().x;
+					const float rightEdge = startX + ImGui::GetContentRegionAvail().x;
+					for (std::size_t index = 0; index < layers[row].modules.size(); ++index)
+					{
+						const std::string& module = layers[row].modules[index];
+						const float boxWidth = ImGui::CalcTextSize(module.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+						if (index > 0)
+						{
+							ImGui::SameLine();
+							if (ImGui::GetCursorScreenPos().x + boxWidth > rightEdge)
+							{
+								ImGui::NewLine();
+								ImGui::SetCursorScreenPos(ImVec2(startX, ImGui::GetCursorScreenPos().y));
+							}
+						}
+						if (ChipButton(theme, (module + "##homeLayer" + std::to_string(row) + "_" + std::to_string(index)).c_str()) && actions.openKey)
+							actions.openKey("module:" + module);
+						if (ImGui::IsItemHovered())
+						{
+							const auto tile = std::find_if(data.overview->moduleMap.begin(), data.overview->moduleMap.end(),
+								[&](const AtlasModuleTile& candidate) { return (candidate.module == module); });
+							if (tile != data.overview->moduleMap.end())
+								ImGui::SetTooltip("%s: %d files, %d classes, %d recent changes", module.c_str(), tile->files, tile->classes, tile->changes);
+							else
+								ImGui::SetTooltip("%s", module.c_str());
+						}
+					}
+					if (row + 1 < layers.size())
+					{
+						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+						ImGui::TextUnformatted(ICON_FA_ARROW_DOWN);
+						ImGui::PopStyleColor();
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%s \xE2\x86\x92 %s: %zu parts use %zu parts below", rowName(row).c_str(), rowName(row + 1).c_str(),
+								layers[row].modules.size(), layers[row + 1].modules.size());
+					}
+					ImGui::PopID();
+				}
+				TextDisabledWrapped("Arrows: the row above uses the row below. Hover for details, click a part to open it.");
+			}
 		}
 		EndSectionCard();
 	}

@@ -9,8 +9,10 @@ wait 2
 do "place.open" place=home
 expect state place=home
 # The head: the four tiles, then the Atlas pictures of the repository.
-# The tiles' labels are drawn into the picture, not as text widgets, so a script cannot read them; "Files" is also the Atlas label.
+# The tiles' labels are text items, so a script can read them.
 expect text "Files"
+expect text "Symbols"
+expect text "Tests"
 expect item "Open Atlas"
 expect item "##homeSearch"
 expect text "How the parts connect"
