@@ -551,6 +551,39 @@ namespace redsquirrel
 		return providers;
 	}
 
+#ifdef _WIN32
+	namespace
+	{
+		// When vcvars cannot be run: INCLUDE built from the cl.exe folder and the newest Windows 10/11 SDK, which is all
+		// /analyze:only needs (it never links).
+		ProcessEnvironment MsvcFallbackEnvironment(const ToolInfo& msvc)
+		{
+			ProcessEnvironment environment;
+			std::error_code error;
+			std::string clPath = msvc.path;
+			std::replace(clPath.begin(), clPath.end(), '\\', '/');
+			const std::size_t bin = clPath.find("/bin/");
+			if (bin == std::string::npos)
+				return environment;
+			const std::string toolsFolder = clPath.substr(0, bin);   // .../VC/Tools/MSVC/<version>
+			std::string include = toolsFolder + "/include;" + toolsFolder + "/ATLMFC/include";
+			const fs::path kits = "C:/Program Files (x86)/Windows Kits/10/Include";
+			std::string newest;
+			for (const fs::directory_entry& entry : fs::directory_iterator(kits, error))
+			{
+				const std::string name = entry.path().filename().string();
+				if (entry.is_directory(error) && name.rfind("10.", 0) == 0 && fs::exists(entry.path() / "ucrt", error) && name > newest)
+					newest = name;
+			}
+			if (!newest.empty())
+				for (const char* part : { "ucrt", "shared", "um", "winrt", "cppwinrt" })
+					include += ";" + (kits / newest / part).generic_string();
+			environment.emplace_back("INCLUDE", include);
+			return environment;
+		}
+	}
+#endif
+
 	ProcessEnvironment CaptureVcvarsEnvironment(const ToolInfo& msvc)
 	{
 		ProcessEnvironment captured;
@@ -561,11 +594,19 @@ namespace redsquirrel
 		}
 		const std::chrono::milliseconds timeout = std::chrono::seconds(60);
 		const ProcessResult before = RunProcess("cmd.exe", { "/c", "set" }, fs::current_path(), {}, timeout);
-		const std::string script = "call \"" + msvc.vcvars + "\" >nul && set";
-		const ProcessResult after = RunProcess("cmd.exe", { "/c", script }, fs::current_path(), {}, timeout);
-		if (!after.Succeeded())
+		// The call goes through a small .cmd file: a quoted path inside a cmd /c argument gets its quotes escaped by the
+		// process layer, which cmd does not understand (vcvars then never ran and cl found no <thread>).
+		std::error_code error;
+		const fs::path scriptFile = fs::temp_directory_path(error) / "redsquirrel-vcvars.cmd";
 		{
-			return captured;
+			std::ofstream script(scriptFile, std::ios::binary | std::ios::trunc);
+			script << "@call \"" << msvc.vcvars << "\" >nul\r\n@set\r\n";
+		}
+		const ProcessResult after = RunProcess("cmd.exe", { "/d", "/c", scriptFile.string() }, fs::current_path(), {}, timeout);
+		fs::remove(scriptFile, error);
+		if (after.output.find("INCLUDE=") == std::string::npos && after.output.find("Include=") == std::string::npos)
+		{
+			return MsvcFallbackEnvironment(msvc);
 		}
 		const std::map<std::string, std::string> beforeVariables = ParseSetOutput(before.output);
 		const std::map<std::string, std::string> afterVariables = ParseSetOutput(after.output);
