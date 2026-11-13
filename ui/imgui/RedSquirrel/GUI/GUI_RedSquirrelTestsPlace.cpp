@@ -30,6 +30,8 @@
 #include "RedSquirrelShare.h"
 #include "RedSquirrelBaseline.h"
 #include "RedSquirrelGitStatus.h"
+#include "RedSquirrelProcess.h"
+#include "RedSquirrelReview.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
@@ -673,6 +675,27 @@ namespace redsquirrel
 		EndSectionCard();
 	}
 
+	// `git diff --unified=0 <base>...HEAD` per changed file, as line ranges on the new side. Blocks on git: call off the UI thread.
+	// Empty when the base or the diff cannot be read, so the analysers then keep every line.
+	static std::map<std::string, std::vector<std::pair<int, int>>> BranchChangedLines(const std::string& base, const std::vector<std::string>& files)
+	{
+		std::map<std::string, std::vector<std::pair<int, int>>> changed;
+		const GitSnapshot snapshot = GitStatus(base).Read();
+		if (!snapshot.repository || snapshot.base.empty())
+			return changed;
+		const std::string baseRef = PreferRemoteBranch(base, snapshot.base);
+		const ProcessResult diff = RunProcess("git", { "diff", "--unified=0", baseRef + "...HEAD" }, base, {}, std::chrono::seconds(60));
+		if (!diff.Succeeded())
+			return changed;
+		for (const std::string& file : files)
+		{
+			std::vector<std::pair<int, int>> ranges = ChangedLines(diff.output, file);
+			if (!ranges.empty())
+				changed[file] = std::move(ranges);
+		}
+		return changed;
+	}
+
 	void GUI_RedSquirrelTestsPlace::Start()
 	{
 		if (Running() || root.empty())
@@ -703,6 +726,9 @@ namespace redsquirrel
 		// On the task hub's pool (its threads and priority come from Settings › Performance): the Activity drawer lists the
 		// run with its progress, Stop and Pause. The files are listed in the task too: a whole-repository walk takes a while.
 		auto listed = std::make_shared<std::vector<std::string>>();
+		// The Branch scope: the lines the branch changed against its base (path -> ranges), read in the same task as the file list.
+		auto changed = std::make_shared<std::map<std::string, std::vector<std::pair<int, int>>>>();
+		const bool branchScope = scope == 1;
 		const std::uint64_t mine = generation->fetch_add(1) + 1;
 		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
 		StaticOptions options;
@@ -785,9 +811,15 @@ namespace redsquirrel
 		};
 
 		task = StartStaticChecksTask(TaskHub::Instance(), "Static checks · " + label, base,
-			[base, picked, whole, listed] { *listed = whole || !picked.empty() ? StaticFilesUnder(base, picked) : std::vector<std::string>(); return *listed; },
+			[base, picked, whole, listed, changed, branchScope]
+			{
+				*listed = whole || !picked.empty() ? StaticFilesUnder(base, picked) : std::vector<std::string>();
+				if (branchScope && !picked.empty())
+					*changed = BranchChangedLines(base, picked);
+				return *listed;
+			},
 			std::move(options),
-			[this, label, base, listed, mine, current, join, ui, publish, scratchBase, guessMsvc, guessCompiler](StaticRun finished)
+			[this, label, base, listed, changed, mine, current, join, ui, publish, scratchBase, guessMsvc, guessCompiler](StaticRun finished)
 			{
 				if (current->load() != mine)
 					return;   // dropped: a newer run or another repository
@@ -820,6 +852,7 @@ namespace redsquirrel
 					AnalysisRequest request;
 					request.root = base;
 					request.files = *listed;
+					request.changedLines = *changed;   // empty (all lines) outside the Branch scope
 					request.level = wanted;
 					request.db = &join->db;
 					request.scratchFolder = ToUtf8(scratchBase / AnalysisLevelName(wanted));
@@ -1228,6 +1261,8 @@ namespace redsquirrel
 	{
 		ImGui::TextUnformatted(run.scope.c_str());
 		TextDisabledWrapped("%s · %d files · %d lines · %.1f s%s", run.started.c_str(), run.files, run.lines, run.seconds, run.cancelled ? " · stopped early" : "");
+		if (run.scope.rfind("Branch", 0) == 0)
+			IconLabel(theme, icons::Note, Token::TextMuted, "Analysers: only findings on changed lines");
 		ImGui::Spacing();
 		std::map<std::string, int> counts;
 		ImGui::Spacing();

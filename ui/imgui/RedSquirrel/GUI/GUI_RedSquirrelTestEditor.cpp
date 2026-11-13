@@ -13,6 +13,7 @@
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentNodes.h"
@@ -30,6 +31,21 @@ namespace redsquirrel
 		using Json = nlohmann::json;
 
 		// ---- Stub data, in one place: swap for the suite files' flows and the hook's verb catalogue when they exist. ----
+
+		// A wrapped muted paragraph that starts with an icon (long help texts).
+		void NoteWrapped(const RedSquirrelTheme& theme, const char* icon, const char* text)
+		{
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", icon);
+			ImGui::SameLine();
+			TextDisabledWrapped("%s", text);
+		}
+
+		// One icon per kind of step.
+		const char* KindIcon(const std::string& kind)
+		{
+			return (kind == "Setup" ? icons::Tool : kind == "Call" ? icons::Run : kind == "WaitEvent" ? icons::Running
+				: kind == "And" ? icons::Checks : kind == "Assert" ? icons::Guard : kind == "Teardown" ? icons::Sync : icons::Note);
+		}
 
 		IntegrationNode Node(const std::string& kind, const std::string& text, const std::string& axis = std::string(),
 			std::vector<std::pair<std::string, std::string>> properties = {})
@@ -1011,7 +1027,7 @@ namespace redsquirrel
 				DrawRunBar(theme);
 			}
 			else
-				TextDisabledWrapped("No test in this suite yet: add one with + Test.");
+				EmptyState(theme, icons::Test, "No test in this suite yet: add one with + Test.");
 		}
 		ImGui::EndChild();
 		ImGui::SameLine(0.0f, gap);
@@ -1183,7 +1199,7 @@ namespace redsquirrel
 		ShowTestFlow(test);
 		if (!testFlow || !testFlow->HasFlow())
 		{
-			TextDisabledWrapped("Open a repository to see the test as a flow.");
+			EmptyState(theme, icons::Folder, "Open a repository to see the test as a flow.");
 			return;
 		}
 		testFlow->DrawEmbedded(theme, ImGui::GetContentRegionAvail());
@@ -1231,10 +1247,10 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestEditor::DrawDataTable(const RedSquirrelTheme& theme, IntegrationSuite& suite)
 	{
-		TextDisabledWrapped("One run per row: a test reads a cell as row.<column>, e.g. row.target.");
+		NoteWrapped(theme, icons::Tip, "One run per row: a test reads a cell as row.<column>, e.g. row.target.");
 		if (suite.columns.empty())
 		{
-			TextDisabledWrapped("This suite has no data table.");
+			EmptyState(theme, icons::Checks, "This suite has no data table.");
 			if (ChipButton(theme, ICON_FA_PLUS "  Add a column"))
 				suite.columns.push_back("value");
 			return;
@@ -1294,12 +1310,14 @@ namespace redsquirrel
 		}
 		const auto match = std::find_if(test.nodes.begin(), test.nodes.end(), [&](const IntegrationNode& each) { return !pickedName.empty() && each.text == pickedName; });
 		if (match == test.nodes.end())
-			TextDisabledWrapped("Pick a step on the canvas to see what it does, its inputs, the expected result and how it ended last time.");
+			NoteWrapped(theme, icons::Tip, "Pick a step on the canvas to see what it does, its inputs, the expected result and how it ended last time.");
 		else
 		{
 			const IntegrationNode& shownNode = *match;
 			const int shownIndex = static_cast<int>(match - test.nodes.begin());
 			SectionLabel(theme, "What it does");
+			ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", KindIcon(shownNode.kind));
+			ImGui::SameLine();
 			ImGui::TextWrapped("%s · %s", shownNode.kind.c_str(), shownNode.text.c_str());
 			SectionLabel(theme, "Inputs");
 			if (shownNode.properties.empty())
@@ -1327,7 +1345,14 @@ namespace redsquirrel
 			if (last == nullptr)
 				TextDisabledWrapped("Not run yet.");
 			else
+			{
+				if (last->result == "pass" || last->result == "fail")
+				{
+					ImGui::TextColored(ToVec4(theme.Get(StatusTone(last->result))), "%s", last->result == "pass" ? icons::Ok : icons::Failed);
+					ImGui::SameLine();
+				}
 				ImGui::TextWrapped("%s · %d ms · %s", last->result.c_str(), last->milliseconds, current.label.c_str());
+			}
 		}
 		ImGui::Spacing();
 		if (!ImGui::CollapsingHeader("More"))
@@ -1337,7 +1362,7 @@ namespace redsquirrel
 		if (match == test.nodes.end())
 		{
 			ImGui::Spacing();
-			TextDisabledWrapped("Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
+			NoteWrapped(theme, icons::Note, "Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
 			return;
 		}
 		nodeIndex = static_cast<int>(match - test.nodes.begin());
@@ -1347,7 +1372,7 @@ namespace redsquirrel
 			ImGui::Spacing();
 			SectionTitle(theme, "Keyword steps");
 			if (node.steps.empty())
-				TextDisabledWrapped("One verb. Add steps to make it a keyword that runs them in order.");
+				NoteWrapped(theme, icons::Tip, "One verb. Add steps to make it a keyword that runs them in order.");
 			int remove = -1;
 			int moveUp = -1;
 			int moveDown = -1;
@@ -1395,7 +1420,7 @@ namespace redsquirrel
 					any = true;
 				}
 			if (!any)
-				TextDisabledWrapped("No verb of the catalogue in this call.");
+				NoteWrapped(theme, icons::Note, "No verb of the catalogue in this call.");
 		}
 		if (pickedFlowNode != nullptr && node.kind == "Call" && !node.steps.empty())
 		{
@@ -1406,7 +1431,7 @@ namespace redsquirrel
 			SetProperty(*pickedFlowNode, "line", line);
 		}
 		ImGui::Spacing();
-		TextDisabledWrapped("Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
+		NoteWrapped(theme, icons::Note, "Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawRunBar(const RedSquirrelTheme& theme)
@@ -1477,7 +1502,7 @@ namespace redsquirrel
 		else if (mode == 1)
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_HAND "  Real: runs need the APACE hook (0.10); every motion step would wait for an Approval.");
 		else
-			TextDisabledWrapped("Sim: the run is simulated on stub data and never touches a machine.");
+			NoteWrapped(theme, icons::Note, "Sim: the run is simulated on stub data and never touches a machine.");
 		EndFlatCard();
 	}
 
@@ -1501,7 +1526,7 @@ namespace redsquirrel
 		else if (!hasRun)
 		{
 			TitleText(theme, "Run");
-			TextDisabledWrapped("No run yet. Run a test, a tag or the suite from the Editor; in Sim the run is simulated on stub data.");
+			NoteWrapped(theme, icons::Note, "No run yet. Run a test, a tag or the suite from the Editor; in Sim the run is simulated on stub data.");
 			if (ChipButton(theme, ICON_FA_PLAY "  Run the suite (Sim)") && !suites.empty())
 			{
 				std::vector<std::pair<int, int>> whole;
@@ -1572,9 +1597,19 @@ namespace redsquirrel
 				{
 					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%02d:%06.3f", elapsed / 60000, (elapsed % 60000) / 1000.0);
 					ImGui::SameLine();
-					const char* icon = step.result == "pass" ? ICON_FA_CIRCLE_CHECK : step.result == "fail" ? ICON_FA_CIRCLE_XMARK : ICON_FA_CIRCLE;
+					const char* icon = step.result == "pass" ? icons::Ok : step.result == "fail" ? icons::Failed : ICON_FA_CIRCLE;
 					ImGui::TextColored(ToVec4(theme.Get(StatusTone(step.result))), "%s", icon);
 					ImGui::SameLine();
+					// The kind of step the line comes from.
+					if (step.suite >= 0 && step.test >= 0 && step.node >= 0)
+					{
+						const IntegrationTest& source = suites[static_cast<std::size_t>(step.suite)].tests[static_cast<std::size_t>(step.test)];
+						if (static_cast<std::size_t>(step.node) < source.nodes.size())
+						{
+							ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", KindIcon(source.nodes[static_cast<std::size_t>(step.node)].kind));
+							ImGui::SameLine();
+						}
+					}
 					if (step.milliseconds > 1)
 						ImGui::Text("%s · %d ms", step.text.c_str(), step.milliseconds);
 					else
@@ -1596,7 +1631,7 @@ namespace redsquirrel
 				if (!step.axis.empty() && std::find(axes.begin(), axes.end(), step.axis) == axes.end())
 					axes.push_back(step.axis);
 			if (axes.empty())
-				TextDisabledWrapped("No axis in these tests.");
+				EmptyState(theme, icons::Parts, "No axis in these tests.");
 			else if (ImGui::BeginTable("##resultsGrid", static_cast<int>(axes.size()) + 1, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
 			{
 				ImGui::TableSetupColumn("Test", ImGuiTableColumnFlags_WidthStretch);
@@ -1620,9 +1655,9 @@ namespace redsquirrel
 						else if (run->real)
 							ImGui::TextDisabled(ICON_FA_CIRCLE);
 						else if (test.status == "pass")
-							ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK);
+							ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "%s", icons::Ok);
 						else if (test.status == "fail")
-							ImGui::TextColored(ToVec4(theme.Get(Token::Error)), ICON_FA_XMARK);
+							ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "%s", icons::Failed);
 						else
 							ImGui::TextColored(ToVec4(theme.Get(Token::Info)), "...");
 					}
@@ -1775,9 +1810,9 @@ namespace redsquirrel
 					ImGui::Text("%d", count);
 					ImGui::TableNextColumn();
 					if (count > 0)
-						ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  reached");
+						IconLabel(theme, icons::Ok, Token::Success, "reached");
 					else
-						ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_CIRCLE "  not reached");
+						IconLabel(theme, icons::Warning, Token::Warning, "not reached");
 				}
 				ImGui::EndTable();
 			}
@@ -1786,7 +1821,8 @@ namespace redsquirrel
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(14.0f));
 		if (ImGui::BeginChild("##coverageSide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
-			if (BeginSectionCard(theme, "##affected", "Tests affected by the branch", { HeaderChip{ std::to_string(affected.size()), affected.empty() ? ChipState::Neutral : ChipState::Info } }))
+			if (BeginSectionCard(theme, "##affected", "Tests affected by the branch", { HeaderChip{ std::to_string(affected.size()), affected.empty() ? ChipState::Neutral : ChipState::Info } },
+				icons::Branch))
 			{
 				ImGui::PushTextWrapPos(0.0f);   // the card's sentences use its whole width
 				if (changed.empty())
@@ -1816,11 +1852,12 @@ namespace redsquirrel
 			}
 			EndSectionCard();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-			if (BeginSectionCard(theme, "##untested", "Untested handlers", { HeaderChip{ std::to_string(untested.size()), untested.empty() ? ChipState::Ok : ChipState::Warn } }))
+			if (BeginSectionCard(theme, "##untested", "Untested handlers", { HeaderChip{ std::to_string(untested.size()), untested.empty() ? ChipState::Ok : ChipState::Warn } },
+				icons::Search))
 			{
 				ImGui::PushTextWrapPos(0.0f);
 				if (untested.empty())
-					EmptyState(theme, ICON_FA_CHECK, "Every verb of the table has a test.");
+					EmptyState(theme, icons::Ok, "Every verb of the table has a test.");
 				for (const IntegrationVerb* verb : untested)
 				{
 					ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_CIRCLE);
