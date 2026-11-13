@@ -422,13 +422,17 @@ namespace redsquirrel
 			const float inset = (std::min)(pad, (std::max)(theme.metrics.Scaled(4.0f), tileWidth * 0.08f));
 			const ImVec2 textMin(min.x + inset, min.y + inset * 0.8f);
 			const ImVec2 textMax(max.x - inset, max.y - inset * 0.8f);
-			const bool fitsName = tileWidth >= theme.metrics.Scaled(34.0f) && tileHeight >= line + inset * 1.6f;
+			// A tile smaller than its own name shows no text at all (cut-off stubs are noise): the tooltip has the name.
+			const int nameLines = tileHeight >= line * 3.0f + inset * 2.4f ? 2 : 1;
+			const float nameWidth = ImGui::CalcTextSize(name.c_str()).x * 1.1f;   // bold is a little wider
+			const bool nameFits = nameWidth <= (textMax.x - textMin.x) * (nameLines == 2 ? 1.8f : 1.0f);
+			const bool fitsName = nameFits && tileWidth >= theme.metrics.Scaled(34.0f) && tileHeight >= line + inset * 1.6f;
 			const bool fitsFacts = tileHeight >= line * 2.0f + inset * 2.4f;
 			if (fitsName)
 			{
 				FittedStyle nameStyle;
 				nameStyle.bold = true;
-				nameStyle.lines = tileHeight >= line * 3.0f + inset * 2.4f ? 2 : 1;
+				nameStyle.lines = nameLines;
 				nameStyle.tooltip = false;   // the tile's own tooltip says it all
 				DrawFittedText(drawList, textMin, ImVec2(textMax.x, fitsFacts ? textMax.y - line : textMax.y), name, ToU32(theme.Get(Token::Text)), nameStyle);
 			}
