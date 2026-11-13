@@ -327,10 +327,12 @@ namespace redsquirrel
 		{
 			arguments.push_back("/c");
 		}
+		arguments.push_back("/analyze");
 		arguments.push_back("/analyze:only");
 		arguments.push_back("/analyze:quiet");
 		arguments.push_back("/analyze:log:format:sarif");
-		arguments.push_back("/analyze:log:" + sarifFile);
+		arguments.push_back("/analyze:log");   // the file name is its own argument
+		arguments.push_back(sarifFile);
 		arguments.push_back("/analyze:ruleset");
 		arguments.push_back(ruleSetFile);
 		arguments.push_back("/analyze:rulesetdirectory");

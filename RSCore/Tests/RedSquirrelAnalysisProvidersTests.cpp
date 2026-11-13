@@ -57,7 +57,8 @@ TEST(AnalysisProvidersTests, MsvcArgumentsDropAndAppend)
 	}
 	EXPECT_EQ(std::count(arguments.begin(), arguments.end(), "/c"), 1);
 	EXPECT_TRUE(Has(arguments, "/analyze:only"));
-	EXPECT_TRUE(Has(arguments, "/analyze:log:s.sarif"));
+	EXPECT_TRUE(Has(arguments, "/analyze:log"));
+	EXPECT_TRUE(Has(arguments, "s.sarif"));
 	EXPECT_TRUE(Has(arguments, "bin/EspXEngine.dll"));
 	EXPECT_EQ(arguments.back(), "/analyze:external-");
 }
