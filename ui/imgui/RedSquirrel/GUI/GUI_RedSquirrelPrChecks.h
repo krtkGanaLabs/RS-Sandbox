@@ -123,13 +123,20 @@ namespace redsquirrel
 		};
 		ChecklistCache checklist;
 		// The last Tests › Static run of the branch, read from the Reports folder (nothing runs here); looked at again every few seconds.
+		// Read on a background thread (a folder scan and a JSON parse), never on the UI thread; the thread holds only this.
+		struct AnalyserRead
+		{
+			std::mutex mutex;
+			bool reading = false;
+			bool found = false;
+			std::string started;
+			std::vector<StaticFinding> all;   // the run's analyser findings
+		};
 		struct AnalyserCache
 		{
 			std::string branch;
 			double readAt = -100.0;
-			bool found = false;
-			std::string started;
-			std::vector<StaticFinding> all;   // the run's analyser findings
+			std::shared_ptr<AnalyserRead> read = std::make_shared<AnalyserRead>();
 		};
 		AnalyserCache analysers;
 		std::set<std::string> dirtyNotes;   // card ids whose typed note is not saved yet

@@ -767,25 +767,51 @@ namespace redsquirrel
 	void GUI_RedSquirrelPrChecks::DrawAnalysers(const RedSquirrelTheme& theme, const std::string& branch, const Json& report)
 	{
 		const double now = ImGui::GetTime();
-		if (analysers.branch != branch || now - analysers.readAt > 3.0)
+		if (analysers.branch != branch)
 		{
 			analysers.branch = branch;
+			analysers.read = std::make_shared<AnalyserRead>();   // a read still running for the old branch fills the old one
+			analysers.readAt = -100.0;
+		}
+		if (now - analysers.readAt > 3.0 && reportsFolder)
+		{
 			analysers.readAt = now;
-			analysers.found = false;
-			analysers.all.clear();
-			StaticRun last;
-			if (reportsFolder && LoadLastStaticRun(reportsFolder(), branch, last))
+			const std::shared_ptr<AnalyserRead> state = analysers.read;
+			bool start = false;
 			{
-				analysers.found = true;
-				analysers.started = last.started;
-				analysers.all = AnalyserFindings(last, {});
+				std::lock_guard<std::mutex> lock(state->mutex);
+				start = !state->reading;
+				state->reading = true;
 			}
+			if (start)
+			{
+				std::thread([state, folder = reportsFolder(), branch]
+				{
+					StaticRun last;
+					const bool found = LoadLastStaticRun(folder, branch, last);
+					std::vector<StaticFinding> all = found ? AnalyserFindings(last, {}) : std::vector<StaticFinding>();
+					std::lock_guard<std::mutex> lock(state->mutex);
+					state->found = found;
+					state->started = last.started;
+					state->all = std::move(all);
+					state->reading = false;
+				}).detach();
+			}
+		}
+		bool found = false;
+		std::string started;
+		std::vector<StaticFinding> all;
+		{
+			std::lock_guard<std::mutex> lock(analysers.read->mutex);
+			found = analysers.read->found;
+			started = analysers.read->started;
+			all = analysers.read->all;
 		}
 		std::set<std::string> prFiles;
 		for (const Json& file : report.value("files", Json::array()))
 			prFiles.insert(file.value("path", std::string()));
 		std::vector<const StaticFinding*> rows;
-		for (const StaticFinding& finding : analysers.all)
+		for (const StaticFinding& finding : all)
 			if (prFiles.count(finding.path) > 0)
 				rows.push_back(&finding);
 		std::stable_sort(rows.begin(), rows.end(), [](const StaticFinding* left, const StaticFinding* right)
@@ -802,7 +828,7 @@ namespace redsquirrel
 			else
 			{
 				LeadIcon(theme, icons::History, Token::TextMuted);
-				TextDisabledWrapped("From the Tests \xE2\x80\xBA Static run of %s", analysers.started.c_str());
+				TextDisabledWrapped("From the Tests \xE2\x80\xBA Static run of %s", started.c_str());
 			}
 			for (std::size_t index = 0; index < rows.size(); ++index)
 			{
