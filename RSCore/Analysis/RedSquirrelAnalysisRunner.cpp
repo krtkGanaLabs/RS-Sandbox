@@ -1,4 +1,5 @@
 #include "RedSquirrelAnalysisRunner.h"
+#include "RedSquirrelLog.h"
 
 #include <algorithm>
 #include <cctype>
@@ -147,6 +148,41 @@ namespace redsquirrel
 		// (often guessed ones): that is the file failing, not a bug in it. Plain compiler warnings are what every Visual
 		// Studio build shows already, so they are left out. MSVC: C1xxx-C3xxx errors, C4xxx warnings, C6xxx/C26xxx/C28xxx
 		// analysis; clang-tidy: clang-diagnostic-error, clang-diagnostic-<warning>.
+		std::string FirstLines(const std::string& text, int count)
+		{
+			std::string result;
+			std::size_t start = 0;
+			for (int line = 0; line < count && start < text.size(); )
+			{
+				std::size_t end = text.find('\n', start);
+				if (end == std::string::npos)
+					end = text.size();
+				std::string piece = text.substr(start, end - start);
+				while (!piece.empty() && (piece.back() == '\r' || piece.back() == ' '))
+					piece.pop_back();
+				if (!piece.empty())
+				{
+					result += (result.empty() ? "" : " | ") + piece;
+					++line;
+				}
+				start = end + 1;
+			}
+			return (result.size() > 400 ? result.substr(0, 400) + "..." : result);
+		}
+
+		std::string Shorten(const std::string& text, std::size_t most)
+		{
+			return (text.size() > most ? text.substr(0, most) + "..." : text);
+		}
+
+		std::string JoinArguments(const AnalysisJob& job)
+		{
+			std::string joined = job.program;
+			for (const std::string& argument : job.arguments)
+				joined += " " + argument;
+			return joined;
+		}
+
 		bool IsCompileError(const SarifFinding& finding)
 		{
 			const std::string& rule = finding.ruleId;
@@ -409,9 +445,16 @@ namespace redsquirrel
 						fs::remove(unit.job->outputFile, error);
 					}
 					const bool couldNotStart = (result.exitCode == -1 && result.output.empty() && !result.errors.empty());
-					if (result.timedOut || couldNotStart || (outputMissing && result.output.empty()))
+					// A tool that writes its report to a file and wrote none did not analyse the file, whatever it printed
+					// (cl prints "Command line error D8021" to stdout): that is a failure with its first words, never "0 findings".
+					if (result.timedOut || couldNotStart || outputMissing)
 					{
 						unit.failed = true;
+						const std::string said = FirstLines(result.output + (result.output.empty() ? "" : "\n") + result.errors, 3);
+						unit.skipWhy = result.timedOut ? std::string("timed out") : couldNotStart ? ("could not start: " + said)
+							: ("wrote no report" + (said.empty() ? std::string() : ": " + said));
+						Log(LogLevel::Info, "Analysis: " + provider.Id() + " " + unit.file + " failed (" + unit.skipWhy + "); exit " +
+							std::to_string(result.exitCode) + "; command: " + Shorten(JoinArguments(*unit.job), 900));
 					}
 					else
 					{

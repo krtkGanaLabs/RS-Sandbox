@@ -22,3 +22,7 @@ expect text "C6011"
 expect text "NullDereference"
 screenshot "01-tools"
 screenshot "02-findings"
+# Why files were skipped or failed (a tool that wrote no report says what it printed).
+click "Skipped"
+wait 1
+screenshot "03-skipped"
