@@ -15,6 +15,7 @@
 #include "RedSquirrelFocus.h"
 #include "RedSquirrelGitPlace.h"
 #include "RedSquirrelPrCheck.h"
+#include "RedSquirrelRuleCitation.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelTheme.h"
 #include "nlohmann/json.hpp"
@@ -97,6 +98,7 @@ namespace redsquirrel
 			std::string id;
 			std::string title;
 			std::string severity;
+			RuleCitation citation;   // the rule's source, as Tests > Static shows it
 			bool failed = false;
 			std::vector<std::string> messages;   // what it found (the first few)
 		};

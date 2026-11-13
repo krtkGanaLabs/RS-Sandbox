@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelGitPlace.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelCitation.h"
 
 #include <algorithm>
 #include <chrono>
@@ -339,6 +340,7 @@ namespace redsquirrel
 					row.id = id;
 					row.title = rule->title.empty() ? id : rule->title;
 					row.severity = rule->severity;
+					row.citation = rule->citation;
 					for (const StaticFinding& finding : findings)
 						if (finding.check == id)
 						{
@@ -510,6 +512,8 @@ namespace redsquirrel
 				ImGui::Indent(theme.metrics.Scaled(20.0f));
 				for (const std::string& message : row.messages)
 					TextDisabledWrapped("%s", message.c_str());
+				if (!row.citation.Empty())
+					CitationLink(theme, row.citation, "rule");
 				ImGui::Unindent(theme.metrics.Scaled(20.0f));
 				ImGui::PopID();
 			}
