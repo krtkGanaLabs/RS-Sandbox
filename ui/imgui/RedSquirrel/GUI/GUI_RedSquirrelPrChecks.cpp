@@ -15,6 +15,7 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelBaseline.h"
@@ -29,6 +30,15 @@
 
 namespace redsquirrel
 {
+	// A small icon in a tone drawn as its own text; the paragraph that follows stays on its line.
+	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+		ImGui::TextUnformatted(icon);
+		ImGui::PopStyleColor();
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+	}
+
 	namespace
 	{
 		using Json = nlohmann::json;
@@ -499,7 +509,7 @@ namespace redsquirrel
 
 		// The bar: run, the level, the scope, then what the person did (undo, redo, reset hidden) and the copy.
 		BeginSectionCard(theme, "##prChecksBar", "Static checks",
-			{ state.ran ? HeaderChip{ "Ran " + state.when, ChipState::Ok } : HeaderChip{ "Not run yet", ChipState::Neutral } });
+			{ state.ran ? HeaderChip{ "Ran " + state.when, ChipState::Ok, icons::Ok } : HeaderChip{ "Not run yet", ChipState::Neutral } }, icons::Checks);
 		if (busy && runningFor == branch)
 			TextDisabledWrapped(ICON_FA_SPINNER "  Running the checks on the changed files...");
 		else
@@ -531,7 +541,7 @@ namespace redsquirrel
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		if (!state.ran)
 		{
-			EmptyState(theme, ICON_FA_LIST_CHECK, "Run checks reads the changed files of this branch from the working copy and keeps the findings on the lines the branch "
+			EmptyState(theme, icons::Checks, "Run checks reads the changed files of this branch from the working copy and keeps the findings on the lines the branch "
 				"changed. Hide what you do not want to see, Accept what you will fix; the copy for Copilot or Claude takes what is left.");
 			return;
 		}
@@ -573,8 +583,8 @@ namespace redsquirrel
 		}
 
 		BeginSectionCard(theme, "##prChecksFindings", onlyChanged ? ("Findings on the lines " + branch + " changed").c_str() : ("Findings in the files " + branch + " changed").c_str(),
-			{ HeaderChip{ std::to_string(rows.size()) + " to look at", rows.empty() ? ChipState::Ok : ChipState::Warn },
-			  HeaderChip{ std::to_string(errors) + " error", errors > 0 ? ChipState::Bad : ChipState::Neutral } });
+			{ HeaderChip{ std::to_string(rows.size()) + " to look at", rows.empty() ? ChipState::Ok : ChipState::Warn, rows.empty() ? icons::Ok : icons::Warning },
+			  HeaderChip{ std::to_string(errors) + " error", errors > 0 ? ChipState::Bad : ChipState::Neutral, icons::Bug } }, icons::Bug);
 		ImGui::BeginDisabled(state.undo.empty());
 		if (SecondaryButton(theme, ICON_FA_ROTATE_LEFT "  Undo"))
 			Perform("undo", {}, branch, report);
@@ -612,6 +622,7 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				ImGui::SetTooltip("The accepted findings (or all left when none is accepted) as Markdown, between the header and footer prompts of My PRs.");
 		}
+		LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextDisabledWrapped("%d to look at · %d error · %d warning · %d note · %d accepted · %d hidden · %d files, %d changed lines · run %s%s", static_cast<int>(rows.size()),
 			errors, warnings, notes, accepted, hiddenHere, state.files, state.changedLines, state.when.c_str(),
 			onlyChanged && older > 0 ? (" · " + std::to_string(older) + " older findings in these files not shown").c_str() : "");
@@ -623,7 +634,7 @@ namespace redsquirrel
 			DrawHygiene(theme, state, branch);
 		if (rows.empty())
 		{
-			EmptyState(theme, ICON_FA_CHECK, state.found.empty() ? "Nothing found in the changed files." : onlyChanged ? "Nothing new on the changed lines at this level."
+			EmptyState(theme, icons::Ok, state.found.empty() ? "Nothing found in the changed files." : onlyChanged ? "Nothing new on the changed lines at this level."
 				: "Nothing left at this level.");
 			return;
 		}
@@ -661,6 +672,8 @@ namespace redsquirrel
 				Donut(theme, static_cast<float>(list.size()) / static_cast<float>(rows.size()), Tone(check->severity));
 				ImGui::SameLine();
 				ImGui::BeginGroup();
+				SeverityMark(theme, check->severity.c_str());
+				ImGui::SameLine();
 				ImGui::TextUnformatted((check->name + " · " + std::to_string(list.size())).c_str());
 				ImGui::SameLine();
 				ImGui::TextColored(ToVec4(theme.Get(Tone(check->severity))), "L%d · %s", check->level, check->severity.c_str());
@@ -689,7 +702,10 @@ namespace redsquirrel
 					const bool isAccepted = state.marks.accepted.count(found.key) != 0;
 					ImGui::PushID(found.key.c_str());
 					ImGui::AlignTextToFramePadding();
-					ImGui::TextColored(ToVec4(theme.Get(isAccepted ? Token::Success : Tone(check->severity))), isAccepted ? ICON_FA_CIRCLE_CHECK : ICON_FA_CIRCLE);
+					if (isAccepted)
+						ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "%s", icons::Ok);
+					else
+						SeverityMark(theme, check->severity.c_str());
 					ImGui::SameLine();
 					const std::string where = found.finding.path + ":" + std::to_string(found.finding.line);
 					if (ChipButton(theme, where.c_str()) && openFile)
@@ -751,18 +767,19 @@ namespace redsquirrel
 			hygieneErrors += FindingSeverity(finding) == "error" ? 1 : 0;
 		const std::string hygieneWord = hygieneErrors > 0 ? std::to_string(hygieneErrors) + (hygieneErrors == 1 ? " error" : " errors") : state.hygiene.empty() ? "all fine" : "to look at";
 		if (BeginSectionCard(theme, "##prHygieneCard", ("PR hygiene \xC2\xB7 " + std::to_string(state.hygiene.size())).c_str(),
-			{ HeaderChip{ hygieneWord, hygieneErrors > 0 ? ChipState::Bad : state.hygiene.empty() ? ChipState::Ok : ChipState::Warn } }))
+			{ HeaderChip{ hygieneWord, hygieneErrors > 0 ? ChipState::Bad : state.hygiene.empty() ? ChipState::Ok : ChipState::Warn } }, icons::Guard))
 		{
+			LeadIcon(theme, icons::Tip, Token::Info);
 			TextDisabledWrapped("The team's pull request rules on the commits of %s: subjects, work item, description, tests, branch name, diff content.",
 				branch.c_str());
 			if (state.hygiene.empty())
-				EmptyState(theme, ICON_FA_CHECK, "Nothing found: the commits follow the pull request rules.");
+				EmptyState(theme, icons::Ok, "Nothing found: the commits follow the pull request rules.");
 			for (std::size_t index = 0; index < state.hygiene.size(); ++index)
 			{
 				const StaticFinding& finding = state.hygiene[index];
 				ImGui::PushID(static_cast<int>(index));
 				ImGui::AlignTextToFramePadding();
-				ImGui::TextColored(ToVec4(theme.Get(Tone(FindingSeverity(finding)))), ICON_FA_CIRCLE);
+				SeverityMark(theme, FindingSeverity(finding).c_str());
 				ImGui::SameLine();
 				if (!finding.path.empty())
 				{
@@ -915,6 +932,7 @@ namespace redsquirrel
 		const std::vector<GuidelineCard>& cards = checklist.cards;
 		if (cards.empty())
 		{
+			LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextDisabledWrapped("No team guidelines yet \xE2\x80\x94 add .redsquirrel/rules.json");
 			const std::string doc = "docs/rules/Guidelines.md";
 			std::error_code error;

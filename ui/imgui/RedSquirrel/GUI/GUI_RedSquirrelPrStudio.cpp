@@ -9,6 +9,7 @@
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelGuidelines.h"
@@ -20,6 +21,15 @@
 
 namespace redsquirrel
 {
+	// A small icon in a tone drawn as its own text; the paragraph that follows stays on its line.
+	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+		ImGui::TextUnformatted(icon);
+		ImGui::PopStyleColor();
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+	}
+
 	namespace
 	{
 		constexpr int kWindowTokens = 32000;   // the meter's full bar: a comfortable prompt for the models in use
@@ -253,7 +263,7 @@ namespace redsquirrel
 		BeginCardColumns(theme, "##packetTop");
 		NextCardCell();
 		const bool flowCard = BeginSectionCard(theme, "##packetFlow", "Packet flow",
-			{ HeaderChip{ depth == 1 ? "Full depth" : "Small depth", ChipState::Info } });
+			{ HeaderChip{ depth == 1 ? "Full depth" : "Small depth", ChipState::Info } }, icons::Parts);
 		if (flowCard)
 		{
 			DrawFlowPicker(theme);
@@ -281,12 +291,21 @@ namespace redsquirrel
 		if (waiting)
 			EmptyState(theme, ICON_FA_SPINNER, "Gathering context: the diff, both sides of each changed function, callers, callees...");
 		if (waiting && std::chrono::steady_clock::now() - waitingSince > std::chrono::seconds(30))
+		{
+			LeadIcon(theme, icons::Warning, Token::Warning);
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "This is a big change and takes longer; the page stays usable and shows what was read if the time runs out.");
+		}
 		if (!error.empty())
+		{
+			LeadIcon(theme, icons::Failed, Token::Warning);
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
+		}
 		if (packet.is_object() && packet.value("partial", false))
+		{
+			LeadIcon(theme, icons::Warning, Token::Warning);
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Partial context: %d of %d changed files were read in the time allowed.",
 				packet.value("filesRead", 0), packet.value("filesTotal", 0));
+		}
 		if (!packet.is_object())
 			return;
 		DrawCards(theme);
@@ -316,6 +335,7 @@ namespace redsquirrel
 		if (tags.empty())
 		{
 			ImGui::AlignTextToFramePadding();
+			LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextDisabledWrapped("no guideline cards yet: the Guidelines card has the pinned page alone (.redsquirrel/rules.json, docs/rules/Guidelines.md)");
 			return;
 		}
@@ -499,7 +519,7 @@ namespace redsquirrel
 			switchedOn += cardOn[entry.value("id", std::string())] ? 1 : 0;
 		// One tidy list: switch and title at the left, the token count in a fixed column, Show/Hide at the right edge.
 		if (BeginSectionCard(theme, "##packetCards", "Cards",
-			{ HeaderChip{ std::to_string(switchedOn) + " of " + std::to_string(cards.size()) + " on", ChipState::Info } }))
+			{ HeaderChip{ std::to_string(switchedOn) + " of " + std::to_string(cards.size()) + " on", ChipState::Info } }, icons::Rules))
 		{
 			const float buttonWidth = ImGui::CalcTextSize("Show").x + theme.metrics.Scaled(24.0f);
 			bool first = true;
@@ -556,18 +576,20 @@ namespace redsquirrel
 		const int cut = static_cast<int>(packet.value("notIncluded", Json::array()).size());
 		const int items = static_cast<int>(packet.value("contents", Json::array()).size());
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextDisabledWrapped("Gather Context: %d items with path:line, %d left out for the token budget, %d name-only hits.", items, cut,
 			static_cast<int>(packet.value("nameOnly", Json::array()).size()));
 	}
 
 	void GUI_RedSquirrelPrStudio::DrawDeliver(const RedSquirrelTheme& theme, const std::string& branch, int prId)
 	{
-		if (BeginSectionCard(theme, "##deliver", "Deliver", { HeaderChip{ "about " + Grouped(TokensNow()) + " tokens", ChipState::Info } }))
+		if (BeginSectionCard(theme, "##deliver", "Deliver", { HeaderChip{ "about " + Grouped(TokensNow()) + " tokens", ChipState::Info } }, icons::Run))
 		{
 			const int tokens = TokensNow();
 			ThinProgress(theme, static_cast<float>(tokens) / static_cast<float>(kWindowTokens),
 				("about " + Grouped(tokens) + " tokens of " + Grouped(kWindowTokens)).c_str());
 			ImGui::Spacing();
+			LeadIcon(theme, icons::Tip, Token::Info);
 			TextDisabledWrapped("All four carry the same text: the cards that are switched on, between the prompts.");
 			if (SecondaryButton(theme, ICON_FA_PLUG "  MCP"))
 				DeliverNow("mcp");
@@ -589,6 +611,7 @@ namespace redsquirrel
 				const Json args = { { "branch", branch }, { "flow", edit.name }, { "depth", depth == 1 ? "full" : "small" } };
 				const std::string call = "pr_context " + args.dump();
 				ImGui::Spacing();
+				LeadIcon(theme, icons::Tip, Token::Info);
 				TextDisabledWrapped("Ask your agent (Copilot agent mode, Claude) to call this tool of the RedSquirrel MCP server:");
 				ImGui::TextUnformatted("Tool: pr_context");
 				ImGui::TextUnformatted(("Args: " + args.dump()).c_str());
@@ -597,10 +620,14 @@ namespace redsquirrel
 					ImGui::SetClipboardText(call.c_str());
 					notice = "Copied the tool call.";
 				}
+				LeadIcon(theme, icons::Note, Token::TextMuted);
 				TextDisabledWrapped("It returns this packet with the prompts of the flow as saved in .redsquirrel/flows/pr (the card switches here are not sent).");
 			}
 			if (!notice.empty() && notice.rfind("Saved", 0) != 0 && notice.rfind("Imported", 0) != 0 && notice.rfind("Not a", 0) != 0)
+			{
+				LeadIcon(theme, icons::Note, Token::TextMuted);
 				TextDisabledWrapped("%s", notice.c_str());
+			}
 		}
 		EndSectionCard();
 	}

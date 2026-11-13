@@ -10,6 +10,7 @@
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelNotes.h"
@@ -19,6 +20,15 @@
 
 namespace redsquirrel
 {
+	// A small icon in a tone drawn as its own text; the paragraph that follows stays on its line.
+	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+		ImGui::TextUnformatted(icon);
+		ImGui::PopStyleColor();
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+	}
+
 	namespace
 	{
 		std::string Counts(int ahead, int behind)
@@ -394,6 +404,7 @@ namespace redsquirrel
 				advanced = false;
 			ImGui::Spacing();
 			TitleText(theme, "Advanced");
+			LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextDisabledWrapped("Git, for the PR panel. Also in Settings › Mode & Git.");
 			ImGui::Spacing();
 			DrawGitSettings(theme, git);
@@ -401,6 +412,7 @@ namespace redsquirrel
 		else
 		{
 			TitleText(theme, "Set up RedSquirrel");
+			LeadIcon(theme, icons::Tip, Token::Info);
 			TextDisabledWrapped("Only what this PC needs to start.");
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 

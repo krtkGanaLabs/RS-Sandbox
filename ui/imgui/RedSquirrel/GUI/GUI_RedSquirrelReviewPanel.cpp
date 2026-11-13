@@ -16,6 +16,7 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #ifdef REDSQUIRREL_DEMO_DATA
@@ -32,6 +33,15 @@
 
 namespace redsquirrel
 {
+	// A small icon in a tone drawn as its own text; the paragraph that follows stays on its line.
+	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+		ImGui::TextUnformatted(icon);
+		ImGui::PopStyleColor();
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+	}
+
 	namespace
 	{
 		std::string Now()
@@ -738,7 +748,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawSide(const RedSquirrelTheme& theme)
 	{
-		if (BeginSectionCard(theme, "##branches", "Branches"))
+		if (BeginSectionCard(theme, "##branches", "Branches", {}, icons::Branch))
 		{
 			const std::string picked = DrawBranchCard(theme, bridge.Git(), true);
 			if (!picked.empty())
@@ -755,9 +765,9 @@ namespace redsquirrel
 		});
 		if (ImGui::GetCursorPosY() == before)
 		{   // no copy yet: say where they come from, and offer the recorded demo
-			if (BeginSectionCard(theme, "##prLanesEmpty", "Pull requests", { HeaderChip{ "Not synced", ChipState::Neutral } }))
+			if (BeginSectionCard(theme, "##prLanesEmpty", "Pull requests", { HeaderChip{ "Not synced", ChipState::Neutral, icons::Sync } }, icons::PullRequest))
 			{
-				EmptyState(theme, ICON_FA_CODE_PULL_REQUEST, GUI_RedSquirrelAdoViews::DemoAvailable() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
+				EmptyState(theme, icons::PullRequest, GUI_RedSquirrelAdoViews::DemoAvailable() ? "Azure DevOps pull requests show here after a Refresh. To see how it works:"
 					: "Azure DevOps pull requests show here once Azure DevOps is connected and synced (Git › Overview › Connections).");
 				if (GUI_RedSquirrelAdoViews::DemoAvailable() && SecondaryButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 					ShowAdoDemo(false);
@@ -767,9 +777,13 @@ namespace redsquirrel
 			EndSectionCard();
 		}
 		ImGui::Spacing();
+		LeadIcon(theme, icons::Checks, Token::Accent);
 		TextDisabledWrapped("Reviews");
 		if (reviews.empty() && building.empty())
+		{
+			LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextDisabledWrapped("None yet this session.");
+		}
 		for (const auto& [branch, data] : reviews)
 		{
 			ImGui::PushID(branch.c_str());
@@ -835,7 +849,7 @@ namespace redsquirrel
 				followed = chosen.path + "#" + chosen.name;
 				followShown(chosen.path, chosen.name);
 			}
-			if (BeginSectionCard(theme, "##wideDiff", "Change of the chosen function"))
+			if (BeginSectionCard(theme, "##wideDiff", "Change of the chosen function", {}, icons::Compare))
 			{
 				PushCodeFont(codeFont);
 				ImGui::TextUnformatted(chosen.name.c_str());
@@ -878,10 +892,10 @@ namespace redsquirrel
 		{
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftWidth - theme.metrics.Scaled(16.0f));
 			const Json checks = report.value("checks", Json::array());
-			if (BeginSectionCard(theme, "##checks", "To look at", { HeaderChip{ "found by checks, not by a model", ChipState::Neutral } }))
+			if (BeginSectionCard(theme, "##checks", "To look at", { HeaderChip{ "found by checks, not by a model", ChipState::Neutral } }, icons::Checks))
 			{
 				if (checks.empty())
-					EmptyState(theme, ICON_FA_CHECK, "Nothing the checks know of.");
+					EmptyState(theme, icons::Ok, "Nothing the checks know of.");
 				for (const Json& check : checks)
 				{
 					const std::string tone = check.value("tone", std::string());
@@ -895,7 +909,7 @@ namespace redsquirrel
 			EndSectionCard();
 			ImGui::Spacing();
 			const Json commits = report.value("commits", Json::array());
-			if (!commits.empty() && BeginSectionCard(theme, "##commits", "Commits", { HeaderChip{ std::to_string(commits.size()), ChipState::Info } }))
+			if (!commits.empty() && BeginSectionCard(theme, "##commits", "Commits", { HeaderChip{ std::to_string(commits.size()), ChipState::Info } }, icons::Commit))
 			{
 				for (const Json& subject : commits)
 					TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", subject.get<std::string>().c_str());
@@ -903,10 +917,10 @@ namespace redsquirrel
 			if (!commits.empty())
 				EndSectionCard();
 			ImGui::Spacing();
-			if (BeginSectionCard(theme, "##functions", "Changed functions", { HeaderChip{ std::to_string(functions.size()), ChipState::Info } }))
+			if (BeginSectionCard(theme, "##functions", "Changed functions", { HeaderChip{ std::to_string(functions.size()), ChipState::Info } }, icons::Parts))
 			{
 				if (functions.empty())
-					EmptyState(theme, ICON_FA_CODE, "No indexed function is touched (other files only, or the index is behind).");
+					EmptyState(theme, icons::Parts, "No indexed function is touched (other files only, or the index is behind).");
 				for (int index = 0; index < static_cast<int>(functions.size()); ++index)
 				{
 					const Changed& function = functions[static_cast<std::size_t>(index)];
@@ -941,10 +955,10 @@ namespace redsquirrel
 				DrawWindowsCheck(theme, report.at("windowsCheck"));
 				ImGui::Spacing();
 			}
-			if (BeginSectionCard(theme, "##reaches", "From the Atlas: who this reaches"))
+			if (BeginSectionCard(theme, "##reaches", "From the Atlas: who this reaches", {}, icons::Search))
 			{
 				if (function.callers == nullptr || function.callers->empty())
-					EmptyState(theme, ICON_FA_CODE_BRANCH, "No callers outside the change in the index.");
+					EmptyState(theme, icons::Branch, "No callers outside the change in the index.");
 				else
 					for (const Json& caller : *function.callers)
 					{
@@ -958,6 +972,7 @@ namespace redsquirrel
 							stale ? " · still the old signature?" : "");
 						ImGui::PopID();
 					}
+				LeadIcon(theme, icons::Note, Token::TextMuted);
 				TextDisabledWrapped("Callers from the index, outside the change.");
 			}
 			EndSectionCard();
@@ -1022,6 +1037,7 @@ namespace redsquirrel
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 			ImGui::TextUnformatted("No agent page for this branch yet.");
+			LeadIcon(theme, icons::Tip, Token::Info);
 			TextDisabledWrapped("1. Copy for agent (with \"Ask for an Atlas page back\" on) and paste it into Copilot, Claude or any agent.");
 			TextDisabledWrapped("2. Copy the page it answers with, then Import page. It is kept as a note and opens here and in the Atlas.");
 			ImGui::Spacing();
@@ -1086,7 +1102,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelReviewPanel::DrawNoteBox(const RedSquirrelTheme& theme, const char* title, const std::string& key, const char* hint)
 	{
 		LoadNotes();
-		if (BeginSectionCard(theme, ("##note" + key).c_str(), title))
+		if (BeginSectionCard(theme, ("##note" + key).c_str(), title, {}, icons::Note))
 		{
 			std::string& text = reviewNotes[key];
 			char buffer[4096];
@@ -1100,6 +1116,7 @@ namespace redsquirrel
 			ImGui::PopStyleColor();
 			if (text.empty())
 			{
+				LeadIcon(theme, icons::Tip, Token::Info);
 				ImGui::PushTextWrapPos(0.0f);
 				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
 				ImGui::TextWrapped("%s", hint);

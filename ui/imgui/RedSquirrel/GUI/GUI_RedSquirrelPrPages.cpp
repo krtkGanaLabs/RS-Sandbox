@@ -15,6 +15,7 @@
 #include "RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelFocus.h"
@@ -28,6 +29,23 @@
 
 namespace redsquirrel
 {
+	// A small icon in a tone drawn as its own text, then the cursor stays on the line for the label that follows.
+	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+		ImGui::TextUnformatted(icon);
+		ImGui::PopStyleColor();
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+	}
+
+	// A muted one-line note (empty list, reading...) with its icon.
+	static void MutedNote(const RedSquirrelTheme& theme, const char* icon, const char* text)
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+		IconLabel(theme, icon, Token::TextMuted, text);
+		ImGui::PopStyleColor();
+	}
+
 	namespace
 	{
 		std::string LocalTime(const char* format)
@@ -96,7 +114,7 @@ namespace redsquirrel
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 
-		struct Tile { int value; const char* label; std::string note; Token tone; int view; };
+		struct Tile { int value; const char* label; const char* icon; std::string note; Token tone; int view; };
 		std::string mineNote;
 		if (!mine.empty())
 			mineNote = "!" + std::to_string(mine.front()->pullRequest) + " \xC2\xB7 " + mine.front()->title;
@@ -104,10 +122,10 @@ namespace redsquirrel
 		if (!ready.empty())
 			readyNote = ready.front()->name + (ready.front()->ahead > 0 ? " \xC2\xB7 " + std::to_string(ready.front()->ahead) + " commits ahead" : std::string());
 		const Tile tiles[] = {
-			{ static_cast<int>(toReview.size()), "Waiting for your review", toReview.empty() ? std::string("nothing waits") : std::string(), toReview.empty() ? Token::TextMuted : Token::Accent, 2 },
-			{ static_cast<int>(mine.size()), "Yours, open", mineNote, Token::Text, 1 },
-			{ static_cast<int>(ready.size()), "Branches ready to become a PR", readyNote, Token::Text, 0 },
-			{ static_cast<int>(reviews.size()), "Reviews built", reviews.empty() ? std::string("none this session") : std::string(), Token::Info, 2 },
+			{ static_cast<int>(toReview.size()), "Waiting for your review", icons::ToReview, toReview.empty() ? std::string("nothing waits") : std::string(), toReview.empty() ? Token::TextMuted : Token::Accent, 2 },
+			{ static_cast<int>(mine.size()), "Yours, open", icons::PullRequest, mineNote, Token::Text, 1 },
+			{ static_cast<int>(ready.size()), "Branches ready to become a PR", icons::Branch, readyNote, Token::Text, 0 },
+			{ static_cast<int>(reviews.size()), "Reviews built", icons::Checks, reviews.empty() ? std::string("none this session") : std::string(), Token::Info, 2 },
 		};
 		const float gap = theme.metrics.Space(3);
 		const float tileWidth = (std::max)(1.0f, (width - gap * 3.0f) / 4.0f);
@@ -132,7 +150,9 @@ namespace redsquirrel
 			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(hovered ? Token::Surface2 : Token::Surface1)), rounding);
 			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), rounding);
 			const float right = at.x + tileWidth - pad;
-			DrawFittedText(list, ImVec2(at.x + pad, at.y + pad), ImVec2(right, at.y + pad + ImGui::GetTextLineHeight()), tile.label, ToU32(theme.Get(Token::TextSecondary)));
+			const float iconWidth = ImGui::CalcTextSize(tile.icon).x + theme.metrics.Space(2);
+			list->AddText(ImVec2(at.x + pad, at.y + pad), ToU32(theme.Get(Token::Accent)), tile.icon);
+			DrawFittedText(list, ImVec2(at.x + pad + iconWidth, at.y + pad), ImVec2(right, at.y + pad + ImGui::GetTextLineHeight()), tile.label, ToU32(theme.Get(Token::TextSecondary)));
 			const std::string number = std::to_string(tile.value);
 			const ImVec2 numberAt(at.x + pad, at.y + pad + ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f));
 			FittedStyle numberStyle;
@@ -158,13 +178,17 @@ namespace redsquirrel
 		const auto prRow = [&](const std::string& label, const std::string& branch, int pullRequest, const char* chip, ChipState chipState, int commits)
 		{
 			ImGui::PushID((branch + "#" + std::to_string(pullRequest)).c_str());
+			LeadIcon(theme, pullRequest > 0 ? icons::PullRequest : icons::Branch, Token::TextMuted);
 			if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
 			{
 				OpenMine(branch, pullRequest);
 				prView = 1;
 			}
 			ImGui::SameLine();
-			StateChip(theme, chip, chipState);
+			const std::string chipText = chip;
+			const char* chipIcon = chipText == "checked out" ? icons::Ok : chipText == "PR active" ? icons::PullRequest
+				: chipText == "to review" ? icons::ToReview : icons::Local;
+			StateChip(theme, chip, chipState, chipIcon);
 			if (commits > 0)
 			{
 				ImGui::SameLine();
@@ -174,7 +198,7 @@ namespace redsquirrel
 		};
 		const auto needsConnection = [&]()
 		{
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Needs the Azure DevOps connection");
+			MutedNote(theme, icons::Connection, "Needs the Azure DevOps connection");
 			if (GUI_RedSquirrelAdoViews::DemoAvailable() && SecondaryButton(theme, ICON_FA_CIRCLE_INFO "  Try with recorded data"))
 			{
 				ShowAdoDemo(false);
@@ -190,8 +214,9 @@ namespace redsquirrel
 		};
 
 		if (BeginSectionCard(theme, "##homePullRequests", "Pull requests",
-			{ HeaderChip{ std::to_string(mine.size() + toReview.size()) + " open", mine.empty() && toReview.empty() ? ChipState::Neutral : ChipState::Info } }))
+			{ HeaderChip{ std::to_string(mine.size() + toReview.size()) + " open", mine.empty() && toReview.empty() ? ChipState::Neutral : ChipState::Info } }, icons::PullRequest))
 		{
+			LeadIcon(theme, icons::Me, Token::TextMuted);
 			SectionLabel(theme, "Mine");
 			std::set<std::string> listed;
 			for (const SessionSeed* seed : mine)
@@ -239,22 +264,24 @@ namespace redsquirrel
 					listed.insert(row.first);
 				}
 			if (!anyMine)
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), ownReady ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
+				MutedNote(theme, ownReady ? icons::Branch : icons::Running, ownReady ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
 
 			GroupSeparator(theme);
+			LeadIcon(theme, icons::Me, Token::TextMuted);
 			SectionLabel(theme, "Assigned to me");
 			if (seeds.empty())
 				needsConnection();
 			else if (toReview.empty())
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Nothing waits for your review.");
+				MutedNote(theme, icons::ToReview, "Nothing waits for your review.");
 			for (const SessionSeed* seed : toReview)
 				prRow("!" + std::to_string(seed->pullRequest) + " " + seed->title, seed->branch, seed->pullRequest, "to review", ChipState::Info, commitsOf(seed->branch));
 
 			GroupSeparator(theme);
+			LeadIcon(theme, icons::Team, Token::TextMuted);
 			SectionLabel(theme, "Others");
 			int others = 0;
 			if (seeds.empty())
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Needs the Azure DevOps connection");
+				MutedNote(theme, icons::Connection, "Needs the Azure DevOps connection");
 			for (const SessionSeed& seed : seeds)
 				if (!seed.mine && !seed.reviewer)
 				{
@@ -262,7 +289,7 @@ namespace redsquirrel
 					++others;
 				}
 			if (!seeds.empty() && others == 0)
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "No other open pull requests.");
+				MutedNote(theme, icons::PullRequest, "No other open pull requests.");
 		}
 		EndSectionCard();
 		ImGui::EndChild();
@@ -291,6 +318,7 @@ namespace redsquirrel
 		}
 		if (focus.commits.empty())
 		{
+			LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextDisabledWrapped("No commits of its own on this branch yet (compared with %s @ %s).", focus.base.c_str(), focus.baseSha.c_str());
 			return;
 		}
@@ -298,7 +326,10 @@ namespace redsquirrel
 		const int shownCount = (std::min)(total, 2);   // the page below keeps its room: the newest two, the rest on the Review page
 		TextDisabledWrapped("%d commits of its own (compared with %s @ %s)%s", total, focus.base.c_str(), focus.baseSha.c_str(), total > shownCount ? ", newest first" : "");
 		for (int index = 0; index < shownCount; ++index)
+		{
+			LeadIcon(theme, icons::Commit, Token::TextMuted);
 			ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%s  %s", focus.commits[static_cast<std::size_t>(index)].sha.c_str(), focus.commits[static_cast<std::size_t>(index)].subject.c_str());
+		}
 	}
 
 	bool GUI_RedSquirrelReviewPanel::PollOwnCommits(const GitSnapshot& snapshot, std::vector<std::pair<std::string, int>>& rows)
@@ -369,6 +400,7 @@ namespace redsquirrel
 		const auto drawRow = [&](const std::string& name, int commits, bool checkedOut)
 		{
 			ImGui::PushID(name.c_str());
+			LeadIcon(theme, icons::Branch, Token::TextMuted);
 			if (ImGui::Selectable(name.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
 				OpenMine(name);
 			if (checkedOut)
@@ -451,7 +483,7 @@ namespace redsquirrel
 		}
 
 		// Overview: what the change is for and how big it is.
-		if (BeginSectionCard(theme, "##prOverview", "Overview"))
+		if (BeginSectionCard(theme, "##prOverview", "Overview", {}, icons::Note))
 		{
 			if (!focusReady)
 				TextDisabledWrapped(ICON_FA_SPINNER "  Reading %s...", branch.c_str());
@@ -470,23 +502,29 @@ namespace redsquirrel
 				{
 					ImGui::TextColored(ToVec4(theme.Get(Token::Info)), "!%d  %s", pullRequest.id, pullRequest.title.c_str());
 					if (!pullRequest.description.empty())
+					{
+						LeadIcon(theme, icons::Note, Token::TextMuted);
 						TextDisabledWrapped("%s", pullRequest.description.c_str());
+					}
 				}
 				if (focus.commits.empty())
+				{
+					LeadIcon(theme, icons::Note, Token::TextMuted);
 					TextDisabledWrapped("No commits of its own on this branch yet (compared with %s @ %s).", focus.base.c_str(), focus.baseSha.c_str());
+				}
 			}
 		}
 		EndSectionCard();
 
 		// Files touched: one card per file; a click opens its side-by-side diff below it, a second click closes it.
-		if (BeginSectionCard(theme, "##prFiles", "Files touched"))
+		if (BeginSectionCard(theme, "##prFiles", "Files touched", {}, icons::File))
 		{
 			if (found == reviews.end())
 			{
 				if (building == branch)
 					EmptyState(theme, ICON_FA_SPINNER, "Building the packet: diff, both sides, callers...");
 				else if (focusReady && focus.commits.empty())
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "No files: nothing changed yet.");
+					MutedNote(theme, icons::File, "No files: nothing changed yet.");
 				else if (PrimaryButton(theme, ICON_FA_BOX_OPEN "  Build my packet"))
 					Review(branch);
 			}
@@ -498,6 +536,7 @@ namespace redsquirrel
 					const std::string path = file.value("path", std::string());
 					const bool open = openDiffFile == path;
 					ImGui::PushID(path.c_str());
+					LeadIcon(theme, icons::File, Token::TextMuted);
 					if (ImGui::Selectable(path.c_str(), open, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
 						openDiffFile = open ? std::string() : path;
 					ImGui::SameLine();
@@ -511,18 +550,21 @@ namespace redsquirrel
 					ImGui::PopID();
 				}
 				if (files.empty())
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "No files changed.");
+					MutedNote(theme, icons::File, "No files changed.");
 			}
 		}
 		EndSectionCard();
 
-		if (BeginSectionCard(theme, "##prCommits", "Commits", { HeaderChip{ std::to_string(focusReady ? focus.commits.size() : 0) + " commits", ChipState::Neutral } }))
+		if (BeginSectionCard(theme, "##prCommits", "Commits", { HeaderChip{ std::to_string(focusReady ? focus.commits.size() : 0) + " commits", ChipState::Neutral } }, icons::Commit))
 		{
 			if (!focusReady || focus.commits.empty())
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), focusReady ? "No commits of its own." : "Reading...");
+				MutedNote(theme, focusReady ? icons::Commit : icons::Running, focusReady ? "No commits of its own." : "Reading...");
 			else
 				for (const FocusCommit& commit : focus.commits)
+				{
+					LeadIcon(theme, icons::Commit, Token::TextMuted);
 					ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%s  %s", commit.sha.c_str(), commit.subject.c_str());
+				}
 		}
 		EndSectionCard();
 
@@ -532,7 +574,7 @@ namespace redsquirrel
 			return;
 		}
 		// Packet: the Packet and Checks pages, the packet's flows and its export; Copy to agent closes the page.
-		if (BeginSectionCard(theme, "##prPacket", "Packet"))
+		if (BeginSectionCard(theme, "##prPacket", "Packet", {}, icons::Checks))
 		{
 			static const char* const pages[] = { ICON_FA_BOX_OPEN "  Packet", ICON_FA_LIST_CHECK "  Checks" };
 			int pickedPage = myPrPage;
@@ -543,6 +585,7 @@ namespace redsquirrel
 		if (myPrPage == 1)
 		{
 			// The checks on the lines this change touched; the copy wraps what is left in the flow's prompts.
+			LeadIcon(theme, icons::Tip, Token::Info);
 			TextDisabledWrapped("Copy wraps the findings in the prompts of the packet.");
 			prChecks.Draw(theme, branch, found->second.report, &packetHeader, &packetFooter);
 		}
@@ -550,7 +593,7 @@ namespace redsquirrel
 		{
 			// Kept under Tests > Reports, where it opens again read-only and can be imported on another PC.
 			mineStudio.Draw(theme, branch, 0);
-			if (BeginSectionCard(theme, "##packetExport", "Export"))
+			if (BeginSectionCard(theme, "##packetExport", "Export", {}, icons::Backup))
 			{
 				if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export packet (JSON)"))
 					ExportPacket(branch, snapshot.base, true);
@@ -690,7 +733,7 @@ namespace redsquirrel
 		BeginCardColumns(theme, "##prWidgetCards");
 		NextCardCell();
 		if (BeginSectionCard(theme, "##prFlowChanges", "Flow files in this change",
-			{ flowFiles.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(flowFiles.size()), ChipState::Info } }))
+			{ flowFiles.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(flowFiles.size()), ChipState::Info } }, icons::Folder))
 		{
 			if (flowFiles.empty())
 				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No flow XML file is changed.");
@@ -700,7 +743,7 @@ namespace redsquirrel
 				int removed = 0;
 				for (const FlowNodeChange& change : changes)
 					(change.added ? added : removed) += 1;
-				ImGui::TextUnformatted(path.c_str());
+				IconLabel(theme, icons::File, Token::TextMuted, path.c_str());
 				TextDisabledWrapped("%d nodes added, %d removed", added, removed);
 				for (const FlowNodeChange& change : changes)
 				{
@@ -716,7 +759,7 @@ namespace redsquirrel
 		const Json run = report.value("windowsCheck", Json());
 		const std::string runStatus = run.is_object() ? run.value("status", std::string("unknown")) : std::string();
 		if (BeginSectionCard(theme, "##prBenchRun", "TestBench for this commit",
-			{ !run.is_object() ? HeaderChip{ "No run", ChipState::Neutral } : HeaderChip{ runStatus, runStatus == "passed" ? ChipState::Ok : ChipState::Bad } }))
+			{ !run.is_object() ? HeaderChip{ "No run", ChipState::Neutral } : HeaderChip{ runStatus, runStatus == "passed" ? ChipState::Ok : ChipState::Bad, runStatus == "passed" ? icons::Ok : icons::Failed } }, icons::Test))
 		{
 			if (!run.is_object())
 			{
