@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2101,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Retrigger - Restart a cycle from the failed step",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: a failed cycle restarts from the first step.</p><h2>Scope</h2><h3>Included</h3><ul><li>Restart from the step that failed</li><li>Keep the results of the steps before it</li><li>Log the restart</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Retrigger resumes at the failed step</li><li>A restart is logged with the step name</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Rivera"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2101"
+    }
+   ]
+  }
+ ]
+}

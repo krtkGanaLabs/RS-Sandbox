@@ -1,0 +1,57 @@
+{
+ "value": [
+  {
+   "id": 8701,
+   "threadContext": null,
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Microsoft.VisualStudio.Services.TFS"
+     },
+     "content": "created the pull request",
+     "commentType": "system"
+    }
+   ],
+   "properties": {
+    "CodeReviewThreadType": {
+     "$type": "System.String",
+     "$value": "RefUpdate"
+    }
+   },
+   "isDeleted": false
+  },
+  {
+   "id": 7101,
+   "status": "fixed",
+   "threadContext": {
+    "filePath": "/src/flow/Retrigger.cpp",
+    "rightFileStart": {
+     "line": 58,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Jordan Lee"
+     },
+     "content": "Demo comment: log which step is restarted.",
+     "commentType": "text"
+    },
+    {
+     "id": 2,
+     "parentCommentId": 1,
+     "author": {
+      "displayName": "Alex Morgan"
+     },
+     "content": "Demo reply: done.",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  }
+ ],
+ "count": 2
+}

@@ -1,0 +1,112 @@
+{
+ "count": 5,
+ "value": [
+  {
+   "id": 2101,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Retrigger - Restart a cycle from the failed step",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: a failed cycle restarts from the first step.</p><h2>Scope</h2><h3>Included</h3><ul><li>Restart from the step that failed</li><li>Keep the results of the steps before it</li><li>Log the restart</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Retrigger resumes at the failed step</li><li>A restart is logged with the step name</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Rivera"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2101"
+    }
+   ]
+  },
+  {
+   "id": 2102,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "ValveCommand - Open and close commands for the pneumatic valve",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: valves can only be switched through raw outputs.</p><h2>Scope</h2><h3>Included</h3><ul><li>Open and Close commands</li><li>Close waits for the closed sensor</li><li>Timeout when the sensor does not answer</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Open and Close are in the command list</li><li>Close fails after the timeout with a clear message</li><li>No performance regression</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Tomas Berg"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2102"
+    }
+   ]
+  },
+  {
+   "id": 2103,
+   "fields": {
+    "System.WorkItemType": "Bug",
+    "System.State": "New",
+    "System.BoardColumn": "New",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "ProcessFlow - Crash on an empty step list",
+    "Microsoft.VSTS.Common.Priority": 1,
+    "System.Description": "<p>Demo text: starting a flow with no steps ends in a crash.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>An empty step list ends the run with a message</li><li>Test added</li></ul>"
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2103"
+    }
+   ]
+  },
+  {
+   "id": 2104,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Resolved",
+    "System.BoardColumn": "Resolved",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "PathPlanner - Shortest path between two stations",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: the planner takes the first path it finds.</p><h2>Scope</h2><h3>Included</h3><ul><li>Choose the shortest of the possible paths</li><li>Say so when no path exists</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>The shortest path is chosen on the demo layout</li><li>No path gives a message, not an empty move</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Alex Morgan"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2104"
+    }
+   ]
+  },
+  {
+   "id": 2105,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "TimingLog - Log the duration of every step",
+    "Microsoft.VSTS.Common.Priority": 3,
+    "System.Description": "<p>Demo text: the cycle log shows no durations.</p><h2>Scope</h2><h3>Included</h3><ul><li>Duration per step in the cycle log</li><li>Total per cycle</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Every step line shows its duration</li><li>The cycle total is logged</li><li>No performance regression</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Priya Nair"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2105"
+    }
+   ]
+  }
+ ]
+}

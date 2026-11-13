@@ -1,0 +1,30 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001"
+    }
+   },
+   "pullRequestId": 2100,
+   "status": "completed",
+   "createdBy": {
+    "displayName": "Sam Rivera"
+   },
+   "title": "(feat) - Gripper - Squash of the gripper timeout work",
+   "sourceRefName": "refs/heads/story/2100-gripper-timeout",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 10,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}

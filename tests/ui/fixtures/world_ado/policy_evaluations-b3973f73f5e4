@@ -1,0 +1,58 @@
+{
+ "value": [
+  {
+   "configuration": {
+    "isEnabled": true,
+    "isBlocking": true,
+    "isDeleted": false,
+    "settings": {},
+    "type": {
+     "displayName": "Work item linking"
+    }
+   },
+   "status": "approved"
+  },
+  {
+   "configuration": {
+    "isEnabled": true,
+    "isBlocking": true,
+    "isDeleted": false,
+    "settings": {},
+    "type": {
+     "displayName": "Comment requirements"
+    }
+   },
+   "status": "rejected"
+  },
+  {
+   "configuration": {
+    "isEnabled": true,
+    "isBlocking": true,
+    "isDeleted": false,
+    "settings": {
+     "buildDefinitionId": 18,
+     "displayName": "CI build (required)"
+    },
+    "type": {
+     "displayName": "Build"
+    }
+   },
+   "status": "rejected"
+  },
+  {
+   "configuration": {
+    "isEnabled": true,
+    "isBlocking": true,
+    "isDeleted": false,
+    "settings": {
+     "minimumApproverCount": 1
+    },
+    "type": {
+     "displayName": "Minimum number of reviewers"
+    }
+   },
+   "status": "queued"
+  }
+ ],
+ "count": 4
+}

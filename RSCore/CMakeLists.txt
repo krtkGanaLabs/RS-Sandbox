@@ -323,6 +323,7 @@ endif()
 if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAdoTests.cpp
+        Tests/RedSquirrelAdoReplayTests.cpp
         Tests/RedSquirrelLibraryTests.cpp
         Tests/RedSquirrelAgentTests.cpp
         Tests/RedSquirrelChatTests.cpp
@@ -397,7 +398,7 @@ if(TARGET GTest::gtest_main)
     if(NOT REDSQUIRREL_DEMO_DATA)
         # These tests read the recorded demo; without it they are left out.
         get_target_property(rscoreTestSources RSCoreTests SOURCES)
-        list(REMOVE_ITEM rscoreTestSources Tests/RedSquirrelAdoTests.cpp Tests/RedSquirrelStoryCheckTests.cpp Tests/RedSquirrelPrContextTests.cpp)
+        list(REMOVE_ITEM rscoreTestSources Tests/RedSquirrelAdoTests.cpp Tests/RedSquirrelAdoReplayTests.cpp Tests/RedSquirrelStoryCheckTests.cpp Tests/RedSquirrelPrContextTests.cpp)
         set_target_properties(RSCoreTests PROPERTIES SOURCES "${rscoreTestSources}")
     endif()
     if(TARGET fake_apace)
@@ -405,7 +406,8 @@ if(TARGET GTest::gtest_main)
         target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FAKE_APACE="$<TARGET_FILE:fake_apace>")
     endif()
     # Test repositories with known answers (Tests/Fixtures), read from the source tree.
-    target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures")
+    target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures"
+        REDSQUIRREL_WORLD_ADO="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_ado")
     # docs/schema is written from the built-in schemas by a test, so the copies in the repository never drift.
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_DOCS_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../docs/schema")
     enable_testing()

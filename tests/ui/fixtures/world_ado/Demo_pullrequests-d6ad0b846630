@@ -1,0 +1,34 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2103,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Alex Morgan"
+   },
+   "creationDate": "2026-11-11T07:55:10.020Z",
+   "title": "(fix) - ProcessFlow - Do not crash on an empty step list",
+   "description": "An empty step list ends the run with a message.",
+   "sourceRefName": "refs/heads/bugfix/2103-empty",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": true,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}

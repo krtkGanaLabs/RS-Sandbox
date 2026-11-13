@@ -1,0 +1,173 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2101,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Alex Morgan"
+   },
+   "creationDate": "2026-11-10T08:12:31.118Z",
+   "title": "(feat) - Retrigger - Restart a cycle from the failed step",
+   "description": "Restart a cycle from the failed step instead of from the first one.\n\nThe story lists the details",
+   "sourceRefName": "refs/heads/story/2101-retrigger",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 10,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    },
+    {
+     "vote": 5,
+     "isRequired": false,
+     "displayName": "Priya Nair"
+    }
+   ]
+  },
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2102,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Alex Morgan"
+   },
+   "creationDate": "2026-11-10T13:40:02.771Z",
+   "title": "(feat) - ValveCommand - Open and close commands for the pneumatic valve",
+   "description": "ValveCommand with Open and Close.\n\nThe story lists the details",
+   "sourceRefName": "refs/heads/story/2102-valve-cmd",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "conflicts",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": -5,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    },
+    {
+     "vote": 0,
+     "isRequired": false,
+     "displayName": "Tomas Berg"
+    }
+   ]
+  },
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2103,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Alex Morgan"
+   },
+   "creationDate": "2026-11-11T07:55:10.020Z",
+   "title": "(fix) - ProcessFlow - Do not crash on an empty step list",
+   "description": "An empty step list ends the run with a message.",
+   "sourceRefName": "refs/heads/bugfix/2103-empty",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": true,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    }
+   ]
+  },
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2104,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Sam Rivera"
+   },
+   "creationDate": "2026-11-11T10:03:44.590Z",
+   "title": "(feat) - PathPlanner - Shortest path between two stations",
+   "description": "Pick the shortest path between two stations.\n\nThe story lists the details",
+   "sourceRefName": "refs/heads/story/2104-shortest-path",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Alex Morgan"
+    },
+    {
+     "vote": 10,
+     "isRequired": false,
+     "displayName": "Jordan Lee"
+    }
+   ]
+  },
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2105,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Priya Nair"
+   },
+   "creationDate": "2026-11-12T09:21:05.334Z",
+   "title": "(feat) - TimingLog - Log the duration of every step",
+   "description": "Write the duration of each step to the cycle log.",
+   "sourceRefName": "refs/heads/feature/2105-timing-log",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": false,
+     "displayName": "Alex Morgan"
+    },
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Tomas Berg"
+    }
+   ],
+   "autoCompleteSetBy": {
+    "displayName": "Priya Nair"
+   }
+  }
+ ],
+ "count": 5
+}

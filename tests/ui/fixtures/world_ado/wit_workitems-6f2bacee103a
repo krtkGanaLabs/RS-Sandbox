@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2105,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "TimingLog - Log the duration of every step",
+    "Microsoft.VSTS.Common.Priority": 3,
+    "System.Description": "<p>Demo text: the cycle log shows no durations.</p><h2>Scope</h2><h3>Included</h3><ul><li>Duration per step in the cycle log</li><li>Total per cycle</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Every step line shows its duration</li><li>The cycle total is logged</li><li>No performance regression</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Priya Nair"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2105"
+    }
+   ]
+  }
+ ]
+}

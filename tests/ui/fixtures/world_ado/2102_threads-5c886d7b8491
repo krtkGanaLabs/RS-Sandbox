@@ -1,0 +1,79 @@
+{
+ "value": [
+  {
+   "id": 8702,
+   "threadContext": null,
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Microsoft.VisualStudio.Services.TFS"
+     },
+     "content": "created the pull request",
+     "commentType": "system"
+    }
+   ],
+   "properties": {
+    "CodeReviewThreadType": {
+     "$type": "System.String",
+     "$value": "RefUpdate"
+    }
+   },
+   "isDeleted": false
+  },
+  {
+   "id": 7201,
+   "status": "active",
+   "threadContext": {
+    "filePath": "/src/valve/ValveCommand.cpp",
+    "rightFileStart": {
+     "line": 31,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Jordan Lee"
+     },
+     "content": "Demo comment: Close must wait for the sensor.",
+     "commentType": "text"
+    },
+    {
+     "id": 2,
+     "parentCommentId": 1,
+     "author": {
+      "displayName": "Alex Morgan"
+     },
+     "content": "Demo reply: will change after the merge from master.",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  },
+  {
+   "id": 7202,
+   "status": "active",
+   "threadContext": {
+    "filePath": "/src/valve/ValveCommand.h",
+    "rightFileStart": {
+     "line": 12,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Jordan Lee"
+     },
+     "content": "Demo comment: name the timeout constant.",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  }
+ ],
+ "count": 3
+}

@@ -1,0 +1,39 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2102,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Alex Morgan"
+   },
+   "creationDate": "2026-11-10T13:40:02.771Z",
+   "title": "(feat) - ValveCommand - Open and close commands for the pneumatic valve",
+   "description": "ValveCommand with Open and Close.\n\nThe story lists the details",
+   "sourceRefName": "refs/heads/story/2102-valve-cmd",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "conflicts",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": -5,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    },
+    {
+     "vote": 0,
+     "isRequired": false,
+     "displayName": "Tomas Berg"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}

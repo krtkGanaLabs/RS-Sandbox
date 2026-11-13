@@ -1,0 +1,42 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2105,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Priya Nair"
+   },
+   "creationDate": "2026-11-12T09:21:05.334Z",
+   "title": "(feat) - TimingLog - Log the duration of every step",
+   "description": "Write the duration of each step to the cycle log.",
+   "sourceRefName": "refs/heads/feature/2105-timing-log",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": false,
+     "displayName": "Alex Morgan"
+    },
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Tomas Berg"
+    }
+   ],
+   "autoCompleteSetBy": {
+    "displayName": "Priya Nair"
+   }
+  }
+ ],
+ "count": 1
+}

@@ -1,0 +1,39 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2104,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Sam Rivera"
+   },
+   "creationDate": "2026-11-11T10:03:44.590Z",
+   "title": "(feat) - PathPlanner - Shortest path between two stations",
+   "description": "Pick the shortest path between two stations.\n\nThe story lists the details",
+   "sourceRefName": "refs/heads/story/2104-shortest-path",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Alex Morgan"
+    },
+    {
+     "vote": 10,
+     "isRequired": false,
+     "displayName": "Jordan Lee"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}

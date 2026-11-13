@@ -1,0 +1,48 @@
+{
+ "value": [
+  {
+   "id": 8704,
+   "threadContext": null,
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Microsoft.VisualStudio.Services.TFS"
+     },
+     "content": "created the pull request",
+     "commentType": "system"
+    }
+   ],
+   "properties": {
+    "CodeReviewThreadType": {
+     "$type": "System.String",
+     "$value": "RefUpdate"
+    }
+   },
+   "isDeleted": false
+  },
+  {
+   "id": 7401,
+   "status": "active",
+   "threadContext": {
+    "filePath": "/src/path/ShortestPath.cpp",
+    "rightFileStart": {
+     "line": 77,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Jordan Lee"
+     },
+     "content": "Demo comment: what happens when no path exists?",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  }
+ ],
+ "count": 2
+}

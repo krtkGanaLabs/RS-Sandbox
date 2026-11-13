@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2102,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "ValveCommand - Open and close commands for the pneumatic valve",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: valves can only be switched through raw outputs.</p><h2>Scope</h2><h3>Included</h3><ul><li>Open and Close commands</li><li>Close waits for the closed sensor</li><li>Timeout when the sensor does not answer</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Open and Close are in the command list</li><li>Close fails after the timeout with a clear message</li><li>No performance regression</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Tomas Berg"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2102"
+    }
+   ]
+  }
+ ]
+}

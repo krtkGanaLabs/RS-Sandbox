@@ -1,0 +1,24 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2103,
+   "fields": {
+    "System.WorkItemType": "Bug",
+    "System.State": "New",
+    "System.BoardColumn": "New",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "ProcessFlow - Crash on an empty step list",
+    "Microsoft.VSTS.Common.Priority": 1,
+    "System.Description": "<p>Demo text: starting a flow with no steps ends in a crash.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>An empty step list ends the run with a message</li><li>Test added</li></ul>"
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2103"
+    }
+   ]
+  }
+ ]
+}

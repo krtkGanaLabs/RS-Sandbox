@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2104,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Resolved",
+    "System.BoardColumn": "Resolved",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "PathPlanner - Shortest path between two stations",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: the planner takes the first path it finds.</p><h2>Scope</h2><h3>Included</h3><ul><li>Choose the shortest of the possible paths</li><li>Say so when no path exists</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>The shortest path is chosen on the demo layout</li><li>No path gives a message, not an empty move</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Alex Morgan"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2104"
+    }
+   ]
+  }
+ ]
+}

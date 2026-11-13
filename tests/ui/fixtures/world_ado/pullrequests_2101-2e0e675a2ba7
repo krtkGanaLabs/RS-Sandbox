@@ -1,0 +1,39 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2101,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Alex Morgan"
+   },
+   "creationDate": "2026-11-10T08:12:31.118Z",
+   "title": "(feat) - Retrigger - Restart a cycle from the failed step",
+   "description": "Restart a cycle from the failed step instead of from the first one.\n\nThe story lists the details",
+   "sourceRefName": "refs/heads/story/2101-retrigger",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 10,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    },
+    {
+     "vote": 5,
+     "isRequired": false,
+     "displayName": "Priya Nair"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}
