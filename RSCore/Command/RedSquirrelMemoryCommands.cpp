@@ -255,6 +255,10 @@ namespace redsquirrel
 					std::filesystem::path file = FromUtf8(fileName);
 					if (file.is_relative())
 						file = sources.root / file;
+					std::error_code sizeError;
+					const std::uintmax_t size = std::filesystem::file_size(file, sizeError);
+					if (!sizeError && size > kMaxImportedBytes)
+						return CommandResult::Failed(fileName + " is " + std::to_string(size / 1024) + " KB; one import takes at most " + std::to_string(kMaxImportedBytes / 1024) + " KB. Split it into pages.");
 					std::ifstream stream(file, std::ios::binary);
 					if (!stream)
 						return CommandResult::Failed("Cannot read " + fileName);
@@ -262,6 +266,8 @@ namespace redsquirrel
 					content << stream.rdbuf();
 					markdown = PathsFromRoot(content.str(), file.parent_path(), sources.root);
 				}
+				if (markdown.size() > kMaxImportedBytes)
+					return CommandResult::Failed("The text is " + std::to_string(markdown.size() / 1024) + " KB; one import takes at most " + std::to_string(kMaxImportedBytes / 1024) + " KB. Split it into pages.");
 				markdown = CleanImported(markdown);
 				if (markdown.find_first_not_of(" \t\r\n") == std::string::npos)
 					return CommandResult::Failed("Nothing to import: give a file or the text");

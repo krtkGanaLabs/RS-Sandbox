@@ -43,7 +43,12 @@ namespace redsquirrel
 
 	// The Markdown an agent sent back, made ready for the Atlas: the outer ``` fence taken off when the
 	// whole answer is one block, and talk before the first heading dropped.
+	// It also drops NUL and every other control character except newline and tab. Markdown or HTML in the text stays plain text:
+	// the Atlas shows a note as text, and HTML pages go through CleanHtml's allow-list.
 	std::string CleanImported(const std::string& answer);
+
+	// One import (a file or the text of a call) is refused above this size.
+	constexpr std::size_t kMaxImportedBytes = 1024 * 1024;
 
 	// Pictures and links in a document point from the document's own folder; in the Atlas they point from the
 	// repository's root. Rewrites each relative ![alt](path) and [words](path#anchor) so they still work once the page

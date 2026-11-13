@@ -218,7 +218,14 @@ namespace redsquirrel
 
 	std::string CleanImported(const std::string& answer)
 	{
-		std::string text = answer;
+		std::string text;
+		text.reserve(answer.size());
+		for (const char character : answer)
+		{
+			const unsigned char byte = static_cast<unsigned char>(character);
+			if ((byte >= 0x20 && byte != 0x7F) || character == '\n' || character == '\t')
+				text += character;   // bytes of 0x80 and up are kept: they carry UTF-8
+		}
 		// One fenced block around everything: take the fence off.
 		const std::string trimmed = Trim(text);
 		if (trimmed.rfind("```", 0) == 0 && trimmed.size() > 6 && trimmed.compare(trimmed.size() - 3, 3, "```") == 0)

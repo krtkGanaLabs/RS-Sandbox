@@ -125,3 +125,28 @@ TEST_F(MemoryCommandsTest, PagesFromElsewhereLandInTheAtlasPersonalOrTeam)
 	EXPECT_EQ(personal.List().size(), 3u);
 	EXPECT_FALSE(Run("import_page", { { "text", "  " } }).error.empty());
 }
+
+TEST_F(MemoryCommandsTest, ImportedPagesLoseControlCharactersKeepMarkupAsTextAndHaveASizeLimit)
+{
+	const std::string nasty = std::string("# Page\n\nbefore") + '\0' + "after\x01\x1B[31m \ttab\n<script>alert(1)</script> [x](javascript:alert(1)) <img src=x onerror=y>\n";
+	CommandResult result = Run("import_page", { { "text", nasty } });
+	ASSERT_TRUE(result.error.empty()) << result.error;
+	const NoteStore personal(folder / "data" / "Notes" / repository.id);
+	ASSERT_EQ(personal.List().size(), 1u);
+	std::ifstream stream(folder / "data" / "Notes" / repository.id / (personal.List().front().id + ".md"), std::ios::binary);
+	const std::string stored((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+	EXPECT_EQ(stored.find('\0'), std::string::npos);
+	EXPECT_EQ(stored.find('\x01'), std::string::npos);
+	EXPECT_EQ(stored.find('\x1B'), std::string::npos);
+	EXPECT_NE(stored.find("beforeafter[31m \ttab\n"), std::string::npos) << "newline and tab stay";
+	EXPECT_NE(stored.find("<script>alert(1)</script>"), std::string::npos) << "markup stays as text; nothing renders it";
+
+	// Over the limit: refused with a message, from the text and from a file, and nothing is added.
+	const std::string big = "# Big\n\n" + std::string(kMaxImportedBytes + 1, 'x');
+	result = Run("import_page", { { "text", big } });
+	EXPECT_NE(result.error.find("at most"), std::string::npos) << result.error;
+	Write("docs/Big.md", big);
+	result = Run("import_page", { { "file", "docs/Big.md" } });
+	EXPECT_NE(result.error.find("at most"), std::string::npos) << result.error;
+	EXPECT_EQ(personal.List().size(), 1u);
+}
