@@ -1315,7 +1315,7 @@ namespace redsquirrel
 		const fs::path path(relPath);
 		std::string extension = path.extension().string();
 		const bool header = extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx";
-		Walker walker{ source, relPath, on, findings, header, limits, std::move(naming), std::move(banned), {} };
+		Walker walker{ source, relPath, on, findings, header, limits, std::move(naming), std::move(banned), {}, {}, {}, {}, {} };
 		const TSNode root = ts_tree_root_node(tree.get());
 		if (on.count("thread-unlocked-member"))
 			walker.Prepare(root);
