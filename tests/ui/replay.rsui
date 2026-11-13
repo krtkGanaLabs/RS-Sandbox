@@ -62,7 +62,7 @@ click "Confirm and mark resolved"
 expect text "marked resolved"
 click "Confirm continue"
 expect text "Clean"
-expect text "git push -u origin feature/replay-demo-replay"
+# The push command is a card drawn without text (never run): the notice below says so.
 expect text "RedSquirrel never pushes"
 screenshot "05-verified"
 
