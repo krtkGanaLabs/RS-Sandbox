@@ -32,6 +32,9 @@ namespace redsquirrel
 			{ "brief_asks_page", "Copy for agent asks the agent for an Atlas page back", { "on", "off" }, "on" },
 			{ "ado_sync", "Azure DevOps (read only): auto (on open and every 5 minutes while the window is used), manual (only on Refresh) "
 				"or off (no browser, nothing leaves this PC; the last copy still shows). Offline mode holds it off too", { "auto", "manual", "off" }, "auto" },
+#ifdef REDSQUIRREL_DEMO_DATA
+			{ "ado_replay_folder", "Test only (demo builds): a folder of recorded Azure DevOps replies that stands in for the network; empty for the real sync", {}, "" },
+#endif
 			{ "ado_team", "The Azure DevOps team whose board the PR panel shows; empty is \"<project> Team\"", {}, "" },
 			{ "wiki_folder", "The folder of Markdown pages the Code place's Wiki lists: absolute, or inside the repository; empty for none", {}, "" },
 			{ "wiki_guidelines", "The team guidelines page, a Markdown file in the wiki folder, pinned on top of the Wiki", {}, "" },

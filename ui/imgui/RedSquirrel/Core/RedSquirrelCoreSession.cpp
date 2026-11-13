@@ -1,9 +1,13 @@
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelFlowCommands.h"
 
+#include <filesystem>
 #include <system_error>
 
 #include "RedSquirrelAdoCommands.h"
+#ifdef REDSQUIRREL_DEMO_DATA
+#include "RedSquirrelAdoDemo.h"
+#endif
 #include "RedSquirrelLibraryCommands.h"
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 #include "RedSquirrelTestCommands.h"
@@ -326,19 +330,29 @@ namespace redsquirrel
 	void RedSquirrelCoreSession::OpenAdo(const std::filesystem::path& dataFolder)
 	{
 		const ProcessResult remote = RunProcess("git", { "remote", "get-url", "origin" }, root, {}, std::chrono::seconds(5));
-		const ado::AdoTarget target = remote.Succeeded() ? ado::TargetFromRemote(remote.output) : ado::AdoTarget{};
+		ado::AdoTarget target = remote.Succeeded() ? ado::TargetFromRemote(remote.output) : ado::AdoTarget{};
 		adoOnPrem = remote.Succeeded() && ado::IsOnPremRemote(remote.output);
+		RSCore& core = RSCore::Instance();
+		ado::AdoFetch replay;   // demo builds: recorded replies from a folder stand in for the network (setting ado_replay_folder)
+#ifdef REDSQUIRREL_DEMO_DATA
+		if (const std::string replayFolder = ReadSetting(core.AppConfig(), "ado_replay_folder"); !replayFolder.empty())
+		{
+			replay = ado::RecordedFetch(std::filesystem::path(replayFolder));
+			if (!target.IsSet())
+				target = ado::DemoTarget();   // the folder's replies are recorded for this target
+			adoOnPrem = false;
+		}
+#endif
 		if (!target.IsSet())
 			return;   // not on Azure DevOps: the PR panel says so
-		RSCore& core = RSCore::Instance();
 		adoStore = std::make_unique<ado::AdoStore>(core.GetDatabase());
 		adoProfile = dataFolder / "WebView2";
 		adoOrganisation = target.organisation;
 		const ado::AdoSyncMode mode = ado::EffectiveAdoSyncMode(ado::AdoSyncModeFrom(ReadSetting(core.AppConfig(), "ado_sync")), AdoHeldOffline());
-		if (mode != ado::AdoSyncMode::Off)   // No sync: the browser is never started
+		if (mode != ado::AdoSyncMode::Off && !replay)   // No sync: the browser is never started
 			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));   // null without the WebView2 SDK
 		adoSync = std::make_unique<ado::AdoSync>(*adoStore,
-			ado::AdoSyncSetup{ repository.id, target, ReadSetting(core.AppConfig(), "ado_team"), ado::FetchThrough(adoReader) }, mode);
+			ado::AdoSyncSetup{ repository.id, target, ReadSetting(core.AppConfig(), "ado_team"), replay ? replay : ado::FetchThrough(adoReader) }, mode);
 	}
 
 	bool RedSquirrelCoreSession::AdoHeldOffline() const
