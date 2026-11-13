@@ -3,7 +3,7 @@
 Goal: Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
-Size: Small · ≈566 tokens
+Size: Small · ≈587 tokens
 
 ## Answer format
 
@@ -11,6 +11,7 @@ Size: Small · ≈566 tokens
 2. Story check: each acceptance criterion → met / not met / unclear, with file:line.
 3. Missing tests.
 4. Verdict: approve / approve with comments / changes needed.
+Gaps: what this packet did not contain that you needed, at most 3 lines, or "none".
 
 ## Contents
 

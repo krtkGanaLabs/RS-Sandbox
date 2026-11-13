@@ -88,7 +88,7 @@ namespace redsquirrel
 			"for status and for what must not be missed.";
 	}
 
-	std::string PageRequest(const std::string& subject)
+	std::string PageRequest(const std::string& subject, bool diagramAbove)
 	{
 		return "## What to send back\n\n"
 			"Write one Markdown page about " + subject + ", for a person to read later and for RedSquirrel's Atlas to open as it is. "
@@ -98,7 +98,7 @@ namespace redsquirrel
 			"2. `## Summary`: three to five sentences on what the change does and whether it is ready.\n"
 			"3. `## What changed and why`\n"
 			"4. `## Diagrams`: Mermaid `flowchart` blocks for the call flow before and after; a `sequenceDiagram` when threads hand work over. "
-			"Start from the diagram above and correct it.\n"
+			+ std::string(diagramAbove ? "Start from the diagram above and correct it.\n" : "Draw them from the facts above only; do not add a call that is not given.\n") +
 			"5. `## Findings`: a table `| Severity | Where | Finding |` with severity high, medium or low, and `file:line` under Where.\n"
 			"6. `## Risks`\n"
 			"7. `## Tests to add`\n"
@@ -172,7 +172,7 @@ namespace redsquirrel
 		if (!report.instructions.empty())
 			text += "## Team review rules\n\n" + report.instructions + "\n\n";
 		if (options.askForPage)
-			text += PageRequest("this review of `" + report.branch + "`");
+			text += PageRequest("this review of `" + report.branch + "`", text.find("```mermaid") != std::string::npos);
 		else
 			text += "## Answer with\n\nBugs with file:line and why, risks, tests to add, and a verdict.\n";
 		return text;

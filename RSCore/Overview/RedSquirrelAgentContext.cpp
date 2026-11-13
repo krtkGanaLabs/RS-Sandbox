@@ -53,8 +53,11 @@ namespace redsquirrel
 			return text;
 		}
 
-		std::string Fence(const std::string& code)
+		// A block with no code is not written empty: it says why, so the reader does not look for what is not there.
+		std::string Fence(const std::string& code, const char* whenEmpty = "(source not available)")
 		{
+			if (code.find_first_not_of(" \t\r\n") == std::string::npos)
+				return (std::string(whenEmpty) + "\n");
 			return ("```cpp\n" + code + (code.empty() || code.back() != '\n' ? "\n" : "") + "```\n");
 		}
 
@@ -586,8 +589,8 @@ namespace redsquirrel
 							extraNotIncluded.push_back(std::to_string(file.hunks.size() - 12) + " more regions of " + file.path);
 							break;
 						}
-						hunks += "Region " + std::to_string(number) + " (line " + std::to_string(hunk.line) + ")\n\nBase (before both):\n" + Fence(CapText(hunk.base, 4000))
-							+ "\nMaster:\n" + Fence(CapText(hunk.master, 4000)) + "\nMine:\n" + Fence(CapText(hunk.mine, 4000)) + "\n";
+						hunks += "Region " + std::to_string(number) + " (line " + std::to_string(hunk.line) + ")\n\nBase (before both):\n" + Fence(CapText(hunk.base, 4000), "(empty)")
+							+ "\nMaster:\n" + Fence(CapText(hunk.master, 4000), "(empty)") + "\nMine:\n" + Fence(CapText(hunk.mine, 4000), "(empty)") + "\n";
 					}
 					if (hunks.empty())
 						hunks = "No regions to show: one side deleted the file or the markers are gone.\n";
@@ -661,7 +664,7 @@ namespace redsquirrel
 			{
 			case AgentKind::Pr: return "Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Symbol: return "Explain this code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
-			case AgentKind::Conflict: return "Resolve every conflicting region so the file builds and keeps both intents. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::Conflict: return "Resolve every conflicting region so the file builds and keeps both intents; where both cannot be kept, say so and pick the safer side. Everything you need is below; answer in one pass and do not ask for files.";
 			default: return "";
 			}
 		}
@@ -674,14 +677,18 @@ namespace redsquirrel
 				return "1. Findings, one per line: file:line \xC2\xB7 severity (high/medium/low) \xC2\xB7 problem \xC2\xB7 suggested fix.\n"
 					"2. Story check: each acceptance criterion \xE2\x86\x92 met / not met / unclear, with file:line.\n"
 					"3. Missing tests.\n"
-					"4. Verdict: approve / approve with comments / changes needed.\n";
+					"4. Verdict: approve / approve with comments / changes needed.\n"
+					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
 			case AgentKind::Symbol:
 				return "1. What it does (3\xE2\x80\x93" "5 lines).\n"
 					"2. How it is used by its callers.\n"
 					"3. Risks when changing it.\n"
-					"4. Tests that cover it or are missing.\n";
+					"4. Tests that cover it or are missing.\n"
+					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
 			case AgentKind::Conflict:
-				return "For each conflicting region: the resolved code, then one line why (what master changed, what my commit changed).\n";
+				return "For each conflicting region: the resolved code, then one line why (what master changed, what my commit changed).\n"
+					"If both intents cannot be kept, say so, pick the safer side, and list what is lost.\n"
+					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
 			default: return "";
 			}
 		}

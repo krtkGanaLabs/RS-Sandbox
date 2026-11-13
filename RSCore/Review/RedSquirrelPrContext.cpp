@@ -188,6 +188,8 @@ namespace redsquirrel
 
 		std::string Fence(const std::string& code)
 		{
+			if (code.find_first_not_of(" \t\r\n") == std::string::npos)
+				return std::string("(source not available)\n");   // never an empty block
 			return ("```cpp\n" + code + (code.empty() || code.back() != '\n' ? "\n" : "") + "```\n");
 		}
 

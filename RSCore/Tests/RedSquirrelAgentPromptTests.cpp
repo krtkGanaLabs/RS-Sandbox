@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "RedSquirrelAgentContext.h"
+#include "RedSquirrelReviewBrief.h"
 
 using namespace redsquirrel;
 
@@ -235,6 +236,30 @@ TEST(AgentPrompt, ConflictHasTheEnvelopeAndIsTheSameBytesEveryTime)
 	EXPECT_EQ(first.markdown.rfind("# Resolve the conflict in src/Axis.cpp\n\nGoal: ", 0), 0u);
 	EXPECT_TRUE(Has(first.markdown, "For each conflicting region: the resolved code, then one line why (what master changed, what my commit changed)."));
 	EXPECT_LT(At(first.markdown, "## Answer format"), At(first.markdown, "## Contents"));
+}
+
+TEST(AgentPrompt, EveryAnswerFormatAsksForGapsAndNoCodeBlockIsEmpty)
+{
+	const AgentTarget noTarget;
+	for (const AgentKind kind : { AgentKind::Pr, AgentKind::Symbol, AgentKind::Conflict })
+		for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+		{
+			const AgentContext context = BuildAgentContext(MakeSources(), kind, kind == AgentKind::Pr ? PrTarget() : kind == AgentKind::Symbol ? SymbolTarget() : noTarget, depth);
+			ASSERT_TRUE(context.error.empty());
+			const std::string& text = context.markdown;
+			EXPECT_TRUE(Has(text, "Gaps: what this packet did not contain that you needed")) << AgentKindName(kind);
+			EXPECT_FALSE(Has(text, "```cpp\n```")) << AgentKindName(kind) << ": an empty code block";
+			EXPECT_FALSE(Has(text, "```cpp\n\n```")) << AgentKindName(kind) << ": an empty code block\n" << text.substr(text.find("```cpp\n\n```") == std::string::npos ? 0 : text.find("```cpp\n\n```") - 200, 400);
+		}
+	const std::string conflict = BuildAgentContext(MakeSources(), AgentKind::Conflict, AgentTarget(), AgentDepth::Large).markdown;
+	EXPECT_TRUE(Has(conflict, "If both intents cannot be kept, say so, pick the safer side, and list what is lost."));
+}
+
+TEST(AgentPrompt, ThePageRequestPointsAtADiagramOnlyWhenThereIsOne)
+{
+	EXPECT_FALSE(Has(PageRequest("the file `a.cpp`"), "diagram above"));
+	EXPECT_TRUE(Has(PageRequest("the file `a.cpp`"), "do not add a call that is not given"));
+	EXPECT_TRUE(Has(PageRequest("this review", true), "Start from the diagram above and correct it."));
 }
 
 TEST(AgentPrompt, NoKeyOrTokenReachesAnyPrompt)
