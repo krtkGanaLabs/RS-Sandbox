@@ -338,7 +338,7 @@ namespace redsquirrel
 	"$id": "rs-schema/test-suite.schema.json",
 	"x-rs-version": 1,
 	"title": "RedSquirrel integration test suites",
-	"description": "UserData/test-suites.json: per repository folder, the suites as edited in Tests › Integration. One suite file in <repository>/.redsquirrel/tests follows $defs/suite.",
+	"description": "UserData/test-suites.json: per repository folder, the suites as edited in Tests › Integration. A suite file in <repository>/.redsquirrel/tests (and what test_import accepts) is format rs-testsuite/1: $defs/suiteFile, with steps made of {\"do\": ...} objects ($defs/step). $defs/suite is the editor's stored shape of the same suite.",
 	"type": "object",
 	"required": ["$schema", "version", "repositories"],
 	"properties": {
@@ -355,6 +355,66 @@ namespace redsquirrel
 		}
 	},
 	"$defs": {
+		"suiteFile": {
+			"type": "object",
+			"description": "A suite file, format rs-testsuite/1: what test_import saves as a draft and TestBench runs after a person approves it. Unknown fields are ignored.",
+			"required": ["format", "name", "tests"],
+			"properties": {
+				"format": { "const": "rs-testsuite/1" },
+				"name": { "type": "string", "minLength": 1 },
+				"session": { "type": "string", "description": "The group it is shown under; default \"Default\"." },
+				"description": { "type": "string" },
+				"tags": { "type": "array", "items": { "type": "string" } },
+				"environments": { "type": "array", "items": { "enum": ["simulation", "testbench"] }, "description": "Where its APACE steps may run; default [\"simulation\"]." },
+				"variables": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Used as ${name} in step texts." },
+				"setup": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+				"tests": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/fileTest" } },
+				"teardown": { "type": "array", "items": { "$ref": "#/$defs/step" }, "description": "Always runs." },
+				"onFailure": { "type": "array", "items": { "$ref": "#/$defs/step" }, "description": "Evidence collected when a test fails." }
+			}
+		},
+		"fileTest": {
+			"type": "object",
+			"required": ["name", "steps"],
+			"properties": {
+				"name": { "type": "string", "minLength": 1, "description": "Unique within the suite." },
+				"tags": { "type": "array", "items": { "type": "string" } },
+				"retries": { "type": "integer", "minimum": 0 },
+				"timeout": { "type": "number", "description": "Seconds; default 1800." },
+				"steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
+				"onFailure": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+				"matrix": { "type": "array", "items": { "type": "object" }, "description": "One test per row; the row's values are variables." }
+			}
+		},
+		"step": {
+			"type": "object",
+			"required": ["do"],
+			"properties": {
+				"do": { "enum": ["run", "script", "expect_file", "wait", "wait_for", "log_mark", "expect_log", "screenshot", "set", "note",
+					"apace", "apace_expect", "apace_wait", "app", "app_start", "app_stop", "apace_process"] },
+				"title": { "type": "string" },
+				"args": { "type": "array", "items": { "type": "string" }, "description": "run: the program first, then its arguments (no shell)." },
+				"path": { "type": "string", "description": "script: a .ps1, app: a .rsui, both inside the repository (no absolute path, no \"..\"); expect_file, wait_for, log_mark: a file." },
+				"line": { "type": "string", "description": "apace, apace_expect, apace_wait: one remote-control line." },
+				"text": { "type": "string", "description": "note: the text; set: the value." },
+				"value": { "type": "string", "description": "set: the value (\"text\" works too)." },
+				"name": { "type": "string", "description": "set: the variable; log_mark, expect_log: the mark's name." },
+				"mark": { "type": "string" },
+				"program": { "type": "string", "description": "app_start, app_stop: a program named in bench.json." },
+				"process": { "type": "string", "description": "apace_process: an existing APACE process." },
+				"cwd": { "type": "string" },
+				"expect": { "type": "string", "description": "A regular expression the output, reply or file must match." },
+				"reject": { "type": "string", "description": "A regular expression that must not match." },
+				"exitCode": { "type": ["integer", "null"], "description": "Default 0; null accepts any." },
+				"saveAs": { "type": "string", "description": "A variable that receives the output." },
+				"seconds": { "type": "number" },
+				"timeout": { "type": "number", "description": "Seconds; default 300." },
+				"maxSeconds": { "type": "number" },
+				"poll": { "type": "number" },
+				"soft": { "type": "boolean", "description": "A soft check: recorded, the test goes on." },
+				"newerThanRun": { "type": "boolean" }
+			}
+		},
 		"suite": {
 			"type": "object",
 			"required": ["name", "tests"],
@@ -374,11 +434,11 @@ namespace redsquirrel
 		},
 		"test": {
 			"type": "object",
-			"required": ["name", "nodes"],
+			"required": ["name"],
 			"properties": {
 				"name": { "type": "string" },
 				"tags": { "type": "array", "items": { "type": "string" } },
-				"nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+				"nodes": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "The editor's flow of nodes; a file suite has \"steps\" ($defs/fileTest) instead." },
 				"verbs": { "type": "array", "items": { "type": "string" }, "description": "The hook verbs it calls." },
 				"handlers": { "type": "array", "items": { "type": "string" } },
 				"files": { "type": "array", "items": { "type": "string" } },
@@ -788,7 +848,7 @@ namespace redsquirrel
 			{ "pr-checks", "pr-checks.schema.json", "PR check findings hidden or accepted, per branch", { "UserData/pr-checks.json" } },
 			{ "walkthrough", "walkthrough.schema.json", "The Walkthrough's read parts and step, per repository", { "UserData/walkthrough.json" } },
 			{ "wiki", "wiki.schema.json", "The Wiki page shown and closed folders, per repository", { "UserData/wiki.json" } },
-			{ "test-suite", "test-suite.schema.json", "Integration test suites as edited; $defs/suite is one suite file",
+			{ "test-suite", "test-suite.schema.json", "Integration test suites: $defs/suiteFile is an rs-testsuite/1 file (steps with \"do\"), $defs/suite the editor's stored shape",
 				{ "UserData/test-suites.json", "<repository>/.redsquirrel/tests/*.json" } },
 			{ "static-report", "static-report.schema.json", "One run of the static checks", { "Reports/<repository>/static-*.json", "rs static --format json" } },
 			{ "packet", "packet.schema.json", "A My PRs packet as data: branch, flow, header, sections, footer", { "Reports/<repository>/packet-*.json" } },

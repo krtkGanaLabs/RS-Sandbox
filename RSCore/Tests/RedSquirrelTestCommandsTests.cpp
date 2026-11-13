@@ -2,9 +2,11 @@
 
 #include <filesystem>
 #include <fstream>
+#include <set>
 
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelModelNodes.h"
+#include "RedSquirrelSchemas.h"
 #include "RedSquirrelTestCommands.h"
 #include "TestBench/TestSuite.h"
 
@@ -207,6 +209,35 @@ TEST(TestFlows, TheSamplesAreValidSuitesWithFlows)
 		EXPECT_NE(SuiteToFlow(registry, suite), nullptr) << file;
 		std::vector<std::string> problems;
 		EXPECT_TRUE(testbench::ParseSuite(text, file + ".json", problems).has_value()) << file << ": " << (problems.empty() ? "" : problems.front());
+	}
+}
+
+TEST(TestFlows, TheSuiteSchemaDescribesTheStepsFormatTestImportAccepts)
+{
+	const Json schema = SchemaJson("test-suite");
+	const Json& suiteFile = schema["$defs"]["suiteFile"];
+	ASSERT_TRUE(suiteFile.is_object());
+	EXPECT_EQ(suiteFile["properties"]["format"]["const"], "rs-testsuite/1");
+	EXPECT_EQ(suiteFile["required"], Json::array({ "format", "name", "tests" }));
+	EXPECT_EQ(schema["$defs"]["fileTest"]["required"], Json::array({ "name", "steps" }));
+	EXPECT_EQ(schema["$defs"]["step"]["required"], Json::array({ "do" }));
+
+	// Every step kind the schema lists is one ParseSuite knows, and every kind used by the samples is listed.
+	std::set<std::string> listed;
+	for (const Json& kind : schema["$defs"]["step"]["properties"]["do"]["enum"])
+	{
+		listed.insert(kind.get<std::string>());
+		EXPECT_TRUE(testbench::StepKindFrom(kind.get<std::string>()).has_value()) << kind;
+	}
+	for (const auto& [file, text] : SampleSuites())
+	{
+		const Json suite = Json::parse(text, nullptr, false);
+		for (const Json& test : suite["tests"])
+		{
+			EXPECT_TRUE(test.contains("steps")) << file;
+			for (const Json& step : test["steps"])
+				EXPECT_EQ(listed.count(step.value("do", "")), 1u) << file << ": " << step.value("do", "");
+		}
 	}
 }
 
