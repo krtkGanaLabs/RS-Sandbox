@@ -1212,7 +1212,7 @@ namespace redsquirrel
 	{
 		std::vector<std::string> ids;
 		for (const StaticCheck& check : StaticCatalogue())
-			if (check.level <= level)
+			if (check.level <= level && check.id != "naming-file")   // ships switched off: most repositories use lower-case file names; rules.json turns it on
 				ids.push_back(check.id);
 		return ids;
 	}

@@ -295,7 +295,7 @@ TEST(StaticChecksBuiltIn, GroupsAndDefaults)
 	{
 		ASSERT_NE(rules.Find(id), nullptr) << id;
 		EXPECT_EQ(RuleGroupOf(*rules.Find(id)), RuleGroup::Team) << id;
-		EXPECT_TRUE(rules.Find(id)->enabled) << id;
+		EXPECT_EQ(rules.Find(id)->enabled, std::string(id) != "naming-file") << id;   // naming-file ships switched off
 		EXPECT_FALSE(rules.Find(id)->citation.Empty()) << id;
 	}
 	for (const char* id : { "my-return-parens", "my-descriptive-names" })

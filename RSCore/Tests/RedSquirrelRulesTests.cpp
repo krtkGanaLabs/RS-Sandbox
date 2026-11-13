@@ -38,13 +38,20 @@ TEST(Rules, TheDefaultsAreTheCatalogueAndChangeNothing)
 {
 	const RuleSet defaults = DefaultRules();
 	ASSERT_EQ(defaults.rules.size(), StaticCatalogue().size());
-	EXPECT_EQ(defaults.ChecksUpTo(1), StaticChecksUpTo(1));
-	EXPECT_EQ(defaults.ChecksUpTo(3), StaticChecksUpTo(3));
+	// The catalogue minus the checks that ship switched off (naming-file: most repositories use lower-case file names).
+	const auto catalogueOn = [](int level)
+	{
+		std::vector<std::string> ids = StaticChecksUpTo(level);
+		ids.erase(std::remove(ids.begin(), ids.end(), std::string("naming-file")), ids.end());
+		return ids;
+	};
+	EXPECT_EQ(defaults.ChecksUpTo(1), catalogueOn(1));
+	EXPECT_EQ(defaults.ChecksUpTo(3), catalogueOn(3));
 	EXPECT_EQ(defaults.LimitOf("long-function", -1), 80);
 	EXPECT_EQ(defaults.LimitOf("large-file", -1), 1500);
 	EXPECT_EQ(defaults.LimitOf("goto", 7), 7);   // no limit: the fallback
 	const std::string source = "void Run(double speed)\n{\n\ttry { Move(); } catch (...) { }\n\tif (speed == 0.5) { Stop(); }\n}\n";
-	const std::vector<StaticFinding> without = CheckSource("src/a.cpp", source, StaticChecksUpTo(3));
+	const std::vector<StaticFinding> without = CheckSource("src/a.cpp", source, catalogueOn(3));
 	const std::vector<StaticFinding> with = CheckSource("src/a.cpp", source, defaults.ChecksUpTo(3), &defaults);
 	ASSERT_EQ(without.size(), with.size());
 	for (std::size_t index = 0; index < with.size(); ++index)
