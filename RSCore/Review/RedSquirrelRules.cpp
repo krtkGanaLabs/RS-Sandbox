@@ -516,6 +516,8 @@ namespace redsquirrel
 			rule.severity = check.severity;
 			rule.check = check.id;
 			rule.limit = DefaultLimit(check.id);
+			if (check.id.rfind("naming-", 0) == 0 || check.id.rfind("thread-", 0) == 0 || check.id.rfind("my-", 0) == 0)
+				rule.citation.doc = "RedSquirrel built-in rules";   // the source of the rules that ship with the app
 			set.rules.push_back(rule);
 		}
 		return set;

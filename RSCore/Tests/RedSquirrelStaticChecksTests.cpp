@@ -228,3 +228,79 @@ TEST(StaticChecksTestDesign, EveryTestDesignCheckNamesItsMethod)
 	EXPECT_NE(std::find(level0.begin(), level0.end(), "test-no-assertion"), level0.end());
 	EXPECT_EQ(std::find(level0.begin(), level0.end(), "test-name-vague"), level0.end());
 }
+
+namespace
+{
+	int CountOf(const std::string& path, const std::string& source, const std::string& check)
+	{
+		return Count(CheckSource(path, source, { check }), check);
+	}
+}
+
+TEST(StaticChecksBuiltIn, NamingClass)
+{
+	EXPECT_EQ(CountOf("src/Axis.h", "class axisDriver { public: int Id() const; };\n", "naming-class"), 1);
+	EXPECT_EQ(CountOf("src/Axis.h", "struct AxisDriver { int id = 0; };\n", "naming-class"), 0);
+}
+
+TEST(StaticChecksBuiltIn, NamingMethod)
+{
+	EXPECT_EQ(CountOf("src/Axis.h", "class Axis { public: void moveTo(int position); int Id() const { return id; } private: int id = 0; };\n", "naming-method"), 1);
+	EXPECT_EQ(CountOf("src/Axis.cpp", "void Axis::home() { }\n", "naming-method"), 1);
+	EXPECT_EQ(CountOf("src/Axis.h", "class Axis { public: void MoveTo(int position); Axis(); ~Axis(); };\n", "naming-method"), 0);
+}
+
+TEST(StaticChecksBuiltIn, NamingMember)
+{
+	EXPECT_EQ(CountOf("src/Axis.h", "class Axis { int m_speed = 0; int Max_Limit = 1; };\n", "naming-member"), 2);
+	EXPECT_EQ(CountOf("src/Axis.h", "class Axis { int speed = 0; double targetPosition = 0.0; void Stop(); };\n", "naming-member"), 0);
+}
+
+TEST(StaticChecksBuiltIn, NamingFile)
+{
+	EXPECT_EQ(CountOf("src/axis_driver.cpp", "int Run();\n", "naming-file"), 1);
+	EXPECT_EQ(CountOf("src/AxisDriver.cpp", "int Run();\n", "naming-file"), 0);
+}
+
+TEST(StaticChecksBuiltIn, ThreadUnlockedMember)
+{
+	const std::string head = "class Axis { public: void Start(); private: int count = 0; std::mutex guard; };\n";
+	EXPECT_EQ(CountOf("src/Axis.cpp", head + "void Axis::Start() { CREATE_THREAD([this] { count = 1; }); }\n", "thread-unlocked-member"), 1);
+	EXPECT_EQ(CountOf("src/Axis.cpp", head + "void Axis::Start() { CREATE_THREAD([this] { std::lock_guard<std::mutex> lock(guard); count = 1; }); }\n", "thread-unlocked-member"), 0);
+}
+
+TEST(StaticChecksBuiltIn, ThreadNeverJoined)
+{
+	EXPECT_EQ(CountOf("src/Run.cpp", "void Run() { std::thread worker([] {}); }\n", "thread-never-joined"), 1);
+	EXPECT_EQ(CountOf("src/Run.cpp", "void Run() { std::thread worker([] {}); worker.join(); }\n", "thread-never-joined"), 0);
+}
+
+TEST(StaticChecksBuiltIn, MyReturnParens)
+{
+	EXPECT_EQ(CountOf("src/Run.cpp", "int Sum(int first, int second) { return first + second; }\n", "my-return-parens"), 1);
+	EXPECT_EQ(CountOf("src/Run.cpp", "double Zero(double value) { if (value > 1.0) return value; return 0.0; }\n", "my-return-parens"), 0);
+	EXPECT_EQ(CountOf("src/Run.cpp", "int Sum(int first, int second) { return (first + second); }\n", "my-return-parens"), 0);
+}
+
+TEST(StaticChecksBuiltIn, MyDescriptiveNames)
+{
+	EXPECT_EQ(CountOf("src/Run.cpp", "int Run() { int n = 3; for (int i = 0; i < n; ++i) { } return n; }\n", "my-descriptive-names"), 1);
+	EXPECT_EQ(CountOf("src/Run.cpp", "int Run() { int count = 3; for (int i = 0; i < count; ++i) { } return count; }\n", "my-descriptive-names"), 0);
+}
+
+TEST(StaticChecksBuiltIn, GroupsAndDefaults)
+{
+	const RuleSet rules = DefaultRules();
+	for (const char* id : { "naming-class", "naming-method", "naming-member", "naming-file", "thread-unlocked-member", "thread-never-joined" })
+	{
+		ASSERT_NE(rules.Find(id), nullptr) << id;
+		EXPECT_EQ(RuleGroupOf(*rules.Find(id)), RuleGroup::Team) << id;
+		EXPECT_TRUE(rules.Find(id)->enabled) << id;
+		EXPECT_FALSE(rules.Find(id)->citation.Empty()) << id;
+	}
+	for (const char* id : { "my-return-parens", "my-descriptive-names" })
+	{
+		ASSERT_NE(rules.Find(id), nullptr) << id;
+		EXPECT_EQ(RuleGroupOf(*rules.Find(id)), RuleGroup::MyStyle) << id;
+	}
+}

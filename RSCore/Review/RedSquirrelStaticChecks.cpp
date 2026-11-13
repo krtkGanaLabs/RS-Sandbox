@@ -298,6 +298,10 @@ namespace redsquirrel
 			std::vector<NamingRule> naming;
 			std::vector<BannedRule> banned;
 			std::set<std::pair<std::string, int>> bannedAt;   // rule and line already reported: a qualified name is one finding
+			std::set<std::string> members;                    // data members declared in this file (thread-unlocked-member)
+			std::map<std::string, TSNode> functions;          // function bodies defined in this file, by name (thread-unlocked-member)
+			std::set<uint32_t> forInitializers;               // start bytes of the declarations in for-headers (my-descriptive-names)
+			std::set<int> threadLines;                        // lines whose thread start was already examined
 
 			std::string Text(TSNode node) const
 			{
@@ -632,11 +636,280 @@ namespace redsquirrel
 					}
 			}
 
+			// ---- Built-in Team rules (naming-*, thread-*) and My style rules (my-*) ----
+			static bool IsPascal(const std::string& name)
+			{
+				return !name.empty() && std::isupper(static_cast<unsigned char>(name[0])) != 0
+					&& std::all_of(name.begin(), name.end(), [](unsigned char letter) { return std::isalnum(letter) != 0; });
+			}
+			static bool IsCamel(const std::string& name)
+			{
+				return !name.empty() && std::islower(static_cast<unsigned char>(name[0])) != 0
+					&& std::all_of(name.begin(), name.end(), [](unsigned char letter) { return std::isalnum(letter) != 0; });
+			}
+			static bool IsPlain(const std::string& name)
+			{
+				return !name.empty() && std::all_of(name.begin(), name.end(), [](unsigned char letter) { return std::isalnum(letter) != 0 || letter == '_'; });
+			}
+			static bool IsConstantName(const std::string& name)
+			{
+				return std::none_of(name.begin(), name.end(), [](unsigned char letter) { return std::islower(letter) != 0; });
+			}
+
+			// The identifier a declarator declares: through pointers, references, arrays, initializers and function declarators.
+			std::string DeclaredName(TSNode declarator) const
+			{
+				for (int guard = 0; guard < 8 && !ts_node_is_null(declarator); ++guard)
+				{
+					const std::string type = Type(declarator);
+					if (type == "identifier" || type == "field_identifier")
+						return Text(declarator);
+					TSNode inner = Field(declarator, "declarator");
+					if (ts_node_is_null(inner))
+					{
+						const uint32_t count = ts_node_named_child_count(declarator);
+						if (count == 0)
+							return std::string();
+						inner = ts_node_named_child(declarator, count - 1);
+					}
+					declarator = inner;
+				}
+				return std::string();
+			}
+
+			// The function_declarator of a declarator chain (a method declaration), or a null node.
+			TSNode FunctionDeclarator(TSNode declarator) const
+			{
+				for (int guard = 0; guard < 8 && !ts_node_is_null(declarator); ++guard)
+				{
+					if (Type(declarator) == "function_declarator")
+						return declarator;
+					declarator = Field(declarator, "declarator");
+				}
+				return TSNode{};
+			}
+
+			bool IsThreadType(TSNode node) const
+			{
+				const std::string type = Text(Field(node, "type"));
+				return type == "std::thread" || type == "thread";
+			}
+
+			// Walks the whole file once for thread-unlocked-member: the data members and the function bodies it can look up.
+			void Prepare(TSNode node)
+			{
+				const std::string type = Type(node);
+				if (type == "field_declaration" && ts_node_is_null(FunctionDeclarator(Field(node, "declarator"))))
+				{
+					const std::string name = DeclaredName(Field(node, "declarator"));
+					if (!name.empty())
+						members.insert(name);
+				}
+				else if (type == "function_definition" && !ts_node_is_null(Field(node, "body")))
+				{
+					std::string name = FunctionName(node);
+					const std::size_t scope = name.rfind("::");
+					functions[scope == std::string::npos ? name : name.substr(scope + 2)] = Field(node, "body");
+				}
+				for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					Prepare(ts_node_named_child(node, index));
+			}
+
+			bool WritesMember(TSNode node) const
+			{
+				const std::string type = Type(node);
+				TSNode target{};
+				if (type == "assignment_expression")
+					target = Field(node, "left");
+				else if (type == "update_expression")
+					target = Field(node, "argument");
+				if (!ts_node_is_null(target))
+				{
+					for (int guard = 0; guard < 8 && !ts_node_is_null(target); ++guard)
+					{
+						const std::string kind = Type(target);
+						if (kind == "this")
+							return true;
+						if (kind == "identifier")
+							return members.count(Text(target)) != 0;
+						if (kind == "field_expression" || kind == "subscript_expression" || kind == "pointer_expression" || kind == "parenthesized_expression")
+						{
+							TSNode inner = Field(target, "argument");
+							if (ts_node_is_null(inner) && ts_node_named_child_count(target) > 0)
+								inner = ts_node_named_child(target, 0);
+							target = inner;
+							continue;
+						}
+						break;
+					}
+				}
+				for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					if (WritesMember(ts_node_named_child(node, index)))
+						return true;
+				return false;
+			}
+
+			// The body a thread starts: a lambda written in place, else a function of this file named in the arguments.
+			bool ThreadBody(TSNode node, TSNode& body) const
+			{
+				if (Type(node) == "lambda_expression")
+				{
+					body = Field(node, "body");
+					return !ts_node_is_null(body);
+				}
+				if (Type(node) == "identifier" || Type(node) == "qualified_identifier" || Type(node) == "field_identifier")
+				{
+					std::string name = Text(node);
+					const std::size_t scope = name.rfind("::");
+					if (scope != std::string::npos)
+						name = name.substr(scope + 2);
+					const auto found = functions.find(name);
+					if (found != functions.end())
+					{
+						body = found->second;
+						return true;
+					}
+				}
+				for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					if (ThreadBody(ts_node_named_child(node, index), body))
+						return true;
+				return false;
+			}
+
+			void CheckThreadStart(TSNode node, const std::string& symbol)
+			{
+				if (!On("thread-unlocked-member") || !threadLines.insert(Line(node)).second)
+					return;
+				TSNode body{};
+				if (!ThreadBody(node, body))
+					return;
+				const std::string text = Text(body);
+				if (text.find("lock_guard") != std::string::npos || text.find("scoped_lock") != std::string::npos || text.find("unique_lock") != std::string::npos)
+					return;
+				if (WritesMember(body))
+					Add("thread-unlocked-member", node, symbol, "The thread writes a member without a lock in scope. Fix: take a std::lock_guard (or scoped_lock) on the member's mutex before the write.");
+			}
+
+			void CheckThreadJoined(TSNode node, const std::string& symbol)
+			{
+				if (!On("thread-never-joined"))
+					return;
+				std::vector<std::string> names;
+				if (Type(node) == "field_declaration")
+					names.push_back(DeclaredName(Field(node, "declarator")));
+				else
+					for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					{
+						const TSNode child = ts_node_named_child(node, index);
+						const std::string kind = Type(child);
+						if (kind == "identifier" || kind == "init_declarator" || kind == "function_declarator" || kind == "pointer_declarator" || kind == "reference_declarator")
+							names.push_back(DeclaredName(child));
+					}
+				for (const std::string& name : names)
+				{
+					if (name.empty())
+						continue;
+					bool handled = false;
+					for (const std::string& use : { name + ".join(", name + "->join(", name + ".detach(", name + "->detach(", "std::move(" + name + ")" })
+						handled = handled || source.find(use) != std::string::npos;
+					if (!handled)
+						Add("thread-never-joined", node, symbol, "The std::thread " + name + " is never joined or detached; its destructor terminates the program. Fix: call " + name + ".join() before it goes out of scope.");
+				}
+			}
+
+			void CheckBuiltIn(TSNode node, const std::string& type, const std::string& symbol, const std::string& className)
+			{
+				if (type == "class_specifier" || type == "struct_specifier")
+				{
+					const std::string name = Text(Field(node, "name"));
+					if (!ts_node_is_null(Field(node, "body")) && IsPlain(name) && !IsPascal(name))
+						Add("naming-class", node, symbol, "The " + std::string(type == "class_specifier" ? "class " : "struct ") + name + " is not PascalCase. Fix: rename it, for example " + (std::isalpha(static_cast<unsigned char>(name[0])) != 0 ? std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])))) + name.substr(1) : name) + ".");
+				}
+				else if (type == "function_definition")
+				{
+					std::string name = FunctionName(node);
+					const std::size_t scope = name.rfind("::");
+					if (scope != std::string::npos || !className.empty())
+					{
+						if (scope != std::string::npos)
+							name = name.substr(scope + 2);
+						if (IsPlain(name) && !IsPascal(name))
+							Add("naming-method", node, symbol, "The method " + name + " is not PascalCase. Fix: rename it, for example " + std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])))) + name.substr(1) + ".");
+					}
+				}
+				else if (type == "field_declaration" && !className.empty())
+				{
+					const TSNode method = FunctionDeclarator(Field(node, "declarator"));
+					if (!ts_node_is_null(method))
+					{
+						const std::string name = Text(Field(method, "declarator"));
+						if (IsPlain(name) && !IsPascal(name))
+							Add("naming-method", node, symbol, "The method " + name + " is not PascalCase. Fix: rename it, for example " + std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])))) + name.substr(1) + ".");
+					}
+					else
+					{
+						const std::string name = DeclaredName(Field(node, "declarator"));
+						if (IsPlain(name) && !IsCamel(name) && !IsConstantName(name))
+							Add("naming-member", node, symbol, "The data member " + name + " is not camelCase. Fix: rename it, for example without a prefix or underscore, starting with a lower-case letter.");
+					}
+					if (IsThreadType(node))
+						CheckThreadJoined(node, symbol);
+				}
+				else if (type == "call_expression")
+				{
+					const std::string function = Text(Field(node, "function"));
+					if (function == "CREATE_THREAD" || function == "std::thread")
+						CheckThreadStart(node, symbol);
+				}
+				else if (type == "for_statement")
+				{
+					const TSNode initializer = Field(node, "initializer");
+					if (!ts_node_is_null(initializer))
+						forInitializers.insert(ts_node_start_byte(initializer));
+				}
+				else if (type == "return_statement")
+				{
+					for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+					{
+						const TSNode value = ts_node_named_child(node, index);
+						const std::string kind = Type(value);
+						if (kind == "comment")
+							continue;
+						if (kind == "binary_expression" || kind == "conditional_expression")
+							Add("my-return-parens", node, symbol, "return " + Text(value).substr(0, 60) + " is a computed value without parentheses. Fix: return (" + Text(value).substr(0, 60) + ");");
+						break;
+					}
+				}
+				if (type == "declaration" && IsThreadType(node))
+				{
+					CheckThreadJoined(node, symbol);
+					CheckThreadStart(node, symbol);
+				}
+				if (!symbol.empty() && (type == "declaration" || type == "parameter_declaration"))
+				{
+					std::vector<std::string> names;
+					if (type == "parameter_declaration")
+						names.push_back(DeclaredName(Field(node, "declarator")));
+					else
+						for (uint32_t index = 0; index < ts_node_named_child_count(node); ++index)
+						{
+							const std::string kind = Type(ts_node_named_child(node, index));
+							if (kind == "identifier" || kind == "init_declarator" || kind == "pointer_declarator" || kind == "reference_declarator" || kind == "array_declarator")
+								names.push_back(DeclaredName(ts_node_named_child(node, index)));
+						}
+					const bool loopCounter = forInitializers.count(ts_node_start_byte(node)) != 0;
+					for (const std::string& name : names)
+						if (name.size() == 1 && std::isalpha(static_cast<unsigned char>(name[0])) != 0 && !(loopCounter && (name == "i" || name == "j" || name == "k")))
+							Add("my-descriptive-names", node, symbol, "The variable " + name + " has a one-letter name. Fix: name what it holds (for example index, count, speed); only i, j and k in a for-header may stay short.");
+				}
+			}
+
 			void Visit(TSNode node, const std::string& symbol, const std::string& className, bool topLevel)
 			{
 				const std::string type = Type(node);
 				if (!naming.empty())
 					CheckNaming(node, type, symbol);
+				CheckBuiltIn(node, type, symbol, className);
 				if (!banned.empty())
 					CheckBanned(node, type, symbol);
 				std::string inside = symbol;
@@ -856,6 +1129,14 @@ namespace redsquirrel
 			{ "goto", "goto", "Risky constructs", 1, "warning", "Jumps make the flow hard to follow and to test." },
 			{ "implicit-constructor", "One-argument constructor not explicit", "Risky constructs", 2, "note", "The class is made from another type without anyone asking." },
 			{ "detached-thread", "Detached thread", "Concurrency", 0, "error", "Nobody joins it, stops it or sees it fail; it can outlive what it uses." },
+			{ "naming-class", "Class or struct name not PascalCase", "Naming", 1, "warning", "Team convention: types are PascalCase, so a name tells a type from a variable at a glance." },
+			{ "naming-method", "Method name not PascalCase", "Naming", 1, "warning", "Team convention: methods are PascalCase, so calls read the same across the code base." },
+			{ "naming-member", "Data member not camelCase", "Naming", 1, "warning", "Team convention: data members are camelCase, without prefix or underscore." },
+			{ "naming-file", "File name not PascalCase", "Naming", 1, "warning", "Team convention: a source file is named like the type it holds, in PascalCase." },
+			{ "thread-unlocked-member", "Thread writes a member without a lock", "Concurrency", 1, "warning", "Another thread reads the member at the same time: without a lock_guard the write is a data race." },
+			{ "thread-never-joined", "std::thread never joined", "Concurrency", 1, "warning", "A std::thread that is destroyed before join() or detach() terminates the program." },
+			{ "my-return-parens", "Computed return without parentheses", "My style", 2, "note", "Personal taste: a returned calculation reads as one value when it is wrapped in parentheses." },
+			{ "my-descriptive-names", "One-letter variable name", "My style", 2, "note", "Personal taste: a name says what the value is; only i, j and k in a for-header are short on purpose." },
 			{ "long-function", "Long function", "Size and complexity", 1, "warning", "Long functions hide bugs and are hard to test as a whole." },
 			{ "complexity", "High complexity", "Size and complexity", 1, "warning", "Many paths through one function: each one needs its own test." },
 			{ "deep-nesting", "Deep nesting", "Size and complexity", 2, "note", "Blocks inside blocks are hard to read; return early or split." },
@@ -1036,6 +1317,24 @@ namespace redsquirrel
 		const bool header = extension == ".h" || extension == ".hh" || extension == ".hpp" || extension == ".hxx";
 		Walker walker{ source, relPath, on, findings, header, limits, std::move(naming), std::move(banned), {} };
 		const TSNode root = ts_tree_root_node(tree.get());
+		if (on.count("thread-unlocked-member"))
+			walker.Prepare(root);
+		if (on.count("naming-file") && !path.stem().empty() && !Walker::IsPascal(path.stem().string()))
+		{
+			std::string suggestion;
+			bool upper = true;
+			for (const char letter : path.stem().string())
+			{
+				if (!std::isalnum(static_cast<unsigned char>(letter)))
+				{
+					upper = true;
+					continue;
+				}
+				suggestion += (upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(letter))) : letter);
+				upper = false;
+			}
+			findings.push_back({ "naming-file", relPath, 1, 1, "", "The file name " + path.filename().string() + " is not PascalCase. Fix: rename it to " + suggestion + extension + "." });
+		}
 		walker.Visit(root, "", "", true);
 		if (!includeRules.empty())
 		{
