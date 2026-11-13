@@ -459,6 +459,9 @@ namespace redsquirrel
 					else
 					{
 						const std::vector<SarifFinding> read = provider.ReadOutput(result.output, outputText, request.root);
+						Log(LogLevel::Debug, "Analysis: " + provider.Id() + " " + unit.file + ": exit " + std::to_string(result.exitCode) + ", report " +
+							std::to_string(outputText.size()) + " bytes, " + std::to_string(read.size()) + " results; printed: " +
+							FirstLines(result.output + "\n" + result.errors, 4) + "; report starts: " + Shorten(outputText, 700));
 						if (cache != nullptr)
 						{
 							cache->Put(unit.key, read);
