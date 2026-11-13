@@ -572,8 +572,8 @@ namespace redsquirrel
 				ImGui::PushID(static_cast<int>(index));
 				const ImVec2 start = ImGui::GetCursorScreenPos();
 				const float width = ImGui::GetContentRegionAvail().x;
-				// Collapsed: one line (title and copy icon). Hovering opens the card; a click pins it open, another click closes it.
-				// The extra height is only reserved while the card is open (hovered or pinned), so nothing below it moves otherwise.
+				// Collapsed: one line (title and copy icon). Hovering shows a tooltip; a click pins the card open inline, another click closes it.
+				// The extra height is only reserved while the card is pinned, so hovering never moves anything.
 				const float collapsedHeight = ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(8.0f);
 				const float commandWidth = width - pad * 2.0f - copyWidth;
 				const float effectWidth = width - pad * 2.0f;
@@ -585,9 +585,7 @@ namespace redsquirrel
 				const ImGuiID copiedKey = ImGui::GetID("##copiedAt");
 				const bool pinned = commandCardsForcedOpen || storage->GetInt(pinKey, 0) != 0;
 				float openAmount = storage->GetFloat(openKey, 0.0f);
-				const ImVec2 currentEnd(start.x + width, start.y + collapsedHeight + openExtra * openAmount);
-				const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(start, currentEnd);
-				const float target = (hovered || pinned) ? 1.0f : 0.0f;
+								const float target = pinned ? 1.0f : 0.0f;
 				const float step = (std::min)(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
 				openAmount += (target - openAmount) * step;
 				if (std::fabs(target - openAmount) < 0.01f)
@@ -620,6 +618,9 @@ namespace redsquirrel
 				// One invisible item over the card: a click pins it open or closes it again.
 				if (ImGui::InvisibleButton("##card", ImVec2(width, height)))
 					storage->SetInt(pinKey, storage->GetInt(pinKey, 0) != 0 ? 0 : 1);
+				// Hovering a closed card only shows a tooltip: the page never reflows under the mouse.
+				if (ImGui::IsItemHovered() && !pinned)
+					ImGui::SetTooltip("%s\n\n%s", line.c_str(), info.effect.c_str());
 				const ImVec2 after = ImGui::GetCursorScreenPos();
 				ImGui::SetCursorScreenPos(ImVec2(start.x + width - copyWidth - theme.metrics.Scaled(4.0f), start.y + (collapsedHeight - ImGui::GetFrameHeight()) * 0.5f));
 				if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
