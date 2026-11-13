@@ -26,9 +26,6 @@ TEST(StaticChecks, FindsRiskyConstructs)
 void Run(double speed, int mode)
 {
 	try { Move(); } catch (...) { }
-	int* p = new int(3);
-	delete p;
-	long l = (long)speed;
 	if (speed == 0.5) { Stop(); }
 	switch (mode) { case 1: break; }
 	std::thread worker([] {});
@@ -40,8 +37,6 @@ void Run(double speed, int mode)
 	const std::vector<StaticFinding> findings = CheckSource("src/Run.cpp", source, All());
 	EXPECT_EQ(Count(findings, "catch-all"), 1);
 	EXPECT_EQ(Count(findings, "empty-catch"), 1);
-	EXPECT_EQ(Count(findings, "raw-new-delete"), 2);
-	EXPECT_EQ(Count(findings, "c-style-cast"), 1);
 	EXPECT_EQ(Count(findings, "float-equality"), 1);
 	EXPECT_EQ(Count(findings, "switch-no-default"), 1);
 	EXPECT_EQ(Count(findings, "detached-thread"), 1);
@@ -74,7 +69,6 @@ TEST(StaticChecks, HeaderRules)
 	const std::vector<StaticFinding> findings = CheckSource("src/Bad.h", "using namespace std;\nclass Valve { public: Valve(int port); };\n", All());
 	EXPECT_EQ(Count(findings, "header-guard"), 1);
 	EXPECT_EQ(Count(findings, "using-namespace-header"), 1);
-	EXPECT_EQ(Count(findings, "implicit-constructor"), 1);
 	EXPECT_EQ(Count(CheckSource("src/Guarded.h", "#ifndef G_H\n#define G_H\nint f();\n#endif\n", All()), "header-guard"), 0);
 }
 

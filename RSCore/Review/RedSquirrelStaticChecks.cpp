@@ -946,12 +946,6 @@ namespace redsquirrel
 					if (empty)
 						Add("empty-catch", node, symbol, "The catch block is empty: the error is swallowed without a trace.");
 				}
-				else if (type == "new_expression")
-					Add("raw-new-delete", node, symbol, "Raw new: prefer std::make_unique or a container, so the memory has an owner.");
-				else if (type == "delete_expression")
-					Add("raw-new-delete", node, symbol, "Raw delete: an owner (std::unique_ptr) would free it on every path.");
-				else if (type == "cast_expression")
-					Add("c-style-cast", node, symbol, "C-style cast " + Text(Field(node, "type")) + ": a static_cast says what it does and fails loudly.");
 				else if (type == "goto_statement")
 					Add("goto", node, symbol, "goto makes the flow hard to follow and to test.");
 				else if (type == "switch_statement")
@@ -1007,19 +1001,6 @@ namespace redsquirrel
 					CheckTestCall(node, symbol);
 					if (Type(function) == "field_expression" && Text(Field(function, "field")) == "detach")
 						Add("detached-thread", node, symbol, "A detached thread outlives its owner: nobody joins it, stops it or sees it fail.");
-				}
-				else if ((type == "declaration" || type == "field_declaration") && !inClass.empty() && symbol.empty())
-				{
-					// A constructor that takes one argument, not marked explicit: the class converts silently.
-					const TSNode declarator = Field(node, "declarator");
-					if (Type(declarator) == "function_declarator" && Text(Field(declarator, "declarator")) == inClass)
-					{
-						const TSNode parameters = Field(declarator, "parameters");
-						const std::string list = Text(parameters);
-						const bool one = !ts_node_is_null(parameters) && ts_node_named_child_count(parameters) == 1 && list.find(inClass) == std::string::npos;
-						if (one && Text(node).find("explicit") == std::string::npos)
-							Add("implicit-constructor", node, inClass, inClass + list + " is not explicit: the class can be made from that type without anyone asking.");
-					}
 				}
 				(void)topLevel;
 				testDepth += (isTest ? 1 : 0);
@@ -1124,10 +1105,7 @@ namespace redsquirrel
 			{ "catch-all", "catch (...)", "Risky constructs", 0, "warning", "Every exception is caught, including ones that should stop the program." },
 			{ "switch-no-default", "switch without default", "Risky constructs", 1, "warning", "A new enum value or a bad input passes through silently." },
 			{ "float-equality", "Floating-point ==", "Risky constructs", 0, "warning", "Rounding makes exact comparison of floating-point values unreliable." },
-			{ "raw-new-delete", "Raw new and delete", "Risky constructs", 1, "warning", "Memory without an owner leaks on an early return or an exception." },
-			{ "c-style-cast", "C-style cast", "Risky constructs", 2, "note", "It can reinterpret, drop const or truncate without saying so." },
 			{ "goto", "goto", "Risky constructs", 1, "warning", "Jumps make the flow hard to follow and to test." },
-			{ "implicit-constructor", "One-argument constructor not explicit", "Risky constructs", 2, "note", "The class is made from another type without anyone asking." },
 			{ "detached-thread", "Detached thread", "Concurrency", 0, "error", "Nobody joins it, stops it or sees it fail; it can outlive what it uses." },
 			{ "naming-class", "Class or struct name not PascalCase", "Naming", 1, "warning", "Team convention: types are PascalCase, so a name tells a type from a variable at a glance." },
 			{ "naming-method", "Method name not PascalCase", "Naming", 1, "warning", "Team convention: methods are PascalCase, so calls read the same across the code base." },

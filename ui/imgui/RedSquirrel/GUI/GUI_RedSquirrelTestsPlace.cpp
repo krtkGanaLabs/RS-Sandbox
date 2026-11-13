@@ -209,7 +209,7 @@ namespace redsquirrel
 		Start();
 	}
 
-	// The old level scale on the groups: L0 and L1 the team's checks, L2 adds My style, L3 adds More checks.
+	// The old level scale on the groups: L0 and L1 the team's checks, L2 adds My style, L3 adds Other checks.
 	void GUI_RedSquirrelTestsPlace::SetLevel(int index)
 	{
 		level = index;
@@ -485,7 +485,7 @@ namespace redsquirrel
 						if (rule.kind != RuleKind::Pr && rule.enabled)
 							++counts[static_cast<int>(RuleGroupOf(rule))];
 					static const char* const details[] = { "APACE conventions: PascalCase files, classes and methods, camelCase members, CREATE_THREAD thread functions, the guidelines file.",
-						"Your own taste: parentheses around computed returns, descriptive names. Kept for you only.", "Today's generic rules: size, hygiene, risky constructs, test design." };
+						"Your own taste: parentheses around computed returns, descriptive names. Kept for you only.", "Checks Visual Studio does not run: test design, TODO and commented-out code, header guards, size and complexity, float ==, empty catch." };
 					for (int index = 0; index < 3; ++index)
 					{
 						bool on = groupOn[index];

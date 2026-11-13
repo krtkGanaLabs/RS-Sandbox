@@ -202,6 +202,18 @@ TEST(Rules, DamagedFilesAndBadRulesAreSaidAndNotApplied)
 	EXPECT_GE(set.notes.size(), 7u);
 }
 
+TEST(Rules, RetiredCheckIdsInOldFilesAreIgnoredWithoutANote)
+{
+	RuleSet set = DefaultRules();
+	const std::size_t before = set.rules.size();
+	EXPECT_TRUE(ApplyRulesFile(set, R"({ "rules": [ { "id": "raw-new-delete", "enabled": true }, { "id": "c-style-cast", "level": 1 },
+		{ "id": "implicit-constructor" }, { "id": "goto", "level": 2 } ] })", RuleSource::Personal, "old.json"));
+	EXPECT_TRUE(set.notes.empty());
+	EXPECT_EQ(set.rules.size(), before);
+	EXPECT_EQ(set.Find("raw-new-delete"), nullptr);
+	EXPECT_EQ(set.Find("goto")->level, 2);
+}
+
 TEST(Rules, TeamThenPersonalAreLoadedFromTheirFiles)
 {
 	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "rs_rules_load";

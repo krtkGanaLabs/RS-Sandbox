@@ -326,9 +326,9 @@ namespace redsquirrel
 		{
 		case RuleGroup::Team: return "Team";
 		case RuleGroup::MyStyle: return "My style";
-		case RuleGroup::More: return "More checks";
+		case RuleGroup::More: return "Other checks";
 		}
-		return "More checks";
+		return "Other checks";
 	}
 
 	const std::vector<std::string>& PrCheckIds()
@@ -618,6 +618,9 @@ namespace redsquirrel
 		for (const Json& object : document.value("rules", Json::array()))
 		{
 			const std::string id = (object.is_object() && object.contains("id") && object["id"].is_string()) ? object["id"].get<std::string>() : std::string();
+			// Checks that MSVC Code Analysis now covers were removed; an old file may still name them, and they are ignored.
+			if (id == "raw-new-delete" || id == "c-style-cast" || id == "implicit-constructor")
+				continue;
 			if (id.empty() || !seen.insert(id).second)
 			{
 				next.notes.push_back(fileLabel + ": a rule without an id, or an id used twice, was left out.");
