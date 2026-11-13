@@ -17,6 +17,7 @@
 
 #include "GUI_RedSquirrelFonts.h"
 #include "GUI_RedSquirrelMainWindow.h"
+#include <cstring>
 #include "RedSquirrelAppWindow.h"
 #include "RedSquirrelVersion.h"
 #include "RedSquirrelBridge.h"
@@ -183,6 +184,23 @@ int main(int argc, char** argv)
 			window.CaptureNextFrame(shot->file, static_cast<int>(shot->crop.x), static_cast<int>(shot->crop.y), static_cast<int>(shot->crop.z),
 				static_cast<int>(shot->crop.w));
 		const ImVec4 background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
+		{
+			// The title bar and border follow the theme: once after the window opens, then whenever the colours change (light/dark).
+			const ImVec4 caption = ImGui::GetStyle().Colors[ImGuiCol_MenuBarBg];
+			const ImVec4 border = ImGui::GetStyle().Colors[ImGuiCol_Border];
+			const ImVec4 text = ImGui::GetStyle().Colors[ImGuiCol_Text];
+			const bool darkFrame = ((background.x + background.y + background.z) / 3.0f) < 0.5f;
+			static bool frameThemeApplied = false;
+			static bool lastDarkFrame = true;
+			static ImVec4 lastCaption, lastText, lastBorder;
+			if (!frameThemeApplied || darkFrame != lastDarkFrame || std::memcmp(&caption, &lastCaption, sizeof(ImVec4)) != 0
+				|| std::memcmp(&text, &lastText, sizeof(ImVec4)) != 0 || std::memcmp(&border, &lastBorder, sizeof(ImVec4)) != 0)
+			{
+				window.ApplyFrameTheme(darkFrame, caption, text, border);
+				frameThemeApplied = true;
+				lastDarkFrame = darkFrame; lastCaption = caption; lastText = text; lastBorder = border;
+			}
+		}
 		{
 			const redsquirrel::SlowScope present("present");
 			window.EndFrame(background.x, background.y, background.z);

@@ -3,6 +3,13 @@
 #include <algorithm>
 
 #include <GLFW/glfw3.h>
+#ifdef _WIN32
+#ifndef GLFW_EXPOSE_NATIVE_WIN32
+#define GLFW_EXPOSE_NATIVE_WIN32
+#endif
+#include <GLFW/glfw3native.h>
+#include <dwmapi.h>
+#endif
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -126,6 +133,34 @@ namespace redsquirrel
 	{
 		if (window != nullptr)
 			glfwHideWindow(window);
+	}
+
+	void RedSquirrelAppWindow::ApplyFrameTheme(bool dark, ImVec4 caption, ImVec4 text, ImVec4 border)
+	{
+#ifdef _WIN32
+		if (window == nullptr)
+			return;
+		HWND handle = glfwGetWin32Window(window);
+		if (handle == nullptr)
+			return;
+		const auto toColorRef = [](const ImVec4& colour) {
+			const auto channel = [](float value) { return static_cast<DWORD>(value < 0.0f ? 0.0f : (value > 1.0f ? 255.0f : value * 255.0f + 0.5f)); };
+			return static_cast<COLORREF>(channel(colour.x) | (channel(colour.y) << 8) | (channel(colour.z) << 16));
+		};
+		// 20 is the dark-mode flag from Windows 10 20H1 on; 19 on the first builds that had it. Every failure is ignored.
+		const BOOL useDark = dark ? TRUE : FALSE;
+		if (FAILED(DwmSetWindowAttribute(handle, 20, &useDark, sizeof(useDark))))
+			DwmSetWindowAttribute(handle, 19, &useDark, sizeof(useDark));
+		// Windows 11 only (34 border, 35 caption, 36 caption text); older Windows returns an error and keeps its frame.
+		const COLORREF captionColour = toColorRef(caption);
+		const COLORREF textColour = toColorRef(text);
+		const COLORREF borderColour = toColorRef(border);
+		DwmSetWindowAttribute(handle, 35, &captionColour, sizeof(captionColour));
+		DwmSetWindowAttribute(handle, 36, &textColour, sizeof(textColour));
+		DwmSetWindowAttribute(handle, 34, &borderColour, sizeof(borderColour));
+#else
+		(void)dark; (void)caption; (void)text; (void)border;
+#endif
 	}
 
 	void RedSquirrelAppWindow::RequestClose()

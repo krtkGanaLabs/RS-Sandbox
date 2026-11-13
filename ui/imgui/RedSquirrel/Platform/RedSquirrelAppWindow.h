@@ -3,6 +3,8 @@
 #include <filesystem>
 #include <string>
 
+#include "imgui.h"
+
 struct GLFWwindow;
 
 namespace redsquirrel
@@ -23,6 +25,9 @@ namespace redsquirrel
 		// Draws the frame with the given background and shows it.
 		void EndFrame(float red, float green, float blue);
 		void RequestClose();
+		// Windows only: the title bar and border take the theme's colours (dark mode flag, caption, text, border).
+		// Older Windows keeps its own frame; other platforms do nothing.
+		void ApplyFrameTheme(bool dark, ImVec4 caption, ImVec4 text, ImVec4 border);
 		void Hide();   // gone from the screen at once, while the rest shuts down
 		// The next frame drawn is also saved as a PNG (the tour's screenshots).
 		void CaptureNextFrame(const std::filesystem::path& file) { captureFile = file; captureCrop[0] = captureCrop[1] = captureCrop[2] = captureCrop[3] = 0; }
