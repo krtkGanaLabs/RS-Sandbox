@@ -540,6 +540,12 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// Set while the body of a step that waits for the person is drawn: its command cards stay open.
+		bool commandCardsForcedOpen = false;
+	}
+
 	void GUI_RedSquirrelBranchReplay::DrawCommandBlock(const RedSquirrelTheme& theme, const char* id, const std::string& commands, const std::string& output)
 	{
 		if (commands.empty())
@@ -576,7 +582,8 @@ namespace redsquirrel
 				ImGuiStorage* storage = ImGui::GetStateStorage();
 				const ImGuiID pinKey = ImGui::GetID("##pinned");
 				const ImGuiID openKey = ImGui::GetID("##openAmount");
-				const bool pinned = storage->GetInt(pinKey, 0) != 0;
+				const ImGuiID copiedKey = ImGui::GetID("##copiedAt");
+				const bool pinned = commandCardsForcedOpen || storage->GetInt(pinKey, 0) != 0;
 				float openAmount = storage->GetFloat(openKey, 0.0f);
 				const ImVec2 currentEnd(start.x + width, start.y + collapsedHeight + openExtra * openAmount);
 				const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(start, currentEnd);
@@ -612,18 +619,23 @@ namespace redsquirrel
 				}
 				// One invisible item over the card: a click pins it open or closes it again.
 				if (ImGui::InvisibleButton("##card", ImVec2(width, height)))
-					storage->SetInt(pinKey, pinned ? 0 : 1);
+					storage->SetInt(pinKey, storage->GetInt(pinKey, 0) != 0 ? 0 : 1);
 				const ImVec2 after = ImGui::GetCursorScreenPos();
 				ImGui::SetCursorScreenPos(ImVec2(start.x + width - copyWidth - theme.metrics.Scaled(4.0f), start.y + (collapsedHeight - ImGui::GetFrameHeight()) * 0.5f));
 				if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
 				{
 					ImGui::SetClipboardText(line.c_str());
 					notice = "Copied the command.";
+					storage->SetFloat(copiedKey, static_cast<float>(ImGui::GetTime()));
 				}
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Copy this command");
 				ImGui::SetCursorScreenPos(after);
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+				// The notice also shows right here for a few seconds: the Setup card with the notice may be out of view.
+				const float copiedAt = storage->GetFloat(copiedKey, -100.0f);
+				if (static_cast<float>(ImGui::GetTime()) - copiedAt < 4.0f)
+					TextDisabledWrapped("Copied the command.");
 				ImGui::PopID();
 			}
 		}
@@ -941,7 +953,9 @@ namespace redsquirrel
 		const std::string ran = found != view.results.end() ? found->second.CommandText() : std::string();
 		const std::string shown = ran.empty() || (waiting && step != ReplayStep::Check && step != ReplayStep::Pick) ? Preview(view, step) : ran;
 		const std::string id = std::string("##command") + ReplayStepName(step);
+		commandCardsForcedOpen = waiting;   // a step that waits for the person shows its command and what it changes
 		DrawCommandBlock(theme, id.c_str(), shown, found != view.results.end() ? found->second.OutputText() : std::string());
+		commandCardsForcedOpen = false;
 		if (!waiting || busy)
 			return;
 		ImGui::Spacing();
