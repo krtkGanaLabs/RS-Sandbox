@@ -618,7 +618,7 @@ namespace redsquirrel
 				const std::string agentNotes = NotesMarkdown(shown);
 				TextDisabledWrapped("PR › Reviews › %s", shown.c_str());
 				DrawFocusBlock(theme, "Reviews", shown);
-				PageHeaderWithAgentCopy(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.", true,
+				PageHeaderWithAgentCopy(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.", false,
 					"pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes)), shown, agentNotes);
 				TitleText(theme, shown.c_str());
 				if (const std::string story = adoViews.StoryLabel(shown, 90); !story.empty())
