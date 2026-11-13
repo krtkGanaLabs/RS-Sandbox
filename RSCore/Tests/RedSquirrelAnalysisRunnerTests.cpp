@@ -271,3 +271,25 @@ TEST_F(AnalysisRunnerTest, MergeNamesTheChecks)
 }
 
 // Remove this block once RedSquirrelAnalysisProviders.cpp defines AnalysisLevelName.
+
+TEST_F(AnalysisRunnerTest, ACompileErrorFailsTheFileAndCompilerWarningsAreLeftOut)
+{
+	JobRunner runner = [this](const AnalysisJob& job, std::chrono::seconds)
+	{
+		ProcessResult result;
+		result.exitCode = 1;
+		const std::string relative = job.arguments.at(0).substr(root.size() + 1);
+		if (relative == "src/a.cpp")
+			result.output = relative + ":1:clang-diagnostic-error\n" + relative + ":4:R1\n";
+		else
+			result.output = relative + ":2:C4100\n" + relative + ":3:C6011\n";
+		return result;
+	};
+	const AnalysisOutcome outcome = RunAnalysis(request, providers, nullptr, runner);
+	EXPECT_EQ(outcome.tools[0].failed, 1);
+	ASSERT_EQ(outcome.tools[0].skipped.size(), 1u);
+	EXPECT_EQ(outcome.tools[0].skipped[0], "src/a.cpp: could not be compiled with these flags: message clang-diagnostic-error");
+	ASSERT_EQ(outcome.findings.size(), 3u);   // C6011 in b, c and d; no C4100, nothing from a
+	for (const StaticFinding& finding : outcome.findings)
+		EXPECT_EQ(finding.check, "fake:C6011");
+}

@@ -1,6 +1,9 @@
 #include "RedSquirrelAnalysisRunner.h"
 
 #include <algorithm>
+#include <cctype>
+
+#include <algorithm>
 #include <atomic>
 #include <ctime>
 #include <filesystem>
@@ -136,6 +139,41 @@ namespace redsquirrel
 			bool skipped = false;
 			std::string skipWhy;
 		};
+	}
+
+	namespace
+	{
+		// A tool also reports what the compiler says. Compile errors mean the file could not be analysed with these flags
+		// (often guessed ones): that is the file failing, not a bug in it. Plain compiler warnings are what every Visual
+		// Studio build shows already, so they are left out. MSVC: C1xxx-C3xxx errors, C4xxx warnings, C6xxx/C26xxx/C28xxx
+		// analysis; clang-tidy: clang-diagnostic-error, clang-diagnostic-<warning>.
+		bool IsCompileError(const SarifFinding& finding)
+		{
+			const std::string& rule = finding.ruleId;
+			if (rule == "clang-diagnostic-error")
+				return true;
+			return (rule.size() == 5 && rule[0] == 'C' && rule[1] >= '1' && rule[1] <= '3' && std::isdigit(static_cast<unsigned char>(rule[2])) != 0);
+		}
+
+		bool IsCompilerWarning(const SarifFinding& finding)
+		{
+			const std::string& rule = finding.ruleId;
+			if (rule.rfind("clang-diagnostic-", 0) == 0)
+				return true;
+			return (rule.size() == 5 && rule[0] == 'C' && rule[1] == '4');
+		}
+
+		// Keeps the analysis findings; returns the first compile error's text when there is one.
+		std::string KeepAnalysisFindings(std::vector<SarifFinding>& findings)
+		{
+			std::string firstError;
+			for (const SarifFinding& finding : findings)
+				if (IsCompileError(finding) && firstError.empty())
+					firstError = finding.message;
+			findings.erase(std::remove_if(findings.begin(), findings.end(),
+				[](const SarifFinding& finding) { return (IsCompileError(finding) || IsCompilerWarning(finding)); }), findings.end());
+			return firstError;
+		}
 	}
 
 	AnalysisCache::AnalysisCache(Database& database) : database(&database)
@@ -320,7 +358,13 @@ namespace redsquirrel
 				if (const auto hit = cache->Get(unit.key))
 				{
 					unit.cached = true;
-					unit.findings = ToStaticFindings(*hit, provider.Id() + ":");
+					std::vector<SarifFinding> kept = *hit;
+					if (const std::string error = KeepAnalysisFindings(kept); !error.empty())
+					{
+						unit.failed = true;
+						unit.skipWhy = "could not be compiled with these flags: " + error;
+					}
+					unit.findings = ToStaticFindings(kept, provider.Id() + ":");
 					// Filtering happens below with the others.
 					reportDone();
 					continue;
@@ -376,7 +420,13 @@ namespace redsquirrel
 						{
 							cache->Put(unit.key, read);
 						}
-						unit.findings = ToStaticFindings(read, provider.Id() + ":");
+						std::vector<SarifFinding> kept = read;
+						if (const std::string error = KeepAnalysisFindings(kept); !error.empty())
+						{
+							unit.failed = true;
+							unit.skipWhy = "could not be compiled with these flags: " + error;
+						}
+						unit.findings = ToStaticFindings(kept, provider.Id() + ":");
 					}
 				}
 				catch (const std::exception&)
@@ -431,6 +481,7 @@ namespace redsquirrel
 			if (unit.failed)
 			{
 				++summary.failed;
+				summary.skipped.push_back(unit.file + ": " + (unit.skipWhy.empty() ? std::string("the tool did not finish (timed out or could not start)") : unit.skipWhy));
 				continue;
 			}
 			++summary.files;
