@@ -17,6 +17,8 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "GUI_RedSquirrelBadge.h"
+#include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelLog.h"
@@ -1876,6 +1878,8 @@ namespace redsquirrel
 			ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
 			if (IconOnlyButton(ICON_FA_XMARK "##closeActivity", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())) || ImGui::IsKeyPressed(ImGuiKey_Escape))
 				activityOpen = false;
+			ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "%s", icons::Note);
+			ImGui::SameLine(0.0f, look.metrics.Space(2));
 			TextDisabledWrapped("What runs in the background. Open one where it shows, or stop it.");
 			ImGui::Spacing();
 			{
@@ -1939,6 +1943,18 @@ namespace redsquirrel
 				default: return Token::Accent;
 				}
 			};
+			// The state's icon, drawn left of its chip: running work, done, failed, paused or waiting.
+			const auto stateIcon = [](MascotHead state) -> const char*
+			{
+				switch (state)
+				{
+				case MascotHead::Failed: return icons::Failed;
+				case MascotHead::Done: return icons::Ok;
+				case MascotHead::Waiting: case MascotHead::Paused: return icons::Warning;
+				case MascotHead::Plain: case MascotHead::Queued: return icons::Note;
+				default: return icons::Running;
+				}
+			};
 			const auto isFolded = [](const GUI_RedSquirrelChat::BackgroundTask& task) { return task.state == MascotHead::Done || task.state == MascotHead::Plain || task.state == MascotHead::Paused; };
 			const float rowHeight = RowHeight(look);
 			const auto drawRow = [&](const GUI_RedSquirrelChat::BackgroundTask& task)
@@ -1959,7 +1975,8 @@ namespace redsquirrel
 				const float stopWidth = stoppable ? ChipHeight(look) + gap : 0.0f;
 				const float barWidth = task.progress >= 0.0f ? look.metrics.Scaled(56.0f) + gap : 0.0f;
 				const float labelX = start.x + gap + iconSize + gap;
-				const float labelWidth = (std::max)(look.metrics.Scaled(40.0f), start.x + full - gap - stopWidth - barWidth - chipWidth - gap - labelX);
+				const float iconRoom = ImGui::GetFontSize() + gap * 0.5f;
+				const float labelWidth = (std::max)(look.metrics.Scaled(40.0f), start.x + full - gap - stopWidth - barWidth - chipWidth - gap - iconRoom - labelX);
 				ImGui::SetCursorScreenPos(ImVec2(labelX, start.y));
 				ImGui::InvisibleButton("##open", ImVec2(labelWidth, rowHeight));
 				const bool labelHovered = ImGui::IsItemHovered();
@@ -1978,11 +1995,12 @@ namespace redsquirrel
 					task.open();
 					activityOpen = false;
 				}
-				ImGui::SetCursorScreenPos(ImVec2(labelX + labelWidth + gap, start.y + (rowHeight - ChipHeight(look)) * 0.5f));
+				list->AddText(ImVec2(labelX + labelWidth + gap, textAt.y), ToU32(look.Get(stateTone(task.state))), stateIcon(task.state));
+				ImGui::SetCursorScreenPos(ImVec2(labelX + labelWidth + gap + iconRoom, start.y + (rowHeight - ChipHeight(look)) * 0.5f));
 				DrawPill(look, (std::string(stateWord(task.state)) + "##state").c_str(), chipStyle, chipWidth);
 				if (task.progress >= 0.0f)
 				{
-					ImGui::SetCursorScreenPos(ImVec2(labelX + labelWidth + gap + chipWidth + gap, start.y + (rowHeight - look.metrics.Scaled(6.0f)) * 0.5f));
+					ImGui::SetCursorScreenPos(ImVec2(labelX + labelWidth + gap + iconRoom + chipWidth + gap, start.y + (rowHeight - look.metrics.Scaled(6.0f)) * 0.5f));
 					ImGui::PushItemWidth(look.metrics.Scaled(56.0f));
 					ThinProgress(look, task.progress, "");
 					ImGui::PopItemWidth();
@@ -2011,7 +2029,7 @@ namespace redsquirrel
 					if (visible++ == 0)
 					{
 						ImGui::Spacing();
-						ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "RUNNING");
+						IconLabel(look, icons::Running, Token::TextMuted, "RUNNING");
 					}
 					drawRow(task);
 				}
@@ -2023,7 +2041,7 @@ namespace redsquirrel
 			if (visible == 0)
 			{
 				ImGui::Spacing();
-				TextDisabledWrapped("Nothing running.");
+				EmptyState(look, icons::Ok, "Nothing running.");
 			}
 			if (foldedDone + foldedIdle > 0)
 			{
@@ -2058,13 +2076,13 @@ namespace redsquirrel
 				if (!snapshot.history.empty())
 				{
 					ImGui::Spacing();
-					ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "HISTORY");
+					IconLabel(look, icons::History, Token::TextMuted, "HISTORY");
 					const double wallNow = static_cast<double>(std::time(nullptr));
 					for (const TaskInfo& info : snapshot.history)
 					{
 						ImGui::PushID(static_cast<int>(info.id));
 						const Token tone = info.state == TaskState::Failed ? Token::Error : info.state == TaskState::Cancelled ? Token::Warning : Token::Success;
-						const char* icon = info.state == TaskState::Failed ? ICON_FA_TRIANGLE_EXCLAMATION : info.state == TaskState::Cancelled ? ICON_FA_STOP : ICON_FA_CHECK;
+						const char* icon = info.state == TaskState::Failed ? icons::Failed : info.state == TaskState::Cancelled ? icons::Warning : icons::Ok;
 						ImGui::TextColored(ToVec4(look.Get(tone)), "%s", icon);
 						ImGui::SameLine();
 						ImGui::PushTextWrapPos(0.0f);

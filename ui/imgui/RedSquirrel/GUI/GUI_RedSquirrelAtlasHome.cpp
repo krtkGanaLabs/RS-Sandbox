@@ -9,6 +9,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -24,6 +26,18 @@
 
 namespace redsquirrel
 {
+	namespace
+	{
+		// A small icon in a tone, on the line the next wrapped text continues.
+		void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+			ImGui::TextUnformatted(icon);
+			ImGui::PopStyleColor();
+			ImGui::SameLine(0.0f, theme.metrics.Space(2));
+		}
+	}
+
 	namespace
 	{
 		std::string Trim(const std::string& text)
@@ -304,6 +318,7 @@ namespace redsquirrel
 			ImGui::Spacing();
 			SectionTitle(theme, "Team pages");
 			ImGui::SameLine();
+			LeadIcon(theme, icons::Team, Token::TextMuted);
 			TextDisabledWrapped("in the repository's .redsquirrel/atlas, shared with everyone who has the code");
 			if (BeginFlatCard(theme, "##teamPages"))
 				for (const auto& [group, groupPages] : teamGroups)
@@ -342,11 +357,12 @@ namespace redsquirrel
 		ImGui::Spacing();
 		SectionTitle(theme, "Notes");
 		ImGui::SameLine();
+		LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextDisabledWrapped("imported agent pages and saved results, kept until you remove them");
 		if (BeginFlatCard(theme, "##notes"))
 		{
 			if (notes.empty())
-				TextDisabledWrapped("None yet. Import (beside Copy for agent) brings a page here from the clipboard or a file; Save as note keeps a result from the line below.");
+				EmptyState(theme, icons::Note, "None yet. Import (beside Copy for agent) brings a page here from the clipboard or a file; Save as note keeps a result from the line below.");
 			for (const NoteInfo& note : notes)
 			{
 				ImGui::PushID(note.id.c_str());
@@ -384,9 +400,12 @@ namespace redsquirrel
 				if (BeginFlatCard(theme, "##result"))
 				{
 					if (entry.pending)
-						TextDisabledWrapped(ICON_FA_SPINNER "  Running...");
+						TextDisabledWrapped("%s  Running...", icons::Running);
 					else if (!entry.error.empty())
+					{
+						LeadIcon(theme, icons::Warning, Token::Warning);
 						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", entry.error.c_str());
+					}
 					else
 					{
 						const ScopedInlineCodeAction names([this](const std::string& name) { Navigate(KeyForName(name)); });
@@ -739,6 +758,7 @@ namespace redsquirrel
 		ImGui::PopStyleColor();
 		static const char* const kPlaces[] = { ICON_FA_USER "  For me", ICON_FA_USERS "  For the team" };
 		SegmentedControl(theme, "##importPlace", kPlaces, 2, &importPlace, ImGui::GetContentRegionAvail().x);
+		LeadIcon(theme, icons::Tip, Token::TextMuted);
 		TextDisabledWrapped(importPlace == 1 ? "Written to the repository's .redsquirrel/atlas: commit it and everyone has the page."
 			: "Kept in your data folder, for this repository.");
 		if (ImGui::Button(ICON_FA_CLIPBOARD "  From the clipboard", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))

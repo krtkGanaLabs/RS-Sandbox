@@ -10,6 +10,7 @@
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RSCore.h"
@@ -22,6 +23,18 @@
 
 namespace redsquirrel
 {
+	namespace
+	{
+		// A small icon in a tone, on the line the next wrapped text continues.
+		void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+			ImGui::TextUnformatted(icon);
+			ImGui::PopStyleColor();
+			ImGui::SameLine(0.0f, theme.metrics.Space(2));
+		}
+	}
+
 	namespace
 	{
 		// Markdown special characters in names and paths ("TEST_P", "a*b") shown as written.
@@ -232,6 +245,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (ImGui::TreeNodeEx("Global, for the team", ImGuiTreeNodeFlags_DefaultOpen))
 		{
+			LeadIcon(theme, icons::Team, Token::TextMuted);
 			TextDisabledWrapped("In the repository; commit to share.");
 			if (ImGui::TreeNodeEx("Prompt contexts##team", ImGuiTreeNodeFlags_DefaultOpen))
 			{
@@ -293,7 +307,7 @@ namespace redsquirrel
 					ImGui::PopStyleVar();
 				}
 				if (byDay.empty())
-					TextDisabledWrapped("No chats yet.");
+					EmptyState(theme, icons::Note, "No chats yet.");
 				ImGui::TreePop();
 			}
 			row(Kind::Notebook, "notebook", ICON_FA_TERMINAL, "Notebook results");
@@ -321,7 +335,7 @@ namespace redsquirrel
 			{ "Chats", std::to_string(chats), "Every chat, kept by day; nothing is lost when the app closes.", "", Token::Border, {} },
 			{ "Remembered", std::to_string(facts), "Facts and decisions the chat was asked to remember.", "", Token::Border, {} },
 		};
-		if (BeginSectionCard(theme, "##memoryKinds", "What is kept", { HeaderChip{ std::to_string(chats + notes + shared + facts) + " items", ChipState::Info } }))
+		if (BeginSectionCard(theme, "##memoryKinds", "What is kept", { HeaderChip{ std::to_string(chats + notes + shared + facts) + " items", ChipState::Info } }, icons::Backup))
 		{
 			const int clicked = CardGrid(theme, "##kinds", cards, 240.0f);
 			if (clicked == 0)
@@ -335,7 +349,7 @@ namespace redsquirrel
 
 		// Every kept item as a selectable row: a click opens it, the way a tree row does.
 		ImGui::Spacing();
-		if (BeginSectionCard(theme, "##memoryItems", "Open an item"))
+		if (BeginSectionCard(theme, "##memoryItems", "Open an item", {}, icons::File))
 		{
 			const auto itemRow = [&](Kind what, const std::string& id, const char* icon, const std::string& title, const std::string& detail,
 				const std::function<void()>& open = {}) {
@@ -365,7 +379,7 @@ namespace redsquirrel
 				itemRow(Kind::Chat, conversation.id, ICON_FA_COMMENTS, conversation.title, conversation.updatedAt.substr(0, 10));
 			}
 			if (shown == 0)
-				TextDisabledWrapped("No chats yet.");
+				EmptyState(theme, icons::Note, "No chats yet.");
 			groupTitle("Notes");
 			for (const NoteInfo& note : SharedNotes().List())
 				itemRow(Kind::SharedNote, note.id, ICON_FA_BOOK, note.title, "shared");
@@ -389,7 +403,7 @@ namespace redsquirrel
 		// The design's stack: headers on top, context cards, the brief, footers at the bottom, each kind in its colour.
 		// Empty kinds show where they would go, so the page explains itself before anything is kept.
 		ImGui::Spacing();
-		const bool stackShown = BeginSectionCard(theme, "##memoryStack", "How every request is put together");
+		const bool stackShown = BeginSectionCard(theme, "##memoryStack", "How every request is put together", {}, icons::Parts);
 		std::vector<PromptPart> headers;
 		std::vector<PromptPart> footers;
 		for (const PromptContext& context : contexts)
@@ -436,7 +450,7 @@ namespace redsquirrel
 		const nlohmann::json prompts = work.Prompts();
 		ImGui::Spacing();
 		const bool recentShown = BeginSectionCard(theme, "##memoryRecent", "Recent prompts",
-			{ HeaderChip{ std::to_string(prompts.size()), prompts.empty() ? ChipState::Neutral : ChipState::Info } });
+			{ HeaderChip{ std::to_string(prompts.size()), prompts.empty() ? ChipState::Neutral : ChipState::Info } }, icons::History);
 		if (!recentShown)
 		{
 		}
@@ -468,7 +482,7 @@ namespace redsquirrel
 		// opens a context card's page, or copies a prompt.
 		EndSectionCard();
 		ImGui::Spacing();
-		const bool ownShown = BeginSectionCard(theme, "##memoryOwn", "Your cards");
+		const bool ownShown = BeginSectionCard(theme, "##memoryOwn", "Your cards", {}, icons::Rules);
 		(void)ownShown;
 		const std::vector<PromptContext> contexts = Contexts().List();
 		const nlohmann::json contextCards = work.ContextCards();
@@ -559,6 +573,7 @@ namespace redsquirrel
 			static const char* const kKinds[] = { ICON_FA_NOTE_STICKY "  Prompt", ICON_FA_ARROW_UP "  Header", ICON_FA_LAYER_GROUP "  Context",
 				ICON_FA_ARROW_DOWN "  Footer" };
 			SegmentedControl(theme, "##cardKind", kKinds, 4, &cardKind, ImGui::GetContentRegionAvail().x);
+			LeadIcon(theme, icons::Tip, Token::TextMuted);
 			TextDisabledWrapped("%s", cardKind == 0 ? "Copied with one click, wherever you need it."
 				: cardKind == 1 ? "Goes before every brief and model request, like a letterhead."
 				: cardKind == 2 ? "Goes into every brief after the headers: background the agent should know."
@@ -607,6 +622,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelMemoryPanel::DrawContext(const RedSquirrelTheme& theme)
 	{
 		TitleText(theme, editing.id.empty() ? "New prompt context" : "Prompt context");
+		LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextDisabledWrapped("Text RedSquirrel puts before (header) or after (footer) every brief it copies, and every model request when connected.");
 		ImGui::Spacing();
 		ImGui::TextUnformatted("Name");
@@ -673,6 +689,7 @@ namespace redsquirrel
 			if (note.id == selected)
 				title = note.title;
 		TitleText(theme, title.c_str());
+		LeadIcon(theme, shared ? icons::Team : icons::Me, Token::TextMuted);
 		TextDisabledWrapped(shared ? "Shared with the team, in the repository." : "Yours, in RedSquirrel's data folder.");
 		ImGui::Spacing();
 		static const char* const kViews[] = { "Read", "Edit" };
@@ -747,7 +764,7 @@ namespace redsquirrel
 		const std::optional<MemoryEntry> entry = memory.Get(selected);
 		if (!entry)
 		{
-			TextDisabledWrapped("Not found.");
+			EmptyState(theme, icons::Warning, "Not found.");
 			return;
 		}
 		TitleText(theme, ("Remembered " + entry->kind).c_str());
@@ -778,12 +795,13 @@ namespace redsquirrel
 	void GUI_RedSquirrelMemoryPanel::DrawNotebook(const RedSquirrelTheme& theme)
 	{
 		TitleText(theme, "Notebook results");
+		LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextDisabledWrapped("What the line at the bottom of the Atlas home ran; kept across restarts.");
 		ImGui::Spacing();
 		const nlohmann::json entries = WorkState::Instance().Get("notebook");
 		if (!entries.is_array() || entries.empty())
 		{
-			TextDisabledWrapped("Nothing yet.");
+			EmptyState(theme, icons::Note, "Nothing yet.");
 			return;
 		}
 		for (const nlohmann::json& entry : entries)

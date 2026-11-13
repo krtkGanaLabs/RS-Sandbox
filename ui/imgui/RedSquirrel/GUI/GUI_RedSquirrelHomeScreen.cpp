@@ -9,6 +9,7 @@
 #include <string>
 
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -181,7 +182,8 @@ namespace redsquirrel
 	{
 		(void)width;
 		if (BeginSectionCard(theme, "##homeReposCard", "Repositories",
-			{ data.repositories.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(data.repositories.size()), ChipState::Info } }))
+			{ data.repositories.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(data.repositories.size()), ChipState::Info } },
+			icons::Folder))
 		{
 			DrawRepositoryCards(theme, data, actions);
 			if (!data.repositories.empty())
@@ -244,12 +246,12 @@ namespace redsquirrel
 				const float fraction = repository.progress >= 0.0f ? (std::min)(repository.progress, 1.0f) : 0.3f;
 				const float offset = repository.progress >= 0.0f ? 0.0f : std::fmod(static_cast<float>(ImGui::GetTime()) * 0.6f, 1.0f) * room * 0.7f;
 				draw->AddRectFilled(ImVec2(min.x + pad + offset, barY), ImVec2(min.x + pad + offset + room * fraction, barY + barHeight), ToU32(theme.Get(Token::Accent)), barHeight);
-				draw->AddText(ImVec2(min.x + pad, y - theme.metrics.Scaled(4.0f)), ToU32(theme.Get(Token::Accent)), Fit(repository.indexState, room).c_str());
+				draw->AddText(ImVec2(min.x + pad, y - theme.metrics.Scaled(4.0f)), ToU32(theme.Get(Token::Accent)), Fit(std::string(icons::Running) + "  " + repository.indexState, room).c_str());
 			}
 			else
 			{
 				const Token tone = repository.indexFailed ? Token::Error : repository.current ? Token::Success : Token::TextMuted;
-				draw->AddText(ImVec2(min.x + pad, y), ToU32(theme.Get(tone)), Fit(std::string(ICON_FA_CIRCLE "  ") + repository.indexState, room).c_str());
+				draw->AddText(ImVec2(min.x + pad, y), ToU32(theme.Get(tone)), Fit(std::string(repository.indexFailed ? icons::Failed : icons::Ok) + "  " + repository.indexState, room).c_str());
 			}
 		}
 	}
@@ -258,7 +260,7 @@ namespace redsquirrel
 	{
 		(void)width;
 		const HomeContinue& resume = data.resume;
-		if (BeginSectionCard(theme, "##homeContinueCard", "Continue"))
+		if (BeginSectionCard(theme, "##homeContinueCard", "Continue", {}, icons::History))
 		{
 			if (!resume.sessionId.empty())
 			{
@@ -315,7 +317,7 @@ namespace redsquirrel
 		std::vector<HeaderChip> chips;
 		if (changes && changes->error.empty() && !changes->firstVisit && !changes->commits.empty())
 			chips.push_back({ std::to_string(changes->commits.size()) + (changes->commits.size() == 1 ? " new commit" : " new commits"), ChipState::Info });
-		if (BeginSectionCard(theme, "##homeChangesCard", "Changed since you were here", chips))
+		if (BeginSectionCard(theme, "##homeChangesCard", "Changed since you were here", chips, icons::Behind))
 		{
 			if (data.repositoryId.empty())
 				EmptyState(theme, ICON_FA_CODE_BRANCH, "Open a repository to see what came in.");
@@ -363,7 +365,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelHomeScreen::DrawWork(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
 		(void)width;
-		if (BeginSectionCard(theme, "##homeWorkCard", "Your work"))
+		if (BeginSectionCard(theme, "##homeWorkCard", "Your work", {}, icons::Me))
 		{
 			const auto stat = [&](const char* label, int count, const char* what, const char* view, const char* button)
 			{
@@ -397,7 +399,7 @@ namespace redsquirrel
 		std::vector<HeaderChip> chips;
 		if (checks.run)
 			chips.push_back({ std::to_string(checks.findings) + (checks.findings == 1 ? " finding" : " findings"), checks.findings == 0 ? ChipState::Ok : ChipState::Warn });
-		if (BeginSectionCard(theme, "##homeChecksCard", "Checks", chips))
+		if (BeginSectionCard(theme, "##homeChecksCard", "Checks", chips, icons::Checks))
 		{
 			if (!checks.run)
 				EmptyState(theme, ICON_FA_FLASK, "No static run yet: run the checks in Tests to see the findings and what is new against the baseline here.");
@@ -431,7 +433,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelHomeScreen::DrawFlows(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
 		(void)width;
-		if (BeginSectionCard(theme, "##homeFlowsCard", "Flows"))
+		if (BeginSectionCard(theme, "##homeFlowsCard", "Flows", {}, icons::Run))
 		{
 			// A card opens its preview in Flows: its steps, Dry run, Run and the rating.
 			const auto preview = [&](const FlowCardInfo& card)
@@ -559,7 +561,7 @@ namespace redsquirrel
 	// the tooltips. A click on a box opens the part.
 	void GUI_RedSquirrelHomeScreen::DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
 	{
-		if (BeginSectionCard(theme, "##homeConnectCard", "How the parts connect"))
+		if (BeginSectionCard(theme, "##homeConnectCard", "How the parts connect", {}, icons::Parts))
 		{
 			if (data.overview == nullptr)
 				Skeleton(theme, 5);
@@ -618,7 +620,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelHomeScreen::DrawRecentAndHotspots(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
 	{
-		if (BeginSectionCard(theme, "##homeRecentCard", "Recently changed"))
+		if (BeginSectionCard(theme, "##homeRecentCard", "Recently changed", {}, icons::Commit))
 		{
 			if (data.overview == nullptr)
 			{
@@ -642,7 +644,7 @@ namespace redsquirrel
 							firstFile = file;
 							break;
 						}
-					if (OpenRow(theme, "homeCommit" + std::to_string(index), ICON_FA_CODE_COMMIT, commit.subject, commit.when) && !firstFile.empty() && actions.openKey)
+					if (OpenRow(theme, "homeCommit" + std::to_string(index), icons::Commit, commit.subject, commit.when) && !firstFile.empty() && actions.openKey)
 						actions.openKey("file:" + firstFile);
 				}
 				GroupSeparator(theme);
@@ -655,7 +657,7 @@ namespace redsquirrel
 					if (shown >= 4)
 						break;
 					const std::string fileName = path.find_last_of('/') == std::string::npos ? path : path.substr(path.find_last_of('/') + 1);
-					if (OpenRow(theme, "homeHot" + std::to_string(shown), ICON_FA_FIRE, fileName, std::to_string(changes) + " changes") && actions.openKey)
+					if (OpenRow(theme, "homeHot" + std::to_string(shown), icons::Hotspot, fileName, std::to_string(changes) + " changes") && actions.openKey)
 						actions.openKey("file:" + path);
 					++shown;
 				}
@@ -668,7 +670,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelHomeScreen::DrawMainParts(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
 	{
-		if (BeginSectionCard(theme, "##homePartsCard", "Main parts"))
+		if (BeginSectionCard(theme, "##homePartsCard", "Main parts", {}, icons::Folder))
 		{
 			if (data.overview == nullptr)
 				Skeleton(theme, 5);
@@ -678,7 +680,7 @@ namespace redsquirrel
 			{
 				const std::vector<AtlasRow>& rows = data.overview->sections.front().rows;
 				for (std::size_t index = 0; index < rows.size() && index < 8; ++index)
-					if (OpenRow(theme, "homePart" + std::to_string(index), ICON_FA_FOLDER, rows[index].label, rows[index].meta) && actions.openKey)
+					if (OpenRow(theme, "homePart" + std::to_string(index), icons::Folder, rows[index].label, rows[index].meta) && actions.openKey)
 						actions.openKey("module:" + rows[index].name);
 			}
 		}
@@ -742,9 +744,16 @@ namespace redsquirrel
 		NextCardCell();
 		DrawRepositories(theme, data, actions, width);
 		NextCardCell();
-		if (BeginSectionCard(theme, "##homeModeCard", "How RedSquirrel runs"))
+		if (BeginSectionCard(theme, "##homeModeCard", "How RedSquirrel runs", {}, icons::Note))
+		{
+			// A long text: the Note icon leads it, the words wrap beside it.
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+			ImGui::TextUnformatted(icons::Note);
+			ImGui::PopStyleColor();
+			ImGui::SameLine(0.0f, theme.metrics.Space(2));
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", offline ? kOfflineExplained
 				: "Connected: the chat and flows use the models in Settings \xE2\x80\xBA Models; the index and git still do the reading here.");
+		}
 		EndSectionCard();
 		EndCardColumns();
 

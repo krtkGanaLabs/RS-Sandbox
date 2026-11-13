@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelWidgets.h"
 
 #include <cstdio>
@@ -38,6 +39,24 @@
 
 namespace redsquirrel
 {
+	namespace
+	{
+		// A small icon in a tone, on the line the next wrapped text continues.
+		void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+			ImGui::TextUnformatted(icon);
+			ImGui::PopStyleColor();
+			ImGui::SameLine(0.0f, theme.metrics.Space(2));
+		}
+
+		// The icon of a status colour: green ok, red failed, amber warning, anything else a note.
+		const char* StatusIcon(Token tone)
+		{
+			return (tone == Token::Success ? icons::Ok : tone == Token::Error ? icons::Failed : tone == Token::Warning ? icons::Warning : icons::Note);
+		}
+	}
+
 	namespace
 	{
 		const char* const kKindNames[] = { "anthropic", "chat-completions", "m365-copilot" };
@@ -277,6 +296,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelSettings::DrawMode(const RedSquirrelTheme& theme)
 	{
 		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, "Whether RedSquirrel may use models. Offline shows only what works without one; the rest is hidden.");
 		ImGui::Spacing();
 		static const char* const kModes[] = { "Offline", "Connected" };
@@ -289,6 +309,7 @@ namespace redsquirrel
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 		const auto list = [&](const char* title, Token tone, std::initializer_list<const char*> lines)
 		{
+			LeadIcon(theme, tone == Token::Success ? icons::Locked : icons::Connection, tone);
 			TextColoredWrapped(ToVec4(theme.Get(tone)), "%s", title);
 			for (const char* line : lines)
 			{
@@ -309,7 +330,9 @@ namespace redsquirrel
 			"Settings for models, keys and the local model" });
 		ImGui::Separator();
 		ImGui::Spacing();
+		LeadIcon(theme, icons::Branch, Token::TextMuted);
 		ImGui::TextUnformatted("Git");
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, "For the PR panel and the branch picker. RedSquirrel only reads and fetches; it never pulls or pushes here.");
 		ImGui::Spacing();
 		const float rowsWidth = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(620.0f));
@@ -331,6 +354,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)
 	{
 		// Work asks for a size of model, not a vendor: which model plays each part.
+LeadIcon(theme, icons::Tip, Token::TextMuted);
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Work asks for a size of model, not a vendor. Pick which model plays each part.");
 		ImGui::Spacing();
 		const float labelWidth = theme.metrics.Scaled(220.0f);
@@ -394,6 +418,7 @@ namespace redsquirrel
 		ImGui::Separator();
 		ImGui::Spacing();
 
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"The models the chat can use; the first is the default. Claude (Messages API), or any server that speaks "
 			"chat completions (Copilot-style endpoints, a local llama.cpp server). Keys go in Connections and keys.");
@@ -500,12 +525,12 @@ namespace redsquirrel
 
 		// Connections: is each model reachable from here, at a glance.
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
-		if (BeginSectionCard(theme, "##connections", "Connections"))
+		if (BeginSectionCard(theme, "##connections", "Connections", {}, icons::Connection))
 		{
 			const auto dotRow = [&](Token tone, const std::string& text, const char* button, const std::function<void()>& press)
 			{
 				ImGui::AlignTextToFramePadding();
-				TextColoredWrapped(ToVec4(theme.Get(tone)), ICON_FA_CIRCLE);
+				TextColoredWrapped(ToVec4(theme.Get(tone)), "%s", StatusIcon(tone));
 				ImGui::SameLine();
 				ImGui::TextUnformatted(text.c_str());
 				if (button != nullptr)
@@ -649,9 +674,11 @@ namespace redsquirrel
 		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
 		UserDataStore& data = UserDataStore::Instance();
 		const std::filesystem::path folder = data.IsOpen() ? data.Folder() : UserDataFolder();
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, "What you set and made is kept as JSON in this folder, so a crash, a log off or a new database loses none of it. "
 			"Saved every 30 seconds and when RedSquirrel closes. Keys and tokens are never written: they stay in the SecretStore.");
 		ImGui::Spacing();
+		LeadIcon(theme, icons::Folder, Token::TextMuted);
 		ImGui::TextUnformatted(ToUtf8(folder).c_str());
 		TextDisabledWrapped("%s", data.LastSaved().c_str());
 		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the folder"))
@@ -684,6 +711,7 @@ namespace redsquirrel
 		ImGui::Separator();
 		ImGui::Spacing();
 		ImGui::TextUnformatted("Export and import settings");
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, "Every setting with its value, as a settings JSON (rs schema get settings), for another PC or a fresh start. "
 			"Export also copies, next to it, your flow preset ratings and notes and the PR review checklist when you have them: "
 			"send that folder with your feedback. No key or token goes into any file, and none is taken from one.");
@@ -708,6 +736,7 @@ namespace redsquirrel
 		ImGui::Separator();
 		ImGui::Spacing();
 		ImGui::TextUnformatted("Index pack for the team");
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "The open repository's index and Atlas texts in one file, with the "
 			"commit it was built at. Importing checks it is the same repository, adds the Atlas texts you have none for and parses "
 			"only the files that differ. No key, token, chat, memory or setting goes into it.");
@@ -749,7 +778,7 @@ namespace redsquirrel
 		if (!confirmText.empty())
 		{
 			// A pack is trusted input: the person sees where it is from before anything of it is taken.
-			if (BeginSectionCard(theme, "##packConfirm", "Import this pack?"))
+			if (BeginSectionCard(theme, "##packConfirm", "Import this pack?", {}, icons::Warning))
 			{
 				TextColoredWrapped(ToVec4(theme.Get(Token::Text)), "%s", confirmText.c_str());
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Packs are trusted input: import only packs from colleagues.");
@@ -972,11 +1001,12 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSettings::DrawPerformance(const RedSquirrelTheme& theme)
 	{
+LeadIcon(theme, icons::Speed, Token::TextMuted);
 		TextDisabledWrapped("Reading the index and the views stay quick either way.");
 		const int cores = static_cast<int>((std::max)(1u, std::thread::hardware_concurrency()));
 		const int automatic = std::clamp(cores / 2, 1, 8);
 
-		BeginSectionCard(theme, "##perfThreads", "Threads");
+		BeginSectionCard(theme, "##perfThreads", "Threads", {}, icons::Compiler);
 		std::vector<std::string> threadValues = { "auto" };
 		std::vector<std::string> threadLabels = { "Auto (" + std::to_string(automatic) + ")" };
 		for (int count = 1; count <= 8; ++count)
@@ -993,7 +1023,7 @@ namespace redsquirrel
 		EndSectionCard();
 
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-		BeginSectionCard(theme, "##perfPriority", "Priority");
+		BeginSectionCard(theme, "##perfPriority", "Priority", {}, icons::Speed);
 		SettingSwitchRow(theme, "##belowNormal", "Run background work at below-normal priority",
 			"The background pool and the index's parse threads use it for work that starts next.",
 			"background_priority", "below_normal", "normal");
@@ -1003,7 +1033,8 @@ namespace redsquirrel
 		EndSectionCard();
 
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-		BeginSectionCard(theme, "##perfAtlas", "Atlas refresh");
+		BeginSectionCard(theme, "##perfAtlas", "Atlas refresh", {}, icons::Sync);
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"When the index, and the Atlas built from it, pick up changed files. By hand: only Reindex. Applies from the next start.");
 		static const char* const kRefreshLabels[] = { "On file change", "Every N minutes", "By hand" };
@@ -1019,7 +1050,7 @@ namespace redsquirrel
 		EndSectionCard();
 
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
-		BeginSectionCard(theme, "##perfActivity", "Activity");
+		BeginSectionCard(theme, "##perfActivity", "Activity", {}, icons::History);
 		SettingChoiceRow(theme, "##activityHistory", "Activity history", "Finished jobs the Activity drawer keeps in its history.",
 			"activity_history", { "10", "25", "50", "100" }, { "10 items", "25 items", "50 items", "100 items" });
 		EndSectionCard();
@@ -1067,7 +1098,7 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		TextColoredWrapped(ToVec4(theme.Get(stored.empty() ? Token::TextMuted : Token::Success)), "%s",
-			stored.empty() ? "not set" : (ICON_FA_CIRCLE_CHECK " " + stored).c_str());
+			stored.empty() ? "not set" : (std::string(icons::Locked) + " " + stored).c_str());
 		ImGui::PopID();
 	}
 
@@ -1075,6 +1106,7 @@ namespace redsquirrel
 	{
 		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
 		const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, offline ? "Where RedSquirrel reads from and how it signs in. Offline, none of these is contacted."
 			: "Where RedSquirrel reads from and how it signs in.");
 		ImGui::Spacing();
@@ -1139,6 +1171,7 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				TextColoredWrapped(secondary, "%s", row.signIn.c_str());
 				ImGui::TableNextColumn();
+				LeadIcon(theme, StatusIcon(row.tone), row.tone);
 				TextColoredWrapped(ToVec4(theme.Get(row.tone)), "%s", row.status.c_str());
 				ImGui::TableNextColumn();
 				const bool open = connectionOpen == row.key;
@@ -1150,6 +1183,7 @@ namespace redsquirrel
 			ImGui::EndTable();
 		}
 		ImGui::Spacing();
+LeadIcon(theme, icons::Locked, Token::TextMuted);
 		TextDisabledWrapped(SecretStore::Persistent()
 			? "Keys and tokens are saved securely on Windows (Credential Manager) for this user on this PC, never in files or logs. A key is never shown again, only its last 2 characters."
 			: "Saved securely on Windows (Credential Manager) — this build keeps it for this session only. Never in files or logs; a key is never shown again, only its last 2 characters.");
@@ -1161,6 +1195,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 		SectionTitle(theme, "LICENCE");
 		ImGui::TextUnformatted("APACE licence · ai_assistant feature · not checked in standalone");
+LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, "Inside APACE the licence gates connections and model features; offline features keep working without it.");
 	}
 
@@ -1178,11 +1213,13 @@ namespace redsquirrel
 		if (connectionOpen == "ado")
 		{
 			ImGui::TextUnformatted("Azure DevOps");
+LeadIcon(theme, icons::Tip, Token::TextMuted);
 			TextColoredWrapped(secondary, "The PR panel signs in with Windows. Leave organisation and project empty to take them from the git remote.");
 			ImGui::Spacing();
 			SettingTextRow(theme, "##adoOrganisation", "Organisation", nullptr, "ado_organisation", "from the git remote");
 			SettingTextRow(theme, "##adoProject", "Project", nullptr, "ado_project", "from the git remote");
 			ImGui::TextUnformatted("Personal access token");
+LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextColoredWrapped(secondary, "Optional, read only scopes are enough. Kept for tools that ask for one; the PR panel does not use it yet.");
 			DrawSecretField(theme, "##adoToken", "ado_pat", "paste the token", secretInputs["ado_pat"].data(), secretInputs["ado_pat"].size());
 		}
@@ -1192,12 +1229,14 @@ namespace redsquirrel
 			ImGui::Spacing();
 			SettingTextRow(theme, "##githubRepository", "Repository", nullptr, "github_repository", "owner/name");
 			ImGui::TextUnformatted("Token");
+LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextColoredWrapped(secondary, "A fine-grained token with read access to the repository. Nothing in this build calls GitHub yet.");
 			DrawSecretField(theme, "##githubToken", "github_token", "paste the token", secretInputs["github_token"].data(), secretInputs["github_token"].size());
 		}
 		else if (connectionOpen == "onedrive")
 		{
 			ImGui::TextUnformatted("OneDrive / SharePoint");
+LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextColoredWrapped(secondary, "A SharePoint library that the OneDrive app syncs, or any folder of documents. Read only; Windows signs in, "
 				"so there is no key here. Files only in the cloud are listed, not downloaded.");
 			ImGui::Spacing();
@@ -1218,7 +1257,7 @@ namespace redsquirrel
 				ImGui::PopID();
 			}
 			if (libraries.empty())
-				TextDisabledWrapped("No library yet.");
+				EmptyState(theme, icons::Folder, "No library yet.");
 			ImGui::Spacing();
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(140.0f));
 			ImGui::InputTextWithHint("##libraryName", "name", libraryName.data(), libraryName.size());
@@ -1488,6 +1527,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelSettings::DrawChanges(const RedSquirrelTheme& theme)
 	{
+		LeadIcon(theme, icons::Folder, Token::TextMuted);
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Where an approved change goes. Files you are editing are never touched.");
 		ImGui::Spacing();
 		const bool inWorkingTree = bridge.ApplyMode() == "working_tree";
@@ -1515,6 +1555,7 @@ namespace redsquirrel
 
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 		SectionTitle(theme, "Activity log");
+		LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "What was run, by whom, and the outcome. Personal; 'rs log' reads it.");
 		ImGui::Spacing();
 		const bool full = bridge.LogDetail() == "full";
