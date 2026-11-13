@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cctype>
+#include <cmath>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -565,25 +566,55 @@ namespace redsquirrel
 				ImGui::PushID(static_cast<int>(index));
 				const ImVec2 start = ImGui::GetCursorScreenPos();
 				const float width = ImGui::GetContentRegionAvail().x;
-				const float height = ImGui::GetTextLineHeightWithSpacing() * 2.0f + theme.metrics.Scaled(8.0f);
+				// Collapsed: one line (title and copy icon). Hovering opens the card; a click pins it open, another click closes it.
+				// The extra height is only reserved while the card is open (hovered or pinned), so nothing below it moves otherwise.
+				const float collapsedHeight = ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(8.0f);
+				const float commandWidth = width - pad * 2.0f - copyWidth;
+				const float effectWidth = width - pad * 2.0f;
+				const float effectHeight = ImGui::CalcTextSize(info.effect.c_str(), nullptr, false, effectWidth).y;
+				const float openExtra = ImGui::GetTextLineHeightWithSpacing() + effectHeight + theme.metrics.Scaled(6.0f);
+				ImGuiStorage* storage = ImGui::GetStateStorage();
+				const ImGuiID pinKey = ImGui::GetID("##pinned");
+				const ImGuiID openKey = ImGui::GetID("##openAmount");
+				const bool pinned = storage->GetInt(pinKey, 0) != 0;
+				float openAmount = storage->GetFloat(openKey, 0.0f);
+				const ImVec2 currentEnd(start.x + width, start.y + collapsedHeight + openExtra * openAmount);
+				const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(start, currentEnd);
+				const float target = (hovered || pinned) ? 1.0f : 0.0f;
+				const float step = (std::min)(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
+				openAmount += (target - openAmount) * step;
+				if (std::fabs(target - openAmount) < 0.01f)
+					openAmount = target;
+				storage->SetFloat(openKey, openAmount);
+				const float height = collapsedHeight + openExtra * openAmount;
 				ImDrawList* list = ImGui::GetWindowDrawList();
 				list->AddRectFilled(start, ImVec2(start.x + width, start.y + height), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
 				const ImVec2 titlePos(start.x + pad, start.y + theme.metrics.Scaled(4.0f));
-				list->AddText(titlePos, ToU32(theme.Get(Token::Text)), info.title.c_str());
-				const float commandWidth = width - pad * 2.0f - copyWidth;
-				const ImVec2 commandPos(titlePos.x, titlePos.y + ImGui::GetTextLineHeightWithSpacing());
-				if (codeFont != nullptr)
-					ImGui::PushFont(codeFont);
-				const std::string fitted = FitToWidth(line, commandWidth);
-				list->AddText(commandPos, ToU32(theme.Get(Token::Text)), fitted.c_str());
-				if (codeFont != nullptr)
-					ImGui::PopFont();
-				// One invisible item over the card: the tooltip hangs on it.
-				ImGui::InvisibleButton("##card", ImVec2(width, height));
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s\n\n%s", line.c_str(), info.effect.c_str());
+				const std::string title = std::string((openAmount > 0.5f) ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT) + "  " + info.title;
+				list->AddText(titlePos, ToU32(theme.Get(Token::Text)), title.c_str());
+				if (openAmount > 0.01f)
+				{
+					list->PushClipRect(start, ImVec2(start.x + width, start.y + height), true);
+					ImVec4 detailColor = ToVec4(theme.Get(Token::Text));
+					detailColor.w *= openAmount;
+					const ImVec2 commandPos(titlePos.x, titlePos.y + ImGui::GetTextLineHeightWithSpacing());
+					if (codeFont != nullptr)
+						ImGui::PushFont(codeFont);
+					const std::string fitted = FitToWidth(line, commandWidth);
+					list->AddText(commandPos, ImGui::ColorConvertFloat4ToU32(detailColor), fitted.c_str());
+					if (codeFont != nullptr)
+						ImGui::PopFont();
+					ImVec4 effectColor = ToVec4(theme.Get(Token::TextSecondary));
+					effectColor.w *= openAmount;
+					list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(titlePos.x, commandPos.y + ImGui::GetTextLineHeightWithSpacing()),
+						ImGui::ColorConvertFloat4ToU32(effectColor), info.effect.c_str(), nullptr, effectWidth);
+					list->PopClipRect();
+				}
+				// One invisible item over the card: a click pins it open or closes it again.
+				if (ImGui::InvisibleButton("##card", ImVec2(width, height)))
+					storage->SetInt(pinKey, pinned ? 0 : 1);
 				const ImVec2 after = ImGui::GetCursorScreenPos();
-				ImGui::SetCursorScreenPos(ImVec2(start.x + width - copyWidth - theme.metrics.Scaled(4.0f), start.y + (height - ImGui::GetFrameHeight()) * 0.5f));
+				ImGui::SetCursorScreenPos(ImVec2(start.x + width - copyWidth - theme.metrics.Scaled(4.0f), start.y + (collapsedHeight - ImGui::GetFrameHeight()) * 0.5f));
 				if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
 				{
 					ImGui::SetClipboardText(line.c_str());

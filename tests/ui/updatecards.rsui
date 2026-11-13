@@ -26,9 +26,18 @@ expect clipboard "git"
 # The notice is in the Setup card at the top of the page.
 scroll up
 scroll up
-wait 1
+scroll up
+scroll up
+wait 2
 expect text "Copied the command."
 screenshot "03-copied"
+
+# A click on a card pins it open (command line and what it changes), another click closes it again.
+click "##card"
+wait 1
+screenshot "04-pinned"
+click "##card"
+wait 1
 
 # No output is open by itself: the text of a run waits behind its "Output" row.
 expect no text "Copy output"
