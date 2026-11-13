@@ -271,12 +271,3 @@ TEST_F(AnalysisRunnerTest, MergeNamesTheChecks)
 }
 
 // Remove this block once RedSquirrelAnalysisProviders.cpp defines AnalysisLevelName.
-#ifdef REDSQUIRREL_ANALYSIS_TEST_LEVEL_NAME
-namespace redsquirrel
-{
-	std::string AnalysisLevelName(AnalysisLevel level)
-	{
-		return ((level == AnalysisLevel::Bugs) ? "bugs" : (level == AnalysisLevel::Full) ? "full" : "recommended");
-	}
-}
-#endif
