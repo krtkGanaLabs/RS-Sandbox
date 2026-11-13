@@ -17,5 +17,8 @@ wait 20
 expect state analysis=done
 expect text "MSVC"
 expect no text "Nothing found"
+# The seeded null read (fixtures/seed/SeededNullRead.cpp) is found by both analysers; a finding never fails the run.
+expect text "C6011"
+expect text "NullDereference"
 screenshot "01-tools"
 screenshot "02-findings"

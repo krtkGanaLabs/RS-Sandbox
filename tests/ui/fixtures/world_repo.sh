@@ -81,5 +81,8 @@ for branch in story/2102-valve-cmd story/2104-shortest-path feature/2105-timing-
 git switch -q -c story/2101-retrigger origin/story/2101-retrigger
 git branch -q -f master origin/master~1
 git branch -q --set-upstream-to=origin/master master
+# A seeded defect for analysis.rsui, kept out of git and the index so nothing else changes.
+mkdir -p analysis-seed && cp "$here/seed/SeededNullRead.cpp" analysis-seed/
+echo "analysis-seed/" >> .git/info/exclude
 rm -rf "$work"
 echo "$repo"
