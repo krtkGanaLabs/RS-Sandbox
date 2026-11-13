@@ -696,6 +696,134 @@ namespace redsquirrel
 		return changed;
 	}
 
+	// `git diff --name-only --diff-filter=ACMR <base>...HEAD`, C/C++ files only. Blocks on git: call off the UI thread.
+	// baseRef gets the base compared with; the list is empty when the base or the diff cannot be read.
+	static std::vector<std::string> BranchGitFiles(const std::string& base, std::string& baseRef)
+	{
+		std::vector<std::string> files;
+		const GitSnapshot snapshot = GitStatus(base).Read();
+		if (!snapshot.repository || snapshot.base.empty())
+			return files;
+		baseRef = PreferRemoteBranch(base, snapshot.base);
+		const ProcessResult diff = RunProcess("git", { "diff", "--name-only", "--diff-filter=ACMR", baseRef + "...HEAD" }, base, {}, std::chrono::seconds(60));
+		if (!diff.Succeeded())
+			return files;
+		static const std::set<std::string> extensions = { ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ixx" };
+		std::istringstream lines(diff.output);
+		std::string line;
+		while (std::getline(lines, line))
+		{
+			if (!line.empty() && line.back() == '\r')
+				line.pop_back();
+			const std::size_t dot = line.find_last_of('.');
+			if (dot == std::string::npos)
+				continue;
+			std::string extension = line.substr(dot);
+			std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			if (extensions.count(extension) > 0)
+				files.push_back(line);
+		}
+		return files;
+	}
+
+	// The PR review's changed files when there are any, else the git list (read once per branch, again after 20 s).
+	std::vector<std::string> GUI_RedSquirrelTestsPlace::BranchScopeFiles(std::string* baseRef)
+	{
+		std::vector<std::string> reviewed = changedFiles ? changedFiles() : std::vector<std::string>();
+		if (!reviewed.empty() || root.empty() || branch.empty())
+			return reviewed;
+		const std::string key = ToUtf8(root) + "|" + branch;
+		const double now = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+		if (key != branchFilesKey || now - branchFilesAt > 20.0)
+		{
+			const bool changedKey = key != branchFilesKey;
+			branchFilesKey = key;
+			branchFilesAt = now;
+			if (changedKey)
+				branchFiles = std::make_shared<BranchFiles>();   // an older read lands in the old state and is ignored
+			const std::shared_ptr<BranchFiles> state = branchFiles;
+			const std::string folder = ToUtf8(root);
+			std::thread([state, key, folder]
+			{
+				std::string ref;
+				std::vector<std::string> files = BranchGitFiles(folder, ref);
+				std::lock_guard<std::mutex> lock(state->mutex);
+				state->key = key;
+				state->files = std::move(files);
+				state->base = std::move(ref);
+				state->done = true;
+			}).detach();
+		}
+		std::lock_guard<std::mutex> lock(branchFiles->mutex);
+		if (baseRef != nullptr)
+			*baseRef = branchFiles->base;
+		return (branchFiles->done ? branchFiles->files : std::vector<std::string>());
+	}
+
+	// Hides the analyser findings (check ids with a ':') the repository's suppressions match; read again for each new run or after a save.
+	void GUI_RedSquirrelTestsPlace::ApplySuppressions(const StaticRun& run)
+	{
+		if (suppressionsFor == &run)
+			return;
+		suppressionsFor = &run;
+		suppressedRows.clear();
+		suppressedList.clear();
+		suppressions = ReadAnalysisSuppressions(run.root.empty() ? ToUtf8(root) : run.root);
+		for (const StaticFinding& finding : run.findings)
+		{
+			if (finding.check.find(':') == std::string::npos)
+				continue;
+			for (const AnalysisSuppression& entry : suppressions.entries)
+				if (SuppressionMatches(entry, finding))
+				{
+					suppressedRows.insert(&finding);
+					suppressedList.push_back({ &finding, entry.reason });
+					break;
+				}
+		}
+	}
+
+	std::string GUI_RedSquirrelTestsPlace::SuppressFinding(int row, const std::string& reason, const std::string& scopeName)
+	{
+		if (row < 0 || static_cast<std::size_t>(row) >= shownRows.size() || shown == nullptr)
+			return "No finding at that index.";
+		const StaticFinding& finding = *shownRows[static_cast<std::size_t>(row)];
+		if (finding.check.find(':') == std::string::npos)
+			return "Only analyser findings can be suppressed.";
+		if (reason.find_first_not_of(" \t") == std::string::npos)
+			return "A reason is required.";
+		AnalysisSuppression entry;
+		entry.check = finding.check;
+		entry.reason = reason;
+		entry.by = gitUserName;
+		const std::time_t nowTime = std::time(nullptr);
+		char today[16] = {};
+		std::tm local{};
+#ifdef _WIN32
+		localtime_s(&local, &nowTime);
+#else
+		localtime_r(&nowTime, &local);
+#endif
+		std::strftime(today, sizeof(today), "%Y-%m-%d", &local);
+		entry.added = today;
+		if (scopeName == "line")
+		{
+			entry.path = finding.path;
+			entry.line = finding.line;
+		}
+		else if (scopeName == "file")
+			entry.path = finding.path;
+		else if (scopeName != "all")
+			return "Scope is line, file or all.";
+		std::string error;
+		if (!AddAnalysisSuppression(shown->root.empty() ? ToUtf8(root) : shown->root, entry, error))
+			return (error.empty() ? std::string("The suppressions file could not be written.") : error);
+		suppressionsFor = nullptr;   // read again with the new entry
+		suppressRow = -1;
+		suppressReason.clear();
+		return std::string();
+	}
+
 	void GUI_RedSquirrelTestsPlace::Start()
 	{
 		if (Running() || root.empty())
@@ -709,7 +837,7 @@ namespace redsquirrel
 		std::string label;
 		if (scope == 1)
 		{
-			picked = changedFiles ? changedFiles() : std::vector<std::string>();
+			picked = BranchScopeFiles(nullptr);
 			label = "Branch " + branch + " · changed files";
 		}
 		else if (scope == 2)
@@ -992,13 +1120,17 @@ namespace redsquirrel
 					TextDisabledWrapped("Every C and C++ file of %s, without build and third-party folders.", repoName.c_str());
 				else if (scope == 1)
 				{
-					const std::size_t count = changedFiles ? changedFiles().size() : 0;
+					const bool reviewed = changedFiles && !changedFiles().empty();
+					std::string baseRef;
+					const std::size_t count = BranchScopeFiles(&baseRef).size();
 					if (branch.empty())
 						TextDisabledWrapped("No branch checked out.");
 					else if (count == 0)
-						TextDisabledWrapped("%s: no changed files known yet. Build its review under PR first.", branch.c_str());
-					else
+						TextDisabledWrapped("%s: no changed C/C++ files found against the base.", branch.c_str());
+					else if (reviewed || baseRef.empty())
 						TextDisabledWrapped("%s: %zu changed files.", branch.c_str(), count);
+					else
+						TextDisabledWrapped("%s: %zu changed files against %s", branch.c_str(), count, baseRef.c_str());
 				}
 				else
 					InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
@@ -1159,6 +1291,9 @@ namespace redsquirrel
 					chips.push_back({ std::to_string(fromCache) + " from cache", ChipState::Neutral });
 				if (shownGuessed && !shownTools.empty())
 					chips.push_back({ "guessed flags", ChipState::Warn });
+				ApplySuppressions(*shown);
+				if (!suppressedList.empty())
+					chips.push_back({ std::to_string(suppressedList.size()) + " suppressed", ChipState::Neutral, icons::Note });
 				if (BeginSectionCard(theme, "##staticResults", "Results", chips, icons::Checks))
 					DrawResults(theme, *shown);
 				EndSectionCard();
@@ -1352,16 +1487,34 @@ namespace redsquirrel
 			return;
 		}
 		// The findings the filter keeps (all of them without a baseline or with All).
+		ApplySuppressions(run);
+		// Suppressed analyser findings are out of every list below; the rest stay.
+		const auto hidden = [this](const StaticFinding& finding)
+		{
+			if (finding.check.find(':') == std::string::npos)
+				return false;
+			for (const AnalysisSuppression& entry : suppressions.entries)
+				if (SuppressionMatches(entry, finding))
+					return true;
+			return false;
+		};
 		std::vector<const StaticFinding*> keptRows;
 		if (comparable && baselineFilter == 1)
+		{
 			for (const KeyedFinding& keyed : comparison.added)
-				keptRows.push_back(&keyed.finding);
+				if (!hidden(keyed.finding))
+					keptRows.push_back(&keyed.finding);
+		}
 		else if (comparable && baselineFilter == 3)
+		{
 			for (const KeyedFinding& keyed : comparison.unchanged)
-				keptRows.push_back(&keyed.finding);
+				if (!hidden(keyed.finding))
+					keptRows.push_back(&keyed.finding);
+		}
 		else
 			for (const StaticFinding& finding : run.findings)
-				keptRows.push_back(&finding);
+				if (!hidden(finding))
+					keptRows.push_back(&finding);
 		counts.clear();
 		for (const StaticFinding* finding : keptRows)
 			++counts[finding->check];
@@ -1408,6 +1561,13 @@ namespace redsquirrel
 				for (const std::string& entry : skipped)
 					TextDisabledWrapped("%s", entry.c_str());
 		}
+		// Findings the team decided to live with, under one collapsed line.
+		if (!suppressedList.empty() && ImGui::CollapsingHeader(("Suppressed (" + std::to_string(suppressedList.size()) + ")##suppressed").c_str()))
+			for (const auto& [suppressed, reason] : suppressedList)
+				TextDisabledWrapped("%s · %s:%d · %s", suppressed->check.c_str(), suppressed->path.c_str(), suppressed->line, reason.c_str());
+		if (!suppressNotice.empty())
+			TextDisabledWrapped("%s", suppressNotice.c_str());
+		shownRows.assign(rows.begin(), rows.end());
 		// Rows differ in height (long messages wrap), so no clipper: the first rows are drawn and the rest is said.
 		const std::size_t drawn = (std::min<std::size_t>)(rows.size(), 600);
 		const float indent = theme.metrics.Scaled(24.0f);
@@ -1428,6 +1588,17 @@ namespace redsquirrel
 			{
 				ImGui::SameLine();
 				StateChip(theme, "guessed flags", ChipState::Warn);
+			}
+			if (!tool.empty())
+			{
+				ImGui::SameLine();
+				if (SecondaryButton(theme, ("Suppress##suppress" + std::to_string(index)).c_str()))
+				{
+					suppressRow = (suppressRow == static_cast<int>(index) ? -1 : static_cast<int>(index));
+					suppressReason.clear();
+					suppressScope = 0;
+					suppressNotice.clear();
+				}
 			}
 			ImGui::SameLine();
 			CopyToAgentButton(theme, "##findingAgent", "finding|" + AgentFindingKey(finding) + "|" + run.started,
@@ -1451,6 +1622,29 @@ namespace redsquirrel
 			}
 			if (!finding.citation.Empty())
 				CitationLink(theme, finding.citation, std::to_string(index));
+			// The inline Suppress row: a reason (required), how far it reaches, Save and Cancel.
+			if (suppressRow == static_cast<int>(index))
+			{
+				ImGui::Spacing();
+				InputString("##suppressReason", suppressReason, "Why the team lives with this (required)");
+				ImGui::RadioButton("this line##suppressScope", &suppressScope, 0);
+				ImGui::SameLine();
+				ImGui::RadioButton("this file##suppressScope", &suppressScope, 1);
+				ImGui::SameLine();
+				ImGui::RadioButton("every file##suppressScope", &suppressScope, 2);
+				const bool hasReason = suppressReason.find_first_not_of(" \t") != std::string::npos;
+				ImGui::BeginDisabled(!hasReason);
+				if (SecondaryButton(theme, "Save##suppressSave"))
+				{
+					static const char* const scopeNames[] = { "line", "file", "all" };
+					const std::string problem = SuppressFinding(static_cast<int>(index), suppressReason, scopeNames[suppressScope]);
+					suppressNotice = problem;
+				}
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				if (SecondaryButton(theme, "Cancel##suppressCancel"))
+					suppressRow = -1;
+			}
 			ImGui::Unindent(indent);
 			GroupSeparator(theme, true);
 			ImGui::PopID();

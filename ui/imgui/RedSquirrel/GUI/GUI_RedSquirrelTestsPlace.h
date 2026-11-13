@@ -17,6 +17,7 @@
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelTestEditor.h"
 #include "RedSquirrelAnalysisRunner.h"
+#include "RedSquirrelAnalysisSuppressions.h"
 #include "RedSquirrelBaseline.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelRules.h"
@@ -71,6 +72,10 @@ namespace redsquirrel
 		int BaselineFilter() const { return baselineFilter; }
 		bool HasBaseline() { return (CurrentBaseline() != nullptr); }
 		bool HasRun() const { return shown != nullptr; }
+		// Suppress the analyser finding at this row of the findings on show (scope: line, file or all); empty when saved, else why not.
+		std::string SuppressFinding(int row, const std::string& reason, const std::string& scopeName);
+		void SetGitUserName(const std::string& name) { gitUserName = name; }   // goes into "by" of a suppression; empty when unknown
+		int SuppressedCount() const { return static_cast<int>(suppressedList.size()); }
 		// The agent_context arguments for the run on show (Copy to agent): its report and what is new since the baseline. Null without a run.
 		nlohmann::json AgentReportArguments() const;
 		nlohmann::json ReportAgentArguments(const StaticRun& run) const;
@@ -115,6 +120,31 @@ namespace redsquirrel
 		std::atomic<int> runPhase{ 0 };                 // 0 idle, 1 running, 2 done
 		UiCall uiCall;   // buttons run the registered actions through it
 		void DrawStatic(const RedSquirrelTheme& theme);
+		// Branch scope without a PR review: the branch's C/C++ files from git, read on a thread of their own.
+		struct BranchFiles
+		{
+			std::mutex mutex;
+			std::string key;                  // repository|branch it was read for
+			std::vector<std::string> files;
+			std::string base;                 // the base ref compared with, e.g. origin/master
+			bool done = false;
+		};
+		std::shared_ptr<BranchFiles> branchFiles = std::make_shared<BranchFiles>();
+		std::string branchFilesKey;
+		double branchFilesAt = -100.0;
+		std::vector<std::string> BranchScopeFiles(std::string* baseRef);   // PR review files, else the git list; empty while reading
+		// Suppressions of analyser findings (.redsquirrel/analysis-suppressions.json) applied to the run on show.
+		AnalysisSuppressions suppressions;
+		const StaticRun* suppressionsFor = nullptr;
+		std::set<const StaticFinding*> suppressedRows;     // findings of the run on show that are hidden
+		std::vector<std::pair<const StaticFinding*, std::string>> suppressedList;   // the same in order, with the reason each, for the list
+		std::vector<const StaticFinding*> shownRows;       // the findings listed last frame (the index of the ui action)
+		int suppressRow = -1;                              // the row whose inline Suppress form is open
+		std::string suppressReason;
+		int suppressScope = 0;                             // this line, this file, every file
+		std::string suppressNotice;
+		std::string gitUserName;
+		void ApplySuppressions(const StaticRun& run);
 		void DrawResults(const RedSquirrelTheme& theme, const StaticRun& run);
 		void DrawIntegration(const RedSquirrelTheme& theme);
 		void DrawReports(const RedSquirrelTheme& theme);

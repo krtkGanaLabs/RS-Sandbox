@@ -372,6 +372,14 @@ namespace redsquirrel
 				const std::string problem = testsPlace.SaveAsBaseline();
 				return (problem.empty() ? done("Saved the baseline") : no(problem));
 			} });
+		hub.Register({ "tests.finding.suppress", "Suppress a finding", "Suppress the analyser finding at this row of the findings on show, with a reason.",
+			{ argument("index", "text", true), argument("reason", "text", true), argument("scope", "choice", true, { "line", "file", "all" }) },
+			UiActionClass::Change, [this] { return (CurrentPlace() == "tests" && testsPlace.HasRun()); },
+			[this, done, no](const Json& arguments)
+			{
+				const std::string problem = testsPlace.SuppressFinding(std::atoi(Text(arguments, "index").c_str()), Text(arguments, "reason"), Text(arguments, "scope"));
+				return (problem.empty() ? done("Suppressed finding " + Text(arguments, "index")) : no(problem));
+			} });
 		hub.Register({ "tests.baseline.filter", "Baseline filter", "Show all findings, or only those new, fixed or unchanged against the baseline.",
 			{ argument("filter", "choice", true, { "all", "new", "fixed", "unchanged" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
