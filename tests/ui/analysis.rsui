@@ -5,17 +5,17 @@
 timeout 30
 wait 3
 expect text "Axis.cpp"
-do "place.open" place=git
-do "git.ado.sync"
-wait 5
 click "Tests"
 do "tests.tab" tab=static
 expect text "Tools"
 expect text "MSVC Code Analysis"
 expect text "clang-tidy"
 do "tests.tools.set" tool=msvc on=true level=recommended
-do "tests.static.run" scope=branch level=1
+# Repository scope: the Branch scope needs a built PR review first. Ten files, two analysers: give it 20 s before waiting.
+do "tests.static.run" scope=repository level=1
+wait 20
 expect state analysis=done
 expect text "MSVC"
+expect no text "Nothing found"
 screenshot "01-tools"
 screenshot "02-findings"
