@@ -56,6 +56,15 @@ namespace redsquirrel
 			{ "screenshots", "The screenshot camera in the header and the timed screenshots", { "on", "off" }, "on" },
 			{ "screenshot_copy", "Copy each screenshot to the clipboard too", { "on", "off" }, "off" },
 			{ "index_at_start", "Index the repository when RedSquirrel starts", { "on", "off" }, "off" },
+			{ "analysis_tools_on", "Static analysers switched on or off in Tests > Static: a JSON object of tool id to true or false; empty runs every tool found", {}, "" },
+			{ "analysis_level_msvc", "How strict MSVC Code Analysis is: bugs, recommended or full", { "bugs", "recommended", "full" }, "recommended" },
+			{ "analysis_level_clang-tidy", "How strict clang-tidy is: bugs, recommended or full", { "bugs", "recommended", "full" }, "recommended" },
+			{ "analysis_level_cppcheck", "How strict cppcheck is: bugs, recommended or full", { "bugs", "recommended", "full" }, "recommended" },
+			{ "analysis_path_msvc", "Path to cl.exe when it is not found by itself; empty to search", {}, "" },
+			{ "analysis_path_clang-tidy", "Path to clang-tidy when it is not found by itself; empty to search", {}, "" },
+			{ "analysis_path_cppcheck", "Path to cppcheck when it is not found by itself; empty to search", {}, "" },
+			{ "analysis_path_cmake", "Path to cmake when it is not found by itself; empty to search", {}, "" },
+			{ "analysis_path_ninja", "Path to ninja when it is not found by itself; empty to search", {}, "" },
 			{ "workspace_folder", "The folder whose repositories the side bar lists; empty for the default", {}, "" },
 		};
 		return definitions;
