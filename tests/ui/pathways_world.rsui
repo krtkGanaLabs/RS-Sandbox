@@ -1,0 +1,151 @@
+# The pathways walk on the demo world: every place and its main sub-pages, in rail order, with a screenshot after each step and
+# one check per page that proves the world's data is there. Repository: world-demo (fixtures/world_repo.sh), story/2101-retrigger
+# checked out; Azure DevOps comes from the recorded replies of fixtures/world_ado (ado_replay_folder), "me" is Alex Morgan.
+#   RedSquirrelApp.exe --script tests\ui\pathways_world.rsui --shots out\ui-shots-pathways-world
+timeout 30
+wait 3
+
+# Start: the index is done, then one Azure DevOps sync fills the PR pages.
+expect text "Index ready"
+do "place.open" place=git
+do "git.ado.sync"
+wait 5
+do "place.open" place=home
+scroll down
+expect text "Repositories"
+scroll up
+screenshot "01-home"
+
+# Pre-run results so Tests, Reports and Activity have content.
+do "tests.static.run" scope=branch level=1
+wait 5
+expect text "findings"
+do "place.open" place=git
+do "git.page" page=overview
+expect text "Check this branch"
+click "Check this branch"
+expect text "Pull request rules on"
+do "flowlib.dry_run" preset=analysis-per-file-overview
+wait 5
+
+do "place.open" place=ask
+expect item "##RedSquirrelInput"
+screenshot "02-ask"
+
+do "place.open" place=code
+do "code.section" section=atlas
+expect item "##atlasFind"
+screenshot "03-code-atlas"
+
+do "code.section" section=code
+expect state section=code
+screenshot "04-code-code-view"
+
+do "code.section" section=survey
+expect state section=survey
+screenshot "05-code-survey"
+
+# PR Home: Mine has 2101, 2102 and 2103; Assigned to me has 2104.
+do "pr.view" view=home
+expect state view=home
+expect text "Retrigger"
+expect text "ValveCommand"
+expect text "ProcessFlow"
+scroll down
+expect text "PathPlanner"
+scroll up
+screenshot "06-pr-home"
+
+# PR 2101 opened from its row: story title, files, commits, checks.
+click "Retrigger"
+expect state view=mine
+expect text "Restart a cycle from the failed step"
+screenshot "07-pr-my-prs-2101"
+
+do "pr.view" view=mine page=packet
+expect text "Deliver"
+screenshot "08-pr-page-packet"
+
+do "pr.view" view=mine page=checks
+expect state page=checks
+screenshot "09-pr-page-checks"
+
+# Reviews of PR 2104 (assigned to me).
+do "pr.review_branch" branch=story/2104-shortest-path
+do "pr.view" view=reviews page=review
+wait 2
+expect state view=reviews
+expect text "PathPlanner"
+screenshot "10-pr-reviews-2104"
+
+do "place.open" place=git
+do "git.page" page=overview
+expect state page=overview
+expect text "story/2101-retrigger"
+screenshot "11-git-overview"
+
+# Update branch page of the checked-out branch (story/2102 is not checked out, so its conflict is not shown): the page only, stop before any Confirm.
+do "git.page" page=update
+expect state page=update
+expect text "Check the repository"
+screenshot "12-git-update-branch"
+
+do "git.page" page=history
+expect state page=history
+expect text "Retrigger"
+screenshot "13-git-history"
+# A commit's diff.
+do "git.history.show" commit=HEAD
+wait 2
+expect text "demo/"
+screenshot "14-git-history-diff"
+
+do "git.page" page=branches
+expect state page=branches
+expect text "story/2102-valve-cmd"
+screenshot "15-git-branches"
+
+do "tests.tab" tab=static
+expect item "Run the checks"
+expect text "My style"
+expect text "team"
+do "tests.static.run" scope=branch level=1
+wait 5
+expect text "Findings"
+expect text "demo/"
+screenshot "16-tests-static"
+
+do "tests.tab" tab=integration
+expect item "Open the suites"
+expect text "Pick a step on the canvas"
+screenshot "17-tests-integration"
+
+do "tests.tab" tab=reports
+expect item "##importReport"
+expect text "Reports"
+screenshot "18-tests-reports"
+
+do "place.open" place=flows
+do "flowlib.view" view=library
+expect item "New flow"
+screenshot "19-flows-library"
+
+# The editor needs a flow: a new one, as a fresh profile has none open.
+click "New flow"
+do "flowlib.view" view=editor
+expect item "Undo"
+screenshot "20-flows-editor"
+
+do "place.open" place=memory
+expect text "Open an item"
+screenshot "21-memory"
+
+do "settings.open" page=mode
+expect text "Whether RedSquirrel may use models"
+screenshot "22-settings"
+
+do "activity.open"
+wait 1
+expect window "Activity"
+screenshot "23-activity-drawer"
+do "activity.close"
