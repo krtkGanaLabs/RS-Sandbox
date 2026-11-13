@@ -455,3 +455,56 @@ TEST(RedSquirrelUserData, ExportTakesTheFeedbackFilesButNoSecret)
 	EXPECT_FALSE(std::filesystem::exists(folder / "Exports" / "flow-feedback.json"));
 	std::filesystem::remove_all(folder);
 }
+
+namespace
+{
+	StaticRun AnalyserRun(const std::string& scope)
+	{
+		StaticRun run;
+		run.scope = scope;
+		run.started = "2026-11-12 10:00";
+		run.findings.push_back(StaticFinding("msvc:C6011", "src/Axis.cpp", 12, 12, "", "Dereferencing NULL pointer"));
+		run.findings.push_back(StaticFinding("clang-tidy:bugprone-use-after-move", "src/Drive.cpp", 7, 7, "", "Use after move"));
+		run.findings.push_back(StaticFinding("magic-number", "src/Axis.cpp", 3, 3, "", "No name"));
+		return run;
+	}
+
+	void SaveRun(const std::filesystem::path& folder, const std::string& name, const StaticRun& run)
+	{
+		std::ofstream(folder / name, std::ios::binary) << StaticReportJson(run);
+	}
+}
+
+TEST(AnalyserFindings, OnlyAnalyserChecksOnTheGivenFiles)
+{
+	const StaticRun run = AnalyserRun("Branch story/1 · changed files");
+	EXPECT_EQ(AnalyserFindings(run, {}).size(), 2u);
+	const std::vector<StaticFinding> onAxis = AnalyserFindings(run, { "src/Axis.cpp" });
+	ASSERT_EQ(onAxis.size(), 1u);
+	EXPECT_EQ(onAxis.front().check, "msvc:C6011");
+}
+
+TEST(AnalyserFindings, MarkdownLinesAreToolRulePathLineMessageAndCapped)
+{
+	const std::vector<StaticFinding> found = AnalyserFindings(AnalyserRun("Branch b"), {});
+	EXPECT_EQ(AnalyserFindingsMarkdown(found), "- msvc C6011 src/Axis.cpp:12 Dereferencing NULL pointer\n- clang-tidy bugprone-use-after-move src/Drive.cpp:7 Use after move\n");
+	EXPECT_NE(AnalyserFindingsMarkdown(found, 1).find("... and 1 more"), std::string::npos);
+	EXPECT_TRUE(AnalyserFindingsMarkdown({}).empty());
+}
+
+TEST(AnalyserFindings, LoadsTheNewestRunOfTheBranchOnly)
+{
+	const std::filesystem::path folder = TestFolder("analysers");
+	StaticRun older = AnalyserRun("Branch story/1 · changed files");
+	older.started = "old";
+	StaticRun newer = AnalyserRun("Branch story/1 · changed files");
+	newer.started = "new";
+	SaveRun(folder, "static-20261112-090000.json", older);
+	SaveRun(folder, "static-20261112-100000.json", newer);
+	SaveRun(folder, "static-20261112-110000.json", AnalyserRun("Branch story/10 · changed files"));   // another branch with the same start
+	StaticRun loaded;
+	ASSERT_TRUE(LoadLastStaticRun(folder, "story/1", loaded));
+	EXPECT_EQ(loaded.started, "new");
+	EXPECT_FALSE(LoadLastStaticRun(folder, "story/2", loaded));
+	EXPECT_FALSE(LoadLastStaticRun(folder / "missing", "story/1", loaded));
+}

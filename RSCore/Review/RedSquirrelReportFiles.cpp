@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <sstream>
 
 #include "RedSquirrelPaths.h"
@@ -150,5 +151,59 @@ namespace redsquirrel
 			return {};
 		WriteReportIndex(folder, repository);
 		return target;
+	}
+
+	bool LoadLastStaticRun(const std::filesystem::path& folder, const std::string& branch, StaticRun& run)
+	{
+		std::error_code error;
+		std::vector<std::filesystem::path> files;
+		for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+		{
+			const std::string name = entry.path().filename().string();
+			if (name.rfind("static-", 0) == 0 && entry.path().extension() == ".json")
+				files.push_back(entry.path());
+		}
+		std::sort(files.begin(), files.end(), std::greater<>());   // the stamp in the name sorts by time
+		const std::string wanted = "Branch " + branch;
+		for (const std::filesystem::path& file : files)
+		{
+			StaticRun loaded;
+			if (!StaticRunFromJson(ReadText(file), loaded))
+				continue;
+			const std::size_t at = loaded.scope.find(wanted);
+			const std::size_t after = at + wanted.size();
+			if (at == std::string::npos || (after < loaded.scope.size() && loaded.scope[after] != ' '))
+				continue;   // another scope, or a longer branch name with the same start
+			run = std::move(loaded);
+			return true;
+		}
+		return false;
+	}
+
+	std::vector<StaticFinding> AnalyserFindings(const StaticRun& run, const std::set<std::string>& files)
+	{
+		std::vector<StaticFinding> found;
+		for (const StaticFinding& finding : run.findings)
+			if (finding.check.find(':') != std::string::npos && (files.empty() || files.count(finding.path) > 0))
+				found.push_back(finding);
+		return found;
+	}
+
+	std::string AnalyserFindingsMarkdown(const std::vector<StaticFinding>& findings, std::size_t maxCount)
+	{
+		std::string text;
+		std::size_t shown = 0;
+		for (const StaticFinding& finding : findings)
+		{
+			if (shown++ >= maxCount)
+				break;
+			const std::size_t colon = finding.check.find(':');
+			const std::string tool = finding.check.substr(0, colon);
+			const std::string rule = (colon == std::string::npos ? std::string() : finding.check.substr(colon + 1));
+			text += "- " + tool + " " + rule + " " + finding.path + (finding.line > 0 ? ":" + std::to_string(finding.line) : std::string()) + " " + finding.message + "\n";
+		}
+		if (findings.size() > maxCount)
+			text += "- ... and " + std::to_string(findings.size() - maxCount) + " more\n";
+		return text;
 	}
 }

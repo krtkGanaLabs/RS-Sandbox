@@ -1,10 +1,12 @@
 #pragma once
 
 #include <filesystem>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "RedSquirrelStaticChecks.h"
 #include "nlohmann/json.hpp"
 
 namespace redsquirrel
@@ -31,4 +33,11 @@ namespace redsquirrel
 	// "imported-<stamp>-<name>.json" and listed in the index. Returns the new file, or empty with the reason.
 	std::filesystem::path ImportReportFile(const std::filesystem::path& source, const std::filesystem::path& folder, const std::string& repository,
 		const std::string& stamp, std::string& error);
+
+	// The newest saved static run (static-*.json) whose scope is the branch's ("Branch <branch> ..."); false when there is none.
+	bool LoadLastStaticRun(const std::filesystem::path& folder, const std::string& branch, StaticRun& run);
+	// The analysers' findings of a run (checks named "tool:rule", like "msvc:C6011") on the given files; no files: all of them.
+	std::vector<StaticFinding> AnalyserFindings(const StaticRun& run, const std::set<std::string>& files);
+	// "tool rule path:line message" per finding, up to maxCount, one Markdown bullet each; empty when there are none.
+	std::string AnalyserFindingsMarkdown(const std::vector<StaticFinding>& findings, std::size_t maxCount = 20);
 }

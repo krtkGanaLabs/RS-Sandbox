@@ -122,12 +122,23 @@ namespace redsquirrel
 			PrChecklist list;
 		};
 		ChecklistCache checklist;
+		// The last Tests › Static run of the branch, read from the Reports folder (nothing runs here); looked at again every few seconds.
+		struct AnalyserCache
+		{
+			std::string branch;
+			double readAt = -100.0;
+			bool found = false;
+			std::string started;
+			std::vector<StaticFinding> all;   // the run's analyser findings
+		};
+		AnalyserCache analysers;
 		std::set<std::string> dirtyNotes;   // card ids whose typed note is not saved yet
 		int guidelinesFrame = -10;          // the last frame the checklist was drawn: a gap means the page was left
 		void FlushNotes();
 		bool SaveItem(const std::string& id, ChecklistState state, const std::string& note);
 		void MigrateChecklist(const std::string& branch, const std::string& key);
 		void DrawChecks(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report, const std::string* header, const std::string* footer);
+		void DrawAnalysers(const RedSquirrelTheme& theme, const std::string& branch, const nlohmann::json& report);
 		void DrawHygiene(const RedSquirrelTheme& theme, const BranchChecks& state, const std::string& branch);
 		void DrawGuidelines(const RedSquirrelTheme& theme, const std::string& branch);
 		const RuleSet& GuideRules();

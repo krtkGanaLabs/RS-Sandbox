@@ -17,6 +17,7 @@ namespace redsquirrel
 		std::filesystem::path root;
 		double minConfidence = 0.4;
 		std::function<std::string()> guidelines;   // the pinned guidelines page (Markdown); empty when there is none
+		std::filesystem::path reportsFolder;       // where Tests › Static keeps its runs; empty: no analyser findings in the PR prompt
 	};
 
 	// The guidelines page of the Wiki settings (wiki_folder, wiki_guidelines), read on every call.

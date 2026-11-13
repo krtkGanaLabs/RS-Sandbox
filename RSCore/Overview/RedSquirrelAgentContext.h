@@ -87,6 +87,7 @@ namespace redsquirrel
 		std::vector<std::string> commits;        // "abc1234 subject", oldest first
 		std::string rules;         // the team's review rules and guidelines, Markdown
 		std::string checks;        // what the checks found on the changed lines, Markdown
+		std::string analysers;     // the last Tests › Static run's analyser findings on the changed files, Markdown; empty: none
 		std::string notes;         // the person's own notes on this branch
 		std::function<std::string(const std::string& relPath)> readFile;   // a file of the branch's own tree; empty: the sources' index
 	};

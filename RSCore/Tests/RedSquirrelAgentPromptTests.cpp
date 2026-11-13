@@ -322,3 +322,20 @@ TEST(AgentPrompt, ABranchWithNoCommitsOfItsOwnSaysSoAndNamesTheBase)
 	EXPECT_TRUE(Has(context.markdown, "## C3 Files\n\n" + sentence));
 	EXPECT_TRUE(Has(context.markdown, "## C4 Commits\n\n" + sentence));
 }
+
+TEST(AgentPrompt, PrHasAnAnalyserSectionOnlyWhenThereAreFindings)
+{
+	AgentSources sources = MakeSources();
+	const std::string without = BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown;
+	EXPECT_FALSE(Has(without, "Analyser findings"));
+	const auto make = sources.prInput;
+	sources.prInput = [make](const std::string& branch, const std::string& notes)
+	{
+		std::optional<AgentPrInput> input = make(branch, notes);
+		input->analysers = "- msvc C6011 src/Axis.cpp:3 Dereferencing NULL pointer\n";
+		return input;
+	};
+	const std::string with = BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown;
+	EXPECT_TRUE(Has(with, "Analyser findings"));
+	EXPECT_TRUE(Has(with, "- msvc C6011 src/Axis.cpp:3 Dereferencing NULL pointer"));
+}

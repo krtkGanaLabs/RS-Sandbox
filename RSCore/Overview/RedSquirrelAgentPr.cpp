@@ -204,7 +204,7 @@ namespace redsquirrel
 		std::string fixed;
 		for (const Section& section : sections)
 			fixed += section.text;
-		fixed += input.rules + input.checks + input.notes;
+		fixed += input.rules + input.checks + input.analysers + input.notes;
 		int remaining = (std::max)(budgetTokens - EstimateTokens(fixed) - 400, 600);
 
 		// Diff: hunks, each under the changed function it falls in.
@@ -286,6 +286,10 @@ namespace redsquirrel
 			text += Trimmed(input.checks).empty() ? std::string("Checks on the changed lines: nothing found.\n") : "Checks on the changed lines:\n\n" + CapText(Trimmed(input.checks), 8000) + "\n";
 			sections.push_back({ "Team rules and check findings", text });
 		}
+
+		// What the analysers (MSVC, clang-tidy, cppcheck) found in the last Tests run, only when there is something
+		if (!Trimmed(input.analysers).empty())
+			sections.push_back({ "Analyser findings", CapText(Trimmed(input.analysers), 4000) + "\n" });
 
 		// Your notes
 		sections.push_back({ "Your notes", Trimmed(input.notes).empty() ? std::string("(none)\n") : CapText(Trimmed(input.notes), 6000) + "\n" });

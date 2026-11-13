@@ -20,6 +20,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelBaseline.h"
 #include "RedSquirrelPrContext.h"
+#include "RedSquirrelReportFiles.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelTaskHub.h"
@@ -446,12 +447,16 @@ namespace redsquirrel
 		if (room < theme.metrics.Scaled(900.0f))
 		{
 			DrawChecks(theme, branch, report, header, footer);
+			DrawAnalysers(theme, branch, report);
 			ImGui::Spacing();
 			DrawGuidelines(theme, branch);
 			return;
 		}
 		if (ImGui::BeginChild("##prChecksMain", ImVec2(room - side - gap, 0.0f)))
+		{
 			DrawChecks(theme, branch, report, header, footer);
+			DrawAnalysers(theme, branch, report);
+		}
 		ImGui::EndChild();
 		ImGui::SameLine(0.0f, gap);
 		if (ImGui::BeginChild("##prGuidelines", ImVec2(0.0f, 0.0f)))
@@ -756,6 +761,73 @@ namespace redsquirrel
 			notice.clear();
 			Change(state, branch, next);
 		}
+	}
+
+	// What MSVC Code Analysis, clang-tidy and cppcheck found in the last Tests › Static run of this branch, on the PR's files.
+	void GUI_RedSquirrelPrChecks::DrawAnalysers(const RedSquirrelTheme& theme, const std::string& branch, const Json& report)
+	{
+		const double now = ImGui::GetTime();
+		if (analysers.branch != branch || now - analysers.readAt > 3.0)
+		{
+			analysers.branch = branch;
+			analysers.readAt = now;
+			analysers.found = false;
+			analysers.all.clear();
+			StaticRun last;
+			if (reportsFolder && LoadLastStaticRun(reportsFolder(), branch, last))
+			{
+				analysers.found = true;
+				analysers.started = last.started;
+				analysers.all = AnalyserFindings(last, {});
+			}
+		}
+		std::set<std::string> prFiles;
+		for (const Json& file : report.value("files", Json::array()))
+			prFiles.insert(file.value("path", std::string()));
+		std::vector<const StaticFinding*> rows;
+		for (const StaticFinding& finding : analysers.all)
+			if (prFiles.count(finding.path) > 0)
+				rows.push_back(&finding);
+		std::stable_sort(rows.begin(), rows.end(), [](const StaticFinding* left, const StaticFinding* right)
+		{
+			return (SeverityRank(FindingSeverity(*left)) < SeverityRank(FindingSeverity(*right)));
+		});
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		ImGui::PushID("##prAnalysers");
+		if (BeginSectionCard(theme, "##prAnalysersCard", ("Analysers \xC2\xB7 " + std::to_string(rows.size())).c_str(),
+			{ HeaderChip{ rows.empty() ? "none" : "to look at", rows.empty() ? ChipState::Neutral : ChipState::Warn } }, icons::Tool))
+		{
+			if (rows.empty())
+				EmptyState(theme, icons::Tool, "No analyser run for this branch yet: run Tests \xE2\x80\xBA Static with MSVC or clang-tidy on.");
+			else
+			{
+				LeadIcon(theme, icons::History, Token::TextMuted);
+				TextDisabledWrapped("From the Tests \xE2\x80\xBA Static run of %s", analysers.started.c_str());
+			}
+			for (std::size_t index = 0; index < rows.size(); ++index)
+			{
+				const StaticFinding& finding = *rows[index];
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::AlignTextToFramePadding();
+				SeverityMark(theme, FindingSeverity(finding).c_str());
+				ImGui::SameLine();
+				const std::string where = finding.path + (finding.line > 0 ? ":" + std::to_string(finding.line) : std::string());
+				if (SecondaryButton(theme, (where + "##analyserAt").c_str()) && openFile)
+					openFile(finding.path, (std::max)(1, finding.line));
+				ImGui::SameLine();
+				const std::size_t colon = finding.check.find(':');
+				StateChip(theme, finding.check.substr(0, colon).c_str(), ChipState::Info);
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", finding.check.substr(colon + 1).c_str());
+				ImGui::SameLine();
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextUnformatted(finding.message.c_str());
+				ImGui::PopTextWrapPos();
+				ImGui::PopID();
+			}
+		}
+		EndSectionCard();
+		ImGui::PopID();
 	}
 
 	// The team's pull request rules on the branch's commits, as one stack above the code findings.

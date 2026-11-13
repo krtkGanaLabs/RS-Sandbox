@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <sstream>
 
 #include "RedSquirrelAdo.h"
@@ -17,6 +18,7 @@
 #include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
+#include "RedSquirrelReportFiles.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelStoryCheck.h"
@@ -286,6 +288,16 @@ namespace redsquirrel
 			const std::string findings = ChecksMarkdown(root, branch, 1, forChecks, &rules, report.base);
 			if (!findings.empty())
 				input.checks += (input.checks.empty() ? "" : "\n") + findings;
+			// The analysers' findings from the last Tests › Static run of this branch: read, never run again.
+			StaticRun lastRun;
+			if (!sources.reportsFolder.empty() && LoadLastStaticRun(sources.reportsFolder, branch, lastRun))
+			{
+				std::set<std::string> changedPaths;
+				for (const ContextChangedFile& file : input.files)
+					changedPaths.insert(file.relPath);
+				if (!changedPaths.empty())
+					input.analysers = AnalyserFindingsMarkdown(AnalyserFindings(lastRun, changedPaths));
+			}
 			return input;
 		};
 		if (registry != nullptr)
