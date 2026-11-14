@@ -57,6 +57,7 @@ namespace
 		std::optional<std::filesystem::path> Frame(double seconds = 0.05)
 		{
 			clock += seconds;
+			ImGui::GetIO().DeltaTime = static_cast<float>(seconds);   // ImGui's own time moves with the test clock, so clicks seconds apart are never a double-click
 			ImGui::NewFrame();
 			items.clear();
 			ImGui::SetNextWindowPos(ImVec2(0, 0));

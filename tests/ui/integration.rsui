@@ -18,7 +18,7 @@ expect text "Last result"
 click "More"
 expect text "Simulated values"
 # The timing mark sits under the simulated values, below the inspector's fold: scroll the inspector, not the canvas.
-hover "Simulated values"
+hover "More"
 scroll down
 expect text "Timing mark"
 click "Step"
