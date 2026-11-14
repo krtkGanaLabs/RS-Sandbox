@@ -218,6 +218,11 @@ namespace redsquirrel
 			for (const auto& [name, number] : kSettingsPages)
 				if (number == settings.Section())
 					state["settings"] = { { "page", name } };
+		// Readiness for a script's `wait ready [index]`: the window has drawn and the startup list has arrived; a repository is open;
+		// no index run is active on it and it has an index.
+		state["app_ready"] = (windowsDrawn && navigator.RepositoriesLoaded()) ? "yes" : "no";
+		state["repo_open"] = navigator.RepositoryOpen() ? "yes" : "no";
+		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
 		return state;
 	}

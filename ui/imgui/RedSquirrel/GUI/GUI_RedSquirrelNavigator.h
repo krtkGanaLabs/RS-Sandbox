@@ -103,6 +103,11 @@ namespace redsquirrel
 		const RepositoryRow* CurrentRepository() const;
 		const IndexStatusView& Index() const { return index; }
 		const std::vector<RepositoryRow>& Repositories() const { return repositories; }
+		// For the screen state (app_ready, repo_open, index_ready): the startup list has arrived; a repository is open; no index run
+		// is active on it and it has an index. A script's `wait ready [index]` waits for these before it acts.
+		bool RepositoriesLoaded() const { return repositoriesLoaded; }
+		bool RepositoryOpen() const { return (!repoId.empty() && CurrentRepository() != nullptr); }
+		bool IndexReady() const;
 		void Open(const std::string& id) { SelectRepository(id); }
 		// Opening a folder: the system's folder picker where there is one (Windows), else the "Open a repository" popup.
 		void AskForRepository();
@@ -115,6 +120,7 @@ namespace redsquirrel
 
 	private:
 		bool wantOpenRepository = false;
+		bool repositoriesLoaded = false;   // the first repository list has arrived
 		std::function<void(ImVec2)> drawCompanion;
 		float companionHeight = 0.0f;
 		std::function<void()> goHome;

@@ -230,7 +230,10 @@ namespace redsquirrel
 				break;
 			const Json list = event.payload.is_array() ? event.payload : Json::array({ event.payload });
 			if (event.type == EventType::ListRepositories)
+			{
+				repositoriesLoaded = true;
 				repositories.clear();   // the whole list: a removed repository must go
+			}
 			for (const Json& item : list)
 			{
 				RepositoryRow row{ Text(item, "id"), Text(item, "name"), Text(item, "root_path"), Text(item, "last_indexed_at"),
@@ -737,6 +740,14 @@ namespace redsquirrel
 			if (repositories[at].id == id)
 				return kAccents[at % 6];
 		return Token::TextMuted;
+	}
+
+	bool GUI_RedSquirrelNavigator::IndexReady() const
+	{
+		const RepositoryRow* row = CurrentRepository();
+		if (row == nullptr || index.running || bridge.IndexSnapshot(repoId).running)
+			return false;
+		return (row->files > 0 || !row->lastIndexed.empty());
 	}
 
 	void GUI_RedSquirrelNavigator::QueueIndexing(const std::string& id)

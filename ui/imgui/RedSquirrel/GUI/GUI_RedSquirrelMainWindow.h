@@ -165,6 +165,7 @@ namespace redsquirrel
 		float headerRightWidth = 0.0f;   // status, View and Settings as drawn last frame
 		GUI_RedSquirrelScreenshots screenshots;
 		GUI_RedSquirrelGearRecord gearRecord;   // the Record control, the recorder and the "Recording saved" card
+		bool windowsDrawn = false;   // the main window has drawn a frame (app_ready in the screen state)
 		bool standalone = false;   // set by Frame(): the app is its own window, not inside a host
 		bool darkStyle = true;
 		bool layoutChecked = false;

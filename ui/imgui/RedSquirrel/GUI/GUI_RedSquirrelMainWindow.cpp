@@ -1325,6 +1325,7 @@ namespace redsquirrel
 		ImGui::PopStyleColor(2);
 #endif
 		DrawWindows();
+		windowsDrawn = true;
 		DrawActivityDrawer();
 		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
