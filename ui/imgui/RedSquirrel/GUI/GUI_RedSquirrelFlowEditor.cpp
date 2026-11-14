@@ -318,6 +318,9 @@ namespace redsquirrel
 	void GUI_RedSquirrelFlowEditor::Open(const std::string& name)
 	{
 		std::vector<std::string> warnings;
+		// A note and a refusal belong to the flow they were said on, not to the next one opened.
+		canvasNote.clear();
+		refusalText.clear();
 		flow = session.FlowFiles().Load(name, &warnings);
 		openName = flow ? name : std::string();
 		presetId.clear();
@@ -345,6 +348,7 @@ namespace redsquirrel
 		laidOut = false;
 		editsPending = false;
 		canvasNote.clear();
+		refusalText.clear();
 		if (flow)
 			undo.Reset(*flow);
 	}
@@ -1859,7 +1863,9 @@ namespace redsquirrel
 		DrawQuickAdd(theme);
 		DrawShortcuts();
 		// A refused wire, in red near the mouse for three seconds.
-		if (!refusalText.empty() && ImGui::GetTime() - refusalAt < 3.0)
+		if (!refusalText.empty() && ImGui::GetTime() - refusalAt >= 3.0)
+			refusalText.clear();
+		if (!refusalText.empty())
 		{
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Error)));
 			ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Error)));
@@ -1869,7 +1875,9 @@ namespace redsquirrel
 			ImGui::PopStyleColor(2);
 		}
 		// What an edit said (a refused link and why, a removed one), for a few seconds at the canvas's top.
-		if (!canvasNote.empty() && ImGui::GetTime() - canvasNoteAt < 5.0)
+		if (!canvasNote.empty() && ImGui::GetTime() - canvasNoteAt >= 5.0)
+			canvasNote.clear();
+		if (!canvasNote.empty())
 		{
 			const ImVec2 textSize = ImGui::CalcTextSize(canvasNote.c_str());
 			const ImVec2 min(corner.x + 10.0f, corner.y + 10.0f);
