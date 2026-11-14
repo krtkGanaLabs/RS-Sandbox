@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -162,6 +163,12 @@ namespace redsquirrel
 				return ImGuiKey_Backspace;
 			if (key == "delete" || key == "del")
 				return ImGuiKey_Delete;
+			if (key.size() >= 2 && key.size() <= 3 && key[0] == 'f' && std::isdigit(static_cast<unsigned char>(key[1])))
+			{
+				const int number = std::atoi(key.c_str() + 1);
+				if (number >= 1 && number <= 12)
+					return (static_cast<ImGuiKey>(ImGuiKey_F1 + number - 1));
+			}
 			return ImGuiKey_None;
 		}
 
@@ -189,11 +196,25 @@ namespace redsquirrel
 				}
 				else
 				{
-					std::size_t end = at;
-					while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end])))
-						++end;
-					words.push_back(text.substr(at, end - at));
-					at = end;
+					// A bare word may hold a quoted part, as in query="Agent loop": the quotes go, the spaces stay.
+					std::string word;
+					while (at < text.size() && !std::isspace(static_cast<unsigned char>(text[at])))
+					{
+						if (text[at] == '"')
+						{
+							const std::size_t close = text.find('"', at + 1);
+							if (close == std::string::npos)
+							{
+								error = "a quote is not closed";
+								return {};
+							}
+							word += text.substr(at + 1, close - at - 1);
+							at = close + 1;
+						}
+						else
+							word += text[at++];
+					}
+					words.push_back(word);
 				}
 			}
 			return words;
@@ -395,7 +416,7 @@ namespace redsquirrel
 			step.argument = words[1];
 			if (KeyNamed(step.argument) == ImGuiKey_None)
 			{
-				error = "unknown key \"" + step.argument + "\" (Enter, Escape, Tab, Up, Down, Backspace)";
+				error = "unknown key \"" + step.argument + "\" (Enter, Escape, Tab, Up, Down, Backspace, Delete, F1-F12)";
 				return false;
 			}
 			return true;
