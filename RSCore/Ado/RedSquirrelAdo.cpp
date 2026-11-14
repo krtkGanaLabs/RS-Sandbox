@@ -99,6 +99,17 @@ namespace redsquirrel::ado
 				error = "not ADO JSON (signed out, or the page sent HTML?)";
 				return false;
 			}
+			// A list reply is {"value": [objects]}. A "value" that is something else is not ADO's answer (a proxy's or a sign-in
+			// page's JSON), and reading it as an empty list would wipe the last good copy.
+			if (const auto value = json.find("value"); value != json.end())
+			{
+				const bool objects = value->is_array() && std::all_of(value->begin(), value->end(), [](const Json& item) { return item.is_object(); });
+				if (!objects)
+				{
+					error = "not ADO JSON (the list in the reply is not a list of items)";
+					return false;
+				}
+			}
 			error.clear();
 			return true;
 		}
@@ -457,12 +468,16 @@ namespace redsquirrel::ado
 		std::vector<PullRequest> pullRequests;
 		if (!Parse(json, root, error))
 			return pullRequests;
+		int skipped = 0;
 		for (const Json* item : Items(root))
 		{
 			PullRequest pullRequest;
 			pullRequest.id = Number(*item, "pullRequestId");
 			if (pullRequest.id == 0)
+			{
+				++skipped;
 				continue;
+			}
 			pullRequest.title = Text(*item, "title");
 			pullRequest.description = Text(*item, "description");
 			pullRequest.status = Text(*item, "status");
@@ -484,6 +499,8 @@ namespace redsquirrel::ado
 			}
 			pullRequests.push_back(std::move(pullRequest));
 		}
+		if (pullRequests.empty() && skipped > 0)
+			error = "not ADO's pull request list (none of its items is a pull request)";
 		return pullRequests;
 	}
 
@@ -566,13 +583,17 @@ namespace redsquirrel::ado
 		std::vector<WorkItem> workItems;
 		if (!Parse(json, root, error))
 			return workItems;
+		int skipped = 0;
 		for (const Json* item : Items(root))
 		{
 			const Json& fields = Member(*item, "fields");
 			WorkItem workItem;
 			workItem.id = Number(*item, "id");
 			if (workItem.id == 0)
+			{
+				++skipped;
 				continue;
+			}
 			workItem.type = Text(fields, "System.WorkItemType");
 			workItem.title = Text(fields, "System.Title");
 			workItem.state = Text(fields, "System.State");
@@ -597,6 +618,8 @@ namespace redsquirrel::ado
 			}
 			workItems.push_back(std::move(workItem));
 		}
+		if (workItems.empty() && skipped > 0)
+			error = "not ADO's work item list (none of its items is a work item)";
 		return workItems;
 	}
 
