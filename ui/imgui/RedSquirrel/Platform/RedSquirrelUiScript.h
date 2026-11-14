@@ -99,6 +99,7 @@ namespace redsquirrel
 		int phase = 0;          // within a click or a key: mouse moved, button down, button up
 		float targetX = 0.0f;
 		float targetY = 0.0f;
+		bool holdingHover = false;   // after a hover the mouse stays there until the next click or hover, so a tooltip stays open
 		bool finished = false;
 		std::string pendingShot;
 	};

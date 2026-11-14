@@ -501,10 +501,16 @@ namespace redsquirrel
 
 	void RedSquirrelUiScript::BeforeNewFrame(double)
 	{
-		if (finished || current >= steps.size() || phase == 0)
+		if (finished || current >= steps.size())
 			return;
 		ImGuiIO& io = ImGui::GetIO();
 		const Step& step = steps[current];
+		if (step.verb == "click" || step.verb == "hover")
+			holdingHover = false;   // the next pointer step takes the mouse
+		else if (holdingHover)
+			io.AddMousePosEvent(targetX, targetY);   // the backend would otherwise report the real cursor and the tooltip closes
+		if (phase == 0)
+			return;
 		if (step.verb == "click" || step.verb == "hover")
 		{
 			// The place every frame: the backend may report the real cursor first (outside the window, unfocused).
@@ -581,7 +587,10 @@ namespace redsquirrel
 			if (step.verb == "hover" && phase >= 1)
 			{
 				if (++phase > 12)   // long enough for a hover panel or a tooltip to open
+				{
+					holdingHover = true;
 					Finish(true, "", now);
+				}
 				return std::nullopt;
 			}
 			if (++phase > 4)
