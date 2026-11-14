@@ -721,7 +721,14 @@ namespace redsquirrel
 		case ReplayStep::Verify:
 			return ("git status --porcelain=v1\ngit diff " + setup.Upstream() + " --stat");
 		case ReplayStep::Push:
-			return view.push;
+		{
+			if (!view.push.empty())
+				return view.push;
+			// Before a replay has started there is no new branch yet: the command as it will read, with the name the Start step proposes.
+			ReplayCommand push;
+			push.arguments = { "push", "-u", setup.remote, newBranchName[0] == '\0' ? "new-branch" : newBranchName };
+			return push.Line();
+		}
 		}
 		return std::string();
 	}
@@ -1216,6 +1223,8 @@ namespace redsquirrel
 				TextDisabledWrapped("%s", note.c_str());
 		}
 		const bool waiting = state == StepState::Waiting || state == StepState::Problem;
+		if (step == ReplayStep::Push)
+			TextDisabledWrapped("RedSquirrel never pushes. When the build and the tests pass, copy the command and push it yourself.");   // also while the card is not yet its turn
 		// The command: what ran, or before it ran what will.
 		const std::string shown = ShownCommand(view, step);
 		const std::string id = std::string("##command") + ReplayStepName(step);
@@ -1272,7 +1281,6 @@ namespace redsquirrel
 			DrawVerify(theme, view);
 			break;
 		case ReplayStep::Push:
-			TextDisabledWrapped("RedSquirrel never pushes. When the build and the tests pass, copy the command and push it yourself.");
 			if (ChipButton(theme, ICON_FA_COPY " Copy push command"))
 				Do("copy_push", std::string());
 			ImGui::SameLine();
