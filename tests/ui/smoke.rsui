@@ -1,7 +1,10 @@
 # RedSquirrel smoke test: clicks through the app as a person would and checks that each click does something.
 # Offline and read-only: nothing is sent, nothing in the repository changes (Copy writes the clipboard).
 #   RedSquirrelApp.exe --script tests\ui\smoke.rsui --shots out\ui-shots
-# Needs a repository open (the one RedSquirrel opened last). Steps wait up to `timeout` seconds for what they look for.
+# Fixture: tests/ui/fixtures/replay_repo.sh (the demo branch feature/replay-demo stands in for a real feature branch).
+#   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
+#   open <folder>/replay-demo as the repository, then
+# Steps wait up to `timeout` seconds for what they look for.
 timeout 8
 screenshot 01-start
 
@@ -10,8 +13,8 @@ click "Code"
 do "code.section" section=atlas
 expect item "##atlasFind"
 click "PR"
-click "Home"
-click "feature/backend-timing-log"
+click "My PRs"
+click "feature/replay-demo"
 expect text "Copy to agent"
 click "Clear focus"
 click "Reviews"
@@ -22,16 +25,16 @@ screenshot 02-memory
 # Ask, offline: the question is answered from the index.
 click "Ask"
 click "##RedSquirrelInput"
-type "what does main call"
+type "what does Move call"
 press Enter
-expect text "what does main call"
+expect text "what does Move call"
 wait 2
 screenshot 03-ask
 
 # The Atlas search: a find page with what matches.
 click "Code"
 click "##atlasFind"
-type "main"
+type "Move"
 press Enter
 expect text "Functions"
 screenshot 04-atlas-find

@@ -1,6 +1,9 @@
 # The flow canvas as a designer: Tests > Integration > Editor shows a test as a flow on the same canvas as Flows (Test and
 # APACE nodes in the palette), a Dry run lights the nodes in the run colours, a breakpoint pauses before a node and Step
 # once goes on; then the Flows place runs a small Logic flow with live states, and the PR packet still delivers.
+# Fixture for the PR packet step at the end: tests/ui/fixtures/replay_repo.sh (branch feature/replay-demo); the rest needs no repository.
+#   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
+#   open <folder>/replay-demo as the repository, then
 #   RedSquirrelApp.exe --script tests\ui\flowdesigner.rsui --shots out\ui-shots-flowdesigner
 timeout 30
 wait 2
@@ -75,7 +78,7 @@ screenshot "07-flows-run"
 # The PR packet still delivers from flow files.
 do "place.open" place=pr
 click "My PRs"
-click "feature/backend-timing-log"
+click "feature/replay-demo"
 expect item "Packet"
 click "Describe"
 wait 3

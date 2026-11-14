@@ -3,6 +3,9 @@
 # page of its own with a way back, folding side panels and the loop rounds in its run view. A future preset is greyed
 # with what it needs; the presets also sit beside the packet flows in the PR place. Offline: dry runs stub every model
 # and changing step.
+# Fixture for the PR place step at the end: tests/ui/fixtures/replay_repo.sh (branch feature/replay-demo); the rest needs no repository.
+#   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
+#   open <folder>/replay-demo as the repository, then
 #   RedSquirrelApp.exe --script tests\ui\flowlib.rsui --shots out\ui-shots-flowlib
 timeout 30
 wait 2
@@ -78,5 +81,5 @@ expect state view=library
 # The PR place: the presets beside the packet flows.
 click "PR"
 click "My PRs"
-click "feature/backend-timing-log"
+click "feature/replay-demo"
 expect text "Presets"
