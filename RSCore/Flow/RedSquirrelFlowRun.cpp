@@ -1,6 +1,7 @@
 #include "RedSquirrelFlowRun.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 
 #include "RedSquirrelFlowControl.h"
@@ -60,6 +61,35 @@ namespace redsquirrel
 	namespace
 	{
 		std::mutex dryRunMutex;
+
+		constexpr std::size_t kMostTraceValue = 4000;
+
+		// Cuts a long value (not inside a multi-byte character) and marks the cut.
+		std::string CutValue(const std::string& value)
+		{
+			if (value.size() <= kMostTraceValue)
+				return value;
+			std::size_t end = kMostTraceValue;
+			while (end > 0 && (static_cast<unsigned char>(value[end]) & 0xC0) == 0x80)
+				--end;
+			return (value.substr(0, end) + "\xE2\x80\xA6");
+		}
+
+		// The context values behind a node's data ports, by port name.
+		std::map<std::string, std::string> PortValues(const FlowNode& node, const std::vector<DataPortSpec>& ports, const std::map<std::string, std::string>& values)
+		{
+			std::map<std::string, std::string> shown;
+			for (const DataPortSpec& port : ports)
+			{
+				const NodeProperty* setting = node.Property(port.settingKey.empty() ? port.name : port.settingKey);
+				const std::string key = (setting != nullptr ? setting->value : (port.settingKey.empty() ? port.name : std::string()));
+				if (key.empty())
+					continue;
+				if (const auto found = values.find(key); found != values.end())
+					shown[port.name] = CutValue(found->second);
+			}
+			return shown;
+		}
 
 		std::set<std::string>& DryRunTypes()
 		{
@@ -328,8 +358,18 @@ namespace redsquirrel
 		return steering.HasRequest();
 	}
 
+	std::vector<NodeTrace> FlowRun::Trace() const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		return trace;
+	}
+
 	void FlowRun::Handle(const FlowCmd::Start&)
 	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			trace.clear();
+		}
 		working.values.insert(context.values.begin(), context.values.end());
 		working.pending = { kStartNodeId };
 		working.status = RunStatus::Running;
@@ -464,6 +504,13 @@ namespace redsquirrel
 			SetNodeState(nodeId, NodeState::Running);
 			NodeResult result = NodeState::Error;
 			const std::map<std::string, std::string> valuesBefore = context.values;
+			const NodeSpec* nodeSpec = BuiltInNodeSpecs().Find(node->Type());
+			NodeTrace visitTrace;
+			visitTrace.node = nodeId;
+			visitTrace.visit = visits;
+			if (nodeSpec != nullptr)
+				visitTrace.inputs = PortValues(*node, nodeSpec->inputs, valuesBefore);
+			const auto startedAt = std::chrono::steady_clock::now();
 			try
 			{
 				std::optional<NodeResult> simulated;
@@ -488,6 +535,15 @@ namespace redsquirrel
 				result = NodeResult(std::string("Failed: ") + error.what());
 			}
 			working.values = context.values;
+			visitTrace.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startedAt).count();
+			if (nodeSpec != nullptr)
+				visitTrace.outputs = PortValues(*node, nodeSpec->outputs, context.values);
+			visitTrace.state = result.state;
+			visitTrace.message = result.message;
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				trace.push_back(std::move(visitTrace));
+			}
 			{
 				// What this node handed on, for the label on its links: the first value it changed.
 				std::string handed;

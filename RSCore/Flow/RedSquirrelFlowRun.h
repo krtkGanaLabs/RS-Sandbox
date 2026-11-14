@@ -38,6 +38,19 @@ namespace redsquirrel
 		bool open = true;              // the round is still running
 	};
 
+	// One visit of a node as the run view shows it: the values it read and wrote through its data ports, and how long it took.
+	// Values longer than 4000 characters are cut with an ellipsis.
+	struct NodeTrace
+	{
+		NodeId node = 0;
+		int visit = 0;                                  // 1, 2, ... for this node
+		std::map<std::string, std::string> inputs;      // input port name -> the context value before Execute
+		std::map<std::string, std::string> outputs;     // output port name -> the context value after
+		double milliseconds = 0.0;
+		NodeState state = NodeState::Idle;
+		std::string message;
+	};
+
 	// Everything needed to carry on later or after a restart.
 	struct RunSnapshot
 	{
@@ -127,6 +140,7 @@ namespace redsquirrel
 		bool NoteWaiting() const;                         // a note waits for the working node to take it
 		void WaitUntilStopped();                          // until it waits, pauses, finishes or is cancelled
 
+		std::vector<NodeTrace> Trace() const;   // every node visit so far, oldest first (a copy, safe from any thread)
 		RunSnapshot Snapshot() const;   // with the loop rounds
 		RunStatus Status() const;
 		// The loop rounds from a running count on (rounds dropped by the cap still count), for a view that adds new ones only.
@@ -158,6 +172,7 @@ namespace redsquirrel
 		NodeId releasedBreakpoint = 0;  // the breakpoint Continue just ran past; run thread only
 		std::vector<LoopRound> rounds;    // under mutex; kept out of `published` so a step does not copy them all
 		std::size_t roundsDropped = 0;    // rounds removed by the cap, under mutex
+		std::vector<NodeTrace> trace;     // under mutex
 		SteeringMailbox steering;
 
 		mutable std::mutex mutex;

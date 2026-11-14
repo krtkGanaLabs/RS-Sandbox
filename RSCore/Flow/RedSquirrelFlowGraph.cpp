@@ -20,6 +20,24 @@ namespace redsquirrel
 		{
 			return "\"" + node.name + "\"";
 		}
+
+		// The name of the node's setting that holds a port's context key.
+		std::string SettingName(const DataPortSpec& port)
+		{
+			return (port.settingKey.empty() ? port.name : port.settingKey);
+		}
+
+		// The wire's target setting goes back to empty.
+		void ClearInput(FlowGraph& graph, const DataWire& wire)
+		{
+			FlowNode* target = graph.Find(wire.toNode);
+			const NodeSpec* spec = graph.SpecOf(wire.toNode);
+			const DataPortSpec* port = spec != nullptr ? spec->Input(wire.toPort) : nullptr;
+			if (target == nullptr || port == nullptr)
+				return;
+			if (NodeProperty* property = target->Property(SettingName(*port)))
+				property->value.clear();
+		}
 	}
 
 	FlowGraph::FlowGraph(const FlowRegistry& registry)
@@ -65,9 +83,77 @@ namespace redsquirrel
 		if (found == nodes.end())
 			return false;
 		nodes.erase(found);
+		// Wires from the removed node leave their targets without a value.
+		for (const DataWire& wire : wires)
+			if (wire.fromNode == id && wire.toNode != id)
+				ClearInput(*this, wire);
+		std::erase_if(wires, [&](const DataWire& wire) { return wire.fromNode == id || wire.toNode == id; });
 		for (const auto& node : nodes)
 			std::erase_if(node->connections, [&](const NodeLink& connection) { return connection.target == id; });
 		return true;
+	}
+
+	const NodeSpec* FlowGraph::SpecOf(NodeId id) const
+	{
+		const FlowNode* node = Find(id);
+		return (node == nullptr ? nullptr : BuiltInNodeSpecs().Find(node->Type()));
+	}
+
+	std::string FlowGraph::ConnectData(NodeId fromNode, const std::string& fromPort, NodeId toNode, const std::string& toPort)
+	{
+		FlowNode* from = Find(fromNode);
+		FlowNode* to = Find(toNode);
+		if (from == nullptr || to == nullptr)
+			return "unknown node";
+		if (fromNode == toNode)
+			return "a node cannot be wired to itself";
+		if (fromNode == kStartNodeId || fromNode == kEndNodeId || toNode == kStartNodeId || toNode == kEndNodeId)
+			return "Start and End have no data ports";
+		const NodeSpec* fromSpec = SpecOf(fromNode);
+		const NodeSpec* toSpec = SpecOf(toNode);
+		if (fromSpec == nullptr || toSpec == nullptr)
+			return "the node type has no spec";
+		const DataPortSpec* output = fromSpec->Output(fromPort);
+		const DataPortSpec* input = toSpec->Input(toPort);
+		if (output == nullptr || input == nullptr)
+			return "unknown port";
+		std::string why;
+		if (!PortsCompatible(output->type, input->type, &why))
+			return why;
+		const bool inputWired = std::any_of(wires.begin(), wires.end(), [&](const DataWire& wire)
+			{ return wire.toNode == toNode && wire.toPort == toPort; });
+		if (inputWired)
+			return "the input already has a wire";
+
+		const DataWire wire{ fromNode, fromPort, toNode, toPort };
+		wires.push_back(wire);
+		// An output with no setting of its own writes under its port name; every other output gets the wire's key.
+		const std::string key = (output->settingKey.empty() ? output->name : WireKey(wire));
+		if (!output->settingKey.empty())
+			if (NodeProperty* property = from->Property(output->settingKey))
+				property->value = key;
+		// Every wire from this output reads the same key.
+		for (const DataWire& other : wires)
+		{
+			if (other.fromNode != fromNode || other.fromPort != fromPort)
+				continue;
+			const NodeSpec* otherSpec = SpecOf(other.toNode);
+			const DataPortSpec* otherInput = otherSpec != nullptr ? otherSpec->Input(other.toPort) : nullptr;
+			if (otherInput == nullptr)
+				continue;
+			if (NodeProperty* property = Find(other.toNode)->Property(SettingName(*otherInput)))
+				property->value = key;
+		}
+		return std::string();
+	}
+
+	void FlowGraph::DisconnectData(const DataWire& wire)
+	{
+		const auto found = std::find(wires.begin(), wires.end(), wire);
+		if (found == wires.end())
+			return;
+		wires.erase(found);
+		ClearInput(*this, wire);
 	}
 
 	std::string FlowGraph::Connect(NodeId source, PinId outputPin, NodeId target, PinId inputPin)
@@ -145,6 +231,37 @@ namespace redsquirrel
 						problems.push_back("Output \"" + pin.label + "\" of node " + Quoted(*node) + " is not linked");
 			for (const std::string& own : node->Problems())
 				problems.push_back(Quoted(*node) + ": " + own);
+			// Required inputs that neither a wire nor the setting give a value.
+			if (const NodeSpec* spec = SpecOf(node->id))
+				for (const DataPortSpec& port : spec->inputs)
+				{
+					if (!port.required)
+						continue;
+					const bool wired = std::any_of(wires.begin(), wires.end(), [&](const DataWire& wire)
+						{ return wire.toNode == node->id && wire.toPort == port.name; });
+					const NodeProperty* property = node->Property(SettingName(port));
+					if (!wired && (property == nullptr || property->value.empty()))
+						problems.push_back(node->name + ": " + port.label + " has no value (wire it or set it)");
+				}
+		}
+		// Wires whose ends or types no longer fit.
+		for (const DataWire& wire : wires)
+		{
+			const FlowNode* from = Find(wire.fromNode);
+			const FlowNode* to = Find(wire.toNode);
+			if (from == nullptr || to == nullptr)
+				continue;
+			const NodeSpec* fromSpec = SpecOf(wire.fromNode);
+			const NodeSpec* toSpec = SpecOf(wire.toNode);
+			const DataPortSpec* output = fromSpec != nullptr ? fromSpec->Output(wire.fromPort) : nullptr;
+			const DataPortSpec* input = toSpec != nullptr ? toSpec->Input(wire.toPort) : nullptr;
+			std::string reason;
+			if (output == nullptr || input == nullptr)
+				reason = "a port of the wire no longer exists";
+			else
+				PortsCompatible(output->type, input->type, &reason);
+			if (!reason.empty())
+				problems.push_back(from->name + " -> " + to->name + ": " + reason);
 		}
 		return problems;
 	}
