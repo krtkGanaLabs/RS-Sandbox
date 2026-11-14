@@ -112,7 +112,8 @@ namespace redsquirrel
 		const std::filesystem::path temporary = WithSuffix(file, ".tmp");
 		if (!WriteAndFlush(temporary, text))
 		{
-			error = "Cannot write " + ToUtf8(temporary);
+			error = "Cannot write " + ToUtf8(temporary) + " (is the disk full or the folder read-only?)";
+			std::filesystem::remove(temporary, fileError);   // a half-written copy is not left behind
 			return false;
 		}
 		// The copy before this one stays as .bak, but only a good one: a file cut short by a crash is not kept.
@@ -128,6 +129,8 @@ namespace redsquirrel
 		if (fileError)
 		{
 			error = "Cannot replace " + ToUtf8(file) + ": " + fileError.message();
+			std::error_code removeError;
+			std::filesystem::remove(temporary, removeError);
 			return false;
 		}
 		return true;
