@@ -584,7 +584,7 @@ namespace redsquirrel
 	}
 #endif
 
-	ProcessEnvironment CaptureVcvarsEnvironment(const ToolInfo& msvc)
+	ProcessEnvironment CaptureVcvarsEnvironment(const ToolInfo& msvc, const std::atomic<bool>* cancel)
 	{
 		ProcessEnvironment captured;
 #ifdef _WIN32
@@ -593,7 +593,7 @@ namespace redsquirrel
 			return captured;
 		}
 		const std::chrono::milliseconds timeout = std::chrono::seconds(60);
-		const ProcessResult before = RunProcess("cmd.exe", { "/c", "set" }, fs::current_path(), {}, timeout);
+		const ProcessResult before = RunProcess("cmd.exe", { "/c", "set" }, fs::current_path(), {}, timeout, {}, cancel);
 		// The call goes through a small .cmd file: a quoted path inside a cmd /c argument gets its quotes escaped by the
 		// process layer, which cmd does not understand (vcvars then never ran and cl found no <thread>).
 		std::error_code error;
@@ -602,7 +602,7 @@ namespace redsquirrel
 			std::ofstream script(scriptFile, std::ios::binary | std::ios::trunc);
 			script << "@call \"" << msvc.vcvars << "\" >nul\r\n@set\r\n";
 		}
-		const ProcessResult after = RunProcess("cmd.exe", { "/d", "/c", scriptFile.string() }, fs::current_path(), {}, timeout);
+		const ProcessResult after = RunProcess("cmd.exe", { "/d", "/c", scriptFile.string() }, fs::current_path(), {}, timeout, {}, cancel);
 		fs::remove(scriptFile, error);
 		if (after.output.find("INCLUDE=") == std::string::npos && after.output.find("Include=") == std::string::npos)
 		{
@@ -627,6 +627,7 @@ namespace redsquirrel
 		}
 #else
 		(void)msvc;
+		(void)cancel;
 #endif
 		return captured;
 	}

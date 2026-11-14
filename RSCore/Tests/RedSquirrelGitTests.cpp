@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 #include "RedSquirrelActivityLog.h"
 #include "RedSquirrelGitCommands.h"
@@ -76,6 +79,35 @@ TEST(RedSquirrelProcess, OutputErrorsInputAndAMissingProgram)
 	EXPECT_FALSE(failed.Succeeded());
 	EXPECT_FALSE(failed.errors.empty());
 	EXPECT_FALSE(RunProcess("redsquirrel-no-such-program", {}, {}).Succeeded());
+}
+
+TEST(RedSquirrelProcess, ACancelFlagStopsTheProgramAtOnce)
+{
+	std::atomic<bool> cancel{ false };
+	std::thread canceller([&cancel] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		cancel = true;
+	});
+	const auto started = std::chrono::steady_clock::now();
+#ifdef _WIN32
+	const ProcessResult result = RunProcess("ping", { "-n", "6", "127.0.0.1" }, {}, {}, std::chrono::seconds(30), {}, &cancel);
+#else
+	const ProcessResult result = RunProcess("sleep", { "5" }, {}, {}, std::chrono::seconds(30), {}, &cancel);
+#endif
+	const auto elapsed = std::chrono::steady_clock::now() - started;
+	canceller.join();
+	EXPECT_LT(elapsed, std::chrono::seconds(1));
+	EXPECT_FALSE(result.Succeeded());
+	EXPECT_FALSE(result.timedOut);
+}
+
+TEST(RedSquirrelProcess, ANullOrUnsetCancelFlagChangesNothing)
+{
+	std::atomic<bool> cancel{ false };
+	const ProcessResult echoed = RunProcess("git", { "hash-object", "--stdin" }, std::filesystem::temp_directory_path(), "hello\n",
+		std::chrono::seconds(30), {}, &cancel);
+	EXPECT_TRUE(echoed.Succeeded());
+	EXPECT_EQ(echoed.output, "ce013625030ba8dba906f756967f9e9ca394464a\n");
 }
 
 TEST(RedSquirrelGit, DiffsAreReadAndMessagesFollowTheTeamFormat)

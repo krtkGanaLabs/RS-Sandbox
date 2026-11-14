@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <map>
 #include <string>
 #include <vector>
@@ -56,5 +57,5 @@ namespace redsquirrel
 
 	// Looks for msvc, clang-tidy, cmake, ninja and cppcheck, in that order. overrides: id -> path from settings.
 	// Never throws; a tool that is not found carries a `why`.
-	std::vector<ToolInfo> FindAnalysisTools(const std::map<std::string, std::string>& overrides);
+	std::vector<ToolInfo> FindAnalysisTools(const std::map<std::string, std::string>& overrides, const std::atomic<bool>* cancel = nullptr);
 }

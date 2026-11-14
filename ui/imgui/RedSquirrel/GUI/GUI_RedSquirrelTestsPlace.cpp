@@ -446,18 +446,27 @@ namespace redsquirrel
 		}
 		const std::string base = ToUtf8(root);
 		const std::string localFolder = LocalCompileDbFolder(ToUtf8(AnalysisDataFolder()), repoName);
-		TaskHub::Instance().Submit("Looking for analysis tools", TaskKind::Checks, [ui, findTools, overrides, base, localFolder](TaskContext&)
+		TaskHub::Instance().Submit("Looking for analysis tools", TaskKind::Checks, [ui, findTools, overrides, base, localFolder](TaskContext& context)
 		{
 			std::vector<ToolInfo> tools;
 			ProcessEnvironment environment;
 			std::vector<std::unique_ptr<AnalysisProvider>> providers;
 			if (findTools)
 			{
-				tools = FindAnalysisTools(overrides);
+				tools = FindAnalysisTools(overrides, context.CancelFlag());
 				for (const ToolInfo& tool : tools)
-					if (tool.id == "msvc" && tool.found)
-						environment = CaptureVcvarsEnvironment(tool);
+					if (tool.id == "msvc" && tool.found && !context.Cancelled())
+						environment = CaptureVcvarsEnvironment(tool, context.CancelFlag());
 				providers = MakeAnalysisProviders(tools, environment);
+			}
+			if (context.Cancelled())
+			{
+				// Nothing half-found is kept; the next visit starts the lookup again.
+				std::lock_guard<std::mutex> lock(ui->mutex);
+				ui->looking = false;
+				if (findTools)
+					ui->lookStarted = false;
+				return;
 			}
 			CompileDb db = FindCompileDb(base, { localFolder });
 			std::string folder = db.location;
@@ -487,7 +496,7 @@ namespace redsquirrel
 			ui->hasCMake = hasCMake;
 			ui->looking = false;
 		},
-		SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
+		SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
 	}
 
 	std::string GUI_RedSquirrelTestsPlace::SetTool(const std::string& id, bool on, const std::string& levelName)

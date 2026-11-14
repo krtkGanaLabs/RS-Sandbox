@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
@@ -55,7 +56,7 @@ namespace redsquirrel
 	std::vector<std::unique_ptr<AnalysisProvider>> MakeAnalysisProviders(const std::vector<ToolInfo>& tools,
 		const ProcessEnvironment& msvcEnvironment);
 	// Windows: runs `cmd /c call "<vcvars64.bat>" >nul && set` once and returns the variables vcvars added or changed.
-	ProcessEnvironment CaptureVcvarsEnvironment(const ToolInfo& msvc);
+	ProcessEnvironment CaptureVcvarsEnvironment(const ToolInfo& msvc, const std::atomic<bool>* cancel = nullptr);
 
 	// The pure parts, for tests.
 	std::vector<std::string> MsvcAnalyzeArguments(const FileCommand& command, AnalysisLevel level, const std::string& sarifFile,

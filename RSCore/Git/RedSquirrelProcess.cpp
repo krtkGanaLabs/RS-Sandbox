@@ -176,7 +176,8 @@ namespace redsquirrel
 	}
 
 	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
-		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment)
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
+		const std::atomic<bool>* cancel)
 	{
 		ProcessResult result;
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
@@ -219,6 +220,15 @@ namespace redsquirrel
 			return result;
 		}
 
+		// With a cancel flag the child (and what it starts, e.g. cmd.exe running vcvars) lives in a job that dies together.
+		HANDLE job = nullptr;
+		if (cancel != nullptr)
+		{
+			job = CreateJobObjectW(nullptr, nullptr);
+			if (job != nullptr)
+				AssignProcessToJobObject(job, process.hProcess);
+		}
+
 		std::thread writer([&] {
 			DWORD written = 0;
 			if (!input.empty())
@@ -228,11 +238,30 @@ namespace redsquirrel
 		std::thread errorReader([&] { ReadAll(errRead, result.errors); });
 		std::thread outputReader([&] { ReadAll(outRead, result.output); });
 
-		if (WaitForSingleObject(process.hProcess, static_cast<DWORD>(timeout.count())) == WAIT_TIMEOUT)
+		const auto deadline = std::chrono::steady_clock::now() + timeout;
+		while (true)
 		{
-			TerminateProcess(process.hProcess, 1);
-			WaitForSingleObject(process.hProcess, INFINITE);
-			result.timedOut = true;
+			if (cancel != nullptr && cancel->load())
+			{
+				if (job != nullptr)
+					TerminateJobObject(job, 1);
+				TerminateProcess(process.hProcess, 1);
+				WaitForSingleObject(process.hProcess, INFINITE);
+				break;
+			}
+			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+			if (left.count() <= 0)
+			{
+				if (job != nullptr)
+					TerminateJobObject(job, 1);
+				TerminateProcess(process.hProcess, 1);
+				WaitForSingleObject(process.hProcess, INFINITE);
+				result.timedOut = true;
+				break;
+			}
+			const DWORD slice = static_cast<DWORD>(cancel != nullptr ? std::min<long long>(left.count(), 50) : left.count());
+			if (WaitForSingleObject(process.hProcess, slice) == WAIT_OBJECT_0)
+				break;
 		}
 		writer.join();
 		outputReader.join();
@@ -242,13 +271,16 @@ namespace redsquirrel
 		result.exitCode = static_cast<int>(exitCode);
 		CloseHandle(process.hThread);
 		CloseHandle(process.hProcess);
+		if (job != nullptr)
+			CloseHandle(job);
 		CloseHandle(outRead);
 		CloseHandle(errRead);
 		return result;
 	}
 #else
 	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
-		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment)
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
+		const std::atomic<bool>* cancel)
 	{
 		ProcessResult result;
 		int inPipe[2], outPipe[2], errPipe[2];
@@ -266,6 +298,8 @@ namespace redsquirrel
 		const pid_t child = fork();
 		if (child == 0)
 		{
+			if (cancel != nullptr)
+				setpgid(0, 0);   // its own group, so a cancel reaches what it starts too
 			dup2(inPipe[0], STDIN_FILENO);
 			dup2(outPipe[1], STDOUT_FILENO);
 			dup2(errPipe[1], STDERR_FILENO);
@@ -278,6 +312,8 @@ namespace redsquirrel
 			execvp(program.c_str(), argv.data());
 			_exit(127);
 		}
+		if (cancel != nullptr && child > 0)
+			setpgid(child, child);
 		close(inPipe[0]);
 		close(outPipe[1]);
 		close(errPipe[1]);
@@ -310,13 +346,22 @@ namespace redsquirrel
 		while (open > 0)
 		{
 			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+			if (cancel != nullptr && cancel->load())
+			{
+				kill(-child, SIGKILL);
+				kill(child, SIGKILL);
+				break;
+			}
 			if (left.count() <= 0)
 			{
+				if (cancel != nullptr)
+					kill(-child, SIGKILL);
 				kill(child, SIGKILL);
 				result.timedOut = true;
 				break;
 			}
-			if (poll(pipes, 2, static_cast<int>(left.count())) < 0)
+			const int waitMilliseconds = static_cast<int>(cancel != nullptr ? std::min<long long>(left.count(), 50) : left.count());
+			if (poll(pipes, 2, waitMilliseconds) < 0)
 				break;
 			for (int index = 0; index < 2; ++index)
 			{

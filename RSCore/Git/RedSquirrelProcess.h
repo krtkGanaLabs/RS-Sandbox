@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -27,10 +28,12 @@ namespace redsquirrel
 	// stdin and waits for it, at most the timeout (then it is stopped). No shell, no window.
 	// Safe on any thread.
 	// environment: variables set (or replaced) for the program only, e.g. LC_ALL=C so git's messages are not translated.
+	// cancel: polled while waiting; once it is true the program and its children are killed and the call returns at once.
 	using ProcessEnvironment = std::vector<std::pair<std::string, std::string>>;
 	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
 		const std::filesystem::path& folder, const std::string& input = {},
-		std::chrono::milliseconds timeout = std::chrono::seconds(30), const ProcessEnvironment& environment = {});
+		std::chrono::milliseconds timeout = std::chrono::seconds(30), const ProcessEnvironment& environment = {},
+		const std::atomic<bool>* cancel = nullptr);
 
 	// A program that keeps running and talks in lines over stdin and stdout (an MCP server, a model
 	// server). stderr goes nowhere, so a chatty program cannot block. Start, WriteLine and Stop one at a

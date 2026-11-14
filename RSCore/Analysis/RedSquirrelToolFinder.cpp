@@ -73,11 +73,11 @@ namespace redsquirrel
 			return (base + "/" + tail);
 		}
 
-		std::string ProbeOutput(const std::string& program, const std::vector<std::string>& arguments)
+		std::string ProbeOutput(const std::string& program, const std::vector<std::string>& arguments, const std::atomic<bool>* cancel)
 		{
 			try
 			{
-				const ProcessResult result = RunProcess(program, arguments, fs::path(), {}, std::chrono::seconds(10));
+				const ProcessResult result = RunProcess(program, arguments, fs::path(), {}, std::chrono::seconds(10), {}, cancel);
 				return (result.output + "\n" + result.errors);
 			}
 			catch (...)
@@ -99,11 +99,11 @@ namespace redsquirrel
 			return "Install Ninja (or Visual Studio's 'C++ CMake tools for Windows'), or put ninja on PATH";
 		}
 
-		std::string ProbeVersion(const std::string& id, const std::string& path)
+		std::string ProbeVersion(const std::string& id, const std::string& path, const std::atomic<bool>* cancel)
 		{
 			if (id == "msvc")
-				return ParseClVersion(ProbeOutput(path, {}));
-			const std::string text = ProbeOutput(path, { "--version" });
+				return ParseClVersion(ProbeOutput(path, {}, cancel));
+			const std::string text = ProbeOutput(path, { "--version" }, cancel);
 			if (id == "clang-tidy")
 				return ParseClangTidyVersion(text);
 			if (id == "cmake")
@@ -152,7 +152,7 @@ namespace redsquirrel
 			return { id };
 		}
 
-		std::vector<VsInstall> LocateVisualStudio()
+		std::vector<VsInstall> LocateVisualStudio(const std::atomic<bool>* cancel)
 		{
 #ifdef _WIN32
 			std::string programFiles = EnvironmentValue("ProgramFiles(x86)");
@@ -162,9 +162,10 @@ namespace redsquirrel
 			if (!FileExists(vswhere))
 				return {};
 			const ProcessResult result = RunProcess(vswhere, { "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-				"-format", "json", "-utf8" }, fs::path(), {}, std::chrono::seconds(20));
+				"-format", "json", "-utf8" }, fs::path(), {}, std::chrono::seconds(20), {}, cancel);
 			return ParseVswhere(result.output);
 #else
+			(void)cancel;
 			return {};
 #endif
 		}
@@ -178,7 +179,8 @@ namespace redsquirrel
 			return LatestMsvcToolsVersion(names);
 		}
 
-		ToolInfo FindOne(const std::string& id, const std::map<std::string, std::string>& overrides, const std::vector<VsInstall>& installs)
+		ToolInfo FindOne(const std::string& id, const std::map<std::string, std::string>& overrides, const std::vector<VsInstall>& installs,
+			const std::atomic<bool>* cancel)
 		{
 			ToolInfo tool;
 			tool.id = id;
@@ -219,7 +221,7 @@ namespace redsquirrel
 			}
 			tool.found = true;
 			tool.path = path;
-			tool.version = ProbeVersion(id, path);
+			tool.version = ProbeVersion(id, path, cancel);
 			return tool;
 		}
 	}
@@ -336,14 +338,18 @@ namespace redsquirrel
 		return changed;
 	}
 
-	std::vector<ToolInfo> FindAnalysisTools(const std::map<std::string, std::string>& overrides)
+	std::vector<ToolInfo> FindAnalysisTools(const std::map<std::string, std::string>& overrides, const std::atomic<bool>* cancel)
 	{
 		std::vector<ToolInfo> tools;
 		try
 		{
-			const std::vector<VsInstall> installs = LocateVisualStudio();
+			const std::vector<VsInstall> installs = LocateVisualStudio(cancel);
 			for (const std::string id : { "msvc", "clang-tidy", "cmake", "ninja", "cppcheck" })
-				tools.push_back(FindOne(id, overrides, installs));
+			{
+				if (cancel != nullptr && cancel->load())
+					break;
+				tools.push_back(FindOne(id, overrides, installs, cancel));
+			}
 		}
 		catch (...)
 		{
