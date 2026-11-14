@@ -17,6 +17,8 @@ expect text "Expected result"
 expect text "Last result"
 click "More"
 expect text "Simulated values"
+# The timing mark sits under the simulated values, below the inspector's fold.
+scroll down
 expect text "Timing mark"
 click "Step"
 screenshot "01-editor"

@@ -91,5 +91,7 @@ scroll up
 scroll up
 scroll up
 click "Context file"
+# The written-file line is under Deliver's paths, below the fold at 1600x1000.
+scroll down
 expect text "Wrote"
 screenshot "08-packet"
