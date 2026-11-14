@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
+#include <cstring>
 #include <cfloat>
 #include <functional>
 #include <string>
@@ -1355,6 +1356,15 @@ namespace redsquirrel
 	{
 		ImFont* used = font != nullptr ? font : ImGui::GetFont();
 		return (Fit(used, size > 0.0f ? size : ImGui::GetFontSize(), text, width));
+	}
+
+	void DrawLoggedText(ImDrawList* drawList, ImVec2 position, ImU32 colour, const char* text)
+	{
+		if (text == nullptr || *text == '\0')
+			return;
+		if (ImGui::GetCurrentContext()->LogEnabled)
+			ImGui::LogRenderedText(&position, text, text + std::strlen(text));
+		drawList->AddText(position, colour, text);
 	}
 
 	bool DrawFittedText(ImDrawList* drawList, ImVec2 min, ImVec2 max, const std::string& text, ImU32 colour, const FittedStyle& style)

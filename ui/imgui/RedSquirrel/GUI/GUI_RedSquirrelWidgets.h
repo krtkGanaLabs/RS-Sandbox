@@ -246,6 +246,8 @@ namespace redsquirrel
 		bool middle = false;      // centred vertically in the box instead of on its top
 	};
 	bool DrawFittedText(ImDrawList* drawList, ImVec2 min, ImVec2 max, const std::string& text, ImU32 colour, const FittedStyle& style = {});
+	// Plain draw-list text that also reaches ImGui's log buffer (the rsui "expect text"); for canvases that draw labels without a fitting box.
+	void DrawLoggedText(ImDrawList* drawList, ImVec2 position, ImU32 colour, const char* text);
 	// The item variant: a text item at the cursor at most `width` wide (an item, so scripts and the reader find it),
 	// cut the same way, with the tooltip. colour null: the text colour.
 	bool FittedText(const std::string& text, float width, const ImVec4* colour = nullptr);

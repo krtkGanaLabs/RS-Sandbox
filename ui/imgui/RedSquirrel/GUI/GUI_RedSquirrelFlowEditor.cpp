@@ -1041,7 +1041,7 @@ namespace redsquirrel
 				const ImU32 tone = ToU32(theme.Get(chosen ? Token::Accent : Token::Error));
 				draw->AddBezierCubic(drawn.from, drawn.first, drawn.second, drawn.to, (tone & 0x00FFFFFFu) | (taken || chosen || pointed ? 0xFF000000u : 0xB0000000u),
 					chosen ? 3.5f : taken || pointed ? 2.5f : 1.5f);
-				draw->AddText(ImVec2(drawn.from.x + 6.0f, drawn.from.y + 2.0f), tone, "on error");
+				DrawLoggedText(draw, ImVec2(drawn.from.x + 6.0f, drawn.from.y + 2.0f), tone, "on error");
 				continue;
 			}
 			const NodeState sourceState = StateOf(node->id);
@@ -1061,7 +1061,7 @@ namespace redsquirrel
 				const ImVec2 textSize = ImGui::CalcTextSize(last.c_str());
 				const ImVec2 min(middle.x - textSize.x * 0.5f - 3.0f, middle.y - 1.0f);
 				draw->AddRectFilled(min, ImVec2(min.x + textSize.x + 6.0f, min.y + textSize.y + 2.0f), ToU32(theme.Get(Token::Surface0)), 4.0f);
-				draw->AddText(ImVec2(min.x + 3.0f, min.y + 1.0f), ToU32(theme.Get(Token::TextSecondary)), last.c_str());
+				DrawLoggedText(draw, ImVec2(min.x + 3.0f, min.y + 1.0f), ToU32(theme.Get(Token::TextSecondary)), last.c_str());
 			}
 		}
 
@@ -1514,7 +1514,7 @@ namespace redsquirrel
 					draw->AddRect(min, max, ToU32(theme.Get(tone)), rounding, 1.5f, top ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersBottom);
 					const std::string label = std::string(top ? ICON_FA_ARROW_UP "  " : ICON_FA_ARROW_DOWN "  ") + names;
 					draw->PushClipRect(min, ImVec2(max.x - 6.0f, max.y), true);
-					draw->AddText(ImVec2(min.x + 8.0f, top ? min.y + 3.0f : end.y + 3.0f), ToU32(theme.Get(tone)), label.c_str());
+					DrawLoggedText(draw, ImVec2(min.x + 8.0f, top ? min.y + 3.0f : end.y + 3.0f), ToU32(theme.Get(tone)), label.c_str());
 					draw->PopClipRect();
 				};
 				drawCap(capHeaders, true);
@@ -1594,11 +1594,11 @@ namespace redsquirrel
 						const ImVec2 textSize = ImGui::CalcTextSize(badge.c_str());
 						const ImVec2 min(right - textSize.x - 8.0f, at.y + 4.0f);
 						draw->AddRectFilled(min, ImVec2(min.x + textSize.x + 8.0f, min.y + textSize.y + 2.0f), ToU32(theme.Get(Token::Accent)), 8.0f);
-						draw->AddText(ImVec2(min.x + 4.0f, min.y + 1.0f), ToU32(theme.Get(Token::Surface0)), badge.c_str());
+						DrawLoggedText(draw, ImVec2(min.x + 4.0f, min.y + 1.0f), ToU32(theme.Get(Token::Surface0)), badge.c_str());
 					}
 				}
 				if (stubbed)
-					draw->AddText(ImVec2(end.x - 46.0f, end.y - 21.0f), ToU32(theme.Get(Token::Warning)), "stub");
+					DrawLoggedText(draw, ImVec2(end.x - 46.0f, end.y - 21.0f), ToU32(theme.Get(Token::Warning)), "stub");
 			}
 			if (breakpoints.count(node->id) != 0)
 			{
@@ -1614,14 +1614,14 @@ namespace redsquirrel
 			{
 				const ImVec2 point = PinPoint(at, index, false);
 				draw->AddCircleFilled(point, kPinRadius, ToU32(theme.Get(hoveredInput == node->id && hoveredInputPin == inputs[index].id ? Token::Accent : Token::Info)));
-				draw->AddText(ImVec2(point.x + 10.0f, point.y - 7.0f), ToU32(theme.Get(Token::TextSecondary)), inputs[index].label.c_str());
+				DrawLoggedText(draw, ImVec2(point.x + 10.0f, point.y - 7.0f), ToU32(theme.Get(Token::TextSecondary)), inputs[index].label.c_str());
 			}
 			for (size_t index = 0; index < outputs.size(); ++index)
 			{
 				const ImVec2 point = PinPoint(at, index, true);
 				draw->AddCircleFilled(point, kPinRadius, ToU32(theme.Get(hoveredOutput == node->id && hoveredOutputPin == outputs[index].id ? Token::Accent : Token::Success)));
 				const ImVec2 labelSize = ImGui::CalcTextSize(outputs[index].label.c_str());
-				draw->AddText(ImVec2(point.x - 10.0f - labelSize.x, point.y - 7.0f), ToU32(theme.Get(Token::TextSecondary)), outputs[index].label.c_str());
+				DrawLoggedText(draw, ImVec2(point.x - 10.0f - labelSize.x, point.y - 7.0f), ToU32(theme.Get(Token::TextSecondary)), outputs[index].label.c_str());
 			}
 			if (const NodeSpec* spec = SpecFor(*node))
 			{
@@ -1641,7 +1641,7 @@ namespace redsquirrel
 					if (pointed)
 						draw->AddCircle(point, radius + 2.0f, ToU32(theme.Get(Token::Accent)), 0, 1.5f);
 					const ImVec2 labelSize = ImGui::CalcTextSize(port.label.c_str());
-					draw->AddText(ImVec2(output ? point.x - 10.0f - labelSize.x : point.x + 10.0f, point.y - 7.0f), ToU32(theme.Get(Token::TextMuted)), port.label.c_str());
+					DrawLoggedText(draw, ImVec2(output ? point.x - 10.0f - labelSize.x : point.x + 10.0f, point.y - 7.0f), ToU32(theme.Get(Token::TextMuted)), port.label.c_str());
 				};
 				for (size_t index = 0; index < spec->inputs.size(); ++index)
 					drawPort(spec->inputs[index], index, false);
@@ -2999,7 +2999,7 @@ namespace redsquirrel
 			if (runInput.empty() && !ImGui::IsItemActive())
 			{
 				const ImVec2 at = ImGui::GetItemRectMin();
-				ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + ImGui::GetStyle().FramePadding.x, at.y + ImGui::GetStyle().FramePadding.y),
+				DrawLoggedText(ImGui::GetWindowDrawList(), ImVec2(at.x + ImGui::GetStyle().FramePadding.x, at.y + ImGui::GetStyle().FramePadding.y),
 					ToU32(theme.Get(Token::TextMuted)), asks == "file" ? "A file, from the repository's root" : asks == "branch" ? "Branch (empty: this one)"
 					: openNeedsModel ? "The question" : "The question, or a branch for the review flows");
 			}

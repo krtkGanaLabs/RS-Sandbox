@@ -168,7 +168,7 @@ namespace redsquirrel
 			ImGui::Dummy(size);
 			ImGui::GetWindowDrawList()->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), ToU32(theme.Get(Token::Surface1)),
 				theme.metrics.Scaled(theme.metrics.radiusMedium));
-			ImGui::GetWindowDrawList()->AddText(ImVec2(origin.x + theme.metrics.Space(3), origin.y + theme.metrics.Space(3)), ToU32(theme.Get(Token::TextMuted)),
+			DrawLoggedText(ImGui::GetWindowDrawList(), ImVec2(origin.x + theme.metrics.Space(3), origin.y + theme.metrics.Space(3)), ToU32(theme.Get(Token::TextMuted)),
 				"Shown over the whole window");
 			const ImGuiViewport* viewport = ImGui::GetMainViewport();
 			ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -310,7 +310,7 @@ namespace redsquirrel
 				drawList->AddLine(ImVec2(x, start.y + NodeHalfSize(from).y), tipDown, edgeColor, thickness);
 				drawList->AddTriangleFilled(tipDown, ImVec2(x - 4.0f, tipDown.y - 7.0f), ImVec2(x + 4.0f, tipDown.y - 7.0f), edgeColor);
 				if (!edge.label.empty() && view.zoom > 0.6f)
-					drawList->AddText(ImVec2(x + 5.0f, start.y + NodeHalfSize(from).y), ToU32(theme.Get(Token::TextMuted)), edge.label.c_str());
+					DrawLoggedText(drawList, ImVec2(x + 5.0f, start.y + NodeHalfSize(from).y), ToU32(theme.Get(Token::TextMuted)), edge.label.c_str());
 				continue;
 			}
 			if (sameColumn && std::fabs(dy) > 1.0f)
@@ -385,7 +385,7 @@ namespace redsquirrel
 				if (!edge.label.empty() && view.zoom > 0.6f)
 				{
 					const ImVec2 labelSize = ImGui::CalcTextSize(edge.label.c_str());
-					drawList->AddText(ImVec2(right ? fromSide.x + 6.0f : fromSide.x - 6.0f - labelSize.x, start.y - labelSize.y - 1.0f),
+					DrawLoggedText(drawList, ImVec2(right ? fromSide.x + 6.0f : fromSide.x - 6.0f - labelSize.x, start.y - labelSize.y - 1.0f),
 						ToU32(theme.Get(Token::TextMuted)), edge.label.c_str());
 				}
 				continue;
@@ -406,7 +406,7 @@ namespace redsquirrel
 			if (!edge.label.empty() && view.zoom > 0.6f)   // "may run", "hands over", "reads": what kind of link this is
 			{
 				const ImVec2 labelSize = ImGui::CalcTextSize(edge.label.c_str());
-				drawList->AddText(ImVec2((start.x + tip.x - labelSize.x) * 0.5f, (start.y + tip.y) * 0.5f - labelSize.y), ToU32(theme.Get(Token::TextMuted)),
+				DrawLoggedText(drawList, ImVec2((start.x + tip.x - labelSize.x) * 0.5f, (start.y + tip.y) * 0.5f - labelSize.y), ToU32(theme.Get(Token::TextMuted)),
 					edge.label.c_str());
 			}
 		}
