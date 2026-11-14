@@ -348,8 +348,8 @@ namespace redsquirrel
 			TextDisabledWrapped("One part only: nothing to map.");
 			return;
 		}
-		// The biggest parts each get a tile; the rest share one at the end.
-		constexpr std::size_t kTiles = 11;
+		// Every part gets its own tile (up to 48; beyond that the rest share one at the end).
+		constexpr std::size_t kTiles = 48;   // every part gets its box; a small one shows no text, its tooltip names it
 		std::vector<const AtlasModuleTile*> sorted;
 		for (const AtlasModuleTile& tile : page.moduleMap)
 			sorted.push_back(&tile);
