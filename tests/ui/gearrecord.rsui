@@ -1,0 +1,116 @@
+# FROZEN acceptance script (GEAR hook-up): written before the code.
+# GEAR Record in the app: a Record control in the top bar, a red "Recording" chip with the elapsed time while it records,
+# clicks and key presses captured with the place they happened in and a marked screenshot per click, and after Stop a
+# "Recording saved" card listing the steps with thumbnails and three outputs: Draft UI test, Fault report, Walkthrough.
+# Nothing is sent anywhere; the files go under the app data folder. Walks Home -> Git -> Update branch -> Home on the
+# fixture of tests/ui/fixtures/replay_repo.sh (open <folder>/replay-demo as the repository first).
+#   RedSquirrelApp.exe --script tests\ui\gearrecord.rsui --shots out\ui-shots-gearrecord
+#
+# Assumed by GEAR hook-up (no such action exists yet; names may change, the walk must not lose a check):
+#   do "gear.start"                  starts a recording, same as the Record button; do "gear.stop" ends it, same as Stop
+#   top bar icon button "Record" with tooltip "Record what you do"; while recording a chip "Recording" with elapsed time
+#   after Stop a card "Recording saved" (Activity or a Recordings view) with one row per step: "Clicked Git",
+#     "Clicked Update branch", "Clicked Home", a thumbnail each; buttons "Draft UI test", "Fault report", "Walkthrough"
+#   Draft UI test text view: lines like click "Git" and a note "Draft" that a person reviews it before it runs
+#   Fault report text view: the steps, "App version", "Last log lines"
+#   Walkthrough text view: numbered steps "1." "2." "3." with screenshots
+#   expect state gear_recording=yes|no, gear_steps=<n> (clicks and keys of the person; Record/Stop themselves not counted),
+#     gear_folder=<path under the app data folder>, gear_sent=no (nothing leaves the machine)
+timeout 40
+wait 2
+expect state gear_recording=no
+expect no text "Recording saved"
+click "Home"
+expect state place=home
+screenshot "01-home-before"
+
+# The control is in the top bar with its tooltip; starting shows the red chip and the elapsed time.
+hover "Record"
+wait 1
+expect text "Record what you do"
+click "Record"
+wait 1
+expect state gear_recording=yes
+expect state gear_steps=0
+expect text "Recording"
+expect text "Stop"
+screenshot "02-recording"
+
+# Three clicks, three places; each is a step and gets a marked screenshot.
+click "Git"
+wait 1
+expect state place=git
+expect state gear_steps=1
+click "Update branch"
+wait 1
+expect state gear_steps=2
+click "Home"
+wait 1
+expect state place=home
+expect state gear_steps=3
+expect state gear_recording=yes
+screenshot "03-after-clicks"
+
+# Stop (the Stop button or the action are the same); the recording is saved and the card lists the steps.
+click "Stop"
+wait 2
+expect state gear_recording=no
+expect state gear_steps=3
+expect no text "Stop recording"
+expect text "Recording saved"
+expect text "Clicked Git"
+expect text "Clicked Update branch"
+expect text "Clicked Home"
+expect text "Draft UI test"
+expect text "Fault report"
+expect text "Walkthrough"
+expect state gear_sent=no
+screenshot "04-saved"
+
+# Draft UI test (lines are click "Git" etc.; the runner has no quote escapes, so the words are checked): a draft script for a person to review, with the clicks as script lines.
+click "Draft UI test"
+wait 1
+expect text "click"
+expect text "Git"
+expect text "Update branch"
+expect text "draft"
+expect text "review"
+screenshot "05-draft"
+
+# Fault report: the steps, the app version and the last log lines.
+click "Fault report"
+wait 1
+expect text "Clicked Git"
+expect text "Clicked Update branch"
+expect text "App version"
+expect text "Last log lines"
+screenshot "06-report"
+
+# Walkthrough: numbered steps, a screenshot each.
+click "Walkthrough"
+wait 1
+expect text "Walkthrough"
+expect text "1."
+expect text "2."
+expect text "3."
+expect text "Clicked Git"
+expect text "Clicked Home"
+expect no text "4."
+screenshot "07-walkthrough"
+
+# The actions do the same as the buttons: a second recording by action, one step, and the saved card shows again.
+do "gear.start"
+wait 1
+expect state gear_recording=yes
+expect state gear_steps=0
+click "Git"
+wait 1
+expect state gear_steps=1
+do "gear.stop"
+wait 2
+expect state gear_recording=no
+expect state gear_steps=1
+expect text "Recording saved"
+expect text "Clicked Git"
+expect no text "Clicked Update branch"
+screenshot "08-second"
