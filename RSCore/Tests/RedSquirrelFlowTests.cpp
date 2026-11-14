@@ -124,9 +124,9 @@ TEST(RedSquirrelFlow, FlowsRoundTripThroughApaceStyleXml)
 	const auto flow = PlanFlow(registry);
 	flow->Find(3)->Property("value")->value = "first line\nsecond <line> & more";
 	const std::string xml = FlowToXml(*flow);
-	EXPECT_NE(xml.find("<APACE FileType=\"RedSquirrelFlow\" Version=\"1.0\">"), std::string::npos);
-	EXPECT_NE(xml.find("<item>out=1|in=1|node=4</item>"), std::string::npos);
-	EXPECT_NE(xml.find("<nodePosition>X=150.0|Y=0.0</nodePosition>"), std::string::npos);
+	EXPECT_NE(xml.find("<RedSquirrelFlow schema=\"2\">"), std::string::npos);
+	EXPECT_NE(xml.find("<link out=\"1\" in=\"1\" to=\"4\""), std::string::npos);
+	EXPECT_NE(xml.find("<layout>"), std::string::npos);
 	const LoadedFlow loaded = FlowFromXml(registry, xml);
 	ASSERT_TRUE(loaded.flow);
 	EXPECT_TRUE(loaded.warnings.empty());
