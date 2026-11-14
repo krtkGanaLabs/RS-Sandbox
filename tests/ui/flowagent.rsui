@@ -1,0 +1,129 @@
+# FROZEN acceptance script (F4): written before the code.
+# The agent loop node (AI/ family, "Agent loop"): plan, helper steps, a check on each step, a retry on a failed check, and
+# the person asked when retries or budget run out. Offline the stub model is the only model and the run is deterministic.
+# Run view: each step with its state, tokens against the budget, a Journal the person can open. An escalation shows a
+# banner on the flow page (Continue / Stop); nothing runs on until the person answers.
+#   RedSquirrelApp.exe --script tests\ui\flowagent.rsui --shots out\ui-shots-flowagent
+#
+# Assumed by F4 (no such action exists yet; names may change, the walk must not lose a check):
+#   do "flows.quick_add" query="Agent loop"     existing action; F4 must find NodeAgentLoop by its title
+#   do "flows.wire" from=... to=...             existing action; F4 adds ports task, context, result, journal, status
+#   do "flow.set" node="Agent loop" setting=... value=...   sets one setting of a node (maxRetries, maxSteps, budget, plan, model, task)
+#   do "flow.run"                               runs the open flow with the stub model, as the Run button does
+#   do "flow.answer" choice=continue|stop       answers the escalation banner, same as its two buttons
+#   expect state: agent_status=Done|Stopped|Waiting for you, agent_model=stub, agent_network=no, agent_escalated=yes|no
+timeout 30
+wait 2
+click "Flows"
+wait 1
+click "New flow"
+expect state view=editor
+expect item "Undo"
+screenshot "01-new-flow"
+
+# The node is in the AI family of the add menu, with its title; the family lists it beside Prompt and Summarize.
+click "Add step"
+wait 1
+expect text "AI"
+expect text "Agent loop"
+press "escape"
+do "flows.quick_add" query="Agent loop"
+wait 1
+press "enter"
+expect text "Agent loop"
+expect text "Task"
+expect text "Context"
+expect text "Result"
+expect text "Journal"
+expect text "Status"
+screenshot "02-node-added"
+
+# A Read/Template node feeds Task.
+do "flows.quick_add" query=Template
+wait 1
+press "enter"
+expect text "Template"
+do "flows.wire" from=Template port=output to="Agent loop" toPort=task
+wait 1
+expect text "Task"
+screenshot "03-task-wired"
+
+# The settings and their defaults; offline the model slot is the stub and the node never tries the network.
+click "Agent loop"
+expect text "Plan step"
+expect text "Max steps"
+expect text "Max retries per step"
+expect text "Budget"
+expect text "Model slot"
+expect text "Escalate to"
+expect text "person"
+expect state agent_model=stub
+expect state agent_network=no
+expect text "6"
+expect text "2"
+expect text "20000"
+screenshot "04-settings"
+
+# Run with the stub: the plan, every step checked, each one done, tokens against the budget.
+do "flow.run"
+wait 2
+expect state agent_status=Done
+expect text "Plan"
+expect text "Step 1"
+expect text "Step 2"
+expect text "Step 3"
+expect text "done"
+expect no text "escalated"
+expect text "of 20000 tokens"
+expect no item "Continue"
+screenshot "05-run-done"
+
+# The Journal list opens and shows the steps in order.
+click "Journal"
+wait 1
+expect text "Journal"
+expect text "Step 1"
+expect text "check passed"
+screenshot "06-journal"
+press "escape"
+
+# A failing check with no retries left: the stub task fails step 2 and Max retries is 0, so the person is asked.
+do "flow.set" node="Agent loop" setting=maxRetries value=0
+do "flow.set" node=Template setting=text value="stub:fail-step-2"
+do "flow.run"
+wait 2
+expect text "Step 1"
+expect text "done"
+expect text "Step 2"
+expect text "escalated"
+expect state agent_escalated=yes
+expect state agent_status="Waiting for you"
+expect text "needs you"
+expect item "Continue"
+expect item "Stop"
+screenshot "07-escalation-banner"
+
+# Nothing runs on while the banner waits: step 3 has not started.
+wait 1
+expect no text "Step 3"
+expect state agent_status="Waiting for you"
+
+# Stop: the run ends, the status reads Stopped, the banner goes, the journal keeps the escalation.
+click "Stop"
+wait 1
+expect state agent_status=Stopped
+expect text "Stopped"
+expect no item "Continue"
+expect no item "Stop"
+expect no text "Step 3"
+screenshot "08-stopped"
+click "Journal"
+wait 1
+expect text "escalated"
+expect text "Stopped by you"
+screenshot "09-journal-after-stop"
+press "escape"
+
+# Offline: the whole walk used the stub and never the network.
+expect state agent_model=stub
+expect state agent_network=no
