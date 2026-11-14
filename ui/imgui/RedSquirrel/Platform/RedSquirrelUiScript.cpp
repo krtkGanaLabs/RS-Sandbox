@@ -426,8 +426,26 @@ namespace redsquirrel
 			step.argument = Lower(words[1]);
 			if (step.argument != "down" && step.argument != "up")
 			{
-				error = "scroll down|up";
+				error = "scroll down|up [wheel steps]";
 				return false;
+			}
+			if (words.size() > 2)
+			{
+				// Wheel steps: a long page has more than the default 30 steps to scroll past what the line wants to reach.
+				try
+				{
+					step.seconds = std::stod(words[2]);
+				}
+				catch (const std::exception&)
+				{
+					error = "\"" + words[2] + "\" is not a number of wheel steps";
+					return false;
+				}
+				if (step.seconds <= 0.0)
+				{
+					error = "wheel steps must be above 0";
+					return false;
+				}
 			}
 			return true;
 		}
@@ -532,7 +550,10 @@ namespace redsquirrel
 			else
 				io.AddMousePosEvent(io.DisplaySize.x * 0.6f, io.DisplaySize.y * 0.5f);
 			if (phase == 2)
-				io.AddMouseWheelEvent(0.0f, (step.argument == "down") ? -30.0f : 30.0f);
+				{
+				const float steps = step.seconds > 0.0 ? static_cast<float>(step.seconds) : 30.0f;
+				io.AddMouseWheelEvent(0.0f, (step.argument == "down") ? -steps : steps);
+			}
 		}
 	}
 

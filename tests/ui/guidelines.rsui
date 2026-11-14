@@ -42,8 +42,9 @@ expect text "test-design-method"
 expect text "0 ok"
 # The checklist's Ok mark is below the card's text, out of reach of the wheel: the action marks the card the same way.
 do "pr.guideline.set" id=test-design-method state=ok
-# The hygiene card's source link sits at the end of its row, under the Checks card; one page of the wheel brings the card up.
-scroll down
+# The hygiene card's source link sits at the end of its row, under the Checks card. The page is as long as the guideline column,
+# so the wheel goes a few steps, not past the card to the end.
+scroll down 6
 wait 1
 # A source's address comes from the repository's file: it opens only after a popup that shows it in full.
 expect item "Example process page"
@@ -53,7 +54,8 @@ expect text "https://wiki.example.invalid/process#commits"
 screenshot "02b-source-confirm"
 click "Cancel"
 expect no text "https://wiki.example.invalid/process#commits"
-scroll up
+scroll up 6
+wait 1
 expect text "1 ok"
 screenshot "03-hygiene-checklist"
 
