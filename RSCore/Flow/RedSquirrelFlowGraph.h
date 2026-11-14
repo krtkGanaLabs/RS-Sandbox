@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "RedSquirrelFlowRegistry.h"
+#include "RedSquirrelFlowSpec.h"
 
 namespace redsquirrel
 {
@@ -43,6 +44,16 @@ namespace redsquirrel
 		// that go back (loops) are left out of the rows. `height` gives each node's drawn height.
 		void Arrange(float nodeWidth, float (*height)(const FlowNode&), float columnGap = 60.0f, float rowGap = 70.0f);
 
+		// ---- Data wires (schema 2): a node's output port into another node's input port, checked against the node specs.
+		// Making a wire sets both ends' settings (the ports' settingKey) to WireKey(wire), so the run hands the value on.
+		// A reason when the wire is not allowed (unknown node or port, types that don't fit, an input already wired, a wire
+		// into its own node), empty when it was made.
+		std::string ConnectData(NodeId fromNode, const std::string& fromPort, NodeId toNode, const std::string& toPort);
+		void DisconnectData(const DataWire& wire);   // the input's setting goes back to empty
+		const std::vector<DataWire>& Wires() const { return wires; }
+		const NodeSpec* SpecOf(NodeId id) const;     // from BuiltInNodeSpecs(); null for a type without one
+		// Problems() also lists required inputs with neither a wire nor a setting, and wires whose types no longer fit.
+
 		std::string name;
 		std::string description;
 		std::string section;   // where the flow picker files it: "Git, read only", "Search", ...; empty: the team's or yours
@@ -52,5 +63,6 @@ namespace redsquirrel
 	private:
 		const FlowRegistry& registry;
 		std::vector<std::unique_ptr<FlowNode>> nodes;
+		std::vector<DataWire> wires;
 	};
 }
