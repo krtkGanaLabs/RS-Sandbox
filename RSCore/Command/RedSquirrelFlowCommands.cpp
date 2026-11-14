@@ -98,14 +98,18 @@ namespace redsquirrel
 			return text;
 		}
 
-		// The first <APACE ...>...</APACE> block of a reply (models wrap it in fences or a sentence).
+		// The first flow file in a reply (models wrap it in fences or a sentence): schema 2 <RedSquirrelFlow> or v1 <APACE>.
 		std::string ExtractFlowXml(const std::string& reply)
 		{
-			const std::size_t open = reply.find("<APACE");
-			const std::size_t close = reply.rfind("</APACE>");
-			if (open == std::string::npos || close == std::string::npos || close < open)
-				return {};
-			return reply.substr(open, close + 8 - open);
+			for (const auto& [openTag, closeTag] : { std::pair<std::string, std::string>("<RedSquirrelFlow", "</RedSquirrelFlow>"),
+				std::pair<std::string, std::string>("<APACE", "</APACE>") })
+			{
+				const std::size_t open = reply.find(openTag);
+				const std::size_t close = reply.rfind(closeTag);
+				if (open != std::string::npos && close != std::string::npos && close > open)
+					return (reply.substr(open, close + closeTag.size() - open));
+			}
+			return {};
 		}
 	}
 

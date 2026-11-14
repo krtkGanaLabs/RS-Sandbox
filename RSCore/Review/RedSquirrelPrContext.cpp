@@ -1038,7 +1038,7 @@ namespace redsquirrel
 			all << stream.rdbuf();
 			std::string error;
 			std::optional<PrFlow> flow;
-			if (all.str().find("FileType=\"RedSquirrelFlow\"") != std::string::npos)
+			if (all.str().find("FileType=\"RedSquirrelFlow\"") != std::string::npos || all.str().find("<RedSquirrelFlow") != std::string::npos)
 			{
 				const LoadedFlow loaded = FlowFromXml(PrFlowRegistry(), all.str());
 				if (loaded.flow)

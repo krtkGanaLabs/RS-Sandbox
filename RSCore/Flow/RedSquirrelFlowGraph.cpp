@@ -147,8 +147,9 @@ namespace redsquirrel
 		return std::string();
 	}
 
-	void FlowGraph::DisconnectData(const DataWire& wire)
+	void FlowGraph::DisconnectData(const DataWire& given)
 	{
+		const DataWire wire = given;   // a copy: the caller may pass an element of wires, which erase invalidates
 		const auto found = std::find(wires.begin(), wires.end(), wire);
 		if (found == wires.end())
 			return;
