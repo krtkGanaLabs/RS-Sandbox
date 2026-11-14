@@ -24,6 +24,11 @@ expect text "In one line"
 screenshot "02-atlas-module"
 
 # Ask offline: the answer is one line and a card with folding sections and its buttons.
+# Ask answers from the whole index: wait until Home says it is ready (scanning the 1,500-file copy takes several seconds).
+timeout 30
+click "Home"
+expect text "Index ready"
+timeout 8
 click "Ask"
 click "New chat"
 click "##RedSquirrelInput"
