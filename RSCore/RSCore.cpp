@@ -45,8 +45,17 @@ namespace redsquirrel
 			Stop();
 		settings = newSettings;
 		auto opened = std::make_unique<Database>(settings.storage.databaseFile);
-		ApplyMigrations(opened->ForThisThread());
-		CheckIndexSchema(opened->ForThisThread());   // a new install picks up this index; only a real schema change rebuilds
+		try
+		{
+			ApplyMigrations(opened->ForThisThread());
+			CheckIndexSchema(opened->ForThisThread());   // a new install picks up this index; only a real schema change rebuilds
+		}
+		catch (const DatabaseError& problem)
+		{
+			// A damaged file or a database that cannot be written: say which file and what to do, and start nothing half-way.
+			throw DatabaseError("The database " + ToUtf8(settings.storage.databaseFile) + " cannot be used (" + problem.what() +
+				"). If it is damaged, move or delete it and RedSquirrel starts a fresh one; the settings kept in UserData and the index are rebuilt.");
+		}
 		database = std::move(opened);
 		repositories = std::make_unique<RepositoryStore>(*database);
 		workingSet = std::make_unique<WorkingSetStore>(*database);
