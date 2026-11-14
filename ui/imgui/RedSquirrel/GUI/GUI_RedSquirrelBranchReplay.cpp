@@ -1051,7 +1051,11 @@ namespace redsquirrel
 		const ImVec2 start = ImGui::GetCursorScreenPos();
 		// The whole row is one invisible item; the texts and buttons are drawn over it and the buttons take their own clicks.
 		ImGui::SetNextItemAllowOverlap();
-		const bool clicked = ImGui::InvisibleButton("##cardToggle", ImVec2(width, rowHeight));
+		// The first card's toggle is "##cardToggle" and the others carry their number, so a script (or a test engine) that
+		// names "##cardToggle" gets one card, not the last one drawn.
+		const int stepIndex = static_cast<int>(step);
+		const std::string toggleId = stepIndex == 0 ? std::string("##cardToggle") : ("##cardToggle" + std::to_string(stepIndex));
+		const bool clicked = ImGui::InvisibleButton(toggleId.c_str(), ImVec2(width, rowHeight));
 		if (ImGui::IsItemHovered() && !command.empty())
 			ImGui::SetTooltip("%s", command.c_str());
 		const float textY = start.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
