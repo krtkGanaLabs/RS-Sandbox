@@ -210,6 +210,8 @@ namespace redsquirrel
 				// Which sides of the flow are out of view, for the scroll checks.
 				const GUI_RedSquirrelFlowEditor::CanvasView shown = canvas->CanvasViewNow();
 				state["flow"]["hidden"] = { { "left", shown.hiddenLeft }, { "right", shown.hiddenRight }, { "top", shown.hiddenTop }, { "bottom", shown.hiddenBottom } };
+				for (const auto& [name, value] : canvas->AgentState())
+					state["flow"][name] = value;   // agent_status, agent_model, agent_network, agent_escalated
 			}
 		}
 		if (place == "settings")
@@ -864,6 +866,27 @@ namespace redsquirrel
 					return no("No node called " + wanted);
 				const std::string problem = canvas->ToggleBreakpoint(target);
 				return (problem.empty() ? done("Toggled the breakpoint") : no(problem));
+			} });
+		hub.Register({ "flow.set", "Set a setting of a node", "Set one setting of a node of the open flow: the node by name or title, the setting by key or label (text: the node's main text field). A number, a toggle (on/off) or a choice is checked.",
+			{ argument("node", "text", true), argument("setting", "text", true), argument("value", "text", false) }, UiActionClass::Change, {},
+			[activeCanvas, noCanvas, done, no](const Json& arguments)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				const std::string problem = canvas->SetNodeSetting(Text(arguments, "node"), Text(arguments, "setting"), Text(arguments, "value"));
+				return (problem.empty() ? done("Set " + Text(arguments, "setting") + " of " + Text(arguments, "node")) : no(problem));
+			} });
+		hub.Register({ "flow.answer", "Answer the Agent loop banner", "Answer the banner an Agent loop shows when its retries or budget ran out: continue (one more try) or stop. The same as its two buttons.",
+			{ argument("choice", "choice", true, { "continue", "stop" }) }, UiActionClass::Change, {},
+			[activeCanvas, noCanvas, done, no](const Json& arguments)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				const bool carryOn = (Text(arguments, "choice") == "continue");
+				const std::string problem = canvas->AnswerEscalation(carryOn);
+				return (problem.empty() ? done(carryOn ? "The Agent loop goes on" : "The Agent loop was stopped") : no(problem));
 			} });
 		// Building a flow: the quick-add popup, a typed data wire, auto layout, a frame, the shortcuts card, the flow again from its file.
 		hub.Register({ "flows.quick_add", "Quick add a step", "Open the quick-add search popup in the open flow with the text typed; Enter adds the top match.",
