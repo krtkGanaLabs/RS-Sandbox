@@ -123,6 +123,45 @@ TEST(RedSquirrelGearWalk, AReportAWalkthroughAndADraftTest)
 	EXPECT_NE(draft.find("screenshot 001"), std::string::npos);
 }
 
+TEST(RedSquirrelGearWalk, StepsAreListedInPlainWordsAndOnlyThePersonsStepsCount)
+{
+	const std::filesystem::path folder = RecordSample(FreshFolder("redsquirrel_gear_plain_steps"));
+	const WalkSummary summary = SummarizeWalk(folder);
+	const std::vector<WalkEvent> events = ReadWalk(folder);
+
+	const std::vector<WalkEvent> steps = WalkPersonSteps(events);
+	ASSERT_EQ(steps.size(), 4u) << "the place change, the failed command and the mark are not steps";
+	EXPECT_EQ(WalkStepTitle(steps[0]), "Clicked ##RedSquirrelInput") << "an unlabelled item is named by its id";
+	EXPECT_EQ(WalkStepTitle(steps[1]), "Typed 12 characters into ##RedSquirrelInput");
+	EXPECT_EQ(WalkStepTitle(steps[2]), "Pressed Enter");
+	EXPECT_EQ(WalkStepTitle(steps[3]), "Clicked Reviews");
+	EXPECT_EQ(WalkStepTitle(events[4]), "") << "a place is not a step";
+	EXPECT_EQ(WalkStepTitle(events[6]), "") << "nor is a command";
+
+	// Steps only: the numbers are the step count, with no "Go to" lines between them.
+	const std::string walkthrough = WalkToWalkthrough(summary, events, true);
+	EXPECT_NE(walkthrough.find("1. Clicked ##RedSquirrelInput"), std::string::npos) << walkthrough;
+	EXPECT_NE(walkthrough.find("4. Clicked Reviews\n\n   ![Step 4](shots/001.png)"), std::string::npos) << walkthrough;
+	EXPECT_EQ(walkthrough.find("5."), std::string::npos) << walkthrough;
+	EXPECT_EQ(walkthrough.find("Go to"), std::string::npos);
+
+	// The report lists the steps and, when the app gives them, its version and the last log lines.
+	WalkReportContext context;
+	context.appVersion = "RedSquirrel 0.9.8";
+	context.lastLogLines = std::vector<std::string>{ "10:00 INFO Closing" };
+	const std::string report = WalkToReport(summary, events, context);
+	EXPECT_NE(report.find("## Steps\n\n1. Clicked ##RedSquirrelInput"), std::string::npos) << report;
+	EXPECT_NE(report.find("4. Clicked Reviews"), std::string::npos);
+	EXPECT_NE(report.find("## App version\n\nRedSquirrel 0.9.8"), std::string::npos);
+	EXPECT_NE(report.find("## Last log lines\n\n    10:00 INFO Closing"), std::string::npos);
+	EXPECT_EQ(WalkToReport(summary, events).find("App version"), std::string::npos) << "without the app, no such sections";
+
+	// The draft says it is a draft that a person reviews.
+	const std::string draft = WalkToRsui(summary, events);
+	EXPECT_NE(draft.find("Draft UI test"), std::string::npos);
+	EXPECT_NE(draft.find("reviews it"), std::string::npos);
+}
+
 TEST(RedSquirrelGearWalk, CommandsReadWalksAndRecordingNeedsTheApp)
 {
 	const std::filesystem::path root = FreshFolder("redsquirrel_gear_commands");

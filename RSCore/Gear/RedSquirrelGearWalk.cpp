@@ -83,6 +83,33 @@ namespace redsquirrel
 		}
 	}
 
+	std::string WalkStepTitle(const WalkEvent& event)
+	{
+		if (!kSteps.contains(event.kind))
+			return {};
+		const std::string what = event.item.empty() ? event.raw : event.item;
+		if (event.kind == "click")
+			return ("Clicked " + (what.empty() ? std::string("at ") + std::to_string(static_cast<int>(event.x)) + "," + std::to_string(static_cast<int>(event.y)) : what));
+		if (event.kind == "dblclick")
+			return ("Double-clicked " + what);
+		if (event.kind == "rclick")
+			return ("Right-clicked " + what);
+		if (event.kind == "key")
+			return ("Pressed " + event.text);
+		if (event.kind == "type")
+			return ("Typed " + event.text + (what.empty() ? "" : " into " + what));
+		return ("Scrolled" + (what.empty() ? std::string() : " over " + what));
+	}
+
+	std::vector<WalkEvent> WalkPersonSteps(const std::vector<WalkEvent>& events)
+	{
+		std::vector<WalkEvent> steps;
+		for (const WalkEvent& event : events)
+			if (kSteps.contains(event.kind))
+				steps.push_back(event);
+		return steps;
+	}
+
 	Json WalkEventToJson(const WalkEvent& event)
 	{
 		Json item = { { "ms", event.ms }, { "kind", event.kind } };
@@ -237,12 +264,19 @@ namespace redsquirrel
 
 	// ---- what a walk is for -------------------------------------------------------------------------------------
 
-	std::string WalkToReport(const WalkSummary& summary, const std::vector<WalkEvent>& events)
+	std::string WalkToReport(const WalkSummary& summary, const std::vector<WalkEvent>& events, const WalkReportContext& context)
 	{
 		std::ostringstream out;
 		out << "# Recording " << summary.name << "\n\n"
 			<< summary.started << " · " << Clock(summary.durationMs) << " · " << summary.steps << " steps · " << summary.shots << " shots · "
 			<< summary.errors << " errors · " << summary.marks << " marks" << (summary.complete ? "" : " · **cut off (no stop)**") << "\n";
+		if (const std::vector<WalkEvent> steps = WalkPersonSteps(events); !steps.empty())
+		{
+			out << "\n## Steps\n\n";
+			int number = 0;
+			for (const WalkEvent& step : steps)
+				out << ++number << ". " << WalkStepTitle(step) << "\n";
+		}
 		bool any = false;
 		for (std::size_t index = 0; index < events.size(); ++index)
 		{
@@ -276,19 +310,29 @@ namespace redsquirrel
 			out << "| " << Clock(event.ms) << " | " << (event.step > 0 ? std::to_string(event.step) : "") << " | " << Describe(event)
 				<< (event.shot.empty() ? "" : " ([shot](" + event.shot + "))") << " |\n";
 		}
+		if (!context.appVersion.empty())
+			out << "\n## App version\n\n" << context.appVersion << "\n";
+		if (context.lastLogLines)
+		{
+			out << "\n## Last log lines\n\n";
+			if (context.lastLogLines->empty())
+				out << "The log has no lines yet.\n";
+			for (const std::string& line : *context.lastLogLines)
+				out << "    " << line << "\n";
+		}
 		return out.str();
 	}
 
-	std::string WalkToWalkthrough(const WalkSummary& summary, const std::vector<WalkEvent>& events)
+	std::string WalkToWalkthrough(const WalkSummary& summary, const std::vector<WalkEvent>& events, bool stepsOnly)
 	{
 		std::ostringstream out;
 		out << "# Walkthrough\n\nRecorded " << summary.started << ".\n\n";
 		int number = 0;
 		for (const WalkEvent& event : events)
 		{
-			if (!kSteps.contains(event.kind) && event.kind != "place")
+			if (!kSteps.contains(event.kind) && (stepsOnly || event.kind != "place"))
 				continue;
-			out << ++number << ". " << Describe(event) << "\n";
+			out << ++number << ". " << (stepsOnly ? WalkStepTitle(event) : Describe(event)) << "\n";
 			if (!event.shot.empty())
 				out << "\n   ![Step " << number << "](" << event.shot << ")\n\n";
 		}
@@ -300,8 +344,8 @@ namespace redsquirrel
 	std::string WalkToRsui(const WalkSummary& summary, const std::vector<WalkEvent>& events)
 	{
 		std::ostringstream out;
-		out << "# Drafted from the recording " << summary.name << " (" << summary.started << "). A draft: read it, fill in what was\n"
-			<< "# masked, then approve it as a TestBench suite before it runs.\ntimeout 8\nscreenshot 00-start\n";
+		out << "# Draft UI test made from the recording " << summary.name << " (" << summary.started << ").\n"
+			<< "# A draft: a person reviews it, fills in what was masked and approves it as a TestBench suite before it runs.\ntimeout 8\nscreenshot 00-start\n";
 		long long lastMs = 0;
 		std::vector<const WalkEvent*> steps;
 		for (const WalkEvent& event : events)

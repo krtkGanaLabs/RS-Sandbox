@@ -76,10 +76,24 @@ namespace redsquirrel
 	WalkSummary SummarizeWalk(const std::filesystem::path& folder);
 	std::vector<WalkSummary> ListWalks(const std::filesystem::path& root);   // newest first
 
-	// A fault report: what the walk was, every error and mark with the steps before it and their shots, then the timeline.
-	std::string WalkToReport(const WalkSummary& summary, const std::vector<WalkEvent>& events);
-	// Numbered steps for people ("3. In PR, click Reviews"), each with its marked shot.
-	std::string WalkToWalkthrough(const WalkSummary& summary, const std::vector<WalkEvent>& events);
+	// What a person did, in plain words, for a list: "Clicked Git", "Pressed Enter", "Typed 12 characters into Ask".
+	// Empty for events that are not the person's steps (commands, logs, places, marks).
+	std::string WalkStepTitle(const WalkEvent& event);
+	// The person's steps in order (clicks, keys, typing, scrolling), the ones the recording's step count counts.
+	std::vector<WalkEvent> WalkPersonSteps(const std::vector<WalkEvent>& events);
+
+	// What only the app knows, for the end of a fault report: its version and the last lines of its log.
+	struct WalkReportContext
+	{
+		std::string appVersion;                               // empty: no "App version" section
+		std::optional<std::vector<std::string>> lastLogLines; // none: no "Last log lines" section
+	};
+	// A fault report: what the walk was, the steps, every error and mark with the steps before it and their shots,
+	// then the timeline, then (when given) the app version and the last log lines.
+	std::string WalkToReport(const WalkSummary& summary, const std::vector<WalkEvent>& events, const WalkReportContext& context = {});
+	// Numbered steps for people ("3. In PR, click Reviews"), each with its marked shot. stepsOnly: only the person's
+	// steps are numbered, each as "Clicked Reviews" (no place changes between them), so the numbers are the step count.
+	std::string WalkToWalkthrough(const WalkSummary& summary, const std::vector<WalkEvent>& events, bool stepsOnly = false);
 	// The person's steps as a .rsui click test; after each click it expects the next step's item, so the test checks
 	// that each click leads where it led. Masked typing becomes a comment for a person to fill in.
 	std::string WalkToRsui(const WalkSummary& summary, const std::vector<WalkEvent>& events);
