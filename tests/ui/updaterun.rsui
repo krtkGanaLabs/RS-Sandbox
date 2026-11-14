@@ -18,6 +18,7 @@ expect text "Read-only: shows the state"
 expect no text "Copy output"
 do "git.update.run_command" step=0 line=0
 wait 2
+# The output opens under the rows and scrolls into view.
 expect text "Copy output"
 screenshot "01-ran-status"
 
@@ -26,7 +27,8 @@ do "git.update.card_toggle" index=7
 wait 1
 do "git.update.run_command" step=7 line=0
 wait 1
-scroll up
-scroll up
+# The Push card is the last one: its never-pushes line is at the bottom of the page.
+scroll down
+scroll down
 expect text "RedSquirrel never pushes"
 screenshot "02-no-push"

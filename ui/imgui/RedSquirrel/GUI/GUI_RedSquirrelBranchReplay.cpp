@@ -843,10 +843,18 @@ namespace redsquirrel
 				if (codeFont != nullptr)
 					ImGui::PushFont(codeFont);
 				ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+				// It must read as a button: a filled, framed box with a run mark, not a line of text.
+				ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface2)));
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.25f)));
+				ImGui::PushStyleColor(ImGuiCol_ButtonActive, ToVec4(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.45f)));
+				ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Border)));
 				ImGui::BeginDisabled(!runnable);
-				const bool pressed = ImGui::Button((FitToWidth(line, buttonWidth - ImGui::GetStyle().FramePadding.x * 2.0f) + "##runCommand").c_str(), ImVec2(buttonWidth, 0.0f));
+				const std::string mark = kind == RunKind::ReadOnly ? ICON_FA_PLAY "  " : kind == RunKind::Write ? ICON_FA_PEN "  " : ICON_FA_BAN "  ";
+				const bool pressed = ImGui::Button((mark + FitToWidth(line, buttonWidth - ImGui::GetStyle().FramePadding.x * 2.0f - ImGui::CalcTextSize(mark.c_str()).x) + "##runCommand").c_str(), ImVec2(buttonWidth, 0.0f));
 				ImGui::EndDisabled();
-				ImGui::PopStyleVar();
+				ImGui::PopStyleColor(4);
+				ImGui::PopStyleVar(2);
 				if (codeFont != nullptr)
 					ImGui::PopFont();
 				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -893,13 +901,17 @@ namespace redsquirrel
 				ImGui::PopID();
 			}
 		}
-		const std::string shownOutput = output.empty() ? ranOutput : (ranOutput.empty() ? output : output + "\n" + ranOutput);
+		// What was just run comes first, so it is in view right under the rows.
+		const std::string shownOutput = output.empty() ? ranOutput : (ranOutput.empty() ? output : ranOutput + "\n\n" + output);
 		if (!shownOutput.empty())
 		{
 			if (openOutput)
 				ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+			const bool scrollToOutput = openOutput;
 			if (ImGui::TreeNodeEx("Output##output", ImGuiTreeNodeFlags_SpanAvailWidth))
 			{
+				if (scrollToOutput)
+					ImGui::SetScrollHereY(0.3f);
 				std::string output = shownOutput;
 				const int lines = static_cast<int>(std::count(output.begin(), output.end(), '\n')) + 1;
 				const float height = (std::min)(static_cast<float>(lines) * ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(10.0f), theme.metrics.Scaled(220.0f));
