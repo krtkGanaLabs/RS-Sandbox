@@ -135,7 +135,10 @@ namespace redsquirrel
 			{
 				const GitWorkspace workspace(root);
 				if (!workspace.IsRepository())
-					return CommandResult::Failed("The repository is not a git working tree");
+				{
+					const std::string problem = workspace.Problem();   // git itself missing reads differently from "not a repository"
+					return CommandResult::Failed(problem.empty() ? "The repository is not a git working tree" : problem);
+				}
 				CommandResult result;
 				std::vector<std::string> uncommitted = workspace.Uncommitted();
 				for (std::string& file : uncommitted)

@@ -143,6 +143,17 @@ namespace redsquirrel
 		return (Git({ "rev-parse", "--is-inside-work-tree" }).output == "true");
 	}
 
+	std::string GitWorkspace::Problem() const
+	{
+		const ProcessResult run = RunProcess("git", { "--version" }, root);
+		if (run.Succeeded())
+			return {};
+		std::string reason = Trim(run.errors.empty() ? run.output : run.errors);
+		if (reason.size() > 300)
+			reason.resize(300);
+		return (run.timedOut ? "git took too long to answer" : (reason.empty() ? "git cannot be run" : reason));
+	}
+
 	std::string GitWorkspace::CurrentBranch() const
 	{
 		const GitResult branch = Git({ "rev-parse", "--abbrev-ref", "HEAD" });
@@ -175,7 +186,8 @@ namespace redsquirrel
 			}
 		if (!IsRepository())
 		{
-			change.error = "The repository is not a git working tree";
+			const std::string problem = Problem();
+			change.error = (problem.empty() ? "The repository is not a git working tree" : problem);
 			return change;
 		}
 		if (const std::vector<std::string> dirty = Uncommitted(); !dirty.empty())

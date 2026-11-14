@@ -93,6 +93,8 @@ namespace redsquirrel
 		const Output folder = Git(this->root, { "rev-parse", "--absolute-git-dir" });
 		if (folder.ok)
 			gitFolder = std::filesystem::path(Trimmed(folder.text));
+		else if (folder.text.rfind("Could not start", 0) == 0)
+			startProblem = Trimmed(folder.text);   // git is not installed or not on the PATH: not the same as "not a repository"
 	}
 
 	bool GitStatus::Busy() const
@@ -131,7 +133,7 @@ namespace redsquirrel
 		GitSnapshot snapshot;
 		if (gitFolder.empty())
 		{
-			snapshot.error = "Not a git repository";
+			snapshot.error = (startProblem.empty() ? "Not a git repository" : startProblem);
 			return snapshot;
 		}
 		snapshot.repository = true;

@@ -60,6 +60,7 @@ namespace redsquirrel
 	private:
 		std::filesystem::path root;
 		std::filesystem::path gitFolder;
+		std::string startProblem;   // why git could not be run at all; empty when it ran
 	};
 
 	// Keeps a snapshot fresh in the background and fetches now and then when the repository is quiet.

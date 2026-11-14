@@ -30,6 +30,8 @@ namespace redsquirrel
 		explicit GitWorkspace(std::filesystem::path root);
 
 		bool IsRepository() const;
+		// Why git cannot run at all (not installed, not on the PATH), in words; empty when git runs.
+		std::string Problem() const;
 		std::string CurrentBranch() const;              // empty when not a repository
 		std::vector<std::string> Uncommitted() const;   // modified or staged tracked files; untracked files do not count
 
