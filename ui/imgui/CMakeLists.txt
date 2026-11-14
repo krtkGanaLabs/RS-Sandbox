@@ -194,6 +194,8 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelAtlasSections.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChatContext.cpp
     RedSquirrel/GUI/GUI_RedSquirrelScreenshots.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelGearRecord.cpp
+    RedSquirrel/Logger/RedSquirrelGearRecorder.cpp
     RedSquirrel/GUI/GUI_RedSquirrelPictureFile.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdownEditor.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewKit.cpp
