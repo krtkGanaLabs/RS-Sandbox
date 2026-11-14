@@ -1506,6 +1506,12 @@ namespace redsquirrel
 		EndFlatCard();
 	}
 
+	struct GUI_RedSquirrelTestEditor::PlanCache
+	{
+		std::string key;
+		RunRecord plan;
+	};
+
 	void GUI_RedSquirrelTestEditor::DrawRun(const RedSquirrelTheme& theme)
 	{
 		RunRecord plan;
@@ -1517,7 +1523,18 @@ namespace redsquirrel
 			if (!suites.empty())
 				for (std::size_t testAt = 0; testAt < suites[static_cast<std::size_t>(suiteIndex)].tests.size(); ++testAt)
 					whole.push_back({ suiteIndex, static_cast<int>(testAt) });
-			plan = Plan(whole, "suite " + (suites.empty() ? std::string() : suites[static_cast<std::size_t>(suiteIndex)].name), true);
+			std::string key = std::to_string(suiteIndex);
+			if (!suites.empty())
+				for (const IntegrationTest& test : suites[static_cast<std::size_t>(suiteIndex)].tests)
+					key += "|" + test.name + ":" + std::to_string(test.nodes.size()) + ":" + std::to_string(test.verbs.size()) + ":" + test.status;
+			if (!realPlanCache)
+				realPlanCache = std::make_shared<PlanCache>();
+			if (realPlanCache->key != key)
+			{
+				realPlanCache->plan = Plan(whole, "suite " + (suites.empty() ? std::string() : suites[static_cast<std::size_t>(suiteIndex)].name), true);
+				realPlanCache->key = key;
+			}
+			plan = realPlanCache->plan;
 			run = &plan;
 			TitleText(theme, "Plan for Real");
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_HAND "  Real runs need the APACE hook (0.10). Nothing ran: this is the plan of %s, "

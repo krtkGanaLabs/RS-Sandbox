@@ -151,6 +151,10 @@ namespace redsquirrel
 		std::function<std::vector<std::string>()> changedFiles;
 		std::function<void()> openTestBench;
 		std::vector<IntegrationSuite> suites;
+		// The Real plan runs every test of the suite as a simulated flow: drawn each frame it froze the window, so it is
+		// kept and made again only when the suite changes (its tests, their steps and verbs).
+		struct PlanCache;
+		std::shared_ptr<PlanCache> realPlanCache;
 		std::vector<IntegrationVerb> verbs;
 		int page = 0;            // Editor, Run, Coverage, Processes
 		GUI_RedSquirrelTestProcesses processes;   // the APACE process catalog and Draft tests
