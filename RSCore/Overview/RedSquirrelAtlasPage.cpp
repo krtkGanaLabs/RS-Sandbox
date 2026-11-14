@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -324,6 +325,47 @@ namespace redsquirrel
 			return logged;
 		}
 
+		// Lines of a file on disk; 0 when it is gone or too big to be worth reading.
+		int LinesOf(const std::filesystem::path& file)
+		{
+			std::error_code failure;
+			if (!std::filesystem::is_regular_file(file, failure) || std::filesystem::file_size(file, failure) > 16u * 1024 * 1024)
+				return 0;
+			std::ifstream input(file, std::ios::binary);
+			int lines = 0;
+			char last = '\n';
+			for (char letter; input.get(letter);)
+			{
+				if (letter == '\n')
+					++lines;
+				last = letter;
+			}
+			return (last == '\n' ? lines : lines + 1);
+		}
+
+		// The extension group of a file for the language mix.
+		std::string LanguageGroupOf(const std::string& relPath)
+		{
+			const std::size_t dot = relPath.find_last_of('.');
+			const std::size_t slash = relPath.find_last_of('/');
+			if (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+				return "other";
+			std::string extension = relPath.substr(dot + 1);
+			for (char& letter : extension)
+				letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+			if (extension == "cpp" || extension == "cc" || extension == "cxx")
+				return "C++";
+			if (extension == "h" || extension == "hpp")
+				return "headers";
+			if (extension == "c")
+				return "C";
+			if (extension == "cs")
+				return "C#";
+			if (extension == "py")
+				return "Python";
+			return "other";
+		}
+
 		// The last eight weeks (counts, the weekly line, the files and modules changed most) and the newest commits.
 		AtlasHistory ReadHistory(const std::filesystem::path& root, const std::string& folder, std::map<std::string, int>* moduleChanges = nullptr)
 		{
@@ -355,12 +397,26 @@ namespace redsquirrel
 			// The newest commits, however old: a quiet repository still shows what changed last.
 			for (LoggedCommit& entry : GitLog(root, folder, { "-n", "6" }))
 				history.recent.push_back(std::move(entry.commit));
+			// Churn x size: a big file changed often ranks above a tiny one. The 40 most changed are weighed by their lines.
 			std::vector<std::pair<int, std::string>> often;
 			for (const auto& [path, count] : changes)
 				often.emplace_back(-count, path);
 			std::sort(often.begin(), often.end());
-			for (std::size_t index = 0; index < often.size() && index < 12; ++index)
-				history.hotFiles.emplace_back(often[index].second, -often[index].first);
+			if (often.size() > 40)
+				often.resize(40);
+			struct Weighed { double score; std::string path; int commits; int lines; };
+			std::vector<Weighed> weighed;
+			for (const auto& [negativeCount, path] : often)
+			{
+				const int lines = LinesOf(root / std::filesystem::path(path));
+				weighed.push_back({ -negativeCount * std::log2(2.0 + lines), path, -negativeCount, lines });
+			}
+			std::stable_sort(weighed.begin(), weighed.end(), [](const Weighed& left, const Weighed& right) { return (left.score > right.score); });
+			for (std::size_t index = 0; index < weighed.size() && index < 12; ++index)
+			{
+				history.hotFiles.emplace_back(weighed[index].path, weighed[index].commits);
+				history.hotLines.push_back(weighed[index].lines);
+			}
 			return history;
 		}
 
@@ -405,6 +461,24 @@ namespace redsquirrel
 				{
 					files += facts.files;
 					classes += facts.classes;
+				}
+				{
+					Statement symbolRow = connection.Prepare("SELECT COUNT(*) FROM symbols WHERE repo_id = ? AND is_definition = 1");
+					symbolRow.Bind(1, repositoryId);
+					if (symbolRow.Step())
+						page.symbols = static_cast<int>(symbolRow.Int(0));
+					std::map<std::string, int> perGroup;
+					Statement fileRow = connection.Prepare("SELECT rel_path FROM files WHERE repo_id = ?");
+					fileRow.Bind(1, repositoryId);
+					while (fileRow.Step())
+						++perGroup[LanguageGroupOf(fileRow.Text(0))];
+					for (const auto& [group, count] : perGroup)
+						page.languageMix.emplace_back(group, count);
+					// Biggest first, "other" always last.
+					std::stable_sort(page.languageMix.begin(), page.languageMix.end(), [](const auto& left, const auto& right) {
+						if ((left.first == "other") != (right.first == "other"))
+							return (right.first == "other");
+						return (left.second > right.second); });
 				}
 				page.subtitle = (summary.empty() ? std::string() : "From the README · ") + Plural(files, "file", "files") + " with code · "
 					+ Plural(classes, "class", "classes") + " · " + Plural(static_cast<int>(modules.size()), "part", "parts");
@@ -1488,6 +1562,14 @@ namespace redsquirrel
 					{ "role", tile.role }, { "key_classes", tile.keyClasses } });
 			json["module_map"] = std::move(tiles);
 		}
+		if (page.symbols > 0 || !page.languageMix.empty())
+		{
+			Json mix = Json::array();
+			for (const auto& [group, files] : page.languageMix)
+				mix.push_back({ { "group", group }, { "files", files } });
+			json["symbols"] = page.symbols;
+			json["language_mix"] = std::move(mix);
+		}
 		if (page.history.commits > 0 || !page.history.recent.empty())
 		{
 			Json recent = Json::array();
@@ -1495,8 +1577,9 @@ namespace redsquirrel
 				recent.push_back({ { "hash", commit.hash }, { "subject", commit.subject }, { "when", commit.when }, { "files", commit.files },
 					{ "files_total", commit.filesTotal } });
 			Json hot = Json::array();
-			for (const auto& [path, changes] : page.history.hotFiles)
-				hot.push_back({ { "path", path }, { "changes", changes } });
+			for (std::size_t index = 0; index < page.history.hotFiles.size(); ++index)
+				hot.push_back({ { "path", page.history.hotFiles[index].first }, { "changes", page.history.hotFiles[index].second },
+					{ "lines", index < page.history.hotLines.size() ? page.history.hotLines[index] : 0 } });
 			json["history"] = { { "commits", page.history.commits }, { "capped", page.history.capped }, { "last_30_days", page.history.lastThirtyDays }, { "weekly", page.history.weekly },
 				{ "hot_files", hot }, { "recent", recent } };
 		}
@@ -1541,6 +1624,9 @@ namespace redsquirrel
 			page.uses.push_back({ use.value("user", ""), use.value("rel_path", ""), use.value("line", 0), use.value("how", ""),
 				use.value("first_line", 0), use.value("lines", std::vector<std::string>()) });
 		page.error = json.value("error", "");
+		page.symbols = json.value("symbols", 0);
+		for (const Json& entry : json.value("language_mix", Json::array()))
+			page.languageMix.emplace_back(entry.value("group", ""), entry.value("files", 0));
 		for (const Json& tile : json.value("module_map", Json::array()))
 			page.moduleMap.push_back({ tile.value("module", ""), tile.value("files", 0), tile.value("classes", 0), tile.value("changes", 0),
 				tile.value("role", ""), tile.value("key_classes", std::vector<std::string>()) });
@@ -1551,7 +1637,10 @@ namespace redsquirrel
 			page.history.lastThirtyDays = history.value("last_30_days", 0);
 			page.history.weekly = history.value("weekly", std::vector<int>());
 			for (const Json& hot : history.value("hot_files", Json::array()))
+			{
 				page.history.hotFiles.emplace_back(hot.value("path", ""), hot.value("changes", 0));
+				page.history.hotLines.push_back(hot.value("lines", 0));
+			}
 			for (const Json& commit : history.value("recent", Json::array()))
 				page.history.recent.push_back({ commit.value("hash", ""), commit.value("subject", ""), commit.value("when", ""),
 					commit.value("files", std::vector<std::string>()), commit.value("files_total", 0) });

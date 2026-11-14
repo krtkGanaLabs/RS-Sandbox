@@ -89,7 +89,8 @@ namespace redsquirrel
 		bool capped = false;                                 // more commits than read: the counts are lower bounds
 		int lastThirtyDays = 0;
 		std::vector<int> weekly;                             // commits per week, the oldest of eight weeks first
-		std::vector<std::pair<std::string, int>> hotFiles;   // the files changed most in the eight weeks, most first
+		std::vector<std::pair<std::string, int>> hotFiles;   // churn x size: commits in the eight weeks weighed by log2(2 + lines), best first
+		std::vector<int> hotLines;                           // lines of each hot file now, same order as hotFiles
 		std::vector<AtlasCommit> recent;                     // newest first
 	};
 	inline constexpr int kAtlasHistoryCommits = 5000;
@@ -118,6 +119,9 @@ namespace redsquirrel
 		std::vector<AtlasUse> uses;                  // function and field: each caller or user with its lines
 		std::vector<AtlasModuleTile> moduleMap;      // overview: every part; module: its own tile
 		AtlasHistory history;                        // overview: the repository's; module: its folder's
+		int symbols = 0;                             // overview: every symbol the index holds (definitions)
+		// overview: files per extension group (C++, headers, C, C#, Python, other), biggest first; zero groups left out
+		std::vector<std::pair<std::string, int>> languageMix;
 		std::string error;
 	};
 

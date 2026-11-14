@@ -514,8 +514,10 @@ namespace redsquirrel
 		const bool overviewReady = data.overview != nullptr;
 		const std::vector<Tile> tiles = {
 			{ "Files", overviewReady ? std::to_string(SumFiles(*data.overview, false)) : std::string(), "with code", overviewReady },
-			{ "Symbols", overviewReady ? std::to_string([&] { int total = 0; for (const AtlasModuleTile& tile : data.overview->moduleMap) total += tile.classes; return total; }()) : std::string(),
-				"classes", overviewReady },
+			// Every symbol the index holds; the classes are the small second line.
+			{ "Symbols", overviewReady ? std::to_string(data.overview->symbols) : std::string(),
+				overviewReady ? std::to_string([&] { int total = 0; for (const AtlasModuleTile& tile : data.overview->moduleMap) total += tile.classes; return total; }()) + " classes" : std::string(),
+				overviewReady },
 			{ "Tests", overviewReady ? std::to_string(SumFiles(*data.overview, true)) : std::string(), "files in test parts", overviewReady },
 			{ "Your work", data.ownCommits >= 0 ? std::to_string(data.ownCommits) : std::string(), "commits on this branch", data.ownCommits >= 0 },
 		};
@@ -554,7 +556,43 @@ namespace redsquirrel
 			ImGui::PopStyleColor();
 		}
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + height));
-		ImGui::Dummy(ImVec2(width, theme.metrics.Space(3)));
+		ImGui::Dummy(ImVec2(width, theme.metrics.Space(1)));
+		DrawLanguageMix(theme, data, width);
+		ImGui::Dummy(ImVec2(width, theme.metrics.Space(2)));
+	}
+
+	// Share of files by extension group: a thin stacked bar and a legend line under it.
+	void GUI_RedSquirrelHomeScreen::DrawLanguageMix(const RedSquirrelTheme& theme, const HomeData& data, float width)
+	{
+		if (data.overview == nullptr || data.overview->languageMix.empty())
+			return;
+		int totalFiles = 0;
+		for (const auto& [group, files] : data.overview->languageMix)
+			totalFiles += files;
+		if (totalFiles <= 0)
+			return;
+		const Token palette[] = { Token::Accent, Token::Info, Token::Success, Token::Warning, Token::SynType };
+		const float barHeight = theme.metrics.Scaled(6.0f);
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImDrawList* draw = ImGui::GetWindowDrawList();
+		float left = origin.x;
+		std::string legend;
+		std::size_t colorIndex = 0;
+		for (const auto& [group, files] : data.overview->languageMix)
+		{
+			const float share = static_cast<float>(files) / static_cast<float>(totalFiles);
+			const Rgba color = (group == "other") ? theme.Get(Token::TextMuted) : theme.Get(palette[colorIndex++ % 5]);
+			const float right = (std::min)(origin.x + width, left + share * width);
+			if (right > left)
+				draw->AddRectFilled(ImVec2(left, origin.y), ImVec2(right, origin.y + barHeight), ToU32(color));
+			left = right;
+			const int percent = static_cast<int>(std::lround(share * 100.0f));
+			legend += (legend.empty() ? "" : " \xC2\xB7 ") + group + " " + (percent == 0 ? std::string("<1") : std::to_string(percent)) + "%";
+		}
+		ImGui::Dummy(ImVec2(width, barHeight + theme.metrics.Space(1)));
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+		ImGui::TextUnformatted(Fit(legend, width).c_str());
+		ImGui::PopStyleColor();
 	}
 
 	// The parts as small boxes in rows, an arrow between two rows for "the row above uses the row below"; the details are in
@@ -650,14 +688,16 @@ namespace redsquirrel
 				GroupSeparator(theme);
 				SectionLabel(theme, "Hotspots");
 				int shown = 0;
-				for (const auto& [path, changes] : history.hotFiles)
+				for (std::size_t hotIndex = 0; hotIndex < history.hotFiles.size(); ++hotIndex)
 				{
+					const auto& [path, changes] = history.hotFiles[hotIndex];
 					if (path.find('.') == std::string::npos || changes < 2)
 						continue;
+					const int lines = hotIndex < history.hotLines.size() ? history.hotLines[hotIndex] : 0;
 					if (shown >= 4)
 						break;
 					const std::string fileName = path.find_last_of('/') == std::string::npos ? path : path.substr(path.find_last_of('/') + 1);
-					if (OpenRow(theme, "homeHot" + std::to_string(shown), icons::Hotspot, fileName, std::to_string(changes) + " changes") && actions.openKey)
+					if (OpenRow(theme, "homeHot" + std::to_string(shown), icons::Hotspot, fileName, std::to_string(changes) + (changes == 1 ? " commit" : " commits") + " \xC2\xB7 " + std::to_string(lines) + (lines == 1 ? " line" : " lines")) && actions.openKey)
 						actions.openKey("file:" + path);
 					++shown;
 				}

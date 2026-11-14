@@ -117,6 +117,7 @@ namespace redsquirrel
 	private:
 		void DrawHeader(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
 		void DrawStatTiles(const RedSquirrelTheme& theme, const HomeData& data, float width);
+		void DrawLanguageMix(const RedSquirrelTheme& theme, const HomeData& data, float width);
 		void DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
 		void DrawRecentAndHotspots(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
 		void DrawMainParts(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
