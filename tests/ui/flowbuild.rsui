@@ -1,0 +1,70 @@
+# FROZEN acceptance script (F2): written before the code.
+# Building flows: quick add by typing, a typed data wire and a refused one with its reason, auto layout, a frame, the
+# shortcuts card, and a saved flow that keeps its wire.
+#   RedSquirrelApp.exe --script tests\ui\flowbuild.rsui --shots out\ui-shots-flowbuild
+timeout 30
+wait 2
+click "Flows"
+wait 1
+click "New flow"
+expect state view=editor
+expect item "Undo"
+screenshot "01-new-flow"
+
+# Quick add: the search popup, a name typed, Enter adds the top match.
+do "flows.quick_add" query=Value
+wait 1
+screenshot "02-quick-add"
+press "enter"
+expect item "##canvasnode3"
+do "flows.quick_add" query=Compare
+wait 1
+press "enter"
+expect item "##canvasnode4"
+expect text "Value"
+expect text "Compare"
+screenshot "03-two-nodes"
+
+# A data wire from Value's text to Compare's value, drawn with its label.
+do "flows.wire" from=Value port=value to=Compare toPort=value
+wait 1
+expect text "text"
+screenshot "04-wire"
+
+# A wire whose types do not fit is refused with the reason: a bool is not a number.
+click "Add step"
+wait 1
+click "Counter"
+wait 1
+do "flows.wire" from=Compare port=result to=Counter toPort=count
+expect text "not a number"
+screenshot "05-refused"
+
+# Auto layout, then a frame around the selection.
+do "flows.layout"
+expect state flow_laid_out=yes
+screenshot "06-layout"
+click "Value"
+do "flows.frame" title=Checks
+expect text "Checks"
+screenshot "07-frame"
+
+# The shortcuts card.
+press "f1"
+expect text "Quick add"
+screenshot "08-shortcuts"
+press "escape"
+do "flows.shortcuts"
+expect text "Quick add"
+press "escape"
+
+# Saved and opened again, the wire is still listed in the inspector.
+click "Save for me"
+expect text "Saved"
+do "flows.reopen"
+wait 1
+expect state view=editor
+click "Compare"
+expect text "Wires"
+expect text "Value"
+screenshot "09-reopened"
