@@ -1,0 +1,39 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2106,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Sam Rivera"
+   },
+   "creationDate": "2026-11-12T13:05:12.200Z",
+   "title": "(feat) - Sensor - Debounce the part-present sensor",
+   "description": "Ignore sensor flicker shorter than the debounce time.",
+   "sourceRefName": "refs/heads/story/2106-sensor-debounce",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Alex Morgan"
+    },
+    {
+     "vote": 10,
+     "isRequired": false,
+     "displayName": "Jordan Lee"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}

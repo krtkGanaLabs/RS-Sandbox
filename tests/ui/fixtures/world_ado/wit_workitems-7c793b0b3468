@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2107,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Config - Reload the machine config without a restart",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: every config change needs a restart of the machine software.</p><h2>Scope</h2><h3>Included</h3><ul><li>Reload while idle</li><li>Keep the old values when the file is broken</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Reload only runs while the machine idles</li><li>Broken file keeps the old values</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Alex Morgan"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2107"
+    }
+   ]
+  }
+ ]
+}

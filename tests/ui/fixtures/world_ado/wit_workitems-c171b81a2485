@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2108,
+   "fields": {
+    "System.WorkItemType": "Bug",
+    "System.State": "Closed",
+    "System.BoardColumn": "Closed",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Log - The cycle log grows without a limit",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: the log file fills the disk after a few weeks.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>A new file starts at the size limit</li><li>Test added</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Priya Nair"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2108"
+    }
+   ]
+  }
+ ]
+}

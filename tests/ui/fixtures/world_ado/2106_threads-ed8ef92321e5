@@ -1,0 +1,48 @@
+{
+ "value": [
+  {
+   "id": 8706,
+   "threadContext": null,
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Microsoft.VisualStudio.Services.TFS"
+     },
+     "content": "created the pull request",
+     "commentType": "system"
+    }
+   ],
+   "properties": {
+    "CodeReviewThreadType": {
+     "$type": "System.String",
+     "$value": "RefUpdate"
+    }
+   },
+   "isDeleted": false
+  },
+  {
+   "id": 7106,
+   "status": "active",
+   "threadContext": {
+    "filePath": "/src/io/Sensor.cpp",
+    "rightFileStart": {
+     "line": 31,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Jordan Lee"
+     },
+     "content": "Demo comment: should the debounce time come from the config?",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  }
+ ],
+ "count": 2
+}

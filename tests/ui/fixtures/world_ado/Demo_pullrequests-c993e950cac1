@@ -24,7 +24,41 @@
      "displayName": "Jordan Lee"
     }
    ]
+  },
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2108,
+   "status": "completed",
+   "createdBy": {
+    "displayName": "Priya Nair"
+   },
+   "creationDate": "2026-11-05T09:10:00.000Z",
+   "title": "(fix) - Log - Rotate the cycle log by size",
+   "description": "Start a new log file when the current one is larger than the limit.",
+   "sourceRefName": "refs/heads/bugfix/2108-log-rotation",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 10,
+     "isRequired": true,
+     "displayName": "Jordan Lee"
+    },
+    {
+     "vote": 10,
+     "isRequired": false,
+     "displayName": "Alex Morgan"
+    }
+   ]
   }
  ],
- "count": 1
+ "count": 2
 }

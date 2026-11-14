@@ -43,6 +43,8 @@ screenshot "03-code-atlas"
 
 do "code.section" section=code
 expect state section=code
+# The bigger world: the machine code base lives under src/ (modules common, motion, process, io, planning, ui, tests).
+expect text "src"
 screenshot "04-code-code-view"
 
 do "code.section" section=survey
@@ -57,6 +59,8 @@ expect text "ValveCommand"
 expect text "ProcessFlow"
 scroll down
 expect text "PathPlanner"
+# PR 2106 (Debounce the part-present sensor) is assigned to me, 2107 is my draft.
+expect text "Debounce"
 scroll up
 screenshot "06-pr-home"
 

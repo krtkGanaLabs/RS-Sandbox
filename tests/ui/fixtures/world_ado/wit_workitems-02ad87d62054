@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2106,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Sensor - Debounce the part-present sensor",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: a flickering sensor starts and stops the cycle.</p><h2>Scope</h2><h3>Included</h3><ul><li>Debounce time per sensor</li><li>Log a flicker</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Flicker shorter than the debounce time is ignored</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Rivera"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2106"
+    }
+   ]
+  }
+ ]
+}
