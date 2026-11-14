@@ -442,6 +442,7 @@ namespace redsquirrel
 	{
 		drawnBranch = branch;
 		// The checks, and the guideline checklist beside them; below them when the room is narrow.
+		// Both columns size to their content so the page around them scrolls to the end with one wheel.
 		const float side = theme.metrics.Scaled(340.0f);
 		const float gap = theme.metrics.Scaled(14.0f);
 		const float room = ImGui::GetContentRegionAvail().x;
@@ -453,14 +454,14 @@ namespace redsquirrel
 			DrawGuidelines(theme, branch);
 			return;
 		}
-		if (ImGui::BeginChild("##prChecksMain", ImVec2(room - side - gap, 0.0f)))
+		if (ImGui::BeginChild("##prChecksMain", ImVec2(room - side - gap, 0.0f), ImGuiChildFlags_AutoResizeY))
 		{
 			DrawChecks(theme, branch, report, header, footer);
 			DrawAnalysers(theme, branch, report);
 		}
 		ImGui::EndChild();
 		ImGui::SameLine(0.0f, gap);
-		if (ImGui::BeginChild("##prGuidelines", ImVec2(0.0f, 0.0f)))
+		if (ImGui::BeginChild("##prGuidelines", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY))
 			DrawGuidelines(theme, branch);
 		ImGui::EndChild();
 	}
