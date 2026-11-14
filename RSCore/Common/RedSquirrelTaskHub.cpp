@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <set>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -26,6 +27,36 @@ namespace redsquirrel
 		case TaskKind::Export: return "export";
 		}
 		return "checks";
+	}
+
+	const char* TaskLaneName(TaskLane lane)
+	{
+		switch (lane)
+		{
+		case TaskLane::Interactive: return "interactive";
+		case TaskLane::Normal: return "normal";
+		case TaskLane::Background: return "background";
+		}
+		return "normal";
+	}
+
+	TaskLane DefaultLane(TaskKind kind)
+	{
+		switch (kind)
+		{
+		case TaskKind::Index:
+		case TaskKind::Checks:
+			return TaskLane::Background;
+		default:
+			return TaskLane::Normal;
+		}
+	}
+
+	namespace
+	{
+		const double kNormalAgeSeconds = 10.0;
+		std::mutex clockMutex;
+		std::function<double()> testClock;
 	}
 
 	const char* TaskStateName(TaskState state)
@@ -136,8 +167,19 @@ namespace redsquirrel
 				worker.join();
 	}
 
+	void TaskHub::SetClockForTests(std::function<double()> clock)
+	{
+		std::lock_guard<std::mutex> lock(clockMutex);
+		testClock = std::move(clock);
+	}
+
 	double TaskHub::Now()
 	{
+		{
+			std::lock_guard<std::mutex> lock(clockMutex);
+			if (testClock)
+				return testClock();
+		}
 		return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 	}
 
@@ -191,13 +233,38 @@ namespace redsquirrel
 
 	TaskId TaskHub::Submit(const std::string& title, TaskKind kind, Job job)
 	{
+		SubmitOptions options;
+		options.lane = DefaultLane(kind);
+		return Submit(title, kind, std::move(job), options);
+	}
+
+	TaskId TaskHub::Submit(const std::string& title, TaskKind kind, Job job, const SubmitOptions& options)
+	{
 		std::unique_lock<std::mutex> lock(mutex);
+		if (!options.key.empty() && !stopping)
+		{
+			// The same key while the first is still queued: one job. A better lane carries over.
+			for (const std::shared_ptr<Entry>& queued : queue)
+				if (queued->key == options.key && !queued->flag->load())
+				{
+					if (options.lane < queued->info.lane)
+					{
+						queued->info.lane = options.lane;
+						Touch();
+						wake.notify_one();
+					}
+					return queued->info.id;
+				}
+		}
 		auto entry = std::make_shared<Entry>();
 		entry->info.id = nextId++;
 		entry->info.title = title;
 		entry->info.kind = kind;
 		entry->info.queuedAt = Now();
 		entry->info.cancellable = true;
+		entry->info.lane = options.lane;
+		entry->key = options.key;
+		entry->stallSeconds = options.stallSeconds;
 		entry->job = std::move(job);
 		entry->onPool = true;
 		active[entry->info.id] = entry;
@@ -214,7 +281,7 @@ namespace redsquirrel
 		queue.push_back(entry);
 		EnsureWorkers();
 		Touch();
-		wake.notify_one();
+		wake.notify_all();
 		return entry->info.id;
 	}
 
@@ -228,6 +295,7 @@ namespace redsquirrel
 		entry->info.state = TaskState::Running;
 		entry->info.queuedAt = Now();
 		entry->info.startedAt = entry->info.queuedAt;
+		entry->info.lastProgressAt = entry->info.startedAt;
 		entry->info.cancellable = static_cast<bool>(cancel);
 		entry->cancel = std::move(cancel);
 		active[entry->info.id] = entry;
@@ -254,6 +322,7 @@ namespace redsquirrel
 			return;
 		found->second->info.done = done;
 		found->second->info.total = total;
+		found->second->info.lastProgressAt = Now();
 		if (!message.empty())
 			found->second->info.message = message;
 		Touch();
@@ -264,6 +333,7 @@ namespace redsquirrel
 		entry.over.store(true);
 		entry.info.state = state;
 		entry.info.finishedAt = Now();
+		entry.info.stalled = false;
 		if (!message.empty())
 			entry.info.message = message;
 		if (state == TaskState::Done && entry.info.total > 0)
@@ -361,8 +431,7 @@ namespace redsquirrel
 			wake.wait(lock, [&]
 			{
 				// A cancelled job in the queue is dropped even while paused, so Cancel works on a held queue.
-				const bool cancelledAhead = std::any_of(queue.begin(), queue.end(), [](const std::shared_ptr<Entry>& entry) { return entry->flag->load(); });
-				return (stopping || liveWorkers > poolSize || cancelledAhead || (!queue.empty() && !paused.load()));
+				return (stopping || liveWorkers > poolSize || PickLocked(number) != queue.end());
 			});
 			if (stopping || liveWorkers > poolSize)
 			{
@@ -385,21 +454,20 @@ namespace redsquirrel
 			}
 			std::shared_ptr<Entry> entry;
 			Job discarded;
-			for (auto it = queue.begin(); it != queue.end(); ++it)
+			const auto picked = PickLocked(number);
+			if (picked != queue.end())
 			{
-				if ((*it)->flag->load())
+				if ((*picked)->flag->load())
 				{
-					discarded = std::move((*it)->job);
-					FinishLocked(**it, TaskState::Cancelled, "Cancelled before it started");
-					queue.erase(it);
+					discarded = std::move((*picked)->job);
+					FinishLocked(**picked, TaskState::Cancelled, "Cancelled before it started");
+					queue.erase(picked);
 					idle.notify_all();
-					break;
 				}
-				if (!paused.load())
+				else
 				{
-					entry = *it;
-					queue.erase(it);
-					break;
+					entry = *picked;
+					queue.erase(picked);
 				}
 			}
 			if (discarded)
@@ -412,6 +480,7 @@ namespace redsquirrel
 				continue;
 			entry->info.state = TaskState::Running;
 			entry->info.startedAt = Now();
+			entry->info.lastProgressAt = entry->info.startedAt;
 			++running;
 			Touch();
 			const bool lower = settings.belowNormalPriority;
@@ -451,12 +520,57 @@ namespace redsquirrel
 		}
 	}
 
+	bool TaskHub::IsReservedWorker(int number) const
+	{
+		if (poolSize < 2)
+			return false;   // a pool of one takes Background work when nothing else waits
+		const std::set<int> gone(exitedWorkers.begin(), exitedWorkers.end());
+		for (const auto& [workerNumber, worker] : workers)
+			if (gone.count(workerNumber) == 0)
+				return (workerNumber == number);   // the lowest live worker (0 unless it left in a shrink)
+		return false;
+	}
+
+	std::deque<std::shared_ptr<TaskHub::Entry>>::iterator TaskHub::PickLocked(int number)
+	{
+		for (auto it = queue.begin(); it != queue.end(); ++it)
+			if ((*it)->flag->load())
+				return it;
+		if (paused.load())
+			return queue.end();
+		const double now = Now();
+		const bool reserved = IsReservedWorker(number);
+		auto best = queue.end();
+		int bestRank = 3;
+		for (auto it = queue.begin(); it != queue.end(); ++it)
+		{
+			int rank = static_cast<int>((*it)->info.lane);
+			if ((*it)->info.lane == TaskLane::Normal && now - (*it)->info.queuedAt > kNormalAgeSeconds)
+				rank = 0;   // waited long enough: taken like an Interactive one
+			if (rank == 2 && reserved)
+				continue;
+			if (rank < bestRank)
+			{
+				best = it;
+				bestRank = rank;
+			}
+		}
+		return best;
+	}
+
+	TaskInfo TaskHub::InfoLocked(const Entry& entry) const
+	{
+		TaskInfo info = entry.info;
+		info.stalled = (info.state == TaskState::Running && entry.stallSeconds > 0.0 && Now() - info.lastProgressAt > entry.stallSeconds);
+		return info;
+	}
+
 	TaskSnapshot TaskHub::Snapshot() const
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 		TaskSnapshot snapshot;
 		for (const auto& [id, entry] : active)
-			snapshot.active.push_back(entry->info);   // the map is ordered by id, so oldest first
+			snapshot.active.push_back(InfoLocked(*entry));   // the map is ordered by id, so oldest first
 		snapshot.history.assign(history.begin(), history.end());
 		snapshot.paused = paused.load();
 		snapshot.poolSize = poolSize;
@@ -470,7 +584,7 @@ namespace redsquirrel
 		const auto found = active.find(id);
 		if (found != active.end())
 		{
-			info = found->second->info;
+			info = InfoLocked(*found->second);
 			return true;
 		}
 		for (const TaskInfo& finished : history)

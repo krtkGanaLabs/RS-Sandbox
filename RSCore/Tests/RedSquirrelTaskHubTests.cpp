@@ -2,6 +2,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <future>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 
@@ -38,7 +40,7 @@ TEST(TaskHub, ThePoolSizeIsHonouredAndCapped)
 	std::atomic<int> mostAtOnce{ 0 };
 	std::atomic<bool> release{ false };
 	for (int index = 0; index < 6; ++index)
-		hub.Submit("job", TaskKind::Checks, [&](TaskContext&)
+		hub.Submit("job", TaskKind::Git, [&](TaskContext&)
 		{
 			const int now = ++running;
 			int seen = mostAtOnce.load();
@@ -213,8 +215,12 @@ TEST(TaskHub, TheSnapshotIsConsistentUnderConcurrentUpdates)
 	const TaskSnapshot snapshot = hub.Snapshot();
 	EXPECT_TRUE(snapshot.active.empty());
 	for (const TaskInfo& info : snapshot.history)
+	{
 		if (info.title.rfind("count", 0) == 0)
+		{
 			EXPECT_EQ(info.done, 1000);
+		}
+	}
 	EXPECT_GT(hub.Revision(), 1u);
 }
 
@@ -253,7 +259,7 @@ TEST(TaskHub, ThePoolCanShrinkAndGrowAgain)
 	const auto submitBlockers = [&](int count)
 	{
 		for (int index = 0; index < count; ++index)
-			hub.Submit("blocker", TaskKind::Checks, [&](TaskContext&)
+			hub.Submit("blocker", TaskKind::Git, [&](TaskContext&)
 			{
 				++running;
 				while (!release.load())
@@ -286,4 +292,239 @@ TEST(TaskHub, ARunningJobsWaitEndsWhenItsOwnFlagIsSetWithoutNotice)
 	flag = true;   // nobody notifies the hub
 	EXPECT_TRUE(WaitUntil([&] { return returned.load(); }));
 	waiter.join();
+}
+
+namespace
+{
+	SubmitOptions Lane(TaskLane lane, const std::string& key = std::string(), double stallSeconds = 0.0)
+	{
+		SubmitOptions options;
+		options.lane = lane;
+		options.key = key;
+		options.stallSeconds = stallSeconds;
+		return options;
+	}
+
+	// A job that reports it started and then waits for the gate.
+	TaskHub::Job Gated(std::atomic<int>& started, std::shared_future<void> gate, std::vector<std::string>* order = nullptr, std::mutex* orderMutex = nullptr, const std::string& name = std::string())
+	{
+		return [&started, gate, order, orderMutex, name](TaskContext&)
+		{
+			if (order != nullptr)
+			{
+				std::lock_guard<std::mutex> lock(*orderMutex);
+				order->push_back(name);
+			}
+			++started;
+			gate.wait();
+		};
+	}
+
+	struct ClockGuard
+	{
+		std::atomic<double> now{ 1000.0 };
+		ClockGuard() { TaskHub::SetClockForTests([this] { return now.load(); }); }
+		~ClockGuard() { TaskHub::SetClockForTests(nullptr); }
+	};
+}
+
+TEST(TaskHub, LaneNamesAndDefaultLanes)
+{
+	EXPECT_STREQ(TaskLaneName(TaskLane::Interactive), "interactive");
+	EXPECT_STREQ(TaskLaneName(TaskLane::Normal), "normal");
+	EXPECT_STREQ(TaskLaneName(TaskLane::Background), "background");
+	EXPECT_EQ(DefaultLane(TaskKind::Index), TaskLane::Background);
+	EXPECT_EQ(DefaultLane(TaskKind::Checks), TaskLane::Background);
+	EXPECT_EQ(DefaultLane(TaskKind::Git), TaskLane::Normal);
+	EXPECT_EQ(DefaultLane(TaskKind::Ado), TaskLane::Normal);
+	EXPECT_EQ(DefaultLane(TaskKind::Atlas), TaskLane::Normal);
+	EXPECT_EQ(DefaultLane(TaskKind::Flow), TaskLane::Normal);
+	EXPECT_EQ(DefaultLane(TaskKind::Export), TaskLane::Normal);
+}
+
+TEST(TaskHub, SubmitWithoutOptionsUsesTheDefaultLane)
+{
+	TaskHub hub(Threads(1));
+	hub.Pause();
+	const TaskId index = hub.Submit("i", TaskKind::Index, [](TaskContext&) {});
+	const TaskId git = hub.Submit("g", TaskKind::Git, [](TaskContext&) {});
+	TaskInfo info;
+	ASSERT_TRUE(hub.Find(index, info));
+	EXPECT_EQ(info.lane, TaskLane::Background);
+	ASSERT_TRUE(hub.Find(git, info));
+	EXPECT_EQ(info.lane, TaskLane::Normal);
+	hub.Resume();
+	EXPECT_TRUE(hub.WaitForIdle(5.0));
+}
+
+TEST(TaskHub, InteractiveQueuedAfterBackgroundRunsFirst)
+{
+	TaskHub hub(Threads(1));
+	std::promise<void> release;
+	std::atomic<int> started{ 0 };
+	std::vector<std::string> order;
+	std::mutex orderMutex;
+	hub.Submit("blocker", TaskKind::Git, Gated(started, release.get_future().share()), Lane(TaskLane::Normal));
+	ASSERT_TRUE(WaitUntil([&] { return started.load() == 1; }));
+	auto record = [&](const std::string& name)
+	{
+		return [&, name](TaskContext&) { std::lock_guard<std::mutex> lock(orderMutex); order.push_back(name); };
+	};
+	hub.Submit("background", TaskKind::Index, record("background"), Lane(TaskLane::Background));
+	hub.Submit("normal", TaskKind::Git, record("normal"), Lane(TaskLane::Normal));
+	hub.Submit("interactive", TaskKind::Git, record("interactive"), Lane(TaskLane::Interactive));
+	release.set_value();
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+	ASSERT_EQ(order.size(), 3u);
+	EXPECT_EQ(order[0], "interactive");
+	EXPECT_EQ(order[1], "normal");
+	EXPECT_EQ(order[2], "background");
+}
+
+TEST(TaskHub, AReservedWorkerKeepsOneSlotFreeForClicks)
+{
+	TaskHub hub(Threads(2));
+	std::promise<void> release;
+	const std::shared_future<void> gate = release.get_future().share();
+	std::atomic<int> backgroundStarted{ 0 };
+	std::atomic<int> interactiveStarted{ 0 };
+	hub.Submit("bg1", TaskKind::Index, Gated(backgroundStarted, gate));
+	hub.Submit("bg2", TaskKind::Index, Gated(backgroundStarted, gate));
+	ASSERT_TRUE(WaitUntil([&] { return backgroundStarted.load() >= 1; }));
+	std::this_thread::sleep_for(std::chrono::milliseconds(40));
+	EXPECT_EQ(backgroundStarted.load(), 1) << "the second Background job took the reserved worker";
+	hub.Submit("click", TaskKind::Git, Gated(interactiveStarted, gate), Lane(TaskLane::Interactive));
+	EXPECT_TRUE(WaitUntil([&] { return interactiveStarted.load() == 1; })) << "the click waited for a Background job";
+	EXPECT_EQ(backgroundStarted.load(), 1);
+	release.set_value();
+	EXPECT_TRUE(hub.WaitForIdle(5.0));
+	EXPECT_EQ(backgroundStarted.load(), 2);   // the second one ran once the pool was free
+}
+
+TEST(TaskHub, APoolOfOneStillRunsBackgroundWork)
+{
+	TaskHub hub(Threads(1));
+	std::atomic<int> ran{ 0 };
+	hub.Submit("bg", TaskKind::Index, [&](TaskContext&) { ++ran; });
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+	EXPECT_EQ(ran.load(), 1);
+}
+
+TEST(TaskHub, ANormalJobWaitingOverTenSecondsIsTakenLikeInteractive)
+{
+	ClockGuard clock;
+	TaskHub hub(Threads(1));
+	std::promise<void> release;
+	std::atomic<int> started{ 0 };
+	std::vector<std::string> order;
+	std::mutex orderMutex;
+	hub.Submit("blocker", TaskKind::Git, Gated(started, release.get_future().share()), Lane(TaskLane::Normal));
+	ASSERT_TRUE(WaitUntil([&] { return started.load() == 1; }));
+	auto record = [&](const std::string& name)
+	{
+		return [&, name](TaskContext&) { std::lock_guard<std::mutex> lock(orderMutex); order.push_back(name); };
+	};
+	hub.Submit("old normal", TaskKind::Git, record("old"), Lane(TaskLane::Normal));
+	clock.now = clock.now.load() + 11.0;
+	hub.Submit("click", TaskKind::Git, record("click"), Lane(TaskLane::Interactive));
+	hub.Submit("young normal", TaskKind::Git, record("young"), Lane(TaskLane::Normal));
+	release.set_value();
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+	ASSERT_EQ(order.size(), 3u);
+	EXPECT_EQ(order[0], "old");     // aged, and queued before the click
+	EXPECT_EQ(order[1], "click");
+	EXPECT_EQ(order[2], "young");
+}
+
+TEST(TaskHub, AYoungNormalJobDoesNotOvertakeAnInteractiveOne)
+{
+	ClockGuard clock;
+	TaskHub hub(Threads(1));
+	std::promise<void> release;
+	std::atomic<int> started{ 0 };
+	std::vector<std::string> order;
+	std::mutex orderMutex;
+	hub.Submit("blocker", TaskKind::Git, Gated(started, release.get_future().share()), Lane(TaskLane::Normal));
+	ASSERT_TRUE(WaitUntil([&] { return started.load() == 1; }));
+	auto record = [&](const std::string& name)
+	{
+		return [&, name](TaskContext&) { std::lock_guard<std::mutex> lock(orderMutex); order.push_back(name); };
+	};
+	hub.Submit("normal", TaskKind::Git, record("normal"), Lane(TaskLane::Normal));
+	clock.now = clock.now.load() + 9.0;
+	hub.Submit("click", TaskKind::Git, record("click"), Lane(TaskLane::Interactive));
+	release.set_value();
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+	ASSERT_EQ(order.size(), 2u);
+	EXPECT_EQ(order[0], "click");
+}
+
+TEST(TaskHub, ASameKeyWhileQueuedMergesIntoOneJob)
+{
+	TaskHub hub(Threads(1));
+	std::promise<void> release;
+	std::atomic<int> started{ 0 };
+	std::atomic<int> ran{ 0 };
+	hub.Submit("blocker", TaskKind::Git, Gated(started, release.get_future().share()), Lane(TaskLane::Normal));
+	ASSERT_TRUE(WaitUntil([&] { return started.load() == 1; }));
+	const TaskId first = hub.Submit("status", TaskKind::Git, [&](TaskContext&) { ++ran; }, Lane(TaskLane::Normal, "git.status:repo"));
+	const TaskId second = hub.Submit("status again", TaskKind::Git, [&](TaskContext&) { ran += 100; }, Lane(TaskLane::Normal, "git.status:repo"));
+	const TaskId other = hub.Submit("other repo", TaskKind::Git, [&](TaskContext&) { ran += 1000; }, Lane(TaskLane::Normal, "git.status:other"));
+	EXPECT_EQ(first, second);
+	EXPECT_NE(first, other);
+	release.set_value();
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+	EXPECT_EQ(ran.load(), 1001);   // the dropped job never ran
+}
+
+TEST(TaskHub, ASameKeyAfterTheJobStartedQueuesANewOne)
+{
+	TaskHub hub(Threads(2));
+	std::promise<void> release;
+	std::atomic<int> started{ 0 };
+	const TaskId first = hub.Submit("status", TaskKind::Git, Gated(started, release.get_future().share()), Lane(TaskLane::Normal, "k"));
+	ASSERT_TRUE(WaitUntil([&] { return started.load() == 1; }));
+	const TaskId second = hub.Submit("status", TaskKind::Git, [&](TaskContext&) { ++started; }, Lane(TaskLane::Normal, "k"));
+	EXPECT_NE(first, second);
+	ASSERT_TRUE(WaitUntil([&] { return started.load() == 2; }));
+	release.set_value();
+	EXPECT_TRUE(hub.WaitForIdle(5.0));
+}
+
+TEST(TaskHub, ASilentRunningJobShowsAsStalledUntilItReports)
+{
+	ClockGuard clock;
+	TaskHub hub(Threads(2));
+	std::promise<void> release;
+	std::atomic<int> started{ 0 };
+	std::atomic<bool> report{ false };
+	std::atomic<bool> reported{ false };
+	const TaskId id = hub.Submit("slow", TaskKind::Git, [&](TaskContext& task)
+	{
+		++started;
+		while (!report.load())
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		task.Message("still here");
+		reported = true;
+		release.get_future().wait();
+	}, Lane(TaskLane::Normal, std::string(), 30.0));
+	const TaskId unwatched = hub.Submit("no limit", TaskKind::Git, Gated(started, std::promise<void>().get_future().share()), Lane(TaskLane::Normal));
+	(void)unwatched;
+	ASSERT_TRUE(WaitUntil([&] { return started.load() == 2; }));
+	TaskInfo info;
+	ASSERT_TRUE(hub.Find(id, info));
+	EXPECT_DOUBLE_EQ(info.lastProgressAt, info.startedAt);
+	EXPECT_FALSE(info.stalled);
+	clock.now = clock.now.load() + 31.0;
+	ASSERT_TRUE(hub.Find(id, info));
+	EXPECT_TRUE(info.stalled);
+	for (const TaskInfo& entry : hub.Snapshot().active)
+		EXPECT_EQ(entry.stalled, (entry.id == id)) << entry.title;   // the job without a limit never stalls
+	report = true;
+	ASSERT_TRUE(WaitUntil([&] { return reported.load(); }));
+	ASSERT_TRUE(hub.Find(id, info));
+	EXPECT_FALSE(info.stalled);
+	EXPECT_GT(info.lastProgressAt, info.startedAt);
+	hub.CancelAll();
+	release.set_value();
 }

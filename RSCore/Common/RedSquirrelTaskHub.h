@@ -141,6 +141,10 @@ namespace redsquirrel
 		// Queued jobs wait; running ones go on unless they look at ShouldPause().
 		void Pause();
 		void Resume();
+		// Test hook: replaces the clock (seconds since 1970) used for ageing, progress marks and stall checks. Empty restores
+		// the system clock. Only the tests call this.
+		static void SetClockForTests(std::function<double()> clock);
+
 		bool Paused() const { return paused.load(); }
 		bool ShouldPause() const { return paused.load(); }
 		bool WaitWhilePaused(const std::atomic<bool>* cancel = nullptr);
@@ -161,6 +165,8 @@ namespace redsquirrel
 			Job job;
 			bool failed = false;
 			bool onPool = false;
+			std::string key;
+			double stallSeconds = 0.0;
 			std::mutex cancelMutex;            // held while cancel runs, so Finish can wait for a call in flight
 			std::atomic<bool> over{ false };
 		};
@@ -171,6 +177,9 @@ namespace redsquirrel
 		void Touch() { ++revision; }
 		void FinishLocked(Entry& entry, TaskState state, const std::string& message);   // under the mutex
 		static double Now();
+		std::deque<std::shared_ptr<Entry>>::iterator PickLocked(int number);   // under the mutex; end() when nothing may start
+		bool IsReservedWorker(int number) const;                              // under the mutex: never takes Background work
+		TaskInfo InfoLocked(const Entry& entry) const;                        // under the mutex: info with the stall mark set
 
 		mutable std::mutex mutex;
 		std::condition_variable wake;        // new job, resume, shutdown
