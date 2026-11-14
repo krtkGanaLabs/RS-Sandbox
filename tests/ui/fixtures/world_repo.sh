@@ -47,6 +47,10 @@ git init -q --bare -b master "$origin"
 mkdir -p "$work"; cd "$work"
 git init -q -b master
 git config user.name "Fixture"; git config user.email "fixture@example.com"
+# No line-ending conversion anywhere (a Windows git defaults to core.autocrlf=true, which makes the checkout CRLF and every file "uncommitted"):
+# the repository's own settings and info/attributes win over the user's global ones, and nothing is added to the history.
+git config core.autocrlf false; git config core.safecrlf false
+printf '* -text\n' > .git/info/attributes
 while read -r file; do
   [ -f "$source/$file" ] || continue
   mkdir -p "$(dirname "$file")"; cp "$source/$file" "$file"
@@ -186,8 +190,10 @@ for branch in story/2101-retrigger story/2102-valve-cmd story/2104-shortest-path
 git branch -q -D base-old
 
 cd "$folder"
-git clone -q "$origin" world-demo
+git -c core.autocrlf=false clone -q "$origin" world-demo
 cd world-demo
+git config core.autocrlf false; git config core.safecrlf false
+printf '* -text\n' > .git/info/attributes
 git config user.name "Alex Morgan"; git config user.email "alex.morgan@example.com"
 for branch in story/2102-valve-cmd story/2104-shortest-path feature/2105-timing-log bugfix/2103-empty story/2106-sensor-debounce feature/2107-config-reload bugfix/2108-log-rotation; do git branch -q "$branch" "origin/$branch"; done
 git switch -q -c story/2101-retrigger origin/story/2101-retrigger
