@@ -617,8 +617,8 @@ namespace redsquirrel
 			{
 				ruleName = ruleId;
 			}
-			// clang-tidy names are readable; others keep the number beside the name.
-			const bool showId = (toolId != "clang-tidy" && ruleName != ruleId);
+			// Every tool keeps its rule id beside the name, so a rule can still be searched for and looked up.
+			const bool showId = (ruleName != ruleId);
 			check.name = showId ? (ruleName + " (" + ruleId + ")") : ruleName;
 			check.category = toolId;
 			for (const AnalysisProvider* provider : providers)

@@ -305,7 +305,7 @@ TEST(AnalysisRunner, MergeShowsRulesByName)
 	MergeAnalysisIntoRun(run, outcome, {});
 	ASSERT_EQ(run.checkInfo.size(), 4u);
 	EXPECT_EQ(run.checkInfo[0].name, "Dereferencing NULL pointer (C6011)");
-	EXPECT_EQ(run.checkInfo[1].name, "Use after move");
+	EXPECT_EQ(run.checkInfo[1].name, "Use after move (bugprone-use-after-move)");
 	EXPECT_EQ(run.checkInfo[2].name, "nullPointer");
 	EXPECT_EQ(run.checkInfo[3].name, "C9999");
 }
