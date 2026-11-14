@@ -1,0 +1,50 @@
+# Windows test suite
+
+The Windows suite builds the app and the unit tests, then plays the click scripts of `tests/ui` against the real app. The manifest
+`tests/ui/suite.json` lists every script with its maker (which repository or world it needs), tier, time limit, whether it is
+frozen, and a one-line purpose. Nothing runs that is not in the manifest, and the unit tests fail when a script and the manifest differ.
+
+## Tiers
+
+A tier runs its own scripts and those of the tiers below it.
+
+| Tier | When | What |
+|---|---|---|
+| fast | on each merge batch | about six scripts covering Home, Code, PR, Git, Flows and GEAR; under 5 minutes in total |
+| merge | on each merge batch, after fast | the pages most merges touch: PR checks, branch update, flow editor, integration, focus pages, guidelines |
+| full | at integration points | every other script on the llama repository and the fixtures |
+| nightly | every night | everything, plus the world scripts (the demo world), the freeze probe `hangprobe`, and the scale runs |
+
+`python tools/queue/suite_requests.py <tier>` prints the queue request lines for a tier: first `buildtest`, then the unit tests
+`RedSquirrelTests` and `RedSquirrelGearRecorderTests`, then one `uitestset <maker> a,b,c limit=N` per maker, the world scripts as single
+`uitest` lines, and `hangprobe` with `work=hang` at nightly. (The request syntax is taken from the queue history; check it against the watcher.)
+
+## Guards
+
+* **Unit tests run first.** The queue builds and runs `RedSquirrelTests` before any script, so a drifted manifest fails before an app starts.
+* **Manifest and scripts agree.** Every `.rsui` is in `suite.json` and the other way round; every script loads; its `# maker:` header line matches
+  the manifest; frozen scripts are marked both in the manifest and in their header.
+* **Script rules** (checked by the unit test; a frozen script, whose steps may not change, can be excused per rule with `lint_allow`):
+  1. Before the first step that needs data, the script waits for readiness: `wait ready`, or an `expect state` on a `...ready...` key.
+  2. Every `scroll` has a `hover` within the 3 steps before it, or an explicit step count, so it never scrolls at an unknown place.
+  3. No `wait` is longer than 10 s. Wait for what the step needs instead.
+* **`wait ready [index]`.** The runner waits (up to 90 s, or the step timeout when longer) until the app reports `app_ready=yes` (window drawn,
+  startup repository list arrived) and `repo_open=yes`. With `index` it also waits for `index_ready=yes` (no index run active, the repository has an
+  index). Use `index` only for a repository that is already indexed; a fresh fixture repository would wait for an index nobody starts.
+  The keys are in the screen state (`ui_state`, `expect state`).
+
+## Failures that must be loud
+
+* A script with **no report** counts as FAIL, not as "nothing to compare". The same for a **missing test executable** ("exe not found").
+* A suite named in a result but not run is a FAIL.
+* **Flaky policy.** A test that fails and then passes on a rerun is reported as **FLAKY** with its name, never hidden and never counted as a clean pass.
+  The one known case is `SyncTest.ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved`; it is listed as FLAKY while it keeps doing this.
+* A script not run for a long time is not safe: the full tier exists so every script runs at least at each integration point.
+
+## Needs the PC (watcher side, not done in the repository)
+
+1. Run every suite named in a result, and treat "exe not found" and "no report" as FAIL with a non-zero exit code.
+2. A `world` maker that builds the demo world itself (`fixtures/world_repo.sh`, `world_ado`), so nobody swaps folders by hand.
+3. An `uitestsuite <tier>` action that reads `suite.json` and expands to the request lines above.
+4. Capture the app's stderr next to the report, so a crash before the first step is visible.
+5. Report FLAKY (fail, then pass on rerun) by test name in the result.
