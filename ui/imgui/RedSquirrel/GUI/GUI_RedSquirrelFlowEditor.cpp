@@ -1248,6 +1248,9 @@ namespace redsquirrel
 						: flow->ConnectData(hoveredDataNode, hoveredDataPort, dataDragNode, dataDragPort);
 					if (!problem.empty())
 						RefuseWire(problem);
+					else if (const std::string order = OrderBefore(*flow, dataDragOutput ? dataDragNode : hoveredDataNode,
+						dataDragOutput ? hoveredDataNode : dataDragNode); !order.empty())
+						Note(order);
 					editsPending |= problem.empty();
 				}
 				else if (hovered && onNothing && movedFar)
@@ -2088,6 +2091,8 @@ namespace redsquirrel
 					break;
 				}
 		}
+		else if (quickFrom.kind == 0)
+			problem = AppendBeforeEnd(*flow, added->id);   // a step added on its own joins the main path, so a run reaches it
 		if (!problem.empty())
 			Note("Not linked: " + problem);
 		quickFrom = {};
@@ -2259,7 +2264,13 @@ namespace redsquirrel
 		if (!problem.empty())
 			RefuseWire(problem);
 		else
+		{
+			// A value must exist before the step that reads it: the producer runs first.
+			const std::string order = OrderBefore(*flow, from, to);
+			if (!order.empty())
+				Note(order);
 			editsPending = true;
+		}
 		return problem;
 	}
 
