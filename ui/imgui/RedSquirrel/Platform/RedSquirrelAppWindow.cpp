@@ -1,7 +1,7 @@
 #include "RedSquirrelAppWindow.h"
 
 #include <algorithm>
-#include <thread>
+#include <memory>
 
 #include <GLFW/glfw3.h>
 #ifdef _WIN32
@@ -16,11 +16,18 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "RedSquirrelPng.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
 	RedSquirrelAppWindow::~RedSquirrelAppWindow()
 	{
+		// Click pictures still being written: cancel the ones not started, wait for the one in flight (a few seconds at most).
+		TaskHub& hub = TaskHub::Instance();
+		for (const TaskId id : pictureTasks)
+			hub.Cancel(id);
+		if (!pictureTasks.empty())
+			hub.WaitForIdle(5.0);
 		if (backendsReady)
 		{
 			ImGui_ImplOpenGL3_Shutdown();
@@ -125,7 +132,22 @@ namespace redsquirrel
 					WriteThumbnail(file.replace_extension(".thumb"), pictureWidth, pictureHeight, pixels);
 			};
 			if (captureInBackground)
-				std::thread(save, captureFile, partWidth, partHeight, std::move(part), captureThumbnail).detach();
+			{
+				// A tracked Background task (Activity lists it; closing the app cancels it), not a detached thread.
+				TaskHub& hub = TaskHub::Instance();
+				pictureTasks.erase(std::remove_if(pictureTasks.begin(), pictureTasks.end(), [&hub](TaskId id)
+					{ TaskInfo info; return (!hub.Find(id, info) || IsFinished(info.state)); }), pictureTasks.end());
+				auto pixels = std::make_shared<std::vector<unsigned char>>(std::move(part));
+				const std::filesystem::path file = captureFile;
+				const bool withThumbnail = captureThumbnail;
+				pictureTasks.push_back(hub.Submit("Save click picture " + file.filename().string(), TaskKind::Export,
+					[save, file, partWidth, partHeight, pixels, withThumbnail](TaskContext& context)
+					{
+						if (!context.Cancelled())
+							save(file, partWidth, partHeight, std::move(*pixels), withThumbnail);
+					},
+					SubmitOptions{ TaskLane::Background, std::string(), 0.0 }));
+			}
 			else
 				save(captureFile, partWidth, partHeight, std::move(part), captureThumbnail);
 			captureFile.clear();

@@ -2,8 +2,10 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "imgui.h"
+#include "RedSquirrelTaskHub.h"
 
 struct GLFWwindow;
 
@@ -39,7 +41,7 @@ namespace redsquirrel
 			captureThumbnail = true;
 		}
 
-		// The whole next frame as a PNG with its thumbnail, encoded and written on a worker thread so the UI never waits
+		// The whole next frame as a PNG with its thumbnail, encoded and written on a TaskHub Background task (tracked, cancelled on close) so the UI never waits
 		// for the disk (GEAR Record: one picture per click).
 		void CaptureNextFrameInBackground(const std::filesystem::path& file)
 		{
@@ -57,5 +59,6 @@ namespace redsquirrel
 		int captureCrop[4] = { 0, 0, 0, 0 };
 		bool captureThumbnail = false;
 		bool captureInBackground = false;
+		std::vector<TaskId> pictureTasks;   // click pictures being saved; UI thread only
 	};
 }
