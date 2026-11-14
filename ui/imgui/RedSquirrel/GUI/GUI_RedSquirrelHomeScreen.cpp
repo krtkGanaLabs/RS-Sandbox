@@ -231,11 +231,11 @@ namespace redsquirrel
 				rounding, 0, repository.current ? 2.0f : 1.0f);
 			const float room = cardWidth - pad * 2.0f;
 			float y = min.y + pad;
-			draw->AddText(ImVec2(min.x + pad, y), ToU32(theme.Get(Token::Text)),
+			DrawLoggedText(draw, ImVec2(min.x + pad, y), ToU32(theme.Get(Token::Text)),
 				Fit(std::string(repository.current ? ICON_FA_FOLDER_OPEN "  " : ICON_FA_FOLDER "  ") + repository.name, room).c_str());
 			y += line + theme.metrics.Scaled(6.0f);
 			const std::string second = !repository.branch.empty() ? std::string(ICON_FA_CODE_BRANCH "  ") + repository.branch : repository.detail;
-			draw->AddText(ImVec2(min.x + pad, y), ToU32(theme.Get(Token::TextSecondary)), Fit(second, room).c_str());
+			DrawLoggedText(draw, ImVec2(min.x + pad, y), ToU32(theme.Get(Token::TextSecondary)), Fit(second, room).c_str());
 			y += line + theme.metrics.Scaled(6.0f);
 			if (repository.indexing)
 			{
@@ -246,12 +246,12 @@ namespace redsquirrel
 				const float fraction = repository.progress >= 0.0f ? (std::min)(repository.progress, 1.0f) : 0.3f;
 				const float offset = repository.progress >= 0.0f ? 0.0f : std::fmod(static_cast<float>(ImGui::GetTime()) * 0.6f, 1.0f) * room * 0.7f;
 				draw->AddRectFilled(ImVec2(min.x + pad + offset, barY), ImVec2(min.x + pad + offset + room * fraction, barY + barHeight), ToU32(theme.Get(Token::Accent)), barHeight);
-				draw->AddText(ImVec2(min.x + pad, y - theme.metrics.Scaled(4.0f)), ToU32(theme.Get(Token::Accent)), Fit(std::string(icons::Running) + "  " + repository.indexState, room).c_str());
+				DrawLoggedText(draw, ImVec2(min.x + pad, y - theme.metrics.Scaled(4.0f)), ToU32(theme.Get(Token::Accent)), Fit(std::string(icons::Running) + "  " + repository.indexState, room).c_str());
 			}
 			else
 			{
 				const Token tone = repository.indexFailed ? Token::Error : repository.current ? Token::Success : Token::TextMuted;
-				draw->AddText(ImVec2(min.x + pad, y), ToU32(theme.Get(tone)), Fit(std::string(repository.indexFailed ? icons::Failed : icons::Ok) + "  " + repository.indexState, room).c_str());
+				DrawLoggedText(draw, ImVec2(min.x + pad, y), ToU32(theme.Get(tone)), Fit(std::string(repository.indexFailed ? icons::Failed : icons::Ok) + "  " + repository.indexState, room).c_str());
 			}
 		}
 	}
@@ -485,7 +485,7 @@ namespace redsquirrel
 		ImDrawList* draw = ImGui::GetWindowDrawList();
 		draw->AddCircleFilled(ImVec2(origin.x + badge * 0.5f, origin.y + badge * 0.5f), badge * 0.5f, ToU32(Mix(theme.Get(Token::Surface0), accent, 0.18f)));
 		const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_FOLDER_OPEN);
-		draw->AddText(ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(accent), ICON_FA_FOLDER_OPEN);
+		DrawLoggedText(draw, ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(accent), ICON_FA_FOLDER_OPEN);
 		ImGui::SetCursorScreenPos(ImVec2(origin.x + badge + theme.metrics.Space(3), origin.y - theme.metrics.Scaled(2.0f)));
 		ImGui::BeginGroup();
 		TitleText(theme, name.c_str());
