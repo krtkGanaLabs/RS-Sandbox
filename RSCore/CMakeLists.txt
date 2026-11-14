@@ -407,6 +407,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelMemoryTests.cpp
         Tests/RedSquirrelEvalTests.cpp
         Tests/RedSquirrelFixtureEvalTests.cpp
+        Tests/RedSquirrelWorldFactsTests.cpp
         Tests/RedSquirrelFunctionFlowTests.cpp
         Tests/RedSquirrelDescriberTests.cpp
         Tests/RedSquirrelFolderSummaryTests.cpp
@@ -437,7 +438,9 @@ if(TARGET GTest::gtest_main)
     endif()
     # Test repositories with known answers (Tests/Fixtures), read from the source tree.
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures"
-        REDSQUIRREL_WORLD_ADO="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_ado")
+        REDSQUIRREL_WORLD_ADO="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_ado"
+        REDSQUIRREL_WORLD_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_src"
+        REDSQUIRREL_WORLD_FACTS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/golden/world_facts.json")
     # docs/schema is written from the built-in schemas by a test, so the copies in the repository never drift.
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_DOCS_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../docs/schema")
     enable_testing()
