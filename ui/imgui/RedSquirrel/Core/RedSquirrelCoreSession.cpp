@@ -327,8 +327,20 @@ namespace redsquirrel
 		quickModel->Set(std::move(model));
 	}
 
+	void RedSquirrelCoreSession::ReopenAdo()
+	{
+		if (adoDataFolder.empty())
+			return;   // the session never got as far as opening Azure DevOps
+		adoSync.reset();          // its worker stops before the reader and the store go
+		adoReader->Set(nullptr);
+		adoStore.reset();
+		adoReplay = false;
+		OpenAdo(adoDataFolder);
+	}
+
 	void RedSquirrelCoreSession::OpenAdo(const std::filesystem::path& dataFolder)
 	{
+		adoDataFolder = dataFolder;
 		const ProcessResult remote = RunProcess("git", { "remote", "get-url", "origin" }, root, {}, std::chrono::seconds(5));
 		ado::AdoTarget target = remote.Succeeded() ? ado::TargetFromRemote(remote.output) : ado::AdoTarget{};
 		adoOnPrem = remote.Succeeded() && ado::IsOnPremRemote(remote.output);

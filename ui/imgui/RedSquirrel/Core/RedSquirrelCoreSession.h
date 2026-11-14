@@ -86,6 +86,8 @@ namespace redsquirrel
 		bool RefreshAdoOnce();
 		void ShowAdoSignIn();                     // the sign-in window, when the reader is signed out
 		void SignOutOfAdo();                      // clears the browser profile and forgets the copy
+		// Opens Azure DevOps again from the settings as they are now: for ado_* settings restored after the session opened. UI thread, like Ado().
+		void ReopenAdo();
 
 	private:
 		void OpenAdo(const std::filesystem::path& dataFolder);
@@ -118,6 +120,7 @@ namespace redsquirrel
 		std::unique_ptr<ado::AdoStore> adoStore;
 		std::shared_ptr<ado::AdoReaderHolder> adoReader = std::make_shared<ado::AdoReaderHolder>();
 		std::unique_ptr<ado::AdoSync> adoSync;   // after the store and the reader: it goes first
+		std::filesystem::path adoDataFolder;     // the data folder OpenAdo was given, for ReopenAdo
 		std::filesystem::path adoProfile;        // the reader's browser profile
 		std::string adoOrganisation;
 	};

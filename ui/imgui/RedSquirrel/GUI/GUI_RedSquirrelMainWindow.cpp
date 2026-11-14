@@ -91,6 +91,9 @@ namespace redsquirrel
 				RedSquirrelCapabilities::Load();
 				if (RedSquirrelCapabilities::Mode() != before)
 					bridge.ApplyModelMode();
+				const bool adoRestored = std::any_of(restored.begin(), restored.end(), [](const std::string& key) { return key.rfind("ado_", 0) == 0; });
+				if (adoRestored)
+					bridge.Session().ReopenAdo();   // the session opened before the settings came back: the replay folder, the mode and the team take effect now
 			}
 		}
 		if (now || time - userDataKeptAt >= 1.0)
