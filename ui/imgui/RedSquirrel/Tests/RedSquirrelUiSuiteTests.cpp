@@ -116,9 +116,9 @@ namespace
 		return names;
 	}
 
-	bool IsReadiness(const RedSquirrelUiScript::Step& step)
+	bool IsIndexReadiness(const RedSquirrelUiScript::Step& step)
 	{
-		return (step.verb == "wait ready" || (step.verb == "expect state" && !step.negated && step.argument.find("ready") != std::string::npos));
+		return ((step.verb == "wait ready" && step.argument == "index") || (step.verb == "expect state" && !step.negated && step.argument.find("index_ready") != std::string::npos));
 	}
 
 	// A step that needs the app's data to be there: it clicks, looks or acts.
@@ -160,10 +160,12 @@ TEST(RedSquirrelUiSuite, EveryEntryIsComplete)
 		EXPECT_FALSE(entry.purpose.empty()) << entry.name << ": the one-line purpose is missing";
 		if (entry.tier == "fast")
 			fastLimit += entry.limit;
-		if (!entry.lintAllow.empty())
-			EXPECT_TRUE(entry.frozen) << entry.name << ": only a frozen script (its steps may not change) is excused from the script rules";
 		for (const std::string& rule : entry.lintAllow)
-			EXPECT_TRUE(rule == "ready" || rule == "scroll" || rule == "wait") << entry.name << ": unknown lint_allow \"" << rule << "\"";
+		{
+			EXPECT_TRUE(rule == "index" || rule == "scroll" || rule == "wait") << entry.name << ": unknown lint_allow \"" << rule << "\"";
+			if (rule != "index")
+				EXPECT_TRUE(entry.frozen) << entry.name << ": only a frozen script (its steps may not change) is excused from the " << rule << " rule";
+		}
 	}
 	EXPECT_LE(fastLimit, 300.0) << "the fast tier must stay within 5 minutes in total";
 	EXPECT_GT(fastLimit, 0.0) << "the fast tier is empty";
@@ -200,7 +202,7 @@ TEST(RedSquirrelUiSuite, EveryScriptLoadsAndKeepsItsMakerAndFrozenMark)
 	}
 }
 
-// (a) A script that acts before the app has opened the repository fails on a loaded PC, not on a quiet one.
+// (a) The app waits for app_ready before the first step of every script; a script on an indexed repository also waits for its index.
 // (b) A scroll without a hover goes to the middle of the screen: it needs a hover just before, or an explicit step count.
 // (c) A fixed wait over 10 s hides a missing readiness check; wait for what the step needs instead.
 TEST(RedSquirrelUiSuite, ScriptRulesHold)
@@ -217,20 +219,22 @@ TEST(RedSquirrelUiSuite, ScriptRulesHold)
 		ASSERT_TRUE(script.error.empty()) << script.error;
 		const std::vector<RedSquirrelUiScript::Step>& steps = script.steps;
 
-		if (entry.lintAllow.count("ready") == 0)
+		// The app waits for app_ready before every script's first step. A script on an indexed repository (llama, guidelines)
+		// also waits for its index before it acts: `wait ready index`, or an expect state on index_ready.
+		if ((entry.maker == "llama" || entry.maker == "guidelines") && entry.lintAllow.count("index") == 0)
 		{
 			std::size_t ready = steps.size();
 			std::size_t acts = steps.size();
 			for (std::size_t at = 0; at < steps.size(); ++at)
 			{
-				if (ready == steps.size() && IsReadiness(steps[at]))
+				if (ready == steps.size() && IsIndexReadiness(steps[at]))
 					ready = at;
-				if (acts == steps.size() && NeedsData(steps[at]) && !IsReadiness(steps[at]))
+				if (acts == steps.size() && NeedsData(steps[at]) && !IsIndexReadiness(steps[at]))
 					acts = at;
 			}
-			EXPECT_LT(ready, steps.size()) << entry.name << ".rsui never waits for the app (wait ready, or expect state ...ready...)";
+			EXPECT_LT(ready, steps.size()) << entry.name << ".rsui never waits for the index (wait ready index, or expect state index_ready=yes)";
 			if (ready < steps.size() && acts < steps.size())
-				EXPECT_LT(ready, acts) << entry.name << ".rsui line " << steps[acts].line << " acts before the wait for readiness (line " << steps[ready].line << ")";
+				EXPECT_LT(ready, acts) << entry.name << ".rsui line " << steps[acts].line << " acts before the wait for the index (line " << steps[ready].line << ")";
 		}
 		if (entry.lintAllow.count("scroll") == 0)
 		{

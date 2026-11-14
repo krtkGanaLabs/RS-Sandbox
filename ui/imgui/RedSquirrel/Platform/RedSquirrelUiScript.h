@@ -22,6 +22,7 @@ namespace redsquirrel
 	//   expect text "is called by"     expect no text "Error"     expect window "Settings"
 	//   expect item "Draft PR description"     expect no item "##path"     expect clipboard "#1145"
 	//   screenshot ask-answer     place ask|atlas|pr|memory|home|flows     scene <tour scene>     dump
+	//   (every script first waits, up to 90 s, for app_ready=yes; step 1 fails with the state when it never comes)
 	//   wait ready [index]   waits (up to 90 s) until the app has drawn, listed its repositories and has one open; with `index`
 	//                        also until no index run is active and the repository has an index (ui_state app_ready, repo_open, index_ready)
 	//   timeout 8   (seconds a step waits for its label or text; 5 by default)
@@ -103,6 +104,7 @@ namespace redsquirrel
 		float targetY = 0.0f;
 		bool holdingHover = false;   // after a hover the mouse stays there until the next click or hover, so a tooltip stays open
 		bool finished = false;
+		bool appReadyChecked = false;   // the implicit wait for app_ready before the first step is over
 		std::string pendingShot;
 	};
 }

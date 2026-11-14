@@ -604,6 +604,27 @@ namespace redsquirrel
 			return (shotsFolder / name);
 		};
 
+		if (!appReadyChecked)
+		{
+			// Before the first step of every script: the window has drawn and the startup repository list has arrived. Up to 90 s;
+			// then step 1 fails with the state, and the script goes on.
+			std::string state = actions.uiState ? actions.uiState() : std::string();
+			state.erase(std::remove(state.begin(), state.end(), '"'), state.end());
+			std::replace(state.begin(), state.end(), ':', '=');
+			if (!actions.uiState || state.find("app_ready=yes") != std::string::npos)
+			{
+				appReadyChecked = true;
+				stepStarted = now;   // step 1 gets its own time
+			}
+			else if (now - stepStarted > 90.0)
+			{
+				appReadyChecked = true;
+				return (fail("the app was not ready after 90 s (app_ready=yes missing); state: " + state.substr(0, 300)));
+			}
+			else
+				return std::nullopt;
+		}
+
 		if (step.verb == "click" || step.verb == "hover")
 		{
 			if (phase == 0)

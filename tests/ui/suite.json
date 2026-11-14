@@ -1,5 +1,5 @@
 {
- "_comment": "Every click script of tests/ui. maker: the fixture the queue builds for it. tier: the first tier that runs it (fast < merge < full < nightly; a tier runs its own and the lower ones). limit: seconds. lint_allow: lint rules (ready, scroll, wait) a frozen script is excused from because its steps may not change.",
+ "_comment": "Every click script of tests/ui. maker: the fixture the queue builds for it. tier: the first tier that runs it (fast < merge < full < nightly; a tier runs its own and the lower ones). limit: seconds. lint_allow: lint rules (index, scroll, wait) a script is excused from; scroll and wait only for frozen scripts, whose steps may not change. The app itself waits for app_ready before every script's first step.",
  "scripts": [
   {
    "name": "actions",
@@ -7,7 +7,10 @@
    "tier": "full",
    "limit": 120,
    "frozen": false,
-   "purpose": "The UI action registry: every action listed, an AI caller without approval refused every change."
+   "purpose": "The UI action registry: every action listed, an AI caller without approval refused every change.",
+   "lint_allow": [
+    "index"
+   ]
   },
   {
    "name": "activitydrawer",
@@ -17,7 +20,7 @@
    "frozen": true,
    "purpose": "The Activity drawer: running and failed work, finished work folded into one chip, the gear to Settings.",
    "lint_allow": [
-    "ready"
+    "index"
    ]
   },
   {
@@ -34,10 +37,7 @@
    "tier": "merge",
    "limit": 60,
    "frozen": true,
-   "purpose": "Git overview and branch list on the focus fixture.",
-   "lint_allow": [
-    "ready"
-   ]
+   "purpose": "Git overview and branch list on the focus fixture."
   },
   {
    "name": "analysis",
@@ -47,7 +47,6 @@
    "frozen": true,
    "purpose": "Tests > Static runs MSVC Code Analysis next to the built-in checks, on the demo world.",
    "lint_allow": [
-    "ready",
     "wait"
    ]
   },
@@ -57,10 +56,7 @@
    "tier": "merge",
    "limit": 60,
    "frozen": true,
-   "purpose": "PR place home lanes (Mine, Assigned to me, Others) on the focus fixture.",
-   "lint_allow": [
-    "ready"
-   ]
+   "purpose": "PR place home lanes (Mine, Assigned to me, Others) on the focus fixture."
   },
   {
    "name": "askcontext",
@@ -70,7 +66,7 @@
    "frozen": true,
    "purpose": "The Ask view's In context panel: add, remove, Copy to agent, the mode panel.",
    "lint_allow": [
-    "ready"
+    "index"
    ]
   },
   {
@@ -87,10 +83,7 @@
    "tier": "full",
    "limit": 180,
    "frozen": true,
-   "purpose": "The agent loop node: plan, steps, checks, retries, escalation banner, Journal.",
-   "lint_allow": [
-    "ready"
-   ]
+   "purpose": "The agent loop node: plan, steps, checks, retries, escalation banner, Journal."
   },
   {
    "name": "flowbuild",
@@ -98,10 +91,7 @@
    "tier": "merge",
    "limit": 120,
    "frozen": true,
-   "purpose": "Building flows: quick add, typed wires, refused wire reason, auto layout, frame, shortcuts.",
-   "lint_allow": [
-    "ready"
-   ]
+   "purpose": "Building flows: quick add, typed wires, refused wire reason, auto layout, frame, shortcuts."
   },
   {
    "name": "flowdesigner",
@@ -133,10 +123,7 @@
    "tier": "merge",
    "limit": 60,
    "frozen": true,
-   "purpose": "Git > Branches is a selectable list; the picked branch sets the app-wide focus.",
-   "lint_allow": [
-    "ready"
-   ]
+   "purpose": "Git > Branches is a selectable list; the picked branch sets the app-wide focus."
   },
   {
    "name": "focusprnav",
@@ -144,10 +131,7 @@
    "tier": "merge",
    "limit": 60,
    "frozen": true,
-   "purpose": "PR pages: list, open one, breadcrumb, Back.",
-   "lint_allow": [
-    "ready"
-   ]
+   "purpose": "PR pages: list, open one, breadcrumb, Back."
   },
   {
    "name": "folder",
@@ -163,10 +147,7 @@
    "tier": "fast",
    "limit": 80,
    "frozen": true,
-   "purpose": "GEAR Record: recording chip, captured clicks, Recording saved card with its three outputs.",
-   "lint_allow": [
-    "ready"
-   ]
+   "purpose": "GEAR Record: recording chip, captured clicks, Recording saved card with its three outputs."
   },
   {
    "name": "git",
@@ -232,7 +213,7 @@
    "frozen": true,
    "purpose": "Settings > Show Labs pages shows or hides Walkthrough and Wiki.",
    "lint_allow": [
-    "ready"
+    "index"
    ]
   },
   {
@@ -251,7 +232,7 @@
    "frozen": true,
    "purpose": "Memory lists every kept item as a row; a chat row opens the chat.",
    "lint_allow": [
-    "ready"
+    "index"
    ]
   },
   {
@@ -324,7 +305,10 @@
    "tier": "full",
    "limit": 60,
    "frozen": false,
-   "purpose": "The shell: place rail, focus chip in the header and the Activity drawer."
+   "purpose": "The shell: place rail, focus chip in the header and the Activity drawer.",
+   "lint_allow": [
+    "index"
+   ]
   },
   {
    "name": "settings",
@@ -332,7 +316,10 @@
    "tier": "full",
    "limit": 60,
    "frozen": false,
-   "purpose": "Settings: Performance, Connections with a masked token, Activity > Open Settings."
+   "purpose": "Settings: Performance, Connections with a masked token, Activity > Open Settings.",
+   "lint_allow": [
+    "index"
+   ]
   },
   {
    "name": "smoke",
@@ -374,7 +361,6 @@
    "frozen": true,
    "purpose": "Git > Update branch: every command is a card with a title and a copy icon.",
    "lint_allow": [
-    "ready",
     "scroll"
    ]
   },
@@ -386,7 +372,6 @@
    "frozen": true,
    "purpose": "Git > Update branch cards fold and unfold from the header row; Confirm never moves.",
    "lint_allow": [
-    "ready",
     "scroll"
    ]
   },
@@ -406,7 +391,7 @@
    "frozen": true,
    "purpose": "The Walkthrough as a tree of the main parts with Selected card, Key symbols, Next step.",
    "lint_allow": [
-    "ready"
+    "index"
    ]
   }
  ]

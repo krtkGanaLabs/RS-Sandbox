@@ -25,9 +25,12 @@ A tier runs its own scripts and those of the tiers below it.
 * **Manifest and scripts agree.** Every `.rsui` is in `suite.json` and the other way round; every script loads; its `# maker:` header line matches
   the manifest; frozen scripts are marked both in the manifest and in their header.
 * **Script rules** (checked by the unit test; a frozen script, whose steps may not change, can be excused per rule with `lint_allow`):
-  1. Before the first step that needs data, the script waits for readiness: `wait ready`, or an `expect state` on a `...ready...` key.
+  1. A script on an indexed repository (llama, guidelines) waits for its index before the first step that needs data: `wait ready index`, or an
+     `expect state` on `index_ready`. (Readiness of the app itself is implicit, see below.)
   2. Every `scroll` has a `hover` within the 3 steps before it, or an explicit step count, so it never scrolls at an unknown place.
   3. No `wait` is longer than 10 s. Wait for what the step needs instead.
+* **Implicit wait.** Before the first step of every script, frozen ones included, the runner waits up to 90 s for `app_ready=yes`. If it never comes,
+  step 1 fails with the screen state and the script goes on, so a slow start is reported as one clear failure.
 * **`wait ready [index]`.** The runner waits (up to 90 s, or the step timeout when longer) until the app reports `app_ready=yes` (window drawn,
   startup repository list arrived) and `repo_open=yes`. With `index` it also waits for `index_ready=yes` (no index run active, the repository has an
   index). Use `index` only for a repository that is already indexed; a fresh fixture repository would wait for an index nobody starts.
