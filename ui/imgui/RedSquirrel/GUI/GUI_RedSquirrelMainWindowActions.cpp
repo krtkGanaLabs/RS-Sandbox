@@ -525,13 +525,14 @@ namespace redsquirrel
 			{ "git.update.continue", "Confirm continue", "Commit what is resolved and pick the rest.", "continue", UiActionClass::Approve, nullptr },
 			{ "git.update.abort", "Confirm abort", "Abort: the original branch back at its commit, the new branch deleted, the backup kept.", "abort", UiActionClass::Approve, nullptr },
 			{ "git.update.verify", "Run verify", "Check the replayed branch: clean, and the difference to the main branch only in your files.", "verify", UiActionClass::Navigate, nullptr },
+			{ "git.update.card_toggle", "Fold or unfold a card", "Fold or unfold one step's card: index=<step number from 0>. A click on its header row does the same.", "toggle", UiActionClass::Navigate, "index" },
 			{ "git.update.copy_steps", "Copy the steps", "Copy the replay's steps as Markdown; setup=yes adds this repository's setup.", "copy_steps", UiActionClass::Read, "setup" },
 		};
 		for (const ReplayAction& action : replayActions)
 		{
 			std::vector<UiActionArgument> arguments;
 			if (action.argumentName != nullptr)
-				arguments.push_back(argument(action.argumentName, "text", std::string(action.operation) == "skip" || std::string(action.operation) == "resolve"));
+				arguments.push_back(argument(action.argumentName, "text", std::string(action.operation) == "skip" || std::string(action.operation) == "resolve" || std::string(action.operation) == "toggle"));
 			const std::string operation = action.operation;
 			const std::string argumentName = action.argumentName != nullptr ? action.argumentName : "";
 			hub.Register({ action.id, action.title, action.summary, arguments, action.kind, replayShown,

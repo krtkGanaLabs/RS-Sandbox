@@ -99,6 +99,9 @@ namespace redsquirrel
 		StepState StateOf(const View& view, ReplayStep step) const;
 		void DrawStep(const RedSquirrelTheme& theme, const View& view, ReplayStep step);
 		void DrawStepBody(const RedSquirrelTheme& theme, const View& view, ReplayStep step);
+		// The fixed-height row on top of a step's card: chevron, kind icon, one-line preview, Confirm and Copy. True when the row (outside the buttons) was clicked.
+		bool DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command);
+		std::string ShownCommand(const View& view, ReplayStep step) const;   // what the card shows: what ran, or what will
 		void DrawCommandBlock(const RedSquirrelTheme& theme, const char* id, const std::string& commands, const std::string& output);
 		void DrawCommits(const RedSquirrelTheme& theme, const View& view);
 		void DrawConflicts(const RedSquirrelTheme& theme, const View& view);
@@ -122,6 +125,8 @@ namespace redsquirrel
 		std::map<std::filesystem::path, std::shared_ptr<Shared>> sharedByRoot;
 		std::uint64_t scrolledAt = 0;   // the view's revision the page last scrolled for; after each step it shows the one that waits
 		int scrollFrames = 0;           // frames left to check that the waiting step's end is in view (cards settle their size)
+		std::map<int, bool> foldByPerson;   // step index -> the person's own fold choice; absent: the default (open when it needs action)
+		std::map<int, bool> shownOpen;      // step index -> whether its body was drawn this frame
 		int currentStep = -1;   // this frame's first step that waits, runs or has a problem
 		std::string notice;     // copy and save
 		std::vector<std::pair<std::string, std::string>> pending;

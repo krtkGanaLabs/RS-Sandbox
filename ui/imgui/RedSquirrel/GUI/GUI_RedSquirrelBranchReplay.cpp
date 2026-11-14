@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cctype>
 #include <iterator>
 #include <string>
@@ -85,6 +86,8 @@ namespace redsquirrel
 		namesFor.clear();
 		confirmAbort = false;
 		notice.clear();
+		foldByPerson.clear();
+		shownOpen.clear();
 	}
 
 	GUI_RedSquirrelBranchReplay::View GUI_RedSquirrelBranchReplay::Snapshot() const
@@ -357,6 +360,13 @@ namespace redsquirrel
 				view.outcomeOk = true;
 			});
 		}
+		else if (operation == "toggle")
+		{
+			// A card's fold, by step index (the same as a click on its header row).
+			const int index = std::atoi(argument.c_str());
+			const auto shown = shownOpen.find(index);
+			foldByPerson[index] = (shown == shownOpen.end() ? true : !shown->second);
+		}
 		else if (operation == "copy_steps" || operation == "copy_steps_setup")
 		{
 			ImGui::SetClipboardText(StepsMarkdown(operation == "copy_steps_setup").c_str());
@@ -602,6 +612,7 @@ namespace redsquirrel
 					ImGui::SetTooltip("Copy this command");
 				ImGui::SetCursorScreenPos(after);
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+				TextDisabledWrapped("%s", info.effect.c_str());
 				ImGui::PopID();
 			}
 		}
@@ -916,8 +927,7 @@ namespace redsquirrel
 		}
 		const bool waiting = state == StepState::Waiting || state == StepState::Problem;
 		// The command: what ran, or before it ran what will.
-		const std::string ran = found != view.results.end() ? found->second.CommandText() : std::string();
-		const std::string shown = ran.empty() || (waiting && step != ReplayStep::Check && step != ReplayStep::Pick) ? Preview(view, step) : ran;
+		const std::string shown = ShownCommand(view, step);
 		const std::string id = std::string("##command") + ReplayStepName(step);
 		DrawCommandBlock(theme, id.c_str(), shown, found != view.results.end() ? found->second.OutputText() : std::string());
 		if (!waiting || busy)
@@ -930,19 +940,11 @@ namespace redsquirrel
 				Do("refresh", std::string());
 			break;
 		case ReplayStep::Fetch:
-			if (ImGui::Button("Confirm fetch"))
-				Do("fetch", std::string());
-			break;
+			break;   // Confirm fetch is in the card's header row
 		case ReplayStep::Backup:
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(320.0f));
 			ImGui::InputText("Backup branch", backupName, sizeof(backupName));
-			if (ImGui::Button("Confirm backup"))
-			{
-				// The suggested name may be taken by an earlier backup today: then the engine numbers it (-2, -3 ...).
-				const std::string suggested = BranchReplay::BackupNameFor(view.setup, view.state.Active() ? view.state.originalBranch : branchShown);
-				Do("backup", backupName == suggested ? std::string() : std::string(backupName));
-			}
-			break;
+			break;   // Confirm backup is in the card's header row
 		case ReplayStep::List:
 		{
 			DrawCommits(theme, view);
@@ -957,9 +959,7 @@ namespace redsquirrel
 				static_cast<int>(choice.size()) - skipped, static_cast<int>(choice.size()));
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(320.0f));
 			ImGui::InputText("New branch", newBranchName, sizeof(newBranchName));
-			if (ImGui::Button("Confirm new branch"))
-				Do("start", newBranchName);
-			break;
+			break;   // Confirm new branch is in the card's header row
 		}
 		case ReplayStep::Start:
 			break;
@@ -968,20 +968,14 @@ namespace redsquirrel
 			{
 				DrawConflicts(theme, view);
 				ImGui::Spacing();
-				if (ImGui::Button("Confirm continue"))
-					Do("continue", std::string());
-				ImGui::SameLine();
-				TextDisabledWrapped("Commits what is resolved and picks the rest.");
+				TextDisabledWrapped("Confirm continue (in the header row) commits what is resolved and picks the rest.");
 			}
 			else
 			{
 				const ReplayState& replay = view.state;
 				TextDisabledWrapped("%d of %d picked.", static_cast<int>(replay.picked), static_cast<int>(replay.picks.size()));
 				if (ImGui::Button("Confirm pick next group"))
-					Do("pick", std::string());
-				ImGui::SameLine();
-				if (ImGui::Button("Confirm pick all"))
-					Do("pick_all", std::string());
+					Do("pick", std::string());   // Confirm pick all is in the card's header row
 			}
 			break;
 		case ReplayStep::Verify:
@@ -998,6 +992,114 @@ namespace redsquirrel
 		}
 		if (view.state.Active() && Index(step) == currentStep && step != ReplayStep::Push)
 			DrawAbort(theme, view);
+	}
+
+	std::string GUI_RedSquirrelBranchReplay::ShownCommand(const View& view, ReplayStep step) const
+	{
+		const StepState state = StateOf(view, step);
+		const auto found = view.results.find(Index(step));
+		const bool waiting = state == StepState::Waiting || state == StepState::Problem;
+		const std::string ran = found != view.results.end() ? found->second.CommandText() : std::string();
+		return ((ran.empty() || (waiting && step != ReplayStep::Check && step != ReplayStep::Pick)) ? Preview(view, step) : ran);
+	}
+
+	bool GUI_RedSquirrelBranchReplay::DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command)
+	{
+		const StepState state = StateOf(view, step);
+		const bool canConfirm = (state == StepState::Waiting || state == StepState::Problem) && view.busy.empty();
+		// The one write this step asks for, if any: its label, the operation and the argument.
+		const char* confirmLabel = nullptr;
+		const char* confirmOperation = "";
+		std::string confirmArgument;
+		if (canConfirm)
+		{
+			switch (step)
+			{
+			case ReplayStep::Fetch:
+				confirmLabel = "Confirm fetch";
+				confirmOperation = "fetch";
+				break;
+			case ReplayStep::Backup:
+			{
+				confirmLabel = "Confirm backup";
+				confirmOperation = "backup";
+				// The suggested name may be taken by an earlier backup today: then the engine numbers it (-2, -3 ...).
+				const std::string suggested = BranchReplay::BackupNameFor(view.setup, view.state.Active() ? view.state.originalBranch : branchShown);
+				confirmArgument = (backupName == suggested ? std::string() : std::string(backupName));
+				break;
+			}
+			case ReplayStep::List:
+				if (!choice.empty())
+				{
+					confirmLabel = "Confirm new branch";
+					confirmOperation = "start";
+					confirmArgument = newBranchName;
+				}
+				break;
+			case ReplayStep::Pick:
+				confirmLabel = view.pickInProgress ? "Confirm continue" : "Confirm pick all";
+				confirmOperation = view.pickInProgress ? "continue" : "pick_all";
+				break;
+			default:
+				break;
+			}
+		}
+		const float pad = theme.metrics.Scaled(8.0f);
+		const float rowHeight = ImGui::GetFrameHeight() + theme.metrics.Scaled(6.0f);
+		const float width = ImGui::GetContentRegionAvail().x;
+		const ImVec2 start = ImGui::GetCursorScreenPos();
+		// The whole row is one invisible item; the buttons are drawn over it and take their own clicks.
+		ImGui::SetNextItemAllowOverlap();
+		const bool clicked = ImGui::InvisibleButton("##cardToggle", ImVec2(width, rowHeight));
+		const bool hovered = ImGui::IsItemHovered();
+		ImDrawList* list = ImGui::GetWindowDrawList();
+		if (hovered)
+			list->AddRectFilled(start, ImVec2(start.x + width, start.y + rowHeight), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
+		if (hovered && !command.empty())
+			ImGui::SetTooltip("%s", command.c_str());
+		const float textY = start.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
+		float left = start.x + pad;
+		list->AddText(ImVec2(left, textY), ToU32(theme.Get(Token::TextMuted)), open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT);
+		left += theme.metrics.Scaled(22.0f);
+		const std::string firstLine = command.substr(0, command.find('\n'));
+		// Right side, from the edge: Copy, then Confirm.
+		const float copyWidth = theme.metrics.Scaled(36.0f);
+		float right = start.x + width - pad;
+		const float buttonY = start.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f;
+		if (!command.empty())
+		{
+			right -= copyWidth;
+			ImGui::SetCursorScreenPos(ImVec2(right, buttonY));
+			if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
+			{
+				ImGui::SetClipboardText(command.c_str());
+				notice = "Copied the command.";
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Copy this command");
+			right -= theme.metrics.Scaled(6.0f);
+		}
+		if (confirmLabel != nullptr)
+		{
+			right -= ImGui::CalcTextSize(confirmLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+			ImGui::SetCursorScreenPos(ImVec2(right, buttonY));
+			if (ImGui::Button(confirmLabel))
+				Do(confirmOperation, confirmArgument);
+			right -= theme.metrics.Scaled(8.0f);
+		}
+		// The muted one-line preview takes what is left between the icon and the buttons.
+		if (!firstLine.empty() && right > left + theme.metrics.Scaled(40.0f))
+		{
+			if (codeFont != nullptr)
+				ImGui::PushFont(codeFont);
+			const std::string fitted = FitToWidth(firstLine, right - left);
+			list->AddText(ImVec2(left, textY), ToU32(theme.Get(Token::TextMuted)), fitted.c_str());
+			if (codeFont != nullptr)
+				ImGui::PopFont();
+		}
+		ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + rowHeight));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+		return clicked;
 	}
 
 	void GUI_RedSquirrelBranchReplay::DrawStep(const RedSquirrelTheme& theme, const View& view, ReplayStep step)
@@ -1037,8 +1139,16 @@ namespace redsquirrel
 		const char* stepIcon = state == StepState::Problem ? icons::Warning : stepIcons[Index(step)];
 		if (BeginSectionCard(theme, "##replayStep", title.c_str(), chips, stepIcon))
 		{
+			// Folded by default, except the step that needs action now and any step with a problem; the person's click overrides.
+			const auto chosen = foldByPerson.find(Index(step));
+			const bool open = chosen != foldByPerson.end() ? chosen->second : (Index(step) == currentStep || state == StepState::Problem);
+			shownOpen[Index(step)] = open;
+			if (DrawCardHeader(theme, view, step, open, ShownCommand(view, step)))
+				foldByPerson[Index(step)] = !open;
 			// A pending step only names itself; the open ones show their command, output and what to do.
-			if (state != StepState::Pending)
+			if (!open)
+				ImGui::Dummy(ImVec2(0.0f, 1.0f));
+			else if (state != StepState::Pending)
 				DrawStepBody(theme, view, step);
 			else if (step != ReplayStep::Push)
 				DrawCommandBlock(theme, ReplayStepName(step), Preview(view, step), std::string());

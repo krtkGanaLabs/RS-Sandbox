@@ -12,18 +12,19 @@ expect text "Check the repository"
 expect text "Setup"
 screenshot "01-update"
 
-# The steps that have not run yet name themselves and show their command as a card: title, the line, a copy icon.
+# Every step is a card with a header row (title, a one-line preview of its command, Confirm / Copy at the right); the
+# step that waits is unfolded and shows its command block: title, the line, a copy icon.
 expect text "Fetch the server"
 # The card titles ("Fetch from the remote", "Create a backup branch") are drawn into the card, not as text widgets: a script
 # reads the cards by their copy icons.
 expect item "##copyCommand"
 screenshot "02-cards"
 
-# The copy icon puts that one command on the clipboard (after the cards have settled: the first read of the repository still moves them).
+# The copy icon in a header row puts that card's command on the clipboard (after the cards have settled: the first read of the repository still moves them).
 wait 3
 click "##copyCommand"
 expect clipboard "git"
-# The notice is in the Setup card at the top of the page.
+# The notice (the app's own text, "Copied the command.") is in the Setup card at the top of the page.
 scroll up
 scroll up
 wait 1
