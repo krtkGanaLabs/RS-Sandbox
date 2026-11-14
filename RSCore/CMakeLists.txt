@@ -424,7 +424,15 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelCodeRuleKindsTests.cpp
         Tests/RedSquirrelPrCheckTests.cpp
         Tests/RedSquirrelGuidelinesTests.cpp
+        Tests/RedSquirrelFailurePathTests.cpp
     )
+    # The diff view model is plain C++ in the UI tree; the failure-path tests exercise it here when the UI sources are present.
+    set(REDSQUIRREL_DIFF_MODEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ui/imgui/RedSquirrel/Chat")
+    if(EXISTS "${REDSQUIRREL_DIFF_MODEL_DIR}/RedSquirrelDiffModel.cpp")
+        target_sources(RSCoreTests PRIVATE "${REDSQUIRREL_DIFF_MODEL_DIR}/RedSquirrelDiffModel.cpp")
+        target_include_directories(RSCoreTests PRIVATE "${REDSQUIRREL_DIFF_MODEL_DIR}")
+        target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FAILURE_DIFF_MODEL=1)
+    endif()
     target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
     if(NOT REDSQUIRREL_DEMO_DATA)
         # These tests read the recorded demo; without it they are left out.
