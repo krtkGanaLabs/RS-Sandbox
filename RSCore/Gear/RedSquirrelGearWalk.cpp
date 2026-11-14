@@ -277,6 +277,17 @@ namespace redsquirrel
 			for (const WalkEvent& step : steps)
 				out << ++number << ". " << WalkStepTitle(step) << "\n";
 		}
+		// What a reader needs first: the steps, then the version and the log, then the detail.
+		if (!context.appVersion.empty())
+			out << "\n## App version\n\n" << context.appVersion << "\n";
+		if (context.lastLogLines)
+		{
+			out << "\n## Last log lines\n\n";
+			if (context.lastLogLines->empty())
+				out << "The log has no lines yet.\n";
+			for (const std::string& line : *context.lastLogLines)
+				out << "    " << line << "\n";
+		}
 		bool any = false;
 		for (std::size_t index = 0; index < events.size(); ++index)
 		{
@@ -305,20 +316,10 @@ namespace redsquirrel
 		out << "\n## Timeline\n\n| Time | Step | What |\n|---|---|---|\n";
 		for (const WalkEvent& event : events)
 		{
-			if (event.kind == "start" || event.kind == "stop" || event.kind == "shot")
-				continue;
+			if (event.kind == "start" || event.kind == "stop" || event.kind == "shot" || (event.kind == "log" && !IsError(event)))
+				continue;   // info log lines stay in the log; warnings and errors show
 			out << "| " << Clock(event.ms) << " | " << (event.step > 0 ? std::to_string(event.step) : "") << " | " << Describe(event)
 				<< (event.shot.empty() ? "" : " ([shot](" + event.shot + "))") << " |\n";
-		}
-		if (!context.appVersion.empty())
-			out << "\n## App version\n\n" << context.appVersion << "\n";
-		if (context.lastLogLines)
-		{
-			out << "\n## Last log lines\n\n";
-			if (context.lastLogLines->empty())
-				out << "The log has no lines yet.\n";
-			for (const std::string& line : *context.lastLogLines)
-				out << "    " << line << "\n";
 		}
 		return out.str();
 	}
