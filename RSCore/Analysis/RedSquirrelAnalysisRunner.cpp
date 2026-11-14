@@ -14,6 +14,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "RedSquirrelAnalysisRuleNames.h"
 #include "RedSquirrelHash.h"
 
 namespace redsquirrel
@@ -28,7 +29,7 @@ namespace redsquirrel
 			Json list = Json::array();
 			for (const SarifFinding& finding : findings)
 			{
-				list.push_back({ { "tool", finding.tool }, { "version", finding.toolVersion }, { "rule", finding.ruleId },
+				list.push_back({ { "tool", finding.tool }, { "version", finding.toolVersion }, { "rule", finding.ruleId }, { "ruleName", finding.ruleName },
 					{ "level", finding.level }, { "message", finding.message }, { "path", finding.path }, { "line", finding.line },
 					{ "column", finding.column }, { "endLine", finding.endLine }, { "helpUri", finding.helpUri },
 					{ "fix", finding.fix }, { "suppressed", finding.suppressed } });
@@ -52,6 +53,7 @@ namespace redsquirrel
 					finding.tool = item.value("tool", std::string());
 					finding.toolVersion = item.value("version", std::string());
 					finding.ruleId = item.value("rule", std::string());
+					finding.ruleName = item.value("ruleName", std::string());
 					finding.level = item.value("level", std::string());
 					finding.message = item.value("message", std::string());
 					finding.path = item.value("path", std::string());
@@ -126,6 +128,18 @@ namespace redsquirrel
 			return std::any_of(ranges.begin(), ranges.end(), [line](const std::pair<int, int>& range) { return (line >= range.first && line <= range.second); });
 		}
 
+		// check id -> the SARIF rule name, for the findings that carry one.
+		void CollectRuleNames(const std::vector<SarifFinding>& findings, const std::string& checkPrefix, std::map<std::string, std::string>& names)
+		{
+			for (const SarifFinding& finding : findings)
+			{
+				if (!finding.ruleName.empty())
+				{
+					names.emplace(checkPrefix + finding.ruleId, finding.ruleName);
+				}
+			}
+		}
+
 		// One provider on one file.
 		struct Unit
 		{
@@ -135,6 +149,7 @@ namespace redsquirrel
 			std::string key;
 			fs::path scratch;
 			std::vector<StaticFinding> findings;
+			std::map<std::string, std::string> ruleNames;
 			bool cached = false;
 			bool failed = false;
 			bool skipped = false;
@@ -401,6 +416,7 @@ namespace redsquirrel
 						unit.skipWhy = "could not be compiled with these flags: " + error;
 					}
 					unit.findings = ToStaticFindings(kept, provider.Id() + ":");
+					CollectRuleNames(kept, provider.Id() + ":", unit.ruleNames);
 					// Filtering happens below with the others.
 					reportDone();
 					continue;
@@ -473,6 +489,7 @@ namespace redsquirrel
 							unit.skipWhy = "could not be compiled with these flags: " + error;
 						}
 						unit.findings = ToStaticFindings(kept, provider.Id() + ":");
+					CollectRuleNames(kept, provider.Id() + ":", unit.ruleNames);
 					}
 				}
 				catch (const std::exception&)
@@ -531,6 +548,7 @@ namespace redsquirrel
 				continue;
 			}
 			++summary.files;
+			outcome.ruleNames.insert(unit.ruleNames.begin(), unit.ruleNames.end());
 			if (unit.cached)
 			{
 				++summary.cached;
@@ -592,7 +610,16 @@ namespace redsquirrel
 			const std::string toolId = (colon == std::string::npos) ? std::string() : finding.check.substr(0, colon);
 			StaticCheck check;
 			check.id = finding.check;
-			check.name = (colon == std::string::npos) ? finding.check : finding.check.substr(colon + 1);
+			const std::string ruleId = (colon == std::string::npos) ? finding.check : finding.check.substr(colon + 1);
+			const auto sarifName = outcome.ruleNames.find(finding.check);
+			std::string ruleName = (sarifName != outcome.ruleNames.end()) ? sarifName->second : AnalysisRuleName(toolId, ruleId);
+			if (ruleName.empty())
+			{
+				ruleName = ruleId;
+			}
+			// clang-tidy names are readable; others keep the number beside the name.
+			const bool showId = (toolId != "clang-tidy" && ruleName != ruleId);
+			check.name = showId ? (ruleName + " (" + ruleId + ")") : ruleName;
 			check.category = toolId;
 			for (const AnalysisProvider* provider : providers)
 			{

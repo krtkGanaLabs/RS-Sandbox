@@ -319,6 +319,12 @@ namespace redsquirrel
 			if (rule != nullptr)
 			{
 				finding.helpUri = StringOf(*rule, "helpUri");
+				const Json* shortDescription = ObjectAt(*rule, "shortDescription");
+				finding.ruleName = (shortDescription != nullptr) ? StringOf(*shortDescription, "text") : std::string();
+				if (finding.ruleName.empty())
+				{
+					finding.ruleName = StringOf(*rule, "name");
+				}
 			}
 
 			std::string path = UriToPath(uri);

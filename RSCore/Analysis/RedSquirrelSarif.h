@@ -12,6 +12,7 @@ namespace redsquirrel
 		std::string tool;
 		std::string toolVersion;
 		std::string ruleId;
+		std::string ruleName;    // the rule's shortDescription.text, else its name, else empty
 		std::string level;       // error|warning|note
 		std::string message;
 		std::string path;        // relative to the root with '/', or absolute with '/' when outside it

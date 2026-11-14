@@ -293,3 +293,19 @@ TEST_F(AnalysisRunnerTest, ACompileErrorFailsTheFileAndCompilerWarningsAreLeftOu
 	for (const StaticFinding& finding : outcome.findings)
 		EXPECT_EQ(finding.check, "fake:C6011");
 }
+
+TEST(AnalysisRunner, MergeShowsRulesByName)
+{
+	AnalysisOutcome outcome;
+	outcome.findings.emplace_back("msvc:C6011", "a.cpp", 1, 1, std::string(), "m", "warning");
+	outcome.findings.emplace_back("clang-tidy:bugprone-use-after-move", "a.cpp", 2, 2, std::string(), "m", "warning");
+	outcome.findings.emplace_back("cppcheck:nullPointer", "a.cpp", 3, 3, std::string(), "m", "warning");
+	outcome.findings.emplace_back("msvc:C9999", "a.cpp", 4, 4, std::string(), "m", "warning");
+	StaticRun run;
+	MergeAnalysisIntoRun(run, outcome, {});
+	ASSERT_EQ(run.checkInfo.size(), 4u);
+	EXPECT_EQ(run.checkInfo[0].name, "Dereferencing NULL pointer (C6011)");
+	EXPECT_EQ(run.checkInfo[1].name, "Use after move");
+	EXPECT_EQ(run.checkInfo[2].name, "nullPointer");
+	EXPECT_EQ(run.checkInfo[3].name, "C9999");
+}

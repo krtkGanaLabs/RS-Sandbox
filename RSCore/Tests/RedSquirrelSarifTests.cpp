@@ -244,3 +244,26 @@ TEST(SarifReader, MsvcFileByArtifactIndex)
 	EXPECT_EQ(read.findings[0].path, "analysis-seed/SeededNullRead.cpp");
 	EXPECT_EQ(read.findings[0].line, 8);
 }
+
+TEST(SarifReader, RuleNameComesFromShortDescriptionThenName)
+{
+	const char* const text = R"({
+  "version": "2.1.0",
+  "runs": [{
+    "tool": { "driver": { "name": "x", "rules": [
+      { "id": "A1", "shortDescription": { "text": "Short title" }, "name": "ignored" },
+      { "id": "A2", "name": "OnlyName" },
+      { "id": "A3" } ] } },
+    "results": [
+      { "ruleId": "A1", "message": { "text": "m" }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "file:///r/a.cpp" }, "region": { "startLine": 1 } } }] },
+      { "ruleId": "A2", "message": { "text": "m" }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "file:///r/a.cpp" }, "region": { "startLine": 2 } } }] },
+      { "ruleId": "A3", "message": { "text": "m" }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "file:///r/a.cpp" }, "region": { "startLine": 3 } } }] }
+    ]
+  }]
+})";
+	const SarifReadResult result = ReadSarif(text, "/r");
+	ASSERT_EQ(result.findings.size(), 3u);
+	EXPECT_EQ(result.findings[0].ruleName, "Short title");
+	EXPECT_EQ(result.findings[1].ruleName, "OnlyName");
+	EXPECT_EQ(result.findings[2].ruleName, "");
+}

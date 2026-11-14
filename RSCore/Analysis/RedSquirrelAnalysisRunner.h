@@ -63,6 +63,7 @@ namespace redsquirrel
 	struct AnalysisOutcome
 	{
 		std::vector<StaticFinding> findings;
+		std::map<std::string, std::string> ruleNames;   // check id -> name from the SARIF rules
 		std::vector<AnalysisToolSummary> tools;
 		bool cancelled = false;
 		double seconds = 0.0;

@@ -148,6 +148,7 @@ add_library(RSCore STATIC
     Analysis/RedSquirrelCompileDb.cpp
     Analysis/RedSquirrelToolFinder.cpp
     Analysis/RedSquirrelAnalysisProviders.cpp
+    Analysis/RedSquirrelAnalysisRuleNames.cpp
     Analysis/RedSquirrelAnalysisRunner.cpp
     Analysis/RedSquirrelAnalysisSetup.cpp
     Analysis/RedSquirrelAnalysisSuppressions.cpp
@@ -375,6 +376,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelCompileDbTests.cpp
         Tests/RedSquirrelToolFinderTests.cpp
         Tests/RedSquirrelAnalysisProvidersTests.cpp
+        Tests/RedSquirrelAnalysisRuleNamesTests.cpp
         Tests/RedSquirrelAnalysisRunnerTests.cpp
         Tests/RedSquirrelAnalysisSetupTests.cpp
         Tests/RedSquirrelAnalysisSuppressionsTests.cpp
