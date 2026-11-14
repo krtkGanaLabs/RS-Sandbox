@@ -147,12 +147,12 @@ TEST(FlowSpec, PortLookupAndSettings)
 
 TEST(FlowSpec, CategoriesInPaletteOrder)
 {
-	const std::vector<std::string> expected = { "Flow", "Logic", "Loop", "AI", "Agent", "Tools", "Human", "Tests", "APACE", "PR", "ADO" };
+	const std::vector<std::string> expected = { "Flow", "Logic", "Loop", "Data", "AI", "Agent", "Tools", "Human", "Tests", "APACE", "PR", "ADO", "Code", "Files", "Git" };
 	EXPECT_EQ(BuiltInNodeSpecs().Categories(), expected);
 	const std::vector<const NodeSpec*> all = BuiltInNodeSpecs().All();
 	ASSERT_FALSE(all.empty());
 	EXPECT_EQ(all.front()->category, "Flow");
-	EXPECT_EQ(all.back()->category, "ADO");
+	EXPECT_EQ(all.back()->category, "Git");
 }
 
 TEST(FlowSpec, AllIsSortedByCategoryThenTitle)

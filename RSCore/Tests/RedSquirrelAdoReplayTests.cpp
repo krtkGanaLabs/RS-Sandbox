@@ -88,7 +88,7 @@ TEST(AdoReplay, WorldFolderGivesItsPullRequestsAndStories)
 	}
 	EXPECT_EQ(snapshot.FindPullRequest(2102)->pullRequest.mergeStatus, "conflicts");
 
-	// I review 2104 and 2105; the one story assigned to me is 2104.
+	// I review 2104 and 2105; the stories assigned to me are 2104 and my draft's 2107.
 	for (const int id : { 2104, 2105 })
 	{
 		const auto& reviewers = snapshot.FindPullRequest(id)->pullRequest.reviewers;
@@ -98,7 +98,7 @@ TEST(AdoReplay, WorldFolderGivesItsPullRequestsAndStories)
 	for (const WorkItem& workItem : snapshot.workItems)
 		if (workItem.assignedTo == snapshot.signedInAs)
 			mine.push_back(workItem.id);
-	EXPECT_EQ(mine, std::vector<int>{ 2104 });
+	EXPECT_EQ(mine, (std::vector<int>{ 2104, 2107 }));
 }
 
 TEST(AdoReplay, EachPullRequestLoadsAloneByBranchAndById)
