@@ -5,8 +5,8 @@
 timeout 30
 wait 3
 
-# Start: the index is done, then one Azure DevOps sync fills the PR pages.
-expect text "Axis.cpp"
+# Start: the index is done (the Atlas hotspots of the bigger world appear only then), then one Azure DevOps sync fills the PR pages.
+expect text "AxisPanel.cpp"
 do "place.open" place=git
 do "git.ado.sync"
 wait 5
