@@ -2720,8 +2720,8 @@ namespace redsquirrel
 		}
 		for (const std::string& problem : node->Problems())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
+		DrawWiresOf(theme, *node);   // before the links: a node with many links pushes the data wires below the fold, where their text is not drawn
 		DrawLinksOf(theme, *node);
-		DrawWiresOf(theme, *node);
 	}
 
 	// The data wires of the selected node, by its ports: where each input gets its value from, where each output goes, an
@@ -2753,8 +2753,8 @@ namespace redsquirrel
 			ImGui::TextUnformatted(ICON_FA_CIRCLE);
 			ImGui::PopStyleColor();
 			ImGui::SameLine();
-			ImGui::Text("%s %s %s.%s", own != nullptr ? own->label.c_str() : ownPort.c_str(), into ? "from" : "to", NodeLabel(otherNode).c_str(),
-				other != nullptr ? other->label.c_str() : otherPort.c_str());
+			ImGui::Text("%s %s %s.%s (%s)", own != nullptr ? own->label.c_str() : ownPort.c_str(), into ? "from" : "to", NodeLabel(otherNode).c_str(),
+				other != nullptr ? other->label.c_str() : otherPort.c_str(), PortTypeName(own != nullptr ? own->type : PortType::Any));
 			ImGui::SameLine();
 			if (ImGui::SmallButton((ICON_FA_LINK_SLASH "##unwire" + std::to_string(otherNode) + "_" + ownPort + (into ? "_in" : "_out")).c_str()))
 				unlink = wire;
