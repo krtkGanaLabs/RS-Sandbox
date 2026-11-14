@@ -97,6 +97,7 @@ namespace redsquirrel
 		std::vector<std::pair<std::string, std::size_t>> ChatsBySession() const;
 		std::string ChatIdFor(const std::string& idOrTitle) const;   // the ask.chat.open action; empty when none
 		void Draw(const RedSquirrelTheme& theme);
+		void PollIndex() { ReadIndexState(); }   // every frame, also while the side bar is not drawn (Home): the index status reads from it
 		void OnEvent(const Event& event);
 		const std::string& RepositoryId() const { return repoId; }
 		const RepositoryRow* CurrentRepository() const;

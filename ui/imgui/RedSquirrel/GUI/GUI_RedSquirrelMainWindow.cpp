@@ -851,6 +851,7 @@ namespace redsquirrel
 			ImGui::SetNextWindowClass(&panel);
 #endif
 		};
+		navigator.PollIndex();   // Home and the other places show the index status, and the side bar is not drawn there
 		// The repository tree belongs to Code (and the chat list to Ask): the other places work by session and get the width.
 		if (showNavigator && (!standalone || (!homeActive && frontPanel == 0 && !(flowsInCentre && showFlows))))
 		{
