@@ -1507,9 +1507,9 @@ namespace redsquirrel
 			{
 				// A pending step only names itself; the open ones show their command, output and what to do.
 				ImGui::Spacing();
-				if (state != StepState::Pending)
+				if (state != StepState::Pending || step == ReplayStep::Push)   // Push says it never pushes before its turn too
 					DrawStepBody(theme, view, step);
-				else if (step != ReplayStep::Push)
+				else
 					DrawCommandBlock(theme, ReplayStepName(step), Preview(view, step), std::string());
 			}
 		}
