@@ -892,7 +892,11 @@ namespace redsquirrel
 				const StaticCheck* check = state.Info(finding.check);
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", check != nullptr ? check->name.c_str() : finding.check.c_str());
 				ImGui::SameLine();
-				ImGui::PushTextWrapPos(0.0f);
+				// The message wraps short of the source link: wrapped at the window's edge it pushed the link out of the card, where
+				// it was clipped away and could neither be seen nor opened.
+				const std::string sourceLabel = finding.citation.Label().empty() ? finding.citation.url : finding.citation.Label();
+				const float linkRoom = finding.citation.Empty() ? 0.0f : ImGui::CalcTextSize(sourceLabel.c_str()).x + theme.metrics.Space(4);
+				ImGui::PushTextWrapPos((std::max)(ImGui::GetCursorPosX() + theme.metrics.Scaled(120.0f), ImGui::GetContentRegionMax().x - linkRoom));
 				ImGui::TextUnformatted(finding.message.c_str());
 				ImGui::PopTextWrapPos();
 				if (!finding.citation.Empty())

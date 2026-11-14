@@ -42,7 +42,7 @@ expect text "test-design-method"
 expect text "0 ok"
 # The checklist's Ok mark is below the card's text, out of reach of the wheel: the action marks the card the same way.
 do "pr.guideline.set" id=test-design-method state=ok
-# The hygiene card's source link (further down; the page does not scroll that far on the Windows run, see the report).
+# The hygiene card's source link sits at the end of its row, under the Checks card; one page of the wheel brings the card up.
 scroll down
 wait 1
 # A source's address comes from the repository's file: it opens only after a popup that shows it in full.
