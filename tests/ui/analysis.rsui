@@ -2,6 +2,7 @@
 # Maker: the demo world (fixtures/world_repo.sh): world-demo holds C++ files (llama.cpp subset) and has story/2101-retrigger
 # checked out with three own commits, so the Branch scope checks a handful of C++ files. Needs Visual Studio's C++ tools on the PC.
 #   RedSquirrelApp.exe --script tests\ui\analysis.rsui --shots out\ui-shots-analysis
+# maker: world
 timeout 30
 wait 3
 # Ready marker amended 2026-11-14 for fixture drift only (the bigger world's Home hotspots list AxisPanel.cpp, not demo/Axis.cpp); no check changed.

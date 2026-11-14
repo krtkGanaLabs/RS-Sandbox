@@ -2,6 +2,7 @@
 # each, finished work folded into one summary chip that opens on a click, the history below, and the gear that opens
 # Settings > Performance.
 #   RedSquirrelApp.exe --script tests\ui\activitydrawer.rsui --shots out\ui-shots-activitydrawer
+# maker: llama
 timeout 30
 wait 2
 

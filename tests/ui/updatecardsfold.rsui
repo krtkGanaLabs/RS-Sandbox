@@ -5,6 +5,7 @@
 # unfolds the body (the full command and its explanation). Hovering changes nothing but a tooltip. The step that needs
 # action now starts unfolded, the others folded; Confirm lives in the header row and never moves.
 #   RedSquirrelApp.exe --script tests\ui\updatecardsfold.rsui --shots out\ui-shots-updatecardsfold
+# maker: replay
 timeout 30
 wait 2
 click "Git"

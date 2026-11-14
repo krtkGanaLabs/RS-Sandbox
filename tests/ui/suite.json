@@ -1,0 +1,413 @@
+{
+ "_comment": "Every click script of tests/ui. maker: the fixture the queue builds for it. tier: the first tier that runs it (fast < merge < full < nightly; a tier runs its own and the lower ones). limit: seconds. lint_allow: lint rules (ready, scroll, wait) a frozen script is excused from because its steps may not change.",
+ "scripts": [
+  {
+   "name": "actions",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "The UI action registry: every action listed, an AI caller without approval refused every change."
+  },
+  {
+   "name": "activitydrawer",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "The Activity drawer: running and failed work, finished work folded into one chip, the gear to Settings.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "agentcopy",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Copy to agent: the relevant context as Markdown for a symbol, a selection, the Tests report and a finding."
+  },
+  {
+   "name": "agit",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "Git overview and branch list on the focus fixture.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "analysis",
+   "maker": "world",
+   "tier": "nightly",
+   "limit": 900,
+   "frozen": true,
+   "purpose": "Tests > Static runs MSVC Code Analysis next to the built-in checks, on the demo world.",
+   "lint_allow": [
+    "ready",
+    "wait"
+   ]
+  },
+  {
+   "name": "aprpage",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "PR place home lanes (Mine, Assigned to me, Others) on the focus fixture.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "askcontext",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "The Ask view's In context panel: add, remove, Copy to agent, the mode panel.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "data",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Export and import of reports, PR packets and settings through the data folder."
+  },
+  {
+   "name": "flowagent",
+   "maker": "focus",
+   "tier": "full",
+   "limit": 180,
+   "frozen": true,
+   "purpose": "The agent loop node: plan, steps, checks, retries, escalation banner, Journal.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "flowbuild",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Building flows: quick add, typed wires, refused wire reason, auto layout, frame, shortcuts.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "flowdesigner",
+   "maker": "replay",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "The flow canvas as a designer: dry run, breakpoints, step once, a small Logic flow, PR packet delivery."
+  },
+  {
+   "name": "flowedit",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "The flow editor: palette steps, links from the inspector, refused link, Undo/Redo, Save."
+  },
+  {
+   "name": "flowlib",
+   "maker": "replay",
+   "tier": "fast",
+   "limit": 50,
+   "frozen": false,
+   "purpose": "The Flows library: cards, search, tags, preview sheet, editor page, presets in the PR place."
+  },
+  {
+   "name": "focusbranches",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "Git > Branches is a selectable list; the picked branch sets the app-wide focus.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "focusprnav",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "PR pages: list, open one, breadcrumb, Back.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "folder",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Code > Summary of a folder: contents, sub-folders, main classes, findings."
+  },
+  {
+   "name": "gearrecord",
+   "maker": "git",
+   "tier": "fast",
+   "limit": 80,
+   "frozen": true,
+   "purpose": "GEAR Record: recording chip, captured clicks, Recording saved card with its three outputs.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "git",
+   "maker": "git",
+   "tier": "fast",
+   "limit": 50,
+   "frozen": false,
+   "purpose": "The Git place: Overview, Connections, History, Check this branch, Update branch, Branches."
+  },
+  {
+   "name": "glue",
+   "maker": "llama",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Sessions and linked views: link rules, context rail, Ask chats by session and day."
+  },
+  {
+   "name": "glue2",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Background work on the task hub, rules and the baseline (New / Fixed / Unchanged)."
+  },
+  {
+   "name": "guidelines",
+   "maker": "guidelines",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Team guidelines as checks on the invented example-axis repository."
+  },
+  {
+   "name": "hangprobe",
+   "maker": "git",
+   "tier": "nightly",
+   "limit": 180,
+   "frozen": false,
+   "purpose": "Probe for UI freezes while the Git and Azure DevOps places load; read the Slow frame lines."
+  },
+  {
+   "name": "home",
+   "maker": "llama",
+   "tier": "fast",
+   "limit": 45,
+   "frozen": false,
+   "purpose": "Home as a static start page: header tiles, hotspots, repositories, PRs, flows, quick actions."
+  },
+  {
+   "name": "integration",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Tests > Integration on stub data: editor, simulated run, Real refused, Run page, Coverage."
+  },
+  {
+   "name": "labs",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "Settings > Show Labs pages shows or hides Walkthrough and Wiki.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "layout",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Pages laid out like the design: Atlas dashboard, module page, chat answer card, PR Home."
+  },
+  {
+   "name": "memoryrows",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "Memory lists every kept item as a row; a chat row opens the chat.",
+   "lint_allow": [
+    "ready"
+   ]
+  },
+  {
+   "name": "pathways",
+   "maker": "llama",
+   "tier": "nightly",
+   "limit": 240,
+   "frozen": false,
+   "purpose": "One walk through every place and its main sub-pages on the llama repository."
+  },
+  {
+   "name": "pathwaysworld",
+   "maker": "world",
+   "tier": "nightly",
+   "limit": 1500,
+   "frozen": false,
+   "purpose": "The pathways walk on the demo world with its recorded Azure DevOps data."
+  },
+  {
+   "name": "places",
+   "maker": "llama",
+   "tier": "fast",
+   "limit": 40,
+   "frozen": false,
+   "purpose": "The Code place's sections and the Ask view's context panel."
+  },
+  {
+   "name": "pr",
+   "maker": "git",
+   "tier": "fast",
+   "limit": 30,
+   "frozen": false,
+   "purpose": "The PR place on recorded Azure DevOps data: lanes, Merge page, drafted description, board, story."
+  },
+  {
+   "name": "prchecks",
+   "maker": "llama",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "PR checks on changed lines: Hide, Undo/Redo, level switch, copy for an agent, finding opened in Code."
+  },
+  {
+   "name": "prcontext",
+   "maker": "replay",
+   "tier": "full",
+   "limit": 180,
+   "frozen": false,
+   "purpose": "PR context flows: the packet flow picker, depths, token counts and the four deliveries."
+  },
+  {
+   "name": "probe",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Dump probe of the My PRs page and its Checks page, for writing scripts."
+  },
+  {
+   "name": "replay",
+   "maker": "replay",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Git > Update branch: steps, skip form, an aborted conflict, a resolved replay and the push command."
+  },
+  {
+   "name": "sessions",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "The shell: place rail, focus chip in the header and the Activity drawer."
+  },
+  {
+   "name": "settings",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Settings: Performance, Connections with a masked token, Activity > Open Settings."
+  },
+  {
+   "name": "smoke",
+   "maker": "replay",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Smoke test: clicks through the app and checks that each click does something."
+  },
+  {
+   "name": "sync",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Index pack: export the index and Atlas texts to one file and import it back."
+  },
+  {
+   "name": "tests",
+   "maker": "llama",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "The Tests place: run the static checks, see findings, export, open the run from Reports."
+  },
+  {
+   "name": "tour",
+   "maker": "llama",
+   "tier": "nightly",
+   "limit": 300,
+   "frozen": false,
+   "purpose": "The whole app, place by place, one screenshot each (gallery source)."
+  },
+  {
+   "name": "updatecards",
+   "maker": "replay",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "Git > Update branch: every command is a card with a title and a copy icon.",
+   "lint_allow": [
+    "ready",
+    "scroll"
+   ]
+  },
+  {
+   "name": "updatecardsfold",
+   "maker": "replay",
+   "tier": "full",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Git > Update branch cards fold and unfold from the header row; Confirm never moves.",
+   "lint_allow": [
+    "ready",
+    "scroll"
+   ]
+  },
+  {
+   "name": "updaterun",
+   "maker": "replay",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Git > Update branch: a command row runs on click and shows its output; push never runs."
+  },
+  {
+   "name": "walktree",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": true,
+   "purpose": "The Walkthrough as a tree of the main parts with Selected card, Key symbols, Next step.",
+   "lint_allow": [
+    "ready"
+   ]
+  }
+ ]
+}

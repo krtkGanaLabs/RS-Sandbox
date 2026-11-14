@@ -4,11 +4,14 @@
 #   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
 #   open <folder>/replay-demo as the repository, then
 #   RedSquirrelApp.exe --script tests\ui\replay.rsui --shots out\ui-shots-replay
+# maker: replay
 timeout 30
 wait 2
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
 click "Git"
 click "Update branch"
-scroll up
+scroll up 30
 expect text "Check the repository"
 expect text "Fetch the server"
 expect state page=update

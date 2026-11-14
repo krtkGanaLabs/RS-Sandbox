@@ -2,8 +2,11 @@
 # The action agent.copy takes the same path as the buttons: a symbol, a code selection, the Tests report and a finding.
 # Offline: the text is built from the index and the files, nothing is sent (the clipboard is written).
 #   RedSquirrelApp.exe --script tests\ui\agentcopy.rsui --shots out\ui-shots-agentcopy
+# maker: llama
 timeout 30
 wait 2
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
 expect state agent.copy
 
 # By id: Small has the signature and place, Large adds the code around it. Both start with the contents and the budget list.

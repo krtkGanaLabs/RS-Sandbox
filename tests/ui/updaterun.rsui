@@ -2,12 +2,15 @@
 # (tests/ui/fixtures/replay_repo.sh <folder>, open <folder>/replay-demo as the repository), the same opening as updatecards.rsui.
 # A read-only row runs at once and its text appears under "Output"; the push row never runs.
 #   RedSquirrelApp.exe --script tests\ui\updaterun.rsui --shots out\ui-shots-updaterun
+# maker: replay
 timeout 30
 wait 2
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
 click "Git"
 click "Update branch"
 expect state page=update
-scroll up
+scroll up 30
 expect text "Check the repository"
 wait 3
 
@@ -28,7 +31,7 @@ wait 1
 do "git.update.run_command" step=7 line=0
 wait 1
 # The Push card is the last one: its never-pushes line is at the bottom of the page.
-scroll down
-scroll down
+scroll down 30
+scroll down 30
 expect text "RedSquirrel never pushes"
 screenshot "02-no-push"

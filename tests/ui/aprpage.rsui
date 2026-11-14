@@ -1,4 +1,5 @@
 # FROZEN acceptance script (A-PR). Repository: tests/ui/fixtures/focus_repo.sh. Helpers must not edit it.
+# maker: focus
 timeout 30
 wait 2
 click "PR"

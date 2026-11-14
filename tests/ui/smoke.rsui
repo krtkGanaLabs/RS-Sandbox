@@ -5,7 +5,10 @@
 #   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
 #   open <folder>/replay-demo as the repository, then
 # Steps wait up to `timeout` seconds for what they look for.
+# maker: replay
 timeout 8
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
 screenshot 01-start
 
 # The header's places: each one brings its page to the front.

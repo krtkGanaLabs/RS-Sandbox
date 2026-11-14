@@ -2,8 +2,11 @@
 # token count per card, Small and Full depth for Gather Context, and the four deliveries. The files are written under the
 # repository's .github/prompts and .redsquirrel/context. Offline: nothing is sent.
 #   RedSquirrelApp.exe --script tests\ui\prcontext.rsui --shots out\ui-shots-prcontext
+# maker: replay
 timeout 30
 wait 2
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
 click "PR"
 click "My PRs"
 click "feature/replay-demo"
@@ -16,7 +19,7 @@ wait 3
 # contents line. The wheel brings each part on screen (the same steps as flowdesigner.rsui); three ups are back at the top.
 expect text "tokens"
 screenshot "01-flow-describe"
-scroll down
+scroll down 30
 expect text "Header prompt"
 
 # A card off: the token count drops (see the meter), and back on.
@@ -24,54 +27,54 @@ click "Story"
 screenshot "02-card-off"
 click "Story"
 # The contents line is under the cards: a second page down on a long cards list.
-scroll down
+scroll down 30
 expect text "Gather Context"
-scroll up
-scroll up
-scroll up
+scroll up 30
+scroll up 30
+scroll up 30
 
 # Small to Full: the packet is asked again with the call sites, callee bodies, tests and more.
 click "Full"
 wait 3
-scroll down
-scroll down
+scroll down 30
+scroll down 30
 expect text "Gather Context"
 screenshot "03-full"
-scroll up
-scroll up
-scroll up
+scroll up 30
+scroll up 30
+scroll up 30
 click "Small"
 wait 2
 
 # Deliver: the context file and the prompt file say where they are; MCP shows the tool and its arguments.
 click "Context file"
 # The written-file line is under Deliver's paths, below the fold at 1600x1000.
-scroll down
+scroll down 30
 expect text "Wrote"
-scroll up
-scroll up
-scroll up
+scroll up 30
+scroll up 30
+scroll up 30
 expect text "pr-"
 click "Prompt file"
-scroll down
+scroll down 30
 expect text "rs-pr-"
 expect text "exclude"
 screenshot "04-delivered"
-scroll up
-scroll up
-scroll up
+scroll up 30
+scroll up 30
+scroll up 30
 click "MCP"
-scroll down
+scroll down 30
 expect text "Tool: pr_context"
 # Text is read unclipped, so it can be found below the fold; the button is only clickable once the wheel brings it on screen.
-scroll down
+scroll down 30
 click "Copy tool call"
 expect clipboard "pr_context"
-scroll up
-scroll up
-scroll up
+scroll up 30
+scroll up 30
+scroll up 30
 click "Clipboard"
-scroll down
+scroll down 30
 expect text "Copied the packet"
 screenshot "05-mcp"
 
@@ -96,7 +99,7 @@ expect text "TestBench for this commit"
 click "Packet"
 wait 3
 expect item "Prompt file"
-scroll down
+scroll down 30
 expect text "Header prompt"
 screenshot "06-reviews-packet"
 

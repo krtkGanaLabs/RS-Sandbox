@@ -2,7 +2,10 @@
 # story check, the drafted description, the board, a story and back. Offline and read-only (Copy writes the clipboard).
 #   RedSquirrelApp.exe --script tests\ui\pr.rsui --shots out\ui-shots-pr
 # Needs a repository open and no Azure DevOps copy yet (then the PR place offers the recorded data).
+# maker: git
 timeout 8
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
 
 click "PR"
 click "Try with recorded data"

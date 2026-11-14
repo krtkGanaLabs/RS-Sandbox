@@ -1,14 +1,17 @@
 # One walk through every place and its main sub-pages, in rail order, with a screenshot after each step and one check per
 # page so a broken page shows. Repository: the llama repository (no fixture), on a branch with changes (feature/backend-timing-log).
 #   RedSquirrelApp.exe --script tests\ui\pathways.rsui --shots out\ui-shots-pathways
+# maker: llama
 timeout 30
 wait 3
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
 
 do "place.open" place=home
 # The repositories card sits below the pictures of the page.
-scroll down
+scroll down 30
 expect text "Repositories"
-scroll up
+scroll up 30
 screenshot "01-home"
 
 do "place.open" place=ask

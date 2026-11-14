@@ -3,11 +3,14 @@
 # the chat with its buttons, the composer's send button, and PR Home with its tiles and two lists.
 #   RedSquirrelApp.exe --script tests\ui\layout.rsui --shots out\ui-shots
 # Offline and read-only. Needs a repository open (the one RedSquirrel opened last).
+# maker: llama
 timeout 8
 
 # The Atlas home: the numbers on top, the module map beside the ways in.
 # The repository opens through the quick lane: on a loaded PC the first request takes ten seconds and more, so the home waits for it.
 timeout 90
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
 click "Code"
 do "code.section" section=atlas
 click "##home" in "Code & Atlas"

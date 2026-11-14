@@ -1,6 +1,7 @@
 # FROZEN acceptance script, no fixture (the llama repository). Settings > Mode & Git > "Show Labs pages" shows or hides
 # the Walkthrough and Wiki tabs in Code. Starts with the switch off (the default) and leaves it off.
 #   RedSquirrelApp.exe --script tests\ui\labs.rsui --shots out\ui-shots-labs
+# maker: llama
 timeout 30
 wait 2
 

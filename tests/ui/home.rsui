@@ -4,8 +4,11 @@
 # presets to try) and the quick actions. The header has no "Ask a question" or "Update branch" button: the rail does that.
 # The search stays as a jump bar.
 #   RedSquirrelApp.exe --script tests\ui\home.rsui --shots out\ui-shots-home
+# maker: llama
 timeout 20
 wait 2
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
 do "place.open" place=home
 expect state place=home
 # The head: the four tiles, then the Atlas pictures of the repository.
@@ -24,7 +27,7 @@ expect no item "##RedSquirrelInput" in "Home"
 screenshot "01-home"
 
 # Below the pictures (the page scrolls): the jump bar, the repositories, what Offline means and the three columns of cards.
-scroll down
+scroll down 30
 screenshot "01b-home-below"
 expect item "##homeFind"
 expect text "Repositories"
@@ -39,7 +42,7 @@ expect text "Checks"
 expect text "BETA PRESETS TO TRY"
 
 # The header's Offline chip opens the same words.
-scroll up
+scroll up 30
 click "Offline"
 expect item "Mode settings"
 press Escape
@@ -59,7 +62,7 @@ expect state page=update
 do "place.open" place=home
 
 # The cards' links open their places.
-scroll down
+scroll down 30
 wait 1
 click "My PRs"
 expect state place=pr
@@ -73,7 +76,7 @@ expect state view=library
 
 # The jump bar: a name opens its find page in Code.
 do "place.open" place=home
-scroll down
+scroll down 30
 wait 1
 click "##homeFind"
 type "main"

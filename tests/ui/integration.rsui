@@ -1,8 +1,11 @@
 # Tests › Integration on stub data: the Editor (Test Sets, the test as a flow, the Inspector, the Data Table, the run bar),
 # a simulated Sim run, Real refused, the Run page and Coverage. Nothing touches a machine.
 #   RedSquirrelApp.exe --script tests\ui\integration.rsui --shots out\ui-shots-integration
+# maker: focus
 timeout 10
 wait 2
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
 click "Tests"
 click "Integration"
 expect item "Editor"

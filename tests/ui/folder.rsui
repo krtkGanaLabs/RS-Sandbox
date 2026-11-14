@@ -2,8 +2,11 @@
 # the files with the most code and the last static run's findings under it, instead of "Could not read <folder>".
 # A sub-folder moves the tab there; a file still opens its own summary.
 #   RedSquirrelApp.exe --script tests\ui\folder.rsui --shots out\ui-shots-folder
+# maker: llama
 timeout 30
 wait 2
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
 do "code.open" path=ggml/src
 wait 2
 expect state folder_summary=true

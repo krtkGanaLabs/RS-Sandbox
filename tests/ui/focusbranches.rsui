@@ -1,5 +1,6 @@
 # FROZEN acceptance script (focus pilot, T2). Helpers must not edit it. Repository: tests/ui/fixtures/focus_repo.sh.
 # Git › Branches is a selectable list; picking a branch sets the app-wide focus, and every page follows it.
+# maker: focus
 timeout 30
 wait 2
 click "Git"

@@ -1,11 +1,14 @@
 # Your data: export a static report and a My PRs packet, import both back through Tests › Reports' path field and open
 # them, then export the settings, change one and import them again. Offline; everything stays in the data folder.
 #   RedSquirrelApp.exe --script tests\ui\data.rsui --shots out\ui-shots-data
+# maker: llama
 timeout 30
 wait 2
 # The repository opens through the quick lane: on a loaded PC the first request takes ten seconds and more, and a run before
 # it fails with "No repository is open". The header shows the counts once it is open.
 timeout 90
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
 expect text "symbols"
 timeout 30
 
@@ -35,18 +38,18 @@ click "My PRs"
 click "feature/backend-timing-log"
 expect item "Packet"
 click "Packet"
-scroll down
+scroll down 30
 expect item "Export packet (JSON)"
 click "Export packet (Markdown)"
 wait 1
-scroll down
-scroll down
+scroll down 30
+scroll down 30
 expect text "Saved"
-scroll down
+scroll down 30
 click "Export packet (JSON)"
 wait 1
-scroll down
-scroll down
+scroll down 30
+scroll down 30
 expect text "Saved"
 expect text "packet-"
 screenshot "03-packet-exported"

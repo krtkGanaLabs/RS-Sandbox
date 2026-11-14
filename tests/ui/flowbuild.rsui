@@ -2,6 +2,7 @@
 # Building flows: quick add by typing, a typed data wire and a refused one with its reason, auto layout, a frame, the
 # shortcuts card, and a saved flow that keeps its wire.
 #   RedSquirrelApp.exe --script tests\ui\flowbuild.rsui --shots out\ui-shots-flowbuild
+# maker: focus
 timeout 30
 wait 2
 click "Flows"

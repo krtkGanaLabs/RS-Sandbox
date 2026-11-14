@@ -2,8 +2,11 @@
 # one check per page that proves the world's data is there. Repository: world-demo (fixtures/world_repo.sh), story/2101-retrigger
 # checked out; Azure DevOps comes from the recorded replies of fixtures/world_ado (ado_replay_folder), "me" is Alex Morgan.
 #   RedSquirrelApp.exe --script tests\ui\pathways_world.rsui --shots out\ui-shots-pathways-world
+# maker: world
 timeout 30
 wait 3
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
 
 # Start: the index is done (the Atlas hotspots of the bigger world appear only then), then one Azure DevOps sync fills the PR pages.
 expect text "AxisPanel.cpp"
@@ -11,9 +14,9 @@ do "place.open" place=git
 do "git.ado.sync"
 wait 5
 do "place.open" place=home
-scroll down
+scroll down 30
 expect text "Repositories"
-scroll up
+scroll up 30
 screenshot "01-home"
 
 # Pre-run results so Tests, Reports and Activity have content.
@@ -57,11 +60,11 @@ expect state view=home
 expect text "Retrigger"
 expect text "ValveCommand"
 expect text "ProcessFlow"
-scroll down
+scroll down 30
 expect text "PathPlanner"
 # PR 2106 (Debounce the part-present sensor) is assigned to me, 2107 is my draft.
 expect text "Debounce"
-scroll up
+scroll up 30
 screenshot "06-pr-home"
 
 # PR 2101 opened from its row: story title, files, commits, checks.

@@ -1,5 +1,6 @@
 # FROZEN acceptance script (focus pilot, T3). Helpers must not edit it. Repository: tests/ui/fixtures/focus_repo.sh.
 # PR pages: a list of branches/PRs -> open one -> its page with a breadcrumb -> Back leaves it.
+# maker: focus
 timeout 30
 wait 2
 click "PR"

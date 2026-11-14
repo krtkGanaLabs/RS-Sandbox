@@ -2,8 +2,11 @@
 # Hide with Undo and Redo, the level switch, the copy for Copilot / Claude, then the review's Checks tab and a finding
 # opened in Code. Offline: the checks read the working copy, nothing is sent (Copy writes the clipboard).
 #   RedSquirrelApp.exe --script tests\ui\prchecks.rsui --shots out\ui-shots-prchecks
+# maker: llama
 timeout 30
 wait 2
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
 click "PR"
 click "My PRs"
 expect item "Packet"

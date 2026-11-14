@@ -12,6 +12,7 @@
 #   do "flow.run"                               runs the open flow with the stub model, as the Run button does
 #   do "flow.answer" choice=continue|stop       answers the escalation banner, same as its two buttons
 #   expect state: agent_status=Done|Stopped|Waiting for you, agent_model=stub, agent_network=no, agent_escalated=yes|no
+# maker: focus
 timeout 30
 wait 2
 click "Flows"

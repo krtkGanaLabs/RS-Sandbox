@@ -329,7 +329,7 @@ if(REDSQUIRREL_BUILD_TESTS OR TARGET GTest::gtest_main)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
     add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelBridgeTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelHtmlBlocksTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp RedSquirrel/Tests/RedSquirrelUiActionsTests.cpp
-        RedSquirrel/Tests/RedSquirrelUiScriptsLoadTests.cpp RedSquirrel/Platform/RedSquirrelUiScript.cpp
+        RedSquirrel/Tests/RedSquirrelUiScriptsLoadTests.cpp RedSquirrel/Tests/RedSquirrelUiSuiteTests.cpp RedSquirrel/Platform/RedSquirrelUiScript.cpp
         "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" "${IMGUI_DIR}/imgui_tables.cpp" "${IMGUI_DIR}/imgui_widgets.cpp")
     # The click scripts of tests/ui are loaded (parsed, not played) by RedSquirrelUiScriptsLoadTests.cpp; ImGui here is the plain build, without the test-engine hooks.
     target_include_directories(RedSquirrelTests PRIVATE RedSquirrel/Platform "${IMGUI_DIR}" "${NLOHMANN_INCLUDE_DIR}")
