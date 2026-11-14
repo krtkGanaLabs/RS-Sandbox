@@ -13,6 +13,7 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "RedSquirrelGearRecorder.h"
 
 namespace redsquirrel
 {
@@ -21,8 +22,10 @@ namespace redsquirrel
 		// One item drawn in the last frame: its label as written, as shown, its window and where it was visible.
 		struct SeenItem
 		{
+			ImGuiID id = 0;
 			std::string raw;
 			std::string label;    // lower case, without ##id and icons
+			std::string shown;    // the same words as a person reads them, in their case ("Update branch")
 			std::string window;   // lower case, the root window's shown name
 			ImRect rect;
 			bool disabled = false;
@@ -52,7 +55,7 @@ namespace redsquirrel
 		}
 
 		// "<icon>  Copy for agent##copy" -> "copy for agent": the words a person reads on it.
-		std::string Shown(const std::string& raw)
+		std::string ShownWithCase(const std::string& raw)
 		{
 			std::string text = raw;
 			if (const std::size_t hidden = text.find("##"); hidden != std::string::npos)
@@ -63,7 +66,12 @@ namespace redsquirrel
 			std::size_t end = text.size();
 			while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1])))
 				--end;
-			return (Lower(text.substr(start, end - start)));
+			return (text.substr(start, end - start));
+		}
+
+		std::string Shown(const std::string& raw)
+		{
+			return (Lower(ShownWithCase(raw)));
 		}
 
 		std::string IdPart(const std::string& raw)
@@ -227,7 +235,7 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext*, ImGuiID, const ImRect&, const Im
 {
 }
 
-void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID, const char* label, ImGuiItemStatusFlags)
+void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char* label, ImGuiItemStatusFlags)
 {
 	if (label == nullptr || label[0] == '\0')
 		return;
@@ -243,8 +251,10 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID, const char* la
 	if (rect.GetWidth() < 1.0f || rect.GetHeight() < 1.0f)
 		return;   // scrolled out of sight or clipped away: a person could not click it either
 	redsquirrel::SeenItem item;
+	item.id = id;
 	item.raw = label;
-	item.label = redsquirrel::Shown(label);
+	item.shown = redsquirrel::ShownWithCase(label);
+	item.label = redsquirrel::Lower(item.shown);
 	item.window = window != nullptr && window->RootWindow != nullptr ? redsquirrel::Shown(window->RootWindow->Name) : std::string();
 	item.rect = rect;
 	item.disabled = (g.LastItemData.ItemFlags & ImGuiItemFlags_Disabled) != 0;
@@ -264,8 +274,20 @@ const char* ImGuiTestEngine_FindItemDebugLabel(ImGuiContext*, ImGuiID)
 
 namespace redsquirrel
 {
+	std::vector<GearItem> RedSquirrelUiScript::DrawnItems()
+	{
+		std::vector<GearItem> items;
+		for (const SeenItem& seen : Seen().building)
+			items.push_back({ seen.id, seen.shown, seen.raw, seen.window, seen.rect, seen.order });
+		return items;
+	}
+
 	void RedSquirrelUiScript::Install()
 	{
+		static bool installed = false;   // a recording may ask for the hooks after a script did
+		if (installed)
+			return;
+		installed = true;
 		ImGuiContext* context = ImGui::GetCurrentContext();
 		context->TestEngineHookItems = true;
 		// Before the frame: the script's input for it. ImGui reads its input queue later in NewFrame.

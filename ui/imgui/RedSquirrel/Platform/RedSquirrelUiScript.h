@@ -8,6 +8,8 @@
 
 namespace redsquirrel
 {
+	struct GearItem;
+
 	// RedSquirrelApp --script <file.rsui> --shots <folder>: clicks through the app the way a person does and checks what
 	// appears. Every button, field and pill reports its label and place while it is drawn (ImGui's test-engine hooks,
 	// IMGUI_ENABLE_TEST_ENGINE on the app only); the script finds an item by its label, moves the mouse to its middle and
@@ -42,7 +44,10 @@ namespace redsquirrel
 		void SetShotsFolder(const std::filesystem::path& folder) { shotsFolder = folder; }
 		void SetActions(Actions value) { actions = std::move(value); }
 		// Once, after the ImGui context exists: turns the item hooks and the text capture on for every frame.
+		// Safe to call again: the hooks are put in once. GEAR Record asks for them when a recording starts.
 		static void Install();
+		// The labelled items drawn so far in this frame (labels as shown, in their case), for GEAR Record; none before Install.
+		static std::vector<GearItem> DrawnItems();
 
 		// Before ImGui::NewFrame: this frame's mouse, keys and characters.
 		void BeforeNewFrame(double now);
