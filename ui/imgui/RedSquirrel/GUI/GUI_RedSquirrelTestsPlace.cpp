@@ -1384,7 +1384,7 @@ namespace redsquirrel
 			+ "|" + (kept != nullptr ? kept->created : std::string());
 		if (cacheKey == agentReportKey)
 			return agentReportArguments;
-		Json arguments = { { "kind", "tests_report" }, { "report", StaticReportJson(run) } };
+		Json arguments = { { "kind", "tests_report" }, { "report", StaticReportJson(run, -1) } };
 		if (kept != nullptr && run.findingKeys.size() == run.findings.size() && run.scope.rfind("Repository", 0) == 0)
 		{
 			Json keys = Json::array();

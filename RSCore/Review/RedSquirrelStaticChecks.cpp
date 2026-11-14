@@ -1580,7 +1580,7 @@ namespace redsquirrel
 		return out.str();
 	}
 
-	std::string StaticReportJson(const StaticRun& run)
+	std::string StaticReportJson(const StaticRun& run, int indent)
 	{
 		Json findings = Json::array();
 		for (const StaticFinding& finding : run.findings)
@@ -1608,7 +1608,7 @@ namespace redsquirrel
 			{ "files", run.files }, { "lines", run.lines }, { "cancelled", run.cancelled }, { "checks", run.checks }, { "findings", findings } };
 		if (!info.empty())
 			json["checkInfo"] = info;
-		return json.dump(1);
+		return json.dump(indent);
 	}
 
 	bool StaticRunFromJson(const std::string& text, StaticRun& run)

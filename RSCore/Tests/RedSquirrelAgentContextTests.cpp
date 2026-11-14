@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 
 #include "RedSquirrelAgentContext.h"
+#include "RedSquirrelStaticChecks.h"
 
 using namespace redsquirrel;
 
@@ -335,6 +337,30 @@ TEST(AgentContext, TestsReportWithoutBaselineCountsEveryFindingAsNewAndNamesIt)
 	EXPECT_TRUE(Has(small.markdown, "No baseline: every finding counts as new"));
 	EXPECT_TRUE(Has(small.markdown, "line 4 `detached-thread`"));
 	EXPECT_TRUE(Has(small.markdown, "line 5 `detached-thread`"));
+}
+
+TEST(AgentContext, TestsReportOfFiftyThousandFindingsStaysSmallAndKeepsItsSummary)
+{
+	// A whole-repository run of a big project: the report is over 8 MB as JSON, the copy at small depth still counts them all.
+	StaticRun run;
+	run.scope = "Repository, level 3";
+	for (int index = 0; index < 50000; ++index)
+		run.findings.push_back(Finding(1 + index % 900, "src/dir" + std::to_string(index % 700) + "/File" + std::to_string(index % 1500) + ".cpp"));
+	const std::string report = StaticReportJson(run, -1);
+	EXPECT_GT(report.size(), 8u * 1024 * 1024);
+	EXPECT_LT(report.size(), StaticReportJson(run).size());   // one line is the smaller form
+	AgentTarget target;
+	ASSERT_TRUE(StaticRunFromJson(report, target.run));
+	ASSERT_EQ(target.run.findings.size(), 50000u);
+	const auto started = std::chrono::steady_clock::now();
+	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::TestsReport, target, AgentDepth::Small);
+	EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(5));
+	EXPECT_TRUE(small.error.empty());
+	EXPECT_TRUE(Has(small.markdown, "50000 findings"));
+	EXPECT_TRUE(Has(small.markdown, "No baseline: every finding counts as new"));
+	EXPECT_TRUE(Has(small.markdown, "## Contents"));
+	EXPECT_TRUE(Has(small.markdown, "more findings (cap of 80)"));
+	EXPECT_LT(small.markdown.size(), 200u * 1024);
 }
 
 TEST(AgentContext, RedactSecretsCoversShortPasswordsUrlsSchemesMarkupAndShapes)

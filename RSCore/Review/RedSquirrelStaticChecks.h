@@ -107,6 +107,6 @@ namespace redsquirrel
 	std::string StaticReportSarif(const StaticRun& run);
 	std::string StaticReportJUnit(const StaticRun& run);
 	std::string StaticReportCsv(const StaticRun& run);
-	std::string StaticReportJson(const StaticRun& run);
+	std::string StaticReportJson(const StaticRun& run, int indent = 1);   // indent -1: one line, for a report that is only handed on
 	bool StaticRunFromJson(const std::string& text, StaticRun& run);
 }

@@ -349,11 +349,13 @@ namespace redsquirrel
 				target.notes = arguments["notes"].get<std::string>();
 				const std::string report = arguments["report"].get<std::string>();
 				StaticRun run;
-				if (report.size() > 8 * 1024 * 1024)
+				// A whole-repository report can hold tens of thousands of findings (some 15 MB of JSON): the summary counts them all,
+				// the budget decides what is listed. Only a finding's "similar ones" are cut here, as more would not fit any budget.
+				if (report.size() > 64 * 1024 * 1024)
 					return CommandResult::Failed("The report is too large to copy");
 				const bool haveRun = !report.empty() && StaticRunFromJson(report, run);
-				if (run.findings.size() > 2000)
-					run.findings.resize(2000);   // more would not fit any budget
+				if (kind != AgentKind::TestsReport && run.findings.size() > 2000)
+					run.findings.resize(2000);
 				if (kind == AgentKind::Finding)
 				{
 					StaticFinding main(arguments["check"].get<std::string>(), target.relPath, arguments["line"].get<int>(), 0, "", arguments["message"].get<std::string>());
