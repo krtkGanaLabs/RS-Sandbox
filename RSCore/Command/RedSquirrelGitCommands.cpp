@@ -8,6 +8,7 @@
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelTools.h"
+#include "RedSquirrelUtf8.h"
 
 namespace redsquirrel
 {
@@ -26,9 +27,10 @@ namespace redsquirrel
 			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
 			const ProcessResult run = RunProcess("git", arguments, root);
 			if (!run.Succeeded() && !(run.exitCode == 1 && run.errors.empty()))   // grep finds nothing: exit 1, no error
-				return CommandResult::Failed(run.errors.empty() ? "git failed" : run.errors.substr(0, 400));
+				return CommandResult::Failed(run.errors.empty() ? "git failed" : ValidUtf8(run.errors.substr(0, 400)));
 			CommandResult result;
-			result.text = run.output.empty() ? nothing : LimitText(run.output, kMaxOutput);
+			// A file in another encoding (or git's own garbage) must not break the JSON the answer travels in.
+			result.text = run.output.empty() ? nothing : ValidUtf8(LimitText(run.output, kMaxOutput));
 			return result;
 		}
 
@@ -113,7 +115,7 @@ namespace redsquirrel
 						return CommandResult::Failed(path + " is not on " + ref + " (it may be new on another branch, or only on disk).");
 					if (shown.errors.find("invalid object name") != std::string::npos || shown.errors.find("unknown revision") != std::string::npos)
 						return CommandResult::Failed("No branch or commit called " + ref + ". Fetch first, or use origin/" + ref + ".");
-					return CommandResult::Failed(shown.errors.empty() ? "git show failed" : shown.errors.substr(0, 400));
+					return CommandResult::Failed(shown.errors.empty() ? "git show failed" : ValidUtf8(shown.errors.substr(0, 400)));
 				}
 				const int start = arguments["start_line"].get<int>();
 				const int end = arguments["end_line"].get<int>() > 0 ? arguments["end_line"].get<int>() : start + 199;
@@ -124,7 +126,7 @@ namespace redsquirrel
 					if (++number >= start && number <= end)
 						text += std::to_string(number) + ": " + line + "\n";
 				CommandResult result;
-				result.text = text.empty() ? "No lines there" : LimitText(text, kMaxOutput);
+				result.text = text.empty() ? "No lines there" : ValidUtf8(LimitText(text, kMaxOutput));
 				return result;
 			} });
 
@@ -135,9 +137,12 @@ namespace redsquirrel
 				if (!workspace.IsRepository())
 					return CommandResult::Failed("The repository is not a git working tree");
 				CommandResult result;
-				const std::vector<std::string> uncommitted = workspace.Uncommitted();
-				result.data = { { "branch", workspace.CurrentBranch() }, { "uncommitted", uncommitted } };
-				result.text = "On " + workspace.CurrentBranch() + ", " + std::to_string(uncommitted.size()) + " uncommitted files";
+				std::vector<std::string> uncommitted = workspace.Uncommitted();
+				for (std::string& file : uncommitted)
+					file = ValidUtf8(file);
+				const std::string branch = ValidUtf8(workspace.CurrentBranch());
+				result.data = { { "branch", branch }, { "uncommitted", uncommitted } };
+				result.text = "On " + branch + ", " + std::to_string(uncommitted.size()) + " uncommitted files";
 				for (const std::string& file : uncommitted)
 					result.text += "\n  " + file;
 				return result;
