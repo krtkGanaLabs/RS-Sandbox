@@ -1,6 +1,7 @@
 #include "RedSquirrelAppWindow.h"
 
 #include <algorithm>
+#include <thread>
 
 #include <GLFW/glfw3.h>
 #ifdef _WIN32
@@ -117,14 +118,19 @@ namespace redsquirrel
 			for (int row = 0; row < partHeight; ++row)
 				std::copy_n(&rgb[(static_cast<std::size_t>(top + row) * width + left) * 3], static_cast<std::size_t>(partWidth) * 3,
 					&part[static_cast<std::size_t>(row) * partWidth * 3]);
-			WritePng(captureFile, partWidth, partHeight, part);
-			if (captureThumbnail)
+			const auto save = [](std::filesystem::path file, int pictureWidth, int pictureHeight, std::vector<unsigned char> pixels, bool withThumbnail)
 			{
-				std::filesystem::path thumbnail = captureFile;
-				WriteThumbnail(thumbnail.replace_extension(".thumb"), partWidth, partHeight, part);
-			}
+				WritePng(file, pictureWidth, pictureHeight, pixels);
+				if (withThumbnail)
+					WriteThumbnail(file.replace_extension(".thumb"), pictureWidth, pictureHeight, pixels);
+			};
+			if (captureInBackground)
+				std::thread(save, captureFile, partWidth, partHeight, std::move(part), captureThumbnail).detach();
+			else
+				save(captureFile, partWidth, partHeight, std::move(part), captureThumbnail);
 			captureFile.clear();
 			captureThumbnail = false;
+			captureInBackground = false;
 		}
 		glfwSwapBuffers(window);
 	}

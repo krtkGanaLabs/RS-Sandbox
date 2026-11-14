@@ -39,6 +39,16 @@ namespace redsquirrel
 			captureThumbnail = true;
 		}
 
+		// The whole next frame as a PNG with its thumbnail, encoded and written on a worker thread so the UI never waits
+		// for the disk (GEAR Record: one picture per click).
+		void CaptureNextFrameInBackground(const std::filesystem::path& file)
+		{
+			captureFile = file;
+			captureCrop[0] = captureCrop[1] = captureCrop[2] = captureCrop[3] = 0;
+			captureThumbnail = true;
+			captureInBackground = true;
+		}
+
 	private:
 		GLFWwindow* window = nullptr;
 		double lastFrameStart = 0.0;   // glfwGetTime() at the start of the previous frame
@@ -46,5 +56,6 @@ namespace redsquirrel
 		std::filesystem::path captureFile;
 		int captureCrop[4] = { 0, 0, 0, 0 };
 		bool captureThumbnail = false;
+		bool captureInBackground = false;
 	};
 }
