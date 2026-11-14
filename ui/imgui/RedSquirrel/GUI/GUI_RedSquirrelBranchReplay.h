@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -84,10 +85,25 @@ namespace redsquirrel
 			std::uint64_t proposalRevision = 0;
 			std::uint64_t revision = 0;
 		};
+		// Runs of single command lines from a card's Run button (read-only ones and confirmed writes), by line.
+		struct AdhocState
+		{
+			std::map<std::string, std::string> output;
+			std::map<std::string, int> runs;
+			std::set<std::string> running;
+			std::set<std::string> wrote;
+		};
+		struct ConfirmChoice
+		{
+			const char* label = nullptr;   // null: the step has no Confirm now
+			const char* operation = "";
+			std::string argument;
+		};
 		struct Shared
 		{
 			mutable std::mutex mutex;
 			View view;
+			AdhocState adhoc;
 			TaskId task = 0;
 		};
 		enum class StepState { Pending, Running, Done, Waiting, Problem };
@@ -104,6 +120,9 @@ namespace redsquirrel
 		bool DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command,
 			const std::string& title, const char* icon, const std::vector<HeaderChip>& chips);
 		std::string ShownCommand(const View& view, ReplayStep step) const;   // what the card shows: what ran, or what will
+		ConfirmChoice ConfirmOf(const View& view, ReplayStep step) const;   // the Confirm the step's header offers now
+		void RequestRun(int stepIndex, const std::string& line);            // a click on a command's Run button
+		void RunAdhoc(const std::string& line, bool write);                  // git for that line on the hub, output under "Output"
 		void DrawCommandBlock(const RedSquirrelTheme& theme, const char* id, const std::string& commands, const std::string& output);
 		void DrawCommits(const RedSquirrelTheme& theme, const View& view);
 		void DrawConflicts(const RedSquirrelTheme& theme, const View& view);
@@ -131,6 +150,9 @@ namespace redsquirrel
 		std::map<int, bool> shownOpen;      // step index -> whether its body was drawn this frame
 		int currentStep = -1;   // this frame's first step that waits, runs or has a problem
 		std::string notice;     // copy and save
+		int blockStep = -1;     // the step whose card is being drawn (-1: none)
+		std::string askedKey;   // "<step>|<line>" of the write that waits for Run or Cancel
+		std::map<std::string, int> adhocSeen;   // runs per line the page has shown
 		std::vector<std::pair<std::string, std::string>> pending;
 		std::vector<TaskId> launched;
 		ImFont* codeFont = nullptr;

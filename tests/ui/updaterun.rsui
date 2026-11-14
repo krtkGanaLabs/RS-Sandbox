@@ -1,0 +1,32 @@
+# Git > Update branch: the right half of a command row is a button that runs the command. Fixture: git
+# (tests/ui/fixtures/replay_repo.sh <folder>, open <folder>/replay-demo as the repository), the same opening as updatecards.rsui.
+# A read-only row runs at once and its text appears under "Output"; the push row never runs.
+#   RedSquirrelApp.exe --script tests\ui\updaterun.rsui --shots out\ui-shots-updaterun
+timeout 30
+wait 2
+click "Git"
+click "Update branch"
+expect state page=update
+scroll up
+expect text "Check the repository"
+wait 3
+
+# Unfold the Check card (step 0) and run its first row, `git status --porcelain=v1`.
+do "git.update.card_toggle" index=0
+wait 1
+expect text "Read-only: shows the state"
+expect no text "Copy output"
+do "git.update.run_command" step=0 line=0
+wait 2
+expect text "Copy output"
+screenshot "01-ran-status"
+
+# The Push card (step 7): its row never runs; the notice says so.
+do "git.update.card_toggle" index=7
+wait 1
+do "git.update.run_command" step=7 line=0
+wait 1
+scroll up
+scroll up
+expect text "RedSquirrel never pushes"
+screenshot "02-no-push"

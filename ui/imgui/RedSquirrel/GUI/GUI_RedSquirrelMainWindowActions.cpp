@@ -546,6 +546,13 @@ namespace redsquirrel
 					return done("Update branch: " + operation + " at the next frame");
 				} });
 		}
+		hub.Register({ "git.update.run_command", "Run a command row", "Press the Run button of one command row in a step's card: step=<step number from 0> line=<row number from 0>. Read-only runs at once; a write acts as the step's Confirm or asks first; a push never runs.",
+			{ argument("step", "text", true), argument("line", "text", false) }, UiActionClass::Approve, replayShown,
+			[this, done](const Json& given)
+			{
+				gitPlace.Replay().Ask("run_command", Text(given, "step") + "," + Text(given, "line"));
+				return done("Update branch: run_command at the next frame");
+			} });
 		const auto checksShown = [this] { return (CurrentPlace() == "pr" && reviewPanel.ChecksVisible()); };
 		hub.Register({ "pr.run_checks", "Run PR checks", "Run the static checks on the lines the branch changed (the Checks page of My PRs or a review).", {},
 			UiActionClass::Navigate, checksShown,

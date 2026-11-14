@@ -18,6 +18,7 @@
 #include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelProcess.h"
 #include "RedSquirrelShare.h"
 #include "RedSquirrelUserData.h"
 #include "imgui.h"
@@ -26,6 +27,94 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// Splits a command line into words; double or single quotes keep spaces inside one word.
+		std::vector<std::string> SplitWords(const std::string& line)
+		{
+			std::vector<std::string> words;
+			std::string word;
+			char quote = 0;
+			bool inWord = false;
+			for (const char character : line)
+			{
+				if (quote != 0)
+				{
+					if (character == quote)
+						quote = 0;
+					else
+						word += character;
+				}
+				else if (character == '"' || character == '\'')
+				{
+					quote = character;
+					inWord = true;
+				}
+				else if (std::isspace(static_cast<unsigned char>(character)))
+				{
+					if (inWord)
+						words.push_back(word);
+					word.clear();
+					inWord = false;
+				}
+				else
+				{
+					word += character;
+					inWord = true;
+				}
+			}
+			if (inWord)
+				words.push_back(word);
+			return words;
+		}
+
+		enum class RunKind { NotGit, Incomplete, Push, ReadOnly, Write };
+
+		// What the Run button may do with a line: never a push or a forced command, read-only at once, the rest after a confirm.
+		RunKind ClassifyCommand(const std::string& line, std::vector<std::string>& arguments)
+		{
+			arguments.clear();
+			if (line.find('<') != std::string::npos)
+				return RunKind::Incomplete;
+			const std::vector<std::string> words = SplitWords(line);
+			if (words.empty() || words[0] != "git")
+				return RunKind::NotGit;
+			arguments.assign(words.begin() + 1, words.end());
+			for (const std::string& word : arguments)
+				if (word == "push" || word == "-f" || word.rfind("--force", 0) == 0)
+					return RunKind::Push;
+			std::size_t at = 0;
+			while (at < arguments.size() && !arguments[at].empty() && arguments[at][0] == '-')
+				at += (arguments[at] == "-c" || arguments[at] == "-C") ? 2 : 1;
+			if (at >= arguments.size())
+				return RunKind::Incomplete;
+			const std::string& sub = arguments[at];
+			const std::vector<std::string> rest(arguments.begin() + static_cast<std::ptrdiff_t>(at) + 1, arguments.end());
+			const auto restHas = [&rest](std::initializer_list<const char*> names)
+			{
+				for (const std::string& word : rest)
+					for (const char* name : names)
+						if (word == name)
+							return true;
+				return false;
+			};
+			static const char* const readOnlySubs[] = { "status", "diff", "log", "show", "rev-parse", "cherry", "symbolic-ref", "ls-files", "merge-base", "rev-list", "describe", "blame", "shortlog" };
+			for (const char* name : readOnlySubs)
+				if (sub == name)
+					return RunKind::ReadOnly;
+			if (sub == "remote")
+				return ((rest.empty() || restHas({ "get-url", "-v", "show" })) ? RunKind::ReadOnly : RunKind::Write);
+			if (sub == "branch")
+			{
+				if (restHas({ "-d", "-D", "-m", "-M", "-c", "-C", "--delete", "--move", "--copy" }))
+					return RunKind::Write;
+				return ((rest.empty() || restHas({ "--list", "-l", "--show-current", "-a", "-r", "--contains", "--merged", "--no-merged", "-v", "-vv" })) ? RunKind::ReadOnly : RunKind::Write);
+			}
+			if (sub == "config")
+				return (restHas({ "--get", "--list", "-l", "--get-all" }) ? RunKind::ReadOnly : RunKind::Write);
+			if (sub == "stash")
+				return ((!rest.empty() && (rest[0] == "list" || rest[0] == "show")) ? RunKind::ReadOnly : RunKind::Write);
+			return RunKind::Write;
+		}
+
 		constexpr ReplayStep kSteps[] = { ReplayStep::Check, ReplayStep::Fetch, ReplayStep::Backup, ReplayStep::List, ReplayStep::Start,
 			ReplayStep::Pick, ReplayStep::Verify, ReplayStep::Push };
 
@@ -367,6 +456,30 @@ namespace redsquirrel
 			const auto shown = shownOpen.find(index);
 			foldByPerson[index] = (shown == shownOpen.end() ? true : !shown->second);
 		}
+		else if (operation == "run_command")
+		{
+			// "<step>,<line>": the line of that step's card, as its Run button would take it.
+			const int stepIndex = std::atoi(argument.c_str());
+			const int lineIndex = argument.find(',') == std::string::npos ? 0 : std::atoi(argument.c_str() + argument.find(',') + 1);
+			const View view = Snapshot();
+			if (stepIndex < 0 || stepIndex > Index(ReplayStep::Push))
+				return;
+			const std::string shown = ShownCommand(view, static_cast<ReplayStep>(stepIndex));
+			int found = 0;
+			size_t from = 0;
+			while (from < shown.size())
+			{
+				size_t to = shown.find('\n', from);
+				if (to == std::string::npos)
+					to = shown.size();
+				if (to > from && found++ == lineIndex)
+				{
+					RequestRun(stepIndex, shown.substr(from, to - from));
+					return;
+				}
+				from = to + 1;
+			}
+		}
 		else if (operation == "copy_steps" || operation == "copy_steps_setup")
 		{
 			ImGui::SetClipboardText(StepsMarkdown(operation == "copy_steps_setup").c_str());
@@ -379,6 +492,106 @@ namespace redsquirrel
 			ImGui::SetClipboardText(Snapshot().push.c_str());
 			notice = "Copied the push command.";
 		}
+	}
+
+	void GUI_RedSquirrelBranchReplay::RunAdhoc(const std::string& line, bool write)
+	{
+		std::vector<std::string> arguments;
+		if (ClassifyCommand(line, arguments) != RunKind::ReadOnly && ClassifyCommand(line, arguments) != RunKind::Write)
+			return;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (shared->adhoc.running.count(line) != 0)
+				return;
+			shared->adhoc.running.insert(line);
+		}
+		std::shared_ptr<Shared> state = shared;
+		const std::filesystem::path folder = root;
+		const TaskId id = TaskHub::Instance().Submit("Update branch · " + line, TaskKind::Git, [state, folder, line, arguments, write](TaskContext& context)
+		{
+			const ProcessResult result = RunProcess("git", arguments, folder, std::string(), std::chrono::seconds(60), { { "LC_ALL", "C" } });
+			std::string text = "$ " + line + "\n" + result.output + result.errors;
+			if (result.timedOut)
+				text += "\n(stopped after 60 seconds)";
+			else if (!result.Succeeded())
+				text += "\n(exit code " + std::to_string(result.exitCode) + ")";
+			{
+				std::lock_guard<std::mutex> lock(state->mutex);
+				state->adhoc.output[line] = text;
+				++state->adhoc.runs[line];
+				state->adhoc.running.erase(line);
+				if (write)
+					state->adhoc.wrote.insert(line);
+				else
+					state->adhoc.wrote.erase(line);
+			}
+			if (result.Succeeded())
+				context.Message(line);
+			else
+				context.Fail(line);
+		},
+		SubmitOptions{ TaskLane::Interactive, "git.replay.cmd:" + line, 60.0 });
+		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
+		launched.push_back(id);
+	}
+
+	void GUI_RedSquirrelBranchReplay::RequestRun(int stepIndex, const std::string& line)
+	{
+		std::vector<std::string> arguments;
+		const RunKind kind = ClassifyCommand(line, arguments);
+		if (kind == RunKind::Push)
+		{
+			notice = "RedSquirrel never pushes: copy the command and run it yourself.";
+			return;
+		}
+		if (kind == RunKind::NotGit || kind == RunKind::Incomplete)
+		{
+			notice = "Not runnable from here: use this step's own button.";
+			return;
+		}
+		if (kind == RunKind::ReadOnly)
+		{
+			RunAdhoc(line, false);
+			return;
+		}
+		// A write: when it is the command of a step's Confirm, the button does what that Confirm does.
+		const View view = Snapshot();
+		if (!view.busy.empty())
+		{
+			notice = "Another step is running.";
+			return;
+		}
+		std::vector<ReplayStep> candidates;
+		if (stepIndex >= 0)
+			candidates.push_back(static_cast<ReplayStep>(stepIndex));
+		if (line.find("checkout -b") != std::string::npos)
+			candidates.push_back(ReplayStep::List);   // Confirm new branch sits in the List card
+		for (const ReplayStep step : candidates)
+		{
+			const ConfirmChoice confirm = ConfirmOf(view, step);
+			if (confirm.label == nullptr)
+				continue;
+			const std::string shown = ShownCommand(view, step);
+			std::string firstWrite;
+			size_t from = 0;
+			while (from < shown.size() && firstWrite.empty())
+			{
+				size_t to = shown.find('\n', from);
+				if (to == std::string::npos)
+					to = shown.size();
+				const std::string candidate = shown.substr(from, to - from);
+				std::vector<std::string> ignored;
+				if (ClassifyCommand(candidate, ignored) == RunKind::Write)
+					firstWrite = candidate;
+				from = to + 1;
+			}
+			if (firstWrite == line || (step == ReplayStep::List && line.find("checkout -b") != std::string::npos))
+			{
+				Do(confirm.operation, confirm.argument);
+				return;
+			}
+		}
+		askedKey = std::to_string(stepIndex) + "|" + line;
 	}
 
 	void GUI_RedSquirrelBranchReplay::ProcessPending()
@@ -556,6 +769,15 @@ namespace redsquirrel
 		if (commands.empty())
 			return;
 		ImGui::PushID(id);
+		AdhocState adhoc;
+		std::string currentBusy;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			adhoc = shared->adhoc;
+			currentBusy = shared->view.busy;
+		}
+		bool openOutput = false;
+		std::string ranOutput;
 		{
 			std::vector<std::string> lines;
 			size_t from = 0;
@@ -575,6 +797,17 @@ namespace redsquirrel
 				const std::string& line = lines[index];
 				const CommandInfo info = DescribeCommand(line);
 				ImGui::PushID(static_cast<int>(index));
+				// A run since the last frame: its output opens, and a write makes the page read the repository again.
+				const int runsNow = adhoc.runs.count(line) != 0 ? adhoc.runs.at(line) : 0;
+				if (runsNow != adhocSeen[line])
+				{
+					adhocSeen[line] = runsNow;
+					openOutput = true;
+					if (adhoc.wrote.count(line) != 0)
+						Ask("refresh");
+				}
+				if (adhoc.output.count(line) != 0)
+					ranOutput += (ranOutput.empty() ? "" : "\n") + adhoc.output.at(line);
 				const ImVec2 start = ImGui::GetCursorScreenPos();
 				const float width = ImGui::GetContentRegionAvail().x;
 				// One row: kind icon, title, then the command; the explanation follows as one muted line (half the old height).
@@ -591,19 +824,46 @@ namespace redsquirrel
 				list->AddText(titlePos, ToU32(theme.Get(kindTone)), kindIcon);
 				list->AddText(ImVec2(titlePos.x + theme.metrics.Scaled(22.0f), titlePos.y), ToU32(theme.Get(Token::Text)), info.title.c_str());
 				const float titleColumn = theme.metrics.Scaled(22.0f) + (std::max)(ImGui::CalcTextSize(info.title.c_str()).x, theme.metrics.Scaled(130.0f)) + theme.metrics.Scaled(14.0f);
-				const float commandWidth = (std::max)(theme.metrics.Scaled(60.0f), width - pad * 2.0f - copyWidth - titleColumn);
-				const ImVec2 commandPos(titlePos.x + titleColumn, titlePos.y);
-				if (codeFont != nullptr)
-					ImGui::PushFont(codeFont);
-				const std::string fitted = FitToWidth(line, commandWidth);
-				list->AddText(commandPos, ToU32(theme.Get(Token::Text)), fitted.c_str());
-				if (codeFont != nullptr)
-					ImGui::PopFont();
-				// One invisible item over the card: the tooltip hangs on it.
+				// The right half is the command as a button: it runs the line (read-only at once, a write after its confirm).
+				const float buttonLeft = (std::max)(start.x + width * 0.5f, titlePos.x + titleColumn);
+				const float buttonWidth = (std::max)(theme.metrics.Scaled(60.0f), start.x + width - copyWidth - theme.metrics.Scaled(8.0f) - buttonLeft);
+				const std::string runKey = std::to_string(blockStep) + "|" + line;
+				std::vector<std::string> arguments;
+				const RunKind kind = ClassifyCommand(line, arguments);
+				const bool running = adhoc.running.count(line) != 0;
+				const bool busy = !currentBusy.empty();
+				// One invisible item over the card: the tooltip hangs on it; the button below may overlap it.
+				ImGui::SetNextItemAllowOverlap();
 				ImGui::InvisibleButton("##card", ImVec2(width, height));
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("%s\n\n%s", line.c_str(), info.effect.c_str());
 				const ImVec2 after = ImGui::GetCursorScreenPos();
+				ImGui::SetCursorScreenPos(ImVec2(buttonLeft, start.y + (height - ImGui::GetFrameHeight()) * 0.5f));
+				const bool runnable = (kind == RunKind::ReadOnly || kind == RunKind::Write) && !running && !(kind == RunKind::Write && busy);
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+				ImGui::BeginDisabled(!runnable);
+				const bool pressed = ImGui::Button((FitToWidth(line, buttonWidth - ImGui::GetStyle().FramePadding.x * 2.0f) + "##runCommand").c_str(), ImVec2(buttonWidth, 0.0f));
+				ImGui::EndDisabled();
+				ImGui::PopStyleVar();
+				if (codeFont != nullptr)
+					ImGui::PopFont();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				{
+					if (kind == RunKind::Push)
+						ImGui::SetTooltip("RedSquirrel never pushes: copy the command and run it yourself.");
+					else if (kind == RunKind::NotGit || kind == RunKind::Incomplete)
+						ImGui::SetTooltip("Not runnable from here: use this step's own button.");
+					else if (running)
+						ImGui::SetTooltip("Running ...");
+					else if (kind == RunKind::Write && busy)
+						ImGui::SetTooltip("Another step is running.");
+					else
+						ImGui::SetTooltip(kind == RunKind::ReadOnly ? "Click to run" : "Click, then confirm");
+				}
+				if (pressed)
+					RequestRun(blockStep, line);
 				ImGui::SetCursorScreenPos(ImVec2(start.x + width - copyWidth - theme.metrics.Scaled(4.0f), start.y + (height - ImGui::GetFrameHeight()) * 0.5f));
 				if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
 				{
@@ -615,13 +875,32 @@ namespace redsquirrel
 				ImGui::SetCursorScreenPos(after);
 				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
 				TextDisabledWrapped("%s", info.effect.c_str());
+				if (askedKey == runKey)
+				{
+					// A write that is not this step's own Confirm asks here first.
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextUnformatted(("Run " + line + "?").c_str());
+					ImGui::SameLine();
+					if (ImGui::Button("Run##askRun"))
+					{
+						askedKey.clear();
+						RunAdhoc(line, true);
+					}
+					ImGui::SameLine();
+					if (ImGui::Button("Cancel##askCancel"))
+						askedKey.clear();
+				}
 				ImGui::PopID();
 			}
 		}
-		if (!output.empty())
+		const std::string shownOutput = output.empty() ? ranOutput : (ranOutput.empty() ? output : output + "\n" + ranOutput);
+		if (!shownOutput.empty())
 		{
+			if (openOutput)
+				ImGui::SetNextItemOpen(true, ImGuiCond_Always);
 			if (ImGui::TreeNodeEx("Output##output", ImGuiTreeNodeFlags_SpanAvailWidth))
 			{
+				std::string output = shownOutput;
 				const int lines = static_cast<int>(std::count(output.begin(), output.end(), '\n')) + 1;
 				const float height = (std::min)(static_cast<float>(lines) * ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(10.0f), theme.metrics.Scaled(220.0f));
 				if (codeFont != nullptr)
@@ -1005,48 +1284,55 @@ namespace redsquirrel
 		return ((ran.empty() || (waiting && step != ReplayStep::Check && step != ReplayStep::Pick)) ? Preview(view, step) : ran);
 	}
 
-	bool GUI_RedSquirrelBranchReplay::DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command,
-		const std::string& title, const char* icon, const std::vector<HeaderChip>& chips)
+	GUI_RedSquirrelBranchReplay::ConfirmChoice GUI_RedSquirrelBranchReplay::ConfirmOf(const View& view, ReplayStep step) const
 	{
 		const StepState state = StateOf(view, step);
 		const bool canConfirm = (state == StepState::Waiting || state == StepState::Problem) && view.busy.empty();
-		// The one write this step asks for, if any: its label, the operation and the argument.
-		const char* confirmLabel = nullptr;
-		const char* confirmOperation = "";
-		std::string confirmArgument;
+		ConfirmChoice picked;
 		if (canConfirm)
 		{
 			switch (step)
 			{
 			case ReplayStep::Fetch:
-				confirmLabel = "Confirm fetch";
-				confirmOperation = "fetch";
+				picked.label = "Confirm fetch";
+				picked.operation = "fetch";
 				break;
 			case ReplayStep::Backup:
 			{
-				confirmLabel = "Confirm backup";
-				confirmOperation = "backup";
+				picked.label = "Confirm backup";
+				picked.operation = "backup";
 				// The suggested name may be taken by an earlier backup today: then the engine numbers it (-2, -3 ...).
 				const std::string suggested = BranchReplay::BackupNameFor(view.setup, view.state.Active() ? view.state.originalBranch : branchShown);
-				confirmArgument = (backupName == suggested ? std::string() : std::string(backupName));
+				picked.argument = (backupName == suggested ? std::string() : std::string(backupName));
 				break;
 			}
 			case ReplayStep::List:
 				if (!choice.empty())
 				{
-					confirmLabel = "Confirm new branch";
-					confirmOperation = "start";
-					confirmArgument = newBranchName;
+					picked.label = "Confirm new branch";
+					picked.operation = "start";
+					picked.argument = newBranchName;
 				}
 				break;
 			case ReplayStep::Pick:
-				confirmLabel = view.pickInProgress ? "Confirm continue" : "Confirm pick all";
-				confirmOperation = view.pickInProgress ? "continue" : "pick_all";
+				picked.label = view.pickInProgress ? "Confirm continue" : "Confirm pick all";
+				picked.operation = view.pickInProgress ? "continue" : "pick_all";
 				break;
 			default:
 				break;
 			}
 		}
+		return picked;
+	}
+
+	bool GUI_RedSquirrelBranchReplay::DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command,
+		const std::string& title, const char* icon, const std::vector<HeaderChip>& chips)
+	{
+		const StepState state = StateOf(view, step);
+		const ConfirmChoice confirm = ConfirmOf(view, step);
+		const char* confirmLabel = confirm.label;
+		const char* confirmOperation = confirm.operation;
+		const std::string& confirmArgument = confirm.argument;
 		const float pad = theme.metrics.Scaled(4.0f);
 		const float rowHeight = ImGui::GetFrameHeight() + theme.metrics.Scaled(6.0f);
 		const float width = ImGui::GetContentRegionAvail().x;
@@ -1154,6 +1440,7 @@ namespace redsquirrel
 			{ "waiting for you", Token::Accent }, { "problem", Token::Error } };
 		const Look& look = looks[static_cast<int>(state)];
 		ImGui::PushID(Index(step));
+		blockStep = Index(step);
 		const bool firstLook = Index(step) == currentStep && scrolledAt != view.revision;
 		if (firstLook)
 		{
@@ -1210,6 +1497,7 @@ namespace redsquirrel
 			}
 		}
 		ImGui::EndChild();
+		blockStep = -1;
 		if (scrollHere)
 		{
 			// Its Confirm sits at the bottom of the card: that end must be in view too.
