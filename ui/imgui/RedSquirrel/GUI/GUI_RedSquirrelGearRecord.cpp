@@ -112,20 +112,20 @@ namespace redsquirrel
 			const std::string label = std::string(ICON_FA_CIRCLE_DOT "  Record##") + kRecordId;
 			if (StatusChip(theme, label.c_str(), Token::TextSecondary))
 				StartRecording("person");
-			if (ImGui::IsItemHovered())
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))   // also while a text box keeps the keyboard, like the pill itself
 				ImGui::SetTooltip("Record what you do");
 			return;
 		}
 		// ### keeps the chip's id while its words change every second.
 		const std::string chip = std::string(ICON_FA_CIRCLE "  Recording  ") + ElapsedText(ImGui::GetTime() - startedAt) + "###" + kChipId;
 		StatusChip(theme, chip.c_str(), Token::Error);
-		if (ImGui::IsItemHovered())
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))   // also while a text box keeps the keyboard, like the pill itself
 			ImGui::SetTooltip("Your clicks and key presses are saved on this PC, with a picture of each click.");
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(6.0f));
 		const std::string stop = std::string(ICON_FA_STOP "  Stop##") + kStopId;
 		if (StatusChip(theme, stop.c_str(), Token::Error))
 			StopRecording();
-		if (ImGui::IsItemHovered())
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))   // also while a text box keeps the keyboard, like the pill itself
 			ImGui::SetTooltip("Save the recording");
 	}
 
