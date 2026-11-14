@@ -185,3 +185,37 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 	EXPECT_FALSE(RSCore::Instance().IsRunning());
 	std::filesystem::remove_all(folder);
 }
+
+// A repository without kept counts (a fresh or old database) is listed twice: at once, and again once counted. Both answers
+// name the same repository and no OpenRepository answer comes with them, so the window updates rows and counts only.
+TEST(RedSquirrelBridge, ASecondListAnswerKeepsTheOpenRepository)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_bridge_twice";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder / "repo");
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "data" / "redsquirrel.db";
+	RedSquirrelBridge bridge(settings);
+	ASSERT_EQ(bridge.StartupError(), "");
+	bridge.OpenRepository(folder.string() + "/repo", "");
+	const Event opened = WaitFor(bridge, EventType::OpenRepository);
+	ASSERT_TRUE(opened.ok) << opened.error;
+
+	bridge.ListRepositories();
+	std::vector<Event> answers;
+	answers.push_back(WaitFor(bridge, EventType::ListRepositories));
+	answers.push_back(WaitFor(bridge, EventType::ListRepositories));   // whichever lane answered first
+	int provisional = 0;
+	for (const Event& answer : answers)
+	{
+		ASSERT_TRUE(answer.ok) << answer.error;
+		ASSERT_EQ(answer.payload.size(), 1u);
+		EXPECT_EQ(answer.payload[0].value("id", ""), opened.ctxRepo);
+		EXPECT_EQ(answer.payload[0].value("files", -1), 0);
+		provisional += answer.ctxStr == "provisional" ? 1 : 0;
+	}
+	EXPECT_EQ(provisional, 1);
+	std::this_thread::sleep_for(50ms);
+	for (const Event& event : bridge.PollEvents())
+		EXPECT_NE(event.type, EventType::OpenRepository);
+}

@@ -247,15 +247,19 @@ void RedSquirrelBridge::ListRepositories() {
         if (!uncounted.empty()) {
             // An older database has no counts yet: answer now with zeros, count in the other lane, answer again.
             Enqueue([uncounted] {
+                // A repository that is being indexed is counted when its run ends (MarkIndexed): counting now would wait for the
+                // run's write lock and hold up every other request of this lane (git, history, replay).
                 for (const std::string& id : uncounted)
-                    RSCore::Instance().Repositories().RefreshCounts(id);
+                    if (!RSCore::Instance().Indexing().Snapshot(id).running)
+                        RSCore::Instance().Repositories().RefreshCounts(id);
                 Json counted = Json::array();
                 for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List())
                     counted.push_back(RepositoryRow(repository));
                 return Answer(EventType::ListRepositories, counted);
             }, Lane::Main);
         }
-        return Answer(EventType::ListRepositories, rows);
+        // ctxStr "provisional": the counts are zeros for rows not counted yet, and the answer of the other lane may come first.
+        return Answer(EventType::ListRepositories, rows, {}, uncounted.empty() ? std::string() : std::string("provisional"));
     }, Lane::Quick);
 }
 

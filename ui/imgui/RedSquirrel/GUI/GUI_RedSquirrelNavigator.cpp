@@ -231,9 +231,17 @@ namespace redsquirrel
 			const Json list = event.payload.is_array() ? event.payload : Json::array({ event.payload });
 			if (event.type == EventType::ListRepositories)
 			{
-				repositoriesLoaded = true;
-				repositories.clear();   // the whole list: a removed repository must go
+				repositoriesLoaded = true;   // either of the two answers of a start (provisional, counted) makes the list loaded
+				// The whole list: a removed repository must go. Rows that stay are updated in place by id: the open repository,
+				// the pages and the models never see a repeated answer as a reopen.
+				std::vector<RepositoryRow> kept;
+				kept.swap(repositories);
+				for (const Json& item : list)
+					for (const RepositoryRow& known : kept)
+						if (known.id == Text(item, "id"))
+							repositories.push_back(known);
 			}
+			const bool provisional = event.type == EventType::ListRepositories && event.ctxStr == "provisional";
 			for (const Json& item : list)
 			{
 				RepositoryRow row{ Text(item, "id"), Text(item, "name"), Text(item, "root_path"), Text(item, "last_indexed_at"),
@@ -241,7 +249,15 @@ namespace redsquirrel
 				const auto existing = std::find_if(repositories.begin(), repositories.end(),
 					[&](const RepositoryRow& known) { return known.id == row.id; });
 				if (existing != repositories.end())
+				{
+					if (provisional && (row.files == 0 && row.symbols == 0))
+					{
+						// Zeros mean "not counted yet", and this answer may arrive after the counted one: keep the counts known.
+						row.files = existing->files;
+						row.symbols = existing->symbols;
+					}
 					*existing = row;
+				}
 				else
 					repositories.push_back(row);
 			}
