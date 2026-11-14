@@ -106,6 +106,7 @@ namespace redsquirrel
 			return ("not recording: " + problem);
 		}
 		name = candidate;
+		acceptingLogs = true;   // log lines may come from any thread from here on
 		problem.clear();
 		allowText = false;
 		steps = 0;
@@ -126,6 +127,7 @@ namespace redsquirrel
 	{
 		if (!writer)
 			return {};
+		acceptingLogs = false;
 		FlushTyping();
 		Flush();
 		{
@@ -180,7 +182,7 @@ namespace redsquirrel
 
 	void RedSquirrelGearRecorder::AddLog(const std::string& level, const std::string& text)
 	{
-		if (!writer)
+		if (!acceptingLogs)   // any thread: never reads the writer itself
 			return;
 		WalkEvent event;
 		event.kind = "log";
@@ -234,6 +236,7 @@ namespace redsquirrel
 		if (!writer->Write(event))
 		{
 			problem = writer->Problem();   // the disk: the walk ends here, complete up to this line
+			acceptingLogs = false;
 			writer.reset();
 		}
 	}

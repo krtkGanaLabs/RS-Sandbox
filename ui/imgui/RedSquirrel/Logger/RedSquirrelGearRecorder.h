@@ -13,6 +13,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -99,6 +100,7 @@ namespace redsquirrel
 		std::filesystem::path root;
 		GearOptions options;
 		std::unique_ptr<WalkWriter> writer;
+		std::atomic<bool> acceptingLogs{ false };   // AddLog's only check, safe from the log thread
 		std::string name;
 		std::string problem;
 		bool allowText = false;
