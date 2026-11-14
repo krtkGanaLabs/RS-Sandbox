@@ -22,6 +22,8 @@ namespace redsquirrel
 	//   expect text "is called by"     expect no text "Error"     expect window "Settings"
 	//   expect item "Draft PR description"     expect no item "##path"     expect clipboard "#1145"
 	//   screenshot ask-answer     place ask|atlas|pr|memory|home|flows     scene <tour scene>     dump
+	//   wait ready [index]   waits (up to 90 s) until the app has drawn, listed its repositories and has one open; with `index`
+	//                        also until no index run is active and the repository has an index (ui_state app_ready, repo_open, index_ready)
 	//   timeout 8   (seconds a step waits for its label or text; 5 by default)
 	//   do "pr.view" view=mine page=checks     runs a UI action by its id (see ui_actions), as a person
 	//   refuse "settings.export"               passes when an AI caller without approval is refused that action

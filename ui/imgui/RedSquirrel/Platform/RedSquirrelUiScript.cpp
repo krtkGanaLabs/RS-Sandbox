@@ -391,6 +391,19 @@ namespace redsquirrel
 			}
 			return true;
 		}
+		if (step.verb == "wait" && words.size() >= 2 && Lower(words[1]) == "ready")
+		{
+			// wait ready [index]: until the app says it is ready (see ui_state app_ready, repo_open, index_ready).
+			step.verb = "wait ready";
+			if (words.size() == 3 && Lower(words[2]) == "index")
+				step.argument = "index";
+			else if (words.size() > 2)
+			{
+				error = "wait ready [index]";
+				return false;
+			}
+			return true;
+		}
 		if (step.verb == "wait" || step.verb == "timeout")
 		{
 			if (!need(2))
@@ -645,6 +658,27 @@ namespace redsquirrel
 		{
 			if (now - stepStarted >= step.seconds)
 				Finish(true, "", now);
+			return std::nullopt;
+		}
+		if (step.verb == "wait ready")
+		{
+			// The app has drawn and listed its repositories, a repository is open and (with `index`) its index is not being built.
+			// Up to 90 s, or the step timeout when that is longer: a loaded PC opens a big repository slowly.
+			std::string state = actions.uiState ? actions.uiState() : std::string();
+			state.erase(std::remove(state.begin(), state.end(), '"'), state.end());
+			std::replace(state.begin(), state.end(), ':', '=');
+			const auto has = [&state](const char* key) { return (state.find(std::string(key) + "=yes") != std::string::npos); };
+			const bool ready = has("app_ready") && has("repo_open") && (step.argument != "index" || has("index_ready"));
+			if (ready)
+			{
+				if (++phase > 1)   // two frames running
+					Finish(true, "", now);
+				return std::nullopt;
+			}
+			phase = 0;
+			if (now - stepStarted > (std::max)(stepTimeout, 90.0))
+				return (fail(std::string("the app was not ready after ") + std::to_string(static_cast<int>((std::max)(stepTimeout, 90.0))) + " s (needs app_ready=yes, repo_open=yes"
+					+ (step.argument == "index" ? ", index_ready=yes" : "") + "); state: " + state.substr(0, 300)));
 			return std::nullopt;
 		}
 		if (step.verb == "timeout")
