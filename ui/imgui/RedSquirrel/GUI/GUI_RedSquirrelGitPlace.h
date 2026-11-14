@@ -141,7 +141,7 @@ namespace redsquirrel
 			TaskId task = 0;
 		};
 		using Work = std::function<void(const std::filesystem::path& root, Data& data, TaskContext& context)>;
-		void Launch(const std::string& title, Work work);
+		void Launch(const std::string& title, Work work, const std::string& key = std::string());   // key: a repeat while queued is dropped
 		Data Snapshot() const;
 		void LoadHistory();
 		void DrawOverview(const RedSquirrelTheme& theme, const Data& data);

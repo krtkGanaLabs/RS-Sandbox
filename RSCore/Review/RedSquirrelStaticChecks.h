@@ -90,14 +90,15 @@ namespace redsquirrel
 	std::vector<StaticFinding> CheckSource(const std::string& relPath, const std::string& source, const std::vector<std::string>& checks,
 		const RuleSet* rules = nullptr);
 
+	// lane: Interactive for checks the person pressed Run on, Background for automatic ones.
 	// Runs the checks on the shared background pool, so the Activity drawer lists them with progress, Stop and Pause.
 	// done gets the run (cancelled ones too) on a pool thread.
 	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::vector<std::string> files,
-		StaticOptions options, std::function<void(StaticRun)> done);
+		StaticOptions options, std::function<void(StaticRun)> done, TaskLane lane = TaskLane::Interactive);
 	// The same, with the files listed inside the task (a whole-repository walk is not done on the caller's thread); the
 	// list's length is reported as the task's total before the first file.
 	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::function<std::vector<std::string>()> listFiles,
-		StaticOptions options, std::function<void(StaticRun)> done);
+		StaticOptions options, std::function<void(StaticRun)> done, TaskLane lane = TaskLane::Interactive);
 
 	// Reports. Markdown and HTML to read; SARIF 2.1.0 (Visual Studio's Error List and VS Code open it); JUnit XML for CI
 	// (one test case per check, a failure per finding); CSV for a sheet; JSON to open again in RedSquirrel.

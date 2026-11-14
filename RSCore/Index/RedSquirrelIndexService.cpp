@@ -134,7 +134,8 @@ namespace redsquirrel
 		{
 			ticket->ran = true;
 			RunIndex(repositoryId, full, seed, context);
-		});
+		},
+		SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
 		bool cancelNow = false;
 		{
 			std::lock_guard<std::mutex> lock(mutex);
@@ -386,7 +387,8 @@ namespace redsquirrel
 				return;   // the unused watcher goes after the lock, it never started
 			entry.watcher = std::move(watcher);
 			entry.watcher->Start(settings.watchIntervalSeconds);
-		});
+		},
+		SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
 		std::lock_guard<std::mutex> lock(mutex);
 		Repository& entry = Entry(repositoryId);
 		if (entry.watchAsked)

@@ -83,6 +83,8 @@ namespace redsquirrel
 			std::uint64_t taskId = 0;       // its entry in the task hub, when it is one
 			float progress = -1.0f;         // 0 to 1 when the hub knows how far it is
 			std::string detail;             // the hub's last message, or when it ended
+			bool background = false;        // its lane is Background: the drawer marks it
+			bool stalled = false;           // running, but silent for longer than its stall limit
 		};
 		MascotMood Mood() const { return mascot.Mood(); }   // what the answer in progress is doing; the companion shows it
 		void SetBackgroundTasks(std::function<std::vector<BackgroundTask>()> tasks) { backgroundTasks = std::move(tasks); }

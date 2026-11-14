@@ -13,6 +13,7 @@
 
 #include "RedSquirrelFocus.h"
 #include "RedSquirrelFocusHub.h"
+#include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelUserData.h"
@@ -137,7 +138,7 @@ namespace redsquirrel
 		return shared->data;
 	}
 
-	void GUI_RedSquirrelGitPlace::Launch(const std::string& title, Work work)
+	void GUI_RedSquirrelGitPlace::Launch(const std::string& title, Work work, const std::string& key)
 	{
 		if (root.empty())
 			return;
@@ -164,7 +165,8 @@ namespace redsquirrel
 			std::lock_guard<std::mutex> lock(state->mutex);
 			local.revision = state->data.revision + 1;
 			state->data = std::move(local);
-		});
+		},
+		SubmitOptions{ TaskLane::Interactive, key, 60.0 });
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
 		launched.push_back(id);
 		std::lock_guard<std::mutex> lock(shared->mutex);
@@ -183,7 +185,7 @@ namespace redsquirrel
 			ReadDivergence(folder, data.divergence, data.divergenceBase);
 			data.notice.clear();
 			data.noticeOk = true;
-		});
+		}, "git.status:" + ToUtf8(root));
 		historyFor.clear();   // and the history again once this read is in
 	}
 
@@ -199,7 +201,7 @@ namespace redsquirrel
 		{
 			state.historyError.clear();
 			state.history = ReadGitHistory(folder, state.base, filter, state.historyError);
-		});
+		}, "git.log:" + ToUtf8(root));
 	}
 
 	std::string GUI_RedSquirrelGitPlace::SetBase(const std::string& name)

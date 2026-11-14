@@ -1647,13 +1647,13 @@ namespace redsquirrel
 	}
 
 	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::vector<std::string> files,
-		StaticOptions options, std::function<void(StaticRun)> done)
+		StaticOptions options, std::function<void(StaticRun)> done, TaskLane lane)
 	{
-		return StartStaticChecksTask(hub, title, root, [files = std::move(files)] { return files; }, std::move(options), std::move(done));
+		return StartStaticChecksTask(hub, title, root, [files = std::move(files)] { return files; }, std::move(options), std::move(done), lane);
 	}
 
 	TaskId StartStaticChecksTask(TaskHub& hub, const std::string& title, const std::string& root, std::function<std::vector<std::string>()> listFiles,
-		StaticOptions options, std::function<void(StaticRun)> done)
+		StaticOptions options, std::function<void(StaticRun)> done, TaskLane lane)
 	{
 		// The rules are copied into the task: the caller's set may be gone before the pool gets to it.
 		std::shared_ptr<const RuleSet> rules = options.rules != nullptr ? std::make_shared<const RuleSet>(*options.rules) : nullptr;
@@ -1682,6 +1682,7 @@ namespace redsquirrel
 			run.findingKeys = FindingKeys(root, run.findings);   // the lines as they are now, on this thread
 			if (done)
 				done(std::move(run));
-		});
+		},
+		SubmitOptions{ lane, std::string(), 0.0 });
 	}
 }

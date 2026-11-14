@@ -1384,6 +1384,8 @@ namespace redsquirrel
 			if (info.cancellable)
 				task.cancel = [id = info.id] { TaskHub::Instance().Cancel(id); };
 			task.taskId = info.id;
+			task.background = info.lane == TaskLane::Background;
+			task.stalled = info.stalled;
 			task.progress = info.total > 0 ? static_cast<float>(info.done) / static_cast<float>(info.total) : -1.0f;
 			task.detail = info.state == TaskState::Queued ? (hub.paused ? std::string("paused, waits to start") : std::string("waiting for a free thread"))
 				: hub.paused ? "paused" + (info.message.empty() ? std::string() : " · " + info.message) : info.message;
@@ -2016,6 +2018,19 @@ namespace redsquirrel
 						ImGui::SetTooltip("Stop");
 				}
 				ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + rowHeight));
+				if (task.background || task.stalled)
+				{
+					// A line of chips under the row: background work is muted, work that went silent is a warning.
+					ImGui::SetCursorScreenPos(ImVec2(start.x + gap, start.y + rowHeight + look.metrics.Scaled(2.0f)));
+					if (task.background)
+						StateChip(look, "background", ChipState::Neutral);
+					if (task.stalled)
+					{
+						if (task.background)
+							ImGui::SameLine();
+						StateChip(look, "stalled", ChipState::Warn, icons::Warning);
+					}
+				}
 				ImGui::Dummy(ImVec2(full, look.metrics.Scaled(4.0f)));
 				ImGui::PopID();
 			};

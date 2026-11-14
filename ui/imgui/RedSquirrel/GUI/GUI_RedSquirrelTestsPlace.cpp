@@ -486,7 +486,8 @@ namespace redsquirrel
 			ui->dbKnown = true;
 			ui->hasCMake = hasCMake;
 			ui->looking = false;
-		});
+		},
+		SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
 	}
 
 	std::string GUI_RedSquirrelTestsPlace::SetTool(const std::string& id, bool on, const std::string& levelName)
@@ -553,7 +554,8 @@ namespace redsquirrel
 			ui->prepareMessage = prepared.message;
 			ui->preparing = false;
 			ui->dbRoot.clear();   // the card reads the compile database again
-		});
+		},
+		SubmitOptions{ TaskLane::Interactive, std::string(), 0.0 });
 		return {};
 	}
 
@@ -1942,7 +1944,8 @@ namespace redsquirrel
 			if (outcome->run.checks.empty())
 				outcome->notes.push_back("No pull request rules yet: add rules of kind \"pr\" to .redsquirrel/rules.json (docs/rules/Guidelines.md).");
 			publish(outcome);
-		});
+		},
+			SubmitOptions{ TaskLane::Interactive, std::string(), 60.0 });
 		launched.push_back(prTask);
 		return {};
 	}

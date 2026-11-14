@@ -320,7 +320,8 @@ namespace redsquirrel
 					return;   // dropped: another repository, a new run, or the panel going away
 				hygieneResults[branch] = std::move(outcome);
 				hygieneRunning = false;
-			});
+			},
+			SubmitOptions{ TaskLane::Interactive, "pr.page:" + branch, 60.0 });
 		launched.push_back(hygieneTask);
 	}
 

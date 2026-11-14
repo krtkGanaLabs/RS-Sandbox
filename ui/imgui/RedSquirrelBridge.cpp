@@ -546,7 +546,8 @@ void RedSquirrelBridge::PrepareSessionAtlas(const std::string& repoId, const std
             const std::scoped_lock lock(open->mutex);
             open->events.push_back(std::move(answer));
         }
-    });
+    },
+    SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
 }
 
 void RedSquirrelBridge::WriteAtlas(const std::string& repoId, const std::string& scope) {

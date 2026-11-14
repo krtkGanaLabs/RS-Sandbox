@@ -147,7 +147,8 @@ namespace redsquirrel
 			std::lock_guard<std::mutex> lock(state->mutex);
 			local.revision = state->view.revision + 1;
 			state->view = std::move(local);
-		});
+		},
+		SubmitOptions{ TaskLane::Interactive, std::string(), 60.0 });
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
 		launched.push_back(id);
 		std::lock_guard<std::mutex> lock(shared->mutex);

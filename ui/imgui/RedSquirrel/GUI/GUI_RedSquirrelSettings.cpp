@@ -844,7 +844,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			notice->busy = false;
 			notice->warns = warns;
 			notice->text = text;
-		});
+		},
+		SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
 		return "Exporting the pack to " + ToUtf8(file);
 	}
 
@@ -880,7 +881,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 				notice->confirmText = "Import " + ToUtf8(file.filename()) + " from " + (info.remote.empty() ? std::string("an unnamed remote") : info.remote)
 					+ "? " + DescribeIndexPack(info) + ". SHA-256 " + info.sha256 + ".";
 			}
-		});
+		},
+		SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
 		return "Checking the pack " + ToUtf8(file);
 	}
 
@@ -935,7 +937,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			notice->busy = false;
 			notice->warns = !ok;
 			notice->text = text;
-		});
+		},
+		SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
 		return "Importing the pack from " + file;
 	}
 
