@@ -1,0 +1,62 @@
+{
+ "about": "Facts read by hand from tests/ui/fixtures/world_src (see tests/golden/README.md). Names are fully qualified as the index writes them.",
+ "calls": [
+  { "method": "mach::AxisController::SetHomed", "callers": ["mach::Homing::Poll", "TEST(AxisController, ReachesTarget)", "TEST(AxisController, RefusesTargetOutsideTheRange)", "TEST(MultiAxis, MovesAllAxes)"], "callees": [], "note": "Homing reports the reference; three tests home an axis before moving it" },
+  { "method": "mach::AxisController::MoveTo", "callers": ["mach::MultiAxis::MoveAllTo", "TEST(AxisController, RefusesMoveBeforeHoming)", "TEST(AxisController, ReachesTarget)", "TEST(AxisController, RefusesTargetOutsideTheRange)"], "callees": ["mach::Limits::Contains", "mach::Logger::Error"], "note": "range check through the limits member, refusal logged through the log pointer" },
+  { "method": "mach::Timer::Expired", "callers": ["mach::Homing::TimedOut", "mach::Sensor::Feed", "mach::ValveCommand::WaitForClosed", "mach::ValveCommand::TimedOut"], "callees": ["mach::Timer::ElapsedSeconds"], "note": "four callers in two modules, all through a Timer member" },
+  { "method": "mach::ProcessFlow::RunCycle", "callers": ["mach::CycleRunner::RunOnce", "TEST(ProcessFlow, RunsAllSteps)", "TEST(ProcessFlow, StopsAtTheFailedStep)", "TEST(ProcessFlow, EmptyFlowIsDone)"], "callees": ["mach::Step::Run", "mach::Step::Name", "mach::StepResult::Ok", "mach::StepResult::Describe", "mach::Logger::Error"], "note": "calls go through mSteps[mCurrent] and a local result" },
+  { "method": "mach::Logger::Write", "callers": ["mach::Logger::Info", "mach::Logger::Error"], "callees": [], "note": "the lock and push_back are library calls and give no edge" },
+  { "method": "mach::PathPlanner::Plan", "callers": ["mach::PathPlanner::Cost", "TEST(PathPlanner, FindsAStraightRoute)", "TEST(PathPlanner, NoRouteWhenBlocked)"], "callees": ["mach::Grid::Width", "mach::Grid::Height", "mach::PathPlanner::Neighbours", "mach::Route::Append", "mach::Route::Reverse"], "note": "queue and vector calls are library calls; GoesAroundABlockedCell calls Cost, not Plan" },
+  { "method": "mach::Collision::CellFree", "callers": ["mach::Collision::SegmentFree", "mach::PathPlanner::Neighbours"], "callees": ["mach::Grid::IsFree"], "note": "no test calls it directly" },
+  { "method": "mach::Config::Parse", "callers": ["mach::Recipe::Load", "TEST(Config, ParsesALine)"], "callees": ["mach::Config::Set"], "note": "Recipe::Load calls it on its mSettings member" },
+  { "method": "mach::Sensor::Feed", "callers": ["mach::Gripper::FeedPartSensor", "mach::ValveDriver::FeedClosedSensor"], "callees": ["mach::Timer::Restart", "mach::Timer::Expired"], "note": "mChanged is a Timer" },
+  { "method": "mach::DigitalOutput::Set", "callers": ["mach::Gripper::Grip", "mach::Gripper::Release", "mach::ValveDriver::Open", "mach::ValveDriver::Close"], "callees": [], "note": "all four reach it through an output member" },
+  { "method": "mach::Profile::CruiseSpeed", "callers": ["mach::AxisController::Step", "mach::Profile::RampTime", "mach::Profile::Duration"], "callees": ["mach::Limits::MaxSpeed"], "note": "Duration calls it itself and again through RampTime" },
+  { "method": "mach::Homing::Poll", "callers": ["TEST(Homing, FinishesOnTheReferenceSensor)"], "callees": ["mach::AxisController::SetHomed"], "note": "through the mAxis pointer" },
+  { "method": "mach::StepResult::Fail", "callers": ["mach::Step::Run", "TEST(ProcessFlow, StopsAtTheFailedStep)", "TEST(CycleRunner, CountsFailures)"], "callees": [], "note": "the two tests call it inside a lambda written in the test" }
+ ],
+ "symbols": [
+  { "file": "motion/AxisController.cpp", "classes": [], "methods": ["mach::AxisController::Configure", "mach::AxisController::MoveTo", "mach::AxisController::Step", "mach::AxisController::SetHomed", "mach::AxisController::InPosition", "mach::AxisController::Position", "mach::AxisController::IsHomed"], "fields": [] },
+  { "file": "motion/AxisController.h", "classes": ["mach::AxisController"], "methods": ["mach::AxisController::Configure", "mach::AxisController::MoveTo", "mach::AxisController::Step", "mach::AxisController::SetHomed", "mach::AxisController::InPosition", "mach::AxisController::Position", "mach::AxisController::IsHomed"], "fields": ["mach::AxisController::mName", "mach::AxisController::mPosition", "mach::AxisController::mTarget", "mach::AxisController::mHomed", "mach::AxisController::mLimits", "mach::AxisController::mProfile", "mach::AxisController::mLog"] },
+  { "file": "process/ProcessFlow.cpp", "classes": [], "methods": ["mach::ProcessFlow::SetLog", "mach::ProcessFlow::AddStep", "mach::ProcessFlow::RunCycle", "mach::ProcessFlow::CurrentIndex", "mach::ProcessFlow::StepCount", "mach::ProcessFlow::Clear"], "fields": [] },
+  { "file": "planning/PathPlanner.cpp", "classes": [], "methods": ["mach::PathPlanner::SetGrid", "mach::PathPlanner::Plan", "mach::PathPlanner::Neighbours", "mach::PathPlanner::Cost"], "fields": [] },
+  { "file": "common/Timer.h", "classes": ["mach::Timer"], "methods": ["mach::Timer::Restart", "mach::Timer::ElapsedSeconds", "mach::Timer::Expired", "mach::Timer::ElapsedMilliseconds", "mach::Timer::Remaining"], "fields": ["mach::Timer::mStart"] },
+  { "file": "io/ValveCommand.cpp", "classes": [], "methods": ["mach::ValveCommand::Attach", "mach::ValveCommand::Execute", "mach::ValveCommand::WaitForClosed", "mach::ValveCommand::TimedOut", "mach::ValveCommand::SetTimeout"], "fields": [] },
+  { "file": "ui/StatusPanel.cpp", "classes": [], "methods": ["mach::StatusPanel::SetLog", "mach::StatusPanel::SetRow", "mach::StatusPanel::Render", "mach::StatusPanel::RowCount", "mach::StatusPanel::Clear"], "fields": [] },
+  { "file": "common/Logger.h", "classes": ["mach::Logger"], "methods": ["mach::Logger::SetLevel", "mach::Logger::Write", "mach::Logger::Info", "mach::Logger::Error", "mach::Logger::Count", "mach::Logger::Clear"], "fields": ["mach::Logger::mGuard", "mach::Logger::mLines", "mach::Logger::mLevel"] }
+ ],
+ "includes": [
+  { "file": "motion/AxisController.h", "includes": ["motion/Limits.h", "motion/Profile.h", "common/Logger.h"], "includedBy": ["motion/AxisController.cpp", "motion/Homing.h", "motion/MultiAxis.h", "ui/AxisPanel.h", "tests/motion_test.cpp"] },
+  { "file": "motion/Homing.h", "includes": ["motion/AxisController.h", "common/Timer.h"] },
+  { "file": "process/ProcessFlow.h", "includes": ["process/Step.h", "process/Recipe.h", "common/Logger.h"] },
+  { "file": "planning/PathPlanner.h", "includes": ["planning/Grid.h", "planning/Route.h", "planning/Collision.h"] },
+  { "file": "io/ValveCommand.h", "includes": ["io/ValveDriver.h", "common/Timer.h"] },
+  { "file": "ui/AxisPanel.h", "includes": ["motion/AxisController.h"] },
+  { "file": "tests/process_test.cpp", "includes": ["process/ProcessFlow.h", "process/Recipe.h", "process/CycleRunner.h"] },
+  { "file": "common/Timer.h", "includes": [], "includedBy": ["common/Timer.cpp", "io/Sensor.h", "io/ValveCommand.h", "motion/Homing.h", "process/CycleRunner.h"] },
+  { "file": "common/Logger.h", "includes": [], "includedBy": ["common/Logger.cpp", "motion/AxisController.h", "process/ProcessFlow.h", "ui/StatusPanel.h"] },
+  { "file": "planning/Grid.h", "includes": [], "includedBy": ["planning/Collision.h", "planning/Grid.cpp", "planning/PathPlanner.h"] }
+ ],
+ "modules": {
+  "common": ["common/Config.cpp", "common/Config.h", "common/Logger.cpp", "common/Logger.h", "common/Timer.cpp", "common/Timer.h", "common/Units.cpp", "common/Units.h", "common/WorkQueue.cpp", "common/WorkQueue.h"],
+  "io": ["io/DigitalOutput.cpp", "io/DigitalOutput.h", "io/Gripper.cpp", "io/Gripper.h", "io/Sensor.cpp", "io/Sensor.h", "io/ValveCommand.cpp", "io/ValveCommand.h", "io/ValveDriver.cpp", "io/ValveDriver.h"],
+  "motion": ["motion/AxisController.cpp", "motion/AxisController.h", "motion/Homing.cpp", "motion/Homing.h", "motion/Limits.cpp", "motion/Limits.h", "motion/MultiAxis.cpp", "motion/MultiAxis.h", "motion/Profile.cpp", "motion/Profile.h"],
+  "planning": ["planning/Collision.cpp", "planning/Collision.h", "planning/Grid.cpp", "planning/Grid.h", "planning/PathPlanner.cpp", "planning/PathPlanner.h", "planning/Route.cpp", "planning/Route.h"],
+  "process": ["process/CycleRunner.cpp", "process/CycleRunner.h", "process/ProcessFlow.cpp", "process/ProcessFlow.h", "process/Recipe.cpp", "process/Recipe.h", "process/Step.cpp", "process/Step.h", "process/StepResult.cpp", "process/StepResult.h"],
+  "ui": ["ui/AxisPanel.cpp", "ui/AxisPanel.h", "ui/FlowPanel.cpp", "ui/FlowPanel.h", "ui/StatusPanel.cpp", "ui/StatusPanel.h"],
+  "tests": ["tests/common_test.cpp", "tests/io_test.cpp", "tests/motion_test.cpp", "tests/planning_test.cpp", "tests/process_test.cpp"],
+  ".": ["CMakeLists.txt"]
+ },
+ "search": [
+  { "query": "WaitForClosed", "topFileAnyOf": ["io/ValveCommand.cpp", "io/ValveCommand.h"] },
+  { "query": "SegmentFree", "topFileAnyOf": ["planning/Collision.cpp", "planning/Collision.h"] },
+  { "query": "FailureRate", "topFileAnyOf": ["process/CycleRunner.cpp", "process/CycleRunner.h"] },
+  { "query": "DegreesToRadians", "topFileAnyOf": ["common/Units.cpp", "common/Units.h"] },
+  { "query": "GetNumber", "topFileAnyOf": ["common/Config.cpp", "common/Config.h"] },
+  { "query": "RampTime", "topFileAnyOf": ["motion/Profile.cpp", "motion/Profile.h"] },
+  { "query": "FeedPartSensor", "topFileAnyOf": ["io/Gripper.cpp", "io/Gripper.h"] },
+  { "query": "Neighbours", "topFileAnyOf": ["planning/PathPlanner.cpp", "planning/PathPlanner.h"] },
+  { "query": "MoveAllTo", "topFileAnyOf": ["motion/MultiAxis.cpp", "motion/MultiAxis.h"] },
+  { "query": "WorkQueue", "topFileAnyOf": ["common/WorkQueue.cpp", "common/WorkQueue.h"] }
+ ]
+}
