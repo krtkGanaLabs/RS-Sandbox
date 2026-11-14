@@ -526,8 +526,11 @@ namespace redsquirrel
 			io.AddKeyEvent(KeyNamed(step.argument), phase == 1);
 		else if (step.verb == "scroll")
 		{
-			// The wheel over the middle of the screen: the page under it scrolls a few screens.
-			io.AddMousePosEvent(io.DisplaySize.x * 0.6f, io.DisplaySize.y * 0.5f);
+			// The wheel over what the last hover pointed at, else over the middle of the screen: the panel under it scrolls.
+			if (holdingHover)
+				io.AddMousePosEvent(targetX, targetY);
+			else
+				io.AddMousePosEvent(io.DisplaySize.x * 0.6f, io.DisplaySize.y * 0.5f);
 			if (phase == 2)
 				io.AddMouseWheelEvent(0.0f, (step.argument == "down") ? -30.0f : 30.0f);
 		}
