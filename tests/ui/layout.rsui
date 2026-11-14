@@ -6,9 +6,12 @@
 timeout 8
 
 # The Atlas home: the numbers on top, the module map beside the ways in.
+# The repository opens through the quick lane: on a loaded PC the first request takes ten seconds and more, so the home waits for it.
+timeout 90
 click "Code"
 do "code.section" section=atlas
 click "##home" in "Code & Atlas"
+timeout 8
 expect text "Module map"
 expect text "Entry points"
 expect text "Hotspots"
