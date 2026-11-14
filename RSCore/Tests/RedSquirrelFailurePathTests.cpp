@@ -1,15 +1,16 @@
 // Failure paths: what the person sees when git, Azure DevOps, the disk or the database misbehave, when a run is cancelled
 // half-way, and when a file is huge or binary. Each test asserts the user-facing result (a readable error, no crash, no
-// hang) and that the state left behind is still consistent. Linux only: the tests put fake programs on the PATH and use
-// RLIMIT_FSIZE as a full disk, which also works when the tests run as root.
+// hang) and that the state left behind is still consistent. Runs on Windows and POSIX. Only the tests that put a fake
+// "git" script on the PATH, or use RLIMIT_FSIZE as a full disk (which also works as root), are POSIX only.
 #include <gtest/gtest.h>
 
 #ifndef _WIN32
-
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -44,6 +45,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelUserData.h"
+#include "RedSquirrelUtf8.h"
 #ifdef REDSQUIRREL_FAILURE_DIFF_MODEL
 #include "RedSquirrelDiffModel.h"
 #endif
@@ -89,6 +91,7 @@ namespace
 		return (base / "blocker" / "below");
 	}
 
+#ifndef _WIN32
 	// The disk is full: every file may grow to this size and no further (EFBIG, which a program sees like ENOSPC).
 	class FullDisk
 	{
@@ -115,6 +118,8 @@ namespace
 		bool active = false;
 	};
 
+#endif
+
 	// The PATH holds only this folder while it lives.
 	class ScopedPath
 	{
@@ -123,14 +128,23 @@ namespace
 		{
 			if (const char* old = std::getenv("PATH"))
 				previous = old;
-			setenv("PATH", folder.c_str(), 1);
+			Set(folder.string());
 		}
-		~ScopedPath() { setenv("PATH", previous.c_str(), 1); }
+		~ScopedPath() { Set(previous); }
 
 	private:
+		static void Set(const std::string& value)
+		{
+#ifdef _WIN32
+			_putenv_s("PATH", value.c_str());
+#else
+			setenv("PATH", value.c_str(), 1);
+#endif
+		}
 		std::string previous;
 	};
 
+#ifndef _WIN32
 	void WriteGitScript(const fs::path& folder, const std::string& body)
 	{
 		fs::create_directories(folder);
@@ -141,6 +155,7 @@ namespace
 
 	const char* const kGitFails = "echo 'fatal: simulated git failure' >&2\nexit 128";
 	const char* const kGitGarbage = "printf '\\377\\376garbage\\n\\t\\t\\n   \\n\\000\\001 M\\n'\nexit 0";
+#endif
 
 	CommandResult RunGitCommand(const fs::path& root, const std::string& name, const Json& arguments)
 	{
@@ -232,6 +247,7 @@ TEST_F(GitFailureTest, AGitPointingNowhereIsTheSameAsMissing)
 	EXPECT_TRUE(ReadableError(branches.error));
 }
 
+#ifndef _WIN32
 TEST_F(GitFailureTest, GitExitingWithAnErrorGivesItsMessageToStatusBranchesLogAndDiff)
 {
 	WriteGitScript(tools, kGitFails);
@@ -305,6 +321,18 @@ TEST_F(GitFailureTest, GarbageFromGitIsReadAsFarAsItMakesSenseAndNeverCrashes)
 }
 
 #ifdef REDSQUIRREL_DEMO_DATA
+#endif
+
+TEST(FailureGit, OutputThatIsNotUtf8IsCleanedBeforeItIsPutInAReply)
+{
+	const std::string raw = std::string("\xff\xfe""garbage \xc3\x28 ok \xe2\x82\xac\n") + std::string("\0x", 2);
+	EXPECT_THROW((void)Json(raw).dump(), std::exception);   // what the replies would hit without the cleaning
+	const std::string clean = ValidUtf8(raw);
+	EXPECT_NO_THROW((void)Json(clean).dump());
+	EXPECT_NE(clean.find("ok"), std::string::npos);
+	EXPECT_NE(clean.find("\xe2\x82\xac"), std::string::npos);   // valid text is kept
+}
+
 // ---- Azure DevOps ----------------------------------------------------------------------------------------------
 
 namespace
@@ -605,6 +633,7 @@ TEST(FailureDatabase, ADatabaseThatCannotBeWrittenRefusesWritesClearlyAndStillRe
 	fs::remove_all(folder);
 }
 
+#ifndef _WIN32
 TEST(FailureDatabase, AFileTheProcessMayOnlyReadStartsOrSaysSo)
 {
 	if (geteuid() == 0)
@@ -624,6 +653,9 @@ TEST(FailureDatabase, AFileTheProcessMayOnlyReadStartsOrSaysSo)
 	fs::remove_all(folder);
 }
 
+#endif
+
+#ifndef _WIN32
 TEST_F(FailureCoreTest, SettingsOnAFullDiskStayInMemoryTheFailureIsReportedAndTheNextSaveWorks)
 {
 	AppConfigStore config(RSCore::Instance().GetDatabase());
@@ -671,6 +703,9 @@ TEST(FailureFiles, SettingsFilesInAnUnwritableFolderReportFailureAndKeepWhatThey
 	fs::remove_all(base);
 }
 
+#endif
+
+#ifndef _WIN32
 TEST(FailureFiles, AFullDiskNeverReplacesAGoodFileWithAHalfFile)
 {
 	const fs::path folder = FreshFolder("full_disk_files");
@@ -688,6 +723,7 @@ TEST(FailureFiles, AFullDiskNeverReplacesAGoodFileWithAHalfFile)
 		EXPECT_NE(entry.path().extension(), ".tmp") << "a failed write leaves no temporary file: " << entry.path();
 	fs::remove_all(folder);
 }
+#endif
 
 TEST(FailureFiles, NotesInAnUnwritableFolderFailPlainlyAndAFullDiskKeepsTheOldNote)
 {
@@ -702,11 +738,13 @@ TEST(FailureFiles, NotesInAnUnwritableFolderFailPlainlyAndAFullDiskKeepsTheOldNo
 	ASSERT_FALSE(id.empty());
 	const std::string before = notes.Read(id);
 	ASSERT_NE(before.find("homes first"), std::string::npos);
+#ifndef _WIN32
 	{
 		FullDisk disk(120);
 		EXPECT_FALSE(notes.Update(id, "# Axis notes\n" + std::string(20000, 'y')));   // reported, not "ok"
 		EXPECT_EQ(notes.Save("saved", "# Second\n" + std::string(20000, 'z')), "");
 	}
+#endif
 	EXPECT_EQ(notes.Read(id), before) << "the failed update must not damage the note";
 	ASSERT_EQ(notes.List().size(), 1u) << "the failed save left no half note";
 	EXPECT_EQ(notes.List().front().id, id);
@@ -728,11 +766,13 @@ TEST(FailureFiles, FlowFilesInAnUnwritableFolderFailAndAFullDiskKeepsTheOldFlow)
 	FlowGraph bigger(registry);
 	bigger.name = "Replace me";
 	bigger.description = std::string(30000, 'd');
+#ifndef _WIN32
 	{
 		FullDisk disk(before.size() / 2);
 		EXPECT_FALSE(SaveFlow(bigger, file)) << "a save that did not reach the disk says so";
 	}
 	EXPECT_EQ(ReadAll(file), before) << "the old flow is still whole";
+#endif
 	EXPECT_EQ(LoadFlow(registry, file).flow != nullptr, true);
 	fs::remove_all(base);
 }
@@ -751,6 +791,7 @@ TEST(FailureFiles, GearWalkFilesInAnUnwritableFolderAreRefusedAndAFullDiskCutsTh
 	event.kind = "click";
 	event.place = "Ask";
 	EXPECT_TRUE(writer.Write(event));
+#ifndef _WIN32
 	{
 		FullDisk disk(fs::file_size(writer.Folder() / "walk.jsonl") + 10);
 		WalkEvent big = event;
@@ -760,6 +801,7 @@ TEST(FailureFiles, GearWalkFilesInAnUnwritableFolderAreRefusedAndAFullDiskCutsTh
 	EXPECT_FALSE(writer.Ok());
 	EXPECT_TRUE(ReadableError(writer.Problem()));
 	EXPECT_FALSE(writer.Write(event)) << "a cut walk takes no more lines, so it is plainly cut off";
+#endif
 	const std::vector<WalkEvent> kept = ReadWalk(writer.Folder());
 	ASSERT_EQ(kept.size(), 1u) << "the line before the cut is whole, the cut line is not read as an event";
 	EXPECT_EQ(kept.front().place, "Ask");
@@ -1092,13 +1134,4 @@ TEST(FailureDiffModel, AMegabyteLineAndBinaryDiffsBecomeRowsWithoutHangingOrCras
 		EXPECT_TRUE(file.rows.empty() || file.added + file.removed >= 0);
 	EXPECT_LT(SecondsSince(started), 20.0);
 }
-#endif
-
-#else   // _WIN32
-
-TEST(RedSquirrelFailurePaths, NeedsAPosixSystem)
-{
-	GTEST_SKIP() << "the failure-path tests use fake programs on the PATH and RLIMIT_FSIZE";
-}
-
 #endif
