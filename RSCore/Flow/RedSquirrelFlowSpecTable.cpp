@@ -1,4 +1,6 @@
 #include "RedSquirrelFlowSpec.h"
+#include "RedSquirrelCodePrNodes.h"
+#include "RedSquirrelGitFileDataNodes.h"
 
 #include <cctype>
 
@@ -169,5 +171,7 @@ namespace redsquirrel
 			{ Port("prompt", "Prompt", PortType::Text, "output", false, "The prompt made of header, cards and footer") }));
 		registry.Register(Spec<NodePostComment>("ADO/PostComment", {},
 			{ Port("outbox", "Outbox file", PortType::Text, "output", false, "The file the comment waits in") }));
+		RegisterGitFileDataSpecs(registry);
+		RegisterCodePrSpecs(registry);
 	}
 }
