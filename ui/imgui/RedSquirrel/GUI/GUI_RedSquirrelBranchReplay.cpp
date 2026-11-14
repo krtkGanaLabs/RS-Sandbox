@@ -840,8 +840,6 @@ namespace redsquirrel
 				const ImVec2 after = ImGui::GetCursorScreenPos();
 				ImGui::SetCursorScreenPos(ImVec2(buttonLeft, start.y + (height - ImGui::GetFrameHeight()) * 0.5f));
 				const bool runnable = (kind == RunKind::ReadOnly || kind == RunKind::Write) && !running && !(kind == RunKind::Write && busy);
-				if (codeFont != nullptr)
-					ImGui::PushFont(codeFont);
 				ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
 				// It must read as a button: a filled, framed box with a run mark, not a line of text.
 				ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
@@ -855,8 +853,6 @@ namespace redsquirrel
 				ImGui::EndDisabled();
 				ImGui::PopStyleColor(4);
 				ImGui::PopStyleVar(2);
-				if (codeFont != nullptr)
-					ImGui::PopFont();
 				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				{
 					if (kind == RunKind::Push)
@@ -915,16 +911,17 @@ namespace redsquirrel
 				std::string output = shownOutput;
 				const int lines = static_cast<int>(std::count(output.begin(), output.end(), '\n')) + 1;
 				const float height = (std::min)(static_cast<float>(lines) * ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(10.0f), theme.metrics.Scaled(220.0f));
-				if (codeFont != nullptr)
-					ImGui::PushFont(codeFont);
-				ImGui::InputTextMultiline("##outputText", const_cast<char*>(output.c_str()), output.size() + 1, ImVec2(-1.0f, height), ImGuiInputTextFlags_ReadOnly);
-				if (codeFont != nullptr)
-					ImGui::PopFont();
+				// Copy sits above the text, so it is in view as soon as the output opens.
 				if (ChipButton(theme, ICON_FA_COPY " Copy output"))
 				{
 					ImGui::SetClipboardText(output.c_str());
 					notice = "Copied the output.";
 				}
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
+				ImGui::InputTextMultiline("##outputText", const_cast<char*>(output.c_str()), output.size() + 1, ImVec2(-1.0f, height), ImGuiInputTextFlags_ReadOnly);
+				if (codeFont != nullptr)
+					ImGui::PopFont();
 				ImGui::TreePop();
 			}
 		}

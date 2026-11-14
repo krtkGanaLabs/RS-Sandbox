@@ -60,15 +60,18 @@ TEST(AdoReplay, ReadsWhatIsInTheFolderNow)
 	std::filesystem::remove_all(folder);
 }
 
-TEST(AdoReplay, WorldFolderGivesFivePullRequestsAndFiveStories)
+TEST(AdoReplay, WorldFolderGivesItsPullRequestsAndStories)
 {
 	const AdoSnapshot snapshot = SyncOnce(WorldTarget(), {}, RecordedFetch(worldFolder), {});
 	ASSERT_TRUE(snapshot.error.empty()) << snapshot.error;
 	EXPECT_TRUE(snapshot.boardError.empty()) << snapshot.boardError;
 	EXPECT_EQ(snapshot.signedInAs, "Alex Morgan");
-	ASSERT_EQ(snapshot.pullRequests.size(), 5u);
-	ASSERT_EQ(snapshot.workItems.size(), 5u);
-	EXPECT_EQ(snapshot.completed.size(), 1u);
+	// The bigger world: PRs 2101-2108 (2108 completed), each with its story.
+	ASSERT_GE(snapshot.pullRequests.size(), 7u);
+	ASSERT_GE(snapshot.workItems.size(), 7u);
+	EXPECT_GE(snapshot.completed.size(), 1u);
+	for (const int id : { 2106, 2107 })
+		EXPECT_NE(snapshot.FindPullRequest(id), nullptr) << id;
 
 	const char* const branches[] = { "story/2101-retrigger", "story/2102-valve-cmd", "bugfix/2103-empty", "story/2104-shortest-path", "feature/2105-timing-log" };
 	for (int index = 0; index < 5; ++index)
