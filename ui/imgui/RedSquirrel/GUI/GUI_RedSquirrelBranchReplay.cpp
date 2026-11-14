@@ -577,7 +577,8 @@ namespace redsquirrel
 				ImGui::PushID(static_cast<int>(index));
 				const ImVec2 start = ImGui::GetCursorScreenPos();
 				const float width = ImGui::GetContentRegionAvail().x;
-				const float height = ImGui::GetTextLineHeightWithSpacing() * 2.0f + theme.metrics.Scaled(8.0f);
+				// One row: kind icon, title, then the command; the explanation follows as one muted line (half the old height).
+				const float height = ImGui::GetTextLineHeightWithSpacing() + theme.metrics.Scaled(8.0f);
 				ImDrawList* list = ImGui::GetWindowDrawList();
 				list->AddRectFilled(start, ImVec2(start.x + width, start.y + height), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
 				const ImVec2 titlePos(start.x + pad, start.y + theme.metrics.Scaled(4.0f));
@@ -589,8 +590,9 @@ namespace redsquirrel
 				const Token kindTone = isConflict ? Token::Warning : Token::Accent;
 				list->AddText(titlePos, ToU32(theme.Get(kindTone)), kindIcon);
 				list->AddText(ImVec2(titlePos.x + theme.metrics.Scaled(22.0f), titlePos.y), ToU32(theme.Get(Token::Text)), info.title.c_str());
-				const float commandWidth = width - pad * 2.0f - copyWidth;
-				const ImVec2 commandPos(titlePos.x, titlePos.y + ImGui::GetTextLineHeightWithSpacing());
+				const float titleColumn = theme.metrics.Scaled(22.0f) + (std::max)(ImGui::CalcTextSize(info.title.c_str()).x, theme.metrics.Scaled(130.0f)) + theme.metrics.Scaled(14.0f);
+				const float commandWidth = (std::max)(theme.metrics.Scaled(60.0f), width - pad * 2.0f - copyWidth - titleColumn);
+				const ImVec2 commandPos(titlePos.x + titleColumn, titlePos.y);
 				if (codeFont != nullptr)
 					ImGui::PushFont(codeFont);
 				const std::string fitted = FitToWidth(line, commandWidth);
