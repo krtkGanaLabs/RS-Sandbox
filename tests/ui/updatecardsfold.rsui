@@ -1,0 +1,67 @@
+# FROZEN acceptance script (Round E): written before the code.
+# Fixture: git (tests/ui/fixtures/replay_repo.sh <folder>, open <folder>/replay-demo as the repository), the same maker and
+# opening steps as updatecards.rsui. Git > Update branch: every step is a card with one fixed header row (title, a one-line
+# preview of the command, Confirm and Copy at the right, a chevron). A click on the header row outside the buttons folds or
+# unfolds the body (the full command and its explanation). Hovering changes nothing but a tooltip. The step that needs
+# action now starts unfolded, the others folded; Confirm lives in the header row and never moves.
+#   RedSquirrelApp.exe --script tests\ui\updatecardsfold.rsui --shots out\ui-shots-updatecardsfold
+timeout 30
+wait 2
+click "Git"
+click "Update branch"
+expect state page=update
+scroll up
+expect text "Check the repository"
+wait 3
+
+# Phase 1, the default: every step's title is there, and the Confirm of the step that waits sits in its header row.
+expect text "Check the repository"
+expect text "Fetch the server"
+expect text "Back up the branch"
+expect text "Choose the commits"
+expect text "Start a new branch"
+expect text "Pick the commits"
+expect text "Verify"
+expect text "Push"
+expect text "Confirm fetch"
+# The step that waits is unfolded (its explanation is text), the done Check step is folded.
+expect text "Downloads new commits"
+expect no text "Read-only: shows the state"
+screenshot "01-default"
+
+# Phase 2, all folded: the step that waited is folded by its header; the Confirm stays.
+do "git.update.card_toggle" index=1
+wait 1
+expect no text "Downloads new commits"
+expect text "Fetch the server"
+expect text "Confirm fetch"
+# Hover a header (the first one): nothing opens, nothing moves, the Confirm is still there.
+hover "##cardToggle"
+expect no text "Read-only: shows the state"
+expect text "Confirm fetch"
+expect text "Fetch the server"
+screenshot "02-folded-hover"
+
+# Phase 3, a click on a header unfolds it: the command block with its explanation; a second click folds it again.
+click "##cardToggle"
+wait 1
+expect text "Read-only: shows the state"
+expect text "Confirm fetch"
+screenshot "03-unfolded"
+click "##cardToggle"
+wait 1
+expect no text "Read-only: shows the state"
+expect text "Confirm fetch"
+screenshot "04-folded-again"
+
+# Phase 4, two cards unfolded: the Confirm of the second one is clicked and the step is done.
+do "git.update.card_toggle" index=0
+do "git.update.card_toggle" index=1
+wait 1
+expect text "Read-only: shows the state"
+expect text "Downloads new commits"
+screenshot "05-two-unfolded"
+click "Confirm fetch"
+expect text "origin/master is at"
+expect text "Confirm backup"
+screenshot "06-fetch-done"
