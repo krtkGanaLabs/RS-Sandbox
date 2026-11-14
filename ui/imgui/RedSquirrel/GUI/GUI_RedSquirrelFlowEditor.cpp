@@ -7,6 +7,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <map>
+#include <optional>
 #include <set>
 
 #include "GUI_RedSquirrelBlocks.h"
@@ -49,10 +51,71 @@ namespace redsquirrel
 				: ImGui::InputText(label, text.data(), text.capacity() + 1, flags, ResizeString, &text);
 		}
 
+		const NodeSpec* SpecFor(const FlowNode& node)
+		{
+			return BuiltInNodeSpecs().Find(node.Type());
+		}
+
+		// The rows of control pins (inputs left, outputs right), and under them the rows of typed data ports.
+		size_t ControlRows(const FlowNode& node)
+		{
+			return std::max<size_t>({ node.InputPins().size(), node.OutputPins().size(), 1 });
+		}
+
+		size_t DataRows(const FlowNode& node)
+		{
+			const NodeSpec* spec = SpecFor(node);
+			return (spec == nullptr ? 0 : (std::max)(spec->inputs.size(), spec->outputs.size()));
+		}
+
 		float NodeHeight(const FlowNode& node)
 		{
-			const size_t rows = std::max<size_t>({ node.InputPins().size(), node.OutputPins().size(), 1 });
+			const size_t rows = ControlRows(node) + DataRows(node);
 			return (kHeaderHeight + static_cast<float>(rows) * kPinRow + 6.0f + (node.name.empty() ? 0.0f : 18.0f));   // + the kind's line
+		}
+
+		ImVec2 DataPortPoint(ImVec2 nodeCorner, const FlowNode& node, size_t index, bool output)
+		{
+			return ImVec2(nodeCorner.x + (output ? kNodeWidth : 0.0f),
+				nodeCorner.y + kHeaderHeight + (static_cast<float>(ControlRows(node) + index) + 0.5f) * kPinRow);
+		}
+
+		// Port colours by type: fixed, readable on the light and the dark surface (each has the surface as its outline).
+		ImU32 PortColour(PortType type)
+		{
+			switch (type)
+			{
+			case PortType::Text: return IM_COL32(74, 144, 226, 255);
+			case PortType::Number: return IM_COL32(240, 150, 40, 255);
+			case PortType::Bool: return IM_COL32(60, 175, 90, 255);
+			case PortType::List:
+			case PortType::Files: return IM_COL32(20, 170, 160, 255);
+			case PortType::Diff: return IM_COL32(160, 110, 230, 255);
+			case PortType::Findings: return IM_COL32(230, 80, 80, 255);
+			case PortType::Json: return IM_COL32(215, 170, 40, 255);
+			case PortType::Any: break;
+			}
+			return IM_COL32(140, 148, 160, 255);
+		}
+
+		std::string LowerText(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		// A dashed Bezier: the curve in short strokes with gaps.
+		void DashedCurve(ImDrawList* draw, ImVec2 from, ImVec2 first, ImVec2 second, ImVec2 to, ImU32 colour, float thickness)
+		{
+			constexpr int kSteps = 40;
+			ImVec2 previous = from;
+			for (int step = 1; step <= kSteps; ++step)
+			{
+				const ImVec2 point = ImBezierCubicCalc(from, first, second, to, static_cast<float>(step) / static_cast<float>(kSteps));
+				if (step % 2 == 1)
+					draw->AddLine(previous, point, colour, thickness);
+				previous = point;
+			}
 		}
 
 		float NodeWidth(const FlowNode&)
@@ -277,6 +340,8 @@ namespace redsquirrel
 	{
 		selection.clear();
 		linkSelected = movingLink = false;
+		dataDrag = false;
+		laidOut = false;
 		editsPending = false;
 		canvasNote.clear();
 		if (flow)
@@ -586,6 +651,8 @@ namespace redsquirrel
 			showInspector = !showInspector;
 		DrawToolbar(theme);
 		DrawRunBar(theme);
+		if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F1, false))
+			shortcutsRequest = true;
 
 		const float gap = style.ItemSpacing.x;
 		const float paletteWidth = showPalette ? theme.metrics.Scaled(narrowLayout ? 250.0f : 220.0f) : 0.0f;
@@ -725,14 +792,16 @@ namespace redsquirrel
 			openAddMenu = true;
 		ImGui::SameLine();
 		// One click puts the nodes in columns from Start to End, links running to the right.
-		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
-		{
-			TidySideways(*flow);
-			centerView = true;
-			editsPending = true;
-		}
+		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Auto layout"))
+			AutoLayout();
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Lay the nodes out in columns from Start to End");
+			ImGui::SetTooltip("Lay the nodes out in columns from Start to End (F)");
+		ImGui::SameLine();
+		// A titled frame behind the selected nodes.
+		if (ImGui::Button(ICON_FA_OBJECT_GROUP "  Frame"))
+			Note(FrameSelection(std::string()));
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Put a titled frame behind the selected nodes (G)");
 		ImGui::SameLine();
 		DrawEditButtons();
 		ImGui::SameLine();
@@ -741,6 +810,11 @@ namespace redsquirrel
 		ImGui::SameLine();
 		if (ImGui::Button(ICON_FA_USERS "  Save for the team"))
 			Save(FlowOrigin::Team);
+		ImGui::SameLine();
+		if (ImGui::Button(ICON_FA_CIRCLE_QUESTION "##shortcuts"))
+			shortcutsRequest = true;
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Keyboard shortcuts (F1)");
 		(void)theme;
 	}
 
@@ -814,6 +888,37 @@ namespace redsquirrel
 		const int firstVertex = draw->VtxBuffer.Size;
 		const int firstCommand = draw->CmdBuffer.Size;
 		draw->PushClipRect(corner, ImVec2(corner.x + size.x / zoom, corner.y + size.y / zoom), false);
+
+		// Words drawn over the canvas as text items (so the UI scripts and the screen state find them): wire types, frame titles.
+		struct CanvasLabel
+		{
+			ImVec2 at;
+			std::string text;
+			ImU32 colour;
+			bool centred;
+		};
+		std::vector<CanvasLabel> labels;
+		// Frames first, behind everything: a titled rectangle around its nodes.
+		for (const FlowFrame& frame : flow->frames)
+		{
+			ImVec2 low(FLT_MAX, FLT_MAX);
+			ImVec2 high(-FLT_MAX, -FLT_MAX);
+			for (const NodeId id : frame.nodes)
+				if (const FlowNode* member = flow->Find(id))
+				{
+					const ImVec2 at = nodeCorner(*member);
+					low = ImVec2((std::min)(low.x, at.x), (std::min)(low.y, at.y));
+					high = ImVec2((std::max)(high.x, at.x + kNodeWidth), (std::max)(high.y, at.y + NodeHeight(*member)));
+				}
+			if (low.x > high.x)
+				continue;
+			const ImVec2 min(low.x - 16.0f, low.y - 34.0f);
+			const ImVec2 max(high.x + 16.0f, high.y + 16.0f);
+			const ImU32 tone = ToU32(theme.Get(Token::Accent));
+			draw->AddRectFilled(min, max, (tone & 0x00FFFFFFu) | 0x1C000000u, theme.metrics.Scaled(12.0f));
+			draw->AddRect(min, max, (tone & 0x00FFFFFFu) | 0x80000000u, theme.metrics.Scaled(12.0f), 0, 1.5f);
+			labels.push_back({ ImVec2(min.x + 10.0f, min.y + 7.0f), frame.title, ToU32(theme.Get(Token::Accent)), false });
+		}
 
 		// Links first, so nodes sit on top of them.
 		const auto inputPoint = [&](NodeId target, PinId pin, ImVec2& point)
@@ -959,8 +1064,43 @@ namespace redsquirrel
 			}
 		}
 
-		// What is under the mouse: an output pin, an input pin or a node (the topmost one).
+		// Data wires: dashed, in the colour of the type they carry, the type's name in the middle.
+		const auto dataPortIndex = [](const FlowNode& node, const std::string& port, bool output)
+		{
+			const NodeSpec* spec = SpecFor(node);
+			if (spec == nullptr)
+				return static_cast<size_t>(-1);
+			const std::vector<DataPortSpec>& ports = output ? spec->outputs : spec->inputs;
+			for (size_t index = 0; index < ports.size(); ++index)
+				if (ports[index].name == port)
+					return index;
+			return static_cast<size_t>(-1);
+		};
+		for (const DataWire& wire : flow->Wires())
+		{
+			const FlowNode* fromNode = flow->Find(wire.fromNode);
+			const FlowNode* toNode = flow->Find(wire.toNode);
+			if (fromNode == nullptr || toNode == nullptr)
+				continue;
+			const size_t fromIndex = dataPortIndex(*fromNode, wire.fromPort, true);
+			const size_t toIndex = dataPortIndex(*toNode, wire.toPort, false);
+			if (fromIndex == static_cast<size_t>(-1) || toIndex == static_cast<size_t>(-1))
+				continue;
+			const ImVec2 from = DataPortPoint(nodeCorner(*fromNode), *fromNode, fromIndex, true);
+			const ImVec2 to = DataPortPoint(nodeCorner(*toNode), *toNode, toIndex, false);
+			ImVec2 first;
+			ImVec2 second;
+			controls(from, to, false, first, second);
+			const PortType type = SpecFor(*fromNode)->outputs[fromIndex].type;
+			DashedCurve(draw, from, first, second, to, PortColour(type), 2.0f);
+			labels.push_back({ ImBezierCubicCalc(from, first, second, to, 0.5f), PortTypeName(type), PortColour(type), true });
+		}
+
+		// What is under the mouse: an output pin, an input pin, a data port or a node (the topmost one).
 		NodeId hoveredNode = 0;
+		NodeId hoveredDataNode = 0;
+		std::string hoveredDataPort;
+		bool hoveredDataIsOutput = false;
 		NodeId hoveredOutput = 0, hoveredInput = 0;
 		PinId hoveredOutputPin = kPin1, hoveredInputPin = kPin1;
 		for (const auto& node : flow->Nodes())
@@ -985,6 +1125,23 @@ namespace redsquirrel
 				hoveredOutput = node->id;
 				hoveredOutputPin = kErrorPin;
 			}
+			if (const NodeSpec* spec = SpecFor(*node))
+			{
+				for (size_t index = 0; index < spec->inputs.size(); ++index)
+					if (Near(mouse, DataPortPoint(at, *node, index, false), kPinRadius + 3.0f))
+					{
+						hoveredDataNode = node->id;
+						hoveredDataPort = spec->inputs[index].name;
+						hoveredDataIsOutput = false;
+					}
+				for (size_t index = 0; index < spec->outputs.size(); ++index)
+					if (Near(mouse, DataPortPoint(at, *node, index, true), kPinRadius + 3.0f))
+					{
+						hoveredDataNode = node->id;
+						hoveredDataPort = spec->outputs[index].name;
+						hoveredDataIsOutput = true;
+					}
+			}
 			if (mouse.x >= at.x && mouse.x <= at.x + kNodeWidth && mouse.y >= at.y && mouse.y <= at.y + NodeHeight(*node))
 				hoveredNode = node->id;
 		}
@@ -994,7 +1151,7 @@ namespace redsquirrel
 			if (Near(mouse, BreakpointPoint(nodeCorner(*node)), 7.0f))
 				hoveredBreakpoint = node->id;
 		// Pins and nodes come before links: a link under a card is not what a click on the card means.
-		if (hoveredNode != 0 || hoveredInput != 0 || hoveredOutput != 0)
+		if (hoveredNode != 0 || hoveredInput != 0 || hoveredOutput != 0 || hoveredDataNode != 0)
 			linkHovered = false;
 		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && io.KeyCtrl)
 			panning = true;   // Ctrl+drag moves the view, wherever it starts
@@ -1007,7 +1164,16 @@ namespace redsquirrel
 		{
 			const std::vector<LinkRef> fromOutput = hoveredOutput != 0 ? LinksFrom(*flow, hoveredOutput, hoveredOutputPin) : std::vector<LinkRef>();
 			const std::vector<LinkRef> intoInput = hoveredInput != 0 ? LinksInto(*flow, hoveredInput, hoveredInputPin) : std::vector<LinkRef>();
-			if (hoveredOutput != 0 && io.KeyShift && !fromOutput.empty())
+			dragStartMouse = mouse;
+			if (hoveredDataNode != 0)
+			{
+				// A drag from a data port: onto a port of the other side it makes a wire, onto empty canvas it asks for a node.
+				dataDrag = true;
+				dataDragNode = hoveredDataNode;
+				dataDragPort = hoveredDataPort;
+				dataDragOutput = hoveredDataIsOutput;
+			}
+			else if (hoveredOutput != 0 && io.KeyShift && !fromOutput.empty())
 			{
 				// Shift+drag from a linked output: its (last) link's start moves to the output it is dropped on.
 				moving = fromOutput.back();
@@ -1067,11 +1233,51 @@ namespace redsquirrel
 					node->position.x += io.MouseDelta.x / zoom;
 					node->position.y += io.MouseDelta.y / zoom;
 					editsPending = true;
+					laidOut = false;
 				}
 		}
 		if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
 		{
-			if (linkFrom != 0 && hoveredInput != 0)
+			const bool movedFar = !Near(mouse, dragStartMouse, 12.0f);
+			const bool onNothing = hoveredNode == 0 && hoveredInput == 0 && hoveredOutput == 0 && hoveredDataNode == 0;
+			if (dataDrag)
+			{
+				if (hoveredDataNode != 0 && hoveredDataNode != dataDragNode && hoveredDataIsOutput != dataDragOutput)
+				{
+					const std::string problem = dataDragOutput ? flow->ConnectData(dataDragNode, dataDragPort, hoveredDataNode, hoveredDataPort)
+						: flow->ConnectData(hoveredDataNode, hoveredDataPort, dataDragNode, dataDragPort);
+					if (!problem.empty())
+						RefuseWire(problem);
+					editsPending |= problem.empty();
+				}
+				else if (hovered && onNothing && movedFar)
+				{
+					// Let go on empty canvas: the quick-add popup, filtered to the nodes that fit this port.
+					const FlowNode* fromNode = flow->Find(dataDragNode);
+					const NodeSpec* spec = fromNode != nullptr ? SpecFor(*fromNode) : nullptr;
+					const DataPortSpec* port = spec == nullptr ? nullptr : (dataDragOutput ? spec->Output(dataDragPort) : spec->Input(dataDragPort));
+					if (port != nullptr)
+					{
+						quickFrom = { dataDragOutput ? 2 : 3, dataDragNode, kPin1, dataDragPort, port->type };
+						quickRequest = true;
+						quickAtCentre = false;
+						quickQuery.clear();
+						quickScreen = io.MousePos;
+						quickFlowAt = ImVec2(mouse.x - origin.x, mouse.y - origin.y);
+					}
+				}
+			}
+			else if (linkFrom != 0 && hovered && onNothing && movedFar)
+			{
+				// A link let go of on empty canvas: the quick-add popup, filtered to the nodes that take a link.
+				quickFrom = { 1, linkFrom, linkPin, std::string(), PortType::Any };
+				quickRequest = true;
+				quickAtCentre = false;
+				quickQuery.clear();
+				quickScreen = io.MousePos;
+				quickFlowAt = ImVec2(mouse.x - origin.x, mouse.y - origin.y);
+			}
+			else if (linkFrom != 0 && hoveredInput != 0)
 			{
 				// Dropped on a Join's or a Merge's taken input, the link takes the next free one.
 				const PinId input = FreeInput(*flow, hoveredInput, hoveredInputPin);
@@ -1118,6 +1324,7 @@ namespace redsquirrel
 				}
 			}
 			linkFrom = dragging = 0;
+			dataDrag = false;
 			movingLink = false;
 			panning = false;
 		}
@@ -1186,6 +1393,43 @@ namespace redsquirrel
 			selected = 0;
 			linkSelected = false;
 		}
+		// Building keys: Tab quick add, F auto layout, G frame, Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate, Ctrl+S save.
+		if (keysHere && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Tab, false))
+		{
+			quickFrom = {};
+			quickRequest = true;
+			quickAtCentre = !hovered;
+			quickQuery.clear();
+			quickScreen = io.MousePos;
+			quickFlowAt = ImVec2(mouse.x - origin.x, mouse.y - origin.y);
+		}
+		if (keysHere && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
+			AutoLayout();
+		if (keysHere && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_G, false))
+			Note(FrameSelection(std::string()));
+		if (keysHere && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false))
+			Note(CopySelection());
+		if (keysHere && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false))
+			Note(PasteCopied());
+		if (keysHere && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))
+			Note(DuplicateSelection());
+		if (keysHere && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && !testMode)
+			Save(FlowOrigin::Personal);
+		if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hoveredNode == 0 && hoveredInput == 0 && hoveredOutput == 0
+			&& hoveredDataNode == 0 && !linkHovered)
+		{
+			quickFrom = {};
+			quickRequest = true;
+			quickAtCentre = false;
+			quickQuery.clear();
+			quickScreen = io.MousePos;
+			quickFlowAt = ImVec2(mouse.x - origin.x, mouse.y - origin.y);
+		}
+		if (quickRequest && quickAtCentre)
+		{
+			quickScreen = ImVec2(corner.x + size.x * 0.5f - 160.0f, corner.y + size.y * 0.3f);
+			quickFlowAt = ImVec2(size.x * 0.5f / zoom - pan.x, size.y * 0.5f / zoom - pan.y);
+		}
 
 		if (linkFrom != 0 && linkPin == kErrorPin)
 			if (const FlowNode* node = flow->Find(linkFrom))
@@ -1198,6 +1442,24 @@ namespace redsquirrel
 					if (outputs[index].id == linkPin)
 						curve(PinPoint(nodeCorner(*node), index, true), mouse, ToU32(theme.Get(Token::Accent)));
 			}
+		if (dataDrag)
+			if (const FlowNode* fromNode = flow->Find(dataDragNode))
+				if (const NodeSpec* spec = SpecFor(*fromNode))
+				{
+					const std::vector<DataPortSpec>& ports = dataDragOutput ? spec->outputs : spec->inputs;
+					for (size_t index = 0; index < ports.size(); ++index)
+						if (ports[index].name == dataDragPort)
+						{
+							const ImVec2 start = DataPortPoint(nodeCorner(*fromNode), *fromNode, index, dataDragOutput);
+							ImVec2 first;
+							ImVec2 second;
+							if (dataDragOutput)
+								controls(start, mouse, false, first, second);
+							else
+								controls(mouse, start, false, first, second);
+							DashedCurve(draw, dataDragOutput ? start : mouse, first, second, dataDragOutput ? mouse : start, PortColour(ports[index].type), 2.5f);
+						}
+				}
 		if (movingLink)
 		{
 			// The carried link: its fixed end on its pin, the other at the mouse.
@@ -1357,6 +1619,31 @@ namespace redsquirrel
 				const ImVec2 labelSize = ImGui::CalcTextSize(outputs[index].label.c_str());
 				draw->AddText(ImVec2(point.x - 10.0f - labelSize.x, point.y - 7.0f), ToU32(theme.Get(Token::TextSecondary)), outputs[index].label.c_str());
 			}
+			if (const NodeSpec* spec = SpecFor(*node))
+			{
+				// Typed data ports under the control pins: inputs left, outputs right, a small circle in the type's colour.
+				const auto drawPort = [&](const DataPortSpec& port, size_t index, bool output)
+				{
+					const ImVec2 point = DataPortPoint(at, *node, index, output);
+					const bool wired = std::any_of(flow->Wires().begin(), flow->Wires().end(), [&](const DataWire& wire)
+						{ return output ? (wire.fromNode == node->id && wire.fromPort == port.name) : (wire.toNode == node->id && wire.toPort == port.name); });
+					const bool pointed = hoveredDataNode == node->id && hoveredDataPort == port.name && hoveredDataIsOutput == output;
+					const float radius = pointed ? 5.5f : 4.5f;
+					draw->AddCircleFilled(point, radius + 1.5f, ToU32(theme.Get(Token::Surface0)));
+					if (wired || pointed)
+						draw->AddCircleFilled(point, radius, PortColour(port.type));
+					else
+						draw->AddCircle(point, radius, PortColour(port.type), 0, 2.0f);
+					if (pointed)
+						draw->AddCircle(point, radius + 2.0f, ToU32(theme.Get(Token::Accent)), 0, 1.5f);
+					const ImVec2 labelSize = ImGui::CalcTextSize(port.label.c_str());
+					draw->AddText(ImVec2(output ? point.x - 10.0f - labelSize.x : point.x + 10.0f, point.y - 7.0f), ToU32(theme.Get(Token::TextMuted)), port.label.c_str());
+				};
+				for (size_t index = 0; index < spec->inputs.size(); ++index)
+					drawPort(spec->inputs[index], index, false);
+				for (size_t index = 0; index < spec->outputs.size(); ++index)
+					drawPort(spec->outputs[index], index, true);
+			}
 			if (HasErrorPin(*node))
 			{
 				// The on-error pin: filled when a link leaves it, a ring otherwise; drag from it like any output.
@@ -1384,6 +1671,20 @@ namespace redsquirrel
 			draw->_CmdHeader.ClipRect = canvasClip;
 		}
 		draw->PopClipRect();
+
+		// Wire types and frame titles as text items at the scaled positions.
+		for (const CanvasLabel& label : labels)
+		{
+			const ImVec2 textSize = ImGui::CalcTextSize(label.text.c_str());
+			const ImVec2 at(corner.x + (label.at.x - corner.x) * zoom - (label.centred ? textSize.x * 0.5f : 0.0f),
+				corner.y + (label.at.y - corner.y) * zoom - (label.centred ? textSize.y * 0.5f : 0.0f));
+			if (at.x < corner.x || at.y < corner.y || at.x + textSize.x > corner.x + size.x || at.y + textSize.y > corner.y + size.y)
+				continue;
+			ImGui::SetCursorScreenPos(at);
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(label.colour));
+			ImGui::TextUnformatted(label.text.c_str());
+			ImGui::PopStyleColor();
+		}
 
 		// Each node also as an invisible item over its drawn box, so it has a name the UI scripts and the screen state can
 		// find. The canvas's own button above is under them and still takes every click.
@@ -1510,6 +1811,14 @@ namespace redsquirrel
 							editsPending = true;
 						}
 					}
+				if (std::any_of(flow->frames.begin(), flow->frames.end(), [&](const FlowFrame& frame)
+					{ return (std::find(frame.nodes.begin(), frame.nodes.end(), node->id) != frame.nodes.end()); }))
+					if (ImGui::MenuItem(ICON_FA_BORDER_NONE "  Remove its frame"))
+					{
+						std::erase_if(flow->frames, [&](const FlowFrame& frame)
+							{ return (std::find(frame.nodes.begin(), frame.nodes.end(), node->id) != frame.nodes.end()); });
+						editsPending = true;
+					}
 				if (ImGui::MenuItem(ICON_FA_CIRCLE "  Toggle breakpoint", "F9"))
 					ToggleBreakpoint(node->id);
 				std::set<NodeId> going = selection;
@@ -1543,6 +1852,18 @@ namespace redsquirrel
 			}
 			ImGui::EndPopup();
 		}
+		DrawQuickAdd(theme);
+		DrawShortcuts();
+		// A refused wire, in red near the mouse for three seconds.
+		if (!refusalText.empty() && ImGui::GetTime() - refusalAt < 3.0)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Error)));
+			ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Error)));
+			ImGui::BeginTooltip();
+			ImGui::TextUnformatted(refusalText.c_str());
+			ImGui::EndTooltip();
+			ImGui::PopStyleColor(2);
+		}
 		// What an edit said (a refused link and why, a removed one), for a few seconds at the canvas's top.
 		if (!canvasNote.empty() && ImGui::GetTime() - canvasNoteAt < 5.0)
 		{
@@ -1568,58 +1889,484 @@ namespace redsquirrel
 		DrawScrollBars(theme, corner, size);
 	}
 
-	// The steps to add, grouped by what they do (in test mode Test, APACE and Human first); a click adds one at `at`
-	// and selects it, hovering one says what it does in `about`. The add menu and the editor's palette panel share it.
+	// The node types a person may add, grouped by the category of their spec in the registry's order (in test mode only
+	// Flow, Logic, Loop, Tests, APACE and Human, with Tests, APACE and Human first), then by title.
+	std::vector<const NodeSpec*> GUI_RedSquirrelFlowEditor::AddableSpecs() const
+	{
+		std::set<std::string> registered;
+		for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
+			if (type.forUser)
+				registered.insert(type.type);
+		const std::set<std::string> testCategories = { "Flow", "Logic", "Loop", "Tests", "APACE", "Human" };
+		std::vector<std::string> categories = BuiltInNodeSpecs().Categories();
+		if (testMode)
+			std::stable_partition(categories.begin(), categories.end(), [](const std::string& category)
+				{ return (category == "Tests" || category == "APACE" || category == "Human"); });
+		std::vector<const NodeSpec*> specs;
+		for (const std::string& category : categories)
+		{
+			if (testMode && testCategories.count(category) == 0)
+				continue;
+			for (const NodeSpec* spec : BuiltInNodeSpecs().All())
+				if (spec->category == category && spec->forUser && registered.count(spec->type) != 0)
+					specs.push_back(spec);
+		}
+		return specs;
+	}
+
+	namespace
+	{
+		// The heading of a palette group: what the category does.
+		std::string CategoryTitle(const std::string& category)
+		{
+			static const std::pair<const char*, const char*> kTitles[] = { { "Logic", "Logic · decide by a value" }, { "Loop", "Loop · repeat a step" },
+				{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" },
+				{ "PR", "PR · a pull request packet" }, { "Tests", "Test · run, assert, read back" }, { "APACE", "APACE · drive the application" },
+				{ "Human", "Human · ask or show a person" } };
+			for (const auto& [name, title] : kTitles)
+				if (category == name)
+					return title;
+			return category;
+		}
+
+		const char* SpecIcon(const NodeSpec& spec)
+		{
+			const std::string& type = spec.type;
+			const std::string& group = spec.category;
+			return type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type == "NodeTool" ? ICON_FA_TERMINAL
+				: type == "NodeApproval" ? ICON_FA_USER_CHECK : type == "NodeBranch" || type == "NodeParallel" ? ICON_FA_CODE_BRANCH
+				: type == "NodeJoin" || type == "NodeMerge" ? ICON_FA_CODE_MERGE
+				: type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : type == "NodeCommand" ? ICON_FA_TERMINAL
+				: group == "Tests" ? ICON_FA_FLASK : group == "APACE" ? ICON_FA_MICROCHIP : group == "Human" ? ICON_FA_USER_CHECK
+				: group == "PR" ? ICON_FA_CODE_PULL_REQUEST
+				: group == "AI" ? ICON_FA_ROBOT : group == "Loop" ? ICON_FA_ROTATE : group == "Logic" ? ICON_FA_CODE_BRANCH : ICON_FA_PEN;
+		}
+
+		bool SpecMatches(const NodeSpec& spec, const std::string& query)
+		{
+			if (query.empty())
+				return true;
+			const std::string wanted = LowerText(query);
+			return (LowerText(spec.title).find(wanted) != std::string::npos || LowerText(spec.summary).find(wanted) != std::string::npos
+				|| LowerText(spec.id).find(wanted) != std::string::npos);
+		}
+
+		// The hover card of a node type: title and id, summary, the docs paragraph and its ports with their types.
+		void SpecCard(const NodeSpec& spec)
+		{
+			ImGui::BeginTooltip();
+			ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+			ImGui::TextUnformatted(spec.title.c_str());
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s", spec.id.c_str());
+			ImGui::TextUnformatted(spec.summary.c_str());
+			if (!spec.docs.empty() && spec.docs != spec.summary)
+				ImGui::TextDisabled("%s", spec.docs.c_str());
+			const auto ports = [](const char* heading, const std::vector<DataPortSpec>& list)
+			{
+				if (list.empty())
+					return;
+				ImGui::Separator();
+				ImGui::TextDisabled("%s", heading);
+				for (const DataPortSpec& port : list)
+				{
+					ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(PortColour(port.type)));
+					ImGui::TextUnformatted(ICON_FA_CIRCLE);
+					ImGui::PopStyleColor();
+					ImGui::SameLine();
+					ImGui::Text("%s (%s)%s%s", port.label.c_str(), PortTypeName(port.type), port.tooltip.empty() ? "" : ": ", port.tooltip.c_str());
+				}
+			};
+			ports("Data in", spec.inputs);
+			ports("Data out", spec.outputs);
+			ImGui::PopTextWrapPos();
+			ImGui::EndTooltip();
+		}
+	}
+
+	// The steps to add, grouped by category (from the node specs); a click adds one at `at` and selects it, hovering one
+	// says what it does in `about` and shows its card. A search box filters by title, summary and id. The add menu and the
+	// editor's palette panel share it.
 	void GUI_RedSquirrelFlowEditor::DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about)
 	{
 		(void)theme;
-		// Grouped by what the step does; hovering a step says what it does (its typeSummary).
-		struct PaletteGroup { const char* path; const char* title; };
-		const PaletteGroup groups[] = { { "Flow", "Flow" }, { "Logic", "Logic · decide by a value" }, { "Loop", "Loop · repeat a step" },
-			{ "AI", "AI · a model answers" }, { "Tools", "Tools · a command or a script" }, { "Agent", "Agent · a tool, or a model with tools" },
-			{ "PR", "PR · a pull request packet" }, { "Test", "Test · run, assert, read back" }, { "APACE", "APACE · drive the application" }, { "Human", "Human · ask or show a person" } };
-		const std::set<std::string> testGroups = { "Flow", "Logic", "Loop", "Test", "APACE", "Human" };
-		// A test flow is mostly Test, APACE and Human steps, so those come first in test mode.
-		std::vector<PaletteGroup> ordered(std::begin(groups), std::end(groups));
-		if (testMode)
-			std::stable_partition(ordered.begin(), ordered.end(), [](const PaletteGroup& group)
-				{
-					const std::string path = group.path;
-					return (path == "Test" || path == "APACE" || path == "Human");
-				});
-		for (const PaletteGroup& group : ordered)
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::InputTextWithHint("##paletteSearch", ICON_FA_MAGNIFYING_GLASS "  Search steps", paletteFilter.data(), paletteFilter.capacity() + 1,
+			ImGuiInputTextFlags_CallbackResize, ResizeString, &paletteFilter);
+		std::string heading;
+		for (const NodeSpec* spec : AddableSpecs())
 		{
-			if (testMode && testGroups.count(group.path) == 0)
+			if (!SpecMatches(*spec, paletteFilter))
 				continue;
-			bool titled = false;
-			for (const NodeTypeEntry& type : session.FlowFiles().Registry().Types())
+			if (spec->category != heading)
 			{
-				if (!type.forUser || type.path.rfind(std::string(group.path) + "/", 0) != 0)
-					continue;
-				if (!titled)
-				{
-					ImGui::TextDisabled("%s", group.title);
-					titled = true;
-				}
-				const std::string group_ = group.path;
-				const char* icon = type.type == "NodeAgent" ? ICON_FA_WAND_MAGIC_SPARKLES : type.type == "NodeTool" ? ICON_FA_TERMINAL
-					: type.type == "NodeApproval" ? ICON_FA_USER_CHECK : type.type == "NodeBranch" || type.type == "NodeParallel" ? ICON_FA_CODE_BRANCH
-					: type.type == "NodeJoin" || type.type == "NodeMerge" ? ICON_FA_CODE_MERGE
-					: type.type == "NodeSubflow" ? ICON_FA_LAYER_GROUP : type.type == "NodeCommand" ? ICON_FA_TERMINAL
-					: group_ == "Test" ? ICON_FA_FLASK : group_ == "APACE" ? ICON_FA_MICROCHIP : group_ == "Human" ? ICON_FA_USER_CHECK
-					: group_ == "PR" ? ICON_FA_CODE_PULL_REQUEST
-					: group_ == "AI" ? ICON_FA_ROBOT : group_ == "Loop" ? ICON_FA_ROTATE : group_ == "Logic" ? ICON_FA_CODE_BRANCH : ICON_FA_PEN;
-				const std::string label = std::string(icon) + "  " + type.path.substr(type.path.rfind('/') + 1);
-				if (ImGui::Selectable(label.c_str()))
-					if (FlowNode* added = flow->Add(type.type, {}, FreeSpot(*flow, at)))
-					{
-						SelectNode(added->id);
-						editsPending = true;
-					}
-				if (ImGui::IsItemHovered())
-					about = type.summary;
+				heading = spec->category;
+				ImGui::TextDisabled("%s", CategoryTitle(heading).c_str());
+			}
+			const std::string label = std::string(SpecIcon(*spec)) + "  " + spec->title;
+			if (ImGui::Selectable(label.c_str()))
+				AddFromSpec(*spec, at);
+			if (ImGui::IsItemHovered())
+			{
+				about = spec->summary;
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+					SpecCard(*spec);
 			}
 		}
+	}
+
+	FlowNode* GUI_RedSquirrelFlowEditor::AddFromSpec(const NodeSpec& spec, ImVec2 at)
+	{
+		FlowNode* added = flow->Add(spec.type, {}, FreeSpot(*flow, at));
+		if (added != nullptr)
+		{
+			SelectNode(added->id);
+			editsPending = true;
+			laidOut = false;
+		}
+		return added;
+	}
+
+	// Whether a node type suits the pin the quick add came from: a node with an input for a control link, a compatible
+	// input for a data output, a compatible output for a data input.
+	bool GUI_RedSquirrelFlowEditor::QuickFits(const NodeSpec& spec) const
+	{
+		switch (quickFrom.kind)
+		{
+		case 1:
+		{
+			const std::unique_ptr<FlowNode> sample = session.FlowFiles().Registry().Create(spec.type);
+			return (sample != nullptr && !sample->InputPins().empty());
+		}
+		case 2:
+			return std::any_of(spec.inputs.begin(), spec.inputs.end(), [&](const DataPortSpec& port) { return PortsCompatible(quickFrom.type, port.type); });
+		case 3:
+			return std::any_of(spec.outputs.begin(), spec.outputs.end(), [&](const DataPortSpec& port) { return PortsCompatible(port.type, quickFrom.type); });
+		default:
+			break;
+		}
+		return true;
+	}
+
+	void GUI_RedSquirrelFlowEditor::OpenQuickAdd(const std::string& query)
+	{
+		quickFrom = {};
+		quickRequest = true;
+		quickAtCentre = true;
+		quickQuery = query;
+	}
+
+	// Adds the chosen type where the popup was asked and links it to the pin it came from.
+	void GUI_RedSquirrelFlowEditor::QuickAddChosen(const NodeSpec& spec)
+	{
+		FlowNode* added = AddFromSpec(spec, quickFlowAt);
+		if (added == nullptr)
+			return;
+		std::string problem;
+		if (quickFrom.kind == 1)
+		{
+			const std::vector<PinInfo> inputs = added->InputPins();
+			problem = inputs.empty() ? "the node has no input" : AddLink(*flow, { quickFrom.node, quickFrom.pin, added->id, inputs.front().id });
+		}
+		else if (quickFrom.kind == 2)
+		{
+			problem = "no input fits";
+			for (const DataPortSpec& port : spec.inputs)
+				if (PortsCompatible(quickFrom.type, port.type))
+				{
+					problem = flow->ConnectData(quickFrom.node, quickFrom.port, added->id, port.name);
+					break;
+				}
+		}
+		else if (quickFrom.kind == 3)
+		{
+			problem = "no output fits";
+			for (const DataPortSpec& port : spec.outputs)
+				if (PortsCompatible(port.type, quickFrom.type))
+				{
+					problem = flow->ConnectData(added->id, port.name, quickFrom.node, quickFrom.port);
+					break;
+				}
+		}
+		if (!problem.empty())
+			Note("Not linked: " + problem);
+		quickFrom = {};
+	}
+
+	// The quick-add popup: a search box and the matching types; arrows move, Enter adds the chosen one, Esc closes.
+	void GUI_RedSquirrelFlowEditor::DrawQuickAdd(const RedSquirrelTheme& theme)
+	{
+		if (quickRequest)
+		{
+			quickRequest = false;
+			quickIndex = 0;
+			quickFocus = true;
+			ImGui::SetNextWindowPos(quickScreen);
+			ImGui::OpenPopup("##quickAdd");
+		}
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(360.0f), 0.0f));
+		if (!ImGui::BeginPopup("##quickAdd"))
+			return;
+		ImGui::TextDisabled(ICON_FA_PLUS "  Quick add");
+		if (quickFocus)
+		{
+			ImGui::SetKeyboardFocusHere();
+			quickFocus = false;
+		}
+		ImGui::SetNextItemWidth(-1.0f);
+		const bool entered = ImGui::InputTextWithHint("##quickSearch", "Type a step name", quickQuery.data(), quickQuery.capacity() + 1,
+			ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_EnterReturnsTrue, ResizeString, &quickQuery);
+		std::vector<const NodeSpec*> matches;
+		for (const NodeSpec* spec : AddableSpecs())
+			if (SpecMatches(*spec, quickQuery) && QuickFits(*spec))
+				matches.push_back(spec);
+		// Titles that start with the text first, then titles that hold it, then the rest.
+		const std::string wanted = LowerText(quickQuery);
+		std::stable_sort(matches.begin(), matches.end(), [&wanted](const NodeSpec* left, const NodeSpec* right)
+			{
+				const auto rank = [&wanted](const NodeSpec* spec)
+				{
+					const std::string title = LowerText(spec->title);
+					return (wanted.empty() ? 0 : title.rfind(wanted, 0) == 0 ? 0 : title.find(wanted) != std::string::npos ? 1 : 2);
+				};
+				return (rank(left) < rank(right));
+			});
+		bool moved = false;
+		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+		{
+			++quickIndex;
+			moved = true;
+		}
+		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+		{
+			--quickIndex;
+			moved = true;
+		}
+		quickIndex = matches.empty() ? 0 : std::clamp(quickIndex, 0, static_cast<int>(matches.size()) - 1);
+		const NodeSpec* chosen = nullptr;
+		if (entered || ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))
+			chosen = matches.empty() ? nullptr : matches[static_cast<size_t>(quickIndex)];
+		if (matches.empty())
+			ImGui::TextDisabled("Nothing matches");
+		if (ImGui::BeginChild("##quickRows", ImVec2(0.0f, theme.metrics.Scaled(260.0f))))
+			for (size_t index = 0; index < matches.size(); ++index)
+			{
+				const NodeSpec& spec = *matches[index];
+				const bool current = static_cast<int>(index) == quickIndex;
+				if (ImGui::Selectable((std::string(SpecIcon(spec)) + "  " + spec.title + "##quick" + spec.type).c_str(), current))
+					chosen = &spec;
+				if (current && moved)
+					ImGui::SetScrollHereY();
+				ImGui::SameLine();
+				ImGui::TextDisabled("%s", spec.category.c_str());
+			}
+		ImGui::EndChild();
+		if (!matches.empty() && quickIndex < static_cast<int>(matches.size()))
+			TextDisabledWrapped("%s", matches[static_cast<size_t>(quickIndex)]->summary.c_str());
+		if (chosen != nullptr)
+		{
+			QuickAddChosen(*chosen);
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+
+	// The shortcuts card (F1, the ? button, flows.shortcuts).
+	void GUI_RedSquirrelFlowEditor::DrawShortcuts()
+	{
+		if (shortcutsRequest)
+		{
+			shortcutsRequest = false;
+			const ImGuiViewport* viewport = ImGui::GetMainViewport();
+			ImGui::SetNextWindowPos(ImVec2(viewport->GetCenter().x, viewport->GetCenter().y), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+			ImGui::OpenPopup("##shortcutsCard");
+		}
+		if (!ImGui::BeginPopup("##shortcutsCard"))
+			return;
+		ImGui::TextUnformatted(ICON_FA_KEYBOARD "  Shortcuts");
+		ImGui::Separator();
+		static const std::pair<const char*, const char*> kRows[] = {
+			{ "Quick add", "Tab, or double-click on empty canvas" }, { "Link to a new node", "Drag from a pin into empty canvas" },
+			{ "Delete", "Del" }, { "Undo, redo", "Ctrl+Z, Ctrl+Y" }, { "Copy, paste", "Ctrl+C, Ctrl+V" }, { "Duplicate", "Ctrl+D" },
+			{ "Auto layout", "F" }, { "Frame the selection", "G" }, { "Breakpoint", "F9" }, { "Save", "Ctrl+S" }, { "This card", "F1" } };
+		if (ImGui::BeginTable("##shortcutRows", 2))
+		{
+			for (const auto& [action, keys] : kRows)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(action);
+				ImGui::TableNextColumn();
+				ImGui::TextDisabled("%s", keys);
+			}
+			ImGui::EndTable();
+		}
+		ImGui::EndPopup();
+	}
+
+	void GUI_RedSquirrelFlowEditor::RefuseWire(const std::string& reason)
+	{
+		refusalText = "Not wired: " + reason;
+		refusalAt = ImGui::GetTime();
+		Note(refusalText);
+	}
+
+	void GUI_RedSquirrelFlowEditor::AutoLayout()
+	{
+		if (!flow)
+			return;
+		TidySideways(*flow);
+		centerView = true;
+		centerFrames = 0;
+		editsPending = true;
+		laidOut = true;
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::WireByName(const std::string& fromNode, const std::string& fromPort, const std::string& toNode, const std::string& toPort)
+	{
+		if (!flow)
+			return "Open a flow first";
+		// A node by the name it carries, its title or its type; the first one in the flow.
+		const auto find = [this](const std::string& wanted) -> NodeId
+		{
+			for (const auto& node : flow->Nodes())
+			{
+				const NodeSpec* spec = SpecFor(*node);
+				if (LowerText(node->name) == LowerText(wanted) || (spec != nullptr && LowerText(spec->title) == LowerText(wanted)) || node->Type() == "Node" + wanted)
+					return node->id;
+			}
+			return 0;
+		};
+		const auto portName = [this](NodeId id, const std::string& wanted, bool output) -> std::string
+		{
+			const NodeSpec* spec = flow->SpecOf(id);
+			if (spec == nullptr)
+				return wanted;
+			for (const DataPortSpec& port : output ? spec->outputs : spec->inputs)
+				if (LowerText(port.name) == LowerText(wanted) || LowerText(port.label) == LowerText(wanted))
+					return port.name;
+			return wanted;
+		};
+		const NodeId from = find(fromNode);
+		const NodeId to = find(toNode);
+		if (from == 0 || to == 0)
+		{
+			const std::string reason = "No node called " + (from == 0 ? fromNode : toNode);
+			RefuseWire(reason);
+			return reason;
+		}
+		const std::string problem = flow->ConnectData(from, portName(from, fromPort, true), to, portName(to, toPort, false));
+		if (!problem.empty())
+			RefuseWire(problem);
+		else
+			editsPending = true;
+		return problem;
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::FrameSelection(const std::string& title)
+	{
+		if (!flow)
+			return "Open a flow first";
+		std::set<NodeId> members = selection;
+		if (selected != 0)
+			members.insert(selected);
+		if (members.empty())
+			return "Nothing to frame: select the nodes first";
+		for (FlowFrame& frame : flow->frames)
+			std::erase_if(frame.nodes, [&](NodeId id) { return (members.count(id) != 0); });
+		std::erase_if(flow->frames, [](const FlowFrame& frame) { return frame.nodes.empty(); });
+		FlowFrame frame;
+		frame.title = title.empty() ? "Frame" : title;
+		frame.nodes.assign(members.begin(), members.end());
+		flow->frames.push_back(std::move(frame));
+		editsPending = true;
+		return ("Framed " + std::to_string(members.size()) + (members.size() == 1 ? " node" : " nodes"));
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::Reopen()
+	{
+		if (!flow || openName.empty())
+			return "Save the flow first";
+		Open(openName);
+		page = View::Editor;
+		return (flow ? std::string() : "The flow could not be read");
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::CopySelection()
+	{
+		copied.clear();
+		for (const NodeId id : selection)
+			if (id != kStartNodeId && id != kEndNodeId)
+				copied.push_back(id);
+		if (copied.empty() && selected > kEndNodeId)
+			copied.push_back(selected);
+		return (copied.empty() ? "Nothing to copy" : "Copied " + std::to_string(copied.size()) + (copied.size() == 1 ? " node" : " nodes"));
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::DuplicateSelection()
+	{
+		const std::string said = CopySelection();
+		return (copied.empty() ? said : PasteCopied());
+	}
+
+	// Copies of the copied nodes, a little down and right, with the links and wires between them; a wire to or from a node
+	// that was not copied is not copied, and the setting it held is cleared.
+	std::string GUI_RedSquirrelFlowEditor::PasteCopied()
+	{
+		if (!flow || copied.empty())
+			return "Nothing copied";
+		std::map<NodeId, NodeId> made;
+		for (const NodeId id : copied)
+		{
+			const FlowNode* source = flow->Find(id);
+			if (source == nullptr)
+				continue;
+			FlowNode* added = flow->Add(source->Type(), source->name, { source->position.x + 40.0f, source->position.y + 40.0f });
+			if (added == nullptr)
+				continue;
+			added->maxVisits = source->maxVisits;
+			for (const NodeProperty& property : source->properties)
+				if (NodeProperty* target = added->Property(property.key))
+					target->value = property.value;
+			made[id] = added->id;
+		}
+		if (made.empty())
+			return "Nothing copied";
+		// The settings a wire controls are not the copy's: the wires between copies are made again below.
+		for (const DataWire& wire : flow->Wires())
+		{
+			const auto reset = [&](NodeId original, const std::string& portName, bool output)
+			{
+				const auto copy = made.find(original);
+				const NodeSpec* spec = flow->SpecOf(original);
+				if (copy == made.end() || spec == nullptr)
+					return;
+				const DataPortSpec* port = output ? spec->Output(portName) : spec->Input(portName);
+				if (port != nullptr && !port->settingKey.empty())
+					if (NodeProperty* property = flow->Find(copy->second)->Property(port->settingKey))
+						property->value.clear();
+			};
+			reset(wire.fromNode, wire.fromPort, true);
+			reset(wire.toNode, wire.toPort, false);
+		}
+		for (const auto& [original, copy] : made)
+		{
+			const FlowNode* source = flow->Find(original);
+			for (const NodeLink& link : std::vector<NodeLink>(source->connections))
+				if (made.count(link.target) != 0)
+					AddLink(*flow, { copy, link.outputPin, made[link.target], link.inputPin });
+		}
+		for (const DataWire& wire : std::vector<DataWire>(flow->Wires()))
+			if (made.count(wire.fromNode) != 0 && made.count(wire.toNode) != 0)
+				flow->ConnectData(made[wire.fromNode], wire.fromPort, made[wire.toNode], wire.toPort);
+		selection.clear();
+		for (const auto& [original, copy] : made)
+			selection.insert(copy);
+		selected = *selection.begin();
+		linkSelected = false;
+		editsPending = true;
+		laidOut = false;
+		return ("Pasted " + std::to_string(made.size()) + (made.size() == 1 ? " node" : " nodes"));
 	}
 
 	bool GUI_RedSquirrelFlowEditor::FlowBounds(ImVec2& low, ImVec2& high) const
@@ -1729,7 +2476,8 @@ namespace redsquirrel
 			ImGui::TextWrapped("Drag a node to move it (Shift+click picks more), drag from a green pin to a blue one to link. Drag a link's end off a "
 				"blue pin to move it to another one, or let go of it on the canvas to remove it (Shift+drag from a green pin moves its start). "
 				"Click a link to select it; Del removes what is selected, Ctrl+Z and Ctrl+Y undo and redo. Right-click for more. Ctrl+drag or "
-				"middle-drag to pan, the wheel or the scroll bars to scroll (Shift for sideways), Ctrl+wheel to zoom.");
+				"middle-drag to pan, the wheel or the scroll bars to scroll (Shift for sideways), Ctrl+wheel to zoom. Tab or a double-click on empty "
+				"canvas adds a step by name; drag between two small data ports to wire a value; F1 lists the shortcuts.");
 			return;
 		}
 		const std::string& type = node->Type();
@@ -1767,6 +2515,7 @@ namespace redsquirrel
 		for (const std::string& name : values)
 			valueRows.push_back({ name, "" });
 
+		const NodeSpec* nodeSpec = flow->SpecOf(node->id);
 		for (NodeProperty& property : node->properties)
 		{
 			ImGui::PushID(property.key.c_str());
@@ -1774,6 +2523,26 @@ namespace redsquirrel
 			ImGui::TextUnformatted(property.label.empty() ? property.key.c_str() : property.label.c_str());
 			if (!property.tooltip.empty() && ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s", property.tooltip.c_str());
+			// A setting a wire controls: read-only, with where the value comes from.
+			if (nodeSpec != nullptr)
+			{
+				const DataWire* controlling = nullptr;
+				for (const DataWire& wire : flow->Wires())
+				{
+					const DataPortSpec* port = wire.toNode == node->id ? nodeSpec->Input(wire.toPort) : nullptr;
+					if (port != nullptr && (port->settingKey.empty() ? port->name : port->settingKey) == property.key)
+						controlling = &wire;
+				}
+				if (controlling != nullptr)
+				{
+					const NodeSpec* fromSpec = flow->SpecOf(controlling->fromNode);
+					const DataPortSpec* fromPort = fromSpec != nullptr ? fromSpec->Output(controlling->fromPort) : nullptr;
+					TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_LINK "  from %s.%s", NodeLabel(controlling->fromNode).c_str(),
+						fromPort != nullptr ? fromPort->label.c_str() : controlling->fromPort.c_str());
+					ImGui::PopID();
+					continue;
+				}
+			}
 			ImGui::SetNextItemWidth(-1.0f);
 			if (property.key == "provider")
 			{
@@ -1936,6 +2705,54 @@ namespace redsquirrel
 		for (const std::string& problem : node->Problems())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problem.c_str());
 		DrawLinksOf(theme, *node);
+		DrawWiresOf(theme, *node);
+	}
+
+	// The data wires of the selected node, by its ports: where each input gets its value from, where each output goes, an
+	// unlink button for each.
+	void GUI_RedSquirrelFlowEditor::DrawWiresOf(const RedSquirrelTheme& theme, FlowNode& node)
+	{
+		const NodeSpec* spec = flow->SpecOf(node.id);
+		if (spec == nullptr || (spec->inputs.empty() && spec->outputs.empty()))
+			return;
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		ImGui::SeparatorText("Wires");
+		bool any = false;
+		std::optional<DataWire> unlink;
+		int row = 0;
+		for (const DataWire& wire : flow->Wires())
+		{
+			const bool into = wire.toNode == node.id;
+			if (!into && wire.fromNode != node.id)
+				continue;
+			any = true;
+			const NodeId otherNode = into ? wire.fromNode : wire.toNode;
+			const std::string& otherPort = into ? wire.fromPort : wire.toPort;
+			const std::string& ownPort = into ? wire.toPort : wire.fromPort;
+			const DataPortSpec* own = into ? spec->Input(ownPort) : spec->Output(ownPort);
+			const NodeSpec* otherSpec = flow->SpecOf(otherNode);
+			const DataPortSpec* other = otherSpec == nullptr ? nullptr : (into ? otherSpec->Output(otherPort) : otherSpec->Input(otherPort));
+			ImGui::PushID(row++);
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(PortColour(own != nullptr ? own->type : PortType::Any)));
+			ImGui::TextUnformatted(ICON_FA_CIRCLE);
+			ImGui::PopStyleColor();
+			ImGui::SameLine();
+			ImGui::Text("%s %s %s.%s", own != nullptr ? own->label.c_str() : ownPort.c_str(), into ? "from" : "to", NodeLabel(otherNode).c_str(),
+				other != nullptr ? other->label.c_str() : otherPort.c_str());
+			ImGui::SameLine();
+			if (ImGui::SmallButton((ICON_FA_LINK_SLASH "##unwire" + std::to_string(otherNode) + "_" + ownPort + (into ? "_in" : "_out")).c_str()))
+				unlink = wire;
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Remove this wire");
+			ImGui::PopID();
+		}
+		if (!any)
+			ImGui::TextDisabled("no data wires; drag from one port to another");
+		if (unlink)
+		{
+			flow->DisconnectData(*unlink);
+			editsPending = true;
+		}
 	}
 
 	namespace

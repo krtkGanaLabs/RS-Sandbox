@@ -71,6 +71,21 @@ namespace redsquirrel
 		const std::string& CanvasNote() const { return canvasNote; }
 		void DrawNodeSettings(const RedSquirrelTheme& theme) { if (flow) DrawSelected(theme); }
 
+		// ---- Building (the quick-add popup, typed data wires, auto layout, frames, the shortcuts card; also the ui actions
+		// flows.quick_add, flows.wire, flows.layout, flows.frame, flows.shortcuts, flows.reopen). Each returns why it did not.
+		void OpenQuickAdd(const std::string& query);   // the search popup in the canvas's middle, the text typed already
+		// A data wire between two nodes named by their name or title and two ports named by name or label. The reason when
+		// refused (also shown on the canvas), empty when made.
+		std::string WireByName(const std::string& fromNode, const std::string& fromPort, const std::string& toNode, const std::string& toPort);
+		void AutoLayout();                             // nodes in columns from Start to End (FlowGraph::Arrange)
+		bool LaidOut() const { return laidOut; }       // auto layout ran and nothing was moved since
+		std::string FrameSelection(const std::string& title);   // a titled frame behind the selected nodes
+		void ShowShortcuts() { shortcutsRequest = true; }
+		std::string Reopen();                          // the saved flow again, from its file
+		std::string DuplicateSelection();              // Ctrl+D: copies of the selected nodes with the links and wires between them
+		std::string CopySelection();                   // Ctrl+C
+		std::string PasteCopied();                     // Ctrl+V
+
 		// ---- The run view (also the ui actions flow.run, flow.dry_run, flow.step, flow.breakpoint). Each returns why
 		// it did not, or empty.
 		std::string RunNow(bool dry);
@@ -124,6 +139,14 @@ namespace redsquirrel
 		void CommitEdits();    // once an edit is over (no mouse button, no field active): one undo step
 		void Note(const std::string& text);   // a short message on the canvas (a refused link, a removed one)
 		std::string NodeLabel(NodeId id) const;
+		void DrawWiresOf(const RedSquirrelTheme& theme, FlowNode& node);   // the inspector's data wires of the selected node
+		std::vector<const NodeSpec*> AddableSpecs() const;                 // the node types a person may add, in palette order
+		bool QuickFits(const NodeSpec& spec) const;                        // whether a type suits the pin a quick add came from
+		FlowNode* AddFromSpec(const NodeSpec& spec, ImVec2 at);            // a node at (or near) `at`, selected
+		void QuickAddChosen(const NodeSpec& spec);                         // adds it where the popup was asked and links it
+		void DrawQuickAdd(const RedSquirrelTheme& theme);
+		void DrawShortcuts();
+		void RefuseWire(const std::string& reason);                        // the red tooltip near the mouse and a note on the canvas
 		std::string PinLabel(NodeId id, PinId pin, bool output) const;
 
 		RedSquirrelCoreSession& session;
@@ -190,5 +213,37 @@ namespace redsquirrel
 		PinId linkPin = kPin1;
 		NodeId menuNode = 0;          // the node the context menu is for
 		ImVec2 addAt{ 0.0f, 0.0f };   // where an added node goes, in flow coordinates
+
+		// ---- Building state
+		std::string paletteFilter;           // the palette's search box
+		bool laidOut = false;
+		bool shortcutsRequest = false;
+		std::vector<NodeId> copied;          // Ctrl+C
+		// Data port being dragged (from an output port, or from an input port to find its source).
+		bool dataDrag = false;
+		NodeId dataDragNode = 0;
+		std::string dataDragPort;
+		bool dataDragOutput = true;
+		ImVec2 dragStartMouse{ 0.0f, 0.0f };
+		// The red refusal tooltip.
+		std::string refusalText;
+		double refusalAt = -100.0;
+		// The quick-add popup: where it opens, what was typed, which row is chosen, and which pin it came from.
+		struct QuickSource
+		{
+			int kind = 0;                    // 0 none, 1 control output pin, 2 data output port, 3 data input port
+			NodeId node = 0;
+			PinId pin = kPin1;
+			std::string port;
+			PortType type = PortType::Any;
+		};
+		QuickSource quickFrom;
+		bool quickRequest = false;
+		bool quickAtCentre = false;
+		std::string quickQuery;
+		int quickIndex = 0;
+		bool quickFocus = false;
+		ImVec2 quickScreen{ 0.0f, 0.0f };
+		ImVec2 quickFlowAt{ 0.0f, 0.0f };
 	};
 }

@@ -10,6 +10,13 @@
 
 namespace redsquirrel
 {
+	// A titled rectangle the editor draws behind some nodes (kept in the flow file's layout block).
+	struct FlowFrame
+	{
+		std::string title;
+		std::vector<NodeId> nodes;
+	};
+
 	// One flow: its nodes and their links. Start (id 1) and End (id 2) always exist.
 	class FlowGraph
 	{
@@ -59,6 +66,7 @@ namespace redsquirrel
 		std::string section;   // where the flow picker files it: "Git, read only", "Search", ...; empty: the team's or yours
 		std::vector<std::string> tags;   // for finding a flow in the library: "pr", "offline", "small", ...
 		std::string stage;               // "beta" for a preset still being tried out; empty for a finished flow
+		std::vector<FlowFrame> frames;   // titled rectangles around nodes; a removed node leaves its frame
 
 	private:
 		const FlowRegistry& registry;

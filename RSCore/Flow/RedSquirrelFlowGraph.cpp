@@ -83,6 +83,9 @@ namespace redsquirrel
 		if (found == nodes.end())
 			return false;
 		nodes.erase(found);
+		for (FlowFrame& frame : frames)
+			std::erase(frame.nodes, id);
+		std::erase_if(frames, [](const FlowFrame& frame) { return frame.nodes.empty(); });
 		// Wires from the removed node leave their targets without a value.
 		for (const DataWire& wire : wires)
 			if (wire.fromNode == id && wire.toNode != id)

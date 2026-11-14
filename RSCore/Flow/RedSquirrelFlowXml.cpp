@@ -179,6 +179,18 @@ namespace redsquirrel
 			element->SetAttribute("y", coordinate);
 			layout->InsertEndChild(element);
 		}
+		for (const FlowFrame& frame : flow.frames)
+		{
+			XMLElement* element = document.NewElement("frame");
+			element->SetAttribute("title", frame.title.c_str());
+			for (const NodeId id : frame.nodes)
+			{
+				XMLElement* member = document.NewElement("node");
+				member->SetAttribute("id", id);
+				element->InsertEndChild(member);
+			}
+			layout->InsertEndChild(element);
+		}
 		tinyxml2::XMLPrinter printer;
 		document.Print(&printer);
 		return printer.CStr();
@@ -317,6 +329,16 @@ namespace redsquirrel
 				float y = 0.0f;
 				if (node && Decimal(fields, "X", x) && Decimal(fields, "Y", y))
 					node->position = { x, y };
+			}
+			for (const XMLElement* entry = layout ? layout->FirstChildElement("frame") : nullptr; entry; entry = entry->NextSiblingElement("frame"))
+			{
+				FlowFrame frame;
+				frame.title = AttributeText(entry, "title");
+				for (const XMLElement* member = entry->FirstChildElement("node"); member; member = member->NextSiblingElement("node"))
+					if (flow.Find(NumberOf(AttributeText(member, "id"))) != nullptr)
+						frame.nodes.push_back(NumberOf(AttributeText(member, "id")));
+				if (!frame.nodes.empty())
+					flow.frames.push_back(std::move(frame));
 			}
 			for (const XMLElement* item = nodes ? nodes->FirstChildElement("node") : nullptr; item; item = item->NextSiblingElement("node"))
 			{

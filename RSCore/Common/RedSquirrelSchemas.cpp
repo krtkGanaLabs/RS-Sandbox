@@ -654,8 +654,127 @@ namespace redsquirrel
 
 		const char* const kFlowXsd = R"rs(<?xml version="1.0" encoding="UTF-8"?>
 <!-- RedSquirrel flow files (rs-schema/flow.xsd): Flows/*.xml and <repository>/.redsquirrel/flows/*.xml.
-     Written by FlowToXml and read by FlowFromXml. Unknown node types and settings are skipped with a warning on load. -->
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1">
+     Written by FlowToXml and read by FlowFromXml. Two roots: <RedSquirrelFlow schema="2"> is the flow file (what the editor
+     saves); <APACE FileType="RedSquirrelFlow"> is the older file, still read and never written. Unknown node types and
+     settings are skipped with a warning on load. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="2">
+	<!-- The flow file (schema 2). -->
+	<xs:element name="RedSquirrelFlow">
+		<xs:complexType>
+			<xs:sequence>
+				<xs:element name="name" type="xs:string"/>
+				<xs:element name="description" type="xs:string"/>
+				<!-- The list the flow is shown under; left out when empty. -->
+				<xs:element name="section" type="xs:string" minOccurs="0"/>
+				<!-- "beta" for a preset still being tried out; left out for a finished flow. -->
+				<xs:element name="stage" type="xs:string" minOccurs="0"/>
+				<!-- Words to find the flow by in the library: pr, offline, small, ... -->
+				<xs:element name="tags" minOccurs="0">
+					<xs:complexType>
+						<xs:sequence>
+							<xs:element name="tag" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+						</xs:sequence>
+					</xs:complexType>
+				</xs:element>
+				<xs:element name="nodes">
+					<xs:complexType>
+						<xs:sequence>
+							<xs:element name="node" type="Node2Type" minOccurs="0" maxOccurs="unbounded"/>
+						</xs:sequence>
+					</xs:complexType>
+				</xs:element>
+				<!-- Data wires: one node's output port into another node's input port, typed by the node specs. -->
+				<xs:element name="wires">
+					<xs:complexType>
+						<xs:sequence>
+							<xs:element name="wire" minOccurs="0" maxOccurs="unbounded">
+								<xs:complexType>
+									<xs:attribute name="from" type="xs:unsignedInt" use="required"/>
+									<xs:attribute name="fromPort" type="xs:string" use="required"/>
+									<xs:attribute name="to" type="xs:unsignedInt" use="required"/>
+									<xs:attribute name="toPort" type="xs:string" use="required"/>
+								</xs:complexType>
+							</xs:element>
+						</xs:sequence>
+					</xs:complexType>
+				</xs:element>
+				<!-- Where the editor drew things; a node without an entry stays at 0,0. -->
+				<xs:element name="layout">
+					<xs:complexType>
+						<xs:sequence>
+							<xs:element name="node" minOccurs="0" maxOccurs="unbounded">
+								<xs:complexType>
+									<xs:attribute name="id" type="xs:unsignedInt" use="required"/>
+									<xs:attribute name="x" type="xs:decimal" use="required"/>
+									<xs:attribute name="y" type="xs:decimal" use="required"/>
+								</xs:complexType>
+							</xs:element>
+							<!-- A titled rectangle behind some nodes. -->
+							<xs:element name="frame" minOccurs="0" maxOccurs="unbounded">
+								<xs:complexType>
+									<xs:sequence>
+										<xs:element name="node" minOccurs="0" maxOccurs="unbounded">
+											<xs:complexType>
+												<xs:attribute name="id" type="xs:unsignedInt" use="required"/>
+											</xs:complexType>
+										</xs:element>
+									</xs:sequence>
+									<xs:attribute name="title" type="xs:string" use="required"/>
+								</xs:complexType>
+							</xs:element>
+						</xs:sequence>
+					</xs:complexType>
+				</xs:element>
+			</xs:sequence>
+			<xs:attribute name="schema" type="xs:unsignedInt" use="required" fixed="2"/>
+		</xs:complexType>
+	</xs:element>
+
+	<xs:complexType name="Node2Type">
+		<xs:sequence>
+			<xs:element name="name" type="xs:string"/>
+			<xs:element name="maxVisits" type="xs:unsignedInt"/>
+			<!-- The one-line step the node was made from, "ts.query:perf"; left out for a node drawn by hand. -->
+			<xs:element name="dsl" type="xs:string" minOccurs="0"/>
+			<xs:element name="settings">
+				<xs:complexType>
+					<xs:sequence>
+						<xs:element name="setting" minOccurs="0" maxOccurs="unbounded">
+							<xs:complexType>
+								<xs:simpleContent>
+									<xs:extension base="xs:string">
+										<xs:attribute name="key" type="xs:string" use="required"/>
+									</xs:extension>
+								</xs:simpleContent>
+							</xs:complexType>
+						</xs:element>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+			<!-- Control links from this node: output pin, input pin of the target, target node id (pins 1 to 127, out=127 is the on-error link). -->
+			<xs:element name="links">
+				<xs:complexType>
+					<xs:sequence>
+						<xs:element name="link" minOccurs="0" maxOccurs="unbounded">
+							<xs:complexType>
+								<xs:attribute name="out" type="xs:unsignedInt" use="required"/>
+								<xs:attribute name="in" type="xs:unsignedInt" use="required"/>
+								<xs:attribute name="to" type="xs:unsignedInt" use="required"/>
+							</xs:complexType>
+						</xs:element>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+		</xs:sequence>
+		<!-- The registered node type, "NodeAgent", "NodeApproval", "NodeSubflow", ... -->
+		<xs:attribute name="type" type="xs:string" use="required"/>
+		<!-- Unique in the flow; the start and end nodes have fixed ids. -->
+		<xs:attribute name="id" type="xs:unsignedInt" use="required"/>
+		<!-- The node spec's version the node was saved with. -->
+		<xs:attribute name="version" type="xs:unsignedInt" use="optional"/>
+	</xs:complexType>
+
+	<!-- Older files (still read, never written): the schema-1 flow. -->
 	<xs:element name="APACE">
 		<xs:complexType>
 			<xs:sequence>

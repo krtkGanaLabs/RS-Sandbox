@@ -203,7 +203,8 @@ namespace redsquirrel
 			}
 			if (canvas != nullptr && canvas->HasFlow())
 				state["flow"] = { { "name", canvas->OpenName() }, { "run", canvas->RunState() }, { "dry", canvas->RunWasDry() },
-					{ "breakpoints", canvas->BreakpointCount() }, { "test_mode", place == "tests" } };
+					{ "breakpoints", canvas->BreakpointCount() }, { "test_mode", place == "tests" },
+					{ "flow_laid_out", canvas->LaidOut() ? "yes" : "no" }, { "wires", canvas->Graph()->Wires().size() }, { "frames", canvas->Graph()->frames.size() } };
 			if (canvas != nullptr && canvas->HasFlow())
 			{
 				// Which sides of the flow are out of view, for the scroll checks.
@@ -863,6 +864,68 @@ namespace redsquirrel
 					return no("No node called " + wanted);
 				const std::string problem = canvas->ToggleBreakpoint(target);
 				return (problem.empty() ? done("Toggled the breakpoint") : no(problem));
+			} });
+		// Building a flow: the quick-add popup, a typed data wire, auto layout, a frame, the shortcuts card, the flow again from its file.
+		hub.Register({ "flows.quick_add", "Quick add a step", "Open the quick-add search popup in the open flow with the text typed; Enter adds the top match.",
+			{ argument("query", "text", false) }, UiActionClass::Navigate, {},
+			[activeCanvas, noCanvas, done, no](const Json& arguments)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				canvas->OpenQuickAdd(Text(arguments, "query"));
+				return done("The quick-add popup is open");
+			} });
+		hub.Register({ "flows.wire", "Wire two nodes", "Make a typed data wire in the open flow from a node's output port to another node's input port (nodes by name or title, ports by name or label). A wire the types do not allow is refused with the reason, shown on the canvas.",
+			{ argument("from", "text", true), argument("port", "text", true), argument("to", "text", true), argument("toPort", "text", true) }, UiActionClass::Change, {},
+			[activeCanvas, noCanvas, done, no](const Json& arguments)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				const std::string problem = canvas->WireByName(Text(arguments, "from"), Text(arguments, "port"), Text(arguments, "to"), Text(arguments, "toPort"));
+				return done(problem.empty() ? "Wired " + Text(arguments, "from") + "." + Text(arguments, "port") + " to " + Text(arguments, "to") + "." + Text(arguments, "toPort")
+					: "Not wired: " + problem);
+			} });
+		hub.Register({ "flows.layout", "Auto layout the flow", "Put the nodes of the open flow in columns from Start to End.",
+			{}, UiActionClass::Change, {},
+			[activeCanvas, noCanvas, done, no](const Json&)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				canvas->AutoLayout();
+				return done("The flow is laid out");
+			} });
+		hub.Register({ "flows.frame", "Frame the selection", "Put a titled frame behind the selected nodes of the open flow.",
+			{ argument("title", "text", false) }, UiActionClass::Change, {},
+			[activeCanvas, noCanvas, done, no](const Json& arguments)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				const std::string said = canvas->FrameSelection(Text(arguments, "title"));
+				return (said.rfind("Framed", 0) == 0 ? done(said) : no(said));
+			} });
+		hub.Register({ "flows.shortcuts", "Show the shortcuts", "Open the keyboard shortcuts card of the flow editor.",
+			{}, UiActionClass::Navigate, {},
+			[activeCanvas, noCanvas, done, no](const Json&)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				canvas->ShowShortcuts();
+				return done("The shortcuts card is open");
+			} });
+		hub.Register({ "flows.reopen", "Open the saved flow again", "Read the open flow again from its saved file (save it first).",
+			{}, UiActionClass::Navigate, {},
+			[activeCanvas, noCanvas, done, no](const Json&)
+			{
+				GUI_RedSquirrelFlowEditor* canvas = activeCanvas();
+				if (canvas == nullptr || !canvas->HasFlow())
+					return no(noCanvas);
+				const std::string problem = canvas->Reopen();
+				return (problem.empty() ? done("Opened the saved flow again") : no(problem));
 			} });
 		hub.Register({ "tests.integration.run", "Run integration tests (Sim)", "Run the open suite of the Integration tab in the simulator. Real runs are refused.", {},
 			UiActionClass::Navigate, {},
