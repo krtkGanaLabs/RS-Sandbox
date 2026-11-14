@@ -128,15 +128,19 @@ namespace redsquirrel
 		std::string task = ValueOf(context, Text("taskFrom"));
 		if (Trimmed(task).empty())
 			task = FillValues(Text("task"), context.values);
+		const std::string slot = Text("model");
 		if (Trimmed(task).empty())
-			return "Nothing to work on: wire the Task input or fill in Task";
+		{
+			if (slot != "stub")
+				return "Nothing to work on: wire the Task input or fill in Task";
+			task = "(no task given)";   // the stub still walks its plan, so a flow can be tried before its task is written
+		}
 		const std::string background = ValueOf(context, Text("contextFrom"));
 
 		// The model: the stub needs nothing; any other slot is a provider of the settings.
 		StubAgentModel stub;
 		std::unique_ptr<ProviderAgentModel> provider;
 		AgentLoopModel* model = &stub;
-		const std::string slot = Text("model");
 		if (slot != "stub")
 		{
 			const ChatProvider* chosen = context.services != nullptr ? context.services->Provider(slot) : nullptr;

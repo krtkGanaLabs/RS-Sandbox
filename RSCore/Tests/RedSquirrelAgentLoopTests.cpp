@@ -314,17 +314,23 @@ TEST(AgentLoopNode, ATaskThatPassesFinishesWithTheResultJournalAndStatus)
 	EXPECT_NE(values.at("agentJournal").find("check passed"), std::string::npos);
 }
 
-TEST(AgentLoopNode, AnEmptyTaskIsRefusedAndTheTaskValueWinsOverTheSetting)
+TEST(AgentLoopNode, AnEmptyTaskOnlyRunsWithTheStubAndTheTaskValueWinsOverTheSetting)
 {
 	FlowRegistry registry;
 	RegisterAgentNodes(registry);
 	std::unique_ptr<FlowNode> node = registry.Create("NodeAgentLoop");
 	node->id = 3;
 	FlowContext context;
-	EXPECT_EQ(node->Execute(context).state, NodeState::Error);
+	EXPECT_EQ(node->Execute(context).state, NodeState::Done) << "the stub walks its plan even before a task is written";
+	node->Property("model")->value = "small";
+	FlowContext other;
+	EXPECT_EQ(node->Execute(other).state, NodeState::Error) << "a real model needs a task";
+
+	node->Property("model")->value = "stub";
 	node->Property("task")->value = "from the setting stub:fail-step-1";
-	context.values["question"] = "from the value";
-	EXPECT_EQ(node->Execute(context).state, NodeState::Done) << "the value, not the failing setting, was the task";
+	FlowContext third;
+	third.values["question"] = "from the value";
+	EXPECT_EQ(node->Execute(third).state, NodeState::Done) << "the value, not the failing setting, was the task";
 }
 
 TEST(FlowEditJoin, AStepAddedAloneJoinsTheMainPathAndAWireOrdersItsSteps)
