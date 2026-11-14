@@ -762,7 +762,7 @@ namespace redsquirrel
 				const float chipY = (tabMin.y + tabMax.y - chipHeight) * 0.5f;
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
 				drawList->AddRectFilled(ImVec2(chipX, chipY), ImVec2(chipX + chipWidth, chipY + chipHeight), ToU32(theme.Get(Token::Surface2)), chipHeight * 0.5f);
-				drawList->AddText(ImVec2(chipX + chipPad, chipY + 1.0f), ToU32(theme.Get(Token::TextMuted)), chipText);
+				DrawLoggedText(drawList, ImVec2(chipX + chipPad, chipY + 1.0f), ToU32(theme.Get(Token::TextMuted)), chipText);
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Not changed in this session: the page of the whole repository, kept in this group.");
 			}
@@ -1121,10 +1121,10 @@ namespace redsquirrel
 			float textX = chipAt.x + padding.x;
 			if (!owner.empty())
 			{
-				chips->AddText(ImVec2(textX, chipAt.y + padding.y), ToU32(theme.Get(Token::TextMuted)), owner.c_str());
+				DrawLoggedText(chips, ImVec2(textX, chipAt.y + padding.y), ToU32(theme.Get(Token::TextMuted)), owner.c_str());
 				textX += ImGui::CalcTextSize(owner.c_str()).x;
 			}
-			chips->AddText(ImVec2(textX, chipAt.y + padding.y), ToU32(tone == Token::TextMuted ? theme.Get(Token::Text) : Mix(theme.Get(Token::Text), colour, 0.35f)), own.c_str());
+			DrawLoggedText(chips, ImVec2(textX, chipAt.y + padding.y), ToU32(tone == Token::TextMuted ? theme.Get(Token::Text) : Mix(theme.Get(Token::Text), colour, 0.35f)), own.c_str());
 			PopCode();
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s\n%s", entry.name.c_str(), entry.depth < 0 ? "a base" : self ? "this class" : "builds on it");

@@ -178,9 +178,9 @@ namespace redsquirrel
 					const bool overWord = link && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + wordWidth, y + fontSize + 1.0f));
 					hovered = hovered || overWord;
 					const int firstVertex = drawList->VtxBuffer.Size;
-					drawList->AddText(font, fontSize, ImVec2(x, y), color, text, wordEnd);
+					DrawLoggedText(drawList, font, fontSize, ImVec2(x, y), color, text, wordEnd);
 					if (bold)
-						drawList->AddText(font, fontSize, ImVec2(x + boldOffset, y), color, text, wordEnd);
+						DrawLoggedText(drawList, font, fontSize, ImVec2(x + boldOffset, y), color, text, wordEnd);
 					if (italic)
 					{
 						// Lean the glyphs: each vertex moves right by its height above the baseline.
@@ -453,9 +453,7 @@ namespace redsquirrel
 						drawList->AddRectFilled(boxMin, boxMax, ToU32(theme.Get(Token::Success)), box * 0.25f);
 						const ImVec2 tick = ImGui::CalcTextSize(ICON_FA_CHECK);
 						const float tickScale = box * 0.75f / (std::max)(1.0f, tick.y);
-						drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize() * tickScale,
-							ImVec2(boxMin.x + (box - tick.x * tickScale) * 0.5f, boxMin.y + (box - tick.y * tickScale) * 0.5f),
-							ToU32(theme.Get(Token::Surface0)), ICON_FA_CHECK);
+						DrawLoggedText(drawList, ImGui::GetFont(), ImGui::GetFontSize() * tickScale, ImVec2(boxMin.x + (box - tick.x * tickScale) * 0.5f, boxMin.y + (box - tick.y * tickScale) * 0.5f), ToU32(theme.Get(Token::Surface0)), ICON_FA_CHECK);
 					}
 					else
 						drawList->AddRect(boxMin, boxMax, markerColor, box * 0.25f, 0, 1.5f);
@@ -469,7 +467,7 @@ namespace redsquirrel
 				{
 					const std::string number = std::to_string(block.number) + ".";
 					const float numberWidth = ImGui::CalcTextSize(number.c_str()).x;
-					drawList->AddText(ImVec2(marker.x + indent - numberWidth - fontSize * 0.4f, marker.y), markerColor, number.c_str());
+					DrawLoggedText(drawList, ImVec2(marker.x + indent - numberWidth - fontSize * 0.4f, marker.y), markerColor, number.c_str());
 				}
 				ImGui::Indent(indent);
 				FlowRuns(theme, block.runs, fontSize, block.task == 1 ? Token::TextMuted : Token::Text, false, width - indent);

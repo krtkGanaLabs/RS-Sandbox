@@ -79,8 +79,7 @@ namespace redsquirrel
 		const ImVec2 max(origin.x + size.x, origin.y + size.y);
 		GradientRoundRect(drawList, origin, max, height * 0.5f, Pulsed(colors.fillStart, surface, pulse),
 			Pulsed(colors.fillEnd, surface, pulse), ToU32(colors.border));
-		drawList->AddText(ImVec2(origin.x + paddingX, origin.y + (height - textSize.y) * 0.5f),
-			ToU32(colors.text), text);
+		DrawLoggedText(drawList, ImVec2(origin.x + paddingX, origin.y + (height - textSize.y) * 0.5f), ToU32(colors.text), text);
 	}
 
 	namespace
@@ -142,8 +141,7 @@ namespace redsquirrel
 			drawList->AddRectFilled(ImVec2(min.x - 4.0f, min.y + size * 0.25f), ImVec2(min.x - 1.0f, max.y - size * 0.25f),
 				ToU32(theme.Get(Token::Accent)), 2.0f);
 		const ImVec2 iconSize = ImGui::CalcTextSize(icon);
-		drawList->AddText(ImVec2(min.x + (size - iconSize.x) * 0.5f, min.y + (size - iconSize.y) * 0.5f),
-			ToU32(theme.Get(selected || hovered ? Token::Text : Token::TextMuted)), icon);
+		DrawLoggedText(drawList, ImVec2(min.x + (size - iconSize.x) * 0.5f, min.y + (size - iconSize.y) * 0.5f), ToU32(theme.Get(selected || hovered ? Token::Text : Token::TextMuted)), icon);
 		if (hovered)
 			ImGui::SetTooltip("%s", tooltip);
 		return clicked;
@@ -168,7 +166,7 @@ namespace redsquirrel
 		if (icon != nullptr && *icon != '\0')
 		{
 			// Measured, not assumed: a folder row passes an arrow and an icon, and both must clear the label.
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : iconTone)), icon);
+			DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(muted ? Token::TextMuted : iconTone)), icon);
 			x += (std::max)(ImGui::CalcTextSize(icon).x, ImGui::GetFontSize()) + theme.metrics.Space(2);
 		}
 		float right = max.x - theme.metrics.Space(2);
@@ -176,7 +174,7 @@ namespace redsquirrel
 		{
 			const float trailingWidth = ImGui::CalcTextSize(trailing).x;
 			right -= trailingWidth;
-			drawList->AddText(ImVec2(right, textY), ToU32(theme.Get(Token::TextMuted)), trailing);
+			DrawLoggedText(drawList, ImVec2(right, textY), ToU32(theme.Get(Token::TextMuted)), trailing);
 			right -= theme.metrics.Space(2);
 		}
 		DrawFittedText(drawList, ImVec2(x, textY), ImVec2((std::max)(x, right), max.y), label, ToU32(theme.Get(muted ? Token::TextMuted : Token::Text)));
@@ -506,8 +504,7 @@ namespace redsquirrel
 			if (hovered && !on)
 				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.06f)), segmentRounding);
 			const ImVec2 textSize = ImGui::CalcTextSize(labels[index]);
-			drawList->AddText(ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f),
-				ToU32(on ? Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.25f) : theme.Get(Token::TextSecondary)), labels[index]);
+			DrawLoggedText(drawList, ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), ToU32(on ? Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.25f) : theme.Get(Token::TextSecondary)), labels[index]);
 			x += widths[static_cast<std::size_t>(index)] + pad;
 		}
 		ImGui::PopID();
@@ -557,8 +554,8 @@ namespace redsquirrel
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled(origin, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.10f)), metrics.Scaled(8.0f));
 		drawList->AddRect(origin, max, ToU32(Mix(theme.Get(Token::Border), theme.Get(tone), 0.45f)), metrics.Scaled(8.0f));
-		drawList->AddText(ImVec2(origin.x + pad, origin.y + pad), ToU32(theme.Get(tone)), label);
-		drawList->AddText(nullptr, 0.0f, ImVec2(origin.x + pad + labelWidth, origin.y + pad), ToU32(theme.Get(Token::Text)), text, nullptr, wrap);
+		DrawLoggedText(drawList, ImVec2(origin.x + pad, origin.y + pad), ToU32(theme.Get(tone)), label);
+		DrawLoggedText(drawList, nullptr, 0.0f, ImVec2(origin.x + pad + labelWidth, origin.y + pad), ToU32(theme.Get(Token::Text)), text, nullptr, wrap);
 		ImGui::Dummy(ImVec2(width, max.y - origin.y));
 	}
 
@@ -571,7 +568,7 @@ namespace redsquirrel
 		const ImVec2 max(origin.x + size.x + pad * 2.0f, origin.y + size.y + theme.metrics.Scaled(2.0f));
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRect(origin, max, ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(4.0f));
-		drawList->AddText(ImVec2(origin.x + pad, origin.y + theme.metrics.Scaled(1.0f)), ToU32(theme.Get(Token::TextMuted)), text);
+		DrawLoggedText(drawList, ImVec2(origin.x + pad, origin.y + theme.metrics.Scaled(1.0f)), ToU32(theme.Get(Token::TextMuted)), text);
 		ImGui::Dummy(ImVec2(max.x - origin.x, max.y - origin.y));
 	}
 
@@ -610,7 +607,7 @@ namespace redsquirrel
 		const bool hovered = ImGui::IsItemHovered();
 		const ImU32 color = ToU32(hovered ? Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.3f) : theme.Get(Token::Accent));
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddText(origin, color, text);
+		DrawLoggedText(drawList, origin, color, text);
 		if (hovered)
 		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -731,7 +728,7 @@ namespace redsquirrel
 		if (knobIcon != nullptr)
 		{
 			const ImVec2 iconSize = ImGui::CalcTextSize(knobIcon);
-			drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ToU32(Mix(off, theme.Get(onTone), eased)), knobIcon);
+			DrawLoggedText(drawList, ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ToU32(Mix(off, theme.Get(onTone), eased)), knobIcon);
 		}
 		return (clicked && enabled);
 	}
@@ -921,7 +918,7 @@ namespace redsquirrel
 		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		DrawPillShape(drawList, theme, min, max, style, hovered);
-		drawList->AddText(ImVec2(min.x + (shown - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), PillTextColour(theme, style), label, end);
+		DrawLoggedText(drawList, ImVec2(min.x + (shown - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), PillTextColour(theme, style), label, end);
 		if (hovered)
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 		return clicked;
@@ -1027,14 +1024,14 @@ namespace redsquirrel
 		{
 			const float detailWidth = ImGui::CalcTextSize(detail).x;
 			right -= detailWidth;
-			drawList->AddText(ImVec2(right, textY), faded(theme.Get(Token::TextMuted)), detail);
+			DrawLoggedText(drawList, ImVec2(right, textY), faded(theme.Get(Token::TextMuted)), detail);
 			right -= theme.metrics.Scaled(8.0f);
 		}
 		if (badge != nullptr && badge[0] != '\0')
 		{
 			const float badgeWidth = ImGui::CalcTextSize(badge).x;
 			right -= badgeWidth;
-			drawList->AddText(ImVec2(right, textY), faded(theme.Get(Token::Warning)), badge);
+			DrawLoggedText(drawList, ImVec2(right, textY), faded(theme.Get(Token::Warning)), badge);
 			right -= theme.metrics.Scaled(8.0f);
 		}
 		DrawFittedText(drawList, ImVec2(min.x + pad, textY), ImVec2((std::max)(min.x + pad, right), max.y), title, faded(theme.Get(Token::Text)));
@@ -1108,7 +1105,7 @@ namespace redsquirrel
 				const float titleEnd = ImGui::GetItemRectMax().x;
 				const float metaX = origin.x + width - pad - metaWidth;
 				if (metaX > titleEnd + pad)
-					drawList->AddText(ImVec2(metaX, ImGui::GetItemRectMin().y), faded(theme.Get(Token::TextMuted)), card.meta.c_str());
+					DrawLoggedText(drawList, ImVec2(metaX, ImGui::GetItemRectMin().y), faded(theme.Get(Token::TextMuted)), card.meta.c_str());
 				else
 					ImGui::TextDisabled("%s", card.meta.c_str());
 			}
@@ -1365,6 +1362,33 @@ namespace redsquirrel
 		if (ImGui::GetCurrentContext()->LogEnabled)
 			ImGui::LogRenderedText(&position, text, text + std::strlen(text));
 		drawList->AddText(position, colour, text);
+	}
+
+	void DrawLoggedText(ImDrawList* drawList, ImVec2 position, ImU32 colour, const char* textBegin, const char* textEnd)
+	{
+		if (textBegin == nullptr)
+			return;
+		if (textEnd == nullptr)
+			textEnd = textBegin + std::strlen(textBegin);
+		if (textEnd == textBegin)
+			return;
+		if (ImGui::GetCurrentContext()->LogEnabled)
+			ImGui::LogRenderedText(&position, textBegin, textEnd);
+		drawList->AddText(position, colour, textBegin, textEnd);
+	}
+
+	void DrawLoggedText(ImDrawList* drawList, ImFont* font, float size, ImVec2 position, ImU32 colour, const char* textBegin, const char* textEnd,
+		float wrapWidth, const ImVec4* clip)
+	{
+		if (textBegin == nullptr)
+			return;
+		if (textEnd == nullptr)
+			textEnd = textBegin + std::strlen(textBegin);
+		if (textEnd == textBegin)
+			return;
+		if (ImGui::GetCurrentContext()->LogEnabled)
+			ImGui::LogRenderedText(&position, textBegin, textEnd);
+		drawList->AddText(font, size, position, colour, textBegin, textEnd, wrapWidth, clip);
 	}
 
 	bool DrawFittedText(ImDrawList* drawList, ImVec2 min, ImVec2 max, const std::string& text, ImU32 colour, const FittedStyle& style)

@@ -735,8 +735,7 @@ namespace redsquirrel
 				ToU32(theme.Get(ImGui::IsItemHovered() ? Token::CardEnd : Token::Surface2)), chip.y * 0.5f);
 			GUI_RedSquirrelMascot::DrawHead(drawList, ImVec2(origin.x + theme.metrics.Scaled(6.0f), origin.y + (chip.y - head) * 0.5f), head, task.state,
 				theme, ImGui::GetTime());
-			drawList->AddText(ImVec2(origin.x + head + theme.metrics.Scaled(12.0f), origin.y + (chip.y - textSize.y) * 0.5f),
-				ToU32(theme.Get(task.state == MascotHead::Waiting ? Token::Warning : Token::TextSecondary)), task.label.c_str());
+			DrawLoggedText(drawList, ImVec2(origin.x + head + theme.metrics.Scaled(12.0f), origin.y + (chip.y - textSize.y) * 0.5f), ToU32(theme.Get(task.state == MascotHead::Waiting ? Token::Warning : Token::TextSecondary)), task.label.c_str());
 			ImGui::PopID();
 		}
 	}
@@ -1793,11 +1792,11 @@ namespace redsquirrel
 			}
 			const float textY = min.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
 			float x = min.x + theme.metrics.Scaled(14.0f);
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(tone)), command.area.c_str());
+			DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(tone)), command.area.c_str());
 			x += ImGui::CalcTextSize(command.area.c_str()).x;
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), "/");
+			DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), "/");
 			x += ImGui::CalcTextSize("/").x;
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), command.name.c_str());
+			DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(Token::Text)), command.name.c_str());
 			x += ImGui::CalcTextSize(command.name.c_str()).x + theme.metrics.Scaled(14.0f);
 			DrawFittedText(drawList, ImVec2(x, textY), ImVec2((std::max)(x, max.x - theme.metrics.Scaled(8.0f)), max.y), command.summary, ToU32(theme.Get(Token::TextMuted)));
 			ImGui::PopID();

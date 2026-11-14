@@ -292,8 +292,7 @@ namespace redsquirrel
 			drawList->PathStroke(ToU32(theme.Get(Token::Accent)), ImDrawFlags_None, 2.0f);
 		}
 		const ImVec2 icon = ImGui::CalcTextSize(ICON_FA_CAMERA);
-		drawList->AddText(ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(Mix(accent, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, hovered ? 0.75f : 0.55f)),
-			ICON_FA_CAMERA);
+		DrawLoggedText(drawList, ImVec2(centre.x - icon.x * 0.5f, centre.y - icon.y * 0.5f), ToU32(Mix(accent, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, hovered ? 0.75f : 0.55f)), ICON_FA_CAMERA);
 		// The lens takes a shot; while shots wait (a timer, an event) it cancels them instead.
 		if (clicked && waiting)
 		{

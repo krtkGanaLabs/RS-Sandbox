@@ -184,9 +184,9 @@ namespace redsquirrel
 		list->AddCircleFilled(ImVec2(x + dot * 0.5f, at.y + height * 0.5f), dot * 0.5f, ToU32(colour), 16);
 		x += dot + theme.metrics.Scaled(8.0f);
 		const float textY = at.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
-		list->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), label.c_str());
+		DrawLoggedText(list, ImVec2(x, textY), ToU32(theme.Get(Token::Text)), label.c_str());
 		x += textWidth + theme.metrics.Scaled(10.0f);
-		list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.8f, ImVec2(x, textY + ImGui::GetFontSize() * 0.1f), ToU32(theme.Get(Token::TextMuted)), ICON_FA_CHEVRON_DOWN);
+		DrawLoggedText(list, ImGui::GetFont(), ImGui::GetFontSize() * 0.8f, ImVec2(x, textY + ImGui::GetFontSize() * 0.1f), ToU32(theme.Get(Token::TextMuted)), ICON_FA_CHEVRON_DOWN);
 		if (hovered)
 		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -230,7 +230,7 @@ namespace redsquirrel
 				rows->AddCircleFilled(ImVec2(rowAt.x + theme.metrics.Scaled(12.0f), rowAt.y + rowHeight * 0.5f), dot * 0.5f, ToU32(Colour(session.colour)), 16);
 				const ImVec2 detailSize = ImGui::CalcTextSize(session.detail.c_str());
 				const float detailX = rowAt.x + rowWidth - detailSize.x - theme.metrics.Scaled(10.0f);
-				rows->AddText(ImVec2(detailX, y), ToU32(theme.Get(Token::TextMuted)), session.detail.c_str());
+				DrawLoggedText(rows, ImVec2(detailX, y), ToU32(theme.Get(Token::TextMuted)), session.detail.c_str());
 				DrawFittedText(rows, ImVec2(rowAt.x + theme.metrics.Scaled(24.0f), y), ImVec2(detailX - theme.metrics.Scaled(8.0f), rowAt.y + rowHeight), session.name,
 					ToU32(theme.Get(Token::Text)));
 				ImGui::PopID();

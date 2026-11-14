@@ -545,7 +545,7 @@ namespace redsquirrel
 					if (hovered && segment.enabled)
 						drawList->AddCircleFilled(centre, radius, ToU32(current.Get(Token::Surface1)), 24);
 					const ImVec2 iconSize = ImGui::CalcTextSize(segment.icon);
-					drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ink, segment.icon);
+					DrawLoggedText(drawList, ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ink, segment.icon);
 					if (pressed && segment.enabled)
 					{
 						if (index == 0 && reviewPanel.CanGoBack())
@@ -1774,10 +1774,9 @@ namespace redsquirrel
 				const ImU32 ink = ToU32(index == active ? accent : current.Get(hovered ? Token::Text : Token::TextSecondary));
 				const ImVec2 iconSize = ImGui::CalcTextSize(item.icon);
 				const float iconY = at.y + itemHeight * 0.30f - iconSize.y * 0.5f;
-				drawList->AddText(ImVec2(at.x + (width - iconSize.x) * 0.5f, iconY), ink, item.icon);
+				DrawLoggedText(drawList, ImVec2(at.x + (width - iconSize.x) * 0.5f, iconY), ink, item.icon);
 				const ImVec2 nameSize = ImGui::GetFont()->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, item.name);
-				drawList->AddText(ImGui::GetFont(), labelSize, ImVec2(at.x + (width - nameSize.x) * 0.5f, at.y + itemHeight * 0.66f - nameSize.y * 0.5f),
-					ToU32(index == active ? current.Get(Token::Text) : current.Get(Token::TextMuted)), item.name);
+				DrawLoggedText(drawList, ImGui::GetFont(), labelSize, ImVec2(at.x + (width - nameSize.x) * 0.5f, at.y + itemHeight * 0.66f - nameSize.y * 0.5f), ToU32(index == active ? current.Get(Token::Text) : current.Get(Token::TextMuted)), item.name);
 				if (pressed)
 				{
 					static const char* const placeIds[] = { "home", "ask", "code", "pr", "git", "tests", "flows", "memory", "settings" };
@@ -1998,7 +1997,7 @@ namespace redsquirrel
 				const bool labelClicked = ImGui::IsItemClicked();
 				const ImVec2 textAt(labelX, start.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f);
 				const ImVec4 clip(labelX, start.y, labelX + labelWidth, start.y + rowHeight);
-				list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textAt, ToU32(look.Get(Token::Text)), task.label.c_str(), nullptr, 0.0f, &clip);
+				DrawLoggedText(list, ImGui::GetFont(), ImGui::GetFontSize(), textAt, ToU32(look.Get(Token::Text)), task.label.c_str(), nullptr, 0.0f, &clip);
 				if (labelHovered)
 				{
 					if (task.open)
@@ -2010,7 +2009,7 @@ namespace redsquirrel
 					task.open();
 					activityOpen = false;
 				}
-				list->AddText(ImVec2(labelX + labelWidth + gap, textAt.y), ToU32(look.Get(stateTone(task.state))), stateIcon(task.state));
+				DrawLoggedText(list, ImVec2(labelX + labelWidth + gap, textAt.y), ToU32(look.Get(stateTone(task.state))), stateIcon(task.state));
 				ImGui::SetCursorScreenPos(ImVec2(labelX + labelWidth + gap + iconRoom, start.y + (rowHeight - ChipHeight(look)) * 0.5f));
 				DrawPill(look, (std::string(stateWord(task.state)) + "##state").c_str(), chipStyle, chipWidth);
 				if (task.progress >= 0.0f)

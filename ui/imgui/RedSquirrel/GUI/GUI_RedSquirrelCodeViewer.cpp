@@ -764,9 +764,9 @@ namespace redsquirrel
 			const std::string label = FitText(row.label, detailX - gap - origin.x);
 			PopCodeFont(codeFont);
 			drawList->PushClipRect(origin, ImVec2(detailX - gap, origin.y + rowHeight), true);
-			drawList->AddText(font, ImGui::GetFontSize(), ImVec2(origin.x, textY), ToU32(theme.Get(Token::Text)), label.c_str());
+			DrawLoggedText(drawList, font, ImGui::GetFontSize(), ImVec2(origin.x, textY), ToU32(theme.Get(Token::Text)), label.c_str());
 			drawList->PopClipRect();
-			drawList->AddText(ImVec2(detailX, textY), ToU32(theme.Get(row.tone == "thread" ? Token::Info : Token::TextMuted)), detail.c_str());
+			DrawLoggedText(drawList, ImVec2(detailX, textY), ToU32(theme.Get(row.tone == "thread" ? Token::Info : Token::TextMuted)), detail.c_str());
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Open %s%s%s", row.name.c_str(), row.detail.empty() ? "" : "\n", row.detail.c_str());
 			ImGui::PopID();
@@ -823,12 +823,12 @@ namespace redsquirrel
 		const std::string name = LastPart(row.name);
 		const float nameX = origin.x + padding + indent;
 		if (row.depth > 0)
-			drawList->AddText(ImVec2(nameX - theme.metrics.Scaled(16.0f), textY), ToU32(theme.Get(Token::TextMuted)), "-");
-		drawList->AddText(font, ImGui::GetFontSize(), ImVec2(nameX, textY), ToU32(theme.Get(Token::Text)), name.c_str());
+			DrawLoggedText(drawList, ImVec2(nameX - theme.metrics.Scaled(16.0f), textY), ToU32(theme.Get(Token::TextMuted)), "-");
+		DrawLoggedText(drawList, font, ImGui::GetFontSize(), ImVec2(nameX, textY), ToU32(theme.Get(Token::Text)), name.c_str());
 		const float nameWidth = font->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0.0f, name.c_str()).x;
 		const float detailX = (std::max)(origin.x + padding + theme.metrics.Scaled(240.0f), nameX + nameWidth + theme.metrics.Scaled(16.0f));
 		drawList->PushClipRect(ImVec2(detailX, origin.y), ImVec2(origin.x + rowWidth - padding, origin.y + rowHeight), true);
-		drawList->AddText(ImVec2(detailX, textY), ToU32(theme.Get(row.thread ? Token::Info : Token::TextMuted)), row.detail.c_str());
+		DrawLoggedText(drawList, ImVec2(detailX, textY), ToU32(theme.Get(row.thread ? Token::Info : Token::TextMuted)), row.detail.c_str());
 		drawList->PopClipRect();
 		drawList->AddLine(ImVec2(origin.x, origin.y + rowHeight), ImVec2(origin.x + rowWidth, origin.y + rowHeight), ToU32(theme.Get(Token::Border)));
 

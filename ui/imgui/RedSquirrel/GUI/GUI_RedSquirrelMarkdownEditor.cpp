@@ -236,8 +236,7 @@ namespace redsquirrel
 		{
 			// At rest only a faint mark says the row is there.
 			const ImVec2 markSize = ImGui::CalcTextSize(ICON_FA_PEN);
-			drawList->AddText(ImVec2(cardMax.x - padding - markSize.x, barTop + (barHeight - markSize.y) * 0.5f),
-				ToU32(Rgba{ theme.Get(Token::TextMuted).red, theme.Get(Token::TextMuted).green, theme.Get(Token::TextMuted).blue, 0.35f }), ICON_FA_PEN);
+			DrawLoggedText(drawList, ImVec2(cardMax.x - padding - markSize.x, barTop + (barHeight - markSize.y) * 0.5f), ToU32(Rgba{ theme.Get(Token::TextMuted).red, theme.Get(Token::TextMuted).green, theme.Get(Token::TextMuted).blue, 0.35f }), ICON_FA_PEN);
 		}
 		if (edit)
 		{

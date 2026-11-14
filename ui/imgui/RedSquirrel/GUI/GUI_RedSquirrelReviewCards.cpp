@@ -59,7 +59,7 @@ namespace redsquirrel
 			if (row.kind == DiffRowKind::Gap)
 			{
 				drawList->AddRectFilled(origin, ImVec2(origin.x + rowWidth, origin.y + lineHeight), ToU32(theme.Get(Token::Surface2)));
-				drawList->AddText(ImVec2(textX, origin.y), ToU32(theme.Get(Token::TextMuted)), "...");
+				DrawLoggedText(drawList, ImVec2(textX, origin.y), ToU32(theme.Get(Token::TextMuted)), "...");
 				ImGui::Dummy(ImVec2(rowWidth, lineHeight));
 				return;
 			}
@@ -75,7 +75,7 @@ namespace redsquirrel
 					row.kind == DiffRowKind::Added ? '+' : row.kind == DiffRowKind::Removed ? '-' : ' ');
 			else
 				std::snprintf(gutter, sizeof(gutter), "%5d  ", numbers == LineNumbers::Old ? row.oldLine : row.newLine);
-			drawList->AddText(origin, ToU32(theme.Get(Token::TextMuted)), gutter);
+			DrawLoggedText(drawList, origin, ToU32(theme.Get(Token::TextMuted)), gutter);
 
 			const char* text = row.text.c_str();
 			auto xAt = [&](size_t byte) { return textX + ImGui::CalcTextSize(text, text + byte).x; };
@@ -94,13 +94,12 @@ namespace redsquirrel
 				if (IsStrong(span.kind) || span.begin < cursor)
 					continue;
 				if (span.begin > cursor)
-					drawList->AddText(ImVec2(xAt(cursor), origin.y), plain, text + cursor, text + span.begin);
-				drawList->AddText(ImVec2(xAt(span.begin), origin.y), ToU32(theme.Get(SyntaxToken(span.kind))),
-					text + span.begin, text + span.end);
+					DrawLoggedText(drawList, ImVec2(xAt(cursor), origin.y), plain, text + cursor, text + span.begin);
+				DrawLoggedText(drawList, ImVec2(xAt(span.begin), origin.y), ToU32(theme.Get(SyntaxToken(span.kind))), text + span.begin, text + span.end);
 				cursor = span.end;
 			}
 			if (cursor < row.text.size())
-				drawList->AddText(ImVec2(xAt(cursor), origin.y), plain, text + cursor, text + row.text.size());
+				DrawLoggedText(drawList, ImVec2(xAt(cursor), origin.y), plain, text + cursor, text + row.text.size());
 
 			ImGui::Dummy(ImVec2((std::max)(rowWidth, gutterWidth + xAt(row.text.size()) - textX), lineHeight));
 		}

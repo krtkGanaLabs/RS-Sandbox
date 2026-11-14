@@ -488,7 +488,7 @@ namespace redsquirrel
 					const float middle = (itemMin.y + itemMax.y) * 0.5f;
 					ImDrawList* drawList = ImGui::GetWindowDrawList();
 					drawList->AddCircleFilled(ImVec2(itemMin.x + radius + 4.0f, middle), radius, dots[group]);
-					drawList->AddText(ImVec2(itemMax.x - countWidth - 4.0f, middle - ImGui::GetTextLineHeight() * 0.5f), ToU32(theme.Get(Token::TextMuted)), count.c_str());
+					DrawLoggedText(drawList, ImVec2(itemMax.x - countWidth - 4.0f, middle - ImGui::GetTextLineHeight() * 0.5f), ToU32(theme.Get(Token::TextMuted)), count.c_str());
 					sessionShown = true;
 				}
 				if (folded)
@@ -844,7 +844,7 @@ namespace redsquirrel
 		const std::string label = std::string(workspaceOpen > 0.5f ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER) + "  " + folderName;
 		const std::string count = std::to_string(added) + " of " + std::to_string(found) + " added  " + (workspaceOpen > 0.5f ? ICON_FA_CHEVRON_UP : ICON_FA_CHEVRON_DOWN);
 		const float countWidth = ImGui::CalcTextSize(count.c_str()).x;
-		drawList->AddText(ImVec2(min.x + width - padding - countWidth, textY), ToU32(theme.Get(Token::TextMuted)), count.c_str());
+		DrawLoggedText(drawList, ImVec2(min.x + width - padding - countWidth, textY), ToU32(theme.Get(Token::TextMuted)), count.c_str());
 		FittedStyle quiet;
 		quiet.tooltip = false;   // the pill has its own tooltip: the folder's path
 		DrawFittedText(drawList, ImVec2(min.x + padding, textY), ImVec2(min.x + width - padding - countWidth - theme.metrics.Scaled(8.0f), min.y + height), label,

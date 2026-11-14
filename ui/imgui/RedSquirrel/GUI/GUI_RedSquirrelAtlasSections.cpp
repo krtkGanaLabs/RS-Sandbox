@@ -291,9 +291,9 @@ namespace redsquirrel
 				const bool open = view.opened.count(node.id) > 0;
 				std::string title = (entry.node == 0 ? std::string(ICON_FA_FOLDER_TREE) : done ? std::string(ICON_FA_CIRCLE_CHECK) : node.expandable ? std::string(open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT) : std::string(ICON_FA_FOLDER))
 					+ "  " + node.label;
-				drawList->AddText(ImVec2(min.x + pad, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(chosen ? Token::Accent : Token::Text)), title.c_str());
+				DrawLoggedText(drawList, ImVec2(min.x + pad, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(chosen ? Token::Accent : Token::Text)), title.c_str());
 				std::string facts = std::to_string(node.files) + (node.files == 1 ? " file" : " files") + (node.role.empty() ? std::string() : " \xC2\xB7 " + node.role);
-				drawList->AddText(ImVec2(min.x + pad, min.y + nodeHeight * 0.5f + theme.metrics.Scaled(1.0f)), ToU32(theme.Get(Token::TextMuted)), facts.c_str());
+				DrawLoggedText(drawList, ImVec2(min.x + pad, min.y + nodeHeight * 0.5f + theme.metrics.Scaled(1.0f)), ToU32(theme.Get(Token::TextMuted)), facts.c_str());
 				if (!clicked)
 					continue;
 				view.picked = node.id;

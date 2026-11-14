@@ -140,10 +140,10 @@ namespace redsquirrel
 		const float pad = theme.metrics.Space(3);
 		const float textY = min.y + (band - ImGui::GetTextLineHeight()) * 0.5f;
 		float x = min.x + pad;
-		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(tone)), stateIcon);
+		DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(tone)), stateIcon);
 		x += ImGui::CalcTextSize(stateIcon).x + theme.metrics.Space(2);
 		if (kindIcon != nullptr)
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), kindIcon);
+			DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), kindIcon);
 		if (kindIcon != nullptr || !twoLines)
 			x += ImGui::GetFontSize() * 1.25f + theme.metrics.Space(1);   // the slot is kept without an icon, so every name starts in one column
 		// The right chip first, so the name and the detail know how much room is left.
@@ -157,17 +157,17 @@ namespace redsquirrel
 			chip.surface = Token::Surface1;
 			DrawPillShape(drawList, theme, chipMin, ImVec2(chipMin.x + chipWidth, chipMin.y + chipHeight), chip, false);
 			const ImVec2 rightSize = ImGui::CalcTextSize(right.c_str());
-			drawList->AddText(ImVec2(chipMin.x + (chipWidth - rightSize.x) * 0.5f, textY), ToU32(theme.Get(rightTone)), right.c_str());
+			DrawLoggedText(drawList, ImVec2(chipMin.x + (chipWidth - rightSize.x) * 0.5f, textY), ToU32(theme.Get(rightTone)), right.c_str());
 			rightStart = chipMin.x - theme.metrics.Space(2);
 		}
 		const std::string shownName = Fitted(name, rightStart - x);
-		drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::Text)), shownName.c_str());
+		DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(Token::Text)), shownName.c_str());
 		bool cut = shownName != name;
 		if (twoLines)
 		{   // the detail on its own line under the name, the whole width
 			const std::string shownDetail = Fitted(detail, max.x - pad - x);
 			cut = cut || shownDetail != detail;
-			drawList->AddText(ImVec2(x, textY + ImGui::GetTextLineHeight() + theme.metrics.Space(1)), ToU32(theme.Get(Token::TextMuted)), shownDetail.c_str());
+			DrawLoggedText(drawList, ImVec2(x, textY + ImGui::GetTextLineHeight() + theme.metrics.Space(1)), ToU32(theme.Get(Token::TextMuted)), shownDetail.c_str());
 			if (hovered && cut)
 				ImGui::SetTooltip("%s\n%s", name.c_str(), detail.c_str());
 			return clicked;
@@ -177,7 +177,7 @@ namespace redsquirrel
 		{
 			const std::string shownDetail = Fitted(detail, rightStart - x);
 			cut = cut || shownDetail != detail;
-			drawList->AddText(ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), shownDetail.c_str());
+			DrawLoggedText(drawList, ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), shownDetail.c_str());
 		}
 		else
 			cut = cut || !detail.empty();
@@ -209,7 +209,7 @@ namespace redsquirrel
 		drawList->AddCircleFilled(centre, radius, ToU32(Mix(theme.Get(Token::Surface1), tone, 0.55f)), 32);
 		const std::string initials = Initials(name);
 		const ImVec2 size = ImGui::CalcTextSize(initials.c_str());
-		drawList->AddText(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), ToU32(theme.Get(Token::Text)), initials.c_str());
+		DrawLoggedText(drawList, ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), ToU32(theme.Get(Token::Text)), initials.c_str());
 		if (withVote && vote != VoteKind::None)
 		{
 			const float badge = (std::max)(diameter * 0.42f, ImGui::GetFontSize() * 0.75f);
@@ -220,8 +220,7 @@ namespace redsquirrel
 			ImFont* font = ImGui::GetFont();
 			const float iconSize = badge * 0.7f;
 			const ImVec2 iconBox = font->CalcTextSizeA(iconSize, 1000.0f, 0.0f, icon);
-			drawList->AddText(font, iconSize, ImVec2(badgeCentre.x - iconBox.x * 0.5f, badgeCentre.y - iconBox.y * 0.5f),
-				ToU32(theme.Get(Token::Surface0)), icon);
+			DrawLoggedText(drawList, font, iconSize, ImVec2(badgeCentre.x - iconBox.x * 0.5f, badgeCentre.y - iconBox.y * 0.5f), ToU32(theme.Get(Token::Surface0)), icon);
 		}
 		ImGui::Dummy(ImVec2(diameter, diameter));
 		if (ImGui::IsItemHovered())
@@ -399,7 +398,7 @@ namespace redsquirrel
 		const float left = at.x + pad;
 		// Line 1: type and id, the PR badge on the right.
 		const std::string head = workItem.type + " " + std::to_string(workItem.id);
-		drawList->AddText(ImVec2(left, at.y + pad), ToU32(theme.Get(WorkItemTone(workItem.type))), head.c_str());
+		DrawLoggedText(drawList, ImVec2(left, at.y + pad), ToU32(theme.Get(WorkItemTone(workItem.type))), head.c_str());
 		if (OnHold(workItem))
 		{
 			// ToDescribe, ToReview and ToDiscuss mean the story waits for people: a warn chip after the type and id.
@@ -409,7 +408,7 @@ namespace redsquirrel
 			const ImVec2 max(min.x + size.x + theme.metrics.Scaled(20.0f), min.y + size.y + theme.metrics.Scaled(4.0f));
 			drawList->AddRectFilled(min, max, ToU32(Mix(ground, theme.Get(Token::Warning), 0.25f)), (max.y - min.y) * 0.5f);
 			drawList->AddCircleFilled(ImVec2(min.x + theme.metrics.Scaled(8.0f), (min.y + max.y) * 0.5f), theme.metrics.Scaled(3.0f), ToU32(theme.Get(Token::Warning)));
-			drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(14.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::Warning)), hold);
+			DrawLoggedText(drawList, ImVec2(min.x + theme.metrics.Scaled(14.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::Warning)), hold);
 		}
 		if (activePullRequest > 0)
 		{
@@ -418,11 +417,11 @@ namespace redsquirrel
 			const ImVec2 min(end.x - pad - size.x - theme.metrics.Scaled(10.0f), at.y + pad - theme.metrics.Scaled(2.0f));
 			const ImVec2 max(end.x - pad, min.y + size.y + theme.metrics.Scaled(4.0f));
 			drawList->AddRectFilled(min, max, ToU32(Mix(ground, theme.Get(Token::Info), 0.25f)), (max.y - min.y) * 0.5f);
-			drawList->AddText(ImVec2(min.x + theme.metrics.Scaled(5.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::Info)), badge.c_str());
+			DrawLoggedText(drawList, ImVec2(min.x + theme.metrics.Scaled(5.0f), min.y + theme.metrics.Scaled(2.0f)), ToU32(theme.Get(Token::Info)), badge.c_str());
 		}
 		// Line 2: the title, cut at the edge (the full one in the tooltip).
 		const std::string title = Fitted(workItem.title, end.x - pad - left);
-		drawList->AddText(ImVec2(left, at.y + pad + line), ToU32(theme.Get(Token::Text)), title.c_str());
+		DrawLoggedText(drawList, ImVec2(left, at.y + pad + line), ToU32(theme.Get(Token::Text)), title.c_str());
 		// Line 3: state dot and state, priority, the assignee's avatar and name.
 		const float third = at.y + pad + line * 2.0f;
 		const float dot = ImGui::GetTextLineHeight() * 0.22f;
@@ -430,7 +429,7 @@ namespace redsquirrel
 			: workItem.state == "New" ? Token::TextMuted : Token::Info;
 		drawList->AddCircleFilled(ImVec2(left + dot, third + ImGui::GetTextLineHeight() * 0.5f), dot, ToU32(theme.Get(stateTone)));
 		std::string meta = workItem.state + (workItem.priority > 0 ? "  ·  P" + std::to_string(workItem.priority) : "");
-		drawList->AddText(ImVec2(left + dot * 3.0f, third), ToU32(theme.Get(Token::TextMuted)), meta.c_str());
+		DrawLoggedText(drawList, ImVec2(left + dot * 3.0f, third), ToU32(theme.Get(Token::TextMuted)), meta.c_str());
 		// The assignee at the right: avatar and name, or the avatar alone when the card is too narrow for both.
 		const float metaEnd = left + dot * 3.0f + ImGui::CalcTextSize(meta.c_str()).x + pad;
 		std::string who = workItem.assignedTo.empty() ? "Unassigned" : workItem.assignedTo;
@@ -442,7 +441,7 @@ namespace redsquirrel
 		}
 		const float whoX = end.x - pad - whoWidth;
 		if (!who.empty())
-			drawList->AddText(ImVec2(whoX, third), ToU32(theme.Get(workItem.assignedTo.empty() ? Token::TextMuted : Token::TextSecondary)), who.c_str());
+			DrawLoggedText(drawList, ImVec2(whoX, third), ToU32(theme.Get(workItem.assignedTo.empty() ? Token::TextMuted : Token::TextSecondary)), who.c_str());
 		if (!workItem.assignedTo.empty())
 		{
 			const ImVec2 centre(whoX - avatar * 0.5f - theme.metrics.Scaled(4.0f), third + ImGui::GetTextLineHeight() * 0.5f);
@@ -451,7 +450,7 @@ namespace redsquirrel
 			ImFont* font = ImGui::GetFont();
 			const float small = ImGui::GetFontSize() * 0.72f;
 			const ImVec2 size = font->CalcTextSizeA(small, 1000.0f, 0.0f, initials.c_str());
-			drawList->AddText(font, small, ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), ToU32(theme.Get(Token::Text)), initials.c_str());
+			DrawLoggedText(drawList, font, small, ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), ToU32(theme.Get(Token::Text)), initials.c_str());
 		}
 		drawList->PopClipRect();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));   // a gap between cards in a column
@@ -472,7 +471,7 @@ namespace redsquirrel
 		style.surface = Token::Surface1;
 		DrawPillShape(drawList, theme, at, ImVec2(at.x + width, at.y + height), style, false);
 		const float textY = at.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
-		drawList->AddText(ImVec2(at.x + theme.metrics.Space(3), textY), ToU32(theme.Get(Token::Text)), name.c_str());
+		DrawLoggedText(drawList, ImVec2(at.x + theme.metrics.Space(3), textY), ToU32(theme.Get(Token::Text)), name.c_str());
 		const std::string number = std::to_string(count);
 		const ImVec2 size = ImGui::CalcTextSize(number.c_str());
 		const float countHeight = height - theme.metrics.Space(1) * 2.0f;
@@ -481,7 +480,7 @@ namespace redsquirrel
 		PillStyle countStyle = TintedPill(theme, count > 0 ? Token::Info : Token::TextMuted, 0.22f);
 		countStyle.surface = Token::Surface1;
 		DrawPillShape(drawList, theme, countMin, ImVec2(countMin.x + countWidth, countMin.y + countHeight), countStyle, false);
-		drawList->AddText(ImVec2(countMin.x + (countWidth - size.x) * 0.5f, textY), ToU32(theme.Get(count > 0 ? Token::Info : Token::TextMuted)), number.c_str());
+		DrawLoggedText(drawList, ImVec2(countMin.x + (countWidth - size.x) * 0.5f, textY), ToU32(theme.Get(count > 0 ? Token::Info : Token::TextMuted)), number.c_str());
 		ImGui::Dummy(ImVec2(width, height));
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 	}

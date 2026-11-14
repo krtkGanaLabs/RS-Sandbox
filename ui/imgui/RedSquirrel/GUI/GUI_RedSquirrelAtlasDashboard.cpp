@@ -615,8 +615,8 @@ namespace redsquirrel
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImU32 line = ToU32(theme.Get(Token::TextMuted));
 		const float rounding = theme.metrics.Scaled(6.0f);
-		drawList->AddText(ImVec2(origin.x, origin.y), ToU32(theme.Get(Token::TextMuted)), "USED BY");
-		drawList->AddText(ImVec2(origin.x + width - boxWidth, origin.y), ToU32(theme.Get(Token::TextMuted)), "USES");
+		DrawLoggedText(drawList, ImVec2(origin.x, origin.y), ToU32(theme.Get(Token::TextMuted)), "USED BY");
+		DrawLoggedText(drawList, ImVec2(origin.x + width - boxWidth, origin.y), ToU32(theme.Get(Token::TextMuted)), "USES");
 		const float top = origin.y + labelHeight;
 		const float middleY = top + (static_cast<float>(rows) * (boxHeight + rowGap) - rowGap) * 0.5f;
 		const ImVec2 centreMin(origin.x + (width - boxWidth) * 0.5f, middleY - boxHeight * 0.5f);

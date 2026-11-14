@@ -828,8 +828,8 @@ namespace redsquirrel
 					: (line.find("rebase") != std::string::npos || line.find("merge") != std::string::npos || line.find("cherry-pick") != std::string::npos) ? icons::Merge
 					: line.find("backup") != std::string::npos ? icons::Backup : icons::Commit;
 				const Token kindTone = isConflict ? Token::Warning : Token::Accent;
-				list->AddText(titlePos, ToU32(theme.Get(kindTone)), kindIcon);
-				list->AddText(ImVec2(titlePos.x + theme.metrics.Scaled(22.0f), titlePos.y), ToU32(theme.Get(Token::Text)), info.title.c_str());
+				DrawLoggedText(list, titlePos, ToU32(theme.Get(kindTone)), kindIcon);
+				DrawLoggedText(list, ImVec2(titlePos.x + theme.metrics.Scaled(22.0f), titlePos.y), ToU32(theme.Get(Token::Text)), info.title.c_str());
 				const float titleColumn = theme.metrics.Scaled(22.0f) + (std::max)(ImGui::CalcTextSize(info.title.c_str()).x, theme.metrics.Scaled(130.0f)) + theme.metrics.Scaled(14.0f);
 				// The right half is the command as a button: it runs the line (read-only at once, a write after its confirm).
 				const float buttonLeft = (std::max)(start.x + width * 0.5f, titlePos.x + titleColumn);

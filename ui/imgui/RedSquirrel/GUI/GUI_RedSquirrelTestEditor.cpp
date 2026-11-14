@@ -1724,7 +1724,7 @@ namespace redsquirrel
 			const RunStep& step = *rows[index];
 			const float y = origin.y + rowHeight * static_cast<float>(index);
 			const ImVec4 clip(origin.x, y, origin.x + labelWidth - theme.metrics.Scaled(8.0f), y + rowHeight);
-			list->AddText(ImGui::GetFont(), RoleSize(theme, TextRole::Caption), ImVec2(origin.x, y + 2.0f), ToU32(theme.Get(Token::TextSecondary)), step.text.c_str(), nullptr, 0.0f, &clip);
+			DrawLoggedText(list, ImGui::GetFont(), RoleSize(theme, TextRole::Caption), ImVec2(origin.x, y + 2.0f), ToU32(theme.Get(Token::TextSecondary)), step.text.c_str(), nullptr, 0.0f, &clip);
 			const float x = origin.x + labelWidth;
 			const float length = barSpace * static_cast<float>(step.milliseconds) / static_cast<float>(most);
 			const Token tone = step.text.rfind("Call", 0) == 0 ? Token::Accent : step.text.rfind("WaitEvent", 0) == 0 ? Token::Warning : Token::Info;
@@ -1739,8 +1739,7 @@ namespace redsquirrel
 				number += (delta >= 0 ? " +" : " ") + std::to_string(delta);
 				slower += delta > before / 10 ? 1 : 0;
 			}
-			list->AddText(ImVec2(x + (std::max)(length, against ? barSpace * static_cast<float>(baseline(step)) / static_cast<float>(most) : 0.0f) + 6.0f, y + 1.0f),
-				ToU32(theme.Get(Token::TextMuted)), number.c_str());
+			DrawLoggedText(list, ImVec2(x + (std::max)(length, against ? barSpace * static_cast<float>(baseline(step)) / static_cast<float>(most) : 0.0f) + 6.0f, y + 1.0f), ToU32(theme.Get(Token::TextMuted)), number.c_str());
 		}
 		if (against)
 			TextDisabledWrapped("Bars: this run, the baseline under it (grey). %d steps over 10%% slower than the baseline.", slower);
@@ -1795,9 +1794,8 @@ namespace redsquirrel
 			ImDrawList* list = ImGui::GetWindowDrawList();
 			list->AddRectFilled(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(10.0f));
 			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(10.0f));
-			list->AddText(ImGui::GetFont(), RoleSize(theme, TextRole::Display), ImVec2(at.x + gap, at.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(tiles[index].tone)),
-				tiles[index].value.c_str());
-			list->AddText(ImVec2(at.x + gap, at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(7.0f)), ToU32(theme.Get(Token::TextMuted)), tiles[index].label);
+			DrawLoggedText(list, ImGui::GetFont(), RoleSize(theme, TextRole::Display), ImVec2(at.x + gap, at.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(tiles[index].tone)), tiles[index].value.c_str());
+			DrawLoggedText(list, ImVec2(at.x + gap, at.y + tileHeight - ImGui::GetTextLineHeight() - theme.metrics.Scaled(7.0f)), ToU32(theme.Get(Token::TextMuted)), tiles[index].label);
 		}
 		ImGui::Spacing();
 		const float total = ImGui::GetContentRegionAvail().x;

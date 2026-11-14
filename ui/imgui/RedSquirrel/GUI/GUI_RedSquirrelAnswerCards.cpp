@@ -46,7 +46,7 @@ namespace redsquirrel
 				ImGui::PushFont(codeFont);
 			const ImVec2 titleAt = ImGui::GetCursorScreenPos();
 			FittedText(card.title, ImGui::GetContentRegionAvail().x - 1.0f);
-			drawList->AddText(ImVec2(titleAt.x + 0.6f, titleAt.y), ToU32(theme.Get(Token::Text)), FitToWidth(card.title, ImGui::GetItemRectSize().x).c_str());
+			DrawLoggedText(drawList, ImVec2(titleAt.x + 0.6f, titleAt.y), ToU32(theme.Get(Token::Text)), FitToWidth(card.title, ImGui::GetItemRectSize().x).c_str());
 			if (codeFont != nullptr)
 				ImGui::PopFont();
 			if (!card.where.empty())

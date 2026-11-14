@@ -75,7 +75,7 @@ namespace redsquirrel
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddCircleFilled(ImVec2(origin.x + badge * 0.5f, origin.y + badge * 0.5f), badge * 0.5f, Tinted(accent, 0.18f));
 		const ImVec2 iconSize = ImGui::CalcTextSize(icon);
-		drawList->AddText(ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(accent), icon);
+		DrawLoggedText(drawList, ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(accent), icon);
 		ImGui::SetCursorScreenPos(ImVec2(origin.x + badge + metrics.Space(3), origin.y - metrics.Scaled(2.0f)));
 		ImGui::BeginGroup();
 		TitleText(theme, title);
@@ -376,7 +376,7 @@ namespace redsquirrel
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddCircleFilled(ImVec2(origin.x + badge * 0.5f, origin.y + badge * 0.5f), badge * 0.5f, Tinted(theme.Get(Token::Accent), 0.18f));
 		const ImVec2 iconSize = ImGui::CalcTextSize(icon);
-		drawList->AddText(ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(theme.Get(Token::Accent)), icon);
+		DrawLoggedText(drawList, ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(theme.Get(Token::Accent)), icon);
 		ImGui::SetCursorScreenPos(ImVec2(origin.x + badge + metrics.Space(3), origin.y));
 		ImGui::BeginGroup();
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));

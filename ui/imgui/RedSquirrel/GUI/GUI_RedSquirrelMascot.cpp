@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "imgui_internal.h"   // ShadeVertsLinearColorGradientKeepAlpha, for the tail's glow
 
@@ -445,7 +446,7 @@ namespace redsquirrel
 		const Rgba colour = theme.Get(look.tone);
 		const ImU32 fill = ToU32(Mix(theme.Get(Token::Surface1), colour, mood == MascotMood::Waiting && !still ? 0.18f + 0.10f * std::sin(static_cast<float>(timeSeconds) * 5.0f) : 0.18f));
 		drawList->AddRectFilled(min, max, WithAlpha(fill, fade), height * 0.5f);
-		drawList->AddText(ImVec2(min.x + padX, min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), WithAlpha(ToU32(colour), fade), text.c_str());
+		DrawLoggedText(drawList, ImVec2(min.x + padX, min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), WithAlpha(ToU32(colour), fade), text.c_str());
 	}
 
 	MascotLed GUI_RedSquirrelMascot::LedFor(MascotMood mood)
@@ -778,7 +779,7 @@ namespace redsquirrel
 			const ImVec2 text = ImGui::CalcTextSize(badge.c_str());
 			const ImVec2 at(topLeft.x + size + 2.0f, topLeft.y + (size - text.y) * 0.5f);
 			drawList->AddRect(ImVec2(at.x - 2.0f, at.y - 1.0f), ImVec2(at.x + text.x + 2.0f, at.y + text.y + 1.0f), ToU32(theme.Get(Token::Border)), 3.0f);
-			drawList->AddText(at, ToU32(theme.Get(Token::TextSecondary)), badge.c_str());
+			DrawLoggedText(drawList, at, ToU32(theme.Get(Token::TextSecondary)), badge.c_str());
 		}
 	}
 }

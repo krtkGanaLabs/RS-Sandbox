@@ -489,7 +489,7 @@ namespace redsquirrel
 				if (ImGui::InvisibleButton("##openAdvanced", ImVec2(rowMax.x - rowMin.x, rowMax.y - rowMin.y)))
 					advanced = true;
 				const ImVec2 arrowSize = ImGui::CalcTextSize(ICON_FA_CHEVRON_RIGHT);
-				drawList->AddText(ImVec2(rowMax.x - arrowSize.x, (rowMin.y + rowMax.y - arrowSize.y) * 0.5f), ToU32(theme.Get(Token::TextMuted)), ICON_FA_CHEVRON_RIGHT);
+				DrawLoggedText(drawList, ImVec2(rowMax.x - arrowSize.x, (rowMin.y + rowMax.y - arrowSize.y) * 0.5f), ToU32(theme.Get(Token::TextMuted)), ICON_FA_CHEVRON_RIGHT);
 			}
 			EndFlatCard();
 			(void)snapshot;

@@ -1552,7 +1552,7 @@ namespace redsquirrel
 			list->AddRectFilled(ImVec2(x, at.y + rowHeight * 0.3f), ImVec2(x + (std::max)(2.0f, width), at.y + rowHeight * 0.75f),
 				ToU32(theme.Get(Tone(CheckSeverity(run, id)))), 3.0f);
 			const std::string number = std::to_string(count);
-			list->AddText(ImVec2(x + width + 8.0f, at.y + 2.0f), ToU32(theme.Get(Token::TextMuted)), number.c_str());
+			DrawLoggedText(list, ImVec2(x + width + 8.0f, at.y + 2.0f), ToU32(theme.Get(Token::TextMuted)), number.c_str());
 		}
 		ImGui::Spacing();
 		SectionTitle(theme, filter.empty() ? "Findings" : ("Findings · " + CheckName(run, filter)).c_str());

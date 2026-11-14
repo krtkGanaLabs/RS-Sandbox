@@ -151,7 +151,7 @@ namespace redsquirrel
 			list->AddRect(at, ImVec2(at.x + tileWidth, at.y + tileHeight), ToU32(theme.Get(Token::Border)), rounding);
 			const float right = at.x + tileWidth - pad;
 			const float iconWidth = ImGui::CalcTextSize(tile.icon).x + theme.metrics.Space(2);
-			list->AddText(ImVec2(at.x + pad, at.y + pad), ToU32(theme.Get(Token::Accent)), tile.icon);
+			DrawLoggedText(list, ImVec2(at.x + pad, at.y + pad), ToU32(theme.Get(Token::Accent)), tile.icon);
 			DrawFittedText(list, ImVec2(at.x + pad + iconWidth, at.y + pad), ImVec2(right, at.y + pad + ImGui::GetTextLineHeight()), tile.label, ToU32(theme.Get(Token::TextSecondary)));
 			const std::string number = std::to_string(tile.value);
 			const ImVec2 numberAt(at.x + pad, at.y + pad + ImGui::GetTextLineHeight() + theme.metrics.Scaled(6.0f));

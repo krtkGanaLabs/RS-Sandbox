@@ -117,14 +117,14 @@ namespace redsquirrel
 		const ImVec2 chipMax(max.x - pad, min.y + pad + line + theme.metrics.Scaled(2.0f));
 		const ImVec2 chipMin(chipMax.x - chipText.x - chipPad * 2.0f, min.y + pad - theme.metrics.Scaled(2.0f));
 		draw->AddRectFilled(chipMin, chipMax, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tone), 0.22f * fade)), (chipMax.y - chipMin.y) * 0.5f);
-		draw->AddText(ImVec2(chipMin.x + chipPad, min.y + pad), colour(tone), chip.c_str());
+		DrawLoggedText(draw, ImVec2(chipMin.x + chipPad, min.y + pad), colour(tone), chip.c_str());
 		const std::string name = Fit(card.name, chipMin.x - min.x - pad * 2.0f);
-		draw->AddText(ImVec2(min.x + pad, min.y + pad), colour(Token::Text), name.c_str());
+		DrawLoggedText(draw, ImVec2(min.x + pad, min.y + pad), colour(Token::Text), name.c_str());
 
 		// What it is for, one line.
 		float y = min.y + pad + line + gapY;
 		const std::string purpose = Fit(card.purpose.empty() ? std::string("No description") : card.purpose, width - pad * 2.0f);
-		draw->AddText(ImVec2(min.x + pad, y), colour(Token::TextSecondary), purpose.c_str());
+		DrawLoggedText(draw, ImVec2(min.x + pad, y), colour(Token::TextSecondary), purpose.c_str());
 
 		// The foot: what it needs (a future preset), else the model marker and the last run; the rating at the right.
 		y += line + gapY + theme.metrics.Scaled(4.0f);
@@ -134,25 +134,25 @@ namespace redsquirrel
 			stars += ICON_FA_STAR;
 		const float starsWidth = stars.empty() ? 0.0f : ImGui::CalcTextSize(stars.c_str()).x;
 		if (!stars.empty())
-			draw->AddText(ImVec2(max.x - pad - starsWidth, y), colour(Token::Warning), stars.c_str());
+			DrawLoggedText(draw, ImVec2(max.x - pad - starsWidth, y), colour(Token::Warning), stars.c_str());
 		const float footRoom = max.x - pad - (stars.empty() ? 0.0f : starsWidth + pad) - x;
 		if (card.future)
 		{
 			const std::string needs = Fit("Needs: " + card.needs, footRoom);
-			draw->AddText(ImVec2(x, y), colour(Token::Warning), needs.c_str());
+			DrawLoggedText(draw, ImVec2(x, y), colour(Token::Warning), needs.c_str());
 		}
 		else
 		{
 			if (card.needsModel)
 			{
 				const char* marker = ICON_FA_ROBOT "  model";
-				draw->AddText(ImVec2(x, y), colour(Token::Info), marker);
+				DrawLoggedText(draw, ImVec2(x, y), colour(Token::Info), marker);
 				x += ImGui::CalcTextSize(marker).x + pad;
 			}
 			const std::string run = card.lastRun.empty() ? std::string("not run yet") : card.lastRun + " \xC2\xB7 " + ShortTime(card.lastRunAt);
 			const Token runTone = card.lastRun.empty() ? Token::TextMuted : card.lastRunFailed ? Token::Error : Token::Success;
 			const std::string fitted = Fit(run, max.x - pad - (stars.empty() ? 0.0f : starsWidth + pad) - x);
-			draw->AddText(ImVec2(x, y), colour(runTone), fitted.c_str());
+			DrawLoggedText(draw, ImVec2(x, y), colour(runTone), fitted.c_str());
 		}
 		return clicked;
 	}

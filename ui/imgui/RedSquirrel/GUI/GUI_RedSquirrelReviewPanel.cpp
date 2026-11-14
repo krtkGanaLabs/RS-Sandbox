@@ -1331,14 +1331,13 @@ namespace redsquirrel
 				cardList->AddRectFilled(min, max, ToU32(Mix(ground, tone, 0.16f)), headingHeight * 0.5f);
 				cardList->AddRect(min, max, ToU32(Mix(ground, tone, 0.45f)), headingHeight * 0.5f);
 				const float textY = at.y + (headingHeight - ImGui::GetTextLineHeight()) * 0.5f;
-				cardList->AddText(ImVec2(min.x + pad, textY), ToU32(tone), icon);
+				DrawLoggedText(cardList, ImVec2(min.x + pad, textY), ToU32(tone), icon);
 				const float wordsX = min.x + pad + ImGui::CalcTextSize(icon).x + theme.metrics.Scaled(8.0f);
-				cardList->AddText(ImVec2(wordsX, textY), ToU32(theme.Get(Token::Text)), side);
+				DrawLoggedText(cardList, ImVec2(wordsX, textY), ToU32(theme.Get(Token::Text)), side);
 				if (!branch.empty())
 				{
 					cardList->PushClipRect(min, ImVec2(max.x - pad, max.y), true);
-					cardList->AddText(ImVec2(wordsX + ImGui::CalcTextSize(side).x + theme.metrics.Scaled(8.0f), textY), ToU32(theme.Get(Token::TextMuted)),
-						branch.c_str());
+					DrawLoggedText(cardList, ImVec2(wordsX + ImGui::CalcTextSize(side).x + theme.metrics.Scaled(8.0f), textY), ToU32(theme.Get(Token::TextMuted)), branch.c_str());
 					cardList->PopClipRect();
 				}
 			};
@@ -1391,10 +1390,9 @@ namespace redsquirrel
 					drawList->AddRectFilled(at, ImVec2(at.x + 3.0f, end.y), ToU32(wash));   // a bar at the edge, so the change shows at a glance
 				}
 				const std::string numberText = std::to_string(number);
-				drawList->AddText(ImVec2(at.x + numberWidth - ImGui::CalcTextSize(numberText.c_str()).x + 8.0f, at.y), ToU32(theme.Get(Token::TextMuted)),
-					numberText.c_str());
+				DrawLoggedText(drawList, ImVec2(at.x + numberWidth - ImGui::CalcTextSize(numberText.c_str()).x + 8.0f, at.y), ToU32(theme.Get(Token::TextMuted)), numberText.c_str());
 				const char* mark = kind == '-' ? "-" : kind == '+' ? "+" : " ";
-				drawList->AddText(ImVec2(at.x + numberWidth + 12.0f, at.y), ToU32(kind == '-' ? removedTone : addedTone), mark);
+				DrawLoggedText(drawList, ImVec2(at.x + numberWidth + 12.0f, at.y), ToU32(kind == '-' ? removedTone : addedTone), mark);
 				const std::string line = ExpandTabs(text);
 				drawList->PushClipRect(ImVec2(at.x + numberWidth + 22.0f, at.y), end, true);
 				float x = at.x + numberWidth + 24.0f - lanes.shift;
@@ -1415,7 +1413,7 @@ namespace redsquirrel
 								to = (std::min)(to, static_cast<std::size_t>(span.begin));
 						}
 					to = (std::max)(to, from + 1);
-					drawList->AddText(ImVec2(x, at.y), ToU32(theme.Get(colour)), line.data() + from, line.data() + to);
+					DrawLoggedText(drawList, ImVec2(x, at.y), ToU32(theme.Get(colour)), line.data() + from, line.data() + to);
 					x += ImGui::CalcTextSize(line.data() + from, line.data() + to).x;
 					from = to;
 				}
@@ -1452,7 +1450,7 @@ namespace redsquirrel
 						const ImVec2 max(at.x + width - 4.0f, at.y + rowHeight - 2.0f);
 						drawList->AddRectFilled(min, max, ToU32(Mix(lane, theme.Get(Token::Info), 0.14f)), (max.y - min.y) * 0.5f);
 						drawList->PushClipRect(min, max, true);
-						drawList->AddText(ImVec2(min.x + pad, at.y), ToU32(theme.Get(Token::Info)), row.header.c_str());
+						DrawLoggedText(drawList, ImVec2(min.x + pad, at.y), ToU32(theme.Get(Token::Info)), row.header.c_str());
 						drawList->PopClipRect();
 					}
 					else
@@ -1497,8 +1495,7 @@ namespace redsquirrel
 							const ImVec2 centre(bubble.x + bubbleSize * 0.5f, at.y + rowHeight * 0.5f);
 							drawList->AddCircleFilled(centre, bubbleSize * 0.5f, ToU32(theme.Get(Token::Surface1)), 20);
 							const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_COMMENT);
-							drawList->AddText(ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f),
-								ToU32(theme.Get(open ? Token::Info : Token::TextMuted)), ICON_FA_COMMENT);
+							DrawLoggedText(drawList, ImVec2(centre.x - iconSize.x * 0.5f, centre.y - iconSize.y * 0.5f), ToU32(theme.Get(open ? Token::Info : Token::TextMuted)), ICON_FA_COMMENT);
 							if (hovered)
 							{
 								int comments = 0;
