@@ -195,6 +195,8 @@ add_library(RSCore STATIC
     Flow/RedSquirrelFlowGraph.cpp
     Flow/RedSquirrelFlowSpec.cpp
     Flow/RedSquirrelFlowSpecTable.cpp
+    Flow/Nodes/RedSquirrelGitFileDataNodes.cpp
+    Flow/Nodes/RedSquirrelCodePrNodes.cpp
     Flow/RedSquirrelFlowNode.cpp
     Flow/RedSquirrelFlowRegistry.cpp
     Flow/RedSquirrelFlowRun.cpp
@@ -253,6 +255,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Retrieval"
     "${CMAKE_CURRENT_SOURCE_DIR}/Review"
     "${CMAKE_CURRENT_SOURCE_DIR}/Analysis"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Flow/Nodes"
 )
 target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
@@ -371,6 +374,8 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFlowSpecTests.cpp
         Tests/RedSquirrelFlowWireTests.cpp
         Tests/RedSquirrelFlowXmlV2Tests.cpp
+        Tests/RedSquirrelGitFileDataNodesTests.cpp
+        Tests/RedSquirrelCodePrNodesTests.cpp
         Tests/RedSquirrelFlowDslTests.cpp
         Tests/RedSquirrelPromptPartsTests.cpp
         Tests/RedSquirrelPresetLibraryTests.cpp
