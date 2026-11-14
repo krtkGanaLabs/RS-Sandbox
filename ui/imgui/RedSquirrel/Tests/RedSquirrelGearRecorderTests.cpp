@@ -69,6 +69,9 @@ namespace
 			Item("##question");
 			ImGui::InputText("Key", secret, sizeof(secret), ImGuiInputTextFlags_Password);
 			Item("Key");
+			if (ImGui::Button("Record##gearRecord"))
+				++recordPresses;
+			Item("Record##gearRecord");
 			ImGui::End();
 			recorder->Observe(items);
 			recorder->DrawMarker();
@@ -121,6 +124,7 @@ namespace
 		char question[128] = {};
 		char secret[64] = {};
 		int sends = 0;
+		int recordPresses = 0;
 		double clock = 0.0;
 	};
 }
@@ -231,4 +235,41 @@ TEST_F(GearRecorderTest, PicturesComeAfterTheClickAtMostOneASecondAndMarksAtOnce
 	EXPECT_EQ(summary.steps, 2);
 	const std::string draft = WalkToRsui(summary, ReadWalk(root / name));
 	EXPECT_NE(draft.find("click \"Send\" in \"Ask\""), std::string::npos) << draft;
+}
+
+TEST_F(GearRecorderTest, TheRecordAndStopPressesAreNotStepsAndEachClickGetsItsOwnPicture)
+{
+	recorder->IgnoreItems({ "gearRecord", "gearStop" });
+	const std::string name = recorder->Start("person");
+	// The press that started the recording is seen in its own frame, and is not a step.
+	Click("Record##gearRecord");
+	EXPECT_EQ(recordPresses, 1);
+	EXPECT_EQ(recorder->Steps(), 0);
+
+	for (int click = 0; click < 3; ++click)
+	{
+		Click("Send");
+		EXPECT_TRUE(Frame(1.2).has_value() || recorder->Steps() == click + 1) << "the click's picture is taken once its result shows";
+		Frame(1.2);
+	}
+	Click("Record##gearRecord");   // the Stop button of the app sits where the Record button was
+	EXPECT_EQ(recorder->Steps(), 3);
+	EXPECT_EQ(recorder->Stop(), name);
+	EXPECT_EQ(recorder->Steps(), 3) << "the count stays after Stop, for the saved card";
+
+	const std::vector<WalkEvent> events = ReadWalk(root / name);
+	const std::vector<WalkEvent> steps = WalkPersonSteps(events);
+	ASSERT_EQ(steps.size(), 3u);
+	for (std::size_t index = 0; index < steps.size(); ++index)
+	{
+		EXPECT_EQ(WalkStepTitle(steps[index]), "Clicked Send") << "the label as shown, without the ##id";
+		EXPECT_EQ(steps[index].step, static_cast<int>(index) + 1);
+		EXPECT_FALSE(steps[index].shot.empty()) << "one picture per click";
+		EXPECT_GT(steps[index].x, 0.0f) << "and the place it was pressed";
+	}
+	for (const WalkEvent& event : events)
+		EXPECT_EQ(event.raw.find("gearRecord"), std::string::npos) << "the control itself leaves no trace";
+	const WalkSummary summary = SummarizeWalk(root / name);
+	EXPECT_EQ(summary.steps, 3);
+	EXPECT_EQ(summary.shots, 3);
 }

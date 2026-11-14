@@ -308,6 +308,13 @@ namespace redsquirrel
 		return found;
 	}
 
+	bool RedSquirrelGearRecorder::Ignored(const GearItem* item) const
+	{
+		if (item == nullptr)
+			return false;
+		return (std::any_of(ignoredWords.begin(), ignoredWords.end(), [item](const std::string& word) { return item->raw.find(word) != std::string::npos; }));
+	}
+
 	void RedSquirrelGearRecorder::Observe(const std::vector<GearItem>& items)
 	{
 		if (!writer)
@@ -392,6 +399,8 @@ namespace redsquirrel
 			if (!io.MouseClicked[button])
 				continue;
 			const GearItem* item = ItemAt(items, io.MousePos);
+			if (Ignored(item))
+				continue;
 			WalkEvent event;
 			event.kind = button == 1 ? "rclick" : (io.MouseClickedCount[button] == 2 ? "dblclick" : "click");
 			event.place = item != nullptr ? item->window : place;

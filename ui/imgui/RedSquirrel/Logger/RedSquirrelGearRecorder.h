@@ -64,6 +64,11 @@ namespace redsquirrel
 		std::string Name() const;
 		std::string Problem() const;                 // why a walk stopped by itself (the disk)
 		void AllowText(bool allowed);                // the person's choice, for this walk only; Start resets it
+		// The person's steps so far, and of the last walk after Stop (until the next Start).
+		int Steps() const { return steps; }
+		// Clicks on an item whose id (the raw label) holds one of these words are not steps: the Record button, the Stop
+		// button and the recording chip, so a recording starts and ends with what the person did, not with itself.
+		void IgnoreItems(std::vector<std::string> words) { ignoredWords = std::move(words); }
 		const std::filesystem::path& Root() const { return root; }
 
 		// From any thread: they are written in order on the UI thread at the next Observe.
@@ -89,6 +94,7 @@ namespace redsquirrel
 		void Flush();                                // the held step, without a picture
 		void FlushTyping();
 		const GearItem* ItemAt(const std::vector<GearItem>& items, const ImVec2& point) const;
+		bool Ignored(const GearItem* item) const;
 
 		std::filesystem::path root;
 		GearOptions options;
@@ -96,6 +102,7 @@ namespace redsquirrel
 		std::string name;
 		std::string problem;
 		bool allowText = false;
+		std::vector<std::string> ignoredWords;
 		int steps = 0;
 		int shots = 0;
 		double lastShot = -100.0;
