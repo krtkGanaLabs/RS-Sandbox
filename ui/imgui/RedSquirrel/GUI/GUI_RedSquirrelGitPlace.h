@@ -161,6 +161,9 @@ namespace redsquirrel
 		int page = 0;
 		bool focusNext = false;
 		char historyText[128] = {};
+		std::string wantedCommit;    // the commit picked (full hash), kept across list reloads; its detail is loaded whenever it differs from the one on show
+		std::string loadingCommit;
+		void PumpCommit();
 		std::string historyFor;      // base|text|flags the history on show was read for
 		bool firstParent = true;
 		bool noMerges = false;

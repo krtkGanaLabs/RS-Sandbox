@@ -157,6 +157,8 @@ namespace redsquirrel
 				std::lock_guard<std::mutex> lock(state->mutex);
 				local = state->data;
 			}
+			const std::string hashAtStart = local.commitHash;
+			const std::string textAtStart = local.commitText;
 			work(folder, local, context);
 			if (!local.noticeOk)
 				context.Fail(local.notice);
@@ -164,6 +166,11 @@ namespace redsquirrel
 			local.loaded = true;
 			std::lock_guard<std::mutex> lock(state->mutex);
 			local.revision = state->data.revision + 1;
+			if (local.commitHash == hashAtStart && local.commitText == textAtStart)
+			{
+				local.commitHash = state->data.commitHash;   // this task did not touch the commit: keep what a newer one stored
+				local.commitText = state->data.commitText;
+			}
 			state->data = std::move(local);
 		},
 		SubmitOptions{ TaskLane::Interactive, key, 60.0 });
@@ -240,6 +247,24 @@ namespace redsquirrel
 			full = hash;   // a commit of the focus branch: that list is not the history read against the base
 		if (full.empty())
 			return ("Not a commit of the history on show: " + hash);
+		wantedCommit = full;   // the draw loop loads it as soon as no other read is running, so a click during a read is not lost
+		PumpCommit();
+		return std::string();
+	}
+
+	void GUI_RedSquirrelGitPlace::PumpCommit()
+	{
+		if (wantedCommit.empty() || root.empty())
+			return;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (shared->data.commitHash == wantedCommit || (!shared->data.busy.empty() && TaskActive(shared->task)))
+				return;
+		}
+		if (loadingCommit == wantedCommit && TaskActive(shared->task))
+			return;
+		const std::string full = wantedCommit;
+		loadingCommit = full;
 		Launch("commit " + full.substr(0, 7), [full](const std::filesystem::path& folder, Data& data, TaskContext&)
 		{
 			std::string error;
@@ -248,7 +273,6 @@ namespace redsquirrel
 			if (!error.empty())
 				data.commitText = error;
 		});
-		return std::string();
 	}
 
 	std::string GUI_RedSquirrelGitPlace::AskDelete(const std::string& name)
@@ -760,7 +784,7 @@ namespace redsquirrel
 					ImGui::PushID(entry.hash.c_str());
 					IconLabel(theme, entry.merge ? icons::Merge : icons::Commit, Token::TextMuted, "");
 					ImGui::SameLine();
-					const bool picked = !entry.hash.empty() && data.commitHash.rfind(entry.hash, 0) == 0;
+					const bool picked = !entry.hash.empty() && (wantedCommit.empty() ? data.commitHash : wantedCommit).rfind(entry.hash, 0) == 0;
 					const std::string meta = entry.date.empty() && entry.author.empty() ? std::string() : entry.date + " \xC2\xB7 " + entry.author + (entry.merge ? " \xC2\xB7 merge" : "");
 					const float room = ImGui::GetContentRegionAvail().x;
 					const float spacing = ImGui::GetStyle().ItemSpacing.x;
@@ -942,6 +966,7 @@ namespace redsquirrel
 			if (baseChanged)
 				baseChanged(data.base);
 		}
+		PumpCommit();
 		if (page == 3 && data.loaded && data.busy.empty())
 		{
 			const std::string key = data.base + "|" + historyText + "|" + (firstParent ? "1" : "0") + (noMerges ? "1" : "0");
