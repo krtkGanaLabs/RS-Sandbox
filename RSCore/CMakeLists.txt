@@ -351,6 +351,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFlowTests.cpp
         Tests/RedSquirrelLogicNodesTests.cpp
         Tests/RedSquirrelModelNodesTests.cpp
+        Tests/RedSquirrelAgentLoopTests.cpp
         Tests/RedSquirrelGearWalkTests.cpp
         Tests/RedSquirrelBranchReplayTests.cpp
         Tests/RedSquirrelGitTests.cpp
