@@ -58,6 +58,7 @@ namespace redsquirrel
 		PinId outputPin = kPin1;
 		std::string message;   // the error, or why a node waits
 		bool logWarning = false;
+		bool endsRun = false;   // a person's Stop: the run ends here, linked next steps or not
 
 		NodeResult(NodeState state) : state(state) {}
 		NodeResult(const std::string& error) : state(NodeState::Error), message(error) {}

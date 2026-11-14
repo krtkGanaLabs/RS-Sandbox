@@ -621,6 +621,14 @@ namespace redsquirrel
 			for (const NodeLink& connection : node->connections)
 				if (connection.outputPin == result.outputPin)
 					next.push_back(connection.target);
+			if (result.endsRun && next.empty())
+			{
+				NoteRound(*node, result);
+				SetNodeState(nodeId, result.state, result.message);
+				working.pending.clear();
+				Finish(RunStatus::Finished, result.message);
+				return;
+			}
 			if (next.empty() && node->NeedsSuccessor() && result.outputPin != kNoPin)
 			{
 				working.pending.push_front(nodeId);

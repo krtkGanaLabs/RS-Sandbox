@@ -277,6 +277,29 @@ TEST(AgentLoopNode, AFlowRunWaitsForThePersonAndStopEndsItWithTheJournal)
 	EXPECT_EQ(state->status, AgentLoopStatus::Stopped);
 }
 
+TEST(AgentLoopNode, AStopAnsweredOnEscalationEndsTheRunEvenWhenTheStoppedOutputIsUnlinked)
+{
+	FlowRegistry registry;
+	RegisterAgentNodes(registry);
+	auto flow = std::make_unique<FlowGraph>(registry);
+	FlowNode* loop = flow->Add("NodeAgentLoop");
+	loop->Property("task")->value = "stub:fail-step-2";
+	loop->Property("maxRetries")->value = "0";
+	EXPECT_EQ(flow->Connect(kStartNodeId, kPin1, loop->id, kPin1), "");
+	EXPECT_EQ(flow->Connect(loop->id, kPin1, kEndNodeId, kPin1), "");
+	FlowContext context;
+	FlowRun run(*flow, context);
+	run.Start();
+	run.WaitUntilStopped();
+	ASSERT_EQ(run.Status(), RunStatus::Waiting);
+
+	run.Decide(false);
+	run.WaitUntilStopped();
+	EXPECT_EQ(run.Status(), RunStatus::Finished) << "a person's Stop ends the run; it does not pause for the unlinked Stopped output";
+	EXPECT_EQ(run.Snapshot().values.at("agentStatus"), "Stopped");
+	EXPECT_EQ(run.Snapshot().message.find("No next step"), std::string::npos) << run.Snapshot().message;
+}
+
 TEST(AgentLoopNode, ContinueRunsOneMoreTryAndAskedAgainWhenItFailsAgain)
 {
 	FlowRegistry registry;

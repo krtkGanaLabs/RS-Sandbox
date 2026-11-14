@@ -180,7 +180,11 @@ namespace redsquirrel
 		if (state.status == AgentLoopStatus::WaitingForPerson)
 			return { NodeState::Ready, kPin1, "Agent loop needs you: " + state.escalation };
 		if (state.status == AgentLoopStatus::Stopped)
-			return { NodeState::DoneAlt, kPin2, "Stopped by you after " + used };
+		{
+			NodeResult stopped{ NodeState::DoneAlt, kPin2, "Stopped by you after " + used };
+			stopped.endsRun = true;   // the person's Stop ends the run; the Stopped output being unlinked is no reason to pause
+			return stopped;
+		}
 		return { NodeState::Done, kPin1, "Done: " + std::to_string(state.steps.size()) + " steps, " + used };
 	}
 
