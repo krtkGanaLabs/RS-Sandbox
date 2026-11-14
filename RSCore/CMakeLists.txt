@@ -81,6 +81,7 @@ add_library(RSCore STATIC
     Ado/RedSquirrelAdoWebView2.cpp
     Agent/RedSquirrelAgentNodes.cpp
     Agent/RedSquirrelAgentLoop.cpp
+    Agent/RedSquirrelAgentLoopNode.cpp
     Agent/RedSquirrelModelNodes.cpp
     Agent/RedSquirrelHumanNodes.cpp
     Agent/RedSquirrelBenchNodes.cpp

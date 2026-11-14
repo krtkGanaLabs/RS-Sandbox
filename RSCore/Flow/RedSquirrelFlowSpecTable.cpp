@@ -4,6 +4,7 @@
 
 #include <cctype>
 
+#include "RedSquirrelAgentLoopNode.h"
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelBenchNodes.h"
 #include "RedSquirrelFlowControl.h"
@@ -123,6 +124,16 @@ namespace redsquirrel
 		registry.Register(Spec<NodeExtract>("AI/Extract"));   // writes one value per field name, not through a setting
 		registry.Register(Spec<NodeSummarize>("AI/Summarize", {},
 			{ Port("summary", "Summary", PortType::Text, "output", false, "The shortened text") }));
+		{
+			NodeSpec agentLoop = Spec<NodeAgentLoop>("AI/AgentLoop",
+				{ Port("task", "Task", PortType::Text, "taskFrom", false, "What to work on; else the Task setting"),
+					Port("context", "Context", PortType::Text, "contextFrom", false, "A packet or text the steps may use") },
+				{ Port("result", "Result", PortType::Text, "resultTo", false, "What the finished steps wrote"),
+					Port("journal", "Journal", PortType::List, "journalTo", false, "One line per try: step, state, tokens, note"),
+					Port("status", "Status", PortType::Text, "statusTo", false, "Done, Waiting for you or Stopped") });
+			agentLoop.title = "Agent loop";
+			registry.Register(std::move(agentLoop));
+		}
 
 		// ---- Agent ------------------------------------------------------------------------------------------
 		registry.Register(Spec<NodeAgent>("Agent/Agent",
