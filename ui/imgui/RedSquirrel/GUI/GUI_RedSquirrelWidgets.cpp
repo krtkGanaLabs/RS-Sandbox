@@ -1387,6 +1387,8 @@ namespace redsquirrel
 		}
 		const float blockHeight = lineHeight * static_cast<float>(shown.size()) - 2.0f;
 		float y = style.middle ? min.y + (max.y - min.y - blockHeight) * 0.5f : min.y;
+		if (ImGui::GetCurrentContext()->LogEnabled && !text.empty())
+			ImGui::LogRenderedText(&min, text.c_str(), text.c_str() + text.size());   // drawn through the draw list, so ImGui's text capture (the rsui "expect text") would miss it; the whole text, also when it is cut to fit
 		drawList->PushClipRect(min, max, true);
 		for (const std::string& line : shown)
 		{
