@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -63,6 +64,11 @@ int main(int argc, char** argv)
 		if (!script.Load(scriptFile, problem))
 		{
 			std::fprintf(stderr, "RedSquirrel script: %s\n", problem.c_str());
+			// The runner reads report.md: a script that does not load fails there with its line, not silently.
+			std::error_code ignored;
+			std::filesystem::create_directories(shotsFolder, ignored);
+			std::ofstream(shotsFolder / "report.md") << "# " << scriptFile.filename().string() << ": 0 passed, 1 failed\n\n"
+				<< "| 0 | load | **FAIL** | " << problem << " |\n";
 			return 2;
 		}
 		script.SetShotsFolder(shotsFolder);
