@@ -1003,7 +1003,8 @@ namespace redsquirrel
 		return ((ran.empty() || (waiting && step != ReplayStep::Check && step != ReplayStep::Pick)) ? Preview(view, step) : ran);
 	}
 
-	bool GUI_RedSquirrelBranchReplay::DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command)
+	bool GUI_RedSquirrelBranchReplay::DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command,
+		const std::string& title, const char* icon, const std::vector<HeaderChip>& chips)
 	{
 		const StepState state = StateOf(view, step);
 		const bool canConfirm = (state == StepState::Waiting || state == StepState::Problem) && view.busy.empty();
@@ -1044,31 +1045,60 @@ namespace redsquirrel
 				break;
 			}
 		}
-		const float pad = theme.metrics.Scaled(8.0f);
+		const float pad = theme.metrics.Scaled(4.0f);
 		const float rowHeight = ImGui::GetFrameHeight() + theme.metrics.Scaled(6.0f);
 		const float width = ImGui::GetContentRegionAvail().x;
 		const ImVec2 start = ImGui::GetCursorScreenPos();
-		// The whole row is one invisible item; the buttons are drawn over it and take their own clicks.
+		// The whole row is one invisible item; the texts and buttons are drawn over it and the buttons take their own clicks.
 		ImGui::SetNextItemAllowOverlap();
 		const bool clicked = ImGui::InvisibleButton("##cardToggle", ImVec2(width, rowHeight));
-		const bool hovered = ImGui::IsItemHovered();
-		ImDrawList* list = ImGui::GetWindowDrawList();
-		if (hovered)
-			list->AddRectFilled(start, ImVec2(start.x + width, start.y + rowHeight), ToU32(theme.Get(Token::Surface2)), theme.metrics.Scaled(6.0f));
-		if (hovered && !command.empty())
+		if (ImGui::IsItemHovered() && !command.empty())
 			ImGui::SetTooltip("%s", command.c_str());
 		const float textY = start.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
+		// Draws `text` muted or tinted at x on the row, cut with "..." to `room` pixels.
+		const auto putText = [&](float x, const std::string& text, Token tone, float room, bool code)
+		{
+			if (text.empty() || room < theme.metrics.Scaled(24.0f))
+				return;
+			if (code && codeFont != nullptr)
+				ImGui::PushFont(codeFont);
+			const std::string fitted = FitToWidth(text, room);
+			ImGui::SetCursorScreenPos(ImVec2(x, textY));
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+			ImGui::TextUnformatted(fitted.c_str());
+			ImGui::PopStyleColor();
+			if (code && codeFont != nullptr)
+				ImGui::PopFont();
+		};
 		float left = start.x + pad;
-		list->AddText(ImVec2(left, textY), ToU32(theme.Get(Token::TextMuted)), open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT);
-		left += theme.metrics.Scaled(22.0f);
-		const std::string firstLine = command.substr(0, command.find('\n'));
-		// Right side, from the edge: Copy, then Confirm.
-		const float copyWidth = theme.metrics.Scaled(36.0f);
+		putText(left, open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT, Token::TextMuted, theme.metrics.Scaled(40.0f), false);
+		left += theme.metrics.Scaled(20.0f);
+		ImGui::SetCursorScreenPos(ImVec2(left, textY));
+		PushTextRole(theme, TextRole::Section);
+		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Accent)));
+		ImGui::TextUnformatted(icon);
+		ImGui::PopStyleColor();
+		ImGui::SameLine(0.0f, theme.metrics.Space(2));
+		ImGui::TextUnformatted(title.c_str());
+		const float titleRight = ImGui::GetItemRectMax().x;
+		PopTextRole();
+		left = titleRight + theme.metrics.Space(3);
+		// Right side, from the edge: the chips, then Copy, then Confirm.
 		float right = start.x + width - pad;
+		PushTextRole(theme, TextRole::Caption);
+		const float chipHeight = theme.metrics.Scaled(20.0f);
+		for (auto chip = chips.rbegin(); chip != chips.rend(); ++chip)
+		{
+			right -= theme.metrics.Scaled(9.0f + 6.0f + 5.0f + 9.0f) + ImGui::CalcTextSize(chip->text.c_str()).x;
+			ImGui::SetCursorScreenPos(ImVec2(right, start.y + (rowHeight - chipHeight) * 0.5f));
+			StateChip(theme, chip->text.c_str(), chip->state);
+			right -= theme.metrics.Space(2);
+		}
+		PopTextRole();
 		const float buttonY = start.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f;
 		if (!command.empty())
 		{
-			right -= copyWidth;
+			right -= theme.metrics.Scaled(36.0f);
 			ImGui::SetCursorScreenPos(ImVec2(right, buttonY));
 			if (ChipButton(theme, ICON_FA_COPY "##copyCommand"))
 			{
@@ -1087,18 +1117,26 @@ namespace redsquirrel
 				Do(confirmOperation, confirmArgument);
 			right -= theme.metrics.Scaled(8.0f);
 		}
-		// The muted one-line preview takes what is left between the icon and the buttons.
-		if (!firstLine.empty() && right > left + theme.metrics.Scaled(40.0f))
+		// A done or problem step's result line, then the one-line command preview, share what is left between the title and the buttons.
+		std::string resultLine;
+		const auto found = view.results.find(Index(step));
+		if ((state == StepState::Done || state == StepState::Problem) && found != view.results.end())
 		{
-			if (codeFont != nullptr)
-				ImGui::PushFont(codeFont);
-			const std::string fitted = FitToWidth(firstLine, right - left);
-			list->AddText(ImVec2(left, textY), ToU32(theme.Get(Token::TextMuted)), fitted.c_str());
-			if (codeFont != nullptr)
-				ImGui::PopFont();
+			resultLine = found->second.ok ? found->second.summary : found->second.problem;
+			resultLine = resultLine.substr(0, resultLine.find('\n'));
 		}
+		const std::string firstLine = command.substr(0, command.find('\n'));
+		const float room = right - left;
+		float resultWidth = 0.0f;
+		if (!resultLine.empty())
+		{
+			resultWidth = (std::min)(ImGui::CalcTextSize(resultLine.c_str()).x, room * 0.6f);
+			putText(left, resultLine, Token::TextMuted, resultWidth, false);
+			resultWidth += theme.metrics.Space(3);
+		}
+		putText(left + resultWidth, firstLine, Token::TextMuted, room - resultWidth, true);
 		ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + rowHeight));
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(2.0f)));
+		ImGui::Dummy(ImVec2(0.0f, 0.0f));
 		return clicked;
 	}
 
@@ -1137,25 +1175,35 @@ namespace redsquirrel
 		// One icon per step kind.
 		static const char* const stepIcons[] = { icons::Checks, icons::Sync, icons::Backup, icons::Commit, icons::Branch, icons::Merge, icons::Test, icons::Ahead };
 		const char* stepIcon = state == StepState::Problem ? icons::Warning : stepIcons[Index(step)];
-		if (BeginSectionCard(theme, "##replayStep", title.c_str(), chips, stepIcon))
+		// A custom card: a folded one is its header row alone.
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface2)));
+		ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Border)));
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme.metrics.Scaled(10.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(8.0f), theme.metrics.Scaled(2.0f)));
+		const bool cardShown = ImGui::BeginChild("##replayStep", ImVec2(0.0f, 0.0f),
+			ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+		ImGui::PopStyleVar(3);
+		ImGui::PopStyleColor(2);
+		if (cardShown)
 		{
 			// Folded by default, except the step that needs action now and any step with a problem; the person's click overrides.
 			const auto chosen = foldByPerson.find(Index(step));
 			const bool open = chosen != foldByPerson.end() ? chosen->second : (Index(step) == currentStep || state == StepState::Problem);
 			shownOpen[Index(step)] = open;
-			if (DrawCardHeader(theme, view, step, open, ShownCommand(view, step)))
+			if (DrawCardHeader(theme, view, step, open, ShownCommand(view, step), title, stepIcon, chips))
 				foldByPerson[Index(step)] = !open;
-			// A pending step only names itself; the open ones show their command, output and what to do.
-			if (!open)
-				ImGui::Dummy(ImVec2(0.0f, 1.0f));
-			else if (state != StepState::Pending)
-				DrawStepBody(theme, view, step);
-			else if (step != ReplayStep::Push)
-				DrawCommandBlock(theme, ReplayStepName(step), Preview(view, step), std::string());
-			else
-				ImGui::Dummy(ImVec2(0.0f, 1.0f));   // a card with nothing in it still needs an item to grow by
+			if (open)
+			{
+				// A pending step only names itself; the open ones show their command, output and what to do.
+				ImGui::Spacing();
+				if (state != StepState::Pending)
+					DrawStepBody(theme, view, step);
+				else if (step != ReplayStep::Push)
+					DrawCommandBlock(theme, ReplayStepName(step), Preview(view, step), std::string());
+			}
 		}
-		EndSectionCard();
+		ImGui::EndChild();
 		if (scrollHere)
 		{
 			// Its Confirm sits at the bottom of the card: that end must be in view too.

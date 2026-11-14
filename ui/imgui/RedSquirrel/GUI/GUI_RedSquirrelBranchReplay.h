@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "RedSquirrelBranchReplay.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelTheme.h"
@@ -100,7 +101,8 @@ namespace redsquirrel
 		void DrawStep(const RedSquirrelTheme& theme, const View& view, ReplayStep step);
 		void DrawStepBody(const RedSquirrelTheme& theme, const View& view, ReplayStep step);
 		// The fixed-height row on top of a step's card: chevron, kind icon, one-line preview, Confirm and Copy. True when the row (outside the buttons) was clicked.
-		bool DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command);
+		bool DrawCardHeader(const RedSquirrelTheme& theme, const View& view, ReplayStep step, bool open, const std::string& command,
+			const std::string& title, const char* icon, const std::vector<HeaderChip>& chips);
 		std::string ShownCommand(const View& view, ReplayStep step) const;   // what the card shows: what ran, or what will
 		void DrawCommandBlock(const RedSquirrelTheme& theme, const char* id, const std::string& commands, const std::string& output);
 		void DrawCommits(const RedSquirrelTheme& theme, const View& view);
