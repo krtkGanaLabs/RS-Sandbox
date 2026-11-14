@@ -320,8 +320,7 @@ TEST_F(GitFailureTest, GarbageFromGitIsReadAsFarAsItMakesSenseAndNeverCrashes)
 	EXPECT_LT(SecondsSince(started), 10.0);
 }
 
-#ifdef REDSQUIRREL_DEMO_DATA
-#endif
+#endif   // not _WIN32: the fake-git tests
 
 TEST(FailureGit, OutputThatIsNotUtf8IsCleanedBeforeItIsPutInAReply)
 {
@@ -333,6 +332,7 @@ TEST(FailureGit, OutputThatIsNotUtf8IsCleanedBeforeItIsPutInAReply)
 	EXPECT_NE(clean.find("\xe2\x82\xac"), std::string::npos);   // valid text is kept
 }
 
+#ifdef REDSQUIRREL_DEMO_DATA   // the recorded replies of the demo world
 // ---- Azure DevOps ----------------------------------------------------------------------------------------------
 
 namespace
