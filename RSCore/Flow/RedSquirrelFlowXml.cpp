@@ -8,6 +8,7 @@
 #include <map>
 #include <sstream>
 
+#include "RedSquirrelUserData.h"
 #include "tinyxml2.h"
 
 namespace redsquirrel
@@ -198,12 +199,8 @@ namespace redsquirrel
 
 	bool SaveFlow(const FlowGraph& flow, const std::filesystem::path& file)
 	{
-		std::error_code error;
-		if (file.has_parent_path())
-			std::filesystem::create_directories(file.parent_path(), error);
-		std::ofstream stream(file, std::ios::binary);
-		stream << FlowToXml(flow);
-		return static_cast<bool>(stream);
+		std::string problem;
+		return WriteFileAtomic(file, FlowToXml(flow), problem, false);   // the old file stays whole when the new one cannot be written
 	}
 
 	namespace
