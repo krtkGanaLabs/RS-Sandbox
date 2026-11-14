@@ -9,6 +9,8 @@
 #include <set>
 #include <sstream>
 
+#include "RedSquirrelUserData.h"
+
 namespace redsquirrel
 {
 	namespace
@@ -159,16 +161,13 @@ namespace redsquirrel
 		std::string body;
 		Header(markdown, body);   // a header the text already had is replaced by ours
 		const std::string name = title.empty() ? FirstHeading(body) : title;
-		std::error_code error;
-		std::filesystem::create_directories(folder, error);
 		const std::string stamp = Today() + "-" + std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
 			std::chrono::system_clock::now().time_since_epoch()).count() % 100000);
 		const std::string id = stamp + "-" + Slug(name.empty() ? kind : name);
-		std::ofstream file(folder / (id + ".md"), std::ios::binary);
-		if (!file)
-			return {};
-		file << "---\nkind: " << kind << "\ntitle: " << (name.empty() ? kind : name) << "\ndate: " << Today() << "\n---\n\n" << body;
-		return (file.good() ? id : std::string());
+		const std::string text = "---\nkind: " + kind + "\ntitle: " + (name.empty() ? kind : name) + "\ndate: " + Today() + "\n---\n\n" + body;
+		std::string problem;
+		// Whole or not at all: a full disk or a locked folder leaves no half note (and says so by returning no id).
+		return (WriteFileAtomic(folder / (id + ".md"), text, problem, false) ? id : std::string());
 	}
 
 	std::string NoteStore::Read(const std::string& id) const
@@ -201,11 +200,9 @@ namespace redsquirrel
 		const std::string heading = FirstHeading(body);
 		const std::string kind = header.count("kind") ? header.at("kind") : "saved";
 		const std::string title = !heading.empty() ? heading : header.count("title") ? header.at("title") : kind;
-		std::ofstream file(path, std::ios::binary | std::ios::trunc);
-		if (!file)
-			return false;
-		file << "---\nkind: " << kind << "\ntitle: " << title << "\ndate: " << (header.count("date") ? header.at("date") : Today()) << "\n---\n\n" << body;
-		return file.good();
+		const std::string result = "---\nkind: " + kind + "\ntitle: " + title + "\ndate: " + (header.count("date") ? header.at("date") : Today()) + "\n---\n\n" + body;
+		std::string problem;
+		return WriteFileAtomic(path, result, problem, false);   // the old note stays whole when the new text cannot be written
 	}
 
 	bool NoteStore::Remove(const std::string& id)
