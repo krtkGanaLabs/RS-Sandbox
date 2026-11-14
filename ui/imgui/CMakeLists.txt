@@ -315,7 +315,8 @@ install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
 # APACE's ExternalLibraries/src/googletest, or have an installed GTest package.
 #   cmake -DREDSQUIRREL_BUILD_TESTS=ON -DGTEST_ROOT=<path> ..
 option(REDSQUIRREL_BUILD_TESTS "Build the GoogleTest unit tests" OFF)
-if(REDSQUIRREL_BUILD_TESTS)
+# The UI tests build whenever RSCore builds its tests (its googletest target exists), so the build queue runs them too.
+if(REDSQUIRREL_BUILD_TESTS OR TARGET GTest::gtest_main)
     set(GTEST_ROOT "" CACHE PATH "Local googletest source folder")
     if(TARGET GTest::gtest_main)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)   # the googletest RSCore already builds
