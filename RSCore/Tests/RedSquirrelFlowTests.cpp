@@ -118,6 +118,22 @@ TEST(RedSquirrelFlow, GraphsCheckTheirLinksAndProblems)
 	EXPECT_TRUE(flow.Find(kStartNodeId)->connections.empty());
 }
 
+TEST(RedSquirrelFlow, ProblemsTellNodesWithTheSameNameApartById)
+{
+	const FlowRegistry registry = TestRegistry();
+	FlowGraph flow(registry);
+	FlowNode* first = flow.Add("NodeTestStep", "Value");
+	FlowNode* second = flow.Add("NodeTestStep", "Value");
+	FlowNode* unique = flow.Add("NodeTestStep", "Solo");
+	const std::vector<std::string> problems = flow.Problems();
+	const auto has = [&](const std::string& problem) { return std::find(problems.begin(), problems.end(), problem) != problems.end(); };
+	EXPECT_TRUE(has("Node \"Value\" (#" + std::to_string(first->id) + ") cannot be reached from Start"));
+	EXPECT_TRUE(has("Node \"Value\" (#" + std::to_string(second->id) + ") cannot be reached from Start"));
+	EXPECT_TRUE(has("Dead end at node \"Value\" (#" + std::to_string(second->id) + ")"));
+	EXPECT_TRUE(has("Node \"Solo\" cannot be reached from Start"));
+	EXPECT_NE(unique, nullptr);
+}
+
 TEST(RedSquirrelFlow, FlowsRoundTripThroughApaceStyleXml)
 {
 	const FlowRegistry registry = TestRegistry();

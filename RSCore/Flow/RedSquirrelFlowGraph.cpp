@@ -213,6 +213,12 @@ namespace redsquirrel
 		std::vector<std::string> problems;
 		std::set<NodeId> reached;
 		std::vector<NodeId> pending = { kStartNodeId };
+		// Two nodes can share a name, so such a node is told apart by its id.
+		const auto namedNode = [&](const FlowNode& node)
+		{
+			const bool nameIsShared = std::any_of(nodes.begin(), nodes.end(), [&](const auto& other) { return other->id != node.id && other->name == node.name; });
+			return (nameIsShared ? Quoted(node) + " (#" + std::to_string(node.id) + ")" : Quoted(node));
+		};
 		while (!pending.empty())
 		{
 			const NodeId current = pending.back();
@@ -226,13 +232,13 @@ namespace redsquirrel
 		for (const auto& node : nodes)
 		{
 			if (node->NeedsPredecessor() && reached.count(node->id) == 0)
-				problems.push_back("Node " + Quoted(*node) + " cannot be reached from Start");
+				problems.push_back("Node " + namedNode(*node) + " cannot be reached from Start");
 			if (node->NeedsSuccessor() && node->connections.empty())
-				problems.push_back("Dead end at node " + Quoted(*node));
+				problems.push_back("Dead end at node " + namedNode(*node));
 			else if (node->NeedsSuccessor())
 				for (const PinInfo& pin : node->OutputPins())
 					if (std::none_of(node->connections.begin(), node->connections.end(), [&](const NodeLink& connection) { return connection.outputPin == pin.id; }))
-						problems.push_back("Output \"" + pin.label + "\" of node " + Quoted(*node) + " is not linked");
+						problems.push_back("Output \"" + pin.label + "\" of node " + namedNode(*node) + " is not linked");
 			for (const std::string& own : node->Problems())
 				problems.push_back(Quoted(*node) + ": " + own);
 			// Required inputs that neither a wire nor the setting give a value.
