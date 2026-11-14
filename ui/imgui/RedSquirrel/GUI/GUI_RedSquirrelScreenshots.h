@@ -44,6 +44,8 @@ namespace redsquirrel
 		void Tick(bool answerBusy, bool indexBusy, int place);
 		// The shot to take at the end of this frame, once.
 		std::optional<Request> TakeRequest();
+		// A plain picture of a saved shot (its thumbnail), scaled to fit inside `largest`, at the cursor. False when there is none.
+		bool DrawThumbnail(const std::string& path, ImVec2 largest);
 		// Markdown's ![alt](path): the picture as a card, from its thumbnail. False when there is none.
 		bool DrawImage(const RedSquirrelTheme& theme, const std::string& path, const std::string& alt, float width);
 

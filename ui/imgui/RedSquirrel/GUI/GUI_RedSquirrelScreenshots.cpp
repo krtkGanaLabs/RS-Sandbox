@@ -220,6 +220,17 @@ namespace redsquirrel
 		return thumbnail;
 	}
 
+	bool GUI_RedSquirrelScreenshots::DrawThumbnail(const std::string& path, ImVec2 largest)
+	{
+		const Thumbnail& thumbnail = Load(path);
+		if (thumbnail.texture == nullptr || thumbnail.width <= 0 || thumbnail.height <= 0)
+			return false;
+		const float scale = (std::min)(largest.x / static_cast<float>(thumbnail.width), largest.y / static_cast<float>(thumbnail.height));
+		const ImVec2 size(static_cast<float>(thumbnail.width) * scale, static_cast<float>(thumbnail.height) * scale);
+		ImGui::Image(thumbnail.texture->GetTexRef(), size);
+		return true;
+	}
+
 	bool GUI_RedSquirrelScreenshots::DrawImage(const RedSquirrelTheme& theme, const std::string& path, const std::string& alt, float width)
 	{
 		const Thumbnail& thumbnail = Load(path);

@@ -117,6 +117,7 @@ namespace redsquirrel
 			UserDataStore::Instance().Open(UserDataFolder());
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
+		gearRecord.Start();
 		if (StartSetupAllowed())
 			startSetup.OpenIfAsked();
 		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
@@ -661,6 +662,13 @@ namespace redsquirrel
 			}
 			divider();
 			ImGui::SetCursorPosY(frameY);
+			// Record what you do (standalone only, like the camera: it saves a picture of each click), then the camera.
+			if (screenshots.Available())
+			{
+				gearRecord.DrawHeaderControls(current);
+				ImGui::SameLine(0.0f, gap * 0.6f);
+				ImGui::SetCursorPosY(frameY);
+			}
 			// The camera first: a round lens the height of the buttons; on hover, what to take and when.
 			if (screenshots.Available())
 			{
@@ -1318,6 +1326,7 @@ namespace redsquirrel
 #endif
 		DrawWindows();
 		DrawActivityDrawer();
+		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
 		screenshots.Tick(chat.IsBusy(), navigator.Index().running, homeActive ? 4 : frontPanel);
 #ifdef IMGUI_HAS_DOCK

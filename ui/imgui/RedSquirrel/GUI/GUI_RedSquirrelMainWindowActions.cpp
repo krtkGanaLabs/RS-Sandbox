@@ -218,6 +218,7 @@ namespace redsquirrel
 			for (const auto& [name, number] : kSettingsPages)
 				if (number == settings.Section())
 					state["settings"] = { { "page", name } };
+		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
 		return state;
 	}
 
@@ -296,6 +297,16 @@ namespace redsquirrel
 			} });
 		hub.Register({ "activity.close", "Close Activity", "Close the Activity drawer.", {}, UiActionClass::Navigate, [this] { return activityOpen; },
 			[this, done](const Json&) { activityOpen = false; return done("Activity is closed"); } });
+		hub.Register({ "gear.start", "Record what you do", "Start a GEAR recording, the same as the Record button: clicks and key presses become steps, each click with a marked screenshot, saved on this PC.",
+			{}, UiActionClass::Change, [this] { return (screenshots.Available() && !gearRecord.Recording()); },
+			[this, done, no](const Json&)
+			{
+				const std::string started = gearRecord.StartRecording("person");
+				return (gearRecord.Recording() ? done("Recording " + started) : no(started));
+			} });
+		hub.Register({ "gear.stop", "Stop recording", "Stop the GEAR recording, the same as the Stop button: it is saved and the Recording saved card shows its steps.",
+			{}, UiActionClass::Change, [this] { return gearRecord.Recording(); },
+			[this, done](const Json&) { return done("Saved " + gearRecord.StopRecording()); } });
 		hub.Register({ "ask.chat.open", "Open a chat", "Open a chat of the Ask side bar by its id or title.", { argument("chat", "text", true) },
 			UiActionClass::Navigate, {},
 			[this, done, no](const Json& arguments)

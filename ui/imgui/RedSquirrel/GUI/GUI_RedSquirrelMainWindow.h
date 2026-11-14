@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "GUI_RedSquirrelFlowEditor.h"
+#include "GUI_RedSquirrelGearRecord.h"
 #include "GUI_RedSquirrelAtlas.h"
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelSettings.h"
@@ -50,6 +51,10 @@ namespace redsquirrel
 		void SetCanCapture(bool can) { screenshots.SetAvailable(can); }
 		// A screenshot to take at the end of this frame (the camera, an agent, a timer or an event).
 		std::optional<GUI_RedSquirrelScreenshots::Request> TakeScreenshot() { return screenshots.TakeRequest(); }
+		// GEAR Record (the top bar's Record button, gear.start / gear.stop): while it records, the standalone loop hands
+		// each drawn frame's items over and saves the picture it asks for (a marked click) on a worker thread.
+		bool GearRecording() const { return gearRecord.Recording(); }
+		std::optional<std::filesystem::path> GearAfterFrame(const std::vector<GearItem>& items) { return gearRecord.AfterFrame(items); }
 		void DrawMenuContents();      // items for a "RedSquirrel" menu, inside the caller's BeginMenu
 		bool WantQuit() const { return quitRequested; }
 		// The tour (RedSquirrelApp --tour): the scenes it shows, one after another, and what each one opens.
@@ -159,6 +164,7 @@ namespace redsquirrel
 		bool showFlows = false;
 		float headerRightWidth = 0.0f;   // status, View and Settings as drawn last frame
 		GUI_RedSquirrelScreenshots screenshots;
+		GUI_RedSquirrelGearRecord gearRecord;   // the Record control, the recorder and the "Recording saved" card
 		bool standalone = false;   // set by Frame(): the app is its own window, not inside a host
 		bool darkStyle = true;
 		bool layoutChecked = false;

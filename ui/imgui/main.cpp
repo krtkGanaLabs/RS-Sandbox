@@ -147,6 +147,13 @@ int main(int argc, char** argv)
 			ImGui::ErrorRecoveryTryToRecoverState(&recovery);
 			recoveryIo.ConfigErrorRecoveryEnableAssert = assertBefore;
 		}
+		if (app.GearRecording())
+		{
+			// GEAR Record: the items drawn this frame say what was pressed; a click's picture is written on a worker thread.
+			redsquirrel::RedSquirrelUiScript::Install();   // the item hooks, once (a script put them in already)
+			if (const auto clickShot = app.GearAfterFrame(redsquirrel::RedSquirrelUiScript::DrawnItems()))
+				window.CaptureNextFrameInBackground(*clickShot);
+		}
 		if (!tourFolder.empty())
 		{
 			const double now = ImGui::GetTime();
