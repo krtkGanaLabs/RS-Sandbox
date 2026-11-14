@@ -49,6 +49,13 @@ namespace redsquirrel
 	// input the first free one when `wanted` is taken (0 when every input is taken).
 	PinId FreeInput(const FlowGraph& flow, NodeId target, PinId wanted);
 
+	// A step added with no link goes into the main path: between the step that leads into End and End, or between Start and
+	// End when nothing leads there yet. A step that has links already, or no pins, stays as it is. Empty, or why not.
+	std::string AppendBeforeEnd(FlowGraph& flow, NodeId node);
+	// Makes `producer` run before `consumer` (a data wire from one to the other needs it): when no path of links leads from
+	// producer to consumer, producer moves to just before consumer. Only plain one-in, one-out steps move; empty, or why not.
+	std::string OrderBefore(FlowGraph& flow, NodeId producer, NodeId consumer);
+
 	// Makes `flow` hold what `other` holds (its nodes, links, name, description, section, tags and stage) while `flow`
 	// stays the same object, so the editor's pointers to it stay good. Both use the same registry.
 	void ReplaceContent(FlowGraph& flow, const FlowGraph& other);

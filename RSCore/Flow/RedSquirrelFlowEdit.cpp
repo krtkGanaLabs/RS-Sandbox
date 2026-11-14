@@ -205,6 +205,82 @@ namespace redsquirrel
 		return kNoPin;
 	}
 
+	std::string AppendBeforeEnd(FlowGraph& flow, NodeId node)
+	{
+		const FlowNode* added = flow.Find(node);
+		if (added == nullptr || node == kStartNodeId || node == kEndNodeId)
+			return "unknown node";
+		if (added->InputPins().empty() || added->OutputPins().empty())
+			return "the node has no pins to link";
+		const std::vector<LinkRef> all = Links(flow);
+		if (std::any_of(all.begin(), all.end(), [&](const LinkRef& link) { return (link.source == node || link.target == node); }))
+			return std::string();
+		const PinId in = added->InputPins().front().id;
+		const PinId out = added->OutputPins().front().id;
+		const std::vector<LinkRef> intoEnd = LinksInto(flow, kEndNodeId, kPin1);
+		if (intoEnd.empty())
+		{
+			const std::string problem = AddLink(flow, { kStartNodeId, kPin1, node, in });
+			return (problem.empty() ? AddLink(flow, { node, out, kEndNodeId, kPin1 }) : problem);
+		}
+		const LinkRef last = intoEnd.back();
+		RemoveLink(flow, last);
+		std::string problem = AddLink(flow, { last.source, last.outputPin, node, in });
+		if (problem.empty())
+			problem = AddLink(flow, { node, out, kEndNodeId, last.inputPin });
+		if (!problem.empty())
+		{
+			RemoveLink(flow, { last.source, last.outputPin, node, in });
+			AddLink(flow, last);
+		}
+		return problem;
+	}
+
+	std::string OrderBefore(FlowGraph& flow, NodeId producer, NodeId consumer)
+	{
+		const FlowNode* first = flow.Find(producer);
+		const FlowNode* second = flow.Find(consumer);
+		if (first == nullptr || second == nullptr || producer == consumer)
+			return std::string();
+		if (producer == kStartNodeId || producer == kEndNodeId || consumer == kStartNodeId)
+			return std::string();
+		if (Reached(flow, producer, nullptr).count(consumer) != 0)
+			return std::string();   // already in front
+		if (first->InputPins().empty() || first->OutputPins().empty())
+			return "the step has no pins to link";
+		const PinId producerIn = first->InputPins().front().id;
+		const PinId producerOut = first->OutputPins().front().id;
+		std::vector<LinkRef> into;
+		std::vector<LinkRef> outOf;
+		for (const LinkRef& link : Links(flow))
+		{
+			if (link.target == producer)
+				into.push_back(link);
+			if (link.source == producer)
+				outOf.push_back(link);
+		}
+		std::vector<LinkRef> intoConsumer;
+		for (const LinkRef& link : Links(flow))
+			if (link.target == consumer)
+				intoConsumer.push_back(link);
+		if (intoConsumer.size() != 1 || into.size() > 1 || outOf.size() > 1 || into.size() != outOf.size())
+			return "the order of the steps was left as it is (the links are not a plain chain)";
+		// Out of its place: its neighbours join up.
+		if (!into.empty())
+		{
+			RemoveLink(flow, into.front());
+			RemoveLink(flow, outOf.front());
+			AddLink(flow, { into.front().source, into.front().outputPin, outOf.front().target, outOf.front().inputPin });
+		}
+		// Back in, right before the consumer (its one incoming link is not touched by the step leaving its place).
+		const LinkRef current = intoConsumer.front();
+		RemoveLink(flow, current);
+		std::string problem = AddLink(flow, { current.source, current.outputPin, producer, producerIn });
+		if (problem.empty())
+			problem = AddLink(flow, { producer, producerOut, consumer, current.inputPin });
+		return problem;
+	}
+
 	void ReplaceContent(FlowGraph& flow, const FlowGraph& other)
 	{
 		std::vector<NodeId> custom;
