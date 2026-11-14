@@ -227,6 +227,10 @@ namespace redsquirrel
 			CopyNode(*copy, *node);
 			flow.AddLoaded(std::move(copy));
 		}
+		// Data wires and frames come back too (an Undo used to drop them).
+		for (const DataWire& wire : other.Wires())
+			flow.ConnectData(wire.fromNode, wire.fromPort, wire.toNode, wire.toPort);
+		flow.frames = other.frames;
 		flow.name = other.name;
 		flow.description = other.description;
 		flow.section = other.section;

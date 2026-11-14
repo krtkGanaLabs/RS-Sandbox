@@ -280,3 +280,27 @@ TEST(FlowEdit, EveryPresetSurvivesTheEditor)
 		}
 	}
 }
+
+TEST(FlowEdit, UndoBringsBackDataWiresAndFrames)
+{
+	const FlowRegistry registry;
+	FlowGraph flow(registry);
+	FlowNode* value = flow.Add("NodeValue", "greeting");
+	FlowNode* compare = flow.Add("NodeCompare", "check");
+	ASSERT_NE(value, nullptr);
+	ASSERT_NE(compare, nullptr);
+	const NodeId valueId = value->id;
+	const NodeId compareId = compare->id;
+	ASSERT_EQ(flow.ConnectData(valueId, "value", compareId, "value"), "");
+	flow.frames.push_back(FlowFrame{ "Checks", { valueId, compareId } });
+	FlowUndo undo;
+	undo.Reset(flow);
+	flow.DisconnectData(flow.Wires().front());
+	flow.frames.clear();
+	ASSERT_TRUE(undo.Commit(flow));
+	ASSERT_TRUE(undo.Undo(flow));
+	ASSERT_EQ(flow.Wires().size(), 1u);
+	EXPECT_EQ(flow.Wires().front().toNode, compareId);
+	ASSERT_EQ(flow.frames.size(), 1u);
+	EXPECT_EQ(flow.frames.front().title, "Checks");
+}
