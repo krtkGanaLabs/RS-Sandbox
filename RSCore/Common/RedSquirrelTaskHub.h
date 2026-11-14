@@ -21,6 +21,25 @@ namespace redsquirrel
 	enum class TaskKind { Index, Ado, Git, Checks, Atlas, Flow, Export };
 	enum class TaskState { Queued, Running, Done, Failed, Cancelled };
 
+	// Lanes: what the person just clicked runs before anything in the background. Interactive is a click that waits for
+	// its answer (open a PR page, git status of the branch shown, a fetch the person asked for); Normal is ordinary work
+	// (Atlas, exports, flows); Background is long work nobody waits on (indexing, analysers, nightly flows, sync on a timer).
+	// One worker never takes Background work, so a click always finds a free worker; a Normal job waiting over 10 s is
+	// taken like an Interactive one, so nothing starves.
+	enum class TaskLane { Interactive, Normal, Background };
+	const char* TaskLaneName(TaskLane lane);     // "interactive", "normal", "background"
+	TaskLane DefaultLane(TaskKind kind);         // Index: Background; Checks: Background; Git, Ado: Normal; others Normal
+
+	// How a job is submitted. key: jobs with the same non-empty key are one job while the first is still queued (a second
+	// Submit returns the queued one's id and its job is dropped), e.g. "git.status:<repo>". stallSeconds: a running job that
+	// reports no progress for this long shows as stalled in the Activity drawer (never killed); 0 = never.
+	struct SubmitOptions
+	{
+		TaskLane lane = TaskLane::Normal;
+		std::string key;
+		double stallSeconds = 0.0;
+	};
+
 	const char* TaskKindName(TaskKind kind);     // "index", "ado", "git", "checks", "atlas", "flow", "export"
 	const char* TaskStateName(TaskState state);  // "queued", "running", "done", "failed", "cancelled"
 	bool IsFinished(TaskState state);
@@ -44,6 +63,9 @@ namespace redsquirrel
 		double finishedAt = 0.0;     // 0 until it ends
 		std::string message;         // the last thing it said
 		bool cancellable = false;
+		TaskLane lane = TaskLane::Normal;
+		double lastProgressAt = 0.0; // the last Update/Progress/Message, or startedAt
+		bool stalled = false;        // running, and silent for longer than its stallSeconds
 	};
 
 	struct TaskSnapshot
@@ -104,7 +126,8 @@ namespace redsquirrel
 		TaskHubSettings Settings() const;
 
 		// Runs on the shared pool. A job that is cancelled before it starts never runs and ends as Cancelled.
-		TaskId Submit(const std::string& title, TaskKind kind, Job job);
+		TaskId Submit(const std::string& title, TaskKind kind, Job job);   // lane = DefaultLane(kind), no key
+		TaskId Submit(const std::string& title, TaskKind kind, Job job, const SubmitOptions& options);
 
 		// Work that keeps its own threads: listed as running at once. cancel is called (without the hub's lock) by Cancel().
 		TaskId Register(const std::string& title, TaskKind kind, std::function<void()> cancel = nullptr);
