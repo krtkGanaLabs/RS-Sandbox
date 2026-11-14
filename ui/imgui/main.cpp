@@ -27,6 +27,17 @@
 #include "RedSquirrelSlowScope.h"
 #include "RedSquirrelUiScript.h"
 #include "RedSquirrelUserData.h"
+#include "RedSquirrelTaskHub.h"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 int main(int argc, char** argv)
 {
@@ -232,7 +243,15 @@ int main(int argc, char** argv)
 	std::thread([exitCode]
 	{
 		std::this_thread::sleep_for(std::chrono::seconds(4));
-		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing took over 4 s; ending the process");
+		// Name what still runs, so the next slow close can be fixed where it hangs.
+		std::string still;
+		for (const redsquirrel::TaskInfo& task : redsquirrel::TaskHub::Instance().Snapshot().active)
+			still += (still.empty() ? "" : "; ") + task.title + " (" + redsquirrel::TaskStateName(task.state) + ", " + redsquirrel::TaskLaneName(task.lane) + ")";
+		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing took over 4 s; ending the process" + (still.empty() ? std::string() : "; still active: " + still));
+#ifdef _WIN32
+		// _Exit runs DLL detach code, which can wait forever on a lock a stopped thread held; this cannot.
+		TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exitCode));
+#endif
 		std::_Exit(exitCode);
 	}).detach();
 	return exitCode;
