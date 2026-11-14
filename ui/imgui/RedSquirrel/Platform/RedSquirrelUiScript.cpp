@@ -54,7 +54,7 @@ namespace redsquirrel
 			return text;
 		}
 
-		// "<icon>  Copy for agent##copy" -> "copy for agent": the words a person reads on it.
+		// "<icon>  Copy to agent##copy" -> "copy to agent": the words a person reads on it.
 		std::string ShownWithCase(const std::string& raw)
 		{
 			std::string text = raw;

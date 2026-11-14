@@ -657,7 +657,7 @@ namespace redsquirrel
 					ChooseVia(uiCall, "pr.view", { { "view", "reviews" }, { "page", names[pickedPage] } }, [&] { view = pickedPage; });
 				}
 				ImGui::SameLine();
-				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy for agent ≈ 999K").x +
+				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy to agent ≈ 999K").x +
 					theme.metrics.Scaled(110.0f) + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
 				ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - actions));
 				if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import page"))
@@ -937,7 +937,7 @@ namespace redsquirrel
 			}
 			EndSectionCard();
 			ImGui::Spacing();
-			DrawNoteBox(theme, "Your notes on this review", shown, "What you saw, what to ask the author; it goes with Copy for agent and stays with the branch.");
+			DrawNoteBox(theme, "Your notes on this review", shown, "What you saw, what to ask the author; it goes with Copy to agent and stays with the branch.");
 			ImGui::PopTextWrapPos();
 		}
 		ImGui::EndChild();
@@ -978,7 +978,7 @@ namespace redsquirrel
 			EndSectionCard();
 			ImGui::Spacing();
 			DrawNoteBox(theme, ("Your note on " + function.name.substr(function.name.rfind("::") == std::string::npos ? 0 : function.name.rfind("::") + 2)).c_str(),
-				shown + "#" + function.name, "What to check or change in this function; it goes with Copy for agent.");
+				shown + "#" + function.name, "What to check or change in this function; it goes with Copy to agent.");
 		}
 		ImGui::EndChild();
 		(void)data;
@@ -1038,7 +1038,7 @@ namespace redsquirrel
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 			ImGui::TextUnformatted("No agent page for this branch yet.");
 			LeadIcon(theme, icons::Tip, Token::Info);
-			TextDisabledWrapped("1. Copy for agent (with \"Ask for an Atlas page back\" on) and paste it into Copilot, Claude or any agent.");
+			TextDisabledWrapped("1. Copy to agent (with \"Ask for an Atlas page back\" on) and paste it into Copilot, Claude or any agent.");
 			TextDisabledWrapped("2. Copy the page it answers with, then Import page. It is kept as a note and opens here and in the Atlas.");
 			ImGui::Spacing();
 			TextDisabledWrapped("Meanwhile, the review RedSquirrel built:");

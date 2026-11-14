@@ -41,7 +41,7 @@ namespace redsquirrel
 			"Prepare a review of the branch: changed files, touched functions, their callers to check, and the team's review rules.",
 			{ { "base", ParameterKind::Text, "Branch or commit to compare with; empty is main, then master", false, "", {}, {}, {} },
 			  { "head", ParameterKind::Text, "Branch to review, e.g. origin/feature/x after a fetch; need not be checked out", false, "HEAD", {}, {}, {} },
-			  { "format", ParameterKind::Choice, "markdown is the .rsreview.md file; brief and brief_full are what Copy for agent gives "
+			  { "format", ParameterKind::Choice, "markdown is the .rsreview.md file; brief and brief_full are what Copy to agent gives "
 				"(the task, the checks, the call picture, and the page to send back; full adds the diff); page is the review as an Atlas page",
 				false, "markdown", { "markdown", "json", "brief", "brief_full", "page" }, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)

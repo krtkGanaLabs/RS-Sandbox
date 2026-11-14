@@ -187,7 +187,7 @@ namespace redsquirrel
 		void PushCode() const;
 		void PopCode() const;
 
-		// The home page (the overview) as the repository's notebook: its header with Import, Copy for agent and
+		// The home page (the overview) as the repository's notebook: its header with Import, Copy to agent and
 		// Export, the good aspects and what to watch, the notes, the recent pages, the results of the line at
 		// the bottom. In GUI_RedSquirrelAtlasHome.cpp.
 		void DrawHomeHeader(const RedSquirrelTheme& theme, const AtlasPage& page);

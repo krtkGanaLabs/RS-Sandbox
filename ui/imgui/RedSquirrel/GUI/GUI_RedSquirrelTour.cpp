@@ -31,7 +31,7 @@ namespace redsquirrel
 </svg>
 <table><tr><th>Works offline</th><th>Waits for connected mode</th></tr>
 <tr><td>Atlas, search, callers, pictures, meaning cards</td><td>Agent steps of flows</td></tr>
-<tr><td>PR review, change set, Copy for agent</td><td>Azure DevOps sync (the stored copy still shows)</td></tr>
+<tr><td>PR review, change set, Copy to agent</td><td>Azure DevOps sync (the stored copy still shows)</td></tr>
 <tr><td>Tests, test flows, rs and rs mcp</td><td>Model answers in the chat</td></tr></table>)html";
 		}
 	}

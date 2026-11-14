@@ -39,9 +39,9 @@ press Enter
 expect text "Functions"
 screenshot 04-atlas-find
 
-# The Atlas home: Copy for agent opens its choices and Copy fills the clipboard; Export opens its choices.
+# The Atlas home: Copy to agent opens its choices and Copy fills the clipboard; Export opens its choices.
 click "##home" in "Code & Atlas"
-click "Copy for agent" in "Code & Atlas"
+click "Copy to agent" in "Code & Atlas"
 click "Copy"
 expect clipboard ""
 press Escape

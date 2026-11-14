@@ -412,7 +412,7 @@ namespace redsquirrel
 		const char* const atlasLabel = ICON_FA_MAP "  Show in Atlas";
 		const char* const askLabel = ICON_FA_COMMENTS "  Ask about this file";
 		const char* const pinLabel = ICON_FA_THUMBTACK "##pin";
-		const char* const agentLabel = ICON_FA_CLIPBOARD "  Copy for agent ≈ 99K";
+		const char* const agentLabel = ICON_FA_CLIPBOARD "  Copy to agent ≈ 99K";
 		const char* const pathLabel = ICON_FA_LINK "##copyPath";
 		float actionsWidth = buttonWidth(pathLabel);
 		int actionCount = 1;
@@ -854,7 +854,7 @@ namespace redsquirrel
 		const std::string question = "Explain what " + entry.name + " in " + tab.relPath + " does, who calls it and what can go wrong.";
 		if (RedSquirrelCapabilities::Chat() && Link(theme, "##ask", "Ask about it"))
 			chat.Prefill(question);
-		if (RedSquirrelCapabilities::Handoff() && Link(theme, "##copyForAgent", "Copy for agent"))
+		if (RedSquirrelCapabilities::Handoff() && Link(theme, "##copyForAgent", "Copy to agent"))
 		{
 			std::string context = entry.name + " in " + tab.relPath + ", lines " + std::to_string(entry.line) + "-" + std::to_string(entry.endLine) + "\n";
 			if (!entry.description.empty())
@@ -893,7 +893,7 @@ namespace redsquirrel
 		}
 	}
 
-	// What "Copy for agent" puts on the clipboard: the question and the context RedSquirrel read from the code,
+	// What "Copy to agent" puts on the clipboard: the question and the context RedSquirrel read from the code,
 	// ready to paste into any agent or a colleague. Nothing is sent from here; the person carries it over.
 	std::string AgentHandoff(const std::string& question, const std::string& context)
 	{

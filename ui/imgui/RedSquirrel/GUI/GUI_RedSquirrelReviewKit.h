@@ -11,7 +11,7 @@ namespace redsquirrel
 {
 	class RedSquirrelBridge;
 
-	// Parts shared by the PR panel, the Files tab and the Atlas: the branch picker, "Copy for agent"
+	// Parts shared by the PR panel, the Files tab and the Atlas: the branch picker, "Copy to agent"
 	// with its size and its page switch, the git settings, and the start setup.
 
 	// The current branch with its counts and the Fetch, Pull and Push buttons; the branch list under
@@ -27,16 +27,16 @@ namespace redsquirrel
 	void SetBranchStoryNamer(std::function<std::string(const std::string& branch)> namer);
 	std::string BranchStory(const std::string& branch);
 
-	// What "Copy for agent" copies. full: Small or Full. askPage: with the request for an Atlas page back.
+	// What "Copy to agent" copies. full: Small or Full. askPage: with the request for an Atlas page back.
 	using BriefMaker = std::function<std::string(bool full, bool askPage)>;
 
-	// The "Copy for agent ≈ 12K" button and its popover: Small | Full, a switch for asking a page back
+	// The "Copy to agent ≈ 12K" button and its popover: Small | Full, a switch for asking a page back
 	// (remembered in brief_asks_page), Copy and Save .md. cacheKey names the content, so its size is
 	// measured once and again only when the key changes. Returns true after a copy.
 	// What every copied brief passes through: the prompt contexts' headers and footers. Set once by the window.
 	void SetBriefWrapper(std::function<std::string(const std::string&)> wrap);
 
-	// Puts a page into every brief as a context card, or takes it out again: a small toggle beside Copy for agent.
+	// Puts a page into every brief as a context card, or takes it out again: a small toggle beside Copy to agent.
 	// text is made only when added. Returns true when it changed.
 	bool ContextCardButton(const RedSquirrelTheme& theme, const char* id, const std::string& key, const std::string& title,
 		const std::function<std::string()>& text);

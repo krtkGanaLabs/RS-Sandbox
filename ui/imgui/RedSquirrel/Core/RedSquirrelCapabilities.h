@@ -27,7 +27,7 @@ namespace redsquirrel
 		static bool Flows();           // the flow editor: always; offline it runs the flows that need no model
 		static bool ModelFlows();      // list the flows that need a model: always when connected, offline when shown
 		static bool ModelSettings();   // Settings: Models, Keys, Local model
-		static bool Handoff();         // "Copy for agent": a question with its context, to paste into any agent
+		static bool Handoff();         // "Copy to agent": a question with its context, to paste into any agent
 
 		static const char* Name(ModelMode mode);
 

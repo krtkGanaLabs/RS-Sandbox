@@ -328,7 +328,7 @@ namespace redsquirrel
 		MemoryStore memory(RSCore::Instance().GetDatabase());
 		const std::size_t facts = memory.Recall(repoId, "", 200).size();
 		std::vector<GridCard> cards = {
-			{ "Prompt contexts", std::to_string(contexts.size()), "Headers and footers added to every Copy for agent, and to model requests when connected. " +
+			{ "Prompt contexts", std::to_string(contexts.size()), "Headers and footers added to every Copy to agent, and to model requests when connected. " +
 				std::to_string(teamContexts) + " shared with the team.", "", Token::Border, {} },
 			{ "Shared Atlas pages", std::to_string(shared), "Pages the team keeps in the repository, exported with the Atlas.", "", Token::Border, {} },
 			{ "Atlas notes", std::to_string(notes), "Imported agent pages, saved notebook results and reviews. Yours until you share one.", "", Token::Border, {} },

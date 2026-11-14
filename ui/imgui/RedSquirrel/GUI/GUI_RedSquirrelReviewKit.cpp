@@ -267,7 +267,7 @@ namespace redsquirrel
 		if (known == sizes.end())
 			known = sizes.emplace(cacheKey, std::make_pair(make(false, true).size(), make(true, true).size())).first;
 		ImGui::PushID(id);
-		const std::string label = ICON_FA_CLIPBOARD "  Copy for agent  " + TokenLabel(known->second.first);
+		const std::string label = ICON_FA_CLIPBOARD "  Copy to agent  " + TokenLabel(known->second.first);
 		const bool openPopover = StatusChip(theme, label.c_str(), Token::Accent);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Copies a brief any agent or colleague can read (%s). Nothing is sent from here.", SizeLabel(known->second.first).c_str());

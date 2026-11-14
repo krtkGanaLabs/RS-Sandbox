@@ -168,7 +168,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::DrawHomeHeader(const RedSquirrelTheme& theme, const AtlasPage& page)
 	{
-		// Import, Copy for agent and Export on one row under the title.
+		// Import, Copy to agent and Export on one row under the title.
 		ImGui::Spacing();
 		DrawImportButton(theme);
 		ImGui::SameLine();
@@ -256,7 +256,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelAtlas::DrawPartCards(const RedSquirrelTheme& theme, const AtlasSection& parts)
 	{
 		// The main parts as cards: what each is, how big, and the classes the rest of the code calls; the first eight,
-		// then Show all. Copy for agent and exports get every part from the section itself.
+		// then Show all. Copy to agent and exports get every part from the section itself.
 		SectionTitle(theme, parts.title.c_str());
 		if (!parts.note.empty())
 			TextDisabledWrapped("%s", parts.note.c_str());
@@ -362,7 +362,7 @@ namespace redsquirrel
 		if (BeginFlatCard(theme, "##notes"))
 		{
 			if (notes.empty())
-				EmptyState(theme, icons::Note, "None yet. Import (beside Copy for agent) brings a page here from the clipboard or a file; Save as note keeps a result from the line below.");
+				EmptyState(theme, icons::Note, "None yet. Import (beside Copy to agent) brings a page here from the clipboard or a file; Save as note keeps a result from the line below.");
 			for (const NoteInfo& note : notes)
 			{
 				ImGui::PushID(note.id.c_str());

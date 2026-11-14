@@ -174,6 +174,6 @@ namespace redsquirrel
 		std::function<bool(const RedSquirrelTheme&, const std::string&)> writtenLead;
 		std::function<void(const std::string&, int)> openElsewhere;
 		GUI_RedSquirrelCodeOverlays* overlays = nullptr;
-		double copiedAt = -10.0;   // when "Copy for agent" was last pressed, for its short confirmation
+		double copiedAt = -10.0;   // when "Copy to agent" was last pressed, for its short confirmation
 	};
 }
