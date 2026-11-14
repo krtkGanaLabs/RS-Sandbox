@@ -6,6 +6,7 @@
 // made by RSCore (Draft UI test, Fault report, Walkthrough). The files go under the app data folder; nothing is sent
 // anywhere. UI thread only.
 
+#include <atomic>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -23,6 +24,7 @@ namespace redsquirrel
 	{
 	public:
 		GUI_RedSquirrelGearRecord();
+		~GUI_RedSquirrelGearRecord();
 
 		// Once, after the ImGui context exists.
 		void Start();
@@ -56,6 +58,7 @@ namespace redsquirrel
 		void DrawViewLines(const RedSquirrelTheme& theme, const std::function<bool(const std::string&, ImVec2)>& drawThumbnail);
 
 		RedSquirrelGearRecorder recorder;
+		std::atomic<bool> logging{ false };   // true only while a walk runs: the log tap (any thread) reads it
 		double startedAt = 0.0;
 		std::filesystem::path lastFolder;   // the last recording's folder, or empty
 		bool cardOpen = false;

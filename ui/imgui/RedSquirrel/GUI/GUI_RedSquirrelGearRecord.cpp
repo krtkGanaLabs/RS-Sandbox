@@ -10,6 +10,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelGearWalk.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 
 namespace redsquirrel
@@ -69,9 +70,23 @@ namespace redsquirrel
 		recorder.IgnoreItems({ kRecordId, kStopId, kChipId });   // the controls are not steps
 	}
 
+	GUI_RedSquirrelGearRecord::~GUI_RedSquirrelGearRecord()
+	{
+		logging = false;
+		SetLogTap(nullptr);   // the tap points at this object
+	}
+
 	void GUI_RedSquirrelGearRecord::Start()
 	{
 		recorder.Install();
+		// The app's log lines join the walk while it records. AddLog only queues the line (the walk is written on the UI
+		// thread at the next frame), so a logging thread never waits on the disk.
+		SetLogTap([this](LogLevel level, std::string_view message)
+		{
+			if (!logging.load() || level == LogLevel::Debug)
+				return;
+			recorder.AddLog(level == LogLevel::Error ? "error" : level == LogLevel::Warning ? "warning" : "info", std::string(message));
+		});
 	}
 
 	std::string GUI_RedSquirrelGearRecord::StartRecording(const std::string& startedBy)
@@ -86,12 +101,14 @@ namespace redsquirrel
 		if (!recorder.Recording())
 			return name;   // "not recording: <why>"
 		lastFolder = recorder.Root() / name;
+		logging = true;
 		startedAt = ImGui::GetTime();
 		return name;
 	}
 
 	std::string GUI_RedSquirrelGearRecord::StopRecording()
 	{
+		logging = false;   // before the walk closes, so no line is queued into a finished writer
 		const std::string name = recorder.Stop();
 		if (name.empty())
 			return name;

@@ -1,5 +1,6 @@
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelFlowCommands.h"
+#include "RedSquirrelGearWalk.h"
 
 #include <filesystem>
 #include <system_error>
@@ -112,6 +113,7 @@ namespace redsquirrel
 		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
 		AddUiActionCommands(*commands, uiActions);   // the buttons by id; the CLI has no window, so they say they need the app
+		AddGearCommands(*commands, DefaultDataFolder() / "Recordings");   // GEAR recordings: list, steps, report, walkthrough, draft test (start/stop stay with the app)
 		AddSchemaCommands(*commands);   // the schemas of the files, the same as rs schema
 		AddPrContextCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root), dataFolder / "Reports" / ToUtf8(root.filename()) });   // the PR packet, also for MCP
 		AddAgentCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root), dataFolder / "Reports" / ToUtf8(root.filename()) }, dataFolder / "UserData");   // Copy to agent, also for MCP

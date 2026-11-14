@@ -15,6 +15,7 @@ namespace redsquirrel
 		{
 			std::mutex mutex;
 			LogSink sink;
+			LogSink tap;
 		};
 
 		LogState& State()
@@ -40,6 +41,12 @@ namespace redsquirrel
 	{
 		std::lock_guard<std::mutex> lock(State().mutex);
 		State().sink = std::move(sink);
+	}
+
+	void SetLogTap(LogSink tap)
+	{
+		std::lock_guard<std::mutex> lock(State().mutex);
+		State().tap = std::move(tap);
 	}
 
 	void LogToFile(const std::filesystem::path& file)
@@ -72,5 +79,7 @@ namespace redsquirrel
 			State().sink(level, message);
 		else
 			std::cerr << "[RedSquirrel] " << LevelName(level) << ": " << message << '\n';
+		if (State().tap)
+			State().tap(level, message);
 	}
 }
