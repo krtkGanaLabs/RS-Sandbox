@@ -12,37 +12,64 @@ expect item "Self-review"
 expect item "Risk check"
 click "Describe"
 wait 3
-expect text "Header prompt"
-expect text "Gather Context"
+# The page is long: Overview, Files, Commits and Packet, then the flow and Deliver, and under them the cards list and the
+# contents line. The wheel brings each part on screen (the same steps as flowdesigner.rsui); three ups are back at the top.
 expect text "tokens"
 screenshot "01-flow-describe"
+scroll down
+expect text "Header prompt"
 
 # A card off: the token count drops (see the meter), and back on.
 click "Story"
 screenshot "02-card-off"
 click "Story"
+# The contents line is under the cards: a second page down on a long cards list.
+scroll down
+expect text "Gather Context"
+scroll up
+scroll up
+scroll up
 
 # Small to Full: the packet is asked again with the call sites, callee bodies, tests and more.
 click "Full"
 wait 3
+scroll down
+scroll down
 expect text "Gather Context"
 screenshot "03-full"
+scroll up
+scroll up
+scroll up
 click "Small"
 wait 2
 
 # Deliver: the context file and the prompt file say where they are; MCP shows the tool and its arguments.
 click "Context file"
+# The written-file line is under Deliver's paths, below the fold at 1600x1000.
+scroll down
 expect text "Wrote"
+scroll up
+scroll up
+scroll up
 expect text "pr-"
 click "Prompt file"
+scroll down
 expect text "rs-pr-"
 expect text "exclude"
 screenshot "04-delivered"
+scroll up
+scroll up
+scroll up
 click "MCP"
+scroll down
 expect text "Tool: pr_context"
 click "Copy tool call"
 expect clipboard "pr_context"
+scroll up
+scroll up
+scroll up
 click "Clipboard"
+scroll down
 expect text "Copied the packet"
 screenshot "05-mcp"
 
@@ -66,8 +93,9 @@ expect text "Flow files in this change"
 expect text "TestBench for this commit"
 click "Packet"
 wait 3
-expect text "Header prompt"
 expect item "Prompt file"
+scroll down
+expect text "Header prompt"
 screenshot "06-reviews-packet"
 
 # The flow editor's palette: Flow, Logic, Loop, AI, Tools and Agent steps, each with what it does on hover.
