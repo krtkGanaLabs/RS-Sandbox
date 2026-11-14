@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <thread>
 
@@ -73,6 +75,55 @@ TEST_F(StorageTest, RepositoriesKeepTheirPathAndOneIdPerSpelling)
 	ASSERT_EQ(repositories.List().size(), 1u);
 	repositories.Remove(first.id);
 	EXPECT_FALSE(repositories.Get(first.id).has_value());
+}
+
+// The list the window waits for at start must not count rows: the counts sit on the repository row, and the list
+// answers at once while another connection holds the write lock (it counted 50 000 symbols before and took 12 s cold).
+TEST_F(StorageTest, TheRepositoryListReadsKeptCountsAndDoesNotWaitForAWriter)
+{
+	RSCore& core = RSCore::Instance();
+	RepositoryStore& repositories = core.Repositories();
+	const RepositoryRecord repository = repositories.Upsert("Counted", "D:\\Code\\Counted");
+	EXPECT_EQ(repository.fileCount, -1);   // not counted yet
+	Connection& connection = core.GetDatabase().ForThisThread();
+	for (int file = 0; file < 3; ++file)
+	{
+		const std::string fileId = "f" + std::to_string(file);
+		connection.Prepare("INSERT INTO files(id, repo_id, rel_path, language, size_bytes, sha256, mtime_ns) VALUES (?, ?, ?, 'cpp', 1, 'x', 1)")
+			.Bind(1, fileId).Bind(2, repository.id).Bind(3, fileId + ".cpp").Run();
+		for (int symbol = 0; symbol < 2; ++symbol)
+			connection.Prepare("INSERT INTO symbols(id, repo_id, file_id, kind, name, qualified_name, start_line, end_line) VALUES (?, ?, ?, 'function', 'n', 'n', 1, 2)")
+				.Bind(1, fileId + "s" + std::to_string(symbol)).Bind(2, repository.id).Bind(3, fileId).Run();
+	}
+	repositories.MarkIndexed(repository.id);
+	EXPECT_EQ(repositories.Get(repository.id)->fileCount, 3);
+	EXPECT_EQ(repositories.Get(repository.id)->symbolCount, 6);
+
+	std::atomic<bool> holding{ false };
+	std::atomic<bool> release{ false };
+	std::jthread writer([&]
+	{
+		Connection& other = core.GetDatabase().ForThisThread();
+		Transaction transaction(other);
+		other.Execute("INSERT OR REPLACE INTO index_info(key, value) VALUES ('list_test', '1')");
+		holding = true;
+		while (!release.load())
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		transaction.Commit();
+	});
+	while (!holding.load())
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	const auto start = std::chrono::steady_clock::now();
+	std::vector<RepositoryRecord> listed;
+	std::jthread reader([&] { listed = repositories.List(); });   // a thread of its own: it opens its own connection
+	reader.join();
+	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+	release = true;
+	writer.join();
+	ASSERT_EQ(listed.size(), 1u);
+	EXPECT_EQ(listed[0].fileCount, 3);
+	EXPECT_EQ(listed[0].symbolCount, 6);
+	EXPECT_LT(seconds, 0.5);
 }
 
 TEST_F(StorageTest, WorkingSetKeepsEditsAndRemovals)

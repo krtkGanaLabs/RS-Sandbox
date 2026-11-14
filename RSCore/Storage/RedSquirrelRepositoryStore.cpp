@@ -6,11 +6,11 @@ namespace redsquirrel
 {
 	namespace
 	{
-		constexpr const char* kColumns = "SELECT id, name, root_path, parser_backend, created_at, last_indexed_at FROM repositories";
+		constexpr const char* kColumns = "SELECT id, name, root_path, parser_backend, created_at, last_indexed_at, file_count, symbol_count FROM repositories";
 
 		RepositoryRecord Read(const Statement& row)
 		{
-			return { row.Text(0), row.Text(1), row.Text(2), row.Text(3), row.Text(4), row.Text(5) };
+			return { row.Text(0), row.Text(1), row.Text(2), row.Text(3), row.Text(4), row.Text(5), row.Int(6), row.Int(7) };
 		}
 	}
 
@@ -48,6 +48,14 @@ namespace redsquirrel
 	{
 		database.ForThisThread().Prepare("UPDATE repositories SET last_indexed_at = ? WHERE id = ?")
 			.Bind(1, NowUtc()).Bind(2, id).Run();
+		RefreshCounts(id);
+	}
+
+	void RepositoryStore::RefreshCounts(const std::string& id)
+	{
+		database.ForThisThread().Prepare("UPDATE repositories SET file_count = (SELECT COUNT(*) FROM files WHERE repo_id = ?1), "
+			"symbol_count = (SELECT COUNT(*) FROM symbols WHERE repo_id = ?1) WHERE id = ?1")
+			.Bind(1, id).Run();
 	}
 
 	void RepositoryStore::Remove(const std::string& id)

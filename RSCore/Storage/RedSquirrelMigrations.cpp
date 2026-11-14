@@ -452,6 +452,12 @@ CREATE TABLE IF NOT EXISTS index_info (
     value TEXT NOT NULL
 ) WITHOUT ROWID;
 )sql" },
+			{ "0018_repository_counts.sql", R"sql(
+-- The file and symbol counts the repository list shows, kept on the row: counting 50 000 symbols on a cold or busy
+-- database took seconds, and the whole window waits for that list. -1: not counted yet (the list asks for it later).
+ALTER TABLE repositories ADD COLUMN file_count   INTEGER NOT NULL DEFAULT -1;
+ALTER TABLE repositories ADD COLUMN symbol_count INTEGER NOT NULL DEFAULT -1;
+)sql" },
 		};
 	}
 	const std::vector<Migration>& AllMigrations()

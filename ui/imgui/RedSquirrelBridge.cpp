@@ -64,17 +64,12 @@ Event Failure(EventType type, std::string error, std::string ctxRepo = {}, std::
     return event;
 }
 
-int CountRows(const char* sql, const std::string& value) {
-    Statement row = RSCore::Instance().GetDatabase().ForThisThread().Prepare(sql);
-    row.Bind(1, value);
-    return row.Step() ? static_cast<int>(row.Int(0)) : 0;
-}
-
 Json RepositoryRow(const RepositoryRecord& repository) {
     return { { "id", repository.id }, { "name", repository.name }, { "root_path", repository.rootPath },
         { "last_indexed_at", repository.lastIndexedAt },
-        { "files", CountRows("SELECT COUNT(*) FROM files WHERE repo_id = ?", repository.id) },
-        { "symbols", CountRows("SELECT COUNT(*) FROM symbols WHERE repo_id = ?", repository.id) } };
+        // The counts are kept on the row (counting 50 000 symbols made the first list take 12 s on a cold database).
+        { "files", static_cast<int>(std::max<std::int64_t>(0, repository.fileCount)) },
+        { "symbols", static_cast<int>(std::max<std::int64_t>(0, repository.symbolCount)) } };
 }
 
 Json IndexStateRow(const IndexState& state) {
@@ -241,10 +236,25 @@ void RedSquirrelBridge::OpenRepository(const std::string& rootPath, const std::s
 }
 
 void RedSquirrelBridge::ListRepositories() {
-    Enqueue([] {
+    Enqueue([this] {
         Json rows = Json::array();
-        for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List())
+        std::vector<std::string> uncounted;
+        for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List()) {
             rows.push_back(RepositoryRow(repository));
+            if (repository.fileCount < 0 || repository.symbolCount < 0)
+                uncounted.push_back(repository.id);
+        }
+        if (!uncounted.empty()) {
+            // An older database has no counts yet: answer now with zeros, count in the other lane, answer again.
+            Enqueue([uncounted] {
+                for (const std::string& id : uncounted)
+                    RSCore::Instance().Repositories().RefreshCounts(id);
+                Json counted = Json::array();
+                for (const RepositoryRecord& repository : RSCore::Instance().Repositories().List())
+                    counted.push_back(RepositoryRow(repository));
+                return Answer(EventType::ListRepositories, counted);
+            }, Lane::Main);
+        }
         return Answer(EventType::ListRepositories, rows);
     }, Lane::Quick);
 }
