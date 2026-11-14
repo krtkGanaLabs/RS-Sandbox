@@ -3,11 +3,13 @@
 #include <functional>
 
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "imgui.h"
+#include "RedSquirrelAgentLoop.h"
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelFlowEdit.h"
 #include "RedSquirrelTheme.h"
@@ -109,8 +111,21 @@ namespace redsquirrel
 		std::string LastValueFrom(NodeId node) const;
 		int VisitsOf(NodeId node) const;
 		const std::string& OpenName() const { return openName; }
+
+		// ---- The Agent loop node (also the ui actions flow.set and flow.answer, and the screen state agent_status, agent_model,
+		// agent_network, agent_escalated). Each returns why it did not, or empty.
+		// One setting of a node, the node by name or title, the setting by key or label (text: the node's main text field).
+		std::string SetNodeSetting(const std::string& node, const std::string& setting, const std::string& value);
+		// The escalation banner's two buttons: Continue (one more try) or Stop. Answers the run that waits for the person.
+		std::string AnswerEscalation(bool carryOn);
+		bool EscalationPending() const;   // an Agent loop of the shown run waits for the person
+		std::vector<std::pair<std::string, std::string>> AgentState() const;   // name and value; empty without an Agent loop node
 	private:
 		void DrawRunBar(const RedSquirrelTheme& theme);
+		const FlowNode* FirstAgentLoop() const;
+		std::optional<AgentLoopState> AgentLoopOf(NodeId node) const;   // from the shown run; none before one ran
+		void DrawAgentLoopRun(const RedSquirrelTheme& theme, const FlowNode& node);   // the inspector: steps, tokens, Journal
+		void DrawEscalationBanner(const RedSquirrelTheme& theme);                     // needs you: Continue / Stop
 		void PollRun();
 		void ResetRun();
 		std::string StartLocal(bool dry, bool stepFirst);

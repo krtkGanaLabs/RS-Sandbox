@@ -16,6 +16,7 @@
 #include "RedSquirrelWorkState.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront, for Flows over the chat and the reader
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelAgentLoopNode.h"
 #include "IconsFontAwesome7.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 
@@ -2250,6 +2251,8 @@ namespace redsquirrel
 			for (const DataPortSpec& port : output ? spec->outputs : spec->inputs)
 				if (LowerText(port.name) == LowerText(wanted) || LowerText(port.label) == LowerText(wanted))
 					return port.name;
+			if (output && LowerText(wanted) == "output" && !spec->outputs.empty())
+				return spec->outputs.front().name;   // "its output" for a node with one
 			return wanted;
 		};
 		const NodeId from = find(fromNode);
@@ -2496,6 +2499,8 @@ namespace redsquirrel
 		TitleText(theme, kind.c_str());
 		ImGui::TextWrapped("%s", node->Description().c_str());
 		DrawRounds(theme, node->id);
+		if (type == "NodeAgentLoop")
+			DrawAgentLoopRun(theme, *node);
 		ImGui::Separator();
 		ImGui::TextUnformatted("Name");
 		ImGui::SetNextItemWidth(-1.0f);
@@ -3178,6 +3183,8 @@ namespace redsquirrel
 
 	std::string GUI_RedSquirrelFlowEditor::StopRun()
 	{
+		if (EscalationPending())
+			return AnswerEscalation(false);   // the run waits for the person: Stop is the banner's Stop
 		if (localRun && RunActive())
 		{
 			localRun->Run().Cancel();
@@ -3186,6 +3193,175 @@ namespace redsquirrel
 		if (!chatRun.empty() && session.Chat().Cancel(chatRun))
 			return {};
 		return "There is no run to stop";
+	}
+
+	// ---- The Agent loop node -------------------------------------------------------------------------------------
+
+	const FlowNode* GUI_RedSquirrelFlowEditor::FirstAgentLoop() const
+	{
+		if (!flow)
+			return nullptr;
+		for (const auto& node : flow->Nodes())
+			if (node->Type() == "NodeAgentLoop")
+				return node.get();
+		return nullptr;
+	}
+
+	std::optional<AgentLoopState> GUI_RedSquirrelFlowEditor::AgentLoopOf(NodeId node) const
+	{
+		const auto found = view.values.find(AgentLoopStateKey(node));
+		return (found == view.values.end() ? std::nullopt : AgentLoopState::Decode(found->second));
+	}
+
+	bool GUI_RedSquirrelFlowEditor::EscalationPending() const
+	{
+		if (!flow || CurrentStatus() != RunStatus::Waiting)
+			return false;
+		return std::any_of(flow->Nodes().begin(), flow->Nodes().end(), [&](const auto& node)
+			{
+				const std::optional<AgentLoopState> state = node->Type() == "NodeAgentLoop" ? AgentLoopOf(node->id) : std::nullopt;
+				return (state && state->status == AgentLoopStatus::WaitingForPerson);
+			});
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::AnswerEscalation(bool carryOn)
+	{
+		if (!EscalationPending())
+			return "No Agent loop waits for an answer";
+		if (localRun)
+		{
+			localRun->Run().Decide(carryOn);
+			return {};
+		}
+		if (!chatRun.empty() && session.Chat().Decide(chatRun, carryOn))
+			return {};
+		return "Could not answer the run";
+	}
+
+	std::vector<std::pair<std::string, std::string>> GUI_RedSquirrelFlowEditor::AgentState() const
+	{
+		const FlowNode* node = FirstAgentLoop();
+		if (node == nullptr)
+			return {};
+		const std::optional<AgentLoopState> state = AgentLoopOf(node->id);
+		const std::string model = node->Text("model");
+		return { { "agent_status", state ? AgentLoopStatusName(state->status) : "Idle" }, { "agent_model", model },
+			{ "agent_network", model == "stub" ? "no" : "yes" }, { "agent_escalated", state && state->Escalated() ? "yes" : "no" } };
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::SetNodeSetting(const std::string& node, const std::string& setting, const std::string& value)
+	{
+		if (!flow)
+			return "No flow is open";
+		FlowNode* target = nullptr;
+		for (const auto& candidate : flow->Nodes())
+		{
+			const NodeSpec* spec = SpecFor(*candidate);
+			if (target == nullptr && (LowerText(candidate->name) == LowerText(node) || (spec != nullptr && LowerText(spec->title) == LowerText(node))
+				|| candidate->Type() == "Node" + node))
+				target = candidate.get();
+		}
+		if (target == nullptr)
+			return "No node called " + node;
+		const std::string wanted = LowerText(setting);
+		NodeProperty* property = nullptr;
+		for (NodeProperty& candidate : target->properties)
+			if (property == nullptr && LowerText(candidate.key) == wanted)
+				property = &candidate;
+		for (NodeProperty& candidate : target->properties)
+			if (property == nullptr && LowerText(candidate.label) == wanted)
+				property = &candidate;
+		if (property == nullptr && (wanted == "text" || wanted == "prompt" || wanted == "content"))
+			for (NodeProperty& candidate : target->properties)
+				if (property == nullptr && candidate.kind == PropertyKind::MultilineText)
+					property = &candidate;   // the node's main text, whatever it is called
+		if (property == nullptr)
+			return node + " has no setting " + setting;
+		std::string stored = value;
+		if (property->kind == PropertyKind::Toggle)
+		{
+			const std::string word = LowerText(value);
+			stored = (word == "on" || word == "true" || word == "yes" || word == "1") ? "true" : "false";
+		}
+		else if (property->kind == PropertyKind::Number)
+		{
+			if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
+				return setting + " takes a whole number";
+		}
+		else if (property->kind == PropertyKind::Choice && !property->choices.empty()
+			&& std::find(property->choices.begin(), property->choices.end(), value) == property->choices.end())
+			return value + " is not a choice of " + setting;
+		property->value = stored;
+		editsPending = true;
+		return {};
+	}
+
+	// The inspector of a chosen Agent loop after a run: the plan's steps with their states, the tokens used against the budget,
+	// the status, and the Journal one try per line. Only steps that were reached are listed.
+	void GUI_RedSquirrelFlowEditor::DrawAgentLoopRun(const RedSquirrelTheme& theme, const FlowNode& node)
+	{
+		const std::optional<AgentLoopState> state = AgentLoopOf(node.id);
+		if (!state)
+			return;
+		ImGui::Separator();
+		ImGui::TextUnformatted("Plan");
+		if (!state->steps.empty())
+			TextDisabledWrapped("%d steps planned", static_cast<int>(state->steps.size()));
+		int lastStep = 0;
+		for (const AgentJournalEntry& entry : state->journal)
+			lastStep = (std::max)(lastStep, entry.step);
+		for (int number = 1; number <= lastStep; ++number)
+		{
+			const AgentJournalEntry* latest = nullptr;
+			for (const AgentJournalEntry& entry : state->journal)
+				if (entry.step == number)
+					latest = &entry;
+			if (latest == nullptr)
+				continue;
+			const Token tone = latest->state == AgentStepState::Done ? Token::Success : latest->state == AgentStepState::Escalated ? Token::Warning : Token::Info;
+			const std::string text = (number <= static_cast<int>(state->steps.size()) ? state->steps[static_cast<std::size_t>(number - 1)] : std::string());
+			TextColoredWrapped(ToVec4(theme.Get(tone)), "Step %d  %s  %s", number, AgentStepStateName(latest->state), text.c_str());
+		}
+		TextDisabledWrapped("%d of %d tokens", state->tokensUsed, state->budgetLimit);
+		TextDisabledWrapped("Status: %s", AgentLoopStatusName(state->status));
+		if (ImGui::Button("Journal##agentJournal"))
+			ImGui::OpenPopup("##agentJournalPopup");
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(460.0f), 0.0f));
+		if (ImGui::BeginPopup("##agentJournalPopup"))
+		{
+			TitleText(theme, "Journal");
+			if (state->journal.empty())
+				TextDisabledWrapped("Nothing yet.");
+			for (const AgentJournalEntry& entry : state->journal)
+			{
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::Text("Step %d, try %d  %s  %d tokens  %s", entry.step, entry.attempt, AgentStepStateName(entry.state), entry.tokens, entry.note.c_str());
+				ImGui::PopTextWrapPos();
+			}
+			ImGui::EndPopup();
+		}
+	}
+
+	// Under the run bar while an Agent loop waits: it says why and asks to go on or to stop; nothing runs on until answered.
+	void GUI_RedSquirrelFlowEditor::DrawEscalationBanner(const RedSquirrelTheme& theme)
+	{
+		if (!EscalationPending())
+			return;
+		std::string why;
+		for (const auto& node : flow->Nodes())
+			if (const std::optional<AgentLoopState> state = node->Type() == "NodeAgentLoop" ? AgentLoopOf(node->id) : std::nullopt;
+				state && state->status == AgentLoopStatus::WaitingForPerson)
+				why = node->name + " needs you: " + state->escalation;
+		TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", why.c_str());
+		if (ImGui::Button("Continue##agentContinue"))
+			runNote = AnswerEscalation(true);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("One more try of this step, with a fresh budget if the tokens ran out");
+		ImGui::SameLine();
+		if (ImGui::Button("Stop##agentStop"))
+			runNote = AnswerEscalation(false);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("End the loop here; the journal keeps what was done");
 	}
 
 	std::string GUI_RedSquirrelFlowEditor::ToggleBreakpoint(NodeId node)
@@ -3219,16 +3395,19 @@ namespace redsquirrel
 		if (ImGui::Button(ICON_FA_FORWARD_STEP "  Step once"))
 			runNote = StepOnce();
 		ImGui::EndDisabled();
-		ImGui::SameLine();
-		ImGui::BeginDisabled(state != "paused");
-		if (ImGui::Button(ICON_FA_PLAY "  Continue"))
-			runNote = ContinueRun();
-		ImGui::EndDisabled();
-		ImGui::SameLine();
-		ImGui::BeginDisabled(!active);
-		if (ImGui::Button(ICON_FA_STOP "  Stop"))
-			runNote = StopRun();
-		ImGui::EndDisabled();
+		// Continue and Stop are there only when they can be used, so the run bar never offers what the banner asks for twice.
+		if (state == "paused")
+		{
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_PLAY "  Continue"))
+				runNote = ContinueRun();
+		}
+		if (active)
+		{
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_STOP "  Stop"))
+				runNote = StopRun();
+		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(selected == 0);
 		if (ImGui::Button(ICON_FA_CIRCLE "  Breakpoint"))
@@ -3243,7 +3422,7 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Step once starts a dry run");
 		}
-		if (state == "waiting" && localRun)
+		if (state == "waiting" && localRun && !EscalationPending())
 		{
 			ImGui::SameLine();
 			if (ImGui::Button(ICON_FA_CHECK "  Approve"))
@@ -3288,6 +3467,7 @@ namespace redsquirrel
 			for (std::size_t index = firstLine; index < runLog.size(); ++index)
 				TextDisabledWrapped("%s", runLog[index].substr(0, 200).c_str());
 		}
+		DrawEscalationBanner(theme);
 	}
 
 	std::string GUI_RedSquirrelFlowEditor::OpenPreset(const std::string& id, int runKind)
