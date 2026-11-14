@@ -63,6 +63,8 @@ scroll up
 click "MCP"
 scroll down
 expect text "Tool: pr_context"
+# Text is read unclipped, so it can be found below the fold; the button is only clickable once the wheel brings it on screen.
+scroll down
 click "Copy tool call"
 expect clipboard "pr_context"
 scroll up
