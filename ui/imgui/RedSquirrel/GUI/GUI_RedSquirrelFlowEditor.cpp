@@ -2756,13 +2756,16 @@ namespace redsquirrel
 			const DataPortSpec* own = into ? spec->Input(ownPort) : spec->Output(ownPort);
 			const NodeSpec* otherSpec = flow->SpecOf(otherNode);
 			const DataPortSpec* other = otherSpec == nullptr ? nullptr : (into ? otherSpec->Output(otherPort) : otherSpec->Input(otherPort));
+			// The type the wire carries is its source output's, the same one the wire's label on the canvas shows.
+			const DataPortSpec* source = into ? other : own;
+			const PortType wireType = (source != nullptr ? source->type : PortType::Any);
 			ImGui::PushID(row++);
-			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(PortColour(own != nullptr ? own->type : PortType::Any)));
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(PortColour(wireType)));
 			ImGui::TextUnformatted(ICON_FA_CIRCLE);
 			ImGui::PopStyleColor();
 			ImGui::SameLine();
 			ImGui::Text("%s %s %s.%s (%s)", own != nullptr ? own->label.c_str() : ownPort.c_str(), into ? "from" : "to", NodeLabel(otherNode).c_str(),
-				other != nullptr ? other->label.c_str() : otherPort.c_str(), PortTypeName(own != nullptr ? own->type : PortType::Any));
+				other != nullptr ? other->label.c_str() : otherPort.c_str(), PortTypeName(wireType));
 			ImGui::SameLine();
 			if (ImGui::SmallButton((ICON_FA_LINK_SLASH "##unwire" + std::to_string(otherNode) + "_" + ownPort + (into ? "_in" : "_out")).c_str()))
 				unlink = wire;
