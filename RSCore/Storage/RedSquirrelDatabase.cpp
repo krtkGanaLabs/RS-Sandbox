@@ -182,10 +182,20 @@ namespace redsquirrel
 		}
 		// The busy handler first: switching to WAL can need a lock another connection holds for a moment.
 		sqlite3_busy_handler(handle, RetrySoon, nullptr);
-		Execute("PRAGMA journal_mode=WAL;"
-			"PRAGMA synchronous=NORMAL;"
-			"PRAGMA foreign_keys=ON;"
-			"PRAGMA temp_store=MEMORY;");
+		try
+		{
+			Execute("PRAGMA journal_mode=WAL;"
+				"PRAGMA synchronous=NORMAL;"
+				"PRAGMA foreign_keys=ON;"
+				"PRAGMA temp_store=MEMORY;");
+		}
+		catch (...)
+		{
+			// A damaged file fails here; no destructor runs for a throwing constructor, so close it now or the file stays locked (Windows).
+			sqlite3_close_v2(handle);
+			handle = nullptr;
+			throw;
+		}
 	}
 
 	Connection::Connection(const std::filesystem::path& file, bool readOnly)
@@ -204,7 +214,16 @@ namespace redsquirrel
 			throw DatabaseError(error);
 		}
 		sqlite3_busy_handler(handle, RetrySoon, nullptr);
-		Execute("PRAGMA query_only=ON;");
+		try
+		{
+			Execute("PRAGMA query_only=ON;");
+		}
+		catch (...)
+		{
+			sqlite3_close_v2(handle);   // as above: never leave a failed open holding the file
+			handle = nullptr;
+			throw;
+		}
 	}
 
 	Connection::~Connection()
