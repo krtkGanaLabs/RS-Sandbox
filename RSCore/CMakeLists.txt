@@ -418,6 +418,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelStabilityTests.cpp
         Tests/RedSquirrelUserDataTests.cpp
         Tests/RedSquirrelTaskHubTests.cpp
+        Tests/RedSquirrelRequestQueueTests.cpp
         Tests/RedSquirrelRulesTests.cpp
         Tests/RedSquirrelBaselineTests.cpp
         Tests/RedSquirrelRuleSourceTests.cpp
