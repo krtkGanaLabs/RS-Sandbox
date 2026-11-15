@@ -62,7 +62,9 @@ namespace redsquirrel
 		plan.staticAnalysis = [secondsPerSuite](const std::atomic<bool>& cancel)
 		{
 			SleepUnlessCancelled((secondsPerSuite ? secondsPerSuite() : 0.0) * 0.5, cancel);
-			return NightlyStepOutcome{ true, "stub analysis, no findings" };
+			NightlyStepOutcome outcome;
+			outcome.note = "stub analysis, no findings";
+			return outcome;
 		};
 		return plan;
 	}
