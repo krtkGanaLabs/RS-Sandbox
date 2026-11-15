@@ -99,6 +99,12 @@ namespace redsquirrel
 	AgentPacket BuildAgentPacket(const AgentContext& context, AgentKind kind, AgentDepth depth, const AgentOrigin& origin, const std::string& notes,
 		AgentJobKind jobKind = AgentJobKind::Review);
 
+	// What the UI does with a copied clipboard text and the parts the context command answered with: splits off the id line and rebuilds
+	// the packet, so it gets the id the clipboard carries. Pure and thread-safe (it redacts and hashes the whole text, so it belongs on
+	// a lane, never in a frame). False when the text has no id line.
+	bool RebuildAgentPacketFromCopy(const std::string& clipboardText, const std::string& title, const std::string& kindName, const std::string& depthName, int tokens,
+		const std::vector<std::string>& notIncluded, const AgentOrigin& origin, const std::string& notes, AgentPacket& packet, std::string& contentId);
+
 	// The clipboard text: the context Markdown, then a "Content id: <id>" line. A pure function of the packet.
 	std::string RenderAgentPacketMarkdown(const AgentPacket& packet);
 	// Splits a clipboard text made by RenderAgentPacketMarkdown into the body and the id; false when it has no id line.

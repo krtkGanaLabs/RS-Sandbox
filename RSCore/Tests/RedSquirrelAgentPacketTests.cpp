@@ -175,6 +175,18 @@ TEST(AgentPacket, ClipboardTextAndPacketShareTheContentId)
 	EXPECT_EQ(rebuilt.contentId, id);
 }
 
+TEST(AgentPacket, RebuildFromTheCopyKeepsTheClipboardId)
+{
+	const AgentPacket packet = Fixture();
+	const std::string text = RenderAgentPacketMarkdown(packet);
+	AgentPacket rebuilt;
+	std::string id;
+	ASSERT_TRUE(RebuildAgentPacketFromCopy(text, "Review bugfix/1174-empty", "pr", "small", 120, packet.notIncluded, AgentOrigin(), std::string(), rebuilt, id));
+	EXPECT_EQ(id, packet.contentId);
+	EXPECT_EQ(rebuilt.contextMarkdown, packet.contextMarkdown);
+	EXPECT_FALSE(RebuildAgentPacketFromCopy("no id here", "t", "pr", "small", 1, {}, AgentOrigin(), std::string(), rebuilt, id));
+}
+
 TEST(AgentPacket, SecretsAreCutBeforeThePacketExists)
 {
 	AgentPacket packet = Fixture("password = hunter2hunter2\nkey line\n");

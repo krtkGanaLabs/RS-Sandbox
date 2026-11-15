@@ -4,7 +4,9 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <atomic>
 #include <map>
+#include <memory>
 #include <set>
 #include <thread>
 #include <vector>
@@ -14,6 +16,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentContext.h"
+#include "RedSquirrelTaskHub.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
 
@@ -40,8 +43,25 @@ namespace redsquirrel
 			double asked = -1000.0;
 		};
 
+		// One copy being made: the packet is built on the Interactive lane (the person is waiting), the clipboard is written by
+		// AgentCopyPump on the UI thread when it is done. A newer copy replaces an older one that is still running.
+		struct PutJob
+		{
+			std::atomic<bool> done{ false };
+			AgentSendPrepared prepared;
+		};
+
+		struct Pending
+		{
+			std::shared_ptr<PutJob> job;
+			std::string markdown;
+			std::string kind;
+			ImGuiID button = 0;   // 0: the agent.copy action, no button
+		};
+
 		struct State
 		{
+			Pending putting;
 			RedSquirrelBridge* bridge = nullptr;
 			std::map<std::string, Slot> slots;                 // by the arguments, depth included
 			std::map<std::string, std::string> tags;           // tag -> slot key
@@ -119,12 +139,9 @@ namespace redsquirrel
 			PendingFrames() = 600;   // about ten seconds of frames
 		}
 
-		void Put(const Slot& slot, const std::string& kind)
+		// Starts the copy of a slot. Nothing heavy runs here: the text is handed to a job.
+		void Put(const Slot& slot, const std::string& kind, ImGuiID button)
 		{
-			SetClipboard(slot.markdown);
-			WorkState::Instance().RememberPrompt("agent", slot.markdown);   // Memory lists it under Recent prompts
-			Shared().lastKind = kind;
-			// The same text is what "Send to" builds its packet from, so the clipboard and the packet carry one content id.
 			AgentSendCopy copy;
 			copy.markdown = slot.markdown;
 			copy.title = slot.title;
@@ -134,12 +151,47 @@ namespace redsquirrel
 			copy.notIncluded = slot.notIncluded;
 			copy.origin = slot.origin;
 			copy.notes = slot.notes;
-			AgentSendNoteCopy(copy);
+			const std::shared_ptr<PutJob> job = std::make_shared<PutJob>();
+			Pending& pending = Shared().putting;
+			pending.job = job;
+			pending.markdown = slot.markdown;
+			pending.kind = kind;
+			pending.button = button;
+			SubmitOptions options;
+			options.lane = TaskLane::Interactive;
+			TaskHub::Instance().Submit("Copy to agent", TaskKind::Export, [job, copy](TaskContext&)
+			{
+				try
+				{
+					// The same text is what "Send to" builds its packet from, so the clipboard and the packet carry one content id.
+					job->prepared = AgentSendPrepare(copy);
+				}
+				catch (...)
+				{
+				}
+				job->done.store(true);
+			}, options);
+		}
+
+		// On the UI thread, when the job is done: the clipboard, the Recent prompts, the packet for Send to, then "Copied" for 2.5 s.
+		void FinishPut()
+		{
+			State& state = Shared();
+			Pending pending = std::move(state.putting);
+			state.putting = Pending();
+			SetClipboard(pending.markdown);
+			WorkState::Instance().RememberPrompt("agent", pending.markdown);   // Memory lists it under Recent prompts
+			state.lastKind = pending.kind;
+			AgentSendAdopt(std::move(pending.job->prepared));
+			if (pending.button != 0)
+				state.copiedAt[pending.button] = ImGui::GetTime();
 		}
 	}
 
 	void AgentCopyPump()
 	{
+		if (Shared().putting.job != nullptr && Shared().putting.job->done.load())
+			FinishPut();
 		std::string& pending = PendingClipboard();
 		if (pending.empty())
 			return;
@@ -190,7 +242,7 @@ namespace redsquirrel
 					slot.notIncluded.push_back(line.get<std::string>());
 		}
 		if (state.copyWhenReady.erase(key) != 0 && event.ok)
-			Put(slot, event.payload.value("kind", std::string()));
+			Put(slot, event.payload.value("kind", std::string()), 0);
 	}
 
 	std::string AgentCopyStart(const Json& arguments)
@@ -322,15 +374,21 @@ namespace redsquirrel
 			ImGui::BeginDisabled(!slot.ok);
 			if (ImGui::Button(ICON_FA_COPY "  Copy now"))
 			{
-				Put(slot, slot.kind.empty() ? std::string("button") : slot.kind);   // the kind the script checks with AgentCopyLastKind
-				state.copiedAt[buttonId] = ImGui::GetTime();
+				Put(slot, slot.kind.empty() ? std::string("button") : slot.kind, buttonId);   // the kind the script checks with AgentCopyLastKind
+				state.copiedAt.erase(buttonId);   // "Copied" shows from the moment the clipboard is written, not from the click
 				copied = true;
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::EndDisabled();
 			ImGui::EndPopup();
 		}
-		if (!compact && state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5)
+		if (!compact && state.putting.job != nullptr && state.putting.button == buttonId)
+		{
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			TextDisabledWrapped("Copying ...");
+		}
+		else if (!compact && state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5)
 		{
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();

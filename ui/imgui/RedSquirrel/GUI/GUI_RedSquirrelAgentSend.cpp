@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelAgentSend.h"
 
 #include <memory>
+#include <utility>
 
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
@@ -67,25 +68,6 @@ namespace redsquirrel
 			state.api.SetEnabled(RedSquirrelCapabilities::Setting("agent_api") == "on");
 		}
 
-		bool Rebuild(SendState& state)
-		{
-			std::string body;
-			std::string id;
-			if (!SplitContentIdLine(state.copy.markdown, body, id))
-				return false;
-			state.copyId = id;
-			AgentContext context;
-			context.title = state.copy.title;
-			context.markdown = body;
-			context.tokens = state.copy.tokens;
-			context.notIncluded = state.copy.notIncluded;
-			AgentKind kind = AgentKind::Pr;
-			AgentKindFromName(state.copy.kind, kind);
-			state.packet = BuildAgentPacket(context, kind, state.copy.depth == "large" ? AgentDepth::Large : AgentDepth::Small, state.copy.origin, state.copy.notes);
-			state.hasPacket = true;
-			return true;
-		}
-
 		const char* RowLabel(int which)
 		{
 			return (which == 0 ? ICON_FA_DESKTOP "  Send to Local" : which == 1 ? ICON_FA_CLOUD "  Send to API" : ICON_FA_PLUG "  Send to MCP");
@@ -150,13 +132,29 @@ namespace redsquirrel
 		}
 	}
 
-	void AgentSendNoteCopy(const AgentSendCopy& copy)
+	AgentSendPrepared AgentSendPrepare(const AgentSendCopy& copy)
+	{
+		AgentSendPrepared prepared;
+		prepared.copy = copy;
+		prepared.hasPacket = RebuildAgentPacketFromCopy(copy.markdown, copy.title, copy.kind, copy.depth, copy.tokens, copy.notIncluded, copy.origin, copy.notes,
+			prepared.packet, prepared.copyId);
+		return prepared;
+	}
+
+	void AgentSendAdopt(AgentSendPrepared&& prepared)
 	{
 		SendState& state = Shared();
-		state.copy = copy;
+		state.copy = std::move(prepared.copy);
 		state.hasCopy = true;
-		state.hasPacket = false;
-		Rebuild(state);
+		state.hasPacket = prepared.hasPacket;
+		state.copyId = prepared.hasPacket ? std::move(prepared.copyId) : std::string();
+		if (prepared.hasPacket)
+			state.packet = std::move(prepared.packet);
+	}
+
+	void AgentSendNoteCopy(const AgentSendCopy& copy)
+	{
+		AgentSendAdopt(AgentSendPrepare(copy));
 	}
 
 	bool AgentSendHasCopy()
@@ -247,9 +245,8 @@ namespace redsquirrel
 			json[std::string("agent_exec_") + names[which]] = ExecutorStateName(Pick(state, which).State().kind);
 		json["agent_exec_api_reason"] = state.api.State().reason;
 		json["agent_mcp_bind"] = state.mcp.Bind();
-		std::string body;
-		std::string copyId;
-		json["agent_copy_content_id"] = (SplitContentIdLine(state.copy.markdown, body, copyId) ? copyId : std::string("none"));
+		const std::string& copyId = state.copyId;   // cached when the copy was adopted; never re-split per state read
+		json["agent_copy_content_id"] = (!copyId.empty() ? copyId : std::string("none"));
 		json["agent_packet_content_id"] = (state.hasPacket ? state.packet.contentId : std::string("none"));
 		json["agent_packet_ids_match"] = (state.hasPacket && state.packet.contentId == copyId) ? "yes" : "no";
 		if (state.hasPacket)

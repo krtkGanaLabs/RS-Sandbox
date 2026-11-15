@@ -174,6 +174,25 @@ namespace redsquirrel
 		return true;
 	}
 
+	bool RebuildAgentPacketFromCopy(const std::string& clipboardText, const std::string& title, const std::string& kindName, const std::string& depthName, int tokens,
+		const std::vector<std::string>& notIncluded, const AgentOrigin& origin, const std::string& notes, AgentPacket& packet, std::string& contentId)
+	{
+		std::string body;
+		std::string id;
+		if (!SplitContentIdLine(clipboardText, body, id))
+			return false;
+		AgentContext context;
+		context.title = title;
+		context.markdown = body;
+		context.tokens = tokens;
+		context.notIncluded = notIncluded;
+		AgentKind kind = AgentKind::Pr;
+		AgentKindFromName(kindName, kind);
+		packet = BuildAgentPacket(context, kind, depthName == "large" ? AgentDepth::Large : AgentDepth::Small, origin, notes);
+		contentId = id;
+		return true;
+	}
+
 	Json AgentPacketToJson(const AgentPacket& packet)
 	{
 		Json files = Json::array();
