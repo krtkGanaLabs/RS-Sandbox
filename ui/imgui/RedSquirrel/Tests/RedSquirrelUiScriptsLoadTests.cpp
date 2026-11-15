@@ -43,3 +43,34 @@ TEST(RedSquirrelUiScripts, EveryScriptOfTestsUiLoads)
 	for (const std::string& failure : failures)
 		ADD_FAILURE() << failure;
 }
+
+TEST(RedSquirrelUiScripts, AllowFreezeParsesAndRejectsOtherWords)
+{
+	RedSquirrelUiScript::Step step;
+	std::string error;
+	ASSERT_TRUE(RedSquirrelUiScript::ParseLine("allow freeze", 1, step, error)) << error;
+	EXPECT_EQ(step.verb, "allow freeze");
+	EXPECT_FALSE(RedSquirrelUiScript::ParseLine("allow", 2, step, error));
+	error.clear();
+	EXPECT_FALSE(RedSquirrelUiScript::ParseLine("allow crash", 3, step, error));
+	EXPECT_FALSE(error.empty());
+}
+
+// The freeze watch: a long frame with a wait scope, or any frame over 1 s, fails the script; the first 10 s do not count.
+TEST(RedSquirrelUiScripts, FreezeWatchRecordsLongFramesAfterTheGracePeriod)
+{
+	RedSquirrelUiScript script;
+	script.NoteFrame(100.0, 5.0, "", 0.0, "frame");                 // the first frame sets the start
+	script.NoteFrame(103.0, 3000.0, "SELECT", 2900.0, "Home");      // inside the first 10 s: excused
+	EXPECT_TRUE(script.Freezes().empty());
+	script.NoteFrame(120.0, 300.0, "", 0.0, "Home");                // slow but no wait and under 1 s: no freeze
+	script.NoteFrame(121.0, 200.0, "SELECT", 150.0, "Home");        // a wait but under 250 ms: no freeze
+	EXPECT_TRUE(script.Freezes().empty());
+	script.NoteFrame(122.0, 300.0, "SELECT", 250.0, "Code");        // a wait in a frame over 250 ms
+	script.NoteFrame(123.0, 1200.0, "", 0.0, "PR");                 // any frame over 1 s
+	ASSERT_EQ(script.Freezes().size(), 2u);
+	EXPECT_EQ(script.Freezes()[0].waitName, "SELECT");
+	EXPECT_NEAR(script.Freezes()[0].at, 22.0, 0.001);
+	EXPECT_EQ(script.Freezes()[1].place, "PR");
+	EXPECT_EQ(script.Failed(), 1);   // the freezes make the script fail even with all steps passing
+}

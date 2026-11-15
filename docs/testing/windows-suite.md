@@ -36,6 +36,22 @@ A tier runs its own scripts and those of the tiers below it.
   index). Use `index` only for a repository that is already indexed; a fresh fixture repository would wait for an index nobody starts.
   The keys are in the screen state (`ui_state`, `expect state`).
 
+## Freeze watch
+
+While a click script runs, the runner watches every frame. The app measures each frame with `SlowFrames` (the same numbers as the
+`WARN Slow frame` log line, read directly, not parsed from the log). A frame is a **freeze** when it is over 1000 ms, or over 250 ms and
+spent in a scope marked `SlowKind::Wait` (a wait, lock or IO on the UI thread; the database calls are marked so). Freezes go into the report as a
+"Freezes" section (`report.md`) and a `freezes` array (`report.json`) with time, frame length, the panel that drew slowest, the waiting scope
+and the step line. A script with a freeze **fails**.
+
+Not counted: the first 10 s after the script started (startup, first open of the repository), and the step after an `allow freeze` line:
+
+    allow freeze
+    click "Rebuild index"
+
+`allow freeze` is for a deliberately heavy step. It covers the one step after it; a following `wait` or `expect` that still sees the freeze needs its
+own `allow freeze` before it. Put new wait/lock/IO code on the UI thread in a `SlowScope(name, SlowKind::Wait)` so the watch sees it.
+
 ## Failures that must be loud
 
 * A script with **no report** counts as FAIL, not as "nothing to compare". The same for a **missing test executable** ("exe not found").

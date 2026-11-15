@@ -232,6 +232,19 @@ int main(int argc, char** argv)
 		// A frame over 100 ms is one Warning line with the slowest scopes (panel draws, database calls on this thread).
 		std::vector<redsquirrel::SlowFrames::Entry> slowest;
 		const double frameMilliseconds = redsquirrel::SlowFrames::End(slowest);
+		if (!scriptFile.empty())
+		{
+			// The freeze watch of the click script reads the frame's own measurement, not the log line.
+			const redsquirrel::SlowFrames::Entry waited = redsquirrel::SlowFrames::LastWait();
+			std::string where = "frame";
+			for (const auto& entry : slowest)
+				if (entry.name.rfind("draw ", 0) == 0)
+				{
+					where = entry.name.substr(5);
+					break;
+				}
+			script.NoteFrame(ImGui::GetTime(), frameMilliseconds, waited.name, waited.milliseconds, where);
+		}
 		if (frameMilliseconds > 100.0)
 		{
 			std::string place = "frame";

@@ -28,6 +28,10 @@ namespace redsquirrel
 	//   timeout 8   (seconds a step waits for its label or text; 5 by default)
 	//   do "pr.view" view=mine page=checks     runs a UI action by its id (see ui_actions), as a person
 	//   refuse "settings.export"               passes when an AI caller without approval is refused that action
+	//   allow freeze           the next step may freeze the window (a deliberate heavy step); no freeze check runs during it
+	//   Freeze watch: while a script runs, a frame over 1000 ms, or over 250 ms with a wait, lock or IO scope on the UI thread
+	//   (SlowKind::Wait), is a freeze. Freezes are listed in the report and the script fails, except in the first 10 s and
+	//   during a step after `allow freeze`.
 	//   expect state place=pr                  the compact state of the screen (ui_state), as name=value words, holds the text
 	class RedSquirrelUiScript
 	{
@@ -57,6 +61,23 @@ namespace redsquirrel
 		// After the app drew the frame (before Render): looks at what was drawn and moves on. A file name when this
 		// frame should be saved as a screenshot.
 		std::optional<std::filesystem::path> AfterFrame(double now);
+
+		// After every frame (the app's SlowFrames measured it): its length, the longest waiting scope in it (empty name for none)
+		// and the place that drew slowest. Records a freeze unless the first seconds or an allowed step excuse it.
+		void NoteFrame(double now, double frameMilliseconds, const std::string& waitName, double waitMilliseconds, const std::string& place);
+		static constexpr double kFreezeAnyMilliseconds = 1000.0;
+		static constexpr double kFreezeWaitMilliseconds = 250.0;
+		static constexpr double kFreezeGraceSeconds = 10.0;
+		struct Freeze
+		{
+			double at = 0.0;          // seconds after the script started
+			double milliseconds = 0.0;
+			std::string place;
+			std::string waitName;     // empty: slow without a named wait
+			double waitMilliseconds = 0.0;
+			int line = 0;             // the step running in that frame
+		};
+		const std::vector<Freeze>& Freezes() const { return freezes; }
 
 		bool Done() const { return finished; }
 		// True while the step needs the screen's text: ImGui logs it only then, since logging turns clipping off.
@@ -106,5 +127,10 @@ namespace redsquirrel
 		bool finished = false;
 		bool appReadyChecked = false;   // the implicit wait for app_ready before the first step is over
 		std::string pendingShot;
+		std::vector<Freeze> freezes;
+		double firstFrame = -1.0;
+		std::size_t allowedStep = static_cast<std::size_t>(-1);   // the step after `allow freeze`
+		bool frameAllowsFreeze = false;   // the step running in this frame is allowed to freeze
+		int frameLine = 0;
 	};
 }

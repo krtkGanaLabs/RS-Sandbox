@@ -490,6 +490,16 @@ namespace redsquirrel
 			}
 			return true;
 		}
+		if (step.verb == "allow")
+		{
+			if (words.size() != 2 || Lower(words[1]) != "freeze")
+			{
+				error = "allow freeze";
+				return false;
+			}
+			step.verb = "allow freeze";
+			return true;
+		}
 		if (step.verb == "dump")
 			return true;
 		error = "unknown step \"" + words[0] + "\"";
@@ -594,6 +604,8 @@ namespace redsquirrel
 		if (stepStarted < 0.0)
 			stepStarted = now;
 		const Step& step = steps[current];
+		frameAllowsFreeze = (current == allowedStep);
+		frameLine = step.line;
 		const bool late = now - stepStarted > stepTimeout;
 		const auto fail = [&](const std::string& detail) -> std::optional<std::filesystem::path>
 		{
@@ -700,6 +712,12 @@ namespace redsquirrel
 			if (now - stepStarted > (std::max)(stepTimeout, 90.0))
 				return (fail(std::string("the app was not ready after ") + std::to_string(static_cast<int>((std::max)(stepTimeout, 90.0))) + " s (needs app_ready=yes, repo_open=yes"
 					+ (step.argument == "index" ? ", index_ready=yes" : "") + "); state: " + state.substr(0, 300)));
+			return std::nullopt;
+		}
+		if (step.verb == "allow freeze")
+		{
+			allowedStep = current + 1;   // set before Finish moves on
+			Finish(true, "", now);
 			return std::nullopt;
 		}
 		if (step.verb == "timeout")
@@ -813,6 +831,27 @@ namespace redsquirrel
 		return (fail("unknown step"));
 	}
 
+	void RedSquirrelUiScript::NoteFrame(double now, double frameMilliseconds, const std::string& waitName, double waitMilliseconds, const std::string& place)
+	{
+		if (firstFrame < 0.0)
+			firstFrame = now;
+		if (finished && !outcomes.empty())
+			return;   // the script is over; closing may be slow
+		const bool waited = !waitName.empty() && frameMilliseconds > kFreezeWaitMilliseconds;
+		if (!waited && frameMilliseconds <= kFreezeAnyMilliseconds)
+			return;
+		if (now - firstFrame < kFreezeGraceSeconds || frameAllowsFreeze)
+			return;
+		Freeze freeze;
+		freeze.at = now - firstFrame;
+		freeze.milliseconds = frameMilliseconds;
+		freeze.place = place;
+		freeze.waitName = waitName;
+		freeze.waitMilliseconds = waitMilliseconds;
+		freeze.line = frameLine;
+		freezes.push_back(freeze);
+	}
+
 	int RedSquirrelUiScript::Passed() const
 	{
 		return (static_cast<int>(std::count_if(outcomes.begin(), outcomes.end(), [](const Outcome& outcome) { return outcome.passed; })));
@@ -820,7 +859,7 @@ namespace redsquirrel
 
 	int RedSquirrelUiScript::Failed() const
 	{
-		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())));
+		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())) + (freezes.empty() ? 0 : 1));
 	}
 
 	std::filesystem::path RedSquirrelUiScript::WriteReport() const
@@ -832,6 +871,10 @@ namespace redsquirrel
 		report["passed"] = Passed();
 		report["failed"] = Failed();
 		report["steps"] = nlohmann::json::array();
+		report["freezes"] = nlohmann::json::array();
+		for (const Freeze& freeze : freezes)
+			report["freezes"].push_back({ { "at", freeze.at }, { "milliseconds", freeze.milliseconds }, { "place", freeze.place }, { "wait", freeze.waitName },
+				{ "wait_milliseconds", freeze.waitMilliseconds }, { "line", freeze.line } });
 		std::ostringstream markdown;
 		markdown << "# " << scriptFile.filename().string() << ": " << Passed() << " passed, " << Failed() << " failed\n\n";
 		markdown << "| Line | Step | Result | Detail | Picture |\n|---|---|---|---|---|\n";
@@ -848,6 +891,20 @@ namespace redsquirrel
 		{
 			report["steps"].push_back({ { "line", steps[index].line }, { "step", steps[index].source }, { "passed", false }, { "detail", "not reached" } });
 			markdown << "| " << steps[index].line << " | `" << steps[index].source << "` | **not reached** | | |\n";
+		}
+		if (!freezes.empty())
+		{
+			markdown << "\n## Freezes\n\nThe window stopped answering (a frame over " << static_cast<int>(kFreezeAnyMilliseconds) << " ms, or over "
+					 << static_cast<int>(kFreezeWaitMilliseconds) << " ms in a wait, lock or IO). **FAIL**: " << freezes.size() << " freeze(s). Put `allow freeze` before a deliberate heavy step.\n\n"
+					 << "| At (s) | Frame (ms) | In | Wait | Step line |\n|---|---|---|---|---|\n";
+			for (const Freeze& freeze : freezes)
+			{
+				char at[16];
+				std::snprintf(at, sizeof(at), "%.1f", freeze.at);
+				markdown << "| " << at << " | " << static_cast<int>(freeze.milliseconds + 0.5) << " | " << freeze.place << " | "
+						 << (freeze.waitName.empty() ? std::string("-") : freeze.waitName + " " + std::to_string(static_cast<int>(freeze.waitMilliseconds + 0.5)) + " ms")
+						 << " | " << freeze.line << " |\n";
+			}
 		}
 		std::ofstream(shotsFolder / "report.json") << report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
 		std::ofstream(shotsFolder / "report.md") << markdown.str();
