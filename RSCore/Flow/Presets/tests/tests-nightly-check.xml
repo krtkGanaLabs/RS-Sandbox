@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APACE FileType="RedSquirrelFlow" Version="1.0">
+    <flow>
+        <name>Nightly check</name>
+        <description>Build or use the installed build, run the unit, click-through and TestBench suites, check the branch, and write the Morning report</description>
+        <section>Tests</section>
+        <stage>beta</stage>
+        <tags>
+            <item>beta</item>
+            <item>tests</item>
+            <item>nightly</item>
+            <item>offline</item>
+        </tags>
+        <nodes>
+            <item>
+                <nodeType>NodeStart</nodeType>
+                <id>1</id>
+                <name>Start</name>
+                <maxVisits>3</maxVisits>
+                <connections>
+                    <item>out=1|in=1|node=3</item>
+                </connections>
+                <nodePosition>X=295.0|Y=20.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeEnd</nodeType>
+                <id>2</id>
+                <name>End</name>
+                <maxVisits>3</maxVisits>
+                <connections/>
+                <nodePosition>X=295.0|Y=1014.0</nodePosition>
+                <properties/>
+            </item>
+            <item>
+                <nodeType>NodeNightlyStep</nodeType>
+                <id>3</id>
+                <name>nightly.step build</name>
+                <maxVisits>3</maxVisits>
+                <dsl>nightly.step:build</dsl>
+                <connections>
+                    <item>out=1|in=1|node=4</item>
+                    <item>out=2|in=1|node=4</item>
+                </connections>
+                <nodePosition>X=295.0|Y=162</nodePosition>
+                <properties>
+                    <step>build</step>
+                    <output>nightly</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeNightlyStep</nodeType>
+                <id>4</id>
+                <name>nightly.step suites</name>
+                <maxVisits>3</maxVisits>
+                <dsl>nightly.step:suites</dsl>
+                <connections>
+                    <item>out=1|in=1|node=5</item>
+                    <item>out=2|in=1|node=5</item>
+                </connections>
+                <nodePosition>X=295.0|Y=304</nodePosition>
+                <properties>
+                    <step>suites</step>
+                    <output>nightly</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeNightlyStep</nodeType>
+                <id>5</id>
+                <name>nightly.step static</name>
+                <maxVisits>3</maxVisits>
+                <dsl>nightly.step:static</dsl>
+                <connections>
+                    <item>out=1|in=1|node=6</item>
+                    <item>out=2|in=1|node=6</item>
+                </connections>
+                <nodePosition>X=295.0|Y=446</nodePosition>
+                <properties>
+                    <step>static</step>
+                    <output>nightly</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeNightlyStep</nodeType>
+                <id>6</id>
+                <name>nightly.step scale</name>
+                <maxVisits>3</maxVisits>
+                <dsl>nightly.step:scale</dsl>
+                <connections>
+                    <item>out=1|in=1|node=7</item>
+                    <item>out=2|in=1|node=7</item>
+                </connections>
+                <nodePosition>X=295.0|Y=588</nodePosition>
+                <properties>
+                    <step>scale</step>
+                    <output>nightly</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeNightlyStep</nodeType>
+                <id>7</id>
+                <name>nightly.step report</name>
+                <maxVisits>3</maxVisits>
+                <dsl>nightly.step:report</dsl>
+                <connections>
+                    <item>out=1|in=1|node=8</item>
+                    <item>out=2|in=1|node=8</item>
+                </connections>
+                <nodePosition>X=295.0|Y=730</nodePosition>
+                <properties>
+                    <step>report</step>
+                    <output>nightly</output>
+                </properties>
+            </item>
+            <item>
+                <nodeType>NodeShow</nodeType>
+                <id>8</id>
+                <name>human.show Morning report</name>
+                <maxVisits>3</maxVisits>
+                <dsl>human.show:Morning report</dsl>
+                <connections>
+                    <item>out=1|in=1|node=2</item>
+                </connections>
+                <nodePosition>X=295.0|Y=872.0</nodePosition>
+                <properties>
+                    <title>Morning report</title>
+                    <text>{{nightly}}</text>
+                    <image></image>
+                </properties>
+            </item>
+        </nodes>
+    </flow>
+</APACE>

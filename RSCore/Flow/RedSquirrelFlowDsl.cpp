@@ -686,6 +686,8 @@ namespace redsquirrel
 			Command("test.stats", "test_stats", R"({ "suite": "{{param}}" })", "", "stats", "stats", "Pass rate, flaky tests and timing (param: the suite)"),
 			Node("test.run", "NodeRunSuite", { { "suite", "{{param}}" }, { "output", "{{out}}" } }, "", "report", "testRun",
 				"Runs an approved integration suite (param: the suite)"),
+			Node("nightly.step", "NodeNightlyStep", { { "step", "{{param}}" }, { "output", "{{out}}" } }, "", "text", "nightly",
+				"Runs one step of the Nightly check (param: build, suites, static, scale or report)", "build"),
 			Node("apace.probe", "NodeProbe", { { "expect", "{{param}}" }, { "output", "{{out}}" } }, "", "text", "environment",
 				"Where APACE runs: simulation or test bench", "any"),
 			// A model (needs one connected; skipped in an offline dry run)

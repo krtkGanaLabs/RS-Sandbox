@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -174,6 +175,31 @@ namespace redsquirrel
 	// listed as off; after `cancel` is set the rest are skipped except the Morning report, which always runs. `previous` is the
 	// baseline report (the night before), or null. Blocks; run it on a background task. The report is built, not yet written.
 	NightlyReport RunNightly(const NightlyPlan& plan, const NightlyReport* previous, const std::atomic<bool>& cancel, const NightlyProgress& progress);
+
+	// The same run, one step at a time, for a flow whose nodes are the steps (the "Nightly check" preset). RunStep(0..3) runs Build, Run
+	// suites, Static analysis and Scale benchmark (the steps before it first, a step already run is not run again); Finish runs the
+	// Morning report, and everything not run yet is run first. After Finish the report is final: more calls return it.
+	class NightlyRunner
+	{
+	public:
+		NightlyRunner(NightlyPlan plan, const NightlyReport* previous, const std::atomic<bool>& cancel, NightlyProgress progress);
+		void RunStep(int index);
+		NightlyReport Finish();
+		bool Finished() const { return finished; }
+		const NightlyReport& Report() const { return report; }   // so far: the steps run until now
+
+	private:
+		NightlyPlan plan;
+		std::optional<NightlyReport> baseline;
+		const std::atomic<bool>& cancel;
+		NightlyProgress progress;
+		std::chrono::steady_clock::time_point start;
+		NightlyReport report;
+		int next = 0;
+		bool stepFailed = false;
+		bool stopped = false;
+		bool finished = false;
+	};
 
 	// The newest report that was not stopped: what the next report is compared with.
 	const NightlyReport* NightlyBaseline(const std::vector<NightlyReport>& newestFirst);

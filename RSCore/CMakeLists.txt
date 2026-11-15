@@ -198,6 +198,7 @@ add_library(RSCore STATIC
     Flow/RedSquirrelFlowSpec.cpp
     Flow/RedSquirrelFlowSpecTable.cpp
     Flow/Nodes/RedSquirrelGitFileDataNodes.cpp
+    Flow/Nodes/RedSquirrelNightlyNode.cpp
     Flow/Nodes/RedSquirrelCodePrNodes.cpp
     Flow/RedSquirrelFlowNode.cpp
     Flow/RedSquirrelFlowRegistry.cpp
@@ -378,6 +379,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelNightlyTests.cpp
         Tests/RedSquirrelNightlyRealTests.cpp
         Tests/RedSquirrelNightlyStaticTests.cpp
+        Tests/RedSquirrelNightlyNodeTests.cpp
         Tests/RedSquirrelBranchReplayTests.cpp
         Tests/RedSquirrelGitTests.cpp
         Tests/RedSquirrelGraphLayoutTests.cpp

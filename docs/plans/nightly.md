@@ -1,6 +1,6 @@
 # Nightly flows (Phase 2)
 
-Status: plan. The acceptance walk `tests/ui/nightly.rsui` is written first and frozen; code follows it.
+Status: the schedule, the report and the real run are built. The acceptance walk `tests/ui/nightly.rsui` (frozen) still runs on the stub suites; outside the demo world the same section runs the real check described under "The real run".
 
 ## What a person gets
 A person sets up one check that runs by itself every night inside RedSquirrel and finds the answer on Home in the morning: did it pass,
@@ -53,3 +53,36 @@ A suite that is not approved is listed as "waiting for approval" and does not ru
 
 ## Order of work
 1. Schedule model and clock (pure C++, tested). 2. Report builder. 3. Preset and stub suites. 4. Nightly section. 5. Home card. 6. Catch-up and Cancel.
+
+## The real run
+Run now, the timer and the flow preset start one and the same run (`RSCore/Nightly/RedSquirrelNightlyReal.*`). Every child program goes through one
+runner on the Background lane; Cancel kills the current child and its children, the rest is skipped and the Morning report says "Stopped by you".
+Logs are written to `nightly/<date>/logs/` and linked from the report; click-script pictures and reports to `nightly/<date>/ui/<script>/`.
+* **Build.** *Use the installed build* (default: the running exe's folder, the step reads "off") or *Run the build command* (setting
+  `nightly_build_command`, e.g. `cmake --build out/build/x64-release --config Release`, with a 2 h limit). A failed build ends the step as failed and the
+  suites as "skipped: build failed" (the old binaries are never tested as if they were new).
+* **Run suites** has three parts, each a row in the report with its own state, time and logs:
+  * *Unit tests:* `RSCoreTests`, `RedSquirrelTests`, `RedSquirrelGearRecorderTests` and `DreyTests`, whichever exist next to the build, each with
+    `--gtest_output=json:<file>`. Per-test pass/fail/skip comes from the JSON. A failed test is rerun once with `--gtest_filter=<names>`: passes
+    then is **flaky**, fails again is **failed**. A crash or a timeout is one failed test (`<exe>.crash`, `<exe>.timeout`), never a silent pass.
+  * *Click-through tests:* `tests/ui/suite.json`; the chosen tier (`nightly_tier`, default nightly = all) runs its scripts and those of the lower
+    tiers, in the queue's order. Each script is a child process `RedSquirrelApp --script <file> --shots <dir> --repo <fixture>` with the script's
+    `limit` as its time limit and its own empty app-data folder. `report.json` gives the counts; a freeze or an ImGui error fails the script;
+    changed or new golden pictures are listed under "Screenshots awaiting approval" (nothing is accepted by the night). A script with no report fails.
+    Fixtures use git bash exactly as the queue does (`tests/ui/fixtures/*.sh`, a fresh one per script): focus, replay/git, guidelines, world
+    (world and llama need `nightly_llama_folder`). A maker that cannot be prepared marks the script "skipped: maker <name> not available: <why>".
+  * *TestBench suites:* `rstest run` from the build folder with the bench config (`nightly_testbench_config`; its folder is the data folder) and
+    the suites in `nightly_testbench_suites` (empty: session Nightly). Without a bench config or `rstest` the part reads "skipped: TestBench not set up: ...".
+    A draft or changed suite is listed as waiting for approval. The check never starts APACE itself: only a suite's own approved `app_start` step,
+    through RS Guard and the bench file, can.
+* **Static analysis.** Tests > Static's built-in checks with the team rules on the files the branch changed against its base, findings kept for the changed lines
+  only (`logs/static.md`). An error finding fails the step. The external analysers (MSVC, clang-tidy, cppcheck) are not part of the night yet.
+* **Scale benchmark** (off by default; `nightly_steps` lists what is on). Generates the repository with `tests/scale/gen_scale_repo.py`, runs `RSScaleTests`
+  with `REDSQUIRREL_SCALE_REPO` set (it compares with `tests/scale/baseline.json`) and removes the repository. Skipped with the reason when Python or `RSScaleTests` is missing.
+* Settings (Nightly section, stored as `nightly_*`): tier, build mode and command, steps, repository (`nightly_repo`, default the open one),
+  TestBench config and suites, llama.cpp folder, git bash path.
+* **Report.** The per-suite table lists unit executables and each click script; "New since last night" compares with the previous real report (the demo has
+  its own folder); flaky, freezes, pictures awaiting approval and slow steps and suites (more than 20% and 40 ms) as before; skipped rows say why.
+* **Flow preset "Nightly check"** (Tests, `tests-nightly-check`): `nightly.step:build > suites > static > scale > report`, then Show. Each node is a step of the
+  same run (`NodeNightlyStep`); a failed step does not stop the chain and the report node, or any node that sees Cancel, writes the Morning report.
+  It shows in the Flows library and in the Home suggestions like any beta preset.

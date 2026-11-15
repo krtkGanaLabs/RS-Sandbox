@@ -17,6 +17,7 @@
 
 #include "GUI_RedSquirrelHomeScreen.h"
 #include "RedSquirrelNightly.h"
+#include "RedSquirrelNightlyNode.h"
 #include "RedSquirrelNightlyReal.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelTheme.h"
@@ -57,6 +58,17 @@ namespace redsquirrel
 		std::string RestartApp();
 
 	private:
+		// What the flow preset "Nightly check" shares with this window: one run at a time (busy), the repository the window has open,
+		// and the report a flow run kept. Held by the host the flow's nodes call, so it outlives any one frame.
+		struct FlowShared
+		{
+			std::mutex mutex;
+			std::string openRepository;
+			std::string started;
+			std::optional<NightlyReport> finished;
+			std::atomic<bool> busy{ false };
+		};
+		void InstallFlowHost();
 		struct Run
 		{
 			std::mutex mutex;
@@ -100,6 +112,7 @@ namespace redsquirrel
 		char timeText[8] = "02:30";
 		bool timeEdited = false;
 		std::function<std::string()> repositoryRoot;
+		std::shared_ptr<FlowShared> flowShared = std::make_shared<FlowShared>();
 		static constexpr int kTextSlots = 5;
 		char settingTexts[kTextSlots][512] = {};   // the text settings being edited: build command, bench config, bench suites, llama folder, git bash
 		bool settingEdited[kTextSlots] = {};

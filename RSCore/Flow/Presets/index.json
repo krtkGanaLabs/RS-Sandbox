@@ -962,6 +962,22 @@
    ]
   },
   {
+   "dsl": "nightly.step:build>nightly.step:suites>nightly.step:static>nightly.step:scale>nightly.step:report>human.show:\"Morning report\"",
+   "file": "tests/tests-nightly-check.xml",
+   "id": "tests-nightly-check",
+   "name": "Nightly check",
+   "needsModel": false,
+   "purpose": "Build or use the installed build, run the unit, click-through and TestBench suites, check the branch and write the Morning report",
+   "section": "Tests",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "tests",
+    "nightly",
+    "offline"
+   ]
+  },
+  {
    "dsl": "test.static:headers>human.show:\"Headers and includes\"",
    "file": "tests/tests-static-headers.xml",
    "id": "tests-static-headers",

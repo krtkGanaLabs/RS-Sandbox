@@ -50,6 +50,7 @@ namespace redsquirrel
 
 	GUI_RedSquirrelNightly::~GUI_RedSquirrelNightly()
 	{
+		ClearNightlyFlowHost();
 		if (running && task != 0)
 			TaskHub::Instance().Cancel(task);   // the job holds its own state, so it may finish after this object
 	}
@@ -64,32 +65,96 @@ namespace redsquirrel
 		return NightlyStore(DefaultDataFolder() / (demo ? "nightly-demo" : "nightly"));
 	}
 
+	namespace
+	{
+		// The Nightly settings as a configuration. Any thread (the flow preset reads it on its own); openRepository is the window's.
+		NightlyConfig ReadNightlyConfig(const std::string& started, const std::string& openRepository, const std::filesystem::path& storeRoot)
+		{
+			NightlyConfig config;
+			const auto setting = [](const char* key) { return RedSquirrelCapabilities::Setting(key); };
+			const std::string tier = setting("nightly_tier");
+			config.tier = NightlyTierRank(tier) >= 0 ? tier : std::string("nightly");
+			config.useInstalledBuild = setting("nightly_build_mode") != "command";
+			config.buildCommand = setting("nightly_build_command");
+			config.steps = ParseNightlySteps(setting("nightly_steps"));
+			const std::string repo = setting("nightly_repo");
+			config.repoRoot = !repo.empty() ? FromUtf8(repo) : FromUtf8(openRepository);
+			config.appExe = NightlyRunningExecutable();
+			config.buildFolder = config.appExe.parent_path();
+			if (!config.useInstalledBuild)
+				if (const std::filesystem::path built = BuildFolderOfCommand(SplitCommandLine(config.buildCommand), config.repoRoot); !built.empty())
+					config.buildFolder = built;
+			config.outFolder = NightlyStore(storeRoot).FolderFor(started);
+			config.workFolder = DefaultDataFolder() / "nightly-work";
+			const std::string bench = setting("nightly_testbench_config");
+			config.testBenchConfig = bench.empty() ? std::filesystem::path() : FromUtf8(bench);
+			config.testBenchSuites = SplitNightlyList(setting("nightly_testbench_suites"));
+			const std::string llama = setting("nightly_llama_folder");
+			config.llamaFolder = llama.empty() ? std::filesystem::path() : FromUtf8(llama);
+			const std::string bash = setting("nightly_git_bash");
+			config.gitBash = bash.empty() ? std::filesystem::path() : FromUtf8(bash);
+			return config;
+		}
+
+		NightlyPlan RealPlan(const NightlyConfig& config)
+		{
+			NightlyRealParts parts;
+			if (config.StepOn("static"))
+				parts.staticAnalysis = MakeNightlyStaticStep(config);
+			return BuildRealNightlyPlan(config, parts);
+		}
+	}
+
 	NightlyConfig GUI_RedSquirrelNightly::ReadConfig(const std::string& started) const
 	{
-		NightlyConfig config;
-		const auto setting = [](const char* key) { return RedSquirrelCapabilities::Setting(key); };
-		const std::string tier = setting("nightly_tier");
-		config.tier = NightlyTierRank(tier) >= 0 ? tier : std::string("nightly");
-		config.useInstalledBuild = setting("nightly_build_mode") != "command";
-		config.buildCommand = setting("nightly_build_command");
-		config.steps = ParseNightlySteps(setting("nightly_steps"));
-		const std::string repo = setting("nightly_repo");
-		config.repoRoot = !repo.empty() ? FromUtf8(repo) : repositoryRoot ? FromUtf8(repositoryRoot()) : std::filesystem::path();
-		config.appExe = NightlyRunningExecutable();
-		config.buildFolder = config.appExe.parent_path();
-		if (!config.useInstalledBuild)
-			if (const std::filesystem::path built = BuildFolderOfCommand(SplitCommandLine(config.buildCommand), config.repoRoot); !built.empty())
-				config.buildFolder = built;
-		config.outFolder = Store().FolderFor(started);
-		config.workFolder = DefaultDataFolder() / "nightly-work";
-		const std::string bench = setting("nightly_testbench_config");
-		config.testBenchConfig = bench.empty() ? std::filesystem::path() : FromUtf8(bench);
-		config.testBenchSuites = SplitNightlyList(setting("nightly_testbench_suites"));
-		const std::string llama = setting("nightly_llama_folder");
-		config.llamaFolder = llama.empty() ? std::filesystem::path() : FromUtf8(llama);
-		const std::string bash = setting("nightly_git_bash");
-		config.gitBash = bash.empty() ? std::filesystem::path() : FromUtf8(bash);
-		return config;
+		return ReadNightlyConfig(started, repositoryRoot ? repositoryRoot() : std::string(), Store().Root());
+	}
+
+	void GUI_RedSquirrelNightly::InstallFlowHost()
+	{
+		const std::shared_ptr<FlowShared> shared = flowShared;
+		const std::filesystem::path root = Store().Root();
+		NightlyFlowHost host;
+		host.begin = [shared]() -> std::string
+		{
+			if (shared->busy.exchange(true))
+				return "A nightly run is already on.";
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			shared->started = FormatNightlyTime(NightlyNow());
+			return {};
+		};
+		host.makePlan = [shared, root]
+		{
+			std::string started, repository;
+			{
+				std::lock_guard<std::mutex> lock(shared->mutex);
+				started = shared->started;
+				repository = shared->openRepository;
+			}
+			return RealPlan(ReadNightlyConfig(started, repository, root));
+		};
+		host.previous = [root]() -> std::optional<NightlyReport>
+		{
+			const std::vector<NightlyReport> kept = NightlyStore(root).Load();
+			const NightlyReport* baseline = NightlyBaseline(kept);
+			return baseline != nullptr ? std::optional<NightlyReport>(*baseline) : std::nullopt;
+		};
+		host.keep = [shared, root](NightlyReport& report)
+		{
+			{
+				std::lock_guard<std::mutex> lock(shared->mutex);
+				report.started = shared->started;
+			}
+			report.manual = true;
+			NightlyStore(root).Save(report);
+			{
+				std::lock_guard<std::mutex> lock(shared->mutex);
+				shared->finished = report;
+			}
+			shared->busy = false;
+		};
+		host.release = [shared] { shared->busy = false; };
+		SetNightlyFlowHost(std::move(host));
 	}
 
 	void GUI_RedSquirrelNightly::LoadSchedule()
@@ -125,6 +190,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNightly::Start()
 	{
+		InstallFlowHost();
 		LoadSchedule();
 		Refresh();
 		lastTick = Now();
@@ -164,13 +230,12 @@ namespace redsquirrel
 				return notice;
 			}
 			// The plan is made inside the task: finding the test programs walks the build folder.
-			makePlan = [config]
-			{
-				NightlyRealParts parts;
-				if (config.StepOn("static"))
-					parts.staticAnalysis = MakeNightlyStaticStep(config);
-				return BuildRealNightlyPlan(config, parts);
-			};
+			makePlan = [config] { return RealPlan(config); };
+		}
+		if (flowShared->busy.exchange(true))
+		{
+			notice = "A nightly run is already on.";
+			return notice;
 		}
 		const NightlyStore store = Store();
 		const std::optional<NightlyReport> baseline = NightlyBaseline(reports) != nullptr ? std::optional<NightlyReport>(*NightlyBaseline(reports)) : std::nullopt;
@@ -232,6 +297,31 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNightly::Collect()
 	{
+		// The flow preset "Nightly check" runs the same check from the Flows place; its report lands here.
+		NightlyFlowTick();
+		if (repositoryRoot)
+		{
+			const std::string open = repositoryRoot();
+			std::lock_guard<std::mutex> lock(flowShared->mutex);
+			flowShared->openRepository = open;
+		}
+		if (!running)
+		{
+			std::optional<NightlyReport> flowReport;
+			{
+				std::lock_guard<std::mutex> lock(flowShared->mutex);
+				flowReport.swap(flowShared->finished);
+			}
+			if (flowReport)
+			{
+				Refresh();
+				status = flowReport->overall == kNightlyPassed ? "Done" : flowReport->overall == kNightlyFailed ? "Failed" : kNightlyStopped;
+			}
+			else if (flowShared->busy.load() && NightlyFlowIsLive())
+				status = "Running";
+			else if (flowShared->busy.load() && !NightlyFlowIsLive() && status == "Running")
+				flowShared->busy = false;   // the flow ended without a report: do not hold the next run back
+		}
 		if (!running || !run)
 			return;
 		std::optional<NightlyReport> report;
@@ -247,11 +337,13 @@ namespace redsquirrel
 				return;
 			// The task ended without a report: stopped before it started, or an error.
 			running = false;
+			flowShared->busy = false;
 			status = info.state == TaskState::Cancelled ? "Stopped by you" : "Failed";
 			run.reset();
 			return;
 		}
 		running = false;
+		flowShared->busy = false;
 		run.reset();
 		Refresh();
 		status = report->overall == kNightlyPassed ? "Done" : report->overall == kNightlyFailed ? "Failed" : kNightlyStopped;

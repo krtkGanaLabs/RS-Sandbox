@@ -418,64 +418,82 @@ namespace redsquirrel
 		}
 	}
 
-	NightlyReport RunNightly(const NightlyPlan& plan, const NightlyReport* previous, const std::atomic<bool>& cancel, const NightlyProgress& progress)
+	namespace
 	{
-		const auto start = std::chrono::steady_clock::now();
-		NightlyReport report;
-		const struct { const char* id; const char* title; } titles[kStepCount] = { { "build", "Build" }, { "suites", "Run suites" },
+		const struct { const char* id; const char* title; } kStepTitles[kStepCount] = { { "build", "Build" }, { "suites", "Run suites" },
 			{ "static", "Static analysis" }, { "scale", "Scale benchmark" }, { "report", "Morning report" } };
-		bool stepFailed = false;
-		bool stopped = false;
-		for (int index = 0; index < kStepCount - 1; ++index)
+	}
+
+	NightlyRunner::NightlyRunner(NightlyPlan plan, const NightlyReport* previous, const std::atomic<bool>& cancel, NightlyProgress progress)
+		: plan(std::move(plan)), cancel(cancel), progress(std::move(progress)), start(std::chrono::steady_clock::now())
+	{
+		if (previous != nullptr)
+			baseline = *previous;
+	}
+
+	void NightlyRunner::RunStep(int index)
+	{
+		if (index < 0 || index >= kStepCount - 1 || index < next || finished)
+			return;
+		while (next < index)
+			RunStep(next);   // the steps before it, in order
+		++next;
+		NightlyStepReport step;
+		step.id = kStepTitles[index].id;
+		step.title = kStepTitles[index].title;
+		const NightlyStepRun* runner = index == 0 ? &plan.build : index == 2 ? &plan.staticAnalysis : index == 3 ? &plan.scale : nullptr;
+		const bool isOff = (index == 1) ? plan.suites.empty() : !(*runner);
+		if (isOff)
+			step.state = "off";
+		else if (cancel.load())
+			step.state = "skipped";
+		else
 		{
-			NightlyStepReport step;
-			step.id = titles[index].id;
-			step.title = titles[index].title;
-			const NightlyStepRun* runner = index == 0 ? &plan.build : index == 2 ? &plan.staticAnalysis : index == 3 ? &plan.scale : nullptr;
-			const bool isOff = (index == 1) ? plan.suites.empty() : !(*runner);
-			if (isOff)
-				step.state = "off";
-			else if (cancel.load())
-				step.state = "skipped";
+			if (progress)
+				progress(index + 1, kStepCount, step.title);
+			const auto stepStart = std::chrono::steady_clock::now();
+			bool ok = true;
+			bool skipped = false;
+			if (index == 1)
+			{
+				for (const NightlySuite& suite : plan.suites)
+				{
+					if (cancel.load())
+						break;
+					report.suites.push_back(RunSuite(suite, cancel, report.failed, report.flaky));
+				}
+				ok = report.failed.empty();
+				step.note = std::to_string(report.suites.size()) + " of " + std::to_string(plan.suites.size()) + " suites";
+				step.parts = PartsOf(report.suites, cancel.load());
+			}
 			else
 			{
-				if (progress)
-					progress(index + 1, kStepCount, step.title);
-				const auto stepStart = std::chrono::steady_clock::now();
-				bool ok = true;
-				bool skipped = false;
-				if (index == 1)
-				{
-					for (const NightlySuite& suite : plan.suites)
-					{
-						if (cancel.load())
-							break;
-						report.suites.push_back(RunSuite(suite, cancel, report.failed, report.flaky));
-					}
-					ok = report.failed.empty();
-					step.note = std::to_string(report.suites.size()) + " of " + std::to_string(plan.suites.size()) + " suites";
-					step.parts = PartsOf(report.suites, cancel.load());
-				}
-				else
-				{
-					const NightlyStepOutcome outcome = (*runner)(cancel);
-					ok = outcome.ok;
-					step.note = outcome.note;
-					step.log = outcome.log;
-					skipped = outcome.skipped;
-				}
-				step.seconds = SecondsSince(stepStart);
-				step.state = cancel.load() ? "stopped" : skipped ? "skipped" : ok ? "passed" : "failed";
+				const NightlyStepOutcome outcome = (*runner)(cancel);
+				ok = outcome.ok;
+				step.note = outcome.note;
+				step.log = outcome.log;
+				skipped = outcome.skipped;
 			}
-			stopped = stopped || (step.state == "stopped");
-			stepFailed = stepFailed || (step.state == "failed");
-			report.steps.push_back(step);
+			step.seconds = SecondsSince(stepStart);
+			step.state = cancel.load() ? "stopped" : skipped ? "skipped" : ok ? "passed" : "failed";
 		}
+		stopped = stopped || (step.state == "stopped");
+		stepFailed = stepFailed || (step.state == "failed");
+		report.steps.push_back(step);
+	}
+
+	NightlyReport NightlyRunner::Finish()
+	{
+		if (finished)
+			return report;
+		while (next < kStepCount - 1)
+			RunStep(next);
 		stopped = stopped || cancel.load();
+		const NightlyReport* previous = baseline ? &*baseline : nullptr;
 
 		// The Morning report always runs, also after a failed or stopped step.
 		if (progress)
-			progress(kStepCount, kStepCount, titles[kStepCount - 1].title);
+			progress(kStepCount, kStepCount, kStepTitles[kStepCount - 1].title);
 		const auto reportStart = std::chrono::steady_clock::now();
 		for (const NightlyTestRef& test : report.failed)
 			if (previous == nullptr || !Contains(previous->failed, test))
@@ -486,24 +504,41 @@ namespace redsquirrel
 			report.screenshots = plan.screenshots();
 		if (previous != nullptr)
 		{
+			const auto compare = [&](const NightlyStepReport& step, const std::vector<NightlyStepReport>& before, const std::string& prefix)
+			{
+				for (const NightlyStepReport& old : before)
+					if (old.id == step.id && step.state == "passed" && NightlyIsSlower(step.seconds, old.seconds))
+						report.slowSteps.push_back({ prefix + step.title, step.seconds, old.seconds });
+			};
 			for (const NightlyStepReport& step : report.steps)
-				for (const NightlyStepReport& before : previous->steps)
-					if (before.id == step.id && step.state == "passed" && NightlyIsSlower(step.seconds, before.seconds))
-						report.slowSteps.push_back({ step.title, step.seconds, before.seconds });
+			{
+				compare(step, previous->steps, "");
+				for (const NightlyStepReport& old : previous->steps)
+					if (old.id == step.id)
+						for (const NightlyStepReport& part : step.parts)
+							compare(part, old.parts, "");
+			}
 			for (const NightlySuiteReport& suite : report.suites)
 				for (const NightlySuiteReport& before : previous->suites)
-					if (before.name == suite.name && !suite.waiting && NightlyIsSlower(suite.seconds, before.seconds))
+					if (before.name == suite.name && !suite.waiting && suite.skipReason.empty() && NightlyIsSlower(suite.seconds, before.seconds))
 						report.slowSteps.push_back({ "Suite " + suite.name, suite.seconds, before.seconds });
 		}
 		NightlyStepReport last;
-		last.id = titles[kStepCount - 1].id;
-		last.title = titles[kStepCount - 1].title;
+		last.id = kStepTitles[kStepCount - 1].id;
+		last.title = kStepTitles[kStepCount - 1].title;
 		last.state = "passed";
 		last.seconds = SecondsSince(reportStart);
 		report.steps.push_back(last);
 		report.overall = stopped ? kNightlyStopped : (stepFailed || !report.failed.empty()) ? kNightlyFailed : kNightlyPassed;
 		report.seconds = SecondsSince(start);
+		finished = true;
 		return report;
+	}
+
+	NightlyReport RunNightly(const NightlyPlan& plan, const NightlyReport* previous, const std::atomic<bool>& cancel, const NightlyProgress& progress)
+	{
+		NightlyRunner runner(plan, previous, cancel, progress);
+		return runner.Finish();
 	}
 
 	// ---- Files ---------------------------------------------------------------------------------------------------------

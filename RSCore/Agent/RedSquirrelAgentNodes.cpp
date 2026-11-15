@@ -14,6 +14,7 @@
 
 #include "RedSquirrelCodePrNodes.h"
 #include "RedSquirrelGitFileDataNodes.h"
+#include "RedSquirrelNightlyNode.h"
 #include <deque>
 
 namespace redsquirrel
@@ -305,6 +306,7 @@ namespace redsquirrel
 		// The node families on the spec system (Git, Files, Data, Code, PR).
 		RegisterGitFileDataNodes(registry);
 		RegisterCodePrNodes(registry);
+		RegisterNightlyNodes(registry);
 		registry.Register<NodeAgent>("Agent/Agent");
 		registry.Register<NodeTool>("Agent/Tool");
 		registry.Register<NodeSubflow>("Flow/Subflow");
