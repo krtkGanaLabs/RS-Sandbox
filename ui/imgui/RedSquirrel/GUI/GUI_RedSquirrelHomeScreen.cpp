@@ -595,9 +595,10 @@ namespace redsquirrel
 		ImGui::PopStyleColor();
 	}
 
-	// The parts by layer, top layer first and the base last: one labelled row of chips per layer (a layer uses the ones below it).
-	// Folded, a few layers show with two lines of chips each and "+N more" for the rest; "Show all" opens everything.
-	// The details are in the tooltips. A click on a chip opens the part.
+	// The parts by layer as stacked bands, the top layer first and the base last, with a small arrow between them (a layer uses the ones below it).
+	// Each band has its own accent tint, the layer name and part count on the left and the biggest parts as pills; a "+N" pill opens the rest.
+	// Folded, the pills stay on one line and a few layers show ("+k layers" stands for the middle ones); "Show all" lists every part wrapped.
+	// The details are in the tooltips. A click on a pill opens the part.
 	void GUI_RedSquirrelHomeScreen::DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
 	{
 		if (BeginSectionCard(theme, "##homeConnectCard", "How the parts connect", {}, icons::Parts))
@@ -610,7 +611,7 @@ namespace redsquirrel
 			{
 				const std::vector<AtlasLayer>& layers = data.overview->layers;
 				constexpr std::size_t FoldedLayers = 4;
-				constexpr int FoldedLines = 2;
+				constexpr std::size_t FoldedPills = 3;
 				const Metrics& metrics = theme.metrics;
 				ImGuiStorage* storage = ImGui::GetStateStorage();
 				const ImGuiID expandedId = ImGui::GetID("##homeConnectExpanded");
@@ -618,122 +619,257 @@ namespace redsquirrel
 				std::size_t totalParts = 0;
 				for (const AtlasLayer& layer : layers)
 					totalParts += layer.modules.size();
-				// Folded: the top layers and the base; the layers between are behind "Show all".
-				std::vector<std::size_t> shown;
-				for (std::size_t row = 0; row < layers.size(); ++row)
-					if (expanded || layers.size() <= FoldedLayers || row + 1 < FoldedLayers || row + 1 == layers.size())
-						shown.push_back(row);
+				// Folded: the top layers and the base; the layers between become one "+k layers" band.
+				const bool collapseMiddle = (!expanded && layers.size() > FoldedLayers);
+				const std::size_t keepTop = 2;
 				const auto layerName = [&](std::size_t row)
 				{
 					if (!layers[row].label.empty())
 						return layers[row].label;
 					if (row == 0 && layers.size() > 1)
-						return std::string("Top layer");
+						return std::string("Programs");
 					if (row + 1 == layers.size() && layers.size() > 1)
 						return std::string("Base");
 					return "Layer " + std::to_string(row + 1);
 				};
-				const float chipPad = metrics.Scaled(20.0f);
-				const float gap = metrics.Space(1);
-				const auto chipWidth = [&](const std::string& text) { return (ImGui::CalcTextSize(text.c_str()).x + chipPad); };
-				bool anyHidden = false;
-				ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(metrics.Space(2), metrics.Space(1)));
-				if (ImGui::BeginTable("##homeLayers", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings))
+				// Warm at the top to cool at the base.
+				const Token palette[] = { Token::Accent, Token::Warning, Token::Success, Token::Info, Token::SynType };
+				const auto layerColor = [&](std::size_t row)
 				{
-					ImGui::TableSetupColumn("##layer", ImGuiTableColumnFlags_WidthFixed, metrics.Scaled(84.0f));
-					ImGui::TableSetupColumn("##parts", ImGuiTableColumnFlags_WidthStretch);
-					for (const std::size_t row : shown)
+					const std::size_t slot = (layers.size() <= 1) ? 0 : (row * 4 + (layers.size() - 1) / 2) / (layers.size() - 1);
+					return theme.Get(palette[(std::min)(slot, static_cast<std::size_t>(4))]);
+				};
+				const auto fileCount = [&](const std::string& module)
+				{
+					const auto tile = std::find_if(data.overview->moduleMap.begin(), data.overview->moduleMap.end(),
+						[&](const AtlasModuleTile& candidate) { return (candidate.module == module); });
+					return (tile == data.overview->moduleMap.end() ? -1 : tile->files);
+				};
+
+				ImDrawList* draw = ImGui::GetWindowDrawList();
+				ImFont* font = ImGui::GetFont();
+				const float smallSize = metrics.Scaled(metrics.fontSmall);
+				const float lineHeight = ImGui::GetTextLineHeight();
+				const float width = ImGui::GetContentRegionAvail().x;
+				const float pad = metrics.Space(2);
+				const float gap = metrics.Space(2);          // between bands
+				const float pillGap = metrics.Space(1) + metrics.Scaled(2.0f);   // 6 px
+				const float pillHeight = lineHeight + metrics.Scaled(6.0f);
+				const float pillPad = metrics.Space(2);
+				const float edge = metrics.Scaled(4.0f);
+				const float connector = metrics.Space(3);
+				const float nameWidth = (std::min)(metrics.Scaled(96.0f), (std::max)(metrics.Scaled(56.0f), std::floor(width * 0.2f)));
+				const float nameBlock = lineHeight + smallSize + metrics.Scaled(2.0f);
+				const float bandMinHeight = nameBlock + pad * 2.0f;
+				const Rgba surface = theme.Get(Token::Surface1);
+				const Rgba muted = theme.Get(Token::TextMuted);
+				const Rgba textColor = theme.Get(Token::Text);
+
+				struct Pill { std::string module; int files; float width; };
+				const auto arrowDown = [&](float centreX, float top)
+				{
+					const ImU32 color = ToU32(muted);
+					const float half = metrics.Scaled(4.0f);
+					const float bottom = top + connector - metrics.Scaled(2.0f);
+					draw->AddLine(ImVec2(centreX, top + metrics.Scaled(1.0f)), ImVec2(centreX, bottom), color, 1.5f);
+					draw->AddLine(ImVec2(centreX - half, bottom - half), ImVec2(centreX, bottom), color, 1.5f);
+					draw->AddLine(ImVec2(centreX + half, bottom - half), ImVec2(centreX, bottom), color, 1.5f);
+				};
+				const auto bandBackground = [&](ImVec2 min, ImVec2 max, const Rgba& accent)
+				{
+					const float radius = metrics.radiusButton * metrics.scale;
+					draw->AddRectFilled(min, max, ToU32(Mix(surface, accent, 0.10f)), radius);
+					draw->AddRectFilled(min, ImVec2(min.x + edge, max.y), ToU32(accent), radius, ImDrawFlags_RoundCornersLeft);
+				};
+				const auto toggleExpanded = [&]() { storage->SetBool(expandedId, !expanded); };
+
+				std::size_t row = 0;
+				bool drewBand = false;
+				bool anyHidden = false;
+				while (row < layers.size())
+				{
+					const bool middle = (collapseMiddle && row == keepTop);
+					if (drewBand)
 					{
-						ImGui::PushID(static_cast<int>(row));
-						ImGui::TableNextRow();
-						ImGui::TableSetColumnIndex(0);
-						ImGui::AlignTextToFramePadding();
-						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
-						ImGui::TextUnformatted(layerName(row).c_str());
-						ImGui::PopStyleColor();
+						const ImVec2 at = ImGui::GetCursorScreenPos();
+						arrowDown(at.x + width * 0.5f, at.y);
+						ImGui::Dummy(ImVec2(width, connector));
+					}
+					drewBand = true;
+					ImGui::PushID(static_cast<int>(row));
+					const ImVec2 min = ImGui::GetCursorScreenPos();
+					if (middle)
+					{
+						const std::size_t skipped = layers.size() - keepTop - 1;
+						const ImVec2 max(min.x + width, min.y + lineHeight + pad * 2.0f);
+						draw->AddRectFilled(min, max, ToU32(Mix(surface, muted, 0.08f)), metrics.radiusButton * metrics.scale);
+						const std::string text = "+" + std::to_string(skipped) + (skipped == 1 ? " layer" : " layers");
+						const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+						DrawLoggedText(draw, ImVec2(min.x + (width - size.x) * 0.5f, min.y + pad), ToU32(muted), text.c_str());
+						if (ImGui::InvisibleButton("##homeLayerSkipped", ImVec2(width, max.y - min.y)))
+							toggleExpanded();
 						if (ImGui::IsItemHovered())
-							ImGui::SetTooltip("%zu parts. A layer uses the layers below it.", layers[row].modules.size());
-						ImGui::TableSetColumnIndex(1);
-						const std::vector<std::string>& modules = layers[row].modules;
-						const float available = ImGui::GetContentRegionAvail().x;
-						const int maxLines = expanded ? 1000 : FoldedLines;
-						const float moreWidth = chipWidth("+" + std::to_string(modules.size()) + " more");
-						int line = 1;
-						float used = 0.0f;
-						std::size_t hidden = 0;
-						for (std::size_t index = 0; index < modules.size(); ++index)
+							ImGui::SetTooltip("%zu layers between. Show all opens every layer.", skipped);
+						ImGui::PopID();
+						row = layers.size() - 1;
+						continue;
+					}
+
+					const Rgba accent = layerColor(row);
+					const std::vector<std::string>& modules = layers[row].modules;
+					std::vector<Pill> pills;
+					for (const std::string& module : modules)
+					{
+						const int files = fileCount(module);
+						const std::string count = (files >= 0 ? std::to_string(files) : std::string());
+						const float nameRoom = metrics.Scaled(200.0f);
+						pills.push_back({ module, files, pillPad * 2.0f + lineHeight + metrics.Space(1)
+							+ (std::min)(ImGui::CalcTextSize(module.c_str()).x, nameRoom)
+							+ (count.empty() ? 0.0f : metrics.Space(1) + ImGui::CalcTextSize(count.c_str()).x) });
+					}
+					std::stable_sort(pills.begin(), pills.end(), [](const Pill& left, const Pill& right) { return (left.files > right.files); });
+					const float pillsLeft = min.x + edge + pad + nameWidth + pad;
+					const float pillsRight = min.x + width - pad;
+					const float pillsRoom = (std::max)(0.0f, pillsRight - pillsLeft);
+					const auto moreWidth = [&](std::size_t hidden) { return (pillPad * 2.0f + ImGui::CalcTextSize(("+" + std::to_string(hidden)).c_str()).x); };
+
+					// Which pills go where: folded, one line (up to three, fewer when they do not fit, then "+N"); open, every pill wrapped.
+					std::size_t shownCount = pills.size();
+					std::vector<std::size_t> lineStarts{ 0 };
+					if (!expanded)
+					{
+						shownCount = (std::min)(FoldedPills, pills.size());
+						while (shownCount > 0)
 						{
-							const std::string& module = modules[index];
-							const float width = chipWidth(module);
-							const std::size_t after = modules.size() - index - 1;
-							const float needed = used + (used > 0.0f ? gap : 0.0f) + width;
-							bool wrap = (used > 0.0f && needed > available);
-							int atLine = line + (wrap ? 1 : 0);
-							// On the last folded line the "+N more" chip needs its room too.
-							const bool crowded = (!expanded && atLine == maxLines && after > 0
-								&& (wrap ? width : needed) + gap + moreWidth > available);
-							if (atLine > maxLines || crowded)
-							{
-								hidden = modules.size() - index;
+							float needed = 0.0f;
+							for (std::size_t index = 0; index < shownCount; ++index)
+								needed += pills[index].width + (index > 0 ? pillGap : 0.0f);
+							if (shownCount < pills.size())
+								needed += pillGap + moreWidth(pills.size() - shownCount);
+							if (needed <= pillsRoom)
 								break;
-							}
-							if (wrap)
+							--shownCount;
+						}
+					}
+					else
+					{
+						float used = 0.0f;
+						for (std::size_t index = 0; index < pills.size(); ++index)
+						{
+							if (used > 0.0f && used + pillGap + pills[index].width > pillsRoom)
 							{
-								line = atLine;
+								lineStarts.push_back(index);
 								used = 0.0f;
 							}
-							else if (used > 0.0f)
-							{
-								ImGui::SameLine(0.0f, gap);
-							}
-							if (ChipButton(theme, (module + "##homeLayer" + std::to_string(row) + "_" + std::to_string(index)).c_str(), width) && actions.openKey)
-								actions.openKey("module:" + module);
-							used = (used > 0.0f ? used + gap : 0.0f) + width;
+							used += (used > 0.0f ? pillGap : 0.0f) + pills[index].width;
+						}
+					}
+					const std::size_t lines = lineStarts.size();
+					const float pillsHeight = static_cast<float>(lines) * pillHeight + static_cast<float>(lines - 1) * pillGap;
+					const float height = (std::max)(bandMinHeight, pillsHeight + pad * 2.0f);
+					const ImVec2 max(min.x + width, min.y + height);
+					bandBackground(min, max, accent);
+
+					// The layer name and the part count in the left column, centred when the band is only one line tall.
+					const float nameTop = min.y + (height - nameBlock) * 0.5f;
+					DrawFittedText(draw, ImVec2(min.x + edge + pad, nameTop), ImVec2(min.x + edge + pad + nameWidth, nameTop + lineHeight), layerName(row), ToU32(accent), FittedStyle{ .bold = true });
+					const std::string countText = std::to_string(modules.size()) + (modules.size() == 1 ? " part" : " parts");
+					DrawFittedText(draw, ImVec2(min.x + edge + pad, nameTop + lineHeight + metrics.Scaled(2.0f)), ImVec2(min.x + edge + pad + nameWidth, nameTop + nameBlock), countText, ToU32(muted),
+						FittedStyle{ .size = smallSize });
+					ImGui::SetCursorScreenPos(min);
+					ImGui::InvisibleButton("##homeLayerBand", ImVec2(nameWidth + edge + pad, height));
+					if (ImGui::IsItemHovered())
+					{
+						const char* uses = (layers.size() < 2) ? "" : (row == 0) ? " It uses the layers below." : (row + 1 == layers.size()) ? " The layers above use it." : " It uses the layers below and the layers above use it.";
+						ImGui::SetTooltip("%zu parts.%s", modules.size(), uses);
+					}
+
+					const float firstTop = min.y + (height - pillsHeight) * 0.5f;
+					const auto drawPill = [&](ImVec2 at, float pillWidth, const char* id, const std::string& icon, const std::string& label, const std::string& count, bool dim) -> bool
+					{
+						ImGui::SetCursorScreenPos(at);
+						const bool clicked = ImGui::InvisibleButton(id, ImVec2(pillWidth, pillHeight));
+						const bool hovered = ImGui::IsItemHovered();
+						const ImVec2 to(at.x + pillWidth, at.y + pillHeight);
+						draw->AddRectFilled(at, to, ToU32(Mix(surface, accent, hovered ? 0.36f : 0.22f)), pillHeight * 0.5f);
+						const float textY = at.y + (pillHeight - lineHeight) * 0.5f;
+						float left = at.x + pillPad;
+						if (!icon.empty())
+						{
+							DrawLoggedText(draw, ImVec2(left, textY), ToU32(accent), icon.c_str());
+							left += lineHeight + metrics.Space(1);
+						}
+						const float countWidth = count.empty() ? 0.0f : ImGui::CalcTextSize(count.c_str()).x + metrics.Space(1);
+						const std::string shown = FitToWidth(label, (std::max)(0.0f, at.x + pillWidth - pillPad - left - countWidth));
+						DrawLoggedText(draw, ImVec2(left, textY), ToU32(dim ? muted : textColor), shown.c_str());
+						if (!count.empty())
+							DrawLoggedText(draw, ImVec2(at.x + pillWidth - pillPad - countWidth + metrics.Space(1), textY), ToU32(muted), count.c_str());
+						return clicked;
+					};
+
+					for (std::size_t line = 0; line < lines; ++line)
+					{
+						const std::size_t begin = lineStarts[line];
+						const std::size_t end = (line + 1 < lines) ? lineStarts[line + 1] : shownCount;
+						float left = pillsLeft;
+						const float top = firstTop + static_cast<float>(line) * (pillHeight + pillGap);
+						for (std::size_t index = begin; index < end; ++index)
+						{
+							const Pill& pill = pills[index];
+							const std::string id = "##homeLayer" + std::to_string(row) + "_" + std::to_string(index);
+							const std::string count = (pill.files >= 0 ? std::to_string(pill.files) : std::string());
+							if (drawPill(ImVec2(left, top), pill.width, id.c_str(), ICON_FA_FOLDER, pill.module, count, false) && actions.openKey)
+								actions.openKey("module:" + pill.module);
 							if (ImGui::IsItemHovered())
 							{
 								const auto tile = std::find_if(data.overview->moduleMap.begin(), data.overview->moduleMap.end(),
-									[&](const AtlasModuleTile& candidate) { return (candidate.module == module); });
+									[&](const AtlasModuleTile& candidate) { return (candidate.module == pill.module); });
 								if (tile != data.overview->moduleMap.end())
-									ImGui::SetTooltip("%s: %d files, %d classes, %d recent changes", module.c_str(), tile->files, tile->classes, tile->changes);
+									ImGui::SetTooltip("%s\n%d files, %d classes, %d recent changes\n%s", pill.module.c_str(), tile->files, tile->classes, tile->changes,
+										(layers.size() < 2) ? "" : (row == 0) ? "Uses the layers below." : (row + 1 == layers.size()) ? "Used by the layers above." : "Uses the layers below; used by the layers above.");
 								else
-									ImGui::SetTooltip("%s", module.c_str());
+									ImGui::SetTooltip("%s", pill.module.c_str());
 							}
+							left += pill.width + pillGap;
 						}
-						if (hidden > 0)
-						{
-							anyHidden = true;
-							ImGui::SameLine(0.0f, gap);
-							const std::string more = "+" + std::to_string(hidden) + " more";
-							if (ChipButton(theme, (more + "##homeLayerMore" + std::to_string(row)).c_str(), chipWidth(more)))
-								storage->SetBool(expandedId, true);
-							if (ImGui::IsItemHovered())
-								ImGui::SetTooltip("%zu more parts in this layer. Show all opens every layer.", hidden);
-						}
-						ImGui::PopID();
 					}
-					ImGui::EndTable();
+					if (!expanded && shownCount < pills.size())
+					{
+						const std::size_t hidden = pills.size() - shownCount;
+						anyHidden = true;
+						float left = pillsLeft;
+						for (std::size_t index = 0; index < shownCount; ++index)
+							left += pills[index].width + pillGap;
+						const std::string more = "+" + std::to_string(hidden);
+						if (drawPill(ImVec2(left, firstTop), moreWidth(hidden), "##homeLayerMore", std::string(), more, std::string(), true))
+							storage->SetBool(expandedId, true);
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%zu more parts in this layer. Show all opens every layer.", hidden);
+					}
+					ImGui::SetCursorScreenPos(ImVec2(min.x, max.y));
+					ImGui::Dummy(ImVec2(width, 0.0f));
+					ImGui::PopID();
+					++row;
 				}
-				ImGui::PopStyleVar();
+
+				ImGui::Dummy(ImVec2(width, metrics.Space(1)));
+				const float chipPad = metrics.Scaled(20.0f);
 				const bool canFold = (expanded || anyHidden || layers.size() > FoldedLayers);
-				if (canFold || actions.openAtlas)
+				bool sameLine = false;
+				if (canFold)
 				{
-					bool sameLine = false;
-					if (canFold)
-					{
-						const std::string toggle = expanded ? std::string("Show less") : "Show all (" + std::to_string(totalParts) + ")";
-						if (ChipButton(theme, (toggle + "##homeConnectToggle").c_str(), chipWidth(toggle)))
-							storage->SetBool(expandedId, !expanded);
-						sameLine = true;
-					}
-					if (actions.openAtlas)
-					{
-						if (sameLine)
-							ImGui::SameLine(0.0f, metrics.Space(2));
-						if (ChipButton(theme, ICON_FA_DIAGRAM_PROJECT "  See in Atlas##homeConnectAtlas"))
-							actions.openAtlas();
-					}
+					const std::string toggle = expanded ? std::string("Show less") : "Show all (" + std::to_string(totalParts) + ")";
+					if (ChipButton(theme, (toggle + "##homeConnectToggle").c_str(), ImGui::CalcTextSize(toggle.c_str()).x + chipPad))
+						toggleExpanded();
+					sameLine = true;
 				}
-				TextDisabledWrapped("Top layer first; each layer uses the ones below it. Hover for details, click a part to open it.");
+				if (actions.openAtlas)
+				{
+					if (sameLine)
+						ImGui::SameLine(0.0f, metrics.Space(2));
+					if (ChipButton(theme, ICON_FA_DIAGRAM_PROJECT "  See in Atlas##homeConnectAtlas"))
+						actions.openAtlas();
+				}
 			}
 		}
 		EndSectionCard();
