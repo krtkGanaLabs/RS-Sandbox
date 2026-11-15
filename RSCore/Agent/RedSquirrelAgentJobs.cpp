@@ -155,8 +155,15 @@ namespace redsquirrel
 
 	Json AgentJobEntryToJson(const AgentJobEntry& entry)
 	{
-		return { { "n", entry.n }, { "time", entry.time }, { "step", entry.step }, { "tool", entry.tool }, { "inputs", entry.inputs }, { "result", entry.result },
+		Json json = { { "n", entry.n }, { "time", entry.time }, { "step", entry.step }, { "tool", entry.tool }, { "inputs", entry.inputs }, { "result", entry.result },
 			{ "model", entry.model }, { "tokens", entry.tokens }, { "duration_ms", entry.durationMs }, { "state", entry.state } };
+		if (entry.IsToolCall())
+		{
+			json["class"] = entry.cls;
+			json["outcome"] = entry.outcome;
+			json["reason"] = entry.reason;
+		}
+		return json;
 	}
 
 	AgentJobEntry AgentJobEntryFromJson(const Json& json)
@@ -175,6 +182,9 @@ namespace redsquirrel
 		entry.tokens = json.value("tokens", 0);
 		entry.durationMs = json.value("duration_ms", 0LL);
 		entry.state = text("state").empty() ? "done" : text("state");
+		entry.cls = text("class");
+		entry.outcome = text("outcome");
+		entry.reason = text("reason");
 		return entry;
 	}
 

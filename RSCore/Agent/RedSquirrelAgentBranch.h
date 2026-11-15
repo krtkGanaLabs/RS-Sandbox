@@ -135,6 +135,11 @@ namespace redsquirrel
 	// Writes the files inside the worktree (each path checked with InsideRoot), stages them and makes one commit there, with the
 	// trailer "Agent-Job: <slug>-<id>". Adds the card to the record.
 	AgentOutcome AgentMakeCommit(AgentJobRecord& record, const AgentCommitSpec& spec);
+	// Phase 3 step 3: the same commit for files a tool already wrote inside the worktree (file.write, file.patch): stages exactly these
+	// paths (each checked with InsideRoot again, never .git) and commits. spec.files is not used.
+	AgentOutcome AgentCommitWritten(AgentJobRecord& record, const AgentCommitSpec& spec, const std::vector<std::string>& paths);
+	// The shared tail: git add, git commit with the trailer, the card. Public only because both entry points above call it.
+	AgentOutcome CommitStaged(AgentJobRecord& record, const AgentCommitSpec& spec, const std::vector<std::string>& staged);
 
 	struct AgentBranchFacts
 	{

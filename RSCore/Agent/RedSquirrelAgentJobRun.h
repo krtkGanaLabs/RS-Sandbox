@@ -8,6 +8,7 @@
 // short call and thread-safe. Plan: docs/plans/agentjobs.md.
 
 #include <atomic>
+#include <condition_variable>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -41,6 +42,9 @@ namespace redsquirrel
 		int failTimes = 0;
 		int stepMillis = 100;        // about how long each step takes
 		std::string model = "stub";
+		// Phase 3 step 3: a tools job. Each planned step's doStep makes the step's tool calls (a Review job too); the tool calls are journal rows of
+		// their own (AddToolEntry), the step row says "step", and the tool time is inside the Running time.
+		bool toolsJob = false;
 	};
 
 	// Review: 3 planned steps with the tools packet_get, rule_check, symbol_find, then findings_collect; 2 findings. Deterministic.
@@ -84,6 +88,24 @@ namespace redsquirrel
 		// The app restarts: this object never writes again (the files are rewritten by AgentJobsMarkStopped).
 		void Abort();
 
+		// ---- tools (Phase 3 step 3) ----
+		// One tool call as a journal row with class, outcome and reason; saved at once. Called from doStep's thread.
+		void AddToolEntry(const std::string& step, const std::string& tool, const std::string& cls, const std::string& outcome, const std::string& reason,
+			const std::string& inputs, const std::string& result, long long durationMs);
+		// The Confirm card of an approve tool. AwaitApproval blocks the calling (Background lane) thread until AnswerApproval, Stop or Abort; the job reads
+		// "Waiting for you" meanwhile and the wait is not part of its minutes. True: the person agreed.
+		struct Approval
+		{
+			bool active = false;
+			std::string tool;
+			std::string question;   // "Post comment to Azure DevOps?"
+			std::string accept;     // "Post comment"
+		};
+		bool AwaitApproval(const std::string& tool, const std::string& question, const std::string& accept);
+		void AnswerApproval(bool accepted);
+		Approval Approving() const;
+		bool StopRequested() const { return stopRequested.load() || aborted.load(); }
+
 		AgentJobMeta Meta() const;   // the minutes are live while the job works
 		std::vector<AgentJobEntry> Journal() const;
 		std::vector<AgentJobFinding> Findings() const;
@@ -124,6 +146,10 @@ namespace redsquirrel
 		AgentLoopState loopState;
 		std::unique_ptr<AgentLoopModel> model;
 		std::unique_ptr<AgentLoop> loop;
+		std::condition_variable approvalChanged;
+		Approval approving;
+		int approvalAnswer = 0;       // 0 none yet, 1 agreed, 2 declined
+		bool waitingApproval = false;
 		std::atomic<bool> stopRequested{ false };
 		std::atomic<bool> aborted{ false };
 		const std::atomic<bool>* hubCancel = nullptr;

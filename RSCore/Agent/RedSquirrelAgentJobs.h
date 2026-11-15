@@ -69,6 +69,11 @@ namespace redsquirrel
 		int tokens = 0;
 		long long durationMs = 0;
 		std::string state = "done";   // done, retried, escalated
+		// A tool call (Phase 3 step 3): its class, whether it was allowed, and the denial sentence. Empty for a plain step row.
+		std::string cls;          // read, change, approve
+		std::string outcome;      // allowed, refused, declined
+		std::string reason;
+		bool IsToolCall() const { return !cls.empty(); }
 	};
 
 	// A Review job's finding (the result file; the job record points at it).

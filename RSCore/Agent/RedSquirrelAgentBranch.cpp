@@ -407,6 +407,40 @@ namespace redsquirrel
 			out.close();
 			staged.push_back(relative);
 		}
+		return CommitStaged(record, spec, staged);
+	}
+
+	AgentOutcome AgentCommitWritten(AgentJobRecord& record, const AgentCommitSpec& spec, const std::vector<std::string>& paths)
+	{
+		if (record.worktree.empty() || record.worktreeRemoved)
+			return Fail("There is no agent worktree to commit in.");
+		if (paths.empty())
+			return Fail("Nothing was changed, so there is nothing to commit.");
+		const std::filesystem::path worktree = FromUtf8(record.worktree);
+		std::vector<std::string> staged = { "add", "--" };
+		for (const std::string& relative : paths)
+		{
+			// Written by a tool that already checked it; checked again here, because this is the one place that stages.
+			const std::optional<std::filesystem::path> target = InsideRoot(worktree, relative);
+			if (!target)
+				return Fail("The path " + relative + " leaves the agent worktree, so nothing was committed.");
+			for (const std::filesystem::path& part : FromUtf8(relative))
+			{
+				std::string name = ToUtf8(part);
+				std::transform(name.begin(), name.end(), name.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+				if (name == ".git")
+					return Fail("The path " + relative + " is not allowed in an agent commit.");
+			}
+			staged.push_back(relative);
+		}
+		return CommitStaged(record, spec, staged);
+	}
+
+	AgentOutcome CommitStaged(AgentJobRecord& record, const AgentCommitSpec& spec, const std::vector<std::string>& staged)
+	{
+		if (spec.subject.empty() || spec.subject.find('\n') != std::string::npos)
+			return Fail("A commit needs a one-line subject.");
+		const std::filesystem::path worktree = FromUtf8(record.worktree);
 		const AgentGitRun add = AgentGit(worktree, staged);
 		if (!add.ok)
 			return Fail("git add failed: " + add.Text());

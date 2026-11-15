@@ -138,7 +138,7 @@ namespace redsquirrel
 
 	void AgentJobRun::UpdateTime()
 	{
-		const double seconds = accumulated + (advancing ? (std::max)(Now() - segmentStart, 0.0) : 0.0);
+		const double seconds = accumulated + (advancing && !waitingApproval ? (std::max)(Now() - segmentStart, 0.0) : 0.0);
 		meta.budget.minutesUsed = seconds / 60.0;
 	}
 
@@ -255,7 +255,7 @@ namespace redsquirrel
 			entry.time = attemptTime.empty() ? NowUtc() : attemptTime;
 			entry.step = (index < current.steps.size() ? current.steps[index] : planned.title);
 			const bool passed = (attempt.state == AgentStepState::Done);
-			entry.tool = setup.script.kind == "task" ? (passed ? std::string("commit") : std::string("file_write")) : planned.tool;
+			entry.tool = setup.script.toolsJob ? std::string("step") : setup.script.kind == "task" ? (passed ? std::string("commit") : std::string("file_write")) : planned.tool;
 			entry.inputs = AgentJobClip("step " + std::to_string(attempt.step) + " of " + std::to_string(current.steps.size()) + ": " + entry.step
 				+ (attempt.attempt > 1 ? " (try " + std::to_string(attempt.attempt) + ")" : std::string()));
 			entry.result = AgentJobClip(passed && !planned.result.empty() ? planned.result + "; " + attempt.note : attempt.note);
@@ -283,14 +283,14 @@ namespace redsquirrel
 				findingsDirty = true;
 			}
 		}
-		if (setup.script.kind == "task" && setup.doStep)
+		if ((setup.script.kind == "task" || setup.script.toolsJob) && setup.doStep)
 		{
 			std::string summary;
-			const std::string problem = setup.doStep(static_cast<int>(index), summary);   // the commit; no lock held
+			const std::string problem = setup.doStep(static_cast<int>(index), summary);   // the commit, or the step's tool calls; no lock held
 			std::lock_guard<std::mutex> guard(lock);
 			if (!problem.empty())
 			{
-				if (!journal.empty())
+				if (!journal.empty() && !setup.script.toolsJob)
 				{
 					journal.back().result = AgentJobClip("check passed, but the step failed: " + problem);
 					journal.back().state = "escalated";
@@ -299,7 +299,7 @@ namespace redsquirrel
 				current.stopReason = "Failed: " + problem;
 				return AgentStepGate::Stop;
 			}
-			if (!journal.empty())
+			if (!journal.empty() && !setup.script.toolsJob)
 			{
 				journal.back().result = AgentJobClip("check passed; " + summary);
 				journal.back().durationMs = (std::max)(RealMilliseconds() - attemptStartMs, 0LL);
@@ -481,13 +481,103 @@ namespace redsquirrel
 		stopRequested = true;
 	}
 
+	void AgentJobRun::AddToolEntry(const std::string& step, const std::string& tool, const std::string& cls, const std::string& outcome, const std::string& reason,
+		const std::string& inputs, const std::string& result, long long durationMs)
+	{
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			if (aborted.load())
+				return;
+			AgentJobEntry entry;
+			entry.n = static_cast<int>(journal.size()) + 1;
+			entry.time = NowUtc();
+			entry.step = step;
+			entry.tool = tool;
+			entry.inputs = AgentJobClip(inputs);
+			entry.result = AgentJobClip(result);
+			entry.model = setup.script.model;
+			entry.durationMs = durationMs;
+			entry.cls = cls;
+			entry.outcome = outcome;
+			entry.reason = AgentJobClip(reason);
+			journal.push_back(std::move(entry));
+			UpdateTime();   // the time the call took is Running time like any other
+			journalDirty = true;
+		}
+		Save();
+	}
+
+	bool AgentJobRun::AwaitApproval(const std::string& tool, const std::string& question, const std::string& accept)
+	{
+		{
+			std::unique_lock<std::mutex> guard(lock);
+			if (stopRequested.load() || aborted.load())
+				return false;
+			UpdateTime();
+			accumulated += (std::max)(Now() - segmentStart, 0.0);   // the clock stops while the person decides
+			waitingApproval = true;
+			approvalAnswer = 0;
+			approving = { true, tool, question, accept };
+			meta.status = "Waiting for you";
+			UpdateTime();
+		}
+		Save();
+		bool agreed = false;
+		{
+			std::unique_lock<std::mutex> guard(lock);
+			for (;;)
+			{
+				if (approvalAnswer != 0)
+				{
+					agreed = (approvalAnswer == 1);
+					break;
+				}
+				if (stopRequested.load() || aborted.load() || (hubCancel != nullptr && hubCancel->load()))
+				{
+					if (hubCancel != nullptr && hubCancel->load())
+					{
+						stopText = "Stopped (app closed)";
+						stopRequested = true;
+					}
+					break;
+				}
+				approvalChanged.wait_for(guard, std::chrono::milliseconds(50));
+			}
+			waitingApproval = false;
+			approving = Approval();
+			approvalAnswer = 0;
+			segmentStart = Now();
+			if (!meta.Over())
+				meta.status = "Running";
+		}
+		Save();
+		return agreed;
+	}
+
+	void AgentJobRun::AnswerApproval(bool accepted)
+	{
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			if (!waitingApproval)
+				return;
+			approvalAnswer = (accepted ? 1 : 2);
+		}
+		approvalChanged.notify_all();
+	}
+
+	AgentJobRun::Approval AgentJobRun::Approving() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return approving;
+	}
+
 	AgentJobMeta AgentJobRun::Meta() const
 	{
 		std::lock_guard<std::mutex> guard(lock);
 		AgentJobMeta copy = meta;
 		if (advancing)
 		{
-			const double seconds = accumulated + (std::max)(Now() - segmentStart, 0.0);
+			const double seconds = accumulated + (waitingApproval ? 0.0 : (std::max)(Now() - segmentStart, 0.0));
 			copy.budget.minutesUsed = seconds / 60.0;
 		}
 		return copy;

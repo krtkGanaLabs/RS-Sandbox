@@ -4,9 +4,11 @@
 #include <deque>
 #include <functional>
 #include <iosfwd>
+#include <memory>
 #include <optional>
 #include <string>
 
+#include "RedSquirrelAgentTools.h"
 #include "RedSquirrelCommandRegistry.h"
 
 namespace redsquirrel
@@ -31,6 +33,11 @@ namespace redsquirrel
 		McpServer(const CommandRegistry& commands, std::function<void()> refresh = nullptr,
 			std::chrono::seconds refreshEvery = std::chrono::seconds(5), McpLimits limits = {});
 
+		// Inside a job (Phase 3 step 3): the agent tools of that job's session are offered beside the commands, by class (read tools; change tools
+		// for a Task job; approve tools only as a request that becomes a Confirm card in the app: this server never approves). A call goes through the
+		// session, so it meets the same sandbox and is journaled like any other; it also counts against these McpLimits. Without a session, nothing changes.
+		void SetAgentTools(std::shared_ptr<AgentToolSession> session, bool taskJob);
+
 		// The reply to one message; nothing for a notification.
 		std::optional<Json> Handle(const Json& message);
 		// Reads messages until the input ends.
@@ -46,6 +53,8 @@ namespace redsquirrel
 		std::chrono::seconds refreshEvery;
 		std::chrono::steady_clock::time_point lastRefresh{};
 		McpLimits limits;
+		std::shared_ptr<AgentToolSession> agentTools;
+		bool agentTask = false;
 		int changeCalls = 0;
 		std::deque<std::chrono::steady_clock::time_point> recentCalls;   // the last minute's calls
 		CommandCaller caller{ "mcp", CommandTier::Change, {}, {} };

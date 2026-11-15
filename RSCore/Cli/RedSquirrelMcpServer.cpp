@@ -27,6 +27,12 @@ namespace redsquirrel
 	{
 	}
 
+	void McpServer::SetAgentTools(std::shared_ptr<AgentToolSession> session, bool taskJob)
+	{
+		agentTools = std::move(session);
+		agentTask = taskJob;
+	}
+
 	Json McpServer::Initialize(const Json& params)
 	{
 		const std::string clientName = params.value("clientInfo", Json::object()).value("name", std::string("client"));
@@ -56,6 +62,9 @@ namespace redsquirrel
 				{ "annotations", { { "title", command->name }, { "readOnlyHint", readOnly }, { "destructiveHint", !readOnly && command->tier >= CommandTier::Approve },
 					{ "idempotentHint", readOnly }, { "openWorldHint", command->area == "remote" } } } });
 		}
+		if (agentTools)
+			for (Json& tool : AgentToolsMcpList(agentTask))
+				tools.push_back(std::move(tool));
 		return { { "tools", std::move(tools) } };
 	}
 
@@ -77,6 +86,29 @@ namespace redsquirrel
 		if (static_cast<int>(recentCalls.size()) >= limits.callsPerMinute)
 			return refused("Too many calls: at most " + std::to_string(limits.callsPerMinute) + " a minute. Wait, then go on.");
 		recentCalls.push_back(now);
+		if (agentTools)
+		{
+			if (const AgentToolSpec* spec = AgentToolFromMcpName(name))
+			{
+				if (spec->cls == AgentToolClass::Change)
+				{
+					if (changeCalls >= limits.changeCallsPerSession)
+						return refused("This session has made its " + std::to_string(limits.changeCallsPerSession)
+							+ " changes. A person can start a new session to allow more.");
+					++changeCalls;
+				}
+				Json reply = AgentToolsMcpCall(*agentTools, *spec, params.value("arguments", Json::object()));
+				std::string text = reply["content"][0]["text"].get<std::string>();
+				if (text.size() > limits.resultCharacters)
+				{
+					std::size_t cut = limits.resultCharacters;
+					while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80)
+						--cut;
+					reply["content"][0]["text"] = text.substr(0, cut) + "\n(cut at " + std::to_string(limits.resultCharacters) + " characters; ask for less)";
+				}
+				return reply;
+			}
+		}
 		const Command* command = commands.Find(name);
 		if (command != nullptr && command->tier >= CommandTier::Change && command->tier <= caller.maxTier)
 		{
