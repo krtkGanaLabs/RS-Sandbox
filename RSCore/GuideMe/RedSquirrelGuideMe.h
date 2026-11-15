@@ -65,6 +65,9 @@ namespace redsquirrel
 	GuideLoad LoadGuideRoutes(const std::filesystem::path& folder);
 	// <program folder>/data/guideme/routes, else the source tree's; empty when none exists.
 	std::filesystem::path GuideRoutesFolder();
+	// A folder named by a person or a script: as given when it is there, else a relative one is looked for from the
+	// program folder upwards and from the source tree (scripts name repository paths such as tests/ui/fixtures/...).
+	std::filesystem::path ResolveGuideFolder(const std::string& folder);
 
 	enum class GuideStepState { Open, Done, Skipped };
 	const char* GuideStepStateName(GuideStepState state);   // open, done, skipped

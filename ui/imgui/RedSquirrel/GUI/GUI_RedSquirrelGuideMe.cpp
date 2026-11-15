@@ -115,10 +115,9 @@ namespace redsquirrel
 			LoadDefault();
 			return;
 		}
-		std::string path = folder;
-		std::replace(path.begin(), path.end(), '\\', '/');   // a script written for Windows runs anywhere
-		loadedFrom = path;
-		guide.SetRoutes(LoadGuideRoutes(FromUtf8(path)));
+		const std::filesystem::path path = ResolveGuideFolder(folder);
+		loadedFrom = ToUtf8(path);
+		guide.SetRoutes(LoadGuideRoutes(path));
 	}
 
 	bool GUI_RedSquirrelGuideMe::Start(const std::string& routeId)

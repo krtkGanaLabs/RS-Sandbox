@@ -345,6 +345,30 @@ namespace redsquirrel
 		return {};
 	}
 
+	std::filesystem::path ResolveGuideFolder(const std::string& folder)
+	{
+		std::string text = folder;
+		std::replace(text.begin(), text.end(), '\\', '/');   // a script written for Windows runs anywhere
+		const std::filesystem::path given = FromUtf8(text);
+		std::error_code error;
+		if (given.empty() || given.is_absolute() || std::filesystem::is_directory(given, error))
+			return given;
+		std::vector<std::filesystem::path> bases;
+		for (std::filesystem::path at = ProgramFolder(); !at.empty(); at = at.parent_path())
+		{
+			bases.push_back(at);
+			if (at == at.parent_path())
+				break;
+		}
+#ifdef REDSQUIRREL_SOURCE_GUIDEME
+		bases.push_back(FromUtf8(REDSQUIRREL_SOURCE_GUIDEME).parent_path().parent_path().parent_path());   // data/guideme/routes -> the source root
+#endif
+		for (const std::filesystem::path& base : bases)
+			if (std::filesystem::is_directory(base / given, error))
+				return (base / given).lexically_normal();
+		return given;   // not found: the loader reports it under Problems
+	}
+
 	GuideEventBus& GuideEventBus::Instance()
 	{
 		static GuideEventBus bus;
