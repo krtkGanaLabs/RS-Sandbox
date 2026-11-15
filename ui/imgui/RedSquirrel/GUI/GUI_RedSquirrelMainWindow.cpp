@@ -381,6 +381,7 @@ namespace redsquirrel
 		testsPlace.Editor().SetUiCall(uiCall);
 		atlas.SetUiCall(uiCall);
 		settings.SetUiCall(uiCall);
+		settings.SetRulesAnswer([this](const std::string& question) { return chat.RulesAnswerText(question); });   // AnswerEval with the model off
 		settings.Start();
 		navigator.Start();
 	}

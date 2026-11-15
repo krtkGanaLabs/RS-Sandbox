@@ -2,6 +2,8 @@
 #include <set>
 
 #include <array>
+#include <atomic>
+#include <memory>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -18,6 +20,7 @@
 #include "RedSquirrelChatFeed.h"
 #include "RedSquirrelChatTimeline.h"
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelLocalModelManager.h"
 
 namespace redsquirrel
 {
@@ -65,6 +68,11 @@ namespace redsquirrel
 		void SetOpenKey(std::function<void(const std::string&)> open) { openKey = std::move(open); }
 		// Offline (no model): the question answered from the index, as cards. Also what Send does offline.
 		void AskOffline(const std::string& question);
+		// The model slot (Settings > Local model, or the walk's model.slot): "local" answers with the model on this PC when it is Ready, "rules" always
+		// with the index; either way the answer says which one answered. answer_state (Streaming, Done, Stopped) and answer_source (local, rules).
+		Json AnswerStateJson() const;
+		// The rule-based answer as plain text (summary and card titles), for AnswerEval; may be called off the UI thread.
+		std::string RulesAnswerText(const std::string& question);
 		// Gives a file to the current conversation as context.
 		void PinFile(const std::string& relPath);
 		// Where a citation chip opens its file.
@@ -137,6 +145,27 @@ namespace redsquirrel
 		void DrawPickers(const RedSquirrelTheme& theme);
 		void Send();
 		void SendChecked(const std::string& question);   // Send once the index is ready
+		void AskWithSlot(const std::string& question, const std::string& slot);
+		void StartLocalAnswer(const std::string& question);
+		void TakeLocalRun();   // once per frame: the pieces that arrived, then the end (Done or Stopped) with tokens and time
+		// One answer of the local model: written on its thread, taken by the UI thread.
+		struct LocalRun
+		{
+			std::mutex mutex;
+			std::string pending;          // pieces not yet in the timeline
+			bool finished = false;
+			LocalAnswer answer;
+			std::atomic<bool> stop{ false };
+			std::string conversationId;
+			std::future<void> task;
+			~LocalRun() { stop = true; }   // the thread ends within a piece; the future then waits for it
+		};
+		std::shared_ptr<LocalRun> localRun;
+		std::string answerState;     // "", Streaming, Done, Stopped, Error
+		std::string answerSource;    // "", local, rules
+		int seenRestarts = 0;        // the model's restarts already said in the timeline
+		LocalModelManager::Status seenModelStatus = LocalModelManager::Status::Stopped;
+		int rulesPending = 0;        // rule-based answers on their way (the meaning cards)
 		// Starts the question in a flow; Auto is decided before this.
 		void SendTo(const std::string& flow, const std::string& question);
 		// Quick tasks (titles, the Auto flow) run on their own threads; their answers come back here and

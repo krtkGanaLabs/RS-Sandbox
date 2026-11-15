@@ -5,6 +5,7 @@
 
 #include "GUI_RedSquirrelUiCall.h"
 #include <array>
+#include <functional>
 #include <map>
 #include <filesystem>
 #include <string>
@@ -142,6 +143,12 @@ namespace redsquirrel
 		bool usageRead = false;
 		void DrawChanges(const RedSquirrelTheme& theme);
 		void DrawLocalModel(const RedSquirrelTheme& theme);
+	public:
+		// The Local model page reads its fields again from the saved settings (the walk's model.fake_server writes them).
+		void ReloadLocalModel() { localModel.loaded = false; }
+		// How AnswerEval answers a question while the model is off: the rule-based path.
+		void SetRulesAnswer(std::function<std::string(const std::string&)> answer) { rulesAnswer = std::move(answer); }
+	private:
 		struct LocalModelEdit
 		{
 			std::array<char, 512> program{};
@@ -151,10 +158,13 @@ namespace redsquirrel
 			int threads = 0;
 			int port = 8080;
 			std::array<char, 80> sha256{};
+			std::string host = "127.0.0.1";   // kept as saved; the manager refuses a host that is not this PC
 			bool loaded = false;
 		};
 		LocalModelEdit localModel;
 		std::string localModelMessage;
+		std::function<std::string(const std::string&)> rulesAnswer;   // the rule-based answer as text, for AnswerEval when the model is off
+		void DrawAnswerEval(const RedSquirrelTheme& theme);
 		void SaveAppearance();
 		void HandOverSavedKeys();
 

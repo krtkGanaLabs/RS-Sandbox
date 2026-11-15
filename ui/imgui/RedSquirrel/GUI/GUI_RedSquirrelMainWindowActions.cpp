@@ -11,6 +11,11 @@
 
 #include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelAnswerEval.h"
+#include "RedSquirrelFakeLlama.h"
+#include "RedSquirrelLocalModelManager.h"
+#include <charconv>
+#include <fstream>
 
 // The UI actions: every important button as a tool with a stable id (RedSquirrelUiActions.h). The buttons call
 // OpenPlace / RunUiAction themselves where they can, so a click and a tool call take the same path. The
@@ -227,6 +232,13 @@ namespace redsquirrel
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
+		state.update(LocalModelManager::Shared().StateJson());   // model_status, model_restarts, model_network (always no), model_message
+		state.update(AnswerEvalService::Shared().StateJson());   // eval_state, eval_questions, eval_hits, eval_madeup
+		state.update(chat.AnswerStateJson());                    // answer_state, answer_source
+		{
+			const std::string slot = RedSquirrelCapabilities::Setting("model_slot");
+			state["model_slot"] = slot.empty() ? "default" : slot;   // local, rules, or the usual models
+		}
 		state.update(guideMe.StateJson());      // guideme_open, guideme_route, guideme_step, guideme_progress, guideme_step_state.<id>, guideme_problems
 		return state;
 	}
@@ -1066,6 +1078,64 @@ namespace redsquirrel
 						return done("Settings shows " + page);
 					}
 				return no("No page " + page);
+			} });
+		// The local model, for the acceptance walk (tests/ui/localmodel.rsui): a stand-in server in the app, a crash, the model slot, an earlier AnswerEval result.
+		hub.Register({ "model.fake_server", "Use a stand-in model server", "Test hook: a stand-in for llama-server inside the app answers with canned, deterministic, streamed text "
+			"(no socket, nothing leaves the PC). Writes a tiny model file, fills in Program, Model file and Port of Settings > Local model and shows the model pages (Connected).",
+			{ argument("model", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				std::string name = Text(arguments, "model");
+				name = ToUtf8(FromUtf8(name.empty() ? std::string("stand-in.gguf") : name).filename());   // a plain file name
+				const std::filesystem::path folder = DefaultDataFolder() / "fake-llama";
+				std::error_code error;
+				std::filesystem::create_directories(folder, error);
+				const std::filesystem::path program = folder / "llama-server-stand-in";
+				const std::filesystem::path model = folder / FromUtf8(name);
+				std::ofstream(program, std::ios::trunc) << "stand-in for llama-server\n";
+				std::ofstream(model, std::ios::trunc) << "stand-in weights\n";
+				if (!std::filesystem::is_regular_file(program, error) || !std::filesystem::is_regular_file(model, error))
+					return no("Could not write the stand-in files in " + ToUtf8(folder));
+				static const std::shared_ptr<FakeLlamaServer> stand = std::make_shared<FakeLlamaServer>();
+				LocalModelManager::Shared().UseBackend([] { return MakeFakeLlamaBackend(stand); }, MakeFakeLlamaTransport(stand));
+				bridge.SaveLocalModelSettings({ { "program", ToUtf8(program) }, { "model", ToUtf8(model) }, { "use_gpu", true }, { "context", 8192 }, { "threads", 0 },
+					{ "port", 18080 }, { "sha256", "" }, { "host", "127.0.0.1" } });
+				settings.ReloadLocalModel();
+				RedSquirrelCapabilities::SetMode(ModelMode::Connected);
+				return done("Stand-in model server ready; Settings > Local model has " + name);
+			} });
+		hub.Register({ "model.crash", "Crash the local model", "Test hook: the running model server ends as a crash would; the manager restarts it once.", {}, UiActionClass::Change, {},
+			[done, no](const Json&)
+			{
+				if (LocalModelManager::Shared().State() != LocalModelManager::Status::Ready)
+					return no("The local model is not running");
+				LocalModelManager::Shared().Crash();
+				return done("The model server was killed");
+			} });
+		hub.Register({ "model.slot", "Choose the model slot", "Which one answers in Ask: the local model (the rules when it is off) or always the rule-based path.",
+			{ argument("slot", "choice", true, { "local", "rules" }) }, UiActionClass::Change, {},
+			[done](const Json& arguments)
+			{
+				RedSquirrelCapabilities::SetSetting("model_slot", Text(arguments, "slot"));
+				return done("The model slot is " + Text(arguments, "slot"));
+			} });
+		hub.Register({ "model.eval_seed", "Save an earlier AnswerEval result", "Test hook: saves earlier AnswerEval results as the last run, deterministic, each with one fact fewer than today.",
+			{ argument("runs", "text", false) }, UiActionClass::Change, {},
+			[done, no](const Json& arguments)
+			{
+				int runs = 1;
+				const std::string text = Text(arguments, "runs");
+				if (!text.empty() && (std::from_chars(text.data(), text.data() + text.size(), runs).ec != std::errc() || runs < 1 || runs > 5))
+					return no("runs is a number from 1 to 5");
+				AnswerEvalService::Shared().SeedLastRun([](const AnswerCase& question, const std::atomic<bool>*)
+				{
+					AnswerGiven given;
+					given.text = FakeLlamaServer::CannedAnswer(question.question);
+					given.source = "local";
+					given.tokens = static_cast<int>(std::count(given.text.begin(), given.text.end(), ' ')) + 1;
+					return given;
+				}, runs, 1, 1.2);
+				return done("Saved " + std::to_string(runs) + " earlier AnswerEval result" + (runs == 1 ? "" : "s"));
 			} });
 		hub.Register({ "settings.export", "Export settings", "Write every setting (no key or token) as a JSON file; the default is Exports/settings.json in the data folder.",
 			{ argument("path", "text", false) }, UiActionClass::Change, {},

@@ -340,6 +340,8 @@ TEST(TaskHub, LaneNamesAndDefaultLanes)
 	EXPECT_EQ(DefaultLane(TaskKind::Atlas), TaskLane::Normal);
 	EXPECT_EQ(DefaultLane(TaskKind::Flow), TaskLane::Normal);
 	EXPECT_EQ(DefaultLane(TaskKind::Export), TaskLane::Normal);
+	EXPECT_EQ(DefaultLane(TaskKind::Model), TaskLane::Background);   // the local model loads and restarts in the background
+	EXPECT_STREQ(TaskKindName(TaskKind::Model), "model");
 }
 
 TEST(TaskHub, SubmitWithoutOptionsUsesTheDefaultLane)

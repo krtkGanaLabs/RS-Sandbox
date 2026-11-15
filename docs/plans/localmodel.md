@@ -46,3 +46,13 @@ checked by hand with Ministral 8B GGUF; the walk proves the plumbing.
 3. Model slot and fallback in the agent loop.
 4. AnswerEval and its Settings row.
 5. Real-model run by hand; record time and facts in docs/.
+
+## As built
+
+* `LocalModelManager` (RSCore/Llm): start, restart and stop are Background-lane jobs (TaskKind::Model). A watcher thread (not a pool job, so it never holds a
+  Background worker) looks at the process every 0.25 s and asks `GET /health` every 2 s while Ready; a start or restart is a job. Every request goes through
+  `LoopbackOnlyTransport`, which refuses an address that is not 127.0.0.1 or localhost before it reaches the network.
+* The fake server is `FakeLlamaServer` (RSCore/Llm/RedSquirrelFakeLlama.*): an in-process `LocalModelBackend` plus `HttpTransport`, no socket.
+* The agent loop's slot list gains `local`; with the model off the stub answers and the journal's first line says "Answered by rules (the local model is off)".
+* Ask: `model_slot` in the app settings (Settings > Local model, "Answer questions in Ask with the local model") sends the question to `AskWithSlot`.
+* AnswerEval: `RSCore/Eval`, runs saved as `answereval/<date>_<time>.json`. `expect` entries are strings (fact ids from world_facts.json are not read yet).

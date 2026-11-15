@@ -252,6 +252,11 @@ namespace redsquirrel
 			timeline.AddNotice(sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
 			return;
 		}
+		if (const std::string slot = RedSquirrelCapabilities::Setting("model_slot"); slot == "local" || slot == "rules")
+		{
+			AskWithSlot(question, slot);   // the model slot is set: the local model or the rules answer, and the answer says which
+			return;
+		}
 		const auto flows = session.Flows();
 		const bool offlineFlow = std::any_of(flows.begin(), flows.end(), [&](const FlowEntry& flow) { return flow.name == selectedFlow && !flow.needsModel; });
 		if (!RedSquirrelCapabilities::Chat() && !offlineFlow)
@@ -307,6 +312,130 @@ namespace redsquirrel
 		RunQuick([this, id = conversationId, question] { return QuickResult{ "meaning", id, question, MeaningAnswerToJson(session.AskOffline(question)).dump(-1, ' ', false, Json::error_handler_t::replace) }; });
 	}
 
+	// The model slot decides who answers: the local model when it is Ready, else the index (the rule-based path), and the answer says so.
+	void GUI_RedSquirrelChat::AskWithSlot(const std::string& question, const std::string& slot)
+	{
+		if (localRun)
+		{
+			const std::scoped_lock lock(localRun->mutex);
+			if (!localRun->finished)
+			{
+				timeline.AddNotice("The local model is still answering. Press Stop first; your question stays in the box.");
+				scrollToBottom = true;
+				return;
+			}
+		}
+		std::fill(input.begin(), input.end(), '\0');
+		scrollToBottom = true;
+		if (conversationId.empty())
+		{
+			conversationId = session.Conversations().Create(session.RepositoryId(), TitleFallback(question)).id;
+			GUI_RedSquirrelSessions::RememberChat(conversationId, sessionId);
+			if (conversationsChanged)
+				conversationsChanged();
+		}
+		timeline.AddUserMessage(question);
+		session.Conversations().AddMessage(conversationId, "user", question);
+		const LocalModelManager& model = LocalModelManager::Shared();
+		const AnswerChoice choice = ChooseAnswerSource(slot, model.State(), model.State() == LocalModelManager::Status::Failed ? model.Message() : std::string());
+		if (choice.local)
+		{
+			StartLocalAnswer(question);
+			return;
+		}
+		timeline.AddNotice(choice.note);   // never a hidden fallback
+		answerState = "Working";
+		answerSource = "rules";
+		++rulesPending;
+		RunQuick([this, id = conversationId, question] { return QuickResult{ "meaning", id, question, MeaningAnswerToJson(session.AskOffline(question)).dump(-1, ' ', false, Json::error_handler_t::replace) }; });
+	}
+
+	void GUI_RedSquirrelChat::StartLocalAnswer(const std::string& question)
+	{
+		timeline.BeginReply("Local model");
+		answerState = "Streaming";
+		answerSource = "local";
+		auto run = std::make_shared<LocalRun>();
+		run->conversationId = conversationId;
+		run->task = std::async(std::launch::async, [run, question]
+		{
+			LocalAnswer answer = LocalModelManager::Shared().Ask(question, [run](std::string_view piece)
+			{
+				const std::scoped_lock lock(run->mutex);
+				run->pending.append(piece);
+			}, &run->stop);
+			const std::scoped_lock lock(run->mutex);
+			run->answer = std::move(answer);
+			run->finished = true;
+		});
+		localRun = std::move(run);
+	}
+
+	void GUI_RedSquirrelChat::TakeLocalRun()
+	{
+		if (!localRun)
+			return;
+		std::string pieces;
+		bool finished = false;
+		LocalAnswer answer;
+		{
+			const std::scoped_lock lock(localRun->mutex);
+			pieces.swap(localRun->pending);
+			finished = localRun->finished;
+			if (finished)
+				answer = localRun->answer;
+		}
+		if (!pieces.empty())
+		{
+			timeline.OnToken(pieces);
+			scrollToBottom = true;
+		}
+		if (!finished)
+			return;
+		const std::string id = localRun->conversationId;
+		localRun.reset();
+		char line[96] = {};
+		std::snprintf(line, sizeof(line), "%d tokens, %.1f s, %.1f tokens/s", answer.tokens, answer.seconds, answer.TokensPerSecond());
+		if (!answer.error.empty())
+		{
+			// The model went away while it wrote: said in the answer, with the model's state in Settings.
+			timeline.OnError("The local model did not finish: " + answer.error);
+			answerState = "Error";
+		}
+		else if (answer.stopped)
+		{
+			timeline.OnToken(std::string("\n\n") + line);
+			timeline.OnCancelled();
+			answerState = "Stopped";
+		}
+		else
+		{
+			timeline.OnAnswer(answer.text + "\n\n" + line);
+			answerState = "Done";
+		}
+		if (session.IsOpen() && !id.empty() && !answer.text.empty())
+			session.Conversations().AddMessage(id, "assistant", answer.text + "\n\n" + line + (answer.stopped ? " (stopped)" : ""));
+		if (conversationsChanged)
+			conversationsChanged();
+		scrollToBottom = true;
+	}
+
+	Json GUI_RedSquirrelChat::AnswerStateJson() const
+	{
+		return { { "answer_state", answerState }, { "answer_source", answerSource } };
+	}
+
+	std::string GUI_RedSquirrelChat::RulesAnswerText(const std::string& question)
+	{
+		if (!session.IsOpen())
+			return {};
+		const MeaningAnswer answer = session.AskOffline(question);
+		std::string text = answer.summary;
+		for (const MeaningCard& card : answer.cards)
+			text += "\n" + card.title + (card.relPath.empty() ? std::string() : " (" + card.relPath + ")");
+		return text;
+	}
+
 	void GUI_RedSquirrelChat::RunQuick(std::function<QuickResult()> task)
 	{
 		for (auto done = quickTasks.begin(); done != quickTasks.end();)   // drop the finished ones
@@ -338,12 +467,23 @@ namespace redsquirrel
 		{
 			if (result.kind == "error")
 			{
+				if (rulesPending > 0)
+				{
+					--rulesPending;
+					answerState = "Error";
+				}
 				Log(LogLevel::Error, "Chat task: " + result.answer);
 				timeline.AddNotice("That did not work: " + result.answer + ". Try again in a moment.");
 				scrollToBottom = true;
 			}
 			else if (result.kind == "meaning" && session.IsOpen())
 			{
+				if (rulesPending > 0)
+				{
+					--rulesPending;
+					answerState = "Done";   // the rule-based answer for a slot question is here
+					answerSource = "rules";
+				}
 				session.Conversations().AddMessage(result.conversationId, "meaning", result.answer);
 				if (result.conversationId != conversationId)
 					continue;   // kept with its chat; shown when that chat is opened
@@ -434,6 +574,26 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::TakeChatEvents()
 	{
 		TakeQuickResults();
+		TakeLocalRun();
+		{
+			// What happened to the model on this PC is said where the person is looking, not only in Settings.
+			const LocalModelManager& model = LocalModelManager::Shared();
+			const int restarts = model.Restarts();
+			const LocalModelManager::Status now = model.State();
+			if (restarts > seenRestarts)
+			{
+				timeline.AddNotice("The model stopped and was restarted.");
+				scrollToBottom = true;
+			}
+			seenRestarts = restarts;   // a Start by hand sets the count back to 0
+			if (now == LocalModelManager::Status::Failed && seenModelStatus != LocalModelManager::Status::Failed)
+			{
+				if (const std::string why = model.Message(); !why.empty())
+					timeline.AddNotice(why);
+				scrollToBottom = true;
+			}
+			seenModelStatus = now;
+		}
 		if (!session.IsOpen())
 			return;
 		for (const ChatEvent& event : session.Chat().TakeEvents())
@@ -806,6 +966,16 @@ namespace redsquirrel
 				DrawMeaning(theme, *entries[index].meaning, index);
 			else
 				DrawReply(theme, entries[index], index);
+		}
+		if (localRun)
+		{
+			bool writing = false;
+			{
+				const std::scoped_lock lock(localRun->mutex);
+				writing = !localRun->finished;
+			}
+			if (writing && ImGui::Button(ICON_FA_STOP "  Stop##localanswer"))
+				localRun->stop = true;   // closes the connection; what was written stays, marked Stopped
 		}
 		if (scrollToBottom || scrollSettle > 0)
 		{
@@ -1410,9 +1580,11 @@ namespace redsquirrel
 		ImGui::EndChild();
 		if (clicked && busy)
 		{
-			if (session.IsOpen())
+			if (localRun)
+				localRun->stop = true;   // the local model's answer; it ends within a piece
+			else if (session.IsOpen())
 				session.Chat().Cancel(conversationId);
-			stopping = true;
+			stopping = !localRun;
 		}
 		else if (submitted || clicked)
 		{

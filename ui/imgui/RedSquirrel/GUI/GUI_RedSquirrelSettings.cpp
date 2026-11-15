@@ -32,6 +32,8 @@
 #include "RSCore.h"
 #include "RedSquirrelIndexPack.h"
 #include "RedSquirrelTaskHub.h"
+#include "RedSquirrelAnswerEval.h"
+#include "RedSquirrelLocalModelManager.h"
 
 #include <ctime>
 #include <thread>
@@ -120,8 +122,6 @@ namespace redsquirrel
 	{
 		if (event.type == EventType::Providers || event.type == EventType::SaveProviders)
 			Log(LogLevel::Info, std::string("Settings: ") + (event.type == EventType::Providers ? "providers loaded" : "providers saved") + (event.ok ? "" : " (failed: " + event.error + ")"));
-		if (event.type == EventType::LocalModel)
-			localModelMessage = event.ok ? "Running at " + event.payload.value("address", "") : event.error;
 		if (!event.ok && !event.error.empty() && (event.type == EventType::SetApiKey || event.type == EventType::SaveProviders))
 			lastMessage = event.error;
 		if (event.ok && event.type == EventType::SaveProviders)
@@ -544,11 +544,12 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 				dotRow(provider.hasKey ? Token::Success : Token::TextMuted,
 					provider.name + " · " + (provider.hasKey ? "key set" : provider.apiKeyEnv.empty() ? "no key needed" : provider.apiKeyEnv + " not set"),
 					"Check", [this] { bridge.GetProviders(); });
-			const LocalModelServer::Status local = bridge.LocalModelState();
-			dotRow(local == LocalModelServer::Status::Running ? Token::Success : local == LocalModelServer::Status::Failed ? Token::Error : Token::TextMuted,
-				std::string("Local model (llama-server) · ") + LocalModelStatusName(local),
-				local == LocalModelServer::Status::Running ? "Stop" : "Start",
-				[this, local] { if (local == LocalModelServer::Status::Running) bridge.StopLocalModel(); else bridge.StartLocalModel(); });
+			const LocalModelManager::Status local = bridge.LocalModelState();
+			const bool localOn = (local == LocalModelManager::Status::Ready || local == LocalModelManager::Status::Starting);
+			dotRow(local == LocalModelManager::Status::Ready ? Token::Success : local == LocalModelManager::Status::Failed ? Token::Error : Token::TextMuted,
+				std::string("Local model (llama-server) · ") + LocalModelManager::StatusName(local),
+				localOn ? "Stop" : "Start",
+				[this, localOn] { if (localOn) bridge.StopLocalModel(); else bridge.StartLocalModel(); });
 			dotRow(Token::Warning, "Copilot and other agents · Copy to agent: a brief to paste, nothing sent from here", nullptr, nullptr);
 		}
 		EndSectionCard();
@@ -1351,6 +1352,99 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			lastMessage = "Could not save " + appearanceFile.string();
 	}
 
+	// AnswerEval: a few questions scored against the facts a right answer names. The table has a row per question; the score line and the
+	// comparison with the last run come under it.
+	void GUI_RedSquirrelSettings::DrawAnswerEval(const RedSquirrelTheme& theme)
+	{
+		AnswerEvalService& eval = AnswerEvalService::Shared();
+		ImGui::Separator();
+		ImGui::TextUnformatted("AnswerEval");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
+			"Scores a few questions against the facts a right answer names (tests/eval/answers.json). The local model answers when it is Ready, else the rules; every row says which.");
+		const AnswerEvalService::State evalState = eval.GetState();
+		ImGui::BeginDisabled(evalState == AnswerEvalService::State::Running);
+		if (ImGui::Button(ICON_FA_LIST_CHECK "  Run AnswerEval"))
+		{
+			const std::function<std::string(const std::string&)> rules = rulesAnswer;
+			eval.Start([rules](const AnswerCase& question, const std::atomic<bool>* cancel)
+			{
+				AnswerGiven given;
+				LocalModelManager& model = LocalModelManager::Shared();
+				if (model.State() == LocalModelManager::Status::Ready)
+				{
+					const LocalAnswer answer = model.Ask(question.question, nullptr, cancel);
+					given.source = "local";
+					given.text = answer.text;
+					given.seconds = answer.seconds;
+					given.tokens = answer.tokens;
+					given.error = answer.error;
+				}
+				else
+				{
+					given.source = "rules";
+					if (rules)
+						given.text = rules(question.question);
+					else
+						given.error = "The rule-based answer is not available";
+				}
+				return given;
+			});
+		}
+		ImGui::EndDisabled();
+		if (evalState == AnswerEvalService::State::Running)
+		{
+			ImGui::SameLine();
+			TextDisabledWrapped("%s", eval.Message().c_str());
+		}
+		else if (evalState == AnswerEvalService::State::Problem)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", eval.Message().c_str());
+		const AnswerRun run = eval.Current();
+		if (run.rows.empty())
+			return;
+		const float width = ImGui::GetContentRegionAvail().x;
+		const float left = ImGui::GetCursorPosX();
+		const float columns[] = { 0.0f, 0.44f, 0.56f, 0.68f, 0.80f, 0.92f };
+		const auto cell = [&](int column, const std::string& text, const ImVec4* colour)
+		{
+			if (column > 0)
+				ImGui::SameLine(left + width * columns[column]);
+			if (column == 0)
+				FittedText(text, width * 0.42f, colour);
+			else if (colour != nullptr)
+				ImGui::TextColored(*colour, "%s", text.c_str());
+			else
+				ImGui::TextUnformatted(text.c_str());
+		};
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		const ImVec4 warning = ToVec4(theme.Get(Token::Warning));
+		cell(0, "Question", &muted);
+		cell(1, "Answered by", &muted);
+		cell(2, "facts", &muted);
+		cell(3, "made up", &muted);
+		cell(4, "seconds", &muted);
+		cell(5, "tokens", &muted);
+		char number[32] = {};
+		for (const AnswerRow& row : run.rows)
+		{
+			cell(0, row.question, nullptr);
+			cell(1, row.source.empty() ? "-" : row.source, nullptr);
+			cell(2, std::to_string(row.hits) + " of " + std::to_string(row.expected), nullptr);
+			cell(3, std::to_string(row.madeUp), row.madeUp > 0 ? &warning : nullptr);
+			std::snprintf(number, sizeof(number), "%.1f", row.seconds);
+			cell(4, number, nullptr);
+			cell(5, std::to_string(row.tokens), nullptr);
+			if (!row.error.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", row.error.c_str());
+		}
+		ImGui::Spacing();
+		ImGui::TextUnformatted(run.Score().c_str());
+		if (evalState == AnswerEvalService::State::Done)
+		{
+			ImGui::SameLine();
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "  %s", eval.Comparison().c_str());
+		}
+	}
+
 	void GUI_RedSquirrelSettings::DrawLocalModel(const RedSquirrelTheme& theme)
 	{
 		const auto copy = [](auto& target, const std::string& text) { std::snprintf(target.data(), target.size(), "%s", text.c_str()); };
@@ -1364,6 +1458,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			localModel.threads = saved.value("threads", 0);
 			localModel.port = saved.value("port", 8080);
 			copy(localModel.sha256, saved.value("sha256", ""));
+			localModel.host = saved.value("host", "127.0.0.1");
 			localModel.loaded = true;
 		}
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
@@ -1395,27 +1490,27 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		if (changed)
 			bridge.SaveLocalModelSettings({ { "program", std::string(localModel.program.data()) }, { "model", std::string(localModel.model.data()) },
 				{ "use_gpu", localModel.useGpu }, { "context", localModel.context }, { "threads", localModel.threads }, { "port", localModel.port },
-				{ "sha256", std::string(localModel.sha256.data()) } });
+				{ "sha256", std::string(localModel.sha256.data()) }, { "host", localModel.host } });
 
 		ImGui::Spacing();
-		const LocalModelServer::Status state = bridge.LocalModelState();
-		ImGui::Text("Status: %s", LocalModelStatusName(state));
+		LocalModelManager& manager = LocalModelManager::Shared();
+		const LocalModelManager::Status state = bridge.LocalModelState();
+		ImGui::Text("Status: %s", LocalModelManager::StatusName(state));
 		ImGui::SameLine();
-		ImGui::BeginDisabled(state == LocalModelServer::Status::Starting);
-		if (state == LocalModelServer::Status::Running ? ImGui::Button(ICON_FA_STOP "  Stop") : ImGui::Button(ICON_FA_PLAY "  Start"))
+		// One model at a time. While it loads the button stops the load.
+		const bool running = (state == LocalModelManager::Status::Starting || state == LocalModelManager::Status::Ready);
+		if (running ? ImGui::Button(ICON_FA_STOP "  Stop") : ImGui::Button(ICON_FA_PLAY "  Start"))
 		{
-			if (state == LocalModelServer::Status::Running)
+			localModelMessage.clear();
+			if (running)
 				bridge.StopLocalModel();
 			else
-			{
-				localModelMessage = "Loading the model...";
 				bridge.StartLocalModel();
-			}
 		}
-		ImGui::EndDisabled();
-		if (state == LocalModelServer::Status::Running)
+		if (const std::string loaded = manager.ModelName(); !loaded.empty())
+			ImGui::Text("Model: %s", loaded.c_str());
+		if (state == LocalModelManager::Status::Ready)
 		{
-			ImGui::SameLine();
 			if (ImGui::Button(ICON_FA_PLUS "  Add to models"))
 			{
 				ProviderEdit edit;
@@ -1429,8 +1524,18 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 				localModelMessage = "Added to Models; save it there.";
 			}
 		}
+		// Under Status: loading, the restart note, or the reason in plain words.
+		if (const std::string line = manager.Message(); !line.empty())
+			TextColoredWrapped(ToVec4(theme.Get(state == LocalModelManager::Status::Failed ? Token::Error : Token::TextMuted)), "%s", line.c_str());
 		if (!localModelMessage.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", localModelMessage.c_str());
+		TextDisabledWrapped("Only 127.0.0.1 is used: the model never leaves this PC.");
+		bool answerLocal = (RedSquirrelCapabilities::Setting("model_slot") == "local");
+		if (ImGui::Checkbox("Answer questions in Ask with the local model", &answerLocal))
+			RedSquirrelCapabilities::SetSetting("model_slot", answerLocal ? "local" : "");
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("When the model is off, the index answers instead and the answer says so.");
+		DrawAnswerEval(theme);
 
 		ImGui::Separator();
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),

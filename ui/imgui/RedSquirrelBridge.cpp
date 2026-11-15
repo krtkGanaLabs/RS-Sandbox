@@ -955,16 +955,13 @@ void RedSquirrelBridge::StartLocalModel() {
     settings.threads = saved.value("threads", 0);
     settings.port = saved.value("port", 8080);
     settings.sha256 = saved.value("sha256", "");
-    Enqueue([this, settings] {
-        std::string error;
-        if (!localModel_.Start(settings, error))
-            return Failure(EventType::LocalModel, error);
-        return Answer(EventType::LocalModel, { { "status", "running" }, { "address", localModel_.Address() } });
-    });
+    settings.host = saved.value("host", "127.0.0.1");   // not in Settings; a hand-edited config with another host is refused
+    // The manager loads the model on the Background lane and watches it; Settings reads its status and message.
+    LocalModelManager::Shared().Start(settings);
 }
 
 void RedSquirrelBridge::StopLocalModel() {
-    localModel_.Stop();
+    LocalModelManager::Shared().Stop();
 }
 
 }  // namespace redsquirrel

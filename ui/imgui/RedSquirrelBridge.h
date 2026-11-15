@@ -18,6 +18,7 @@
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelSessionAtlas.h"
 #include "RedSquirrelLocalModel.h"
+#include "RedSquirrelLocalModelManager.h"
 #include "nlohmann/json.hpp"
 
 namespace redsquirrel {
@@ -170,14 +171,14 @@ public:
     void SaveLocalModelSettings(const Json& settings);
     void StartLocalModel();
     void StopLocalModel();
-    LocalModelServer::Status LocalModelState() const { return localModel_.State(); }
+    LocalModelManager::Status LocalModelState() const { return LocalModelManager::Shared().State(); }
     // The model for quick tasks (titles, commit messages, the Auto flow); empty is none. UI thread.
     std::string QuickModelName() const { return session_.QuickModelName(); }
     void SetQuickModel(const std::string& providerName) { session_.SetQuickModel(providerName); }
     std::string StrongModelName() const { return session_.StrongModelName(); }
     void ApplyModelMode() { session_.ApplyModelMode(); }
     void SetStrongModel(const std::string& providerName) { session_.SetStrongModel(providerName); }
-    std::string LocalModelAddress() const { return localModel_.Address(); }
+    std::string LocalModelAddress() const { return LocalModelManager::Shared().Address(); }
     // Where an approved change goes: "commit" (a commit on an llmgen/ branch) or "working_tree"
     // (uncommitted on the current branch, for Visual Studio's Git Changes). UI thread, immediate.
     std::string ApplyMode() const;
@@ -230,7 +231,6 @@ private:
     std::shared_ptr<SessionAtlasCache> session_atlases_ = std::make_shared<SessionAtlasCache>();
     std::atomic<int> in_flight_{0};
     std::map<std::string, std::vector<std::string>> undone_;   // per repository, newest last; worker thread only
-    LocalModelServer localModel_;      // before the worker, so a start in progress ends before it goes away
     std::jthread worker_;              // last: stop before what the jobs use goes away
     std::jthread quick_worker_;
 };
