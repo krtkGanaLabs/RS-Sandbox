@@ -12,6 +12,8 @@
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelMarkdown.h"
+#include "GUI_RedSquirrelAgentCopy.h"
+#include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
@@ -173,14 +175,15 @@ namespace redsquirrel
 		DrawImportButton(theme);
 		ImGui::SameLine();
 		const std::string home = HomeMarkdown(page);
-		AgentCopyButton(theme, "##homeCopy", repoId + "/home/" + std::to_string(home.size()), [home, &page](bool full, bool askPage) {
-			std::string brief = "# About this repository\n\nRead this page RedSquirrel made from the code index of " + page.title +
-				". Answer questions about the repository from it, and say when you need a file itself.\n\n";
-			brief += full ? home : home.substr(0, (std::min)(home.size(), std::size_t(12000)));
-			if (askPage)
-				brief += "\n" + PageRequest("this repository: what it is, how its parts fit, and what to watch");
-			return brief;
-		}, "home");
+		const std::string subject = page.title;
+		CopyToAgentButton(theme, "##homeCopy", repoId + "/home/" + std::to_string(home.size()), [] { return Json::object(); }, false,
+			AgentCopyExtras{ [] { return PageRequest("this repository: what it is, how its parts fit, and what to watch"); }, "home",
+				[home, subject](bool large) {
+					std::string brief = "# About this repository\n\nRead this page RedSquirrel made from the code index of " + subject +
+						". Answer questions about the repository from it, and say when you need a file itself.\n\n";
+					brief += large ? home : home.substr(0, (std::min)(home.size(), std::size_t(12000)));
+					return brief;
+				} });
 		ImGui::SameLine();
 		ContextCardButton(theme, "##homeContext", "overview:", page.title + ": the repository", [home] { return home.substr(0, (std::min)(home.size(), std::size_t(12000))); });
 		ImGui::SameLine();

@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -13,9 +15,12 @@
 
 #include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelReviewKit.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentContext.h"
+#include "RedSquirrelCapabilities.h"
+#include "RedSquirrelPaths.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui.h"
@@ -43,7 +48,7 @@ namespace redsquirrel
 			double asked = -1000.0;
 		};
 
-		// One copy being made: the packet is built on the Interactive lane (the person is waiting), the clipboard is written by
+		// One copy being made: the clipboard is written at once; the packet for Send to is built on the Interactive lane and adopted by
 		// AgentCopyPump on the UI thread when it is done. A newer copy replaces an older one that is still running.
 		struct PutJob
 		{
@@ -54,7 +59,6 @@ namespace redsquirrel
 		struct Pending
 		{
 			std::shared_ptr<PutJob> job;
-			std::string markdown;
 			std::string kind;
 			ImGuiID button = 0;   // 0: the agent.copy action, no button
 		};
@@ -139,8 +143,23 @@ namespace redsquirrel
 			PendingFrames() = 600;   // about ten seconds of frames
 		}
 
-		// Starts the copy of a slot. Nothing heavy runs here: the text is handed to a job.
-		void Put(const Slot& slot, const std::string& kind, ImGuiID button)
+		// The text that goes to the clipboard: the prompt contexts' headers and footers around the packet, the page request (when
+		// asked for) at its end. The "Content id:" line stays last, so the text is still split by the packet code (and the id is of the
+		// packet, which these additions are not part of).
+		std::string ClipboardText(const std::string& markdown, const std::string& pageRequest)
+		{
+			static const std::string marker = "\n\nContent id: ";
+			const std::size_t at = markdown.rfind(marker);
+			std::string body = at == std::string::npos ? markdown : markdown.substr(0, at);
+			const std::string tail = at == std::string::npos ? std::string() : markdown.substr(at);
+			if (!pageRequest.empty())
+				body += "\n\n" + pageRequest;
+			return (WrapBrief(body) + tail);
+		}
+
+		// Starts the copy of a slot. The clipboard is written here, at once (it is cheap, and an action or a script must find the text there);
+		// only the packet for Send to is built by a job, and adopted by AgentCopyPump when it is done.
+		void Put(const Slot& slot, const std::string& kind, ImGuiID button, const std::string& pageRequest = std::string())
 		{
 			AgentSendCopy copy;
 			copy.markdown = slot.markdown;
@@ -151,10 +170,16 @@ namespace redsquirrel
 			copy.notIncluded = slot.notIncluded;
 			copy.origin = slot.origin;
 			copy.notes = slot.notes;
+			State& state = Shared();
+			const std::string text = ClipboardText(slot.markdown, pageRequest);
+			SetClipboard(text);
+			WorkState::Instance().RememberPrompt("agent", text);   // Memory lists it under Recent prompts
+			state.lastKind = kind;
+			if (button != 0)
+				state.copiedAt[button] = ImGui::GetTime();
 			const std::shared_ptr<PutJob> job = std::make_shared<PutJob>();
-			Pending& pending = Shared().putting;
+			Pending& pending = state.putting;
 			pending.job = job;
-			pending.markdown = slot.markdown;
 			pending.kind = kind;
 			pending.button = button;
 			SubmitOptions options;
@@ -173,18 +198,13 @@ namespace redsquirrel
 			}, options);
 		}
 
-		// On the UI thread, when the job is done: the clipboard, the Recent prompts, the packet for Send to, then "Copied" for 2.5 s.
+		// On the UI thread, when the job is done: the packet for Send to.
 		void FinishPut()
 		{
 			State& state = Shared();
 			Pending pending = std::move(state.putting);
 			state.putting = Pending();
-			SetClipboard(pending.markdown);
-			WorkState::Instance().RememberPrompt("agent", pending.markdown);   // Memory lists it under Recent prompts
-			state.lastKind = pending.kind;
 			AgentSendAdopt(std::move(pending.job->prepared));
-			if (pending.button != 0)
-				state.copiedAt[pending.button] = ImGui::GetTime();
 		}
 	}
 
@@ -292,7 +312,7 @@ namespace redsquirrel
 		return Shared().lastKind;
 	}
 
-	bool CopyToAgentButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheId, const std::function<Json()>& arguments, bool compact)
+	bool CopyToAgentButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheId, const std::function<Json()>& arguments, bool compact, const AgentCopyExtras& extras)
 	{
 		State& state = Shared();
 		bool copied = false;
@@ -304,7 +324,18 @@ namespace redsquirrel
 			const std::string key = cacheId + "|" + (which == 1 ? "large" : "small");
 			Slot& slot = state.slots[key];
 			const double now = ImGui::GetTime();
-			if (!slot.waiting && now - slot.asked > kFreshSeconds)
+			if (!slot.waiting && now - slot.asked > kFreshSeconds && extras.local)
+			{
+				// A text the app makes itself: no command, so the slot is ready at once.
+				slot = Slot();
+				slot.asked = now;
+				slot.ok = true;
+				slot.markdown = extras.local(which == 1);
+				slot.kind = extras.saveName.empty() ? std::string("local") : extras.saveName;
+				slot.depth = which == 1 ? "large" : "small";
+				slot.tokens = static_cast<int>(slot.markdown.size() / 4);
+			}
+			else if (!slot.waiting && now - slot.asked > kFreshSeconds)
 			{
 				Json asked = arguments();
 				asked["depth"] = which == 1 ? "large" : "small";
@@ -371,24 +402,45 @@ namespace redsquirrel
 					TextDisabledWrapped("- and %zu more", slot.notIncluded.size() - 5);
 			}
 			ImGui::Spacing();
+			bool askPage = false;
+			std::string pageRequest;
+			if (extras.pageRequest)
+			{
+				askPage = RedSquirrelCapabilities::Setting("brief_asks_page") != "off";
+				if (SwitchRow(theme, "##askPage", "Ask the agent for an Atlas page",
+						askPage ? "The brief asks for the answer as one Markdown page. Import page then opens that answer in the Atlas."
+								: "A plain brief: the task and what RedSquirrel found.", &askPage))
+					RedSquirrelCapabilities::SetSetting("brief_asks_page", askPage ? "on" : "off");
+				if (askPage)
+					pageRequest = extras.pageRequest();
+				ImGui::Spacing();
+			}
 			ImGui::BeginDisabled(!slot.ok);
 			if (ImGui::Button(ICON_FA_COPY "  Copy now"))
 			{
-				Put(slot, slot.kind.empty() ? std::string("button") : slot.kind, buttonId);   // the kind the script checks with AgentCopyLastKind
-				state.copiedAt.erase(buttonId);   // "Copied" shows from the moment the clipboard is written, not from the click
+				Put(slot, slot.kind.empty() ? std::string("button") : slot.kind, buttonId, pageRequest);   // the kind the script checks with AgentCopyLastKind
 				copied = true;
 				ImGui::CloseCurrentPopup();
+			}
+			if (!extras.saveName.empty())
+			{
+				ImGui::SameLine();
+				if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save .md"))
+				{
+					const std::filesystem::path file = DefaultDataFolder() / "Share" / (extras.saveName + ".md");
+					std::error_code error;
+					std::filesystem::create_directories(file.parent_path(), error);
+					std::ofstream(file, std::ios::binary) << ClipboardText(slot.markdown, pageRequest);
+					SetClipboard(ToUtf8(file));
+					state.copiedAt[buttonId] = ImGui::GetTime();
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Saves it under RedSquirrel's Share folder and copies the file's path");
 			}
 			ImGui::EndDisabled();
 			ImGui::EndPopup();
 		}
-		if (!compact && state.putting.job != nullptr && state.putting.button == buttonId)
-		{
-			ImGui::SameLine();
-			ImGui::AlignTextToFramePadding();
-			TextDisabledWrapped("Copying ...");
-		}
-		else if (!compact && state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5)
+		if (!compact && state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5)
 		{
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();

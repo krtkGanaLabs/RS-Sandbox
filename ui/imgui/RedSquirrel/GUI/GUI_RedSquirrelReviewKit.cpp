@@ -234,6 +234,11 @@ namespace redsquirrel
 		BriefWrapper() = std::move(wrap);
 	}
 
+	std::string WrapBrief(const std::string& brief)
+	{
+		return (BriefWrapper() ? BriefWrapper()(brief) : brief);
+	}
+
 	bool ContextCardButton(const RedSquirrelTheme& theme, const char* id, const std::string& key, const std::string& title,
 		const std::function<std::string()>& text)
 	{

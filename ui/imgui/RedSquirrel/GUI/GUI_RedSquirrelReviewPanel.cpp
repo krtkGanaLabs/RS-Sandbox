@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelReviewPanel.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "GUI_RedSquirrelAgentSend.h"
 
 #include <algorithm>
 #include <cctype>
@@ -13,6 +14,7 @@
 #include "GUI_RedSquirrelCodeOverlays.h"
 #include "GUI_RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelReviewKit.h"
+#include "RedSquirrelReviewBrief.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
@@ -671,7 +673,7 @@ namespace redsquirrel
 					ChooseVia(uiCall, "pr.view", { { "view", "reviews" }, { "page", names[pickedPage] } }, [&] { view = pickedPage; });
 				}
 				ImGui::SameLine();
-				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy to agent ≈ 999K").x +
+				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy to agent ≈ 999K tokens").x + (AgentSendHasCopy() ? theme.metrics.Scaled(90.0f) : 0.0f) +
 					theme.metrics.Scaled(110.0f) + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
 				ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - actions));
 				if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import page"))
@@ -679,30 +681,10 @@ namespace redsquirrel
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Copy the agent's answer, then click: it is kept as a note and opens as the Agent page.");
 				ImGui::SameLine();
+				// The one Copy to agent: the pull request prompt of agent_context, Small | Large, the Atlas-page request and Save .md in its popover.
 				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(NotesMarkdown(shown))),
-					[branch = shown, notes = NotesMarkdown(shown)] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; }, true);
-				ImGui::SameLine();
-				const std::string briefKey = shown + "|" + found->second.when;
-				if (briefReportKey != briefKey || !briefReport)
-				{
-					const SlowScope slow("pr report copy");
-					briefReport = std::make_shared<const Json>(report);   // a report with every patch is big: once per build, not every frame
-					briefReportKey = briefKey;
-				}
-				const std::shared_ptr<const Json> reportCopy = briefReport;
-				const std::string notes = NotesMarkdown(shown);
-				AgentCopyButton(theme, "##prCopy", repoId + "/" + shown + "/" + found->second.when + "/" + std::to_string(std::hash<std::string>{}(notes)),
-					[reportCopy, notes](bool full, bool askPage) {
-						const char* key = full ? (askPage ? "brief_full_page" : "brief_full") : (askPage ? "brief_small_page" : "brief_small");
-						std::string brief = reportCopy->value(key, std::string());
-						if (!notes.empty())
-						{
-							// The reviewer's own notes go before the request for a page, so the agent reads them as part of the task.
-							const std::size_t request = brief.find("## What to send back");
-							brief.insert(request == std::string::npos ? brief.size() : request, notes + "\n");
-						}
-						return brief;
-					}, ("review-" + shown).c_str());
+					[branch = shown, notes = NotesMarkdown(shown)] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; }, false,
+					AgentCopyExtras{ [branch = shown] { return PageRequest("this review of `" + branch + "`"); }, "review-" + shown, nullptr });
 				ImGui::Separator();
 				if (ImGui::BeginChild("##prBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 				{

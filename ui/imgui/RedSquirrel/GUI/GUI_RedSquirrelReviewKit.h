@@ -35,6 +35,8 @@ namespace redsquirrel
 	// measured once and again only when the key changes. Returns true after a copy.
 	// What every copied brief passes through: the prompt contexts' headers and footers. Set once by the window.
 	void SetBriefWrapper(std::function<std::string(const std::string&)> wrap);
+	// A brief through the wrapper (unchanged when none is set).
+	std::string WrapBrief(const std::string& brief);
 
 	// Puts a page into every brief as a context card, or takes it out again: a small toggle beside Copy to agent.
 	// text is made only when added. Returns true when it changed.

@@ -441,21 +441,12 @@ namespace redsquirrel
 		}
 		if (withHandoff)
 		{
-			// The question and the file's map; Full adds the file's code. Asked for, the page to send back.
+			// The one Copy to agent for the file: its Atlas page by agent_context; Large adds the code around it. The page to send back is asked for.
 			const std::string context = "File: " + tab.relPath + "\n\n" + FileStoryMarkdown(tab.map, tab.relPath);
-			std::string code;
-			for (const DiffRow& row : tab.rows)
-				code += row.text + "\n";
 			const std::string relPath = tab.relPath;
-			AgentCopyButton(theme, "##fileCopy", tab.relPath + "/" + std::to_string(context.size()) + "/" + std::to_string(code.size()),
-				[relPath, context, code](bool full, bool askPage) {
-					std::string brief = AgentHandoff("Explain what " + relPath + " does and how it fits in.", context);
-					if (full)
-						brief += "\n```cpp\n" + code + "```\n";
-					if (askPage)
-						brief += "\n" + PageRequest("the file `" + relPath + "`");
-					return brief;
-				}, "file");
+			CopyToAgentButton(theme, "##fileCopy", "file|" + relPath + "|" + std::to_string(tab.rows.size()),
+				[relPath] { return Json{ { "kind", "symbol" }, { "key", "file:" + relPath } }; }, false,
+				AgentCopyExtras{ [relPath] { return PageRequest("the file `" + relPath + "`"); }, "file", nullptr });
 			placeOnRow(0.0f);
 			ContextCardButton(theme, "##fileContext", "file:" + relPath, relPath, [context] { return context; });
 			placeOnRow(0.0f);
