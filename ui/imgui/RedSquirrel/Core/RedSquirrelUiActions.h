@@ -76,7 +76,7 @@ namespace redsquirrel
 		UiActionResult RunNow(const std::string& id, const Json& arguments, const UiCaller& caller);
 
 		void SetStateProvider(std::function<Json()> provider) { stateProvider = std::move(provider); }
-		std::string StateText();   // UI thread: the compact JSON of what is on screen, with the enabled action ids; 4 KB at most
+		std::string StateText(std::size_t limit = 4096);   // UI thread: the compact JSON of what is on screen, with the enabled action ids; 4 KB at most
 
 		// The window calls these: Attach once it pumps every frame.
 		void Attach() { attached = true; }

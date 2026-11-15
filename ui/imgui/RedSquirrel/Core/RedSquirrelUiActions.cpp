@@ -8,7 +8,6 @@ namespace redsquirrel
 {
 	namespace
 	{
-		constexpr std::size_t kStateLimit = 4096;
 		constexpr std::size_t kQueueLimit = 32;
 
 		bool LooksLikeSecret(const std::string& name)
@@ -148,7 +147,7 @@ namespace redsquirrel
 		}
 	}
 
-	std::string UiActionHub::StateText()
+	std::string UiActionHub::StateText(std::size_t limit)
 	{
 		Json state = stateProvider ? stateProvider() : Json::object();
 		Json ids = Json::array();
@@ -156,14 +155,14 @@ namespace redsquirrel
 			ids.push_back(info.id);
 		state["actions"] = ids;
 		std::string text = state.dump(-1, ' ', false, Json::error_handler_t::replace);
-		while (text.size() > kStateLimit && !ids.empty())   // the ids go first: the rest is short
+		while (text.size() > limit && !ids.empty())   // the ids go first: the rest is short
 		{
 			ids.erase(ids.size() - 1);
 			state["actions"] = ids;
 			state["actions_cut"] = true;
 			text = state.dump(-1, ' ', false, Json::error_handler_t::replace);
 		}
-		return (text.size() > kStateLimit ? text.substr(0, kStateLimit) : text);
+		return (text.size() > limit ? text.substr(0, limit) : text);
 	}
 
 	void UiActionHub::Pump()

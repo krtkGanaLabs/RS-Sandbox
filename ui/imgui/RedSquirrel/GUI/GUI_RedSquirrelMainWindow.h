@@ -72,7 +72,7 @@ namespace redsquirrel
 		// The UI actions (GUI_RedSquirrelMainWindowActions.cpp): the hub lives in the core session; a script's `do` step runs them.
 		UiActionHub& Actions() { return bridge.Session().UiActions(); }
 		std::pair<bool, std::string> RunScriptAction(const std::string& id, const std::vector<std::pair<std::string, std::string>>& arguments, bool person);
-		std::string UiStateText() { return bridge.Session().UiActions().StateText(); }
+		std::string UiStateText() { return bridge.Session().UiActions().StateText(std::size_t(1) << 20); }   // a script's `expect state` sees every key, not the 4 KB MCP cut
 		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); htmlCards.SetCodeFont(font); gitPlace.SetCodeFont(font); }
 
 	private:

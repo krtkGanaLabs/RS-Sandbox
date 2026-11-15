@@ -360,28 +360,27 @@ namespace redsquirrel
 			}
 		}
 
+		// One line per job (kind chip, name, status chip, budget summary, start time, Open button), so several rows fit under the Tools list.
 		void DrawRow(const RedSquirrelTheme& theme, const Entry& entry, const AgentJobMeta& meta)
 		{
 			ImGui::PushID(entry.id.c_str());
-			if (ImGui::BeginChild("##jobRow", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+			ImGui::AlignTextToFramePadding();
+			StateChip(theme, meta.KindLabel().c_str(), meta.IsTask() ? ChipState::Info : ChipState::Neutral);
+			ImGui::SameLine();
+			ImGui::TextUnformatted(meta.title.c_str());
+			ImGui::SameLine();
+			const std::string status = meta.endReason.empty() ? meta.status : meta.status + ": " + meta.endReason;
+			StateChip(theme, status.c_str(), StatusTone(meta));
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s  Started %s", meta.budget.Summary().c_str(), ShortTime(meta.started).c_str());
+			ImGui::SameLine();
+			if (ImGui::Button(("Open job " + meta.title + "##open").c_str()))
 			{
-				ImGui::AlignTextToFramePadding();
-				StateChip(theme, meta.KindLabel().c_str(), meta.IsTask() ? ChipState::Info : ChipState::Neutral);
-				ImGui::SameLine();
-				ImGui::TextUnformatted(meta.title.c_str());
-				ImGui::SameLine();
-				const std::string status = meta.endReason.empty() ? meta.status : meta.status + ": " + meta.endReason;
-				StateChip(theme, status.c_str(), StatusTone(meta));
-				TextDisabledWrapped("%s  Started %s", meta.budget.Summary().c_str(), ShortTime(meta.started).c_str());
-				if (ImGui::Button(("Open job " + meta.title + "##open").c_str()))
-				{
-					Store& store = Shared();
-					std::lock_guard<std::mutex> guard(store.lock);
-					store.openId = entry.id;
-					store.replay = Replay();
-				}
+				Store& store = Shared();
+				std::lock_guard<std::mutex> guard(store.lock);
+				store.openId = entry.id;
+				store.replay = Replay();
 			}
-			ImGui::EndChild();
 			ImGui::PopID();
 		}
 
