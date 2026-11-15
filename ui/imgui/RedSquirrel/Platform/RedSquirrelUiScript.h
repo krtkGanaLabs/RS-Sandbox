@@ -59,6 +59,23 @@ namespace redsquirrel
 		// The labelled items drawn so far in this frame (labels as shown, in their case), for GEAR Record; none before Install.
 		static std::vector<GearItem> DrawnItems();
 
+		// What covers what: the top-level windows of a frame, back to front (ImGui's z order). A person sees and clicks only what
+		// no window above hides, so the script resolves items and text through this and ignores what is covered.
+		struct CoverWindow
+		{
+			unsigned id = 0;
+			float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;   // the window's rect on the screen
+			bool noInputs = false;   // lets the mouse through (NoMouseInputs): never covers
+			bool tooltip = false;    // a tooltip: never covers
+			bool modal = false;      // a modal popup: nothing below it can be clicked, wherever it is
+			bool opaque = true;      // has a background; a window without one blocks the mouse but not the eye
+		};
+		// The index of the window that covers the point (x, y) for the item of window `itemWindow`; -1 when that window is the
+		// topmost there (or is not in the list at all).
+		static int CoveringWindow(const std::vector<CoverWindow>& backToFront, unsigned itemWindow, float x, float y);
+		// True when a window above hides the window at `index` completely (its text cannot be read), so it counts as not shown.
+		static bool WindowHidden(const std::vector<CoverWindow>& backToFront, std::size_t index);
+
 		// Before ImGui::NewFrame: this frame's mouse, keys and characters.
 		void BeforeNewFrame(double now);
 		// After the app drew the frame (before Render): looks at what was drawn and moves on. A file name when this

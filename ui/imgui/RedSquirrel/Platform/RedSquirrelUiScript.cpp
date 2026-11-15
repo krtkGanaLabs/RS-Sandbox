@@ -31,6 +31,8 @@ namespace redsquirrel
 			ImRect rect;
 			bool disabled = false;
 			int order = 0;        // later drawn: in front
+			ImGuiID windowId = 0; // the root window's id
+			std::string coveredBy;   // empty: visible; else the name of the window that covers its middle
 		};
 
 		struct Capture
@@ -39,6 +41,9 @@ namespace redsquirrel
 			std::vector<SeenItem> items;      // the last finished frame
 			std::string text;                 // the text drawn in the last finished frame, lower case
 			std::vector<std::string> windows; // windows shown in the last finished frame, lower case
+			std::vector<std::pair<ImGuiID, std::string>> windowText;   // text being logged, per root window (0: before any item)
+			std::size_t textMark = 0;         // how much of the log buffer is attributed already
+			ImGuiID textWindow = 0;           // the window the text after the mark belongs to
 			RedSquirrelUiScript* script = nullptr;
 			double now = 0.0;
 		};
@@ -88,7 +93,8 @@ namespace redsquirrel
 
 		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
 		// enabled before disabled, the front-most last.
-		const SeenItem* FindItem(const std::string& wanted, const std::string& window, bool enabledOnly)
+		// An item under another window is never the answer: with `coveredItem` it reports the best covered one instead.
+		const SeenItem* FindItem(const std::string& wanted, const std::string& window, bool enabledOnly, const SeenItem** coveredItem = nullptr)
 		{
 			const std::string query = Lower(wanted);
 			const bool byId = query.rfind("##", 0) == 0;
@@ -96,6 +102,8 @@ namespace redsquirrel
 			const std::string inWindow = Lower(window);
 			const SeenItem* best = nullptr;
 			int bestScore = 0;
+			const SeenItem* bestCovered = nullptr;
+			int bestCoveredScore = 0;
 			for (const SeenItem& item : Seen().items)
 			{
 				if (!inWindow.empty() && !Contains(item.window, inWindow))
@@ -110,12 +118,23 @@ namespace redsquirrel
 				if (score == 0)
 					continue;
 				score = score * 2 + (item.disabled ? 0 : 1);
+				if (!item.coveredBy.empty())
+				{
+					if (bestCovered == nullptr || score > bestCoveredScore || (score == bestCoveredScore && item.order > bestCovered->order))
+					{
+						bestCovered = &item;
+						bestCoveredScore = score;
+					}
+					continue;
+				}
 				if (best == nullptr || score > bestScore || (score == bestScore && item.order > best->order))
 				{
 					best = &item;
 					bestScore = score;
 				}
 			}
+			if (coveredItem != nullptr)
+				*coveredItem = bestCovered;
 			return best;
 		}
 
@@ -126,12 +145,31 @@ namespace redsquirrel
 			if (Contains(capture.text, query))
 				return true;
 			for (const SeenItem& item : capture.items)
-				if (Contains(item.label, query))
+				if (item.coveredBy.empty() && Contains(item.label, query))
 					return true;
 			for (const std::string& window : capture.windows)
 				if (Contains(window, query))
 					return true;
 			return false;
+		}
+
+		// Gives the log text written since the last mark to the window it was drawn in.
+		void AttributeText(ImGuiContext& context, ImGuiID nextWindow)
+		{
+			Capture& capture = Seen();
+			if (context.LogEnabled && (context.LogFlags & ImGuiLogFlags_OutputBuffer) != 0)
+			{
+				const std::size_t size = static_cast<std::size_t>(context.LogBuffer.size());
+				if (size > capture.textMark)
+				{
+					auto entry = std::find_if(capture.windowText.begin(), capture.windowText.end(), [&](const auto& pair) { return (pair.first == capture.textWindow); });
+					if (entry == capture.windowText.end())
+						entry = capture.windowText.insert(capture.windowText.end(), { capture.textWindow, std::string() });
+					entry->second.append(context.LogBuffer.c_str() + capture.textMark, size - capture.textMark);
+				}
+				capture.textMark = size;
+			}
+			capture.textWindow = nextWindow;
 		}
 
 		bool WindowShown(const std::string& wanted)
@@ -232,8 +270,10 @@ namespace redsquirrel
 }
 
 // ImGui's test-engine hooks (IMGUI_ENABLE_TEST_ENGINE): every labelled item reports itself while it is drawn.
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext*, ImGuiID, const ImRect&, const ImGuiLastItemData*)
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID, const ImRect&, const ImGuiLastItemData*)
 {
+	// The text logged since the last item belongs to that item's window; from here on it is this item's.
+	redsquirrel::AttributeText(*context, context->CurrentWindow != nullptr && context->CurrentWindow->RootWindow != nullptr ? context->CurrentWindow->RootWindow->ID : 0);
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char* label, ImGuiItemStatusFlags)
@@ -261,6 +301,7 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char*
 	item.disabled = (g.LastItemData.ItemFlags & ImGuiItemFlags_Disabled) != 0;
 	auto& building = redsquirrel::Seen().building;
 	item.order = static_cast<int>(building.size());
+	item.windowId = window != nullptr && window->RootWindow != nullptr ? window->RootWindow->ID : 0;
 	building.push_back(std::move(item));
 }
 
@@ -281,6 +322,40 @@ namespace redsquirrel
 		for (const SeenItem& seen : Seen().building)
 			items.push_back({ seen.id, seen.shown, seen.raw, seen.window, seen.rect, seen.order });
 		return items;
+	}
+
+	int RedSquirrelUiScript::CoveringWindow(const std::vector<CoverWindow>& backToFront, unsigned itemWindow, float x, float y)
+	{
+		const auto own = std::find_if(backToFront.begin(), backToFront.end(), [&](const CoverWindow& window) { return (window.id == itemWindow); });
+		if (own == backToFront.end())
+			return (-1);
+		for (std::size_t index = backToFront.size(); index-- > 0;)
+		{
+			const CoverWindow& window = backToFront[index];
+			if (window.id == itemWindow)
+				return (-1);   // reached its own window from the top: nothing above covers the point
+			if (window.noInputs || window.tooltip)
+				continue;
+			if (window.modal || (x >= window.minX && x < window.maxX && y >= window.minY && y < window.maxY))
+				return (static_cast<int>(index));
+		}
+		return (-1);
+	}
+
+	bool RedSquirrelUiScript::WindowHidden(const std::vector<CoverWindow>& backToFront, std::size_t index)
+	{
+		if (index >= backToFront.size())
+			return false;
+		const CoverWindow& below = backToFront[index];
+		for (std::size_t above = index + 1; above < backToFront.size(); ++above)
+		{
+			const CoverWindow& window = backToFront[above];
+			if (window.noInputs || window.tooltip || !window.opaque)
+				continue;
+			if (window.minX <= below.minX && window.minY <= below.minY && window.maxX >= below.maxX && window.maxY >= below.maxY)
+				return true;
+		}
+		return false;
 	}
 
 	void RedSquirrelUiScript::Install()
@@ -314,6 +389,9 @@ namespace redsquirrel
 		{
 			ctx->TestEngineHookItems = true;
 			Seen().building.clear();
+			Seen().windowText.clear();
+			Seen().textMark = 0;
+			Seen().textWindow = 0;
 			if (!ctx->LogEnabled && ctx->CurrentWindow != nullptr && Seen().script != nullptr && Seen().script->WantsText())
 			{
 				ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
@@ -326,17 +404,53 @@ namespace redsquirrel
 		ended.Callback = [](ImGuiContext* ctx, ImGuiContextHook*)
 		{
 			Capture& capture = Seen();
-			if (ctx->LogEnabled && (ctx->LogFlags & ImGuiLogFlags_OutputBuffer) != 0)
-			{
-				capture.text = Lower(ctx->LogBuffer.c_str());
+			const bool logged = ctx->LogEnabled && (ctx->LogFlags & ImGuiLogFlags_OutputBuffer) != 0;
+			AttributeText(*ctx, 0);
+			if (logged)
 				ImGui::LogFinish();
+			// The top-level windows back to front (g.Windows is the z order): who covers what.
+			std::vector<RedSquirrelUiScript::CoverWindow> stack;
+			std::vector<std::string> stackNames;
+			for (ImGuiWindow* window : ctx->Windows)
+			{
+				if (!window->Active || window->Hidden || window->IsFallbackWindow || ((window->Flags & ImGuiWindowFlags_ChildWindow) != 0 && !window->DockIsActive))
+					continue;
+				RedSquirrelUiScript::CoverWindow cover;
+				cover.id = window->ID;
+				cover.minX = window->Pos.x;
+				cover.minY = window->Pos.y;
+				cover.maxX = window->Pos.x + window->Size.x;
+				cover.maxY = window->Pos.y + window->Size.y;
+				cover.noInputs = (window->Flags & ImGuiWindowFlags_NoMouseInputs) != 0;
+				cover.tooltip = (window->Flags & ImGuiWindowFlags_Tooltip) != 0;
+				cover.modal = (window->Flags & ImGuiWindowFlags_Modal) != 0;
+				cover.opaque = (window->Flags & ImGuiWindowFlags_NoBackground) == 0;
+				stack.push_back(cover);
+				stackNames.push_back(ShownWithCase(window->Name));
 			}
 			capture.items = std::move(capture.building);
 			capture.building.clear();
+			for (SeenItem& item : capture.items)
+			{
+				const int covering = RedSquirrelUiScript::CoveringWindow(stack, item.windowId, (item.rect.Min.x + item.rect.Max.x) * 0.5f, (item.rect.Min.y + item.rect.Max.y) * 0.5f);
+				item.coveredBy = covering >= 0 ? stackNames[static_cast<std::size_t>(covering)] : std::string();
+				if (covering >= 0 && item.coveredBy.empty())
+					item.coveredBy = "another window";
+			}
+			if (logged)
+				capture.text.clear();   // else the last text read stays, as before
 			capture.windows.clear();
-			for (ImGuiWindow* window : ctx->Windows)
-				if (window->Active && !window->Hidden && !window->IsFallbackWindow && ((window->Flags & ImGuiWindowFlags_ChildWindow) == 0 || window->DockIsActive))
-					capture.windows.push_back(Shown(window->Name));
+			for (const auto& [windowId, text] : capture.windowText)
+			{
+				if (!logged)
+					break;
+				const auto at = std::find_if(stack.begin(), stack.end(), [&](const RedSquirrelUiScript::CoverWindow& cover) { return (cover.id == windowId); });
+				if (windowId == 0 || at == stack.end() || !RedSquirrelUiScript::WindowHidden(stack, static_cast<std::size_t>(at - stack.begin())))
+					capture.text += Lower(text);
+			}
+			for (std::size_t index = 0; index < stack.size(); ++index)
+				if (!RedSquirrelUiScript::WindowHidden(stack, index))
+					capture.windows.push_back(Lower(stackNames[index]));
 		};
 		ImGui::AddContextHook(context, &ended);
 	}
@@ -707,11 +821,12 @@ namespace redsquirrel
 		{
 			if (phase == 0)
 			{
-				const SeenItem* item = FindItem(step.argument, step.window, false);
+				const SeenItem* covered = nullptr;
+				const SeenItem* item = FindItem(step.argument, step.window, false, &covered);
 				if (item == nullptr || (step.verb == "click" && item->disabled))
 				{
 					if (late)
-						return (fail(item != nullptr ? "\"" + step.argument + "\" is there but disabled"
+						return (fail(item == nullptr && covered != nullptr ? "\"" + step.argument + "\" is covered by \"" + covered->coveredBy + "\"" : item != nullptr ? "\"" + step.argument + "\" is there but disabled"
 							: "no \"" + step.argument + "\"" + (step.window.empty() ? "" : " in \"" + step.window + "\"") + " on the screen; seen: " + SomeLabels()));
 					return std::nullopt;
 				}
@@ -811,12 +926,13 @@ namespace redsquirrel
 		if (step.verb.rfind("expect ", 0) == 0)
 		{
 			bool shown = false;
+			const SeenItem* coveredItem = nullptr;
 			if (step.verb == "expect text")
 				shown = TextShown(step.argument);
 			else if (step.verb == "expect window")
 				shown = WindowShown(step.argument);
 			else if (step.verb == "expect item")
-				shown = FindItem(step.argument, step.window, false) != nullptr;
+				shown = FindItem(step.argument, step.window, false, &coveredItem) != nullptr;
 			else if (step.verb == "expect state")
 			{
 				// The state as name=value words without quotes, so a script can say place=pr or ran=true.
@@ -845,7 +961,7 @@ namespace redsquirrel
 			else
 				phase = 0;
 			if (late)
-				return (fail(step.negated ? "still there after " + std::to_string(static_cast<int>(stepTimeout)) + " s"
+				return (fail(!step.negated && coveredItem != nullptr ? "\"" + step.argument + "\" is covered by \"" + coveredItem->coveredBy + "\"" : step.negated ? "still there after " + std::to_string(static_cast<int>(stepTimeout)) + " s"
 					: "not there after " + std::to_string(static_cast<int>(stepTimeout)) + " s"));
 			return std::nullopt;
 		}

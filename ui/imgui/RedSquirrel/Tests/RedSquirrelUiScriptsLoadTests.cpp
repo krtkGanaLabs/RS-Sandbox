@@ -79,3 +79,70 @@ TEST(RedSquirrelUiScripts, FreezeWatchRecordsLongFramesAfterTheGracePeriod)
 	EXPECT_EQ(script.Freezes().size(), 3u);
 	EXPECT_EQ(script.Failed(), 1);   // the freezes make the script fail even with all steps passing
 }
+
+namespace
+{
+	RedSquirrelUiScript::CoverWindow CoverBox(unsigned id, float minX, float minY, float maxX, float maxY)
+	{
+		RedSquirrelUiScript::CoverWindow window;
+		window.id = id;
+		window.minX = minX;
+		window.minY = minY;
+		window.maxX = maxX;
+		window.maxY = maxY;
+		return (window);
+	}
+}
+
+// The Home overlay is drawn over the review panels: an item of the panel below it is not there for a person.
+TEST(RedSquirrelUiScriptCover, WindowAboveCoversItemBelow)
+{
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 0, 0, 800, 600), CoverBox(2, 0, 0, 800, 600) };
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 1, 100.0f, 100.0f), 1);
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 2, 100.0f, 100.0f), -1);
+}
+
+TEST(RedSquirrelUiScriptCover, OnlyTheCoveredPartIsCovered)
+{
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 0, 0, 800, 600), CoverBox(2, 400, 0, 800, 600) };
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 1, 100.0f, 100.0f), -1);
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 1, 500.0f, 100.0f), 1);
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 1, 800.0f, 100.0f), -1);   // the far edge is outside
+}
+
+TEST(RedSquirrelUiScriptCover, TooltipsAndNoInputWindowsNeverCover)
+{
+	RedSquirrelUiScript::CoverWindow tooltip = CoverBox(2, 0, 0, 800, 600);
+	tooltip.tooltip = true;
+	RedSquirrelUiScript::CoverWindow passThrough = CoverBox(3, 0, 0, 800, 600);
+	passThrough.noInputs = true;
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 0, 0, 800, 600), tooltip, passThrough };
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 1, 10.0f, 10.0f), -1);
+}
+
+TEST(RedSquirrelUiScriptCover, ModalCoversEverythingBelowItWhereverItIs)
+{
+	RedSquirrelUiScript::CoverWindow modal = CoverBox(2, 300, 200, 500, 400);
+	modal.modal = true;
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 0, 0, 800, 600), modal };
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 1, 10.0f, 10.0f), 1);
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 2, 350.0f, 250.0f), -1);   // the modal's own items stay reachable
+}
+
+TEST(RedSquirrelUiScriptCover, UnknownWindowIsNotCovered)
+{
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 0, 0, 800, 600) };
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 9, 10.0f, 10.0f), -1);
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow({}, 1, 10.0f, 10.0f), -1);
+}
+
+TEST(RedSquirrelUiScriptCover, TextIsHiddenOnlyUnderAnOpaqueWindowThatContainsIt)
+{
+	RedSquirrelUiScript::CoverWindow clear = CoverBox(3, 0, 0, 800, 600);
+	clear.opaque = false;
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 100, 100, 300, 300), CoverBox(2, 0, 0, 800, 600), clear };
+	EXPECT_TRUE(RedSquirrelUiScript::WindowHidden(stack, 0));
+	EXPECT_FALSE(RedSquirrelUiScript::WindowHidden(stack, 1));   // only a window without background is above it
+	const std::vector<RedSquirrelUiScript::CoverWindow> partly = { CoverBox(1, 0, 0, 800, 600), CoverBox(2, 400, 0, 800, 600) };
+	EXPECT_FALSE(RedSquirrelUiScript::WindowHidden(partly, 0));
+}
