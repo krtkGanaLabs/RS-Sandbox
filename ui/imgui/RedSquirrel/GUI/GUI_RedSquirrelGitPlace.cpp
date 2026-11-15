@@ -783,12 +783,42 @@ namespace redsquirrel
 		const float listWidth = (std::max)(theme.metrics.Scaled(360.0f), ImGui::GetContentRegionAvail().x * 0.5f);
 		BeginSplitPane(theme, "##gitHistorySplit", listWidth);
 		{
-			ImGui::TextDisabled("%s..%s", baseName.empty() ? "(no base)" : baseName.c_str(), focused ? focus.branch.c_str() : "HEAD");
-			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::InputTextWithHint("##historyFilter", "Filter: words of the subject, an author or a hash", historyText, sizeof(historyText));
-			ImGui::Checkbox("First parent only", &firstParent);
-			ImGui::SameLine();
-			ImGui::Checkbox("No merges", &noMerges);
+			// One toolbar row: what the list covers (the raw range in the tooltip), the filter, and the two options as toggle chips.
+			{
+				const Metrics& metrics = theme.metrics;
+				const std::string range = (baseName.empty() ? std::string("(no base)") : baseName) + ".." + (focused ? focus.branch : std::string("HEAD"));
+				const std::string since = baseName.empty() ? std::string("No base") : "Since " + baseName;
+				const float gap = metrics.Space(2);
+				const float chipPad = metrics.Scaled(26.0f);
+				const char* const firstParentLabel = ICON_FA_CODE_BRANCH "  First parent only";
+				const char* const noMergesLabel = ICON_FA_CODE_MERGE "  No merges";
+				const float chipsWidth = ImGui::CalcTextSize(firstParentLabel).x + ImGui::CalcTextSize(noMergesLabel).x + chipPad * 2.0f + gap;
+				const float sinceWidth = ImGui::CalcTextSize(since.c_str()).x;
+				// Narrow list: the range label takes its own line, so the filter keeps a usable width.
+				const bool labelAbove = (ImGui::GetContentRegionAvail().x < sinceWidth + chipsWidth + metrics.Scaled(180.0f) + gap * 2.0f);
+				ImGui::AlignTextToFramePadding();
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+				ImGui::TextUnformatted(since.c_str());
+				ImGui::PopStyleColor();
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", range.c_str());
+				if (!labelAbove)
+					ImGui::SameLine(0.0f, gap);
+				ImGui::SetNextItemWidth((std::max)(metrics.Scaled(80.0f), ImGui::GetContentRegionAvail().x - chipsWidth - gap));
+				ImGui::InputTextWithHint("##historyFilter", ICON_FA_MAGNIFYING_GLASS "  Filter: subject, author or hash", historyText, sizeof(historyText));
+				const auto toggle = [&](const char* label, const char* id, bool& value)
+				{
+					PillStyle style = value ? TintedPill(theme, Token::Accent, 0.22f) : TintedPill(theme, Token::TextSecondary, 0.0f);
+					style.plainText = !value;
+					style.outline = value;
+					if (DrawPill(theme, (std::string(label) + id).c_str(), style, ImGui::CalcTextSize(label).x + chipPad))
+						value = !value;
+				};
+				ImGui::SameLine(0.0f, gap);
+				toggle(firstParentLabel, "##historyFirstParent", firstParent);
+				ImGui::SameLine(0.0f, gap);
+				toggle(noMergesLabel, "##historyNoMerges", noMerges);
+			}
 			if (!data.historyError.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.historyError.c_str());
 			else if (focused ? focus.commits.empty() : data.history.empty())
