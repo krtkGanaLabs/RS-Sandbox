@@ -161,3 +161,37 @@ TEST(RedSquirrelGolden, ExpectScreenshotParsesItsOptions)
 	EXPECT_FALSE(RedSquirrelUiScript::ParseLine("expect screenshot \"x\" color=red", 5, step, error));
 	EXPECT_FALSE(RedSquirrelUiScript::ParseLine("expect no screenshot \"x\"", 6, step, error));
 }
+
+#include <fstream>
+
+#include "imgui.h"
+
+// The step goes through AfterFrame like every other step: it must ask for its picture, not wait as an `expect` for text.
+TEST(RedSquirrelGolden, ExpectScreenshotStepAsksForItsPictureThroughAfterFrame)
+{
+	const std::filesystem::path folder = FreshFolder("rs_golden_step");
+	{
+		std::ofstream(folder / "demo.rsui") << "expect screenshot \"demo-shot\" tolerance=1 mask=0,0,10,10\n";
+	}
+	ImGuiContext* context = ImGui::CreateContext();
+	RedSquirrelUiScript script;
+	std::string error;
+	ASSERT_TRUE(script.Load(folder / "demo.rsui", error)) << error;
+	script.SetShotsFolder(folder / "shots");
+	const auto shot = script.AfterFrame(1.0);
+	ASSERT_TRUE(shot.has_value());
+	EXPECT_EQ(shot->filename().string(), "demo-shot.png");
+	EXPECT_TRUE(script.Done());
+	ASSERT_EQ(script.Outcomes().size(), 1u);
+	EXPECT_TRUE(script.Outcomes()[0].passed);
+	// No golden next to the script: the comparison, at the end of the run, reports it as new and fails the step.
+	std::filesystem::create_directories(folder / "shots");
+	const GoldenPicture picture = Flat(16, 16, 50);
+	ASSERT_TRUE(WritePng(*shot, picture.width, picture.height, picture.rgb));
+	script.CompareScreenshots();
+	ASSERT_EQ(script.ScreenshotChanges().size(), 1u);
+	EXPECT_EQ(script.ScreenshotChanges()[0].status, "new");
+	EXPECT_FALSE(script.Outcomes()[0].passed);
+	ImGui::DestroyContext(context);
+	std::filesystem::remove_all(folder);
+}

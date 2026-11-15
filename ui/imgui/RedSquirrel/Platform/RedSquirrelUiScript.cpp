@@ -768,6 +768,22 @@ namespace redsquirrel
 			Finish(true, "", now);
 			return std::nullopt;
 		}
+		// Before the generic expect branch below, which would wait for text that never comes.
+		if (step.verb == "expect screenshot")
+		{
+			// Taken like `screenshot`; the comparison waits for the end of the run (CompareScreenshots), when the PNG is written.
+			std::string name = step.argument;
+			if (name.size() >= 4 && name.substr(name.size() - 4) == ".png")
+				name.erase(name.size() - 4);
+			GoldenCheck check;
+			check.outcome = outcomes.size();
+			check.name = name;
+			check.tolerance = step.tolerance;
+			check.masks = step.masks;
+			goldenChecks.push_back(check);
+			Finish(true, "taken, compared when the run ends", now, name + ".png");
+			return (shotsFolder / (name + ".png"));
+		}
 		if (step.verb.rfind("expect ", 0) == 0)
 		{
 			bool shown = false;
@@ -813,21 +829,6 @@ namespace redsquirrel
 				name += ".png";
 			Finish(true, "", now, name);
 			return (shotsFolder / name);
-		}
-		if (step.verb == "expect screenshot")
-		{
-			// Taken like `screenshot`; the comparison waits for the end of the run (CompareScreenshots), when the PNG is written.
-			std::string name = step.argument;
-			if (name.size() >= 4 && name.substr(name.size() - 4) == ".png")
-				name.erase(name.size() - 4);
-			GoldenCheck check;
-			check.outcome = outcomes.size();
-			check.name = name;
-			check.tolerance = step.tolerance;
-			check.masks = step.masks;
-			goldenChecks.push_back(check);
-			Finish(true, "taken, compared when the run ends", now, name + ".png");
-			return (shotsFolder / (name + ".png"));
 		}
 		if (step.verb == "place" || step.verb == "scene")
 		{
