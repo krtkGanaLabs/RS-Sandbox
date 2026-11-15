@@ -177,7 +177,7 @@ namespace redsquirrel
 		if (sqlite3_open_v2(ToUtf8(file).c_str(), &handle, flags, nullptr) != SQLITE_OK)
 		{
 			const std::string error = Message(handle, "Cannot open " + ToUtf8(file));
-			sqlite3_close(handle);
+			sqlite3_close_v2(handle);   // v2: a statement still alive never keeps the file open
 			throw DatabaseError(error);
 		}
 		// The busy handler first: switching to WAL can need a lock another connection holds for a moment.
@@ -209,7 +209,7 @@ namespace redsquirrel
 		if (sqlite3_open_v2(ToUtf8(file).c_str(), &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nullptr) != SQLITE_OK)
 		{
 			const std::string error = Message(handle, "Cannot open " + ToUtf8(file));
-			sqlite3_close(handle);
+			sqlite3_close_v2(handle);   // v2: a statement still alive never keeps the file open
 			handle = nullptr;
 			throw DatabaseError(error);
 		}
@@ -228,7 +228,7 @@ namespace redsquirrel
 
 	Connection::~Connection()
 	{
-		sqlite3_close(handle);
+		sqlite3_close_v2(handle);   // v2: a statement still alive never keeps the file open
 	}
 
 	void Connection::Execute(std::string_view sql)

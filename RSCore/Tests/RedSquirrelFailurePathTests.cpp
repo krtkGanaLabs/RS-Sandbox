@@ -56,12 +56,29 @@ using Clock = std::chrono::steady_clock;
 
 namespace
 {
+	// Removes a folder, retrying briefly: on Windows a handle that is closing a moment late blocks the delete.
+	bool RemoveFolder(const fs::path& folder)
+	{
+		for (int attempt = 0; attempt < 20; ++attempt)
+		{
+			std::error_code error;
+			fs::remove_all(folder, error);
+			if (!error && !fs::exists(folder))
+				return true;
+			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		}
+		return false;
+	}
+
 	fs::path FreshFolder(const std::string& name)
 	{
-		const fs::path folder = fs::temp_directory_path() / ("rs_failure_" + name);
+		const fs::path base = fs::temp_directory_path() / ("rs_failure_" + name);
+		fs::path folder = base;
+		// A folder still held by something (an earlier crashed run) is not worth failing for: use a unique sibling.
+		for (int attempt = 0; attempt < 100 && !RemoveFolder(folder); ++attempt)
+			folder = fs::path(base.string() + "_" + std::to_string(attempt));
 		std::error_code error;
-		fs::remove_all(folder, error);
-		fs::create_directories(folder);
+		fs::create_directories(folder, error);
 		return folder;
 	}
 
@@ -185,7 +202,7 @@ namespace
 			fs::create_directories(folder / "repo");
 			tools = folder / "tools";
 		}
-		void TearDown() override { fs::remove_all(folder); }
+		void TearDown() override { RemoveFolder(folder); }
 
 		fs::path folder;
 		fs::path tools;
@@ -480,8 +497,7 @@ namespace
 		{
 			if (RSCore::Instance().IsRunning())
 				RSCore::Instance().Stop();
-			std::error_code error;
-			fs::remove_all(folder, error);
+			RemoveFolder(folder);
 		}
 
 		fs::path folder;
@@ -597,7 +613,7 @@ TEST(FailureDatabase, ADamagedFileOpensFreshOrSaysClearlyAndNeverLeavesTheCoreHa
 	}
 	// After all that the core still starts on a good file.
 	ExpectCoreStartsOrSaysWhy(good, "good");
-	fs::remove_all(folder);
+	RemoveFolder(folder);
 }
 
 TEST(FailureDatabase, ADatabaseThatCannotBeWrittenRefusesWritesClearlyAndStillReads)
@@ -608,6 +624,7 @@ TEST(FailureDatabase, ADatabaseThatCannotBeWrittenRefusesWritesClearlyAndStillRe
 		Connection writable(file);
 		writable.Execute("CREATE TABLE t(a TEXT); INSERT INTO t VALUES ('one');");
 	}
+	{
 	Connection readOnly(file, true);
 	Statement select = readOnly.Prepare("SELECT a FROM t");
 	ASSERT_TRUE(select.Step());
@@ -630,7 +647,8 @@ TEST(FailureDatabase, ADatabaseThatCannotBeWrittenRefusesWritesClearlyAndStillRe
 	Statement again = readOnly.Prepare("SELECT COUNT(*) FROM t");
 	ASSERT_TRUE(again.Step());
 	EXPECT_EQ(again.Int(0), 1);
-	fs::remove_all(folder);
+	}   // statements and connection close before the folder goes (an open file cannot be deleted on Windows)
+	RemoveFolder(folder);
 }
 
 #ifndef _WIN32
@@ -650,7 +668,7 @@ TEST(FailureDatabase, AFileTheProcessMayOnlyReadStartsOrSaysSo)
 	chmod(folder.c_str(), 0555);
 	ExpectCoreStartsOrSaysWhy(file, "read-only file");
 	chmod(folder.c_str(), 0755);
-	fs::remove_all(folder);
+	RemoveFolder(folder);
 }
 
 #endif
@@ -700,7 +718,7 @@ TEST(FailureFiles, SettingsFilesInAnUnwritableFolderReportFailureAndKeepWhatThey
 	fs::remove(base / "blocker");
 	EXPECT_TRUE(store.SaveAll());
 	EXPECT_FALSE(store.Dirty());
-	fs::remove_all(base);
+	RemoveFolder(base);
 }
 
 #endif
@@ -721,7 +739,7 @@ TEST(FailureFiles, AFullDiskNeverReplacesAGoodFileWithAHalfFile)
 	EXPECT_EQ(ReadAll(folder / "settings.json"), original);
 	for (const auto& entry : fs::directory_iterator(folder))
 		EXPECT_NE(entry.path().extension(), ".tmp") << "a failed write leaves no temporary file: " << entry.path();
-	fs::remove_all(folder);
+	RemoveFolder(folder);
 }
 #endif
 
@@ -748,7 +766,7 @@ TEST(FailureFiles, NotesInAnUnwritableFolderFailPlainlyAndAFullDiskKeepsTheOldNo
 	EXPECT_EQ(notes.Read(id), before) << "the failed update must not damage the note";
 	ASSERT_EQ(notes.List().size(), 1u) << "the failed save left no half note";
 	EXPECT_EQ(notes.List().front().id, id);
-	fs::remove_all(base);
+	RemoveFolder(base);
 }
 
 TEST(FailureFiles, FlowFilesInAnUnwritableFolderFailAndAFullDiskKeepsTheOldFlow)
@@ -774,17 +792,21 @@ TEST(FailureFiles, FlowFilesInAnUnwritableFolderFailAndAFullDiskKeepsTheOldFlow)
 	EXPECT_EQ(ReadAll(file), before) << "the old flow is still whole";
 #endif
 	EXPECT_EQ(LoadFlow(registry, file).flow != nullptr, true);
-	fs::remove_all(base);
+	RemoveFolder(base);
 }
 
 TEST(FailureFiles, GearWalkFilesInAnUnwritableFolderAreRefusedAndAFullDiskCutsTheWalkCleanly)
 {
 	const fs::path base = FreshFolder("walks");
-	WalkWriter blocked(UnwritableFolder(base), "walk1", Json::object());
-	EXPECT_FALSE(blocked.Ok());
-	EXPECT_TRUE(ReadableError(blocked.Problem()));
-	EXPECT_FALSE(blocked.Write(WalkEvent{}));
+	{
+		WalkWriter blocked(UnwritableFolder(base), "walk1", Json::object());
+		EXPECT_FALSE(blocked.Ok());
+		EXPECT_TRUE(ReadableError(blocked.Problem()));
+		EXPECT_FALSE(blocked.Write(WalkEvent{}));
+	}
 
+	fs::path walkFolder;
+	{
 	WalkWriter writer(base / "walks", "walk2", { { "version", "t" } });
 	ASSERT_TRUE(writer.Ok()) << writer.Problem();
 	WalkEvent event;
@@ -802,10 +824,12 @@ TEST(FailureFiles, GearWalkFilesInAnUnwritableFolderAreRefusedAndAFullDiskCutsTh
 	EXPECT_TRUE(ReadableError(writer.Problem()));
 	EXPECT_FALSE(writer.Write(event)) << "a cut walk takes no more lines, so it is plainly cut off";
 #endif
-	const std::vector<WalkEvent> kept = ReadWalk(writer.Folder());
+	walkFolder = writer.Folder();
+	}   // the writer closes its file before the walk is read back and the folder removed
+	const std::vector<WalkEvent> kept = ReadWalk(walkFolder);
 	ASSERT_EQ(kept.size(), 1u) << "the line before the cut is whole, the cut line is not read as an event";
 	EXPECT_EQ(kept.front().place, "Ask");
-	fs::remove_all(base);
+	RemoveFolder(base);
 }
 
 // ---- cancelling half-way ---------------------------------------------------------------------------------------
@@ -987,7 +1011,7 @@ TEST(FailureCancel, ACancelledStaticAnalysisReturnsPromptlyAndCachesOnlyWholeFil
 	ASSERT_EQ(reference.findings.size(), full.findings.size());
 	for (std::size_t index = 0; index < full.findings.size(); ++index)
 		EXPECT_EQ(full.findings[index].path, reference.findings[index].path);
-	fs::remove_all(root);
+	RemoveFolder(root);
 }
 
 #ifdef REDSQUIRREL_DEMO_DATA
