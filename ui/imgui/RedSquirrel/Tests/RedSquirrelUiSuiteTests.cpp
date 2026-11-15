@@ -270,3 +270,36 @@ TEST(RedSquirrelUiSuite, WaitReadyParses)
 	EXPECT_TRUE(RedSquirrelUiScript::ParseLine("wait 1.5", 4, step, error));
 	EXPECT_EQ(step.verb, "wait");
 }
+
+// Text that was UTF-8, read as Latin-1 and saved as UTF-8 again (a middle dot turns into "A-circumflex, middle dot") shows as junk on screen.
+// The bytes C3 82..B4 followed by C2 80..BF are that pattern; no real text in this code base needs them.
+TEST(RedSquirrelUiSuite, NoSourceFileHoldsDoubleEncodedText)
+{
+	const std::filesystem::path root = std::filesystem::path(REDSQUIRREL_UI_SCRIPTS_DIR) / ".." / "..";
+	std::vector<std::string> problems;
+	for (const char* folder : { "RSCore", "ui/imgui/RedSquirrel", "tests/ui" })
+	{
+		std::error_code ignored;
+		for (std::filesystem::recursive_directory_iterator walk(root / folder, ignored), end; walk != end; walk.increment(ignored))
+		{
+			const std::string extension = walk->path().extension().string();
+			if (extension != ".cpp" && extension != ".h" && extension != ".rsui" && extension != ".json")
+				continue;
+			std::ifstream file(walk->path(), std::ios::binary);
+			const std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			int line = 1;
+			for (std::size_t at = 0; at + 3 < bytes.size(); ++at)
+			{
+				if (bytes[at] == '\n')
+					++line;
+				const auto byte = [&](std::size_t offset) { return static_cast<unsigned char>(bytes[at + offset]); };
+				if (byte(0) == 0xC3 && byte(1) >= 0x82 && byte(1) <= 0xB4 && byte(2) == 0xC2 && byte(3) >= 0x80 && byte(3) <= 0xBF)
+				{
+					problems.push_back(std::filesystem::relative(walk->path(), root, ignored).generic_string() + ":" + std::to_string(line));
+					break;
+				}
+			}
+		}
+	}
+	EXPECT_TRUE(problems.empty()) << "double-encoded text in: " << ::testing::PrintToString(problems);
+}
