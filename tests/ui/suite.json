@@ -182,6 +182,14 @@
    "purpose": "Team guidelines as checks on the invented example-axis repository."
   },
   {
+   "name": "guideme",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Guide me routes on the demo world: pick a route, steps tick from real actions, skip, leave and resume, summary card, a broken route file shown as a problem."
+  },
+  {
    "name": "hangprobe",
    "maker": "git",
    "tier": "nightly",

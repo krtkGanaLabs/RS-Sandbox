@@ -1,0 +1,155 @@
+# FROZEN acceptance script (Guide me routes, Phase 2): written before the code. Design: docs/plans/guideme.md.
+# Guide me gives a newcomer an ordered route through the app. Each step highlights the control to use, says why, and ticks itself when
+# the person does the real thing (an app event, never a "Next" button). Steps can be skipped, progress is kept per repository, a route can
+# be left and resumed, and the end is a summary card. Routes are JSON files; a broken file is a clear message, not a crash.
+# Repository: focus-demo (fixtures/focus_repo.sh), branch bugfix/1174-empty. Offline throughout.
+#   RedSquirrelApp.exe --script tests\ui\guideme.rsui --shots out\ui-shots-guideme
+#
+# Assumed by Guide me (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "guideme.open"                          opens the Guide me page, same as the Home button
+#   do "guideme.reload" folder=<path>          reloads routes from a folder instead of data/guideme/routes (empty value = the default folder)
+#   do "guideme.demo_world"                    loads the built-in demo route context (a demo branch); events come from the real actions on this repo or from a demo hook the implementation provides
+#   existing actions the walk uses as the real step actions: place.open, git.page, pr.run_checks, pr.review_branch, tests.static.run
+#   expect state: guideme_open=yes|no, guideme_route=<route id or none>, guideme_step=<step id of the current step>,
+#                 guideme_progress="<done> of <total>" (skipped steps count as passed), guideme_step_state.<step id>=open|done|skipped,
+#                 guideme_problems=<number of route files that failed the schema>, guideme_network=no, guideme_wrote_repo=no
+#   events that tick steps: branch.focused, git.page.opened, pr.checks.ran, tests.static.ran, review.done
+#   route "review-branch" (title "Review a branch before merge"), steps: pick (branch.focused), changes (git.page.opened, page=changes),
+#     checks (pr.checks.ran), static (tests.static.ran), review (review.done)
+# maker: focus
+timeout 40
+wait 3
+wait ready
+do "guideme.demo_world"
+
+# Start on Home; the Guide me button opens the page with the shipped routes listed.
+do "place.open" place=home
+expect text "Guide me"
+click "Guide me"
+wait 1
+expect state guideme_open=yes
+expect text "Understand this repo"
+expect text "Review a branch before merge"
+expect text "Find why a test fails"
+expect text "Set up nightly checks"
+expect state guideme_problems=0
+expect no text "Problems"
+screenshot "01-routes"
+
+# Pick the route: the panel shows step 1 of 5, the control to use is highlighted, and the reason is in plain words.
+click "Review a branch before merge"
+wait 1
+expect state guideme_route=review-branch
+expect state guideme_step=pick
+expect state guideme_progress="0 of 5"
+expect text "Pick the branch"
+expect text "Why"
+expect text "Skip"
+expect text "Leave"
+expect no item "Next"
+expect state guideme_step_state.pick=open
+screenshot "02-step-one"
+
+# The person does the real action, not "next": focus the branch on the Git branches page. The step ticks by itself.
+do "place.open" place=git
+do "git.page" page=branches
+click "bugfix/1174-empty"
+wait 1
+expect text "Focus: bugfix/1174-empty"
+expect state guideme_step_state.pick=done
+expect state guideme_progress="1 of 5"
+expect state guideme_step=changes
+expect text "Reviewing bugfix/1174-empty"
+screenshot "03-step-one-ticked"
+
+# Step 2 is ticked by opening the Changes page, again the real thing.
+do "git.page" page=changes
+wait 1
+expect state guideme_step_state.changes=done
+expect state guideme_step=checks
+expect state guideme_progress="2 of 5"
+
+# Skip one step: the PR checks. It shows as skipped, not done, and the route moves on.
+click "Skip"
+wait 1
+expect state guideme_step_state.checks=skipped
+expect state guideme_step=static
+expect state guideme_progress="3 of 5"
+expect text "skipped"
+screenshot "04-skipped"
+
+# Leave in the middle: the panel closes, nothing is lost, Home offers Resume.
+click "Leave"
+wait 1
+expect state guideme_route=none
+expect no text "Static check of the branch"
+do "place.open" place=home
+expect text "Resume"
+expect text "Review a branch before merge"
+expect text "3 of 5"
+screenshot "05-left-on-home"
+
+# Resume: the same step is current, and the earlier ticks and the skip are kept.
+click "Resume"
+wait 1
+expect state guideme_route=review-branch
+expect state guideme_step=static
+expect state guideme_progress="3 of 5"
+expect state guideme_step_state.pick=done
+expect state guideme_step_state.changes=done
+expect state guideme_step_state.checks=skipped
+expect text "Static check of the branch"
+screenshot "06-resumed"
+
+# Step 4: run the static check on the branch for real; it ticks when the run has finished.
+do "tests.static.run" scope=branch level=1
+wait 5
+expect state guideme_step_state.static=done
+expect state guideme_step=review
+expect state guideme_progress="4 of 5"
+
+# Step 5: the review of the branch. The last tick turns the panel into the summary card.
+do "pr.review_branch"
+wait 5
+expect state guideme_step_state.review=done
+expect text "Summary"
+expect text "Review a branch before merge"
+expect text "Reviewing bugfix/1174-empty"
+expect text "findings"
+expect text "Skipped"
+expect text "PR checks"
+expect text "Close"
+expect state guideme_progress="5 of 5"
+expect no item "Skip"
+screenshot "07-summary"
+
+# The summary is only a record: nothing was pushed or written, and nothing used the network.
+expect state guideme_network=no
+expect state guideme_wrote_repo=no
+click "Close"
+wait 1
+expect no text "Summary"
+expect state guideme_route=none
+
+# A broken route file: reload from the broken fixture folder. A clear message names the file, the step and the reason; the app stays up
+# and the good routes still show.
+do "guideme.open"
+do "guideme.reload" folder="tests\ui\fixtures\guideme\broken"
+wait 1
+expect state guideme_open=yes
+expect state guideme_problems=1
+expect text "Problems"
+expect text "broken.json"
+expect text "unknown event"
+expect text "no.such.event"
+expect text "twice"
+expect no text "Broken demo route"
+screenshot "08-broken-route"
+
+# Back to the shipped routes: the problem is gone and the finished route shows as done for this repository.
+do "guideme.reload" folder=""
+wait 1
+expect state guideme_problems=0
+expect no text "Problems"
+expect text "Review a branch before merge"
+screenshot "09-routes-after"

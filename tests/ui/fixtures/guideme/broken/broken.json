@@ -1,0 +1,9 @@
+{
+  "id": "broken-demo",
+  "version": 1,
+  "title": "Broken demo route",
+  "steps": [
+    { "id": "one", "place": "git", "highlight": "Branches", "title": "Look at branches", "why": "Part of a test.", "done_on": "no.such.event" },
+    { "id": "one", "place": "pr", "title": "Same id twice", "why": "Part of a test." }
+  ]
+}
