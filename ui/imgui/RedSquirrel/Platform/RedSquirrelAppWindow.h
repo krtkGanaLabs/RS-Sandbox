@@ -43,13 +43,16 @@ namespace redsquirrel
 
 		// The whole next frame as a PNG with its thumbnail, encoded and written on a TaskHub Background task (tracked, cancelled on close) so the UI never waits
 		// for the disk (GEAR Record: one picture per click).
-		void CaptureNextFrameInBackground(const std::filesystem::path& file)
+		void CaptureNextFrameInBackground(const std::filesystem::path& file, bool withThumbnail = true)
 		{
 			captureFile = file;
 			captureCrop[0] = captureCrop[1] = captureCrop[2] = captureCrop[3] = 0;
-			captureThumbnail = true;
+			captureThumbnail = withThumbnail;
 			captureInBackground = true;
 		}
+
+		// Waits (up to a few seconds) for the pictures still being written; the script report refers to them.
+		void WaitForPictures();
 
 	private:
 		GLFWwindow* window = nullptr;

@@ -835,12 +835,14 @@ namespace redsquirrel
 	{
 		if (firstFrame < 0.0)
 			firstFrame = now;
+		const bool captured = frameCaptured;
+		frameCaptured = false;   // only the one frame
 		if (finished && !outcomes.empty())
 			return;   // the script is over; closing may be slow
 		const bool waited = !waitName.empty() && frameMilliseconds > kFreezeWaitMilliseconds;
 		if (!waited && frameMilliseconds <= kFreezeAnyMilliseconds)
 			return;
-		if (now - firstFrame < kFreezeGraceSeconds || frameAllowsFreeze)
+		if (now - firstFrame < kFreezeGraceSeconds || frameAllowsFreeze || captured)
 			return;
 		Freeze freeze;
 		freeze.at = now - firstFrame;

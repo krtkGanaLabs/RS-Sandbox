@@ -1,6 +1,8 @@
 #include "RedSquirrelAppWindow.h"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <memory>
 
 #include <GLFW/glfw3.h>
@@ -16,6 +18,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "RedSquirrelPng.h"
+#include "RedSquirrelSlowScope.h"
 #include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
@@ -102,6 +105,7 @@ namespace redsquirrel
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 		if (!captureFile.empty())
 		{
+			const SlowScope captureScope("capture screenshot", SlowKind::Wait);
 			// Read before the swap, from the frame just drawn; OpenGL's rows run bottom up.
 			std::vector<unsigned char> rgba(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4);
 			glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -155,6 +159,19 @@ namespace redsquirrel
 			captureInBackground = false;
 		}
 		glfwSwapBuffers(window);
+	}
+
+	void RedSquirrelAppWindow::WaitForPictures()
+	{
+		TaskHub& hub = TaskHub::Instance();
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		for (const TaskId id : pictureTasks)
+		{
+			TaskInfo info;
+			while (hub.Find(id, info) && !IsFinished(info.state) && std::chrono::steady_clock::now() < until)
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		pictureTasks.clear();
 	}
 
 	void RedSquirrelAppWindow::Hide()

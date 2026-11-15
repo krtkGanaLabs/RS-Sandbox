@@ -72,5 +72,10 @@ TEST(RedSquirrelUiScripts, FreezeWatchRecordsLongFramesAfterTheGracePeriod)
 	EXPECT_EQ(script.Freezes()[0].waitName, "SELECT");
 	EXPECT_NEAR(script.Freezes()[0].at, 22.0, 0.001);
 	EXPECT_EQ(script.Freezes()[1].place, "PR");
+	script.NoteCapture();
+	script.NoteFrame(124.0, 1400.0, "", 0.0, "present");            // the frame of the script's own screenshot: excused, once
+	EXPECT_EQ(script.Freezes().size(), 2u);
+	script.NoteFrame(125.0, 1400.0, "", 0.0, "present");            // the next present stall counts
+	EXPECT_EQ(script.Freezes().size(), 3u);
 	EXPECT_EQ(script.Failed(), 1);   // the freezes make the script fail even with all steps passing
 }

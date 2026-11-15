@@ -195,9 +195,14 @@ int main(int argc, char** argv)
 		if (!scriptFile.empty() && ImGui::GetTime() - scriptStarted > 3.0)   // the repository and its index open first
 		{
 			if (const auto shot = script.AfterFrame(ImGui::GetTime()))
-				window.CaptureNextFrame(*shot);
+			{
+				// The picture is read in this frame (a driver stall in present); the PNG is encoded on a Background task.
+				window.CaptureNextFrameInBackground(*shot, false);
+				script.NoteCapture();
+			}
 			if (script.Done())
 			{
+				window.WaitForPictures();
 				const std::filesystem::path report = script.WriteReport();
 				std::printf("RedSquirrel script: %d passed, %d failed, report in %s\n", script.Passed(), script.Failed(), report.string().c_str());
 				window.RequestClose();
