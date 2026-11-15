@@ -100,6 +100,7 @@ namespace redsquirrel
 		}
 		if (now || time - userDataKeptAt >= 1.0)
 		{
+			const SlowScope slow("user data keep", SlowKind::Wait);
 			userDataKeptAt = time;
 			// Only whether a token is set; the token itself stays in the SecretStore.
 			data.SetValue("settings", "adoTokenSet", !SecretStore::Hint("ado_pat").empty());
@@ -109,7 +110,10 @@ namespace redsquirrel
 			if (WorkState::Instance().IsOpen())
 				data.SetValue("prompts", "recent", WorkState::Instance().Prompts());
 		}
-		data.SaveIfDue();
+		{
+			const SlowScope slow("user data autosave", SlowKind::Wait);   // starts the write on its own thread (every 30 s)
+			data.SaveIfDue();
+		}
 	}
 
 	void GUI_RedSquirrelMainWindow::Start()

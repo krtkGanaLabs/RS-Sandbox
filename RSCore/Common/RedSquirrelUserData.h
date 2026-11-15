@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -8,6 +9,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "nlohmann/json.hpp"
@@ -79,11 +81,15 @@ namespace redsquirrel
 		nlohmann::json ForWriting(const std::string& area, nlohmann::json document) const;
 
 	private:
-		bool SaveLocked(const std::string& area);
+		bool SaveLocked(const std::string& area);   // Open only: both mutexes held
+		bool SaveArea(const std::string& area);     // copies under `mutex`, writes without it; call with writeMutex held
 		nlohmann::json WritableLocked(const std::string& area, nlohmann::json document) const;
 		nlohmann::json Scrubbed(nlohmann::json value) const;
 
 		mutable std::mutex mutex;
+		std::mutex writeMutex;   // one writer at a time; taken before `mutex`
+		std::thread saver;       // the autosave of SaveIfDue
+		std::atomic<bool> saverDone{ true };
 		std::filesystem::path folder;
 		std::map<std::string, nlohmann::json> documents;
 		std::set<std::string> dirty;

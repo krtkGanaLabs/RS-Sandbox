@@ -157,11 +157,14 @@ namespace redsquirrel
 
 	UserDataStore::~UserDataStore()
 	{
+		if (saver.joinable())
+			saver.join();
 		SaveAll();
 	}
 
 	void UserDataStore::Open(const std::filesystem::path& where)
 	{
+		std::lock_guard<std::mutex> writing(writeMutex);   // always before `mutex`: a background save may be writing
 		std::lock_guard<std::mutex> lock(mutex);
 		if (where == folder)
 			return;
@@ -280,24 +283,71 @@ namespace redsquirrel
 			std::lock_guard<std::mutex> lock(mutex);
 			if (dirty.empty() || now - lastTry < every)
 				return;
+			if (saver.joinable())
+			{
+				if (!saverDone.load())
+					return;   // the last autosave is still writing
+				saver.join();
+			}
 			lastTry = now;
+			saverDone = false;
+			// The write (a flush to the disk, a virus scanner on Windows) must not stall a frame: it runs on its own thread.
+			saver = std::thread([this]
+			{
+				SaveAll();
+				saverDone = true;
+			});
 		}
-		SaveAll();
 	}
 
 	bool UserDataStore::SaveAll()
 	{
-		std::lock_guard<std::mutex> lock(mutex);
+		std::lock_guard<std::mutex> writing(writeMutex);
+		std::vector<std::string> areas;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			areas.assign(dirty.begin(), dirty.end());
+		}
 		bool allWritten = true;
-		for (const std::string& area : std::set<std::string>(dirty))
-			allWritten = SaveLocked(area) && allWritten;
+		for (const std::string& area : areas)
+			allWritten = SaveArea(area) && allWritten;
 		return allWritten;
 	}
 
 	bool UserDataStore::Save(const std::string& area)
 	{
+		std::lock_guard<std::mutex> writing(writeMutex);
+		return SaveArea(area);
+	}
+
+	// The document is copied under the lock and written without it, so setting a value never waits for the disk. A change that comes
+	// while it writes keeps the area dirty for the next save.
+	bool UserDataStore::SaveArea(const std::string& area)
+	{
+		const UserDataArea* found = FindUserDataArea(area);
+		if (found == nullptr)
+			return false;
+		std::filesystem::path file;
+		Json snapshot;
+		Json written;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (folder.empty())
+				return false;
+			const auto document = documents.find(area);
+			snapshot = (document != documents.end() ? document->second : Json::object());
+			written = WritableLocked(area, snapshot);
+			file = folder / found->file;
+		}
+		std::string error;
+		if (!WriteFileAtomic(file, written.dump(1, '\t'), error))
+			return false;
 		std::lock_guard<std::mutex> lock(mutex);
-		return SaveLocked(area);
+		const auto document = documents.find(area);
+		if (document == documents.end() ? snapshot.empty() : document->second == snapshot)
+			dirty.erase(area);
+		savedAt = std::chrono::steady_clock::now();
+		return true;
 	}
 
 	bool UserDataStore::SaveLocked(const std::string& area)
