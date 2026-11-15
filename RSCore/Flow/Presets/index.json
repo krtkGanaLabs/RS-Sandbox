@@ -967,7 +967,7 @@
    "id": "tests-nightly-check",
    "name": "Nightly check",
    "needsModel": false,
-   "purpose": "Build or use the installed build, run the unit, click-through and TestBench suites, check the branch and write the Morning report",
+   "purpose": "Build or use the installed build, run the unit, click-through and TestBench suites, check the branch, and write the Morning report",
    "section": "Tests",
    "stage": "beta",
    "tags": [

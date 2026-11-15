@@ -217,7 +217,7 @@ namespace redsquirrel
 	void RegisterNightlySpecs(NodeSpecRegistry& specs)
 	{
 		NodeSpec spec;
-		spec.category = "Test";
+		spec.category = "Tests";
 		spec.type = "NodeNightlyStep";
 		spec.title = "NightlyStep";
 		spec.id = "test.nightly_step";
