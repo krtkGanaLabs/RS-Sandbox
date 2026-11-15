@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "RedSquirrelAdo.h"
+#include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelAdoStore.h"
 #include "RedSquirrelBranchReplay.h"
 #include "RedSquirrelFileMap.h"
@@ -386,11 +387,15 @@ namespace redsquirrel
 				const AgentContext context = BuildAgentContext(agent, kind, target, depth, arguments["budget"].get<int>());
 				if (!context.error.empty())
 					return CommandResult::Failed(context.error);
+				// The same packet the executors get: its Markdown is the context plus a "Content id:" line, so the clipboard text and the
+				// sent packet name the same content.
+				const AgentPacket packet = BuildAgentPacket(context, kind, depth, agent.origin, target.notes);
 				CommandResult result;
-				result.text = context.markdown;
+				result.text = RenderAgentPacketMarkdown(packet);
 				result.data = { { "kind", AgentKindName(kind) }, { "depth", AgentDepthName(depth) }, { "title", context.title }, { "tokens", context.tokens },
-					{ "budgetTokens", context.budgetTokens }, { "notIncluded", context.notIncluded },
-					{ "origin", { { "repository", agent.origin.repository }, { "branch", agent.origin.branch }, { "commit", agent.origin.commit } } } };
+					{ "budgetTokens", context.budgetTokens }, { "notIncluded", context.notIncluded }, { "contentId", packet.contentId }, { "notes", target.notes },
+					{ "origin", { { "repository", agent.origin.repository }, { "branch", agent.origin.branch }, { "commit", agent.origin.commit },
+						{ "base", agent.origin.base }, { "baseSha", agent.origin.baseSha } } } };
 				return result;
 			} });
 	}
