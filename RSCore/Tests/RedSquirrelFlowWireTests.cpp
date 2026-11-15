@@ -227,3 +227,29 @@ TEST(FlowWires, ProblemsListAWireWhoseTypesNoLongerFit)
 	EXPECT_TRUE(AnyContains(made.flow->Problems(), "greeting -> counter: "));
 	EXPECT_FALSE(AnyContains(made.flow->Problems(), "greeting -> check: "));
 }
+
+// Found by the mutation sweep (tools/mutation).
+TEST(FlowWires, AnotherNodesWireOfTheSamePortNameKeepsItsOwnKey)
+{
+	const FlowRegistry registry;
+	WiredFlow made = MakeWiredFlow(registry, "hello", "hello");
+	const std::string firstKey = made.compare->Text("value");
+	FlowNode* other = AddNode(*made.flow, "NodeValue", { { "text", "bye" } }, "farewell");
+	FlowNode* choice = AddNode(*made.flow, "NodeSwitch", {}, "choice");
+	EXPECT_EQ(made.flow->ConnectData(other->id, "value", choice->id, "value"), "");
+	EXPECT_EQ(made.compare->Text("value"), firstKey) << "a wire from another node, with the same port name, must not rebind this one";
+	EXPECT_EQ(choice->Text("value"), WireKey({ other->id, "value", choice->id, "value" }));
+	EXPECT_NE(choice->Text("value"), firstKey);
+}
+
+TEST(FlowWires, ProblemsNameAWireWithAMissingPortOnEitherEnd)
+{
+	const FlowRegistry registry;
+	WiredFlow made = MakeWiredFlow(registry, "hello", "hello");
+	FlowNode* choice = AddNode(*made.flow, "NodeSwitch", {}, "choice");
+	auto& wires = const_cast<std::vector<DataWire>&>(made.flow->Wires());
+	wires.push_back({ made.value->id, "gone", choice->id, "value" });   // no such output
+	EXPECT_TRUE(AnyContains(made.flow->Problems(), "greeting -> choice: a port of the wire no longer exists"));
+	wires.back() = { made.value->id, "value", choice->id, "gone" };      // no such input
+	EXPECT_TRUE(AnyContains(made.flow->Problems(), "greeting -> choice: a port of the wire no longer exists"));
+}

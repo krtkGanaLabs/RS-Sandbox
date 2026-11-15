@@ -229,3 +229,31 @@ TEST(RedSquirrelLogicNodes, LogicNodesRoundTripThroughXml)
 	FlowContext context;
 	EXPECT_EQ(RunFlowInline(*loaded.flow, context).state, NodeState::Done);
 }
+
+// Found by the mutation sweep (tools/mutation): a step the loop reaches but that never leads back is not in its body.
+TEST(RedSquirrelLogicNodes, ABranchOutOfALoopThatNeverComesBackIsNotInItsBody)
+{
+	const FlowRegistry registry;
+	FlowGraph flow(registry);
+	FlowNode* repeat = Add(flow, "NodeRepeat", { { "times", "10" } });
+	FlowNode* counter = Add(flow, "NodeCounter", { { "value", "count" } });
+	FlowNode* detour = Add(flow, "NodeCounter", { { "value", "side" } });
+	AroundLoop(flow, repeat, counter, counter);
+	Link(flow, counter->id, kPin2, detour->id);   // leaves the loop for good
+	Link(flow, detour->id, kPin1, kEndNodeId);
+	EXPECT_EQ(flow.VisitLimit(counter->id), 3 * 11);
+	EXPECT_EQ(flow.VisitLimit(detour->id), 3) << "reached from the body, but nothing leads back to the loop";
+}
+
+TEST(RedSquirrelLogicNodes, EveryStepOfALongerLoopBodyGetsTheLoopsVisitLimit)
+{
+	const FlowRegistry registry;
+	FlowGraph flow(registry);
+	FlowNode* repeat = Add(flow, "NodeRepeat", { { "times", "10" } });
+	FlowNode* first = Add(flow, "NodeCounter", { { "value", "a" } });
+	FlowNode* second = Add(flow, "NodeCounter", { { "value", "b" } });
+	AroundLoop(flow, repeat, first, second);
+	Link(flow, first->id, kPin1, second->id);
+	EXPECT_EQ(flow.VisitLimit(first->id), 3 * 11);
+	EXPECT_EQ(flow.VisitLimit(second->id), 3 * 11) << "the last step leads back to the loop, so it runs once per round too";
+}
