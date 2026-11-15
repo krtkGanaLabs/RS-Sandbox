@@ -9,6 +9,8 @@ wait 2
 wait ready index
 click "PR"
 click "My PRs"
+# The llama fixture has two own branches, so My PRs lists them: open the checked-out one.
+click "feature/backend-timing-log"
 expect item "Packet"
 click "Checks"
 expect item "Run checks"
