@@ -1,8 +1,10 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "RedSquirrelGraphStore.h"
@@ -15,6 +17,24 @@ namespace redsquirrel
 		std::vector<GraphEdge> edges;
 		std::vector<SymbolReference> references;
 		int unresolvedCalls = 0;
+		// Only set by a partial resolve: a link was made from a function of another file than the one it was found in (the
+		// same qualified name is defined in several files), so one file's rows are no longer its own.
+		bool foreignAttribution = false;
+		bool wakeUps = false;   // a partial resolve met condition-variable calls, whose links join several files
+	};
+
+	// What changed since the stored links were made: the files parsed anew with their facts of the last run.
+	struct LinkChange
+	{
+		std::unordered_map<std::string, const ParsedFile*> before;   // by path
+		std::unordered_set<std::string> changed;                     // paths whose new facts are among the files given
+		double maxShare = 0.25;                                      // more than this share of the files: not worth it
+	};
+
+	struct PartialGraph
+	{
+		ResolvedGraph graph;                      // the links of `paths` only
+		std::unordered_set<std::string> paths;    // the files that were linked again
 	};
 
 	// Turns the written names of every parsed file into scored edges. A single-file parser cannot
@@ -43,5 +63,17 @@ namespace redsquirrel
 		static ResolvedGraph Resolve(const std::vector<const ParsedFile*>& files,
 			const std::unordered_map<std::string, std::string>& fileIdByPath, const std::function<bool()>& cancelled = nullptr,
 			const std::function<void(int done, int total)>& progress = nullptr);
+
+		// The links of only the files whose result can differ from the stored ones after `change`: the changed files, the
+		// files that include a changed file whose own includes changed, and the files that mention a name the changed
+		// files added, removed or altered (a symbol, a member variable, a base class and its derived classes). Every other
+		// file keeps its stored links. Empty when that cannot be told safely (condition-variable calls, links made across
+		// files, too many files); the caller then links everything. The same files give the same links as Resolve.
+		static std::optional<PartialGraph> ResolveChanged(const std::vector<const ParsedFile*>& files,
+			const std::unordered_map<std::string, std::string>& fileIdByPath, const LinkChange& change,
+			const std::function<bool()>& cancelled = nullptr, const std::function<void(int done, int total)>& progress = nullptr);
+
+		// notify_one() or wait() on a receiver: these join the functions of several files.
+		static bool HasWakeUpCalls(const ParsedFile& file);
 	};
 }

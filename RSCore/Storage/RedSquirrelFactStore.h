@@ -24,6 +24,8 @@ namespace redsquirrel
 		void Save(const std::string& repositoryId, const std::vector<FileFacts>& files);   // one transaction
 		std::unordered_map<std::string, std::string> ParserVersions(const std::string& repositoryId);
 		std::vector<FileFacts> ForRepository(const std::string& repositoryId);
+		// The saved facts of these files, by file id; a file without facts is missing from the result.
+		std::unordered_map<std::string, std::string> ForFiles(const std::string& repositoryId, const std::vector<std::string>& fileIds);
 
 	private:
 		Database& database;

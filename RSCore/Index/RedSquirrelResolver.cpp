@@ -329,12 +329,15 @@ namespace redsquirrel
 				BuildIndex();
 			}
 
-			ResolvedGraph Run()
+			ResolvedGraph Run(const std::unordered_set<std::string>* only = nullptr)
 			{
+				scope = only;
 				std::size_t done = 0;
 				for (const ParsedFile* file : files)
 				{
 					++done;
+					if (scope != nullptr && scope->count(file->relPath) == 0)
+						continue;
 					if (cancelled && done % 16 == 0 && cancelled())
 						return std::move(graph);   // Stop: the caller drops the half graph
 					if (progress && done % 100 == 0)
@@ -347,12 +350,225 @@ namespace redsquirrel
 					AddPassedFunctions(*file);
 					AddMemberUses(*file);
 				}
-				AddWakeUps();
+				if (scope == nullptr)
+					AddWakeUps();
+				else if (!notifiers.empty() || !waiters.empty())
+					graph.wakeUps = true;
 				AddReferences();
 				return std::move(graph);
 			}
 
+			// The paths whose links can differ after the change; empty when that is not safe to tell (see Resolver::ResolveChanged).
+			std::optional<std::unordered_set<std::string>> Affected(const LinkChange& change)
+			{
+				std::unordered_map<std::string, const ParsedFile*> now;
+				for (const ParsedFile* file : files)
+					now.emplace(file->relPath, file);
+				std::unordered_set<std::string> names;
+				std::unordered_set<std::string> includeChanged;
+				std::vector<std::string> derivedRoots;   // classes whose base list changed
+				for (const std::string& path : change.changed)
+				{
+					const auto after = now.find(path);
+					const auto before = change.before.find(path);
+					if (after == now.end() || before == change.before.end())
+						return std::nullopt;
+					if (Resolver::HasWakeUpCalls(*after->second) || Resolver::HasWakeUpCalls(*before->second))
+						return std::nullopt;
+					const ParsedFile& oldFile = *before->second;
+					const ParsedFile& newFile = *after->second;
+					const auto symbolKey = [](const SymbolInfo& symbol)
+					{
+						return (std::string(SymbolKindName(symbol.kind)) + '\x1f' + symbol.name + '\x1f' + symbol.qualifiedName + '\x1f' +
+							std::to_string(symbol.span.startLine) + '\x1f' + symbol.signature + '\x1f' + (symbol.isDefinition ? "1" : "0"));
+					};
+					Difference<SymbolInfo>(oldFile.symbols, newFile.symbols, symbolKey, [&](const SymbolInfo& symbol)
+					{
+						AddTokens(symbol.name, names);
+						AddTokens(symbol.qualifiedName, names);
+					});
+					const auto variableKey = [](const VariableInfo& variable)
+					{
+						return (variable.scopeQualifiedName + '\x1f' + variable.name + '\x1f' + variable.typeName + '\x1f' + (variable.isMember ? "1" : "0"));
+					};
+					Difference<VariableInfo>(oldFile.variables, newFile.variables, variableKey, [&](const VariableInfo& variable)
+					{
+						AddTokens(variable.name, names);
+						AddTokens(variable.scopeQualifiedName, names);
+					});
+					const auto inheritanceKey = [](const Inheritance& inheritance)
+					{
+						return (inheritance.derivedQualifiedName + '\x1f' + inheritance.baseName + '\x1f' + inheritance.access);
+					};
+					Difference<Inheritance>(oldFile.inherits, newFile.inherits, inheritanceKey, [&](const Inheritance& inheritance)
+					{
+						AddTokens(inheritance.derivedQualifiedName, names);
+						AddTokens(inheritance.baseName.substr(0, inheritance.baseName.find('<')), names);
+						derivedRoots.push_back(inheritance.derivedQualifiedName);
+					});
+					std::vector<std::string> oldIncludes;
+					std::vector<std::string> newIncludes;
+					for (const IncludeInfo& include : oldFile.includes)
+						oldIncludes.push_back(include.target);
+					for (const IncludeInfo& include : newFile.includes)
+						newIncludes.push_back(include.target);
+					std::sort(oldIncludes.begin(), oldIncludes.end());
+					std::sort(newIncludes.begin(), newIncludes.end());
+					if (oldIncludes != newIncludes)
+						includeChanged.insert(path);
+				}
+				// A class that gained or lost a base changes what its derived classes inherit, whatever they are called.
+				std::unordered_set<std::string> reachedClasses(derivedRoots.begin(), derivedRoots.end());
+				for (std::size_t next = 0; next < derivedRoots.size(); ++next)
+				{
+					const auto children = derived.find(derivedRoots[next]);
+					if (children == derived.end())
+						continue;
+					for (const std::string& child : children->second)
+						if (reachedClasses.insert(child).second)
+						{
+							AddTokens(child, names);
+							derivedRoots.push_back(child);
+						}
+				}
+
+				std::unordered_set<std::string> affected = change.changed;
+				// Whoever sees a file whose includes changed sees different files now.
+				std::unordered_map<std::string, std::vector<std::string>> includedBy;
+				for (const auto& [path, targets] : includes)
+					for (const std::string& target : targets)
+						includedBy[target].push_back(path);
+				std::vector<std::string> frontier(includeChanged.begin(), includeChanged.end());
+				std::unordered_set<std::string> visited(frontier.begin(), frontier.end());
+				for (std::size_t next = 0; next < frontier.size(); ++next)
+				{
+					affected.insert(frontier[next]);
+					const auto parents = includedBy.find(frontier[next]);
+					if (parents == includedBy.end())
+						continue;
+					for (const std::string& parent : parents->second)
+						if (visited.insert(parent).second)
+							frontier.push_back(parent);
+				}
+				if (!names.empty())
+				{
+					const std::size_t limit = static_cast<std::size_t>(static_cast<double>(files.size()) * change.maxShare) + 1;
+					for (const ParsedFile* file : files)
+					{
+						if (affected.count(file->relPath) > 0)
+							continue;
+						if (Mentions(*file, names))
+						{
+							affected.insert(file->relPath);
+							if (affected.size() > limit)
+								return std::nullopt;
+						}
+					}
+				}
+				if (static_cast<double>(affected.size()) > static_cast<double>(files.size()) * change.maxShare + 1.0)
+					return std::nullopt;
+				return affected;
+			}
+
 		private:
+			// The entries of `before` and `after` that are not in both (as a multiset), by key; the sequence also counts: the same
+			// entries in another order name every entry (the first declaration of a variable wins).
+			template <typename Item, typename Key, typename Visit>
+			static void Difference(const std::vector<Item>& before, const std::vector<Item>& after, Key key, Visit visit)
+			{
+				std::unordered_map<std::string, int> balance;
+				std::vector<std::string> beforeKeys;
+				std::vector<std::string> afterKeys;
+				for (const Item& item : before)
+				{
+					beforeKeys.push_back(key(item));
+					++balance[beforeKeys.back()];
+				}
+				for (const Item& item : after)
+				{
+					afterKeys.push_back(key(item));
+					--balance[afterKeys.back()];
+				}
+				const bool sameEntries = std::all_of(balance.begin(), balance.end(), [](const auto& entry) { return (entry.second == 0); });
+				if (sameEntries && beforeKeys == afterKeys)
+					return;
+				if (sameEntries)
+				{
+					for (const Item& item : after)
+						visit(item);
+					return;
+				}
+				for (const Item& item : before)
+					if (balance[key(item)] > 0)
+						visit(item);
+				for (const Item& item : after)
+					if (balance[key(item)] < 0)
+						visit(item);
+			}
+
+			// The identifiers in a text: "ns::Foo<Bar>" gives ns, Foo and Bar.
+			template <typename Visit>
+			static void ForEachToken(std::string_view text, Visit visit)
+			{
+				std::size_t start = std::string_view::npos;
+				for (std::size_t at = 0; at <= text.size(); ++at)
+				{
+					const bool word = at < text.size() && (std::isalnum(static_cast<unsigned char>(text[at])) != 0 || text[at] == '_');
+					if (word && start == std::string_view::npos)
+						start = at;
+					else if (!word && start != std::string_view::npos)
+					{
+						if (visit(text.substr(start, at - start)))
+							return;
+						start = std::string_view::npos;
+					}
+				}
+			}
+
+			static void AddTokens(std::string_view text, std::unordered_set<std::string>& names)
+			{
+				ForEachToken(text, [&names](std::string_view token) { names.emplace(token); return false; });
+			}
+
+			// Whether a file writes any of the names anywhere its links come from.
+			static bool Mentions(const ParsedFile& file, const std::unordered_set<std::string>& names)
+			{
+				std::string token;
+				const auto has = [&](std::string_view text)
+				{
+					bool found = false;
+					ForEachToken(text, [&](std::string_view word)
+					{
+						token.assign(word);
+						found = names.count(token) > 0;
+						return found;
+					});
+					return found;
+				};
+				for (const SymbolInfo& symbol : file.symbols)
+					if (has(symbol.qualifiedName) || has(symbol.name) || has(symbol.signature))
+						return true;
+				for (const CallSite& call : file.callSites)
+					if (has(call.calleeName) || has(call.enclosingQualifiedName) || has(call.receiverHint) || has(call.argumentNames))
+						return true;
+				for (const VariableInfo& variable : file.variables)
+					if (has(variable.name) || has(variable.typeName) || has(variable.scopeQualifiedName))
+						return true;
+				for (const Inheritance& inheritance : file.inherits)
+					if (has(inheritance.derivedQualifiedName) || has(inheritance.baseName))
+						return true;
+				for (const TypeReference& reference : file.references)
+					if (has(reference.name) || has(reference.enclosingQualifiedName))
+						return true;
+				for (const PassedFunction& passed : file.passedFunctions)
+					if (has(passed.name) || has(passed.enclosingQualifiedName))
+						return true;
+				for (const MemberUse& use : file.memberUses)
+					if (has(use.name) || has(use.enclosingQualifiedName) || has(use.receiverHint))
+						return true;
+				return false;
+			}
+
 			// ------------------------------------------------------------ the index
 			void BuildIndex()
 			{
@@ -1349,6 +1565,8 @@ namespace redsquirrel
 					const auto source = byId.find(edge.sourceId);
 					if (source == byId.end())
 						continue;
+					if (edge.type != EdgeType::kContains && source->second->fileId != edge.fileId)
+						graph.foreignAttribution = true;
 					if (edge.type == EdgeType::kCalls)
 						add({ edge.targetId, source->second->fileId, edge.line, "call", edge.sourceId, edge.confidence, edge.resolution });
 					else if (edge.type == EdgeType::kInherits)
@@ -1357,9 +1575,12 @@ namespace redsquirrel
 						add({ edge.targetId, source->second->fileId, edge.line, "member", edge.sourceId, edge.confidence, edge.resolution });
 				}
 				for (const Symbol& symbol : storage)   // the declaration is a reference too
-					add({ symbol.id, symbol.fileId, symbol.startLine, "declaration", "", 1.0, "definition" });
+					if (scope == nullptr || scope->count(symbol.relPath) > 0)
+						add({ symbol.id, symbol.fileId, symbol.startLine, "declaration", "", 1.0, "definition" });
 				for (const ParsedFile* file : files)
 				{
+					if (scope != nullptr && scope->count(file->relPath) == 0)
+						continue;
 					const std::string& fileId = fileIdByPath.at(file->relPath);
 					for (const TypeReference& reference : file->references)
 					{
@@ -1381,6 +1602,7 @@ namespace redsquirrel
 			const std::function<bool()>& cancelled;
 			const std::function<void(int, int)>& progress;
 			ResolvedGraph graph;
+			const std::unordered_set<std::string>* scope = nullptr;   // the files to link; null: all
 			std::unordered_set<std::string> edgeKeys;
 			std::string currentFileId;   // the file whose facts are being turned into edges
 
@@ -1414,6 +1636,31 @@ namespace redsquirrel
 			std::unordered_map<std::string, Symbols> countedCache;   // "name\x1fcount" -> the callables that take that many
 			std::unordered_map<const Symbol*, std::optional<std::vector<std::string>>> parameterTypeCache;
 		};
+	}
+
+	bool Resolver::HasWakeUpCalls(const ParsedFile& file)
+	{
+		return std::any_of(file.callSites.begin(), file.callSites.end(), [](const CallSite& call)
+		{
+			const std::string name = SplitLast(call.calleeName).second;
+			return (!call.receiverHint.empty() && (kNotifyNames.count(name) > 0 || kWaitNames.count(name) > 0));
+		});
+	}
+
+	std::optional<PartialGraph> Resolver::ResolveChanged(const std::vector<const ParsedFile*>& files,
+		const std::unordered_map<std::string, std::string>& fileIdByPath, const LinkChange& change, const std::function<bool()>& cancelled,
+		const std::function<void(int done, int total)>& progress)
+	{
+		Resolution resolution(files, fileIdByPath, cancelled, progress);
+		std::optional<std::unordered_set<std::string>> affected = resolution.Affected(change);
+		if (!affected)
+			return std::nullopt;
+		PartialGraph result;
+		result.graph = resolution.Run(&*affected);
+		if (result.graph.wakeUps || result.graph.foreignAttribution)
+			return std::nullopt;
+		result.paths = std::move(*affected);
+		return result;
 	}
 
 	ResolvedGraph Resolver::Resolve(const std::vector<const ParsedFile*>& files,

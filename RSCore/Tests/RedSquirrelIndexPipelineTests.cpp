@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 
 #include "RSCore.h"
@@ -386,4 +387,107 @@ TEST_F(IndexPipelineTest, UnsubscribeWaitsForAHandlerThatIsRunning)
 	ASSERT_TRUE(inside.load());
 	core.Indexing().Unsubscribe(subscription);
 	EXPECT_TRUE(finished.load());   // it returned only after the call in flight
+}
+
+namespace
+{
+	// Every link row of the repository, as sorted text: the edges, the references and the per-file fingerprints.
+	std::vector<std::string> DumpLinks(const std::string& repositoryId)
+	{
+		Connection& connection = RSCore::Instance().GetDatabase().ForThisThread();
+		std::vector<std::string> rows;
+		{
+			Statement edges = connection.Prepare(
+				"SELECT 'E', type, src_id, dst_id, line, printf('%.6f', confidence), ifnull(resolution, '-'), ifnull(access, '-'), ifnull(file_id, '-') "
+				"FROM graph_edges WHERE repo_id = ?");
+			edges.Bind(1, repositoryId);
+			while (edges.Step())
+			{
+				std::string row;
+				for (int column = 0; column < 9; ++column)
+					row += edges.Text(column) + "|";
+				rows.push_back(row);
+			}
+		}
+		{
+			Statement references = connection.Prepare(
+				"SELECT 'R', symbol_id, file_id, line, kind, ifnull(enclosing_id, '-'), printf('%.6f', confidence), ifnull(resolution, '-') "
+				"FROM symbol_references WHERE repo_id = ?");
+			references.Bind(1, repositoryId);
+			while (references.Step())
+			{
+				std::string row;
+				for (int column = 0; column < 8; ++column)
+					row += references.Text(column) + "|";
+				rows.push_back(row);
+			}
+		}
+		{
+			Statement hashes = connection.Prepare("SELECT 'H', file_id, edges_hash, references_hash FROM graph_file_hashes WHERE repo_id = ?");
+			hashes.Bind(1, repositoryId);
+			while (hashes.Step())
+				rows.push_back(hashes.Text(0) + "|" + hashes.Text(1) + "|" + hashes.Text(2) + "|" + hashes.Text(3));
+		}
+		std::sort(rows.begin(), rows.end());
+		return rows;
+	}
+}
+
+// Linking only what a change reaches must leave exactly the rows a full index of the same tree leaves: after each edit the
+// stored links are compared with those of a full run over the final tree.
+TEST_F(IndexPipelineTest, LinkingOnlyWhatAChangeReachesGivesTheLinksOfAFullIndex)
+{
+	Write("src/Base.h", "class Base {\npublic:\n\tvirtual void Run();\n\tvoid Tick();\n\tint count_ = 0;\n};\n");
+	Write("src/Base.cpp", "#include \"Base.h\"\nvoid Base::Run() { Tick(); }\nvoid Base::Tick() { count_ = count_ + 1; }\n");
+	Write("src/Helper.h", "class Helper {\npublic:\n\tvoid Assist();\n\tstatic void Log();\n};\n");
+	Write("src/Helper.cpp", "#include \"Helper.h\"\nvoid Helper::Assist() { Log(); }\nvoid Helper::Log() {}\n");
+	Write("src/Derived.h", "#include \"Base.h\"\n#include \"Helper.h\"\nclass Derived : public Base {\npublic:\n\tvoid Run() override;\n\tvoid Extra();\n\tHelper* helper_ = nullptr;\n};\n");
+	Write("src/Derived.cpp", "#include \"Derived.h\"\nvoid Derived::Run() { Tick(); helper_->Assist(); Helper::Log(); }\nvoid Derived::Extra() { count_ = 2; }\n");
+	Write("src/Other.cpp", "#include \"Base.h\"\nvoid UseBase() { Base base; base.Tick(); base.Run(); }\n");
+	Write("src/Main.cpp", "#include \"Derived.h\"\nint main() { Derived derived; derived.Run(); derived.Extra(); return 0; }\n");
+	Write("src/Util1.cpp", "void Shared() {}\nvoid CallShared() { Shared(); }\n");
+	Write("src/Util2.cpp", "void Other2() {}\nvoid CallOther() { Other2(); Shared(); }\n");
+	Write("src/Wait.cpp", "#include <condition_variable>\nclass Queue { std::condition_variable ready_; void Push(); void Pop(); };\n"
+		"void Queue::Push() { ready_.notify_one(); }\nvoid Queue::Pop() { ready_.wait(); }\n");
+	const int codeFiles = 11;
+	ASSERT_EQ(Index().status, IndexStatus::Completed);
+	EXPECT_EQ(Index().filesLinked, 0);   // nothing changed, nothing linked
+
+	struct Step
+	{
+		const char* what;
+		std::function<void()> edit;
+		int mostFilesLinked;   // the partial run must not reach more than this; codeFiles when everything is linked again
+	};
+	const std::vector<Step> steps = {
+		{ "a body edit", [this]() { Write("src/Derived.cpp", "#include \"Derived.h\"\nvoid Derived::Run() { Tick(); Tick(); helper_->Assist(); Helper::Log(); }\nvoid Derived::Extra() { count_ = 2; }\n"); }, 3 },
+		{ "a new function nobody calls", [this]() { Write("src/Helper.cpp", "#include \"Helper.h\"\nvoid Helper::Assist() { Log(); }\nvoid Helper::Log() {}\nvoid Unrelated() {}\n"); }, 3 },
+		{ "a line inserted above every function", [this]() { Write("src/Base.cpp", "#include \"Base.h\"\n// moved\n\nvoid Base::Run() { Tick(); }\nvoid Base::Tick() { count_ = count_ + 1; }\n"); }, codeFiles },
+		{ "a second definition of a called name", [this]() { Write("src/Util2.cpp", "void Other2() {}\nvoid Shared() {}\nvoid CallOther() { Other2(); Shared(); }\n"); }, codeFiles },
+		{ "a method of the base class that derived classes call", [this]() { Write("src/Base.h", "class Base {\npublic:\n\tvirtual void Run();\n\tvoid Tick();\n\tvoid Tock();\n\tint count_ = 0;\n};\n"); }, codeFiles },
+		{ "a base class dropped", [this]() { Write("src/Derived.h", "#include \"Base.h\"\n#include \"Helper.h\"\nclass Derived {\npublic:\n\tvoid Run();\n\tvoid Extra();\n\tHelper* helper_ = nullptr;\n};\n"); }, codeFiles },
+		{ "an include removed", [this]() { Write("src/Derived.h", "#include \"Helper.h\"\nclass Derived {\npublic:\n\tvoid Run();\n\tvoid Extra();\n\tHelper* helper_ = nullptr;\n};\n"); }, codeFiles },
+		{ "the base class back", [this]() { Write("src/Derived.h", "#include \"Base.h\"\n#include \"Helper.h\"\nclass Derived : public Base {\npublic:\n\tvoid Run() override;\n\tvoid Extra();\n\tHelper* helper_ = nullptr;\n};\n"); }, codeFiles },
+		{ "a member variable of another type", [this]() { Write("src/Derived.h", "#include \"Base.h\"\n#include \"Helper.h\"\nclass Derived : public Base {\npublic:\n\tvoid Run() override;\n\tvoid Extra();\n\tBase* helper_ = nullptr;\n};\n"); }, codeFiles },
+		{ "a notify in a file with a wait", [this]() { Write("src/Wait.cpp", "#include <condition_variable>\nclass Queue { std::condition_variable ready_; void Push(); void Pop(); };\n"
+			"void Queue::Push() { ready_.notify_all(); }\nvoid Queue::Pop() { ready_.wait(); }\n"); }, codeFiles },
+		{ "a new file", [this]() { Write("src/Extra.cpp", "#include \"Helper.h\"\nvoid ExtraUser() { Helper helper; helper.Assist(); }\n"); }, codeFiles },
+		{ "a file removed", [this]() { std::filesystem::remove(folder / "repo" / "src" / "Extra.cpp"); }, codeFiles },
+	};
+	bool anyPartial = false;
+	for (const Step& step : steps)
+	{
+		SCOPED_TRACE(step.what);
+		step.edit();
+		const IndexRun partial = Index();
+		ASSERT_EQ(partial.status, IndexStatus::Completed);
+		EXPECT_LE(partial.filesLinked, step.mostFilesLinked + 1);
+		anyPartial = anyPartial || partial.filesLinked < codeFiles;
+		const std::vector<std::string> incremental = DumpLinks(repository.id);
+		ASSERT_EQ(Index(true).status, IndexStatus::Completed);   // the whole tree again, every file linked
+		const std::vector<std::string> everything = DumpLinks(repository.id);
+		EXPECT_EQ(incremental, everything);
+		EXPECT_FALSE(everything.empty());
+	}
+	EXPECT_TRUE(anyPartial);   // the partial path ran at all
 }

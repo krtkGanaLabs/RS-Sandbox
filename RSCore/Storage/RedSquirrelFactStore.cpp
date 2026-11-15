@@ -39,4 +39,18 @@ namespace redsquirrel
 			files.push_back({ row.Text(0), row.Text(1), row.Text(2) });
 		return files;
 	}
+
+	std::unordered_map<std::string, std::string> FactStore::ForFiles(const std::string& repositoryId, const std::vector<std::string>& fileIds)
+	{
+		Statement row = database.ForThisThread().Prepare("SELECT facts FROM file_facts WHERE repo_id = ? AND file_id = ?");
+		std::unordered_map<std::string, std::string> facts;
+		for (const std::string& fileId : fileIds)
+		{
+			row.Bind(1, repositoryId).Bind(2, fileId);
+			if (row.Step())
+				facts.emplace(fileId, row.Text(0));
+			row.Reset();
+		}
+		return facts;
+	}
 }

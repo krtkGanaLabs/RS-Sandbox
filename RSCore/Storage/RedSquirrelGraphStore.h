@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <unordered_set>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,17 @@ namespace redsquirrel
 			const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion,
 			const std::function<bool()>& cancelled = nullptr,   // asked per file; yes keeps the parts written, the next run carries on
 			const std::function<void(int done, int total)>& progress = nullptr);   // files written so far, after each part
+		// Replaces the rows of only these files (by file id) with `edges` and `references`, which hold nothing but their links;
+		// every other file keeps its rows. One transaction: false, with nothing changed, when it is stopped or when a new row
+		// would collide with a row of another file (the caller then writes the whole graph).
+		bool SyncGraphFiles(const std::string& repositoryId, const std::unordered_set<std::string>& fileIds,
+			const std::vector<GraphEdge>& edges, const std::vector<SymbolReference>& references, const std::string& resolverVersion,
+			const std::function<bool()>& cancelled = nullptr);
+		// Whether another file's rows are attached to a function of one of these files (the same qualified name defined in
+		// several files makes calls from one file belong to a function of another); such rows cannot be replaced by file.
+		bool HasLinksFromOtherFiles(const std::string& repositoryId, const std::unordered_set<std::string>& fileIds);
+		// Forgets that the stored graph is complete: a run stopped before it ends then links everything again next time.
+		void ForgetResolverVersion(const std::string& repositoryId);
 		// The resolver version the stored graph was made with; empty before the first graph.
 		std::string ResolverVersion(const std::string& repositoryId);
 		int EdgeCount(const std::string& repositoryId, const std::string& type = "");

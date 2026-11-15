@@ -115,10 +115,13 @@ namespace redsquirrel
 		int IndexDocuments(const std::string& repositoryId, const std::filesystem::path& root,
 			const std::vector<const ScannedFile*>& documents);
 		// saving: called between linking and writing the links, so the progress line says which of the two runs.
+		// previousFacts (by file id): the facts of the files in `parsed` as the stored links were made from them; with them
+		// only the files a change reaches are linked again, and the result is the same as linking everything.
 		int ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
 			const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
 			const std::function<void()>& saving = nullptr, const std::function<bool()>& cancelled = nullptr,
-			const std::function<void(int done, int total)>& linking = nullptr, const std::function<void(int done, int total)>& writing = nullptr);
+			const std::function<void(int done, int total)>& linking = nullptr, const std::function<void(int done, int total)>& writing = nullptr,
+			const std::unordered_map<std::string, std::string>* previousFacts = nullptr, int* filesLinked = nullptr);
 
 		IndexStores stores;
 		const IndexSettings& settings;

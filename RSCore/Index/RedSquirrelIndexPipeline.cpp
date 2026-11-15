@@ -6,6 +6,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include <unordered_set>
@@ -223,8 +224,25 @@ namespace redsquirrel
 					DiffSymbols(file.relPath, stored.count(fileId) ? ShapesOf(stores.symbols.ForFile(fileId)) : ShapesByName(), std::move(after), symbolChanges);
 				}
 			}
+			// The facts the stored links were made from, taken before they are replaced: only with them can a later step tell
+			// which files a change reaches. Not for a full run, a new or a removed file (those change what a path means),
+			// or a graph of another resolver version.
+			std::unordered_map<std::string, std::string> previousFacts;
+			bool linkPartly = graphChanged && !options.full && removed.empty() && !outcome.parsed.empty() &&
+				std::all_of(scan.files.begin(), scan.files.end(), [&stored](const ScannedFile& file) { return (stored.count(file.id) > 0); }) &&
+				stores.graph.ResolverVersion(repository.id) == Resolver::kVersion;
+			if (linkPartly)
+			{
+				std::vector<std::string> parsedIds;
+				for (const ParsedFile& file : outcome.parsed)
+					parsedIds.push_back(fileIdByPath.at(file.relPath));
+				previousFacts = stores.facts.ForFiles(repository.id, parsedIds);
+				linkPartly = (previousFacts.size() == parsedIds.size());
+			}
 			run.symbolsWritten = SaveSymbols(repository.id, outcome.parsed, fileIdByPath);
 			SaveFacts(repository.id, outcome.parsed, fileIdByPath);
+			if (graphChanged)
+				stores.graph.ForgetResolverVersion(repository.id);   // the links no longer match the facts until they are written
 			stores.files.SetStatuses(outcome.statuses);
 
 			report("documents", 0, static_cast<int>(documentTargets.size()));
@@ -249,7 +267,8 @@ namespace redsquirrel
 						// How many files' links are written, after each short part.
 						if (progress)
 							progress({ "graph", done, total });
-					});
+					},
+					linkPartly ? &previousFacts : nullptr, &run.filesLinked);
 				checkCancel();   // Stop during linking or saving: nothing half-written stays
 			}
 			else
@@ -461,7 +480,8 @@ namespace redsquirrel
 	int IndexPipeline::ResolveRepository(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
 		const std::vector<const ScannedFile*>& codeFiles, const std::unordered_map<std::string, std::string>& fileIdByPath,
 		const std::function<void()>& saving, const std::function<bool()>& cancelled, const std::function<void(int done, int total)>& linking,
-		const std::function<void(int done, int total)>& writing)
+		const std::function<void(int done, int total)>& writing, const std::unordered_map<std::string, std::string>* previousFacts,
+		int* filesLinked)
 	{
 		const auto started = std::chrono::steady_clock::now();
 		const auto seconds = [&started] { return (std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()).substr(0, 6)); };
@@ -497,6 +517,59 @@ namespace redsquirrel
 		std::sort(all.begin(), all.end(), [](const ParsedFile* left, const ParsedFile* right) { return left->relPath < right->relPath; });
 
 		Log(LogLevel::Info, "Linking: " + std::to_string(all.size()) + " files read back after " + seconds() + " s");
+		if (filesLinked != nullptr)
+			*filesLinked = static_cast<int>(all.size());
+		if (previousFacts != nullptr)
+		{
+			// Only the files the change reaches: the same links as linking everything, or nothing if that cannot be shown.
+			std::vector<ParsedFile> before;
+			before.reserve(previousFacts->size());
+			LinkChange change;
+			bool readable = true;
+			for (const ParsedFile& file : parsed)
+			{
+				const auto saved = previousFacts->find(fileIdByPath.at(file.relPath));
+				ParsedFile old;
+				old.relPath = file.relPath;
+				old.language = file.language;
+				if (saved == previousFacts->end() || !DecodeFacts(saved->second, old))
+				{
+					readable = false;
+					break;
+				}
+				before.push_back(std::move(old));
+				change.changed.insert(file.relPath);
+			}
+			if (readable)
+			{
+				for (const ParsedFile& old : before)
+					change.before.emplace(old.relPath, &old);
+				if (std::optional<PartialGraph> partial = Resolver::ResolveChanged(all, fileIdByPath, change, cancelled, linking))
+				{
+					std::unordered_set<std::string> fileIds;
+					for (const std::string& path : partial->paths)
+						fileIds.insert(fileIdByPath.at(path));
+					Log(LogLevel::Info, "Linking: " + std::to_string(partial->paths.size()) + " of " + std::to_string(all.size()) +
+						" files reached by the change, resolved after " + seconds() + " s; writing their links");
+					if (saving)
+						saving();
+					if (!(cancelled && cancelled()) && !stores.graph.HasLinksFromOtherFiles(repositoryId, fileIds) &&
+						stores.graph.SyncGraphFiles(repositoryId, fileIds, partial->graph.edges, partial->graph.references, Resolver::kVersion, cancelled))
+					{
+						if (filesLinked != nullptr)
+							*filesLinked = static_cast<int>(partial->paths.size());
+						if (writing)
+							writing(static_cast<int>(fileIds.size()), static_cast<int>(fileIds.size()));
+						const int total = stores.graph.EdgeCount(repositoryId);
+						Log(LogLevel::Info, "Graph: " + std::to_string(total) + " edges, the links of " + std::to_string(fileIds.size()) + " files rewritten, after " + seconds() + " s");
+						return total;
+					}
+					if (cancelled && cancelled())
+						return 0;
+					Log(LogLevel::Info, "Linking: the partial links could not be written alone; linking every file");
+				}
+			}
+		}
 		const ResolvedGraph graph = Resolver::Resolve(all, fileIdByPath, cancelled, linking);
 		Log(LogLevel::Info, "Linking: calls resolved after " + seconds() + " s; writing the links");
 		if (saving)

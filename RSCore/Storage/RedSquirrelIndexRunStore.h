@@ -25,6 +25,7 @@ namespace redsquirrel
 		int symbolsWritten = 0;
 		int edgesWritten = 0;
 		std::string error;
+		int filesLinked = 0;   // files whose links were made again: all of them, or only those a change reaches (not stored)
 		int filesReused = 0;   // taken from the shared index or an imported pack instead of parsed (not stored)
 	};
 

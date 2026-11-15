@@ -268,6 +268,122 @@ namespace redsquirrel
 		return row.Step() ? row.Text(0) : std::string();
 	}
 
+	void GraphStore::ForgetResolverVersion(const std::string& repositoryId)
+	{
+		Statement forget = database.ForThisThread().Prepare("DELETE FROM graph_file_hashes WHERE repo_id = ? AND file_id = ?");
+		forget.Bind(1, repositoryId).Bind(2, kResolverRow).Run();
+	}
+
+	bool GraphStore::HasLinksFromOtherFiles(const std::string& repositoryId, const std::unordered_set<std::string>& fileIds)
+	{
+		Connection& connection = database.ForThisThread();
+		Statement symbols = connection.Prepare("SELECT id FROM symbols WHERE file_id = ?");
+		Statement other = connection.Prepare(
+			"SELECT 1 FROM graph_edges WHERE repo_id = ? AND type = ? AND src_id = ? AND file_id <> ? LIMIT 1");
+		for (const std::string& fileId : fileIds)
+		{
+			symbols.Bind(1, fileId);
+			std::vector<std::string> ids;
+			while (symbols.Step())
+				ids.push_back(symbols.Text(0));
+			symbols.Reset();
+			for (const std::string& id : ids)
+				for (const char* type : { EdgeType::kCalls, EdgeType::kInherits, EdgeType::kUses })
+				{
+					other.Bind(1, repositoryId).Bind(2, std::string(type)).Bind(3, id).Bind(4, fileId);
+					const bool found = other.Step();
+					other.Reset();
+					if (found)
+						return true;
+				}
+		}
+		return false;
+	}
+
+	bool GraphStore::SyncGraphFiles(const std::string& repositoryId, const std::unordered_set<std::string>& fileIds,
+		const std::vector<GraphEdge>& edges, const std::vector<SymbolReference>& references, const std::string& resolverVersion,
+		const std::function<bool()>& cancelled)
+	{
+		struct Group
+		{
+			Fingerprint edges;
+			Fingerprint references;
+		};
+		std::map<std::string, Group> groups;   // by file id
+		for (const GraphEdge& edge : edges)
+		{
+			if (fileIds.count(edge.fileId) == 0)
+				return false;
+			groups[edge.fileId].edges.Add({ edge.type, edge.sourceId, edge.targetId, std::to_string(edge.line), Number(edge.confidence), edge.resolution, edge.access });
+		}
+		for (const SymbolReference& reference : references)
+		{
+			if (fileIds.count(reference.fileId) == 0)
+				return false;
+			groups[reference.fileId].references.Add({ reference.symbolId, std::to_string(reference.line), reference.kind, reference.enclosingId,
+				Number(reference.confidence), reference.resolution });
+		}
+		Connection& connection = database.ForThisThread();
+		try
+		{
+			Transaction transaction(connection);
+			Statement dropEdges = connection.Prepare("DELETE FROM graph_edges WHERE repo_id = ? AND file_id = ?");
+			Statement dropReferences = connection.Prepare("DELETE FROM symbol_references WHERE repo_id = ? AND file_id = ?");
+			Statement dropHash = connection.Prepare("DELETE FROM graph_file_hashes WHERE repo_id = ? AND file_id = ?");
+			for (const std::string& fileId : fileIds)
+			{
+				for (Statement* drop : { &dropEdges, &dropReferences, &dropHash })
+				{
+					drop->Bind(1, repositoryId).Bind(2, fileId).Run();
+					drop->Reset();
+				}
+			}
+			// Plain inserts: a row that is already there belongs to a file that is not being replaced.
+			Statement insertEdge = connection.Prepare(
+				"INSERT INTO graph_edges(repo_id, type, src_id, dst_id, line, confidence, resolution, access, file_id) "
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+			for (const GraphEdge& edge : edges)
+			{
+				if (cancelled && cancelled())
+					return false;
+				insertEdge.Bind(1, repositoryId).Bind(2, edge.type).Bind(3, edge.sourceId).Bind(4, edge.targetId).Bind(5, edge.line).Bind(6, edge.confidence);
+				BindOptional(insertEdge, 7, edge.resolution);
+				BindOptional(insertEdge, 8, edge.access);
+				BindOptional(insertEdge, 9, edge.fileId);
+				insertEdge.Run();
+				insertEdge.Reset();
+			}
+			Statement insertReference = connection.Prepare(
+				"INSERT INTO symbol_references(repo_id, symbol_id, file_id, line, kind, enclosing_id, confidence, resolution) "
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+			for (const SymbolReference& reference : references)
+			{
+				insertReference.Bind(1, repositoryId).Bind(2, reference.symbolId).Bind(3, reference.fileId).Bind(4, reference.line).Bind(5, reference.kind);
+				BindOptional(insertReference, 6, reference.enclosingId);
+				insertReference.Bind(7, reference.confidence);
+				BindOptional(insertReference, 8, reference.resolution);
+				insertReference.Run();
+				insertReference.Reset();
+			}
+			Statement saveHash = connection.Prepare(
+				"INSERT INTO graph_file_hashes(repo_id, file_id, edges_hash, references_hash) VALUES (?, ?, ?, ?) "
+				"ON CONFLICT(repo_id, file_id) DO UPDATE SET edges_hash = excluded.edges_hash, references_hash = excluded.references_hash");
+			for (const auto& [fileId, group] : groups)
+			{
+				saveHash.Bind(1, repositoryId).Bind(2, fileId).Bind(3, group.edges.Text()).Bind(4, group.references.Text()).Run();
+				saveHash.Reset();
+			}
+			saveHash.Bind(1, repositoryId).Bind(2, kResolverRow).Bind(3, resolverVersion).Bind(4, "").Run();
+			saveHash.Reset();
+			transaction.Commit();
+			return true;
+		}
+		catch (const DatabaseError&)
+		{
+			return false;   // the transaction rolled back
+		}
+	}
+
 	SyncCounts GraphStore::SyncGraph(const std::string& repositoryId, const std::vector<GraphEdge>& edges,
 		const std::vector<SymbolReference>& references, SyncCounts& referenceCounts, const std::string& resolverVersion,
 		const std::function<bool()>& cancelled, const std::function<void(int done, int total)>& progress)
@@ -321,6 +437,7 @@ namespace redsquirrel
 		} defaultCache{ connection };
 		WriteParts parts(connection);
 		EnsureGraphIndexes(connection);   // after a bulk write that was stopped or failed half way
+		ForgetResolverVersion(repositoryId);   // set again at the end: a write that is stopped half way leaves no version
 		if (stored.empty())
 		{
 			// The first run, or rows from before files were remembered: what this repository had goes once.
