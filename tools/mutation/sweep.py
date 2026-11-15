@@ -221,7 +221,7 @@ def mutate_one(args, path, text, cand, flt):
     t0 = time.time()
     ok, bout = build(args)
     if not ok:
-        err = next((l for l in bout.splitlines() if "error" in l), "build failed")[:160]
+        err = next((l for l in bout.splitlines() if "error:" in l or "FAILED" in l), "build failed")[:160]
         return "compile-error", err, time.time() - t0
     rc, tout, to = run_tests(args, flt)
     if to:
