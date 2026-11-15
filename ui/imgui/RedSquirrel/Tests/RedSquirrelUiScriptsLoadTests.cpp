@@ -187,6 +187,16 @@ TEST(RedSquirrelUiScriptScroll, ScrollToRevealKeepsWhatIsInViewAndCentresWhatIsB
 	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(500.0f, 1000.0f, 0.0f, 400.0f, -200.0f, -180.0f), 110.0f);
 }
 
+TEST(RedSquirrelUiScriptScroll, ScrollToRevealGoesUpToATargetJustAboveTheView)
+{
+	// a header line at -30..-10 on a 0..400 view, scrolled 800 down: centred, so 800 - 30 - 10 + ... (middle -20 to middle 200) = 580
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(800.0f, 2000.0f, 0.0f, 400.0f, -30.0f, -10.0f), 580.0f);
+	// half in view at the top: still not fully in, so it moves up as well
+	EXPECT_LT(RedSquirrelUiScript::ScrollToReveal(800.0f, 2000.0f, 0.0f, 400.0f, -10.0f, 10.0f), 800.0f);
+	// a tall range whose end is in view and whose start is above: up, never a page down
+	EXPECT_LT(RedSquirrelUiScript::ScrollToReveal(800.0f, 2000.0f, 0.0f, 400.0f, -600.0f, 100.0f), 800.0f);
+}
+
 TEST(RedSquirrelUiScriptScroll, ScrollToRevealClampsToTheScrollableRange)
 {
 	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(0.0f, 100.0f, 0.0f, 400.0f, 900.0f, 920.0f), 100.0f);

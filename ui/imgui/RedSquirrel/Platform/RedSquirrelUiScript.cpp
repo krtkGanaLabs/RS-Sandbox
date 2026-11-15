@@ -210,6 +210,17 @@ namespace redsquirrel
 			capture.textInner = nextInner;
 		}
 
+		// The rows of the line a match is on: a segment knows only the rows it starts and ends at, so the line is placed by
+		// its number among the segment's lines (the whole segment would read as tall and send the scroll the wrong way).
+		void MatchRows(const TextSegment& segment, std::size_t at, float lineHeight, float& low, float& high)
+		{
+			const auto lines = static_cast<float>(std::count(segment.text.begin(), segment.text.end(), '\n'));
+			const auto before = static_cast<float>(std::count(segment.text.begin(), segment.text.begin() + static_cast<std::ptrdiff_t>((std::min)(at, segment.text.size())), '\n'));
+			const float span = (std::max)(0.0f, segment.high - segment.low);
+			low = lines > 0.5f ? segment.low + span * (before / lines) : segment.low;
+			high = low + lineHeight;
+		}
+
 		bool WindowShown(const std::string& wanted)
 		{
 			const std::string query = Shown(wanted);
@@ -519,6 +530,8 @@ namespace redsquirrel
 				// A probe frame only tells where things are scrolled to; what the person sees stays what the frames before it showed.
 				ctx->ItemUnclipByLog = false;
 				capture.probeNow = false;
+				if (capture.script != nullptr)
+					capture.script->NoteProbeFrame();
 				capture.probeItems.clear();
 				for (SeenItem& item : capture.building)
 					if (item.clipped)
@@ -865,32 +878,43 @@ namespace redsquirrel
 		bool located = false;
 		if (capture.probeReady)
 		{
-			std::vector<SeenItem> clipped = capture.probeItems;
-			const SeenItem* item = nullptr;
+			// Every match, above the view as well as below: the one nearest to what the window shows wins (not the first one, and
+			// not one further down while another is just above).
+			float best = FLT_MAX;
+			const auto consider = [&](ImGuiID matchInner, float matchLow, float matchHigh)
+			{
+				float distance = 0.0f;
+				if (const ImGuiWindow* matchWindow = ImGui::FindWindowByID(matchInner))
+				{
+					const float viewLow = matchWindow->InnerClipRect.Min.y;
+					const float viewHigh = matchWindow->InnerClipRect.Max.y;
+					distance = matchHigh < viewLow ? viewLow - matchHigh : matchLow > viewHigh ? matchLow - viewHigh : 0.0f;
+				}
+				if (!located || distance < best)
+				{
+					best = distance;
+					inner = matchInner;
+					low = matchLow;
+					high = matchHigh;
+					located = true;
+				}
+			};
+			for (const SeenItem& candidate : capture.probeItems)
+			{
+				const bool matches = step.verb == "expect text" ? Contains(candidate.label, query) : FindItemIn({ candidate }, step.argument, step.window, false) != nullptr;
+				if (matches)
+					consider(candidate.innerWindowId, candidate.rect.Min.y, candidate.rect.Max.y);
+			}
 			if (step.verb == "expect text")
 			{
-				for (const SeenItem& candidate : clipped)
-					if (item == nullptr && Contains(candidate.label, query))
-						item = &candidate;
-			}
-			else
-				item = FindItemIn(clipped, step.argument, step.window, false);
-			if (item != nullptr)
-			{
-				inner = item->innerWindowId;
-				low = item->rect.Min.y;
-				high = item->rect.Max.y;
-				located = true;
-			}
-			else if (step.verb == "expect text")
-			{
+				const float lineHeight = ImGui::GetTextLineHeight();
 				for (const TextSegment& segment : capture.probeSegments)
-					if (!located && Contains(segment.text, query))
+					for (std::size_t at = segment.text.find(query); at != std::string::npos; at = segment.text.find(query, at + 1))
 					{
-						inner = segment.inner;
-						low = segment.low;
-						high = segment.high + ImGui::GetTextLineHeight();
-						located = true;
+						float matchLow = 0.0f;
+						float matchHigh = 0.0f;
+						MatchRows(segment, at, lineHeight, matchLow, matchHigh);
+						consider(segment.inner, matchLow, matchHigh);
 					}
 			}
 		}
@@ -1281,12 +1305,14 @@ namespace redsquirrel
 			firstFrame = now;
 		const bool captured = frameCaptured;
 		frameCaptured = false;   // only the one frame
+		const bool probed = frameProbed;
+		frameProbed = false;     // a probe frame renders everything unclipped: its length is the runner's, not a freeze
 		if (finished && !outcomes.empty())
 			return;   // the script is over; closing may be slow
 		const bool waited = !waitName.empty() && frameMilliseconds > kFreezeWaitMilliseconds;
 		if (!waited && frameMilliseconds <= kFreezeAnyMilliseconds)
 			return;
-		if (now - firstFrame < kFreezeGraceSeconds || frameAllowsFreeze || captured)
+		if (now - firstFrame < kFreezeGraceSeconds || frameAllowsFreeze || captured || probed)
 			return;
 		Freeze freeze;
 		freeze.at = now - firstFrame;

@@ -96,6 +96,8 @@ namespace redsquirrel
 		void NoteFrame(double now, double frameMilliseconds, const std::string& waitName, double waitMilliseconds, const std::string& place);
 		// The script itself took a screenshot in the frame NoteFrame sees next (reading the framebuffer stalls present): that one frame is not a freeze.
 		void NoteCapture() { frameCaptured = true; }
+		// The frame just drawn was a probe frame (everything unclipped to look for text scrolled away): runner-internal, so never a freeze.
+		void NoteProbeFrame() { frameProbed = true; }
 		static constexpr double kFreezeAnyMilliseconds = 1000.0;
 		static constexpr double kFreezeWaitMilliseconds = 250.0;
 		static constexpr double kFreezeGraceSeconds = 10.0;
@@ -205,6 +207,7 @@ namespace redsquirrel
 		std::vector<ImGuiError> imguiErrors;
 		double firstFrame = -1.0;
 		std::size_t allowedStep = static_cast<std::size_t>(-1);   // the step after `allow freeze`
+		bool frameProbed = false;     // the frame being noted was a probe frame
 		bool frameCaptured = false;   // the script captured a screenshot in the frame being noted
 		bool frameAllowsFreeze = false;   // the step running in this frame is allowed to freeze
 		int frameLine = 0;
