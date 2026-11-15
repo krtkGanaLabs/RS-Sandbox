@@ -138,16 +138,57 @@ namespace redsquirrel
 		return shared->data;
 	}
 
-	void GUI_RedSquirrelGitPlace::Launch(const std::string& title, Work work, const std::string& key)
+	std::string GUI_RedSquirrelGitPlace::Launch(const std::string& title, Work work, const std::string& key, bool write, const std::string& exclusive,
+		const std::string& kind)
+	{
+		if (root.empty())
+			return std::string();
+		RequestQueue<Work>::Result result;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			RequestQueue<Work>::Request request;
+			request.title = title;
+			request.kind = kind.empty() ? (key.empty() ? title : key) : kind;
+			request.write = write;
+			request.exclusive = exclusive;
+			request.key = key;
+			request.work = std::move(work);
+			result = shared->queue.Offer(std::move(request));
+		}
+		if (result.verdict == RequestQueue<Work>::Verdict::Refused)
+		{
+			refusal = result.reason;
+			refusalAt = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+			return result.reason;
+		}
+		StartNext();
+		return std::string();
+	}
+
+	void GUI_RedSquirrelGitPlace::StartNext()
 	{
 		if (root.empty())
 			return;
+		RequestQueue<Work>::Request request;
 		{
 			std::lock_guard<std::mutex> lock(shared->mutex);
-			if (!shared->data.busy.empty() && TaskActive(shared->task))
+			if (shared->queue.Empty())
 				return;
-			shared->data.busy = title;
+			if (!shared->data.busy.empty() && TaskActive(shared->task))
+				return;   // the running task finishes first; the next frame starts this one
+			shared->queue.Take(request);
+			shared->data.busy = request.title;
+			if (request.exclusive.rfind("fetch:", 0) == 0)
+				shared->data.fetching = true;
 		}
+		Start(std::move(request));
+	}
+
+	void GUI_RedSquirrelGitPlace::Start(RequestQueue<Work>::Request request)
+	{
+		const std::string title = request.title;
+		const std::string key = request.key;
+		const Work work = request.work;
 		std::shared_ptr<Shared> state = shared;
 		const std::filesystem::path folder = root;
 		const TaskId id = TaskHub::Instance().Submit("Git · " + title, TaskKind::Git, [state, folder, work](TaskContext& context)
@@ -172,6 +213,7 @@ namespace redsquirrel
 				local.commitText = state->data.commitText;
 			}
 			state->data = std::move(local);
+			state->queue.Idle();
 		},
 		SubmitOptions{ TaskLane::Interactive, key, 60.0 });
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
@@ -192,7 +234,7 @@ namespace redsquirrel
 			ReadDivergence(folder, data.divergence, data.divergenceBase);
 			data.notice.clear();
 			data.noticeOk = true;
-		}, "git.status:" + ToUtf8(root));
+		}, "git.status:" + ToUtf8(root), false, std::string(), "read");
 		historyFor.clear();   // and the history again once this read is in
 	}
 
@@ -208,7 +250,7 @@ namespace redsquirrel
 		{
 			state.historyError.clear();
 			state.history = ReadGitHistory(folder, state.base, filter, state.historyError);
-		}, "git.log:" + ToUtf8(root));
+		}, "git.log:" + ToUtf8(root), false, std::string(), "history");
 	}
 
 	std::string GUI_RedSquirrelGitPlace::SetBase(const std::string& name)
@@ -272,7 +314,7 @@ namespace redsquirrel
 			data.commitText = ReadGitCommit(folder, full, error);
 			if (!error.empty())
 				data.commitText = error;
-		});
+		}, std::string(), false, std::string(), "commit");
 	}
 
 	std::string GUI_RedSquirrelGitPlace::AskDelete(const std::string& name)
@@ -290,7 +332,7 @@ namespace redsquirrel
 		if (const std::string problem = AskDelete(name); !problem.empty())
 			return problem;
 		confirmDelete.clear();
-		Launch("delete " + name, [name](const std::filesystem::path& folder, Data& data, TaskContext&)
+		return Launch("delete " + name, [name](const std::filesystem::path& folder, Data& data, TaskContext&)
 		{
 			const std::string problem = DeleteBackupBranch(folder, name);
 			data.noticeOk = problem.empty();
@@ -298,8 +340,7 @@ namespace redsquirrel
 			data.overview = ReadGitOverview(folder);
 			data.branches = ReadGitBranches(folder, data.branchesError);
 			ReadDivergence(folder, data.divergence, data.divergenceBase);
-		});
-		return std::string();
+		}, std::string(), true, "delete:" + name);
 	}
 
 	std::string GUI_RedSquirrelGitPlace::Fetch(const std::string& wanted)
@@ -310,13 +351,7 @@ namespace redsquirrel
 			remote = data.overview.remotes.empty() ? std::string("origin") : data.overview.remotes.front().name;
 		if (std::none_of(data.overview.remotes.begin(), data.overview.remotes.end(), [&remote](const GitRemoteInfo& info) { return info.name == remote; }))
 			return ("No remote called " + remote);
-		{
-			std::lock_guard<std::mutex> lock(shared->mutex);
-			if (!shared->data.busy.empty() && TaskActive(shared->task))
-				return "Git is reading; try again in a moment";
-			shared->data.fetching = true;
-		}
-		Launch("fetch " + remote, [remote](const std::filesystem::path& folder, Data& state, TaskContext& context)
+		return Launch("fetch " + remote, [remote](const std::filesystem::path& folder, Data& state, TaskContext& context)
 		{
 			const GitFetchResult fetched = FetchRemote(folder, remote, [&context] { return context.Cancelled(); });
 			state.fetching = false;
@@ -327,8 +362,7 @@ namespace redsquirrel
 			state.bases = FindBaseCandidates(folder);
 			state.branches = ReadGitBranches(folder, state.branchesError);
 			ReadDivergence(folder, state.divergence, state.divergenceBase);
-		});
-		return std::string();
+		}, std::string(), true, "fetch:" + remote);
 	}
 
 	std::string GUI_RedSquirrelGitPlace::CheckFocusBranch()
@@ -340,7 +374,7 @@ namespace redsquirrel
 			return "The branch has no base to compare with";
 		const std::string branchName = focus.branch;
 		const std::string baseName = focus.base;
-		Launch("checks " + branchName, [branchName, baseName](const std::filesystem::path& folder, Data& state, TaskContext& context)
+		return Launch("checks " + branchName, [branchName, baseName](const std::filesystem::path& folder, Data& state, TaskContext& context)
 		{
 			CheckOutcome outcome;
 			outcome.branch = branchName;
@@ -380,8 +414,7 @@ namespace redsquirrel
 			}
 			outcome.ran = true;
 			state.checkOutcome = std::move(outcome);
-		});
-		return std::string();
+		}, std::string(), false, std::string(), "checks");
 	}
 
 	void GUI_RedSquirrelGitPlace::StopFetch()
@@ -946,8 +979,12 @@ namespace redsquirrel
 			// A read cancelled in Activity before it ran never reports back: the place is free again.
 			std::lock_guard<std::mutex> lock(shared->mutex);
 			if (!shared->data.busy.empty() && !TaskActive(shared->task))
+			{
 				shared->data.busy.clear();
+				shared->queue.Idle();
+			}
 		}
+		StartNext();
 		if (!root.empty() && focusOpenedFor != root)
 		{
 			// The hub follows the repository this place shows, also when it was chosen without an Open event.
@@ -1014,6 +1051,26 @@ namespace redsquirrel
 			{
 				ImGui::SameLine();
 				ImGui::TextDisabled(ICON_FA_SPINNER "  Reading: %s", data.busy.c_str());
+			}
+			{
+				std::string waiting;
+				std::size_t waitingCount = 0;
+				{
+					std::lock_guard<std::mutex> lock(shared->mutex);
+					waitingCount = shared->queue.Size();
+					if (waitingCount > 0)
+						waiting = shared->queue.Waiting().front().title;
+				}
+				if (waitingCount > 0)
+				{
+					ImGui::SameLine();
+					if (waitingCount == 1)
+						ImGui::TextDisabled(ICON_FA_HOURGLASS_HALF "  Waiting for %s: %s", data.busy.empty() ? "a free slot" : data.busy.c_str(), waiting.c_str());
+					else
+						ImGui::TextDisabled(ICON_FA_HOURGLASS_HALF "  Waiting for %s: %s and %d more", data.busy.empty() ? "a free slot" : data.busy.c_str(), waiting.c_str(), static_cast<int>(waitingCount) - 1);
+				}
+				if (!refusal.empty() && ImGui::GetTime() - refusalAt < 8.0)
+					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", refusal.c_str());
 			}
 			if (!data.notice.empty())
 				TextColoredWrapped(ToVec4(theme.Get(data.noticeOk ? Token::Success : Token::Error)), "%s", data.notice.c_str());

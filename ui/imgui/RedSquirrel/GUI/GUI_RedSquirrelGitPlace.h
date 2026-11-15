@@ -15,6 +15,7 @@
 #include "RedSquirrelFocus.h"
 #include "RedSquirrelGitPlace.h"
 #include "RedSquirrelPrCheck.h"
+#include "RedSquirrelRequestQueue.h"
 #include "RedSquirrelRuleCitation.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelTheme.h"
@@ -134,14 +135,22 @@ namespace redsquirrel
 			std::string fetchOutput;
 			std::uint64_t revision = 0;
 		};
+		using Work = std::function<void(const std::filesystem::path& root, Data& data, TaskContext& context)>;
 		struct Shared
 		{
 			mutable std::mutex mutex;
 			Data data;
 			TaskId task = 0;
+			RequestQueue<Work> queue;   // what was asked while a task ran; started one by one by StartNext
 		};
-		using Work = std::function<void(const std::filesystem::path& root, Data& data, TaskContext& context)>;
-		void Launch(const std::string& title, Work work, const std::string& key = std::string());   // key: a repeat while queued is dropped
+		// Never drops a request: while a task runs it is queued (reads of one kind coalesce, writes keep their order).
+		// Returns the reason when it cannot be queued (and shows it in the place), else an empty text.
+		std::string Launch(const std::string& title, Work work, const std::string& key = std::string(), bool write = false,
+			const std::string& exclusive = std::string(), const std::string& kind = std::string());
+		void StartNext();   // starts the next queued request when no task runs; called by Launch and every frame
+		void Start(RequestQueue<Work>::Request request);
+		std::string refusal;        // why the last request could not be queued
+		double refusalAt = 0.0;     // when it was shown (ImGui time), so it fades
 		Data Snapshot() const;
 		void LoadHistory();
 		void DrawOverview(const RedSquirrelTheme& theme, const Data& data);
