@@ -3,7 +3,9 @@
 #include "RedSquirrelLog.h"
 
 #include <cinttypes>
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <cstdio>
 #include <map>
 #include <optional>
@@ -74,6 +76,37 @@ namespace redsquirrel
 				statement.BindNull(index);
 			else
 				statement.Bind(index, value);
+		}
+
+		// A first full write of a big graph goes in primary-key order with the secondary indexes taken away and built
+		// afterwards. Symbol and file ids are hashes, so rows in file order land all over every b-tree: each short part then
+		// dirtied nearly every page of four trees and the cost per row grew with the table. Sorted rows only append to
+		// the primary key, and CREATE INDEX sorts once. The definitions equal migrations 0002, 0003 and 0013.
+		constexpr std::size_t kBulkRows = 20000;
+		struct IndexDefinition
+		{
+			const char* name;
+			const char* sql;
+		};
+		const IndexDefinition kGraphIndexes[] = {
+			{ "idx_edges_out", "CREATE INDEX IF NOT EXISTS idx_edges_out ON graph_edges(repo_id, type, src_id, confidence DESC)" },
+			{ "idx_edges_in", "CREATE INDEX IF NOT EXISTS idx_edges_in  ON graph_edges(repo_id, type, dst_id, confidence DESC)" },
+			{ "idx_edges_file", "CREATE INDEX IF NOT EXISTS idx_edges_file ON graph_edges(file_id)" },
+			{ "idx_refs_symbol", "CREATE INDEX IF NOT EXISTS idx_refs_symbol ON symbol_references(repo_id, symbol_id, confidence DESC)" },
+			{ "idx_refs_file", "CREATE INDEX IF NOT EXISTS idx_refs_file ON symbol_references(repo_id, file_id)" },
+		};
+
+		// Builds the indexes a stopped or failed bulk write left missing (a no-op when all are there).
+		void EnsureGraphIndexes(Connection& connection)
+		{
+			Statement count = connection.Prepare(
+				"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN "
+				"('idx_edges_out', 'idx_edges_in', 'idx_edges_file', 'idx_refs_symbol', 'idx_refs_file')");
+			const bool complete = count.Step() && count.Int(0) == static_cast<std::int64_t>(std::size(kGraphIndexes));
+			if (complete)
+				return;
+			for (const IndexDefinition& index : kGraphIndexes)
+				connection.Execute(index.sql);
 		}
 	}
 
@@ -287,11 +320,137 @@ namespace redsquirrel
 			}
 		} defaultCache{ connection };
 		WriteParts parts(connection);
+		EnsureGraphIndexes(connection);   // after a bulk write that was stopped or failed half way
 		if (stored.empty())
 		{
 			// The first run, or rows from before files were remembered: what this repository had goes once.
 			connection.Prepare("DELETE FROM graph_edges WHERE repo_id = ?").Bind(1, repositoryId).Run();
 			connection.Prepare("DELETE FROM symbol_references WHERE repo_id = ?").Bind(1, repositoryId).Run();
+			if (edges.size() + references.size() >= kBulkRows)
+			{
+				// Taking the indexes away also takes them from readers of other repositories, so only where the tables hold
+				// nothing else. Otherwise the rows still go in primary-key order, with the indexes kept up as they go.
+				Statement others = connection.Prepare("SELECT EXISTS (SELECT 1 FROM graph_edges) OR EXISTS (SELECT 1 FROM symbol_references)");
+				const bool tableIsOurs = others.Step() && others.Int(0) == 0;
+				others.Reset();
+				{
+					if (tableIsOurs)
+						for (const IndexDefinition& index : kGraphIndexes)
+							connection.Execute(std::string("DROP INDEX IF EXISTS ") + index.name);
+					std::vector<const GraphEdge*> sortedEdges;
+					sortedEdges.reserve(edges.size());
+					for (const GraphEdge& edge : edges)
+						sortedEdges.push_back(&edge);
+					std::stable_sort(sortedEdges.begin(), sortedEdges.end(), [](const GraphEdge* left, const GraphEdge* right)
+					{
+						if (left->type != right->type)
+							return (left->type < right->type);
+						if (left->sourceId != right->sourceId)
+							return (left->sourceId < right->sourceId);
+						if (left->targetId != right->targetId)
+							return (left->targetId < right->targetId);
+						return (left->line < right->line);
+					});
+					std::vector<const SymbolReference*> sortedReferences;
+					sortedReferences.reserve(references.size());
+					for (const SymbolReference& reference : references)
+						sortedReferences.push_back(&reference);
+					std::stable_sort(sortedReferences.begin(), sortedReferences.end(), [](const SymbolReference* left, const SymbolReference* right)
+					{
+						if (left->symbolId != right->symbolId)
+							return (left->symbolId < right->symbolId);
+						if (left->fileId != right->fileId)
+							return (left->fileId < right->fileId);
+						if (left->line != right->line)
+							return (left->line < right->line);
+						return (left->kind < right->kind);
+					});
+					const auto stopped = [&]
+					{
+						// Nothing is remembered about these rows (no fingerprints yet), so they go and the indexes come back.
+						connection.Prepare("DELETE FROM graph_edges WHERE repo_id = ?").Bind(1, repositoryId).Run();
+						connection.Prepare("DELETE FROM symbol_references WHERE repo_id = ?").Bind(1, repositoryId).Run();
+						EnsureGraphIndexes(connection);
+						parts.Commit();
+					};
+					Statement bulkEdge = connection.Prepare(
+						"INSERT INTO graph_edges(repo_id, type, src_id, dst_id, line, confidence, resolution, access, file_id) "
+						"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(type, src_id, dst_id, line) DO UPDATE SET "
+						"repo_id = excluded.repo_id, confidence = excluded.confidence, resolution = excluded.resolution, "
+						"access = excluded.access, file_id = excluded.file_id");
+					Statement bulkReference = connection.Prepare(
+						"INSERT INTO symbol_references(repo_id, symbol_id, file_id, line, kind, enclosing_id, confidence, resolution) "
+						"VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(repo_id, symbol_id, file_id, line, kind) DO UPDATE SET "
+						"enclosing_id = excluded.enclosing_id, confidence = excluded.confidence, resolution = excluded.resolution");
+					const int groupsTotal = static_cast<int>(groups.size());
+					const std::size_t rowsTotal = sortedEdges.size() + sortedReferences.size();
+					std::size_t rowsDone = 0;
+					const auto advance = [&]
+					{
+						++rowsDone;
+						if (parts.Boundary() && progress)
+							progress(static_cast<int>(static_cast<double>(groupsTotal) * 0.9 * static_cast<double>(rowsDone) / static_cast<double>(rowsTotal)), groupsTotal);
+					};
+					for (const GraphEdge* edge : sortedEdges)
+					{
+						if (cancelled && cancelled())
+						{
+							stopped();
+							return edgeCounts;
+						}
+						bulkEdge.Bind(1, repositoryId).Bind(2, edge->type).Bind(3, edge->sourceId).Bind(4, edge->targetId).Bind(5, edge->line)
+							.Bind(6, edge->confidence);
+						BindOptional(bulkEdge, 7, edge->resolution);
+						BindOptional(bulkEdge, 8, edge->access);
+						BindOptional(bulkEdge, 9, edge->fileId);
+						bulkEdge.Run();
+						bulkEdge.Reset();
+						advance();
+					}
+					for (const SymbolReference* reference : sortedReferences)
+					{
+						if (cancelled && cancelled())
+						{
+							stopped();
+							return edgeCounts;
+						}
+						bulkReference.Bind(1, repositoryId).Bind(2, reference->symbolId).Bind(3, reference->fileId).Bind(4, reference->line)
+							.Bind(5, reference->kind);
+						BindOptional(bulkReference, 6, reference->enclosingId);
+						bulkReference.Bind(7, reference->confidence);
+						BindOptional(bulkReference, 8, reference->resolution);
+						bulkReference.Run();
+						bulkReference.Reset();
+						advance();
+					}
+					// The fingerprints last: a run stopped before this point has none, so the next one starts over cleanly.
+					Statement bulkHash = connection.Prepare(
+						"INSERT INTO graph_file_hashes(repo_id, file_id, edges_hash, references_hash) VALUES (?, ?, ?, ?) "
+						"ON CONFLICT(repo_id, file_id) DO UPDATE SET edges_hash = excluded.edges_hash, references_hash = excluded.references_hash");
+					for (const auto& [fileId, group] : groups)
+					{
+						bulkHash.Bind(1, repositoryId).Bind(2, fileId).Bind(3, group.edges.Text()).Bind(4, group.references.Text()).Run();
+						bulkHash.Reset();
+					}
+					bulkHash.Bind(1, repositoryId).Bind(2, kResolverRow).Bind(3, resolverVersion).Bind(4, "").Run();
+					bulkHash.Reset();
+					if (tableIsOurs)
+						for (const IndexDefinition& index : kGraphIndexes)
+						{
+							connection.Execute(index.sql);
+							parts.Boundary(true);   // one index per part: a waiting writer gets in between them
+						}
+					parts.Commit();
+					if (progress)
+						progress(groupsTotal, groupsTotal);
+					edgeCounts.changed = static_cast<int>(edges.size());
+					edgeCounts.total = static_cast<int>(edges.size());
+					referenceCounts.changed = static_cast<int>(references.size());
+					referenceCounts.total = static_cast<int>(references.size());
+					Log(LogLevel::Info, "Graph: links written in bulk (" + std::to_string(parts.Parts()) + " parts" + (tableIsOurs ? ", indexes built after)" : ")"));
+					return edgeCounts;
+				}
+			}
 		}
 		Statement insertEdge = connection.Prepare(
 			"INSERT INTO graph_edges(repo_id, type, src_id, dst_id, line, confidence, resolution, access, file_id) "

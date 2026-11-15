@@ -301,13 +301,13 @@ namespace redsquirrel
 		longWriter = false;
 	}
 
-	bool WriteParts::Boundary()
+	bool WriteParts::Boundary(bool force)
 	{
 		const auto ran = std::chrono::steady_clock::now() - partStarted;
 		const std::uint64_t generation = waitGeneration.load();
 		// A writer waiting that this write has not yielded to yet: let it in once at least 30 ms of work are done.
 		const bool newWaiter = SomeoneWaits() && generation != yieldedGeneration;
-		if (!transaction || (ran < budget && !(newWaiter && ran >= std::chrono::milliseconds(30))))
+		if (!transaction || (!force && ran < budget && !(newWaiter && ran >= std::chrono::milliseconds(30))))
 			return false;
 		transaction->Commit();
 		++parts;

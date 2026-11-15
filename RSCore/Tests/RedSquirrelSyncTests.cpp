@@ -8,6 +8,8 @@
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <set>
+#include <tuple>
 #include <string>
 #include <thread>
 #include <vector>
@@ -230,6 +232,77 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 	count.Bind(1, big.id);
 	count.Step();
 	EXPECT_EQ(count.Int(0), static_cast<std::int64_t>(edges.size()));
+}
+
+// A first full write of a big graph goes in primary-key order, and when nothing else is in the tables the indexes are
+// built after it. The result must be the same rows a file-by-file write gives, with every index back.
+TEST_F(SyncTest, ABulkGraphWriteKeepsTheRowsAndLeavesEveryIndex)
+{
+	RSCore& core = RSCore::Instance();
+	const RepositoryRecord repo = core.Repositories().Upsert("bulk", ToUtf8(folder / "bulk"));
+	GraphStore& graph = core.Graph();
+	std::vector<GraphEdge> edges;
+	std::vector<SymbolReference> references;
+	for (int file = 0; file < 300; ++file)
+	{
+		const std::string fileId = "f_" + std::to_string((file * 7919) % 1000);   // not in sorted order
+		for (int row = 0; row < 100; ++row)
+		{
+			edges.push_back({ "CALLS", "s_" + std::to_string((file * 31 + row) % 977), "d_" + std::to_string((file * 13 + row) % 811), row % 40, 0.5 + (row % 5) / 10.0,
+				"member", "", fileId });
+			references.push_back({ "s_" + std::to_string((file + row) % 701), fileId, row, "call", "e_" + std::to_string(file), 0.8, "member" });
+		}
+	}
+	edges.push_back(edges.front());   // the same key twice: the later one wins, as in the upsert
+	edges.back().confidence = 0.99;
+	edges.back().fileId = edges.front().fileId;
+
+	const auto count = [&](const std::string& table)
+	{
+		Statement rows = core.GetDatabase().ForThisThread().Prepare("SELECT COUNT(*) FROM " + table + " WHERE repo_id = ?");
+		rows.Bind(1, repo.id);
+		rows.Step();
+		return rows.Int(0);
+	};
+	const auto indexes = [&]
+	{
+		Statement names = core.GetDatabase().ForThisThread().Prepare(
+			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN "
+			"('idx_edges_out', 'idx_edges_in', 'idx_edges_file', 'idx_refs_symbol', 'idx_refs_file')");
+		names.Step();
+		return names.Int(0);
+	};
+
+	SyncCounts referenceCounts;
+	// Stopped half way: nothing stays, and the indexes are all there.
+	int asked = 0;
+	const SyncCounts stopped = graph.SyncGraph(repo.id, edges, references, referenceCounts, Resolver::kVersion, [&] { return (++asked > 5000); });
+	(void)stopped;
+	EXPECT_EQ(count("graph_edges"), 0);
+	EXPECT_EQ(count("symbol_references"), 0);
+	EXPECT_EQ(indexes(), 5);
+
+	const SyncCounts first = graph.SyncGraph(repo.id, edges, references, referenceCounts, Resolver::kVersion);
+	EXPECT_EQ(first.total, static_cast<int>(edges.size()));
+	EXPECT_EQ(indexes(), 5);
+	std::set<std::tuple<std::string, std::string, std::string, int>> keys;
+	for (const GraphEdge& edge : edges)
+		keys.insert({ edge.type, edge.sourceId, edge.targetId, edge.line });
+	EXPECT_EQ(count("graph_edges"), static_cast<std::int64_t>(keys.size()));
+	Statement winner = core.GetDatabase().ForThisThread().Prepare(
+		"SELECT confidence FROM graph_edges WHERE type = ? AND src_id = ? AND dst_id = ? AND line = ?");
+	winner.Bind(1, edges.front().type).Bind(2, edges.front().sourceId).Bind(3, edges.front().targetId).Bind(4, edges.front().line);
+	ASSERT_TRUE(winner.Step());
+	EXPECT_DOUBLE_EQ(winner.Real(0), 0.99);
+
+	// The same input again rewrites nothing; one changed file rewrites only that file.
+	const SyncCounts again = graph.SyncGraph(repo.id, edges, references, referenceCounts, Resolver::kVersion);
+	EXPECT_EQ(again.changed, 0);
+	edges.push_back({ "CALLS", "s_new", "d_new", 1, 0.7, "member", "", edges[5].fileId });
+	const SyncCounts one = graph.SyncGraph(repo.id, edges, references, referenceCounts, Resolver::kVersion);
+	EXPECT_GT(one.changed, 0);
+	EXPECT_LT(one.changed, 400);
+	EXPECT_EQ(indexes(), 5);
 }
 
 // Update all: the service queues the repositories and the TaskHub runs them one after another, each as its own task.

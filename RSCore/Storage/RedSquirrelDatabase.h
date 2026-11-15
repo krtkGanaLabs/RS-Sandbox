@@ -107,7 +107,7 @@ namespace redsquirrel
 		WriteParts(const WriteParts&) = delete;
 		WriteParts& operator=(const WriteParts&) = delete;
 
-		bool Boundary();   // true when it committed a part
+		bool Boundary(bool force = false);   // true when it committed a part; force: commit now, whatever the budget
 		void Commit();     // the last part
 		int Parts() const { return parts; }
 
