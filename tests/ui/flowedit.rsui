@@ -39,6 +39,8 @@ click "Merge"
 expect text "from Branch (Yes)"
 expect text "from Branch (No)"
 screenshot "01-branch-merge"
+# Golden picture of the canvas after the layout: Start, Branch, Merge and End with their links. No clock or counter on this page.
+expect screenshot "flowedit-canvas"
 
 # A third way into the Merge is refused with the reason: both inputs are taken.
 click "Value"
