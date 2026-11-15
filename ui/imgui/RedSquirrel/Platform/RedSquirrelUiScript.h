@@ -67,6 +67,7 @@ namespace redsquirrel
 			float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;   // the window's rect on the screen
 			bool noInputs = false;   // lets the mouse through (NoMouseInputs): never covers
 			bool tooltip = false;    // a tooltip: never covers
+			bool popup = false;      // a popup or menu: drawn above the ordinary windows
 			bool modal = false;      // a modal popup: nothing below it can be clicked, wherever it is
 			bool opaque = true;      // has a background; a window without one blocks the mouse but not the eye
 		};

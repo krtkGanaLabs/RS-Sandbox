@@ -146,3 +146,25 @@ TEST(RedSquirrelUiScriptCover, TextIsHiddenOnlyUnderAnOpaqueWindowThatContainsIt
 	const std::vector<RedSquirrelUiScript::CoverWindow> partly = { CoverBox(1, 0, 0, 800, 600), CoverBox(2, 400, 0, 800, 600) };
 	EXPECT_FALSE(RedSquirrelUiScript::WindowHidden(partly, 0));
 }
+
+// A tooltip is on top and seen by a person, even when ImGui's list (not yet sorted this frame) puts a big window after it.
+TEST(RedSquirrelUiScriptCover, TooltipTextIsVisibleEvenWithAWindowListedAfterIt)
+{
+	RedSquirrelUiScript::CoverWindow tooltip = CoverBox(2, 100, 100, 300, 140);
+	tooltip.tooltip = true;
+	tooltip.noInputs = true;
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 0, 0, 800, 600), tooltip, CoverBox(3, 0, 0, 800, 600) };
+	EXPECT_FALSE(RedSquirrelUiScript::WindowHidden(stack, 1));
+	EXPECT_TRUE(RedSquirrelUiScript::WindowHidden(stack, 0));
+}
+
+// A popup or menu is above the ordinary windows: its items are reachable and the window under it does not cover them.
+TEST(RedSquirrelUiScriptCover, PopupItemsAreNotCoveredByAWindowListedAfterIt)
+{
+	RedSquirrelUiScript::CoverWindow popup = CoverBox(2, 100, 100, 300, 300);
+	popup.popup = true;
+	const std::vector<RedSquirrelUiScript::CoverWindow> stack = { CoverBox(1, 0, 0, 800, 600), popup, CoverBox(3, 0, 0, 800, 600) };
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 2, 150.0f, 150.0f), -1);
+	EXPECT_FALSE(RedSquirrelUiScript::WindowHidden(stack, 1));
+	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 3, 150.0f, 150.0f), 1);   // and it covers what is under it
+}

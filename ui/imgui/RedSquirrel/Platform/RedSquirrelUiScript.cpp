@@ -324,22 +324,43 @@ namespace redsquirrel
 		return items;
 	}
 
+	namespace
+	{
+		// Tooltips and popups/menus are drawn on top of every other window, whatever their place in ImGui's list is while the
+		// frame is still running (the list is sorted only at the very end of the frame, after our hook).
+		int OverlayRank(const RedSquirrelUiScript::CoverWindow& window)
+		{
+			return (window.tooltip ? 2 : (window.popup || window.modal) ? 1 : 0);
+		}
+
+		bool IsAbove(const std::vector<RedSquirrelUiScript::CoverWindow>& stack, std::size_t upper, std::size_t lower)
+		{
+			const int upperRank = OverlayRank(stack[upper]);
+			const int lowerRank = OverlayRank(stack[lower]);
+			return (upperRank != lowerRank ? upperRank > lowerRank : upper > lower);
+		}
+	}
+
 	int RedSquirrelUiScript::CoveringWindow(const std::vector<CoverWindow>& backToFront, unsigned itemWindow, float x, float y)
 	{
 		const auto own = std::find_if(backToFront.begin(), backToFront.end(), [&](const CoverWindow& window) { return (window.id == itemWindow); });
 		if (own == backToFront.end())
 			return (-1);
-		for (std::size_t index = backToFront.size(); index-- > 0;)
+		const std::size_t ownIndex = static_cast<std::size_t>(own - backToFront.begin());
+		int best = -1;
+		for (std::size_t index = 0; index < backToFront.size(); ++index)
 		{
 			const CoverWindow& window = backToFront[index];
-			if (window.id == itemWindow)
-				return (-1);   // reached its own window from the top: nothing above covers the point
+			if (index == ownIndex || !IsAbove(backToFront, index, ownIndex))
+				continue;
 			if (window.noInputs || window.tooltip)
 				continue;
-			if (window.modal || (x >= window.minX && x < window.maxX && y >= window.minY && y < window.maxY))
-				return (static_cast<int>(index));
+			if (!(window.modal || (x >= window.minX && x < window.maxX && y >= window.minY && y < window.maxY)))
+				continue;
+			if (best < 0 || IsAbove(backToFront, index, static_cast<std::size_t>(best)))
+				best = static_cast<int>(index);
 		}
-		return (-1);
+		return (best);
 	}
 
 	bool RedSquirrelUiScript::WindowHidden(const std::vector<CoverWindow>& backToFront, std::size_t index)
@@ -347,9 +368,13 @@ namespace redsquirrel
 		if (index >= backToFront.size())
 			return false;
 		const CoverWindow& below = backToFront[index];
-		for (std::size_t above = index + 1; above < backToFront.size(); ++above)
+		if (below.tooltip)
+			return false;   // a tooltip is the topmost thing there is
+		for (std::size_t above = 0; above < backToFront.size(); ++above)
 		{
 			const CoverWindow& window = backToFront[above];
+			if (above == index || !IsAbove(backToFront, above, index))
+				continue;
 			if (window.noInputs || window.tooltip || !window.opaque)
 				continue;
 			if (window.minX <= below.minX && window.minY <= below.minY && window.maxX >= below.maxX && window.maxY >= below.maxY)
@@ -424,6 +449,7 @@ namespace redsquirrel
 				cover.noInputs = (window->Flags & ImGuiWindowFlags_NoMouseInputs) != 0;
 				cover.tooltip = (window->Flags & ImGuiWindowFlags_Tooltip) != 0;
 				cover.modal = (window->Flags & ImGuiWindowFlags_Modal) != 0;
+				cover.popup = (window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_ChildMenu)) != 0;
 				cover.opaque = (window->Flags & ImGuiWindowFlags_NoBackground) == 0;
 				stack.push_back(cover);
 				stackNames.push_back(ShownWithCase(window->Name));
