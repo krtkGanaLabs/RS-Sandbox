@@ -724,8 +724,8 @@ namespace redsquirrel
 			{ argument("format", "choice", true, { "html", "md", "sarif", "junit", "csv", "json" }) }, UiActionClass::Change, [this] { return testsPlace.HasRun(); },
 			[this, done, no](const Json& arguments)
 			{
-				const std::string notice = testsPlace.ExportShown(Text(arguments, "format"));
-				return (notice.rfind("Saved", 0) == 0 ? done(notice) : no(notice));
+				const std::string notice = testsPlace.ExportShown(Text(arguments, "format"));   // "Saving ..." once the task is started
+				return (notice.rfind("Saving", 0) == 0 || notice.rfind("Saved", 0) == 0 ? done(notice) : no(notice));
 			} });
 		hub.Register({ "tests.report.import", "Import a report", "Import a static report or packet JSON from a path into the Reports tab.", { argument("path", "text", true) },
 			UiActionClass::Change, {},
@@ -734,7 +734,7 @@ namespace redsquirrel
 				ShowPlace(6);
 				testsPlace.SetTab(2);
 				const std::string notice = testsPlace.ImportReport(Text(arguments, "path"));
-				return (notice.rfind("Imported", 0) == 0 ? done(notice) : no(notice));
+				return (notice.rfind("Importing", 0) == 0 || notice.rfind("Imported", 0) == 0 ? done(notice) : no(notice));
 			} });
 		// The Flows place's Library: the view, its filters, and a preset opened, dry run, run or rated.
 		hub.Register({ "flowlib.view", "Flows view", "Show the Library of presets or the flow editor in Flows.", { argument("view", "choice", true, { "library", "editor" }) },

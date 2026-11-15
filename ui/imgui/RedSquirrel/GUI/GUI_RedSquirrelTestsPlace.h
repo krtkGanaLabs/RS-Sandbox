@@ -26,6 +26,8 @@
 
 namespace redsquirrel
 {
+	class TaskContext;
+
 	// The Tests place: Static (the checks over a repository, a branch's changed files, a folder or a file, with reports
 	// to export), Integration (the TestBench suites and flows) and Reports (every report made, newest first, to open
 	// again). It also owns PR & commit (the team's pull request rules on a range of commits), drawn under PR › Git through
@@ -194,7 +196,38 @@ namespace redsquirrel
 		int baselineFilter = 0;                  // All, New, Fixed, Unchanged
 		std::shared_ptr<const std::vector<std::string>> resultFiles;  // under mutex: the files the finished partial run read
 		std::shared_ptr<const std::vector<std::string>> shownFiles;   // and those of the run on show (null: whole repository)
-		void Export(const StaticRun& run, const std::string& format);
+		void Export(std::shared_ptr<const StaticRun> run, const std::string& format);   // serialised and written on a task
+		// Heavy report work (a 50k-finding run: serialising, parsing, writing, listing the folder) runs on a Normal TaskHub task; the task
+		// returns what to do on the UI thread when it ends, and Draw runs that at the start of the next frame.
+		using ReportDone = std::function<void(GUI_RedSquirrelTestsPlace&)>;
+		struct ReportJobs
+		{
+			std::mutex mutex;
+			std::vector<ReportDone> done;
+		};
+		std::shared_ptr<ReportJobs> reportJobs = std::make_shared<ReportJobs>();
+		std::uint64_t reportRefreshTask = 0;
+		std::string reportsListingAsked;   // the folder listing the running refresh task was started for
+		std::vector<std::uint64_t> reportTasks;   // exports, imports and opens in flight
+		std::uint64_t SubmitReportJob(const std::string& title, std::function<ReportDone(TaskContext&)> work);
+		void DrainReportJobs();
+		bool ReportJobsBusy();
+		void OpenReport(const std::string& name, const std::string& kind);
+		// Draw-side view model of the run on show, built once per run / filter instead of every frame.
+		struct ResultsView
+		{
+			const StaticRun* run = nullptr;
+			std::size_t findings = 0;
+			int errors = 0, warnings = 0, notes = 0;
+			bool severityDone = false;
+			std::vector<const StaticFinding*> kept;
+			std::vector<std::pair<std::string, int>> order;
+			int baselineFilter = -1;
+			std::size_t suppressed = 0;
+			const void* comparisonFor = nullptr;
+			bool keptDone = false;
+		};
+		ResultsView view;
 		void SetLevel(int index);
 		// The three switches of the Static page (Team, My style, Other checks); kept per user in UserData/static-groups.json.
 		void ReadGroups();

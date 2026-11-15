@@ -34,6 +34,7 @@
 #include "RedSquirrelReview.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelRules.h"
+#include "RedSquirrelSlowScope.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the page stays over the docked panels
@@ -396,22 +397,129 @@ namespace redsquirrel
 	{
 		if (!shown)
 			return "Run the static checks first: there is nothing to export";
-		Export(*shown, format);
+		Export(shown, format);
 		return notice;
 	}
 
 	std::string GUI_RedSquirrelTestsPlace::ImportReport(const std::string& path)
 	{
 		importPath = path;
-		std::string error;
-		const std::filesystem::path imported = ImportReportFile(FromUtf8(path), ReportsFolder(), repoName, Stamp(), error);
-		reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + ": newest below.";
-		reportsNoticeWarns = imported.empty();
-		if (!imported.empty())
-			importEdited = false;
-		reportsListing.clear();
-		reportsReadAt = -100.0;
-		return reportsNotice;
+		const std::filesystem::path source = FromUtf8(path);
+		std::error_code fileError;
+		if (source.empty() || !std::filesystem::is_regular_file(source, fileError))
+		{
+			reportsNotice = "No file at " + path;
+			reportsNoticeWarns = true;
+			return reportsNotice;
+		}
+		// Reading, checking and copying a big report, then listing the folder again, happen on a task; the page says so meanwhile.
+		const std::filesystem::path folder = ReportsFolder();
+		const std::string repository = repoName;
+		const std::string stamp = Stamp();
+		reportsNotice = "Importing " + ToUtf8(source.filename()) + " ...";
+		reportsNoticeWarns = false;
+		SubmitReportJob("Import report " + ToUtf8(source.filename()), [source, folder, repository, stamp](TaskContext& context) -> ReportDone
+			{
+				context.Progress(0, 2, "Reading and copying the report");
+				std::error_code ignored;
+				std::filesystem::create_directories(folder, ignored);
+				std::string error;
+				const std::filesystem::path imported = ImportReportFile(source, folder, repository, stamp, error);
+				context.Progress(2, 2);
+				return [imported, error](GUI_RedSquirrelTestsPlace& place)
+				{
+					place.reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + ": newest below.";
+					place.reportsNoticeWarns = imported.empty();
+					if (!imported.empty())
+						place.importEdited = false;
+					place.reportsListing.clear();
+					place.reportsReadAt = -100.0;
+				};
+			});
+		return "Importing " + ToUtf8(source.filename()) + " in the background";
+	}
+
+	std::uint64_t GUI_RedSquirrelTestsPlace::SubmitReportJob(const std::string& title, std::function<ReportDone(TaskContext&)> work)
+	{
+		const std::shared_ptr<ReportJobs> jobs = reportJobs;
+		const TaskId id = TaskHub::Instance().Submit(title, TaskKind::Export,
+			[jobs, work = std::move(work)](TaskContext& context)
+			{
+				if (context.Cancelled())
+					return;
+				ReportDone finish = work(context);
+				if (finish)
+				{
+					std::lock_guard<std::mutex> lock(jobs->mutex);
+					jobs->done.push_back(std::move(finish));
+				}
+			},
+			SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
+		reportTasks.erase(std::remove_if(reportTasks.begin(), reportTasks.end(), [](TaskId old) { return !TaskStillActive(old); }), reportTasks.end());
+		reportTasks.push_back(id);
+		return id;
+	}
+
+	// UI thread, start of a frame: what finished tasks left to do.
+	void GUI_RedSquirrelTestsPlace::DrainReportJobs()
+	{
+		std::vector<ReportDone> finished;
+		{
+			std::lock_guard<std::mutex> lock(reportJobs->mutex);
+			finished.swap(reportJobs->done);
+		}
+		for (ReportDone& finish : finished)
+			finish(*this);
+	}
+
+	bool GUI_RedSquirrelTestsPlace::ReportJobsBusy()
+	{
+		return std::any_of(reportTasks.begin(), reportTasks.end(), [](TaskId id) { return TaskStillActive(id); });
+	}
+
+	// Reports › Open: the file is read and parsed (50k findings take seconds) on a task, then shown.
+	void GUI_RedSquirrelTestsPlace::OpenReport(const std::string& name, const std::string& kind)
+	{
+		const std::filesystem::path file = ReportsFolder() / FromUtf8(name);
+		reportsNotice = "Opening " + name + " ...";
+		reportsNoticeWarns = false;
+		SubmitReportJob("Open report " + name, [file, name, kind](TaskContext& context) -> ReportDone
+			{
+				context.Progress(0, 2, "Reading " + name);
+				std::ifstream stream(file, std::ios::binary);
+				std::ostringstream text;
+				text << stream.rdbuf();
+				context.Progress(1, 2, "Parsing " + name);
+				auto loaded = std::make_shared<StaticRun>();
+				auto packet = std::make_shared<Json>();
+				const bool isRun = kind == "static" && StaticRunFromJson(text.str(), *loaded);
+				const bool isPacket = !isRun && kind == "packet" && PacketFromJson(text.str(), *packet);
+				context.Progress(2, 2);
+				return [loaded, packet, isRun, isPacket, name](GUI_RedSquirrelTestsPlace& place)
+				{
+					if (isRun)
+					{
+						place.shown = loaded;
+						place.shownFiles = nullptr;
+						place.compared = nullptr;
+						place.filter.clear();
+						place.notice = "Opened " + name;
+						place.tab = 0;
+					}
+					else if (isPacket)
+					{
+						place.shownPacket = packet;
+						place.shownPacketFile = name;
+					}
+					else
+					{
+						place.reportsNotice = "Could not open " + name;
+						place.reportsNoticeWarns = true;
+						return;
+					}
+					place.reportsNotice.clear();
+				};
+			});
 	}
 
 	std::string GUI_RedSquirrelTestsPlace::Progress() const
@@ -1025,29 +1133,42 @@ namespace redsquirrel
 		launched.push_back(task);
 	}
 
-	void GUI_RedSquirrelTestsPlace::Export(const StaticRun& run, const std::string& format)
+	void GUI_RedSquirrelTestsPlace::Export(std::shared_ptr<const StaticRun> run, const std::string& format)
 	{
-		const std::string text = format == "html" ? StaticReportHtml(run) : format == "md" ? StaticReportMarkdown(run) : format == "sarif" ? StaticReportSarif(run)
-			: format == "junit" ? StaticReportJUnit(run) : format == "json" ? StaticReportJson(run) : StaticReportCsv(run);
 		const std::string extension = format == "junit" ? "xml" : format == "sarif" ? "sarif" : format;
-		std::error_code error;
-		std::filesystem::create_directories(ReportsFolder(), error);
 		const std::filesystem::path file = ReportsFolder() / ("static-" + Stamp() + "." + extension);
-		std::string problem;
-		notice = WriteFileAtomic(file, text, problem, false) ? "Saved " + ToUtf8(file) : problem;
-		reportsReadAt = -100.0;
-		reportsListing.clear();
-		if (format == "html")
-		{
-			std::string failure;
-			OpenWithSystem(file, failure);
-		}
+		notice = "Saving " + ToUtf8(file.filename()) + " ...";
+		// Serialising a run of tens of thousands of findings and writing it take seconds: a task, with the result on the page when done.
+		SubmitReportJob("Save report " + ToUtf8(file.filename()), [run = std::move(run), format, file](TaskContext& context) -> ReportDone
+			{
+				context.Progress(0, 2, "Building " + ToUtf8(file.filename()));
+				const std::string text = format == "html" ? StaticReportHtml(*run) : format == "md" ? StaticReportMarkdown(*run) : format == "sarif" ? StaticReportSarif(*run)
+					: format == "junit" ? StaticReportJUnit(*run) : format == "json" ? StaticReportJson(*run) : StaticReportCsv(*run);
+				context.Progress(1, 2, "Writing " + ToUtf8(file.filename()));
+				std::error_code error;
+				std::filesystem::create_directories(file.parent_path(), error);
+				std::string problem;
+				const bool written = WriteFileAtomic(file, text, problem, false);
+				context.Progress(2, 2);
+				return [written, problem, file, format](GUI_RedSquirrelTestsPlace& place)
+				{
+					place.notice = written ? "Saved " + ToUtf8(file) : problem;
+					place.reportsReadAt = -100.0;
+					place.reportsListing.clear();
+					if (written && format == "html")
+					{
+						std::string failure;
+						OpenWithSystem(file, failure);
+					}
+				};
+			});
 	}
 
 	void GUI_RedSquirrelTestsPlace::Draw(const RedSquirrelTheme& theme, unsigned int dockTarget)
 	{
 		if (running.load() && !Running())
 			running = false;   // stopped while queued: the job never ran, so nothing else would say so
+		DrainReportJobs();
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			if (result)
@@ -1283,14 +1404,22 @@ namespace redsquirrel
 		{
 			if (shown)
 			{
-				int errors = 0, warnings = 0, notes = 0;
-				for (const StaticFinding& finding : shown->findings)
+				if (view.run != shown.get() || view.findings != shown->findings.size() || !view.severityDone)
 				{
-					const std::string severity = FindingSeverity(finding);
-					errors += severity == "error";
-					warnings += severity == "warning";
-					notes += severity == "note";
+					const SlowScope slow("static severity counts");   // once per run, not every frame
+					view = ResultsView();
+					view.run = shown.get();
+					view.findings = shown->findings.size();
+					for (const StaticFinding& finding : shown->findings)
+					{
+						const std::string severity = FindingSeverity(finding);
+						view.errors += severity == "error";
+						view.warnings += severity == "warning";
+						view.notes += severity == "note";
+					}
+					view.severityDone = true;
 				}
+				const int errors = view.errors, warnings = view.warnings, notes = view.notes;
 				std::vector<HeaderChip> chips = { { std::to_string(shown->findings.size()) + " findings", ChipState::Neutral } };
 				if (errors > 0)
 					chips.push_back({ std::to_string(errors) + " errors", ChipState::Bad });
@@ -1307,11 +1436,17 @@ namespace redsquirrel
 					chips.push_back({ std::to_string(fromCache) + " from cache", ChipState::Neutral });
 				if (shownGuessed && !shownTools.empty())
 					chips.push_back({ "guessed flags", ChipState::Warn });
-				ApplySuppressions(*shown);
+				{
+					const SlowScope slow("static suppressions");
+					ApplySuppressions(*shown);
+				}
 				if (!suppressedList.empty())
 					chips.push_back({ std::to_string(suppressedList.size()) + " suppressed", ChipState::Neutral, icons::Note });
 				if (BeginSectionCard(theme, "##staticResults", "Results", chips, icons::Checks))
+				{
+					const SlowScope slow("static results");
 					DrawResults(theme, *shown);
+				}
 				EndSectionCard();
 			}
 			else if (BeginSectionCard(theme, "##staticResults", "Results", {}, icons::Checks))
@@ -1423,7 +1558,7 @@ namespace redsquirrel
 		for (const auto& [label, format] : formats)
 		{
 			if (ChipButton(theme, label))
-				Export(run, format);
+				Export(shown, format);
 			ImGui::SameLine();
 		}
 		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Reports folder"))
@@ -1462,8 +1597,10 @@ namespace redsquirrel
 		const bool comparable = kept != nullptr && keyed && (run.scope.rfind("Repository", 0) == 0 || shownFiles != nullptr);
 		if (comparable && compared != &run)
 		{
+			const SlowScope slow("static baseline compare");
 			comparison = CompareToBaseline(*kept, run, run.scope.rfind("Repository", 0) == 0 ? nullptr : shownFiles.get());
 			compared = &run;
+			view.keptDone = false;
 		}
 		if (comparable)
 		{
@@ -1514,31 +1651,44 @@ namespace redsquirrel
 					return true;
 			return false;
 		};
-		std::vector<const StaticFinding*> keptRows;
-		if (comparable && baselineFilter == 1)
+		const void* comparisonKey = comparable ? static_cast<const void*>(&comparison) : nullptr;
+		if (!view.keptDone || view.baselineFilter != baselineFilter || view.suppressed != suppressedList.size() || view.comparisonFor != comparisonKey || view.run != &run)
 		{
-			for (const KeyedFinding& keyed : comparison.added)
-				if (!hidden(keyed.finding))
-					keptRows.push_back(&keyed.finding);
+			const SlowScope slow("static view model");   // the kept rows and the per-check counts of the run: once, not every frame
+			std::vector<const StaticFinding*>& keptRows = view.kept;
+			keptRows.clear();
+			if (comparable && baselineFilter == 1)
+			{
+				for (const KeyedFinding& keyed : comparison.added)
+					if (!hidden(keyed.finding))
+						keptRows.push_back(&keyed.finding);
+			}
+			else if (comparable && baselineFilter == 3)
+			{
+				for (const KeyedFinding& keyed : comparison.unchanged)
+					if (!hidden(keyed.finding))
+						keptRows.push_back(&keyed.finding);
+			}
+			else
+				for (const StaticFinding& finding : run.findings)
+					if (!hidden(finding))
+						keptRows.push_back(&finding);
+			counts.clear();
+			for (const StaticFinding* finding : keptRows)
+				++counts[finding->check];
+			view.order.assign(counts.begin(), counts.end());
+			std::sort(view.order.begin(), view.order.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+			view.baselineFilter = baselineFilter;
+			view.suppressed = suppressedList.size();
+			view.comparisonFor = comparisonKey;
+			view.run = &run;
+			view.keptDone = true;
 		}
-		else if (comparable && baselineFilter == 3)
-		{
-			for (const KeyedFinding& keyed : comparison.unchanged)
-				if (!hidden(keyed.finding))
-					keptRows.push_back(&keyed.finding);
-		}
-		else
-			for (const StaticFinding& finding : run.findings)
-				if (!hidden(finding))
-					keptRows.push_back(&finding);
-		counts.clear();
-		for (const StaticFinding* finding : keptRows)
-			++counts[finding->check];
+		const std::vector<const StaticFinding*>& keptRows = view.kept;
 
 		// By check: a bar each, longest first; a click shows that check alone.
 		SectionTitle(theme, "By check");
-		std::vector<std::pair<std::string, int>> order(counts.begin(), counts.end());
-		std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+		const std::vector<std::pair<std::string, int>>& order = view.order;
 		const int most = order.empty() ? 1 : order.front().second;
 		const float barSpace = (std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(330.0f));
 		for (const auto& [id, count] : order)
@@ -1679,32 +1829,53 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::RefreshReports()
 	{
-		// The folder's list as index.json has it (newest first), read again only when the folder changed.
+		// The folder's list as index.json has it (newest first), read again only when the folder changed. Listing the folder and
+		// reading every report in it (a big run is parsed to count its findings) is a task; the page keeps the last list meanwhile.
 		std::string listing;
-		std::error_code error;
-		for (std::filesystem::directory_iterator it(ReportsFolder(), error), end; !error && it != end; it.increment(error))
-			if (it->is_regular_file(error) && it->path().filename() != "index.json")
-				listing += ToUtf8(it->path().filename()) + ":" + std::to_string(it->file_size(error)) + ";";
-		if (listing == reportsListing)
-			return;
-		reportsListing = listing;
-		reportIndex = ReportIndexDocument(ReportsFolder(), repoName).value("reports", Json::array());
-		if (!listing.empty())
-			WriteReportIndex(ReportsFolder(), repoName);
-		// Until a path is typed, the import field offers the newest JSON exported here, so it can be read back at once.
-		if (!importEdited)
 		{
-			importPath.clear();
-			for (const Json& entry : reportIndex)
-			{
-				const std::string file = entry.value("file", std::string());
-				if (!entry.value("imported", false) && entry.value("kind", std::string()) != "export")
-				{
-					importPath = ToUtf8(ReportsFolder() / FromUtf8(file));
-					break;
-				}
-			}
+			const SlowScope slow("reports folder listing", SlowKind::Wait);   // names and sizes only
+			std::error_code error;
+			for (std::filesystem::directory_iterator it(ReportsFolder(), error), end; !error && it != end; it.increment(error))
+				if (it->is_regular_file(error) && it->path().filename() != "index.json")
+					listing += ToUtf8(it->path().filename()) + ":" + std::to_string(it->file_size(error)) + ";";
 		}
+		if (listing == reportsListing || (listing == reportsListingAsked && TaskStillActive(reportRefreshTask)))
+			return;
+		reportsListingAsked = listing;
+		const std::filesystem::path folder = ReportsFolder();
+		const std::string repository = repoName;
+		const std::shared_ptr<ReportJobs> jobs = reportJobs;
+		reportRefreshTask = TaskHub::Instance().Submit("List reports", TaskKind::Export,
+			[jobs, folder, repository, listing](TaskContext& context)
+			{
+				if (context.Cancelled())
+					return;
+				Json index = ReportIndexDocument(folder, repository).value("reports", Json::array());
+				if (!listing.empty())
+					WriteReportIndex(folder, repository);
+				ReportDone finish = [listing, index = std::move(index), folder](GUI_RedSquirrelTestsPlace& place)
+				{
+					place.reportsListing = listing;
+					place.reportIndex = index;
+					// Until a path is typed, the import field offers the newest JSON exported here, so it can be read back at once.
+					if (!place.importEdited)
+					{
+						place.importPath.clear();
+						for (const Json& entry : place.reportIndex)
+						{
+							const std::string file = entry.value("file", std::string());
+							if (!entry.value("imported", false) && entry.value("kind", std::string()) != "export")
+							{
+								place.importPath = ToUtf8(folder / FromUtf8(file));
+								break;
+							}
+						}
+					}
+				};
+				std::lock_guard<std::mutex> lock(jobs->mutex);
+				jobs->done.push_back(std::move(finish));
+			},
+			SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
 	}
 
 	void GUI_RedSquirrelTestsPlace::DrawPacket(const RedSquirrelTheme& theme)
@@ -1828,25 +1999,7 @@ namespace redsquirrel
 					const std::string openLabel = std::string(imported ? "Open imported " : "Open ") + (kind == "static" ? "run" : "packet");
 					if (SecondaryButton(theme, kind == "static" && !imported ? "Open" : openLabel.c_str()))
 					{
-						std::ifstream stream(file, std::ios::binary);
-						std::ostringstream text;
-						text << stream.rdbuf();
-						auto loaded = std::make_shared<StaticRun>();
-						Json packet;
-						if (kind == "static" && StaticRunFromJson(text.str(), *loaded))
-						{
-							shown = loaded;
-							shownFiles = nullptr;
-							compared = nullptr;
-							filter.clear();
-							notice = "Opened " + name;
-							tab = 0;
-						}
-						else if (kind == "packet" && PacketFromJson(text.str(), packet))
-						{
-							shownPacket = std::make_shared<Json>(packet);
-							shownPacketFile = name;
-						}
+						OpenReport(name, kind);
 					}
 				}
 				else
