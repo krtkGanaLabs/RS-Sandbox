@@ -74,7 +74,7 @@ expect text "ui/places"
 expect text "ui/pr"
 expect no text "no suites to run"
 screenshot "05-report-suites"
-hover "ui/flowlib"
+hover "logs/ui-flowlib.log"
 scroll down 10
 wait 1
 expect text "Steps and their logs"
@@ -91,7 +91,7 @@ expect text "logs/ui-gearrecord.log"
 expect text "logs/ui-git.log"
 expect text "logs/ui-pr.log"
 screenshot "06-report-steps"
-hover "Static analysis"
+hover "logs/static.md"
 scroll down 20
 wait 1
 expect text "Freezes"
