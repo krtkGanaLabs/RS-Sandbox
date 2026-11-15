@@ -296,18 +296,20 @@ namespace redsquirrel
 				{
 					ImGui::PushID(static_cast<int>(index));
 					const float thumbnailHeight = theme.metrics.Scaled(54.0f);
-					const ImVec2 origin = ImGui::GetCursorScreenPos();
 					bool drawn = false;
 					if (!savedSteps[index].shot.empty() && ThumbnailReady(savedSteps[index].shot))
 						drawn = drawThumbnail(savedSteps[index].shot.generic_string(), ImVec2(theme.metrics.Scaled(96.0f), thumbnailHeight));
 					if (!drawn)
 						ImGui::Dummy(ImVec2(theme.metrics.Scaled(96.0f), thumbnailHeight));
 					ImGui::SameLine(0.0f, theme.metrics.Scaled(10.0f));
-					ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, origin.y + (thumbnailHeight - ImGui::GetTextLineHeight()) * 0.5f));
+					// Label next to the picture: a Dummy lowers it to the middle, so the cursor only moves through real items.
+					ImGui::BeginGroup();
+					ImGui::Dummy(ImVec2(1.0f, (thumbnailHeight - ImGui::GetTextLineHeight()) * 0.5f));
 					ImGui::PushTextWrapPos(0.0f);
 					ImGui::TextUnformatted(savedSteps[index].title.c_str());
 					ImGui::PopTextWrapPos();
-					ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + thumbnailHeight + theme.metrics.Scaled(8.0f)));
+					ImGui::EndGroup();
+					ImGui::Dummy(ImVec2(1.0f, theme.metrics.Scaled(8.0f)));
 					ImGui::PopID();
 				}
 			}
