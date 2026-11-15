@@ -97,3 +97,27 @@ TEST(RequestQueue, AFullQueueRefusesInsteadOfDropping)
 	EXPECT_EQ(queue.Offer(Write("one more", 0)).verdict, Queue::Verdict::Refused);
 	EXPECT_EQ(queue.Offer(Read("read", 0)).verdict, Queue::Verdict::Refused);
 }
+
+// Found by the mutation sweep (tools/mutation).
+TEST(RequestQueue, SixteenActionsMayWaitAndTheSeventeenthIsRefused)
+{
+	Queue queue;
+	for (int index = 0; index < 16; ++index)
+		EXPECT_EQ(queue.Offer(Write("w" + std::to_string(index), index)).verdict, Queue::Verdict::Queued) << index;
+	EXPECT_EQ(queue.Size(), 16u);
+	const Queue::Result refused = queue.Offer(Write("w16", 16));
+	EXPECT_EQ(refused.verdict, Queue::Verdict::Refused);
+	EXPECT_NE(refused.reason.find("(16)"), std::string::npos) << refused.reason;
+}
+
+TEST(RequestQueue, OnlyAWaitingWriteOfTheSameOperationBlocksAnother)
+{
+	Queue queue;
+	EXPECT_EQ(queue.Offer(Write("fetch a", 1, "fetch:a")).verdict, Queue::Verdict::Queued);
+	EXPECT_EQ(queue.Offer(Write("fetch b", 2, "fetch:b")).verdict, Queue::Verdict::Queued) << "a different operation is not blocked by a waiting write";
+	Queue::Request read = Read("status", 3);
+	read.exclusive = "fetch:c";   // a read's tag blocks nothing
+	EXPECT_EQ(queue.Offer(std::move(read)).verdict, Queue::Verdict::Queued);
+	EXPECT_EQ(queue.Offer(Write("fetch c", 4, "fetch:c")).verdict, Queue::Verdict::Queued);
+	EXPECT_EQ(queue.Size(), 4u);
+}
