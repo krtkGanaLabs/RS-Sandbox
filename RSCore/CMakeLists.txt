@@ -456,4 +456,10 @@ if(TARGET GTest::gtest_main)
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_DOCS_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../docs/schema")
     enable_testing()
     add_test(NAME RSCoreTests COMMAND RSCoreTests)
+
+    # Speed and scale benchmark (tests/scale): its own small executable, skipped unless REDSQUIRREL_SCALE_REPO is set.
+    add_executable(RSScaleTests Tests/RedSquirrelScaleTests.cpp)
+    target_link_libraries(RSScaleTests PRIVATE RSCore GTest::gtest)
+    target_compile_definitions(RSScaleTests PRIVATE REDSQUIRREL_SCALE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tests/scale")
+    add_test(NAME RSScaleTests COMMAND RSScaleTests)
 endif()
