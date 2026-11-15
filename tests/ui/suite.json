@@ -32,6 +32,14 @@
    "purpose": "Copy to agent: the relevant context as Markdown for a symbol, a selection, the Tests report and a finding."
   },
   {
+   "name": "agentpacket",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 90,
+   "frozen": true,
+   "purpose": "Agent packet: Copy to agent builds a versioned packet, Send to Local / API (off) / MCP (waiting), a stub job's findings and journal, one content id."
+  },
+  {
    "name": "agit",
    "maker": "focus",
    "tier": "merge",

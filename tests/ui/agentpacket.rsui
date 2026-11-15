@@ -1,0 +1,110 @@
+# FROZEN acceptance script (Agent packet and executors, Phase 3 step 0): written before the code. Plan: docs/plans/agentpacket.md.
+# The packet that Copy to agent builds is the one versioned job input for every executor. A person builds it on a branch, sees a
+# "Send to" choice (Local, API that is off and says why, MCP that is waiting for a client on loopback), sends it to Local with a
+# scripted stub executor and reads the job's two findings and its journal. The packet version is shown, and the clipboard text of
+# Copy to agent and the sent packet carry the same content id. Offline: no network, nothing pushed, nothing written to ADO.
+#   RedSquirrelApp.exe --script tests\ui\agentpacket.rsui --shots out\ui-shots-agentpacket
+#
+# Assumed by Agent packet (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_executor"                 puts a scripted executor in the Local slot: deterministic, no model, no files written; the job it
+#                                            runs has 3 journal steps and 2 findings: "Stub finding 1" (src/Axis.cpp:12) and "Stub finding 2"
+#                                            (src/Axis.cpp:40); status Done; no commits (a Review job)
+#   existing actions the walk uses: pr.review_branch, agent.copy (kind=pr)
+#   Packet panel (opened beside the page header's Copy to agent, popover entry "Send to"): items "Send to Local", "Send to API",
+#     "Send to MCP" (one row each), button "Send"; text "Packet v1"; job view with tabs "Findings" and "Journal"
+#   "Send to API": disabled, tooltip "API models are off in Settings" (its item id is hovered, plain text cannot be)
+#   "Send to MCP": text "Waiting for a client" and "127.0.0.1 (loopback)"
+#   expect state:
+#     agent_copy_content_id=<12 hex>     content id carried by the last Copy to agent clipboard text ("Content id: ...")
+#     agent_packet_content_id=<12 hex>   content id of the packet that was built for the panel and sent
+#     agent_packet_ids_match=yes|no      the two ids are equal
+#     agent_packet_version=1, agent_packet_kind=review
+#     agent_exec_local=ready, agent_exec_api=off, agent_exec_api_reason="API models are off in Settings",
+#     agent_exec_mcp=waiting, agent_mcp_bind=127.0.0.1
+#     agent_job_executor=local, agent_job_status=Running|Done|Failed|Stopped, agent_job_findings=<n>, agent_job_journal=<n steps>,
+#     agent_job_commits=<n>, agent_job_ids_match=yes|no (the job carries the id of the packet that was sent),
+#     agent_job_result_valid=yes
+#     agent_network=no, agent_pushed=no, agent_ado=no
+# maker: focus
+timeout 30
+wait 2
+wait ready
+do "agent.stub_executor"
+
+# Build the packet with the existing Copy to agent, on the demo branch (the pull request prompt of the branch).
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 4
+expect text "bugfix/1174-empty"
+expect item "Copy to agent"
+click "Copy to agent"
+expect text "Not included (budget)"
+click "Copy now"
+expect clipboard "## Answer format"
+expect clipboard "Content id:"
+expect text "Copied"
+screenshot "01-copied"
+
+# The new choice: Send to. Three executors, each says its state.
+click "Send to"
+expect text "Packet v1"
+expect state agent_packet_version=1
+expect state agent_packet_kind=review
+expect item "Send to Local"
+expect item "Send to API"
+expect item "Send to MCP"
+expect state agent_exec_local=ready
+expect text "Ready"
+screenshot "02-send-to"
+
+# API is off and says why; the row cannot be pressed.
+expect state agent_exec_api=off
+hover "Send to API"
+wait 1
+expect text "API models are off in Settings"
+expect state agent_exec_api_reason="API models are off in Settings"
+screenshot "03-api-off"
+
+# MCP shows it is waiting for a client, on loopback only.
+expect state agent_exec_mcp=waiting
+expect text "Waiting for a client"
+expect text "127.0.0.1 (loopback)"
+expect state agent_mcp_bind=127.0.0.1
+screenshot "04-mcp-waiting"
+
+# The packet and the clipboard text are the same content.
+expect state agent_packet_ids_match=yes
+expect no text "Content id: none"
+
+# Send to Local: the scripted stub executor runs the job.
+click "Send to Local"
+click "Send"
+wait 3
+expect state agent_job_executor=local
+expect state agent_job_status=Done
+expect state agent_job_ids_match=yes
+screenshot "05-job-done"
+
+# Findings: two, as the stub gives them. A review job makes no commit.
+click "Findings"
+expect text "Stub finding 1"
+expect text "Stub finding 2"
+expect text "src/Axis.cpp"
+expect state agent_job_findings=2
+expect state agent_job_commits=0
+expect state agent_job_result_valid=yes
+screenshot "06-findings"
+
+# Journal: the steps of the job.
+click "Journal"
+expect text "Step 1"
+expect text "Step 3"
+expect text "check passed"
+expect state agent_job_journal=3
+screenshot "07-journal"
+
+# Same content id on the sent packet and in the clipboard text; the version shown; nothing left the machine.
+expect text "Packet v1"
+expect state agent_packet_ids_match=yes
+expect state agent_network=no
+expect state agent_pushed=no
+expect state agent_ado=no
