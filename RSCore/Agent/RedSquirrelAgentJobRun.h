@@ -1,0 +1,138 @@
+#pragma once
+
+// The runner of one agent job (Phase 3, step 2). It runs a job's steps through the existing Agent loop (RedSquirrelAgentLoop.h): the loop plans,
+// works, checks and retries; this class adds what a job needs around it: budgets checked before each step, a journal saved after every entry,
+// the pause for the person after a step, the escalation when retries run out, Stop, and the job's files. The steps themselves come from a
+// script (the stub of the click walk and the tests) and, for a Task, a callback that makes the step's commit; a real executor plugs in the
+// same way. Advance() blocks while it works: call it from the Background lane of the task hub, never from a frame. Everything else is a
+// short call and thread-safe. Plan: docs/plans/agentjobs.md.
+
+#include <atomic>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "RedSquirrelAgentJobs.h"
+#include "RedSquirrelAgentLoop.h"
+
+namespace redsquirrel
+{
+	struct AgentJobStep
+	{
+		std::string title;    // the planned step's text, shown in the journal
+		std::string tool;     // the tool a Review step uses (packet_get, rule_check, symbol_find ...)
+		std::string result;   // what a passed try reports
+	};
+
+	// What the scripted executor does. The same shape is what a real preset's plan produces.
+	struct AgentJobScript
+	{
+		std::string kind = "task";   // review or task
+		std::vector<AgentJobStep> steps;
+		std::vector<std::vector<AgentJobFinding>> findingsAfter;   // by step index: found when that step passes
+		bool packetNode = false;     // a journal line for "Build packet" before the first step (not a budgeted step)
+		bool collectNode = false;    // a last, budgeted "Collect findings" step after the last planned step
+		bool pauseAfterStep = false;     // wait for the person after each step (Task: the confirm card)
+		bool pauseAfterLast = false;     // ... also after the last one; Continue then ends the job
+		int failStep = 0;            // the check of this step (1-based) fails failTimes times in a row
+		int failTimes = 0;
+		int stepMillis = 100;        // about how long each step takes
+		std::string model = "stub";
+	};
+
+	// Review: 3 planned steps with the tools packet_get, rule_check, symbol_find, then findings_collect; 2 findings. Deterministic.
+	AgentJobScript AgentJobStubReview(int stepMillis);
+	// Task: one commit per step (the commit itself is the doStep callback). Pauses after each step; after the last only when pauseAfterLast.
+	AgentJobScript AgentJobStubTask(int commits, int failStep, int failTimes, int stepMillis, bool pauseAfterLast);
+
+	struct AgentJobRunSetup
+	{
+		AgentJobMeta meta;                 // id, title, kind, preset, packetId, repo, branch, budget limits ...
+		std::filesystem::path dataFolder;  // the job's files go to <data>/jobs/<id>/
+		AgentJobScript script;
+		int maxRetries = 2;                // more tries of a step after a failed check
+		std::function<double()> clock;     // seconds, monotonic; default: steady clock (tests set their own for the minutes budget)
+		// A Task step's work after its check passed, e.g. the commit. stepIndex is 0-based. Returns "" when it worked, else why not (the job fails).
+		// summary: one line for the journal. Called on the thread of Advance, no lock held.
+		std::function<std::string(int stepIndex, std::string& summary)> doStep;
+		// Once, after the job is over and its files are saved.
+		std::function<void(const AgentJobMeta&)> onEnd;
+	};
+
+	class AgentJobRun
+	{
+	public:
+		explicit AgentJobRun(AgentJobRunSetup setup);
+		~AgentJobRun();
+		AgentJobRun(const AgentJobRun&) = delete;
+		AgentJobRun& operator=(const AgentJobRun&) = delete;
+
+		// Works until the job pauses for the person (confirm card or escalation) or is over. A second call while one runs, or on a job that is
+		// waiting or over, does nothing. cancel: the task hub's flag; set, the job stops as "Stopped (app closed)".
+		void Advance(const std::atomic<bool>* cancel = nullptr);
+		// The person's answer to a pause: the job is Running again and the next Advance goes on. False when it was not waiting.
+		bool Continue();
+		// Stopped by you. A job that works stops before its next step; a waiting one ends at once. Partial results stay.
+		void Stop();
+		// The app restarts: this object never writes again (the files are rewritten by AgentJobsMarkStopped).
+		void Abort();
+
+		AgentJobMeta Meta() const;   // the minutes are live while the job works
+		std::vector<AgentJobEntry> Journal() const;
+		std::vector<AgentJobFinding> Findings() const;
+		struct Escalation
+		{
+			bool active = false;
+			std::string text;   // "Step 2 failed its check twice"
+			std::string note;   // the last check's note
+		};
+		Escalation Asking() const;
+		int Retries() const;           // journal entries with state retried
+		int SavedEntries() const;      // entries journal.json holds after the last successful write
+		bool Working() const;          // Advance is running
+
+	private:
+		class ScriptedModel;
+		friend class ScriptedModel;
+
+		double Now() const;
+		void Nap();
+		void Save();
+		void End(const std::string& status, const std::string& reason);
+		void Settle();
+		void FixedNode(const std::string& step, const std::string& tool, const std::string& inputs, const std::string& result, bool budgeted);
+		std::string BeforeStep(const AgentLoopState& loopState, int stepNumber);
+		void AfterAttempt(const AgentLoopState& loopState, const AgentJournalEntry& entry);
+		AgentStepGate StepPassed(AgentLoopState& loopState, int stepNumber);
+		void UpdateTime();   // under lock
+
+		AgentJobRunSetup setup;
+		mutable std::mutex lock;
+		std::mutex ioLock;
+		AgentJobMeta meta;
+		std::vector<AgentJobEntry> journal;
+		std::vector<AgentJobFinding> findings;
+		Escalation asking;
+		AgentLoopState loopState;
+		std::unique_ptr<AgentLoopModel> model;
+		std::unique_ptr<AgentLoop> loop;
+		std::atomic<bool> stopRequested{ false };
+		std::atomic<bool> aborted{ false };
+		const std::atomic<bool>* hubCancel = nullptr;
+		std::string stopText = "Stopped by you";
+		bool advancing = false;
+		bool packetDone = false;
+		bool collected = false;
+		bool journalDirty = false;
+		bool findingsDirty = false;
+		int savedEntries = 0;
+		double accumulated = 0.0;    // seconds Running in earlier stretches
+		double segmentStart = 0.0;
+		int failuresDone = 0;
+		std::string attemptTime;
+		long long attemptStartMs = 0;
+	};
+}

@@ -8,6 +8,7 @@
 // Stop() answer that question, and the state can be saved as text (Encode/Decode) while a person thinks about it.
 
 #include <atomic>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -96,6 +97,8 @@ namespace redsquirrel
 		std::vector<std::string> outputs;   // what each finished step wrote
 		AgentLoopStatus status = AgentLoopStatus::Idle;
 		std::string escalation;     // why a person is asked
+		std::string stopReason;     // a hook stopped the run (a job budget, a failed commit); status is Stopped
+		bool confirming = false;    // waiting for the person only to confirm a finished step (no failure); Continue just goes on
 
 		std::string Result() const;         // the outputs of the finished steps
 		std::string JournalText() const;    // one line per attempt
@@ -104,10 +107,24 @@ namespace redsquirrel
 		static std::optional<AgentLoopState> Decode(const std::string& text);
 	};
 
+	// What a step does after its check passed: go on, wait for the person to confirm it, or end the run (state.stopReason says why).
+	enum class AgentStepGate { Next, Pause, Stop };
+
+	// Optional hooks, for a job that wants budgets, a journal and a confirm pause around the same loop. All run on the thread of Run.
+	struct AgentLoopHooks
+	{
+		// Before the first try of a step: a non-empty text stops the run with that reason (status Stopped, stopReason set).
+		std::function<std::string(const AgentLoopState&, int stepNumber)> beforeStep;
+		// After every journal entry the loop wrote (a passed, a retried and an escalated try).
+		std::function<void(const AgentLoopState&, const AgentJournalEntry&)> afterAttempt;
+		// After a step passed its check (its output is in state.outputs).
+		std::function<AgentStepGate(AgentLoopState&, int stepNumber)> stepPassed;
+	};
+
 	class AgentLoop
 	{
 	public:
-		AgentLoop(AgentLoopSettings settings, AgentLoopModel& model) : settings(settings), model(model) {}
+		AgentLoop(AgentLoopSettings settings, AgentLoopModel& model, AgentLoopHooks hooks = AgentLoopHooks()) : settings(settings), model(model), hooks(std::move(hooks)) {}
 
 		// Works until the task is done or a person is needed (status Done or WaitingForPerson). A cancelled run returns with
 		// the status it had. Starts the plan when the state has none.
@@ -122,5 +139,6 @@ namespace redsquirrel
 
 		AgentLoopSettings settings;
 		AgentLoopModel& model;
+		AgentLoopHooks hooks;
 	};
 }

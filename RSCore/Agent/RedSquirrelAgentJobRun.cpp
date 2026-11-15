@@ -1,0 +1,504 @@
+#include "RedSquirrelAgentJobRun.h"
+
+#include <algorithm>
+#include <chrono>
+#include <thread>
+#include <utility>
+
+#include "RedSquirrelIds.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		long long RealMilliseconds()
+		{
+			return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+
+		std::string Times(int count)
+		{
+			return (count == 1 ? std::string("once") : count == 2 ? std::string("twice") : std::to_string(count) + " times");
+		}
+	}
+
+	// ---- the scripts ------------------------------------------------------------------------------------------------------------
+
+	AgentJobScript AgentJobStubReview(int stepMillis)
+	{
+		AgentJobScript script;
+		script.kind = "review";
+		script.stepMillis = stepMillis;
+		script.collectNode = true;
+		script.steps = { { "Read the packet", "packet_get", "packet read: 2 files, 3 rules" },
+			{ "Run the rules on the changes", "rule_check", "1 rule matched in src/Axis.cpp" },
+			{ "Look up the changed symbols", "symbol_find", "1 symbol without a test: Axis::Move" } };
+		script.findingsAfter.resize(3);
+		script.findingsAfter[1].push_back({ "rule_check", "src/Axis.cpp", 12, "warning", "Stub finding 1: the new branch has no error path" });
+		script.findingsAfter[2].push_back({ "symbol_find", "src/Axis.cpp", 40, "warning", "Stub finding 2: Axis::Move is not covered by a test" });
+		return script;
+	}
+
+	AgentJobScript AgentJobStubTask(int commits, int failStep, int failTimes, int stepMillis, bool pauseAfterLast)
+	{
+		AgentJobScript script;
+		script.kind = "task";
+		script.stepMillis = stepMillis;
+		script.packetNode = true;
+		script.pauseAfterStep = true;
+		script.pauseAfterLast = pauseAfterLast;
+		script.failStep = failStep;
+		script.failTimes = failTimes;
+		for (int step = 1; step <= commits; ++step)
+			script.steps.push_back({ "Change " + std::to_string(step), "file_write", "" });
+		return script;
+	}
+
+	// ---- the model of the script --------------------------------------------------------------------------------------------------
+
+	class AgentJobRun::ScriptedModel : public AgentLoopModel
+	{
+	public:
+		ScriptedModel(AgentJobRun& run, std::string name) : run(run), name(std::move(name)) {}
+		std::string Name() const override { return name; }
+		bool UsesNetwork() const override { return false; }
+
+		AgentModelReply Plan(const std::string&, const std::string&, int maxSteps) override
+		{
+			AgentModelReply reply;
+			reply.tokens = StubAgentModel::kPlanTokens;
+			const int count = (std::min)(static_cast<int>(run.setup.script.steps.size()), (std::max)(maxSteps, 1));
+			for (int index = 0; index < count; ++index)
+				reply.text += (index == 0 ? "" : "\n") + run.setup.script.steps[static_cast<std::size_t>(index)].title;
+			return reply;
+		}
+
+		AgentModelReply Work(const std::string&, const std::string&, int stepNumber, const std::string& stepText, int attempt, const std::string&) override
+		{
+			{
+				std::lock_guard<std::mutex> guard(run.lock);
+				run.attemptTime = NowUtc();
+				run.attemptStartMs = RealMilliseconds();
+			}
+			run.Nap();
+			AgentModelReply reply;
+			reply.tokens = StubAgentModel::kWorkTokens;
+			reply.text = "Result of step " + std::to_string(stepNumber) + " (" + stepText + "), try " + std::to_string(attempt);
+			return reply;
+		}
+
+		AgentCheckReply Check(const std::string&, int stepNumber, const std::string&, const std::string&) override
+		{
+			AgentCheckReply reply;
+			reply.tokens = StubAgentModel::kCheckTokens;
+			reply.passed = true;
+			std::lock_guard<std::mutex> guard(run.lock);
+			if (stepNumber == run.setup.script.failStep && run.failuresDone < run.setup.script.failTimes)
+			{
+				++run.failuresDone;
+				reply.passed = false;
+				reply.note = "the stub fails this step on purpose";
+			}
+			return reply;
+		}
+
+	private:
+		AgentJobRun& run;
+		std::string name;
+	};
+
+	// ---- the run ----------------------------------------------------------------------------------------------------------------------
+
+	AgentJobRun::AgentJobRun(AgentJobRunSetup initial) : setup(std::move(initial)), meta(setup.meta)
+	{
+		if (meta.started.empty())
+			meta.started = NowUtc();
+		meta.status = "Running";
+		model = std::make_unique<ScriptedModel>(*this, setup.script.model);
+		AgentLoopSettings settings;
+		settings.plan = true;
+		settings.maxSteps = (std::max)(static_cast<int>(setup.script.steps.size()), 1);
+		settings.maxRetries = (std::max)(setup.maxRetries, 0);
+		settings.budget = 1000000000;   // the job's own token budget stops the run, with its own words
+		AgentLoopHooks hooks;
+		hooks.beforeStep = [this](const AgentLoopState& current, int stepNumber) { return BeforeStep(current, stepNumber); };
+		hooks.afterAttempt = [this](const AgentLoopState& current, const AgentJournalEntry& entry) { AfterAttempt(current, entry); };
+		hooks.stepPassed = [this](AgentLoopState& current, int stepNumber) { return StepPassed(current, stepNumber); };
+		loop = std::make_unique<AgentLoop>(settings, *model, hooks);
+	}
+
+	AgentJobRun::~AgentJobRun() = default;
+
+	double AgentJobRun::Now() const
+	{
+		if (setup.clock)
+			return setup.clock();
+		return (static_cast<double>(RealMilliseconds()) / 1000.0);
+	}
+
+	void AgentJobRun::UpdateTime()
+	{
+		const double seconds = accumulated + (advancing ? (std::max)(Now() - segmentStart, 0.0) : 0.0);
+		meta.budget.minutesUsed = seconds / 60.0;
+	}
+
+	void AgentJobRun::Nap()
+	{
+		const long long total = (std::max)(setup.script.stepMillis, 0);
+		for (long long waited = 0; waited < total; waited += 20)
+		{
+			if (hubCancel != nullptr && hubCancel->load())
+			{
+				stopText = "Stopped (app closed)";
+				stopRequested = true;
+			}
+			if (stopRequested.load() || aborted.load())
+				return;
+			std::this_thread::sleep_for(std::chrono::milliseconds((std::min)(20LL, total - waited)));
+		}
+	}
+
+	void AgentJobRun::Save()
+	{
+		if (aborted.load())
+			return;
+		AgentJobMeta metaCopy;
+		std::vector<AgentJobEntry> journalCopy;
+		std::vector<AgentJobFinding> findingsCopy;
+		bool writeJournal = false;
+		bool writeFindings = false;
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			UpdateTime();
+			metaCopy = meta;
+			journalCopy = journal;
+			findingsCopy = findings;
+			writeJournal = std::exchange(journalDirty, false);
+			writeFindings = std::exchange(findingsDirty, false);
+		}
+		std::lock_guard<std::mutex> writing(ioLock);
+		if (aborted.load())
+			return;
+		std::string error;
+		AgentJobSaveMeta(setup.dataFolder, metaCopy, error);
+		if (writeJournal && AgentJobSaveJournal(setup.dataFolder, metaCopy.id, journalCopy, error))
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			savedEntries = static_cast<int>(journalCopy.size());
+		}
+		if (writeFindings)
+			AgentJobSaveFindings(setup.dataFolder, metaCopy.id, findingsCopy, error);
+	}
+
+	void AgentJobRun::End(const std::string& status, const std::string& reason)
+	{
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			if (meta.Over() || aborted.load())
+				return;
+			UpdateTime();
+			advancing = false;
+			meta.status = status;
+			meta.endReason = reason;
+			meta.ended = NowUtc();
+			asking = Escalation();
+			journalDirty = true;
+			findingsDirty = findingsDirty || !findings.empty();
+		}
+		Save();
+		if (setup.onEnd && !aborted.load())
+			setup.onEnd(Meta());
+	}
+
+	void AgentJobRun::FixedNode(const std::string& step, const std::string& tool, const std::string& inputs, const std::string& result, bool budgeted)
+	{
+		const long long started = RealMilliseconds();
+		const std::string time = NowUtc();
+		Nap();
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			AgentJobEntry entry;
+			entry.n = static_cast<int>(journal.size()) + 1;
+			entry.time = time;
+			entry.step = step;
+			entry.tool = tool;
+			entry.inputs = AgentJobClip(inputs);
+			entry.result = AgentJobClip(result);
+			entry.model = (tool == "packet_get" || tool == "findings_collect") ? std::string("rules") : setup.script.model;
+			entry.durationMs = RealMilliseconds() - started;
+			journal.push_back(std::move(entry));
+			if (budgeted)
+				++meta.budget.stepsUsed;
+			journalDirty = true;
+		}
+		Save();
+	}
+
+	std::string AgentJobRun::BeforeStep(const AgentLoopState& current, int)
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		UpdateTime();
+		meta.budget.tokensUsed = current.tokensUsed;
+		const std::string which = meta.budget.Exhausted();
+		return (which.empty() ? std::string() : "Budget reached: " + which);
+	}
+
+	void AgentJobRun::AfterAttempt(const AgentLoopState& current, const AgentJournalEntry& attempt)
+	{
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			const std::size_t index = static_cast<std::size_t>((std::max)(attempt.step, 1) - 1);
+			const AgentJobStep fallback;
+			const AgentJobStep& planned = (index < setup.script.steps.size() ? setup.script.steps[index] : fallback);
+			AgentJobEntry entry;
+			entry.n = static_cast<int>(journal.size()) + 1;
+			entry.time = attemptTime.empty() ? NowUtc() : attemptTime;
+			entry.step = (index < current.steps.size() ? current.steps[index] : planned.title);
+			const bool passed = (attempt.state == AgentStepState::Done);
+			entry.tool = setup.script.kind == "task" ? (passed ? std::string("commit") : std::string("file_write")) : planned.tool;
+			entry.inputs = AgentJobClip("step " + std::to_string(attempt.step) + " of " + std::to_string(current.steps.size()) + ": " + entry.step
+				+ (attempt.attempt > 1 ? " (try " + std::to_string(attempt.attempt) + ")" : std::string()));
+			entry.result = AgentJobClip(passed && !planned.result.empty() ? planned.result + "; " + attempt.note : attempt.note);
+			entry.model = setup.script.model;
+			entry.tokens = attempt.tokens;
+			entry.durationMs = (std::max)(RealMilliseconds() - attemptStartMs, 0LL);
+			entry.state = AgentStepStateName(attempt.state);
+			journal.push_back(std::move(entry));
+			meta.budget.tokensUsed = current.tokensUsed;
+			journalDirty = true;
+		}
+		Save();
+	}
+
+	AgentStepGate AgentJobRun::StepPassed(AgentLoopState& current, int stepNumber)
+	{
+		const std::size_t index = static_cast<std::size_t>(stepNumber - 1);
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			++meta.budget.stepsUsed;
+			if (index < setup.script.findingsAfter.size() && !setup.script.findingsAfter[index].empty())
+			{
+				for (const AgentJobFinding& finding : setup.script.findingsAfter[index])
+					findings.push_back(finding);
+				findingsDirty = true;
+			}
+		}
+		if (setup.script.kind == "task" && setup.doStep)
+		{
+			std::string summary;
+			const std::string problem = setup.doStep(static_cast<int>(index), summary);   // the commit; no lock held
+			std::lock_guard<std::mutex> guard(lock);
+			if (!problem.empty())
+			{
+				if (!journal.empty())
+				{
+					journal.back().result = AgentJobClip("check passed, but the step failed: " + problem);
+					journal.back().state = "escalated";
+				}
+				journalDirty = true;
+				current.stopReason = "Failed: " + problem;
+				return AgentStepGate::Stop;
+			}
+			if (!journal.empty())
+			{
+				journal.back().result = AgentJobClip("check passed; " + summary);
+				journal.back().durationMs = (std::max)(RealMilliseconds() - attemptStartMs, 0LL);
+			}
+			journalDirty = true;
+		}
+		Save();
+		const bool last = (stepNumber >= static_cast<int>(current.steps.size()));
+		if (!setup.script.pauseAfterStep || (last && !setup.script.pauseAfterLast))
+			return AgentStepGate::Next;
+		return AgentStepGate::Pause;
+	}
+
+	void AgentJobRun::Advance(const std::atomic<bool>* cancel)
+	{
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			if (meta.Over() || advancing || meta.status != "Running" || aborted.load())
+				return;
+			advancing = true;
+			hubCancel = cancel;
+			segmentStart = Now();
+		}
+		Save();
+		if (setup.script.packetNode && !packetDone)
+		{
+			FixedNode("Build packet", "packet_get", "packet " + meta.packetId, "packet read", false);
+			packetDone = true;
+		}
+		if (!stopRequested.load() && !aborted.load())
+			loop->Run(loopState, meta.title, std::string(), &stopRequested);
+		Settle();
+	}
+
+	void AgentJobRun::Settle()
+	{
+		if (aborted.load())
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			advancing = false;
+			return;
+		}
+		AgentLoopStatus status = AgentLoopStatus::Idle;
+		std::string reason;
+		bool confirming = false;
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			status = loopState.status;
+			reason = loopState.stopReason;
+			confirming = loopState.confirming;
+		}
+		if (status == AgentLoopStatus::Done)
+		{
+			if (setup.script.collectNode && !collected)
+			{
+				if (stopRequested.load())
+				{
+					End("Stopped", stopText);
+					return;
+				}
+				std::string which;
+				int count = 0;
+				{
+					std::lock_guard<std::mutex> guard(lock);
+					UpdateTime();
+					which = meta.budget.Exhausted();
+					count = static_cast<int>(findings.size());
+				}
+				if (!which.empty())
+				{
+					End("Stopped", "Budget reached: " + which);
+					return;
+				}
+				FixedNode("Collect findings", "findings_collect", "findings of the steps", std::to_string(count) + (count == 1 ? " finding" : " findings"), true);
+				collected = true;
+			}
+			End("Done", std::string());
+			return;
+		}
+		if (stopRequested.load())
+		{
+			End("Stopped", stopText);
+			return;
+		}
+		if (status == AgentLoopStatus::Stopped)
+		{
+			if (reason.rfind("Failed: ", 0) == 0)
+				End("Failed", reason.substr(8));
+			else
+				End("Stopped", reason.empty() ? std::string("Stopped by you") : reason);
+			return;
+		}
+		if (status == AgentLoopStatus::WaitingForPerson)
+		{
+			{
+				std::lock_guard<std::mutex> guard(lock);
+				UpdateTime();
+				accumulated += (std::max)(Now() - segmentStart, 0.0);
+				advancing = false;
+				meta.status = "Waiting for you";
+				meta.budget.tokensUsed = loopState.tokensUsed;
+				asking = Escalation();
+				if (!confirming)
+				{
+					const int step = loopState.currentStep + 1;
+					asking.active = true;
+					asking.text = "Step " + std::to_string(step) + " failed its check " + Times(loopState.attemptsOnStep);
+					asking.note = journal.empty() ? std::string() : journal.back().result;
+				}
+				UpdateTime();
+			}
+			Save();
+			return;
+		}
+		End("Stopped", stopText);
+	}
+
+	bool AgentJobRun::Continue()
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		if (meta.status != "Waiting for you" || advancing || aborted.load())
+			return false;
+		loop->Continue(loopState);
+		asking = Escalation();
+		meta.status = "Running";
+		return true;
+	}
+
+	void AgentJobRun::Stop()
+	{
+		bool endNow = false;
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			if (meta.Over() || aborted.load())
+				return;
+			stopRequested = true;
+			stopText = "Stopped by you";
+			if (!advancing)
+			{
+				if (loopState.status == AgentLoopStatus::WaitingForPerson)
+					loop->Stop(loopState);
+				endNow = true;
+			}
+		}
+		if (endNow)
+			End("Stopped", "Stopped by you");
+	}
+
+	void AgentJobRun::Abort()
+	{
+		aborted = true;
+		stopRequested = true;
+	}
+
+	AgentJobMeta AgentJobRun::Meta() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		AgentJobMeta copy = meta;
+		if (advancing)
+		{
+			const double seconds = accumulated + (std::max)(Now() - segmentStart, 0.0);
+			copy.budget.minutesUsed = seconds / 60.0;
+		}
+		return copy;
+	}
+
+	std::vector<AgentJobEntry> AgentJobRun::Journal() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return journal;
+	}
+
+	std::vector<AgentJobFinding> AgentJobRun::Findings() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return findings;
+	}
+
+	AgentJobRun::Escalation AgentJobRun::Asking() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return asking;
+	}
+
+	int AgentJobRun::Retries() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return static_cast<int>(std::count_if(journal.begin(), journal.end(), [](const AgentJobEntry& entry) { return (entry.state == "retried"); }));
+	}
+
+	int AgentJobRun::SavedEntries() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return savedEntries;
+	}
+
+	bool AgentJobRun::Working() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return advancing;
+	}
+}

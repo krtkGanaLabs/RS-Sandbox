@@ -798,7 +798,7 @@ namespace redsquirrel
 		return packet;
 	}
 
-	AgentOutcome AgentRunStep(AgentJobRecord& record, const std::filesystem::path& dataFolder, const AgentTaskStep& step, JobCore& core)
+	AgentOutcome AgentRunStep(AgentJobRecord& record, const std::filesystem::path& dataFolder, const AgentTaskStep& step, JobCore& core, bool finishAtLast)
 	{
 		if (record.Finished())
 			return Fail("The job is over.");
@@ -826,7 +826,7 @@ namespace redsquirrel
 		core.Emit({ JobEvent::Kind::Commit, index, card.subject, { { "sha", card.sha }, { "subject", card.subject } } });
 		core.Emit({ JobEvent::Kind::Journal, index, card.why, { { "attempt", 1 }, { "state", "done" }, { "tokens", 0 },
 			{ "note", card.why + (card.testsRun.empty() ? std::string() : " Tests: " + card.testsRun) } } });
-		if (index >= record.totalSteps)
+		if (index >= record.totalSteps && finishAtLast)
 		{
 			record.status = "Done";
 			core.Emit({ JobEvent::Kind::Done, index, "Done", Json::object() });
@@ -834,6 +834,25 @@ namespace redsquirrel
 		else
 			record.status = "Waiting for you";
 		return Succeed();
+	}
+
+	void AgentFinishJob(AgentJobRecord& record, JobCore& core, const std::string& status, const std::string& error)
+	{
+		if (record.Finished())
+			return;
+		record.status = status;
+		if (status == "Done")
+			core.Emit({ JobEvent::Kind::Done, record.step, "Done", Json::object() });
+		else if (status == "Failed")
+		{
+			record.error = error;
+			core.Emit({ JobEvent::Kind::Failed, record.step, error, Json::object() });
+		}
+		else
+		{
+			record.status = "Stopped";
+			core.Emit({ JobEvent::Kind::Stopped, record.step, "Stopped", Json::object() });
+		}
 	}
 
 	void AgentStopJob(AgentJobRecord& record, JobCore& core)

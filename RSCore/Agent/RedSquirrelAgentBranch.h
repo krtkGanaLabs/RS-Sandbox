@@ -205,7 +205,11 @@ namespace redsquirrel
 	// One step: the first call makes the worktree (checks first), every call makes one commit and then the job waits for the person
 	// ("Waiting for you") or, after the last step, is Done. The result is reported the way every executor reports it: Step, Commit and
 	// Journal events on the job core (the Send to job view reads them), and a terminal event at the end. A refusal fails the job.
-	AgentOutcome AgentRunStep(AgentJobRecord& record, const std::filesystem::path& dataFolder, const AgentTaskStep& step, JobCore& core);
+	// finishAtLast false: after the last step the job still waits for the person (a Jobs-place job keeps its confirm card there); the job's
+	// owner ends it with AgentFinishJob.
+	AgentOutcome AgentRunStep(AgentJobRecord& record, const std::filesystem::path& dataFolder, const AgentTaskStep& step, JobCore& core, bool finishAtLast = true);
+	// The job's owner ends it: status Done, Stopped or Failed (error: the reason of a failure). The commits so far stay for review.
+	void AgentFinishJob(AgentJobRecord& record, JobCore& core, const std::string& status, const std::string& error);
 	// Stop here: the job ends as Stopped; the commits so far stay for review.
 	void AgentStopJob(AgentJobRecord& record, JobCore& core);
 }

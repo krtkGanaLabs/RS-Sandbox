@@ -135,7 +135,7 @@ namespace redsquirrel
 	{
 		nlohmann::json document = { { "steps", steps }, { "planned", planned }, { "planTokens", planTokens }, { "tokensUsed", tokensUsed },
 			{ "budgetLimit", budgetLimit }, { "currentStep", currentStep }, { "attemptsOnStep", attemptsOnStep }, { "attemptsAllowed", attemptsAllowed },
-			{ "outputs", outputs }, { "status", AgentLoopStatusName(status) }, { "escalation", escalation } };
+			{ "outputs", outputs }, { "status", AgentLoopStatusName(status) }, { "escalation", escalation }, { "stopReason", stopReason }, { "confirming", confirming } };
 		nlohmann::json entries = nlohmann::json::array();
 		for (const AgentJournalEntry& entry : journal)
 			entries.push_back({ { "step", entry.step }, { "attempt", entry.attempt }, { "state", AgentStepStateName(entry.state) },
@@ -160,6 +160,8 @@ namespace redsquirrel
 		state.attemptsAllowed = document.value("attemptsAllowed", 0);
 		state.outputs = document.value("outputs", std::vector<std::string>{});
 		state.escalation = document.value("escalation", std::string());
+		state.stopReason = document.value("stopReason", std::string());
+		state.confirming = document.value("confirming", false);
 		const std::string status = document.value("status", std::string("Idle"));
 		for (const AgentLoopStatus candidate : { AgentLoopStatus::Idle, AgentLoopStatus::Done, AgentLoopStatus::WaitingForPerson, AgentLoopStatus::Stopped })
 			if (status == AgentLoopStatusName(candidate))
@@ -186,6 +188,8 @@ namespace redsquirrel
 		state.journal.push_back({ stepNumber, (std::max)(state.attemptsOnStep, 1), AgentStepState::Escalated, tokens, note });
 		state.status = AgentLoopStatus::WaitingForPerson;
 		state.escalation = "Step " + std::to_string(stepNumber) + ": " + reason;
+		if (hooks.afterAttempt)
+			hooks.afterAttempt(state, state.journal.back());
 	}
 
 	void AgentLoop::Run(AgentLoopState& state, const std::string& task, const std::string& background, const std::atomic<bool>* cancel) const
@@ -214,6 +218,16 @@ namespace redsquirrel
 				return;
 			const int stepNumber = state.currentStep + 1;
 			const std::string& stepText = state.steps[static_cast<std::size_t>(state.currentStep)];
+			if (state.attemptsOnStep == 0 && hooks.beforeStep)
+			{
+				const std::string reason = hooks.beforeStep(state, stepNumber);
+				if (!reason.empty())
+				{
+					state.stopReason = reason;
+					state.status = AgentLoopStatus::Stopped;
+					return;
+				}
+			}
 			if (state.tokensUsed >= state.budgetLimit)
 			{
 				const std::string used = std::to_string(state.tokensUsed) + " of " + std::to_string(state.budgetLimit) + " tokens";
@@ -237,6 +251,24 @@ namespace redsquirrel
 				++state.currentStep;
 				state.attemptsOnStep = 0;
 				state.attemptsAllowed = allowedPerStep;
+				if (hooks.afterAttempt)
+					hooks.afterAttempt(state, state.journal.back());
+				if (hooks.stepPassed)
+				{
+					const AgentStepGate gate = hooks.stepPassed(state, stepNumber);
+					if (gate == AgentStepGate::Stop)
+					{
+						state.status = AgentLoopStatus::Stopped;
+						return;
+					}
+					if (gate == AgentStepGate::Pause)
+					{
+						state.confirming = true;
+						state.escalation.clear();
+						state.status = AgentLoopStatus::WaitingForPerson;
+						return;
+					}
+				}
 				continue;
 			}
 			const std::string failed = "check failed" + (check.note.empty() ? std::string() : ": " + check.note);
@@ -244,6 +276,8 @@ namespace redsquirrel
 			if (retriesLeft && state.tokensUsed < state.budgetLimit)
 			{
 				state.journal.push_back({ stepNumber, state.attemptsOnStep, AgentStepState::Retried, tokens, failed });
+				if (hooks.afterAttempt)
+					hooks.afterAttempt(state, state.journal.back());
 				continue;
 			}
 			if (retriesLeft)
@@ -261,6 +295,12 @@ namespace redsquirrel
 	{
 		if (state.status != AgentLoopStatus::WaitingForPerson)
 			return;
+		if (state.confirming)
+		{
+			state.confirming = false;   // a finished step was only waiting to be confirmed: no extra try, no new budget
+			state.status = AgentLoopStatus::Idle;
+			return;
+		}
 		state.attemptsAllowed = (std::max)(state.attemptsAllowed, state.attemptsOnStep + 1);
 		if (state.tokensUsed >= state.budgetLimit)
 			state.budgetLimit = state.tokensUsed + (std::max)(settings.budget, 1);
@@ -272,8 +312,9 @@ namespace redsquirrel
 	{
 		if (state.status != AgentLoopStatus::WaitingForPerson)
 			return;
-		if (!state.journal.empty())
+		if (!state.journal.empty() && !state.confirming)
 			state.journal.back().note += (state.journal.back().note.empty() ? "" : "; ") + std::string("Stopped by you");
+		state.confirming = false;
 		state.escalation.clear();
 		state.status = AgentLoopStatus::Stopped;
 	}
