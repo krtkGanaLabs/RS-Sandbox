@@ -14,6 +14,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "RedSquirrelGearRecorder.h"
+#include "RedSquirrelGolden.h"
 
 namespace redsquirrel
 {
@@ -372,6 +373,47 @@ namespace redsquirrel
 				return false;
 			step.verb = "expect " + Lower(words[at]);
 			step.argument = words.size() > at + 1 ? words[at + 1] : std::string();
+			if (step.verb == "expect screenshot")
+			{
+				// expect screenshot "name" [tolerance=<percent>] [mask=x,y,w,h;...]
+				if (step.negated)
+				{
+					error = "there is no expect no screenshot";
+					return false;
+				}
+				if (step.argument.empty())
+				{
+					error = "\"expect screenshot\" needs a name";
+					return false;
+				}
+				for (std::size_t index = at + 2; index < words.size(); ++index)
+				{
+					const std::string word = words[index];
+					if (word.rfind("tolerance=", 0) == 0)
+					{
+						char* end = nullptr;
+						step.tolerance = std::strtod(word.c_str() + 10, &end);
+						if (word.size() == 10 || *end != 0 || step.tolerance < 0.0 || step.tolerance > 100.0)
+						{
+							error = "tolerance=<percent between 0 and 100>";
+							return false;
+						}
+					}
+					else if (word.rfind("mask=", 0) == 0)
+					{
+						std::vector<GoldenMask> parsed;
+						if (!ParseGoldenMasks(word.substr(5), parsed, error))
+							return false;
+						step.masks += (step.masks.empty() ? "" : ";") + word.substr(5);
+					}
+					else
+					{
+						error = "expect screenshot \"name\" [tolerance=<percent>] [mask=x,y,w,h;x,y,w,h]";
+						return false;
+					}
+				}
+				return true;
+			}
 			if (words.size() == at + 4 && Lower(words[at + 2]) == "in" && step.verb == "expect item")
 				step.window = words[at + 3];
 			else if (words.size() > at + 2)
@@ -379,9 +421,9 @@ namespace redsquirrel
 				error = "only expect item takes in \"window\" after what to look for";
 				return false;
 			}
-			if (step.verb != "expect text" && step.verb != "expect window" && step.verb != "expect item" && step.verb != "expect clipboard" && step.verb != "expect state")
+			if (step.verb != "expect text" && step.verb != "expect window" && step.verb != "expect screenshot" && step.verb != "expect item" && step.verb != "expect clipboard" && step.verb != "expect state")
 			{
-				error = "expect text|window|item|clipboard|state";
+				error = "expect text|window|item|clipboard|state|screenshot";
 				return false;
 			}
 			if (step.argument.empty() && step.verb != "expect clipboard")
@@ -772,6 +814,21 @@ namespace redsquirrel
 			Finish(true, "", now, name);
 			return (shotsFolder / name);
 		}
+		if (step.verb == "expect screenshot")
+		{
+			// Taken like `screenshot`; the comparison waits for the end of the run (CompareScreenshots), when the PNG is written.
+			std::string name = step.argument;
+			if (name.size() >= 4 && name.substr(name.size() - 4) == ".png")
+				name.erase(name.size() - 4);
+			GoldenCheck check;
+			check.outcome = outcomes.size();
+			check.name = name;
+			check.tolerance = step.tolerance;
+			check.masks = step.masks;
+			goldenChecks.push_back(check);
+			Finish(true, "taken, compared when the run ends", now, name + ".png");
+			return (shotsFolder / (name + ".png"));
+		}
 		if (step.verb == "place" || step.verb == "scene")
 		{
 			if (phase == 0)
@@ -864,6 +921,44 @@ namespace redsquirrel
 		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())) + (freezes.empty() ? 0 : 1));
 	}
 
+	void RedSquirrelUiScript::CompareScreenshots()
+	{
+		const std::filesystem::path folder = goldenFolder.empty() ? (scriptFile.parent_path() / "golden" / scriptFile.stem()) : goldenFolder;
+		for (const GoldenCheck& check : goldenChecks)
+		{
+			if (check.outcome >= outcomes.size())
+				continue;
+			Outcome& outcome = outcomes[check.outcome];
+			if (!outcome.passed)
+				continue;
+			GoldenOptions options;
+			if (check.tolerance >= 0.0)
+				options.tolerancePercent = check.tolerance;
+			std::string problem;
+			ParseGoldenMasks(check.masks, options.masks, problem);
+			const GoldenResult result = CompareGoldenFiles(shotsFolder / (check.name + ".png"), folder / (check.name + ".png"), options);
+			if (result.status == GoldenResult::Status::Match)
+			{
+				outcome.detail = result.detail;
+				continue;
+			}
+			outcome.passed = false;
+			ScreenshotChange change;
+			change.name = check.name;
+			change.percent = result.percent;
+			change.detail = result.detail;
+			change.status = (result.status == GoldenResult::Status::New) ? "new" : (result.status == GoldenResult::Status::Changed ? "changed" : "error");
+			change.files.push_back(check.name + ".png");
+			if (result.status == GoldenResult::Status::Changed)
+			{
+				change.files.push_back(check.name + ".golden.png");
+				change.files.push_back(check.name + ".diff.png");
+			}
+			outcome.detail = (change.status == "new" ? "NEW: " : (change.status == "error" ? "ERROR: " : "CHANGED: ")) + result.detail;
+			screenshotChanges.push_back(change);
+		}
+	}
+
 	std::filesystem::path RedSquirrelUiScript::WriteReport() const
 	{
 		std::error_code ignored;
@@ -906,6 +1001,23 @@ namespace redsquirrel
 				markdown << "| " << at << " | " << static_cast<int>(freeze.milliseconds + 0.5) << " | " << freeze.place << " | "
 						 << (freeze.waitName.empty() ? std::string("-") : freeze.waitName + " " + std::to_string(static_cast<int>(freeze.waitMilliseconds + 0.5)) + " ms")
 						 << " | " << freeze.line << " |\n";
+			}
+		}
+		report["screenshots_changed"] = nlohmann::json::array();
+		for (const ScreenshotChange& change : screenshotChanges)
+			report["screenshots_changed"].push_back({ { "name", change.name }, { "status", change.status }, { "percent", change.percent }, { "detail", change.detail }, { "files", change.files } });
+		if (!screenshotChanges.empty())
+		{
+			markdown << "\n## Screenshot changes\n\nA picture that differs from its golden, or has none yet, fails its step. Look at the diff (red = different) before accepting"
+					 << " with `python tools/golden/accept.py`; never accept blindly.\n\n| Picture | State | Different | Files |\n|---|---|---|---|\n";
+			for (const ScreenshotChange& change : screenshotChanges)
+			{
+				char percent[16];
+				std::snprintf(percent, sizeof(percent), "%.2f%%", change.percent);
+				markdown << "| " << change.name << " | " << change.status << " | " << (change.status == "changed" ? percent : "-") << " | ";
+				for (std::size_t index = 0; index < change.files.size(); ++index)
+					markdown << (index > 0 ? ", " : "") << "[" << change.files[index] << "](" << change.files[index] << ")";
+				markdown << " |\n";
 			}
 		}
 		std::ofstream(shotsFolder / "report.json") << report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";

@@ -203,6 +203,7 @@ int main(int argc, char** argv)
 			if (script.Done())
 			{
 				window.WaitForPictures();
+				script.CompareScreenshots();   // the golden pictures, now that every PNG is written
 				const std::filesystem::path report = script.WriteReport();
 				std::printf("RedSquirrel script: %d passed, %d failed, report in %s\n", script.Passed(), script.Failed(), report.string().c_str());
 				window.RequestClose();

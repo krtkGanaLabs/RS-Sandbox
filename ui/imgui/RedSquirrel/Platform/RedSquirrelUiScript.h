@@ -21,6 +21,9 @@ namespace redsquirrel
 	//   scroll down|up [steps]     hover "PR"     type "who calls main"     press Enter|Escape|Tab|Down|Up     wait 1.5
 	//   expect text "is called by"     expect no text "Error"     expect window "Settings"
 	//   expect item "Draft PR description"     expect no item "##path"     expect clipboard "#1145"
+	//   expect screenshot "home" [tolerance=0.5] [mask=x,y,w,h;x,y,w,h]
+	//        takes the frame like `screenshot` and, when the script is over, compares it with golden/<script>/<name>.png next to the
+	//        script file (see RedSquirrelGolden.h); a change or a missing golden fails the step and is listed in the report.
 	//   screenshot ask-answer     place ask|atlas|pr|memory|home|flows     scene <tour scene>     dump
 	//   (every script first waits, up to 90 s, for app_ready=yes; step 1 fails with the state when it never comes)
 	//   wait ready [index]   waits (up to 90 s) until the app has drawn, listed its repositories and has one open; with `index`
@@ -86,6 +89,19 @@ namespace redsquirrel
 		bool WantsText() const { return (!finished && current < steps.size() && (steps[current].verb == "expect text" || steps[current].verb == "dump")); }
 		int Passed() const;
 		int Failed() const;
+		// After the last picture is written (the app waits for its picture tasks): compares every `expect screenshot` with its golden
+		// picture and fails the steps that changed. Reads PNG files, so it belongs to the end of the run, not to a frame.
+		void CompareScreenshots();
+		void SetGoldenFolder(const std::filesystem::path& folder) { goldenFolder = folder; }
+		struct ScreenshotChange
+		{
+			std::string name;
+			std::string status;   // "changed", "new" or "error"
+			double percent = 0.0;
+			std::string detail;
+			std::vector<std::string> files;   // in the shots folder
+		};
+		const std::vector<ScreenshotChange>& ScreenshotChanges() const { return screenshotChanges; }
 		std::filesystem::path WriteReport() const;   // report.md and report.json in the shots folder
 
 		struct Step
@@ -98,6 +114,8 @@ namespace redsquirrel
 			bool negated = false; // expect no ...
 			double seconds = 0.0;
 			std::vector<std::string> extra;   // do / refuse: the name=value words
+			double tolerance = -1.0;          // expect screenshot: percent of pixels that may differ; below 0: the default
+			std::string masks;                // expect screenshot: x,y,w,h;x,y,w,h
 		};
 		struct Outcome
 		{
@@ -129,6 +147,16 @@ namespace redsquirrel
 		bool finished = false;
 		bool appReadyChecked = false;   // the implicit wait for app_ready before the first step is over
 		std::string pendingShot;
+		struct GoldenCheck
+		{
+			std::size_t outcome = 0;   // index into outcomes
+			std::string name;
+			double tolerance = -1.0;
+			std::string masks;
+		};
+		std::vector<GoldenCheck> goldenChecks;
+		std::vector<ScreenshotChange> screenshotChanges;
+		std::filesystem::path goldenFolder;   // empty: golden/<script name> next to the script file
 		std::vector<Freeze> freezes;
 		double firstFrame = -1.0;
 		std::size_t allowedStep = static_cast<std::size_t>(-1);   // the step after `allow freeze`
