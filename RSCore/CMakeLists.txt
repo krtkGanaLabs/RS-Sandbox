@@ -358,6 +358,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelGraphLayoutTests.cpp
         Tests/RedSquirrelSolutionTests.cpp
         Tests/RedSquirrelIndexPipelineTests.cpp
+        Tests/RedSquirrelSlowScopeTests.cpp
         Tests/RedSquirrelSyncTests.cpp
         Tests/RedSquirrelMailboxTests.cpp
         Tests/RedSquirrelIndexTests.cpp

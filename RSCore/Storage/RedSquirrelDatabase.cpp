@@ -128,7 +128,7 @@ namespace redsquirrel
 	bool Statement::Step()
 	{
 		const char* sqlText = sqlite3_sql(statement);
-		const SlowScope slow(sqlText != nullptr ? std::string_view(sqlText).substr(0, 40) : std::string_view("db.step"));
+		const SlowScope slow(sqlText != nullptr ? std::string_view(sqlText).substr(0, 40) : std::string_view("db.step"), SlowKind::Wait);
 		const int result = sqlite3_step(statement);
 		if (result == SQLITE_ROW)
 			return true;
@@ -233,7 +233,7 @@ namespace redsquirrel
 
 	void Connection::Execute(std::string_view sql)
 	{
-		const SlowScope slow(sql.substr(0, 40));
+		const SlowScope slow(sql.substr(0, 40), SlowKind::Wait);
 		const std::string script(sql);
 		char* error = nullptr;
 		if (sqlite3_exec(handle, script.c_str(), nullptr, nullptr, &error) != SQLITE_OK)
