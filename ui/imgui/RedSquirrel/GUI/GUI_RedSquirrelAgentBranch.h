@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelTheme.h"
 
@@ -27,7 +28,8 @@ namespace redsquirrel
 		std::string packetId;
 		std::filesystem::path repoRoot;
 	};
-	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits);
+	// packetOverride: the Task's own packet (a Fix this has its finding in it); null: the scripted packet of the title.
+	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits, const AgentPacket* packetOverride = nullptr);
 	// What the confirm card's buttons do for a job that the Jobs place drives, and whether the card is hidden because the job asks something else.
 	struct AgentBranchDriver
 	{
@@ -53,10 +55,20 @@ namespace redsquirrel
 	// Makes the branch and the worktree (checks first) and remembers the person's folder as it is now. Background lane.
 	AgentBranchToolsRoot AgentBranchToolsPrepare(const std::string& name);
 	// git.commit: stages exactly these paths of the worktree and commits them as the next card. Returns "" or why not; commitId gets the short sha.
-	std::string AgentBranchToolsCommit(const std::string& name, const std::string& subject, const std::string& body, const std::vector<std::string>& paths, std::string& commitId);
+	std::string AgentBranchToolsCommit(const std::string& name, const std::string& subject, const std::string& body, const std::vector<std::string>& paths, std::string& commitId,
+		const std::string& testsRun = std::string(), const std::string& testsResult = std::string());
 	void AgentBranchToolsStep(const std::string& name, int done);   // planned steps done, for "Step k of N"
 	void AgentBranchSelectJob(const std::string& name);   // the job view shows that job
 	int AgentBranchJobCommits(const std::string& name);   // -1 when there is no such job
+	// What a tools job's commits look like now (the cards, no git call): commits kept (not skipped) and whether any of them holds a test file.
+	struct AgentBranchJobDetail
+	{
+		bool found = false;
+		int commits = 0;
+		bool hasTestFile = false;
+	};
+	AgentBranchJobDetail AgentBranchDetailOf(const std::string& name);
+	bool AgentBranchAnyBranch();   // an agent/ branch exists for a job of this repository
 	// Records left Running or Waiting for you by a closed app are marked Stopped when loaded, unless the check says the job works in this process.
 	void AgentBranchSetLiveCheck(std::function<bool(const std::string&)> isLive);
 	void AgentBranchShowRefusal(const std::string& text);   // shown above the job view; empty clears it

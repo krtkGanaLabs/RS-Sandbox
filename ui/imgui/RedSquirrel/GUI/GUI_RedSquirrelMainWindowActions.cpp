@@ -15,6 +15,8 @@
 #include "RedSquirrelGuidelines.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelAnswerEval.h"
+#include "RedSquirrelReviewEval.h"
+#include "GUI_RedSquirrelReviewEval.h"
 #include "RedSquirrelFakeLlama.h"
 #include "RedSquirrelLocalModelManager.h"
 #include <charconv>
@@ -194,8 +196,8 @@ namespace redsquirrel
 		}
 		if (place == "tests")
 		{
-			static const char* const tabs[] = { "static", "integration", "reports", "nightly" };
-			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 3)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
+			static const char* const tabs[] = { "static", "integration", "reports", "nightly", "review_eval" };
+			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 4)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
 				{ "reports", testsPlace.ReportCount() }, { "tools_found", testsPlace.ToolsFound() }, { "analysis", testsPlace.AnalysisState() } };
 			static const char* const baselineFilters[] = { "all", "new", "fixed", "unchanged" };
 			tests["baseline"] = { { "exists", testsPlace.HasBaseline() }, { "filter", baselineFilters[(std::clamp)(testsPlace.BaselineFilter(), 0, 3)] } };
@@ -244,6 +246,7 @@ namespace redsquirrel
 		state.update(AgentBranchStateJson());   // the agent branch's job: agent_branch, agent_worktree_*, agent_review_*, agent_commits_waiting ...; its status and counts win
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
 		state.update(LocalModelManager::Shared().StateJson());   // model_status, model_restarts, model_network (always no), model_message
+		state.update(ReviewEvalService::Shared().StateJson());   // review_eval_*
 		state.update(AnswerEvalService::Shared().StateJson());   // eval_state, eval_questions, eval_hits, eval_madeup
 		state.update(chat.AnswerStateJson());                    // answer_state, answer_source
 		{
@@ -860,6 +863,57 @@ namespace redsquirrel
 		hub.Register({ "agent.stub_tools_review", "Scripted agent tools Review", "Send a scripted Review job that calls file.write once (refused: review jobs do not change files) and index.search (allowed). "
 			"name: the job's title.", { argument("name", "text", false) }, UiActionClass::Change, {},
 			[startTools](const Json& arguments) { return startTools(arguments, true); } });
+		// Phase 3 step 4: the PR review job and its evaluation (tests/ui/prreview.rsui). Plan: docs/plans/prreview.md.
+		hub.Register({ "review.mode", "Choose who explains the review", "rules: the review job has no model step and uses 0 tokens; local: the local model writes the reason and the order of "
+			"each finding (it never adds one). Sets the review_source setting.", { argument("source", "choice", true, { "rules", "local" }) }, UiActionClass::Change, {},
+			[done](const Json& arguments)
+			{
+				RedSquirrelCapabilities::SetSetting("review_source", Text(arguments, "source"));
+				return done("The review source is " + Text(arguments, "source"));
+			} });
+		hub.Register({ "review.start", "Review with agent", "Start a Review job for a branch (empty: the one the review page shows). It reads only; findings appear in the Jobs place.",
+			{ argument("branch", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				if (repository == nullptr)
+					return no("Open a repository first");
+				std::string target = Text(arguments, "branch");
+				if (target.empty())
+					target = reviewPanel.ShownBranch();
+				const JobsStartResult started = JobsStartReview(repository->name, target);
+				if (!started.problem.empty())
+					return no(started.problem);
+				if (!started.refusal.empty())
+					return no(started.refusal);
+				return done("A Review job started for " + target + "; it is in the Jobs place");
+			} });
+		hub.Register({ "review.stub_fix", "Scripted fix behind Fix this", "Fix this on a finding starts a Task job with a scripted executor (no model): step 1 changes one source file under the agent "
+			"worktree, step 2 adds one test file and makes ONE commit \"fix(demo): <rule>\" with a passing test run \"StubTests: 1 passed\". In this build the executor is always the scripted one.",
+			{}, UiActionClass::Change, {}, [done](const Json&) { return done("Fix this uses the scripted executor"); } });
+		hub.Register({ "review.eval_seed", "Save an earlier review run", "Test hook: saves earlier review runs as the last run, deterministic: today's scores with one finding found fewer.",
+			{ argument("runs", "text", false) }, UiActionClass::Change, {},
+			[done, no](const Json& arguments)
+			{
+				int runs = 1;
+				const std::string text = Text(arguments, "runs");
+				if (!text.empty() && (std::from_chars(text.data(), text.data() + text.size(), runs).ec != std::errc() || runs < 1 || runs > 5))
+					return no("runs is a number from 1 to 5");
+				ReviewEvalService::Shared().SeedLastRun(runs, 1);
+				return done("Saved " + std::to_string(runs) + " earlier review run" + (runs == 1 ? "" : "s"));
+			} });
+		hub.Register({ "review.eval", "Run the review evaluation", "Scores the known review cases (tests/eval/reviews.json) with the Review job on the Background lane and shows them in Tests > Review eval. "
+			"source: rules or local (default: the review source setting).", { argument("source", "choice", false, { "rules", "local" }) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string source = Text(arguments, "source").empty() ? ReviewSourceSetting() : Text(arguments, "source");
+				const std::string problem = ReviewEvalStart(AgentBranchRepository(), source);
+				if (!problem.empty())
+					return no(problem);
+				ShowPlace(6);
+				testsPlace.SetTab(4);
+				return done("The review evaluation started (" + source + ")");
+			} });
 		hub.Register({ "agent.stub_speed", "Scripted agent speed", "How long each scripted step of the next agent jobs takes: slow (about 1.5 s, so Running can be seen) or fast (about 0.1 s).",
 			{ argument("mode", "choice", true, { "slow", "fast" }) }, UiActionClass::Change, {},
 			[done](const Json& arguments)
@@ -875,8 +929,8 @@ namespace redsquirrel
 				JobsRestartSoft();
 				return done("The app's state is read again");
 			} });
-		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports or Nightly in the Tests place (pr: Git › PR & commit, where it moved).",
-			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "pr" }) }, UiActionClass::Navigate, {},
+		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports, Nightly or Review eval in the Tests place (pr: Git › PR & commit, where it moved).",
+			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "review_eval", "pr" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				const std::string tab = Text(arguments, "tab");
@@ -887,7 +941,7 @@ namespace redsquirrel
 					return done("PR & commit is in the Git place");
 				}
 				ShowPlace(6);
-				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "nightly" ? 3 : 0);
+				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "nightly" ? 3 : tab == "review_eval" ? 4 : 0);
 				return done("Tests shows " + tab);
 			} });
 		// Git › PR & commit. The tests.pr.* ids are the same actions under their old names, so scripts and callers keep working.

@@ -640,6 +640,749 @@
 			}
 		},
 		{
+			"title": "NodeStatus",
+			"description": "Reads the branch and the changed files of the repository (git status) and whether it is clean.",
+			"x-path": "Git/Status",
+			"x-summary": "Reads the git status",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeStatus"
+				},
+				"branchTo": {
+					"description": "Branch to: Value that gets the branch name",
+					"x-kind": "text",
+					"default": "git_branch"
+				},
+				"filesTo": {
+					"description": "Changed files to: Value that gets the changed files, one per line",
+					"x-kind": "text",
+					"default": "git_changed"
+				},
+				"cleanTo": {
+					"description": "Clean to: Value that gets true when nothing is changed",
+					"x-kind": "text",
+					"default": "git_clean"
+				}
+			}
+		},
+		{
+			"title": "NodeChangedFiles",
+			"description": "Lists the files added, copied, modified or renamed since the base (git diff --name-only base...HEAD), one per line.",
+			"x-path": "Git/ChangedFiles",
+			"x-summary": "Lists the files changed since a base",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeChangedFiles"
+				},
+				"base": {
+					"description": "Base: The branch or commit to compare with (base...HEAD)",
+					"x-kind": "text",
+					"default": "origin/master"
+				},
+				"into": {
+					"description": "Files to: Value that gets the files, one per line",
+					"x-kind": "text",
+					"default": "changed_files"
+				}
+			}
+		},
+		{
+			"title": "NodeDiff",
+			"description": "Reads the diff of the listed files (all when none): against the base when one is set, else the working tree against HEAD.",
+			"x-path": "Git/Diff",
+			"x-summary": "Reads the diff of files",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeDiff"
+				},
+				"from": {
+					"description": "Files from: Value holding the files to diff, one per line; missing or empty: all",
+					"x-kind": "text",
+					"default": "changed_files"
+				},
+				"base": {
+					"description": "Base: Empty: working tree against HEAD. Else: base...HEAD",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Diff to: Value that gets the diff",
+					"x-kind": "text",
+					"default": "diff"
+				}
+			}
+		},
+		{
+			"title": "NodeLog",
+			"description": "Lists the latest commits as 'hash subject', one per line; a range like origin/master..HEAD may limit them.",
+			"x-path": "Git/Log",
+			"x-summary": "Lists the latest commits",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeLog"
+				},
+				"count": {
+					"description": "Count: How many commits at most",
+					"x-kind": "number",
+					"default": "20"
+				},
+				"range": {
+					"description": "Range: Optional, e.g. origin/master..HEAD",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Log to: Value that gets one 'hash subject' line per commit",
+					"x-kind": "text",
+					"default": "git_log"
+				}
+			}
+		},
+		{
+			"title": "NodeRead",
+			"description": "Reads a text file inside the repository (at most 1 MB). The path comes from a value, else from the Path setting.",
+			"x-path": "Files/Read",
+			"x-summary": "Reads a file",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeRead"
+				},
+				"from": {
+					"description": "Path from: Value holding the path; empty or missing: the Path setting",
+					"x-kind": "text",
+					"default": ""
+				},
+				"path": {
+					"description": "Path: A path in the repository; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Text to: Value that gets the file's text",
+					"x-kind": "text",
+					"default": "file_text"
+				}
+			}
+		},
+		{
+			"title": "NodeGlob",
+			"description": "Lists the files of the repository that match a pattern like src/**/*.cpp, sorted, at most 2000.",
+			"x-path": "Files/Glob",
+			"x-summary": "Lists files by a pattern",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeGlob"
+				},
+				"pattern": {
+					"description": "Pattern: * and ? inside a name, ** for any folders; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": "src/**/*.cpp"
+				},
+				"into": {
+					"description": "Files to: Value that gets the files, one per line",
+					"x-kind": "text",
+					"default": "files"
+				}
+			}
+		},
+		{
+			"title": "NodeWrite",
+			"description": "Writes a text to a file inside the repository, replacing it. Changes files, so an Approval must come before it.",
+			"x-path": "Files/Write",
+			"x-summary": "Writes a file",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeWrite"
+				},
+				"pathFrom": {
+					"description": "Path from: Value holding the path; empty or missing: the Path setting",
+					"x-kind": "text",
+					"default": ""
+				},
+				"path": {
+					"description": "Path: A path in the repository; {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				},
+				"from": {
+					"description": "Text from: Value holding the text to write",
+					"x-kind": "text",
+					"default": "file_text"
+				}
+			}
+		},
+		{
+			"title": "NodeTemplate",
+			"description": "Fills a text: every {{name}} is replaced by that value. The result is written to a value.",
+			"x-path": "Data/Template",
+			"x-summary": "Fills a template with values",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeTemplate"
+				},
+				"template": {
+					"description": "Template: {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": ""
+				},
+				"into": {
+					"description": "Text to: Value that gets the filled text",
+					"x-kind": "text",
+					"default": "text"
+				}
+			}
+		},
+		{
+			"title": "NodeJsonPick",
+			"description": "Picks one value out of a JSON text by a path like a.b[0].c. Texts come out as they are, anything else as JSON.",
+			"x-path": "Data/JsonPick",
+			"x-summary": "Picks a value out of JSON",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeJsonPick"
+				},
+				"from": {
+					"description": "Json from: Value holding the JSON text",
+					"x-kind": "text",
+					"default": "json"
+				},
+				"path": {
+					"description": "Path: Like a.b[0].c; empty: the whole JSON",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Value to: Value that gets the picked value",
+					"x-kind": "text",
+					"default": "value"
+				}
+			}
+		},
+		{
+			"title": "NodeListMap",
+			"description": "Makes a new list from a list: the template is filled once per item, with {{item}} replaced by it.",
+			"x-path": "Data/ListMap",
+			"x-summary": "Applies a template to every item",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeListMap"
+				},
+				"from": {
+					"description": "List from: Value holding the list, one item per line",
+					"x-kind": "text",
+					"default": "files"
+				},
+				"template": {
+					"description": "Template: Applied to every item; {{item}} is the item, other {{name}} are values",
+					"x-kind": "text",
+					"default": "{{item}}"
+				},
+				"into": {
+					"description": "List to: Value that gets the new list",
+					"x-kind": "text",
+					"default": "list"
+				}
+			}
+		},
+		{
+			"title": "NodeListFilter",
+			"description": "Keeps the items of a list that contain a text or match a regular expression; Not keeps the others.",
+			"x-path": "Data/ListFilter",
+			"x-summary": "Keeps the matching items of a list",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeListFilter"
+				},
+				"from": {
+					"description": "List from: Value holding the list, one item per line",
+					"x-kind": "text",
+					"default": "files"
+				},
+				"mode": {
+					"description": "Matches by: A text the item contains, or a regular expression it matches somewhere",
+					"x-kind": "choice",
+					"default": "contains",
+					"enum": [
+						"contains",
+						"regex"
+					]
+				},
+				"pattern": {
+					"description": "Pattern: {{name}} is replaced by that value",
+					"x-kind": "text",
+					"default": ""
+				},
+				"not": {
+					"description": "Not: Keep the items that do not match",
+					"x-kind": "toggle (true or false)",
+					"default": "false"
+				},
+				"into": {
+					"description": "List to: Value that gets the kept items",
+					"x-kind": "text",
+					"default": "list"
+				}
+			}
+		},
+		{
+			"title": "NodeListJoin",
+			"description": "Joins the items of a list into one text with a separator (\\n and \\t are understood).",
+			"x-path": "Data/ListJoin",
+			"x-summary": "Joins a list into a text",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeListJoin"
+				},
+				"from": {
+					"description": "List from: Value holding the list, one item per line",
+					"x-kind": "text",
+					"default": "list"
+				},
+				"separator": {
+					"description": "Separator: Put between the items; \\n and \\t are understood",
+					"x-kind": "text",
+					"default": ", "
+				},
+				"into": {
+					"description": "Text to: Value that gets the joined text",
+					"x-kind": "text",
+					"default": "text"
+				}
+			}
+		},
+		{
+			"title": "NodeFind",
+			"description": "Searches the code index for functions and classes by name or words and writes one line per hit: kind, name, path:line.",
+			"x-path": "Code/Find",
+			"x-summary": "Finds symbols in the code index",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeFind"
+				},
+				"query": {
+					"description": "Query: Names or words, e.g. 'Axis Home'; a wired text wins",
+					"x-kind": "text",
+					"default": ""
+				},
+				"limit": {
+					"description": "At most: Up to 50 hits",
+					"x-kind": "number",
+					"default": "15"
+				},
+				"from": {
+					"description": "Reads: The value holding the query (a wire sets it)",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Writes: The value that gets one line per hit: kind name path:line",
+					"x-kind": "text",
+					"default": "codeFound"
+				}
+			}
+		},
+		{
+			"title": "NodeCallers",
+			"description": "Lists the functions that call a function, from the call graph, one per line.",
+			"x-path": "Code/Callers",
+			"x-summary": "Lists who calls a function",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeCallers"
+				},
+				"symbol": {
+					"description": "Function: Qualified or short name, e.g. Axis::Home; a wired text wins",
+					"x-kind": "text",
+					"default": ""
+				},
+				"from": {
+					"description": "Reads: The value holding the symbol (a wire sets it)",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Writes: The value that gets one caller per line",
+					"x-kind": "text",
+					"default": "codeCallers"
+				}
+			}
+		},
+		{
+			"title": "NodeCallees",
+			"description": "Lists the functions a function calls, from the call graph, one per line.",
+			"x-path": "Code/Callees",
+			"x-summary": "Lists what a function calls",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeCallees"
+				},
+				"symbol": {
+					"description": "Function: Qualified or short name, e.g. Axis::Home; a wired text wins",
+					"x-kind": "text",
+					"default": ""
+				},
+				"from": {
+					"description": "Reads: The value holding the symbol (a wire sets it)",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Writes: The value that gets one callee per line",
+					"x-kind": "text",
+					"default": "codeCallees"
+				}
+			}
+		},
+		{
+			"title": "NodeExplain",
+			"description": "Explains a function or class (what it calls) or a file (what depends on it) from the index as short text. No model.",
+			"x-path": "Code/Explain",
+			"x-summary": "Explains a symbol or file from the index",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeExplain"
+				},
+				"target": {
+					"description": "Symbol or file: A function, a class or a repository path; a wired text wins",
+					"x-kind": "text",
+					"default": ""
+				},
+				"kind": {
+					"description": "Is a: auto takes a path-like target as a file",
+					"x-kind": "choice",
+					"default": "auto",
+					"enum": [
+						"auto",
+						"symbol",
+						"file"
+					]
+				},
+				"from": {
+					"description": "Reads: The value holding the target (a wire sets it)",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Writes: The value that gets the explanation",
+					"x-kind": "text",
+					"default": "codeExplanation"
+				}
+			}
+		},
+		{
+			"title": "NodeStaticChecks",
+			"description": "Runs the static checks (no model, no build) on the given files, or the whole repository when none are given. Group team runs the essentials and the team's checks, style adds the style checks, other adds everything. Writes the findings as JSON and their count.",
+			"x-path": "Code/StaticChecks",
+			"x-summary": "Runs the static checks",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeStaticChecks"
+				},
+				"group": {
+					"description": "Group: team: essentials and the team's checks. style: adds style checks. other: everything",
+					"x-kind": "choice",
+					"default": "team",
+					"enum": [
+						"team",
+						"style",
+						"other"
+					]
+				},
+				"from": {
+					"description": "Files from: The value holding the files, one path per line; empty: the whole repository",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Findings to: The value that gets the findings as JSON",
+					"x-kind": "text",
+					"default": "staticFindings"
+				},
+				"countTo": {
+					"description": "Count to: The value that gets the number of findings",
+					"x-kind": "text",
+					"default": "staticCount"
+				}
+			}
+		},
+		{
+			"title": "NodeAnalysers",
+			"description": "Runs the external analysers found on this PC (MSVC Code Analysis, clang-tidy, cppcheck) on the given files and writes the findings as JSON and their count. Without a tool it finishes with count 0 and says so. The run waits for the tools.",
+			"x-path": "Code/Analysers",
+			"x-summary": "Runs the external code analysers",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAnalysers"
+				},
+				"tools": {
+					"description": "Tools: Which analysers to use: msvc, clang-tidy, cppcheck",
+					"x-kind": "text",
+					"default": "msvc,clang-tidy"
+				},
+				"level": {
+					"description": "Level: How much each tool checks",
+					"x-kind": "choice",
+					"default": "recommended",
+					"enum": [
+						"bugs",
+						"recommended",
+						"full"
+					]
+				},
+				"from": {
+					"description": "Files from: The value holding the files, one path per line; empty: the whole repository",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Findings to: The value that gets the findings as JSON",
+					"x-kind": "text",
+					"default": "analysisFindings"
+				},
+				"countTo": {
+					"description": "Count to: The value that gets the number of findings",
+					"x-kind": "text",
+					"default": "analysisCount"
+				}
+			}
+		},
+		{
+			"title": "NodeBuildPacket",
+			"description": "Builds the packet of a branch or pull request in one text: the story, the diff, the changed code with callers and callees, the checks and the team guidelines. No model.",
+			"x-path": "PR/BuildPacket",
+			"x-summary": "Builds the PR context packet",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeBuildPacket"
+				},
+				"size": {
+					"description": "Size: small: changed code, signatures, types. full: adds call sites, callee bodies, tests, commits",
+					"x-kind": "choice",
+					"default": "small",
+					"enum": [
+						"small",
+						"full"
+					]
+				},
+				"branch": {
+					"description": "Branch: The branch of the packet; empty: the checked-out one. Its base comes from the pull request or the git status",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Writes: The value that gets the packet",
+					"x-kind": "text",
+					"default": "prPacket"
+				}
+			}
+		},
+		{
+			"title": "NodeCopyToAgent",
+			"description": "Hands a text (a PR packet) to a coding agent: it is written to .redsquirrel/agent-packet.md in the repository, the only file this step changes, and the path is the output. The app can copy it from there.",
+			"x-path": "PR/CopyToAgent",
+			"x-summary": "Saves a packet for a coding agent",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeCopyToAgent"
+				},
+				"from": {
+					"description": "Reads: The value holding the text to hand over (a wire sets it)",
+					"x-kind": "text",
+					"default": "prPacket"
+				},
+				"target": {
+					"description": "Target: Both write .redsquirrel/agent-packet.md; the app copies it to the clipboard from there",
+					"x-kind": "choice",
+					"default": "file",
+					"enum": [
+						"clipboard",
+						"file"
+					]
+				},
+				"into": {
+					"description": "Path to: The value that gets the file's path",
+					"x-kind": "text",
+					"default": "agentPacketPath"
+				}
+			}
+		},
+		{
+			"title": "NodeNightlyStep",
+			"description": "One step of the Nightly check: build, suites (unit tests, click-through tests, TestBench suites), static analysis, scale or report. The steps of one flow run share one check, the same as Run now in Tests > Nightly. A step that fails does not stop the flow: the Morning report still runs, also after Cancel. Everything stays on this PC.",
+			"x-path": "Test/NightlyStep",
+			"x-summary": "Runs one step of the Nightly check",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"Done",
+				"Failed"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeNightlyStep"
+				},
+				"step": {
+					"description": "Step: Which step of the Nightly check this node runs",
+					"x-kind": "choice",
+					"default": "build",
+					"enum": [
+						"build",
+						"suites",
+						"static",
+						"scale",
+						"report"
+					]
+				},
+				"output": {
+					"description": "Writes: The report step writes the Morning report (Markdown) to this value",
+					"x-kind": "text",
+					"default": "nightly"
+				}
+			}
+		},
+		{
 			"title": "NodeAgent",
 			"description": "A model with instructions and tools. It reads the listed values, uses its tools until it can answer, and writes the answer to the output value.",
 			"x-path": "Agent/Agent",
@@ -1002,6 +1745,95 @@
 			}
 		},
 		{
+			"title": "NodeAgentLoop",
+			"description": "Works on a task in small steps: it plans them, does each one with a model, checks the result and tries a failed step again up to the retry limit. When the retries or the token budget run out the run waits and asks a person to continue with one more try or to stop. The model slot stub plans and checks without any model and never uses the network. Writes the result, the journal (one line per try) and the status. Follows Done, or Stopped when the person stopped it.",
+			"x-path": "AI/AgentLoop",
+			"x-summary": "Works on a task in checked steps with retries",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"Done",
+				"Stopped"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeAgentLoop"
+				},
+				"plan": {
+					"description": "Plan step: Plan the task in steps first; off: the task is the only step",
+					"x-kind": "toggle (true or false)",
+					"default": "true"
+				},
+				"maxSteps": {
+					"description": "Max steps: The plan is cut to this many steps",
+					"x-kind": "number",
+					"default": "6"
+				},
+				"maxRetries": {
+					"description": "Max retries per step: More tries of one step after a failed check",
+					"x-kind": "number",
+					"default": "2"
+				},
+				"budget": {
+					"description": "Budget: Tokens for the whole run, the plan and every try",
+					"x-kind": "number",
+					"default": "20000"
+				},
+				"model": {
+					"description": "Model slot: stub: no model, deterministic, offline. local: the model on this PC (Settings > Local model); when it is off the rule-based stub answers and the status says so. The other slots need a connected model",
+					"x-kind": "choice",
+					"default": "stub",
+					"enum": [
+						"stub",
+						"local",
+						"small",
+						"standard",
+						"strong"
+					]
+				},
+				"escalate": {
+					"description": "Escalate to: Who is asked when retries or budget run out",
+					"x-kind": "choice",
+					"default": "person",
+					"enum": [
+						"person"
+					]
+				},
+				"task": {
+					"description": "Task: Used when the Task input has no value; {{name}} is replaced by that value",
+					"x-kind": "multiline text",
+					"default": ""
+				},
+				"taskFrom": {
+					"description": "Task from: The value holding the task",
+					"x-kind": "text",
+					"default": "question"
+				},
+				"contextFrom": {
+					"description": "Context from: The value holding the context (optional)",
+					"x-kind": "text",
+					"default": "context"
+				},
+				"resultTo": {
+					"description": "Result to: The value that gets the result",
+					"x-kind": "text",
+					"default": "answer"
+				},
+				"journalTo": {
+					"description": "Journal to: The value that gets the journal, one line per try",
+					"x-kind": "text",
+					"default": "agentJournal"
+				},
+				"statusTo": {
+					"description": "Status to: The value that gets Done, Waiting for you or Stopped",
+					"x-kind": "text",
+					"default": "agentStatus"
+				}
+			}
+		},
+		{
 			"title": "NodeAsk",
 			"description": "Pauses the run and asks a person a question; the run carries on when the person types an answer, which is written to the output value. A person only: an AI caller cannot answer it. Skipping follows Skipped.",
 			"x-path": "Human/Ask",
@@ -1214,308 +2046,6 @@
 					"description": "Writes: The prompt; <name>.tokens, .cut and .missing get the rest",
 					"x-kind": "text",
 					"default": "prompt"
-				}
-			}
-		},
-		{
-			"title": "NodeRunSuite",
-			"description": "Runs an approved test suite through the test bench and writes its status (passed, failed, aborted), report and folder to values. A suite a person has not approved, or that changed since, is refused. Follows Passed or Failed.",
-			"x-path": "Test/RunSuite",
-			"x-summary": "Runs an approved test suite",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Passed",
-				"Failed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeRunSuite"
-				},
-				"suite": {
-					"description": "Suite: The suite's name as the Tests panel lists it; {{name}} is replaced by that value",
-					"x-kind": "text",
-					"default": ""
-				},
-				"tag": {
-					"description": "Only tests tagged: Optional",
-					"x-kind": "text",
-					"default": ""
-				},
-				"output": {
-					"description": "Writes: Gets the status; <name>.report, .folder and .reason get the report, the run folder and why it was refused or stopped",
-					"x-kind": "text",
-					"default": "testRun"
-				}
-			}
-		},
-		{
-			"title": "NodeAssert",
-			"description": "Checks a value against an expected one (equal, less, greater, contains, matches, ...; numbers within a tolerance) and says so in the run log. Follows Passed or Failed.",
-			"x-path": "Test/Assert",
-			"x-summary": "Asserts a value against an expected one",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Passed",
-				"Failed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeAssert"
-				},
-				"value": {
-					"description": "Value: The value to check",
-					"x-kind": "text",
-					"default": "result"
-				},
-				"op": {
-					"description": "Is: Numbers compare as numbers when both sides are numbers",
-					"x-kind": "choice",
-					"default": "==",
-					"enum": [
-						"==",
-						"!=",
-						"<",
-						"<=",
-						">",
-						">=",
-						"contains",
-						"!contains",
-						"startswith",
-						"endswith",
-						"matches",
-						"exists",
-						"empty"
-					]
-				},
-				"expected": {
-					"description": "Expected: {{name}} is replaced by that value",
-					"x-kind": "text",
-					"default": ""
-				},
-				"tolerance": {
-					"description": "Tolerance: For numbers: how far apart still counts as equal",
-					"x-kind": "text",
-					"default": "0"
-				},
-				"message": {
-					"description": "Message: Optional: what the check is about, for the log",
-					"x-kind": "text",
-					"default": ""
-				},
-				"writes": {
-					"description": "Writes: Optional: a value that gets passed or failed",
-					"x-kind": "text",
-					"default": ""
-				}
-			}
-		},
-		{
-			"title": "NodeReadback",
-			"description": "Sends one read-only line to APACE's hook (e.g. get \"Axis X/Position\") and writes its reply to a value. Lines that are not reads are refused. Follows Done, or Failed when the hook did not answer.",
-			"x-path": "Test/Readback",
-			"x-summary": "Reads a value from the machine's software",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Done",
-				"Failed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeReadback"
-				},
-				"sim": {
-					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
-					"x-kind": "list (one item per line)",
-					"default": ""
-				},
-				"line": {
-					"description": "Read line: A read-only hook line; {{name}} is replaced by that value",
-					"x-kind": "text",
-					"default": "get \"Axis X/Position\""
-				},
-				"output": {
-					"description": "Writes: The reply (without the leading ok); <name>.class gets RS Guard's class",
-					"x-kind": "text",
-					"default": "reading"
-				}
-			}
-		},
-		{
-			"title": "NodeAppStart",
-			"description": "Starts a program that the bench settings (bench.json) name, e.g. apace, and waits until it is ready. A person's approval earlier in the run is needed. Follows Done or Failed.",
-			"x-path": "APACE/AppStart",
-			"x-summary": "Starts a bench program",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Done",
-				"Failed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeAppStart"
-				},
-				"sim": {
-					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
-					"x-kind": "list (one item per line)",
-					"default": ""
-				},
-				"program": {
-					"description": "Program: A program bench.json names (never a path)",
-					"x-kind": "text",
-					"default": "apace"
-				},
-				"output": {
-					"description": "Writes: Gets the status; <name>.detail says what happened",
-					"x-kind": "text",
-					"default": "appStart"
-				}
-			}
-		},
-		{
-			"title": "NodeAppStop",
-			"description": "Closes a program this run started with AppStart (asks it to close, then ends it). A program the run did not start is left alone. Follows Done or Failed.",
-			"x-path": "APACE/AppStop",
-			"x-summary": "Stops a bench program this run started",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Done",
-				"Failed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeAppStop"
-				},
-				"program": {
-					"description": "Program: A program this run started",
-					"x-kind": "text",
-					"default": "apace"
-				},
-				"output": {
-					"description": "Writes: Gets the status; <name>.detail says what happened",
-					"x-kind": "text",
-					"default": "appStop"
-				}
-			}
-		},
-		{
-			"title": "NodeProcess",
-			"description": "Runs an existing APACE process from its start to its end, as a test suite's apace_process step does (simulation or the declared test bench only), and writes the outcome, log and trace to values. A person's approval earlier in the run is needed. Follows Done, or Failed on an error or a time-out.",
-			"x-path": "APACE/Process",
-			"x-summary": "Runs an existing APACE process to its end",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Done",
-				"Failed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeProcess"
-				},
-				"sim": {
-					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
-					"x-kind": "list (one item per line)",
-					"default": ""
-				},
-				"process": {
-					"description": "Process: The name of an existing APACE process; {{name}} is replaced by that value",
-					"x-kind": "text",
-					"default": ""
-				},
-				"seconds": {
-					"description": "Seconds at most: Then it is paused and reset, and this step fails",
-					"x-kind": "number",
-					"default": "600"
-				},
-				"output": {
-					"description": "Writes: Gets the status; <name>.detail, .output (steps and log) and .artifact (the trace or log file)",
-					"x-kind": "text",
-					"default": "processResult"
-				}
-			}
-		},
-		{
-			"title": "NodeHookLine",
-			"description": "Sends one line to APACE's hook after RS Guard classified it. Reads and stops go through; a line that moves, edits a process or changes the configuration needs a person's approval earlier in the run, and runs only as written (no {{name}}). Refused for an AI caller. Follows Done or Failed.",
-			"x-path": "APACE/HookLine",
-			"x-summary": "Sends one line to the machine's software",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Done",
-				"Failed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeHookLine"
-				},
-				"sim": {
-					"description": "Simulated values: In a simulation (the Tests editor's Sim): key=value lines this step hands on instead of talking to the machine",
-					"x-kind": "list (one item per line)",
-					"default": ""
-				},
-				"line": {
-					"description": "Line: One hook line. A {{name}} is replaced by that value, but then it never counts as written as is",
-					"x-kind": "text",
-					"default": "get \"Axis X/Position\""
-				},
-				"output": {
-					"description": "Writes: Gets the reply; <name>.class gets RS Guard's class",
-					"x-kind": "text",
-					"default": "hookReply"
-				}
-			}
-		},
-		{
-			"title": "NodeProbe",
-			"description": "Asks the bench's own probe where APACE runs now: the simulation, or the declared test bench. Writes the answer to a value. Follows Confirmed when it is what was expected, otherwise Not confirmed.",
-			"x-path": "APACE/Probe",
-			"x-summary": "Checks that APACE runs in simulation or on the bench",
-			"x-forUser": true,
-			"x-inputs": [
-				"in"
-			],
-			"x-outputs": [
-				"Confirmed",
-				"Not confirmed"
-			],
-			"properties": {
-				"nodeType": {
-					"const": "NodeProbe"
-				},
-				"expect": {
-					"description": "Expected: Where APACE should run; any only reports it",
-					"x-kind": "choice",
-					"default": "any",
-					"enum": [
-						"any",
-						"simulation",
-						"testbench"
-					]
-				},
-				"output": {
-					"description": "Writes: Gets simulation or testbench when confirmed, otherwise why not",
-					"x-kind": "text",
-					"default": "environment"
 				}
 			}
 		}

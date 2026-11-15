@@ -287,7 +287,7 @@ namespace redsquirrel
 			}, BackgroundLane());
 	}
 
-	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits)
+	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits, const AgentPacket* packetOverride)
 	{
 		Store& store = Shared();
 		AgentBranchTask made;
@@ -306,7 +306,7 @@ namespace redsquirrel
 			made.error = "Open a repository first";
 			return made;
 		}
-		const AgentPacket packet = AgentMakeTaskPacket(repositoryName, branch, title, "Scripted task: " + std::to_string(commits) + " small commits.", commits);
+		const AgentPacket packet = (packetOverride != nullptr ? *packetOverride : AgentMakeTaskPacket(repositoryName, branch, title, "Scripted task: " + std::to_string(commits) + " small commits.", commits));
 		auto slot = std::make_shared<JobSlot>();
 		slot->record.slug = AgentSlug(title);
 		slot->record.id = AgentNewId(packet.contentId + branch + title);
@@ -435,7 +435,8 @@ namespace redsquirrel
 		return root;
 	}
 
-	std::string AgentBranchToolsCommit(const std::string& name, const std::string& subject, const std::string& body, const std::vector<std::string>& paths, std::string& commitId)
+	std::string AgentBranchToolsCommit(const std::string& name, const std::string& subject, const std::string& body, const std::vector<std::string>& paths, std::string& commitId,
+		const std::string& testsRun, const std::string& testsResult)
 	{
 		const std::shared_ptr<JobSlot> slot = SlotNamed(name);
 		if (!slot)
@@ -451,6 +452,8 @@ namespace redsquirrel
 		spec.subject = subject;
 		spec.body = body;
 		spec.why = "Written by the job's tools";
+		spec.testsRun = testsRun;
+		spec.testsResult = (testsRun.empty() ? std::string("not run") : (testsResult.empty() ? std::string("passed") : testsResult));
 		const AgentOutcome made = AgentCommitWritten(work, spec, paths);
 		OpResult result;
 		result.error = !made.ok;
@@ -502,6 +505,40 @@ namespace redsquirrel
 			return static_cast<int>(slot->record.commits.size());
 		}
 		return -1;
+	}
+
+	AgentBranchJobDetail AgentBranchDetailOf(const std::string& name)
+	{
+		AgentBranchJobDetail detail;
+		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))
+		{
+			std::lock_guard<std::mutex> guard(Shared().lock);
+			detail.found = true;
+			for (const AgentCommitRecord& commit : slot->record.commits)
+			{
+				if (commit.review == AgentReview::Skipped)
+					continue;
+				++detail.commits;
+				for (const std::string& file : commit.files)
+				{
+					std::string lower = file;
+					std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+					if (lower.find("test") != std::string::npos)
+						detail.hasTestFile = true;
+				}
+			}
+		}
+		return detail;
+	}
+
+	bool AgentBranchAnyBranch()
+	{
+		Store& store = Shared();
+		std::lock_guard<std::mutex> guard(store.lock);
+		for (const std::shared_ptr<JobSlot>& slot : store.jobs)
+			if (!slot->record.worktree.empty() && !slot->record.worktreeRemoved)
+				return true;
+		return false;
 	}
 
 	void AgentBranchSetLiveCheck(std::function<bool(const std::string&)> isLive)

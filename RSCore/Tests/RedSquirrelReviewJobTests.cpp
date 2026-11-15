@@ -86,6 +86,7 @@ TEST_F(ReviewJobFixture, TheReviewJobOnlyReadsAndLeavesTheFolderAsItWas)
 		EXPECT_EQ(entry.outcome, "allowed") << entry.tool;
 	}
 	EXPECT_GT(toolRows, 0);
+	EXPECT_EQ(toolsUsed, (std::set<std::string>{ "file.read", "git.diff", "pr.checks", "static.run", "symbol.callers", "tests.targeted" }));   // what the walk expects
 	for (const char* expected : { "git.diff", "symbol.callers", "pr.checks", "static.run", "tests.targeted" })
 		EXPECT_EQ(toolsUsed.count(expected), 1u) << expected;
 	for (const char* change : { "file.write", "file.patch", "git.commit", "git.push", "tests.run", "build", "ado.comment" })

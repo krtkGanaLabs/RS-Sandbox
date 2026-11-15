@@ -36,6 +36,11 @@ namespace redsquirrel
 	// Phase 3 step 3, do "agent.stub_tools" / "agent.stub_tools_review": a scripted job whose planned steps make tool calls through the one registry and its sandbox
 	// (RedSquirrelAgentTools.h): a Task in its own worktree, or a Review with read tools only. Deterministic, no model, nothing sent anywhere.
 	JobsStartResult JobsStartStubTools(const std::string& repositoryName, const std::string& branch, const std::string& name, bool review);
+	// Phase 3 step 4, the PR review job (RedSquirrelReviewJob.h): the Review job of a branch on the Background lane, read tools only, with the findings
+	// card. The model slot is the review_source setting (rules: no model, 0 tokens). Nothing is changed, pushed or sent; "Fix this" on a finding starts
+	// a Task job (scripted, step by step) with the finding in its packet.
+	JobsStartResult JobsStartReview(const std::string& repositoryName, const std::string& branch);
+	std::string JobsReviewRunningReason(const std::string& branch);   // "" or why a new review of this branch cannot start now
 	void JobsSetSlow(bool slow);   // do "agent.stub_speed": each scripted step takes about 1.5 s (slow) or 0.1 s
 	// The job to show in front of the list: the job view of a job just started.
 	void JobsOpen(const std::string& id);

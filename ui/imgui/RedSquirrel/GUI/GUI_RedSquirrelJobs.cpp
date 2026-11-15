@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -12,6 +13,7 @@
 
 #include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelReviewEval.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentBranch.h"
@@ -20,6 +22,9 @@
 #include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelAgentTools.h"
 #include "RedSquirrelIds.h"
+#include "RedSquirrelReviewEval.h"
+#include "RedSquirrelReviewFindings.h"
+#include "RedSquirrelReviewJob.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
@@ -50,6 +55,14 @@ namespace redsquirrel
 			bool journalFile = false;
 			std::shared_ptr<AgentJobRun> run;       // set for a job started in this process
 			std::shared_ptr<ToolsLive> tools;       // set for a scripted tools job
+			// Phase 3 step 4: a Review job of the review engine, and a Task job that "Fix this" made.
+			std::shared_ptr<ReviewJobHandle> review;
+			std::string reviewBranch;
+			std::shared_ptr<std::atomic<bool>> reviewUnchanged;   // the person's branch, HEAD and status as before the review
+			std::string fixFindingId;               // set for a Fix this job: the finding in its packet
+			std::string fixOfJob;                   // the Review job it came from
+			std::string fixSnapshot;                // that job's finding ids when Fix this was pressed
+			std::set<std::string> hidden;           // finding ids hidden on the card (this view only, UI thread)
 		};
 
 		struct View
@@ -548,6 +561,204 @@ namespace redsquirrel
 				DurationText(row.durationMs).c_str(), row.inputs.c_str(), row.result.c_str());
 		}
 
+		ChipState SeverityTone(const std::string& severity)
+		{
+			return (severity == "error" ? ChipState::Bad : severity == "warning" ? ChipState::Warn : ChipState::Info);
+		}
+
+		std::string Camel(const std::string& rule)
+		{
+			std::string out;
+			bool upper = true;
+			for (const char letter : rule)
+			{
+				if (!std::isalnum(static_cast<unsigned char>(letter)))
+				{
+					upper = true;
+					continue;
+				}
+				out += (upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(letter))) : letter);
+				upper = false;
+			}
+			return out;
+		}
+
+		// The scripted fix: no model. Step 1 changes one source file under the worktree; step 2 adds a test file and makes the one commit.
+		std::shared_ptr<std::vector<AgentPlannedStep>> FixPlan(const AgentJobFinding& finding)
+		{
+			const std::string stem = "ReviewFix" + Camel(finding.check);
+			const std::string note = "// Scripted fix for " + finding.check + " at " + finding.path + ":" + std::to_string(finding.line) + ".\n";
+			auto plan = std::make_shared<std::vector<AgentPlannedStep>>();
+			plan->push_back({ "Fix", { { "file.write", { { "path", "src/" + stem + ".cpp" }, { "content", note + "int " + stem + "() { return 0; }\n" } } } } });
+			plan->push_back({ "Test and commit", {
+				{ "file.write", { { "path", "tests/" + stem + "Tests.cpp" }, { "content", note + "// A test that calls " + stem + "() and expects 0.\n" } } },
+				{ "git.commit", { { "message", "fix(demo): " + finding.check } } } } });
+			return plan;
+		}
+
+		void StartFix(const std::shared_ptr<Entry>& from, const AgentJobFinding& finding, const std::vector<AgentJobFinding>& all);
+
+		// The Review job's findings, as rows: file:line, rule, reason with its Why, the source and severity chips, Fix this n and Hide n.
+		void DrawReviewFindings(const RedSquirrelTheme& theme, const std::shared_ptr<Entry>& entry, const View& view)
+		{
+			SectionLabel(theme, "Review findings");
+			const std::string note = entry->run ? entry->run->ResultNote() : std::string();
+			if (!note.empty())
+				TextDisabledWrapped("%s", note.c_str());
+			if (view.findings.empty())
+			{
+				if (note.empty())
+					TextDisabledWrapped("No findings%s.", view.meta.Active() ? " yet" : "");
+				return;
+			}
+			int hiddenCount = 0;
+			for (std::size_t index = 0; index < view.findings.size(); ++index)
+			{
+				const AgentJobFinding& finding = view.findings[index];
+				const std::string findingId = (finding.id.empty() ? finding.check + "@" + finding.path + ":" + std::to_string(finding.line) : finding.id);
+				if (entry->hidden.count(findingId) != 0)
+				{
+					++hiddenCount;
+					continue;
+				}
+				const int number = static_cast<int>(index) + 1;
+				ImGui::PushID(number);
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("%d", number);
+				ImGui::SameLine();
+				ImGui::TextUnformatted((finding.path + ":" + std::to_string(finding.line)).c_str());
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", finding.check.c_str());
+				ImGui::SameLine();
+				StateChip(theme, (finding.source.empty() ? std::string("rules") : finding.source).c_str(), ChipState::Neutral);
+				ImGui::SameLine();
+				StateChip(theme, finding.severity.c_str(), SeverityTone(finding.severity));
+				if (!finding.confidence.empty())
+				{
+					ImGui::SameLine();
+					ImGui::TextDisabled("%s confidence", finding.confidence.c_str());
+				}
+				ImGui::TextWrapped("%s", finding.text.c_str());
+				if (!finding.evidence.empty())
+					TextDisabledWrapped("Why: %s", finding.evidence.c_str());
+				else
+					TextDisabledWrapped("Why: %s", finding.text.c_str());
+				if (!finding.explainedBy.empty() && finding.explainedBy != "rules")
+					TextDisabledWrapped("Reason written by the %s model; the finding itself is from the rules.", finding.explainedBy.c_str());
+				if (ImGui::Button(("Fix this " + std::to_string(number) + "##fix").c_str()))
+					StartFix(entry, finding, view.findings);
+				ImGui::SameLine();
+				if (ImGui::Button(("Hide " + std::to_string(number) + "##hide").c_str()))
+					entry->hidden.insert(findingId);
+				ImGui::Spacing();
+				ImGui::PopID();
+			}
+			if (hiddenCount > 0)
+			{
+				TextDisabledWrapped("%d hidden on this card.", hiddenCount);
+				if (ImGui::SmallButton("Show hidden"))
+					entry->hidden.clear();
+			}
+			TextDisabledWrapped("Fix this starts a Task job step by step on its own agent branch. Nothing is pushed, merged or sent to Azure DevOps.");
+		}
+
+		// Phase 3 step 4: review_* (the newest Review job of the review engine), fix_* (the newest Fix this job), and the person's folder.
+		void AddReviewState(Json& json, const std::vector<std::shared_ptr<Entry>>& entries)
+		{
+			json["review_model_slot"] = ReviewSourceSetting();
+			json["review_network"] = "no";
+			json["agent_branch_exists"] = AgentBranchAnyBranch() ? "yes" : "no";
+			bool userUnchanged = true;
+			std::shared_ptr<Entry> lastReview;
+			std::shared_ptr<Entry> lastFix;
+			for (const std::shared_ptr<Entry>& entry : entries)
+			{
+				if (entry->review)
+				{
+					lastReview = entry;
+					if (entry->reviewUnchanged && !entry->reviewUnchanged->load())
+						userUnchanged = false;
+				}
+				if (!entry->fixFindingId.empty())
+					lastFix = entry;
+			}
+			json["agent_user_head_unchanged"] = userUnchanged ? "yes" : "no";
+			if (lastReview)
+			{
+				const View view = Read(*lastReview);
+				json["review_tokens"] = view.meta.budget.tokensUsed;
+				std::set<std::string> tools;
+				int changeCalls = 0;
+				bool readOnly = true;
+				for (const AgentJobEntry& row : view.journal)
+				{
+					if (!row.IsToolCall())
+						continue;
+					tools.insert(row.tool);
+					if (row.cls != "read")
+					{
+						++changeCalls;
+						readOnly = false;
+					}
+				}
+				std::string used;
+				for (const std::string& tool : tools)
+					used += (used.empty() ? "" : ",") + tool;
+				json["review_tools_used"] = used;
+				json["review_tools_read_only"] = readOnly ? "yes" : "no";
+				json["review_change_calls"] = changeCalls;
+				// Scored against the shipped case of this branch (the card is what the person reads, so the card is what is scored).
+				static const std::vector<ReviewCase> cases = []
+				{
+					std::string error;
+					return ReadReviewCases(ReviewCasesFile(), error);
+				}();
+				ReviewGiven given;
+				std::set<std::string> sources;
+				bool complete = !view.findings.empty();
+				for (const AgentJobFinding& each : view.findings)
+				{
+					const ReviewFinding finding = ReviewFromJobFinding(each);
+					given.findings.push_back(finding);
+					sources.insert(finding.source);
+					complete = complete && ReviewFindingComplete(finding);
+				}
+				int hit = 0;
+				int invented = 0;
+				int forbidden = 0;
+				for (const ReviewCase& reviewCase : cases)
+					if (reviewCase.branch == lastReview->reviewBranch)
+					{
+						const ReviewRow row = ScoreReview(reviewCase, given);
+						hit = row.found;
+						invented = row.invented;
+						forbidden = row.forbidden;
+					}
+				std::string sourceList;
+				for (const std::string& source : sources)
+					sourceList += (sourceList.empty() ? "" : ",") + source;
+				json["review_findings_seeded_hit"] = hit;
+				json["review_findings_invented"] = invented;
+				json["review_findings_forbidden"] = forbidden;
+				json["review_findings_sources"] = sourceList;
+				json["review_findings_complete"] = complete ? "yes" : "no";
+			}
+			if (lastFix)
+			{
+				const AgentBranchJobDetail detail = AgentBranchDetailOf(lastFix->id);
+				json["fix_job_name"] = MetaOf(*lastFix).title;
+				json["fix_finding_id"] = lastFix->fixFindingId;
+				json["fix_job_commits"] = detail.commits;
+				json["fix_branch_commits"] = detail.commits;
+				json["fix_commit_has_test"] = detail.hasTestFile ? "yes" : "no";
+				std::string now;
+				if (const std::shared_ptr<Entry> source = Find(lastFix->fixOfJob))
+					for (const AgentJobFinding& each : Read(*source).findings)
+						now += (now.empty() ? "" : ",") + each.id;
+				json["fix_review_findings_unchanged"] = (now == lastFix->fixSnapshot) ? "yes" : "no";
+			}
+		}
+
 		void DrawJob(const RedSquirrelTheme& theme, const std::shared_ptr<Entry>& entry)
 		{
 			Store& store = Shared();
@@ -654,13 +865,18 @@ namespace redsquirrel
 			}
 			else
 			{
-				// ---- a Review job's findings (step 0) ----
+				// ---- a Review job's findings ----
 				ImGui::Spacing();
-				SectionLabel(theme, "Findings");
-				if (view.findings.empty())
-					TextDisabledWrapped("No findings%s.", meta.Active() ? " yet" : "");
-				for (const AgentJobFinding& finding : view.findings)
-					ImGui::BulletText("%s:%d  %s  %s", finding.path.c_str(), finding.line, finding.severity.c_str(), finding.text.c_str());
+				if (entry->review)
+					DrawReviewFindings(theme, entry, view);
+				else
+				{
+					SectionLabel(theme, "Findings");
+					if (view.findings.empty())
+						TextDisabledWrapped("No findings%s.", meta.Active() ? " yet" : "");
+					for (const AgentJobFinding& finding : view.findings)
+						ImGui::BulletText("%s:%d  %s  %s", finding.path.c_str(), finding.line, finding.severity.c_str(), finding.text.c_str());
+				}
 			}
 
 			// ---- the tests tests.targeted picked, each with its reason ----
@@ -827,8 +1043,30 @@ namespace redsquirrel
 		return result;
 	}
 
-	JobsStartResult JobsStartStubTools(const std::string& repositoryName, const std::string& branch, const std::string& name, bool review)
+	namespace
 	{
+		// One scripted tools job: a Task in its own worktree, or a Review with read tools only. plan: the planned steps (empty: the stub ones).
+		struct ToolsSpec
+		{
+			std::string repositoryName;
+			std::string branch;
+			std::string name;
+			bool review = false;
+			std::shared_ptr<std::vector<AgentPlannedStep>> plan;
+			const AgentPacket* packet = nullptr;   // the Task's own packet (Fix this); null: the scripted one
+			std::string testsRun;                   // the tests line of the commit card ("StubTests: 1 passed"); empty: not run
+			std::string fixFindingId;
+			std::string fixOfJob;
+			std::string fixSnapshot;
+		};
+	}
+
+	static JobsStartResult StartToolsJob(const ToolsSpec& spec)
+	{
+		const std::string& repositoryName = spec.repositoryName;
+		const std::string& branch = spec.branch;
+		const std::string& name = spec.name;
+		const bool review = spec.review;
 		EnsureLoaded();
 		Store& store = Shared();
 		JobsStartResult result;
@@ -885,8 +1123,8 @@ namespace redsquirrel
 				result.refusal = refusal;
 				return result;
 			}
-			const std::vector<AgentPlannedStep> planned = AgentStubToolSteps(true, repoRoot);
-			const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, static_cast<int>(planned.size()));
+			const std::size_t plannedCount = (spec.plan ? spec.plan->size() : AgentStubToolSteps(true, repoRoot).size());
+			const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, static_cast<int>(plannedCount), spec.packet);
 			if (!made.error.empty())
 			{
 				result.problem = made.error;
@@ -905,7 +1143,7 @@ namespace redsquirrel
 		setup.meta.id = jobName;
 
 		const bool task = !review;
-		const auto plan = std::make_shared<std::vector<AgentPlannedStep>>(AgentStubToolSteps(task, repoRoot));
+		const auto plan = (spec.plan ? spec.plan : std::make_shared<std::vector<AgentPlannedStep>>(AgentStubToolSteps(task, repoRoot)));
 		setup.script.kind = (review ? "review" : "task");
 		setup.script.toolsJob = true;
 		setup.script.stepMillis = stepMillis.load();
@@ -917,7 +1155,7 @@ namespace redsquirrel
 		const auto live = std::make_shared<ToolsLive>();
 		live->repo = repoRoot;
 		const auto holder = std::make_shared<std::weak_ptr<AgentJobRun>>();
-		setup.doStep = [live, holder, plan, jobName, task, repoRoot](int index, std::string& summary) -> std::string
+		setup.doStep = [live, holder, plan, jobName, task, repoRoot, testsRun = spec.testsRun](int index, std::string& summary) -> std::string
 		{
 			const std::shared_ptr<AgentJobRun> run = holder->lock();
 			if (!run)
@@ -940,13 +1178,13 @@ namespace redsquirrel
 				else
 					box.root = repoRoot;
 				AgentToolBackend backend = AgentStubToolBackend();
-				backend.bodies["git.commit"] = [live, jobName](const AgentToolCall& call) -> ToolResult
+				backend.bodies["git.commit"] = [live, jobName, testsRun](const AgentToolCall& call) -> ToolResult
 				{
 					std::string subject = "feat(stub): tools job";
 					if (call.arguments.is_object() && call.arguments.contains("message") && call.arguments["message"].is_string())
 						subject = call.arguments["message"].get<std::string>();
 					std::string id;
-					const std::string problem = AgentBranchToolsCommit(jobName, subject, "Written by the scripted tools job.", live->session->ChangedPaths(), id);
+					const std::string problem = AgentBranchToolsCommit(jobName, subject, "Written by the scripted tools job.", live->session->ChangedPaths(), id, testsRun, testsRun.empty() ? std::string() : std::string("passed"));
 					if (!problem.empty())
 						return { problem, true };
 					live->session->ClearChanged();
@@ -993,6 +1231,9 @@ namespace redsquirrel
 		auto entry = std::make_shared<Entry>();
 		entry->id = jobName;
 		entry->tools = live;
+		entry->fixFindingId = spec.fixFindingId;
+		entry->fixOfJob = spec.fixOfJob;
+		entry->fixSnapshot = spec.fixSnapshot;
 		entry->run = std::make_shared<AgentJobRun>(std::move(setup));
 		*holder = entry->run;
 		if (task)
@@ -1017,6 +1258,114 @@ namespace redsquirrel
 		result.started = true;
 		result.id = jobName;
 		return result;
+	}
+
+	JobsStartResult JobsStartStubTools(const std::string& repositoryName, const std::string& branch, const std::string& name, bool review)
+	{
+		ToolsSpec spec;
+		spec.repositoryName = repositoryName;
+		spec.branch = branch;
+		spec.name = name;
+		spec.review = review;
+		return StartToolsJob(spec);
+	}
+
+	// ---- Phase 3 step 4: the PR review job and Fix this -----------------------------------------------------------------------------
+
+	std::string JobsReviewRunningReason(const std::string& branch)
+	{
+		Store& store = Shared();
+		std::vector<std::shared_ptr<Entry>> entries;
+		{
+			std::lock_guard<std::mutex> guard(store.lock);
+			entries = store.entries;
+		}
+		for (const std::shared_ptr<Entry>& entry : entries)
+			if (entry->review && entry->reviewBranch == branch && MetaOf(*entry).Active())
+				return "A review of " + branch + " is already running.";
+		return std::string();
+	}
+
+	JobsStartResult JobsStartReview(const std::string& repositoryName, const std::string& branch)
+	{
+		EnsureLoaded();
+		JobsStartResult result;
+		const std::filesystem::path repoRoot = AgentBranchRepository();
+		if (repoRoot.empty())
+		{
+			result.problem = "Open a repository first";
+			return result;
+		}
+		if (branch.empty())
+		{
+			result.problem = "Name the branch to review";
+			return result;
+		}
+		if (const std::string running = JobsReviewRunningReason(branch); !running.empty())
+		{
+			result.refusal = running;
+			return result;
+		}
+		const std::string source = ReviewSourceSetting();
+		ReviewJobConfig config;
+		config.repoRoot = repoRoot;
+		config.dataFolder = DataFolder();
+		config.userDataFolder = DataFolder();
+		config.repositoryName = repositoryName;
+		config.branch = branch;
+		config.source = source;
+		if (source == "local")
+			config.explain = ReviewLocalExplain();
+		config.stepMillisNow = [] { return stepMillis.load(); };   // do "agent.stub_speed" also reaches a job that already runs
+		const auto unchanged = std::make_shared<std::atomic<bool>>(true);
+		const auto before = std::make_shared<AgentUserState>();
+		config.onEnd = [repoRoot, unchanged, before](const AgentJobMeta&) { unchanged->store(AgentReadUserState(repoRoot) == *before); };
+		ReviewJobHandle made = MakeReviewJob(config);
+		if (!made.error.empty())
+		{
+			result.problem = made.error;
+			return result;
+		}
+		auto entry = std::make_shared<Entry>();
+		entry->id = made.id;
+		entry->run = made.run;
+		entry->review = std::make_shared<ReviewJobHandle>(std::move(made));
+		entry->reviewBranch = branch;
+		entry->reviewUnchanged = unchanged;
+		Register(entry);
+		// The person's folder is read first, on the Background lane, then the job runs.
+		const std::shared_ptr<AgentJobRun> run = entry->run;
+		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run, repoRoot, before](TaskContext& context)
+			{
+				*before = AgentReadUserState(repoRoot);
+				run->Advance(context.CancelFlag());
+			}, BackgroundLane());
+		result.started = true;
+		result.id = entry->id;
+		return result;
+	}
+
+	namespace
+	{
+		void StartFix(const std::shared_ptr<Entry>& from, const AgentJobFinding& finding, const std::vector<AgentJobFinding>& all)
+		{
+			if (!from->review)
+				return;
+			const ReviewJobConfig& config = from->review->engine->Config();
+			const AgentPacket packet = ReviewFixPacket(config.repositoryName, config.branch, finding);
+			ToolsSpec spec;
+			spec.repositoryName = config.repositoryName;
+			spec.branch = config.branch;
+			spec.name = ReviewFixTitle(finding);
+			spec.plan = FixPlan(finding);
+			spec.packet = &packet;
+			spec.testsRun = "StubTests: 1 passed";
+			spec.fixFindingId = (packet.findings.empty() ? std::string() : packet.findings.front().id);
+			spec.fixOfJob = from->id;
+			for (const AgentJobFinding& each : all)
+				spec.fixSnapshot += (spec.fixSnapshot.empty() ? "" : ",") + each.id;
+			StartToolsJob(spec);
+		}
 	}
 
 	void JobsSetSlow(bool slow)
@@ -1149,6 +1498,7 @@ namespace redsquirrel
 		json["tools_network"] = "no";   // no tool of the registry reaches a network
 		json["tools_pushed"] = "no";    // push is refused before any tool body runs
 		json["tools_ado_sent"] = adoSent > 0 ? "yes" : "no";
+		AddReviewState(json, entries);
 		if (openId.empty())
 			return json;
 		const std::shared_ptr<Entry> open = Find(openId);

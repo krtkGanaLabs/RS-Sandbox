@@ -22,6 +22,7 @@
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "RedSquirrelMarkdown.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelReviewEval.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
@@ -1232,17 +1233,19 @@ namespace redsquirrel
 		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 		// PR & commit lives under PR › Git now; its engine stays here.
-		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports", ICON_FA_MOON "  Nightly" };
-		if (tab > 3)
+		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports", ICON_FA_MOON "  Nightly", ICON_FA_LIST_CHECK "  Review eval" };
+		if (tab > 4)
 			tab = 0;
 		int pickedTab = tab;
-		if (SegmentedControl(theme, "##testsTab", tabs, 4, &pickedTab, theme.metrics.Scaled(640.0f)) && pickedTab != tab)
+		if (SegmentedControl(theme, "##testsTab", tabs, 5, &pickedTab, theme.metrics.Scaled(800.0f)) && pickedTab != tab)
 		{
-			static const char* const names[] = { "static", "integration", "reports", "nightly" };
+			static const char* const names[] = { "static", "integration", "reports", "nightly", "review_eval" };
 			ChooseVia(uiCall, "tests.tab", { { "tab", names[pickedTab] } }, [&] { tab = pickedTab; });
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
-		if (tab == 3)
+		if (tab == 4)
+			ReviewEvalDraw(theme, root, uiCall);   // needs no static run; the button says why it cannot start
+		else if (tab == 3)
 		{
 			if (drawNightly)
 				drawNightly(theme);   // the Nightly check does not need a repository open

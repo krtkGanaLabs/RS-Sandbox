@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelReviewPanel.h"
+#include "GUI_RedSquirrelJobs.h"
 #include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelAgentSend.h"
@@ -666,6 +667,22 @@ namespace redsquirrel
 				}
 				TextDisabledWrapped("%s", numbers.c_str());
 				ImGui::Spacing();
+				{
+					// The agent review: a Review job on the Background lane, rules only unless the review source is local. It reads, it never changes.
+					const std::string running = JobsReviewRunningReason(shown);
+					ImGui::BeginDisabled(!running.empty());
+					if (ImGui::Button(ICON_FA_MAGNIFYING_GLASS "  Review with agent"))
+						ChooseVia(uiCall, "review.start", { { "branch", shown } }, [] {});
+					ImGui::EndDisabled();
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+						ImGui::SetTooltip("%s", running.empty() ? "Runs the review as a job (Jobs place): the changed functions, callers, the team's rules and the analysers. It reads only; nothing is changed or sent." : running.c_str());
+					if (!running.empty())
+					{
+						ImGui::SameLine();
+						TextDisabledWrapped("%s", running.c_str());
+					}
+					ImGui::Spacing();
+				}
 				const std::string pageId = AgentPageId(shown);
 				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board", "Checks", "Packet", "Agent branch" };
 				const int viewCount = AgentBranchHasJobs() ? 8 : 7;   // the Agent branch segment exists once a job was started
