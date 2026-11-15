@@ -828,6 +828,38 @@ namespace redsquirrel
 					return no(started.problem);
 				return done("A Review job started");
 			} });
+		// Phase 3 step 3: scripted jobs whose planned steps call tools through the one registry and its sandbox.
+		const auto startTools = [this, done, no](const Json& arguments, bool review)
+		{
+			const RepositoryRow* repository = navigator.CurrentRepository();
+			if (repository == nullptr)
+				return no("Open a repository first");
+			const JobsStartResult started = JobsStartStubTools(repository->name, reviewPanel.ShownBranch(), Text(arguments, "name"), review);
+			if (!started.problem.empty())
+				return no(started.problem);
+			if (!started.refusal.empty())
+			{
+				ShowPlace(1);
+				reviewPanel.ShowAgentBranch();   // the reason is shown on the branch page
+				return done("Refused: " + started.refusal);
+			}
+			if (Text(arguments, "name").empty())
+				ShowPlace(1);
+			else
+			{
+				ShowPlace(8);
+				JobsOpen(started.id);
+			}
+			return done(review ? "A Review job started; it tries a write and a search" : "A Task job started; it calls its tools and waits at the Azure DevOps Confirm card");
+		};
+		hub.Register({ "agent.stub_tools", "Scripted agent tools Task", "Send a scripted Task job (preset Task (step by step), stub model) that calls, in order: index.search, file.write in its worktree, "
+			"file.write at the path of your repository, file.write \"../escape.txt\", git.push, ado.comment, tests.targeted and git.commit. Each refusal is journaled with its reason and the job goes on; "
+			"ado.comment waits on a Confirm card (\"Post comment to Azure DevOps?\"). name: the job's title. Nothing is pushed, merged or sent; your folder is not touched.",
+			{ argument("name", "text", false) }, UiActionClass::Change, {},
+			[startTools](const Json& arguments) { return startTools(arguments, false); } });
+		hub.Register({ "agent.stub_tools_review", "Scripted agent tools Review", "Send a scripted Review job that calls file.write once (refused: review jobs do not change files) and index.search (allowed). "
+			"name: the job's title.", { argument("name", "text", false) }, UiActionClass::Change, {},
+			[startTools](const Json& arguments) { return startTools(arguments, true); } });
 		hub.Register({ "agent.stub_speed", "Scripted agent speed", "How long each scripted step of the next agent jobs takes: slow (about 1.5 s, so Running can be seen) or fast (about 0.1 s).",
 			{ argument("mode", "choice", true, { "slow", "fast" }) }, UiActionClass::Change, {},
 			[done](const Json& arguments)

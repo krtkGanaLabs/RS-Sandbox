@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -17,6 +18,7 @@
 #include "RedSquirrelAgentJobRun.h"
 #include "RedSquirrelAgentJobs.h"
 #include "RedSquirrelAgentPacket.h"
+#include "RedSquirrelAgentTools.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelTaskHub.h"
@@ -27,6 +29,17 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// What a tools job keeps beside its run: the session its planned steps call through, and the person's folder as it was before the job.
+		struct ToolsLive
+		{
+			std::shared_ptr<AgentToolSession> session;
+			AgentUserState before;
+			std::filesystem::path repo;
+			std::string stepTitle;
+			std::atomic<bool> unchanged{ true };   // the person's branch, HEAD and status as before, checked after every call
+			std::atomic<int> sent{ 0 };            // approve tools that really went out (the scripted ones never send)
+		};
+
 		// One job as the place holds it: a live run, or what was read from disk.
 		struct Entry
 		{
@@ -36,6 +49,7 @@ namespace redsquirrel
 			std::vector<AgentJobFinding> storedFindings;
 			bool journalFile = false;
 			std::shared_ptr<AgentJobRun> run;       // set for a job started in this process
+			std::shared_ptr<ToolsLive> tools;       // set for a scripted tools job
 		};
 
 		struct View
@@ -44,6 +58,7 @@ namespace redsquirrel
 			std::vector<AgentJobEntry> journal;
 			std::vector<AgentJobFinding> findings;
 			AgentJobRun::Escalation asking;
+			AgentJobRun::Approval approval;
 			int retries = 0;
 			int saved = 0;
 			bool journalFile = false;
@@ -98,6 +113,7 @@ namespace redsquirrel
 				view.journal = entry.run->Journal();
 				view.findings = entry.run->Findings();
 				view.asking = entry.run->Asking();
+				view.approval = entry.run->Approving();
 				view.retries = entry.run->Retries();
 				view.saved = entry.run->SavedEntries();
 				view.journalFile = view.saved > 0;
@@ -222,6 +238,94 @@ namespace redsquirrel
 			return buffer;
 		}
 
+		std::string Underscored(std::string name)
+		{
+			std::replace(name.begin(), name.end(), '.', '_');
+			return name;
+		}
+
+		ChipState ClassTone(AgentToolClass cls)
+		{
+			return (cls == AgentToolClass::Read ? ChipState::Info : cls == AgentToolClass::Change ? ChipState::Warn : ChipState::Bad);
+		}
+
+		// The chip of a tool's class: an item with the id "##toolClass_<tool>" under the drawn chip.
+		void ToolClassChip(const RedSquirrelTheme& theme, const AgentToolSpec& spec)
+		{
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			const std::string id = "##toolClass_" + Underscored(spec.name);
+			ImGui::InvisibleButton(id.c_str(), ImVec2(theme.metrics.Scaled(76.0f), ImGui::GetFrameHeight()));
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s: %s\nJobs: %s%s. Limit %d s.\nUses: %s", spec.name.c_str(), spec.summary.c_str(), spec.review ? "Review, " : "", "Task", spec.timeLimitMs / 1000, spec.uses.c_str());
+			ImGui::SetCursorScreenPos(at);
+			StateChip(theme, AgentToolClassName(spec.cls), ClassTone(spec.cls));
+		}
+
+		// The Tools section. compact: the Jobs place's list (name and class chip, three groups side by side); else the job view's full table.
+		void DrawTools(const RedSquirrelTheme& theme, bool compact)
+		{
+			SectionLabel(theme, "Tools");
+			const std::vector<AgentToolSpec>& specs = AgentToolSpecs();
+			if (compact)
+			{
+				TextDisabledWrapped("What a job may call, with its class: read looks only, change writes inside the job's worktree, approve always asks you first. There is no push and no shell.");
+				const int groups = 3;
+				const int rows = (static_cast<int>(specs.size()) + groups - 1) / groups;
+				if (ImGui::BeginTable("##toolsList", groups * 2, ImGuiTableFlags_SizingStretchProp))
+				{
+					for (int group = 0; group < groups; ++group)
+					{
+						ImGui::TableSetupColumn("Tool");
+						ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(84.0f));
+					}
+					for (int row = 0; row < rows; ++row)
+					{
+						ImGui::TableNextRow();
+						for (int group = 0; group < groups; ++group)
+						{
+							const std::size_t at = static_cast<std::size_t>(group * rows + row);
+							ImGui::TableNextColumn();
+							if (at >= specs.size())
+							{
+								ImGui::TableNextColumn();
+								continue;
+							}
+							ImGui::AlignTextToFramePadding();
+							ImGui::TextUnformatted(specs[at].name.c_str());
+							ImGui::TableNextColumn();
+							ToolClassChip(theme, specs[at]);
+						}
+					}
+					ImGui::EndTable();
+				}
+				return;
+			}
+			if (ImGui::BeginTable("##toolsFull", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp))
+			{
+				ImGui::TableSetupColumn("Tool");
+				ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(84.0f));
+				ImGui::TableSetupColumn("Jobs", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(96.0f));
+				ImGui::TableSetupColumn("Limit", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(56.0f));
+				ImGui::TableSetupColumn("Does");
+				ImGui::TableHeadersRow();
+				for (const AgentToolSpec& spec : specs)
+				{
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(spec.name.c_str());
+					ImGui::TableNextColumn();
+					StateChip(theme, AgentToolClassName(spec.cls), ClassTone(spec.cls));
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(spec.review && spec.cls != AgentToolClass::Change ? "Review, Task" : "Task");
+					ImGui::TableNextColumn();
+					ImGui::Text("%d s", spec.timeLimitMs / 1000);
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(spec.summary.c_str());
+				}
+				ImGui::EndTable();
+			}
+		}
+
 		ChipState StatusTone(const AgentJobMeta& meta)
 		{
 			if (meta.status == "Done")
@@ -295,6 +399,8 @@ namespace redsquirrel
 			}
 			if (!refused.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", refused.c_str());
+			DrawTools(theme, true);
+			ImGui::Spacing();
 			if (entries.empty())
 			{
 				EmptyState(theme, ICON_FA_LIST_CHECK, "No jobs yet. Send a Review or Task from a branch page.");
@@ -341,18 +447,21 @@ namespace redsquirrel
 		void DrawJournal(const RedSquirrelTheme& theme, const View& view, const Replay& replay)
 		{
 			SectionLabel(theme, "Journal");
-			TextDisabledWrapped("One row per try, saved after every step. Columns: Step, Tool, Model, Duration.");
+			TextDisabledWrapped("One row per try and one per tool call, saved as they happen. A tool call shows its Class, Outcome (allowed, refused, declined) and Reason.");
 			if (view.journal.empty())
 			{
 				TextDisabledWrapped("No step has run yet.");
 				return;
 			}
-			if (!ImGui::BeginTable("##jobJournal", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp))
+			if (!ImGui::BeginTable("##jobJournal", 11, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp))
 				return;
 			ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(32.0f));
 			ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(76.0f));
 			ImGui::TableSetupColumn("Step");
 			ImGui::TableSetupColumn("Tool");
+			ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(64.0f));
+			ImGui::TableSetupColumn("Outcome", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(76.0f));
+			ImGui::TableSetupColumn("Reason");
 			ImGui::TableSetupColumn("Model", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(72.0f));
 			ImGui::TableSetupColumn("Duration", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(84.0f));
 			ImGui::TableSetupColumn("Tokens", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(64.0f));
@@ -371,6 +480,12 @@ namespace redsquirrel
 				ImGui::TextUnformatted(row.step.c_str());
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(row.tool.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(row.cls.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(row.outcome.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(row.reason.c_str());
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(row.model.c_str());
 				ImGui::TableNextColumn();
@@ -429,7 +544,8 @@ namespace redsquirrel
 				store.replay = Replay();
 			}
 			const AgentJobEntry& row = view.journal[static_cast<std::size_t>(step - 1)];
-			TextDisabledWrapped("%s with %s (%s, %d tokens, %s). In: %s. Out: %s", row.step.c_str(), row.tool.c_str(), row.model.c_str(), row.tokens,
+			TextDisabledWrapped("%s with %s%s (%s, %d tokens, %s). In: %s. Out: %s", row.step.c_str(), row.tool.c_str(),
+				row.IsToolCall() ? (" [" + row.cls + ", " + row.outcome + (row.reason.empty() ? std::string() : ": " + row.reason) + "]").c_str() : "", row.model.c_str(), row.tokens,
 				DurationText(row.durationMs).c_str(), row.inputs.c_str(), row.result.c_str());
 		}
 
@@ -504,6 +620,24 @@ namespace redsquirrel
 				ImGui::EndChild();
 			}
 
+			// ---- the Confirm card of an approve tool: nothing is sent before you decide ----
+			if (view.approval.active)
+			{
+				ImGui::Spacing();
+				if (ImGui::BeginChild("##jobApproval", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+				{
+					ImGui::Text("Needs your OK");
+					ImGui::TextUnformatted(view.approval.question.c_str());
+					TextDisabledWrapped("The job called %s. Nothing is sent until you agree; Decline sends nothing and the job goes on.", view.approval.tool.c_str());
+					if (ImGui::Button(view.approval.accept.c_str()))
+						entry->run->AnswerApproval(true);
+					ImGui::SameLine();
+					if (ImGui::Button("Decline"))
+						entry->run->AnswerApproval(false);
+				}
+				ImGui::EndChild();
+			}
+
 			int commits = 0;
 			if (meta.IsTask())
 			{
@@ -530,8 +664,23 @@ namespace redsquirrel
 					ImGui::BulletText("%s:%d  %s  %s", finding.path.c_str(), finding.line, finding.severity.c_str(), finding.text.c_str());
 			}
 
-			// ---- replay and the journal ----
+			// ---- the tests tests.targeted picked, each with its reason ----
+			if (entry->tools && entry->tools->session)
+			{
+				const std::vector<PickedTest> picked = entry->tools->session->LastPicked();
+				if (!picked.empty())
+				{
+					ImGui::Spacing();
+					SectionLabel(theme, "Tests picked");
+					for (const PickedTest& pick : picked)
+						ImGui::BulletText("%s - %s", pick.test.c_str(), pick.reason.c_str());
+				}
+			}
+
+			// ---- the tools of the registry, replay and the journal ----
 			ImGui::Spacing();
+			if (ImGui::CollapsingHeader("Tools of this job##jobTools"))
+				DrawTools(theme, false);
 			DrawReplay(view, replay, commits);
 			ImGui::Spacing();
 			DrawJournal(theme, view, replay);
@@ -679,6 +828,198 @@ namespace redsquirrel
 		return result;
 	}
 
+	JobsStartResult JobsStartStubTools(const std::string& repositoryName, const std::string& branch, const std::string& name, bool review)
+	{
+		EnsureLoaded();
+		Store& store = Shared();
+		JobsStartResult result;
+		const std::filesystem::path repoRoot = AgentBranchRepository();
+		if (repoRoot.empty())
+		{
+			result.problem = "Open a repository first";
+			return result;
+		}
+		const std::string title = name.empty() ? std::string(review ? "Stub tools review " : "Stub tools ") + (branch.empty() ? std::string("work") : branch) : name;
+		AgentJobRunSetup setup;
+		setup.meta.title = title;
+		setup.meta.kind = (review ? "review" : "task");
+		setup.meta.preset = (review ? "agent-review-pr" : "agent-task-step");
+		setup.meta.executor = "local";
+		setup.meta.started = NowUtc();
+		setup.meta.budget = AgentJobBudget::ForKind(review ? "review" : "task");
+		setup.dataFolder = DataFolder();
+		std::string jobName;   // the id; for a Task also the agent branch's name
+		if (review)
+		{
+			AgentPacket packet;
+			packet.jobKind = AgentJobKind::Review;
+			packet.taskTitle = title;
+			packet.origin.repository = repositoryName;
+			packet.origin.branch = branch;
+			packet.contextMarkdown = "Review of branch `" + branch + "`: " + title;
+			FinishAgentPacket(packet);
+			std::string slug;
+			jobName = Slug(title, packet.contentId + branch + title, slug);
+			setup.meta.packetId = packet.contentId;
+			setup.meta.repo = AgentRepoKey(repoRoot);
+		}
+		else
+		{
+			std::vector<AgentJobMeta> metas;
+			{
+				std::vector<std::shared_ptr<Entry>> entries;
+				{
+					std::lock_guard<std::mutex> guard(store.lock);
+					entries = store.entries;
+				}
+				for (const std::shared_ptr<Entry>& entry : entries)
+					metas.push_back(MetaOf(*entry));
+			}
+			const std::string refusal = AgentJobRefusal(metas, "task", AgentRepoKey(repoRoot));
+			if (!refusal.empty())
+			{
+				{
+					std::lock_guard<std::mutex> guard(store.lock);
+					store.refused = refusal;
+				}
+				AgentBranchShowRefusal(refusal);
+				result.refusal = refusal;
+				return result;
+			}
+			const std::vector<AgentPlannedStep> planned = AgentStubToolSteps(true, repoRoot);
+			const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, static_cast<int>(planned.size()));
+			if (!made.error.empty())
+			{
+				result.problem = made.error;
+				return result;
+			}
+			{
+				std::lock_guard<std::mutex> guard(store.lock);
+				store.refused.clear();
+			}
+			AgentBranchShowRefusal(std::string());
+			jobName = made.name;
+			setup.meta.packetId = made.packetId;
+			setup.meta.repo = made.repoKey;
+			setup.meta.branch = made.branch;
+		}
+		setup.meta.id = jobName;
+
+		const bool task = !review;
+		const auto plan = std::make_shared<std::vector<AgentPlannedStep>>(AgentStubToolSteps(task, repoRoot));
+		setup.script.kind = (review ? "review" : "task");
+		setup.script.toolsJob = true;
+		setup.script.stepMillis = stepMillis.load();
+		setup.script.packetNode = task;
+		for (const AgentPlannedStep& step : *plan)
+			setup.script.steps.push_back({ step.title, "", "" });
+		setup.stepMillisNow = [] { return stepMillis.load(); };
+
+		const auto live = std::make_shared<ToolsLive>();
+		live->repo = repoRoot;
+		const auto holder = std::make_shared<std::weak_ptr<AgentJobRun>>();
+		setup.doStep = [live, holder, plan, jobName, task, repoRoot](int index, std::string& summary) -> std::string
+		{
+			const std::shared_ptr<AgentJobRun> run = holder->lock();
+			if (!run)
+				return "The job is gone";
+			if (!live->session)
+			{
+				// The first step: the sandbox. A Task gets its worktree now (the person's folder is read first); a Review reads the person's folder.
+				AgentSandbox box;
+				box.personRepo = repoRoot;
+				box.task = task;
+				live->before = AgentReadUserState(repoRoot);
+				if (task)
+				{
+					const AgentBranchToolsRoot root = AgentBranchToolsPrepare(jobName);
+					if (!root.error.empty())
+						return root.error;
+					box.root = root.worktree;
+					box.baseRev = root.baseCommit;
+				}
+				else
+					box.root = repoRoot;
+				AgentToolBackend backend = AgentStubToolBackend();
+				backend.bodies["git.commit"] = [live, jobName](const AgentToolCall& call) -> ToolResult
+				{
+					std::string subject = "feat(stub): tools job";
+					if (call.arguments.is_object() && call.arguments.contains("message") && call.arguments["message"].is_string())
+						subject = call.arguments["message"].get<std::string>();
+					std::string id;
+					const std::string problem = AgentBranchToolsCommit(jobName, subject, "Written by the scripted tools job.", live->session->ChangedPaths(), id);
+					if (!problem.empty())
+						return { problem, true };
+					live->session->ClearChanged();
+					return { "commit " + id + " on the agent branch", false };
+				};
+				auto session = std::make_shared<AgentToolSession>(box, std::move(backend));
+				const std::weak_ptr<AgentJobRun> weakRun = *holder;
+				session->SetJournal([weakRun, live](const AgentToolRecord& record)
+					{
+						if (const std::shared_ptr<AgentJobRun> inner = weakRun.lock())
+							inner->AddToolEntry(live->stepTitle, record.tool, record.cls, record.outcome, record.reason, record.inputs, record.result, record.durationMs);
+						live->unchanged = (AgentReadUserState(live->repo) == live->before);   // the person's folder after every call
+					});
+				session->SetApproval([weakRun, live](const std::string& tool, const std::string& question, const std::string& accept)
+					{
+						const std::shared_ptr<AgentJobRun> inner = weakRun.lock();
+						if (!inner || !inner->AwaitApproval(tool, question, accept))
+							return false;
+						++live->sent;   // the scripted body sends nothing; this counts the approvals that went through
+						return true;
+					});
+				live->session = std::move(session);
+			}
+			const std::size_t at = static_cast<std::size_t>(index);
+			if (at >= plan->size())
+				return std::string();
+			live->stepTitle = (*plan)[at].title;
+			int made = 0;
+			for (const AgentPlannedCall& call : (*plan)[at].calls)
+			{
+				if (run->StopRequested())
+					break;
+				live->session->Call(call.tool, call.arguments);
+				++made;
+			}
+			if (task)
+				AgentBranchToolsStep(jobName, index + 1);
+			summary = std::to_string(made) + (made == 1 ? " tool call" : " tool calls");
+			return std::string();
+		};
+		if (task)
+			setup.onEnd = [jobName](const AgentJobMeta& meta) { AgentBranchEndJob(jobName, meta.status, meta.status == "Failed" ? meta.endReason : std::string()); };
+
+		auto entry = std::make_shared<Entry>();
+		entry->id = jobName;
+		entry->tools = live;
+		entry->run = std::make_shared<AgentJobRun>(std::move(setup));
+		*holder = entry->run;
+		if (task)
+		{
+			AgentBranchDriver driver;
+			driver.proceed = [jobName] { ContinueJob(jobName); };
+			driver.stop = [jobName] { StopJob(jobName); };
+			driver.hold = [jobName]
+			{
+				const std::shared_ptr<Entry> held = Find(jobName);
+				return (held && held->run && (held->run->Asking().active || held->run->Approving().active));
+			};
+			driver.working = [jobName]
+			{
+				const std::shared_ptr<Entry> held = Find(jobName);
+				return (held && held->run && held->run->Meta().status == "Running");
+			};
+			AgentBranchSetDriver(jobName, driver);
+		}
+		Register(entry);
+		Advance(entry->run, title);
+		result.started = true;
+		result.id = jobName;
+		return result;
+	}
+
 	void JobsSetSlow(bool slow)
 	{
 		stepMillis = (slow ? 1500 : 100);
@@ -792,9 +1133,23 @@ namespace redsquirrel
 			(meta.Active() ? running : past) += 1;
 			visible += Matches(meta, filter) ? 1 : 0;
 		}
+		// The tools registry (Phase 3 step 3): always there, a job open or not.
+		bool hasPush = false;
+		for (const AgentToolSpec& spec : AgentToolSpecs())
+			hasPush = hasPush || (spec.name.find("push") != std::string::npos);
+		int adoSent = 0;
+		for (const std::shared_ptr<Entry>& entry : entries)
+			adoSent += (entry->tools ? entry->tools->sent.load() : 0);
 		Json json = { { "jobs_running", running }, { "jobs_past", past }, { "jobs_total", static_cast<int>(entries.size()) }, { "jobs_filter", filter },
 			{ "jobs_visible", visible }, { "jobs_loaded", loaded ? "yes" : "no" }, { "job_lane", "Background" }, { "job_refused_reason", refused },
 			{ "jobs_network", "no" }, { "jobs_pushed", "no" }, { "jobs_ado", "no" } };
+		json["tools_listed"] = static_cast<int>(AgentToolSpecs().size());
+		for (const AgentToolSpec& spec : AgentToolSpecs())
+			json["tool_class_" + Underscored(spec.name)] = AgentToolClassName(spec.cls);
+		json["tools_has_push"] = hasPush ? "yes" : "no";
+		json["tools_network"] = "no";   // no tool of the registry reaches a network
+		json["tools_pushed"] = "no";    // push is refused before any tool body runs
+		json["tools_ado_sent"] = adoSent > 0 ? "yes" : "no";
 		if (openId.empty())
 			return json;
 		const std::shared_ptr<Entry> open = Find(openId);
@@ -822,6 +1177,39 @@ namespace redsquirrel
 		const bool reran = (replay.on && meta.Over() && (view.journal.size() != replay.journalAtStart || (meta.IsTask() && commits != replay.commitsAtStart)));
 		json["job_replay_reran"] = reran ? "yes" : "no";
 		json["job_commits"] = commits;
+		int calls = 0;
+		int refusedCalls = 0;
+		int allowedCalls = 0;
+		int declinedCalls = 0;
+		std::string lastReason;
+		for (const AgentJobEntry& row : view.journal)
+		{
+			if (!row.IsToolCall())
+				continue;
+			++calls;
+			allowedCalls += (row.outcome == "allowed" ? 1 : 0);
+			declinedCalls += (row.outcome == "declined" ? 1 : 0);
+			if (row.outcome == "refused")
+			{
+				++refusedCalls;
+				lastReason = row.reason;
+			}
+		}
+		json["tool_calls"] = calls;
+		json["tool_calls_refused"] = refusedCalls;
+		json["tool_calls_allowed"] = allowedCalls;
+		json["tool_calls_declined"] = declinedCalls;
+		json["tool_last_reason"] = lastReason;
+		json["tool_confirm_open"] = view.approval.active ? "yes" : "no";
+		std::vector<PickedTest> picked;
+		if (open->tools && open->tools->session)
+			picked = open->tools->session->LastPicked();
+		bool reasonsOk = !picked.empty();
+		for (const PickedTest& pick : picked)
+			reasonsOk = reasonsOk && !pick.reason.empty();
+		json["tools_picked"] = static_cast<int>(picked.size());
+		json["tools_picked_reason_ok"] = reasonsOk ? "yes" : "no";
+		json["tools_user_repo_unchanged"] = (!open->tools || open->tools->unchanged.load()) ? "yes" : "no";
 		json["job_findings"] = view.findings.size();
 		json["job_escalated"] = view.asking.active ? "yes" : "no";
 		json["job_retries"] = view.retries;

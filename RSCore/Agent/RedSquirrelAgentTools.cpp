@@ -774,7 +774,7 @@ namespace redsquirrel
 				if (!path.empty() && !Contains(files, path))
 					files.push_back(path);
 			};
-			const AgentGitRun status = AgentGit(sandbox.root, { "--no-optional-locks", "status", "--porcelain" }, call.Seconds());
+			const AgentGitRun status = AgentGit(sandbox.root, { "--no-optional-locks", "status", "--porcelain", "-uall" }, call.Seconds());
 			std::istringstream stream(status.output);
 			for (std::string line; std::getline(stream, line);)
 			{

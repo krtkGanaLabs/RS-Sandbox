@@ -385,6 +385,91 @@ namespace redsquirrel
 		return (outcome.ok ? std::string() : outcome.problem);
 	}
 
+	AgentBranchToolsRoot AgentBranchToolsPrepare(const std::string& name)
+	{
+		AgentBranchToolsRoot root;
+		const std::shared_ptr<JobSlot> slot = SlotNamed(name);
+		if (!slot)
+		{
+			root.error = "The job is not there";
+			return root;
+		}
+		Store& store = Shared();
+		slot->busy = true;
+		AgentJobRecord work;
+		std::filesystem::path data;
+		{
+			std::lock_guard<std::mutex> guard(store.lock);
+			work = slot->record;
+			data = store.dataFolder;
+		}
+		const AgentUserState before = AgentReadUserState(FromUtf8(work.repoRoot));   // the walk compares with this after every call
+		{
+			std::lock_guard<std::mutex> guard(store.lock);
+			slot->userBefore = before;
+		}
+		OpResult result;
+		if (work.worktree.empty())
+		{
+			const AgentOutcome made = AgentCreateWorktree(data, work);
+			if (!made.ok)
+			{
+				work.status = "Failed";
+				work.error = made.problem;
+				result.error = true;
+				result.notice = made.problem;
+				root.error = made.problem;
+			}
+		}
+		if (root.error.empty())
+		{
+			work.status = "Running";
+			std::lock_guard<std::mutex> guard(store.lock);
+			slot->underAppData = AgentIsInside(data, FromUtf8(work.worktree));
+			slot->insideRepo = AgentIsInside(FromUtf8(work.repoRoot), FromUtf8(work.worktree));
+			root.worktree = FromUtf8(work.worktree);
+			root.repoRoot = FromUtf8(work.repoRoot);
+			root.baseCommit = work.baseCommit;
+		}
+		Finish(slot, work, result);
+		return root;
+	}
+
+	std::string AgentBranchToolsCommit(const std::string& name, const std::string& subject, const std::string& body, const std::vector<std::string>& paths, std::string& commitId)
+	{
+		const std::shared_ptr<JobSlot> slot = SlotNamed(name);
+		if (!slot)
+			return "The job is not there";
+		Store& store = Shared();
+		slot->busy = true;
+		AgentJobRecord work;
+		{
+			std::lock_guard<std::mutex> guard(store.lock);
+			work = slot->record;
+		}
+		AgentCommitSpec spec;
+		spec.subject = subject;
+		spec.body = body;
+		spec.why = "Written by the job's tools";
+		const AgentOutcome made = AgentCommitWritten(work, spec, paths);
+		OpResult result;
+		result.error = !made.ok;
+		result.notice = made.problem;
+		if (made.ok && !work.commits.empty())
+			commitId = work.commits.back().sha.substr(0, 7);
+		Finish(slot, work, result);
+		return (made.ok ? std::string() : made.problem);
+	}
+
+	void AgentBranchToolsStep(const std::string& name, int done)
+	{
+		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))
+		{
+			std::lock_guard<std::mutex> guard(Shared().lock);
+			slot->record.step = done;
+		}
+	}
+
 	void AgentBranchEndJob(const std::string& name, const std::string& status, const std::string& error)
 	{
 		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))

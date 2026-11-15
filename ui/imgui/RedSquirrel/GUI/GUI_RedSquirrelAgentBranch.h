@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelTheme.h"
@@ -41,6 +42,19 @@ namespace redsquirrel
 	std::string AgentBranchCommitStep(const std::string& name, bool finishAtLast, std::string& summary);
 	// The job ended: Done, Stopped or Failed. The commits stay for review.
 	void AgentBranchEndJob(const std::string& name, const std::string& status, const std::string& error);
+	// Phase 3 step 3, a tools job (its own calls write files and commit, RedSquirrelAgentTools.h): the same slot, worktree and commit cards.
+	struct AgentBranchToolsRoot
+	{
+		std::string error;               // set when the worktree could not be made (the job fails with it)
+		std::filesystem::path worktree;  // the sandbox root
+		std::filesystem::path repoRoot;  // the person's folder
+		std::string baseCommit;
+	};
+	// Makes the branch and the worktree (checks first) and remembers the person's folder as it is now. Background lane.
+	AgentBranchToolsRoot AgentBranchToolsPrepare(const std::string& name);
+	// git.commit: stages exactly these paths of the worktree and commits them as the next card. Returns "" or why not; commitId gets the short sha.
+	std::string AgentBranchToolsCommit(const std::string& name, const std::string& subject, const std::string& body, const std::vector<std::string>& paths, std::string& commitId);
+	void AgentBranchToolsStep(const std::string& name, int done);   // planned steps done, for "Step k of N"
 	void AgentBranchSelectJob(const std::string& name);   // the job view shows that job
 	int AgentBranchJobCommits(const std::string& name);   // -1 when there is no such job
 	// Records left Running or Waiting for you by a closed app are marked Stopped when loaded, unless the check says the job works in this process.

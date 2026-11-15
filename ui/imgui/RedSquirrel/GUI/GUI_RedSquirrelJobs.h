@@ -33,6 +33,9 @@ namespace redsquirrel
 	// The scripted jobs, on the repository the agent branch page works on. Both run on the Background lane.
 	JobsStartResult JobsStartStubTask(const std::string& repositoryName, const std::string& branch, const JobsStubTask& options);
 	JobsStartResult JobsStartStubReview(const std::string& repositoryName, const std::string& branch, const std::string& name);
+	// Phase 3 step 3, do "agent.stub_tools" / "agent.stub_tools_review": a scripted job whose planned steps make tool calls through the one registry and its sandbox
+	// (RedSquirrelAgentTools.h): a Task in its own worktree, or a Review with read tools only. Deterministic, no model, nothing sent anywhere.
+	JobsStartResult JobsStartStubTools(const std::string& repositoryName, const std::string& branch, const std::string& name, bool review);
 	void JobsSetSlow(bool slow);   // do "agent.stub_speed": each scripted step takes about 1.5 s (slow) or 0.1 s
 	// The job to show in front of the list: the job view of a job just started.
 	void JobsOpen(const std::string& id);
@@ -41,6 +44,6 @@ namespace redsquirrel
 	void JobsRestartSoft();
 	// The place's page. UI thread.
 	void JobsDraw(const RedSquirrelTheme& theme);
-	// jobs_*, job_* for ui_state.
+	// jobs_*, job_*, tools_*, tool_* for ui_state.
 	Json JobsStateJson();
 }
