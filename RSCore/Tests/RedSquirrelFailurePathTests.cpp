@@ -1061,6 +1061,44 @@ TEST_F(FailureCoreTest, ACancelledAdoSyncStopsBetweenCallsAndKeepsTheLastCopy)
 	EXPECT_EQ(reloaded->pullRequests.size(), good.pullRequests.size());
 }
 
+TEST_F(FailureCoreTest, AStoppedAdoPassEndsSyncingAtOnceAndWritesNothing)
+{
+	ado::AdoStore store(RSCore::Instance().GetDatabase());
+	const std::string repoId = RSCore::Instance().Repositories().Upsert("ado-stop", "/tmp/ado-stop").id;
+	AdoSnapshot good = SyncOnce(DemoTarget(), {}, RecordedFetch(kWorldFolder), {});
+	good.triedAt = good.fetchedAt = 1000;
+	store.Save(repoId, good);
+
+	AdoSyncSetup setup;
+	setup.repositoryId = repoId;
+	setup.target = DemoTarget();
+	std::atomic<int> calls{ 0 };
+	std::atomic<bool> release{ false };
+	setup.fetch = [&](const std::string& url)
+	{
+		++calls;
+		while (!release.load())
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		return RecordedFetch(kWorldFolder)(url);
+	};
+	AdoSync sync(store, setup, AdoSyncMode::Manual);
+	sync.RefreshNow();
+	while (calls.load() < 1)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	sync.SetMode(AdoSyncMode::Off);   // the call in flight finishes; the next one is not made
+	release = true;
+	const auto asked = Clock::now();
+	while (SecondsSince(asked) < 5.0 && sync.Status().syncing)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	EXPECT_LT(SecondsSince(asked), 0.5);
+	EXPECT_FALSE(sync.Status().syncing);
+	EXPECT_LE(calls.load(), 2);
+	const auto stored = store.Load(repoId);
+	ASSERT_TRUE(stored.has_value());
+	EXPECT_EQ(stored->triedAt, 1000) << "a stopped pass does not rewrite the stored copy";
+	EXPECT_EQ(sync.Status().fetchedAt, 1000);
+}
+
 #endif
 
 // ---- huge lines and binary files -------------------------------------------------------------------------------

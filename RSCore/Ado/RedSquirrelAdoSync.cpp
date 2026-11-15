@@ -161,6 +161,16 @@ namespace redsquirrel::ado
 				else if (!next.error.empty())
 					task.End(TaskState::Failed, next.error);
 			}
+			if (next.error == "stopped")
+			{
+				// A stopped pass changed nothing worth writing: the stored copy is still the last complete one.
+				// Show it and end "syncing" at once, with no database write (a first connection on this thread,
+				// a busy store or a slow disk must not keep the switch-off waiting).
+				lock.lock();
+				published = std::make_shared<const AdoSnapshot>(std::move(next));
+				syncing = false;
+				continue;
+			}
 			try
 			{
 				store.Save(setup.repositoryId, next);
