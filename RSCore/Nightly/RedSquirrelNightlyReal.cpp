@@ -808,6 +808,8 @@ namespace redsquirrel
 					info->skip = "TestBench not set up: rstest not found next to the build";
 					return tests;
 				}
+				std::error_code made;
+				fs::create_directories(config.outFolder / "logs", made);   // rstest writes the summary there
 				std::vector<std::string> arguments = { "run" };
 				if (session)
 				{
