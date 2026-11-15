@@ -132,7 +132,7 @@ namespace redsquirrel
 			float tallest = 0.0f;
 			for (const auto& node : flow.Nodes())
 				tallest = (std::max)(tallest, NodeHeight(*node));
-			flow.Arrange(tallest, &NodeWidth, 36.0f, 70.0f);
+			flow.Arrange(tallest, &NodeWidth, 64.0f, 120.0f);   // room between boxes for wires and their labels
 			for (const auto& node : flow.Nodes())
 				std::swap(node->position.x, node->position.y);
 		}
@@ -830,7 +830,11 @@ namespace redsquirrel
 		// The scroll bars keep a strip on the right and at the bottom, so the canvas never draws under them.
 		const float bar = ImGui::GetStyle().ScrollbarSize;
 		const ImVec2 room = ImGui::GetContentRegionAvail();
-		const ImVec2 size((std::max)(room.x - bar, 50.0f), (std::max)(room.y - bar, 50.0f));
+		// Problems of the flow get a strip of their own under the canvas, not words over the drawing.
+		const std::vector<std::string> problems = flow->Problems();
+		const size_t problemLines = (std::min<size_t>)(problems.size(), 3);
+		const float stripHeight = problems.empty() ? 0.0f : static_cast<float>(problemLines + (problems.size() > problemLines ? 1 : 0)) * ImGui::GetTextLineHeightWithSpacing() + 10.0f;
+		const ImVec2 size((std::max)(room.x - bar, 50.0f), (std::max)(room.y - bar - stripHeight, 50.0f));
 		canvasSize = size;
 		ImGui::InvisibleButton("##canvasInput", size,
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
@@ -940,9 +944,38 @@ namespace redsquirrel
 				}
 			return false;
 		};
-		// A link's curve: sideways to the right, or for a link back (a rejection going round again) a loop under the boxes,
-		// not a line across them. An on-error link leaves the card's bottom edge and goes down and round.
-		const auto controls = [](ImVec2 from, ImVec2 to, bool error, ImVec2& first, ImVec2& second)
+		// Every node's box, for routing wires round them and for keeping labels off them.
+		struct CanvasBox
+		{
+			ImVec2 min, max;
+		};
+		std::vector<CanvasBox> boxes;
+		for (const auto& node : flow->Nodes())
+		{
+			const ImVec2 at = nodeCorner(*node);
+			boxes.push_back({ ImVec2(at.x, at.y - 22.0f), ImVec2(at.x + kNodeWidth, at.y + NodeHeight(*node) + 22.0f) });   // with the caps of a model step
+		}
+		const auto insideBox = [&boxes](ImVec2 point, float margin)
+		{
+			for (const CanvasBox& box : boxes)
+				if (point.x > box.min.x - margin && point.x < box.max.x + margin && point.y > box.min.y - margin && point.y < box.max.y + margin)
+					return true;
+			return false;
+		};
+		// How many samples of a curve fall on a node (the first and last few belong to the pins and are left out).
+		const auto crossings = [&insideBox](ImVec2 from, ImVec2 first, ImVec2 second, ImVec2 to)
+		{
+			int hits = 0;
+			for (int step = 3; step <= 21; ++step)
+				if (insideBox(ImBezierCubicCalc(from, first, second, to, static_cast<float>(step) / 24.0f), 4.0f))
+					++hits;
+			return hits;
+		};
+		int backLanes = 0;   // the wires that loop back, each a little lower than the one before
+		// A link's curve: leaves an output and enters an input horizontally, sideways to the right. When the straight way
+		// crosses a node it bends wider or goes over or under it. For a link back (a rejection going round again) a loop
+		// under every box in its way. An on-error link leaves the card's bottom edge and goes down and round.
+		const auto controls = [&](ImVec2 from, ImVec2 to, bool error, ImVec2& first, ImVec2& second, bool newLane = true)
 		{
 			if (error)
 			{
@@ -952,20 +985,43 @@ namespace redsquirrel
 			}
 			if (to.x < from.x + 20.0f)
 			{
-				const float drop = 90.0f + std::abs(to.x - from.x) * 0.15f;
-				first = ImVec2(from.x + 70.0f, from.y + drop);
-				second = ImVec2(to.x - 70.0f, to.y + drop);
+				const float left = (std::min)(from.x, to.x) - 80.0f;
+				const float right = (std::max)(from.x, to.x) + 80.0f;
+				float lowest = (std::max)(from.y, to.y);
+				for (const CanvasBox& box : boxes)
+					if (box.max.x > left && box.min.x < right)
+						lowest = (std::max)(lowest, box.max.y);
+				const float lane = newLane ? static_cast<float>(backLanes++ % 6) * 12.0f : 0.0f;
+				// The middle of the curve is at 3/4 of the control height plus 1/8 of each end: aim it 28 px under the lowest box.
+				const float level = ((lowest + 28.0f + lane) - 0.125f * (from.y + to.y)) / 0.75f;
+				first = ImVec2(from.x + 70.0f, level);
+				second = ImVec2(to.x - 70.0f, level);
 				return;
 			}
-			const float bend = std::max(40.0f, std::abs(to.x - from.x) * 0.5f);
-			first = ImVec2(from.x + bend, from.y);
-			second = ImVec2(to.x - bend, to.y);
+			const float baseBend = (std::max)(40.0f, std::abs(to.x - from.x) * 0.5f);
+			float bestCost = FLT_MAX;
+			for (const float scale : { 1.0f, 1.5f, 2.2f })
+				for (const float shift : { 0.0f, -50.0f, 50.0f, -100.0f, 100.0f, -160.0f, 160.0f, -240.0f, 240.0f })
+				{
+					const float bend = (scale == 1.0f) ? baseBend : (std::max)(baseBend, 60.0f) * scale;
+					const ImVec2 tryFirst(from.x + bend, from.y + shift);
+					const ImVec2 trySecond(to.x - bend, to.y + shift);
+					const float cost = static_cast<float>(crossings(from, tryFirst, trySecond, to)) * 1000.0f + std::abs(shift) + (scale - 1.0f) * 20.0f;
+					if (cost < bestCost)
+					{
+						bestCost = cost;
+						first = tryFirst;
+						second = trySecond;
+					}
+					if (bestCost == 0.0f)
+						return;
+				}
 		};
 		const auto curve = [draw, &controls](ImVec2 from, ImVec2 to, ImU32 color, float thickness = 2.0f)
 		{
 			ImVec2 first;
 			ImVec2 second;
-			controls(from, to, false, first, second);
+			controls(from, to, false, first, second, false);
 			draw->AddBezierCubic(from, first, second, to, color, thickness);
 		};
 		const auto outputPoint = [&](const FlowNode& node, PinId pin, ImVec2& point)
@@ -1032,6 +1088,18 @@ namespace redsquirrel
 				}
 			}
 		}
+		// Rectangles taken by labels so far: a new label goes only where it covers neither a node nor another label.
+		std::vector<ImVec4> chipRects;
+		const auto ChipRoom = [&](const ImVec4& rect)
+		{
+			for (const CanvasBox& box : boxes)
+				if (rect.x < box.max.x + 4.0f && rect.z > box.min.x - 4.0f && rect.y < box.max.y + 4.0f && rect.w > box.min.y - 4.0f)
+					return false;
+			for (const ImVec4& other : chipRects)
+				if (rect.x < other.z + 2.0f && rect.z > other.x - 2.0f && rect.y < other.w + 2.0f && rect.w > other.y - 2.0f)
+					return false;
+			return true;
+		};
 		for (const DrawnLink& drawn : drawnLinks)
 		{
 			const FlowNode* node = flow->Find(drawn.link.source);
@@ -1053,19 +1121,26 @@ namespace redsquirrel
 			const ImU32 tone = chosen ? ToU32(theme.Get(Token::Accent)) : travelled && !view.states.empty() ? StateColour(theme, sourceState)
 				: ToU32(theme.Get(pointed ? Token::TextSecondary : Token::TextMuted));
 			draw->AddBezierCubic(drawn.from, drawn.first, drawn.second, drawn.to, tone, chosen ? 3.5f : pointed ? 3.0f : 2.0f);
-			// The last value this step handed on, small on its link.
+			// The last value this step handed on: a small chip on the link, on a spot clear of every node and of the other chips
+			// (none when there is no such spot); the full words show while the mouse is on the link.
 			const std::string last = travelled ? LastValueFrom(node->id) : std::string();
 			if (!last.empty() && drawn.outputIndex == 0 && (node->OutputPins().size() == 1 || sourceState == NodeState::Done))
 			{
-				const ImVec2 from = drawn.from;
-				const ImVec2 to = drawn.to;
-				const bool back = to.x < from.x + 20.0f;
-				const float drop = 90.0f + std::abs(to.x - from.x) * 0.15f;
-				const ImVec2 middle((from.x + to.x) * 0.5f, back ? (from.y + to.y) * 0.5f + drop * 0.75f : (from.y + to.y) * 0.5f - 12.0f);
-				const ImVec2 textSize = ImGui::CalcTextSize(last.c_str());
-				const ImVec2 min(middle.x - textSize.x * 0.5f - 3.0f, middle.y - 1.0f);
-				draw->AddRectFilled(min, ImVec2(min.x + textSize.x + 6.0f, min.y + textSize.y + 2.0f), ToU32(theme.Get(Token::Surface0)), 4.0f);
-				DrawLoggedText(draw, ImVec2(min.x + 3.0f, min.y + 1.0f), ToU32(theme.Get(Token::TextSecondary)), last.c_str());
+				const std::string shownText = last.size() > 26 ? last.substr(0, 23) + "..." : last;
+				const ImVec2 textSize = ImGui::CalcTextSize(shownText.c_str());
+				if (pointed)
+					ImGui::SetTooltip("%s", last.c_str());
+				for (const float at : { 0.5f, 0.4f, 0.6f, 0.3f, 0.7f, 0.2f, 0.8f })
+				{
+					const ImVec2 middle = ImBezierCubicCalc(drawn.from, drawn.first, drawn.second, drawn.to, at);
+					const ImVec4 rect(middle.x - textSize.x * 0.5f - 4.0f, middle.y - textSize.y * 0.5f - 2.0f, middle.x + textSize.x * 0.5f + 4.0f, middle.y + textSize.y * 0.5f + 2.0f);
+					if (!ChipRoom(rect))
+						continue;
+					chipRects.push_back(rect);
+					draw->AddRectFilled(ImVec2(rect.x, rect.y), ImVec2(rect.z, rect.w), ToU32(theme.Get(Token::Surface0)), 4.0f);
+					DrawLoggedText(draw, ImVec2(rect.x + 4.0f, rect.y + 2.0f), ToU32(theme.Get(Token::TextSecondary)), shownText.c_str());
+					break;
+				}
 			}
 		}
 
@@ -1098,7 +1173,19 @@ namespace redsquirrel
 			controls(from, to, false, first, second);
 			const PortType type = SpecFor(*fromNode)->outputs[fromIndex].type;
 			DashedCurve(draw, from, first, second, to, PortColour(type), 2.0f);
-			labels.push_back({ ImBezierCubicCalc(from, first, second, to, 0.5f), PortTypeName(type), PortColour(type), true });
+			// The type's name on a free spot of the wire; none when every spot is under a node or another label.
+			const std::string typeName = PortTypeName(type);
+			const ImVec2 typeSize = ImGui::CalcTextSize(typeName.c_str());
+			for (const float at : { 0.5f, 0.4f, 0.6f, 0.3f, 0.7f, 0.2f, 0.8f })
+			{
+				const ImVec2 middle = ImBezierCubicCalc(from, first, second, to, at);
+				const ImVec4 rect(middle.x - typeSize.x * 0.5f - 3.0f, middle.y - typeSize.y * 0.5f - 2.0f, middle.x + typeSize.x * 0.5f + 3.0f, middle.y + typeSize.y * 0.5f + 2.0f);
+				if (!ChipRoom(rect))
+					continue;
+				chipRects.push_back(rect);
+				labels.push_back({ middle, typeName, PortColour(type), true });
+				break;
+			}
 		}
 
 		// What is under the mouse: an output pin, an input pin, a data port or a node (the topmost one).
@@ -1479,7 +1566,6 @@ namespace redsquirrel
 				curve(fixed, mouse, ToU32(theme.Get(Token::Accent)), 2.5f);
 		}
 
-		const std::vector<std::string> problems = flow->Problems();
 		if (ImGui::GetTime() - capsReadAt > 2.0 && session.IsOpen())
 		{
 			capsReadAt = ImGui::GetTime();
@@ -1892,13 +1978,29 @@ namespace redsquirrel
 			ImGui::TextUnformatted(canvasNote.c_str());
 			ImGui::PopStyleColor();
 		}
+		DrawScrollBars(theme, corner, size);
 		if (!problems.empty())
 		{
-			ImGui::SetCursorScreenPos(ImVec2(corner.x + 8.0f, corner.y + size.y - ImGui::GetTextLineHeightWithSpacing() * static_cast<float>(std::min<size_t>(problems.size(), 4)) - 8.0f));
-			for (size_t index = 0; index < std::min<size_t>(problems.size(), 4); ++index)
-				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", problems[index].c_str());
+			// The strip under the canvas and its scroll bar: one line per problem, the rest counted.
+			const ImVec2 stripMin(corner.x, corner.y + size.y + bar);
+			const ImVec2 stripMax(corner.x + size.x + bar, stripMin.y + stripHeight);
+			ImDrawList* front = ImGui::GetWindowDrawList();
+			front->AddRectFilled(stripMin, stripMax, ToU32(theme.Get(Token::Surface1)));
+			front->AddLine(stripMin, ImVec2(stripMax.x, stripMin.y), ToU32(theme.Get(Token::Border)));
+			ImGui::SetCursorScreenPos(ImVec2(stripMin.x + 8.0f, stripMin.y + 5.0f));
+			ImGui::BeginGroup();
+			for (size_t index = 0; index < problemLines; ++index)
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Warning)));
+				ImGui::TextUnformatted((std::string(ICON_FA_TRIANGLE_EXCLAMATION "  ") + problems[index]).c_str());
+				ImGui::PopStyleColor();
+			}
+			if (problems.size() > problemLines)
+				ImGui::TextDisabled("+%zu more", problems.size() - problemLines);
+			ImGui::EndGroup();
+			ImGui::SetCursorScreenPos(stripMin);
+			ImGui::Dummy(ImVec2(stripMax.x - stripMin.x, stripMax.y - stripMin.y));
 		}
-		DrawScrollBars(theme, corner, size);
 	}
 
 	// The node types a person may add, grouped by the category of their spec in the registry's order (in test mode only
