@@ -316,8 +316,13 @@ namespace redsquirrel
 	{
 		tab = 0;
 		focusNext = true;
-		if (!run || Running())
+		if (!run)
 			return;
+		if (Running())
+		{
+			notice = "The checks are running already; this run was not started again";   // said, not dropped
+			return;
+		}
 		scope = 0;
 		ReadGroups();
 		if (enabled.empty())
