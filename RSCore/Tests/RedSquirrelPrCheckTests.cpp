@@ -278,6 +278,28 @@ TEST(PrCheck, TheBaseIsTheUpstreamOriginHeadOrAMainBranch)
 	std::filesystem::remove_all(clone);
 }
 
+TEST(PrCheck, ARemoteTrackingMainWithoutARemoteBeatsAStaleLocalMain)
+{
+	const std::filesystem::path repo = TestRepo();
+	Git(repo, { "init", "-q", "-b", "master" });
+	Git(repo, { "config", "user.name", "Example" });
+	Git(repo, { "config", "user.email", "example@example.invalid" });
+	std::ofstream(repo / "src" / "a.cpp", std::ios::binary) << "int a = 1;\n";
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "chore(repo): start" });
+	std::ofstream(repo / "src" / "b.cpp", std::ios::binary) << "int b = 1;\n";
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "feat(b): merged work" });
+	Git(repo, { "update-ref", "refs/remotes/origin/master", "HEAD" });
+	Git(repo, { "checkout", "-q", "-b", "feature/x" });
+	std::ofstream(repo / "src" / "c.cpp", std::ios::binary) << "int c = 1;\n";
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "feat(c): add c" });
+	Git(repo, { "branch", "-f", "master", "master~1" });   // the local main is behind the remote-tracking one
+	EXPECT_EQ(PickBase(FindBaseCandidates(repo)), "origin/master");
+	std::filesystem::remove_all(repo);
+}
+
 TEST(PrCheck, WithoutARemoteTheBaseIsALocalMainMasterOrDevelop)
 {
 	for (const std::string& mainName : { std::string("main"), std::string("master"), std::string("develop") })

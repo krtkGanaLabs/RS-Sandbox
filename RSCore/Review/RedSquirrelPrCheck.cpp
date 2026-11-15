@@ -578,6 +578,18 @@ namespace redsquirrel
 			for (std::string remote; std::getline(lines, remote);)
 				if (!Trimmed(remote).empty())
 					remotes.push_back(Trimmed(remote));
+			// A remote-tracking branch can outlive its remote (or be made by hand): its prefix counts as a remote name, so origin/master still beats a stale local master.
+			std::istringstream refs(Git(root, { "for-each-ref", "--format=%(refname:short)", "refs/remotes" }, ok));
+			for (std::string ref; std::getline(refs, ref);)
+			{
+				ref = Trimmed(ref);
+				const std::size_t slash = ref.find('/');
+				if (slash == std::string::npos || slash == 0)
+					continue;
+				const std::string remote = ref.substr(0, slash);
+				if (std::find(remotes.begin(), remotes.end(), remote) == remotes.end())
+					remotes.push_back(remote);
+			}
 		}
 		std::vector<std::pair<std::string, std::string>> names;   // name, why
 		std::vector<std::string> remoteHeads;
