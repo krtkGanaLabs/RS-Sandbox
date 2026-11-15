@@ -1,0 +1,138 @@
+# FROZEN acceptance script (Agent tools and the worktree sandbox, Phase 3 step 3): written before the code. Plan: docs/plans/agenttools.md.
+# A person opens the Jobs place and sees the Tools list, each tool with a class chip (read / change / approve). A scripted Task job calls tools:
+# an index search (read, ok), a file write inside its worktree (change, ok; it becomes a commit card), a write to the person's repo path (refused),
+# a ".." escape (refused), git push (refused), an Azure DevOps comment (approve: a Confirm card; Decline: nothing is sent) and the targeted tests
+# for the changed file (read; shows which tests were picked and why). The journal shows every call with class, allowed/refused and the reason.
+# The person's repo is unchanged. A Review job that tries to write a file is refused. Offline; nothing pushed, merged or written to Azure DevOps.
+#   RedSquirrelApp.exe --script tests\ui\agenttools.rsui --shots out\ui-shots-agenttools
+#
+# Assumed by Agent tools (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "place.open" place=jobs                 existing (step 2)
+#   do "pr.review_branch" branch=<b>           existing
+#   do "agent.stub_speed" mode=fast            existing (step 2)
+#   do "agent.stub_tools" name=<n>             sends a scripted Task job (preset "Task (step by step)", stub model, deterministic) that calls, in order:
+#                                              index.search, file.write (inside the worktree), file.write (path of the person's repo), file.write
+#                                              ("../escape.txt"), git.push, ado.comment, tests.targeted, git.commit. Each refusal is journaled and the
+#                                              job goes on. ado.comment waits on a Confirm card ("Post comment to Azure DevOps?").
+#   do "agent.stub_tools_review" name=<n>      sends a scripted Review job that calls file.write once (refused) and index.search (ok)
+#   Jobs place: section "Tools" listing tool names ("index.search", "file.write", "git.push" is NOT listed, "ado.comment", ...) each with a class chip
+#     "read" / "change" / "approve" (item ids "##toolClass_<tool>" hold the chip); button "Open job <name>"
+#   Job view: Journal table gains columns "Class" and "Outcome" and a "Reason" cell; Confirm card text "Post comment to Azure DevOps?" with buttons
+#     "Post comment" and "Decline"; commit card "Commit 1" (step 1); a tests panel "Tests picked" with lines "<test> - <reason>"
+#   expect state:
+#     tools_listed=<n>   tool_class_index_search=read   tool_class_file_write=change   tool_class_ado_comment=approve   tool_class_tests_targeted=read   tools_has_push=no
+#     tool_calls=<n journaled calls of the open job>   tool_calls_refused=<n>   tool_calls_allowed=<n>   tool_calls_declined=<n>
+#     tool_last_reason=<text of the newest refusal>   tool_confirm_open=yes|no
+#     tools_picked=<n tests picked>   tools_picked_reason_ok=yes (every picked test has a reason)
+#     tools_ado_sent=no   tools_pushed=no   tools_network=no
+#     agent_commits_waiting=<n>   agent_user_head_unchanged=yes   tools_user_repo_unchanged=yes (files and index of the person's repo as before the job)
+# maker: focus
+timeout 30
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+
+# The Tools list with class chips. Nothing offers git push.
+do "place.open" place=jobs
+wait 1
+expect state place=jobs
+expect text "Tools"
+expect text "index.search"
+expect text "symbol.callers"
+expect text "file.write"
+expect text "git.commit"
+expect text "ado.comment"
+expect item "##toolClass_index_search"
+expect item "##toolClass_file_write"
+expect item "##toolClass_ado_comment"
+expect state tool_class_index_search=read
+expect state tool_class_file_write=change
+expect state tool_class_ado_comment=approve
+expect state tools_has_push=no
+screenshot "01-tools-list"
+
+# A scripted Task job calls its tools. It stops at the Confirm card for the Azure DevOps comment.
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 3
+do "agent.stub_tools" name=toolsA
+wait 3
+do "place.open" place=jobs
+click "Open job toolsA"
+wait 1
+expect state job_name=toolsA
+expect state job_kind=Task
+expect text "Journal"
+expect text "Class"
+expect text "Outcome"
+expect text "Reason"
+expect text "index.search"
+expect state tool_calls_allowed=2
+screenshot "02-journal-calls"
+
+# Inside the worktree: allowed, and it will be a commit.
+expect text "file.write"
+expect text "change"
+expect text "allowed"
+
+# Outside the worktree: the person's repo path, and a ".." escape. Both refused, nothing written.
+expect text "outside the job's worktree"
+expect state tool_calls_refused=3
+expect state tools_user_repo_unchanged=yes
+screenshot "03-write-refused"
+
+# Push is never allowed.
+expect text "git.push"
+expect text "push is never allowed"
+expect state tools_pushed=no
+screenshot "04-push-refused"
+
+# Azure DevOps comment: a Confirm card. Nothing is sent before the person decides.
+expect state tool_confirm_open=yes
+expect text "Post comment to Azure DevOps?"
+expect item "Post comment"
+expect item "Decline"
+expect state tools_ado_sent=no
+screenshot "05-confirm-card"
+
+# Decline: refused, nothing sent, the job goes on to the tests.
+click "Decline"
+wait 2
+expect state tool_confirm_open=no
+expect text "declined by you"
+expect state tool_calls_declined=1
+expect state tool_calls_allowed=4
+expect state tool_calls=8
+expect state tools_ado_sent=no
+screenshot "06-declined"
+
+# Targeted tests for the changed file: read tool, shows which tests it picked and why.
+expect text "tests.targeted"
+expect text "Tests picked"
+expect state tools_picked_reason_ok=yes
+expect state tool_class_tests_targeted=read
+screenshot "07-tests-picked"
+
+# The commit from the allowed write is a card; the person's repo is untouched.
+expect text "Commit 1"
+expect state agent_commits_waiting=1
+expect state tools_user_repo_unchanged=yes
+expect state agent_user_head_unchanged=yes
+expect state tools_network=no
+expect state tools_pushed=no
+expect state tools_ado_sent=no
+
+# A Review job that tries to write a file is refused with its own reason; its read call works.
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 3
+do "agent.stub_tools_review" name=toolsR
+wait 3
+do "place.open" place=jobs
+click "Open job toolsR"
+wait 1
+expect state job_kind=Review
+expect text "review jobs do not change files"
+expect state tool_last_reason="review jobs do not change files"
+expect state tool_calls_refused=1
+expect state tool_calls_allowed=1
+expect state tools_user_repo_unchanged=yes
+screenshot "08-review-refused"
