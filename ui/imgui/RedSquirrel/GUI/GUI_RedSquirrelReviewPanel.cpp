@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelReviewPanel.h"
+#include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelAgentSend.h"
 
@@ -243,6 +244,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelReviewPanel::SetRepositoryRoot(const std::filesystem::path& folder)
 	{
 		repoRootFolder = folder;
+		AgentBranchSetRepository(folder);   // the agent jobs of this repository (cheap when it is the same folder)
 		prChecks.SetRoot(folder);
 		mineStudio.SetRoot(folder);
 		reviewStudio.SetRoot(folder);
@@ -665,11 +667,14 @@ namespace redsquirrel
 				TextDisabledWrapped("%s", numbers.c_str());
 				ImGui::Spacing();
 				const std::string pageId = AgentPageId(shown);
-				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board", "Checks", "Packet" };
+				const char* views[] = { "Review", "Diff", pageId.empty() ? "Agent page (none yet)" : "Agent page", "Merge", "Board", "Checks", "Packet", "Agent branch" };
+				const int viewCount = AgentBranchHasJobs() ? 8 : 7;   // the Agent branch segment exists once a job was started
+				if (view >= viewCount)
+					view = 0;
 				int pickedPage = view;
-				if (SegmentedControl(theme, "##prView", views, 7, &pickedPage) && pickedPage != view)
+				if (SegmentedControl(theme, "##prView", views, viewCount, &pickedPage) && pickedPage != view)
 				{
-					static const char* const names[] = { "review", "diff", "agent", "merge", "board", "checks", "packet" };
+					static const char* const names[] = { "review", "diff", "agent", "merge", "board", "checks", "packet", "agent_branch" };
 					ChooseVia(uiCall, "pr.view", { { "view", "reviews" }, { "page", names[pickedPage] } }, [&] { view = pickedPage; });
 				}
 				ImGui::SameLine();
@@ -734,6 +739,8 @@ namespace redsquirrel
 						adoViews.DrawMerge(theme, shown);   // Azure DevOps: checklist, reviewers, threads, stories
 					else if (view == 4)
 						adoViews.DrawBoard(theme);
+					else if (view == 7)
+						AgentBranchDraw(theme);   // a Task job's own branch and worktree, its commit cards, merge it yourself
 					else if (view == 6)
 					{
 						// The packet for a model: the flows, Gather Context and the deliveries, for this pull request.

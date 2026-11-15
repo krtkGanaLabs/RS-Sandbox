@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "RedSquirrelFolderPicker.h"
+#include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RedSquirrelSlowScope.h"
 #include "RedSquirrelTaskHub.h"
@@ -1166,6 +1167,8 @@ namespace redsquirrel
 				}
 			}
 			data.nightly = nightly.HomeCard();
+			data.agentWaiting = AgentBranchWaiting();   // commits of finished agent jobs that nobody reviewed yet
+			data.agentBranch = AgentBranchWaitingName();
 			for (const GUI_RedSquirrelGuideMe::Resumable& left : guideMe.Resumables())
 				data.guide.push_back({ left.id, left.title, left.progress });
 			data.recentFlows = flowEditor.PresetLibrary().RecentCards(3);
@@ -1179,6 +1182,7 @@ namespace redsquirrel
 			actions.addRepository = [this] { navigator.AskForRepository(); };
 			actions.resumeSession = [this](const std::string& id) { if (id != sessions.Active().id) sessions.Activate(id); ShowPlace(0); };
 			actions.run = [this](const std::string& id, const Json& arguments) { return RunUiAction(id, arguments).ok; };
+			actions.openAgentWork = [this] { AgentBranchSelectWaiting(); ShowPlace(1); reviewPanel.ShowAgentBranch(); };
 			// The whole window under the header, in front of every panel.
 			const ImGuiViewport* viewport = ImGui::GetMainViewport();
 			ImGui::SetNextWindowPos(viewport->WorkPos);

@@ -1,6 +1,6 @@
 # Agent branch, worktree and commit review (Phase 3, step 1)
 
-Status: design only. The acceptance walk `tests/ui/agentbranch.rsui` (frozen, merge tier) is written before the code. Builds on `docs/plans/agentpacket.md`
+Status: steps 1 to 5 built (core: RSCore/Agent/RedSquirrelAgentBranch.*; UI: GUI_RedSquirrelAgentBranch.*); undo button, the 14 day prompt and "Remove worktree" are not built. The acceptance walk `tests/ui/agentbranch.rsui` (frozen, merge tier) is written before the code. Builds on `docs/plans/agentpacket.md`
 (packet field `worktree`, the Task job, `Commit` events, result intake).
 
 ## The rules (agreed with the owner)

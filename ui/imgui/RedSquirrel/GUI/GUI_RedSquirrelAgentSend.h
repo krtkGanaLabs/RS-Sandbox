@@ -10,6 +10,7 @@
 
 namespace redsquirrel
 {
+	class JobHandle;
 	// "Send to" beside Copy to agent: the packet that Copy to agent built, sent to an executor (Local, API that is off and says
 	// why, MCP that waits for a client on loopback) and the job's findings and journal. Nothing leaves the PC: no network, no
 	// push, nothing written to Azure DevOps. Plan: docs/plans/agentpacket.md.
@@ -43,6 +44,8 @@ namespace redsquirrel
 	bool AgentSendHasCopy();
 	// The "Send to" chip and its panel (Packet v1, one row per executor, Send, the job's Findings and Journal).
 	void AgentSendChip(const RedSquirrelTheme& theme);
+	// A Task job started elsewhere (the agent branch) shows in the Send to job view: its steps, commits and journal come from the same events.
+	void AgentSendShowJob(const JobHandle& job, const AgentPacket& packet);
 	// do "agent.stub_executor": a scripted executor in the Local slot. Deterministic, no model, no files written.
 	void AgentSendUseStubExecutor();
 	// agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network, agent_pushed, agent_ado for ui_state.

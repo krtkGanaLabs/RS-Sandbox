@@ -103,6 +103,12 @@ namespace redsquirrel
 			if (reviews.count(shown) != 0)
 				reviewOpen = true;
 		}
+		// The agent branch page (Phase 3): the job view of the Reviews place; the extra segment only exists once a job has been started.
+		void ShowAgentBranch()
+		{
+			prView = 2;
+			SetReviewViewIndex(7);
+		}
 		const std::string& ShownBranch() const { return shown; }
 		const std::string& CheckedOutBranch() const { return lastBranch; }
 		bool ReviewBuilt(const std::string& branch) const { return reviews.count(branch) != 0; }

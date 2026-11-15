@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMainWindow.h"
+#include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelGuideMe.h"
@@ -233,6 +234,7 @@ namespace redsquirrel
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(AgentSendStateJson());   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
+		state.update(AgentBranchStateJson());   // the agent branch's job: agent_branch, agent_worktree_*, agent_review_*, agent_commits_waiting ...; its status and counts win
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
 		state.update(LocalModelManager::Shared().StateJson());   // model_status, model_restarts, model_network (always no), model_message
 		state.update(AnswerEvalService::Shared().StateJson());   // eval_state, eval_questions, eval_hits, eval_madeup
@@ -472,7 +474,7 @@ namespace redsquirrel
 			[this, done](const Json&) { atlas.WalkMove(-1); return done("Previous step"); } });
 
 		hub.Register({ "pr.view", "PR view", "Show Home, My PRs or Reviews in the PR place; page: packet or checks (My PRs), review, diff, agent, merge, board, checks or packet (Reviews).",
-			{ argument("view", "choice", true, { "home", "mine", "reviews" }), argument("page", "choice", false, { "packet", "checks", "review", "diff", "agent", "merge", "board" }) }, UiActionClass::Navigate, {},
+			{ argument("view", "choice", true, { "home", "mine", "reviews" }), argument("page", "choice", false, { "packet", "checks", "review", "diff", "agent", "merge", "board", "agent_branch" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				ShowPlace(1);
@@ -482,7 +484,7 @@ namespace redsquirrel
 				if (view == "mine" && !page.empty())
 					reviewPanel.SetMyPrPage(page == "checks" ? 1 : 0);
 				else if (view == "reviews" && !page.empty())
-					reviewPanel.SetReviewViewIndex(page == "diff" ? 1 : page == "agent" ? 2 : page == "merge" ? 3 : page == "board" ? 4 : page == "checks" ? 5 : page == "packet" ? 6 : 0);
+					reviewPanel.SetReviewViewIndex(page == "diff" ? 1 : page == "agent" ? 2 : page == "merge" ? 3 : page == "board" ? 4 : page == "checks" ? 5 : page == "packet" ? 6 : page == "agent_branch" ? 7 : 0);
 				return done("PR shows " + view + (page.empty() ? "" : " / " + page));
 			} });
 		hub.Register({ "nav.back", "Back", "Same as the Back button: leaves a PR page for its list, else steps the Atlas back.", {}, UiActionClass::Navigate,
@@ -564,6 +566,12 @@ namespace redsquirrel
 				gitPlace.SetPage(IndexOf(GUI_RedSquirrelGitPlace::PageNames(), wanted == "changes" ? std::string("commits") : wanted));
 				return done("Git shows " + wanted);
 			} });
+		// Open in Git place (the agent branch's "merge it yourself"): the branches page, where the log and the merge are the person's own tools.
+		AgentBranchSetOpenGit([this]
+			{
+				ShowPlace(7);
+				gitPlace.SetPage(IndexOf(GUI_RedSquirrelGitPlace::PageNames(), std::string("branches")));
+			});
 		const auto gitShown = [this] { return (CurrentPlace() == "git"); };
 		hub.Register({ "git.refresh", "Read git again", "Read the branch, upstream, base, files, history and branches again.", {}, UiActionClass::Navigate, gitShown,
 			[this, done](const Json&) { gitPlace.Refresh(); return done("Reading git again"); } });
@@ -753,6 +761,26 @@ namespace redsquirrel
 			{
 				AgentSendUseStubExecutor();
 				return done("The Local slot runs the scripted executor");
+			} });
+		// Phase 3 step 1: a scripted Task job on the branch page. Deterministic, no model; the commits are real, in the job's own worktree.
+		hub.Register({ "agent.stub_task", "Scripted agent Task job", "Send the packet of the branch page as a Task job to the scripted executor of the Local slot: it works step by step "
+			"(a confirm card between steps), each step changes src/Stub<n>.cpp and makes one real commit \"feat(stub): change <n>\" in the job's own branch agent/<job>-<id> and worktree under "
+			"the app data folder. Your branch and folder are never touched; nothing is merged or pushed.",
+			{ argument("commits", "int", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				int commits = 3;
+				if (arguments.contains("commits") && arguments["commits"].is_number_integer())
+					commits = arguments["commits"].get<int>();
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				if (repository == nullptr)
+					return no("Open a repository first");
+				const std::string problem = AgentBranchStartStubTask(repository->name, reviewPanel.ShownBranch(), commits);
+				if (!problem.empty())
+					return no(problem);
+				ShowPlace(1);
+				reviewPanel.ShowAgentBranch();
+				return done("A Task job started with " + std::to_string(commits) + " scripted steps");
 			} });
 		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports or Nightly in the Tests place (pr: Git › PR & commit, where it moved).",
 			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "pr" }) }, UiActionClass::Navigate, {},

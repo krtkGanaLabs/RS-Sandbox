@@ -92,6 +92,8 @@ namespace redsquirrel
 		HomeChecks checks;
 		HomeNightly nightly;
 		std::vector<HomeGuideRoute> guide;   // routes to resume
+		int agentWaiting = 0;        // commits of finished agent jobs not reviewed yet (the "Agent work" card; none: no card)
+		std::string agentBranch;     // the branch of the first job with commits waiting
 		std::vector<FlowCardInfo> recentFlows;
 		std::vector<FlowCardInfo> suggestedFlows;
 		// The repository's overview page from the Atlas, valid for this frame; null while it is read (cards show skeletons).
@@ -110,6 +112,7 @@ namespace redsquirrel
 		std::function<void(const std::string&)> resumeSession;   // by id: the session active, its tabs in Code
 		std::function<bool(const RedSquirrelTheme&, const AtlasPage&)> drawLayers;   // the Atlas's dependency picture; true when a module opened
 		std::function<void()> openAtlas;                         // the Atlas place
+		std::function<void()> openAgentWork;                     // the agent branch's job view, commit review
 		UiCall run;                                              // the rest go through the registered ui actions
 	};
 
@@ -141,6 +144,7 @@ namespace redsquirrel
 	private:
 		void DrawHeader(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
 		void DrawGuide(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
+		void DrawAgentWork(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
 		void DrawStatTiles(const RedSquirrelTheme& theme, const HomeData& data, float width);
 		void DrawLanguageMix(const RedSquirrelTheme& theme, const HomeData& data, float width);
 		void DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);

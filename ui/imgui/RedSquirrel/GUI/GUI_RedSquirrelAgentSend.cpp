@@ -162,6 +162,15 @@ namespace redsquirrel
 		return Shared().hasCopy;
 	}
 
+	void AgentSendShowJob(const JobHandle& job, const AgentPacket& packet)
+	{
+		SendState& state = Shared();
+		state.job = job;
+		state.sentId = packet.contentId;
+		state.sentKind = AgentJobKindName(packet.jobKind);
+		state.tab = 1;   // the journal: steps in order
+	}
+
 	void AgentSendUseStubExecutor()
 	{
 		Shared().useStub = true;

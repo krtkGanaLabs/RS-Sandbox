@@ -392,6 +392,26 @@ namespace redsquirrel
 		EndSectionCard();
 	}
 
+	void GUI_RedSquirrelHomeScreen::DrawAgentWork(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
+	{
+		if (data.agentWaiting <= 0)
+			return;   // the card goes away when nothing is unreviewed
+		if (BeginSectionCard(theme, "##homeAgentWork", "Agent work", {}, icons::Note))
+		{
+			ImGui::AlignTextToFramePadding();
+			ImGui::Text("%d %s waiting", data.agentWaiting, data.agentWaiting == 1 ? "commit" : "commits");
+			if (!data.agentBranch.empty())
+			{
+				ImGui::SameLine();
+				TextDisabledWrapped("on %s", data.agentBranch.c_str());
+			}
+			ImGui::SameLine();
+			if (PrimaryButton(theme, "Review") && actions.openAgentWork)
+				actions.openAgentWork();
+		}
+		EndSectionCard();
+	}
+
 	void GUI_RedSquirrelHomeScreen::DrawChecks(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
 		(void)width;
@@ -1045,6 +1065,7 @@ namespace redsquirrel
 		// The head: the repository, then the stat tiles and the two cards of the start page.
 		DrawHeader(theme, data, actions, width);
 		DrawNightly(theme, data, actions);
+		DrawAgentWork(theme, data, actions);
 		DrawGuide(theme, data, actions);
 		DrawStatTiles(theme, data, width);
 		BeginCardColumns(theme, "##homeOverview");
