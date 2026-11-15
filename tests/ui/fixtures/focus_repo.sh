@@ -25,6 +25,35 @@ printf 'void Move(int target)\n{\n\tRetrigger(target);\n}\n' > src/Axis.cpp
 git commit -q -am "feat(axis): retrigger"
 printf 'TEST(Axis, Retrigger) {}\n' > tests/AxisTests.cpp
 git add . && git commit -q -m "test(axis): retrigger"
+# Review branches for tests/ui/prreview.rsui and tests/eval/reviews.json: seeded slips (each marked "// demo: <rule>") on NEW branches off
+# origin/master, with fixed dates so the hashes are the same on every run. Nothing above changes; story/1114-mine is checked out again after.
+review_commit()
+{
+  GIT_AUTHOR_DATE="$1" GIT_COMMITTER_DATE="$1" git commit -q "${@:2}"
+}
+git switch -q -c story/2201-retrigger-review origin/master
+printf '\nvoid Retrigger(int target)\n{\n\tint last_target = target; // demo: h-naming-local, locals are camelCase\n\tDrive(last_target);\n}\n' >> src/Axis.cpp
+review_commit "2026-11-10T08:05:00+01:00" -am "feat(axis): retrigger the move"
+printf '#include <thread>\n#include "Axis.h"\n\nstruct Watcher\n{\n\tint mCount = 0;\n\tvoid Start()\n\t{\n\t\tstd::thread worker([this] { mCount++; }); // demo: thread-unlocked-member, no lock\n\t\tworker.join();\n\t}\n};\n' > src/Watcher.cpp
+git add . && review_commit "2026-11-10T11:40:00+01:00" -m "feat(axis): watch the retrigger"
+printf '#pragma once\nstruct retrigger_state { int Count; }; // demo: naming-class, types are PascalCase\n' > src/RetriggerState.h
+git add . && review_commit "2026-11-11T09:25:00+01:00" -m "feat(axis): retrigger state"
+git switch -q -c story/2202-search-thread origin/master
+printf '#include <thread>\n#include "Path.h"\n\nvoid StartSearch()\n{\n\tstd::thread search([] { ShortestPath(0, 9); }); // demo: thread-never-joined\n}\n' > src/Search.cpp
+printf 'int Cost(int from, int to)\n{\n\treturn (to - from) * 2;   // no test calls Cost: allowed h-no-test\n}\n' > src/Path.cpp
+git add . && review_commit "2026-11-11T10:00:00+01:00" -m "feat(path): search in a thread"
+git switch -q -c story/2203-timing-log origin/master
+printf '#include "Log.h"\n#include <chrono>\n\nvoid LogTiming(const char* name)\n{\n\tchar* text = new char[64]; // demo: h-raw-new, guidelines: no raw new/delete\n\tLog(text);\n\tdelete[] text;\n}\n' > src/Timing.cpp
+git add . && review_commit "2026-11-11T15:30:00+01:00" -m "feat(log): log the timing"
+git switch -q -c story/2204-calc-twice origin/master
+printf '\nint Twice(int value)\n{\n\treturn (value * 2);\n}\n' >> src/Calc.cpp
+mkdir -p tests
+printf '#include "Calc.h"\n\nTEST(Calc, TwiceDoublesTheValue) { EXPECT_EQ(Twice(2), 4); }\n' > tests/CalcTests.cpp
+git add . && review_commit "2026-11-12T09:00:00+01:00" -m "feat(calc): add Twice with its test"
+git switch -q -c story/2205-calc-comment origin/master
+printf '// Shows the display and clears it.\n' | cat - src/Calc.cpp > src/Calc.tmp && mv src/Calc.tmp src/Calc.cpp
+review_commit "2026-11-12T13:00:00+01:00" -am "docs(calc): describe Calc"
+git switch -q story/1114-mine
 for index in $(seq 0 29); do git branch -q "story/9${index}-filler" master; done
 git branch -q -f master master~1
 echo "$repo"

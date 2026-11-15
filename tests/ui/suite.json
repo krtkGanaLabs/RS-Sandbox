@@ -356,6 +356,14 @@
    "purpose": "Dump probe of the My PRs page and its Checks page, for writing scripts."
   },
   {
+   "name": "prreview",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "PR review job: a Review job on rules only finds the seeded slips of a branch (file:line, reason, source), changes nothing; Fix this starts a Task job with one commit and its test; review.eval scores the known cases (found, missed, invented, time) with vs last run."
+  },
+  {
    "name": "replay",
    "maker": "replay",
    "tier": "merge",

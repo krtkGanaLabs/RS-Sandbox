@@ -1,0 +1,174 @@
+# FROZEN acceptance script (PR review job and its evaluation, Phase 3 step 4): written before the code. Plan: docs/plans/prreview.md.
+# A person opens the review page of branch story/2201-retrigger-review (three own commits with seeded slips, marked "// demo:" in focus_repo.sh) and presses
+# "Review with agent". A Review job runs on rules only (the local model slot is off, so the run is deterministic and reads nothing but the tree).
+# The findings card lists the seeded findings with file:line, rule, reason and a source chip "rules"; none is invented (checked against the case file
+# tests/eval/reviews.json). The journal shows the read tools the job used and no change tool; no commit and no agent branch exist. "Fix this" on one
+# finding starts a Task job (step by step, Continue) that makes one commit with its test on the agent branch; the person's branch and HEAD stay as they
+# were. Last, `do "review.eval"` scores the whole evaluation set (found / missed / invented / time per case) and compares with the last run.
+# Offline; nothing pushed, merged or written to Azure DevOps. maker focus: focus_repo.sh carries the seeded review branches story/2201..2205 (added,
+# marked "// demo:"); the person stays on story/1114-mine the whole time, the reviewed branch is only named.
+#   RedSquirrelApp.exe --script tests\ui\prreview.rsui --shots out\ui-shots-prreview
+#
+# Assumed by PR review (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_speed" mode=fast           existing (agent jobs step 2)
+#   do "pr.review_branch" branch=<b>          existing: the branch's review page
+#   do "review.mode" source=rules|local       sets the Review job's model slot for the explain / rank step; rules: no model step, 0 tokens
+#   do "review.stub_fix"                      puts a scripted Task executor behind the "Fix this" button (deterministic, no model): 2 planned steps,
+#                                             "Fix" (changes one source file under the worktree) and "Test and commit" (adds one test file, makes ONE commit
+#                                             "fix(demo): <rule>" and a passing test run "StubTests: 1 passed")
+#   do "review.eval_seed" runs=1              saves one earlier review run as "last run": the same scores as today with one found fewer
+#                                             (deterministic, like model.eval_seed; the seconds are as today, so only "+1 found" moves)
+#   do "review.eval"                          runs the evaluation set (tests/eval/reviews.json, 6 cases) with the rules slot on the Background lane
+#   do "place.open" place=jobs                existing
+#   Review page (Reviews > the branch): button "Review with agent" (disabled with a reason while a Review job of this branch runs)
+#   Jobs place / job view: button "Open job Review story/2201-retrigger-review" (the Review job's title is "Review <branch>"); kind pill "Review";
+#     Findings card titled "Review findings" with a row per finding: text "<path>:<line>" ("src/Watcher.cpp:9"), rule text, reason sentence,
+#     chips "rules" (source) and severity, buttons "Fix this 1".. ("Fix this <n>", n = row number, rank order), "Hide 1"..;
+#     Journal table (existing columns Step, Tool, Model, Class, Outcome) with the tool names; Task job view as in agentbranch.rsui
+#     (confirm card "Step 1 of 2 done" with "Continue" / "Stop here"; commit card "Commit 1" with "Why", "Tests run", "Diff"; "Accept 1")
+#   Tests > "Review eval" (page of the Tests place): table with header texts "Case", "Branch", "Found", "Missed", "Invented", "Time", and a row per
+#     case (R01..R06); score line "Score <f> of <e> found, <i> invented"; line "vs last run: ..." (e.g. "vs last run: +1 found")
+#   expect state:
+#     place=...   branch=story/2201-retrigger-review (the person's checked-out branch, not the reviewed one)   head_sha=<sha>   agent_user_head_unchanged=yes|no
+#     job_name="Review story/2201-retrigger-review"   job_kind=Review|Task   job_status=Running|Waiting for you|Done|Failed|Stopped   job_lane=Background
+#     job_commits=<n>   job_journal_steps=<n>   job_findings=<n>   agent_branch_exists=yes|no (any agent/ branch of this repo)
+#     review_model_slot=rules|local   review_tokens=<n>   review_network=no
+#     review_findings_seeded_hit=<n>      seeded findings of the case R01 that the card shows (path, line within 2, rule in rule_any)
+#     review_findings_invented=<n>        findings on the card that match no expect and no allowed entry of the case (0 here)
+#     review_findings_forbidden=<n>       findings on a must_not place of the case (0 here)
+#     review_findings_sources=rules       every finding's source, comma separated and unique ("rules"); review_findings_complete=yes (every finding
+#                                         has path, line, rule, severity, reason, evidence, source, confidence)
+#     review_tools_used=<sorted, comma separated tool names of the job's journal>  review_tools_read_only=yes|no (class of every journal row is read)
+#     review_change_calls=0
+#     fix_job_name="Fix: <rule> in <path>:<line>" (the Task job made by Fix this)   fix_finding_id=<id of the finding in its packet>
+#     fix_job_commits=<n>   fix_branch_commits=<n commits on its agent branch beyond the base>   fix_commit_has_test=yes|no (the commit holds a test file)
+#     fix_review_findings_unchanged=yes (the Review job's findings are as before)
+#     review_eval_state=Idle|Running|Done   review_eval_cases=6   review_eval_expected=5   review_eval_found=<n>   review_eval_missed=<n>
+#     review_eval_invented=<n>   review_eval_forbidden=0   review_eval_seconds=<s>   review_eval_found_ok=yes (found at least 80 % of expected, the first target)
+#     review_eval_invented_ok=yes (at most 1 per case and 0 on the clean cases R04..R06)   review_eval_saved=yes (a file under app data revieweval/)
+#     review_eval_vs_last_found=<change in found since the last run, e.g. +1>   review_eval_network=no
+#     agent_merged=no   agent_pushed=no   agent_ado=no
+# maker: focus
+timeout 10
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+do "review.mode" source=rules
+expect state review_model_slot=rules
+expect state branch=story/1114-mine
+expect state agent_user_head_unchanged=yes
+
+# The review page of the branch, then the agent review.
+do "pr.review_branch" branch=story/2201-retrigger-review
+wait 3
+expect text "story/2201-retrigger-review"
+expect item "Review with agent"
+screenshot "01-review-page"
+click "Review with agent"
+wait 3
+do "place.open" place=jobs
+expect state place=jobs
+expect item "Open job Review story/2201-retrigger-review"
+click "Open job Review story/2201-retrigger-review"
+wait 2
+
+# The job ran on rules only and finished; it read, it did not change anything.
+expect state job_name="Review story/2201-retrigger-review"
+expect state job_kind=Review
+expect state job_lane=Background
+expect state job_status=Done
+expect state review_tokens=0
+expect state review_network=no
+expect state job_commits=0
+expect state agent_branch_exists=no
+expect state agent_user_head_unchanged=yes
+screenshot "02-review-job-done"
+
+# The findings card: the seeded slips of the branch, each with file:line, rule, reason and its source. None invented.
+expect text "Review findings"
+expect text "src/Watcher.cpp:9"
+expect text "thread-unlocked-member"
+expect text "src/RetriggerState.h:2"
+expect text "naming-class"
+expect text "rules"
+expect text "Why"
+expect state review_findings_seeded_hit=3
+expect state review_findings_invented=0
+expect state review_findings_forbidden=0
+expect state review_findings_sources=rules
+expect state review_findings_complete=yes
+expect item "Fix this 1"
+expect item "Hide 1"
+screenshot "03-findings-card"
+
+# The journal names the read tools the job used. No change tool, nothing refused.
+expect text "Journal"
+expect text "git.diff"
+expect text "symbol.callers"
+expect text "pr.checks"
+expect text "static.run"
+expect state review_tools_read_only=yes
+expect state review_change_calls=0
+expect state review_tools_used="file.read,git.diff,pr.checks,static.run,symbol.callers,tests.targeted"
+expect no text "review jobs do not change files"
+screenshot "04-journal-read-tools"
+
+# Fix this: a Task job with the finding in its packet, step by step. It makes one commit with its test on the agent branch.
+do "review.stub_fix"
+click "Fix this 1"
+wait 3
+expect state job_kind=Task
+expect state job_status="Waiting for you"
+expect state fix_finding_id=thread-unlocked-member@src/Watcher.cpp:9
+expect state agent_branch_exists=yes
+expect text "Step 1 of 2 done"
+expect item "Continue"
+expect item "Stop here"
+expect state job_commits=0
+screenshot "05-fix-this-step-1"
+click "Continue"
+wait 3
+expect state job_status=Done
+expect state fix_job_commits=1
+expect state fix_branch_commits=1
+expect state fix_commit_has_test=yes
+expect text "Commit 1"
+expect text "Tests run"
+expect text "StubTests: 1 passed"
+expect item "Accept 1"
+expect state branch=story/1114-mine
+expect state agent_user_head_unchanged=yes
+expect state fix_review_findings_unchanged=yes
+expect state agent_merged=no
+expect state agent_pushed=no
+expect state agent_ado=no
+screenshot "06-fix-commit-card"
+
+# The evaluation: the known review cases, scored. An earlier run is saved first, so the compare line has something to compare with.
+do "review.eval_seed" runs=1
+do "review.eval"
+wait 5
+expect state review_eval_state=Done
+expect state review_eval_cases=6
+expect state review_eval_expected=5
+expect state review_eval_network=no
+expect state review_eval_saved=yes
+screenshot "07-eval-running-done"
+
+# The score table: one row per case, found / missed / invented / time; the first targets hold; "vs last run".
+expect text "Review eval"
+expect text "Case"
+expect text "Found"
+expect text "Missed"
+expect text "Invented"
+expect text "Time"
+expect text "R01"
+expect text "R03"
+expect text "R06"
+expect text "Score"
+expect state review_eval_found_ok=yes
+expect state review_eval_invented_ok=yes
+expect state review_eval_forbidden=0
+expect text "vs last run: +1 found"
+expect state review_eval_vs_last_found=+1
+screenshot "08-score-table"

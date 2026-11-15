@@ -1,0 +1,123 @@
+{
+ "about": "Known review cases for review-eval (see docs/plans/prreview.md). Seeded slips are on branches added by tests/ui/fixtures/focus_repo.sh; line numbers are checked against the fixture by a test.",
+ "cases": [
+  {
+   "id": "R01",
+   "repo": "focus-demo",
+   "base": "origin/master",
+   "branch": "story/2201-retrigger-review",
+   "expect": [
+    {
+     "path": "src/Watcher.cpp",
+     "line": 9,
+     "rule_any": [
+      "thread-unlocked-member"
+     ]
+    },
+    {
+     "path": "src/RetriggerState.h",
+     "line": 2,
+     "rule_any": [
+      "naming-class"
+     ]
+    },
+    {
+     "path": "src/Axis.cpp",
+     "line": 7,
+     "rule_any": [
+      "h-naming-local"
+     ]
+    }
+   ],
+   "allowed": [
+    {
+     "path": "src/Watcher.cpp",
+     "rule_any": [
+      "naming-member"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "path": "src/Axis.cpp",
+     "line": 2
+    }
+   ],
+   "line_slack": 2
+  },
+  {
+   "id": "R02",
+   "repo": "focus-demo",
+   "base": "origin/master",
+   "branch": "story/2202-search-thread",
+   "expect": [
+    {
+     "path": "src/Search.cpp",
+     "line": 6,
+     "rule_any": [
+      "thread-never-joined",
+      "detached-thread"
+     ]
+    }
+   ],
+   "allowed": [
+    {
+     "path": "src/Path.cpp",
+     "rule_any": [
+      "h-no-test"
+     ]
+    }
+   ],
+   "must_not": [],
+   "line_slack": 2
+  },
+  {
+   "id": "R03",
+   "repo": "focus-demo",
+   "base": "origin/master",
+   "branch": "story/2203-timing-log",
+   "expect": [
+    {
+     "path": "src/Timing.cpp",
+     "line": 6,
+     "rule_any": [
+      "h-raw-new"
+     ]
+    }
+   ],
+   "allowed": [],
+   "must_not": [],
+   "line_slack": 2
+  },
+  {
+   "id": "R04",
+   "repo": "focus-demo",
+   "base": "origin/master",
+   "branch": "story/2204-calc-twice",
+   "expect": [],
+   "allowed": [],
+   "must_not": [],
+   "line_slack": 2
+  },
+  {
+   "id": "R05",
+   "repo": "focus-demo",
+   "base": "origin/master",
+   "branch": "bugfix/1174-empty",
+   "expect": [],
+   "allowed": [],
+   "must_not": [],
+   "line_slack": 2
+  },
+  {
+   "id": "R06",
+   "repo": "focus-demo",
+   "base": "origin/master",
+   "branch": "story/2205-calc-comment",
+   "expect": [],
+   "allowed": [],
+   "must_not": [],
+   "line_slack": 2
+  }
+ ]
+}
