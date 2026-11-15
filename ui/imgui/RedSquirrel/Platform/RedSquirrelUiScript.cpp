@@ -291,6 +291,12 @@ namespace redsquirrel
 		installed = true;
 		ImGuiContext* context = ImGui::GetCurrentContext();
 		context->TestEngineHookItems = true;
+		// Dear ImGui's recoverable errors: kept with their window for the report; a script fails on any of them.
+		context->ErrorCallback = [](ImGuiContext* ctx, void*, const char* message)
+		{
+			if (Seen().script != nullptr)
+				Seen().script->NoteImGuiError(ctx->CurrentWindow != nullptr ? ctx->CurrentWindow->Name : "", message != nullptr ? message : "");
+		};
 		// Before the frame: the script's input for it. ImGui reads its input queue later in NewFrame.
 		ImGuiContextHook before;
 		before.Type = ImGuiContextHookType_NewFramePre;
@@ -582,8 +588,26 @@ namespace redsquirrel
 		return true;
 	}
 
+	void RedSquirrelUiScript::NoteImGuiError(const std::string& window, const std::string& message)
+	{
+		for (ImGuiError& known : imguiErrors)
+			if (known.window == window && known.message == message)
+			{
+				++known.count;
+				return;
+			}
+		ImGuiError error;
+		error.window = window;
+		error.message = message;
+		error.line = (current < steps.size()) ? steps[current].line : 0;
+		error.count = 1;
+		imguiErrors.push_back(error);
+	}
+
 	void RedSquirrelUiScript::BeforeNewFrame(double)
 	{
+		// A script run reports a recoverable error instead of stopping on its assert; the report fails the script.
+		ImGui::GetIO().ConfigErrorRecoveryEnableAssert = false;
 		if (finished || current >= steps.size())
 			return;
 		ImGuiIO& io = ImGui::GetIO();
@@ -919,7 +943,7 @@ namespace redsquirrel
 
 	int RedSquirrelUiScript::Failed() const
 	{
-		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())) + (freezes.empty() ? 0 : 1));
+		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())) + (freezes.empty() ? 0 : 1) + (imguiErrors.empty() ? 0 : 1));
 	}
 
 	void RedSquirrelUiScript::CompareScreenshots()
@@ -973,6 +997,9 @@ namespace redsquirrel
 		for (const Freeze& freeze : freezes)
 			report["freezes"].push_back({ { "at", freeze.at }, { "milliseconds", freeze.milliseconds }, { "place", freeze.place }, { "wait", freeze.waitName },
 				{ "wait_milliseconds", freeze.waitMilliseconds }, { "line", freeze.line } });
+		report["imgui_errors"] = nlohmann::json::array();
+		for (const ImGuiError& error : imguiErrors)
+			report["imgui_errors"].push_back({ { "window", error.window }, { "message", error.message }, { "line", error.line }, { "count", error.count } });
 		std::ostringstream markdown;
 		markdown << "# " << scriptFile.filename().string() << ": " << Passed() << " passed, " << Failed() << " failed\n\n";
 		markdown << "| Line | Step | Result | Detail | Picture |\n|---|---|---|---|---|\n";
@@ -1002,6 +1029,18 @@ namespace redsquirrel
 				markdown << "| " << at << " | " << static_cast<int>(freeze.milliseconds + 0.5) << " | " << freeze.place << " | "
 						 << (freeze.waitName.empty() ? std::string("-") : freeze.waitName + " " + std::to_string(static_cast<int>(freeze.waitMilliseconds + 0.5)) + " ms")
 						 << " | " << freeze.line << " |\n";
+			}
+		}
+		if (!imguiErrors.empty())
+		{
+			markdown << "\n## ImGui errors\n\nDear ImGui reported misuse (the red error tooltip a person would see). **FAIL**: " << imguiErrors.size() << " distinct error(s).\n\n"
+					 << "| Step line | Window | Message | Frames |\n|---|---|---|---|\n";
+			for (const ImGuiError& error : imguiErrors)
+			{
+				std::string message = error.message;
+				std::replace(message.begin(), message.end(), '|', '/');
+				std::replace(message.begin(), message.end(), '\n', ' ');
+				markdown << "| " << error.line << " | `" << error.window << "` | " << message << " | " << error.count << " |\n";
 			}
 		}
 		report["screenshots_changed"] = nlohmann::json::array();

@@ -84,6 +84,18 @@ namespace redsquirrel
 		};
 		const std::vector<Freeze>& Freezes() const { return freezes; }
 
+		// Dear ImGui's own error recovery (a misused Begin/End, SetCursorPos without an item, a bad ID stack ...) reports through
+		// g.ErrorCallback; each message is kept with its window. Any of them fails the script: the person would see the red tooltip.
+		struct ImGuiError
+		{
+			std::string window;
+			std::string message;
+			int line = 0;       // the step running when it first came
+			int count = 0;      // how many frames reported it
+		};
+		void NoteImGuiError(const std::string& window, const std::string& message);
+		const std::vector<ImGuiError>& ImGuiErrors() const { return imguiErrors; }
+
 		bool Done() const { return finished; }
 		// True while the step needs the screen's text: ImGui logs it only then, since logging turns clipping off.
 		bool WantsText() const { return (!finished && current < steps.size() && (steps[current].verb == "expect text" || steps[current].verb == "dump")); }
@@ -158,6 +170,7 @@ namespace redsquirrel
 		std::vector<ScreenshotChange> screenshotChanges;
 		std::filesystem::path goldenFolder;   // empty: golden/<script name> next to the script file
 		std::vector<Freeze> freezes;
+		std::vector<ImGuiError> imguiErrors;
 		double firstFrame = -1.0;
 		std::size_t allowedStep = static_cast<std::size_t>(-1);   // the step after `allow freeze`
 		bool frameCaptured = false;   // the script captured a screenshot in the frame being noted
