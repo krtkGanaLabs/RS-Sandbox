@@ -68,6 +68,8 @@ namespace redsquirrel
 	// Facts are found without regard to case; a made-up name is a forbid entry in the answer, or (isKnown set) a name_with_underscores
 	// or file.cpp / file.h that the index does not know.
 	AnswerRow ScoreAnswer(const AnswerCase& question, const AnswerGiven& answer, const std::function<bool(const std::string&)>& isKnown = nullptr);
+	// The snake_case words and source file names a text mentions: the things a made-up answer invents (also used by the PR review job's model step).
+	std::vector<std::string> AnswerNamedThings(const std::string& text);
 	Json AnswerRunToJson(const AnswerRun& run);
 	AnswerRun AnswerRunFromJson(const Json& json);
 	// "vs last run: +1 fact, -0.4 s" (made up and seconds when they moved); "vs last run: no change"; "vs last run: none yet".

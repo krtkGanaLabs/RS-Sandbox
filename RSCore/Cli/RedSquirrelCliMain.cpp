@@ -54,6 +54,7 @@
 #include "RedSquirrelAgentCommands.h"
 #include "RedSquirrelPrContextCommands.h"
 #include "RedSquirrelStoryCommands.h"
+#include "RedSquirrelReviewEvalCommands.h"
 #include "RedSquirrelStaticCommands.h"
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
@@ -434,6 +435,11 @@ int main(int argc, char** argv)
 	CliOptions options = ParseCommandLine(Arguments(argc, argv));
 	// rs prcheck [base..head] [out=file]: pr_check with the range as a plain value; out= is written here, not by the command.
 	std::string prCheckOut;
+	if (options.command == "review-eval")
+	{
+		options.command = "review_eval";   // the command is review_eval; the hyphen is how it is typed
+		options.refreshIndex = false;      // it reads git and the tree of each case's checkout, not the index
+	}
 	if (options.command == "prcheck")
 	{
 		options.command = "pr_check";
@@ -535,6 +541,7 @@ int main(int argc, char** argv)
 		AddViewCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddStoryCommands(registry, { core.GetDatabase(), repository.id, root, core.Settings().retrieval.minEdgeConfidence });   // a branch against its story
 		AddStaticCommands(registry, root, dataFolder / "Reports" / ToUtf8(root.filename()));   // the static checks, for flows
+		AddReviewEvalCommands(registry, root, dataFolder);   // rs review-eval: the PR review evaluation set
 		AddAtlasCommands(registry, { core.GetDatabase(), graph, repository.id, core.Settings().retrieval.minEdgeConfidence, root });
 		AddMemoryCommands(registry, { core.GetDatabase(), core.Files(), repository.id, root, dataFolder });
 		AddSettingsCommands(registry, core.AppConfig());

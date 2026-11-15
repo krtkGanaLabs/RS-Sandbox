@@ -45,6 +45,8 @@ namespace redsquirrel
 		// Phase 3 step 3: a tools job. Each planned step's doStep makes the step's tool calls (a Review job too); the tool calls are journal rows of
 		// their own (AddToolEntry), the step row says "step", and the tool time is inside the Running time.
 		bool toolsJob = false;
+		// Phase 3 step 4: a job whose steps cost no tokens (the PR review on rules): the stub model reports 0 for every plan, try and check.
+		bool noTokens = false;
 	};
 
 	// Review: 3 planned steps with the tools packet_get, rule_check, symbol_find, then findings_collect; 2 findings. Deterministic.
@@ -64,6 +66,9 @@ namespace redsquirrel
 		std::function<std::string(int stepIndex, std::string& summary)> doStep;
 		// Once, after the job is over and its files are saved.
 		std::function<void(const AgentJobMeta&)> onEnd;
+		// Review (Phase 3 step 4), once, when the planned steps are done and before the "Collect findings" row: fills the findings and returns the
+		// row's result text; note is the one line saved beside the findings. No lock is held.
+		std::function<std::string(std::vector<AgentJobFinding>& findings, std::string& note)> collect;
 		// About how long a step takes, read at every step (so a speed chosen later also reaches a job that already runs). Default: script.stepMillis.
 		std::function<int()> stepMillisNow;
 	};
@@ -105,6 +110,9 @@ namespace redsquirrel
 		void AnswerApproval(bool accepted);
 		Approval Approving() const;
 		bool StopRequested() const { return stopRequested.load() || aborted.load(); }
+		// Tokens a step used outside the loop (the optional model step of a Review); counted in the job's budget.
+		void AddTokens(int tokens);
+		std::string ResultNote() const;
 
 		AgentJobMeta Meta() const;   // the minutes are live while the job works
 		std::vector<AgentJobEntry> Journal() const;
@@ -164,6 +172,8 @@ namespace redsquirrel
 		double accumulated = 0.0;    // seconds Running in earlier stretches
 		double segmentStart = 0.0;
 		int failuresDone = 0;
+		int extraTokens = 0;
+		std::string resultNote;
 		std::string attemptTime;
 		long long attemptStartMs = 0;
 	};

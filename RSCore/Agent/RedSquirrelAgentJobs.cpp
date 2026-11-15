@@ -218,12 +218,21 @@ namespace redsquirrel
 		return Write(AgentJobFolder(dataFolder, id) / "journal.json", { { "version", 1 }, { "job", id }, { "entries", entries } }, error);
 	}
 
-	bool AgentJobSaveFindings(const std::filesystem::path& dataFolder, const std::string& id, const std::vector<AgentJobFinding>& findings, std::string& error)
+	bool AgentJobSaveFindings(const std::filesystem::path& dataFolder, const std::string& id, const std::vector<AgentJobFinding>& findings, std::string& error,
+		const std::string& note)
 	{
 		Json list = Json::array();
 		for (const AgentJobFinding& finding : findings)
-			list.push_back({ { "check", finding.check }, { "path", finding.path }, { "line", finding.line }, { "severity", finding.severity }, { "text", finding.text } });
-		return Write(AgentJobFolder(dataFolder, id) / "result.json", { { "version", 1 }, { "job", id }, { "findings", list } }, error);
+			list.push_back({ { "check", finding.check }, { "path", finding.path }, { "line", finding.line }, { "severity", finding.severity }, { "text", finding.text },
+				{ "id", finding.id }, { "evidence", finding.evidence }, { "source", finding.source }, { "explained_by", finding.explainedBy },
+				{ "confidence", finding.confidence }, { "rank", finding.rank }, { "symbol", finding.symbol }, { "also_seen_by", finding.alsoSeenBy } });
+		return Write(AgentJobFolder(dataFolder, id) / "result.json", { { "version", 1 }, { "job", id }, { "findings", list }, { "note", note } }, error);
+	}
+
+	std::string AgentJobLoadResultNote(const std::filesystem::path& dataFolder, const std::string& id)
+	{
+		const Json json = ReadJson(AgentJobFolder(dataFolder, id) / "result.json");
+		return (json.is_object() ? json.value("note", std::string()) : std::string());
 	}
 
 	std::vector<AgentJobEntry> AgentJobLoadJournal(const std::filesystem::path& dataFolder, const std::string& id)
@@ -243,8 +252,22 @@ namespace redsquirrel
 		if (json.is_object() && json.contains("findings") && json["findings"].is_array())
 			for (const Json& item : json["findings"])
 				if (item.is_object())
-					findings.push_back({ item.value("check", std::string()), item.value("path", std::string()), item.value("line", 0),
-						item.value("severity", std::string()), item.value("text", std::string()) });
+				{
+					AgentJobFinding finding{ item.value("check", std::string()), item.value("path", std::string()), item.value("line", 0),
+						item.value("severity", std::string()), item.value("text", std::string()) };
+					finding.id = item.value("id", std::string());
+					finding.evidence = item.value("evidence", std::string());
+					finding.source = item.value("source", std::string());
+					finding.explainedBy = item.value("explained_by", std::string());
+					finding.confidence = item.value("confidence", std::string());
+					finding.rank = item.value("rank", 0);
+					finding.symbol = item.value("symbol", std::string());
+					if (item.contains("also_seen_by") && item["also_seen_by"].is_array())
+						for (const Json& other : item["also_seen_by"])
+							if (other.is_string())
+								finding.alsoSeenBy.push_back(other.get<std::string>());
+					findings.push_back(std::move(finding));
+				}
 		return findings;
 	}
 

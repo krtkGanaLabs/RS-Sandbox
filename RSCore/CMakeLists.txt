@@ -89,6 +89,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelAgentJobRun.cpp
     Agent/RedSquirrelAgentTools.cpp
     Agent/RedSquirrelAgentToolsIndex.cpp
+    Agent/RedSquirrelReviewJob.cpp
     Agent/RedSquirrelModelNodes.cpp
     Agent/RedSquirrelHumanNodes.cpp
     Agent/RedSquirrelBenchNodes.cpp
@@ -121,6 +122,7 @@ add_library(RSCore STATIC
     Command/RedSquirrelCommand.cpp
     Command/RedSquirrelCommandRegistry.cpp
     Command/RedSquirrelStaticCommands.cpp
+    Command/RedSquirrelReviewEvalCommands.cpp
     Command/RedSquirrelStoryCommands.cpp
     Common/RedSquirrelBase64.cpp
     Common/RedSquirrelHash.cpp
@@ -149,6 +151,8 @@ add_library(RSCore STATIC
     Review/RedSquirrelChangeSet.cpp
     Review/RedSquirrelStoryCheck.cpp
     Review/RedSquirrelStaticChecks.cpp
+    Review/RedSquirrelReviewFindings.cpp
+    Review/RedSquirrelReviewHeuristics.cpp
     Review/RedSquirrelRules.cpp
     Review/RedSquirrelBaseline.cpp
     Review/RedSquirrelPrCheck.cpp
@@ -244,6 +248,7 @@ add_library(RSCore STATIC
     Llm/RedSquirrelLocalModelManager.cpp
     Llm/RedSquirrelFakeLlama.cpp
     Eval/RedSquirrelAnswerEval.cpp
+    Eval/RedSquirrelReviewEval.cpp
     Llm/RedSquirrelM365Copilot.cpp
     Llm/RedSquirrelQuickModel.cpp
     Mcp/RedSquirrelMcpClient.cpp
@@ -343,6 +348,8 @@ set_source_files_properties(GuideMe/RedSquirrelGuideMe.cpp PROPERTIES
 # builds run from the build folder, found in the source tree.
 set_source_files_properties(Eval/RedSquirrelAnswerEval.cpp PROPERTIES
     COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_ANSWERS=\"${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/answers.json\"")
+set_source_files_properties(Eval/RedSquirrelReviewEval.cpp PROPERTIES
+    COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_REVIEWS=\"${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/reviews.json\"")
 
 # rs: the command line and MCP server on the same commands as the app.
 add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
@@ -446,6 +453,9 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelLocalModelTests.cpp
         Tests/RedSquirrelLocalModelManagerTests.cpp
         Tests/RedSquirrelAnswerEvalTests.cpp
+        Tests/RedSquirrelReviewFindingsTests.cpp
+        Tests/RedSquirrelReviewJobTests.cpp
+        Tests/RedSquirrelReviewEvalTests.cpp
         Tests/RedSquirrelQuickModelTests.cpp
         Tests/RedSquirrelMemoryTests.cpp
         Tests/RedSquirrelEvalTests.cpp
@@ -494,6 +504,8 @@ if(TARGET GTest::gtest_main)
         REDSQUIRREL_WORLD_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_src"
         REDSQUIRREL_WORLD_FACTS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/golden/world_facts.json"
         REDSQUIRREL_ANSWERS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/answers.json"
+        REDSQUIRREL_REVIEWS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/reviews.json"
+        REDSQUIRREL_FOCUS_REPO_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/focus_repo.sh"
         REDSQUIRREL_GUIDEME_DATA="${CMAKE_CURRENT_SOURCE_DIR}/../data/guideme"
         REDSQUIRREL_GUIDEME_BROKEN="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/guideme/broken")
     # docs/schema is written from the built-in schemas by a test, so the copies in the repository never drift.

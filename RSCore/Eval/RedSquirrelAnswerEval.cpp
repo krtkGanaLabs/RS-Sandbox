@@ -131,6 +131,11 @@ namespace redsquirrel
 		}
 	}
 
+	std::vector<std::string> AnswerNamedThings(const std::string& text)
+	{
+		return NamedThings(text);
+	}
+
 	int AnswerRun::Expected() const
 	{
 		int total = 0;

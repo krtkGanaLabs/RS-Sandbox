@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "nlohmann/json.hpp"
@@ -79,11 +80,25 @@ namespace redsquirrel
 	// A Review job's finding (the result file; the job record points at it).
 	struct AgentJobFinding
 	{
-		std::string check;
+		AgentJobFinding() = default;
+		AgentJobFinding(std::string check, std::string path, int line, std::string severity, std::string text)
+			: check(std::move(check)), path(std::move(path)), line(line), severity(std::move(severity)), text(std::move(text))
+		{
+		}
+		std::string check;      // the rule id
 		std::string path;
 		int line = 0;
 		std::string severity;
-		std::string text;
+		std::string text;       // the reason
+		// Phase 3 step 4 (the PR review job, docs/plans/prreview.md); empty for the older scripted jobs.
+		std::string id;           // <rule>@<path>:<line>
+		std::string evidence;
+		std::string source;       // rules, local, api:<name>
+		std::string explainedBy;  // rules or local
+		std::string confidence;   // high, medium, low
+		int rank = 0;             // 1 = look first
+		std::string symbol;
+		std::vector<std::string> alsoSeenBy;
 	};
 
 	nlohmann::json AgentJobMetaToJson(const AgentJobMeta& meta);
@@ -101,7 +116,10 @@ namespace redsquirrel
 
 	bool AgentJobSaveMeta(const std::filesystem::path& dataFolder, const AgentJobMeta& meta, std::string& error);
 	bool AgentJobSaveJournal(const std::filesystem::path& dataFolder, const std::string& id, const std::vector<AgentJobEntry>& journal, std::string& error);
-	bool AgentJobSaveFindings(const std::filesystem::path& dataFolder, const std::string& id, const std::vector<AgentJobFinding>& findings, std::string& error);
+	// note: one line for the result ("nothing to review: the branch has no commit of its own"); saved in result.json beside the findings.
+	bool AgentJobSaveFindings(const std::filesystem::path& dataFolder, const std::string& id, const std::vector<AgentJobFinding>& findings, std::string& error,
+		const std::string& note = std::string());
+	std::string AgentJobLoadResultNote(const std::filesystem::path& dataFolder, const std::string& id);
 	std::vector<AgentJobEntry> AgentJobLoadJournal(const std::filesystem::path& dataFolder, const std::string& id);
 	std::vector<AgentJobFinding> AgentJobLoadFindings(const std::filesystem::path& dataFolder, const std::string& id);
 	// Every job.json under <data>/jobs, oldest first (started, then id). A folder with no readable job.json is skipped.

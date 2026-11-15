@@ -66,7 +66,7 @@ namespace redsquirrel
 		AgentModelReply Plan(const std::string&, const std::string&, int maxSteps) override
 		{
 			AgentModelReply reply;
-			reply.tokens = StubAgentModel::kPlanTokens;
+			reply.tokens = run.setup.script.noTokens ? 0 : StubAgentModel::kPlanTokens;
 			const int count = (std::min)(static_cast<int>(run.setup.script.steps.size()), (std::max)(maxSteps, 1));
 			for (int index = 0; index < count; ++index)
 				reply.text += (index == 0 ? "" : "\n") + run.setup.script.steps[static_cast<std::size_t>(index)].title;
@@ -82,7 +82,7 @@ namespace redsquirrel
 			}
 			run.Nap();
 			AgentModelReply reply;
-			reply.tokens = StubAgentModel::kWorkTokens;
+			reply.tokens = run.setup.script.noTokens ? 0 : StubAgentModel::kWorkTokens;
 			reply.text = "Result of step " + std::to_string(stepNumber) + " (" + stepText + "), try " + std::to_string(attempt);
 			return reply;
 		}
@@ -90,7 +90,7 @@ namespace redsquirrel
 		AgentCheckReply Check(const std::string&, int stepNumber, const std::string&, const std::string&) override
 		{
 			AgentCheckReply reply;
-			reply.tokens = StubAgentModel::kCheckTokens;
+			reply.tokens = run.setup.script.noTokens ? 0 : StubAgentModel::kCheckTokens;
 			reply.passed = true;
 			std::lock_guard<std::mutex> guard(run.lock);
 			if (stepNumber == run.setup.script.failStep && run.failuresDone < run.setup.script.failTimes)
@@ -167,6 +167,7 @@ namespace redsquirrel
 		std::vector<AgentJobFinding> findingsCopy;
 		bool writeJournal = false;
 		bool writeFindings = false;
+		std::string noteCopy;
 		{
 			std::lock_guard<std::mutex> guard(lock);
 			UpdateTime();
@@ -175,6 +176,7 @@ namespace redsquirrel
 			findingsCopy = findings;
 			writeJournal = std::exchange(journalDirty, false);
 			writeFindings = std::exchange(findingsDirty, false);
+			noteCopy = resultNote;
 		}
 		std::lock_guard<std::mutex> writing(ioLock);
 		if (aborted.load())
@@ -187,7 +189,7 @@ namespace redsquirrel
 			savedEntries = static_cast<int>(journalCopy.size());
 		}
 		if (writeFindings)
-			AgentJobSaveFindings(setup.dataFolder, metaCopy.id, findingsCopy, error);
+			AgentJobSaveFindings(setup.dataFolder, metaCopy.id, findingsCopy, error, noteCopy);
 	}
 
 	void AgentJobRun::End(const std::string& status, const std::string& reason)
@@ -238,7 +240,7 @@ namespace redsquirrel
 	{
 		std::lock_guard<std::mutex> guard(lock);
 		UpdateTime();
-		meta.budget.tokensUsed = current.tokensUsed;
+		meta.budget.tokensUsed = current.tokensUsed + extraTokens;
 		const std::string which = meta.budget.Exhausted();
 		return (which.empty() ? std::string() : "Budget reached: " + which);
 	}
@@ -264,7 +266,7 @@ namespace redsquirrel
 			entry.durationMs = (std::max)(RealMilliseconds() - attemptStartMs, 0LL);
 			entry.state = AgentStepStateName(attempt.state);
 			journal.push_back(std::move(entry));
-			meta.budget.tokensUsed = current.tokensUsed;
+			meta.budget.tokensUsed = current.tokensUsed + extraTokens;
 			journalDirty = true;
 		}
 		Save();
@@ -393,7 +395,19 @@ namespace redsquirrel
 					End("Stopped", "Budget reached: " + which);
 					return;
 				}
-				FixedNode("Collect findings", "findings_collect", "findings of the steps", std::to_string(count) + (count == 1 ? " finding" : " findings"), true);
+				std::string rowResult = std::to_string(count) + (count == 1 ? " finding" : " findings");
+				if (setup.collect)
+				{
+					std::vector<AgentJobFinding> collectedFindings;
+					std::string note;
+					rowResult = setup.collect(collectedFindings, note);   // no lock held
+					std::lock_guard<std::mutex> guard(lock);
+					count = static_cast<int>(collectedFindings.size());
+					findings = std::move(collectedFindings);
+					resultNote = note;
+					findingsDirty = true;
+				}
+				FixedNode("Collect findings", "findings_collect", "findings of the steps", rowResult, true);
 				collected = true;
 			}
 			End("Done", std::string());
@@ -593,6 +607,19 @@ namespace redsquirrel
 	{
 		std::lock_guard<std::mutex> guard(lock);
 		return findings;
+	}
+
+	void AgentJobRun::AddTokens(int tokens)
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		extraTokens += (std::max)(tokens, 0);
+		meta.budget.tokensUsed = loopState.tokensUsed + extraTokens;
+	}
+
+	std::string AgentJobRun::ResultNote() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return resultNote;
 	}
 
 	AgentJobRun::Escalation AgentJobRun::Asking() const
