@@ -1,0 +1,99 @@
+# A REAL end-to-end Nightly check (not the stub suites of nightly.rsui), on the Windows queue. It sets the check to the installed build, the fast
+# click-through tier (flowlib, gearrecord, git, home, places, pr), TestBench and Static analysis on, unit tests and the scale run off, points it at
+# the repository the app was built in (do "nightly.config" repo=app: tests/ui/suite.json and the exes are reached from the build folder), presses
+# Run now, waits for the run to finish and reads the Morning report card on Home and the report page.
+#   RedSquirrelApp.exe --script tests\ui\nightlyreal.rsui --shots out\ui-shots-nightlyreal
+#
+# Unit tests are off: there is no setting that limits them to a few tests (the Nightly check runs every unit test executable it finds).
+# TestBench reads "skipped: TestBench not set up" unless nightly_testbench_config is set on the PC; either way is accepted.
+# The scripts whose maker is llama (home, places) are skipped with the reason "maker llama not available" unless nightly_llama_folder is set;
+# the report shows a row for each of the six either way. Each nested script runs in its own app with its own data folder.
+# Expected run time: about 4 to 8 minutes (limit 1500 s).
+# maker: focus
+timeout 20
+wait 2
+click "Tests"
+wait 1
+expect state place=tests
+click "Nightly"
+wait 1
+expect text "Nightly check"
+expect text "Run now"
+# The real check, not the demo suites. Unit tests and the scale run are off.
+do "nightly.config" tier=fast build=installed steps=ui,testbench,static repo=app
+wait 1
+expect text "What the check runs"
+expect text "Use the installed build"
+expect text "Click-through"
+expect text "TestBench"
+expect text "Static analysis"
+screenshot "01-settings"
+
+click "Run now"
+wait 1
+expect state nightly_status=Running
+expect state nightly_lane=Background
+expect text "Cancel"
+screenshot "02-running"
+
+# Wait for the run to end: the six click scripts each start an app of their own.
+timeout 900
+expect no state nightly_status=Running
+timeout 20
+expect no state nightly_status=Idle
+expect no state nightly_status="Stopped by you"
+expect text "Last run"
+expect no text "Never"
+expect no text "no suites to run"
+screenshot "03-tests-after-run"
+
+# Home: the Morning report card.
+click "Home"
+wait 1
+expect state place=home
+expect text "Morning report"
+expect text "Open report"
+expect text "Dismiss"
+screenshot "04-home-card"
+
+# The report page: one row per suite, the six fast scripts with their counts, then the steps with a log link each.
+click "Open report"
+wait 1
+expect text "Suites"
+expect text "Tier"
+expect text "Passed"
+expect text "Failed"
+expect text "Flaky"
+expect text "ui/flowlib"
+expect text "ui/gearrecord"
+expect text "ui/git"
+expect text "ui/home"
+expect text "ui/places"
+expect text "ui/pr"
+expect no text "no suites to run"
+screenshot "05-report-suites"
+hover "Suites"
+scroll down 10
+wait 1
+expect text "Steps and their logs"
+expect text "Build"
+expect text "Run suites"
+expect text "Click-through tests"
+expect text "TestBench suites"
+expect text "Static analysis"
+expect text "Scale benchmark"
+expect text "Morning report"
+expect text "logs/ui-flowlib.log"
+expect text "logs/ui-gearrecord.log"
+expect text "logs/ui-git.log"
+expect text "logs/ui-pr.log"
+screenshot "06-report-steps"
+hover "Steps and their logs"
+scroll down 20
+wait 1
+expect text "Freezes"
+expect text "Files"
+expect text "report.json"
+screenshot "07-report-bottom"
+press Escape
+wait 1

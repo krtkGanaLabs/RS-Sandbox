@@ -260,6 +260,14 @@
    "purpose": "Nightly flows: schedule, Run now with stub suites, Morning report card on Home, report page, Cancel, catch-up."
   },
   {
+   "name": "nightlyreal",
+   "maker": "focus",
+   "tier": "nightly",
+   "limit": 1500,
+   "frozen": false,
+   "purpose": "A real Nightly check end to end on the fast tier: installed build, six click scripts, TestBench, static analysis, Morning report card and report page."
+  },
+  {
    "name": "pathways",
    "maker": "llama",
    "tier": "nightly",

@@ -356,6 +356,10 @@ namespace redsquirrel
 		hub.Register({ "nightly.restart_app", "Simulate a start of the app", "Run the start-up check of the Nightly check without leaving the app: a night missed while it was closed runs once.",
 			{}, UiActionClass::Change, {},
 			[this, result](const Json&) { return result(nightly.RestartApp(), "Started again"); } });
+		hub.Register({ "nightly.config", "Nightly settings", "Set what the real Nightly check runs, the same as the settings under Tests > Nightly: the tier, the steps, the build mode and the repository (app: the one the running app was built in).",
+			{ argument("tier", "choice", false, { "fast", "merge", "full", "nightly" }), argument("steps", "text", false), argument("repo", "text", false),
+				argument("build", "choice", false, { "installed", "command" }) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments) { return result(nightly.Configure(Text(arguments, "tier"), Text(arguments, "steps"), Text(arguments, "repo"), Text(arguments, "build")), "The Nightly settings are set"); } });
 		hub.Register({ "ask.chat.open", "Open a chat", "Open a chat of the Ask side bar by its id or title.", { argument("chat", "text", true) },
 			UiActionClass::Navigate, {},
 			[this, done, no](const Json& arguments)

@@ -56,6 +56,9 @@ namespace redsquirrel
 		std::string SetSchedule(const std::string& time, const std::string& days, const std::string& enabled);
 		std::string SetStubSpeed(const std::string& mode);             // fast | slow
 		std::string RestartApp();
+		// What the real check runs, set like the Tests > Nightly settings: tier, steps (e.g. static,ui), repo (a folder, or app: the repository above the running
+		// executable that has tests/ui/suite.json) and build (installed or command). An empty argument leaves that setting alone.
+		std::string Configure(const std::string& tier, const std::string& steps, const std::string& repo, const std::string& build);
 
 	private:
 		// What the flow preset "Nightly check" shares with this window: one run at a time (busy), the repository the window has open,

@@ -447,6 +447,48 @@ namespace redsquirrel
 		return {};
 	}
 
+	std::string GUI_RedSquirrelNightly::Configure(const std::string& tier, const std::string& steps, const std::string& repo, const std::string& build)
+	{
+		if (running)
+			return "A nightly run is on";
+		if (demo)
+			return "The demo suites are loaded; the real check is not in use";
+		if (!tier.empty() && NightlyTierRank(tier) < 0)
+			return "Tier is fast, merge, full or nightly";
+		if (!build.empty() && build != "installed" && build != "command")
+			return "Build is installed or command";
+		if (!steps.empty() && steps != "none" && ParseNightlySteps(steps).empty())
+			return "Steps are a list of unit, ui, testbench, static, scale (or none)";
+		std::string repository = repo;
+		if (repo == "app")
+		{
+			repository.clear();
+			std::filesystem::path folder = NightlyRunningExecutable().parent_path();
+			std::error_code error;
+			for (int up = 0; up < 8 && !folder.empty(); ++up, folder = folder.parent_path())
+			{
+				if (std::filesystem::is_regular_file(folder / "tests" / "ui" / "suite.json", error))
+				{
+					repository = ToUtf8(folder);
+					break;
+				}
+				if (folder == folder.parent_path())
+					break;
+			}
+			if (repository.empty())
+				return "No repository with tests/ui/suite.json above the app";
+		}
+		if (!tier.empty())
+			RedSquirrelCapabilities::SetSetting("nightly_tier", tier);
+		if (!build.empty())
+			RedSquirrelCapabilities::SetSetting("nightly_build_mode", build);
+		if (!steps.empty())
+			RedSquirrelCapabilities::SetSetting("nightly_steps", steps == "none" ? std::string() : FormatNightlySteps(ParseNightlySteps(steps)));
+		if (!repository.empty())
+			RedSquirrelCapabilities::SetSetting("nightly_repo", repository);
+		return {};
+	}
+
 	std::string GUI_RedSquirrelNightly::RestartApp()
 	{
 		if (running)
