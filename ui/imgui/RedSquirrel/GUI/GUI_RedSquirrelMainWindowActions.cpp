@@ -179,8 +179,8 @@ namespace redsquirrel
 		}
 		if (place == "tests")
 		{
-			static const char* const tabs[] = { "static", "integration", "reports" };
-			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 2)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
+			static const char* const tabs[] = { "static", "integration", "reports", "nightly" };
+			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 3)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
 				{ "reports", testsPlace.ReportCount() }, { "tools_found", testsPlace.ToolsFound() }, { "analysis", testsPlace.AnalysisState() } };
 			static const char* const baselineFilters[] = { "all", "new", "fixed", "unchanged" };
 			tests["baseline"] = { { "exists", testsPlace.HasBaseline() }, { "filter", baselineFilters[(std::clamp)(testsPlace.BaselineFilter(), 0, 3)] } };
@@ -223,6 +223,7 @@ namespace redsquirrel
 		state["app_ready"] = (windowsDrawn && navigator.RepositoriesLoaded()) ? "yes" : "no";
 		state["repo_open"] = navigator.RepositoryOpen() ? "yes" : "no";
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
+		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
 		return state;
 	}
@@ -312,6 +313,34 @@ namespace redsquirrel
 		hub.Register({ "gear.stop", "Stop recording", "Stop the GEAR recording, the same as the Stop button: it is saved and the Recording saved card shows its steps.",
 			{}, UiActionClass::Change, [this] { return gearRecord.Recording(); },
 			[this, done](const Json&) { return done("Saved " + gearRecord.StopRecording()); } });
+		// Nightly flows (docs/plans/nightly.md): the buttons of Tests > Nightly and the Home card, and the controls the click script
+		// tests/ui/nightly.rsui drives (demo suites, a fixed clock, the schedule, the stub speed, a simulated start of the app).
+		const auto result = [done, no](const std::string& problem, const std::string& text) { return (problem.empty() ? done(text) : no(problem)); };
+		hub.Register({ "nightly.run", "Run the Nightly check now", "Start the Nightly check at once, the same as Run now; it does not move the schedule. Refused while a run is on.",
+			{}, UiActionClass::Change, {},
+			[this, result](const Json&) { return result(nightly.RunNow(), "The Nightly check started on the Background lane"); } });
+		hub.Register({ "nightly.cancel", "Cancel the Nightly check", "Stop the Nightly check that is running: the rest is skipped, the Morning report still runs and says Stopped by you.",
+			{}, UiActionClass::Change, [this] { return nightly.Running(); },
+			[this, result](const Json&) { return result(nightly.Cancel(), "Stopping the Nightly check"); } });
+		hub.Register({ "nightly.open_report", "Open the Morning report", "Open the newest Morning report page.", {}, UiActionClass::Navigate, {},
+			[this, done](const Json&) { nightly.OpenReport(); return done("The Morning report is open"); } });
+		hub.Register({ "nightly.dismiss", "Dismiss the Morning report", "Take the Morning report card off Home until the next report.", {}, UiActionClass::Change, {},
+			[this, done](const Json&) { nightly.Dismiss(); return done("Dismissed"); } });
+		hub.Register({ "nightly.demo_world", "Nightly demo suites", "Load the demo suite set of the Nightly check: five stub suites, one failing test, one flaky test, no build and no APACE.",
+			{}, UiActionClass::Change, {},
+			[this, result](const Json&) { return result(nightly.DemoWorld(), "The demo suites are loaded"); } });
+		hub.Register({ "nightly.clock", "Nightly clock", "Fix the clock the Nightly scheduler reads (ISO local time, e.g. 2026-11-15T21:00), or real to undo it.",
+			{ argument("now", "text", true) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments) { return result(nightly.SetClock(Text(arguments, "now")), "The Nightly clock reads " + Text(arguments, "now")); } });
+		hub.Register({ "nightly.schedule", "Nightly schedule", "Set the time of day, the days of the week and on or off, the same as the Time field, the day chips and the switch.",
+			{ argument("time", "text", false), argument("days", "text", false), argument("enabled", "choice", false, { "yes", "no" }) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments) { return result(nightly.SetSchedule(Text(arguments, "time"), Text(arguments, "days"), Text(arguments, "enabled")), "The Nightly schedule is set"); } });
+		hub.Register({ "nightly.stub_speed", "Nightly stub speed", "How long each demo suite takes: fast (about half a second) or slow (about 2 s, so Cancel can hit a run).",
+			{ argument("mode", "choice", true, { "fast", "slow" }) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments) { return result(nightly.SetStubSpeed(Text(arguments, "mode")), "The demo suites run " + Text(arguments, "mode")); } });
+		hub.Register({ "nightly.restart_app", "Simulate a start of the app", "Run the start-up check of the Nightly check without leaving the app: a night missed while it was closed runs once.",
+			{}, UiActionClass::Change, {},
+			[this, result](const Json&) { return result(nightly.RestartApp(), "Started again"); } });
 		hub.Register({ "ask.chat.open", "Open a chat", "Open a chat of the Ask side bar by its id or title.", { argument("chat", "text", true) },
 			UiActionClass::Navigate, {},
 			[this, done, no](const Json& arguments)
@@ -651,8 +680,8 @@ namespace redsquirrel
 				const std::string problem = AgentCopyStart(asked);
 				return (problem.empty() ? done("Asked for the " + Text(arguments, "kind") + " context; it is on the clipboard when it arrives") : no(problem));
 			} });
-		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration or Reports in the Tests place (pr: Git › PR & commit, where it moved).",
-			{ argument("tab", "choice", true, { "static", "integration", "reports", "pr" }) }, UiActionClass::Navigate, {},
+		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports or Nightly in the Tests place (pr: Git › PR & commit, where it moved).",
+			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "pr" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				const std::string tab = Text(arguments, "tab");
@@ -663,7 +692,7 @@ namespace redsquirrel
 					return done("PR & commit is in the Git place");
 				}
 				ShowPlace(6);
-				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : 0);
+				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "nightly" ? 3 : 0);
 				return done("Tests shows " + tab);
 			} });
 		// Git › PR & commit. The tests.pr.* ids are the same actions under their old names, so scripts and callers keep working.

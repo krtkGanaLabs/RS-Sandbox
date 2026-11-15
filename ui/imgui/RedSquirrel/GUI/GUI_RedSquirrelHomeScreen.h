@@ -59,6 +59,20 @@ namespace redsquirrel
 		std::size_t fixed = 0;
 	};
 
+	// The Morning report card (Nightly flows): the newest report, until it is dismissed.
+	struct HomeNightly
+	{
+		bool show = false;
+		std::string overall;                    // Passed, Failed, Stopped by you
+		std::string started;
+		int failed = 0;
+		int flaky = 0;
+		std::vector<std::string> failedNames;   // up to three
+		std::vector<std::string> flakyNames;
+		bool caughtUp = false;
+		bool running = false;                   // a newer run is on
+	};
+
 	struct HomeData
 	{
 		std::vector<HomeRepository> repositories;
@@ -68,6 +82,7 @@ namespace redsquirrel
 		int myPullRequests = 0;
 		int reviews = 0;
 		HomeChecks checks;
+		HomeNightly nightly;
 		std::vector<FlowCardInfo> recentFlows;
 		std::vector<FlowCardInfo> suggestedFlows;
 		// The repository's overview page from the Atlas, valid for this frame; null while it is read (cards show skeletons).
@@ -126,6 +141,7 @@ namespace redsquirrel
 		void DrawChanges(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
 		void DrawWork(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
 		void DrawChecks(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawNightly(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
 		void DrawFlows(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
 		void ReadChanges(const HomeData& data);
 

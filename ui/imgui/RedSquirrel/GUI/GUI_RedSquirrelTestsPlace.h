@@ -60,6 +60,8 @@ namespace redsquirrel
 		int Tab() const { return tab; }
 		void SetTab(int which) { tab = which; focusNext = true; }
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
+		// The Nightly tab's page (GUI_RedSquirrelNightly), drawn by the main window's object.
+		void SetDrawNightly(std::function<void(const RedSquirrelTheme&)> draw) { drawNightly = std::move(draw); }
 		GUI_RedSquirrelTestEditor& Editor() { return testEditor; }
 		std::string RunStatic(int scopeIndex, int levelIndex);   // the Run the checks button; empty when started, else why not
 		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
@@ -122,6 +124,7 @@ namespace redsquirrel
 		std::atomic<std::uint64_t> analysisTask{ 0 };
 		std::atomic<int> runPhase{ 0 };                 // 0 idle, 1 running, 2 done
 		UiCall uiCall;   // buttons run the registered actions through it
+		std::function<void(const RedSquirrelTheme&)> drawNightly;
 		void DrawStatic(const RedSquirrelTheme& theme);
 		// Branch scope without a PR review: the branch's C/C++ files from git, read on a thread of their own.
 		struct BranchFiles
@@ -243,7 +246,7 @@ namespace redsquirrel
 		std::function<std::vector<std::string>()> changedFiles;
 		std::function<void(const std::string&, int)> openFile;
 		std::function<void()> openTestBench;
-		int tab = 0;          // Static, Integration, Reports
+		int tab = 0;          // Static, Integration, Reports, Nightly
 		int scope = 0;        // Repository, Branch changes, Folder or file
 		std::string scopePath;
 		int level = 1;

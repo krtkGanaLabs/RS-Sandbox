@@ -118,6 +118,8 @@ namespace redsquirrel
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
 		gearRecord.Start();
+		nightly.Start();
+		testsPlace.SetDrawNightly([this](const RedSquirrelTheme& theme) { nightly.DrawSection(theme); });
 		if (StartSetupAllowed())
 			startSetup.OpenIfAsked();
 		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
@@ -1160,6 +1162,7 @@ namespace redsquirrel
 					data.checks.fixed = against->fixed.size();
 				}
 			}
+			data.nightly = nightly.HomeCard();
 			data.recentFlows = flowEditor.PresetLibrary().RecentCards(3);
 			data.suggestedFlows = flowEditor.PresetLibrary().SuggestedCards(3);
 			HomeActions actions;
@@ -1343,6 +1346,8 @@ namespace redsquirrel
 			const SlowScope slow("frame activity");
 			DrawActivityDrawer();
 		}
+		nightly.Frame();   // a finished run, the timer
+		nightly.DrawReport(theme->Current());
 		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
 		{

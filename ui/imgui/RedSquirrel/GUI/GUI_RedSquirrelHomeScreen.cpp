@@ -430,6 +430,49 @@ namespace redsquirrel
 		EndSectionCard();
 	}
 
+	// The Morning report: the newest Nightly check, until Dismiss. Only drawn when there is one.
+	void GUI_RedSquirrelHomeScreen::DrawNightly(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
+	{
+		const HomeNightly& card = data.nightly;
+		if (!card.show)
+			return;
+		if (BeginSectionCard(theme, "##homeNightlyCard", "Morning report", {}, ICON_FA_MOON))
+		{
+			StateChip(theme, card.overall.c_str(), card.overall == "Passed" ? ChipState::Ok : card.overall == "Failed" ? ChipState::Bad : ChipState::Warn);
+			if (card.failed > 0)
+			{
+				ImGui::SameLine();
+				StateChip(theme, (std::to_string(card.failed) + " failed").c_str(), ChipState::Bad);
+			}
+			if (card.flaky > 0)
+			{
+				ImGui::SameLine();
+				StateChip(theme, (std::to_string(card.flaky) + " flaky").c_str(), ChipState::Warn);
+			}
+			ImGui::SameLine();
+			TextDisabledWrapped("%s", card.started.c_str());
+			for (const std::string& name : card.failedNames)
+				IconLabel(theme, ICON_FA_TRIANGLE_EXCLAMATION, Token::Error, name.c_str());
+			for (const std::string& name : card.flakyNames)
+				IconLabel(theme, ICON_FA_TRIANGLE_EXCLAMATION, Token::Warning, (name + " (flaky)").c_str());
+			if (card.failed == 0 && card.flaky == 0 && card.overall == "Passed")
+				TextDisabledWrapped("Every suite passed.");
+			if (card.overall == "Stopped by you")
+				TextDisabledWrapped("The run was cut short; the report says what ran before that.");
+			if (card.caughtUp)
+				TextDisabledWrapped("Caught up: the night was missed while the app was closed, so it ran once at start.");
+			if (card.running)
+				TextDisabledWrapped("A newer run is on.");
+			GroupSeparator(theme);
+			if (SecondaryButton(theme, "Open report##homeNightlyOpen") && actions.run)
+				actions.run("nightly.open_report", {});
+			ImGui::SameLine();
+			if (SecondaryButton(theme, "Dismiss##homeNightlyDismiss") && actions.run)
+				actions.run("nightly.dismiss", {});
+		}
+		EndSectionCard();
+	}
+
 	void GUI_RedSquirrelHomeScreen::DrawFlows(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
 		(void)width;
@@ -973,6 +1016,7 @@ namespace redsquirrel
 
 		// The head: the repository, then the stat tiles and the two cards of the start page.
 		DrawHeader(theme, data, actions, width);
+		DrawNightly(theme, data, actions);
 		DrawStatTiles(theme, data, width);
 		BeginCardColumns(theme, "##homeOverview");
 		NextCardCell();

@@ -1230,17 +1230,22 @@ namespace redsquirrel
 		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 		// PR & commit lives under PR › Git now; its engine stays here.
-		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports" };
-		if (tab > 2)
+		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports", ICON_FA_MOON "  Nightly" };
+		if (tab > 3)
 			tab = 0;
 		int pickedTab = tab;
-		if (SegmentedControl(theme, "##testsTab", tabs, 3, &pickedTab, theme.metrics.Scaled(480.0f)) && pickedTab != tab)
+		if (SegmentedControl(theme, "##testsTab", tabs, 4, &pickedTab, theme.metrics.Scaled(640.0f)) && pickedTab != tab)
 		{
-			static const char* const names[] = { "static", "integration", "reports" };
+			static const char* const names[] = { "static", "integration", "reports", "nightly" };
 			ChooseVia(uiCall, "tests.tab", { { "tab", names[pickedTab] } }, [&] { tab = pickedTab; });
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
-		if (root.empty())
+		if (tab == 3)
+		{
+			if (drawNightly)
+				drawNightly(theme);   // the Nightly check does not need a repository open
+		}
+		else if (root.empty())
 			TextDisabledWrapped("Open a repository to run checks on it.");
 		else if (tab == 0)
 			DrawStatic(theme);

@@ -823,7 +823,10 @@ namespace redsquirrel
 				std::string state = actions.uiState ? actions.uiState() : std::string();
 				state.erase(std::remove(state.begin(), state.end(), '"'), state.end());
 				std::replace(state.begin(), state.end(), ':', '=');
-				shown = (state.find(step.argument) != std::string::npos);
+				// The wanted words get the same ':' to '=' as the state, so a value with a time in it (nightly_next="2026-11-16 02:30") can match.
+				std::string wanted = step.argument;
+				std::replace(wanted.begin(), wanted.end(), ':', '=');
+				shown = (state.find(wanted) != std::string::npos);
 			}
 			else
 			{

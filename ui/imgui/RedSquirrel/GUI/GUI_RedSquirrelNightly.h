@@ -1,0 +1,95 @@
+#pragma once
+
+// Nightly flows (docs/plans/nightly.md) in the window: the Nightly section of the Tests place (schedule, steps, Run now, Cancel,
+// past nights), the Morning report card on Home and the report page. The logic is RSCore's (schedule, run model, report files);
+// this class runs the check on the task hub's Background lane, keeps the timer, and answers the ui actions nightly.* and the
+// nightly_* state keys of the click script tests/ui/nightly.rsui. Nothing leaves this PC: no network, nothing pushed, nothing
+// written to Azure DevOps. UI thread only, apart from the run itself.
+
+#include <atomic>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "GUI_RedSquirrelHomeScreen.h"
+#include "RedSquirrelNightly.h"
+#include "RedSquirrelTaskHub.h"
+#include "RedSquirrelTheme.h"
+#include "nlohmann/json.hpp"
+
+namespace redsquirrel
+{
+	class GUI_RedSquirrelNightly
+	{
+	public:
+		GUI_RedSquirrelNightly();
+		~GUI_RedSquirrelNightly();
+
+		// Once, after the settings are loaded: reads the schedule and the kept reports, then the startup catch-up check.
+		void Start();
+		// Every frame: picks up a finished run, drives the timer.
+		void Frame();
+		void DrawSection(const RedSquirrelTheme& theme);   // Tests > Nightly
+		void DrawReport(const RedSquirrelTheme& theme);    // the report page, over the window, while it is open
+		HomeNightly HomeCard() const;
+		nlohmann::json StateJson() const;                  // nightly_* keys
+
+		// The buttons and ui actions. Each returns empty when done, else the short message.
+		std::string RunNow();
+		std::string Cancel();
+		void OpenReport() { if (lastReport) { shown = *lastReport; reportOpen = true; } }
+		void Dismiss() { if (lastReport) dismissedSeq = lastReport->seq; }
+		bool Running() const { return running; }
+
+		// For the click script: the demo suite set, a fixed clock, the schedule, the stub speed and a simulated start of the app.
+		std::string DemoWorld();
+		std::string SetClock(const std::string& text);                 // ISO local time, or "real"
+		std::string SetSchedule(const std::string& time, const std::string& days, const std::string& enabled);
+		std::string SetStubSpeed(const std::string& mode);             // fast | slow
+		std::string RestartApp();
+
+	private:
+		struct Run
+		{
+			std::mutex mutex;
+			std::optional<NightlyReport> finished;
+			std::atomic<int> step{ 0 };
+			std::atomic<bool> over{ false };
+		};
+		NightlyTime Now() const;
+		NightlyStore Store() const;
+		std::string StartRun(bool manual, bool caughtUpRun);
+		void Collect();
+		void Tick();
+		void StartupCheck();
+		void SaveSchedule();
+		void LoadSchedule();
+		void Refresh();
+		std::optional<NightlyTime> LastRunTime() const;
+		std::string StepNote(int index) const;
+		void DrawSchedule(const RedSquirrelTheme& theme);
+
+		NightlySchedule schedule;
+		bool demo = false;
+		std::optional<NightlyTime> clockOverride;
+		NightlyTime lastTick;
+		std::shared_ptr<std::atomic<double>> secondsPerSuite = std::make_shared<std::atomic<double>>(0.5);
+		std::string status = "Idle";           // Idle, Running, Done, Failed, Stopped by you
+		std::string notice;
+		std::string lane = "none";
+		bool running = false;
+		bool caughtUp = false;                 // this start of the app ran the missed night
+		TaskId task = 0;
+		std::shared_ptr<Run> run;
+		std::vector<NightlyReport> reports;    // newest first
+		std::optional<NightlyReport> lastReport;
+		std::optional<NightlyReport> shown;    // the report page
+		bool reportOpen = false;
+		int dismissedSeq = 0;
+		char timeText[8] = "02:30";
+		bool timeEdited = false;
+	};
+}
