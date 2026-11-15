@@ -696,6 +696,8 @@ namespace redsquirrel
 		json["review_eval_found_ok"] = (done && current.Expected() > 0 && current.Found() * 5 >= current.Expected() * 4) ? "yes" : "no";
 		json["review_eval_invented_ok"] = (done && current.MaxInventedPerCase() <= 1 && current.InventedOnCleanCases() == 0) ? "yes" : "no";
 		json["review_eval_vs_last_found"] = change;
+		std::error_code fileError;
+		json["review_eval_saved"] = (!savedFile.empty() && std::filesystem::is_regular_file(savedFile, fileError) && AgentIsInside(store.Folder(), savedFile)) ? "yes" : "no";
 		return json;
 	}
 
