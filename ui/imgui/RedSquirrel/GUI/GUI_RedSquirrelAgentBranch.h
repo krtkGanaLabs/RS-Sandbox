@@ -33,6 +33,7 @@ namespace redsquirrel
 		std::function<void()> proceed;   // Continue
 		std::function<void()> stop;      // Stop here
 		std::function<bool()> hold;      // true: show no confirm card now (the escalation card asks instead)
+		std::function<bool()> working;   // true: a step runs (or is about to); the card shows "Running step k of N" and no Continue
 	};
 	void AgentBranchSetDriver(const std::string& name, AgentBranchDriver driver);
 	// The next step's commit now, on the calling thread (a Background lane task): the first call makes the branch and the worktree. Returns

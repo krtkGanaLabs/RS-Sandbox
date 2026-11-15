@@ -60,6 +60,8 @@ namespace redsquirrel
 		std::function<std::string(int stepIndex, std::string& summary)> doStep;
 		// Once, after the job is over and its files are saved.
 		std::function<void(const AgentJobMeta&)> onEnd;
+		// About how long a step takes, read at every step (so a speed chosen later also reaches a job that already runs). Default: script.stepMillis.
+		std::function<int()> stepMillisNow;
 	};
 
 	class AgentJobRun
@@ -74,6 +76,8 @@ namespace redsquirrel
 		// waiting or over, does nothing. cancel: the task hub's flag; set, the job stops as "Stopped (app closed)".
 		void Advance(const std::atomic<bool>* cancel = nullptr);
 		// The person's answer to a pause: the job is Running again and the next Advance goes on. False when it was not waiting.
+		// A Continue that arrives while a step still works (the card was one step behind) is not lost: it is kept once and answers the
+		// next confirm pause by itself, inside the same Advance. It returns false then (nothing to submit). Escalations are never answered so.
 		bool Continue();
 		// Stopped by you. A job that works stops before its next step; a waiting one ends at once. Partial results stay.
 		void Stop();
@@ -103,6 +107,7 @@ namespace redsquirrel
 		void Save();
 		void End(const std::string& status, const std::string& reason);
 		void Settle();
+		bool TakeQueuedContinue();
 		void FixedNode(const std::string& step, const std::string& tool, const std::string& inputs, const std::string& result, bool budgeted);
 		std::string BeforeStep(const AgentLoopState& loopState, int stepNumber);
 		void AfterAttempt(const AgentLoopState& loopState, const AgentJournalEntry& entry);
@@ -126,6 +131,7 @@ namespace redsquirrel
 		bool advancing = false;
 		bool packetDone = false;
 		bool collected = false;
+		bool queuedContinue = false;   // a Continue that came while a step worked
 		bool journalDirty = false;
 		bool findingsDirty = false;
 		int savedEntries = 0;

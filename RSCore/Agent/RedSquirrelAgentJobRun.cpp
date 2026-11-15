@@ -144,7 +144,7 @@ namespace redsquirrel
 
 	void AgentJobRun::Nap()
 	{
-		const long long total = (std::max)(setup.script.stepMillis, 0);
+		const long long total = (std::max)(setup.stepMillisNow ? setup.stepMillisNow() : setup.script.stepMillis, 0);
 		for (long long waited = 0; waited < total; waited += 20)
 		{
 			if (hubCancel != nullptr && hubCancel->load())
@@ -329,9 +329,29 @@ namespace redsquirrel
 			FixedNode("Build packet", "packet_get", "packet " + meta.packetId, "packet read", false);
 			packetDone = true;
 		}
-		if (!stopRequested.load() && !aborted.load())
+		while (!stopRequested.load() && !aborted.load())
+		{
 			loop->Run(loopState, meta.title, std::string(), &stopRequested);
+			if (!TakeQueuedContinue())
+				break;
+		}
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			queuedContinue = false;
+		}
 		Settle();
+	}
+
+	bool AgentJobRun::TakeQueuedContinue()
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		if (!queuedContinue)
+			return false;
+		queuedContinue = false;
+		if (stopRequested.load() || aborted.load() || loopState.status != AgentLoopStatus::WaitingForPerson || !loopState.confirming)
+			return false;
+		loop->Continue(loopState);
+		return true;
 	}
 
 	void AgentJobRun::Settle()
@@ -420,7 +440,14 @@ namespace redsquirrel
 	bool AgentJobRun::Continue()
 	{
 		std::lock_guard<std::mutex> guard(lock);
-		if (meta.status != "Waiting for you" || advancing || aborted.load())
+		if (aborted.load())
+			return false;
+		if (meta.status == "Running" && setup.script.pauseAfterStep && !stopRequested.load() && !meta.Over())
+		{
+			queuedContinue = true;   // the card was one step behind: keep the click for the next confirm pause
+			return false;
+		}
+		if (meta.status != "Waiting for you" || advancing)
 			return false;
 		loop->Continue(loopState);
 		asking = Escalation();

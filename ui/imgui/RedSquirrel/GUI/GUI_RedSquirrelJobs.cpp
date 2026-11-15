@@ -608,6 +608,7 @@ namespace redsquirrel
 		// A job started with a name is a Jobs-place job: its confirm card also follows the last step, and Continue there ends it.
 		setup.script = AgentJobStubTask(options.commits, options.failStep, options.failTimes, stepMillis.load(), !options.name.empty());
 		setup.maxRetries = (std::max)(options.maxRetries, 0);
+		setup.stepMillisNow = [] { return stepMillis.load(); };   // do "agent.stub_speed" also reaches a job that already runs
 		const std::string name = made.name;
 		setup.doStep = [name](int, std::string& summary) { return AgentBranchCommitStep(name, false, summary); };
 		setup.onEnd = [name](const AgentJobMeta& meta) { AgentBranchEndJob(name, meta.status, meta.status == "Failed" ? meta.endReason : std::string()); };
@@ -621,6 +622,11 @@ namespace redsquirrel
 		{
 			const std::shared_ptr<Entry> held = Find(name);
 			return (held && held->run && held->run->Asking().active);
+		};
+		driver.working = [name]
+		{
+			const std::shared_ptr<Entry> held = Find(name);
+			return (held && held->run && held->run->Meta().status == "Running");
 		};
 		AgentBranchSetDriver(name, driver);
 		Register(entry);
@@ -662,6 +668,7 @@ namespace redsquirrel
 		setup.meta.budget = AgentJobBudget::ForKind("review");
 		setup.dataFolder = DataFolder();
 		setup.script = AgentJobStubReview(stepMillis.load());
+		setup.stepMillisNow = [] { return stepMillis.load(); };
 		auto entry = std::make_shared<Entry>();
 		entry->id = id;
 		entry->run = std::make_shared<AgentJobRun>(std::move(setup));

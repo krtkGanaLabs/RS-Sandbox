@@ -215,6 +215,46 @@ TEST_F(AgentJobsTest, ATaskPausesAfterEachStepAndTheLastOnlyWhenAsked)
 	EXPECT_EQ(paused.Meta().budget.stepsUsed, 2);
 }
 
+TEST_F(AgentJobsTest, AContinueDuringAStepIsKeptAndAnswersTheNextPause)
+{
+	// The click lands while step 1 still works (the card was one step behind): it must not be lost.
+	AgentJobRun* runPointer = nullptr;
+	bool clicked = false;
+	AgentJobRunSetup setup = TaskSetup("task-queued", 3, 0, 0, true);
+	const auto commit = setup.doStep;
+	setup.doStep = [&](int index, std::string& summary)
+	{
+		if (index == 0 && !clicked)
+		{
+			clicked = true;
+			EXPECT_FALSE(runPointer->Continue()) << "kept, nothing to submit";
+		}
+		return commit(index, summary);
+	};
+	AgentJobRun run(std::move(setup));
+	runPointer = &run;
+	run.Advance();
+	EXPECT_EQ(made.size(), 2u) << "the kept Continue let step 2 run";
+	EXPECT_EQ(run.Meta().status, "Waiting for you") << "and step 2 waits for its own Continue";
+	ASSERT_TRUE(run.Continue());
+	run.Advance();
+	EXPECT_EQ(made.size(), 3u);
+	ASSERT_TRUE(run.Continue());
+	run.Advance();
+	EXPECT_EQ(run.Meta().status, "Done");
+}
+
+TEST_F(AgentJobsTest, AContinueWhileNothingWorksOrAfterTheEndIsRefused)
+{
+	AgentJobRun run(TaskSetup("task-late", 1, 0, 0, true));
+	run.Advance();
+	ASSERT_TRUE(run.Continue());
+	EXPECT_FALSE(run.Continue()) << "Running again, but no step works yet: kept, not a second submit";
+	run.Advance();
+	EXPECT_EQ(run.Meta().status, "Done");
+	EXPECT_FALSE(run.Continue());
+}
+
 TEST_F(AgentJobsTest, AFailedCheckRetriesThenEscalatesAndContinueTriesOnce)
 {
 	AgentJobRunSetup setup = TaskSetup("task-escalate", 3, 1, 2);

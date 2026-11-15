@@ -571,7 +571,16 @@ namespace redsquirrel
 
 		// ---- the confirm card between steps ----
 		const bool held = (driver.hold && driver.hold());   // the job asks the person something else (its escalation card)
-		if (record.status == "Waiting for you" && !held)
+		const bool working = (driver.working && driver.working());   // the record still says "Waiting for you" until the step's commit lands
+		if (record.status == "Waiting for you" && !held && working)
+		{
+			ImGui::Spacing();
+			if (record.step >= record.totalSteps)
+				TextDisabledWrapped(ICON_FA_SPINNER "  Finishing...");
+			else
+				TextDisabledWrapped(ICON_FA_SPINNER "  Running step %d of %d...", record.step + 1, record.totalSteps);
+		}
+		else if (record.status == "Waiting for you" && !held)
 		{
 			ImGui::Spacing();
 			if (ImGui::BeginChild("##agentConfirm", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
