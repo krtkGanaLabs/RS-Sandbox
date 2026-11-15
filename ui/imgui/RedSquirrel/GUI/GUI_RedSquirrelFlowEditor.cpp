@@ -26,7 +26,7 @@ namespace redsquirrel
 	{
 		constexpr float kNodeWidth = 190.0f;
 		constexpr float kZoomLeast = 0.4f;
-		constexpr float kZoomReadable = 0.8f;   // fitting stops here, where names still read; a longer flow pans instead
+		constexpr float kZoomReadable = 0.65f;   // fitting stops here, where names still read; a longer flow pans instead (wide gaps between steps need the room)
 		constexpr float kZoomMost = 1.6f;
 		constexpr float kHeaderHeight = 26.0f;
 		constexpr float kPinRow = 22.0f;
