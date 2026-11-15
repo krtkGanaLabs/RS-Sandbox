@@ -1,0 +1,129 @@
+# FROZEN acceptance script (Phase 2): written before the code.
+# Local model plumbing: pick the model file in Settings, Start it (a local llama.cpp server, one at a time), see Ready; ask a question and see the
+# answer stream in with tokens and time; Stop in the middle; a killed server is restarted once with a message; with the model off the rule-based
+# path answers and says so; AnswerEval scores 3 questions and compares with the last run. Nothing leaves the PC. The queue has no real model: the
+# `llama` maker is only a source repository, so `model.fake_server` stands in for llama-server with canned, deterministic streaming answers.
+#   RedSquirrelApp.exe --script tests\ui\localmodel.rsui --shots out\ui-shots-localmodel
+#
+# Assumed by Local model (none of this exists yet; names may change, the walk must not lose a check):
+#   do "model.fake_server" model=ministral-8b-fake.gguf   writes a tiny stand-in model file, sets Program/Model file/Port in Settings to the stand-in, which listens like llama-server (/health, streaming chat); the Settings fields are then picked by the script
+#   do "model.crash"                            kills the running server process, as a crash would
+#   do "model.slot" slot=local|rules            the agent loop's model slot: the local model, or the rule-based path
+#   do "model.eval_seed" runs=1                 saves one earlier AnswerEval result as "last run" (deterministic, with one fact fewer than today)
+#   settings.open page=local_model              existing action
+#   Settings > Local model: buttons Start, Stop, "Run AnswerEval"; Status shows Starting, Ready, Failed, Stopped; a message line under Status
+#   Ask view: answer streams; a Stop button while streaming; a line "<n> tokens, <s> s" under a finished or stopped answer; "Stopped" mark
+#   AnswerEval table: a row per question with "facts", "made up", "seconds"; a score line; "vs last run"
+#   state keys: model_status=Ready|Stopped|Failed|Starting, model_restarts=0|1, model_network=no, model_slot=local|rules, answer_state=Streaming|Done|Stopped,
+#               answer_source=local|rules, eval_questions=3, eval_hits, eval_madeup
+# maker: llama
+timeout 60
+wait 2
+wait ready index
+do "model.fake_server" model=ministral-8b-fake.gguf
+do "settings.open" page=local_model
+expect window "Settings"
+expect text "llama-server"
+expect text "Model file"
+expect text "Status: Stopped"
+expect state model_status=Stopped
+expect state model_network=no
+screenshot "01-settings-stopped"
+
+# Start: Starting while it loads, then Ready once the health check answers. Only one model runs.
+click "Start"
+expect text "Loading the model..."
+expect state model_status=Starting
+wait 3
+expect state model_status=Ready
+expect text "Status: Ready"
+expect text "ministral-8b-fake.gguf"
+expect item "Stop"
+expect no item "Start"
+expect state model_restarts=0
+screenshot "02-ready"
+
+# Ask: the answer streams in, with its tokens and time.
+do "model.slot" slot=local
+click "Ask"
+click "##RedSquirrelInput"
+type "what does llama_decode do"
+press Enter
+expect state answer_state=Streaming
+expect text "llama_decode"
+wait 4
+expect state answer_state=Done
+expect state answer_source=local
+expect text "tokens"
+expect no text "Answered by rules"
+screenshot "03-streamed-answer"
+
+# Stop in the middle: the part so far stays, marked Stopped; the model stays Ready.
+click "##RedSquirrelInput"
+type "explain how a batch is decoded step by step"
+press Enter
+expect state answer_state=Streaming
+expect item "Stop"
+click "Stop"
+wait 1
+expect state answer_state=Stopped
+expect text "Stopped"
+expect text "tokens"
+expect state model_status=Ready
+screenshot "04-stopped-mid-answer"
+
+# Crash: the server is killed; it is restarted once, with a message, and answers again.
+do "model.crash"
+wait 4
+expect state model_restarts=1
+expect state model_status=Ready
+expect text "The model stopped and was restarted."
+screenshot "05-restarted-once"
+
+# Off: Stop in Settings. With the slot on rules the rule-based path answers and says so; nothing fails quietly.
+do "settings.open" page=local_model
+click "Stop"
+expect state model_status=Stopped
+expect text "Status: Stopped"
+do "model.slot" slot=rules
+click "Ask"
+click "##RedSquirrelInput"
+type "what does llama_decode do"
+press Enter
+wait 3
+expect state answer_state=Done
+expect state answer_source=rules
+expect text "Answered by rules"
+expect state model_network=no
+screenshot "06-fallback-rules"
+
+# The local slot with the model off does not fail either: it falls back and says why.
+do "model.slot" slot=local
+click "##RedSquirrelInput"
+type "what does llama_decode do"
+press Enter
+wait 3
+expect state answer_source=rules
+expect text "the local model is off"
+screenshot "07-local-slot-model-off"
+
+# AnswerEval on 3 questions: a score table and the comparison with the last run.
+do "model.eval_seed" runs=1
+do "settings.open" page=local_model
+click "Start"
+wait 3
+expect state model_status=Ready
+click "Run AnswerEval"
+wait 5
+expect state eval_questions=3
+expect text "AnswerEval"
+expect text "facts"
+expect text "made up"
+expect text "seconds"
+expect text "Score"
+expect text "vs last run"
+expect no text "Failed"
+screenshot "08-answereval"
+click "Stop"
+expect state model_status=Stopped
+screenshot "09-stopped-again"

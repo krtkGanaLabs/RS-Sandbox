@@ -233,6 +233,14 @@
    "purpose": "Pages laid out like the design: Atlas dashboard, module page, chat answer card, PR Home."
   },
   {
+   "name": "localmodel",
+   "maker": "llama",
+   "tier": "merge",
+   "limit": 90,
+   "frozen": true,
+   "purpose": "Local model plumbing: pick and start the model, streamed answer with tokens and time, Stop, restart after a crash, fallback when off, AnswerEval vs last run."
+  },
+  {
    "name": "memoryrows",
    "maker": "llama",
    "tier": "full",
