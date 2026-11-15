@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 
@@ -287,25 +288,9 @@ namespace redsquirrel
 		std::string error;
 		if (!RunGit(context, { "status", "--porcelain", "-b" }, output, error))
 			return error;
-		std::string branch;
-		std::vector<std::string> files;
-		for (const std::string& line : SplitLines(output))
-		{
-			if (line.rfind("## ", 0) == 0)
-			{
-				branch = line.substr(3);
-				const std::string noCommits = "No commits yet on ";
-				if (branch.rfind(noCommits, 0) == 0)
-					branch = branch.substr(noCommits.size());
-				branch = branch.substr(0, std::min(branch.find("..."), branch.find(' ')));
-			}
-			else if (line.size() > 3)
-			{
-				std::string file = line.substr(3);
-				const std::size_t arrow = file.find(" -> ");
-				files.push_back(arrow == std::string::npos ? file : file.substr(arrow + 4));
-			}
-		}
+		const PorcelainStatus parsed = ParsePorcelainStatus(output);
+		const std::string& branch = parsed.branch;
+		const std::vector<std::string>& files = parsed.files;
 		Put(context, Text("branchTo"), branch);
 		Put(context, Text("filesTo"), JoinLines(files));
 		Put(context, Text("cleanTo"), files.empty() ? "true" : "false");

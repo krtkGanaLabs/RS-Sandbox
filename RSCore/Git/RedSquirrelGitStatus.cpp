@@ -1,5 +1,7 @@
 #include "RedSquirrelGitStatus.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <sstream>
 
 #include "RedSquirrelProcess.h"
@@ -128,6 +130,58 @@ namespace redsquirrel
 		return (Git(root, { "rev-parse", "--verify", "--quiet", remote + "^{commit}" }).ok ? remote : name);
 	}
 
+	GitBranchList ParseBranchRefs(const std::string& text)
+	{
+		GitBranchList branches;
+		for (const std::string& line : Lines(text))
+		{
+			const std::vector<std::string> fields = Fields(line);
+			if (fields.size() < 4)
+				continue;
+			GitBranch branch;
+			const std::string& reference = fields[0];
+			if (reference.rfind("refs/heads/", 0) == 0)
+				branch.name = reference.substr(11);
+			else if (reference.rfind("refs/remotes/", 0) == 0)
+			{
+				branch.name = reference.substr(13);
+				branch.remote = true;
+				if (branch.name.size() >= 5 && branch.name.compare(branch.name.size() - 5, 5, "/HEAD") == 0)
+					continue;
+			}
+			else
+				continue;
+			Track(fields[1], branch.ahead, branch.behind);
+			branch.when = fields[2];
+			branch.current = fields[3] == "*";
+			(branch.remote ? branches.remote : branches.local).push_back(std::move(branch));
+		}
+		return branches;
+	}
+
+	PorcelainStatus ParsePorcelainStatus(const std::string& text)
+	{
+		PorcelainStatus status;
+		for (const std::string& line : Lines(text))
+		{
+			if (line.rfind("## ", 0) == 0)
+			{
+				std::string branch = line.substr(3);
+				const std::string noCommits = "No commits yet on ";
+				if (branch.rfind(noCommits, 0) == 0)
+					branch = branch.substr(noCommits.size());
+				status.branch = branch.substr(0, (std::min)(branch.find("..."), branch.find(' ')));
+			}
+			else if (line.size() > 3)
+			{
+				std::string file = line.substr(3);
+				const std::size_t arrow = file.find(" -> ");
+				status.files.push_back(arrow == std::string::npos ? file : file.substr(arrow + 4));
+			}
+		}
+		return status;
+	}
+
 	GitSnapshot GitStatus::Read() const
 	{
 		GitSnapshot snapshot;
@@ -169,29 +223,9 @@ namespace redsquirrel
 
 		const Output refs = Git(root, { "for-each-ref", "--sort=-committerdate",
 			"--format=%(refname)\t%(upstream:track)\t%(committerdate:relative)\t%(HEAD)", "refs/heads", "refs/remotes" });
-		for (const std::string& line : Lines(refs.text))
-		{
-			const std::vector<std::string> fields = Fields(line);
-			if (fields.size() < 4)
-				continue;
-			GitBranch branch;
-			const std::string& reference = fields[0];
-			if (reference.rfind("refs/heads/", 0) == 0)
-				branch.name = reference.substr(11);
-			else if (reference.rfind("refs/remotes/", 0) == 0)
-			{
-				branch.name = reference.substr(13);
-				branch.remote = true;
-				if (branch.name.size() >= 5 && branch.name.compare(branch.name.size() - 5, 5, "/HEAD") == 0)
-					continue;
-			}
-			else
-				continue;
-			Track(fields[1], branch.ahead, branch.behind);
-			branch.when = fields[2];
-			branch.current = fields[3] == "*";
-			(branch.remote ? snapshot.remote : snapshot.local).push_back(std::move(branch));
-		}
+		GitBranchList branches = ParseBranchRefs(refs.text);
+		snapshot.local = std::move(branches.local);
+		snapshot.remote = std::move(branches.remote);
 
 		std::error_code error;
 		const auto fetched = std::filesystem::last_write_time(gitFolder / "FETCH_HEAD", error);

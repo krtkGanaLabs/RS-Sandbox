@@ -26,6 +26,23 @@ namespace redsquirrel
 		std::string when;       // the newest commit, relative: "2 hours ago"
 	};
 
+	// The local and remote branches of `git for-each-ref --format=%(refname)<TAB>%(upstream:track)<TAB>%(committerdate:relative)<TAB>%(HEAD)`.
+	// Lines that are not that (too few fields, other ref kinds, origin/HEAD) are skipped; never throws.
+	struct GitBranchList
+	{
+		std::vector<GitBranch> local;
+		std::vector<GitBranch> remote;
+	};
+	GitBranchList ParseBranchRefs(const std::string& text);
+
+	// `git status --porcelain -b`: the branch of the "## " line (without upstream or counts) and the changed files (a rename gives its new name).
+	struct PorcelainStatus
+	{
+		std::string branch;
+		std::vector<std::string> files;
+	};
+	PorcelainStatus ParsePorcelainStatus(const std::string& text);
+
 	// What the branch picker and the status line show. Read only; nothing here changes the repository.
 	struct GitSnapshot
 	{
