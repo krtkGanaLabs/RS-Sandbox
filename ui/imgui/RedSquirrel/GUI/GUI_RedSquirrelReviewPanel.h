@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 
@@ -176,6 +177,13 @@ namespace redsquirrel
 		std::string packetFooter;
 		std::function<std::filesystem::path()> reportsFolder;
 		std::string exportNotice;   // the last packet export
+		struct ExportState
+		{
+			std::mutex mutex;
+			std::string notice;   // written by the export task
+			bool fresh = false;
+		};
+		std::shared_ptr<ExportState> exportState = std::make_shared<ExportState>();   // the packet export runs on a task and leaves its notice here
 		void ExportPacket(const std::string& branch, const std::string& base, bool asJson);
 		void DrawPrWidgets(const RedSquirrelTheme& theme, const Json& report);   // flow files in the change, the TestBench run for the commit
 		void DrawSide(const RedSquirrelTheme& theme);

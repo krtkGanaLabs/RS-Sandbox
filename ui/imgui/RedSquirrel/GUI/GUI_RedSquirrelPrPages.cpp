@@ -26,6 +26,7 @@
 #include "RedSquirrelReportFiles.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelSlowScope.h"
+#include "RedSquirrelTaskHub.h"
 #include "imgui.h"
 
 namespace redsquirrel
@@ -471,6 +472,14 @@ namespace redsquirrel
 			ImGui::EndChild();
 			return;
 		}
+		{
+			std::lock_guard<std::mutex> lock(exportState->mutex);
+			if (exportState->fresh)
+			{
+				exportNotice = exportState->notice;
+				exportState->fresh = false;
+			}
+		}
 		const std::string branch = openMine;
 		TextDisabledWrapped("PR \xE2\x80\xBA My PRs \xE2\x80\xBA %s", branch.c_str());
 		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
@@ -712,14 +721,26 @@ namespace redsquirrel
 			packet["version"] = 2;
 		}
 		const std::filesystem::path file = folder / ("packet-" + LocalTime("%Y%m%d-%H%M%S") + (asJson ? ".json" : ".md"));
-		std::string writeError;
-		if (WriteFileAtomic(file, asJson ? packet.dump(1) : PacketMarkdownText(packet), writeError, false))
-		{
-			exportNotice = "Saved " + ToUtf8(file);
-			WriteReportIndex(folder, ToUtf8(folder.filename()));
-		}
-		else
-			exportNotice = writeError;
+		// Writing the file and listing the folder again (every report in it is read) happen on a task, never in the frame of the click.
+		exportNotice = "Saving " + ToUtf8(file.filename()) + " ...";
+		const std::shared_ptr<ExportState> state = exportState;
+		TaskHub::Instance().Submit("Save packet " + ToUtf8(file.filename()), TaskKind::Export,
+			[state, packet = std::move(packet), file, folder, asJson](TaskContext&)
+			{
+				std::string writeError;
+				std::string notice;
+				if (WriteFileAtomic(file, asJson ? packet.dump(1) : PacketMarkdownText(packet), writeError, false))
+				{
+					WriteReportIndex(folder, ToUtf8(folder.filename()));
+					notice = "Saved " + ToUtf8(file);
+				}
+				else
+					notice = writeError;
+				std::lock_guard<std::mutex> lock(state->mutex);
+				state->notice = notice;
+				state->fresh = true;
+			},
+			SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
 	}
 
 	void GUI_RedSquirrelReviewPanel::DrawPrWidgets(const RedSquirrelTheme& theme, const Json& report)
