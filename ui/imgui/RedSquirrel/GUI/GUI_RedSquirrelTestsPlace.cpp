@@ -415,6 +415,8 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelTestsPlace::ImportReport(const std::string& path)
 	{
 		importPath = path;
+		importOffered.clear();   // the field now holds a chosen path: no offer replaces it
+		reportsNotice.clear();
 		const std::filesystem::path source = FromUtf8(path);
 		std::error_code fileError;
 		if (source.empty() || !std::filesystem::is_regular_file(source, fileError))
@@ -446,13 +448,13 @@ namespace redsquirrel
 					WriteReportIndex(folder, repository);
 				}
 				context.Progress(2, 2);
-				return [imported, error, listing, index = std::move(index)](GUI_RedSquirrelTestsPlace& place)
+				return [imported, source, error, listing, index = std::move(index)](GUI_RedSquirrelTestsPlace& place)
 				{
-					place.reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + ": newest below.";
+					place.reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + " from " + ToUtf8(source.filename()) + ": newest below.";
 					place.reportsNoticeWarns = imported.empty();
 					if (imported.empty())
 						return;
-					place.importEdited = false;
+					place.importOffered = place.importPath;   // the field stays as it was; a later offer may replace it again
 					place.reportsListing = listing;
 					place.reportsListingAsked = listing;
 					place.reportIndex = index;
@@ -1878,7 +1880,8 @@ namespace redsquirrel
 					place.reportsListing = listing;
 					place.reportIndex = index;
 					// Until a path is typed, the import field offers the newest JSON exported here, so it can be read back at once.
-					if (!place.importEdited)
+					// Only a field still holding the last offer (or empty) is replaced: a path typed or set by a script is never overwritten.
+					if (place.importPath.empty() || place.importPath == place.importOffered)
 					{
 						place.importPath.clear();
 						for (const Json& entry : place.reportIndex)
@@ -1890,6 +1893,7 @@ namespace redsquirrel
 								break;
 							}
 						}
+						place.importOffered = place.importPath;
 					}
 				};
 				std::lock_guard<std::mutex> lock(jobs->mutex);

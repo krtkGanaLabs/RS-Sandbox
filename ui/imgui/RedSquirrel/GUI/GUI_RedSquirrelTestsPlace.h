@@ -270,6 +270,7 @@ namespace redsquirrel
 		double reportsReadAt = -100.0;
 		std::string importPath;
 		bool importEdited = false;
+		std::string importOffered;   // the path the field was last filled with by the list; anything else in it is the user's
 		std::string reportsNotice;
 		bool reportsNoticeWarns = false;
 		std::shared_ptr<nlohmann::json> shownPacket;            // a packet opened from Reports, shown read-only
