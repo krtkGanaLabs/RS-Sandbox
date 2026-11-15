@@ -1,0 +1,106 @@
+{
+  "database_mb": 414.1,
+  "date": "2026-11-15",
+  "detail": {
+    "analysis_dry_run": {
+      "commands_guessed": 2372,
+      "files": 2372,
+      "jobs": 4744,
+      "providers": 2,
+      "skipped": 0
+    },
+    "atlas": {
+      "hierarchies": 12,
+      "modules": 121,
+      "most_called": 12,
+      "most_calling": 12
+    },
+    "full_index": {
+      "edges_written": 414063,
+      "failed": 0,
+      "files": 4910,
+      "ms": 36531.7,
+      "parsed": 4799,
+      "reused": 0,
+      "stages_ms": {
+        "completed": 85.8,
+        "documents": 94.7,
+        "graph": 20077.2,
+        "parsing": 12855.0,
+        "resolving": 2810.5,
+        "scanning": 608.4
+      },
+      "status": "completed",
+      "symbols_written": 131052
+    },
+    "grep": {
+      "files_searched": 841,
+      "matches": 50,
+      "ms": 90.4,
+      "truncated": true
+    },
+    "noop_reindex": {
+      "edges_written": 414063,
+      "failed": 0,
+      "files": 4910,
+      "ms": 254.1,
+      "parsed": 0,
+      "reused": 0,
+      "stages_ms": {
+        "completed": 3.8,
+        "documents": 28.7,
+        "scanning": 221.3
+      },
+      "status": "completed",
+      "symbols_written": 0
+    },
+    "reindex_1pct": {
+      "changed_files": 49,
+      "edges_written": 414112,
+      "failed": 0,
+      "files": 4910,
+      "ms": 4132.2,
+      "parsed": 49,
+      "reused": 0,
+      "stages_ms": {
+        "completed": 4.1,
+        "documents": 0.1,
+        "graph": 860.5,
+        "resolving": 2820.6,
+        "scanning": 446.8
+      },
+      "status": "completed",
+      "symbols_written": 1292
+    },
+    "search": {
+      "document_ms": 4.6,
+      "queries": 20,
+      "slowest_symbol_query_ms": 23.4,
+      "symbol_hits": 500,
+      "symbol_ms": 124.1
+    }
+  },
+  "files": 4910,
+  "indexed_files": 4910,
+  "links": 414063,
+  "machine": "vm",
+  "peak_rss_mb": 842.1,
+  "platform": "linux",
+  "steps_ms": {
+    "analysis_dry_run": 1782.7,
+    "atlas_build": 460.6,
+    "full_index": 36531.7,
+    "link_graph_build": 22887.7,
+    "noop_reindex": 254.1,
+    "reindex_1pct": 4132.2,
+    "reindex_link": 3681.1,
+    "repository_list": 5.7,
+    "search_20_queries": 128.7
+  },
+  "suspicious": [
+    "a changed file costs 84 ms in the 1% run, over 10 times the 7 ms per file of the full index"
+  ],
+  "symbols": 131377,
+  "threads": 2,
+  "tolerance": 0.2
+}
