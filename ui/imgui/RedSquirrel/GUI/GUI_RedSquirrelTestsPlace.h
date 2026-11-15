@@ -64,6 +64,7 @@ namespace redsquirrel
 		std::string RunStatic(int scopeIndex, int levelIndex);   // the Run the checks button; empty when started, else why not
 		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
 		std::string ImportReport(const std::string& path);        // the Reports tab's Import
+		static std::string ReportsFolderListing(const std::filesystem::path& folder);   // names:sizes; of the files there
 		// Tools card: analysers next to the built-in checks. Empty when done, else why not. level: bugs | recommended | full (empty: kept).
 		std::string SetTool(const std::string& id, bool on, const std::string& levelName);
 		std::string PrepareCompileDbNow();                        // the Prepare compile database button

@@ -401,6 +401,17 @@ namespace redsquirrel
 		return notice;
 	}
 
+	// Names and sizes of the files in the reports folder, the key the list is read again by.
+	std::string GUI_RedSquirrelTestsPlace::ReportsFolderListing(const std::filesystem::path& folder)
+	{
+		std::string listing;
+		std::error_code error;
+		for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+			if (it->is_regular_file(error) && it->path().filename() != "index.json")
+				listing += ToUtf8(it->path().filename()) + ":" + std::to_string(it->file_size(error)) + ";";
+		return listing;
+	}
+
 	std::string GUI_RedSquirrelTestsPlace::ImportReport(const std::string& path)
 	{
 		importPath = path;
@@ -425,14 +436,26 @@ namespace redsquirrel
 				std::filesystem::create_directories(folder, ignored);
 				std::string error;
 				const std::filesystem::path imported = ImportReportFile(source, folder, repository, stamp, error);
+				// The new list is read here too, so the notice and the "Open imported ..." button appear in the same frame.
+				std::string listing;
+				Json index = Json::array();
+				if (!imported.empty())
+				{
+					listing = ReportsFolderListing(folder);
+					index = ReportIndexDocument(folder, repository).value("reports", Json::array());
+					WriteReportIndex(folder, repository);
+				}
 				context.Progress(2, 2);
-				return [imported, error](GUI_RedSquirrelTestsPlace& place)
+				return [imported, error, listing, index = std::move(index)](GUI_RedSquirrelTestsPlace& place)
 				{
 					place.reportsNotice = imported.empty() ? error : "Imported " + ToUtf8(imported.filename()) + ": newest below.";
 					place.reportsNoticeWarns = imported.empty();
-					if (!imported.empty())
-						place.importEdited = false;
-					place.reportsListing.clear();
+					if (imported.empty())
+						return;
+					place.importEdited = false;
+					place.reportsListing = listing;
+					place.reportsListingAsked = listing;
+					place.reportIndex = index;
 					place.reportsReadAt = -100.0;
 				};
 			});
@@ -1834,10 +1857,7 @@ namespace redsquirrel
 		std::string listing;
 		{
 			const SlowScope slow("reports folder listing", SlowKind::Wait);   // names and sizes only
-			std::error_code error;
-			for (std::filesystem::directory_iterator it(ReportsFolder(), error), end; !error && it != end; it.increment(error))
-				if (it->is_regular_file(error) && it->path().filename() != "index.json")
-					listing += ToUtf8(it->path().filename()) + ":" + std::to_string(it->file_size(error)) + ";";
+			listing = ReportsFolderListing(ReportsFolder());
 		}
 		if (listing == reportsListing || (listing == reportsListingAsked && TaskStillActive(reportRefreshTask)))
 			return;
