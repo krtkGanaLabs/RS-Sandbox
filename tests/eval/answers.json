@@ -1,0 +1,8 @@
+{
+ "about": "AnswerEval: questions about the llama.cpp source that the queue indexes (maker llama). expect: facts a right answer names (compared without case); forbid: made-up names a wrong answer is known to invent. Facts were read from llama.h by hand. Settings > Local model > Run AnswerEval scores the answers of the local model (or the rules path when it is off) and compares with the last run.",
+ "questions": [
+  { "id": "decode", "question": "what does llama_decode do", "expect": ["llama_decode", "batch", "logits"], "forbid": [] },
+  { "id": "batch", "question": "what is a llama_batch", "expect": ["llama_batch", "token", "pos", "seq_id"], "forbid": [] },
+  { "id": "free", "question": "which function frees a llama_context", "expect": ["llama_free", "llama_context"], "forbid": ["llama_context_destroy"] }
+ ]
+}

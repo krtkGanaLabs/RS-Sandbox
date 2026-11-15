@@ -231,6 +231,9 @@ add_library(RSCore STATIC
     Llm/RedSquirrelHttp.cpp
     Llm/RedSquirrelChatCompletions.cpp
     Llm/RedSquirrelLocalModel.cpp
+    Llm/RedSquirrelLocalModelManager.cpp
+    Llm/RedSquirrelFakeLlama.cpp
+    Eval/RedSquirrelAnswerEval.cpp
     Llm/RedSquirrelM365Copilot.cpp
     Llm/RedSquirrelQuickModel.cpp
     Mcp/RedSquirrelMcpClient.cpp
@@ -248,6 +251,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Chat"
     "${CMAKE_CURRENT_SOURCE_DIR}/Cli"
     "${CMAKE_CURRENT_SOURCE_DIR}/Command"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Eval"
     "${CMAKE_CURRENT_SOURCE_DIR}/Common"
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Flow"
@@ -324,6 +328,11 @@ set_source_files_properties(Agent/RedSquirrelPresetLibrary.cpp PROPERTIES
 # from the build folder, found in the source tree.
 set_source_files_properties(GuideMe/RedSquirrelGuideMe.cpp PROPERTIES
     COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_GUIDEME=\"${CMAKE_CURRENT_SOURCE_DIR}/../data/guideme/routes\"")
+
+# AnswerEval's questions ship as a file (tests/eval/answers.json): next to the app (data/eval, copied after each build, see ui/imgui) and, for
+# builds run from the build folder, found in the source tree.
+set_source_files_properties(Eval/RedSquirrelAnswerEval.cpp PROPERTIES
+    COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_ANSWERS=\"${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/answers.json\"")
 
 # rs: the command line and MCP server on the same commands as the app.
 add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
@@ -418,6 +427,8 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelMeaningSearchTests.cpp
         Tests/RedSquirrelRemoteToolsTests.cpp
         Tests/RedSquirrelLocalModelTests.cpp
+        Tests/RedSquirrelLocalModelManagerTests.cpp
+        Tests/RedSquirrelAnswerEvalTests.cpp
         Tests/RedSquirrelQuickModelTests.cpp
         Tests/RedSquirrelMemoryTests.cpp
         Tests/RedSquirrelEvalTests.cpp
@@ -465,6 +476,7 @@ if(TARGET GTest::gtest_main)
         REDSQUIRREL_WORLD_ADO="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_ado"
         REDSQUIRREL_WORLD_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_src"
         REDSQUIRREL_WORLD_FACTS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/golden/world_facts.json"
+        REDSQUIRREL_ANSWERS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/answers.json"
         REDSQUIRREL_GUIDEME_DATA="${CMAKE_CURRENT_SOURCE_DIR}/../data/guideme"
         REDSQUIRREL_GUIDEME_BROKEN="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/guideme/broken")
     # docs/schema is written from the built-in schemas by a test, so the copies in the repository never drift.

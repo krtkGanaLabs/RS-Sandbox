@@ -102,7 +102,7 @@ namespace redsquirrel
 					return response;
 				}
 				const DWORD flags = parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
-				const InternetHandle call(WinHttpOpenRequest(connection.Get(), L"POST", path.c_str(), nullptr,
+				const InternetHandle call(WinHttpOpenRequest(connection.Get(), request.method == "GET" ? L"GET" : L"POST", path.c_str(), nullptr,
 					WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags));
 				if (!call)
 				{

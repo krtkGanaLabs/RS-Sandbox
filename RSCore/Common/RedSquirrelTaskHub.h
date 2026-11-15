@@ -18,7 +18,7 @@ namespace redsquirrel
 	// Every background job of RedSquirrel (indexing, checks, Atlas, Azure DevOps, git, flows, exports) is listed here, so the
 	// Activity drawer shows what runs, how far it is and lets the person stop it. Jobs that are short enough to run on the
 	// shared pool are submitted; work that keeps its own threads (indexing) registers a task and reports into it.
-	enum class TaskKind { Index, Ado, Git, Checks, Atlas, Flow, Export };
+	enum class TaskKind { Index, Ado, Git, Checks, Atlas, Flow, Export, Model };
 	enum class TaskState { Queued, Running, Done, Failed, Cancelled };
 
 	// Lanes: what the person just clicked runs before anything in the background. Interactive is a click that waits for
@@ -28,7 +28,7 @@ namespace redsquirrel
 	// taken like an Interactive one, so nothing starves.
 	enum class TaskLane { Interactive, Normal, Background };
 	const char* TaskLaneName(TaskLane lane);     // "interactive", "normal", "background"
-	TaskLane DefaultLane(TaskKind kind);         // Index: Background; Checks: Background; Git, Ado: Normal; others Normal
+	TaskLane DefaultLane(TaskKind kind);         // Index: Background; Checks: Background; Model: Background; Git, Ado: Normal; others Normal
 
 	// How a job is submitted. key: jobs with the same non-empty key are one job while the first is still queued (a second
 	// Submit returns the queued one's id and its job is dropped), e.g. "git.status:<repo>". stallSeconds: a running job that
@@ -40,7 +40,7 @@ namespace redsquirrel
 		double stallSeconds = 0.0;
 	};
 
-	const char* TaskKindName(TaskKind kind);     // "index", "ado", "git", "checks", "atlas", "flow", "export"
+	const char* TaskKindName(TaskKind kind);     // "index", "ado", "git", "checks", "atlas", "flow", "export", "model"
 	const char* TaskStateName(TaskState state);  // "queued", "running", "done", "failed", "cancelled"
 	bool IsFinished(TaskState state);
 

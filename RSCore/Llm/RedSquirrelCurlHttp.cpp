@@ -59,8 +59,13 @@ namespace redsquirrel
 					headers = curl_slist_append(headers, (name + ": " + value).c_str());
 				curl_easy_setopt(transfer.curl, CURLOPT_URL, request.url.c_str());
 				curl_easy_setopt(transfer.curl, CURLOPT_HTTPHEADER, headers);
-				curl_easy_setopt(transfer.curl, CURLOPT_POSTFIELDS, request.body.data());
-				curl_easy_setopt(transfer.curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(request.body.size()));
+				if (request.method == "GET")
+					curl_easy_setopt(transfer.curl, CURLOPT_HTTPGET, 1L);
+				else
+				{
+					curl_easy_setopt(transfer.curl, CURLOPT_POSTFIELDS, request.body.data());
+					curl_easy_setopt(transfer.curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(request.body.size()));
+				}
 				curl_easy_setopt(transfer.curl, CURLOPT_TIMEOUT, static_cast<long>(request.timeoutSeconds));
 				curl_easy_setopt(transfer.curl, CURLOPT_CONNECTTIMEOUT, 30L);
 				curl_easy_setopt(transfer.curl, CURLOPT_NOSIGNAL, 1L);   // safe on worker threads

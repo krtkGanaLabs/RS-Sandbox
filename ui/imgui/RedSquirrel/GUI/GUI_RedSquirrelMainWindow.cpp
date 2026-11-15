@@ -1498,6 +1498,7 @@ namespace redsquirrel
 		case TaskKind::Checks: ShowPlace(6); break;
 		case TaskKind::Flow: ShowPlace(5); break;
 		case TaskKind::Export: ShowPlace(2); break;
+		case TaskKind::Model: settings.OpenAt(2); break;
 		}
 	}
 

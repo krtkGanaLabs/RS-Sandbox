@@ -103,6 +103,7 @@ namespace redsquirrel
 	{
 		std::scoped_lock lock(mutex);
 		process.Stop();
+		stopRequested = false;
 		status = Status::Starting;
 		if (error = LocalModelProblem(settings); !error.empty())
 		{
@@ -126,6 +127,13 @@ namespace redsquirrel
 		std::string last;
 		while (std::chrono::steady_clock::now() < deadline)
 		{
+			if (stopRequested)
+			{
+				error = "Stopped while the model was loading";
+				process.Stop();
+				status = Status::Stopped;
+				return false;
+			}
 			const std::optional<std::string> line = process.ReadLine(std::chrono::seconds(1));
 			if (!line)
 			{
@@ -149,10 +157,21 @@ namespace redsquirrel
 
 	void LocalModelServer::Stop()
 	{
+		stopRequested = true;   // before the lock: a Start that holds it looks at this once a second
 		std::scoped_lock lock(mutex);
 		process.Stop();
 		if (status != Status::Failed)
 			status = Status::Stopped;
+	}
+
+	bool LocalModelServer::Alive() const
+	{
+		return process.Running();
+	}
+
+	void LocalModelServer::Crash()
+	{
+		process.Stop();
 	}
 
 	std::string LocalModelServer::Address() const

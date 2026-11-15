@@ -16,6 +16,7 @@ namespace redsquirrel
 		std::vector<std::pair<std::string, std::string>> headers;
 		std::string body;
 		int timeoutSeconds = 120;
+		std::string method = "POST";   // "GET" for a health check; a GET carries no body (last, so brace-initialised requests keep working)
 	};
 
 	struct HttpResponse
@@ -28,7 +29,7 @@ namespace redsquirrel
 	// Receives the response body in pieces while it arrives; false stops reading.
 	using ChunkHandler = std::function<bool(std::string_view chunk)>;
 
-	// One POST. WinHTTP on Windows, libcurl on Linux and macOS (system proxy and certificates included);
+	// One POST (or GET, see HttpRequest::method). WinHTTP on Windows, libcurl on Linux and macOS (system proxy and certificates included);
 	// tests use recorded replies.
 	class HttpTransport
 	{

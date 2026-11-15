@@ -25,6 +25,7 @@ namespace redsquirrel
 		case TaskKind::Atlas: return "atlas";
 		case TaskKind::Flow: return "flow";
 		case TaskKind::Export: return "export";
+		case TaskKind::Model: return "model";
 		}
 		return "checks";
 	}
@@ -46,6 +47,7 @@ namespace redsquirrel
 		{
 		case TaskKind::Index:
 		case TaskKind::Checks:
+		case TaskKind::Model:
 			return TaskLane::Background;
 		default:
 			return TaskLane::Normal;
