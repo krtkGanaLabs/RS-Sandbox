@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <sstream>
 
 #include "RedSquirrelProcess.h"
@@ -53,12 +54,15 @@ namespace redsquirrel
 			return fields;
 		}
 
-		// "[ahead 3, behind 1]" -> 3 and 1.
+		// "[ahead 3, behind 1]" -> 3 and 1. A number too big for an int is cut at the biggest one (atoi would be undefined there).
 		void Track(const std::string& text, int& ahead, int& behind)
 		{
 			const auto number = [&](const char* word) {
 				const std::size_t at = text.find(word);
-				return (at == std::string::npos ? 0 : std::atoi(text.c_str() + at + std::char_traits<char>::length(word)));
+				if (at == std::string::npos)
+					return 0;
+				const long value = std::strtol(text.c_str() + at + std::char_traits<char>::length(word), nullptr, 10);
+				return static_cast<int>((std::clamp)(value, 0L, static_cast<long>((std::numeric_limits<int>::max)())));
 			};
 			ahead = number("ahead ");
 			behind = number("behind ");
