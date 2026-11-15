@@ -46,6 +46,7 @@ int main(int argc, char** argv)
 	std::filesystem::path tourFolder;
 	std::filesystem::path scriptFile;
 	std::filesystem::path shotsFolder = "ui-shots";
+	std::filesystem::path repositoryFolder;   // --repo: open this repository at start (the Nightly check gives each click script its fixture)
 	for (int index = 1; index < argc; ++index)
 	{
 		const std::string argument = argv[index];
@@ -56,6 +57,8 @@ int main(int argc, char** argv)
 			scriptFile = argv[++index];
 		else if (argument == "--shots" && index + 1 < argc)
 			shotsFolder = argv[++index];
+		else if (argument == "--repo" && index + 1 < argc)
+			repositoryFolder = argv[++index];
 	}
 	redsquirrel::RedSquirrelUiScript script;
 	if (!scriptFile.empty())
@@ -108,6 +111,8 @@ int main(int argc, char** argv)
 	redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
 	app.SetCanCapture(true);   // this window draws its own frames, so it can read them back
 	app.Start();
+	if (!repositoryFolder.empty())
+		bridge.OpenRepository(redsquirrel::ToUtf8(repositoryFolder), "");
 	app.SetCodeFont(fonts.mono);
 	if (!scriptFile.empty())
 	{
