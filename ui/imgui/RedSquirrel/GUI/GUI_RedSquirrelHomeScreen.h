@@ -73,6 +73,14 @@ namespace redsquirrel
 		bool running = false;                   // a newer run is on
 	};
 
+	// A Guide me route left half way in this repository.
+	struct HomeGuideRoute
+	{
+		std::string id;
+		std::string title;
+		std::string progress;   // "3 of 5"
+	};
+
 	struct HomeData
 	{
 		std::vector<HomeRepository> repositories;
@@ -83,6 +91,7 @@ namespace redsquirrel
 		int reviews = 0;
 		HomeChecks checks;
 		HomeNightly nightly;
+		std::vector<HomeGuideRoute> guide;   // routes to resume
 		std::vector<FlowCardInfo> recentFlows;
 		std::vector<FlowCardInfo> suggestedFlows;
 		// The repository's overview page from the Atlas, valid for this frame; null while it is read (cards show skeletons).
@@ -131,6 +140,7 @@ namespace redsquirrel
 
 	private:
 		void DrawHeader(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width);
+		void DrawGuide(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);
 		void DrawStatTiles(const RedSquirrelTheme& theme, const HomeData& data, float width);
 		void DrawLanguageMix(const RedSquirrelTheme& theme, const HomeData& data, float width);
 		void DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions);

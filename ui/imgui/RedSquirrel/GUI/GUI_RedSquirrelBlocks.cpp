@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelGuideMe.h"
 #include "GUI_RedSquirrelIcons.h"
 
 #include "imgui_internal.h"
@@ -305,6 +306,7 @@ namespace redsquirrel
 			ImGui::BeginDisabled(!enabled);
 			const bool clicked = ImGui::InvisibleButton(label, size);
 			ImGui::EndDisabled();
+			GuideMarkItem(label);   // the target of an open Guide me step gets a soft outline
 			const bool hovered = enabled && ImGui::IsItemHovered();
 			if (hovered)
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);

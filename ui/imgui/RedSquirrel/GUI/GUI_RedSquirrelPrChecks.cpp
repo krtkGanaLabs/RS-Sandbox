@@ -17,6 +17,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelGuideMe.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelBaseline.h"
 #include "RedSquirrelPrContext.h"
@@ -486,6 +487,7 @@ namespace redsquirrel
 				state.checkInfo = std::move(result->checkInfo);
 				state.baselineKnown = result->baselineKnown;
 				state.baselineSummary = std::move(result->baselineSummary);
+				GuideEventBus::Instance().Emit("pr.checks.ran", { { "branch", resultFor }, { "findings", std::to_string(state.found.size()) } });   // Guide me ticks its step
 				result.reset();
 			}
 			for (auto& [name, outcome] : hygieneResults)

@@ -16,6 +16,7 @@
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "GUI_RedSquirrelCodeOverlays.h"
 #include "GUI_RedSquirrelDiffViewer.h"
+#include "GUI_RedSquirrelGuideMe.h"
 #include "GUI_RedSquirrelHomeScreen.h"
 #include "GUI_RedSquirrelHtmlCards.h"
 #include "GUI_RedSquirrelMemoryPanel.h"
@@ -129,6 +130,7 @@ namespace redsquirrel
 		GUI_RedSquirrelStartSetup startSetup;
 		GUI_RedSquirrelMemoryPanel memoryPanel;
 		GUI_RedSquirrelHomeScreen homeScreen;
+		GUI_RedSquirrelGuideMe guideMe;   // routes through the app: the picker, the side panel, the summary (docs/plans/guideme.md)
 		bool showHome = true;
 		bool homeActive = false;
 		bool flowsInCentre = false;   // connected: Flows shows in the chat's place   // Home covers the window; any place, file or chat opened leaves it

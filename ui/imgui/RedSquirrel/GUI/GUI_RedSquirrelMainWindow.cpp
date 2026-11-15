@@ -377,6 +377,7 @@ namespace redsquirrel
 		reviewPanel.SetUiCall(uiCall);
 		testsPlace.SetUiCall(uiCall);
 		gitPlace.SetUiCall(uiCall);
+		guideMe.SetUiCall(uiCall);
 		testsPlace.Editor().SetUiCall(uiCall);
 		atlas.SetUiCall(uiCall);
 		settings.SetUiCall(uiCall);
@@ -1163,6 +1164,8 @@ namespace redsquirrel
 				}
 			}
 			data.nightly = nightly.HomeCard();
+			for (const GUI_RedSquirrelGuideMe::Resumable& left : guideMe.Resumables())
+				data.guide.push_back({ left.id, left.title, left.progress });
 			data.recentFlows = flowEditor.PresetLibrary().RecentCards(3);
 			data.suggestedFlows = flowEditor.PresetLibrary().SuggestedCards(3);
 			HomeActions actions;
@@ -1340,6 +1343,8 @@ namespace redsquirrel
 		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(), ImGuiDockNodeFlags_AutoHideTabBar);
 		ImGui::PopStyleColor(2);
 #endif
+		guideMe.SetRepository(navigator.RepositoryId());
+		guideMe.Frame(theme->Current());   // the app events of the last frame tick the open route; the target control is outlined while it draws
 		DrawWindows();
 		windowsDrawn = true;
 		{
@@ -1348,6 +1353,7 @@ namespace redsquirrel
 		}
 		nightly.Frame();   // a finished run, the timer
 		nightly.DrawReport(theme->Current());
+		guideMe.Draw(theme->Current());
 		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
 		{

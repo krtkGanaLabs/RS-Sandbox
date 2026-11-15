@@ -138,6 +138,7 @@ namespace redsquirrel
 		};
 		void DrawPanel(const RedSquirrelTheme& theme, bool* open);
 		void CheckFresh(const std::string& branch);
+		void ReviewDone(const std::string& branch);
 		// The PR place's three pages: Home (what waits for you, the branches), My PRs (a packet about your own
 		// change, with prompts to copy into Copilot or Claude) and Reviews (the review session: lanes and Merge).
 		// GUI_RedSquirrelPrPages.cpp.

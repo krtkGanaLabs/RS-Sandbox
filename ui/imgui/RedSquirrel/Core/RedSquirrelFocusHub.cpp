@@ -13,6 +13,7 @@
 
 #include "RSCore.h"
 #include "RedSquirrelAdoStore.h"
+#include "RedSquirrelGuideMe.h"
 #include "RedSquirrelRepositoryStore.h"
 
 namespace redsquirrel
@@ -130,9 +131,11 @@ namespace redsquirrel
 		{
 			if (state == nullptr)
 				return;
-			state->SelectBranch(branch);
+			const bool picked = state->SelectBranch(branch);
 			std::scoped_lock lock(mutex);
 			published = state->Current();
+			if (picked)
+				GuideEventBus::Instance().Emit("branch.focused", { { "branch", published.branch } });   // Guide me ticks its step
 		});
 	}
 
@@ -142,9 +145,11 @@ namespace redsquirrel
 		{
 			if (state == nullptr)
 				return;
-			state->SelectPullRequest(pullRequest, sourceBranch, targetBranch);
+			const bool picked = state->SelectPullRequest(pullRequest, sourceBranch, targetBranch);
 			std::scoped_lock lock(mutex);
 			published = state->Current();
+			if (picked)
+				GuideEventBus::Instance().Emit("branch.focused", { { "branch", published.branch } });
 		});
 	}
 
@@ -188,9 +193,11 @@ namespace redsquirrel
 				const ado::MergeView* view = snapshot->FindPullRequest(id);
 				if (view == nullptr)
 					return;
-				state->SelectPullRequest(id, view->pullRequest.sourceBranch, view->pullRequest.targetBranch);
+				const bool picked = state->SelectPullRequest(id, view->pullRequest.sourceBranch, view->pullRequest.targetBranch);
 				std::scoped_lock lock(mutex);
 				published = state->Current();
+				if (picked)
+					GuideEventBus::Instance().Emit("branch.focused", { { "branch", published.branch } });
 			});
 		}
 		// "chat:<id>": nothing to do until chats remember their focus.

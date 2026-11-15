@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelGitPlace.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelCitation.h"
+#include "GUI_RedSquirrelGuideMe.h"
 #include "GUI_RedSquirrelIcons.h"
 
 #include <algorithm>
@@ -97,6 +98,13 @@ namespace redsquirrel
 	const std::vector<std::string>& GUI_RedSquirrelGitPlace::PageNames()
 	{
 		static const std::vector<std::string> names = { "overview", "update", "commits", "history", "branches" };
+		return names;
+	}
+
+	const std::vector<std::string>& GUI_RedSquirrelGitPlace::PageChoices()
+	{
+		// "changes" is the PR & commit page under the name Guide me and the people using it call it.
+		static const std::vector<std::string> names = { "overview", "update", "commits", "history", "branches", "changes" };
 		return names;
 	}
 
@@ -610,6 +618,7 @@ namespace redsquirrel
 				ImGui::SameLine();
 				if (ImGui::Selectable(row.name.c_str(), focused))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
+				GuideMarkItem(kGuideBranchRowLabel);
 				if (row.current)
 				{
 					ImGui::SameLine();
@@ -949,6 +958,7 @@ namespace redsquirrel
 				ImGui::SameLine();
 				if (ImGui::Selectable(row.name.c_str(), focused, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
+				GuideMarkItem(kGuideBranchRowLabel);
 				if (row.current)
 				{
 					ImGui::SameLine();
@@ -1041,6 +1051,15 @@ namespace redsquirrel
 				LoadHistory();
 		}
 
+		{
+			// Guide me: opening the place, or moving to another page of it, is the event "git.page.opened" (the PR & commit page is "changes").
+			static const char* const eventPages[] = { "overview", "update", "changes", "history", "branches" };
+			const int frame = ImGui::GetFrameCount();
+			if (page != announcedPage || frame > lastDrawFrame + 1)
+				GuideEventBus::Instance().Emit("git.page.opened", { { "page", eventPages[(std::clamp)(page, 0, 4)] } });
+			announcedPage = page;
+			lastDrawFrame = frame;
+		}
 		// Over the whole work area right of the rail, like Tests: a page of its own, not a tab in a dock node.
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(viewport->WorkPos, ImGuiCond_Always);

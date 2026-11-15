@@ -540,14 +540,42 @@ namespace redsquirrel
 		const float framePad = ImGui::GetStyle().FramePadding.x * 2.0f;
 		const float openWidth = ImGui::CalcTextSize(ICON_FA_DIAGRAM_PROJECT "  Open Atlas").x + framePad;
 		const float searchWidth = ImGui::CalcTextSize(ICON_FA_MAGNIFYING_GLASS "  Search").x + framePad;
+		const float guideWidth = ImGui::CalcTextSize(ICON_FA_ROUTE "  Guide me").x + framePad;
 		const float spacing = ImGui::GetStyle().ItemSpacing.x;
-		ImGui::SetCursorScreenPos(ImVec2(origin.x + (std::max)(badge, width - openWidth - searchWidth - spacing), origin.y + (badge - ImGui::GetFrameHeight()) * 0.5f));
+		ImGui::SetCursorScreenPos(ImVec2(origin.x + (std::max)(badge, width - openWidth - searchWidth - guideWidth - spacing * 2.0f), origin.y + (badge - ImGui::GetFrameHeight()) * 0.5f));
+		if (SecondaryButton(theme, ICON_FA_ROUTE "  Guide me##homeGuide") && actions.run)
+			actions.run("guideme.open", nlohmann::json::object());
+		ImGui::SameLine();
 		if (SecondaryButton(theme, ICON_FA_MAGNIFYING_GLASS "  Search##homeSearch"))
 			focusFind = true;
 		ImGui::SameLine();
 		if (PrimaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open Atlas##homeOpenAtlas") && actions.openAtlas)
 			actions.openAtlas();
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, bottom + theme.metrics.Space(3)));
+	}
+
+	// Routes left half way: the title, how far, and Resume. Only drawn when there is one.
+	void GUI_RedSquirrelHomeScreen::DrawGuide(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
+	{
+		if (data.guide.empty())
+			return;
+		if (BeginSectionCard(theme, "##homeGuideCard", "Guide me", {}, ICON_FA_ROUTE))
+		{
+			for (const HomeGuideRoute& route : data.guide)
+			{
+				ImGui::PushID(route.id.c_str());
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted(route.title.c_str());
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", route.progress.c_str());
+				ImGui::SameLine();
+				if (SecondaryButton(theme, "Resume##homeGuideResume") && actions.run)
+					actions.run("guideme.start", nlohmann::json{ { "route", route.id } });
+				ImGui::PopID();
+			}
+		}
+		EndSectionCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
 	}
 
 	// Four tiles: Files, Symbols, Tests (from the overview) and Your work (the open branch's own commits).
@@ -1017,6 +1045,7 @@ namespace redsquirrel
 		// The head: the repository, then the stat tiles and the two cards of the start page.
 		DrawHeader(theme, data, actions, width);
 		DrawNightly(theme, data, actions);
+		DrawGuide(theme, data, actions);
 		DrawStatTiles(theme, data, width);
 		BeginCardColumns(theme, "##homeOverview");
 		NextCardCell();

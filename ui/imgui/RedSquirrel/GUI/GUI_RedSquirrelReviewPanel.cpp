@@ -18,6 +18,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelGuideMe.h"
 #include "RedSquirrelCapabilities.h"
 #ifdef REDSQUIRREL_DEMO_DATA
 #include "RedSquirrelAdoDemo.h"
@@ -354,6 +355,14 @@ namespace redsquirrel
 			error.clear();
 			bridge.BuildReviewData(repoId, "", branch);
 		}
+		else if (reviews.count(branch) != 0)
+			ReviewDone(branch);   // already built: showing it is the review
+	}
+
+	// Guide me: the review of a branch is on screen. findings: what the PR checks found on it, 0 when they did not run.
+	void GUI_RedSquirrelReviewPanel::ReviewDone(const std::string& branch)
+	{
+		GuideEventBus::Instance().Emit("review.done", { { "branch", branch }, { "findings", std::to_string(prChecks.SummaryFor(branch).found) } });
 	}
 
 	// Rebuilds a built review when the branch or its base moved since (a commit, a fetch, a pull), in the background.
@@ -396,6 +405,7 @@ namespace redsquirrel
 		}
 		if (event.type != EventType::ReviewData || event.ctxRepo != repoId)
 			return;
+		const bool askedByPerson = (building == event.ctxStr);   // a review the person asked for, not a freshness check
 		if (building == event.ctxStr)
 			building.clear();
 		if (checking == event.ctxStr)
@@ -409,6 +419,8 @@ namespace redsquirrel
 		if (event.payload.value("unchanged", false))
 			return;   // the branch and its base are where the built review started from
 		reviews[event.ctxStr] = { event.payload, Now() };
+		if (askedByPerson)
+			ReviewDone(event.ctxStr);
 		WorkState::Instance().Touch({ "review:" + event.ctxStr, "review", event.ctxStr, "branch review", 0 });
 		parsed.erase(event.ctxStr);
 	}

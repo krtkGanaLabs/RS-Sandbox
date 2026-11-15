@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelWidgets.h"
 
+#include "GUI_RedSquirrelGuideMe.h"
 #include "imgui_internal.h"
 
 #include <algorithm>
@@ -496,6 +497,7 @@ namespace redsquirrel
 				*selected = index;
 				changed = true;
 			}
+			GuideMarkItem(labels[index]);   // an open Guide me step may point at this tab
 			const bool hovered = ImGui::IsItemHovered();
 			ImGui::PopID();
 			const bool on = *selected == index;

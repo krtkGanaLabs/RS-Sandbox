@@ -74,6 +74,7 @@ namespace redsquirrel
 
 		// ui actions.
 		static const std::vector<std::string>& PageNames();   // overview, update, commits, history, branches
+		static const std::vector<std::string>& PageChoices();   // the same and "changes" (an alias of commits) for git.page
 		int Page() const { return page; }
 		void SetPage(int which) { page = which; }
 		GUI_RedSquirrelBranchReplay& Replay() { return replay; }
@@ -168,6 +169,8 @@ namespace redsquirrel
 		std::filesystem::path focusOpenedFor;   // the repository the focus hub was last asked to open
 		std::string branch;
 		int page = 0;
+		int announcedPage = -1;   // the page Guide me was told about, and the last frame this place drew
+		int lastDrawFrame = -10;
 		bool focusNext = false;
 		char historyText[128] = {};
 		std::string wantedCommit;    // the commit picked (full hash), kept across list reloads; its detail is loaded whenever it differs from the one on show

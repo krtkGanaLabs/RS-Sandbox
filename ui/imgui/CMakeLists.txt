@@ -185,6 +185,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelBlocks.cpp
     RedSquirrel/GUI/GUI_RedSquirrelBranchReplay.cpp
     RedSquirrel/GUI/GUI_RedSquirrelGitPlace.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelGuideMe.cpp
     RedSquirrel/GUI/GUI_RedSquirrelCodeOverlays.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMainWindowActions.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestEditor.cpp
@@ -281,6 +282,9 @@ target_compile_definitions(RedSquirrelApp PRIVATE IMGUI_ENABLE_TEST_ENGINE)
 # A post-build step of the app itself: a separate target that names the app's folder would depend on the app and form a cycle.
 add_custom_command(TARGET RedSquirrelApp POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../../RSCore/Flow/Presets" "$<TARGET_FILE_DIR:RedSquirrelApp>/presets")
+# The Guide me routes next to the app (<program folder>/data/guideme), the same way; the loader falls back to the source tree.
+add_custom_command(TARGET RedSquirrelApp POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../../data/guideme" "$<TARGET_FILE_DIR:RedSquirrelApp>/data/guideme")
 add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
 foreach(target RedSquirrelApp RedSquirrelHostStub)
     target_include_directories(${target} PRIVATE "${IMGUI_BACKENDS_DIR}")
@@ -311,6 +315,7 @@ else()
 endif()
 
 install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../data/guideme" DESTINATION data)
 
 # --- unit tests (GoogleTest) ------------------------------------------------
 # Offline by design: point GTEST_ROOT at a local googletest source folder, e.g.

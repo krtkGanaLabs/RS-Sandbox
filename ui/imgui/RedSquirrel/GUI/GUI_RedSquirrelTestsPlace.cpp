@@ -14,6 +14,7 @@
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelIcons.h"
 #include "RSCore.h"
+#include "RedSquirrelGuideMe.h"
 #include "RedSquirrelAnalysisSetup.h"
 #include "RedSquirrelAgentContext.h"
 #include "GUI_RedSquirrelCitation.h"
@@ -1085,6 +1086,7 @@ namespace redsquirrel
 			}
 			runPhase = 2;
 			running = false;
+			GuideEventBus::Instance().Emit("tests.static.ran", { { "findings", std::to_string(run->findings.size()) } });   // Guide me ticks its step
 		};
 
 		task = StartStaticChecksTask(TaskHub::Instance(), "Static checks · " + label, base,

@@ -1,5 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "GUI_RedSquirrelGuideMe.h"
+#include "RedSquirrelFocusHub.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -225,6 +227,7 @@ namespace redsquirrel
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
+		state.update(guideMe.StateJson());      // guideme_open, guideme_route, guideme_step, guideme_progress, guideme_step_state.<id>, guideme_problems
 		return state;
 	}
 
@@ -480,23 +483,68 @@ namespace redsquirrel
 				}
 				return done("Back");
 			} });
-		hub.Register({ "pr.review_branch", "Review a branch", "Build (or show) the review of a branch in Reviews.", { argument("branch", "text", true) }, UiActionClass::Navigate, {},
-			[this, done](const Json& arguments)
+		hub.Register({ "pr.review_branch", "Review a branch", "Build (or show) the review of a branch in Reviews. Without a branch: the focused one.", { argument("branch", "text", false) },
+			UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
 			{
+				std::string target = Text(arguments, "branch");
+				if (target.empty())
+					if (const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot(); focus.kind != FocusKind::Repo)
+						target = focus.branch;
+				if (target.empty())
+					return no("pr.review_branch needs a branch: name one or focus a branch first");
 				ShowPlace(1);
 				reviewPanel.SetPrView(2);
-				reviewPanel.Review(Text(arguments, "branch"));
-				return done("Reviewing " + Text(arguments, "branch"));
+				reviewPanel.Review(target);
+				return done("Reviewing " + target);
 			} });
+		// Guide me (docs/plans/guideme.md): routes through the app. It only shows and highlights; a step ticks from the app event of the
+		// real action, never from a click here. There is deliberately no action that ticks a step. Skip decides for a person.
+		const auto routeOf = [](const Json& arguments) { return Text(arguments, "route"); };
+		hub.Register({ "guideme.open", "Open Guide me", "Open the Guide me page: the routes to pick from, and the one left half way.", {}, UiActionClass::Navigate, {},
+			[this, done](const Json&) { guideMe.SetOpen(true); return done("Guide me is open"); } });
+		hub.Register({ "guideme.reload", "Reload the routes", "Read the Guide me routes again from a folder (empty: the shipped routes). A file that fails its schema is listed under Problems.",
+			{ argument("folder", "text", false) }, UiActionClass::Navigate, {},
+			[this, done](const Json& arguments)
+			{
+				guideMe.Reload(Text(arguments, "folder"));
+				return done("Guide me has " + std::to_string(guideMe.Model().Routes().size()) + " routes, " + std::to_string(guideMe.Model().ProblemFiles()) + " files with problems");
+			} });
+		hub.Register({ "guideme.demo_world", "Guide me demo world", "Start Guide me clean for this repository: the shipped routes and none of the progress made before.", {},
+			UiActionClass::Change, {},
+			[this, done](const Json&) { guideMe.DemoWorld(); return done("Guide me starts clean"); } });
+		hub.Register({ "guideme.start", "Start or resume a route", "Open a route's panel; progress made before in this repository is kept.", { argument("route", "text", true) },
+			UiActionClass::Navigate, {},
+			[this, done, no, routeOf](const Json& arguments)
+			{
+				return (guideMe.Start(routeOf(arguments)) ? done("Guide me shows " + routeOf(arguments)) : no("There is no route " + routeOf(arguments) + " here, or no repository is open"));
+			} });
+		hub.Register({ "guideme.restart", "Start a route again", "Forget the progress on a route in this repository and begin at step 1.", { argument("route", "text", true) },
+			UiActionClass::Change, {},
+			[this, done, routeOf](const Json& arguments) { guideMe.Restart(routeOf(arguments)); return done("Guide me starts " + routeOf(arguments) + " again"); } });
+		hub.Register({ "guideme.skip", "Skip the step", "Skip the open step of the route (not a required one); it shows as skipped, not done.", {}, UiActionClass::Approve,
+			[this] { return guideMe.Model().Active() && !guideMe.Model().Finished(); },
+			[this, done, no](const Json&)
+			{
+				std::string why;
+				return (guideMe.Skip(&why) ? done("Step skipped") : no(why));
+			} });
+		hub.Register({ "guideme.leave", "Leave the route", "Close the route's panel and keep the progress; Resume picks it up.", {}, UiActionClass::Navigate,
+			[this] { return guideMe.Model().Active(); },
+			[this, done](const Json&) { guideMe.Leave(); return done("Left the route"); } });
+		hub.Register({ "guideme.close", "Close the summary", "Close the summary card of a finished route.", {}, UiActionClass::Navigate,
+			[this] { return guideMe.Model().Active(); },
+			[this, done](const Json&) { guideMe.Close(); return done("Guide me is closed"); } });
 		// The Git place. Reading may run freely; deleting a backup branch and every Update branch step that writes are approvals,
 		// so only a person (or a script acting as one) runs them and an AI caller is refused. Nothing pushes.
-		hub.Register({ "git.page", "Git page", "Show a page of the Git place: overview, update (Update branch), commits (PR & commit), history or branches.",
-			{ argument("page", "choice", true, GUI_RedSquirrelGitPlace::PageNames()) }, UiActionClass::Navigate, {},
+		hub.Register({ "git.page", "Git page", "Show a page of the Git place: overview, update (Update branch), commits (PR & commit, also called changes), history or branches.",
+			{ argument("page", "choice", true, GUI_RedSquirrelGitPlace::PageChoices()) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				ShowPlace(7);
-				gitPlace.SetPage(IndexOf(GUI_RedSquirrelGitPlace::PageNames(), Text(arguments, "page")));
-				return done("Git shows " + Text(arguments, "page"));
+				const std::string wanted = Text(arguments, "page");
+				gitPlace.SetPage(IndexOf(GUI_RedSquirrelGitPlace::PageNames(), wanted == "changes" ? std::string("commits") : wanted));
+				return done("Git shows " + wanted);
 			} });
 		const auto gitShown = [this] { return (CurrentPlace() == "git"); };
 		hub.Register({ "git.refresh", "Read git again", "Read the branch, upstream, base, files, history and branches again.", {}, UiActionClass::Navigate, gitShown,
