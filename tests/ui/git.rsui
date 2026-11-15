@@ -36,7 +36,7 @@ click "docs: describe the home speed"
 expect text "+Moves the axis and homes it at its own speed."
 screenshot "02-history"
 # Golden picture of the history: the fixture's commits. The mask leaves out the commit list's dates and hashes on the right.
-expect screenshot "git-history" tolerance=1 mask=1100,120,480,600
+expect screenshot "git-history" tolerance=1
 do "git.history.filter" text=revert
 expect text "chore(debug): add a trace line"
 expect state history=1

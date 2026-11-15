@@ -4,6 +4,8 @@
 # a squashed pull request that holds the branch's fourth commit, and a README change that conflicts with the fifth.
 # The branch also has a commit and its revert, and an old local backup branch. Usage: replay_repo.sh <folder>   (the folder is made new)
 set -e
+# Fixed commit dates: the hashes and dates are the same on every run, so golden screenshots of history stay stable.
+export GIT_AUTHOR_DATE="2026-11-01T10:00:00+0100" GIT_COMMITTER_DATE="2026-11-01T10:00:00+0100"
 folder="$1"
 [ -n "$folder" ] || { echo "usage: replay_repo.sh <folder>" >&2; exit 2; }
 rm -rf "$folder"
