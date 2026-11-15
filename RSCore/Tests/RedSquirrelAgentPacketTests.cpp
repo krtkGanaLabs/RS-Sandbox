@@ -387,3 +387,34 @@ TEST(AgentExecutor, LocalJobWaitsForAPersonAndStopEndsItOnce)
 	std::lock_guard<std::mutex> guard(eventLock);
 	EXPECT_EQ(Terminals(events), 1);
 }
+
+TEST(AgentPacket, ClipboardTextKeepsTheWholeBodyAndTheIdLineLast)
+{
+	// A Large copy: a long body with the code section, wrapped by a header and a footer, the page request before the id line.
+	std::string body = "# Context for log_softmax\n\n## Contents\n\n- Code (src/ops.cpp:10)\n\n";
+	for (int line = 0; line < 5000; ++line)
+		body += "code line " + std::to_string(line) + " \xE2\x89\x88 \n";
+	const AgentPacket packet = Fixture(body);
+	const std::string markdown = RenderAgentPacketMarkdown(packet);
+	const auto wrap = [](const std::string& text) { return "HEADER\n\n" + text + "\n\nFOOTER"; };
+	const std::string text = AgentClipboardText(markdown, "## What to send back\n\nA page.", wrap);
+	EXPECT_NE(text.find("Code (src/ops.cpp:10)"), std::string::npos);
+	EXPECT_NE(text.find("code line 4999"), std::string::npos);
+	EXPECT_EQ(text.rfind("HEADER", 0), 0u);
+	std::string split;
+	std::string id;
+	ASSERT_TRUE(SplitContentIdLine(text, split, id));
+	EXPECT_EQ(id, packet.contentId);   // the id line is still last and still the packet's
+	EXPECT_NE(split.find("FOOTER"), std::string::npos);
+	EXPECT_EQ(AgentClipboardText(markdown, "", nullptr), markdown);   // no wrapper, no request: the text as it is
+}
+
+TEST(AgentPacket, ClipboardTextIsValidUtf8SoItReadsBackEqual)
+{
+	// A cut inside a character and a Latin-1 byte (both seen in code sections) must not stay in the text.
+	const std::string broken = std::string("ok \xE2\x89\x88 ") + "\xE2\x89" + " cut, latin \xB5 end";
+	const std::string clean = ToValidUtf8(broken);
+	EXPECT_EQ(clean, std::string("ok \xE2\x89\x88 ") + "\xEF\xBF\xBD\xEF\xBF\xBD" + " cut, latin \xEF\xBF\xBD end");
+	EXPECT_EQ(ToValidUtf8(clean), clean);   // valid text is left alone
+	EXPECT_EQ(ToValidUtf8("plain \xF0\x9F\x99\x82"), "plain \xF0\x9F\x99\x82");
+}

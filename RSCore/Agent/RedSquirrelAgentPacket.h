@@ -5,6 +5,7 @@
 // AgentContext), so the clipboard text and the sent packet carry the same content id. Pure data and text: no files, no
 // network. Plan: docs/plans/agentpacket.md.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -109,6 +110,13 @@ namespace redsquirrel
 	std::string RenderAgentPacketMarkdown(const AgentPacket& packet);
 	// Splits a clipboard text made by RenderAgentPacketMarkdown into the body and the id; false when it has no id line.
 	bool SplitContentIdLine(const std::string& text, std::string& body, std::string& contentId);
+
+	// The text Copy to agent puts on the clipboard: the prompt contexts' headers and footers (wrap) around the context body, the page
+	// request (when given) at the end of the body, and the "Content id:" line still last, untouched. Every byte is valid UTF-8, so what
+	// the clipboard holds reads back equal. Pure.
+	std::string AgentClipboardText(const std::string& markdown, const std::string& pageRequest, const std::function<std::string(const std::string&)>& wrap);
+	// The text with every byte that is not valid UTF-8 (a cut inside a character, a Latin-1 comment in a source file) replaced by U+FFFD.
+	std::string ToValidUtf8(const std::string& text);
 
 	nlohmann::json AgentPacketToJson(const AgentPacket& packet);
 	// A reader refuses a higher version with a clear message, ignores unknown fields of its own version and refuses a content_id

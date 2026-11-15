@@ -19,6 +19,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentContext.h"
+#include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelTaskHub.h"
@@ -130,8 +131,11 @@ namespace redsquirrel
 			return frames;
 		}
 
-		void SetClipboard(const std::string& text)
+		void SetClipboard(const std::string& raw)
 		{
+			// Valid UTF-8 only: Windows turns a stray byte into U+FFFD, the read-back then never equals the text, and the copy would be
+			// "retried" (the whole clipboard rewritten every frame) for ten seconds or more.
+			const std::string text = ToValidUtf8(raw);
 			PendingClipboard().clear();
 			for (int attempt = 0; attempt < 8; ++attempt)
 			{
@@ -148,13 +152,7 @@ namespace redsquirrel
 		// packet, which these additions are not part of).
 		std::string ClipboardText(const std::string& markdown, const std::string& pageRequest)
 		{
-			static const std::string marker = "\n\nContent id: ";
-			const std::size_t at = markdown.rfind(marker);
-			std::string body = at == std::string::npos ? markdown : markdown.substr(0, at);
-			const std::string tail = at == std::string::npos ? std::string() : markdown.substr(at);
-			if (!pageRequest.empty())
-				body += "\n\n" + pageRequest;
-			return (WrapBrief(body) + tail);
+			return AgentClipboardText(markdown, pageRequest, [](const std::string& body) { return WrapBrief(body); });
 		}
 
 		// Starts the copy of a slot. The clipboard is written here, at once (it is cheap, and an action or a script must find the text there);
@@ -215,7 +213,9 @@ namespace redsquirrel
 		std::string& pending = PendingClipboard();
 		if (pending.empty())
 			return;
-		if (TryClipboard(pending) || --PendingFrames() <= 0)
+		// Read first: when the text is already there, nothing is written again.
+		const char* now = ImGui::GetClipboardText();
+		if ((now != nullptr && std::strcmp(now, pending.c_str()) == 0) || TryClipboard(pending) || --PendingFrames() <= 0)
 			pending.clear();
 	}
 

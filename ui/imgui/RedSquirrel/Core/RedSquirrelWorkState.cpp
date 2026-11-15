@@ -83,8 +83,12 @@ namespace redsquirrel
 	{
 		if (text.empty())
 			return;
+		// Cut at a character boundary: half a character is not UTF-8, and the file could not be written with it.
+		std::size_t keep = (std::min)(text.size(), std::size_t(4000));
+		while (keep > 0 && keep < text.size() && (static_cast<unsigned char>(text[keep]) & 0xC0) == 0x80)
+			--keep;
 		nlohmann::json kept = nlohmann::json::array();
-		kept.push_back({ { "kind", kind }, { "text", text.substr(0, 4000) }, { "when", Now() } });
+		kept.push_back({ { "kind", kind }, { "text", text.substr(0, keep) }, { "when", Now() } });
 		for (const nlohmann::json& prompt : Prompts())
 			if (prompt.value("text", "") != text && kept.size() < 20)
 				kept.push_back(prompt);

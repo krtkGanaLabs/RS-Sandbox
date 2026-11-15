@@ -174,6 +174,61 @@ namespace redsquirrel
 		return true;
 	}
 
+	std::string ToValidUtf8(const std::string& text)
+	{
+		std::string clean;
+		clean.reserve(text.size());
+		const auto isTail = [&](std::size_t at) { return (at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0) == 0x80); };
+		for (std::size_t at = 0; at < text.size();)
+		{
+			const unsigned char lead = static_cast<unsigned char>(text[at]);
+			std::size_t length = 0;
+			if (lead < 0x80)
+				length = 1;
+			else if (lead >= 0xC2 && lead <= 0xDF)
+				length = 2;
+			else if (lead >= 0xE0 && lead <= 0xEF)
+				length = 3;
+			else if (lead >= 0xF0 && lead <= 0xF4)
+				length = 4;
+			bool good = length != 0;
+			for (std::size_t part = 1; good && part < length; ++part)
+				good = isTail(at + part);
+			if (good && length == 3)
+			{
+				const unsigned char second = static_cast<unsigned char>(text[at + 1]);
+				good = !(lead == 0xE0 && second < 0xA0) && !(lead == 0xED && second > 0x9F);   // overlong, surrogates
+			}
+			if (good && length == 4)
+			{
+				const unsigned char second = static_cast<unsigned char>(text[at + 1]);
+				good = !(lead == 0xF0 && second < 0x90) && !(lead == 0xF4 && second > 0x8F);
+			}
+			if (good)
+			{
+				clean.append(text, at, length);
+				at += length;
+			}
+			else
+			{
+				clean += "\xEF\xBF\xBD";
+				++at;
+			}
+		}
+		return clean;
+	}
+
+	std::string AgentClipboardText(const std::string& markdown, const std::string& pageRequest, const std::function<std::string(const std::string&)>& wrap)
+	{
+		static const std::string marker = "\n\nContent id: ";
+		const std::size_t at = markdown.rfind(marker);
+		std::string body = at == std::string::npos ? markdown : markdown.substr(0, at);
+		const std::string tail = at == std::string::npos ? std::string() : markdown.substr(at);
+		if (!pageRequest.empty())
+			body += "\n\n" + pageRequest;
+		return ToValidUtf8((wrap ? wrap(body) : body) + tail);
+	}
+
 	bool RebuildAgentPacketFromCopy(const std::string& clipboardText, const std::string& title, const std::string& kindName, const std::string& depthName, int tokens,
 		const std::vector<std::string>& notIncluded, const AgentOrigin& origin, const std::string& notes, AgentPacket& packet, std::string& contentId)
 	{
