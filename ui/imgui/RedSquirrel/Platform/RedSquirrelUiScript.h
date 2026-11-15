@@ -173,6 +173,8 @@ namespace redsquirrel
 		int phase = 0;          // within a click or a key: mouse moved, button down, button up
 		float targetX = 0.0f;
 		float targetY = 0.0f;
+		unsigned targetId = 0;       // the item a click aims at
+		bool clickLost = false;      // the item was disabled when the button went down: the click starts again
 		bool holdingHover = false;   // after a hover the mouse stays there until the next click or hover, so a tooltip stays open
 		bool finished = false;
 		bool appReadyChecked = false;   // the implicit wait for app_ready before the first step is over

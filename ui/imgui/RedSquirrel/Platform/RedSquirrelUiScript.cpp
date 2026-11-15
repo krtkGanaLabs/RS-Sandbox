@@ -858,7 +858,34 @@ namespace redsquirrel
 				}
 				targetX = (item->rect.Min.x + item->rect.Max.x) * 0.5f;
 				targetY = (item->rect.Min.y + item->rect.Max.y) * 0.5f;
+				targetId = item->id;
+				clickLost = false;
 				phase = 1;
+				return std::nullopt;
+			}
+			if (step.verb == "click" && phase <= 3)
+			{
+				// The item can turn disabled between the look and the press (a task starts after the page opened): a person waits
+				// for it to become active, so the press is taken back to the look. From phase 2 the button is down already: the release is still due, then the click starts again.
+				bool active = false;
+				for (const SeenItem& seenItem : Seen().items)
+					if (seenItem.id == targetId && seenItem.coveredBy.empty())
+						active = active || !seenItem.disabled;
+				if (!active)
+				{
+					if (phase >= 2)
+						clickLost = true;
+					else
+					{
+						phase = 0;
+						return std::nullopt;
+					}
+				}
+			}
+			if (step.verb == "click" && phase == 4 && clickLost)
+			{
+				clickLost = false;
+				phase = 0;
 				return std::nullopt;
 			}
 			if (step.verb == "hover" && phase >= 1)
