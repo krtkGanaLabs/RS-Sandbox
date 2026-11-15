@@ -139,6 +139,29 @@ TEST_F(AgentBranchTest, RefusesAnExistingBranchNameAndReusesNothing)
 	EXPECT_EQ(Git({ "rev-parse", "agent/" + record.Name() }), tip);   // not moved (no -B)
 }
 
+TEST_F(AgentBranchTest, StartFromMakesTheAgentBranchOnTopOfThatBranchAndLeavesTheCheckoutAlone)
+{
+	Git({ "switch", "-q", "-c", "story/reviewed" });
+	std::ofstream(repo / "reviewed.txt", std::ios::binary) << "reviewed\n";
+	Git({ "add", "." });
+	Git({ "commit", "-q", "-m", "feat: reviewed work" });
+	const std::string reviewedTip = Git({ "rev-parse", "story/reviewed" });
+	Git({ "switch", "-q", "main" });
+	const std::string head = Git({ "rev-parse", "HEAD" });
+	AgentJobRecord record = NewJob();
+	record.startFrom = "story/reviewed";
+	const AgentOutcome made = AgentCreateWorktree(data, record);
+	ASSERT_TRUE(made.ok) << made.problem;
+	EXPECT_EQ(record.baseCommit, reviewedTip);
+	EXPECT_EQ(Git({ "rev-parse", record.branch }), reviewedTip);
+	EXPECT_TRUE(std::filesystem::exists(FromUtf8(record.worktree) / "reviewed.txt"));
+	EXPECT_EQ(Git({ "rev-parse", "HEAD" }), head);   // the person's checkout is where it was
+	EXPECT_EQ(Git({ "symbolic-ref", "--short", "HEAD" }), "main");
+	AgentJobRecord missing = NewJob();
+	missing.startFrom = "no/such-branch";
+	EXPECT_FALSE(AgentCreateWorktree(data, missing).ok);
+}
+
 TEST_F(AgentBranchTest, RefusesAWorktreeInsideTheRepositoryFolder)
 {
 	AgentJobRecord record = NewJob();

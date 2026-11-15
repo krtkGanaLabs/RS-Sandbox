@@ -287,7 +287,7 @@ namespace redsquirrel
 			}, BackgroundLane());
 	}
 
-	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits, const AgentPacket* packetOverride)
+	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits, const AgentPacket* packetOverride, const std::string& startFrom)
 	{
 		Store& store = Shared();
 		AgentBranchTask made;
@@ -312,6 +312,7 @@ namespace redsquirrel
 		slot->record.id = AgentNewId(packet.contentId + branch + title);
 		slot->record.packetContentId = packet.contentId;
 		slot->record.title = title;
+		slot->record.startFrom = startFrom;
 		slot->record.repoRoot = ToUtf8(repoRoot);
 		slot->record.totalSteps = commits;
 		slot->record.startedAt = Now();

@@ -47,6 +47,7 @@ namespace redsquirrel
 	{
 		int version = 1;
 		std::string id;            // 6 hex, new for every job
+		std::string startFrom;     // a branch or revision the agent branch starts from (Fix this: the reviewed branch); empty: the person's HEAD. Not saved.
 		std::string slug;          // [a-z0-9-], at most 24 characters
 		std::string packetContentId;
 		std::string title;

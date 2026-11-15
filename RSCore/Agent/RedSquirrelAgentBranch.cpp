@@ -333,9 +333,10 @@ namespace redsquirrel
 		const AgentGitRun inside = AgentGit(repo, { "rev-parse", "--is-inside-work-tree" });
 		if (!inside.ok || inside.output != "true")
 			return Fail("This folder is not a normal git working copy, so no agent branch was made.");
-		const AgentGitRun head = AgentGit(repo, { "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
+		const AgentGitRun head = AgentGit(repo, { "rev-parse", "--verify", "--quiet", (record.startFrom.empty() ? std::string("HEAD") : record.startFrom) + "^{commit}" });
 		if (!head.ok || head.output.empty())
-			return Fail("The repository has no commit that can be read (an empty repository?), so no agent branch was made.");
+			return Fail(record.startFrom.empty() ? "The repository has no commit that can be read (an empty repository?), so no agent branch was made."
+				: "The branch " + record.startFrom + " cannot be read, so no agent branch was made.");
 		if (!AgentGit(repo, { "check-ref-format", "refs/heads/" + branch }).ok)
 			return Fail("The name " + branch + " is not a valid branch name, so no agent branch was made.");
 		if (AgentGit(repo, { "show-ref", "--verify", "--quiet", "refs/heads/" + branch }).ok)
@@ -368,7 +369,7 @@ namespace redsquirrel
 		record.branch = branch;
 		record.worktree = ToUtf8(path);
 		record.baseCommit = head.output;
-		record.baseBranch = (branchName.ok && !branchName.output.empty() ? branchName.output : std::string("(detached HEAD)"));
+		record.baseBranch = (!record.startFrom.empty() ? record.startFrom : (branchName.ok && !branchName.output.empty() ? branchName.output : std::string("(detached HEAD)")));
 		record.worktreeRemoved = false;
 		record.branchDeleted = false;
 		return Succeed();

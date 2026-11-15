@@ -70,7 +70,7 @@ and Undo); hidden findings are not counted as reported in the next run's compare
 Button on a finding. It builds a Task packet (`agent-task-step`) whose `findings[]` holds only that finding and whose `task.title` is
 `Fix: <rule> in <path>:<line>`, the `origin` is the same branch. The Task job runs as in `agentbranch.md`: its own `agent/<job>-<id>` branch and worktree,
 step by step with Continue, tests run for the change, one commit per accepted step with its test, shown as a commit card. The person's branch is
-never changed; the Review job's findings are not edited. The Task job does not post anything. The one-Task-per-repo rule applies and its refusal text is
+never changed (checkout, index and HEAD stay as they are). The agent branch starts from the tip of the reviewed branch, not from the person's HEAD, so the fix sits on top of the PR being reviewed; other Task jobs still start from the person's HEAD. The Review job's findings are not edited. The Task job does not post anything. The one-Task-per-repo rule applies and its refusal text is
 shown on the card.
 
 ## Evaluation set

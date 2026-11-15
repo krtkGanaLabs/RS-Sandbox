@@ -29,7 +29,8 @@ namespace redsquirrel
 		std::filesystem::path repoRoot;
 	};
 	// packetOverride: the Task's own packet (a Fix this has its finding in it); null: the scripted packet of the title.
-	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits, const AgentPacket* packetOverride = nullptr);
+	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits, const AgentPacket* packetOverride = nullptr,
+		const std::string& startFrom = std::string());
 	// What the confirm card's buttons do for a job that the Jobs place drives, and whether the card is hidden because the job asks something else.
 	struct AgentBranchDriver
 	{

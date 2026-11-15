@@ -1053,6 +1053,7 @@ namespace redsquirrel
 			std::string name;
 			bool review = false;
 			std::shared_ptr<std::vector<AgentPlannedStep>> plan;
+			std::string startFrom;                  // Fix this: the reviewed branch, so the fix sits on top of the PR; empty: the person's HEAD
 			const AgentPacket* packet = nullptr;   // the Task's own packet (Fix this); null: the scripted one
 			std::string testsRun;                   // the tests line of the commit card ("StubTests: 1 passed"); empty: not run
 			std::string fixFindingId;
@@ -1124,7 +1125,7 @@ namespace redsquirrel
 				return result;
 			}
 			const std::size_t plannedCount = (spec.plan ? spec.plan->size() : AgentStubToolSteps(true, repoRoot).size());
-			const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, static_cast<int>(plannedCount), spec.packet);
+			const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, static_cast<int>(plannedCount), spec.packet, spec.startFrom);
 			if (!made.error.empty())
 			{
 				result.problem = made.error;
@@ -1359,6 +1360,7 @@ namespace redsquirrel
 			spec.name = ReviewFixTitle(finding);
 			spec.plan = FixPlan(finding);
 			spec.packet = &packet;
+			spec.startFrom = config.branch;
 			spec.testsRun = "StubTests: 1 passed";
 			spec.fixFindingId = (packet.findings.empty() ? std::string() : packet.findings.front().id);
 			spec.fixOfJob = from->id;
