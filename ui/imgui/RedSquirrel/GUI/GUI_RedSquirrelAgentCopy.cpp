@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "RedSquirrelSlowScope.h"
 
 #include <algorithm>
 #include <chrono>
@@ -120,6 +121,7 @@ namespace redsquirrel
 
 		bool TryClipboard(const std::string& text)
 		{
+			const SlowScope slow("clipboard write", SlowKind::Wait);   // the clipboard owner can answer slowly; a freeze names it
 			ImGui::SetClipboardText(text.c_str());
 			const char* now = ImGui::GetClipboardText();
 			return (now != nullptr && std::strcmp(now, text.c_str()) == 0);
@@ -171,7 +173,10 @@ namespace redsquirrel
 			State& state = Shared();
 			const std::string text = ClipboardText(slot.markdown, pageRequest);
 			SetClipboard(text);
-			WorkState::Instance().RememberPrompt("agent", text);   // Memory lists it under Recent prompts
+			{
+				const SlowScope slow("remember prompt", SlowKind::Wait);
+				WorkState::Instance().RememberPrompt("agent", text);   // Memory lists it under Recent prompts (memory only; the file is saved later)
+			}
 			state.lastKind = kind;
 			if (button != 0)
 				state.copiedAt[button] = ImGui::GetTime();
