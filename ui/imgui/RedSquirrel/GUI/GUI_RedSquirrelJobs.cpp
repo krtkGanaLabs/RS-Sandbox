@@ -1056,6 +1056,7 @@ namespace redsquirrel
 			std::string startFrom;                  // Fix this: the reviewed branch, so the fix sits on top of the PR; empty: the person's HEAD
 			const AgentPacket* packet = nullptr;   // the Task's own packet (Fix this); null: the scripted one
 			std::string testsRun;                   // the tests line of the commit card ("StubTests: 1 passed"); empty: not run
+			bool stepByStep = false;                // a Task that waits for the person after each step but the last (Fix this)
 			std::string fixFindingId;
 			std::string fixOfJob;
 			std::string fixSnapshot;
@@ -1149,6 +1150,7 @@ namespace redsquirrel
 		setup.script.toolsJob = true;
 		setup.script.stepMillis = stepMillis.load();
 		setup.script.packetNode = task;
+		setup.script.pauseAfterStep = (task && spec.stepByStep);
 		for (const AgentPlannedStep& step : *plan)
 			setup.script.steps.push_back({ step.title, "", "" });
 		setup.stepMillisNow = [] { return stepMillis.load(); };
@@ -1362,6 +1364,7 @@ namespace redsquirrel
 			spec.packet = &packet;
 			spec.startFrom = config.branch;
 			spec.testsRun = "StubTests: 1 passed";
+			spec.stepByStep = true;
 			spec.fixFindingId = (packet.findings.empty() ? std::string() : packet.findings.front().id);
 			spec.fixOfJob = from->id;
 			for (const AgentJobFinding& each : all)
