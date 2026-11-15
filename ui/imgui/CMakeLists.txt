@@ -179,6 +179,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelPrPages.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestsPlace.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAgentCopy.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelAgentSend.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlasDashboard.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAnswerCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelBadge.cpp

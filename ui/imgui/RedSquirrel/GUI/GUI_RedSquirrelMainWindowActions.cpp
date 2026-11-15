@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelGuideMe.h"
 #include "RedSquirrelFocusHub.h"
 
@@ -231,6 +232,7 @@ namespace redsquirrel
 		state["repo_open"] = navigator.RepositoryOpen() ? "yes" : "no";
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
+		state.update(AgentSendStateJson());   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
 		state.update(LocalModelManager::Shared().StateJson());   // model_status, model_restarts, model_network (always no), model_message
 		state.update(AnswerEvalService::Shared().StateJson());   // eval_state, eval_questions, eval_hits, eval_madeup
@@ -743,6 +745,14 @@ namespace redsquirrel
 				}
 				const std::string problem = AgentCopyStart(asked);
 				return (problem.empty() ? done("Asked for the " + Text(arguments, "kind") + " context; it is on the clipboard when it arrives") : no(problem));
+			} });
+		// Send to: the scripted executor in the Local slot (deterministic, no model, no files written), for click scripts.
+		hub.Register({ "agent.stub_executor", "Scripted agent executor", "Put a scripted executor in the Local slot of Copy to agent's Send to: no model, no files; its job has 3 journal steps "
+			"and 2 findings (Stub finding 1 and 2 in src/Axis.cpp), status Done, no commits.", {}, UiActionClass::Navigate, {},
+			[done](const Json&)
+			{
+				AgentSendUseStubExecutor();
+				return done("The Local slot runs the scripted executor");
 			} });
 		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports or Nightly in the Tests place (pr: Git › PR & commit, where it moved).",
 			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "pr" }) }, UiActionClass::Navigate, {},

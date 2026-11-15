@@ -1,6 +1,6 @@
 # Agent packet and executors (Phase 3, step 0)
 
-Status: design only. No C++ yet. The acceptance walk is `tests/ui/agentpacket.rsui` (frozen, merge tier), written before the code.
+Status: step 0 built (packet, content id, executors Local/Stub/API/MCP-loopback, result intake, "Send to" panel). Local uses the offline stub model until the local model is wired in as its model factory; Task jobs, the agent worktree and real MCP resources are not built. The acceptance walk is `tests/ui/agentpacket.rsui` (frozen, merge tier), written before the code.
 
 ## The idea
 Copy to agent already builds one packet: the task, the context, the files, the findings and the rules of a branch. That packet becomes the
@@ -39,7 +39,7 @@ One JSON object. `version` is an integer; a reader refuses a higher one with a c
 | Field | Meaning | Comes from today |
 |---|---|---|
 | `version` | 1 | new |
-| `content_id` | `sha1` (first 12 hex) of the canonical text of `task`, `context`, `files`, `findings`, `rules`; the same id appears in the Copy to agent clipboard text ("Content id: ...") | new; hashes what `cacheId` already names |
+| `content_id` | `sha256` (first 12 hex) of the canonical text of `task`, `context`, `files`, `findings`, `rules`; the same id appears in the Copy to agent clipboard text ("Content id: ...") | new; hashes what `cacheId` already names |
 | `job.kind` | `review` or `task` | new (PR of others vs. own branch; the page knows which) |
 | `job.mode` | `step` or `auto` (`auto` is refused for now) | new |
 | `task.title`, `task.text` | what is asked: the answer format and the person's notes | envelope of `BuildAgentContext` (title, answer format), `AgentTarget.notes` |

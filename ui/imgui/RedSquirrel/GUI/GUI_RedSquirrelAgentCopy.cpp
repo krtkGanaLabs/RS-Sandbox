@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -33,6 +34,9 @@ namespace redsquirrel
 			int tokens = 0;
 			int budget = 0;
 			std::vector<std::string> notIncluded;
+			std::string depth;           // small, large
+			AgentOrigin origin;
+			std::string notes;
 			double asked = -1000.0;
 		};
 
@@ -120,6 +124,17 @@ namespace redsquirrel
 			SetClipboard(slot.markdown);
 			WorkState::Instance().RememberPrompt("agent", slot.markdown);   // Memory lists it under Recent prompts
 			Shared().lastKind = kind;
+			// The same text is what "Send to" builds its packet from, so the clipboard and the packet carry one content id.
+			AgentSendCopy copy;
+			copy.markdown = slot.markdown;
+			copy.title = slot.title;
+			copy.kind = slot.kind;
+			copy.depth = slot.depth;
+			copy.tokens = slot.tokens;
+			copy.notIncluded = slot.notIncluded;
+			copy.origin = slot.origin;
+			copy.notes = slot.notes;
+			AgentSendNoteCopy(copy);
 		}
 	}
 
@@ -158,6 +173,17 @@ namespace redsquirrel
 			slot.kind = event.payload.value("kind", std::string());
 			slot.tokens = event.payload.value("tokens", 0);
 			slot.budget = event.payload.value("budgetTokens", 0);
+			slot.depth = event.payload.value("depth", std::string());
+			slot.notes = event.payload.value("notes", std::string());
+			if (event.payload.contains("origin") && event.payload["origin"].is_object())
+			{
+				const Json& origin = event.payload["origin"];
+				slot.origin.repository = origin.value("repository", std::string());
+				slot.origin.branch = origin.value("branch", std::string());
+				slot.origin.commit = origin.value("commit", std::string());
+				slot.origin.base = origin.value("base", std::string());
+				slot.origin.baseSha = origin.value("baseSha", std::string());
+			}
 			slot.notIncluded.clear();
 			for (const Json& line : event.payload.value("notIncluded", Json::array()))
 				if (line.is_string())
@@ -310,6 +336,11 @@ namespace redsquirrel
 			ImGui::AlignTextToFramePadding();
 			TextColoredWrapped(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK "  Copied");
 		}
+		if (!compact && AgentSendHasCopy())
+		{
+			ImGui::SameLine();
+			AgentSendChip(theme);
+		}
 		ImGui::PopID();
 		return copied;
 	}
@@ -324,7 +355,8 @@ namespace redsquirrel
 		if (!canCopy)
 			return;
 		const ImVec2 after = ImGui::GetCursorScreenPos();
-		const float width = ImGui::CalcTextSize(ICON_FA_CLIPBOARD "  Copy to agent  \xE2\x89\x88 99.9K tokens").x + theme.metrics.Scaled(28.0f);
+		const float width = ImGui::CalcTextSize(ICON_FA_CLIPBOARD "  Copy to agent  \xE2\x89\x88 99.9K tokens").x + theme.metrics.Scaled(28.0f)
+			+ (AgentSendHasCopy() ? ImGui::CalcTextSize(ICON_FA_SHARE "  Send to").x + theme.metrics.Scaled(40.0f) : 0.0f);
 		ImGui::SetCursorScreenPos(ImVec2(top.x + (std::max)(available - width, 0.0f), top.y));
 		CopyToAgentButton(theme, "##headerAgent", cacheId, [branch, notes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; });
 		ImGui::SetCursorScreenPos(after);
