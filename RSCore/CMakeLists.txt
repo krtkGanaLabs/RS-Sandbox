@@ -340,6 +340,7 @@ if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAdoTests.cpp
         Tests/RedSquirrelAdoReplayTests.cpp
+        Tests/RedSquirrelAdoSyncTests.cpp
         Tests/RedSquirrelLibraryTests.cpp
         Tests/RedSquirrelAgentTests.cpp
         Tests/RedSquirrelChatTests.cpp
