@@ -85,6 +85,7 @@ namespace redsquirrel
 		std::string log;
 		std::function<std::string()> skipBefore;
 		std::function<std::string()> skipAfter;
+		std::string rerunLog;             // the log of the rerun when the whole suite is rerun (click scripts), relative to the report folder
 	};
 	struct NightlyStepOutcome
 	{
@@ -123,6 +124,7 @@ namespace redsquirrel
 		bool waiting = false;             // not approved: did not run
 		std::string part;
 		std::string log;
+		std::string rerunLog;             // set when the suite was rerun as a whole: the rerun's log, next to log
 		std::string skipReason;           // why it did not run (skipped counts 1)
 		std::vector<std::string> failedNames;
 		std::vector<std::string> flakyNames;

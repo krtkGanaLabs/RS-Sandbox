@@ -454,12 +454,87 @@ TEST(NightlyRealUi, AScriptRunsAsAChildOfTheAppAndItsReportDecides)
 	EXPECT_TRUE(HasArgument(seen, "--shots"));
 	EXPECT_TRUE(HasArgument(seen, "--repo"));
 	EXPECT_TRUE(HasArgument(seen, ToUtf8(config.llamaFolder)));
-	EXPECT_EQ(fake.calls.size(), 1u);        // a click script is not rerun
+	EXPECT_EQ(fake.calls.size(), 2u);        // a failed click script is rerun once, whole, and failed again
+	EXPECT_EQ(report.suites[0].rerunLog, "logs/ui-home-rerun.log");
 	ASSERT_EQ(report.freezes.size(), 1u);
 	EXPECT_NE(report.freezes[0].find("ui/home"), std::string::npos);
 	ASSERT_EQ(report.screenshots.size(), 1u);
 	EXPECT_NE(report.screenshots[0].find("start: changed"), std::string::npos);
 	EXPECT_EQ(report.overall, kNightlyFailed);
+}
+
+TEST(NightlyRealUi, AClickScriptThatFailsThenPassesOnRerunIsFlakyWithBothLogs)
+{
+	TempFolder folder;
+	NightlyConfig config = ConfigIn(folder);
+	config.steps = { "ui" };
+	config.llamaFolder = folder.path / "llama.cpp";
+	fs::create_directories(config.llamaFolder);
+	Write(config.repoRoot / "tests" / "ui" / "suite.json", R"({ "scripts": [ { "name": "home", "maker": "llama", "tier": "fast", "limit": 77 } ] })");
+	Write(config.repoRoot / "tests" / "ui" / "home.rsui", "wait 1\n");
+	Write(config.appExe, "app");
+	FakeRunner fake;
+	std::vector<std::string> shotsFolders;
+	fake.answer = [&shotsFolders](const std::string&, const std::vector<std::string>& arguments)
+	{
+		std::string shots;
+		for (std::size_t index = 0; index + 1 < arguments.size(); ++index)
+			if (arguments[index] == "--shots")
+				shots = arguments[index + 1];
+		shotsFolders.push_back(shots);
+		const bool first = shotsFolders.size() == 1;
+		Write(fs::path(shots) / "report.json", first ? R"({ "passed": 4, "failed": 0, "freezes": [ { "at": 15.0, "milliseconds": 420.0, "place": "capture screenshot", "line": 8 } ] })"
+													 : R"({ "passed": 5, "failed": 0 })");
+		return ProcessResult{ 0, "", "", false };
+	};
+	NightlyRealParts parts;
+	parts.runner = fake.Runner();
+	std::atomic<bool> cancel{ false };
+	const NightlyReport report = RunNightly(BuildRealNightlyPlan(config, parts), nullptr, cancel, {});
+	ASSERT_EQ(report.suites.size(), 1u);
+	EXPECT_EQ(fake.calls.size(), 2u);
+	ASSERT_EQ(shotsFolders.size(), 2u);
+	EXPECT_NE(shotsFolders[0], shotsFolders[1]);                       // the rerun has its own shots folder
+	EXPECT_NE(shotsFolders[1].find("home-rerun"), std::string::npos);
+	EXPECT_EQ(report.suites[0].failed, 0);
+	EXPECT_EQ(report.suites[0].flaky, 1);
+	ASSERT_EQ(report.flaky.size(), 1u);
+	EXPECT_EQ(report.flaky[0].name, "freezes: 1");                      // the first failure's reason
+	EXPECT_TRUE(report.failed.empty());
+	EXPECT_EQ(report.suites[0].log, "logs/ui-home.log");
+	EXPECT_EQ(report.suites[0].rerunLog, "logs/ui-home-rerun.log");
+	EXPECT_TRUE(fs::exists(config.outFolder / "logs" / "ui-home.log"));
+	EXPECT_TRUE(fs::exists(config.outFolder / "logs" / "ui-home-rerun.log"));
+	EXPECT_NE(report.overall, kNightlyFailed);
+}
+
+TEST(NightlyRealUnit, AnExecutableWhoseFilterMatchesNoTestIsSkippedNotPassed)
+{
+	TempFolder folder;
+	NightlyConfig config = ConfigIn(folder);
+	config.gtestFilter = "Nightly*";
+	FakeRunner fake;
+	fake.answer = [](const std::string&, const std::vector<std::string>& arguments)
+	{
+		Write(OutputFileOf(arguments), JsonFor({}));
+		return ProcessResult{ 0, "", "", false };
+	};
+	NightlyPlan plan;
+	plan.suites.push_back(MakeGtestSuite(config, { "RedSquirrelTests", folder.path / "build" / "RedSquirrelTests" }, fake.Runner()));
+	std::atomic<bool> cancel{ false };
+	const NightlyReport report = RunNightly(plan, nullptr, cancel, {});
+	ASSERT_EQ(report.suites.size(), 1u);
+	EXPECT_EQ(report.suites[0].skipReason, "no test matches the filter Nightly*");
+	EXPECT_EQ(report.suites[0].skipped, 1);
+	EXPECT_EQ(report.suites[0].passed, 0);
+	EXPECT_EQ(report.suites[0].failed, 0);
+	EXPECT_EQ(fake.calls.size(), 1u);
+	// Without a filter an empty executable is not called a skip for a filter.
+	config.gtestFilter.clear();
+	NightlyPlan other;
+	other.suites.push_back(MakeGtestSuite(config, { "RedSquirrelTests", folder.path / "build" / "RedSquirrelTests" }, fake.Runner()));
+	const NightlyReport again = RunNightly(other, nullptr, cancel, {});
+	EXPECT_TRUE(again.suites[0].skipReason.empty());
 }
 
 TEST(NightlyRealUi, ANonZeroExitWithoutAReportFailsTheScript)

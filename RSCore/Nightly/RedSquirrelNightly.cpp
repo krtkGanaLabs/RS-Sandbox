@@ -336,6 +336,7 @@ namespace redsquirrel
 			if (!failedFirst.empty() && !cancel.load())
 			{
 				const std::vector<NightlyTest> second = suite.run(failedFirst, cancel);   // one rerun per failed test
+				report.rerunLog = suite.rerunLog;
 				for (const std::string& name : failedFirst)
 				{
 					const bool passedNow = std::any_of(second.begin(), second.end(),
@@ -621,7 +622,7 @@ namespace redsquirrel
 		for (const NightlySuiteReport& suite : report.suites)
 			json["suites"].push_back({ { "name", suite.name }, { "tier", suite.tier }, { "passed", suite.passed }, { "failed", suite.failed }, { "flaky", suite.flaky },
 				{ "skipped", suite.skipped }, { "seconds", suite.seconds }, { "waiting", suite.waiting }, { "failed_names", suite.failedNames },
-				{ "flaky_names", suite.flakyNames }, { "part", suite.part }, { "log", suite.log }, { "skip_reason", suite.skipReason } });
+				{ "flaky_names", suite.flakyNames }, { "part", suite.part }, { "log", suite.log }, { "rerun_log", suite.rerunLog }, { "skip_reason", suite.skipReason } });
 		json["failed_tests"] = RefsToJson(report.failed);
 		json["new_failures"] = RefsToJson(report.newFailures);
 		json["flaky_tests"] = RefsToJson(report.flaky);
@@ -663,6 +664,7 @@ namespace redsquirrel
 				suite.flakyNames = StringsFromJson(item, "flaky_names");
 				suite.part = item.value("part", "");
 				suite.log = item.value("log", "");
+				suite.rerunLog = item.value("rerun_log", "");
 				suite.skipReason = item.value("skip_reason", "");
 				report.suites.push_back(std::move(suite));
 			}
@@ -740,7 +742,8 @@ namespace redsquirrel
 				if (!anyLog)
 					text << "\n## Logs\n\n";
 				anyLog = true;
-				text << "- " << suite.name << ": [" << suite.log << "](" << suite.log << ")\n";
+				text << "- " << suite.name << ": [" << suite.log << "](" << suite.log << ")"
+					<< (suite.rerunLog.empty() ? std::string() : ", rerun: [" + suite.rerunLog + "](" + suite.rerunLog + ")") << "\n";
 			}
 		return text.str();
 	}

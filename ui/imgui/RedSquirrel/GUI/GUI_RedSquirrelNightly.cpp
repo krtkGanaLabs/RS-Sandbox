@@ -829,14 +829,15 @@ namespace redsquirrel
 			SectionLabel(theme, "Suites");
 			if (ImGui::BeginTable("##nightlySuites", anyLog ? 7 : 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
 			{
+				// Suite and Passed (which also holds a skip reason) stretch; the small ones fit their content.
 				ImGui::TableSetupColumn("Suite", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-				ImGui::TableSetupColumn("Tier", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-				ImGui::TableSetupColumn("Passed");
-				ImGui::TableSetupColumn("Failed");
-				ImGui::TableSetupColumn("Flaky");
+				ImGui::TableSetupColumn("Tier", ImGuiTableColumnFlags_WidthFixed);
+				ImGui::TableSetupColumn("Passed", ImGuiTableColumnFlags_WidthStretch, 5.0f);
+				ImGui::TableSetupColumn("Failed", ImGuiTableColumnFlags_WidthFixed);
+				ImGui::TableSetupColumn("Flaky", ImGuiTableColumnFlags_WidthFixed);
 				ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("1234.5 s").x + 2.0f * ImGui::GetStyle().CellPadding.x);
 				if (anyLog)
-					ImGui::TableSetupColumn("Log", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+					ImGui::TableSetupColumn("Log", ImGuiTableColumnFlags_WidthFixed);
 				ImGui::TableHeadersRow();
 				for (const NightlySuiteReport& suite : report.suites)
 				{
@@ -864,6 +865,11 @@ namespace redsquirrel
 						ImGui::TableNextColumn();
 						if (!suite.log.empty())
 							openLog(("##log" + suite.name).c_str(), suite.log);
+						if (!suite.rerunLog.empty())
+						{
+							ImGui::SameLine();
+							openLog(("##rerunlog" + suite.name).c_str(), suite.rerunLog);
+						}
 					}
 				}
 				ImGui::EndTable();
@@ -880,10 +886,10 @@ namespace redsquirrel
 				SectionLabel(theme, "Steps and their logs");
 				if (ImGui::BeginTable("##nightlyStepsTable", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
 				{
-					ImGui::TableSetupColumn("Step", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-					ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthStretch, 4.0f);
+					ImGui::TableSetupColumn("Step", ImGuiTableColumnFlags_WidthFixed);
+					ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthStretch, 1.0f);
 					ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("1234.5 s").x + 2.0f * ImGui::GetStyle().CellPadding.x);
-					ImGui::TableSetupColumn("Log", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+					ImGui::TableSetupColumn("Log", ImGuiTableColumnFlags_WidthFixed);
 					ImGui::TableHeadersRow();
 					const auto row = [&](const NightlyStepReport& step, bool part)
 					{

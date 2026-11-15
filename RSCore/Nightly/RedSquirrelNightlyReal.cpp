@@ -335,7 +335,9 @@ namespace redsquirrel
 		suite.tier = "fast";
 		suite.part = "unit";
 		suite.log = "logs/unit-" + executable.name + ".log";
-		suite.run = [config, executable, runner, log = suite.log](const std::vector<std::string>& only, const std::atomic<bool>& cancel)
+		const auto noMatch = std::make_shared<std::string>();
+		suite.skipAfter = [noMatch]() { return *noMatch; };
+		suite.run = [config, executable, runner, noMatch, log = suite.log](const std::vector<std::string>& only, const std::atomic<bool>& cancel)
 		{
 			const bool rerun = !only.empty();
 			std::vector<NightlyTest> tests;
@@ -359,6 +361,9 @@ namespace redsquirrel
 				std::chrono::seconds(config.unitTimeoutSeconds), {}, cancel);
 			WriteLog(config, rerun ? stem + ".log" : log, ToUtf8(executable.path), arguments, result);
 			const bool parsed = ParseGtestJson(ReadFile(jsonFile), tests);
+			// A filter that matches no test runs nothing: that is a skip, not "0 passed 0 failed".
+			if (!rerun)
+				*noMatch = parsed && tests.empty() && !config.gtestFilter.empty() ? "no test matches the filter " + config.gtestFilter : std::string();
 			if (!parsed && !cancel.load())
 			{
 				NightlyTest broken;
@@ -741,6 +746,110 @@ namespace redsquirrel
 			return config.appExe;
 		}
 
+		// One run of a click script in the app. suffix "" is the first run; "-rerun" is the rerun, which does not change what the suite
+		// remembers about the first run (info) and keeps its own shots and app data folders.
+		std::vector<NightlyTest> RunUiScriptOnce(const NightlyConfig& config, const UiScript& script, const NightlyProcessRunner& runner,
+			const std::shared_ptr<RealState>& state, const std::shared_ptr<UiRun>& info, const std::string& name, const std::string& log,
+			const std::string& suffix, const std::atomic<bool>& cancel)
+		{
+			const bool rerun = !suffix.empty();
+			std::vector<NightlyTest> tests;
+			const auto skip = [&info, rerun](const std::string& reason)
+			{
+				if (rerun)
+					return;
+				std::lock_guard<std::mutex> lock(info->mutex);
+				info->skip = reason;
+			};
+			const auto fail = [&tests, &info, rerun](const std::string& what)
+			{
+				NightlyTest test;
+				test.name = what;
+				test.state = NightlyTestState::Failed;
+				tests.push_back(test);
+				if (rerun)
+					return;
+				std::lock_guard<std::mutex> lock(info->mutex);
+				info->failed.push_back(test);
+			};
+			if (cancel.load())
+				return tests;
+			const MakerResult maker = PrepareMaker(config, script.maker, script.name, runner, cancel);
+			if (!maker.available)
+			{
+				skip("maker " + script.maker + " not available: " + maker.reason);
+				return tests;
+			}
+			const fs::path app = ResolveApp(config);
+			std::error_code error;
+			if (app.empty() || !fs::exists(app, error))
+			{
+				skip("the app executable was not found");
+				return tests;
+			}
+			const fs::path rsui = config.repoRoot / "tests" / "ui" / (script.name + ".rsui");
+			if (!fs::exists(rsui, error))
+			{
+				fail("script file tests/ui/" + script.name + ".rsui not found");
+				return tests;
+			}
+			const fs::path shots = config.outFolder / "ui" / (script.name + suffix);
+			fs::create_directories(shots, error);
+			const fs::path appData = config.workFolder / "appdata" / (script.name + suffix);
+			fs::remove_all(appData, error);
+			fs::create_directories(appData, error);
+#ifdef _WIN32
+			const ProcessEnvironment environment = { { "LOCALAPPDATA", ToUtf8(appData) } };
+#else
+			const ProcessEnvironment environment = { { "XDG_DATA_HOME", ToUtf8(appData) } };
+#endif
+			const std::vector<std::string> arguments = { "--script", ToUtf8(rsui), "--shots", ToUtf8(shots), "--repo", ToUtf8(maker.repository) };
+			const ProcessResult result = runner(ToUtf8(app), arguments, config.repoRoot, std::chrono::seconds(script.limitSeconds), environment, cancel);
+			WriteLog(config, log, ToUtf8(app), arguments, result);
+			if (cancel.load())
+				return tests;
+			UiReport report;
+			const bool read = ParseUiReport(ReadFile(shots / "report.json"), report);
+			if (result.timedOut)
+				fail("timed out after " + std::to_string(script.limitSeconds) + " s");
+			if (!read)
+			{
+				if (!result.timedOut)
+					fail("no report (exit code " + std::to_string(result.exitCode) + ")");
+				return tests;
+			}
+			for (const UiFailedStep& step : report.failedSteps)
+				fail("line " + std::to_string(step.line) + ": " + step.step + (step.detail.empty() ? "" : " (" + step.detail + ")"));
+			for (int index = 0; index < report.passed; ++index)
+			{
+				NightlyTest test;
+				test.name = "step " + std::to_string(index + 1);
+				tests.push_back(test);
+			}
+			for (const UiFreeze& freeze : report.freezes)
+			{
+				if (rerun)
+					break;   // the first run's freezes are listed; a rerun only decides pass or fail
+				char milliseconds[32];
+				std::snprintf(milliseconds, sizeof(milliseconds), "%.0f", freeze.milliseconds);
+				state->AddFreeze(name + ": " + milliseconds + " ms in " + freeze.place + " at line " + std::to_string(freeze.line));
+			}
+			if (!report.freezes.empty())
+				fail("freezes: " + std::to_string(report.freezes.size()));
+			if (report.imguiErrors > 0)
+				fail("ImGui errors: " + std::to_string(report.imguiErrors));
+			for (const UiShot& shot : report.shots)
+			{
+				if (rerun)
+					break;
+				char percent[32];
+				std::snprintf(percent, sizeof(percent), "%.2f", shot.percent);
+				state->AddScreenshot(name + " / " + shot.name + ": " + shot.status + (shot.status == "changed" ? std::string(", ") + percent + "% different" : std::string())
+					+ " (ui/" + script.name + "/" + shot.name + ".png)");
+			}
+			return tests;
+		}
+
 		NightlySuite UiScriptSuite(const NightlyConfig& config, const UiScript& script, const NightlyProcessRunner& runner, const std::shared_ptr<RealState>& state)
 		{
 			NightlySuite suite;
@@ -751,104 +860,37 @@ namespace redsquirrel
 			const auto info = std::make_shared<UiRun>();
 			suite.skipBefore = [state]() -> std::string { return state->buildFailed.load() ? "build failed" : std::string(); };
 			suite.skipAfter = [info]() { std::lock_guard<std::mutex> lock(info->mutex); return info->skip; };
-			suite.run = [config, script, runner, state, info, log = suite.log, name = suite.name](const std::vector<std::string>& only, const std::atomic<bool>& cancel)
+			suite.rerunLog = "logs/ui-" + script.name + "-rerun.log";
+			suite.run = [config, script, runner, state, info, log = suite.log, rerunLog = suite.rerunLog, name = suite.name](const std::vector<std::string>& only, const std::atomic<bool>& cancel)
 			{
+				const bool rerun = !only.empty();
 				std::vector<NightlyTest> tests;
-				if (!only.empty())
+				if (rerun)
 				{
-					// A click script is not rerun step by step: what failed stays failed (its steps are in the report).
-					std::lock_guard<std::mutex> lock(info->mutex);
-					for (const NightlyTest& test : info->failed)
-						if (std::find(only.begin(), only.end(), test.name) != only.end())
-							tests.push_back(test);
+					// A click script is rerun whole, once, with fresh app data and its own shots folder; the failures of the first run are
+					// the names. A clean rerun passes them all (flaky); any failure in it leaves them failed (the rerun's own are returned).
+					std::vector<std::string> firstFailures;
+					{
+						std::lock_guard<std::mutex> lock(info->mutex);
+						for (const NightlyTest& test : info->failed)
+							if (std::find(only.begin(), only.end(), test.name) != only.end())
+								firstFailures.push_back(test.name);
+					}
+					if (cancel.load() || firstFailures.empty())
+						return tests;
+					const std::vector<NightlyTest> second = RunUiScriptOnce(config, script, runner, state, info, name, rerunLog, "-rerun", cancel);
+					const bool clean = !second.empty() && std::none_of(second.begin(), second.end(), [](const NightlyTest& test) { return test.state != NightlyTestState::Passed; });
+					if (!clean)
+						return second;
+					for (const std::string& failure : firstFailures)
+					{
+						NightlyTest test;
+						test.name = failure;
+						tests.push_back(test);
+					}
 					return tests;
 				}
-				const auto skip = [&info](const std::string& reason)
-				{
-					std::lock_guard<std::mutex> lock(info->mutex);
-					info->skip = reason;
-				};
-				const auto fail = [&tests, &info](const std::string& what)
-				{
-					NightlyTest test;
-					test.name = what;
-					test.state = NightlyTestState::Failed;
-					tests.push_back(test);
-					std::lock_guard<std::mutex> lock(info->mutex);
-					info->failed.push_back(test);
-				};
-				if (cancel.load())
-					return tests;
-				const MakerResult maker = PrepareMaker(config, script.maker, script.name, runner, cancel);
-				if (!maker.available)
-				{
-					skip("maker " + script.maker + " not available: " + maker.reason);
-					return tests;
-				}
-				const fs::path app = ResolveApp(config);
-				std::error_code error;
-				if (app.empty() || !fs::exists(app, error))
-				{
-					skip("the app executable was not found");
-					return tests;
-				}
-				const fs::path rsui = config.repoRoot / "tests" / "ui" / (script.name + ".rsui");
-				if (!fs::exists(rsui, error))
-				{
-					fail("script file tests/ui/" + script.name + ".rsui not found");
-					return tests;
-				}
-				const fs::path shots = config.outFolder / "ui" / script.name;
-				fs::create_directories(shots, error);
-				const fs::path appData = config.workFolder / "appdata" / script.name;
-				fs::remove_all(appData, error);
-				fs::create_directories(appData, error);
-#ifdef _WIN32
-				const ProcessEnvironment environment = { { "LOCALAPPDATA", ToUtf8(appData) } };
-#else
-				const ProcessEnvironment environment = { { "XDG_DATA_HOME", ToUtf8(appData) } };
-#endif
-				const std::vector<std::string> arguments = { "--script", ToUtf8(rsui), "--shots", ToUtf8(shots), "--repo", ToUtf8(maker.repository) };
-				const ProcessResult result = runner(ToUtf8(app), arguments, config.repoRoot, std::chrono::seconds(script.limitSeconds), environment, cancel);
-				WriteLog(config, log, ToUtf8(app), arguments, result);
-				if (cancel.load())
-					return tests;
-				UiReport report;
-				const bool read = ParseUiReport(ReadFile(shots / "report.json"), report);
-				if (result.timedOut)
-					fail("timed out after " + std::to_string(script.limitSeconds) + " s");
-				if (!read)
-				{
-					if (!result.timedOut)
-						fail("no report (exit code " + std::to_string(result.exitCode) + ")");
-					return tests;
-				}
-				for (const UiFailedStep& step : report.failedSteps)
-					fail("line " + std::to_string(step.line) + ": " + step.step + (step.detail.empty() ? "" : " (" + step.detail + ")"));
-				for (int index = 0; index < report.passed; ++index)
-				{
-					NightlyTest test;
-					test.name = "step " + std::to_string(index + 1);
-					tests.push_back(test);
-				}
-				for (const UiFreeze& freeze : report.freezes)
-				{
-					char milliseconds[32];
-					std::snprintf(milliseconds, sizeof(milliseconds), "%.0f", freeze.milliseconds);
-					state->AddFreeze(name + ": " + milliseconds + " ms in " + freeze.place + " at line " + std::to_string(freeze.line));
-				}
-				if (!report.freezes.empty())
-					fail("freezes: " + std::to_string(report.freezes.size()));
-				if (report.imguiErrors > 0)
-					fail("ImGui errors: " + std::to_string(report.imguiErrors));
-				for (const UiShot& shot : report.shots)
-				{
-					char percent[32];
-					std::snprintf(percent, sizeof(percent), "%.2f", shot.percent);
-					state->AddScreenshot(name + " / " + shot.name + ": " + shot.status + (shot.status == "changed" ? std::string(", ") + percent + "% different" : std::string())
-						+ " (ui/" + script.name + "/" + shot.name + ".png)");
-				}
-				return tests;
+				return RunUiScriptOnce(config, script, runner, state, info, name, log, "", cancel);
 			};
 			return suite;
 		}
