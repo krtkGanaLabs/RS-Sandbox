@@ -1,0 +1,249 @@
+# FROZEN acceptance script (Agent jobs, budgets and the journal, Phase 3 step 2): written before the code. Plan: docs/plans/agentjobs.md.
+# A person opens the Jobs place (empty), starts a scripted Review job and a scripted Task job (both on the Background lane), sees them under
+# Running and then under Past, opens the Review job and reads its journal (tool, model, duration per step), replays it with Next/Previous
+# without anything running again, and sees the budget bars. A second Task job on the same repo while one runs is refused with a reason.
+# A Task job with a tiny step budget stops with "Budget reached: steps" and keeps its partial commits. A check that fails twice
+# escalates to the person (Continue / Stop). Stop job ends a running job with "Stopped by you". After a soft restart the Past list is kept
+# and a job that was running reads "Stopped (app closed)". Offline; nothing pushed, merged or written to Azure DevOps.
+#   RedSquirrelApp.exe --script tests\ui\agentjobs.rsui --shots out\ui-shots-agentjobs
+#
+# Assumed by Agent jobs (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "place.open" place=jobs                 existing action; new place "Jobs" in the rail (after Tests)
+#   do "agent.stub_speed" mode=slow|fast       slow: each scripted step takes about 1.5 s so Running can be seen; fast: about 0.1 s
+#   do "agent.stub_review" name=<n>            sends a scripted Review job (preset "Review a PR", stub model) for the current branch page: 4 steps with
+#                                              tools packet_get, rule_check, symbol_find, findings_collect; 2 findings; deterministic
+#   do "agent.stub_task" name=<n> commits=<c>  existing (step 1), now also a job in the Jobs place (preset "Task (step by step)"); new options:
+#                                              max_steps=<n> (step budget), fail_step=<n> fail_times=<k> max_retries=<r> (the check of step n
+#                                              fails k times in a row; after r retries the job escalates)
+#                                              All three start on the branch page of the current branch (do "pr.review_branch" first).
+#   do "app.restart_soft"                      closes and reopens the app's state without leaving the script: jobs are read from disk again,
+#                                              running jobs become "Stopped (app closed)" (no such action exists today)
+#   Jobs place: texts "Running", "Past", empty state "No jobs yet"; filter buttons "Show All", "Show Review", "Show Task";
+#     a row per job with button "Open job <name>"; kind pill "Review"/"Task"; refusal text "A Task job is already running on this repo"
+#   Job view: "Stop job"; "Budget" with bars "##budgetSteps", "##budgetMinutes", "##budgetTokens" and texts like "Steps 4 of 8";
+#     "Journal" table with columns "Step", "Tool", "Model", "Duration"; buttons "Replay", "Previous", "Next"; text "Replay: step 2 of 4";
+#     "Findings" (Review); confirm card "Step 1 of 3 done" with "Continue" / "Stop here"; escalation card "Needs you" with
+#     "Continue" / "Stop"; commit cards "Commit 1".. with "Accept 1" (step 1)
+#   expect state:
+#     place=jobs   jobs_running=<n incl. Waiting for you>   jobs_past=<n>   jobs_total=<n>   jobs_filter=All|Review|Task   jobs_visible=<n rows shown>
+#     job_name=<n>   job_kind=Review|Task   job_status=Running|Waiting for you|Done|Failed|Stopped
+#     job_end_reason=<text>   job_stop_reason=steps|minutes|tokens|none   job_lane=Background
+#     job_journal_steps=<n>   job_journal_saved=yes|no (journal.json exists under app data and has n entries)   job_under_appdata=yes|no
+#     job_budget_steps_used=<n>   job_budget_steps_limit=<n>   job_budget_tokens_used=<n>   job_budget_minutes_limit=<n>
+#     job_replay_step=<n>   job_replay_reran=no (replay called no tool, wrote no file)
+#     job_commits=<n>   job_findings=<n>   job_escalated=yes|no   job_retries=<n>
+#     job_refused_reason=<text, empty when nothing was refused>
+#     jobs_network=no   jobs_pushed=no   jobs_ado=no   (the existing agent_user_head_unchanged=yes still holds)
+# maker: focus
+timeout 10
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+
+# Empty state: no job yet.
+do "place.open" place=jobs
+wait 1
+expect state place=jobs
+expect text "Jobs"
+expect text "No jobs yet"
+expect state jobs_total=0
+expect state jobs_running=0
+screenshot "01-empty"
+
+# Two jobs on one branch: a Review and a Task. Slow, so both can be seen under Running.
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 3
+do "agent.stub_speed" mode=slow
+do "agent.stub_review" name=reviewA
+do "agent.stub_task" name=taskA commits=2
+wait 1
+do "place.open" place=jobs
+expect text "Running"
+expect text "Open job reviewA"
+expect text "Open job taskA"
+expect state jobs_running=2
+expect state jobs_past=0
+expect state job_lane=Background
+screenshot "02-two-running"
+
+# A second Task job on the same repo while taskA runs (or waits for the person) is refused, with a reason; Review jobs are not.
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 2
+do "agent.stub_task" name=taskB commits=2
+wait 1
+expect text "A Task job is already running on this repo"
+expect state job_refused_reason="A Task job is already running on this repo (taskA). Finish or stop it first."
+do "place.open" place=jobs
+expect no text "Open job taskB"
+expect state jobs_total=2
+screenshot "03-second-task-refused"
+
+# The Review job ends by itself and moves to Past; the Task job is waiting for the person, so it stays under Running.
+timeout 10
+expect state jobs_past=1
+expect state jobs_running=1
+expect text "Past"
+click "Show Task"
+expect state jobs_filter=Task
+expect state jobs_visible=1
+expect no text "Open job reviewA"
+click "Show Review"
+expect state jobs_visible=1
+expect no text "Open job taskA"
+click "Show All"
+expect state jobs_visible=2
+
+# Open the Review job: the journal has at least three steps, each with tool, model and duration; saved on disk.
+click "Open job reviewA"
+wait 1
+expect state job_name=reviewA
+expect state job_kind=Review
+expect state job_status=Done
+expect text "Journal"
+expect text "Tool"
+expect text "Model"
+expect text "Duration"
+expect text "packet_get"
+expect text "rule_check"
+expect text "symbol_find"
+expect text "stub"
+expect state job_journal_steps=4
+expect state job_journal_saved=yes
+expect state job_under_appdata=yes
+expect text "Findings"
+expect state job_findings=2
+expect no item "Stop job"
+screenshot "04-review-journal"
+
+# Budget bars: steps, minutes, tokens.
+expect text "Budget"
+expect item "##budgetSteps"
+expect item "##budgetMinutes"
+expect item "##budgetTokens"
+expect text "Steps 4 of 8"
+expect state job_budget_steps_used=4
+expect state job_budget_steps_limit=8
+expect state job_budget_minutes_limit=10
+
+# Replay: show the journal step by step. Nothing runs again.
+click "Replay"
+expect text "Replay: step 1 of 4"
+click "Next"
+click "Next"
+expect text "Replay: step 3 of 4"
+expect state job_replay_step=3
+click "Previous"
+expect text "Replay: step 2 of 4"
+expect state job_replay_step=2
+expect state job_replay_reran=no
+expect state job_journal_steps=4
+screenshot "05-replay"
+
+# Finish taskA: two Continues, then it is Done and sits under Past with the Review job.
+do "agent.stub_speed" mode=fast
+do "place.open" place=jobs
+click "Open job taskA"
+wait 1
+expect state job_name=taskA
+expect state job_kind=Task
+expect state job_status="Waiting for you"
+expect text "Step 1 of 2 done"
+click "Continue"
+wait 2
+click "Continue"
+wait 2
+expect state job_status=Done
+expect state job_commits=2
+expect text "Commit 2"
+expect state jobs_running=0
+expect state jobs_past=2
+
+# Budget: 5 commits asked, 2 steps allowed. After step 2 the job stops, with its 2 commits kept for review.
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 2
+do "agent.stub_task" name=taskBudget commits=5 max_steps=2
+wait 2
+expect state job_status="Waiting for you"
+click "Continue"
+wait 2
+click "Continue"
+wait 2
+expect state job_status=Stopped
+expect state job_stop_reason=steps
+expect text "Budget reached"
+expect text "Budget reached: steps"
+expect state job_end_reason="Budget reached: steps"
+expect state job_budget_steps_used=2
+expect state job_budget_steps_limit=2
+expect state job_commits=2
+expect text "Commit 1"
+expect text "Commit 2"
+expect no text "Commit 3"
+expect item "Accept 1"
+expect no item "Stop job"
+screenshot "06-budget-reached"
+
+# Escalation: the check of step 1 fails twice; after 1 retry the job asks the person. Continue tries once more and passes.
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 2
+do "agent.stub_task" name=taskEscalate commits=3 fail_step=1 fail_times=2 max_retries=1
+wait 2
+expect state job_status="Waiting for you"
+expect state job_escalated=yes
+expect state job_retries=1
+expect text "Needs you"
+expect text "Step 1 failed its check twice"
+expect item "Continue"
+expect item "Stop"
+expect state job_journal_steps=3
+screenshot "07-escalation-card"
+click "Continue"
+wait 2
+expect text "Step 1 of 3 done"
+expect state job_escalated=no
+
+# Stop job on a running (waiting) job: ends it, "Stopped by you"; it moves to Past.
+expect item "Stop job"
+click "Stop job"
+wait 1
+expect state job_status=Stopped
+expect state job_end_reason="Stopped by you"
+expect text "Stopped by you"
+expect no item "Stop job"
+expect state job_commits=1
+screenshot "08-stopped-by-you"
+
+# Restart survival: a Task job is left waiting, the app restarts softly; the Past list is kept, the waiting job reads "Stopped (app closed)".
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 2
+do "agent.stub_task" name=taskRestart commits=3
+wait 2
+do "place.open" place=jobs
+expect state jobs_running=1
+expect state jobs_past=4
+do "app.restart_soft"
+wait 3
+do "place.open" place=jobs
+expect state place=jobs
+expect state jobs_running=0
+expect state jobs_past=5
+expect state jobs_total=5
+expect text "Open job reviewA"
+expect text "Open job taskA"
+expect text "Open job taskBudget"
+expect text "Open job taskEscalate"
+expect text "Open job taskRestart"
+expect text "Stopped (app closed)"
+click "Open job taskRestart"
+wait 1
+expect state job_status=Stopped
+expect state job_end_reason="Stopped (app closed)"
+expect state job_commits=1
+expect state job_journal_saved=yes
+screenshot "09-after-restart"
+
+# Offline, nothing pushed, nothing written to Azure DevOps, the person's own branch untouched.
+expect state jobs_network=no
+expect state jobs_pushed=no
+expect state jobs_ado=no
+expect state agent_user_head_unchanged=yes

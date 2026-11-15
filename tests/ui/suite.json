@@ -40,6 +40,14 @@
    "purpose": "Copy to agent: the relevant context as Markdown for a symbol, a selection, the Tests report and a finding."
   },
   {
+   "name": "agentjobs",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Agent jobs: Jobs place (Running/Past), journal and replay, budgets (Budget reached: steps), escalation, one Task per repo, Stop, restart survival."
+  },
+  {
    "name": "agentpacket",
    "maker": "focus",
    "tier": "merge",
