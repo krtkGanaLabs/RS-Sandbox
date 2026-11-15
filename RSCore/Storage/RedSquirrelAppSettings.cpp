@@ -75,6 +75,7 @@ namespace redsquirrel
 			{ "nightly_build_command", "The build command of the Nightly check, e.g. cmake --build out/build/x64-release --config Release; used when nightly_build_mode is command", {}, "" },
 			{ "nightly_steps", "The steps of the Nightly check that are on: unit, ui, testbench, static, scale (comma separated; scale is off by default)", {}, "unit,ui,testbench,static" },
 			{ "nightly_repo", "The repository folder the Nightly check tests (its tests/ui, tests/scale and branch); empty is the open repository", {}, "" },
+			{ "nightly_gtest_filter", "A --gtest_filter for every unit test executable of the Nightly check, e.g. Nightly*:Axis.*; empty runs all unit tests", {}, "" },
 			{ "nightly_testbench_config", "Path to TestBench's bench.json for the Nightly check; empty skips the TestBench step", {}, "" },
 			{ "nightly_testbench_suites", "The TestBench suites the Nightly check runs, comma separated; empty runs the suites of the session Nightly", {}, "" },
 			{ "nightly_llama_folder", "A llama.cpp source folder for the click scripts whose maker is llama or world; empty skips those scripts", {}, "" },

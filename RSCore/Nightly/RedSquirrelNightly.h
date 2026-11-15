@@ -92,6 +92,7 @@ namespace redsquirrel
 		std::string note;
 		std::string log;                  // relative to the report folder
 		bool skipped = false;             // not run, and the note says why: neither a pass nor a failure
+		std::vector<std::string> details;   // lines under the note in the report, e.g. the new static findings
 	};
 	using NightlyStepRun = std::function<NightlyStepOutcome(const std::atomic<bool>& cancel)>;
 
@@ -134,6 +135,7 @@ namespace redsquirrel
 		double seconds = 0.0;
 		std::string note;
 		std::string log;                  // relative to the report folder
+		std::vector<std::string> details; // lines under the note (the new static findings)
 		std::vector<NightlyStepReport> parts;   // the sub-steps of Run suites: Unit tests, Click-through tests, TestBench suites
 	};
 	struct NightlySlowStep

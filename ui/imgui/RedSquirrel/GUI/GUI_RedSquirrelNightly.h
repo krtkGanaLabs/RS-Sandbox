@@ -58,7 +58,7 @@ namespace redsquirrel
 		std::string RestartApp();
 		// What the real check runs, set like the Tests > Nightly settings: tier, steps (e.g. static,ui), repo (a folder, or app: the repository above the running
 		// executable that has tests/ui/suite.json) and build (installed or command). An empty argument leaves that setting alone.
-		std::string Configure(const std::string& tier, const std::string& steps, const std::string& repo, const std::string& build);
+		std::string Configure(const std::string& tier, const std::string& steps, const std::string& repo, const std::string& build, const std::string& gtest = std::string());
 
 	private:
 		// What the flow preset "Nightly check" shares with this window: one run at a time (busy), the repository the window has open,
@@ -116,8 +116,8 @@ namespace redsquirrel
 		bool timeEdited = false;
 		std::function<std::string()> repositoryRoot;
 		std::shared_ptr<FlowShared> flowShared = std::make_shared<FlowShared>();
-		static constexpr int kTextSlots = 5;
-		char settingTexts[kTextSlots][512] = {};   // the text settings being edited: build command, bench config, bench suites, llama folder, git bash
+		static constexpr int kTextSlots = 6;
+		char settingTexts[kTextSlots][512] = {};   // the text settings being edited: build command, bench config, bench suites, llama folder, git bash, gtest filter
 		bool settingEdited[kTextSlots] = {};
 		bool settingTextsLoaded = false;
 	};

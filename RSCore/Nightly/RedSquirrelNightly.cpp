@@ -472,6 +472,7 @@ namespace redsquirrel
 				ok = outcome.ok;
 				step.note = outcome.note;
 				step.log = outcome.log;
+				step.details = outcome.details;
 				skipped = outcome.skipped;
 			}
 			step.seconds = SecondsSince(stepStart);
@@ -568,6 +569,8 @@ namespace redsquirrel
 			Json json = { { "id", step.id }, { "title", step.title }, { "state", step.state }, { "seconds", step.seconds }, { "note", step.note } };
 			if (!step.log.empty())
 				json["log"] = step.log;
+			if (!step.details.empty())
+				json["details"] = step.details;
 			if (!step.parts.empty())
 			{
 				json["parts"] = Json::array();
@@ -586,6 +589,10 @@ namespace redsquirrel
 			step.seconds = item.value("seconds", 0.0);
 			step.note = item.value("note", "");
 			step.log = item.value("log", "");
+			if (item.contains("details") && item["details"].is_array())
+				for (const Json& line : item["details"])
+					if (line.is_string())
+						step.details.push_back(line.get<std::string>());
 			if (item.contains("parts") && item["parts"].is_array())
 				for (const Json& part : item["parts"])
 					step.parts.push_back(StepFromJson(part));
@@ -717,6 +724,8 @@ namespace redsquirrel
 			if (!step.log.empty())
 				text << ", log: [" << step.log << "](" << step.log << ")";
 			text << "\n";
+			for (const std::string& detail : step.details)
+				text << indent << "  - " << detail << "\n";
 		};
 		for (const NightlyStepReport& step : report.steps)
 		{

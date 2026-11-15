@@ -4,7 +4,8 @@
 # Run now, waits for the run to finish and reads the Morning report card on Home and the report page.
 #   RedSquirrelApp.exe --script tests\ui\nightlyreal.rsui --shots out\ui-shots-nightlyreal
 #
-# Unit tests are off: there is no setting that limits them to a few tests (the Nightly check runs every unit test executable it finds).
+# Unit tests are on but limited by gtest=Nightly* (the nightly_gtest_filter setting), so only the Nightly tests of each executable run.
+# Static analysis judges the findings NEW against the previous real report: the first run says "baseline set", later ones "N new".
 # TestBench reads "skipped: TestBench not set up" unless nightly_testbench_config is set on the PC; either way is accepted.
 # The scripts whose maker is llama (home, places) are skipped with the reason "maker llama not available" unless nightly_llama_folder is set;
 # the report shows a row for each of the six either way. Each nested script runs in its own app with its own data folder.
@@ -19,14 +20,15 @@ click "Nightly"
 wait 1
 expect text "Nightly check"
 expect text "Run now"
-# The real check, not the demo suites. Unit tests and the scale run are off.
-do "nightly.config" tier=fast build=installed steps=ui,testbench,static repo=app
+# The real check, not the demo suites. The scale run is off.
+do "nightly.config" tier=fast build=installed steps=unit,ui,testbench,static repo=app gtest=Nightly*
 wait 1
 expect text "What the check runs"
 expect text "Use the installed build"
 expect text "Click-through"
 expect text "TestBench"
 expect text "Static analysis"
+expect text "Nightly*"
 screenshot "01-settings"
 
 click "Run now"
@@ -83,6 +85,7 @@ expect text "TestBench suites"
 expect text "Static analysis"
 expect text "Scale benchmark"
 expect text "Morning report"
+expect text "Unit tests"
 expect text "logs/ui-flowlib.log"
 expect text "logs/ui-gearrecord.log"
 expect text "logs/ui-git.log"

@@ -41,6 +41,8 @@ namespace redsquirrel
 		std::vector<std::string> testBenchSuites;      // empty: the suites of the session "Nightly"
 		std::filesystem::path llamaFolder;             // the llama.cpp source the llama and world makers need
 		std::filesystem::path gitBash;                 // empty: look for it
+		std::string gtestFilter;                       // --gtest_filter of every unit test executable; empty: all tests
+		std::filesystem::path previousStaticKeys;      // logs/static-keys.json of the previous report; empty or missing: no baseline yet
 		int unitTimeoutSeconds = 1800;
 		int buildTimeoutSeconds = 7200;
 		int testBenchTimeoutSeconds = 1800;
@@ -85,6 +87,36 @@ namespace redsquirrel
 	// A suite for one gtest executable. run({}) runs everything; run(names) reruns just those with --gtest_filter. A crash, a timeout
 	// or a missing result file is one failed test (name.crash, name.timeout), never a silent pass.
 	NightlySuite MakeGtestSuite(const NightlyConfig& config, const NightlyExecutable& executable, NightlyProcessRunner runner);
+
+	// ---- Static findings: new against the previous report -----------------------------------------------------------------
+	// The step passes or fails on the findings that are new, not on the whole repository's. A finding is the same as one of the previous
+	// report when rule, file and message are (the line is not part of it, so moved code is not new).
+	struct NightlyFinding
+	{
+		std::string rule;
+		std::string file;
+		std::string message;
+		std::string severity;     // error, warning, note
+		int line = 0;
+	};
+	std::string NightlyFindingKey(const NightlyFinding& finding);
+	struct NightlyStaticVerdict
+	{
+		bool baseline = false;                // no previous report with findings: this run sets the baseline
+		int total = 0;
+		int newErrors = 0;
+		std::vector<NightlyFinding> added;    // the new findings, in the order found
+	};
+	// previous: the keys of the previous report (a repeated key counts that many times); nothing: no previous report.
+	NightlyStaticVerdict JudgeStaticFindings(const std::vector<NightlyFinding>& current, const std::optional<std::vector<std::string>>& previous);
+	// "baseline set: 12 findings" or "3 new".
+	std::string StaticVerdictNote(const NightlyStaticVerdict& verdict);
+	// Up to `limit` lines "file:line rule: message" of the new findings, then "... and N more" when there are more.
+	std::vector<std::string> StaticVerdictDetails(const NightlyStaticVerdict& verdict, std::size_t limit = 10);
+	bool WriteStaticKeys(const std::filesystem::path& file, const std::vector<NightlyFinding>& findings);
+	std::optional<std::vector<std::string>> ReadStaticKeys(const std::filesystem::path& file);
+	// The static-keys.json of the newest kept report that has one (reports newest first, under the store root); empty when none.
+	std::filesystem::path PreviousStaticKeysFile(const std::filesystem::path& storeRoot, const std::vector<NightlyReport>& newestFirst);
 
 	// ---- Click-through tests (tests/ui/suite.json) ---------------------------------------------------------------------
 	struct UiScript

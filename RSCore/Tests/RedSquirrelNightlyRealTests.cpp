@@ -557,3 +557,102 @@ TEST(NightlyRealReport, PartsLogsAndSkipReasonsSurviveTheJsonFileAndTheLogsFolde
 	EXPECT_NE(markdown.find("skipped: maker world not available"), std::string::npos);
 	EXPECT_NE(markdown.find("logs/ui-analysis.log"), std::string::npos);
 }
+
+// ---- gtest filter and new static findings ---------------------------------------------------------------------------------
+TEST(NightlyRealUnit, TheConfiguredFilterIsPassedToEveryRunAndEmptyPassesNone)
+{
+	TempFolder folder;
+	NightlyConfig config = ConfigIn(folder);
+	FakeRunner fake;
+	fake.answer = [](const std::string&, const std::vector<std::string>& arguments)
+	{
+		Write(OutputFileOf(arguments), JsonFor({ { "Nightly.A", true } }));
+		return ProcessResult{ 0, "", "", false };
+	};
+	std::atomic<bool> cancel{ false };
+	const NightlyExecutable executable = { "RSCoreTests", folder.path / "build" / "RSCoreTests" };
+
+	config.gtestFilter = "Nightly*";
+	MakeGtestSuite(config, executable, fake.Runner()).run({}, cancel);
+	ASSERT_EQ(fake.calls.size(), 1u);
+	EXPECT_TRUE(HasArgument(fake.calls[0], "--gtest_filter=Nightly*"));
+
+	config.gtestFilter.clear();
+	MakeGtestSuite(config, executable, fake.Runner()).run({}, cancel);
+	ASSERT_EQ(fake.calls.size(), 2u);
+	for (const std::string& argument : fake.calls[1])
+		EXPECT_NE(argument.rfind("--gtest_filter=", 0), 0u);
+}
+
+namespace
+{
+	NightlyFinding Finding(const std::string& file, int line, const std::string& message, const std::string& severity = "warning")
+	{
+		return { "rule-1", file, message, severity, line };
+	}
+
+	std::vector<std::string> KeysOf(const std::vector<NightlyFinding>& findings)
+	{
+		std::vector<std::string> keys;
+		for (const NightlyFinding& finding : findings)
+			keys.push_back(NightlyFindingKey(finding));
+		return keys;
+	}
+}
+
+TEST(NightlyRealStatic, TheFirstRunSetsTheBaselineAndPasses)
+{
+	const NightlyStaticVerdict verdict = JudgeStaticFindings({ Finding("a.cpp", 1, "x", "error"), Finding("b.cpp", 2, "y") }, std::nullopt);
+	EXPECT_TRUE(verdict.baseline);
+	EXPECT_EQ(verdict.newErrors, 0);
+	EXPECT_EQ(StaticVerdictNote(verdict), "baseline set: 2 findings");
+}
+
+TEST(NightlyRealStatic, AMovedFindingIsNotNewButAChangedMessageIs)
+{
+	const std::vector<NightlyFinding> before = { Finding("a.cpp", 10, "unused variable"), Finding("b.cpp", 5, "long line") };
+	const std::vector<std::string> keys = KeysOf(before);
+	NightlyStaticVerdict moved = JudgeStaticFindings({ Finding("a.cpp", 40, "unused variable"), Finding("b.cpp", 6, "long line") }, keys);
+	EXPECT_FALSE(moved.baseline);
+	EXPECT_TRUE(moved.added.empty());
+	EXPECT_EQ(StaticVerdictNote(moved), "0 new");
+
+	const NightlyStaticVerdict changed = JudgeStaticFindings({ Finding("a.cpp", 10, "unused variable 'count'", "error"), Finding("b.cpp", 5, "long line") }, keys);
+	ASSERT_EQ(changed.added.size(), 1u);
+	EXPECT_EQ(changed.newErrors, 1);
+	EXPECT_EQ(StaticVerdictNote(changed), "1 new");
+	EXPECT_EQ(StaticVerdictDetails(changed)[0], "a.cpp:10 rule-1: unused variable 'count'");
+}
+
+TEST(NightlyRealStatic, ARepeatedFindingCountsAsManyTimesAsItWasThereAndTheListStopsAtTen)
+{
+	const std::vector<std::string> keys = KeysOf({ Finding("a.cpp", 1, "same") });
+	const NightlyStaticVerdict twice = JudgeStaticFindings({ Finding("a.cpp", 1, "same"), Finding("a.cpp", 9, "same") }, keys);
+	EXPECT_EQ(twice.added.size(), 1u);
+
+	std::vector<NightlyFinding> many;
+	for (int index = 0; index < 13; ++index)
+		many.push_back(Finding("c.cpp", index + 1, "m" + std::to_string(index)));
+	const NightlyStaticVerdict verdict = JudgeStaticFindings(many, std::vector<std::string>());
+	const std::vector<std::string> lines = StaticVerdictDetails(verdict);
+	ASSERT_EQ(lines.size(), 11u);
+	EXPECT_NE(lines[10].find("3 more"), std::string::npos);
+}
+
+TEST(NightlyRealStatic, KeysSurviveTheFileAndThePreviousReportWithKeysIsFound)
+{
+	TempFolder folder;
+	const std::vector<NightlyFinding> findings = { Finding("a.cpp", 1, "x"), Finding("b.cpp", 2, "y") };
+	const fs::path file = folder.path / "store" / "2026-11-14_0230" / "logs" / "static-keys.json";
+	ASSERT_TRUE(WriteStaticKeys(file, findings));
+	const std::optional<std::vector<std::string>> read = ReadStaticKeys(file);
+	ASSERT_TRUE(read.has_value());
+	EXPECT_EQ(*read, KeysOf(findings));
+	EXPECT_FALSE(ReadStaticKeys(folder.path / "missing.json").has_value());
+
+	NightlyReport newer, older;
+	newer.folder = "2026-11-15_0230";   // no static step in it
+	older.folder = "2026-11-14_0230";
+	EXPECT_EQ(PreviousStaticKeysFile(folder.path / "store", { newer, older }), file);
+	EXPECT_TRUE(PreviousStaticKeysFile(folder.path / "store", { newer }).empty());
+}

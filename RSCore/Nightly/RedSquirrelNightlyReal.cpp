@@ -352,7 +352,9 @@ namespace redsquirrel
 			fs::remove(jsonFile, ignored);
 			std::vector<std::string> arguments = { "--gtest_output=json:" + Slashes(jsonFile) };
 			if (rerun)
-				arguments.push_back("--gtest_filter=" + GtestFilter(only));
+				arguments.push_back("--gtest_filter=" + GtestFilter(only));   // what failed is inside the setting's filter already
+			else if (!config.gtestFilter.empty())
+				arguments.push_back("--gtest_filter=" + config.gtestFilter);
 			const ProcessResult result = runner(ToUtf8(executable.path), arguments, executable.path.parent_path(),
 				std::chrono::seconds(config.unitTimeoutSeconds), {}, cancel);
 			WriteLog(config, rerun ? stem + ".log" : log, ToUtf8(executable.path), arguments, result);
@@ -367,6 +369,95 @@ namespace redsquirrel
 			return tests;
 		};
 		return suite;
+	}
+
+	// ---- Static findings -----------------------------------------------------------------------------------------------
+	std::string NightlyFindingKey(const NightlyFinding& finding)
+	{
+		return finding.rule + '\x1f' + finding.file + '\x1f' + finding.message;
+	}
+
+	NightlyStaticVerdict JudgeStaticFindings(const std::vector<NightlyFinding>& current, const std::optional<std::vector<std::string>>& previous)
+	{
+		NightlyStaticVerdict verdict;
+		verdict.total = static_cast<int>(current.size());
+		if (!previous)
+		{
+			verdict.baseline = true;
+			return verdict;
+		}
+		std::multiset<std::string> known(previous->begin(), previous->end());
+		for (const NightlyFinding& finding : current)
+		{
+			const auto found = known.find(NightlyFindingKey(finding));
+			if (found != known.end())
+			{
+				known.erase(found);   // each earlier finding explains one current one
+				continue;
+			}
+			verdict.added.push_back(finding);
+			verdict.newErrors += finding.severity == "error";
+		}
+		return verdict;
+	}
+
+	std::string StaticVerdictNote(const NightlyStaticVerdict& verdict)
+	{
+		if (verdict.baseline)
+			return "baseline set: " + std::to_string(verdict.total) + " findings";
+		return std::to_string(verdict.added.size()) + " new";
+	}
+
+	std::vector<std::string> StaticVerdictDetails(const NightlyStaticVerdict& verdict, std::size_t limit)
+	{
+		std::vector<std::string> lines;
+		for (std::size_t index = 0; index < verdict.added.size() && index < limit; ++index)
+		{
+			const NightlyFinding& finding = verdict.added[index];
+			lines.push_back(finding.file + ":" + std::to_string(finding.line) + " " + finding.rule + ": " + finding.message);
+		}
+		if (verdict.added.size() > limit)
+			lines.push_back("... and " + std::to_string(verdict.added.size() - limit) + " more (all of them in logs/static.md)");
+		return lines;
+	}
+
+	bool WriteStaticKeys(const fs::path& file, const std::vector<NightlyFinding>& findings)
+	{
+		Json keys = Json::array();
+		for (const NightlyFinding& finding : findings)
+			keys.push_back(NightlyFindingKey(finding));
+		std::error_code ignored;
+		fs::create_directories(file.parent_path(), ignored);
+		std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+		stream << Json({ { "keys", keys } }).dump();
+		return static_cast<bool>(stream);
+	}
+
+	std::optional<std::vector<std::string>> ReadStaticKeys(const fs::path& file)
+	{
+		const std::string text = ReadFile(file);
+		if (text.empty())
+			return std::nullopt;
+		const Json json = Json::parse(text, nullptr, false);
+		if (!json.is_object() || !json.contains("keys") || !json["keys"].is_array())
+			return std::nullopt;
+		std::vector<std::string> keys;
+		for (const Json& key : json["keys"])
+			if (key.is_string())
+				keys.push_back(key.get<std::string>());
+		return keys;
+	}
+
+	fs::path PreviousStaticKeysFile(const fs::path& storeRoot, const std::vector<NightlyReport>& newestFirst)
+	{
+		std::error_code error;
+		for (const NightlyReport& report : newestFirst)
+		{
+			const fs::path file = storeRoot / report.folder / "logs" / "static-keys.json";
+			if (!report.folder.empty() && fs::is_regular_file(file, error))
+				return file;
+		}
+		return {};
 	}
 
 	// ---- Click-through tests -------------------------------------------------------------------------------------------

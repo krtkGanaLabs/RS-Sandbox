@@ -4,6 +4,7 @@
 #include <cctype>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <system_error>
@@ -120,9 +121,19 @@ namespace redsquirrel
 			std::error_code ignored;
 			std::filesystem::create_directories(logFile.parent_path(), ignored);
 			std::ofstream(logFile, std::ios::binary | std::ios::trunc) << StaticReportMarkdown(run);
-			outcome.ok = errors == 0;
+			// Pass or fail on the findings that are new against the previous report; the counts of the whole run are information.
+			std::vector<NightlyFinding> current;
+			for (const StaticFinding& finding : run.findings)
+				current.push_back({ finding.check, finding.path, finding.message, FindingSeverity(finding), finding.line });
+			std::optional<std::vector<std::string>> previous;
+			if (!config.previousStaticKeys.empty())
+				previous = ReadStaticKeys(config.previousStaticKeys);
+			const NightlyStaticVerdict verdict = JudgeStaticFindings(current, previous);
+			WriteStaticKeys(config.outFolder / "logs" / "static-keys.json", current);
+			outcome.ok = verdict.baseline || verdict.newErrors == 0;
 			outcome.note = std::to_string(files.size()) + " files, " + std::to_string(errors) + " errors, " + std::to_string(warnings) + " warnings, "
-				+ std::to_string(notes) + " notes";
+				+ std::to_string(notes) + " notes; " + StaticVerdictNote(verdict);
+			outcome.details = StaticVerdictDetails(verdict);
 			return outcome;
 		};
 	}
