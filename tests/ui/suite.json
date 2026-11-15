@@ -236,6 +236,14 @@
    ]
   },
   {
+   "name": "nightly",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Nightly flows: schedule, Run now with stub suites, Morning report card on Home, report page, Cancel, catch-up."
+  },
+  {
    "name": "pathways",
    "maker": "llama",
    "tier": "nightly",

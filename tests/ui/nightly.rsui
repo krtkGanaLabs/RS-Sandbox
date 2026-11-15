@@ -1,0 +1,174 @@
+# FROZEN acceptance script (Nightly flows, Phase 2): written before the code. Plan: docs/plans/nightly.md.
+# A person schedules a nightly check inside RedSquirrel (Tests > Nightly), runs it now with stub suites, and reads the Morning report
+# card on Home: overall result, per-suite counts, new failure, flaky test, a report page. A second run is cancelled and reads
+# "Stopped by you". Offline: stub suites only, no build, no APACE, nothing pushed, nothing written to ADO.
+#   RedSquirrelApp.exe --script tests\ui\nightly.rsui --shots out\ui-shots-nightly
+#
+# Assumed by Nightly (no such action exists yet; names may change, the walk must not lose a check):
+#   do "nightly.demo_world"                  loads the demo suite set (stub suites): "stub-core" all pass, "stub-ui" holds the failing test
+#                                            "StubUi.SavesLayout" (always fails), "stub-io" holds "StubIo.ReadsBackSmall" (fails the first
+#                                            time, passes on rerun = flaky), "stub-static" and "stub-merge" pass; build and scale steps off
+#   do "nightly.clock" now=<ISO local time>  fixes the app's clock for the scheduler (2026-11-15 is a Sunday); "nightly.clock" now=real undoes it
+#   do "nightly.schedule" time=02:30 days=Mon,Tue,Wed,Thu,Fri enabled=yes   same as the time field and the day chips
+#   do "nightly.stub_speed" mode=slow|fast   slow: each stub suite takes about 2 s, so Cancel can hit a run
+#   do "nightly.restart_app"                 simulates a start of the app (the startup catch-up check), without leaving the script
+#   Tests place section "Nightly": fields Time and day chips Mon..Sun; text "Next run", "Last run"; buttons "Run now", "Cancel",
+#     "Open report"; step list "Build", "Run suites", "Static analysis", "Scale benchmark", "Morning report"; progress "Step 3 of 5"
+#   Home card "Morning report": "Passed"/"Failed", "1 failed", "1 flaky", failing name, buttons "Open report", "Dismiss"
+#   Report page: table "Suites" (rows by suite with Passed/Failed/Flaky), "New since last night", "Flaky tests", "Freezes",
+#     "Screenshots awaiting approval", "Slow steps"
+#   expect state: nightly_status=Idle|Running|Done|Failed|Stopped by you, nightly_failed=<n>, nightly_flaky=<n>, nightly_step=<n>,
+#     nightly_lane=Background, nightly_network=no, nightly_pushed=no, nightly_ado=no, nightly_next=<yyyy-mm-dd hh:mm>,
+#     nightly_catchup=yes|no, nightly_runs=<n runs kept>
+# maker: focus
+timeout 20
+wait 2
+do "nightly.clock" now=2026-11-15T21:00
+do "nightly.demo_world"
+do "nightly.stub_speed" mode=fast
+click "Tests"
+wait 1
+expect state place=tests
+click "Nightly"
+wait 1
+expect text "Nightly check"
+expect text "Time"
+expect text "Run now"
+expect text "Morning report"
+expect text "Build"
+expect text "Run suites"
+expect text "Static analysis"
+expect text "Scale benchmark"
+expect state nightly_status=Idle
+expect text "Last run"
+expect text "Never"
+screenshot "01-nightly-section"
+
+# Schedule: 02:30 on Monday to Friday. Sunday evening, so the next run is Monday 16 November.
+do "nightly.schedule" time=02:30 days=Mon,Tue,Wed,Thu,Fri enabled=yes
+wait 1
+expect text "02:30"
+expect text "Next run"
+expect text "Mon 16 Nov"
+expect state nightly_next="2026-11-16 02:30"
+expect no text "Sat 21 Nov"
+screenshot "02-scheduled"
+
+# Run now with the demo suite set. It runs on the Background lane; the page stays usable and shows the step.
+click "Run now"
+wait 1
+expect state nightly_status=Running
+expect state nightly_lane=Background
+expect text "Cancel"
+expect text "Step"
+expect text "Run suites"
+screenshot "03-running"
+timeout 30
+expect state nightly_status=Failed
+timeout 5
+expect state nightly_failed=1
+expect state nightly_flaky=1
+expect state nightly_network=no
+expect state nightly_pushed=no
+expect state nightly_ado=no
+expect text "Last run"
+expect no text "Never"
+# The schedule did not move because of Run now.
+expect state nightly_next="2026-11-16 02:30"
+
+# Home shows the Morning report card.
+click "Home"
+wait 1
+expect state place=home
+expect text "Morning report"
+expect text "1 failed"
+expect text "1 flaky"
+expect text "StubUi.SavesLayout"
+expect text "Open report"
+screenshot "04-home-card"
+
+# The report page: per-suite table, what is new, the flaky list.
+click "Open report"
+wait 1
+expect text "Suites"
+expect text "stub-core"
+expect text "stub-ui"
+expect text "stub-io"
+expect text "stub-static"
+expect text "stub-merge"
+expect text "Passed"
+expect text "Failed"
+expect text "New since last night"
+expect text "StubUi.SavesLayout"
+expect text "Flaky tests"
+expect text "StubIo.ReadsBackSmall"
+expect text "failed, then passed on rerun"
+expect text "Freezes"
+expect text "Screenshots awaiting approval"
+expect text "Slow steps"
+screenshot "05-report"
+expect no text "Pushed"
+
+# The report is also written as files under the app data folder; nothing leaves the machine.
+expect text "report.md"
+expect text "report.json"
+press Escape
+wait 1
+
+# A second run, slow, cancelled while it works.
+click "Tests"
+wait 1
+click "Nightly"
+wait 1
+do "nightly.stub_speed" mode=slow
+click "Run now"
+wait 1
+expect state nightly_status=Running
+screenshot "06-second-run"
+click "Cancel"
+wait 2
+expect state nightly_status="Stopped by you"
+expect text "Stopped by you"
+expect no text "Step 5 of 5"
+expect state nightly_pushed=no
+expect state nightly_ado=no
+screenshot "07-stopped"
+
+# The Morning report still runs after a cancel, so Home says what was cut short.
+click "Home"
+wait 1
+expect text "Morning report"
+expect text "Stopped by you"
+screenshot "08-home-stopped"
+
+# Only one run at a time: Run now while another is on is refused with a message (no second run).
+click "Tests"
+wait 1
+click "Nightly"
+wait 1
+do "nightly.stub_speed" mode=slow
+click "Run now"
+wait 1
+click "Run now"
+wait 1
+expect text "A nightly run is already on"
+click "Cancel"
+wait 2
+expect state nightly_status="Stopped by you"
+do "nightly.stub_speed" mode=fast
+
+# Catch-up: the app was closed at 02:30 on Monday and starts at 08:00; it runs once, not once per missed night.
+do "nightly.clock" now=2026-11-16T08:00
+do "nightly.restart_app"
+wait 1
+expect state nightly_catchup=yes
+timeout 30
+expect state nightly_status=Failed
+timeout 5
+expect text "Caught up"
+do "nightly.restart_app"
+wait 1
+expect state nightly_catchup=no
+expect no text "Caught up"
+screenshot "09-caught-up"
+do "nightly.clock" now=real
