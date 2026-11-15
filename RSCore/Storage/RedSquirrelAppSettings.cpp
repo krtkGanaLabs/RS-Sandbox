@@ -81,6 +81,7 @@ namespace redsquirrel
 			{ "nightly_llama_folder", "A llama.cpp source folder for the click scripts whose maker is llama or world; empty skips those scripts", {}, "" },
 			{ "nightly_git_bash", "Path to git bash (bash.exe) for the click-script fixtures; empty looks in the usual place", {}, "" },
 			{ "model_slot", "Who answers in Ask: local (the local model; the index answers when it is off), rules (always the index), or empty for the usual models", {}, "" },
+			{ "review_source", "Who explains the findings of a PR review: rules (the rule text, no model) or local (the local model writes the reason and the order; it never adds a finding)", { "rules", "local" }, "rules" },
 			{ "agent_api", "Let Copy to agent's Send to use an API model. This build has no provider: on or off, nothing is sent to one", { "on", "off" }, "off" },
 			{ "workspace_folder", "The folder whose repositories the side bar lists; empty for the default", {}, "" },
 		};

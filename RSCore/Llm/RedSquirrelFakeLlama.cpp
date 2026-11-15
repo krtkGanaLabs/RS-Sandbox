@@ -135,6 +135,22 @@ namespace redsquirrel
 			return "A batch is decoded in steps. First llama_decode checks the batch and splits it into smaller ubatches. Then it builds the compute graph "
 				"for the context and runs that graph on the backend. Then it copies the logits out of the output buffer. Then it moves the KV cache on by "
 				"the number of tokens that were decoded. At the end it returns zero, or a positive number when no KV slot was free for the batch.";
+		if (Has(text, "review finding. explain it"))
+		{
+			// Uses only names that the prompt itself holds: the rule and the file.
+			const auto after = [&](const std::string& label)
+			{
+				const std::size_t at = question.find(label);
+				if (at == std::string::npos)
+					return std::string();
+				const std::size_t from = at + label.size();
+				return question.substr(from, question.find('\n', from) - from);
+			};
+			const std::string rule = after("Rule: ");
+			const std::string file = after("File: ");
+			const std::string severity = Lower(after("Severity: "));
+			return std::string(severity == "error" ? "1" : (severity == "note" ? "3" : "2")) + " | The rule " + rule + " is broken at " + file + ", so the author should look at it.";
+		}
 		if (Has(text, "llama_decode"))
 			return "llama_decode runs one batch of tokens through the model and writes the logits for the next token. It returns zero when the whole batch was decoded.";
 		if (Has(text, "llama_batch"))

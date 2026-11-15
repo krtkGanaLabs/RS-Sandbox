@@ -2,7 +2,7 @@
 <APACE FileType="RedSquirrelFlow" Version="1.0">
     <flow>
         <name>Review a PR</name>
-        <description>An agent job reads the packet, checks the changes in steps and collects findings; read-only tools, no worktree, no commit</description>
+        <description>An agent job reads the packet and reviews the branch in 8 steps (changed functions, callers, PR checks, analysers, heuristics, targeted tests, explain and rank, collect findings); read-only tools, rules alone use no tokens, no commit</description>
         <section>Agent</section>
         <stage>beta</stage>
         <tags>
