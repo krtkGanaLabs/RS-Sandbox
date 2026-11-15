@@ -207,6 +207,7 @@ add_library(RSCore STATIC
     Gear/RedSquirrelGearWalk.cpp
     Nightly/RedSquirrelNightly.cpp
     Nightly/RedSquirrelNightlyDemo.cpp
+    Nightly/RedSquirrelNightlyReal.cpp
     Git/RedSquirrelBranchReplay.cpp
     Git/RedSquirrelGitPlace.cpp
     Git/RedSquirrelGitWorkspace.cpp
@@ -374,6 +375,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelAgentLoopTests.cpp
         Tests/RedSquirrelGearWalkTests.cpp
         Tests/RedSquirrelNightlyTests.cpp
+        Tests/RedSquirrelNightlyRealTests.cpp
         Tests/RedSquirrelBranchReplayTests.cpp
         Tests/RedSquirrelGitTests.cpp
         Tests/RedSquirrelGraphLayoutTests.cpp

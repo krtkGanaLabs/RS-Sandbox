@@ -292,13 +292,37 @@ namespace redsquirrel
 			NightlySuiteReport report;
 			report.name = suite.name;
 			report.tier = suite.tier;
+			report.part = suite.part;
+			report.log = suite.log;
 			const auto start = std::chrono::steady_clock::now();
 			if (!suite.approved || !suite.run)
 			{
 				report.waiting = true;
 				return report;
 			}
+			const auto skip = [&report](const std::string& reason)
+			{
+				constexpr const char* kWaiting = "waiting for approval";
+				if (reason.rfind(kWaiting, 0) == 0)
+					report.waiting = true;
+				else
+					report.skipped = 1;
+				report.skipReason = reason;
+			};
+			if (suite.skipBefore)
+				if (const std::string reason = suite.skipBefore(); !reason.empty())
+				{
+					skip(reason);
+					return report;
+				}
 			const std::vector<NightlyTest> first = suite.run({}, cancel);
+			if (suite.skipAfter)
+				if (const std::string reason = suite.skipAfter(); !reason.empty())
+				{
+					skip(reason);
+					report.seconds = SecondsSince(start);
+					return report;
+				}
 			std::vector<std::string> failedFirst;
 			for (const NightlyTest& test : first)
 			{
@@ -342,6 +366,58 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// The sub-steps of Run suites: the suites of one part together (Unit tests, Click-through tests, TestBench suites).
+		std::vector<NightlyStepReport> PartsOf(const std::vector<NightlySuiteReport>& suites, bool stopped)
+		{
+			static const struct { const char* id; const char* title; } kParts[] = { { "unit", "Unit tests" }, { "ui", "Click-through tests" }, { "testbench", "TestBench suites" } };
+			std::vector<NightlyStepReport> parts;
+			for (const auto& known : kParts)
+			{
+				NightlyStepReport part;
+				part.id = known.id;
+				part.title = known.title;
+				int ran = 0, failed = 0, flaky = 0, passed = 0, skipped = 0, waiting = 0, total = 0;
+				std::string skipNote;
+				for (const NightlySuiteReport& suite : suites)
+				{
+					if (suite.part != known.id)
+						continue;
+					++total;
+					part.seconds += suite.seconds;
+					failed += suite.failed;
+					flaky += suite.flaky;
+					passed += suite.passed;
+					if (suite.waiting)
+						++waiting;
+					else if (!suite.skipReason.empty())
+					{
+						++skipped;
+						if (skipNote.empty())
+							skipNote = suite.skipReason;
+					}
+					else
+						++ran;
+				}
+				if (total == 0)
+					continue;
+				part.state = stopped ? "stopped" : failed > 0 ? "failed" : ran == 0 ? "skipped" : "passed";
+				part.note = std::to_string(passed) + " passed, " + std::to_string(failed) + " failed";
+				if (flaky > 0)
+					part.note += ", " + std::to_string(flaky) + " flaky";
+				if (skipped > 0)
+					part.note += ", " + std::to_string(skipped) + " skipped";
+				if (waiting > 0)
+					part.note += ", " + std::to_string(waiting) + " waiting for approval";
+				if (ran == 0 && !skipNote.empty())
+					part.note = skipNote;
+				parts.push_back(std::move(part));
+			}
+			return parts;
+		}
+	}
+
 	NightlyReport RunNightly(const NightlyPlan& plan, const NightlyReport* previous, const std::atomic<bool>& cancel, const NightlyProgress& progress)
 	{
 		const auto start = std::chrono::steady_clock::now();
@@ -367,6 +443,7 @@ namespace redsquirrel
 					progress(index + 1, kStepCount, step.title);
 				const auto stepStart = std::chrono::steady_clock::now();
 				bool ok = true;
+				bool skipped = false;
 				if (index == 1)
 				{
 					for (const NightlySuite& suite : plan.suites)
@@ -377,15 +454,18 @@ namespace redsquirrel
 					}
 					ok = report.failed.empty();
 					step.note = std::to_string(report.suites.size()) + " of " + std::to_string(plan.suites.size()) + " suites";
+					step.parts = PartsOf(report.suites, cancel.load());
 				}
 				else
 				{
 					const NightlyStepOutcome outcome = (*runner)(cancel);
 					ok = outcome.ok;
 					step.note = outcome.note;
+					step.log = outcome.log;
+					skipped = outcome.skipped;
 				}
 				step.seconds = SecondsSince(stepStart);
-				step.state = cancel.load() ? "stopped" : ok ? "passed" : "failed";
+				step.state = cancel.load() ? "stopped" : skipped ? "skipped" : ok ? "passed" : "failed";
 			}
 			stopped = stopped || (step.state == "stopped");
 			stepFailed = stepFailed || (step.state == "failed");
@@ -448,6 +528,35 @@ namespace redsquirrel
 			return list;
 		}
 
+		Json StepToJson(const NightlyStepReport& step)
+		{
+			Json json = { { "id", step.id }, { "title", step.title }, { "state", step.state }, { "seconds", step.seconds }, { "note", step.note } };
+			if (!step.log.empty())
+				json["log"] = step.log;
+			if (!step.parts.empty())
+			{
+				json["parts"] = Json::array();
+				for (const NightlyStepReport& part : step.parts)
+					json["parts"].push_back(StepToJson(part));
+			}
+			return json;
+		}
+
+		NightlyStepReport StepFromJson(const Json& item)
+		{
+			NightlyStepReport step;
+			step.id = item.value("id", "");
+			step.title = item.value("title", "");
+			step.state = item.value("state", "");
+			step.seconds = item.value("seconds", 0.0);
+			step.note = item.value("note", "");
+			step.log = item.value("log", "");
+			if (item.contains("parts") && item["parts"].is_array())
+				for (const Json& part : item["parts"])
+					step.parts.push_back(StepFromJson(part));
+			return step;
+		}
+
 		std::vector<std::string> StringsFromJson(const Json& json, const char* key)
 		{
 			std::vector<std::string> list;
@@ -465,12 +574,12 @@ namespace redsquirrel
 			{ "manual", report.manual }, { "caught_up", report.caughtUp }, { "failed", report.FailedCount() }, { "flaky_count", report.FlakyCount() } };
 		json["steps"] = Json::array();
 		for (const NightlyStepReport& step : report.steps)
-			json["steps"].push_back({ { "id", step.id }, { "title", step.title }, { "state", step.state }, { "seconds", step.seconds }, { "note", step.note } });
+			json["steps"].push_back(StepToJson(step));
 		json["suites"] = Json::array();
 		for (const NightlySuiteReport& suite : report.suites)
 			json["suites"].push_back({ { "name", suite.name }, { "tier", suite.tier }, { "passed", suite.passed }, { "failed", suite.failed }, { "flaky", suite.flaky },
 				{ "skipped", suite.skipped }, { "seconds", suite.seconds }, { "waiting", suite.waiting }, { "failed_names", suite.failedNames },
-				{ "flaky_names", suite.flakyNames } });
+				{ "flaky_names", suite.flakyNames }, { "part", suite.part }, { "log", suite.log }, { "skip_reason", suite.skipReason } });
 		json["failed_tests"] = RefsToJson(report.failed);
 		json["new_failures"] = RefsToJson(report.newFailures);
 		json["flaky_tests"] = RefsToJson(report.flaky);
@@ -495,7 +604,7 @@ namespace redsquirrel
 		report.caughtUp = json.value("caught_up", false);
 		if (json.contains("steps") && json["steps"].is_array())
 			for (const Json& item : json["steps"])
-				report.steps.push_back({ item.value("id", ""), item.value("title", ""), item.value("state", ""), item.value("seconds", 0.0), item.value("note", "") });
+				report.steps.push_back(StepFromJson(item));
 		if (json.contains("suites") && json["suites"].is_array())
 			for (const Json& item : json["suites"])
 			{
@@ -510,6 +619,9 @@ namespace redsquirrel
 				suite.waiting = item.value("waiting", false);
 				suite.failedNames = StringsFromJson(item, "failed_names");
 				suite.flakyNames = StringsFromJson(item, "flaky_names");
+				suite.part = item.value("part", "");
+				suite.log = item.value("log", "");
+				suite.skipReason = item.value("skip_reason", "");
 				report.suites.push_back(std::move(suite));
 			}
 		report.failed = RefsFromJson(json, "failed_tests");
@@ -532,7 +644,9 @@ namespace redsquirrel
 		for (const NightlySuiteReport& suite : report.suites)
 		{
 			if (suite.waiting)
-				text << "| " << suite.name << " | " << suite.tier << " | waiting for approval | | | | |\n";
+				text << "| " << suite.name << " | " << suite.tier << " | " << (suite.skipReason.empty() ? std::string("waiting for approval") : suite.skipReason) << " | | | | |\n";
+			else if (!suite.skipReason.empty())
+				text << "| " << suite.name << " | " << suite.tier << " | skipped: " << suite.skipReason << " | | | | |\n";
 			else
 				text << "| " << suite.name << " | " << suite.tier << " | " << suite.passed << " | " << suite.failed << " | " << suite.flaky << " | " << suite.skipped
 					<< " | " << Seconds(suite.seconds) << " |\n";
@@ -562,8 +676,28 @@ namespace redsquirrel
 			lines.push_back(slow.name + ": " + Seconds(slow.seconds) + " against " + Seconds(slow.baseline));
 		list("Slow steps", lines, "None.");
 		text << "\n## Steps\n\n";
+		const auto stepLine = [&text](const NightlyStepReport& step, const char* indent)
+		{
+			text << indent << "- " << step.title << ": " << step.state << " in " << Seconds(step.seconds) << (step.note.empty() ? "" : " (" + step.note + ")");
+			if (!step.log.empty())
+				text << ", log: [" << step.log << "](" << step.log << ")";
+			text << "\n";
+		};
 		for (const NightlyStepReport& step : report.steps)
-			text << "- " << step.title << ": " << step.state << (step.note.empty() ? "" : " (" + step.note + ")") << "\n";
+		{
+			stepLine(step, "");
+			for (const NightlyStepReport& part : step.parts)
+				stepLine(part, "  ");
+		}
+		bool anyLog = false;
+		for (const NightlySuiteReport& suite : report.suites)
+			if (!suite.log.empty())
+			{
+				if (!anyLog)
+					text << "\n## Logs\n\n";
+				anyLog = true;
+				text << "- " << suite.name << ": [" << suite.log << "](" << suite.log << ")\n";
+			}
 		return text.str();
 	}
 
@@ -611,7 +745,8 @@ namespace redsquirrel
 				letter = '_';
 		name.erase(std::remove(name.begin(), name.end(), ':'), name.end());
 		std::string folder = name;
-		for (int suffix = 2; std::filesystem::exists(root / folder, error); ++suffix)
+		// A folder that holds only the run's logs (no report yet) is the report's own folder.
+		for (int suffix = 2; std::filesystem::exists(root / folder / "report.json", error); ++suffix)
 			folder = name + "-" + std::to_string(suffix);
 		const std::filesystem::path path = root / folder;
 		std::filesystem::create_directories(path, error);

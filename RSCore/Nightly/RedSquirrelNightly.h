@@ -67,6 +67,7 @@ namespace redsquirrel
 	{
 		std::string name;
 		NightlyTestState state = NightlyTestState::Passed;
+		double seconds = 0.0;
 	};
 	// Runs a suite: every test when `only` is empty, else just the named ones (the rerun). Looks at `cancel` between tests.
 	using NightlySuiteRun = std::function<std::vector<NightlyTest>(const std::vector<std::string>& only, const std::atomic<bool>& cancel)>;
@@ -76,11 +77,20 @@ namespace redsquirrel
 		std::string tier;                 // fast, merge, full, nightly
 		bool approved = true;             // a suite that is not approved is listed as waiting and does not run
 		NightlySuiteRun run;
+		// The real run (RedSquirrelNightlyReal.h). part: unit, ui or testbench (the sub-step it belongs to; empty: none). log: the
+		// file the suite wrote, relative to the report folder. skipBefore: a reason it cannot run (checked first); skipAfter: a
+		// reason found while it ran, e.g. a fixture maker that is not available ("waiting for approval ..." marks it as waiting).
+		std::string part;
+		std::string log;
+		std::function<std::string()> skipBefore;
+		std::function<std::string()> skipAfter;
 	};
 	struct NightlyStepOutcome
 	{
 		bool ok = true;
 		std::string note;
+		std::string log;                  // relative to the report folder
+		bool skipped = false;             // not run, and the note says why: neither a pass nor a failure
 	};
 	using NightlyStepRun = std::function<NightlyStepOutcome(const std::atomic<bool>& cancel)>;
 
@@ -109,6 +119,9 @@ namespace redsquirrel
 		int skipped = 0;
 		double seconds = 0.0;
 		bool waiting = false;             // not approved: did not run
+		std::string part;
+		std::string log;
+		std::string skipReason;           // why it did not run (skipped counts 1)
 		std::vector<std::string> failedNames;
 		std::vector<std::string> flakyNames;
 	};
@@ -119,6 +132,8 @@ namespace redsquirrel
 		std::string state;                // off, passed, failed, stopped, skipped
 		double seconds = 0.0;
 		std::string note;
+		std::string log;                  // relative to the report folder
+		std::vector<NightlyStepReport> parts;   // the sub-steps of Run suites: Unit tests, Click-through tests, TestBench suites
 	};
 	struct NightlySlowStep
 	{
