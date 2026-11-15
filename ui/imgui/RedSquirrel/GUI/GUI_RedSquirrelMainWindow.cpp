@@ -1169,6 +1169,7 @@ namespace redsquirrel
 			data.nightly = nightly.HomeCard();
 			data.agentWaiting = AgentBranchWaiting();   // commits of finished agent jobs that nobody reviewed yet
 			data.agentBranch = AgentBranchWaitingName();
+			data.agentHasJobs = AgentBranchHasJobs();
 			for (const GUI_RedSquirrelGuideMe::Resumable& left : guideMe.Resumables())
 				data.guide.push_back({ left.id, left.title, left.progress });
 			data.recentFlows = flowEditor.PresetLibrary().RecentCards(3);

@@ -127,8 +127,11 @@ namespace redsquirrel
 		static const char* const sectionNames[] = { "atlas", "walkthrough", "code", "survey", "wiki" };
 		const std::string place = CurrentPlace();
 		const WorkSession& session = sessions.Active();
+		// "branch" is the branch the app is about: the focused branch (or the focused pull request's source), else the checked-out one.
+		const FocusData focusNow = RedSquirrelFocusHub::Instance().Snapshot();
+		const std::string focusedBranch = focusNow.kind == FocusKind::Repo ? std::string() : focusNow.branch;
 		Json state = { { "place", place }, { "session", { { "id", session.id }, { "name", session.name } } }, { "repository", navigator.RepositoryId() },
-			{ "branch", branch }, { "sessions", sessions.All().size() }, { "activity_open", activityOpen }, { "background_tasks", BackgroundTasks(false).size() } };
+			{ "branch", focusedBranch.empty() ? branch : focusedBranch }, { "checked_out_branch", branch }, { "sessions", sessions.All().size() }, { "activity_open", activityOpen }, { "background_tasks", BackgroundTasks(false).size() } };
 		{
 			// The task hub: what runs (id, kind, state, how far) and how much history it keeps.
 			const TaskSnapshot& hubState = HubSnapshot();
@@ -515,6 +518,7 @@ namespace redsquirrel
 					return no("pr.review_branch needs a branch: name one or focus a branch first");
 				ShowPlace(1);
 				reviewPanel.SetPrView(2);
+				RedSquirrelFocusHub::Instance().SelectBranch(target);   // reviewing a branch focuses it (docs/design/RedSquirrel_Focus.md: review is bound to a focus)
 				reviewPanel.Review(target);
 				return done("Reviewing " + target);
 			} });

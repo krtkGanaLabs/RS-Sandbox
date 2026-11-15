@@ -94,6 +94,7 @@ namespace redsquirrel
 		std::vector<HomeGuideRoute> guide;   // routes to resume
 		int agentWaiting = 0;        // commits of finished agent jobs not reviewed yet (the "Agent work" card; none: no card)
 		std::string agentBranch;     // the branch of the first job with commits waiting
+		bool agentHasJobs = false;   // a job exists: the card stays (without a count) so its job view is one click away
 		std::vector<FlowCardInfo> recentFlows;
 		std::vector<FlowCardInfo> suggestedFlows;
 		// The repository's overview page from the Atlas, valid for this frame; null while it is read (cards show skeletons).

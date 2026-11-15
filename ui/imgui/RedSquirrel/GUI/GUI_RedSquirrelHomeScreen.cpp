@@ -394,13 +394,16 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelHomeScreen::DrawAgentWork(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
 	{
-		if (data.agentWaiting <= 0)
-			return;   // the card goes away when nothing is unreviewed
+		if (data.agentWaiting <= 0 && !data.agentHasJobs)
+			return;   // no job at all: no card
 		if (BeginSectionCard(theme, "##homeAgentWork", "Agent work", {}, icons::Note))
 		{
 			ImGui::AlignTextToFramePadding();
-			ImGui::Text("%d %s waiting", data.agentWaiting, data.agentWaiting == 1 ? "commit" : "commits");
-			if (!data.agentBranch.empty())
+			if (data.agentWaiting > 0)
+				ImGui::Text("%d %s waiting", data.agentWaiting, data.agentWaiting == 1 ? "commit" : "commits");
+			else
+				ImGui::TextUnformatted("All agent commits are reviewed");   // the job and its branch stay one click away
+			if (data.agentWaiting > 0 && !data.agentBranch.empty())
 			{
 				ImGui::SameLine();
 				TextDisabledWrapped("on %s", data.agentBranch.c_str());
