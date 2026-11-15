@@ -1070,9 +1070,21 @@ namespace redsquirrel::ado
 		return (std::to_string(seconds / 86400) + " days ago");
 	}
 
-	AdoSnapshot SyncOnce(const AdoTarget& target, const std::string& team, const AdoFetch& fetch, const AdoSnapshot& previous,
+	AdoSnapshot SyncOnce(const AdoTarget& target, const std::string& team, const AdoFetch& rawFetch, const AdoSnapshot& previous,
 	                     const std::function<bool()>& stopped)
 	{
+		// Every call asks first, so a stop lands before the next call whatever step the pass is in
+		// (a slow reader on Windows made the steps between the old checkpoints add up to seconds).
+		const AdoFetch fetch = !rawFetch ? rawFetch : AdoFetch([&rawFetch, &stopped](const std::string& url)
+		{
+			if (stopped && stopped())
+			{
+				FetchReply reply;
+				reply.error = "stopped";
+				return reply;
+			}
+			return rawFetch(url);
+		});
 		AdoSnapshot next;
 		next.target = target;
 		next.team = team.empty() ? DefaultTeam(target) : team;
