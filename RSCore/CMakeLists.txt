@@ -387,6 +387,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFlowPackTests.cpp
         Tests/RedSquirrelStaticChecksTests.cpp
         Tests/RedSquirrelSarifTests.cpp
+        Tests/RedSquirrelParserFuzzTests.cpp
         Tests/RedSquirrelCompileDbTests.cpp
         Tests/RedSquirrelToolFinderTests.cpp
         Tests/RedSquirrelAnalysisProvidersTests.cpp
