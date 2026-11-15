@@ -1323,6 +1323,14 @@ namespace redsquirrel
 			DrawHeaderBar();
 		}
 #ifdef IMGUI_HAS_DOCK
+		// Guide me's drawer sits over this strip: reserving it as a right side bar keeps the places (and what they hold) beside it.
+		if (const float drawer = guideMe.DrawerWidth(theme->Current()); drawer > 0.0f)
+		{
+			const ImGuiWindowFlags room = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground
+				| ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
+			ImGui::BeginViewportSideBar("##RedSquirrelGuideRoom", ImGui::GetMainViewport(), ImGuiDir_Right, drawer, room);
+			ImGui::End();
+		}
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
 		dockspace = dockspaceId;
 		if (!layoutChecked || resetLayout)

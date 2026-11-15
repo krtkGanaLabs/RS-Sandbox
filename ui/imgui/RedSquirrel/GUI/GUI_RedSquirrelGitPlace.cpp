@@ -618,7 +618,7 @@ namespace redsquirrel
 				ImGui::SameLine();
 				if (ImGui::Selectable(row.name.c_str(), focused))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
-				GuideMarkItem(kGuideBranchRowLabel);
+				GuideMarkBranchRow(row.name, focused);
 				if (row.current)
 				{
 					ImGui::SameLine();
@@ -958,7 +958,7 @@ namespace redsquirrel
 				ImGui::SameLine();
 				if (ImGui::Selectable(row.name.c_str(), focused, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
-				GuideMarkItem(kGuideBranchRowLabel);
+				GuideMarkBranchRow(row.name, focused);
 				if (row.current)
 				{
 					ImGui::SameLine();

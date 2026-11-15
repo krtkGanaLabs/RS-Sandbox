@@ -16,6 +16,9 @@ namespace redsquirrel
 	void GuideMarkItem(const char* label);
 	// The branch rows of a list carry one label for them all.
 	inline constexpr const char* kGuideBranchRowLabel = "Focus on this branch";
+	// A branch row is outlined only when it is the branch the step is about (the last branch the guide saw an event for);
+	// with none known, the selected row. Never every row.
+	void GuideMarkBranchRow(const std::string& branch, bool selected);
 
 	// Guide me: the route picker (opened from Home) and the side panel with the open route's steps. UI thread only.
 	// A drawer on the right edge over the places, never modal: the person keeps working in the app while a step is open.
@@ -31,6 +34,8 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme);
 
 		bool Open() const { return open; }
+		// The width the drawer takes from the right edge while it is open, so the page beside it keeps its own room.
+		float DrawerWidth(const RedSquirrelTheme& theme) const { return open ? theme.metrics.Scaled(340.0f) : 0.0f; }
 		void SetOpen(bool shown) { open = shown; }
 		void Reload(const std::string& folder);    // empty: the shipped folder
 		void LoadDefault();
@@ -60,6 +65,7 @@ namespace redsquirrel
 
 		GuideMe guide;
 		UiCall uiCall;
+		std::string targetBranch;   // the branch of the last event that carried one; the step's outline goes on its row
 		bool open = false;
 		std::string loadedFrom;     // the folder the routes were read from, for the page
 	};

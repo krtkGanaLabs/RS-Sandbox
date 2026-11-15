@@ -26,6 +26,7 @@ namespace redsquirrel
 			std::string words;   // lower case, as a person reads the control
 			Rgba colour{};
 			bool pulse = true;
+			std::string branch;          // the branch row the step is about; empty: the selected row
 			bool insideGuide = false;   // the drawer's own buttons are never the target
 		};
 
@@ -64,6 +65,16 @@ namespace redsquirrel
 		mark.words = PlainWords(label.c_str());
 		mark.colour = colour;
 		mark.pulse = pulse;
+	}
+
+	void GuideMarkBranchRow(const std::string& branch, bool selected)
+	{
+		const Highlight& mark = Mark();
+		if (mark.words.empty() || mark.insideGuide)
+			return;
+		if (mark.branch.empty() ? !selected : mark.branch != branch)
+			return;
+		GuideMarkItem(kGuideBranchRowLabel);
 	}
 
 	void GuideMarkItem(const char* label)
@@ -194,8 +205,13 @@ namespace redsquirrel
 	void GUI_RedSquirrelGuideMe::Frame(const RedSquirrelTheme& theme)
 	{
 		for (const GuideEvent& event : GuideEventBus::Instance().Take())
+		{
+			if (const auto found = event.data.find("branch"); found != event.data.end() && !found->second.empty())
+				targetBranch = found->second;
 			guide.Emit(event);
+		}
 		UpdateHighlight(theme);
+		Mark().branch = targetBranch;
 	}
 
 	void GUI_RedSquirrelGuideMe::UpdateHighlight(const RedSquirrelTheme& theme)
@@ -244,8 +260,9 @@ namespace redsquirrel
 		if (!open)
 			return;
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		const float width = theme.metrics.Scaled(340.0f);
-		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - width, viewport->WorkPos.y), ImGuiCond_Always);
+		const float width = DrawerWidth(theme);
+		// The main window reserved this strip as a right side bar, so the work area ends where the drawer begins.
+		ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + viewport->Size.x - width, viewport->WorkPos.y), ImGuiCond_Always);
 		ImGui::SetNextWindowSize(ImVec2(width, viewport->WorkSize.y), ImGuiCond_Always);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(16.0f), theme.metrics.Scaled(14.0f)));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(theme.Get(Token::Surface1)));
