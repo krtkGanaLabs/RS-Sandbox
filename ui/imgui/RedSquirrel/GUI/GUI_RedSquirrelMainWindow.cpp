@@ -2101,8 +2101,8 @@ namespace redsquirrel
 				if (foldedDone > 0)
 					summary += std::to_string(foldedDone) + " done";
 				if (foldedIdle > 0)
-					summary += std::string(summary.empty() ? "" : " Â· ") + std::to_string(foldedIdle) + " idle";
-				summary += expanded ? "  âº less" : "  âº";
+					summary += std::string(summary.empty() ? "" : " · ") + std::to_string(foldedIdle) + " idle";
+				summary += expanded ? "  › less" : "  ›";
 				if (ChipButton(look, (summary + "##foldedTasks").c_str()))
 					storage->SetBool(foldedId, !expanded);
 				if (expanded)
@@ -2157,7 +2157,7 @@ namespace redsquirrel
 					activityOpen = false;
 				}
 				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("Threads, limits and priority: Settings âº Performance");
+					ImGui::SetTooltip("Threads, limits and priority: Settings › Performance");
 			}
 		}
 		ImGui::End();
