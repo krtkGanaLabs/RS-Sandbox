@@ -141,6 +141,9 @@ namespace redsquirrel
 
 	void EndSectionCard()
 	{
+		// An empty body leaves the cursor moved by SetCursorPos without an item: Dear ImGui reports that as an error.
+		if (ImGui::GetCurrentContext()->CurrentWindow->DC.IsSetPos)
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
 		ImGui::EndChild();
 	}
 
