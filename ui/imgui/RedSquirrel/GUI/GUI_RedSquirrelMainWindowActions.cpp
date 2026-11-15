@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "GUI_RedSquirrelAgentBranch.h"
+#include "GUI_RedSquirrelJobs.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelGuideMe.h"
@@ -31,9 +32,9 @@ namespace redsquirrel
 			const char* name;
 			int place;   // ShowPlace's number; -1 ask, -2 settings
 		};
-		constexpr std::array<PlaceName, 9> kPlaces = { { { "home", 4 }, { "ask", -1 }, { "code", 0 }, { "pr", 1 }, { "git", 7 }, { "tests", 6 }, { "flows", 5 },
+		constexpr std::array<PlaceName, 10> kPlaces = { { { "home", 4 }, { "ask", -1 }, { "code", 0 }, { "pr", 1 }, { "git", 7 }, { "tests", 6 }, { "jobs", 8 }, { "flows", 5 },
 			{ "memory", 2 }, { "settings", -2 } } };
-		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "flows", "memory", "settings" };
+		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings" };
 		const std::vector<std::string> kSectionChoices = { "atlas", "walkthrough", "code", "survey", "wiki" };
 		// Settings pages by name; the number is the page the Settings window keeps.
 		constexpr std::array<std::pair<const char*, int>, 9> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
@@ -76,6 +77,8 @@ namespace redsquirrel
 			return "flows";
 		if (frontPanel == 6)
 			return "tests";
+		if (frontPanel == 8)
+			return "jobs";
 		if (frontPanel == 7)
 			return "git";
 		if (frontPanel == 0)
@@ -237,6 +240,7 @@ namespace redsquirrel
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(AgentSendStateJson());   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
+		state.update(JobsStateJson());   // jobs_*, job_* of the Jobs place
 		state.update(AgentBranchStateJson());   // the agent branch's job: agent_branch, agent_worktree_*, agent_review_*, agent_commits_waiting ...; its status and counts win
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
 		state.update(LocalModelManager::Shared().StateJson());   // model_status, model_restarts, model_network (always no), model_message
@@ -766,25 +770,78 @@ namespace redsquirrel
 				AgentSendUseStubExecutor();
 				return done("The Local slot runs the scripted executor");
 			} });
-		// Phase 3 step 1: a scripted Task job on the branch page. Deterministic, no model; the commits are real, in the job's own worktree.
-		hub.Register({ "agent.stub_task", "Scripted agent Task job", "Send the packet of the branch page as a Task job to the scripted executor of the Local slot: it works step by step "
-			"(a confirm card between steps), each step changes src/Stub<n>.cpp and makes one real commit \"feat(stub): change <n>\" in the job's own branch agent/<job>-<id> and worktree under "
-			"the app data folder. Your branch and folder are never touched; nothing is merged or pushed.",
-			{ argument("commits", "int", false) }, UiActionClass::Change, {},
-			[this, done, no](const Json& arguments)
+		// Phase 3 steps 1 and 2: scripted jobs on the branch page's packet. Deterministic, no model; a Task's commits are real, in the job's own worktree.
+		const auto number = [](const Json& arguments, const char* name, int fallback)
+		{
+			return (arguments.contains(name) && arguments[name].is_number_integer() ? arguments[name].get<int>() : fallback);
+		};
+		hub.Register({ "agent.stub_task", "Scripted agent Task job", "Send the packet of the branch page as a Task job (preset Task (step by step)) to the scripted executor "
+			"of the Local slot, run on the Background lane: it works step by step (a confirm card between steps), each step changes src/Stub<n>.cpp and makes one real commit "
+			"\"feat(stub): change <n>\" in the job's own branch agent/<job>-<id> and worktree under the app data folder. It is a job of the Jobs place. name: the job's title "
+			"(a named job also waits for you after its last step); max_steps: the step budget; fail_step, fail_times: the check of that step fails that many times in a row; "
+			"max_retries: more tries before it asks you. A second Task job on the same repo is refused with a reason. Your branch and folder are never touched; nothing is merged or pushed.",
+			{ argument("name", "text", false), argument("commits", "int", false), argument("max_steps", "int", false), argument("fail_step", "int", false),
+				argument("fail_times", "int", false), argument("max_retries", "int", false) }, UiActionClass::Change, {},
+			[this, done, no, number](const Json& arguments)
 			{
-				int commits = 3;
-				if (arguments.contains("commits") && arguments["commits"].is_number_integer())
-					commits = arguments["commits"].get<int>();
 				const RepositoryRow* repository = navigator.CurrentRepository();
 				if (repository == nullptr)
 					return no("Open a repository first");
-				const std::string problem = AgentBranchStartStubTask(repository->name, reviewPanel.ShownBranch(), commits);
-				if (!problem.empty())
-					return no(problem);
-				ShowPlace(1);
-				reviewPanel.ShowAgentBranch();
-				return done("A Task job started with " + std::to_string(commits) + " scripted steps");
+				JobsStubTask options;
+				options.name = Text(arguments, "name");
+				options.commits = number(arguments, "commits", 3);
+				options.maxSteps = number(arguments, "max_steps", 0);
+				options.failStep = number(arguments, "fail_step", 0);
+				options.failTimes = number(arguments, "fail_times", 0);
+				options.maxRetries = number(arguments, "max_retries", 2);
+				const JobsStartResult started = JobsStartStubTask(repository->name, reviewPanel.ShownBranch(), options);
+				if (!started.problem.empty())
+					return no(started.problem);
+				if (!started.refusal.empty())
+				{
+					ShowPlace(1);
+					reviewPanel.ShowAgentBranch();   // the reason is shown on the branch page
+					return done("Refused: " + started.refusal);
+				}
+				if (options.name.empty())
+				{
+					ShowPlace(1);
+					reviewPanel.ShowAgentBranch();
+				}
+				else
+				{
+					ShowPlace(8);
+					JobsOpen(started.id);
+				}
+				return done("A Task job started with " + std::to_string(options.commits) + " scripted steps");
+			} });
+		hub.Register({ "agent.stub_review", "Scripted agent Review job", "Send the packet of the branch page as a Review job (preset Review a PR) to the scripted executor of the "
+			"Local slot, run on the Background lane: 4 journal steps with the tools packet_get, rule_check, symbol_find and findings_collect, 2 findings. No worktree, no commit.",
+			{ argument("name", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				if (repository == nullptr)
+					return no("Open a repository first");
+				const JobsStartResult started = JobsStartStubReview(repository->name, reviewPanel.ShownBranch(), Text(arguments, "name"));
+				if (!started.problem.empty())
+					return no(started.problem);
+				return done("A Review job started");
+			} });
+		hub.Register({ "agent.stub_speed", "Scripted agent speed", "How long each scripted step of the next agent jobs takes: slow (about 1.5 s, so Running can be seen) or fast (about 0.1 s).",
+			{ argument("mode", "choice", true, { "slow", "fast" }) }, UiActionClass::Change, {},
+			[done](const Json& arguments)
+			{
+				JobsSetSlow(Text(arguments, "mode") == "slow");
+				return done("The scripted agent steps run " + Text(arguments, "mode"));
+			} });
+		hub.Register({ "app.restart_soft", "Simulate a restart of the app", "Close and reopen the app's state without leaving the script: the agent jobs are read from disk again, "
+			"and the ones that were Running or Waiting for you read Stopped (app closed).",
+			{}, UiActionClass::Change, {},
+			[done](const Json&)
+			{
+				JobsRestartSoft();
+				return done("The app's state is read again");
 			} });
 		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports or Nightly in the Tests place (pr: Git › PR & commit, where it moved).",
 			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "pr" }) }, UiActionClass::Navigate, {},

@@ -2,6 +2,7 @@
 #include "RedSquirrelFolderPicker.h"
 #include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "GUI_RedSquirrelJobs.h"
 #include "RedSquirrelSlowScope.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelFocusHub.h"
@@ -1071,6 +1072,13 @@ namespace redsquirrel
 			const PlaceColours placeScope(placeTheme);
 			gitPlace.Draw(placeTheme);
 		}
+		if (standalone && frontPanel == 8 && !homeActive)
+		{
+			// The Jobs place: Running and Past agent jobs, one job's budgets, journal and cards, over the work area right of the rail.
+			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Jobs, placeColours);
+			const PlaceColours placeScope(placeTheme);
+			JobsDraw(placeTheme);
+		}
 		if (focusPlace >= 0)
 		{
 			if (!standalone)
@@ -1244,6 +1252,11 @@ namespace redsquirrel
 		{
 			flowsInCentre = false;   // Git takes the centre like Tests
 			gitPlace.Focus();
+		}
+		else if (place == 8)
+		{
+			flowsInCentre = false;   // Jobs takes the centre like Tests; it opens on its list
+			JobsShowList();
 		}
 		else
 		{
@@ -1763,6 +1776,7 @@ namespace redsquirrel
 				{ ICON_FA_CODE_PULL_REQUEST, "PR", Place::Review, "PR: Home, My PRs and Reviews", true },
 				{ ICON_FA_CODE_BRANCH, "Git", Place::Git, "Git: overview, update branch, PR & commit, history and branches", true },
 				{ ICON_FA_FLASK, "Tests", Place::Tests, "Tests: static checks, integration tests and reports", true },
+				{ ICON_FA_LIST_CHECK, "Jobs", Place::Jobs, "Jobs: agent jobs running and past, with budgets and journals", true },
 				{ ICON_FA_DIAGRAM_PROJECT, "Flows", Place::Flows, "Flows: the editor, the library and runs", true },
 				{ ICON_FA_BRAIN, "Memory", Place::Memory, "Memory: notes, chats and cards kept", true },
 				{ ICON_FA_GEAR, "Settings", Place::Settings, "Settings", true },
@@ -1770,8 +1784,10 @@ namespace redsquirrel
 			if (atHome)
 				active = 0;
 			else if (settings.IsOpen() && frontPanel == 3)
-				active = 8;
+				active = 9;
 			else if (flowsFront)
+				active = 7;
+			else if (frontPanel == 8)
 				active = 6;
 			else if (frontPanel == 7)
 				active = 4;
@@ -1782,18 +1798,18 @@ namespace redsquirrel
 			else if (frontPanel == 1)
 				active = 3;
 			else if (frontPanel == 2)
-				active = 7;
+				active = 8;
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 windowPos = ImGui::GetWindowPos();
 			const float itemHeight = current.metrics.Scaled(54.0f);
 			const float inset = current.metrics.Scaled(8.0f);
 			const float labelSize = RoleSize(current, TextRole::Caption) - 1.0f;   // the caption, a hair smaller to sit under a rail icon
-			for (int index = 0; index < 9; ++index)
+			for (int index = 0; index < 10; ++index)
 			{
 				const Item& item = items[index];
 				if (!item.shown)
 					continue;
-				if (index == 8)   // the Activity badge, then Settings, at the foot
+				if (index == 9)   // the Activity badge, then Settings, at the foot
 				{
 					const float badgeRoom = current.metrics.Scaled(56.0f);
 					ImGui::SetCursorPosY((std::max)(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - itemHeight - badgeRoom - current.metrics.Scaled(10.0f)));
@@ -1828,7 +1844,7 @@ namespace redsquirrel
 				DrawLoggedText(drawList, ImGui::GetFont(), labelSize, ImVec2(at.x + (width - nameSize.x) * 0.5f, at.y + itemHeight * 0.66f - nameSize.y * 0.5f), ToU32(index == active ? current.Get(Token::Text) : current.Get(Token::TextMuted)), item.name);
 				if (pressed)
 				{
-					static const char* const placeIds[] = { "home", "ask", "code", "pr", "git", "tests", "flows", "memory", "settings" };
+					static const char* const placeIds[] = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings" };
 					RunUiAction("place.open", { { "place", placeIds[index] } });   // the same path as the tool
 				}
 			}

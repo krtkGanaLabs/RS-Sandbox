@@ -15,8 +15,38 @@ namespace redsquirrel
 
 	// The repository the jobs belong to (its folder). Loads the job records of that repository once; cheap when called again with the same folder.
 	void AgentBranchSetRepository(const std::filesystem::path& repoRoot);
-	// do "agent.stub_task": the scripted Task executor on the branch page's packet. Empty when started, else why not.
-	std::string AgentBranchStartStubTask(const std::string& repositoryName, const std::string& branch, int commits);
+	// A Task job's slot on the branch page (Phase 3 step 2 runs it from the Jobs place): the record, its scripted plan and the Send to events;
+	// nothing is run and no branch exists until the first step. error is set when it cannot be made.
+	struct AgentBranchTask
+	{
+		std::string error;
+		std::string name;        // <slug>-<6 hex>, the job id
+		std::string branch;      // agent/<name>
+		std::string repoKey;     // AgentRepoKey of the repository
+		std::string packetId;
+		std::filesystem::path repoRoot;
+	};
+	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits);
+	// What the confirm card's buttons do for a job that the Jobs place drives, and whether the card is hidden because the job asks something else.
+	struct AgentBranchDriver
+	{
+		std::function<void()> proceed;   // Continue
+		std::function<void()> stop;      // Stop here
+		std::function<bool()> hold;      // true: show no confirm card now (the escalation card asks instead)
+	};
+	void AgentBranchSetDriver(const std::string& name, AgentBranchDriver driver);
+	// The next step's commit now, on the calling thread (a Background lane task): the first call makes the branch and the worktree. Returns
+	// "" or why not; summary gets the commit's subject. finishAtLast false: the job does not end by itself after the last step.
+	std::string AgentBranchCommitStep(const std::string& name, bool finishAtLast, std::string& summary);
+	// The job ended: Done, Stopped or Failed. The commits stay for review.
+	void AgentBranchEndJob(const std::string& name, const std::string& status, const std::string& error);
+	void AgentBranchSelectJob(const std::string& name);   // the job view shows that job
+	int AgentBranchJobCommits(const std::string& name);   // -1 when there is no such job
+	// Records left Running or Waiting for you by a closed app are marked Stopped when loaded, unless the check says the job works in this process.
+	void AgentBranchSetLiveCheck(std::function<bool(const std::string&)> isLive);
+	void AgentBranchShowRefusal(const std::string& text);   // shown above the job view; empty clears it
+	std::filesystem::path AgentBranchRepository();          // the folder the agent jobs belong to; empty when none is open
+	void AgentBranchReload();                              // read the records of the repository again (a soft restart)
 	bool AgentBranchHasJobs();
 	// Unreviewed commits of jobs that are over, over all jobs of the repository (Home's "N commits waiting").
 	int AgentBranchWaiting();
@@ -24,7 +54,8 @@ namespace redsquirrel
 	void AgentBranchSelectWaiting();        // the job view shows that job
 	void AgentBranchSetOpenGit(std::function<void()> open);   // "Open in Git place"
 	// The job view: Agent branch, Worktree, the confirm card, the commit cards, merge and discard. UI thread.
-	void AgentBranchDraw(const RedSquirrelTheme& theme);
+	// showOthers false (inside a Jobs-place job): without the list of the repository's other jobs.
+	void AgentBranchDraw(const RedSquirrelTheme& theme, bool showOthers = true);
 	// agent_branch, agent_worktree_*, agent_job_*, agent_review_*, agent_branch_subject_<n>, agent_commits_waiting ... for ui_state.
 	Json AgentBranchStateJson();
 }

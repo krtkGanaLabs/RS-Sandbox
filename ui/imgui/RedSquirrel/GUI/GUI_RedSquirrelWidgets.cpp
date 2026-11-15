@@ -833,7 +833,7 @@ namespace redsquirrel
 		// Hues far enough apart to tell at a glance, of like strength; a little deeper on the light theme.
 		// The design system's place accents: Code blue, PR violet, Git purple, Tests green, Flows teal, Memory gold.
 		const char* hex = place == Place::Atlas ? "#4C9AFF" : place == Place::Review ? "#C678DD" : place == Place::Memory ? "#E0B341"
-			: place == Place::Flows ? "#2BB5C8" : place == Place::Git ? "#8B7CF6" : place == Place::Tests ? "#3FB37F"
+			: place == Place::Flows ? "#2BB5C8" : place == Place::Git ? "#8B7CF6" : place == Place::Tests ? "#3FB37F" : place == Place::Jobs ? "#E0786A"
 			: place == Place::Chat ? "#8AB4F8" : place == Place::Settings ? "#7C8BA6" : "#D2552B";
 		Rgba colour{};
 		ParseHex(hex, colour);

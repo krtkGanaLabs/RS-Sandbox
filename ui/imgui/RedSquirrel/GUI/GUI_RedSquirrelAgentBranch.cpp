@@ -44,6 +44,7 @@ namespace redsquirrel
 			bool hasConflict = false;
 			AgentRewriteOutcome conflict;
 			std::size_t conflictFor = 0;
+			AgentBranchDriver driver;   // the Jobs place drives the steps; the confirm card calls it
 			std::atomic<bool> busy{ false };
 		};
 
@@ -56,6 +57,8 @@ namespace redsquirrel
 			std::filesystem::path repoRoot;
 			std::filesystem::path dataFolder;
 			std::function<void()> openGit;
+			std::function<bool(const std::string&)> isLive;   // a job of this process still works (never marked stopped at load)
+			std::string refusal;
 			std::string loadedFor;
 		};
 
@@ -141,46 +144,14 @@ namespace redsquirrel
 				}, BackgroundLane());
 		}
 
-		// One step of the Task job. The first one makes the branch and the worktree.
-		void SubmitStep(const std::shared_ptr<JobSlot>& slot)
+		std::shared_ptr<JobSlot> SlotNamed(const std::string& name)
 		{
-			if (slot->busy.exchange(true))
-				return;
-			TaskHub::Instance().Submit("Agent job step", TaskKind::Git, [slot](TaskContext&)
-				{
-					Store& store = Shared();
-					AgentJobRecord work;
-					AgentTaskStep step;
-					std::filesystem::path data;
-					bool first = false;
-					{
-						std::lock_guard<std::mutex> guard(store.lock);
-						work = slot->record;
-						data = store.dataFolder;
-						first = work.worktree.empty();
-						if (static_cast<std::size_t>(work.step) < slot->steps.size())
-							step = slot->steps[static_cast<std::size_t>(work.step)];
-					}
-					if (first)
-					{
-						// The person's folder as it is before the first change: the walk compares with this after every call.
-						const AgentUserState before = AgentReadUserState(FromUtf8(work.repoRoot));
-						std::lock_guard<std::mutex> guard(store.lock);
-						slot->userBefore = before;
-					}
-					const AgentOutcome outcome = AgentRunStep(work, data, step, *slot->core);
-					OpResult result;
-					result.error = !outcome.ok;
-					result.notice = outcome.problem;
-					if (outcome.ok && !work.worktree.empty())
-					{
-						std::lock_guard<std::mutex> guard(store.lock);
-						slot->underAppData = AgentIsInside(data, FromUtf8(work.worktree));
-						slot->insideRepo = AgentIsInside(FromUtf8(work.repoRoot), FromUtf8(work.worktree));
-						slot->stepTitles.push_back(step.title);
-					}
-					Finish(slot, work, result);
-				}, BackgroundLane());
+			Store& store = Shared();
+			std::lock_guard<std::mutex> guard(store.lock);
+			for (const std::shared_ptr<JobSlot>& slot : store.jobs)
+				if (slot->record.Name() == name)
+					return slot;
+			return nullptr;
 		}
 
 		std::shared_ptr<JobSlot> Selected()
@@ -316,23 +287,29 @@ namespace redsquirrel
 			}, BackgroundLane());
 	}
 
-	std::string AgentBranchStartStubTask(const std::string& repositoryName, const std::string& branch, int commits)
+	AgentBranchTask AgentBranchCreateTask(const std::string& repositoryName, const std::string& branch, const std::string& title, int commits)
 	{
 		Store& store = Shared();
+		AgentBranchTask made;
 		if (commits < 1 || commits > 12)
-			return "commits must be between 1 and 12";
+		{
+			made.error = "commits must be between 1 and 12";
+			return made;
+		}
 		std::filesystem::path repoRoot;
 		{
 			std::lock_guard<std::mutex> guard(store.lock);
 			repoRoot = store.repoRoot;
 		}
 		if (repoRoot.empty())
-			return "Open a repository first";
-		const std::string title = "Stub task " + (branch.empty() ? std::string("work") : branch);
+		{
+			made.error = "Open a repository first";
+			return made;
+		}
 		const AgentPacket packet = AgentMakeTaskPacket(repositoryName, branch, title, "Scripted task: " + std::to_string(commits) + " small commits.", commits);
 		auto slot = std::make_shared<JobSlot>();
 		slot->record.slug = AgentSlug(title);
-		slot->record.id = AgentNewId(packet.contentId + branch);
+		slot->record.id = AgentNewId(packet.contentId + branch + title);
 		slot->record.packetContentId = packet.contentId;
 		slot->record.title = title;
 		slot->record.repoRoot = ToUtf8(repoRoot);
@@ -341,14 +318,139 @@ namespace redsquirrel
 		slot->record.branch = "agent/" + slot->record.Name();
 		slot->steps = AgentStubSteps(commits);
 		slot->core = std::make_shared<JobCore>("job-" + slot->record.id, "local", packet.contentId, AgentJobKind::Task, nullptr);
+		made.name = slot->record.Name();
+		made.branch = slot->record.branch;
+		made.repoRoot = repoRoot;
+		made.repoKey = AgentRepoKey(repoRoot);
+		made.packetId = packet.contentId;
 		{
 			std::lock_guard<std::mutex> guard(store.lock);
 			store.jobs.push_back(slot);
 			store.selected = store.jobs.size() - 1;
 		}
 		AgentSendShowJob(JobHandle(slot->core), packet);   // the Send to job view reads the same events
-		SubmitStep(slot);
-		return std::string();
+		return made;
+	}
+
+	void AgentBranchSetDriver(const std::string& name, AgentBranchDriver driver)
+	{
+		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))
+		{
+			std::lock_guard<std::mutex> guard(Shared().lock);
+			slot->driver = std::move(driver);
+		}
+	}
+
+	std::string AgentBranchCommitStep(const std::string& name, bool finishAtLast, std::string& summary)
+	{
+		const std::shared_ptr<JobSlot> slot = SlotNamed(name);
+		if (!slot)
+			return "The job is not there";
+		Store& store = Shared();
+		slot->busy = true;
+		AgentJobRecord work;
+		AgentTaskStep step;
+		std::filesystem::path data;
+		bool first = false;
+		{
+			std::lock_guard<std::mutex> guard(store.lock);
+			work = slot->record;
+			data = store.dataFolder;
+			first = work.worktree.empty();
+			if (static_cast<std::size_t>(work.step) < slot->steps.size())
+				step = slot->steps[static_cast<std::size_t>(work.step)];
+		}
+		if (first)
+		{
+			// The person's folder as it is before the first change: the walk compares with this after every call.
+			const AgentUserState before = AgentReadUserState(FromUtf8(work.repoRoot));
+			std::lock_guard<std::mutex> guard(store.lock);
+			slot->userBefore = before;
+		}
+		work.status = "Running";
+		const AgentOutcome outcome = AgentRunStep(work, data, step, *slot->core, finishAtLast);
+		OpResult result;
+		result.error = !outcome.ok;
+		result.notice = outcome.problem;
+		if (outcome.ok && !work.worktree.empty())
+		{
+			std::lock_guard<std::mutex> guard(store.lock);
+			slot->underAppData = AgentIsInside(data, FromUtf8(work.worktree));
+			slot->insideRepo = AgentIsInside(FromUtf8(work.repoRoot), FromUtf8(work.worktree));
+			slot->stepTitles.push_back(step.title);
+		}
+		if (outcome.ok && !work.commits.empty())
+			summary = work.commits.back().subject;
+		Finish(slot, work, result);
+		return (outcome.ok ? std::string() : outcome.problem);
+	}
+
+	void AgentBranchEndJob(const std::string& name, const std::string& status, const std::string& error)
+	{
+		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))
+		{
+			{
+				std::lock_guard<std::mutex> guard(Shared().lock);
+				AgentFinishJob(slot->record, *slot->core, status, error);
+			}
+			SaveAsync(slot);
+		}
+	}
+
+	void AgentBranchSelectJob(const std::string& name)
+	{
+		Store& store = Shared();
+		std::lock_guard<std::mutex> guard(store.lock);
+		for (std::size_t index = 0; index < store.jobs.size(); ++index)
+			if (store.jobs[index]->record.Name() == name)
+			{
+				store.selected = index;
+				return;
+			}
+	}
+
+	int AgentBranchJobCommits(const std::string& name)
+	{
+		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))
+		{
+			std::lock_guard<std::mutex> guard(Shared().lock);
+			return static_cast<int>(slot->record.commits.size());
+		}
+		return -1;
+	}
+
+	void AgentBranchSetLiveCheck(std::function<bool(const std::string&)> isLive)
+	{
+		Store& store = Shared();
+		std::lock_guard<std::mutex> guard(store.lock);
+		store.isLive = std::move(isLive);
+	}
+
+	void AgentBranchShowRefusal(const std::string& text)
+	{
+		Store& store = Shared();
+		std::lock_guard<std::mutex> guard(store.lock);
+		store.refusal = text;
+	}
+
+	std::filesystem::path AgentBranchRepository()
+	{
+		Store& store = Shared();
+		std::lock_guard<std::mutex> guard(store.lock);
+		return store.repoRoot;
+	}
+
+	void AgentBranchReload()
+	{
+		Store& store = Shared();
+		std::filesystem::path root;
+		{
+			std::lock_guard<std::mutex> guard(store.lock);
+			root = store.repoRoot;
+			store.loadedFor.clear();
+		}
+		if (!root.empty())
+			AgentBranchSetRepository(root);
 	}
 
 	bool AgentBranchHasJobs()
@@ -397,9 +499,18 @@ namespace redsquirrel
 		store.openGit = std::move(open);
 	}
 
-	void AgentBranchDraw(const RedSquirrelTheme& theme)
+	void AgentBranchDraw(const RedSquirrelTheme& theme, bool showOthers)
 	{
 		Store& store = Shared();
+		{
+			std::string refusal;
+			{
+				std::lock_guard<std::mutex> guard(store.lock);
+				refusal = store.refusal;
+			}
+			if (!refusal.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", refusal.c_str());
+		}
 		const std::shared_ptr<JobSlot> slot = Selected();
 		if (!slot)
 		{
@@ -417,8 +528,10 @@ namespace redsquirrel
 		std::string stepTitle;
 		std::vector<std::pair<std::string, std::string>> others;   // other jobs: branch, status
 		std::size_t selectedIndex = 0;
+		AgentBranchDriver driver;
 		{
 			std::lock_guard<std::mutex> guard(store.lock);
+			driver = slot->driver;
 			record = slot->record;
 			facts = slot->facts;
 			notice = slot->notice;
@@ -457,7 +570,8 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", record.error.c_str());
 
 		// ---- the confirm card between steps ----
-		if (record.status == "Waiting for you")
+		const bool held = (driver.hold && driver.hold());   // the job asks the person something else (its escalation card)
+		if (record.status == "Waiting for you" && !held)
 		{
 			ImGui::Spacing();
 			if (ImGui::BeginChild("##agentConfirm", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
@@ -470,29 +584,17 @@ namespace redsquirrel
 						last.testsRun.empty() ? "" : "; tests: ", last.testsRun.c_str());
 				}
 				ImGui::BeginDisabled(busy);
-				if (ImGui::Button("Continue"))
-				{
-					{
-						std::lock_guard<std::mutex> guard(store.lock);
-						slot->record.status = "Running";
-					}
-					SubmitStep(slot);
-				}
+				if (ImGui::Button("Continue") && driver.proceed)
+					driver.proceed();
 				ImGui::SameLine();
-				if (ImGui::Button("Stop here"))
-				{
-					{
-						std::lock_guard<std::mutex> guard(store.lock);
-						AgentStopJob(slot->record, *slot->core);
-					}
-					SaveAsync(slot);
-				}
+				if (ImGui::Button("Stop here") && driver.stop)
+					driver.stop();
 				ImGui::EndDisabled();
 				TextDisabledWrapped("The job waits here for you. Review the commits below while it waits.");
 			}
 			ImGui::EndChild();
 		}
-		else if (record.status == "Running")
+		else if (record.status == "Running" && !held)
 			TextDisabledWrapped(ICON_FA_SPINNER "  Step %d of %d is running...", record.step + 1, record.totalSteps);
 
 		// ---- the summary once everything is decided ----
@@ -826,7 +928,7 @@ namespace redsquirrel
 		}
 
 		// ---- the other jobs of this repository ----
-		if (others.size() > 1)
+		if (showOthers && others.size() > 1)
 		{
 			ImGui::Spacing();
 			SectionLabel(theme, "Agent jobs of this repository");
