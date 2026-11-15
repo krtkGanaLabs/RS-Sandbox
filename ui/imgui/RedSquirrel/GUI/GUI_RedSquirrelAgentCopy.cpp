@@ -1,9 +1,12 @@
 #include "GUI_RedSquirrelAgentCopy.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <set>
+#include <thread>
 #include <vector>
 
 #include "GUI_RedSquirrelBlocks.h"
@@ -77,9 +80,23 @@ namespace redsquirrel
 			return text;
 		}
 
+		// Windows refuses the clipboard while another program has it open (clipboard history, remote desktop): ImGui drops the
+		// text without a word. Set it, read it back and try again a few times.
+		void SetClipboard(const std::string& text)
+		{
+			for (int attempt = 0; attempt < 8; ++attempt)
+			{
+				ImGui::SetClipboardText(text.c_str());
+				const char* now = ImGui::GetClipboardText();
+				if (now != nullptr && std::strcmp(now, text.c_str()) == 0)
+					return;
+				std::this_thread::sleep_for(std::chrono::milliseconds(25));
+			}
+		}
+
 		void Put(const Slot& slot, const std::string& kind)
 		{
-			ImGui::SetClipboardText(slot.markdown.c_str());
+			SetClipboard(slot.markdown);
 			WorkState::Instance().RememberPrompt("agent", slot.markdown);   // Memory lists it under Recent prompts
 			Shared().lastKind = kind;
 		}
@@ -156,7 +173,7 @@ namespace redsquirrel
 		for (const auto& item : items)
 			markdown += "## " + item.first + "\n\n" + item.second + "\n\n";
 		markdown = RedactSecrets(markdown);
-		ImGui::SetClipboardText(markdown.c_str());
+		SetClipboard(markdown);
 		WorkState::Instance().RememberPrompt("agent", markdown);
 		Shared().lastKind = "context";
 		return markdown;
