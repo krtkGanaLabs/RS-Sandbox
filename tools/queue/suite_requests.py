@@ -12,6 +12,8 @@ Lines, in order:
     uitest <name> limit=<seconds>                                 each world script alone (it needs its own world, not a shared set)
     uitest hangprobe work=hang limit=<seconds>                    nightly only: a probe for freezes, not a pass/fail walk
 The unit tests come first, so a script list that drifted from the manifest fails before any app starts.
+With --notes, the nightly tier also prints the nightly extras (steps that are not click scripts, such as the scale run) as '#' comment
+lines: what the Windows queue is to run once its action exists. Without --notes the output stays pure request lines.
 Exit code 2 when the tier is unknown or the manifest is unusable.
 """
 import argparse
@@ -23,6 +25,22 @@ TIERS = ["fast", "merge", "full", "nightly"]
 MAKER_ORDER = ["focus", "replay", "git", "guidelines", "llama"]
 SINGLE_MAKERS = {"world"}
 HANG_PROBES = {"hangprobe"}
+
+# Nightly extras: not click scripts, so not in suite.json. The queue has no action for them yet (that needs the PC visit, see
+# docs/testing/windows-suite.md, "Scale run"); until then this entry is the one place that says how they run.
+NIGHTLY_EXTRAS = [
+    {
+        "name": "scale",
+        "limit": 5400,
+        "steps": [
+            "python tests/scale/gen_scale_repo.py %SCALE_REPO% --files 5000 --modules 40 --seed 1",
+            "set REDSQUIRREL_SCALE_REPO=%SCALE_REPO%",
+            "test * exe=RSScaleTests",
+            "delete %SCALE_REPO%",
+        ],
+        "result": "tests/scale/results/<date>-<machine>.json; a step >20% slower than the windows entry of tests/scale/baseline.json is a FAIL",
+    },
+]
 
 
 def request_lines(scripts, tier):
@@ -40,10 +58,22 @@ def request_lines(scripts, tier):
     return lines
 
 
+def extra_lines(tier):
+    if tier != "nightly":
+        return []
+    lines = []
+    for extra in NIGHTLY_EXTRAS:
+        lines.append("# nightly extra %s (limit=%d, no queue action yet):" % (extra["name"], extra["limit"]))
+        lines.extend("#   " + step for step in extra["steps"])
+        lines.append("#   -> " + extra["result"])
+    return lines
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("tier", choices=TIERS)
+    parser.add_argument("--notes", action="store_true", help="also print the nightly extras as comment lines")
     parser.add_argument("--suite", default=os.path.join(here, "..", "..", "tests", "ui", "suite.json"))
     args = parser.parse_args()
     try:
@@ -55,7 +85,10 @@ def main():
     except (OSError, ValueError, KeyError) as problem:
         print("suite_requests: %s" % problem, file=sys.stderr)
         return 2
-    print("\n".join(request_lines(scripts, args.tier)))
+    lines = request_lines(scripts, args.tier)
+    if args.notes:
+        lines += extra_lines(args.tier)
+    print("\n".join(lines))
     return 0
 
 

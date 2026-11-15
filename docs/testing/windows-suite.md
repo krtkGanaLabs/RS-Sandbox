@@ -13,7 +13,7 @@ A tier runs its own scripts and those of the tiers below it.
 | fast | on each merge batch | about six scripts covering Home, Code, PR, Git, Flows and GEAR; under 5 minutes in total |
 | merge | on each merge batch, after fast | the pages most merges touch: PR checks, branch update, flow editor, integration, focus pages, guidelines |
 | full | at integration points | every other script on the llama repository and the fixtures |
-| nightly | every night | everything, plus the world scripts (the demo world), the freeze probe `hangprobe`, and the scale runs |
+| nightly | every night | everything, plus the world scripts (the demo world), the freeze probe `hangprobe`, and the scale run (see below) |
 
 `python tools/queue/suite_requests.py <tier>` prints the queue request lines for a tier: first `buildtest`, then the unit tests
 `RedSquirrelTests` and `RedSquirrelGearRecorderTests`, then one `uitestset <maker> a,b,c limit=N` per maker, the world scripts as single
@@ -105,3 +105,27 @@ adjusting after the first run.
 3. An `uitestsuite <tier>` action that reads `suite.json` and expands to the request lines above.
 4. Capture the app's stderr next to the report, so a crash before the first step is visible.
 5. Report FLAKY (fail, then pass on rerun) by test name in the result.
+6. A `scale` action for the nightly tier (see "Scale run"): generate the repository, run `RSScaleTests` with `REDSQUIRREL_SCALE_REPO` set, delete the
+   repository, and fail the night when the test fails. Until it exists, `python tools/queue/suite_requests.py nightly --notes` prints the steps as comments.
+
+## Scale run
+
+`RSScaleTests` (RSCore, `RSCore/Tests/RedSquirrelScaleTests.cpp`) indexes a large synthetic repository with the real indexer and times the steps
+people wait for: full index, a run with nothing changed, a run after 1% of the files changed, the link stages, the Atlas, 20 searches, a
+static-analysis dry run (jobs built for every file, a stub in place of the tools, no compiler needed) and opening the repository list.
+It is skipped unless `REDSQUIRREL_SCALE_REPO` is set, so the normal unit-test run is unaffected.
+
+Steps for the queue (about 5000 files, 120k symbols, about 45 MB; without `--history`, which only matters for the Git pages):
+
+    python tests/scale/gen_scale_repo.py <work>\scale_repo --files 5000 --modules 40 --seed 1
+    set REDSQUIRREL_SCALE_REPO=<work>\scale_repo
+    RSScaleTests.exe                       (--update-baseline writes this run as the new baseline of this platform)
+    rmdir /s /q <work>\scale_repo
+
+* The generator is seeded and byte-identical for the same options, so numbers are comparable from night to night. It needs only Python.
+* The test writes `tests/scale/results/<date>-<machine>.json` (steps in ms, counts, database size, peak memory, per-stage times and a
+  `suspicious` list) and compares `steps_ms` with the entry of its platform in `tests/scale/baseline.json`. A step that is more than 20% **and** more
+  than 40 ms slower is a failure. The `windows` entry does not exist until the first run on the PC with `--update-baseline`; until then the run only records.
+  A baseline taken on another repository size is refused (regenerate with the same options).
+* Give it a quiet machine and the release build; debug builds and a running antivirus scan change the numbers by factors, not percent.
+* Disk: repository about 45 MB, index database a few hundred MB while it runs (removed afterwards).
