@@ -81,7 +81,7 @@ namespace redsquirrel
 	// The gtest executables RSCoreTests, RedSquirrelTests, RedSquirrelGearRecorderTests and DreyTests that exist, in that order (the
 	// first of each name found in the folders, a Release folder first; searched down to `depth` folders).
 	std::vector<NightlyExecutable> FindGtestExecutables(const std::vector<std::filesystem::path>& folders, int depth = 5);
-	std::optional<std::filesystem::path> FindExecutable(const std::string& name, const std::vector<std::filesystem::path>& folders, int depth = 5);
+	std::optional<std::filesystem::path> FindProgramFile(const std::string& name, const std::vector<std::filesystem::path>& folders, int depth = 5);
 	// A suite for one gtest executable. run({}) runs everything; run(names) reruns just those with --gtest_filter. A crash, a timeout
 	// or a missing result file is one failed test (name.crash, name.timeout), never a silent pass.
 	NightlySuite MakeGtestSuite(const NightlyConfig& config, const NightlyExecutable& executable, NightlyProcessRunner runner);

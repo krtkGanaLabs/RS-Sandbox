@@ -279,7 +279,7 @@ namespace redsquirrel
 		return filter;
 	}
 
-	std::optional<fs::path> FindExecutable(const std::string& name, const std::vector<fs::path>& folders, int depth)
+	std::optional<fs::path> FindProgramFile(const std::string& name, const std::vector<fs::path>& folders, int depth)
 	{
 		const std::string wanted = ExeName(name);
 		for (const fs::path& folder : folders)
@@ -322,7 +322,7 @@ namespace redsquirrel
 	{
 		std::vector<NightlyExecutable> found;
 		for (const char* name : { "RSCoreTests", "RedSquirrelTests", "RedSquirrelGearRecorderTests", "DreyTests" })
-			if (const std::optional<fs::path> path = FindExecutable(name, folders, depth))
+			if (const std::optional<fs::path> path = FindProgramFile(name, folders, depth))
 				found.push_back({ name, *path });
 		return found;
 	}
@@ -591,7 +591,7 @@ namespace redsquirrel
 			return "TestBench not set up: no bench config path in the Nightly settings";
 		if (!fs::is_regular_file(config.testBenchConfig, error))
 			return "TestBench not set up: bench config " + ToUtf8(config.testBenchConfig) + " not found";
-		if (!FindExecutable("rstest", { config.buildFolder, config.appExe.parent_path() }, 4))
+		if (!FindProgramFile("rstest", { config.buildFolder, config.appExe.parent_path() }, 4))
 			return "TestBench not set up: rstest not found next to the build";
 		return {};
 	}
@@ -601,7 +601,7 @@ namespace redsquirrel
 		std::error_code error;
 		if (!fs::is_regular_file(config.repoRoot / "tests" / "scale" / "gen_scale_repo.py", error))
 			return "tests/scale/gen_scale_repo.py not found";
-		if (!FindExecutable("RSScaleTests", { config.buildFolder, config.appExe.parent_path() }, 4))
+		if (!FindProgramFile("RSScaleTests", { config.buildFolder, config.appExe.parent_path() }, 4))
 			return "RSScaleTests not found next to the build";
 		return {};
 	}
@@ -645,7 +645,7 @@ namespace redsquirrel
 		fs::path ResolveApp(const NightlyConfig& config)
 		{
 			if (!config.useInstalledBuild)
-				if (const std::optional<fs::path> built = FindExecutable("RedSquirrelApp", { config.buildFolder }, 5))
+				if (const std::optional<fs::path> built = FindProgramFile("RedSquirrelApp", { config.buildFolder }, 5))
 					return *built;
 			return config.appExe;
 		}
@@ -801,7 +801,7 @@ namespace redsquirrel
 				}
 				if (cancel.load())
 					return tests;
-				const std::optional<fs::path> rstest = FindExecutable("rstest", { config.buildFolder, config.appExe.parent_path() }, 4);
+				const std::optional<fs::path> rstest = FindProgramFile("rstest", { config.buildFolder, config.appExe.parent_path() }, 4);
 				if (!rstest)
 				{
 					std::lock_guard<std::mutex> lock(info->mutex);
@@ -884,7 +884,7 @@ namespace redsquirrel
 					outcome.note = reason;
 					return outcome;
 				}
-				const std::optional<fs::path> exe = FindExecutable("RSScaleTests", { config.buildFolder, config.appExe.parent_path() }, 4);
+				const std::optional<fs::path> exe = FindProgramFile("RSScaleTests", { config.buildFolder, config.appExe.parent_path() }, 4);
 				const fs::path repository = config.workFolder / "scale_repo";
 				std::error_code error;
 				fs::remove_all(repository, error);
@@ -968,7 +968,7 @@ namespace redsquirrel
 					lazy.skipAfter = [missing] { return *missing; };
 					lazy.run = [config, folders, runner, missing, name = std::string(name)](const std::vector<std::string>& only, const std::atomic<bool>& cancel)
 					{
-						const std::optional<fs::path> path = FindExecutable(name, folders, 3);
+						const std::optional<fs::path> path = FindProgramFile(name, folders, 3);
 						if (!path)
 						{
 							*missing = name + " was not built";

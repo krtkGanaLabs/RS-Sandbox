@@ -289,7 +289,7 @@ TEST(NightlyRealUnit, FindsTheExecutablesThatExistInOrderAndPrefersRelease)
 	EXPECT_EQ(found[0].name, "RSCoreTests");
 	EXPECT_NE(found[0].path.string().find("Release"), std::string::npos);
 	EXPECT_EQ(found[1].name, "RedSquirrelGearRecorderTests");
-	EXPECT_FALSE(FindExecutable("RedSquirrelTests", { folder.path / "b" }).has_value());
+	EXPECT_FALSE(FindProgramFile("RedSquirrelTests", { folder.path / "b" }).has_value());
 }
 
 // ---- Skip reasons -----------------------------------------------------------------------------------------------------
