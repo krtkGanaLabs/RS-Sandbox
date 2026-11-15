@@ -699,6 +699,8 @@ namespace redsquirrel
 			Node("llm.summarize", "NodeSummarize", { { "text", "{{in}}" }, { "output", "{{out}}" } }, "any", "text", "summary", "Shortens the text with a model"),
 			Node("agent", "NodeAgent", { { "provider", "{{param}}" }, { "inputs", "question\n{{in.name}}" }, { "output", "{{out}}" } }, "any", "answer", "answer",
 				"A model with the read-only code tools (param: small, standard or strong)"),
+			Node("agent.loop", "NodeAgentLoop", { { "taskFrom", "question" }, { "contextFrom", "{{in.name}}" }, { "maxSteps", "{{param}}" }, { "resultTo", "{{out}}" }, { "model", "stub" } },
+				"any", "text", "result", "Works on the question in checked steps with retries; asks you when they run out (param: most steps; the stub model plans and checks offline)", "6"),
 			// A person
 			Node("human.approve", "NodeApproval", { { "value", "{{in.name}}" } }, "any", "", "", "Waits for a person to approve what the step before wrote"),
 			Node("human.ask", "NodeAsk", { { "question", "{{param}}" }, { "output", "{{out}}" } }, "", "text", "reply", "Asks the person (param: the question)",

@@ -1361,6 +1361,40 @@
    ]
   },
   {
+   "dsl": "pr.context:small>agent.loop:8>human.show:\"Review findings\"",
+   "file": "agent/agent-review-pr.xml",
+   "id": "agent-review-pr",
+   "name": "Review a PR",
+   "needsModel": false,
+   "purpose": "An agent job reads the packet, checks the changes in steps and collects findings; read-only tools, no worktree, no commit",
+   "section": "Agent",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "agent",
+    "review",
+    "loop",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>agent.loop:6>human.approve>human.show:\"Task result\"",
+   "file": "agent/agent-task-step.xml",
+   "id": "agent-task-step",
+   "name": "Task (step by step)",
+   "needsModel": false,
+   "purpose": "An agent job works on its own branch in a worktree: each step is checked and committed, then it waits for you to confirm",
+   "section": "Agent",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "agent",
+    "task",
+    "loop",
+    "offline"
+   ]
+  },
+  {
    "dsl": "Value>Command",
    "file": "flowpack/pack-a01-full-repo-index.xml",
    "id": "pack-a01-full-repo-index",

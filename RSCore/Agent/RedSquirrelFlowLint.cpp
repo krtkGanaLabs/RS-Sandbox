@@ -152,6 +152,10 @@ namespace redsquirrel
 				names.push_back(property.value);
 		if (node.Type() == "NodeCounter")
 			names.push_back(node.Text("value"));
+		if (node.Type() == "NodeAgentLoop")
+			for (const char* key : { "resultTo", "journalTo", "statusTo" })
+				if (!node.Text(key).empty())
+					names.push_back(node.Text(key));
 		if (node.Type() == "NodeApproval")
 			names.push_back(kApprovedValue);
 		if (node.Type() == "NodeExtract")
