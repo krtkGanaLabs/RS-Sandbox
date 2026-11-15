@@ -1,6 +1,6 @@
 # Guide me routes (Phase 2)
 
-Status: design, written before any code. Nothing in the repository mentions a "Guide me" feature yet. The only related things are the
+Status: built (RSCore/GuideMe, ui GUI_RedSquirrelGuideMe, data/guideme). It was written as a design before any code. The only related older things are the
 *Replay branch (guided)* flow presets (`RSCore/Agent/RedSquirrelDefaultFlows.cpp`) and the Home tour (`tests/ui/tour.rsui`); both stay as they are.
 The project plans (docs/plans did not exist in this worktree) were not available, so nothing here overrides them.
 
@@ -31,7 +31,7 @@ A route whose file changed its steps (version differs) starts again for that rep
 
 ## Routes are data
 
-`data/guideme/routes/*.json`, one route per file, checked against `data/guideme/route.schema.json`.
+`data/guideme/routes/*.json`, one route per file, checked against `data/guideme/routes.schema.json`.
 
     { "id": "review-branch", "version": 1, "title": "Review a branch before merge", "goal": "...",
       "steps": [ { "id": "pick", "place": "git", "page": "branches", "highlight": "Focus on this branch",
@@ -49,9 +49,14 @@ commits or writes to the repository. The person does the real action; the app ev
 
 ## Events and actions needed (new)
 
-Events: `branch.focused`, `git.page.opened`, `pr.checks.ran`, `tests.static.ran`, `review.done`. Test actions: `guideme.open`, `guideme.reload`,
-`guideme.event` is deliberately not offered (the walk must use the real actions). See the header of `tests/ui/guideme.rsui`.
+Events: `branch.focused` (the focus hub picks a branch), `git.page.opened` (the Git place shows a page; `page` is overview, update, changes, history or
+branches, and `changes` is the PR & commit page, which `git.page` also accepts under that name), `pr.checks.ran` (the PR checks finished), `tests.static.ran`
+(a static run finished), `review.done` (the review of a branch is built or shown). They are reported on `GuideEventBus` and drained once a frame.
+Test actions: `guideme.open`, `guideme.reload` (folder; empty is the shipped routes), `guideme.demo_world` (clean progress for this repository), `guideme.start`,
+`guideme.skip`, `guideme.leave`, `guideme.close`, `guideme.restart`. `guideme.event` is deliberately not offered (the walk must use the real actions).
+`pr.review_branch` without a branch takes the focused one. See the header of `tests/ui/guideme.rsui`.
 
 ## Acceptance
 
-`tests/ui/guideme.rsui` (frozen, demo world, tier merge). It changes only by a decision, not to fit the code.
+`tests/ui/guideme.rsui` (frozen, tier merge). Repository `focus-demo` (`tests/ui/fixtures/focus_repo.sh`), branch `bugfix/1174-empty`. It changes only by a decision, not to fit the code.
+Unit tests: `RSCore/Tests/RedSquirrelGuideMeTests.cpp` (loader problems, ticking, skip, resume, progress per repository).

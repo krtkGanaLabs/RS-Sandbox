@@ -333,6 +333,50 @@ namespace redsquirrel
 	}
 })rs";
 
+		const char* const kGuideMeSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/guideme.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel Guide me progress",
+	"description": "UserData/guideme.json. Per repository id and route id, the steps done or skipped with a one-line note each. The routes themselves are files in data/guideme/routes (data/guideme/routes.schema.json). Progress made on an older version of a route starts again.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/guideme.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"routes": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"properties": {
+								"version": { "type": "integer", "minimum": 1, "description": "The route's version when this progress was made." },
+								"started": { "type": "string" },
+								"lastUsed": { "type": "string" },
+								"finished": { "type": "string", "description": "Empty until the last step is done or skipped." },
+								"steps": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "object",
+										"properties": {
+											"state": { "enum": ["open", "done", "skipped"] },
+											"note": { "type": "string" }
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+})rs";
+
 		const char* const kTestSuiteSchema = R"rs({
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "rs-schema/test-suite.schema.json",
@@ -893,7 +937,7 @@ namespace redsquirrel
 		struct Embedded { const char* kind; const char* text; };
 		const Embedded kEmbedded[] = {
 			{ "settings", kSettingsSchema }, { "sessions", kSessionsSchema }, { "prompts", kPromptsSchema }, { "pr-checks", kPrChecksSchema },
-			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
+			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "guideme", kGuideMeSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
 			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "pr-checklist", kPrChecklistSchema }, { "baseline", kBaselineSchema }, { "replay", kReplaySchema }, { "flow", kFlowXsd },
 			{ "flow-presets", kFlowPresetsSchema }, { "flow-feedback", kFlowFeedbackSchema },
 		};
@@ -976,6 +1020,7 @@ namespace redsquirrel
 				{ "<repository>/.redsquirrel/rules.json", "UserData/rules.json" } },
 			{ "pr-checklist", "pr-checklist.schema.json", "The review checklist per pull request: each guideline card open, ok or not ok, with a note",
 				{ "UserData/pr-checklist.json" } },
+			{ "guideme", "guideme.schema.json", "Guide me: per repository and route, the steps done or skipped with a note each", { "UserData/guideme.json" } },
 			{ "baseline", "baseline.schema.json", "A whole-repository static run kept per branch to tell new findings from old ones", { "Reports/<repository>/baseline/<branch>.json" } },
 			{ "replay", "replay.schema.json", "How Update branch replays a branch onto the latest main branch: names, conflict rules, build and test",
 				{ "<repository>/.redsquirrel/replay.json", "UserData/replay.json" } },

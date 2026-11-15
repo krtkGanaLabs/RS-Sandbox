@@ -1,0 +1,26 @@
+{
+	"id": "nightly-checks",
+	"version": 1,
+	"title": "Set up nightly checks",
+	"goal": "Know what a nightly run would report before you schedule it: run the checks by hand once and read the result.",
+	"steps": [
+		{
+			"id": "static", "place": "tests", "highlight": "Run the checks",
+			"title": "Run the static checks once",
+			"why": "A nightly run does the same thing on a timer. Running it now shows how long it takes and what it finds.",
+			"done_on": "tests.static.ran", "note": "{findings} findings as a first look", "required": true
+		},
+		{
+			"id": "history", "place": "git", "page": "history", "highlight": "History",
+			"title": "See what changes day to day",
+			"why": "The history shows how much lands on the base branch each day, which tells you how often a nightly run has something new to check.",
+			"done_on": "git.page.opened", "note": "Read the {page} page"
+		},
+		{
+			"id": "checks", "place": "pr", "highlight": "Run checks",
+			"title": "Run the PR checks on a branch",
+			"why": "These are the checks a team usually wants every night on open branches; this shows what they say today.",
+			"done_on": "pr.checks.ran", "note": "{findings} findings in the PR checks"
+		}
+	]
+}

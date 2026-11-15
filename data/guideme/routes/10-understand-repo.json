@@ -1,0 +1,32 @@
+{
+	"id": "understand-repo",
+	"version": 1,
+	"title": "Understand this repo",
+	"goal": "Get your bearings: where the code stands, how its branches look and how it got here.",
+	"steps": [
+		{
+			"id": "overview", "place": "git", "page": "overview", "highlight": "Overview",
+			"title": "Open the Git overview",
+			"why": "It shows the branch you are on, what is not committed and the base it will be compared with, in one page.",
+			"done_on": "git.page.opened", "note": "Read the {page} page"
+		},
+		{
+			"id": "branches", "place": "git", "page": "branches", "highlight": "Branches",
+			"title": "Look at the branches",
+			"why": "The branches page lists every local branch and marks the one that is checked out, so you see what is in flight.",
+			"done_on": "git.page.opened", "note": "Looked at the {page} page"
+		},
+		{
+			"id": "pick", "place": "git", "page": "branches", "highlight": "Focus on this branch",
+			"title": "Pick a branch to follow",
+			"why": "Picking a branch sets the focus: every page then shows that branch, its commits and its changed files.",
+			"done_on": "branch.focused", "note": "Followed {branch}"
+		},
+		{
+			"id": "history", "place": "git", "page": "history", "highlight": "History",
+			"title": "Read the history",
+			"why": "The commits of the branch since it left its base tell you in what order the work was done and why.",
+			"done_on": "git.page.opened", "note": "Read the {page} page"
+		}
+	]
+}

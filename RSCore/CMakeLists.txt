@@ -212,6 +212,7 @@ add_library(RSCore STATIC
     Git/RedSquirrelGitWorkspace.cpp
     Git/RedSquirrelGitStatus.cpp
     Git/RedSquirrelFocus.cpp
+    GuideMe/RedSquirrelGuideMe.cpp
     Git/RedSquirrelProcess.cpp
     Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelDocumentSplitter.cpp
@@ -253,6 +254,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Gear"
     "${CMAKE_CURRENT_SOURCE_DIR}/Nightly"
     "${CMAKE_CURRENT_SOURCE_DIR}/Git"
+    "${CMAKE_CURRENT_SOURCE_DIR}/GuideMe"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
     "${CMAKE_CURRENT_SOURCE_DIR}/Llm"
     "${CMAKE_CURRENT_SOURCE_DIR}/Mcp"
@@ -318,6 +320,11 @@ endif()
 set_source_files_properties(Agent/RedSquirrelPresetLibrary.cpp PROPERTIES
     COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_PRESETS=\"${CMAKE_CURRENT_SOURCE_DIR}/Flow/Presets\"")
 
+# The Guide me routes ship as files (data/guideme): next to the app (copied after each build, see ui/imgui) and, for builds run
+# from the build folder, found in the source tree.
+set_source_files_properties(GuideMe/RedSquirrelGuideMe.cpp PROPERTIES
+    COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_GUIDEME=\"${CMAKE_CURRENT_SOURCE_DIR}/../data/guideme/routes\"")
+
 # rs: the command line and MCP server on the same commands as the app.
 add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
 set_target_properties(RedSquirrelCli PROPERTIES OUTPUT_NAME rs)
@@ -372,6 +379,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelResolverTests.cpp
         Tests/RedSquirrelReviewTests.cpp
         Tests/RedSquirrelFocusTests.cpp
+        Tests/RedSquirrelGuideMeTests.cpp
         Tests/RedSquirrelChangeSetTests.cpp
         Tests/RedSquirrelStoryCheckTests.cpp
         Tests/RedSquirrelPrContextTests.cpp
@@ -456,7 +464,9 @@ if(TARGET GTest::gtest_main)
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures"
         REDSQUIRREL_WORLD_ADO="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_ado"
         REDSQUIRREL_WORLD_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_src"
-        REDSQUIRREL_WORLD_FACTS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/golden/world_facts.json")
+        REDSQUIRREL_WORLD_FACTS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/golden/world_facts.json"
+        REDSQUIRREL_GUIDEME_DATA="${CMAKE_CURRENT_SOURCE_DIR}/../data/guideme"
+        REDSQUIRREL_GUIDEME_BROKEN="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/guideme/broken")
     # docs/schema is written from the built-in schemas by a test, so the copies in the repository never drift.
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_DOCS_SCHEMA="${CMAKE_CURRENT_SOURCE_DIR}/../docs/schema")
     enable_testing()

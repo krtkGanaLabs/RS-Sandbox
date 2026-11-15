@@ -1,0 +1,32 @@
+{
+	"id": "find-failing-test",
+	"version": 1,
+	"title": "Find why a test fails",
+	"goal": "Narrow a failure down to the branch, the lines it changed and the checks that point at them.",
+	"steps": [
+		{
+			"id": "pick", "place": "git", "page": "branches", "highlight": "Focus on this branch",
+			"title": "Pick the branch that fails",
+			"why": "A failure belongs to a branch. Focusing it makes every page below talk about that branch only.",
+			"done_on": "branch.focused", "note": "Looking at {branch}"
+		},
+		{
+			"id": "changes", "place": "git", "page": "changes", "highlight": "Check this branch",
+			"title": "See what the branch changed",
+			"why": "The failing test is most often near a changed file. The changes page lists them with the commits that made them.",
+			"done_on": "git.page.opened", "note": "Read the {page} of the branch"
+		},
+		{
+			"id": "static", "place": "tests", "highlight": "Run the checks",
+			"title": "Run the static check",
+			"why": "It reads the changed lines without running anything, and often names the cause before a build would.",
+			"done_on": "tests.static.ran", "note": "{findings} findings in the static check"
+		},
+		{
+			"id": "checks", "place": "pr", "highlight": "Run checks",
+			"title": "Run the PR checks",
+			"why": "The PR checks add the team's own rules and show which findings are new against the baseline.",
+			"done_on": "pr.checks.ran", "note": "{findings} findings in the PR checks"
+		}
+	]
+}

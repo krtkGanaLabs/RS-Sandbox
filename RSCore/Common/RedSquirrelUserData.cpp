@@ -73,6 +73,7 @@ namespace redsquirrel
 			{ "wiki", "wiki.json", "wiki", "The Wiki page shown and the folders closed, per repository" },
 			{ "test-suites", "test-suites.json", "test-suite", "Tests › Integration: the suites as edited in the editor, per repository" },
 			{ "pr-checklist", "pr-checklist.json", "pr-checklist", "The review checklist per pull request: each guideline card open, ok or not ok, with a note" },
+			{ "guideme", "guideme.json", "guideme", "Guide me: per repository and route, which steps are done or skipped, with a note each" },
 		};
 		return areas;
 	}
@@ -94,7 +95,7 @@ namespace redsquirrel
 			return { { "packets", Json::object() }, { "recent", Json::array() } };
 		if (area == "pr-checks")
 			return { { "branches", Json::object() } };
-		if (area == "walkthrough" || area == "wiki" || area == "test-suites" || area == "pr-checklist")
+		if (area == "walkthrough" || area == "wiki" || area == "test-suites" || area == "pr-checklist" || area == "guideme")
 			return { { "repositories", Json::object() } };
 		return Json::object();
 	}

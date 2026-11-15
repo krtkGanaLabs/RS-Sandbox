@@ -1,0 +1,38 @@
+{
+	"id": "review-branch",
+	"version": 1,
+	"title": "Review a branch before merge",
+	"goal": "Go from a branch name to a review you can stand behind: the changes, the checks and the review itself.",
+	"steps": [
+		{
+			"id": "pick", "place": "git", "page": "branches", "highlight": "Focus on this branch",
+			"title": "Pick the branch",
+			"why": "The branch you pick becomes the focus. Every page after this one shows that branch and nothing else.",
+			"done_on": "branch.focused", "note": "Reviewing {branch}"
+		},
+		{
+			"id": "changes", "place": "git", "page": "changes", "highlight": "Check this branch",
+			"title": "Read the changes",
+			"why": "The changes page lists the commits and files the branch adds on top of its base, so you know how big the review is.",
+			"done_on": "git.page.opened", "note": "Read the {page} of the branch"
+		},
+		{
+			"id": "checks", "place": "pr", "highlight": "Run checks",
+			"title": "Run the PR checks",
+			"why": "The checks look only at the lines the branch changed, so what they find is new work and not old debt.",
+			"done_on": "pr.checks.ran", "note": "{findings} findings in the PR checks"
+		},
+		{
+			"id": "static", "place": "tests", "highlight": "Run the checks",
+			"title": "Static check of the branch",
+			"why": "A static run over the branch's changes catches mistakes a reader tires of looking for: unused values, risky calls, long functions.",
+			"done_on": "tests.static.ran", "note": "{findings} findings in the static check"
+		},
+		{
+			"id": "review", "place": "pr",
+			"title": "Review the branch",
+			"why": "The review puts the diff, both sides of each changed function and who calls it on one page, so you can decide to merge.",
+			"done_on": "review.done", "note": "Review built, {findings} findings from the checks"
+		}
+	]
+}

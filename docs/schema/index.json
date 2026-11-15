@@ -115,6 +115,15 @@
 			]
 		},
 		{
+			"name": "guideme",
+			"file": "guideme.schema.json",
+			"id": "rs-schema/guideme.schema.json",
+			"description": "Guide me: per repository and route, the steps done or skipped with a note each",
+			"usedBy": [
+				"UserData/guideme.json"
+			]
+		},
+		{
 			"name": "baseline",
 			"file": "baseline.schema.json",
 			"id": "rs-schema/baseline.schema.json",
@@ -233,6 +242,11 @@
 			"file": "pr-checklist.json",
 			"kind": "pr-checklist",
 			"description": "The review checklist per pull request: each guideline card open, ok or not ok, with a note"
+		},
+		{
+			"file": "guideme.json",
+			"kind": "guideme",
+			"description": "Guide me: per repository and route, which steps are done or skipped, with a note each"
 		}
 	],
 	"elsewhere": [

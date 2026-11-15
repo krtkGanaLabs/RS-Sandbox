@@ -1,0 +1,44 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/guideme-route.schema.json",
+	"title": "RedSquirrel Guide me route",
+	"description": "One file in data/guideme/routes: an ordered list of steps through the app. A step ticks itself when the app event named in done_on happens. A file that fails this schema is not loaded; the Guide me page lists it under Problems. The same rules are checked in code (RSCore/GuideMe), so a file that passes here loads there.",
+	"type": "object",
+	"required": ["id", "version", "title", "steps"],
+	"additionalProperties": false,
+	"properties": {
+		"$schema": { "type": "string" },
+		"id": { "type": "string", "pattern": "^[a-z0-9_-]{1,64}$", "description": "Unique among the routes." },
+		"version": { "type": "integer", "minimum": 1, "maximum": 99999, "description": "Raise it when the steps change: progress made on an older version starts again." },
+		"title": { "type": "string", "minLength": 1, "maxLength": 2000 },
+		"goal": { "type": "string", "maxLength": 2000 },
+		"steps": {
+			"type": "array",
+			"minItems": 1,
+			"maxItems": 30,
+			"items": { "$ref": "#/$defs/step" },
+			"description": "Step ids are unique within the route."
+		}
+	},
+	"$defs": {
+		"step": {
+			"type": "object",
+			"required": ["id", "place", "title", "why", "done_on"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "type": "string", "pattern": "^[a-z0-9_-]{1,64}$" },
+				"place": { "enum": ["home", "ask", "code", "git", "pr", "tests", "flows", "memory", "settings"], "description": "Where it happens; the Go there button opens it." },
+				"page": { "type": "string", "maxLength": 2000, "description": "The page of that place. With git.page.opened the step ticks only for this page (overview, update, changes, history, branches)." },
+				"highlight": { "type": "string", "maxLength": 2000, "description": "The label of the control to use; it gets a soft outline while the step is open." },
+				"title": { "type": "string", "minLength": 1, "maxLength": 2000 },
+				"why": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "One or two plain sentences on what the step gives you." },
+				"done_on": {
+					"enum": ["branch.focused", "git.page.opened", "pr.checks.ran", "tests.static.ran", "review.done"],
+					"description": "The app event that ticks the step. There is no Next button."
+				},
+				"note": { "type": "string", "maxLength": 2000, "description": "One line for the summary. {branch}, {page} and {findings} are filled from the event; a missing value shows as -." },
+				"required": { "type": "boolean", "description": "A required step cannot be skipped." }
+			}
+		}
+	}
+}

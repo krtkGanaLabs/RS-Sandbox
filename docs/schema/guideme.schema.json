@@ -1,0 +1,43 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/guideme.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel Guide me progress",
+	"description": "UserData/guideme.json. Per repository id and route id, the steps done or skipped with a one-line note each. The routes themselves are files in data/guideme/routes (data/guideme/routes.schema.json). Progress made on an older version of a route starts again.",
+	"type": "object",
+	"required": ["$schema", "version", "repositories"],
+	"properties": {
+		"$schema": { "const": "rs-schema/guideme.schema.json" },
+		"version": { "type": "integer", "minimum": 1 },
+		"repositories": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"routes": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"properties": {
+								"version": { "type": "integer", "minimum": 1, "description": "The route's version when this progress was made." },
+								"started": { "type": "string" },
+								"lastUsed": { "type": "string" },
+								"finished": { "type": "string", "description": "Empty until the last step is done or skipped." },
+								"steps": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "object",
+										"properties": {
+											"state": { "enum": ["open", "done", "skipped"] },
+											"note": { "type": "string" }
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
