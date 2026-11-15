@@ -595,8 +595,9 @@ namespace redsquirrel
 		ImGui::PopStyleColor();
 	}
 
-	// The parts as small boxes in rows, an arrow between two rows for "the row above uses the row below"; the details are in
-	// the tooltips. A click on a box opens the part.
+	// The parts by layer, top layer first and the base last: one labelled row of chips per layer (a layer uses the ones below it).
+	// Folded, a few layers show with two lines of chips each and "+N more" for the rest; "Show all" opens everything.
+	// The details are in the tooltips. A click on a chip opens the part.
 	void GUI_RedSquirrelHomeScreen::DrawConnections(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions)
 	{
 		if (BeginSectionCard(theme, "##homeConnectCard", "How the parts connect", {}, icons::Parts))
@@ -608,49 +609,131 @@ namespace redsquirrel
 			else
 			{
 				const std::vector<AtlasLayer>& layers = data.overview->layers;
-				const auto rowName = [&](std::size_t row) { return (layers[row].label.empty() ? "Row " + std::to_string(row + 1) : layers[row].label); };
+				constexpr std::size_t FoldedLayers = 4;
+				constexpr int FoldedLines = 2;
+				const Metrics& metrics = theme.metrics;
+				ImGuiStorage* storage = ImGui::GetStateStorage();
+				const ImGuiID expandedId = ImGui::GetID("##homeConnectExpanded");
+				const bool expanded = storage->GetBool(expandedId, false);
+				std::size_t totalParts = 0;
+				for (const AtlasLayer& layer : layers)
+					totalParts += layer.modules.size();
+				// Folded: the top layers and the base; the layers between are behind "Show all".
+				std::vector<std::size_t> shown;
 				for (std::size_t row = 0; row < layers.size(); ++row)
+					if (expanded || layers.size() <= FoldedLayers || row + 1 < FoldedLayers || row + 1 == layers.size())
+						shown.push_back(row);
+				const auto layerName = [&](std::size_t row)
 				{
-					ImGui::PushID(static_cast<int>(row));
-					const float startX = ImGui::GetCursorScreenPos().x;
-					const float rightEdge = startX + ImGui::GetContentRegionAvail().x;
-					for (std::size_t index = 0; index < layers[row].modules.size(); ++index)
+					if (!layers[row].label.empty())
+						return layers[row].label;
+					if (row == 0 && layers.size() > 1)
+						return std::string("Top layer");
+					if (row + 1 == layers.size() && layers.size() > 1)
+						return std::string("Base");
+					return "Layer " + std::to_string(row + 1);
+				};
+				const float chipPad = metrics.Scaled(20.0f);
+				const float gap = metrics.Space(1);
+				const auto chipWidth = [&](const std::string& text) { return (ImGui::CalcTextSize(text.c_str()).x + chipPad); };
+				bool anyHidden = false;
+				ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(metrics.Space(2), metrics.Space(1)));
+				if (ImGui::BeginTable("##homeLayers", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings))
+				{
+					ImGui::TableSetupColumn("##layer", ImGuiTableColumnFlags_WidthFixed, metrics.Scaled(84.0f));
+					ImGui::TableSetupColumn("##parts", ImGuiTableColumnFlags_WidthStretch);
+					for (const std::size_t row : shown)
 					{
-						const std::string& module = layers[row].modules[index];
-						const float boxWidth = ImGui::CalcTextSize(module.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-						if (index > 0)
-						{
-							ImGui::SameLine();
-							if (ImGui::GetCursorScreenPos().x + boxWidth > rightEdge)
-							{
-								ImGui::NewLine();
-								ImGui::SetCursorScreenPos(ImVec2(startX, ImGui::GetCursorScreenPos().y));
-							}
-						}
-						if (ChipButton(theme, (module + "##homeLayer" + std::to_string(row) + "_" + std::to_string(index)).c_str()) && actions.openKey)
-							actions.openKey("module:" + module);
-						if (ImGui::IsItemHovered())
-						{
-							const auto tile = std::find_if(data.overview->moduleMap.begin(), data.overview->moduleMap.end(),
-								[&](const AtlasModuleTile& candidate) { return (candidate.module == module); });
-							if (tile != data.overview->moduleMap.end())
-								ImGui::SetTooltip("%s: %d files, %d classes, %d recent changes", module.c_str(), tile->files, tile->classes, tile->changes);
-							else
-								ImGui::SetTooltip("%s", module.c_str());
-						}
-					}
-					if (row + 1 < layers.size())
-					{
+						ImGui::PushID(static_cast<int>(row));
+						ImGui::TableNextRow();
+						ImGui::TableSetColumnIndex(0);
+						ImGui::AlignTextToFramePadding();
 						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
-						ImGui::TextUnformatted(ICON_FA_ARROW_DOWN);
+						ImGui::TextUnformatted(layerName(row).c_str());
 						ImGui::PopStyleColor();
 						if (ImGui::IsItemHovered())
-							ImGui::SetTooltip("%s \xE2\x86\x92 %s: %zu parts use %zu parts below", rowName(row).c_str(), rowName(row + 1).c_str(),
-								layers[row].modules.size(), layers[row + 1].modules.size());
+							ImGui::SetTooltip("%zu parts. A layer uses the layers below it.", layers[row].modules.size());
+						ImGui::TableSetColumnIndex(1);
+						const std::vector<std::string>& modules = layers[row].modules;
+						const float available = ImGui::GetContentRegionAvail().x;
+						const int maxLines = expanded ? 1000 : FoldedLines;
+						const float moreWidth = chipWidth("+" + std::to_string(modules.size()) + " more");
+						int line = 1;
+						float used = 0.0f;
+						std::size_t hidden = 0;
+						for (std::size_t index = 0; index < modules.size(); ++index)
+						{
+							const std::string& module = modules[index];
+							const float width = chipWidth(module);
+							const std::size_t after = modules.size() - index - 1;
+							const float needed = used + (used > 0.0f ? gap : 0.0f) + width;
+							bool wrap = (used > 0.0f && needed > available);
+							int atLine = line + (wrap ? 1 : 0);
+							// On the last folded line the "+N more" chip needs its room too.
+							const bool crowded = (!expanded && atLine == maxLines && after > 0
+								&& (wrap ? width : needed) + gap + moreWidth > available);
+							if (atLine > maxLines || crowded)
+							{
+								hidden = modules.size() - index;
+								break;
+							}
+							if (wrap)
+							{
+								line = atLine;
+								used = 0.0f;
+							}
+							else if (used > 0.0f)
+							{
+								ImGui::SameLine(0.0f, gap);
+							}
+							if (ChipButton(theme, (module + "##homeLayer" + std::to_string(row) + "_" + std::to_string(index)).c_str(), width) && actions.openKey)
+								actions.openKey("module:" + module);
+							used = (used > 0.0f ? used + gap : 0.0f) + width;
+							if (ImGui::IsItemHovered())
+							{
+								const auto tile = std::find_if(data.overview->moduleMap.begin(), data.overview->moduleMap.end(),
+									[&](const AtlasModuleTile& candidate) { return (candidate.module == module); });
+								if (tile != data.overview->moduleMap.end())
+									ImGui::SetTooltip("%s: %d files, %d classes, %d recent changes", module.c_str(), tile->files, tile->classes, tile->changes);
+								else
+									ImGui::SetTooltip("%s", module.c_str());
+							}
+						}
+						if (hidden > 0)
+						{
+							anyHidden = true;
+							ImGui::SameLine(0.0f, gap);
+							const std::string more = "+" + std::to_string(hidden) + " more";
+							if (ChipButton(theme, (more + "##homeLayerMore" + std::to_string(row)).c_str(), chipWidth(more)))
+								storage->SetBool(expandedId, true);
+							if (ImGui::IsItemHovered())
+								ImGui::SetTooltip("%zu more parts in this layer. Show all opens every layer.", hidden);
+						}
+						ImGui::PopID();
 					}
-					ImGui::PopID();
+					ImGui::EndTable();
 				}
-				TextDisabledWrapped("Arrows: the row above uses the row below. Hover for details, click a part to open it.");
+				ImGui::PopStyleVar();
+				const bool canFold = (expanded || anyHidden || layers.size() > FoldedLayers);
+				if (canFold || actions.openAtlas)
+				{
+					bool sameLine = false;
+					if (canFold)
+					{
+						const std::string toggle = expanded ? std::string("Show less") : "Show all (" + std::to_string(totalParts) + ")";
+						if (ChipButton(theme, (toggle + "##homeConnectToggle").c_str(), chipWidth(toggle)))
+							storage->SetBool(expandedId, !expanded);
+						sameLine = true;
+					}
+					if (actions.openAtlas)
+					{
+						if (sameLine)
+							ImGui::SameLine(0.0f, metrics.Space(2));
+						if (ChipButton(theme, ICON_FA_DIAGRAM_PROJECT "  See in Atlas##homeConnectAtlas"))
+							actions.openAtlas();
+					}
+				}
+				TextDisabledWrapped("Top layer first; each layer uses the ones below it. Hover for details, click a part to open it.");
 			}
 		}
 		EndSectionCard();
