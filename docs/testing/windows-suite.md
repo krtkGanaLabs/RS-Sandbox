@@ -52,6 +52,44 @@ Not counted: the first 10 s after the script started (startup, first open of the
 `allow freeze` is for a deliberately heavy step. It covers the one step after it; a following `wait` or `expect` that still sees the freeze needs its
 own `allow freeze` before it. Put new wait/lock/IO code on the UI thread in a `SlowScope(name, SlowKind::Wait)` so the watch sees it.
 
+## Golden screenshots
+
+A script can compare the screen with a picture the owner accepted:
+
+    expect screenshot "home-start" tolerance=1 mask=240,60,1340,170;240,560,1340,420
+
+The step takes the frame like `screenshot` (the PNG is encoded on a Background task) and the comparison runs when the script is over, after every
+picture is written. The golden is `golden/<script name>/<name>.png` next to the script file (`tests/ui/golden/home/home-start.png`).
+
+* **How it compares.** Pixel by pixel. A pixel differs when any colour channel is off by more than 16. The step fails when more than `tolerance`
+  percent of the pixels differ (0.5 when not given). A picture of another size differs in every pixel outside the common part.
+* **Masks.** `mask=x,y,w,h` (several with `;`, in window pixels, top left is 0,0) leaves a moving area out of the comparison: a clock, counts, timings,
+  dates. Masked pixels are not counted in the percentage. Keep masks as small as the moving thing; a mask over a whole page tests nothing.
+* **Tolerance.** Raise it only for noise that cannot be masked (anti-aliasing of moving text). A real change of a layout is far over 1 percent.
+* **No golden yet counts as new and fails.** Nothing passes silently: a new `expect screenshot` fails on its first run on purpose.
+* **What a failure leaves.** In the shots folder: `<name>.png` (this run), `<name>.golden.png` and `<name>.diff.png` (golden washed out, red where
+  different, blue-grey where masked). `report.md` has a "Screenshot changes" section and `report.json` a `screenshots_changed` array with name, state
+  (`changed`, `new` or `error`), percent and files.
+
+### Accepting or rejecting
+
+1. Open `report.md` of the run and look at each listed picture: `<name>.diff.png` first, then `<name>.png` against `<name>.golden.png`.
+2. If the change is wanted (a deliberate layout or text change), accept it from the repository root:
+
+       python tools/golden/accept.py <run folder>\shots home-start flowedit-canvas
+       python tools/golden/accept.py <run folder>\shots --all
+
+   This copies the chosen `<name>.png` files into `tests/ui/golden/<script>/` and writes `accepted.json` (and, with `--list`, `changes.json`) in the
+   shots folder for a review page. Commit the new pictures with the change that caused them.
+3. If the change is not wanted, it is a bug: fix the app, do not touch the golden.
+
+Never accept blindly. A golden taken from a broken screen makes the broken screen the expected one. `--all` is for a new script whose every
+picture was looked at one by one. Goldens come from the Windows run, with the same window size, theme and fixture repository as the suite uses; a
+picture made on another machine setup will differ in fonts and spacing.
+
+Status: the start page, the flow editor canvas and the Git history have `expect screenshot` steps; their masks are a first guess and need
+adjusting after the first run.
+
 ## Failures that must be loud
 
 * A script with **no report** counts as FAIL, not as "nothing to compare". The same for a **missing test executable** ("exe not found").
