@@ -733,22 +733,29 @@ namespace redsquirrel
 		return reports;
 	}
 
+	std::filesystem::path NightlyStore::FolderFor(const std::string& started) const
+	{
+		std::string name = started.empty() ? "run" : started;
+		for (char& letter : name)
+			if (letter == ' ')
+				letter = '_';
+		name.erase(std::remove(name.begin(), name.end(), ':'), name.end());
+		// A folder that holds only the run's logs (no report yet) is the report's own folder; one with a report is taken.
+		std::error_code error;
+		std::string folder = name;
+		for (int suffix = 2; std::filesystem::exists(root / folder / "report.json", error); ++suffix)
+			folder = name + "-" + std::to_string(suffix);
+		return (root / folder);
+	}
+
 	std::filesystem::path NightlyStore::Save(NightlyReport& report) const
 	{
 		std::error_code error;
 		std::filesystem::create_directories(root, error);
 		const std::vector<NightlyReport> existing = Load();
 		report.seq = existing.empty() ? 1 : existing.front().seq + 1;
-		std::string name = report.started.empty() ? "run" : report.started;
-		for (char& letter : name)
-			if (letter == ' ')
-				letter = '_';
-		name.erase(std::remove(name.begin(), name.end(), ':'), name.end());
-		std::string folder = name;
-		// A folder that holds only the run's logs (no report yet) is the report's own folder.
-		for (int suffix = 2; std::filesystem::exists(root / folder / "report.json", error); ++suffix)
-			folder = name + "-" + std::to_string(suffix);
-		const std::filesystem::path path = root / folder;
+		const std::filesystem::path path = FolderFor(report.started);
+		const std::string folder = path.filename().string();
 		std::filesystem::create_directories(path, error);
 		report.folder = folder;
 		if (!WriteText(path / "report.json", NightlyReportToJson(report).dump(2)) || !WriteText(path / "report.md", NightlyReportToMarkdown(report)))

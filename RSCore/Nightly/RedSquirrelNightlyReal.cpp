@@ -10,6 +10,13 @@
 #include <sstream>
 #include <system_error>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include "RedSquirrelPaths.h"
 #include "nlohmann/json.hpp"
 
@@ -131,6 +138,19 @@ namespace redsquirrel
 				screenshots.push_back(line);
 			}
 		};
+	}
+
+	fs::path NightlyRunningExecutable()
+	{
+#ifdef _WIN32
+		wchar_t path[MAX_PATH] = {};
+		const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+		return (length > 0 ? fs::path(path) : fs::path());
+#else
+		std::error_code error;
+		const fs::path self = fs::read_symlink("/proc/self/exe", error);
+		return (error ? fs::path() : self);
+#endif
 	}
 
 	// ---- Settings text -------------------------------------------------------------------------------------------------

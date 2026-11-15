@@ -49,6 +49,9 @@ namespace redsquirrel
 		bool StepOn(const std::string& id) const { return steps.count(id) != 0; }
 	};
 
+	// The running program (the installed build); empty when the system does not say.
+	std::filesystem::path NightlyRunningExecutable();
+
 	// The settings text: "unit,ui,testbench" and "a, b, c".
 	std::set<std::string> ParseNightlySteps(const std::string& text);
 	std::string FormatNightlySteps(const std::set<std::string>& steps);

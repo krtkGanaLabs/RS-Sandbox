@@ -118,6 +118,7 @@ namespace redsquirrel
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
 		gearRecord.Start();
+		nightly.SetRepositoryRoot([this] { const RepositoryRow* repository = navigator.CurrentRepository(); return repository != nullptr ? repository->rootPath : std::string(); });
 		nightly.Start();
 		testsPlace.SetDrawNightly([this](const RedSquirrelTheme& theme) { nightly.DrawSection(theme); });
 		if (StartSetupAllowed())

@@ -10,7 +10,9 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelNightlyDemo.h"
+#include "RedSquirrelNightlyStatic.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelShare.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the report page stays in front
 
@@ -60,6 +62,34 @@ namespace redsquirrel
 	NightlyStore GUI_RedSquirrelNightly::Store() const
 	{
 		return NightlyStore(DefaultDataFolder() / (demo ? "nightly-demo" : "nightly"));
+	}
+
+	NightlyConfig GUI_RedSquirrelNightly::ReadConfig(const std::string& started) const
+	{
+		NightlyConfig config;
+		const auto setting = [](const char* key) { return RedSquirrelCapabilities::Setting(key); };
+		const std::string tier = setting("nightly_tier");
+		config.tier = NightlyTierRank(tier) >= 0 ? tier : std::string("nightly");
+		config.useInstalledBuild = setting("nightly_build_mode") != "command";
+		config.buildCommand = setting("nightly_build_command");
+		config.steps = ParseNightlySteps(setting("nightly_steps"));
+		const std::string repo = setting("nightly_repo");
+		config.repoRoot = !repo.empty() ? FromUtf8(repo) : repositoryRoot ? FromUtf8(repositoryRoot()) : std::filesystem::path();
+		config.appExe = NightlyRunningExecutable();
+		config.buildFolder = config.appExe.parent_path();
+		if (!config.useInstalledBuild)
+			if (const std::filesystem::path built = BuildFolderOfCommand(SplitCommandLine(config.buildCommand), config.repoRoot); !built.empty())
+				config.buildFolder = built;
+		config.outFolder = Store().FolderFor(started);
+		config.workFolder = DefaultDataFolder() / "nightly-work";
+		const std::string bench = setting("nightly_testbench_config");
+		config.testBenchConfig = bench.empty() ? std::filesystem::path() : FromUtf8(bench);
+		config.testBenchSuites = SplitNightlyList(setting("nightly_testbench_suites"));
+		const std::string llama = setting("nightly_llama_folder");
+		config.llamaFolder = llama.empty() ? std::filesystem::path() : FromUtf8(llama);
+		const std::string bash = setting("nightly_git_bash");
+		config.gitBash = bash.empty() ? std::filesystem::path() : FromUtf8(bash);
+		return config;
 	}
 
 	void GUI_RedSquirrelNightly::LoadSchedule()
@@ -118,16 +148,32 @@ namespace redsquirrel
 			notice = "A nightly run is already on.";
 			return notice;
 		}
-		if (!demo)
+		const std::string started = FormatNightlyTime(Now());
+		std::function<NightlyPlan()> makePlan;
+		if (demo)
 		{
-			notice = "There are no suites to run yet: the Nightly check runs the suites of Tests > Integration once they are set up here.";
-			return notice;
+			const std::shared_ptr<std::atomic<double>> speed = secondsPerSuite;
+			makePlan = [speed] { return NightlyDemoPlan([speed] { return speed->load(); }); };
 		}
-		const std::shared_ptr<std::atomic<double>> speed = secondsPerSuite;
-		NightlyPlan plan = NightlyDemoPlan([speed] { return speed->load(); });
+		else
+		{
+			const NightlyConfig config = ReadConfig(started);
+			if (config.repoRoot.empty())
+			{
+				notice = "Open a repository first, or set nightly_repo: the Nightly check tests a repository.";
+				return notice;
+			}
+			// The plan is made inside the task: finding the test programs walks the build folder.
+			makePlan = [config]
+			{
+				NightlyRealParts parts;
+				if (config.StepOn("static"))
+					parts.staticAnalysis = MakeNightlyStaticStep(config);
+				return BuildRealNightlyPlan(config, parts);
+			};
+		}
 		const NightlyStore store = Store();
 		const std::optional<NightlyReport> baseline = NightlyBaseline(reports) != nullptr ? std::optional<NightlyReport>(*NightlyBaseline(reports)) : std::nullopt;
-		const std::string started = FormatNightlyTime(Now());
 		auto state = std::make_shared<Run>();
 		notice.clear();
 		caughtUp = caughtUpRun;
@@ -138,12 +184,13 @@ namespace redsquirrel
 		options.lane = TaskLane::Background;
 		options.key = "nightly.check";
 		task = TaskHub::Instance().Submit("Nightly check", TaskKind::Flow,
-			[state, plan, baseline, store, started, manual, caughtUpRun](TaskContext& context)
+			[state, makePlan, baseline, store, started, manual, caughtUpRun](TaskContext& context)
 			{
 				try
 				{
 					static const std::atomic<bool> never{ false };
 					const std::atomic<bool>& cancel = context.CancelFlag() != nullptr ? *context.CancelFlag() : never;
+					const NightlyPlan plan = makePlan();
 					NightlyReport report = RunNightly(plan, baseline ? &*baseline : nullptr, cancel,
 						[&state, &context](int step, int total, const std::string& title)
 						{
@@ -357,6 +404,39 @@ namespace redsquirrel
 	// ---- Tests > Nightly -----------------------------------------------------------------------------------------------
 	std::string GUI_RedSquirrelNightly::StepNote(int index) const
 	{
+		if (!demo)
+		{
+			const NightlyConfig config = ReadConfig(std::string());
+			if (running)
+			{
+				const int step = run ? run->step.load() : 0;
+				const bool on = index == 0 ? !config.useInstalledBuild : index == 1 ? (config.StepOn("unit") || config.StepOn("ui") || config.StepOn("testbench"))
+					: index == 2 ? config.StepOn("static") : index == 3 ? config.StepOn("scale") : true;
+				if (!on)
+					return "off";
+				return index + 1 < step ? "done" : index + 1 == step ? "running" : "waiting";
+			}
+			if (lastReport && index < static_cast<int>(lastReport->steps.size()))
+			{
+				const NightlyStepReport& step = lastReport->steps[static_cast<std::size_t>(index)];
+				return step.state == "passed" ? "done" : step.state + (step.note.empty() ? "" : ", " + step.note);
+			}
+			switch (index)
+			{
+			case 0: return config.useInstalledBuild ? "off, the installed build is used" : "runs the build command";
+			case 1:
+			{
+				std::string parts;
+				for (const auto& [id, name] : { std::pair<const char*, const char*>{ "unit", "unit tests" }, { "ui", "click-through tests" }, { "testbench", "TestBench suites" } })
+					if (config.StepOn(id))
+						parts += (parts.empty() ? "" : ", ") + std::string(name);
+				return parts.empty() ? "off" : parts + " (" + config.tier + " tier)";
+			}
+			case 2: return config.StepOn("static") ? "on the branch" : "off";
+			case 3: return config.StepOn("scale") ? "on, needs the generated repository" : "off";
+			default: return "always runs, even after Cancel";
+			}
+		}
 		if (running)
 		{
 			if (index == 0 || index == 3)
@@ -441,6 +521,75 @@ namespace redsquirrel
 		EndSectionCard();
 	}
 
+	void GUI_RedSquirrelNightly::DrawTextSetting(const RedSquirrelTheme& theme, const char* label, const char* key, int slot, const char* hint)
+	{
+		SectionLabel(theme, label);
+		const std::string id = std::string("##nightlyText") + key;
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		if (ImGui::InputTextWithHint(id.c_str(), hint, settingTexts[slot], sizeof(settingTexts[slot])))
+			settingEdited[slot] = true;
+		if (settingEdited[slot] && !ImGui::IsItemActive())
+		{
+			settingEdited[slot] = false;
+			RedSquirrelCapabilities::SetSetting(key, settingTexts[slot]);
+		}
+	}
+
+	void GUI_RedSquirrelNightly::DrawSettings(const RedSquirrelTheme& theme)
+	{
+		if (!settingTextsLoaded)
+		{
+			settingTextsLoaded = true;
+			const char* const keys[kTextSlots] = { "nightly_build_command", "nightly_testbench_config", "nightly_testbench_suites", "nightly_llama_folder", "nightly_git_bash" };
+			for (int slot = 0; slot < kTextSlots; ++slot)
+				std::snprintf(settingTexts[slot], sizeof(settingTexts[slot]), "%s", RedSquirrelCapabilities::Setting(keys[slot]).c_str());
+		}
+		if (!BeginSectionCard(theme, "##nightlySettings", "What the check runs", {}, ICON_FA_SLIDERS))
+		{
+			EndSectionCard();
+			return;
+		}
+		const NightlyConfig config = ReadConfig(std::string());
+		SectionLabel(theme, "Click-through tier (includes the lower tiers)");
+		static const char* const tiers[] = { "fast", "merge", "full", "nightly" };
+		int tier = (std::max)(0, NightlyTierRank(config.tier));
+		if (SegmentedControl(theme, "##nightlyTier", tiers, 4, &tier, ImGui::GetContentRegionAvail().x))
+			RedSquirrelCapabilities::SetSetting("nightly_tier", tiers[tier]);
+		SectionLabel(theme, "Build");
+		static const char* const builds[] = { "Use the installed build", "Run the build command" };
+		int build = config.useInstalledBuild ? 0 : 1;
+		if (SegmentedControl(theme, "##nightlyBuild", builds, 2, &build, ImGui::GetContentRegionAvail().x))
+			RedSquirrelCapabilities::SetSetting("nightly_build_mode", build == 0 ? "installed" : "command");
+		if (!config.useInstalledBuild)
+			DrawTextSetting(theme, "Build command", "nightly_build_command", 0, "cmake --build out/build/x64-release --config Release");
+		SectionLabel(theme, "Steps");
+		const struct { const char* id; const char* label; } steps[] = { { "unit", "Unit tests" }, { "ui", "Click-through" }, { "testbench", "TestBench" },
+			{ "static", "Static analysis" }, { "scale", "Scale benchmark" } };
+		bool first = true;
+		for (const auto& step : steps)
+		{
+			const bool on = config.StepOn(step.id);
+			const std::string label = std::string(step.label) + "##nightlyStep" + step.id;
+			if (!first)
+				ImGui::SameLine();
+			first = false;
+			if (DrawPill(theme, label.c_str(), on ? TintedPill(theme, Token::Accent, 0.35f) : TintedPill(theme, Token::TextMuted, 0.1f)))
+			{
+				std::set<std::string> next = config.steps;
+				if (on)
+					next.erase(step.id);
+				else
+					next.insert(step.id);
+				RedSquirrelCapabilities::SetSetting("nightly_steps", FormatNightlySteps(next));
+			}
+		}
+		DrawTextSetting(theme, "TestBench config (bench.json)", "nightly_testbench_config", 1, "empty: the TestBench step is skipped");
+		DrawTextSetting(theme, "TestBench suites", "nightly_testbench_suites", 2, "empty: the suites of the session Nightly");
+		DrawTextSetting(theme, "llama.cpp folder (for the llama and world scripts)", "nightly_llama_folder", 3, "empty: those scripts are skipped");
+		DrawTextSetting(theme, "git bash (for the script fixtures)", "nightly_git_bash", 4, "empty: the usual place");
+		EndSectionCard();
+	}
+
 	void GUI_RedSquirrelNightly::DrawSection(const RedSquirrelTheme& theme)
 	{
 		PageHeader(theme, ICON_FA_MOON, "Nightly check",
@@ -453,7 +602,12 @@ namespace redsquirrel
 		if (BeginSectionCard(theme, "##nightlySteps", "Steps", { { status, chip } }, ICON_FA_PLAY))
 		{
 			for (int index = 0; index < kStepCount; ++index)
+			{
 				KeyValue(theme, kStepTitles[index], StepNote(index));
+				if (!running && lastReport && index < static_cast<int>(lastReport->steps.size()))
+					for (const NightlyStepReport& part : lastReport->steps[static_cast<std::size_t>(index)].parts)
+						KeyValue(theme, ("    " + part.title).c_str(), part.state + (part.note.empty() ? "" : ", " + part.note));
+			}
 			ImGui::Spacing();
 			if (running)
 			{
@@ -469,6 +623,8 @@ namespace redsquirrel
 		}
 		EndSectionCard();
 		EndCardColumns();
+		if (!demo)
+			DrawSettings(theme);
 		if (BeginSectionCard(theme, "##nightlyPast", "Past nights", {}, ICON_FA_FILE_LINES))
 		{
 			if (reports.empty())
@@ -516,8 +672,19 @@ namespace redsquirrel
 			ImGui::Text("%d passed, %d failed, %d flaky in %d suites", passed, failed, flaky, static_cast<int>(report.suites.size()));
 			ImGui::Spacing();
 
+			const auto openLog = [this, &report, &theme](const char* id, const std::string& relative)
+			{
+				if (Link(theme, id, relative.c_str()))
+				{
+					std::string failure;
+					OpenWithSystem(Store().Root() / report.folder / std::filesystem::path(relative), failure);
+				}
+			};
+			bool anyLog = false;
+			for (const NightlySuiteReport& suite : report.suites)
+				anyLog = anyLog || !suite.log.empty();
 			SectionLabel(theme, "Suites");
-			if (ImGui::BeginTable("##nightlySuites", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+			if (ImGui::BeginTable("##nightlySuites", anyLog ? 7 : 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
 			{
 				ImGui::TableSetupColumn("Suite", ImGuiTableColumnFlags_WidthStretch, 3.0f);
 				ImGui::TableSetupColumn("Tier", ImGuiTableColumnFlags_WidthStretch, 1.5f);
@@ -525,6 +692,8 @@ namespace redsquirrel
 				ImGui::TableSetupColumn("Failed");
 				ImGui::TableSetupColumn("Flaky");
 				ImGui::TableSetupColumn("Time");
+				if (anyLog)
+					ImGui::TableSetupColumn("Log", ImGuiTableColumnFlags_WidthStretch, 2.0f);
 				ImGui::TableHeadersRow();
 				for (const NightlySuiteReport& suite : report.suites)
 				{
@@ -533,10 +702,10 @@ namespace redsquirrel
 					ImGui::TextUnformatted(suite.name.c_str());
 					ImGui::TableNextColumn();
 					ImGui::TextUnformatted(suite.tier.c_str());
-					if (suite.waiting)
+					if (suite.waiting || !suite.skipReason.empty())
 					{
 						ImGui::TableNextColumn();
-						ImGui::TextUnformatted("waiting for approval");
+						ImGui::TextWrapped("%s", suite.waiting ? (suite.skipReason.empty() ? "waiting for approval" : suite.skipReason.c_str()) : ("skipped: " + suite.skipReason).c_str());
 						continue;
 					}
 					ImGui::TableNextColumn();
@@ -547,6 +716,12 @@ namespace redsquirrel
 					ImGui::Text("%d", suite.flaky);
 					ImGui::TableNextColumn();
 					ImGui::TextUnformatted(Seconds(suite.seconds).c_str());
+					if (anyLog)
+					{
+						ImGui::TableNextColumn();
+						if (!suite.log.empty())
+							openLog(("##log" + suite.name).c_str(), suite.log);
+					}
 				}
 				ImGui::EndTable();
 			}
@@ -554,6 +729,42 @@ namespace redsquirrel
 				TextDisabledWrapped("No suite ran in this report.");
 			ImGui::Spacing();
 
+			bool anyStepDetail = false;
+			for (const NightlyStepReport& step : report.steps)
+				anyStepDetail = anyStepDetail || !step.parts.empty() || !step.log.empty();
+			if (anyStepDetail)
+			{
+				SectionLabel(theme, "Steps and their logs");
+				if (ImGui::BeginTable("##nightlyStepsTable", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+				{
+					ImGui::TableSetupColumn("Step", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+					ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthStretch, 4.0f);
+					ImGui::TableSetupColumn("Time");
+					ImGui::TableSetupColumn("Log", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+					ImGui::TableHeadersRow();
+					const auto row = [&](const NightlyStepReport& step, bool part)
+					{
+						ImGui::TableNextRow();
+						ImGui::TableNextColumn();
+						ImGui::TextUnformatted((std::string(part ? "    " : "") + step.title).c_str());
+						ImGui::TableNextColumn();
+						ImGui::TextWrapped("%s", (step.state + (step.note.empty() ? "" : ", " + step.note)).c_str());
+						ImGui::TableNextColumn();
+						ImGui::TextUnformatted(Seconds(step.seconds).c_str());
+						ImGui::TableNextColumn();
+						if (!step.log.empty())
+							openLog(("##steplog" + step.id).c_str(), step.log);
+					};
+					for (const NightlyStepReport& step : report.steps)
+					{
+						row(step, false);
+						for (const NightlyStepReport& part : step.parts)
+							row(part, true);
+					}
+					ImGui::EndTable();
+				}
+				ImGui::Spacing();
+			}
 			if (ImGui::BeginTable("##nightlyNew", 2, ImGuiTableFlags_SizingStretchSame))
 			{
 				ImGui::TableNextColumn();

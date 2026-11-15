@@ -195,6 +195,8 @@ namespace redsquirrel
 		// Gives the report its seq and folder, writes both files, trims old folders; the folder written, or empty on failure.
 		std::filesystem::path Save(NightlyReport& report) const;
 		const std::filesystem::path& Root() const { return root; }
+		// The folder a report started at that time gets (its logs may be written there before the report is saved).
+		std::filesystem::path FolderFor(const std::string& started) const;
 	private:
 		std::filesystem::path root;
 		int keep = 30;

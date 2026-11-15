@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -16,6 +17,7 @@
 
 #include "GUI_RedSquirrelHomeScreen.h"
 #include "RedSquirrelNightly.h"
+#include "RedSquirrelNightlyReal.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelTheme.h"
 #include "nlohmann/json.hpp"
@@ -44,6 +46,9 @@ namespace redsquirrel
 		void Dismiss() { if (lastReport) dismissedSeq = lastReport->seq; }
 		bool Running() const { return running; }
 
+		// The folder of the open repository: what the real check tests unless the setting nightly_repo names another.
+		void SetRepositoryRoot(std::function<std::string()> provider) { repositoryRoot = std::move(provider); }
+
 		// For the click script: the demo suite set, a fixed clock, the schedule, the stub speed and a simulated start of the app.
 		std::string DemoWorld();
 		std::string SetClock(const std::string& text);                 // ISO local time, or "real"
@@ -71,6 +76,9 @@ namespace redsquirrel
 		std::optional<NightlyTime> LastRunTime() const;
 		std::string StepNote(int index) const;
 		void DrawSchedule(const RedSquirrelTheme& theme);
+		void DrawSettings(const RedSquirrelTheme& theme);
+		void DrawTextSetting(const RedSquirrelTheme& theme, const char* label, const char* key, int slot, const char* hint);
+		NightlyConfig ReadConfig(const std::string& started) const;
 
 		NightlySchedule schedule;
 		bool demo = false;
@@ -91,5 +99,10 @@ namespace redsquirrel
 		int dismissedSeq = 0;
 		char timeText[8] = "02:30";
 		bool timeEdited = false;
+		std::function<std::string()> repositoryRoot;
+		static constexpr int kTextSlots = 5;
+		char settingTexts[kTextSlots][512] = {};   // the text settings being edited: build command, bench config, bench suites, llama folder, git bash
+		bool settingEdited[kTextSlots] = {};
+		bool settingTextsLoaded = false;
 	};
 }
