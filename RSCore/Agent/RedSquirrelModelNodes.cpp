@@ -49,7 +49,8 @@ namespace redsquirrel
 				providerName = chosen->second;
 			const ChatProvider* provider = services->Provider(providerName);
 			if (provider == nullptr)
-				return ("No model called '" + providerName + "' in the settings");
+				return (providerName.empty() ? std::string("No default model is set. Pick one in Settings \xE2\x80\xBA Models.")
+					: "No model called '" + providerName + "' in the settings");
 			if (Trim(prompt).empty())
 				return "Nothing to send: the text is empty";
 			if (context.Cancelled())

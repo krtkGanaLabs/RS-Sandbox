@@ -293,6 +293,10 @@ TEST(RedSquirrelCommand, SettingsAreCheckedAndOnlyAPersonChangesThem)
 	EXPECT_EQ(registry.Run("set_setting", { { "key", "log_detail" }, { "value", "all" } }, { "ui", CommandTier::Approve, {}, {} }).error,
 		"log_detail is one of: summary, full");
 	EXPECT_EQ(WriteSetting(core.AppConfig(), "no_such", "x"), "No setting no_such");
+	EXPECT_EQ(WriteSetting(core.AppConfig(), "model_slot", "local"), "");   // the Ask model slot is a real setting: a refused write left Ask on the remote path
+	EXPECT_EQ(ReadSetting(core.AppConfig(), "model_slot"), "local");
+	EXPECT_EQ(WriteSetting(core.AppConfig(), "model_slot", ""), "");
+	EXPECT_EQ(ReadSetting(core.AppConfig(), "model_slot"), "");
 	core.Stop();
 	std::filesystem::remove_all(folder);
 }

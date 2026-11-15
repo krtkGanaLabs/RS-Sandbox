@@ -79,7 +79,8 @@ namespace redsquirrel
 			providerName = chosen->second;
 		const ChatProvider* provider = services->Provider(providerName);
 		if (provider == nullptr)
-			return ("No model called '" + providerName + "' in the settings");
+			return (providerName.empty() ? std::string("No default model is set. Pick one in Settings \xE2\x80\xBA Models.")
+				: "No model called '" + providerName + "' in the settings");
 
 		const std::vector<std::string> allowed = List("tools");
 		ChatRequest request;

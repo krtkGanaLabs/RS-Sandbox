@@ -69,6 +69,7 @@ namespace redsquirrel
 			{ "nightly_time", "The time of day the Nightly check runs, 24 hour HH:MM", {}, "02:30" },
 			{ "nightly_days", "The days of the week the Nightly check runs, e.g. Mon,Tue,Wed,Thu,Fri", {}, "Mon,Tue,Wed,Thu,Fri" },
 			{ "nightly_since", "When the Nightly check was switched on (local time, YYYY-MM-DD HH:MM); nights before it are not caught up", {}, "" },
+			{ "model_slot", "Who answers in Ask: local (the local model; the index answers when it is off), rules (always the index), or empty for the usual models", {}, "" },
 			{ "workspace_folder", "The folder whose repositories the side bar lists; empty for the default", {}, "" },
 		};
 		return definitions;

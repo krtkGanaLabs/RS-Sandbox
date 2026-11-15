@@ -1445,16 +1445,26 @@ namespace redsquirrel
 
 		// Model: for the agents of a flow that name none themselves.
 		ImGui::SameLine();
-		const std::string label = selectedModel.empty() ? std::string("default model") : selectedModel;
+		const std::string slot = RedSquirrelCapabilities::Setting("model_slot");   // "local" or "rules" wins over the models below
+		const std::string label = slot == "local" ? std::string("Local model") : slot == "rules" ? std::string("Rules (no model)")
+			: selectedModel.empty() ? std::string("default model") : selectedModel;
 		ImGui::SetNextItemWidth(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2);
 		if (ImGui::BeginCombo("##RedSquirrelModel", label.c_str()))
 		{
-			if (ImGui::Selectable("default model", selectedModel.empty()))
+			if (ImGui::Selectable("Local model", slot == "local"))
+				RedSquirrelCapabilities::SetSetting("model_slot", "local");
+			if (ImGui::Selectable("default model", slot.empty() && selectedModel.empty()))
+			{
+				RedSquirrelCapabilities::SetSetting("model_slot", "");
 				selectedModel.clear();
+			}
 			if (session.IsOpen())
 				for (const std::string& name : session.ProviderNames())
-					if (ImGui::Selectable(name.c_str(), name == selectedModel))
+					if (ImGui::Selectable(name.c_str(), slot.empty() && name == selectedModel))
+					{
+						RedSquirrelCapabilities::SetSetting("model_slot", "");
 						selectedModel = name;
+					}
 			ImGui::EndCombo();
 		}
 
