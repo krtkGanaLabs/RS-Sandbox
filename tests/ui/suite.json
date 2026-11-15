@@ -24,6 +24,14 @@
    ]
   },
   {
+   "name": "agentbranch",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 90,
+   "frozen": true,
+   "purpose": "Agent branch: a Task job's own branch and worktree, step-by-step confirm, commit review (Accept, Skip, Edit), Home waiting card, Discard keeps the branch."
+  },
+  {
    "name": "agentcopy",
    "maker": "llama",
    "tier": "full",

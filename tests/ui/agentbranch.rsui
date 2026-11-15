@@ -1,0 +1,160 @@
+# FROZEN acceptance script (Agent branch and commit review, Phase 3 step 1): written before the code. Plan: docs/plans/agentbranch.md.
+# A person sends a scripted Task job on branch bugfix/1174-empty. The job makes its own local branch agent/<job>-<id> in a separate
+# worktree under the app data folder; the person's branch and HEAD do not change. The job runs step by step (3 steps, a confirm card
+# between them), making 3 commits. The person accepts the first, skips the second, edits the message of the third; the agent branch
+# then has 2 commits, the third with its new message. Home says "commits waiting" while some are not reviewed. Discard job removes
+# the worktree and keeps the branch. A second job on the same branch gets a new id. Offline; nothing pushed, nothing merged.
+#   RedSquirrelApp.exe --script tests\ui\agentbranch.rsui --shots out\ui-shots-agentbranch
+#
+# Assumed by Agent branch (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_task" commits=3           puts a scripted Task executor in the Local slot and sends the packet of the current branch page
+#                                            as a Task job (step mode): deterministic, no model; step n changes file src/Stub<n>.cpp, makes
+#                                            commit "feat(stub): change <n>" with a body, and a passing test run "StubTests: 1 passed"
+#   existing: pr.review_branch, agent.copy (kind=pr), place.open place=home
+#   Job view (Agent work, from the branch page): texts "Agent branch", "Worktree", "Step 1 of 3", confirm card "Step 1 of 3 done"
+#     with buttons "Continue", "Stop here"; commit cards "Commit 1".."Commit 3" each with "Why", "Tests run", "Diff" and buttons
+#     "Accept 1", "Skip 1", "Edit message 1" (number = card); edit field "##agentCommitMessage" (opens focused with the old message all selected, so typing replaces it); button "Save message"; summary line
+#     "2 commits accepted, 1 skipped"; buttons "Copy merge command", "Open in Git place", "Discard job", "Delete branch";
+#     Confirm dialog of Discard: button "Discard job and remove worktree"
+#   Home card "Agent work": text "commits waiting" with the number ("3 commits waiting"), button "Review"
+#   expect state:
+#     place=...; branch=bugfix/1174-empty (existing)  the person's checked-out branch; head_sha=<sha> the person's HEAD
+#     agent_branch=agent/<job>-<id>   agent_branch_prefix_ok=yes (name starts agent/ and ends -<6 hex>)
+#     agent_worktree=<path>   agent_worktree_under_appdata=yes   agent_worktree_inside_repo=no   agent_worktree_exists=yes|no
+#     agent_branch_exists=yes|no   agent_user_head_unchanged=yes|no (branch name, HEAD sha, index and work tree equal to the state before the job)
+#     agent_job_status=Running|Waiting for you|Done|Stopped   agent_job_step=<n>
+#     agent_job_commits=<n commits made>   agent_branch_commits=<n commits on the agent branch beyond the base>
+#     agent_commits_waiting=<n unreviewed commits over all jobs>
+#     agent_review_accepted=<n> agent_review_skipped=<n> agent_review_edited=<n>
+#     agent_branch_subject_3="feat(stub): change 3 reworded" (the log subject of the last commit on the agent branch; a key per position)
+#     agent_job_id=<id>   agent_jobs_ids_distinct=yes|no (across the two jobs)
+#     agent_merged=no, agent_pushed=no, agent_network=no, agent_ado=no
+# maker: focus
+timeout 60
+wait 2
+wait ready
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 4
+expect text "bugfix/1174-empty"
+expect state branch=bugfix/1174-empty
+expect state agent_commits_waiting=0
+
+# Start the Task job. Nothing is created before the first change; then the branch and the worktree exist, under app data.
+do "agent.stub_task" commits=3
+wait 3
+expect text "Agent branch"
+expect text "Worktree"
+expect state agent_branch_prefix_ok=yes
+expect state agent_worktree_under_appdata=yes
+expect state agent_worktree_inside_repo=no
+expect state agent_worktree_exists=yes
+expect state agent_user_head_unchanged=yes
+expect state branch=bugfix/1174-empty
+screenshot "01-branch-and-worktree"
+
+# Step by step: the job waits for the person after every step.
+expect state agent_job_status="Waiting for you"
+expect state agent_job_step=1
+expect text "Step 1 of 3 done"
+expect item "Continue"
+expect item "Stop here"
+expect state agent_job_commits=1
+click "Continue"
+wait 2
+expect text "Step 2 of 3 done"
+expect state agent_job_commits=2
+screenshot "02-confirm-between-steps"
+click "Continue"
+wait 2
+expect state agent_job_status=Done
+expect state agent_job_commits=3
+expect state agent_branch_commits=3
+expect state agent_commits_waiting=3
+expect state agent_user_head_unchanged=yes
+expect state agent_merged=no
+
+# Three commit cards: what, why, tests run, diff.
+expect text "Commit 1"
+expect text "Commit 2"
+expect text "Commit 3"
+expect text "feat(stub): change 1"
+expect text "Why"
+expect text "Tests run"
+expect text "StubTests: 1 passed"
+expect item "Accept 1"
+expect item "Skip 2"
+expect item "Edit message 3"
+screenshot "03-three-commit-cards"
+
+# Home reminds the person while commits are unreviewed.
+do "place.open" place=home
+expect state place=home
+expect text "Agent work"
+expect text "3 commits waiting"
+expect item "Review"
+screenshot "04-home-waiting"
+click "Review"
+wait 1
+expect text "Commit 1"
+
+# Review: Accept #1, Skip #2, Edit #3.
+click "Accept 1"
+expect state agent_review_accepted=1
+expect state agent_commits_waiting=2
+click "Skip 2"
+wait 2
+expect state agent_review_skipped=1
+expect state agent_branch_commits=2
+expect state agent_commits_waiting=1
+expect state agent_user_head_unchanged=yes
+click "Edit message 3"
+expect item "##agentCommitMessage"
+click "##agentCommitMessage"
+type "feat(stub): change 3 reworded"
+screenshot "05-edit-message"
+click "Save message"
+wait 2
+expect state agent_review_edited=1
+expect state agent_branch_commits=2
+expect state agent_branch_subject_2="feat(stub): change 3 reworded"
+expect state agent_branch_subject_1="feat(stub): change 1"
+expect state agent_commits_waiting=0
+expect text "2 commits accepted, 1 skipped"
+screenshot "06-reviewed"
+
+# Nothing waiting: Home loses the card. Merging is the person's job: the app shows the command, it does not run it.
+do "place.open" place=home
+expect no text "commits waiting"
+click "Review"
+expect item "Copy merge command"
+expect item "Open in Git place"
+expect state agent_merged=no
+expect state agent_pushed=no
+expect state agent_network=no
+expect state agent_ado=no
+expect state agent_user_head_unchanged=yes
+screenshot "07-merge-yourself"
+
+# Discard job: the worktree goes, the branch with its 2 commits stays (Delete branch is a separate button).
+click "Discard job"
+expect text "Discard job and remove worktree"
+click "Discard job and remove worktree"
+wait 2
+expect state agent_worktree_exists=no
+expect state agent_branch_exists=yes
+expect state agent_branch_commits=2
+expect item "Delete branch"
+expect state agent_user_head_unchanged=yes
+screenshot "08-discarded-branch-kept"
+
+# A second job on the same branch gets a new id, a new branch and a new worktree.
+do "pr.review_branch" branch=bugfix/1174-empty
+wait 3
+do "agent.stub_task" commits=3
+wait 3
+expect state agent_jobs_ids_distinct=yes
+expect state agent_branch_prefix_ok=yes
+expect state agent_worktree_exists=yes
+expect state agent_user_head_unchanged=yes
+expect state agent_commits_waiting=0
+screenshot "09-second-job"
