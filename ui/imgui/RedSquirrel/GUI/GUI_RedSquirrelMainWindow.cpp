@@ -1295,13 +1295,25 @@ namespace redsquirrel
 			theme->Refresh();
 		}
 		ApplyAppChrome(theme->Current());   // the app is its own host: no blue frame around the panels
-		RefreshSessions();
-		RedSquirrelFocusHub::Instance().Tick(ImGui::GetTime());
+		{
+			const SlowScope slow("frame sessions");
+			RefreshSessions();
+		}
+		{
+			const SlowScope slow("frame focus tick");
+			RedSquirrelFocusHub::Instance().Tick(ImGui::GetTime());
+		}
 		// Every frame, drawn or not: a chat or a flow run started now is kept under the session in front.
 		chat.SetSession(sessions.Active().name, sessions.Active().detail, sessions.Active().id);
 		flowEditor.SetSessionId(sessions.Active().id);
-		DrawPlaceRail();    // first: the rail takes the full height, the header starts right of it
-		DrawHeaderBar();
+		{
+			const SlowScope slow("frame rail");
+			DrawPlaceRail();    // first: the rail takes the full height, the header starts right of it
+		}
+		{
+			const SlowScope slow("frame header");
+			DrawHeaderBar();
+		}
 #ifdef IMGUI_HAS_DOCK
 		const ImGuiID dockspaceId = ImGui::GetID("RedSquirrel/Dockspace");
 		dockspace = dockspaceId;
@@ -1326,10 +1338,16 @@ namespace redsquirrel
 #endif
 		DrawWindows();
 		windowsDrawn = true;
-		DrawActivityDrawer();
+		{
+			const SlowScope slow("frame activity");
+			DrawActivityDrawer();
+		}
 		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
-		screenshots.Tick(chat.IsBusy(), navigator.Index().running, homeActive ? 4 : frontPanel);
+		{
+			const SlowScope slow("frame screenshots");
+			screenshots.Tick(chat.IsBusy(), navigator.Index().running, homeActive ? 4 : frontPanel);
+		}
 #ifdef IMGUI_HAS_DOCK
 		// The panels have no tabs, so two of them in one place would hide one for good (a layout saved before the
 		// tabs went): put them back side by side.
@@ -1388,6 +1406,8 @@ namespace redsquirrel
 		bool flowing = false;
 		for (const TaskInfo& info : hub.active)
 		{
+			if (info.title.rfind("Save click picture", 0) == 0)
+				continue;   // the script's own screenshot save is not work to show: its row would move the controls a script is about to click
 			indexing = indexing || info.kind == TaskKind::Index;
 			fetching = fetching || info.kind == TaskKind::Git;
 			flowing = flowing || info.kind == TaskKind::Flow;
