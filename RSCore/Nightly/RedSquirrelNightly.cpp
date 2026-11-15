@@ -108,11 +108,33 @@ namespace redsquirrel
 		return static_cast<int>(((days % 7) + 7 + 3) % 7);   // 1970-01-01 was a Thursday
 	}
 
+	// Reads digits at text[at...] into value; false when there are none. No sscanf: MSVC flags it (C4996) and warnings are errors.
+	static bool ReadDigits(const std::string& text, std::size_t& at, int& value)
+	{
+		const std::size_t start = at;
+		value = 0;
+		while (at < text.size() && at - start < 6 && text[at] >= '0' && text[at] <= '9')
+			value = value * 10 + (text[at++] - '0');
+		return at > start;
+	}
+
+	static bool ReadChar(const std::string& text, std::size_t& at, char wanted)
+	{
+		if (at >= text.size() || text[at] != wanted)
+			return false;
+		++at;
+		return true;
+	}
+
 	std::optional<NightlyTime> ParseNightlyTime(const std::string& text)
 	{
 		int year = 0, month = 0, day = 0, hour = 0, minute = 0;
-		char separator = 0;
-		if (std::sscanf(text.c_str(), "%d-%d-%d%c%d:%d", &year, &month, &day, &separator, &hour, &minute) != 6 || (separator != 'T' && separator != ' '))
+		std::size_t at = 0;
+		if (!ReadDigits(text, at, year) || !ReadChar(text, at, '-') || !ReadDigits(text, at, month) || !ReadChar(text, at, '-') || !ReadDigits(text, at, day))
+			return std::nullopt;
+		if (!ReadChar(text, at, 'T') && !ReadChar(text, at, ' '))
+			return std::nullopt;
+		if (!ReadDigits(text, at, hour) || !ReadChar(text, at, ':') || !ReadDigits(text, at, minute))
 			return std::nullopt;
 		if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 || minute < 0 || minute > 59)
 			return std::nullopt;
@@ -146,8 +168,8 @@ namespace redsquirrel
 	std::optional<int> ParseTimeOfDay(const std::string& text)
 	{
 		int hour = 0, minute = 0;
-		char extra = 0;
-		if (std::sscanf(text.c_str(), "%d:%d%c", &hour, &minute, &extra) != 2 || hour < 0 || hour > 23 || minute < 0 || minute > 59)
+		std::size_t at = 0;
+		if (!ReadDigits(text, at, hour) || !ReadChar(text, at, ':') || !ReadDigits(text, at, minute) || at != text.size() || hour > 23 || minute > 59)
 			return std::nullopt;
 		return hour * 60 + minute;
 	}
