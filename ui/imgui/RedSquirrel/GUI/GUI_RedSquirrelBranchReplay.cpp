@@ -197,16 +197,49 @@ namespace redsquirrel
 		return shared->view.outcome;
 	}
 
-	void GUI_RedSquirrelBranchReplay::Launch(const std::string& title, ReplayStep step, Work work)
+	void GUI_RedSquirrelBranchReplay::Launch(const std::string& title, ReplayStep step, Work work, bool write)
 	{
+		RequestQueue<Job>::Result result;
 		{
 			std::lock_guard<std::mutex> lock(shared->mutex);
-			if (!shared->view.busy.empty())
+			RequestQueue<Job>::Request request;
+			request.title = title;
+			request.kind = title;
+			request.write = write;
+			request.exclusive = write ? title : std::string();
+			request.work = Job{ step, std::move(work) };
+			result = shared->queue.Offer(std::move(request));
+		}
+		if (result.verdict == RequestQueue<Job>::Verdict::Refused)
+		{
+			refusal = result.reason;
+			refusalAt = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+			return;
+		}
+		StartNext();
+	}
+
+	void GUI_RedSquirrelBranchReplay::StartNext()
+	{
+		RequestQueue<Job>::Request request;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (shared->queue.Empty())
 				return;
-			shared->view.busy = title;
-			shared->view.busyStep = Index(step);
+			if (!shared->view.busy.empty() && TaskActive(shared->task))
+				return;   // the running step finishes first; the next frame starts this one
+			shared->queue.Take(request);
+			shared->view.busy = request.title;
+			shared->view.busyStep = Index(request.work.step);
 			++shared->view.revision;
 		}
+		Start(std::move(request));
+	}
+
+	void GUI_RedSquirrelBranchReplay::Start(RequestQueue<Job>::Request request)
+	{
+		const std::string title = request.title;
+		const Work work = request.work.work;
 		std::shared_ptr<Shared> state = shared;
 		const std::filesystem::path folder = root;
 		const TaskId id = TaskHub::Instance().Submit("Update branch · " + title, TaskKind::Git, [state, folder, work](TaskContext& context)
@@ -239,6 +272,7 @@ namespace redsquirrel
 			std::lock_guard<std::mutex> lock(state->mutex);
 			local.revision = state->view.revision + 1;
 			state->view = std::move(local);
+			state->queue.Idle();
 		},
 		SubmitOptions{ TaskLane::Interactive, std::string(), 60.0 });
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
@@ -288,7 +322,7 @@ namespace redsquirrel
 					listCommits(replay, view);
 				if (state.Done() && !replay.PickInProgress() && view.results.count(Index(ReplayStep::Verify)) == 0)
 					view.results[Index(ReplayStep::Verify)] = replay.Verify();
-			});
+			}, false);
 		}
 		else if (operation == "fetch")
 			Launch("fetch", ReplayStep::Fetch, [record](BranchReplay& replay, View& view) { record(view, ReplayStep::Fetch, replay.Fetch()); });
@@ -447,7 +481,7 @@ namespace redsquirrel
 				++view.proposalRevision;
 				view.outcome = "Proposed: check each choice, then confirm" + (view.proposal.note.empty() ? std::string() : " (" + view.proposal.note + ")");
 				view.outcomeOk = true;
-			});
+			}, false);
 		}
 		else if (operation == "toggle")
 		{
@@ -603,10 +637,12 @@ namespace redsquirrel
 			{
 				shared->view.busy.clear();
 				shared->view.busyStep = -1;
+				shared->queue.Idle();
 				shared->view.outcome = "The step was stopped before it ran";
 				shared->view.outcomeOk = false;
 			}
 		}
+		StartNext();
 		std::vector<std::pair<std::string, std::string>> asked;
 		asked.swap(pending);
 		for (const auto& [operation, argument] : asked)
@@ -1603,6 +1639,18 @@ namespace redsquirrel
 
 		if (!view.busy.empty())
 			ThinProgress(theme, -1.0f, ("Running: " + view.busy + " (see Activity)").c_str());
+		{
+			std::string waitingTitles;
+			{
+				std::lock_guard<std::mutex> lock(shared->mutex);
+				for (const auto& waiting : shared->queue.Waiting())
+					waitingTitles += (waitingTitles.empty() ? "" : ", ") + waiting.title;
+			}
+			if (!waitingTitles.empty())
+				ImGui::TextDisabled(ICON_FA_HOURGLASS_HALF "  Waiting for %s: %s", view.busy.empty() ? "a free slot" : view.busy.c_str(), waitingTitles.c_str());
+			if (!refusal.empty() && ImGui::GetTime() - refusalAt < 8.0)
+				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", refusal.c_str());
+		}
 		if (!view.outcome.empty())
 			Banner(theme, view.outcomeOk ? (view.aborted ? Token::Info : Token::Success) : Token::Error, view.outcomeOk ? "Last step" : "Problem", view.outcome.c_str());
 		if (view.state.Active())

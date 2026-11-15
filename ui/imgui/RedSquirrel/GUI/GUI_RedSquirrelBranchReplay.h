@@ -12,6 +12,7 @@
 
 #include "GUI_RedSquirrelBlocks.h"
 #include "RedSquirrelBranchReplay.h"
+#include "RedSquirrelRequestQueue.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelTheme.h"
 #include "nlohmann/json.hpp"
@@ -99,17 +100,29 @@ namespace redsquirrel
 			const char* operation = "";
 			std::string argument;
 		};
+		using Work = std::function<void(BranchReplay& replay, View& view)>;
+		struct Job
+		{
+			ReplayStep step = ReplayStep::Check;
+			Work work;
+		};
 		struct Shared
 		{
 			mutable std::mutex mutex;
 			View view;
 			AdhocState adhoc;
 			TaskId task = 0;
+			RequestQueue<Job> queue;   // steps asked while one runs: started in order by StartNext, never dropped
 		};
 		enum class StepState { Pending, Running, Done, Waiting, Problem };
 
-		using Work = std::function<void(BranchReplay& replay, View& view)>;
-		void Launch(const std::string& title, ReplayStep step, Work work);
+		// A step asked while another runs waits for it (a read of one kind coalesces, a write keeps its place);
+		// when it cannot wait, the reason is shown on the page.
+		void Launch(const std::string& title, ReplayStep step, Work work, bool write = true);
+		void StartNext();
+		void Start(RequestQueue<Job>::Request request);
+		std::string refusal;
+		double refusalAt = 0.0;
 		void Do(const std::string& operation, const std::string& argument);
 		void ProcessPending();
 		View Snapshot() const;
