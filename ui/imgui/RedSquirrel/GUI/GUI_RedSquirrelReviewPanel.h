@@ -217,6 +217,8 @@ namespace redsquirrel
 		std::function<void(const std::string&, const std::string&)> followShown;
 		std::map<std::string, std::string> agentPages;   // branch -> note id of the imported page
 		std::map<std::string, std::vector<MarkdownBlock>> parsed;
+		std::shared_ptr<const Json> briefReport;   // the shown review's report, copied once per build for the Copy buttons (not every frame)
+		std::string briefReportKey;
 		std::function<void(const std::string&)> openName;
 		std::function<void(const std::string&, int)> openFile;
 		ImFont* codeFont = nullptr;

@@ -23,6 +23,7 @@
 #include "RedSquirrelReportFiles.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelRules.h"
+#include "RedSquirrelSlowScope.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelWorkState.h"
@@ -179,6 +180,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelPrChecks::Start(const std::string& branch, const Json& report)
 	{
+		const SlowScope slow("pr checks start");
 		if (Running() || root.empty())
 			return;
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId id) { return !TaskActive(id); }), launched.end());
@@ -289,6 +291,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelPrChecks::StartHygiene(const std::string& branch, const std::string& base)
 	{
+		const SlowScope slow("pr hygiene start");
 		const RuleSet rules = LoadRules(root, UserDataFolder());
 		if (PrChecksUpTo(rules).empty() || root.empty())
 			return;   // the team has no pull request rules: no stack
@@ -469,6 +472,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelPrChecks::DrawChecks(const RedSquirrelTheme& theme, const std::string& branch, const Json& report, const std::string* header,
 		const std::string* footer)
 	{
+		const SlowScope slow("pr checks rows");
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			if (result)
@@ -702,7 +706,7 @@ namespace redsquirrel
 				TextDisabledWrapped("%s", check->why.c_str());
 				ImGui::EndGroup();
 				const bool open = state.opened.count(id) != 0;
-				const std::size_t shownCount = open ? list.size() : (std::min)(list.size(), static_cast<std::size_t>(3));
+				const std::size_t shownCount = (std::min)(list.size(), open ? static_cast<std::size_t>(300) : static_cast<std::size_t>(3));   // a stack can hold thousands
 				for (std::size_t index = 0; index < shownCount; ++index)
 				{
 					const Found& found = *list[index];
@@ -743,6 +747,8 @@ namespace redsquirrel
 						ImGui::SetTooltip("Only hides it for you; Undo or Reset hidden brings it back");
 					ImGui::PopID();
 				}
+				if (open && list.size() > shownCount)
+					TextDisabledWrapped("Showing the first %zu of %zu.", shownCount, list.size());
 				if (list.size() > 3)
 				{
 					if (ChipButton(theme, open ? "Show fewer" : ("Show all " + std::to_string(list.size())).c_str()))
@@ -787,39 +793,63 @@ namespace redsquirrel
 			}
 			if (start)
 			{
-				std::thread([state, folder = reportsFolder(), branch]
-				{
-					StaticRun last;
-					const bool found = LoadLastStaticRun(folder, branch, last);
-					std::vector<StaticFinding> all = found ? AnalyserFindings(last, {}) : std::vector<StaticFinding>();
-					std::lock_guard<std::mutex> lock(state->mutex);
-					state->found = found;
-					state->started = last.started;
-					state->all = std::move(all);
-					state->reading = false;
-				}).detach();
+				// A Background task (listed in Activity, cancelled on close), not a detached thread: it parses a whole static report.
+				TaskHub::Instance().Submit("Read the last static run of " + branch, TaskKind::Export,
+					[state, folder = reportsFolder(), branch](TaskContext& context)
+					{
+						StaticRun last;
+						const bool found = !context.Cancelled() && LoadLastStaticRun(folder, branch, last);
+						auto all = std::make_shared<const std::vector<StaticFinding>>(found ? AnalyserFindings(last, {}) : std::vector<StaticFinding>());
+						std::lock_guard<std::mutex> lock(state->mutex);
+						state->found = found;
+						state->started = last.started;
+						state->all = std::move(all);
+						++state->version;
+						state->reading = false;
+					},
+					SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
 			}
 		}
-		bool found = false;
-		std::string started;
-		std::vector<StaticFinding> all;
 		{
-			std::lock_guard<std::mutex> lock(analysers.read->mutex);
-			found = analysers.read->found;
-			started = analysers.read->started;
-			all = analysers.read->all;
+			const SlowScope slow("pr analyser rows");
+			std::shared_ptr<const std::vector<StaticFinding>> all;
+			std::uint64_t version = 0;
+			{
+				std::lock_guard<std::mutex> lock(analysers.read->mutex);
+				analysers.found = analysers.read->found;
+				analysers.started = analysers.read->started;
+				all = analysers.read->all;
+				version = analysers.read->version;
+			}
+			std::string filesKey;
+			std::set<std::string> prFiles;
+			for (const Json& file : report.value("files", Json::array()))
+			{
+				const std::string path = file.value("path", std::string());
+				if (prFiles.insert(path).second)
+					filesKey += path + "|";
+			}
+			if (analysers.rowsOf != all || analysers.rowsVersion != version || analysers.rowsFiles != filesKey)
+			{
+				analysers.rowsOf = all;
+				analysers.rowsVersion = version;
+				analysers.rowsFiles = filesKey;
+				analysers.rows.clear();
+				for (const StaticFinding& finding : *all)
+					if (prFiles.count(finding.path) > 0)
+						analysers.rows.push_back(&finding);
+				std::vector<std::pair<int, const StaticFinding*>> ranked;
+				ranked.reserve(analysers.rows.size());
+				for (const StaticFinding* finding : analysers.rows)
+					ranked.push_back({ SeverityRank(FindingSeverity(*finding)), finding });
+				std::stable_sort(ranked.begin(), ranked.end(), [](const auto& left, const auto& right) { return left.first < right.first; });
+				for (std::size_t index = 0; index < ranked.size(); ++index)
+					analysers.rows[index] = ranked[index].second;
+			}
 		}
-		std::set<std::string> prFiles;
-		for (const Json& file : report.value("files", Json::array()))
-			prFiles.insert(file.value("path", std::string()));
-		std::vector<const StaticFinding*> rows;
-		for (const StaticFinding& finding : all)
-			if (prFiles.count(finding.path) > 0)
-				rows.push_back(&finding);
-		std::stable_sort(rows.begin(), rows.end(), [](const StaticFinding* left, const StaticFinding* right)
-		{
-			return (SeverityRank(FindingSeverity(*left)) < SeverityRank(FindingSeverity(*right)));
-		});
+		const bool found = analysers.found;
+		const std::string& started = analysers.started;
+		const std::vector<const StaticFinding*>& rows = analysers.rows;
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		ImGui::PushID("##prAnalysers");
 		if (BeginSectionCard(theme, "##prAnalysersCard", ("Analysers \xC2\xB7 " + std::to_string(rows.size())).c_str(),
@@ -832,7 +862,9 @@ namespace redsquirrel
 				LeadIcon(theme, icons::History, Token::TextMuted);
 				TextDisabledWrapped("From the Tests \xE2\x80\xBA Static run of %s", started.c_str());
 			}
-			for (std::size_t index = 0; index < rows.size(); ++index)
+			// A branch can have thousands: the worst first are drawn and the rest is said.
+			const std::size_t drawn = (std::min<std::size_t>)(rows.size(), 300);
+			for (std::size_t index = 0; index < drawn; ++index)
 			{
 				const StaticFinding& finding = *rows[index];
 				ImGui::PushID(static_cast<int>(index));
@@ -853,6 +885,8 @@ namespace redsquirrel
 				ImGui::PopTextWrapPos();
 				ImGui::PopID();
 			}
+			if (rows.size() > drawn)
+				TextDisabledWrapped("Showing the first %zu of %zu findings, worst first.", drawn, rows.size());
 		}
 		EndSectionCard();
 		ImGui::PopID();
@@ -917,6 +951,7 @@ namespace redsquirrel
 
 	const RuleSet& GUI_RedSquirrelPrChecks::GuideRules()
 	{
+		const SlowScope slow("pr guideline rules");
 		// Read again only when the team's or the person's rules file changed.
 		if (!root.empty() && guideWatch.Changed(root))
 		{
@@ -1015,6 +1050,7 @@ namespace redsquirrel
 	// Beside the checks: the guideline cards only a person can judge, each open, ok or not ok with a note, per branch.
 	void GUI_RedSquirrelPrChecks::DrawGuidelines(const RedSquirrelTheme& theme, const std::string& branch)
 	{
+		const SlowScope slow("pr guidelines");
 		// Shown again after another page (or the first time): what was typed and not saved is saved now.
 		const int frame = ImGui::GetFrameCount();
 		if (frame > guidelinesFrame + 1)

@@ -25,6 +25,7 @@
 #include "RedSquirrelPrContext.h"
 #include "RedSquirrelReportFiles.h"
 #include "RedSquirrelUserData.h"
+#include "RedSquirrelSlowScope.h"
 #include "imgui.h"
 
 namespace redsquirrel
@@ -74,6 +75,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawHome(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
 	{
+		const SlowScope slow("pr home");
 		if (!ImGui::BeginChild("##prHome", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding))
 		{
 			ImGui::EndChild();
@@ -457,6 +459,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
 	{
+		const SlowScope slow("pr my prs");
 		if (!ImGui::BeginChild("##prForMe", ImVec2(0.0f, 0.0f)))
 		{
 			ImGui::EndChild();

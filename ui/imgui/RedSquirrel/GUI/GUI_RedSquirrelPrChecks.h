@@ -130,13 +130,21 @@ namespace redsquirrel
 			bool reading = false;
 			bool found = false;
 			std::string started;
-			std::vector<StaticFinding> all;   // the run's analyser findings
+			std::shared_ptr<const std::vector<StaticFinding>> all = std::make_shared<const std::vector<StaticFinding>>();   // the run's analyser findings
+			std::uint64_t version = 0;        // moves on with each read, so the rows below are rebuilt only then
 		};
 		struct AnalyserCache
 		{
 			std::string branch;
 			double readAt = -100.0;
 			std::shared_ptr<AnalyserRead> read = std::make_shared<AnalyserRead>();
+			// The findings on the PR's files, worst first: built when the read or the PR's files change, not every frame.
+			std::shared_ptr<const std::vector<StaticFinding>> rowsOf;
+			std::uint64_t rowsVersion = 0;
+			std::string rowsFiles;
+			std::vector<const StaticFinding*> rows;
+			bool found = false;
+			std::string started;
 		};
 		AnalyserCache analysers;
 		std::set<std::string> dirtyNotes;   // card ids whose typed note is not saved yet

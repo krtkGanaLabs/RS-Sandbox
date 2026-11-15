@@ -28,6 +28,7 @@
 #include "RedSquirrelStoryCheck.h"
 #include "RedSquirrelStoryCommands.h"
 #include "RedSquirrelWorkState.h"
+#include "RedSquirrelSlowScope.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the connected overlay stays over the chat
 
@@ -373,6 +374,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::OnEvent(const Event& event)
 	{
+		const SlowScope slow("pr event");
 		if (event.type == EventType::CommandRun && event.ctxStr.rfind("story:", 0) == 0)
 		{
 			storyChecks[event.ctxStr.substr(6)] = event.ok ? event.payload : Json{ { "error", event.error } };
@@ -668,12 +670,19 @@ namespace redsquirrel
 				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(NotesMarkdown(shown))),
 					[branch = shown, notes = NotesMarkdown(shown)] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; }, true);
 				ImGui::SameLine();
-				const Json reportCopy = report;
+				const std::string briefKey = shown + "|" + found->second.when;
+				if (briefReportKey != briefKey || !briefReport)
+				{
+					const SlowScope slow("pr report copy");
+					briefReport = std::make_shared<const Json>(report);   // a report with every patch is big: once per build, not every frame
+					briefReportKey = briefKey;
+				}
+				const std::shared_ptr<const Json> reportCopy = briefReport;
 				const std::string notes = NotesMarkdown(shown);
 				AgentCopyButton(theme, "##prCopy", repoId + "/" + shown + "/" + found->second.when + "/" + std::to_string(std::hash<std::string>{}(notes)),
 					[reportCopy, notes](bool full, bool askPage) {
 						const char* key = full ? (askPage ? "brief_full_page" : "brief_full") : (askPage ? "brief_small_page" : "brief_small");
-						std::string brief = reportCopy.value(key, std::string());
+						std::string brief = reportCopy->value(key, std::string());
 						if (!notes.empty())
 						{
 							// The reviewer's own notes go before the request for a page, so the agent reads them as part of the task.
@@ -748,6 +757,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawSide(const RedSquirrelTheme& theme)
 	{
+		const SlowScope slow("pr side");
 		if (BeginSectionCard(theme, "##branches", "Branches", {}, icons::Branch))
 		{
 			const std::string picked = DrawBranchCard(theme, bridge.Git(), true);
@@ -809,6 +819,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawReview(const RedSquirrelTheme& theme, const ReviewData& data)
 	{
+		const SlowScope slow("pr review");
 		const Json& report = data.report;
 		DrawPrWidgets(theme, report);
 		const float total = ImGui::GetContentRegionAvail().x;
@@ -1032,6 +1043,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawAgentPage(const RedSquirrelTheme& theme, const ReviewData& data)
 	{
+		const SlowScope slow("pr agent page");
 		const std::string id = AgentPageId(shown);
 		if (id.empty())
 		{
@@ -1129,6 +1141,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelReviewPanel::DrawSideBySide(const RedSquirrelTheme& theme, const std::string& patch, float height)
 	{
+		const SlowScope slow("pr diff side by side");
 		// Built once per patch: the rows, paired so a changed line sits next to what replaced it, and each side's colours.
 		auto cached = sideBySide.find(patch);
 		if (cached == sideBySide.end())
