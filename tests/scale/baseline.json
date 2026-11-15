@@ -5,15 +5,15 @@
       "files": 4910,
       "machine": "vm",
       "steps_ms": {
-        "analysis_dry_run": 1782.7,
-        "atlas_build": 460.6,
-        "full_index": 36531.7,
-        "link_graph_build": 22887.7,
-        "noop_reindex": 254.1,
-        "reindex_1pct": 4132.2,
-        "reindex_link": 3681.1,
-        "repository_list": 5.7,
-        "search_20_queries": 128.7
+        "analysis_dry_run": 2107.4,
+        "atlas_build": 427.7,
+        "full_index": 25350.6,
+        "link_graph_build": 10918.0,
+        "noop_reindex": 215.8,
+        "reindex_1pct": 2091.4,
+        "reindex_link": 1707.0,
+        "repository_list": 4.9,
+        "search_20_queries": 91.6
       },
       "symbols": 131377
     }
