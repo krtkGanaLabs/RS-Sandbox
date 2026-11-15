@@ -81,17 +81,38 @@ namespace redsquirrel
 		}
 
 		// Windows refuses the clipboard while another program has it open (clipboard history, remote desktop): ImGui drops the
-		// text without a word. Set it, read it back and try again a few times.
+		// text without a word. Set it and read it back; when it did not take, keep the text and try again every frame (see
+		// AgentCopyPump) for a while, so the copy is not lost and the old clipboard does not stay.
+		std::string& PendingClipboard()
+		{
+			static std::string pending;
+			return pending;
+		}
+
+		bool TryClipboard(const std::string& text)
+		{
+			ImGui::SetClipboardText(text.c_str());
+			const char* now = ImGui::GetClipboardText();
+			return (now != nullptr && std::strcmp(now, text.c_str()) == 0);
+		}
+
+		int& PendingFrames()
+		{
+			static int frames = 0;
+			return frames;
+		}
+
 		void SetClipboard(const std::string& text)
 		{
+			PendingClipboard().clear();
 			for (int attempt = 0; attempt < 8; ++attempt)
 			{
-				ImGui::SetClipboardText(text.c_str());
-				const char* now = ImGui::GetClipboardText();
-				if (now != nullptr && std::strcmp(now, text.c_str()) == 0)
+				if (TryClipboard(text))
 					return;
 				std::this_thread::sleep_for(std::chrono::milliseconds(25));
 			}
+			PendingClipboard() = text;
+			PendingFrames() = 600;   // about ten seconds of frames
 		}
 
 		void Put(const Slot& slot, const std::string& kind)
@@ -100,6 +121,15 @@ namespace redsquirrel
 			WorkState::Instance().RememberPrompt("agent", slot.markdown);   // Memory lists it under Recent prompts
 			Shared().lastKind = kind;
 		}
+	}
+
+	void AgentCopyPump()
+	{
+		std::string& pending = PendingClipboard();
+		if (pending.empty())
+			return;
+		if (TryClipboard(pending) || --PendingFrames() <= 0)
+			pending.clear();
 	}
 
 	void AttachAgentCopy(RedSquirrelBridge& bridge)

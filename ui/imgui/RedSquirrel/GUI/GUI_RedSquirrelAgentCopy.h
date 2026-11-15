@@ -15,6 +15,8 @@ namespace redsquirrel
 	// background; the size on the tooltip is the size that is copied. The same path serves the agent.copy action.
 	void AttachAgentCopy(RedSquirrelBridge& bridge);
 	void AgentCopyOnEvent(const Event& event);
+	// Once per frame: finishes a clipboard write that another program blocked.
+	void AgentCopyPump();
 
 	// The arguments of agent_context without depth (kind, key, path, ...), made only when the context is asked for. cacheId
 	// names the content, so the answer is reused until the id changes or half a minute passes. compact: an icon only.

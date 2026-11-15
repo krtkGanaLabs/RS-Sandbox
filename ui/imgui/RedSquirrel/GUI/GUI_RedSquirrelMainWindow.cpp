@@ -448,6 +448,7 @@ namespace redsquirrel
 				bridge.GetGitStatus(gitRepoId);
 			atlas.OnEvent(event);
 		}
+		AgentCopyPump();   // finishes a clipboard write another program blocked
 	}
 
 	void GUI_RedSquirrelMainWindow::LoadTrace(const std::string& traceId)
