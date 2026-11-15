@@ -65,6 +65,10 @@ namespace redsquirrel
 			{ "analysis_path_cppcheck", "Path to cppcheck when it is not found by itself; empty to search", {}, "" },
 			{ "analysis_path_cmake", "Path to cmake when it is not found by itself; empty to search", {}, "" },
 			{ "analysis_path_ninja", "Path to ninja when it is not found by itself; empty to search", {}, "" },
+			{ "nightly_enabled", "Run the Nightly check by itself at its time while the app is open (Tests > Nightly)", { "on", "off" }, "off" },
+			{ "nightly_time", "The time of day the Nightly check runs, 24 hour HH:MM", {}, "02:30" },
+			{ "nightly_days", "The days of the week the Nightly check runs, e.g. Mon,Tue,Wed,Thu,Fri", {}, "Mon,Tue,Wed,Thu,Fri" },
+			{ "nightly_since", "When the Nightly check was switched on (local time, YYYY-MM-DD HH:MM); nights before it are not caught up", {}, "" },
 			{ "workspace_folder", "The folder whose repositories the side bar lists; empty for the default", {}, "" },
 		};
 		return definitions;
