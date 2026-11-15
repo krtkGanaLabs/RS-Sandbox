@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cfloat>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +35,18 @@ namespace redsquirrel
 			int order = 0;        // later drawn: in front
 			ImGuiID windowId = 0; // the root window's id
 			std::string coveredBy;   // empty: visible; else the name of the window that covers its middle
+			bool clipped = false;    // only seen in a probe frame: it lies outside its window's visible part (scrolled away); rect is its full rect
+			ImGuiID innerWindowId = 0;   // the window it was drawn in (a child window, not the root)
+		};
+
+		// Text logged between two items, with the window (root and innermost) it belongs to and the screen rows it spans.
+		struct TextSegment
+		{
+			ImGuiID root = 0;
+			ImGuiID inner = 0;
+			float low = 0.0f;
+			float high = 0.0f;
+			std::string text;   // lower case
 		};
 
 		struct Capture
@@ -44,6 +58,14 @@ namespace redsquirrel
 			std::vector<std::pair<ImGuiID, std::string>> windowText;   // text being logged, per root window (0: before any item)
 			std::size_t textMark = 0;         // how much of the log buffer is attributed already
 			ImGuiID textWindow = 0;           // the window the text after the mark belongs to
+			ImGuiID textInner = 0;            // and the innermost window of it
+			float textRow = 0.0f;             // the screen row where the text after the mark starts
+			bool probeNow = false;            // this frame logs and records what is clipped away (scrolled out of view) as well
+			bool probeNext = false;           // the next frame is such a probe frame
+			std::vector<TextSegment> segments;        // text being logged, in pieces
+			std::vector<TextSegment> probeSegments;   // the last probe frame
+			std::vector<SeenItem> probeItems;         // its items, the clipped ones among them
+			bool probeReady = false;
 			RedSquirrelUiScript* script = nullptr;
 			double now = 0.0;
 		};
@@ -94,7 +116,7 @@ namespace redsquirrel
 		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
 		// enabled before disabled, the front-most last.
 		// An item under another window is never the answer: with `coveredItem` it reports the best covered one instead.
-		const SeenItem* FindItem(const std::string& wanted, const std::string& window, bool enabledOnly, const SeenItem** coveredItem = nullptr)
+		const SeenItem* FindItemIn(const std::vector<SeenItem>& items, const std::string& wanted, const std::string& window, bool enabledOnly, const SeenItem** coveredItem = nullptr)
 		{
 			const std::string query = Lower(wanted);
 			const bool byId = query.rfind("##", 0) == 0;
@@ -104,7 +126,7 @@ namespace redsquirrel
 			int bestScore = 0;
 			const SeenItem* bestCovered = nullptr;
 			int bestCoveredScore = 0;
-			for (const SeenItem& item : Seen().items)
+			for (const SeenItem& item : items)
 			{
 				if (!inWindow.empty() && !Contains(item.window, inWindow))
 					continue;
@@ -138,6 +160,11 @@ namespace redsquirrel
 			return best;
 		}
 
+		const SeenItem* FindItem(const std::string& wanted, const std::string& window, bool enabledOnly, const SeenItem** coveredItem = nullptr)
+		{
+			return (FindItemIn(Seen().items, wanted, window, enabledOnly, coveredItem));
+		}
+
 		bool TextShown(const std::string& wanted)
 		{
 			const std::string query = Lower(wanted);
@@ -154,7 +181,7 @@ namespace redsquirrel
 		}
 
 		// Gives the log text written since the last mark to the window it was drawn in.
-		void AttributeText(ImGuiContext& context, ImGuiID nextWindow)
+		void AttributeText(ImGuiContext& context, ImGuiID nextWindow, ImGuiID nextInner)
 		{
 			Capture& capture = Seen();
 			if (context.LogEnabled && (context.LogFlags & ImGuiLogFlags_OutputBuffer) != 0)
@@ -166,10 +193,21 @@ namespace redsquirrel
 					if (entry == capture.windowText.end())
 						entry = capture.windowText.insert(capture.windowText.end(), { capture.textWindow, std::string() });
 					entry->second.append(context.LogBuffer.c_str() + capture.textMark, size - capture.textMark);
+					const float row = context.LogLinePosY < FLT_MAX * 0.5f ? context.LogLinePosY : capture.textRow;
+					TextSegment segment;
+					segment.root = capture.textWindow;
+					segment.inner = capture.textInner;
+					segment.high = row;
+					segment.low = (!capture.segments.empty() && capture.segments.back().inner == capture.textInner) ? (std::min)(capture.segments.back().high, row) : row;
+					segment.text = Lower(std::string(context.LogBuffer.c_str() + capture.textMark, size - capture.textMark));
+					capture.segments.push_back(std::move(segment));
 				}
 				capture.textMark = size;
+				if (context.LogLinePosY < FLT_MAX * 0.5f)
+					capture.textRow = context.LogLinePosY;
 			}
 			capture.textWindow = nextWindow;
+			capture.textInner = nextInner;
 		}
 
 		bool WindowShown(const std::string& wanted)
@@ -273,7 +311,7 @@ namespace redsquirrel
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID, const ImRect&, const ImGuiLastItemData*)
 {
 	// The text logged since the last item belongs to that item's window; from here on it is this item's.
-	redsquirrel::AttributeText(*context, context->CurrentWindow != nullptr && context->CurrentWindow->RootWindow != nullptr ? context->CurrentWindow->RootWindow->ID : 0);
+	redsquirrel::AttributeText(*context, context->CurrentWindow != nullptr && context->CurrentWindow->RootWindow != nullptr ? context->CurrentWindow->RootWindow->ID : 0, context->CurrentWindow != nullptr ? context->CurrentWindow->ID : 0);
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char* label, ImGuiItemStatusFlags)
@@ -285,13 +323,27 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char*
 	if (ImGui::FindWindowByName(label) != nullptr)
 		return;   // a child window ends as an item of its parent: not something to click
 	ImRect rect = g.LastItemData.Rect;
+	const ImRect fullRect = rect;
 	if (window != nullptr)
 		rect.ClipWith(window->ClipRect);
 	if (const ImGuiViewport* viewport = window != nullptr && window->Viewport != nullptr ? window->Viewport : ImGui::GetMainViewport())
 		rect.ClipWith(ImRect(viewport->Pos, ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y)));
+	bool clipped = false;
 	if (rect.GetWidth() < 1.0f || rect.GetHeight() < 1.0f)
-		return;   // scrolled out of sight or clipped away: a person could not click it either
+	{
+		// Scrolled out of sight or clipped away: a person could not click it either, but could scroll to it. Only a probe frame
+		// (clipping off) gets here; it keeps such an item when the window clips it vertically (scrolling brings it back).
+		const bool scrollable = redsquirrel::Seen().probeNow && window != nullptr && fullRect.GetWidth() >= 1.0f && fullRect.GetHeight() >= 1.0f
+			&& window->ClipRect.GetWidth() >= 1.0f && window->ClipRect.GetHeight() >= 1.0f
+			&& fullRect.Min.x < window->ClipRect.Max.x && fullRect.Max.x > window->ClipRect.Min.x;
+		if (!scrollable)
+			return;
+		rect = fullRect;
+		clipped = true;
+	}
 	redsquirrel::SeenItem item;
+	item.clipped = clipped;
+	item.innerWindowId = window != nullptr ? window->ID : 0;
 	item.id = id;
 	item.raw = label;
 	item.shown = redsquirrel::ShownWithCase(label);
@@ -320,7 +372,8 @@ namespace redsquirrel
 	{
 		std::vector<GearItem> items;
 		for (const SeenItem& seen : Seen().building)
-			items.push_back({ seen.id, seen.shown, seen.raw, seen.window, seen.rect, seen.order });
+			if (!seen.clipped)
+				items.push_back({ seen.id, seen.shown, seen.raw, seen.window, seen.rect, seen.order });
 		return items;
 	}
 
@@ -415,13 +468,20 @@ namespace redsquirrel
 			ctx->TestEngineHookItems = true;
 			Seen().building.clear();
 			Seen().windowText.clear();
+			Seen().segments.clear();
 			Seen().textMark = 0;
 			Seen().textWindow = 0;
+			Seen().textInner = 0;
+			Seen().textRow = 0.0f;
+			Seen().probeNow = Seen().probeNext;
+			Seen().probeNext = false;
 			if (!ctx->LogEnabled && ctx->CurrentWindow != nullptr && Seen().script != nullptr && Seen().script->WantsText())
 			{
 				ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-				ctx->ItemUnclipByLog = false;
+				ctx->ItemUnclipByLog = Seen().probeNow;
 			}
+			else if (Seen().probeNow && !ctx->LogEnabled)
+				ctx->ItemUnclipByLog = true;   // a probe frame: items scrolled out of view report themselves too
 		};
 		ImGui::AddContextHook(context, &started);
 		ImGuiContextHook ended;
@@ -430,7 +490,7 @@ namespace redsquirrel
 		{
 			Capture& capture = Seen();
 			const bool logged = ctx->LogEnabled && (ctx->LogFlags & ImGuiLogFlags_OutputBuffer) != 0;
-			AttributeText(*ctx, 0);
+			AttributeText(*ctx, 0, 0);
 			if (logged)
 				ImGui::LogFinish();
 			// The top-level windows back to front (g.Windows is the z order): who covers what.
@@ -453,6 +513,27 @@ namespace redsquirrel
 				cover.opaque = (window->Flags & ImGuiWindowFlags_NoBackground) == 0;
 				stack.push_back(cover);
 				stackNames.push_back(ShownWithCase(window->Name));
+			}
+			if (capture.probeNow)
+			{
+				// A probe frame only tells where things are scrolled to; what the person sees stays what the frames before it showed.
+				ctx->ItemUnclipByLog = false;
+				capture.probeNow = false;
+				capture.probeItems.clear();
+				for (SeenItem& item : capture.building)
+					if (item.clipped)
+						capture.probeItems.push_back(std::move(item));
+				capture.building.clear();
+				capture.probeSegments.clear();
+				for (TextSegment& segment : capture.segments)
+				{
+					const auto at = std::find_if(stack.begin(), stack.end(), [&](const RedSquirrelUiScript::CoverWindow& cover) { return (cover.id == segment.root); });
+					if (segment.root == 0 || at == stack.end() || !RedSquirrelUiScript::WindowHidden(stack, static_cast<std::size_t>(at - stack.begin())))
+						capture.probeSegments.push_back(std::move(segment));
+				}
+				capture.segments.clear();
+				capture.probeReady = true;
+				return;
 			}
 			capture.items = std::move(capture.building);
 			capture.building.clear();
@@ -744,6 +825,107 @@ namespace redsquirrel
 		imguiErrors.push_back(error);
 	}
 
+	bool RedSquirrelUiScript::RangeVisible(float low, float high, float viewLow, float viewHigh)
+	{
+		return ((std::min)(high, viewHigh) - (std::max)(low, viewLow) >= 1.0f);
+	}
+
+	float RedSquirrelUiScript::ScrollToReveal(float scroll, float scrollMax, float viewLow, float viewHigh, float low, float high)
+	{
+		const float viewHeight = viewHigh - viewLow;
+		if (viewHeight < 1.0f || (high - low <= viewHeight && low >= viewLow && high <= viewHigh))
+			return scroll;
+		float wanted = scroll;
+		if (high - low <= viewHeight)
+			wanted = scroll + ((low + high) * 0.5f - (viewLow + viewHigh) * 0.5f);   // centred, like a person who stops when it is in the middle
+		else if (low >= viewLow && low < viewHigh)
+			wanted = scroll + viewHeight * 0.8f;   // starts in view and goes on below: read on by a page
+		else if (low >= viewHigh)
+			wanted = scroll + (low - viewLow);   // comes in from its top
+		else if (high > viewHigh)
+			wanted = scroll + viewHeight * 0.8f;   // spans the whole view and the text is not in it: a page further
+		else
+			wanted = scroll + (high - viewHigh);   // above: its bottom to the bottom of the view
+		return ((std::max)(0.0f, (std::min)(wanted, scrollMax)));
+	}
+
+	bool RedSquirrelUiScript::SeekScrolledTarget(const Step& step)
+	{
+		Capture& capture = Seen();
+		if (settleFrames > 0)
+		{
+			--settleFrames;   // a scroll is on its way: look again when it has arrived
+			return true;
+		}
+		const std::string query = Lower(step.argument);
+		// Where the wanted thing lies: the window it was drawn in and its screen rows (from the last probe frame).
+		ImGuiID inner = 0;
+		float low = 0.0f;
+		float high = 0.0f;
+		bool located = false;
+		if (capture.probeReady)
+		{
+			std::vector<SeenItem> clipped = capture.probeItems;
+			const SeenItem* item = nullptr;
+			if (step.verb == "expect text")
+			{
+				for (const SeenItem& candidate : clipped)
+					if (item == nullptr && Contains(candidate.label, query))
+						item = &candidate;
+			}
+			else
+				item = FindItemIn(clipped, step.argument, step.window, false);
+			if (item != nullptr)
+			{
+				inner = item->innerWindowId;
+				low = item->rect.Min.y;
+				high = item->rect.Max.y;
+				located = true;
+			}
+			else if (step.verb == "expect text")
+			{
+				for (const TextSegment& segment : capture.probeSegments)
+					if (!located && Contains(segment.text, query))
+					{
+						inner = segment.inner;
+						low = segment.low;
+						high = segment.high + ImGui::GetTextLineHeight();
+						located = true;
+					}
+			}
+		}
+		if (!located)
+		{
+			capture.probeNext = !capture.probeNow;   // every other frame looks at what is scrolled away
+			return false;
+		}
+		// Scroll the window it is in and the scrolling windows around it, the inner one first: what each one moved is gone from the next.
+		bool scrolled = false;
+		for (ImGuiWindow* window = ImGui::FindWindowByID(inner); window != nullptr; window = ((window->Flags & ImGuiWindowFlags_ChildWindow) != 0 ? window->ParentWindow : nullptr))
+		{
+			if (!window->Active || window->ScrollMax.y <= 0.0f)
+				continue;
+			const float viewLow = window->InnerClipRect.Min.y;
+			const float viewHigh = window->InnerClipRect.Max.y;
+			const float target = ScrollToReveal(window->Scroll.y, window->ScrollMax.y, viewLow, viewHigh, low, high);
+			if (std::fabs(target - window->Scroll.y) < 0.5f)
+				continue;
+			ImGui::SetScrollY(window, target);
+			const float moved = target - window->Scroll.y;
+			low -= moved;
+			high -= moved;
+			scrolled = true;
+		}
+		capture.probeReady = false;
+		capture.probeItems.clear();
+		capture.probeSegments.clear();
+		if (scrolled)
+			settleFrames = 3;
+		else
+			capture.probeNext = !capture.probeNow;   // nothing left to scroll here: keep looking (it may be elsewhere)
+		return scrolled;
+	}
+
 	void RedSquirrelUiScript::BeforeNewFrame(double)
 	{
 		// A script run reports a recoverable error instead of stopping on its assert; the report fails the script.
@@ -796,6 +978,9 @@ namespace redsquirrel
 		outcome.screenshot = screenshot;
 		outcome.seconds = stepStarted >= 0.0 ? now - stepStarted : 0.0;
 		outcomes.push_back(outcome);
+		Seen().probeReady = false;
+		Seen().probeNext = false;
+		settleFrames = 0;
 		++current;
 		phase = 0;
 		stepStarted = -1.0;
@@ -810,6 +995,7 @@ namespace redsquirrel
 		if (stepStarted < 0.0)
 			stepStarted = now;
 		const Step& step = steps[current];
+		Seen().probeNext = false;
 		frameAllowsFreeze = (current == allowedStep);
 		frameLine = step.line;
 		const bool late = now - stepStarted > stepTimeout;
@@ -851,6 +1037,8 @@ namespace redsquirrel
 				const SeenItem* item = FindItem(step.argument, step.window, false, &covered);
 				if (item == nullptr || (step.verb == "click" && item->disabled))
 				{
+					if (item == nullptr && covered == nullptr)
+						SeekScrolledTarget(step);   // scrolled out of its window: a person scrolls to it
 					if (late)
 						return (fail(item == nullptr && covered != nullptr ? "\"" + step.argument + "\" is covered by \"" + covered->coveredBy + "\"" : item != nullptr ? "\"" + step.argument + "\" is there but disabled"
 							: "no \"" + step.argument + "\"" + (step.window.empty() ? "" : " in \"" + step.window + "\"") + " on the screen; seen: " + SomeLabels()));
@@ -1003,6 +1191,8 @@ namespace redsquirrel
 				const std::string text = clipboard != nullptr ? clipboard : "";
 				shown = step.argument.empty() ? !text.empty() : Contains(Lower(text), Lower(step.argument));
 			}
+			if (!shown && !step.negated && (step.verb == "expect text" || step.verb == "expect item") && coveredItem == nullptr)
+				SeekScrolledTarget(step);   // below the fold of a scrolling window: a person scrolls down to read it
 			if (shown != step.negated)
 			{
 				if (++phase > 1)   // so in two frames running, not a flicker

@@ -168,3 +168,33 @@ TEST(RedSquirrelUiScriptCover, PopupItemsAreNotCoveredByAWindowListedAfterIt)
 	EXPECT_FALSE(RedSquirrelUiScript::WindowHidden(stack, 1));
 	EXPECT_EQ(RedSquirrelUiScript::CoveringWindow(stack, 3, 150.0f, 150.0f), 1);   // and it covers what is under it
 }
+
+// A target below the fold of a scrolling window is not in the visible part; a person scrolls to it.
+TEST(RedSquirrelUiScriptScroll, RangeVisibleNeedsAPixelInTheView)
+{
+	EXPECT_TRUE(RedSquirrelUiScript::RangeVisible(100.0f, 120.0f, 0.0f, 400.0f));
+	EXPECT_TRUE(RedSquirrelUiScript::RangeVisible(390.0f, 420.0f, 0.0f, 400.0f));   // half in
+	EXPECT_FALSE(RedSquirrelUiScript::RangeVisible(400.0f, 420.0f, 0.0f, 400.0f));  // just below
+	EXPECT_FALSE(RedSquirrelUiScript::RangeVisible(-30.0f, 0.0f, 0.0f, 400.0f));    // just above
+}
+
+TEST(RedSquirrelUiScriptScroll, ScrollToRevealKeepsWhatIsInViewAndCentresWhatIsBelow)
+{
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(50.0f, 500.0f, 0.0f, 400.0f, 100.0f, 120.0f), 50.0f);
+	// 600..620 on a 0..400 view: its middle (610) goes to the middle of the view (200).
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(0.0f, 1000.0f, 0.0f, 400.0f, 600.0f, 620.0f), 410.0f);
+	// above the view: scrolls back up
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(500.0f, 1000.0f, 0.0f, 400.0f, -200.0f, -180.0f), 110.0f);
+}
+
+TEST(RedSquirrelUiScriptScroll, ScrollToRevealClampsToTheScrollableRange)
+{
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(0.0f, 100.0f, 0.0f, 400.0f, 900.0f, 920.0f), 100.0f);
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(20.0f, 100.0f, 0.0f, 400.0f, -900.0f, -880.0f), 0.0f);
+}
+
+TEST(RedSquirrelUiScriptScroll, ATallRangeComesInFromItsTopAndIsThenReadOnByPages)
+{
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(0.0f, 2000.0f, 0.0f, 400.0f, 700.0f, 1500.0f), 700.0f);
+	EXPECT_FLOAT_EQ(RedSquirrelUiScript::ScrollToReveal(700.0f, 2000.0f, 0.0f, 400.0f, 0.0f, 800.0f), 1020.0f);   // top in view: a page (80 %) further
+}

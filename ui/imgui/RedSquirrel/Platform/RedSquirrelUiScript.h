@@ -77,6 +77,14 @@ namespace redsquirrel
 		// True when a window above hides the window at `index` completely (its text cannot be read), so it counts as not shown.
 		static bool WindowHidden(const std::vector<CoverWindow>& backToFront, std::size_t index);
 
+		// Scrolled out of view: a target that lies in a scrollable window but outside what the window shows. A person scrolls to it.
+		// True when the vertical range [low, high] overlaps the view [viewLow, viewHigh] (a pixel at least).
+		static bool RangeVisible(float low, float high, float viewLow, float viewHigh);
+		// The scroll position that brings the range [low, high] (screen coordinates now) into the view [viewLow, viewHigh], from the
+		// scroll `scroll` (0 .. scrollMax): the range centred when it fits; a range taller than the view is brought in from its top,
+		// and, when its top is in view already, read on by a page. The same `scroll` when the range is in view.
+		static float ScrollToReveal(float scroll, float scrollMax, float viewLow, float viewHigh, float low, float high);
+
 		// Before ImGui::NewFrame: this frame's mouse, keys and characters.
 		void BeforeNewFrame(double now);
 		// After the app drew the frame (before Render): looks at what was drawn and moves on. A file name when this
@@ -161,6 +169,10 @@ namespace redsquirrel
 
 	private:
 		void Finish(bool passed, const std::string& detail, double now, const std::string& screenshot = {});
+		// The step's target was not found on the screen: looks for it where the windows have it scrolled out of view and scrolls
+		// there (true while that is going on). Also asks for the "probe" frames (clipping off) that find such targets.
+		bool SeekScrolledTarget(const Step& step);
+		int settleFrames = 0;   // after a scroll: frames to wait for it to arrive before the next look
 
 		std::vector<Step> steps;
 		std::vector<Outcome> outcomes;
