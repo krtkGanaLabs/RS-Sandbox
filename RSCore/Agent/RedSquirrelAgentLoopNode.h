@@ -29,7 +29,7 @@ namespace redsquirrel
 		static constexpr std::string_view typeSummary = "Works on a task in checked steps with retries";
 		NodeAgentLoop();
 		NodeResult Execute(FlowContext& context) override;
-		bool NeedsModel() const override { return (Text("model") != "stub"); }
+		bool NeedsModel() const override { return (Text("model") != "stub" && Text("model") != "local"); }   // local falls back to the rules
 		std::vector<PinInfo> OutputPins() const override { return { { kPin1, "Done" }, { kPin2, "Stopped" } }; }
 		std::vector<std::string> Problems() const override;
 		AgentLoopSettings Settings() const;

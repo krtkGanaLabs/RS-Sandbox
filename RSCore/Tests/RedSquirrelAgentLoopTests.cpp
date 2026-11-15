@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <map>
 
 #include "RedSquirrelAgentLoop.h"
 #include "RedSquirrelAgentLoopNode.h"
 #include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelFakeLlama.h"
 #include "RedSquirrelFlowEdit.h"
 #include "RedSquirrelFlowRun.h"
 #include "RedSquirrelFlowSpec.h"
@@ -378,4 +381,78 @@ TEST(FlowEditJoin, AStepAddedAloneJoinsTheMainPathAndAWireOrdersItsSteps)
 	EXPECT_EQ(LinksInto(flow, templateNode, kPin1).front().source, kStartNodeId);
 	ASSERT_EQ(LinksInto(flow, kEndNodeId, kPin1).size(), 1u);
 	EXPECT_EQ(LinksInto(flow, kEndNodeId, kPin1).front().source, loop);
+}
+
+namespace
+{
+	// The local slot, on its own hub and the in-process stand-in.
+	struct LocalSlotRig
+	{
+		LocalSlotRig()
+			: stand(std::make_shared<FakeLlamaServer>(FakeLlamaServer::Options{ 20, 2 })),
+			  manager(hub, [this] { return MakeFakeLlamaBackend(stand); }, MakeFakeLlamaTransport(stand), Quick())
+		{
+			folder = std::filesystem::temp_directory_path() / "redsquirrel_local_slot";
+			std::filesystem::remove_all(folder);
+			std::filesystem::create_directories(folder);
+			std::ofstream(folder / "llama-server") << "x";
+			std::ofstream(folder / "m.gguf") << "weights";
+			settings.program = folder / "llama-server";
+			settings.model = folder / "m.gguf";
+			settings.port = 18182;
+			services.localModel = &manager;
+		}
+		~LocalSlotRig() { manager.Stop(); hub.WaitForIdle(5.0); std::filesystem::remove_all(folder); }
+		static LocalModelOptions Quick()
+		{
+			LocalModelOptions options;
+			options.healthSeconds = 0.05;
+			options.watchSeconds = 0.02;
+			return options;
+		}
+		TaskHub hub;
+		std::shared_ptr<FakeLlamaServer> stand;
+		LocalModelManager manager;
+		std::filesystem::path folder;
+		LocalModelSettings settings;
+		AgentServices services;
+	};
+}
+
+TEST(AgentLoopNode, TheLocalSlotFallsBackToTheRulesWhenTheModelIsOffAndSaysSo)
+{
+	LocalSlotRig rig;
+	FlowRegistry registry;
+	RegisterAgentNodes(registry);
+	const auto flow = LoopFlow(registry, "Summarise the change", 0);
+	flow->Find(kFirstCustomNodeId)->Property("model")->value = "local";
+	EXPECT_FALSE(flow->Find(kFirstCustomNodeId)->NeedsModel());   // it works offline, by the rules
+
+	FlowContext context;
+	context.services = &rig.services;
+	FlowRun run(*flow, context);
+	run.Start();
+	run.WaitUntilStopped();
+	ASSERT_EQ(run.Status(), RunStatus::Finished) << run.Snapshot().message;
+	EXPECT_EQ(run.Snapshot().values.at("agentStatus"), "Done");
+	EXPECT_EQ(run.Snapshot().values.at("agentJournal").rfind("Answered by rules (the local model is off)", 0), 0u) << run.Snapshot().values.at("agentJournal");
+	EXPECT_EQ(rig.stand->requests.load(), 0);   // nothing was asked of a model
+}
+
+TEST(AgentLoopNode, TheLocalSlotUsesTheModelOnThisPcWhenItIsReady)
+{
+	LocalSlotRig rig;
+	rig.manager.Start(rig.settings);
+	ASSERT_TRUE(rig.manager.WaitFor(LocalModelManager::Status::Ready, 5.0));
+	FlowRegistry registry;
+	RegisterAgentNodes(registry);
+	const auto flow = LoopFlow(registry, "Summarise the change", 0);
+	flow->Find(kFirstCustomNodeId)->Property("model")->value = "local";
+	FlowContext context;
+	context.services = &rig.services;
+	FlowRun run(*flow, context);
+	run.Start();
+	run.WaitUntilStopped();
+	EXPECT_GT(rig.stand->requests.load(), 2);   // the health check and the plan asked it
+	EXPECT_EQ(run.Snapshot().values.at("agentJournal").find("Answered by rules"), std::string::npos);
 }

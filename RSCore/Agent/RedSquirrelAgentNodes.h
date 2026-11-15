@@ -16,6 +16,7 @@
 
 namespace redsquirrel
 {
+	class LocalModelManager;
 	struct BenchSession;   // the APACE link and the programs a run started (RedSquirrelBenchNodes.cpp)
 
 	// True for a caller that is an AI (an agent node, an MCP host): it may run a flow, but not answer a person's question
@@ -47,6 +48,8 @@ namespace redsquirrel
 		std::shared_ptr<BenchSession> bench;
 		// A fresh copy of a flow by name, for Subflow nodes; empty for an unknown name.
 		std::function<std::unique_ptr<FlowGraph>(const std::string& name)> loadFlow;
+		// The model on this PC for the Agent loop's "local" slot; empty: the app's (LocalModelManager::Shared). Tests put their own.
+		LocalModelManager* localModel = nullptr;
 
 		const ChatProvider* Provider(const std::string& name) const;   // empty: the default; a part name: its provider
 	};

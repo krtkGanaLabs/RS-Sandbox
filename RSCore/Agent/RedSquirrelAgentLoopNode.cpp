@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelLocalModelManager.h"
 
 namespace redsquirrel
 {
@@ -22,14 +23,16 @@ namespace redsquirrel
 			return (key.empty() || found == context.values.end() ? std::string() : found->second);
 		}
 
-		// A real model for a slot: three plain calls (plan, step, check) through the same provider the other model nodes use.
+		// A real model for a slot: three plain calls (plan, step, check) through the same provider the other model nodes use, or through
+		// the local model (the "local" slot), which only ever talks to 127.0.0.1.
 		class ProviderAgentModel : public AgentLoopModel
 		{
 		public:
-			ProviderAgentModel(const ChatProvider& provider, std::string slot, const std::atomic<bool>* cancel)
-				: provider(provider), slot(std::move(slot)), cancel(cancel) {}
+			using Complete = std::function<ModelTurn(const ChatRequest&)>;
+			ProviderAgentModel(Complete complete, std::string slot, bool network)
+				: complete(std::move(complete)), slot(std::move(slot)), network(network) {}
 			std::string Name() const override { return slot; }
-			bool UsesNetwork() const override { return true; }
+			bool UsesNetwork() const override { return network; }
 
 			AgentModelReply Plan(const std::string& task, const std::string& background, int maxSteps) override
 			{
@@ -70,7 +73,7 @@ namespace redsquirrel
 				request.system = system;
 				request.maxTokens = maxTokens;
 				request.messages.push_back({ ChatRole::User, prompt, {}, {}, false });
-				const ModelTurn turn = provider.Complete(request, nullptr, cancel);
+				const ModelTurn turn = complete(request);
 				AgentModelReply reply;
 				reply.text = turn.text;
 				reply.tokens = turn.usage.input + turn.usage.output;
@@ -78,9 +81,9 @@ namespace redsquirrel
 				return reply;
 			}
 
-			const ChatProvider& provider;
+			Complete complete;
 			std::string slot;
-			const std::atomic<bool>* cancel;
+			bool network;
 		};
 	}
 
@@ -101,8 +104,9 @@ namespace redsquirrel
 		AddProperty({ "maxSteps", "Max steps", PropertyKind::Number, "6", {}, "The plan is cut to this many steps" });
 		AddProperty({ "maxRetries", "Max retries per step", PropertyKind::Number, "2", {}, "More tries of one step after a failed check" });
 		AddProperty({ "budget", "Budget", PropertyKind::Number, "20000", {}, "Tokens for the whole run, the plan and every try" });
-		AddProperty({ "model", "Model slot", PropertyKind::Choice, "stub", { "stub", "small", "standard", "strong" },
-			"stub: no model, deterministic, offline. The other slots need a connected model" });
+		AddProperty({ "model", "Model slot", PropertyKind::Choice, "stub", { "stub", "local", "small", "standard", "strong" },
+			"stub: no model, deterministic, offline. local: the model on this PC (Settings > Local model); when it is off the rule-based stub answers and the status says so. "
+			"The other slots need a connected model" });
 		AddProperty({ "escalate", "Escalate to", PropertyKind::Choice, "person", { "person" }, "Who is asked when retries or budget run out" });
 		AddProperty({ "task", "Task", PropertyKind::MultilineText, "", {}, "Used when the Task input has no value; {{name}} is replaced by that value" });
 		AddProperty({ "taskFrom", "Task from", PropertyKind::Text, "question", {}, "The value holding the task" });
@@ -131,22 +135,38 @@ namespace redsquirrel
 		const std::string slot = Text("model");
 		if (Trimmed(task).empty())
 		{
-			if (slot != "stub")
+			if (slot != "stub" && slot != "local")
 				return "Nothing to work on: wire the Task input or fill in Task";
 			task = "(no task given)";   // the stub still walks its plan, so a flow can be tried before its task is written
 		}
 		const std::string background = ValueOf(context, Text("contextFrom"));
 
-		// The model: the stub needs nothing; any other slot is a provider of the settings.
+		// The model: the stub needs nothing; "local" is the model on this PC when it is Ready, else the stub with a note; any other slot is a
+		// provider of the settings.
 		StubAgentModel stub;
 		std::unique_ptr<ProviderAgentModel> provider;
 		AgentLoopModel* model = &stub;
-		if (slot != "stub")
+		std::string byRules;   // why the stub answered a "local" slot
+		if (slot == "local")
+		{
+			LocalModelManager* local = (context.services != nullptr && context.services->localModel != nullptr) ? context.services->localModel : &LocalModelManager::Shared();
+			const AnswerChoice choice = ChooseAnswerSource("local", local->State(), local->Message());
+			if (choice.local)
+			{
+				const std::atomic<bool>* cancel = context.cancel;
+				provider = std::make_unique<ProviderAgentModel>([local, cancel](const ChatRequest& request) { return local->Complete(request, nullptr, cancel); }, slot, false);
+				model = provider.get();
+			}
+			else
+				byRules = choice.note;
+		}
+		else if (slot != "stub")
 		{
 			const ChatProvider* chosen = context.services != nullptr ? context.services->Provider(slot) : nullptr;
 			if (chosen == nullptr)
 				return ("No model for the slot '" + slot + "'; use stub offline");
-			provider = std::make_unique<ProviderAgentModel>(*chosen, slot, context.cancel);
+			const std::atomic<bool>* cancel = context.cancel;
+			provider = std::make_unique<ProviderAgentModel>([chosen, cancel](const ChatRequest& request) { return chosen->Complete(request, nullptr, cancel); }, slot, true);
 			model = provider.get();
 		}
 
@@ -172,11 +192,11 @@ namespace redsquirrel
 
 		context.values[stateKey] = state.Encode();
 		context.values[Text("resultTo")] = state.Result();
-		context.values[Text("journalTo")] = state.JournalText();
+		context.values[Text("journalTo")] = (byRules.empty() ? std::string() : byRules + "\n") + state.JournalText();   // the note is the first line
 		context.values[Text("statusTo")] = AgentLoopStatusName(state.status);
 		if (context.Cancelled())
 			return "Cancelled";
-		const std::string used = std::to_string(state.tokensUsed) + " of " + std::to_string(state.budgetLimit) + " tokens";
+		const std::string used = std::to_string(state.tokensUsed) + " of " + std::to_string(state.budgetLimit) + " tokens" + (byRules.empty() ? std::string() : ". " + byRules);
 		if (state.status == AgentLoopStatus::WaitingForPerson)
 			return { NodeState::Ready, kPin1, "Agent loop needs you: " + state.escalation };
 		if (state.status == AgentLoopStatus::Stopped)
