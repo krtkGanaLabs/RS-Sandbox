@@ -1981,8 +1981,10 @@ namespace redsquirrel
 		}
 		ImGui::PopItemWidth();
 		ImGui::SameLine();
-		ImGui::BeginDisabled(importPath.empty());
-		if (PrimaryButton(theme, ICON_FA_FILE_IMPORT "  Import", !importPath.empty()))
+		// While the folder is read again the list may offer a newer report for the field: wait for it, so Import takes what the field ends up showing.
+		const bool offerPending = TaskStillActive(reportRefreshTask);
+		ImGui::BeginDisabled(importPath.empty() || offerPending);
+		if (PrimaryButton(theme, ICON_FA_FILE_IMPORT "  Import", !importPath.empty() && !offerPending))
 		{
 			std::string path = importPath;
 			if (path.size() > 1 && path.front() == '"' && path.back() == '"')
