@@ -811,7 +811,7 @@ namespace redsquirrel
 
 	// ---- the Task job -----------------------------------------------------------------------------------------------------------
 
-	std::vector<AgentTaskStep> AgentStubSteps(int commits)
+	std::vector<AgentTaskStep> AgentStubSteps(int commits, const std::string& jobName)
 	{
 		std::vector<AgentTaskStep> steps;
 		for (int number = 1; number <= commits; ++number)
@@ -824,7 +824,7 @@ namespace redsquirrel
 			step.commit.why = "Scripted step " + n + ": adds src/Stub" + n + ".cpp, the story's change " + n + ".";
 			step.commit.testsRun = "StubTests: 1 passed";
 			step.commit.testsResult = "passed";
-			step.commit.files.push_back({ "src/Stub" + n + ".cpp", "// scripted change " + n + "\nint Stub" + n + "()\n{\n\treturn " + n + ";\n}\n" });
+			step.commit.files.push_back({ "src/Stub" + n + ".cpp", "// scripted change " + n + (jobName.empty() ? std::string() : " of job " + jobName) + "\nint Stub" + n + "()\n{\n\treturn " + n + ";\n}\n" });
 			steps.push_back(std::move(step));
 		}
 		return steps;

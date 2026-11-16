@@ -317,7 +317,7 @@ namespace redsquirrel
 		slot->record.totalSteps = commits;
 		slot->record.startedAt = Now();
 		slot->record.branch = "agent/" + slot->record.Name();
-		slot->steps = AgentStubSteps(commits);
+		slot->steps = AgentStubSteps(commits, slot->record.Name());
 		slot->core = std::make_shared<JobCore>("job-" + slot->record.id, "local", packet.contentId, AgentJobKind::Task, nullptr);
 		made.name = slot->record.Name();
 		made.branch = slot->record.branch;

@@ -211,7 +211,7 @@ namespace redsquirrel
 	};
 	// The scripted Task executor's plan (do "agent.stub_task commits=N"): step n changes src/Stub<n>.cpp, makes the commit
 	// "feat(stub): change <n>" with a body and a passing test run "StubTests: 1 passed". No model.
-	std::vector<AgentTaskStep> AgentStubSteps(int commits);
+	std::vector<AgentTaskStep> AgentStubSteps(int commits, const std::string& jobName = {});   // jobName: written into each file, so a later job's change is never already in the branch
 
 	// A Task packet for the branch the person is on (title, the person's notes, origin); the content id is set.
 	AgentPacket AgentMakeTaskPacket(const std::string& repository, const std::string& branch, const std::string& title, const std::string& notes, int steps);
