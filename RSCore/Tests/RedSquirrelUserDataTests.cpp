@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -507,4 +508,33 @@ TEST(AnalyserFindings, LoadsTheNewestRunOfTheBranchOnly)
 	EXPECT_EQ(loaded.started, "new");
 	EXPECT_FALSE(LoadLastStaticRun(folder, "story/2", loaded));
 	EXPECT_FALSE(LoadLastStaticRun(folder / "missing", "story/1", loaded));
+}
+
+// A test run (the Nightly UI scripts, the Windows UI queue) points the data folder somewhere of its own through the
+// environment; UserData and the other per-user areas must follow it and never touch the person's real folder.
+TEST(RedSquirrelUserData, FollowsTheDataFolderTheEnvironmentNames)
+{
+#ifdef _WIN32
+	const char* name = "LOCALAPPDATA";
+#else
+	const char* name = "XDG_DATA_HOME";
+#endif
+	const char* oldValue = std::getenv(name);
+	const std::string saved = oldValue ? oldValue : "";
+	const std::filesystem::path override_ = std::filesystem::temp_directory_path() / "rs-userdata-override";
+	const std::string text = ToUtf8(override_);
+#ifdef _WIN32
+	_putenv_s(name, text.c_str());
+#else
+	setenv(name, text.c_str(), 1);
+#endif
+	const std::filesystem::path userData = UserDataFolder();
+	const std::filesystem::path dataFolder = DefaultDataFolder();
+#ifdef _WIN32
+	_putenv_s(name, saved.c_str());
+#else
+	if (oldValue) setenv(name, saved.c_str(), 1); else unsetenv(name);
+#endif
+	EXPECT_EQ(dataFolder, override_ / "RedSquirrel");
+	EXPECT_EQ(userData, override_ / "RedSquirrel" / "UserData");
 }
