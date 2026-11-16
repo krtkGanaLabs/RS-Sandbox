@@ -25,7 +25,7 @@ expect no item "Accepted"
 screenshot "02-checks"
 
 # Hide a finding, take it back with Undo, then Redo and Reset hidden.
-click "Hide"
+click "##hide-detached-thread"
 expect no text "Detached thread"
 click "Undo"
 expect text "Detached thread"
@@ -35,7 +35,7 @@ click "Reset hidden"
 expect text "Detached thread"
 
 # Accept one; the copy takes the accepted findings between the packet's prompts.
-click "Accept"
+click "##accept-detached-thread"
 expect item "Accepted"
 click "Copy to Copilot / Claude"
 expect clipboard "Detached thread"

@@ -747,12 +747,12 @@ namespace redsquirrel
 						CitationLink(theme, found.finding.citation, std::to_string(index));
 					}
 					ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - buttons));
-					if (ChipButton(theme, isAccepted ? ICON_FA_CHECK "  Accepted" : "Accept"))
+					if (ChipButton(theme, (std::string(isAccepted ? ICON_FA_CHECK "  Accepted" : "Accept") + "##accept-" + found.finding.check).c_str()))   // the id names the check, so a script can pick one row
 						Perform("accept", found.key, branch, report);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip(isAccepted ? "Click to take it back" : "You will fix it: it goes into the copy for Copilot or Claude");
 					ImGui::SameLine();
-					if (ChipButton(theme, ICON_FA_EYE_SLASH "  Hide"))
+					if (ChipButton(theme, (std::string(ICON_FA_EYE_SLASH "  Hide##hide-") + found.finding.check).c_str()))
 						Perform("hide", found.key, branch, report);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Only hides it for you; Undo or Reset hidden brings it back");
