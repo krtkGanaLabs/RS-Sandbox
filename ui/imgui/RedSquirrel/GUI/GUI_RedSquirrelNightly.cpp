@@ -427,7 +427,24 @@ namespace redsquirrel
 		return std::string();
 	}
 
-	std::string GUI_RedSquirrelNightly::StubFailedNight(const std::string& repoRoot, const std::string& failedRef)
+	bool GUI_RedSquirrelNightly::OpenReportSeq(int seq)
+	{
+		const std::optional<NightlyReport> report = ReportBySeq(seq);
+		if (!report)
+			return false;
+		shown = *report;
+		reportOpen = true;
+		triageNotice.clear();
+		summaryNotice.clear();
+		return true;
+	}
+
+	std::string GUI_RedSquirrelNightly::SummaryReason() const
+	{
+		return (reports.empty() ? std::string("There is no Nightly report yet.") : std::string());
+	}
+
+	std::string GUI_RedSquirrelNightly::StubFailedNight(const std::string& repoRoot, const std::string& failedRef, bool laterNights)
 	{
 		if (running)
 			return "A nightly run is on";
@@ -439,7 +456,7 @@ namespace redsquirrel
 			commits.green = "aaaaaaa000000000000000000000000000000000";
 		if (commits.failed.empty())
 			commits.failed = "bbbbbbb111111111111111111111111111111111";
-		const std::string problem = TriageWriteDemoReports(Store().Root(), commits);
+		const std::string problem = TriageWriteDemoReports(Store().Root(), commits, laterNights);
 		Refresh();
 		return problem;
 	}
@@ -852,6 +869,18 @@ namespace redsquirrel
 				flaky += suite.flaky;
 			}
 			ImGui::Text("%d passed, %d failed, %d flaky in %d suites", passed, failed, flaky, static_cast<int>(report.suites.size()));
+			{
+				if (ImGui::Button("Summarize"))
+				{
+					summaryNotice = summaryHandler ? summaryHandler(report.seq) : std::string("The Nightly summary is not available here.");
+					if (summaryNotice.empty())
+						reportOpen = false;   // the job is open in the Jobs place
+				}
+				ImGui::SameLine();
+				TextDisabledWrapped("One card: what changed since the previous night, flaky tests, timings, commits in range. Reads only; nothing leaves this PC.");
+				if (!summaryNotice.empty())
+					ImGui::TextWrapped("%s", summaryNotice.c_str());
+			}
 			if (report.FailedCount() > 0)
 			{
 				if (ImGui::Button("Triage failures"))

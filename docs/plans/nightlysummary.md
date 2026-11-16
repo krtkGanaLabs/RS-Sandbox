@@ -1,6 +1,6 @@
 # Nightly summary job (Phase 3, step 6d)
 
-Status: planned. The acceptance walk `tests/ui/nightlysummary.rsui` (frozen, merge tier) is written before the code.
+Status: built (core, eval via gtests, job, Jobs card, buttons, do-action, ui state). The acceptance walk `tests/ui/nightlysummary.rsui` (frozen, merge tier) was written before the code; it has not been run on a Windows build yet.
 Builds on `triage.md` (it reuses the grouping, the known-flaky check and the last-green range), `nightly.md` (the reports it reads) and `agentjobs.md` (runner, journal, Jobs place).
 
 ## The idea
@@ -53,7 +53,7 @@ The markdown has the same sections: `# Nightly summary <start>`, the headline, `
 1 flaky (`seen 2 of 5`), 3 commits. `report=3` (11-14, passed) is `Green` with Io.ReadsBackSmall fixed. `nights=7` adds two later nights: the summary of 11-18 is
 `3 failures in 3 groups`, 2 new, 1 fixed (Watcher), 1 still failing for 3 nights (Axis), 1 flaky (`seen 3 of 7`) and unit-merge 125 % slower.
 
-## Order of work
+## Order of work (done)
 1. This plan, the frozen walk and the seeded later nights (this commit).
 2. Core `RSCore/Nightly/RedSquirrelNightlySummary.*` (diff of nights, streaks, timings, markdown) + gtests.
 3. The job, the Jobs card, the buttons, the do-action and the ui state keys.

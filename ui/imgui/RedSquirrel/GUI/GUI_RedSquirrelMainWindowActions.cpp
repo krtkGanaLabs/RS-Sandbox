@@ -978,7 +978,26 @@ namespace redsquirrel
 				gitPlace.SetPage(3);
 				return gitPlace.ShowCommit(sha);
 			};
+			hooks.openReport = [this](int seq)
+			{
+				ShowPlace(8);
+				return nightly.OpenReportSeq(seq);
+			};
+			hooks.summaryReason = [this] { return nightly.SummaryReason(); };
 			JobsSetTriageHooks(std::move(hooks));
+			// Phase 3 step 6d: the Nightly summary (tests/ui/nightlysummary.rsui). Plan: docs/plans/nightlysummary.md.
+			nightly.SetSummaryHandler([this](int seq)
+				{
+					const RepositoryRow* repository = navigator.CurrentRepository();
+					const JobsStartResult started = JobsStartNightlySummary(repository != nullptr ? repository->name : std::string(), seq);
+					if (!started.problem.empty())
+						return started.problem;
+					if (!started.refusal.empty())
+						return started.refusal;
+					ShowPlace(8);
+					JobsOpen(started.id);   // the summary card is on the job's page
+					return std::string();
+				});
 			nightly.SetTriageHandler([this](int seq)
 				{
 					const RepositoryRow* repository = navigator.CurrentRepository();
@@ -994,12 +1013,34 @@ namespace redsquirrel
 		}
 		hub.Register({ "agent.stub_nightly_fail", "Seed a failed Nightly night", "Test hook for the failure triage walk: the demo Nightly store holds five seeded reports, oldest first; the newest "
 			"failed with 4 failed tests (2 of one signature in two suites, 1 other, 1 known flaky). Their commits are origin/master and story/2201-retrigger-review of the open repository (the focus fixture).",
-			{}, UiActionClass::Change, {},
-			[this, done, no](const Json&)
+			{ argument("nights", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
 			{
+				const std::string nights = Text(arguments, "nights");
+				if (!nights.empty() && nights != "5" && nights != "7")
+					return no("nights is 5 or 7 (7 adds two later failed nights for the Nightly summary walk)");
 				const RepositoryRow* repository = navigator.CurrentRepository();
-				const std::string problem = nightly.StubFailedNight(repository != nullptr ? repository->rootPath : std::string());
-				return (problem.empty() ? done("Five Nightly reports are seeded; the newest failed") : no(problem));
+				const std::string problem = nightly.StubFailedNight(repository != nullptr ? repository->rootPath : std::string(), "story/2201-retrigger-review", nights == "7");
+				return (problem.empty() ? done(nights == "7" ? "Seven Nightly reports are seeded; the newest failed" : "Five Nightly reports are seeded; the newest failed") : no(problem));
+			} });
+		hub.Register({ "nightly.summary", "Summarize a Nightly report", "Start the Nightly summary job on a Nightly report (the newest by default), the same as the Summarize button. It reads only: "
+			"compares the night with the previous ones (new, fixed, still failing), lists the flaky tests, the slowest suites and timing changes, and counts the commits in range. Opens the job in the Jobs place.",
+			{ argument("report", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string text = Text(arguments, "report");
+				int seq = 0;
+				if (!text.empty() && text != "latest" && (std::from_chars(text.data(), text.data() + text.size(), seq).ec != std::errc() || seq < 1))
+					return no("report is latest or a report number");
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				const JobsStartResult started = JobsStartNightlySummary(repository != nullptr ? repository->name : std::string(), seq);
+				if (!started.problem.empty())
+					return no(started.problem);
+				if (!started.refusal.empty())
+					return no(started.refusal);
+				ShowPlace(8);
+				JobsOpen(started.id);
+				return done("A Nightly summary job started; it is in the Jobs place");
 			} });
 		hub.Register({ "triage.start", "Triage failures", "Start the failure triage job on a Nightly report (the newest failed one by default), the same as the Triage failures button. It reads only: "
 			"groups the failures, checks known flaky tests, ranks the suspect commits and drafts bug reports. Opens the job in the Jobs place.",

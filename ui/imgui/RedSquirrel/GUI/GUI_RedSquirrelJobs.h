@@ -61,9 +61,14 @@ namespace redsquirrel
 		std::function<std::string()> reason;                                    // "" or why Triage failures cannot start now
 		std::function<void(const std::string& path, int line)> openTest;        // the assert file in Code at its line
 		std::function<std::string(const std::string& sha)> openCommit;          // the commit in the Git history; "" or why not
+		std::function<bool(int seq)> openReport;                                // the Morning report page of a kept report (0: the newest); false when there is none
+		std::function<std::string()> summaryReason;                             // "" or why Summarize cannot start now
 	};
 	void JobsSetTriageHooks(JobsTriageHooks hooks);
 	JobsStartResult JobsStartTriage(const std::string& repositoryName, int reportSeq);   // 0: the newest report
+	// Phase 3 step 6d, the Nightly summary job (RedSquirrelNightlySummaryJob.h, docs/plans/nightlysummary.md): a Review-kind job on the Background lane that reads a Nightly report
+	// and the ones before it and shows one summary card. Reads only; nothing leaves the PC. The caller opens the job (JobsOpen). Hooks: the ones of the triage.
+	JobsStartResult JobsStartNightlySummary(const std::string& repositoryName, int reportSeq);   // 0: the newest report
 	// Phase 3 step 6b, the regression bisect job (RedSquirrelBisectJob.h, docs/plans/bisect.md): a Review-kind job on the Background lane that finds the first commit after
 	// `good` up to `bad` (shas or refs) at which the gtest filter `test` fails, in its own detached worktree. Read only. The caller opens the job (JobsOpen).
 	JobsStartResult JobsStartBisect(const std::string& repositoryName, const std::string& good, const std::string& bad, const std::string& test);

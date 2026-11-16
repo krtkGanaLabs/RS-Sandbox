@@ -34,6 +34,7 @@
 #include "RedSquirrelReviewFindings.h"
 #include "RedSquirrelReviewJob.h"
 #include "RedSquirrelBisectJob.h"
+#include "RedSquirrelNightlySummaryJob.h"
 #include "RedSquirrelTriageJob.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPresetLibrary.h"
@@ -92,6 +93,9 @@ namespace redsquirrel
 			// Phase 3 step 6a: a failure triage job (live), or the result read from its triage.json (a job of an earlier run of the app).
 			std::shared_ptr<TriageJobHandle> triage;
 			std::shared_ptr<const TriageResult> triageStored;
+			// Phase 3 step 6d: a Nightly summary job (live), or the result read from its nightlysummary.json.
+			std::shared_ptr<NightlySummaryJobHandle> summary;
+			std::shared_ptr<const NightlySummary> summaryStored;
 			// Phase 3 step 6b: a regression bisect job (live), or the result read from its bisect.json.
 			std::shared_ptr<BisectJobHandle> bisect;
 			std::shared_ptr<const BisectResult> bisectStored;
@@ -209,6 +213,8 @@ namespace redsquirrel
 				entry->storedFindings = AgentJobLoadFindings(data, meta.id);
 				if (meta.preset == kTriagePreset)
 					entry->triageStored = TriageJobLoadResult(data, meta.id);
+				if (meta.preset == kNightlySummaryPreset)
+					entry->summaryStored = NightlySummaryJobLoadResult(data, meta.id);
 				if (meta.preset == kBisectPreset)
 					entry->bisectStored = BisectJobLoadResult(data, meta.id);
 				std::error_code error;
@@ -605,6 +611,24 @@ namespace redsquirrel
 				ImGui::EndDisabled();
 				ImGui::SameLine();
 				TextDisabledWrapped("%s", reason.empty() ? "Groups the failures of the newest failed Nightly report and drafts bug reports. Reads only." : reason.c_str());
+				// Phase 3 step 6d: the Nightly summary of the newest report (docs/plans/nightlysummary.md). Reads only.
+				const std::string summaryReason = (hooks.summaryReason ? hooks.summaryReason() : std::string("The Nightly summary is not available here."));
+				ImGui::BeginDisabled(!summaryReason.empty());
+				if (ImGui::Button("Summarize"))
+				{
+					const JobsStartResult started = JobsStartNightlySummary(std::string(), 0);
+					if (!started.problem.empty() || !started.refusal.empty())
+					{
+						Store& inner = Shared();
+						std::lock_guard<std::mutex> guard(inner.lock);
+						inner.refused = (started.problem.empty() ? started.refusal : started.problem);
+					}
+					else
+						JobsOpen(started.id);
+				}
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				TextDisabledWrapped("%s", summaryReason.empty() ? "One card for the newest Nightly report: what changed since the previous night, flaky tests, timings, commits. Reads only." : summaryReason.c_str());
 			}
 			ImGui::Spacing();
 			if (entries.empty())
@@ -1155,6 +1179,153 @@ namespace redsquirrel
 			}
 		}
 
+		// ---- Phase 3 step 6d: the Nightly summary job (docs/plans/nightlysummary.md) ----------------------------------------------------------
+
+		std::shared_ptr<const NightlySummary> SummaryOf(const Entry& entry)
+		{
+			return (entry.summary ? entry.summary->Result() : entry.summaryStored);
+		}
+
+		bool IsNightlySummary(const Entry& entry)
+		{
+			return (entry.summary != nullptr || MetaOf(entry).preset == kNightlySummaryPreset);
+		}
+
+		void DrawSummaryTests(const NightlySummary& summary, const char* title, const std::vector<NightlySummaryTest>& items, const char* kind)
+		{
+			TextDisabledWrapped("%s (%zu)", title, items.size());
+			if (items.empty())
+				ImGui::TextWrapped("None.");
+			for (const NightlySummaryTest& item : items)
+				ImGui::BulletText("%s", summary.ChangeLine(item, kind).c_str());
+		}
+
+		// The summary card: headline, the three lists, flaky tests, timings, commits, and the links Triage failures, Open report and Copy summary.
+		void DrawNightlySummary(const RedSquirrelTheme& theme, const Entry& entry, const AgentJobMeta& meta)
+		{
+			SectionLabel(theme, "Nightly summary");
+			const std::shared_ptr<const NightlySummary> result = SummaryOf(entry);
+			if (!result)
+			{
+				TextDisabledWrapped(meta.Active() ? "The summary is being written..." : "This job left no summary.");
+				return;
+			}
+			const NightlySummary& summary = *result;
+			const ChipState chip = (summary.state == NightlySummaryState::Green ? ChipState::Ok : (summary.state == NightlySummaryState::Failed ? ChipState::Bad : ChipState::Warn));
+			StateChip(theme, summary.Headline().c_str(), chip);
+			ImGui::SameLine();
+			TextDisabledWrapped("%s%s", summary.reportStarted.c_str(), summary.commit.empty() ? "" : (", commit " + summary.commit.substr(0, 7)).c_str());
+			ImGui::Spacing();
+			if (summary.state == NightlySummaryState::DidNotRun)
+				TextDisabledWrapped("This night did not run, so there is nothing to compare.");
+			else if (!summary.hasPrevious)
+				TextDisabledWrapped("There is no earlier report to compare with.");
+			else
+			{
+				ImGui::TextWrapped("Since the previous night (%s)", summary.previousStarted.c_str());
+				DrawSummaryTests(summary, "New failures", summary.newFailures, "new");
+				DrawSummaryTests(summary, "Fixed", summary.fixed, "fixed");
+				DrawSummaryTests(summary, "Still failing", summary.stillFailing, "still");
+			}
+			ImGui::Spacing();
+			ImGui::TextWrapped("Flaky tests");
+			if (summary.flaky.empty())
+				TextDisabledWrapped("No flaky tests.");
+			for (const NightlySummaryFlaky& item : summary.flaky)
+				ImGui::BulletText("%s  %s", item.test.c_str(), item.Label().c_str());
+			ImGui::Spacing();
+			if (!summary.hasTimings)
+				TextDisabledWrapped("No timings in these reports.");
+			else
+			{
+				ImGui::TextWrapped("Slowest suites");
+				for (const NightlySummaryTiming& item : summary.slowest)
+					ImGui::BulletText("%s %.1f s", item.suite.c_str(), item.seconds);
+				ImGui::TextWrapped("Timing changes");
+				if (summary.changes.empty())
+					TextDisabledWrapped("No suite changed by more than 20 %% against the median of the last %d reports.", summary.timingReports);
+				for (const NightlySummaryTiming& item : summary.changes)
+					ImGui::BulletText("%s", item.Text().c_str());
+			}
+			ImGui::Spacing();
+			ImGui::TextWrapped("Commits in range");
+			TextDisabledWrapped("%s", summary.CommitsText().c_str());
+			ImGui::Spacing();
+			if (summary.failures > 0)
+			{
+				if (ImGui::Button("Triage failures"))
+				{
+					const JobsStartResult started = JobsStartTriage(std::string(), summary.reportSeq);
+					if (!started.problem.empty() || !started.refusal.empty())
+					{
+						Store& inner = Shared();
+						std::lock_guard<std::mutex> guard(inner.lock);
+						inner.refused = (started.problem.empty() ? started.refusal : started.problem);
+					}
+					else
+						JobsOpen(started.id);
+				}
+				ImGui::SameLine();
+			}
+			const JobsTriageHooks& hooks = TriageHooks();
+			ImGui::BeginDisabled(!hooks.openReport);
+			if (ImGui::Button("Open report") && hooks.openReport)
+				hooks.openReport(summary.reportSeq);
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			if (ImGui::Button("Copy summary"))
+				ImGui::SetClipboardText(summary.Markdown().c_str());
+			TextDisabledWrapped("Copy summary puts the markdown on the clipboard. Nothing is pushed, merged or sent to Azure DevOps.");
+		}
+
+		std::string CommaList(const std::vector<NightlySummaryTest>& items)
+		{
+			std::string text;
+			for (const NightlySummaryTest& item : items)
+				text += (text.empty() ? "" : ",") + item.test;
+			return text;
+		}
+
+		// summary_*: the newest Nightly summary job.
+		void AddNightlySummaryState(Json& json, const std::vector<std::shared_ptr<Entry>>& entries)
+		{
+			json["summary_network"] = "no";
+			json["summary_pushed"] = "no";
+			json["summary_ado"] = "no";
+			std::shared_ptr<Entry> last;
+			for (const std::shared_ptr<Entry>& entry : entries)
+				if (IsNightlySummary(*entry))
+					last = entry;
+			if (!last)
+				return;
+			const View view = Read(*last);
+			json["summary_job_name"] = view.meta.title;
+			json["summary_model"] = (view.journal.empty() ? std::string("rules") : view.journal.front().model);
+			json["summary_tokens"] = view.meta.budget.tokensUsed;
+			int changeCalls = 0;
+			for (const AgentJobEntry& row : view.journal)
+				if (row.IsToolCall() && row.cls != "read")
+					++changeCalls;
+			json["summary_read_only"] = (changeCalls == 0 ? "yes" : "no");
+			json["summary_change_calls"] = changeCalls;
+			const std::shared_ptr<const NightlySummary> result = SummaryOf(*last);
+			if (!result)
+				return;
+			json["summary_headline"] = result->Headline();
+			json["summary_new"] = static_cast<int>(result->newFailures.size());
+			json["summary_fixed"] = static_cast<int>(result->fixed.size());
+			json["summary_still"] = static_cast<int>(result->stillFailing.size());
+			json["summary_new_tests"] = CommaList(result->newFailures);
+			json["summary_fixed_tests"] = CommaList(result->fixed);
+			json["summary_still_tests"] = CommaList(result->stillFailing);
+			json["summary_still_nights"] = (result->stillFailing.empty() ? 0 : result->stillFailing.front().nights);
+			json["summary_flaky"] = result->FlakyCount();
+			json["summary_commits"] = result->commitsInRange;
+			json["summary_has_timings"] = (result->hasTimings ? "yes" : "no");
+			json["summary_timing_changes"] = static_cast<int>(result->changes.size());
+			json["summary_triage_button"] = (result->failures > 0 ? "enabled" : "none");
+		}
+
 		// ---- Phase 3 step 6b: the regression bisect job (docs/plans/bisect.md) --------------------------------------------------------------
 
 		// The scripted oracle of do "agent.stub_bisect" (UI thread and the start of a job only). Armed: bisect.start and Find the commit use the scripted executor.
@@ -1612,6 +1783,8 @@ namespace redsquirrel
 				ImGui::Spacing();
 				if (IsTriage(*entry))
 					DrawTriage(theme, *entry, meta);
+				else if (IsNightlySummary(*entry))
+					DrawNightlySummary(theme, *entry, meta);
 				else if (IsBisect(*entry))
 					DrawBisect(theme, *entry, meta);
 				else if (entry->review)
@@ -2243,6 +2416,48 @@ namespace redsquirrel
 		return result;
 	}
 
+	JobsStartResult JobsStartNightlySummary(const std::string& repositoryName, int reportSeq)
+	{
+		EnsureLoaded();
+		JobsStartResult result;
+		const JobsTriageHooks& hooks = TriageHooks();
+		if (!hooks.storeRoot)
+		{
+			result.problem = "The Nightly summary is not available here";
+			return result;
+		}
+		if (const std::string reason = (hooks.summaryReason ? hooks.summaryReason() : std::string()); !reason.empty())
+		{
+			result.refusal = reason;
+			return result;
+		}
+		NightlySummaryJobConfig config;
+		config.dataFolder = DataFolder();
+		config.storeRoot = hooks.storeRoot();
+		config.repoRoot = AgentBranchRepository();
+		config.repositoryName = repositoryName;
+		config.reportSeq = reportSeq;
+		if (hooks.report)
+			config.report = hooks.report(reportSeq);
+		config.stepMillisNow = [] { return stepMillis.load(); };
+		NightlySummaryJobHandle made = MakeNightlySummaryJob(config);
+		if (!made.error.empty())
+		{
+			result.refusal = made.error;
+			return result;
+		}
+		auto entry = std::make_shared<Entry>();
+		entry->id = made.id;
+		entry->run = made.run;
+		entry->summary = std::make_shared<NightlySummaryJobHandle>(std::move(made));
+		Register(entry);
+		const std::shared_ptr<AgentJobRun> run = entry->run;
+		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
+		result.started = true;
+		result.id = entry->id;
+		return result;
+	}
+
 	JobsStartResult JobsStartBisect(const std::string& repositoryName, const std::string& good, const std::string& bad, const std::string& test)
 	{
 		EnsureLoaded();
@@ -2443,6 +2658,7 @@ namespace redsquirrel
 		json["tools_ado_sent"] = adoSent > 0 ? "yes" : "no";
 		AddReviewState(json, entries);
 		AddTriageState(json, entries);
+		AddNightlySummaryState(json, entries);
 		AddBisectState(json, entries);
 		AddMergeState(json, entries);
 		if (openId.empty())
