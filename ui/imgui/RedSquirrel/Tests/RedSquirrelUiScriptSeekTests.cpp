@@ -34,6 +34,11 @@ namespace
 		float scrollEnd = 0.0f;
 	};
 
+	// What else is drawn after the page window, for the front-window tests.
+	enum class Extra { None, Popup, SecondWindow };
+	Extra extra = Extra::None;
+	int saveHit = 0;      // 1: the button of the page, 2: the one of the other window / popup
+
 	int hideHit = -1;     // which same-label "Hide" button was pressed last (numbered over the whole page, top to bottom)
 	int pageNumber = 0;   // each run draws its own window, so no scroll position is left over from an earlier test
 
@@ -173,7 +178,37 @@ namespace
 		}
 		if (page.inView)
 			ImGui::EndChild();
+		if (extra == Extra::Popup)
+		{
+			ImGui::SetCursorPos(ImVec2(400, 30));   // higher than the popup's, so reading order alone would say the page
+			if (ImGui::Button("Save"))
+				saveHit = 1;
+			ImGui::OpenPopup("##menu");
+			ImGui::SetNextWindowPos(ImVec2(800, 500));
+			if (ImGui::BeginPopup("##menu"))
+			{
+				if (ImGui::Button("Save"))
+					saveHit = 2;
+				ImGui::EndPopup();
+			}
+		}
+		else if (extra == Extra::SecondWindow)
+		{
+			// The page's own "Save" sits high on the page; the other window's lower and further right, so reading order alone says the page.
+			ImGui::SetCursorPos(ImVec2(400, 30));
+			if (ImGui::Button("Save"))
+				saveHit = 1;
+		}
 		ImGui::End();
+		if (extra == Extra::SecondWindow)
+		{
+			ImGui::SetNextWindowPos(ImVec2(1000, 500));
+			ImGui::SetNextWindowSize(ImVec2(300, 200));
+			ImGui::Begin("Other panel", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+			if (ImGui::Button("Save"))
+				saveHit = 2;
+			ImGui::End();
+		}
 	}
 
 	Result Play(const Page& page, const std::string& scriptText, bool* clicked, int maxFrames = 3000)
@@ -377,4 +412,28 @@ TEST(UiScriptSeek, SameLabelButtonBelowTheViewDoesNotWinOverAVisibleOne)
 		EXPECT_EQ(hideHit, 0) << Describe(result);
 		EXPECT_FLOAT_EQ(result.scrollEnd, 0.0f);
 	}
+}
+
+TEST(UiScriptSeek, SameLabelOnThePageAndInAPopupPicksThePopupEvenRightAfterItOpened)
+{
+	Page page{ { { Block::Lines, 3 } } };
+	bool clicked = false;
+	saveHit = 0;
+	extra = Extra::Popup;
+	const Result result = Play(page, "timeout 20\nclick \"Save\"\n", &clicked);
+	extra = Extra::None;
+	ExpectAllPassed(result, 1);
+	EXPECT_EQ(saveHit, 2) << Describe(result);
+}
+
+TEST(UiScriptSeek, SameLabelInTwoOrdinaryWindowsPicksTheFrontOne)
+{
+	Page page{ { { Block::Lines, 3 } } };
+	bool clicked = false;
+	saveHit = 0;
+	extra = Extra::SecondWindow;   // "Other panel" is begun after the page: in front, though lower on the screen
+	const Result result = Play(page, "timeout 20\nclick \"Save\"\n", &clicked);
+	extra = Extra::None;
+	ExpectAllPassed(result, 1);
+	EXPECT_EQ(saveHit, 2) << Describe(result);
 }

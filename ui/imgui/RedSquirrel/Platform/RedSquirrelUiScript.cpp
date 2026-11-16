@@ -37,6 +37,7 @@ namespace redsquirrel
 			std::string coveredBy;   // empty: visible; else the name of the window that covers its middle
 			bool clipped = false;    // only seen in a probe frame: it lies outside its window's visible part (scrolled away); rect is its full rect
 			ImGuiID innerWindowId = 0;   // the window it was drawn in (a child window, not the root)
+			int windowRank = 0;      // how many windows its root window is in front of (set at the end of the frame): higher is in front
 		};
 
 		// Text logged between two items, with the window (root and innermost) it belongs to and the screen rows it spans.
@@ -115,11 +116,14 @@ namespace redsquirrel
 		}
 
 		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
-		// enabled before disabled; among equals the first in reading order on screen (top-most, then left-most), else the front-most.
+		// enabled before disabled; among equals the one in the front-most window (tooltip, popup, then the ordinary windows by z order),
+		// in that window the first in reading order on screen (top-most, then left-most), else the front-most drawn.
 		// An item under another window is never the answer: with `coveredItem` it reports the best covered one instead.
-		// `candidate` is read before `current` on the screen: higher, or on the same row further left.
+		// `candidate` is preferred over `current`: in a window further front; in the same window higher, or on the same row further left.
 		bool ReadsBefore(const SeenItem& candidate, const SeenItem& current)
 		{
+			if (candidate.windowRank != current.windowRank)
+				return (candidate.windowRank > current.windowRank);
 			if (candidate.rect.Min.y != current.rect.Min.y)
 				return (candidate.rect.Min.y < current.rect.Min.y);
 			if (candidate.rect.Min.x != current.rect.Min.x)
@@ -432,6 +436,17 @@ namespace redsquirrel
 			const int lowerRank = OverlayRank(stack[lower]);
 			return (upperRank != lowerRank ? upperRank > lowerRank : upper > lower);
 		}
+
+		// Per window of the stack: how many windows it is in front of (the same ranking that decides what covers what).
+		std::vector<int> WindowRanks(const std::vector<RedSquirrelUiScript::CoverWindow>& stack)
+		{
+			std::vector<int> ranks(stack.size(), 0);
+			for (std::size_t window = 0; window < stack.size(); ++window)
+				for (std::size_t other = 0; other < stack.size(); ++other)
+					if (other != window && IsAbove(stack, window, other))
+						++ranks[window];
+			return (ranks);
+		}
 	}
 
 	int RedSquirrelUiScript::CoveringWindow(const std::vector<CoverWindow>& backToFront, unsigned itemWindow, float x, float y)
@@ -580,8 +595,28 @@ namespace redsquirrel
 			}
 			capture.items = std::move(capture.building);
 			capture.building.clear();
+			// A window not in the stack yet (opened in this frame, hidden for its first frame) is the newest: it ranks above the
+			// ordinary windows, as a popup or tooltip when its flags say so.
+			std::vector<RedSquirrelUiScript::CoverWindow> rankStack = stack;
+			for (const SeenItem& item : capture.items)
+			{
+				if (item.windowId == 0 || std::any_of(rankStack.begin(), rankStack.end(), [&](const RedSquirrelUiScript::CoverWindow& cover) { return (cover.id == item.windowId); }))
+					continue;
+				RedSquirrelUiScript::CoverWindow fresh;
+				fresh.id = item.windowId;
+				if (const ImGuiWindow* window = ImGui::FindWindowByID(item.windowId))
+				{
+					fresh.tooltip = (window->Flags & ImGuiWindowFlags_Tooltip) != 0;
+					fresh.modal = (window->Flags & ImGuiWindowFlags_Modal) != 0;
+					fresh.popup = (window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_ChildMenu)) != 0;
+				}
+				rankStack.push_back(fresh);
+			}
+			const std::vector<int> ranks = WindowRanks(rankStack);
 			for (SeenItem& item : capture.items)
 			{
+				const auto own = std::find_if(rankStack.begin(), rankStack.end(), [&](const RedSquirrelUiScript::CoverWindow& cover) { return (cover.id == item.windowId); });
+				item.windowRank = own != rankStack.end() ? ranks[static_cast<std::size_t>(own - rankStack.begin())] : -1;
 				const int covering = RedSquirrelUiScript::CoveringWindow(stack, item.windowId, (item.rect.Min.x + item.rect.Max.x) * 0.5f, (item.rect.Min.y + item.rect.Max.y) * 0.5f);
 				item.coveredBy = covering >= 0 ? stackNames[static_cast<std::size_t>(covering)] : std::string();
 				if (covering >= 0 && item.coveredBy.empty())
