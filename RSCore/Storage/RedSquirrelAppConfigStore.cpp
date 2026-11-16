@@ -54,8 +54,7 @@ namespace redsquirrel
 
 	void AppConfigStore::Set(const std::string& key, const std::string& value)
 	{
-		Log(LogLevel::Debug, "Settings: set " + key);
-		{
+		{   // no log line here: Log takes a process-wide lock that a slow sink (a file on a slow disk) can hold for a long time
 			std::lock_guard<std::mutex> lock(mutex);
 			cache[key] = value;
 			pending[key] = value;
@@ -95,7 +94,10 @@ namespace redsquirrel
 		batch.swap(pending);
 		const std::uint64_t upTo = queued;
 		lock.unlock();
-		Log(LogLevel::Debug, "Settings: saving " + std::to_string(batch.size()) + " change(s)");
+		std::string keys;   // the changes are named here, on the writer thread, so the UI thread never logs
+		for (const auto& [key, value] : batch)
+			keys += (keys.empty() ? "" : ", ") + key;
+		Log(LogLevel::Debug, "Settings: saving " + std::to_string(batch.size()) + " change(s): " + keys);
 		bool ok = true;
 		try
 		{

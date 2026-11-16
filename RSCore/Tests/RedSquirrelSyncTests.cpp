@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "RSCore.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelAtlasWriter.h"
 #include "RedSquirrelCppParser.h"
 #include "RedSquirrelResolver.h"
@@ -112,6 +113,41 @@ namespace
 
 		std::filesystem::path folder;
 	};
+}
+
+// The log has one lock for every thread. A sink that is slow (a file on a slow disk, a console) must not hold up a
+// setting flipped on the UI thread: the settings calls write no log line themselves.
+TEST_F(SyncTest, SettingsCallsDoNotWaitForASlowLogSink)
+{
+	RSCore& core = RSCore::Instance();
+	std::atomic<bool> sinkEntered{ false };
+	SetLogSink([&](LogLevel, std::string_view)
+	{
+		sinkEntered = true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(400));
+	});
+	std::atomic<bool> stopLogging{ false };
+	std::jthread logger([&]
+	{
+		while (!stopLogging.load())
+			Log(LogLevel::Info, "another thread writing a line to a slow sink");
+	});
+	EXPECT_TRUE(WaitUntil([&] { return sinkEntered.load(); }, 10.0));
+
+	double slowestCall = 0.0;
+	for (int round = 0; round < 5; ++round)
+	{
+		const auto start = std::chrono::steady_clock::now();
+		core.AppConfig().Set("index_at_start", round % 2 == 0 ? "off" : "on");
+		EXPECT_TRUE(core.AppConfig().Get("index_at_start").has_value());
+		core.AppConfig().Remove("a_setting_nobody_saved");
+		slowestCall = (std::max)(slowestCall, SecondsSince(start));
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	}
+	stopLogging = true;
+	logger.join();
+	SetLogSink(nullptr);
+	EXPECT_LT(slowestCall, 0.05);
 }
 
 // The freeze: while a big repository's links are saved (minutes on a large one), what the UI reads and the small writes
