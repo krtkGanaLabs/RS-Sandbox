@@ -1,6 +1,7 @@
 #include "RedSquirrelAgentJobs.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 
@@ -123,7 +124,8 @@ namespace redsquirrel
 	{
 		return { { "version", meta.version }, { "id", meta.id }, { "title", meta.title }, { "kind", meta.kind }, { "preset", meta.preset },
 			{ "packet_id", meta.packetId }, { "executor", meta.executor }, { "status", meta.status }, { "end_reason", meta.endReason },
-			{ "budget", BudgetToJson(meta.budget) }, { "started", meta.started }, { "ended", meta.ended }, { "repo", meta.repo }, { "branch", meta.branch } };
+			{ "budget", BudgetToJson(meta.budget) }, { "started", meta.started }, { "ended", meta.ended }, { "repo", meta.repo }, { "branch", meta.branch },
+			{ "mode", meta.mode }, { "confirms_asked", meta.confirmsAsked } };
 	}
 
 	bool AgentJobMetaFromJson(const Json& json, AgentJobMeta& meta)
@@ -145,6 +147,8 @@ namespace redsquirrel
 		meta.ended = text("ended");
 		meta.repo = text("repo");
 		meta.branch = text("branch");
+		meta.mode = AgentTaskModeName(AgentTaskModeFromText(text("mode")));
+		meta.confirmsAsked = (json.contains("confirms_asked") && json["confirms_asked"].is_number_integer() ? (std::max)(json["confirms_asked"].get<int>(), 0) : 0);
 		meta.budget = AgentJobBudget::ForKind(meta.kind);
 		if (json.contains("budget"))
 			BudgetFromJson(json["budget"], meta.budget);
@@ -309,6 +313,38 @@ namespace redsquirrel
 				rewritten.push_back(meta.id);
 		}
 		return rewritten;
+	}
+
+	const char* AgentTaskModeName(AgentTaskMode mode)
+	{
+		return (mode == AgentTaskMode::Auto ? "auto" : "step");
+	}
+
+	AgentTaskMode AgentTaskModeFromText(const std::string& text, AgentTaskMode fallback)
+	{
+		std::string lower;
+		for (const char letter : text)
+			lower += static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+		if (lower == "auto")
+			return AgentTaskMode::Auto;
+		if (lower == "step")
+			return AgentTaskMode::Step;
+		return fallback;
+	}
+
+	std::string AgentWaitingReason(const AgentJobMeta& meta, bool escalation, bool approval, bool confirmCard)
+	{
+		if (meta.status == "Waiting for you")
+		{
+			if (approval)
+				return (confirmCard ? "merge_confirm" : "approval");
+			if (escalation)
+				return "escalation";
+			return "step_confirm";
+		}
+		if (meta.Over() && meta.StopReason() != "none")
+			return "budget";
+		return "none";
 	}
 
 	AgentConfirmPhase AgentConfirmCardPhase(const AgentJobMeta& meta, bool asksSomethingElse)

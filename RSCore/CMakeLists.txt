@@ -412,6 +412,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelAgentToolsTests.cpp
         Tests/RedSquirrelAgentBuildToolsTests.cpp
         Tests/RedSquirrelAgentMergeTests.cpp
+        Tests/RedSquirrelAgentAutoModeTests.cpp
         Tests/RedSquirrelGearWalkTests.cpp
         Tests/RedSquirrelNightlyTests.cpp
         Tests/RedSquirrelNightlyRealTests.cpp

@@ -163,6 +163,11 @@ namespace redsquirrel
 	// ---- review -----------------------------------------------------------------------------------------------------------------
 
 	void AgentAccept(AgentJobRecord& record, std::size_t card);
+	// Accept all (the review card of a finished job): every undecided commit becomes Accepted; no git change. A commit whose tests failed is not accepted
+	// this way (it keeps its own "Accept anyway"). Returns how many were accepted.
+	int AgentAcceptAll(AgentJobRecord& record);
+	// Undecided commits whose tests did not fail: what "Accept all" would accept.
+	int AgentAcceptAllCount(const AgentJobRecord& record);
 
 	struct AgentRewrite
 	{

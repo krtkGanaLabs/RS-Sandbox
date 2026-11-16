@@ -528,6 +528,26 @@ namespace redsquirrel
 			record.commits[card].review = AgentReview::Accepted;
 	}
 
+	int AgentAcceptAllCount(const AgentJobRecord& record)
+	{
+		int count = 0;
+		for (const AgentCommitRecord& commit : record.commits)
+			count += (commit.review == AgentReview::Unreviewed && commit.testsResult != "failed") ? 1 : 0;
+		return count;
+	}
+
+	int AgentAcceptAll(AgentJobRecord& record)
+	{
+		int accepted = 0;
+		for (AgentCommitRecord& commit : record.commits)
+			if (commit.review == AgentReview::Unreviewed && commit.testsResult != "failed")
+			{
+				commit.review = AgentReview::Accepted;
+				++accepted;
+			}
+		return accepted;
+	}
+
 	AgentRewriteOutcome AgentRewriteBranch(AgentJobRecord& record, const AgentRewrite& request)
 	{
 		AgentRewriteOutcome outcome;

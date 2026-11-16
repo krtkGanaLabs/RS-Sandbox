@@ -52,7 +52,8 @@ namespace redsquirrel
 	// Review: 3 planned steps with the tools packet_get, rule_check, symbol_find, then findings_collect; 2 findings. Deterministic.
 	AgentJobScript AgentJobStubReview(int stepMillis);
 	// Task: one commit per step (the commit itself is the doStep callback). Pauses after each step; after the last only when pauseAfterLast.
-	AgentJobScript AgentJobStubTask(int commits, int failStep, int failTimes, int stepMillis, bool pauseAfterLast);
+	// mode Auto (docs/plans/automode.md): no pause between steps, and none after the last (the job ends Done and the person reviews the commits).
+	AgentJobScript AgentJobStubTask(int commits, int failStep, int failTimes, int stepMillis, bool pauseAfterLast, AgentTaskMode mode = AgentTaskMode::Step);
 
 	class AgentJobRun;
 	// What a job's closing flow (the Run flow node at the end of a Task flow) hands back: how the job ends.
@@ -102,6 +103,15 @@ namespace redsquirrel
 		// A Continue that arrives while a step still works (the card was one step behind) is not lost: it is kept once and answers the
 		// next confirm pause by itself, inside the same Advance. It returns false then (nothing to submit). Escalations are never answered so.
 		bool Continue();
+		// ---- auto mode (docs/plans/automode.md) ----
+		// The mode of a Task job; read at the end of every step, so a switch reaches a job that runs. Auto to step: always allowed while the job is not over
+		// (the step that works finishes, then the confirm card shows: PauseRequested). Step to auto: only between steps (the job waits for the person), never
+		// while a step works. Review jobs have no steps to confirm. Returns "" or why not; nothing changes on a refusal.
+		std::string SetMode(AgentTaskMode newMode);
+		AgentTaskMode Mode() const;
+		bool PauseRequested() const;       // switched to step while a step works: the card comes after this step
+		int ConfirmsAsked() const;         // between-step confirm cards shown so far
+		std::string WaitingReason() const; // none, step_confirm, escalation, approval, merge_confirm, budget (AgentWaitingReason)
 		// Stopped by you. A job that works stops before its next step; a waiting one ends at once. Partial results stay.
 		void Stop();
 		// The app restarts: this object never writes again (the files are rewritten by AgentJobsMarkStopped).
@@ -206,6 +216,7 @@ namespace redsquirrel
 		bool queuedContinue = false;   // a Continue that came while a step worked
 		bool journalDirty = false;
 		bool findingsDirty = false;
+		bool pauseRequested = false;   // auto switched to step while a step works
 		int savedEntries = 0;
 		double accumulated = 0.0;    // seconds Running in earlier stretches
 		double segmentStart = 0.0;

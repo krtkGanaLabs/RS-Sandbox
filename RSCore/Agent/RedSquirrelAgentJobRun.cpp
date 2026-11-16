@@ -41,14 +41,14 @@ namespace redsquirrel
 		return script;
 	}
 
-	AgentJobScript AgentJobStubTask(int commits, int failStep, int failTimes, int stepMillis, bool pauseAfterLast)
+	AgentJobScript AgentJobStubTask(int commits, int failStep, int failTimes, int stepMillis, bool pauseAfterLast, AgentTaskMode mode)
 	{
 		AgentJobScript script;
 		script.kind = "task";
 		script.stepMillis = stepMillis;
 		script.packetNode = true;
 		script.pauseAfterStep = true;
-		script.pauseAfterLast = pauseAfterLast;
+		script.pauseAfterLast = pauseAfterLast && mode == AgentTaskMode::Step;
 		script.failStep = failStep;
 		script.failTimes = failTimes;
 		for (int step = 1; step <= commits; ++step)
@@ -320,8 +320,16 @@ namespace redsquirrel
 		}
 		Save();
 		const bool last = (stepNumber >= static_cast<int>(current.steps.size()));
-		if (!setup.script.pauseAfterStep || (last && !setup.script.pauseAfterLast))
+		std::lock_guard<std::mutex> guard(lock);
+		const bool pauses = (setup.script.pauseAfterStep && !meta.IsAuto());   // auto mode: no confirm card between steps
+		if (!pauses || (last && !setup.script.pauseAfterLast))
+		{
+			pauseRequested = false;
 			return AgentStepGate::Next;
+		}
+		++meta.confirmsAsked;
+		pauseRequested = false;
+		journalDirty = true;
 		return AgentStepGate::Pause;
 	}
 
@@ -480,7 +488,7 @@ namespace redsquirrel
 		std::lock_guard<std::mutex> guard(lock);
 		if (aborted.load())
 			return false;
-		if (meta.status == "Running" && setup.script.pauseAfterStep && !stopRequested.load() && !meta.Over())
+		if (meta.status == "Running" && setup.script.pauseAfterStep && !meta.IsAuto() && !stopRequested.load() && !meta.Over())
 		{
 			queuedContinue = true;   // the card was one step behind: keep the click for the next confirm pause
 			return false;
@@ -491,6 +499,59 @@ namespace redsquirrel
 		asking = Escalation();
 		meta.status = "Running";
 		return true;
+	}
+
+	std::string AgentJobRun::SetMode(AgentTaskMode newMode)
+	{
+		bool save = false;
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			if (aborted.load() || meta.Over())
+				return "The job is over";
+			if (!meta.IsTask())
+				return "Review jobs have no steps to confirm";
+			if (meta.mode == AgentTaskModeName(newMode))
+				return std::string();
+			if (newMode == AgentTaskMode::Auto && advancing)
+				return "Switch to auto between steps, on the confirm card";
+			pauseRequested = (newMode == AgentTaskMode::Step && advancing);
+			meta.mode = AgentTaskModeName(newMode);
+			queuedContinue = false;   // a click kept for a pause that auto mode would not have shown
+			save = true;
+		}
+		if (save)
+			Save();
+		return std::string();
+	}
+
+	AgentTaskMode AgentJobRun::Mode() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return (meta.IsAuto() ? AgentTaskMode::Auto : AgentTaskMode::Step);
+	}
+
+	bool AgentJobRun::PauseRequested() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return (pauseRequested && advancing && !meta.Over());
+	}
+
+	int AgentJobRun::ConfirmsAsked() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return meta.confirmsAsked;
+	}
+
+	std::string AgentJobRun::WaitingReason() const
+	{
+		bool escalation = false;
+		bool approval = false;
+		bool confirmCard = false;
+		std::lock_guard<std::mutex> guard(lock);
+		escalation = asking.active;
+		approval = approving.active;
+		confirmCard = approving.confirmCard;
+		return AgentWaitingReason(meta, escalation, approval, confirmCard);
 	}
 
 	void AgentJobRun::Stop()

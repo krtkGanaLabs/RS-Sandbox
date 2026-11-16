@@ -31,6 +31,12 @@ namespace redsquirrel
 		std::string Summary() const;   // "4 of 8 steps"
 	};
 
+	// Auto mode (docs/plans/automode.md): a Task job either waits for the person after every step (Step, the default) or does all its steps and lets the
+	// person review the commits at the end (Auto). Both stop and ask on a failing check, a budget, an approve-class tool and the final move of the person's branch.
+	enum class AgentTaskMode { Step, Auto };
+	const char* AgentTaskModeName(AgentTaskMode mode);                              // "step", "auto"
+	AgentTaskMode AgentTaskModeFromText(const std::string& text, AgentTaskMode fallback = AgentTaskMode::Step);   // "auto" or "step", any case; else the fallback
+
 	// job.json
 	struct AgentJobMeta
 	{
@@ -48,6 +54,8 @@ namespace redsquirrel
 		std::string ended;       // empty while the job is not over
 		std::string repo;        // repository key (AgentRepoKey), the same key as the agent worktree folder
 		std::string branch;      // agent/<job>-<id> for a Task job; empty for a Review job
+		std::string mode = "step";   // "step" or "auto" (Task jobs); a file without the field reads step
+		int confirmsAsked = 0;       // between-step confirm cards the job showed (0 for a clean auto job)
 
 		bool IsTask() const { return (kind == "task"); }
 		bool Over() const { return (status == "Done" || status == "Failed" || status == "Stopped"); }
@@ -55,6 +63,7 @@ namespace redsquirrel
 		std::string KindLabel() const { return (IsTask() ? "Task" : "Review"); }
 		// steps, minutes or tokens when the job stopped on a budget; "none" otherwise.
 		std::string StopReason() const;
+		bool IsAuto() const { return (mode == "auto"); }
 	};
 
 	// One line of journal.json: one attempt of one step.
@@ -154,6 +163,11 @@ namespace redsquirrel
 	// (the job is over, or it asks something else: its escalation or approval card).
 	enum class AgentConfirmPhase { None, Running, Paused };
 	AgentConfirmPhase AgentConfirmCardPhase(const AgentJobMeta& meta, bool asksSomethingElse);
+
+	// Why a job needs the person, one word for the ui_state key job_waiting_reason: step_confirm (the card between steps), escalation (retries used up on a
+	// failing check), approval (an approve-class tool), merge_confirm (the final move of the person's branch), budget (the job stopped on a budget);
+	// "none" when the job does not wait for the person.
+	std::string AgentWaitingReason(const AgentJobMeta& meta, bool escalation, bool approval, bool confirmCard);
 
 	// Starting a Task job while another Task job of the same repository is Running or Waiting for you is refused: the reason, or "" when it
 	// may start. Review jobs are never refused.
