@@ -1,6 +1,6 @@
 # Failure triage job (Phase 3, step 6a)
 
-Status: design only. Nothing here is built. The acceptance walk `tests/ui/triage.rsui` (frozen, merge tier) is written before the code.
+Status: built (core, eval set, job, Jobs cards, buttons). The acceptance walk `tests/ui/triage.rsui` (frozen, merge tier) was written before the code; it has not been run on a Windows build yet.
 Builds on `prreview.md` (a Review-kind job: read-only, rules only, an eval set), `nightly.md` (the Morning report it reads), `agentjobs.md`
 (runner, journal, Jobs place) and `agenttools.md` (tool classes read / change / approve).
 

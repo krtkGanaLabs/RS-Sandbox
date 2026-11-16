@@ -13,6 +13,8 @@
 #include "RedSquirrelNightlyStatic.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelShare.h"
+#include "RedSquirrelTriageDemo.h"
+#include "RedSquirrelTriageSources.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront: the report page stays in front
 
@@ -222,6 +224,7 @@ namespace redsquirrel
 		}
 		const std::string started = FormatNightlyTime(Now());
 		std::function<NightlyPlan()> makePlan;
+		std::filesystem::path commitRepo;   // the revision tested is recorded in the report (failure triage reads it)
 		if (demo)
 		{
 			const std::shared_ptr<std::atomic<double>> speed = secondsPerSuite;
@@ -237,6 +240,7 @@ namespace redsquirrel
 			}
 			// The plan is made inside the task: finding the test programs walks the build folder.
 			makePlan = [config] { return RealPlan(config); };
+			commitRepo = config.repoRoot;
 		}
 		if (flowShared->busy.exchange(true))
 		{
@@ -255,7 +259,7 @@ namespace redsquirrel
 		options.lane = TaskLane::Background;
 		options.key = "nightly.check";
 		task = TaskHub::Instance().Submit("Nightly check", TaskKind::Flow,
-			[state, makePlan, baseline, store, started, manual, caughtUpRun](TaskContext& context)
+			[state, makePlan, baseline, store, started, manual, caughtUpRun, commitRepo](TaskContext& context)
 			{
 				try
 				{
@@ -271,6 +275,7 @@ namespace redsquirrel
 					report.started = started;
 					report.manual = manual;
 					report.caughtUp = caughtUpRun;
+					report.commit = TriageGitRevision(commitRepo, "HEAD");
 					store.Save(report);
 					std::lock_guard<std::mutex> lock(state->mutex);
 					state->finished = std::move(report);
@@ -403,6 +408,40 @@ namespace redsquirrel
 		lastTick = Now();
 		Refresh();
 		return {};
+	}
+
+	std::optional<NightlyReport> GUI_RedSquirrelNightly::ReportBySeq(int seq) const
+	{
+		for (const NightlyReport& report : reports)   // newest first
+			if (seq == 0 || report.seq == seq)
+				return report;
+		return std::nullopt;
+	}
+
+	std::string GUI_RedSquirrelNightly::TriageReason() const
+	{
+		if (!lastReport)
+			return "There is no Nightly report yet.";
+		if (lastReport->FailedCount() == 0)
+			return "The newest Nightly report has no failed test.";
+		return std::string();
+	}
+
+	std::string GUI_RedSquirrelNightly::StubFailedNight(const std::string& repoRoot)
+	{
+		if (running)
+			return "A nightly run is on";
+		DemoWorld();   // the demo store, emptied
+		TriageDemoCommits commits;
+		commits.green = TriageGitRevision(FromUtf8(repoRoot), "origin/master");
+		commits.failed = TriageGitRevision(FromUtf8(repoRoot), "story/2201-retrigger-review");
+		if (commits.green.empty())
+			commits.green = "aaaaaaa000000000000000000000000000000000";
+		if (commits.failed.empty())
+			commits.failed = "bbbbbbb111111111111111111111111111111111";
+		const std::string problem = TriageWriteDemoReports(Store().Root(), commits);
+		Refresh();
+		return problem;
 	}
 
 	std::string GUI_RedSquirrelNightly::SetClock(const std::string& text)
@@ -813,6 +852,19 @@ namespace redsquirrel
 				flaky += suite.flaky;
 			}
 			ImGui::Text("%d passed, %d failed, %d flaky in %d suites", passed, failed, flaky, static_cast<int>(report.suites.size()));
+			if (report.FailedCount() > 0)
+			{
+				if (ImGui::Button("Triage failures"))
+				{
+					triageNotice = triageHandler ? triageHandler(report.seq) : std::string("Failure triage is not available here.");
+					if (triageNotice.empty())
+						reportOpen = false;   // the job is open in the Jobs place
+				}
+				ImGui::SameLine();
+				TextDisabledWrapped("Groups the failures, checks for known flaky tests, ranks the suspect commits and drafts bug reports. Reads only; nothing leaves this PC.");
+				if (!triageNotice.empty())
+					ImGui::TextWrapped("%s", triageNotice.c_str());
+			}
 			ImGui::Spacing();
 
 			const auto openLog = [this, &report, &theme](const char* id, const std::string& relative)

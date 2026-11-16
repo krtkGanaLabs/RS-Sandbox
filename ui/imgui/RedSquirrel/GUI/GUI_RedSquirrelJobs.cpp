@@ -30,6 +30,7 @@
 #include "RedSquirrelReviewEval.h"
 #include "RedSquirrelReviewFindings.h"
 #include "RedSquirrelReviewJob.h"
+#include "RedSquirrelTriageJob.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPresetLibrary.h"
 #include "RedSquirrelUserData.h"
@@ -84,6 +85,9 @@ namespace redsquirrel
 			std::string fixOfJob;                   // the Review job it came from
 			std::string fixSnapshot;                // that job's finding ids when Fix this was pressed
 			std::set<std::string> hidden;           // finding ids hidden on the card (this view only, UI thread)
+			// Phase 3 step 6a: a failure triage job (live), or the result read from its triage.json (a job of an earlier run of the app).
+			std::shared_ptr<TriageJobHandle> triage;
+			std::shared_ptr<const TriageResult> triageStored;
 		};
 
 		struct View
@@ -125,6 +129,13 @@ namespace redsquirrel
 		}
 
 		std::atomic<int> stepMillis{ 100 };
+
+		// What the window gives the failure triage cards (set once at start-up, read on the UI thread).
+		JobsTriageHooks& TriageHooks()
+		{
+			static JobsTriageHooks hooks;
+			return hooks;
+		}
 
 		SubmitOptions BackgroundLane()
 		{
@@ -189,6 +200,8 @@ namespace redsquirrel
 				entry->id = meta.id;
 				entry->storedJournal = AgentJobLoadJournal(data, meta.id);
 				entry->storedFindings = AgentJobLoadFindings(data, meta.id);
+				if (meta.preset == kTriagePreset)
+					entry->triageStored = TriageJobLoadResult(data, meta.id);
 				std::error_code error;
 				entry->journalFile = std::filesystem::exists(AgentJobFolder(data, meta.id) / "journal.json", error);
 				entry->stored = std::move(meta);
@@ -563,6 +576,26 @@ namespace redsquirrel
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", refused.c_str());
 			DrawTools(theme, true);
 			ImGui::Spacing();
+			{
+				// Failure triage (docs/plans/triage.md): the newest failed Nightly report, as cards. Reads only.
+				const JobsTriageHooks& hooks = TriageHooks();
+				const std::string reason = (hooks.reason ? hooks.reason() : std::string("Failure triage is not available here."));
+				ImGui::BeginDisabled(!reason.empty());
+				if (ImGui::Button("Triage failures"))
+				{
+					const JobsStartResult started = JobsStartTriage(std::string(), 0);
+					if (!started.problem.empty() || !started.refusal.empty())
+					{
+						Store& inner = Shared();
+						std::lock_guard<std::mutex> guard(inner.lock);
+						inner.refused = (started.problem.empty() ? started.refusal : started.problem);
+					}
+				}
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				TextDisabledWrapped("%s", reason.empty() ? "Groups the failures of the newest failed Nightly report and drafts bug reports. Reads only." : reason.c_str());
+			}
+			ImGui::Spacing();
 			if (entries.empty())
 			{
 				EmptyState(theme, ICON_FA_LIST_CHECK, "No jobs yet. Send a Review or Task from a branch page.");
@@ -916,6 +949,158 @@ namespace redsquirrel
 			}
 		}
 
+		std::shared_ptr<const TriageResult> TriageOf(const Entry& entry)
+		{
+			return (entry.triage ? entry.triage->Result() : entry.triageStored);
+		}
+
+		bool IsTriage(const Entry& entry)
+		{
+			return (entry.triage != nullptr || MetaOf(entry).preset == kTriagePreset);
+		}
+
+		// The failure triage cards (docs/plans/triage.md): one per group, with the buttons Copy bug report n, Open test n, Open commit n and the disabled Create ADO bug n.
+		void DrawTriage(const RedSquirrelTheme& theme, const Entry& entry, const AgentJobMeta& meta)
+		{
+			SectionLabel(theme, "Failure triage");
+			const std::shared_ptr<const TriageResult> result = TriageOf(entry);
+			if (!result)
+			{
+				TextDisabledWrapped(meta.Active() ? "Triage is running..." : "This job left no triage result.");
+				return;
+			}
+			ImGui::TextWrapped("%s", result->Summary().c_str());
+			std::string range = "Report " + result->reportStarted;
+			if (!result->commit.empty())
+				range += ", commit " + result->commit.substr(0, 7);
+			if (!result->greenCommit.empty())
+				range += "; last green " + result->greenStarted + " (" + result->greenCommit.substr(0, 7) + "), " + std::to_string(result->commitsScanned) + " commits in range";
+			else
+				range += "; no green report with a commit before it";
+			TextDisabledWrapped("%s", range.c_str());
+			const JobsTriageHooks& hooks = TriageHooks();
+			int number = 0;
+			for (const TriageGroup& group : result->groups)
+			{
+				++number;
+				ImGui::PushID(number);
+				ImGui::Separator();
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("%d", number);
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", group.test.c_str());
+				if (!group.Location().empty())
+				{
+					ImGui::SameLine();
+					ImGui::TextUnformatted(group.Location().c_str());
+				}
+				ImGui::SameLine();
+				StateChip(theme, (std::to_string(group.Failures()) + (group.Failures() == 1 ? " failure" : " failures")).c_str(), group.Failures() > 1 ? ChipState::Bad : ChipState::Neutral);
+				if (group.flaky)
+				{
+					ImGui::SameLine();
+					StateChip(theme, group.FlakyLabel().c_str(), ChipState::Warn);
+				}
+				if (!group.suites.empty())
+				{
+					std::string suites;
+					for (const std::string& suite : group.suites)
+						suites += (suites.empty() ? "" : ", ") + suite;
+					TextDisabledWrapped("Suites: %s", suites.c_str());
+				}
+				TextDisabledWrapped("Expected vs actual");
+				ImGui::TextWrapped("%s", group.message.empty() ? "The log has no assertion message for this test." : group.message.c_str());
+				if (!group.screenshots.empty())
+					TextDisabledWrapped("Screenshots: %zu", group.screenshots.size());
+				TextDisabledWrapped("Suspect commits");
+				if (group.suspects.empty())
+					ImGui::TextWrapped("No commit in range touches these files.");
+				int rank = 0;
+				for (const TriageSuspect& suspect : group.suspects)
+					ImGui::TextWrapped("%d. %s %s  (%s)", ++rank, suspect.sha.substr(0, 7).c_str(), suspect.subject.c_str(), suspect.reason.c_str());
+				if (ImGui::Button(("Copy bug report " + std::to_string(number) + "##copy").c_str()))
+					ImGui::SetClipboardText(group.draft.c_str());
+				ImGui::SameLine();
+				ImGui::BeginDisabled(group.Location().empty() || !hooks.openTest);
+				if (ImGui::Button(("Open test " + std::to_string(number) + "##opentest").c_str()) && hooks.openTest)
+					hooks.openTest(group.file, group.line);
+				ImGui::EndDisabled();
+				if (!group.suspects.empty())
+				{
+					ImGui::SameLine();
+					ImGui::BeginDisabled(!hooks.openCommit);
+					if (ImGui::Button(("Open commit " + std::to_string(number) + "##opencommit").c_str()) && hooks.openCommit)
+						hooks.openCommit(group.suspects.front().sha);
+					ImGui::EndDisabled();
+				}
+				ImGui::SameLine();
+				ImGui::BeginDisabled();
+				ImGui::Button(("Create ADO bug " + std::to_string(number) + "##adobug").c_str());
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				ImGui::TextDisabled("ADO writes come later (Confirm)");
+				ImGui::Spacing();
+				ImGui::PopID();
+			}
+			TextDisabledWrapped("Copy bug report puts the draft on the clipboard. Nothing is pushed, merged or sent to Azure DevOps.");
+		}
+
+		// triage_*: the newest failure triage job. The group keys are numbered in card order (triage_g1_test ...), at most 8 groups.
+		void AddTriageState(Json& json, const std::vector<std::shared_ptr<Entry>>& entries)
+		{
+			json["triage_network"] = "no";
+			json["triage_pushed"] = "no";
+			json["triage_ado"] = "no";
+			json["triage_rerun_button"] = "no";   // the Nightly check reruns whole suites only; the draft carries the command for the one test
+			std::shared_ptr<Entry> last;
+			for (const std::shared_ptr<Entry>& entry : entries)
+				if (IsTriage(*entry))
+					last = entry;
+			if (!last)
+				return;
+			const View view = Read(*last);
+			json["triage_job_name"] = view.meta.title;
+			json["triage_model"] = (view.journal.empty() ? std::string("rules") : view.journal.front().model);
+			json["triage_tokens"] = view.meta.budget.tokensUsed;
+			int changeCalls = 0;
+			bool readOnly = true;
+			for (const AgentJobEntry& row : view.journal)
+			{
+				if (!row.IsToolCall())
+					continue;
+				if (row.cls != "read")
+				{
+					++changeCalls;
+					readOnly = false;
+				}
+			}
+			json["triage_read_only"] = readOnly ? "yes" : "no";
+			json["triage_change_calls"] = changeCalls;
+			const std::shared_ptr<const TriageResult> result = TriageOf(*last);
+			if (!result)
+				return;
+			json["triage_failures"] = result->failures;
+			json["triage_groups"] = static_cast<int>(result->groups.size());
+			json["triage_flaky"] = result->FlakyCount();
+			json["triage_commits_scanned"] = result->commitsScanned;
+			int number = 0;
+			for (const TriageGroup& group : result->groups)
+			{
+				if (++number > 8)
+					break;
+				const std::string key = "triage_g" + std::to_string(number) + "_";
+				json[key + "test"] = group.test;
+				json[key + "failures"] = group.Failures();
+				json[key + "location"] = group.Location();
+				json[key + "flaky"] = group.flaky ? "yes" : "no";
+				json[key + "label"] = group.FlakyLabel();
+				json[key + "suspects"] = static_cast<int>(group.suspects.size());
+				json[key + "top_suspect"] = group.suspects.empty() ? std::string() : group.suspects.front().subject;
+				json[key + "ado_button"] = "disabled";
+				json[key + "ado_reason"] = "ADO writes come later (Confirm)";
+			}
+		}
+
 		// Abort merge (the Needs you card): merge --abort in the agent worktree and the merge branch goes, on the Background lane. The person's branch is not involved.
 		void AbortMerge(const std::shared_ptr<Entry>& entry)
 		{
@@ -1211,7 +1396,9 @@ namespace redsquirrel
 			{
 				// ---- a Review job's findings ----
 				ImGui::Spacing();
-				if (entry->review)
+				if (IsTriage(*entry))
+					DrawTriage(theme, *entry, meta);
+				else if (entry->review)
 					DrawReviewFindings(theme, entry, view);
 				else
 				{
@@ -1792,6 +1979,54 @@ namespace redsquirrel
 		}
 	}
 
+	void JobsSetTriageHooks(JobsTriageHooks hooks)
+	{
+		TriageHooks() = std::move(hooks);
+	}
+
+	JobsStartResult JobsStartTriage(const std::string& repositoryName, int reportSeq)
+	{
+		EnsureLoaded();
+		JobsStartResult result;
+		const JobsTriageHooks& hooks = TriageHooks();
+		if (!hooks.storeRoot)
+		{
+			result.problem = "Failure triage is not available here";
+			return result;
+		}
+		if (const std::string reason = (hooks.reason ? hooks.reason() : std::string()); !reason.empty())
+		{
+			result.refusal = reason;
+			return result;
+		}
+		std::string name = repositoryName;
+		TriageJobConfig config;
+		config.dataFolder = DataFolder();
+		config.storeRoot = hooks.storeRoot();
+		config.repoRoot = AgentBranchRepository();
+		config.repositoryName = name;
+		config.reportSeq = reportSeq;
+		if (hooks.report)
+			config.report = hooks.report(reportSeq);
+		config.stepMillisNow = [] { return stepMillis.load(); };
+		TriageJobHandle made = MakeTriageJob(config);
+		if (!made.error.empty())
+		{
+			result.refusal = made.error;
+			return result;
+		}
+		auto entry = std::make_shared<Entry>();
+		entry->id = made.id;
+		entry->run = made.run;
+		entry->triage = std::make_shared<TriageJobHandle>(std::move(made));
+		Register(entry);
+		const std::shared_ptr<AgentJobRun> run = entry->run;
+		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
+		result.started = true;
+		result.id = entry->id;
+		return result;
+	}
+
 	void JobsSetSlow(bool slow)
 	{
 		stepMillis = (slow ? 1500 : 100);
@@ -1923,6 +2158,7 @@ namespace redsquirrel
 		json["tools_pushed"] = "no";    // push is refused before any tool body runs
 		json["tools_ado_sent"] = adoSent > 0 ? "yes" : "no";
 		AddReviewState(json, entries);
+		AddTriageState(json, entries);
 		AddMergeState(json, entries);
 		if (openId.empty())
 			return json;

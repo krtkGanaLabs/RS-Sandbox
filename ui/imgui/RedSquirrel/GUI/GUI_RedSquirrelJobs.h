@@ -1,8 +1,12 @@
 #pragma once
 
+#include <filesystem>
+#include <functional>
+#include <optional>
 #include <string>
 
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelNightly.h"
 #include "RedSquirrelTheme.h"
 
 namespace redsquirrel
@@ -46,6 +50,19 @@ namespace redsquirrel
 	// a Task job (scripted, step by step) with the finding in its packet.
 	JobsStartResult JobsStartReview(const std::string& repositoryName, const std::string& branch);
 	std::string JobsReviewRunningReason(const std::string& branch);   // "" or why a new review of this branch cannot start now
+	// Phase 3 step 6a, the failure triage job (RedSquirrelTriageJob.h, docs/plans/triage.md): a Review-kind job on the Background lane that reads a failed
+	// Nightly report and shows one card per distinct failure. Reads only; nothing is pushed, merged or sent to Azure DevOps. The window gives the Jobs place
+	// what it cannot see itself: the Nightly reports, and how to open a test file and a commit.
+	struct JobsTriageHooks
+	{
+		std::function<std::filesystem::path()> storeRoot;                       // the Nightly reports
+		std::function<std::optional<NightlyReport>(int seq)> report;            // a kept report from memory (0: the newest)
+		std::function<std::string()> reason;                                    // "" or why Triage failures cannot start now
+		std::function<void(const std::string& path, int line)> openTest;        // the assert file in Code at its line
+		std::function<std::string(const std::string& sha)> openCommit;          // the commit in the Git history; "" or why not
+	};
+	void JobsSetTriageHooks(JobsTriageHooks hooks);
+	JobsStartResult JobsStartTriage(const std::string& repositoryName, int reportSeq);   // 0: the newest report
 	void JobsSetSlow(bool slow);   // do "agent.stub_speed": each scripted step takes about 1.5 s (slow) or 0.1 s
 	// The job to show in front of the list: the job view of a job just started.
 	void JobsOpen(const std::string& id);

@@ -43,9 +43,20 @@ namespace redsquirrel
 		// The buttons and ui actions. Each returns empty when done, else the short message.
 		std::string RunNow();
 		std::string Cancel();
-		void OpenReport() { if (lastReport) { shown = *lastReport; reportOpen = true; } }
+		void OpenReport() { if (lastReport) { shown = *lastReport; reportOpen = true; triageNotice.clear(); } }
 		void Dismiss() { if (lastReport) dismissedSeq = lastReport->seq; }
 		bool Running() const { return running; }
+
+		// Failure triage (docs/plans/triage.md): the "Triage failures" button of the report page calls this with the report's seq; it starts the job and
+		// returns "" or why it did not start. The reports the job reads are the ones under StoreRoot().
+		void SetTriageHandler(std::function<std::string(int)> handler) { triageHandler = std::move(handler); }
+		std::filesystem::path StoreRoot() const { return Store().Root(); }
+		// The kept report with this seq (0: the newest), from memory; nothing when there is none. "" or why Triage failures cannot start now.
+		std::optional<NightlyReport> ReportBySeq(int seq) const;
+		std::string TriageReason() const;
+		// do "agent.stub_nightly_fail": the demo store holds five seeded reports, the newest failed (RedSquirrelTriageDemo.h); their commits are
+		// origin/master and story/2201-retrigger-review of the open repository when it has them. Returns "" or why not.
+		std::string StubFailedNight(const std::string& repoRoot);
 
 		// The folder of the open repository: what the real check tests unless the setting nightly_repo names another.
 		void SetRepositoryRoot(std::function<std::string()> provider) { repositoryRoot = std::move(provider); }
@@ -115,6 +126,8 @@ namespace redsquirrel
 		char timeText[8] = "02:30";
 		bool timeEdited = false;
 		std::function<std::string()> repositoryRoot;
+		std::function<std::string(int)> triageHandler;
+		std::string triageNotice;
 		std::shared_ptr<FlowShared> flowShared = std::make_shared<FlowShared>();
 		static constexpr int kTextSlots = 6;
 		char settingTexts[kTextSlots][512] = {};   // the text settings being edited: build command, bench config, bench suites, llama folder, git bash, gtest filter

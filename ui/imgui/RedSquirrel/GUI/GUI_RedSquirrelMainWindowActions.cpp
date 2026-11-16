@@ -960,6 +960,64 @@ namespace redsquirrel
 				testsPlace.SetTab(4);
 				return done("The review evaluation started (" + source + ")");
 			} });
+		// Phase 3 step 6a: failure triage (tests/ui/triage.rsui). Plan: docs/plans/triage.md. A Review-kind job that reads a failed Nightly report; nothing is written.
+		{
+			JobsTriageHooks hooks;
+			hooks.storeRoot = [this] { return nightly.StoreRoot(); };
+			hooks.report = [this](int seq) { return nightly.ReportBySeq(seq); };
+			hooks.reason = [this] { return nightly.TriageReason(); };
+			hooks.openTest = [this](const std::string& path, int line)
+			{
+				ShowPlace(0);
+				atlas.ShowSection(GUI_RedSquirrelAtlas::SectionAtlas);
+				atlas.OpenFile(path, (std::max)(1, line));
+			};
+			hooks.openCommit = [this](const std::string& sha)
+			{
+				ShowPlace(7);
+				gitPlace.SetPage(3);
+				return gitPlace.ShowCommit(sha);
+			};
+			JobsSetTriageHooks(std::move(hooks));
+			nightly.SetTriageHandler([this](int seq)
+				{
+					const RepositoryRow* repository = navigator.CurrentRepository();
+					const JobsStartResult started = JobsStartTriage(repository != nullptr ? repository->name : std::string(), seq);
+					if (!started.problem.empty())
+						return started.problem;
+					if (!started.refusal.empty())
+						return started.refusal;
+					ShowPlace(8);
+					return std::string();
+				});
+		}
+		hub.Register({ "agent.stub_nightly_fail", "Seed a failed Nightly night", "Test hook for the failure triage walk: the demo Nightly store holds five seeded reports, oldest first; the newest "
+			"failed with 4 failed tests (2 of one signature in two suites, 1 other, 1 known flaky). Their commits are origin/master and story/2201-retrigger-review of the open repository (the focus fixture).",
+			{}, UiActionClass::Change, {},
+			[this, done, no](const Json&)
+			{
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				const std::string problem = nightly.StubFailedNight(repository != nullptr ? repository->rootPath : std::string());
+				return (problem.empty() ? done("Five Nightly reports are seeded; the newest failed") : no(problem));
+			} });
+		hub.Register({ "triage.start", "Triage failures", "Start the failure triage job on a Nightly report (the newest failed one by default), the same as the Triage failures button. It reads only: "
+			"groups the failures, checks known flaky tests, ranks the suspect commits and drafts bug reports. Opens the job in the Jobs place.",
+			{ argument("report", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const std::string text = Text(arguments, "report");
+				int seq = 0;
+				if (!text.empty() && text != "latest" && (std::from_chars(text.data(), text.data() + text.size(), seq).ec != std::errc() || seq < 1))
+					return no("report is latest or a report number");
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				const JobsStartResult started = JobsStartTriage(repository != nullptr ? repository->name : std::string(), seq);
+				if (!started.problem.empty())
+					return no(started.problem);
+				if (!started.refusal.empty())
+					return no(started.refusal);
+				ShowPlace(8);
+				return done("A failure triage job started; it is in the Jobs place");
+			} });
 		hub.Register({ "agent.stub_speed", "Scripted agent speed", "How long each scripted step of the next agent jobs takes: slow (about 1.5 s, so Running can be seen) or fast (about 0.1 s).",
 			{ argument("mode", "choice", true, { "slow", "fast" }) }, UiActionClass::Change, {},
 			[done](const Json& arguments)
