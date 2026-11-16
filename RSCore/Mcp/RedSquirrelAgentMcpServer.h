@@ -90,6 +90,8 @@ namespace redsquirrel
 
 	// ---- the Settings card ------------------------------------------------------------------------------------------------------
 
+	// The `rs` program that sits next to the running program (the app and rs are built into one folder); the plain name `rs` when it cannot be told.
+	std::filesystem::path AgentMcpProgramPath();
 	// The exact command line for an MCP client: the program, --repo, --data and mcp-agent, each quoted when it has a space.
 	std::string AgentMcpCommandLine(const std::filesystem::path& program, const std::filesystem::path& repoRoot, const std::filesystem::path& dataFolder);
 	// The same as a config block (mcpServers) to paste into a client's configuration.

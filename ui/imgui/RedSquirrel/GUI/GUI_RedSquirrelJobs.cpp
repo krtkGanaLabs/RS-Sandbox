@@ -264,6 +264,50 @@ namespace redsquirrel
 			}
 		}
 
+		// Jobs that an outside agent runs through the MCP server (rs mcp-agent) live in another process: their job files are read again every few seconds,
+		// so a job it starts shows up here, with the executor mcp, and a Waiting for you card or a result appears while the app runs. Jobs of this process
+		// are never touched (they have a run).
+		void SyncMcpJobs()
+		{
+			static std::atomic<bool> working{ false };
+			static std::chrono::steady_clock::time_point lastRead{};
+			const auto now = std::chrono::steady_clock::now();
+			if (now - lastRead < std::chrono::seconds(3) || working.exchange(true))
+				return;
+			lastRead = now;
+			TaskHub::Instance().Submit("Read the MCP jobs", TaskKind::Model, [](TaskContext&)
+				{
+					const std::filesystem::path data = DataFolder();
+					std::vector<std::shared_ptr<Entry>> read;
+					for (AgentJobMeta& meta : AgentJobLoadAll(data))
+					{
+						if (meta.executor != "mcp")
+							continue;
+						auto entry = std::make_shared<Entry>();
+						entry->id = meta.id;
+						entry->storedJournal = AgentJobLoadJournal(data, meta.id);
+						entry->storedFindings = AgentJobLoadFindings(data, meta.id);
+						std::error_code error;
+						entry->journalFile = std::filesystem::exists(AgentJobFolder(data, meta.id) / "journal.json", error);
+						entry->stored = std::move(meta);
+						read.push_back(std::move(entry));
+					}
+					Store& inner = Shared();
+					{
+						std::lock_guard<std::mutex> guard(inner.lock);
+						for (std::shared_ptr<Entry>& fresh : read)
+						{
+							const auto known = std::find_if(inner.entries.begin(), inner.entries.end(), [&fresh](const std::shared_ptr<Entry>& entry) { return (entry->id == fresh->id); });
+							if (known == inner.entries.end())
+								inner.entries.push_back(std::move(fresh));
+							else if (!(*known)->run)
+								*known = std::move(fresh);   // a new object: the frame that still draws the old one keeps its copy
+						}
+					}
+					working = false;
+				}, BackgroundLane());
+		}
+
 		void Advance(const std::shared_ptr<AgentJobRun>& run, const std::string& title)
 		{
 			TaskHub::Instance().Submit("Agent job " + title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
@@ -595,6 +639,11 @@ namespace redsquirrel
 			ImGui::PushID(entry.id.c_str());
 			ImGui::AlignTextToFramePadding();
 			StateChip(theme, meta.KindLabel().c_str(), meta.IsTask() ? ChipState::Info : ChipState::Neutral);
+			if (meta.executor == "mcp")
+			{
+				ImGui::SameLine();
+				StateChip(theme, "mcp", ChipState::Neutral);   // an outside agent runs this job through the MCP server
+			}
 			ImGui::SameLine();
 			ImGui::TextUnformatted(meta.title.c_str());
 			ImGui::SameLine();
@@ -1718,6 +1767,11 @@ namespace redsquirrel
 			}
 			ImGui::SameLine();
 			StateChip(theme, meta.KindLabel().c_str(), meta.IsTask() ? ChipState::Info : ChipState::Neutral);
+			if (meta.executor == "mcp")
+			{
+				ImGui::SameLine();
+				StateChip(theme, "mcp", ChipState::Neutral);
+			}
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(meta.title.c_str());
@@ -2647,6 +2701,7 @@ namespace redsquirrel
 	void JobsDraw(const RedSquirrelTheme& theme)
 	{
 		EnsureLoaded();
+		SyncMcpJobs();
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(viewport->WorkPos, ImGuiCond_Always);
 		ImGui::SetNextWindowSize(viewport->WorkSize, ImGuiCond_Always);
@@ -2748,6 +2803,10 @@ namespace redsquirrel
 		json["tools_listed"] = static_cast<int>(AgentToolSpecs().size());
 		for (const AgentToolSpec& spec : AgentToolSpecs())
 			json["tool_class_" + Underscored(spec.name)] = AgentToolClassName(spec.cls);
+		int mcpJobs = 0;
+		for (const std::shared_ptr<Entry>& entry : entries)
+			mcpJobs += (MetaOf(*entry).executor == "mcp" ? 1 : 0);
+		json["jobs_mcp"] = mcpJobs;   // jobs an outside agent started through the MCP server (Settings > Agents)
 		json["tools_has_push"] = hasPush ? "yes" : "no";
 		json["tools_network"] = "no";   // no tool of the registry reaches a network
 		json["tools_pushed"] = "no";    // push is refused before any tool body runs
@@ -2771,6 +2830,7 @@ namespace redsquirrel
 		json["job_id"] = meta.id;
 		json["job_name"] = meta.title;
 		json["job_kind"] = meta.KindLabel();
+		json["job_executor"] = meta.executor;
 		json["job_status"] = meta.status;
 		json["job_end_reason"] = meta.endReason;
 		json["job_stop_reason"] = meta.StopReason();

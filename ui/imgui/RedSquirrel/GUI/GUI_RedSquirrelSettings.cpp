@@ -23,6 +23,7 @@
 #include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelActivityLog.h"
 #include "RedSquirrelAppSettings.h"
+#include "RedSquirrelAgentMcpServer.h"
 #include "RedSquirrelLibrary.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSchemas.h"
@@ -232,8 +233,8 @@ namespace redsquirrel
 			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs. Mode comes
 			// first; offline, the model pages are not listed at all.
 			static const char* const kSections[] = { "Models", "Connections and keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git",
-				"Performance", "Your data" };
-			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, 3, 4, 5, kDataSection };
+				"Performance", "Your data", "Agents" };
+			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, 3, 4, 5, kAgentsSection, kDataSection };
 			// Connections hold Azure DevOps and the libraries too, so they stay listed offline; only the model pages go.
 			const auto listed = [](int index) { return ((index != 0 && index != 2) || RedSquirrelCapabilities::ModelSettings()); };
 			if (!listed(section))
@@ -251,7 +252,7 @@ namespace redsquirrel
 					const std::string rowId = std::string(kSections[index]) + "##section";
 					if (NavRow(theme, rowId.c_str(), nullptr, kSections[index], nullptr, section == index))
 					{
-						static const char* const kPageNames[] = { "models", "connections", "local_model", "changes", "appearance", "usage", "mode", "performance", "data" };
+						static const char* const kPageNames[] = { "models", "connections", "local_model", "changes", "appearance", "usage", "mode", "performance", "data", "agents" };
 						ChooseVia(uiCall, "settings.open", { { "page", kPageNames[index] } }, [&] { section = index; });
 					}
 					ImGui::PopID();
@@ -263,10 +264,10 @@ namespace redsquirrel
 			{
 				{
 					static const char* const kIcons[] = { ICON_FA_MICROCHIP, ICON_FA_KEY, ICON_FA_BOX_OPEN, ICON_FA_LIST_CHECK, ICON_FA_PALETTE, ICON_FA_CHART_LINE,
-						ICON_FA_CODE_BRANCH, ICON_FA_GAUGE_HIGH, ICON_FA_DATABASE };
+						ICON_FA_CODE_BRANCH, ICON_FA_GAUGE_HIGH, ICON_FA_DATABASE, ICON_FA_ROBOT };
 					static const char* const kLines[] = { "Which models answer, and whether each is reachable from here.", "Azure DevOps, libraries and the keys they use.",
 						"A model that runs on this PC.", "What an approved change may do, and the log of it.", "Theme and colours.", "What the models were used for, and what it cost.",
-						"Whether RedSquirrel may use models, and how it reads git.", "How much of this PC background work may use.", "What RedSquirrel keeps on this PC, and packs to share." };
+						"Whether RedSquirrel may use models, and how it reads git.", "How much of this PC background work may use.", "What RedSquirrel keeps on this PC, and packs to share.", "Let an outside agent work through RedSquirrel: the packet, the job's tools and the result." };
 					PageHeader(theme, kIcons[section], kSections[section], kLines[section]);
 				}
 				ImGui::PushTextWrapPos(0.0f);   // explanations wrap at the page edge
@@ -280,6 +281,7 @@ namespace redsquirrel
 				case 5: DrawUsage(theme); break;
 				case kModeSection: DrawMode(theme); break;
 				case kDataSection: DrawData(theme); break;
+				case kAgentsSection: DrawAgents(theme); break;
 				default: DrawAppearance(theme); break;
 				}
 				ImGui::PopTextWrapPos();
@@ -668,6 +670,43 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			ImGui::Spacing();
 			ImGui::PopID();
 		}
+	}
+
+	std::string GUI_RedSquirrelSettings::McpCommandLine() const
+	{
+		const std::string folder = (repositoryFolder ? repositoryFolder() : std::string());
+		return AgentMcpCommandLine(AgentMcpProgramPath(), folder.empty() ? std::filesystem::path("<your repository folder>") : FromUtf8(folder), DefaultDataFolder());
+	}
+
+	// Agents: the MCP server for an outside agent (rs mcp-agent over stdio). Off until the switch is on; the command line shows either way.
+	void GUI_RedSquirrelSettings::DrawAgents(const RedSquirrelTheme& theme)
+	{
+		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+		BeginSectionCard(theme, "##mcpServer", "MCP server", {}, icons::Connection);
+		TextColoredWrapped(secondary, "An outside agent (Claude Code, Copilot, any MCP client) can ask RedSquirrel for the Copy to agent packet, start a review or task job, use "
+			"the job's tools and hand in a result. It goes through the same packet, the same sandbox and the same journal as the jobs you start here, and its jobs show in Jobs "
+			"with the executor mcp. Read tools run freely, change tools only inside the job's own worktree, and a tool that would speak for you (Azure DevOps) only leaves a "
+			"Confirm card for you. It never pushes, runs no shell and opens no network port: the client starts the program below and talks to it over stdin and stdout.");
+		ImGui::Spacing();
+		SettingSwitchRow(theme, "##mcpEnabled", "Let outside agents use RedSquirrel (MCP)",
+			"Off: the program answers initialize and then refuses every tool, saying why.", "mcp_enabled", "on", "off");
+		const bool enabled = (SettingOrDefault("mcp_enabled") == "on");
+		ImGui::TextUnformatted(enabled ? "On: the command below serves the agent pipeline." : "Off: nothing is served until you switch it on.");
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Command line for the MCP client");
+		const std::string commandLine = McpCommandLine();
+		TextColoredWrapped(ToVec4(theme.Get(enabled ? Token::Text : Token::TextMuted)), "%s", commandLine.c_str());
+		if (ChipButton(theme, ICON_FA_COPY "  Copy command line"))
+			ImGui::SetClipboardText(commandLine.c_str());
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_COPY "  Copy config block"))
+		{
+			const std::string folder = (repositoryFolder ? repositoryFolder() : std::string());
+			ImGui::SetClipboardText(AgentMcpConfigBlock(AgentMcpProgramPath(), folder.empty() ? std::filesystem::path("<your repository folder>") : FromUtf8(folder), DefaultDataFolder()).c_str());
+		}
+		ImGui::Spacing();
+		TextDisabledWrapped("The config block is the mcpServers entry that goes into the client's MCP configuration (for Claude Code: .mcp.json).");
+		EndSectionCard();
 	}
 
 	void GUI_RedSquirrelSettings::DrawData(const RedSquirrelTheme& theme)

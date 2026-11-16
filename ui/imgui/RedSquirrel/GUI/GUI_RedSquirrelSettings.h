@@ -70,12 +70,13 @@ namespace redsquirrel
 		static constexpr int kModeSection = 6;
 		static constexpr int kPerformanceSection = 7;
 		static constexpr int kDataSection = 8;
+		static constexpr int kAgentsSection = 9;
 		void Open() { isOpen = true; }
 		bool IsOpen() const { return isOpen; }
 		void Close() { isOpen = false; }
 		// The dock node it opens in: the reader's place, so Settings is a page like the Atlas, not a window on top.
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
-		void OpenAt(int page) { section = (page >= 0 && page < 9) ? page : kModeSection; isOpen = true; }   // 9 pages; never index past the names
+		void OpenAt(int page) { section = (page >= 0 && page < 10) ? page : kModeSection; isOpen = true; }   // 10 pages; never index past the names
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Section() const { return section; }
 		std::string ExportSettings(const std::filesystem::path& file);   // the notice (also shown on the page)
@@ -91,6 +92,8 @@ namespace redsquirrel
 	private:
 		UiCall uiCall;   // the section list runs settings.open through it
 		void DrawMode(const RedSquirrelTheme& theme);
+		void DrawAgents(const RedSquirrelTheme& theme);
+		std::function<std::string()> repositoryFolder;
 		void DrawModels(const RedSquirrelTheme& theme);
 		void SaveModels();
 		// Connections and keys: Azure DevOps, GitHub, OneDrive, the model endpoints, and the licence line.
@@ -147,6 +150,10 @@ namespace redsquirrel
 		// The Local model page reads its fields again from the saved settings (the walk's model.fake_server writes them).
 		void ReloadLocalModel() { localModel.loaded = false; }
 		// How AnswerEval answers a question while the model is off: the rule-based path.
+		// The folder of the open repository, for the command line of the MCP card (empty: none open).
+		void SetRepositoryFolder(std::function<std::string()> folder) { repositoryFolder = std::move(folder); }
+		// What the Agents page shows, for the ui state: whether the MCP server is on and the exact command line.
+		std::string McpCommandLine() const;
 		void SetRulesAnswer(std::function<std::string(const std::string&)> answer) { rulesAnswer = std::move(answer); }
 	private:
 		struct LocalModelEdit

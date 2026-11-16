@@ -40,8 +40,8 @@ namespace redsquirrel
 		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings" };
 		const std::vector<std::string> kSectionChoices = { "atlas", "walkthrough", "code", "survey", "wiki" };
 		// Settings pages by name; the number is the page the Settings window keeps.
-		constexpr std::array<std::pair<const char*, int>, 9> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
-			{ "appearance", 4 }, { "usage", 5 }, { "mode", 6 }, { "performance", 7 }, { "data", 8 } } };
+		constexpr std::array<std::pair<const char*, int>, 10> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
+			{ "appearance", 4 }, { "usage", 5 }, { "mode", 6 }, { "performance", 7 }, { "data", 8 }, { "agents", 9 } } };
 
 		std::string Text(const Json& arguments, const char* name)
 		{
@@ -236,6 +236,11 @@ namespace redsquirrel
 			for (const auto& [name, number] : kSettingsPages)
 				if (number == settings.Section())
 					state["settings"] = { { "page", name } };
+		if (place == "settings" && settings.Section() == GUI_RedSquirrelSettings::kAgentsSection)
+		{
+			state["settings"]["mcp_enabled"] = (RedSquirrelCapabilities::Setting("mcp_enabled") == "on" ? "on" : "off");
+			state["settings"]["mcp_command"] = settings.McpCommandLine();
+		}
 		// Readiness for a script's `wait ready [index]`: the window has drawn and the startup list has arrived; a repository is open;
 		// no index run is active on it and it has an index.
 		state["app_ready"] = (windowsDrawn && navigator.RepositoriesLoaded()) ? "yes" : "no";

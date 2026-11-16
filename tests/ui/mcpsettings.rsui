@@ -1,0 +1,26 @@
+# Settings > Agents > MCP server (Phase 3 step 6, docs/plans/mcp.md). NOT frozen. The server is off by default; the page shows the exact
+# command line an MCP client needs; the switch turns it on and off. It starts and ends with the setting off.
+#   RedSquirrelApp.exe --script tests\ui\mcpsettings.rsui --shots out\ui-shots-mcpsettings
+# maker: focus
+timeout 30
+wait 2
+
+do "settings.open" page=agents
+expect state place=settings
+expect state settings.page=agents
+expect text "MCP server"
+expect text "Command line for the MCP client"
+expect text "Off: nothing is served until you switch it on."
+expect state settings.mcp_enabled=off
+expect item "Copy command line"
+expect item "Copy config block"
+screenshot "01-mcp-off"
+
+click "##switch"
+expect text "On: the command below serves the agent pipeline."
+expect state settings.mcp_enabled=on
+screenshot "02-mcp-on"
+
+click "##switch"
+expect state settings.mcp_enabled=off
+screenshot "03-mcp-off-again"

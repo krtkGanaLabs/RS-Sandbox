@@ -1,6 +1,6 @@
 # The agent MCP server (Phase 3, step 6)
 
-Status: planned in this file, built in the next two commits. Builds on `agentpacket.md` (packet v1, content id, result intake), `agenttools.md` (registry, classes, sandbox, journal), `agentjobs.md` (job files) and `agentbranch.md` (worktree, commits).
+Status: built (server `RSCore/Mcp/RedSquirrelAgentMcpServer.*`, `rs mcp-agent`, Settings > Agents card, Jobs show the executor `mcp`, jobs of the MCP process are read again every 3 s). Builds on `agentpacket.md` (packet v1, content id, result intake), `agenttools.md` (registry, classes, sandbox, journal), `agentjobs.md` (job files) and `agentbranch.md` (worktree, commits).
 
 ## The idea
 RedSquirrel already hands a packet to a person (Copy to agent), to the local engine and to a stub. This step lets an outside agent (Claude Code, Copilot, any MCP host) work through the same path: it asks for the packet, starts a job, uses the job's tools by class inside the job's worktree, and hands the result back through the same intake. Nothing new is decided on the way: the packet, the sandbox, the journal, the job files and the agent branch are the ones local jobs use.
@@ -47,7 +47,7 @@ The packet test suite checks that Copy to agent (clipboard text), the local exec
 * Malformed input: invalid JSON is `-32700`, not a request `-32600`, unknown method `-32601`, bad parameters `-32602`; the server goes on with the next line.
 
 ## Tests (gtest, in-process through a stream pair)
-`RSCore/Tests/RedSquirrelAgentMcpTests.cpp`: initialize and version, tools/list by class, disabled refusal, packet_get, job_start (task and review, tampered packet, auto mode, second task job), a read tool, a change tool inside and outside the worktree, a change tool in a review job, an approve tool (card, nothing sent), result_submit (findings, commit, review commit refused), job_status, the journal, malformed JSON-RPC, the pipe, cancel, close mid-call, resources, and the three-door packet check. The Settings card gets an optional non-frozen `tests/ui/mcpsettings.rsui`.
+`RSCore/Tests/RedSquirrelAgentMcpTests.cpp`: initialize and version, tools/list by class, disabled refusal, packet_get, job_start (task and review, tampered packet, auto mode, second task job), a read tool, a change tool inside and outside the worktree, a change tool in a review job, an approve tool (card, nothing sent), result_submit (findings, commit, review commit refused), job_status, the journal, malformed JSON-RPC, the pipe, cancel, close mid-call, resources, and the three-door packet check. The Settings card has the non-frozen `tests/ui/mcpsettings.rsui` (state keys `settings.mcp_enabled`, `settings.mcp_command`; Jobs state keys `jobs_mcp`, `job_executor`).
 
 ## Not built
-A network transport (HTTP/SSE) and OAuth; sampling; prompts; progress notifications; budgets on the steps of an MCP job (the client drives the steps; the job's limits are shown but not enforced); answering a pending confirm card from the app for tools whose body is empty (ADO writers do not exist yet).
+A network transport (HTTP/SSE) and OAuth; sampling; prompts; progress notifications; budgets on the steps of an MCP job (the client drives the steps; the job's limits are shown but not enforced); answering a pending confirm card from the app (the Jobs place shows the status Waiting for you and the executor chip; the card file `pending_approval.json` is there for the Confirm card to read; ADO writers do not exist yet).

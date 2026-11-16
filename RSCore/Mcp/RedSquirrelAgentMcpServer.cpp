@@ -11,6 +11,16 @@
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace redsquirrel
 {
 	namespace
@@ -784,6 +794,19 @@ namespace redsquirrel
 	}
 
 	// ---- the Settings card -----------------------------------------------------------------------------------------------------
+
+	std::filesystem::path AgentMcpProgramPath()
+	{
+#ifdef _WIN32
+		std::vector<wchar_t> path(32768, L'\0');
+		const unsigned long length = GetModuleFileNameW(nullptr, path.data(), static_cast<unsigned long>(path.size()));
+		return (length > 0 ? std::filesystem::path(path.data()).parent_path() / "rs.exe" : std::filesystem::path("rs.exe"));
+#else
+		std::error_code error;
+		const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", error);
+		return (error ? std::filesystem::path("rs") : self.parent_path() / "rs");
+#endif
+	}
 
 	std::string AgentMcpCommandLine(const std::filesystem::path& program, const std::filesystem::path& repoRoot, const std::filesystem::path& dataFolder)
 	{
