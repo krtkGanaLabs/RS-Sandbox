@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <sstream>
 
 #include <nlohmann/json.hpp>
@@ -37,7 +38,8 @@ namespace redsquirrel
 			std::string coveredBy;   // empty: visible; else the name of the window that covers its middle
 			bool clipped = false;    // only seen in a probe frame: it lies outside its window's visible part (scrolled away); rect is its full rect
 			ImGuiID innerWindowId = 0;   // the window it was drawn in (a child window, not the root)
-			int windowRank = 0;      // how many windows its root window is in front of (set at the end of the frame): higher is in front
+			int windowRank = 0;      // 0 ordinary window, 1 popup/modal/menu, 2 tooltip (set at the end of the frame)
+			int windowFirst = 0;     // the draw order of the first item of its root window (set at the end of the frame): higher is drawn later
 		};
 
 		// Text logged between two items, with the window (root and innermost) it belongs to and the screen rows it spans.
@@ -116,14 +118,17 @@ namespace redsquirrel
 		}
 
 		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
-		// enabled before disabled; among equals the one in the front-most window (tooltip, popup, then the ordinary windows by z order),
-		// in that window the first in reading order on screen (top-most, then left-most), else the front-most drawn.
+		// enabled before disabled; among equals the one in a tooltip, else a popup/menu, else (ordinary windows) in the window drawn last
+		// this frame (not the z order: the old behaviour), in that window the first in reading order on screen (top-most, then left-most),
+		// else the one drawn last.
 		// An item under another window is never the answer: with `coveredItem` it reports the best covered one instead.
 		// `candidate` is preferred over `current`: in a window further front; in the same window higher, or on the same row further left.
 		bool ReadsBefore(const SeenItem& candidate, const SeenItem& current)
 		{
 			if (candidate.windowRank != current.windowRank)
 				return (candidate.windowRank > current.windowRank);
+			if (candidate.windowFirst != current.windowFirst)
+				return (candidate.windowFirst > current.windowFirst);
 			if (candidate.rect.Min.y != current.rect.Min.y)
 				return (candidate.rect.Min.y < current.rect.Min.y);
 			if (candidate.rect.Min.x != current.rect.Min.x)
@@ -436,17 +441,6 @@ namespace redsquirrel
 			const int lowerRank = OverlayRank(stack[lower]);
 			return (upperRank != lowerRank ? upperRank > lowerRank : upper > lower);
 		}
-
-		// Per window of the stack: how many windows it is in front of (the same ranking that decides what covers what).
-		std::vector<int> WindowRanks(const std::vector<RedSquirrelUiScript::CoverWindow>& stack)
-		{
-			std::vector<int> ranks(stack.size(), 0);
-			for (std::size_t window = 0; window < stack.size(); ++window)
-				for (std::size_t other = 0; other < stack.size(); ++other)
-					if (other != window && IsAbove(stack, window, other))
-						++ranks[window];
-			return (ranks);
-		}
 	}
 
 	int RedSquirrelUiScript::CoveringWindow(const std::vector<CoverWindow>& backToFront, unsigned itemWindow, float x, float y)
@@ -616,11 +610,14 @@ namespace redsquirrel
 				}
 				rankStack.push_back(fresh);
 			}
-			const std::vector<int> ranks = WindowRanks(rankStack);
+			std::map<ImGuiID, int> firstDrawn;
+			for (const SeenItem& item : capture.items)
+				firstDrawn.emplace(item.windowId, item.order);
 			for (SeenItem& item : capture.items)
 			{
 				const auto own = std::find_if(rankStack.begin(), rankStack.end(), [&](const RedSquirrelUiScript::CoverWindow& cover) { return (cover.id == item.windowId); });
-				item.windowRank = own != rankStack.end() ? ranks[static_cast<std::size_t>(own - rankStack.begin())] : -1;
+				item.windowRank = own != rankStack.end() ? OverlayRank(*own) : 0;
+				item.windowFirst = firstDrawn[item.windowId];
 				const int covering = RedSquirrelUiScript::CoveringWindow(stack, item.windowId, (item.rect.Min.x + item.rect.Max.x) * 0.5f, (item.rect.Min.y + item.rect.Max.y) * 0.5f);
 				item.coveredBy = covering >= 0 ? stackNames[static_cast<std::size_t>(covering)] : std::string();
 				if (covering >= 0 && item.coveredBy.empty())

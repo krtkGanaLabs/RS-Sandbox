@@ -35,7 +35,7 @@ namespace
 	};
 
 	// What else is drawn after the page window, for the front-window tests.
-	enum class Extra { None, Popup, SecondWindow, Ghost, Places };
+	enum class Extra { None, Popup, SecondWindow, RailFirst, Ghost, Places };
 	int frameNumber = 0;   // frames played in this run (Ghost / Places switch after a few)
 	constexpr int switchFrame = 20;
 	Extra extra = Extra::None;
@@ -85,6 +85,18 @@ namespace
 			ImGui::SetNextWindowPos(ImVec2(0, 0));
 			ImGui::SetNextWindowSize(ImVec2(1600, 1000));
 			ImGui::Begin("Ghost", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings);
+			ImGui::End();
+		}
+		if (extra == Extra::RailFirst)
+		{
+			// A rail drawn before the page, put in front of it in the z order (focused), with its own "Home" at the top left.
+			ImGui::SetNextWindowPos(ImVec2(0, 0));
+			ImGui::SetNextWindowSize(ImVec2(200, 300));
+			if (frameNumber < 1)
+				ImGui::SetNextWindowFocus();
+			ImGui::Begin("Rail", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings);
+			if (ImGui::Button("Home"))
+				saveHit = 2;
 			ImGui::End();
 		}
 		ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -213,6 +225,12 @@ namespace
 					saveHit = 2;
 				ImGui::EndPopup();
 			}
+		}
+		else if (extra == Extra::RailFirst)
+		{
+			ImGui::SetCursorPos(ImVec2(400, 30));   // the sub-tab "Home" of the page, right of the rail, lower than the rail's button
+			if (ImGui::Button("Home"))
+				saveHit = 1;
 		}
 		else if (extra == Extra::SecondWindow)
 		{
@@ -450,16 +468,28 @@ TEST(UiScriptSeek, SameLabelOnThePageAndInAPopupPicksThePopupEvenRightAfterItOpe
 	EXPECT_EQ(saveHit, 2) << Describe(result);
 }
 
-TEST(UiScriptSeek, SameLabelInTwoOrdinaryWindowsPicksTheFrontOne)
+TEST(UiScriptSeek, SameLabelInTwoOrdinaryWindowsPicksTheOneDrawnLast)
 {
 	Page page{ { { Block::Lines, 3 } } };
 	bool clicked = false;
 	saveHit = 0;
-	extra = Extra::SecondWindow;   // "Other panel" is begun after the page: in front, though lower on the screen
+	extra = Extra::SecondWindow;   // "Other panel" is begun after the page: drawn last, though lower on the screen
 	const Result result = Play(page, "timeout 20\nclick \"Save\"\n", &clicked);
 	extra = Extra::None;
 	ExpectAllPassed(result, 1);
 	EXPECT_EQ(saveHit, 2) << Describe(result);
+}
+
+TEST(UiScriptSeek, SameLabelInARailDrawnFirstAndAPageDrawnAfterPicksThePageEvenIfTheRailIsInFront)
+{
+	Page page{ { { Block::Lines, 3 } } };
+	bool clicked = false;
+	saveHit = 0;
+	extra = Extra::RailFirst;
+	const Result result = Play(page, "timeout 20\nclick \"Home\"\n", &clicked);
+	extra = Extra::None;
+	ExpectAllPassed(result, 1);
+	EXPECT_EQ(saveHit, 1) << Describe(result);
 }
 
 TEST(UiScriptSeek, AWindowDrawnEarlierButNotThisFrameNeverCovers)
