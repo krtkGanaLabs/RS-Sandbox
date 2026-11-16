@@ -188,6 +188,7 @@ namespace redsquirrel
 		float targetX = 0.0f;
 		float targetY = 0.0f;
 		unsigned targetId = 0;       // the item a click aims at
+		std::string aimNote;         // which item the last click aimed at (label, window, rect), for the step's report line
 		bool clickLost = false;      // the item was disabled when the button went down: the click starts again
 		bool holdingHover = false;   // after a hover the mouse stays there until the next click or hover, so a tooltip stays open
 		bool finished = false;

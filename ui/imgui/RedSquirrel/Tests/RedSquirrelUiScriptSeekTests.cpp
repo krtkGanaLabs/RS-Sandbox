@@ -18,7 +18,7 @@ using namespace redsquirrel;
 // Needs ImGui built with IMGUI_ENABLE_TEST_ENGINE (the runner's item hooks), so this is its own test program.
 namespace
 {
-	enum class Block { Lines, Card, ButtonCard, Rows, AgentCards, NarrowCell };
+	enum class Block { Lines, Card, ButtonCard, Rows, AgentCards, NarrowCell, Hides };
 
 	struct Page
 	{
@@ -34,6 +34,7 @@ namespace
 		float scrollEnd = 0.0f;
 	};
 
+	int hideHit = -1;     // which same-label "Hide" button was pressed last (numbered over the whole page, top to bottom)
 	int pageNumber = 0;   // each run draws its own window, so no scroll position is left over from an earlier test
 
 	// The runner's hooks are put in once per process (Install), so all runs share one context.
@@ -68,6 +69,7 @@ namespace
 			ImGui::BeginChild("##view", ImVec2(0, 0), ImGuiChildFlags_None);
 		ImGui::Button("Refresh");   // an ID'd item before the text, so the text is cut into segments
 		int cards = 0;
+		int hides = 0;
 		for (const auto& [block, count] : page.blocks)
 		{
 			if (block == Block::Lines)
@@ -86,6 +88,20 @@ namespace
 						ImGui::Text("done");
 					}
 					ImGui::EndTable();
+				}
+			}
+			else if (block == Block::Hides)
+			{
+				// Finding rows of a checks page: each has the same "Hide" button.
+				for (int row = 0; row < count; ++row)
+				{
+					ImGui::Text("Finding %d", hides);
+					ImGui::SameLine();
+					ImGui::PushID(hides);
+					if (ImGui::Button("Hide"))
+						hideHit = hides;
+					ImGui::PopID();
+					++hides;
 				}
 			}
 			else if (block == Block::NarrowCell)
@@ -328,5 +344,37 @@ TEST(UiScriptSeek, TextClippedAwayInViewDoesNotHideTheRealOneAbove)
 		bool clicked = false;
 		const Result result = Play(page, "timeout 20\nexpect text \"tail 2\"\nexpect text \"Commit 1\"\n", &clicked);
 		ExpectAllPassed(result, 2);
+	}
+}
+
+TEST(UiScriptSeek, SameLabelButtonsPickTheTopMostVisibleOne)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 2 }, { Block::Hides, 6 }, { Block::Lines, 4 } } };
+		page.inView = inView;
+		bool clicked = false;
+		hideHit = -1;
+		const Result result = Play(page, "timeout 20\nclick \"Hide\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_EQ(hideHit, 0) << Describe(result);
+		EXPECT_NE(result.outcomes.back().detail.find("aimed at \"Hide\""), std::string::npos) << Describe(result);
+	}
+}
+
+TEST(UiScriptSeek, SameLabelButtonBelowTheViewDoesNotWinOverAVisibleOne)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 3 }, { Block::Hides, 2 }, { Block::Lines, 90 }, { Block::Hides, 3 } } };
+		page.inView = inView;
+		bool clicked = false;
+		hideHit = -1;
+		const Result result = Play(page, "timeout 20\nclick \"Hide\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_EQ(hideHit, 0) << Describe(result);
+		EXPECT_FLOAT_EQ(result.scrollEnd, 0.0f);
 	}
 }

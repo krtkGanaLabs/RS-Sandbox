@@ -115,8 +115,18 @@ namespace redsquirrel
 		}
 
 		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
-		// enabled before disabled, the front-most last.
+		// enabled before disabled; among equals the first in reading order on screen (top-most, then left-most), else the front-most.
 		// An item under another window is never the answer: with `coveredItem` it reports the best covered one instead.
+		// `candidate` is read before `current` on the screen: higher, or on the same row further left.
+		bool ReadsBefore(const SeenItem& candidate, const SeenItem& current)
+		{
+			if (candidate.rect.Min.y != current.rect.Min.y)
+				return (candidate.rect.Min.y < current.rect.Min.y);
+			if (candidate.rect.Min.x != current.rect.Min.x)
+				return (candidate.rect.Min.x < current.rect.Min.x);
+			return (candidate.order > current.order);
+		}
+
 		const SeenItem* FindItemIn(const std::vector<SeenItem>& items, const std::string& wanted, const std::string& window, bool enabledOnly, const SeenItem** coveredItem = nullptr)
 		{
 			const std::string query = Lower(wanted);
@@ -143,14 +153,14 @@ namespace redsquirrel
 				score = score * 2 + (item.disabled ? 0 : 1);
 				if (!item.coveredBy.empty())
 				{
-					if (bestCovered == nullptr || score > bestCoveredScore || (score == bestCoveredScore && item.order > bestCovered->order))
+					if (bestCovered == nullptr || score > bestCoveredScore || (score == bestCoveredScore && ReadsBefore(item, *bestCovered)))
 					{
 						bestCovered = &item;
 						bestCoveredScore = score;
 					}
 					continue;
 				}
-				if (best == nullptr || score > bestScore || (score == bestScore && item.order > best->order))
+				if (best == nullptr || score > bestScore || (score == bestScore && ReadsBefore(item, *best)))
 				{
 					best = &item;
 					bestScore = score;
@@ -1103,6 +1113,12 @@ namespace redsquirrel
 				targetX = (item->rect.Min.x + item->rect.Max.x) * 0.5f;
 				targetY = (item->rect.Min.y + item->rect.Max.y) * 0.5f;
 				targetId = item->id;
+				{
+					char where[160];
+					std::snprintf(where, sizeof(where), "aimed at \"%s\" in \"%s\" at (%.0f,%.0f)-(%.0f,%.0f)", item->shown.c_str(), item->window.c_str(),
+						item->rect.Min.x, item->rect.Min.y, item->rect.Max.x, item->rect.Max.y);
+					aimNote = where;
+				}
 				clickLost = false;
 				phase = 1;
 				return std::nullopt;
@@ -1142,7 +1158,7 @@ namespace redsquirrel
 				return std::nullopt;
 			}
 			if (++phase > 4)
-				Finish(true, "", now);
+				Finish(true, step.verb == "click" ? aimNote : std::string(), now);
 			return std::nullopt;
 		}
 		if (step.verb == "type")
