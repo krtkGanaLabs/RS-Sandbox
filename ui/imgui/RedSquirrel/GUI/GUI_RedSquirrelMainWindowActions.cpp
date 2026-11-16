@@ -235,11 +235,16 @@ namespace redsquirrel
 		if (place == "settings")
 			for (const auto& [name, number] : kSettingsPages)
 				if (number == settings.Section())
+				{
 					state["settings"] = { { "page", name } };
+					state["settings.page"] = name;   // flat, because `expect state` reads the dumped text: a nested object would read settings={page=agents}
+				}
 		if (place == "settings" && settings.Section() == GUI_RedSquirrelSettings::kAgentsSection)
 		{
 			state["settings"]["mcp_enabled"] = (RedSquirrelCapabilities::Setting("mcp_enabled") == "on" ? "on" : "off");
 			state["settings"]["mcp_command"] = settings.McpCommandLine();
+			state["settings.mcp_enabled"] = state["settings"]["mcp_enabled"];
+			state["settings.mcp_command"] = state["settings"]["mcp_command"];
 		}
 		// Readiness for a script's `wait ready [index]`: the window has drawn and the startup list has arrived; a repository is open;
 		// no index run is active on it and it has an index.
