@@ -692,7 +692,8 @@ namespace redsquirrel
 		Json json = { { "review_eval_state", names[static_cast<int>(state)] }, { "review_eval_cases", cases }, { "review_eval_expected", current.Expected() },
 			{ "review_eval_found", current.Found() }, { "review_eval_missed", current.Missed() }, { "review_eval_invented", current.Invented() },
 			{ "review_eval_forbidden", current.Forbidden() }, { "review_eval_seconds", std::round(current.Seconds() * 10.0) / 10.0 }, { "review_eval_tokens", current.Tokens() },
-			{ "review_eval_network", "no" } };
+			{ "review_eval_network", "no" },
+			{ "review_eval_message", message }, { "review_eval_rows", static_cast<int>(current.rows.size()) } };   // message and rows: where a Running run is
 		json["review_eval_found_ok"] = (done && current.Expected() > 0 && current.Found() * 5 >= current.Expected() * 4) ? "yes" : "no";
 		json["review_eval_invented_ok"] = (done && current.MaxInventedPerCase() <= 1 && current.InventedOnCleanCases() == 0) ? "yes" : "no";
 		json["review_eval_vs_last_found"] = change;

@@ -194,6 +194,9 @@ TEST(ReviewEval, ARunIsSavedAndTheNextOneSeesIt)
 	EXPECT_EQ(service.Comparison(), "vs last run: +1 found");
 	EXPECT_TRUE(service.Saved());
 	const Json state = service.StateJson();
+	EXPECT_EQ(state.value("review_eval_state", std::string()), "Done");   // stays Done after the run; saved is its own key
+	EXPECT_EQ(state.value("review_eval_saved", std::string()), "yes");
+	EXPECT_EQ(state.value("review_eval_rows", 0), 6);
 	EXPECT_EQ(state.value("review_eval_cases", 0), 6);
 	EXPECT_EQ(state.value("review_eval_network", std::string()), "no");
 	EXPECT_EQ(state.value("review_eval_vs_last_found", std::string()), "+1");
@@ -216,6 +219,8 @@ TEST(ReviewEval, AMissingCaseFileIsSaidNotHidden)
 	ASSERT_TRUE(service.WaitDone(10.0));
 	EXPECT_EQ(service.GetState(), ReviewEvalService::State::Problem);
 	EXPECT_FALSE(service.Message().empty());
+	EXPECT_EQ(service.StateJson().value("review_eval_state", std::string()), "Problem");
+	EXPECT_EQ(service.StateJson().value("review_eval_saved", std::string()), "no");
 }
 
 // The seeded lines in tests/eval/reviews.json are the lines of the fixture's files, not a guess.
