@@ -215,6 +215,38 @@ TEST_F(AgentJobsTest, ATaskPausesAfterEachStepAndTheLastOnlyWhenAsked)
 	EXPECT_EQ(paused.Meta().budget.stepsUsed, 2);
 }
 
+TEST_F(AgentJobsTest, TheConfirmCardFollowsTheJobStateInAToolsJobToo)
+{
+	// A tools job (Fix this) pauses after step 1: the card must say "done" with Continue, never "running", from the job's state alone.
+	AgentJobRunSetup setup = TaskSetup("task-tools-phase", 2);
+	setup.script.toolsJob = true;
+	setup.script.pauseAfterStep = true;
+	std::vector<AgentConfirmPhase> seen;
+	AgentJobRun* runPointer = nullptr;
+	const auto commit = setup.doStep;
+	setup.doStep = [&](int index, std::string& summary)
+	{
+		seen.push_back(AgentConfirmCardPhase(runPointer->Meta(), false));   // while the step works
+		return commit(index, summary);
+	};
+	AgentJobRun run(std::move(setup));
+	runPointer = &run;
+	EXPECT_EQ(AgentConfirmCardPhase(run.Meta(), false), AgentConfirmPhase::Running) << "about to start: a step is about to run";
+	run.Advance();
+	ASSERT_EQ(run.Meta().status, "Waiting for you");
+	EXPECT_EQ(AgentConfirmCardPhase(run.Meta(), false), AgentConfirmPhase::Paused) << "paused after step 1: Step 1 of 2 done, Continue, Stop here";
+	EXPECT_EQ(AgentConfirmCardPhase(run.Meta(), true), AgentConfirmPhase::None) << "the job asks something else: its own card";
+	ASSERT_TRUE(run.Continue());
+	EXPECT_EQ(AgentConfirmCardPhase(run.Meta(), false), AgentConfirmPhase::Running) << "Continue: step 2 runs";
+	run.Advance();
+	EXPECT_EQ(run.Meta().status, "Done") << "the last step ends the job without a pause";
+	EXPECT_EQ(AgentConfirmCardPhase(run.Meta(), false), AgentConfirmPhase::None);
+	ASSERT_EQ(seen.size(), 2u);
+	EXPECT_EQ(seen[0], AgentConfirmPhase::Running);
+	EXPECT_EQ(seen[1], AgentConfirmPhase::Running);
+	EXPECT_EQ(made.size(), 2u);
+}
+
 TEST_F(AgentJobsTest, AContinueDuringAStepIsKeptAndAnswersTheNextPause)
 {
 	// The click lands while step 1 still works (the card was one step behind): it must not be lost.

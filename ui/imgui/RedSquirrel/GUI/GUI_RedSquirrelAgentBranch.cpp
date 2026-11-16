@@ -693,9 +693,17 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", record.error.c_str());
 
 		// ---- the confirm card between steps ----
-		const bool held = (driver.hold && driver.hold());   // the job asks the person something else (its escalation card)
-		const bool working = (driver.working && driver.working());   // the record still says "Waiting for you" until the step's commit lands
-		if (record.status == "Waiting for you" && !held && working)
+		AgentConfirmPhase phase = AgentConfirmPhase::None;   // the job's own state when a driver tells it; the record's status otherwise
+		if (!record.Finished())
+		{
+			if (driver.phase)
+				phase = driver.phase();
+			else if (record.status == "Waiting for you")
+				phase = AgentConfirmPhase::Paused;
+			else if (record.status == "Running")
+				phase = AgentConfirmPhase::Running;
+		}
+		if (phase == AgentConfirmPhase::Running)
 		{
 			ImGui::Spacing();
 			if (record.step >= record.totalSteps)
@@ -703,7 +711,7 @@ namespace redsquirrel
 			else
 				TextDisabledWrapped(ICON_FA_SPINNER "  Running step %d of %d...", record.step + 1, record.totalSteps);
 		}
-		else if (record.status == "Waiting for you" && !held)
+		else if (phase == AgentConfirmPhase::Paused)
 		{
 			ImGui::Spacing();
 			if (ImGui::BeginChild("##agentConfirm", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
@@ -726,8 +734,6 @@ namespace redsquirrel
 			}
 			ImGui::EndChild();
 		}
-		else if (record.status == "Running" && !held)
-			TextDisabledWrapped(ICON_FA_SPINNER "  Step %d of %d is running...", record.step + 1, record.totalSteps);
 
 		// ---- the summary once everything is decided ----
 		const int accepted = record.Count(AgentReview::Accepted) + record.Count(AgentReview::Edited);

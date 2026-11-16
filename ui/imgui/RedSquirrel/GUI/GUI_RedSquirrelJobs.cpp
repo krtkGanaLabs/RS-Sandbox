@@ -982,15 +982,12 @@ namespace redsquirrel
 		AgentBranchDriver driver;
 		driver.proceed = [name] { ContinueJob(name); };
 		driver.stop = [name] { StopJob(name); };
-		driver.hold = [name]
+		driver.phase = [name]
 		{
 			const std::shared_ptr<Entry> held = Find(name);
-			return (held && held->run && held->run->Asking().active);
-		};
-		driver.working = [name]
-		{
-			const std::shared_ptr<Entry> held = Find(name);
-			return (held && held->run && held->run->Meta().status == "Running");
+			if (!held || !held->run)
+				return AgentConfirmPhase::None;
+			return AgentConfirmCardPhase(held->run->Meta(), held->run->Asking().active);
 		};
 		AgentBranchSetDriver(name, driver);
 		Register(entry);
@@ -1244,15 +1241,12 @@ namespace redsquirrel
 			AgentBranchDriver driver;
 			driver.proceed = [jobName] { ContinueJob(jobName); };
 			driver.stop = [jobName] { StopJob(jobName); };
-			driver.hold = [jobName]
+			driver.phase = [jobName]
 			{
 				const std::shared_ptr<Entry> held = Find(jobName);
-				return (held && held->run && (held->run->Asking().active || held->run->Approving().active));
-			};
-			driver.working = [jobName]
-			{
-				const std::shared_ptr<Entry> held = Find(jobName);
-				return (held && held->run && held->run->Meta().status == "Running");
+				if (!held || !held->run)
+					return AgentConfirmPhase::None;
+				return AgentConfirmCardPhase(held->run->Meta(), held->run->Asking().active || held->run->Approving().active);
 			};
 			AgentBranchSetDriver(jobName, driver);
 		}

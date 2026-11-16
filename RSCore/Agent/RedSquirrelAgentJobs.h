@@ -131,6 +131,12 @@ namespace redsquirrel
 
 	// ---- rules ----------------------------------------------------------------------------------------------------------------------
 
+	// What the Task's confirm card shows, from the job's own state and nothing else (the agent branch record lags it): a step works
+	// ("Running step k of N"), the job waits after step k ("Step k of N done" with Continue and Stop here), or no confirm card
+	// (the job is over, or it asks something else: its escalation or approval card).
+	enum class AgentConfirmPhase { None, Running, Paused };
+	AgentConfirmPhase AgentConfirmCardPhase(const AgentJobMeta& meta, bool asksSomethingElse);
+
 	// Starting a Task job while another Task job of the same repository is Running or Waiting for you is refused: the reason, or "" when it
 	// may start. Review jobs are never refused.
 	std::string AgentJobRefusal(const std::vector<AgentJobMeta>& jobs, const std::string& kind, const std::string& repo);

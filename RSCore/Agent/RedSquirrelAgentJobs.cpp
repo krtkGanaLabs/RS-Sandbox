@@ -304,6 +304,13 @@ namespace redsquirrel
 		return rewritten;
 	}
 
+	AgentConfirmPhase AgentConfirmCardPhase(const AgentJobMeta& meta, bool asksSomethingElse)
+	{
+		if (meta.Over() || asksSomethingElse)
+			return AgentConfirmPhase::None;
+		return (meta.status == "Waiting for you") ? AgentConfirmPhase::Paused : AgentConfirmPhase::Running;
+	}
+
 	std::string AgentJobRefusal(const std::vector<AgentJobMeta>& jobs, const std::string& kind, const std::string& repo)
 	{
 		if (kind != "task")

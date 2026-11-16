@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelAgentJobs.h"
 #include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelTheme.h"
@@ -36,8 +37,9 @@ namespace redsquirrel
 	{
 		std::function<void()> proceed;   // Continue
 		std::function<void()> stop;      // Stop here
-		std::function<bool()> hold;      // true: show no confirm card now (the escalation card asks instead)
-		std::function<bool()> working;   // true: a step runs (or is about to); the card shows "Running step k of N" and no Continue
+		// The one source of truth for the card: the job's own state (AgentConfirmCardPhase). Running: "Running step k+1 of N"; Paused:
+		// "Step k of N done" with Continue and Stop here; None: no confirm card. Without a driver the record's status decides.
+		std::function<AgentConfirmPhase()> phase;
 	};
 	void AgentBranchSetDriver(const std::string& name, AgentBranchDriver driver);
 	// The next step's commit now, on the calling thread (a Background lane task): the first call makes the branch and the worktree. Returns
