@@ -155,6 +155,25 @@ namespace redsquirrel
 		// Waits until no submitted job is queued or running; false on timeout. For tests and for quitting.
 		bool WaitForIdle(double timeoutSeconds);
 
+		// While alive, the calling pool worker counts as parked: a job that waits for a person holds its thread but not a
+		// slot of the Background capacity. The hub may start one temporary extra worker per parked one (at most
+		// kMaxExtraWorkers); they leave when idle once the scope ends. Off a worker thread of this hub it does nothing.
+		class ParkScope
+		{
+		public:
+			explicit ParkScope(TaskHub& hub);
+			~ParkScope();
+			ParkScope(const ParkScope&) = delete;
+			ParkScope& operator=(const ParkScope&) = delete;
+
+		private:
+			TaskHub& hub;
+			bool active = false;
+		};
+		static constexpr int kMaxExtraWorkers = 4;
+		int ParkedCount() const;        // workers parked right now; for tests
+		int LiveWorkerCount() const;    // pool workers alive, extra ones included; for tests
+
 	private:
 		friend class TaskContext;
 		struct Entry
@@ -178,6 +197,7 @@ namespace redsquirrel
 		void FinishLocked(Entry& entry, TaskState state, const std::string& message);   // under the mutex
 		static double Now();
 		std::deque<std::shared_ptr<Entry>>::iterator PickLocked(int number);   // under the mutex; end() when nothing may start
+		int TargetWorkersLocked() const;                                      // under the mutex: the pool plus one extra per parked worker, capped
 		bool IsReservedWorker(int number) const;                              // under the mutex: never takes Background work
 		TaskInfo InfoLocked(const Entry& entry) const;                        // under the mutex: info with the stall mark set
 
@@ -194,6 +214,7 @@ namespace redsquirrel
 		int liveWorkers = 0;
 		int nextWorker = 0;
 		int poolSize = 2;
+		int parked = 0;                      // workers inside a ParkScope
 		int running = 0;                     // pool jobs in progress
 		bool stopping = false;
 		TaskId nextId = 1;

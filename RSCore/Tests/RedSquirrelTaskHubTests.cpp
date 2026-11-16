@@ -530,3 +530,102 @@ TEST(TaskHub, ASilentRunningJobShowsAsStalledUntilItReports)
 	hub.CancelAll();
 	release.set_value();
 }
+
+// ---- ParkScope: a Background job that waits for a person gives its slot back ----
+
+namespace
+{
+	SubmitOptions BackgroundLane()
+	{
+		SubmitOptions options;
+		options.lane = TaskLane::Background;
+		return options;
+	}
+}
+
+TEST(TaskHubParkScope, ParkedBackgroundJobsStillLetANewBackgroundJobStart)
+{
+	TaskHub hub(Threads(3));
+	std::atomic<int> parkedJobs{ 0 };
+	std::atomic<bool> release{ false };
+	for (int index = 0; index < 2; ++index)   // N - 1 jobs; worker 0 never takes Background work
+		hub.Submit("waits for a person", TaskKind::Checks, [&](TaskContext&)
+		{
+			TaskHub::ParkScope park(hub);
+			++parkedJobs;
+			while (!release.load())
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}, BackgroundLane());
+	ASSERT_TRUE(WaitUntil([&] { return parkedJobs.load() == 2; }));
+	EXPECT_EQ(hub.ParkedCount(), 2);
+	std::atomic<bool> started{ false };
+	hub.Submit("new background job", TaskKind::Checks, [&](TaskContext&) { started = true; }, BackgroundLane());
+	EXPECT_TRUE(WaitUntil([&] { return started.load(); }));
+	release = true;
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+}
+
+TEST(TaskHubParkScope, ExtraWorkersAreCappedAtFour)
+{
+	TaskHub hub(Threads(4));
+	std::atomic<int> parkedJobs{ 0 };
+	std::atomic<bool> release{ false };
+	for (int index = 0; index < 12; ++index)
+		hub.Submit("waits for a person", TaskKind::Checks, [&](TaskContext&)
+		{
+			TaskHub::ParkScope park(hub);
+			++parkedJobs;
+			while (!release.load())
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}, BackgroundLane());
+	// 4 pool workers + 4 extra = 8 threads; one stays reserved, so 7 Background jobs can park and the rest wait.
+	ASSERT_TRUE(WaitUntil([&] { return parkedJobs.load() == 7; }));
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));   // an eighth would have started by now
+	EXPECT_EQ(parkedJobs.load(), 7);
+	EXPECT_EQ(hub.ParkedCount(), 7);
+	EXPECT_EQ(hub.LiveWorkerCount(), 4 + TaskHub::kMaxExtraWorkers);
+	release = true;
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+}
+
+TEST(TaskHubParkScope, ExtraWorkersLeaveAfterUnpark)
+{
+	TaskHub hub(Threads(2));
+	std::atomic<bool> parkedNow{ false };
+	std::atomic<bool> unpark{ false };
+	hub.Submit("waits for a person", TaskKind::Checks, [&](TaskContext&)
+	{
+		{
+			TaskHub::ParkScope park(hub);
+			parkedNow = true;
+			while (!unpark.load())
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}, BackgroundLane());
+	ASSERT_TRUE(WaitUntil([&] { return parkedNow.load(); }));
+	std::atomic<bool> extraRan{ false };
+	hub.Submit("needs the extra worker", TaskKind::Checks, [&](TaskContext&) { extraRan = true; }, BackgroundLane());
+	ASSERT_TRUE(WaitUntil([&] { return extraRan.load(); }));
+	EXPECT_EQ(hub.LiveWorkerCount(), 3);
+	unpark = true;
+	ASSERT_TRUE(hub.WaitForIdle(5.0));
+	EXPECT_TRUE(WaitUntil([&] { return hub.ParkedCount() == 0 && hub.LiveWorkerCount() == 2; }));
+}
+
+TEST(TaskHubParkScope, OffAWorkerThreadItDoesNothing)
+{
+	TaskHub hub(Threads(2));
+	{
+		TaskHub::ParkScope park(hub);
+		EXPECT_EQ(hub.ParkedCount(), 0);
+	}
+	std::thread outsider([&]
+	{
+		TaskHub::ParkScope park(hub);
+		EXPECT_EQ(hub.ParkedCount(), 0);
+	});
+	outsider.join();
+	EXPECT_EQ(hub.ParkedCount(), 0);
+	EXPECT_EQ(hub.LiveWorkerCount(), 0);
+}

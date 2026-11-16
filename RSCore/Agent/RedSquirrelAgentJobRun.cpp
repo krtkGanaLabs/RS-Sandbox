@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <thread>
 #include <utility>
 
 #include "RedSquirrelIds.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -564,6 +566,10 @@ namespace redsquirrel
 		Save();
 		bool agreed = false;
 		{
+			// On a hub worker the wait frees a Background slot; the inline runner has no hub cancel flag and never parks.
+			std::unique_ptr<TaskHub::ParkScope> parkWhileWaiting;
+			if (hubCancel != nullptr)
+				parkWhileWaiting = std::make_unique<TaskHub::ParkScope>(TaskHub::Instance());
 			std::unique_lock<std::mutex> guard(lock);
 			for (;;)
 			{
@@ -633,6 +639,9 @@ namespace redsquirrel
 		{
 			bool clicked = false;
 			{
+				std::unique_ptr<TaskHub::ParkScope> parkWhileWaiting;
+				if (hubCancel != nullptr)
+					parkWhileWaiting = std::make_unique<TaskHub::ParkScope>(TaskHub::Instance());
 				std::unique_lock<std::mutex> guard(lock);
 				for (;;)
 				{

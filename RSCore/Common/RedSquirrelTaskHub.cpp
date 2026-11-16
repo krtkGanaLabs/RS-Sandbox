@@ -59,6 +59,8 @@ namespace redsquirrel
 		const double kNormalAgeSeconds = 10.0;
 		std::mutex clockMutex;
 		std::function<double()> testClock;
+		thread_local TaskHub* currentWorkerHub = nullptr;   // set on the pool's own threads
+		thread_local bool currentWorkerParked = false;
 	}
 
 	const char* TaskStateName(TaskState state)
@@ -225,7 +227,7 @@ namespace redsquirrel
 		if (stopping)
 			return;
 		ReapWorkers();
-		while (liveWorkers < poolSize)
+		while (liveWorkers < TargetWorkersLocked())
 		{
 			const int number = nextWorker++;
 			++liveWorkers;
@@ -424,8 +426,53 @@ namespace redsquirrel
 		return !(stopping || (cancel != nullptr && cancel->load()));
 	}
 
+	int TaskHub::TargetWorkersLocked() const
+	{
+		return (poolSize + (std::min)(parked, kMaxExtraWorkers));
+	}
+
+	TaskHub::ParkScope::ParkScope(TaskHub& hub) : hub(hub)
+	{
+		if (currentWorkerHub != &hub || currentWorkerParked)
+			return;   // not a worker of this hub, or already parked by an outer scope
+		active = true;
+		currentWorkerParked = true;
+		std::lock_guard<std::mutex> lock(hub.mutex);
+		++hub.parked;
+		if (!hub.queue.empty())
+			hub.EnsureWorkers();   // work is waiting: the extra worker starts now
+		hub.Touch();
+		hub.wake.notify_all();
+	}
+
+	TaskHub::ParkScope::~ParkScope()
+	{
+		if (!active)
+			return;
+		currentWorkerParked = false;
+		{
+			std::lock_guard<std::mutex> lock(hub.mutex);
+			--hub.parked;
+			hub.Touch();
+		}
+		hub.wake.notify_all();   // idle extra workers leave
+	}
+
+	int TaskHub::ParkedCount() const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		return parked;
+	}
+
+	int TaskHub::LiveWorkerCount() const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		return liveWorkers;
+	}
+
 	void TaskHub::WorkerLoop(int number)
 	{
+		currentWorkerHub = this;
 		bool lowered = false;
 		std::unique_lock<std::mutex> lock(mutex);
 		for (;;)
@@ -433,9 +480,9 @@ namespace redsquirrel
 			wake.wait(lock, [&]
 			{
 				// A cancelled job in the queue is dropped even while paused, so Cancel works on a held queue.
-				return (stopping || liveWorkers > poolSize || PickLocked(number) != queue.end());
+				return (stopping || liveWorkers > TargetWorkersLocked() || PickLocked(number) != queue.end());
 			});
-			if (stopping || liveWorkers > poolSize)
+			if (stopping || liveWorkers > TargetWorkersLocked())
 			{
 				std::vector<Job> dropped;   // destroyed outside the lock: what a job captured may call back into the hub
 				if (stopping)
