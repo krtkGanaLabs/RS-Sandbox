@@ -2079,7 +2079,51 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestsPlace::ReadPrBases()
 	{
 		prBasesFor = ToUtf8(root) + "|" + branch;
-		prBases = root.empty() ? std::vector<BaseCandidate>() : FindBaseCandidates(root);
+		if (root.empty())
+		{
+			prBases.clear();
+			prBase = PickBase(prBases);
+			prBasesLoading = false;
+			return;
+		}
+		prBasesLoading = true;
+		const std::shared_ptr<PrBasesBox> box = prBasesBox;
+		const std::string wanted = prBasesFor;
+		{
+			std::lock_guard<std::mutex> lock(box->mutex);
+			box->ready = false;
+			box->forKey = wanted;
+		}
+		SubmitOptions options;
+		options.lane = TaskLane::Background;
+		options.key = "pr.bases:" + wanted;
+		TaskHub::Instance().Submit("PR bases", TaskKind::Git, [box, folder = root, wanted](TaskContext&)
+		{
+			std::vector<BaseCandidate> found = FindBaseCandidates(folder);   // several git commands
+			std::lock_guard<std::mutex> lock(box->mutex);
+			if (box->forKey != wanted)
+				return;   // a newer read was asked
+			box->bases = std::move(found);
+			box->ready = true;
+		}, options);
+	}
+
+	// On the UI thread: takes the bases a Background read has finished.
+	void GUI_RedSquirrelTestsPlace::AdoptPrBases()
+	{
+		if (!prBasesLoading)
+			return;
+		std::vector<BaseCandidate> found;
+		{
+			std::lock_guard<std::mutex> lock(prBasesBox->mutex);
+			if (!prBasesBox->ready || prBasesBox->forKey != prBasesFor)
+				return;
+			found = std::move(prBasesBox->bases);
+			prBasesBox->ready = false;
+		}
+		const SlowScope slow("pr bases adopt");
+		prBases = std::move(found);
+		prBasesLoading = false;
 		const bool stillThere = std::any_of(prBases.begin(), prBases.end(), [this](const BaseCandidate& candidate) { return candidate.name == prBase; });
 		if (!stillThere)
 			prBase = PickBase(prBases);
@@ -2206,13 +2250,14 @@ namespace redsquirrel
 			// The base: found from the upstream, origin/HEAD and the main branch names; the dropdown changes it.
 			if (prBasesFor != ToUtf8(root) + "|" + branch)
 				ReadPrBases();
+			AdoptPrBases();
 			BeginSectionCard(theme, "##prBaseCard", "Base and range", {}, icons::Compare);
 			SectionLabel(theme, "Base");
 			const auto label = [](const BaseCandidate& candidate)
 			{
 				return (candidate.name + "  \xC2\xB7  " + candidate.why + ", " + std::to_string(candidate.commits) + (candidate.commits == 1 ? " commit" : " commits"));
 			};
-			std::string preview = prBase.empty() ? std::string("No main branch found") : prBase;
+			std::string preview = prBasesLoading ? std::string("Reading the bases ...") : prBase.empty() ? std::string("No main branch found") : prBase;
 			for (const BaseCandidate& candidate : prBases)
 				if (candidate.name == prBase)
 					preview = label(candidate);
@@ -2226,13 +2271,13 @@ namespace redsquirrel
 						if (prBaseChanged)
 							prBaseChanged(prBase);
 					}
-				if (prBases.empty())
+				if (prBases.empty() && !prBasesLoading)
 					ImGui::TextDisabled("No upstream, origin/HEAD, main, master or develop here.");
 				ImGui::EndCombo();
 			}
 			if (SecondaryButton(theme, ICON_FA_ROTATE "  Refresh##prBases"))
 				ReadPrBases();
-			if (prBases.empty())
+			if (prBases.empty() && !prBasesLoading)
 				TextDisabledWrapped("No main branch to compare with: type the range below, e.g. trunk..HEAD.");
 			GroupSeparator(theme);
 			SectionLabel(theme, "Range");

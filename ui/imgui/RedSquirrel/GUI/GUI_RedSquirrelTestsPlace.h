@@ -170,7 +170,18 @@ namespace redsquirrel
 		std::vector<BaseCandidate> prBases;
 		std::string prBase;
 		std::string prBasesFor;
+		// FindBaseCandidates runs several git commands: it is read on the Background lane and adopted by DrawPullRequest, never on the UI thread.
+		struct PrBasesBox
+		{
+			std::mutex mutex;
+			std::string forKey;
+			std::vector<BaseCandidate> bases;
+			bool ready = false;
+		};
+		std::shared_ptr<PrBasesBox> prBasesBox = std::make_shared<PrBasesBox>();
+		bool prBasesLoading = false;
 		void ReadPrBases();
+		void AdoptPrBases();
 		std::function<void(const std::string&)> prBaseChanged;   // a base picked here goes back to the Git place
 		// The run is a task on the shared pool. It publishes under mutex only while prGeneration is still its own: a newer
 		// run, Cancel, another repository or the place going away moves the generation on.
