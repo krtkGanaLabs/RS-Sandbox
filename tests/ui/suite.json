@@ -102,6 +102,14 @@
    ]
   },
   {
+   "name": "bisect",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Regression bisect job: from a triage card or bisect.start, a detached worktree halves the commits between the last green night and the failing one (a commit that does not build is skipped) and names the first bad commit; read-only; a good commit that is not good stops with Needs you."
+  },
+  {
    "name": "data",
    "maker": "llama",
    "tier": "full",

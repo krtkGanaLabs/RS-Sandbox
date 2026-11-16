@@ -1,0 +1,153 @@
+# FROZEN acceptance script (Regression bisect job, Phase 3 step 6b): written before the code. Plan: docs/plans/bisect.md.
+# A test failed in the newest Nightly report and passed in the last green one. The person presses "Find the commit" on its triage card (or runs the do-action
+# bisect.start). A Review-kind job (rules, read tools only) makes its own detached worktree, checks out the commits between the two reports one by one
+# (halving the range; a commit that does not build is skipped for a neighbour), builds, runs the one test, and shows "First bad commit: <sha> <subject>" with
+# the table of every tried commit. "Copy summary" puts the markdown on the clipboard. If the commit named good is not good the job stops with "Needs you".
+# Offline; the person's branch, index and folder are untouched; nothing is committed, pushed or sent to Azure DevOps.
+# maker focus: do "agent.stub_bisect" seeds the branch stub/bisect-range (10 commits on top of origin/master) in the focus fixture without touching your checkout.
+#   RedSquirrelApp.exe --script tests\ui\bisect.rsui --shots out\ui-shots-bisect
+#
+# Assumed by the bisect job (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_bisect" count=10 bad_from=7 no_build=5 nightly=yes
+#        seeds stub/bisect-range: commit k (1..10, oldest first) changes src/BisectStub.cpp, subject "feat(stub): bisect change k"; arms the scripted oracle (the test
+#        fails from commit 7 on, commit 5 does not build); nightly=yes points the failing Nightly report at the new tip. Sets bisect_stub_commits=10, bisect_stub_bad_from=7,
+#        bisect_stub_no_build=5.
+#   do "bisect.start" good=<sha|ref> bad=<sha|ref> test=<gtest filter>     starts the job, shows the Jobs place with the job open
+#   Triage card: button "Find the commit n" (enabled only when the group has a commit range), same job, same page.
+#   Job view: title "Bisect <test>", kind pill "Review", Journal with git.log, bisect.check, bisect.summary; section "Regression bisect" with
+#     "First bad commit: <sha7> <subject>", "Why", "Files changed", buttons "Open commit", "Copy summary", and the "Bisect table".
+#   Walk with the defaults (range of 10, budget ceil(log2 10) + 2 = 6): the two ends (good passes, bad fails), then probe 5 (does not build: skip), 6 good, 8 bad, 7 bad.
+#   expect state:
+#     bisect_job_name="Bisect Axis.RetriggerKeepsTarget"  job_kind=Review  job_status=Done  job_lane=Background  bisect_tokens=0  bisect_end=first-bad
+#     bisect_first_bad_subject="feat(stub): bisect change 7"  bisect_first_bad_expected=yes  bisect_range=10  bisect_steps=4  bisect_budget=6  bisect_budget_ok=yes  bisect_skipped=1
+#     bisect_walk="5:skip 6:good 8:bad 7:bad"  bisect_read_only=yes  bisect_change_calls=0  job_commits=0  agent_branch_exists=no
+#     bisect_user_head_unchanged=yes  bisect_worktree_removed=yes  bisect_pushed=no  bisect_network=no  bisect_ado=no
+#     triage_g1_bisect_button=enabled
+# maker: focus
+timeout 10
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+expect state branch=story/1114-mine
+expect state agent_user_head_unchanged=yes
+
+# ---- Case A: from a triage card -----------------------------------------------------------------------------------------------------
+do "agent.stub_nightly_fail"
+wait 1
+do "agent.stub_bisect" count=10 bad_from=7 no_build=5 nightly=yes
+wait 1
+expect state bisect_stub_commits=10
+expect state bisect_stub_bad_from=7
+expect state bisect_stub_no_build=5
+expect state nightly_runs=5
+expect state agent_user_head_unchanged=yes
+do "nightly.open_report"
+wait 1
+expect item "Triage failures"
+click "Triage failures"
+wait 3
+expect state place=jobs
+expect state triage_groups=3
+expect state triage_g1_test=Axis.RetriggerKeepsTarget
+expect state triage_g1_bisect_button=enabled
+expect item "Find the commit 1"
+screenshot "01-find-the-commit-button"
+click "Find the commit 1"
+wait 4
+
+# The bisect job ran on the Background lane, on rules, in its own worktree, and read only.
+expect state place=jobs
+expect state bisect_job_name="Bisect Axis.RetriggerKeepsTarget"
+expect state job_kind=Review
+expect state job_status=Done
+expect state job_lane=Background
+expect state bisect_tokens=0
+expect state bisect_read_only=yes
+expect state bisect_change_calls=0
+expect state job_commits=0
+expect state agent_branch_exists=no
+expect state bisect_worktree_removed=yes
+expect text "Journal"
+expect text "git.log"
+expect text "bisect.check"
+expect text "bisect.summary"
+screenshot "02-bisect-job-done"
+
+# The answer: the first bad commit, found within the step budget, one commit skipped because it does not build.
+expect text "Regression bisect"
+expect text "First bad commit"
+expect text "feat(stub): bisect change 7"
+expect text "Files changed"
+expect text "src/BisectStub.cpp"
+expect text "The test passed at the parent"
+expect state bisect_end=first-bad
+expect state bisect_first_bad_subject="feat(stub): bisect change 7"
+expect state bisect_first_bad_expected=yes
+expect state bisect_range=10
+expect state bisect_steps=4
+expect state bisect_budget=6
+expect state bisect_budget_ok=yes
+expect state bisect_skipped=1
+expect state bisect_walk="5:skip 6:good 8:bad 7:bad"
+expect text "Bisect table"
+expect text "skip"
+expect item "Open commit"
+expect item "Copy summary"
+screenshot "03-first-bad-commit"
+
+# Copy summary: the markdown is on the clipboard.
+click "Copy summary"
+wait 1
+expect clipboard "## First bad commit:"
+expect clipboard "feat(stub): bisect change 7"
+expect clipboard "The test passed at the parent"
+expect clipboard "src/BisectStub.cpp"
+expect clipboard "Axis.RetriggerKeepsTarget"
+expect clipboard "## Bisect table"
+expect clipboard "skip"
+expect state bisect_pushed=no
+expect state bisect_network=no
+expect state bisect_ado=no
+expect state branch=story/1114-mine
+expect state bisect_user_head_unchanged=yes
+expect state agent_user_head_unchanged=yes
+
+# ---- Case B: the do-action with refs, the same answer ---------------------------------------------------------------------------------
+do "bisect.start" good=origin/master bad=stub/bisect-range test=Axis.RetriggerKeepsTarget
+wait 4
+expect state place=jobs
+expect state job_status=Done
+expect state bisect_end=first-bad
+expect state bisect_first_bad_subject="feat(stub): bisect change 7"
+expect state bisect_first_bad_expected=yes
+expect state bisect_steps=4
+expect state bisect_budget_ok=yes
+expect state bisect_skipped=1
+expect state bisect_user_head_unchanged=yes
+expect text "First bad commit"
+
+# ---- Case C: the commit named good is not good -> Needs you ---------------------------------------------------------------------------
+do "bisect.start" good=stub/bisect-range~3 bad=stub/bisect-range test=Axis.RetriggerKeepsTarget
+wait 4
+expect state place=jobs
+expect state job_status=Done
+expect state bisect_end=needs-you
+expect state bisect_steps=0
+expect state bisect_first_bad=""
+expect text "Needs you"
+expect text "you named good"
+expect state bisect_needs_you="The test fails at the commit you named good (feat(stub): bisect change 7), so there is no passing commit to start from."
+expect state bisect_pushed=no
+expect state bisect_worktree_removed=yes
+expect state bisect_user_head_unchanged=yes
+screenshot "04-good-is-not-good"
+
+# ---- Case D: the commit named bad is not bad -> Needs you -------------------------------------------------------------------------------
+do "bisect.start" good=origin/master bad=stub/bisect-range~4 test=Axis.RetriggerKeepsTarget
+wait 4
+expect state bisect_end=needs-you
+expect state bisect_steps=0
+expect text "you named bad"
+expect state branch=story/1114-mine
+expect state bisect_user_head_unchanged=yes
+expect state agent_user_head_unchanged=yes
