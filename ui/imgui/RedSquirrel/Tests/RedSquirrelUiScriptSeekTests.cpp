@@ -1,0 +1,332 @@
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "RedSquirrelUiScript.h"
+
+using namespace redsquirrel;
+
+// Headless Dear ImGui (no renderer): the real script runner plays `expect text` / `click` steps against a scrolling page window
+// and must scroll to a target below, above, or inside a bordered child window, the way a person does.
+// Needs ImGui built with IMGUI_ENABLE_TEST_ENGINE (the runner's item hooks), so this is its own test program.
+namespace
+{
+	enum class Block { Lines, Card, ButtonCard, Rows, AgentCards, NarrowCell };
+
+	struct Page
+	{
+		std::vector<std::pair<Block, int>> blocks;   // what the page holds, top to bottom (Lines/Rows: how many)
+		bool inView = false;   // the page is a scrolling child ("view") of a window that does not scroll itself, like the job view of a place
+	};
+
+	struct Result
+	{
+		bool ran = false;
+		std::vector<RedSquirrelUiScript::Outcome> outcomes;
+		std::vector<RedSquirrelUiScript::ImGuiError> errors;
+		float scrollEnd = 0.0f;
+	};
+
+	int pageNumber = 0;   // each run draws its own window, so no scroll position is left over from an earlier test
+
+	// The runner's hooks are put in once per process (Install), so all runs share one context.
+	ImGuiContext* SharedContext()
+	{
+		static ImGuiContext* context = nullptr;
+		if (context == nullptr)
+		{
+			IMGUI_CHECKVERSION();
+			context = ImGui::CreateContext();
+			ImGuiIO& io = ImGui::GetIO();
+			io.IniFilename = nullptr;
+			io.LogFilename = nullptr;
+			io.DisplaySize = ImVec2(1600, 1000);
+			io.DeltaTime = 1.0f / 60.0f;
+			unsigned char* pixels = nullptr;
+			int width = 0, height = 0;
+			io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+			RedSquirrelUiScript::Install();
+		}
+		return context;
+	}
+
+	void DrawPage(const Page& page, bool* clicked)
+	{
+		ImGui::SetNextWindowPos(ImVec2(0, 0));
+		ImGui::SetNextWindowSize(ImVec2(1600, 1000));
+		char title[32];
+		std::snprintf(title, sizeof(title), "Job %d", pageNumber);
+		ImGui::Begin(title, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings);
+		if (page.inView)
+			ImGui::BeginChild("##view", ImVec2(0, 0), ImGuiChildFlags_None);
+		ImGui::Button("Refresh");   // an ID'd item before the text, so the text is cut into segments
+		int cards = 0;
+		for (const auto& [block, count] : page.blocks)
+		{
+			if (block == Block::Lines)
+				for (int line = 0; line < count; ++line)
+					ImGui::Text("Intro line %d", line);
+			else if (block == Block::Rows)
+			{
+				if (ImGui::BeginTable("##journal", 2, ImGuiTableFlags_Borders))
+				{
+					for (int row = 0; row < count; ++row)
+					{
+						ImGui::TableNextRow();
+						ImGui::TableNextColumn();
+						ImGui::Text("Journal row %d", row);
+						ImGui::TableNextColumn();
+						ImGui::Text("done");
+					}
+					ImGui::EndTable();
+				}
+			}
+			else if (block == Block::NarrowCell)
+			{
+				// Text in a column too narrow to show it: ImGui draws none of it, but a probe frame (everything unclipped) logs it.
+				if (ImGui::BeginTable("##narrow", 2, ImGuiTableFlags_Borders))
+				{
+					ImGui::TableSetupColumn("a", ImGuiTableColumnFlags_WidthFixed, 6.0f);
+					ImGui::TableSetupColumn("b", ImGuiTableColumnFlags_WidthStretch);
+					for (int row = 0; row < count; ++row)
+					{
+						ImGui::TableNextRow();
+						ImGui::TableNextColumn();
+						ImGui::Text("Commit 1 in a cell with no room");
+						ImGui::TableNextColumn();
+						ImGui::Text("tail %d", row);
+					}
+					ImGui::EndTable();
+				}
+			}
+			else if (block == Block::AgentCards)
+			{
+				// Like the agent job's commit cards: bordered children that size themselves to their content, side by side, each with
+				// its own ID'd buttons, wrapped text and a "Commit N", SameLine, short hash header.
+				ImGui::Spacing();
+				const float room = ImGui::GetContentRegionAvail().x;
+				const float gap = ImGui::GetStyle().ItemSpacing.x;
+				const float cardWidth = (room - gap * 2.0f) / 3.0f;
+				for (int card = 0; card < count; ++card)
+				{
+					if (card % 3 != 0)
+						ImGui::SameLine();
+					ImGui::PushID(card);
+					if (ImGui::BeginChild("##agentCard", ImVec2(cardWidth, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+					{
+						ImGui::AlignTextToFramePadding();
+						ImGui::Text("Commit %d", card + 1);
+						ImGui::SameLine();
+						ImGui::TextDisabled("8f9b77d");
+						ImGui::TextWrapped("feat(stub): change %d", card + 1);
+						ImGui::Text("Why");
+						ImGui::TextWrapped("The stub needs the change so the next step has something to build on.");
+						ImGui::Text("Tests run");
+						ImGui::SameLine();
+						ImGui::TextWrapped("StubTests: 1 passed");
+						if (ImGui::SmallButton("Diff"))
+							*clicked = true;
+						char label[32];
+						std::snprintf(label, sizeof(label), "Accept %d", card + 1);
+						ImGui::Button(label);
+					}
+					ImGui::EndChild();
+					ImGui::PopID();
+				}
+			}
+			else
+			{
+				++cards;
+				char id[32];
+				std::snprintf(id, sizeof(id), "##card%d", cards);
+				ImGui::BeginChild(id, ImVec2(0, 90), ImGuiChildFlags_Borders);
+				ImGui::Text("Commit %d", cards);
+				ImGui::SameLine();
+				ImGui::Text("8f9b77d");
+				if (block == Block::ButtonCard && ImGui::Button("Merge it"))
+					*clicked = true;
+				ImGui::EndChild();
+			}
+		}
+		if (page.inView)
+			ImGui::EndChild();
+		ImGui::End();
+	}
+
+	Result Play(const Page& page, const std::string& scriptText, bool* clicked, int maxFrames = 3000)
+	{
+		Result result;
+		ImGui::SetCurrentContext(SharedContext());
+		ImGuiIO& io = ImGui::GetIO();
+		++pageNumber;
+		const std::filesystem::path file = std::filesystem::temp_directory_path() / "redsquirrel_seek_test.rsui";
+		{
+			std::ofstream out(file);
+			out << scriptText;
+		}
+		RedSquirrelUiScript script;
+		std::string error;
+		if (!script.Load(file, error))
+		{
+			ADD_FAILURE() << error;
+			return result;
+		}
+		double now = 100.0;
+		for (int frame = 0; frame < maxFrames && !script.Done(); ++frame)
+		{
+			now += 1.0 / 60.0;
+			io.DeltaTime = 1.0f / 60.0f;
+			ImGui::NewFrame();
+			DrawPage(page, clicked);
+			script.AfterFrame(now);
+			ImGui::Render();
+		}
+		result.ran = script.Done();
+		result.outcomes = script.Outcomes();
+		result.errors = script.ImGuiErrors();
+		if (ImGuiWindow* window = ImGui::FindWindowByName(("Job " + std::to_string(pageNumber)).c_str()))
+		{
+			result.scrollEnd = window->Scroll.y;
+			if (page.inView && !window->DC.ChildWindows.empty())
+				result.scrollEnd = window->DC.ChildWindows.back()->Scroll.y;
+		}
+		std::error_code ignored;
+		std::filesystem::remove(file, ignored);
+		return result;
+	}
+
+	std::string Describe(const Result& result)
+	{
+		std::string text = result.ran ? "" : "script did not finish; ";
+		for (const auto& outcome : result.outcomes)
+			text += (outcome.passed ? "ok   " : "FAIL ") + outcome.source + " " + outcome.detail + "\n";
+		return text;
+	}
+
+	void ExpectAllPassed(const Result& result, std::size_t steps)
+	{
+		EXPECT_TRUE(result.ran) << Describe(result);
+		EXPECT_EQ(result.outcomes.size(), steps + 1)   /* the timeout step */ << Describe(result);
+		for (const auto& outcome : result.outcomes)
+			EXPECT_TRUE(outcome.passed) << Describe(result);
+		EXPECT_TRUE(result.errors.empty());
+	}
+}
+
+TEST(UiScriptSeek, TextBelowTheViewScrollsDown)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 10 }, { Block::Card, 1 }, { Block::Rows, 120 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"Journal row 119\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_GT(result.scrollEnd, 100.0f);
+	}
+}
+
+TEST(UiScriptSeek, TextAboveTheViewScrollsUp)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 4 }, { Block::Rows, 160 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"Journal row 159\"\nexpect text \"Intro line 0\"\n", &clicked);
+		ExpectAllPassed(result, 2);
+	}
+}
+
+TEST(UiScriptSeek, TextInChildWindowAboveTheViewScrollsUp)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 40 }, { Block::Card, 1 }, { Block::Lines, 10 }, { Block::Rows, 150 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"Journal row 149\"\nexpect text \"Commit 1\"\nexpect text \"8f9b77d\"\n", &clicked);
+		ExpectAllPassed(result, 3);
+	}
+}
+
+TEST(UiScriptSeek, TextInChildWindowBelowTheViewScrollsDown)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 60 }, { Block::Card, 1 }, { Block::Rows, 20 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"Commit 1\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+	}
+}
+
+TEST(UiScriptSeek, ButtonInChildWindowBelowTheViewIsClicked)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 70 }, { Block::ButtonCard, 1 }, { Block::Rows, 20 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nclick \"Merge it\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_TRUE(clicked);
+	}
+}
+
+TEST(UiScriptSeek, ButtonInChildWindowAboveTheViewIsClicked)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 4 }, { Block::ButtonCard, 1 }, { Block::Lines, 30 }, { Block::Rows, 150 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"Journal row 149\"\nclick \"Merge it\"\n", &clicked);
+		ExpectAllPassed(result, 2);
+		EXPECT_TRUE(clicked);
+	}
+}
+
+TEST(UiScriptSeek, AgentStyleCommitCardAboveTheViewIsFoundAgain)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 6 }, { Block::AgentCards, 3 }, { Block::Rows, 160 } } };
+		page.inView = inView;
+		bool clicked = false;
+		// Down to the last journal row (steps that read no text in between), then back up to a card header and its button.
+		const Result result = Play(page,
+			"timeout 20\nexpect text \"Journal row 159\"\nexpect item \"Refresh\"\nexpect text \"Commit 1\"\nexpect text \"Commit 3\"\nexpect item \"Accept 2\"\n"
+			"expect text \"Journal row 159\"\nclick \"Accept 1\"\nexpect text \"Commit 1\"\n", &clicked);
+		ExpectAllPassed(result, 8);
+	}
+}
+
+TEST(UiScriptSeek, TextClippedAwayInViewDoesNotHideTheRealOneAbove)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		// At the bottom of the page a cell that cannot show its "Commit 1"; the card with the real one is far above.
+		Page page{ { { Block::Lines, 6 }, { Block::AgentCards, 3 }, { Block::Rows, 160 }, { Block::NarrowCell, 3 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"tail 2\"\nexpect text \"Commit 1\"\n", &clicked);
+		ExpectAllPassed(result, 2);
+	}
+}

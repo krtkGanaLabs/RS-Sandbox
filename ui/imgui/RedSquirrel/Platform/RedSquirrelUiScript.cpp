@@ -60,6 +60,7 @@ namespace redsquirrel
 			ImGuiID textWindow = 0;           // the window the text after the mark belongs to
 			ImGuiID textInner = 0;            // and the innermost window of it
 			float textRow = 0.0f;             // the screen row where the text after the mark starts
+			float textStart = FLT_MAX;        // the screen row the text after the mark can start at (the cursor when the last item was added); FLT_MAX: not known
 			bool probeNow = false;            // this frame logs and records what is clipped away (scrolled out of view) as well
 			bool probeNext = false;           // the next frame is such a probe frame
 			std::vector<TextSegment> segments;        // text being logged, in pieces
@@ -181,9 +182,11 @@ namespace redsquirrel
 		}
 
 		// Gives the log text written since the last mark to the window it was drawn in.
-		void AttributeText(ImGuiContext& context, ImGuiID nextWindow, ImGuiID nextInner)
+		// `nextStart`: the screen row where the text that follows this call starts, as far as the cursor knows (FLT_MAX: unknown).
+		void AttributeText(ImGuiContext& context, ImGuiID nextWindow, ImGuiID nextInner, float nextStart)
 		{
 			Capture& capture = Seen();
+			bool attributed = false;
 			if (context.LogEnabled && (context.LogFlags & ImGuiLogFlags_OutputBuffer) != 0)
 			{
 				const std::size_t size = static_cast<std::size_t>(context.LogBuffer.size());
@@ -199,13 +202,23 @@ namespace redsquirrel
 					segment.inner = capture.textInner;
 					segment.high = row;
 					segment.low = (!capture.segments.empty() && capture.segments.back().inner == capture.textInner) ? (std::min)(capture.segments.back().high, row) : row;
+					// ImGui logs a row only as the text is drawn, so a segment knows where it ends. Where it starts is the cursor when the item
+					// before it was added: without it a long stretch of text between two items (no ID, so no hook) would read as one row,
+					// the one it ends at, and a line scrolled far above would seem to be in view.
+					if (capture.textStart < FLT_MAX * 0.5f)
+						segment.low = (std::min)(segment.low, capture.textStart);
 					segment.text = Lower(std::string(context.LogBuffer.c_str() + capture.textMark, size - capture.textMark));
 					capture.segments.push_back(std::move(segment));
+					attributed = true;
 				}
 				capture.textMark = size;
 				if (context.LogLinePosY < FLT_MAX * 0.5f)
 					capture.textRow = context.LogLinePosY;
 			}
+			// Items that log no text (a table's id, a child ending) leave the start where it was: the text still begins after the last
+			// item that had some, or where the window began.
+			if (attributed || capture.textInner != nextInner || capture.textStart >= FLT_MAX * 0.5f)
+				capture.textStart = nextStart;
 			capture.textWindow = nextWindow;
 			capture.textInner = nextInner;
 		}
@@ -319,10 +332,16 @@ namespace redsquirrel
 }
 
 // ImGui's test-engine hooks (IMGUI_ENABLE_TEST_ENGINE): every labelled item reports itself while it is drawn.
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID, const ImRect&, const ImGuiLastItemData*)
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID id, const ImRect&, const ImGuiLastItemData*)
 {
 	// The text logged since the last item belongs to that item's window; from here on it is this item's.
-	redsquirrel::AttributeText(*context, context->CurrentWindow != nullptr && context->CurrentWindow->RootWindow != nullptr ? context->CurrentWindow->RootWindow->ID : 0, context->CurrentWindow != nullptr ? context->CurrentWindow->ID : 0);
+	// Where that text starts: for a window registering itself the top of its content (its cursor is not set yet at that point, and a
+	// scrolled window starts above its top edge), else the cursor, which is below the item just added.
+	const ImGuiWindow* window = context->CurrentWindow;
+	float start = FLT_MAX;
+	if (window != nullptr)
+		start = id == window->ID ? window->Pos.y + window->TitleBarHeight + window->WindowPadding.y - window->Scroll.y : window->DC.CursorPos.y;
+	redsquirrel::AttributeText(*context, window != nullptr && window->RootWindow != nullptr ? window->RootWindow->ID : 0, window != nullptr ? window->ID : 0, start);
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char* label, ImGuiItemStatusFlags)
@@ -345,8 +364,8 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char*
 		// Scrolled out of sight or clipped away: a person could not click it either, but could scroll to it. Only a probe frame
 		// (clipping off) gets here; it keeps such an item when the window clips it vertically (scrolling brings it back).
 		const bool scrollable = redsquirrel::Seen().probeNow && window != nullptr && fullRect.GetWidth() >= 1.0f && fullRect.GetHeight() >= 1.0f
-			&& window->ClipRect.GetWidth() >= 1.0f && window->ClipRect.GetHeight() >= 1.0f
-			&& fullRect.Min.x < window->ClipRect.Max.x && fullRect.Max.x > window->ClipRect.Min.x;
+			&& window->InnerRect.GetWidth() >= 1.0f && window->InnerRect.GetHeight() >= 1.0f
+			&& fullRect.Min.x < window->InnerRect.Max.x && fullRect.Max.x > window->InnerRect.Min.x;   // InnerRect, not ClipRect: a child outside its parent's view has no clip rect left
 		if (!scrollable)
 			return;
 		rect = fullRect;
@@ -484,15 +503,16 @@ namespace redsquirrel
 			Seen().textWindow = 0;
 			Seen().textInner = 0;
 			Seen().textRow = 0.0f;
+			Seen().textStart = FLT_MAX;
 			Seen().probeNow = Seen().probeNext;
 			Seen().probeNext = false;
-			if (!ctx->LogEnabled && ctx->CurrentWindow != nullptr && Seen().script != nullptr && Seen().script->WantsText())
+			// A probe frame logs too, even for a step that reads no text: ImGui skips a child window that lies outside its parent's
+			// clip rectangle altogether unless it is logging, so a button inside such a child is never submitted and cannot be found.
+			if (!ctx->LogEnabled && ctx->CurrentWindow != nullptr && Seen().script != nullptr && (Seen().script->WantsText() || Seen().probeNow))
 			{
 				ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-				ctx->ItemUnclipByLog = Seen().probeNow;
+				ctx->ItemUnclipByLog = Seen().probeNow;   // a probe frame: items and text scrolled out of view report themselves too
 			}
-			else if (Seen().probeNow && !ctx->LogEnabled)
-				ctx->ItemUnclipByLog = true;   // a probe frame: items scrolled out of view report themselves too
 		};
 		ImGui::AddContextHook(context, &started);
 		ImGuiContextHook ended;
@@ -501,7 +521,7 @@ namespace redsquirrel
 		{
 			Capture& capture = Seen();
 			const bool logged = ctx->LogEnabled && (ctx->LogFlags & ImGuiLogFlags_OutputBuffer) != 0;
-			AttributeText(*ctx, 0, 0);
+			AttributeText(*ctx, 0, 0, FLT_MAX);
 			if (logged)
 				ImGui::LogFinish();
 			// The top-level windows back to front (g.Windows is the z order): who covers what.
@@ -881,18 +901,30 @@ namespace redsquirrel
 			// Every match, above the view as well as below: the one nearest to what the window shows wins (not the first one, and
 			// not one further down while another is just above).
 			float best = FLT_MAX;
+			bool bestNeedsScroll = false;
 			const auto consider = [&](ImGuiID matchInner, float matchLow, float matchHigh)
 			{
+				// How far the range lies from what the scrolling windows around it show (the window it is in and its parents). A child
+				// window outside its parent's view has no clip rect left, so the views are the windows' inner rects. A match that is
+				// in view everywhere already needs no scrolling: when it is not shown all the same (clipped away by a narrow cell, say) it
+				// must not hold back a match that scrolling can bring in.
 				float distance = 0.0f;
-				if (const ImGuiWindow* matchWindow = ImGui::FindWindowByID(matchInner))
+				bool needsScroll = false;
+				for (const ImGuiWindow* matchWindow = ImGui::FindWindowByID(matchInner); matchWindow != nullptr; matchWindow = ((matchWindow->Flags & ImGuiWindowFlags_ChildWindow) != 0 ? matchWindow->ParentWindow : nullptr))
 				{
-					const float viewLow = matchWindow->InnerClipRect.Min.y;
-					const float viewHigh = matchWindow->InnerClipRect.Max.y;
-					distance = matchHigh < viewLow ? viewLow - matchHigh : matchLow > viewHigh ? matchLow - viewHigh : 0.0f;
+					if (!matchWindow->Active || matchWindow->ScrollMax.y <= 0.0f)
+						continue;
+					const float viewLow = matchWindow->InnerRect.Min.y;
+					const float viewHigh = matchWindow->InnerRect.Max.y;
+					const float gap = matchHigh < viewLow ? viewLow - matchHigh : matchLow > viewHigh ? matchLow - viewHigh : 0.0f;
+					if (gap > 0.0f)
+						needsScroll = true;
+					distance = (std::max)(distance, gap);
 				}
-				if (!located || distance < best)
+				if (!located || (needsScroll && !bestNeedsScroll) || (needsScroll == bestNeedsScroll && distance < best))
 				{
 					best = distance;
+					bestNeedsScroll = needsScroll;
 					inner = matchInner;
 					low = matchLow;
 					high = matchHigh;
@@ -929,8 +961,8 @@ namespace redsquirrel
 		{
 			if (!window->Active || window->ScrollMax.y <= 0.0f)
 				continue;
-			const float viewLow = window->InnerClipRect.Min.y;
-			const float viewHigh = window->InnerClipRect.Max.y;
+			const float viewLow = window->InnerRect.Min.y;
+			const float viewHigh = window->InnerRect.Max.y;
 			const float target = ScrollToReveal(window->Scroll.y, window->ScrollMax.y, viewLow, viewHigh, low, high);
 			if (std::fabs(target - window->Scroll.y) < 0.5f)
 				continue;

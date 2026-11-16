@@ -357,6 +357,16 @@ if(REDSQUIRREL_BUILD_TESTS OR TARGET GTest::gtest_main)
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)
 
+    # The script runner on a headless ImGui frame (no window, no renderer): it scrolls to text and buttons above, below and inside child windows.
+    # Its own program, because the runner's item hooks need ImGui built with IMGUI_ENABLE_TEST_ENGINE (the tests above use the plain build).
+    add_executable(RedSquirrelUiScriptSeekTests RedSquirrel/Tests/RedSquirrelUiScriptSeekTests.cpp RedSquirrel/Platform/RedSquirrelUiScript.cpp
+        RedSquirrel/Platform/RedSquirrelGolden.cpp RedSquirrel/Platform/RedSquirrelPng.cpp RedSquirrel/GUI/GUI_RedSquirrelPictureFile.cpp
+        "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" "${IMGUI_DIR}/imgui_tables.cpp" "${IMGUI_DIR}/imgui_widgets.cpp")
+    target_compile_definitions(RedSquirrelUiScriptSeekTests PRIVATE IMGUI_ENABLE_TEST_ENGINE)
+    target_include_directories(RedSquirrelUiScriptSeekTests PRIVATE RedSquirrel/Platform "${IMGUI_DIR}" "${NLOHMANN_INCLUDE_DIR}")
+    target_link_libraries(RedSquirrelUiScriptSeekTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
+    add_test(NAME RedSquirrelUiScriptSeekTests COMMAND RedSquirrelUiScriptSeekTests)
+
     # GEAR recorder on a real ImGui frame without a window (not yet hooked into the app).
     add_executable(RedSquirrelGearRecorderTests RedSquirrel/Logger/RedSquirrelGearRecorder.cpp RedSquirrel/Tests/RedSquirrelGearRecorderTests.cpp
         "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" "${IMGUI_DIR}/imgui_tables.cpp" "${IMGUI_DIR}/imgui_widgets.cpp")
