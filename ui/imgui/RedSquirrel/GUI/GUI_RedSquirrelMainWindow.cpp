@@ -615,8 +615,9 @@ namespace redsquirrel
 
 			// Right: the mode chip, what the index holds, Flows, the menu, Settings.
 			std::string status;
+			// While indexing the chip still says "symbols" (the count so far), so a script's click "symbols" and a person's eye find the same chip.
 			if (repository != nullptr)
-				status = navigator.Index().running ? navigator.Index().Describe()
+				status = navigator.Index().running ? navigator.Index().Describe() + "  ·  " + std::to_string(repository->symbols) + " symbols"
 					: std::to_string(repository->files) + " files  ·  " + std::to_string(repository->symbols) + " symbols";
 			const bool failing = !lastFailure.empty() && ImGui::GetTime() < lastFailureUntil;
 			if (failing)
