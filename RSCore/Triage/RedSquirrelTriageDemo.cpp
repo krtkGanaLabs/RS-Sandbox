@@ -44,7 +44,17 @@ namespace redsquirrel
 				"[  FAILED  ] Io.ReadsBackSmall (21 ms)\n";
 		}
 
-		NightlySuiteReport Suite(const std::string& name, int passed, int failed, std::vector<std::string> failedNames)
+		std::string NetBlock()
+		{
+			return "[ RUN      ] Net.Reconnects\n"
+				"tests/NetTests.cpp:22: Failure\n"
+				"Expected: connected\n"
+				"  Actual: closed\n"
+				"    at src/Net.cpp:18 in Net::Reconnect\n"
+				"[  FAILED  ] Net.Reconnects (8 ms)\n";
+		}
+
+		NightlySuiteReport Suite(const std::string& name, int passed, int failed, std::vector<std::string> failedNames, double seconds = 0.4)
 		{
 			NightlySuiteReport suite;
 			suite.name = name;
@@ -52,7 +62,7 @@ namespace redsquirrel
 			suite.part = "unit";
 			suite.passed = passed;
 			suite.failed = failed;
-			suite.seconds = 0.4;
+			suite.seconds = seconds;
 			suite.log = "logs/" + name + ".log";
 			suite.failedNames = std::move(failedNames);
 			return suite;
@@ -109,10 +119,40 @@ namespace redsquirrel
 		return nights;
 	}
 
-	std::string TriageWriteDemoReports(const std::filesystem::path& storeRoot, const TriageDemoCommits& commits)
+	std::vector<TriageDemoReport> TriageDemoLaterReports(const TriageDemoCommits& commits)
+	{
+		std::vector<TriageDemoReport> nights;
+		// 11-17: the Axis test and the Watcher test still fail (Io passed again).
+		{
+			TriageDemoReport night = Night("2026-11-17 02:30", commits.failed, true);
+			night.report.suites = { Suite("unit-core", 3, 2, { "Axis.RetriggerKeepsTarget", "Watcher.CountsStarts" }), Suite("unit-merge", 4, 0, {}) };
+			night.report.failed = { { "unit-core", "Axis.RetriggerKeepsTarget" }, { "unit-core", "Watcher.CountsStarts" } };
+			night.files["logs/unit-core.log"] = AxisBlock(12) + WatcherBlock();
+			night.files["logs/unit-merge.log"] = "[ RUN      ] Axis.Moves\n[       OK ] Axis.Moves (1 ms)\n";
+			nights.push_back(std::move(night));
+		}
+		// 11-18: the Axis test fails for the third night; the Watcher test is fixed; Net.Reconnects fails for the first time; Io.ReadsBackSmall flakes again;
+		// unit-merge took more than twice as long as on the nights before.
+		{
+			TriageDemoReport night = Night("2026-11-18 02:30", commits.failed, true);
+			night.report.suites = { Suite("unit-core", 4, 1, { "Axis.RetriggerKeepsTarget" }), Suite("unit-merge", 2, 2, { "Net.Reconnects", "Io.ReadsBackSmall" }, 0.9) };
+			night.report.failed = { { "unit-core", "Axis.RetriggerKeepsTarget" }, { "unit-merge", "Net.Reconnects" }, { "unit-merge", "Io.ReadsBackSmall" } };
+			night.report.newFailures = { { "unit-merge", "Net.Reconnects" }, { "unit-merge", "Io.ReadsBackSmall" } };
+			night.files["logs/unit-core.log"] = AxisBlock(12);
+			night.files["logs/unit-merge.log"] = NetBlock() + IoBlock(9, "02:31:55.001");
+			nights.push_back(std::move(night));
+		}
+		return nights;
+	}
+
+	std::string TriageWriteDemoReports(const std::filesystem::path& storeRoot, const TriageDemoCommits& commits, bool withLaterNights)
 	{
 		const NightlyStore store(storeRoot);
-		for (TriageDemoReport& night : TriageDemoReports(commits))
+		std::vector<TriageDemoReport> all = TriageDemoReports(commits);
+		if (withLaterNights)
+			for (TriageDemoReport& night : TriageDemoLaterReports(commits))
+				all.push_back(std::move(night));
+		for (TriageDemoReport& night : all)
 		{
 			const std::filesystem::path folder = store.FolderFor(night.report.started);
 			for (const auto& [relative, text] : night.files)

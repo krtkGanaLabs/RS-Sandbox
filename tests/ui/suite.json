@@ -316,6 +316,14 @@
    "purpose": "A real Nightly check end to end on the fast tier: installed build, six click scripts, TestBench, static analysis, Morning report card and report page."
   },
   {
+   "name": "nightlysummary",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 90,
+   "frozen": true,
+   "purpose": "Nightly summary job: one card for a Nightly report (headline, new / fixed / still failing since the previous night, flaky tests, slowest suites and timing changes, commits in range, links to Triage failures and the report, markdown on the clipboard); read-only, rules only."
+  },
+  {
    "name": "pathways",
    "maker": "llama",
    "tier": "nightly",

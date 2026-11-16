@@ -1,0 +1,202 @@
+# FROZEN acceptance script (Nightly summary job, Phase 3 step 6d): written before the code. Plan: docs/plans/nightlysummary.md.
+# The person opens the Morning report of a Nightly check and presses "Summarize". A Review-kind job (rules only, read tools only) reads that report and the ones
+# before it and shows one card: the headline, what changed since the previous night (new, fixed, still failing for N nights), the flaky tests ("seen k of n"),
+# the slowest suites and timing changes over 20 %, the commits in range, and the links "Triage failures" (starts the triage job), "Open report" and "Copy summary"
+# (markdown on the clipboard). Offline; nothing is written, pushed or sent to Azure DevOps.
+# maker focus: the seeded reports name the focus fixture's commits (last green = origin/master, failed = tip of story/2201-retrigger-review, 3 commits between).
+#   RedSquirrelApp.exe --script tests\ui\nightlysummary.rsui --shots out\ui-shots-nightlysummary
+#
+# Assumed by the summary job (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_nightly_fail"             the five seeded reports of triage.rsui (11-12 Passed, 11-13 Failed (Io.ReadsBackSmall), 11-14 Passed, 11-15 Passed, 11-16 Failed with 4
+#                                            failed tests = Axis x2 (two suites), Watcher, Io); every suite took 0.4 s
+#   do "agent.stub_nightly_fail" nights=7    the same, plus 11-17 Failed (Axis and Watcher still fail) and 11-18 Failed: Axis (third night), Net.Reconnects (new),
+#                                            Io.ReadsBackSmall (flaky again, seen 3 of 7), Watcher fixed, unit-merge 0.9 s against 0.4 s on the nights before
+#   do "nightly.open_report"                 existing. Report page: button "Summarize" (any report), pressing it starts the job, closes the page, opens the job in Jobs
+#   do "nightly.summary" report=latest|<n>   the same as the button; <n> is the report number (1 = 11-12 ... 5 = 11-16, 7 = 11-18); opens the job in Jobs
+#   Jobs place (list): button "Summarize" next to "Triage failures"
+#   Job view: title "Nightly summary 2026-11-16 02:30", kind pill "Review", Journal with the read tools nightly.report, triage.group, nightly.history, nightly.timings,
+#     git.log, summary.write; section "Nightly summary" with: the headline; "Since the previous night (<start>)"; "New failures (n)", "Fixed (n)", "Still failing (n)";
+#     "Flaky tests" with "<test>  flaky, seen k of n"; "Slowest suites"; "Timing changes"; "Commits in range"; buttons "Triage failures" (only with failures),
+#     "Open report", "Copy summary".
+#   expect state: summary_job_name  job_kind=Review  job_status=Done  job_lane=Background  summary_model=rules  summary_tokens=0  summary_read_only=yes  summary_change_calls=0
+#     summary_headline  summary_new / summary_fixed / summary_still / summary_flaky (counts)  summary_new_tests / summary_fixed_tests / summary_still_tests (sorted, comma separated)
+#     summary_still_nights  summary_commits  summary_has_timings  summary_timing_changes  summary_triage_button=enabled|none
+#     summary_pushed=no  summary_network=no  summary_ado=no  agent_user_head_unchanged=yes  agent_branch_exists=no  job_commits=0
+# maker: focus
+timeout 10
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+expect state branch=story/1114-mine
+expect state agent_user_head_unchanged=yes
+
+# The failed night of triage.rsui: its report page offers the summary.
+do "agent.stub_nightly_fail"
+wait 1
+expect state nightly_runs=5
+do "nightly.open_report"
+wait 1
+expect text "Morning report"
+expect item "Summarize"
+expect item "Triage failures"
+click "Summarize"
+wait 3
+
+# Read only, rules only, on the Background lane.
+expect state place=jobs
+expect state summary_job_name="Nightly summary 2026-11-16 02:30"
+expect state job_kind=Review
+expect state job_status=Done
+expect state job_lane=Background
+expect state summary_model=rules
+expect state summary_tokens=0
+expect state summary_read_only=yes
+expect state summary_change_calls=0
+expect state job_commits=0
+expect state agent_branch_exists=no
+expect state agent_user_head_unchanged=yes
+expect text "Journal"
+expect text "nightly.report"
+expect text "triage.group"
+expect text "nightly.history"
+expect text "nightly.timings"
+expect text "git.log"
+expect text "summary.write"
+
+# The card: 4 failures in 3 groups; all three tests are new against the green night before; the flaky one is named; no timing moved; 3 commits in range.
+expect text "Nightly summary"
+expect text "4 failures in 3 groups"
+expect state summary_headline="4 failures in 3 groups"
+expect text "Since the previous night (2026-11-15 02:30)"
+expect text "New failures (3)"
+expect state summary_new=3
+expect state summary_new_tests="Axis.RetriggerKeepsTarget,Io.ReadsBackSmall,Watcher.CountsStarts"
+expect text "Fixed (0)"
+expect state summary_fixed=0
+expect text "Still failing (0)"
+expect state summary_still=0
+expect text "Flaky tests"
+expect text "Io.ReadsBackSmall"
+expect text "flaky, seen 2 of 5"
+expect state summary_flaky=1
+expect text "Slowest suites"
+expect text "unit-core"
+expect state summary_has_timings=yes
+expect text "Timing changes"
+expect text "No suite changed by more than 20 %"
+expect state summary_timing_changes=0
+expect text "Commits in range"
+expect text "3 commits since the last green night (2026-11-15 02:30)"
+expect state summary_commits=3
+expect state summary_triage_button=enabled
+expect item "Triage failures"
+expect item "Open report"
+expect item "Copy summary"
+expect state summary_pushed=no
+expect state summary_network=no
+expect state summary_ado=no
+screenshot "01-failed-night"
+
+# Copy summary: the markdown is on the clipboard.
+click "Copy summary"
+wait 1
+expect clipboard "# Nightly summary 2026-11-16 02:30"
+expect clipboard "4 failures in 3 groups"
+expect clipboard "## Since the previous night"
+expect clipboard "Io.ReadsBackSmall"
+expect clipboard "flaky, seen 2 of 5"
+expect clipboard "## Commits"
+expect clipboard "3 commits since the last green night"
+
+# Open report: the Morning report page of that night.
+click "Open report"
+wait 1
+expect text "Morning report"
+expect text "2026-11-16 02:30"
+press Escape
+wait 1
+
+# Triage failures: the summary hands over to the triage job on the same report.
+click "Triage failures"
+wait 3
+expect state place=jobs
+expect state triage_job_name="Triage Nightly 2026-11-16 02:30"
+expect state triage_groups=3
+expect state job_status=Done
+expect state triage_pushed=no
+
+# A green night: report 3 (11-14) passed; Io.ReadsBackSmall failed the night before and is fixed. Nothing to triage.
+do "nightly.summary" report=3
+wait 3
+expect state place=jobs
+expect state summary_job_name="Nightly summary 2026-11-14 02:30"
+expect state job_status=Done
+expect state summary_headline=Green
+expect text "Green"
+expect text "Since the previous night (2026-11-13 02:30)"
+expect text "New failures (0)"
+expect text "Fixed (1)"
+expect text "Io.ReadsBackSmall"
+expect text "failed for 1 night"
+expect state summary_new=0
+expect state summary_fixed=1
+expect state summary_fixed_tests=Io.ReadsBackSmall
+expect state summary_still=0
+expect state summary_flaky=0
+expect text "No flaky tests"
+expect text "0 commits since the previous night (2026-11-13 02:30)"
+expect state summary_commits=0
+expect state summary_triage_button=none
+expect item "Open report"
+expect item "Copy summary"
+screenshot "02-green-night"
+
+# Seven nights: Axis fails for the third night in a row, Watcher is fixed, Net.Reconnects is new, Io flakes again, unit-merge got slower.
+do "agent.stub_nightly_fail" nights=7
+wait 1
+expect state nightly_runs=7
+do "nightly.summary" report=latest
+wait 3
+expect state place=jobs
+expect state summary_job_name="Nightly summary 2026-11-18 02:30"
+expect state job_status=Done
+expect state summary_headline="3 failures in 3 groups"
+expect text "3 failures in 3 groups"
+expect text "New failures (2)"
+expect state summary_new=2
+expect state summary_new_tests="Io.ReadsBackSmall,Net.Reconnects"
+expect text "Net.Reconnects"
+expect text "Fixed (1)"
+expect state summary_fixed=1
+expect state summary_fixed_tests=Watcher.CountsStarts
+expect text "Watcher.CountsStarts"
+expect text "failed for 2 nights"
+expect text "Still failing (1)"
+expect state summary_still=1
+expect state summary_still_tests=Axis.RetriggerKeepsTarget
+expect state summary_still_nights=3
+expect text "3 nights"
+expect state summary_flaky=1
+expect text "flaky, seen 3 of 7"
+expect text "unit-merge"
+expect text "+125 %"
+expect text "0.9 s"
+expect state summary_timing_changes=1
+expect state summary_commits=3
+expect state summary_triage_button=enabled
+expect state summary_read_only=yes
+expect state summary_change_calls=0
+expect state summary_pushed=no
+expect state summary_network=no
+expect state summary_ado=no
+expect state branch=story/1114-mine
+expect state agent_user_head_unchanged=yes
+screenshot "03-three-nights"
+click "Copy summary"
+wait 1
+expect clipboard "# Nightly summary 2026-11-18 02:30"
+expect clipboard "Axis.RetriggerKeepsTarget"
+expect clipboard "3 nights"
+expect clipboard "Watcher.CountsStarts"
+expect clipboard "## Timings"
+expect clipboard "unit-merge"

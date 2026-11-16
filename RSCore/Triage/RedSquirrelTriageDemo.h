@@ -27,6 +27,9 @@ namespace redsquirrel
 
 	// Oldest first: 2026-11-12 Passed, 11-13 Failed (Io.ReadsBackSmall), 11-14 Passed, 11-15 Passed, 11-16 Failed.
 	std::vector<TriageDemoReport> TriageDemoReports(const TriageDemoCommits& commits);
-	// Writes their files into <storeRoot>/<folder> and saves each report with the store (clears nothing). "" or why not.
-	std::string TriageWriteDemoReports(const std::filesystem::path& storeRoot, const TriageDemoCommits& commits);
+	// Two more nights after them, for the Nightly summary walk (docs/plans/nightlysummary.md): 11-17 Failed (Axis and Watcher still fail, Io passed), 11-18 Failed (Axis for
+	// the third night, Watcher fixed, Net.Reconnects new, Io.ReadsBackSmall flaky again, unit-merge 0.9 s against 0.4 s before). Both carry the failed commit.
+	std::vector<TriageDemoReport> TriageDemoLaterReports(const TriageDemoCommits& commits);
+	// Writes their files into <storeRoot>/<folder> and saves each report with the store (clears nothing); withLaterNights adds the two later nights (seven reports). "" or why not.
+	std::string TriageWriteDemoReports(const std::filesystem::path& storeRoot, const TriageDemoCommits& commits, bool withLaterNights = false);
 }
