@@ -186,7 +186,7 @@ namespace redsquirrel
 
 	// ---- Runners ----------------------------------------------------------------------------------------------------------
 
-	JobRunner InlineRunner()
+	AgentWorkRunner InlineRunner()
 	{
 		return [](const std::string&, std::function<void(const std::atomic<bool>&)> work)
 		{
@@ -195,7 +195,7 @@ namespace redsquirrel
 		};
 	}
 
-	JobRunner MakeTaskHubRunner(TaskHub& hub)
+	AgentWorkRunner MakeTaskHubRunner(TaskHub& hub)
 	{
 		return [&hub](const std::string& title, std::function<void(const std::atomic<bool>&)> work)
 		{

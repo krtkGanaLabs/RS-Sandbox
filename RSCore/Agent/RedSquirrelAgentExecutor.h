@@ -121,9 +121,9 @@ namespace redsquirrel
 
 	// Where a job's work runs: inline (the default, for tests) or on the Background lane of the task hub (MakeTaskHubRunner).
 	// The work gets a flag that is set when the task is cancelled.
-	using JobRunner = std::function<void(const std::string& title, std::function<void(const std::atomic<bool>& cancelled)> work)>;
-	JobRunner InlineRunner();
-	JobRunner MakeTaskHubRunner(TaskHub& hub);
+	using AgentWorkRunner = std::function<void(const std::string& title, std::function<void(const std::atomic<bool>& cancelled)> work)>;
+	AgentWorkRunner InlineRunner();
+	AgentWorkRunner MakeTaskHubRunner(TaskHub& hub);
 
 	class Executor
 	{
@@ -132,11 +132,11 @@ namespace redsquirrel
 		virtual std::string Name() const = 0;   // "local", "api", "mcp"
 		virtual ExecutorState State() const = 0;
 		virtual JobHandle Submit(const AgentPacket& packet, std::function<void(const JobEvent&)> onEvent) = 0;
-		void SetRunner(JobRunner value) { runner = std::move(value); }
+		void SetRunner(AgentWorkRunner value) { runner = std::move(value); }
 		bool UsesNetwork() const { return false; }   // none of these opens a connection
 
 	protected:
-		JobRunner Runner() const { return (runner ? runner : InlineRunner()); }
+		AgentWorkRunner Runner() const { return (runner ? runner : InlineRunner()); }
 		// A job that failed before it started: one Failed event, already over.
 		static JobHandle Refuse(const AgentPacket& packet, const std::string& executor, const std::string& reason, const std::string& code,
 			const std::function<void(const JobEvent&)>& onEvent);
@@ -145,7 +145,7 @@ namespace redsquirrel
 		static std::string NewJobId(const AgentPacket& packet);
 
 	private:
-		JobRunner runner;
+		AgentWorkRunner runner;
 	};
 
 	// Runs the existing AgentLoop with a model of the Local slot. The default model is the offline stub model; a host passes a

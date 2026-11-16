@@ -46,7 +46,7 @@ namespace redsquirrel
 		{
 			if (state.runnersSet)
 				return;
-			const JobRunner runner = MakeTaskHubRunner(TaskHub::Instance());   // events come from the Background lane
+			const AgentWorkRunner runner = MakeTaskHubRunner(TaskHub::Instance());   // events come from the Background lane
 			state.stub.SetRunner(runner);
 			state.local.SetRunner(runner);
 			state.api.SetRunner(runner);
