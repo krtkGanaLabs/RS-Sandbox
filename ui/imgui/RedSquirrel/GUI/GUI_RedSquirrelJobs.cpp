@@ -276,14 +276,15 @@ namespace redsquirrel
 				Advance(entry->run, entry->id);
 		}
 
-		// Pause after this step, and Continue in auto mode: the mode switch saves the job's file, so it runs on the Background lane.
+		// Pause after this step, and Continue in auto mode: the mode switch saves the job's file, so it runs off the UI thread.
 		void PauseAfterThisStep(const std::string& id)
 		{
 			const std::shared_ptr<Entry> entry = Find(id);
 			if (!entry || !entry->run)
 				return;
 			const std::shared_ptr<AgentJobRun> run = entry->run;
-			TaskHub::Instance().Submit("Pause agent job " + id, TaskKind::Model, [run](TaskContext&) { run->SetMode(AgentTaskMode::Step); }, BackgroundLane());
+			// Normal lane, not Background: the job itself holds a Background worker, and the pause must not wait behind it.
+			TaskHub::Instance().Submit("Pause agent job " + id, TaskKind::Model, [run](TaskContext&) { run->SetMode(AgentTaskMode::Step); }, SubmitOptions());
 		}
 
 		void ContinueInAutoMode(const std::string& id)
