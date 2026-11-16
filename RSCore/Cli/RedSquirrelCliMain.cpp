@@ -59,6 +59,8 @@
 #include "RedSquirrelViewCommands.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMcpServer.h"
+#include "RedSquirrelAgentMcpServer.h"
+#include "RedSquirrelAgentToolsIndex.h"
 #include "RedSquirrelRemoteTools.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelAtlasWriter.h"
@@ -109,6 +111,7 @@ namespace
 			"  pack export [f]  write the index and Atlas texts of this repository to one file for the team\n"
 			"  pack import <f>  check the pack is for this repository, take its Atlas texts and index from it\n"
 			"  mcp              serve the commands to an MCP host over stdio\n"
+			"  mcp-agent        serve the agent pipeline (packet, jobs, tools by class, result) to an MCP host over stdio; off until Settings > Agents turns mcp_enabled on\n"
 			"  host <claude|copilot|copilot-cli> [write]   connect Claude Code, Copilot in VS Code or the Copilot CLI to rs mcp\n"
 			"                   (shows the files; write saves them)\n"
 			"  log [words] [days=N] [limit=N]   your activity log, newest last; log level [summary|full] shows or sets how much it keeps;\n"
@@ -459,7 +462,7 @@ int main(int argc, char** argv)
 		}
 		options.values = values;
 	}
-	PrepareConsole(options.command == "mcp");
+	PrepareConsole(options.command == "mcp" || options.command == "mcp-agent");
 	if (options.command == "version")
 	{
 		std::cout << "rs " << kRedSquirrelVersion << "\n";
@@ -496,6 +499,8 @@ int main(int argc, char** argv)
 	CoreSettings settings;
 	const std::filesystem::path dataFolder = options.dataFolder.empty() ? DefaultDataFolder() : options.dataFolder;
 	settings.storage.databaseFile = dataFolder / "redsquirrel.db";
+	if (options.command == "mcp-agent")
+		LogToFile(dataFolder / "redsquirrel-mcp.log");   // stdout is the protocol: the log goes to a file only
 	RSCore& core = RSCore::Instance();
 	core.Start(settings);
 
@@ -580,7 +585,7 @@ int main(int argc, char** argv)
 		// `rs mcp`: a host that wants another server connects to it itself, under its own trust settings, instead
 		// of reaching it through RedSquirrel.
 		std::vector<std::shared_ptr<McpClient>> remoteClients;
-		if (options.command == "help" || (options.command != "mcp" && options.command != "chat" && registry.Find(options.command) == nullptr))
+		if (options.command == "help" || (options.command != "mcp" && options.command != "mcp-agent" && options.command != "chat" && registry.Find(options.command) == nullptr))
 		{
 			std::string remoteError;
 			std::vector<std::string> problems;
@@ -660,6 +665,83 @@ int main(int argc, char** argv)
 		else if (options.command == "mcp")
 		{
 			McpServer server(registry, [&refresh] { refresh(); });
+			server.Serve(std::cin, std::cout);
+		}
+		else if (options.command == "mcp-agent")
+		{
+			AgentMcpConfig agent;
+			agent.enabled = (ReadSetting(core.AppConfig(), "mcp_enabled") == "on");
+			agent.dataFolder = dataFolder;
+			agent.repoRoot = root;
+			// packet_get is Copy to agent: the agent_context command, then the same rebuild the app does, so the content id is the clipboard's.
+			agent.packetSource = [&registry, &refresh, root](const Json& arguments, AgentPacket& packet, std::string& problem)
+			{
+				const Command* command = registry.Find("agent_context");
+				if (command == nullptr)
+				{
+					problem = "The agent_context command is not available";
+					return false;
+				}
+				Json asked = Json::object();
+				for (const char* key : { "kind", "depth", "key", "path", "first_line", "last_line", "notes", "check", "line", "message" })
+					if (arguments.contains(key))
+						asked[key] = arguments[key];
+				if (!asked.contains("kind"))
+					asked["kind"] = "pr";
+				if (asked["kind"] == "pr" && !asked.contains("key"))
+				{
+					std::string branch = RunProcess("git", { "rev-parse", "--abbrev-ref", "HEAD" }, root).output;
+					while (!branch.empty() && std::isspace(static_cast<unsigned char>(branch.back())))
+						branch.pop_back();
+					asked["key"] = branch;
+				}
+				Json checked;
+				problem = CheckArguments(*command, asked, checked);
+				if (!problem.empty())
+					return false;
+				refresh();
+				const CommandResult result = command->run(checked);
+				if (!result.error.empty())
+				{
+					problem = result.error;
+					return false;
+				}
+				AgentOrigin origin;
+				const Json& from = result.data.value("origin", Json::object());
+				origin.repository = from.value("repository", std::string());
+				origin.branch = from.value("branch", std::string());
+				origin.commit = from.value("commit", std::string());
+				origin.base = from.value("base", std::string());
+				origin.baseSha = from.value("baseSha", std::string());
+				std::string contentId;
+				if (!RebuildAgentPacketFromCopy(result.text, result.data.value("title", std::string()), result.data.value("kind", std::string()), result.data.value("depth", std::string()),
+					result.data.value("tokens", 0), result.data.value("notIncluded", std::vector<std::string>()), origin, result.data.value("notes", std::string()), packet, contentId))
+				{
+					problem = "The packet could not be rebuilt from the context";
+					return false;
+				}
+				return true;
+			};
+			// The tools that need the index: the same registry commands the app's jobs use.
+			agent.backendFactory = [&registry, &core, &repository]
+			{
+				AgentToolBackend backend;
+				const CommandCaller caller{ "mcp-agent", CommandTier::Navigate, {}, {} };
+				const auto viaCommand = [&registry, caller](const char* name, const char* argument, const char* from)
+				{
+					return [&registry, caller, name, argument, from](const AgentToolCall& call) -> ToolResult
+					{
+						const std::string value = (call.arguments.contains(from) && call.arguments[from].is_string() ? call.arguments[from].get<std::string>() : std::string());
+						const CommandResult result = registry.Run(name, { { argument, value } }, caller);
+						return { result.error.empty() ? result.text : result.error, !result.error.empty() };
+					};
+				};
+				backend.bodies["index.search"] = viaCommand("search_symbols", "query", "query");
+				backend.bodies["symbol.callers"] = viaCommand("callers", "symbol", "symbol");
+				backend.tests = AgentGraphTestImpact(core.GetDatabase(), repository.id, core.Settings().retrieval.minEdgeConfidence);
+				return backend;
+			};
+			AgentMcpServer server(agent);
 			server.Serve(std::cin, std::cout);
 		}
 		else if (options.command == "pr_check" && !(options.values.size() == 1 && options.values.front() == "help"))

@@ -248,9 +248,10 @@ TEST_F(AgentMcpTest, ToolsListOffersTheToolsByClassAndNoShellOrPush)
 		EXPECT_NE(name, "run");
 		EXPECT_EQ(tool["inputSchema"]["type"], "object") << name;
 	}
+	bool searchTakesAJob = false;
 	for (const Json& tool : tools)
-		if (tool["name"] == "index_search")
-			EXPECT_TRUE(tool["inputSchema"]["properties"].contains("job"));
+		searchTakesAJob = (searchTakesAJob || (tool["name"] == "index_search" && tool["inputSchema"]["properties"].contains("job")));
+	EXPECT_TRUE(searchTakesAJob);
 }
 
 TEST_F(AgentMcpTest, WhenDisabledInitializeWorksAndEveryToolIsRefusedWithAReason)
@@ -399,8 +400,9 @@ TEST_F(AgentMcpTest, AnApproveToolSendsNothingAndLeavesAConfirmCardInTheApp)
 	EXPECT_TRUE(result["isError"]);
 	EXPECT_NE(Text(result).find(kAgentMcpNeedsPerson), std::string::npos);
 	EXPECT_EQ(adoSent.load(), 0);
-	const Json card = JobFile(job, "pending_approval.json");
-	ASSERT_TRUE(card.is_object());
+	const Json cards = JobFile(job, "pending_approval.json")["cards"];
+	ASSERT_EQ(cards.size(), 1u);
+	const Json card = cards[0];
 	EXPECT_EQ(card["tool"], "ado.comment");
 	EXPECT_EQ(card["question"], "Post comment to Azure DevOps?");
 	EXPECT_EQ(card["accept"], "Post comment");
@@ -410,7 +412,7 @@ TEST_F(AgentMcpTest, AnApproveToolSendsNothingAndLeavesAConfirmCardInTheApp)
 	const Json journal = JobFile(job, "journal.json");
 	bool declinedRow = false;
 	for (const Json& row : journal.contains("entries") ? journal["entries"] : journal)
-		declinedRow = declinedRow || (row.value("tool", "") == "ado.comment" && row.value("cls", "") == "approve");
+		declinedRow = declinedRow || (row.value("tool", "") == "ado.comment" && row.value("class", "") == "approve" && row.value("model", "") == "mcp");
 	EXPECT_TRUE(declinedRow);
 }
 
@@ -525,6 +527,19 @@ TEST_F(AgentMcpTest, ServeAnswersEachLineAndWritesNothingElse)
 	EXPECT_EQ(replies[2]["id"], 2);
 	EXPECT_FALSE(replies[2]["result"]["tools"].empty());
 	EXPECT_EQ(replies[3]["id"], 3);
+}
+
+TEST_F(AgentMcpTest, PipelinedCallsRunInTheOrderTheyWereSent)
+{
+	std::istringstream input(Json{ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "tools/call" }, { "params", { { "name", "packet_get" }, { "arguments", { { "job_kind", "review" } } } } } }.dump() + "\n"
+		+ Json{ { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "tools/call" }, { "params", { { "name", "job_start" }, { "arguments", { { "kind", "review" } } } } } }.dump() + "\n");
+	std::ostringstream output;
+	server->Serve(input, output);
+	const std::vector<Json> replies = Lines(output.str());
+	ASSERT_EQ(replies.size(), 2u);
+	EXPECT_EQ(replies[0]["id"], 1);
+	EXPECT_FALSE(replies[1]["result"]["isError"].get<bool>()) << replies[1].dump();
+	EXPECT_EQ(JobFile(server->JobIds().front(), "job.json")["status"], "Stopped");   // the client's input ended
 }
 
 TEST_F(AgentMcpTest, ServeWorksThroughAPipeWithAClientOnAnotherThread)

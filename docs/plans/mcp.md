@@ -43,7 +43,7 @@ The packet test suite checks that Copy to agent (clipboard text), the local exec
 
 ## Cancel and close
 * `notifications/cancelled` for a running `tools/call`: the call is not interrupted (a tool body has its own time limit) but its reply is dropped, as the MCP spec asks.
-* End of input (the client closed the pipe) while calls run: every job this server started and that is still active is marked `Stopped` ("Stopped (MCP client closed)"); the server waits for the calls in flight, then ends. Partial results and the agent branch stay.
+* End of input (the client closed the pipe) while calls run: every job this server started and that is still active is marked `Stopped` ("Stopped (MCP client closed)") once the calls are done; the calls the client already sent finish first (each tool has its time limit), then the jobs stop and the server ends. Calls run one after the other in the order they were sent, so a client may pipeline `packet_get` and `job_start`. Partial results and the agent branch stay.
 * Malformed input: invalid JSON is `-32700`, not a request `-32600`, unknown method `-32601`, bad parameters `-32602`; the server goes on with the next line.
 
 ## Tests (gtest, in-process through a stream pair)

@@ -78,15 +78,14 @@ namespace redsquirrel
 		void AppendJournal(JobState& job, const AgentJobEntry& entry);
 		void Finish(JobState& job, const std::string& status, const std::string& reason);
 		std::string PacketText(const AgentPacket& packet) const;
+		// Commits what the job's tools wrote in the worktree (the git.commit tool and result_submit): the full sha, or why not.
+		bool CommitWorktreeChange(JobState& job, const std::string& message, std::string& sha, std::string& problem);
 
 		AgentMcpConfig config;
 		mutable std::mutex lock;
 		std::map<std::string, std::shared_ptr<JobState>> jobs;
 		std::vector<std::string> order;
 		std::optional<AgentPacket> current;
-		std::mutex callsLock;
-		std::condition_variable callsDone;
-		int callsInFlight = 0;
 	};
 
 	// ---- the Settings card ------------------------------------------------------------------------------------------------------

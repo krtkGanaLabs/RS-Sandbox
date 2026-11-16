@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "RedSquirrelAgentExecutor.h"
+#include "RedSquirrelAgentMcpServer.h"
 #include "RedSquirrelAgentPacket.h"
 
 using namespace redsquirrel;
@@ -417,4 +419,34 @@ TEST(AgentPacket, ClipboardTextIsValidUtf8SoItReadsBackEqual)
 	EXPECT_EQ(clean, std::string("ok \xE2\x89\x88 ") + "\xEF\xBF\xBD\xEF\xBF\xBD" + " cut, latin \xEF\xBF\xBD end");
 	EXPECT_EQ(ToValidUtf8(clean), clean);   // valid text is left alone
 	EXPECT_EQ(ToValidUtf8("plain \xF0\x9F\x99\x82"), "plain \xF0\x9F\x99\x82");
+}
+
+// Copy to agent, the local executor and the MCP server: one packet. The MCP door hands out exactly the JSON the packet has, and what comes back from
+// it is read by the same reader the other doors use.
+TEST(AgentPacket, TheMcpDoorHandsOutTheSamePacketAsCopyToAgentAndLocal)
+{
+	const AgentPacket built = Fixture();
+	AgentMcpConfig config;
+	config.enabled = true;
+	config.dataFolder = std::filesystem::temp_directory_path() / "redsquirrel_packet_mcp_door";
+	config.repoRoot = config.dataFolder / "repo";
+	config.packetSource = [&built](const Json&, AgentPacket& packet, std::string&) { packet = built; return true; };
+	AgentMcpServer server(config);
+	const auto reply = server.Handle({ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "tools/call" }, { "params", { { "name", "packet_get" }, { "arguments", Json::object() } } } });
+	ASSERT_TRUE(reply.has_value());
+	const std::string text = (*reply)["result"]["content"][0]["text"];
+	EXPECT_EQ(Json::parse(text), AgentPacketToJson(built));
+	AgentPacket viaMcp;
+	std::string error;
+	ASSERT_TRUE(AgentPacketFromJson(text, viaMcp, error)) << error;
+	std::string body, clipboardId;
+	ASSERT_TRUE(SplitContentIdLine(RenderAgentPacketMarkdown(built), body, clipboardId));
+	EXPECT_EQ(viaMcp.contentId, clipboardId);
+	StubExecutor local;
+	const JobHandle handle = local.Submit(viaMcp, nullptr);
+	ASSERT_TRUE(handle.WaitUntilOver(5000));
+	EXPECT_EQ(handle.Result().packetContentId, clipboardId);
+	EXPECT_EQ(AgentPacketToJson(viaMcp), AgentPacketToJson(built));
+	std::error_code ignored;
+	std::filesystem::remove_all(config.dataFolder, ignored);
 }
