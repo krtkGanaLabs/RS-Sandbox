@@ -118,21 +118,14 @@ namespace redsquirrel
 		}
 
 		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
-		// enabled before disabled; among equals the one in a tooltip, else a popup/menu, else (ordinary windows) in the window drawn last
-		// this frame (not the z order: the old behaviour), in that window the first in reading order on screen (top-most, then left-most),
-		// else the one drawn last.
+		// enabled before disabled; among equals the one in a tooltip, else a popup/menu, else (ordinary windows) the one drawn last,
+		// as it always was: the frozen scripts name "##switch", "Home" or "Branch" and mean the last one on the page.
 		// An item under another window is never the answer: with `coveredItem` it reports the best covered one instead.
-		// `candidate` is preferred over `current`: in a window further front; in the same window higher, or on the same row further left.
+		// `candidate` is preferred over `current`: in a window of a higher rank (tooltip, popup), else drawn later.
 		bool ReadsBefore(const SeenItem& candidate, const SeenItem& current)
 		{
 			if (candidate.windowRank != current.windowRank)
 				return (candidate.windowRank > current.windowRank);
-			if (candidate.windowFirst != current.windowFirst)
-				return (candidate.windowFirst > current.windowFirst);
-			if (candidate.rect.Min.y != current.rect.Min.y)
-				return (candidate.rect.Min.y < current.rect.Min.y);
-			if (candidate.rect.Min.x != current.rect.Min.x)
-				return (candidate.rect.Min.x < current.rect.Min.x);
 			return (candidate.order > current.order);
 		}
 
@@ -936,6 +929,10 @@ namespace redsquirrel
 			--settleFrames;   // a scroll is on its way: look again when it has arrived
 			return true;
 		}
+		// A target that is merely late (a page still loading) needs no looking around: a person waits a moment before scrolling.
+		// Probe frames render everything unclipped, which is slow on a big page, so they start only after the target was missing for a while.
+		if (!capture.probeReady && lookFrames++ < kProbeAfterFrames)
+			return false;
 		const std::string query = Lower(step.argument);
 		// Where the wanted thing lies: the window it was drawn in and its screen rows (from the last probe frame).
 		ImGuiID inner = 0;
@@ -998,7 +995,7 @@ namespace redsquirrel
 		}
 		if (!located)
 		{
-			capture.probeNext = !capture.probeNow;   // every other frame looks at what is scrolled away
+			capture.probeNext = !capture.probeNow && (probeLooks++ % kProbeEvery) == 0;   // now and then looks at what is scrolled away
 			return false;
 		}
 		// Scroll the window it is in and the scrolling windows around it, the inner one first: what each one moved is gone from the next.
@@ -1012,6 +1009,8 @@ namespace redsquirrel
 			const float target = ScrollToReveal(window->Scroll.y, window->ScrollMax.y, viewLow, viewHigh, low, high);
 			if (std::fabs(target - window->Scroll.y) < 0.5f)
 				continue;
+			if (std::none_of(scrolledFrom.begin(), scrolledFrom.end(), [&](const std::pair<unsigned, float>& memo) { return (memo.first == window->ID); }))
+				scrolledFrom.emplace_back(window->ID, window->Scroll.y);
 			ImGui::SetScrollY(window, target);
 			const float moved = target - window->Scroll.y;
 			low -= moved;
@@ -1024,8 +1023,21 @@ namespace redsquirrel
 		if (scrolled)
 			settleFrames = 3;
 		else
-			capture.probeNext = !capture.probeNow;   // nothing left to scroll here: keep looking (it may be elsewhere)
+			capture.probeNext = !capture.probeNow && (probeLooks++ % kProbeEvery) == 0;   // nothing left to scroll here: keep looking (it may be elsewhere)
 		return scrolled;
+	}
+
+	bool RedSquirrelUiScript::RestoreScrolls()
+	{
+		bool restored = false;
+		for (const std::pair<unsigned, float>& memo : scrolledFrom)
+			if (ImGuiWindow* window = ImGui::FindWindowByID(memo.first); window != nullptr && window->Active && std::fabs(window->Scroll.y - memo.second) >= 0.5f)
+			{
+				ImGui::SetScrollY(window, (std::min)(memo.second, window->ScrollMax.y));
+				restored = true;
+			}
+		scrolledFrom.clear();
+		return restored;
 	}
 
 	void RedSquirrelUiScript::BeforeNewFrame(double)
@@ -1083,6 +1095,10 @@ namespace redsquirrel
 		Seen().probeReady = false;
 		Seen().probeNext = false;
 		settleFrames = 0;
+		lookFrames = 0;
+		probeLooks = 0;
+		restoreFrames = 0;
+		scrolledFrom.clear();
 		++current;
 		phase = 0;
 		stepStarted = -1.0;
@@ -1284,6 +1300,13 @@ namespace redsquirrel
 		}
 		if (step.verb.rfind("expect ", 0) == 0)
 		{
+			if (restoreFrames > 0)
+			{
+				// The step scrolled only to look: the page is back where it was before the next step starts.
+				if (--restoreFrames == 0)
+					Finish(true, "", now);
+				return std::nullopt;
+			}
 			bool shown = false;
 			const SeenItem* coveredItem = nullptr;
 			if (step.verb == "expect text")
@@ -1315,7 +1338,10 @@ namespace redsquirrel
 			{
 				if (++phase > 1)   // so in two frames running, not a flicker
 				{
-					Finish(true, "", now);
+					if (RestoreScrolls())
+						restoreFrames = 4;   // the scroll back arrives within a frame or two; the next step looks at the page as it was
+					else
+						Finish(true, "", now);
 					return std::nullopt;
 				}
 			}

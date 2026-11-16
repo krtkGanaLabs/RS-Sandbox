@@ -174,7 +174,15 @@ namespace redsquirrel
 		// The step's target was not found on the screen: looks for it where the windows have it scrolled out of view and scrolls
 		// there (true while that is going on). Also asks for the "probe" frames (clipping off) that find such targets.
 		bool SeekScrolledTarget(const Step& step);
+		// An `expect` that had to scroll to look puts the page back afterwards, as a person who only read down the page would.
+		bool RestoreScrolls();
+		static constexpr int kProbeAfterFrames = 30;   // frames a target must be missing before the runner starts looking around for it
+		static constexpr int kProbeEvery = 4;          // then every this many looks one is a probe frame
 		int settleFrames = 0;   // after a scroll: frames to wait for it to arrive before the next look
+		int lookFrames = 0;     // frames this step has looked for its target in vain
+		int probeLooks = 0;
+		int restoreFrames = 0;  // after an expect scrolled back: frames to let it arrive before the step ends
+		std::vector<std::pair<unsigned, float>> scrolledFrom;   // windows this step scrolled, with their scroll before
 
 		std::vector<Step> steps;
 		std::vector<Outcome> outcomes;

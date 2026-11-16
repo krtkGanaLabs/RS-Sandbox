@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -32,6 +33,7 @@ namespace
 		std::vector<RedSquirrelUiScript::Outcome> outcomes;
 		std::vector<RedSquirrelUiScript::ImGuiError> errors;
 		float scrollEnd = 0.0f;
+		float scrollMost = 0.0f;   // the furthest the page was scrolled at any frame
 	};
 
 	// What else is drawn after the page window, for the front-window tests.
@@ -279,6 +281,13 @@ namespace
 			DrawPage(page, clicked);
 			++frameNumber;
 			script.AfterFrame(now);
+			if (ImGuiWindow* window = ImGui::FindWindowByName(("Job " + std::to_string(pageNumber)).c_str()))
+			{
+				float scrolled = window->Scroll.y;
+				if (page.inView && !window->DC.ChildWindows.empty())
+					scrolled = window->DC.ChildWindows.back()->Scroll.y;
+				result.scrollMost = (std::max)(result.scrollMost, scrolled);
+			}
 			ImGui::Render();
 		}
 		result.ran = script.Done();
@@ -323,7 +332,24 @@ TEST(UiScriptSeek, TextBelowTheViewScrollsDown)
 		bool clicked = false;
 		const Result result = Play(page, "timeout 20\nexpect text \"Journal row 119\"\n", &clicked);
 		ExpectAllPassed(result, 1);
-		EXPECT_GT(result.scrollEnd, 100.0f);
+		EXPECT_GT(result.scrollMost, 100.0f);   // it scrolled down to read the line
+		EXPECT_FLOAT_EQ(result.scrollEnd, 0.0f);   // and an expect puts the page back where it was
+	}
+}
+
+TEST(UiScriptSeek, ClickScrollsToTheTargetAndLeavesThePageThere)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 100 }, { Block::Hides, 1 } } };
+		page.inView = inView;
+		bool clicked = false;
+		hideHit = -1;
+		const Result result = Play(page, "timeout 20\nclick \"Hide\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_EQ(hideHit, 0) << Describe(result);   // it is in view only after scrolling
+		EXPECT_GT(result.scrollEnd, 50.0f);
 	}
 }
 
@@ -424,7 +450,7 @@ TEST(UiScriptSeek, TextClippedAwayInViewDoesNotHideTheRealOneAbove)
 	}
 }
 
-TEST(UiScriptSeek, SameLabelButtonsPickTheTopMostVisibleOne)
+TEST(UiScriptSeek, SameLabelButtonsPickTheOneDrawnLast)
 {
 	for (const bool inView : { false, true })
 	{
@@ -435,7 +461,7 @@ TEST(UiScriptSeek, SameLabelButtonsPickTheTopMostVisibleOne)
 		hideHit = -1;
 		const Result result = Play(page, "timeout 20\nclick \"Hide\"\n", &clicked);
 		ExpectAllPassed(result, 1);
-		EXPECT_EQ(hideHit, 0) << Describe(result);
+		EXPECT_EQ(hideHit, 5) << Describe(result);   // as it always was: the frozen scripts mean the last one on the page
 		EXPECT_NE(result.outcomes.back().detail.find("aimed at \"Hide\""), std::string::npos) << Describe(result);
 	}
 }
@@ -451,7 +477,7 @@ TEST(UiScriptSeek, SameLabelButtonBelowTheViewDoesNotWinOverAVisibleOne)
 		hideHit = -1;
 		const Result result = Play(page, "timeout 20\nclick \"Hide\"\n", &clicked);
 		ExpectAllPassed(result, 1);
-		EXPECT_EQ(hideHit, 0) << Describe(result);
+		EXPECT_EQ(hideHit, 1) << Describe(result);   // the last one in view; the three below the view are not looked at
 		EXPECT_FLOAT_EQ(result.scrollEnd, 0.0f);
 	}
 }
