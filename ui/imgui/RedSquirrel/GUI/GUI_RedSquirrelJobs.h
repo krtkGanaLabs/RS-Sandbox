@@ -20,6 +20,9 @@ namespace redsquirrel
 		int failStep = 0;       // the check of this step fails failTimes times in a row
 		int failTimes = 0;
 		int maxRetries = 2;
+		// Phase 3 step 5b: the flow ends with the Run flow node "Merge agent branch" (scripted build and tests, the Confirm card moves your branch).
+		bool merge = false;
+		bool conflict = false;   // do "agent.stub_conflict": one step on src/StubConflict.cpp and a person-side commit on the same lines (focus fixture only)
 	};
 
 	struct JobsStartResult
@@ -32,6 +35,8 @@ namespace redsquirrel
 
 	// The scripted jobs, on the repository the agent branch page works on. Both run on the Background lane.
 	JobsStartResult JobsStartStubTask(const std::string& repositoryName, const std::string& branch, const JobsStubTask& options);
+	// do "agent.stub_dirty": writes (make) or deletes notes-dirty.txt, an untracked file, in the person's repository. Focus fixture only; returns "" or why not.
+	std::string JobsStubDirty(bool make);
 	JobsStartResult JobsStartStubReview(const std::string& repositoryName, const std::string& branch, const std::string& name);
 	// Phase 3 step 3, do "agent.stub_tools" / "agent.stub_tools_review": a scripted job whose planned steps make tool calls through the one registry and its sandbox
 	// (RedSquirrelAgentTools.h): a Task in its own worktree, or a Review with read tools only. Deterministic, no model, nothing sent anywhere.

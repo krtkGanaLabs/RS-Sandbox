@@ -1470,7 +1470,7 @@
 		},
 		{
 			"title": "NodeSubflow",
-			"description": "Runs another flow as one step: it reads the listed values (all when empty), runs every step of that flow, and hands the listed values back (all when empty). Approvals belong in the outer flow.",
+			"description": "Run flow: runs another flow as one step. It reads the listed values (list them; an old node with none hands in all), runs every step of that flow, and hands the listed values back. If the nested flow sets end_reason, this run stops with that reason.",
 			"x-path": "Flow/Subflow",
 			"x-summary": "Runs another flow as one step",
 			"x-forUser": true,
@@ -1490,14 +1490,48 @@
 					"default": ""
 				},
 				"inputs": {
-					"description": "Reads: Values handed in; empty hands in all",
+					"description": "Reads: Values handed in by name; list them (an old node with none hands in all)",
 					"x-kind": "list (one item per line)",
 					"default": ""
 				},
 				"outputs": {
-					"description": "Hands back: Values handed back; empty hands back all",
+					"description": "Hands back: Values handed back by name; a name the nested flow did not write comes back empty",
 					"x-kind": "list (one item per line)",
 					"default": ""
+				}
+			}
+		},
+		{
+			"title": "NodeMergeStep",
+			"description": "A step of the Merge agent branch flow: check the branches, make the merge branch, merge, resolve with rules, commit the merge, build, run the targeted tests, and move your branch after you confirm. Works in the agent worktree; your branch moves only at the last step, by a fast-forward. Runs only inside a Task job.",
+			"x-path": "Agent/MergeStep",
+			"x-summary": "A step of the Merge agent branch flow",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"Next",
+				"Stop here"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeMergeStep"
+				},
+				"step": {
+					"description": "Step: Which part of the merge this step does",
+					"x-kind": "choice",
+					"default": "check",
+					"enum": [
+						"check",
+						"branch",
+						"merge",
+						"resolve",
+						"commit",
+						"build",
+						"tests",
+						"move"
+					]
 				}
 			}
 		},

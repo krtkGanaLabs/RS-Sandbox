@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -19,6 +21,9 @@
 #include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelAgentJobRun.h"
 #include "RedSquirrelAgentJobs.h"
+#include "RedSquirrelAgentMerge.h"
+#include "RedSquirrelAgentMergeFlow.h"
+#include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelAgentTools.h"
 #include "RedSquirrelIds.h"
@@ -26,6 +31,8 @@
 #include "RedSquirrelReviewFindings.h"
 #include "RedSquirrelReviewJob.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelPresetLibrary.h"
+#include "RedSquirrelUserData.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -45,6 +52,19 @@ namespace redsquirrel
 			std::atomic<int> sent{ 0 };            // approve tools that really went out (the scripted ones never send)
 		};
 
+		// A Task job that calls the Merge agent branch flow through its Run flow node (Phase 3 step 5b): the host of the flow, what the call cost the parent, and
+		// the facts the view and ui_state read. Created with the job; the flow starts when the job's steps are done.
+		struct MergeLive
+		{
+			std::mutex lock;
+			std::shared_ptr<AgentMergeRun> run;
+			bool called = false;
+			int parentRow = 0;            // n of the Run flow row
+			int stepsForCall = 0;         // steps of the parent's budget that the call used
+			int depthSeen = 0;
+			std::string calledBy;         // the job's title
+		};
+
 		// One job as the place holds it: a live run, or what was read from disk.
 		struct Entry
 		{
@@ -55,6 +75,7 @@ namespace redsquirrel
 			bool journalFile = false;
 			std::shared_ptr<AgentJobRun> run;       // set for a job started in this process
 			std::shared_ptr<ToolsLive> tools;       // set for a scripted tools job
+			std::shared_ptr<MergeLive> merge;       // set for a Task job whose flow ends with the Merge agent branch call
 			// Phase 3 step 4: a Review job of the review engine, and a Task job that "Fix this" made.
 			std::shared_ptr<ReviewJobHandle> review;
 			std::string reviewBranch;
@@ -235,6 +256,135 @@ namespace redsquirrel
 			store.entries.push_back(entry);
 			store.openId = entry->id;
 			store.replay = Replay();
+		}
+
+		const FlowRegistry& MergeNodes()
+		{
+			static const FlowRegistry registry = []
+			{
+				FlowRegistry made;
+				RegisterAgentNodes(made);
+				return made;
+			}();
+			return registry;
+		}
+
+		// The closing step of a Task job whose flow ends with the Run flow node "Merge agent branch" (docs/plans/mergeflow.md). Runs on the job's thread,
+		// on the Background lane, after the last step passed; it blocks at the Confirm card ("Waiting for you"). The call is one step of the job's budget;
+		// the nested steps are journal rows under the Run flow row.
+		AgentJobFinish RunMergeFlow(AgentJobRun& job, const std::shared_ptr<MergeLive>& live, const std::string& name, const std::string& title)
+		{
+			AgentJobFinish finish;
+			const AgentBranchMergeTarget target = AgentBranchMergeTargetOf(name);
+			if (!target.found)
+			{
+				finish.status = "Failed";
+				finish.reason = "The job's worktree is not there";
+				return finish;
+			}
+			const auto library = std::make_shared<FlowPresetLibrary>(MergeNodes(), PresetFolders(target.repoRoot), FeedbackFile(UserDataFolder()));
+			const auto loadFlow = [library](const std::string& flowName) -> std::unique_ptr<FlowGraph>
+			{
+				for (const PresetEntry& preset : library->List())
+					if (preset.name == flowName)
+						return library->Load(preset.id);
+				return nullptr;
+			};
+			if (!loadFlow("Merge agent branch"))
+			{
+				finish.status = "Failed";
+				finish.reason = "The flow preset Merge agent branch was not found";
+				return finish;
+			}
+			FlowGraph outer(MergeNodes());
+			outer.name = title;
+			FlowNode* call = outer.Add("NodeSubflow", "Run flow: Merge agent branch");
+			call->Property("flow")->value = "Merge agent branch";
+			call->Property("inputs")->value = "agent_branch";
+			call->Property("outputs")->value = "merge_status\nmerge_branch\nmerge_tip\nmerge_reason\nend_reason";
+			outer.Connect(kStartNodeId, kPin1, call->id, kPin1);
+			outer.Connect(call->id, kPin1, kEndNodeId, kPin1);
+
+			const auto parentRow = std::make_shared<int>(0);
+			const auto self = std::make_shared<std::weak_ptr<AgentMergeRun>>();
+			AgentMergeRunSetup mergeSetup;
+			mergeSetup.context.worktree = target.worktree;
+			mergeSetup.context.personRepo = target.repoRoot;
+			mergeSetup.context.job = target.job;
+			mergeSetup.context.agentBranch = target.agentBranch;
+			mergeSetup.backend = AgentMergeStubBackend();   // the scripted job: nothing is built, the stub tests pass
+			mergeSetup.ignoredUntracked = { "notes-dirty.txt" };   // the click walk's scripted dirty file (agent.stub_dirty)
+			AgentJobRun* const owner = &job;
+			mergeSetup.addRow = [owner, parentRow](const AgentNestedRow& row, bool save) { owner->AddNestedRow(*parentRow, 1, row, save); };
+			mergeSetup.confirm = [owner](const AgentMergeCard& card, const std::function<std::string()>& action)
+			{
+				switch (owner->AwaitConfirm("merge.move", card.question, card.detail, card.accept, card.decline, action))
+				{
+				case AgentJobRun::ConfirmAnswer::Confirmed:
+					return AgentMergeAnswer::Moved;
+				case AgentJobRun::ConfirmAnswer::Declined:
+					return AgentMergeAnswer::Declined;
+				default:
+					return AgentMergeAnswer::Stopped;
+				}
+			};
+			mergeSetup.stepEnded = [owner, self]
+			{
+				if (const std::shared_ptr<AgentMergeRun> merge = self->lock())
+					merge->RefreshFacts();
+				owner->SaveNow();   // the journal is written once per step
+			};
+			mergeSetup.stopRequested = [owner] { return owner->StopRequested(); };
+			const auto merge = std::make_shared<AgentMergeRun>(mergeSetup);
+			*self = merge;
+
+			const int stepsBefore = job.Meta().budget.stepsUsed;
+			*parentRow = job.BeginNested("Merge agent branch", "agent_branch=" + target.agentBranch);
+			{
+				std::lock_guard<std::mutex> guard(live->lock);
+				live->run = merge;
+				live->called = true;
+				live->parentRow = *parentRow;
+				live->stepsForCall = job.Meta().budget.stepsUsed - stepsBefore;
+				live->depthSeen = 1;
+				live->calledBy = title;
+			}
+			AgentServices services;
+			services.merge = merge;
+			services.loadFlow = loadFlow;
+			services.onNested = [owner, merge](const AgentNestedEvent& event)
+			{
+				if (event.kind == AgentNestedEvent::Kind::Step)
+					merge->NoteNested(event.stepsDone, event.stepCap);
+				owner->PollCancel();   // the task hub's flag becomes a stop request between the nested steps
+			};
+			FlowContext context;
+			context.services = &services;
+			context.values["agent_branch"] = target.agentBranch;
+			context.cancel = &job.StopFlag();
+			const auto began = std::chrono::steady_clock::now();
+			const NodeResult result = RunFlowInline(outer, context);
+			merge->RefreshFacts();
+			const AgentMergeInfo info = merge->Info();
+			const long long took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
+			const std::string endReason = context.values.count("end_reason") != 0 ? context.values["end_reason"] : std::string();
+			job.EndNested(*parentRow, info.status.empty() ? std::string("ended") : info.status, took);
+			if (job.StopRequested())
+			{
+				finish.status = "Stopped";
+				finish.reason = job.StopText();
+			}
+			else if (!endReason.empty())
+			{
+				finish.status = "Stopped";
+				finish.reason = endReason;
+			}
+			else if (result.state == NodeState::Error)
+			{
+				finish.status = "Failed";
+				finish.reason = result.message;
+			}
+			return finish;
 		}
 
 		std::string ShortTime(const std::string& iso)
@@ -456,7 +606,7 @@ namespace redsquirrel
 				DrawRow(theme, *entry, meta);
 		}
 
-		void DrawJournal(const RedSquirrelTheme& theme, const View& view, const Replay& replay)
+		void DrawJournal(const RedSquirrelTheme& theme, const View& view, const Replay& replay, const AgentMergeInfo* merge = nullptr)
 		{
 			SectionLabel(theme, "Journal");
 			TextDisabledWrapped("One row per try and one per tool call, saved as they happen. A tool call shows its Class, Outcome (allowed, refused, declined) and Reason.");
@@ -465,6 +615,8 @@ namespace redsquirrel
 				TextDisabledWrapped("No step has run yet.");
 				return;
 			}
+			if (merge != nullptr && merge->nestedCap > 0)
+				ImGui::Text("Nested %d of %d", merge->nestedSteps, merge->nestedCap);   // the nested flow's steps against its own cap
 			if (!ImGui::BeginTable("##jobJournal", 11, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp))
 				return;
 			ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(32.0f));
@@ -489,7 +641,12 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(ShortTime(row.time).c_str());
 				ImGui::TableNextColumn();
+				const float indent = theme.metrics.Scaled(14.0f) * static_cast<float>(row.depth);
+				if (row.depth > 0)
+					ImGui::Indent(indent);   // a row of a nested flow sits under its Run flow row
 				ImGui::TextUnformatted(row.step.c_str());
+				if (row.depth > 0)
+					ImGui::Unindent(indent);
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(row.tool.c_str());
 				ImGui::TableNextColumn();
@@ -759,6 +916,180 @@ namespace redsquirrel
 			}
 		}
 
+		// Abort merge (the Needs you card): merge --abort in the agent worktree and the merge branch goes, on the Background lane. The person's branch is not involved.
+		void AbortMerge(const std::shared_ptr<Entry>& entry)
+		{
+			if (!entry->merge || !entry->run)
+				return;
+			TaskHub::Instance().Submit("Abort merge " + entry->id, TaskKind::Model, [entry](TaskContext&)
+				{
+					std::shared_ptr<AgentMergeRun> merge;
+					int parent = 0;
+					{
+						std::lock_guard<std::mutex> guard(entry->merge->lock);
+						merge = entry->merge->run;
+						parent = entry->merge->parentRow;
+					}
+					if (!merge)
+						return;
+					const AgentOutcome outcome = merge->Abort();
+					AgentNestedRow row;
+					row.step = "Abort merge";
+					row.tool = "merge.abort";
+					row.cls = "change";
+					row.outcome = outcome.ok ? "allowed" : "refused";
+					row.reason = outcome.ok ? std::string() : outcome.problem;
+					row.result = outcome.ok ? std::string("merge --abort in the agent worktree; the merge branch is removed") : outcome.problem;
+					entry->run->AddNestedRow(parent, 1, row, true);
+				}, BackgroundLane());
+		}
+
+		std::string FirstLines(const std::string& text, int count)
+		{
+			std::string clipped;
+			int lines = 0;
+			for (const char letter : text)
+			{
+				if (letter == '\n' && ++lines >= count)
+				{
+					clipped += "\n...";
+					break;
+				}
+				clipped += letter;
+			}
+			return clipped;
+		}
+
+		void DrawMergeCards(const RedSquirrelTheme& theme, const std::shared_ptr<Entry>& entry, const View& view, const AgentMergeInfo& info)
+		{
+			// The merge commit: one commit, what went in, every resolution with its reason.
+			if (info.committed)
+			{
+				ImGui::Spacing();
+				if (ImGui::BeginChild("##mergeCommit", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+				{
+					ImGui::Text("Merge commit");
+					ImGui::TextUnformatted(info.commitSubject.c_str());
+					ImGui::Text("Why");
+					TextDisabledWrapped("%s", info.commitWhy.c_str());
+					ImGui::Text("Tests run");
+					TextDisabledWrapped("%s", info.testsLine.empty() ? ("Tests " + info.tests).c_str() : info.testsLine.c_str());
+					TextDisabledWrapped("%d added, %d removed in %d files. Build %s.", info.commitAdded, info.commitRemoved, static_cast<int>(info.commitFiles.size()), info.build.c_str());
+					for (const std::string& file : info.commitFiles)
+						ImGui::BulletText("%s", file.c_str());
+					for (const AgentMergeResolved& resolved : info.resolutions)
+						ImGui::BulletText("Resolved %s: %s (%s)", resolved.path.c_str(), resolved.rule.c_str(), resolved.reason.c_str());
+				}
+				ImGui::EndChild();
+			}
+			// The Confirm card: the only place that moves the person's branch (a fast-forward), checked again at the click.
+			if (view.approval.active && view.approval.confirmCard)
+			{
+				ImGui::Spacing();
+				if (ImGui::BeginChild("##mergeConfirm", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+				{
+					ImGui::Text("Needs your OK");
+					ImGui::TextWrapped("%s", view.approval.question.c_str());
+					TextDisabledWrapped("%s", view.approval.detail.c_str());
+					if (info.confirm == "refused" && !info.refusedFull.empty())
+						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", info.refusedFull.c_str());
+					if (ImGui::Button(view.approval.accept.c_str()))
+						entry->run->AnswerApproval(true);
+					ImGui::SameLine();
+					if (ImGui::Button(view.approval.decline.c_str()))
+						entry->run->AnswerApproval(false);
+					TextDisabledWrapped("Nothing else of yours changes: your branch moves forward to the merge commit. Nothing is pushed.");
+				}
+				ImGui::EndChild();
+			}
+			if (info.confirm == "moved" && !info.movedText.empty())
+			{
+				ImGui::Spacing();
+				ImGui::TextUnformatted(info.movedText.c_str());
+			}
+			// Needs you: a conflict no rule covers. The worktree stays mid-merge for you to look at; there is no Continue.
+			if (info.status == "needs you" && !info.aborted)
+			{
+				ImGui::Spacing();
+				if (ImGui::BeginChild("##mergeNeedsYou", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+				{
+					for (const AgentMergeOpen& open : info.open)
+					{
+						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Needs you: conflict in %s", open.path.c_str());
+						TextDisabledWrapped("%s", open.why.c_str());
+						if (!open.firstHunk.empty())
+							TextDisabledWrapped("%s", FirstLines(open.firstHunk, 14).c_str());
+					}
+					TextDisabledWrapped("Your branch was not touched. The worktree is left mid-merge on %s. Abort merge puts the worktree back and removes the merge branch.", info.mergeBranch.c_str());
+					if (ImGui::Button("Abort merge"))
+						AbortMerge(entry);
+					ImGui::SameLine();
+					if (ImGui::Button("Open in Git place##mergeNeedsYou"))
+						AgentBranchOpenGit();
+				}
+				ImGui::EndChild();
+			}
+		}
+
+		const char* YesNo(bool value)
+		{
+			return (value ? "yes" : "no");
+		}
+
+		// merge_*: the newest job that merges (the keys of tests/ui/mergeflow.rsui). Only cached facts are read here: git ran on the Background lane.
+		void AddMergeState(Json& json, const std::vector<std::shared_ptr<Entry>>& entries)
+		{
+			std::shared_ptr<Entry> newest;
+			for (const std::shared_ptr<Entry>& entry : entries)
+				if (entry->merge && entry->run)
+					newest = entry;
+			AgentMergeInfo info;
+			bool called = false;
+			int stepsForCall = 0;
+			int depth = 0;
+			std::string calledBy;
+			int nestedRows = 0;
+			if (newest)
+			{
+				{
+					std::lock_guard<std::mutex> guard(newest->merge->lock);
+					called = newest->merge->called;
+					stepsForCall = newest->merge->stepsForCall;
+					depth = newest->merge->depthSeen;
+					calledBy = newest->merge->calledBy;
+					if (newest->merge->run)
+						info = newest->merge->run->Info();
+				}
+				for (const AgentJobEntry& row : newest->run->Journal())
+					nestedRows += (row.depth > 0 ? 1 : 0);
+			}
+			const AgentMergeFacts& facts = info.facts;
+			const bool known = info.hasFacts;
+			json["merge_called_by"] = calledBy;
+			json["merge_flow"] = called ? info.flow : std::string();
+			json["merge_depth"] = depth;
+			json["merge_nested_rows"] = nestedRows;
+			json["merge_parent_steps_for_call"] = stepsForCall;
+			json["merge_branch_name_ok"] = YesNo(known && facts.nameOk);
+			json["merge_branch_exists"] = YesNo(known && facts.branchExists);
+			json["merge_commit_is_merge"] = YesNo(known && facts.isMerge);
+			json["merge_conflicts"] = info.conflicts;
+			json["merge_resolved_by_rules"] = info.resolvedByRules;
+			json["merge_unresolved"] = info.unresolved;
+			json["merge_build"] = info.build;
+			json["merge_tests"] = info.tests;
+			json["merge_worktree_state"] = (known && facts.merging) ? "merging" : "clean";
+			json["merge_confirm"] = info.confirm;
+			json["merge_refused_reason"] = info.refusedReason;
+			json["merge_user_tip_unchanged"] = YesNo(!known || facts.userTipUnchanged);
+			json["merge_user_clean_until_confirm"] = YesNo(!known || facts.userCleanUntilConfirm);
+			json["merge_user_tip_is_merge_tip"] = YesNo(known && facts.userTipIsMergeTip);
+			json["merge_user_status_clean"] = YesNo(known && facts.userStatusClean);
+			json["merge_pushed"] = "no";    // no merge tool pushes; the move is a fast-forward in the person's repository
+			json["merge_network"] = "no";
+			json["merge_ado"] = "no";
+		}
+
 		void DrawJob(const RedSquirrelTheme& theme, const std::shared_ptr<Entry>& entry)
 		{
 			Store& store = Shared();
@@ -830,8 +1161,21 @@ namespace redsquirrel
 				ImGui::EndChild();
 			}
 
+			// ---- Phase 3 step 5b: the merge flow's cards (Confirm move, Merge commit, Moved, Needs you) ----
+			AgentMergeInfo mergeInfo;
+			bool mergeCalled = false;
+			if (entry->merge)
+			{
+				std::lock_guard<std::mutex> guard(entry->merge->lock);
+				mergeCalled = entry->merge->called;
+				if (entry->merge->run)
+					mergeInfo = entry->merge->run->Info();
+			}
+			if (mergeCalled)
+				DrawMergeCards(theme, entry, view, mergeInfo);
+
 			// ---- the Confirm card of an approve tool: nothing is sent before you decide ----
-			if (view.approval.active)
+			if (view.approval.active && !view.approval.confirmCard)
 			{
 				ImGui::Spacing();
 				if (ImGui::BeginChild("##jobApproval", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
@@ -898,8 +1242,66 @@ namespace redsquirrel
 				DrawTools(theme, false);
 			DrawReplay(view, replay, commits);
 			ImGui::Spacing();
-			DrawJournal(theme, view, replay);
+			DrawJournal(theme, view, replay, mergeCalled ? &mergeInfo : nullptr);
 		}
+	}
+
+	// ---- the scripted merge jobs (Phase 3 step 5b): focus fixture only ----------------------------------------------------------------
+
+	static bool IsFocusFixture(const std::filesystem::path& repoRoot)
+	{
+		return (repoRoot.filename().string() == "focus-demo");
+	}
+
+	// The agent's change to src/StubConflict.cpp (the job's only step) and, just after its commit exists, the person's own commit to the same lines: no rule applies.
+	static std::vector<AgentTaskStep> StubConflictPlan()
+	{
+		std::vector<AgentTaskStep> steps = AgentStubSteps(1);
+		steps[0].title = "Change StubConflict";
+		steps[0].commit.subject = "feat(stub): change StubConflict";
+		steps[0].commit.body = "Why: scripted step 1 changes src/StubConflict.cpp so the merge has a real conflict to stop at.";
+		steps[0].commit.why = "Scripted step 1: changes src/StubConflict.cpp, which the person also changes.";
+		steps[0].commit.files = { { "src/StubConflict.cpp", "// the agent's version\nint StubConflict()\n{\n\treturn 1;\n}\n" } };
+		return steps;
+	}
+
+	static std::string StubPersonCommit(const std::filesystem::path& repoRoot, const std::string& job)
+	{
+		std::error_code error;
+		std::filesystem::create_directories(repoRoot / "src", error);
+		{
+			std::ofstream file(repoRoot / "src" / "StubConflict.cpp", std::ios::binary | std::ios::trunc);
+			if (!file)
+				return "The person's file could not be written";
+			file << "// the person's version, written while " << job << " works\nint StubConflict()\n{\n\treturn 2;\n}\n";
+		}
+		const AgentGitRun added = AgentGit(repoRoot, { "add", "--", "src/StubConflict.cpp" });
+		if (!added.ok)
+			return added.Text();
+		const AgentGitRun committed = AgentGit(repoRoot, { "-c", "user.name=RedSquirrel Stub", "-c", "user.email=stub@redsquirrel.local", "commit", "-q", "-m",
+			"feat(stub): the person's own change to StubConflict", "--", "src/StubConflict.cpp" });
+		return (committed.ok ? std::string() : committed.Text());
+	}
+
+	std::string JobsStubDirty(bool make)
+	{
+		const std::filesystem::path repoRoot = AgentBranchRepository();
+		if (repoRoot.empty())
+			return "Open a repository first";
+		if (!IsFocusFixture(repoRoot))
+			return "agent.stub_dirty works only in the focus fixture repository (folder focus-demo)";
+		std::error_code error;
+		const std::filesystem::path file = repoRoot / "notes-dirty.txt";
+		if (make)
+		{
+			std::ofstream out(file, std::ios::binary | std::ios::trunc);
+			if (!out)
+				return "notes-dirty.txt could not be written";
+			out << "scratch notes that are not committed\n";
+		}
+		else
+			std::filesystem::remove(file, error);
+		return std::string();
 	}
 
 	// ---- starting ---------------------------------------------------------------------------------------------------------------------
@@ -918,6 +1320,11 @@ namespace redsquirrel
 		if (options.commits < 1 || options.commits > 12)
 		{
 			result.problem = "commits must be between 1 and 12";
+			return result;
+		}
+		if (options.conflict && !IsFocusFixture(repoRoot))
+		{
+			result.problem = "agent.stub_conflict works only in the focus fixture repository (folder focus-demo)";
 			return result;
 		}
 		const std::string title = options.name.empty() ? "Stub task " + (branch.empty() ? std::string("work") : branch) : options.name;
@@ -943,17 +1350,21 @@ namespace redsquirrel
 			result.refusal = refusal;
 			return result;
 		}
-		const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, options.commits);
+		const int commitCount = options.conflict ? 1 : options.commits;
+		const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, commitCount);
 		if (!made.error.empty())
 		{
 			result.problem = made.error;
 			return result;
 		}
+		if (options.conflict)
+			AgentBranchSetPlan(made.name, StubConflictPlan());
 		{
 			std::lock_guard<std::mutex> guard(store.lock);
 			store.refused.clear();
 		}
 		AgentBranchShowRefusal(std::string());
+		const bool merges = (options.merge || options.conflict);
 
 		AgentJobRunSetup setup;
 		setup.meta.id = made.name;
@@ -970,14 +1381,28 @@ namespace redsquirrel
 			setup.meta.budget.stepsLimit = options.maxSteps;
 		setup.dataFolder = DataFolder();
 		// A job started with a name is a Jobs-place job: its confirm card also follows the last step, and Continue there ends it.
-		setup.script = AgentJobStubTask(options.commits, options.failStep, options.failTimes, stepMillis.load(), !options.name.empty());
+		setup.script = AgentJobStubTask(commitCount, options.failStep, options.failTimes, stepMillis.load(), !options.name.empty() && !merges);   // a merge job ends in its Run flow node
 		setup.maxRetries = (std::max)(options.maxRetries, 0);
 		setup.stepMillisNow = [] { return stepMillis.load(); };   // do "agent.stub_speed" also reaches a job that already runs
 		const std::string name = made.name;
-		setup.doStep = [name](int, std::string& summary) { return AgentBranchCommitStep(name, false, summary); };
+		const bool conflict = options.conflict;
+		const std::filesystem::path personRepo = made.repoRoot;
+		setup.doStep = [name, conflict, personRepo](int stepIndex, std::string& summary)
+		{
+			const std::string problem = AgentBranchCommitStep(name, false, summary);
+			if (problem.empty() && conflict && stepIndex == 0)
+				return StubPersonCommit(personRepo, name);   // the person kept working: the agent branch and theirs now change the same lines
+			return problem;
+		};
 		setup.onEnd = [name](const AgentJobMeta& meta) { AgentBranchEndJob(name, meta.status, meta.status == "Failed" ? meta.endReason : std::string()); };
 		auto entry = std::make_shared<Entry>();
 		entry->id = made.name;
+		if (merges)
+		{
+			entry->merge = std::make_shared<MergeLive>();
+			const std::shared_ptr<MergeLive> live = entry->merge;
+			setup.finish = [live, name, title](AgentJobRun& job) { return RunMergeFlow(job, live, name, title); };
+		}
 		entry->run = std::make_shared<AgentJobRun>(std::move(setup));
 		AgentBranchDriver driver;
 		driver.proceed = [name] { ContinueJob(name); };
@@ -987,7 +1412,7 @@ namespace redsquirrel
 			const std::shared_ptr<Entry> held = Find(name);
 			if (!held || !held->run)
 				return AgentConfirmPhase::None;
-			return AgentConfirmCardPhase(held->run->Meta(), held->run->Asking().active);
+			return AgentConfirmCardPhase(held->run->Meta(), held->run->Asking().active || held->run->Approving().active);
 		};
 		AgentBranchSetDriver(name, driver);
 		Register(entry);
@@ -1498,6 +1923,7 @@ namespace redsquirrel
 		json["tools_pushed"] = "no";    // push is refused before any tool body runs
 		json["tools_ado_sent"] = adoSent > 0 ? "yes" : "no";
 		AddReviewState(json, entries);
+		AddMergeState(json, entries);
 		if (openId.empty())
 			return json;
 		const std::shared_ptr<Entry> open = Find(openId);

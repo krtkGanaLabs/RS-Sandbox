@@ -787,16 +787,17 @@ namespace redsquirrel
 		hub.Register({ "agent.stub_task", "Scripted agent Task job", "Send the packet of the branch page as a Task job (preset Task (step by step)) to the scripted executor "
 			"of the Local slot, run on the Background lane: it works step by step (a confirm card between steps), each step changes src/Stub<n>.cpp and makes one real commit "
 			"\"feat(stub): change <n>\" in the job's own branch agent/<job>-<id> and worktree under the app data folder. It is a job of the Jobs place. name: the job's title "
-			"(a named job also waits for you after its last step); max_steps: the step budget; fail_step, fail_times: the check of that step fails that many times in a row; "
+			"(a named job also waits for you after its last step); max_steps: the step budget; merge=yes: the job's flow ends with the Run flow node \"Merge agent branch\" (rule-only conflict resolution, scripted build and tests, then a Confirm card that fast-forwards your branch); fail_step, fail_times: the check of that step fails that many times in a row; "
 			"max_retries: more tries before it asks you. A second Task job on the same repo is refused with a reason. Your branch and folder are never touched; nothing is merged or pushed.",
 			{ argument("name", "text", false), argument("commits", "int", false), argument("max_steps", "int", false), argument("fail_step", "int", false),
-				argument("fail_times", "int", false), argument("max_retries", "int", false) }, UiActionClass::Change, {},
+				argument("fail_times", "int", false), argument("max_retries", "int", false), argument("merge", "text", false) }, UiActionClass::Change, {},
 			[this, done, no, number](const Json& arguments)
 			{
 				const RepositoryRow* repository = navigator.CurrentRepository();
 				if (repository == nullptr)
 					return no("Open a repository first");
 				JobsStubTask options;
+				options.merge = (Text(arguments, "merge") == "yes");
 				options.name = Text(arguments, "name");
 				options.commits = number(arguments, "commits", 3);
 				options.maxSteps = number(arguments, "max_steps", 0);
@@ -823,6 +824,45 @@ namespace redsquirrel
 					JobsOpen(started.id);
 				}
 				return done("A Task job started with " + std::to_string(options.commits) + " scripted steps");
+			} });
+		// Phase 3 step 5b: the merge click walk's two fixtures. Both refuse outside the focus fixture repository (folder focus-demo).
+		hub.Register({ "agent.stub_conflict", "Scripted agent Task job with a merge conflict", "Like agent.stub_task commits=1 merge=yes, but the job's step changes src/StubConflict.cpp and, "
+			"just after the agent's commit exists, one more commit on your checked-out branch changes the same lines differently (a stand-in for you kept working): the merge flow "
+			"then stops \"Needs you: conflict in src/StubConflict.cpp\". Only in the focus fixture repository (folder focus-demo); refused elsewhere.",
+			{ argument("name", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				if (repository == nullptr)
+					return no("Open a repository first");
+				JobsStubTask options;
+				options.name = Text(arguments, "name");
+				options.commits = 1;
+				options.merge = true;
+				options.conflict = true;
+				const JobsStartResult started = JobsStartStubTask(repository->name, reviewPanel.ShownBranch(), options);
+				if (!started.problem.empty())
+					return no(started.problem);
+				if (!started.refusal.empty())
+				{
+					ShowPlace(1);
+					reviewPanel.ShowAgentBranch();
+					return done("Refused: " + started.refusal);
+				}
+				ShowPlace(8);
+				JobsOpen(started.id);
+				return done("A Task job started; it will end at a merge conflict");
+			} });
+		hub.Register({ "agent.stub_dirty", "Make or clean an untracked file", "mode=make writes the untracked file notes-dirty.txt into your checked-out repository, mode=clean deletes it "
+			"again. Nothing else is touched. Only in the focus fixture repository (folder focus-demo); refused elsewhere.",
+			{ argument("mode", "text", true) }, UiActionClass::Change, {},
+			[done, no](const Json& arguments)
+			{
+				const std::string mode = Text(arguments, "mode");
+				if (mode != "make" && mode != "clean")
+					return no("mode must be make or clean");
+				const std::string problem = JobsStubDirty(mode == "make");
+				return (problem.empty() ? done(mode == "make" ? "notes-dirty.txt is in your repository" : "notes-dirty.txt is gone") : no(problem));
 			} });
 		hub.Register({ "agent.stub_review", "Scripted agent Review job", "Send the packet of the branch page as a Review job (preset Review a PR) to the scripted executor of the "
 			"Local slot, run on the Background lane: 4 journal steps with the tools packet_get, rule_check, symbol_find and findings_collect, 2 findings. No worktree, no commit.",

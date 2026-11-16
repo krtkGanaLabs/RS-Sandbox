@@ -622,6 +622,43 @@ namespace redsquirrel
 		store.openGit = std::move(open);
 	}
 
+	void AgentBranchOpenGit()
+	{
+		std::function<void()> open;
+		{
+			Store& store = Shared();
+			std::lock_guard<std::mutex> guard(store.lock);
+			open = store.openGit;
+		}
+		if (open)
+			open();
+	}
+
+	void AgentBranchSetPlan(const std::string& name, std::vector<AgentTaskStep> steps)
+	{
+		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))
+		{
+			std::lock_guard<std::mutex> guard(Shared().lock);
+			slot->record.totalSteps = static_cast<int>(steps.size());
+			slot->steps = std::move(steps);
+		}
+	}
+
+	AgentBranchMergeTarget AgentBranchMergeTargetOf(const std::string& name)
+	{
+		AgentBranchMergeTarget target;
+		if (const std::shared_ptr<JobSlot> slot = SlotNamed(name))
+		{
+			std::lock_guard<std::mutex> guard(Shared().lock);
+			target.found = !slot->record.worktree.empty();
+			target.worktree = FromUtf8(slot->record.worktree);
+			target.repoRoot = FromUtf8(slot->record.repoRoot);
+			target.agentBranch = slot->record.branch;
+			target.job = slot->record.Name();
+		}
+		return target;
+	}
+
 	void AgentBranchDraw(const RedSquirrelTheme& theme, bool showOthers)
 	{
 		Store& store = Shared();

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelAgentJobs.h"
 #include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelBridge.h"
@@ -83,6 +84,18 @@ namespace redsquirrel
 	std::string AgentBranchWaitingName();   // the branch of the first job with commits waiting; empty when none
 	void AgentBranchSelectWaiting();        // the job view shows that job
 	void AgentBranchSetOpenGit(std::function<void()> open);   // "Open in Git place"
+	void AgentBranchOpenGit();                                // the same button, for another card (Needs you)
+	// Phase 3 step 5b: the scripted plan of a slot replaced before its first step (agent.stub_conflict), and the folders a merge flow works in.
+	void AgentBranchSetPlan(const std::string& name, std::vector<AgentTaskStep> steps);
+	struct AgentBranchMergeTarget
+	{
+		bool found = false;               // the job exists and has its worktree
+		std::filesystem::path worktree;
+		std::filesystem::path repoRoot;
+		std::string agentBranch;
+		std::string job;                  // <slug>-<id>
+	};
+	AgentBranchMergeTarget AgentBranchMergeTargetOf(const std::string& name);
 	// The job view: Agent branch, Worktree, the confirm card, the commit cards, merge and discard. UI thread.
 	// showOthers false (inside a Jobs-place job): without the list of the repository's other jobs.
 	void AgentBranchDraw(const RedSquirrelTheme& theme, bool showOthers = true);
