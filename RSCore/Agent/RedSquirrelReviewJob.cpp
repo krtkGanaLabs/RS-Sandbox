@@ -4,7 +4,11 @@
 #include <cctype>
 #include <chrono>
 #include <charconv>
+#include <cstdlib>
 #include <fstream>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <thread>
@@ -24,18 +28,8 @@ namespace redsquirrel
 {
 	namespace
 	{
+		const char* const kTeamRulesPath = ".redsquirrel/rules.json";
 		const char* const kCutMarker = "more characters left out";
-
-		bool ReadWhole(const std::filesystem::path& file, std::string& text, std::size_t limit = (1u << 21))
-		{
-			std::ifstream input(file, std::ios::binary);
-			if (!input)
-				return false;
-			std::stringstream buffer;
-			buffer << input.rdbuf();
-			text = buffer.str();
-			return (text.size() <= limit);
-		}
 
 		std::vector<std::string> SplitLines(const std::string& text)
 		{
@@ -139,7 +133,157 @@ namespace redsquirrel
 			int line = 0;
 		};
 
-		// The tree of the checkout as the tree-sitter parser sees it: the job's own small index. No database, no compile commands.
+		// ---- the tree of a branch, read from git objects (no checkout) -----------------------------------------------------------------
+
+		struct TreeEntry
+		{
+			std::string path;
+			std::string sha;
+		};
+
+		struct TreeSource
+		{
+			std::string path;
+			std::string sha;
+			std::shared_ptr<const std::string> text;   // empty: unreadable or over 2 MB
+		};
+
+		// What earlier reviews in this process already read: blob texts and parsed files by blob hash (content never changes under a hash).
+		class BlobCache
+		{
+		public:
+			static BlobCache& Shared()
+			{
+				static BlobCache cache;
+				return cache;
+			}
+
+			bool Text(const std::string& sha, std::shared_ptr<const std::string>& text)
+			{
+				const std::scoped_lock guard(lock);
+				const auto found = texts.find(sha);
+				if (found == texts.end())
+					return false;
+				text = found->second;
+				return true;
+			}
+
+			void PutText(const std::string& sha, std::shared_ptr<const std::string> text)
+			{
+				const std::scoped_lock guard(lock);
+				if (textBytes > kMaxBytes)
+				{
+					texts.clear();
+					textBytes = 0;
+				}
+				textBytes += (text ? text->size() : 0);
+				texts[sha] = std::move(text);
+			}
+
+			std::shared_ptr<const ParsedFile> Parsed(const std::string& key)
+			{
+				const std::scoped_lock guard(lock);
+				const auto found = parsedFiles.find(key);
+				return (found == parsedFiles.end() ? nullptr : found->second);
+			}
+
+			void PutParsed(const std::string& key, std::shared_ptr<const ParsedFile> file)
+			{
+				const std::scoped_lock guard(lock);
+				if (parsedFiles.size() > kMaxParsed)
+					parsedFiles.clear();
+				parsedFiles[key] = std::move(file);
+			}
+
+		private:
+			static constexpr std::size_t kMaxBytes = 256u << 20;
+			static constexpr std::size_t kMaxParsed = 8000;
+			std::mutex lock;
+			std::map<std::string, std::shared_ptr<const std::string>> texts;
+			std::size_t textBytes = 0;
+			std::map<std::string, std::shared_ptr<const ParsedFile>> parsedFiles;
+		};
+
+		ParsedFile ParsedOf(const std::string& sha, const std::string& path, const std::string& text, Language language, CppParser& parser)
+		{
+			if (sha.empty())
+				return parser.Parse(path, text, language);
+			const std::string key = sha + " " + path;
+			if (const std::shared_ptr<const ParsedFile> known = BlobCache::Shared().Parsed(key))
+				return *known;
+			ParsedFile file = parser.Parse(path, text, language);
+			BlobCache::Shared().PutParsed(key, std::make_shared<const ParsedFile>(file));
+			return file;
+		}
+
+		// git ls-tree -r: the files of a commit with their blob hashes (links and submodules left out).
+		std::vector<TreeEntry> ListTree(const std::filesystem::path& repo, const std::string& commit)
+		{
+			std::vector<TreeEntry> entries;
+			const AgentGitRun run = AgentGit(repo, { "ls-tree", "-r", "-z", "--full-tree", commit }, std::chrono::seconds(60));
+			if (!run.ok)
+				return entries;
+			std::size_t start = 0;
+			while (start < run.output.size())
+			{
+				std::size_t end = run.output.find('\0', start);
+				if (end == std::string::npos)
+					end = run.output.size();
+				const std::string record = run.output.substr(start, end - start);
+				start = end + 1;
+				// "<mode> blob <sha>\t<path>"
+				const std::size_t tab = record.find('\t');
+				if (tab == std::string::npos || (record.compare(0, 7, "100644 ") != 0 && record.compare(0, 7, "100755 ") != 0))
+					continue;
+				const std::size_t shaAt = record.find(' ', 7);
+				if (shaAt == std::string::npos || shaAt >= tab)
+					continue;
+				entries.push_back({ record.substr(tab + 1), record.substr(shaAt + 1, tab - shaAt - 1) });
+			}
+			std::sort(entries.begin(), entries.end(), [](const TreeEntry& a, const TreeEntry& b) { return a.path < b.path; });
+			return entries;
+		}
+
+		// The texts of these blobs, all in one git cat-file --batch (hashes already in the cache are not asked for again). A blob over the size limit has no text.
+		void FetchBlobs(const std::filesystem::path& repo, const std::vector<std::string>& shas, std::size_t limit = (1u << 21))
+		{
+			BlobCache& cache = BlobCache::Shared();
+			std::string request;
+			std::set<std::string> asked;
+			for (const std::string& sha : shas)
+			{
+				std::shared_ptr<const std::string> known;
+				if (!sha.empty() && !cache.Text(sha, known) && asked.insert(sha).second)
+					request += sha + "\n";
+			}
+			if (asked.empty())
+				return;
+			request += "end:end\n";   // a last, missing object: the answer to it is not whitespace, so nothing of the last blob is trimmed
+			const AgentGitRun run = AgentGit(repo, { "cat-file", "--batch" }, std::chrono::seconds(120), request);
+			if (!run.ok)
+				return;
+			std::size_t at = 0;
+			while (at < run.output.size())
+			{
+				const std::size_t lineEnd = run.output.find('\n', at);
+				if (lineEnd == std::string::npos)
+					break;
+				const std::string header = run.output.substr(at, lineEnd - at);   // "<sha> blob <size>" or "<name> missing"
+				at = lineEnd + 1;
+				const std::size_t first = header.find(' ');
+				const std::size_t second = (first == std::string::npos ? first : header.find(' ', first + 1));
+				if (second == std::string::npos)
+					continue;
+				const std::string sha = header.substr(0, first);
+				const std::size_t size = static_cast<std::size_t>(std::strtoull(header.c_str() + second + 1, nullptr, 10));
+				if (at + size > run.output.size())
+					break;
+				cache.PutText(sha, size <= limit ? std::make_shared<const std::string>(run.output.substr(at, size)) : std::shared_ptr<const std::string>());
+				at += size + 1;
+			}
+		}
+
+		// The tree of the tip as the tree-sitter parser sees it: the job's own small index. No database, no compile commands.
 		struct TreeFacts
 		{
 			std::map<std::string, ParsedFile> files;
@@ -149,13 +293,15 @@ namespace redsquirrel
 			std::set<std::string> fileNames;                               // names and relative paths
 			bool cut = false;
 
-			void Build(const std::filesystem::path& root, int maxFiles, const std::function<bool()>& stopped)
+			// The scanned source files of a tree read from git objects, in path order; a file already parsed in an earlier review is not parsed again.
+			void Build(const std::vector<TreeSource>& sources, int maxFiles, const std::function<bool()>& stopped)
 			{
 				CppParser parser;
 				const auto began = std::chrono::steady_clock::now();
 				int parsed = 0;
-				for (const std::string& rel : StaticFilesUnder(ToUtf8(root), {}))
+				for (const TreeSource& source : sources)
 				{
+					const std::string& rel = source.path;
 					if ((stopped && stopped()) || parsed >= maxFiles || std::chrono::steady_clock::now() - began > std::chrono::seconds(40))
 					{
 						cut = true;
@@ -164,10 +310,10 @@ namespace redsquirrel
 					const Language language = LanguageFor(rel);
 					if (!CppParser::Supports(language))
 						continue;
-					std::string text;
-					if (!ReadWhole(root / FromUtf8(rel), text))
+					if (!source.text)
 						continue;
-					ParsedFile file = parser.Parse(rel, text, language);
+					const std::string& text = *source.text;
+					ParsedFile file = ParsedOf(source.sha, rel, text, language, parser);
 					++parsed;
 					fileNames.insert(rel);
 					fileNames.insert(std::filesystem::path(rel).filename().string());
@@ -262,7 +408,6 @@ namespace redsquirrel
 
 	struct ReviewJobEngine::State
 	{
-		std::filesystem::path worktree;
 		std::string tip;
 		std::string mergeBase;
 		std::string baseName;
@@ -274,6 +419,8 @@ namespace redsquirrel
 		std::map<std::string, std::vector<std::string>> removed;
 		std::vector<std::string> changedPaths;
 		std::vector<std::string> sourcePaths;
+		std::map<std::string, std::string> shaOfPath;   // every file of the tip with its blob hash
+		std::map<std::string, std::shared_ptr<const std::string>> textOfPath;   // the texts read so far (changed sources, the team's rules)
 		TreeFacts facts;
 		bool factsBuilt = false;
 		std::map<std::string, std::vector<std::string>> fileLines;
@@ -291,12 +438,32 @@ namespace redsquirrel
 		std::function<void(int)> tokenSink;
 		std::function<bool()> stopped;
 		int pickedTests = 0;
+		std::filesystem::path repo;
+
+		// The text of a file of the tip: from what step 1 read, else from the git objects (false: no such file, or over 2 MB).
+		bool TextOf(const std::string& path, std::string& text)
+		{
+			auto found = textOfPath.find(path);
+			if (found == textOfPath.end())
+			{
+				const auto sha = shaOfPath.find(path);
+				if (sha == shaOfPath.end())
+					return false;
+				FetchBlobs(repo, { sha->second });
+				std::shared_ptr<const std::string> read;
+				BlobCache::Shared().Text(sha->second, read);
+				found = textOfPath.emplace(path, read).first;
+			}
+			if (!found->second)
+				return false;
+			text = *found->second;
+			return true;
+		}
 	};
 
 	ReviewJobEngine::ReviewJobEngine(ReviewJobConfig initial) : config(std::move(initial)), state(std::make_unique<State>())
 	{
-		if (config.checkoutFolder.empty())
-			config.checkoutFolder = config.dataFolder / "review";
+		state->repo = config.repoRoot;
 	}
 
 	ReviewJobEngine::~ReviewJobEngine()
@@ -332,7 +499,7 @@ namespace redsquirrel
 	AgentSandbox ReviewJobEngine::Sandbox() const
 	{
 		AgentSandbox box;
-		box.root = state->worktree;
+		box.root = config.repoRoot;   // git runs here, read-only commands only; the files are git objects (Backend().readFile)
 		box.personRepo = config.repoRoot;
 		box.task = false;
 		box.baseRev = state->mergeBase;
@@ -365,39 +532,26 @@ namespace redsquirrel
 			state->mergeBase = GitOut(config.repoRoot, { "rev-parse", "--verify", "--quiet", base + "^{commit}" });
 		if (state->mergeBase.empty())
 			return "The base " + base + " was not found in this repository";
-		// A throw-away, detached checkout of the branch: the person's folder, branch and index are not touched.
-		std::error_code error;
-		std::filesystem::create_directories(config.checkoutFolder, error);
-		const std::string key = AgentRepoKey(config.repoRoot);
-		const std::filesystem::path folder = config.checkoutFolder / key / (AgentSlug(branch) + "-" + AgentNewId(state->tip + branch));
-		if (AgentIsInside(config.repoRoot, folder))
-			return "The review checkout would be inside the repository";
-		std::filesystem::create_directories(folder.parent_path(), error);
-		const AgentGitRun made = AgentGit(config.repoRoot, { "worktree", "add", "--detach", "--force", ToUtf8(folder), state->tip }, std::chrono::seconds(120));
-		if (!made.ok)
-			return "The branch could not be checked out for the review: " + Trim(made.Text());
-		state->worktree = folder;
+		// No checkout: the review reads the diff and the files of the tip from git objects, so the person's folder, branch and index are not touched
+		// and nothing is written to disk.
 		state->prepared = true;
 		return std::string();
 	}
 
 	void ReviewJobEngine::Cleanup()
 	{
-		if (!state || state->worktree.empty())
+		if (!state)
 			return;
-		AgentGit(config.repoRoot, { "worktree", "remove", "--force", ToUtf8(state->worktree) }, std::chrono::seconds(60));
-		std::error_code error;
-		std::filesystem::remove_all(state->worktree, error);
-		AgentGit(config.repoRoot, { "worktree", "prune" }, std::chrono::seconds(30));
-		state->worktree.clear();
+		state->textOfPath.clear();
+		state->shaOfPath.clear();
 		state->prepared = false;
 	}
 
 	namespace
 	{
-		void LoadRulesOnce(const std::filesystem::path& root, const std::filesystem::path& userData, RuleSet& rules, std::vector<std::string>& staticIds, std::vector<std::string>& otherIds)
+		void LoadRulesOnce(const std::string* teamRules, const std::filesystem::path& userData, RuleSet& rules, std::vector<std::string>& staticIds, std::vector<std::string>& otherIds)
 		{
-			rules = LoadRules(root, userData);
+			rules = LoadRulesFromText(teamRules, userData);
 			staticIds.clear();
 			otherIds.clear();
 			for (const std::string& id : rules.ChecksUpTo(1))
@@ -416,6 +570,29 @@ namespace redsquirrel
 	{
 		AgentToolBackend backend;
 		State* self = state.get();
+		backend.readFile = [self](const std::string& relative, std::string& text) -> bool
+		{
+			std::string path = relative;
+			std::replace(path.begin(), path.end(), '\\', '/');
+			if (path.empty() || path.front() == '/' || path.find(':') != std::string::npos || path.find('\0') != std::string::npos)
+				return false;
+			for (std::size_t start = 0; start <= path.size();)
+			{
+				std::size_t end = path.find('/', start);
+				if (end == std::string::npos)
+					end = path.size();
+				if (path.compare(start, end - start, "..") == 0)
+					return false;
+				start = end + 1;
+			}
+			return self->TextOf(path, text);
+		};
+		backend.changedFiles = [self]() -> std::vector<std::string>
+		{
+			// Every file the branch changed (deleted ones too), as `git diff --name-only <base> <tip>` lists them.
+			const AgentGitRun names = AgentGit(self->repo, { "diff", "--name-only", self->mergeBase, self->tip }, std::chrono::seconds(30));
+			return (names.ok ? SplitLines(names.output) : std::vector<std::string>());
+		};
 		const ReviewJobConfig* cfg = &config;
 		// symbol.callers: the call sites of a name in the checked-out tree.
 		backend.bodies["symbol.callers"] = [self](const AgentToolCall& call) -> ToolResult
@@ -438,14 +615,14 @@ namespace redsquirrel
 			return { text, false };
 		};
 		// pr.checks: the team's own rules (patterns, names, banned calls, includes, file headers) and the pull request rules of the diff.
-		backend.bodies["pr.checks"] = [self, cfg](const AgentToolCall& call) -> ToolResult
+		backend.bodies["pr.checks"] = [self, cfg](const AgentToolCall&) -> ToolResult
 		{
 			std::string text;
 			int hits = 0;
 			for (const std::string& path : self->sourcePaths)
 			{
 				std::string source;
-				if (!ReadWhole(call.sandbox.root / FromUtf8(path), source) || self->otherIds.empty())
+				if (!self->TextOf(path, source) || self->otherIds.empty())
 					continue;
 				for (const StaticFinding& hit : CheckSource(path, source, self->otherIds, &self->rules))
 				{
@@ -455,7 +632,7 @@ namespace redsquirrel
 					++hits;
 				}
 			}
-			std::vector<PrCommit> commits = ParseGitLog(GitOut(call.sandbox.root, { "log", "--no-merges", "--reverse", "--format=%H%x1f%s%x1f%b%x1e", self->mergeBase + ".." + self->tip }));
+			std::vector<PrCommit> commits = ParseGitLog(GitOut(self->repo, { "log", "--no-merges", "--reverse", "--format=%H%x1f%s%x1f%b%x1e", self->mergeBase + ".." + self->tip }));
 			PrData data;
 			std::vector<std::string> notes;
 			int withoutLine = 0;
@@ -489,7 +666,7 @@ namespace redsquirrel
 			for (const std::string& path : files)
 			{
 				std::string source;
-				if (!ReadWhole(call.sandbox.root / FromUtf8(path), source))
+				if (!self->TextOf(path, source))
 					continue;
 				for (const StaticFinding& hit : CheckSource(path, source, self->staticIds, &self->rules))
 				{
@@ -553,6 +730,11 @@ namespace redsquirrel
 	std::string ReviewJobEngine::RunStep(int index, AgentToolSession& session, std::string& summary)
 	{
 		State& work = *state;
+		const auto teamRules = [&work]() -> const std::string*
+		{
+			const auto found = work.textOfPath.find(kTeamRulesPath);
+			return ((found == work.textOfPath.end() || !found->second) ? nullptr : found->second.get());
+		};
 		const std::vector<std::string> titles = ReviewStepTitles(config.source == "local");
 		work.stepTitle = (index >= 0 && static_cast<std::size_t>(index) < titles.size() ? titles[static_cast<std::size_t>(index)] : std::string("Step"));
 		if (config.stepMillisNow)
@@ -586,7 +768,7 @@ namespace redsquirrel
 			if (work.diff.find(kCutMarker) != std::string::npos)
 			{
 				// The tool cuts its answer at 8 KB: ask file by file.
-				const std::string names = GitOut(work.worktree, { "diff", "--name-only", work.mergeBase, work.tip });
+				const std::string names = GitOut(config.repoRoot, { "diff", "--name-only", work.mergeBase, work.tip });
 				work.diff.clear();
 				for (const std::string& path : SplitLines(names))
 				{
@@ -607,13 +789,37 @@ namespace redsquirrel
 			for (const std::string& path : work.changedPaths)
 				if (IsSourcePath(path))
 					work.sourcePaths.push_back(path);
-			work.facts.Build(work.worktree, config.maxFilesParsed, work.stopped);
+			// The files of the tip, read from git objects: one ls-tree and one cat-file for the whole tree (what an earlier review read is kept).
+			{
+				const std::vector<TreeEntry> tree = ListTree(config.repoRoot, work.tip);
+				const std::set<std::string> changedSources(work.sourcePaths.begin(), work.sourcePaths.end());
+				std::vector<TreeSource> sources;
+				std::vector<std::string> wanted;
+				const std::size_t scanLimit = static_cast<std::size_t>((std::max)(config.maxFilesParsed, 0)) + 200;
+				for (const TreeEntry& entry : tree)
+				{
+					work.shaOfPath[entry.path] = entry.sha;
+					const bool scanned = (sources.size() < scanLimit && StaticPathScanned(entry.path) && CppParser::Supports(LanguageFor(entry.path)));
+					if (scanned)
+						sources.push_back({ entry.path, entry.sha, nullptr });
+					if (scanned || changedSources.count(entry.path) != 0 || entry.path == kTeamRulesPath)
+						wanted.push_back(entry.sha);
+				}
+				FetchBlobs(config.repoRoot, wanted);
+				for (TreeSource& source : sources)
+					BlobCache::Shared().Text(source.sha, source.text);
+				std::string loaded;   // the texts the later steps ask for are taken into textOfPath now
+				for (const std::string& path : work.sourcePaths)
+					work.TextOf(path, loaded);
+				work.TextOf(kTeamRulesPath, loaded);
+				work.facts.Build(sources, config.maxFilesParsed, work.stopped);
+			}
 			work.factsBuilt = true;
 			std::size_t functions = 0;
 			for (const std::string& path : work.sourcePaths)
 			{
 				std::string source;
-				if (ReadWhole(work.worktree / FromUtf8(path), source))
+				if (work.TextOf(path, source))
 					work.fileLines[path] = SplitLines(source);
 				const auto parsed = work.facts.files.find(path);
 				if (parsed == work.facts.files.end())
@@ -684,7 +890,7 @@ namespace redsquirrel
 		{
 			if (!work.rulesLoaded)
 			{
-				LoadRulesOnce(work.worktree, config.userDataFolder, work.rules, work.staticIds, work.otherIds);
+				LoadRulesOnce(teamRules(), config.userDataFolder, work.rules, work.staticIds, work.otherIds);
 				work.rulesLoaded = true;
 			}
 			const AgentToolResult checks = session.Call("pr.checks", Json::object());
@@ -699,7 +905,7 @@ namespace redsquirrel
 		{
 			if (!work.rulesLoaded)
 			{
-				LoadRulesOnce(work.worktree, config.userDataFolder, work.rules, work.staticIds, work.otherIds);
+				LoadRulesOnce(teamRules(), config.userDataFolder, work.rules, work.staticIds, work.otherIds);
 				work.rulesLoaded = true;
 			}
 			Json files = Json::array();

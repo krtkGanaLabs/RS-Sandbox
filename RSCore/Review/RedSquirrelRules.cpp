@@ -734,12 +734,19 @@ namespace redsquirrel
 
 	RuleSet LoadRules(const std::filesystem::path& repositoryRoot, const std::filesystem::path& userDataFolder)
 	{
+		std::string teamText;
+		const bool hasTeam = (!repositoryRoot.empty() && ReadWhole(TeamRulesFile(repositoryRoot), teamText));
+		return LoadRulesFromText(hasTeam ? &teamText : nullptr, userDataFolder);
+	}
+
+	RuleSet LoadRulesFromText(const std::string* teamRulesText, const std::filesystem::path& userDataFolder)
+	{
 		RuleSet set = DefaultRules();
 		AddDefaultPrRules(set);
 		AddDefaultGuidelines(set);
 		std::string text;
-		if (!repositoryRoot.empty() && ReadWhole(TeamRulesFile(repositoryRoot), text))
-			ApplyRulesFile(set, text, RuleSource::Team, "The team's rules.json");
+		if (teamRulesText != nullptr)
+			ApplyRulesFile(set, *teamRulesText, RuleSource::Team, "The team's rules.json");
 		if (!userDataFolder.empty() && ReadWhole(PersonalRulesFile(userDataFolder), text))
 			ApplyRulesFile(set, text, RuleSource::Personal, "Your rules.json");
 		return set;

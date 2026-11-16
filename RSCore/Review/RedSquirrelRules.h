@@ -109,6 +109,8 @@ namespace redsquirrel
 	bool ApplyRulesFile(RuleSet& set, const std::string& text, RuleSource source, const std::string& fileLabel = "rules.json");
 	// Team (<root>/.redsquirrel/rules.json) then personal (<userDataFolder>/rules.json); a missing file is fine.
 	RuleSet LoadRules(const std::filesystem::path& repositoryRoot, const std::filesystem::path& userDataFolder);
+	// The same, with the team's rules.json given as text (null: the repository has none), for a tree read from git objects.
+	RuleSet LoadRulesFromText(const std::string* teamRulesText, const std::filesystem::path& userDataFolder);
 	std::filesystem::path TeamRulesFile(const std::filesystem::path& repositoryRoot);
 	std::filesystem::path PersonalRulesFile(const std::filesystem::path& userDataFolder);
 

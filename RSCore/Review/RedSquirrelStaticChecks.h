@@ -85,6 +85,8 @@ namespace redsquirrel
 
 	// The C/C++ files under root/relPaths (files or folders; empty: the whole root), skipping build and third-party folders.
 	std::vector<std::string> StaticFilesUnder(const std::string& root, const std::vector<std::string>& relPaths);
+	// True when StaticFilesUnder would list this relative path (a C/C++ source file outside the skipped folders): for a tree read from git objects.
+	bool StaticPathScanned(const std::string& relPath);
 	StaticRun RunStaticChecks(const std::string& root, const std::vector<std::string>& files, const StaticOptions& options);
 	// Checks one source text; for tests and for a file open in an editor.
 	std::vector<StaticFinding> CheckSource(const std::string& relPath, const std::string& source, const std::vector<std::string>& checks,

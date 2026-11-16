@@ -1195,6 +1195,21 @@ namespace redsquirrel
 		return ids;
 	}
 
+	bool StaticPathScanned(const std::string& relPath)
+	{
+		std::size_t start = 0;
+		while (true)
+		{
+			const std::size_t slash = relPath.find('/', start);
+			if (slash == std::string::npos)
+				break;
+			if (Skipped(relPath.substr(start, slash - start)))
+				return false;
+			start = slash + 1;
+		}
+		return IsSource(fs::path(relPath.substr(start)));
+	}
+
 	std::vector<std::string> StaticFilesUnder(const std::string& root, const std::vector<std::string>& relPaths)
 	{
 		std::vector<std::string> files;

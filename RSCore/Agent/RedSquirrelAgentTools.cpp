@@ -658,12 +658,21 @@ namespace redsquirrel
 		const std::string& name = spec.name;
 		if (name == "file.read")
 		{
-			const AgentPathCheck check = AgentCheckPath(sandbox, Str(arguments, "path"), false);
-			if (!check.ok)
-				return Failure(check.reason);
 			std::string text;
-			if (!ReadAll(check.path, text))
-				return Failure("The file " + check.relative + " could not be read");
+			if (backend.readFile)
+			{
+				const std::string wanted = Str(arguments, "path");
+				if (!backend.readFile(wanted, text))
+					return Failure("The file " + wanted + " could not be read");
+			}
+			else
+			{
+				const AgentPathCheck check = AgentCheckPath(sandbox, Str(arguments, "path"), false);
+				if (!check.ok)
+					return Failure(check.reason);
+				if (!ReadAll(check.path, text))
+					return Failure("The file " + check.relative + " could not be read");
+			}
 			const int from = (std::max)(Int(arguments, "from", 1), 1);
 			const int to = (std::max)(Int(arguments, "to", from + 199), from);
 			return { Numbered(text, from, to), false };
@@ -774,22 +783,30 @@ namespace redsquirrel
 				if (!path.empty() && !Contains(files, path))
 					files.push_back(path);
 			};
-			const AgentGitRun status = AgentGit(sandbox.root, { "--no-optional-locks", "status", "--porcelain", "-uall" }, call.Seconds());
-			std::istringstream stream(status.output);
-			for (std::string line; std::getline(stream, line);)
+			if (backend.changedFiles)
 			{
-				if (line.size() < 4)
-					continue;
-				std::string path = line.substr(3);
-				const std::size_t arrow = path.find(" -> ");
-				add(arrow == std::string::npos ? path : path.substr(arrow + 4));
+				for (const std::string& path : backend.changedFiles())
+					add(path);
 			}
-			if (!sandbox.baseRev.empty() && sandbox.baseRev[0] != '-')
+			else
 			{
-				const AgentGitRun committed = AgentGit(sandbox.root, { "diff", "--name-only", sandbox.baseRev, "HEAD" }, call.Seconds());
-				std::istringstream names(committed.output);
-				for (std::string line; std::getline(names, line);)
-					add(line);
+				const AgentGitRun status = AgentGit(sandbox.root, { "--no-optional-locks", "status", "--porcelain", "-uall" }, call.Seconds());
+				std::istringstream stream(status.output);
+				for (std::string line; std::getline(stream, line);)
+				{
+					if (line.size() < 4)
+						continue;
+					std::string path = line.substr(3);
+					const std::size_t arrow = path.find(" -> ");
+					add(arrow == std::string::npos ? path : path.substr(arrow + 4));
+				}
+				if (!sandbox.baseRev.empty() && sandbox.baseRev[0] != '-')
+				{
+					const AgentGitRun committed = AgentGit(sandbox.root, { "diff", "--name-only", sandbox.baseRev, "HEAD" }, call.Seconds());
+					std::istringstream names(committed.output);
+					for (std::string line; std::getline(names, line);)
+						add(line);
+				}
 			}
 			if (files.empty())
 				return { "No changed files, so no tests are picked.", false };

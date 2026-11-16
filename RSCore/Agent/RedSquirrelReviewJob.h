@@ -1,7 +1,7 @@
 #pragma once
 
 // The PR review job (Phase 3, step 4): a branch in, a findings card out, and nothing else. The job reads, never writes: its tool session is a Review
-// sandbox (the registry refuses every change tool), its checkout is a detached, throw-away worktree of the reviewed branch, and nothing is
+// sandbox (the registry refuses every change tool), its files are read from the reviewed branch's git objects (no checkout, nothing is written to disk), and nothing is
 // committed, pushed or posted. Its steps are fixed, so every run has the same journal:
 //   1 Changed functions (git.diff)      2 Callers (symbol.callers)        3 PR checks (pr.checks)       4 Analysers (static.run)
 //   5 Heuristics (file.read)            6 Targeted tests (tests.targeted) 7 Explain and rank (a local model, only when the slot is local)
@@ -39,9 +39,8 @@ namespace redsquirrel
 
 	struct ReviewJobConfig
 	{
-		std::filesystem::path repoRoot;      // the person's folder: only worktree add / remove / prune and read commands run there
+		std::filesystem::path repoRoot;      // the person's folder: only read commands run there
 		std::filesystem::path dataFolder;    // <data>/jobs/<id>/ for the job's files
-		std::filesystem::path checkoutFolder;   // the throw-away checkouts; empty: <dataFolder>/review
 		std::filesystem::path userDataFolder;   // the person's own rules.json; empty: only the team's rules and the built-in ones
 		std::string repositoryName;
 		std::string branch;                  // the reviewed branch (or any revision)
@@ -50,7 +49,7 @@ namespace redsquirrel
 		std::string source = "rules";        // "rules" (no model, 0 tokens) or "local" (the explain step)
 		ReviewExplainFn explain;
 		std::function<int()> stepMillisNow;  // about how long each step takes (the walk's speed); empty: no pause
-		std::function<void(const AgentJobMeta&)> onEnd;   // after the job is over and its checkout is gone
+		std::function<void(const AgentJobMeta&)> onEnd;   // after the job is over
 		int maxFilesParsed = 4000;
 	};
 
@@ -73,7 +72,7 @@ namespace redsquirrel
 		std::shared_ptr<ReviewJobShared> shared;
 		std::vector<PickedTest> LastPicked() const;   // the last tests.targeted of this job
 	};
-	// The job, ready to Advance on the Background lane. Nothing runs and no checkout exists until the first step.
+	// The job, ready to Advance on the Background lane. Nothing runs until the first step.
 	ReviewJobHandle MakeReviewJob(const ReviewJobConfig& config);
 
 	// The steps' titles for a slot, in order (the runner adds "Collect findings").
@@ -87,7 +86,7 @@ namespace redsquirrel
 		ReviewJobEngine(const ReviewJobEngine&) = delete;
 		ReviewJobEngine& operator=(const ReviewJobEngine&) = delete;
 
-		// The first step: the checkout of the branch and its merge base. "" or a plain sentence.
+		// The first step: the tip of the branch and its merge base. "" or a plain sentence.
 		std::string Prepare();
 		// One planned step; its tool calls go through the session. "" or why the job fails.
 		std::string RunStep(int index, AgentToolSession& session, std::string& summary);
