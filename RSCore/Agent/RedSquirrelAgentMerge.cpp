@@ -928,7 +928,8 @@ namespace redsquirrel
 		{
 			const std::string tipNow = Rev(context.personRepo, "refs/heads/" + snapshot.targetName);
 			facts.userTipUnchanged = (tipNow == snapshot.targetTip);
-			facts.userTipIsMergeTip = (!facts.mergeTip.empty() && tipNow == facts.mergeTip);
+			// mid-conflict the merge branch still sits on the target tip, so that alone is not "moved to the merge tip"
+			facts.userTipIsMergeTip = (!facts.mergeTip.empty() && facts.mergeTip != snapshot.targetTip && tipNow == facts.mergeTip);
 		}
 		const AgentUserState now = AgentReadUserState(context.personRepo);
 		const std::string nowStatus = FilteredStatus(now.status, ignoredUntracked);
